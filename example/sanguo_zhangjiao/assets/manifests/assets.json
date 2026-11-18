@@ -6306,6 +6306,69 @@
       "revision": 1
     },
     {
+      "assetId": "ui.avatar.player",
+      "imageId": "ui.avatar.player",
+      "category": "ui-portrait",
+      "usage": [
+        "avatar",
+        "player",
+        "skirt-girl-chibi"
+      ],
+      "sourceFile": "assets/images/skirt-girl-chibi/preview.png",
+      "runtime2D": {
+        "path": "assets/images/skirt-girl-chibi/preview.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "ui.avatar.player"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 192,
+        "height": 288
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "ui.portrait.player",
+      "imageId": "ui.portrait.player",
+      "category": "ui-portrait",
+      "usage": [
+        "dialogue",
+        "portrait",
+        "player",
+        "skirt-girl-chibi"
+      ],
+      "sourceFile": "assets/images/skirt-girl-chibi/preview.png",
+      "runtime2D": {
+        "path": "assets/images/skirt-girl-chibi/preview.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "ui.portrait.player"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 192,
+        "height": 288
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "img.s01-s01_right",
       "imageId": "img.s01-s01_right",
       "category": "environment-background",

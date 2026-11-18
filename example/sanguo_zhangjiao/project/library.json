@@ -2934,6 +2934,45 @@
         "width": 56
       },
       "title": "营府"
+    },
+    {
+      "avatar": "ui.portrait.huangjinSoldier",
+      "dialogueAvatar": "ui.portrait.huangjinSoldier",
+      "dialogueId": "",
+      "faction": "friendly",
+      "id": "npc.example.companion",
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "interaction": {
+        "prompt": "{interact}检视亲卫（示例）",
+        "radius": 60,
+        "trigger": "interact"
+      },
+      "level": 3,
+      "name": "黄巾战士（示例）",
+      "npcType": "ally_npc",
+      "portrait": "",
+      "portraitImage": "ui.portrait.huangjinSoldier",
+      "questId": "",
+      "renderStyle": "",
+      "shopId": "",
+      "skills": [
+        "cleave",
+        "talisman_water",
+        "flame_palm"
+      ],
+      "sprite": {
+        "height": 64,
+        "isStatic": true,
+        "width": 48
+      },
+      "stats": {
+        "attack": 12,
+        "defense": 6,
+        "maxHp": 140,
+        "maxMp": 60,
+        "speed": 90
+      },
+      "title": "亲卫示例"
     }
   ],
   "shops": [],
@@ -4685,7 +4724,7 @@
           "speed": 0.1
         }
       },
-      "avatar": "",
+      "avatar": "ui.avatar.player",
       "baseStats": {
         "attack": 10,
         "defense": 5,
@@ -4693,10 +4732,10 @@
         "maxMp": 50,
         "speed": 150
       },
-      "dialogueAvatar": "",
+      "dialogueAvatar": "ui.portrait.player",
       "id": "player",
       "name": "主角",
-      "portraitImage": "",
+      "portraitImage": "ui.portrait.player",
       "shadow": {
         "liftPx": 8,
         "longLiftPx": 3,

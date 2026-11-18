@@ -676,6 +676,25 @@ export class LibraryEditor {
       .lib-empty{color:#778;padding:40px;text-align:center;}
       .lib-status{padding:6px 16px;font-size:12px;min-height:22px;background:#0a1020;}
       .lib-status.ok{color:#6c6;} .lib-status.err{color:#e66;}
+      .img-picker{position:relative;}
+      .img-picker-toggle{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;background:#0a1020;border:1px solid #2a3a5e;color:#fff;padding:4px 8px;border-radius:3px;cursor:pointer;font-size:12px;text-align:left;}
+      .img-picker-toggle:hover{border-color:#4a6ad0;}
+      .img-picker-thumb{width:32px;height:32px;object-fit:cover;border-radius:3px;background:#080d1a;flex:none;border:1px solid #2a3a5e;cursor:zoom-in;display:block;}
+      .img-picker-thumb-slot{flex:none;width:32px;height:32px;}
+      .img-picker-thumb-slot .img-picker-thumb{width:32px;height:32px;}
+      .img-picker-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace;}
+      .img-picker-label.invalid{color:#ff9a9a;}
+      .img-picker-list{position:absolute;top:100%;left:0;right:0;max-height:300px;overflow-y:auto;background:#0d1526;border:1px solid #3a4a6e;border-radius:4px;z-index:80;box-shadow:0 8px 24px rgba(0,0,0,0.55);}
+      .img-picker-filter{position:sticky;top:0;z-index:1;width:100%;box-sizing:border-box;background:#0a1020;border:none;border-bottom:1px solid #2a3a5e;color:#fff;padding:7px 8px;font-size:12px;outline:none;font-family:monospace;}
+      .img-picker-option{display:flex;align-items:center;gap:8px;padding:4px 8px;cursor:pointer;font-size:12px;}
+      .img-picker-option:hover{background:#1a2540;}
+      .img-picker-option.active{background:#2a3a6e;}
+      .img-picker-option .opt-id{font-family:monospace;color:#fff;flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      .img-picker-option .opt-path{color:#778;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;}
+      .img-picker-opt-thumb{flex:none;width:32px;height:32px;cursor:zoom-in;}
+      .img-picker-opt-thumb .img-picker-thumb{width:32px;height:32px;}
+      .img-picker-opt-thumb:hover .img-picker-thumb{border-color:#4a9eff;}
+      .img-picker-lightbox{position:fixed;inset:0;background:rgba(4,8,18,0.86);z-index:100000;display:flex;align-items:center;justify-content:center;cursor:zoom-out;}
     `;
     document.head.appendChild(s);
   }
@@ -832,10 +851,8 @@ export class LibraryEditor {
     const itemTypes = this._itemTypeOptions();
     if (!itemTypes.includes(selectedType)) itemTypes.push(selectedType);
     const selectedImageId = String(entry.imageId || entry.assetId || '').trim();
-    const selectedImage = this._manifestImageOption(selectedImageId);
     const selectedDisplay = this._imageDisplay(selectedImageId);
     const imageOptions = [...this._manifestImageOptions];
-    const hasCurrentImage = imageOptions.some(option => option.imageId === selectedImageId);
     const rest = {};
     for (const key of Object.keys(entry)) {
       if (!ITEM_MANAGED_FIELDS.includes(key)) rest[key] = entry[key];
@@ -850,9 +867,7 @@ export class LibraryEditor {
         .sort((left, right) => left.localeCompare(right, 'en'))
         .map(type => `<option value="${escapeHtml(type)}" ${type === selectedType ? 'selected' : ''}>${escapeHtml(itemTypeLabel(type))}</option>`)
         .join('')}</select></div>
-      <div class="row"><label>图片资源 ID（稳定 ID）</label><select id="l-image-id" ${imageOptions.length ? '' : 'disabled'}><option value="">选择 Manifest 图片资源</option>${!hasCurrentImage && selectedImageId ? `<option value="${escapeHtml(selectedImageId)}" selected>当前 ID 无效：${escapeHtml(selectedImageId)}</option>` : ''}${imageOptions
-        .map(option => `<option value="${escapeHtml(option.imageId)}" ${option.imageId === selectedImageId ? 'selected' : ''}>${option.mode === 'skeleton' ? '[骨骼] ' : ''}${escapeHtml(option.imageId)} · ${escapeHtml(option.path)}</option>`)
-        .join('')}</select><small style="display:block;margin-top:4px;color:#9ab;font-size:11px;line-height:1.45;">选择其他稳定 ID 会更换本物品的图片引用；不会修改资源本身的稳定 ID。</small></div>
+      <div class="row"><label>图片资源 ID（稳定 ID，下拉带缩略图；点缩略图弹窗查看原图）</label>${this._imagePickerHtml('l-image-id', selectedImageId, imageOptions)}<small style="display:block;margin-top:4px;color:#9ab;font-size:11px;line-height:1.45;">选择其他稳定 ID 会更换本物品的图片引用；不会修改资源本身的稳定 ID。</small></div>
       <div class="row"><label>图片路径（Manifest）</label><input type="text" id="l-image-path" value="${escapeHtml(selectedDisplay.path)}" placeholder="assets/images/...png"><small style="display:block;margin-top:4px;color:#9ab;font-size:11px;line-height:1.45;">仅修改当前稳定 ID 对应的 Manifest 映射；路径必须是 assets/images/ 下的 .png。</small></div>
       <div class="row"><label>从本机导入 PNG（替换当前稳定 ID 的图片文件）</label><input type="file" id="l-image-file" accept=".png,image/png"><small style="display:block;margin-top:4px;color:#9ab;font-size:11px;line-height:1.45;">文件会先作为草稿预览，点击保存后才与 library、Manifest 一次性提交。</small></div>
       <div class="row" style="display:flex;gap:10px;align-items:center;"><div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="l-image-preview" alt="物品图片预览" src="${escapeHtml(selectedDisplay.url)}" style="display:${selectedDisplay.url ? 'block' : 'none'};width:100%;height:100%;object-fit:contain;"><span id="l-image-empty" style="display:${selectedDisplay.url ? 'none' : ''};padding:6px;text-align:center;color:#ff9a9a;font-size:11px;">${this._manifestError ? '图片目录加载失败' : '未选择有效图片资源'}</span></div><small id="l-image-status" style="color:#9ab;font-size:11px;line-height:1.45;">${escapeHtml(selectedDisplay.status)}</small></div>
@@ -860,6 +875,7 @@ export class LibraryEditor {
       <div class="row"><label>专属属性（JSON）</label><textarea id="l-props">${escapeHtml(this._json(rest, 2))}</textarea></div>
     `;
     this._bindJsonValidation(panel.querySelector('#l-props'));
+    this._bindImagePickers(panel);
     panel.querySelector('#l-image-id')?.addEventListener('change', () => this._updateItemImagePreview(panel));
     panel.querySelector('#l-image-path')?.addEventListener('change', () => this._queueImagePathUpdate(panel));
     panel.querySelector('#l-image-file')?.addEventListener('change', async event => {
@@ -1662,12 +1678,9 @@ export class LibraryEditor {
    */
   _imageSectionHtml(imageId) {
     const imageOptions = this._manifestImageOptions;
-    const hasCurrentImage = imageOptions.some(option => option.imageId === imageId);
     const display = this._imageDisplay(imageId);
     return `
-      <div class="row"><label>图片资源 ID</label><select id="l-image-id" ${imageOptions.length ? '' : 'disabled'}><option value="">选择 Manifest 图片资源</option>${!hasCurrentImage && imageId ? `<option value="${escapeHtml(imageId)}" selected>当前 ID 无效：${escapeHtml(imageId)}</option>` : ''}${imageOptions
-        .map(option => `<option value="${escapeHtml(option.imageId)}" ${option.imageId === imageId ? 'selected' : ''}>${option.mode === 'skeleton' ? '[骨骼] ' : ''}${escapeHtml(option.imageId)} · ${escapeHtml(option.path)}</option>`)
-        .join('')}</select></div>
+      <div class="row"><label>图片资源 ID（下拉带缩略图；点缩略图弹窗查看原图）</label>${this._imagePickerHtml('l-image-id', imageId, imageOptions)}</div>
       <div class="row"><label>图片路径（Manifest 映射）</label><input type="text" id="l-image-path" value="${escapeHtml(display.path)}" placeholder="assets/images/...png"><small style="display:block;margin-top:4px;color:#9ab;font-size:11px;line-height:1.45;">修改路径只改当前稳定 ID 的 Manifest 映射，保存时随工程一并提交。</small></div>
       <div class="row" style="display:flex;gap:10px;align-items:center;"><div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="l-image-preview" alt="图片预览" src="${escapeHtml(display.url)}" style="display:${display.url ? 'block' : 'none'};width:100%;height:100%;object-fit:contain;"><span id="l-image-empty" style="display:${display.url ? 'none' : ''};padding:6px;text-align:center;color:#ff9a9a;font-size:11px;">${this._manifestError ? '图片目录加载失败' : '未选择图片'}</span></div><small id="l-image-status" style="color:#9ab;font-size:11px;line-height:1.45;">${escapeHtml(display.status)}</small></div>
       <div class="row"><label>图片尺寸</label><input type="text" id="l-image-dim" readonly value="读取中…" style="flex:1;color:#88ccff;"><button type="button" id="l-image-refresh" title="源图片文件被外部修改后，穿透缓存重新加载并显示最新尺寸">🔄 刷新图片</button></div>
@@ -1676,6 +1689,7 @@ export class LibraryEditor {
 
   /** 绑定图片引用编辑区事件并初始化预览。 */
   _bindImageSection(panel) {
+    this._bindImagePickers(panel);
     panel.querySelector('#l-image-id')?.addEventListener('change', () => {
       this._updateItemImagePreview(panel);
       this._loadLibraryImageDims(panel);
@@ -1923,7 +1937,7 @@ export class LibraryEditor {
     `;
 
     // 绑定事件
-    this._bindAvatarImageSelects(panel);
+    this._bindImagePickers(panel);
     panel.querySelector('#l-anim-add')?.addEventListener('click', () => {
       const name = 'anim_' + Object.keys(anims).length;
       anims[name] = { row: Object.keys(anims).length, frames: 4, speed: 0.1 };
@@ -2026,44 +2040,203 @@ export class LibraryEditor {
   }
 
   /**
-   * 头像/立绘图片选择行（Manifest 图片下拉 + 小预览），NPC 与玩家详情面板共用。
-   * 下拉仅列位图资产（骨骼资产不能当头像用）。
+   * 头像/立绘图片选择行（带 32×32 缩略图的自定义下拉），NPC 与玩家详情面板共用。
+   * 原生 select 无法显示图片，故值写入同 id 的 hidden input（提交逻辑照旧按 id 读取）；
+   * 下拉项展示缩略图，点击缩略图弹窗查看原图。下拉仅列位图资产（骨骼资产不能当头像）。
    */
-  _avatarImageRowHtml(label, selectId, value, imageOptions) {
-    const v = String(value || '').trim();
+  _avatarImageRowHtml(label, hiddenId, value, imageOptions) {
     const options = (imageOptions || []).filter(option => option.mode !== 'skeleton');
-    const hasCurrent = options.some(option => option.imageId === v);
-    const url = v ? this._imageDisplay(v).url : '';
     return `
-      <div class="row" style="display:flex;gap:8px;align-items:center;">
-        <div style="width:40px;height:40px;border:1px solid #2a3a5e;border-radius:4px;overflow:hidden;background:#080d1a;flex:none;display:flex;align-items:center;justify-content:center;">
-          <img id="${selectId}-preview" alt="" src="${escapeHtml(url || '')}" style="display:${url ? 'block' : 'none'};width:100%;height:100%;object-fit:cover;">
-        </div>
-        <div style="flex:1;">
-          <label>${escapeHtml(label)}</label>
-          <select id="${selectId}" ${options.length ? '' : 'disabled'} style="width:100%;">
-            <option value="">未设置</option>
-            ${!hasCurrent && v ? `<option value="${escapeHtml(v)}" selected>当前 ID 无效：${escapeHtml(v)}</option>` : ''}
-            ${options.map(option => `<option value="${escapeHtml(option.imageId)}" ${option.imageId === v ? 'selected' : ''}>${escapeHtml(option.imageId)} · ${escapeHtml(option.path)}</option>`).join('')}
-          </select>
-        </div>
+      <div class="row">
+        <label>${escapeHtml(label)}</label>
+        ${this._imagePickerHtml(hiddenId, value, options)}
       </div>`;
   }
 
-  /** 绑定头像/立绘三图下拉的即时预览（选择即切换小缩略图）。 */
-  _bindAvatarImageSelects(panel) {
-    for (const selectId of ['l-avatar-id', 'l-dialogue-avatar-id', 'l-portrait-img-id']) {
-      const select = panel.querySelector(`#${selectId}`);
-      if (!select) continue;
-      const img = panel.querySelector(`#${selectId}-preview`);
-      select.addEventListener('change', () => {
-        const display = this._imageDisplay(String(select.value || '').trim());
-        if (img) {
-          img.src = display.url || '';
-          img.style.display = display.url ? 'block' : 'none';
-        }
-      });
+  /**
+   * 图片选择器（带 32×32 缩略图下拉）：值写入 hidden input（id 不变，提交/联动零改动）。
+   * 选项数据登记进 _imagePickerRegistry，下拉列表首次展开时才渲染（避免一次注入几百个 img）。
+   * @param {string} hiddenId - 值承载元素 id
+   * @param {string} value - 当前值（Manifest 稳定 ID）
+   * @param {Array} imageOptions - 可选项（_manifestImageOptions）
+   */
+  _imagePickerHtml(hiddenId, value, imageOptions) {
+    const v = String(value || '').trim();
+    const options = Array.isArray(imageOptions) ? imageOptions : [];
+    (this._imagePickerRegistry ||= new Map()).set(hiddenId, options);
+    const current = options.find(option => option.imageId === v) || null;
+    const label = current
+      ? `${current.mode === 'skeleton' ? '[骨骼] ' : ''}${v} · ${current.path}`
+      : (v ? `当前无效：${v}` : '未设置');
+    return `
+      <div class="img-picker" data-picker="${escapeHtml(hiddenId)}">
+        <input type="hidden" id="${escapeHtml(hiddenId)}" value="${escapeHtml(v)}">
+        <button type="button" class="img-picker-toggle">
+          <span class="img-picker-thumb-slot">${current ? this._pickerThumbHtml(current) : '<span class="img-picker-thumb" style="display:flex;align-items:center;justify-content:center;color:#556;font-size:10px;">无图</span>'}</span>
+          <span class="img-picker-label ${!current && v ? 'invalid' : ''}">${escapeHtml(label)}</span>
+          <span style="color:#789;">▼</span>
+        </button>
+        <div class="img-picker-list" hidden></div>
+      </div>`;
+  }
+
+  /** 选择器缩略图（位图加载真实图；骨骼资产显示占位符）。 */
+  _pickerThumbHtml(option) {
+    if (option.mode === 'skeleton') {
+      return `<span class="img-picker-thumb" style="display:flex;align-items:center;justify-content:center;font-size:16px;" title="骨骼资产（无位图）">🦴</span>`;
     }
+    const url = this._imageDisplay(option.imageId).url;
+    return `<img class="img-picker-thumb" src="${escapeHtml(url || '')}" alt="" loading="lazy">`;
+  }
+
+  /** 下拉列表（首次展开时渲染）：关键字过滤 + 缩略图行（缩略图点击弹窗看原图）。 */
+  _pickerListHtml(hiddenId) {
+    const options = this._imagePickerRegistry?.get(hiddenId) || [];
+    const current = this.container.querySelector(`#${hiddenId}`)?.value || '';
+    const rows = options.map(option => `
+      <div class="img-picker-option${option.imageId === current ? ' active' : ''}" data-value="${escapeHtml(option.imageId)}">
+        <span class="img-picker-opt-thumb" data-image-id="${escapeHtml(option.imageId)}" title="点击查看原图">${this._pickerThumbHtml(option)}</span>
+        <span class="opt-id">${escapeHtml(option.imageId)}</span>
+        <span class="opt-path">${escapeHtml(option.path)}</span>
+      </div>`).join('');
+    return `<input type="text" class="img-picker-filter" placeholder="输入关键字过滤（ID / 路径）"><div class="img-picker-rows">${rows}</div>`;
+  }
+
+  /**
+   * 绑定图片选择器事件（panel 级委托，panel 元素只绑一次；innerHTML 重渲染不影响）。
+   * 点 toggle 开合下拉（懒渲染）、点选项行选中（写 hidden input 并派发 change 联动既有逻辑）、
+   * 点缩略图弹窗看原图；点面板空白处/面板外关闭下拉。
+   */
+  _bindImagePickers(panel) {
+    if (panel._imgPickersBound) return;
+    panel._imgPickersBound = true;
+    panel.addEventListener('click', event => {
+      const toggle = event.target.closest('.img-picker-toggle');
+      if (toggle) {
+        this._toggleImagePickerList(toggle.closest('.img-picker'));
+        return;
+      }
+      const thumb = event.target.closest('.img-picker-opt-thumb');
+      if (thumb) {
+        this._showImageLightbox(thumb.dataset.imageId);
+        return;
+      }
+      const option = event.target.closest('.img-picker-option');
+      if (option) {
+        this._pickImageOption(option);
+        return;
+      }
+      // 选择器内部其他区域（过滤输入框等）不收起；面板空白处收起全部下拉
+      if (event.target.closest('.img-picker')) return;
+      this._closeImagePickerLists(panel);
+    });
+    // 关键字过滤
+    panel.addEventListener('input', event => {
+      if (!event.target.classList?.contains('img-picker-filter')) return;
+      const keyword = String(event.target.value || '').trim().toLowerCase();
+      const list = event.target.closest('.img-picker-list');
+      list?.querySelectorAll('.img-picker-option').forEach(row => {
+        row.style.display = !keyword || row.textContent.toLowerCase().includes(keyword) ? '' : 'none';
+      });
+    });
+    // 缩略图加载失败隐藏（capture 捕获不冒泡的 error 事件）
+    panel.addEventListener('error', event => {
+      const img = event.target;
+      if (img?.classList?.contains('img-picker-thumb')) img.style.visibility = 'hidden';
+    }, true);
+    // 面板外点击关闭（document 级只绑一次）
+    if (!this._imagePickerDocHandler) {
+      this._imagePickerDocHandler = event => {
+        if (event.target.closest?.('.img-picker')) return;
+        document.querySelectorAll('.img-picker-list:not([hidden])').forEach(list => { list.hidden = true; });
+      };
+      document.addEventListener('click', this._imagePickerDocHandler);
+    }
+  }
+
+  /** 开合单个选择器下拉：先关其他，再懒渲染选项列表。 */
+  _toggleImagePickerList(picker) {
+    const hiddenId = picker?.dataset.picker;
+    const list = picker?.querySelector('.img-picker-list');
+    if (!hiddenId || !list) return;
+    const willOpen = list.hidden;
+    list.hidden = true;
+    if (!willOpen) return;
+    if (!list.dataset.rendered) {
+      list.innerHTML = this._pickerListHtml(hiddenId);
+      list.dataset.rendered = '1';
+    }
+    list.hidden = false;
+    const filter = list.querySelector('.img-picker-filter');
+    if (filter) filter.focus();
+  }
+
+  _closeImagePickerLists(panel) {
+    panel.querySelectorAll('.img-picker-list:not([hidden])').forEach(list => { list.hidden = true; });
+  }
+
+  /** 选中下拉项：写 hidden input → 派发 change（联动预览/尺寸读取）→ 刷新 toggle → 收起。 */
+  _pickImageOption(optionRow) {
+    const picker = optionRow.closest('.img-picker');
+    const input = picker?.querySelector('input[type=hidden]');
+    if (!input) return;
+    const value = optionRow.dataset.value || '';
+    if (input.value !== value) {
+      input.value = value;
+      input.dispatchEvent(new Event('change'));
+    }
+    this._refreshImagePickerToggle(picker);
+    this._closeImagePickerLists(this.container);
+  }
+
+  /** 按当前 hidden input 值刷新 toggle 缩略图与标签。 */
+  _refreshImagePickerToggle(picker) {
+    const hiddenId = picker?.dataset.picker;
+    if (!hiddenId) return;
+    const value = String(picker.querySelector('input[type=hidden]')?.value || '').trim();
+    const current = (this._imagePickerRegistry?.get(hiddenId) || []).find(option => option.imageId === value) || null;
+    const slot = picker.querySelector('.img-picker-thumb-slot');
+    const label = picker.querySelector('.img-picker-label');
+    if (slot) slot.innerHTML = current
+      ? this._pickerThumbHtml(current)
+      : '<span class="img-picker-thumb" style="display:flex;align-items:center;justify-content:center;color:#556;font-size:10px;">无图</span>';
+    if (label) {
+      label.textContent = current
+        ? `${current.mode === 'skeleton' ? '[骨骼] ' : ''}${value} · ${current.path}`
+        : (value ? `当前无效：${value}` : '未设置');
+      label.classList.toggle('invalid', !current && Boolean(value));
+    }
+  }
+
+  /** 原图弹窗（灯箱）：显示 Manifest 当前映射的大图与 ID/路径；点击任意处或 Esc 关闭。 */
+  _showImageLightbox(imageId) {
+    const id = String(imageId || '').trim();
+    if (!id) return;
+    const display = this._imageDisplay(id);
+    if (!display.url) {
+      this._status(`无原图可预览：${id}`, 'err');
+      return;
+    }
+    const overlay = document.createElement('div');
+    overlay.className = 'img-picker-lightbox';
+    overlay.innerHTML = `
+      <div style="max-width:88vw;max-height:88vh;display:flex;flex-direction:column;gap:10px;align-items:center;">
+        <img src="${escapeHtml(display.url)}" alt="${escapeHtml(id)}" style="max-width:88vw;max-height:78vh;object-fit:contain;border:1px solid #3a4a6e;border-radius:6px;background:#080d1a;">
+        <div style="color:#cdd;font-family:monospace;font-size:12px;text-align:center;">${escapeHtml(id)}<br><span style="color:#778;">${escapeHtml(display.path)} · 点击任意处或按 Esc 关闭</span></div>
+      </div>`;
+    const close = () => {
+      overlay.remove();
+      document.removeEventListener('keydown', onKey, true);
+    };
+    const onKey = event => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        close();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    overlay.addEventListener('click', close);
+    document.body.appendChild(overlay);
   }
 
   /** 技能槽编辑（3 个下拉，引用 config/skills.json 战斗技能）。 */
@@ -2086,7 +2259,6 @@ export class LibraryEditor {
     const ai = e.ai || {};
     const imageId = String(e.imageId || '').trim();
     const imageOptions = this._manifestImageOptions;
-    const hasCurrentImage = imageOptions.some(option => option.imageId === imageId);
     const display = this._imageDisplay(imageId);
     const itemOptions = (this.library.items || []);
     const skillOptions = this._skills || [];
@@ -2153,10 +2325,8 @@ export class LibraryEditor {
       <div class="row"><label>名称</label><input type="text" id="l-name" value="${escapeHtml(e.name || '')}"></div>
       <div class="row"><label>NPC 类型（切换会在 同阵营NPC/敌人/怪物 间迁移数据）</label><select id="l-npc-type">${typeOptions}</select></div>
       <hr style="border-color:#2a3a5e;margin:10px 0;">
-      <div class="row"><label style="font-weight:bold;">图片（Manifest 稳定 ID）</label></div>
-      <div class="row"><label>图片资源 ID</label><select id="l-image-id" ${imageOptions.length ? '' : 'disabled'}><option value="">选择 Manifest 图片资源</option>${!hasCurrentImage && imageId ? `<option value="${escapeHtml(imageId)}" selected>当前 ID 无效：${escapeHtml(imageId)}</option>` : ''}${imageOptions
-        .map(option => `<option value="${escapeHtml(option.imageId)}" ${option.imageId === imageId ? 'selected' : ''}>${option.mode === 'skeleton' ? '[骨骼] ' : ''}${escapeHtml(option.imageId)} · ${escapeHtml(option.path)}</option>`)
-        .join('')}</select></div>
+      <div class="row"><label style="font-weight:bold;">图片（Manifest 稳定 ID，点缩略图可弹窗查看原图）</label></div>
+      <div class="row"><label>图片资源 ID</label>${this._imagePickerHtml('l-image-id', imageId, imageOptions)}</div>
       <div class="row"><label>图片路径（Manifest 映射）</label><input type="text" id="l-image-path" value="${escapeHtml(display.path)}" placeholder="assets/images/...png"></div>
       <div class="row" style="display:flex;gap:10px;align-items:flex-start;">
         <div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="l-image-preview" alt="图片预览" src="${escapeHtml(display.url)}" style="display:${display.url ? 'block' : 'none'};width:100%;height:100%;object-fit:contain;"><span id="l-image-empty" style="display:${display.url ? 'none' : ''};padding:6px;text-align:center;color:#ff9a9a;font-size:11px;">未选择图片</span></div>
@@ -2201,7 +2371,7 @@ export class LibraryEditor {
       }
     });
     this._loadLibraryImageDims(panel);
-    this._bindAvatarImageSelects(panel);
+    this._bindImagePickers(panel);
     panel.querySelector('#l-npc-type')?.addEventListener('change', event => {
       this._commitNpcDetail(panel, e);
       this._switchNpcType(e, event.currentTarget.value);
@@ -2742,8 +2912,6 @@ export class LibraryEditor {
       .join('');
     const stats = e.stats || {};
     const imageId = String(e.imageId || e.assetId || '').trim();
-    const imageOptions = this._manifestImageOptions;
-    const hasCurrentImage = imageOptions.some(option => option.imageId === imageId);
     const display = this._imageDisplay(imageId);
     const rest = {};
     for (const key of Object.keys(e)) {
@@ -2757,13 +2925,12 @@ export class LibraryEditor {
       <div class="row" style="display:flex;gap:8px;">
         ${['attack', 'defense', 'maxHp'].map(key => `<div><label>${key}</label><input type="number" id="l-eq-${key}" value="${escapeHtml(stats[key] ?? 0)}" style="width:70px;"></div>`).join('')}
       </div>
-      <div class="row"><label>图片资源 ID（Manifest）</label><select id="l-image-id" ${imageOptions.length ? '' : 'disabled'}><option value="">选择 Manifest 图片资源</option>${!hasCurrentImage && imageId ? `<option value="${escapeHtml(imageId)}" selected>当前 ID 无效：${escapeHtml(imageId)}</option>` : ''}${imageOptions
-        .map(option => `<option value="${escapeHtml(option.imageId)}" ${option.imageId === imageId ? 'selected' : ''}>${option.mode === 'skeleton' ? '[骨骼] ' : ''}${escapeHtml(option.imageId)} · ${escapeHtml(option.path)}</option>`)
-        .join('')}</select></div>
+      <div class="row"><label>图片资源 ID（Manifest，点缩略图可弹窗查看原图）</label>${this._imagePickerHtml('l-image-id', imageId, this._manifestImageOptions)}</div>
       <div class="row" style="display:flex;gap:10px;align-items:center;"><div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="l-image-preview" alt="装备图片预览" src="${escapeHtml(display.url)}" style="display:${display.url ? 'block' : 'none'};width:100%;height:100%;object-fit:contain;"><span id="l-image-empty" style="display:${display.url ? 'none' : ''};padding:6px;text-align:center;color:#ff9a9a;font-size:11px;">未选择图片</span></div><small id="l-image-status" style="color:#9ab;font-size:11px;">${escapeHtml(display.status)}</small></div>
       <div class="row"><label>专属属性（JSON）</label><textarea id="l-props">${escapeHtml(this._json(rest, 2))}</textarea></div>
     `;
     this._bindJsonValidation(panel.querySelector('#l-props'));
+    this._bindImagePickers(panel);
     panel.querySelector('#l-image-id')?.addEventListener('change', () => this._updateItemImagePreview(panel));
     this._updateItemImagePreview(panel);
   }
