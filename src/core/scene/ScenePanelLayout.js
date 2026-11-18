@@ -168,13 +168,21 @@ export class ScenePanelLayout {
     // 独立亲卫列表面板：与背包面板各自独立（互不嵌套），仅数据交互——
     // 选中状态唯一事实源在 backpackPanel.selectedCompanionEntity；可见性随背包联动。
     scene.companionListPanel = new CompanionListPanel({
-      x: Math.max(4, scene.backpackPanel.x - 86),
+      x: Math.max(4, scene.backpackPanel.x - 132),
       y: scene.backpackPanel.y,
-      width: 80,
+      width: 132,
       height: scene.backpackPanel.height,
       visible: false,
       getCompanionEntities,
       getPlayer: () => scene.playerEntity,
+      // 亲卫总数/上限（统计行「亲卫 x/y」）：CompanionSquadSystem 唯一口径
+      getCompanionStats: () => {
+        const system = scene.companionSquadSystem;
+        return {
+          count: system?.getMemberCount?.() ?? getCompanionEntities().length,
+          capacity: system?.getCapacity?.() ?? null
+        };
+      },
       getSelected: () => scene.backpackPanel?.selectedCompanionEntity ?? null,
       onSelect: entity => scene.backpackPanel?.selectCompanion(entity),
       // 成员头像：实体 avatarImageId（Manifest 稳定 ID）经 AssetManager 懒解析

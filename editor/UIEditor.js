@@ -45,7 +45,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'backpackPanel', label: '背包', x: 140, y: 140, width: 1072, height: 440, anchor: 'topleft', kind: 'panel' },
       // 独立亲卫列表面板：随背包开关联动；观感在面板编辑器「亲卫列表」编辑，
       // 初始位置=背包内容框最左（旧内嵌亲卫列位置），可在编辑器自由拖放
-      { id: 'companionListPanel', label: '亲卫列表', x: 142, y: 146, width: 80, height: 426, anchor: 'topleft', kind: 'panel' },
+      { id: 'companionListPanel', label: '亲卫列表', x: 142, y: 146, width: 132, height: 426, anchor: 'topleft', kind: 'panel' },
       // 底部控制栏拆分为独立小控件（2药水/5技能；血球/蓝球已下线，血量蓝量由左上角玩家 HUD 面板承载）
       { id: 'pc-potion1', label: '红瓶', x: 482, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       { id: 'pc-potion2', label: '蓝瓶', x: 528, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
@@ -86,7 +86,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'backpackPanel', label: '背包', x: 100, y: 150, width: 1152, height: 475, anchor: 'topleft', kind: 'panel' },
       // 独立亲卫列表面板：随背包开关联动；观感在面板编辑器「亲卫列表」编辑，
       // 初始位置=背包内容框最左（旧内嵌亲卫列位置），可在编辑器自由拖放
-      { id: 'companionListPanel', label: '亲卫列表', x: 102, y: 158, width: 80, height: 458, anchor: 'topleft', kind: 'panel' },
+      { id: 'companionListPanel', label: '亲卫列表', x: 102, y: 158, width: 132, height: 458, anchor: 'topleft', kind: 'panel' },
       { id: 'joystick', label: '摇杆区', x: 0, y: 270, width: 384, height: 330, anchor: 'topleft', kind: 'zone' },
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
       { id: 'act-attack', label: '攻击', x: 1126, y: 510, width: 78, height: 78, anchor: 'topleft', kind: 'button' },

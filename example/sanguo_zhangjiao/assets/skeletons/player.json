@@ -82,9 +82,9 @@
     {
       "id": "forearmR",
       "parent": "upperArmR",
-      "x": 0,
-      "y": 17,
-      "rot": 0,
+      "x": -2.2,
+      "y": 17.6,
+      "rot": 7.3,
       "scaleX": 1,
       "scaleY": 1,
       "length": 15
@@ -92,9 +92,9 @@
     {
       "id": "forearmL",
       "parent": "upperArmL",
-      "x": 0,
-      "y": 17,
-      "rot": 0,
+      "x": 4.5,
+      "y": 16.9,
+      "rot": -14.3,
       "scaleX": 1,
       "scaleY": 1,
       "length": 15
@@ -163,7 +163,7 @@
       "id": "back",
       "parent": "spine",
       "x": 0,
-      "y": -8,
+      "y": -9.2,
       "rot": 0,
       "scaleX": 1,
       "scaleY": 1,
@@ -188,7 +188,7 @@
         "assetId": "player.parts.weapon-spear",
         "partId": "part.weapon.spear",
         "x": -15.7,
-        "y": -10.6,
+        "y": -9.4,
         "rot": -72.4,
         "width": 64,
         "height": 64,
@@ -210,8 +210,8 @@
         "type": "image",
         "assetId": "player.parts.weapon-axe",
         "partId": "part.weapon.axe.back",
-        "x": -3.1,
-        "y": -4.5,
+        "x": -23.4,
+        "y": 17.5,
         "rot": -155.4,
         "width": 64,
         "height": 64,
@@ -250,9 +250,9 @@
         "type": "image",
         "assetId": "player.humanoid.upper-arm",
         "partId": "part.humanoid.upper-arm",
-        "x": 0,
-        "y": 8,
-        "rot": 0,
+        "x": -1.7,
+        "y": 8.1,
+        "rot": -349.1,
         "visible": true
       }
     },
@@ -264,8 +264,8 @@
         "type": "image",
         "assetId": "player.humanoid.forearm",
         "partId": "part.humanoid.forearm",
-        "x": 0,
-        "y": 9,
+        "x": -0.9,
+        "y": 7.4,
         "rot": 0,
         "visible": true
       }
@@ -278,10 +278,12 @@
         "type": "image",
         "assetId": "player.humanoid.upper-arm",
         "partId": "part.humanoid.upper-arm",
-        "x": 0,
-        "y": 8,
-        "rot": 0,
-        "visible": true
+        "x": 1.3,
+        "y": 7.5,
+        "rot": -13.3,
+        "visible": true,
+        "width": 6,
+        "height": 17
       }
     },
     {
@@ -292,8 +294,8 @@
         "type": "image",
         "assetId": "player.humanoid.forearm",
         "partId": "part.humanoid.forearm",
-        "x": 0,
-        "y": 9,
+        "x": 0.7,
+        "y": 8.4,
         "rot": 0,
         "visible": true
       }
@@ -358,8 +360,8 @@
         "type": "image",
         "assetId": "player.humanoid.waist",
         "partId": "part.humanoid.waist",
-        "x": 0,
-        "y": 4,
+        "x": -0.4,
+        "y": 3.6,
         "rot": 0,
         "visible": true,
         "directionOffsets": {
@@ -556,8 +558,8 @@
         "type": "image",
         "assetId": "player.parts.weapon-spear",
         "partId": "part.weapon.spear-hand",
-        "x": 0,
-        "y": 9.69,
+        "x": 3.3,
+        "y": 8.7,
         "rot": 0,
         "width": 64,
         "height": 64,
@@ -579,8 +581,8 @@
         "type": "image",
         "assetId": "player.parts.weapon-skinningKnife",
         "partId": "part.weapon.skinningKnife",
-        "x": 0,
-        "y": 9.69,
+        "x": 3.3,
+        "y": 8.7,
         "rot": 0,
         "width": 64,
         "height": 64,
@@ -630,8 +632,8 @@
         "type": "image",
         "assetId": "player.parts.weapon-bow",
         "partId": "part.weapon.bow",
-        "x": 0,
-        "y": 9.69,
+        "x": 3.3,
+        "y": 8.7,
         "rot": 0,
         "width": 64,
         "height": 64,
@@ -653,8 +655,8 @@
         "type": "image",
         "assetId": "player.parts.weapon-staff",
         "partId": "part.weapon.staff",
-        "x": 0,
-        "y": 9.69,
+        "x": 3.3,
+        "y": 8.7,
         "rot": 0,
         "width": 64,
         "height": 64,
@@ -676,8 +678,8 @@
         "type": "image",
         "assetId": "player.parts.weapon-axe",
         "partId": "part.weapon.axe",
-        "x": -6.8,
-        "y": 11.3,
+        "x": -3.2,
+        "y": 11.2,
         "rot": 189.9,
         "width": 64,
         "height": 64,
@@ -815,12 +817,12 @@
       "z": 25,
       "attachment": {
         "type": "image",
-        "x": 0.5,
-        "y": 0.5,
+        "x": 0.6,
+        "y": 0.8,
         "rot": 0,
         "assetId": "player.parts.wolf-hide-vest",
-        "width": 64,
-        "height": 64,
+        "width": 37,
+        "height": 32,
         "visible": true
       }
     },
@@ -830,12 +832,12 @@
       "z": 26,
       "attachment": {
         "type": "image",
-        "x": 0,
-        "y": -4,
+        "x": 0.8,
+        "y": 5.2,
         "rot": 0,
         "assetId": "player.parts.wolf-hide-skirt",
-        "width": 64,
-        "height": 64,
+        "width": 51,
+        "height": 54,
         "visible": true
       }
     },
@@ -845,12 +847,12 @@
       "z": 13,
       "attachment": {
         "type": "image",
-        "x": 21.4,
-        "y": 1.4,
+        "x": 16.3,
+        "y": 1.7,
         "rot": 90,
         "assetId": "player.parts.wolf-hide-boots",
-        "width": 64,
-        "height": 64,
+        "width": 33,
+        "height": 38,
         "visible": true
       }
     },
@@ -860,12 +862,12 @@
       "z": 13,
       "attachment": {
         "type": "image",
-        "x": 21.4,
-        "y": -0.9,
+        "x": 17.1,
+        "y": -0.3,
         "rot": 90,
         "assetId": "player.parts.wolf-hide-boots",
-        "width": 64,
-        "height": 64,
+        "width": 34,
+        "height": 41,
         "visible": true
       }
     },
@@ -886,12 +888,12 @@
       "z": 16,
       "attachment": {
         "type": "image",
-        "x": 0.5,
-        "y": 8.5,
+        "x": -0.1,
+        "y": 9,
         "rot": 4,
         "assetId": "player.parts.wolf-hide-bracers",
-        "width": 64,
-        "height": 64,
+        "width": 15,
+        "height": 22,
         "visible": true
       }
     },
@@ -901,12 +903,12 @@
       "z": 25,
       "attachment": {
         "type": "image",
-        "x": 0.3,
-        "y": 8.8,
+        "x": -0.1,
+        "y": 8.5,
         "rot": -4,
         "assetId": "player.parts.wolf-hide-bracers",
-        "width": 64,
-        "height": 64,
+        "width": 18,
+        "height": 25,
         "visible": true
       }
     }

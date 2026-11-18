@@ -181,13 +181,13 @@ const DEFAULT_PANELS = [
   {
     // 独立亲卫列表面板（运行时 CompanionListPanel 消费）：与背包互为独立面板，
     // 外框位置随背包面板（开关联动）、宽高由运行时跟随背包——这里只管理观感：
-    // text 部件 = 标题（文本/颜色/字号/位置），member-cell 部件 = 成员格（行高/配色）。
-    // 部件缺失 = 该项走内置默认（标题与成员格是面板全部内容，不随缺失隐藏）。
-    id: 'companionListPanel', name: '亲卫列表', width: 80, height: 520,
+    // text 部件 = 统计行（「亲卫 x/y」前缀/颜色/字号/位置），member-cell 部件 = 亲卫格配色。
+    // 部件缺失 = 该项走内置默认（统计行与亲卫格是面板全部内容，不随缺失隐藏）。
+    id: 'companionListPanel', name: '亲卫列表', width: 132, height: 520,
     backgroundColor: 'rgba(0, 0, 0, 0.88)', borderColor: '#c49a52', borderWidth: 2,
     parts: [
-      { id: 'title', type: 'text', label: '标题', x: 8, y: 5, width: 60, height: 16, text: '亲卫', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
-      { id: 'memberCell', type: 'member-cell', label: '成员格', x: 4, y: 26, width: 72, height: 44, entryHeight: 48, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' }
+      { id: 'title', type: 'text', label: '统计行', x: 8, y: 5, width: 110, height: 16, text: '亲卫', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
+      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 4, y: 26, width: 124, height: 44, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' }
     ]
   }
 ];
