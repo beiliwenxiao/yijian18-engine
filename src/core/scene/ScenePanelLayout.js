@@ -574,8 +574,8 @@ export class ScenePanelLayout {
         const loader = scene.uiLayoutLoader;
 
         if (scene.backpackPanel) loader.applyToCanvasPanel('backpackPanel', scene.backpackPanel, width, height);
-        // 独立亲卫列表面板：UI 编辑器矩形优先（未配置时保持 followPanel 跟随）
-        if (scene.companionListPanel) loader.applyToCanvasPanel('companionListPanel', scene.companionListPanel, width, height);
+        // 独立亲卫列表面板：位置/宽高完全派生自背包面板（贴背包左侧、等高），
+        // UI 编辑器矩形不参与运行时（观感在面板编辑器「亲卫列表」配置）
 
         const buttons = this._pcFunctionButtons();
         scene._pcFnFromEditor = Object.keys(buttons).some(id => loader.getPct(id));
@@ -956,19 +956,26 @@ export class ScenePanelLayout {
   }
 
   /**
-   * 独立亲卫列表面板布局：UI 编辑器 companionListPanel 矩形优先；
-   * 未在编辑器配置时跟随背包面板左侧（followPanel）。
+   * 独立亲卫列表面板布局：位置/宽高完全派生自背包面板——贴背包左侧、纵向等高。
+   * UI 编辑器的 companionListPanel 矩形不参与运行时（避免覆盖背包/错位）。
    */
   _layoutCompanionListPanel() {
     const scene = this.scene;
     const panel = scene.companionListPanel;
     if (!panel) return;
-    const loader = scene.uiLayoutLoader;
-    if (loader?.getPct?.('companionListPanel')) {
-      loader.applyToCanvasPanel('companionListPanel', panel, scene.logicalWidth, scene.logicalHeight);
-    } else {
-      panel.followPanel(scene.backpackPanel);
-    }
+    panel.followPanel(scene.backpackPanel);
+    this._syncCompanionListHeight();
+  }
+
+  /** 亲卫列表高度/纵位强制对齐背包面板（编辑器矩形与此冲突时以背包为准）。 */
+  _syncCompanionListHeight() {
+    const scene = this.scene;
+    const panel = scene.companionListPanel;
+    const backpack = scene.backpackPanel;
+    if (!panel || !backpack) return;
+    panel.y = backpack.y;
+    panel.height = backpack.height;
+    panel.layout?.();
   }
 }
 

@@ -6312,11 +6312,11 @@
       "usage": [
         "avatar",
         "player",
-        "skirt-girl-chibi"
+        "skeleton.player"
       ],
-      "sourceFile": "assets/images/skirt-girl-chibi/preview.png",
+      "sourceFile": "assets/images/zhujiao.png",
       "runtime2D": {
-        "path": "assets/images/skirt-girl-chibi/preview.png",
+        "path": "assets/images/zhujiao.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -6328,13 +6328,13 @@
         "y": 0.5
       },
       "bounds": {
-        "width": 192,
-        "height": 288
+        "width": 600,
+        "height": 600
       },
       "animations": [],
       "targetPhase": "P2",
       "status": "ai-generated",
-      "revision": 1
+      "revision": 2
     },
     {
       "assetId": "ui.portrait.player",
@@ -6344,11 +6344,11 @@
         "dialogue",
         "portrait",
         "player",
-        "skirt-girl-chibi"
+        "skeleton.player"
       ],
-      "sourceFile": "assets/images/skirt-girl-chibi/preview.png",
+      "sourceFile": "assets/images/zhujiao.png",
       "runtime2D": {
-        "path": "assets/images/skirt-girl-chibi/preview.png",
+        "path": "assets/images/zhujiao.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -6360,13 +6360,13 @@
         "y": 0.5
       },
       "bounds": {
-        "width": 192,
-        "height": 288
+        "width": 600,
+        "height": 600
       },
       "animations": [],
       "targetPhase": "P2",
       "status": "ai-generated",
-      "revision": 1
+      "revision": 2
     },
     {
       "assetId": "img.s01-s01_right",
@@ -6663,7 +6663,7 @@
       "animations": [],
       "targetPhase": "P1",
       "status": "placeholder",
-      "revision": 103
+      "revision": 113
     },
     {
       "assetId": "skeleton.player-humanoid",

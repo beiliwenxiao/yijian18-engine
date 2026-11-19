@@ -95,20 +95,6 @@
       "hPct": 0.90333
     },
     {
-      "id": "companionListPanel",
-      "label": "亲卫列表",
-      "kind": "panel",
-      "anchor": "topleft",
-      "x": 15,
-      "y": 24,
-      "width": 192,
-      "height": 546,
-      "xPct": 0.01172,
-      "yPct": 0.04,
-      "wPct": 0.15,
-      "hPct": 0.91
-    },
-    {
       "id": "joystick",
       "label": "摇杆区",
       "kind": "zone",

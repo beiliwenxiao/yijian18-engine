@@ -65,7 +65,10 @@ export class PlayerStatusHUD extends UIElement {
     }
     // 内容库主角头像兜底（选角预览缺失时）：Manifest 稳定 ID，等 AssetManager 就绪后懒解析。
     // getLibraryAvatarImageId 逐帧轻查（内容库就绪时序不定），解析到 URL 即停止重试。
+    // 玩家实体的 avatarImageId（avatarImageId 优先级最高，换角色/换库后头像随之动态更新）。
     this._hasExplicitAvatar = Boolean(options.avatarSrc);
+    this._fallbackAvatarSrc = options.avatarSrc || null;
+    this._entityAvatarId = null;
     this._libraryAvatarImageId = options.avatarSrc ? null : (String(options.avatarImageId || '').trim() || null);
     this._getLibraryAvatarImageId = options.avatarSrc ? null
       : (typeof options.getLibraryAvatarImageId === 'function' ? options.getLibraryAvatarImageId : null);
@@ -126,7 +129,7 @@ export class PlayerStatusHUD extends UIElement {
 
   /** 内容库头像懒解析：内容库/Manifest 就绪前每帧轻查，解析到 URL 即切换并停止重试。 */
   _ensureLibraryAvatar() {
-    if (this._hasExplicitAvatar || this.avatarLoaded || this._avatarResolveTried) return;
+    if (this._hasExplicitAvatar || this._entityAvatarId || this.avatarLoaded || this._avatarResolveTried) return;
     const imageId = this._getLibraryAvatarImageId?.() || this._libraryAvatarImageId;
     if (!imageId) return;
     const assetManager = this._getAssetManager?.();
@@ -137,6 +140,37 @@ export class PlayerStatusHUD extends UIElement {
       this._libraryAvatarImageId = null;
       this.setAvatar(descriptor.url);
     }
+  }
+
+  /**
+   * 玩家实体头像动态同步（每帧轻查）：player.avatarImageId 变化（换角色/内容库改配置/读档）
+   * 即重新解析 Manifest 并切换头像；实体无头像字段时回落 初始选角预览 → 内容库兜底。
+   */
+  _syncPlayerAvatar() {
+    const imageId = String(this.player?.avatarImageId || '').trim();
+    if (imageId === this._entityAvatarId) return;
+    if (!imageId) {
+      // 实体头像被清除：恢复回落链（初始选角预览优先，否则重走内容库兜底）
+      this._entityAvatarId = null;
+      if (this._fallbackAvatarSrc) {
+        this.setAvatar(this._fallbackAvatarSrc);
+        this._hasExplicitAvatar = true;
+        this._avatarResolveTried = true;
+      } else {
+        this._hasExplicitAvatar = false;
+        this._avatarResolveTried = false;
+      }
+      return;
+    }
+    const assetManager = this._getAssetManager?.();
+    if (!assetManager?.resolveManifestAsset) return;
+    const descriptor = assetManager.resolveManifestAsset(imageId, '2d');
+    if (descriptor?.url) {
+      this._entityAvatarId = imageId;
+      this._avatarResolveTried = true;
+      this.setAvatar(descriptor.url);
+    }
+    // Manifest 未就绪：保持 imageId !== _entityAvatarId，下帧自动重试
   }
 
   /**
@@ -309,6 +343,7 @@ export class PlayerStatusHUD extends UIElement {
   render(ctx) {
     if (!this.visible || this.hiddenByLayout === true || !this.player) return;
     this._applyPanelMetrics();
+    this._syncPlayerAvatar();
     this._ensureLibraryAvatar();
 
     const style = this._panelDefinition || {};

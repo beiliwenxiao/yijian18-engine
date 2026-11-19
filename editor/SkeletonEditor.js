@@ -6390,14 +6390,25 @@ export class SkeletonEditor {
       const selected = ikTool && ikTool.chain.length === length ? 'selected' : '';
       return `<option value="${length}" ${selected}>${chain.map(id => SkeletonEditor._displayName(id)).join(' → ')}</option>`;
     }).join('');
+    // 动画模式检查器显示「当前采样姿态」（与画布所见一致）；装配模式显示静止姿态（编辑目标即静止姿态）。
+    // 此前动画模式也显示静止姿态：用户改 X/Y/旋转° 写的是静止姿态、被关键帧覆盖——画布毫无反应。
+    const sampledPose = this._sampledBoneLocal(bone.id) || null;
+    const round2 = value => Math.round(value * 100) / 100;
+    const poseValue = (restValue, sampledKey) => {
+      const sampled = sampledPose?.[sampledKey];
+      return sampled != null ? round2(sampled) : restValue;
+    };
+    const animateKeyHint = this.editMode !== 'setup'
+      ? ' title="动画模式：编辑即写入当前动作在该时刻的关键帧（与画布拖拽/悬浮条同语义）"'
+      : ' title="装配模式：编辑写入骨骼静止姿态（绑定态）"';
     body.innerHTML = `
       <div class="row"><label>ID</label><input type="text" id="se-bone-id" value="${bone.id}"></div>
       <div class="row"><label>父骨骼</label><select id="se-bone-parent"><option value="">(根)</option>${parentOptions}</select></div>
-      <div class="row"><label>X</label><input type="number" id="se-bone-x" step="1" value="${bone.x}"></div>
-      <div class="row"><label>Y</label><input type="number" id="se-bone-y" step="1" value="${bone.y}"></div>
-      <div class="row"><label>旋转°</label><input type="number" id="se-bone-rot" step="1" value="${bone.rot}"></div>
-      <div class="row"><label>缩放X</label><input type="number" id="se-bone-sx" step="0.1" value="${bone.scaleX ?? 1}"></div>
-      <div class="row"><label>缩放Y</label><input type="number" id="se-bone-sy" step="0.1" value="${bone.scaleY ?? 1}"></div>
+      <div class="row"><label>X</label><input type="number" id="se-bone-x" step="1" ${animateKeyHint} value="${poseValue(bone.x, 'x')}"></div>
+      <div class="row"><label>Y</label><input type="number" id="se-bone-y" step="1" ${animateKeyHint} value="${poseValue(bone.y, 'y')}"></div>
+      <div class="row"><label>旋转°</label><input type="number" id="se-bone-rot" step="1" ${animateKeyHint} value="${poseValue(bone.rot, 'rot')}"></div>
+      <div class="row"><label>缩放X</label><input type="number" id="se-bone-sx" step="0.1" ${animateKeyHint} value="${poseValue(bone.scaleX ?? 1, 'sx')}"></div>
+      <div class="row"><label>缩放Y</label><input type="number" id="se-bone-sy" step="0.1" ${animateKeyHint} value="${poseValue(bone.scaleY ?? 1, 'sy')}"></div>
       <div class="row"><label>长度</label><input type="number" id="se-bone-length" min="0" step="1" value="${bone.length ?? 0}"></div>
       <div class="row"><label title="决定本骨骼如何继承父级的位移/旋转/缩放（Spine Transform Mode 等价）">继承</label>
         <select id="se-bone-inherit" title="${INHERIT_MODE_OPTIONS.find(option => option.value === (bone.inherit ?? 'normal'))?.hint || ''}">
@@ -6436,11 +6447,22 @@ export class SkeletonEditor {
     }
     const bindValue = (id, field, transform = value => value) => {
       document.getElementById(id).addEventListener('change', event => {
+        const value = transform(event.target.value);
+        // 动画模式：x/y/rot/scale 写「当前动作在该时刻的关键帧」（与画布拖拽/悬浮条 Enter 同语义）。
+        // 此前这里写的是静止姿态——被关键帧覆盖后画布毫无反应（「调整骨骼图片/骨骼无对应变化」的成因之一）。
+        if (this.editMode !== 'setup' && ['x', 'y', 'rot', 'scaleX', 'scaleY'].includes(field)) {
+          const clip = this._clip();
+          if (!clip) { this._hintAnimateNeedsClip(); return; }
+          this._pushHistory();
+          this._ensureTrackAndKey(bone.id, clip, { [field]: value });
+          this._renderTimeline();
+          return;
+        }
         // 装配模式写静止姿态（x/y/rot）：子树挂图保持世界位置（与拖拽/状态栏同语义）
         const snapshot = (this.editMode === 'setup' && (field === 'x' || field === 'y' || field === 'rot'))
           ? this._collectSubtreeSlotAnchors(bone.id)
           : null;
-        bone[field] = transform(event.target.value);
+        bone[field] = value;
         this._markDirty();
         if (snapshot) {
           this.runtime = parseSkeletonAsset(this.doc);
@@ -7167,6 +7189,9 @@ export class SkeletonEditor {
           for (const item of dragItems) {
             item.key.t = Math.max(0, Math.min(duration, item.startT + delta));
           }
+          // 重建运行时：runtime 持有的是解析拷贝，直接改 doc 关键帧时间画布看不到——
+          // 不重建的话拖键后画布一直按旧时间轴采样（「调整动作画布无对应变化」的成因之一）
+          this.runtime = parseSkeletonAsset(this.doc);
           this._renderTimeline();
         };
         const onUp = () => {
@@ -7186,6 +7211,8 @@ export class SkeletonEditor {
           }
           for (const [boneId, indices] of nextIndices) this._multiSelectedKeys.set(boneId, indices);
           this._markDirty();
+          // 运行时已在 onMove 逐帧重建（parseSkeletonAsset 内部还会重排 keys），
+          // 这里只同步时间轴选中态——不走 _afterDocChange 以免 _fitView 重置用户缩放/平移
           this._renderTimeline();
         };
         window.addEventListener('mousemove', onMove);
