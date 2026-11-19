@@ -275,6 +275,13 @@ export function exportSkeletonToSpine(doc, options = {}) {
         reason: 'Spine 附件天然跟随骨骼缩放，本引擎「挂图不随骨骼缩放变形」语义在 Spine 侧无法表达'
       });
     }
+    if (slot.follow === 'bone' && (slot.followMix ?? 1) < 1) {
+      lossy.push({
+        feature: 'slot.followMix',
+        slot: slot.id,
+        reason: 'Spine 无「部分跟随缩放（形变强度）」等价物，已按完全跟随导出'
+      });
+    }
   }
   for (const formKey of SKELETON_DIRECTION_KEYS) {
     const skin = {};

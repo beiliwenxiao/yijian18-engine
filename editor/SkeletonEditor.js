@@ -37,7 +37,7 @@ import { validateSkeletonAsset } from '../src/core/validation/SkeletonAssetValid
 import { SkeletonEditorCommandService } from './SkeletonEditorCommandService.js';
 import { SkeletonEditorHistory } from './SkeletonEditorHistory.js';
 import { upsertKey, appendLoopTieKey } from './SkeletonEditorKeyframes.js';
-import { followScale, boneLengthTipWorld, anchorWorldForOffset } from './SkeletonEditorGeometry.js';
+import { followScale, followDrawScale, boneLengthTipWorld, anchorWorldForOffset } from './SkeletonEditorGeometry.js';
 import { buildIkChain, defaultIkTarget, collectIkRotations } from './SkeletonEditorIk.js';
 import {
   findFollowerConstraint,
@@ -72,7 +72,7 @@ const INHERIT_MODE_OPTIONS = [
 /** 槽位跟随模式选项：挂图是否跟随所在骨骼的缩放。 */
 const SLOT_FOLLOW_OPTIONS = [
   { value: 'noScale', label: '不跟随骨骼缩放（图片不变形）', hint: '拖骨骼缩放只改变骨架尺寸，绑定图片保持原大小' },
-  { value: 'bone', label: '跟随骨骼缩放（可压扁拉伸）', hint: 'squash & stretch 用：图片随骨骼缩放变形' }
+  { value: 'bone', label: '跟随骨骼缩放（按形变强度）', hint: 'squash & stretch 用：图片随骨骼缩放变形，强度由下方「形变强度」滑杆控制（100%=完全跟随，25%=只变形一点点）' }
 ];
 
 /** 骨骼树上的继承模式短标记（非 normal 才显示）。 */
@@ -546,19 +546,22 @@ export class SkeletonEditor {
         const hitAttachment = slot?.attachment || null;
         const hitSource = hitAttachment ? this._attachmentSource(hitAttachment) : null;
         const hitAssetId = hitAttachment ? (hitAttachment.assetId || hitAttachment.spriteSheet || '') : '';
-        const items = [{
-          label: '🔓 解绑骨骼（挂到根骨骼·保持位置）',
-          disabled: !(this.doc.bones || []).some(candidate => !candidate.parent && candidate.id !== slot?.bone),
-          action: () => this._unbindSlotFromBone(hitSlotId)
-        }, {
-          label: `📐 恢复原始大小${hitSource && hitSource.sw > 0 ? `（${Math.round(hitSource.sw)}×${Math.round(hitSource.sh)}）` : ''}`,
-          disabled: !((hitAttachment?.width ?? 0) > 0 || (hitAttachment?.height ?? 0) > 0),
-          action: () => this._restoreAttachmentOriginalSize(hitSlotId)
-        }, {
-          label: '🔄 刷新对象（图片更改后同步）',
-          disabled: !(hitAssetId && this.imageCatalog.has(hitAssetId)),
-          action: () => this._refreshSlotObject(hitSlotId)
-        }, ...this._buildZOrderMenuItems(hitSlotId), { separator: true }];
+        const items = [
+          this._buildSlotVisibilityMenuItem(hitSlotId),
+          { separator: true },
+          {
+            label: '🔓 解绑骨骼（挂到根骨骼·保持位置）',
+            disabled: !(this.doc.bones || []).some(candidate => !candidate.parent && candidate.id !== slot?.bone),
+            action: () => this._unbindSlotFromBone(hitSlotId)
+          }, {
+            label: `📐 恢复原始大小${hitSource && hitSource.sw > 0 ? `（${Math.round(hitSource.sw)}×${Math.round(hitSource.sh)}）` : ''}`,
+            disabled: !((hitAttachment?.width ?? 0) > 0 || (hitAttachment?.height ?? 0) > 0),
+            action: () => this._restoreAttachmentOriginalSize(hitSlotId)
+          }, {
+            label: '🔄 刷新对象（图片更改后同步）',
+            disabled: !(hitAssetId && this.imageCatalog.has(hitAssetId)),
+            action: () => this._refreshSlotObject(hitSlotId)
+          }, ...this._buildZOrderMenuItems(hitSlotId), { separator: true }];
         if (assetId && this.imageCatalog.has(assetId)) {
           items.push(...this._buildImageMenuItems(assetId));
           this._showContextMenu(event, items, this._imageEntryPath(assetId));
@@ -1203,6 +1206,7 @@ export class SkeletonEditor {
   }
 
   _addBone() {
+    if (this._blockedInAnimate('新增骨骼属装配结构，')) return;
     this._pushHistory();
     const parent = this.selectedBone || this.doc.bones[0]?.id;
     if (!parent) { this._toast('请先选择父骨骼', true); return; }
@@ -1218,6 +1222,7 @@ export class SkeletonEditor {
   _deleteBone() {
     const id = this.selectedBone;
     if (!id) return;
+    if (this._blockedInAnimate('删除骨骼属装配结构，')) return;
     this._pushHistory();
     if (id === this.doc.bones[0]?.id) { this._toast('根骨骼不可删除', true); return; }
     // 子骨骼提升为被删骨骼的父；引用清理
@@ -1265,6 +1270,7 @@ export class SkeletonEditor {
   }
 
   _addSlot() {
+    if (this._blockedInAnimate('新增槽位属装配结构，')) return;
     this._pushHistory();
     const bone = this.selectedBone || this.doc.bones[0]?.id;
     if (!bone) { this._toast('请先选择骨骼', true); return; }
@@ -1280,6 +1286,7 @@ export class SkeletonEditor {
 
   _deleteSlot() {
     if (!this.selectedSlot) return;
+    if (this._blockedInAnimate('删除槽位属装配结构，')) return;
     this._pushHistory();
     const removed = this._slotById(this.selectedSlot);
     this.doc.slots = this.doc.slots.filter(slot => slot.id !== this.selectedSlot);
@@ -1732,9 +1739,11 @@ export class SkeletonEditor {
   }
 
   /**
-   * 挂图跟随模式的缩放系数（与运行时 SkeletonRenderer 同一口径）：
-   *   follow='bone'    —— 挂图完全跟随骨骼变换（含缩放，用于 squash & stretch 压扁拉伸）
+   * 挂图锚点/偏移跟随模式的缩放系数（与运行时 SkeletonRenderer 同一口径）：
+   *   follow='bone'    —— 挂图跟随骨骼变换（含缩放）
    *   follow='noScale' —— 挂图只跟随骨骼位置与旋转，不跟随缩放（缺省；拖骨骼缩放不让图片变形）
+   * 锚点/偏移永远按「全额」骨骼缩放——形变强度（followMix）只作用于绘制尺寸（_followDrawScale），
+   * 不影响位置，保证动画任何时刻图片锚点与装配态对齐一致（相邻部件不互相漂移）。
    * @param {string} [follow] - 槽位跟随模式
    * @param {Object} boneWorld - 骨骼世界变换
    * @returns {{sx:number, sy:number}}
@@ -1743,13 +1752,18 @@ export class SkeletonEditor {
     return followScale(follow, boneWorld);
   }
 
+  /** 挂图绘制尺寸的缩放系数：锚点全额跟随骨骼（_followScale），绘制尺寸按形变强度 followMix 部分跟随。 */
+  _followDrawScale(follow, boneWorld, mix = 1) {
+    return followDrawScale(follow, boneWorld, mix);
+  }
+
   /**
    * 附件锚点世界坐标（与运行时 SkeletonRenderer 完全一致）：
    * 骨骼世界变换（平移+旋转+缩放）后应用挂点偏移。
    * 编辑器画布预览/命中/拖拽必须都用本方法，否则骨骼带旋转时图与游戏内对不上。
    * @param {Object} boneWorld - 骨骼世界变换
    * @param {Object} attachment - 附件
-   * @param {string} [follow] - 槽位跟随模式（noScale 时挂点偏移也不被骨骼缩放放大）
+   * @param {string} [follow] - 槽位跟随模式（noScale 时挂点偏移也不被骨骼缩放放大；形变强度不影响锚点）
    */
   _attachmentAnchorWorld(boneWorld, attachment, follow) {
     return this._anchorWorldForOffset(boneWorld, this._effectiveAttachmentOffset(attachment), follow);
@@ -1767,6 +1781,7 @@ export class SkeletonEditor {
    */
   _alignFeetToGround() {
     if (!this.runtime) return;
+    if (this._blockedInAnimate('脚底贴地会改 root 骨骼静止 y，')) return;
     if (this.displayMode === 'bones') { this._toast('仅骨架模式无法测量脚底，先切到「图片+骨架」', true); return; }
     const rest = evaluateSkeletonPose(this.runtime, null, 0).world;
     let maxBottom = null;
@@ -1781,12 +1796,13 @@ export class SkeletonEditor {
       if (!source) continue;
       const box = this._attachmentHitBox(attachment, source);
       if (!box || !(box.hw > 0)) continue;
-      // 源像素 → 绘制像素比例（挂件可被绘制宽高缩放；跟随模式决定是否再乘骨骼缩放）
+      // 锚点按全额骨骼缩放（位置钉在骨骼上）；源像素→绘制像素比例按形变强度部分跟随
       const slotScale = this._followScale(slot.follow, boneWorld);
+      const drawScale = this._followDrawScale(slot.follow, boneWorld, slot.followMix ?? 1);
       const drawW = attachment.width > 0 ? attachment.width : source.sw;
       const drawH = attachment.height > 0 ? attachment.height : source.sh;
-      const ux = slotScale.sx * (source.sw > 0 ? drawW / source.sw : 1);
-      const uy = slotScale.sy * (source.sh > 0 ? drawH / source.sh : 1);
+      const ux = drawScale.sx * (source.sw > 0 ? drawW / source.sw : 1);
+      const uy = drawScale.sy * (source.sh > 0 ? drawH / source.sh : 1);
       // 挂点（基准偏移，正面语义）经骨骼旋转缩放落到世界
       const cosB = Math.cos(boneWorld.rad);
       const sinB = Math.sin(boneWorld.rad);
@@ -2174,8 +2190,8 @@ export class SkeletonEditor {
         anchorWorld.x + (fix?.dx || 0),
         anchorWorld.y + (fix?.dy || 0)
       );
-      // 跟随模式：noScale（缺省）时挂图不随骨骼缩放变形——拖骨骼缩放只改骨架，图片保持原大小
-      const slotScale = this._followScale(slot.follow, boneWorld);
+      // 绘制尺寸：跟随骨骼缩放按形变强度部分跟随（锚点另按全额缩放，见 _attachmentAnchorWorld）
+      const slotScale = this._followDrawScale(slot.follow, boneWorld, slot.followMix ?? 1);
       const drawW = (effAttachment.width > 0 ? effAttachment.width : source.sw) * slotScale.sx * this.view.scale;
       const drawH = (effAttachment.height > 0 ? effAttachment.height : source.sh) * slotScale.sy * this.view.scale;
       ctx.save();
@@ -2333,7 +2349,7 @@ export class SkeletonEditor {
         if (source) {
           const anchorWorld = this._attachmentAnchorWorld(boneWorld, attachment, runtimeSlot.follow);
           const anchor = this._worldToScreen(anchorWorld.x, anchorWorld.y);
-          const highlightScale = this._followScale(runtimeSlot.follow, boneWorld);
+          const highlightScale = this._followDrawScale(runtimeSlot.follow, boneWorld, runtimeSlot.followMix ?? 1);
           const drawW = (attachment.width > 0 ? attachment.width : source.sw) * highlightScale.sx * this.view.scale;
           const drawH = (attachment.height > 0 ? attachment.height : source.sh) * highlightScale.sy * this.view.scale;
           const angle = boneWorld.rad + this._effectiveAttachmentOffset(attachment).rot * DEG2RAD;
@@ -3248,7 +3264,7 @@ export class SkeletonEditor {
     if (!source) return null;
     const anchorWorld = this._attachmentAnchorWorld(boneWorld, attachment, runtimeSlot.follow);
       const anchor = this._worldToScreen(anchorWorld.x, anchorWorld.y);
-    const handleScale = this._followScale(runtimeSlot.follow, boneWorld);
+    const handleScale = this._followDrawScale(runtimeSlot.follow, boneWorld, runtimeSlot.followMix ?? 1);
     const drawW = (attachment.width > 0 ? attachment.width : source.sw) * handleScale.sx * this.view.scale;
     const drawH = (attachment.height > 0 ? attachment.height : source.sh) * handleScale.sy * this.view.scale;
     if (drawW < 2 || drawH < 2) return null;
@@ -3293,7 +3309,7 @@ export class SkeletonEditor {
       const effAttachment = this._effectiveAttachment(attachment);
       const source = this._attachmentSource(effAttachment);
       if (!source) continue;
-      const hitScale = this._followScale(runtimeSlot.follow, boneWorld);
+      const hitScale = this._followDrawScale(runtimeSlot.follow, boneWorld, runtimeSlot.followMix ?? 1);
       const drawW = (effAttachment.width > 0 ? effAttachment.width : source.sw) * hitScale.sx * this.view.scale;
       const drawH = (effAttachment.height > 0 ? effAttachment.height : source.sh) * hitScale.sy * this.view.scale;
       if (drawW < 2 || drawH < 2) continue;
@@ -3773,7 +3789,7 @@ export class SkeletonEditor {
       const cos = Math.cos(-this._drag.angle);
       const sin = Math.sin(-this._drag.angle);
       // 屏幕→附件像素的换算比例：跟随模式决定是否再乘骨骼缩放
-      const attachScale = this._followScale(slot.follow, boneWorld);
+      const attachScale = this._followDrawScale(slot.follow, boneWorld, slot.followMix ?? 1);
       const unitX = attachScale.sx * this.view.scale;
       const unitY = attachScale.sy * this.view.scale;
       const lx = ((mx - this._drag.startX) * cos - (my - this._drag.startY) * sin) / unitX;
@@ -4607,7 +4623,11 @@ export class SkeletonEditor {
           this._renderSlotList();
           this._renderInspector();
         }
-        this._showContextMenu(event, this._buildZOrderMenuItems(slotId), SkeletonEditor._displayName(slotId));
+        this._showContextMenu(event, [
+          this._buildSlotVisibilityMenuItem(slotId),
+          { separator: true },
+          ...this._buildZOrderMenuItems(slotId)
+        ], SkeletonEditor._displayName(slotId));
       });
       item.addEventListener('dragstart', event => {
         this._slotDrag = { id: slotId, overId: null, position: null };
@@ -5746,6 +5766,26 @@ export class SkeletonEditor {
     ];
   }
 
+  /**
+   * 槽位预览显隐菜单项（隐藏/显示部件）：与左侧部件列表的眼睛图标共用 _hiddenSlots 机制，
+   * 只影响编辑器预览、不写资产数据；切换后左侧列表眼睛图标同步（双向联动）。
+   */
+  _buildSlotVisibilityMenuItem(slotId) {
+    const hidden = this._hiddenSlots.has(slotId);
+    return {
+      label: hidden ? '👁 显示部件' : '🚫 隐藏部件',
+      action: () => this._toggleSlotPreviewHidden(slotId)
+    };
+  }
+
+  /** 切换槽位预览显隐（编辑器预览态）：画布下一帧生效，左侧部件列表眼睛图标同步。 */
+  _toggleSlotPreviewHidden(slotId) {
+    if (this._hiddenSlots.has(slotId)) this._hiddenSlots.delete(slotId);
+    else this._hiddenSlots.add(slotId);
+    this._renderSlotList();
+    this._renderInspector();
+  }
+
   /** 某骨骼的主挂件槽位（按 z 最小取）；无挂件返回 null。时间轴行右键的层序操作目标。 */
   _primarySlotOfBone(boneId) {
     return (this.doc.slots || [])
@@ -6401,17 +6441,23 @@ export class SkeletonEditor {
     const animateKeyHint = this.editMode !== 'setup'
       ? ' title="动画模式：编辑即写入当前动作在该时刻的关键帧（与画布拖拽/悬浮条同语义）"'
       : ' title="装配模式：编辑写入骨骼静止姿态（绑定态）"';
+    // 骨骼结构字段（ID/父骨骼/长度/继承）属装配数据：动画模式一律只读，避免「调动作改到装配」
+    const structLocked = this.editMode !== 'setup';
+    const structAttr = structLocked
+      ? ' disabled title="动画模式不可改骨骼结构——切「🧩 装配」修改"'
+      : '';
+    const structRowStyle = structLocked ? ' style="opacity:0.55;"' : '';
     body.innerHTML = `
-      <div class="row"><label>ID</label><input type="text" id="se-bone-id" value="${bone.id}"></div>
-      <div class="row"><label>父骨骼</label><select id="se-bone-parent"><option value="">(根)</option>${parentOptions}</select></div>
+      <div class="row"${structRowStyle}><label>ID</label><input type="text" id="se-bone-id" value="${bone.id}"${structAttr}></div>
+      <div class="row"${structRowStyle}><label>父骨骼</label><select id="se-bone-parent"${structAttr}><option value="">(根)</option>${parentOptions}</select></div>
       <div class="row"><label>X</label><input type="number" id="se-bone-x" step="1" ${animateKeyHint} value="${poseValue(bone.x, 'x')}"></div>
       <div class="row"><label>Y</label><input type="number" id="se-bone-y" step="1" ${animateKeyHint} value="${poseValue(bone.y, 'y')}"></div>
       <div class="row"><label>旋转°</label><input type="number" id="se-bone-rot" step="1" ${animateKeyHint} value="${poseValue(bone.rot, 'rot')}"></div>
       <div class="row"><label>缩放X</label><input type="number" id="se-bone-sx" step="0.1" ${animateKeyHint} value="${poseValue(bone.scaleX ?? 1, 'sx')}"></div>
       <div class="row"><label>缩放Y</label><input type="number" id="se-bone-sy" step="0.1" ${animateKeyHint} value="${poseValue(bone.scaleY ?? 1, 'sy')}"></div>
-      <div class="row"><label>长度</label><input type="number" id="se-bone-length" min="0" step="1" value="${bone.length ?? 0}"></div>
-      <div class="row"><label title="决定本骨骼如何继承父级的位移/旋转/缩放（Spine Transform Mode 等价）">继承</label>
-        <select id="se-bone-inherit" title="${INHERIT_MODE_OPTIONS.find(option => option.value === (bone.inherit ?? 'normal'))?.hint || ''}">
+      <div class="row"${structRowStyle}><label>长度</label><input type="number" id="se-bone-length" min="0" step="1" value="${bone.length ?? 0}"${structAttr}></div>
+      <div class="row"${structRowStyle}><label title="决定本骨骼如何继承父级的位移/旋转/缩放（Spine Transform Mode 等价）">继承</label>
+        <select id="se-bone-inherit"${structAttr} title="${INHERIT_MODE_OPTIONS.find(option => option.value === (bone.inherit ?? 'normal'))?.hint || ''}">
           ${INHERIT_MODE_OPTIONS.map(option => `<option value="${option.value}" ${(bone.inherit ?? 'normal') === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}
         </select>
       </div>
@@ -6586,6 +6632,13 @@ export class SkeletonEditor {
     return false;
   }
 
+  /** 动画模式下禁止改装配关系（绑定/跟随/外观/静止姿态）：命中时提示并返回 true（调用方直接 return）。 */
+  _blockedInAnimate(what) {
+    if (this.editMode === 'setup') return false;
+    this._toast(`动画模式不改装配关系：${what}请切「🧩 装配」模式`, true);
+    return true;
+  }
+
   _renderSlotInspector(body) {
     const slot = this._slotById(this.selectedSlot);
     if (!slot) return;
@@ -6600,7 +6653,7 @@ export class SkeletonEditor {
       .join('');
     const isSequence = attachment.type === 'sequence';
     const seAttPath = attachment.assetId ? this._imageEntryPath(attachment.assetId) : '';
-    body.innerHTML = `
+    const slotHtml = `
       <div class="row"><label>ID</label><input type="text" id="se-slot-id" value="${slot.id}"></div>
       <div class="row"><label>骨骼</label>
         <button id="se-slot-bone-prev" title="换绑到骨骼树中的上一个骨骼（保持部件位置）" style="flex:none;">‹</button>
@@ -6613,6 +6666,12 @@ export class SkeletonEditor {
           ${SLOT_FOLLOW_OPTIONS.map(option => `<option value="${option.value}" ${(slot.follow ?? 'noScale') === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}
         </select>
       </div>
+      ${(slot.follow ?? 'noScale') === 'bone' ? `
+      <div class="row" id="se-slot-follow-mix-row" title="形变强度：跟随骨骼缩放时图片实际变形的比例——100% = 完全跟随（骨骼压到 0.11 图片也压到 0.11）；调小只变形一点点，极端 squash/stretch 关键帧不全额作用到图片">
+        <label>形变强度</label>
+        <input type="range" id="se-slot-follow-mix" min="0" max="100" step="5" value="${Math.round((slot.followMix ?? 1) * 100)}" style="flex:1;min-width:0;">
+        <span id="se-slot-follow-mix-val" style="flex:none;width:38px;text-align:right;color:#ffd479;">${Math.round((slot.followMix ?? 1) * 100)}%</span>
+      </div>` : ''}
       <div class="row"><label title="转身分层延迟：方向变化后本部件延迟多少毫秒再切换形态（头 0 → 躯干 60 → 腿 120，产生跟随感）">转身延迟ms</label>
         <input type="number" id="se-slot-turn-delay" min="0" step="10" value="${slot.turnDelayMs ?? 0}"></div>
       <div class="row"><label title="转身交叉淡化：新旧形态叠画的时长（毫秒）；0 = 瞬切">转身淡化ms</label>
@@ -6718,6 +6777,13 @@ export class SkeletonEditor {
       })()}
       <div class="se-empty" style="text-align:left;">画布：拖动图片=改绑定点偏移（黄菱形，即与骨骼的相对位置）/ 右键=切 移动·旋转·缩放 模式 / Shift+拖图片=拖到骨点换绑 / 偏移X·Y·旋转=精确数值 / 「跟随缩放」=图片是否随骨骼缩放变形（默认不跟随）/ Alt+点击=穿透选骨骼 / Ctrl+点击=加选 / 方向键=微移</div>
     `;
+    // 动画模式：装配关系（绑定骨骼/跟随缩放/外观/偏移/约束）整块只读——
+    // 动作编辑只应打关键帧，绝不能改到装配数据（fieldset disabled 一次性禁用内部全部表单控件）
+    const bindLocked = this.editMode === 'animate';
+    body.innerHTML = bindLocked
+      ? `<div class="row"><span style="font-size:11px;color:#ffb27a;">🎬 动画模式：装配关系已锁定（切「🧩 装配」改绑定/外观）</span></div>
+         <fieldset disabled style="border:none;margin:0;padding:0;min-width:0;opacity:0.55;">${slotHtml}</fieldset>`
+      : slotHtml;
     const $ = id => document.getElementById(id);
     $('se-slot-id').addEventListener('change', event => {
       const next = event.target.value.trim();
@@ -6790,8 +6856,19 @@ export class SkeletonEditor {
     $('se-slot-z').addEventListener('change', event => { slot.z = Number(event.target.value) || 0; this._markDirty(); this._afterDocChange(); });
     $('se-slot-follow').addEventListener('change', event => {
       slot.follow = event.target.value;
+      // 切到「跟随骨骼缩放」且从未设过形变强度时，默认 25%——极端 squash/stretch
+      // 关键帧不全额作用到图片（用户诉求：只想稍微形变一点点）；显式调过则保留。
+      if (slot.follow === 'bone' && slot.followMix == null) slot.followMix = 0.25;
       this._markDirty();
       this._afterDocChange();
+    });
+    $('se-slot-follow-mix')?.addEventListener('input', event => {
+      const percent = Math.max(0, Math.min(100, Number(event.target.value) || 0));
+      slot.followMix = Math.round(percent) / 100;
+      const label = document.getElementById('se-slot-follow-mix-val');
+      if (label) label.textContent = `${Math.round(percent)}%`;
+      this._markDirty();
+      this.runtime = parseSkeletonAsset(this.doc); // 滑杆实时预览：重建采样即可，不重排面板
     });
     // 转身过渡（绑定态属性，两个模式都可调——影响所有动画的方向切换表现）
     $('se-slot-turn-delay').addEventListener('change', event => {
@@ -7367,7 +7444,7 @@ export class SkeletonEditor {
       ctx.fillText(String(Math.round(t)), x, height - padB + 2);
     }
     // 曲线折线：复用引擎 sampleNumericCurve（预览=运行时同一插值语义）
-    const polyline = sampleCurvePolyline(entries, duration, clip.loop !== false);
+    const polyline = sampleCurvePolyline(entries, duration, clip.loop !== false, 120, this._curvePanel.field);
     ctx.strokeStyle = prop.color;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -7673,6 +7750,7 @@ export class SkeletonEditor {
   _rebindSlotKeepWorld(slotId, newBoneId) {
     const slot = this._slotById(slotId);
     if (!slot || !this._boneById(newBoneId)) return false;
+    if (this._blockedInAnimate('换绑骨骼属装配关系，')) return false;
     const att = slot.attachment;
     if (!att || att.type === 'empty') {
       slot.bone = newBoneId;

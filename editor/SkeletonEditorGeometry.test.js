@@ -11,11 +11,11 @@
  ************************************************************/
 
 import { describe, expect, it } from 'vitest';
-import { followScale, boneLengthTipWorld, anchorWorldForOffset } from './SkeletonEditorGeometry.js';
+import { followScale, followDrawScale, boneLengthTipWorld, anchorWorldForOffset } from './SkeletonEditorGeometry.js';
 
 const BONE_WORLD = { x: 10, y: 20, rot: 0, rad: 0, sx: 2, sy: 3 };
 
-describe('followScale 挂图跟随模式', () => {
+describe('followScale 挂图锚点/偏移跟随模式（全额，不受形变强度影响）', () => {
   it('noScale（缺省）不跟随骨骼缩放', () => {
     expect(followScale('noScale', BONE_WORLD)).toEqual({ sx: 1, sy: 1 });
     expect(followScale(undefined, BONE_WORLD)).toEqual({ sx: 1, sy: 1 });
@@ -27,6 +27,31 @@ describe('followScale 挂图跟随模式', () => {
 
   it('缺骨骼变换时退化为 1', () => {
     expect(followScale('bone', null)).toEqual({ sx: 1, sy: 1 });
+  });
+});
+
+describe('followDrawScale 挂图绘制尺寸（形变强度）', () => {
+  it('noScale 不跟随：恒为 1', () => {
+    expect(followDrawScale('noScale', BONE_WORLD)).toEqual({ sx: 1, sy: 1 });
+  });
+
+  it('bone 完全跟随（mix 缺省 1 = 历史行为）', () => {
+    expect(followDrawScale('bone', BONE_WORLD)).toEqual({ sx: 2, sy: 3 });
+  });
+
+  it('bone + 形变强度 mix=0.25：只部分跟随（轻微形变）', () => {
+    // 实际缩放 = 1 + mix × (骨骼缩放 − 1)：sx=1.25、sy=1.5
+    expect(followDrawScale('bone', BONE_WORLD, 0.25)).toEqual({ sx: 1.25, sy: 1.5 });
+  });
+
+  it('bone + mix=0：等价于不跟随（不变形）', () => {
+    expect(followDrawScale('bone', BONE_WORLD, 0)).toEqual({ sx: 1, sy: 1 });
+  });
+
+  it('mix 越界钳制到 0~1，缺省 1（历史行为）', () => {
+    expect(followDrawScale('bone', BONE_WORLD, 2)).toEqual({ sx: 2, sy: 3 });
+    expect(followDrawScale('bone', BONE_WORLD, -1)).toEqual({ sx: 1, sy: 1 });
+    expect(followDrawScale('bone', BONE_WORLD, undefined)).toEqual({ sx: 2, sy: 3 });
   });
 });
 
@@ -66,6 +91,13 @@ describe('anchorWorldForOffset 挂点锚点', () => {
   it('bone 时偏移随骨骼缩放放大', () => {
     const anchor = anchorWorldForOffset({ x: 0, y: 0, rad: 0, sx: 2, sy: 2 }, { x: 10, y: 0 }, 'bone');
     expect(anchor.x).toBeCloseTo(20);
+  });
+
+  it('bone 时偏移按全额骨骼缩放（形变强度不影响位置——动画对齐回归）', () => {
+    // 骨骼 squash 到 0.11 时，锚点仍钉在骨骼局部坐标上（全额缩放），
+    // 不允许形变强度把偏移缩放折损——否则相邻部件在动画里互相漂移脱离（2026-11-19 修复）
+    const anchor = anchorWorldForOffset({ x: 0, y: 0, rad: 0, sx: 0.11, sy: 0.11 }, { x: 0, y: 10 }, 'bone');
+    expect(anchor.y).toBeCloseTo(1.1);
   });
 
   it('偏移经骨骼旋转（+x 偏移在 90° 旋转后指向 +y）', () => {

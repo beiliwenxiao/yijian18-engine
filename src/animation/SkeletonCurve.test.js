@@ -15,6 +15,7 @@ import {
   sampleNumericCurve,
   sampleDiscreteCurve,
   sampleBooleanCurve,
+  wrapAngleDelta,
   applyEase,
   lerp
 } from './SkeletonCurve.js';
@@ -84,6 +85,38 @@ describe('sampleNumericCurve 基础插值', () => {
     expect(sampleNumericCurve(keys, 500)).toBe(10);
     expect(sampleNumericCurve(keys, 999)).toBe(10);
     expect(sampleNumericCurve(keys, 1000)).toBe(100);
+  });
+});
+
+describe('sampleNumericCurve 角度最短路径（wrapAngle）', () => {
+  it('350°→10°：中点走最近路径 = 0°（而非绕 340° 的 180°）', () => {
+    const keys = [{ t: 0, v: 350 }, { t: 1000, v: 10 }];
+    expect(sampleNumericCurve(keys, 500, false, 0, true)).toBeCloseTo(0);
+  });
+
+  it('10°→350°：中点同样走最近路径 = 0°', () => {
+    const keys = [{ t: 0, v: 10 }, { t: 1000, v: 350 }];
+    expect(sampleNumericCurve(keys, 500, false, 0, true)).toBeCloseTo(0);
+  });
+
+  it('0°→720°（整两圈）归一为 0°：整段静止，需大转动用关键帧逐段表达', () => {
+    const keys = [{ t: 0, v: 0 }, { t: 1000, v: 720 }];
+    expect(sampleNumericCurve(keys, 500, false, 0, true)).toBeCloseTo(0);
+  });
+
+  it('非角度曲线（wrapAngle=false）保持线性原值（零回归）', () => {
+    const keys = [{ t: 0, v: 350 }, { t: 1000, v: 10 }];
+    expect(sampleNumericCurve(keys, 500)).toBeCloseTo(180);
+  });
+
+  it('wrapAngleDelta 归一化边界：±180 以内不变，越界折返', () => {
+    expect(wrapAngleDelta(45)).toBe(45);
+    expect(wrapAngleDelta(-45)).toBe(-45);
+    expect(wrapAngleDelta(180)).toBe(180);
+    expect(wrapAngleDelta(-180)).toBe(180); // -180 ≡ 180（对称等价角）
+    expect(wrapAngleDelta(270)).toBe(-90);
+    expect(wrapAngleDelta(-270)).toBe(90);
+    expect(wrapAngleDelta(720)).toBe(0);
   });
 });
 

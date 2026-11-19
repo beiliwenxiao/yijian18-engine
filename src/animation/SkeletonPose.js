@@ -25,7 +25,7 @@
  *   wrot = pr + lrot；wsx = psx·lsx；wsy = psy·lsy
  */
 
-import { segmentProgress } from './SkeletonCurve.js';
+import { segmentProgress, angleLerp } from './SkeletonCurve.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -55,8 +55,11 @@ function lerp(a, b, t) {
  * loop=true 时尾段（最后关键帧 → durationMs）与第一关键帧插值（Unity 式自动环绕：
  * 隐式把首帧姿态复制到 t=durationMs），循环回绕点两侧姿态一致，消除循环跳变；
  * loop=false 保持 hold 最后一帧（攻击停格等一次性动作语义）。
+ * rot 字段永远走最短路径（角度差归一化到 [-180,180]）——转动不绕远圈/反向绕圈；
+ * 需要更大转动幅度时用关键帧逐段表达（每段 ≤180°）。
  */
 function sampleField(keys, timeMs, field, loop, durationMs) {
+  const mix = field === 'rot' ? angleLerp : lerp;
   const first = keys[0];
   const last = keys[keys.length - 1];
   if (timeMs <= first.t) return first[field];
@@ -71,7 +74,7 @@ function sampleField(keys, timeMs, field, loop, durationMs) {
     if (va === null && vb === null) return null;
     if (va === null) return vb;
     if (vb === null) return va;
-    return lerp(va, vb, eased);
+    return mix(va, vb, eased);
   }
 
   let upper = 1;
@@ -86,7 +89,7 @@ function sampleField(keys, timeMs, field, loop, durationMs) {
   if (va === null && vb === null) return null;
   if (va === null) return vb;
   if (vb === null) return va;
-  return lerp(va, vb, eased);
+  return mix(va, vb, eased);
 }
 
 /**
@@ -281,6 +284,30 @@ export function composeWorldTransformsFrom(skeleton, localPose, world, boneId) {
     composeWorldTransformsFrom(skeleton, localPose, world, childId);
   }
   return world;
+}
+
+/**
+ * 挂图跟随模式的缩放系数（编辑器与运行时渲染器共用同一语义）：
+ *   follow='bone'    —— 挂图跟随骨骼缩放，按形变强度 mix 部分跟随：
+ *                       实际缩放 = 1 + mix × (骨骼世界缩放 − 1)；
+ *                       mix=1（缺省）= 完全跟随（历史行为），mix=0.25 = 只变形一点点。
+ *                       极端 squash/stretch 关键帧（如 0.11~2.75）不全额作用到图片，
+ *                       避免「压成纸片/拉成面条」的观感。
+ *   follow='noScale' —— 挂图不跟随骨骼缩放（返回 {1,1}）。
+ * @param {string} [follow] - 槽位跟随模式
+ * @param {Object} [boneWorld] - 骨骼世界变换 { sx, sy }
+ * @param {number} [mix] - 形变强度 0~1（仅 follow='bone' 时生效；缺省 1）
+ * @returns {{sx:number, sy:number}}
+ */
+export function followScaleFor(follow, boneWorld, mix = 1) {
+  if (follow !== 'bone') return { sx: 1, sy: 1 };
+  const ratio = Number.isFinite(Number(mix)) ? Math.max(0, Math.min(1, Number(mix))) : 1;
+  const sx = boneWorld?.sx || 1;
+  const sy = boneWorld?.sy || 1;
+  return {
+    sx: 1 + ratio * (sx - 1),
+    sy: 1 + ratio * (sy - 1)
+  };
 }
 
 /**

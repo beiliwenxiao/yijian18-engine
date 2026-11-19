@@ -12,7 +12,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { parseSkeletonAsset } from './SkeletonAsset.js';
-import { createRestLocalPose, sampleClip, composeWorldTransforms, evaluateSkeletonPose, applyEase } from './SkeletonPose.js';
+import { createRestLocalPose, sampleClip, composeWorldTransforms, evaluateSkeletonPose, applyEase, followScaleFor } from './SkeletonPose.js';
 
 /** 两骨骨架：root(0,0) → child(0,-50)，child 带 90° 旋转关键帧。 */
 function buildSkeleton() {
@@ -166,6 +166,48 @@ describe('sampleClip', () => {
     expect(sampleClip(clip, 500, rest).get('child').rot).toBeCloseTo(45);
     expect(sampleClip(clip, -50, rest).get('child').rot).toBe(0);
     expect(sampleClip(clip, 99999, rest).get('child').rot).toBe(90);
+  });
+
+  it('rot 插值永远走最短路径：350°→10° 中点为 0°（不绕 340°）', () => {
+    const skeleton = parseSkeletonAsset({
+      schemaVersion: 1,
+      skeletonId: 'skeleton.wrap',
+      bones: [{ id: 'child', parent: null }],
+      slots: [],
+      clips: [
+        {
+          name: 'turn',
+          durationMs: 1000,
+          loop: false,
+          tracks: [{ bone: 'child', keys: [{ t: 0, rot: 350 }, { t: 1000, rot: 10 }] }]
+        }
+      ]
+    });
+    const rest = createRestLocalPose(skeleton);
+    const clip = skeleton.clips.get('turn');
+    expect(sampleClip(clip, 500, rest).get('child').rot).toBeCloseTo(0);
+    // t=250：350 + 20×0.25 = 355，归一化到 [-180,180) = -5（355 ≡ -5）
+    expect(sampleClip(clip, 250, rest).get('child').rot).toBeCloseTo(-5);
+  });
+
+  it('rot 0°→720°（整两圈）归一为 0°：整段静止，大转动用关键帧逐段表达', () => {
+    const skeleton = parseSkeletonAsset({
+      schemaVersion: 1,
+      skeletonId: 'skeleton.wrap2',
+      bones: [{ id: 'child', parent: null }],
+      slots: [],
+      clips: [
+        {
+          name: 'spin',
+          durationMs: 1000,
+          loop: false,
+          tracks: [{ bone: 'child', keys: [{ t: 0, rot: 0 }, { t: 1000, rot: 720 }] }]
+        }
+      ]
+    });
+    const rest = createRestLocalPose(skeleton);
+    const clip = skeleton.clips.get('spin');
+    expect(sampleClip(clip, 500, rest).get('child').rot).toBeCloseTo(0);
   });
 
   it('循环剪辑尾段自动环绕：最后关键帧之后与首帧插值，t=durationMs 恰好回到首帧姿态', () => {
@@ -342,6 +384,29 @@ describe('applyEase', () => {
     expect(applyEase('easeInOut', 0.5)).toBeCloseTo(0.5);
     expect(applyEase('easeInOut', 0.25)).toBeLessThan(0.25);
     expect(applyEase('easeInOut', 0.75)).toBeGreaterThan(0.75);
+  });
+});
+
+describe('followScaleFor 挂图跟随缩放（含形变强度）', () => {
+  const SCALED = { sx: 2, sy: 3 };
+
+  it('noScale（缺省）不跟随：恒为 1', () => {
+    expect(followScaleFor('noScale', SCALED)).toEqual({ sx: 1, sy: 1 });
+    expect(followScaleFor(undefined, SCALED)).toEqual({ sx: 1, sy: 1 });
+  });
+
+  it('bone 完全跟随（mix 缺省 1 = 历史行为）', () => {
+    expect(followScaleFor('bone', SCALED)).toEqual({ sx: 2, sy: 3 });
+  });
+
+  it('bone + mix=0.25 只部分跟随（轻微形变）', () => {
+    expect(followScaleFor('bone', SCALED, 0.25)).toEqual({ sx: 1.25, sy: 1.5 });
+  });
+
+  it('mix 越界钳制 0~1；骨骼变换缺失退化为 1', () => {
+    expect(followScaleFor('bone', SCALED, 5)).toEqual({ sx: 2, sy: 3 });
+    expect(followScaleFor('bone', SCALED, -2)).toEqual({ sx: 1, sy: 1 });
+    expect(followScaleFor('bone', null, 0.5)).toEqual({ sx: 1, sy: 1 });
   });
 });
 

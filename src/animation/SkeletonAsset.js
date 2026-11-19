@@ -22,6 +22,7 @@
  *             inherit: 'normal'|'noScale'|'noRotation'|'translationOnly' }],
  *   slots: [{ id, bone, z,
  *             follow: 'noScale'|'bone',                  // 挂图是否跟随骨骼缩放
+ *             followMix: 0..1,                           // follow='bone' 时的形变强度（缺省 1=完全跟随）
  *             attachment: {
  *     type: 'empty' | 'image' | 'slice' | 'sequence',
  *     assetId,                               // image/slice/sequence 的 manifest 稳定图片 ID
@@ -227,6 +228,9 @@ export function parseSkeletonAsset(doc) {
         z: Number.isFinite(Number(raw?.z)) ? Number(raw.z) : index,
         // 跟随模式：挂图是否跟随所在骨骼的缩放（缺省 noScale = 图片不随骨骼缩放变形）
         follow: SKELETON_SLOT_FOLLOW_MODES.includes(raw?.follow) ? raw.follow : SKELETON_SLOT_FOLLOW_DEFAULT,
+        // 形变强度：follow='bone' 时图片实际跟随的比例 0~1（1=完全跟随=历史行为；
+        // 0.25 之类=只变形一点点，极端 squash/stretch 关键帧不全额作用到图片）
+        followMix: Math.max(0, Math.min(1, num(raw?.followMix, 1))),
         // 转身过渡（分层转身，全缺省 = 瞬切零回归）：
         //   turnDelayMs —— 方向变化后本槽位延迟多久开始切换（头 0 → 躯干 60 → 腿 120，跟随感）
         //   turnFadeMs  —— 新旧形态交叉淡化时长（0 = 瞬切）

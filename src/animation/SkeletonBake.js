@@ -27,6 +27,7 @@
  */
 
 import { sampleClip } from './SkeletonPose.js';
+import { wrapAngleDelta } from './SkeletonCurve.js';
 
 const DEFAULT_STEP_MS = 20;
 
@@ -108,7 +109,8 @@ export function sampleBakedClip(baked, timeMs, out) {
     const values = target.get(bone.id) || { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
     values.x = bone.x[index] + (bone.x[next] - bone.x[index]) * u;
     values.y = bone.y[index] + (bone.y[next] - bone.y[index]) * u;
-    values.rot = bone.rot[index] + (bone.rot[next] - bone.rot[index]) * u;
+    // rot 走最短路径：与 sampleClip 同语义（角度差归一化到 [-180,180]，不绕远圈）
+    values.rot = bone.rot[index] + wrapAngleDelta(bone.rot[next] - bone.rot[index]) * u;
     // 字段名与 sampleClip 的局部姿势结构一致（sx/sy，不是 scaleX/scaleY）
     values.sx = bone.scaleX[index] + (bone.scaleX[next] - bone.scaleX[index]) * u;
     values.sy = bone.scaleY[index] + (bone.scaleY[next] - bone.scaleY[index]) * u;

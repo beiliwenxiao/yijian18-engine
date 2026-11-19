@@ -229,14 +229,16 @@ export function applyOutPreset(a, b, presetId) {
 /**
  * 采样曲线折线（画布渲染用）：直接复用引擎 sampleNumericCurve，
  * 与运行时逐帧采样同一插值语义（hold / 贝塞尔 / 命名缓动），预览即所得。
+ * rot 分轨按最短路径插值（与 sampleClip 同语义），图形所见 = 播放所得。
  *
  * @param {Array<{key:Object, t:number, v:number}>} entries - listPropertyKeys 产物
  * @param {number} durationMs - 剪辑时长
  * @param {boolean} loop - 剪辑是否循环（循环时末段自动回插首键）
  * @param {number} [steps] - 采样步数（默认 120）
+ * @param {string} [field] - 属性字段名（'rot' 时角度走最短路径）
  * @returns {Array<{t:number, v:number}>}
  */
-export function sampleCurvePolyline(entries, durationMs, loop, steps = 120) {
+export function sampleCurvePolyline(entries, durationMs, loop, steps = 120, field = null) {
   if (!entries || entries.length === 0 || !(durationMs > 0)) return [];
   const keys = entries.map(entry => ({
     t: entry.t,
@@ -250,7 +252,7 @@ export function sampleCurvePolyline(entries, durationMs, loop, steps = 120) {
   const stepMs = durationMs / Math.max(1, steps);
   for (let i = 0; i <= steps; i += 1) {
     const time = Math.min(durationMs, i * stepMs);
-    points.push({ t: time, v: sampleNumericCurve(keys, time, loop === true, durationMs) });
+    points.push({ t: time, v: sampleNumericCurve(keys, time, loop === true, durationMs, field === 'rot') });
   }
   return points;
 }

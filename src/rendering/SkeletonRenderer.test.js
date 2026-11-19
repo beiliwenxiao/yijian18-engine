@@ -34,7 +34,7 @@ function createCtx() {
 }
 
 /** 父骨 scale=2，子骨挂一张 32×32 图片——用于验证挂图是否跟随骨骼缩放。 */
-function buildScene(follow) {
+function buildScene(follow, followMix, offsetY = 0) {
   const skeleton = parseSkeletonAsset({
     schemaVersion: 1,
     skeletonId: 'skeleton.render',
@@ -49,7 +49,8 @@ function buildScene(follow) {
         bone: 'child',
         z: 0,
         follow,
-        attachment: { type: 'image', assetId: 'img.body', width: 32, height: 32 }
+        ...(followMix != null ? { followMix } : {}),
+        attachment: { type: 'image', assetId: 'img.body', width: 32, height: 32, ...(offsetY ? { y: offsetY } : {}) }
       }
     ],
     clips: []
@@ -269,6 +270,47 @@ describe('SkeletonRenderer 挂图跟随模式', () => {
     expect(draw.args[DRAW_W]).toBe(32);
     expect(draw.args[DRAW_H]).toBe(32);
     // 骨骼世界缩放分量进入了变换矩阵
+    expect(ctx.calls.some(call => call.op === 'scale' && call.x === 2 && call.y === 2)).toBe(true);
+  });
+
+  it('bone + followMix=0.5：挂图按形变强度部分跟随（实际缩放 1.5×）', () => {
+    const { component, assetManager } = buildScene('bone', 0.5);
+    const ctx = createCtx();
+    new SkeletonRenderer().render(ctx, {
+      assetManager,
+      skeletonComponent: component,
+      sprite: { flipX: false, direction: 'down' },
+      x: 0, y: 0, width: 100, height: 160
+    });
+    // 父骨世界缩放 2×，mix=0.5 → 实际变换 1 + 0.5×(2−1) = 1.5×
+    expect(ctx.calls.some(call => call.op === 'scale' && call.x === 1.5 && call.y === 1.5)).toBe(true);
+    expect(ctx.calls.some(call => call.op === 'scale' && call.x === 2 && call.y === 2)).toBe(false);
+  });
+
+  it('bone + followMix：锚点仍按全额骨骼缩放对齐（2026-11-19 回归：强度不影响位置）', () => {
+    const { component, assetManager } = buildScene('bone', 0.5, 10);
+    const ctx = createCtx();
+    new SkeletonRenderer().render(ctx, {
+      assetManager,
+      skeletonComponent: component,
+      sprite: { flipX: false, direction: 'down' },
+      x: 0, y: 0, width: 100, height: 160
+    });
+    // 子骨世界 (0,-100)；偏移 y=10 按全额骨骼缩放 2 → 锚点 y=-80
+    // （若形变强度误入锚点，会得到 -100+10×1.5=-85——相邻部件在动画里漂移脱离）
+    expect(ctx.calls.some(call => call.op === 'translate' && call.x === 0 && call.y === -80)).toBe(true);
+    expect(ctx.calls.some(call => call.op === 'scale' && call.x === 1.5 && call.y === 1.5)).toBe(true);
+  });
+
+  it('bone 缺 followMix（旧资产）按完全跟随处理（零回归）', () => {
+    const { component, assetManager } = buildScene('bone', undefined);
+    const ctx = createCtx();
+    new SkeletonRenderer().render(ctx, {
+      assetManager,
+      skeletonComponent: component,
+      sprite: { flipX: false, direction: 'down' },
+      x: 0, y: 0, width: 100, height: 160
+    });
     expect(ctx.calls.some(call => call.op === 'scale' && call.x === 2 && call.y === 2)).toBe(true);
   });
 

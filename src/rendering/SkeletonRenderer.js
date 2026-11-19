@@ -27,6 +27,7 @@
 import { SKELETON_ATTACHMENT_TYPES, resolveAttachmentOffset } from '../animation/SkeletonAsset.js';
 import { resolveAttachmentFormKey } from '../animation/SkeletonDirection.js';
 import { applyTransformConstraints } from '../animation/SkeletonConstraint.js';
+import { followScaleFor } from '../animation/SkeletonPose.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -178,8 +179,12 @@ export class SkeletonRenderer {
       if (entry.alpha < 1) ctx.globalAlpha = ctx.globalAlpha * entry.alpha;
       // 跟随模式 noScale（默认）：挂图只跟随骨骼的位置与旋转，不跟随缩放——
       // 拖骨骼缩放只改变肢体骨架尺寸，绑定图片保持原大小不变形（Unity 骨骼=变形、贴图独立）。
-      // follow='bone' 时挂图完全跟随骨骼变换（用于 squash & stretch 压扁拉伸）。
-      if (entry.slot.follow === 'bone') ctx.scale(boneWorld.sx, boneWorld.sy);
+      // follow='bone' 时挂图跟随骨骼变换，按槽位形变强度 followMix 部分跟随
+      // （100% 完全跟随；25% 只变形一点点——极端 squash & stretch 不全额作用到图片）。
+      if (entry.slot.follow === 'bone') {
+        const slotScale = followScaleFor('bone', boneWorld, entry.slot.followMix ?? 1);
+        ctx.scale(slotScale.sx, slotScale.sy);
+      }
       // 附件水平镜像（背面长矛等视角切换）⊕ 槽位级免镜像：
       // 左系朝向整体镜像时，配置了专属图的形态（sideL / 与 SE/NE 异图的 SW/NW）
       // 再反向翻一次回到原生朝向——有配置用配置，无配置才走镜像。
@@ -198,6 +203,9 @@ export class SkeletonRenderer {
 
   /**
    * 附件锚点（世界坐标 + 朝向）。
+   * 锚点/偏移永远按「全额」骨骼缩放（follow='bone' 时）——图片位置钉在骨骼局部坐标上，
+   * 与装配态对齐一致；形变强度 followMix 只作用于绘制尺寸（见 render 的 ctx.scale），
+   * 不作用于位置，否则极端缩放关键帧下相邻部件会互相漂移脱离。
    * @param {Object} boneWorld - 骨骼世界变换
    * @param {Object} attachment - 有效附件
    * @param {Object|null} directionOverride - 方向形态覆盖

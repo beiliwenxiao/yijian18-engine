@@ -131,6 +131,24 @@ export function segmentProgress(keyA, keyB, u) {
 }
 
 /**
+ * 角度差归一化到 [-180, 180]：旋转插值永远走最近路径（跨 ±180° 不绕远圈）。
+ * 例如 350°→10° 差 -340° 归一为 +20°（往回转 20° 而不是顺转 340°）；
+ * 0°→720° 差 720° 归一为 0°（需要更大转动用关键帧逐段表达）。
+ * @param {number} delta - 角度差（度）
+ * @returns {number}
+ */
+export function wrapAngleDelta(delta) {
+  const d = ((Number(delta) || 0) % 360 + 360) % 360;
+  return d > 180 ? d - 360 : d;
+}
+
+/** 最短路径角度插值：va + wrapAngleDelta(vb − va) × t，结果归一化到 [-180,180)（360 ≡ 0）。 */
+export function angleLerp(va, vb, t) {
+  const result = va + wrapAngleDelta(vb - va) * t;
+  return ((result + 180) % 360 + 360) % 360 - 180;
+}
+
+/**
  * 采样数值曲线。
  *
  * 时间在首键之前 → 保持首值；在末键之后：
@@ -141,10 +159,12 @@ export function segmentProgress(keyA, keyB, u) {
  * @param {number} timeMs - 剪辑内时间
  * @param {boolean} [loop] - 剪辑是否循环
  * @param {number} [durationMs] - 剪辑时长（循环回绕用）
+ * @param {boolean} [wrapAngle] - 角度曲线（rot）：插值走最近路径（最短弧 ≤180°）
  * @returns {number} 采样值
  */
-export function sampleNumericCurve(keys, timeMs, loop = false, durationMs = 0) {
+export function sampleNumericCurve(keys, timeMs, loop = false, durationMs = 0, wrapAngle = false) {
   if (!keys || !keys.length) return 0;
+  const mix = wrapAngle ? angleLerp : lerp;
   const first = keys[0];
   const last = keys[keys.length - 1];
   const time = Math.max(0, Math.min(Number(timeMs) || 0, durationMs > 0 ? durationMs : Number(timeMs) || 0));
@@ -154,7 +174,7 @@ export function sampleNumericCurve(keys, timeMs, loop = false, durationMs = 0) {
     if (loop === true && durationMs > last.t) {
       const span = durationMs - last.t;
       const ratio = span > 0 ? (time - last.t) / span : 0;
-      return lerp(last.v, first.v, segmentProgress(last, first, ratio));
+      return mix(last.v, first.v, segmentProgress(last, first, ratio));
     }
     return last.v;
   }
@@ -164,7 +184,7 @@ export function sampleNumericCurve(keys, timeMs, loop = false, durationMs = 0) {
   const keyB = keys[upper];
   const span = keyB.t - keyA.t;
   const u = span > 0 ? (time - keyA.t) / span : 0;
-  return lerp(keyA.v, keyB.v, segmentProgress(keyA, keyB, u));
+  return mix(keyA.v, keyB.v, segmentProgress(keyA, keyB, u));
 }
 
 /**
