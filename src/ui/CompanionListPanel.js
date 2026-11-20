@@ -39,7 +39,8 @@ const HP_BAR_HEIGHT = 4;
  *
  * 可见性由场景接线跟随背包面板（背包开则开、背包关则关），不自行管理开关。
  * 观感由面板编辑器「亲卫列表」面板管理（PanelLayout.companionListPanel，
- * applyPanelDefinition 消费；无定义时走内置默认）。
+ * applyPanelDefinition 消费四类部件：player-cell 主将格 / text 统计行 /
+ * member-cell 亲卫格 / scrollbar 滚动条；无定义时走内置默认）。
  */
 export class CompanionListPanel extends UIElement {
   constructor(options = {}) {
@@ -87,7 +88,11 @@ export class CompanionListPanel extends UIElement {
   /**
    * 应用面板编辑器定义（PanelLayout.companionListPanel）。
    * 面板级字段（backgroundColor/borderColor/borderWidth）直接套用外框观感；
-   * 部件按 type 消费：text = 统计行（文本前缀/颜色/字号/位置），member-cell = 亲卫格配色。
+   * 部件按 type 消费（部件设计坐标 → 实际面板等比映射，配置即游戏内所见）：
+   * - player-cell  = 主将格（高度 + 配色，金色边框区别亲卫）
+   * - text         = 统计行（「亲卫 x/y」前缀/颜色/字号/位置，y 为面板内绝对坐标）
+   * - member-cell  = 亲卫格（单元格宽高/起始 x/配色，两列网格按此平铺）
+   * - scrollbar    = 滚动条（宽/轨道色/滑块色）
    * 部件缺失或无定义时对应项走内置默认。
    * @param {Object|null} def - { width, height, backgroundColor, borderColor, borderWidth, parts[] }
    */
@@ -100,13 +105,26 @@ export class CompanionListPanel extends UIElement {
     }
   }
 
-  /** 统计行部件样式（设计坐标 → 实际面板）；无定义返回 null = 内置默认。 */
-  _statsStyle() {
+  /** 设计坐标 → 实际面板的等比映射系数（无设计尺寸时为 1）。 */
+  _designScale() {
     const def = this._panelDefinition;
-    const part = Array.isArray(def?.parts) ? def.parts.find(item => item.type === 'text') : null;
-    if (!part || !(Number(def.height) > 0)) return null;
-    const scaleY = this.height / Number(def.height);
-    const scaleX = Number(def.width) > 0 ? this.width / Number(def.width) : 1;
+    if (!(Number(def?.width) > 0) || !(Number(def?.height) > 0)) return { scaleX: 1, scaleY: 1 };
+    return {
+      scaleX: this.width / Number(def.width),
+      scaleY: this.height / Number(def.height)
+    };
+  }
+
+  _findPart(type) {
+    const parts = this._panelDefinition?.parts;
+    return Array.isArray(parts) ? parts.find(item => item.type === type) || null : null;
+  }
+
+  /** 统计行部件样式（y 为面板内绝对坐标映射）；无定义返回 null = 内置默认。 */
+  _statsStyle() {
+    const part = this._findPart('text');
+    if (!part) return null;
+    const { scaleX, scaleY } = this._designScale();
     return {
       text: String(part.text ?? '亲卫'),
       color: part.color || '#c9a227',
@@ -117,26 +135,50 @@ export class CompanionListPanel extends UIElement {
     };
   }
 
-  /** 统计行带高度（亲卫网格从统计行之下开始）；部件缺失时用内置高度。 */
+  /** 统计行带高度（内置默认布局的统计行占位，定义了统计行部件时不再使用）。 */
   _statsBandHeight() {
-    const def = this._panelDefinition;
-    const part = Array.isArray(def?.parts) ? def.parts.find(item => item.type === 'text') : null;
-    if (!part || !(Number(def.height) > 0)) return STATS_HEIGHT;
-    const scaleY = this.height / Number(def.height);
+    const part = this._findPart('text');
+    if (!part) return STATS_HEIGHT;
+    const { scaleY } = this._designScale();
     const bottom = ((Number(part.y) || 5) + (Number(part.height) || 16)) * scaleY;
     return Math.max(STATS_HEIGHT, Math.round(bottom) + 1);
   }
 
+  /** 主将格样式（高度 + 配色）；无定义返回 null = 内置默认。 */
+  _playerCellStyle() {
+    const part = this._findPart('player-cell');
+    if (!part) return null;
+    const { scaleY } = this._designScale();
+    return {
+      height: Math.max(40, Math.round((Number(part.height) || PLAYER_CELL_HEIGHT) * scaleY)),
+      bgColor: part.bgColor || 'rgba(38, 48, 78, 0.75)',
+      borderColor: part.borderColor || '#c49a52',
+      selectedBgColor: part.selectedBgColor || 'rgba(74, 58, 29, 0.9)',
+      selectedBorderColor: part.selectedBorderColor || '#ffe785'
+    };
+  }
+
   /** 亲卫格配色；无定义返回 null = 内置默认。 */
   _cellStyle() {
-    const def = this._panelDefinition;
-    const part = Array.isArray(def?.parts) ? def.parts.find(item => item.type === 'member-cell') : null;
+    const part = this._findPart('member-cell');
     if (!part) return null;
     return {
       bgColor: part.bgColor || 'rgba(26, 47, 85, 0.6)',
       borderColor: part.borderColor || 'rgba(196, 154, 82, 0.45)',
       selectedBgColor: part.selectedBgColor || 'rgba(74, 58, 29, 0.9)',
       selectedBorderColor: part.selectedBorderColor || '#ffe785'
+    };
+  }
+
+  /** 滚动条样式（宽/轨道色/滑块色）；无定义返回 null = 内置默认。 */
+  _scrollbarStyle() {
+    const part = this._findPart('scrollbar');
+    if (!part) return null;
+    const { scaleY } = this._designScale();
+    return {
+      width: Math.max(3, Math.round((Number(part.width) || 5) * scaleY)),
+      trackColor: part.trackColor || 'rgba(26, 47, 85, 0.6)',
+      thumbColor: part.thumbColor || 'rgba(201, 162, 39, 0.55)'
     };
   }
 
@@ -173,10 +215,11 @@ export class CompanionListPanel extends UIElement {
     ctx.restore();
 
     const cellStyle = this._cellStyle();
+    const playerStyle = this._playerCellStyle();
     const statsStyle = this._statsStyle();
+    const scrollbarStyle = this._scrollbarStyle();
     const playerRect = this._playerCellRect();
-    const statsTop = playerRect.y + playerRect.height;
-    const gridTop = statsTop + this._statsBandHeight();
+    const gridTop = this._gridTop();
     const maxScroll = this._maxScroll();
     const visibleRows = this._visibleRows();
     const startRow = Math.min(this._scroll, maxScroll);
@@ -184,7 +227,7 @@ export class CompanionListPanel extends UIElement {
 
     // 主将格（玩家独占，不属于亲卫）
     if (this._player) {
-      this._drawPlayerCell(ctx, playerRect, cellStyle);
+      this._drawPlayerCell(ctx, playerRect, playerStyle);
       this._cells.push({
         entity: this._player,
         isPlayer: true,
@@ -195,18 +238,21 @@ export class CompanionListPanel extends UIElement {
       });
     }
 
-    // 统计行：亲卫 x/y（文本前缀可由面板编辑器定义）
+    // 统计行：亲卫 x/y（部件定义时 y 为面板内绝对坐标；内置默认紧贴主将格下）
     const stats = this._companionStats;
     const prefix = statsStyle?.text ?? '亲卫';
     const statsText = stats?.capacity != null
       ? `${prefix} ${stats.count ?? this._companions.length}/${stats.capacity}`
       : `${prefix} ${stats?.count ?? this._companions.length}`;
+    const statsTextY = statsStyle
+      ? this.y + statsStyle.y
+      : playerRect.y + playerRect.height + 5;
     ctx.fillStyle = statsStyle?.color || '#c9a227';
     const statsWeight = (statsStyle?.fontWeight || 'bold') === 'normal' ? '' : 'bold ';
     ctx.font = `${statsWeight}${statsStyle?.fontSize || 12}px Arial`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(statsText, this.x + (statsStyle?.x ?? 8), statsTop + (statsStyle?.y ?? 5));
+    ctx.fillText(statsText, this.x + (statsStyle?.x ?? 8), statsTextY);
     ctx.textBaseline = 'alphabetic';
 
     // 亲卫两列头像网格（可滚动）
@@ -233,17 +279,18 @@ export class CompanionListPanel extends UIElement {
       }
     }
 
-    // 滚动条（右缘窄轨）
+    // 滚动条（右缘窄轨，宽度/配色可由面板编辑器定义）
     if (maxScroll > 0) {
-      const trackX = this.x + this.width - 7;
+      const trackWidth = scrollbarStyle?.width || 5;
+      const trackX = this.x + this.width - trackWidth - 2;
       const trackY = gridTop;
       const trackH = Math.max(0, this.height - (gridTop - this.y) - 2);
-      ctx.fillStyle = 'rgba(26, 47, 85, 0.6)';
-      ctx.fillRect(trackX, trackY, 5, trackH);
+      ctx.fillStyle = scrollbarStyle?.trackColor || 'rgba(26, 47, 85, 0.6)';
+      ctx.fillRect(trackX, trackY, trackWidth, trackH);
       const thumbHeight = Math.max(14, trackH * (visibleRows / (visibleRows + maxScroll)));
       const thumbY = trackY + (trackH - thumbHeight) * (startRow / maxScroll);
-      ctx.fillStyle = 'rgba(201, 162, 39, 0.55)';
-      ctx.fillRect(trackX, thumbY, 5, thumbHeight);
+      ctx.fillStyle = scrollbarStyle?.thumbColor || 'rgba(201, 162, 39, 0.55)';
+      ctx.fillRect(trackX, thumbY, trackWidth, thumbHeight);
     }
     ctx.restore();
   }
@@ -319,18 +366,46 @@ export class CompanionListPanel extends UIElement {
 
   // ---- 布局度量 ----
 
-  /** 主将格矩形（面板顶部整行）。 */
+  /** 主将格矩形（面板顶部整行；高度可由面板编辑器 player-cell 部件定义）。 */
   _playerCellRect() {
+    const style = this._playerCellStyle();
     return {
       x: this.x + 4,
       y: this.y + 4,
       width: this.width - 8,
-      height: PLAYER_CELL_HEIGHT
+      height: style?.height || PLAYER_CELL_HEIGHT
     };
   }
 
-  /** 亲卫网格度量：格宽/格高/行高/起始坐标（右缘固定留出滚动条窄轨）。 */
+  /** 亲卫网格顶部 y（部件定义 member-cell.y 为绝对坐标；内置默认=主将格底+统计带）。 */
+  _gridTop() {
+    const part = this._findPart('member-cell');
+    if (part) {
+      const { scaleY } = this._designScale();
+      return this.y + (Number(part.y) || 92) * scaleY;
+    }
+    const playerRect = this._playerCellRect();
+    return playerRect.y + playerRect.height + this._statsBandHeight();
+  }
+
+  /**
+   * 亲卫网格度量：格宽/格高/行高/起始 x。
+   * 定义了 member-cell 部件时按部件尺寸映射（配置即游戏内所见）；
+   * 否则按面板宽度两列推导（右缘留出滚动条窄轨）。
+   */
   _gridMetrics() {
+    const part = this._findPart('member-cell');
+    if (part) {
+      const { scaleX, scaleY } = this._designScale();
+      const cellWidth = Math.max(24, Math.round((Number(part.width) || 56) * scaleX));
+      const cellHeight = Math.max(40, Math.round((Number(part.height) || 81) * scaleY));
+      return {
+        cellWidth,
+        cellHeight,
+        rowHeight: cellHeight + GRID_GAP,
+        startX: this.x + (Number(part.x) || GRID_PADDING) * scaleX
+      };
+    }
     const cellWidth = Math.floor((this.width - GRID_PADDING * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS);
     const cellHeight = cellWidth + NAME_ROW_HEIGHT + HP_BAR_HEIGHT + 8;
     return {
@@ -343,8 +418,7 @@ export class CompanionListPanel extends UIElement {
 
   /** 主将格 + 统计行之下的网格可视行数。 */
   _visibleRows() {
-    const gridTop = this._playerCellRect().y + this._playerCellRect().height + this._statsBandHeight();
-    const available = this.height - (gridTop - this.y) - 2;
+    const available = this.height - (this._gridTop() - this.y) - 2;
     return Math.max(1, Math.floor(available / this._gridMetrics().rowHeight));
   }
 
@@ -418,22 +492,23 @@ export class CompanionListPanel extends UIElement {
   }
 
   /**
-   * 主将格（玩家独占顶部整行）：金色边框区分亲卫，横排头像 + 名字 + 血条。
+   * 主将格（玩家独占顶部整行）：金色边框区别亲卫，横排头像 + 名字 + 血条。
+   * 配色可由面板编辑器 player-cell 部件定义（与亲卫格 member-cell 分开管理）。
    */
-  _drawPlayerCell(ctx, rect, cellStyle = null) {
+  _drawPlayerCell(ctx, rect, playerStyle = null) {
     const stats = this._player?.getComponent?.('stats') || null;
     const selected = this._readSelected() == null;
     const hovered = this._hovered === this._player;
 
     ctx.fillStyle = selected
-      ? (cellStyle?.selectedBgColor || 'rgba(74, 58, 29, 0.9)')
-      : hovered ? 'rgba(35, 48, 85, 0.9)' : 'rgba(38, 48, 78, 0.75)';
+      ? (playerStyle?.selectedBgColor || 'rgba(74, 58, 29, 0.9)')
+      : hovered ? 'rgba(35, 48, 85, 0.9)' : (playerStyle?.bgColor || 'rgba(38, 48, 78, 0.75)');
     ctx.beginPath();
     ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 5);
     ctx.fill();
     ctx.strokeStyle = selected
-      ? (cellStyle?.selectedBorderColor || '#ffe785')
-      : '#c49a52';
+      ? (playerStyle?.selectedBorderColor || '#ffe785')
+      : (playerStyle?.borderColor || '#c49a52');
     ctx.lineWidth = selected ? 2 : 1.5;
     ctx.stroke();
 

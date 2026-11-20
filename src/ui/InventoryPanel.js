@@ -747,6 +747,18 @@ export class InventoryPanel extends UIElement {
   }
 
   /**
+   * 手柄焦点 tooltip 是否允许显示：
+   * ①手柄真实连接（纯鼠标环境打开背包时 focusedSlot 固定在 0 号格，
+   *   不做此校验会导致「悬停任何非格子区域都弹出 0 号格物品的提示框」）；
+   * ②鼠标当前位置不在背包内容上（鼠标悬停/移动中视为鼠标操作，焦点提示让位）。
+   * @returns {boolean}
+   */
+  _isGamepadFocusTooltipAllowed() {
+    if (this._inputManager?.isGamepadConnected?.() !== true) return false;
+    return !this.containsPoint(this.mouseX ?? -1, this.mouseY ?? -1);
+  }
+
+  /**
    * 手柄焦点槽位的格子锚点（渲染坐标）；滚动出可视区时返回 null（不显示 tooltip）。
    * @param {number} slotIndex
    * @returns {{x: number, y: number}|null}
@@ -782,7 +794,7 @@ export class InventoryPanel extends UIElement {
     let gamepadFocusMode = false;
     if (this.longPressShowTooltip && this.longPressSlot >= 0) {
       slotIndex = this.longPressSlot;
-    } else if (slotIndex === -1 && this.focusedSlot >= 0) {
+    } else if (slotIndex === -1 && this.focusedSlot >= 0 && this._isGamepadFocusTooltipAllowed()) {
       const pos = this._getFocusedSlotAnchor(this.focusedSlot);
       if (!pos) return;
       slotIndex = this.focusedSlot;

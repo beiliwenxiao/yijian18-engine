@@ -117,13 +117,15 @@ export class ScenePanelLayout {
       if (!store || unitIds.length === 0) return [];
       return unitIds.map(id => store.getById?.(id)).filter(Boolean);
     };
+    // 物品 tooltip 悬停延迟（秒）：默认 0.5s 手感偏钝，收紧到 0.2s（0 = 即时显示）
+    const backpackInventoryOptions = { ...(invOpts || {}), tooltipDelay: 0.2 };
     scene.backpackPanel = new BackpackPanel({
       x: Math.round((scene.logicalWidth - 972) / 2),
       y: Math.max(10, scene.logicalHeight - 100 - 520),
       width: 972,
       height: 520,
       visible: false,
-      inventoryOptions: invOpts,
+      inventoryOptions: backpackInventoryOptions,
       isMobileLayout: scene.isMobileLayout === true || invOpts?.showTooltip === false,
       // 可见性联动：开背包同时打开独立亲卫列表面板，关背包同时关闭
       onVisibilityChanged: visible => {

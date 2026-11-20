@@ -180,14 +180,17 @@ const DEFAULT_PANELS = [
   },
   {
     // 独立亲卫列表面板（运行时 CompanionListPanel 消费）：与背包互为独立面板，
-    // 外框位置随背包面板（开关联动）、宽高由运行时跟随背包——这里只管理观感：
-    // text 部件 = 统计行（「亲卫 x/y」前缀/颜色/字号/位置），member-cell 部件 = 亲卫格配色。
-    // 部件缺失 = 该项走内置默认（统计行与亲卫格是面板全部内容，不随缺失隐藏）。
+    // 外框位置/大小在 UI 编辑器编辑——这里管理内部观感，部件与游戏内结构一一对应：
+    // player-cell = 主将格（玩家独占顶部整行，金边区别亲卫）；text = 统计行「亲卫 x/y」；
+    // member-cell = 亲卫格（两列网格单元格，尺寸/配色即游戏内格子）；scrollbar = 滚动条。
+    // 部件缺失 = 该项走内置默认。
     id: 'companionListPanel', name: '亲卫列表', width: 132, height: 520,
     backgroundColor: 'rgba(0, 0, 0, 0.88)', borderColor: '#c49a52', borderWidth: 2,
     parts: [
-      { id: 'title', type: 'text', label: '统计行', x: 8, y: 5, width: 110, height: 16, text: '亲卫', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
-      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 4, y: 26, width: 124, height: 44, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' }
+      { id: 'playerCell', type: 'player-cell', label: '主将格', x: 4, y: 4, width: 124, height: 64, bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
+      { id: 'stats', type: 'text', label: '统计行', x: 8, y: 73, width: 110, height: 16, text: '亲卫', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
+      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 7, y: 95, width: 56, height: 81, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
+      { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 125, y: 95, width: 5, height: 420, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
     ]
   }
 ];
@@ -218,7 +221,8 @@ const PART_TYPES = {
   'hud-hp': { label: 'HUD血条', defaults: { fillColor: '', backgroundColor: '#3a0000', borderColor: '#000000' } },
   'hud-mp': { label: 'HUD蓝条', defaults: { fillColor: '#2288ff', backgroundColor: '#00163a', borderColor: '#000000' } },
   // 独立亲卫列表面板专属部件：运行时 CompanionListPanel 按 type 消费（缺失 = 内置默认观感）
-  'member-cell': { label: '成员格', defaults: { entryHeight: 48, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } }
+  'player-cell': { label: '主将格', defaults: { bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } },
+  'member-cell': { label: '亲卫格', defaults: { bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } }
 };
 
 export class PanelEditor {
@@ -1157,32 +1161,65 @@ export class PanelEditor {
       }
 
       case 'member-cell': {
-        // 亲卫列表成员格预览：底框 + 首字头像块 + 名字 + 血条（与游戏内渲染同构）
+        // 亲卫格预览：竖排头像方块 + 居中名字 + 底部血条（与游戏内两列网格单元格同构）
         ctx.fillStyle = part.bgColor || 'rgba(26, 47, 85, 0.6)';
         ctx.fillRect(x, y, width, height);
         ctx.strokeStyle = part.borderColor || 'rgba(196, 154, 82, 0.45)';
         ctx.lineWidth = 1;
         ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
-        const avatarSize = Math.min(height - 4, width * 0.42);
+        // 头像方块（上，占格宽）
+        const avatarSize = Math.max(8, width - 4);
         ctx.fillStyle = '#233055';
-        ctx.fillRect(x + 4, y + (height - avatarSize) / 2, avatarSize, avatarSize);
+        ctx.fillRect(x + 2, y + 2, avatarSize, avatarSize);
         ctx.fillStyle = '#ffd166';
         ctx.font = `bold ${Math.max(10, Math.round(avatarSize * 0.5))}px Arial`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('卫', x + 4 + avatarSize / 2, y + height / 2);
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-        const textX = x + 4 + avatarSize + 5;
+        ctx.fillText('卫', x + 2 + avatarSize / 2, y + 2 + avatarSize / 2);
+        // 名字（居中，头像下）
         ctx.fillStyle = '#e8eef7';
         ctx.font = '11px Arial';
-        ctx.fillText('亲卫', textX, y + 7);
-        const barY = y + height - 10;
-        const barWidth = Math.max(8, x + width - 5 - textX);
+        ctx.textBaseline = 'top';
+        ctx.fillText('亲卫', x + width / 2, y + avatarSize + 4);
+        // 底部血条
+        const barY = y + height - 6;
+        const barWidth = Math.max(4, width - 4);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.fillRect(textX, barY, barWidth, 4);
+        ctx.fillRect(x + 2, barY, barWidth, 4);
         ctx.fillStyle = '#4caf50';
-        ctx.fillRect(textX, barY, Math.max(0, barWidth * 0.8), 4);
+        ctx.fillRect(x + 2, barY, Math.max(0, barWidth * 0.8), 4);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        break;
+      }
+
+      case 'player-cell': {
+        // 主将格预览：金边横排卡（头像方块 + 主将名 + 血条），与亲卫格视觉区分
+        ctx.fillStyle = part.bgColor || 'rgba(38, 48, 78, 0.75)';
+        ctx.fillRect(x, y, width, height);
+        ctx.strokeStyle = part.borderColor || '#c49a52';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+        const commanderAvatar = Math.max(8, height - 12);
+        ctx.fillStyle = '#233055';
+        ctx.fillRect(x + 6, y + 6, commanderAvatar, commanderAvatar);
+        ctx.fillStyle = '#ffd166';
+        ctx.font = `bold ${Math.max(10, Math.round(commanderAvatar * 0.5))}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('将', x + 6 + commanderAvatar / 2, y + height / 2);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#ffe9b8';
+        ctx.font = 'bold 12px Arial';
+        ctx.fillText('主将', x + commanderAvatar + 14, y + 9);
+        const commanderBarY = y + height - 16;
+        const commanderBarWidth = Math.max(8, width - commanderAvatar - 26);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(x + commanderAvatar + 14, commanderBarY, commanderBarWidth, 4);
+        ctx.fillStyle = '#4caf50';
+        ctx.fillRect(x + commanderAvatar + 14, commanderBarY, Math.max(0, commanderBarWidth * 0.8), 4);
+        ctx.textBaseline = 'alphabetic';
         break;
       }
 
@@ -1421,9 +1458,14 @@ export class PanelEditor {
         html += this._propRow('borderColor', '边框色', part.borderColor || '#000000', 'color');
         break;
       case 'member-cell':
-        html += this._propRow('entryHeight', '行高(像素)', part.entryHeight ?? part.height ?? 48, 'number');
         html += this._propRow('bgColor', '底色', part.bgColor || 'rgba(26, 47, 85, 0.6)', 'text');
         html += this._propRow('borderColor', '边框色', part.borderColor || 'rgba(196, 154, 82, 0.45)', 'text');
+        html += this._propRow('selectedBgColor', '选中底色', part.selectedBgColor || 'rgba(74, 58, 29, 0.9)', 'text');
+        html += this._propRow('selectedBorderColor', '选中边框色', part.selectedBorderColor || '#ffe785', 'text');
+        break;
+      case 'player-cell':
+        html += this._propRow('bgColor', '底色', part.bgColor || 'rgba(38, 48, 78, 0.75)', 'text');
+        html += this._propRow('borderColor', '边框色(金边)', part.borderColor || '#c49a52', 'text');
         html += this._propRow('selectedBgColor', '选中底色', part.selectedBgColor || 'rgba(74, 58, 29, 0.9)', 'text');
         html += this._propRow('selectedBorderColor', '选中边框色', part.selectedBorderColor || '#ffe785', 'text');
         break;

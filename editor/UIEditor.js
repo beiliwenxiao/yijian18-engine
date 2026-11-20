@@ -2773,6 +2773,64 @@ export class UIEditor {
           ctx.fillStyle = part.thumbColor || 'rgba(255,255,255,0.4)';
           ctx.fillRect(x, y, width, height * 0.4);
           break;
+        case 'player-cell': {
+          // 主将格预览：金边横排卡（头像方块 + 主将名 + 血条），与亲卫格视觉区分
+          ctx.fillStyle = part.bgColor || 'rgba(38, 48, 78, 0.75)';
+          ctx.fillRect(x, y, width, height);
+          ctx.strokeStyle = part.borderColor || '#c49a52';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x, y, width, height);
+          const commanderAvatar = Math.max(8, height - 12);
+          ctx.fillStyle = '#233055';
+          ctx.fillRect(x + 6, y + 6, commanderAvatar, commanderAvatar);
+          ctx.fillStyle = '#ffd166';
+          ctx.font = `bold ${Math.max(10, Math.round(commanderAvatar * 0.5))}px Arial`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('将', x + 6 + commanderAvatar / 2, y + height / 2);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = '#ffe9b8';
+          ctx.font = 'bold 12px Arial';
+          ctx.fillText('主将', x + commanderAvatar + 14, y + 9);
+          const commanderBarY = y + height - 16;
+          const commanderBarWidth = Math.max(8, width - commanderAvatar - 26);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+          ctx.fillRect(x + commanderAvatar + 14, commanderBarY, commanderBarWidth, 4);
+          ctx.fillStyle = '#4caf50';
+          ctx.fillRect(x + commanderAvatar + 14, commanderBarY, Math.max(0, commanderBarWidth * 0.8), 4);
+          ctx.textBaseline = 'alphabetic';
+          break;
+        }
+        case 'member-cell': {
+          // 亲卫格预览：竖排头像方块 + 居中名字 + 底部血条（与游戏内两列网格单元格同构）
+          ctx.fillStyle = part.bgColor || 'rgba(26, 47, 85, 0.6)';
+          ctx.fillRect(x, y, width, height);
+          ctx.strokeStyle = part.borderColor || 'rgba(196, 154, 82, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, y, width, height);
+          const memberAvatar = Math.max(8, width - 4);
+          ctx.fillStyle = '#233055';
+          ctx.fillRect(x + 2, y + 2, memberAvatar, memberAvatar);
+          ctx.fillStyle = '#ffd166';
+          ctx.font = `bold ${Math.max(10, Math.round(memberAvatar * 0.5))}px Arial`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('卫', x + 2 + memberAvatar / 2, y + 2 + memberAvatar / 2);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = '#e8eef7';
+          ctx.font = '11px Arial';
+          ctx.fillText('亲卫', x + width / 2, y + memberAvatar + 4);
+          const memberBarY = y + height - 6;
+          const memberBarWidth = Math.max(4, width - 4);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+          ctx.fillRect(x + 2, memberBarY, memberBarWidth, 4);
+          ctx.fillStyle = '#4caf50';
+          ctx.fillRect(x + 2, memberBarY, Math.max(0, memberBarWidth * 0.8), 4);
+          ctx.textBaseline = 'alphabetic';
+          break;
+        }
         case 'icon':
           ctx.font = `${part.fontSize || 24}px Arial`;
           ctx.textAlign = 'center';
