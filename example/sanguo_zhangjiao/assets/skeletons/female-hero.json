@@ -8240,6 +8240,246 @@
   ],
   "clips": [
     {
+      "name": "attack_down",
+      "durationMs": 400,
+      "tracks": []
+    },
+    {
+      "name": "attack_side",
+      "durationMs": 400,
+      "tracks": []
+    },
+    {
+      "name": "attack_up",
+      "durationMs": 400,
+      "tracks": []
+    },
+    {
+      "name": "attack_SE",
+      "durationMs": 400,
+      "tracks": []
+    },
+    {
+      "name": "attack_SW",
+      "durationMs": 400,
+      "tracks": []
+    },
+    {
+      "name": "attack_NE",
+      "durationMs": 400,
+      "tracks": []
+    },
+    {
+      "name": "attack_NW",
+      "durationMs": 400,
+      "tracks": []
+    },
+    {
+      "name": "attack",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "climb_back_down",
+      "durationMs": 700,
+      "tracks": []
+    },
+    {
+      "name": "climb_back_side",
+      "durationMs": 700,
+      "tracks": []
+    },
+    {
+      "name": "climb_back_up",
+      "durationMs": 700,
+      "tracks": []
+    },
+    {
+      "name": "climb_back_SE",
+      "durationMs": 700,
+      "tracks": []
+    },
+    {
+      "name": "climb_back_SW",
+      "durationMs": 700,
+      "tracks": []
+    },
+    {
+      "name": "climb_back_NE",
+      "durationMs": 700,
+      "tracks": []
+    },
+    {
+      "name": "climb_back_NW",
+      "durationMs": 700,
+      "tracks": []
+    },
+    {
+      "name": "climb_back",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "death_down",
+      "durationMs": 520,
+      "tracks": []
+    },
+    {
+      "name": "death_side",
+      "durationMs": 520,
+      "tracks": []
+    },
+    {
+      "name": "death_up",
+      "durationMs": 520,
+      "tracks": []
+    },
+    {
+      "name": "death_SE",
+      "durationMs": 520,
+      "tracks": []
+    },
+    {
+      "name": "death_SW",
+      "durationMs": 520,
+      "tracks": []
+    },
+    {
+      "name": "death_NE",
+      "durationMs": 520,
+      "tracks": []
+    },
+    {
+      "name": "death_NW",
+      "durationMs": 520,
+      "tracks": []
+    },
+    {
+      "name": "death",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "fishing_down",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "fishing_side",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "fishing_up",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "fishing_SE",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "fishing_SW",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "fishing_NE",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "fishing_NW",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "fishing",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "gather_down",
+      "durationMs": 900,
+      "tracks": []
+    },
+    {
+      "name": "gather_side",
+      "durationMs": 900,
+      "tracks": []
+    },
+    {
+      "name": "gather_up",
+      "durationMs": 900,
+      "tracks": []
+    },
+    {
+      "name": "gather_SE",
+      "durationMs": 900,
+      "tracks": []
+    },
+    {
+      "name": "gather_SW",
+      "durationMs": 900,
+      "tracks": []
+    },
+    {
+      "name": "gather_NE",
+      "durationMs": 900,
+      "tracks": []
+    },
+    {
+      "name": "gather_NW",
+      "durationMs": 900,
+      "tracks": []
+    },
+    {
+      "name": "gather",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "hurt_down",
+      "durationMs": 260,
+      "tracks": []
+    },
+    {
+      "name": "hurt_side",
+      "durationMs": 260,
+      "tracks": []
+    },
+    {
+      "name": "hurt_up",
+      "durationMs": 260,
+      "tracks": []
+    },
+    {
+      "name": "hurt_SE",
+      "durationMs": 260,
+      "tracks": []
+    },
+    {
+      "name": "hurt_SW",
+      "durationMs": 260,
+      "tracks": []
+    },
+    {
+      "name": "hurt_NE",
+      "durationMs": 260,
+      "tracks": []
+    },
+    {
+      "name": "hurt_NW",
+      "durationMs": 260,
+      "tracks": []
+    },
+    {
       "name": "idle_down",
       "durationMs": 1000,
       "loop": true,
@@ -8277,6 +8517,312 @@
     },
     {
       "name": "idle_NW",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "jump_down",
+      "durationMs": 420,
+      "tracks": []
+    },
+    {
+      "name": "jump_side",
+      "durationMs": 420,
+      "tracks": []
+    },
+    {
+      "name": "jump_up",
+      "durationMs": 420,
+      "tracks": []
+    },
+    {
+      "name": "jump_SE",
+      "durationMs": 420,
+      "tracks": []
+    },
+    {
+      "name": "jump_SW",
+      "durationMs": 420,
+      "tracks": []
+    },
+    {
+      "name": "jump_NE",
+      "durationMs": 420,
+      "tracks": []
+    },
+    {
+      "name": "jump_NW",
+      "durationMs": 420,
+      "tracks": []
+    },
+    {
+      "name": "jump",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "lie_down",
+      "durationMs": 640,
+      "tracks": []
+    },
+    {
+      "name": "lie_side",
+      "durationMs": 640,
+      "tracks": []
+    },
+    {
+      "name": "lie_SE",
+      "durationMs": 640,
+      "tracks": []
+    },
+    {
+      "name": "lie_SW",
+      "durationMs": 640,
+      "tracks": []
+    },
+    {
+      "name": "lie_NE",
+      "durationMs": 640,
+      "tracks": []
+    },
+    {
+      "name": "lie_NW",
+      "durationMs": 640,
+      "tracks": []
+    },
+    {
+      "name": "logging_down",
+      "durationMs": 1100,
+      "tracks": []
+    },
+    {
+      "name": "logging_side",
+      "durationMs": 1100,
+      "tracks": []
+    },
+    {
+      "name": "logging_up",
+      "durationMs": 1100,
+      "tracks": []
+    },
+    {
+      "name": "logging_SE",
+      "durationMs": 1100,
+      "tracks": []
+    },
+    {
+      "name": "logging_SW",
+      "durationMs": 1100,
+      "tracks": []
+    },
+    {
+      "name": "logging_NE",
+      "durationMs": 1100,
+      "tracks": []
+    },
+    {
+      "name": "logging_NW",
+      "durationMs": 1100,
+      "tracks": []
+    },
+    {
+      "name": "logging",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "mining_down",
+      "durationMs": 800,
+      "tracks": []
+    },
+    {
+      "name": "mining_side",
+      "durationMs": 800,
+      "tracks": []
+    },
+    {
+      "name": "mining_up",
+      "durationMs": 800,
+      "tracks": []
+    },
+    {
+      "name": "mining_SE",
+      "durationMs": 800,
+      "tracks": []
+    },
+    {
+      "name": "mining_SW",
+      "durationMs": 800,
+      "tracks": []
+    },
+    {
+      "name": "mining_NE",
+      "durationMs": 800,
+      "tracks": []
+    },
+    {
+      "name": "mining_NW",
+      "durationMs": 800,
+      "tracks": []
+    },
+    {
+      "name": "mining",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "sit_down",
+      "durationMs": 480,
+      "tracks": []
+    },
+    {
+      "name": "sit_side",
+      "durationMs": 480,
+      "tracks": []
+    },
+    {
+      "name": "sit_SE",
+      "durationMs": 480,
+      "tracks": []
+    },
+    {
+      "name": "sit_SW",
+      "durationMs": 480,
+      "tracks": []
+    },
+    {
+      "name": "sit_NE",
+      "durationMs": 480,
+      "tracks": []
+    },
+    {
+      "name": "sit_NW",
+      "durationMs": 480,
+      "tracks": []
+    },
+    {
+      "name": "sleep_down",
+      "durationMs": 2400,
+      "tracks": []
+    },
+    {
+      "name": "sleep_side",
+      "durationMs": 2400,
+      "tracks": []
+    },
+    {
+      "name": "sleep_up",
+      "durationMs": 2400,
+      "tracks": []
+    },
+    {
+      "name": "sleep_SE",
+      "durationMs": 2400,
+      "tracks": []
+    },
+    {
+      "name": "sleep_SW",
+      "durationMs": 2400,
+      "tracks": []
+    },
+    {
+      "name": "sleep_NE",
+      "durationMs": 2400,
+      "tracks": []
+    },
+    {
+      "name": "sleep_NW",
+      "durationMs": 2400,
+      "tracks": []
+    },
+    {
+      "name": "sleep",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "soul_down",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "soul_side",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "soul_up",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "soul_SE",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "soul_SW",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "soul_NE",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "soul_NW",
+      "durationMs": 2200,
+      "tracks": []
+    },
+    {
+      "name": "soul",
+      "durationMs": null,
+      "loop": true,
+      "tracks": []
+    },
+    {
+      "name": "stretcher_down",
+      "durationMs": 1200,
+      "tracks": []
+    },
+    {
+      "name": "stretcher_side",
+      "durationMs": 1200,
+      "tracks": []
+    },
+    {
+      "name": "stretcher_up",
+      "durationMs": 1200,
+      "tracks": []
+    },
+    {
+      "name": "stretcher_SE",
+      "durationMs": 1200,
+      "tracks": []
+    },
+    {
+      "name": "stretcher_SW",
+      "durationMs": 1200,
+      "tracks": []
+    },
+    {
+      "name": "stretcher_NE",
+      "durationMs": 1200,
+      "tracks": []
+    },
+    {
+      "name": "stretcher_NW",
+      "durationMs": 1200,
+      "tracks": []
+    },
+    {
+      "name": "stretcher",
       "durationMs": null,
       "loop": true,
       "tracks": []
@@ -8324,69 +8870,73 @@
       "tracks": []
     },
     {
-      "name": "jump",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_sit_down",
+      "durationMs": 480,
       "tracks": []
     },
     {
-      "name": "attack",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_sit_side",
+      "durationMs": 480,
       "tracks": []
     },
     {
-      "name": "death",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_sit_up",
+      "durationMs": 480,
       "tracks": []
     },
     {
-      "name": "climb_back",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_sit_SE",
+      "durationMs": 480,
       "tracks": []
     },
     {
-      "name": "gather",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_sit_NE",
+      "durationMs": 480,
       "tracks": []
     },
     {
-      "name": "logging",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_sit",
+      "durationMs": 480,
       "tracks": []
     },
     {
-      "name": "mining",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_lie_down",
+      "durationMs": 640,
       "tracks": []
     },
     {
-      "name": "fishing",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_lie_side",
+      "durationMs": 640,
       "tracks": []
     },
     {
-      "name": "sleep",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_lie_up",
+      "durationMs": 640,
       "tracks": []
     },
     {
-      "name": "stretcher",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_lie_SE",
+      "durationMs": 640,
       "tracks": []
     },
     {
-      "name": "soul",
-      "durationMs": null,
-      "loop": true,
+      "name": "stand_from_lie_NE",
+      "durationMs": 640,
+      "tracks": []
+    },
+    {
+      "name": "stand_from_lie",
+      "durationMs": 640,
+      "tracks": []
+    },
+    {
+      "name": "sit_up",
+      "durationMs": 480,
+      "tracks": []
+    },
+    {
+      "name": "lie_up",
+      "durationMs": 640,
       "tracks": []
     }
   ]

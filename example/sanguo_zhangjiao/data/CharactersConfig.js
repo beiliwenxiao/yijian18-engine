@@ -87,7 +87,7 @@ export const CharactersConfig = [
     // 骨骼驱动（部件模式）：skeleton.skirt-girl-chibi 为三头身 Q 版短裙女主角
     // （2026-11-17 裁定：总高 96px，头/躯干/腿各 32px），9 骨 rig + 30 clips，
     // 动作集与 skeleton.player-female 同款（idle/walk/jump/attack 三方向 + 斜向行走 +
-    // gather/logging/mining/fishing + climb_back + sit/sit_up/lie/lie_up + sleep/stretcher
+    // gather/logging/mining/fishing + climb_back + sit/stand_from_sit/lie/stand_from_lie + sleep/stretcher
     // + soul + hurt）。部件 25 张 64×64（head/torso/skirt/arm/leg × front/side/up/se/ne），
     // directionOffsets 按形态换图、SW/NW 引擎镜像回退；美术替换契约见生成脚本头注释。
     spriteSheet: 'skeleton.skirt-girl-chibi',

@@ -3083,7 +3083,7 @@
       ]
     },
     {
-      "name": "sit_up",
+      "name": "stand_from_sit",
       "durationMs": 480,
       "loop": false,
       "tracks": [
@@ -3305,7 +3305,7 @@
       ]
     },
     {
-      "name": "lie_up",
+      "name": "stand_from_lie",
       "durationMs": 640,
       "loop": false,
       "tracks": [
