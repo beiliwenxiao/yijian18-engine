@@ -73,6 +73,9 @@ export class SceneCompanionSquadFlow {
   attachHud(panel) {
     if (!panel || this.hud === panel) return this;
     this.hud = panel;
+    // 面板构造（composeHud）早于系统装配时 scene.companionSquadSystem 尚不存在，
+    // 面板 system 落成 null → 命令条不渲染；此处用装配流的系统补齐（命令条数据源）
+    if (!panel.system && this.system) panel.system = this.system;
     // 面板点击已由 ScenePanelLayout 统一注册（避免重复注册告警）
     this.onResize(this.scene.logicalWidth || 1280, this.scene.logicalHeight || 720);
     return this;
@@ -93,6 +96,12 @@ export class SceneCompanionSquadFlow {
     this.hud.visible = this.hud.visible !== true;
     this._hudUserHidden = this.hud.visible === false;
     return this.hud.visible;
+  }
+
+  /** 面板内关闭按钮（✕）回调：与亲卫队按钮手动收起同语义（自动显示不抢回）。 */
+  notifyPanelClosed() {
+    this._hudUserHidden = true;
+    if (this.hud) this.hud.visible = false;
   }
 
   /** 每帧定位同步（便宜：编辑器矩形或跟随背包）。 */
@@ -122,7 +131,8 @@ export class SceneCompanionSquadFlow {
     this._forwardStance();
     this._handleHudScroll();
     // 合并面板可见性：有亲卫（游戏 HUD 语义）或背包打开（亲卫列表选择语义）时显示；
-    // 手动收起（亲卫队按钮）优先。
+    // 手动收起（亲卫队按钮/面板 ✕）优先。debug 模式不强制开启本面板（debug 只负责
+    // 隐藏按钮全显，见 BottomControlBar/TouchControlsCore）。
     if (this.hud) {
       const squadExists = this.system.getMemberCount() > 0;
       const backpackOpen = this.scene.backpackPanel?.visible === true;

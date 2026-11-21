@@ -41,8 +41,10 @@ const DEFAULT_COMPONENTS = {
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
       // 统一背包外框（属性、装备和物品栏的内部部件由 PanelEditor 编辑）
       { id: 'backpackPanel', label: '背包', x: 140, y: 140, width: 1072, height: 440, anchor: 'topleft', kind: 'panel' },
-      // 独立亲卫列表面板：位置/宽高运行时派生自背包面板（贴背包左侧、等高），
-      // 不在 UI 编辑器中摆放；观感在面板编辑器「亲卫列表」编辑
+      // 亲卫队列表面板：合并面板（命令条/状态行/主将格/成员网格），内部观感在面板编辑器「亲卫队面板」编辑；
+      // 运行时定位优先用此处矩形（无条目时跟随背包左侧）。尺寸与面板编辑器定义（236×518）一致，
+      // 保证部件 1:1 映射（编辑器所见 = 游戏内所得）
+      { id: 'companionListPanel', label: '亲卫队列表', x: 82, y: 148, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
       // 底部控制栏拆分为独立小控件（2药水/5技能；血球/蓝球已下线，血量蓝量由左上角玩家 HUD 面板承载）
       { id: 'pc-potion1', label: '红瓶', x: 482, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       { id: 'pc-potion2', label: '蓝瓶', x: 528, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
@@ -51,11 +53,12 @@ const DEFAULT_COMPONENTS = {
       { id: 'pc-skill3', label: '技能3', x: 666, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       { id: 'pc-skill4', label: '技能4', x: 712, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       { id: 'pc-skill5', label: '技能5', x: 758, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
-      // 格挡 / 跳跃 / 轻功 / 投掷
+      // 格挡 / 跳跃 / 轻功 / 投掷 / 闪避（pc-dodge 缺省位与 ScenePanelLayout 创建坐标一致）
       { id: 'pc-block', label: '格挡', x: 666, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
       { id: 'pc-jump', label: '跳跃', x: 722, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
       { id: 'pc-flight', label: '轻功', x: 778, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
       { id: 'pc-throw', label: '投掷', x: 834, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
+      { id: 'pc-dodge', label: '闪避', x: 796, y: 610, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       // 统一背包入口 + 军队 + 系统设置
       { id: 'pc-bag', label: '背包', x: 890, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
       // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
@@ -79,7 +82,9 @@ const DEFAULT_COMPONENTS = {
       { id: 'combatStateBadge', label: '战斗/灵魂状态', x: 10, y: 145, width: 153, height: 34, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       { id: 'taskTracker', label: '任务追踪', x: 22, y: 184, width: 340, height: 140, anchor: 'topleft', kind: 'panel' },
       { id: 'backpackPanel', label: '背包', x: 100, y: 150, width: 1152, height: 475, anchor: 'topleft', kind: 'panel' },
-      // 独立亲卫列表面板：位置/宽高运行时派生自背包面板，不在 UI 编辑器中摆放
+      // 亲卫队列表面板（Android）：内部观感在面板编辑器「亲卫队面板」编辑，运行时定位优先用此处矩形；
+      // 尺寸与面板编辑器定义（236×518）一致保证部件 1:1 映射
+      { id: 'companionListPanel', label: '亲卫队列表', x: 35, y: 30, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
       { id: 'joystick', label: '摇杆区', x: 0, y: 270, width: 384, height: 330, anchor: 'topleft', kind: 'zone' },
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
       { id: 'act-attack', label: '攻击', x: 1126, y: 510, width: 78, height: 78, anchor: 'topleft', kind: 'button' },
@@ -197,8 +202,8 @@ function resolveComponentType(component) {
 }
 
 const EDITABLE_PANEL_PART_IDS = new Set(['bagTitle', 'bagSeparator']);
-// 外框不锁比例的面板：hudPanel 的尺寸来自自身 UI 条目，与 PanelLayout 参考宽高无关
-const ASPECT_FREE_PANEL_IDS = new Set(['hudPanel']);
+// 外框不锁比例的面板：hudPanel/companionListPanel 的尺寸与 PanelLayout 参考宽高独立
+const ASPECT_FREE_PANEL_IDS = new Set(['hudPanel', 'companionListPanel']);
 const PANEL_PART_MIN_SIZE = 16;
 const PANEL_LINE_HIT_HEIGHT = 8;
 
@@ -834,6 +839,14 @@ export class UIEditor {
         defaultsById.get(component.id) || {},
         component
       ));
+      // 稳定面板条目补齐（kind panel 的内置默认件缺失时补回——新内置面板在旧布局文件中出现）；
+      // 编辑器中显式删除过的（removedIds）不补
+      const afterIds = new Set(base.components.map(component => component.id));
+      for (const template of DEFAULT_COMPONENTS.mobile?.components || []) {
+        if (template.kind !== 'panel') continue;
+        if (afterIds.has(template.id) || removedIds?.has(template.id)) continue;
+        base.components.push(JSON.parse(JSON.stringify(template)));
+      }
       return base;
     }
 

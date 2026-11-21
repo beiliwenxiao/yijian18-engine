@@ -205,7 +205,7 @@
     {
       "id": "axeBack",
       "bone": "back",
-      "z": 34,
+      "z": 33,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.weapon-axe",
@@ -498,7 +498,7 @@
     {
       "id": "legThighR",
       "bone": "thighR",
-      "z": 35,
+      "z": 34,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.thigh",
@@ -689,13 +689,13 @@
     {
       "id": "weaponAxe",
       "bone": "forearmR",
-      "z": 33,
+      "z": 32,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.weapon-axe",
         "partId": "part.weapon.axe",
-        "x": -0.1,
-        "y": 11.9,
+        "x": 0.3,
+        "y": 10.3,
         "rot": 180,
         "width": 64,
         "height": 64,
@@ -847,11 +847,11 @@
     {
       "id": "armorSkirt",
       "bone": "spine",
-      "z": 31,
+      "z": 35,
       "attachment": {
         "type": "image",
-        "x": 0.8,
-        "y": 5.2,
+        "x": 0.3,
+        "y": 2.5,
         "rot": 0,
         "assetId": "player.parts.wolf-hide-skirt",
         "width": 51,
@@ -918,7 +918,7 @@
     {
       "id": "armorWristR",
       "bone": "forearmR",
-      "z": 32,
+      "z": 31,
       "attachment": {
         "type": "image",
         "x": -0.1,

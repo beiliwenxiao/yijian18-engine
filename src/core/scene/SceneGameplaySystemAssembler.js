@@ -938,6 +938,10 @@ export class SceneGameplaySystemAssembler {
       companionFlow.attach();
       scene.companionSquadSystem = companionSystem;
       scene.companionSquadFlow = companionFlow;
+      // 亲卫队面板补挂：UI 面板组装（composeHud）先于本装配流时，attachHud 的可选调用
+      // 会静默跳过（此时 scene.companionSquadFlow 尚未赋值）——面板已存在则在此补上，
+      // 恢复可见性驱动/滚轮/定位同步（正常时序下面板创建晚于此，仍由 composeHud 挂）。
+      if (scene.companionListPanel) companionFlow.attachHud(scene.companionListPanel);
       // 3A 补位实体重生成：同名实体已被清理时按蓝图重建（EntityFactory 友军管线）
       scene.spawnCompanionMember = request => this._spawnCompanionMember(request);
     }

@@ -135,6 +135,8 @@ export class BottomControlBar extends UIElement {
     this.onOnboardingComponentActivated = options.onOnboardingComponentActivated || null;
     // 触屏长按装配：经 inputProvider 读取 InputManager 的触摸按住状态
     this.inputProvider = typeof options.inputProvider === 'function' ? options.inputProvider : null;
+    // debug 模式回调（场景 debugMode）：开启时全部槽位强制可见/可点，方便调试
+    this._isDebugMode = typeof options.isDebugMode === 'function' ? options.isDebugMode : () => false;
     /** @type {{skillIndex:number, startedAt:number}|null} 触摸按下技能槽后的挂起判定态 */
     this._pendingSkillPress = null;
 
@@ -226,6 +228,16 @@ export class BottomControlBar extends UIElement {
       : componentId === 'pc-mp-orb' ? this.mpOrb
         : slots[componentId];
     if (!target) return false;
+    // debug 模式全显：投影的隐藏不生效（调试所有功能按钮）
+    if (this._isDebugMode?.() === true) {
+      target.visible = true;
+      target.enabled = true;
+      target.onboardingHighlighted = state.highlighted === true;
+      target.onboardingHintAction = state.hintAction || null;
+      target.onboardingComponentId = componentId;
+      this._renderSignature = null;
+      return true;
+    }
     target.visible = state.visible !== false;
     target.enabled = state.enabled !== false;
     target.onboardingHighlighted = state.highlighted === true;
@@ -294,6 +306,12 @@ export class BottomControlBar extends UIElement {
     this._frameNow = this.now();
     this._preparePotionSummaries(this.entity.getComponent('inventory'));
     this._prepareHotkeyLabels();
+
+    // debug 模式全显：非投影路径的隐藏槽位（可见标记残留 false）也强制恢复
+    if (this._isDebugMode?.() === true && this.skillSlots.some(slot => !slot.visible)) {
+      this.skillSlots.forEach(slot => { slot.visible = true; });
+      this._renderSignature = null;
+    }
 
     // 离屏缓存：状态签名未变化时整帧贴图，跳过血蓝球/技能槽的全量重绘。
     // 离屏尺寸只取控制栏自身包围盒（原实现按整张主画布开，每帧贴回一整屏

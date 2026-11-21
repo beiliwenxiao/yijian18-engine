@@ -170,19 +170,20 @@ const DEFAULT_PANELS = [
   },
   {
     // 亲卫队面板（合并原「亲卫队操作」与「亲卫列表」，运行时 CompanionListPanel 消费）：
-    // 外框宽度随面板定义生效（运行时 applyPanelDefinition 应用）；位置仍跟随背包驱动，
+    // 外框宽度随面板定义生效（运行时 applyPanelDefinition 应用）；位置由 UI 编辑器矩形驱动，
     // 部件与游戏内结构一一对应（自上而下）：
-    // commandBar = 命令条（五档指令按钮行）；text = 状态行（亲卫列表 x/y + 军衔/士气）；
+    // commandBar = 命令条（五档指令按钮行，按钮在部件矩形内均分）；text = 状态行（亲卫列表 x/y + 军衔/士气）；
     // player-cell = 主将格（玩家独占整行，金边区别亲卫）；member-cell = 亲卫格（三列网格单元格）；
-    // scrollbar = 滚动条。部件缺失 = 该项走内置默认。
-    id: 'companionListPanel', name: '亲卫队面板', width: 254, height: 522,
+    // closeButton = 关闭按钮（右上角红底 ✕，参考背包面板）；scrollbar = 滚动条。部件缺失 = 该项走内置默认。
+    id: 'companionListPanel', name: '亲卫队面板', width: 236, height: 518,
     backgroundColor: 'rgba(0, 0, 0, 0.88)', borderColor: '#c49a52', borderWidth: 2,
     parts: [
-      { id: 'commandBar', type: 'panel', label: '命令条（五档指令）', x: 4, y: 4, width: 174, height: 26, bgColor: '#1a2f55', borderColor: '#3a4a7e' },
+      { id: 'commandBar', type: 'panel', label: '命令条（五档指令）', x: 4, y: 4, width: 182, height: 28, bgColor: '#1a2f55', borderColor: '#3a4a7e' },
       { id: 'stats', type: 'text', label: '状态行', x: 6, y: 106, width: 160, height: 16, text: '亲卫列表', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
-      { id: 'playerCell', type: 'player-cell', label: '主将格', x: 4, y: 37, width: 237, height: 59, bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
-      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 7, y: 124, width: 72, height: 106, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
-      { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 236, y: 122, width: 5, height: 393, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
+      { id: 'playerCell', type: 'player-cell', label: '主将格', x: 4, y: 37, width: 215, height: 64, bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
+      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 7, y: 124, width: 64, height: 83, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
+      { id: 'closeButton', type: 'button', label: '关闭按钮', x: 208, y: 5, width: 22, height: 22, text: '✕', fontSize: 12, color: '#ffe9e9', bgColor: 'rgba(120, 40, 40, 0.85)', borderColor: 'rgba(196, 154, 82, 0.8)' },
+      { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 220, y: 120, width: 5, height: 393, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
     ]
   }
 ];
@@ -849,7 +850,31 @@ export class PanelEditor {
         ctx.stroke();
         break;
 
-      case 'panel':
+      case 'panel': {
+        // 亲卫队命令条：画五档指令按钮示意（运行时 CompanionListPanel 在部件矩形内均分五档）
+        if (panel?.id === 'companionListPanel' && part.id === 'commandBar') {
+          const stances = ['跟随', '进攻', '防守', '冲锋', '撤退'];
+          const stanceGap = 3;
+          const stanceWidth = (width - stanceGap * (stances.length - 1)) / stances.length;
+          stances.forEach((stanceLabel, stanceIndex) => {
+            const bx = x + stanceIndex * (stanceWidth + stanceGap);
+            ctx.fillStyle = part.bgColor || '#1a2f55';
+            ctx.beginPath();
+            ctx.roundRect(bx, y, Math.floor(stanceWidth), height, 4);
+            ctx.fill();
+            ctx.strokeStyle = part.borderColor || '#3a4a7e';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fillStyle = '#b9c4dd';
+            ctx.font = '11px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(stanceLabel, bx + stanceWidth / 2, y + height / 2 + 0.5);
+          });
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          break;
+        }
         ctx.fillStyle = part.bgColor || '#1a2f55';
         ctx.fillRect(x, y, width, height);
         ctx.strokeStyle = part.borderColor || '#3a4a7e';
@@ -864,6 +889,7 @@ export class PanelEditor {
           ctx.textAlign = 'left';
         }
         break;
+      }
 
       case 'button':
         ctx.fillStyle = part.bgColor || '#3a4a7e';

@@ -54,6 +54,10 @@ export class ScenePanelLayout {
       taskTracker: null
     };
     this._onboardingComponentStates = new Map();
+    /** debug 全显按钮沿状态（updatePanelHover 沿检测用） */
+    this._debugButtonsForced = false;
+    /** 最近一次渐进 UI 投影（debug 关闭沿时重放恢复教学语义） */
+    this._lastOnboardingProjection = null;
     // UI 编辑器保存后的布局热重载（免刷新页面）：重跑 applyUILayout（含 applyPanelLayout
     // 面板观感）。防抖 300ms——编辑器一次保存可能写多个文件；dispose 移除监听。
     this._onLayoutChangedBound = () => {
@@ -202,6 +206,8 @@ export class ScenePanelLayout {
       },
       getSelected: () => scene.backpackPanel?.selectedCompanionEntity ?? null,
       onSelect: entity => scene.backpackPanel?.selectCompanion(entity),
+      // 面板内关闭按钮（✕）：记录手动收起（自动显示不抢回），与亲卫队按钮 toggleHud 同语义
+      onClose: () => scene.companionSquadFlow?.notifyPanelClosed?.(),
       // 成员头像：实体 avatarImageId（Manifest 稳定 ID）经 AssetManager 懒解析
       getAssetManager: () => scene.assetManager || null
     });
@@ -223,6 +229,10 @@ export class ScenePanelLayout {
       getAssetManager: () => scene.assetManager || null,
       // 触屏长按技能槽装配：读取 InputManager 触摸按住状态做短按/长按判定
       inputProvider: () => scene.inputManager || null,
+      // debug 模式：全部技能/药水槽强制可见可点（调试功能按钮）
+      // 调试面板打开 → 全部槽位强制可见/可点，方便调试
+      // （信号=调试面板 DOM 打开态，非 scene.debugMode——后者是运行时配置 debug，可能常开）
+      isDebugMode: () => scene.debugPanel?.visible === true,
       onSkillClick: (skill) => {
         scene.onSkillClicked(skill);
       },
@@ -360,9 +370,10 @@ export class ScenePanelLayout {
         icon: 'block', label: '格挡', hintAction: 'block',
         onClick: () => { scene.activateBlock(); }
       });
-      // 闪避（闪向鼠标方向 3 个身位，冷却与格挡一致）——排布在格挡按钮旁
+      // 闪避（闪向鼠标方向 3 个身位，冷却与格挡一致）——缺省位在系统设置右侧
+      // （UI 编辑器 pc-dodge 条目同坐标；无条目时停在此处，不与背包/亲卫队重叠）
       scene.dodgeButton = new IconButton({
-        x: 666, y: 640, width: 50, height: 50,
+        x: 796, y: 610, width: 40, height: 40,
         icon: 'dodge', label: '闪避', hintAction: 'dodge',
         onClick: () => { scene.dodgeByPointer?.(); }
       });
@@ -713,11 +724,16 @@ export class ScenePanelLayout {
   applyOnboardingUiProjection(projection = {}) {
     const scene = this.scene;
     const states = projection?.states || {};
+    // 缓存投影：debug 关闭（沿）时重放恢复教学语义
+    this._lastOnboardingProjection = projection;
     this._onboardingComponentStates.clear();
+    // 调试面板打开：渐进 UI 投影全部强制可见/可点（调试需要所有按钮在手）。
+    // 信号=调试面板 DOM 打开态；scene.debugMode 是运行时配置 debug（可能常开），不做全显信号。
+    const debugAllVisible = scene.debugPanel?.visible === true;
     for (const [componentId, state] of Object.entries(states)) {
       this._onboardingComponentStates.set(componentId, {
-        visible: state?.visible !== false,
-        enabled: state?.enabled !== false,
+        visible: debugAllVisible || state?.visible !== false,
+        enabled: debugAllVisible || state?.enabled !== false,
         highlighted: state?.highlighted === true,
         hintAction: state?.hintAction || null
       });
@@ -821,6 +837,30 @@ export class ScenePanelLayout {
   updatePanelHover() {
     const scene = this.scene;
     this.syncTouchControlsForBackpack();
+    // 调试面板全显按钮（沿检测）：打开时把教学渐进 UI 藏掉的功能按钮/槽位全部拉回
+    // （信号=调试面板 DOM 打开态，沿触发免每帧赋值）；关闭时重放缓存投影恢复教学语义。
+    const debugActive = scene.debugPanel?.visible === true;
+    if (debugActive !== this._debugButtonsForced) {
+      this._debugButtonsForced = debugActive;
+      // Android DOM 按钮跟随（TouchControlsCore 监听后重跑 applyUILayoutToDom）
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('yijian18:debug-panel-toggled'));
+      }
+      if (debugActive) {
+        for (const button of Object.values(this._pcFunctionButtons())) {
+          if (!button) continue;
+          button.visible = true;
+          button.onboardingEnabled = true;
+        }
+        for (const slot of scene.bottomControlBar?.skillSlots || []) {
+          slot.visible = true;
+          slot.enabled = true;
+        }
+        if (scene.bottomControlBar) scene.bottomControlBar._renderSignature = null;
+      } else if (this._lastOnboardingProjection) {
+        this.applyOnboardingUiProjection(this._lastOnboardingProjection);
+      }
+    }
     const mouse = scene.inputManager.getMousePosition();
     scene.uiSystem.updateHover(mouse.x, mouse.y);
     for (const button of Object.values(this._pcFunctionButtons())) {
@@ -992,15 +1032,24 @@ export class ScenePanelLayout {
   }
 
   /**
-   * 独立亲卫列表面板布局：位置/宽高完全派生自背包面板——贴背包左侧、纵向等高。
-   * UI 编辑器的 companionListPanel 矩形不参与运行时（避免覆盖背包/错位）。
+   * 亲卫队面板布局：UI 编辑器 companionListPanel 矩形优先（编辑器所见 = 游戏所得）；
+   * 无条目时跟随背包左侧、纵向等高（面板编辑器定义宽度经 applyPanelDefinition 生效）。
    */
   _layoutCompanionListPanel() {
     const scene = this.scene;
     const panel = scene.companionListPanel;
     if (!panel) return;
-    panel.followPanel(scene.backpackPanel);
-    this._syncCompanionListHeight();
+    const rect = scene.uiLayoutLoader?.getRect?.('companionListPanel', scene.logicalWidth, scene.logicalHeight) || null;
+    if (rect) {
+      panel.x = rect.x;
+      panel.y = rect.y;
+      panel.width = rect.width;
+      panel.height = rect.height;
+    } else {
+      panel.followPanel(scene.backpackPanel);
+      this._syncCompanionListHeight();
+    }
+    panel.layout?.();
   }
 
   /** 亲卫列表高度/纵位强制对齐背包面板（编辑器矩形与此冲突时以背包为准）。 */

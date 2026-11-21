@@ -99,6 +99,8 @@ export class SceneRenderPipeline {
       (scene, ctx) => scene.throwButton?.render(ctx),
       (scene, ctx) => scene.bagButton?.render(ctx),
       (scene, ctx) => scene.settingsButton?.render(ctx),
+      // 闪避按钮（此前遗漏：visible/onboarding 状态正常但从不进入渲染列表）
+      (scene, ctx) => scene.dodgeButton?.render(ctx),
       (_scene, ctx) => this.context?.ui?.playerStatusHUD?.render?.(ctx),
       // 常态小地图：在时间/天气、战斗状态徽章之下
       (scene, ctx) => { if (scene.minimap && !scene.minimap.expanded) scene.minimap.render(ctx); },

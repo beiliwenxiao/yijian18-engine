@@ -283,13 +283,17 @@ async function applyUILayoutToDom() {
         const comp = componentsById.get(componentId);
         // UILayout.mobile.json 是 Android 触屏按钮的精确清单：
         // 缺失表示该按钮已在 UI 编辑器删除，不能回退显示 HTML 默认按钮。
-        if (!comp || comp.xPct === undefined) {
+        // 调试面板打开例外：全部功能按钮显示（不重挂不定位，保持 HTML 默认位置）方便调试。
+        // 信号=调试面板 DOM 打开态；scene.debugMode 是运行时配置 debug（可能常开），不做全显信号。
+        const debugAllButtons = window.__shell?.sceneManager?.getCurrentScene?.()?.debugPanel?.visible === true;
+        if ((!comp || comp.xPct === undefined) && !debugAllButtons) {
             el.style.display = 'none';
             el.setAttribute('aria-hidden', 'true');
             continue;
         }
         el.style.display = '';
         el.removeAttribute('aria-hidden');
+        if (!comp || comp.xPct === undefined) continue;
         // 重挂到 touch-controls，使百分比相对全屏容器
         if (el.parentElement !== touchControls) {
             touchControls.appendChild(el);
@@ -383,5 +387,7 @@ window.addEventListener('resize', () => { applyForceLandscape(); applyUILayoutTo
 window.addEventListener('orientationchange', () => { setTimeout(setupOrientation, 100); });
 // UI 编辑器保存后热重载 Android DOM 按钮布局（与 ScenePanelLayout 的 Canvas 侧重载同事件）
 window.addEventListener('yijian18:ui-layout-changed', () => applyUILayoutToDom());
+// 调试面板开关后重跑布局（debug-panel-toggled：打开=全部功能按钮显示，关闭=恢复编辑器清单）
+window.addEventListener('yijian18:debug-panel-toggled', () => applyUILayoutToDom());
     return {};
 }

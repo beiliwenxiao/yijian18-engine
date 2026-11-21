@@ -56,8 +56,8 @@ const GOLD = '#c9a227';
  *
  * 可见性由 SceneCompanionSquadFlow 统一驱动（有亲卫或背包打开时显示，手动收起优先）。
  * 观感由面板编辑器「亲卫列表」面板管理（PanelLayout.companionListPanel，
- * applyPanelDefinition 消费 commandBar/stats/playerCell/member-cell/scrollbar 五类部件；
- * 无定义时走内置默认）。
+ * applyPanelDefinition 消费 commandBar/stats/playerCell/member-cell/scrollbar/closeButton
+ * 六类部件；无定义时走内置默认）。
  */
 export class CompanionListPanel extends UIElement {
   constructor(options = {}) {
@@ -94,6 +94,8 @@ export class CompanionListPanel extends UIElement {
     this._getAssetManager = typeof options.getAssetManager === 'function'
       ? options.getAssetManager
       : null;
+    /** 关闭按钮回调（场景流借此记录手动收起，自动显示不抢回） */
+    this._onClose = typeof options.onClose === 'function' ? options.onClose : null;
 
     this._player = null;
     this._companions = [];
@@ -101,6 +103,8 @@ export class CompanionListPanel extends UIElement {
     this._cells = [];
     this._commandButtons = [];
     this._hovered = null;
+    /** 关闭按钮 hover（参考背包面板同款） */
+    this._closeHovered = false;
     /** 滚动单位 = 网格行（一行三格） */
     this._scroll = 0;
     /** 倒地闪烁呼吸相位 */
@@ -154,17 +158,30 @@ export class CompanionListPanel extends UIElement {
     return Array.isArray(parts) ? parts.find(item => item.id === id) || null : null;
   }
 
-  /** 命令条矩形（y/height；commandBar 部件优先，无 system 时不渲染）。 */
+  /**
+   * 命令条矩形（commandBar 部件 x/y/width/height 优先；无部件时右缘让出关闭按钮）。
+   * 坐标为面板绝对系（x/width 已含面板原点）。
+   */
   _commandBarRect() {
     const part = this._findPartById('commandBar');
-    const { scaleY } = this._designScale();
+    const { scaleX, scaleY } = this._designScale();
     if (part) {
       return {
+        x: this.x + (Number(part.x) || 4) * scaleX,
         y: this.y + (Number(part.y) || 4) * scaleY,
-        height: Math.max(14, (Number(part.height) || COMMAND_HEIGHT) * scaleY)
+        width: Math.max(40, (Number(part.width) || 182) * scaleX),
+        height: Math.max(14, (Number(part.height) || COMMAND_HEIGHT) * scaleY),
+        part
       };
     }
-    return { y: this.y + 4, height: COMMAND_HEIGHT };
+    const closeRect = this._closeButtonRect();
+    return {
+      x: this.x + 4,
+      y: this.y + 4,
+      width: Math.max(40, this.width - 4 - closeRect.x - closeRect.width - 6),
+      height: COMMAND_HEIGHT,
+      part: null
+    };
   }
 
   /** 状态行样式（y 为面板内绝对坐标映射）；无定义返回 null = 内置默认。 */
@@ -182,13 +199,15 @@ export class CompanionListPanel extends UIElement {
     };
   }
 
-  /** 主将格样式（y/height + 配色）；无定义返回 null = 内置默认。 */
+  /** 主将格样式（x/y/width/height + 配色）；无定义返回 null = 内置默认。 */
   _playerCellStyle() {
     const part = this._findPart('player-cell');
     if (!part) return null;
-    const { scaleY } = this._designScale();
+    const { scaleX, scaleY } = this._designScale();
     return {
+      x: (Number(part.x) || 4) * scaleX,
       y: (Number(part.y) || 4) * scaleY,
+      width: Math.max(40, (Number(part.width) || this.width - 8) * scaleX),
       height: Math.max(40, (Number(part.height) || PLAYER_CELL_HEIGHT) * scaleY),
       bgColor: part.bgColor || 'rgba(38, 48, 78, 0.75)',
       borderColor: part.borderColor || '#c49a52',
@@ -197,15 +216,15 @@ export class CompanionListPanel extends UIElement {
     };
   }
 
-  /** 主将格矩形（整行；y/height 可由 player-cell 部件定义，缺省紧随状态行）。 */
+  /** 主将格矩形（整行；x/y/width/height 可由 player-cell 部件定义，缺省横铺面板）。 */
   _playerCellRect() {
     const style = this._playerCellStyle();
     const statusRect = this._statusRowRect();
     const fallbackY = statusRect.y + statusRect.height + 2 - this.y;
     return {
-      x: this.x + 4,
+      x: this.x + (style?.x ?? 4),
       y: this.y + (style?.y ?? fallbackY),
-      width: this.width - 8,
+      width: style?.width ?? (this.width - 8),
       height: style?.height || PLAYER_CELL_HEIGHT
     };
   }
@@ -237,16 +256,68 @@ export class CompanionListPanel extends UIElement {
     };
   }
 
-  /** 滚动条样式（宽/轨道色/滑块色）；无定义返回 null = 内置默认。 */
+  /** 滚动条样式（x/宽/轨道色/滑块色；x 缺省 = 右缘缺省位）；无定义返回 null = 内置默认。 */
   _scrollbarStyle() {
     const part = this._findPart('scrollbar');
     if (!part) return null;
-    const { scaleY } = this._designScale();
+    const { scaleX, scaleY } = this._designScale();
     return {
+      x: Number.isFinite(Number(part.x)) ? (Number(part.x) || 0) * scaleX : null,
       width: Math.max(3, Math.round((Number(part.width) || 5) * scaleY)),
       trackColor: part.trackColor || 'rgba(26, 47, 85, 0.6)',
       thumbColor: part.thumbColor || 'rgba(201, 162, 39, 0.55)'
     };
+  }
+
+  /**
+   * 关闭按钮矩形（相对面板；closeButton 部件优先，缺省右上角缺省位）。
+   * 参考 BackpackPanel 同款（PanelLayout closeButton 部件 / 右上角缺省）。
+   */
+  _closeButtonRect() {
+    const part = this._findPartById('closeButton');
+    const { scaleX, scaleY } = this._designScale();
+    if (part) {
+      return {
+        x: (Number(part.x) || 0) * scaleX,
+        y: (Number(part.y) || 0) * scaleY,
+        width: Math.max(14, (Number(part.width) || 22) * scaleX),
+        height: Math.max(14, (Number(part.height) || 22) * scaleY),
+        part
+      };
+    }
+    return { x: this.width - 28, y: 5, width: 22, height: 22, part: null };
+  }
+
+  /** 关闭按钮命中检测（面板绝对坐标）。 */
+  _isCloseButtonHit(x, y) {
+    const rect = this._closeButtonRect();
+    const px = this.x + rect.x;
+    const py = this.y + rect.y;
+    return x >= px && x <= px + rect.width && y >= py && y <= py + rect.height;
+  }
+
+  /** 关闭按钮绘制（参考背包面板：红底 ✕，hover 高亮；文本/配色随 closeButton 部件）。 */
+  _drawCloseButton(ctx) {
+    const rect = this._closeButtonRect();
+    const part = rect.part || {};
+    const px = this.x + rect.x;
+    const py = this.y + rect.y;
+    ctx.save();
+    ctx.fillStyle = this._closeHovered === true
+      ? 'rgba(200, 62, 52, 0.95)'
+      : String(part.bgColor || 'rgba(120, 40, 40, 0.85)');
+    ctx.beginPath();
+    ctx.roundRect(px, py, rect.width, rect.height, 4);
+    ctx.fill();
+    ctx.strokeStyle = String(part.borderColor || 'rgba(196, 154, 82, 0.8)');
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = String(part.color || '#ffe9e9');
+    ctx.font = `bold ${Math.max(10, Math.round((Number(part.fontSize) || 12) * this._designScale().scaleY))}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(part.text || '✕'), px + rect.width / 2, py + rect.height / 2 + 1);
+    ctx.restore();
   }
 
   /** 跟随背包面板定位：贴在背包左侧，留 6px 间距；左缘不足时夹到 4px。 */
@@ -378,10 +449,12 @@ export class CompanionListPanel extends UIElement {
       }
     }
 
-    // 滚动条（右缘窄轨，宽度/配色可由面板编辑器定义）
+    // 滚动条（右缘窄轨，位置/宽度/配色可由面板编辑器定义）
     if (maxScroll > 0) {
       const trackWidth = scrollbarStyle?.width || 5;
-      const trackX = this.x + this.width - trackWidth - 2;
+      const trackX = scrollbarStyle?.x != null
+        ? this.x + scrollbarStyle.x
+        : this.x + this.width - trackWidth - 2;
       const trackY = gridTop;
       const trackH = Math.max(0, this.height - (gridTop - this.y) - 2);
       ctx.fillStyle = scrollbarStyle?.trackColor || 'rgba(26, 47, 85, 0.6)';
@@ -392,14 +465,17 @@ export class CompanionListPanel extends UIElement {
       ctx.fillRect(trackX, thumbY, trackWidth, thumbHeight);
     }
     ctx.restore();
+
+    // 关闭按钮（参考背包面板：右上角红底 ✕，clip 外绘制）
+    this._drawCloseButton(ctx);
   }
 
-  /** 命令条：五档指令按钮（记录命中矩形供点击测试）。 */
+  /** 命令条：五档指令按钮（在 commandBar 部件矩形内均分；记录命中矩形供点击测试）。 */
   _drawCommandBar(ctx, snapshot) {
     const bar = this._commandBarRect();
     const buttons = COMPANION_STANCES;
     const gap = 3;
-    const buttonWidth = (this.width - 8 - gap * (buttons.length - 1)) / buttons.length;
+    const buttonWidth = (bar.width - gap * (buttons.length - 1)) / buttons.length;
     this._commandButtons = [];
     ctx.font = '11px Arial';
     ctx.textAlign = 'center';
@@ -407,12 +483,14 @@ export class CompanionListPanel extends UIElement {
     buttons.forEach((stance, index) => {
       const active = snapshot?.stance === stance.key;
       const locked = this.system.isStanceLocked?.(stance.key) === true;
-      const x = this.x + 4 + index * (buttonWidth + gap);
+      const x = bar.x + index * (buttonWidth + gap);
       const y = bar.y;
       const width = Math.floor(buttonWidth);
       const height = bar.height;
       this._commandButtons.push({ key: stance.key, x, y, width, height });
-      ctx.fillStyle = locked ? STANCE_BG_LOCKED : (active ? STANCE_BG_ACTIVE : STANCE_BG);
+      ctx.fillStyle = locked
+        ? STANCE_BG_LOCKED
+        : (active ? STANCE_BG_ACTIVE : String(bar.part?.bgColor || STANCE_BG));
       ctx.beginPath();
       ctx.roundRect(x, y, width, height, 4);
       ctx.fill();
@@ -430,6 +508,7 @@ export class CompanionListPanel extends UIElement {
 
   handleMouseMove(x, y) {
     if (!this.visible) return;
+    this._closeHovered = this._isCloseButtonHit(x, y);
     this._hovered = this.containsPoint(x, y)
       ? this._cells.find(entry =>
           x >= entry.x && x <= entry.x + entry.width && y >= entry.y && y <= entry.y + entry.height
@@ -440,6 +519,12 @@ export class CompanionListPanel extends UIElement {
   handleMouseClick(x, y, button = 'left') {
     if (!this.visible || button !== 'left') return false;
     if (!this.containsPoint(x, y)) return false;
+    // 关闭按钮优先（参考背包面板：点 ✕ 收起面板，回调记录手动收起）
+    if (this._isCloseButtonHit(x, y)) {
+      this.visible = false;
+      this._onClose?.();
+      return true;
+    }
     // 命令条优先：五档指令点击 = setStance
     for (const command of this._commandButtons) {
       if (x >= command.x && x <= command.x + command.width

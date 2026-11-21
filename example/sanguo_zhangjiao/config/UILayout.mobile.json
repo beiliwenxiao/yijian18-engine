@@ -87,11 +87,11 @@
       "anchor": "topleft",
       "x": 35,
       "y": 30,
-      "width": 252,
+      "width": 236,
       "height": 518,
       "xPct": 0.02734,
       "yPct": 0.05,
-      "wPct": 0.19687,
+      "wPct": 0.18438,
       "hPct": 0.86333
     },
     {
@@ -373,6 +373,62 @@
       "yPct": 0.885,
       "wPct": 0.04375,
       "hPct": 0.09333
+    },
+    {
+      "id": "dialogue-narration",
+      "label": "旁白对话",
+      "kind": "panel",
+      "anchor": "topleft",
+      "x": 256,
+      "y": 285,
+      "width": 785,
+      "height": 226,
+      "xPct": 0.2,
+      "yPct": 0.475,
+      "wPct": 0.61328,
+      "hPct": 0.37667
+    },
+    {
+      "id": "dialogue-portrait",
+      "label": "头像对话",
+      "kind": "panel",
+      "anchor": "topleft",
+      "x": 378,
+      "y": 255,
+      "width": 517,
+      "height": 170,
+      "xPct": 0.29531,
+      "yPct": 0.425,
+      "wPct": 0.40391,
+      "hPct": 0.28333
+    },
+    {
+      "id": "dialogue-halfbody",
+      "label": "半身对话",
+      "kind": "panel",
+      "anchor": "topleft",
+      "x": 348,
+      "y": 205,
+      "width": 584,
+      "height": 292,
+      "xPct": 0.27187,
+      "yPct": 0.34167,
+      "wPct": 0.45625,
+      "hPct": 0.48667
+    },
+    {
+      "id": "dialogue-fullbody",
+      "label": "全身对话",
+      "kind": "panel",
+      "anchor": "topleft",
+      "x": 254,
+      "y": 57,
+      "width": 784,
+      "height": 456,
+      "xPct": 0.19844,
+      "yPct": 0.095,
+      "wPct": 0.6125,
+      "hPct": 0.76
     }
   ]
 }
