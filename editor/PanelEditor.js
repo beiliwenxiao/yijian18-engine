@@ -151,18 +151,8 @@ const DEFAULT_PANELS = [
       { id: 'filterQuest', section: 'inventory', type: 'button', label: '任务', x: 905, y: 224, width: 60, height: 26, text: '任务', fontSize: 11 },
       { id: 'slotGrid', section: 'inventory', type: 'slot-grid', label: '物品格子', x: 545, y: 62, width: 330, height: 270, cols: 6, rows: 5, slotSize: 50, slotPadding: 5 },
       { id: 'scrollbar', section: 'inventory', type: 'scrollbar', label: '滚动条', x: 885, y: 62, width: 10, height: 260 },
-      { id: 'bagGoldRow', section: 'inventory', type: 'text', label: '金币', x: 615, y: 350, width: 180, height: 20, text: '💰 0 金币', fontSize: 13, fontWeight: 'bold', color: '#FFD700', align: 'left' }
-    ]
-  },
-  {
-    // 亲卫队团队框内部行高管理：运行时 CompanionGridHud.setPanelDefinition 读取三部件
-    // 高度（指令条 14~72 / 状态行 14~60 / 方格阵 60~400）；宽度始终与 HUD 外框一致（外框位置在 UI 编辑器 armyCommandHud 编辑）。
-    id: 'armyCommandHud', name: '亲卫队操作', width: 316, height: 224,
-    backgroundColor: 'rgba(13, 19, 38, 0.86)', borderColor: '#c9a227', borderWidth: 2,
-    parts: [
-      { id: 'groupBar', type: 'panel', label: '五档指令条 Row1', x: 0, y: 0, width: 316, height: 38, bgColor: '#1a2f55', borderColor: '#3a4a7e' },
-      { id: 'comboRow', type: 'panel', label: '状态行 Row2', x: 0, y: 38, width: 316, height: 26, bgColor: '#233055', borderColor: '#3a4a7e' },
-      { id: 'stancePanel', type: 'panel', label: '亲卫方格阵 Row3', x: 0, y: 64, width: 316, height: 132, bgColor: '#233055', borderColor: '#3a4a7e' }
+      { id: 'bagGoldRow', section: 'inventory', type: 'text', label: '金币', x: 615, y: 350, width: 180, height: 20, text: '💰 0 金币', fontSize: 13, fontWeight: 'bold', color: '#FFD700', align: 'left' },
+      { id: 'closeButton', type: 'button', label: '关闭按钮', x: 945, y: 8, width: 30, height: 26, text: '✕', fontSize: 13, color: '#ffe9e9', bgColor: 'rgba(120, 40, 40, 0.85)', borderColor: 'rgba(196, 154, 82, 0.8)' }
     ]
   },
   {
@@ -179,24 +169,24 @@ const DEFAULT_PANELS = [
     ]
   },
   {
-    // 独立亲卫列表面板（运行时 CompanionListPanel 消费）：与背包互为独立面板，
-    // 外框位置/大小在 UI 编辑器编辑——这里管理内部观感，部件与游戏内结构一一对应：
-    // player-cell = 主将格（玩家独占顶部整行，金边区别亲卫）；text = 统计行「亲卫 x/y」；
-    // member-cell = 亲卫格（两列网格单元格，尺寸/配色即游戏内格子）；scrollbar = 滚动条。
-    // 部件缺失 = 该项走内置默认。
-    id: 'companionListPanel', name: '亲卫列表', width: 132, height: 520,
+    // 亲卫队面板（合并原「亲卫队操作」与「亲卫列表」，运行时 CompanionListPanel 消费）：
+    // 外框宽度随面板定义生效（运行时 applyPanelDefinition 应用）；位置仍跟随背包驱动，
+    // 部件与游戏内结构一一对应（自上而下）：
+    // commandBar = 命令条（五档指令按钮行）；text = 状态行（亲卫列表 x/y + 军衔/士气）；
+    // player-cell = 主将格（玩家独占整行，金边区别亲卫）；member-cell = 亲卫格（三列网格单元格）；
+    // scrollbar = 滚动条。部件缺失 = 该项走内置默认。
+    id: 'companionListPanel', name: '亲卫队面板', width: 254, height: 522,
     backgroundColor: 'rgba(0, 0, 0, 0.88)', borderColor: '#c49a52', borderWidth: 2,
     parts: [
-      { id: 'playerCell', type: 'player-cell', label: '主将格', x: 4, y: 4, width: 124, height: 64, bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
-      { id: 'stats', type: 'text', label: '统计行', x: 8, y: 73, width: 110, height: 16, text: '亲卫', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
-      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 7, y: 95, width: 56, height: 81, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
-      { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 125, y: 95, width: 5, height: 420, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
+      { id: 'commandBar', type: 'panel', label: '命令条（五档指令）', x: 4, y: 4, width: 174, height: 26, bgColor: '#1a2f55', borderColor: '#3a4a7e' },
+      { id: 'stats', type: 'text', label: '状态行', x: 6, y: 106, width: 160, height: 16, text: '亲卫列表', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
+      { id: 'playerCell', type: 'player-cell', label: '主将格', x: 4, y: 37, width: 237, height: 59, bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
+      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 7, y: 124, width: 72, height: 106, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
+      { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 236, y: 122, width: 5, height: 393, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
     ]
   }
 ];
 
-// 亲卫队操作 HUD 面板（运行时 ArmyCommandHUD 消费；编辑器提供选择/恢复入口）
-const ARMY_PANEL_ID = 'armyCommandHud';
 // 玩家 HUD 面板（运行时 PlayerStatusHUD 消费；编辑器提供选择/恢复入口）
 const HUD_PANEL_ID = 'hudPanel';
 
@@ -428,6 +418,10 @@ export class PanelEditor {
     try {
       await replaceCanonicalFile(this.configPath, content);
       this._showToast('✅ 已保存到 ' + this.configPath);
+      // 通知运行中的游戏热重载面板观感（ScenePanelLayout 监听，免刷新页面）
+      window.dispatchEvent(new CustomEvent('yijian18:ui-layout-changed', {
+        detail: { sources: ['panellayout'] }
+      }));
     } catch (e) {
       this._showToast('❌ 保存失败: ' + e.message, true);
     }
@@ -531,6 +525,9 @@ export class PanelEditor {
       .pe-status { padding:6px 16px; font-size:12px; color:#8aa; background:#0a1020; min-height:24px; }
       .pe-toast { position:fixed; top:20px; right:20px; padding:10px 16px; background:#333; border:1px solid #4CAF50; border-radius:6px; color:#fff; font-size:13px; z-index:9999; transition:opacity 0.3s; }
       .pe-toast.error { border-color:#f44; }
+      .pe-layer-menu { position:fixed; z-index:10000; min-width:100px; background:#16213e; border:1px solid #5574ad; border-radius:4px; box-shadow:0 6px 18px rgba(0,0,0,0.55); overflow:hidden; padding:3px 0; }
+      .pe-layer-menu button { display:block; width:100%; padding:6px 16px; background:none; border:none; color:#cfe3ff; font-size:12px; text-align:left; cursor:pointer; }
+      .pe-layer-menu button:hover { background:#3a4a7e; color:#fff; }
     `;
     document.head.appendChild(style);
   }
@@ -565,6 +562,8 @@ export class PanelEditor {
     const canvas = this.container.querySelector('#pe-canvas');
     canvas.addEventListener('mousedown', (e) => this._onMouseDown(e));
     canvas.addEventListener('mousemove', (e) => this._onMouseMove(e));
+    // 右键：命中部件弹出层次菜单（置顶/上一层/下一层/置底）
+    canvas.addEventListener('contextmenu', (e) => this._onCanvasContextMenu(e));
     // 方向键微调：非表单输入焦点下由编辑器消费，防止页面滚动。
     this._onKeyDownBound = (e) => this._onKeyDown(e);
     this._onKeyUpBound = (e) => this._onKeyUp(e);
@@ -715,8 +714,8 @@ export class PanelEditor {
     ctx.save();
     ctx.scale(this.scale, this.scale);
 
-    // 面板背景（玩家HUD/亲卫队操作 走下方专属圆角底板，其余方角）
-    if (panel.id !== HUD_PANEL_ID && panel.id !== ARMY_PANEL_ID) {
+    // 面板背景（玩家HUD 走下方专属圆角底板，其余方角）
+    if (panel.id !== HUD_PANEL_ID) {
       ctx.fillStyle = panel.backgroundColor || 'rgba(0,0,0,0.85)';
       ctx.fillRect(0, 0, panel.width, panel.height);
       ctx.strokeStyle = panel.borderColor || '#4a9eff';
@@ -728,28 +727,11 @@ export class PanelEditor {
     if (panel.id === HUD_PANEL_ID) {
       this._renderHudBasePlate(ctx, panel);
     }
-    // 亲卫队操作面板：圆角底板（观感与运行时 ArmyCommandHUD 一致）
-    if (panel.id === ARMY_PANEL_ID) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(0, 0, panel.width, panel.height, 8);
-      ctx.fillStyle = panel.backgroundColor || 'rgba(13, 19, 38, 0.86)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(58, 74, 126, 0.9)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.restore();
-    }
 
     // 渲染所有部件（编辑器中隐藏的部件跳过；显隐/锁定仅编辑态，不写入 JSON）
     for (const part of panel.parts) {
       if (part.editorHidden === true) continue;
-      this._renderPart(ctx, part);
-    }
-
-    // 亲卫队操作面板：部件矩形内绘制运行时观感内容（指令 chips/状态行/亲卫方格）
-    if (panel.id === ARMY_PANEL_ID) {
-      this._renderArmyPanelPreview(ctx, panel);
+      this._renderPart(ctx, part, panel);
     }
 
     // 面板边缘拖拽手柄（右边/下边/右下角）
@@ -813,109 +795,6 @@ export class PanelEditor {
     ctx.restore();
   }
 
-  /**
-   * 亲卫队操作面板所见即所得预览：按军团体系 v2 文档（specs/military-supply-strategy/03-army-squads.md
-   * §4/§8）呈现随行小队团队框新口径——第 1 行五档指令条（跟随/进攻/防守/冲锋/撤退，编组选择已去除）、
-   * 第 2 行状态行（军衔 + 亲卫数 + 士气）、第 3 行亲卫方格阵（成员首字+底部细血条，阵亡置灰，
-   * 10 列 × 可视多行 + 右侧滚动条；游戏内默认最左侧置顶，一屏 50 人，上限 100 人滚动查看）。
-   * 配色取自运行时 CompanionGridHud 常量。
-   */
-  _renderArmyPanelPreview(ctx, panel) {
-    const partById = id => panel.parts.find(part => part.id === id) || null;
-    const chip = (x, y, w, h, label, active) => {
-      if (w <= 0 || h <= 0) return;
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, 5);
-      ctx.fillStyle = active ? '#3a4a7e' : '#1a2f55';
-      ctx.fill();
-      ctx.strokeStyle = active ? '#c9a227' : 'rgba(90, 110, 170, 0.7)';
-      ctx.lineWidth = active ? 2 : 1;
-      ctx.stroke();
-      ctx.fillStyle = active ? '#c9a227' : 'rgba(255, 255, 255, 0.88)';
-      ctx.font = '11px "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, x + w / 2, y + h / 2 + 1);
-    };
-    const fillChips = (part, labels, activeIndex) => {
-      if (!part) return;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(part.x, part.y, part.width, part.height);
-      ctx.clip();
-      const gap = 6;
-      const chipWidth = (part.width - (labels.length - 1) * gap) / labels.length;
-      labels.forEach((label, index) => {
-        chip(part.x + index * (chipWidth + gap), part.y + 2, chipWidth, part.height - 4, label, index === activeIndex);
-      });
-      ctx.restore();
-    };
-    // 指令条 Row1：五档指令 chips（默认选中「跟随」）——v2 口径无编组选择条
-    fillChips(partById('groupBar'), ['跟随', '进攻', '防守', '冲锋', '撤退'], 0);
-    // 状态行 Row2：军衔 + 亲卫数 + 士气（v2 口径无「⚙ 预设」按钮，预设随编组一起去除）
-    const comboRow = partById('comboRow');
-    if (comboRow) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(comboRow.x, comboRow.y, comboRow.width, comboRow.height);
-      ctx.clip();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.font = '11px "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('大贤良师 · 亲卫 24/100 · 士气 72', comboRow.x + 10, comboRow.y + comboRow.height / 2 + 1);
-      ctx.restore();
-    }
-    // 亲卫方格阵 Row3：成员方格示意（每格=成员首字+底部细血条；阵亡格置灰）+ 右侧滚动条
-    const gridRow = partById('stancePanel');
-    if (gridRow && gridRow.width > 0 && gridRow.height > 0) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(gridRow.x, gridRow.y, gridRow.width, gridRow.height);
-      ctx.clip();
-      const gap = 3;
-      const cols = 10;
-      const rows = Math.max(1, Math.floor((gridRow.height + gap) / 27));
-      const barWidth = 10;
-      const cellSize = Math.floor((gridRow.width - barWidth - 6 - (cols - 1) * gap) / cols);
-      const surnames = ['张', '李', '王', '赵', '陈', '刘', '杨', '黄', '周', '吴', '郑', '孙'];
-      for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < cols; col++) {
-          const i = row * cols + col;
-          if (i >= 50) break; // 预览示意一屏 50 人
-          const cx = gridRow.x + 2 + col * (cellSize + gap);
-          const cy = gridRow.y + 2 + row * (cellSize + gap);
-          const dead = i === 2; // 示意：阵亡格置灰
-          ctx.beginPath();
-          ctx.rect(cx, cy, cellSize, cellSize);
-          ctx.fillStyle = dead ? 'rgba(72, 72, 72, 0.85)' : 'rgba(26, 47, 85, 0.9)';
-          ctx.fill();
-          ctx.strokeStyle = dead ? 'rgba(130, 130, 130, 0.6)' : 'rgba(90, 110, 170, 0.7)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.fillStyle = dead ? 'rgba(170, 170, 170, 0.75)' : 'rgba(255, 255, 255, 0.88)';
-          ctx.font = `${Math.max(8, Math.floor(cellSize * 0.5))}px "Microsoft YaHei", sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(dead ? '×' : surnames[i % surnames.length], cx + cellSize / 2, cy + cellSize / 2 - 1);
-          // 底部细血条
-          const barY = cy + cellSize - 4;
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-          ctx.fillRect(cx + 2, barY, cellSize - 4, 2);
-          ctx.fillStyle = dead ? '#666666' : '#3fae4a';
-          ctx.fillRect(cx + 2, barY, (cellSize - 4) * 0.8, 2);
-        }
-      }
-      // 滚动条（示意 2/3 位置滑块）
-      const barX = gridRow.x + gridRow.width - barWidth - 2;
-      ctx.fillStyle = 'rgba(26, 47, 85, 0.6)';
-      ctx.fillRect(barX, gridRow.y + 2, barWidth, gridRow.height - 4);
-      ctx.fillStyle = 'rgba(201, 162, 39, 0.55)';
-      ctx.fillRect(barX, gridRow.y + 2 + Math.round((gridRow.height - 4) * 0.3), barWidth, Math.round((gridRow.height - 4) * 0.4));
-      ctx.restore();
-    }
-  }
-
   /** HUD 预览辅助：画单条（边框 + 底 + 填充 + 数值文字，与运行时 HealthBar/ManaBar 同款）。 */
   _drawPreviewBar(ctx, x, y, width, height, pct, text, bgColor, borderColor, fillColor) {
     const border = 2;
@@ -941,20 +820,25 @@ export class PanelEditor {
     ctx.shadowBlur = 0;
   }
 
-  /** 渲染单个部件 */
-  _renderPart(ctx, part) {
+  /** 渲染单个部件（panel 用于面板专属预览语义，如亲卫队状态行示例数字）。 */
+  _renderPart(ctx, part, panel = null) {
     const { x, y, width, height } = part;
 
     switch (part.type) {
-      case 'text':
+      case 'text': {
         ctx.fillStyle = part.color || '#ffffff';
         ctx.font = `${part.fontWeight || 'normal'} ${part.fontSize || 14}px Arial`;
         ctx.textAlign = part.align || 'left';
         ctx.textBaseline = 'top';
         const tx = part.align === 'center' ? x + width / 2 : part.align === 'right' ? x + width : x;
-        ctx.fillText(part.text || '', tx, y);
+        // 亲卫队状态行：示例计数「亲卫列表 9/100」（运行时 CompanionListPanel 渲染真实 count/capacity）
+        const text = (panel?.id === 'companionListPanel' && part.id === 'stats')
+          ? `${part.text || '亲卫列表'} 9/100`
+          : (part.text || '');
+        ctx.fillText(text, tx, y);
         ctx.textAlign = 'left';
         break;
+      }
 
       case 'line':
         ctx.strokeStyle = part.color || '#4a9eff';
@@ -1161,33 +1045,43 @@ export class PanelEditor {
       }
 
       case 'member-cell': {
-        // 亲卫格预览：竖排头像方块 + 居中名字 + 底部血条（与游戏内两列网格单元格同构）
-        ctx.fillStyle = part.bgColor || 'rgba(26, 47, 85, 0.6)';
-        ctx.fillRect(x, y, width, height);
-        ctx.strokeStyle = part.borderColor || 'rgba(196, 154, 82, 0.45)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
-        // 头像方块（上，占格宽）
-        const avatarSize = Math.max(8, width - 4);
-        ctx.fillStyle = '#233055';
-        ctx.fillRect(x + 2, y + 2, avatarSize, avatarSize);
-        ctx.fillStyle = '#ffd166';
-        ctx.font = `bold ${Math.max(10, Math.round(avatarSize * 0.5))}px Arial`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('卫', x + 2 + avatarSize / 2, y + 2 + avatarSize / 2);
-        // 名字（居中，头像下）
-        ctx.fillStyle = '#e8eef7';
-        ctx.font = '11px Arial';
-        ctx.textBaseline = 'top';
-        ctx.fillText('亲卫', x + width / 2, y + avatarSize + 4);
-        // 底部血条
-        const barY = y + height - 6;
-        const barWidth = Math.max(4, width - 4);
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.fillRect(x + 2, barY, barWidth, 4);
-        ctx.fillStyle = '#4caf50';
-        ctx.fillRect(x + 2, barY, Math.max(0, barWidth * 0.8), 4);
+        // 亲卫格预览：本体格照常渲染；运行时为三列网格平铺——右侧/下方画淡化示意格
+        // （第 2、3 列与第 2 行，列间距 6px，与 CompanionListPanel.GRID_COLS/GRID_GAP 同构），
+        // 部件框本身仍是单个格子的编辑对象
+        const drawCell = (cx, cy, cw, ch, ghost) => {
+          ctx.globalAlpha = ghost ? 0.4 : 1;
+          ctx.fillStyle = part.bgColor || 'rgba(26, 47, 85, 0.6)';
+          ctx.fillRect(cx, cy, cw, ch);
+          ctx.strokeStyle = part.borderColor || 'rgba(196, 154, 82, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
+          // 头像方块（上，占格宽）
+          const avatarSize = Math.max(8, cw - 4);
+          ctx.fillStyle = '#233055';
+          ctx.fillRect(cx + 2, cy + 2, avatarSize, avatarSize);
+          ctx.fillStyle = '#ffd166';
+          ctx.font = `bold ${Math.max(10, Math.round(avatarSize * 0.5))}px Arial`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('卫', cx + 2 + avatarSize / 2, cy + 2 + avatarSize / 2);
+          // 名字（居中，头像下）
+          ctx.fillStyle = '#e8eef7';
+          ctx.font = '11px Arial';
+          ctx.textBaseline = 'top';
+          ctx.fillText('亲卫', cx + cw / 2, cy + avatarSize + 4);
+          // 底部血条
+          const barY = cy + ch - 6;
+          const barWidth = Math.max(4, cw - 4);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+          ctx.fillRect(cx + 2, barY, barWidth, 4);
+          ctx.fillStyle = '#4caf50';
+          ctx.fillRect(cx + 2, barY, Math.max(0, barWidth * 0.8), 4);
+        };
+        drawCell(x, y, width, height, false);
+        // 示意平铺：右两列 + 下一行（第 1 格为编辑本体）
+        for (let col = 1; col < 3; col += 1) drawCell(x + col * (width + 6), y, width, height, true);
+        drawCell(x, y + height + 6, width, height, true);
+        ctx.globalAlpha = 1;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
         break;
@@ -1274,12 +1168,6 @@ export class PanelEditor {
             <div class="pe-prop-section-title">部件列表 (${panel.parts.length})</div>
             ${panel.parts.map(p => `<div style="font-size:11px;color:#aaa;padding:2px 0;cursor:pointer;" data-select-part="${p.id}">• ${p.label || p.id} <span style="color:#666">(${p.type})</span></div>`).join('')}
           </div>
-          ${panel.id === ARMY_PANEL_ID ? `
-          <div class="pe-prop-section">
-            <div class="pe-prop-section-title">亲卫队操作（运行时联动）</div>
-            <div class="pe-prop-hint">「五档指令条 / 状态行 / 亲卫方格阵」三个部件的高度驱动运行时 CompanionGridHud 行高，钳制：指令条 14~72、状态行 14~60、方格阵 60~400；宽度始终与 HUD 外框一致，外框位置在 UI 编辑器 armyCommandHud 中调整（游戏内默认最左侧置顶，一屏 50 人，上限 100 人滚动查看）。预览按军团体系 v2 文档（五档指令、无编组选择）呈现。</div>
-            <button type="button" class="pe-prop-button" id="pe-army-reset">↺ 恢复默认行高</button>
-          </div>` : ''}
           ${panel.id === HUD_PANEL_ID ? `
           <div class="pe-prop-section">
             <div class="pe-prop-section-title">玩家HUD（运行时联动）</div>
@@ -1313,7 +1201,6 @@ export class PanelEditor {
             this._renderProps();
           });
         });
-        propsEl.querySelector('#pe-army-reset')?.addEventListener('click', () => this._resetArmyPanel());
         propsEl.querySelector('#pe-hud-reset')?.addEventListener('click', () => this._resetHudPanel());
       } else {
         propsEl.innerHTML = '<h4>属性</h4><div class="pe-prop-empty">无面板</div>';
@@ -1646,6 +1533,101 @@ export class PanelEditor {
     return null;
   }
 
+  /**
+   * 画布右键：命中部件弹出层次菜单（置顶/上一层/下一层/置底）。
+   * 未选中该部件时先切换为单选（与左键选中同语义）；空白处右键不弹菜单。
+   */
+  _onCanvasContextMenu(e) {
+    e.preventDefault();
+    this._hideLayerMenu();
+    const { x, y } = this._canvasXY(e);
+    const hit = this._getPartAt(x, y);
+    if (!hit) return;
+    if (!this.selectedPartIds.has(hit.id)) {
+      this._setSelection([hit], hit.id);
+      this._renderCanvas();
+      this._renderProps();
+      this._renderPartList();
+    }
+    const menu = document.createElement('div');
+    menu.className = 'pe-layer-menu';
+    for (const [label, mode] of [['置顶', 'to-front'], ['上一层', 'forward'], ['下一层', 'backward'], ['置底', 'to-back']]) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        this._hideLayerMenu();
+        this._reorderSelectedParts(mode);
+      });
+      menu.appendChild(button);
+    }
+    document.body.appendChild(menu);
+    // 先量尺寸再定位，贴视口边缘时向内夹紧防溢出
+    const menuRect = menu.getBoundingClientRect();
+    menu.style.left = Math.min(e.clientX, window.innerWidth - menuRect.width - 6) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - menuRect.height - 6) + 'px';
+    this._layerMenu = menu;
+    // 点击菜单外关闭（捕获阶段，避免编辑器画布 mousedown 抢先处理）
+    this._onLayerMenuOutsideBound = (event) => {
+      if (this._layerMenu && !this._layerMenu.contains(event.target)) this._hideLayerMenu();
+    };
+    document.addEventListener('mousedown', this._onLayerMenuOutsideBound, true);
+  }
+
+  /** 关闭层次右键菜单并卸载外部点击监听。 */
+  _hideLayerMenu() {
+    if (!this._layerMenu) return;
+    this._layerMenu.remove();
+    this._layerMenu = null;
+    document.removeEventListener('mousedown', this._onLayerMenuOutsideBound, true);
+    this._onLayerMenuOutsideBound = null;
+  }
+
+  /**
+   * 层次调整（多选整体移动，保持选中件相对顺序）：
+   * parts 数组序 = 绘制层次（末尾在最上层），与左侧部件列表顺序、运行时渲染序一致。
+   * 无实际变化时不提交历史（保留 undo 栈干净），只提示。
+   * @param {'to-front'|'forward'|'backward'|'to-back'} mode
+   */
+  _reorderSelectedParts(mode) {
+    const panel = this.activePanel;
+    if (!panel || this.selectedPartIds.size === 0) return;
+    const parts = panel.parts;
+    const isSelected = part => this.selectedPartIds.has(part.id);
+    const snapshot = this._createHistorySnapshot();
+    let next;
+    if (mode === 'to-front' || mode === 'to-back') {
+      const selected = parts.filter(isSelected);
+      const others = parts.filter(part => !isSelected(part));
+      next = mode === 'to-front' ? [...others, ...selected] : [...selected, ...others];
+    } else {
+      // 逐格位移：从端点侧开始处理，选中块整体移动一格（相邻同选件不互踩）
+      next = parts.slice();
+      if (mode === 'forward') {
+        for (let i = next.length - 2; i >= 0; i--) {
+          if (isSelected(next[i]) && !isSelected(next[i + 1])) {
+            [next[i], next[i + 1]] = [next[i + 1], next[i]];
+          }
+        }
+      } else {
+        for (let i = 1; i < next.length; i++) {
+          if (isSelected(next[i]) && !isSelected(next[i - 1])) {
+            [next[i], next[i - 1]] = [next[i - 1], next[i]];
+          }
+        }
+      }
+    }
+    const changed = next.some((part, index) => part !== parts[index]);
+    if (!changed) {
+      this._showToast(mode === 'forward' ? '已是最上层' : mode === 'backward' ? '已是最下层' : '层次无变化');
+      return;
+    }
+    panel.parts = next;
+    this._commitHistorySnapshot(snapshot);
+    this._renderCanvas();
+    this._renderPartList();
+    this._saveEditorState();
+  }
+
   _isOnResizeHandle(part, x, y) {
     if (!part) return false;
     const hx = part.x + part.width;
@@ -1863,21 +1845,6 @@ export class PanelEditor {
     this._commitHistorySnapshot(snapshot);
     this._saveEditorState();
     this._render();
-  }
-
-  /** 把「亲卫队操作」面板恢复为默认行高定义（部件类型/高度）。 */
-  _resetArmyPanel() {
-    const index = this.panels.findIndex(panel => panel.id === ARMY_PANEL_ID);
-    const definition = DEFAULT_PANELS.find(panel => panel.id === ARMY_PANEL_ID);
-    if (index < 0 || !definition) return;
-    const snapshot = this._createHistorySnapshot();
-    this.panels[index] = JSON.parse(JSON.stringify(definition));
-    this._clearSelection();
-    this._commitHistorySnapshot(snapshot);
-    this._applyEditorState();
-    this._saveEditorState();
-    this._render();
-    this._showToast('已恢复「亲卫队操作」默认行高');
   }
 
   /** 把「玩家HUD」面板样式字段恢复为默认观感（底板/金边/昵称/双条）。 */

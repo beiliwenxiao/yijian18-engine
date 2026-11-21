@@ -12,6 +12,8 @@
 
 import { ItemSpriteRenderer } from './ItemSpriteRenderer.js';
 import { SkeletonRenderer } from './SkeletonRenderer.js';
+import { SkeletonComponent } from '../ecs/components/SkeletonComponent.js';
+import { createPlayerSkeletonStateMapper } from '../animation/PlayerSkeletonStateMapper.js';
 
 /**
  * 可复用的 Canvas 2D 实体渲染器。
@@ -38,13 +40,18 @@ export class EntityRenderer2D {
     this._renderStyleCache = new Map();
     this._nameMeasureCache = new WeakMap();
     this._promptMeasureCache = new WeakMap();
+    /** 立绘骨架实例缓存（entity → { skeleton, sprite, lastFrameAt }），换骨架资产时重建 */
+    this._portraitSkeletons = new WeakMap();
+    /** 立绘骨架资产已预热实体（WeakSet）：世界首帧渲染时触发一次懒加载 */
+    this._portraitWarmed = new WeakSet();
   }
 
   /**
    * 在 UI 面板矩形内绘制角色立绘（只画精灵与外观层，不画名字/血条）。
    * 复用世界渲染管线，因此已装备的武器/头部/躯干外观层会随当前装备同步显示。
-   * 实体配置了内容库立绘（portraitImage，Manifest 稳定 ID）时优先绘制该图片（contain 居中），
-   * 图片未就绪时回退实时精灵渲染（加载完成后自然切换）。
+   * 优先级：属性页大图（detailImageId，配置即显示静态图）> 立绘骨架实时动画
+   * （skeletonId+'-portrait' 资产存在时，正面待机+装备同步）> 内容库立绘图
+   * （portraitImage，cover 填满立绘框）> 实时精灵渲染兜底。
    * @param {CanvasRenderingContext2D} ctx
    * @param {object} entity ECS 实体（玩家/亲卫展示实体）
    * @param {{x:number,y:number,width:number,height:number}} rect 面板内的立绘框
@@ -52,8 +59,15 @@ export class EntityRenderer2D {
    * @returns {boolean} 是否完成绘制
    */
   renderPortrait(ctx, entity, rect, options = {}) {
-    const portraitImage = this._resolveEntityPortraitImage(entity);
+    const detailImage = this._resolveEntityImage(entity, 'detailImageId');
+    if (detailImage) return this._drawEntityPortraitImage(ctx, detailImage, rect);
+    if (this._renderPortraitSkeleton(ctx, entity, rect, options)) return true;
+    const portraitImage = this._resolveEntityImage(entity, 'portraitImageId');
     if (portraitImage) return this._drawEntityPortraitImage(ctx, portraitImage, rect);
+    // 骨骼实体到这里意味着骨架资产与立绘图都仍在加载：精灵帧图与外观层都是世界拼装
+    // 语义，直接画进 UI 立绘框必然错位散架——返回 false 让调用方画占位剪影
+    // （骨架资产就绪后骨骼立绘自然接管）。
+    if (entity?.getComponent?.('skeleton')) return false;
     const transform = entity?.getComponent?.('transform');
     const sprite = entity?.getComponent?.('sprite');
     if (!transform?.position || !sprite || !rect) return false;
@@ -86,17 +100,90 @@ export class EntityRenderer2D {
     return true;
   }
 
-  /** 实体背包立绘图解析：portraitImageId → AssetManager 懒加载（未就绪返回 null）。 */
-  _resolveEntityPortraitImage(entity) {
-    const imageId = String(entity?.portraitImageId || '').trim();
+  /**
+   * 立绘骨架实例（按实体缓存）：与实体同一份骨架资产的「-portrait」放大版资产。
+   * 资产未在 manifest 注册（如普通 NPC 骨架）时返回 null → 回退立绘图/精灵路径。
+   * 换骨架资产（内容库换模型）时自动重建实例。
+   */
+  _getPortraitSkeletonEntry(entity) {
+    const live = entity?.getComponent?.('skeleton');
+    if (!live?.skeletonId) return null;
+    const portraitId = `${live.skeletonId}-portrait`;
+    let entry = this._portraitSkeletons.get(entity);
+    if (entry && entry.skeleton.skeletonId !== portraitId) entry = null;
+    if (!entry) {
+      // 代理实体：方向/移动状态强制为正面待机，装备栏/战斗持械等其余状态读真实实体——
+      // 同一套 PlayerSkeletonStateMapper 驱动，穿脱装备/拔刀收刀在立绘上即时同步。
+      const sprite = { direction: 'down', isWalking: false, isStopping: false, flipX: false, width: 0, height: 0 };
+      const proxyEntity = Object.create(entity);
+      proxyEntity.getComponent = name => (name === 'sprite' ? sprite : entity.getComponent(name));
+      proxyEntity.isDead = false;
+      proxyEntity.isDying = false;
+      proxyEntity.isSoulState = false;
+      proxyEntity._climbing = false;
+      proxyEntity._jumping = false;
+      const skeleton = new SkeletonComponent({
+        skeletonId: portraitId,
+        deps: live.deps || { getAssetManager: () => this.assetManager }
+      });
+      skeleton.stateHook = createPlayerSkeletonStateMapper(proxyEntity, live.deps || { getAssetManager: () => this.assetManager });
+      entry = { skeleton, sprite, lastFrameAt: null };
+      this._portraitSkeletons.set(entity, entry);
+      // 立绘骨架资产预热：getSkeletonAsset 未命中即触发懒加载（骨架 JSON + 部件图就绪前
+      // 打开背包会先闪几帧兜底散件，预热后首次打开立绘即为骨骼动画）。
+      this.assetManager?.getSkeletonAsset?.(portraitId);
+    }
+    return entry;
+  }
+
+  /**
+   * 立绘骨架渲染：独立骨架实例（正面待机 idle + 装备槽位联动）绘制进立绘框。
+   * 资产未就绪（首次懒加载）返回 false → 调用方回退立绘图路径。
+   */
+  _renderPortraitSkeleton(ctx, entity, rect, options = {}) {
+    const entry = this._getPortraitSkeletonEntry(entity);
+    if (!entry) return false;
+    const { skeleton, sprite } = entry;
+
+    // 剪辑推进（秒）+ 状态映射（Mapper 经 stateHook 在 update 内驱动）
+    const now = performance.now();
+    const deltaTime = entry.lastFrameAt != null ? Math.min(0.1, (now - entry.lastFrameAt) / 1000) : 0;
+    entry.lastFrameAt = now;
+    skeleton.update(deltaTime);
+    // 立绘骨架装备件沿用附件放大绘制尺寸（Mapper 写入的物品声明宽高是 world 尺寸，剥离）
+    skeleton.stripAllSlotOverrideDimensions();
+
+    const padding = Number.isFinite(options.padding) ? options.padding : 6;
+    const height = Math.max(1, rect.height - padding * 2);
+    const width = Math.max(1, rect.width - padding * 2);
+    sprite.width = width;
+    sprite.height = height;
+    return this.skeletonRenderer.render(ctx, {
+      assetManager: this.assetManager,
+      skeletonComponent: skeleton,
+      sprite,
+      // 骨骼根原点=脚底中心：锚在立绘框底部居中，height 缩放到框内可用高度
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height - padding,
+      width,
+      height
+    });
+  }
+
+  /** 实体立绘图解析（detailImageId 属性页大图 / portraitImageId 背包立绘）→ AssetManager 懒加载（未就绪返回 null）。 */
+  _resolveEntityImage(entity, field) {
+    const imageId = String(entity?.[field] || '').trim();
     if (!imageId || !this.assetManager?.getImage) return null;
     const img = this.assetManager.getImage(imageId);
     return img && img.complete && img.naturalWidth > 0 ? img : null;
   }
 
-  /** 背包立绘图绘制：contain 等比居中。 */
+  /**
+   * 背包立绘图绘制：cover 填满（等比缩放到覆盖矩形，溢出部分居中裁剪），
+   * 立绘图始终填满立绘框，不因图片与框比例差异留白。
+   */
   _drawEntityPortraitImage(ctx, img, rect) {
-    const scale = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight);
+    const scale = Math.max(rect.width / img.naturalWidth, rect.height / img.naturalHeight);
     const drawWidth = img.naturalWidth * scale;
     const drawHeight = img.naturalHeight * scale;
     ctx.save();
@@ -125,6 +212,14 @@ export class EntityRenderer2D {
     const sprite = entity.getComponent?.('sprite');
     const stats = entity.getComponent?.('stats');
     const npc = entity.getComponent?.('npc');
+    // 立绘骨架资产预热：骨骼实体世界首帧渲染时同步请求「{skeletonId}-portrait」资产
+    // （WeakSet 去重，每实体只触发一次）——背包打开时立绘首帧即为骨骼动画，
+    // 免去骨架 JSON + 部件图加载期间的兜底散件闪现。
+    const liveSkeleton = entity.getComponent?.('skeleton');
+    if (liveSkeleton?.skeletonId && !this._portraitWarmed?.has(entity)) {
+      (this._portraitWarmed ??= new WeakSet()).add(entity);
+      this.assetManager?.getSkeletonAsset?.(`${liveSkeleton.skeletonId}-portrait`);
+    }
     const position = transform.position;
     const offset = this.getRenderOffset(entity) || { x: 0, y: 0 };
     const x = position.x + (Number(offset.x) || 0);

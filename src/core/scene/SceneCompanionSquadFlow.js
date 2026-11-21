@@ -14,9 +14,10 @@
  * SceneCompanionSquadFlow - 随行小队场景装配流（模块 3 3A）
  *
  * 职责：
- * - 装配 CompanionGridHud（五档按钮 + 10×10 方格阵，uiClickHandler 接管点击）
+ * - 挂接亲卫队面板（CompanionListPanel：命令条 + 状态行 + 主将格 + 容量成员网格，
+ *   由 ScenePanelLayout 创建后经 attachHud 注入；uiClickHandler 点击已由其自行注册）
  * - 扫描 SquadMemberComponent（armyId='companion'）同步名册与 ArmyCommandSystem 注册
- * - 五档：PC 数字键 1-5 / HUD 点选 → CompanionSquadSystem.setStance
+ * - 五档：PC 数字键 1-5 / 面板点选 → CompanionSquadSystem.setStance
  *   → ArmyCommandSystem.applyStanceToArmy('companion', stance)（姿态机执行跟随/接敌）
  * - 冲锋 4s 自动转进攻（CompanionSquadSystem.tick）
  * - 玩家倒地自动防守、起立恢复原档
@@ -25,7 +26,6 @@
  */
 import { FramePhase } from './GameSceneRuntime.js';
 import { COMPANION_ARMY_ID, COMPANION_STANCES } from '../../systems/CompanionSquadSystem.js';
-import { CompanionGridHud } from '../../ui/CompanionGridHud.js';
 
 /** PC 五档快捷键（1-5 → COMPANION_STANCES 顺序）。 */
 const STANCE_HOTKEYS = ['1', '2', '3', '4', '5'];
@@ -39,14 +39,13 @@ export class SceneCompanionSquadFlow {
   constructor(scene, { system = null } = {}) {
     this.scene = scene;
     this.system = system;
-    this.hud = new CompanionGridHud({ system });
-    this.hud.visible = false;
+    /** 亲卫队面板（CompanionListPanel）：ScenePanelLayout.composeHud 创建后经 attachHud 注入 */
+    this.hud = null;
     this._attached = false;
     this._prevDowned = false;
     this._appliedStance = system?.getStance?.() || 'escort';
     this._prevHotkeys = STANCE_HOTKEYS.map(() => false);
     this._dirty = true;
-    this._lastLayoutSize = null;
     this._restored = false;
     /** 亲卫队按钮手动收起标记：true 时自动显示不再抢回，直到再次打开 */
     this._hudUserHidden = false;
@@ -54,12 +53,12 @@ export class SceneCompanionSquadFlow {
     this._blueprints = new Map();
   }
 
-  /** 系统就绪后调用一次：注册 HUD 点击、帧更新与补位回调，并恢复入档名册。 */
+  /** 系统就绪后调用一次：注册帧更新与补位回调，并恢复入档名册（面板稍后 attachHud 注入）。 */
   attach() {
     if (this._attached) return this;
     this._attached = true;
     const scene = this.scene;
-    scene.uiClickHandler?.registerElement?.(this.hud);
+    if (this.hud) scene.uiClickHandler?.registerElement?.(this.hud);
     scene.sceneRuntime?.onFramePhase?.(FramePhase.AFTER_SCENE, deltaTime => this.update(deltaTime), 'companionSquad');
     this.onResize(scene.logicalWidth || 1280, scene.logicalHeight || 720);
     if (this.system) {
@@ -70,12 +69,22 @@ export class SceneCompanionSquadFlow {
     return this;
   }
 
-  /** 布局同步（ScenePanelLayout.onResize / applyUILayout 调用）；UI 编辑器 armyCommandHud 矩形优先。 */
+  /** 注入亲卫队面板（ScenePanelLayout.composeHud 创建 CompanionListPanel 后调用）。 */
+  attachHud(panel) {
+    if (!panel || this.hud === panel) return this;
+    this.hud = panel;
+    // 面板点击已由 ScenePanelLayout 统一注册（避免重复注册告警）
+    this.onResize(this.scene.logicalWidth || 1280, this.scene.logicalHeight || 720);
+    return this;
+  }
+
+  /**
+   * 布局同步（ScenePanelLayout.onResize / applyUILayout 调用）：
+   * 合并面板定位由 _layoutCompanionListPanel 统一驱动（UI 编辑器矩形优先，否则跟随背包）。
+   */
   onResize(width, height) {
     this._lastLayoutSize = { width, height };
-    const rect = this.scene.uiLayoutLoader?.getRect?.('armyCommandHud', width, height) || null;
-    this.hud.setEditorRect?.(rect);
-    this.hud.layout?.(width, height);
+    this._layoutPanel();
   }
 
   /** 亲卫队按钮/热键开关：手动收起后自动显示不再抢回，再次打开恢复自动语义。 */
@@ -86,17 +95,20 @@ export class SceneCompanionSquadFlow {
     return this.hud.visible;
   }
 
-  /** 面板编辑器矩形（与亲卫队操作面板同款机制）。 */
-  applyPanelDefinition(panelDefinition) {
-    if (!panelDefinition) return false;
-    this.hud?.setPanelDefinition?.(panelDefinition);
-    if (this._lastLayoutSize) this.onResize(this._lastLayoutSize.width, this._lastLayoutSize.height);
-    return true;
+  /** 每帧定位同步（便宜：编辑器矩形或跟随背包）。 */
+  _layoutPanel() {
+    if (this.hud) this.scene._ensurePanelLayout()?._layoutCompanionListPanel?.();
   }
 
-  /** 渲染入口（SceneRenderPipeline overlay 回调）。 */
-  render(ctx) {
-    this.hud.render(ctx);
+  /** 滚轮滚动成员网格：指针悬停在面板上时消费滚轮累计增量（InputManager）。 */
+  _handleHudScroll() {
+    if (this.hud?.visible !== true) return;
+    const input = this.scene.inputManager;
+    const pointer = input?.getMousePosition?.();
+    if (!pointer) return;
+    if (!this.hud.containsPoint?.(pointer.x, pointer.y)) return;
+    const delta = input.consumeWheelDelta?.();
+    if (delta?.y) this.hud.handleWheel?.(delta.y);
   }
 
   /** @param {number} deltaTime - 毫秒 */
@@ -109,21 +121,15 @@ export class SceneCompanionSquadFlow {
     if (tick.chargeConverted || tick.reinforced.length > 0) this._dirty = true;
     this._forwardStance();
     this._handleHudScroll();
-    if (this._hudUserHidden !== true) this.hud.visible = this.system.getMemberCount() > 0;
+    // 合并面板可见性：有亲卫（游戏 HUD 语义）或背包打开（亲卫列表选择语义）时显示；
+    // 手动收起（亲卫队按钮）优先。
+    if (this.hud) {
+      const squadExists = this.system.getMemberCount() > 0;
+      const backpackOpen = this.scene.backpackPanel?.visible === true;
+      this.hud.visible = this._hudUserHidden !== true && (squadExists || backpackOpen);
+      this._layoutPanel();
+    }
     if (this._dirty) this._persist();
-  }
-
-  /** 滚轮滚动成员列表：指针悬停在 HUD 上时消费滚轮累计增量（InputManager）。 */
-  _handleHudScroll() {
-    if (this.hud.visible !== true) return;
-    const input = this.scene.inputManager;
-    const pointer = input?.getMousePosition?.();
-    if (!pointer) return;
-    const layout = this.hud.getLayout();
-    if (pointer.x < layout.x || pointer.x > layout.x + layout.width
-      || pointer.y < layout.y || pointer.y > layout.y + layout.height) return;
-    const delta = input.consumeWheelDelta?.();
-    if (delta?.y) this.hud.handleWheel?.(delta.y);
   }
 
   /**

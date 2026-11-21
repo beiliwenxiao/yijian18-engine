@@ -54,6 +54,29 @@ export class ScenePanelLayout {
       taskTracker: null
     };
     this._onboardingComponentStates = new Map();
+    // UI 编辑器保存后的布局热重载（免刷新页面）：重跑 applyUILayout（含 applyPanelLayout
+    // 面板观感）。防抖 300ms——编辑器一次保存可能写多个文件；dispose 移除监听。
+    this._onLayoutChangedBound = () => {
+      clearTimeout(this._layoutReloadTimer);
+      this._layoutReloadTimer = setTimeout(() => {
+        if (!this.scene) return;
+        // 骨骼资产缓存一并清空：面板/资产编辑保存后立绘等骨架立即按新 JSON 重建
+        // （渲染每帧 getSkeletonAsset 未命中自动重载，正在使用的组件自然换新）。
+        this.scene.assetManager?.clearSkeletonAssets?.();
+        this.applyUILayout();
+      }, 300);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('yijian18:ui-layout-changed', this._onLayoutChangedBound);
+    }
+  }
+
+  /** 移除布局热重载监听（场景资源释放时调用；场景对象复用时实例不变，重复调用安全）。 */
+  dispose() {
+    clearTimeout(this._layoutReloadTimer);
+    if (typeof window !== 'undefined' && this._onLayoutChangedBound) {
+      window.removeEventListener('yijian18:ui-layout-changed', this._onLayoutChangedBound);
+    }
   }
 
   /**
@@ -127,17 +150,6 @@ export class ScenePanelLayout {
       visible: false,
       inventoryOptions: backpackInventoryOptions,
       isMobileLayout: scene.isMobileLayout === true || invOpts?.showTooltip === false,
-      // 可见性联动：开背包同时打开独立亲卫列表面板，关背包同时关闭
-      onVisibilityChanged: visible => {
-        const panel = scene.companionListPanel;
-        if (!panel) return;
-        if (visible) {
-          this._layoutCompanionListPanel();
-          panel.show();
-        } else {
-          panel.hide();
-        }
-      },
       onAttributeAllocate: () => {
         Logger.log('BaseGameScene: 属性加点按钮被点击');
       },
@@ -167,8 +179,10 @@ export class ScenePanelLayout {
       scene.uiStrategy.layoutBackpackPanel(scene.backpackPanel, scene.logicalWidth, scene.logicalHeight);
     }
 
-    // 独立亲卫列表面板：与背包面板各自独立（互不嵌套），仅数据交互——
-    // 选中状态唯一事实源在 backpackPanel.selectedCompanionEntity；可见性随背包联动。
+    // 亲卫队面板（合并原「亲卫队操作 HUD」与「亲卫列表」）：命令条/状态行/主将格/容量成员网格。
+    // 与背包面板各自独立（互不嵌套），仅数据交互——选中状态唯一事实源在
+    // backpackPanel.selectedCompanionEntity；可见性由 SceneCompanionSquadFlow 统一驱动
+    // （有亲卫或背包打开时显示），定位由 _layoutCompanionListPanel 统一驱动。
     scene.companionListPanel = new CompanionListPanel({
       x: Math.max(4, scene.backpackPanel.x - 132),
       y: scene.backpackPanel.y,
@@ -177,6 +191,7 @@ export class ScenePanelLayout {
       visible: false,
       getCompanionEntities,
       getPlayer: () => scene.playerEntity,
+      system: scene.companionSquadSystem,
       // 亲卫总数/上限（统计行「亲卫 x/y」）：CompanionSquadSystem 唯一口径
       getCompanionStats: () => {
         const system = scene.companionSquadSystem;
@@ -190,6 +205,8 @@ export class ScenePanelLayout {
       // 成员头像：实体 avatarImageId（Manifest 稳定 ID）经 AssetManager 懒解析
       getAssetManager: () => scene.assetManager || null
     });
+    // 合并面板注入装配流（命令条五档/可见性/滚轮由流统一驱动）
+    scene.companionSquadFlow?.attachHud?.(scene.companionListPanel);
 
     // 底部控制栏
     const barOptions = scene.uiStrategy.getBottomControlBarOptions();
@@ -599,7 +616,7 @@ export class ScenePanelLayout {
         });
         // 对话选项弹窗布局（UI 编辑器「选项弹窗」组件）
         scene.dialogueChoiceBox?.setLayoutRect?.(loader.getRect('dialogue-choices', width, height));
-        // 亲卫队团队框：UI 编辑器保存的 armyCommandHud 矩形优先（布局加载晚于装配，这里补一次重排）
+        // 亲卫队面板定位同步（合并面板由 _layoutCompanionListPanel 统一驱动）
         scene.companionSquadFlow?.onResize(width, height);
       }
     } catch (error) {
@@ -629,17 +646,12 @@ export class ScenePanelLayout {
           fullBody: loader.getPanel('dialogue-fullbody') || null
         });
       }
-      // 亲卫队团队框内部行高（面板编辑器「亲卫队操作」面板：指令条/状态行/亲卫方格阵；缺省沿用内置常量）
-      const armyPanelDefinition = loaded ? loader.getPanel('armyCommandHud') : null;
-      if (armyPanelDefinition) {
-        scene.companionSquadFlow?.applyPanelDefinition?.(armyPanelDefinition);
-      }
       // 玩家 HUD 面板观感（面板编辑器「玩家HUD」面板：底板/金边/昵称/双条配色字号）
       const hudPanelDefinition = loaded ? loader.getPanel('hudPanel') : null;
       if (hudPanelDefinition) {
         scene.playerStatusHUD?.applyPanelDefinition?.(hudPanelDefinition);
       }
-      // 独立亲卫列表面板观感（面板编辑器「亲卫列表」面板：标题/成员格配色行高）
+      // 亲卫队面板观感（面板编辑器「亲卫列表」面板：命令条/状态行/主将格/成员格/滚动条）
       const companionListPanelDefinition = loaded ? loader.getPanel('companionListPanel') : null;
       if (companionListPanelDefinition) {
         scene.companionListPanel?.applyPanelDefinition?.(companionListPanelDefinition);
@@ -923,8 +935,30 @@ export class ScenePanelLayout {
     bar.width = width;
     bar.x = 0;
     bar.y = height - bar.height;
+    // UI 编辑器子控件布局优先（与 applyUILayout 同口径）：resize 不丢编辑器摆放的技能槽/药水槽位置；
+    // 无编辑器条目时才走居中推导兜底
+    const loader = this.scene.uiLayoutLoader;
+    if (loader) {
+      const definitions = {
+        hpOrb: loader.getRect('pc-hp-orb', width, height),
+        mpOrb: loader.getRect('pc-mp-orb', width, height),
+        potion1: loader.getRect('pc-potion1', width, height),
+        potion2: loader.getRect('pc-potion2', width, height),
+        skill1: loader.getRect('pc-skill1', width, height),
+        skill2: loader.getRect('pc-skill2', width, height),
+        skill3: loader.getRect('pc-skill3', width, height),
+        skill4: loader.getRect('pc-skill4', width, height),
+        skill5: loader.getRect('pc-skill5', width, height)
+      };
+      if (Object.values(definitions).some(Boolean)) {
+        bar.applySubLayout(definitions);
+        return;
+      }
+    }
     const slotSize = bar.skillSlots[0]?.size || 40;
     const gap = 6;
+    // 兜底居中：无子布局时复位标记（背景条恢复整体绘制）
+    bar._hasSubLayout = false;
     const totalWidth = bar.skillSlots.length * slotSize + (bar.skillSlots.length - 1) * gap;
     const startX = width / 2 - totalWidth / 2 + slotSize / 2;
     bar.skillSlots.forEach((slot, index) => { slot.x = startX + index * (slotSize + gap); });

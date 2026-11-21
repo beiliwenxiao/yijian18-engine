@@ -1416,7 +1416,7 @@ export class SceneGameplaySystemAssembler {
               companionSystem.spawnMember = null;
               companionSystem.reinforcements = [];
               if (companionFlow) {
-                companionFlow.hud.visible = false;
+                if (companionFlow.hud) companionFlow.hud.visible = false;
                 companionFlow.system = null;
               }
             },

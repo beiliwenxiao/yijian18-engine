@@ -729,6 +729,24 @@ export class AssetManager {
         }).catch(() => {});
     }
 
+    /**
+     * 清空骨骼资产缓存（编辑器热重载：manifest/骨架 JSON 变化后免刷新重载）。
+     * 正在使用的 SkeletonComponent 仍持旧引用，渲染每帧 getSkeletonAsset 未命中
+     * 会自动重新加载并 setSkeletonAsset 换新——无需调用方逐组件清理。
+     * @param {string} [assetId] 只清指定骨架；缺省清全部
+     */
+    clearSkeletonAssets(assetId) {
+        if (assetId) {
+            const resolvedKey = this.manifestAliases.get(assetId) || assetId;
+            this.skeletonAssets.delete(resolvedKey);
+            this._failedSkeletonLoads.delete(resolvedKey);
+            this._failedSkeletonLoads.delete(assetId);
+            return;
+        }
+        this.skeletonAssets.clear();
+        this._failedSkeletonLoads.clear();
+    }
+
     /** 拉取并解析骨骼 JSON；附件引用的图片全部热加载完成后才对外发布资产，
      *  保证首次渲染时部件/body 贴图必然就位（避免渲染期按需补载的首帧缺口）。 */
     async loadSkeletonAsset(key, url) {

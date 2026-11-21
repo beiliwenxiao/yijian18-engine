@@ -335,10 +335,13 @@ export class InventoryPanel extends UIElement {
 
     // 绘制面板背景
     this.renderBackground(ctx);
-    
+
     // 绘制标题
     this.renderTitle(ctx);
-    
+
+    // 绘制面板编辑器自定义文本部件（如「属性/装备/背包」分区标题）
+    this.renderCustomTextParts(ctx);
+
     // 绘制过滤器按钮
     this.renderFilterButtons(ctx);
     
@@ -407,6 +410,9 @@ export class InventoryPanel extends UIElement {
    * @param {CanvasRenderingContext2D} ctx - 渲染上下文
    */
   renderTitle(ctx) {
+    // 面板编辑器里新增了自定义标题部件（text_ 时间戳 id）时让位：配置说了算，
+    // 内置「背包」标题不再重复画（自定义部件由 renderCustomTextParts 渲染）。
+    if (this._hasCustomTextParts()) return;
     const titlePart = this._getLayoutPart('bagTitle', 'title');
     const titleX = this.x + (titlePart?.x ?? 20);
     const titleY = this.y + (titlePart?.y ?? 12) + (titlePart?.fontSize || 16);
@@ -437,6 +443,47 @@ export class InventoryPanel extends UIElement {
   _getLayoutPart(...ids) {
     const parts = this._panelLayout?.parts || [];
     return parts.find(part => ids.includes(part.id)) || null;
+  }
+
+  /** 面板编辑器新增的自定义文本部件（text_ 时间戳 id；已知功能部件由各区块自绘，不在此列）。 */
+  _isCustomTextPart(part) {
+    return part?.type === 'text' && /^text_\d+$/.test(String(part.id || ''));
+  }
+
+  _hasCustomTextParts() {
+    return (this._panelLayout?.parts || []).some(part => this._isCustomTextPart(part));
+  }
+
+  /**
+   * 渲染面板编辑器自定义文本部件（坐标 = 缩放后的面板内相对坐标，与编辑器所见一致）。
+   * 支持 {playerName}/{class}/{level} 模板变量（与 PlayerInfoPanel 的 text 部件同语义）。
+   */
+  renderCustomTextParts(ctx) {
+    const parts = this._panelLayout?.parts || [];
+    if (parts.length === 0) return;
+    const stats = this.player?.getComponent?.('stats') || null;
+    const nameComponent = this.player?.getComponent?.('name');
+    const playerName = nameComponent?.name || nameComponent?.displayName || this.player?.name || '玩家';
+    for (const part of parts) {
+      if (!this._isCustomTextPart(part)) continue;
+      let text = String(part.text ?? '');
+      text = text.replace(/\{playerName\}/g, playerName);
+      if (stats) {
+        text = text.replace(/\{class\}/g, this.classNames?.[this.player?.class] || this.player?.class || '');
+        text = text.replace(/\{level\}/g, stats.level || 1);
+      }
+      const px = this.x + (part.x ?? 0);
+      const py = this.y + (part.y ?? 0);
+      ctx.fillStyle = part.color || '#ffffff';
+      ctx.font = `${part.fontWeight || 'normal'} ${part.fontSize || 14}px Arial`;
+      ctx.textAlign = part.align || 'left';
+      ctx.textBaseline = 'top';
+      const tx = part.align === 'center' ? px + (part.width ?? 0) / 2
+        : part.align === 'right' ? px + (part.width ?? 0) : px;
+      ctx.fillText(text, tx, py);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
   }
 
   _getSlotStyle() {

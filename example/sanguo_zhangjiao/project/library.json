@@ -4735,7 +4735,7 @@
       "dialogueAvatar": "ui.portrait.player",
       "id": "player",
       "name": "主角",
-      "portraitImage": "ui.portrait.player",
+      "portraitImage": "ui.portrait.player-fullbody",
       "shadow": {
         "liftPx": 8,
         "longLiftPx": 3,

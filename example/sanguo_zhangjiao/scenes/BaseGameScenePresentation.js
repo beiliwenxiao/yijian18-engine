@@ -373,6 +373,8 @@ export class BaseGameScenePresentation extends BaseGameSceneGameplayHooks {
 
     this._panelLayout?.clearTouchControlsForBackpack?.();
     this._touchControlsDimmed = false;
+    this._panelLayout?.dispose?.();
+    this._panelLayout = null;
     this._itemGainedFlow?.dispose?.();
     this._diagnostics.dispose();
 

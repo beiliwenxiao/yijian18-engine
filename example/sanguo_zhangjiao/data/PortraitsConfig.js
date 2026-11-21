@@ -20,7 +20,7 @@
  */
 export const PortraitsConfig = {
   zhangjiao:  'assets/images/zhangjiao.png',
-  player:     'assets/images/zhujiao.png',
+  player:     'assets/images/zhujiao-dialogue.jpg',   // 主角对话半身像
   huangjin_messenger: 'assets/images/huangjin-messenger.png',   // 黄巾信使
   huangjin_scout:     'assets/images/huangjin-scout.png',       // 黄巾斥候
   huangjin_soldier:   'assets/images/huangjin-soldier.png',     // 黄巾残兵

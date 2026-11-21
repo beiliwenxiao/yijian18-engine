@@ -427,10 +427,11 @@ export class EntityFactory {
       ? JSON.parse(JSON.stringify(enemyData.ai))
       : null;
     entity.lootTable = enemyData.lootTable || [];
-    // 头像与立绘三图（HUD/亲卫列表、对话框、背包立绘；Manifest 稳定 ID）
+    // 头像与立绘（HUD/亲卫列表、对话框、背包立绘、属性页大图；Manifest 稳定 ID）
     entity.avatarImageId = String(enemyData.avatar || '').trim() || null;
     entity.dialogueAvatarImageId = String(enemyData.dialogueAvatar || '').trim() || null;
     entity.portraitImageId = String(enemyData.portraitImage || '').trim() || null;
+    entity.detailImageId = String(enemyData.detailImage || '').trim() || null;
     // 技能槽（最多 3 个，引用 combatSkills）：与 ai.attackActions 并存的静态技能配置
     entity.skillIds = (Array.isArray(enemyData.skills) ? enemyData.skills : [])
       .map(skillId => String(skillId || '').trim()).filter(Boolean).slice(0, 3);
@@ -624,10 +625,11 @@ export class EntityFactory {
     // ---- NPC 组件（交互/对话/立绘/阵营）----
     entity.addComponent(new NpcComponent(npcData));
 
-    // ---- 头像与立绘三图（HUD/亲卫列表、对话框、背包立绘；Manifest 稳定 ID）----
+    // ---- 头像与立绘（HUD/亲卫列表、对话框、背包立绘、属性页大图；Manifest 稳定 ID）----
     entity.avatarImageId = String(npcData.avatar || '').trim() || null;
     entity.dialogueAvatarImageId = String(npcData.dialogueAvatar || '').trim() || null;
     entity.portraitImageId = String(npcData.portraitImage || '').trim() || null;
+    entity.detailImageId = String(npcData.detailImage || '').trim() || null;
     // 技能槽（最多 3 个，引用 combatSkills）：静态配置供玩家操控 NPC 战斗等后续功能消费
     entity.skillIds = (Array.isArray(npcData.skills) ? npcData.skills : [])
       .map(skillId => String(skillId || '').trim()).filter(Boolean).slice(0, 3);

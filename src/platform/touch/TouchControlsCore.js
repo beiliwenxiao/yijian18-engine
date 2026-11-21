@@ -381,5 +381,7 @@ function setupOrientation() {
 setupOrientation();
 window.addEventListener('resize', () => { applyForceLandscape(); applyUILayoutToDom(); void shell.applyLoginLayout(); });
 window.addEventListener('orientationchange', () => { setTimeout(setupOrientation, 100); });
+// UI 编辑器保存后热重载 Android DOM 按钮布局（与 ScenePanelLayout 的 Canvas 侧重载同事件）
+window.addEventListener('yijian18:ui-layout-changed', () => applyUILayoutToDom());
     return {};
 }

@@ -16,7 +16,7 @@
  * 职责（2026-11-17 收敛：旧 M5 编组玩家入口退役，以新随行小队五档为准）：
  * - 装配 ArmyCommandSystem 行为内核（阵型偏移/姿态机/搬运/建造/命令倒计时）
  * - 扫描 entityStore 中带 SquadMemberComponent 的实体并注册（玩家军）
- * - 玩家指挥入口 = 随行小队五档（CompanionGridHud，SceneCompanionSquadFlow）；
+ * - 玩家指挥入口 = 随行小队五档（CompanionListPanel 合并面板，SceneCompanionSquadFlow）；
  *   旧编组选择槽循环（Tab/手柄 LB/框选/点选/编组 HUD）已退役
  * - 建造作业由任务/触发器经 ArmyCommandSystem.startConstruction() 驱动，
  *   完成后经 onConstructionComplete 生成工程物实体（渲染层自绘外观）

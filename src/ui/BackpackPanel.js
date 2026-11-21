@@ -237,6 +237,7 @@ export class BackpackPanel extends UIElement {
 
     this.playerInfoContent.render(ctx);
     this.inventoryContent.render(ctx);
+    this._drawCloseButton(ctx);
     this._renderItemActionMenu(ctx);
   }
 
@@ -244,6 +245,7 @@ export class BackpackPanel extends UIElement {
     if (!this.visible || this._itemActionMenu.visible) return;
     this.playerInfoContent.handleMouseMove(x, y);
     this.inventoryContent.handleMouseMove(x, y);
+    this._closeButtonHovered = this._isCloseButtonHit(x, y);
   }
 
   handleMouseClick(x, y, button = 'left') {
@@ -255,6 +257,11 @@ export class BackpackPanel extends UIElement {
     if (this._itemActionMenu.visible) {
       if (this._handleItemActionMenuClick(x, y)) return true;
       this.closeItemActionMenu();
+      return true;
+    }
+    // 关闭按钮（PanelLayout closeButton 部件 / 右上角缺省位）：优先于角色/背包分区
+    if (this._isCloseButtonHit(x, y)) {
+      this.hide();
       return true;
     }
     // PanelLayout 的 inventory 标题/分隔线可能横跨角色区，使两个 section 包围盒重叠。
@@ -557,6 +564,63 @@ export class BackpackPanel extends UIElement {
         if (this._itemActionMenu === menu) menu.pending = false;
       });
     return true;
+  }
+
+  /**
+   * 关闭按钮矩形（相对内容框；PanelLayout closeButton 部件优先，
+   * 未配置时回退内容框右上角缺省位）。部件文本/配色随部件配置。
+   */
+  _closeButtonRect() {
+    const part = (this._panelLayout?.parts || []).find(candidate => candidate.id === 'closeButton') || null;
+    if (part) {
+      return {
+        x: this._contentOffsetX + (Number(part.x) || 0) * this._contentScale,
+        y: this._contentOffsetY + (Number(part.y) || 0) * this._contentScale,
+        width: Math.max(12, (Number(part.width) || 30) * this._contentScale),
+        height: Math.max(12, (Number(part.height) || 26) * this._contentScale),
+        part
+      };
+    }
+    return {
+      x: this._contentOffsetX + this._contentWidth - 38,
+      y: this._contentOffsetY + 8,
+      width: 30,
+      height: 26,
+      part: null
+    };
+  }
+
+  /** 关闭按钮命中检测（内容框坐标 → 面板绝对坐标）。 */
+  _isCloseButtonHit(x, y) {
+    const rect = this._closeButtonRect();
+    const px = this.x + rect.x;
+    const py = this.y + rect.y;
+    return x >= px && x <= px + rect.width && y >= py && y <= py + rect.height;
+  }
+
+  /** 关闭按钮绘制：hover 高亮；文本/配色可由 closeButton 部件配置（缺省红底 ✕）。 */
+  _drawCloseButton(ctx) {
+    const rect = this._closeButtonRect();
+    const part = rect.part || {};
+    const hovered = this._closeButtonHovered === true;
+    const px = this.x + rect.x;
+    const py = this.y + rect.y;
+    ctx.save();
+    ctx.fillStyle = hovered ? 'rgba(200, 62, 52, 0.95)' : String(part.bgColor || 'rgba(120, 40, 40, 0.85)');
+    ctx.beginPath();
+    ctx.roundRect(px, py, rect.width, rect.height, 4);
+    ctx.fill();
+    ctx.strokeStyle = String(part.borderColor || 'rgba(196, 154, 82, 0.8)');
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = String(part.color || '#ffe9e9');
+    ctx.font = `bold ${Math.max(10, Math.round((Number(part.fontSize) || 13) * this._contentScale))}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(part.text || '✕'), px + rect.width / 2, py + rect.height / 2 + 1);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
   }
 
   /**

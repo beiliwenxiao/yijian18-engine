@@ -138,6 +138,22 @@ inclusion: always
   `scripts/audit-player-skeleton-clips.mjs`（逐剪辑首帧世界坐标对比）与
   `scripts/diff-skeleton-render.mjs`（逐帧像素差）交叉验证。
 
+### 立绘骨架资产（放大设计空间）
+
+- **派生骨架必须全量放大附件绘制尺寸**：`gen-player-portrait-skeleton.mjs` 从 world 骨架
+  ×4 派生 `player-portrait`（背包立绘，`{skeletonId}-portrait` 约定）。bones/clips/附件
+  x/y 与**已声明 width/height** 同步放大——但 **width=0 的附件**（渲染回退图片原尺寸）
+  漏放大就是「部件散架」根因：64px world 部件画在 384px 骨架上比例全错（实测头/躯干/腿
+  全部错位）。脚本已补「按 manifest 条目读源 PNG 实际尺寸回填 ×4」；新增派生骨架时
+  同样规则：**设计空间放大必须显式化每个附件的绘制尺寸，不许依赖图片原尺寸隐式回退**。
+- **派生骨架必须在 manifest 登记**（`runtime2D.mode:'skeleton'`）：`getSkeletonAsset`
+  未命中时才触发懒加载，manifest 缺条目 = 永远加载不到 = 立绘渲染走兜底分支。
+- **骨骼实体的立绘兜底禁用精灵/外观层**：`EntityRenderer2D.renderPortrait` 对有
+  skeleton 组件的实体，骨架资产与立绘图都未就绪时返回 false（调用方画占位剪影）——
+  精灵帧图/外观层是世界拼装语义，直接画进 UI 立绘框必然错位。
+- **世界首帧渲染预热立绘资产**（`_portraitWarmed` WeakSet）：`{skeletonId}-portrait`
+  在世界渲染时即触发懒加载，打开背包立绘首帧即为骨骼动画，免兜底闪现。
+
 ### 形态偏移模板（美术摆位依据）
 
 - 模板生成 `scripts/apply-form-template.mjs`，输出

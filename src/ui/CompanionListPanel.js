@@ -11,36 +11,53 @@
  ************************************************************/
 
 import { UIElement } from './UIElement.js';
+import { COMPANION_STANCES } from '../systems/CompanionSquadSystem.js';
 
-/** 亲卫网格列数（暂时每行两个亲卫头像图标） */
-const GRID_COLS = 2;
+/** 亲卫网格列数（每行三个亲卫头像图标） */
+const GRID_COLS = 3;
 /** 网格左右留白 / 列间距（设计像素） */
 const GRID_PADDING = 7;
 const GRID_GAP = 6;
-/** 统计行高度（亲卫 x/y 信息带，设计像素） */
-const STATS_HEIGHT = 22;
+/** 统计行高度（军衔/亲卫x/y/士气信息带，设计像素） */
+const STATS_HEIGHT = 16;
 /** 主将格高度（玩家独占首行，不属于亲卫） */
 const PLAYER_CELL_HEIGHT = 64;
 /** 名字行高（网格格内） */
 const NAME_ROW_HEIGHT = 13;
 /** 血条高度（网格格内） */
 const HP_BAR_HEIGHT = 4;
+/** 命令条高度（五档按钮单排，设计像素） */
+const COMMAND_HEIGHT = 26;
+/** 倒地闪烁呼吸频率 */
+const DOWNED_PULSE_SPEED = 0.12;
+
+const STANCE_BG = '#233055';
+const STANCE_BG_ACTIVE = '#4a3a1d';
+const STANCE_BG_LOCKED = '#2a2a2a';
+const STANCE_TEXT = '#b9c4dd';
+const STANCE_TEXT_ACTIVE = '#f0d27a';
+const STANCE_TEXT_LOCKED = '#777777';
+const GOLD = '#c9a227';
 
 /**
- * 独立亲卫列表面板：主将（玩家）固定顶部独占一格 + 统计行（亲卫 x/y）+
- * 亲卫名册两列头像网格（头像图 + 名字 + 血条），可滚动。
+ * 亲卫队面板（合并原「亲卫队操作 HUD」与「亲卫列表」两个面板）：
+ * - 命令条：五档指令按钮（跟随/进攻/防守/冲锋/撤退，点击 = system.setStance，PC 1-5 快捷键由
+ *   SceneCompanionSquadFlow 接线）；注入 CompanionSquadSystem 时渲染。
+ * - 状态行：军衔 + 亲卫 count/capacity + 士气（system 缺席时仅亲卫 count）。
+ * - 主将格：玩家独占顶部整行（金色边框区别亲卫），头像 + 名字 + 血条。
+ * - 亲卫网格：三列头像格（头像图 + 名字 + 血条），按容量画满（空槽淡格），倒地闪烁/阵亡置灰，
+ *   点击成员 = onSelect（背包左区展示亲卫装备）；超出可视行滚动（滚轮/滚动条）。
  *
- * 玩家不属于亲卫——顶部主将区与亲卫网格视觉分离（金色边框主将格 / 普通亲卫格）。
+ * 数据来源：
+ * - 名册实体 getCompanionEntities（unitIds → 实体仓库），玩家 getPlayer；
+ * - 军团状态 system（CompanionSquadSystem：五档/士气/军衔/容量/成员状态），可选；
+ * - 亲卫总数/上限 getCompanionStats（system 缺席场景的兜底口径）；
+ * - 选中状态唯一事实源 getSelected/onSelect（BackpackPanel.selectedCompanionEntity）。
  *
- * 与 BackpackPanel 各自独立（不共享布局/命中框），仅通过回调交互数据：
- * - 选中状态唯一事实源在 BackpackPanel（getSelected 读取，onSelect 回写）；
- * - 名册数据由 getCompanionEntities 提供，玩家实体由 getPlayer 提供，
- *   亲卫总数/上限由 getCompanionStats 提供（CompanionSquadSystem.getMemberCount/getCapacity）。
- *
- * 可见性由场景接线跟随背包面板（背包开则开、背包关则关），不自行管理开关。
+ * 可见性由 SceneCompanionSquadFlow 统一驱动（有亲卫或背包打开时显示，手动收起优先）。
  * 观感由面板编辑器「亲卫列表」面板管理（PanelLayout.companionListPanel，
- * applyPanelDefinition 消费四类部件：player-cell 主将格 / text 统计行 /
- * member-cell 亲卫格 / scrollbar 滚动条；无定义时走内置默认）。
+ * applyPanelDefinition 消费 commandBar/stats/playerCell/member-cell/scrollbar 五类部件；
+ * 无定义时走内置默认）。
  */
 export class CompanionListPanel extends UIElement {
   constructor(options = {}) {
@@ -63,7 +80,9 @@ export class CompanionListPanel extends UIElement {
       ? options.getCompanionEntities
       : null;
     this._getPlayer = typeof options.getPlayer === 'function' ? options.getPlayer : null;
-    /** 亲卫总数/上限（CompanionSquadSystem：getMemberCount/getCapacity） */
+    /** 军团状态（CompanionSquadSystem：五档/士气/军衔/容量/成员状态）；缺席 = 隐藏命令条 */
+    this.system = options.system || null;
+    /** 亲卫总数/上限（CompanionSquadSystem 缺席场景的兜底口径） */
     this._getCompanionStats = typeof options.getCompanionStats === 'function'
       ? options.getCompanionStats
       : null;
@@ -72,15 +91,20 @@ export class CompanionListPanel extends UIElement {
     /** 选中回写（scene → backpackPanel.selectCompanion） */
     this._onSelect = typeof options.onSelect === 'function' ? options.onSelect : null;
     /** 资产管理器读取回调（成员头像 avatarImageId → Manifest 懒解析图片） */
-    this._getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
+    this._getAssetManager = typeof options.getAssetManager === 'function'
+      ? options.getAssetManager
+      : null;
 
     this._player = null;
     this._companions = [];
     this._companionStats = null;
     this._cells = [];
+    this._commandButtons = [];
     this._hovered = null;
-    /** 滚动单位 = 网格行（一行两格） */
+    /** 滚动单位 = 网格行（一行三格） */
     this._scroll = 0;
+    /** 倒地闪烁呼吸相位 */
+    this._pulse = 0;
     /** 面板编辑器定义（PanelLayout.companionListPanel）；null = 内置默认观感 */
     this._panelDefinition = null;
   }
@@ -88,10 +112,13 @@ export class CompanionListPanel extends UIElement {
   /**
    * 应用面板编辑器定义（PanelLayout.companionListPanel）。
    * 面板级字段（backgroundColor/borderColor/borderWidth）直接套用外框观感；
-   * 部件按 type 消费（部件设计坐标 → 实际面板等比映射，配置即游戏内所见）：
-   * - player-cell  = 主将格（高度 + 配色，金色边框区别亲卫）
-   * - text         = 统计行（「亲卫 x/y」前缀/颜色/字号/位置，y 为面板内绝对坐标）
-   * - member-cell  = 亲卫格（单元格宽高/起始 x/配色，两列网格按此平铺）
+   * 外框宽度随定义生效（面板编辑器所见 = 游戏内所得；位置仍由布局流跟随背包驱动），
+   * 高度由布局流对齐背包面板（_syncCompanionListHeight），部件按设计坐标等比映射。
+   * 部件按 type/id 消费（部件设计坐标 → 实际面板等比映射，配置即游戏内所见）：
+   * - commandBar   = 命令条（五档指令按钮行，y/height）
+   * - text         = 状态行（「军衔/亲卫 x/y/士气」文本前缀/颜色/字号/位置，y 为面板内绝对坐标）
+   * - player-cell  = 主将格（y/height + 配色，金色边框区别亲卫）
+   * - member-cell  = 亲卫格（y/宽高/配色，三列网格按此平铺到容量）
    * - scrollbar    = 滚动条（宽/轨道色/滑块色）
    * 部件缺失或无定义时对应项走内置默认。
    * @param {Object|null} def - { width, height, backgroundColor, borderColor, borderWidth, parts[] }
@@ -102,6 +129,8 @@ export class CompanionListPanel extends UIElement {
       this.backgroundColor = this._panelDefinition.backgroundColor ?? this.backgroundColor;
       this.borderColor = this._panelDefinition.borderColor ?? this.borderColor;
       this.borderWidth = this._panelDefinition.borderWidth ?? this.borderWidth;
+      // 外框宽度跟随面板编辑器定义（三列/多列布局需要更宽面板时所见即所得）
+      if (Number(this._panelDefinition.width) > 0) this.width = Number(this._panelDefinition.width);
     }
   }
 
@@ -120,14 +149,32 @@ export class CompanionListPanel extends UIElement {
     return Array.isArray(parts) ? parts.find(item => item.type === type) || null : null;
   }
 
-  /** 统计行部件样式（y 为面板内绝对坐标映射）；无定义返回 null = 内置默认。 */
+  _findPartById(id) {
+    const parts = this._panelDefinition?.parts;
+    return Array.isArray(parts) ? parts.find(item => item.id === id) || null : null;
+  }
+
+  /** 命令条矩形（y/height；commandBar 部件优先，无 system 时不渲染）。 */
+  _commandBarRect() {
+    const part = this._findPartById('commandBar');
+    const { scaleY } = this._designScale();
+    if (part) {
+      return {
+        y: this.y + (Number(part.y) || 4) * scaleY,
+        height: Math.max(14, (Number(part.height) || COMMAND_HEIGHT) * scaleY)
+      };
+    }
+    return { y: this.y + 4, height: COMMAND_HEIGHT };
+  }
+
+  /** 状态行样式（y 为面板内绝对坐标映射）；无定义返回 null = 内置默认。 */
   _statsStyle() {
     const part = this._findPart('text');
     if (!part) return null;
     const { scaleX, scaleY } = this._designScale();
     return {
       text: String(part.text ?? '亲卫'),
-      color: part.color || '#c9a227',
+      color: part.color || GOLD,
       fontSize: Math.max(8, Math.round((Number(part.fontSize) || 12) * scaleY)),
       fontWeight: part.fontWeight || 'bold',
       x: (Number(part.x) || 8) * scaleX,
@@ -135,27 +182,46 @@ export class CompanionListPanel extends UIElement {
     };
   }
 
-  /** 统计行带高度（内置默认布局的统计行占位，定义了统计行部件时不再使用）。 */
-  _statsBandHeight() {
-    const part = this._findPart('text');
-    if (!part) return STATS_HEIGHT;
-    const { scaleY } = this._designScale();
-    const bottom = ((Number(part.y) || 5) + (Number(part.height) || 16)) * scaleY;
-    return Math.max(STATS_HEIGHT, Math.round(bottom) + 1);
-  }
-
-  /** 主将格样式（高度 + 配色）；无定义返回 null = 内置默认。 */
+  /** 主将格样式（y/height + 配色）；无定义返回 null = 内置默认。 */
   _playerCellStyle() {
     const part = this._findPart('player-cell');
     if (!part) return null;
     const { scaleY } = this._designScale();
     return {
-      height: Math.max(40, Math.round((Number(part.height) || PLAYER_CELL_HEIGHT) * scaleY)),
+      y: (Number(part.y) || 4) * scaleY,
+      height: Math.max(40, (Number(part.height) || PLAYER_CELL_HEIGHT) * scaleY),
       bgColor: part.bgColor || 'rgba(38, 48, 78, 0.75)',
       borderColor: part.borderColor || '#c49a52',
       selectedBgColor: part.selectedBgColor || 'rgba(74, 58, 29, 0.9)',
       selectedBorderColor: part.selectedBorderColor || '#ffe785'
     };
+  }
+
+  /** 主将格矩形（整行；y/height 可由 player-cell 部件定义，缺省紧随状态行）。 */
+  _playerCellRect() {
+    const style = this._playerCellStyle();
+    const statusRect = this._statusRowRect();
+    const fallbackY = statusRect.y + statusRect.height + 2 - this.y;
+    return {
+      x: this.x + 4,
+      y: this.y + (style?.y ?? fallbackY),
+      width: this.width - 8,
+      height: style?.height || PLAYER_CELL_HEIGHT
+    };
+  }
+
+  /** 状态行矩形（stats 部件 y/height 优先；缺省紧随命令条）。 */
+  _statusRowRect() {
+    const part = this._findPart('text');
+    const { scaleY } = this._designScale();
+    const commandBar = this._commandBarRect();
+    if (part) {
+      return {
+        y: this.y + (Number(part.y) || 5) * scaleY,
+        height: Math.max(STATS_HEIGHT, (Number(part.height) || STATS_HEIGHT) * scaleY)
+      };
+    }
+    return { y: commandBar.y + commandBar.height + 2, height: STATS_HEIGHT };
   }
 
   /** 亲卫格配色；无定义返回 null = 内置默认。 */
@@ -166,7 +232,8 @@ export class CompanionListPanel extends UIElement {
       bgColor: part.bgColor || 'rgba(26, 47, 85, 0.6)',
       borderColor: part.borderColor || 'rgba(196, 154, 82, 0.45)',
       selectedBgColor: part.selectedBgColor || 'rgba(74, 58, 29, 0.9)',
-      selectedBorderColor: part.selectedBorderColor || '#ffe785'
+      selectedBorderColor: part.selectedBorderColor || '#ffe785',
+      emptyBgColor: part.emptyBgColor || 'rgba(26, 47, 85, 0.45)'
     };
   }
 
@@ -201,8 +268,22 @@ export class CompanionListPanel extends UIElement {
     this._clampScroll();
   }
 
+  /** 容量（system 口径优先，缺席回退 getCompanionStats/名册长度）。 */
+  _capacity() {
+    if (this.system?.getCapacity) return Math.max(0, this.system.getCapacity());
+    const stats = this._companionStats;
+    if (stats?.capacity != null) return Math.max(0, Number(stats.capacity) || 0);
+    return this._companions.length;
+  }
+
+  /** 军团快照（system 缺席返回 null）。 */
+  _snapshot() {
+    return this.system?.getSnapshot?.() || null;
+  }
+
   render(ctx) {
     if (!this.visible) return;
+    this._pulse += DOWNED_PULSE_SPEED;
 
     ctx.save();
     ctx.beginPath();
@@ -214,6 +295,7 @@ export class CompanionListPanel extends UIElement {
     ctx.stroke();
     ctx.restore();
 
+    const snapshot = this._snapshot();
     const cellStyle = this._cellStyle();
     const playerStyle = this._playerCellStyle();
     const statsStyle = this._statsStyle();
@@ -223,7 +305,39 @@ export class CompanionListPanel extends UIElement {
     const maxScroll = this._maxScroll();
     const visibleRows = this._visibleRows();
     const startRow = Math.min(this._scroll, maxScroll);
+    const capacity = this._capacity();
     this._cells = [];
+
+    // 命令条：五档指令（注入 CompanionSquadSystem 时渲染；点击 = setStance）
+    if (this.system) {
+      this._drawCommandBar(ctx, snapshot);
+    }
+
+    // 状态行：军衔 + 亲卫 count/capacity（左）· 士气（右）；system 缺席时仅亲卫 count
+    const prefix = statsStyle?.text ?? '亲卫';
+    const count = snapshot?.memberCount ?? this._companionStats?.count ?? this._companions.length;
+    const capacityValue = snapshot?.capacity ?? this._companionStats?.capacity ?? capacity;
+    const statusText = capacityValue != null
+      ? `${prefix} ${count}/${capacityValue}`
+      : `${prefix} ${count}`;
+    const statusRect = this._statusRowRect();
+    const statusCenterY = statusRect.y + statusRect.height / 2 + 0.5;
+    ctx.font = `bold ${statsStyle?.fontSize || 12}px Arial`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f0d27a';
+    const rankLabel = String(snapshot?.rankLabel || '');
+    ctx.fillText(rankLabel, this.x + (statsStyle?.x ?? 8), statusCenterY);
+    const rankWidth = rankLabel ? ctx.measureText(rankLabel).width + 8 : 0;
+    ctx.fillStyle = statsStyle?.color || GOLD;
+    ctx.fillText(statusText, this.x + (statsStyle?.x ?? 8) + rankWidth, statusCenterY);
+    if (snapshot) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = snapshot.moraleLocked ? '#e0a53c' : '#9aa7c2';
+      ctx.fillText(`士气 ${Math.round(snapshot.morale)}`, this.x + this.width - 8, statusCenterY);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
 
     // 主将格（玩家独占，不属于亲卫）
     if (this._player) {
@@ -238,25 +352,9 @@ export class CompanionListPanel extends UIElement {
       });
     }
 
-    // 统计行：亲卫 x/y（部件定义时 y 为面板内绝对坐标；内置默认紧贴主将格下）
-    const stats = this._companionStats;
-    const prefix = statsStyle?.text ?? '亲卫';
-    const statsText = stats?.capacity != null
-      ? `${prefix} ${stats.count ?? this._companions.length}/${stats.capacity}`
-      : `${prefix} ${stats?.count ?? this._companions.length}`;
-    const statsTextY = statsStyle
-      ? this.y + statsStyle.y
-      : playerRect.y + playerRect.height + 5;
-    ctx.fillStyle = statsStyle?.color || '#c9a227';
-    const statsWeight = (statsStyle?.fontWeight || 'bold') === 'normal' ? '' : 'bold ';
-    ctx.font = `${statsWeight}${statsStyle?.fontSize || 12}px Arial`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(statsText, this.x + (statsStyle?.x ?? 8), statsTextY);
-    ctx.textBaseline = 'alphabetic';
-
-    // 亲卫两列头像网格（可滚动）
+    // 亲卫两列头像网格（按容量画满：空槽淡格；滚动窗口）
     const grid = this._gridMetrics();
+    const members = snapshot?.members || [];
     ctx.save();
     ctx.beginPath();
     ctx.rect(this.x + 2, gridTop, this.width - 4, this.height - (gridTop - this.y) - 2);
@@ -264,8 +362,9 @@ export class CompanionListPanel extends UIElement {
     for (let row = 0; row < visibleRows; row += 1) {
       for (let col = 0; col < GRID_COLS; col += 1) {
         const index = (startRow + row) * GRID_COLS + col;
-        const entity = this._companions[index];
-        if (!entity) continue;
+        if (index >= capacity) break;
+        const entity = this._companions[index] || null;
+        const memberState = members[index] || null;
         const cell = {
           entity,
           isPlayer: false,
@@ -274,8 +373,8 @@ export class CompanionListPanel extends UIElement {
           width: grid.cellWidth,
           height: grid.cellHeight
         };
-        this._cells.push(cell);
-        this._drawGridCell(ctx, cell, cellStyle);
+        if (entity) this._cells.push(cell);
+        this._drawGridCell(ctx, cell, cellStyle, memberState);
       }
     }
 
@@ -295,6 +394,40 @@ export class CompanionListPanel extends UIElement {
     ctx.restore();
   }
 
+  /** 命令条：五档指令按钮（记录命中矩形供点击测试）。 */
+  _drawCommandBar(ctx, snapshot) {
+    const bar = this._commandBarRect();
+    const buttons = COMPANION_STANCES;
+    const gap = 3;
+    const buttonWidth = (this.width - 8 - gap * (buttons.length - 1)) / buttons.length;
+    this._commandButtons = [];
+    ctx.font = '11px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    buttons.forEach((stance, index) => {
+      const active = snapshot?.stance === stance.key;
+      const locked = this.system.isStanceLocked?.(stance.key) === true;
+      const x = this.x + 4 + index * (buttonWidth + gap);
+      const y = bar.y;
+      const width = Math.floor(buttonWidth);
+      const height = bar.height;
+      this._commandButtons.push({ key: stance.key, x, y, width, height });
+      ctx.fillStyle = locked ? STANCE_BG_LOCKED : (active ? STANCE_BG_ACTIVE : STANCE_BG);
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, 4);
+      ctx.fill();
+      if (active) {
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.fillStyle = locked ? STANCE_TEXT_LOCKED : (active ? STANCE_TEXT_ACTIVE : STANCE_TEXT);
+      ctx.fillText(stance.label, x + width / 2, y + height / 2 + 0.5);
+    });
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
   handleMouseMove(x, y) {
     if (!this.visible) return;
     this._hovered = this.containsPoint(x, y)
@@ -305,16 +438,30 @@ export class CompanionListPanel extends UIElement {
   }
 
   handleMouseClick(x, y, button = 'left') {
-    if (!this.visible) return false;
+    if (!this.visible || button !== 'left') return false;
     if (!this.containsPoint(x, y)) return false;
+    // 命令条优先：五档指令点击 = setStance
+    for (const command of this._commandButtons) {
+      if (x >= command.x && x <= command.x + command.width
+        && y >= command.y && y <= command.y + command.height) {
+        this.system?.setStance?.(command.key);
+        return true;
+      }
+    }
     const cell = this._cells.find(entry =>
       x >= entry.x && x <= entry.x + entry.width && y >= entry.y && y <= entry.y + entry.height);
     if (cell) this._onSelect?.(cell.entity);
     return true;
   }
 
+  /** 滚轮滚动亲卫网格（调用方保证指针在面板内）。返回是否消费。 */
+  handleWheel(deltaY) {
+    if (this.visible === false) return false;
+    return this._scrollBy(Number(deltaY) > 0 ? 1 : -1);
+  }
+
   /**
-   * 模态输入（背包打开期间由场景协调器转发）：滚轮滚动亲卫网格 + 点击选中。
+   * 模态输入（背包打开期间由场景协调器转发）：滚轮滚动成员列表 + 点击选中/指令。
    * 返回是否消费了本帧输入；未消费时背包面板继续处理。
    */
   handleInput({ inputManager = null } = {}) {
@@ -366,18 +513,7 @@ export class CompanionListPanel extends UIElement {
 
   // ---- 布局度量 ----
 
-  /** 主将格矩形（面板顶部整行；高度可由面板编辑器 player-cell 部件定义）。 */
-  _playerCellRect() {
-    const style = this._playerCellStyle();
-    return {
-      x: this.x + 4,
-      y: this.y + 4,
-      width: this.width - 8,
-      height: style?.height || PLAYER_CELL_HEIGHT
-    };
-  }
-
-  /** 亲卫网格顶部 y（部件定义 member-cell.y 为绝对坐标；内置默认=主将格底+统计带）。 */
+  /** 亲卫网格顶部 y（member-cell 部件 y 为绝对坐标；缺省=主将格底+2）。 */
   _gridTop() {
     const part = this._findPart('member-cell');
     if (part) {
@@ -385,13 +521,13 @@ export class CompanionListPanel extends UIElement {
       return this.y + (Number(part.y) || 92) * scaleY;
     }
     const playerRect = this._playerCellRect();
-    return playerRect.y + playerRect.height + this._statsBandHeight();
+    return playerRect.y + playerRect.height + 2;
   }
 
   /**
    * 亲卫网格度量：格宽/格高/行高/起始 x。
    * 定义了 member-cell 部件时按部件尺寸映射（配置即游戏内所见）；
-   * 否则按面板宽度两列推导（右缘留出滚动条窄轨）。
+   * 否则按面板宽度三列推导（右缘留出滚动条窄轨）。
    */
   _gridMetrics() {
     const part = this._findPart('member-cell');
@@ -416,15 +552,19 @@ export class CompanionListPanel extends UIElement {
     };
   }
 
-  /** 主将格 + 统计行之下的网格可视行数。 */
+  /** 主将格 + 状态行之下的网格可视行数。 */
   _visibleRows() {
     const available = this.height - (this._gridTop() - this.y) - 2;
     return Math.max(1, Math.floor(available / this._gridMetrics().rowHeight));
   }
 
+  /** 总行数 = ceil(容量 / 列数)（容量槽全展示，成员不满画淡格）。 */
+  _totalRows() {
+    return Math.max(1, Math.ceil(this._capacity() / GRID_COLS));
+  }
+
   _maxScroll() {
-    const totalRows = Math.ceil(this._companions.length / GRID_COLS);
-    return Math.max(0, totalRows - this._visibleRows());
+    return Math.max(0, this._totalRows() - this._visibleRows());
   }
 
   _clampScroll() {
@@ -528,16 +668,34 @@ export class CompanionListPanel extends UIElement {
   }
 
   /**
-   * 亲卫格（两列头像图标）：上头像方块、下名字、底部血条；选中/悬停/阵亡态与主将格同语义。
+   * 亲卫格（三列头像图标）：上头像方块、下名字、底部血条；军团状态合并
+   * （倒地闪烁/阵亡置灰来自 CompanionSquadSystem 快照），空容量槽画淡格。
    */
-  _drawGridCell(ctx, cell, cellStyle = null) {
+  _drawGridCell(ctx, cell, cellStyle = null, memberState = null) {
     const stats = cell.entity?.getComponent?.('stats') || null;
     const nameComponent = cell.entity?.getComponent?.('name');
     const rawName = nameComponent?.name || nameComponent?.displayName || cell.entity?.name || '';
     const label = String(rawName).trim() || '亲卫';
-    const selected = this._readSelected() === cell.entity;
+    const selected = cell.entity ? this._readSelected() === cell.entity : false;
     const hovered = this._hovered === cell.entity;
-    const dead = cell.entity?.isDead === true || cell.entity?.isDowned === true;
+    // 军团状态优先（倒地/阵亡），实体字段兜底
+    const state = memberState?.state
+      || (cell.entity?.isDead === true ? 'dead'
+        : cell.entity?.isDowned === true ? 'downed' : 'active');
+    const dead = state === 'dead';
+    const downed = state === 'downed';
+
+    if (!cell.entity) {
+      // 空容量槽：淡格（军团补位语义）
+      ctx.fillStyle = cellStyle?.emptyBgColor || 'rgba(26, 47, 85, 0.45)';
+      ctx.beginPath();
+      ctx.roundRect(cell.x, cell.y, cell.width, cell.height, 4);
+      ctx.fill();
+      ctx.strokeStyle = cellStyle?.borderColor || 'rgba(196, 154, 82, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      return;
+    }
 
     ctx.fillStyle = selected
       ? (cellStyle?.selectedBgColor || 'rgba(74, 58, 29, 0.9)')
@@ -562,9 +720,23 @@ export class CompanionListPanel extends UIElement {
     ctx.textBaseline = 'top';
     ctx.fillText(label.slice(0, 4), cell.x + cell.width / 2, cell.y + avatarSize + 4);
 
-    // 底部血条
-    this._drawHpBar(ctx, stats, cell.x + 2, cell.y + cell.height - HP_BAR_HEIGHT - 2,
+    // 底部血条（军团快照 hpRatio 优先：快照给比例值时以 hp/1 表达）
+    const memberStats = Number.isFinite(Number(memberState?.hpRatio))
+      ? { hp: Number(memberState.hpRatio), maxHp: 1 }
+      : stats;
+    this._drawHpBar(ctx, memberStats, cell.x + 2, cell.y + cell.height - HP_BAR_HEIGHT - 2,
       cell.width - 4, HP_BAR_HEIGHT, dead);
+
+    // 倒地闪烁（红罩呼吸，与原操作 HUD 同款）
+    if (downed) {
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(this._pulse * 2));
+      ctx.fillStyle = '#ff6b5a';
+      ctx.beginPath();
+      ctx.roundRect(cell.x, cell.y, cell.width, cell.height, 4);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
   }

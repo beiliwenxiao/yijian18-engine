@@ -35,8 +35,6 @@ const DEFAULT_COMPONENTS = {
     components: [
       // 右侧 Canvas HUD：Android/PC 共用稳定 ID，运行时按当前平台布局加载。
       { id: 'minimap', label: '小地图', x: 1120, y: 10, width: 150, height: 150, anchor: 'topleft', kind: 'panel' },
-      // 亲卫队操作 HUD：矩形=「状态行+指令条」外包框；预设面板运行时从框顶向上展开
-      { id: 'armyCommandHud', label: '亲卫队操作', x: 10, y: 10, width: 316, height: 224, anchor: 'topleft', kind: 'panel' },
       { id: 'timeWeatherBadge', label: '时间/天气', x: 10, y: 70, width: 116, height: 76, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       { id: 'combatStateBadge', label: '战斗/灵魂状态', x: 10, y: 150, width: 115, height: 30, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       { id: 'taskTracker', label: '任务追踪', x: 56, y: 190, width: 340, height: 150, anchor: 'topleft', kind: 'panel' },
@@ -60,7 +58,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'pc-throw', label: '投掷', x: 834, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
       // 统一背包入口 + 军队 + 系统设置
       { id: 'pc-bag', label: '背包', x: 890, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
-      // 亲卫队：开关亲卫队操作条（armyCommandHud），排在系统设置前面
+      // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
       { id: 'pc-army', label: '亲卫队', x: 946, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
       { id: 'pc-settings', label: '系统设置', x: 1002, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
       // 对话框四种演出形态（运行时按对话 presentation.boxType 选用对应矩形）；
@@ -77,8 +75,6 @@ const DEFAULT_COMPONENTS = {
     canvas: { width: 1280, height: 600 },
     components: [
       { id: 'minimap', label: '小地图', x: 1120, y: 10, width: 150, height: 150, anchor: 'topleft', kind: 'panel' },
-      // 亲卫队操作 HUD：矩形=「状态行+指令条」外包框；预设面板运行时从框顶向上展开
-      { id: 'armyCommandHud', label: '亲卫队操作', x: 10, y: 10, width: 316, height: 224, anchor: 'topleft', kind: 'panel' },
       { id: 'timeWeatherBadge', label: '时间/天气', x: 10, y: 70, width: 156, height: 71, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       { id: 'combatStateBadge', label: '战斗/灵魂状态', x: 10, y: 145, width: 153, height: 34, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       { id: 'taskTracker', label: '任务追踪', x: 22, y: 184, width: 340, height: 140, anchor: 'topleft', kind: 'panel' },
@@ -100,7 +96,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'act-map', label: '大地图', x: 345, y: 516, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-hp', label: '红瓶', x: 440, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-mp', label: '蓝瓶', x: 510, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      // 亲卫队：开关亲卫队操作条（armyCommandHud），排在系统设置前面
+      // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
       { id: 'hb-army', label: '亲卫队', x: 580, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-settings', label: '系统设置', x: 650, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-bag', label: '背包', x: 720, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
@@ -201,9 +197,8 @@ function resolveComponentType(component) {
 }
 
 const EDITABLE_PANEL_PART_IDS = new Set(['bagTitle', 'bagSeparator']);
-// 外框不锁比例的面板：armyCommandHud 的高度由内部行高堆叠决定，与 PanelLayout 面板比例无关；
-// hudPanel 的尺寸来自自身 UI 条目，与 PanelLayout 参考宽高无关
-const ASPECT_FREE_PANEL_IDS = new Set(['armyCommandHud', 'hudPanel']);
+// 外框不锁比例的面板：hudPanel 的尺寸来自自身 UI 条目，与 PanelLayout 参考宽高无关
+const ASPECT_FREE_PANEL_IDS = new Set(['hudPanel']);
 const PANEL_PART_MIN_SIZE = 16;
 const PANEL_LINE_HIT_HEIGHT = 8;
 
@@ -2663,6 +2658,10 @@ export class UIEditor {
       const message = `保存成功，共写入 ${saved.length} 项到 ${this.configBase}`;
       this._setStatus(`✅ ${message}`);
       this._showSaveFeedback(message);
+      // 通知运行中的游戏热重载布局（ScenePanelLayout/TouchControlsCore 监听，免刷新页面）
+      window.dispatchEvent(new CustomEvent('yijian18:ui-layout-changed', {
+        detail: { sources: ['uilayout', 'panellayout'] }
+      }));
     } finally {
       this._saveInFlight = false;
       if (saveButton) {

@@ -372,6 +372,24 @@ export class SkeletonComponent extends Component {
   }
 
   /**
+   * 清除全部槽位覆盖的宽高（覆盖合并时宽高缺省 → 沿用共享附件的绘制尺寸）。
+   * 立绘骨架（player-portrait 等放大设计空间资产）用：状态映射器写入的物品声明宽高
+   * 是 world 尺寸（64px），在放大骨架上会让装备件缩小——剥离后装备件按立绘附件尺寸绘制。
+   * @returns {boolean} 是否发生了修改（供调用方避免重复清缓存）
+   */
+  stripAllSlotOverrideDimensions() {
+    let changed = false;
+    for (const [slotId, override] of this.slotOverrides) {
+      if (override.width === undefined && override.height === undefined) continue;
+      delete override.width;
+      delete override.height;
+      this._mergedAttachmentCache.delete(slotId);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /**
    * 取槽位的最终附件（共享 attachment + 实体本地覆盖合并）。
    * 渲染与状态映射统一走这里，保证「共享资产只读 + 实体态叠加」单一口径。
    * 合并结果按覆盖层状态缓存（渲染每帧逐槽调用，spread 每帧新建对象既费 CPU

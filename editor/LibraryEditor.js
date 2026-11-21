@@ -60,6 +60,7 @@ const CATEGORIES = [
       avatar: '',
       dialogueAvatar: '',
       portraitImage: '',
+      detailImage: '',
       title: '',
       portrait: '',
       faction: 'friendly',
@@ -76,7 +77,7 @@ const CATEGORIES = [
     tpls: {
       npcs: {
         name: '新NPC', npcType: 'ally_npc', imageId: '',
-        avatar: '', dialogueAvatar: '', portraitImage: '',
+        avatar: '', dialogueAvatar: '', portraitImage: '', detailImage: '',
         title: '', portrait: '', faction: 'friendly', renderStyle: '',
         sprite: { width: 64, height: 64, isStatic: true },
         level: 1,
@@ -87,7 +88,7 @@ const CATEGORIES = [
       },
       enemies: {
         name: '新怪物', npcType: 'monster', imageId: '', level: 1,
-        avatar: '', dialogueAvatar: '', portraitImage: '',
+        avatar: '', dialogueAvatar: '', portraitImage: '', detailImage: '',
         sprite: { width: 64, height: 64, isStatic: true },
         stats: { maxHp: 60, attack: 5, defense: 1, speed: 70 },
         skills: [],
@@ -117,6 +118,7 @@ const CATEGORIES = [
     avatar: '',
     dialogueAvatar: '',
     portraitImage: '',
+    detailImage: '',
     useSkeletonAnimation: false,
     sprite: { src: '', frameWidth: 64, frameHeight: 64, cols: 4, rows: 4 },
     animations: { idle: { row: 0, frames: 4, speed: 0.15 }, walk: { row: 1, frames: 4, speed: 0.1 }, attack: { row: 2, frames: 4, speed: 0.08 }, death: { row: 3, frames: 4, speed: 0.12 } },
@@ -871,6 +873,7 @@ export class LibraryEditor {
       <div class="row"><label>图片路径（Manifest）</label><input type="text" id="l-image-path" value="${escapeHtml(selectedDisplay.path)}" placeholder="assets/images/...png"><small style="display:block;margin-top:4px;color:#9ab;font-size:11px;line-height:1.45;">仅修改当前稳定 ID 对应的 Manifest 映射；路径必须是 assets/images/ 下的 .png。</small></div>
       <div class="row"><label>从本机导入 PNG（替换当前稳定 ID 的图片文件）</label><input type="file" id="l-image-file" accept=".png,image/png"><small style="display:block;margin-top:4px;color:#9ab;font-size:11px;line-height:1.45;">文件会先作为草稿预览，点击保存后才与 library、Manifest 一次性提交。</small></div>
       <div class="row" style="display:flex;gap:10px;align-items:center;"><div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="l-image-preview" alt="物品图片预览" src="${escapeHtml(selectedDisplay.url)}" style="display:${selectedDisplay.url ? 'block' : 'none'};width:100%;height:100%;object-fit:contain;"><span id="l-image-empty" style="display:${selectedDisplay.url ? 'none' : ''};padding:6px;text-align:center;color:#ff9a9a;font-size:11px;">${this._manifestError ? '图片目录加载失败' : '未选择有效图片资源'}</span></div><small id="l-image-status" style="color:#9ab;font-size:11px;line-height:1.45;">${escapeHtml(selectedDisplay.status)}</small></div>
+      <div class="row"><label style="font-weight:bold;">立绘部件图 skeletonPart.assetId（装备/武器穿在角色身上与立绘中的外观图，64×64 部件画布；其余 skeletonPart 字段见专属属性 JSON）</label>${this._imagePickerHtml('l-part-img-id', String(entry.skeletonPart?.assetId || '').trim(), imageOptions)}</div>
       ${campfireSection}
       <div class="row"><label>专属属性（JSON）</label><textarea id="l-props">${escapeHtml(this._json(rest, 2))}</textarea></div>
     `;
@@ -1882,10 +1885,11 @@ export class LibraryEditor {
       <div class="row"><label>ID（库主键）</label><input type="text" id="l-id" value="${escapeHtml(e.id || '')}"></div>
       <div class="row"><label>名称</label><input type="text" id="l-name" value="${escapeHtml(e.name || '')}"></div>
       <hr style="border-color:#2a3a5e;margin:10px 0;">
-      <div class="row"><label style="font-weight:bold;">头像与立绘</label><small style="color:#9ab;margin-left:8px;">头像=HUD面板/亲卫列表 · 对话头像=对话框 · 立绘=背包展示</small></div>
+      <div class="row"><label style="font-weight:bold;">头像与立绘</label><small style="color:#9ab;margin-left:8px;">头像=HUD面板/亲卫列表 · 对话头像=对话框 · 立绘=背包展示 · 属性页大图=属性展示页</small></div>
       ${this._avatarImageRowHtml('头像 avatar（HUD 面板 / 亲卫列表）', 'l-avatar-id', e.avatar, this._manifestImageOptions)}
       ${this._avatarImageRowHtml('对话头像 dialogueAvatar（对话框左侧头像）', 'l-dialogue-avatar-id', e.dialogueAvatar, this._manifestImageOptions)}
       ${this._avatarImageRowHtml('背包立绘 portraitImage（背包左侧立绘区）', 'l-portrait-img-id', e.portraitImage, this._manifestImageOptions)}
+      ${this._avatarImageRowHtml('属性页大图 detailImage（属性展示页）', 'l-detail-img-id', e.detailImage, this._manifestImageOptions)}
       <hr style="border-color:#2a3a5e;margin:10px 0;">
       <div class="row"><label style="font-weight:bold;">骨骼资产（Manifest 稳定 ID）</label><select id="l-skeleton-id">${skeletonSelectOptions}</select></div>
       <div class="row"><small style="color:#9ab;font-size:11px;line-height:1.45;">选择骨骼资产 = 运行时以骨骼动画渲染本角色（useSkeletonAnimation 自动开启），忽略下方序列帧配置${skeletonOptions.length ? `；当前工程可选 ${skeletonOptions.length} 个骨骼` : ''}。骨骼本身在「骨骼」编辑器中维护，此处只引用稳定 ID。</small></div>
@@ -2337,10 +2341,11 @@ export class LibraryEditor {
       </div>
       <div class="row"><label>图片尺寸</label><input type="text" id="l-image-dim" readonly value="读取中…" style="flex:1;color:#88ccff;"><button type="button" id="l-image-refresh" title="源图片文件被外部修改后，穿透缓存重新加载并显示最新尺寸">🔄 刷新图片</button></div>
       <hr style="border-color:#2a3a5e;margin:10px 0;">
-      <div class="row"><label style="font-weight:bold;">头像与立绘</label><small style="color:#9ab;margin-left:8px;">头像=HUD面板/亲卫列表 · 对话头像=对话框 · 立绘=背包展示</small></div>
+      <div class="row"><label style="font-weight:bold;">头像与立绘</label><small style="color:#9ab;margin-left:8px;">头像=HUD面板/亲卫列表 · 对话头像=对话框 · 立绘=背包展示 · 属性页大图=属性展示页</small></div>
       ${this._avatarImageRowHtml('头像 avatar（HUD 面板 / 亲卫列表）', 'l-avatar-id', e.avatar, imageOptions)}
       ${this._avatarImageRowHtml('对话头像 dialogueAvatar（对话框左侧头像）', 'l-dialogue-avatar-id', e.dialogueAvatar, imageOptions)}
       ${this._avatarImageRowHtml('背包立绘 portraitImage（背包左侧立绘区）', 'l-portrait-img-id', e.portraitImage, imageOptions)}
+      ${this._avatarImageRowHtml('属性页大图 detailImage（属性展示页）', 'l-detail-img-id', e.detailImage, imageOptions)}
       <hr style="border-color:#2a3a5e;margin:10px 0;">
       <div class="row"><label style="font-weight:bold;">基础属性 stats</label> <button id="l-stat-add" style="padding:2px 8px;cursor:pointer;margin-left:8px;">+ 属性</button></div>
       <div id="l-stats-area">${statsHtml}</div>
@@ -2421,6 +2426,7 @@ export class LibraryEditor {
         entry.avatar ??= '';
         entry.dialogueAvatar ??= '';
         entry.portraitImage ??= '';
+        entry.detailImage ??= '';
         entry.lootTable ||= [];
         entry.ai ||= {};
         entry.isBoss = newType.endsWith('_boss');
@@ -2433,6 +2439,7 @@ export class LibraryEditor {
         entry.avatar ??= '';
         entry.dialogueAvatar ??= '';
         entry.portraitImage ??= '';
+        entry.detailImage ??= '';
         delete entry.isBoss;
       }
       this._toast(`已迁移到 ${toSection} section`, 'success');
@@ -2927,6 +2934,7 @@ export class LibraryEditor {
       </div>
       <div class="row"><label>图片资源 ID（Manifest，点缩略图可弹窗查看原图）</label>${this._imagePickerHtml('l-image-id', imageId, this._manifestImageOptions)}</div>
       <div class="row" style="display:flex;gap:10px;align-items:center;"><div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="l-image-preview" alt="装备图片预览" src="${escapeHtml(display.url)}" style="display:${display.url ? 'block' : 'none'};width:100%;height:100%;object-fit:contain;"><span id="l-image-empty" style="display:${display.url ? 'none' : ''};padding:6px;text-align:center;color:#ff9a9a;font-size:11px;">未选择图片</span></div><small id="l-image-status" style="color:#9ab;font-size:11px;">${escapeHtml(display.status)}</small></div>
+      <div class="row"><label style="font-weight:bold;">立绘部件图 skeletonPart.assetId（装备穿在角色身上与立绘中的外观图，64×64 部件画布；其余 skeletonPart 字段见专属属性 JSON）</label>${this._imagePickerHtml('l-part-img-id', String(e.skeletonPart?.assetId || '').trim(), this._manifestImageOptions)}</div>
       <div class="row"><label>专属属性（JSON）</label><textarea id="l-props">${escapeHtml(this._json(rest, 2))}</textarea></div>
     `;
     this._bindJsonValidation(panel.querySelector('#l-props'));
@@ -3173,6 +3181,12 @@ export class LibraryEditor {
         e.assetId = imageId;
         this._queueImagePathUpdate(panel);
       }
+      // 立绘部件图（skeletonPart.assetId，装备/武器穿在角色身上与立绘中的外观图）：
+      // 选择器是所见即所得的事实源，覆盖 JSON 域同名键；其余 skeletonPart 字段（width/slots/directionOffsets/weaponKey）留在专属属性 JSON。
+      const partAssetId = panel.querySelector('#l-part-img-id')?.value.trim() || '';
+      const mergedPart = { ...(e.skeletonPart && typeof e.skeletonPart === 'object' ? e.skeletonPart : {}) };
+      if (partAssetId) mergedPart.assetId = partAssetId; else delete mergedPart.assetId;
+      if (Object.keys(mergedPart).length > 0) e.skeletonPart = mergedPart; else delete e.skeletonPart;
       return;
     }
 
@@ -3195,10 +3209,11 @@ export class LibraryEditor {
   }
 
   _commitSheetSpriteDetail(panel, e) {
-    // 头像与立绘三图（HUD/亲卫列表、对话框、背包立绘）
+    // 头像与立绘（HUD/亲卫列表、对话框、背包立绘、属性页大图）
     e.avatar = panel.querySelector('#l-avatar-id')?.value.trim() || '';
     e.dialogueAvatar = panel.querySelector('#l-dialogue-avatar-id')?.value.trim() || '';
     e.portraitImage = panel.querySelector('#l-portrait-img-id')?.value.trim() || '';
+    e.detailImage = panel.querySelector('#l-detail-img-id')?.value.trim() || '';
     const skeletonEl = panel.querySelector('#l-skeleton-id');
     if (skeletonEl) {
       const value = String(skeletonEl.value || '').trim();
@@ -3343,10 +3358,11 @@ export class LibraryEditor {
     });
     if (Object.keys(statsView).length > 0) e.stats = statsView;
 
-    // 头像与立绘三图（HUD/亲卫列表、对话框、背包立绘）
+    // 头像与立绘（HUD/亲卫列表、对话框、背包立绘、属性页大图）
     e.avatar = panel.querySelector('#l-avatar-id')?.value.trim() || '';
     e.dialogueAvatar = panel.querySelector('#l-dialogue-avatar-id')?.value.trim() || '';
     e.portraitImage = panel.querySelector('#l-portrait-img-id')?.value.trim() || '';
+    e.detailImage = panel.querySelector('#l-detail-img-id')?.value.trim() || '';
     // 等级（静态值，NPC 不参与升级）与 3 技能槽（引用 combatSkills）
     const level = Number(panel.querySelector('#l-level')?.value);
     if (Number.isFinite(level) && level > 0) e.level = level;
@@ -3443,6 +3459,12 @@ export class LibraryEditor {
       if (!managed.includes(key)) delete e[key];
     }
     Object.assign(e, rest);
+    // 立绘部件图（skeletonPart.assetId，装备穿在角色身上与立绘中的外观图）：
+    // 选择器覆盖 JSON 域同名键；其余 skeletonPart 字段（width/slots/directionOffsets/weaponKey）留在专属属性 JSON。
+    const partAssetId = panel.querySelector('#l-part-img-id')?.value.trim() || '';
+    const mergedPart = { ...(e.skeletonPart && typeof e.skeletonPart === 'object' ? e.skeletonPart : {}) };
+    if (partAssetId) mergedPart.assetId = partAssetId; else delete mergedPart.assetId;
+    if (Object.keys(mergedPart).length > 0) e.skeletonPart = mergedPart; else delete e.skeletonPart;
   }
 
   _nextItemDraftId() {

@@ -49,7 +49,7 @@ export const CharactersConfig = [
     name: '柔弱女子',
     class: 'refugee',
     // 角色选择界面预览图
-    previewImage: 'assets/images/zhujiao.png',
+    previewImage: 'assets/images/zhujiao.jpg',
     // 骨骼驱动（部件模式）：skeleton.player 走 Manifest mode='skeleton'，16 骨人形 rig，
     // 全套动作按朝向拆剪辑（walk/idle/jump × down/side/up + 斜向），由
     // PlayerSkeletonStateMapper 按 sprite.direction 选剪辑；
