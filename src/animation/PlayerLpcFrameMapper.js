@@ -76,9 +76,9 @@ export function createPlayerLpcFrameMapper(entity) {
     const sprite = entity?.getComponent?.('sprite');
     if (!sprite) return;
 
-    // 动作：离散剪辑优先（外部 playClip 触发），否则按连续状态选待机/行走/攀爬/跳跃剪辑。
+    // 动作：离散剪辑优先（外部 playClip 触发），否则按连续状态选待机/行走/攀爬/跳跃/格挡剪辑。
     // 攀爬（entity._climbing，ClimbSystem 置位）：硬状态，覆盖连续剪辑——
-    //   优先级与部件模式 mapper 一致（攀爬 > 跳跃 > 行走 > 待机）；
+    //   优先级与部件模式 mapper 一致（攀爬 > 跳跃 > 格挡 > 行走 > 待机）；
     //   climb_back 用整帧资产的 8 向攀爬帧表，攀爬结束后从 climb_back 回归行走/待机。
     // 跳跃（entity._jumping，JumpSystem 置位）：硬状态，覆盖连续剪辑——
     //   整帧资产单一 jump 剪辑（meta.clipFrames.jump.dirs 8 向独立帧表），方向由下方 dirKey 选择；
@@ -87,6 +87,7 @@ export function createPlayerLpcFrameMapper(entity) {
     let clip = skeletonComponent.currentClip;
     const jumping = entity?._jumping === true;
     const climbing = entity?._climbing === true;
+    const blocking = entity?._blocking === true;
     if (!clip || CONTINUOUS_CLIPS.has(clip)
       || (clip === 'jump' && !jumping)
       || (clip === 'climb_back' && !climbing)) {
@@ -94,10 +95,14 @@ export function createPlayerLpcFrameMapper(entity) {
         clip = climbing ? 'climb_back' : 'jump';
       } else {
         // 剪辑名统一经 AnimationActionResolver（与部件模式同回退链：
-        // walk_SE 缺失 → walk_down → 裸 walk）；解析不出保留旧兜底名
+        // walk_SE 缺失 → walk_down → 裸 walk）；解析不出保留旧兜底名。
+        // 格挡（entity._blocking）优先取 block 帧表，整帧资产没有 block 时回退行走/待机。
         const action = (sprite.isWalking === true && sprite.isStopping !== true) ? 'walk' : 'idle';
-        clip = resolveActionClip(asset, action, sprite.direction || 'down')?.clip
-          || (action === 'walk' ? 'walk_down' : 'idle_down');
+        let resolved = resolveActionClip(asset, action, sprite.direction || 'down')?.clip;
+        if (blocking) {
+          resolved = resolveActionClip(asset, 'block', sprite.direction || 'down')?.clip || resolved;
+        }
+        clip = resolved || (action === 'walk' ? 'walk_down' : 'idle_down');
       }
       if (clip !== skeletonComponent.currentClip) skeletonComponent.playClip?.(clip);
     }

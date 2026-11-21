@@ -21,7 +21,8 @@ import { HudCanvasCache } from '../../ui/HudCanvasCache.js';
 const MAX_GLOW_SOURCES = 32;
 
 const WORLD_PHASE_NAMES = Object.freeze([
-  'renderBackground', 'renderGroundMarkers', 'renderPickups', 'renderWorldObjects', 'renderWorldEffects'
+  'renderBackground', 'renderGroundMarkers', 'renderPickups', 'renderBlockShieldBehind',
+  'renderWorldObjects', 'renderWorldEffects'
 ]);
 
 /** 天气 id → 中文显示名（时间/气候小窗用）。 */
@@ -55,6 +56,9 @@ export class SceneRenderPipeline {
       (scene, ctx) => scene.renderBackground(ctx),
       (_scene, ctx) => this._renderGroundMarkers(ctx),
       (scene, ctx) => scene.renderPickupItems(ctx),
+      // 格挡盾牌半球（角色身后半程）：面向偏上时盾在角色身后，须在实体之前绘制，
+      // 否则半透明穹顶会盖住角色；面向偏下/侧向的盾在实体之后绘制（_renderWorldEffects）。
+      (_scene, ctx) => this._renderBlockShield(ctx, 'behind'),
       (scene, ctx) => scene.renderWorldObjects(ctx),
       (_scene, ctx) => this._renderWorldEffects(ctx)
     ];
@@ -922,6 +926,16 @@ export class SceneRenderPipeline {
     }
   }
 
+  /**
+   * 格挡盾牌半球：按盾心与角色的前后关系分两层绘制——
+   * pass='behind' 在实体之前（面向偏上，盾在角色身后）；pass='front' 在实体之后（默认）。
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {'behind'|'front'} pass
+   */
+  _renderBlockShield(ctx, pass) {
+    this.context?.services?.worldPresentation?.renderBlockShield?.(ctx, pass);
+  }
+
   _renderWorldEffects(ctx) {
     const scene = this.scene;
     const context = this.context || scene.context || null;
@@ -944,7 +958,7 @@ export class SceneRenderPipeline {
     const worldPresentation = services.worldPresentation;
     if (worldPresentation) {
       worldPresentation.renderFlightShadow(ctx);
-      worldPresentation.renderBlockShield(ctx);
+      worldPresentation.renderBlockShield(ctx, 'front');
     }
     particleSystem.render(ctx, camera);
     // 短时世界动作呈现（烤肉等）已入 worldDepth Y-sort 队列（与工作台按 y 前后遮挡），

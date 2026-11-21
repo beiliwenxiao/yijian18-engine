@@ -27,7 +27,7 @@ import { resolveSkillArea, isPointInSkillArea } from './SkillArea.js';
 // 表现层随机：爆炸/碎片/飘血粒子（非玩法结算，非权威；结算随机走 combatRng）
 const fxRng = new RNG();
 
-// 8 向朝向 → 单位向量（与 sprite.direction 字符串一致，格挡判定与半圆遮罩共用）
+// 8 向朝向 → 单位向量（与 sprite.direction 字符串一致，格挡判定与盾牌半球遮罩共用）
 const FACING_VECTORS = Object.freeze({
   up: Object.freeze({ x: 0, y: -1 }),
   down: Object.freeze({ x: 0, y: 1 }),
@@ -128,21 +128,25 @@ export class CombatSystem {
     // Map<enemyId, { blocked: boolean, time: number }>
     this.blockedAttacks = new Map();
     
-    // 主动格挡状态（只挡角色朝向的一面：正面半圆）
+    // 主动格挡状态（盾牌半球：锚定在角色面向的正前方，不再是以角色为圆心的半圆）
     this._activeBlock = {
       active: false,       // 是否正在格挡
       startTime: 0,        // 格挡开始时间（ms）
       duration: 1000,      // 格挡持续时间（ms）
       cooldownMs: 8000,    // 冷却时间（ms）
       lastUseTime: 0,      // 上次使用时间（ms）
-      // 判定几何：与半圆遮罩同源（getBlockGeometry 唯一出口）——
-      // 半径 110px 覆盖普通近战攻击距离（怪物 attackRange≈90），半角 90°=正面半圆
-      range: 110,
-      halfAngle: Math.PI / 2
+      // 判定几何：与盾牌半球遮罩同源（getBlockGeometry 唯一出口）——
+      // 半球圆心在角色前方 offset 处（后缘贴住角色身前，不覆盖背后），
+      // radius + reachMargin 覆盖普通近战攻击距离（怪物 attackRange≈90）；
+      // reachMargin 补偿攻击者的武器伸入。
+      offset: 44,
+      radius: 58,
+      reachMargin: 8
     };
     // 格挡几何复用缓冲（渲染/判定每帧读取，避免逐帧分配）
     this._blockGeometry = {
-      active: false, x: 0, y: 0, dirX: 1, dirY: 0, radius: 110, halfAngle: Math.PI / 2
+      active: false, x: 0, y: 0, dirX: 1, dirY: 0,
+      offset: 44, radius: 58, reachMargin: 8, cx: 0, cy: 0
     };
     
     // 武器碰撞冷却：防止同一次攻击重复触发碰撞
@@ -342,12 +346,12 @@ export class CombatSystem {
     
     // 主动格挡超时自动结束
     if (this._activeBlock.active && (currentTime - this._activeBlock.startTime >= this._activeBlock.duration)) {
-      this._activeBlock.active = false;
+      this._setBlockActive(false);
     }
   }
 
   /**
-   * 激活主动格挡（持续 1 秒，只挡角色朝向的正面半圆——几何见 getBlockGeometry）
+   * 激活主动格挡（持续 1 秒，盾牌半球只挡角色面向的正前方——几何见 getBlockGeometry）
    * @returns {boolean} 是否成功激活
    */
   activateBlock() {
@@ -363,7 +367,18 @@ export class CombatSystem {
     this._activeBlock.active = true;
     this._activeBlock.startTime = now;
     this._activeBlock.lastUseTime = now;
+    // 实体级格挡标志：骨骼状态映射器据此播放格挡姿势（_blocking 与格挡状态同生命周期）
+    if (this.playerEntity) this.playerEntity._blocking = true;
     return true;
+  }
+
+  /**
+   * 统一改写格挡开关，并同步玩家实体的 _blocking 标志（姿势层读取）。
+   * @param {boolean} active
+   */
+  _setBlockActive(active) {
+    this._activeBlock.active = active;
+    if (this.playerEntity) this.playerEntity._blocking = active;
   }
 
   /**
@@ -390,18 +405,18 @@ export class CombatSystem {
   isBlocking() {
     if (!this._activeBlock.active) return false;
     if (this.now() - this._activeBlock.startTime >= this._activeBlock.duration) {
-      this._activeBlock.active = false;
+      this._setBlockActive(false);
       return false;
     }
     return true;
   }
 
   /**
-   * 解析当前格挡几何（判定与半圆遮罩的唯一数据源）。
+   * 解析当前格挡几何（判定与盾牌半球遮罩的唯一数据源）。
    * 锚点 = 玩家物理中心（transform + collision 偏移，与近战扇形同源），
-   * 方向 = 角色 8 向朝向；半径/半角 = _activeBlock.range/halfAngle。
+   * 方向 = 角色 8 向朝向；半球圆心 = 锚点 + 朝向 × offset，半径 = _activeBlock.radius。
    * 返回复用对象，调用方读完即用、不要长期持有。
-   * @returns {{active:boolean,x:number,y:number,dirX:number,dirY:number,radius:number,halfAngle:number}}
+   * @returns {{active:boolean,x:number,y:number,dirX:number,dirY:number,offset:number,radius:number,reachMargin:number,cx:number,cy:number}}
    */
   getBlockGeometry() {
     const geometry = this._blockGeometry;
@@ -418,18 +433,23 @@ export class CombatSystem {
     const facing = FACING_VECTORS[player.getComponent('sprite')?.direction] || DEFAULT_FACING;
     geometry.dirX = facing.x;
     geometry.dirY = facing.y;
-    geometry.radius = this._activeBlock.range;
-    geometry.halfAngle = this._activeBlock.halfAngle;
+    geometry.offset = this._activeBlock.offset;
+    geometry.radius = this._activeBlock.radius;
+    geometry.reachMargin = this._activeBlock.reachMargin;
+    // 盾牌半球圆心：沿面向前移（这就是「格挡在用户前方的位置」）
+    geometry.cx = geometry.x + geometry.dirX * geometry.offset;
+    geometry.cy = geometry.y + geometry.dirY * geometry.offset;
     return geometry;
   }
 
   /**
-   * 攻击是否落在格挡的正面半圆内（判定与遮罩同参）。
-   * 距离取双方物理中心（无碰撞体即脚点），与近战命中判定同一投影平面。
+   * 攻击是否落在格挡的盾牌半球内（判定与遮罩同参）。
+   * 距离取双方物理中心（无碰撞体即脚点），与近战命中判定同一投影平面；
+   * 额外要求攻击者在角色面向一侧（半球半径略大于前移量，避免背后攻击被误挡）。
    * @param {Entity} attacker
    * @returns {boolean}
    */
-  _isAttackBlockedByFacing(attacker) {
+  _isAttackBlockedByShield(attacker) {
     const geometry = this.getBlockGeometry();
     if (!geometry.active) return false;
     const attackerTransform = attacker?.getComponent?.('transform');
@@ -437,14 +457,16 @@ export class CombatSystem {
     const attackerCollision = attacker.getComponent('collision');
     const ax = attackerTransform.position.x + (Number(attackerCollision?.offsetX) || 0);
     const ay = attackerTransform.position.y + (Number(attackerCollision?.offsetY) || 0);
-    const dx = ax - geometry.x;
-    const dy = ay - geometry.y;
-    const dist = Math.hypot(dx, dy);
-    // 超出遮罩半径不挡（远处攻击本来也够不到；贴身/重叠视为正面）
-    if (dist > geometry.radius) return false;
-    if (dist < 1) return true;
-    const cosLimit = Math.cos(geometry.halfAngle);
-    return (dx / dist) * geometry.dirX + (dy / dist) * geometry.dirY >= cosLimit;
+    // 攻击者体宽补偿：大型怪的物理中心在半球外，武器/身体仍可能伸进盾面
+    const attackerRadius = Math.max(
+      Number(attackerCollision?.radiusX) || 0,
+      Number(attackerCollision?.radiusY) || 0
+    );
+    const reach = geometry.radius + geometry.reachMargin + attackerRadius;
+    if (Math.hypot(ax - geometry.cx, ay - geometry.cy) > reach) return false;
+    // 面向半平面：背后攻击不挡（正/斜前都算正面）
+    const forward = (ax - geometry.x) * geometry.dirX + (ay - geometry.y) * geometry.dirY;
+    return forward >= -6;
   }
 
   /**
@@ -1033,10 +1055,10 @@ export class CombatSystem {
 
     // 检查敌人攻击是否被格挡
     if (attacker.type === 'enemy' && target.type === 'player') {
-      // 主动格挡检查（优先级最高）：只挡角色朝向的一面（正面半圆，几何与遮罩同源）
+      // 主动格挡检查（优先级最高）：只挡角色面向正前方的盾牌半球（几何与遮罩同源）
       const now = this.now();
       if (this._activeBlock.active && (now - this._activeBlock.startTime < this._activeBlock.duration)
-        && this._isAttackBlockedByFacing(attacker)) {
+        && this._isAttackBlockedByShield(attacker)) {
         // 主动格挡生效
         if (targetTransform && this.floatingTextManager) {
           this.floatingTextManager.addText(
@@ -1051,7 +1073,7 @@ export class CombatSystem {
       }
       // 主动格挡超时自动结束
       if (this._activeBlock.active && (now - this._activeBlock.startTime >= this._activeBlock.duration)) {
-        this._activeBlock.active = false;
+        this._setBlockActive(false);
       }
       
       // 检查玩家武器是否眩晕（无法格挡）

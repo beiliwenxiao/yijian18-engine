@@ -10665,6 +10665,358 @@
       ]
     },
     {
+      "name": "block_down",
+      "durationMs": 1200,
+      "loop": true,
+      "tracks": [
+        {
+          "bone": "hips",
+          "keys": [
+            {
+              "t": 0,
+              "y": -48,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "y": -47.6,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "spine",
+          "keys": [
+            {
+              "t": 0,
+              "y": -12.5,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "y": -12.1,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "head",
+          "keys": [
+            {
+              "t": 0,
+              "rot": 0,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": 1,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "upperArmR",
+          "keys": [
+            {
+              "t": 0,
+              "rot": -8,
+              "x": -8.5,
+              "y": -8,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": -6.5,
+              "x": -8.5,
+              "y": -8,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "forearmR",
+          "keys": [
+            {
+              "t": 0,
+              "rot": -115,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": -113,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "upperArmL",
+          "keys": [
+            {
+              "t": 0,
+              "rot": 8,
+              "x": 8.5,
+              "y": -8,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": 6.5,
+              "x": 8.5,
+              "y": -8,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "forearmL",
+          "keys": [
+            {
+              "t": 0,
+              "rot": 115,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": 113,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "block_side",
+      "durationMs": 1200,
+      "loop": true,
+      "tracks": [
+        {
+          "bone": "hips",
+          "keys": [
+            {
+              "t": 0,
+              "y": -48,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "y": -47.6,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "spine",
+          "keys": [
+            {
+              "t": 0,
+              "y": -12,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "y": -11.6,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "head",
+          "keys": [
+            {
+              "t": 0,
+              "rot": 0,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": 1,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "upperArmR",
+          "keys": [
+            {
+              "t": 0,
+              "rot": -70,
+              "x": 2.5,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": -68.5,
+              "x": 2.5,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "forearmR",
+          "keys": [
+            {
+              "t": 0,
+              "rot": -60,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": -58,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "upperArmL",
+          "keys": [
+            {
+              "t": 0,
+              "rot": 10,
+              "x": -2.5,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": 8.5,
+              "x": -2.5,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "forearmL",
+          "keys": [
+            {
+              "t": 0,
+              "rot": -30,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": -32,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "block_up",
+      "durationMs": 1200,
+      "loop": true,
+      "tracks": [
+        {
+          "bone": "hips",
+          "keys": [
+            {
+              "t": 0,
+              "y": -48,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "y": -47.6,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "spine",
+          "keys": [
+            {
+              "t": 0,
+              "y": -12,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "y": -11.6,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "head",
+          "keys": [
+            {
+              "t": 0,
+              "rot": 0,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": 1,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "upperArmR",
+          "keys": [
+            {
+              "t": 0,
+              "rot": 12,
+              "x": 8.5,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": 13.5,
+              "x": 8.5,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "forearmR",
+          "keys": [
+            {
+              "t": 0,
+              "rot": 100,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": 102,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "upperArmL",
+          "keys": [
+            {
+              "t": 0,
+              "rot": -12,
+              "x": -8.5,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": -13.5,
+              "x": -8.5,
+              "ease": "easeInOut"
+            }
+          ]
+        },
+        {
+          "bone": "forearmL",
+          "keys": [
+            {
+              "t": 0,
+              "rot": -100,
+              "ease": "linear"
+            },
+            {
+              "t": 600,
+              "rot": -102,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "jump_down",
       "durationMs": 420,
       "loop": false,

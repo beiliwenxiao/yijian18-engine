@@ -14,7 +14,7 @@
  * PlayerSkeletonStateMapper - 玩家骨骼状态映射器（完整全身骨骼方案）
  *
  * 每帧把实体连续状态映射为骨骼剪辑：
- *   死亡 > 灵魂 > 攀爬(背向) > 行走(按方向) > 待机(按方向)
+ *   死亡 > 灵魂 > 攀爬(背向) > 跳跃 > 格挡 > 行走(按方向) > 待机(按方向)
  * 离散动作剪辑（attack/gather/logging/mining/fishing/sleep/stretcher/jump）
  * 由各系统经 sprite.playAnimation → playClip 触发，映射器不抢占；
  * 非循环离散剪辑播完后自动回到连续状态剪辑。
@@ -403,6 +403,11 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     //   单一 jump 剪辑无法同时表达正/侧/背三种身体姿态（侧视膝盖会反关节）。
     //   剪辑播完后停在末帧（骨架组件对非循环剪辑钳制 clipTime），落地后回归行走/待机。
     const rawDirection = sprite?.direction || 'down';
+    // 格挡（entity._blocking，CombatSystem.activateBlock 置位）：动作×方向解析——
+    // 资产有 block_down/side/up 播方向变体，缺格挡剪辑的旧资产自然回退行走/待机（零回归）。
+    const blockClip = entity._blocking === true
+      ? resolveActionClip(asset, 'block', rawDirection)?.clip || ''
+      : '';
     let targetClip;
     if (entity.isDead || entity.isDying) targetClip = resolveActionClip(asset, 'death', rawDirection)?.clip || '';
     else if (entity.isSoulState === true) targetClip = resolveActionClip(asset, 'soul', rawDirection)?.clip || '';
@@ -410,6 +415,7 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     else if (entity._jumping === true) {
       targetClip = resolveJumpClipName(asset, resolveDirectionKey(rawDirection)) || '';
     }
+    else if (blockClip) targetClip = blockClip;
     // isStopping（松开方向）立即回待机：骨骼模式下 SpriteComponent 帧归零逻辑不跑
     else if (sprite.isWalking === true && sprite.isStopping !== true) {
       targetClip = resolveActionClip(asset, 'walk', rawDirection)?.clip || '';

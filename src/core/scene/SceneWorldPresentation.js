@@ -139,15 +139,21 @@ export class SceneWorldPresentation {
   }
 
   /**
-   * 格挡半圆遮罩：跟随角色朝向，只覆盖正面半圆。
-   * 圆心/半径/半角/朝向全部取自 combatSystem.getBlockGeometry()——与格挡判定同一数据源，
-   * 且与近战扇形一致：以玩家碰撞中心为锚点、按 1:0.5 压扁贴合地面的 2.5D 投影。
+   * 格挡盾牌半球：一面立在角色面向正前方的半球盾（位置随 8 向朝向偏移），
+   * 不再是“以角色为圆心的正面半圆攻击范围”。
+   * 圆心/半径/朝向前移量全部取自 combatSystem.getBlockGeometry()——与格挡判定同一数据源，
+   * 且与近战扇形一致：以地面为投影平面、按 1:0.42 压扁贴合 2.5D 视角。
    */
-  renderBlockShield(ctx) {
+  renderBlockShield(ctx, pass) {
     const scene = this.scene;
     const combatSystem = scene.combatSystem;
     const geometry = combatSystem?.getBlockGeometry?.();
     if (!geometry?.active) return;
+    // 分层绘制：盾心在角色身后（面向偏上）→ 由实体前那一层画，避免穹顶盖住角色；
+    // 以盾心与角色锚点的屏幕 y 关系判定（世界 y 同向）。
+    const behind = geometry.cy < geometry.y - 0.5;
+    if (pass === 'behind' && !behind) return;
+    if (pass === 'front' && behind) return;
 
     // 时钟必须与格挡状态同源（simulationClock，暂停时不走表）：
     // 旧实现用 performance.now() 对 startTime 求进度，场景暂停累计超过 300ms 后
@@ -160,42 +166,83 @@ export class SceneWorldPresentation {
     const fade = progress > 0.7 ? 1 - (progress - 0.7) / 0.3 : 1; // 末段 30% 淡出
     const pulse = 1 + Math.sin(now / 120) * 0.05;
     const radius = Math.max(1, geometry.radius * pulse);
-    const dirAngle = Math.atan2(geometry.dirY, geometry.dirX);
-    const start = dirAngle - geometry.halfAngle;
-    const end = dirAngle + geometry.halfAngle;
+    const baseRy = radius * 0.42;   // 半球落地投影（2.5D 压扁）
+    const domeHeight = radius;      // 穹顶离地高度
     const alpha = Math.max(0, Math.min(1, fade)) * 0.6;
     const solid = (value) => Math.max(0, Math.min(1, value)).toFixed(3);
 
     ctx.save();
     ctx.setLineDash([]);
-    ctx.translate(geometry.x, geometry.y);
-    ctx.scale(1, 0.5);
+    // 盾心 = 角色物理中心沿面向前移（格挡位置就是用户面向的方向）
+    ctx.translate(geometry.cx, geometry.cy);
 
-    // 正面半圆填充遮罩
-    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-    gradient.addColorStop(0, `rgba(100, 200, 255, ${solid(alpha * 0.18)})`);
-    gradient.addColorStop(0.65, `rgba(60, 160, 240, ${solid(alpha * 0.34)})`);
-    gradient.addColorStop(1, `rgba(30, 120, 220, ${solid(alpha * 0.55)})`);
+    // 1) 地面底座：半球落地投影
+    const baseGradient = ctx.createRadialGradient(0, 0, radius * 0.1, 0, 0, radius);
+    baseGradient.addColorStop(0, `rgba(120, 210, 255, ${solid(alpha * 0.10)})`);
+    baseGradient.addColorStop(0.7, `rgba(60, 160, 240, ${solid(alpha * 0.30)})`);
+    baseGradient.addColorStop(1, `rgba(30, 120, 220, ${solid(alpha * 0.50)})`);
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, radius, start, end);
-    ctx.closePath();
-    ctx.fillStyle = gradient;
+    ctx.ellipse(0, 0, radius, baseRy, 0, 0, Math.PI * 2);
+    ctx.fillStyle = baseGradient;
     ctx.fill();
+    ctx.strokeStyle = `rgba(170, 230, 255, ${solid(alpha * 0.85)})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-    // 半圆轮廓（弧 + 直径弦）
+    // 2) 穹顶轮廓：上半椭圆起拱 + 底座前半圈收口 = 立起的半球
     ctx.beginPath();
-    ctx.arc(0, 0, radius, start, end);
+    ctx.ellipse(0, 0, radius, domeHeight, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(0, 0, radius, baseRy, 0, 0, Math.PI);
     ctx.closePath();
-    ctx.strokeStyle = `rgba(180, 230, 255, ${solid(alpha * 1.15)})`;
+    const domeGradient = ctx.createLinearGradient(0, -domeHeight, 0, 0);
+    domeGradient.addColorStop(0, `rgba(190, 235, 255, ${solid(alpha * 0.06)})`);
+    domeGradient.addColorStop(0.55, `rgba(90, 185, 250, ${solid(alpha * 0.22)})`);
+    domeGradient.addColorStop(1, `rgba(40, 135, 225, ${solid(alpha * 0.42)})`);
+    ctx.fillStyle = domeGradient;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(215, 244, 255, ${solid(alpha * 1.25)})`;
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // 内层弧：强化「护盾面」层次
+    // 3) 内层弧：盾面层次（穹顶内侧的护盾面）
     ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.62, start, end);
+    ctx.ellipse(0, 0, radius * 0.72, domeHeight * 0.76, 0, Math.PI, Math.PI * 2);
     ctx.strokeStyle = `rgba(150, 220, 255, ${solid(alpha * 0.7)})`;
     ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 4) 盾心：半球正面的圆形盾钉（让效果读起来是「盾」而不是「气泡」）
+    const bossY = -domeHeight * 0.36;
+    const bossRadius = radius * 0.2;
+    const bossGradient = ctx.createRadialGradient(0, bossY - bossRadius * 0.35, 1, 0, bossY, bossRadius);
+    bossGradient.addColorStop(0, `rgba(235, 250, 255, ${solid(alpha * 0.85)})`);
+    bossGradient.addColorStop(1, `rgba(90, 180, 240, ${solid(alpha * 0.35)})`);
+    ctx.beginPath();
+    ctx.arc(0, bossY, bossRadius, 0, Math.PI * 2);
+    ctx.fillStyle = bossGradient;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(235, 250, 255, ${solid(alpha * 1.1)})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 5) 盾脊与盾面横弧：把「半球」读成一面盾（顶点—盾心竖线 + 盾心两侧弧）
+    ctx.beginPath();
+    ctx.moveTo(0, -domeHeight * 0.92);
+    ctx.lineTo(0, bossY - bossRadius);
+    ctx.strokeStyle = `rgba(220, 246, 255, ${solid(alpha * 0.45)})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, bossY, radius * 0.46, radius * 0.16, 0, Math.PI, Math.PI * 2);
+    ctx.strokeStyle = `rgba(200, 238, 255, ${solid(alpha * 0.4)})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 6) 左上高光弧：玻璃护盾的反光
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radius * 0.9, domeHeight * 0.9, 0, Math.PI * 1.12, Math.PI * 1.55);
+    ctx.strokeStyle = `rgba(240, 252, 255, ${solid(alpha * 0.9)})`;
+    ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.restore();
