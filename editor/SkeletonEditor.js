@@ -163,6 +163,8 @@ export class SkeletonEditor {
     // 编辑操作状态：抓手平移模式（开启后左键拖动画布）与挂件复制剪贴板
     this._panMode = false;
     this._clipboard = null;
+    /** 关键帧剪贴板：{ anchorT, frames: [{ boneId, deltaT, keyData }] }（复制/粘贴关键帧用） */
+    this._keyClipboard = null;
     // 模板编辑态：true=当前打开的是 tpl.* 模板文档（保存写回 templates/，不动 Manifest）
     this.editingTemplate = false;
     // 动作模板索引（anim-presets/index.json，懒加载）与拓扑骨集缓存
@@ -1627,6 +1629,72 @@ export class SkeletonEditor {
     this._markDirty();
     this._afterDocChange();
     this._toast(`已复制关键帧到 t=${targetT}ms`);
+  }
+
+  /**
+   * 复制当前选中的关键帧（单/多选）到关键帧剪贴板：记录帧数据 + 相对锚点的时间偏移，
+   * 供「粘贴」跨骨骼/跨时间恢复（组内相对时序保持）。
+   */
+  _copySelectedKeysToClipboard() {
+    const clip = this._clip();
+    if (this._multiSelectedKeys.size > 0) {
+      const anchorTrack = clip?.tracks?.find(candidate => candidate.bone === this.selectedKey?.bone);
+      const anchorKey = anchorTrack?.keys?.[this.selectedKey?.index];
+      if (!anchorKey) { this._toast('未选中锚点关键帧', true); return; }
+      const frames = [];
+      for (const [boneId, indices] of this._multiSelectedKeys.entries()) {
+        const track = clip?.tracks?.find(candidate => candidate.bone === boneId);
+        if (!track) continue;
+        for (const index of indices) {
+          const source = track.keys[index];
+          if (!source) continue;
+          const { t, ...keyData } = source;
+          frames.push({ boneId, deltaT: Math.round(t - anchorKey.t), keyData });
+        }
+      }
+      if (!frames.length) { this._toast('没有可复制的关键帧', true); return; }
+      this._keyClipboard = { anchorT: anchorKey.t, frames };
+      this._toast(`已复制 ${frames.length} 个关键帧`);
+      return;
+    }
+    if (!this.selectedKey) return;
+    const track = clip?.tracks?.find(candidate => candidate.bone === this.selectedKey.bone);
+    const source = track?.keys?.[this.selectedKey.index];
+    if (!source) return;
+    const { t, ...keyData } = source;
+    this._keyClipboard = { anchorT: t, frames: [{ boneId: this.selectedKey.bone, deltaT: 0, keyData }] };
+    this._toast('已复制 1 个关键帧');
+  }
+
+  /**
+   * 粘贴关键帧剪贴板：目标骨骼 = 当前选中骨骼（未选中回退剪贴板锚骨骼，与挂件粘贴同语义）；
+   * 锚帧落在播放头，组内相对时序保持；±5ms 内已有帧按 upsert 语义合并。
+   * 目标骨骼需已有动画轨道（与「复制到播放头」同约束）。
+   */
+  _pasteKeysFromClipboard() {
+    const clip = this._clip();
+    const board = this._keyClipboard;
+    if (!board?.frames?.length) { this._toast('剪贴板为空，请先复制关键帧', true); return; }
+    if (!clip) { this._toast('无剪辑', true); return; }
+    const targetBone = this.selectedBone || board.frames[0].boneId;
+    const track = (clip.tracks || []).find(candidate => candidate.bone === targetBone);
+    if (!track) {
+      this._toast(`${SkeletonEditor._displayName(targetBone)} 无动画轨道（先打一帧关键帧建轨道）`, true);
+      return;
+    }
+    const duration = clip.durationMs || 0;
+    this._pushHistory();
+    const anchorT = Math.max(0, Math.min(duration, Math.round(this.previewTime)));
+    for (const frame of board.frames) {
+      this._upsertKey(track, { ...frame.keyData, t: Math.max(0, Math.min(duration, anchorT + frame.deltaT)) });
+    }
+    // 选中粘贴出的锚点帧（upsert 后 keys 已重排，按时间找回）
+    const pastedIndex = track.keys.findIndex(candidate => Math.abs(candidate.t - anchorT) <= 5);
+    this.selectedKey = pastedIndex >= 0 ? { bone: targetBone, index: pastedIndex } : null;
+    this._multiSelectedKeys.clear();
+    this._markDirty();
+    this._afterDocChange();
+    this._toast(`已粘贴 ${board.frames.length} 个关键帧到 ${SkeletonEditor._displayName(targetBone)}`);
   }
 
   /* ---------------- 预览采样 ---------------- */
@@ -5115,6 +5183,12 @@ export class SkeletonEditor {
       }).then(response => response.json());
       if (!registered?.ok) { this._toast(`Manifest 登记失败：${registered?.error || registered?.message || ''}`, true); return { ok: false }; }
       await this._loadManifest();
+      // 图片覆盖落盘后通知运行中的游戏清该图缓存（AssetManager.remove 含在途/失败记录失效）
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('yijian18:ui-layout-changed', {
+          detail: { sources: ['skeleton-image'], imageIds: [imageId] }
+        }));
+      }
       return { ok: true, width: canvas.width, height: canvas.height };
     } catch (error) {
       this._toast(`导入失败：${error.message}`, true);
@@ -7313,6 +7387,8 @@ export class SkeletonEditor {
         const header = groupSize > 1 ? `关键帧 ×${groupSize}` : SkeletonEditor._displayName(boneName);
         this._showContextMenu(event, [
           { label: '⧉ 复制到播放头', action: () => this._copySelectedKeysToPlayhead() },
+          { label: '⎘ 复制', action: () => this._copySelectedKeysToClipboard() },
+          { label: '⎙ 粘贴', action: () => this._pasteKeysFromClipboard(), disabled: !(this._keyClipboard?.frames?.length) },
           { label: '✕ 删除', action: () => this._deleteSelectedKey() }
         ], header);
       });
@@ -7953,6 +8029,13 @@ export class SkeletonEditor {
         this._toast(warnings.length > 0
           ? `${savedText}（${warnings.length} 条告警：${warnings[0].message || ''}）`
           : savedText, warnings.length > 0);
+        // 通知运行中的游戏热更新骨架（ScenePanelLayout 清骨架缓存：渲染帧未命中自动按新 JSON 重载）；
+        // 模板写回不影响已创建对象，不派发
+        if (!this.editingTemplate && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+          window.dispatchEvent(new CustomEvent('yijian18:ui-layout-changed', {
+            detail: { sources: ['skeleton'], skeletonIds: [this.doc.skeletonId] }
+          }));
+        }
       } else {
         this._toast(`保存失败：${result.error || '未知错误'}`, true);
       }

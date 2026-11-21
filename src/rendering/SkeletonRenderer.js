@@ -66,8 +66,10 @@ export class SkeletonRenderer {
    */
   render(ctx, { assetManager = null, skeletonComponent = null, sprite = null, x = 0, y = 0, width = 32, height = 32 }) {
     if (!ctx || !skeletonComponent || !skeletonComponent.skeletonId) return false;
-    const asset = skeletonComponent.skeletonAsset
-      || assetManager?.getSkeletonAsset?.(skeletonComponent.skeletonId)
+    // 资产缓存优先（热重载后 clearSkeletonAssets → 新 JSON 加载完成即换新）；
+    // 缓存 miss（加载中/无 assetManager）时组件旧资产兜底渲染，避免清缓存后闪兜底散件。
+    const asset = assetManager?.getSkeletonAsset?.(skeletonComponent.skeletonId)
+      || skeletonComponent.skeletonAsset
       || null;
     if (!asset) return false; // JSON 尚在加载：交由调用方兜底
     if (skeletonComponent.skeletonAsset !== asset) skeletonComponent.setSkeletonAsset(asset);

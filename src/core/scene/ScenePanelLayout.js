@@ -60,14 +60,22 @@ export class ScenePanelLayout {
     this._lastOnboardingProjection = null;
     // UI 编辑器保存后的布局热重载（免刷新页面）：重跑 applyUILayout（含 applyPanelLayout
     // 面板观感）。防抖 300ms——编辑器一次保存可能写多个文件；dispose 移除监听。
-    this._onLayoutChangedBound = () => {
+    this._onLayoutChangedBound = event => {
+      const sources = Array.isArray(event?.detail?.sources) ? event.detail.sources : [];
+      const imageIds = Array.isArray(event?.detail?.imageIds) ? event.detail.imageIds : [];
       clearTimeout(this._layoutReloadTimer);
       this._layoutReloadTimer = setTimeout(() => {
         if (!this.scene) return;
         // 骨骼资产缓存一并清空：面板/资产编辑保存后立绘等骨架立即按新 JSON 重建
         // （渲染每帧 getSkeletonAsset 未命中自动重载，正在使用的组件自然换新）。
         this.scene.assetManager?.clearSkeletonAssets?.();
-        this.applyUILayout();
+        // 骨骼编辑器覆盖部件图：清对应图片缓存（remove 含在途/失败记录失效，下帧按新图重载）
+        for (const imageId of imageIds) this.scene.assetManager?.remove?.(imageId);
+        // 纯骨架/图片变更（骨骼编辑器保存）：清缓存即可，布局 JSON 未变不重跑 applyUILayout；
+        // 布局类源（UI 编辑器/面板编辑器保存）照旧重跑布局与面板观感。
+        const layoutTouched = sources.length === 0
+          || sources.includes('uilayout') || sources.includes('panellayout');
+        if (layoutTouched) this.applyUILayout();
       }, 300);
     };
     if (typeof window !== 'undefined') {
