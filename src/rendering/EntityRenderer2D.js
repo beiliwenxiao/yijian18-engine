@@ -101,14 +101,14 @@ export class EntityRenderer2D {
   }
 
   /**
-   * 立绘骨架实例（按实体缓存）：与实体同一份骨架资产的「-portrait」放大版资产。
-   * 资产未在 manifest 注册（如普通 NPC 骨架）时返回 null → 回退立绘图/精灵路径。
-   * 换骨架资产（内容库换模型）时自动重建实例。
+   * 立绘骨架实例（按实体缓存）：**与实体同一份骨架资产**（单一来源，无派生文件）。
+   * 立绘放大 = 渲染按框尺寸等比缩放（部件图 4× 高清大图缩到附件口径绘制，立绘框内放大即高清）；
+   * 装备覆盖件与身体同口径，比例天然一致。换骨架资产（内容库换模型）时自动重建实例。
    */
   _getPortraitSkeletonEntry(entity) {
     const live = entity?.getComponent?.('skeleton');
     if (!live?.skeletonId) return null;
-    const portraitId = `${live.skeletonId}-portrait`;
+    const portraitId = live.skeletonId;
     let entry = this._portraitSkeletons.get(entity);
     if (entry && entry.skeleton.skeletonId !== portraitId) entry = null;
     if (!entry) {
@@ -150,7 +150,8 @@ export class EntityRenderer2D {
     const deltaTime = entry.lastFrameAt != null ? Math.min(0.1, (now - entry.lastFrameAt) / 1000) : 0;
     entry.lastFrameAt = now;
     skeleton.update(deltaTime);
-    // 立绘骨架装备件沿用附件放大绘制尺寸（Mapper 写入的物品声明宽高是 world 尺寸，剥离）
+    // 剥离 Mapper 写入的物品声明宽高（world 口径）：立绘与实体同一骨架同一口径后，
+    // 沿用骨架附件声明尺寸即可，装备件与身体比例由附件口径统一保证。
     skeleton.stripAllSlotOverrideDimensions();
 
     const padding = Number.isFinite(options.padding) ? options.padding : 6;
@@ -218,7 +219,7 @@ export class EntityRenderer2D {
     const liveSkeleton = entity.getComponent?.('skeleton');
     if (liveSkeleton?.skeletonId && !this._portraitWarmed?.has(entity)) {
       (this._portraitWarmed ??= new WeakSet()).add(entity);
-      this.assetManager?.getSkeletonAsset?.(`${liveSkeleton.skeletonId}-portrait`);
+      this.assetManager?.getSkeletonAsset?.(liveSkeleton.skeletonId);
     }
     const position = transform.position;
     const offset = this.getRenderOffset(entity) || { x: 0, y: 0 };

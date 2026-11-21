@@ -821,7 +821,8 @@ export class ScenePanelLayout {
       scene.uiStrategy.layoutPlayerStatusHUD(scene.playerStatusHUD, width, height);
     }
     this._resizeScreenHud(width, height);
-    scene.armyCommandFlow?.onResize(width, height);
+    // 双可选链：旧编组 HUD 退役后 SceneArmyCommandFlow 无 onResize（可选链只防 null 不防方法缺失）
+    scene.armyCommandFlow?.onResize?.(width, height);
   }
 
   syncTouchControlsForBackpack() {

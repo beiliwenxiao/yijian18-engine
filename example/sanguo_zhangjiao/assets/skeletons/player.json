@@ -270,7 +270,9 @@
         "x": -0.9,
         "y": 7.4,
         "rot": 0,
-        "visible": true
+        "visible": true,
+        "width": 7,
+        "height": 14
       },
       "follow": "bone",
       "followMix": 0.25
@@ -302,7 +304,9 @@
         "x": 0.7,
         "y": 8.4,
         "rot": 0,
-        "visible": true
+        "visible": true,
+        "width": 7,
+        "height": 14
       }
     },
     {
@@ -322,39 +326,53 @@
             "x": 0,
             "y": -1,
             "rot": 0,
-            "assetId": "player.humanoid.chest-side"
+            "assetId": "player.humanoid.chest-side",
+            "width": 26,
+            "height": 20
           },
           "up": {
             "x": 0,
             "y": -1,
             "rot": 0,
-            "assetId": "player.humanoid.chest-up"
+            "assetId": "player.humanoid.chest-up",
+            "width": 26,
+            "height": 20
           },
           "SE": {
             "x": 0,
             "y": -1,
             "rot": 0,
-            "assetId": "player.humanoid.chest"
+            "assetId": "player.humanoid.chest",
+            "width": 32,
+            "height": 32
           },
           "SW": {
             "x": 0,
             "y": -1,
             "rot": 0,
-            "assetId": "player.humanoid.chest"
+            "assetId": "player.humanoid.chest",
+            "width": 32,
+            "height": 32
           },
           "NE": {
             "x": 0,
             "y": -1,
             "rot": 0,
-            "assetId": "player.humanoid.chest-up"
+            "assetId": "player.humanoid.chest-up",
+            "width": 26,
+            "height": 20
           },
           "NW": {
             "x": 0,
             "y": -1,
             "rot": 0,
-            "assetId": "player.humanoid.chest-up"
+            "assetId": "player.humanoid.chest-up",
+            "width": 26,
+            "height": 20
           }
-        }
+        },
+        "width": 32,
+        "height": 32
       }
     },
     {
@@ -374,39 +392,53 @@
             "x": 0,
             "y": 4,
             "rot": 0,
-            "assetId": "player.humanoid.waist-side"
+            "assetId": "player.humanoid.waist-side",
+            "width": 14,
+            "height": 12
           },
           "up": {
             "x": 0,
             "y": 4,
             "rot": 0,
-            "assetId": "player.humanoid.waist-up"
+            "assetId": "player.humanoid.waist-up",
+            "width": 14,
+            "height": 12
           },
           "SE": {
             "x": 0,
             "y": 4,
             "rot": 0,
-            "assetId": "player.humanoid.waist"
+            "assetId": "player.humanoid.waist",
+            "width": 32,
+            "height": 32
           },
           "SW": {
             "x": 0,
             "y": 4,
             "rot": 0,
-            "assetId": "player.humanoid.waist"
+            "assetId": "player.humanoid.waist",
+            "width": 32,
+            "height": 32
           },
           "NE": {
             "x": 0,
             "y": 4,
             "rot": 0,
-            "assetId": "player.humanoid.waist-up"
+            "assetId": "player.humanoid.waist-up",
+            "width": 14,
+            "height": 12
           },
           "NW": {
             "x": 0,
             "y": 4,
             "rot": 0,
-            "assetId": "player.humanoid.waist-up"
+            "assetId": "player.humanoid.waist-up",
+            "width": 14,
+            "height": 12
           }
-        }
+        },
+        "width": 32,
+        "height": 32
       }
     },
     {
@@ -420,7 +452,9 @@
         "x": -0.5,
         "y": -7,
         "rot": 0,
-        "visible": true
+        "visible": true,
+        "width": 64,
+        "height": 64
       }
     },
     {
@@ -435,7 +469,9 @@
         "y": -7,
         "rot": 0,
         "visible": false,
-        "flipX": true
+        "flipX": true,
+        "width": 64,
+        "height": 64
       }
     },
     {
@@ -449,7 +485,9 @@
         "x": -0.5,
         "y": -7,
         "rot": 0,
-        "visible": false
+        "visible": false,
+        "width": 64,
+        "height": 64
       }
     },
     {
@@ -463,7 +501,9 @@
         "x": 0,
         "y": -7.5,
         "rot": 0,
-        "visible": true
+        "visible": true,
+        "width": 64,
+        "height": 64
       }
     },
     {
@@ -478,7 +518,9 @@
         "y": -7.5,
         "rot": 0,
         "visible": false,
-        "flipX": true
+        "flipX": true,
+        "width": 64,
+        "height": 64
       }
     },
     {
@@ -492,7 +534,9 @@
         "x": -0.5,
         "y": -6.5,
         "rot": 0,
-        "visible": false
+        "visible": false,
+        "width": 64,
+        "height": 64
       }
     },
     {
@@ -506,7 +550,9 @@
         "x": -0.5,
         "y": 12.3,
         "rot": 0,
-        "visible": true
+        "visible": true,
+        "width": 64,
+        "height": 64
       },
       "follow": "bone"
     },
@@ -521,7 +567,9 @@
         "x": 0,
         "y": 13,
         "rot": 0,
-        "visible": true
+        "visible": true,
+        "width": 64,
+        "height": 64
       },
       "follow": "bone"
     },
@@ -536,7 +584,9 @@
         "x": 0.3,
         "y": 9.7,
         "rot": 0,
-        "visible": true
+        "visible": true,
+        "width": 8,
+        "height": 27
       },
       "follow": "bone",
       "followMix": 0.25
@@ -722,7 +772,9 @@
         "x": 0,
         "y": -1,
         "rot": 0,
-        "visible": true
+        "visible": true,
+        "width": 6,
+        "height": 6
       }
     },
     {
@@ -742,39 +794,53 @@
             "x": -2.5,
             "y": 2.8,
             "rot": 90,
-            "assetId": "player.humanoid.foot"
+            "assetId": "player.humanoid.foot",
+            "width": 12,
+            "height": 5
           },
           "up": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-up"
+            "assetId": "player.humanoid.foot-up",
+            "width": 12,
+            "height": 5
           },
           "SE": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-down"
+            "assetId": "player.humanoid.foot-down",
+            "width": 12,
+            "height": 5
           },
           "SW": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-down"
+            "assetId": "player.humanoid.foot-down",
+            "width": 12,
+            "height": 5
           },
           "NE": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-up"
+            "assetId": "player.humanoid.foot-up",
+            "width": 12,
+            "height": 5
           },
           "NW": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-up"
+            "assetId": "player.humanoid.foot-up",
+            "width": 12,
+            "height": 5
           }
-        }
+        },
+        "width": 12,
+        "height": 5
       }
     },
     {
@@ -794,39 +860,53 @@
             "x": -2.5,
             "y": 2.8,
             "rot": 90,
-            "assetId": "player.humanoid.foot"
+            "assetId": "player.humanoid.foot",
+            "width": 12,
+            "height": 5
           },
           "up": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-up"
+            "assetId": "player.humanoid.foot-up",
+            "width": 12,
+            "height": 5
           },
           "SE": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-down"
+            "assetId": "player.humanoid.foot-down",
+            "width": 12,
+            "height": 5
           },
           "SW": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-down"
+            "assetId": "player.humanoid.foot-down",
+            "width": 12,
+            "height": 5
           },
           "NE": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-up"
+            "assetId": "player.humanoid.foot-up",
+            "width": 12,
+            "height": 5
           },
           "NW": {
             "x": -2.5,
             "y": 0,
             "rot": 90,
-            "assetId": "player.humanoid.foot-up"
+            "assetId": "player.humanoid.foot-up",
+            "width": 12,
+            "height": 5
           }
-        }
+        },
+        "width": 12,
+        "height": 5
       }
     },
     {

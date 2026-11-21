@@ -339,37 +339,49 @@
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.torsoSlot-side"
+            "assetId": "player-girl-001.parts.torsoSlot-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.torsoSlot-up"
+            "assetId": "player-girl-001.parts.torsoSlot-up",
+            "width": 64,
+            "height": 64
           },
           "SE": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.torsoSlot-front"
+            "assetId": "player-girl-001.parts.torsoSlot-front",
+            "width": 64,
+            "height": 64
           },
           "SW": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.torsoSlot-front"
+            "assetId": "player-girl-001.parts.torsoSlot-front",
+            "width": 64,
+            "height": 64
           },
           "NE": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.torsoSlot-up"
+            "assetId": "player-girl-001.parts.torsoSlot-up",
+            "width": 64,
+            "height": 64
           },
           "NW": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.torsoSlot-up"
+            "assetId": "player-girl-001.parts.torsoSlot-up",
+            "width": 64,
+            "height": 64
           }
         },
         "width": 64,
@@ -392,37 +404,49 @@
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.skirtFront-side"
+            "assetId": "player-girl-001.parts.skirtFront-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.skirtFront-up"
+            "assetId": "player-girl-001.parts.skirtFront-up",
+            "width": 64,
+            "height": 64
           },
           "SE": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.skirtFront-front"
+            "assetId": "player-girl-001.parts.skirtFront-front",
+            "width": 64,
+            "height": 64
           },
           "SW": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.skirtFront-front"
+            "assetId": "player-girl-001.parts.skirtFront-front",
+            "width": 64,
+            "height": 64
           },
           "NE": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.skirtFront-up"
+            "assetId": "player-girl-001.parts.skirtFront-up",
+            "width": 64,
+            "height": 64
           },
           "NW": {
             "x": 0,
             "y": 0,
             "rot": 0,
-            "assetId": "player-girl-001.parts.skirtFront-up"
+            "assetId": "player-girl-001.parts.skirtFront-up",
+            "width": 64,
+            "height": 64
           }
         },
         "width": 64,
@@ -456,7 +480,9 @@
         "y": -7,
         "rot": 0,
         "visible": false,
-        "flipX": true
+        "flipX": true,
+        "width": 64,
+        "height": 64
       }
     },
     {
@@ -470,7 +496,9 @@
         "x": -0.5,
         "y": -7,
         "rot": 0,
-        "visible": false
+        "visible": false,
+        "width": 64,
+        "height": 64
       }
     },
     {
@@ -754,37 +782,49 @@
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footR-side"
+            "assetId": "player-girl-001.parts.footR-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footR-up"
+            "assetId": "player-girl-001.parts.footR-up",
+            "width": 64,
+            "height": 64
           },
           "SE": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footR-front"
+            "assetId": "player-girl-001.parts.footR-front",
+            "width": 64,
+            "height": 64
           },
           "SW": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footR-front"
+            "assetId": "player-girl-001.parts.footR-front",
+            "width": 64,
+            "height": 64
           },
           "NE": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footR-up"
+            "assetId": "player-girl-001.parts.footR-up",
+            "width": 64,
+            "height": 64
           },
           "NW": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footR-up"
+            "assetId": "player-girl-001.parts.footR-up",
+            "width": 64,
+            "height": 64
           }
         },
         "width": 64,
@@ -807,37 +847,49 @@
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footL-side"
+            "assetId": "player-girl-001.parts.footL-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footL-up"
+            "assetId": "player-girl-001.parts.footL-up",
+            "width": 64,
+            "height": 64
           },
           "SE": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footL-front"
+            "assetId": "player-girl-001.parts.footL-front",
+            "width": 64,
+            "height": 64
           },
           "SW": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footL-front"
+            "assetId": "player-girl-001.parts.footL-front",
+            "width": 64,
+            "height": 64
           },
           "NE": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footL-up"
+            "assetId": "player-girl-001.parts.footL-up",
+            "width": 64,
+            "height": 64
           },
           "NW": {
             "x": 0,
             "y": 0,
             "rot": 90,
-            "assetId": "player-girl-001.parts.footL-up"
+            "assetId": "player-girl-001.parts.footL-up",
+            "width": 64,
+            "height": 64
           }
         },
         "width": 64,
@@ -859,10 +911,14 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "assetId": "player-girl-001.parts.armor-vest-side"
+            "assetId": "player-girl-001.parts.armor-vest-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
-            "assetId": "player-girl-001.parts.armor-vest-up"
+            "assetId": "player-girl-001.parts.armor-vest-up",
+            "width": 64,
+            "height": 64
           }
         }
       }
@@ -882,10 +938,14 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "assetId": "player-girl-001.parts.armor-skirt-side"
+            "assetId": "player-girl-001.parts.armor-skirt-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
-            "assetId": "player-girl-001.parts.armor-skirt-up"
+            "assetId": "player-girl-001.parts.armor-skirt-up",
+            "width": 64,
+            "height": 64
           }
         }
       }
@@ -905,10 +965,14 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "assetId": "player-girl-001.parts.armor-boots-side"
+            "assetId": "player-girl-001.parts.armor-boots-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
-            "assetId": "player-girl-001.parts.armor-boots-up"
+            "assetId": "player-girl-001.parts.armor-boots-up",
+            "width": 64,
+            "height": 64
           }
         }
       }
@@ -928,10 +992,14 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "assetId": "player-girl-001.parts.armor-boots-side"
+            "assetId": "player-girl-001.parts.armor-boots-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
-            "assetId": "player-girl-001.parts.armor-boots-up"
+            "assetId": "player-girl-001.parts.armor-boots-up",
+            "width": 64,
+            "height": 64
           }
         }
       }
@@ -962,10 +1030,14 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "assetId": "player-girl-001.parts.armor-bracers-side"
+            "assetId": "player-girl-001.parts.armor-bracers-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
-            "assetId": "player-girl-001.parts.armor-bracers-up"
+            "assetId": "player-girl-001.parts.armor-bracers-up",
+            "width": 64,
+            "height": 64
           }
         }
       }
@@ -985,10 +1057,14 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "assetId": "player-girl-001.parts.armor-bracers-side"
+            "assetId": "player-girl-001.parts.armor-bracers-side",
+            "width": 64,
+            "height": 64
           },
           "up": {
-            "assetId": "player-girl-001.parts.armor-bracers-up"
+            "assetId": "player-girl-001.parts.armor-bracers-up",
+            "width": 64,
+            "height": 64
           }
         }
       }
