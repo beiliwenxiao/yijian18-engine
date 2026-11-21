@@ -130,7 +130,9 @@ export class SceneInputFlow {
     this._disposers.push(register(InputHandler.SKILL, {
       id: 'scene-input-locomotion',
       constraint: null,
-      canHandle: event => event.type === InputEventType.KEY_PRESS && (event.key === 'space' || event.key === 'jump'),
+      // 手柄 Y 的虚拟键 'jump' 走路由；键盘跳跃键由布局热键（pc-jump.hotkey）注册后入队，
+      // 避免空格与可改键热键双触发。
+      canHandle: event => event.type === InputEventType.KEY_PRESS && event.key === 'jump',
       handle: event => wasHandled(this.onLocomotionInput(event), this.inputManager)
     }));
     this._registered = true;

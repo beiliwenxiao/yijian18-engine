@@ -191,10 +191,11 @@ export class ScenePanelLayout {
       scene.uiStrategy.layoutBackpackPanel(scene.backpackPanel, scene.logicalWidth, scene.logicalHeight);
     }
 
-    // 亲卫队面板（合并原「亲卫队操作 HUD」与「亲卫列表」）：命令条/状态行/主将格/容量成员网格。
-    // 与背包面板各自独立（互不嵌套），仅数据交互——选中状态唯一事实源在
-    // backpackPanel.selectedCompanionEntity；可见性由 SceneCompanionSquadFlow 统一驱动
-    // （有亲卫或背包打开时显示），定位由 _layoutCompanionListPanel 统一驱动。
+    // 亲卫队面板（合并原「亲卫队操作 HUD」与「亲卫列表」）：命令条/状态行/容量成员网格。
+    // 与背包面板完全独立：开关不联动（背包按钮不再打开/关闭亲卫列表），仅数据交互——
+    // 选中状态唯一事实源在 backpackPanel.selectedCompanionEntity；可见性由
+    // SceneCompanionSquadFlow 统一驱动（有亲卫时显示 / 亲卫队按钮手动开关），
+    // 定位由 _layoutCompanionListPanel 统一驱动。
     scene.companionListPanel = new CompanionListPanel({
       x: Math.max(4, scene.backpackPanel.x - 132),
       y: scene.backpackPanel.y,
@@ -339,11 +340,11 @@ export class ScenePanelLayout {
         onClick: () => { if (scene.backpackPanel) scene.backpackPanel.toggle(); }
       });
       // 亲卫队：开关亲卫队操作条（编组/姿态命令 HUD）——排在系统设置按钮前面
-      // 入口门控（军团体系 v2 两层级）：已立据点或场内有存活己方军队（亲卫/剧情军队）即放行，
-      // 拦截时由场景 canOpenArmyCommand 给出提示；场景未提供该方法时退回据点判定（B1 契约）。
+      // 入口门控由场景 canOpenArmyCommand 统一提供（现口径：面板始终可打开，无队员展示空态）；
+      // 场景未提供该方法时退回据点判定（B1 契约）。
       scene.armyButton = new IconButton({
         x: 1002, y: 640, width: 50, height: 50,
-        icon: 'army', label: '亲卫队',
+        icon: 'army', label: '亲卫队', hintAction: 'army',
         onClick: () => {
           const allowed = scene.canOpenArmyCommand ? scene.canOpenArmyCommand() : sceneHasPlayerStronghold(scene);
           if (allowed) scene.toggleArmyCommandHud?.();
@@ -353,6 +354,12 @@ export class ScenePanelLayout {
         x: 1058, y: 640, width: 50, height: 50,
         icon: 'settings', label: '系统设置', hintAction: 'settings',
         onClick: () => scene.openSystemMenu?.()
+      });
+      // 攻击：按朝向打一次（PC 普攻默认鼠标左键；按钮同时用于显示键鼠/手柄攻击键提示）
+      scene.attackButton = new IconButton({
+        x: 610, y: 640, width: 50, height: 50,
+        icon: 'attack', label: '攻击', hintAction: 'attack',
+        onClick: () => { scene.attackByFacing?.(); }
       });
       // 跳跃：读取当前键盘/摇杆方向，未输入方向时原地起跳
       scene.jumpButton = new IconButton({
@@ -447,6 +454,7 @@ export class ScenePanelLayout {
     if (scene.flightButton) scene.uiClickHandler.registerElement(scene.flightButton);
     if (scene.throwButton) scene.uiClickHandler.registerElement(scene.throwButton);
     if (scene.blockButton) scene.uiClickHandler.registerElement(scene.blockButton);
+    if (scene.attackButton) scene.uiClickHandler.registerElement(scene.attackButton);
     if (scene.dodgeButton) scene.uiClickHandler.registerElement(scene.dodgeButton);
     const interactionChoiceView = scene.interactionChoiceView;
     scene.resourceScope?.track(() => {
@@ -612,8 +620,8 @@ export class ScenePanelLayout {
         const loader = scene.uiLayoutLoader;
 
         if (scene.backpackPanel) loader.applyToCanvasPanel('backpackPanel', scene.backpackPanel, width, height);
-        // 独立亲卫列表面板：位置/宽高完全派生自背包面板（贴背包左侧、等高），
-        // UI 编辑器矩形不参与运行时（观感在面板编辑器「亲卫列表」配置）
+        // 独立亲卫列表面板：UI 编辑器 companionListPanel 矩形（位置+宽高）优先，
+        // 由 _layoutCompanionListPanel 每帧应用；无条目时才跟随背包左侧、纵向等高。
 
         const buttons = this._pcFunctionButtons();
         scene._pcFnFromEditor = Object.keys(buttons).some(id => loader.getPct(id));
@@ -637,6 +645,8 @@ export class ScenePanelLayout {
         scene.dialogueChoiceBox?.setLayoutRect?.(loader.getRect('dialogue-choices', width, height));
         // 亲卫队面板定位同步（合并面板由 _layoutCompanionListPanel 统一驱动）
         scene.companionSquadFlow?.onResize(width, height);
+        // PC 功能按钮热键以布局 JSON（属性栏「热键」）为权威：解绑/重注册 + 同步按钮提示
+        (scene._inputBindings || scene.context?.input?.bindings)?.applyLayoutHotkeys?.(loader);
       }
     } catch (error) {
       console.warn('BaseGameScene: 应用 UI 布局失败', error);
@@ -670,10 +680,12 @@ export class ScenePanelLayout {
       if (hudPanelDefinition) {
         scene.playerStatusHUD?.applyPanelDefinition?.(hudPanelDefinition);
       }
-      // 亲卫队面板观感（面板编辑器「亲卫列表」面板：命令条/状态行/主将格/成员格/滚动条）
+      // 亲卫队面板观感（面板编辑器「亲卫列表」面板：命令条/状态行/成员格/滚动条）
       const companionListPanelDefinition = loaded ? loader.getPanel('companionListPanel') : null;
       if (companionListPanelDefinition) {
         scene.companionListPanel?.applyPanelDefinition?.(companionListPanelDefinition);
+        // 观感定义会给外框宽度兜底（面板编辑器设计宽）；UI 编辑器矩形（位置+大小）优先，立即回套
+        this._layoutCompanionListPanel();
       }
     } catch (error) {
       console.warn('BaseGameScene: 面板布局加载失败，使用默认', error);
@@ -751,6 +763,7 @@ export class ScenePanelLayout {
       visible: true, enabled: true, highlighted: false, hintAction: null
     };
     const canvasButtons = {
+      'pc-attack': scene.attackButton,
       'pc-block': scene.blockButton,
       'pc-dodge': scene.dodgeButton,
       'pc-jump': scene.jumpButton,
@@ -885,6 +898,7 @@ export class ScenePanelLayout {
   _pcFunctionButtons() {
     const scene = this.scene;
     return {
+      'pc-attack': scene.attackButton,
       'pc-block': scene.blockButton,
       'pc-dodge': scene.dodgeButton,
       'pc-jump': scene.jumpButton,

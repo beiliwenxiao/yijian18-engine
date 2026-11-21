@@ -68,7 +68,7 @@ export class BackpackPanel extends UIElement {
     this._itemActionMenu = this._createItemActionMenu();
     // 场景意图出口（背包/装备原子命令）；装备类意图由 _forwardIntent 注入选中亲卫。
     this._onIntentSource = typeof options.onIntent === 'function' ? options.onIntent : null;
-    // 可见性变化出口：场景接线用它联动独立亲卫列表面板（背包开则开、关则关）。
+    // 可见性变化出口：仅通知背包自身开关（亲卫列表面板与背包已解绑，不再联动）。
     this._onVisibilityChanged = typeof options.onVisibilityChanged === 'function'
       ? options.onVisibilityChanged
       : null;

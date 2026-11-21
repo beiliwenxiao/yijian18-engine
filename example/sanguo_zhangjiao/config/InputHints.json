@@ -35,6 +35,14 @@
       "android": "攻击按钮",
       "padKey": "attack"
     },
+    "army": {
+      "pc": {
+        "key": "F",
+        "kind": "key"
+      },
+      "android": "亲卫队按钮",
+      "padKey": "armyCommand"
+    },
     "pickup": {
       "pc": {
         "key": "E",
@@ -85,6 +93,15 @@
       "padFixed": "LT",
       "padKind": "key",
       "padKey": "q"
+    },
+    "dodge": {
+      "pc": {
+        "key": "R",
+        "kind": "key"
+      },
+      "android": "闪避按钮",
+      "padFixed": "B",
+      "padKind": "key"
     },
     "flight": {
       "pc": {
@@ -312,15 +329,6 @@
       },
       "android": "地图按钮",
       "padKey": "m"
-    },
-    "dodge": {
-      "pc": {
-        "key": "R",
-        "kind": "key"
-      },
-      "android": "闪避按钮",
-      "padFixed": "B",
-      "padKind": "key"
     }
   }
 }

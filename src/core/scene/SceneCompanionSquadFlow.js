@@ -49,6 +49,8 @@ export class SceneCompanionSquadFlow {
     this._restored = false;
     /** 亲卫队按钮手动收起标记：true 时自动显示不再抢回，直到再次打开 */
     this._hudUserHidden = false;
+    /** 亲卫队按钮手动打开标记：无队员时也保持面板打开（空态名册），直到再次关闭 */
+    this._hudUserShown = false;
     /** @type {Map<string, Object>} 成员蓝图（补位实体被清理后按此重建） */
     this._blueprints = new Map();
   }
@@ -90,16 +92,18 @@ export class SceneCompanionSquadFlow {
     this._layoutPanel();
   }
 
-  /** 亲卫队按钮/热键开关：手动收起后自动显示不再抢回，再次打开恢复自动语义。 */
+  /** 亲卫队按钮/热键开关：手动收起后自动显示不再抢回；手动打开后无队员也保持打开。 */
   toggleHud() {
     if (!this.hud) return false;
     this.hud.visible = this.hud.visible !== true;
+    this._hudUserShown = this.hud.visible === true;
     this._hudUserHidden = this.hud.visible === false;
     return this.hud.visible;
   }
 
   /** 面板内关闭按钮（✕）回调：与亲卫队按钮手动收起同语义（自动显示不抢回）。 */
   notifyPanelClosed() {
+    this._hudUserShown = false;
     this._hudUserHidden = true;
     if (this.hud) this.hud.visible = false;
   }
@@ -130,13 +134,13 @@ export class SceneCompanionSquadFlow {
     if (tick.chargeConverted || tick.reinforced.length > 0) this._dirty = true;
     this._forwardStance();
     this._handleHudScroll();
-    // 合并面板可见性：有亲卫（游戏 HUD 语义）或背包打开（亲卫列表选择语义）时显示；
-    // 手动收起（亲卫队按钮/面板 ✕）优先。debug 模式不强制开启本面板（debug 只负责
-    // 隐藏按钮全显，见 BottomControlBar/TouchControlsCore）。
+    // 合并面板可见性（与背包解绑）：有亲卫时自动显示；亲卫队按钮手动打开（无队员可看空态）
+    // 与手动收起（亲卫队按钮/面板 ✕）优先。背包开关不再联动本面板。
+    // debug 模式不强制开启本面板（debug 只负责隐藏按钮全显，见 BottomControlBar/TouchControlsCore）。
     if (this.hud) {
       const squadExists = this.system.getMemberCount() > 0;
-      const backpackOpen = this.scene.backpackPanel?.visible === true;
-      this.hud.visible = this._hudUserHidden !== true && (squadExists || backpackOpen);
+      this.hud.visible = this._hudUserShown === true
+        || (this._hudUserHidden !== true && squadExists);
       this._layoutPanel();
     }
     if (this._dirty) this._persist();

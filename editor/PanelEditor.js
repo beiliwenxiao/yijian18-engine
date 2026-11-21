@@ -173,17 +173,17 @@ const DEFAULT_PANELS = [
     // 外框宽度随面板定义生效（运行时 applyPanelDefinition 应用）；位置由 UI 编辑器矩形驱动，
     // 部件与游戏内结构一一对应（自上而下）：
     // commandBar = 命令条（五档指令按钮行，按钮在部件矩形内均分）；text = 状态行（亲卫列表 x/y + 军衔/士气）；
-    // player-cell = 主将格（玩家独占整行，金边区别亲卫）；member-cell = 亲卫格（三列网格单元格）；
-    // closeButton = 关闭按钮（右上角红底 ✕，参考背包面板）；scrollbar = 滚动条。部件缺失 = 该项走内置默认。
+    // member-cell = 亲卫格（网格单元格，columns=每行亲卫数 1~10）；closeButton = 关闭按钮（右上角红底 ✕，参考背包面板）；
+    // scrollbar = 滚动条。部件缺失 = 该项走内置默认。
+    // 主将格（player-cell）已移除（2026-11-21）：亲卫列表只列亲卫，主将状态由玩家 HUD/背包承载。
     id: 'companionListPanel', name: '亲卫队面板', width: 236, height: 518,
     backgroundColor: 'rgba(0, 0, 0, 0.88)', borderColor: '#c49a52', borderWidth: 2,
     parts: [
       { id: 'commandBar', type: 'panel', label: '命令条（五档指令）', x: 4, y: 4, width: 182, height: 28, bgColor: '#1a2f55', borderColor: '#3a4a7e' },
-      { id: 'stats', type: 'text', label: '状态行', x: 6, y: 106, width: 160, height: 16, text: '亲卫列表', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
-      { id: 'playerCell', type: 'player-cell', label: '主将格', x: 4, y: 37, width: 215, height: 64, bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
-      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 7, y: 124, width: 64, height: 83, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
+      { id: 'stats', type: 'text', label: '状态行', x: 6, y: 36, width: 160, height: 16, text: '亲卫列表', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
+      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 7, y: 56, width: 64, height: 83, columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
       { id: 'closeButton', type: 'button', label: '关闭按钮', x: 208, y: 5, width: 22, height: 22, text: '✕', fontSize: 12, color: '#ffe9e9', bgColor: 'rgba(120, 40, 40, 0.85)', borderColor: 'rgba(196, 154, 82, 0.8)' },
-      { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 220, y: 120, width: 5, height: 393, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
+      { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 220, y: 54, width: 5, height: 459, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
     ]
   }
 ];
@@ -213,7 +213,7 @@ const PART_TYPES = {
   'hud-mp': { label: 'HUD蓝条', defaults: { fillColor: '#2288ff', backgroundColor: '#00163a', borderColor: '#000000' } },
   // 独立亲卫列表面板专属部件：运行时 CompanionListPanel 按 type 消费（缺失 = 内置默认观感）
   'player-cell': { label: '主将格', defaults: { bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } },
-  'member-cell': { label: '亲卫格', defaults: { bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } }
+  'member-cell': { label: '亲卫格', defaults: { columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } }
 };
 
 export class PanelEditor {
@@ -1071,9 +1071,17 @@ export class PanelEditor {
       }
 
       case 'member-cell': {
-        // 亲卫格预览：本体格照常渲染；运行时为三列网格平铺——右侧/下方画淡化示意格
-        // （第 2、3 列与第 2 行，列间距 6px，与 CompanionListPanel.GRID_COLS/GRID_GAP 同构），
-        // 部件框本身仍是单个格子的编辑对象
+        // 亲卫格预览：本体格 + 按「每行亲卫数」平铺的淡化示意格（列间距 6px，与 CompanionListPanel 同构）。
+        // 运行时格宽以部件宽度为上限；列数在面板宽度内放不下时按可用宽度等比收窄（格高同比例），
+        // 这里按同一公式预览，保证编辑器所见 = 游戏内所得。部件框仍是单个格子的编辑对象。
+        const columns = Math.max(1, Math.min(10, Math.round(Number(part.columns) || 3)));
+        const panelWidth = Number(panel?.width) || 0;
+        const availableWidth = panelWidth > 0 ? Math.max(12, panelWidth - 4 - x) : width;
+        const fitWidth = Math.floor((availableWidth - 6 * (columns - 1)) / columns);
+        const previewWidth = Math.max(12, Math.min(width, Math.max(12, fitWidth)));
+        const previewHeight = previewWidth < width
+          ? Math.max(40, Math.round(height * previewWidth / width))
+          : height;
         const drawCell = (cx, cy, cw, ch, ghost) => {
           ctx.globalAlpha = ghost ? 0.4 : 1;
           ctx.fillStyle = part.bgColor || 'rgba(26, 47, 85, 0.6)';
@@ -1103,10 +1111,12 @@ export class PanelEditor {
           ctx.fillStyle = '#4caf50';
           ctx.fillRect(cx + 2, barY, Math.max(0, barWidth * 0.8), 4);
         };
-        drawCell(x, y, width, height, false);
-        // 示意平铺：右两列 + 下一行（第 1 格为编辑本体）
-        for (let col = 1; col < 3; col += 1) drawCell(x + col * (width + 6), y, width, height, true);
-        drawCell(x, y + height + 6, width, height, true);
+        drawCell(x, y, previewWidth, previewHeight, false);
+        // 示意平铺：其余列 + 下一行（第 1 格为编辑本体）
+        for (let col = 1; col < columns; col += 1) {
+          drawCell(x + col * (previewWidth + 6), y, previewWidth, previewHeight, true);
+        }
+        drawCell(x, y + previewHeight + 6, previewWidth, previewHeight, true);
         ctx.globalAlpha = 1;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
@@ -1270,7 +1280,7 @@ export class PanelEditor {
         const key = input.dataset.partKey;
         let val = input.value;
         // 数值字段
-        if (['x', 'y', 'width', 'height', 'fontSize', 'cols', 'rows', 'slotSize', 'slotPadding', 'borderWidth', 'value', 'ringWidth'].includes(key)) {
+        if (['x', 'y', 'width', 'height', 'fontSize', 'cols', 'columns', 'rows', 'slotSize', 'slotPadding', 'borderWidth', 'value', 'ringWidth'].includes(key)) {
           val = parseFloat(val) || 0;
         }
         if (part[key] === val) return;
@@ -1371,6 +1381,9 @@ export class PanelEditor {
         html += this._propRow('borderColor', '边框色', part.borderColor || '#000000', 'color');
         break;
       case 'member-cell':
+        // 每行亲卫数：运行时网格列数（1~10），格宽为上限，放不下时按可用宽度等比收窄
+        html += this._propRow('columns', '每行亲卫数', String(part.columns || 3), 'select',
+          ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
         html += this._propRow('bgColor', '底色', part.bgColor || 'rgba(26, 47, 85, 0.6)', 'text');
         html += this._propRow('borderColor', '边框色', part.borderColor || 'rgba(196, 154, 82, 0.45)', 'text');
         html += this._propRow('selectedBgColor', '选中底色', part.selectedBgColor || 'rgba(74, 58, 29, 0.9)', 'text');

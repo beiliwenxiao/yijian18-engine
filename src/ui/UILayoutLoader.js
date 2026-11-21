@@ -88,6 +88,20 @@ export class UILayoutLoader {
   }
 
   /**
+   * 取按钮组件的热键配置（UI 编辑器属性栏「热键」，PC UI 布局使用）。
+   * 返回 undefined 表示布局未提供该字段（运行时保留代码默认绑定）；
+   * 返回空串表示显式无键盘热键（解绑默认）。
+   * @param {string} id
+   * @returns {string|undefined}
+   */
+  getHotkey(id) {
+    const c = this._map[id];
+    if (!c) return undefined;
+    if (!Object.prototype.hasOwnProperty.call(c, 'hotkey')) return undefined;
+    return typeof c.hotkey === 'string' ? c.hotkey.trim() : '';
+  }
+
+  /**
    * 取组件在给定容器尺寸下的像素矩形，并保留不随容器缩放的文字参数。
    * @param {string} id
    * @param {number} containerW
@@ -97,16 +111,46 @@ export class UILayoutLoader {
   getRect(id, containerW, containerH) {
     const p = this.getPct(id);
     if (!p) return null;
-    const result = {
-      x: Math.round(p.xPct * containerW),
-      y: Math.round(p.yPct * containerH),
-      width: Math.round(p.wPct * containerW),
-      height: Math.round(p.hPct * containerH)
-    };
+    const ui = this.getUiScale(containerW, containerH);
+    // 整层 UI 按布局画布等比缩放并居中：窗口比例变化时只整体缩小，不出现单边挤压
+    const result = ui
+      ? {
+        x: Math.round(ui.offsetX + p.xPct * ui.designWidth * ui.scale),
+        y: Math.round(ui.offsetY + p.yPct * ui.designHeight * ui.scale),
+        width: Math.round(p.wPct * ui.designWidth * ui.scale),
+        height: Math.round(p.hPct * ui.designHeight * ui.scale)
+      }
+      : {
+        x: Math.round(p.xPct * containerW),
+        y: Math.round(p.yPct * containerH),
+        width: Math.round(p.wPct * containerW),
+        height: Math.round(p.hPct * containerH)
+      };
     for (const field of TEXT_LAYOUT_FIELDS) {
       if (Number.isFinite(p[field])) result[field] = p[field];
     }
     return result;
+  }
+
+  /**
+   * UI 统一缩放参数（整层 UI 按布局画布等比缩放并居中）。
+   * 无画布定义时返回 null，调用方回退到按百分比逐轴映射。
+   * @param {number} containerW
+   * @param {number} containerH
+   * @returns {{scale:number, designWidth:number, designHeight:number, offsetX:number, offsetY:number}|null}
+   */
+  getUiScale(containerW, containerH) {
+    const designWidth = Number(this.layout?.canvas?.width);
+    const designHeight = Number(this.layout?.canvas?.height);
+    if (!(designWidth > 0) || !(designHeight > 0) || !(containerW > 0) || !(containerH > 0)) return null;
+    const scale = Math.min(containerW / designWidth, containerH / designHeight);
+    return {
+      scale,
+      designWidth,
+      designHeight,
+      offsetX: (containerW - designWidth * scale) / 2,
+      offsetY: (containerH - designHeight * scale) / 2
+    };
   }
 
   /**

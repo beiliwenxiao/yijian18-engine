@@ -2194,93 +2194,9 @@
             }
             
             // B键 - 打开背包
-            if (e.code === 'KeyB') {
-                // 如果场景有自己的背包面板，让场景自己处理（通过 inputManager）
-                // 这里不做任何处理，避免重复切换
-                if (scene && scene.inventoryPanel) {
-                    // 场景会通过 checkInventoryToggle 处理
-                    // 更新全局引用以便其他地方使用
-                    inventoryPanel = scene.inventoryPanel;
-                    return;
-                }
-                
-                // 只有场景没有背包面板时才在这里处理
-                if (inventoryPanel) {
-                    inventoryPanel.toggle();
-                } else if (scene && scene.playerEntity) {
-                    // 创建新的背包面板
-                    inventoryPanel = new InventoryPanel({
-                        x: canvas.width - 370 - 10,
-                        y: canvas.height - 100 - 350,
-                        visible: true,
-                        onItemUse: (item, healAmount, manaAmount) => {
-                            Logger.log('物品使用:', item.name);
-                            // 通知场景物品已使用
-                            if (scene && scene.onTalismanWaterUsed) {
-                                scene.onTalismanWaterUsed(item, healAmount);
-                            }
-                            // 显示恢复通知
-                            if (notificationSystem && healAmount > 0) {
-                                notificationSystem.addNotification(`恢复了 ${healAmount} 点生命值`, 'success');
-                            }
-                        }
-                    });
-                    inventoryPanel.setEntity(scene.playerEntity);
-                }
-                return;
-            }
-            
-            // C键 - 打开角色信息面板（PlayerInfoPanel）
-            if (e.code === 'KeyC') {
-                // 如果场景有自己的角色信息面板，让场景自己处理（通过 inputManager）
-                if (scene && scene.playerInfoPanel) {
-                    // 场景会通过 checkPlayerInfoToggle 处理
-                    return;
-                }
-                
-                // 场景没有角色信息面板时，使用全局的
-                if (scene && scene.playerEntity) {
-                    if (playerInfoPanel) {
-                        playerInfoPanel.toggle();
-                    } else {
-                        // 创建全局角色信息面板
-                        playerInfoPanel = new PlayerInfoPanel({
-                            x: 10,
-                            y: canvas.height - 100 - 320,
-                            width: 280,
-                            height: 320,
-                            visible: true,
-                            onAttributeAllocate: (player) => {
-                                Logger.log('全局 PlayerInfoPanel: 属性加点按钮被点击');
-                                // 获取场景的属性系统
-                                const currentAttributeSystem = scene?.attributeSystem || scene?.getAttributeSystem?.();
-                                if (currentAttributeSystem && player) {
-                                    if (attributePanel) {
-                                        if (attributePanel.isOpen()) {
-                                            attributePanel.hide();
-                                        } else {
-                                            attributePanel.show(player.id);
-                                        }
-                                    } else {
-                                        // 创建属性面板（属性变化经回调直达当前场景，document 事件仅为外部兼容保留）
-                                        attributePanel = new AttributePanel(document.body, currentAttributeSystem, {
-                                            onAttributeChanged: detail => scene?.onAttributeChanged?.(detail)
-                                        });
-                                        attributePanel.show(player.id);
-                                    }
-                                } else {
-                                    Logger.log('属性系统不可用');
-                                }
-                            }
-                        });
-                        playerInfoPanel.setPlayer(scene.playerEntity);
-                    }
-                } else {
-                    Logger.log('当前场景没有玩家实体');
-                }
-                return;
-            }
-            
+            // B 键背包由 SceneInputBindings 的场景热键统一处理（toggle_inventory）；
+            // C/V 键已移除，角色信息入口统一在背包面板内。
+
             if (!scene || !scene.playerEntity) return;
             
             // 技能快捷键 1-4
@@ -2289,13 +2205,7 @@
                 useSkill(skillIndex);
             }
 
-            // Q键 - 格挡
-            if (e.code === 'KeyQ') {
-                const currentScene = sceneManager ? sceneManager.getCurrentScene() : scene;
-                if (currentScene && currentScene.activateBlock) {
-                    currentScene.activateBlock();
-                }
-            }
+            // 格挡键（默认 Q）由 UI 编辑器布局热键 pc-block.hotkey 注册，见 SceneInputBindings。
         });
         
         // 鼠标移动事件

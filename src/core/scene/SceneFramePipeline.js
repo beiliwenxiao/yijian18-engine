@@ -185,14 +185,7 @@ export class SceneFramePipeline {
           y: transform.position.y + (Number(collision?.offsetY) || 0)
         };
 
-        // PC：按下 Ctrl 进入轻功瞄准、Shift 进入投掷瞄准（随后左键确认）
-        if (!playerActionLocked && !worldInputBlocked && !scene.isMobileLayout) {
-          if (inputManager.isKeyPressed('ctrl')) {
-            scene.enterPCAimMode('flight');
-          } else if (inputManager.isKeyPressed('shift')) {
-            scene.enterPCAimMode('throw');
-          }
-        }
+        // PC 轻功/投掷瞄准键已改由布局热键（pc-flight/pc-throw.hotkey）注册，见 SceneInputBindings。
 
         // PC 瞄准模式：领域硬锁或模态 UI 接管时取消，避免按住输入在弹窗后继续释放。
         if (playerActionLocked || worldInputBlocked) {
@@ -306,7 +299,8 @@ export class SceneFramePipeline {
     // 按下即跳（v2.2）：按下沿起跳 → 按住超 bigJumpHoldMs 升级大跳 → 0.5s 内再按二段跳。
     // 滞空中移动输入持续传入（空中轻推转向，衰减+惯性，dt 积分混合比）。
     const controlledClimbActive = locomotionSystem?.getClimbPresentation?.(player) != null;
-    const keyboardJumpHeld = scene.inputManager?.isKeyDown?.('space') === true;
+    // 跳跃键可被 UI 编辑器布局（pc-jump.hotkey）改键：按住蓄力/大跳与热键读取同一按键
+    const keyboardJumpHeld = scene.inputManager?.isKeyDown?.(scene._layoutJumpKey || 'space') === true;
     const gamepadJumpHeld = scene.inputManager?.isKeyDown?.('jump') === true;
     const touchJumpHeld = scene._jumpHeld === true;
     const jumpHeldRaw = !worldInputBlocked && (keyboardJumpHeld || touchJumpHeld || gamepadJumpHeld);

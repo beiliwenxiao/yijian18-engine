@@ -215,11 +215,15 @@ function getLoginLayoutRect(component, layout, width, height) {
     const yPct = Number.isFinite(component.yPct) ? component.yPct : (Number(component.y) || 0) / canvasHeight;
     const wPct = Number.isFinite(component.wPct) ? component.wPct : (Number(component.width) || 0) / canvasWidth;
     const hPct = Number.isFinite(component.hPct) ? component.hPct : (Number(component.height) || 0) / canvasHeight;
+    // 与游戏内 UI 同一套统一缩放：按布局画布等比缩放并居中，窗口比例变化时只整体缩小
+    const scale = Math.min(width / canvasWidth, height / canvasHeight);
+    const offsetX = (width - canvasWidth * scale) / 2;
+    const offsetY = (height - canvasHeight * scale) / 2;
     return {
-        x: Math.round(xPct * width),
-        y: Math.round(yPct * height),
-        width: Math.round(wPct * width),
-        height: Math.round(hPct * height)
+        x: Math.round(offsetX + xPct * canvasWidth * scale),
+        y: Math.round(offsetY + yPct * canvasHeight * scale),
+        width: Math.round(wPct * canvasWidth * scale),
+        height: Math.round(hPct * canvasHeight * scale)
     };
 }
 

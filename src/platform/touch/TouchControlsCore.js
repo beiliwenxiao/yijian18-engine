@@ -112,8 +112,8 @@ function setupTouchControls() {
             if (currentScene.inventoryPanel) currentScene.inventoryPanel.toggle();
         } else if (btn.dataset.action === 'army') {
             // 亲卫队按钮：开关亲卫队操作条（编组/姿态命令 HUD）。
-            // 门控（军团体系 v2 两层级）：已立据点或场内有存活己方军队（亲卫/剧情军队）即放行，
-            // 拦截时由场景 canOpenArmyCommand 给出提示；未提供该方法时退回据点判定（B1 契约）。
+            // 门控由场景 canOpenArmyCommand 统一提供（现口径：面板始终可打开，无队员展示空态）；
+            // 未提供该方法时退回据点判定（B1 契约）。
             const armyAllowed = currentScene.canOpenArmyCommand
                 ? currentScene.canOpenArmyCommand()
                 : sceneHasPlayerStronghold(currentScene);
@@ -301,10 +301,16 @@ async function applyUILayoutToDom() {
         // 获取容器实际尺寸，计算像素值（确保按钮尺寸与UI编辑器一致）
         const containerW = touchControls.clientWidth || window.innerWidth;
         const containerH = touchControls.clientHeight || window.innerHeight;
-        const px = Math.round(comp.xPct * containerW);
-        const py = Math.round(comp.yPct * containerH);
-        const pw = Math.round(comp.wPct * containerW);
-        const ph = Math.round(comp.hPct * containerH);
+        // 与 Canvas UI 同一套统一缩放：按布局画布等比缩放并居中，窗口比例变化时只整体缩小
+        const designW = Number(layout.canvas?.width) || containerW;
+        const designH = Number(layout.canvas?.height) || containerH;
+        const uiScale = Math.min(containerW / designW, containerH / designH);
+        const offsetX = (containerW - designW * uiScale) / 2;
+        const offsetY = (containerH - designH * uiScale) / 2;
+        const px = Math.round(offsetX + comp.xPct * designW * uiScale);
+        const py = Math.round(offsetY + comp.yPct * designH * uiScale);
+        const pw = Math.round(comp.wPct * designW * uiScale);
+        const ph = Math.round(comp.hPct * designH * uiScale);
         // 对于圆形按钮，取宽高中较小值保持正方形
         const isCircle = (comp.kind === 'button');
         const size = isCircle ? Math.min(pw, ph) : 0;

@@ -57,7 +57,6 @@ import { SceneEquipmentFlow } from '../../../src/core/scene/SceneEquipmentFlow.j
 import { SceneTransitionFlow } from '../../../src/core/scene/SceneTransitionFlow.js';
 import { SceneCombatActions } from '../../../src/core/scene/SceneCombatActions.js';
 import { SceneDialogueFlow } from '../../../src/core/scene/SceneDialogueFlow.js';
-import { sceneCanCommandArmy } from '../../../src/core/scene/PlayerStronghold.js';
 import { SceneWorldInteraction } from '../../../src/core/scene/SceneWorldInteraction.js';
 import { SceneSkillActions } from '../../../src/core/scene/SceneSkillActions.js';
 import { SceneWorldPresentation } from '../../../src/core/scene/SceneWorldPresentation.js';
@@ -375,13 +374,11 @@ export class BaseGameSceneSetup extends Scene {
   }
 
   /**
-   * 亲卫队入口统一门控（亲卫队按钮 / F 热键 / 手柄 LS / 安卓 hb-army 共用）：
-   * 已立据点，或场内有存活己方军队（亲卫队/剧情军队）即放行；拦截时给出提示，不静默。
+   * 亲卫队入口统一门控（亲卫队按钮 / R 热键 / 手柄 LS / 安卓 hb-army 共用）：
+   * 面板始终可打开——无随行士兵时展示空态名册，不再按据点/存活军队拦截。
    */
   canOpenArmyCommand() {
-    if (sceneCanCommandArmy(this)) return true;
-    this._showScreenTip?.('尚无可指挥的亲卫队：需先有随行士兵，或已立军营/城池。', { title: '亲卫队' });
-    return false;
+    return true;
   }
 
   /** 亲卫队按钮：开关亲卫队团队框（五档命令 + 军衔/人数 + 成员方格列表）。 */
@@ -1194,6 +1191,16 @@ export class BaseGameSceneSetup extends Scene {
       toggleArmyCommand: () => this.toggleArmyCommandHud?.(),
       canToggleArmyCommand: () => this.canOpenArmyCommand(),
       performDodge: () => this.dodgeByPointer?.(),
+      // 布局 JSON 热键字段驱动的按钮动作（UI 编辑器「PC UI」属性栏可改键）
+      performAttack: () => this.attackByFacing?.(),
+      performJump: () => this.enqueueLocomotionInput?.('jump'),
+      activateBlock: () => this.activateBlock?.(),
+      // 轻功/投掷：与旧帧管线一致——模态 UI（对话/弹窗）接管期间不进入瞄准
+      enterFlightAim: () => (this._inputFlow?.isWorldInputBlocked?.() === true
+        ? false : this.enterPCAimMode?.('flight')),
+      enterThrowAim: () => (this._inputFlow?.isWorldInputBlocked?.() === true
+        ? false : this.enterPCAimMode?.('throw')),
+      setLayoutJumpKey: (key) => { this._layoutJumpKey = key || ''; },
       togglePerformance: () => this._diagnostics.togglePerformance(),
       onGamepadConnected: (info) => {
         if (this.notificationSystem) {
@@ -1209,6 +1216,8 @@ export class BaseGameSceneSetup extends Scene {
     });
     this.context.input.bindings = this._inputBindings;
     this._inputBindings.register();
+    // 布局异步加载可能先于本处完成：补应用一次布局热键（正常情况下 applyUILayout 已应用）
+    if (this.uiLayoutLoader?.loaded) this._inputBindings.applyLayoutHotkeys(this.uiLayoutLoader);
 
     // 顶层 flow 只接收显式依赖；帧管线不再理解弹窗、HUD 和背包内部细节。
     this._ensureInventoryFlow();

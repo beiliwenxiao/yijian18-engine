@@ -41,9 +41,9 @@ const DEFAULT_COMPONENTS = {
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
       // 统一背包外框（属性、装备和物品栏的内部部件由 PanelEditor 编辑）
       { id: 'backpackPanel', label: '背包', x: 140, y: 140, width: 1072, height: 440, anchor: 'topleft', kind: 'panel' },
-      // 亲卫队列表面板：合并面板（命令条/状态行/主将格/成员网格），内部观感在面板编辑器「亲卫队面板」编辑；
-      // 运行时定位优先用此处矩形（无条目时跟随背包左侧）。尺寸与面板编辑器定义（236×518）一致，
-      // 保证部件 1:1 映射（编辑器所见 = 游戏内所得）
+      // 亲卫队列表面板：合并面板（命令条/状态行/成员网格），内部观感在面板编辑器「亲卫队面板」编辑；
+      // 运行时位置与宽高优先用此处矩形（无条目时跟随背包左侧）；宽高可自由拖拽，
+      // 面板内部部件按面板编辑器设计坐标等比映射到实际大小。
       { id: 'companionListPanel', label: '亲卫队列表', x: 82, y: 148, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
       // 底部控制栏拆分为独立小控件（2药水/5技能；血球/蓝球已下线，血量蓝量由左上角玩家 HUD 面板承载）
       { id: 'pc-potion1', label: '红瓶', x: 482, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
@@ -53,17 +53,18 @@ const DEFAULT_COMPONENTS = {
       { id: 'pc-skill3', label: '技能3', x: 666, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       { id: 'pc-skill4', label: '技能4', x: 712, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       { id: 'pc-skill5', label: '技能5', x: 758, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
-      // 格挡 / 跳跃 / 轻功 / 投掷 / 闪避（pc-dodge 缺省位与 ScenePanelLayout 创建坐标一致）
-      { id: 'pc-block', label: '格挡', x: 666, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
-      { id: 'pc-jump', label: '跳跃', x: 722, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
-      { id: 'pc-flight', label: '轻功', x: 778, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
-      { id: 'pc-throw', label: '投掷', x: 834, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
-      { id: 'pc-dodge', label: '闪避', x: 796, y: 610, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
+      // 攻击 / 格挡 / 跳跃 / 轻功 / 投掷 / 闪避（hotkey=PC 键盘热键，属性栏可改；留空=无键盘热键）
+      { id: 'pc-attack', label: '攻击', x: 610, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: '' },
+      { id: 'pc-block', label: '格挡', x: 666, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Q' },
+      { id: 'pc-jump', label: '跳跃', x: 722, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: '空格' },
+      { id: 'pc-flight', label: '轻功', x: 778, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Ctrl' },
+      { id: 'pc-throw', label: '投掷', x: 834, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Shift' },
+      { id: 'pc-dodge', label: '闪避', x: 796, y: 610, width: 40, height: 40, anchor: 'topleft', kind: 'button', hotkey: 'R' },
       // 统一背包入口 + 军队 + 系统设置
-      { id: 'pc-bag', label: '背包', x: 890, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
+      { id: 'pc-bag', label: '背包', x: 890, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'B' },
       // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
-      { id: 'pc-army', label: '亲卫队', x: 946, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
-      { id: 'pc-settings', label: '系统设置', x: 1002, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button' },
+      { id: 'pc-army', label: '亲卫队', x: 946, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'F' },
+      { id: 'pc-settings', label: '系统设置', x: 1002, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Esc' },
       // 对话框四种演出形态（运行时按对话 presentation.boxType 选用对应矩形）；
       // kind 'panel'：外框只拖位置大小（宽高比锁定到面板编辑器 dialogue-* 面板），内部部件在面板体系编辑
       { id: 'dialogue-narration', label: '旁白对话', x: 190, y: 520, width: 900, height: 150, anchor: 'topleft', kind: 'panel' },
@@ -82,8 +83,8 @@ const DEFAULT_COMPONENTS = {
       { id: 'combatStateBadge', label: '战斗/灵魂状态', x: 10, y: 145, width: 153, height: 34, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       { id: 'taskTracker', label: '任务追踪', x: 22, y: 184, width: 340, height: 140, anchor: 'topleft', kind: 'panel' },
       { id: 'backpackPanel', label: '背包', x: 100, y: 150, width: 1152, height: 475, anchor: 'topleft', kind: 'panel' },
-      // 亲卫队列表面板（Android）：内部观感在面板编辑器「亲卫队面板」编辑，运行时定位优先用此处矩形；
-      // 尺寸与面板编辑器定义（236×518）一致保证部件 1:1 映射
+      // 亲卫队列表面板（Android）：内部观感在面板编辑器「亲卫队面板」编辑，运行时位置/宽高优先用此处矩形；
+      // 宽高可自由拖拽，内部部件等比映射到实际大小
       { id: 'companionListPanel', label: '亲卫队列表', x: 35, y: 30, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
       { id: 'joystick', label: '摇杆区', x: 0, y: 270, width: 384, height: 330, anchor: 'topleft', kind: 'zone' },
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
@@ -140,13 +141,18 @@ const MOBILE_TOUCH_BUTTON_IDS = new Set([
 ]);
 // 允许在编辑器中删除的内置控件 id：玩家 HUD 面板（独立面板，运行时按条目存在与否整体显示）。
 const DELETABLE_COMPONENT_IDS = new Set(['hud-panel']);
+// PC 功能按钮热键（与 SceneInputBindings.LAYOUT_HOTKEY_BINDINGS 对应）：
+// 属性栏「热键」写入布局 JSON，运行时按此注册真实按键并同步按钮提示；Android 布局不提供该字段。
+const PC_HOTKEY_COMPONENT_IDS = new Set([
+  'pc-attack', 'pc-jump', 'pc-block', 'pc-flight', 'pc-throw', 'pc-dodge', 'pc-bag', 'pc-army', 'pc-settings'
+]);
 // ─── 快捷控件类型体系（uiType 是类型主键；旧数据缺失时按 id/kind 推断） ───────
 // kind 决定运行时消费方式：button=可点击热区，component=纯展示/绑定型控件。
 const UI_COMPONENT_TYPES = {
   button: {
     label: '快捷按键', short: '按键', badge: '⌨️', kind: 'button',
     defaults: { width: 56, height: 56 },
-    fields: ['label', 'icon', 'imageId', 'skillId', 'action']
+    fields: ['label', 'icon', 'imageId', 'skillId', 'action', 'hotkey']
   },
   avatar: {
     label: '头像', short: '头像', badge: '🙂', kind: 'component',
@@ -182,6 +188,11 @@ const UI_COMPONENT_FIELD_DEFS = {
   imageId: { label: '图片 imageId', type: 'image', hint: '来自 assets.json 的图片资源 id' },
   skillId: { label: '绑定技能', type: 'skill', hint: '来自 config/skills.json' },
   action: { label: '按键行为 id', type: 'text', hint: '运行时可识别的行为标识（如 attack / jump / bag）' },
+  hotkey: {
+    label: '热键',
+    type: 'text',
+    hint: 'PC 键盘热键（如 R / F / Q / 空格 / Esc / Ctrl / Shift），运行时按此注册并同步按钮提示；留空=该按钮无键盘热键'
+  },
   value: { label: '当前值', type: 'number', min: 0 },
   valueMax: { label: '最大值', type: 'number', min: 1 },
   barColor: { label: '条颜色', type: 'color' },
@@ -195,6 +206,9 @@ function resolveComponentType(component) {
   if (component?.uiType && UI_COMPONENT_TYPES[component.uiType]) return component.uiType;
   const id = String(component?.id || '');
   if (component?.kind === 'button') return /skill/i.test(id) ? 'skill' : 'button';
+  // 面板类固定按装饰类型处理：避免 id 里恰好含 hp/mp（如 companionListPanel 的 "mp"）
+  // 被误判成血条/蓝条，属性栏出现无关字段。
+  if (component?.kind === 'panel') return 'deco';
   if (/avatar|portrait/i.test(id)) return 'avatar';
   if (/hp|health|blood/i.test(id)) return 'healthbar';
   if (/mp|mana/i.test(id)) return 'manabar';
@@ -202,8 +216,11 @@ function resolveComponentType(component) {
 }
 
 const EDITABLE_PANEL_PART_IDS = new Set(['bagTitle', 'bagSeparator']);
-// 外框不锁比例的面板：hudPanel/companionListPanel 的尺寸与 PanelLayout 参考宽高独立
-const ASPECT_FREE_PANEL_IDS = new Set(['hudPanel', 'companionListPanel']);
+// 外框不锁比例的面板：hudPanel 的宽高与面板编辑器参考尺寸独立。
+// 亲卫列表（companionListPanel）保持面板宽高比（与背包同规则），可等比缩放且控制框贴合预览。
+const ASPECT_FREE_PANEL_IDS = new Set(['hudPanel']);
+/** 亲卫队列表面板（companionListPanel）：可修改大小但保持面板编辑器宽高比（同背包），
+ *  旧「尺寸锁」已移除（2026-11-21 用户裁定：亲卫队列表面板必须可改大小）。 */
 const PANEL_PART_MIN_SIZE = 16;
 const PANEL_LINE_HIT_HEIGHT = 8;
 
@@ -2211,7 +2228,12 @@ export class UIEditor {
     const typeDef = UI_COMPONENT_TYPES[type];
     const geometryFields = ['x', 'y', 'width', 'height'];
     const badgeFields = BADGE_TEXT_LAYOUT_IDS.has(comp.id) ? BADGE_TEXT_LAYOUT_FIELDS : [];
-    const typeFields = typeDef.fields.filter(key => !geometryFields.includes(key) && !badgeFields.includes(key));
+    // 热键字段只在 PC UI 页签、且是该按钮确实有运行时绑定时显示（Android/面板不出现死字段）
+    const typeFields = typeDef.fields.filter(key => {
+      if (geometryFields.includes(key) || badgeFields.includes(key)) return false;
+      if (key === 'hotkey') return this.platform === 'desktop' && PC_HOTKEY_COMPONENT_IDS.has(comp.id);
+      return true;
+    });
     props.innerHTML = `
       <h4>属性</h4>
       <div class="uie-prop-name">${escapeHtml(comp.label || comp.id)} <span style="color:#778;font-size:11px">(${escapeHtml(comp.id)})</span></div>
@@ -2642,6 +2664,10 @@ export class UIEditor {
             ...(typeof c.imageId === 'string' && c.imageId ? { imageId: c.imageId } : {}),
             ...(typeof c.skillId === 'string' && c.skillId ? { skillId: c.skillId } : {}),
             ...(typeof c.action === 'string' && c.action ? { action: c.action } : {}),
+            // PC 功能按钮热键：即使留空也显式写空串（区分「显式无热键」与旧布局未启用热键字段）
+            ...(platform === 'desktop' && PC_HOTKEY_COMPONENT_IDS.has(c.id)
+              ? { hotkey: typeof c.hotkey === 'string' ? c.hotkey.trim() : '' }
+              : (typeof c.hotkey === 'string' && c.hotkey.trim() ? { hotkey: c.hotkey.trim() } : {})),
             ...(Number.isFinite(c.value) ? { value: c.value } : {}),
             ...(Number.isFinite(c.valueMax) ? { valueMax: c.valueMax } : {}),
             ...(typeof c.barColor === 'string' && c.barColor ? { barColor: c.barColor } : {}),

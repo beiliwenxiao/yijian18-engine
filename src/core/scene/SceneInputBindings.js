@@ -4,6 +4,61 @@
  ************************************************************/
 
 import { ARMY_COMMAND_ACTION } from '../input/Xbox360Profile.js';
+import { InputHints } from '../input/InputHints.js';
+
+/**
+ * PC 功能按钮 → 布局 JSON（UILayout.desktop.json）`hotkey` 字段的运行时绑定表。
+ * 组件 id 与 UI 编辑器「PC UI」页签一致：属性栏改热键 → 保存布局 → 运行时按新键注册并同步按钮提示。
+ */
+const LAYOUT_HOTKEY_BINDINGS = [
+  { componentId: 'pc-attack', action: 'attack', hotkeyId: 'layout_hotkey_pc_attack', handler: 'performAttack', cooldown: 250 },
+  { componentId: 'pc-jump', action: 'jump', hotkeyId: 'layout_hotkey_pc_jump', handler: 'performJump', cooldown: 300 },
+  { componentId: 'pc-block', action: 'block', hotkeyId: 'layout_hotkey_pc_block', handler: 'activateBlock', cooldown: 250 },
+  { componentId: 'pc-flight', action: 'flight', hotkeyId: 'layout_hotkey_pc_flight', handler: 'enterFlightAim', cooldown: 300 },
+  { componentId: 'pc-throw', action: 'throw', hotkeyId: 'layout_hotkey_pc_throw', handler: 'enterThrowAim', cooldown: 300 },
+  { componentId: 'pc-dodge', action: 'dodge', hotkeyId: 'perform_dodge', handler: 'performDodge', cooldown: 300 },
+  { componentId: 'pc-bag', action: 'bag', hotkeyId: 'toggle_inventory', handler: 'toggleBackpack', cooldown: 300 },
+  {
+    componentId: 'pc-army', action: 'army', hotkeyId: 'toggle_army_command',
+    handler: 'toggleArmyCommand', cooldown: 300, gate: 'canToggleArmyCommand',
+    // 手柄 LS（armyCommand 虚拟键）与 PC 热键共用同一个开关回调，重注册时保留
+    extraKeys: [ARMY_COMMAND_ACTION]
+  },
+  {
+    componentId: 'pc-settings', action: 'settings', hotkeyId: 'toggle_system_settings',
+    handler: 'toggleSettings', cooldown: 300,
+    // 手柄 Start（settings 虚拟键）同上
+    extraKeys: ['settings']
+  }
+];
+
+/**
+ * 编辑器热键文本 → InputManager 键名（空串表示显式无键盘热键）。
+ * 支持中文常见写法：空格 / Esc / Ctrl / Shift；字母统一小写（InputManager 按键名也为小写）。
+ * @param {string} raw
+ * @returns {string}
+ */
+export function normalizeLayoutHotkey(raw) {
+  // 容忍「F键 / 空格键」这类中文写法
+  const text = String(raw ?? '').trim().replace(/\s*键$/, '').trim();
+  if (!text) return '';
+  if (text === ' ' || text === '空格') return 'space';
+  const key = text.toLowerCase();
+  if (key === 'space' || key === 'spacebar') return 'space';
+  if (key === 'esc' || key === 'escape') return 'escape';
+  if (key === 'ctrl' || key === 'control') return 'ctrl';
+  if (key === 'shift') return 'shift';
+  if (key === 'alt' || key === 'option') return 'alt';
+  if (key === 'tab') return 'tab';
+  if (key === 'enter' || key === 'return') return 'enter';
+  // 鼠标按键不作为键盘热键注册（PC 普攻默认走鼠标左键，按钮提示由 InputHints 提供）
+  if (/^鼠标/.test(text) || key === 'mouseleft' || key === 'mouseright') return '';
+  if (/^[a-z0-9]$/.test(key)) return key;
+  // F1-F12 在 InputManager 里保留大写（如 'F1'）
+  const fn = /^f([1-9]|1[0-2])$/.exec(key);
+  if (fn) return `F${fn[1]}`;
+  return '';
+}
 
 /** 统一注册场景级热键、手柄连接订阅和手柄配置。 */
 export class SceneInputBindings {
@@ -17,6 +72,12 @@ export class SceneInputBindings {
     toggleArmyCommand,
     canToggleArmyCommand,
     performDodge,
+    performAttack,
+    performJump,
+    activateBlock,
+    enterFlightAim,
+    enterThrowAim,
+    setLayoutJumpKey,
     togglePerformance,
     onGamepadConnected,
     onGamepadDisconnected,
@@ -34,6 +95,13 @@ export class SceneInputBindings {
     /** 军团层入口门控（无己方城/营地时返回 false）；缺省放行。 */
     this.canToggleArmyCommand = typeof canToggleArmyCommand === 'function' ? canToggleArmyCommand : () => true;
     this.performDodge = performDodge;
+    this.performAttack = performAttack;
+    this.performJump = performJump;
+    this.activateBlock = activateBlock;
+    this.enterFlightAim = enterFlightAim;
+    this.enterThrowAim = enterThrowAim;
+    /** 布局热键改动跳跃键时回调场景（供跳跃按住蓄力/攀爬跳离读取同一按键）。 */
+    this.setLayoutJumpKey = setLayoutJumpKey;
     this.togglePerformance = togglePerformance;
     this.onGamepadConnected = onGamepadConnected;
     this.onGamepadDisconnected = onGamepadDisconnected;
@@ -47,21 +115,29 @@ export class SceneInputBindings {
     this._registered = true;
 
     const toggleBackpack = () => this.toggleBackpack?.();
-    this.inputManager.registerHotkey('toggle_playerinfo', ['c', 'C'], toggleBackpack, { cooldown: 300 });
+    // 背包：PC 只保留 B（C/V 已移除）；布局 JSON 的 pc-bag.hotkey 可覆盖
     this.inputManager.registerHotkey('toggle_inventory', ['b', 'B'], toggleBackpack, { cooldown: 300 });
-    this.inputManager.registerHotkey('toggle_equipment', ['v', 'V'], toggleBackpack, { cooldown: 300 });
     this.inputManager.registerHotkey(
       'toggle_system_settings', ['escape', 'Escape', 'settings'], () => this.toggleSettings?.(), { cooldown: 300 });
     // 大地图：PC 热键 M（小地图右上角「M」按钮等效入口）
     this.inputManager.registerHotkey(
       'toggle_world_map', ['m', 'M'], () => this.toggleWorldMap?.(), { cooldown: 250 });
-    // 亲卫队操作条开关：PC 热键 F（fight）+ 手柄 LS（armyCommand 动作）；B 已让给闪避
+    // 亲卫队操作条开关：PC 热键 F + 手柄 LS（armyCommand 动作）；无队员时同样可打开（面板空态）
     this.inputManager.registerHotkey(
       'toggle_army_command', ['f', 'F', ARMY_COMMAND_ACTION],
       () => { if (this.canToggleArmyCommand()) this.toggleArmyCommand?.(); }, { cooldown: 300 });
     // 闪避：PC 热键 R，闪向鼠标方向 3 个身位（手柄 B/触屏按钮走各自输入链）
     this.inputManager.registerHotkey(
       'perform_dodge', ['r', 'R'], () => this.performDodge?.(), { cooldown: 300 });
+    // 跳跃/格挡/轻功/投掷默认键：布局 JSON（pc-*.hotkey）可覆盖，applyLayoutHotkeys 重注册
+    this.inputManager.registerHotkey(
+      'layout_hotkey_pc_jump', ['space'], () => this.performJump?.(), { cooldown: 300 });
+    this.inputManager.registerHotkey(
+      'layout_hotkey_pc_block', ['q'], () => this.activateBlock?.(), { cooldown: 250 });
+    this.inputManager.registerHotkey(
+      'layout_hotkey_pc_flight', ['ctrl'], () => this.enterFlightAim?.(), { cooldown: 300 });
+    this.inputManager.registerHotkey(
+      'layout_hotkey_pc_throw', ['shift'], () => this.enterThrowAim?.(), { cooldown: 300 });
     this.inputManager.registerHotkey(
       'toggle_performance', ['p', 'P'], () => this.togglePerformance?.(), { cooldown: 300 });
 
@@ -75,6 +151,52 @@ export class SceneInputBindings {
 
     this.loadGamepadConfig();
     return this;
+  }
+
+  /**
+   * 以 UI 编辑器布局为准重注册 PC 功能按钮热键（ScenePanelLayout.applyUILayout 加载完布局后调用）。
+   *
+   * 语义：
+   * - 组件不存在或没有 hotkey 字段 → 保留代码默认绑定（Android 布局没有 pc-* 条目，天然走默认）；
+   * - hotkey 为空串 → 该按钮显式无键盘热键（解绑默认）；
+   * - hotkey 有值 → 解绑默认并按新键注册，同时把同一文本写进 InputHints（按钮提示/教程文案同步）。
+   * @param {{getHotkey:Function}} loader - UILayoutLoader
+   */
+  applyLayoutHotkeys(loader) {
+    if (!loader || typeof loader.getHotkey !== 'function') return;
+    for (const binding of LAYOUT_HOTKEY_BINDINGS) {
+      const raw = loader.getHotkey(binding.componentId);
+      if (raw === undefined) continue;
+      this.inputManager.unregisterHotkey(binding.hotkeyId);
+      const text = String(raw).trim();
+      const key = normalizeLayoutHotkey(text);
+      if (!key) {
+        // 显式无键盘热键：仅保留手柄虚拟键（army/settings 的重注册路径）
+        if (binding.extraKeys?.length) {
+          this.inputManager.registerHotkey(
+            binding.hotkeyId,
+            binding.extraKeys,
+            () => this._runLayoutHotkeyHandler(binding),
+            { cooldown: binding.cooldown }
+          );
+        }
+        continue;
+      }
+      // 提示文案与真实按键同源：有热键时覆盖 InputHints 的 PC 键名（手柄方案仍按手柄绑定反查）
+      InputHints.merge({ [binding.action]: { pc: { key: text, kind: 'key' } } });
+      if (binding.componentId === 'pc-jump') this.setLayoutJumpKey?.(key);
+      this.inputManager.registerHotkey(
+        binding.hotkeyId,
+        [key, ...(binding.extraKeys || [])],
+        () => this._runLayoutHotkeyHandler(binding),
+        { cooldown: binding.cooldown }
+      );
+    }
+  }
+
+  _runLayoutHotkeyHandler(binding) {
+    if (binding.gate && this[binding.gate]() !== true) return;
+    this[binding.handler]?.();
   }
 
   loadGamepadConfig() {

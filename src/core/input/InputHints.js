@@ -37,6 +37,7 @@ import { PlatformProfile } from '../PlatformProfile.js';
 import {
   PAD_BUTTON_LABELS,
   ATTACK_ACTION,
+  ARMY_COMMAND_ACTION,
   JUMP_ACTION,
   SKILL_RELEASE_ACTION
 } from './Xbox360Profile.js';
@@ -54,12 +55,14 @@ const DEFAULT_ACTIONS = {
   moveTo: { pc: { key: '鼠标右键', kind: 'raw' }, android: '点击地面', padFixed: '左摇杆', padKind: 'raw' },
   aim: { pc: { key: '鼠标', kind: 'raw' }, android: '拖动技能按钮', padFixed: '右摇杆', padKind: 'raw' },
   attack: { pc: { key: '鼠标左键', kind: 'raw' }, android: '攻击按钮', padKey: ATTACK_ACTION },
+  army: { pc: { key: 'F', kind: 'key' }, android: '亲卫队按钮', padKey: ARMY_COMMAND_ACTION },
   pickup: { pc: { key: 'E', kind: 'key' }, android: '交互按钮', padKey: 'e' },
   interact: { pc: { key: 'E', kind: 'key' }, android: '交互按钮', padKey: 'e' },
   bag: { pc: { key: 'B', kind: 'key' }, android: '背包按钮', padKey: 'b' },
   settings: { pc: { key: 'Esc', kind: 'key' }, android: '系统设置按钮', padKey: 'settings', padFallback: 'Start' },
   playerInfo: { pc: { key: 'C', kind: 'key' }, android: '背包按钮', padKey: 'b' },
   block: { pc: { key: 'Q', kind: 'key' }, android: '格挡按钮', padFixed: 'LT', padKind: 'key' },
+  dodge: { pc: { key: 'R', kind: 'key' }, android: '闪避按钮', padFixed: 'B', padKind: 'key' },
   flight: { pc: { key: 'Ctrl', kind: 'key' }, android: '轻功按钮', padKey: SKILL_RELEASE_ACTION, padFallback: '未绑定' },
   jump: { pc: { key: '空格', kind: 'key' }, android: '跳跃按钮', padKey: JUMP_ACTION, padFallback: '未绑定' },
   powerJump: { pc: { key: '技能快捷键', kind: 'raw' }, android: '用力跳技能按钮', padKey: SKILL_RELEASE_ACTION, padFallback: '未绑定' },
