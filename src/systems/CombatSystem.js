@@ -351,7 +351,7 @@ export class CombatSystem {
   }
 
   /**
-   * 激活主动格挡（持续 1 秒，盾牌半球只挡角色面向的正前方——几何见 getBlockGeometry）
+   * 激活主动格挡（持续 1 秒，只挡角色面向的正前方——判定几何见 getBlockGeometry）
    * @returns {boolean} 是否成功激活
    */
   activateBlock() {
@@ -412,9 +412,9 @@ export class CombatSystem {
   }
 
   /**
-   * 解析当前格挡几何（判定与盾牌半球遮罩的唯一数据源）。
+   * 解析当前格挡几何（格挡判定的唯一数据源；表现层不再绘制遮罩）。
    * 锚点 = 玩家物理中心（transform + collision 偏移，与近战扇形同源），
-   * 方向 = 角色 8 向朝向；半球圆心 = 锚点 + 朝向 × offset，半径 = _activeBlock.radius。
+   * 方向 = 角色 8 向朝向；格挡中心 = 锚点 + 朝向 × offset，半径 = _activeBlock.radius。
    * 返回复用对象，调用方读完即用、不要长期持有。
    * @returns {{active:boolean,x:number,y:number,dirX:number,dirY:number,offset:number,radius:number,reachMargin:number,cx:number,cy:number}}
    */
@@ -436,14 +436,14 @@ export class CombatSystem {
     geometry.offset = this._activeBlock.offset;
     geometry.radius = this._activeBlock.radius;
     geometry.reachMargin = this._activeBlock.reachMargin;
-    // 盾牌半球圆心：沿面向前移（这就是「格挡在用户前方的位置」）
+    // 格挡中心：沿面向前移（这就是「格挡在用户前方的位置」）
     geometry.cx = geometry.x + geometry.dirX * geometry.offset;
     geometry.cy = geometry.y + geometry.dirY * geometry.offset;
     return geometry;
   }
 
   /**
-   * 攻击是否落在格挡的盾牌半球内（判定与遮罩同参）。
+   * 攻击是否落在格挡的判定区域内（与 getBlockGeometry 同参）。
    * 距离取双方物理中心（无碰撞体即脚点），与近战命中判定同一投影平面；
    * 额外要求攻击者在角色面向一侧（半球半径略大于前移量，避免背后攻击被误挡）。
    * @param {Entity} attacker
