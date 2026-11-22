@@ -14,7 +14,7 @@
  * PlayerSkeletonStateMapper - 玩家骨骼状态映射器（完整全身骨骼方案）
  *
  * 每帧把实体连续状态映射为骨骼剪辑：
- *   死亡 > 灵魂 > 攀爬(背向) > 跳跃 > 格挡 > 行走(按方向) > 待机(按方向)
+ *   死亡 > 灵魂 > 攀爬(背向) > 跳跃 > 受击 > 格挡 > 坐/躺 > 行走(按方向) > 待机(按方向)
  * 离散动作剪辑（attack/gather/logging/mining/fishing/sleep/stretcher/jump）
  * 由各系统经 sprite.playAnimation → playClip 触发，映射器不抢占；
  * 非循环离散剪辑播完后自动回到连续状态剪辑。
@@ -267,6 +267,7 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
   let lastArmorWrittenSlots = new Set(); // 上轮写了换图覆盖的防具槽位（残留清理用：卸下 slots 声明的装备后隐藏）
   let autoDrawnKey = '';     // 战斗中自动上手的武器（进战斗瞬间主手空 → 背包里挑一把拔出）
   let wasInCombat = false;   // 上一帧是否处于战斗态（用于判定「进战斗瞬间」）
+  let lastHurtAt = 0;        // 上次受击时间戳（_hurtAt 变化时强制重播 hurt，连续挨打不吞帧）
   let lpcHook = null;        // 整帧模式（LPC）映射器：按资产 meta.frameMode 分流
 
   return (skeletonComponent) => {
@@ -280,6 +281,13 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     }
     const sprite = entity.getComponent?.('sprite');
     if (!sprite) return;
+
+    // 坐/躺姿态（场景坐/躺按钮置位 entity._posture）：移动/跳跃即自动起身——
+    // 映射器先于 MovementSystem 执行，下一帧 isWalking 置位后清除，连续状态自然回到行走。
+    if (entity._posture && (entity._jumping === true
+      || (sprite.isWalking === true && sprite.isStopping !== true))) {
+      entity._posture = '';
+    }
 
     // 武器槽位联动：必须先于离散剪辑保持（mapperHold）执行——
     // 采集（logging/gather）/攻击（attack）等离散动作播放期间，斧头也要正确上手/回背
@@ -403,6 +411,14 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     //   单一 jump 剪辑无法同时表达正/侧/背三种身体姿态（侧视膝盖会反关节）。
     //   剪辑播完后停在末帧（骨架组件对非循环剪辑钳制 clipTime），落地后回归行走/待机。
     const rawDirection = sprite?.direction || 'down';
+    // 坐/躺姿态（entity._posture）：硬状态，优先于行走/待机；缺坐/躺剪辑的旧资产自然回退连续状态。
+    const posture = entity._posture === 'sit' || entity._posture === 'lie' ? entity._posture : '';
+    // 受击（CombatSystem 受击结算写 entity._hurtAt 毫秒时间戳）：按 hurt 剪辑实际时长保持，
+    // 移动中也能看到受击动作；剪辑缺失的资产（无 hurt）自然回退连续状态。
+    const hurtClip = resolveActionClip(asset, 'hurt', rawDirection)?.clip || '';
+    const hurtDurationMs = Number(asset.clips.get(hurtClip)?.durationMs) || 300;
+    const hurtActive = Boolean(hurtClip) && Number(entity._hurtAt) > 0
+      && performance.now() - Number(entity._hurtAt) < hurtDurationMs;
     // 格挡（entity._blocking，CombatSystem.activateBlock 置位）：动作×方向解析——
     // 资产有 block_down/side/up 播方向变体，缺格挡剪辑的旧资产自然回退行走/待机（零回归）。
     const blockClip = entity._blocking === true
@@ -415,7 +431,9 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     else if (entity._jumping === true) {
       targetClip = resolveJumpClipName(asset, resolveDirectionKey(rawDirection)) || '';
     }
+    else if (hurtActive) targetClip = hurtClip;
     else if (blockClip) targetClip = blockClip;
+    else if (posture) targetClip = resolveActionClip(asset, posture, rawDirection)?.clip || '';
     // isStopping（松开方向）立即回待机：骨骼模式下 SpriteComponent 帧归零逻辑不跑
     else if (sprite.isWalking === true && sprite.isStopping !== true) {
       targetClip = resolveActionClip(asset, 'walk', rawDirection)?.clip || '';
@@ -427,7 +445,13 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
       if (!targetClip) return;
     }
 
-    if (targetClip !== lastClip) {
+    if (targetClip === hurtClip && hurtActive && Number(entity._hurtAt) !== lastHurtAt) {
+      // 每次受击从头播放：连续挨打时即使 hurt 已是当前剪辑也重播一次（受击反馈不吞帧）
+      lastHurtAt = Number(entity._hurtAt);
+      skeletonComponent.playClip(hurtClip, true);
+      lastClip = hurtClip;
+      mapperHold = '';
+    } else if (targetClip !== lastClip) {
       // 空中改朝向 → 切到对应形态剪辑时按比例保留播放进度（不重播起跳动作）
       const prev = asset.clips.get(lastClip);
       const next = asset.clips.get(targetClip);

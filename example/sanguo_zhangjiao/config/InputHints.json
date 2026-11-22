@@ -121,6 +121,22 @@
       "padKey": "jump",
       "padFallback": "未绑定"
     },
+    "sit": {
+      "pc": {
+        "key": "Z",
+        "kind": "key"
+      },
+      "android": "坐下按钮",
+      "padFallback": "未绑定"
+    },
+    "lie": {
+      "pc": {
+        "key": "X",
+        "kind": "key"
+      },
+      "android": "躺下按钮",
+      "padFallback": "未绑定"
+    },
     "powerJump": {
       "pc": {
         "key": "技能快捷键",

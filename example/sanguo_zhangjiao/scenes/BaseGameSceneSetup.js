@@ -1194,6 +1194,9 @@ export class BaseGameSceneSetup extends Scene {
       // 布局 JSON 热键字段驱动的按钮动作（UI 编辑器「PC UI」属性栏可改键）
       performAttack: () => this.attackByFacing?.(),
       performJump: () => this.enqueueLocomotionInput?.('jump'),
+      // 坐/躺姿态（PC Z/X，按钮与触屏共用 scene 方法）
+      toggleSitPosture: () => this.toggleSitPosture?.(),
+      toggleLiePosture: () => this.toggleLiePosture?.(),
       activateBlock: () => this.activateBlock?.(),
       // 轻功/投掷：与旧帧管线一致——模态 UI（对话/弹窗）接管期间不进入瞄准
       enterFlightAim: () => (this._inputFlow?.isWorldInputBlocked?.() === true

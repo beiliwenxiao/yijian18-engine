@@ -17,6 +17,8 @@ const LAYOUT_HOTKEY_BINDINGS = [
   { componentId: 'pc-flight', action: 'flight', hotkeyId: 'layout_hotkey_pc_flight', handler: 'enterFlightAim', cooldown: 300 },
   { componentId: 'pc-throw', action: 'throw', hotkeyId: 'layout_hotkey_pc_throw', handler: 'enterThrowAim', cooldown: 300 },
   { componentId: 'pc-dodge', action: 'dodge', hotkeyId: 'perform_dodge', handler: 'performDodge', cooldown: 300 },
+  { componentId: 'pc-sit', action: 'sit', hotkeyId: 'layout_hotkey_pc_sit', handler: 'toggleSitPosture', cooldown: 300 },
+  { componentId: 'pc-lie', action: 'lie', hotkeyId: 'layout_hotkey_pc_lie', handler: 'toggleLiePosture', cooldown: 300 },
   { componentId: 'pc-bag', action: 'bag', hotkeyId: 'toggle_inventory', handler: 'toggleBackpack', cooldown: 300 },
   {
     componentId: 'pc-army', action: 'army', hotkeyId: 'toggle_army_command',
@@ -74,6 +76,8 @@ export class SceneInputBindings {
     performDodge,
     performAttack,
     performJump,
+    toggleSitPosture,
+    toggleLiePosture,
     activateBlock,
     enterFlightAim,
     enterThrowAim,
@@ -97,6 +101,9 @@ export class SceneInputBindings {
     this.performDodge = performDodge;
     this.performAttack = performAttack;
     this.performJump = performJump;
+    /** 坐/躺姿态切换（PC Z/X 与布局热键共用；场景未提供时为空操作）。 */
+    this.toggleSitPosture = toggleSitPosture;
+    this.toggleLiePosture = toggleLiePosture;
     this.activateBlock = activateBlock;
     this.enterFlightAim = enterFlightAim;
     this.enterThrowAim = enterThrowAim;
@@ -138,6 +145,11 @@ export class SceneInputBindings {
       'layout_hotkey_pc_flight', ['ctrl'], () => this.enterFlightAim?.(), { cooldown: 300 });
     this.inputManager.registerHotkey(
       'layout_hotkey_pc_throw', ['shift'], () => this.enterThrowAim?.(), { cooldown: 300 });
+    // 坐/躺姿态：PC 默认 Z / X（布局 JSON 的 pc-sit / pc-lie.hotkey 可覆盖）
+    this.inputManager.registerHotkey(
+      'layout_hotkey_pc_sit', ['z'], () => this.toggleSitPosture?.(), { cooldown: 300 });
+    this.inputManager.registerHotkey(
+      'layout_hotkey_pc_lie', ['x'], () => this.toggleLiePosture?.(), { cooldown: 300 });
     this.inputManager.registerHotkey(
       'toggle_performance', ['p', 'P'], () => this.togglePerformance?.(), { cooldown: 300 });
 

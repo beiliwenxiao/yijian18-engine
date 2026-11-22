@@ -370,6 +370,81 @@ const PAINTERS = {
     }
   },
 
+  /** 坐下：侧坐人形（头 + 前倾躯干 + 屈腿 + 地面线） */
+  sit(ctx, s, t, lw) {
+    const C = hex => shade(hex, t);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // 头
+    ctx.beginPath();
+    ctx.arc(-0.12 * s, -0.24 * s, 0.105 * s, 0, Math.PI * 2);
+    ctx.fillStyle = linGrad(ctx, -0.22 * s, -0.34 * s, -0.02 * s, -0.14 * s,
+      [[0, C('#f6d884')], [1, C('#b58a2a')]]);
+    ctx.fill();
+    ctx.strokeStyle = '#3a2a10';
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    // 躯干（前倾）
+    ctx.beginPath();
+    ctx.moveTo(-0.09 * s, -0.11 * s);
+    ctx.lineTo(0.04 * s, 0.14 * s);
+    ctx.strokeStyle = C('#e6c879');
+    ctx.lineWidth = lw * 2.1;
+    ctx.stroke();
+    // 屈腿
+    ctx.beginPath();
+    ctx.moveTo(0.04 * s, 0.14 * s);
+    ctx.lineTo(0.24 * s, 0.12 * s);
+    ctx.lineTo(0.24 * s, 0.30 * s);
+    ctx.strokeStyle = C('#c9a557');
+    ctx.lineWidth = lw * 1.7;
+    ctx.stroke();
+    // 地面线
+    ctx.beginPath();
+    ctx.moveTo(-0.30 * s, 0.32 * s);
+    ctx.lineTo(0.32 * s, 0.32 * s);
+    ctx.strokeStyle = 'rgba(232,217,168,0.55)';
+    ctx.lineWidth = lw * 0.8;
+    ctx.stroke();
+  },
+
+  /** 躺下：横卧人形（头 + 平躺躯干 + 微屈腿 + 地面线） */
+  lie(ctx, s, t, lw) {
+    const C = hex => shade(hex, t);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // 头
+    ctx.beginPath();
+    ctx.arc(-0.24 * s, 0.08 * s, 0.10 * s, 0, Math.PI * 2);
+    ctx.fillStyle = linGrad(ctx, -0.34 * s, -0.02 * s, -0.14 * s, 0.18 * s,
+      [[0, C('#f6d884')], [1, C('#b58a2a')]]);
+    ctx.fill();
+    ctx.strokeStyle = '#3a2a10';
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    // 平躺躯干
+    ctx.beginPath();
+    ctx.moveTo(-0.12 * s, 0.12 * s);
+    ctx.lineTo(0.18 * s, 0.12 * s);
+    ctx.strokeStyle = C('#e6c879');
+    ctx.lineWidth = lw * 2.1;
+    ctx.stroke();
+    // 微屈腿
+    ctx.beginPath();
+    ctx.moveTo(0.18 * s, 0.12 * s);
+    ctx.lineTo(0.28 * s, 0.22 * s);
+    ctx.strokeStyle = C('#c9a557');
+    ctx.lineWidth = lw * 1.7;
+    ctx.stroke();
+    // 地面线
+    ctx.beginPath();
+    ctx.moveTo(-0.34 * s, 0.30 * s);
+    ctx.lineTo(0.34 * s, 0.30 * s);
+    ctx.strokeStyle = 'rgba(232,217,168,0.55)';
+    ctx.lineWidth = lw * 0.8;
+    ctx.stroke();
+  },
+
   /** 轻功：三道气流弧（渐细弧线 + 白色气点） */
   flight(ctx, s, t, lw) {
     const C = hex => shade(hex, t);

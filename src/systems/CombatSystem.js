@@ -1517,6 +1517,13 @@ export class CombatSystem {
         if (sourceTransform?.position) {
           target._lastHurtFrom = { x: sourceTransform.position.x, y: sourceTransform.position.y };
         }
+        // 受击动作（hurt）：骨骼实体写 _hurtAt，状态映射器按 hurt 剪辑时长优先播放
+        // （移动中也不会被 walk 覆盖）；坐/躺被打断自动起身。序列帧实体直接播 hurt/hit。
+        if (!isDead) {
+          target._hurtAt = this.now();
+          target._posture = '';
+          this._playHurtAnimation(target);
+        }
         if (this.onDamageCallback) {
           try { this.onDamageCallback(damageEvent); }
           catch (error) { console.warn('CombatSystem: 受伤回调执行失败', error); }
@@ -1799,6 +1806,28 @@ export class CombatSystem {
         sprite.flash = false;
       }
     }, 200);
+  }
+
+  /**
+   * 播放受击动作（hurt）。
+   * 骨骼实体：由 PlayerSkeletonStateMapper / LPC 映射器读 entity._hurtAt 优先播 hurt 剪辑，
+   *   本方法不直接 playClip（避免与状态映射器的连续状态打架）。
+   * 序列帧实体：标准动作表有 hurt（旧表回退 hit）时直接播放，短暂后回归行走/待机。
+   * @param {Entity} target - 受击实体
+   */
+  _playHurtAnimation(target) {
+    const sprite = target.getComponent?.('sprite');
+    if (!sprite || sprite.isSkeleton === true) return;
+    const animations = sprite.animations;
+    if (!animations || typeof animations.has !== 'function') return;
+    const name = animations.has('hurt') ? 'hurt' : animations.has('hit') ? 'hit' : '';
+    if (!name) return;
+    sprite.playAnimation(name, true);
+    setTimeoutFn(() => {
+      if (sprite.currentAnimation === name) {
+        sprite.playAnimation(sprite.isWalking === true ? 'walk' : 'idle');
+      }
+    }, 220);
   }
 
   /**

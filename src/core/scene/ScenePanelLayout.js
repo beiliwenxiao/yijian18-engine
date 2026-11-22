@@ -392,6 +392,17 @@ export class ScenePanelLayout {
         icon: 'dodge', label: '闪避', hintAction: 'dodge',
         onClick: () => { scene.dodgeByPointer?.(); }
       });
+      // 坐下 / 躺下姿态：再次点击同一按钮起身（PC 热键 Z / X，布局 JSON 可改）
+      scene.sitButton = new IconButton({
+        x: 1058, y: 640, width: 50, height: 50,
+        icon: 'sit', label: '坐下', hintAction: 'sit',
+        onClick: () => { scene.toggleSitPosture?.(); }
+      });
+      scene.lieButton = new IconButton({
+        x: 1114, y: 640, width: 50, height: 50,
+        icon: 'lie', label: '躺下', hintAction: 'lie',
+        onClick: () => { scene.toggleLiePosture?.(); }
+      });
     }
 
     // 左下角系统文字提示（拾取/装备等）：底锚贴底部控制栏（栏顶 = logicalHeight - 100）上方
@@ -456,6 +467,8 @@ export class ScenePanelLayout {
     if (scene.blockButton) scene.uiClickHandler.registerElement(scene.blockButton);
     if (scene.attackButton) scene.uiClickHandler.registerElement(scene.attackButton);
     if (scene.dodgeButton) scene.uiClickHandler.registerElement(scene.dodgeButton);
+    if (scene.sitButton) scene.uiClickHandler.registerElement(scene.sitButton);
+    if (scene.lieButton) scene.uiClickHandler.registerElement(scene.lieButton);
     const interactionChoiceView = scene.interactionChoiceView;
     scene.resourceScope?.track(() => {
       interactionChoiceView.close();
@@ -771,7 +784,9 @@ export class ScenePanelLayout {
       'pc-throw': scene.throwButton,
       'pc-bag': scene.bagButton,
       'pc-army': scene.armyButton,
-      'pc-settings': scene.settingsButton
+      'pc-settings': scene.settingsButton,
+      'pc-sit': scene.sitButton,
+      'pc-lie': scene.lieButton
     };
     for (const [componentId, button] of Object.entries(canvasButtons)) {
       if (!button) continue;
@@ -906,7 +921,9 @@ export class ScenePanelLayout {
       'pc-throw': scene.throwButton,
       'pc-bag': scene.bagButton,
       'pc-army': scene.armyButton,
-      'pc-settings': scene.settingsButton
+      'pc-settings': scene.settingsButton,
+      'pc-sit': scene.sitButton,
+      'pc-lie': scene.lieButton
     };
   }
 

@@ -11,6 +11,7 @@
  ************************************************************/
 
 import { BaseGameSceneBehaviors } from './BaseGameSceneBehaviors.js';
+import { resolveActionClip } from '../../../src/animation/AnimationActionResolver.js';
 
 /**
  * 通用场景玩法兼容钩子。
@@ -118,6 +119,59 @@ export class BaseGameSceneGameplayHooks extends BaseGameSceneBehaviors {
   /** 播放玩家骨骼/精灵动画（骨骼实体转发 playClip，普通实体走帧动画）。 */
   _playPlayerAnimation(name) {
     this.playerEntity?.getComponent?.('sprite')?.playAnimation?.(name);
+  }
+
+  /** 坐/躺姿态开关：PC Z/X、HUD 按钮与 Android 触屏按钮共用入口（再按一次起身）。 */
+  toggleSitPosture() {
+    return this.togglePlayerPosture('sit');
+  }
+
+  toggleLiePosture() {
+    return this.togglePlayerPosture('lie');
+  }
+
+  /**
+   * 切换玩家坐/躺姿态。
+   * 姿态由 PlayerSkeletonStateMapper / LPC mapper 映射为 sit/lie 剪辑；
+   * 整帧资产缺少坐/躺帧表时自然回退站立（不出现冻结帧）。
+   * @param {'sit'|'lie'} posture
+   * @returns {boolean} 是否接受切换
+   */
+  togglePlayerPosture(posture) {
+    if (posture !== 'sit' && posture !== 'lie') return false;
+    if (this.isPlayerActionLocked()) return false;
+    const player = this.playerEntity;
+    if (!player || player.isDead === true || player.isDying === true) return false;
+    if (player._posture === posture) {
+      this.standUpFromPosture(player);
+      return true;
+    }
+    player._posture = posture;
+    return true;
+  }
+
+  /** 起身：播放 stand_from_sit / stand_from_lie 过渡，随后回归行走/待机。 */
+  standUpFromPosture(player = this.playerEntity) {
+    if (!player) return false;
+    const posture = player._posture;
+    if (posture !== 'sit' && posture !== 'lie') return false;
+    player._posture = '';
+    const sprite = player.getComponent?.('sprite');
+    // 目标剪辑按资产方向变体解析（stand_from_sit_down 等）；只有裸名的旧资产回退裸名
+    const asset = player.getComponent?.('skeleton')?.skeletonAsset || null;
+    const action = posture === 'lie' ? 'stand_from_lie' : 'stand_from_sit';
+    const clip = resolveActionClip(asset, action, sprite?.direction || 'down')?.clip || action;
+    sprite?.playAnimation?.(clip);
+    // 整帧（LPC）映射器不自动收尾离散剪辑：在过渡结束前回归行走/待机；
+    // 骨骼映射器已按剪辑播完自动回归，这里提前 30ms 收尾（避免映射器把同一过渡剪辑再播一遍）。
+    const clipDuration = Number(asset?.clips?.get?.(clip)?.durationMs) || (posture === 'lie' ? 640 : 480);
+    const duration = Math.max(120, clipDuration - 30);
+    this.resourceScope?.setTimeout?.(() => {
+      if (sprite?.currentAnimation === clip) {
+        sprite.playAnimation(sprite.isWalking === true ? 'walk' : 'idle');
+      }
+    }, duration);
+    return true;
   }
 
   harvestByFacing({ silent = false } = {}) {

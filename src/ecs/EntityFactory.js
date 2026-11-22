@@ -534,7 +534,12 @@ export class EntityFactory {
       loop: false
     });
     
-    // 受击动画
+    // 受击动画（hurt 为标准名；hit 为旧名兼容，同一帧）
+    sprite.addAnimation('hurt', {
+      frames: [10],
+      frameRate: 10,
+      loop: false
+    });
     sprite.addAnimation('hit', {
       frames: [10],
       frameRate: 10,

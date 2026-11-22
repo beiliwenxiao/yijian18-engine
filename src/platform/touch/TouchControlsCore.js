@@ -118,6 +118,12 @@ function setupTouchControls() {
                 ? currentScene.canOpenArmyCommand()
                 : sceneHasPlayerStronghold(currentScene);
             if (armyAllowed) currentScene.toggleArmyCommandHud?.();
+        } else if (btn.dataset.action === 'sit') {
+            // 坐下/起身姿态：与 PC Z 键、HUD 按钮共用场景入口。
+            currentScene.toggleSitPosture?.();
+        } else if (btn.dataset.action === 'lie') {
+            // 躺下/起身姿态：与 PC X 键、HUD 按钮共用场景入口。
+            currentScene.toggleLiePosture?.();
         } else if (btn.dataset.action === 'settings') {
             currentScene.openSystemMenu?.();
         } else if (btn.dataset.action === 'char') {
@@ -271,7 +277,9 @@ async function applyUILayoutToDom() {
         'hb-army': 'hb-army',
         'hb-settings': 'hb-settings',
         'hb-skill6': 'hb-skill6',
-        'hb-skill7': 'hb-skill7'
+        'hb-skill7': 'hb-skill7',
+        'hb-sit': 'hb-sit',
+        'hb-lie': 'hb-lie'
     };
 
     const componentsById = new Map(layout.components

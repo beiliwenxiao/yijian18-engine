@@ -297,6 +297,36 @@
       "hPct": 0.05556
     },
     {
+      "id": "pc-sit",
+      "label": "坐下",
+      "kind": "button",
+      "anchor": "topleft",
+      "x": 367,
+      "y": 608,
+      "width": 40,
+      "height": 40,
+      "hotkey": "Z",
+      "xPct": 0.28672,
+      "yPct": 0.84444,
+      "wPct": 0.03125,
+      "hPct": 0.05556
+    },
+    {
+      "id": "pc-lie",
+      "label": "躺下",
+      "kind": "button",
+      "anchor": "topleft",
+      "x": 367,
+      "y": 659,
+      "width": 40,
+      "height": 40,
+      "hotkey": "X",
+      "xPct": 0.28672,
+      "yPct": 0.91528,
+      "wPct": 0.03125,
+      "hPct": 0.05556
+    },
+    {
       "id": "pc-bag",
       "label": "背包",
       "kind": "button",

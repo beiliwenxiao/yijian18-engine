@@ -397,12 +397,14 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
           flightButton: this.flightButton,
           throwButton: this.throwButton,
           blockButton: this.blockButton,
+          dodgeButton: this.dodgeButton,
           updatePanelHover: () => this.updatePanelHover()
         }),
         getSystems: () => ({
           flight: this.flightSystem,
           weaponRenderer: this.weaponRenderer,
           combat: this.combatSystem,
+          dodge: this.dodgeSystem,
           dialogue: this.dialogueSystem
         }),
         getWorld: () => ({

@@ -361,6 +361,34 @@
       "hPct": 0.09333
     },
     {
+      "id": "hb-sit",
+      "label": "坐下",
+      "kind": "button",
+      "anchor": "topleft",
+      "x": 571,
+      "y": 531,
+      "width": 56,
+      "height": 56,
+      "xPct": 0.44609,
+      "yPct": 0.885,
+      "wPct": 0.04375,
+      "hPct": 0.09333
+    },
+    {
+      "id": "hb-lie",
+      "label": "躺下",
+      "kind": "button",
+      "anchor": "topleft",
+      "x": 640,
+      "y": 531,
+      "width": 56,
+      "height": 56,
+      "xPct": 0.5,
+      "yPct": 0.885,
+      "wPct": 0.04375,
+      "hPct": 0.09333
+    },
+    {
       "id": "dialogue-narration",
       "label": "旁白对话",
       "kind": "panel",

@@ -65,6 +65,8 @@ const DEFAULT_ACTIONS = {
   dodge: { pc: { key: 'R', kind: 'key' }, android: '闪避按钮', padFixed: 'B', padKind: 'key' },
   flight: { pc: { key: 'Ctrl', kind: 'key' }, android: '轻功按钮', padKey: SKILL_RELEASE_ACTION, padFallback: '未绑定' },
   jump: { pc: { key: '空格', kind: 'key' }, android: '跳跃按钮', padKey: JUMP_ACTION, padFallback: '未绑定' },
+  sit: { pc: { key: 'Z', kind: 'key' }, android: '坐下按钮', padFallback: '未绑定' },
+  lie: { pc: { key: 'X', kind: 'key' }, android: '躺下按钮', padFallback: '未绑定' },
   powerJump: { pc: { key: '技能快捷键', kind: 'raw' }, android: '用力跳技能按钮', padKey: SKILL_RELEASE_ACTION, padFallback: '未绑定' },
   climb: { pc: { key: '空格（靠近攀爬面）', kind: 'key' }, android: '靠近攀爬面后点击跳跃按钮', padKey: JUMP_ACTION, padFallback: '未绑定' },
   throw: { pc: { key: 'Shift', kind: 'key' }, android: '投掷按钮', padKey: SKILL_RELEASE_ACTION, padFallback: '未绑定' },

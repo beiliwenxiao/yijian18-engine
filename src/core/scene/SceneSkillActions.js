@@ -314,7 +314,8 @@ export class SceneSkillActions {
   isMouseOverBottomUI(sx, sy) {
     const scene = this.scene;
     const buttons = [scene.attackButton, scene.blockButton, scene.jumpButton, scene.flightButton,
-      scene.throwButton, scene.bagButton, scene.settingsButton, scene.armyButton, scene.dodgeButton];
+      scene.throwButton, scene.bagButton, scene.settingsButton, scene.armyButton, scene.dodgeButton,
+      scene.sitButton, scene.lieButton];
     for (const button of buttons) {
       if (button?.visible !== false && button?.containsPoint?.(sx, sy)) return true;
     }
