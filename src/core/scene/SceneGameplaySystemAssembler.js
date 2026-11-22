@@ -121,6 +121,20 @@ export function createProductionSnapshotProvider(productionSystem, { resolveInve
   };
 }
 
+/**
+ * 玩家起身过渡中（坐/躺 → 站立）：短暂抑制移动输入，
+ * 保证状态映射器把 stand_from_sit / stand_from_lie 系列剪辑完整播完。
+ * @param {Object} entity
+ * @returns {boolean}
+ */
+function isPlayerStandingUp(entity) {
+  const from = entity?._postureStandFrom;
+  if (from !== 'sit' && from !== 'lie') return false;
+  const startedAt = Number(entity._postureStandStartedAt) || 0;
+  const durationMs = Number(entity._postureStandDurationMs) || 0;
+  return durationMs > 0 && performance.now() - startedAt < durationMs;
+}
+
 export class SceneGameplaySystemAssembler {
   constructor(scene, config = {}) {
     this.scene = scene;
@@ -275,9 +289,10 @@ export class SceneGameplaySystemAssembler {
       pathfindingCellSize: 32,
       isMovementLocked: entity => scene.locomotionSystem?.isBusy?.(entity) === true,
       // 剧情倒地状态（S02 军团救援，scene.isPlayerDowned）下移动输入被抑制；
+      // 坐/躺起身过渡期间同样抑制（stand_from_* 过渡完整播放后才恢复行动）；
       // 跳跃中不抑制（移动输入=空中操舵，见 AirAimController T4）。
       isMoveInputSuppressed: entity => entity === scene.playerEntity
-        && scene.isPlayerDowned?.() === true,
+        && (scene.isPlayerDowned?.() === true || isPlayerStandingUp(entity)),
       // 战斗状态不进行移动碰撞停顿/阻挡自动停止，保证战斗手感；战斗结束后恢复。
       combatLock: () => scene.combatSystem?.isInCombat?.() === true
     });

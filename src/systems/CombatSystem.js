@@ -1522,6 +1522,7 @@ export class CombatSystem {
         if (!isDead) {
           target._hurtAt = this.now();
           target._posture = '';
+          target._postureStandFrom = '';
           this._playHurtAnimation(target);
         }
         if (this.onDamageCallback) {

@@ -81,14 +81,12 @@ export function createPlayerLpcFrameMapper(entity) {
     const rawDirection = sprite.direction || 'down';
 
     // 坐/躺姿态（场景坐/躺按钮置位 entity._posture）：移动/跳跃即自动起身（与部件模式同语义）。
-    if (entity?._posture && (entity._jumping === true
-      || (sprite.isWalking === true && sprite.isStopping !== true))) {
-      entity._posture = '';
-    }
+    // 跳跃起身直接由跳跃剪辑接管（清除未完成的起身过渡），移动起身走 stand_from_* 过渡。
+    if (entity?._jumping === true) entity._postureStandFrom = '';
 
     // 动作：离散剪辑优先（外部 playClip 触发），否则按连续状态选待机/行走/攀爬/跳跃/格挡/坐躺剪辑。
     // 攀爬（entity._climbing，ClimbSystem 置位）：硬状态，覆盖连续剪辑——
-    //   优先级与部件模式 mapper 一致（攀爬 > 跳跃 > 受击 > 格挡 > 坐/躺 > 行走 > 待机）；
+    //   优先级与部件模式 mapper 一致（攀爬 > 跳跃 > 受击 > 起身 > 格挡 > 坐/躺 > 行走 > 待机）；
     //   climb_back 用整帧资产的 8 向攀爬帧表，攀爬结束后从 climb_back 回归行走/待机。
     // 跳跃（entity._jumping，JumpSystem 置位）：硬状态，覆盖连续剪辑——
     //   整帧资产单一 jump 剪辑（meta.clipFrames.jump.dirs 8 向独立帧表），方向由下方 dirKey 选择；
@@ -105,6 +103,19 @@ export function createPlayerLpcFrameMapper(entity) {
       const resolved = resolveActionClip(asset, name, rawDirection)?.clip;
       return resolved && clipFrames[resolved] ? resolved : '';
     };
+    // 移动自动起身：把坐/躺姿态切成 stand_from_* 过渡（帧表缺失则直接回连续状态）
+    if (entity?._posture && (jumping || walking)) {
+      const posture = entity._posture;
+      entity._posture = '';
+      if (!jumping) {
+        const standClip = resolveFrameClip(`stand_from_${posture}`);
+        if (standClip) {
+          entity._postureStandFrom = posture;
+          entity._postureStandStartedAt = performance.now();
+          entity._postureStandDurationMs = posture === 'lie' ? 640 : 480;
+        }
+      }
+    }
     // 坐/躺姿态与受击（CombatSystem 写 entity._hurtAt）：
     // 缺帧表的整帧资产自然回退连续状态，零回归。
     const posture = entity?._posture === 'sit' || entity?._posture === 'lie' ? entity._posture : '';
@@ -112,10 +123,21 @@ export function createPlayerLpcFrameMapper(entity) {
       ? resolveFrameClip('hurt') : '';
     const postureClip = posture ? resolveFrameClip(posture) : '';
     const blockClip = blocking ? resolveFrameClip('block') : '';
+    // 起身过渡（_postureStandFrom）：stand_from_sit/stand_from_lie 系列播到过渡结束；
+    // 期间场景抑制移动输入，避免 walk 打断。
+    const standFrom = entity?._postureStandFrom === 'sit' || entity?._postureStandFrom === 'lie'
+      ? entity._postureStandFrom
+      : '';
+    const standDurationMs = Number(entity?._postureStandDurationMs) || 0;
+    const standActive = Boolean(standFrom) && standDurationMs > 0
+      && performance.now() - (Number(entity._postureStandStartedAt) || 0) < standDurationMs;
+    if (standFrom && !standActive) entity._postureStandFrom = '';
+    const standClip = standActive ? resolveFrameClip(`stand_from_${standFrom}`) : '';
 
     let desired = '';
     if (climbing || jumping) desired = climbing ? 'climb_back' : 'jump';
     else if (hurtClip) desired = hurtClip;
+    else if (standClip) desired = standClip;
     else if (blockClip) desired = blockClip;
     else if (postureClip) desired = postureClip;
     else {
@@ -123,11 +145,12 @@ export function createPlayerLpcFrameMapper(entity) {
       desired = resolveActionClip(asset, action, rawDirection)?.clip || (action === 'walk' ? 'walk_down' : 'idle_down');
     }
 
-    // 连续状态可接管当前剪辑：连续剪辑 / 跳跃·攀爬解除 / 本映射器写入的受击·格挡·坐躺剪辑；
+    // 连续状态可接管当前剪辑：连续剪辑 / 跳跃·攀爬解除 / 本映射器写入的受击·起身·格挡·坐躺剪辑；
     // 外部离散动作（attack/gather 等 playClip 触发）保持不动，由调用系统自行收尾。
     const managed = !clip || CONTINUOUS_CLIPS.has(clip)
       || clip === 'jump' || clip === 'climb_back'
-      || clip === hurtClip || clip === postureClip || /^block(_|$)/.test(clip);
+      || clip === hurtClip || clip === standClip || clip === postureClip
+      || /^block(_|$)/.test(clip) || /^stand_from_/.test(clip);
     if (managed && desired !== clip) {
       clip = desired;
       if (clip !== skeletonComponent.currentClip) skeletonComponent.playClip?.(clip);
@@ -150,7 +173,7 @@ export function createPlayerLpcFrameMapper(entity) {
     // 覆盖层是持久合并（undefined 不清旧字段）：跳跃写入的 loop:false / keepFrameRatio:true
     // 会残留到后续所有剪辑——非跳跃分支必须显式写回，否则跳过一次后所有动作只播一轮就冻在末帧。
     // 跳跃/受击/坐躺是单次剪辑（播完停末帧）；其中跳跃切帧表按比例保留游标（不重播起跳动作）。
-    const oneShot = clip === 'jump' || clip === hurtClip || clip === postureClip;
+    const oneShot = clip === 'jump' || clip === hurtClip || clip === postureClip || clip === standClip;
     skeletonComponent.setSlotOverride?.('frame', {
       frames,
       fps: entry.fps,

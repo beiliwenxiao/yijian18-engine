@@ -21,6 +21,9 @@
  *   点光源（营火等）对半径内实体按衰减加权混入影子方向；
  *   脚底始终锚定在椭圆近端（长轴焦点附近），椭圆从脚下向光反方向拖出。
  * - 跳跃（position.elevation）时影子留在地面并缩小变淡，高度感免费获得。
+ * - 坐/躺姿态（entity._posture）：贴地椭圆宽度与点光长影宽度随姿态变化——
+ *   坐姿收窄缩短；躺姿横卧拉宽、压扁并缩短长影（站姿不套用系数，零回归）；
+ *   坐下/起身过渡期间按动画进度平滑插值，阴影不会在动作第一帧突然变化。
  * - 覆盖面：所有带可见 sprite 的实体（角色/NPC/敌人/道具/物品/尸体/采集点等）
  *   都有贴地影；尸体、道具等"曾经可以移动的物体"路过点光源同样产生长影
  *   （长影长度按各自 sprite 身高推导）。
@@ -39,6 +42,96 @@
 
 /** 角色（人形）实体类型：影子贴在脚下；其余类型（物品/采集点/尸体等）影子上移 1/3 影高。 */
 const CHARACTER_ENTITY_TYPES = Object.freeze(['player', 'npc', 'enemy']);
+
+/**
+ * 坐/躺姿态的贴地影与点光长影形状系数（entity._posture）。
+ *   radiusX/radiusY：贴地椭圆横/纵半径倍率——坐姿收窄；躺姿横卧拉宽并压扁。
+ *   longWidth/longLength：营火等点光长影的横向宽度/长度倍率——
+ *   坐姿收窄缩短；躺姿身材横向拉长，长影变宽变短。
+ * 站立（无 _posture）不套用任何系数，零回归。
+ */
+const POSTURE_SHADOW_PROFILES = Object.freeze({
+  sit: Object.freeze({ radiusX: 0.82, radiusY: 0.9, longWidth: 0.85, longLength: 0.7 }),
+  lie: Object.freeze({ radiusX: 1.6, radiusY: 0.85, longWidth: 2, longLength: 0.6 })
+});
+
+/** 实体姿态 → 影子形状系数（未知/站立返回 null）。 */
+function resolvePostureShadowProfile(posture) {
+  return posture === 'sit' || posture === 'lie' ? POSTURE_SHADOW_PROFILES[posture] : null;
+}
+
+/** 姿态值归一化：仅认 sit/lie，其余视为站立。 */
+function postureKey(value) {
+  return value === 'sit' || value === 'lie' ? value : '';
+}
+
+/**
+ * 过渡期平滑插值用的共享系数对象（逐实体即时消费，避免每帧分配）。
+ * 姿态进入（站→坐/躺）与起身（坐/躺→站）都按动画进度在两组系数间插值，
+ * 阴影不会在动作第一帧整块突变。
+ */
+const _postureBlendScratch = { radiusX: 1, radiusY: 1, longWidth: 1, longLength: 1 };
+
+function lerpValue(from, to, t) {
+  return from + (to - from) * t;
+}
+
+/**
+ * 两组姿态影子系数按进度 t（0=from，1=to）插值；缺省一侧=站立（系数全 1）。
+ * 结果写入共享 scratch 并返回（调用方立即消费，不得跨实体缓存）。
+ */
+function blendPostureProfiles(fromProfile, toProfile, t) {
+  const k = clamp(Number(t) || 0, 0, 1);
+  _postureBlendScratch.radiusX = lerpValue(fromProfile?.radiusX ?? 1, toProfile?.radiusX ?? 1, k);
+  _postureBlendScratch.radiusY = lerpValue(fromProfile?.radiusY ?? 1, toProfile?.radiusY ?? 1, k);
+  _postureBlendScratch.longWidth = lerpValue(fromProfile?.longWidth ?? 1, toProfile?.longWidth ?? 1, k);
+  _postureBlendScratch.longLength = lerpValue(fromProfile?.longLength ?? 1, toProfile?.longLength ?? 1, k);
+  return _postureBlendScratch;
+}
+
+/**
+ * 实体当前帧的坐/躺影子系数（含过渡进度）：
+ * ① 起身过渡（_postureStandFrom）：从起身开始时的实际形状平滑回到站立；
+ *    坐/躺下尚未播完就起身时，从当时的半程形状接续，不回到全坐/全躺。
+ * ② 坐/躺进入过渡（_posture + _postureFrom/_postureStartedAt/_postureDurationMs）：
+ *    站→坐、坐→躺等切换按目标剪辑时长平滑插值。
+ * ③ 稳定姿态（或脚本直接设置、无过渡时间戳）：直接用该姿态系数。
+ * 无姿态返回 null（站立，零回归）。
+ * @param {Object} entity
+ * @param {number} now - performance.now() 毫秒时钟
+ */
+function resolveEntityPostureShadowProfile(entity, now) {
+  const standFrom = postureKey(entity?._postureStandFrom);
+  if (standFrom) {
+    const standDuration = Number(entity._postureStandDurationMs) || 0;
+    const standStartedAt = Number(entity._postureStandStartedAt) || 0;
+    const standProgress = standDuration > 0 ? clamp((now - standStartedAt) / standDuration, 0, 1) : 1;
+    // 起身开始瞬间的形状：来自坐/躺进入过渡的当时进度（未播完就起身 → 从半程形状接续）
+    let startProfile = POSTURE_SHADOW_PROFILES[standFrom] || null;
+    const enterFrom = postureKey(entity?._postureFrom);
+    const enterDuration = Number(entity?._postureDurationMs) || 0;
+    const enterStartedAt = Number(entity?._postureStartedAt) || 0;
+    if (enterDuration > 0) {
+      const enterAtStand = clamp((standStartedAt - enterStartedAt) / enterDuration, 0, 1);
+      if (enterAtStand < 1) {
+        startProfile = blendPostureProfiles(
+          POSTURE_SHADOW_PROFILES[enterFrom] || null, startProfile, enterAtStand);
+      }
+    }
+    return blendPostureProfiles(startProfile, null, standProgress);
+  }
+  const posture = postureKey(entity?._posture);
+  if (!posture) return null;
+  const target = POSTURE_SHADOW_PROFILES[posture] || null;
+  const enterDuration = Number(entity?._postureDurationMs) || 0;
+  const enterStartedAt = Number(entity?._postureStartedAt) || 0;
+  if (enterDuration > 0) {
+    const progress = clamp((now - enterStartedAt) / enterDuration, 0, 1);
+    // 站姿进入时 _postureFrom 为空 → 从全 1 插值到目标姿态
+    return blendPostureProfiles(POSTURE_SHADOW_PROFILES[postureKey(entity?._postureFrom)] || null, target, progress);
+  }
+  return target;
+}
 
 /** 默认光照：光从左上方照射（影子朝右下偏），中高仰角。 */
 const DEFAULT_LIGHTING = Object.freeze({
@@ -118,15 +211,17 @@ export class ShadowRenderer {
    * @param {number} height 物体渲染身高（px，点光长影的长度基准）
    * @param {number} [elevation] 跳跃高度（px）：影子留在地面并缩小变淡
    * @param {Object} [lighting] 已解析的光照（缺省用内置默认）
+   * @param {'sit'|'lie'|null} [posture] 姿态：坐/躺时贴地影与点光长影按姿态改宽
    * @returns {{x:number, y:number, radiusX:number, radiusY:number, alpha:number,
    *            longShadow:{x:number, y:number, angle:number, length:number, height:number, alpha:number}|null}}
    */
-  computeShadowParams(footX, footY, width, height, elevation = 0, lighting = null) {
+  computeShadowParams(footX, footY, width, height, elevation = 0, lighting = null, posture = null) {
     const light = lighting?.pointLights ? lighting : this.resolveLighting(lighting);
     return this._computeShadowParamsInto(
       footX, footY, width, height, elevation, light,
       { x: 0, y: 0, radiusX: 0, radiusY: 0, alpha: 0, air: 1, longShadow: null },
-      { x: 0, y: 0, angle: 0, length: 0, height: 0, alpha: 0 }
+      { x: 0, y: 0, angle: 0, length: 0, height: 0, alpha: 0 },
+      resolvePostureShadowProfile(posture)
     );
   }
 
@@ -136,7 +231,7 @@ export class ShadowRenderer {
    * 调用方持有一对池化对象跨帧复用。字段语义与 computeShadowParams 完全一致。
    * @private
    */
-  _computeShadowParamsInto(footX, footY, width, height, elevation, light, params, longShadow) {
+  _computeShadowParamsInto(footX, footY, width, height, elevation, light, params, longShadow, postureProfile = null) {
     // 仰角越低，影子水平偏移越长；正头顶（elevation=1）几乎无偏移
     const horizontal = 1 - light.elevation;
     // 影子方向 = 光源来向的反方向
@@ -176,8 +271,12 @@ export class ShadowRenderer {
     const unitX = dx * inv;
     const unitY = dy * inv;
     // 拉伸：光越斜/点光越近影子越长（沿主导轴放大、另一轴收缩的轴对齐近似，免逐实体旋转）
-    const baseRadiusX = Math.max(6, width * 0.42);
-    const baseRadiusY = baseRadiusX * 0.5;
+    // 坐/躺姿态：贴地椭圆按姿态系数改宽（坐姿收窄、躺姿横卧拉宽并压扁）
+    const postureRx = postureProfile?.radiusX ?? 1;
+    const postureRy = postureProfile?.radiusY ?? 1;
+    const baseW = Math.max(6, width * 0.42);
+    const baseRadiusX = baseW * postureRx;
+    const baseRadiusY = baseW * 0.5 * postureRy;
     const stretch = 1 + Math.min(1, m) * 0.8;
     const dominanceX = Math.abs(unitX) / (Math.abs(unitX) + Math.abs(unitY) + 1e-5);
     const radiusX = baseRadiusX * (1 + (stretch - 1) * dominanceX);
@@ -195,19 +294,23 @@ export class ShadowRenderer {
     // 长度按身高拉出（贴火时 ≈ 2.1~2.3 倍身高）。
     let longShadowRef = null;
     if (pointWeight > 0.05 && height > 0 && bestDist > 0) {
-      const lengthB = height * 3.4 * pointWeight * air;
+      // 坐/躺姿态：长影长度按身形高度系数缩短，横向宽度按姿态单独倍率伸缩
+      // （躺姿身材横向拉长 → 长影更宽更短；坐姿收窄缩短）。
+      const postureLongLength = postureProfile?.longLength ?? 1;
+      const postureLongWidth = postureProfile?.longWidth ?? 1;
+      const lengthB = height * 3.4 * pointWeight * air * postureLongLength;
       // 整体向点光源方向平移，但近端（朝光侧）不越过基础影中心 65% 半径：
       // 长影从基础影内部"长出来"，与基础影无缝衔接，不会在人物和基础影之间露出空隙。
       // 平移上限按基础影沿光-人连线方向的椭圆半径 × 0.65 计算。
       const backX = bestDdx / bestDist;
       const backY = bestDdy / bestDist;
       const dirRadius = 1 / Math.sqrt((backX / radiusX) ** 2 + (backY / radiusY) ** 2);
-      const shift = Math.min(height * 0.5, dirRadius * 0.65);
+      const shift = Math.min(height * 0.5 * postureLongLength, dirRadius * 0.65);
       longShadow.x = footX - backX * shift;
       longShadow.y = footY - backY * shift;
       longShadow.angle = Math.atan2(bestDdy, bestDdx);
       longShadow.length = lengthB;
-      longShadow.height = lengthB * 1.2; // 卵形发散高与长度等比锁定（近端窄、远端宽）
+      longShadow.height = lengthB * 1.2 * postureLongWidth; // 卵形发散高按姿态改宽（躺姿变宽，坐姿收窄）
       longShadow.alpha = clamp(light.strength * 0.85 * pointWeight * air, 0.05, 1);
       longShadowRef = longShadow;
     }
@@ -361,6 +464,8 @@ export class ShadowRenderer {
     const longShadow = this._shadowLong;
     const viewBounds = options.viewBounds || null;
     const pad = 160; // 阴影可能外扩的余量
+    // 姿态阴影过渡按帧时钟插值（坐/躺/起身过程中阴影随动作平滑变化）
+    const postureNow = performance.now();
     ctx.save();
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
@@ -383,8 +488,12 @@ export class ShadowRenderer {
       const scale = sprite.scale || 1;
       const width = (sprite.width || 32) * scale;
       const height = (sprite.height || 48) * scale;
+      // 坐/躺姿态：贴地椭圆与点光长影的形状系数（站立为 null，零回归）。
+      // 进入/起身过渡期间按动画进度平滑插值，避免阴影在动作首帧整块突变。
+      const postureProfile = resolveEntityPostureShadowProfile(entity, postureNow);
       this._computeShadowParamsInto(
-        position.x, position.y, width, height, position.elevation || 0, light, params, longShadow
+        position.x, position.y, width, height, position.elevation || 0, light,
+        params, longShadow, postureProfile
       );
       // 可调参数（shadowProfile.radius / scale / liftPx / shiftPx）：
       // radius=贴地影横半径（px，设置后覆盖按精灵尺寸的自动推导，纵半径按椭圆扁率跟随）；
@@ -399,10 +508,11 @@ export class ShadowRenderer {
         // 指定半径：横半径直接替换，纵半径保持原椭圆扁率。
         // 自定义半径覆盖的是"贴地基准尺寸"，跳跃缩小系数（params.air）必须乘回，
         // 否则跳跃时影子尺寸固定不变（只余 alpha 变淡），高度感丢失。
+        // 坐/躺姿态的横向系数同样乘回（角色常配置 radius，姿态改宽不能因自定义半径失效）。
         const air = Number.isFinite(params.air) ? params.air : 1;
         const ratio = params.radiusY / params.radiusX;
-        params.radiusX = customRadius * air;
-        params.radiusY = customRadius * ratio * air;
+        params.radiusX = customRadius * (postureProfile?.radiusX ?? 1) * air;
+        params.radiusY = params.radiusX * ratio;
       }
       if (shadowScale !== 1) {
         params.radiusX *= shadowScale;

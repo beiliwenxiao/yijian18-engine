@@ -14,7 +14,7 @@
  * PlayerSkeletonStateMapper - 玩家骨骼状态映射器（完整全身骨骼方案）
  *
  * 每帧把实体连续状态映射为骨骼剪辑：
- *   死亡 > 灵魂 > 攀爬(背向) > 跳跃 > 受击 > 格挡 > 坐/躺 > 行走(按方向) > 待机(按方向)
+ *   死亡 > 灵魂 > 攀爬(背向) > 跳跃 > 受击 > 起身 > 格挡 > 坐/躺 > 行走(按方向) > 待机(按方向)
  * 离散动作剪辑（attack/gather/logging/mining/fishing/sleep/stretcher/jump）
  * 由各系统经 sprite.playAnimation → playClip 触发，映射器不抢占；
  * 非循环离散剪辑播完后自动回到连续状态剪辑。
@@ -282,11 +282,22 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     const sprite = entity.getComponent?.('sprite');
     if (!sprite) return;
 
-    // 坐/躺姿态（场景坐/躺按钮置位 entity._posture）：移动/跳跃即自动起身——
-    // 映射器先于 MovementSystem 执行，下一帧 isWalking 置位后清除，连续状态自然回到行走。
+    // 坐/躺姿态（场景坐/躺按钮置位 entity._posture）：移动/跳跃即自动起身。
+    // 移动起身走 stand_from_sit/stand_from_lie 过渡（过渡结束才恢复行走/待机，
+    // 期间场景抑制移动输入）；跳跃起身直接由跳跃剪辑接管，不做起身过渡。
+    if (entity._jumping === true) entity._postureStandFrom = '';
     if (entity._posture && (entity._jumping === true
       || (sprite.isWalking === true && sprite.isStopping !== true))) {
+      const posture = entity._posture;
       entity._posture = '';
+      if (entity._jumping !== true) {
+        const action = posture === 'lie' ? 'stand_from_lie' : 'stand_from_sit';
+        const standClip = resolveActionClip(asset, action, sprite.direction || 'down')?.clip || '';
+        entity._postureStandFrom = posture;
+        entity._postureStandStartedAt = performance.now();
+        entity._postureStandDurationMs = Math.max(120,
+          Number(asset.clips.get(standClip)?.durationMs) || (posture === 'lie' ? 640 : 480));
+      }
     }
 
     // 武器槽位联动：必须先于离散剪辑保持（mapperHold）执行——
@@ -419,6 +430,20 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     const hurtDurationMs = Number(asset.clips.get(hurtClip)?.durationMs) || 300;
     const hurtActive = Boolean(hurtClip) && Number(entity._hurtAt) > 0
       && performance.now() - Number(entity._hurtAt) < hurtDurationMs;
+    // 起身过渡（_postureStandFrom：场景按钮/移动自动起身写入）：播放 stand_from_sit/lie
+    // 系列剪辑直到剪辑结束；期间移动输入由场景抑制，避免被 walk 打断成瞬跳站立。
+    const standFrom = entity._postureStandFrom === 'sit' || entity._postureStandFrom === 'lie'
+      ? entity._postureStandFrom
+      : '';
+    const standDurationMs = Number(entity._postureStandDurationMs) || 0;
+    const standElapsedMs = standFrom
+      ? performance.now() - (Number(entity._postureStandStartedAt) || 0)
+      : 0;
+    const standActive = Boolean(standFrom) && standDurationMs > 0 && standElapsedMs < standDurationMs;
+    if (standFrom && !standActive) entity._postureStandFrom = '';
+    const standClip = standActive
+      ? resolveActionClip(asset, `stand_from_${standFrom}`, rawDirection)?.clip || ''
+      : '';
     // 格挡（entity._blocking，CombatSystem.activateBlock 置位）：动作×方向解析——
     // 资产有 block_down/side/up 播方向变体，缺格挡剪辑的旧资产自然回退行走/待机（零回归）。
     const blockClip = entity._blocking === true
@@ -432,6 +457,7 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
       targetClip = resolveJumpClipName(asset, resolveDirectionKey(rawDirection)) || '';
     }
     else if (hurtActive) targetClip = hurtClip;
+    else if (standClip) targetClip = standClip;
     else if (blockClip) targetClip = blockClip;
     else if (posture) targetClip = resolveActionClip(asset, posture, rawDirection)?.clip || '';
     // isStopping（松开方向）立即回待机：骨骼模式下 SpriteComponent 帧归零逻辑不跑
@@ -443,6 +469,22 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     if (!targetClip || !asset.clips.has(targetClip)) {
       targetClip = asset.defaultClip;
       if (!targetClip) return;
+    }
+
+    // 硬状态剪辑对账：外部 playAnimation（walk/idle 等）可能改写实际剪辑，
+    // 受击/起身/坐躺仍有效时把实际剪辑拉回目标（起身按真实流逝时间恢复播放进度）。
+    const stateClip = hurtActive ? hurtClip : (standClip || (posture
+      ? resolveActionClip(asset, posture, rawDirection)?.clip || ''
+      : ''));
+    if (stateClip && targetClip === stateClip && skeletonComponent.currentClip !== stateClip) {
+      skeletonComponent.playClip(stateClip);
+      lastClip = stateClip;
+      mapperHold = '';
+    }
+    if (standClip && targetClip === standClip) {
+      const clipDuration = Number(asset.clips.get(standClip)?.durationMs) || standDurationMs;
+      // 起身动画按真实时间推进：无论中间是否被外部剪辑改写，恢复后进度连续
+      skeletonComponent.clipTime = Math.min(clipDuration, Math.max(0, standElapsedMs));
     }
 
     if (targetClip === hurtClip && hurtActive && Number(entity._hurtAt) !== lastHurtAt) {
