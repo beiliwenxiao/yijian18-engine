@@ -37,20 +37,32 @@
 
 图标来源：<a href="https://ravenmore.itch.io" target="_blank">ravenmore.itch.io</a>
 
+> 上述示例美术资源及示例游戏的音乐资源仅用于功能演示，**不在本仓库的开源范围内**，具体见文末「开源范围声明」。
 
+
+
+## ✨ v0.0.5 更新亮点
+
+- **骨骼动画升级**：动作×方向抽象（动作主键 + 方向次键），支持骨骼剪辑与整帧序列双实现；新增骨骼编辑器，可视化装配、方向覆盖提示与批量方向图导入。
+- **装备上身视觉**：武器手持/背挂/腰挂、防具槽位、装备部件图与一键对位脚本，换装下一帧自动生效。
+- **军团指挥**：亲卫队编组/姿态/语义化右键指令、命令达成倒计时；S02 救援与围剿战全流程。
+- **剧情与任务工作台**：任务、剧情线、教程、对话、状态事务编辑器，策划数据驱动编排。
+- **世界地图**：九宫格流式加载、大地图/中地图、军团与路线标记。
+- **战斗与生活动作**：受击 hurt、格挡姿势、坐下/躺下（Z/X）与起身过渡；坐躺姿势会同步改变贴地椭圆阴影与营火长影宽度。
+- **跨平台**：Canvas 2D / three.js 3D 双渲染后端，PC、手柄与 Android 触屏输入。
 
 ## 🎮 立即开始
 
 ### 快速启动
 
 1. 克隆项目
-当前可用版本是v0.0.2
+当前可用版本是v0.0.5
    ```bash
-   git clone -b v0.0.2 --single-branch --depth 1 https://gitee.com/coderaaa/yijian18-engine.git
+   git clone -b v0.0.5 --single-branch --depth 1 https://gitee.com/coderaaa/yijian18-engine.git
 
    或 
    
-   git clone -b v0.0.2 --single-branch --depth 1 https://github.com/beiliwenxiao/yijian18-engine.git
+   git clone -b v0.0.5 --single-branch --depth 1 https://github.com/beiliwenxiao/yijian18-engine.git
 
    cd yijian18-engine
    ```
@@ -142,6 +154,8 @@ http://localhost:3000/example/sanguo_zhangjiao/index.html?mode=3d
 │   │   ├── PerformanceMonitor.js
 │   │   ├── ObjectPool.js      # 对象池
 │   │   └── ...
+│   ├── animation/             # 骨骼/整帧动画映射与动作×方向解析
+│   ├── platform/              # 平台适配（Android 触屏、微信小游戏）
 │   ├── ecs/                   # ECS 架构
 │   │   ├── Entity.js
 │   │   ├── Component.js
@@ -202,6 +216,11 @@ http://localhost:3000/example/sanguo_zhangjiao/index.html?mode=3d
 │   ├── UIEditor.js            # UI 布局编辑器
 │   ├── TriggerEditor.js       # 事件/触发器编辑器
 │   ├── DialogueGraphEditor.js # 对话图编辑器
+│   ├── QuestEditor.js         # 任务编辑器
+│   ├── SkeletonEditor.js      # 骨骼/动画编辑器
+│   ├── WorldLogicEditor.js    # 剧情线/世界逻辑编辑器
+│   ├── TutorialEditorPanel.js # 教程编辑器
+│   ├── StateTransactionEditor.js # 状态事务编辑器
 │   ├── LibraryEditor.js       # 内容库编辑器
 │   ├── WorldMapEditor.js      # 世界地图编辑器
 │   └── config/                # 编辑器配置
@@ -215,6 +234,7 @@ http://localhost:3000/example/sanguo_zhangjiao/index.html?mode=3d
 │       │   ├── UILayout.desktop.json
 │       │   └── UILayout.mobile.json
 │       ├── game.project.json  # 工程数据源（触发器/对话/任务/库）
+│       ├── project/           # 内容库/任务/对话/触发器/军队定义
 │       ├── data/              # 剧情数据
 │       └── entities/          # 实体定义
 ├── test/                      # 测试文件
@@ -295,23 +315,34 @@ http://localhost:3000/example/sanguo_zhangjiao/index.html?mode=3d
 | 按键 | 功能 |
 |------|------|
 | W/A/S/D 或 方向键 | 移动 |
-| E | 拾取物品 |
-| C | 属性面板 |
-| V | 装备面板 |
-| B | 背包 |
-| N | 进入下一幕 |
-| 空格 | 攻击 |
-| 1-4 | 使用技能 |
+| 空格 | 跳跃（按住大跳 / 滞空再按二段跳） |
+| Z | 坐下 / 起身 |
+| X | 躺下 / 起身 |
+| 鼠标左键 | 攻击 |
+| 鼠标右键 | 移动 / 选择目标 |
+| E | 拾取 / 交互 |
 | Q | 格挡 |
-| Ctrl+左键 | 轻功瞬移 |
-| Shift+左键 | 投掷武器 |
-| ` (反引号) | 切换调试面板 |
+| R | 闪避 |
+| Ctrl | 轻功瞄准 |
+| Shift | 投掷瞄准 |
+| 1 / 2 | 红瓶 / 蓝瓶 |
+| 3-7 | 技能 / 回血 / 打坐 |
+| B | 背包 |
+| F | 亲卫队面板 |
+| M | 大地图 |
+| Esc | 系统设置 |
+| `（反引号） | 切换调试面板 |
 
 ### 鼠标
 
 - 左键点击物品：拾取
 - 左键点击空白：攻击
 - 右键点击：移动到目标位置
+
+### 手柄 / 触屏
+
+- 手柄：左摇杆移动、RT 攻击、RB 技能、LT 格挡、B 投掷、Y 跳跃/长按轻功、LB 技能轮盘、Start 系统菜单、LS 亲卫队。
+- 触屏：左侧虚拟摇杆 + 右侧动作按钮 + 底部快捷栏；HUD 布局可在 UI 编辑器中调整。
 
 ## 🐞 调试面板
 
@@ -335,19 +366,24 @@ http://localhost:3000/example/sanguo_zhangjiao/index.html?mode=3d
 
 ## 🗺️ 编辑器
 
-编辑器位于 `editor/` 目录，通过 `http://localhost:3000/editor/` 访问。
+编辑器位于 `editor/` 目录，通过 `http://localhost:3000/editor/` 访问（先进入游戏列表选择工程）。
 
-### 编辑器 Tab
+### 编辑器页面
 
-| Tab | 功能 |
-|-----|------|
-| 场景编辑器 | 地图绘制：形状/图集/装饰物/逻辑对象，多图层，全选/复制/粘贴 |
-| UI 编辑器 | PC/移动端 UI 布局调整，面板真实预览 |
-| 面板编辑器 | 属性/装备/背包等面板内部部件的可视化编辑 |
-| 事件编辑器 | 触发器配置（条件→动作），支持启用/停用 |
-| 对话编辑器 | 对话节点图（分支/条件/动作） |
-| 内容库 | 职业/技能/天赋定义 |
-| 世界地图 | 大地图网格分配场景，缩略图预览 |
+| 分组 | 页面 | 功能 |
+|------|------|------|
+| 场景世界 | 场景 | 地图绘制、形状/图集/装饰物/逻辑对象、多图层、事件触发器、行为编辑器 |
+| 场景世界 | 大地图 | 大地图网格分配场景、军团/路线/缩略图 |
+| 剧情创作 | 任务 | 任务步骤、目标、奖励与条件编排 |
+| 剧情创作 | 剧情 | 剧情线总览与章节编排 |
+| 剧情创作 | 教程 | 新手引导步骤与提示 |
+| 剧情创作 | 对话 | 对话节点图（分支/条件/动作） |
+| 剧情创作 | 状态事务 | 剧情事实/状态变更的可视化编辑 |
+| 资产系统 | UI | PC / Android UI 布局与按键提示 |
+| 资产系统 | 面板 | 背包/属性/亲卫队等面板内部部件 |
+| 资产系统 | 内容库 | 玩家/NPC/敌人/物品/装备/技能/军队等定义 |
+| 资产系统 | 系统 | 游戏加载页、系统配置 |
+| 资产系统 | 骨骼 | 骨骼装配、动作×方向剪辑、方向覆盖与序列帧 |
 
 ### 面板编辑器（新）
 
@@ -450,6 +486,13 @@ npm test             # 运行单元测试（Vitest）
 
 本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。
 
+### 开源范围声明
+
+- 本仓库以 MIT 许可证开源的内容包括：引擎框架源代码（`src/`）、编辑器源代码（`editor/`）、示例工程的数据与配置（`example/sanguo_zhangjiao/` 下的 JSON、JS 逻辑、配置与脚本）、文档与工具脚本。
+- **示例游戏《三国张角传》的美术资源（图片、骨骼贴图、UI 素材、图标、地图/背景图等）和音乐资源（背景音乐、音效等）不在开源范围内**，版权归闻箫工作室或各自原作者所有，仅随示例用于功能演示，不得直接提取用于商业项目。
+- 示例中使用的第三方素材（见文首「感谢以下图片来源」）遵循其原始发布页的授权条款；商用前请自行联系原作者获取授权或替换为自有资源。
+- 如需将本引擎用于自己的项目，请替换示例中的美术与音乐资源，或自行取得相应授权；引擎代码本身不受此限制。
+
 ### 使用的技术
 
 - HTML5 Canvas / three.js - 游戏渲染
@@ -462,4 +505,5 @@ npm test             # 运行单元测试（Vitest）
 ---
 
 项目状态: 活跃开发中
-当前版本: 0.0.2
+当前版本: 0.0.5
+开源范围: 引擎代码与示例数据；示例游戏的美术资源、音乐资源不在开源范围内
