@@ -11,8 +11,21 @@
  ************************************************************/
 
 import { ShapeRenderer } from '../src/rendering/ShapeRenderer.js';
+import { ZoneFXRenderer } from '../src/rendering/fx/ZoneFXRenderer.js';
+import { SwayFXRenderer } from '../src/rendering/fx/SwayFX.js';
 import { TERRAIN_COMBAT_PRESETS, terrainCombatSummary } from './SceneEditorUI.js';
 import { computeWorldMapCellCropRect } from '../src/core/world/WorldMapBackground.js';
+
+/** fx 预览共用渲染器实例（编辑器画布与游戏共用 ZoneFXPresets，所见即运行时所得） */
+const _zoneFXPreview = new ZoneFXRenderer();
+
+/** 摆动预览共用渲染器实例（与游戏共用 SwayFXPresets）；预览固定微风，所见即运行时幅度比例 */
+const _swayFXPreview = new SwayFXRenderer();
+_swayFXPreview.setWind({ strength: 0.35, dirX: 1 });
+
+/** fx 预览贴图解析器（canvas 实例化时注入，见 SceneEditorCanvas 构造器） */
+let _fxImageResolver = null;
+_zoneFXPreview.setImageResolver((id) => (_fxImageResolver ? _fxImageResolver(id) : null));
 
 /**
  * SceneEditorCanvas - 场景编辑器渲染模块
@@ -24,6 +37,33 @@ export class SceneEditorCanvas {
    */
   constructor(editor) {
     this.editor = editor;
+    // fx 贴图（水面/浪花）懒加载：manifest 条目 → Image → editor.loadedImages；
+    // 未就绪返回 null → 预览降级程序化焦散/虚线（与游戏侧缺图行为一致）
+    _fxImageResolver = (id) => this._ensureFxTextureImage(id);
+  }
+
+  /** fx 贴图懒加载：就绪返回图片；首次加载中/失败返回 null（下帧重试由缓存驱动） */
+  _ensureFxTextureImage(id) {
+    if (!id) return null;
+    const cached = this.editor.loadedImages.get(id);
+    if (cached) return cached;
+    const pending = (this._fxTextureLoads ||= new Map());
+    if (pending.has(id)) return null;
+    if (!this.editor.assets?.getManifestImageEntry) return null;
+    pending.set(id, true);
+    this.editor.assets.getManifestImageEntry(id)
+      .then(({ url }) => new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          this.editor.loadedImages.set(id, img);
+          pending.delete(id);
+          resolve(img);
+        };
+        img.onerror = () => { pending.delete(id); resolve(null); };
+        img.src = url;
+      }))
+      .catch(() => pending.delete(id));
+    return null;
   }
 
   /**
@@ -38,6 +78,8 @@ export class SceneEditorCanvas {
     ctx.save();
     ctx.translate(editor.viewport.offsetX, editor.viewport.offsetY);
     ctx.scale(editor.viewport.scale, editor.viewport.scale);
+    // 摆动预览分段名额按帧重置（M3 SwayFX：整帧一次，与游戏地形队列同节奏）
+    _swayFXPreview.beginFrame();
 
     // 计算场景可见区域（从原点开始）
     const sceneW = editor.sceneData.width;
@@ -106,6 +148,35 @@ export class SceneEditorCanvas {
     ctx.restore();
     this._renderTriggerLinks();
     this._renderSelection();
+    // 场景含 fx shape 时维持受限预览循环（~30fps），驱动水面等逐帧动画
+    this._ensureFxPreviewLoop();
+  }
+
+  /**
+   * fx/摆动实时预览循环：仅当场景存在可见层的 fx shape 或摆动声明时运转
+   * （门控零开销），编辑器主渲染仍由交互触发；循环内整帧重绘走 render()，
+   * 与交互渲染同一路径。
+   */
+  _ensureFxPreviewLoop() {
+    if (this._fxLoopActive) return;
+    if (!this._sceneHasAnimatedFx()) return;
+    this._fxLoopActive = true;
+    const tick = () => {
+      if (!this._fxLoopActive) return;
+      if (!this._sceneHasAnimatedFx()) {
+        this._fxLoopActive = false;
+        return;
+      }
+      this.render();
+      setTimeout(() => { if (this._fxLoopActive) requestAnimationFrame(tick); }, 33);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** 预览循环门控：场景存在可见层的 fx shape（水面等）或摆动声明（树/草） */
+  _sceneHasAnimatedFx() {
+    const layers = this.editor?.sceneData?.layers;
+    return ZoneFXRenderer.sceneHasFX(layers) || SwayFXRenderer.sceneHasSway(layers);
   }
 
   /**
@@ -399,6 +470,26 @@ export class SceneEditorCanvas {
       ? { ...shape, opacity: 0.5 }
       : shape;
     ShapeRenderer.render(ctx, s, this._shapeResolver(), { showLabel });
+    // 区域视觉特效动态预览：画在 shape 静态填充之上（与游戏 renderGround 同一实现）
+    if (s.fx?.preset) {
+      this._stampTrailPreview(s);
+      _zoneFXPreview.renderShape(ctx, s);
+    }
+  }
+
+  /**
+   * 痕迹特效预览喂送（M2 水滩/沙滩）：编辑器没有真实实体，用李萨如轨迹的
+   * 虚拟行走点持续盖印，让策划直接看到涟漪/压痕的形成与消退节奏。
+   * 与游戏共用同一 TrailFXManager 实现；非 trail 预设静默无操作。
+   * @private
+   */
+  _stampTrailPreview(shape) {
+    const bb = ShapeRenderer.getBBox(shape);
+    if (bb.w <= 0 || bb.h <= 0) return;
+    const t = performance.now() / 1000;
+    const x = bb.cx + Math.sin(t * 0.9) * bb.w * 0.32;
+    const y = bb.cy + Math.sin(t * 1.3 + 1.2) * bb.h * 0.32;
+    _zoneFXPreview.stampTrailAt(shape, x, y, '__preview');
   }
 
   /**
@@ -907,6 +998,11 @@ export class SceneEditorCanvas {
   _renderSliceObject(ctx, obj) {
     const source = this._resolveSliceSource(obj);
     if (source?.img) {
+      // 摆动预览（M3 SwayFX）：脚底锚点 = 对象底边中心，与游戏运行时同实现
+      if (obj.sway?.preset) {
+        this._renderSwayObject(ctx, obj, source);
+        return;
+      }
       ctx.drawImage(
         source.img,
         source.sx,
@@ -927,6 +1023,26 @@ export class SceneEditorCanvas {
   }
 
   /**
+   * 摆动预览（M3 SwayFX）：deco/slice 对象按脚底锚点（底边中心）走 SwayFXRenderer，
+   * 与游戏运行时（Scene1Terrain._renderDecoration）共用同一渲染实现——所见即运行时所得。
+   * @private
+   */
+  _renderSwayObject(ctx, obj, source) {
+    _swayFXPreview.render(ctx, {
+      x: obj.x + obj.width / 2,
+      y: obj.y + obj.height,
+      w: obj.width,
+      h: obj.height,
+      key: obj.id || obj.decoKey || obj.sliceKey || obj.name || '',
+      sway: obj.sway,
+      img: source.img, sx: source.sx, sy: source.sy, sw: source.sw, sh: source.sh
+    }, (g) => g.drawImage(
+      source.img, source.sx, source.sy, source.sw, source.sh,
+      -obj.width / 2, -obj.height, obj.width, obj.height
+    ));
+  }
+
+  /**
    * 渲染装饰物对象（type:'deco'）
    * @private
    */
@@ -935,6 +1051,11 @@ export class SceneEditorCanvas {
     const source = this._resolveSliceSource({ decoKey: key });
 
     if (source?.img) {
+      // 摆动预览（M3 SwayFX）：脚底锚点 = 对象底边中心，与游戏运行时同实现
+      if (obj.sway?.preset) {
+        this._renderSwayObject(ctx, obj, source);
+        return;
+      }
       ctx.drawImage(
         source.img,
         source.sx,

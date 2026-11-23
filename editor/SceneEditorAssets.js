@@ -319,6 +319,14 @@ export class SceneEditorAssets {
     return buildManifestImageOptions(await this._ensureAssetManifest(), this._placementProjectPath);
   }
 
+  /** 取单个 Manifest 图片条目与可访问 URL（区域特效贴图等懒加载场景）。 */
+  async getManifestImageEntry(assetId) {
+    const entries = await this._ensureAssetManifest();
+    const entry = entries.get(assetId);
+    if (!entry) return null;
+    return { entry, url: resolveManifestImageUrl(entry, this._placementProjectPath) };
+  }
+
   _createContentDraftId(category) {
     const definitions = this._contentLib?.[category] || [];
     let id;

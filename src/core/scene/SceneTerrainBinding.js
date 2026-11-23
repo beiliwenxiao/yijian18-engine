@@ -157,6 +157,11 @@ export class SceneTerrainBinding {
     const climbSystem = scene.locomotionSystem?.climbSystem;
     if (climbSystem) scene._terrainCollision.setClimbSystem?.(climbSystem);
     scene._terrainCollision.resolveTerrains(terrains, scene.entities);
+    // 痕迹特效（M2 水滩/沙滩）：地形解算后实体位置为本帧定稿，
+    // 喂给带痕迹特效的区域（非 trail 地形为空操作，零成本）
+    for (let index = 0; index < terrains.length; index++) {
+      terrains[index].updateTrailFX?.(scene.entities);
+    }
   }
 
   /**

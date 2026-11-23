@@ -666,6 +666,8 @@ export class EntityFactory {
 
     // 代码渲染样式（无图时用内置绘制）
     if (data.renderStyle) entity.renderStyle = data.renderStyle;
+    // 物体摆动声明（M3 SwayFX）：树/草/灌木等静态摆放物随风轻摆（EntityRenderer2D 消费）
+    if (data.sway) entity.sway = data.sway;
 
     // 精灵（稳定静态图片、序列帧图片或占位；有 renderStyle 也需要 sprite 进入渲染流程）
     const spCfg = data.sprite || {};
@@ -710,6 +712,8 @@ export class EntityFactory {
     );
     sprite.addAnimation('idle', { frames: [0], frameRate: 1, loop: true });
     entity.addComponent(sprite);
+    // 物体摆动声明（M3 SwayFX）：资源节点（树/果丛/草药丛等）随风轻摆（EntityRenderer2D 消费）
+    if (data.sway) entity.sway = data.sway;
     entity.addComponent(new NameComponent(data.name || data.resourceType || '资源节点', {
       color: '#f0dfb0', fontSize: 12, offsetY: -12
     }));

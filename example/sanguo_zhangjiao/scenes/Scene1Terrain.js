@@ -13,11 +13,16 @@
 import { Logger } from '../../../src/core/Logger.js';
 import { ShapeRenderer } from '../../../src/rendering/ShapeRenderer.js';
 import { ShadowRenderer } from '../../../src/rendering/ShadowRenderer.js';
+import { ZoneFXRenderer } from '../../../src/rendering/fx/ZoneFXRenderer.js';
+import { SwayFXRenderer, SwayFXPresets } from '../../../src/rendering/fx/SwayFX.js';
 import { SceneObjectProjector } from '../../../src/core/scene/SceneObjectProjector.js';
 import { AtlasRegistry } from '../../../src/core/scene/AtlasRegistry.js';
 
 /** 树影只跟随全局方向光：点光源不参与（物理简化兼性能边界），复用同一空数组避免逐帧分配。 */
 const TREE_SHADOW_NO_POINT_LIGHTS = Object.freeze([]);
+
+/** 分段弯曲每帧名额上限（M3 SwayFX 设计：限视口最近 15 棵，超额回退整株降级）。 */
+const SWAY_SEGMENT_LIMIT = 15;
 
 /**
  * Scene1Terrain - 第一幕盆地地形系统
@@ -92,6 +97,14 @@ export class Scene1Terrain {
       directionX: -0.6, directionY: -0.8, elevation: 0.45, strength: 0.9,
       pointLights: TREE_SHADOW_NO_POINT_LIGHTS
     };
+    // 物体摆动特效（M3 SwayFX）：树/草随风轻摆；风态由渲染管线每帧经
+    // collectDecorations 第 4 参下发（WeatherSystem.getWindState），编辑器与游戏共用实现
+    this._swayRenderer = new SwayFXRenderer();
+    this._swayWind = null;
+    /** 每帧分段弯曲 allowance：视口内 segment 摆动装饰按距离取最近 15 棵（null=全放行） */
+    this._swaySegmentAllowed = null;
+    this._swaySegmentCandidates = [];
+    this._swaySegmentCandidatePool = [];
 
     // 盆地中心 = 火堆位置
     this.centerX = config.centerX ?? 350;
@@ -223,6 +236,11 @@ export class Scene1Terrain {
 
     // 编辑器中的可渲染 shape（多边形/矩形/圆等，非地形椭圆），用 ShapeRenderer 绘制
     this._editorShapes = [];
+    // 带视觉特效声明的 shape（shape.fx = {preset, params}）：动态渲染层，
+    // 不进静态烘焙缓存（水面等效果是逐帧动画），由 ZoneFXRenderer 按视口渲染
+    this._fxShapes = [];
+    // 区域特效渲染器：注入贴图解析（水面/浪花贴图按 manifest assetId 懒加载）
+    this._zoneFX = new ZoneFXRenderer({ getImage: (id) => this.getLoadedImage(id) });
     this._shapeImages = new Map();  // shape 图片填充的图片缓存（key=imageSrc）
     // 普通 image 固定在地面层；显式 depthSort 的 image 与实体共用 Y-sort 队列。
     this._editorBackgroundImages = [];
@@ -380,7 +398,11 @@ export class Scene1Terrain {
             key,
             w, h,
             scale: w / sprite.sw,
-            ...(source ? { source } : {})
+            ...(source ? { source } : {}),
+            // 摆动声明（M3 SwayFX）：随对象透传；相位键用对象 id（缺省回退 key+坐标）
+            ...(obj.sway?.preset
+              ? { sway: obj.sway, phaseKey: obj.id || `${key}:${obj.x}:${obj.y}` }
+              : {})
           });
         }
       }
@@ -403,11 +425,14 @@ export class Scene1Terrain {
     this._editorBackgroundImages = [];
     this._depthSortedImages = [];
     this._bgImageCache = null;
+    // 摆动声明改变装饰物的烘焙归属（有 sway 的装饰物退出烘焙缓存改走动态队列），同步失效
+    this._groundDecoCache = null;
     this._collisionShapes = [];
     this._walkableShapes = [];  // walkable 可落脚区域：内部即使有碰撞区也不阻塞
     this._jumpBlockShapes = []; // jumpBlock 可阻挡跳跃：滞空碰到直接撞墙弹回
     this._climbableShapes = []; // climbable 可攀爬区域：跳入受控攀爬、跳跃随时脱离
     this._editorShapes = [];
+    this._fxShapes = [];  // 带视觉特效声明的 shape（与 collide/walkable 可同用，互不影响）
     this._atlasRegistry.setSources(this._sharedAtlases, scene.atlases || []);
     let foundEllipse = false;
     if (Array.isArray(scene.layers)) {
@@ -417,6 +442,10 @@ export class Scene1Terrain {
         for (const obj of layer.objects) {
           if (!obj) continue;
           const projectedObj = this._sceneObjectProjector.project(obj, this.worldOffset);
+          // 视觉特效 shape（shape.fx）：收集进动态渲染层；可与 collide/walkable 同用
+          if (obj.type === 'shape' && obj.fx?.preset) {
+            this._fxShapes.push(projectedObj);
+          }
           // walkable 优先于 collide；climbable 与两者互斥，作为独立攀爬目标提供给 ClimbSystem。
           if (obj.type === 'shape' && obj.walkable) {
             this._walkableShapes.push(projectedObj);
@@ -467,8 +496,9 @@ export class Scene1Terrain {
             this._ellipseLayerCache = null;    // 椭圆数据变了，离屏层失效
             this._combinedGroundCache = null;  // 重建合并缓存
             Logger.log('Scene1Terrain: 应用编辑器椭圆', { cx, cy, rx, ry, fillMode: this._terrainEllipse.fillMode });
-          } else if (obj.type === 'shape') {
+          } else if (obj.type === 'shape' && !obj.fx) {
             // 其它 shape 使用与碰撞相同的世界投影结果。
+            // 带 fx 的 shape 不进静态烘焙集合：它是逐帧动画，走 _fxShapes 动态层
             this._editorShapes.push(projectedObj);
           } else if (obj.type === 'image' && obj.imageId) {
             // 运行时图片只认 Manifest 的稳定 ID；场景本地 src 仅为未迁移编辑器数据的兼容后备。
@@ -1189,7 +1219,10 @@ export class Scene1Terrain {
     this._staticCacheRevision++;
   }
 
-  collectDecorations(renderQueue, ctx, viewBounds = null) {
+  collectDecorations(renderQueue, ctx, viewBounds = null, windState = null) {
+    // 摆动风态（M3 SwayFX）：管线每帧下发 WeatherSystem.getWindState；分段名额同步重置
+    this._swayRenderer.setWind(windState);
+    this._swayRenderer.beginFrame();
     // 装饰物、图集切片、深度图片和 ground cache 都是静态数据。仅在引用变化或 Canvas
     // 上下文变化时重建队列项，正常帧只追加已缓存对象，避免创建闭包和包装对象。
     if (this._decorationQueueContext !== ctx ||
@@ -1216,7 +1249,8 @@ export class Scene1Terrain {
       for (const deco of this.decorations) {
         if (deco.belowEntities) continue;
         const sprite = deco.source || this.decoSprites[deco.key];
-        if (!sprite || !sprite.collide) continue;
+        // 入队条件：碰撞装饰（Y-sort 遮挡）或带摆动声明的装饰（M3，需逐帧动态绘制）
+        if (!sprite || (!sprite.collide && !deco.sway)) continue;
         const size = this._decoRenderSize(deco, sprite);
         this._decorationQueueEntries.push({
           type: 'scene1_deco',
@@ -1226,6 +1260,8 @@ export class Scene1Terrain {
           right: deco.x + size.w / 2,
           top: deco.y - size.h,
           bottom: deco.y,
+          // 摆动装饰记录引用：每帧分段弯曲名额分配（最近 15 棵）按此识别
+          ...(deco.sway?.preset ? { swayDeco: deco } : {}),
           render: () => this._renderDecoration(ctx, deco)
         });
       }
@@ -1251,6 +1287,9 @@ export class Scene1Terrain {
 
     const entries = this._decorationQueueEntries;
     const padding = 32;
+    // 每帧分段弯曲候选收集（M3 SwayFX）：池化条目零分配，名额分配见 _assignSwaySegmentSlots
+    const pool = this._swaySegmentCandidatePool;
+    let candidateCount = 0;
     for (let i = 0, len = entries.length; i < len; i++) {
       const entry = entries[i];
       // ground cache 没有 bounds，始终保留为一次 drawImage；其余静态对象在入队前裁剪。
@@ -1259,8 +1298,42 @@ export class Scene1Terrain {
            entry.bottom + padding < viewBounds.top || entry.top - padding > viewBounds.bottom)) {
         continue;
       }
+      if (entry.swayDeco
+        && SwayFXPresets.get(entry.swayDeco.sway?.preset)?.mode === 'segment') {
+        let cand = pool[candidateCount];
+        if (!cand) { cand = { deco: null, dist: 0 }; pool[candidateCount] = cand; }
+        cand.deco = entry.swayDeco;
+        candidateCount++;
+      }
       renderQueue.push(entry);
     }
+    const candidates = this._swaySegmentCandidates;
+    candidates.length = candidateCount;
+    for (let i = 0; i < candidateCount; i++) candidates[i] = pool[i];
+    this._assignSwaySegmentSlots(viewBounds);
+  }
+
+  /**
+   * 分段弯曲名额分配（M3 SwayFX）：候选数 ≤ 上限时全部放行（_swaySegmentAllowed=null）；
+   * 超出时按到视口中心距离取最近 SWAY_SEGMENT_LIMIT 棵，其余回退整株降级。
+   * @private
+   */
+  _assignSwaySegmentSlots(viewBounds) {
+    const candidates = this._swaySegmentCandidates;
+    if (candidates.length <= SWAY_SEGMENT_LIMIT) {
+      this._swaySegmentAllowed = null;
+      return;
+    }
+    const cx = viewBounds ? (viewBounds.left + viewBounds.right) / 2 : this.centerX;
+    const cy = viewBounds ? (viewBounds.top + viewBounds.bottom) / 2 : this.centerY;
+    for (let i = 0; i < candidates.length; i++) {
+      const deco = candidates[i].deco;
+      candidates[i].dist = (deco.x - cx) * (deco.x - cx) + (deco.y - cy) * (deco.y - cy);
+    }
+    candidates.sort((a, b) => a.dist - b.dist);
+    const allowed = this._swaySegmentAllowed || (this._swaySegmentAllowed = new Set());
+    allowed.clear();
+    for (let i = 0; i < SWAY_SEGMENT_LIMIT; i++) allowed.add(candidates[i].deco);
   }
   
   /**
@@ -1335,11 +1408,12 @@ export class Scene1Terrain {
     return { canvas, x: offsetX, y: offsetY };
   }
 
-  /** 构建非碰撞地面装饰缓存。 */
+  /** 构建非碰撞地面装饰缓存（有摆动声明的装饰物排除在外——摆不动，改走动态队列）。 */
   _buildGroundDecoCache() {
     if (this._groundDecoCache) return;
     const cache = this._buildDecorationLayerCache((deco, sprite) =>
-      !deco.belowEntities && ((!!sprite && !sprite.collide) || (!!deco.source && !deco.source.collide))
+      !deco.belowEntities && !deco.sway
+      && ((!!sprite && !sprite.collide) || (!!deco.source && !deco.source.collide))
     );
     if (!cache) return;
     this._groundDecoCache = cache.canvas;
@@ -1442,6 +1516,19 @@ export class Scene1Terrain {
     const img = deco.source ? this._getAtlasImage(deco.source.atlasId) : this.images.mountain;
     if (!img) return;
     const { w, h } = this._decoRenderSize(deco, sprite);
+    // 摆动声明（M3 SwayFX）：whole/bone → 整株 skew 包裹；segment → 分段条带
+    // （仅名额内的装饰提供图像源，超额/不在 allowance 内的缺 img 自动降级整株）。
+    // 编辑器与游戏共用同一渲染实现（所见即运行时所得）。
+    if (deco.sway?.preset) {
+      const segmentAllowed = !this._swaySegmentAllowed || this._swaySegmentAllowed.has(deco);
+      this._swayRenderer.render(ctx, {
+        x: deco.x, y: deco.y, w, h,
+        key: deco.phaseKey || deco.key,
+        sway: deco.sway,
+        ...(segmentAllowed ? { img, sx: sprite.sx, sy: sprite.sy, sw: sprite.sw, sh: sprite.sh } : {})
+      }, (g) => g.drawImage(img, sprite.sx, sprite.sy, sprite.sw, sprite.sh, -w / 2, -h, w, h));
+      return;
+    }
     // 锚点：底部中央
     const dx = deco.x - w / 2;
     const dy = deco.y - h;
@@ -1472,8 +1559,9 @@ export class Scene1Terrain {
    * 渲染地形底层（椭圆草地 + 外圈森林深绿环带）
    * 注：草地视觉中心 Y 上移 32 像素（视觉调整，不影响碰撞和实体位置）
    * @param {CanvasRenderingContext2D} ctx 已应用相机变换
+   * @param {{left:number,top:number,right:number,bottom:number}} [viewBounds] 相机世界视野（fx 视口裁剪用）
    */
-  renderGround(ctx) {
+  renderGround(ctx, viewBounds = null) {
     // 大地图派生底色：最底层铺本 chunk 格的拉伸裁剪图（图层显隐由 sceneData.worldMapBase 控制）。
     this._renderWorldMapBase(ctx);
     // 编辑器中删除了地形椭圆：不渲染草地底层，只保留水池、背景图片和 shape
@@ -1488,15 +1576,18 @@ export class Scene1Terrain {
         // 烘焙失败（shape 包围盒超限等）→ 每帧独立补画 shape 层，不触发重建。
         if (this._groundShapesBakeFailed === true) {
           this._renderEditorShapes(ctx);
+          this._renderZoneFX(ctx, viewBounds);
           return;
         }
         // shape 集合变了（投影替换/动态碰撞体）→ 只安排原地重烘焙；旧缓存继续
         // 服务本帧。绝不在这里把缓存置空：那会让后续帧退回直接绘制路径。
         if (!this._areGroundShapesBaked()) this._invalidateGroundBake({ combined: false });
+        this._renderZoneFX(ctx, viewBounds);
         return;
       }
       this._renderEditorBackgroundImages(ctx);
       this._renderEditorShapes(ctx);   // shape 在背景图片之上，可遮挡底层图片
+      this._renderZoneFX(ctx, viewBounds);  // fx 动态层画在静态 shape 之上
       return;
     }
 
@@ -1506,6 +1597,7 @@ export class Scene1Terrain {
       // 烘焙失败（shape 包围盒超限等）→ 每帧独立补画 shape 层，不触发重建循环。
       if (this._groundShapesBakeFailed === true) this._renderEditorShapes(ctx);
       else if (!this._areGroundShapesBaked()) this._invalidateGroundBake({ combined: true });
+      this._renderZoneFX(ctx, viewBounds);
       return;
     }
 
@@ -1522,6 +1614,32 @@ export class Scene1Terrain {
     this._renderEditorBackgroundImages(ctx);
     // shape 在背景图片之上渲染，可遮挡底层图片
     this._renderEditorShapes(ctx);
+    this._renderZoneFX(ctx, viewBounds);
+  }
+
+  /**
+   * 渲染区域视觉特效（shape.fx 声明，如河流/水面）：动态层，画在静态 shape 之上。
+   * @param {CanvasRenderingContext2D} ctx 已应用相机变换
+   * @param {{left:number,top:number,right:number,bottom:number}} [viewBounds] 相机世界视野
+   */
+  _renderZoneFX(ctx, viewBounds) {
+    if (!this._fxShapes || this._fxShapes.length === 0) return;
+    this._zoneFX.renderShapes(ctx, this._fxShapes, viewBounds || null);
+  }
+
+  /**
+   * 痕迹特效逐帧喂送（M2 水滩/沙滩）：实体进入带痕迹特效的区域时盖印涟漪/脚印。
+   * 由地形碰撞帧（SceneTerrainBinding.checkTerrainCollision 尾部）调用——
+   * 此时实体位置已通过本帧移动与地形解算定稿，脚点即 transform.position；
+   * 命中检测/间距门控/衰减全部由 ZoneFXRenderer 的 TrailFXManager 承担，
+   * 非 trail 预设（river/waterStill）静默无操作。
+   * @param {Array} entities - 场景实体数组
+   */
+  updateTrailFX(entities) {
+    if (!this._fxShapes || this._fxShapes.length === 0 || !Array.isArray(entities)) return;
+    for (let i = 0; i < this._fxShapes.length; i++) {
+      this._zoneFX.stampTrailShape(this._fxShapes[i], entities);
+    }
   }
 
   /** 加载大地图底色图（src 由宿主解析为可直接访问的 URL；失败静默，回退无底色）。 */
@@ -1650,6 +1768,7 @@ export class Scene1Terrain {
     if (editorShapes.length === 0 && walkableShapes.length === 0) return null;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const shape of editorShapes.concat(walkableShapes)) {
+      if (shape.fx) continue;  // fx shape 走动态层，不参与烘焙包围盒
       const bb = ShapeRenderer.getBBox(shape);
       if (!Number.isFinite(bb.x) || !Number.isFinite(bb.y)) continue;
       const pad = (Number(shape.strokeWidth) || 0) / 2 + 4;
@@ -1745,9 +1864,11 @@ export class Scene1Terrain {
     // 缓存不可用（shape 总包围盒超限）：回退逐个直接绘制
     const resolver = this._editorShapeResolver();
     for (const shape of editorShapes) {
+      if (shape.fx) continue;  // fx shape 是逐帧动画，不进静态绘制
       ShapeRenderer.render(ctx, shape, resolver);
     }
     for (const shape of walkableShapes) {
+      if (shape.fx) continue;
       ShapeRenderer.render(ctx, shape, resolver);
     }
   }
@@ -1779,7 +1900,7 @@ export class Scene1Terrain {
    * @private
    */
   _buildEditorShapesCache(editorShapes, walkableShapes) {
-    const shapes = editorShapes.concat(walkableShapes);
+    const shapes = editorShapes.concat(walkableShapes).filter(shape => !shape.fx);
     const bounds = this._computeEditorShapesBakeBounds();
     if (!bounds) return false;
     const width = Math.ceil(bounds.maxX - bounds.minX) + 2;

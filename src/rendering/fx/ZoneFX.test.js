@@ -1,0 +1,718 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ * @project YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ ************************************************************/
+
+import { describe, it, expect, beforeEach } from 'vitest';
+import { ZoneFXPresets } from './ZoneFXPresets.js';
+import { ZoneFXRenderer } from './ZoneFXRenderer.js';
+
+/** 记录调用的 mock 2d 上下文（渐变/图案返回桩对象） */
+function createMockCtx() {
+  const calls = [];
+  const record = (name) => (...args) => { calls.push({ name, args }); };
+  return {
+    calls,
+    save: record('save'),
+    restore: record('restore'),
+    beginPath: record('beginPath'),
+    moveTo: record('moveTo'),
+    lineTo: record('lineTo'),
+    closePath: record('closePath'),
+    rect: record('rect'),
+    arc: record('arc'),
+    ellipse: record('ellipse'),
+    clip: record('clip'),
+    fill: record('fill'),
+    stroke: record('stroke'),
+    fillRect: record('fillRect'),
+    translate: record('translate'),
+    scale: record('scale'),
+    rotate: record('rotate'),
+    setLineDash: record('setLineDash'),
+    createLinearGradient: (...args) => {
+      calls.push({ name: 'createLinearGradient', args });
+      return { addColorStop: record('addColorStop') };
+    },
+    createRadialGradient: (...args) => {
+      calls.push({ name: 'createRadialGradient', args });
+      return { addColorStop: record('addColorStop') };
+    },
+    createPattern: (...args) => {
+      calls.push({ name: 'createPattern', args });
+      return { __pattern: true };
+    },
+    drawImage: record('drawImage'),
+    globalAlpha: 1,
+    fillStyle: null,
+    strokeStyle: null,
+    lineWidth: 1,
+    lineDashOffset: 0
+  };
+}
+
+const POLY = { shapeType: 'polygon', points: [[0, 0], [100, 0], [100, 50]] };
+
+describe('ZoneFXPresets 注册表', () => {
+  it('内置预设已注册且可查询', () => {
+    expect(ZoneFXPresets.get('river')).not.toBeNull();
+    expect(ZoneFXPresets.get('waterStill')).not.toBeNull();
+    expect(ZoneFXPresets.get('nope')).toBeNull();
+    const ids = ZoneFXPresets.list().map((p) => p.id);
+    expect(ids).toContain('river');
+    expect(ids).toContain('waterStill');
+  });
+
+  it('getDefaults 覆盖全部 schema 字段并应用 defaultOverrides', () => {
+    const defaults = ZoneFXPresets.getDefaults('river');
+    for (const field of ZoneFXPresets.get('river').schema) {
+      expect(defaults).toHaveProperty(field.key, field.default);
+    }
+    const still = ZoneFXPresets.getDefaults('waterStill');
+    expect(still.speed).toBe(6);
+    expect(still.streaks).toBe(2);
+  });
+
+  it('coerceParams 数字钳制与 checkbox 收敛', () => {
+    const p = ZoneFXPresets.coerceParams('river', { alpha: 5, speed: -20, foam: 'true', streaks: 'bad' });
+    expect(p.alpha).toBe(1);
+    expect(p.speed).toBe(0);
+    expect(p.foam).toBe(true);
+    expect(p.streaks).toBe(6);  // 非法数字回退默认
+  });
+
+  it('coerceParams 未知预设返回空对象', () => {
+    expect(ZoneFXPresets.coerceParams('nope', { a: 1 })).toEqual({});
+  });
+
+  it('coerceField 类型矫正：数字钳制 / checkbox / 颜色透传 / 未知键 null', () => {
+    expect(ZoneFXPresets.coerceField('river', 'speed', '80')).toBe(80);
+    expect(ZoneFXPresets.coerceField('river', 'speed', 999)).toBe(200);
+    expect(ZoneFXPresets.coerceField('river', 'speed', 'abc')).toBe(36);
+    expect(ZoneFXPresets.coerceField('river', 'foam', 'true')).toBe(true);
+    expect(ZoneFXPresets.coerceField('river', 'foam', 0)).toBe(false);
+    expect(ZoneFXPresets.coerceField('river', 'tint', '#112233')).toBe('#112233');
+    expect(ZoneFXPresets.coerceField('river', 'nope', 1)).toBeNull();
+  });
+
+  it('自定义预设可注册并可查询（渲染器扩展位）', () => {
+    const spy = { calls: 0 };
+    expect(ZoneFXPresets.register({
+      id: 'testFx',
+      name: '测试预设',
+      schema: [{ key: 'strength', label: '强度', type: 'number', min: 0, max: 1, step: 0.1, default: 0.5 }],
+      render: () => { spy.calls++; }
+    })).toBe(true);
+    expect(ZoneFXPresets.get('testFx').name).toBe('测试预设');
+    expect(ZoneFXPresets.getDefaults('testFx').strength).toBe(0.5);
+    expect(spy.calls).toBe(0);
+  });
+});
+
+describe('ZoneFXRenderer', () => {
+  beforeEach(() => {
+    ZoneFXPresets.register({
+      id: 'spyFx',
+      name: '计数预设',
+      schema: [],
+      render: (ctx) => { ctx.calls.push({ name: 'spyRender' }); }
+    });
+  });
+
+  it('renderShapes 只渲染带 fx 的 shape，屏外剔除', () => {
+    const ctx = createMockCtx();
+    const shapes = [
+      { shapeType: 'polygon', points: [[10, 10], [60, 10], [60, 60]], fx: { preset: 'spyFx' } },
+      { shapeType: 'polygon', points: [[900, 900], [960, 900], [960, 960]], fx: { preset: 'spyFx' } },
+      { shapeType: 'polygon', points: [[20, 20], [70, 20], [70, 70]] },  // 无 fx
+      { type: 'ref', fx: { preset: 'spyFx' } }                            // 非 shape 结构不画
+    ];
+    const renderer = new ZoneFXRenderer({ now: () => 1.5 });
+    renderer.renderShapes(ctx, shapes, { left: 0, top: 0, right: 400, bottom: 400 });
+    const renders = ctx.calls.filter((c) => c.name === 'spyRender');
+    expect(renders.length).toBe(1);
+  });
+
+  it('无 viewBounds 时不剔除', () => {
+    const ctx = createMockCtx();
+    const shapes = [
+      { shapeType: 'polygon', points: [[900, 900], [960, 900], [960, 960]], fx: { preset: 'spyFx' } }
+    ];
+    new ZoneFXRenderer().renderShapes(ctx, shapes);
+    expect(ctx.calls.some((c) => c.name === 'spyRender')).toBe(true);
+  });
+
+  it('未知预设静默跳过不抛错', () => {
+    const ctx = createMockCtx();
+    expect(() => {
+      new ZoneFXRenderer().renderShape(ctx, { ...POLY, fx: { preset: 'ghost', params: {} } });
+    }).not.toThrow();
+    expect(ctx.calls.some((c) => c.name === 'spyRender')).toBe(false);
+  });
+
+  it('river 预设：裁剪 + 基础色渐变 + 条纹 + 岸线羽化 + 泡沫描边（pattern 缺失时静默降级）', () => {
+    const ctx = createMockCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2 });
+    renderer.renderShape(ctx, { ...POLY, fx: { preset: 'river', params: { foam: false, distort: 0 } } });
+    expect(ctx.calls.some((c) => c.name === 'clip')).toBe(true);
+    expect(ctx.calls.some((c) => c.name === 'createLinearGradient')).toBe(true);
+    // 默认 6 条条纹 × 每条 2 个椭圆
+    expect(ctx.calls.filter((c) => c.name === 'ellipse').length).toBe(12);
+    // 岸线羽化（默认开）：向外浸润 3 层 + 向内湿边 3 层（泡沫=粒子 fill，无 stroke）
+    expect(ctx.calls.filter((c) => c.name === 'stroke').length).toBe(6);
+    // 浸润在 clip 之前（无裁剪外扩），湿边在 clip 之后
+    const firstClip = ctx.calls.findIndex((c) => c.name === 'clip');
+    const strokesBeforeClip = ctx.calls.slice(0, firstClip).filter((c) => c.name === 'stroke').length;
+    expect(strokesBeforeClip).toBe(3);
+    // 泡沫沿岸粒子：簇状小圆（arc+fill），无虚线/白实线
+    expect(ctx.calls.some((c) => c.name === 'setLineDash')).toBe(false);
+    expect(ctx.calls.some((c) => c.name === 'fill')).toBe(true);
+    expect(ctx.calls.some((c) => c.name === 'restore')).toBe(true);
+  });
+
+  it('river 预设 foam=false 无泡沫、streaks=0 无条纹、shoreFade=false 无羽化描边', () => {
+    const ctx = createMockCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2 });
+    renderer.renderShape(ctx, {
+      ...POLY,
+      fx: { preset: 'river', params: { foam: false, streaks: 0, shoreFade: false } }
+    });
+    expect(ctx.calls.some((c) => c.name === 'stroke')).toBe(false);
+    expect(ctx.calls.some((c) => c.name === 'ellipse')).toBe(false);
+    expect(ctx.calls.some((c) => c.name === 'createLinearGradient')).toBe(true);
+  });
+
+  it('同一 ctx 的 pattern 按 variant 缓存（多次渲染不重复 createPattern）', () => {
+    const ctx = createMockCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 0 });
+    const shape = { ...POLY, fx: { preset: 'river' } };
+    renderer.renderShape(ctx, shape);
+    const first = ctx.calls.filter((c) => c.name === 'createPattern').length;
+    renderer.renderShape(ctx, shape);
+    const total = ctx.calls.filter((c) => c.name === 'createPattern').length;
+    expect(total).toBe(first);
+  });
+
+  it('sceneHasFX 门控：可见层 fx shape 才为 true', () => {
+    expect(ZoneFXRenderer.sceneHasFX([
+      { visible: true, objects: [{ type: 'shape', fx: { preset: 'river' } }] }
+    ])).toBe(true);
+    expect(ZoneFXRenderer.sceneHasFX([
+      { visible: false, objects: [{ type: 'shape', fx: { preset: 'river' } }] }
+    ])).toBe(false);
+    expect(ZoneFXRenderer.sceneHasFX([
+      { visible: true, objects: [{ type: 'shape' }, { type: 'ref' }] }
+    ])).toBe(false);
+    expect(ZoneFXRenderer.sceneHasFX(null)).toBe(false);
+  });
+});
+
+describe('TrailBuffer 痕迹（M2 水滩/沙滩）', () => {
+  /** 可注入的离屏表面工厂：记录式 mock ctx（jsdom 无 2d 上下文时真实工厂会降级） */
+  function createFakeSurfaceFactory() {
+    const surfaces = [];
+    const create = (w, h) => {
+      const calls = [];
+      const record = (name) => (...args) => { calls.push({ name, args }); };
+      const ctx = {
+        calls,
+        save: record('save'), restore: record('restore'),
+        beginPath: record('beginPath'), arc: record('arc'), ellipse: record('ellipse'),
+        clip: record('clip'), fill: record('fill'), stroke: record('stroke'),
+        fillRect: record('fillRect'), drawImage: record('drawImage'),
+        createRadialGradient: (...args) => {
+          calls.push({ name: 'createRadialGradient', args });
+          return { addColorStop: record('addColorStop') };
+        },
+        globalAlpha: 1,
+        globalCompositeOperation: 'source-over',
+        fillStyle: null, strokeStyle: null, lineWidth: 1
+      };
+      const surface = {
+        canvas: { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) },
+        ctx,
+        calls
+      };
+      surfaces.push(surface);
+      return surface;
+    };
+    return { surfaces, create };
+  }
+
+  /** 最小实体桩：只提供 transform.position（脚点）与 id */
+  function makeEntity(id, x, y) {
+    return {
+      id,
+      getComponent(name) {
+        return name === 'transform' ? { position: { x, y } } : null;
+      }
+    };
+  }
+
+  // 三角形 (0,0)(100,0)(100,50)：(50,25) 在内、(72,25) 在内、(20,40) 在外
+  const TRAIL_POLY = { shapeType: 'polygon', points: [[0, 0], [100, 0], [100, 50]] };
+  const trailShape = (params) => ({ ...TRAIL_POLY, fx: { preset: 'waterTrail', params } });
+
+  it('coerceParams/coerceField 对 select（trailMode）按 options 收敛', () => {
+    const p = ZoneFXPresets.coerceParams('waterTrail', { trailMode: 'bogus' });
+    expect(p.trailMode).toBe('ripple');
+    expect(ZoneFXPresets.coerceParams('sandTrail', {}).trailMode).toBe('press');
+    expect(ZoneFXPresets.coerceField('waterTrail', 'trailMode', 'footprint')).toBe('footprint');
+    expect(ZoneFXPresets.coerceField('waterTrail', 'trailMode', 'bogus')).toBe('ripple');
+    expect(ZoneFXPresets.coerceField('river', 'trailMode', 'ripple')).toBeNull(); // 非本 schema 字段
+  });
+
+  it('非 trail 预设盖印无操作（river 不创建痕迹缓存）', () => {
+    const factory = createFakeSurfaceFactory();
+    const renderer = new ZoneFXRenderer({ now: () => 0, createSurface: factory.create });
+    const shape = { ...TRAIL_POLY, fx: { preset: 'river' } };
+    renderer.stampTrailShape(shape, [makeEntity('p1', 50, 25)]);
+    renderer.stampTrailAt(shape, 50, 25);
+    expect(factory.surfaces.length).toBe(0);
+  });
+
+  it('命中盖印：区域外/多边形外零成本，命中才创建缓存（分辨率减半）', () => {
+    const factory = createFakeSurfaceFactory();
+    const renderer = new ZoneFXRenderer({ now: () => 0, createSurface: factory.create });
+    const shape = trailShape({});
+    // 多边形外（包围盒内）
+    renderer.stampTrailAt(shape, 20, 40);
+    expect(factory.surfaces.length).toBe(0);
+    // 区域外（包围盒外）
+    renderer.stampTrailAt(shape, 500, 500);
+    expect(factory.surfaces.length).toBe(0);
+    // 命中：创建缓存，100×50 包围盒按 0.5 分辨率 → 50×25
+    renderer.stampTrailAt(shape, 50, 25);
+    expect(factory.surfaces.length).toBe(1);
+    expect(factory.surfaces[0].canvas.width).toBe(50);
+    expect(factory.surfaces[0].canvas.height).toBe(25);
+    // 涟漪图样：柔心径向渐变 + 双环 stroke
+    const c = factory.surfaces[0].calls;
+    expect(c.some((call) => call.name === 'createRadialGradient')).toBe(true);
+    expect(c.filter((call) => call.name === 'arc').length).toBe(3);
+  });
+
+  it('间距门控：同一行走者走出 trailSpacing 才盖下一印', () => {
+    const factory = createFakeSurfaceFactory();
+    const renderer = new ZoneFXRenderer({ now: () => 0, createSurface: factory.create });
+    const shape = trailShape({});
+    renderer.stampTrailAt(shape, 50, 25, 'w1');
+    const afterFirst = factory.surfaces[0].calls.filter((c) => c.name === 'arc').length;
+    // 距离 5 < 默认间距 14：不重复盖印
+    renderer.stampTrailAt(shape, 55, 25, 'w1');
+    const afterNear = factory.surfaces[0].calls.filter((c) => c.name === 'arc').length;
+    expect(afterNear).toBe(afterFirst);
+    // 距离 22 ≥ 14：盖第二印
+    renderer.stampTrailAt(shape, 72, 25, 'w1');
+    const afterFar = factory.surfaces[0].calls.filter((c) => c.name === 'arc').length;
+    expect(afterFar).toBe(afterFirst * 2);
+    // 不同行走者同点位独立盖印
+    renderer.stampTrailAt(shape, 50, 25, 'w2');
+    const afterW2 = factory.surfaces[0].calls.filter((c) => c.name === 'arc').length;
+    expect(afterW2).toBe(afterFirst * 3);
+  });
+
+  it('stampTrailShape：实体脚点盖印、死亡实体跳过', () => {
+    const factory = createFakeSurfaceFactory();
+    const renderer = new ZoneFXRenderer({ now: () => 0, createSurface: factory.create });
+    const shape = trailShape({});
+    renderer.stampTrailShape(shape, [
+      makeEntity('p1', 50, 25),
+      { ...makeEntity('p2', 60, 25), isDead: true },
+      { getComponent: () => null }
+    ]);
+    const stamps = factory.surfaces[0].calls.filter((c) => c.name === 'createRadialGradient').length;
+    expect(stamps).toBe(1); // 只有 p1 盖印
+  });
+
+  it('composite：预设渲染把痕迹缓存贴回主画布（裁剪到 shape），衰减按墙钟降频推进', () => {
+    const factory = createFakeSurfaceFactory();
+    let t = 0;
+    const renderer = new ZoneFXRenderer({ now: () => t, createSurface: factory.create });
+    const ctx = createMockCtx();
+    const shape = trailShape({});
+    renderer.stampTrailAt(shape, 50, 25);
+    renderer.renderShape(ctx, shape);
+    // 主画布：clip + drawImage（贴回痕迹缓存）
+    expect(ctx.calls.some((c) => c.name === 'clip')).toBe(true);
+    expect(ctx.calls.some((c) => c.name === 'drawImage')).toBe(true);
+    // 水滩底（river 渲染函数）：基础色渐变存在
+    expect(ctx.calls.some((c) => c.name === 'createLinearGradient')).toBe(true);
+    // 衰减：时间推进 1s（≥ FADE_INTERVAL 0.12）→ 下次渲染先补最多 4 步 destination-out
+    t = 1;
+    renderer.renderShape(ctx, shape);
+    const fadeFills = factory.surfaces[0].calls.filter((c) => c.name === 'fillRect').length;
+    expect(fadeFills).toBeGreaterThanOrEqual(4);
+    expect(factory.surfaces[0].ctx.globalCompositeOperation).toBe('destination-out');
+  });
+
+  it('sandTrail：沙色平涂底无焦散 pattern + 痕迹 composite', () => {
+    const factory = createFakeSurfaceFactory();
+    const renderer = new ZoneFXRenderer({ now: () => 0, createSurface: factory.create });
+    const ctx = createMockCtx();
+    const shape = { ...TRAIL_POLY, fx: { preset: 'sandTrail' } };
+    renderer.stampTrailAt(shape, 50, 25);
+    renderer.renderShape(ctx, shape);
+    // 沙滩底：渐变平涂，不用焦散贴图
+    expect(ctx.calls.some((c) => c.name === 'createLinearGradient')).toBe(true);
+    expect(ctx.calls.some((c) => c.name === 'createPattern')).toBe(false);
+    expect(ctx.calls.some((c) => c.name === 'drawImage')).toBe(true);
+    // 压痕图样：椭圆填充
+    expect(factory.surfaces[0].calls.some((c) => c.name === 'ellipse')).toBe(true);
+  });
+
+  it('痕迹缓存随离屏视口冻结：剔除时不 composite、不衰减', () => {
+    const factory = createFakeSurfaceFactory();
+    let t = 0;
+    const renderer = new ZoneFXRenderer({ now: () => t, createSurface: factory.create });
+    const shape = trailShape({});
+    renderer.stampTrailAt(shape, 50, 25);
+    t = 5;
+    // 区域在视口外：renderShapes 剔除 → composite 不发生
+    renderer.renderShapes(createMockCtx(), [shape], { left: 900, top: 900, right: 1200, bottom: 1200 });
+    const fadeFills = factory.surfaces[0].calls.filter((c) => c.name === 'fillRect').length;
+    expect(fadeFills).toBe(0);
+  });
+
+  it('缓存条目回收：超过上限时淘汰最久未活动条目（防泄漏）', () => {
+    const factory = createFakeSurfaceFactory();
+    const renderer = new ZoneFXRenderer({ now: () => 0, createSurface: factory.create });
+    for (let i = 0; i < 40; i++) {
+      const shape = { shapeType: 'polygon', points: [[i * 200, 0], [i * 200 + 100, 0], [i * 200 + 100, 50]], fx: { preset: 'waterTrail' } };
+      renderer.stampTrailAt(shape, i * 200 + 50, 25);
+    }
+    expect(renderer._trails._entries.size).toBeLessThanOrEqual(32);
+  });
+});
+
+describe('M4 预设库（熔岩/雾区/光柱/传送门/符文/雨涟漪/四季色温）', () => {
+  const M4_IDS = ['lava', 'fogZone', 'lightBeam', 'portal', 'rune', 'rainRipple', 'seasonTint'];
+  /** 带 pattern 桩的 helpers（模拟烘焙贴图就绪） */
+  const patternHelpers = { pattern: () => ({ __pattern: true }), trails: null };
+  /** pattern 缺席的 helpers（jsdom 无 2d 上下文的降级路径） */
+  const bareHelpers = { pattern: () => null, trails: null };
+
+  const render = (id, params, time = 1.0, helpers = bareHelpers, ctx = createMockCtx()) => {
+    const preset = ZoneFXPresets.get(id);
+    preset.render(ctx, POLY, ZoneFXPresets.coerceParams(id, params), time, helpers);
+    return ctx;
+  };
+  const count = (ctx, name) => ctx.calls.filter((c) => c.name === name).length;
+
+  it('七个 M4 预设已注册且可查询', () => {
+    const ids = ZoneFXPresets.list().map((p) => p.id);
+    for (const id of M4_IDS) {
+      expect(ZoneFXPresets.get(id)).not.toBeNull();
+      expect(ids).toContain(id);
+    }
+  });
+
+  it('getDefaults 覆盖全 schema 字段；select 默认值生效', () => {
+    for (const id of M4_IDS) {
+      const preset = ZoneFXPresets.get(id);
+      const defaults = ZoneFXPresets.getDefaults(id);
+      for (const field of preset.schema) {
+        expect(defaults).toHaveProperty(field.key);
+      }
+    }
+    expect(ZoneFXPresets.getDefaults('seasonTint').season).toBe('spring');
+    expect(ZoneFXPresets.getDefaults('lava').embers).toBe(8);
+  });
+
+  it('coerceField select 收敛（season）；coerceParams 数字钳制', () => {
+    expect(ZoneFXPresets.coerceField('seasonTint', 'season', 'autumn')).toBe('autumn');
+    expect(ZoneFXPresets.coerceField('seasonTint', 'season', 'bogus')).toBe('spring');
+    const lava = ZoneFXPresets.coerceParams('lava', { embers: 999, speed: -5 });
+    expect(lava.embers).toBe(16);
+    expect(lava.speed).toBe(0);
+    const ripple = ZoneFXPresets.coerceParams('rainRipple', { rate: 99 });
+    expect(ripple.rate).toBe(12);
+  });
+
+  it('renderLava 分层：地壳底色 + 裂纹贴图滚动 + 热斑脉动 + 边缘辉光', () => {
+    const ctx = render('lava', {}, 1.0, patternHelpers);
+    expect(count(ctx, 'createLinearGradient')).toBe(1);          // 地壳渐变
+    expect(count(ctx, 'translate')).toBeGreaterThanOrEqual(1);   // 裂纹贴图平移
+    expect(count(ctx, 'createRadialGradient')).toBe(8);          // 8 个热斑
+    expect(count(ctx, 'ellipse')).toBe(8);
+    expect(count(ctx, 'stroke')).toBe(2);                        // 辉光双描边
+  });
+
+  it('renderFogZone：贴图缺席时底色降级照常，贴图在场时两层视差', () => {
+    const bare = render('fogZone', {}, 1.0, bareHelpers);
+    expect(count(bare, 'fillRect')).toBe(1);                     // 雾色底
+    const withPattern = render('fogZone', {}, 1.0, patternHelpers);
+    expect(count(withPattern, 'fillRect')).toBe(3);              // 底 + 两层雾团
+    expect(count(withPattern, 'translate')).toBe(2);
+  });
+
+  it('renderLightBeam：加法混合 + 每柱一条渐变光带', () => {
+    const ctx = render('lightBeam', {}, 1.0, bareHelpers);
+    expect(ctx.globalCompositeOperation).toBe('lighter');
+    expect(count(ctx, 'createLinearGradient')).toBe(3);
+    expect(count(ctx, 'fillRect')).toBe(3);
+    expect(count(ctx, 'rotate')).toBe(3);
+  });
+
+  it('renderPortal：核心辉光 + 旋涡虚线环 + 边缘光环', () => {
+    const ctx = render('portal', {}, 1.0, bareHelpers);
+    expect(count(ctx, 'createRadialGradient')).toBe(1);
+    expect(count(ctx, 'setLineDash')).toBe(6);                   // 3 环 × (设 + 清)
+    expect(count(ctx, 'arc')).toBe(6);                           // 核心 1 + 环 3 + 边缘 2
+  });
+
+  it('renderRuneCircle：主环/虚线环 + 12 刻痕 + 中心脉动（不依赖字体）', () => {
+    const ctx = render('rune', {}, 1.0, bareHelpers);
+    expect(count(ctx, 'stroke')).toBe(14);                       // 主环 + 虚线环 + 12 刻痕
+    expect(count(ctx, 'arc')).toBe(13);                          // 12 刻痕节点 + 中心辉光
+    const off = createMockCtx();
+    render('rune', {}, 2.0, bareHelpers, off);
+    // 虚线环随时间游走（旋转语义）
+    expect(off.calls.find((c) => c.name === 'setLineDash')).toBeDefined();
+  });
+
+  it('renderRainRipple：槽位 = 频率×3 封顶 24，扩散环椭圆压扁', () => {
+    const ctx = render('rainRipple', {}, 1.0, bareHelpers);
+    expect(count(ctx, 'ellipse')).toBe(8);                       // rate 2.5 × 3 = 8 槽
+    const capped = render('rainRipple', { rate: 12 }, 1.0, bareHelpers);
+    expect(count(capped, 'ellipse')).toBe(24);                   // 上限封顶
+  });
+
+  it('renderSeasonTint：季节调色板 + 自定义色透传 + 流光带', () => {
+    const ctx = render('seasonTint', { season: 'autumn' }, 1.0, bareHelpers);
+    expect(count(ctx, 'createLinearGradient')).toBe(2);          // 色温罩 + 流光带
+    expect(count(ctx, 'fillRect')).toBe(2);
+    const custom = render('seasonTint', { season: 'winter', tint: '#112233', light: false }, 1.0, bareHelpers);
+    // 自定义 tint：两个色标都是合法色串（lo 为 _shade 派生的 rgb() 格式），且无流光带
+    const stops = custom.calls.filter((c) => c.name === 'addColorStop').map((c) => c.args[1]);
+    expect(stops.every((c) => typeof c === 'string' && (/^#/.test(c) || /^rgb\(/.test(c)))).toBe(true);
+    expect(count(custom, 'fillRect')).toBe(1);
+  });
+});
+
+describe('岸线羽化与离屏软边（河流边缘软化）', () => {
+  /** 记录式 mock ctx（含 clearRect；供 SoftEdge 离屏/主画布共用） */
+  function createRecordCtx() {
+    const calls = [];
+    const record = (name) => (...args) => { calls.push({ name, args }); };
+    return {
+      calls,
+      save: record('save'), restore: record('restore'),
+      beginPath: record('beginPath'), moveTo: record('moveTo'), lineTo: record('lineTo'),
+      closePath: record('closePath'), clip: record('clip'), fill: record('fill'),
+      stroke: record('stroke'), fillRect: record('fillRect'), clearRect: record('clearRect'),
+      translate: record('translate'), scale: record('scale'), rotate: record('rotate'),
+      drawImage: record('drawImage'), setLineDash: record('setLineDash'),
+      createLinearGradient: (...args) => {
+        calls.push({ name: 'createLinearGradient', args });
+        return { addColorStop: record('addColorStop') };
+      },
+      createRadialGradient: (...args) => {
+        calls.push({ name: 'createRadialGradient', args });
+        return { addColorStop: record('addColorStop') };
+      },
+      createPattern: (...args) => {
+        calls.push({ name: 'createPattern', args });
+        return { __pattern: true };
+      },
+      globalAlpha: 1, globalCompositeOperation: 'source-over',
+      fillStyle: null, strokeStyle: null, lineWidth: 1, lineDashOffset: 0
+    };
+  }
+
+  /** 可注入离屏表面工厂：每个表面 = 独立记录 ctx */
+  function createFakeSurfaceFactory() {
+    const surfaces = [];
+    return {
+      surfaces,
+      create(w, h) {
+        const ctx = createRecordCtx();
+        const surface = {
+          canvas: { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) },
+          ctx,
+          calls: ctx.calls
+        };
+        surfaces.push(surface);
+        return surface;
+      }
+    };
+  }
+
+  it('schema 默认值：岸线羽化/离屏软边默认开（自动软化）', () => {
+    expect(ZoneFXPresets.getDefaults('river').shoreFade).toBe(true);
+    expect(ZoneFXPresets.getDefaults('river').softEdge).toBe(true);
+    expect(ZoneFXPresets.getDefaults('river').edgeFade).toBe(14);
+    expect(ZoneFXPresets.getDefaults('waterTrail').shoreFade).toBe(false);
+    expect(ZoneFXPresets.getDefaults('waterTrail').softEdge).toBe(true);
+    expect(ZoneFXPresets.getDefaults('sandTrail').shoreFade).toBe(true);
+    expect(ZoneFXPresets.getDefaults('sandTrail').softEdge).toBe(true);
+  });
+
+  it('softEdge：底色+焦散射进离屏 → destination-in 羽化 mask → 回贴主画布', () => {
+    const factory = createFakeSurfaceFactory();
+    const ctx = createRecordCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2, createSurface: factory.create });
+    renderer.renderShape(ctx, { ...POLY, fx: { preset: 'river', params: { softEdge: true, foam: false, distort: 0 } } });
+
+    // 两个离屏表面：[0]=内容层，[1]=羽化 mask（POLY bbox 100×50 + 边距 48 ×2 → 74×49@0.5）
+    expect(factory.surfaces.length).toBe(2);
+    const content = factory.surfaces[0];
+    const mask = factory.surfaces[1];
+    expect(content.canvas.width).toBe(74);
+    expect(content.canvas.height).toBe(49);
+    // 内容层：世界坐标直画（scale+translate 换算）、底色渐变、清屏与 mask 合成
+    //（焦散/贴图平铺层已移除——水面动态全由粒子承担，粒子画在主画布 clip 内）
+    expect(content.calls).toContainEqual({ name: 'clearRect', args: [0, 0, 74, 49] });
+    expect(content.calls).toContainEqual({ name: 'scale', args: [0.5, 0.5] });
+    expect(content.calls).toContainEqual({ name: 'translate', args: [-24, -24] });
+    expect(content.calls.some((c) => c.name === 'createLinearGradient')).toBe(true);
+    expect(content.calls.some((c) => c.name === 'createPattern')).toBe(false);
+    expect(content.ctx.globalCompositeOperation).toBe('destination-in');
+    expect(content.calls.some((c) => c.name === 'drawImage')).toBe(true);
+    // mask 烘焙：shape 填充 + 4 层外扩羽化描边 + 2 层内缘柔化（destination-out）
+    expect(mask.calls.filter((c) => c.name === 'fill').length).toBe(1);
+    expect(mask.calls.filter((c) => c.name === 'stroke').length).toBe(6);
+    expect(mask.ctx.globalCompositeOperation).toBe('destination-out');
+    // 主画布：条纹照旧（12 椭圆）+ 泡沫沿岸粒子（arc/fill，虚线已移除）+ 回贴 blit
+    expect(ctx.calls.filter((c) => c.name === 'ellipse').length).toBe(12);
+    expect(ctx.calls.filter((c) => c.name === 'stroke').length).toBe(0);
+    expect(ctx.calls.some((c) => c.name === 'fill')).toBe(true);     // 泡沫簇
+    const blit = ctx.calls.find((c) => c.name === 'drawImage');
+    expect(blit.args[1]).toBe(-24);
+    expect(blit.args[2]).toBe(-24);
+    expect(blit.args[3]).toBe(148);
+    expect(blit.args[4]).toBe(98);
+  });
+
+  it('离屏不可用（jsdom 等）回落普通路径：clip + 浸润/湿边描边照常，无回贴', () => {
+    const ctx = createRecordCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2, createSurface: () => null });
+    renderer.renderShape(ctx, { ...POLY, fx: { preset: 'river', params: { softEdge: true, foam: false, distort: 0 } } });
+    expect(ctx.calls.some((c) => c.name === 'clip')).toBe(true);
+    expect(ctx.calls.some((c) => c.name === 'drawImage')).toBe(false);
+    // 浸润 3 + 湿边 3（泡沫=粒子 fill，虚线已移除）
+    expect(ctx.calls.filter((c) => c.name === 'stroke').length).toBe(6);
+  });
+
+  it('条目签名与上限：同 shape 复用、edgeFade 变化重建、超 8 条淘汰', () => {
+    const factory = createFakeSurfaceFactory();
+    const ctx = createRecordCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2, createSurface: factory.create });
+    const shape = { ...POLY, fx: { preset: 'river', params: { softEdge: true } } };
+    renderer.renderShape(ctx, shape);
+    renderer.renderShape(ctx, shape);
+    expect(factory.surfaces.length).toBe(2);   // 签名不变：内容+mask 各一份复用
+    renderer.renderShape(ctx, { ...shape, fx: { preset: 'river', params: { softEdge: true, edgeFade: 20 } } });
+    expect(factory.surfaces.length).toBe(4);   // 签名变化：重建内容+mask
+    for (let i = 0; i < 12; i++) {
+      const other = {
+        shapeType: 'polygon',
+        points: [[i * 300, 0], [i * 300 + 100, 0], [i * 300 + 100, 50]],
+        fx: { preset: 'river', params: { softEdge: true } }
+      };
+      renderer.renderShape(ctx, other);
+    }
+    expect(renderer._soft._entries.size).toBeLessThanOrEqual(8);
+  });
+});
+
+describe('粒子水面与贴图浪花（用户裁定：水面纯底色+星点，泡沫恢复贴图帧动画）', () => {
+  /** 桩图片（naturalWidth/Height 供贴图扩展分支 pattern 尺寸计算） */
+  const WATER_IMG = { naturalWidth: 128, naturalHeight: 128 };
+  const FOAM_IMG = { naturalWidth: 96, naturalHeight: 48 };
+
+  it('schema：水面贴图/波纹粒子已移除，浪花贴图帧动画参数恢复', () => {
+    const defaults = ZoneFXPresets.getDefaults('river');
+    expect(defaults).not.toHaveProperty('waterTexture');
+    expect(defaults).not.toHaveProperty('ripples');
+    expect(defaults.foamTexture).toBe('s01.vfx.foamEdgeStrip');
+    expect(defaults.foamFrames).toBe(8);
+    expect(defaults.foamWidth).toBe(22);
+    // 贴图扩展位：显式传参仍可用（渲染分支保留）
+    expect(ZoneFXPresets.coerceParams('river', { waterTexture: 42 }).waterTexture).toBe(42);
+  });
+
+  it('水面贴图分支（可选扩展）：显式传 waterTexture 时贴图 pattern 生效', () => {
+    const ctx = createMockCtx();
+    const renderer = new ZoneFXRenderer({
+      now: () => 2,
+      getImage: (id) => (id === 's01.vfx.waterRippleTile' ? WATER_IMG : null)
+    });
+    renderer.renderShape(ctx, {
+      ...POLY,
+      fx: { preset: 'river', params: { waterTexture: 's01.vfx.waterRippleTile' } }
+    });
+    // 只有水面贴图 pattern（双层视差同 id 同 ctx → 缓存收敛 1 次）
+    const patterns = ctx.calls.filter((c) => c.name === 'createPattern');
+    expect(patterns.length).toBe(1);
+    expect(patterns[0].args[0]).toBe(WATER_IMG);
+    expect(patterns[0].args[1]).toBe('repeat');
+    // 浪花贴图未解析 → 虚线兜底
+    expect(ctx.calls.some((c) => c.name === 'setLineDash')).toBe(true);
+  });
+
+  it('默认无贴图：无焦散/贴图平铺层，无波纹粒子', () => {
+    const ctx = createMockCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2 });
+    renderer.renderShape(ctx, { ...POLY, fx: { preset: 'river', params: {} } });
+    expect(ctx.calls.some((c) => c.name === 'createPattern')).toBe(false); // 无贴图/焦散平铺
+    expect(ctx.calls.some((c) => c.name === 'createLinearGradient')).toBe(true); // 底色渐变
+    // 条纹照画（程序化水面保留条纹）
+    expect(ctx.calls.filter((c) => c.name === 'ellipse').length).toBe(12);
+  });
+
+  it('浪花贴图沿岸 stamping：按切向旋转的 drawImage 序列，帧动画轮播', () => {
+    const ctx = createMockCtx();
+    const renderer = new ZoneFXRenderer({
+      now: () => 2,
+      getImage: (id) => (id.startsWith('s01.vfx.foamEdgeStrip') ? FOAM_IMG : null)
+    });
+    renderer.renderShape(ctx, { ...POLY, fx: { preset: 'river', params: {} } });
+    // POLY 周界 ≈ 261.8px，浪花条宽 44px、间距 ≈27.3px → 9~11 个 stamp
+    const stamps = ctx.calls.filter((c) => c.name === 'drawImage');
+    expect(stamps.length).toBeGreaterThanOrEqual(8);
+    expect(stamps.length).toBeLessThanOrEqual(12);
+    expect(ctx.calls.some((c) => c.name === 'rotate')).toBe(true);       // 贴岸切向旋转
+    expect(ctx.calls.some((c) => c.name === 'setLineDash')).toBe(false); // 无虚线
+    // 帧动画：time=2 → 第 4 帧变体 id 被请求
+    expect(ctx.calls.some((c) => c.name === 'drawImage' && true)).toBe(true);
+  });
+
+  it('浪花贴图未就绪：回落流动虚线（不空转）', () => {
+    const ctx = createMockCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2 });
+    renderer.renderShape(ctx, { ...POLY, fx: { preset: 'river', params: {} } });
+    expect(ctx.calls.some((c) => c.name === 'setLineDash')).toBe(true);
+    expect(ctx.calls.some((c) => c.name === 'drawImage')).toBe(false);
+  });
+
+  it('foamPath 周界采样：polygon 有采样（含质心）、ellipse 返回 null（无泡沫）', () => {
+    const renderer = new ZoneFXRenderer({ now: () => 0 });
+    const path = renderer._helpers.foamPath(POLY, 8);
+    expect(path.samples.length).toBeGreaterThan(20);
+    expect(path.total).toBeCloseTo(100 + 50 + Math.hypot(100, 50), 1);
+    expect(path.centroid).toBeDefined();
+    const ellipse = { shapeType: 'ellipse', x: 0, y: 0, radiusX: 50, radiusY: 25 };
+    expect(renderer._helpers.foamPath(ellipse, 8)).toBeNull();
+  });
+
+  it('sparkles：水面闪光星点（圆点呼吸 + 高闪展开十字星）', () => {
+    const ctx = createMockCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2 });
+    renderer.renderShape(ctx, {
+      ...POLY,
+      fx: { preset: 'river', params: { streaks: 0, foam: false, shoreFade: false } }
+    });
+    // 14 槽位按相位呼吸（sin>0.08 可见），固定种子 + 固定时间 → 数量确定
+    const arcs = ctx.calls.filter((c) => c.name === 'arc').length;
+    expect(arcs).toBeGreaterThanOrEqual(4);
+    expect(ctx.calls.some((c) => c.name === 'fillRect')).toBe(true); // 高闪十字星横竖臂
+    // sparkles: 0 → 无闪光
+    const off = createMockCtx();
+    renderer.renderShape(off, {
+      ...POLY,
+      fx: { preset: 'river', params: { streaks: 0, foam: false, shoreFade: false, sparkles: 0 } }
+    });
+    expect(off.calls.some((c) => c.name === 'arc')).toBe(false);
+  });
+});

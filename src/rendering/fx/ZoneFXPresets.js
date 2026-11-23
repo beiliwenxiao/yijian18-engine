@@ -1,0 +1,1149 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ * @project YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ ************************************************************/
+
+/**
+ * ZoneFXPresets - 区域视觉特效预设注册表（Canvas2D 程序化"着色器"）
+ *
+ * 设计（scene-visual-fx 设计文档）：
+ *   - 效果声明与实现分离：shape.fx = { preset, params }，策划只编辑声明；
+ *   - 每个预设 = { id, name, schema, render(ctx, shape, params, time, helpers) }；
+ *   - Canvas2D 伪着色器 = clip 多边形 + 烘焙 pattern 平移（贴图采样）+ 混合，
+ *     逐帧零逐像素计算、不使用 ctx.filter（移动端全兼容）；
+ *   - schema 同时驱动编辑器参数表单（所见即所得）与运行时参数矫正。
+ *
+ * 注意：预设内不要使用 ShapeRenderer 的 edgeFade（destination-out 会擦掉
+ * 主画布已有内容），边缘表现用泡沫描边等"加法"手段实现。
+ */
+
+import { ShapeRenderer } from '../ShapeRenderer.js';
+
+/** 水面焦散纹理烘焙尺寸（px） */
+const WATER_TILE_SIZE = 256;
+/** 伪随机数生成（确定性种子，烘焙结果跨帧稳定） */
+function _seededRandom(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/** 解析 '#rrggbb' → [r,g,b]；非法回退天蓝 */
+function _hexToRgb(hex) {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(String(hex || '').trim());
+  if (!m) return [0x2e, 0x6f, 0xb3];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** 颜色明暗调整：amt ∈ [-1,1]，负变暗正变亮；返回 rgb() 字符串 */
+function _shade(hex, amt) {
+  const [r, g, b] = _hexToRgb(hex);
+  const f = (c) => Math.max(0, Math.min(255, Math.round(amt >= 0 ? c + (255 - c) * amt : c * (1 + amt))));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+/** rgba(color, alpha) 字符串 */
+function _rgba(hex, alpha) {
+  const [r, g, b] = _hexToRgb(hex);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/**
+ * 烘焙一张可平铺的水面焦散纹理（透明底 + 白色柔光斑块）。
+ * 只在首次渲染时执行一次（烘焙成本不进每帧路径）；
+ * 不用 ctx.filter（weapp 兼容），柔边用径向渐变实现；
+ * 每个斑块以 3×3 环绕重复绘制保证平铺无缝。
+ */
+function _bakeWaterTile(variant) {
+  const size = WATER_TILE_SIZE;
+  const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  if (!canvas) return null;
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext('2d');
+  if (!g) return null;  // 无 2d 上下文环境（jsdom 等）：水面层静默降级，基础色/条纹/泡沫照常
+  const rand = _seededRandom(variant === 'b' ? 0x9e3779b9 : 0x1f2e3d45);
+  const blobs = variant === 'b' ? 14 : 26;
+  for (let i = 0; i < blobs; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rx = (variant === 'b' ? 10 : 16) + rand() * (variant === 'b' ? 22 : 34);
+    const ry = rx * (0.35 + rand() * 0.4);
+    const rot = rand() * Math.PI;
+    const peak = variant === 'b' ? 0.35 : 0.5;
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        g.save();
+        g.translate(cx + ox * size, cy + oy * size);
+        g.rotate(rot);
+        const grad = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+        grad.addColorStop(0, `rgba(255,255,255,${peak})`);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    }
+  }
+  return canvas;
+}
+
+/** 全局纹理画布缓存（画布跨 ctx 安全，CanvasPattern 不跨 ctx 缓存） */
+const _tileCache = new Map();
+
+/**
+ * 烘焙熔岩裂纹纹理（M4）：透明底 + 沿随机游走的亮色柔斑链（发光裂缝）。
+ * 逐斑 3×3 环绕绘制保证平铺无缝；只在首次渲染时执行一次。
+ */
+function _bakeLavaTile() {
+  const size = WATER_TILE_SIZE;
+  const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  if (!canvas) return null;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  const rand = _seededRandom(0x0f11a2e7);
+  for (let vein = 0; vein < 7; vein++) {
+    let x = rand() * size;
+    let y = rand() * size;
+    let angle = rand() * Math.PI * 2;
+    const steps = 8 + Math.floor(rand() * 6);
+    for (let s = 0; s < steps; s++) {
+      angle += (rand() - 0.5) * 1.2;
+      const len = 14 + rand() * 22;
+      x += Math.cos(angle) * len;
+      y += Math.sin(angle) * len;
+      const rx = 3 + rand() * 7;
+      const ry = 2 + rand() * 4;
+      const glow = 0.45 + rand() * 0.5;
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          g.save();
+          g.translate(x + ox * size, y + oy * size);
+          g.rotate(angle);
+          const grad = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+          grad.addColorStop(0, `rgba(255,214,120,${glow})`);
+          grad.addColorStop(0.45, `rgba(255,138,60,${glow * 0.7})`);
+          grad.addColorStop(1, 'rgba(255,90,40,0)');
+          g.fillStyle = grad;
+          g.beginPath();
+          g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          g.fill();
+          g.restore();
+        }
+      }
+    }
+  }
+  return canvas;
+}
+
+/**
+ * 烘焙雾团纹理（M4）：透明底 + 大型白色柔雾斑（低 alpha 叠加出体积感）。
+ * 逐斑 3×3 环绕绘制保证平铺无缝。
+ */
+function _bakeFogTile() {
+  const size = WATER_TILE_SIZE;
+  const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  if (!canvas) return null;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  const rand = _seededRandom(0x9091ca7f);
+  for (let i = 0; i < 12; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 40 + rand() * 70;
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const grad = g.createRadialGradient(
+          cx + ox * size, cy + oy * size, 0,
+          cx + ox * size, cy + oy * size, r
+        );
+        grad.addColorStop(0, 'rgba(255,255,255,0.16)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.ellipse(cx + ox * size, cy + oy * size, r, r * 0.7, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  return canvas;
+}
+
+/* ------------------------------------------------------------------ */
+/* river / waterStill：流动水面（焦散视差滚动 + 高光条纹 + 泡沫描边）     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 在裁剪后的 shape 内铺一层平移焦散 pattern。
+ * 平移 ctx 而非 pattern.setTransform（DOMMatrix 兼容性），
+ * 填充矩形按 tile 尺寸外扩，保证任意偏移下仍覆盖 shape 包围盒。
+ */
+function _fillPatternLayer(ctx, bb, helpers, { variant, dist, angle, scale, alpha }) {
+  const pat = helpers.pattern(ctx, variant, scale);
+  if (!pat) return;
+  const gx = Math.cos(angle) * dist;
+  const gy = Math.sin(angle) * dist;
+  const tile = WATER_TILE_SIZE * scale;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(gx, gy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = pat;
+  const pad = WATER_TILE_SIZE * 2;
+  ctx.fillRect(
+    (bb.x - pad - gx) / scale, (bb.y - pad - gy) / scale,
+    (bb.w + pad * 2) / scale, (bb.h + pad * 2) / scale
+  );
+  ctx.restore();
+}
+
+/**
+ * 资产贴图流动层：任意尺寸图片 pattern 平移（贴图采样，零逐像素）。
+ * 图片未就绪返回 false（调用方回落程序化焦散）。tileSize 按图片自然宽度换算。
+ */
+function _fillImageLayer(ctx, bb, helpers, { imageId, dist, angle, scale, alpha }) {
+  const pat = helpers.imagePattern?.(ctx, imageId);
+  if (!pat) return false;
+  const image = helpers.getImage?.(imageId);
+  const natural = image?.naturalWidth || image?.width || 128;
+  const tile = natural * scale;
+  const gx = Math.cos(angle) * dist;
+  const gy = Math.sin(angle) * dist;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(gx, gy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = pat;
+  const pad = natural * 2;
+  ctx.fillRect(
+    (bb.x - pad - gx) / scale, (bb.y - pad - gy) / scale,
+    (bb.w + pad * 2) / scale, (bb.h + pad * 2) / scale
+  );
+  ctx.restore();
+  return true;
+}
+
+/** 浪花步进节拍（用户裁定 0.1 秒切换一次）：贴图 stamping 漂移 + 帧切换共用节奏 */
+const FOAM_STEP_INTERVAL = 0.1;
+
+/**
+ * 浪花贴图沿岸 stamping（用户裁定：恢复图片帧动画方式，去掉粒子动画）：
+ * 浪花条沿多边形周界排布，按局部切向旋转贴岸，相位随时间沿岸流动
+ * （offset 周期 = 间距 → 无缝循环）。
+ * 分布：内向法向（指向质心 = 指向水域，与顶点顺序无关）——浪花主体贴在水侧
+ * 岸线上；形态帧动画：基础 id = 第 0 帧，变体 id = `{id}.f1`..，缺帧回退基础图。
+ */
+function _stampFoamEdge(ctx, shape, p, time, helpers) {
+  const frameCount = Math.max(1, Math.round(p.foamFrames || 1));
+  const frame = frameCount > 1
+    ? Math.floor(time / FOAM_STEP_INTERVAL) % frameCount
+    : 0;
+  const frameId = frame === 0 ? p.foamTexture : `${p.foamTexture}.f${frame}`;
+  const image = helpers.getImage?.(frameId) || helpers.getImage?.(p.foamTexture);
+  const foamPath = image ? helpers.foamPath?.(shape, 8) : null;
+  if (!image || !foamPath) return 0;
+  const naturalH = image.naturalHeight || image.height || 48;
+  const naturalW = image.naturalWidth || image.width || 96;
+  const stripH = Math.max(6, p.foamWidth);
+  const stripW = stripH * (naturalW / naturalH);
+  const spacing = Math.max(6, stripW * 0.62);
+  // 沿岸漂移：步进式（0.1 秒切换一次）——位置量化到 0.1s 网格，每步挪约 2px
+  const steppedTime = Math.floor(time / FOAM_STEP_INTERVAL) * FOAM_STEP_INTERVAL;
+  const pxPerStep = Math.max(2, p.speed * 0.055);
+  const offset = (steppedTime * pxPerStep) % spacing;
+  const { samples, centroid, total, step } = foamPath;
+  const alphaBase = Math.max(0.3, Math.min(1, p.alpha * 1.2));
+  let stamps = 0;
+  for (let s = offset; s < total; s += spacing) {
+    const index = Math.min(samples.length - 1, Math.floor(s / step));
+    const point = samples[index];
+    // 内向法向（指向质心 = 指向水域，与顶点顺序无关）：浪花主体贴在水侧岸线上
+    const nxRaw = -Math.sin(point.angle);
+    const nyRaw = Math.cos(point.angle);
+    const toInner = (point.x - centroid.x) * nxRaw + (point.y - centroid.y) * nyRaw;
+    const innerSign = toInner >= 0 ? 1 : -1;
+    const h1 = Math.sin(s * 12.9898) * 43758.5453;
+    const frac = h1 - Math.floor(h1);
+    const sizeScale = 0.65 + frac * 0.8;
+    const offN = (frac - 0.12) * 0.9 * p.foamWidth;
+    const sw = stripW * sizeScale;
+    const sh = stripH * sizeScale;
+    ctx.save();
+    ctx.translate(point.x + nxRaw * innerSign * offN, point.y + nyRaw * innerSign * offN);
+    ctx.rotate(point.angle);
+    // 相位波动：浪花亮度沿岸错落起伏（非齐刷刷）
+    ctx.globalAlpha = alphaBase * (0.72 + 0.28 * Math.sin(time * 1.6 + s * 0.05));
+    ctx.drawImage(image, -sw / 2, -sh / 2, sw, sh);
+    ctx.restore();
+    stamps++;
+  }
+  return stamps;
+}
+
+/** 河底折射扭曲的离屏快照池（ctx → {canvas, ctx, w, h}，尺寸变化重建） */
+const _distortBuffers = new Map();
+
+/**
+ * 河底折射扭曲（用户裁定：河道下的图片按随机波浪纹扭动，类似摆动）：
+ * 主画布河道区域快照到离屏 → 分水平条带按**多频 sin 波浪纹水平位移**回贴
+ * （2D 水波经典做法）——透过水色看到河底在缓缓扭动。条带拉伸覆盖全宽防缝。
+ * 零逐像素（快照一次 + 每条带一次 drawImage）；jsdom/无 2d 静默跳过。
+ * 调用方保证已在 clip 内（扭曲被裁到 shape 内）。
+ */
+function _drawDistortion(ctx, bb, p, time) {
+  const amp = Math.max(0, p.distort || 0);
+  if (amp <= 0 || !ctx.canvas) return;
+  const W = Math.max(1, Math.ceil(bb.w));
+  const H = Math.max(1, Math.ceil(bb.h));
+  let entry = _distortBuffers.get(ctx);
+  if (!entry || entry.w !== W || entry.h !== H) {
+    const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    const g = canvas?.getContext('2d') || null;
+    if (!canvas || !g) return;
+    entry = { canvas, ctx: g, w: W, h: H };
+    _distortBuffers.set(ctx, entry);
+  }
+  // 1 快照当前主画布区域（= 河底内容，含水色之前的所有层）
+  entry.ctx.clearRect(0, 0, W, H);
+  entry.ctx.drawImage(ctx.canvas, bb.x, bb.y, bb.w, bb.h, 0, 0, W, H);
+  // 2 分条带水平位移回贴：多频 sin 叠加（快慢两种波纹叠加=随机波浪纹）；
+  //   扭动速度由 distortSpeed 倍率调制；条带左右各扩 amp 并拉伸，保证位移后
+  //   仍覆盖全宽（边缘不露未扭曲缝）
+  const distortSpeed = Math.max(0, p.distortSpeed ?? 1);
+  const bandH = 6;
+  const stepY = bandH - 1;                                 // 相邻条带重叠 1px 防缝
+  for (let y = 0; y < H; y += stepY) {
+    const bh = Math.min(bandH, H - y);
+    const wy = bb.y + y;
+    const dx = amp * (0.6 * Math.sin(time * 1.3 * distortSpeed + wy * 0.11)
+      + 0.4 * Math.sin(time * 0.7 * distortSpeed + wy * 0.053));
+    ctx.drawImage(
+      entry.canvas,
+      0, y, W, bh,
+      bb.x - amp + dx, bb.y + y, W + amp * 2, bh
+    );
+  }
+}
+
+/** 水色底：沿流向深浅渐变 + 向内湿边（调用方保证已在 clip 内；softEdge 时画进离屏） */
+function renderWaterBase(ctx, shape, p, waterImage = null) {
+  const bb = ShapeRenderer.getBBox(shape);
+  const angle = (p.angle * Math.PI) / 180;
+  const gx = Math.cos(angle);
+  const gy = Math.sin(angle);
+  const grad = ctx.createLinearGradient(
+    bb.cx - gx * bb.w * 0.5, bb.cy - gy * bb.h * 0.5,
+    bb.cx + gx * bb.w * 0.5, bb.cy + gy * bb.h * 0.5
+  );
+  grad.addColorStop(0, _shade(p.tint, -0.25));
+  grad.addColorStop(1, p.tint);
+  // 资产贴图在场时底色减淡（贴图承载主要水面观感，平涂只补色）
+  ctx.globalAlpha = waterImage ? p.alpha * 0.55 : p.alpha;
+  ctx.fillStyle = grad;
+  ctx.fillRect(bb.x - 2, bb.y - 2, bb.w + 4, bb.h + 4);
+  ctx.globalAlpha = 1;
+  // 向内湿边：clip 内描边只显示内半 → 深水色向内羽化（岸线自然变深，美术惯例）
+  if (p.shoreFade) {
+    const wet = _shade(p.tint, -0.45);
+    const layers = [[p.edgeFade * 1.8, 0.16], [p.edgeFade, 0.12], [p.edgeFade * 0.5, 0.08]];
+    for (const [lw, alpha] of layers) {
+      ShapeRenderer.buildPath(ctx, shape);
+      ctx.strokeStyle = _rgba(wet, alpha);
+      ctx.lineWidth = Math.max(1, lw);
+      ctx.stroke();
+    }
+  }
+}
+
+/** 向外浸润：无 clip 外扩描边，水色向岸上渐隐（仅普通路径；softEdge 由 mask 外扩替代） */
+function renderShoreBleed(ctx, shape, p) {
+  const layers = [[p.edgeFade * 3.0, 0.12], [p.edgeFade * 1.8, 0.08], [p.edgeFade * 0.9, 0.05]];
+  for (const [lw, alpha] of layers) {
+    ShapeRenderer.buildPath(ctx, shape);
+    ctx.strokeStyle = _rgba(p.tint, alpha);
+    ctx.lineWidth = Math.max(1, lw);
+    ctx.stroke();
+  }
+}
+
+/** 水面细节：流向高光条纹 + 边缘泡沫（调用方保证已在 clip 内） */
+function renderSurfaceDetail(ctx, shape, p, time, bb, helpers) {
+  const angle = (p.angle * Math.PI) / 180;
+  const scale = p.scale;
+  const gx = Math.cos(angle);
+  const gy = Math.sin(angle);
+
+  // D 流向高光条纹：沿流向扫过的细长光斑——仅程序化水面时绘制；
+  // 资产贴图自带波纹高光，再叠程序化条纹会糊（用户反馈"不像水"）
+  const waterImage = p.waterTexture ? (helpers?.getImage?.(p.waterTexture) || null) : null;
+  const count = waterImage ? 0 : Math.round(p.streaks);
+  if (count > 0) {
+    const diag = Math.hypot(bb.w, bb.h);
+    const nx = -gy;
+    const ny = gx;
+    const perpExtent = Math.abs(bb.w * ny) + Math.abs(bb.h * nx);
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < count; i++) {
+      const phase = ((time * p.speed * 1.35 + (i * diag) / count) % (diag + 120)) - 60;
+      const perp = ((i + 0.5) / count) * perpExtent - perpExtent / 2;
+      const wob = Math.sin(time * 2.1 + i * 1.73) * 4;
+      ctx.save();
+      ctx.translate(bb.cx + gx * phase + nx * perp, bb.cy + gy * phase + ny * perp + wob);
+      ctx.rotate(angle);
+      ctx.globalAlpha = 0.13;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 34 * scale, 4.5 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.07;
+      ctx.beginPath();
+      ctx.ellipse(0, 2 * scale, 48 * scale, 3 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // E 边缘泡沫：浪花贴图沿岸 stamping（恢复图片帧动画方式，用户裁定去掉粒子动画）；
+  // 贴图未就绪/非多边形回落沿流向流动的虚线浪花（"加法"描边，不用 destination-out）
+  if (p.foam) {
+    if (!(helpers?.getImage && p.foamTexture && _stampFoamEdge(ctx, shape, p, time, helpers) > 0)) {
+      ShapeRenderer.buildPath(ctx, shape);
+      ctx.strokeStyle = _rgba('#ffffff', 0.4);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 16]);
+      ctx.lineDashOffset = -time * p.speed * 0.55;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // F 闪光星点：水面随机闪烁高光（圆点呼吸 + 高闪展开十字星；
+  // 固定种子 → 位置跨帧稳定，相位错开避免齐闪）
+  const sparkles = Math.round(p.sparkles || 0);
+  if (sparkles > 0) {
+    const rand = _seededRandom(0x51f1a7e5);
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < sparkles; i++) {
+      const sx = bb.x + rand() * bb.w;
+      const sy = bb.y + rand() * bb.h;
+      const phase = rand() * Math.PI * 2;
+      const size = 1 + rand() * 1.4;
+      const tw = Math.sin(time * 2.4 + phase);
+      if (tw <= 0.08) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, tw) * 0.85;
+      ctx.beginPath();
+      ctx.arc(sx, sy, size, 0, Math.PI * 2);
+      ctx.fill();
+      if (tw > 0.55) {
+        const arm = size * 3.2 * ((tw - 0.55) / 0.45);
+        ctx.fillRect(sx - arm, sy - 0.5, arm * 2, 1);
+        ctx.fillRect(sx - 0.5, sy - arm, 1, arm * 2);
+      }
+      ctx.restore();
+    }
+  }
+}
+
+/** 水面层（用户裁定：河流类去掉贴图与波纹粒子）——水体色彩由 renderWaterBase
+ * 底色渐变承担，闪光星点（renderSurfaceDetail）承担高光；焦散/贴图平铺层全部移除。
+ * 贴图分支保留为可选扩展位（显式传 waterTexture 参数时生效，默认 schema 未声明）。 */
+function renderWaterLayers(ctx, bb, helpers, p, time, waterImage, angle, scale, span, dist) {
+  if (waterImage) {
+    const tileW = waterImage.naturalWidth || waterImage.width || 128;
+    const spanTex = Math.max(8, tileW * scale);
+    _fillImageLayer(ctx, bb, helpers, {
+      imageId: p.waterTexture, dist: (time * p.speed) % spanTex, angle, scale, alpha: 0.45
+    });
+    _fillImageLayer(ctx, bb, helpers, {
+      imageId: p.waterTexture,
+      dist: spanTex - ((time * p.speed * 0.6) % spanTex),
+      angle: angle + 0.35,
+      scale: scale * 1.4,
+      alpha: 0.22
+    });
+  }
+  // 程序化路径：无任何平铺层——底色 + 闪光星点即全部（波纹粒子已按用户裁定移除）
+}
+function renderRiver(ctx, shape, p, time, helpers) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return;
+  const angle = (p.angle * Math.PI) / 180;
+  const scale = p.scale;
+  const span = WATER_TILE_SIZE * scale;
+  const dist = (time * p.speed) % span;
+  const waterImage = p.waterTexture ? (helpers.getImage?.(p.waterTexture) || null) : null;
+
+  // 河底折射扭曲（用户裁定：河道下的图片按波浪纹扭动）——必须在任何水色绘制
+  // 之前对主画布背景做分条位移（快照 → 扭曲回贴），clip 裁到 shape 内。
+  // softEdge 与普通路径共享：扭曲发生在水色绘制之前，背景先行扭动。
+  if (p.distort > 0) {
+    ctx.save();
+    ShapeRenderer.buildPath(ctx, shape);
+    ctx.clip();
+    _drawDistortion(ctx, bb, p, time);
+    ctx.restore();
+  }
+
+  // 软边模式（方案 B）：底色+湿边+水面层画进离屏 → 羽化 mask 合成 → 回贴主画布；
+  // 浪花/星点贴水边，仍画主画布 clip 内。离屏不可用（jsdom 等）回落普通路径。
+  if (p.softEdge && helpers.soft?.composite) {
+    const ok = helpers.soft.composite(ctx, shape, bb, p.edgeFade, (offCtx) => {
+      renderWaterBase(offCtx, shape, p, waterImage);
+      renderWaterLayers(offCtx, bb, helpers, p, time, waterImage, angle, scale, span, dist);
+    });
+    if (ok) {
+      ctx.save();
+      ShapeRenderer.buildPath(ctx, shape);
+      ctx.clip();
+      renderSurfaceDetail(ctx, shape, p, time, bb, helpers);
+      ctx.restore();
+      return;
+    }
+  }
+
+  ctx.save();
+  // A0 向外浸润（方案 A 前半）：无 clip 外扩描边，水色向岸上渐隐
+  if (p.shoreFade) renderShoreBleed(ctx, shape, p);
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+
+  // A 基础色调 + 向内湿边（方案 A 后半）
+  renderWaterBase(ctx, shape, p, waterImage);
+
+  // B/C 水面层：资产贴图底色（可选扩展）/ 程序化底色
+  renderWaterLayers(ctx, bb, helpers, p, time, waterImage, angle, scale, span, dist);
+
+  // D/E 条纹与泡沫
+  renderSurfaceDetail(ctx, shape, p, time, bb, helpers);
+
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/* waterTrail / sandTrail：带痕迹的水滩/沙滩（M2 TrailBuffer）           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 痕迹预设 schema：水面/沙滩底 + 痕迹参数（trailMode 用 select，编辑器下拉）。
+ * options 为 [value, label] 二元组数组，coerceParams/coerceField 按首列收敛。
+ */
+const TRAIL_SCHEMA = Object.freeze([
+  { key: 'tint', label: '底色', type: 'color', default: '#2e6fb3' },
+  { key: 'alpha', label: '底色不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.45 },
+  { key: 'speed', label: '波纹流速(px/秒)', type: 'number', min: 0, max: 200, step: 1, default: 8 },
+  { key: 'angle', label: '流向(度)', type: 'number', min: -360, max: 360, step: 5, default: 0 },
+  { key: 'scale', label: '波纹尺度', type: 'number', min: 0.5, max: 3, step: 0.1, default: 1 },
+  { key: 'streaks', label: '高光条纹数', type: 'number', min: 0, max: 16, step: 1, default: 0 },
+  { key: 'foam', label: '边缘泡沫', type: 'checkbox', default: false },
+  { key: 'trailMode', label: '痕迹样式', type: 'select', default: 'ripple',
+    options: [['ripple', '涟漪'], ['footprint', '脚印/湿痕'], ['press', '压痕']] },
+  { key: 'trailFade', label: '痕迹消退(秒)', type: 'number', min: 0.5, max: 20, step: 0.5, default: 3 },
+  { key: 'trailSpacing', label: '痕迹间距(px)', type: 'number', min: 4, max: 64, step: 2, default: 14 },
+  { key: 'trailSize', label: '痕迹大小(px)', type: 'number', min: 2, max: 24, step: 1, default: 7 },
+  { key: 'trailAlpha', label: '痕迹浓度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.5 },
+  { key: 'distort', label: '河底扭曲(px)', type: 'number', min: 0, max: 10, step: 0.5, default: 3 },
+  { key: 'distortSpeed', label: '扭动速度', type: 'number', min: 0.2, max: 3, step: 0.1, default: 1 },
+  { key: 'foamTexture', label: '浪花贴图(留空=虚线)', type: 'image', default: 's01.vfx.foamEdgeStrip' },
+  { key: 'foamWidth', label: '浪花宽(px)', type: 'number', min: 8, max: 64, step: 2, default: 22 },
+  { key: 'foamFrames', label: '浪花形态帧数', type: 'number', min: 1, max: 8, step: 1, default: 8 },
+  { key: 'shoreFade', label: '岸线羽化(湿边+浸润)', type: 'checkbox', default: false },
+  { key: 'softEdge', label: '离屏真软边', type: 'checkbox', default: true },
+  { key: 'edgeFade', label: '羽化带宽(px)', type: 'number', min: 2, max: 32, step: 2, default: 14 }
+]);
+
+/** 水滩痕迹：静水底（river 渲染函数，低流速无条纹）+ 痕迹层 composite */
+function renderTrailWater(ctx, shape, p, time, helpers) {
+  renderRiver(ctx, shape, p, time, helpers);
+  helpers.trails?.composite?.(ctx, shape, p);
+}
+
+/** 沙色底：垂直渐变平涂 + 向内湿边（调用方保证已在 clip 内；softEdge 时画进离屏） */
+function renderSandBase(ctx, shape, p) {
+  const bb = ShapeRenderer.getBBox(shape);
+  const grad = ctx.createLinearGradient(bb.x, bb.y, bb.x, bb.y + bb.h);
+  grad.addColorStop(0, _shade(p.tint, 0.06));
+  grad.addColorStop(1, _shade(p.tint, -0.08));
+  ctx.globalAlpha = p.alpha;
+  ctx.fillStyle = grad;
+  ctx.fillRect(bb.x - 2, bb.y - 2, bb.w + 4, bb.h + 4);
+  ctx.globalAlpha = 1;
+  // 向内湿边：深沙色沿边界向内羽化（湿润沙沿读感）
+  if (p.shoreFade) {
+    const wet = _shade(p.tint, -0.3);
+    const layers = [[p.edgeFade * 1.8, 0.14], [p.edgeFade, 0.1], [p.edgeFade * 0.5, 0.07]];
+    for (const [lw, alpha] of layers) {
+      ShapeRenderer.buildPath(ctx, shape);
+      ctx.strokeStyle = _rgba(wet, alpha);
+      ctx.lineWidth = Math.max(1, lw);
+      ctx.stroke();
+    }
+  }
+}
+
+/** 沙滩痕迹：沙色平涂底 + 痕迹层 composite（无焦散/条纹，避免水感） */
+function renderTrailSand(ctx, shape, p, time, helpers) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return;
+
+  // 软边模式：沙色底走离屏羽化合成，痕迹层仍主画布 clip 内
+  if (p.softEdge && helpers.soft?.composite) {
+    const ok = helpers.soft.composite(ctx, shape, bb, p.edgeFade, (offCtx) => {
+      renderSandBase(offCtx, shape, p);
+    });
+    if (ok) {
+      ctx.save();
+      ShapeRenderer.buildPath(ctx, shape);
+      ctx.clip();
+      helpers.trails?.composite?.(ctx, shape, p);
+      ctx.restore();
+      return;
+    }
+  }
+
+  ctx.save();
+  // 向外浸润（无 clip）：沙色向岸上渐隐
+  if (p.shoreFade) renderShoreBleed(ctx, shape, p);
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+  renderSandBase(ctx, shape, p);
+  ctx.restore();
+  helpers.trails?.composite?.(ctx, shape, p);
+}
+
+/* ------------------------------------------------------------------ */
+/* M4 预设库：熔岩/雾区/光柱/传送门/符文/雨涟漪/四季色温                  */
+/* （预设即代码注册，不改框架；全部零逐像素计算、不用 ctx.filter）         */
+/* ------------------------------------------------------------------ */
+
+/** 熔岩：暗色地壳 + 发光裂纹贴图滚动 + 热斑脉动 + 边缘辉光 */
+const LAVA_SCHEMA = Object.freeze([
+  { key: 'crust', label: '地壳色', type: 'color', default: '#3a1410' },
+  { key: 'tint', label: '热斑光色', type: 'color', default: '#ff8a3c' },
+  { key: 'alpha', label: '不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.85 },
+  { key: 'speed', label: '流动速度(px/秒)', type: 'number', min: 0, max: 120, step: 1, default: 14 },
+  { key: 'angle', label: '流向(度)', type: 'number', min: -360, max: 360, step: 5, default: 0 },
+  { key: 'scale', label: '裂纹尺度', type: 'number', min: 0.5, max: 3, step: 0.1, default: 1 },
+  { key: 'embers', label: '热斑数', type: 'number', min: 0, max: 16, step: 1, default: 8 },
+  { key: 'glow', label: '边缘辉光', type: 'checkbox', default: true }
+]);
+
+function renderLava(ctx, shape, p, time, helpers) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return;
+  ctx.save();
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+
+  // A 地壳底色：垂直深浅渐变
+  const grad = ctx.createLinearGradient(bb.x, bb.y, bb.x, bb.y + bb.h);
+  grad.addColorStop(0, _shade(p.crust, 0.1));
+  grad.addColorStop(1, _shade(p.crust, -0.25));
+  ctx.globalAlpha = p.alpha;
+  ctx.fillStyle = grad;
+  ctx.fillRect(bb.x - 2, bb.y - 2, bb.w + 4, bb.h + 4);
+  ctx.globalAlpha = 1;
+
+  // B 熔岩裂纹层：烘焙发光裂缝贴图缓慢平移（贴图采样，零逐像素）
+  const angle = (p.angle * Math.PI) / 180;
+  const span = WATER_TILE_SIZE * p.scale;
+  _fillPatternLayer(ctx, bb, helpers, {
+    variant: 'lava', dist: (time * p.speed) % span, angle, scale: p.scale, alpha: 0.85
+  });
+
+  // C 热斑脉动：确定性散布（种子固定 → 所有熔岩区相对布局一致），呼吸式发光
+  const rand = _seededRandom(0x1a2b3c4d);
+  const count = Math.round(p.embers);
+  for (let i = 0; i < count; i++) {
+    const cx = bb.x + rand() * bb.w;
+    const cy = bb.y + rand() * bb.h;
+    const r = (8 + rand() * 18) * p.scale;
+    const pulse = 0.45 + 0.55 * Math.sin(time * 2.1 + i * 2.4);
+    ctx.save();
+    ctx.globalAlpha = p.alpha * pulse * 0.6;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    glow.addColorStop(0, _rgba(p.tint, 0.9));
+    glow.addColorStop(1, _rgba(p.tint, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r, r * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // D 边缘辉光：加法感双描边（不用 destination-out）
+  if (p.glow) {
+    ShapeRenderer.buildPath(ctx, shape);
+    ctx.strokeStyle = _rgba(p.tint, 0.2);
+    ctx.lineWidth = 10;
+    ctx.stroke();
+    ShapeRenderer.buildPath(ctx, shape);
+    ctx.strokeStyle = _rgba(p.tint, 0.45);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** 雾区：底色 + 两层雾团贴图视差漂移 + 明暗呼吸 */
+const FOG_SCHEMA = Object.freeze([
+  { key: 'tint', label: '雾色', type: 'color', default: '#cfd8dc' },
+  { key: 'alpha', label: '不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.32 },
+  { key: 'speed', label: '漂移速度(px/秒)', type: 'number', min: 0, max: 120, step: 1, default: 10 },
+  { key: 'angle', label: '漂移方向(度)', type: 'number', min: -360, max: 360, step: 5, default: 0 },
+  { key: 'scale', label: '雾团尺度', type: 'number', min: 0.5, max: 3, step: 0.1, default: 1.4 },
+  { key: 'breathe', label: '明暗呼吸', type: 'number', min: 0, max: 0.5, step: 0.05, default: 0.15 }
+]);
+
+function renderFogZone(ctx, shape, p, time, helpers) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return;
+  const breathe = 1 + p.breathe * Math.sin(time * 0.5);
+  ctx.save();
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+
+  // A 雾色底
+  ctx.globalAlpha = p.alpha * 0.45 * breathe;
+  ctx.fillStyle = p.tint;
+  ctx.fillRect(bb.x - 2, bb.y - 2, bb.w + 4, bb.h + 4);
+  ctx.globalAlpha = 1;
+
+  // B/C 两层雾团贴图视差漂移（第二层反向 1.4 倍速 + 角偏 + 放大）
+  const angle = (p.angle * Math.PI) / 180;
+  const span = WATER_TILE_SIZE * p.scale;
+  const dist = (time * p.speed) % span;
+  _fillPatternLayer(ctx, bb, helpers, { variant: 'fog', dist, angle, scale: p.scale, alpha: 0.5 * breathe });
+  _fillPatternLayer(ctx, bb, helpers, {
+    variant: 'fog', dist: span - dist * 1.4, angle: angle + 0.4, scale: p.scale * 1.35, alpha: 0.3 * breathe
+  });
+
+  ctx.restore();
+}
+
+/** 光柱：加法混合斜向光带（顶端亮、落地衰减）+ 轻摆与闪烁 */
+const BEAM_SCHEMA = Object.freeze([
+  { key: 'tint', label: '光色', type: 'color', default: '#ffe9b0' },
+  { key: 'alpha', label: '不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.35 },
+  { key: 'beams', label: '光柱数', type: 'number', min: 1, max: 8, step: 1, default: 3 },
+  { key: 'angle', label: '倾斜角(度)', type: 'number', min: -60, max: 60, step: 1, default: 15 },
+  { key: 'width', label: '柱宽(px)', type: 'number', min: 10, max: 200, step: 2, default: 46 },
+  { key: 'sway', label: '摆幅(px)', type: 'number', min: 0, max: 60, step: 1, default: 12 },
+  { key: 'flicker', label: '闪烁强度', type: 'number', min: 0, max: 1, step: 0.05, default: 0.25 }
+]);
+
+function renderLightBeam(ctx, shape, p, time) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return;
+  ctx.save();
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+  // 'lighter' 加法混合：光带叠加处更亮（允许使用；禁用的是 destination-out）
+  ctx.globalCompositeOperation = 'lighter';
+  const angle = (p.angle * Math.PI) / 180;
+  const diag = Math.hypot(bb.w, bb.h) + 40;
+  const count = Math.round(p.beams);
+  for (let i = 0; i < count; i++) {
+    const spread = count > 1 ? i / (count - 1) : 0.5;
+    const baseX = bb.x + bb.w * (0.12 + 0.76 * spread);
+    const sway = Math.sin(time * 0.5 + i * 1.9) * p.sway;
+    const flicker = 1 - p.flicker * (0.5 + 0.5 * Math.sin(time * 1.7 + i * 2.13));
+    const grad = ctx.createLinearGradient(0, 0, 0, diag);
+    grad.addColorStop(0, _rgba(p.tint, p.alpha * flicker));
+    grad.addColorStop(0.75, _rgba(p.tint, p.alpha * 0.35 * flicker));
+    grad.addColorStop(1, _rgba(p.tint, 0));
+    ctx.save();
+    ctx.translate(baseX + sway, bb.y - 12);
+    ctx.rotate(angle);
+    ctx.fillStyle = grad;
+    ctx.fillRect(-p.width / 2, 0, p.width, diag);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** 传送门：脉动核心辉光 + 多层虚线旋涡环（线帽游走模拟旋转）+ 边缘光环 */
+const PORTAL_SCHEMA = Object.freeze([
+  { key: 'tint', label: '能量色', type: 'color', default: '#8a5cff' },
+  { key: 'alpha', label: '不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.7 },
+  { key: 'speed', label: '旋涡速度(px/秒)', type: 'number', min: 0, max: 200, step: 1, default: 40 },
+  { key: 'rings', label: '旋涡环数', type: 'number', min: 1, max: 5, step: 1, default: 3 },
+  { key: 'core', label: '核心亮度', type: 'number', min: 0, max: 1, step: 0.05, default: 0.5 },
+  { key: 'rim', label: '边缘光环', type: 'checkbox', default: true }
+]);
+
+function renderPortal(ctx, shape, p, time) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return;
+  const cx = bb.cx;
+  const cy = bb.cy;
+  const radius = Math.min(bb.w, bb.h) / 2;
+  ctx.save();
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+
+  // A 核心辉光：径向渐变呼吸脉动
+  const corePulse = p.core * (0.75 + 0.25 * Math.sin(time * 1.6));
+  const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.55);
+  core.addColorStop(0, _rgba(p.tint, corePulse));
+  core.addColorStop(1, _rgba(p.tint, 0));
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+
+  // B 旋涡环：交替反向的虚线圆，dashOffset 随时间游走（贴图采样级成本）
+  const rings = Math.round(p.rings);
+  for (let i = 0; i < rings; i++) {
+    const r = radius * (0.3 + 0.6 * ((i + 1) / rings));
+    const dir = i % 2 === 0 ? 1 : -1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.setLineDash([r * 0.55, r * 0.35]);
+    ctx.lineDashOffset = -time * p.speed * dir * (1.2 - i * 0.2);
+    ctx.strokeStyle = _rgba(p.tint, p.alpha * Math.max(0.15, 0.75 - i * 0.18));
+    ctx.lineWidth = 3 + i;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // C 边缘光环：柔边双圈
+  if (p.rim) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.95, 0, Math.PI * 2);
+    ctx.strokeStyle = _rgba(p.tint, p.alpha * 0.18);
+    ctx.lineWidth = 12;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.95, 0, Math.PI * 2);
+    ctx.strokeStyle = _rgba(p.tint, p.alpha * 0.5);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** 符文法阵：主环 + 反向旋转虚线环 + 环上刻痕 + 中心脉动（程序化刻痕，不依赖字体） */
+const RUNE_SCHEMA = Object.freeze([
+  { key: 'tint', label: '符文色', type: 'color', default: '#66e0ff' },
+  { key: 'alpha', label: '不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.6 },
+  { key: 'speed', label: '旋转速度(度/秒)', type: 'number', min: 0, max: 120, step: 1, default: 12 },
+  { key: 'marks', label: '刻痕数', type: 'number', min: 0, max: 24, step: 1, default: 12 },
+  { key: 'pulse', label: '中心脉动', type: 'checkbox', default: true }
+]);
+
+function renderRuneCircle(ctx, shape, p, time) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return;
+  const cx = bb.cx;
+  const cy = bb.cy;
+  const radius = Math.min(bb.w, bb.h) / 2;
+  ctx.save();
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+
+  const alpha = p.pulse ? p.alpha * (0.85 + 0.15 * Math.sin(time * 2)) : p.alpha;
+  const rot = (time * p.speed * Math.PI) / 180;
+
+  // A 主环 + 反向旋转虚线环
+  ctx.strokeStyle = _rgba(p.tint, alpha * 0.8);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.94, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.8, 0, Math.PI * 2);
+  ctx.setLineDash([radius * 0.22, radius * 0.14]);
+  ctx.lineDashOffset = -time * p.speed;
+  ctx.strokeStyle = _rgba(p.tint, alpha * 0.5);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // B 环上刻痕：均匀分布的径向短线 + 小节点（随 rot 缓转）
+  const marks = Math.round(p.marks);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = _rgba(p.tint, alpha * 0.65);
+  ctx.fillStyle = _rgba(p.tint, alpha * 0.8);
+  for (let i = 0; i < marks; i++) {
+    const ang = rot + (i * Math.PI * 2) / marks;
+    const cos = Math.cos(ang);
+    const sin = Math.sin(ang);
+    ctx.beginPath();
+    ctx.moveTo(cx + cos * radius * 0.86, cy + sin * radius * 0.86);
+    ctx.lineTo(cx + cos * radius * 0.98, cy + sin * radius * 0.98);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + cos * radius * 0.7, cy + sin * radius * 0.7, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // C 中心脉动辉光
+  if (p.pulse) {
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.3);
+    glow.addColorStop(0, _rgba(p.tint, alpha * 0.5));
+    glow.addColorStop(1, _rgba(p.tint, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/** 雨涟漪：确定性散布点循环扩散圆环（椭圆压扁贴合 2.5D 地面透视） */
+const RIPPLE_SCHEMA = Object.freeze([
+  { key: 'tint', label: '涟漪色', type: 'color', default: '#ffffff' },
+  { key: 'alpha', label: '不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.5 },
+  { key: 'rate', label: '涟漪频率(次/秒)', type: 'number', min: 0, max: 12, step: 0.5, default: 2.5 },
+  { key: 'size', label: '最大半径(px)', type: 'number', min: 4, max: 80, step: 1, default: 26 },
+  { key: 'squash', label: '压扁比', type: 'number', min: 0.3, max: 1, step: 0.02, default: 0.62 }
+]);
+
+function renderRainRipple(ctx, shape, p, time) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0 || p.rate <= 0) return;
+  ctx.save();
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+
+  // 槽位数 = 频率 × 3 秒周期（封顶 24），种子固定 → 散布点跨帧稳定
+  const slots = Math.min(24, Math.max(1, Math.round(p.rate * 3)));
+  const rand = _seededRandom(0x5e17ab1e);
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < slots; i++) {
+    const x = bb.x + rand() * bb.w;
+    const y = bb.y + rand() * bb.h;
+    const offset = rand();
+    const cycle = (time * (p.rate / slots) + offset) % 1;
+    const fade = cycle < 0.05 ? cycle / 0.05 : 1 - (cycle - 0.05) / 0.95;
+    if (fade <= 0) continue;
+    const r = Math.max(1, cycle * p.size);
+    ctx.strokeStyle = _rgba(p.tint, p.alpha * fade);
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * p.squash, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** 四季色温：季节调色渐变罩 + 可选斜向流光带（留空 tint 跟随季节调色板） */
+const SEASON_SCHEMA = Object.freeze([
+  { key: 'season', label: '季节', type: 'select', default: 'spring',
+    options: [['spring', '春·嫩绿'], ['summer', '夏·炽金'], ['autumn', '秋·橙红'], ['winter', '冬·冷蓝']] },
+  { key: 'tint', label: '自定义色(留空跟随季节)', type: 'color', default: '' },
+  { key: 'alpha', label: '不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.22 },
+  { key: 'light', label: '流光带', type: 'checkbox', default: true }
+]);
+
+const SEASON_PALETTES = Object.freeze({
+  spring: { hi: '#b8e08a', lo: '#4a7a3a' },
+  summer: { hi: '#ffe08a', lo: '#8a6a2a' },
+  autumn: { hi: '#ffb060', lo: '#7a3a1a' },
+  winter: { hi: '#bfe0ff', lo: '#4a6a9a' }
+});
+
+function renderSeasonTint(ctx, shape, p, time) {
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return;
+  const pal = SEASON_PALETTES[p.season] || SEASON_PALETTES.spring;
+  const hi = p.tint || pal.hi;
+  const lo = p.tint ? _shade(p.tint, -0.2) : pal.lo;
+  ctx.save();
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+
+  // A 季节色温渐变罩
+  const grad = ctx.createLinearGradient(bb.x, bb.y, bb.x, bb.y + bb.h);
+  grad.addColorStop(0, hi);
+  grad.addColorStop(1, lo);
+  ctx.globalAlpha = p.alpha;
+  ctx.fillStyle = grad;
+  ctx.fillRect(bb.x - 2, bb.y - 2, bb.w + 4, bb.h + 4);
+  ctx.globalAlpha = 1;
+
+  // B 斜向流光带：低频扫过，给静态罩一点生命感
+  if (p.light) {
+    const cycle = ((time * 14) % (bb.w + 240)) - 120;
+    const band = ctx.createLinearGradient(bb.x + cycle - 70, 0, bb.x + cycle + 70, 0);
+    band.addColorStop(0, 'rgba(255,255,255,0)');
+    band.addColorStop(0.5, 'rgba(255,255,255,0.09)');
+    band.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = band;
+    ctx.fillRect(bb.x + cycle - 70, bb.y - 20, 140, bb.h + 40);
+  }
+
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/* 预设注册表                                                           */
+/* ------------------------------------------------------------------ */
+
+const RIVER_SCHEMA = Object.freeze([
+  { key: 'tint', label: '水色', type: 'color', default: '#2e6fb3' },
+  { key: 'alpha', label: '不透明度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.6 },
+  { key: 'speed', label: '流速(px/秒)', type: 'number', min: 0, max: 200, step: 1, default: 36 },
+  { key: 'angle', label: '流向(度)', type: 'number', min: -360, max: 360, step: 5, default: 0 },
+  { key: 'scale', label: '波纹尺度', type: 'number', min: 0.5, max: 3, step: 0.1, default: 1 },
+  { key: 'streaks', label: '高光条纹数', type: 'number', min: 0, max: 16, step: 1, default: 6 },
+  { key: 'sparkles', label: '闪光星点数', type: 'number', min: 0, max: 24, step: 1, default: 14 },
+  { key: 'distort', label: '河底扭曲(px)', type: 'number', min: 0, max: 10, step: 0.5, default: 3 },
+  { key: 'distortSpeed', label: '扭动速度', type: 'number', min: 0.2, max: 3, step: 0.1, default: 1 },
+  { key: 'foam', label: '边缘泡沫', type: 'checkbox', default: true },
+  { key: 'foamTexture', label: '浪花贴图(留空=虚线)', type: 'image', default: 's01.vfx.foamEdgeStrip' },
+  { key: 'foamWidth', label: '浪花宽(px)', type: 'number', min: 8, max: 64, step: 2, default: 22 },
+  { key: 'foamFrames', label: '浪花形态帧数', type: 'number', min: 1, max: 8, step: 1, default: 8 },
+  { key: 'shoreFade', label: '岸线羽化(湿边+浸润)', type: 'checkbox', default: true },
+  { key: 'softEdge', label: '离屏真软边', type: 'checkbox', default: true },
+  { key: 'edgeFade', label: '羽化带宽(px)', type: 'number', min: 2, max: 32, step: 2, default: 14 }
+]);
+
+const _presets = new Map();
+
+function register(def) {
+  if (!def || !def.id || typeof def.render !== 'function') return false;
+  _presets.set(def.id, def);
+  return true;
+}
+
+register({
+  id: 'river',
+  name: '河流/流水',
+  schema: RIVER_SCHEMA,
+  render: renderRiver
+});
+
+register({
+  id: 'waterStill',
+  name: '静水/池塘',
+  schema: RIVER_SCHEMA,
+  render: renderRiver,
+  defaultOverrides: { speed: 6, streaks: 2, foam: true }
+});
+
+register({
+  id: 'waterTrail',
+  name: '水滩痕迹',
+  schema: TRAIL_SCHEMA,
+  render: renderTrailWater
+});
+
+register({
+  id: 'sandTrail',
+  name: '沙滩痕迹',
+  schema: TRAIL_SCHEMA,
+  render: renderTrailSand,
+  defaultOverrides: {
+    tint: '#c9b477', alpha: 0.28, speed: 0,
+    trailMode: 'press', trailFade: 8, trailAlpha: 0.4, trailSize: 8,
+    shoreFade: true
+  }
+});
+
+/* M4 预设库（预设即代码注册，不改框架） */
+register({ id: 'lava', name: '熔岩', schema: LAVA_SCHEMA, render: renderLava });
+register({ id: 'fogZone', name: '雾区', schema: FOG_SCHEMA, render: renderFogZone });
+register({ id: 'lightBeam', name: '光柱', schema: BEAM_SCHEMA, render: renderLightBeam });
+register({ id: 'portal', name: '传送门', schema: PORTAL_SCHEMA, render: renderPortal });
+register({ id: 'rune', name: '符文法阵', schema: RUNE_SCHEMA, render: renderRuneCircle });
+register({ id: 'rainRipple', name: '雨涟漪', schema: RIPPLE_SCHEMA, render: renderRainRipple });
+register({ id: 'seasonTint', name: '四季色温', schema: SEASON_SCHEMA, render: renderSeasonTint });
+
+export const ZoneFXPresets = {
+  register,
+  /**
+   * 取可平铺焦散纹理的 CanvasPattern（按 ctx 缓存由 ZoneFXRenderer 负责；
+   * 纹理缩放由调用方 ctx.scale 处理，pattern 本身只按 variant 区分）
+   */
+  createPattern(ctx, variant = 'a') {
+    if (!ctx || typeof ctx.createPattern !== 'function') return null;
+    let tile = _tileCache.get(variant);
+    if (!tile) {
+      // 变体路由：a/b=水面焦散，lava=熔岩裂纹，fog=雾团（各自确定性烘焙，首次执行）
+      const baker = variant === 'a' || variant === 'b'
+        ? () => _bakeWaterTile(variant)
+        : variant === 'lava' ? _bakeLavaTile
+          : variant === 'fog' ? _bakeFogTile
+            : null;
+      tile = baker ? baker() : null;
+      if (tile) _tileCache.set(variant, tile);
+    }
+    return tile ? ctx.createPattern(tile, 'repeat') : null;
+  },
+  get(id) {
+    return _presets.get(id) || null;
+  },
+  list() {
+    return [..._presets.values()].map((p) => ({ id: p.id, name: p.name }));
+  },
+  /**
+   * 预设默认参数（含 defaultOverrides），供编辑器新建 fx / 运行时兜底
+   */
+  getDefaults(id) {
+    const preset = _presets.get(id);
+    if (!preset) return null;
+    const out = {};
+    for (const field of preset.schema) out[field.key] = field.default;
+    return { ...(out), ...(preset.defaultOverrides || {}) };
+  },
+  /**
+   * 声明参数 + 预设默认值合并矫正（数字钳制、类型收敛），渲染路径每次调用
+   */
+  coerceParams(id, params) {
+    const defaults = ZoneFXPresets.getDefaults(id);
+    if (!defaults) return {};
+    const merged = { ...defaults, ...(params && typeof params === 'object' ? params : {}) };
+    const preset = _presets.get(id);
+    for (const field of preset.schema) {
+      const v = merged[field.key];
+      if (field.type === 'number') {
+        let n = typeof v === 'number' ? v : parseFloat(v);
+        if (!Number.isFinite(n)) n = field.default;
+        if (Number.isFinite(field.min)) n = Math.max(field.min, n);
+        if (Number.isFinite(field.max)) n = Math.min(field.max, n);
+        merged[field.key] = n;
+      } else if (field.type === 'checkbox') {
+        merged[field.key] = v === true || v === 'true';
+      } else if (field.type === 'select') {
+        const options = field.options || [];
+        merged[field.key] = options.some((o) => o[0] === v) ? v : field.default;
+      } else if (field.type === 'image') {
+        merged[field.key] = typeof v === 'string' ? v : field.default;
+      }
+    }
+    return merged;
+  },
+  /**
+   * 编辑器单参数写入的类型矫正（number/color/checkbox），非法输入回退默认
+   */
+  coerceField(id, key, raw) {
+    const preset = _presets.get(id);
+    const field = preset?.schema.find((f) => f.key === key);
+    if (!field) return null;
+    if (field.type === 'checkbox') return raw === true || raw === 'true' || raw === 1;
+    if (field.type === 'select') {
+      const options = field.options || [];
+      return options.some((o) => o[0] === raw) ? raw : field.default;
+    }
+    if (field.type === 'number') {
+      const n = typeof raw === 'number' ? raw : parseFloat(raw);
+      if (!Number.isFinite(n)) return field.default;
+      let out = n;
+      if (Number.isFinite(field.min)) out = Math.max(field.min, out);
+      if (Number.isFinite(field.max)) out = Math.min(field.max, out);
+      return out;
+    }
+    return String(raw ?? field.default);
+  }
+};
+
+export default ZoneFXPresets;

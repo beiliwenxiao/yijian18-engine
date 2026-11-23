@@ -35,7 +35,7 @@
           "type": "image",
           "visualDescription": "s01_bg_r3_c2.png；请按场景用途补充地貌、建筑或道具说明。",
           "width": 1280,
-          "x": 0.2913695898111852,
+          "x": 2.702326368232977,
           "y": 719.036849903398
         },
         {
@@ -109,117 +109,178 @@
           "climbable": false,
           "collide": true,
           "editor": {
-            "locked": false
+            "locked": false,
+            "visible": true
           },
           "fill": "#405b62",
           "fillMode": "color",
+          "fx": {
+            "params": {
+              "alpha": 0.5,
+              "foam": false,
+              "speed": 15
+            },
+            "preset": "river"
+          },
           "id": "S01-river",
           "jumpBlock": false,
           "name": "寒冷河道",
           "opacity": 0.72,
           "points": [
             [
-              294,
+              295,
               3
             ],
             [
-              350,
+              351,
               2
             ],
             [
-              453,
+              454,
               90
             ],
             [
-              513,
+              514,
               124
             ],
             [
-              554,
+              555,
               193
             ],
             [
-              567,
+              568,
               236
             ],
             [
-              582,
+              583,
               268
             ],
             [
-              699,
+              700,
               350
             ],
             [
-              874,
+              875,
               388
             ],
             [
-              1119,
-              536
+              1125,
+              523
             ],
             [
-              1325,
-              604
+              1186,
+              600
+            ],
+            [
+              1274,
+              663
             ],
             [
               1273,
-              714
+              708
             ],
             [
-              1036,
-              571
+              1151,
+              635
             ],
             [
-              858,
-              465
+              1143,
+              616
             ],
             [
-              598,
+              1116,
+              602
+            ],
+            [
+              1097,
+              605
+            ],
+            [
+              1070,
+              587
+            ],
+            [
+              1066,
+              572
+            ],
+            [
+              1027,
+              552
+            ],
+            [
+              1010,
+              558
+            ],
+            [
+              985,
+              531
+            ],
+            [
+              953,
+              507
+            ],
+            [
+              936,
+              506
+            ],
+            [
+              871,
+              479
+            ],
+            [
+              831,
+              456
+            ],
+            [
+              709,
+              426
+            ],
+            [
+              599,
               400
             ],
             [
-              459,
+              460,
               302
             ],
             [
-              417,
+              418,
               219
             ],
             [
-              362,
+              363,
               185
             ],
             [
-              337,
+              338,
               148
             ],
             [
-              307,
+              308,
               136
             ],
             [
-              257,
+              258,
               108
             ],
             [
-              197,
+              198,
               101
             ],
             [
-              169,
+              170,
               83
             ],
             [
-              148,
+              149,
               37
             ],
             [
-              78,
+              79,
               -4
             ],
             [
-              213,
+              214,
               0
             ]
           ],
@@ -707,6 +768,44 @@
           "strokeWidth": 0,
           "type": "shape",
           "walkable": false
+        },
+        {
+          "collide": false,
+          "edgeFade": 0,
+          "fill": "#3a5a2a",
+          "fillMode": "color",
+          "fx": {
+            "preset": "waterTrail"
+          },
+          "id": "obj_1795459051509",
+          "name": "多边形",
+          "opacity": 1,
+          "points": [
+            [
+              711,
+              463
+            ],
+            [
+              825,
+              546
+            ],
+            [
+              782,
+              680
+            ],
+            [
+              641,
+              680
+            ],
+            [
+              597,
+              546
+            ]
+          ],
+          "shapeType": "polygon",
+          "stroke": "#5a8a4a",
+          "strokeWidth": 2,
+          "type": "shape"
         }
       ],
       "visible": true
@@ -1448,6 +1547,9 @@
           "id": "obj_1791238140543_776",
           "name": "新切片",
           "sliceKey": "slice_1",
+          "sway": {
+            "preset": "swayTree"
+          },
           "type": "slice",
           "walkable": false,
           "width": 112,
@@ -1729,10 +1831,6 @@
     "img.s01_bg_r3_c2": {
       "name": "s01_bg_r3_c2.png",
       "src": "assets/images/s01/s01_bg_r3_c2.png"
-    },
-    "s01.environment.cliffVine": {
-      "name": "逃生藤蔓",
-      "src": "../example/sanguo_zhangjiao/assets/images/s01/cliff-vine.png"
     },
     "s01.environment.droughtWildernessGround": {
       "name": "S01 干旱荒原地貌",

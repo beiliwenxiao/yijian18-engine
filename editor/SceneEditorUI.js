@@ -20,6 +20,8 @@ import {
 } from '../src/core/scene/SceneObjectSelector.js';
 import { isSpatialTriggerEvent } from '../src/systems/TriggerCatalog.js';
 import { MAX_PLACEMENT_INSTANCE_COUNT } from '../src/core/scene/PlacementSpawner.js';
+import { ZoneFXPresets } from '../src/rendering/fx/ZoneFXPresets.js';
+import { SwayFXPresets } from '../src/rendering/fx/SwayFX.js';
 import { resolveManifestImageUrl } from './ManifestImageCatalog.js';
 
 /** 支持「数量」批量刷出的 placement 类型：怪物/士兵/NPC（军队走 armies 编制，物品/建筑不适用）。 */
@@ -960,6 +962,17 @@ export class SceneEditorUI {
     const panel = document.getElementById('editor-object-properties');
     if (!panel) return;
 
+    // fx 贴图参数（水面/浪花）的 Manifest 选项目录：首次异步拉取后缓存重建面板
+    if (!this._fxTextureOptions && editor.assets?.getManifestImageOptions) {
+      editor.assets.getManifestImageOptions()
+        .then((options) => {
+          if (!Array.isArray(options) || options.length === 0) return;
+          this._fxTextureOptions = options;
+          this.updateObjectProperties();
+        })
+        .catch(() => { /* manifest 不可用时下拉仅显示当前值，贴图留空即程序化兜底 */ });
+    }
+
     if (editor.selectedObjects.length === 1) {
       const selectedLayer = editor.layers.getObjectLayer(editor.selectedObjects[0]);
       const selectedLayerIndex = selectedLayer ? editor.sceneData.layers.indexOf(selectedLayer) : -1;
@@ -1064,9 +1077,19 @@ export class SceneEditorUI {
       html += this._buildClimbProperties(obj);
     }
 
+    // 物体摆动（M3 SwayFX）：deco/slice 装饰物（树/草）直存 obj.sway，画布实时预览；
+    // ref/resourceNode 存 overrides.sway（随 spawn 合并进定义，运行时摆动、编辑器不预览）
+    if (obj.type === 'deco' || obj.type === 'slice') {
+      html += this._buildSwayProperties(obj);
+    } else if (obj.type === 'ref' && obj.kind === 'resourceNode') {
+      html += this._buildSwayProperties(obj, 'overrides.sway');
+    }
+
     html += this._buildObjectRelationshipProperties(obj);
     html += `<div class="property-row"><button id="editor-delete-obj">删除对象</button></div>`;
     panel.innerHTML = html;
+    // fx 贴图参数行：回填 32×32 缩略图 + 点击大图预览（面板重建后执行）
+    this._refreshFxThumbnails(panel);
 
     if (!objectEditable) {
       const notice = document.createElement('div');
@@ -1419,6 +1442,80 @@ export class SceneEditorUI {
             && Object.keys(obj.effect.modifiers).length === 0) {
             delete obj.effect.modifiers;
           }
+        } else if (prop.startsWith('fx.')) {
+          // 区域视觉特效（shape.fx）：fx.preset 切换预设；fx.<key> 经预设 schema 矫正写入。
+          // 等于默认值的参数不落盘，保持场景 JSON 干净（运行时 coerceParams 兜底默认值）。
+          editor.history?.saveHistory?.();
+          if (prop === 'fx.preset') {
+            if (value) obj.fx = { preset: value };
+            else delete obj.fx;
+            this.updateObjectProperties();
+          } else if (obj.fx?.preset) {
+            const key = prop.slice(3);
+            // 贴图类参数：输入图片地址时反查 manifest imageId（找不到原样存，运行时缺图降级）
+            let inputValue = value;
+            const fxField = ZoneFXPresets.get(obj.fx.preset)?.schema.find((f) => f.key === key);
+            if (fxField?.type === 'image' && value) {
+              inputValue = this._resolveFxImagePath(value) || value;
+            }
+            const coerced = ZoneFXPresets.coerceField(obj.fx.preset, key, inputValue);
+            if (coerced !== null) {
+              if (!obj.fx.params) obj.fx.params = {};
+              obj.fx.params[key] = coerced;
+              const defaults = ZoneFXPresets.getDefaults(obj.fx.preset) || {};
+              if (obj.fx.params[key] === defaults[key]) delete obj.fx.params[key];
+              if (Object.keys(obj.fx.params).length === 0) delete obj.fx.params;
+            }
+          }
+          editor.render();
+          return;
+        } else if (prop.startsWith('sway.')) {
+          // 物体摆动（M3 SwayFX）：deco/slice 上的 sway 声明，模式与 fx. 分支一致——
+          // sway.preset 切换预设；sway.<key> 经 SwayFXPresets schema 矫正写入；
+          // 等于默认值的参数不落盘，保持场景 JSON 干净。
+          editor.history?.saveHistory?.();
+          if (prop === 'sway.preset') {
+            if (value) obj.sway = { preset: value };
+            else delete obj.sway;
+            this.updateObjectProperties();
+          } else if (obj.sway?.preset) {
+            const key = prop.slice(5);
+            const coerced = SwayFXPresets.coerceField(obj.sway.preset, key, value);
+            if (coerced !== null) {
+              if (!obj.sway.params) obj.sway.params = {};
+              obj.sway.params[key] = coerced;
+              const defaults = SwayFXPresets.getDefaults(obj.sway.preset) || {};
+              if (obj.sway.params[key] === defaults[key]) delete obj.sway.params[key];
+              if (Object.keys(obj.sway.params).length === 0) delete obj.sway.params;
+            }
+          }
+          editor.render();
+          return;
+        } else if (prop.startsWith('overrides.sway.')) {
+          // ref/resourceNode 的摆动声明（M3 SwayFX）：存 overrides.sway，随 spawn
+          // 合并进库定义（{...libraryDef, ...overrides}）→ EntityFactory 透传 entity.sway；
+          // coerce 与 sway. 分支同款（默认值不落盘，保持场景 JSON 干净）
+          editor.history?.saveHistory?.();
+          if (!obj.overrides) obj.overrides = {};
+          const subKey = prop.slice('overrides.sway.'.length);
+          if (subKey === 'preset') {
+            if (value) obj.overrides.sway = { preset: value };
+            else delete obj.overrides.sway;
+            this.updateObjectProperties();
+          } else if (obj.overrides.sway?.preset) {
+            const coerced = SwayFXPresets.coerceField(obj.overrides.sway.preset, subKey, value);
+            if (coerced !== null) {
+              if (!obj.overrides.sway.params) obj.overrides.sway.params = {};
+              obj.overrides.sway.params[subKey] = coerced;
+              const swayDefaults = SwayFXPresets.getDefaults(obj.overrides.sway.preset) || {};
+              if (obj.overrides.sway.params[subKey] === swayDefaults[subKey]) delete obj.overrides.sway.params[subKey];
+              if (Object.keys(obj.overrides.sway.params).length === 0) delete obj.overrides.sway.params;
+            }
+          }
+          this._pruneEmptyObjects(obj.overrides);
+          if (obj.overrides && Object.keys(obj.overrides).length === 0) delete obj.overrides;
+          editor.render();
+          return;
         } else if (prop.startsWith('overrides.')) {
           // 放置点级覆盖（type:'ref'）：同一库定义在不同场景呈现不同交互
           // 运行时 spawnGroup 会做 { ...libraryDef, ...placement.overrides }
@@ -3174,7 +3271,164 @@ export class SceneEditorUI {
     if (obj.climbable) {
       html += `<div class="property-row"><label>攀爬速度:</label><input type="number" value="${obj.climbSpeed || 84}" min="1" step="1" data-prop="climbSpeed" title="攀爬中沿输入轴的移动速度（像素/秒）"></div>`;
     }
+
+    // 区域视觉特效（shape.fx）：预设下拉 + 参数表单（schema 驱动，所见即所得）。
+    // 参数只在偏离默认值时落盘，保持场景 JSON 干净；运行时 coerceParams 兜底默认值。
+    const fxPresetId = obj.fx?.preset || '';
+    const fxOptions = ['<option value="">无</option>']
+      .concat(ZoneFXPresets.list().map((p) => `<option value="${p.id}"${p.id === fxPresetId ? ' selected' : ''}>${p.name}</option>`))
+      .join('');
+    html += `<div class="property-row" style="margin-top:8px;"><label>特效:</label><select data-prop="fx.preset" title="区域视觉特效（河流/水面等），画在 shape 填充之上；顶点用现有多边形编辑">${fxOptions}</select></div>`;
+    if (fxPresetId) {
+      const fxPreset = ZoneFXPresets.get(fxPresetId);
+      if (fxPreset) {
+        const fxParams = { ...ZoneFXPresets.getDefaults(fxPresetId), ...(obj.fx?.params || {}) };
+        for (const field of fxPreset.schema) {
+          const v = fxParams[field.key];
+          if (field.type === 'checkbox') {
+            html += `<div class="property-row"><label>${field.label}:</label><input type="checkbox" ${v ? 'checked' : ''} data-prop="fx.${field.key}"></div>`;
+          } else if (field.type === 'color') {
+            html += `<div class="property-row"><label>${field.label}:</label><input type="color" value="${v}" data-prop="fx.${field.key}"></div>`;
+          } else if (field.type === 'select') {
+            // select：痕迹样式等枚举参数（options 为 [value, label] 二元组）
+            const opts = (field.options || [])
+              .map(([val, label]) => `<option value="${val}"${v === val ? ' selected' : ''}>${label}</option>`)
+              .join('');
+            html += `<div class="property-row"><label>${field.label}:</label><select data-prop="fx.${field.key}">${opts}</select></div>`;
+          } else if (field.type === 'image') {
+            // image：贴图类参数（水面/浪花）——地址输入框 + 32×32 缩略图 + 点击看大图
+            //（用户裁定：不要下拉列表）。输入框显示图片路径，可粘贴路径修改
+            //（change 时反查 manifest imageId，找不到原样存储，运行时缺图降级程序化）；
+            // 存储值仍是稳定 imageId，场景 JSON 保持干净。
+            const known = this._fxTextureOptions || [];
+            const current = known.find((o) => o.imageId === v);
+            const display = v ? (current ? current.path : v) : '';
+            html += `<div class="property-row"><label>${field.label}:</label><span style="display:flex;align-items:center;gap:6px;min-width:0;">`
+              + `<img data-fx-thumb="${field.key}" alt="" style="width:32px;height:32px;flex:none;object-fit:contain;background:#141b2b;border:1px solid #3a4560;cursor:zoom-in;" title="点击查看大图"/>`
+              + `<input type="text" value="${display}" data-prop="fx.${field.key}" placeholder="留空=程序化" style="flex:1;min-width:0;font-size:11px;">`
+              + `</span></div>`;
+          } else {
+            html += `<div class="property-row"><label>${field.label}:</label><input type="number" value="${v}"${Number.isFinite(field.min) ? ` min="${field.min}"` : ''}${Number.isFinite(field.max) ? ` max="${field.max}"` : ''} step="${field.step ?? 1}" data-prop="fx.${field.key}"></div>`;
+          }
+        }
+      } else {
+        html += `<div class="property-row"><label>特效:</label><span style="color:#f88;">未注册的预设 "${fxPresetId}"</span></div>`;
+      }
+    }
     return html;
+  }
+
+  /**
+   * 物体摆动属性组（M3 SwayFX，schema 参数表单，模式与 shape 的「特效」组一致——
+   * 参数只在偏离默认值时落盘，运行时 coerceParams 兜底）。
+   * @param {Object} obj 场景对象
+   * @param {string} [pathPrefix] 数据路径：'sway'（deco/slice 直存 obj.sway）|
+   *   'overrides.sway'（ref/resourceNode 存 obj.overrides.sway，随 spawn 合并进定义）
+   * @returns {string} 属性面板 HTML
+   */
+  _buildSwayProperties(obj, pathPrefix = 'sway') {
+    const holder = pathPrefix === 'sway' ? obj.sway : obj.overrides?.sway;
+    let html = '<div class="property-row" style="border-top:1px solid #333;margin-top:6px;padding-top:6px;"><label style="color:#88cc88;font-weight:bold;">摆动</label></div>';
+    const swayPresetId = holder?.preset || '';
+    const options = ['<option value="">无</option>']
+      .concat(SwayFXPresets.list().map((p) => `<option value="${p.id}"${p.id === swayPresetId ? ' selected' : ''}>${p.name}</option>`))
+      .join('');
+    html += `<div class="property-row"><label>摆动:</label><select data-prop="${pathPrefix}.preset" title="物体随风摆动（树/草/灌木），画布实时预览；幅度随运行时天气风强调制">${options}</select></div>`;
+    if (swayPresetId) {
+      const preset = SwayFXPresets.get(swayPresetId);
+      if (preset) {
+        const params = { ...SwayFXPresets.getDefaults(swayPresetId), ...(holder?.params || {}) };
+        for (const field of preset.schema) {
+          const v = params[field.key];
+          if (field.type === 'checkbox') {
+            html += `<div class="property-row"><label>${field.label}:</label><input type="checkbox" ${v ? 'checked' : ''} data-prop="${pathPrefix}.${field.key}"></div>`;
+          } else {
+            html += `<div class="property-row"><label>${field.label}:</label><input type="number" value="${v}"${Number.isFinite(field.min) ? ` min="${field.min}"` : ''}${Number.isFinite(field.max) ? ` max="${field.max}"` : ''} step="${field.step ?? 1}" data-prop="${pathPrefix}.${field.key}"></div>`;
+          }
+        }
+      } else {
+        html += `<div class="property-row"><label>摆动:</label><span style="color:#f88;">未注册的预设 "${swayPresetId}"</span></div>`;
+      }
+    }
+    return html;
+  }
+
+  /** 贴图地址 → manifest imageId 反查：路径/id 精确命中 → 唯一后缀命中（找不到返回 null） */
+  _resolveFxImagePath(input) {
+    const options = this._fxTextureOptions || [];
+    const text = String(input || '').trim();
+    if (!text) return '';
+    const byExact = options.find((o) => o.path === text || o.imageId === text);
+    if (byExact) return byExact.imageId;
+    const suffixHits = options.filter((o) => o.path && o.path.endsWith(text));
+    return suffixHits.length === 1 ? suffixHits[0].imageId : null;
+  }
+
+  /**
+   * 贴图参数行回填：32×32 缩略图 + 点击大图预览。
+   * URL 三层回退（不依赖任何单一链路）：
+   *   ① Manifest 选项缓存直取（buildManifestImageOptions 已解析同源 url）；
+   *   ② 值是路径时按编辑器项目根拼同源 URL（静态服务根 = 仓库根，必达）；
+   *   ③ id 形态且无缓存时走 manifest 反查（SceneEditorAssets）。
+   * 面板重建后调用（img 元素随 innerHTML 重建，监听器随之销毁无泄漏）。
+   */
+  _refreshFxThumbnails(panel) {
+    const thumbs = panel.querySelectorAll('img[data-fx-thumb]');
+    if (thumbs.length === 0) return;
+    const obj = this.editor.selectedObjects[0];
+    const options = this._fxTextureOptions || [];
+    // 编辑器项目根（如 example/sanguo_zhangjiao）：路径值拼同源 URL 用
+    const projectRoot = String(this.editor.options?.getProjectPath?.() || this.editor.projectPath || '')
+      .replace(/\\/g, '/')
+      .replace(/game\.project\.json.*$/, '')
+      .replace(/^\/+/, '')
+      .replace(/\/+$/, '');
+    const rootPrefix = projectRoot ? `/${projectRoot}/` : '/';
+    for (const img of thumbs) {
+      const key = img.dataset.fxThumb;
+      let v = String(obj?.fx?.params?.[key] || '').trim();
+      if (!v) { img.style.visibility = 'hidden'; continue; }
+      // 自动规范化：历史数据里存成路径的值反查回稳定 imageId（显示仍是路径，存储归位）
+      if (v.includes('/')) {
+        const resolvedId = this._resolveFxImagePath(v);
+        if (resolvedId && resolvedId !== v) {
+          obj.fx.params[key] = resolvedId;
+          v = resolvedId;
+        }
+      }
+      img.style.visibility = 'visible';
+      // 主选：选项缓存直取；值是路径时按项目根拼 URL（服务根 = 仓库根）
+      const opt = options.find((o) => o.imageId === v);
+      let url = opt?.url || '';
+      if (!url && v.includes('/')) {
+        url = `${rootPrefix}${v.replace(/^\/+/, '')}`;
+      }
+      if (url) {
+        img.src = url;
+      } else if (this.editor.assets?.getManifestImageEntry) {
+        // id 形态且缓存缺失：manifest 反查兜底
+        this.editor.assets.getManifestImageEntry(v)
+          .then(({ url }) => { if (url) img.src = url; })
+          .catch(() => { /* manifest 不可用时缩略图隐藏（输入框仍可编辑） */ });
+      }
+      img.addEventListener('click', () => this._showFxImagePreview(img.src));
+    }
+  }
+
+  /** 贴图大图预览：全屏浮层（点击任意处关闭），pixelated 保持像素画锐利 */
+  _showFxImagePreview(src) {
+    if (!src) return;
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:99999;'
+      + 'display:flex;align-items:center;justify-content:center;cursor:zoom-out;';
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = '贴图预览';
+    img.style.cssText = 'max-width:80vw;max-height:80vh;image-rendering:pixelated;'
+      + 'border:2px solid #c49a52;background:#1a2233;';
+    overlay.appendChild(img);
+    overlay.addEventListener('click', () => overlay.remove());
+    document.body.appendChild(overlay);
   }
 
   /**

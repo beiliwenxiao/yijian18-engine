@@ -364,7 +364,10 @@ export class SceneRenderPipeline {
       worldActionItem.y = worldActionSortY + WORLD_ACTION_SORT_BIAS;
       queue.push(worldActionItem);
     }
-    for (const terrain of terrains) terrain.collectDecorations?.(queue, ctx, this._viewBounds);
+    // 风态下发：摆动特效（M3 SwayFX）从天气系统读归一化风强/风向，地形装饰按此摆动
+    const weatherSystem = context?.systems?.weather || scene.weatherSystem || null;
+    const windState = weatherSystem?.getWindState?.() || null;
+    for (const terrain of terrains) terrain.collectDecorations?.(queue, ctx, this._viewBounds, windState);
     particleSystem?.collectDepthSorted?.(queue, ctx, camera, this._viewBounds);
 
     let entityItemCount = 0;

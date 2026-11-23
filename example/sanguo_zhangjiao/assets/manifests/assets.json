@@ -15531,6 +15531,346 @@
       "targetPhase": "P1",
       "status": "ai-generated",
       "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRippleTile",
+      "imageId": "s01.vfx.waterRippleTile",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "tileable"
+      ],
+      "sourceFile": "assets/images/fx/fx-water-ripple.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-water-ripple.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRippleTile"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip",
+      "imageId": "s01.vfx.foamEdgeStrip",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f1",
+      "imageId": "s01.vfx.foamEdgeStrip.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f2",
+      "imageId": "s01.vfx.foamEdgeStrip.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f3",
+      "imageId": "s01.vfx.foamEdgeStrip.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f4",
+      "imageId": "s01.vfx.foamEdgeStrip.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f5",
+      "imageId": "s01.vfx.foamEdgeStrip.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f6",
+      "imageId": "s01.vfx.foamEdgeStrip.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f7",
+      "imageId": "s01.vfx.foamEdgeStrip.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
     }
   ]
 }

@@ -317,7 +317,9 @@ export class BaseGameScenePresentation extends BaseGameSceneGameplayHooks {
         getRenderOffset: entity => this.context?.presentation?.worldItemEvents?.getRenderOffset?.(entity)
           || { x: 0, y: 0 },
         // 玩家头顶血条仅战斗状态显示（CombatSystem 统一战斗状态）
-        isPlayerInCombat: () => this.combatSystem?.isInCombat() === true
+        isPlayerInCombat: () => this.combatSystem?.isInCombat() === true,
+        // 物体摆动风源（M3 SwayFX）：摆动幅度/频率随 WeatherSystem 风强调制
+        getWind: () => this.weatherSystem?.getWindState?.() || null
       });
     }
     return this.entityRenderer2D;

@@ -1323,7 +1323,7 @@
     {
       "id": "equipment.s13.sunxia_shield",
       "name": "孙夏的将盾",
-      "description": "叛将孙夏的将盾，盾面官漆之下还残留着黄巾的旧记号。他背叛了旗，旗却记得他。",
+      "description": "叛将孙夏的将盾，盾面官漆之下还残留着黄巾的旧记号。他背叛了旗，��却记得��。",
       "type": "equipment",
       "imageId": "inventory.equipment.sunxiaShield",
       "maxStack": 1,
@@ -4557,7 +4557,7 @@
     {
       "defaultStance": "hold",
       "id": "army.s02.recruits",
-      "name": "荒村新募信众",
+      "name": "荒���新募信众",
       "squads": [
         {
           "id": "qian",

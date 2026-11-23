@@ -14,6 +14,7 @@ import { ItemSpriteRenderer } from './ItemSpriteRenderer.js';
 import { SkeletonRenderer } from './SkeletonRenderer.js';
 import { SkeletonComponent } from '../ecs/components/SkeletonComponent.js';
 import { createPlayerSkeletonStateMapper } from '../animation/PlayerSkeletonStateMapper.js';
+import { SwayFXRenderer } from './fx/SwayFX.js';
 
 /**
  * 可复用的 Canvas 2D 实体渲染器。
@@ -33,6 +34,10 @@ export class EntityRenderer2D {
     this.assetManager = assetManager;
     this.getRenderStyle = typeof getRenderStyle === 'function' ? getRenderStyle : () => null;
     this.getRenderOffset = options.getRenderOffset || (() => ({ x: 0, y: 0 }));
+    // 摆动风源（M3 SwayFX）：宿主注入（如 WeatherSystem.getWindState）；缺省无风（保留基线微动）
+    this.getWind = typeof options.getWind === 'function' ? options.getWind : () => null;
+    /** 物体摆动渲染器（M3）：entity.sway 声明的树/草/骨骼实体随风轻摆 */
+    this._swayRenderer = new SwayFXRenderer();
     // 玩家战斗状态回调：玩家头顶血条仅战斗状态显示（非战斗隐藏），敌对 NPC 不受影响
     this.isPlayerInCombat = typeof options.isPlayerInCombat === 'function' ? options.isPlayerInCombat : () => false;
     this.skeletonRenderer = options.skeletonRenderer || new SkeletonRenderer(options.skeletonRendererOptions || {});
@@ -279,8 +284,23 @@ export class EntityRenderer2D {
         if (sprite?.alpha !== undefined) ctx.globalAlpha *= sprite.alpha;
         // 灵魂状态（死亡待复活）：半透明渲染
         if (entity.isSoulState === true) ctx.globalAlpha *= 0.45;
-        this._renderSprite(ctx, entity, sprite, npc, renderX, renderY, width, height);
-        this._renderAppearanceLayers(ctx, sprite, renderX, renderY);
+        // 物体摆动（M3 SwayFX）：entity.sway 声明时用脚底锚定 skew 包裹精灵与外观层
+        // （骨骼实体同款包裹 = 顶部偏移等效，脚底不动、头部偏移最大）；drawFn 传
+        // 局部坐标 (0,0)，绘制落在 x∈[-w/2,w/2]、y∈[-h,0]。
+        if (entity.sway?.preset) {
+          this._swayRenderer.setWind(this.getWind() || null);
+          this._swayRenderer.render(ctx, {
+            x: renderX, y: renderY, w: width, h: height,
+            key: entity.id ?? entity.name ?? '',
+            sway: entity.sway
+          }, (g) => {
+            this._renderSprite(g, entity, sprite, npc, 0, 0, width, height);
+            this._renderAppearanceLayers(g, sprite, 0, 0);
+          });
+        } else {
+          this._renderSprite(ctx, entity, sprite, npc, renderX, renderY, width, height);
+          this._renderAppearanceLayers(ctx, sprite, renderX, renderY);
+        }
         ctx.restore();
       }
     }

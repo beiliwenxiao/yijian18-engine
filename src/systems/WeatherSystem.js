@@ -14,6 +14,8 @@ const BASE_VIEWPORT_WIDTH = 1280;
 const BASE_VIEWPORT_HEIGHT = 720;
 const BASE_VIEWPORT_AREA = BASE_VIEWPORT_WIDTH * BASE_VIEWPORT_HEIGHT;
 const MAX_COUNT_SCALE = 4;
+/** 风强归一化上限：weatherDefs 中最大 windX（'wind' 大风 = 120），摆动特效按此读 0..1 风强 */
+const WIND_NORMALIZATION = 120;
 const MAX_FOG_CLOUDS = 10;
 const MAX_SUNBEAMS = 3;
 const PARTICLE_SPAWN_PADDING = 80;
@@ -191,6 +193,9 @@ export class WeatherSystem {
     this.paused = false;
 
     this.regions = [];
+    /** 渲染侧风态（物体摆动特效消费）：每帧 update 内重算，getWindState 零成本读取 */
+    this._windState = { strength: 0, dirX: 1 };
+    this._updateWindState();
   }
 
   _clampUnit(value, fallback = 0) {
@@ -349,6 +354,26 @@ export class WeatherSystem {
     return this.debugOverrideWeather || this.targetWeather;
   }
 
+  /**
+   * 重算渲染侧风态：windX 按归一化上限压到 0..1，过渡期在当前/目标天气间
+   * 线性插值平滑（避免切换天气瞬间摆幅跳变）。风向取 windX 符号。
+   */
+  _updateWindState() {
+    const current = this.weatherDefs[this.currentWeather] || null;
+    const target = this.weatherDefs[this.targetWeather] || null;
+    const progress = Math.max(0, Math.min(1, this.transitionProgress));
+    const currentX = Number(current?.windX) || 0;
+    const targetX = Number(target?.windX) || 0;
+    const windX = currentX + (targetX - currentX) * progress;
+    this._windState.strength = Math.max(0, Math.min(1, Math.abs(windX) / WIND_NORMALIZATION));
+    this._windState.dirX = windX < 0 ? -1 : 1;
+  }
+
+  /** 渲染侧风态（摆动特效等消费）：{ strength: 0..1, dirX: ±1 }，只读引用零分配 */
+  getWindState() {
+    return this._windState;
+  }
+
   /** 暂停天气的更新与绘制，不改变当前业务天气、过渡进度或可恢复状态。 */
   setPaused(value) {
     const next = value === true;
@@ -449,6 +474,8 @@ export class WeatherSystem {
       this.transitionProgress = Math.min(1, this.transitionProgress + this.transitionSpeed * dt);
       if (this.transitionProgress >= 1) this.currentWeather = this.targetWeather;
     }
+
+    this._updateWindState();
 
     const weather = this.getVisualWeather();
     const def = this.weatherDefs[weather];
