@@ -66,15 +66,17 @@ async function buildChoiceChain({ storyStateOverrides = {} } = {}) {
   expect(judgementCommands, '两个裁决事务定义存在').toHaveLength(2);
   expect(choiceTutorials, '两条指挥教程定义存在').toHaveLength(2);
 
-  // 任务化抉择链：选项段触发器由 quest choice 步骤编译
+  // 任务化抉择链：选项段触发器由 quest choice 步骤编译；
+  // choice 窗口内的公共对话步骤（awakening）编译为 dialogueEnd(prologue) 门控触发器
   const compiledQuests = compileQuestProject({ quests: [verdictQuest, rescueQuest] });
   const choiceTriggers = compiledQuests.triggers.filter(trigger => (
     [
       'trg_task.s02.verdict_after_zhangjiaoChoice.save',
-      'trg_task.s02.verdict_after_zhangjiaoChoice.ignore'
+      'trg_task.s02.verdict_after_zhangjiaoChoice.ignore',
+      'trg_task.s02.verdict_choiceDialogues_zhangjiaoChoice'
     ].includes(trigger?.id)
   ));
-  expect(choiceTriggers, '两个选项段编译触发器存在').toHaveLength(2);
+  expect(choiceTriggers, '两个选项段编译触发器 + 选择后对话触发器存在').toHaveLength(3);
 
   const project = {
     schemaVersion: 1,
@@ -141,9 +143,17 @@ async function buildChoiceChain({ storyStateOverrides = {} } = {}) {
   });
 
   let stateRevisionCursor = 1;
+  // dialogue.command 由 ScenarioCommandService 承担（无头桩：直接驱动 DialogueSystem）
+  let dialogueSystemRef = null;
   const gateway = {
     async execute(intent, options = {}) {
       intents.push({ ...intent, __route: 'gateway' });
+      if (intent.intentType === 'dialogue.command') {
+        const started = dialogueSystemRef?.startDialogue(intent.payload.dialogueId);
+        return started === false
+          ? { ok: false, committed: false, code: 'dialogueActive', operationId: intent.operationId }
+          : commandResult(intent.operationId);
+      }
       // 忠实模拟真实 CommandGateway：校验 revision 并把 definitionRevision 注入命令
       if (options.definitionRevision !== undefined && options.definitionRevision !== repository.definitionRevision) {
         throw new Error('definitionRevisionConflict');
@@ -213,8 +223,12 @@ async function buildChoiceChain({ storyStateOverrides = {} } = {}) {
   triggerSystem.registerAction?.('spawnPlacements', () => true);
 
   const dialogueSystem = new DialogueSystem();
+  dialogueSystemRef = dialogueSystem;
   dialogueSystem.registerDialogue(prologue.id, prologue);
+  dialogueSystem.registerDialogue('dialogue.s02.awakening', readProjectJson('project/dialogues.json').find(d => d?.id === 'dialogue.s02.awakening'));
   dialogueSystem.setChoiceDispatcher(payload => triggerSystem.fireAndWait('dialogueChoice', payload));
+  // 与真实 SceneGameLoaderBridge._bindDialogueEnd 同款：对话结束 → dialogueEnd 事件
+  dialogueSystem.onEnd(data => triggerSystem.fire('dialogueEnd', { id: data?.id }));
 
   return { dialogueSystem, triggerSystem, intents, blackboard, repository };
 }
@@ -269,5 +283,25 @@ describe('S02 张角抉择选项链路（真实工程数据）', () => {
     const result = await dialogueSystem.selectChoice(0);
     expect(result).toBe(false);
     expect(dialogueSystem.getCurrentNode()?.id).toBe('judge');
+  });
+
+  it('选择后对话链：saveOrder 播完对话结束 → dialogueEnd(prologue) → awakening 自动开播（S02 卡死回归）', async () => {
+    const { dialogueSystem } = await buildChoiceChain();
+    const nodeAtJudge = await startAtJudge(dialogueSystem);
+    expect(nodeAtJudge?.id).toBe('judge');
+
+    // ① 做出选择：选项编排（纯事务）成功 → commit 推进到 saveOrder
+    const selected = await dialogueSystem.selectChoice(0);
+    expect(selected).toBe(true);
+    expect(dialogueSystem.getCurrentNode()?.id).toBe('saveOrder');
+
+    // ② 播完最后一节点：continue 到终端节点结束对话 → dialogueEnd 事件同步触发
+    //    choiceDialogues 触发器 → awakening 立即开播（当前对话已切换）
+    dialogueSystem.continue();
+
+    // ③ dialogueEnd(prologue) → trg_..._choiceDialogues 触发器 → awakening 自动开播
+    //    （触发器 do 链 await:true 会等 awakening 播完；此处只断言已开播）
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(dialogueSystem.getCurrentDialogue?.()?.id ?? dialogueSystem.currentDialogue?.id).toBe('dialogue.s02.awakening');
   });
 });

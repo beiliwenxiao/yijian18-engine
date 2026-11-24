@@ -13,6 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 import { AtomicDiskAdapter } from './AtomicDiskAdapter.js';
+import { assertCleanUtf8Text } from './ContentEncodingGuard.js';
 import { CanonicalCandidatePipeline } from '../core/validation/CanonicalCandidatePipeline.js';
 import { CandidateRuleValidator } from '../core/validation/CandidateRuleValidator.js';
 import { createContentValidator } from '../core/validation/ContentSchemas.js';
@@ -612,6 +613,16 @@ export function editorFileAPIPlugin({ repoRoot, allowedProjectPaths = [] } = {})
             }
             if (!filePath || body.content === undefined) return reply(res, 400, { error: '缺少 path 或 content' });
             if (!['utf8', 'base64'].includes(body.encoding || 'utf8')) return reply(res, 400, { error: '不支持的文件编码' });
+            // 乱码防线：utf8 写入的 JSON 内容若已含 U+FFFD 替换符（文本损坏）一律拒绝落盘，
+            // 防止编辑器侧把损坏文本写回内容库、逐次保存递增损坏（2026-11-24 dialogues/library）。
+            const utf8Content = body.encoding === 'base64' ? null : String(body.content);
+            if (utf8Content !== null && String(filePath).toLowerCase().endsWith('.json')) {
+              try {
+                assertCleanUtf8Text(utf8Content, filePath);
+              } catch (guardError) {
+                return reply(res, 422, { ok: false, error: guardError.message, code: guardError.code, hits: guardError.hits });
+              }
+            }
             const target = resolveInside(root, filePath);
             fs.mkdirSync(path.dirname(target), { recursive: true });
             const content = body.encoding === 'base64' ? Buffer.from(body.content, 'base64') : String(body.content);

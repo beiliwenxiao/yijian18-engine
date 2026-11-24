@@ -15871,6 +15871,666 @@
       "targetPhase": "P1",
       "status": "ai-generated",
       "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.head-front",
+      "imageId": "zhangjiao.parts.head-front",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/head-front.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/head-front.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.head-front"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.head-side",
+      "imageId": "zhangjiao.parts.head-side",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/head-side.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/head-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.head-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.head-back",
+      "imageId": "zhangjiao.parts.head-back",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/head-back.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/head-back.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.head-back"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.hair-front",
+      "imageId": "zhangjiao.parts.hair-front",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/hair-front.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/hair-front.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.hair-front"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.hair-side",
+      "imageId": "zhangjiao.parts.hair-side",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/hair-side.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/hair-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.hair-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.hair-back",
+      "imageId": "zhangjiao.parts.hair-back",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/hair-back.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/hair-back.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.hair-back"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.torso",
+      "imageId": "zhangjiao.parts.torso",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/torso.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/torso.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.torso"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.torso-side",
+      "imageId": "zhangjiao.parts.torso-side",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/torso-side.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/torso-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.torso-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 104,
+        "height": 80
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 104,
+        "cellHeight": 80
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.torso-up",
+      "imageId": "zhangjiao.parts.torso-up",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/torso-up.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/torso-up.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.torso-up"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 104,
+        "height": 80
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 104,
+        "cellHeight": 80
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.skirt-front",
+      "imageId": "zhangjiao.parts.skirt-front",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/skirt-front.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/skirt-front.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.skirt-front"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.skirt-side",
+      "imageId": "zhangjiao.parts.skirt-side",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/skirt-side.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/skirt-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.skirt-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 56,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 56,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.skirt-up",
+      "imageId": "zhangjiao.parts.skirt-up",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/skirt-up.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/skirt-up.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.skirt-up"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 56,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 56,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.skirt-back",
+      "imageId": "zhangjiao.parts.skirt-back",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/skirt-back.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/skirt-back.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.skirt-back"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.upper-arm",
+      "imageId": "zhangjiao.parts.upper-arm",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/upper-arm.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/upper-arm.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.upper-arm"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 28,
+        "height": 68
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 28,
+        "cellHeight": 68
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.forearm",
+      "imageId": "zhangjiao.parts.forearm",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/forearm.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/forearm.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.forearm"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 28,
+        "height": 56
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 28,
+        "cellHeight": 56
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.staff",
+      "imageId": "zhangjiao.parts.staff",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/staff.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/staff.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.staff"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "skeleton.zhangjiao",
+      "imageId": "skeleton.zhangjiao",
+      "category": "character-skeleton",
+      "usage": [
+        "npc",
+        "zhangjiao"
+      ],
+      "sourceFile": "assets/skeletons/zhangjiao.json",
+      "runtime2D": {
+        "path": "assets/skeletons/zhangjiao.json",
+        "mode": "skeleton"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "skeleton.zhangjiao"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 96,
+        "height": 96
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.thigh",
+      "imageId": "zhangjiao.parts.thigh",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/thigh.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/thigh.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.thigh"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "zhangjiao.parts.shin",
+      "imageId": "zhangjiao.parts.shin",
+      "category": "character-part",
+      "usage": [
+        "zhangjiao-skeleton-part"
+      ],
+      "sourceFile": "assets/images/zhangjiao/parts/shin.png",
+      "runtime2D": {
+        "path": "assets/images/zhangjiao/parts/shin.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "zhangjiao.parts.shin"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 32,
+        "height": 108
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 32,
+        "cellHeight": 108
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
     }
   ]
 }

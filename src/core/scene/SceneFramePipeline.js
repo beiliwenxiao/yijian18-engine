@@ -56,7 +56,10 @@ export class SceneFramePipeline {
     const systems = context?.systems || {};
     const presentation = context?.presentation || {};
     const entities = context?.entities?.all || [];
-    const player = context?.player?.entity || null;
+    // 玩家操控实体优先 scene.playerEntity（剧情附身如 S02 操控张角时 bindPlayer 已切换），
+    // context.player.entity 保持为主角本体稳定引用（存档采集口径，见 captureSaveState）——
+    // 帧管线的跳跃/近战/攀爬/碰撞修正全部作用于「当前操控实体」，不能读回主角。
+    const player = scene.playerEntity || context?.player?.entity || null;
     const inputManager = context?.input?.manager || null;
     const camera = context?.camera?.instance || null;
     const abilitySystem = systems.ability;
@@ -642,7 +645,7 @@ export class SceneFramePipeline {
   _handleThrownWeaponHit(enemy, isFinalTarget) {
     const scene = this.scene;
     const context = this.context || scene.context || null;
-    const player = context?.player?.entity || null;
+    const player = scene.playerEntity || context?.player?.entity || null;
     const combatSystem = context?.systems?.combat || null;
     const floatingTextManager = context?.presentation?.floatingTextManager || null;
     const stats = player?.getComponent('stats');

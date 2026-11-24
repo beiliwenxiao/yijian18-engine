@@ -13,6 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { assertCleanUtf8Text } from './ContentEncodingGuard.js';
 
 const JOURNAL_VERSION = 1;
 const JOURNAL_DIR = '.canonical-transactions';
@@ -198,7 +199,11 @@ export class AtomicDiskAdapter {
           ? fs.readFileSync(change.from, 'utf8')
           : change.content;
         const binaryContent = change.encoding === 'base64' ? decodeStrictBase64(content) : null;
-        if (change.encoding === 'utf8') JSON.parse(content);
+        if (change.encoding === 'utf8') {
+          JSON.parse(content);
+          // 乱码防线：utf8 事务内容均为 JSON 文本，已损坏（含 U+FFFD）一律拒绝落盘
+          assertCleanUtf8Text(content, path.relative(this.repositoryRoot, change.path));
+        }
         const temp = path.join(path.dirname(change.path), `.${path.basename(change.path)}.${transactionId}.${index}.tmp`);
         fs.writeFileSync(temp, binaryContent || content, binaryContent ? undefined : 'utf8');
         const handle = fs.openSync(temp, 'r+');

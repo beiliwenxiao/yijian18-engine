@@ -817,11 +817,11 @@ export class S02ArmyRescueCoordinator {
       id: 'zhangjiao-possessed',
       name: '张角',
       class: 'strategist',
-      spriteSheet: 's09.character.zhangjiao',
+      spriteSheet: 'skeleton.zhangjiao',
       spriteConfig: {
         isStatic: true,
-        width: 64,
-        height: 88
+        width: 96,
+        height: 96
       },
       level: 3,
       position: { x: anchor.x + 48, y: anchor.y + 16 },

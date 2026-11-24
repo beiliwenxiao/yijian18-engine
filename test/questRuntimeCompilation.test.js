@@ -521,6 +521,9 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     //   + S02 举事步骤 uprising（张角举事、荒村转军营）= 85
     //   + B3 沿溪立营交接动作组（S10 after_completeRelocation：交接对话 + 归属事实）= 79 为新基线
     //   + 4C 支线样板 task.s09.encounterPatrol（accept / 入营后集结 / 遭遇结算提示）= 82
+    //   ± 0：choice 后公共步骤修复——task.s02.verdict 的 awakening 对话从开场段（task.started，
+    //     与 prologue 并行触发、相互顶掉）改挂 dialogueEnd(prologue) 触发器：
+    //     verdict_intro 触发器消失 -1，choiceDialogues 触发器新增 +1 = 82 不变
     const triggers = compileQuestProject(project).triggers;
     expect(triggers.length).toBe(82);
     expect(triggers.slice(0, 7).map(trigger => trigger.id)).toEqual([
@@ -561,12 +564,21 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
       .toEqual({ type: 'triggerSucceeded', params: { triggerId: 'trg_s09_encounter_resolved' } });
     expect(triggers.find(trigger => trigger.id === 'trg_task.s02.rescue_accept').when)
       .toEqual({ type: 'task.completed', params: { definitionId: 'task.s02.verdict' } });
-    // verdict 分支选项目标 + 选项段（救/不管由任务步骤编译）
+    // verdict 分支选项目标 + 选项段（救/不管由任务步骤编译）；
+    // awakening 对话是 choice 后公共对话步骤 → 不进选项段（dialogueChoice 编排在
+    // 选项对话 commit 前执行，此时 startDialogue 会被 dialogueActive 拒绝），
+    // 改挂 dialogueEnd(dialogue.s02.prologue) 触发器，选项对话结束后串行播放。
     const saveAfter = triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_after_zhangjiaoChoice.save');
     expect(saveAfter.when).toEqual({ type: 'dialogueChoice', params: { id: 'dialogue.s02.prologue', choiceId: 'save' } });
     expect(saveAfter.do.map(action => action.action)).toEqual(['state.transaction', 'state.transaction']);
     const ignoreAfter = triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_after_zhangjiaoChoice.ignore');
     expect(ignoreAfter.do.map(action => action.action)).toEqual(['state.transaction', 'state.transaction']);
+    const choiceDialogues = triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_choiceDialogues_zhangjiaoChoice');
+    expect(choiceDialogues.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.prologue' } });
+    expect(choiceDialogues.once).toBe(true);
+    expect(choiceDialogues.do.map(action => action.action)).toEqual(['dialogue.command']);
+    expect(choiceDialogues.do[0].params).toEqual({ dialogueId: 'dialogue.s02.awakening', operation: 'start', await: true });
+    expect(triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_intro')).toBeUndefined();
     expect(triggers.find(trigger => trigger.id === 'trg_task.s03.yingchuanBattle_accept').when)
       .toEqual({ type: 'sceneEnter', params: { sceneId: 'S03' } });
     // 目标后段语义抽查（编辑器重排后）：eatBerry 段 = 投斧 + 完成吃教程 + 拾取教程；

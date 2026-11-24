@@ -117,8 +117,12 @@
           "fx": {
             "params": {
               "alpha": 0.5,
-              "foam": false,
-              "speed": 15
+              "distort": 5.5,
+              "distortSpeed": 1.6,
+              "foamWidth": 8,
+              "sparkles": 21,
+              "speed": 15,
+              "streaks": 12
             },
             "preset": "river"
           },
@@ -768,44 +772,6 @@
           "strokeWidth": 0,
           "type": "shape",
           "walkable": false
-        },
-        {
-          "collide": false,
-          "edgeFade": 0,
-          "fill": "#3a5a2a",
-          "fillMode": "color",
-          "fx": {
-            "preset": "waterTrail"
-          },
-          "id": "obj_1795459051509",
-          "name": "多边形",
-          "opacity": 1,
-          "points": [
-            [
-              711,
-              463
-            ],
-            [
-              825,
-              546
-            ],
-            [
-              782,
-              680
-            ],
-            [
-              641,
-              680
-            ],
-            [
-              597,
-              546
-            ]
-          ],
-          "shapeType": "polygon",
-          "stroke": "#5a8a4a",
-          "strokeWidth": 2,
-          "type": "shape"
         }
       ],
       "visible": true

@@ -344,33 +344,85 @@ export function compileQuestTriggers(quest, project = null) {
 
   // ② 段划分（含 choice 选项子链递归）：首个 objective 前为开场段；每个 objective 后为其后续段。
   // choice 选项内 steps 的非 objective 前置步骤并入选项 objective 的段（选择完成后执行）。
+  // choice 之后、下一 objective 之前的公共步骤同样并入每个选项段（选择完成后执行）——
+  // 不修会把它们漏进开场段（task.started）与 choice 前的对话并行触发（S02 荒村抉择曾因此卡死）。
+  // 其中**对话步骤例外**：dialogueChoice 编排在选项对话 commit 前执行，此时 choice 对话
+  // 尚未结束，dialogue.command start 会因 dialogueActive 被拒 → 整个选项编排失败 → 选择
+  // 永远无法提交。故 choice 窗口内的对话步骤改挂 dialogueEnd(choice.dialogueId) 触发器
+  // （选项对话结束后串行播放），与手写触发器的对话链模式一致。
   // event 编排步骤单独收集（编译为独立触发器；不进段、不占任务节点）。
   const introSegment = [];
   const questEvents = []; // { step, id }（id 含 choice 前缀，与节点寻址同构）
   const segmentGroups = []; // { nodeId, step, matcher, segment[] }（step=objective 原步骤；选项组 step=null）
+  let choiceDialogueSequence = 0;
   const walkSegments = (chainSteps, prefix, sink) => {
     let current = null;
+    let postChoiceCommon = [];    // 上一 choice 之后积压的公共步骤（对话以外）
+    let postChoiceDialogues = []; // 上一 choice 之后积压的公共对话步骤
+    let postChoiceGate = null;    // 门控事件 id（choice.dialogueId）
+    let postChoiceLabel = null;   // 触发器命名用（choice step.id 或序号）
+    let postChoiceGroups = null;  // 上一 choice 的选项段数组
+    const flushPostChoiceCommon = () => {
+      if (postChoiceGroups) {
+        if (postChoiceCommon.length) {
+          for (const group of postChoiceGroups) {
+            group.segment.push(...postChoiceCommon.map(clone));
+          }
+        }
+        if (postChoiceDialogues.length && postChoiceGate) {
+          triggers.push(withScope({
+            id: `trg_${questId}_choiceDialogues_${postChoiceLabel || `#${++choiceDialogueSequence}`}`,
+            name: `选择后对话：${postChoiceGate}`,
+            when: { type: 'dialogueEnd', params: { id: postChoiceGate } },
+            do: postChoiceDialogues.map(step => ({
+              action: 'dialogue.command',
+              params: { dialogueId: text(step.dialogueId), operation: 'start', await: true },
+              stepId: `choiceDialogue.${text(step.id) || postChoiceGate}`
+            })),
+            once: true
+          }));
+        }
+      }
+      postChoiceCommon = [];
+      postChoiceDialogues = [];
+      postChoiceGate = null;
+      postChoiceLabel = null;
+      postChoiceGroups = null;
+    };
     for (const step of Array.isArray(chainSteps) ? chainSteps : []) {
       if (isObjectiveStep(step)) {
+        flushPostChoiceCommon();
         const nodeId = prefix ? `${prefix}.${text(step.id)}` : text(step.id);
         current = { nodeId, step, matcher: null, segment: [] };
         segmentGroups.push(current);
       } else if (step.type === 'event') {
         questEvents.push({ step, id: prefix ? `${prefix}.${text(step.id)}` : text(step.id) });
       } else if (step.type === 'choice' && Array.isArray(step.options)) {
+        flushPostChoiceCommon();
         current = null;
+        const optionGroups = [];
         for (const option of step.options) {
           if (!isObject(option) || !text(option.choice)) continue;
           const optionNodeId = choiceOptionNodeId(step, option, prefix);
           const optionGroup = { nodeId: optionNodeId, step: null, matcher: choiceOptionMatcher(step, option), segment: [] };
           segmentGroups.push(optionGroup);
+          optionGroups.push(optionGroup);
           // 选项子链递归：sink=选项 objective 的段（子链开头的非 objective 步骤选择后立即执行）
           walkSegments(option.steps, optionNodeId, optionGroup.segment);
         }
+        postChoiceGroups = optionGroups;
+        postChoiceGate = text(step.dialogueId) || null;
+        postChoiceLabel = text(step.id) || null;
+      } else if (current) {
+        current.segment.push(step);
+      } else if (postChoiceGroups) {
+        if (step.type === 'dialogue') postChoiceDialogues.push(step);
+        else postChoiceCommon.push(step);
       } else {
-        (current ? current.segment : sink).push(step);
+        sink.push(step);
       }
     }
+    flushPostChoiceCommon();
   };
   walkSegments(steps, null, introSegment);
 
