@@ -46,15 +46,26 @@ function normalizeRelative(value) {
   return String(value || '').replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
-function parseBody(req) {
+export function parseBody(req) {
+  // 请求体必须以 Buffer 聚合、最后一次性按 utf8 解码——逐 chunk `body += chunk`
+  // 会把跨分包边界的多字节字符（中文 3 字节）拆开解码成 U+FFFD，随机损坏请求
+  // 中的单个字符（2026-11-24 内容库乱码根因：每次整库保存随机坏 1~2 个字）。
   return new Promise((resolve, reject) => {
-    let body = '';
+    const chunks = [];
+    let totalBytes = 0;
     req.on('data', chunk => {
-      body += chunk;
-      if (body.length > 22 * 1024 * 1024) reject(Object.assign(new Error('请求体过大'), { statusCode: 413 }));
+      chunks.push(chunk);
+      totalBytes += chunk.length;
+      if (totalBytes > 22 * 1024 * 1024) {
+        req.destroy();
+        reject(Object.assign(new Error('请求体过大'), { statusCode: 413 }));
+      }
     });
     req.on('end', () => {
-      try { resolve(JSON.parse(body || '{}')); } catch (error) { reject(Object.assign(error, { statusCode: 400 })); }
+      try {
+        const body = Buffer.concat(chunks).toString('utf8');
+        resolve(JSON.parse(body || '{}'));
+      } catch (error) { reject(Object.assign(error, { statusCode: 400 })); }
     });
     req.on('error', reject);
   });
@@ -671,5 +682,6 @@ export function editorFileAPIPlugin({ repoRoot, allowedProjectPaths = [] } = {})
   };
 }
 
+// parseBody 已在定义处具名导出（编辑器保存链路单测需要直接驱动分包解码）
 export { validateCanonicalChangeSet };
 export default editorFileAPIPlugin;

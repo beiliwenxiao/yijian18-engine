@@ -10,10 +10,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AtomicDiskAdapter } from '../src/dev/AtomicDiskAdapter.js';
 import { assertCleanUtf8Text, findReplacementChars } from '../src/dev/ContentEncodingGuard.js';
+import { parseBody } from '../src/dev/EditorFileApiPlugin.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT_ROOT = path.join(ROOT, 'example/sanguo_zhangjiao');
@@ -127,5 +129,36 @@ describe('ContentEncodingGuard 乱码防线', () => {
       }
     }
     expect(corrupted, `以下文件含 U+FFFD 替换符（文本已损坏，禁止直接保存）：${JSON.stringify(corrupted, null, 2)}`).toEqual([]);
+  });
+
+  it('parseBody：跨 TCP 分包的多字节字符不产生 U+FFFD（内容库乱码真正根因回归）', async () => {
+    // 构造请求体：把整段中文按字节随机切成小块（TCP 分段不尊重 UTF-8 字符边界）
+    const payload = {
+      path: 'project/dialogues.json',
+      content: '主公！村口躺着个昏倒的人，浑身是伤，像是翻山逃难来的。二十名黄巾信众齐声应和，抄起锄头、柴刀与削尖的木棍。'
+    };
+    const raw = Buffer.from(JSON.stringify(payload), 'utf8');
+    const fakeReq = new EventEmitter();
+    const parsePromise = parseBody(fakeReq);
+    // 1 字节粒度切分：每个多字节字符都必然跨 chunk 边界（旧实现 `body += chunk` 会全部损坏）
+    for (let offset = 0; offset < raw.length; offset += 1) {
+      fakeReq.emit('data', raw.subarray(offset, offset + 1));
+    }
+    fakeReq.emit('end');
+
+    const parsed = await parsePromise;
+    expect(parsed.path).toBe('project/dialogues.json');
+    expect(parsed.content).toBe(payload.content);
+    expect(findReplacementChars(parsed.content)).toEqual([]);
+  });
+
+  it('parseBody：体积超限返回 413 且销毁连接', async () => {
+    const fakeReq = new EventEmitter();
+    fakeReq.destroy = () => { fakeReq.destroyed = true; };
+    const parsePromise = parseBody(fakeReq);
+    const bigChunk = Buffer.alloc(23 * 1024 * 1024);
+    fakeReq.emit('data', bigChunk);
+    await expect(parsePromise).rejects.toMatchObject({ statusCode: 413 });
+    expect(fakeReq.destroyed).toBe(true);
   });
 });

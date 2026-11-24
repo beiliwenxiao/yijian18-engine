@@ -469,6 +469,26 @@ export class SceneEditorCanvas {
     const s = (shape.opacity !== undefined && shape.opacity <= 0)
       ? { ...shape, opacity: 0.5 }
       : shape;
+    // 扭曲预设（河流/静水）：水体随列段位移波动——静态填充经 paintUnder 在
+    // 每列段位移后绘制（与河底快照/水色/条纹一起波动，所见即运行时）。
+    // 名称标签不随波，单独补画一次。
+    if (s.fx?.preset && ['river', 'waterStill'].includes(s.fx.preset)) {
+      _zoneFXPreview.renderShapeWarped(ctx, s, () => {
+        ShapeRenderer.render(ctx, s, this._shapeResolver(), { showLabel: false });
+      });
+      const bb = ShapeRenderer.getBBox(s);
+      if (showLabel && s.name) {
+        ctx.save();
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = '#fff';
+        ctx.font = '12px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.name, bb.cx, bb.cy);
+        ctx.restore();
+      }
+      return;
+    }
     ShapeRenderer.render(ctx, s, this._shapeResolver(), { showLabel });
     // 区域视觉特效动态预览：画在 shape 静态填充之上（与游戏 renderGround 同一实现）
     if (s.fx?.preset) {

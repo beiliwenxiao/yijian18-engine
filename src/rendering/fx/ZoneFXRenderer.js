@@ -205,6 +205,31 @@ export class ZoneFXRenderer {
   }
 
   /**
+   * 扭曲预览通道（编辑器）：水体随列段位移波动，静态填充经 paintUnder 在
+   * 每列段位移后绘制（与水色/条纹一起波动）。预设未声明 renderWarped 时
+   * 回退普通 render（paintUnder 静态绘制一次）。
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Object} shape
+   * @param {Function} [paintUnder] - 每列段位移后绘制的底层内容回调
+   * @param {number} [time] - 秒；缺省用内部时钟
+   * @returns {boolean} 是否按扭曲通道渲染
+   */
+  renderShapeWarped(ctx, shape, paintUnder = null, time = this._now()) {
+    const fx = shape?.fx;
+    if (!fx || !fx.preset) return false;
+    const preset = ZoneFXPresets.get(fx.preset);
+    if (!preset) return false;
+    const params = ZoneFXPresets.coerceParams(fx.preset, fx.params);
+    if (typeof preset.renderWarped === 'function') {
+      preset.renderWarped(ctx, shape, params, time, this._helpers, paintUnder);
+      return true;
+    }
+    preset.render(ctx, shape, params, time, this._helpers);
+    paintUnder?.(ctx);
+    return false;
+  }
+
+  /**
    * fx shape 视口可见性（包围盒外扩 CULL_MARGIN）
    * @param {Object} shape
    * @param {{left,top,right,bounds:right,bottom}} viewBounds

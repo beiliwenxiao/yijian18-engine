@@ -3,7 +3,7 @@
  * @project YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  ************************************************************/
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ZoneFXPresets } from './ZoneFXPresets.js';
 import { ZoneFXRenderer } from './ZoneFXRenderer.js';
 
@@ -714,5 +714,115 @@ describe('粒子水面与贴图浪花（用户裁定：水面纯底色+星点，
       fx: { preset: 'river', params: { streaks: 0, foam: false, shoreFade: false, sparkles: 0 } }
     });
     expect(off.calls.some((c) => c.name === 'arc')).toBe(false);
+  });
+});
+
+describe('河底折射扭曲（快照源 = 相机设备像素，2026-11-24 坐标系修复）', () => {
+  /** 通用记录 ctx：任意方法调用入 calls，属性赋值可读写（供离屏 softEdge 路径复用） */
+  function createRecordingCtx() {
+    const calls = [];
+    const target = { calls };
+    const factoryReturn = {
+      createLinearGradient: () => ({ addColorStop: (...args) => calls.push({ name: 'addColorStop', args }) }),
+      createRadialGradient: () => ({ addColorStop: (...args) => calls.push({ name: 'addColorStop', args }) }),
+      createPattern: () => ({ __pattern: true })
+    };
+    return new Proxy(target, {
+      get(obj, prop) {
+        if (prop === 'calls') return obj.calls;
+        if (prop in factoryReturn) return factoryReturn[prop];
+        if (prop in obj) return obj[prop];
+        return (...args) => { obj.calls.push({ name: String(prop), args }); };
+      },
+      set(obj, prop, value) { obj[prop] = value; return true; }
+    });
+  }
+
+  /** 带相机矩阵 + 主画布 + 离屏画布桩的 ctx（distort 需要 canvas/getTransform/document） */
+  function createCameraCtx({ matrix = { a: 2, b: 0, c: 0, d: 2, e: 300, f: 200 }, width = 1280, height = 720 } = {}) {
+    const createdCanvases = [];
+    const offCalls = [];
+    const offCtx = createRecordingCtx();
+    offCtx.calls = offCalls;
+    const ctx = createRecordingCtx();
+    ctx.canvas = { width, height };
+    ctx.getTransform = () => matrix;
+    // 离屏画布桩：softEdge 等路径经 document.createElement('canvas') 建离屏。
+    // createdCanvases[0] = 河底扭曲的快照缓冲（renderRiver 中 distort 最先执行），
+    // 其后创建的是 softEdge 内容层/mask（回贴 blit 需从条带断言中排除）。
+    globalThis.document = {
+      createElement: () => {
+        const canvas = { width: 0, height: 0, getContext: () => offCtx };
+        createdCanvases.push(canvas);
+        return canvas;
+      }
+    };
+    return { ctx, createdCanvases, offCalls };
+  }
+
+  afterEach(() => {
+    delete globalThis.document;
+  });
+
+  it('快照源 = 世界包围盒经相机矩阵的设备像素；行带 S 型波位移（水体整体随波）', () => {
+    const { ctx, createdCanvases, offCalls } = createCameraCtx();
+    const renderer = new ZoneFXRenderer({ now: () => 2 });
+    renderer.renderShape(ctx, {
+      ...POLY,
+      fx: { preset: 'river', params: { streaks: 2, sparkles: 0, foam: false, distort: 4 } }
+    });
+    // 相机 a=2 d=2 e=300 f=200：bbox(0,0,100,50) → 设备 (300,200,200,100)
+    const snapshot = offCalls.find((c) => c.name === 'drawImage' && c.args[0] === ctx.canvas);
+    expect(snapshot).toBeDefined();
+    expect(snapshot.args.slice(1, 5)).toEqual([300, 200, 200, 100]);
+    // 行带回贴：源为快照内设备行 × 全宽，目标为世界坐标（经 ctx 相机变换回设备）
+    const snapshotCanvas = createdCanvases[0];
+    const bands = ctx.calls.filter((c) => c.name === 'drawImage' && c.args[0] === snapshotCanvas);
+    expect(bands.length).toBeGreaterThanOrEqual(10);   // 50 世界高 / 6px 行带 → ≥10 带
+    const AMP = 4;
+    let minLeft = Infinity;
+    let maxRight = -Infinity;
+    for (const band of bands) {
+      const [src, sx0, sy0, sw, sh, dx0, dy0, dw, dh] = band.args;
+      expect(src).toBe(snapshotCanvas);          // 源 = 河底快照
+      expect(sx0).toBe(0);                       // 行带横向贯穿快照全宽
+      expect(sw).toBe(200);
+      expect(sy0).toBeGreaterThanOrEqual(0);     // 带源在快照内
+      expect(sy0 + sh).toBeLessThanOrEqual(100);
+      expect(sh).toBeLessThanOrEqual(6 * 2);     // 行带高（6 世界 px × 2 倍缩放 = 12 设备行）
+      expect(dy0).toBeGreaterThanOrEqual(0);     // 目标行回到世界坐标
+      expect(dy0 + dh).toBeLessThanOrEqual(50);
+      expect(dw).toBe(100 + AMP * 2);            // 整行位移 + 左右各 amp 拉伸
+      // 覆盖（dx ∈ [-amp, amp] 有界）：行带 ± amp 后并集覆盖可见区
+      minLeft = Math.min(minLeft, dx0 - AMP);
+      maxRight = Math.max(maxRight, dx0 + dw + AMP);
+    }
+    expect(minLeft).toBeLessThanOrEqual(0);      // 可见区左缘被覆盖
+    expect(maxRight).toBeGreaterThanOrEqual(100); // 可见区右缘被覆盖
+  });
+
+  it('河道部分出画：快照与画布求交，行带源/目标对齐', () => {
+    // 相机平移 (-20, -20)：bbox(0,0,100,50) → 设备 (-20,-20,100,50)
+    // 左侧与上侧各越画 20px → 可见设备区 (0,0,80,30)
+    const { ctx, createdCanvases, offCalls } = createCameraCtx({ matrix: { a: 1, b: 0, c: 0, d: 1, e: -20, f: -20 } });
+    const renderer = new ZoneFXRenderer({ now: () => 2 });
+    renderer.renderShape(ctx, {
+      ...POLY,
+      fx: { preset: 'river', params: { streaks: 0, sparkles: 0, foam: false, distort: 2 } }
+    });
+    const snapshot = offCalls.find((c) => c.name === 'drawImage' && c.args[0] === ctx.canvas);
+    expect(snapshot.args.slice(1, 5)).toEqual([0, 0, 80, 30]);   // 左/上各 20px 被裁掉
+    const snapshotCanvas = createdCanvases[0];
+    const bands = ctx.calls.filter((c) => c.name === 'drawImage' && c.args[0] === snapshotCanvas);
+    expect(bands.length).toBeGreaterThan(0);
+    for (const band of bands) {
+      const [, sx0, sy0, sw, sh, , dy0, , dh] = band.args;
+      expect(sx0).toBe(0);
+      expect(sw).toBe(80);
+      expect(sy0).toBeGreaterThanOrEqual(0);
+      expect(sy0 + sh).toBeLessThanOrEqual(30);
+      expect(dy0).toBeGreaterThanOrEqual(20);    // 可见区世界顶（device0 = world20）
+      expect(dy0 + dh).toBeLessThanOrEqual(50);  // 不超过 bbox 底部
+    }
   });
 });

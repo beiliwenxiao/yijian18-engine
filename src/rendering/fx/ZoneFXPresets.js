@@ -289,45 +289,110 @@ function _stampFoamEdge(ctx, shape, p, time, helpers) {
 const _distortBuffers = new Map();
 
 /**
- * 河底折射扭曲（用户裁定：河道下的图片按随机波浪纹扭动，类似摆动）：
- * 主画布河道区域快照到离屏 → 分水平条带按**多频 sin 波浪纹水平位移**回贴
- * （2D 水波经典做法）——透过水色看到河底在缓缓扭动。条带拉伸覆盖全宽防缝。
- * 零逐像素（快照一次 + 每条带一次 drawImage）；jsdom/无 2d 静默跳过。
- * 调用方保证已在 clip 内（扭曲被裁到 shape 内）。
+ * 河底折射扭曲（用户裁定：河道区域下的所有图片在河道中按波浪纹扭动，类似摆动）：
+ * 主画布河道区域快照到离屏 → **列段位移**回贴——每列段按 (x, y) 双轴相位取水平
+ * 位移，河底、水色、高光条纹全部随段位移（水体整体波动，不透明填充同样可见），
+ * 泡沫/星点贴岸静态。段间水平拉伸覆盖防缝（目标宽 = 段步距 + 2·amp）。
+ * 零逐像素（快照一次 + 每段一次 drawImage + 一次程序化水色）；jsdom 静默跳过。
+ *
+ * 坐标系（2026-11-24 修复）：ctx 已应用相机变换（世界坐标系），而
+ * drawImage(ctx.canvas, ...) 的源矩形是画布设备像素——快照源必须把世界
+ * 包围盒经相机矩阵变换到设备像素并与画布可见区求交。旧实现直接把世界坐标
+ * 当设备像素用，相机移动/缩放后快照抓到错误的区域（灰色错位补丁根因）。
  */
-function _drawDistortion(ctx, bb, p, time) {
-  const amp = Math.max(0, p.distort || 0);
-  if (amp <= 0 || !ctx.canvas) return;
-  const W = Math.max(1, Math.ceil(bb.w));
-  const H = Math.max(1, Math.ceil(bb.h));
+
+/**
+ * 快照河道包围盒的可见设备像素区（背景/河底内容，含水色之前的所有层）。
+ * @returns {{entry, devX0, devY0, sw, sh, worldX0, worldY0, visibleWorldW, visibleWorldH, scaleX, scaleY} | null}
+ */
+function _prepareBedSnapshot(ctx, bb) {
+  if (!ctx?.canvas) return null;
+  const canvas = ctx.canvas;
+  let m = null;
+  try { m = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null; } catch { m = null; }
+  const hasMatrix = !!m && [m.a, m.d, m.e, m.f].every(Number.isFinite)
+    && m.a > 0 && m.d > 0 && !m.b && !m.c;
+  const scaleX = hasMatrix ? m.a : 1;
+  const scaleY = hasMatrix ? m.d : 1;
+  const offsetX = hasMatrix ? m.e : 0;
+  const offsetY = hasMatrix ? m.f : 0;
+  const devX0 = Math.max(0, Math.floor(bb.x * scaleX + offsetX));
+  const devY0 = Math.max(0, Math.floor(bb.y * scaleY + offsetY));
+  const devX1 = Math.min(canvas.width, Math.ceil((bb.x + bb.w) * scaleX + offsetX));
+  const devY1 = Math.min(canvas.height, Math.ceil((bb.y + bb.h) * scaleY + offsetY));
+  const sw = devX1 - devX0;
+  const sh = devY1 - devY0;
+  if (sw <= 0 || sh <= 0) return null;
   let entry = _distortBuffers.get(ctx);
-  if (!entry || entry.w !== W || entry.h !== H) {
-    const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-    const g = canvas?.getContext('2d') || null;
-    if (!canvas || !g) return;
-    entry = { canvas, ctx: g, w: W, h: H };
+  if (!entry || entry.w !== sw || entry.h !== sh) {
+    const off = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    const g = off?.getContext('2d') || null;
+    if (!off || !g) return null;
+    entry = { canvas: off, ctx: g, w: sw, h: sh };
     _distortBuffers.set(ctx, entry);
   }
-  // 1 快照当前主画布区域（= 河底内容，含水色之前的所有层）
-  entry.ctx.clearRect(0, 0, W, H);
-  entry.ctx.drawImage(ctx.canvas, bb.x, bb.y, bb.w, bb.h, 0, 0, W, H);
-  // 2 分条带水平位移回贴：多频 sin 叠加（快慢两种波纹叠加=随机波浪纹）；
-  //   扭动速度由 distortSpeed 倍率调制；条带左右各扩 amp 并拉伸，保证位移后
-  //   仍覆盖全宽（边缘不露未扭曲缝）
-  const distortSpeed = Math.max(0, p.distortSpeed ?? 1);
+  entry.ctx.clearRect(0, 0, sw, sh);
+  entry.ctx.drawImage(ctx.canvas, devX0, devY0, sw, sh, 0, 0, sw, sh);
+  return {
+    entry, devX0, devY0, sw, sh, scaleX, scaleY, offsetX, offsetY,
+    worldX0: (devX0 - offsetX) / scaleX,
+    worldY0: (devY0 - offsetY) / scaleY,
+    visibleWorldW: sw / scaleX,
+    visibleWorldH: sh / scaleY
+  };
+}
+
+/** 波纹位移场：双频 sin 叠加，相位含 wx/wy 双轴 → 相邻段位移差可见（特征错动） */
+/**
+ * S 型波纹位移场（用户裁定 2026-11-24：河水扭曲应是 S 型曲线的扭动，
+ * 随机各种大小的 S 型曲线——而不是竖直块的摆动）：
+ * 位移量只随「行带的世界 y + 时间」变化（带内水平方向位移一致 → 带内无
+ * 竖直接缝）；跨行带的 dx 沿 y 平滑变化 → 河底/水色中的竖直特征被扭成
+ * 大小不一的 S 型曲线，并随时间沿 y 游动。三频叠加 = 大缓 S 弯 + 中等
+ * 起伏 + 小涟漪随机叠加。
+ */
+function _warpPhase(wy, t, speed) {
+  return 0.5 * Math.sin(t * 1.1 * speed + wy * 0.016)
+    + 0.3 * Math.sin(t * 0.6 * speed - wy * 0.031)
+    + 0.2 * Math.sin(t * 1.9 * speed + wy * 0.007);
+}
+
+/**
+ * 行带布局：可见区按世界 Y 轴分细行带（6px，带间 1px 冗余），每行带
+ * 源行（快照设备行）↔ 目标世界行严格对应（drawImage 源裁剪会按比例缩放
+ * 目标矩形，不交截会造成可见行错位缩放）；整行水平位移 + 左右各扩 amp
+ * 拉伸覆盖（任意相邻位移差 ≤ 2·amp 被拉伸吸收，无竖缝）。
+ */
+function _warpBands(prepared, bb, p, time) {
+  const { worldX0, worldY0, visibleWorldW, visibleWorldH, scaleX, scaleY, offsetX, offsetY, devY0, sh } = prepared;
+  const speed = Math.max(0, p.distortSpeed ?? 1);
+  const amp = Math.max(0, p.distort || 0);
   const bandH = 6;
-  const stepY = bandH - 1;                                 // 相邻条带重叠 1px 防缝
-  for (let y = 0; y < H; y += stepY) {
-    const bh = Math.min(bandH, H - y);
+  const stepY = bandH - 1;
+  const bands = [];
+  for (let y = 0; y < bb.h; y += stepY) {
+    const bh = Math.min(bandH, bb.h - y);
     const wy = bb.y + y;
-    const dx = amp * (0.6 * Math.sin(time * 1.3 * distortSpeed + wy * 0.11)
-      + 0.4 * Math.sin(time * 0.7 * distortSpeed + wy * 0.053));
-    ctx.drawImage(
-      entry.canvas,
-      0, y, W, bh,
-      bb.x - amp + dx, bb.y + y, W + amp * 2, bh
-    );
+    const dx = amp * _warpPhase(wy, time, speed);
+    // 行带的设备行区间（相对快照原点），与可见快照求交
+    const bandSrcY0 = wy * scaleY + offsetY - devY0;
+    const bandSrcY1 = (wy + bh) * scaleY + offsetY - devY0;
+    const srcY0 = Math.max(0, Math.floor(bandSrcY0));
+    const srcY1 = Math.min(sh, Math.ceil(bandSrcY1));
+    if (srcY1 <= srcY0) continue;
+    const destY = worldY0 + srcY0 / scaleY;
+    const destBandH = (srcY1 - srcY0) / scaleY;
+    bands.push({
+      sy: srcY0,
+      sh: srcY1 - srcY0,
+      dx,
+      drawX: worldX0 + dx - amp,
+      drawW: visibleWorldW + amp * 2,
+      destY,
+      destBandH
+    });
   }
+  return bands;
 }
 
 /** 水色底：沿流向深浅渐变 + 向内湿边（调用方保证已在 clip 内；softEdge 时画进离屏） */
@@ -371,82 +436,85 @@ function renderShoreBleed(ctx, shape, p) {
   }
 }
 
-/** 水面细节：流向高光条纹 + 边缘泡沫（调用方保证已在 clip 内） */
-function renderSurfaceDetail(ctx, shape, p, time, bb, helpers) {
+/** 高光条纹（流向扫过光斑）：仅程序化水面绘制；资产贴图自带高光时跳过 */
+function _drawStreakHighlights(ctx, bb, p, time, waterImage) {
   const angle = (p.angle * Math.PI) / 180;
   const scale = p.scale;
   const gx = Math.cos(angle);
   const gy = Math.sin(angle);
-
-  // D 流向高光条纹：沿流向扫过的细长光斑——仅程序化水面时绘制；
-  // 资产贴图自带波纹高光，再叠程序化条纹会糊（用户反馈"不像水"）
-  const waterImage = p.waterTexture ? (helpers?.getImage?.(p.waterTexture) || null) : null;
   const count = waterImage ? 0 : Math.round(p.streaks);
-  if (count > 0) {
-    const diag = Math.hypot(bb.w, bb.h);
-    const nx = -gy;
-    const ny = gx;
-    const perpExtent = Math.abs(bb.w * ny) + Math.abs(bb.h * nx);
-    ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < count; i++) {
-      const phase = ((time * p.speed * 1.35 + (i * diag) / count) % (diag + 120)) - 60;
-      const perp = ((i + 0.5) / count) * perpExtent - perpExtent / 2;
-      const wob = Math.sin(time * 2.1 + i * 1.73) * 4;
-      ctx.save();
-      ctx.translate(bb.cx + gx * phase + nx * perp, bb.cy + gy * phase + ny * perp + wob);
-      ctx.rotate(angle);
-      ctx.globalAlpha = 0.13;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 34 * scale, 4.5 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.07;
-      ctx.beginPath();
-      ctx.ellipse(0, 2 * scale, 48 * scale, 3 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+  if (count <= 0) return;
+  const diag = Math.hypot(bb.w, bb.h);
+  const nx = -gy;
+  const ny = gx;
+  const perpExtent = Math.abs(bb.w * ny) + Math.abs(bb.h * nx);
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < count; i++) {
+    const phase = ((time * p.speed * 1.35 + (i * diag) / count) % (diag + 120)) - 60;
+    const perp = ((i + 0.5) / count) * perpExtent - perpExtent / 2;
+    const wob = Math.sin(time * 2.1 + i * 1.73) * 4;
+    ctx.save();
+    ctx.translate(bb.cx + gx * phase + nx * perp, bb.cy + gy * phase + ny * perp + wob);
+    ctx.rotate(angle);
+    ctx.globalAlpha = 0.13;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 34 * scale, 4.5 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.07;
+    ctx.beginPath();
+    ctx.ellipse(0, 2 * scale, 48 * scale, 3 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
+}
 
-  // E 边缘泡沫：浪花贴图沿岸 stamping（恢复图片帧动画方式，用户裁定去掉粒子动画）；
-  // 贴图未就绪/非多边形回落沿流向流动的虚线浪花（"加法"描边，不用 destination-out）
-  if (p.foam) {
-    if (!(helpers?.getImage && p.foamTexture && _stampFoamEdge(ctx, shape, p, time, helpers) > 0)) {
-      ShapeRenderer.buildPath(ctx, shape);
-      ctx.strokeStyle = _rgba('#ffffff', 0.4);
-      ctx.lineWidth = 2;
-      ctx.setLineDash([10, 16]);
-      ctx.lineDashOffset = -time * p.speed * 0.55;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+/** 边缘泡沫：浪花贴图沿岸 stamping；贴图未就绪/非多边形回落流动虚线 */
+function _drawFoamEdge(ctx, shape, p, time, helpers) {
+  if (!p.foam) return;
+  if (!(helpers?.getImage && p.foamTexture && _stampFoamEdge(ctx, shape, p, time, helpers) > 0)) {
+    ShapeRenderer.buildPath(ctx, shape);
+    ctx.strokeStyle = _rgba('#ffffff', 0.4);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 16]);
+    ctx.lineDashOffset = -time * p.speed * 0.55;
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
+}
 
-  // F 闪光星点：水面随机闪烁高光（圆点呼吸 + 高闪展开十字星；
-  // 固定种子 → 位置跨帧稳定，相位错开避免齐闪）
+/** 闪光星点：固定种子散布 + 呼吸高光（位置跨帧稳定） */
+function _drawSparkles(ctx, bb, p, time) {
   const sparkles = Math.round(p.sparkles || 0);
-  if (sparkles > 0) {
-    const rand = _seededRandom(0x51f1a7e5);
-    ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < sparkles; i++) {
-      const sx = bb.x + rand() * bb.w;
-      const sy = bb.y + rand() * bb.h;
-      const phase = rand() * Math.PI * 2;
-      const size = 1 + rand() * 1.4;
-      const tw = Math.sin(time * 2.4 + phase);
-      if (tw <= 0.08) continue;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, tw) * 0.85;
-      ctx.beginPath();
-      ctx.arc(sx, sy, size, 0, Math.PI * 2);
-      ctx.fill();
-      if (tw > 0.55) {
-        const arm = size * 3.2 * ((tw - 0.55) / 0.45);
-        ctx.fillRect(sx - arm, sy - 0.5, arm * 2, 1);
-        ctx.fillRect(sx - 0.5, sy - arm, 1, arm * 2);
-      }
-      ctx.restore();
+  if (sparkles <= 0) return;
+  const rand = _seededRandom(0x51f1a7e5);
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < sparkles; i++) {
+    const sx = bb.x + rand() * bb.w;
+    const sy = bb.y + rand() * bb.h;
+    const phase = rand() * Math.PI * 2;
+    const size = 1 + rand() * 1.4;
+    const tw = Math.sin(time * 2.4 + phase);
+    if (tw <= 0.08) continue;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, tw) * 0.85;
+    ctx.beginPath();
+    ctx.arc(sx, sy, size, 0, Math.PI * 2);
+    ctx.fill();
+    if (tw > 0.55) {
+      const arm = size * 3.2 * ((tw - 0.55) / 0.45);
+      ctx.fillRect(sx - arm, sy - 0.5, arm * 2, 1);
+      ctx.fillRect(sx - 0.5, sy - arm, 1, arm * 2);
     }
+    ctx.restore();
   }
+}
+
+/** 水面细节（普通静态路径）：条纹 + 泡沫 + 星点（调用方保证已在 clip 内） */
+function renderSurfaceDetail(ctx, shape, p, time, bb, helpers) {
+  const waterImage = p.waterTexture ? (helpers?.getImage?.(p.waterTexture) || null) : null;
+  _drawStreakHighlights(ctx, bb, p, time, waterImage);
+  _drawFoamEdge(ctx, shape, p, time, helpers);
+  _drawSparkles(ctx, bb, p, time);
 }
 
 /** 水面层（用户裁定：河流类去掉贴图与波纹粒子）——水体色彩由 renderWaterBase
@@ -469,7 +537,16 @@ function renderWaterLayers(ctx, bb, helpers, p, time, waterImage, angle, scale, 
   }
   // 程序化路径：无任何平铺层——底色 + 闪光星点即全部（波纹粒子已按用户裁定移除）
 }
-function renderRiver(ctx, shape, p, time, helpers) {
+
+/**
+ * 河流/流水渲染。扭曲模式（distort > 0）：行带 S 型波位移——快照当前画布（河底背景，
+ * 任何水色之前）后，河底行带、静态填充（编辑器 paintUnder 回调）、水色层、
+ * 高光条纹全部随行带水平位移（水体整体波动，跨带 dx 沿 y 平滑变化扭成 S 曲线）；
+ * 泡沫/星点贴岸静态。
+ * @param {Function} [paintUnder] - 每行带位移后绘制的底层内容（编辑器传
+ *   ShapeRenderer.render 静态填充；游戏侧 fx shape 不画静态填充，传 null）
+ */
+function renderRiver(ctx, shape, p, time, helpers, paintUnder = null) {
   const bb = ShapeRenderer.getBBox(shape);
   if (bb.w <= 0 || bb.h <= 0) return;
   const angle = (p.angle * Math.PI) / 180;
@@ -478,15 +555,43 @@ function renderRiver(ctx, shape, p, time, helpers) {
   const dist = (time * p.speed) % span;
   const waterImage = p.waterTexture ? (helpers.getImage?.(p.waterTexture) || null) : null;
 
-  // 河底折射扭曲（用户裁定：河道下的图片按波浪纹扭动）——必须在任何水色绘制
-  // 之前对主画布背景做分条位移（快照 → 扭曲回贴），clip 裁到 shape 内。
-  // softEdge 与普通路径共享：扭曲发生在水色绘制之前，背景先行扭动。
+  // 扭曲模式（S 型曲线波）：快照（此刻画布 = 河底背景）→ 逐行带整行水平
+  // 位移绘制水体全部内容。带内位移一致（无竖缝），跨带 dx 沿 y 平滑变化
+  // → 河底/水色中的竖直特征扭成大小不一的 S 型曲线并随时间游动。
+  // 注意：不做每带 alpha 明暗调制——平坦水面上明暗带会呈现为条纹线
+  //（用户裁定 2026-11-24：不要条纹线，只保留 S 型位移本身）。
   if (p.distort > 0) {
-    ctx.save();
-    ShapeRenderer.buildPath(ctx, shape);
-    ctx.clip();
-    _drawDistortion(ctx, bb, p, time);
-    ctx.restore();
+    const prepared = _prepareBedSnapshot(ctx, bb);
+    if (prepared) {
+      const bands = _warpBands(prepared, bb, p, time);
+      for (const band of bands) {
+        ctx.save();
+        ShapeRenderer.buildPath(ctx, shape);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.rect(prepared.worldX0 - p.distort, band.destY, prepared.visibleWorldW + p.distort * 2, band.destBandH);
+        ctx.clip();
+        ctx.translate(band.dx, 0);
+        // ① 河底行带：快照设备行 ↔ 世界行对应，整行水平位移 + 拉伸
+        ctx.drawImage(
+          prepared.entry.canvas,
+          0, band.sy, prepared.sw, band.sh,
+          band.drawX, band.destY, band.drawW, band.destBandH
+        );
+        // ② 静态填充（编辑器回调；随行带扭成 S 曲线）
+        paintUnder?.(ctx);
+        // ③ 水色底 + 水面层 + 高光条纹随波滑动（不做带间明暗调制——平坦水面会呈现为条纹线）
+        renderWaterBase(ctx, shape, p, waterImage);
+        renderWaterLayers(ctx, bb, helpers, p, time, waterImage, angle, scale, span, dist);
+        _drawStreakHighlights(ctx, bb, p, time, waterImage);
+        ctx.restore();
+      }
+      // 泡沫贴岸 + 闪光星点：不随波（贴水边/水面静态特征）
+      _drawFoamEdge(ctx, shape, p, time, helpers);
+      _drawSparkles(ctx, bb, p, time);
+      return;
+    }
+    // 快照不可用（jsdom 等）→ 落到普通静态路径（无扭曲）
   }
 
   // 软边模式（方案 B）：底色+湿边+水面层画进离屏 → 羽化 mask 合成 → 回贴主画布；
@@ -996,8 +1101,8 @@ const RIVER_SCHEMA = Object.freeze([
   { key: 'scale', label: '波纹尺度', type: 'number', min: 0.5, max: 3, step: 0.1, default: 1 },
   { key: 'streaks', label: '高光条纹数', type: 'number', min: 0, max: 16, step: 1, default: 6 },
   { key: 'sparkles', label: '闪光星点数', type: 'number', min: 0, max: 24, step: 1, default: 14 },
-  { key: 'distort', label: '河底扭曲(px)', type: 'number', min: 0, max: 10, step: 0.5, default: 3 },
-  { key: 'distortSpeed', label: '扭动速度', type: 'number', min: 0.2, max: 3, step: 0.1, default: 1 },
+  { key: 'distort', label: '河底扭曲(px)', type: 'number', min: 0, max: 16, step: 0.5, default: 7 },
+  { key: 'distortSpeed', label: '扭动速度', type: 'number', min: 0.2, max: 3, step: 0.1, default: 1.1 },
   { key: 'foam', label: '边缘泡沫', type: 'checkbox', default: true },
   { key: 'foamTexture', label: '浪花贴图(留空=虚线)', type: 'image', default: 's01.vfx.foamEdgeStrip' },
   { key: 'foamWidth', label: '浪花宽(px)', type: 'number', min: 8, max: 64, step: 2, default: 22 },
@@ -1019,7 +1124,9 @@ register({
   id: 'river',
   name: '河流/流水',
   schema: RIVER_SCHEMA,
-  render: renderRiver
+  render: renderRiver,
+  // 扭曲预览通道：编辑器传静态填充回调（列段位移内绘制），水体整体随波波动
+  renderWarped: (ctx, shape, p, time, helpers, paintUnder) => renderRiver(ctx, shape, p, time, helpers, paintUnder)
 });
 
 register({
@@ -1027,6 +1134,7 @@ register({
   name: '静水/池塘',
   schema: RIVER_SCHEMA,
   render: renderRiver,
+  renderWarped: (ctx, shape, p, time, helpers, paintUnder) => renderRiver(ctx, shape, p, time, helpers, paintUnder),
   defaultOverrides: { speed: 6, streaks: 2, foam: true }
 });
 
