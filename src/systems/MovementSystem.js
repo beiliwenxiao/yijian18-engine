@@ -18,6 +18,9 @@
 import { Logger } from '../core/Logger.js';
 import { PathfindingSystem } from './PathfindingSystem.js';
 
+/** 探针日志坐标格式化：保留 2 位小数（消除 489.00000000000006 之类的浮点噪声） */
+const fmtCoord = (n) => Math.round(n * 100) / 100;
+
 /**
  * 移动系统
  * 处理键盘移动、点击移动、碰撞检测和相机跟随
@@ -498,7 +501,7 @@ export class MovementSystem {
       const breakdown = this._clickMoveBreakdown
         ? ` breakdown=${JSON.stringify(this._clickMoveBreakdown)}`
         : ' breakdown=null（未进入处理分支，疑似 GC/JIT 停顿）';
-      console.warn(`[MoveProbe] handleClickMovement ${clickMoveCost.toFixed(1)}ms mouse=(${clickPos.x},${clickPos.y})${breakdown}`);
+      console.warn(`[MoveProbe] handleClickMovement ${clickMoveCost.toFixed(1)}ms mouse=(${fmtCoord(clickPos.x)},${fmtCoord(clickPos.y)})${breakdown}`);
     }
     
     // 更新所有实体的移动
@@ -633,7 +636,7 @@ export class MovementSystem {
     // 早退原因探针（右键丢命令定位）：点击被吞时也给出原因，避免「完全无响应」无从排查。
     const probeBlocked = reason => {
       const mp = this.inputManager.getMousePosition();
-      Logger.info(`[MoveProbe] click(${mp.x},${mp.y}) blocked: ${reason}`);
+      Logger.info(`[MoveProbe] click(${fmtCoord(mp.x)},${fmtCoord(mp.y)}) blocked: ${reason}`);
     };
     if (this.inputManager.getMouseButton() !== 2) {
       probeBlocked(`button=${this.inputManager.getMouseButton()}`);
@@ -647,7 +650,7 @@ export class MovementSystem {
     // 流程内分支探针：走到哪一步被拦截/接管
     const probe = reason => {
       const mp = this.inputManager.getMousePosition();
-      Logger.info(`[MoveProbe] click(${mp.x},${mp.y}) → ${reason}`);
+      Logger.info(`[MoveProbe] click(${fmtCoord(mp.x)},${fmtCoord(mp.y)}) → ${reason}`);
     };
 
     // 军团指挥接管：编组选择激活时，右键 = 对选中分队下达移动命令（不动玩家）

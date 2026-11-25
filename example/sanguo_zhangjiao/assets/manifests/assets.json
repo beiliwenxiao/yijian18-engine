@@ -16531,6 +16531,3798 @@
       "targetPhase": "P1",
       "status": "ai-generated",
       "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f8",
+      "imageId": "s01.vfx.foamEdgeStrip.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f9",
+      "imageId": "s01.vfx.foamEdgeStrip.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f10",
+      "imageId": "s01.vfx.foamEdgeStrip.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamEdgeStrip.f11",
+      "imageId": "s01.vfx.foamEdgeStrip.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "shore-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-edge-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-edge-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamEdgeStrip.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 96,
+        "height": 48
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 96,
+        "cellHeight": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip",
+      "imageId": "s01.vfx.foamRapidStrip",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f1",
+      "imageId": "s01.vfx.foamRapidStrip.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f2",
+      "imageId": "s01.vfx.foamRapidStrip.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f3",
+      "imageId": "s01.vfx.foamRapidStrip.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f4",
+      "imageId": "s01.vfx.foamRapidStrip.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f5",
+      "imageId": "s01.vfx.foamRapidStrip.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f6",
+      "imageId": "s01.vfx.foamRapidStrip.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f7",
+      "imageId": "s01.vfx.foamRapidStrip.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f8",
+      "imageId": "s01.vfx.foamRapidStrip.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f9",
+      "imageId": "s01.vfx.foamRapidStrip.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f10",
+      "imageId": "s01.vfx.foamRapidStrip.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRapidStrip.f11",
+      "imageId": "s01.vfx.foamRapidStrip.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "rapid-strip",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-rapid-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-rapid-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRapidStrip.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip",
+      "imageId": "s01.vfx.foamRingStrip",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f1",
+      "imageId": "s01.vfx.foamRingStrip.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f2",
+      "imageId": "s01.vfx.foamRingStrip.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f3",
+      "imageId": "s01.vfx.foamRingStrip.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f4",
+      "imageId": "s01.vfx.foamRingStrip.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f5",
+      "imageId": "s01.vfx.foamRingStrip.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f6",
+      "imageId": "s01.vfx.foamRingStrip.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f7",
+      "imageId": "s01.vfx.foamRingStrip.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f8",
+      "imageId": "s01.vfx.foamRingStrip.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f9",
+      "imageId": "s01.vfx.foamRingStrip.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f10",
+      "imageId": "s01.vfx.foamRingStrip.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamRingStrip.f11",
+      "imageId": "s01.vfx.foamRingStrip.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "ripple-ring",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-ring-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-ring-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamRingStrip.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip",
+      "imageId": "s01.vfx.foamSpeckleStrip",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f1",
+      "imageId": "s01.vfx.foamSpeckleStrip.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f2",
+      "imageId": "s01.vfx.foamSpeckleStrip.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f3",
+      "imageId": "s01.vfx.foamSpeckleStrip.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f4",
+      "imageId": "s01.vfx.foamSpeckleStrip.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f5",
+      "imageId": "s01.vfx.foamSpeckleStrip.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f6",
+      "imageId": "s01.vfx.foamSpeckleStrip.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f7",
+      "imageId": "s01.vfx.foamSpeckleStrip.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f8",
+      "imageId": "s01.vfx.foamSpeckleStrip.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f9",
+      "imageId": "s01.vfx.foamSpeckleStrip.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f10",
+      "imageId": "s01.vfx.foamSpeckleStrip.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.foamSpeckleStrip.f11",
+      "imageId": "s01.vfx.foamSpeckleStrip.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "foam",
+        "bubble-cluster",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-foam-speckle-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-foam-speckle-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.foamSpeckleStrip.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1",
+      "imageId": "s01.vfx.waterRipple1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2",
+      "imageId": "s01.vfx.waterRipple2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3",
+      "imageId": "s01.vfx.waterRipple3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4",
+      "imageId": "s01.vfx.waterRipple4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5",
+      "imageId": "s01.vfx.waterRipple5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f1",
+      "imageId": "s01.vfx.waterRipple1.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f2",
+      "imageId": "s01.vfx.waterRipple1.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f3",
+      "imageId": "s01.vfx.waterRipple1.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f4",
+      "imageId": "s01.vfx.waterRipple1.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f5",
+      "imageId": "s01.vfx.waterRipple1.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f6",
+      "imageId": "s01.vfx.waterRipple1.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f7",
+      "imageId": "s01.vfx.waterRipple1.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f8",
+      "imageId": "s01.vfx.waterRipple1.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f9",
+      "imageId": "s01.vfx.waterRipple1.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f10",
+      "imageId": "s01.vfx.waterRipple1.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple1.f11",
+      "imageId": "s01.vfx.waterRipple1.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-1-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-1-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple1.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f1",
+      "imageId": "s01.vfx.waterRipple2.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f2",
+      "imageId": "s01.vfx.waterRipple2.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f3",
+      "imageId": "s01.vfx.waterRipple2.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f4",
+      "imageId": "s01.vfx.waterRipple2.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f5",
+      "imageId": "s01.vfx.waterRipple2.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f6",
+      "imageId": "s01.vfx.waterRipple2.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f7",
+      "imageId": "s01.vfx.waterRipple2.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f8",
+      "imageId": "s01.vfx.waterRipple2.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f9",
+      "imageId": "s01.vfx.waterRipple2.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f10",
+      "imageId": "s01.vfx.waterRipple2.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple2.f11",
+      "imageId": "s01.vfx.waterRipple2.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-2-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-2-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple2.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f1",
+      "imageId": "s01.vfx.waterRipple3.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f2",
+      "imageId": "s01.vfx.waterRipple3.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f3",
+      "imageId": "s01.vfx.waterRipple3.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f4",
+      "imageId": "s01.vfx.waterRipple3.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f5",
+      "imageId": "s01.vfx.waterRipple3.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f6",
+      "imageId": "s01.vfx.waterRipple3.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f7",
+      "imageId": "s01.vfx.waterRipple3.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f8",
+      "imageId": "s01.vfx.waterRipple3.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f9",
+      "imageId": "s01.vfx.waterRipple3.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f10",
+      "imageId": "s01.vfx.waterRipple3.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple3.f11",
+      "imageId": "s01.vfx.waterRipple3.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-3-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-3-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple3.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f1",
+      "imageId": "s01.vfx.waterRipple4.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f2",
+      "imageId": "s01.vfx.waterRipple4.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f3",
+      "imageId": "s01.vfx.waterRipple4.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f4",
+      "imageId": "s01.vfx.waterRipple4.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f5",
+      "imageId": "s01.vfx.waterRipple4.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f6",
+      "imageId": "s01.vfx.waterRipple4.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f7",
+      "imageId": "s01.vfx.waterRipple4.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f8",
+      "imageId": "s01.vfx.waterRipple4.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f9",
+      "imageId": "s01.vfx.waterRipple4.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f10",
+      "imageId": "s01.vfx.waterRipple4.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple4.f11",
+      "imageId": "s01.vfx.waterRipple4.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-4-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-4-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple4.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f1",
+      "imageId": "s01.vfx.waterRipple5.f1",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f1.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f1.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f1"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f2",
+      "imageId": "s01.vfx.waterRipple5.f2",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f2.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f2.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f2"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f3",
+      "imageId": "s01.vfx.waterRipple5.f3",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f3.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f3.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f3"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f4",
+      "imageId": "s01.vfx.waterRipple5.f4",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f4.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f4.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f4"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f5",
+      "imageId": "s01.vfx.waterRipple5.f5",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f5.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f5.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f5"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f6",
+      "imageId": "s01.vfx.waterRipple5.f6",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f6.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f6.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f6"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f7",
+      "imageId": "s01.vfx.waterRipple5.f7",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f7.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f7.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f7"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f8",
+      "imageId": "s01.vfx.waterRipple5.f8",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f8.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f8.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f8"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f9",
+      "imageId": "s01.vfx.waterRipple5.f9",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f9.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f9.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f9"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f10",
+      "imageId": "s01.vfx.waterRipple5.f10",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f10.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f10.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f10"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.vfx.waterRipple5.f11",
+      "imageId": "s01.vfx.waterRipple5.f11",
+      "category": "environment-image",
+      "usage": [
+        "zone-fx",
+        "water",
+        "ripple-stamp",
+        "anim-frame"
+      ],
+      "sourceFile": "assets/images/fx/fx-ripple-5-f11.png",
+      "runtime2D": {
+        "path": "assets/images/fx/fx-ripple-5-f11.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.vfx.waterRipple5.f11"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 128,
+        "cellHeight": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
     }
   ]
 }

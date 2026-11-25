@@ -36,6 +36,11 @@ const MAX_WALKERS = 96;
 
 const PI2 = Math.PI * 2;
 
+/** 痕迹统一倾斜角（2026-11-25 用户裁定：不要正圆痕迹，一律斜 45° 椭圆） */
+const TILT_45 = Math.PI / 4;
+/** 痕迹椭圆纵横比（短轴/长轴） */
+const TRAIL_ECCENTRICITY = 0.55;
+
 /** 解析 '#rrggbb' → [r,g,b]；非法回退灰白 */
 function _hexToRgb(hex) {
   const m = /^#?([0-9a-fA-F]{6})$/.exec(String(hex || '').trim());
@@ -140,32 +145,39 @@ class TrailBuffer {
     const size = Math.max(1, params.trailSize) * this.scale;
     const alpha = Math.max(0, Math.min(1, params.trailAlpha));
     if (mode === 'ripple') {
-      // 涟漪：柔心 + 双环（水滩踩水/涉水的扩散水纹）
-      const grad = g.createRadialGradient(bx, by, 0, bx, by, size * 0.9);
+      // 涟漪：柔心 + 双环（水滩踩水/涉水的扩散水纹）——斜 45° 椭圆（用户裁定，不要正圆）
+      g.save();
+      g.translate(bx, by);
+      g.rotate(TILT_45);
+      const grad = g.createRadialGradient(0, 0, 0, 0, 0, size * 0.9);
       grad.addColorStop(0, `rgba(255,255,255,${alpha * 0.5})`);
       grad.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = grad;
+      g.save();
+      g.scale(1, TRAIL_ECCENTRICITY); // 径向渐变本身是圆，沿旋转后短轴压扁成椭圆
       g.beginPath();
-      g.arc(bx, by, size * 0.9, 0, PI2);
+      g.arc(0, 0, size * 0.9, 0, PI2);
       g.fill();
+      g.restore();
       g.strokeStyle = '#ffffff';
       g.lineWidth = 1.4;
       g.globalAlpha = alpha;
       g.beginPath();
-      g.arc(bx, by, size, 0, PI2);
+      g.ellipse(0, 0, size, size * TRAIL_ECCENTRICITY, 0, 0, PI2);
       g.stroke();
       g.globalAlpha = alpha * 0.6;
       g.lineWidth = 1;
       g.beginPath();
-      g.arc(bx, by, size * 1.7, 0, PI2);
+      g.ellipse(0, 0, size * 1.7, size * 1.7 * TRAIL_ECCENTRICITY, 0, 0, PI2);
       g.stroke();
+      g.restore();
       g.globalAlpha = 1;
     } else if (mode === 'footprint') {
       // 湿痕/脚印：偏亮的小椭圆（水滩边走过留下的湿印）
       g.globalAlpha = alpha;
       g.fillStyle = _shade(params.tint, 0.45);
       g.beginPath();
-      g.ellipse(bx, by, size, size * 0.55, 0, 0, PI2);
+      g.ellipse(bx, by, size, size * TRAIL_ECCENTRICITY, TILT_45, 0, PI2);
       g.fill();
       g.globalAlpha = 1;
     } else {
@@ -173,7 +185,7 @@ class TrailBuffer {
       g.globalAlpha = alpha * 0.85;
       g.fillStyle = _shade(params.tint, -0.3);
       g.beginPath();
-      g.ellipse(bx, by, size * 1.3, size * 0.7, 0, 0, PI2);
+      g.ellipse(bx, by, size * 1.3, size * 0.7, TILT_45, 0, PI2);
       g.fill();
       g.globalAlpha = 1;
     }

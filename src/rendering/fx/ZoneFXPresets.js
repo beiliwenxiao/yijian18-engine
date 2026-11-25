@@ -228,57 +228,133 @@ function _fillImageLayer(ctx, bb, helpers, { imageId, dist, angle, scale, alpha 
   return true;
 }
 
-/** 浪花步进节拍（用户裁定 0.1 秒切换一次）：贴图 stamping 漂移 + 帧切换共用节奏 */
+/** 浪花步进节拍缺省值（0.1 秒切换一次）：贴图 stamping 漂移 + 帧切换共用节奏，可由 foamInterval 参数覆盖 */
 const FOAM_STEP_INTERVAL = 0.1;
+/** 浪花序列组帧数（gen 脚本 FOAM_FRAMES 同值；每组缺帧自动截断，无需配置） */
+const FOAM_FRAME_COUNT = 12;
 
 /**
  * 浪花贴图沿岸 stamping（用户裁定：恢复图片帧动画方式，去掉粒子动画）：
- * 浪花条沿多边形周界排布，按局部切向旋转贴岸，相位随时间沿岸流动
- * （offset 周期 = 间距 → 无缝循环）。
+ * 浪花条沿多边形周界闭环排布，按局部切向旋转贴岸，随时间沿岸连续漂移
+ * （闭环弧长 % total——回绕恒等吸收，永不跳）。
  * 分布：内向法向（指向质心 = 指向水域，与顶点顺序无关）——浪花主体贴在水侧
- * 岸线上；形态帧动画：基础 id = 第 0 帧，变体 id = `{id}.f1`..，缺帧回退基础图。
+ * 岸线上；形态播放（2026-11-25 用户裁定）：**同一朵浪花的循环**——形态图是
+ * 同一布局的连续相位帧（涌起→展开→破碎→消散），按帧序循环播放；每条浪花按
+ * 沿岸槽位错相（相邻槽错 3 帧，8 帧 gcd=1 全相位覆盖），不齐刷刷。
+ * 形态图集合：基础 id = 第 0 帧，`.f1`.. 变体按 FOAM_FRAME_COUNT 逐个探测、首个
+ * 缺失截断（实际存在几张用几张，循环取模实际张数）。
+ * 播放节奏：foamInterval（秒/帧，缺省 0.1）——换帧与沿岸漂移共用。
  */
 function _stampFoamEdge(ctx, shape, p, time, helpers) {
-  const frameCount = Math.max(1, Math.round(p.foamFrames || 1));
-  const frame = frameCount > 1
-    ? Math.floor(time / FOAM_STEP_INTERVAL) % frameCount
-    : 0;
-  const frameId = frame === 0 ? p.foamTexture : `${p.foamTexture}.f${frame}`;
-  const image = helpers.getImage?.(frameId) || helpers.getImage?.(p.foamTexture);
-  const foamPath = image ? helpers.foamPath?.(shape, 8) : null;
-  if (!image || !foamPath) return 0;
-  const naturalH = image.naturalHeight || image.height || 48;
-  const naturalW = image.naturalWidth || image.width || 96;
-  const stripH = Math.max(6, p.foamWidth);
+  const interval = Number(p.foamInterval) > 0
+    ? Math.max(0.033, Number(p.foamInterval))
+    : FOAM_STEP_INTERVAL;
+  const frameCount = FOAM_FRAME_COUNT;
+  // 形态图集合：基础图必有，`.f1`.. 逐个探测、首个缺失截断（缺帧不重试不报错）
+  const images = [helpers.getImage?.(p.foamTexture) || null];
+  if (images[0]) {
+    for (let f = 1; f < frameCount; f++) {
+      const img = helpers.getImage?.(`${p.foamTexture}.f${f}`);
+      if (!img) break;
+      images.push(img);
+    }
+  }
+  if (!images[0]) return 0;
+  const cycle = images.length;
+  const foamPath = helpers.foamPath?.(shape, 8);
+  if (!foamPath) return 0;
+  const naturalH = images[0].naturalHeight || images[0].height || 48;
+  const naturalW = images[0].naturalWidth || images[0].width || 96;
+  // 条高 = 泡沫大小（贴图尺寸，foamSize）；离岸偏移范围 = 泡沫范围（foamWidth）
+  // ——两个职责拆分（2026-11-26 用户裁定：范围不该影响大小）
+  const stripH = Math.max(6, p.foamSize || p.foamWidth);
   const stripW = stripH * (naturalW / naturalH);
-  const spacing = Math.max(6, stripW * 0.62);
-  // 沿岸漂移：步进式（0.1 秒切换一次）——位置量化到 0.1s 网格，每步挪约 2px
-  const steppedTime = Math.floor(time / FOAM_STEP_INTERVAL) * FOAM_STEP_INTERVAL;
+  // 间距收紧（0.48×条宽）：团间缝被相邻 stamp 盖住 → 连成连续浪线（参考图
+  // 是细碎贴岸浪线，不是离散大团——大团+大间距即"白馒头串"观感）
+  const spacing = Math.max(6, stripW * 0.48);
+  const { samples, total, step } = foamPath;
+  // 多边形绕向（shoelace 有向面积）：决定切向左侧法向 N=(-sin,cos) 指向内部还是
+  // 外部——绕向对整条周界一致（凹凸多边形都正确），替代不可靠的质心逐点判断
+  let signedArea = 0;
+  const outline = Array.isArray(shape.points) ? shape.points : null;
+  if (outline && outline.length >= 3) {
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i];
+      const b = outline[(i + 1) % outline.length];
+      signedArea += a[0] * b[1] - b[0] * a[1];
+    }
+  }
+  const innerSign = signedArea >= 0 ? 1 : -1;
+  // 沿岸漂移：闭环弧长 s0 连续增长（% total 在闭环上恒等——回绕被吸收）。
+  // 旧版 offset = time*px % spacing：回绕（周期 spacing/pxPerStep ≈ 10~13s）
+  // 时逻辑弧长整体跳一个 spacing——绑 floor(s/spacing) 的参数与物理位置错位
+  // 一格 = 全局花纹瞬间跳变（2026-11-26 用户反馈"10 秒后严重跳帧"的根因）
   const pxPerStep = Math.max(2, p.speed * 0.055);
-  const offset = (steppedTime * pxPerStep) % spacing;
-  const { samples, centroid, total, step } = foamPath;
-  const alphaBase = Math.max(0.3, Math.min(1, p.alpha * 1.2));
+  const s0 = (time * pxPerStep) % total;
+  // 泡沫浓度：独立参数 foamAlpha（白色泡沫本就该比水色实）；缺省回退按水色
+  // alpha 提升换算且保底 0.55——水色调淡时泡沫仍保持存在感（2026-11-25 用户
+  // 反馈"泡沫不够明显"：此前绑死 p.alpha，S01 水色 0.3 → 泡沫仅 0.36）
+  const alphaBase = Number(p.foamAlpha) > 0
+    ? Math.max(0, Math.min(1, Number(p.foamAlpha)))
+    : Math.max(0.55, Math.min(1, p.alpha * 1.6));
   let stamps = 0;
-  for (let s = offset; s < total; s += spacing) {
-    const index = Math.min(samples.length - 1, Math.floor(s / step));
-    const point = samples[index];
-    // 内向法向（指向质心 = 指向水域，与顶点顺序无关）：浪花主体贴在水侧岸线上
-    const nxRaw = -Math.sin(point.angle);
-    const nyRaw = Math.cos(point.angle);
-    const toInner = (point.x - centroid.x) * nxRaw + (point.y - centroid.y) * nyRaw;
-    const innerSign = toInner >= 0 ? 1 : -1;
-    const h1 = Math.sin(s * 12.9898) * 43758.5453;
+  const stampCount = Math.ceil(total / spacing);
+  for (let k = 0; k < stampCount; k++) {
+    // 物理弧长（闭环连续：s0 增长 + k 间隔，% total 吸收回绕）——位置平滑漂移
+    const s = (s0 + k * spacing) % total;
+    // 参数绑逻辑条索引 k（漂移/回绕中恒定）：大小/离岸偏移/帧错相全稳定
+    const h1 = Math.sin(k * 12.9898) * 43758.5453;
     const frac = h1 - Math.floor(h1);
-    const sizeScale = 0.65 + frac * 0.8;
-    const offN = (frac - 0.12) * 0.9 * p.foamWidth;
+    const sizeScale = 0.55 + frac * 0.5;
+    // 内向偏移全程为正且 ≥ 条半高（0.6~1.1 × 泡沫宽 vs 半高 ≤0.52×宽）——
+    // 泡沫带整体落在河道内、外缘贴近岸线。旧版 (frac-0.12)×0.9 允许负偏移，
+    // 条中心骑在岸线上、外半伸出水面被 clip 裁掉——观感"泡沫骑在边界上"
+    // （2026-11-26 用户裁定：岸边泡沫应该出现在河道内）
+    const offN = (0.6 + frac * 0.5) * p.foamWidth;
+    // 同一朵浪花的循环：槽位错相（×5：相邻槽错 5 帧，gcd(5, 12)=1 → 12 帧
+    // 全相位覆盖）+ **帧间交叉淡化**（整帧替换的形态突变即跳动——相位帧连续
+    // 混合后动画线性平滑）
+    const frameF = (time / interval + Math.floor(frac * cycle) * 5) % cycle;
+    const iA = Math.floor(frameF);
+    const blend = frameF - iA;
+    // 采样插值（闭环：末段从最后采样点插回起点——位置与切向角都平滑）
+    const si = s / step;
+    const i0 = Math.min(samples.length - 1, Math.floor(si));
+    const i1 = (i0 + 1) % samples.length;
+    const ft = Math.min(1, si - i0);
+    const p0 = samples[i0];
+    const p1 = samples[i1];
+    let da = p1.angle - p0.angle;
+    if (da > Math.PI) da -= Math.PI * 2;
+    else if (da < -Math.PI) da += Math.PI * 2;
+    const px = p0.x + (p1.x - p0.x) * ft;
+    const py = p0.y + (p1.y - p0.y) * ft;
+    const pa = p0.angle + da * ft;
+    // 内向法向 N=(-sin,cos) = 切向的代数左侧法向；其朝向（内/外）由**多边形绕向**
+    // 统一决定——shoelace 有向面积 ≥0（代数 CCW）时 N 指向内部。绕向对整条周界
+    // 一致，凹凸多边形都正确；旧版质心判断 ((P-质心)·N 符号) 对**凹多边形**不可
+    // 靠——河道 S 形凹段符号翻转 → innerSign 反 → 泡沫偏出边界被 clip 裁掉
+    // （"右侧泡沫未显示"的根因，2026-11-26）
+    const nxRaw = -Math.sin(pa);
+    const nyRaw = Math.cos(pa);
     const sw = stripW * sizeScale;
     const sh = stripH * sizeScale;
     ctx.save();
-    ctx.translate(point.x + nxRaw * innerSign * offN, point.y + nyRaw * innerSign * offN);
-    ctx.rotate(point.angle);
-    // 相位波动：浪花亮度沿岸错落起伏（非齐刷刷）
-    ctx.globalAlpha = alphaBase * (0.72 + 0.28 * Math.sin(time * 1.6 + s * 0.05));
-    ctx.drawImage(image, -sw / 2, -sh / 2, sw, sh);
+    ctx.translate(px + nxRaw * innerSign * offN, py + nyRaw * innerSign * offN);
+    ctx.rotate(pa);
+    // 浪花是柔边特效（非像素画本体）：显式开启插值，缩放/旋转贴岸不吃锯齿
+    // （save/restore 包裹不外泄）
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // 相位波动：浪花亮度沿岸错落起伏（错相绑 k 恒定 + time 连续波动，不绑 s
+    // ——s 绕闭环一圈跳回 0 会造成相位突跳）
+    const alphaWave = alphaBase * (0.85 + 0.15 * Math.sin(time * 1.6 + k * 2.399));
+    ctx.globalAlpha = alphaWave * (1 - blend);
+    ctx.drawImage(images[iA], -sw / 2, -sh / 2, sw, sh);
+    if (blend > 0.02) {
+      ctx.globalAlpha = alphaWave * blend;
+      ctx.drawImage(images[(iA + 1) % cycle], -sw / 2, -sh / 2, sw, sh);
+    }
     ctx.restore();
     stamps++;
   }
@@ -497,38 +573,6 @@ function renderShoreBleed(ctx, shape, p) {
   }
 }
 
-/** 高光条纹（流向扫过光斑）：仅程序化水面绘制；资产贴图自带高光时跳过 */
-function _drawStreakHighlights(ctx, bb, p, time, waterImage) {
-  const angle = (p.angle * Math.PI) / 180;
-  const scale = p.scale;
-  const gx = Math.cos(angle);
-  const gy = Math.sin(angle);
-  const count = waterImage ? 0 : Math.round(p.streaks);
-  if (count <= 0) return;
-  const diag = Math.hypot(bb.w, bb.h);
-  const nx = -gy;
-  const ny = gx;
-  const perpExtent = Math.abs(bb.w * ny) + Math.abs(bb.h * nx);
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < count; i++) {
-    const phase = ((time * p.speed * 1.35 + (i * diag) / count) % (diag + 120)) - 60;
-    const perp = ((i + 0.5) / count) * perpExtent - perpExtent / 2;
-    const wob = Math.sin(time * 2.1 + i * 1.73) * 4;
-    ctx.save();
-    ctx.translate(bb.cx + gx * phase + nx * perp, bb.cy + gy * phase + ny * perp + wob);
-    ctx.rotate(angle);
-    ctx.globalAlpha = 0.13;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 34 * scale, 4.5 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 0.07;
-    ctx.beginPath();
-    ctx.ellipse(0, 2 * scale, 48 * scale, 3 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
 /** 边缘泡沫：浪花贴图沿岸 stamping；贴图未就绪/非多边形回落流动虚线 */
 function _drawFoamEdge(ctx, shape, p, time, helpers) {
   if (!p.foam) return;
@@ -540,6 +584,107 @@ function _drawFoamEdge(ctx, shape, p, time, helpers) {
     ctx.lineDashOffset = -time * p.speed * 0.55;
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+}
+
+/** 水波组探测缓存（prefix → {sets, age}）：60 帧后重探测（捕捉懒加载完成） */
+const _rippleSetCache = new Map();
+/** 水波图每组帧数（gen 脚本 RIPPLE_FRAMES 同值） */
+const RIPPLE_FRAMES = 12;
+
+/** 水波实例生命周期（秒）：随机位置淡入 → 驻留播放帧动画 → 淡出 → 随机新位置重生 */
+const RIPPLE_LIFE = 4;
+
+/**
+ * 水面波纹 stamping：5 种水波图 × 12 帧，**事件式随机出现**（2026-11-25 用户
+ * 需求"随机出现在河流或水塘之中"——不是固定位置一直呼吸，而是每个实例随机
+ * 位置淡入 → 播放帧动画 → 淡出 → 换随机新位置重生，位置/组/旋转/缩放每轮
+ * 重派生）。实例参数固定种子跨帧稳定；淡入/淡出各占生命周期 22%。
+ */
+function _stampRipples(ctx, shape, bb, p, time, helpers) {
+  const count = Math.round(p.ripples || 0);
+  if (count <= 0 || !helpers?.getImage) return;
+  // 内置水波组前缀（rippleTexture 下拉已并入 rippleKinds 多选：全不勾 = 关）
+  const prefix = 's01.vfx.waterRipple';
+  // 水波效果多选（rippleKinds 逗号分隔组号，默认全选）——单选某项便于调试看效果；
+  // 用 ?? 而非 ||：全不勾时存储值是空串，|| 会把空串回退成全选（"关"失效）
+  const kinds = String(p.rippleKinds ?? '1,2,3,4,5').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!kinds.length) return;
+  const cacheKey = `${prefix}|${kinds.join(',')}`;
+  let cache = _rippleSetCache.get(cacheKey);
+  if (!cache || cache.age > 60) {
+    const sets = [];
+    for (const kind of kinds) {
+      const base = helpers.getImage(`${prefix}${kind}`);
+      if (!base) continue;
+      const frames = [base];
+      for (let f = 1; f < RIPPLE_FRAMES; f++) {
+        const img = helpers.getImage(`${prefix}${kind}.f${f}`);
+        if (!img) break;
+        frames.push(img);
+      }
+      sets.push(frames);
+    }
+    if (!sets.length) return; // 贴图未就绪：不缓存，下帧重探
+    cache = { sets, age: 0 };
+    _rippleSetCache.set(cacheKey, cache);
+  }
+  cache.age++;
+  const { sets } = cache;
+  const rand = _seededRandom(0x7e51a7e5);
+  for (let n = 0; n < count; n++) {
+    // 实例固定参数（消耗顺序固定 → 跨帧稳定；错相 lifeOffset 避免齐起齐落）
+    const lifeOffset = rand();
+    const variant = Math.floor(rand() * sets.length);
+    const posSeed = (rand() * 0x7fffffff) | 0;
+    const sizeK = 0.6 + rand() * 0.8;
+    // 旋转改为 ±0.35rad 微摆（全周随机会打散贴图的长轴朝向——环形涟漪等
+    // 已按斜 45° 扁椭圆绘制，方向统一才有贴地透视感）
+    const rotBase = (rand() - 0.5) * 0.7;
+    const flip = rand() < 0.5 ? -1 : 1;
+    const shift = Math.floor(rand() * sets[variant].length);
+    const breathePhase = rand() * Math.PI * 2;
+    // 生命周期轮次与相位
+    const life = time / RIPPLE_LIFE + lifeOffset;
+    const cycle = Math.floor(life);
+    const frac = life - cycle;
+    // 淡入/淡出包络（前后各 22% 生命周期）
+    const fade = Math.min(1, Math.min(frac, 1 - frac) / 0.22);
+    if (fade <= 0.02) continue;
+    // 本轮随机位置（轮次参与 seed → 每轮换位置；行跨度检测形状内，失败重试）
+    const prand = _seededRandom((posSeed ^ Math.imul(cycle + 1, 0x9e3779b9)) >>> 0);
+    let x = 0;
+    let y = 0;
+    let placed = false;
+    for (let tries = 0; tries < 4 && !placed; tries++) {
+      x = bb.x + prand() * bb.w;
+      y = bb.y + prand() * bb.h;
+      const span = _rowSpanX(shape, bb, y);
+      if (span && x >= span[0] && x <= span[1]) placed = true;
+    }
+    if (!placed) continue;
+    // 组内帧序循环（错相 ×5，gcd(5,12)=1 全相位覆盖）+ 帧间交叉淡化
+    // （整帧替换的形态突变即跳动——与沿岸泡沫同款修复）
+    const frames = sets[variant];
+    const frameF = (time / FOAM_STEP_INTERVAL + shift * 5) % frames.length;
+    const iA = Math.floor(frameF);
+    const blend = frameF - iA;
+    const size = Math.max(48, 112 * p.scale) * sizeK;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotBase);
+    ctx.scale(flip, 1);
+    // 浪花同款柔边插值；alpha = 淡入淡出包络 × 轻微呼吸
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const aBase = Math.min(1, 0.42 * fade * (0.82 + 0.18 * Math.sin(time * 0.9 + breathePhase)));
+    ctx.globalAlpha = aBase * (1 - blend);
+    ctx.drawImage(frames[iA], -size / 2, -size / 2, size, size);
+    if (blend > 0.02) {
+      ctx.globalAlpha = aBase * blend;
+      ctx.drawImage(frames[(iA + 1) % frames.length], -size / 2, -size / 2, size, size);
+    }
+    ctx.restore();
   }
 }
 
@@ -570,10 +715,9 @@ function _drawSparkles(ctx, bb, p, time) {
   }
 }
 
-/** 水面细节（普通静态路径）：条纹 + 泡沫 + 星点（调用方保证已在 clip 内） */
+/** 水面细节（普通静态路径）：水波纹 + 条纹 + 泡沫 + 星点（调用方保证已在 clip 内） */
 function renderSurfaceDetail(ctx, shape, p, time, bb, helpers) {
-  const waterImage = p.waterTexture ? (helpers?.getImage?.(p.waterTexture) || null) : null;
-  _drawStreakHighlights(ctx, bb, p, time, waterImage);
+  _stampRipples(ctx, shape, bb, p, time, helpers);
   _drawFoamEdge(ctx, shape, p, time, helpers);
   _drawSparkles(ctx, bb, p, time);
 }
@@ -670,7 +814,6 @@ const TRAIL_SCHEMA = Object.freeze([
   { key: 'speed', label: '波纹流速(px/秒)', type: 'number', min: 0, max: 200, step: 1, default: 8 },
   { key: 'angle', label: '流向(度)', type: 'number', min: -360, max: 360, step: 5, default: 0 },
   { key: 'scale', label: '波纹尺度', type: 'number', min: 0.5, max: 3, step: 0.1, default: 1 },
-  { key: 'streaks', label: '高光条纹数', type: 'number', min: 0, max: 16, step: 1, default: 0 },
   { key: 'foam', label: '边缘泡沫', type: 'checkbox', default: false },
   { key: 'trailMode', label: '痕迹样式', type: 'select', default: 'ripple',
     options: [['ripple', '涟漪'], ['footprint', '脚印/湿痕'], ['press', '压痕']] },
@@ -680,9 +823,18 @@ const TRAIL_SCHEMA = Object.freeze([
   { key: 'trailAlpha', label: '痕迹浓度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.5 },
   { key: 'distort', label: '河底扭曲(px)', type: 'number', min: 0, max: 10, step: 0.5, default: 3 },
   { key: 'distortSpeed', label: '扭动速度', type: 'number', min: 0.2, max: 3, step: 0.1, default: 1 },
-  { key: 'foamTexture', label: '浪花贴图(留空=虚线)', type: 'image', default: 's01.vfx.foamEdgeStrip' },
-  { key: 'foamWidth', label: '浪花宽(px)', type: 'number', min: 8, max: 64, step: 2, default: 22 },
-  { key: 'foamFrames', label: '浪花形态帧数', type: 'number', min: 1, max: 8, step: 1, default: 8 },
+  { key: 'foamTexture', label: '浪花序列组(虚线=不用)', type: 'select', default: 's01.vfx.foamEdgeStrip',
+    options: [
+      ['', '虚线（不用贴图）'],
+      ['s01.vfx.foamEdgeStrip', '岸边泡沫（12帧）'],
+      ['s01.vfx.foamRapidStrip', '中心浪花（12帧）'],
+      ['s01.vfx.foamRingStrip', '环形涟漪（12帧）'],
+      ['s01.vfx.foamSpeckleStrip', '碎泡簇（12帧）']
+    ] },
+  { key: 'foamWidth', label: '泡沫范围(px)', type: 'number', min: 8, max: 96, step: 2, default: 28 },
+  { key: 'foamSize', label: '泡沫大小(px)', type: 'number', min: 6, max: 64, step: 2, default: 22 },
+  { key: 'foamAlpha', label: '泡沫浓度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.9 },
+  { key: 'foamInterval', label: '播放间隔(秒)', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.1 },
   { key: 'shoreFade', label: '岸线羽化(湿边+浸润)', type: 'checkbox', default: false },
   { key: 'softEdge', label: '离屏真软边', type: 'checkbox', default: true },
   { key: 'edgeFade', label: '羽化带宽(px)', type: 'number', min: 2, max: 32, step: 2, default: 14 }
@@ -1126,14 +1278,27 @@ const RIVER_SCHEMA = Object.freeze([
   { key: 'speed', label: '流速(px/秒)', type: 'number', min: 0, max: 200, step: 1, default: 36 },
   { key: 'angle', label: '流向(度)', type: 'number', min: -360, max: 360, step: 5, default: 0 },
   { key: 'scale', label: '波纹尺度', type: 'number', min: 0.5, max: 3, step: 0.1, default: 1 },
-  { key: 'streaks', label: '高光条纹数', type: 'number', min: 0, max: 16, step: 1, default: 6 },
   { key: 'sparkles', label: '闪光星点数', type: 'number', min: 0, max: 24, step: 1, default: 14 },
+  { key: 'ripples', label: '水波纹数', type: 'number', min: 0, max: 24, step: 1, default: 8 },
+  { key: 'rippleKinds', label: '水波效果(多选,全不勾=关)', type: 'multiselect', default: '1,2,3,4,5',
+    options: [
+      ['1', '弧线组'], ['2', '透光斑'], ['3', '菱形浪网'], ['4', '同心涟漪弧'], ['5', '波光碎线']
+    ] },
   { key: 'distort', label: '河底扭曲(px)', type: 'number', min: 0, max: 16, step: 0.5, default: 7 },
   { key: 'distortSpeed', label: '扭动速度', type: 'number', min: 0.2, max: 3, step: 0.1, default: 1.1 },
   { key: 'foam', label: '边缘泡沫', type: 'checkbox', default: true },
-  { key: 'foamTexture', label: '浪花贴图(留空=虚线)', type: 'image', default: 's01.vfx.foamEdgeStrip' },
-  { key: 'foamWidth', label: '浪花宽(px)', type: 'number', min: 8, max: 64, step: 2, default: 22 },
-  { key: 'foamFrames', label: '浪花形态帧数', type: 'number', min: 1, max: 8, step: 1, default: 8 },
+  { key: 'foamTexture', label: '浪花序列组(虚线=不用)', type: 'select', default: 's01.vfx.foamEdgeStrip',
+    options: [
+      ['', '虚线（不用贴图）'],
+      ['s01.vfx.foamEdgeStrip', '岸边泡沫（12帧）'],
+      ['s01.vfx.foamRapidStrip', '中心浪花（12帧）'],
+      ['s01.vfx.foamRingStrip', '环形涟漪（12帧）'],
+      ['s01.vfx.foamSpeckleStrip', '碎泡簇（12帧）']
+    ] },
+  { key: 'foamWidth', label: '泡沫范围(px)', type: 'number', min: 8, max: 96, step: 2, default: 28 },
+  { key: 'foamSize', label: '泡沫大小(px)', type: 'number', min: 6, max: 64, step: 2, default: 22 },
+  { key: 'foamAlpha', label: '泡沫浓度', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.9 },
+  { key: 'foamInterval', label: '播放间隔(秒)', type: 'number', min: 0.05, max: 1, step: 0.05, default: 0.1 },
   { key: 'shoreFade', label: '岸线羽化(湿边+浸润)', type: 'checkbox', default: true },
   { key: 'softEdge', label: '离屏真软边', type: 'checkbox', default: true },
   { key: 'edgeFade', label: '羽化带宽(px)', type: 'number', min: 2, max: 32, step: 2, default: 14 }
@@ -1162,7 +1327,7 @@ register({
   schema: RIVER_SCHEMA,
   render: renderRiver,
   renderWarped: (ctx, shape, p, time, helpers, paintUnder) => renderRiver(ctx, shape, p, time, helpers, paintUnder),
-  defaultOverrides: { speed: 6, streaks: 2, foam: true }
+  defaultOverrides: { speed: 6, foam: true }
 });
 
 register({
@@ -1251,6 +1416,13 @@ export const ZoneFXPresets = {
       } else if (field.type === 'select') {
         const options = field.options || [];
         merged[field.key] = options.some((o) => o[0] === v) ? v : field.default;
+      } else if (field.type === 'multiselect') {
+        // 多选枚举：逗号分隔值，收敛到 options 合法子集；全不勾/全非法 = ''
+        // （空 = 关闭语义，如水波全不勾不显示——不回退默认，否则"关"不可能）
+        const options = field.options || [];
+        const parts = String(v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+        const valid = parts.filter((p) => options.some((o) => o[0] === p));
+        merged[field.key] = valid.length ? valid.join(',') : '';
       } else if (field.type === 'image') {
         merged[field.key] = typeof v === 'string' ? v : field.default;
       }
@@ -1268,6 +1440,13 @@ export const ZoneFXPresets = {
     if (field.type === 'select') {
       const options = field.options || [];
       return options.some((o) => o[0] === raw) ? raw : field.default;
+    }
+    if (field.type === 'multiselect') {
+      const options = field.options || [];
+      const parts = String(raw ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      const valid = parts.filter((p) => options.some((o) => o[0] === p));
+      // 全不勾 = ''（关闭语义，不回退默认——否则"关"不可能表达）
+      return valid.length ? valid.join(',') : '';
     }
     if (field.type === 'number') {
       const n = typeof raw === 'number' ? raw : parseFloat(raw);

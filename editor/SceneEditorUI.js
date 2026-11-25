@@ -1195,6 +1195,14 @@ export class SceneEditorUI {
         if (e.target.type === 'checkbox') value = e.target.checked;
         else if (e.target.type === 'number') value = parseFloat(e.target.value);
         else value = e.target.value;
+        // multiselect 复选框组（data-value 标记组员）：收集同 prop 全部勾选项，
+        // 合并为逗号分隔值再走常规写入（coerceField 收敛合法子集）
+        if (e.target.type === 'checkbox' && e.target.dataset.value !== undefined) {
+          value = Array.from(panel.querySelectorAll(`input[data-prop="${prop}"][data-value]`))
+            .filter((box) => box.checked)
+            .map((box) => box.dataset.value)
+            .join(',');
+        }
 
         if (prop === 'activeWhen' && obj.type === 'trigger') {
           const text = String(value || '').trim();
@@ -3295,6 +3303,14 @@ export class SceneEditorUI {
               .map(([val, label]) => `<option value="${val}"${v === val ? ' selected' : ''}>${label}</option>`)
               .join('');
             html += `<div class="property-row"><label>${field.label}:</label><select data-prop="fx.${field.key}">${opts}</select></div>`;
+          } else if (field.type === 'multiselect') {
+            // multiselect：复选框组（多选枚举——勾选组参与随机散布，单选便于调试看效果；
+            // 存储逗号分隔值，change 时由全局 handler 收集同 prop 勾选项合并）
+            const selected = String(v || '').split(',').filter((s) => s !== '');
+            const boxes = (field.options || [])
+              .map(([val, label]) => `<label style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap;font-size:11px;cursor:pointer;"><input type="checkbox" data-prop="fx.${field.key}" data-value="${val}"${selected.includes(val) ? ' checked' : ''}>${label}</label>`)
+              .join('');
+            html += `<div class="property-row"><label>${field.label}:</label><span>${boxes}</span></div>`;
           } else if (field.type === 'image') {
             // image：贴图类参数（水面/浪花）——地址输入框 + 32×32 缩略图 + 点击看大图
             //（用户裁定：不要下拉列表）。输入框显示图片路径，可粘贴路径修改

@@ -70,15 +70,16 @@ describe('ZoneFXPresets 注册表', () => {
     }
     const still = ZoneFXPresets.getDefaults('waterStill');
     expect(still.speed).toBe(6);
-    expect(still.streaks).toBe(2);
+    expect(still.streaks).toBeUndefined(); // 高光条纹功能已移除（2026-11-26 用户裁定太丑）
   });
 
   it('coerceParams 数字钳制与 checkbox 收敛', () => {
-    const p = ZoneFXPresets.coerceParams('river', { alpha: 5, speed: -20, foam: 'true', streaks: 'bad' });
+    const p = ZoneFXPresets.coerceParams('river', { alpha: 5, speed: -20, foam: 'true', sparkles: 'bad' });
     expect(p.alpha).toBe(1);
     expect(p.speed).toBe(0);
     expect(p.foam).toBe(true);
-    expect(p.streaks).toBe(6);  // 非法数字回退默认
+    expect(p.sparkles).toBe(14);  // 非法数字回退默认
+    expect(p.streaks).toBeUndefined(); // 已移除的参数不进 params
   });
 
   it('coerceParams 未知预设返回空对象', () => {
@@ -170,12 +171,12 @@ describe('ZoneFXRenderer', () => {
     expect(ctx.calls.some((c) => c.name === 'restore')).toBe(true);
   });
 
-  it('river 预设 foam=false 无泡沫、streaks=0 无条纹、shoreFade=false 无羽化描边', () => {
+  it('river 预设 foam=false 无泡沫、shoreFade=false 无羽化描边', () => {
     const ctx = createMockCtx();
     const renderer = new ZoneFXRenderer({ now: () => 2 });
     renderer.renderShape(ctx, {
       ...POLY,
-      fx: { preset: 'river', params: { foam: false, streaks: 0, shoreFade: false } }
+      fx: { preset: 'river', params: { foam: false, shoreFade: false } }
     });
     expect(ctx.calls.some((c) => c.name === 'stroke')).toBe(false);
     expect(ctx.calls.some((c) => c.name === 'ellipse')).toBe(false);
@@ -701,7 +702,7 @@ describe('粒子水面与贴图浪花（用户裁定：水面纯底色+星点，
     const renderer = new ZoneFXRenderer({ now: () => 2 });
     renderer.renderShape(ctx, {
       ...POLY,
-      fx: { preset: 'river', params: { streaks: 0, foam: false, shoreFade: false } }
+      fx: { preset: 'river', params: { foam: false, shoreFade: false } }
     });
     // 14 槽位按相位呼吸（sin>0.08 可见），固定种子 + 固定时间 → 数量确定
     const arcs = ctx.calls.filter((c) => c.name === 'arc').length;
