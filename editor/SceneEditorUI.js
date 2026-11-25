@@ -1203,6 +1203,14 @@ export class SceneEditorUI {
             .map((box) => box.dataset.value)
             .join(',');
         }
+        // densityRow（勾选+数量同行）：收集同 prop 的 checkbox 与 number 合并 'on,qty'
+        if (prop.startsWith('fx.')) {
+          const pair = panel.querySelectorAll(`input[data-prop="${prop}"]`);
+          if (pair.length === 2 && pair[0].type === 'checkbox' && pair[1].type === 'number') {
+            const qty = Math.max(0, Math.min(100, Number.parseFloat(pair[1].value) || 0));
+            value = `${pair[0].checked ? 1 : 0},${qty}`;
+          }
+        }
 
         if (prop === 'activeWhen' && obj.type === 'trigger') {
           const text = String(value || '').trim();
@@ -3311,6 +3319,15 @@ export class SceneEditorUI {
               .map(([val, label]) => `<label style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap;font-size:11px;cursor:pointer;"><input type="checkbox" data-prop="fx.${field.key}" data-value="${val}"${selected.includes(val) ? ' checked' : ''}>${label}</label>`)
               .join('');
             html += `<div class="property-row"><label>${field.label}:</label><span>${boxes}</span></div>`;
+          } else if (field.type === 'densityRow') {
+            // densityRow：勾选 + 数量同行（效果开关 + 出现密度 0-100）；
+            // 存储逗号分隔 'on,qty'，change 由全局 handler 收集同 prop 合并
+            const parts = String(v || '0,0').split(',');
+            const on = parts[0]?.trim() === '1';
+            const qty = parts[1] ?? '0';
+            html += `<div class="property-row"><label>${field.label}:</label><span style="display:inline-flex;align-items:center;gap:6px;">` +
+              `<input type="checkbox" data-prop="fx.${field.key}" data-role="on"${on ? ' checked' : ''}>` +
+              `<input type="number" min="0" max="100" step="1" value="${qty}" data-prop="fx.${field.key}" data-role="qty" style="width:56px;" title="出现密度 0-100"></span></div>`;
           } else if (field.type === 'image') {
             // image：贴图类参数（水面/浪花）——地址输入框 + 32×32 缩略图 + 点击看大图
             //（用户裁定：不要下拉列表）。输入框显示图片路径，可粘贴路径修改
