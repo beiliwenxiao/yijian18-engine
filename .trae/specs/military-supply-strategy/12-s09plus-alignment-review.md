@@ -214,7 +214,7 @@ S01 → S02 → S09（广宗大营·入黄巾 + 三军旗定职业）→ S03~S08
 | 新步骤 | 在 `intro.opening` 之后插入 `branch`：`when: story.s02.allegiance.joined` → 现有 `enlist`/`chooseClass` 链；`when: story.s02.allegiance.independent` → 新增对话 `dialogue.s09.independentArrival` + 目标"以游侠身份报备定职" |
 | 目标 | `enlist` 目标加 `if`：仅加入线需要 `commit.fact story.s09.enlist`；不加入线改 `commit.fact story.s02.allegiance.independent`（已存在，直接复用） |
 | 门控 | `S03S08SceneFlow:34` 的 `joinedYellowTurban` 改为 `classSelectionCommitted && (joinedYellowTurban \|\| alignment === 'independent')`（只改一处判断） |
-| 亲卫 | 新增 `armies` 条目 `army.player.escort`（qian/hou，units 用 `enemy.s03_yellow_turban_soldier` 或 `unit.shield/spear`），S09 新增 placement 组 `S09-player-escort`（`spawnWhen: story.s02.allegiance.independent`）；黄巾线新增 `S09-yellow-column`（张角军，不随行） |
+| 亲卫 | 新增 `armies` 条目 `army.player.escort`（整队，units 用 `enemy.s03_yellow_turban_soldier` 或 `unit.shield/spear`），S09 新增 placement 组 `S09-player-escort`（`spawnWhen: story.s02.allegiance.independent`）；黄巾线新增 `S09-yellow-column`（张角军，不随行） |
 | 阵营键 | 统一写 `state.player.alignment`（`yellow_turban` / `independent`），`joinedYellowTurban` 保留为兼容别名（[A7] 归一的一部分） |
 
 **b. 顺手修**：`enemy.s09_granary_guard` 改 `faction: han_government`（或新增中立 `faction: county_militia`），否则同阵营拒战（G4）。
