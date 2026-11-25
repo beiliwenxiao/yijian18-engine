@@ -205,12 +205,13 @@ export class ZoneFXRenderer {
   }
 
   /**
-   * 扭曲预览通道（编辑器）：水体随列段位移波动，静态填充经 paintUnder 在
-   * 每列段位移后绘制（与水色/条纹一起波动）。预设未声明 renderWarped 时
-   * 回退普通 render（paintUnder 静态绘制一次）。
+   * 扭曲预览通道（编辑器）：预设声明 renderWarped 时走扭曲通道——河道区域下的
+   * 图片（含 paintUnder 静态填充：先于扭曲绘制、随河底一起入快照被扭）按 S 型波
+   * 行条位移，水体自身画一次不扭。预设未声明 renderWarped 时回退普通 render
+   * （paintUnder 静态绘制一次）。
    * @param {CanvasRenderingContext2D} ctx
    * @param {Object} shape
-   * @param {Function} [paintUnder] - 每列段位移后绘制的底层内容回调
+   * @param {Function} [paintUnder] - 河底扭曲之前绘制的底层内容回调
    * @param {number} [time] - 秒；缺省用内部时钟
    * @returns {boolean} 是否按扭曲通道渲染
    */

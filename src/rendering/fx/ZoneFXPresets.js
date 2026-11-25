@@ -285,71 +285,78 @@ function _stampFoamEdge(ctx, shape, p, time, helpers) {
   return stamps;
 }
 
-/** 河底折射扭曲的离屏快照池（ctx → {canvas, ctx, w, h}，尺寸变化重建） */
+/** 河底折射扭曲的离屏快照池（ctx → {canvas, ctx, srcW, srcH}；主画布尺寸变化时重建） */
 const _distortBuffers = new Map();
 
-/**
- * 河底折射扭曲（用户裁定：河道区域下的所有图片在河道中按波浪纹扭动，类似摆动）：
- * 主画布河道区域快照到离屏 → **列段位移**回贴——每列段按 (x, y) 双轴相位取水平
- * 位移，河底、水色、高光条纹全部随段位移（水体整体波动，不透明填充同样可见），
- * 泡沫/星点贴岸静态。段间水平拉伸覆盖防缝（目标宽 = 段步距 + 2·amp）。
- * 零逐像素（快照一次 + 每段一次 drawImage + 一次程序化水色）；jsdom 静默跳过。
- *
- * 坐标系（2026-11-24 修复）：ctx 已应用相机变换（世界坐标系），而
- * drawImage(ctx.canvas, ...) 的源矩形是画布设备像素——快照源必须把世界
- * 包围盒经相机矩阵变换到设备像素并与画布可见区求交。旧实现直接把世界坐标
- * 当设备像素用，相机移动/缩放后快照抓到错误的区域（灰色错位补丁根因）。
- */
+/** 快照池尺寸量化块（设备像素）：按块只增不减，相机移动使可见区 ±1px 抖动时不逐帧重建 */
+const SNAPSHOT_BLOCK = 128;
+
+/** 扭曲行条高度（世界 px）：条内位移用线性剪切逼近位移场，8px 下曲率误差 < 0.05px */
+const WARP_STRIP_WORLD_H = 8;
 
 /**
- * 快照河道包围盒的可见设备像素区（背景/河底内容，含水色之前的所有层）。
- * @returns {{entry, devX0, devY0, sw, sh, worldX0, worldY0, visibleWorldW, visibleWorldH, scaleX, scaleY} | null}
+ * 解析 ctx 的轴对齐相机变换（设备像素 = 世界 × scale + offset）。
+ * 坐标系约定：ctx 已应用相机变换（世界坐标系），而 drawImage(ctx.canvas, ...) 的
+ * 源矩形是画布设备像素——快照源必须把世界包围盒经相机矩阵变换到设备像素并与画布
+ * 可见区求交（旧实现直接把世界坐标当设备像素用，相机移动/缩放后抓到错误区域）。
+ * 非轴对齐（含旋转/剪切）或矩阵不可读时返回 null（调用方跳过扭曲）。
+ * @returns {{scaleX, scaleY, offsetX, offsetY} | null}
  */
-function _prepareBedSnapshot(ctx, bb) {
-  if (!ctx?.canvas) return null;
-  const canvas = ctx.canvas;
+function _resolveDeviceTransform(ctx) {
   let m = null;
-  try { m = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null; } catch { m = null; }
-  const hasMatrix = !!m && [m.a, m.d, m.e, m.f].every(Number.isFinite)
-    && m.a > 0 && m.d > 0 && !m.b && !m.c;
-  const scaleX = hasMatrix ? m.a : 1;
-  const scaleY = hasMatrix ? m.d : 1;
-  const offsetX = hasMatrix ? m.e : 0;
-  const offsetY = hasMatrix ? m.f : 0;
-  const devX0 = Math.max(0, Math.floor(bb.x * scaleX + offsetX));
+  try { m = typeof ctx?.getTransform === 'function' ? ctx.getTransform() : null; } catch { m = null; }
+  if (!m || ![m.a, m.b, m.c, m.d, m.e, m.f].every(Number.isFinite)) return null;
+  if (m.a <= 0 || m.d <= 0 || m.b || m.c) return null;
+  return { scaleX: m.a, scaleY: m.d, offsetX: m.e, offsetY: m.f };
+}
+
+/**
+ * 快照河道包围盒的可见设备像素区（此刻画布 = 河底/背景内容，任何水色之前），
+ * 左右各多抓 marginX 设备像素供位移取源（1:1 回贴，不拉伸）。
+ * @returns {{entry, devX0, sw, sh, worldX0, worldY0} | null}
+ */
+function _prepareBedSnapshot(ctx, bb, tf, marginX) {
+  const canvas = ctx.canvas;
+  const { scaleX, scaleY, offsetX, offsetY } = tf;
+  const devX0 = Math.max(0, Math.floor(bb.x * scaleX + offsetX) - marginX);
   const devY0 = Math.max(0, Math.floor(bb.y * scaleY + offsetY));
-  const devX1 = Math.min(canvas.width, Math.ceil((bb.x + bb.w) * scaleX + offsetX));
+  const devX1 = Math.min(canvas.width, Math.ceil((bb.x + bb.w) * scaleX + offsetX) + marginX);
   const devY1 = Math.min(canvas.height, Math.ceil((bb.y + bb.h) * scaleY + offsetY));
   const sw = devX1 - devX0;
   const sh = devY1 - devY0;
   if (sw <= 0 || sh <= 0) return null;
   let entry = _distortBuffers.get(ctx);
-  if (!entry || entry.w !== sw || entry.h !== sh) {
+  // 主画布尺寸变了（窗口/DPR 变化）→ 旧缓冲作废
+  if (entry && (entry.srcW !== canvas.width || entry.srcH !== canvas.height)) entry = null;
+  const needW = Math.ceil(sw / SNAPSHOT_BLOCK) * SNAPSHOT_BLOCK;
+  const needH = Math.ceil(sh / SNAPSHOT_BLOCK) * SNAPSHOT_BLOCK;
+  if (!entry || entry.canvas.width < needW || entry.canvas.height < needH) {
     const off = typeof document !== 'undefined' ? document.createElement('canvas') : null;
     const g = off?.getContext('2d') || null;
     if (!off || !g) return null;
-    entry = { canvas: off, ctx: g, w: sw, h: sh };
+    // 离屏画布必须显式设尺寸：document.createElement('canvas') 缺省 300×150，
+    // 不设则快照只剩左上角一块——其余区域行条回贴落空（河底不扭；水色若分带画，
+    // 还会在带重叠处叠加成横向条纹线）。
+    off.width = Math.max(needW, entry?.canvas.width || 0);
+    off.height = Math.max(needH, entry?.canvas.height || 0);
+    entry = { canvas: off, ctx: g, srcW: canvas.width, srcH: canvas.height };
     _distortBuffers.set(ctx, entry);
   }
   entry.ctx.clearRect(0, 0, sw, sh);
-  entry.ctx.drawImage(ctx.canvas, devX0, devY0, sw, sh, 0, 0, sw, sh);
+  entry.ctx.drawImage(canvas, devX0, devY0, sw, sh, 0, 0, sw, sh);
   return {
-    entry, devX0, devY0, sw, sh, scaleX, scaleY, offsetX, offsetY,
+    entry, devX0, sw, sh,
     worldX0: (devX0 - offsetX) / scaleX,
-    worldY0: (devY0 - offsetY) / scaleY,
-    visibleWorldW: sw / scaleX,
-    visibleWorldH: sh / scaleY
+    worldY0: (devY0 - offsetY) / scaleY
   };
 }
 
-/** 波纹位移场：双频 sin 叠加，相位含 wx/wy 双轴 → 相邻段位移差可见（特征错动） */
 /**
  * S 型波纹位移场（用户裁定 2026-11-24：河水扭曲应是 S 型曲线的扭动，
  * 随机各种大小的 S 型曲线——而不是竖直块的摆动）：
- * 位移量只随「行带的世界 y + 时间」变化（带内水平方向位移一致 → 带内无
- * 竖直接缝）；跨行带的 dx 沿 y 平滑变化 → 河底/水色中的竖直特征被扭成
- * 大小不一的 S 型曲线，并随时间沿 y 游动。三频叠加 = 大缓 S 弯 + 中等
- * 起伏 + 小涟漪随机叠加。
+ * 位移量只随「世界 y + 时间」变化（同一水平行上位移一致 → 行内无竖直接缝）；
+ * dx 沿 y 平滑变化 → 河底中的竖直特征被扭成大小不一的 S 型曲线，并随时间
+ * 沿 y 游动。三频叠加 = 大缓 S 弯 + 中等起伏 + 小涟漪随机叠加。
  */
 function _warpPhase(wy, t, speed) {
   return 0.5 * Math.sin(t * 1.1 * speed + wy * 0.016)
@@ -358,41 +365,95 @@ function _warpPhase(wy, t, speed) {
 }
 
 /**
- * 行带布局：可见区按世界 Y 轴分细行带（6px，带间 1px 冗余），每行带
- * 源行（快照设备行）↔ 目标世界行严格对应（drawImage 源裁剪会按比例缩放
- * 目标矩形，不交截会造成可见行错位缩放）；整行水平位移 + 左右各扩 amp
- * 拉伸覆盖（任意相邻位移差 ≤ 2·amp 被拉伸吸收，无竖缝）。
+ * 行扫描跨度：世界 y 处 shape 的水平线段 x 范围 [minX, maxX]，不相交返回 null。
+ * polygon/path 逐边求交（精确）；其余形状按包围盒（clip 负责裁掉 shape 外部分）。
  */
-function _warpBands(prepared, bb, p, time) {
-  const { worldX0, worldY0, visibleWorldW, visibleWorldH, scaleX, scaleY, offsetX, offsetY, devY0, sh } = prepared;
-  const speed = Math.max(0, p.distortSpeed ?? 1);
-  const amp = Math.max(0, p.distort || 0);
-  const bandH = 6;
-  const stepY = bandH - 1;
-  const bands = [];
-  for (let y = 0; y < bb.h; y += stepY) {
-    const bh = Math.min(bandH, bb.h - y);
-    const wy = bb.y + y;
-    const dx = amp * _warpPhase(wy, time, speed);
-    // 行带的设备行区间（相对快照原点），与可见快照求交
-    const bandSrcY0 = wy * scaleY + offsetY - devY0;
-    const bandSrcY1 = (wy + bh) * scaleY + offsetY - devY0;
-    const srcY0 = Math.max(0, Math.floor(bandSrcY0));
-    const srcY1 = Math.min(sh, Math.ceil(bandSrcY1));
-    if (srcY1 <= srcY0) continue;
-    const destY = worldY0 + srcY0 / scaleY;
-    const destBandH = (srcY1 - srcY0) / scaleY;
-    bands.push({
-      sy: srcY0,
-      sh: srcY1 - srcY0,
-      dx,
-      drawX: worldX0 + dx - amp,
-      drawW: visibleWorldW + amp * 2,
-      destY,
-      destBandH
-    });
+function _rowSpanX(shape, bb, y) {
+  if (y < bb.y || y >= bb.y + bb.h) return null;
+  const pts = (shape.shapeType === 'polygon' || shape.shapeType === 'path') ? shape.points : null;
+  if (!Array.isArray(pts) || pts.length < 3) return [bb.x, bb.x + bb.w];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (let i = 0, n = pts.length; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    if ((a[1] > y) === (b[1] > y)) continue;
+    const x = a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
   }
-  return bands;
+  return minX <= maxX ? [minX, maxX] : null;
+}
+
+/**
+ * 河底折射扭曲（用户裁定：河道区域下的所有图片在河道中按 S 型曲线扭动，类似摆动；
+ * 扭动的对象是河道下的图片，不是河道区域本身）。
+ *
+ * 此刻画布上的内容（河底/背景 + 编辑器静态填充）= 快照源：包围盒可见设备区快照到
+ * 离屏（左右各多抓 amp 供位移取源，1:1 回贴不拉伸）→ clip 到 shape 内按行条位移回贴。
+ *
+ * - 行条 = 8 世界 px 的设备行组，条内用线性剪切 ctx.transform(1,0,k,1,c,0) 逼近位移场：
+ *   条边界位移与相邻条相等（连续）、条内逐行渐变（曲率误差 < 0.05px）——不存在
+ *   可见的条带边界。竖直特征被扭成大小不一的 S 型曲线并随时间沿 y 游动。
+ * - 每条只回贴「该条设备行与 shape 相交的列段 ± amp」（对角河道在竖长包围盒里
+ *   只占少量列；±amp 保证位移后条内全程有源，不会露出未扭的河底边）。
+ * - 只扭河底：水色/岸线/泡沫由调用方在扭曲之后画一次。水色若随行条分带画，
+ *   条重叠处会叠加出横向条纹线（用户裁定 2026-11-24：不要条纹）。
+ *
+ * 零逐像素（快照一次 + 每条一次 drawImage）；离屏/2d 不可用（jsdom 等）或相机
+ * 非轴对齐时返回 false（调用方按未扭曲处理）。
+ *
+ * @returns {boolean} 是否完成了扭曲
+ */
+function _warpBed(ctx, shape, p, time) {
+  if (!ctx?.canvas) return false;
+  const bb = ShapeRenderer.getBBox(shape);
+  if (bb.w <= 0 || bb.h <= 0) return false;
+  const tf = _resolveDeviceTransform(ctx);
+  if (!tf) return false;
+  const amp = Math.max(0, p.distort || 0);
+  const speed = Math.max(0, p.distortSpeed ?? 1);
+  const ampDev = amp * tf.scaleX;
+  const prepared = _prepareBedSnapshot(ctx, bb, tf, Math.ceil(ampDev) + 1);
+  if (!prepared) return false;
+  const { entry, devX0, sw, sh, worldX0, worldY0 } = prepared;
+  const { scaleX, scaleY, offsetX, offsetY } = tf;
+  const stripRows = Math.max(1, Math.round(WARP_STRIP_WORLD_H * scaleY));
+  ctx.save();
+  ShapeRenderer.buildPath(ctx, shape);
+  ctx.clip();
+  // 亚像素位移需要插值采样（关闭则位移逐行整数跳变）；save/restore 包裹不外泄
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'low';
+  for (let r0 = 0; r0 < sh; r0 += stripRows) {
+    const r1 = Math.min(sh, r0 + stripRows);
+    // 条内逐设备行求 shape 跨度并集 → 只回贴河道实际占据的列段
+    let minX = Infinity;
+    let maxX = -Infinity;
+    for (let r = r0; r < r1; r++) {
+      const span = _rowSpanX(shape, bb, worldY0 + (r + 0.5) / scaleY);
+      if (!span) continue;
+      if (span[0] < minX) minX = span[0];
+      if (span[1] > maxX) maxX = span[1];
+    }
+    if (minX > maxX) continue;
+    const yT = worldY0 + r0 / scaleY;
+    const yB = worldY0 + r1 / scaleY;
+    const dT = amp * _warpPhase(yT, time, speed);
+    const dB = amp * _warpPhase(yB, time, speed);
+    // 条内线性剪切：x' = x + dT + (y − yT)·k（条顶 = dT、条底 = dB，与相邻条连续）
+    const k = (dB - dT) / (yB - yT);
+    const sx0 = Math.max(0, Math.floor(minX * scaleX + offsetX - devX0 - ampDev) - 1);
+    const sx1 = Math.min(sw, Math.ceil(maxX * scaleX + offsetX - devX0 + ampDev) + 1);
+    if (sx1 <= sx0) continue;
+    ctx.save();
+    ctx.transform(1, 0, k, 1, dT - k * yT, 0);
+    ctx.drawImage(entry.canvas, sx0, r0, sx1 - sx0, r1 - r0,
+      worldX0 + sx0 / scaleX, yT, (sx1 - sx0) / scaleX, yB - yT);
+    ctx.restore();
+  }
+  ctx.restore();
+  return true;
 }
 
 /** 水色底：沿流向深浅渐变 + 向内湿边（调用方保证已在 clip 内；softEdge 时画进离屏） */
@@ -539,12 +600,13 @@ function renderWaterLayers(ctx, bb, helpers, p, time, waterImage, angle, scale, 
 }
 
 /**
- * 河流/流水渲染。扭曲模式（distort > 0）：行带 S 型波位移——快照当前画布（河底背景，
- * 任何水色之前）后，河底行带、静态填充（编辑器 paintUnder 回调）、水色层、
- * 高光条纹全部随行带水平位移（水体整体波动，跨带 dx 沿 y 平滑变化扭成 S 曲线）；
- * 泡沫/星点贴岸静态。
- * @param {Function} [paintUnder] - 每行带位移后绘制的底层内容（编辑器传
- *   ShapeRenderer.render 静态填充；游戏侧 fx shape 不画静态填充，传 null）
+ * 河流/流水渲染。扭曲模式（distort > 0）：先画底层静态填充（编辑器 paintUnder），
+ * 再把此刻画布（= 河道区域下的图片）按 S 型波行条位移回贴（_warpBed），然后走下方
+ * 常规路径把水体自身（水色/岸线/水面细节）画一次——扭动的是河道下的图片，
+ * 不是河道区域本身；水色不分带叠加（分带叠加会在带重叠处叠出横向条纹线）。
+ * @param {Function} [paintUnder] - 河底扭曲之前绘制的底层内容（编辑器传
+ *   ShapeRenderer.render 静态填充，随河底一起入快照被扭；游戏侧 fx shape
+ *   不画静态填充，传 null）
  */
 function renderRiver(ctx, shape, p, time, helpers, paintUnder = null) {
   const bb = ShapeRenderer.getBBox(shape);
@@ -555,44 +617,9 @@ function renderRiver(ctx, shape, p, time, helpers, paintUnder = null) {
   const dist = (time * p.speed) % span;
   const waterImage = p.waterTexture ? (helpers.getImage?.(p.waterTexture) || null) : null;
 
-  // 扭曲模式（S 型曲线波）：快照（此刻画布 = 河底背景）→ 逐行带整行水平
-  // 位移绘制水体全部内容。带内位移一致（无竖缝），跨带 dx 沿 y 平滑变化
-  // → 河底/水色中的竖直特征扭成大小不一的 S 型曲线并随时间游动。
-  // 注意：不做每带 alpha 明暗调制——平坦水面上明暗带会呈现为条纹线
-  //（用户裁定 2026-11-24：不要条纹线，只保留 S 型位移本身）。
-  if (p.distort > 0) {
-    const prepared = _prepareBedSnapshot(ctx, bb);
-    if (prepared) {
-      const bands = _warpBands(prepared, bb, p, time);
-      for (const band of bands) {
-        ctx.save();
-        ShapeRenderer.buildPath(ctx, shape);
-        ctx.clip();
-        ctx.beginPath();
-        ctx.rect(prepared.worldX0 - p.distort, band.destY, prepared.visibleWorldW + p.distort * 2, band.destBandH);
-        ctx.clip();
-        ctx.translate(band.dx, 0);
-        // ① 河底行带：快照设备行 ↔ 世界行对应，整行水平位移 + 拉伸
-        ctx.drawImage(
-          prepared.entry.canvas,
-          0, band.sy, prepared.sw, band.sh,
-          band.drawX, band.destY, band.drawW, band.destBandH
-        );
-        // ② 静态填充（编辑器回调；随行带扭成 S 曲线）
-        paintUnder?.(ctx);
-        // ③ 水色底 + 水面层 + 高光条纹随波滑动（不做带间明暗调制——平坦水面会呈现为条纹线）
-        renderWaterBase(ctx, shape, p, waterImage);
-        renderWaterLayers(ctx, bb, helpers, p, time, waterImage, angle, scale, span, dist);
-        _drawStreakHighlights(ctx, bb, p, time, waterImage);
-        ctx.restore();
-      }
-      // 泡沫贴岸 + 闪光星点：不随波（贴水边/水面静态特征）
-      _drawFoamEdge(ctx, shape, p, time, helpers);
-      _drawSparkles(ctx, bb, p, time);
-      return;
-    }
-    // 快照不可用（jsdom 等）→ 落到普通静态路径（无扭曲）
-  }
+  // 河底折射扭曲（S 型波）：静态填充先画入快照 → 河道下的图片行条位移回贴；水体自身不扭
+  paintUnder?.(ctx);
+  if (p.distort > 0) _warpBed(ctx, shape, p, time);
 
   // 软边模式（方案 B）：底色+湿边+水面层画进离屏 → 羽化 mask 合成 → 回贴主画布；
   // 浪花/星点贴水边，仍画主画布 clip 内。离屏不可用（jsdom 等）回落普通路径。
@@ -1125,7 +1152,7 @@ register({
   name: '河流/流水',
   schema: RIVER_SCHEMA,
   render: renderRiver,
-  // 扭曲预览通道：编辑器传静态填充回调（列段位移内绘制），水体整体随波波动
+  // 扭曲预览通道：编辑器传静态填充回调（先于河底扭曲绘制、随河底一起入快照被扭），水体自身画一次不扭
   renderWarped: (ctx, shape, p, time, helpers, paintUnder) => renderRiver(ctx, shape, p, time, helpers, paintUnder)
 });
 

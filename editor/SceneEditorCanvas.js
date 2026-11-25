@@ -469,9 +469,8 @@ export class SceneEditorCanvas {
     const s = (shape.opacity !== undefined && shape.opacity <= 0)
       ? { ...shape, opacity: 0.5 }
       : shape;
-    // 扭曲预设（河流/静水）：水体随列段位移波动——静态填充经 paintUnder 在
-    // 每列段位移后绘制（与河底快照/水色/条纹一起波动，所见即运行时）。
-    // 名称标签不随波，单独补画一次。
+    // 扭曲预设（河流/静水）：河道区域下的图片（含本 shape 静态填充）按 S 型波行条位移，
+    // 水体自身画一次不扭——所见即运行时。名称标签不随波，单独补画一次。
     if (s.fx?.preset && ['river', 'waterStill'].includes(s.fx.preset)) {
       _zoneFXPreview.renderShapeWarped(ctx, s, () => {
         ShapeRenderer.render(ctx, s, this._shapeResolver(), { showLabel: false });

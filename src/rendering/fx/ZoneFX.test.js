@@ -764,44 +764,78 @@ describe('河底折射扭曲（快照源 = 相机设备像素，2026-11-24 坐�
     delete globalThis.document;
   });
 
-  it('快照源 = 世界包围盒经相机矩阵的设备像素；行带 S 型波位移（水体整体随波）', () => {
+  it('行条 S 型波位移：条内线性剪切（边界位移连续、幅度 ≤ distort）、取源覆盖 ±amp、只扭河底', () => {
     const { ctx, createdCanvases, offCalls } = createCameraCtx();
     const renderer = new ZoneFXRenderer({ now: () => 2 });
     renderer.renderShape(ctx, {
       ...POLY,
-      fx: { preset: 'river', params: { streaks: 2, sparkles: 0, foam: false, distort: 4 } }
+      fx: { preset: 'river', params: { streaks: 0, sparkles: 0, foam: false, distort: 4 } }
     });
     // 相机 a=2 d=2 e=300 f=200：bbox(0,0,100,50) → 设备 (300,200,200,100)
+    // 左右各多抓 ceil(4·2)+1 = 9 设备 px 供位移取源（1:1 回贴，不拉伸）
     const snapshot = offCalls.find((c) => c.name === 'drawImage' && c.args[0] === ctx.canvas);
-    expect(snapshot).toBeDefined();
-    expect(snapshot.args.slice(1, 5)).toEqual([300, 200, 200, 100]);
-    // 行带回贴：源为快照内设备行 × 全宽，目标为世界坐标（经 ctx 相机变换回设备）
+    expect(snapshot.args.slice(1, 9)).toEqual([291, 200, 218, 100, 0, 0, 218, 100]);
     const snapshotCanvas = createdCanvases[0];
-    const bands = ctx.calls.filter((c) => c.name === 'drawImage' && c.args[0] === snapshotCanvas);
-    expect(bands.length).toBeGreaterThanOrEqual(10);   // 50 世界高 / 6px 行带 → ≥10 带
     const AMP = 4;
-    let minLeft = Infinity;
-    let maxRight = -Infinity;
-    for (const band of bands) {
-      const [src, sx0, sy0, sw, sh, dx0, dy0, dw, dh] = band.args;
-      expect(src).toBe(snapshotCanvas);          // 源 = 河底快照
-      expect(sx0).toBe(0);                       // 行带横向贯穿快照全宽
-      expect(sw).toBe(200);
-      expect(sy0).toBeGreaterThanOrEqual(0);     // 带源在快照内
-      expect(sy0 + sh).toBeLessThanOrEqual(100);
-      expect(sh).toBeLessThanOrEqual(6 * 2);     // 行带高（6 世界 px × 2 倍缩放 = 12 设备行）
-      expect(dy0).toBeGreaterThanOrEqual(0);     // 目标行回到世界坐标
-      expect(dy0 + dh).toBeLessThanOrEqual(50);
-      expect(dw).toBe(100 + AMP * 2);            // 整行位移 + 左右各 amp 拉伸
-      // 覆盖（dx ∈ [-amp, amp] 有界）：行带 ± amp 后并集覆盖可见区
-      minLeft = Math.min(minLeft, dx0 - AMP);
-      maxRight = Math.max(maxRight, dx0 + dw + AMP);
+    const strips = [];
+    ctx.calls.forEach((c, i) => {
+      if (c.name === 'drawImage' && c.args[0] === snapshotCanvas) {
+        strips.push({ call: c, transform: ctx.calls[i - 1] });
+      }
+    });
+    expect(strips.length).toBe(7);   // 100 设备行 /（8 世界 px × 2 = 16 行一条）→ 7 条
+    let coveredRows = 0;
+    for (const { call, transform } of strips) {
+      const [, , sy0, , sh, dx0, dy0, dw, dh] = call.args;
+      expect(transform.name).toBe('transform');
+      const [a, b, k, d, e, f] = transform.args;
+      expect([a, b, d, f]).toEqual([1, 0, 1, 0]);   // 纯水平剪切：x' = x + k·y + e
+      // 条顶/条底位移 = 场值，幅度 ≤ distort；相邻条在公共边界取同一位移（连续，无条带边界）
+      expect(Math.abs(e + k * dy0)).toBeLessThanOrEqual(AMP);
+      expect(Math.abs(e + k * (dy0 + dh))).toBeLessThanOrEqual(AMP);
+      // 源/目标逐设备行 1:1 对应（worldY0 = 0）
+      expect(sh).toBe(dh * 2);
+      expect(dy0).toBe(sy0 / 2);
+      coveredRows += sh;
+      // 取源覆盖：三角形在该条的跨度 [sy0+0.5, 100]（POLY 斜边 x = 2y）在 ±amp 位移下全程有源
+      expect(dx0).toBeLessThanOrEqual(sy0 + 0.5 - AMP);
+      expect(dx0 + dw).toBeGreaterThanOrEqual(100 + AMP);
     }
-    expect(minLeft).toBeLessThanOrEqual(0);      // 可见区左缘被覆盖
-    expect(maxRight).toBeGreaterThanOrEqual(100); // 可见区右缘被覆盖
+    expect(coveredRows).toBe(100);   // 行条首尾相接铺满可见设备行
+    // 只扭河底：水色走常规路径画一次，主画布无行带矩形裁剪（分带叠加 = 带重叠处叠出条纹线）
+    expect(ctx.calls.some((c) => c.name === 'rect')).toBe(false);
   });
 
-  it('河道部分出画：快照与画布求交，行带源/目标对齐', () => {
+  it('快照离屏画布显式设尺寸：可见区超过 document.createElement 缺省的 300×150 时整幅回贴', () => {
+    // 大河道：bbox(0,0,300,400) × 相机 2 倍 → 设备 600×800（纵向裁到画布 720）
+    // 根因回归：旧实现从不给离屏画布设宽高 → 快照只剩左上角 300×150，其余行条源矩形
+    // 越界回贴落空（河底不扭；水色分带画时带重叠处叠加成条纹线）
+    const { ctx, createdCanvases, offCalls } = createCameraCtx({ matrix: { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 } });
+    const renderer = new ZoneFXRenderer({ now: () => 2 });
+    renderer.renderShape(ctx, {
+      shapeType: 'polygon',
+      points: [[0, 0], [300, 0], [300, 400]],
+      fx: { preset: 'river', params: { streaks: 0, sparkles: 0, foam: false, distort: 4 } }
+    });
+    // 左缘贴画布（余量被裁）；右缘多抓 ceil(4·2)+1 = 9
+    const snapshot = offCalls.find((c) => c.name === 'drawImage' && c.args[0] === ctx.canvas);
+    expect(snapshot.args.slice(1, 9)).toEqual([0, 0, 609, 720, 0, 0, 609, 720]);
+    const snapshotCanvas = createdCanvases[0];
+    expect(snapshotCanvas.width).toBeGreaterThanOrEqual(609);   // 缺省 300 宽不够
+    expect(snapshotCanvas.height).toBeGreaterThanOrEqual(720);  // 缺省 150 高不够
+    // 每条行条的源矩形都落在快照画布内
+    const strips = ctx.calls.filter((c) => c.name === 'drawImage' && c.args[0] === snapshotCanvas);
+    expect(strips.length).toBeGreaterThan(0);
+    for (const strip of strips) {
+      const [, sx, sy, sw, sh] = strip.args;
+      expect(sx).toBeGreaterThanOrEqual(0);
+      expect(sy).toBeGreaterThanOrEqual(0);
+      expect(sx + sw).toBeLessThanOrEqual(snapshotCanvas.width);
+      expect(sy + sh).toBeLessThanOrEqual(snapshotCanvas.height);
+    }
+  });
+
+  it('河道部分出画：快照与画布求交（越画部分被裁），行条源/目标逐设备行对齐', () => {
     // 相机平移 (-20, -20)：bbox(0,0,100,50) → 设备 (-20,-20,100,50)
     // 左侧与上侧各越画 20px → 可见设备区 (0,0,80,30)
     const { ctx, createdCanvases, offCalls } = createCameraCtx({ matrix: { a: 1, b: 0, c: 0, d: 1, e: -20, f: -20 } });
@@ -811,18 +845,20 @@ describe('河底折射扭曲（快照源 = 相机设备像素，2026-11-24 坐�
       fx: { preset: 'river', params: { streaks: 0, sparkles: 0, foam: false, distort: 2 } }
     });
     const snapshot = offCalls.find((c) => c.name === 'drawImage' && c.args[0] === ctx.canvas);
-    expect(snapshot.args.slice(1, 5)).toEqual([0, 0, 80, 30]);   // 左/上各 20px 被裁掉
+    expect(snapshot.args.slice(1, 5)).toEqual([0, 0, 83, 30]);   // 右缘多抓 ceil(2·1)+1 = 3 供位移取源
     const snapshotCanvas = createdCanvases[0];
-    const bands = ctx.calls.filter((c) => c.name === 'drawImage' && c.args[0] === snapshotCanvas);
-    expect(bands.length).toBeGreaterThan(0);
-    for (const band of bands) {
-      const [, sx0, sy0, sw, sh, , dy0, , dh] = band.args;
-      expect(sx0).toBe(0);
-      expect(sw).toBe(80);
+    const strips = ctx.calls.filter((c) => c.name === 'drawImage' && c.args[0] === snapshotCanvas);
+    expect(strips.length).toBeGreaterThan(0);
+    for (const strip of strips) {
+      const [, sx0, sy0, sw, sh, dx0, dy0, dw] = strip.args;
+      expect(sx0).toBeGreaterThanOrEqual(0);      // 带源在快照内
+      expect(sx0 + sw).toBeLessThanOrEqual(83);
       expect(sy0).toBeGreaterThanOrEqual(0);
       expect(sy0 + sh).toBeLessThanOrEqual(30);
-      expect(dy0).toBeGreaterThanOrEqual(20);    // 可见区世界顶（device0 = world20）
-      expect(dy0 + dh).toBeLessThanOrEqual(50);  // 不超过 bbox 底部
+      expect(dy0).toBe(20 + sy0);                 // 可见区世界顶（device 0 = world 20）
+      // 取源覆盖：三角形该条跨度左缘 2y（条内首行中心 y = dy0 + 0.5）外扩 amp
+      expect(dx0).toBeLessThanOrEqual(2 * dy0 + 1 - 2);
+      expect(dx0 + dw).toBeGreaterThanOrEqual(100 + 2);
     }
   });
 });

@@ -74,8 +74,8 @@
           "type": "image",
           "visualDescription": "s01_right.png；请按场景用途补充地貌、建筑或道具说明。",
           "width": 1542,
-          "x": 448.0596510760788,
-          "y": -220.83562433456294
+          "x": 450.62221363864137,
+          "y": -219.55434305328166
         }
       ],
       "visible": true
@@ -594,9 +594,7 @@
           "fillMode": "color",
           "fx": {
             "params": {
-              "angle": -60,
-              "distort": 8.5,
-              "foam": false
+              "alpha": 0.3
             },
             "preset": "river"
           },
@@ -768,50 +766,6 @@
           "strokeWidth": 3,
           "type": "shape",
           "walkable": false
-        },
-        {
-          "collide": false,
-          "edgeFade": 0,
-          "fill": "#3a5a2a",
-          "fillMode": "color",
-          "fx": {
-            "params": {
-              "alpha": 0.25,
-              "foam": false,
-              "shoreFade": false,
-              "softEdge": false
-            },
-            "preset": "river"
-          },
-          "id": "obj_1795529629606",
-          "name": "多边形",
-          "opacity": 0,
-          "points": [
-            [
-              1020,
-              567
-            ],
-            [
-              1134,
-              650
-            ],
-            [
-              1090,
-              784
-            ],
-            [
-              949,
-              784
-            ],
-            [
-              905,
-              650
-            ]
-          ],
-          "shapeType": "polygon",
-          "stroke": "#5a8a4a",
-          "strokeWidth": 2,
-          "type": "shape"
         }
       ],
       "visible": true
@@ -1687,6 +1641,11 @@
           "group": "S01-apple-thickets",
           "id": "S01-node-apple-1",
           "kind": "resourceNode",
+          "overrides": {
+            "sway": {
+              "preset": "swayTree"
+            }
+          },
           "ref": "node.apple_thicket",
           "tags": [
             "resource",
