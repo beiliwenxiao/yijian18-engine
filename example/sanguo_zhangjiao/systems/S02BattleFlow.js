@@ -375,8 +375,13 @@ export class S02BattleFlow {
     this._victoryFired = true;
     if (this.raid) this.raid.active = false;
     this._clearRaidField();
-    this._submit('story.s02.raid.repeled');
     this._tip(`${reason}——官军大纛倒下，余部丢盔弃甲，四散溃逃。`, '围剿结束');
+    // 统一「围剿结束」事实：胜/败都会提交，任务链 raidVictory 目标与 raidCleanup 环节据此收敛。
+    // 必须先落本侧事实（repeled/defeat）再放行 resolved——raidCleanup 依据 s02RaidFailed
+    // 分流胜/败版战后交代，两笔事务并发提交会让分支读到未落账的旧值。
+    Promise.resolve(this._submit('story.s02.raid.repeled'))
+      .catch(() => {})
+      .then(() => this._submit('story.s02.raid.resolved'));
   }
 
   _defeat(reason) {
@@ -384,8 +389,11 @@ export class S02BattleFlow {
     this._defeatFired = true;
     if (this.raid) this.raid.active = false;
     this._clearRaidField();
-    this._submit('story.s02.raid.defeat');
     this._tip(`${reason}。营地被破，张角带残部转移——主线未断，来日再战。`, '围剿失败');
+    // 失败也放行任务链：resolved 让 raidVictory 目标完成、raidCleanup 收尾，之后走败版战后交代。
+    Promise.resolve(this._submit('story.s02.raid.defeat'))
+      .catch(() => {})
+      .then(() => this._submit('story.s02.raid.resolved'));
   }
 }
 

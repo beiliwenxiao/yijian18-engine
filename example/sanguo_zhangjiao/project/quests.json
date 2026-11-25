@@ -446,6 +446,29 @@
             "type": "action"
           },
           {
+            "action": "spawnPlacements",
+            "id": "spawn-army-column",
+            "params": {
+              "selector": {
+                "group": "S02-army-column"
+              }
+            },
+            "title": "生成张角 20 信众随军",
+            "type": "action"
+          },
+          {
+            "action": "scenario.command",
+            "id": "army-column-entry",
+            "params": {
+              "armyId": "army.s02.column",
+              "operation": "army.march",
+              "routeId": "path.s02.column.entry",
+              "scenarioId": "scenario.command.army.march"
+            },
+            "title": "army.march：信众队伍推粮车入村",
+            "type": "action"
+          },
+          {
             "action": "startDialogue",
             "id": "prologue-dialogue",
             "params": {
@@ -1137,7 +1160,7 @@
                   }
                 ],
                 "when": {
-                  "name": "s02AllegianceJoined",
+                  "name": "story.s02AllegianceJoined",
                   "op": "var"
                 }
               },
@@ -1163,7 +1186,7 @@
                   }
                 ],
                 "when": {
-                  "name": "s02AllegianceIndependent",
+                  "name": "story.s02AllegianceIndependent",
                   "op": "var"
                 }
               }
@@ -1256,16 +1279,80 @@
         "type": "event"
       },
       {
+        "eventMatcher": {
+          "params": {
+            "sceneId": "S02"
+          },
+          "type": "playerSpecialFaint"
+        },
+        "id": "raidDefeatEvent",
+        "once": true,
+        "steps": [
+          {
+            "branch": [
+              {
+                "do": [
+                  {
+                    "action": "state.transaction",
+                    "id": "raid-defeat-fact",
+                    "params": {
+                      "definitionId": "story.s02.raid.defeat"
+                    },
+                    "title": "提交事实",
+                    "type": "action"
+                  },
+                  {
+                    "action": "scenario.command",
+                    "id": "raid-defeat-cleanup",
+                    "params": {
+                      "operation": "s02.raid.defeat",
+                      "scenarioId": "scenario.command.s02.raid.defeat"
+                    },
+                    "title": "s02.raid.defeat",
+                    "type": "action"
+                  },
+                  {
+                    "action": "showTip",
+                    "id": "raid-defeat-tip",
+                    "params": {
+                      "text": "主角倒下，亲卫溃退；张角率黄巾收拢残部退出战场——主线未断，来日再战。"
+                    },
+                    "title": "提示",
+                    "type": "action"
+                  }
+                ],
+                "when": {
+                  "args": [
+                    {
+                      "name": "story.s02RaidFight",
+                      "op": "var"
+                    },
+                    {
+                      "name": "story.s02AllegianceIndependent",
+                      "op": "var"
+                    }
+                  ],
+                  "op": "and"
+                }
+              }
+            ],
+            "stepId": "raid-defeat-branch"
+          }
+        ],
+        "title": "围剿失败出口：仅不加入线（主角阵亡不判负）；加入线张角阵亡走出师未捷结局",
+        "type": "event"
+      },
+      {
         "id": "raidVictory",
         "objectiveType": "commit.fact",
-        "target": "story.s02.raid.repeled",
-        "title": "围剿：击破 500 后斩傅燮（余部溃散）",
+        "target": "story.s02.raid.resolved",
+        "title": "围剿终局：斩将溃敌，或兵败转移（主线继续）",
         "type": "objective"
       },
       {
         "eventMatcher": {
           "params": {
-            "definitionId": "story.s02.raid.repeled"
+            "definitionId": "story.s02.raid.resolved"
           },
           "type": "state.transaction"
         },
@@ -1291,101 +1378,58 @@
             },
             "title": "姿态教程收尾",
             "type": "action"
-          }
-        ],
-        "title": "斩将：释放接管、教程收尾",
-        "type": "event"
-      },
-      {
-        "eventMatcher": {
-          "params": {
-            "sceneId": "S02"
           },
-          "type": "playerSpecialFaint"
-        },
-        "id": "raidDefeat",
-        "once": true,
-        "steps": [
           {
             "branch": [
               {
                 "do": [
                   {
-                    "action": "state.transaction",
-                    "id": "raid-defeat-fact",
-                    "params": {
-                      "definitionId": "story.s02.raid.defeat"
-                    },
-                    "title": "提交事实",
-                    "type": "action"
-                  },
-                  {
-                    "action": "scenario.command",
-                    "params": {
-                      "operation": "s02.raid.defeat",
-                      "scenarioId": "scenario.command.s02.raid.defeat"
-                    },
-                    "stepId": "raid-defeat-cleanup"
-                  },
-                  {
-                    "action": "showTip",
-                    "id": "raid-defeat-tip",
-                    "params": {
-                      "text": "主角倒下，亲卫溃退；张角率黄巾收拢残部退出战场——主线未断，来日再战。"
-                    },
-                    "title": "提示",
-                    "type": "action"
-                  },
-                  {
                     "action": "startDialogue",
-                    "id": "raid-defeat-dialogue",
+                    "id": "debrief-defeat-dialogue",
                     "params": {
-                      "id": "dialogue.s02.raidDefeat"
+                      "id": "dialogue.s02.debrief.defeat"
                     },
                     "title": "开始对话",
                     "type": "action"
                   }
                 ],
                 "when": {
-                  "args": [
-                    {
-                      "name": "s02RaidFight",
-                      "op": "var"
+                  "name": "story.s02RaidFailed",
+                  "op": "var"
+                }
+              },
+              {
+                "do": [
+                  {
+                    "action": "startDialogue",
+                    "id": "debrief-dialogue",
+                    "params": {
+                      "id": "dialogue.s02.debrief"
                     },
-                    {
-                      "name": "s02AllegianceIndependent",
-                      "op": "var"
-                    }
-                  ],
-                  "op": "and"
+                    "title": "开始对话",
+                    "type": "action"
+                  }
+                ],
+                "when": {
+                  "arg": {
+                    "name": "story.s02RaidFailed",
+                    "op": "var"
+                  },
+                  "op": "not"
                 }
               }
             ],
-            "stepId": "raid-defeat-branch"
+            "stepId": "raid-outcome-dialogue-branch"
           }
         ],
-        "title": "围剿失败：仅不加入线（主角阵亡不判负）；加入线张角阵亡走出师未捷结局",
+        "title": "围剿终局：释放接管、教程收尾，按胜负衔接战后交代",
         "type": "event"
       },
       {
-        "action": "startDialogue",
-        "id": "debrief-dialogue",
-        "params": {
-          "id": "dialogue.s02.debrief"
-        },
-        "title": "开始对话",
-        "type": "action"
-      },
-      {
-        "eventMatcher": {
-          "payload": {
-            "id": "dialogue.s02.debrief"
-          },
-          "type": "dialogueEnd"
-        },
         "id": "aftermath",
-        "objectiveType": "custom.event",
-        "title": "战后交代：张角南下、此处立为据点",
+        "objectiveType": "commit.fact",
+        "target": "story.s02.debrief.done",
+        "title": "战后交代：张角南下、此处立为据点（胜/败两版）",
         "type": "objective"
       },
       {

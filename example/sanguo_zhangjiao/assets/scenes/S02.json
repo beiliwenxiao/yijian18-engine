@@ -555,16 +555,6 @@
           "y": 300
         },
         {
-          "height": 160,
-          "id": "S02-zone-village-beg",
-          "name": "荒村乞讨区",
-          "regionId": "S02-village-beg",
-          "type": "region",
-          "width": 340,
-          "x": 480,
-          "y": 360
-        },
-        {
           "height": 210,
           "id": "S02-zone-camp-rescue",
           "name": "救援苏醒区",
@@ -595,14 +585,34 @@
           "y": 300
         },
         {
+          "height": 120,
+          "id": "S02-zone-camp-banner",
+          "name": "扎营令旗区",
+          "regionId": "S02-camp-banner",
+          "type": "region",
+          "width": 120,
+          "x": 560,
+          "y": 400
+        },
+        {
           "height": 140,
           "id": "S02-zone-camp-forge",
-          "name": "军营铁匠铺与军械工坊区",
+          "name": "军营铁匠铺区",
           "regionId": "S02-camp-forge",
           "type": "region",
           "width": 360,
           "x": 350,
           "y": 200
+        },
+        {
+          "height": 90,
+          "id": "S02-zone-camp-workshop",
+          "name": "军营军械工坊区",
+          "regionId": "S02-camp-workshop",
+          "type": "region",
+          "width": 150,
+          "x": 445,
+          "y": 296
         },
         {
           "height": 120,
@@ -623,37 +633,6 @@
           "width": 140,
           "x": 795,
           "y": 205
-        },
-        {
-          "fill": "#6d3630",
-          "fillMode": "color",
-          "id": "S02-danger-zone",
-          "name": "拾荒者警戒区",
-          "opacity": 0.2,
-          "points": [
-            [
-              980,
-              420
-            ],
-            [
-              1240,
-              410
-            ],
-            [
-              1260,
-              620
-            ],
-            [
-              1000,
-              630
-            ]
-          ],
-          "semanticRole": "gameplayZone",
-          "shapeType": "polygon",
-          "stroke": "#b95748",
-          "strokeWidth": 2,
-          "type": "shape",
-          "visualDescription": "拾荒者警戒区；东南侧危险区（支线不动，随场景重排移位）。"
         }
       ],
       "visible": true
@@ -824,7 +803,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltFight"
+            "path": "s02Spawned"
           },
           "tags": [
             "army",
@@ -1952,22 +1931,6 @@
       "objects": [
         {
           "event": "interact",
-          "height": 40,
-          "id": "S02-binding-zhangjiao-summons",
-          "name": "接受张角召见",
-          "pointerRadius": 42,
-          "prompt": "{interact}接受张角召见",
-          "radius": 96,
-          "target": "S02-npc-messenger",
-          "targetMode": "id",
-          "triggerId": "trg_task.s02.summons_event_acceptSummonsInteract",
-          "type": "trigger",
-          "width": 40,
-          "x": 763.8798238877418,
-          "y": 243.7922817796131
-        },
-        {
-          "event": "interact",
           "height": 100,
           "id": "S02-binding-travel-s09",
           "name": "前往广宗大营",
@@ -1981,32 +1944,6 @@
           "width": 120,
           "x": 1150,
           "y": 300
-        },
-        {
-          "event": "enter",
-          "height": 160,
-          "id": "S02-binding-village-beg",
-          "name": "荒村乞讨区：孩童乞讨",
-          "target": "S02-zone-village-beg",
-          "targetMode": "id",
-          "triggerId": "trg_task.s02.verdict_event_begChildrenEnter",
-          "type": "trigger",
-          "width": 340,
-          "x": 526.6911469345746,
-          "y": 386.37387821604335
-        },
-        {
-          "event": "enter",
-          "height": 220,
-          "id": "S02-binding-scavenger-chief",
-          "name": "拾荒者警戒区：头目遭遇",
-          "target": "S02-danger-zone",
-          "targetMode": "id",
-          "triggerId": "trg_task.s02.summons_event_scavengerEncounter",
-          "type": "trigger",
-          "width": 280,
-          "x": 980,
-          "y": 410
         },
         {
           "event": "interact",
@@ -2075,7 +2012,7 @@
           "pointerRadius": 60,
           "prompt": "{interact}使用木作台，制作军械",
           "radius": 110,
-          "target": "S02-zone-camp-forge",
+          "target": "S02-zone-camp-workshop",
           "targetMode": "id",
           "triggerId": "trg_s02_camp_workshop",
           "type": "trigger",
@@ -2162,6 +2099,27 @@
           "width": 120,
           "x": 865,
           "y": 300
+        },
+        {
+          "activeWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02Prepared"
+          },
+          "event": "interact",
+          "height": 120,
+          "id": "S02-binding-camp-banner",
+          "name": "扎营令旗：全军就地扎营",
+          "pointerRadius": 60,
+          "prompt": "{interact}插下扎营令旗，全军就地扎营",
+          "radius": 110,
+          "target": "S02-zone-camp-banner",
+          "targetMode": "id",
+          "triggerId": "trg_s02_camp_banner",
+          "type": "trigger",
+          "width": 120,
+          "x": 560,
+          "y": 400
         }
       ],
       "visible": true

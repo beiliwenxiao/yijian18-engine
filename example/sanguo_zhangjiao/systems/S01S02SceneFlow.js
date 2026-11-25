@@ -438,11 +438,12 @@ export class S01S02Coordinator {
   }
 
   /**
-   * S02 读档/回滚后的剧情碎片重放：昏倒状态由场景恢复保留，但 sceneEnter 触发器
-   * 已被 once 消费、sceneEnter 事件也不会重发——开场对话/裁决/救援需要按剧情事实补放。
-   * - 裁决未做 → 重放开场对话（对话选项触发 杀/救 裁决事务）
-   * - 已选「救」 → 补刷前军/后军（spawnWhen 事件驱动，读档错过）+ 幂等激活担架救援
-   * - 已选「杀」 → 解除倒地，让玩家继续该分支路线
+   * S02 读档/回滚后的剧情碎片重放（v3）：附身与围剿恢复由 sceneEnter 触发器
+   * （trg_s02_story_possess_restore / trg_s02_raid_restore 等）按剧情事实处理，
+   * 此处只补放三类残留——开场裁决对话、20 信众随军入列、倒地状态清理。
+   * - 未裁决 → 重放开场对话（对话选项触发 救/不管 分叉事务）
+   * - 已裁决且未起事 → 补放 20 信众（army-column 生成 + 入村行军）
+   * - 倒地残留（v2 担架救援已废弃）→ 解除倒地，避免操作硬锁
    */
   reconcileS02RestoredState() {
     const scene = this.scene;
@@ -452,26 +453,26 @@ export class S01S02Coordinator {
     const rescue = scene.s02ArmyRescueCoordinator || null;
 
     if (!choice) {
-      if (downed && scene.dialogueSystem?.isDialogueActive?.() !== true) {
+      if (scene.dialogueSystem?.isDialogueActive?.() !== true) {
         const started = scene.dialogueSystem?.startDialogue?.('dialogue.s02.prologue', { sceneId: 'S02' }) === true;
         if (started) Logger.log('[S01S02Coordinator] S02 读档重放开场对话（裁决选择）');
         return started;
       }
       return false;
     }
-    if (choice === 'save') {
-      const spawned = scene.context?.services?.placements?.spawnGroup?.('S02-army') || null;
-      const started = rescue?.beginArmyRescue?.({});
-      if (started?.ok === true || (spawned && spawned.ok === true)) {
-        scene._showScreenTip?.('黄巾士兵发现了你。指挥士兵走近，抬起担架返回营地。', { title: '军团指挥' });
-        Logger.log('[S01S02Coordinator] S02 救分支救援编排已补放', { spawned: spawned?.ok === true, rescueStarted: started?.ok === true });
-        return true;
-      }
+    if (this._readStoryPath('s02RevoltConfirmed') === true) {
+      if (downed) rescue?.awakenFromRescue?.();
       return false;
     }
-    if (choice === 'kill' && downed) {
-      rescue?.awakenFromRescue?.();
-      Logger.log('[S01S02Coordinator] S02 杀分支：解除倒地继续剧情');
+    const spawned = scene.context?.services?.placements?.spawnGroup?.('S02-army-column') || null;
+    const marched = rescue?.marchArmy?.({
+      armyId: 'army.s02.column',
+      routeId: 'path.s02.column.entry',
+      scenarioId: 'scenario.command.army.march'
+    });
+    if (downed) rescue?.awakenFromRescue?.();
+    if (spawned?.ok === true || marched?.ok === true) {
+      Logger.log('[S01S02Coordinator] S02 读档补放 20 信众随军入列', { spawned: spawned?.ok === true, marched: marched?.ok === true });
       return true;
     }
     return false;

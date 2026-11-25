@@ -17,6 +17,7 @@
 
 import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinator.js';
 import { PadButton } from '../../../src/core/input/Xbox360Profile.js';
+import { EndingPresentationView } from '../../../src/ui/EndingPresentationView.js';
 import { projectEndingInput, requireEndingInput } from './EndingInputProjector.js';
 
 const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
@@ -32,12 +33,40 @@ const endingMethods = {
   },
 
   /**
+   * 懒创建结局演出视图：结局命令通道不只服务 S03+——S02 出师未捷等剧情裁决
+   * 结局在战役初始化（S03S14BattleCoordinator.initialize）之前触发，视图此前
+   * 仅在 S03+ 初始化时装配，S02 提交会因视图缺失静默失败。此处按同一参数
+   * 模式幂等装配；场景尺寸未知或结局库缺失时返回 null 维持原失败语义。
+   */
+  _ensureEndingPresentationView() {
+    if (this.endingPresentationView) return this.endingPresentationView;
+    const scene = this.$scene;
+    if (typeof scene?.logicalWidth !== 'number') return null;
+    if (!this._endingConfig) {
+      this._endingConfig = clone(this.gameLoader?.project?.extensions?.endings || null);
+    }
+    if (!this._endingConfig) return null;
+    const view = new EndingPresentationView({
+      width: scene.logicalWidth, height: scene.logicalHeight,
+      resolveImage: imageId => scene.assetManager?.getAsset?.(imageId) || null,
+      onMusicChange: musicId => {
+        if (musicId && scene.audioManager?.hasMusic?.(musicId)) scene.audioManager.playMusic?.(musicId);
+        else scene.audioManager?.stopMusic?.(true);
+      },
+      onCommand: command => { void scene.s11s14SceneCoordinator._handleEndingPresentationCommand(command); }
+    });
+    this.endingPresentationView = view;
+    return view;
+  },
+
+  /**
    * 按结局库元数据直接提交结局：打开结局演出视图并写入剧情检查点。
    * @param {string} endingId - endings 库中的结局元数据 id
    * @param {{checkpointId?: string, reviewLines?: Array<string>}} [options]
    */
   async commitEndingById(endingId, { checkpointId = null, reviewLines = null } = {}) {
-    if (!this.endingPresentationView) return false;
+    const view = this._ensureEndingPresentationView();
+    if (!view) return false;
     const metadata = this._endingConfig?.endings?.find(ending => ending?.id === endingId);
     if (!metadata) {
       this._showScreenTip?.(`结局元数据缺失：${endingId}`, { title: '演出不可用' });

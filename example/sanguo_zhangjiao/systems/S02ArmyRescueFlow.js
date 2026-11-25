@@ -407,6 +407,21 @@ export class S02ArmyRescueCoordinator {
     // 会因 units 为空返回 noUnits 且步骤抛错，armyMarchArrived 永不触发（任务卡死）。
     // spawn 全程同步（实体已在 entityStore），此处先补一次注册再起行军，确定性消除竞态。
     scene.armyCommandFlow?.syncUnits?.();
+    // V3 归属过滤：syncUnits 只登记玩家军（owner!=='player' 的编制被跳过），
+    // 剧情行军目标可能是张角信众这类非玩家编制——按行军 armyId 定向补注册
+    //（spawn 全程同步，实体已在 entityStore）。亲卫口径不受影响：团队框走
+    // companion 流，亲卫计数按 armyId 白名单判定，不经 system.units。
+    if (armyId) {
+      const armies = scene.gameLoader?.registries?.armies;
+      const owner = armies?.get?.(armyId)?.owner;
+      if (typeof owner === 'string' && owner !== 'player') {
+        for (const entity of scene.entityStore?.all || []) {
+          const member = entity?.getComponent?.('squadMember');
+          if (member?.armyId !== armyId) continue;
+          system.registerUnit(entity, member);
+        }
+      }
+    }
     // routeId 路线未收集时补一次（spawn 同帧调用确定性；帧管线有守卫不重复收集）
     if (waypoints?.length === 0 && routeId && !scene._scenePathsCollected) {
       scene._collectScenePaths?.();

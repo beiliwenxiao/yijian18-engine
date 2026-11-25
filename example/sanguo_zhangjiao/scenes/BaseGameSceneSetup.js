@@ -241,7 +241,10 @@ export class BaseGameSceneSetup extends Scene {
       this._showScreenTip?.(`剧情选项执行失败：${failure?.code || 'unknown'}`, { title: '选项执行失败' });
     };
     this.questSystem = new QuestTransactionService({
-      getDefaultActorId: () => this.playerEntity?.id || null
+      // 任务归属固定为稳定主角引用（context.player.entity）：附身剧情切换
+      // scene.playerEntity 后，任务事件/HUD 仍归属主角 actor，避免 task.s02.*
+      // 的事件消费错挂到附身实体（张角）身上。
+      getDefaultActorId: () => this._questActorId()
     });
     
     // UI 面板
@@ -434,6 +437,11 @@ export class BaseGameSceneSetup extends Scene {
       || Promise.resolve({ ok: false, code: 'coordinatorUnavailable' });
   }
 
+  /** 任务事件/事实对账统一用稳定主角引用作为 actorId：附身切换 scene.playerEntity 后任务归属不变。 */
+  _questActorId() {
+    return this.context?.player?.entity?.id || this.playerEntity?.id || null;
+  }
+
   /**
    * 任务图事实对账：读档后对「StoryState 已成立但任务节点未计数」的 objective 补喂合成事件。
    * 解决旧档中间态死锁：节点修复/顺序变化后，已提交过的幂等事务不会再发事件，
@@ -443,7 +451,7 @@ export class BaseGameSceneSetup extends Scene {
   async reconcileTaskFacts() {
     const questSystem = this.questSystem;
     const project = this.gameLoader?.project;
-    const actorId = this.playerEntity?.id || null;
+    const actorId = this._questActorId();
     // 任务中心制：taskGraph 定义可能来自 quests[] 编译产物（gameLoader.questTaskDefinitions）
     const taskGraphs = [
       ...(Array.isArray(project?.taskGraphs) ? project.taskGraphs : []),
@@ -1076,7 +1084,7 @@ export class BaseGameSceneSetup extends Scene {
         const contentResult = await this.onApplicationEvent?.(event);
         if (contentResult?.ok === false) return contentResult;
         const taskResult = await this.questSystem.consumeTaskEvent(event, {
-          actorId: this.playerEntity?.id || null
+          actorId: this._questActorId()
         });
         if (taskResult?.ok === false) return taskResult;
         return { ok: true, content: contentResult || null, task: taskResult || null };

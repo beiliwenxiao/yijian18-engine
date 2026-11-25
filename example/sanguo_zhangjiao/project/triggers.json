@@ -911,7 +911,9 @@
     "name": "军营铁匠铺：打开铁砧配方（打制铁斧）",
     "once": false,
     "when": {
-      "params": {},
+      "params": {
+        "target": "S02-zone-camp-forge"
+      },
       "type": "interact"
     }
   },
@@ -931,7 +933,9 @@
     "name": "军营军械工坊：打开木作台配方（木箭/木盾）",
     "once": false,
     "when": {
-      "params": {},
+      "params": {
+        "target": "S02-zone-camp-workshop"
+      },
       "type": "interact"
     }
   },
@@ -951,7 +955,9 @@
     "name": "军营征召处：打开军团指挥 HUD（征兵/编组/军令）",
     "once": false,
     "when": {
-      "params": {},
+      "params": {
+        "target": "S02-zone-camp-recruit"
+      },
       "type": "interact"
     }
   },
@@ -972,7 +978,9 @@
     "name": "军营粮仓：打开军团 ↔ 军营存粮面板",
     "once": false,
     "when": {
-      "params": {},
+      "params": {
+        "target": "S02-zone-camp-granary"
+      },
       "type": "interact"
     }
   },
@@ -2460,63 +2468,6 @@
   {
     "do": [
       {
-        "action": "spawnPlacements",
-        "params": {
-          "selector": {
-            "group": "S02-army-column"
-          }
-        },
-        "stepId": "army-redispatch-spawn"
-      },
-      {
-        "branch": [
-          {
-            "do": [
-              {
-                "action": "scenario.command",
-                "params": {
-                  "armyId": "army.s02.column",
-                  "operation": "army.march",
-                  "routeId": "path.s02.column.entry",
-                  "scenarioId": "scenario.command.army.march"
-                },
-                "stepId": "army-redispatch-march"
-              }
-            ],
-            "when": {
-              "args": [
-                {
-                  "name": "story.s02BegFainted",
-                  "op": "var"
-                },
-                {
-                  "arg": {
-                    "name": "story.s02ZhangjiaoChoice",
-                    "op": "var"
-                  },
-                  "op": "not"
-                }
-              ],
-              "op": "and"
-            }
-          }
-        ],
-        "stepId": "army-redispatch-branch"
-      }
-    ],
-    "id": "trg_s02_army_redispatch",
-    "name": "荒村：读档恢复——昏迷后未抉择时军队重新行军入画",
-    "once": true,
-    "when": {
-      "params": {
-        "sceneId": "S02"
-      },
-      "type": "sceneEnter"
-    }
-  },
-  {
-    "do": [
-      {
         "action": "state.transaction",
         "params": {
           "definitionId": "story.s01.wolfPackCleared"
@@ -3110,16 +3061,6 @@
                   }
                 },
                 "stepId": "uprising-army"
-              },
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "army.camp",
-                  "scenarioId": "scenario.command.army.camp",
-                  "x": 560,
-                  "y": 400
-                },
-                "stepId": "uprising-camp"
               }
             ],
             "when": {
@@ -3147,7 +3088,9 @@
     "name": "加入线：招众旗下一次招募 80 黄巾",
     "once": false,
     "when": {
-      "params": {},
+      "params": {
+        "target": "S02-zone-recruit"
+      },
       "type": "interact"
     }
   },
@@ -3205,16 +3148,6 @@
                   }
                 },
                 "stepId": "uprising-army"
-              },
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "army.camp",
-                  "scenarioId": "scenario.command.army.camp",
-                  "x": 560,
-                  "y": 400
-                },
-                "stepId": "uprising-camp"
               }
             ],
             "when": {
@@ -3242,8 +3175,106 @@
     "name": "不加入线：招众旗下一次招募亲卫",
     "once": false,
     "when": {
-      "params": {},
+      "params": {
+        "target": "S02-zone-recruit"
+      },
       "type": "interact"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
+        "branch": [
+          {
+            "do": [
+              {
+                "action": "scenario.command",
+                "params": {
+                  "operation": "army.camp",
+                  "scenarioId": "scenario.command.army.camp",
+                  "x": 560,
+                  "y": 400
+                },
+                "stepId": "camp-banner-issue"
+              },
+              {
+                "action": "showTip",
+                "params": {
+                  "text": "全军依令旗扎营：立栅、布哨、埋锅。"
+                },
+                "stepId": "camp-banner-tip"
+              }
+            ],
+            "when": {
+              "args": [
+                {
+                  "name": "story.s02Prepared",
+                  "op": "var"
+                },
+                {
+                  "arg": {
+                    "name": "story.s02CampLaid",
+                    "op": "var"
+                  },
+                  "op": "not"
+                }
+              ],
+              "op": "and"
+            }
+          }
+        ],
+        "stepId": "camp-banner-branch"
+      }
+    ],
+    "id": "trg_s02_camp_banner",
+    "name": "整备后：插下扎营令旗——全军就地扎营",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-zone-camp-banner"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 0.5,
+    "do": [
+      {
+        "action": "state.transaction",
+        "params": {
+          "definitionId": "story.s02.debrief.done"
+        }
+      }
+    ],
+    "id": "trg_s02_debrief_end",
+    "name": "战后交代（胜）结束：标记交代完成",
+    "once": false,
+    "when": {
+      "params": {
+        "id": "dialogue.s02.debrief"
+      },
+      "type": "dialogueEnd"
+    }
+  },
+  {
+    "cooldown": 0.5,
+    "do": [
+      {
+        "action": "state.transaction",
+        "params": {
+          "definitionId": "story.s02.debrief.done"
+        }
+      }
+    ],
+    "id": "trg_s02_debrief_defeat_end",
+    "name": "战后交代（败）结束：标记交代完成",
+    "once": false,
+    "when": {
+      "params": {
+        "id": "dialogue.s02.debrief.defeat"
+      },
+      "type": "dialogueEnd"
     }
   },
   {
@@ -3363,7 +3394,7 @@
               }
             ],
             "when": {
-              "name": "s02CampHandover",
+              "name": "story.s02CampHandover",
               "op": "var"
             }
           }
@@ -3387,7 +3418,7 @@
           {
             "do": [],
             "when": {
-              "name": "s02StewardshipReady",
+              "name": "story.s02StewardshipReady",
               "op": "var"
             }
           },
@@ -3403,7 +3434,7 @@
               }
             ],
             "when": {
-              "name": "s02CampHandover",
+              "name": "story.s02CampHandover",
               "op": "var"
             }
           }

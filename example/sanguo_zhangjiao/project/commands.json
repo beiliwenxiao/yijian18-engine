@@ -1016,44 +1016,6 @@
   },
   {
     "commandType": "state.transaction",
-    "id": "story.s02.judgement.kill",
-    "name": "张角裁决：杀",
-    "transaction": {
-      "checkpoint": {
-        "checkpointId": "checkpoint.S02.judgement",
-        "reason": "checkpoint",
-        "sceneId": "S02"
-      },
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "not": {
-              "equals": "kill",
-              "path": "story.s02ZhangjiaoChoice"
-            }
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02ZhangjiaoChoice",
-          "target": "story",
-          "value": "kill"
-        },
-        {
-          "path": "lastCheckpointId",
-          "target": "story",
-          "value": "checkpoint.S02.judgement"
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
     "id": "story.s02.judgement.save",
     "name": "张角裁决：救",
     "transaction": {
@@ -1086,42 +1048,6 @@
           "path": "lastCheckpointId",
           "target": "story",
           "value": "checkpoint.S02.judgement"
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.rescue.done",
-    "name": "伤者被抬回营地",
-    "transaction": {
-      "checkpoint": {
-        "checkpointId": "checkpoint.S02.rescued",
-        "reason": "checkpoint",
-        "sceneId": "S02"
-      },
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02Rescued"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02Rescued",
-          "target": "story",
-          "value": true
-        },
-        {
-          "path": "lastCheckpointId",
-          "target": "story",
-          "value": "checkpoint.S02.rescued"
         }
       ]
     }
@@ -1187,186 +1113,6 @@
   },
   {
     "commandType": "state.transaction",
-    "id": "story.s02.beg.children",
-    "name": "荒村：孩童乞讨已发生",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02BegChildren"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02BegChildren",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.beg.adults",
-    "name": "荒村：大人乞讨阶段已开启",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "equals": true,
-            "path": "story.s02BegChildren"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02BegAdults"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02BegAdults",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.scavenger.encounter",
-    "name": "S02：拾荒者头目遭遇已发生",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02ScavengerEncountered"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02ScavengerEncountered",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.beg.fight.prepare",
-    "name": "荒村：还手战斗·特殊昏迷武装",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02BegFight"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02BegFight",
-          "target": "story",
-          "value": true
-        },
-        {
-          "path": "pendingDefeatResolution",
-          "target": "story",
-          "value": "specialFaint"
-        },
-        {
-          "path": "specialFaintRescueType",
-          "target": "story",
-          "value": "villager"
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.beg.fight.clear",
-    "name": "荒村：还手战斗·特殊昏迷解除",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "equals": true,
-            "path": "story.s02BegFight"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02BegFight",
-          "target": "story",
-          "value": false
-        },
-        {
-          "path": "pendingDefeatResolution",
-          "target": "story",
-          "value": null
-        },
-        {
-          "path": "specialFaintRescueType",
-          "target": "story",
-          "value": null
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.beg.fainted",
-    "name": "荒村：乞讨冲突落幕，主角昏迷（不还手/打赢/打输殊途同归）",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02BegFainted"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02BegFainted",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
     "id": "story.s02.camp.laid",
     "name": "荒村：军团扎营完成",
     "transaction": {
@@ -1393,96 +1139,6 @@
   },
   {
     "commandType": "state.transaction",
-    "id": "story.s02.porridge.laid",
-    "name": "荒村：支起大锅施粥（喝粥招兵段开启）",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02PorridgeLaid"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02PorridgeLaid",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.coin.gifted",
-    "name": "荒村：分发铜钱剑送钱（合法性讲明）",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "equals": true,
-            "path": "story.s02PorridgeLaid"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02CoinGifted"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02CoinGifted",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.wounded.severe",
-    "name": "荒村：主角重伤（苏醒起带伤，M4 行军段赠药后转轻伤）",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": "severe",
-            "path": "story.s02Wounded"
-          },
-          {
-            "notEquals": "light",
-            "path": "story.s02Wounded"
-          },
-          {
-            "notEquals": "treated",
-            "path": "story.s02Wounded"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02Wounded",
-          "target": "story",
-          "value": "severe"
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
     "id": "story.s09.treatment",
     "name": "广宗大营：军医治疗，伤势痊愈（debuff 解除）",
     "transaction": {
@@ -1503,36 +1159,6 @@
           "path": "s02Wounded",
           "target": "story",
           "value": "treated"
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.recruit.tick",
-    "name": "荒村：一次招募信众入道（直接成军 50 人）",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "equals": true,
-            "path": "story.s02PorridgeLaid"
-          },
-          {
-            "lte": 49,
-            "path": "story.s02RecruitCount"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02RecruitCount",
-          "target": "story",
-          "value": 50
         }
       ]
     }
@@ -1613,104 +1239,6 @@
   },
   {
     "commandType": "state.transaction",
-    "id": "story.s02.raid.fight.prepare",
-    "name": "荒村：围剿战·特殊昏迷武装（兵败不弹复活窗）",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02RaidFight"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02RaidFight",
-          "target": "story",
-          "value": true
-        },
-        {
-          "path": "pendingDefeatResolution",
-          "target": "story",
-          "value": "specialFaint"
-        },
-        {
-          "path": "specialFaintRescueType",
-          "target": "story",
-          "value": "commander"
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.raid.fight.clear",
-    "name": "荒村：围剿战·特殊昏迷解除",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "equals": true,
-            "path": "story.s02RaidFight"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02RaidFight",
-          "target": "story",
-          "value": false
-        },
-        {
-          "path": "pendingDefeatResolution",
-          "target": "story",
-          "value": null
-        },
-        {
-          "path": "specialFaintRescueType",
-          "target": "story",
-          "value": null
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.raid.wave2",
-    "name": "荒村：围剿战·傅燮主力压阵",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02RaidWave2"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02RaidWave2",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
     "id": "story.s02.raid.repeled",
     "name": "围剿：斩将击退（余部溃散）",
     "transaction": {
@@ -1741,58 +1269,6 @@
           "path": "s02RaidPool",
           "target": "story",
           "value": 0
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.raid.failed",
-    "name": "荒村：围剿战·兵败溃退（整军再战）",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02RaidFailed"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02RaidFailed",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.beg.armyArrived",
-    "name": "荒村：张角军队行军抵达村口",
-    "transaction": {
-      "when": {
-        "all": [
-          {
-            "equals": "S02",
-            "path": "story.currentSceneId"
-          },
-          {
-            "notEquals": true,
-            "path": "story.s02ArmyArrived"
-          }
-        ]
-      },
-      "writes": [
-        {
-          "path": "s02ArmyArrived",
-          "target": "story",
-          "value": true
         }
       ]
     }
@@ -3164,6 +2640,34 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.raid.resolved",
+    "name": "围剿：终局落定（斩将溃敌或兵败转移，主线继续）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02RaidResolved",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.debrief.done",
+    "name": "S02：战后交代结束（胜/败两版共用）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02DebriefDone",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.zhangjiao.fallen",
     "name": "围剿（不加入线）：张角重伤退场，不判负",
     "transaction": {
@@ -3387,20 +2891,6 @@
           "target": "story",
           "value": true
         },
-        {
-          "path": "s02SummonsUrgent",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.summons.urgent",
-    "name": "发展段 N5：广宗告急，应召南下",
-    "transaction": {
-      "writes": [
         {
           "path": "s02SummonsUrgent",
           "target": "story",

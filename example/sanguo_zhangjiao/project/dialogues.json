@@ -44,25 +44,6 @@
     "title": "寒风中醒来"
   },
   {
-    "id": "dialogue.s02.zhangjiaoSummons",
-    "nodes": {
-      "accept": {
-        "portrait": "player",
-        "speaker": "你",
-        "text": "我会前去赴约。先把这里能用的物资收拾妥当。"
-      },
-      "start": {
-        "nextNode": "accept",
-        "portrait": "huangjin_messenger",
-        "speaker": "黄巾信使",
-        "text": "你终于到了。张角正在粥棚营地召集仍愿救民的人。"
-      }
-    },
-    "runtimeStarted": true,
-    "startNode": "start",
-    "title": "张角召见"
-  },
-  {
     "id": "dialogue.s02.prologue",
     "nodes": {
       "collapse": {
@@ -176,121 +157,26 @@
     "title": "铜钱剑"
   },
   {
-    "id": "dialogue.s02.recruitDone",
+    "id": "dialogue.s02.debrief.defeat",
     "nodes": {
-      "camp": {
+      "end": {
         "speaker": "旁白",
-        "text": "信众们清点人手、划分营地。破败的荒村因为这七十号人，头一回有了几分生气。"
+        "text": "（营地残破但根基还在。你可以随张角去广宗，或留下收拾残局。）"
       },
-      "order": {
-        "nextNode": "speech",
+      "part": {
+        "nextNode": "end",
         "portrait": "zhangjiao",
         "speaker": "张角",
-        "text": "好！五十名新募信众，加上我带来的二十人——七十人，都是苍天底下讨活命的人！"
+        "text": "官军大营扎在广宗北边，我从北往南压过去，正好踹他的后营。到广宗找我——路上若遇官军，别说你认识张角，说你是自己活下来的。"
       },
-      "slogan": {
-        "nextNode": "camp",
+      "request": {
+        "nextNode": "part",
         "portrait": "zhangjiao",
         "speaker": "张角",
-        "text": "记住八个字——岁在甲子，天下大吉！"
+        "text": "营栅塌了，弟兄也折了不少，可根子还在。傅燮没占到便宜，未必肯再回这荒村——我得带人去广宗驰援，这处据点，还是交给你。"
       },
-      "speech": {
-        "nextNode": "slogan",
-        "portrait": "zhangjiao",
-        "speaker": "张角",
-        "text": "乡亲们！跟着我，有饭吃、有钱花，病了有符水，死了有黄天接引！"
-      },
-      "start": {
-        "nextNode": "order",
-        "speaker": "旁白",
-        "text": "最后一名青壮领了符牌。招众旗下，张角立于车辕，振臂而呼——声音传遍荒村。"
-      }
-    },
-    "runtimeStarted": true,
-    "startNode": "start",
-    "title": "招募信众"
-  },
-  {
-    "id": "dialogue.s02.overnight",
-    "nodes": {
-      "accuse": {
-        "nextNode": "defend",
-        "speaker": "官军军士",
-        "text": "张角！有人告发你聚众谋反！放下兵器束手就擒，可免全村一死！"
-      },
-      "alarm": {
-        "nextNode": "accuse",
-        "speaker": "旁白",
-        "text": "哨探连滚带爬冲进营地——村外烟尘滚滚，官军百余精锐列成阵势，将破村三面围死！为首军士高声喊话。"
-      },
-      "callup": {
-        "nextNode": "fight",
-        "portrait": "zhangjiao",
-        "speaker": "张角",
-        "text": "我们只是为了活命，吃口饭，发放符水有什么错？凭什么抓捕我们的信众？！黄巾信众听令——苍天既不容我们活，黄天便与我们同在。起兵，自卫！"
-      },
-      "dawn": {
-        "nextNode": "alarm",
-        "speaker": "旁白",
-        "text": "翌日清晨。霜白铺满荒村，哨探连滚带爬冲进营地——界河渡口一夜之间多了无数营帐，旌旗如林！"
-      },
-      "defend": {
-        "nextNode": "interrupt",
-        "portrait": "zhangjiao",
-        "speaker": "张角",
-        "text": "回你们的话——施粥赈济，是周穷救急；符水治病，是行医施药；铜钱剑是道家法器，送的是平安。汉律四十九条，条条我都遵守。告发我造反的人，让他拿出证据来！"
-      },
-      "fight": {
-        "speaker": "旁白",
-        "text": "官军前锋已经扑进村口。张角把符法借你一用，替他坐镇中军，指挥信众迎敌！"
-      },
-      "interrupt": {
-        "nextNode": "callup",
-        "speaker": "官军军士",
-        "text": "少废话！上头有令，太平道妖言惑众，就地清剿——给我杀！"
-      },
-      "night": {
-        "nextNode": "dawn",
-        "speaker": "旁白",
-        "text": "当夜无事。篝火明灭，灾民与信众相枕而眠。远处偶尔传来几声狼嚎。"
-      },
-      "start": {
-        "nextNode": "night",
-        "speaker": "旁白",
-        "text": "夜幕落下。荒村四周的草地灯次第亮起，营地里弥漫着符水与草木灰的味道。"
-      }
-    },
-    "runtimeStarted": true,
-    "startNode": "start",
-    "title": "荒村过夜"
-  },
-  {
-    "id": "dialogue.s02.raidRepelled",
-    "nodes": {
-      "after": {
-        "nextNode": "order",
-        "portrait": "zhangjiao",
-        "speaker": "张角",
-        "text": "广宗大营还聚着数万教众，粮药两缺。收拾行装——全军开拔，随我南下广宗。"
-      },
-      "order": {
-        "speaker": "旁白",
-        "text": "傅燮收拢残部退回界河东岸，暂不敢再犯。张角立于辕门前，望着满地狼藉沉吟良久。"
-      },
-      "start": {
-        "nextNode": "order",
-        "speaker": "旁白",
-        "text": "最后一名官军倒下。营地外的黄巾士卒爆出一阵欢呼——围剿被击退了。"
-      }
-    },
-    "runtimeStarted": true,
-    "startNode": "start",
-    "title": "围剿击退"
-  },
-  {
-    "id": "dialogue.s02.raidDefeat",
-    "nodes": {
       "retreat": {
+        "nextNode": "request",
         "speaker": "旁白",
         "text": "张角当机立断，鸣金收兵。全军且战且退，撤回营地死守。官军亦折损不小，暂行退去，稍候必将卷土重来。"
       },
@@ -302,7 +188,7 @@
     },
     "runtimeStarted": true,
     "startNode": "start",
-    "title": "兵败溃退"
+    "title": "战后交代（兵败版）"
   },
   {
     "id": "dialogue.s09.enlistment",
@@ -620,34 +506,6 @@
     },
     "startNode": "start",
     "title": "尘埃落定"
-  },
-  {
-    "id": "dialogue.s02.scavengerChiefEncounter",
-    "nodes": {
-      "chief": {
-        "nextNode": "player",
-        "speaker": "拾荒者头目",
-        "text": "「又来一个不要命的。看见那堆东西没有？死人的靴子、娘们的头绳、娃的百家锁——到了我这儿，都一个价。你身上那点家当……自己掏出来，我给你留个全尸。」"
-      },
-      "end": {
-        "speaker": "旁白",
-        "text": "头目啐了一口血沫，柴刀横在胸前。秃鹫之王亮出了爪子。"
-      },
-      "player": {
-        "nextNode": "end",
-        "portrait": "player",
-        "speaker": "你",
-        "text": "拿死人的东西换活命的钱，你也配叫活人？篝火那边还有挨饿的弟兄——你抢的每一件，都是从他们嘴里夺的。今天这柴刀，得换个主人。"
-      },
-      "start": {
-        "nextNode": "chief",
-        "speaker": "旁白",
-        "text": "拾荒者警戒区。塌了半边的帐篷之间挂着风干的肉条和不知谁的衣物——都被明码标价地分了类。一个疤脸汉子从最大的帐篷里钻出来，手里的柴刀还在滴着不知道谁的血。"
-      }
-    },
-    "runtimeStarted": true,
-    "startNode": "start",
-    "title": "秃鹫之王"
   },
   {
     "id": "dialogue.s01.wolfKingEncounter",

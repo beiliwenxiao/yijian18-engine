@@ -4,8 +4,8 @@
  * 用真实工程数据（project/dialogues.json、project/quests.json、
  * project/commands.json）复盘 dialogue.s02.prologue judge 节点的两个选项：
  *   selectChoice → dialogueChoice fireAndWait →
- *   trg_task.s02.verdict_after_makeVerdict.{save,kill}（quest choice 编译触发器）
- *   → state.transaction(judgement) / scenario.command(救援开启) / ending.command。
+ *   trg_task.s02.verdict_after_zhangjiaoChoice.{save,ignore}（quest choice 编译触发器）
+ *   → state.transaction(裁决事实：救=judgement.save / 不管=ignored) / scenario.command(救援开启) / ending.command。
  * 任一动作失败都会让 TriggerSystem.fireAndWait 返回 ok:false，
  * DialogueSystem.selectChoice 静默不提交（症状=选项无反应）。
  * 任务化后：judgement/结局/救援开启由 task.s02.verdict 的选项步骤编译承担，
@@ -53,7 +53,7 @@ async function buildChoiceChain({ storyStateOverrides = {} } = {}) {
   const verdictQuest = quests.find(quest => quest?.id === 'task.s02.verdict');
   const rescueQuest = quests.find(quest => quest?.id === 'task.s02.rescue');
   const judgementCommands = commands.filter(command => (
-    ['story.s02.judgement.kill', 'story.s02.judgement.save'].includes(command?.id)
+    ['story.s02.judgement.save', 'story.s02.ignored'].includes(command?.id)
   ));
   // rescue intro 教学位引用两条指挥教程：最小快照必须带全，否则定义库校验报悬空引用
   const choiceTutorials = tutorials.filter(tutorial => (
