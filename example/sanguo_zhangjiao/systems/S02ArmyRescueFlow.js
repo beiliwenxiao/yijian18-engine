@@ -861,13 +861,16 @@ export class S02ArmyRescueCoordinator {
       },
       level: 3,
       position: { x: anchor.x + 48, y: anchor.y + 16 },
+      // ⑨ 起事 = 张角 + 20 信众 vs 县尉 100 兵单波（设计锁定结构）：胜利条件是全灭 100 兵，
+      // 原 120 血/攻 12 的对拼数学下我方 ~17s 被团灭（实测信众 20s 全灭）——大贤良师
+      // level 3 BOSS 级面板对齐可赢线：EHP×2、单体 DPS×1.7，信众增强见 army.s02.column overrides
       stats: {
-        maxHp: 120,
-        hp: 120,
-        maxMp: 100,
-        mp: 100,
-        attack: 10,
-        defense: 4,
+        maxHp: 240,
+        hp: 240,
+        maxMp: 120,
+        mp: 120,
+        attack: 14,
+        defense: 5,
         speed: 100
       },
       equipment: {},

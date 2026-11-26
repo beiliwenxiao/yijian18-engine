@@ -2630,7 +2630,7 @@
         "width": 40
       },
       "stats": {
-        "attack": 6,
+        "attack": 5,
         "defense": 2,
         "maxHp": 55,
         "speed": 85
@@ -4509,7 +4509,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer"
+              "ref": "enemy.s02_believer",
+              "overrides": {
+                "stats": {
+                  "attack": 6,
+                  "defense": 4,
+                  "maxHp": 90
+                }
+              }
             }
           ]
         },
@@ -4519,7 +4526,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer"
+              "ref": "enemy.s02_believer",
+              "overrides": {
+                "stats": {
+                  "attack": 6,
+                  "defense": 4,
+                  "maxHp": 90
+                }
+              }
             }
           ]
         },
@@ -4529,7 +4543,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer"
+              "ref": "enemy.s02_believer",
+              "overrides": {
+                "stats": {
+                  "attack": 6,
+                  "defense": 4,
+                  "maxHp": 90
+                }
+              }
             }
           ]
         },
@@ -4539,7 +4560,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer"
+              "ref": "enemy.s02_believer",
+              "overrides": {
+                "stats": {
+                  "attack": 6,
+                  "defense": 4,
+                  "maxHp": 90
+                }
+              }
             }
           ]
         },
@@ -4549,7 +4577,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer"
+              "ref": "enemy.s02_believer",
+              "overrides": {
+                "stats": {
+                  "attack": 6,
+                  "defense": 4,
+                  "maxHp": 90
+                }
+              }
             }
           ]
         }
