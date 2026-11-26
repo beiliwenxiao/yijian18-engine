@@ -342,9 +342,17 @@ function configureSharedClassEffects(gameLoader) {
     worldMarchSpeed: 260,
     getDay: () => Number(gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
     battleAgent: {
-      getActiveBattleId: () => this.scene?.battleSystem?.definition?.battleId || null,
+      // this 为场景投影代理：this.scene 恒 undefined，战斗运行时经场景挂载的
+      // s03s14BattleCoordinator（BattleSessionFacade → SceneBattleRuntime → BattleSystem）读取。
+      // 只认 ACTIVE 战斗：RESOLVED/AWAITING 的 mode 残留不能授予 takeover 身份。
+      getActiveBattleId: () => {
+        const system = this.s03s14BattleCoordinator?.runtime?.runtime?.battleSystem || null;
+        return system?.state === 'active' ? (system.definition?.battleId || null) : null;
+      },
       getBattleState: battleId => {
-        const state = this.scene?.battleSystem?.getState?.() || null;
+        const system = this.s03s14BattleCoordinator?.runtime?.runtime?.battleSystem || null;
+        if (system?.state !== 'active') return null;
+        const state = system.getState?.() || null;
         return state && (!battleId || state.battleId === battleId) ? state : null;
       }
     },

@@ -328,11 +328,10 @@ function _stampFoamEdge(ctx, shape, p, time, helpers) {
     const sizeScale = 0.55 + frac * 0.5;
     const sw = stripW * sizeScale;
     const sh = stripH * sizeScale;
-    // 内向偏移 = 泡沫范围（foamWidth）驱动，但不得低于**条尺寸安全下限**——
-    // 低于下限时条的外半伸到岸线外被 clip 裁出整齐直边（"中断的边缘"，
-    // 2026-11-26 用户反馈：foamWidth=8 + foamSize=52 时旧公式偏移仅 5~9px，
-    // 远小于条半高 14~27px，条大半越岸被裁）。下限保证外缘距岸线 ≥ 0.1×条高+8
-    const offN = Math.max((0.6 + frac * 0.5) * p.foamWidth, sh * 0.6 + 8);
+    // 内向偏移 = (0.6~1.1) × 泡沫范围（foamWidth），贴岸排布。2026-11-26 用户
+    // 终态裁定：泡沫位置贴岸不变，但**允许出现在河道边缘外**——绘制移出 clip
+    // 后大条外半越岸自然铺在岸上，不再被裁出直边中断（截断问题的根治）
+    const offN = (0.6 + frac * 0.5) * p.foamWidth;
     // 同一朵浪花的循环：槽位错相（×5：相邻槽错 5 帧，gcd(5, 12)=1 → 12 帧
     // 全相位覆盖）+ **帧间交叉淡化**（整帧替换的形态突变即跳动——相位帧连续
     // 混合后动画线性平滑）
@@ -654,10 +653,11 @@ function _rippleFrames(id, helpers) {
   return cache.frames;
 }
 
-/** 水面随机水波效果清单：key（densityRow 参数）→ 贴图序列 id */
+/** 水面随机水波效果清单：key（densityRow 参数）→ 贴图序列 id；slow = 帧节奏减速倍数
+ * （帧间隔 = 播放间隔 × slow，缺省 1——环形涟漪扩散慢，专属减速） */
 const RIPPLE_DEFS = [
   { key: 'rippleRapid', id: 's01.vfx.foamRapidStrip' },
-  { key: 'rippleRing', id: 's01.vfx.foamRingStrip' },
+  { key: 'rippleRing', id: 's01.vfx.foamRingStrip', slow: 3 },
   { key: 'rippleSpeckle', id: 's01.vfx.foamSpeckleStrip' },
   { key: 'rippleArc', id: 's01.vfx.waterRipple1' },
   { key: 'rippleBlob', id: 's01.vfx.waterRipple2' },
@@ -676,6 +676,11 @@ const RIPPLE_MAX_INSTANCES = 12;
  */
 function _stampRipples(ctx, shape, bb, p, time, helpers) {
   if (!helpers?.getImage) return;
+  // 帧节奏接「播放间隔(秒)」（foamInterval）——与岸边泡沫同口径（2026-11-26
+  // 用户裁定：所有水波动画按播放间隔设置播放，而非固定 0.1s 直接播放）
+  const interval = Number(p.foamInterval) > 0
+    ? Math.max(0.033, Number(p.foamInterval))
+    : FOAM_STEP_INTERVAL;
   const rand = _seededRandom(0x7e51a7e5);
   for (const def of RIPPLE_DEFS) {
     const setup = String(p[def.key] ?? '0,0').split(',');
@@ -717,8 +722,9 @@ function _stampRipples(ctx, shape, bb, p, time, helpers) {
         if (span && x >= span[0] && x <= span[1]) placed = true;
       }
       if (!placed) continue;
-      // 帧序循环（错相 ×5，gcd(5,12)=1 全相位覆盖）+ 帧间交叉淡化
-      const frameF = (time / FOAM_STEP_INTERVAL + shift * 5) % cycle;
+      // 帧序循环（错相 ×5，gcd(5,12)=1 全相位覆盖）+ 帧间交叉淡化；
+      // 帧节奏 = 播放间隔 × def.slow（环形涟漪慢 3 倍，2026-11-26 用户裁定）
+      const frameF = (time / (interval * (def.slow || 1)) + shift * 5) % cycle;
       const iA = Math.floor(frameF);
       const blend = frameF - iA;
       const size = Math.max(48, 112 * p.scale) * sizeK;
@@ -767,10 +773,11 @@ function _drawSparkles(ctx, bb, p, time) {
   }
 }
 
-/** 水面细节（普通静态路径）：水波纹 + 条纹 + 泡沫 + 星点（调用方保证已在 clip 内） */
+/** 水面细节（静态路径）：水波纹 + 星点（调用方保证已在 clip 内）。岸边泡沫不在此画——
+ * 由 renderRiver 在 clip 外调用（2026-11-26 用户终态裁定：泡沫允许出现在河道边缘外，
+ * 大条外半越岸不再被裁出直边中断） */
 function renderSurfaceDetail(ctx, shape, p, time, bb, helpers) {
   _stampRipples(ctx, shape, bb, p, time, helpers);
-  _drawFoamEdge(ctx, shape, p, time, helpers);
   _drawSparkles(ctx, bb, p, time);
 }
 
@@ -818,7 +825,8 @@ function renderRiver(ctx, shape, p, time, helpers, paintUnder = null) {
   if (p.distort > 0) _warpBed(ctx, shape, p, time);
 
   // 软边模式（方案 B）：底色+湿边+水面层画进离屏 → 羽化 mask 合成 → 回贴主画布；
-  // 浪花/星点贴水边，仍画主画布 clip 内。离屏不可用（jsdom 等）回落普通路径。
+  // 星点仍画主画布 clip 内；岸边泡沫画 clip 外（允许越岸，2026-11-26 终态）。
+  // 离屏不可用（jsdom 等）回落普通路径。
   if (p.softEdge && helpers.soft?.composite) {
     const ok = helpers.soft.composite(ctx, shape, bb, p.edgeFade, (offCtx) => {
       renderWaterBase(offCtx, shape, p, waterImage);
@@ -830,6 +838,8 @@ function renderRiver(ctx, shape, p, time, helpers, paintUnder = null) {
       ctx.clip();
       renderSurfaceDetail(ctx, shape, p, time, bb, helpers);
       ctx.restore();
+      // 岸边泡沫画在 clip 外（2026-11-26 用户裁定：泡沫允许越岸，不再截断）
+      _drawFoamEdge(ctx, shape, p, time, helpers);
       return;
     }
   }
@@ -846,10 +856,12 @@ function renderRiver(ctx, shape, p, time, helpers, paintUnder = null) {
   // B/C 水面层：资产贴图底色（可选扩展）/ 程序化底色
   renderWaterLayers(ctx, bb, helpers, p, time, waterImage, angle, scale, span, dist);
 
-  // D/E 条纹与泡沫
+  // D/E 水面细节（泡沫移至 clip 外画）
   renderSurfaceDetail(ctx, shape, p, time, bb, helpers);
 
   ctx.restore();
+  // 岸边泡沫画在 clip 外（2026-11-26 用户裁定：泡沫允许越岸，不再截断）
+  _drawFoamEdge(ctx, shape, p, time, helpers);
 }
 
 /* ------------------------------------------------------------------ */
