@@ -1,51 +1,11 @@
 {
   "id": "S02",
-  "paths": [
-    {
-      "color": "#b48cff",
-      "id": "path.s02.column.entry",
-      "name": "黄巾军入场·右进左落",
-      "points": [
-        [
-          1070,
-          480
-        ],
-        [
-          950,
-          340
-        ],
-        [
-          820,
-          290
-        ],
-        [
-          620,
-          398
-        ]
-      ]
-    }
-  ],
   "layers": [
     {
       "id": "layer_bg",
       "locked": false,
       "name": "背景层",
-      "objects": [
-        {
-          "height": 720,
-          "id": "S02-bg-environment",
-          "imageId": "s02.environment.wastelandGround",
-          "name": "S02 荒村破旧空地",
-          "rotation": 0,
-          "semanticRole": "sceneBackground",
-          "state": "ai-generated",
-          "type": "image",
-          "visualDescription": "荒村破旧空地；必须表现：干裂荒地、枯黄杂草、踩踏土径、散落破烂、破败村庄氛围。正式替换图不得烘焙文字或业务碰撞。",
-          "width": 1280,
-          "x": 0,
-          "y": 0
-        }
-      ],
+      "objects": [],
       "visible": true
     },
     {
@@ -954,11 +914,6 @@
           "y": 520
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-north-1",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -982,6 +937,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-north-1",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -992,11 +952,6 @@
           "y": 252
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-north-2",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1020,6 +975,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-north-2",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1030,11 +990,6 @@
           "y": 252
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-north-3",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1058,6 +1013,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-north-3",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1068,11 +1028,6 @@
           "y": 252
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-north-4",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1096,6 +1051,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-north-4",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1106,11 +1066,6 @@
           "y": 252
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-north-5",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1134,6 +1089,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-north-5",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1144,11 +1104,6 @@
           "y": 252
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-south-1",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1172,6 +1127,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-south-1",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1182,11 +1142,6 @@
           "y": 528
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-south-2",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1210,6 +1165,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-south-2",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1220,11 +1180,6 @@
           "y": 528
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-south-3",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1248,6 +1203,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-south-3",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1258,11 +1218,6 @@
           "y": 528
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-south-4",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1286,6 +1241,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-south-4",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1296,11 +1256,6 @@
           "y": 528
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-south-5",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1324,6 +1279,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-south-5",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1334,11 +1294,44 @@
           "y": 528
         },
         {
+          "collision": {
+            "jumpBlock": true,
+            "mode": "block",
+            "points": [
+              [
+                -58,
+                -100
+              ],
+              [
+                58,
+                -100
+              ],
+              [
+                58,
+                0
+              ],
+              [
+                -58,
+                0
+              ]
+            ],
+            "shapeType": "polygon"
+          },
           "group": "S02-camp-buildings",
           "id": "S02-wall-west-1",
           "kind": "building",
           "name": "营栅",
           "ref": "building.s02.wall",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RevoltConfirmed"
+          },
+          "type": "ref",
+          "x": 318,
+          "y": 350
+        },
+        {
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1362,44 +1355,11 @@
             ],
             "shapeType": "polygon"
           },
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RevoltConfirmed"
-          },
-          "type": "ref",
-          "x": 318,
-          "y": 350
-        },
-        {
           "group": "S02-camp-buildings",
           "id": "S02-wall-west-2",
           "kind": "building",
           "name": "营栅",
           "ref": "building.s02.wall",
-          "collision": {
-            "jumpBlock": true,
-            "mode": "block",
-            "points": [
-              [
-                -58,
-                -100
-              ],
-              [
-                58,
-                -100
-              ],
-              [
-                58,
-                0
-              ],
-              [
-                -58,
-                0
-              ]
-            ],
-            "shapeType": "polygon"
-          },
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1410,11 +1370,6 @@
           "y": 450
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-east-1",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1438,6 +1393,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-east-1",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1448,11 +1408,6 @@
           "y": 350
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-wall-east-2",
-          "kind": "building",
-          "name": "营栅",
-          "ref": "building.s02.wall",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1476,6 +1431,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-east-2",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1486,11 +1446,6 @@
           "y": 450
         },
         {
-          "group": "S02-camp-buildings",
-          "id": "S02-camp-gate",
-          "kind": "building",
-          "name": "营门",
-          "ref": "building.s02.gate",
           "collision": {
             "jumpBlock": true,
             "mode": "block",
@@ -1606,6 +1561,11 @@
             ],
             "shapeType": "polygon"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-camp-gate",
+          "kind": "building",
+          "name": "营门",
+          "ref": "building.s02.gate",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1673,18 +1633,18 @@
             "aiActive": false
           },
           "ref": "enemy.s02_beggar_child",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
           "tags": [
             "story",
             "s02"
           ],
           "type": "ref",
           "x": 565,
-          "y": 458,
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          }
+          "y": 458
         },
         {
           "group": "S02-relief-site",
@@ -1694,18 +1654,18 @@
             "aiActive": false
           },
           "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
           "tags": [
             "story",
             "s02"
           ],
           "type": "ref",
           "x": 526,
-          "y": 490,
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          }
+          "y": 490
         },
         {
           "group": "S02-relief-site",
@@ -1715,18 +1675,18 @@
             "aiActive": false
           },
           "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
           "tags": [
             "story",
             "s02"
           ],
           "type": "ref",
           "x": 552,
-          "y": 474,
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          }
+          "y": 474
         },
         {
           "group": "S02-relief-site",
@@ -1736,18 +1696,18 @@
             "aiActive": false
           },
           "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
           "tags": [
             "story",
             "s02"
           ],
           "type": "ref",
           "x": 578,
-          "y": 490,
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          }
+          "y": 490
         },
         {
           "group": "S02-relief-site",
@@ -1757,18 +1717,18 @@
             "aiActive": false
           },
           "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
           "tags": [
             "story",
             "s02"
           ],
           "type": "ref",
           "x": 604,
-          "y": 474,
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          }
+          "y": 474
         },
         {
           "group": "S02-relief-site",
@@ -1778,20 +1738,21 @@
             "aiActive": false
           },
           "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
           "tags": [
             "story",
             "s02"
           ],
           "type": "ref",
           "x": 630,
-          "y": 490,
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          }
+          "y": 490
         },
         {
+          "count": 100,
           "group": "S02-revolt-county",
           "id": "S02-revolt-county",
           "kind": "enemy",
@@ -1810,8 +1771,7 @@
           ],
           "type": "ref",
           "x": 120,
-          "y": 300,
-          "count": 100
+          "y": 300
         },
         {
           "group": "S02-revolt-leader",
@@ -1835,6 +1795,7 @@
           "y": 300
         },
         {
+          "count": 100,
           "group": "S02-raid-legion",
           "id": "S02-raid-legion",
           "kind": "enemy",
@@ -1853,8 +1814,7 @@
           ],
           "type": "ref",
           "x": 80,
-          "y": 280,
-          "count": 100
+          "y": 280
         },
         {
           "group": "S02-army-yellow80",
@@ -1983,19 +1943,32 @@
             "path": "s02RitualLearned"
           },
           "event": "interact",
-          "height": 90,
           "id": "S02-binding-ritual-site",
-          "name": "施粥锅与铜钱箱：接符纸→递碗",
+          "name": "施粥大锅：接符纸→递碗",
           "pointerRadius": 70,
           "prompt": "{interact}施粥：接符纸、盛粥、递碗",
-          "radius": 200,
-          "target": "S02-zone-porridge",
+          "radius": 72,
+          "target": "S02-porridge-cauldron",
           "targetMode": "id",
           "triggerId": "trg_s02_ritual_serve",
-          "type": "trigger",
-          "width": 200,
-          "x": 470,
-          "y": 395
+          "type": "trigger"
+        },
+        {
+          "activeWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "event": "interact",
+          "id": "S02-binding-coin-cart",
+          "name": "铜钱车：递出铜钱剑",
+          "pointerRadius": 64,
+          "prompt": "{interact}递出铜钱剑",
+          "radius": 64,
+          "target": "S02-coin-cart",
+          "targetMode": "id",
+          "triggerId": "trg_s02_ritual_serve",
+          "type": "trigger"
         },
         {
           "activeWhen": {
@@ -2140,11 +2113,11 @@
           "activeWhen": {
             "all": [
               {
+                "blackboardKey": "storyState",
                 "in": [
                   "joined",
                   "independent"
                 ],
-                "blackboardKey": "storyState",
                 "path": "s02CampHandover"
               },
               {
@@ -2205,6 +2178,31 @@
     }
   },
   "name": "S02·荒村破营地",
+  "paths": [
+    {
+      "color": "#b48cff",
+      "id": "path.s02.column.entry",
+      "name": "黄巾军入场·右进左落",
+      "points": [
+        [
+          1070,
+          480
+        ],
+        [
+          950,
+          340
+        ],
+        [
+          820,
+          290
+        ],
+        [
+          620,
+          398
+        ]
+      ]
+    }
+  ],
   "presentationProfile": "sanguo-zhangjiao-presentation-v1",
   "previewOnly": false,
   "productionState": "playable",

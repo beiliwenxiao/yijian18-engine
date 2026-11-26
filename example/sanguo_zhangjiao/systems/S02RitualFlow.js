@@ -86,7 +86,13 @@ export class S02RitualFlow {
     const story = this._story();
     if (story.s02Accused === true || this._busy) return { ok: false, code: 'ritualClosed' };
     if (this._playerNear(CAULDRON, 72)) return this._advanceBowl();
-    if (this._playerNear(COIN_CHEST, 64) && this.servedCount() >= 1) return this._giveCoin();
+    if (this._playerNear(COIN_CHEST, 64)) {
+      if (this.servedCount() < 1) {
+        this._tip('先在锅边盛一碗递出去，再来发铜钱剑。', '铜钱剑');
+        return { ok: false, code: 'coinsRequireServedBowl' };
+      }
+      return this._giveCoin();
+    }
     return { ok: false, code: 'notNearRitualSite' };
   }
 
