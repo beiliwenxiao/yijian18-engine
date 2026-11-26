@@ -251,7 +251,7 @@
           "collide": false,
           "edgeFade": 0,
           "editor": {
-            "locked": true
+            "locked": false
           },
           "fill": "#5a2a4d",
           "fillMode": "color",
@@ -260,36 +260,36 @@
           "opacity": 0,
           "points": [
             [
-              716,
-              265
+              722,
+              268
             ],
             [
-              716,
-              300
+              722,
+              303
             ],
             [
-              824,
-              337
+              830,
+              340
             ],
             [
-              810,
-              351
+              816,
+              354
             ],
             [
-              709,
-              355
+              715,
+              358
             ],
             [
-              678,
-              330
+              684,
+              333
             ],
             [
-              647,
-              316
+              653,
+              319
             ],
             [
               588,
-              264
+              262
             ]
           ],
           "shapeType": "polygon",
@@ -615,12 +615,13 @@
               "foamWidth": 8,
               "rippleArc": "0,50",
               "rippleBlob": "0,50",
+              "rippleConc": "0,50",
+              "rippleGlint": "0,50",
               "rippleKinds": "1,2,4",
               "rippleMesh": "0,50",
               "rippleRapid": "0,10",
-              "rippleRing": "1,10",
+              "rippleRing": "1,20",
               "rippleShore": "1,80",
-              "rippleSpeckle": "1,40",
               "scale": 3,
               "sparkles": 17,
               "streaks": 0
@@ -807,49 +808,6 @@
           "strokeWidth": 3,
           "type": "shape",
           "walkable": false
-        },
-        {
-          "collide": false,
-          "edgeFade": 0,
-          "fill": "#3a5a2a",
-          "fillMode": "color",
-          "fx": {
-            "params": {
-              "alpha": 0.65,
-              "rippleKinds": "",
-              "streaks": 0
-            },
-            "preset": "river"
-          },
-          "id": "obj_1795623387882",
-          "name": "多边形",
-          "opacity": 0.1,
-          "points": [
-            [
-              884,
-              627
-            ],
-            [
-              1025,
-              713
-            ],
-            [
-              990,
-              889
-            ],
-            [
-              820,
-              887
-            ],
-            [
-              739,
-              733
-            ]
-          ],
-          "shapeType": "polygon",
-          "stroke": "#5a8a4a",
-          "strokeWidth": 2,
-          "type": "shape"
         }
       ],
       "visible": true

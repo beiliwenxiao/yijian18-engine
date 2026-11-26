@@ -4509,14 +4509,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer",
               "overrides": {
                 "stats": {
                   "attack": 6,
                   "defense": 4,
                   "maxHp": 90
                 }
-              }
+              },
+              "ref": "enemy.s02_believer"
             }
           ]
         },
@@ -4526,14 +4526,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer",
               "overrides": {
                 "stats": {
                   "attack": 6,
                   "defense": 4,
                   "maxHp": 90
                 }
-              }
+              },
+              "ref": "enemy.s02_believer"
             }
           ]
         },
@@ -4543,14 +4543,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer",
               "overrides": {
                 "stats": {
                   "attack": 6,
                   "defense": 4,
                   "maxHp": 90
                 }
-              }
+              },
+              "ref": "enemy.s02_believer"
             }
           ]
         },
@@ -4560,14 +4560,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer",
               "overrides": {
                 "stats": {
                   "attack": 6,
                   "defense": 4,
                   "maxHp": 90
                 }
-              }
+              },
+              "ref": "enemy.s02_believer"
             }
           ]
         },
@@ -4577,14 +4577,14 @@
           "units": [
             {
               "count": 4,
-              "ref": "enemy.s02_believer",
               "overrides": {
                 "stats": {
                   "attack": 6,
                   "defense": 4,
                   "maxHp": 90
                 }
-              }
+              },
+              "ref": "enemy.s02_believer"
             }
           ]
         }
