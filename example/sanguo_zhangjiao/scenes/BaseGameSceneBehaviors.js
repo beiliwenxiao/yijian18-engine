@@ -296,6 +296,7 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
       getTaskGraph: () => this.context.services.taskGraph,
       getActorId: () => this.playerEntity?.id || null
     });
+    this.taskGraphProjectionView.setCounterLineProvider(() => this._ritualCounterLine());
     this.context.ui.taskGraph = this.taskGraphProjectionView;
     this.applicationEventService = new SceneApplicationEventService();
     this.sceneRuntime.registerCommandHandler('scene.applicationEvent', this.applicationEventService);
@@ -321,6 +322,20 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
       scene: this,
       frameToken: this.sceneRuntime.currentFrameToken
     }) || false;
+  }
+
+  /**
+   * 任务栏计数行（S02 施粥/发剑玩法）：`施粥 N · 发剑 M · 已招募黄巾信众 K/80`。
+   * 数值读 storyState 事实（任务图零改动）；仪式交托前/问罪后不显示（null=不渲染该行）。
+   */
+  _ritualCounterLine() {
+    if (this.currentSceneId !== 'S02') return null;
+    const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
+    if (story.s02RitualLearned !== true || story.s02Accused === true) return null;
+    const served = Math.max(0, Number(story.s02PorridgeServed) || 0);
+    const coins = Math.max(0, Number(story.s02CoinsGiven) || 0);
+    const believers = Math.max(0, Number(story.s02Believers) || 0);
+    return `施粥 ${served} · 发剑 ${coins} · 已招募黄巾信众 ${believers}/80`;
   }
 
   /** @private 顶层输入编排：帧首采集、优先消费，正常帧末统一清帧。 */

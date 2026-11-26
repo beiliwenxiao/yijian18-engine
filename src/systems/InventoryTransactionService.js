@@ -218,6 +218,8 @@ export class InventoryTransactionService {
     else if (operation.type === 'batchAdd') result = this._commitBatchAdd(operation);
     else if (operation.type === 'batchRemove') result = this._commitBatchRemove(operation);
     else if (operation.type === 'batchExchange') result = this._commitBatchExchange(operation);
+    else if (operation.type === 'ledgerAdd') result = this._commitLedgerAdd(operation);
+    else if (operation.type === 'ledgerRemove') result = this._commitLedgerRemove(operation);
     else result = { ok: false, code: 'unsupportedOperation', accepted: 0 };
 
     if (operation.operationId) this.results.set(operation.operationId, { fingerprint, result: { ...result } });
@@ -326,8 +328,61 @@ export class InventoryTransactionService {
     };
   }
 
-  _commitBatchExchange({ inventory, removeEntries = [], addEntries = [] } = {}) {
-    if (!inventory || !Array.isArray(removeEntries) || !Array.isArray(addEntries)
+  /** 战略物资入账（不占槽位的账本资源；无容量上限）。 */
+  _commitLedgerAdd({ inventory, entries = [] } = {}) {
+    if (!inventory || !Array.isArray(entries) || entries.length === 0
+      || typeof inventory.addLedger !== 'function') {
+      return { ok: false, code: 'invalidInput', accepted: 0, entries: [] };
+    }
+    const committed = [];
+    for (const entry of entries) {
+      const quantity = positiveInteger(entry?.quantity);
+      if (!entry?.itemId || quantity === 0) continue;
+      const total = inventory.addLedger(entry.itemId, quantity);
+      committed.push({ itemId: entry.itemId, quantity, accepted: quantity, total });
+    }
+    if (committed.length === 0) return { ok: false, code: 'invalidInput', accepted: 0, entries: [] };
+    return {
+      ok: true, code: null,
+      accepted: committed.reduce((sum, entry) => sum + entry.accepted, 0),
+      entries: committed
+    };
+  }
+
+  /** 战略物资扣账（原子：任一条目不足额整体不扣）。 */
+  _commitLedgerRemove({ inventory, entries = [] } = {}) {
+    if (!inventory || !Array.isArray(entries) || entries.length === 0
+      || typeof inventory.removeLedger !== 'function') {
+      return { ok: false, code: 'invalidInput', accepted: 0, entries: [] };
+    }
+    const totals = new Map();
+    for (const entry of entries) {
+      const quantity = positiveInteger(entry?.quantity);
+      if (!entry?.itemId || quantity === 0) continue;
+      totals.set(entry.itemId, (totals.get(entry.itemId) || 0) + quantity);
+    }
+    const normalized = [...totals].map(([itemId, quantity]) => ({ itemId, quantity }));
+    if (normalized.length === 0) return { ok: false, code: 'invalidInput', accepted: 0, entries: [] };
+    for (const entry of normalized) {
+      if ((inventory.getLedgerCount?.(entry.itemId) || 0) < entry.quantity) {
+        return { ok: false, code: 'insufficientLedger', accepted: 0, entries: normalized };
+      }
+    }
+    const removed = [];
+    for (const entry of normalized) {
+      if (inventory.removeLedger(entry.itemId, entry.quantity) !== true) {
+        return { ok: false, code: 'commitMismatch', accepted: 0, entries: [] };
+      }
+      removed.push({ ...entry, accepted: entry.quantity });
+    }
+    return {
+      ok: true, code: null,
+      accepted: removed.reduce((sum, entry) => sum + entry.accepted, 0),
+      entries: removed
+    };
+  }
+
+  _commitBatchExchange({ inventory, removeEntries = [], addEntries = [] } = {}) {    if (!inventory || !Array.isArray(removeEntries) || !Array.isArray(addEntries)
       || removeEntries.length === 0 || addEntries.length === 0) {
       return { ok: false, code: 'invalidInput', accepted: 0 };
     }

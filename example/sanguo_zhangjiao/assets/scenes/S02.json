@@ -441,38 +441,8 @@
           "type": "image",
           "visualDescription": "破草棚·西；灾民栖身之所，棚旁站村民。",
           "width": 240,
-          "x": 121.50991281392328,
-          "y": 274.82194866094665
-        },
-        {
-          "depthSort": true,
-          "height": 144,
-          "id": "S02-hut-north",
-          "imageId": "s02.prop.brokenHut",
-          "name": "破草棚·东北",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 603.5279967308763,
-          "type": "image",
-          "visualDescription": "破草棚·东北；灾民栖身之所，棚旁站村民。",
-          "width": 240,
-          "x": 627.0364044702183,
-          "y": 459.5279967308764
-        },
-        {
-          "depthSort": true,
-          "height": 144,
-          "id": "S02-hut-south",
-          "imageId": "s02.prop.brokenHut",
-          "name": "破草棚·西南",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 652.760687762687,
-          "type": "image",
-          "visualDescription": "破草棚·西南；灾民栖身之所，棚旁站村民。",
-          "width": 240,
-          "x": 305.17805133905335,
-          "y": 508.760687762687
+          "x": 41,
+          "y": 189
         },
         {
           "depthSort": true,
@@ -486,8 +456,8 @@
           "type": "image",
           "visualDescription": "破烂推车；荒村破烂村庄感装饰。",
           "width": 200,
-          "x": 870.518260699037,
-          "y": 471.1347210317326
+          "x": 1038,
+          "y": 527
         },
         {
           "depthSort": true,
@@ -501,8 +471,8 @@
           "type": "image",
           "visualDescription": "黄巾招兵旗；施粥招兵段招募交互点。",
           "width": 80,
-          "x": 850,
-          "y": 300
+          "x": 1010,
+          "y": 232
         },
         {
           "height": 100,
@@ -521,8 +491,8 @@
           "regionId": "S02-camp-rescue",
           "type": "region",
           "width": 340,
-          "x": 470,
-          "y": 250.82419664189638
+          "x": 505,
+          "y": 148
         },
         {
           "height": 90,
@@ -531,8 +501,8 @@
           "regionId": "S02-porridge",
           "type": "region",
           "width": 200,
-          "x": 470,
-          "y": 395
+          "x": 505,
+          "y": 396
         },
         {
           "height": 150,
@@ -541,8 +511,8 @@
           "regionId": "S02-recruit",
           "type": "region",
           "width": 180,
-          "x": 780,
-          "y": 300
+          "x": 917,
+          "y": 232
         },
         {
           "height": 120,
@@ -551,8 +521,8 @@
           "regionId": "S02-camp-banner",
           "type": "region",
           "width": 120,
-          "x": 560,
-          "y": 400
+          "x": 624,
+          "y": 404
         },
         {
           "height": 70,
@@ -561,8 +531,8 @@
           "regionId": "S02-camp-depart",
           "type": "region",
           "width": 110,
-          "x": 600,
-          "y": 552
+          "x": 678,
+          "y": 666
         },
         {
           "height": 140,
@@ -571,8 +541,8 @@
           "regionId": "S02-camp-forge",
           "type": "region",
           "width": 360,
-          "x": 350,
-          "y": 200
+          "x": 345,
+          "y": 60
         },
         {
           "height": 90,
@@ -581,8 +551,8 @@
           "regionId": "S02-camp-workshop",
           "type": "region",
           "width": 150,
-          "x": 445,
-          "y": 296
+          "x": 471,
+          "y": 225
         },
         {
           "height": 120,
@@ -591,8 +561,8 @@
           "regionId": "S02-camp-recruit",
           "type": "region",
           "width": 165,
-          "x": 665,
-          "y": 218
+          "x": 764,
+          "y": 91
         },
         {
           "height": 128,
@@ -601,8 +571,8 @@
           "regionId": "S02-camp-granary",
           "type": "region",
           "width": 140,
-          "x": 795,
-          "y": 205
+          "x": 937,
+          "y": 69
         }
       ],
       "visible": true
@@ -623,8 +593,8 @@
           "id": "S02-spawn-player",
           "ref": "player",
           "type": "spawn",
-          "x": 640,
-          "y": 600
+          "x": 678,
+          "y": 668
         },
         {
           "group": "S02-initial",
@@ -639,8 +609,8 @@
             "abandoned"
           ],
           "type": "ref",
-          "x": 500,
-          "y": 300
+          "x": 544,
+          "y": 232
         },
         {
           "group": "S02-initial",
@@ -655,8 +625,8 @@
             "abandoned"
           ],
           "type": "ref",
-          "x": 545,
-          "y": 330
+          "x": 604,
+          "y": 284
         },
         {
           "group": "S02-initial",
@@ -671,8 +641,8 @@
             "capacity-pressure"
           ],
           "type": "ref",
-          "x": 520,
-          "y": 415
+          "x": 571,
+          "y": 430
         },
         {
           "group": "S02-initial",
@@ -687,8 +657,8 @@
             "capacity-pressure"
           ],
           "type": "ref",
-          "x": 680,
-          "y": 425
+          "x": 784,
+          "y": 447
         },
         {
           "group": "S02-initial",
@@ -704,8 +674,8 @@
             "relief"
           ],
           "type": "ref",
-          "x": 590,
-          "y": 395
+          "x": 664,
+          "y": 396
         },
         {
           "group": "S02-initial",
@@ -722,8 +692,8 @@
             "tool"
           ],
           "type": "ref",
-          "x": 555,
-          "y": 360
+          "x": 618,
+          "y": 336
         },
         {
           "group": "S02-initial",
@@ -740,8 +710,8 @@
             "summons"
           ],
           "type": "ref",
-          "x": 760,
-          "y": 250
+          "x": 891,
+          "y": 146
         },
         {
           "faction": "ally",
@@ -760,7 +730,7 @@
             "marching-column"
           ],
           "type": "ref",
-          "x": 1070,
+          "x": 1230,
           "y": 480
         },
         {
@@ -775,8 +745,8 @@
             "path": "s02RitualLearned"
           },
           "type": "ref",
-          "x": 520,
-          "y": 430
+          "x": 571,
+          "y": 456
         },
         {
           "group": "S02-relief-site",
@@ -795,8 +765,8 @@
             "relief"
           ],
           "type": "ref",
-          "x": 560,
-          "y": 392
+          "x": 718.8148148148148,
+          "y": 375.62462462462463
         },
         {
           "group": "S02-camp-buildings",
@@ -810,8 +780,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 610,
-          "y": 325
+          "x": 691,
+          "y": 275
         },
         {
           "group": "S02-camp-buildings",
@@ -825,8 +795,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 445,
-          "y": 330
+          "x": 471,
+          "y": 284
         },
         {
           "group": "S02-camp-buildings",
@@ -840,8 +810,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 745,
-          "y": 325
+          "x": 871,
+          "y": 275
         },
         {
           "group": "S02-camp-buildings",
@@ -855,8 +825,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 865,
-          "y": 325
+          "x": 1030,
+          "y": 275
         },
         {
           "group": "S02-camp-buildings",
@@ -870,8 +840,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 760,
-          "y": 470
+          "x": 891,
+          "y": 525
         },
         {
           "group": "S02-camp-staff",
@@ -890,8 +860,8 @@
             "recruit"
           ],
           "type": "ref",
-          "x": 700,
-          "y": 370
+          "x": 811,
+          "y": 353
         },
         {
           "group": "S02-camp-staff",
@@ -910,8 +880,8 @@
             "muster"
           ],
           "type": "ref",
-          "x": 760,
-          "y": 520
+          "x": 891,
+          "y": 611
         },
         {
           "collision": {
@@ -948,8 +918,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 380,
-          "y": 252
+          "x": 385,
+          "y": 150
         },
         {
           "collision": {
@@ -986,8 +956,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 500,
-          "y": 252
+          "x": 491,
+          "y": 150
         },
         {
           "collision": {
@@ -1024,8 +994,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 620,
-          "y": 252
+          "x": 598,
+          "y": 150
         },
         {
           "collision": {
@@ -1062,8 +1032,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 740,
-          "y": 252
+          "x": 704,
+          "y": 150
         },
         {
           "collision": {
@@ -1100,8 +1070,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 860,
-          "y": 252
+          "x": 811,
+          "y": 150
         },
         {
           "collision": {
@@ -1138,8 +1108,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 370,
-          "y": 528
+          "x": 355.62462462462463,
+          "y": 612.4684684684685
         },
         {
           "collision": {
@@ -1176,8 +1146,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 480,
-          "y": 528
+          "x": 444,
+          "y": 624
         },
         {
           "collision": {
@@ -1214,8 +1184,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 720,
-          "y": 528
+          "x": 526.968968968969,
+          "y": 624
         },
         {
           "collision": {
@@ -1252,8 +1222,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 830,
-          "y": 528
+          "x": 851,
+          "y": 624
         },
         {
           "collision": {
@@ -1290,8 +1260,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 925,
-          "y": 528
+          "x": 942,
+          "y": 624
         },
         {
           "collision": {
@@ -1328,8 +1298,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 318,
-          "y": 350
+          "x": 302,
+          "y": 318
         },
         {
           "collision": {
@@ -1366,8 +1336,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 318,
-          "y": 450
+          "x": 287.9059059059059,
+          "y": 401.43743743743744
         },
         {
           "collision": {
@@ -1404,8 +1374,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 940,
-          "y": 350
+          "x": 1130,
+          "y": 318
         },
         {
           "collision": {
@@ -1442,8 +1412,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 940,
-          "y": 450
+          "x": 1130,
+          "y": 404
         },
         {
           "collision": {
@@ -1572,8 +1542,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 600,
-          "y": 528
+          "x": 678,
+          "y": 625
         },
         {
           "group": "S02-camp-decor",
@@ -1587,8 +1557,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 520,
-          "y": 430
+          "x": 571,
+          "y": 456
         },
         {
           "group": "S02-camp-decor",
@@ -1602,28 +1572,18 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 285,
-          "y": 230
+          "x": 258,
+          "y": 112
         },
         {
           "group": "S02-believer-train",
           "id": "S02-grain-cart-1",
           "kind": "item",
-          "name": "信众粮车·一",
+          "name": "信众粮车",
           "ref": "story.s02.grain_cart",
           "type": "ref",
-          "x": 960.8229631743974,
-          "y": 259.7515931552366
-        },
-        {
-          "group": "S02-believer-train",
-          "id": "S02-grain-cart-2",
-          "kind": "item",
-          "name": "信众粮车·二",
-          "ref": "story.s02.grain_cart",
-          "type": "ref",
-          "x": 787.0660574937292,
-          "y": 267.32961245537126
+          "x": 470,
+          "y": 329
         },
         {
           "group": "S02-relief-site",
@@ -1643,8 +1603,8 @@
             "s02"
           ],
           "type": "ref",
-          "x": 565,
-          "y": 458
+          "x": 631,
+          "y": 504
         },
         {
           "group": "S02-relief-site",
@@ -1664,8 +1624,8 @@
             "s02"
           ],
           "type": "ref",
-          "x": 526,
-          "y": 490
+          "x": 579,
+          "y": 559
         },
         {
           "group": "S02-relief-site",
@@ -1685,8 +1645,8 @@
             "s02"
           ],
           "type": "ref",
-          "x": 552,
-          "y": 474
+          "x": 614,
+          "y": 532
         },
         {
           "group": "S02-relief-site",
@@ -1706,8 +1666,8 @@
             "s02"
           ],
           "type": "ref",
-          "x": 578,
-          "y": 490
+          "x": 648,
+          "y": 559
         },
         {
           "group": "S02-relief-site",
@@ -1727,8 +1687,8 @@
             "s02"
           ],
           "type": "ref",
-          "x": 604,
-          "y": 474
+          "x": 683,
+          "y": 532
         },
         {
           "group": "S02-relief-site",
@@ -1748,8 +1708,30 @@
             "s02"
           ],
           "type": "ref",
-          "x": 630,
-          "y": 490
+          "x": 718,
+          "y": 559
+        },
+        {
+          "count": {
+            "blackboardKey": "storyState",
+            "path": "s02Believers"
+          },
+          "group": "S02-believer-recruits",
+          "id": "S02-believer-recruit",
+          "kind": "enemy",
+          "ref": "enemy.s02_believer",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 648,
+          "y": 659
         },
         {
           "count": 100,
@@ -1831,7 +1813,7 @@
             "army"
           ],
           "type": "ref",
-          "x": 1070,
+          "x": 1230,
           "y": 470
         },
         {
@@ -1849,14 +1831,15 @@
             "army"
           ],
           "type": "ref",
-          "x": 1010,
+          "x": 1170,
           "y": 470
         },
         {
           "group": "S02-relief-site",
-          "id": "S02-coin-cart",
+          "id": "S02-porridge-table",
           "kind": "item",
-          "ref": "story.s02.grain_cart",
+          "name": "施粥桌",
+          "ref": "story.s02.porridge_table",
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
@@ -1867,8 +1850,329 @@
             "s02"
           ],
           "type": "ref",
-          "x": 610,
-          "y": 432
+          "x": 530.5915915915916,
+          "y": 506.8738738738739
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-coin-table",
+          "kind": "item",
+          "name": "铜钱桌",
+          "ref": "story.s02.coin_table",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 779,
+          "y": 553
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-ritual-cook",
+          "kind": "enemy",
+          "name": "掌勺信众",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_believer",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 526,
+          "y": 429
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-ritual-binder",
+          "kind": "enemy",
+          "name": "绑剑信众",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_believer",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 829,
+          "y": 522
+        },
+        {
+          "collision": {
+            "jumpBlock": true,
+            "mode": "block",
+            "points": [
+              [
+                -58,
+                -16
+              ],
+              [
+                58,
+                -16
+              ],
+              [
+                58,
+                -2
+              ],
+              [
+                -58,
+                -2
+              ]
+            ],
+            "shapeType": "polygon"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-north-6",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RevoltConfirmed"
+          },
+          "type": "ref",
+          "x": 917,
+          "y": 150
+        },
+        {
+          "collision": {
+            "jumpBlock": true,
+            "mode": "block",
+            "points": [
+              [
+                -58,
+                -16
+              ],
+              [
+                58,
+                -16
+              ],
+              [
+                58,
+                -2
+              ],
+              [
+                -58,
+                -2
+              ]
+            ],
+            "shapeType": "polygon"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-north-7",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RevoltConfirmed"
+          },
+          "type": "ref",
+          "x": 1024,
+          "y": 150
+        },
+        {
+          "collision": {
+            "jumpBlock": true,
+            "mode": "block",
+            "points": [
+              [
+                -58,
+                -16
+              ],
+              [
+                58,
+                -16
+              ],
+              [
+                58,
+                -2
+              ],
+              [
+                -58,
+                -2
+              ]
+            ],
+            "shapeType": "polygon"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-south-6",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RevoltConfirmed"
+          },
+          "type": "ref",
+          "x": 1033,
+          "y": 624
+        },
+        {
+          "collision": {
+            "jumpBlock": true,
+            "mode": "block",
+            "points": [
+              [
+                -58,
+                -16
+              ],
+              [
+                58,
+                -16
+              ],
+              [
+                58,
+                -2
+              ],
+              [
+                -58,
+                -2
+              ]
+            ],
+            "shapeType": "polygon"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-south-7",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RevoltConfirmed"
+          },
+          "type": "ref",
+          "x": 1124,
+          "y": 624
+        },
+        {
+          "collision": {
+            "jumpBlock": true,
+            "mode": "block",
+            "points": [
+              [
+                -58,
+                -100
+              ],
+              [
+                58,
+                -100
+              ],
+              [
+                58,
+                0
+              ],
+              [
+                -58,
+                0
+              ]
+            ],
+            "shapeType": "polygon"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-west-3",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RevoltConfirmed"
+          },
+          "type": "ref",
+          "x": 289.1871871871872,
+          "y": 494.84384384384384
+        },
+        {
+          "collision": {
+            "jumpBlock": true,
+            "mode": "block",
+            "points": [
+              [
+                -58,
+                -100
+              ],
+              [
+                58,
+                -100
+              ],
+              [
+                58,
+                0
+              ],
+              [
+                -58,
+                0
+              ]
+            ],
+            "shapeType": "polygon"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-wall-east-3",
+          "kind": "building",
+          "name": "营栅",
+          "ref": "building.s02.wall",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RevoltConfirmed"
+          },
+          "type": "ref",
+          "x": 1130,
+          "y": 491
+        },
+        {
+          "depthSort": true,
+          "height": 144,
+          "id": "S02-hut-south",
+          "imageId": "s02.prop.brokenHut",
+          "name": "破草棚·西南",
+          "rotation": 0,
+          "semanticRole": "landmarkBuilding",
+          "sortY": 643.791718793718,
+          "type": "image",
+          "visualDescription": "破草棚·西南；灾民栖身之所，棚旁站村民。",
+          "width": 240,
+          "x": 245.2802802802803,
+          "y": 583.031031031031
+        },
+        {
+          "depthSort": true,
+          "height": 144,
+          "id": "S02-hut-north",
+          "imageId": "s02.prop.brokenHut",
+          "name": "破草棚·东北",
+          "rotation": 0,
+          "semanticRole": "landmarkBuilding",
+          "sortY": 658.6230918259714,
+          "type": "image",
+          "visualDescription": "破草棚·东北；灾民栖身之所，棚旁站村民。",
+          "width": 240,
+          "x": 794.7207207207207,
+          "y": 562.0950950950951
         }
       ],
       "visible": true
@@ -1912,8 +2216,8 @@
           "triggerId": "trg_s02_recruit_guard",
           "type": "trigger",
           "width": 180,
-          "x": 793.1410316440305,
-          "y": 320.4416047796031
+          "x": 935,
+          "y": 267
         },
         {
           "activeWhen": {
@@ -1933,8 +2237,8 @@
           "triggerId": "trg_s02_recruit_yellow",
           "type": "trigger",
           "width": 180,
-          "x": 793.1410316440305,
-          "y": 320.4416047796031
+          "x": 935,
+          "y": 267
         },
         {
           "activeWhen": {
@@ -1944,11 +2248,11 @@
           },
           "event": "interact",
           "id": "S02-binding-ritual-site",
-          "name": "施粥大锅：接符纸→递碗",
-          "pointerRadius": 70,
+          "name": "施粥桌：接符纸→盛粥递碗",
+          "pointerRadius": 76,
           "prompt": "{interact}施粥：接符纸、盛粥、递碗",
-          "radius": 72,
-          "target": "S02-porridge-cauldron",
+          "radius": 76,
+          "target": "S02-porridge-table",
           "targetMode": "id",
           "triggerId": "trg_s02_ritual_serve",
           "type": "trigger"
@@ -1960,12 +2264,12 @@
             "path": "s02RitualLearned"
           },
           "event": "interact",
-          "id": "S02-binding-coin-cart",
-          "name": "铜钱车：递出铜钱剑",
-          "pointerRadius": 64,
+          "id": "S02-binding-coin-table",
+          "name": "铜钱桌：递出铜钱剑",
+          "pointerRadius": 76,
           "prompt": "{interact}递出铜钱剑",
-          "radius": 64,
-          "target": "S02-coin-cart",
+          "radius": 76,
+          "target": "S02-coin-table",
           "targetMode": "id",
           "triggerId": "trg_s02_ritual_serve",
           "type": "trigger"
@@ -1986,8 +2290,8 @@
           "triggerId": "trg_s02_camp_forge",
           "type": "trigger",
           "width": 200,
-          "x": 610,
-          "y": 300
+          "x": 691,
+          "y": 232
         },
         {
           "activeWhen": {
@@ -2005,8 +2309,8 @@
           "triggerId": "trg_s02_camp_workshop",
           "type": "trigger",
           "width": 200,
-          "x": 445,
-          "y": 296
+          "x": 471,
+          "y": 225
         },
         {
           "activeWhen": {
@@ -2024,8 +2328,8 @@
           "triggerId": "trg_s02_camp_recruit_post",
           "type": "trigger",
           "width": 150,
-          "x": 745,
-          "y": 300
+          "x": 871,
+          "y": 232
         },
         {
           "activeWhen": {
@@ -2045,8 +2349,8 @@
           "triggerId": "trg_bnp_s02_recruit_interact",
           "type": "trigger",
           "width": 80,
-          "x": 700,
-          "y": 370
+          "x": 811,
+          "y": 353
         },
         {
           "activeWhen": {
@@ -2066,8 +2370,8 @@
           "triggerId": "trg_bnp_s02_muster_interact",
           "type": "trigger",
           "width": 80,
-          "x": 760,
-          "y": 520
+          "x": 891,
+          "y": 611
         },
         {
           "activeWhen": {
@@ -2085,8 +2389,8 @@
           "triggerId": "trg_s02_camp_granary",
           "type": "trigger",
           "width": 120,
-          "x": 865,
-          "y": 300
+          "x": 1030,
+          "y": 232
         },
         {
           "activeWhen": {
@@ -2106,8 +2410,8 @@
           "triggerId": "trg_s02_camp_banner",
           "type": "trigger",
           "width": 120,
-          "x": 560,
-          "y": 400
+          "x": 624,
+          "y": 404
         },
         {
           "activeWhen": {
@@ -2140,8 +2444,8 @@
           "triggerId": "trg_s02_depart_now",
           "type": "trigger",
           "width": 110,
-          "x": 600,
-          "y": 552
+          "x": 678,
+          "y": 666
         }
       ],
       "visible": true
@@ -2185,20 +2489,24 @@
       "name": "黄巾军入场·右进左落",
       "points": [
         [
-          1070,
+          1230,
           480
         ],
         [
-          950,
-          340
+          1140,
+          570
         ],
         [
-          820,
-          290
+          960,
+          610
         ],
         [
-          620,
-          398
+          760,
+          590
+        ],
+        [
+          571,
+          470
         ]
       ]
     }

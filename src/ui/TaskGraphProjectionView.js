@@ -18,8 +18,17 @@ export class TaskGraphProjectionView {
     this.getTaskGraph = getTaskGraph;
     this.getActorId = getActorId;
     this.visible = true;
+    /** 可选计数行提供器：() => string|null——返回文本时在任务行尾追加一行
+     *  （玩法级实时计数，如「施粥 N · 发剑 M · 已招募 K/cap」）；null 不渲染。
+     *  文本进 cacheKey，数字变化自动重绘，无需手动失效。 */
+    this.getCounterLine = null;
     // 任务框静态内容缓存：行内容不变时每帧只 blit（fillText/stroke 不逐帧执行）
     this._cache = new HudCanvasCache();
+  }
+
+  /** 注入计数行提供器（场景装配期调用一次；传 null 关闭计数行）。 */
+  setCounterLineProvider(provider) {
+    this.getCounterLine = typeof provider === 'function' ? provider : null;
   }
 
   /**
@@ -60,6 +69,9 @@ export class TaskGraphProjectionView {
         });
       }
     }
+    // 计数行（可选钩子）：玩法级实时计数，位于任务行尾
+    const counterText = this.getCounterLine?.() || null;
+    if (counterText) lines.push({ text: String(counterText), accent: false, strong: false, progress: null });
 
     const paddingX = Math.max(8, Math.min(14, Math.round(width * 0.04)));
     const paddingY = Math.max(6, Math.min(12, Math.round(height / 14)));

@@ -113,6 +113,11 @@ export class SceneRenderPipeline {
       (_scene, ctx) => this.context?.ui?.warSupply?.render?.(ctx),
       (_scene, ctx) => this.context?.ui?.layout?.isOnboardingComponentVisible?.('timeWeatherBadge') !== false
         && this.renderTimeWeatherBadge(ctx),
+      // 资源读数 + 军团徽章（小地图左侧/下方；providers 未注入则整块不渲染）
+      (_scene, ctx) => this.context?.ui?.statusBadges?.render?.(ctx, {
+        supplyRect: this.context?.ui?.layout?.getScreenHudRect?.('supplyReadout') || null,
+        armyRect: this.context?.ui?.layout?.getScreenHudRect?.('armyBadge') || null
+      }),
       (scene, ctx) => scene.renderCombatStateUI(ctx),
       // 扩展中地图：压在时间/天气、战斗状态徽章之上（徽章不遮挡放大的地图）
       (scene, ctx) => { if (scene.minimap?.expanded) scene.minimap.render(ctx); },
@@ -148,6 +153,7 @@ export class SceneRenderPipeline {
       'renderCityStateSummary',
       'renderWarSupply',
       'renderTimeWeatherBadge',
+      'renderStatusBadges',
       'renderCombatState',
       'renderMinimapExpanded',
       'renderArmyCommandFlow',

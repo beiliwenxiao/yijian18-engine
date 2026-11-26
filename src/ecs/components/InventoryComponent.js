@@ -90,6 +90,9 @@ export class InventoryComponent extends Component {
     
     this.maxSlots = options.maxSlots || 24; // 默认24个槽位（6x4）
     this.slots = new Array(this.maxSlots).fill(null); // 槽位数组
+
+    // 战略物资账本（不占槽位的数值资源：粮草/饷银等战略级物资按数值记账）
+    this.ledger = new Map();
     
     // 物品分类过滤器
     this.filters = {
@@ -386,18 +389,85 @@ export class InventoryComponent extends Component {
   useItem(slotIndex, quantity = 1) {
     const slot = this.getSlot(slotIndex);
     if (!slot || !slot.item.usable) return null;
-    
+
     const usedItem = {
       item: slot.item,
       quantity: Math.min(quantity, slot.quantity)
     };
-    
+
     slot.removeFromStack(usedItem.quantity);
     if (slot.isEmpty()) {
       this.setSlot(slotIndex, null);
     }
-    
+
     return usedItem;
+  }
+
+  // ─── 战略物资账本（不占槽位的数值资源）─────────────────────────────────────
+
+  /**
+   * 读取账本物资数量
+   * @param {string} itemId
+   * @returns {number}
+   */
+  getLedgerCount(itemId) {
+    return this.ledger.get(itemId) || 0;
+  }
+
+  /**
+   * 账本物资入账（无上限——战略级物资不占格子）
+   * @param {string} itemId
+   * @param {number} quantity
+   * @returns {number} 入账后的总量
+   */
+  addLedger(itemId, quantity) {
+    const amount = Math.max(0, Math.floor(Number(quantity) || 0));
+    if (!itemId || amount <= 0) return this.getLedgerCount(itemId);
+    const next = this.getLedgerCount(itemId) + amount;
+    this.ledger.set(itemId, next);
+    return next;
+  }
+
+  /**
+   * 账本物资扣账（原子：不足额整体不扣）
+   * @param {string} itemId
+   * @param {number} quantity
+   * @returns {boolean} 是否扣账成功
+   */
+  removeLedger(itemId, quantity) {
+    const amount = Math.max(0, Math.floor(Number(quantity) || 0));
+    if (!itemId || amount <= 0) return true;
+    if (this.getLedgerCount(itemId) < amount) return false;
+    const next = this.getLedgerCount(itemId) - amount;
+    if (next === 0) this.ledger.delete(itemId);
+    else this.ledger.set(itemId, next);
+    return true;
+  }
+
+  /**
+   * 账本条目列表（itemId 升序稳定排序，供 UI 展示）
+   * @returns {Array<{itemId:string, quantity:number}>}
+   */
+  getLedgerEntries() {
+    return [...this.ledger.entries()]
+      .sort(([a], [b]) => String(a).localeCompare(String(b)))
+      .map(([itemId, quantity]) => ({ itemId, quantity }));
+  }
+
+  /** 账本导出（存档快照；普通对象便于 JSON 序列化）。 */
+  exportLedger() {
+    return Object.fromEntries(this.ledger.entries());
+  }
+
+  /** 账本恢复（存档读档；整体替换）。 */
+  loadLedger(source) {
+    this.ledger = new Map();
+    if (!source || typeof source !== 'object') return this;
+    for (const [itemId, quantity] of Object.entries(source)) {
+      const amount = Math.max(0, Math.floor(Number(quantity) || 0));
+      if (itemId && amount > 0) this.ledger.set(itemId, amount);
+    }
+    return this;
   }
 
   /**

@@ -51,7 +51,9 @@ export class ScenePanelLayout {
     this._screenHudRects = {
       timeWeatherBadge: null,
       combatStateBadge: null,
-      taskTracker: null
+      taskTracker: null,
+      supplyReadout: null,
+      armyBadge: null
     };
     this._onboardingComponentStates = new Map();
     /** debug 全显按钮沿状态（updatePanelHover 沿检测用） */
@@ -153,7 +155,12 @@ export class ScenePanelLayout {
       return unitIds.map(id => store.getById?.(id)).filter(Boolean);
     };
     // 物品 tooltip 悬停延迟（秒）：默认 0.5s 手感偏钝，收紧到 0.2s（0 = 即时显示）
-    const backpackInventoryOptions = { ...(invOpts || {}), tooltipDelay: 0.2 };
+    const backpackInventoryOptions = {
+      ...(invOpts || {}),
+      tooltipDelay: 0.2,
+      // 战略物资账本展示名（物品定义 ledgerLabel 字段：粮草/饷银等不占槽位的数值资源）
+      getLedgerLabel: itemId => scene.gameLoader?.getRegistry?.('items')?.get?.(itemId)?.ledgerLabel || null
+    };
     scene.backpackPanel = new BackpackPanel({
       x: Math.round((scene.logicalWidth - 972) / 2),
       y: Math.max(10, scene.logicalHeight - 100 - 520),
@@ -984,6 +991,8 @@ export class ScenePanelLayout {
 
     const minimapX = Number.isFinite(minimap?.x) ? minimap.x : width - 160;
     const minimapY = Number.isFinite(minimap?.y) ? minimap.y : 10;
+    const minimapW = Number.isFinite(minimap?.width) ? minimap.width : 150;
+    const minimapH = Number.isFinite(minimap?.height) ? minimap.height : 150;
     // 大地图是全屏覆盖层：随逻辑分辨率同步尺寸并夹紧滚动。
     if (scene.worldMapPanel) {
       scene.worldMapPanel.setSize(width, height);
@@ -999,6 +1008,20 @@ export class ScenePanelLayout {
       x: Math.max(4, minimapX - 90),
       y: minimapY + 62,
       width: 80,
+      height: 30
+    };
+    // 资源读数行（粮草/饷钱）：小地图左侧、战斗状态徽章之下（默认位随小地图锚定，UI 编辑器可覆盖）
+    this._screenHudRects.supplyReadout = loader?.getRect?.('supplyReadout', width, height) || {
+      x: Math.max(4, minimapX - 160),
+      y: minimapY + 96,
+      width: 150,
+      height: 30
+    };
+    // 军团徽章：小地图正下方贴底（宽度对齐小地图，UI 编辑器可覆盖）
+    this._screenHudRects.armyBadge = loader?.getRect?.('armyBadge', width, height) || {
+      x: minimapX,
+      y: minimapY + minimapH + 6,
+      width: Math.max(150, minimapW),
       height: 30
     };
     // 正式任务 HUD 只接受 UIEditor 布局，不在运行时维护固定位置事实。

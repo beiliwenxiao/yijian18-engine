@@ -31,6 +31,7 @@
       "name": "粮食",
       "type": "material",
       "imageId": "inventory.resource.food",
+      "ledgerLabel": "粮草",
       "maxStack": 99,
       "sprite": {
         "height": 40,
@@ -812,6 +813,40 @@
       "worldProp": true
     },
     {
+      "id": "story.s02.porridge_table",
+      "name": "施粥桌",
+      "type": "story",
+      "imageId": "s02.prop.porridgeTable",
+      "height": 100,
+      "maxStack": 1,
+      "showName": false,
+      "sprite": {
+        "height": 100,
+        "isStatic": true,
+        "width": 167
+      },
+      "subType": "worldProp",
+      "width": 167,
+      "worldProp": true
+    },
+    {
+      "id": "story.s02.coin_table",
+      "name": "铜钱桌",
+      "type": "story",
+      "imageId": "s02.prop.coinTable",
+      "height": 100,
+      "maxStack": 1,
+      "showName": false,
+      "sprite": {
+        "height": 100,
+        "isStatic": true,
+        "width": 167
+      },
+      "subType": "worldProp",
+      "width": 167,
+      "worldProp": true
+    },
+    {
       "id": "salvage.torn_cloth",
       "name": "破损帐布",
       "type": "material",
@@ -1440,6 +1475,7 @@
       "name": "铜钱",
       "type": "currency",
       "imageId": "inventory.equipment.ironSword",
+      "ledgerLabel": "饷银",
       "maxStack": 9999,
       "sprite": {
         "height": 32,

@@ -53,6 +53,34 @@
       "hPct": 0.05
     },
     {
+      "id": "supplyReadout",
+      "label": "资源读数（粮草/饷钱）",
+      "kind": "panel",
+      "anchor": "topleft",
+      "x": 1028,
+      "y": 116,
+      "width": 206,
+      "height": 30,
+      "xPct": 0.80312,
+      "yPct": 0.19333,
+      "wPct": 0.16094,
+      "hPct": 0.05
+    },
+    {
+      "id": "armyBadge",
+      "label": "军团徽章",
+      "kind": "panel",
+      "anchor": "topleft",
+      "x": 1028,
+      "y": 150,
+      "width": 234,
+      "height": 30,
+      "xPct": 0.80312,
+      "yPct": 0.25,
+      "wPct": 0.18281,
+      "hPct": 0.05
+    },
+    {
       "id": "taskTracker",
       "label": "任务追踪",
       "kind": "panel",

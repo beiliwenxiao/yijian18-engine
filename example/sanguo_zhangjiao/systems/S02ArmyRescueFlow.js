@@ -26,8 +26,9 @@
  * 搬运完成由 ArmyCommandSystem.onRescueComplete 回调驱动本类触发
  * enterRegion 剧情事件（regionId 归触发器数据所有）。
  */
-import { S02RitualFlow } from './S02RitualFlow.js';
+import { S02RitualFlow, S02_COLUMN_ARMY_ID } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
+import { SceneStatusBadgesView } from '../../../src/ui/SceneStatusBadgesView.js';
 
 import { resolveCompanionCapacity } from '../../../src/systems/CompanionSquadSystem.js';
 
@@ -54,10 +55,51 @@ export class S02ArmyRescueCoordinator {
     // v3 任务链：符水/铜钱剑交互与两场战斗（⑨ 起事 / 围剿）子系统
     this.ritual = new S02RitualFlow(scene);
     this.battle = new S02BattleFlow(scene);
+    // 小地图侧 HUD：资源读数（粮草/饷钱）+ 军团徽章（张角信众队 ×N）
+    this._installStatusBadges();
   }
 
-  /** 每帧 tick（SanguoSceneLifecycleCoordinator 的 S02 分支调用）：推进围剿补员与斩将判定。 */
+  /**
+   * 资源读数 + 军团徽章（框架级 SceneStatusBadgesView，矩形由 ScenePanelLayout 提供）。
+   * 协调器为全场景共享实例——providers 内按 currentSceneId 门控，其他场景整块不渲染。
+   */
+  _installStatusBadges() {
+    const scene = this.scene;
+    if (scene.context?.ui?.statusBadges) return;
+    const view = new SceneStatusBadgesView({
+      getSupplies: () => {
+        if (scene.currentSceneId !== 'S02') return null;
+        const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
+        // 张角交托补给（story.s02.supply.granted）之前不显示资源读数
+        if (story.s02SupplyGranted !== true) return null;
+        const inventory = scene.playerEntity?.getComponent?.('inventory');
+        if (!inventory?.getLedgerCount) return null;
+        return {
+          food: inventory.getLedgerCount('resource.food') || 0,
+          copper: inventory.getLedgerCount('currency.copper') || 0
+        };
+      },
+      getArmyBadge: () => {
+        if (scene.currentSceneId !== 'S02') return null;
+        if (!scene.entityStore?.all) return null;
+        let count = 0;
+        for (const entity of scene.entityStore.all) {
+          if (entity?.isDead === true || entity?.isDying === true) continue;
+          if (entity?.getComponent?.('squadMember')?.armyId !== S02_COLUMN_ARMY_ID) continue;
+          count += 1;
+        }
+        return count > 0 ? { label: '张角信众队', unit: '黄巾信众', count } : null;
+      }
+    });
+    scene.context.ui.statusBadges = view;
+    scene.resourceScope?.track(() => {
+      if (scene.context?.ui?.statusBadges === view) scene.context.ui.statusBadges = null;
+    });
+  }
+
+  /** 每帧 tick（SanguoSceneLifecycleCoordinator 的 S02 分支调用）：推进施粥采集/巡查倒计时、围剿补员与斩将判定。 */
   update(deltaTime) {
+    this.ritual.update(deltaTime);
     this.battle.update(deltaTime);
     this._tickSteward(deltaTime);
   }

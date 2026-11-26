@@ -58,7 +58,8 @@ const GROUP_DEFAULTS = Object.freeze({
     dialogueBox: null,
     progression: null,
     cityStateSummary: null,
-    warSupply: null
+    warSupply: null,
+    statusBadges: null
   }),
   world: Object.freeze({
     terrain: null,

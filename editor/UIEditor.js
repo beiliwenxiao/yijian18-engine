@@ -37,6 +37,9 @@ const DEFAULT_COMPONENTS = {
       { id: 'minimap', label: '小地图', x: 1120, y: 10, width: 150, height: 150, anchor: 'topleft', kind: 'panel' },
       { id: 'timeWeatherBadge', label: '时间/天气', x: 10, y: 70, width: 116, height: 76, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       { id: 'combatStateBadge', label: '战斗/灵魂状态', x: 10, y: 150, width: 115, height: 30, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
+      // 资源读数（粮草/饷钱）+ 军团徽章：S02 施粥/发剑玩法 HUD（SceneStatusBadgesView，providers 未注入则不渲染）
+      { id: 'supplyReadout', label: '资源读数（粮草/饷钱）', x: 1005, y: 110, width: 206, height: 30, anchor: 'topleft', kind: 'panel' },
+      { id: 'armyBadge', label: '军团徽章', x: 1005, y: 141, width: 261, height: 30, anchor: 'topleft', kind: 'panel' },
       { id: 'taskTracker', label: '任务追踪', x: 56, y: 190, width: 340, height: 150, anchor: 'topleft', kind: 'panel' },
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
       // 统一背包外框（属性、装备和物品栏的内部部件由 PanelEditor 编辑）
@@ -84,6 +87,9 @@ const DEFAULT_COMPONENTS = {
       { id: 'minimap', label: '小地图', x: 1120, y: 10, width: 150, height: 150, anchor: 'topleft', kind: 'panel' },
       { id: 'timeWeatherBadge', label: '时间/天气', x: 10, y: 70, width: 156, height: 71, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       { id: 'combatStateBadge', label: '战斗/灵魂状态', x: 10, y: 145, width: 153, height: 34, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
+      // 资源读数（粮草/饷钱）+ 军团徽章：S02 施粥/发剑玩法 HUD（Android 同用稳定 ID）
+      { id: 'supplyReadout', label: '资源读数（粮草/饷钱）', x: 1028, y: 116, width: 206, height: 30, anchor: 'topleft', kind: 'panel' },
+      { id: 'armyBadge', label: '军团徽章', x: 1028, y: 150, width: 234, height: 30, anchor: 'topleft', kind: 'panel' },
       { id: 'taskTracker', label: '任务追踪', x: 22, y: 184, width: 340, height: 140, anchor: 'topleft', kind: 'panel' },
       { id: 'backpackPanel', label: '背包', x: 100, y: 150, width: 1152, height: 475, anchor: 'topleft', kind: 'panel' },
       // 亲卫队列表面板（Android）：内部观感在面板编辑器「亲卫队面板」编辑，运行时位置/宽高优先用此处矩形；

@@ -43,6 +43,9 @@ export class InventoryPanel extends UIElement {
     this.borderWidth = options.borderWidth || 2;
     this.entity = null;
     this._entitySource = null;
+    // 战略物资账本展示名提供器：itemId → 展示名（粮草/饷银等；物品定义 ledgerLabel 字段）。
+    // 未注入或账本无条目时不渲染数值行（其他项目零回归）。
+    this.getLedgerLabel = typeof options.getLedgerLabel === 'function' ? options.getLedgerLabel : null;
     this.getProjection = typeof options.getProjection === 'function' ? options.getProjection : () => null;
     this.onIntent = typeof options.onIntent === 'function' ? options.onIntent : null;
     // 卸下仍经 SceneInventoryFlow 提交，保留背包容量失败反馈与面板重绑。
@@ -419,9 +422,10 @@ export class InventoryPanel extends UIElement {
     const titleWidth = titlePart?.width || 100;
     ctx.fillStyle = titlePart?.color || '#ffffff';
     ctx.font = `${titlePart?.fontWeight || 'bold'} ${titlePart?.fontSize || 16}px Arial`;
-    ctx.textAlign = titlePart?.align || 'left';
-    const titleTextX = titlePart?.align === 'right' ? titleX + titleWidth : titleX;
-    ctx.fillText(titlePart?.text || this.title, titleTextX, titleY);
+    ctx.textAlign = 'left';
+    ctx.fillText(titlePart?.text || this.title, titleX, titleY);
+    // 战略物资数值行（粮草/饷银等账本资源，不占格子）：接在标题右侧的空档
+    this.renderLedgerStrip(ctx, titleX + ctx.measureText(titlePart?.text || this.title).width + 14, titleY);
 
     if (this.entity) {
       const inventoryComponent = this.entity.getComponent('inventory');
@@ -438,6 +442,31 @@ export class InventoryPanel extends UIElement {
       }
     }
     ctx.textAlign = 'left';
+  }
+
+  /**
+   * 战略物资账本数值行：只展示「提供器解析到展示名」的条目（声明即展示），
+   * 按账本稳定序渲染；无条目/未注入提供器时整行不画（零布局占位）。
+   */
+  renderLedgerStrip(ctx, startX, baselineY) {
+    if (!this.getLedgerLabel || !this.entity) return;
+    const inventoryComponent = this.entity.getComponent?.('inventory');
+    const entries = inventoryComponent?.getLedgerEntries?.() || [];
+    if (entries.length === 0) return;
+    ctx.font = '13px Arial';
+    ctx.textAlign = 'left';
+    let cursorX = startX;
+    const maxWidth = this.x + this.width - 110; // 右侧留出槽位计数字段
+    for (const entry of entries) {
+      const label = this.getLedgerLabel(entry.itemId);
+      if (!label) continue;
+      const text = `${label}：${entry.quantity}`;
+      const width = ctx.measureText(text).width;
+      if (cursorX + width > maxWidth) break;
+      ctx.fillStyle = '#c49a52';
+      ctx.fillText(text, cursorX, baselineY);
+      cursorX += width + 16;
+    }
   }
 
   _getLayoutPart(...ids) {

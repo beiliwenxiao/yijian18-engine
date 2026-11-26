@@ -618,6 +618,15 @@
             "type": "action"
           },
           {
+            "action": "state.transaction",
+            "id": "supply-granted",
+            "params": {
+              "definitionId": "story.s02.supply.granted"
+            },
+            "title": "张角交托行囊补给（粮草 1000 + 饷钱 1000）",
+            "type": "action"
+          },
+          {
             "action": "spawnPlacements",
             "id": "relief-site-spawn",
             "params": {

@@ -2239,15 +2239,24 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.porridge.served",
-    "name": "荒村：递出一碗符水（上限 50，记录受粥者）",
+    "name": "荒村：递出一碗符水（上限 81=首碗教学+80 采集，记录受粥者；每碗扣粮草 1——战略物资账本，不占格）",
     "transaction": {
+      "inventory": {
+        "entries": [
+          {
+            "itemId": "resource.food",
+            "quantity": 1
+          }
+        ],
+        "type": "ledgerRemove"
+      },
       "writes": [
         {
           "path": "s02PorridgeServed",
           "target": "story",
           "value": {
             "$min": [
-              50,
+              81,
               {
                 "$add": [
                   {
@@ -2284,15 +2293,24 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.coins.given",
-    "name": "荒村：递出一串铜钱剑（上限 7）",
+    "name": "荒村：递出一串铜钱剑（上限 81=首串教学+80 采集；一把剑=七枚铜钱，每串扣饷银 7——战略物资账本，不占格）",
     "transaction": {
+      "inventory": {
+        "entries": [
+          {
+            "itemId": "currency.copper",
+            "quantity": 7
+          }
+        ],
+        "type": "ledgerRemove"
+      },
       "writes": [
         {
           "path": "s02CoinsGiven",
           "target": "story",
           "value": {
             "$min": [
-              7,
+              81,
               {
                 "$add": [
                   {
@@ -2310,7 +2328,7 @@
           "target": "story",
           "value": {
             "$min": [
-              7,
+              81,
               {
                 "$add": [
                   {
@@ -2322,6 +2340,94 @@
               }
             ]
           }
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.believers",
+    "name": "荒村：新募黄巾信众（配对补募：payload.count 缺省 1，上限 80；+初始随军 20=100）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02Believers",
+          "target": "story",
+          "value": {
+            "$min": [
+              80,
+              {
+                "$add": [
+                  {
+                    "$get": "story.s02Believers",
+                    "default": 0
+                  },
+                  {
+                    "$get": "payload.count",
+                    "default": 1
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.inspection.started",
+    "name": "荒村：首碗+首串完成，县尉巡查 300 秒倒计时开启",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02InspectionStarted",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.inspection.remaining",
+    "name": "荒村：县尉巡查倒计时剩余秒数（整值覆写，读档恢复用）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02InspectionRemaining",
+          "target": "story",
+          "value": {
+            "$get": "payload.remaining",
+            "default": 300
+          }
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.supply.granted",
+    "name": "荒村：张角交托行囊补给（粮草 1000 + 饷银 1000——战略物资账本，不占格）",
+    "transaction": {
+      "inventory": {
+        "addEntries": [
+          {
+            "itemId": "resource.food",
+            "quantity": 1000
+          },
+          {
+            "itemId": "currency.copper",
+            "quantity": 1000
+          }
+        ],
+        "type": "ledgerAdd"
+      },
+      "writes": [
+        {
+          "path": "s02SupplyGranted",
+          "target": "story",
+          "value": true
         }
       ]
     }

@@ -209,13 +209,20 @@ export class CanonicalStateTransactionService {
           }
         } else {
           // 词汇对齐：batchAdd 与 batchExchange 一样使用 addEntries（奖励事务内容侧统一写法）；
-          // batchRemove 沿用 entries。两者互为兜底，避免键名分叉静默产出空操作。
-          const rawEntries = inventorySpec.type === 'batchAdd'
+          // ledgerAdd 同 addEntries（战略物资入账）；batchRemove/ledgerRemove 沿用 entries。
+          // 两者互为兜底，避免键名分叉静默产出空操作。
+          const rawEntries = inventorySpec.type === 'batchAdd' || inventorySpec.type === 'ledgerAdd'
             ? (inventorySpec.addEntries ?? inventorySpec.entries ?? [])
             : (inventorySpec.entries ?? inventorySpec.removeEntries ?? []);
-          const entries = this._value(rawEntries, env).map(entry => inventorySpec.type === 'batchAdd'
-            ? { item: { ...this.getItem(entry.itemId), ...(entry.item || {}) }, quantity: entry.quantity }
-            : { itemId: entry.itemId, quantity: entry.quantity });
+          const entries = this._value(rawEntries, env).map(entry => {
+            // 战略物资账本：只带 itemId/quantity，不解析物品定义（数值记账，不占槽位）
+            if (inventorySpec.type === 'ledgerAdd' || inventorySpec.type === 'ledgerRemove') {
+              return { itemId: entry.itemId, quantity: entry.quantity };
+            }
+            return inventorySpec.type === 'batchAdd'
+              ? { item: { ...this.getItem(entry.itemId), ...(entry.item || {}) }, quantity: entry.quantity }
+              : { itemId: entry.itemId, quantity: entry.quantity };
+          });
           inventoryOperation = this.inventoryTransactions.commit({ type: inventorySpec.type, inventory, entries,
             allowPartial: false, operationId: `${command.operationId}:inventory` });
           if (inventorySpec.type === 'batchAdd' && inventoryOperation.ok && inventoryOperation.idempotent !== true) {

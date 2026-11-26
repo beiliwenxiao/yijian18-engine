@@ -446,7 +446,9 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     expect(rescueIntro.do[0]).toMatchObject({ action: 'startDialogue', params: { id: 'dialogue.s02.ritualIntro' } });
     const ritualDone = byId.get('trg_task.s02.rescue_event_ritualIntroDone');
     expect(ritualDone.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.ritualIntro' } });
-    expect(ritualDone.do.map(action => action.action)).toEqual(['state.transaction', 'spawnPlacements', 'showTip']);
+    // 交托步骤序：学习事实 → 张角补给（粮草 1000 + 饷钱 1000）→ 粥棚生成 → 开放提示
+    expect(ritualDone.do.map(action => action.action)).toEqual(['state.transaction', 'state.transaction', 'spawnPlacements', 'showTip']);
+    expect(ritualDone.do[1].params).toEqual({ definitionId: 'story.s02.supply.granted' });
     const accusationDone = byId.get('trg_task.s02.rescue_event_accusationDone');
     expect(accusationDone.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.accusation' } });
     expect(accusationDone.do[0].params).toEqual({ definitionId: 'story.s02.accused' });

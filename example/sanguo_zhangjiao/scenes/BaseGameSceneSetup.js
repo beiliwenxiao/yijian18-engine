@@ -587,6 +587,8 @@ export class BaseGameSceneSetup extends Scene {
             || this.gameLoader?.definitionRepository?.get('equipment', id));
           return inventory?.exportRuntimeStates?.() || inventory?.exportItems?.() || [];
         })(),
+        // 战略物资账本（粮草/饷银等不占槽位的数值资源；普通对象，旧档无此段自然跳过）
+        ledger: inventory?.exportLedger?.() || null,
         equipment: (() => {
           equipment?.setDefinitionResolver?.(id => this.gameLoader?.definitionRepository?.get('items', id)
             || this.gameLoader?.definitionRepository?.get('equipment', id));
@@ -813,6 +815,10 @@ export class BaseGameSceneSetup extends Scene {
       inventory.setDefinitionResolver?.(id => this.gameLoader?.definitionRepository?.get('items', id)
         || this.gameLoader?.definitionRepository?.get('equipment', id));
       inventory.loadItems(savedPlayer.inventory);
+      // 战略物资账本（粮草/饷银等不占槽位的数值资源）；旧档无 ledger 段自然跳过
+      if (savedPlayer.ledger && typeof inventory.loadLedger === 'function') {
+        inventory.loadLedger(savedPlayer.ledger);
+      }
     }
 
     this.tutorialSystem?.loadProgress?.(data.tutorial);

@@ -834,8 +834,8 @@
                         "params": {
                           "operation": "army.camp",
                           "scenarioId": "scenario.command.army.camp",
-                          "x": 560,
-                          "y": 400
+                          "x": 624,
+                          "y": 404
                         },
                         "stepId": "uprising-restore-camp-joined"
                       }
@@ -861,8 +861,8 @@
                         "params": {
                           "operation": "army.camp",
                           "scenarioId": "scenario.command.army.camp",
-                          "x": 560,
-                          "y": 400
+                          "x": 624,
+                          "y": 404
                         },
                         "stepId": "uprising-restore-camp-independent"
                       }
@@ -3207,8 +3207,8 @@
                 "params": {
                   "operation": "army.camp",
                   "scenarioId": "scenario.command.army.camp",
-                  "x": 560,
-                  "y": 400
+                  "x": 624,
+                  "y": 404
                 },
                 "stepId": "camp-banner-issue"
               },
