@@ -537,8 +537,10 @@ function registerGameLoaderActions(triggerSystem) {
   });
   registered.push('s01Survival');
   // B4：玩家声望唯一写入口（旧键 blackboard.faction.reputation.* 只读兼容，不再直写）
+  // this 为场景投影代理：声望系统由装配器挂在场景上（scene.reputationSystem），代理下
+  // this.scene 恒为 undefined，须直接读 this.reputationSystem。
   triggerSystem.registerAction('reputation.adjust', (params = {}) => {
-    const system = this.context?.services?.reputation || this.scene?.reputationSystem || null;
+    const system = this.context?.services?.reputation || this.reputationSystem || null;
     if (!system?.adjust) {
       return { ok: false, code: 'reputationUnavailable', error: { message: 'ReputationSystem is not configured' } };
     }

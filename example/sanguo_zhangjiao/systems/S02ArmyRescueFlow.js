@@ -175,15 +175,16 @@ export class S02ArmyRescueCoordinator {
 
   /** 即刻启程：营门交互直接跳过经营（0 日），写 N5 急报事实。 */
   departNow() {
-    const story = this._storyFact('s02CampHandover');
-    if (story == null && this._storyFact('s02CampHandover') !== 'joined' && this._storyFact('s02CampHandover') !== 'independent') {
+    const handover = this._storyFact('s02CampHandover');
+    if (handover !== 'joined' && handover !== 'independent') {
       return { ok: false, code: 'campNotHandedOver' };
     }
     if (this._storyFact('s02StewardshipReady') === true) return { ok: true, idempotent: true };
     const transform = this.scene.playerEntity?.getComponent?.('transform');
     if (!transform) return { ok: false, code: 'playerUnavailable' };
     const offset = this.scene._worldLoadResult?.worldIndex?.getOffset?.(this.scene.currentSceneId) || { x: 0, y: 0 };
-    const gate = { x: 640 + (offset.x || 0), y: 236 + (offset.y || 0) };
+    // 营门 = 营地建筑 S02-camp-gate（场景局部坐标，南墙门洞），与场景交互绑定同位
+    const gate = { x: 600 + (offset.x || 0), y: 528 + (offset.y || 0) };
     const dx = Number(transform.position?.x) - gate.x;
     const dy = Number(transform.position?.y) - gate.y;
     if (dx * dx + dy * dy > 130 * 130) return { ok: false, code: 'notNearGate' };
@@ -460,6 +461,23 @@ export class S02ArmyRescueCoordinator {
   _possession = null;
 
   /**
+   * 剧情军团定向补注册（幂等）：syncUnits 只登记玩家军（owner!=='player' 的编制被跳过），
+   * 张角麾下编制（荒村黄巾八十 army.s02.yellow80）要随军扎营/围剿时按 armyId 定向登记，
+   * 与 marchArmy 对信众队的处理同源。spawn 全程同步，实体已在 entityStore 即可调用。
+   */
+  _registerStoryArmy(armyId) {
+    const system = this.scene.armyCommandFlow?.system;
+    if (!system?.registerUnit || !armyId) return 0;
+    let registered = 0;
+    for (const entity of this.scene.entityStore?.all || []) {
+      const member = entity?.getComponent?.('squadMember');
+      if (member?.armyId !== armyId) continue;
+      if (system.registerUnit(entity, member)) registered += 1;
+    }
+    return registered;
+  }
+
+  /**
    * 军团扎营（army.camp）：全军切原地防守 → 环绕营地倒计时施工 →
    * 完成后 fire armyCampLaid 剧情事件（装饰生成/事实提交/围剿预警由触发器数据接管）。
    * @param {{x?: number, y?: number}} [params] - 营地坐标（场景局部，缺省玩家脚下）
@@ -469,6 +487,9 @@ export class S02ArmyRescueCoordinator {
     const system = scene.armyCommandFlow?.system;
     if (!system?.startConstruction) return { ok: false, code: 'armyCommandUnavailable' };
     if (this._campActive) return { ok: true, idempotent: true };
+    // 扎营 = 全军施工：加入线招募的荒村黄巾八十归属张角，不在玩家军登记范围内——
+    // 不补登记则施工单位只剩起事战后的信众残部（通常已全灭）→ noUnits，扎营永不落成
+    this._registerStoryArmy('army.s02.yellow80');
     const units = [...system.units.values()]
       .map(unit => unit.entity)
       .filter(entity => entity && entity.isDead !== true && entity.isDying !== true);

@@ -1807,6 +1807,7 @@
       "aiType": "aggressive",
       "attackRange": 40,
       "experience": 10,
+      "faction": "friendly",
       "id": "enemy.s02_villager",
       "imageId": "s09.character.woundedSoldier",
       "level": 1,

@@ -1472,13 +1472,6 @@
         "type": "action"
       },
       {
-        "id": "summonsUrgent",
-        "objectiveType": "commit.fact",
-        "target": "story.s02.stewardship.ready",
-        "title": "应召南下（或即刻启程）",
-        "type": "objective"
-      },
-      {
         "id": "travelToS09",
         "objectiveType": "commit.fact",
         "target": "story.s02.travel",
@@ -1488,7 +1481,9 @@
       {
         "cooldown": 1,
         "eventMatcher": {
-          "params": {},
+          "params": {
+            "target": "S02-zone-s09-exit"
+          },
           "type": "interact"
         },
         "id": "travelInteract",

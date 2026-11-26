@@ -36,6 +36,9 @@ export function isHostileTarget(entity, candidate) {
   if (candidate?.plotDowned) return false;
   // 友方阵营守卫（faction friendly）：对任何施法者/攻击者都非敌对。
   if (candidate?.faction === 'friendly') return false;
+  // 休眠单位（placement aiActive:false / deactivateAI，待剧情激活）：激活前不构成任何人的
+  // 敌对目标——否则友方 AI 会在剧情开战前就近攻击到场待命的敌人（如 S02 问罪现场的县兵）。
+  if (candidate?.aiActive === false) return false;
   if (hasTag(entity, 'battleParticipant')) {
     const candidateParticipates = hasTag(candidate, 'battleParticipant')
       || hasTag(candidate, 'battleIntervenor');

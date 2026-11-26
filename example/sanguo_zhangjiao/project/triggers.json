@@ -3022,6 +3022,13 @@
                 "stepId": "recruit-yellow-fact"
               },
               {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.recruit.done"
+                },
+                "stepId": "recruit-done-fact"
+              },
+              {
                 "action": "scenario.command",
                 "params": {
                   "operation": "s02.recruit.yellow",
@@ -3107,6 +3114,13 @@
                   "definitionId": "story.s02.recruit.guard"
                 },
                 "stepId": "recruit-guard-fact"
+              },
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.recruit.done"
+                },
+                "stepId": "recruit-done-fact"
               },
               {
                 "action": "scenario.command",

@@ -112,12 +112,19 @@ export class S02BattleFlow {
     return { ok: true };
   }
 
+  /** 加入线：荒村黄巾八十归属张角（非玩家军，syncUnits 不登记）——围剿前定向补登记（幂等，覆盖读档恢复）。 */
+  _registerYellowArmy() {
+    if (this._story().s02AllegianceJoined !== true) return;
+    this.scene.s02ArmyRescueCoordinator?._registerStoryArmy?.('army.s02.yellow80');
+  }
+
   /**
    * 围剿开战：初始化兵力池，激活场上先头 100，按分支增援我方。
    * @param {{branch?: 'joined'|'independent', assist?: boolean}} params
    */
   startRaid({ branch = 'joined', assist = true } = {}) {
     if (this.raid?.active) return { ok: true, idempotent: true };
+    this._registerYellowArmy();
     this.raid = {
       active: true,
       branch,
@@ -152,6 +159,7 @@ export class S02BattleFlow {
 
   /** 读档恢复：不重置兵力池，只重新激活场上单位。 */
   resumeRaid() {
+    this._registerYellowArmy();
     if (!this.raid) {
       const story = this._story();
       if (story.s02RaidFight !== true) return { ok: true, notApplicable: true };

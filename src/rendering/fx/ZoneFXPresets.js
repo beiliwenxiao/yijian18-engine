@@ -269,6 +269,7 @@ function _stampFoamEdge(ctx, shape, p, time, helpers) {
   const cycle = images.length;
   const foamPath = helpers.foamPath?.(shape, 8);
   if (!foamPath) return 0;
+  const { samples, total, step } = foamPath;
   const naturalH = images[0].naturalHeight || images[0].height || 48;
   const naturalW = images[0].naturalWidth || images[0].width || 96;
   // 条高 = 泡沫大小（贴图尺寸，foamSize）；离岸偏移范围 = 泡沫范围（foamWidth）
@@ -277,22 +278,21 @@ function _stampFoamEdge(ctx, shape, p, time, helpers) {
   const stripW = stripH * (naturalW / naturalH);
   // 间距由岸边泡沫密度驱动：0→1.5×条宽（稀疏）、100→0.5×条宽（稠密）
   // 沿岸位置表：条宽 + 随机间隔累积——均匀间隔太机械不真实（2026-11-26 用户
-  // 裁定"每一段间隔随机 10-100 像素"）；随机范围按密度缩放（0→10~145 疏、
-  // 100→10~55 稠，默认 60 → 10~91≈10-100）；固定 seed 一次生成跨帧稳定
+  // 裁定"间隔随机改为 5-30 像素"，原 10-100 太大）；随机间隔固定 5~30px，
+  // 条宽基础间距由密度驱动（见上）；固定 seed 一次生成跨帧稳定
   const gapRand = _seededRandom(0x6f0a77e5);
-  const gapSpan = Math.max(20, 90 * (1.5 - shoreQty / 100));
+  const baseScale = 1.5 - shoreQty / 100;
   const positions = [];
   let acc = 0;
   while (acc < total && positions.length < 300) {
     positions.push(acc);
-    acc += stripW * 0.9 + 10 + gapRand() * gapSpan;
+    acc += stripW * baseScale + 5 + gapRand() * 25;
   }
   const stampCount = positions.length;
   // 无泡沫侧（多选）：勾选侧的岸线段不显示泡沫——按 stamp 外法向（指向岸上）
   // 的主轴判定侧别，S 形河道自然分段
   const skipSides = String(p.foamSkipSides ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const hasSkip = skipSides.length > 0;
-const { samples, total, step } = foamPath;
   // 多边形绕向（shoelace 有向面积）：决定切向左侧法向 N=(-sin,cos) 指向内部还是
   // 外部——绕向对整条周界一致（凹凸多边形都正确），替代不可靠的质心逐点判断
   let signedArea = 0;
@@ -326,11 +326,13 @@ const { samples, total, step } = foamPath;
     const h1 = Math.sin(k * 12.9898) * 43758.5453;
     const frac = h1 - Math.floor(h1);
     const sizeScale = 0.55 + frac * 0.5;
-    // 内向偏移全程为正且 ≥ 条半高（0.6~1.1 × 泡沫宽 vs 半高 ≤0.52×宽）——
-    // 泡沫带整体落在河道内、外缘贴近岸线。旧版 (frac-0.12)×0.9 允许负偏移，
-    // 条中心骑在岸线上、外半伸出水面被 clip 裁掉——观感"泡沫骑在边界上"
-    // （2026-11-26 用户裁定：岸边泡沫应该出现在河道内）
-    const offN = (0.6 + frac * 0.5) * p.foamWidth;
+    const sw = stripW * sizeScale;
+    const sh = stripH * sizeScale;
+    // 内向偏移 = 泡沫范围（foamWidth）驱动，但不得低于**条尺寸安全下限**——
+    // 低于下限时条的外半伸到岸线外被 clip 裁出整齐直边（"中断的边缘"，
+    // 2026-11-26 用户反馈：foamWidth=8 + foamSize=52 时旧公式偏移仅 5~9px，
+    // 远小于条半高 14~27px，条大半越岸被裁）。下限保证外缘距岸线 ≥ 0.1×条高+8
+    const offN = Math.max((0.6 + frac * 0.5) * p.foamWidth, sh * 0.6 + 8);
     // 同一朵浪花的循环：槽位错相（×5：相邻槽错 5 帧，gcd(5, 12)=1 → 12 帧
     // 全相位覆盖）+ **帧间交叉淡化**（整帧替换的形态突变即跳动——相位帧连续
     // 混合后动画线性平滑）
@@ -374,8 +376,6 @@ const { samples, total, step } = foamPath;
         : null;
       if (side && skipSides.includes(side)) continue;
     }
-    const sw = stripW * sizeScale;
-    const sh = stripH * sizeScale;
     ctx.save();
     ctx.translate(px + nxRaw * innerSign * offN, py + nyRaw * innerSign * offN);
     ctx.rotate(pa);
@@ -1450,13 +1450,6 @@ export const ZoneFXPresets = {
     const preset = _presets.get(id);
     for (const field of preset.schema) {
       const v = merged[field.key];
-      if (field.type === 'densityRow') {
-      const parts = String(raw ?? '0,0').split(',');
-      const on = parts[0]?.trim() === '1' ? '1' : '0';
-      let q = Number.parseFloat(parts[1]);
-      if (!Number.isFinite(q)) q = 0;
-      return `${on},${Math.max(0, Math.min(100, Math.round(q)))}`;
-    }
     if (field.type === 'number') {
         let n = typeof v === 'number' ? v : parseFloat(v);
         if (!Number.isFinite(n)) n = field.default;

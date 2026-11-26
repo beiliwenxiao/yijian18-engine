@@ -595,6 +595,16 @@
           "y": 400
         },
         {
+          "height": 70,
+          "id": "S02-zone-camp-depart",
+          "name": "营门·即刻启程区",
+          "regionId": "S02-camp-depart",
+          "type": "region",
+          "width": 110,
+          "x": 600,
+          "y": 552
+        },
+        {
           "height": 140,
           "id": "S02-zone-camp-forge",
           "name": "军营铁匠铺区",
@@ -671,27 +681,6 @@
           "type": "ref",
           "x": 500,
           "y": 300
-        },
-        {
-          "group": "S02-scavenger-elites",
-          "id": "S02-scavenger-chief",
-          "kind": "enemy",
-          "overrides": {
-            "aiActive": true
-          },
-          "ref": "enemy.s02_scavenger_chief",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RevoltConfirmed"
-          },
-          "tags": [
-            "scavenger",
-            "boss"
-          ],
-          "type": "ref",
-          "x": 1080,
-          "y": 500
         },
         {
           "group": "S02-initial",
@@ -1813,7 +1802,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltFight"
+            "path": "s02AccusationReady"
           },
           "tags": [
             "story",
@@ -1835,7 +1824,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltFight"
+            "path": "s02AccusationReady"
           },
           "tags": [
             "story",
@@ -1939,23 +1928,49 @@
           "radius": 110,
           "target": "S02-zone-s09-exit",
           "targetMode": "id",
-          "triggerId": "trg_task.s02.summons_event_travelToS09",
+          "triggerId": "trg_task.s02.summons_event_travelInteract",
           "type": "trigger",
           "width": 120,
           "x": 1150,
           "y": 300
         },
         {
+          "activeWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02AllegianceIndependent"
+          },
           "event": "interact",
           "height": 150,
           "id": "S02-binding-recruit",
-          "name": "招众旗：布道招募信众",
+          "name": "招众旗：招募亲卫（不加入线）",
           "pointerRadius": 60,
-          "prompt": "{interact}聆听布道，招募信众",
+          "prompt": "{interact}布道招募：招募亲卫",
           "radius": 110,
           "target": "S02-zone-recruit",
           "targetMode": "id",
           "triggerId": "trg_s02_recruit_guard",
+          "type": "trigger",
+          "width": 180,
+          "x": 793.1410316440305,
+          "y": 320.4416047796031
+        },
+        {
+          "activeWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02AllegianceJoined"
+          },
+          "event": "interact",
+          "height": 150,
+          "id": "S02-binding-recruit-yellow",
+          "name": "招众旗：再招八十名黄巾（加入线）",
+          "pointerRadius": 60,
+          "prompt": "{interact}布道招募：再招八十名黄巾",
+          "radius": 110,
+          "target": "S02-zone-recruit",
+          "targetMode": "id",
+          "triggerId": "trg_s02_recruit_yellow",
           "type": "trigger",
           "width": 180,
           "x": 793.1410316440305,
@@ -2120,6 +2135,40 @@
           "width": 120,
           "x": 560,
           "y": 400
+        },
+        {
+          "activeWhen": {
+            "all": [
+              {
+                "in": [
+                  "joined",
+                  "independent"
+                ],
+                "blackboardKey": "storyState",
+                "path": "s02CampHandover"
+              },
+              {
+                "not": {
+                  "blackboardKey": "storyState",
+                  "equals": true,
+                  "path": "s02StewardshipReady"
+                }
+              }
+            ]
+          },
+          "event": "interact",
+          "id": "S02-binding-camp-depart",
+          "name": "营门：即刻启程南下（跳过留守经营）",
+          "pointerRadius": 60,
+          "prompt": "{interact}即刻启程南下（跳过留守经营）",
+          "radius": 90,
+          "target": "S02-zone-camp-depart",
+          "targetMode": "id",
+          "triggerId": "trg_s02_depart_now",
+          "type": "trigger",
+          "width": 110,
+          "x": 600,
+          "y": 552
         }
       ],
       "visible": true

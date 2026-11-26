@@ -408,9 +408,11 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
       .toEqual(['zhangjiaoChoice.save', 'zhangjiaoChoice.ignore', 'awakeningDone']);
     expect(rescueGraph.nodes.filter(node => node.type === 'objective').map(node => node.id))
       .toEqual(['servePorridge', 'coinSword', 'accusationReady', 'revoltVictory']);
+    // summonsUrgent 已移除：它与上一步 stewardship 目标等同一个事件
+    //（story.s02.stewardship.ready），objective 只认激活后到来的事件，事实已在上一步落账 → 死目标
     expect(summonsGraph.nodes.filter(node => node.type === 'objective').map(node => node.id)).toEqual([
       'allegianceChoice.joined', 'allegianceChoice.independent', 'recruit',
-      'prepare', 'camp', 'raidVictory', 'aftermath', 'stewardship', 'summonsUrgent', 'travelToS09'
+      'prepare', 'camp', 'raidVictory', 'aftermath', 'stewardship', 'travelToS09'
     ]);
     const matcherOf = (graph, id) => graph.nodes.find(node => node.id === id).eventMatcher;
     expect(matcherOf(rescueGraph, 'servePorridge')).toEqual({
@@ -425,11 +427,13 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     expect(matcherOf(summonsGraph, 'recruit')).toEqual({
       type: 'state.transaction', payload: { definitionId: 'story.s02.recruit.done' }
     });
+    // 围剿出路统一：斩将击退 / 主角力竭落败都以 story.s02.raid.resolved 推进（不再只认 repeled）
     expect(matcherOf(summonsGraph, 'raidVictory')).toEqual({
-      type: 'state.transaction', payload: { definitionId: 'story.s02.raid.repeled' }
+      type: 'state.transaction', payload: { definitionId: 'story.s02.raid.resolved' }
     });
+    // 战后交代改为落账事实：胜版 / 败版交代对话各自提交 story.s02.debrief.done，同一目标两条出路都能过
     expect(matcherOf(summonsGraph, 'aftermath')).toEqual({
-      type: 'dialogueEnd', payload: { id: 'dialogue.s02.debrief' }
+      type: 'state.transaction', payload: { definitionId: 'story.s02.debrief.done' }
     });
   });
 
@@ -524,8 +528,10 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     //   ± 0：choice 后公共步骤修复——task.s02.verdict 的 awakening 对话从开场段（task.started，
     //     与 prologue 并行触发、相互顶掉）改挂 dialogueEnd(prologue) 触发器：
     //     verdict_intro 触发器消失 -1，choiceDialogues 触发器新增 +1 = 82 不变
+    //   -1：S02 围剿失败出路统一——raidVictory 后置动作链（summons_after_raidVictory）与
+    //     event_raidDefeat 并入单条 event_raidDefeatEvent（胜/败同走 resolved 出口）= 81
     const triggers = compileQuestProject(project).triggers;
-    expect(triggers.length).toBe(82);
+    expect(triggers.length).toBe(81);
     expect(triggers.slice(0, 7).map(trigger => trigger.id)).toEqual([
       'trg_task.s01.survival_intro',
       'trg_task.s01.survival_after_lightCampfire',

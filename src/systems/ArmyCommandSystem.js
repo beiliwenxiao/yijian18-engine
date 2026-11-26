@@ -1374,6 +1374,9 @@ export class ArmyCommandSystem {
     let bestDist = Infinity;
     for (const enemy of this.enemies) {
       if (!enemy || enemy.isDead || enemy.isDying) continue;
+      // 休眠单位（aiActive=false，待剧情激活）与 AI 索敌（FactionRules.isHostileTarget）同口径：
+      // 姿态机不得在开战前把到场待命的休眠敌人当目标（如 S02 问罪现场的信众 vs 县兵）
+      if (enemy.aiActive === false) continue;
       if (enemy.faction === 'ally' || enemy.faction === 'friendly') continue;
       const transform = enemy.getComponent?.('transform');
       if (!transform) continue;
