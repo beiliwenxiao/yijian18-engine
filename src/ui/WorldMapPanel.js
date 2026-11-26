@@ -12,6 +12,7 @@
 
 import { UIElement } from './UIElement.js';
 import { WorldCommandRing } from './WorldCommandRing.js';
+import { SUPPLY_LANE_LABELS } from '../systems/ArmyProject.js';
 import {
   computeWorldMapDisplayMetrics,
   WORLD_MAP_DISPLAY_CELL_HEIGHT,
@@ -80,6 +81,11 @@ const NODE_KIND_GLYPHS = Object.freeze({
   camp: '营'
 });
 
+/** 军团详情浮层尺寸与摘要缓存 TTL（getArmySummary 逐帧惰性拉取防重算）。 */
+const OVERLAY_WIDTH = 320;
+const OVERLAY_HEIGHT = 256;
+const ARMY_SUMMARY_TTL_MS = 250;
+
 const terrainColor = terrain => TERRAIN_COLORS[terrain] || null;
 
 /**
@@ -106,6 +112,8 @@ export class WorldMapPanel extends UIElement {
       getCityStates: null,
       getProject: null,
       getArmyStates: null,
+      // 军团摘要（名称/主将/构成/粮道/存粮/姿态）：宿主按 ArmyProject 组装，面板保持哑渲染
+      getArmySummary: null,
       getWorldLogic: null,
       getRoutePreview: null,
       getOrderDefinitions: null,
@@ -153,6 +161,13 @@ export class WorldMapPanel extends UIElement {
     this._selected = null;
     /** 待选目标的指令（move/attack 需要第二次点选目标；不落任何通行判定） */
     this._pendingOrder = null;
+    /** 军团详情浮层（点军团旗打开；内部绘制，非场景模态） */
+    this._overlay = null;
+    /** 每帧记录的浮层按钮命中矩形（绝对坐标） */
+    this._overlayRects = [];
+    /** 军团摘要缓存（getArmySummary 逐帧惰性拉取，250ms TTL 防每帧重算） */
+    this._summaryCache = null;
+    this._summaryCacheAt = 0;
     this.onSelect = null;
     this.onCommand = null;
     /** 建筑 NPC 点选回调（已解锁才打开对话；未解锁只给提示） */
@@ -202,6 +217,7 @@ export class WorldMapPanel extends UIElement {
     this._ring.close();
     this._selected = null;
     this._pendingOrder = null;
+    this._overlay = null;
     this._zoom = 1;
     this._refreshCities();
     this._refreshLogicNodes();
@@ -369,28 +385,33 @@ export class WorldMapPanel extends UIElement {
       // 重新按下：停住惯性，并从当前位置重新取拖拽基准。
       this._stopInertia();
       this._dragSamples = [{ t: now, x: this._scrollX, y: this._scrollY }];
-      // 按下先记候选：按钮/指令环/标记都在松开且未拖动时才真正触发。
-      const button = this._buttonAt(mouse.x, mouse.y);
-      if (button) {
-        this._press = this._beginPress('button', button, mouse);
+      // 按下先记候选：浮层/按钮/指令环/标记都在松开且未拖动时才真正触发。
+      const overlayHit = this._overlayHitAt(mouse.x, mouse.y);
+      if (overlayHit) {
+        this._press = this._beginPress('overlay', overlayHit, mouse);
       } else {
-        const ringHit = this._ring.hitTest(mouse.x, mouse.y);
-        if (ringHit) {
-          this._press = this._beginPress('ring', ringHit, mouse);
+        const button = this._buttonAt(mouse.x, mouse.y);
+        if (button) {
+          this._press = this._beginPress('button', button, mouse);
         } else {
-          const marker = this._markerAt(mouse.x, mouse.y);
-          if (marker) {
-            this._press = this._beginPress('marker', marker, mouse);
+          const ringHit = this._ring.hitTest(mouse.x, mouse.y);
+          if (ringHit) {
+            this._press = this._beginPress('ring', ringHit, mouse);
           } else {
-            this._press = null;
-            this._drag = {
-              active: true,
-              moved: false,
-              startX: mouse.x,
-              startY: mouse.y,
-              scrollX: this._scrollX,
-              scrollY: this._scrollY
-            };
+            const marker = this._markerAt(mouse.x, mouse.y);
+            if (marker) {
+              this._press = this._beginPress('marker', marker, mouse);
+            } else {
+              this._press = null;
+              this._drag = {
+                active: true,
+                moved: false,
+                startX: mouse.x,
+                startY: mouse.y,
+                scrollX: this._scrollX,
+                scrollY: this._scrollY
+              };
+            }
           }
         }
       }
@@ -570,6 +591,10 @@ export class WorldMapPanel extends UIElement {
       this._applyButton(press.payload);
       return;
     }
+    if (press.kind === 'overlay') {
+      this._handleOverlayHit(press.payload);
+      return;
+    }
     if (press.kind === 'ring') {
       this._handleRingHit(press.payload);
       return;
@@ -594,12 +619,17 @@ export class WorldMapPanel extends UIElement {
     }
   }
 
-  /** UIClickHandler 兜底：可见即消费点击，并处理按钮/指令环/标记。 */
+  /** UIClickHandler 兜底：可见即消费点击，并处理按钮/浮层/指令环/标记。 */
   handleMouseClick(x, y) {
     if (!this.visible) return false;
     if (this._encounterRects.length > 0) {
       const hit = this._encounterAt(x, y);
       if (hit?.enabled) this._handleEncounterHit(hit.choice);
+      return true;
+    }
+    const overlayHit = this._overlayHitAt(x, y);
+    if (overlayHit) {
+      this._handleOverlayHit(overlayHit);
       return true;
     }
     const button = this._buttonAt(x, y);
@@ -614,6 +644,7 @@ export class WorldMapPanel extends UIElement {
           this._ring.close();
           this._selected = null;
           this._pendingOrder = null;
+          this._overlay = null;
         }
       }
     }
@@ -651,6 +682,8 @@ export class WorldMapPanel extends UIElement {
     this._renderMap(ctx);
     this._renderLegend(ctx, panel);
     this._renderCommandRing(ctx);
+    // 军团详情浮层（点军团旗打开）盖在指令环之上
+    this._renderArmyOverlay(ctx);
     this._renderEncounter(ctx, panel);
 
     ctx.restore();
@@ -822,6 +855,8 @@ export class WorldMapPanel extends UIElement {
       const x = Number(state?.position?.x);
       const y = Number(state?.position?.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
+      const morale = Number(state.morale);
       this._armies.push({
         id: String(state.id || state.armyId || ''),
         kind: 'army',
@@ -830,7 +865,13 @@ export class WorldMapPanel extends UIElement {
         x,
         y,
         route: state.route || null,
-        order: state.order || null
+        order: state.order || null,
+        commanderHeroId: state.commanderHeroId != null ? String(state.commanderHeroId) : null,
+        morale: Number.isFinite(morale) ? morale : null,
+        aliveCount: Array.isArray(roster.unitIds)
+          ? roster.unitIds.length
+          : Math.max(0, Math.floor(Number(roster.count) || 0)),
+        deadCount: Array.isArray(roster.dead) ? roster.dead.length : 0
       });
     }
   }
@@ -887,6 +928,7 @@ export class WorldMapPanel extends UIElement {
     if (marker?.kind === 'npc') {
       this._ring.close();
       this._selected = null;
+      this._overlay = null;
       this.onNpcSelect?.(marker);
       return;
     }
@@ -902,10 +944,16 @@ export class WorldMapPanel extends UIElement {
       });
       return;
     }
+    // 军团旗：打开大地图内详情浮层（下达指令经浮层按钮转指令环）。
+    if (marker?.kind === 'army') {
+      this._openArmyOverlay(marker);
+      return;
+    }
     this._selectMarker(marker);
   }
 
   _selectMarker(marker) {
+    this._overlay = null;
     this._selected = marker;
     const screen = this._markerScreen(marker);
     this._ring.open({ x: screen.x, y: screen.y, markerId: marker.id, tabs: this._ringTabs() });
@@ -965,6 +1013,218 @@ export class WorldMapPanel extends UIElement {
     this._selected = null;
     this._previewDirty = true;
     this.onCommand?.(payload);
+  }
+
+  // ─── 军团详情浮层（大地图内绘制，非场景模态）────────────────
+
+  /** 军团摘要（getArmySummary 提供器，250ms TTL 防每帧重算；单次失败降级 null）。 */
+  _armySummaryFor(armyId) {
+    const provider = this._providers.getArmySummary;
+    if (typeof provider !== 'function' || !armyId) return null;
+    const now = this._now();
+    if (!this._summaryCache || now - this._summaryCacheAt > ARMY_SUMMARY_TTL_MS) {
+      this._summaryCache = new Map();
+      this._summaryCacheAt = now;
+    }
+    const key = String(armyId);
+    if (!this._summaryCache.has(key)) {
+      let summary = null;
+      try {
+        summary = provider(key) || null;
+      } catch {
+        summary = null;
+      }
+      this._summaryCache.set(key, summary);
+    }
+    return this._summaryCache.get(key);
+  }
+
+  _openArmyOverlay(marker) {
+    this._overlay = { armyId: String(marker?.id || '') };
+    this._ring.close();
+    this._selected = null;
+    this._pendingOrder = null;
+  }
+
+  /** 浮层固定落在视口左上角（小视口夹边）。 */
+  _overlayRect() {
+    const view = this._viewport;
+    return {
+      x: view.left + 12,
+      y: view.top + 12,
+      w: Math.min(OVERLAY_WIDTH, Math.max(180, view.width - 24)),
+      h: Math.min(OVERLAY_HEIGHT, Math.max(140, view.height - 24))
+    };
+  }
+
+  /** 浮层命中：返回按钮类型或 'body'（体区点击消费不穿透）；不在浮层内返回 null。 */
+  _overlayHitAt(x, y) {
+    const overlay = this._overlay;
+    if (!overlay) return null;
+    const rect = this._overlayRect();
+    if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) return null;
+    for (const button of this._overlayRects) {
+      if (x >= button.x && x <= button.x + button.w && y >= button.y && y <= button.y + button.h) {
+        return { type: button.type };
+      }
+    }
+    return { type: 'body' };
+  }
+
+  _handleOverlayHit(hit) {
+    if (hit?.type === 'order') {
+      const marker = this._armies.find(entry => entry.id === this._overlay?.armyId) || null;
+      this._overlay = null;
+      if (marker) this._selectMarker(marker);
+      return;
+    }
+    if (hit?.type === 'close') this._overlay = null;
+    // body：吞掉点击，不穿透到地图标记
+  }
+
+  /** 军团指令描述：类型名 + 目的地节点名 + 行军剩余段。 */
+  _armyOrderText(army) {
+    const order = army?.order;
+    if (!order) return '待命';
+    const definitions = this._providers.getOrderDefinitions?.();
+    const definition = Array.isArray(definitions)
+      ? definitions.find(entry => entry && String(entry.key) === String(order.type))
+      : null;
+    const label = definition?.label ? String(definition.label) : String(order.type || '指令');
+    let text = label;
+    const destination = this._orderDestinationName(order);
+    if (destination) text += ` → ${destination}`;
+    const isMarch = String(order.type) === 'move' || String(order.type) === 'attack'
+      || String(definition?.executor || '') === 'march';
+    if (order.pendingEncounter) text += ' · 遭遇待决';
+    else if (order.state === 'executing' && isMarch) {
+      const route = army.route;
+      const remaining = route && Array.isArray(route.nodeIds) && Number.isFinite(Number(route.index))
+        ? Math.max(0, route.nodeIds.length - Math.floor(Number(route.index)))
+        : null;
+      text += remaining != null && remaining > 0 ? ` · 余 ${remaining} 段` : ' · 行军中';
+    }
+    return text;
+  }
+
+  _orderDestinationName(order) {
+    const target = order?.target;
+    if (!target || typeof target !== 'object') return '';
+    if (target.nodeId != null) {
+      const node = this._logicNodes.find(entry => entry.id === String(target.nodeId));
+      return node?.name || String(target.nodeId);
+    }
+    if (Number.isFinite(Number(target.x)) && Number.isFinite(Number(target.y))) return '坐标目标';
+    return '';
+  }
+
+  /** 军团详情浮层：主将/兵力构成/指令/粮道/姿态士气 + 下达指令入口。 */
+  _renderArmyOverlay(ctx) {
+    this._overlayRects = [];
+    const overlay = this._overlay;
+    if (!overlay) return;
+    const army = this._armies.find(entry => entry.id === overlay.armyId) || null;
+    if (!army) {
+      this._overlay = null;
+      return;
+    }
+    const summary = this._armySummaryFor(army.id);
+    const rect = this._overlayRect();
+    ctx.save();
+    ctx.fillStyle = 'rgba(24, 20, 15, 0.96)';
+    this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#8B7355';
+    ctx.lineWidth = 2;
+    this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+    ctx.stroke();
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f0d9a8';
+    ctx.font = 'bold 15px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillText(String(summary?.name || army.name || army.id), rect.x + 14, rect.y + 20, rect.w - 64);
+    // 关闭按钮（红底 ✕）
+    const closeRect = { x: rect.x + rect.w - 30, y: rect.y + 8, w: 22, h: 22 };
+    ctx.fillStyle = 'rgba(120, 40, 40, 0.85)';
+    this._roundRect(ctx, closeRect.x, closeRect.y, closeRect.w, closeRect.h, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(196, 154, 82, 0.8)';
+    ctx.lineWidth = 1;
+    this._roundRect(ctx, closeRect.x, closeRect.y, closeRect.w, closeRect.h, 4);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9e9';
+    ctx.font = 'bold 12px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('✕', closeRect.x + closeRect.w / 2, closeRect.y + closeRect.h / 2 + 1);
+    this._overlayRects.push({ type: 'close', x: closeRect.x, y: closeRect.y, w: closeRect.w, h: closeRect.h });
+    ctx.textAlign = 'left';
+
+    const rowLeft = rect.x + 14;
+    const rowWidth = rect.w - 28;
+    let cursorY = rect.y + 46;
+    const drawRow = (label, value, valueColor = '#d6dbe8') => {
+      ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(240, 217, 168, 0.85)';
+      ctx.fillText(label, rowLeft, cursorY);
+      const labelWidth = ctx.measureText(label).width;
+      ctx.fillStyle = valueColor;
+      ctx.fillText(String(value), rowLeft + labelWidth + 6, cursorY, Math.max(40, rowWidth - labelWidth - 6));
+      cursorY += 22;
+    };
+
+    drawRow('主将：', summary?.commanderText || '——');
+    const alive = Number(army.aliveCount) || 0;
+    const dead = Number(army.deadCount) || 0;
+    const capacity = Number(summary?.capacity);
+    const rosterText = Number.isFinite(capacity) && capacity > 0
+      ? `存活 ${alive} · 阵亡 ${dead} / 编制 ${capacity}`
+      : `存活 ${alive} · 阵亡 ${dead}`;
+    drawRow('兵力：', rosterText, alive > 0 ? '#d6dbe8' : '#e28b7c');
+    const units = Array.isArray(summary?.units) ? summary.units : [];
+    if (units.length > 0) {
+      drawRow('构成：', units.slice(0, 3).map(unit => `${unit.label} ×${unit.count}`).join(' · '));
+    }
+    drawRow('指令：', this._armyOrderText(army), '#8fd6a1');
+    // 粮道行（畅通/受威胁/被切断 + 存粮可支天数；账本未跟踪显示 ——）
+    const lane = summary?.supplyLane || null;
+    const supplyDays = summary?.supplyDays;
+    let laneText = '——';
+    if (lane?.status) {
+      laneText = SUPPLY_LANE_LABELS[lane.status] || String(lane.status);
+      if (lane.viaNodeName) laneText += `（经 ${lane.viaNodeName}）`;
+      const days = supplyDays != null ? Number(supplyDays) : null;
+      if (days != null && Number.isFinite(days)) laneText += ` · 存粮可支 ${Math.max(0, Math.round(days * 10) / 10)} 日`;
+      else if (days != null) laneText += ' · 存粮充足';
+    }
+    const laneColor = lane?.status === 'open' ? '#8fd6a1'
+      : (lane?.status === 'threatened' ? '#e8c766'
+        : (lane?.status === 'cut' ? '#e28b7c' : '#8b93a7'));
+    drawRow('粮道：', laneText, laneColor);
+    const morale = Number(army.morale);
+    drawRow('姿态：',
+      `${summary?.stanceLabel || '——'} · 士气 ${Number.isFinite(morale) ? Math.round(morale) : '—'}`,
+      Number.isFinite(morale) && morale <= 30 ? '#e28b7c' : '#d6dbe8');
+
+    // 下达指令按钮 → 收浮层并打开该军团指令环
+    const buttonW = 120;
+    const buttonH = 28;
+    const buttonX = rect.x + 14;
+    const buttonY = rect.y + rect.h - buttonH - 12;
+    ctx.fillStyle = 'rgba(70, 58, 40, 0.95)';
+    this._roundRect(ctx, buttonX, buttonY, buttonW, buttonH, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#a98a52';
+    ctx.lineWidth = 1.5;
+    this._roundRect(ctx, buttonX, buttonY, buttonW, buttonH, 6);
+    ctx.stroke();
+    ctx.fillStyle = '#f0d9a8';
+    ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('下达指令', buttonX + buttonW / 2, buttonY + buttonH / 2 + 1);
+    ctx.textAlign = 'left';
+    this._overlayRects.push({ type: 'order', x: buttonX, y: buttonY, w: buttonW, h: buttonH });
+    ctx.restore();
   }
 
   // ─── 内部：渲染 ─────────────────────────────────────────
@@ -1211,11 +1471,12 @@ export class WorldMapPanel extends UIElement {
     }
   }
 
-  /** 军团旗子（位置来自 armyStates，已由逻辑层权威维护）。 */
+  /** 军团旗子（位置来自 armyStates，已由逻辑层权威维护）+ 兵力数字 + 状态角标。 */
   _renderArmyFlags(ctx) {
     for (const army of this._armies) {
       const screen = this._markerScreen(army);
       if (!this._inViewport(screen.x, screen.y, 24)) continue;
+      const summary = this._armySummaryFor(army.id);
       const color = CITY_FACTION_COLORS[army.factionId] || CITY_DEFAULT_COLOR;
       const selected = this._selected?.id === army.id;
       ctx.strokeStyle = color;
@@ -1231,11 +1492,32 @@ export class WorldMapPanel extends UIElement {
       ctx.lineTo(screen.x, screen.y - 7);
       ctx.closePath();
       ctx.fill();
+      const alive = Number(army.aliveCount) || 0;
+      const flagName = String(summary?.name || army.name || army.id);
+      const flagText = alive > 0 ? `${flagName} ×${alive}` : flagName;
       ctx.fillStyle = selected ? '#fff4d8' : '#e8d5ab';
       ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(army.name || army.id, screen.x + 13, screen.y - 11);
+      ctx.fillText(flagText, screen.x + 13, screen.y - 11);
       ctx.textAlign = 'center';
+      // 状态角标：交战红环（待决遭遇）> 驻守绿点（无执行中指令）；行军沿用路线虚线
+      const engaging = army.order?.pendingEncounter != null;
+      const executing = army.order?.state === 'executing';
+      if (engaging) {
+        ctx.strokeStyle = '#e05040';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(screen.x, screen.y, 13, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (!executing && alive > 0) {
+        ctx.fillStyle = '#59d96b';
+        ctx.beginPath();
+        ctx.arc(screen.x - 9, screen.y + 6, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
       if (selected) {
         ctx.strokeStyle = '#ffe9b0';
         ctx.lineWidth = 1.5;

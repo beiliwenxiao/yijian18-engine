@@ -19,6 +19,14 @@ import { DialogueChoiceBox } from '../../ui/DialogueChoiceBox.js';
 import { CompanionListPanel } from '../../ui/CompanionListPanel.js';
 import { InputHints } from '../input/InputHints.js';
 import { sceneHasPlayerStronghold } from './PlayerStronghold.js';
+import {
+  ARMY_STANCE_LABELS,
+  aggregateArmyDefinition,
+  countArmyRoster,
+  evaluateSupplyLane,
+  querySupplyDays,
+  resolveCommanderText
+} from '../../systems/ArmyProject.js';
 
 /**
  * 内容库主角定义读取（与 DemoPlayerFactory.applyLibraryDefinition 同选择口径）：
@@ -56,6 +64,9 @@ export class ScenePanelLayout {
       armyBadge: null
     };
     this._onboardingComponentStates = new Map();
+    /** 大地图军团摘要缓存（getArmySummary 逐帧惰性拉取，250ms TTL 防每帧重扫实体） */
+    this._armySummaryCache = null;
+    this._armySummaryCacheAt = 0;
     /** debug 全显按钮沿状态（updatePanelHover 沿检测用） */
     this._debugButtonsForced = false;
     /** 最近一次渐进 UI 投影（debug 关闭沿时重放恢复教学语义） */
@@ -511,6 +522,8 @@ export class ScenePanelLayout {
       getProject: () => scene.gameLoader?.project || null,
       // 4A：逻辑路径层（唯一通行判定 + 派生投影）与军团状态
       getArmyStates: () => scene.armyOrderSystem?.listUnits?.() || [],
+      // 军团浮层摘要（ArmyProject 共享投影：名称/主将/构成/粮道/存粮/姿态）
+      getArmySummary: armyId => this._armyWorldSummary(scene, armyId),
       getWorldLogic: () => scene.worldRouteLayer?.logic || null,
       getRoutePreview: region => scene.worldRouteLayer?.buildPreview?.(region) || null,
       getOrderDefinitions: () => scene.armyOrderSystem?.orderDefinitions || null,
@@ -753,6 +766,49 @@ export class ScenePanelLayout {
         target
       }
     });
+  }
+
+  /**
+   * 大地图军团浮层摘要（ArmyProject 共享投影，250ms TTL 缓存）。
+   * 面板逐帧惰性拉取；此处聚合注册表/账本/路径层，保证场景详情面板与大地图同源。
+   */
+  _armyWorldSummary(scene, armyId) {
+    const now = Date.now();
+    if (!this._armySummaryCache) this._armySummaryCache = new Map();
+    if (now - this._armySummaryCacheAt > 250) {
+      this._armySummaryCache.clear();
+      this._armySummaryCacheAt = now;
+    }
+    const key = String(armyId || '');
+    if (this._armySummaryCache.has(key)) return this._armySummaryCache.get(key);
+    const summary = this._computeArmyWorldSummary(scene, key);
+    this._armySummaryCache.set(key, summary);
+    return summary;
+  }
+
+  _computeArmyWorldSummary(scene, armyId) {
+    const state = scene.armyOrderSystem?.getUnit?.(armyId) || null;
+    if (!state || state.kind !== 'army') return null;
+    const registries = scene.gameLoader?.registries || null;
+    const def = registries?.armies?.get?.(armyId) || null;
+    const composition = aggregateArmyDefinition(def, { enemies: registries?.enemies || null });
+    const rosterInfo = countArmyRoster(scene.entityStore, armyId);
+    const supplyLane = evaluateSupplyLane({
+      position: state.position,
+      factionId: state.factionId,
+      routeLayer: scene.worldRouteLayer || null,
+      armyStates: scene.armyOrderSystem?.listUnits?.() || []
+    });
+    const supply = querySupplyDays(scene.foodLedgerSystem, armyId);
+    return {
+      name: def?.name || state.name || armyId,
+      commanderText: resolveCommanderText(def, { heroes: registries?.heroes || null }),
+      capacity: composition.capacity > 0 ? composition.capacity : null,
+      units: composition.units,
+      stanceLabel: rosterInfo.stance ? (ARMY_STANCE_LABELS[rosterInfo.stance] || rosterInfo.stance) : null,
+      supplyLane,
+      supplyDays: supply ? supply.days : null
+    };
   }
 
   /** 返回只读使用的屏幕 HUD 像素矩形；矩形只在布局加载或 resize 时更新。 */

@@ -29,6 +29,8 @@
 import { S02RitualFlow, S02_COLUMN_ARMY_ID } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
 import { SceneStatusBadgesView } from '../../../src/ui/SceneStatusBadgesView.js';
+import { ArmyDetailPanel } from '../../../src/ui/ArmyDetailPanel.js';
+import { ARMY_STANCE_LABELS, projectArmyInfo } from '../../../src/systems/ArmyProject.js';
 
 import { resolveCompanionCapacity } from '../../../src/systems/CompanionSquadSystem.js';
 
@@ -40,6 +42,8 @@ const S02_WOUND_TIERS = {
   severe: { maxHpMul: 0.75, speedMul: 0.85, label: '重伤在身' },
   light: { maxHpMul: 0.9, speedMul: 1, label: '伤势减轻' }
 };
+
+/** 姿态显示名已收敛到 ArmyProject（大地图浮层与场景详情面板共用同一口径）。 */
 
 export class S02ArmyRescueCoordinator {
   constructor(scene) {
@@ -55,18 +59,38 @@ export class S02ArmyRescueCoordinator {
     // v3 任务链：符水/铜钱剑交互与两场战斗（⑨ 起事 / 围剿）子系统
     this.ritual = new S02RitualFlow(scene);
     this.battle = new S02BattleFlow(scene);
+    // 亲卫队面板军团摘要行懒接线标志（面板晚于本协调器创建，update 首帧补挂）
+    this._armyHudWired = false;
     // 小地图侧 HUD：资源读数（粮草/饷钱）+ 军团徽章（张角信众队 ×N）
     this._installStatusBadges();
   }
 
   /**
-   * 资源读数 + 军团徽章（框架级 SceneStatusBadgesView，矩形由 ScenePanelLayout 提供）。
-   * 协调器为全场景共享实例——providers 内按 currentSceneId 门控，其他场景整块不渲染。
+   * 资源读数 + 军团徽章（框架级 SceneStatusBadgesView，矩形由 ScenePanelLayout 提供）+
+   * 军团详情面板（模态，徽章点击打开）。协调器为全场景共享实例——providers 内按
+   * currentSceneId 门控，其他场景整块不渲染。
    */
   _installStatusBadges() {
     const scene = this.scene;
     if (scene.context?.ui?.statusBadges) return;
+    // 军团详情面板（模态，背包同级）：只读投影 + 姿态切换，入口克制（仅主动点击打开）
+    const armyPanel = new ArmyDetailPanel({
+      getArmyInfo: () => {
+        if (scene.currentSceneId !== 'S02') return null;
+        return this._projectArmyInfo(S02_COLUMN_ARMY_ID);
+      },
+      onStanceSelect: key => this._setArmyStance(S02_COLUMN_ARMY_ID, key)
+    });
+    armyPanel.x = Math.max(320, scene.logicalWidth - 384);
+    armyPanel.y = 172;
+    Object.assign(scene.context.ui, { armyDetail: armyPanel });
+    scene.uiClickHandler?.registerElement?.(armyPanel);
+    scene.resourceScope?.track(() => {
+      scene.uiClickHandler?.unregisterElement?.(armyPanel);
+      if (scene.context?.ui?.armyDetail === armyPanel) scene.context.ui.armyDetail = null;
+    });
     const view = new SceneStatusBadgesView({
+      onBadgeClick: () => armyPanel.toggle(),
       getSupplies: () => {
         if (scene.currentSceneId !== 'S02') return null;
         const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
@@ -102,6 +126,56 @@ export class S02ArmyRescueCoordinator {
     this.ritual.update(deltaTime);
     this.battle.update(deltaTime);
     this._tickSteward(deltaTime);
+    this._wireArmyHudOnce();
+  }
+
+  /** 首帧懒接线：亲卫队面板军团摘要行（面板在 composeHud 创建，晚于本协调器构造）。 */
+  _wireArmyHudOnce() {
+    if (this._armyHudWired) return;
+    const panel = this.scene.companionListPanel;
+    if (!panel?.setArmySummary) return;
+    this._armyHudWired = true;
+    panel.setArmySummary(
+      () => {
+        if (this.scene.currentSceneId !== 'S02') return null;
+        const info = this._projectArmyInfo(S02_COLUMN_ARMY_ID);
+        if (!info) return null;
+        return { name: info.name, count: info.alive, capacity: info.capacity, stateText: info.stateText };
+      },
+      () => this.scene.context?.ui?.armyDetail?.open?.()
+    );
+  }
+
+  /**
+   * 军团信息投影（详情面板数据源）：聚合口径收敛到 ArmyProject 共享投影——
+   * 兵力构成（army 定义）+ 存活（entityStore 扫描）+ 当前状态（ArmyCommandSystem 运行态：
+   * 行军 > 建造 > 军令 > 姿态）+ 主将 + 姿态五档；大地图军团浮层同源防漂移。
+   */
+  _projectArmyInfo(armyId) {
+    const scene = this.scene;
+    return projectArmyInfo(armyId, {
+      registries: scene.gameLoader?.registries || null,
+      entityStore: scene.entityStore || null,
+      armyCommandSystem: scene.armyCommandFlow?.system || null
+    });
+  }
+
+  /** 军团姿态切换（详情面板五档回调）：对编制成员广播 stance；hold 附带驻守点=当前位置。 */
+  _setArmyStance(armyId, key) {
+    const scene = this.scene;
+    for (const entity of scene.entityStore?.all || []) {
+      const member = entity?.getComponent?.('squadMember');
+      if (member?.armyId !== armyId) continue;
+      const command = entity?.getComponent?.('commandState');
+      if (!command) continue;
+      command.stance = key;
+      const transform = entity?.getComponent?.('transform');
+      command.post = key === 'hold' && transform?.position
+        ? { x: transform.position.x, y: transform.position.y }
+        : null;
+      command.goal = null;
+    }
+    scene._showScreenTip?.(`军团姿态：${ARMY_STANCE_LABELS[key] || key}`, { title: '军团' });
   }
 
   /** 锅边/木箱交互推进（trg_s02_ritual_serve → s02.ritual.step）。 */
@@ -483,6 +557,27 @@ export class S02ArmyRescueCoordinator {
     const result = system.startMarch({ armyId, waypoints: worldWaypoints });
     if (result.ok) {
       system.onMarchComplete = payload => {
+        // 落位驻守：剧情军团（owner!=='player'）行军抵达后全军原地站桩
+        //（hold + post=当前位置），消除落位后持续跟随武将的乱跑；玩家亲卫军
+        // 保持 escort 跟随语义不变。遇敌自动接战（hold 警戒圈）。
+        try {
+          const armies = scene.gameLoader?.registries?.armies;
+          const owner = armies?.get?.(payload?.armyId || armyId)?.owner;
+          if (typeof owner === 'string' && owner !== 'player') {
+            for (const entity of scene.entityStore?.all || []) {
+              const member = entity?.getComponent?.('squadMember');
+              if (member?.armyId !== (payload?.armyId || armyId)) continue;
+              const command = entity?.getComponent?.('commandState');
+              if (!command) continue;
+              const transform = entity?.getComponent?.('transform');
+              command.stance = 'hold';
+              if (transform?.position) command.post = { x: transform.position.x, y: transform.position.y };
+              command.goal = null;
+            }
+          }
+        } catch (error) {
+          console.warn('[S02ArmyRescueCoordinator] march settle hold failed', error?.message || error);
+        }
         try {
           scene.gameLoader?.triggerSystem?.fire?.('armyMarchArrived', {
             armyId: payload?.armyId || armyId
@@ -780,12 +875,21 @@ export class S02ArmyRescueCoordinator {
       movement.velocity.x = 0;
       movement.velocity.y = 0;
     }
-    // 主角卧营养伤（M3.6 摆位增强）：挪到营地破草棚旁躺卧（stretcher 循环剪辑），战罢原地起身
+    // 主角卧营养伤（M3.6 摆位增强）：挪到粥锅西侧空地躺卧（stretcher 循环剪辑），战罢原地起身。
+    // 躺卧点跟随粥锅放置点实际坐标（锅西侧 70px，区块重排不脱节）；放置投影是世界系直接用，
+    // 缺省回退常量位（局部系，需加场景偏移）。
     const campOffset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
+    const cauldron = (scene.context?.services?.placements?.placements || [])
+      .find(entry => entry?.id === 'S02-porridge-cauldron');
     const protagonistTransform = protagonist.getComponent?.('transform');
     if (protagonistTransform?.position) {
-      protagonistTransform.position.x = 470 + (campOffset.x || 0);
-      protagonistTransform.position.y = 360 + (campOffset.y || 0);
+      if (cauldron && Number.isFinite(Number(cauldron.x)) && Number.isFinite(Number(cauldron.y))) {
+        protagonistTransform.position.x = Number(cauldron.x) - 70;
+        protagonistTransform.position.y = Number(cauldron.y) + 12;
+      } else {
+        protagonistTransform.position.x = 501 + (campOffset.x || 0);
+        protagonistTransform.position.y = 468 + (campOffset.y || 0);
+      }
     }
     protagonist.getComponent?.('sprite')?.playAnimation?.('stretcher');
     layout.bindPlayer(zhangjiao, { syncCameraPosition: true, log: false });

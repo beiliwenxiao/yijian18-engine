@@ -62,6 +62,8 @@ export class SceneArmyOrderFlow {
     this._restored = false;
     this._lastTickAt = null;
     this._tariffDay = null;
+    /** 粮尽士气惩罚：上次结算的游戏日（日切检测） */
+    this._supplyMoraleDay = null;
   }
 
   /** 系统就绪后调用一次：注入执行器、接管行军抵达回调、恢复入档、注册帧更新。 */
@@ -92,6 +94,7 @@ export class SceneArmyOrderFlow {
     this._applyOrderStances();
     this._processEncounters();
     this._settleTariffsIfNeeded();
+    this._settleSupplyMoraleIfNeeded();
     if (this._dirty) this._persist();
   }
 
@@ -648,6 +651,100 @@ export class SceneArmyOrderFlow {
       changed = true;
     }
     if (changed) board.set('cityStates', draft);
+  }
+
+  // ─── 粮尽士气惩罚（粮道一期）──────────────────────────────
+
+  /**
+   * 日切结算：漏登军团补入粮草账本（幂等）→ 9A 日结（粮耗/断粮状态机/士气衰减/逃散，
+   * settledDay 防重、读档重入安全）→ 账本回写 armyStates → 士气跌破溃散阈值强制撤退。
+   * 供给压力是粮道玩法的一部分：断粮军团士气每日下跌，玩家须经军营粮草转运供粮。
+   */
+  _settleSupplyMoraleIfNeeded() {
+    const ledger = this.scene.foodLedgerSystem;
+    if (!ledger?.armies || !this.system) return;
+    const day = this._day();
+    if (this._supplyMoraleDay == null) {
+      this._supplyMoraleDay = day;
+      return;
+    }
+    if (day <= this._supplyMoraleDay) return;
+    this._supplyMoraleDay = day;
+    // 场景运行中新成的军不在账本（账本只在装配时从 armyStates 快照初始化）——按现状幂等补登
+    for (const state of this.system.listUnits()) {
+      if (state.kind !== 'army' || ledger.armies.has(String(state.id))) continue;
+      const alive = Array.isArray(state.roster?.unitIds)
+        ? state.roster.unitIds.length
+        : Math.max(0, Math.floor(Number(state.roster?.count) || 0));
+      const food = Number(state.supply?.food);
+      ledger.registerArmy({
+        id: state.id,
+        roster: { soldier: alive },
+        morale: state.morale,
+        factionId: state.factionId,
+        supply: { food: Number.isFinite(food) ? Math.max(0, food) : 0 }
+      });
+    }
+    // 9A 日结：日耗/断粮四档状态机/士气衰减/逃散散兵池（账本是 supply/morale 单一事实源）
+    ledger.settleDay({ day });
+    // 账本 → armyStates 回写（supply/morale/manpower；军团运行态随下一帧入档）
+    this.scene.syncFoodLedgerArmies?.();
+    this.requestPersist();
+    // 溃散：士气跌破阈值 → 强制撤退（撤向最近己方城/营节点；无路可撤就地溃散清指令）
+    const threshold = Math.max(0, Number(ledger.config?.mutinyMorale ?? 15));
+    for (const state of this.system.listUnits()) {
+      if (state.kind !== 'army' || !state.order) continue;
+      if (Number(state.morale) > threshold) continue;
+      this._forceMutinyRetreat(state);
+    }
+  }
+
+  /** 溃散强制撤退：优先撤向最近己方城/营节点（逻辑路线）；无路可撤清指令就地溃散。 */
+  _forceMutinyRetreat(state) {
+    const layer = this._routeLayer();
+    const factionId = state.factionId;
+    let retreatNode = null;
+    if (layer) {
+      const attach = layer.findNearestNode?.(state.position) || null;
+      for (const node of layer.nodes?.values?.() || []) {
+        if (!node?.id || (node.kind !== 'city' && node.kind !== 'camp')) continue;
+        const owner = layer.getOwner(String(node.id));
+        if (owner == null || (factionId != null && String(owner) !== String(factionId))) continue;
+        const x = Number(node.position?.x);
+        const y = Number(node.position?.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        const distance = Math.hypot(x - Number(state.position?.x), y - Number(state.position?.y));
+        if (!retreatNode || distance < retreatNode.distance) {
+          retreatNode = { id: String(node.id), distance };
+        }
+      }
+      if (retreatNode) {
+        const fromId = attach?.nodeId ? String(attach.nodeId) : null;
+        const path = fromId && fromId !== retreatNode.id
+          ? layer.shortestPath(fromId, retreatNode.id)
+          : { ok: true, nodeIds: fromId ? [fromId] : [], edgeIds: [] };
+        if (path?.ok && Array.isArray(path.nodeIds) && path.nodeIds.length >= 1) {
+          const nodeIds = path.nodeIds.map(String);
+          state.route = nodeIds.length >= 2
+            ? this._buildRoute({ nodeIds, edgeIds: (path.edgeIds || []).map(String) })
+            : null;
+          state.order = {
+            type: 'move',
+            target: { nodeId: retreatNode.id },
+            state: 'executing',
+            progress: 0,
+            totalDistance: state.route?.totalDistance ?? null,
+            issuedAt: this.now(),
+            forced: 'mutiny'
+          };
+          this._emit('army.mutiny', { unitId: state.id, morale: state.morale, retreatTo: retreatNode.id });
+          return;
+        }
+      }
+    }
+    state.order = null;
+    state.route = null;
+    this._emit('army.mutiny', { unitId: state.id, morale: state.morale, retreatTo: null });
   }
 
   _day() {

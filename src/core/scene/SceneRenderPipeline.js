@@ -164,6 +164,8 @@ export class SceneRenderPipeline {
       Object.assign((_scene, ctx) => this.context?.ui?.backpack?.render?.(ctx), { modalName: 'backpack' }),
       // 独立亲卫列表面板（与背包开关解绑：可见性只由亲卫名册/亲卫队按钮驱动）
       Object.assign((_scene, ctx) => this.context?.ui?.companionList?.render?.(ctx), { modalName: 'companionList' }),
+      // 军团详情面板（徽章/亲卫队面板军团摘要行点击打开；providers 注入只读投影 + 姿态切换）
+      Object.assign((_scene, ctx) => this.context?.ui?.armyDetail?.render?.(ctx), { modalName: 'armyDetail' }),
       // 统一成长面板属于模态 UI，只从显式 SceneContext 读取。
       Object.assign((_scene, ctx) => this.context?.ui?.progression?.render?.(ctx), { modalName: 'progression' }),
       Object.assign((scene, ctx) => scene.notificationSystem?.render(ctx), { modalName: 'notifications' }),

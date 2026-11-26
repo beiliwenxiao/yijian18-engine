@@ -348,7 +348,9 @@ export class S02RitualFlow {
 
   // ─── 新募信众入编张角信众队（军团徽章数字随募兵变动）─────────────────────
 
-  /** 入编：补 SquadMemberComponent（army.s02.column）+ ArmyCommandSystem.registerUnit（幂等）。 */
+  /** 入编：补 SquadMemberComponent（army.s02.column）+ ArmyCommandSystem.registerUnit（幂等）。
+   *  入编即驻守（hold + post=出生点）：信众站桩不跟随玩家，桌后发放区不被挤占；
+   *  遇敌自动接战（hold 警戒圈），剧情战斗开战时由战斗流程接管姿态。 */
   _enlistBeliever(entity) {
     if (!entity || entity.isDead === true || entity.isDying === true) return;
     if (entity.getComponent && !entity.getComponent('squadMember')) {
@@ -363,6 +365,13 @@ export class S02RitualFlow {
     system?.registerUnit?.(entity, member
       ? { armyId: member.armyId, squadId: member.squadId, formationIndex: member.formationIndex }
       : { armyId: RECRUIT_ARMY_ID });
+    const command = entity.getComponent?.('commandState');
+    if (command) {
+      const transform = entity.getComponent?.('transform');
+      command.stance = 'hold';
+      if (transform?.position) command.post = { x: transform.position.x, y: transform.position.y };
+      command.goal = null;
+    }
   }
 
   /** 周期补扫（每秒）：读档后信众实体晚于本流程就绪，按放置点 id 前缀找未入编实体补齐。 */

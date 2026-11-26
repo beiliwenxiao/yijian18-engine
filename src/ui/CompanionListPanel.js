@@ -100,6 +100,12 @@ export class CompanionListPanel extends UIElement {
       : null;
     /** 关闭按钮回调（场景流借此记录手动收起，自动显示不抢回） */
     this._onClose = typeof options.onClose === 'function' ? options.onClose : null;
+    /** 军团摘要行（setArmySummary 注入）：() => {name,count,capacity,stateText}|null + 点击回调 */
+    this._armySummaryProvider = null;
+    this._onArmySummaryClick = null;
+    this._armyRowHovered = false;
+    /** 军团摘要缓存（render 每帧算一次；点击/hover 判定读缓存，避免 provider 重复调用） */
+    this._lastArmySummary = null;
 
     this._player = null;
     this._companions = [];
@@ -332,6 +338,33 @@ export class CompanionListPanel extends UIElement {
     this.x = Math.max(4, Math.round(panel.x - this.width - 6));
   }
 
+  /**
+   * 注入军团摘要行（场景装配期调用一次）：provider 返回
+   * {name, count, capacity, stateText} | null——null/未注入时整行不渲染。
+   * 点击行 = onArmySummaryClick（打开军团详情面板）。
+   */
+  setArmySummary(provider, onArmySummaryClick) {
+    this._armySummaryProvider = typeof provider === 'function' ? provider : null;
+    this._onArmySummaryClick = typeof onArmySummaryClick === 'function' ? onArmySummaryClick : null;
+    if (!this._armySummaryProvider) this._armyRowHovered = false;
+  }
+
+  /** 军团摘要快照（provider 缺席/返回 null = 无军团行）。 */
+  _armySummary() {
+    try {
+      return this._armySummaryProvider?.() || null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /** 军团摘要行矩形（状态行之下、亲卫网格之上；读 render 缓存，无摘要行时返回 null）。 */
+  _armyRowRect() {
+    if (!this._armySummaryProvider || !this._lastArmySummary) return null;
+    const statusRect = this._statusRowRect();
+    return { y: statusRect.y + statusRect.height + 2, height: STATS_HEIGHT };
+  }
+
   update() {
     if (!this.visible) return;
     this._refreshEntries();
@@ -359,6 +392,7 @@ export class CompanionListPanel extends UIElement {
   render(ctx) {
     if (!this.visible) return;
     this._pulse += DOWNED_PULSE_SPEED;
+    this._lastArmySummary = this._armySummary();
 
     // 外框画在等比内容框上（与背包一致）：外框比例与面板设计不一致时居中留白，内容不压缩
     const frame = this._panelFrame();
@@ -418,6 +452,38 @@ export class CompanionListPanel extends UIElement {
     }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
+
+    // 军团摘要行（状态行之下、网格之上）：编制部队一览 + 点击打开军团详情面板
+    const armyRowRect = this._armyRowRect();
+    const armySummary = armyRowRect ? this._lastArmySummary : null;
+    if (armyRowRect && armySummary) {
+      const rowX = frameX + 3;
+      const rowY = armyRowRect.y;
+      const rowWidth = frame.width - 6;
+      ctx.fillStyle = this._armyRowHovered ? 'rgba(74, 58, 29, 0.75)' : 'rgba(26, 47, 85, 0.55)';
+      ctx.beginPath();
+      ctx.roundRect(rowX, rowY, rowWidth, armyRowRect.height, 3);
+      ctx.fill();
+      ctx.strokeStyle = this._armyRowHovered ? 'rgba(255, 231, 133, 0.8)' : 'rgba(196, 154, 82, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = `bold ${Math.max(8, Math.round(11 * frame.scale))}px Arial`;
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f0d27a';
+      ctx.fillText('⚑', rowX + 4, rowY + armyRowRect.height / 2 + 0.5);
+      const flagWidth = ctx.measureText('⚑').width + 3;
+      ctx.fillStyle = '#e8eef7';
+      const countText = ` ${armySummary.name || '军团'} ${armySummary.count ?? 0}/${armySummary.capacity ?? 0}`;
+      ctx.fillText(countText, rowX + 4 + flagWidth, rowY + armyRowRect.height / 2 + 0.5,
+        rowWidth - flagWidth - 10 - (armySummary.stateText ? 40 : 0));
+      if (armySummary.stateText) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#8fd6a1';
+        ctx.fillText(String(armySummary.stateText).slice(0, 4), rowX + rowWidth - 4, rowY + armyRowRect.height / 2 + 0.5);
+        ctx.textAlign = 'left';
+      }
+      ctx.textBaseline = 'alphabetic';
+    }
 
     // 亲卫头像网格（每行 columns 个，按容量画满：空槽淡格；滚动窗口）——主将不进列表
     const grid = this._gridMetrics();
@@ -507,6 +573,10 @@ export class CompanionListPanel extends UIElement {
   handleMouseMove(x, y) {
     if (!this.visible) return;
     this._closeHovered = this._isCloseButtonHit(x, y);
+    const armyRowRect = this._armyRowRect();
+    this._armyRowHovered = Boolean(armyRowRect && x >= this.x + 3
+      && x <= this.x + this._panelFrame().width - 3
+      && y >= armyRowRect.y && y <= armyRowRect.y + armyRowRect.height);
     this._hovered = this.containsPoint(x, y)
       ? this._cells.find(entry =>
           x >= entry.x && x <= entry.x + entry.width && y >= entry.y && y <= entry.y + entry.height
@@ -530,6 +600,13 @@ export class CompanionListPanel extends UIElement {
         this.system?.setStance?.(command.key);
         return true;
       }
+    }
+    // 军团摘要行：点击打开军团详情面板（场景接线回调）
+    const armyRowRect = this._armyRowRect();
+    if (armyRowRect && x >= this.x + 3 && x <= this.x + this._panelFrame().width - 3
+      && y >= armyRowRect.y && y <= armyRowRect.y + armyRowRect.height) {
+      this._onArmySummaryClick?.();
+      return true;
     }
     const cell = this._cells.find(entry =>
       x >= entry.x && x <= entry.x + entry.width && y >= entry.y && y <= entry.y + entry.height);
@@ -597,13 +674,15 @@ export class CompanionListPanel extends UIElement {
 
   // ---- 布局度量 ----
 
-  /** 亲卫网格顶部 y（member-cell 部件 y 为绝对坐标；缺省=状态行下 4px）。 */
+  /** 亲卫网格顶部 y（member-cell 部件 y 为绝对坐标；缺省=状态行（或军团摘要行）下 4px）。 */
   _gridTop() {
     const part = this._findPart('member-cell');
     if (part) {
       const frame = this._panelFrame();
       return this.y + frame.offsetY + (Number(part.y) || 92) * frame.scale;
     }
+    const armyRowRect = this._armyRowRect();
+    if (armyRowRect) return armyRowRect.y + armyRowRect.height + 4;
     const statusRect = this._statusRowRect();
     return statusRect.y + statusRect.height + 4;
   }

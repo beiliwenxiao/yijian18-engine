@@ -268,6 +268,9 @@ export const ARMY_STATE_SCHEMA = {
     supply: { type: FieldType.OBJECT },
     stance: { type: FieldType.STRING, enum: ARMY_STANCE_KEYS },
     morale: { type: FieldType.NUMBER, min: 0, max: 100 },
+    // 粮道一期：粮草账本回写（writeArmy 既有写入，schema 补记；旧档无此字段 = 缺省）
+    manpower: { type: FieldType.NUMBER, min: 0 },
+    initialManpower: { type: FieldType.NUMBER, min: 0 },
     updatedDay: { type: FieldType.INTEGER, min: 0 }
   }
 };

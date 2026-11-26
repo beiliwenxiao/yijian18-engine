@@ -32,12 +32,36 @@ const BADGE_STYLE = Object.freeze({
 });
 
 export class SceneStatusBadgesView {
-  constructor({ getSupplies = null, getArmyBadge = null } = {}) {
+  constructor({ getSupplies = null, getArmyBadge = null, onBadgeClick = null } = {}) {
     /** () => {food:number, copper:number}|null——资源读数（粮草/饷钱计数） */
     this.getSupplies = typeof getSupplies === 'function' ? getSupplies : null;
     /** () => {label:string, unit:string, count:number}|null——军团徽章 */
     this.getArmyBadge = typeof getArmyBadge === 'function' ? getArmyBadge : null;
-    this.visible = true;
+    /** 军团徽章左键回调（点徽章 = 打开军团详情面板） */
+    this.onBadgeClick = typeof onBadgeClick === 'function' ? onBadgeClick : null;
+    /** 每帧缓存的实际渲染矩形（UIClickHandler 命中判定读 x/y/width/height getter）。 */
+    this._lastSupplyRect = null;
+    this._lastArmyRect = null;
+  }
+
+  /** 徽章可点击契约：命中区域 = 军团徽章矩形（随布局每帧刷新）。 */
+  get x() { return this._lastArmyRect?.x ?? 0; }
+  get y() { return this._lastArmyRect?.y ?? 0; }
+  get width() { return this._lastArmyRect?.width ?? 0; }
+  get height() { return this._lastArmyRect?.height ?? 0; }
+  get visible() {
+    return Boolean(this._lastSupplyRect || (this.getArmyBadge && this._lastArmyRect));
+  }
+
+  /** 左键点击军团徽章 = 打开军团详情面板（命中判定由 UIClickHandler 按 getter 矩形完成）。 */
+  handleMouseClick(x, y, button = 'left') {
+    if (button !== 'left') return false;
+    const rect = this._lastArmyRect;
+    if (!rect || !this.getArmyBadge) return false;
+    if (x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height) return false;
+    if (this.getArmyBadge() == null) return false;
+    this.onBadgeClick?.();
+    return true;
   }
 
   /**
@@ -46,7 +70,9 @@ export class SceneStatusBadgesView {
    * @returns {boolean} 是否绘制了任一元素
    */
   render(ctx, { supplyRect = null, armyRect = null } = {}) {
-    if (!this.visible || !ctx) return false;
+    this._lastSupplyRect = supplyRect && this._validRect(supplyRect) ? supplyRect : null;
+    this._lastArmyRect = armyRect && this._validRect(armyRect) ? armyRect : null;
+    if (!ctx) return false;
     let drawn = false;
     if (supplyRect && this.getSupplies) drawn = this._renderSupplies(ctx, supplyRect) || drawn;
     if (armyRect && this.getArmyBadge) drawn = this._renderArmyBadge(ctx, armyRect) || drawn;

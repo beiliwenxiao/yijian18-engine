@@ -42,6 +42,8 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   armyBaseUpkeep: 0,
   storageSpoilPerDay: 0.003,
   moraleDrain: Object.freeze({ tight: 3, empty: 8, collapse: 15 }),
+  /** 溃散阈值：armyStates 士气跌破即强制撤退（粮道一期，SceneArmyOrderFlow 消费） */
+  mutinyMorale: 15,
   desertion: Object.freeze({ startDay: 3, baseRate: 0.02, rateStep: 0.015, maxRate: 0.08, floorRatio: 0.30 }),
   moraleRecoverPerDay: 5,
   moraleBase: 80,
