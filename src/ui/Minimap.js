@@ -15,7 +15,7 @@ import { WORLD_MAP_DISPLAY_CELL_WIDTH } from '../core/world/WorldMapDisplayMetri
 
 /** 扩展态世界标记：逻辑节点字形（与 M 键大地图 NODE_KIND_GLYPHS 同源语义）。 */
 const WORLD_MAP_NODE_GLYPHS = Object.freeze({
-  city: '城', pass: '关', bridge: '桥', ferry: '渡', junction: '岔', camp: '营'
+  city: '城', pass: '关', bridge: '桥', ferry: '渡', junction: '岔', camp: '营', granary: '仓'
 });
 /** 扩展态世界标记：阵营色。 */
 const WORLD_MAP_FACTION_COLORS = Object.freeze({

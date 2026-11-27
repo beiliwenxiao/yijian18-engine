@@ -68,12 +68,24 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 'army.camp', p => scene.s02ArmyRescueCoordinator.campArmy(p)],
       // 军营粮草面板入口（M9 9B）：剧本/交互可打开「军团 ↔ 军营」存粮面板
       ['scenario.command', 'camp.openTransfer', p => scene.s02ArmyRescueCoordinator.openCampSupply(p)],
-      // 烧掠（粮道二期 A）：剧情触发器可烧毁军营/粮仓；与 scene 命令 'army.raze' 同一领域入口
+      // 烧掠（粮道二期 A2）：剧情触发器可烧毁军营/粮仓/城池仓；与 scene 命令 'army.raze' 同一领域入口。
+      // targetId 未命中军营/粮仓时查城池——cityStates 是城库正式事实源（cloneData 整表写回）。
       ['scenario.command', 'army.raze', p => {
         const ledger = scene.foodLedgerSystem;
         if (!ledger) return { ok: false, code: 'logisticsUnavailable' };
-        const target = p?.target
+        let target = p?.target
           || (p?.targetId != null ? ledger.camps.get(String(p.targetId)) : null);
+        let cityStates = null;
+        let cityState = null;
+        if (!target && p?.targetId != null) {
+          cityStates = scene.gameLoader?.blackboard?.get?.('cityStates');
+          cityState = Array.isArray(cityStates)
+            ? cityStates.find(entry => entry && String(entry?.id) === String(p.targetId))
+            : null;
+          if (cityState) {
+            target = { kind: 'city', id: cityState.id, stock: { food: Math.max(0, Number(cityState.resources?.food) || 0) } };
+          }
+        }
         const result = ledger.raze({
           target,
           night: p?.night === true,
@@ -82,6 +94,10 @@ export class SanguoDomainCommandFacade {
           hasFireSource: p?.hasFireSource === true,
           operationId: p?.operationId ?? null
         });
+        if (result?.ok && cityState) {
+          cityState.resources = { ...(cityState.resources || {}), food: Math.max(0, Number(target.stock.food) || 0) };
+          scene.gameLoader?.blackboard?.set?.('cityStates', cityStates);
+        }
         if (result?.ok) scene.syncFoodLedgerArmies?.();
         return result;
       }],

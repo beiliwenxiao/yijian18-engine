@@ -51,7 +51,7 @@ const SUPPLY_LANE_THREAT_RADIUS = 900;
 /** 军团吸附最近逻辑节点的最大距离（超出视为不邻网，粮道未知）。 */
 const SUPPLY_LANE_ATTACH_RADIUS = 1600;
 /** 补给点节点类别（归属城池/营寨）。 */
-const SUPPLY_NODE_KINDS = new Set(['city', 'camp']);
+const SUPPLY_NODE_KINDS = new Set(['city', 'camp', 'granary']);
 
 function ownerIsEnemy(routeLayer, nodeId, factionId) {
   if (factionId == null) return false;

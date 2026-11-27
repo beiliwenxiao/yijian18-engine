@@ -2192,8 +2192,21 @@ export class SceneGameplaySystemAssembler {
     register('army.raze', payload => {
       const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
       if (missing) return missing;
-      const target = payload.target
+      let target = payload.target
         || (payload.targetId != null ? foodLedgerSystem.camps.get(String(payload.targetId)) : null);
+      // 城池粮仓（粮道二期 A2）：targetId 未命中军营/粮仓时查城池——cityStates 是城库正式事实源
+      // （SupplySystem commitCities 同一写通道），快照进 raze 后按剩余量整表写回黑板。
+      let cityStates = null;
+      let cityState = null;
+      if (!target && payload.targetId != null) {
+        cityStates = scene.gameLoader?.blackboard?.get?.('cityStates');
+        cityState = Array.isArray(cityStates)
+          ? cityStates.find(entry => entry && String(entry?.id) === String(payload.targetId))
+          : null;
+        if (cityState) {
+          target = { kind: 'city', id: cityState.id, stock: { food: Math.max(0, Number(cityState.resources?.food) || 0) } };
+        }
+      }
       const result = foodLedgerSystem.raze({
         target,
         night: payload.night === true,
@@ -2202,6 +2215,11 @@ export class SceneGameplaySystemAssembler {
         hasFireSource: payload.hasFireSource === true,
         operationId: payload.operationId ?? null
       });
+      if (result?.ok && cityState) {
+        // 快照剩余量写回（raze 直接改传入对象； recovered 抢回部分由触发器按返回值自行编排）
+        cityState.resources = { ...(cityState.resources || {}), food: Math.max(0, Number(target.stock.food) || 0) };
+        scene.gameLoader?.blackboard?.set?.('cityStates', cityStates);
+      }
       if (result?.ok) sync();
       return result;
     });

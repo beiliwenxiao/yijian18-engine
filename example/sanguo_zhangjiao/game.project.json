@@ -739,6 +739,16 @@
         }
       },
       {
+        "id": "granary.wuchao",
+        "kind": "granary",
+        "name": "乌巢大仓",
+        "ownerFactionId": "han_government",
+        "position": {
+          "x": 17900,
+          "y": 8420
+        }
+      },
+      {
         "id": "city.s05",
         "kind": "city",
         "name": "宛城",
@@ -862,6 +872,20 @@
         "mode": "road",
         "to": "city.s04",
         "weight": 1280
+      },
+      {
+        "from": "city.s04",
+        "id": "edge.s04_wuchao",
+        "mode": "road",
+        "to": "granary.wuchao",
+        "weight": 640
+      },
+      {
+        "from": "granary.wuchao",
+        "id": "edge.wuchao_s04",
+        "mode": "road",
+        "to": "city.s04",
+        "weight": 640
       },
       {
         "from": "city.s04",
@@ -2837,6 +2861,14 @@
           "food": 100,
           "herb": 8,
           "wood": 10
+        }
+      },
+      {
+        "campId": "granary.wuchao",
+        "level": 7,
+        "ownerFactionId": "han_government",
+        "stock": {
+          "food": 1200
         }
       }
     ],
