@@ -1078,10 +1078,10 @@ export class SceneEditorUI {
     }
 
     // 物体摆动（M3 SwayFX）：deco/slice 装饰物（树/草）直存 obj.sway，画布实时预览；
-    // ref/resourceNode 存 overrides.sway（随 spawn 合并进定义，运行时摆动、编辑器不预览）
+    // ref（resourceNode/item）存 overrides.sway（随 spawn 合并进定义），画布同款实时预览
     if (obj.type === 'deco' || obj.type === 'slice') {
       html += this._buildSwayProperties(obj);
-    } else if (obj.type === 'ref' && obj.kind === 'resourceNode') {
+    } else if (obj.type === 'ref' && (obj.kind === 'resourceNode' || obj.kind === 'item')) {
       html += this._buildSwayProperties(obj, 'overrides.sway');
     }
 

@@ -173,10 +173,24 @@ export class SceneEditorCanvas {
     requestAnimationFrame(tick);
   }
 
-  /** 预览循环门控：场景存在可见层的 fx shape（水面等）或摆动声明（树/草） */
+  /** 预览循环门控：场景存在可见层的 fx shape（水面等）或摆动声明（树/草/ref 放置物） */
   _sceneHasAnimatedFx() {
     const layers = this.editor?.sceneData?.layers;
-    return ZoneFXRenderer.sceneHasFX(layers) || SwayFXRenderer.sceneHasSway(layers);
+    if (ZoneFXRenderer.sceneHasFX(layers) || SwayFXRenderer.sceneHasSway(layers)) return true;
+    // ref 放置物（resourceNode/item…）：overrides.sway 或库定义 sway 也驱动摆动预览
+    if (!Array.isArray(layers)) return false;
+    for (const layer of layers) {
+      if (!layer || layer.visible === false) continue;
+      const objects = layer.objects;
+      if (!Array.isArray(objects)) continue;
+      for (const obj of objects) {
+        if (obj?.type !== 'ref') continue;
+        if (obj.overrides?.sway?.preset) return true;
+        const definition = this.editor.assets?._findPlacementDefinition?.(obj);
+        if (definition?.sway?.preset) return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -632,7 +646,13 @@ export class SceneEditorCanvas {
         }
       } else {
         const { width, height } = visual.bounds;
-        ctx.drawImage(visual.image, x, y, width, height);
+        // 摆动预览：ref 定义/overrides 的 sway 声明（resourceNode/item 等）——
+        // 与游戏运行时 EntityRenderer2D 共用同一渲染实现，所见即运行时所得
+        if (visual.definition?.sway?.preset) {
+          this._renderRefSwayPreview(ctx, obj, visual);
+        } else {
+          ctx.drawImage(visual.image, x, y, width, height);
+        }
       }
       const collisionEllipse = visual?.collisionEllipse;
       if (collisionEllipse?.radiusX > 0 && collisionEllipse?.radiusY > 0) {
@@ -705,6 +725,35 @@ export class SceneEditorCanvas {
     }
     this._drawLogicLabel(ctx, label, obj.x + radius + 3, obj.y + 4, color);
     ctx.restore();
+  }
+
+  /**
+   * ref 放置物摆动预览（SwayFX）：resourceNode/item 等库定义或 overrides 声明的
+   * sway，脚底锚点 = 放置点（业务脚点），与运行时 EntityRenderer2D 共用同一渲染实现。
+   * pivot 非脚底中心（0.5,1）时不传 img——segment 分段按脚底中心切片，几何不成立，
+   * 渲染器内置回退自动降级整株剪切。
+   * @private
+   */
+  _renderRefSwayPreview(ctx, obj, visual) {
+    const img = visual.image;
+    const bounds = visual.bounds;
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    const pivot = visual.pivot || { x: 0.5, y: 1 };
+    const footCenter = Math.abs(pivot.x - 0.5) < 1e-3 && Math.abs(pivot.y - 1) < 1e-3;
+    _swayFXPreview.render(ctx, {
+      x: obj.x,
+      y: obj.y,
+      w: bounds.width,
+      h: bounds.height,
+      key: obj.id || obj.ref || obj.name || '',
+      sway: visual.definition.sway,
+      img: footCenter ? img : null,
+      sx: 0, sy: 0, sw: srcW, sh: srcH
+    }, (g) => g.drawImage(
+      img, 0, 0, srcW, srcH,
+      bounds.x - obj.x, bounds.y - obj.y, bounds.width, bounds.height
+    ));
   }
 
   /**

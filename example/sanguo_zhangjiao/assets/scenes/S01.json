@@ -613,7 +613,6 @@
               "foamSize": 64,
               "foamSkipSides": "top,right",
               "foamWidth": 8,
-              "rippleArc": "0,50",
               "rippleBlob": "0,50",
               "rippleConc": "0,50",
               "rippleGlint": "0,50",
@@ -853,6 +852,15 @@
           "group": "S01-small-shelter",
           "id": "S01-small-shelter-1",
           "kind": "item",
+          "overrides": {
+            "sway": {
+              "params": {
+                "amplitude": 1,
+                "gust": 1
+              },
+              "preset": "swayBush"
+            }
+          },
           "ref": "story.s01.small_shelter",
           "spawnWhen": {
             "blackboardKey": "storyState",
