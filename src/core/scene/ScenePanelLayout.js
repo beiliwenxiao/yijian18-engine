@@ -532,6 +532,24 @@ export class ScenePanelLayout {
       // 军团浮层摘要（ArmyProject 共享投影：名称/主将/构成/粮道/存粮/姿态）
       getArmySummary: armyId => this._armyWorldSummary(scene, armyId),
       getWorldLogic: () => scene.worldRouteLayer?.logic || null,
+      // 补给点存量标注（粮道二期 B）：军营/粮仓走账本 camps，城池走 cityStates（ref.id 映射）
+      getSupplyStock: nodeId => {
+        const key = String(nodeId || '');
+        const camp = scene.foodLedgerSystem?.camps?.get?.(key);
+        if (camp) {
+          return { food: Math.floor(Number(camp?.stock?.food) || 0), capacity: Number(camp?.capacity) || null };
+        }
+        const logic = scene.worldRouteLayer?.logic;
+        const node = Array.isArray(logic?.nodes) ? logic.nodes.find(entry => String(entry?.id) === key) : null;
+        const refId = node?.ref?.id != null ? String(node.ref.id) : null;
+        const city = refId
+          ? (scene.gameLoader?.blackboard?.get?.('cityStates') || []).find(entry => String(entry?.id) === refId)
+          : null;
+        if (city?.resources?.food != null) {
+          return { food: Math.floor(Number(city.resources.food) || 0), capacity: null };
+        }
+        return null;
+      },
       getRoutePreview: region => scene.worldRouteLayer?.buildPreview?.(region) || null,
       getOrderDefinitions: () => scene.armyOrderSystem?.orderDefinitions || null,
       // 底图：region.backgroundImage 的工程路径由 AssetManager 统一解析成可加载 URL
@@ -806,6 +824,16 @@ export class ScenePanelLayout {
       routeLayer: scene.worldRouteLayer || null,
       armyStates: scene.armyOrderSystem?.listUnits?.() || []
     });
+    // 粮道路径坐标（B 批大地图可视化）：路径节点 id → 世界坐标，面板哑渲染只认 {x,y}
+    const routeNodes = scene.worldRouteLayer?.nodes || null;
+    const supplyPathNodes = Array.isArray(supplyLane?.pathNodeIds) && routeNodes?.get
+      ? supplyLane.pathNodeIds.map(nodeId => {
+          const node = routeNodes.get(String(nodeId));
+          const x = Number(node?.position?.x);
+          const y = Number(node?.position?.y);
+          return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+        }).filter(Boolean)
+      : [];
     const supply = querySupplyDays(scene.foodLedgerSystem, armyId);
     return {
       name: def?.name || state.name || armyId,
@@ -814,6 +842,7 @@ export class ScenePanelLayout {
       units: composition.units,
       stanceLabel: rosterInfo.stance ? (ARMY_STANCE_LABELS[rosterInfo.stance] || rosterInfo.stance) : null,
       supplyLane,
+      supplyPathNodes,
       supplyDays: supply ? supply.days : null
     };
   }

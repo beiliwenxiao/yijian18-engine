@@ -1378,8 +1378,9 @@ export class WorldMapPanel extends UIElement {
       ctx.font = '11px system-ui, sans-serif';
     }
 
-    // 军团路线与旗子、逻辑节点标记
+    // 军团路线与旗子、逻辑节点标记（粮道线压在旗子之下、路线之上）
     this._renderArmyRoutes(ctx);
+    this._renderSupplyLanes(ctx);
     this._renderArmyFlags(ctx);
     this._renderLogicMarkers(ctx);
     this._renderNpcMarkers(ctx);
@@ -1473,6 +1474,49 @@ export class WorldMapPanel extends UIElement {
     }
   }
 
+  /**
+   * 粮道线（粮道二期 B）：军团 → 补给点路径按三态着色——
+   * open 实线绿 / threatened 虚线黄 / cut 红虚线（路径被断）或军团红环（无路径）。
+   * 数据全部来自 getArmySummary 摘要（supplyLane.status + supplyPathNodes），面板哑渲染。
+   */
+  _renderSupplyLanes(ctx) {
+    for (const army of this._armies) {
+      const summary = this._armySummaryFor(army.id);
+      const lane = summary?.supplyLane;
+      if (!lane?.status) continue;
+      const start = this._markerScreen(army);
+      if (!this._inViewport(start.x, start.y, 220)) continue;
+      const color = lane.status === 'open' ? '#59d96b'
+        : lane.status === 'threatened' ? '#ffb84d'
+        : '#e05040';
+      const pathNodes = Array.isArray(summary.supplyPathNodes) ? summary.supplyPathNodes : [];
+      if (pathNodes.length > 0) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash(lane.status === 'open' ? [] : [6, 4]);
+        ctx.globalAlpha = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        for (const node of pathNodes) {
+          const point = this._markerScreen(node);
+          ctx.lineTo(point.x, point.y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      } else if (lane.status === 'cut') {
+        // 无补给点或路径不通：军团位置画红色警示环（不给假路径）
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(start.x, start.y, 15, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+
   /** 军团旗子（位置来自 armyStates，已由逻辑层权威维护）+ 兵力数字 + 状态角标。 */
   _renderArmyFlags(ctx) {
     for (const army of this._armies) {
@@ -1530,7 +1574,7 @@ export class WorldMapPanel extends UIElement {
     }
   }
 
-  /** 四类逻辑标记：城 / 关 / 桥 / 渡（另有岔路、营寨）。 */
+  /** 四类逻辑标记：城 / 关 / 桥 / 渡（另有岔路、营寨、粮仓、粮田）。 */
   _renderLogicMarkers(ctx) {
     if (this._logicNodes.length === 0) return;
     for (const node of this._logicNodes) {
@@ -1552,6 +1596,17 @@ export class WorldMapPanel extends UIElement {
       ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText(node.name || '', screen.x + half + 3, screen.y - 2);
+      // 补给点存量小字（粮道二期 B）：军营/粮仓/城池显示「粮 N」，容量满 N/M
+      const stock = this._providers.getSupplyStock?.(node.id) || null;
+      if (stock?.food != null) {
+        ctx.fillStyle = stock.food > 0 ? 'rgba(240, 217, 168, 0.85)' : 'rgba(224, 80, 64, 0.9)';
+        ctx.font = '9px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.fillText(
+          stock.capacity != null ? `粮 ${stock.food}/${stock.capacity}` : `粮 ${stock.food}`,
+          screen.x + half + 3,
+          screen.y + 10
+        );
+      }
       ctx.textAlign = 'center';
     }
   }
