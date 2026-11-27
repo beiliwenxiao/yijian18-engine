@@ -594,6 +594,53 @@ export class FoodLedgerSystem {
   }
 
   /**
+   * 军营 → 军团随身粮（粮道二期 A）：按 ownerArmyId 找该军团名下军营，直接划扣 food。
+   * 日结内调用，幂等由 settleDay 的 settledDay 保证，不走 operationId。
+   * 军团无名下军营时 `noCamp: true`（调用方回退旧行为），存量不足按实际划扣量返回。
+   */
+  deliverFromCamp({ armyId = null, amount = 0 } = {}) {
+    const army = this.armies.get(String(armyId || ''));
+    if (!army) return { ok: false, code: 'unknownArmy', armyId };
+    const want = Math.max(0, Math.floor(num(amount, 0)));
+    if (want <= 0) return { ok: true, armyId: army.id, campId: null, delivered: 0 };
+    let camp = null;
+    for (const candidate of this.camps.values()) {
+      if (candidate?.ownerArmyId == null || String(candidate.ownerArmyId) !== String(army.id)) continue;
+      // 多座军营时优先存量多的
+      if (!camp || num(candidate.stock?.food, 0) > num(camp.stock?.food, 0)) camp = candidate;
+    }
+    if (!camp) return { ok: true, armyId: army.id, campId: null, delivered: 0, noCamp: true };
+    const available = Math.max(0, Math.floor(num(camp.stock?.food, 0)));
+    const delivered = Math.min(want, available);
+    if (delivered <= 0) return { ok: true, armyId: army.id, campId: camp.campId, delivered: 0 };
+    camp.stock.food = num(camp.stock.food, 0) - delivered;
+    army.supply.food = Math.min(army.supply.cap, num(army.supply.food, 0) + delivered);
+    return { ok: true, armyId: army.id, campId: camp.campId, delivered };
+  }
+
+  /** 外部来源 → 军营（粮道二期 A，幂等 operationId）：不扣军团随身粮，来源划扣由调用方负责。 */
+  addCampStock({ campId = null, entries = null, operationId = null } = {}) {
+    const camp = this.camps.get(String(campId || ''));
+    if (!camp) return { ok: false, code: 'unknownCamp', campId };
+    const items = this._normalizeEntries(entries);
+    if (!items) return { ok: false, code: 'entriesRequired' };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) {
+      return { ok: true, idempotent: true, operationId: operationKey, entries: items };
+    }
+    let total = Object.values(camp.stock).reduce((sum, value) => sum + num(value, 0), 0);
+    for (const [resource, value] of Object.entries(items)) {
+      if (total + value > camp.capacity) return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity };
+      total += value;
+    }
+    for (const [resource, value] of Object.entries(items)) {
+      camp.stock[resource] = num(camp.stock[resource], 0) + value;
+    }
+    if (operationKey) this.appliedOperations.add(operationKey);
+    return { ok: true, campId: camp.campId, entries: items };
+  }
+
+  /**
    * 战争物资核销预演：营地仓优先，食物缺口再走军团随身粮（不写任何状态）。
    * 非食物资源只认营地仓——军团随身粮只记 food，避免凭空增减。
    */

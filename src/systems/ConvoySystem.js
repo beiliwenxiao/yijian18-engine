@@ -42,7 +42,7 @@ const positiveQuantity = value => {
 export class ConvoySystem {
   constructor({ inventoryTransactions, itemResolver = null, resolveTemplate = null,
     resolveOrder = null, notifyOrder = null, resolveStash = null, resolveCargo = null,
-    resolveSpawnPosition = null, spawnVehicleEntity = null,
+    resolveSpawnPosition = null, spawnVehicleEntity = null, depositCamp = null,
     onLootDrop = null, onEvent = null, createEventId = null, rng = null, getDay = () => 1,
     ambushConfig = {}, maxOperations = 256, maxConvoys = 128 } = {}) {
     if (!inventoryTransactions) throw new TypeError('ConvoySystem requires inventoryTransactions');
@@ -57,6 +57,8 @@ export class ConvoySystem {
     this.resolveSpawnPosition = typeof resolveSpawnPosition === 'function' ? resolveSpawnPosition : null;
     /** 场景侧载具生成适配器：({definitionId, position, convoyId, template}) => {ok, vehicleEntityId, cargoId} */
     this.spawnVehicleEntity = typeof spawnVehicleEntity === 'function' ? spawnVehicleEntity : null;
+    /** 军营入库适配器（粮道二期 A）：(campId, quantities, operationId) => {ok, ...}|null；资源键转换由场景侧完成 */
+    this.depositCamp = typeof depositCamp === 'function' ? depositCamp : null;
     this.onLootDrop = typeof onLootDrop === 'function' ? onLootDrop : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : () => {};
     this.createEventId = typeof createEventId === 'function' ? createEventId : null;
@@ -474,23 +476,25 @@ export class ConvoySystem {
   }
 
   /**
-   * 卸货：personal 入玩家背包；stash 入指定寨仓。
+   * 卸货：personal 入玩家背包；stash 入指定寨仓；camp 入指定军营仓（粮道二期 A）。
    */
-  unload({ convoyId, target = 'personal', stashId, inventory = null, operationId } = {}) {
+  unload({ convoyId, target = 'personal', stashId, campId, inventory = null, operationId } = {}) {
     const id = normalizeId(convoyId);
     const convoy = this.convoys.get(id);
     if (!convoy) return { ok: false, code: 'unknownConvoy', convoyId: id };
     if (convoy.cargo.length === 0) return { ok: false, code: 'cargoEmpty', convoyId: id };
     if (!convoy.cargoInventory) return { ok: false, code: 'cargoUnavailable', convoyId: id };
-    if (target !== 'personal' && target !== 'stash') return { ok: false, code: 'invalidTarget', target };
+    if (target !== 'personal' && target !== 'stash' && target !== 'camp') return { ok: false, code: 'invalidTarget', target };
     let destination = inventory;
     if (target === 'stash') {
       const stash = this.resolveStash(normalizeId(stashId));
       destination = stash?.inventory || stash || null;
+    } else if (target === 'camp') {
+      if (typeof this.depositCamp !== 'function') return { ok: false, code: 'campDepositUnavailable', target };
     }
-    if (!destination) return { ok: false, code: 'inventoryUnavailable', target };
+    if (!destination && target !== 'camp') return { ok: false, code: 'inventoryUnavailable', target };
     const opId = normalizeId(operationId);
-    const fingerprint = JSON.stringify(['unload', target, normalizeId(stashId)]);
+    const fingerprint = JSON.stringify(['unload', target, normalizeId(stashId), normalizeId(campId)]);
     const known = this.operations.get(opId);
     if (known) {
       return known.fingerprint === fingerprint
@@ -503,6 +507,37 @@ export class ConvoySystem {
       const item = this.itemResolver(entry.itemId);
       if (!item?.id) return { ok: false, code: 'unknownItem', itemId: entry.itemId };
       entries.push({ item: clone(item), quantity: entry.quantity });
+    }
+    if (target === 'camp') {
+      // 军营入库（粮道二期 A）：物品校验与幂等检查已通过，此处先划账后清货舱；
+      // 资源键转换与容量校验都在场景侧适配器，入库失败不扣货舱。
+      const deposited = this.depositCamp(normalizeId(campId), quantities, opId);
+      if (!deposited?.ok) return { ok: false, code: 'campDepositFailed', reason: deposited?.code || null, target };
+      const removed = this.inventoryTransactions.commit({
+        type: 'batchRemove',
+        inventory: convoy.cargoInventory,
+        entries: quantities,
+        operationId: `${opId}:cargo`
+      });
+      if (!removed.ok) {
+        this.inventoryTransactions.forgetOperation?.(`${opId}:cargo`);
+        return { ok: false, code: 'cargoCommitFailed', reason: removed.code || null };
+      }
+      convoy.cargo = [];
+      convoy.status = 'DELIVERED';
+      if (convoy.orderId) this._notifyOrder(convoy.orderId, 'DELIVERED', id);
+      const result = {
+        ok: true,
+        convoyId: id,
+        target,
+        campId: normalizeId(campId) || null,
+        deposited: clone(deposited),
+        delivered: clone(quantities),
+        status: 'DELIVERED'
+      };
+      this._remember(opId, fingerprint, result);
+      this._emit('convoy.arrived', { convoyId: id, campId: result.campId });
+      return clone(result);
     }
     const preview = this.inventoryTransactions.previewBatchAdd(destination, entries);
     if (preview.remainder > 0) {
@@ -547,7 +582,7 @@ export class ConvoySystem {
       status: 'DELIVERED'
     };
     this._remember(opId, fingerprint, result);
-    this._emit('convoy.arrived', { convoyId: id, stashId: result.stashId });
+    this._emit('convoy.arrived', { convoyId: id, stashId: result.stashId, campId: result.campId });
     return clone(result);
   }
 

@@ -68,6 +68,23 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 'army.camp', p => scene.s02ArmyRescueCoordinator.campArmy(p)],
       // 军营粮草面板入口（M9 9B）：剧本/交互可打开「军团 ↔ 军营」存粮面板
       ['scenario.command', 'camp.openTransfer', p => scene.s02ArmyRescueCoordinator.openCampSupply(p)],
+      // 烧掠（粮道二期 A）：剧情触发器可烧毁军营/粮仓；与 scene 命令 'army.raze' 同一领域入口
+      ['scenario.command', 'army.raze', p => {
+        const ledger = scene.foodLedgerSystem;
+        if (!ledger) return { ok: false, code: 'logisticsUnavailable' };
+        const target = p?.target
+          || (p?.targetId != null ? ledger.camps.get(String(p.targetId)) : null);
+        const result = ledger.raze({
+          target,
+          night: p?.night === true,
+          defended: p?.defended === true,
+          defenderWins: p?.defenderWins === true,
+          hasFireSource: p?.hasFireSource === true,
+          operationId: p?.operationId ?? null
+        });
+        if (result?.ok) scene.syncFoodLedgerArmies?.();
+        return result;
+      }],
       // 张角举事：破旧村落升级为军营（粮草容器升级 + 铁匠铺/军械工坊完工态结构播种）
       ['scenario.command', 's02.uprising', () => scene.s02ArmyRescueCoordinator.upgradeCamp()],
       // 征召处：打开军团指挥 HUD（征兵/编组/命令）

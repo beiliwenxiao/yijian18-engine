@@ -2808,6 +2808,7 @@
   },
   "logistics": {
     "aiSupplyEfficiency": 1,
+    "autoResupplyFromCamp": true,
     "armyBaseUpkeep": 0,
     "campStorage": {
       "base": 500,
@@ -2821,7 +2822,7 @@
         "ownerArmyId": "army.player.escort",
         "ownerFactionId": "player",
         "stock": {
-          "food": 20,
+          "food": 150,
           "herb": 12,
           "iron": 8,
           "wood": 10
@@ -2833,7 +2834,7 @@
         "ownerArmyId": "army.player.escort",
         "ownerFactionId": "player",
         "stock": {
-          "food": 14,
+          "food": 100,
           "herb": 8,
           "wood": 10
         }

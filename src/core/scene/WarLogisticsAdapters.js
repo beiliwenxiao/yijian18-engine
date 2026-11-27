@@ -97,22 +97,35 @@ export function createArmyLogisticsAdapter({ listUnits = null, getUnit = null, w
 }
 
 /**
- * 自动输送适配器（M9 遗留的 AI aiSupplyEfficiency 落点）。
+ * 自动输送适配器（M9 遗留的 AI aiSupplyEfficiency 落点；粮道二期 A 扩展）。
  *
  * 规则：玩家军团 1:1 送达；AI 军团按 `aiSupplyEfficiency` 乘算后向下取整。
  * 判定顺序：显式 `isAiArmy(army)` → `army.control === 'ai'` → `army.ai === true`。
+ * 粮道扩展（可选注入，缺省零回归）：
+ *   - `resolveLane(armyId)` → 'open'|'threatened'|'cut'|null（null/未知 = 粮道数据不足，不乘系数）
+ *   - `laneRatio` → 各粮道态的送达系数，默认 { open:1, threatened:0.5, cut:0 }
+ *   - `supplyFromCamp(armyId, want)` → 实际划扣送达量；**返回 null（无军营）时回退旧行为**，
+ *     防无军营的 AI 军团/亲卫队集体饿死。
+ * 计算链：need → AI 效率 → 粮道系数 → 军营划扣封顶。
  *
  * @param {Object} options
  * @param {Function} [options.resolveArmy] - (armyId) => army
  * @param {Function} [options.isAiArmy] - (army) => boolean
  * @param {number} [options.aiSupplyEfficiency] - 0..1
+ * @param {Function} [options.resolveLane] - (armyId) => 'open'|'threatened'|'cut'|null
+ * @param {Object} [options.laneRatio] - { open, threatened, cut }
+ * @param {Function} [options.supplyFromCamp] - (armyId, want) => delivered|null
  */
 export function createAutoResupplyAdapter({
   resolveArmy = null,
   isAiArmy = null,
-  aiSupplyEfficiency = 1
+  aiSupplyEfficiency = 1,
+  resolveLane = null,
+  laneRatio = null,
+  supplyFromCamp = null
 } = {}) {
   const efficiency = clamp(toNumber(aiSupplyEfficiency, 1), 0, 1);
+  const ratios = { open: 1, threatened: 0.5, cut: 0, ...(laneRatio && typeof laneRatio === 'object' ? laneRatio : {}) };
   return (armyId, need) => {
     const required = Math.max(0, toNumber(need, 0));
     if (required <= 0) return 0;
@@ -121,7 +134,16 @@ export function createAutoResupplyAdapter({
     const ai = typeof isAiArmy === 'function'
       ? isAiArmy(army) === true
       : army.control === 'ai' || army.ai === true;
-    return Math.floor(ai ? required * efficiency : required);
+    let quota = Math.floor(ai ? required * efficiency : required);
+    const lane = typeof resolveLane === 'function' ? resolveLane(armyId) : null;
+    if (lane != null) quota = Math.floor(quota * clamp(toNumber(ratios[lane], 1), 0, 1));
+    if (quota <= 0) return 0;
+    if (typeof supplyFromCamp === 'function') {
+      const delivered = supplyFromCamp(armyId, quota);
+      if (delivered != null) return Math.max(0, Math.floor(toNumber(delivered, 0)));
+      // null = 无名下军营 → 回退旧行为（凭空全额送达）
+    }
+    return quota;
   };
 }
 

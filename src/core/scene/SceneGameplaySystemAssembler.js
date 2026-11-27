@@ -61,6 +61,7 @@ import { PassTariffSystem } from '../../systems/world/PassTariffSystem.js';
 import { DownedDropService } from '../../systems/DownedDropService.js';
 import { LootPickupBehavior } from '../../systems/ai/LootPickupBehavior.js';
 import { FoodLedgerSystem } from '../../systems/FoodLedgerSystem.js';
+import { evaluateSupplyLane } from '../../systems/ArmyProject.js';
 import { CityAdministrationService } from '../../systems/CityAdministrationService.js';
 import { BattleSettlementService } from '../../systems/BattleSettlementService.js';
 import { BattleEntryService } from '../../systems/BattleEntryService.js';
@@ -925,6 +926,21 @@ export class SceneGameplaySystemAssembler {
         spawnVehicleEntity: typeof convoyConfig.spawnVehicleEntity === 'function'
           ? convoyConfig.spawnVehicleEntity
           : request => this._spawnConvoyVehicle(request),
+        // 押运卸货入军营（粮道二期 A）：foodLedgerSystem 在后方装配段才创建，惰性闭包规避时序；
+        // 物品 ID（resource.food 等）→ 资源键的归一在场景侧完成，ConvoySystem 不认识资源键。
+        depositCamp: (campId, quantities, operationId) => {
+          const ledger = foodLedgerSystem;
+          if (!ledger) return { ok: false, code: 'logisticsUnavailable' };
+          const entries = {};
+          for (const entry of Array.isArray(quantities) ? quantities : []) {
+            const matched = /^resource\.([a-z_]+)$/i.exec(String(entry?.itemId || ''));
+            if (!matched) continue;
+            const key = matched[1].toLowerCase();
+            entries[key] = (entries[key] || 0) + Math.max(0, Math.floor(Number(entry?.quantity) || 0));
+          }
+          if (Object.keys(entries).length === 0) return { ok: false, code: 'noDepositableResources' };
+          return ledger.addCampStock({ campId, entries, operationId });
+        },
         onLootDrop: convoyConfig.onLootDrop,
         onEvent: convoyConfig.onEvent,
         createEventId: convoyConfig.createEventId,
@@ -1111,10 +1127,36 @@ export class SceneGameplaySystemAssembler {
         ? logisticsConfig.autoResupply
         : null;
       if (!autoResupply && logisticsConfig.autoResupply !== false) {
+        // 宿主可能把 project.logistics 整块包进 config 传入（SanguoGameLoaderCoordinator），
+        // 因此开关类字段做顶层 + config 双读，避免只在 config 里时被当成缺省。
+        const aiEfficiency = logisticsConfig.aiSupplyEfficiency ?? logisticsConfig.config?.aiSupplyEfficiency;
+        const autoResupplyFromCamp = (logisticsConfig.autoResupplyFromCamp
+          ?? logisticsConfig.config?.autoResupplyFromCamp) === true;
         autoResupply = createAutoResupplyAdapter({
           resolveArmy: armyId => foodLedgerSystem?.getArmy?.(armyId) || null,
           isAiArmy: logisticsConfig.isAiArmy,
-          aiSupplyEfficiency: logisticsConfig.aiSupplyEfficiency
+          aiSupplyEfficiency: aiEfficiency,
+          // 粮道三态系数（粮道二期 A）：数据不足（无路由层/军团未注册）时 evaluateSupplyLane
+          // 返回 null → 不乘系数，行为与旧版一致；释放后 scene.worldRouteLayer 为 null 同样降级。
+          resolveLane: armyId => {
+            const unit = armyOrderSystem?.getUnit?.(armyId);
+            if (!unit) return null;
+            return evaluateSupplyLane({
+              position: unit.position,
+              factionId: unit.factionId,
+              routeLayer: scene.worldRouteLayer || null,
+              armyStates: armyOrderSystem?.listUnits?.() || []
+            })?.status ?? null;
+          },
+          // 军营划扣（可选开关 autoResupplyFromCamp）：军营 → 随身粮；
+          // 无名下军营返回 null → 适配器回退旧行为，防 AI 军团集体饿死。
+          supplyFromCamp: autoResupplyFromCamp
+            ? (armyId, want) => {
+                const result = foodLedgerSystem?.deliverFromCamp?.({ armyId, amount: want });
+                if (!result?.ok) return null;
+                return result.noCamp === true ? null : result.delivered;
+              }
+            : null
         });
       }
       foodLedgerSystem = new FoodLedgerSystem({
@@ -2428,7 +2470,6 @@ export class SceneGameplaySystemAssembler {
     entity.faction = blueprint.faction || 'ally';
     entity.addComponent?.(new SquadMemberComponent({
       armyId: blueprint.squadMember?.armyId || 'companion',
-      squadId: blueprint.squadMember?.squadId || 'companion',
       formationIndex: blueprint.squadMember?.formationIndex ?? 0
     }));
     entity.addComponent?.(new CommandStateComponent());
