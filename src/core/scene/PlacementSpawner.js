@@ -5,6 +5,7 @@
 
 import { SquadMemberComponent } from '../../ecs/components/SquadMemberComponent.js';
 import { CommandStateComponent } from '../../ecs/components/CommandStateComponent.js';
+import { normalizeArmyDefinition } from '../validation/ContentSchemas.js';
 
 const REGISTRY_KEYS = Object.freeze({
   item: 'items',
@@ -321,7 +322,7 @@ export class PlacementSpawner {
         recordOutcome(placement, 'unsupportedKind', 'unsupportedKind');
         continue;
       }
-      // army 编制展开：placement 引用 army 定义 → 按 squads×units 展开为 soldier 虚拟
+      // army 编制展开：placement 引用 army 定义 → 按整队 units 展开为 soldier 虚拟
       // placement 逐个生成（数量构成单一来源归 armies 定义，placement 不携带数量）。
       if (kind === 'army') {
         const soldierPlacements = this._expandArmyPlacement(placement, registries, recordError, recordOutcome);
@@ -342,8 +343,9 @@ export class PlacementSpawner {
   }
 
   /**
-   * army 编制展开：读 army 注册表定义，按 squads×units 展开为 soldier 虚拟 placement 数组。
-   * - 虚拟 id `{placementId}-{squadId}-{n}` 稳定派生，spawnedPlacementIds 借此幂等去重；
+   * army 编制展开：读 army 注册表定义（装载期已摊平为整队 units[]），展开为 soldier
+   * 虚拟 placement 数组（2026-11-25 摊平裁定：分队层作废，无 squadId）。
+   * - 虚拟 id `{placementId}-{n}` 稳定派生，spawnedPlacementIds 借此幂等去重（仅内存态）；
    * - 坐标全员以出兵点为心环形散布（首兵原位，黄金角 + 半径 70 起步），避免多兵重叠；
    * - spawnWhen/faction/group/tags 从 army placement 继承到每个虚拟实例；
    * - placement 上携带的 count 无效（编制数量单一来源归 armies 定义）。
@@ -356,44 +358,40 @@ export class PlacementSpawner {
       recordOutcome(placement, 'failed', 'definitionNotFound');
       return [];
     }
+    // 兼容未过装载归一化的原始定义（编辑器直读等路径）：旧 squads[] 摊平为 units[]
+    const normalized = normalizeArmyDefinition(army);
     const baseX = Number(placement.x) || 0;
     const baseY = Number(placement.y) || 0;
     const armyId = placement.armyId || army.id || 'army.default';
     const virtual = [];
     let globalIndex = 0;
-    for (const squad of Array.isArray(army.squads) ? army.squads : []) {
-      if (!squad?.id) continue;
-      let formationIndex = 0;
-      for (const unit of Array.isArray(squad.units) ? squad.units : []) {
-        const count = Math.max(0, Math.floor(Number(unit?.count) || 0));
-        for (let i = 0; i < count; i += 1) {
-          const ringIndex = globalIndex; // 0 = 出兵点原位，其余环形散布
-          const angle = ringIndex * 137.508 * Math.PI / 180;
-          const radius = ringIndex === 0 ? 0 : 70 + Math.floor((ringIndex - 1) / 10) * 55;
-          formationIndex += 1;
-          globalIndex += 1;
-          virtual.push({
-            ...placement,
-            kind: 'soldier',
-            ref: unit.ref,
-            id: `${placement.id}-${squad.id}-${formationIndex}`,
-            armyId,
-            squadId: squad.id,
-            formationIndex: formationIndex - 1,
-            overrides: unit.overrides,
-            count: undefined,
-            x: Math.round((baseX + Math.cos(angle) * radius) * 100) / 100,
-            y: Math.round((baseY + Math.sin(angle) * radius * 0.6) * 100) / 100
-          });
-        }
+    for (const unit of Array.isArray(normalized.units) ? normalized.units : []) {
+      const count = Math.max(0, Math.floor(Number(unit?.count) || 0));
+      for (let i = 0; i < count; i += 1) {
+        const ringIndex = globalIndex; // 0 = 出兵点原位，其余环形散布
+        const angle = ringIndex * 137.508 * Math.PI / 180;
+        const radius = ringIndex === 0 ? 0 : 70 + Math.floor((ringIndex - 1) / 10) * 55;
+        globalIndex += 1;
+        virtual.push({
+          ...placement,
+          kind: 'soldier',
+          ref: unit.ref,
+          id: `${placement.id}-${globalIndex}`,
+          armyId,
+          formationIndex: globalIndex - 1,
+          overrides: unit.overrides,
+          count: undefined,
+          x: Math.round((baseX + Math.cos(angle) * radius) * 100) / 100,
+          y: Math.round((baseY + Math.sin(angle) * radius * 0.6) * 100) / 100
+        });
       }
     }
     return virtual;
   }
 
   /**
-   * army placement 展开的公开包装（重建范围/校验用）：返回按 squads×units 派生的
-   * soldier 虚拟 placement 数组（id `{placementId}-{squadId}-{n}`）。定义缺失或空编制
+   * army placement 展开的公开包装（重建范围/校验用）：返回按整队 units 派生的
+   * soldier 虚拟 placement 数组（id `{placementId}-{n}`）。定义缺失或空编制
    * 返回 []，由调用方回退校验原 placement（失败结果记录在原 id 上）。
    */
   expandArmyPlacement(placement, registries) {
@@ -559,7 +557,6 @@ export class PlacementSpawner {
       entity.faction = placement.faction || data.faction || 'ally';
       entity.addComponent?.(new SquadMemberComponent({
         armyId: placement.armyId || data.armyId || 'army.default',
-        squadId: placement.squadId || data.squadId || 'zhong',
         formationIndex: placement.formationIndex ?? data.formationIndex
       }));
       // 初始姿态用组件默认 hold：escort（跟随武将）是 ArmyCommandSystem 选择槽语义，

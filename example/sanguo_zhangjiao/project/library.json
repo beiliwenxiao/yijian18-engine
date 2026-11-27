@@ -4538,91 +4538,17 @@
       "id": "army.s02.column",
       "name": "张角信众队",
       "owner": "zhangjiao",
-      "squads": [
+      "units": [
         {
-          "id": "qian",
-          "name": "前军",
-          "units": [
-            {
-              "count": 4,
-              "overrides": {
-                "stats": {
-                  "attack": 6,
-                  "defense": 4,
-                  "maxHp": 90
-                }
-              },
-              "ref": "enemy.s02_believer"
+          "count": 20,
+          "overrides": {
+            "stats": {
+              "attack": 6,
+              "defense": 4,
+              "maxHp": 90
             }
-          ]
-        },
-        {
-          "id": "zuo",
-          "name": "左军",
-          "units": [
-            {
-              "count": 4,
-              "overrides": {
-                "stats": {
-                  "attack": 6,
-                  "defense": 4,
-                  "maxHp": 90
-                }
-              },
-              "ref": "enemy.s02_believer"
-            }
-          ]
-        },
-        {
-          "id": "zhong",
-          "name": "中军",
-          "units": [
-            {
-              "count": 4,
-              "overrides": {
-                "stats": {
-                  "attack": 6,
-                  "defense": 4,
-                  "maxHp": 90
-                }
-              },
-              "ref": "enemy.s02_believer"
-            }
-          ]
-        },
-        {
-          "id": "you",
-          "name": "右军",
-          "units": [
-            {
-              "count": 4,
-              "overrides": {
-                "stats": {
-                  "attack": 6,
-                  "defense": 4,
-                  "maxHp": 90
-                }
-              },
-              "ref": "enemy.s02_believer"
-            }
-          ]
-        },
-        {
-          "id": "hou",
-          "name": "后军",
-          "units": [
-            {
-              "count": 4,
-              "overrides": {
-                "stats": {
-                  "attack": 6,
-                  "defense": 4,
-                  "maxHp": 90
-                }
-              },
-              "ref": "enemy.s02_believer"
-            }
-          ]
+          },
+          "ref": "enemy.s02_believer"
         }
       ]
     },
@@ -4630,26 +4556,10 @@
       "defaultStance": "hold",
       "id": "army.s02.recruits",
       "name": "荒村新募信众",
-      "squads": [
+      "units": [
         {
-          "id": "qian",
-          "name": "前军",
-          "units": [
-            {
-              "count": 5,
-              "ref": "enemy.s02_believer"
-            }
-          ]
-        },
-        {
-          "id": "hou",
-          "name": "后军",
-          "units": [
-            {
-              "count": 5,
-              "ref": "enemy.s02_believer"
-            }
-          ]
+          "count": 10,
+          "ref": "enemy.s02_believer"
         }
       ]
     },
@@ -4658,56 +4568,10 @@
       "id": "army.s02.yellow80",
       "name": "荒村黄巾八十",
       "owner": "zhangjiao",
-      "squads": [
+      "units": [
         {
-          "id": "qian",
-          "name": "前军",
-          "units": [
-            {
-              "count": 16,
-              "ref": "enemy.s02_believer"
-            }
-          ]
-        },
-        {
-          "id": "zuo",
-          "name": "左军",
-          "units": [
-            {
-              "count": 16,
-              "ref": "enemy.s02_believer"
-            }
-          ]
-        },
-        {
-          "id": "zhong",
-          "name": "中军",
-          "units": [
-            {
-              "count": 16,
-              "ref": "enemy.s02_believer"
-            }
-          ]
-        },
-        {
-          "id": "you",
-          "name": "右军",
-          "units": [
-            {
-              "count": 16,
-              "ref": "enemy.s02_believer"
-            }
-          ]
-        },
-        {
-          "id": "hou",
-          "name": "后军",
-          "units": [
-            {
-              "count": 16,
-              "ref": "enemy.s02_believer"
-            }
-          ]
+          "count": 80,
+          "ref": "enemy.s02_believer"
         }
       ]
     },
@@ -4715,56 +4579,10 @@
       "defaultStance": "escort",
       "id": "army.player.escort",
       "name": "玩家亲卫",
-      "squads": [
+      "units": [
         {
-          "id": "qian",
-          "name": "前军",
-          "units": [
-            {
-              "count": 2,
-              "ref": "enemy.s02_militia"
-            }
-          ]
-        },
-        {
-          "id": "zuo",
-          "name": "左军",
-          "units": [
-            {
-              "count": 2,
-              "ref": "enemy.s02_militia"
-            }
-          ]
-        },
-        {
-          "id": "zhong",
-          "name": "中军",
-          "units": [
-            {
-              "count": 2,
-              "ref": "enemy.s02_militia"
-            }
-          ]
-        },
-        {
-          "id": "you",
-          "name": "右军",
-          "units": [
-            {
-              "count": 2,
-              "ref": "enemy.s02_militia"
-            }
-          ]
-        },
-        {
-          "id": "hou",
-          "name": "后军",
-          "units": [
-            {
-              "count": 2,
-              "ref": "enemy.s02_militia"
-            }
-          ]
+          "count": 10,
+          "ref": "enemy.s02_militia"
         }
       ]
     }

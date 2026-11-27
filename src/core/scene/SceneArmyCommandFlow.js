@@ -179,23 +179,23 @@ export class SceneArmyCommandFlow {
   }
 
   /**
-   * 内容库 armies 定义的 defaultStance → 该军各分队的战前预设姿态
-   * （预设机制的默认值来源，开战沿检测时由 applySquadPresets 应用）。
-   * 规则：只在该分队预设仍是初始「跟随」时套用。
+   * 内容库 armies 定义的 defaultStance → 该军的战前预设姿态
+   * （预设机制的默认值来源，开战沿检测时由 applySquadPresets 应用；摊平后按 armyId 键控）。
+   * 规则：只在该军预设仍是初始「跟随」时套用。
    */
   _applyArmyDefaultStances() {
     const armies = this.scene.gameLoader?.registries?.armies;
     if (!armies?.get) return;
     for (const unit of this.system.units.values()) {
-      const squadId = unit.squadId;
-      if (!squadId || this._defaultStanceApplied.has(squadId)) continue;
-      this._defaultStanceApplied.add(squadId);
-      if (this.system.getSquadPreset(squadId) !== 'escort') continue;
-      const stance = unit.armyId ? armies.get(unit.armyId)?.defaultStance : null;
+      const armyId = unit.armyId;
+      if (!armyId || this._defaultStanceApplied.has(armyId)) continue;
+      this._defaultStanceApplied.add(armyId);
+      if (this.system.getArmyPreset(armyId) !== 'escort') continue;
+      const stance = armies.get(armyId)?.defaultStance;
       if (typeof stance !== 'string' || stance.length === 0) continue;
-      const result = this.system.setSquadPreset(squadId, stance);
+      const result = this.system.setArmyPreset(armyId, stance);
       if (result?.ok !== true) {
-        console.warn('[SceneArmyCommandFlow] armies.defaultStance 非法，未套用', unit.armyId, stance, result?.code || '');
+        console.warn('[SceneArmyCommandFlow] armies.defaultStance 非法，未套用', armyId, stance, result?.code || '');
       }
     }
   }

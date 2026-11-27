@@ -112,10 +112,27 @@ export class SceneStatusBadgesView {
     this._panel(ctx, rect, (c, ox, oy, w, h, fontSize) => {
       const baselineY = oy + h / 2;
       c.textBaseline = 'middle';
+      // 小旗帜图标（旗杆 + 三角旗）+ 军团名 + 兵力
+      const flagX = ox + 8;
+      const flagTop = baselineY - fontSize * 0.55;
+      c.strokeStyle = BADGE_STYLE.label;
+      c.lineWidth = 1.3;
+      c.beginPath();
+      c.moveTo(flagX, flagTop + fontSize * 1.15);
+      c.lineTo(flagX, flagTop);
+      c.stroke();
+      c.fillStyle = BADGE_STYLE.label;
+      c.beginPath();
+      c.moveTo(flagX, flagTop);
+      c.lineTo(flagX + fontSize * 0.62, flagTop + fontSize * 0.28);
+      c.lineTo(flagX, flagTop + fontSize * 0.55);
+      c.closePath();
+      c.fill();
       c.font = `${fontSize}px Microsoft YaHei, Arial`;
       c.textAlign = 'left';
       c.fillStyle = BADGE_STYLE.label;
-      c.fillText(label, ox + 10, baselineY, Math.max(1, w - 20 - fontSize * 3.6));
+      const labelX = flagX + fontSize * 0.95;
+      c.fillText(label, labelX, baselineY, Math.max(1, w - (labelX - ox) - 10 - fontSize * 3.6));
       c.textAlign = 'right';
       c.fillStyle = BADGE_STYLE.accent;
       c.fillText(`${unit} ×${count}`, ox + w - 10, baselineY);

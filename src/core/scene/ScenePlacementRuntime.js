@@ -672,7 +672,7 @@ export class ScenePlacementRuntime {
     const placementIds = new Set([...retiredIds, ...activeIds]);
     // count 模板：把派生实例 id 一并纳入重建范围——旧实体按派生 id 登记（placementId），
     // spawner 生成账本也记派生 id；漏掉会导致旧实体不回收、生成被 alreadySpawned 短路。
-    // army 编制同理：soldier 虚拟实例 id（`{placementId}-{squadId}-{n}`）一并纳入。
+    // army 编制同理：soldier 虚拟实例 id（`{placementId}-{n}`，摊平后无分队段）一并纳入。
     for (const id of [...activeIds, ...retiredIds]) {
       const template = this.placements.find(placement => placement?.id === id);
       if (!template) continue;

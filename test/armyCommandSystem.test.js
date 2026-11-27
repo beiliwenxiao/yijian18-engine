@@ -4,7 +4,7 @@ import { SquadMemberComponent } from '../src/ecs/components/SquadMemberComponent
 import { CommandStateComponent, ARMY_STANCES } from '../src/ecs/components/CommandStateComponent.js';
 
 /** 构造带 transform/movement/combat/squadMember/commandState 的最小模拟实体。 */
-function makeUnit(id, { x = 0, y = 0, armyId = 'army.s02.guard', squadId = 'qian', formationIndex = 0, speed = 90 } = {}) {
+function makeUnit(id, { x = 0, y = 0, armyId = 'army.s02.guard', formationIndex = 0, speed = 90 } = {}) {
   const components = new Map([
     ['transform', { position: { x, y } }],
     ['movement', { speed, velocity: { x: 0, y: 0 }, setPath() {}, clearPath() {} }],
@@ -17,7 +17,7 @@ function makeUnit(id, { x = 0, y = 0, armyId = 'army.s02.guard', squadId = 'qian
     getComponent: type => components.get(type) || null,
     addComponent: component => components.set(component.type, component)
   };
-  entity.addComponent(new SquadMemberComponent({ armyId, squadId, formationIndex }));
+  entity.addComponent(new SquadMemberComponent({ armyId, formationIndex }));
   entity.addComponent(new CommandStateComponent({ stance: 'hold' }));
   return entity;
 }
@@ -42,36 +42,31 @@ describe('ArmyCommandSystem 军团指挥（M1 编组与命令）', () => {
     system = new ArmyCommandSystem({});
   });
 
-  it('编组注册幂等；选择槽位循环覆盖 7 槽（武将→全军→五军）', () => {
-    const unitA = makeUnit('u1', { squadId: 'qian' });
-    const unitB = makeUnit('u2', { squadId: 'hou' });
-    expect(system.registerUnit(unitA, { armyId: 'army.s02.guard', squadId: 'qian' })).toBe(true);
-    expect(system.registerUnit(unitA, { squadId: 'qian' })).toBe(false); // 幂等
-    system.registerUnit(unitB, { squadId: 'hou' });
+  it('编组注册幂等；选择槽位循环覆盖 2 槽（武将⇄全军，摊平后无分队层）', () => {
+    const unitA = makeUnit('u1');
+    const unitB = makeUnit('u2');
+    expect(system.registerUnit(unitA, { armyId: 'army.s02.guard' })).toBe(true);
+    expect(system.registerUnit(unitA, {})).toBe(false); // 幂等
+    system.registerUnit(unitB, {});
     expect(system.getUnitCount()).toBe(2);
 
     expect(system.getSelectionSlot()).toBe('commander');
     system.cycleSelection(1);
     expect(system.getSelectionSlot()).toBe('all');
-    system.cycleSelection(1);
-    expect(system.getSelectionSlot()).toBe('qian');
     system.cycleSelection(-1);
-    expect(system.getSelectionSlot()).toBe('all');
-    // 循环回绕：连续正向 7 次回到原点
+    expect(system.getSelectionSlot()).toBe('commander');
+    // 循环回绕：连续正向 2 次回到原点
     for (let index = 0; index < ARMY_SELECTION_SLOTS.length; index++) system.cycleSelection(1);
-    expect(system.getSelectionSlot()).toBe('all');
+    expect(system.getSelectionSlot()).toBe('commander');
   });
 
-  it('选择过滤器：全军返回全部、分队返回该队、武将返回空', () => {
-    system.registerUnit(makeUnit('u1', { x: 100, y: 100, squadId: 'qian' }), { squadId: 'qian' });
-    system.registerUnit(makeUnit('u2', { x: 200, y: 100, squadId: 'hou' }), { squadId: 'hou' });
+  it('选择过滤器：全军返回全部、武将返回空', () => {
+    system.registerUnit(makeUnit('u1', { x: 100, y: 100 }), {});
+    system.registerUnit(makeUnit('u2', { x: 200, y: 100 }), {});
 
     system.setSelection('all');
     expect(system.getSelectedUnits().map(unit => unit.id)).toEqual(['u1', 'u2']);
     expect(system.hasSquadSelection()).toBe(true);
-
-    system.setSelection('hou');
-    expect(system.getSelectedUnits().map(unit => unit.id)).toEqual(['u2']);
 
     system.setSelection('commander');
     expect(system.getSelectedUnits()).toEqual([]);
@@ -102,8 +97,8 @@ describe('ArmyCommandSystem 军团指挥（M1 编组与命令）', () => {
   it('移动下令：阵型目标点写入 commandState.goal + 全部到位即达成（无倒计时延迟）', () => {
     const unitA = makeUnit('u1', { x: 0, y: 0 });
     const unitB = makeUnit('u2', { x: 10, y: 0 });
-    system.registerUnit(unitA, { squadId: 'qian', formationIndex: 0 });
-    system.registerUnit(unitB, { squadId: 'qian', formationIndex: 1 });
+    system.registerUnit(unitA, { armyId: 'army.s02.guard', formationIndex: 0 });
+    system.registerUnit(unitB, { armyId: 'army.s02.guard', formationIndex: 1 });
 
     system.setSelection('all');
     const result = system.orderMove({ x: 500, y: 300 });
@@ -176,7 +171,7 @@ describe('ArmyCommandSystem 姿态机（M2）', () => {
 
   it('applyStance：写入选中单位 commandState，hold 记录驻守点；未知/无选择拒绝', () => {
     const unit = makeUnit('u1', { x: 120, y: 80 });
-    system.registerUnit(unit, { squadId: 'qian' });
+    system.registerUnit(unit, {});
     system.setSelection('all');
 
     const miss = system.applyStance('assault');
@@ -199,7 +194,7 @@ describe('ArmyCommandSystem 姿态机（M2）', () => {
 
   it('全速进攻：警戒内敌人 → 追击（速度 1.25x）；进攻击程内 → 停下走正规攻击', () => {
     const unit = makeUnit('u1', { x: 0, y: 0 });
-    system.registerUnit(unit, { squadId: 'qian' });
+    system.registerUnit(unit, {});
     system.setSelection('all');
     system.applyStance('assault');
 
@@ -223,7 +218,7 @@ describe('ArmyCommandSystem 姿态机（M2）', () => {
 
   it('原地防守：敌进攻击程接战，超出驻守点脱离半径则脱锁回归', () => {
     const unit = makeUnit('u1', { x: 100, y: 100 });
-    system.registerUnit(unit, { squadId: 'qian' });
+    system.registerUnit(unit, {});
     system.setSelection('all');
     system.applyStance('hold'); // post = (100,100)
 
@@ -246,7 +241,7 @@ describe('ArmyCommandSystem 姿态机（M2）', () => {
 
   it('缓慢推进：向目标移动速度 0.6x；快速逃命：远离敌人 1.5x 且不攻击', () => {
     const unitA = makeUnit('u1', { x: 0, y: 0 });
-    system.registerUnit(unitA, { squadId: 'qian' });
+    system.registerUnit(unitA, {});
     system.setSelection('all');
     system.applyStance('advance');
     system.setSelection('all'); // M5：applyStance 后选择已清空，重新选择再下令
@@ -258,7 +253,7 @@ describe('ArmyCommandSystem 姿态机（M2）', () => {
 
     // 快速逃命：敌在西侧 → 向东逃离 1.5x，不攻击
     const unitB = makeUnit('u2', { x: 100, y: 100 });
-    system.registerUnit(unitB, { squadId: 'hou' });
+    system.registerUnit(unitB, { armyId: 'army.b' });
     system.setSelection('all');
     system.applyStance('flee');
     const enemy = makeEnemy('wolf1', { x: 40, y: 100 });
@@ -273,8 +268,8 @@ describe('ArmyCommandSystem 姿态机（M2）', () => {
   it('getSelectedStance：选中单位姿态一致才返回；命令面板按钮点击应用姿态', () => {
     const unitA = makeUnit('u1', { x: 0, y: 0 });
     const unitB = makeUnit('u2', { x: 20, y: 0 });
-    system.registerUnit(unitA, { squadId: 'qian' });
-    system.registerUnit(unitB, { squadId: 'qian', formationIndex: 1 });
+    system.registerUnit(unitA, {});
+    system.registerUnit(unitB, { armyId: 'army.s02.guard', formationIndex: 1 });
     system.setSelection('all');
     expect(system.getSelectedStance()).toBe('hold');
 
@@ -316,8 +311,8 @@ describe('ArmyCommandSystem 特殊命令收口（任务驱动建造）', () => {
     system = new ArmyCommandSystem({});
     const unitA = makeUnit('u1', { x: 0, y: 0 });
     const unitB = makeUnit('u2', { x: 20, y: 0 });
-    system.registerUnit(unitA, { squadId: 'qian' });
-    system.registerUnit(unitB, { squadId: 'qian', formationIndex: 1 });
+    system.registerUnit(unitA, {});
+    system.registerUnit(unitB, { armyId: 'army.s02.guard', formationIndex: 1 });
     system.setSelection('all');
   });
 
@@ -397,8 +392,8 @@ describe('ArmyCommandSystem 搬运玩法（担架载具：触发框招募 + 玩�
 
   beforeEach(() => {
     system = new ArmyCommandSystem({});
-    system.registerUnit(makeUnit('u1', { x: 0, y: 0 }), { squadId: 'qian' });
-    system.registerUnit(makeUnit('u2', { x: 24, y: 0 }), { squadId: 'qian', formationIndex: 1 });
+    system.registerUnit(makeUnit('u1', { x: 0, y: 0 }), {});
+    system.registerUnit(makeUnit('u2', { x: 24, y: 0 }), { armyId: 'army.s02.guard', formationIndex: 1 });
     system.setSelection('all');
   });
 
@@ -547,8 +542,8 @@ describe('ArmyCommandSystem M5 简化改造（预设+偶尔覆盖）', () => {
     system.setCombatSystem(combatSystem);
     const unitA = makeUnit('u1', { x: 0, y: 0 });
     const unitB = makeUnit('u2', { x: 24, y: 0 });
-    system.registerUnit(unitA, { squadId: 'qian' });
-    system.registerUnit(unitB, { squadId: 'qian', formationIndex: 1 });
+    system.registerUnit(unitA, {});
+    system.registerUnit(unitB, { armyId: 'army.s02.guard', formationIndex: 1 });
   });
 
   it('escort 默认跟随：无武将退化为驻守；有武将则回归武将周围阵型点', () => {
@@ -650,12 +645,12 @@ describe('ArmyCommandSystem M5 简化改造（预设+偶尔覆盖）', () => {
     expect(system.getRescueTarget().carrying).toBe(true);
   });
 
-  it('Tab 循环：cycleSquadSelection 含武将（武将→全军→前→左→中→右→后 回绕）', () => {
-    // 用户裁定：军队无命令时可快速切回武将本身
+  it('Tab 循环：cycleSquadSelection 武将⇄全军（摊平后两层）', () => {
+    // 用户裁定：军队无命令时可快速切回武将本身；分队层已作废
     expect(system.getSelectionSlot()).toBe('commander');
     const sequence = [];
-    for (let i = 0; i < 7; i++) sequence.push(system.cycleSquadSelection());
-    expect(sequence).toEqual(['all', 'qian', 'zuo', 'zhong', 'you', 'hou', 'commander']);
+    for (let i = 0; i < 4; i++) sequence.push(system.cycleSquadSelection());
+    expect(sequence).toEqual(['all', 'commander', 'all', 'commander']);
   });
 
   it('手柄命令循环：cycleCommandStance 仅编组选中有效，收敛可见 5 姿态（不含 rescue/flee）', () => {
@@ -683,60 +678,60 @@ describe('ArmyCommandSystem 战前预设（M5-3 per 军默认战术姿态）', (
     system = new ArmyCommandSystem({});
   });
 
-  it('setSquadPreset 校验：未知军与非法姿态拒绝，合法写入', () => {
-    // 默认全部跟随
-    expect(system.getSquadPresets()).toEqual({ qian: 'escort', zuo: 'escort', zhong: 'escort', you: 'escort', hou: 'escort' });
-    expect(system.setSquadPreset('qian', 'assault')).toEqual({ ok: true });
-    expect(system.getSquadPreset('qian')).toBe('assault');
-    expect(system.setSquadPreset('wujang', 'assault').ok).toBe(false); // 未知军
-    expect(system.setSquadPreset('qian', 'flee').ok).toBe(false);     // flee 不入预设
-    expect(system.setSquadPreset('qian', 'rescue').ok).toBe(false);   // rescue 剧情专用
+  it('setArmyPreset 校验：未知军与非法姿态拒绝，合法写入（摊平后按 armyId 键控）', () => {
+    // 缺省全部跟随
+    expect(system.getArmyPresets()).toEqual({});
+    expect(system.setArmyPreset('army.s02.column', 'assault')).toEqual({ ok: true });
+    expect(system.getArmyPreset('army.s02.column')).toBe('assault');
+    expect(system.setArmyPreset('', 'assault').ok).toBe(false);       // 未知军（空 id）
+    expect(system.setArmyPreset('army.s02.column', 'flee').ok).toBe(false);   // flee 不入预设
+    expect(system.setArmyPreset('army.s02.column', 'rescue').ok).toBe(false); // rescue 剧情专用
   });
 
   it('applySquadPresets：开战按预设切姿态（escort 跟随 / hold 就地驻守 / assault 索敌）', () => {
-    const qian = makeUnit('u1', { x: 0, y: 0, squadId: 'qian' });
-    const zhong = makeUnit('u2', { x: 20, y: 0, squadId: 'zhong' });
-    const hou = makeUnit('u3', { x: 40, y: 0, squadId: 'hou' });
-    system.registerUnit(qian, { squadId: 'qian', formationIndex: 0 });
-    system.registerUnit(zhong, { squadId: 'zhong', formationIndex: 0 });
-    system.registerUnit(hou, { squadId: 'hou', formationIndex: 0 });
-    system.setSquadPreset('qian', 'assault');
-    system.setSquadPreset('zhong', 'hold');
-    // hou 保持跟随
+    const colA = makeUnit('u1', { x: 0, y: 0, armyId: 'army.a' });
+    const colB = makeUnit('u2', { x: 20, y: 0, armyId: 'army.b' });
+    const colC = makeUnit('u3', { x: 40, y: 0, armyId: 'army.c' });
+    system.registerUnit(colA, { armyId: 'army.a', formationIndex: 0 });
+    system.registerUnit(colB, { armyId: 'army.b', formationIndex: 0 });
+    system.registerUnit(colC, { armyId: 'army.c', formationIndex: 0 });
+    system.setArmyPreset('army.a', 'assault');
+    system.setArmyPreset('army.b', 'hold');
+    // army.c 保持跟随
 
     system.applySquadPresets();
     expect(system.presetsActive).toBe(true);
-    const commandQian = qian.getComponent('commandState');
-    expect(commandQian.stance).toBe('assault');
-    expect(commandQian.goal).toBeNull(); // assault 无固定目标，全图索敌
-    const commandZhong = zhong.getComponent('commandState');
-    expect(commandZhong.stance).toBe('hold');
-    expect(commandZhong.post).toEqual({ x: 20, y: 0 }); // 开战位置即驻守点
-    const commandHou = hou.getComponent('commandState');
-    expect(commandHou.stance).toBe('escort');
-    expect(commandHou.post).toBeNull();
+    const commandA = colA.getComponent('commandState');
+    expect(commandA.stance).toBe('assault');
+    expect(commandA.goal).toBeNull(); // assault 无固定目标，全图索敌
+    const commandB = colB.getComponent('commandState');
+    expect(commandB.stance).toBe('hold');
+    expect(commandB.post).toEqual({ x: 20, y: 0 }); // 开战位置即驻守点
+    const commandC = colC.getComponent('commandState');
+    expect(commandC.stance).toBe('escort');
+    expect(commandC.post).toBeNull();
   });
 
   it('预设应用跳过搬运单位；战斗结束 resetSquadsToEscort 回跟随', () => {
-    const qian = makeUnit('u1', { x: 0, y: 0, squadId: 'qian' });
-    const hou = makeUnit('u2', { x: 40, y: 0, squadId: 'hou' });
-    system.registerUnit(qian, { squadId: 'qian', formationIndex: 0 });
-    system.registerUnit(hou, { squadId: 'hou', formationIndex: 0 });
-    system.setSquadPreset('qian', 'assault');
-    system.setSquadPreset('hou', 'assault');
-    // qian 正在搬运（rescue 姿态，任务优先 §11.2）
-    qian.getComponent('commandState').stance = 'rescue';
+    const unitA = makeUnit('u1', { x: 0, y: 0, armyId: 'army.a' });
+    const unitB = makeUnit('u2', { x: 40, y: 0, armyId: 'army.b' });
+    system.registerUnit(unitA, { armyId: 'army.a', formationIndex: 0 });
+    system.registerUnit(unitB, { armyId: 'army.b', formationIndex: 0 });
+    system.setArmyPreset('army.a', 'assault');
+    system.setArmyPreset('army.b', 'assault');
+    // u1 正在搬运（rescue 姿态，任务优先 §11.2）
+    unitA.getComponent('commandState').stance = 'rescue';
 
     system.applySquadPresets();
-    expect(qian.getComponent('commandState').stance).toBe('rescue'); // 不扰动
-    expect(hou.getComponent('commandState').stance).toBe('assault');
+    expect(unitA.getComponent('commandState').stance).toBe('rescue'); // 不扰动
+    expect(unitB.getComponent('commandState').stance).toBe('assault');
 
     system.resetSquadsToEscort();
     expect(system.presetsActive).toBe(false);
-    expect(qian.getComponent('commandState').stance).toBe('rescue'); // 搬运仍不扰动
-    expect(hou.getComponent('commandState').stance).toBe('escort'); // 战后归队
+    expect(unitA.getComponent('commandState').stance).toBe('rescue'); // 搬运仍不扰动
+    expect(unitB.getComponent('commandState').stance).toBe('escort'); // 战后归队
     // 预设本身不被清除（下次开战再应用）
-    expect(system.getSquadPreset('hou')).toBe('assault');
+    expect(system.getArmyPreset('army.b')).toBe('assault');
   });
 });
 
@@ -750,10 +745,10 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
   });
 
   it('驾驶接管：操作条开启 + 选中编组 → 轴输入直写 velocity 并消费输入', () => {
-    const unit = makeUnit('u1', { x: 0, y: 0, squadId: 'qian', speed: 90 });
-    system.registerUnit(unit, { squadId: 'qian' });
+    const unit = makeUnit('u1', { x: 0, y: 0, speed: 90 });
+    system.registerUnit(unit, {});
     system.setHudVisibleProvider(() => true);
-    system.setSelection('qian');
+    system.setSelection('all');
 
     expect(system.isArmyDriveActive()).toBe(true);
     expect(system.handleDriveInput(1, 0, 1)).toBe(true);
@@ -762,13 +757,13 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
   });
 
   it('武将槽/操作条关闭时不接管，武将移动不被消费', () => {
-    const unit = makeUnit('u1', { squadId: 'qian' });
-    system.registerUnit(unit, { squadId: 'qian' });
+    const unit = makeUnit('u1', {});
+    system.registerUnit(unit, {});
     system.setHudVisibleProvider(() => true);
     // 武将槽：选中单位为空 → hasSquadSelection false
     expect(system.handleDriveInput(1, 0, 1)).toBe(false);
     // 操作条关闭
-    system.setSelection('qian');
+    system.setSelection('all');
     system.setHudVisibleProvider(() => false);
     expect(system.isArmyDriveActive()).toBe(false);
     expect(system.handleDriveInput(1, 0, 1)).toBe(false);
@@ -777,12 +772,12 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
 
   it('驾驶窗口期内姿态机不抢速度（escort 不拉回武将）', () => {
     const commander = makeBody('commander', { x: 1000, y: 1000 });
-    const unit = makeUnit('u1', { x: 0, y: 0, squadId: 'qian' });
-    system.registerUnit(unit, { squadId: 'qian' });
+    const unit = makeUnit('u1', { x: 0, y: 0 }));
+    system.registerUnit(unit, {});
     system.setCommanderProvider(() => commander);
     unit.getComponent('commandState').stance = 'escort';
     system.setHudVisibleProvider(() => true);
-    system.setSelection('qian');
+    system.setSelection('all');
 
     expect(system.handleDriveInput(0, -1, 1)).toBe(true);
     const velocity = { ...unit.getComponent('movement').velocity };
@@ -792,10 +787,10 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
   });
 
   it('松开摇杆（magnitude=0）→ 原地驻守：goal 清空、post 更新为当前位置、速度清零', () => {
-    const unit = makeUnit('u1', { x: 120, y: 80, squadId: 'qian' });
-    system.registerUnit(unit, { squadId: 'qian' });
+    const unit = makeUnit('u1', { x: 120, y: 80 }));
+    system.registerUnit(unit, {});
     system.setHudVisibleProvider(() => true);
-    system.setSelection('qian');
+    system.setSelection('all');
     unit.getComponent('commandState').goal = { x: 500, y: 500 };
 
     expect(system.handleDriveInput(1, 0, 1)).toBe(true);
@@ -809,12 +804,12 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
 
   it('关列表收尾后窗口期结束，姿态机恢复（escort 朝武将回归）', () => {
     const commander = makeBody('commander', { x: 1000, y: 0 });
-    const unit = makeUnit('u1', { x: 0, y: 0, squadId: 'qian' });
-    system.registerUnit(unit, { squadId: 'qian' });
+    const unit = makeUnit('u1', { x: 0, y: 0 }));
+    system.registerUnit(unit, {});
     system.setCommanderProvider(() => commander);
     unit.getComponent('commandState').stance = 'escort';
     system.setHudVisibleProvider(() => true);
-    system.setSelection('qian');
+    system.setSelection('all');
 
     system.handleDriveInput(1, 0, 1);
     system.setHudVisibleProvider(() => false); // 关闭操作条 → 下一帧收尾
@@ -826,14 +821,14 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
   });
 
   it('搬运中单位豁免：不被驾驶驱动也不被收尾停止（担架编排刚性驱动）', () => {
-    const carrier = makeUnit('u1', { x: 0, y: 0, squadId: 'qian' });
-    const normal = makeUnit('u2', { x: 40, y: 0, squadId: 'qian' });
-    system.registerUnit(carrier, { squadId: 'qian' });
-    system.registerUnit(normal, { squadId: 'qian' });
+    const carrier = makeUnit('u1', { x: 0, y: 0 }));
+    const normal = makeUnit('u2', { x: 40, y: 0 }));
+    system.registerUnit(carrier, {});
+    system.registerUnit(normal, {});
     carrier.getComponent('commandState').carryState = 'carrying';
     carrier.getComponent('movement').velocity = { x: 30, y: -40 };
     system.setHudVisibleProvider(() => true);
-    system.setSelection('qian');
+    system.setSelection('all');
 
     expect(system.handleDriveInput(1, 0, 1)).toBe(true);
     expect(carrier.getComponent('movement').velocity).toEqual({ x: 30, y: -40 }); // 不扰动
@@ -853,9 +848,9 @@ describe('ArmyCommandSystem 剧情行军（scenario army.march）', () => {
   });
 
   it('无路径点/无单位拒绝；正常行军全军指向首路点并切 hold 姿态', () => {
-    const u1 = makeUnit('u1', { x: 100, y: 100, armyId: 'army.s02.column', squadId: 'qian' });
+    const u1 = makeUnit('u1', { x: 100, y: 100, armyId: 'army.s02.column' });
     const u2 = makeUnit('u2', { x: 120, y: 100, armyId: 'army.s02.column', squadId: 'hou' });
-    system.registerUnit(u1, { armyId: 'army.s02.column', squadId: 'qian' });
+    system.registerUnit(u1, { armyId: 'army.s02.column' });
     system.registerUnit(u2, { armyId: 'army.s02.column', squadId: 'hou' });
 
     expect(system.startMarch({})).toEqual({ ok: false, code: 'noWaypoints' });
@@ -877,9 +872,9 @@ describe('ArmyCommandSystem 剧情行军（scenario army.march）', () => {
   });
 
   it('全员抵达推进下一段；末段抵达回调 onMarchComplete（幂等不重复）', () => {
-    const u1 = makeUnit('u1', { x: 100, y: 100, armyId: 'army.s02.column', squadId: 'qian' });
+    const u1 = makeUnit('u1', { x: 100, y: 100, armyId: 'army.s02.column' });
     const u2 = makeUnit('u2', { x: 120, y: 100, armyId: 'army.s02.column', squadId: 'hou' });
-    system.registerUnit(u1, { armyId: 'army.s02.column', squadId: 'qian' });
+    system.registerUnit(u1, { armyId: 'army.s02.column' });
     system.registerUnit(u2, { armyId: 'army.s02.column', squadId: 'hou' });
     system.startMarch({ armyId: 'army.s02.column', waypoints: [{ x: 220, y: 340 }, { x: 620, y: 398 }] });
 
@@ -905,10 +900,10 @@ describe('ArmyCommandSystem 剧情行军（scenario army.march）', () => {
   });
 
   it('行军单位全灭提前完成回调；非本军单位不受影响', () => {
-    const mine = makeUnit('u1', { x: 0, y: 0, armyId: 'army.s02.column', squadId: 'qian' });
-    const other = makeUnit('u2', { x: 0, y: 0, armyId: 'army.s99.other', squadId: 'qian' });
-    system.registerUnit(mine, { armyId: 'army.s02.column', squadId: 'qian' });
-    system.registerUnit(other, { armyId: 'army.s99.other', squadId: 'qian' });
+    const mine = makeUnit('u1', { x: 0, y: 0, armyId: 'army.s02.column' });
+    const other = makeUnit('u2', { x: 0, y: 0, armyId: 'army.s99.other' });
+    system.registerUnit(mine, { armyId: 'army.s02.column' });
+    system.registerUnit(other, { armyId: 'army.s99.other' });
     const onMarchComplete = vi.fn();
     system.onMarchComplete = onMarchComplete;
 
@@ -920,9 +915,9 @@ describe('ArmyCommandSystem 剧情行军（scenario army.march）', () => {
   });
 
   it('行军看门狗：段内卡住无进展超时强制推进；末段超时就地驻守完成', () => {
-    const stuck = makeUnit('u1', { x: 100, y: 100, armyId: 'army.s02.column', squadId: 'qian' });
+    const stuck = makeUnit('u1', { x: 100, y: 100, armyId: 'army.s02.column' });
     const arrived = makeUnit('u2', { x: 120, y: 100, armyId: 'army.s02.column', squadId: 'hou' });
-    system.registerUnit(stuck, { armyId: 'army.s02.column', squadId: 'qian' });
+    system.registerUnit(stuck, { armyId: 'army.s02.column' });
     system.registerUnit(arrived, { armyId: 'army.s02.column', squadId: 'hou' });
     const onMarchComplete = vi.fn();
     system.onMarchComplete = onMarchComplete;
@@ -958,9 +953,9 @@ describe('ArmyCommandSystem 剧情行军（scenario army.march）', () => {
   });
 
   it('搬运中/阵亡单位不入行军队列；cancelMarch 中断后不再回调', () => {
-    const carrier = makeUnit('u1', { x: 0, y: 0, armyId: 'army.s02.column', squadId: 'qian' });
+    const carrier = makeUnit('u1', { x: 0, y: 0, armyId: 'army.s02.column' });
     const dead = makeUnit('u2', { x: 0, y: 0, armyId: 'army.s02.column', squadId: 'hou' });
-    system.registerUnit(carrier, { armyId: 'army.s02.column', squadId: 'qian' });
+    system.registerUnit(carrier, { armyId: 'army.s02.column' });
     system.registerUnit(dead, { armyId: 'army.s02.column', squadId: 'hou' });
     carrier.getComponent('commandState').carryState = 'carrying';
     dead.isDead = true;

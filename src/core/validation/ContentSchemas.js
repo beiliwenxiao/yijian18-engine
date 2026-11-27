@@ -351,6 +351,11 @@ export const RESCUE_DEFINITION_SCHEMA = {
 };
 
 /** 军团编制定义；分队 id 对齐选择槽循环（qian/zuo/zhong/you/hou），兵种引用 enemies 注册表。 */
+/**
+ * 军团编制定义（2026-11-25 摊平裁定）：整队 `units[]` 是唯一主口径（分队层作废）；
+ * 旧 `squads[]` 结构保留为弃用兼容（装载时经 normalizeArmyDefinition 自动摊平为 units）。
+ * 兵种引用 enemies 注册表，数量构成（units[].count）是编制数量的单一来源。
+ */
 export const ARMY_SCHEMA = {
   id: 'armyDefinition',
   fields: {
@@ -358,28 +363,40 @@ export const ARMY_SCHEMA = {
     name: { type: FieldType.STRING, required: true, minLength: 1 },
     commander: { type: FieldType.OBJECT },
     defaultStance: { type: FieldType.STRING, minLength: 1 },
-    squads: { type: FieldType.ARRAY, required: true, minItems: 1, maxItems: 5, itemSchema: 'armySquad' }
+    units: { type: FieldType.ARRAY, minItems: 1, itemSchema: 'armyUnit' },
+    squads: { type: FieldType.ARRAY, deprecated: true, itemSchema: 'armySquad' }
   },
   validate(definition) {
     const errors = [];
-    const squadIds = new Set();
-    for (const [index, squad] of (definition.squads || []).entries()) {
-      if (squad?.id && squadIds.has(squad.id)) {
+    const hasUnits = Array.isArray(definition.units) && definition.units.length > 0;
+    const hasSquads = Array.isArray(definition.squads) && definition.squads.length > 0;
+    if (!hasUnits && !hasSquads) {
+      errors.push(makeError(
+        ValidationCode.MISSING_FIELD,
+        'units',
+        '军团编制缺少 units[]（旧 squads[] 已弃用，装载时自动摊平）'
+      ));
+    }
+    // 主口径：整队 units[] 行校验
+    for (const [unitIndex, unit] of (definition.units || []).entries()) {
+      if (!unit?.ref || typeof unit.ref !== 'string') {
         errors.push(makeError(
-          ValidationCode.DUPLICATE_ID,
-          `squads[${index}].id`,
-          `重复的分队 id: ${squad.id}`
+          ValidationCode.MISSING_FIELD,
+          `units[${unitIndex}].ref`,
+          '兵种单位必须引用 enemies 注册表 id'
         ));
       }
-      if (squad?.id) squadIds.add(squad.id);
-      const KNOWN_SQUADS = new Set(['qian', 'zuo', 'zhong', 'you', 'hou']);
-      if (squad?.id && !KNOWN_SQUADS.has(squad.id)) {
+      const count = Number(unit?.count);
+      if (!Number.isFinite(count) || count < 0) {
         errors.push(makeError(
           ValidationCode.OUT_OF_RANGE,
-          `squads[${index}].id`,
-          `分队 id 必须对齐选择槽循环（qian/zuo/zhong/you/hou）: ${squad.id}`
+          `units[${unitIndex}].count`,
+          '单位数量必须为非负数字（0 = 不出兵）'
         ));
       }
+    }
+    // 弃用兼容：旧 squads[] 结构行校验（装载时摊平，不再约束分队 id 命名）
+    for (const [index, squad] of (definition.squads || []).entries()) {
       for (const [unitIndex, unit] of (squad?.units || []).entries()) {
         if (!unit?.ref || typeof unit.ref !== 'string') {
           errors.push(makeError(
@@ -393,7 +410,7 @@ export const ARMY_SCHEMA = {
           errors.push(makeError(
             ValidationCode.OUT_OF_RANGE,
             `squads[${index}].units[${unitIndex}].count`,
-            '单位数量必须为非负数字（0 = 占编组槽不出兵）'
+            '单位数量必须为非负数字（0 = 不出兵）'
           ));
         }
       }
@@ -402,7 +419,32 @@ export const ARMY_SCHEMA = {
   }
 };
 
-/** 军团编制分队；数量构成（units[].count）是编制数量的单一来源。 */
+/**
+ * 军团编制摊平归一化（2026-11-25 裁定的装载期迁移）：旧 squads[].units 顺序展开为
+ * 整队 units[]（同 ref 不合并，保留行序与 overrides），units 已存在时原样返回。
+ * @param {Object} definition - army 定义（可变更副本或原定义）
+ * @returns {Object} 摊平后的新定义（输入不被修改）
+ */
+export function normalizeArmyDefinition(definition) {
+  if (!definition || typeof definition !== 'object') return definition;
+  if (Array.isArray(definition.units) && definition.units.length > 0) return definition;
+  const rows = [];
+  for (const squad of Array.isArray(definition.squads) ? definition.squads : []) {
+    for (const unit of Array.isArray(squad?.units) ? squad.units : []) {
+      if (!unit?.ref) continue;
+      rows.push({
+        ref: String(unit.ref),
+        count: Math.max(0, Math.floor(Number(unit.count) || 0)),
+        ...(unit.overrides && typeof unit.overrides === 'object' ? { overrides: unit.overrides } : {})
+      });
+    }
+  }
+  if (rows.length === 0) return definition;
+  const { squads: _deprecated, ...rest } = definition;
+  return { ...rest, units: rows };
+}
+
+/** 军团编制分队（弃用兼容，仅旧数据校验用；新内容一律整队 units[]）。 */
 export const ARMY_SQUAD_SCHEMA = {
   id: 'armySquad',
   fields: {

@@ -2141,18 +2141,20 @@ export class SceneEditorUI {
     if (obj.kind === 'army') {
       const libDef = this._getCachedLibraryDef(obj.ref);
       if (!libDef && obj.ref) this._loadLibraryDefAsync(obj.ref);
-      const squads = Array.isArray(libDef?.squads) ? libDef.squads : [];
-      const squadSummary = squads.length
-        ? squads.map(squad => `${squad.name || squad.id}×${(squad.units || []).reduce((total, unit) => total + (Number(unit?.count) || 0), 0)}`).join('、')
-        : '（定义未加载或无分队）';
+      // 摊平主口径：整队 units[]；旧 squads[] 弃用兼容读（装载期自动摊平）
+      const unitRows = Array.isArray(libDef?.units) ? libDef.units
+        : (Array.isArray(libDef?.squads) ? libDef.squads.flatMap(squad => squad?.units || []) : []);
+      const unitSummary = unitRows.length
+        ? `${unitRows.map(unit => `${unit.ref}×${Number(unit?.count) || 0}`).join('、')}（共 ${unitRows.reduce((total, unit) => total + (Number(unit?.count) || 0), 0)} 人）`
+        : '（定义未加载或无编制）';
       html += '<div class="property-row" style="border-top:1px solid #333;margin-top:6px;padding-top:6px;">' +
-        '<label style="color:#7cf;font-weight:bold;" title="军队出兵点：运行时按 armies 定义 squads×units 展开，数量构成单一来源归定义">军队编制</label></div>';
+        '<label style="color:#7cf;font-weight:bold;" title="军队出兵点：运行时按 armies 定义整队 units[] 展开，数量构成单一来源归定义">军队编制</label></div>';
       html += `<div class="property-row"><label title="留空=友军（运行时默认 ally）">阵营:</label><select data-prop="faction">
         <option value="" ${!obj.faction ? 'selected' : ''}>（默认友军）</option>
         <option value="ally" ${obj.faction === 'ally' ? 'selected' : ''}>友军 ally</option>
         <option value="enemy" ${obj.faction === 'enemy' ? 'selected' : ''}>敌军 enemy</option>
       </select></div>`;
-      html += `<div class="property-row"><label>编制构成:</label><span style="color:#9ab;font-size:11px;flex:1;" title="在左侧「军队」列表点击此定义编辑 squads（分队 id 对齐选择槽 qian/zuo/zhong/you/hou）">${escapeHtml(squadSummary)}</span></div>`;
+      html += `<div class="property-row"><label>编制构成:</label><span style="color:#9ab;font-size:11px;flex:1;" title="在左侧「军队」列表点击此定义编辑 units（整队摊平口径，无分队层）">${escapeHtml(unitSummary)}</span></div>`;
     }
     if (obj.kind === 'enemy') {
       const ovAi = obj.overrides?.ai && typeof obj.overrides.ai === 'object' ? obj.overrides.ai : {};

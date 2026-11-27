@@ -30,7 +30,8 @@ import { S02RitualFlow, S02_COLUMN_ARMY_ID } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
 import { SceneStatusBadgesView } from '../../../src/ui/SceneStatusBadgesView.js';
 import { ArmyDetailPanel } from '../../../src/ui/ArmyDetailPanel.js';
-import { ARMY_STANCE_LABELS, projectArmyInfo } from '../../../src/systems/ArmyProject.js';
+import { ArmyListPanel } from '../../../src/ui/ArmyListPanel.js';
+import { ARMY_STANCE_LABELS, aggregateArmyDefinition, projectArmyInfo } from '../../../src/systems/ArmyProject.js';
 
 import { resolveCompanionCapacity } from '../../../src/systems/CompanionSquadSystem.js';
 
@@ -59,27 +60,28 @@ export class S02ArmyRescueCoordinator {
     // v3 任务链：符水/铜钱剑交互与两场战斗（⑨ 起事 / 围剿）子系统
     this.ritual = new S02RitualFlow(scene);
     this.battle = new S02BattleFlow(scene);
-    // 亲卫队面板军团摘要行懒接线标志（面板晚于本协调器创建，update 首帧补挂）
-    this._armyHudWired = false;
+    /** 军团详情面板当前选中的军团（列表行/徽章点击切换；缺省张角信众队） */
+    this._selectedArmyId = null;
     // 小地图侧 HUD：资源读数（粮草/饷钱）+ 军团徽章（张角信众队 ×N）
     this._installStatusBadges();
   }
 
   /**
    * 资源读数 + 军团徽章（框架级 SceneStatusBadgesView，矩形由 ScenePanelLayout 提供）+
-   * 军团详情面板（模态，徽章点击打开）。协调器为全场景共享实例——providers 内按
-   * currentSceneId 门控，其他场景整块不渲染。
+   * 军团列表面板（「军团」按钮入口）+ 军团详情面板（徽章/列表行点击打开）。协调器为
+   * 全场景共享实例——providers 内按 currentSceneId 门控，其他场景整块不渲染。
    */
   _installStatusBadges() {
     const scene = this.scene;
     if (scene.context?.ui?.statusBadges) return;
-    // 军团详情面板（模态，背包同级）：只读投影 + 姿态切换，入口克制（仅主动点击打开）
+    // 军团详情面板（模态，背包同级）：只读投影 + 姿态切换；选中军团由列表/徽章切换
+    this._selectedArmyId = S02_COLUMN_ARMY_ID;
     const armyPanel = new ArmyDetailPanel({
       getArmyInfo: () => {
         if (scene.currentSceneId !== 'S02') return null;
-        return this._projectArmyInfo(S02_COLUMN_ARMY_ID);
+        return this._projectArmyInfo(this._selectedArmyId);
       },
-      onStanceSelect: key => this._setArmyStance(S02_COLUMN_ARMY_ID, key)
+      onStanceSelect: key => this._setArmyStance(this._selectedArmyId, key)
     });
     armyPanel.x = Math.max(320, scene.logicalWidth - 384);
     armyPanel.y = 172;
@@ -89,8 +91,54 @@ export class S02ArmyRescueCoordinator {
       scene.uiClickHandler?.unregisterElement?.(armyPanel);
       if (scene.context?.ui?.armyDetail === armyPanel) scene.context.ui.armyDetail = null;
     });
+    // 军团列表面板（「军团」按钮入口）：旗标 + 名称 + 存活兵力 + 当前状态，点行打开详情
+    const armyListPanel = new ArmyListPanel({
+      getArmies: () => {
+        if (scene.currentSceneId !== 'S02') return null;
+        const registries = scene.gameLoader?.registries || null;
+        const states = scene.armyOrderSystem?.listUnits?.() || [];
+        return states
+          .filter(state => state?.kind === 'army')
+          .map(state => {
+            const def = registries?.armies?.get?.(state.id) || null;
+            const composition = aggregateArmyDefinition(def, { enemies: registries?.enemies || null });
+            const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
+            const alive = Array.isArray(roster.unitIds)
+              ? roster.unitIds.length
+              : Math.max(0, Math.floor(Number(roster.count) || 0));
+            return {
+              id: String(state.id),
+              name: def?.name || state.name || String(state.id),
+              alive,
+              capacity: composition.capacity > 0 ? composition.capacity : null,
+              stateText: state.order
+                ? (state.order.state === 'executing' ? '执行指令' : (state.order.pendingEncounter ? '遭遇待决' : '待命'))
+                : '待命'
+            };
+          });
+      },
+      onArmySelect: armyId => {
+        this._selectedArmyId = String(armyId || '');
+        armyPanel.open();
+      }
+    });
+    armyListPanel.x = Math.max(8, armyPanel.x - 310);
+    armyListPanel.y = 172;
+    Object.assign(scene.context.ui, { armyList: armyListPanel });
+    scene.uiClickHandler?.registerElement?.(armyListPanel);
+    // 军团按钮入口（框架 PC 按钮）：无列表装配的场景 no-op
+    scene.toggleArmyList = () => armyListPanel.toggle();
+    scene.resourceScope?.track(() => {
+      scene.uiClickHandler?.unregisterElement?.(armyListPanel);
+      scene.toggleArmyList = null;
+      if (scene.context?.ui?.armyList === armyListPanel) scene.context.ui.armyList = null;
+    });
     const view = new SceneStatusBadgesView({
-      onBadgeClick: () => armyPanel.toggle(),
+      // 徽章可点开：注册进 UIClickHandler（见下方 registerElement），点击打开该军团详情
+      onBadgeClick: () => {
+        this._selectedArmyId = S02_COLUMN_ARMY_ID;
+        armyPanel.open();
+      },
       getSupplies: () => {
         if (scene.currentSceneId !== 'S02') return null;
         const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
@@ -116,7 +164,10 @@ export class S02ArmyRescueCoordinator {
       }
     });
     scene.context.ui.statusBadges = view;
+    // 徽章可点开：注册进 UIClickHandler（视图 x/y/width/height 为 getter 契约，命中=军团徽章矩形）
+    scene.uiClickHandler?.registerElement?.(view);
     scene.resourceScope?.track(() => {
+      scene.uiClickHandler?.unregisterElement?.(view);
       if (scene.context?.ui?.statusBadges === view) scene.context.ui.statusBadges = null;
     });
   }
@@ -126,24 +177,6 @@ export class S02ArmyRescueCoordinator {
     this.ritual.update(deltaTime);
     this.battle.update(deltaTime);
     this._tickSteward(deltaTime);
-    this._wireArmyHudOnce();
-  }
-
-  /** 首帧懒接线：亲卫队面板军团摘要行（面板在 composeHud 创建，晚于本协调器构造）。 */
-  _wireArmyHudOnce() {
-    if (this._armyHudWired) return;
-    const panel = this.scene.companionListPanel;
-    if (!panel?.setArmySummary) return;
-    this._armyHudWired = true;
-    panel.setArmySummary(
-      () => {
-        if (this.scene.currentSceneId !== 'S02') return null;
-        const info = this._projectArmyInfo(S02_COLUMN_ARMY_ID);
-        if (!info) return null;
-        return { name: info.name, count: info.alive, capacity: info.capacity, stateText: info.stateText };
-      },
-      () => this.scene.context?.ui?.armyDetail?.open?.()
-    );
   }
 
   /**

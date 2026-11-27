@@ -23,9 +23,8 @@ const ARMY_PLACEMENT = {
 const ARMY_DEFINITION = {
   id: 'army.s02.guard',
   name: '张角亲卫队',
-  squads: [
-    { id: 'qian', name: '前军', units: [{ ref: 'enemy.s02_yellow_turban_soldier', count: 2 }] },
-    { id: 'hou', name: '后军', units: [{ ref: 'enemy.s02_yellow_turban_soldier', count: 1 }] }
+  units: [
+    { ref: 'enemy.s02_yellow_turban_soldier', count: 3 }
   ]
 };
 
@@ -66,31 +65,29 @@ function spawnGuard(spawner, { storyState } = {}) {
 }
 
 describe('PlacementSpawner army 编制展开', () => {
-  it('按 squads×units 展开士兵：数量/派生 id/counts.soldier 全对齐', () => {
+  it('按整队 units 展开士兵：数量/派生 id/counts.soldier 全对齐（摊平口径，无分队段）', () => {
     const spawner = createSpawner({ storyState: { s02ZhangjiaoChoice: 'save' } });
     const result = spawnGuard(spawner);
     expect(result.errors).toHaveLength(0);
     expect(result.counts.soldier).toBe(3);
     expect(result.counts.total).toBe(3);
     expect(result.entities.map(entity => entity.id)).toEqual([
-      'S02-army-guard-qian-1', 'S02-army-guard-qian-2', 'S02-army-guard-hou-1'
+      'S02-army-guard-1', 'S02-army-guard-2', 'S02-army-guard-3'
     ]);
   });
 
-  it('注入 SquadMember/CommandState 组件：armyId/squadId/formationIndex 分队内递增', () => {
+  it('注入 SquadMember/CommandState 组件：armyId/formationIndex 全局递增（无 squadId）', () => {
     const spawner = createSpawner({ storyState: { s02ZhangjiaoChoice: 'save' } });
     const result = spawnGuard(spawner);
-    const [qian1, qian2, hou1] = result.entities;
-    expect(qian1.components.map(c => c.type)).toEqual(['squadMember', 'commandState']);
-    expect(qian1.components[0].armyId).toBe('army.s02.guard');
-    expect(qian1.components[0].squadId).toBe('qian');
-    expect(qian1.components[0].formationIndex).toBe(0);
-    expect(qian2.components[0].squadId).toBe('qian');
-    expect(qian2.components[0].formationIndex).toBe(1);
-    expect(hou1.components[0].squadId).toBe('hou');
-    expect(hou1.components[0].formationIndex).toBe(0);
-    expect(qian1.components[1].stance).toBe('hold');
-    expect(qian1.faction).toBe('ally');
+    const [first, second, third] = result.entities;
+    expect(first.components.map(c => c.type)).toEqual(['squadMember', 'commandState']);
+    expect(first.components[0].armyId).toBe('army.s02.guard');
+    expect(first.components[0].squadId).toBeUndefined();
+    expect(first.components[0].formationIndex).toBe(0);
+    expect(second.components[0].formationIndex).toBe(1);
+    expect(third.components[0].formationIndex).toBe(2);
+    expect(first.components[1].stance).toBe('hold');
+    expect(first.faction).toBe('ally');
   });
 
   it('首兵在出兵点原位，其余环形散布不重叠；坐标只依赖展开序', () => {
@@ -160,8 +157,8 @@ describe('PlacementSpawner army 编制展开', () => {
     const spawner = createSpawner({ storyState: { s02ZhangjiaoChoice: 'save' } });
     const overrideDefinition = {
       ...ARMY_DEFINITION,
-      squads: [
-        { id: 'qian', name: '前军', units: [{ ref: 'enemy.s02_yellow_turban_soldier', count: 1, overrides: { stats: { speed: 65 } } }] }
+      units: [
+        { ref: 'enemy.s02_yellow_turban_soldier', count: 1, overrides: { stats: { speed: 65 } } }
       ]
     };
     const result = spawner.spawnMatching({

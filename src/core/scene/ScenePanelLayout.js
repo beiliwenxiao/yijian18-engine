@@ -368,8 +368,15 @@ export class ScenePanelLayout {
           if (allowed) scene.toggleArmyCommandHud?.();
         }
       });
-      scene.settingsButton = new IconButton({
+      // 军团：开关军团列表面板（军团一览 → 点行打开军团详情；2026-11-27 军团信息收敛入口）
+      // 场景未装配军团列表（无 armies 编制的场景）时 no-op。
+      scene.legionButton = new IconButton({
         x: 1058, y: 640, width: 50, height: 50,
+        icon: 'army', label: '军团', hintAction: 'legion',
+        onClick: () => { scene.toggleArmyList?.(); }
+      });
+      scene.settingsButton = new IconButton({
+        x: 1114, y: 640, width: 50, height: 50,
         icon: 'settings', label: '系统设置', hintAction: 'settings',
         onClick: () => scene.openSystemMenu?.()
       });
@@ -847,6 +854,7 @@ export class ScenePanelLayout {
       'pc-throw': scene.throwButton,
       'pc-bag': scene.bagButton,
       'pc-army': scene.armyButton,
+      'pc-legion': scene.legionButton,
       'pc-settings': scene.settingsButton,
       'pc-sit': scene.sitButton,
       'pc-lie': scene.lieButton
@@ -984,6 +992,7 @@ export class ScenePanelLayout {
       'pc-throw': scene.throwButton,
       'pc-bag': scene.bagButton,
       'pc-army': scene.armyButton,
+      'pc-legion': scene.legionButton,
       'pc-settings': scene.settingsButton,
       'pc-sit': scene.sitButton,
       'pc-lie': scene.lieButton

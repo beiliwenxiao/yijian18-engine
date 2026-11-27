@@ -702,26 +702,24 @@ export class SceneEditorCanvas {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(icons[obj.kind] || '?', obj.x, obj.y);
-    // army 出兵点：按 armies 定义画分队锚点示意（运行时锚点动态跟武将，此处为编制构成示意）
+    // army 出兵点：按 armies 定义画整队编制示意圈（运行时锚点动态跟武将，摊平后无分队层）
     if (obj.kind === 'army') {
       const armyDef = (this.editor.assets?._contentLib?.armies || []).find(entry => entry?.id === obj.ref);
-      const squads = Array.isArray(armyDef?.squads) ? armyDef.squads : [];
-      const squadCount = Math.max(1, squads.length);
-      squads.forEach((squad, index) => {
-        const angle = (Math.PI * 2 * index) / squadCount - Math.PI / 2;
-        const anchorX = obj.x + Math.cos(angle) * 26;
-        const anchorY = obj.y + Math.sin(angle) * 18;
+      const unitRows = Array.isArray(armyDef?.units) ? armyDef.units
+        : (Array.isArray(armyDef?.squads) ? armyDef.squads.flatMap(squad => squad?.units || []) : []);
+      const headcount = unitRows.reduce((total, unit) => total + (Number(unit?.count) || 0), 0);
+      if (headcount > 0) {
         ctx.beginPath();
-        ctx.arc(anchorX, anchorY, 8, 0, Math.PI * 2);
+        ctx.arc(obj.x, obj.y, 26, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(216,170,50,0.85)';
         ctx.lineWidth = 1.2;
         ctx.setLineDash([3, 2]);
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(216,170,50,0.9)';
-        ctx.font = '8px Arial';
-        ctx.fillText(String(squad?.name || squad?.id || '?').slice(0, 1), anchorX, anchorY);
-      });
+        ctx.font = '9px Arial';
+        ctx.fillText(`×${headcount}`, obj.x, obj.y + 36);
+      }
     }
     this._drawLogicLabel(ctx, label, obj.x + radius + 3, obj.y + 4, color);
     ctx.restore();

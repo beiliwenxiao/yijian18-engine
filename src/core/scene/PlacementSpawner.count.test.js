@@ -309,10 +309,7 @@ describe('ScenePlacementRuntime army 编制的重建', () => {
     armies: {
       get: ref => (ref === 'army.s02.column' ? {
         id: 'army.s02.column',
-        squads: [
-          { id: 'qian', name: '前军', units: [{ ref: 'enemy.s02_yellow_turban_soldier', count: 2 }] },
-          { id: 'hou', name: '后军', units: [{ ref: 'enemy.s02_yellow_turban_soldier', count: 1 }] }
-        ]
+        units: [{ ref: 'enemy.s02_yellow_turban_soldier', count: 3 }]
       } : null)
     },
     enemies: { get: ref => (ref === 'enemy.s02_yellow_turban_soldier' ? { id: 'enemy.s02_yellow_turban_soldier', hp: 40 } : null) }
@@ -324,13 +321,13 @@ describe('ScenePlacementRuntime army 编制的重建', () => {
     await runtime.spawn({ group: 'S02-army-column' });
     expect(runtime._store.enemies).toHaveLength(3);
 
-    // 读档重建：army 的虚拟实例 id（`{placementId}-{squadId}-{n}`）必须纳入回收与
+    // 读档重建：army 的虚拟实例 id（`{placementId}-{n}`，摊平后无分队段）必须纳入回收与
     // 校验范围（旧实现漏掉会报 missingOutcome 且重建整体回滚）
     const rebuilt = runtime.rebuild('S02');
     expect(rebuilt.ok, JSON.stringify(rebuilt.errors || null)).toBe(true);
     expect(runtime._store.enemies).toHaveLength(3);
     expect(runtime._store.enemies.map(entity => entity.id).sort())
-      .toEqual(['S02-army-column-hou-1', 'S02-army-column-qian-1', 'S02-army-column-qian-2']);
+      .toEqual(['S02-army-column-1', 'S02-army-column-2', 'S02-army-column-3']);
     expect(rebuilt.outcomes.filter(outcome => outcome.status === 'spawned')).toHaveLength(3);
   });
 

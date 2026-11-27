@@ -165,7 +165,6 @@ export class SceneCompanionSquadFlow {
           name: entity.name || null,
           squadMember: {
             armyId: member.armyId,
-            squadId: member.squadId || 'companion',
             formationIndex: member.formationIndex ?? 0
           }
         });
@@ -175,7 +174,7 @@ export class SceneCompanionSquadFlow {
         if (!assigned.ok) continue;
         this._dirty = true;
       }
-      army?.registerUnit?.(entity, { ...member, armyId: COMPANION_ARMY_ID, squadId: 'companion' });
+      army?.registerUnit?.(entity, { ...member, armyId: COMPANION_ARMY_ID });
       if (entity.isDead === true) this.system.reportMemberKilled(entity.id);
       else if (entity.isDying === true || entity.isDowned === true) {
         this.system.reportMemberDowned(entity.id, { battleId: this._currentBattleId() });
@@ -250,7 +249,6 @@ export class SceneCompanionSquadFlow {
       if (!created) return false;
       this._armySystem()?.registerUnit?.(created, {
         armyId: COMPANION_ARMY_ID,
-        squadId: blueprint.squadMember?.squadId || 'companion',
         formationIndex: blueprint.squadMember?.formationIndex ?? 0
       });
       this._dirty = true;

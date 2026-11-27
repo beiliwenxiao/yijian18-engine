@@ -96,6 +96,7 @@ export class SceneRenderPipeline {
       (scene, ctx) => scene.attackButton?.render(ctx),
       (scene, ctx) => scene.blockButton?.render(ctx),
       (scene, ctx) => scene.armyButton?.render(ctx),
+      (scene, ctx) => scene.legionButton?.render(ctx),
       (scene, ctx) => scene.jumpButton?.render(ctx),
       (scene, ctx) => scene.flightButton?.render(ctx),
       (scene, ctx) => scene.throwButton?.render(ctx),

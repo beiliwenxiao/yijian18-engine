@@ -10,6 +10,8 @@
  *            `https://gitee.com/coderaaa/yijian18-engine`
  ************************************************************/
 
+import { normalizeArmyDefinition } from './validation/ContentSchemas.js';
+
 const isObject = value => value !== null && typeof value === 'object';
 
 export function cloneCanonicalValue(value, seen = new WeakMap()) {
@@ -48,7 +50,11 @@ export function collectDefinitionCollections(project) {
   const hasDeclaredDefinition = (kind, id) => typeof id === 'string'
     && list(project?.definitionCollections?.[kind]).some(definition => definition?.id === id);
 
-  for (const [kind, values] of Object.entries(project?.library || {})) add(kind, values);
+  for (const [kind, values] of Object.entries(project?.library || {})) {
+    // 军团编制摊平（2026-11-25 裁定）：装载期把旧 squads[] 结构归一为整队 units[]，
+    // 运行时注册表永远只见摊平后的定义（编辑器保存的旧数据零迁移成本）。
+    add(kind, kind === 'armies' ? values.map(normalizeArmyDefinition) : values);
+  }
   for (const kind of ['scenes', 'dialogues', 'quests', 'triggers', 'tutorials', 'rescues', 'battles', 'endings', 'scenarios', 'commands', 'actions']) {
     add(kind, project?.[kind]);
   }

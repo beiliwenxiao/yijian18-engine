@@ -32,15 +32,10 @@ import { SquadMemberComponent } from '../ecs/components/SquadMemberComponent.js'
 import { CommandStateComponent, ARMY_STANCES } from '../ecs/components/CommandStateComponent.js';
 import { COMPANION_ARMY_ID } from './CompanionSquadSystem.js';
 
-/** 选择槽位（编组条顺序，手柄循环切换顺序与此一致）。 */
+/** 选择槽位（2026-11-25 摊平裁定：分队层作废，选择只有「武将 ⇄ 全军」一层）。 */
 export const ARMY_SELECTION_SLOTS = Object.freeze([
   { key: 'commander', label: '武将' },
-  { key: 'all', label: '全军' },
-  { key: 'qian', label: '前军' },
-  { key: 'hou', label: '后军' },
-  { key: 'zuo', label: '左军' },
-  { key: 'zhong', label: '中军' },
-  { key: 'you', label: '右军' }
+  { key: 'all', label: '全军' }
 ]);
 
 const FORMATION_SPACING_X = 44;
@@ -90,8 +85,11 @@ const STANCE_PROFILES = Object.freeze({
   flee:    { speedMultiplier: 1.5,  aggroRadius: 0,         leashRadius: 0,         engageWhileMove: false }
 });
 
-/** Tab/手柄 循环选择序列（用户裁定含武将：军队无命令时快速切回武将本身；§5 手柄切换单位键同序列）。 */
-export const SQUAD_SELECTION_CYCLE = Object.freeze(['commander', 'all', 'qian', 'zuo', 'zhong', 'you', 'hou']);
+/**
+ * Tab/手柄 循环选择序列（摊平后与选择槽一致：武将⇄全军；军队无命令时快速切回武将）。
+ * 保留常量名兼容既有引用，序列收敛为两层。
+ */
+export const SQUAD_SELECTION_CYCLE = Object.freeze(['commander', 'all']);
 
 /**
  * 随行小队 10×10 网格偏移（模块 3 §4.1：随行上限 100 = 10×10 网格）。
@@ -141,7 +139,7 @@ export class ArmyCommandSystem {
     this.combatSystem = null;
     /** @type {Array<Object>} 敌对实体候选（每帧由场景同步） */
     this.enemies = [];
-    /** @type {Map<string, {entity: Object, armyId: string, squadId: string, formationIndex: number}>} */
+    /** @type {Map<string, {entity: Object, armyId: string, formationIndex: number}>} */
     this.units = new Map();
     this.selectionSlot = 'commander';
     /** @type {Set<string>|null} 框选/点选的自定义单位集（entityId） */
@@ -173,8 +171,8 @@ export class ArmyCommandSystem {
     this._driveUnitIds = new Set();
     /** 驾驶心跳（now() 基准）：姿态机在窗口期内不抢被驾驶单位的速度 */
     this._driveActiveAt = 0;
-    /** @type {Record<string, string>} 战前预设：per 军默认战术姿态（M5-3，开战自动应用） */
-    this.squadPresets = { qian: 'escort', zuo: 'escort', zhong: 'escort', you: 'escort', hou: 'escort' };
+    /** @type {Record<string, string>} 战前预设：per 军默认战术姿态（armyId → 姿态；M5-3，开战自动应用） */
+    this.armyPresets = {};
     /** 战斗态中预设是否已应用（战斗结束回 escort 时清位） */
     this.presetsActive = false;
     /** @type {null|{armyId:string, waypoints:Array<{x,y}>, index:number, done:boolean}} 剧情行军任务（scenario army.march） */
@@ -200,12 +198,11 @@ export class ArmyCommandSystem {
   setEnemies(enemies) { this.enemies = Array.isArray(enemies) ? enemies : []; }
 
   /** 注册军团单位（placement soldier 生成后调用；幂等）。缺命令状态组件时补默认 hold。 */
-  registerUnit(entity, { armyId = '', squadId = '', formationIndex = 0 } = {}) {
+  registerUnit(entity, { armyId = '', formationIndex = 0 } = {}) {
     if (!entity?.id || this.units.has(entity.id)) return false;
     this.units.set(entity.id, {
       entity,
       armyId: armyId || 'army.default',
-      squadId: squadId || 'zhong',
       formationIndex: Math.max(0, Math.floor(Number(formationIndex) || 0))
     });
     if (entity.getComponent && !entity.getComponent('commandState')) {
@@ -265,12 +262,8 @@ export class ArmyCommandSystem {
         .map(unit => unit.entity);
     }
     if (this.selectionSlot === 'commander') return [];
-    if (this.selectionSlot === 'all') {
-      return [...this.units.values()].filter(visible).map(unit => unit.entity);
-    }
-    return [...this.units.values()]
-      .filter(unit => unit.squadId === this.selectionSlot && visible(unit))
-      .map(unit => unit.entity);
+    // 摊平后仅两层选择：'all'（全军）与非武将兜底等价——分队槽已作废
+    return [...this.units.values()].filter(visible).map(unit => unit.entity);
   }
 
   /** 是否存在可受命的非武将选择。 */
@@ -686,7 +679,7 @@ export class ArmyCommandSystem {
     return { ok: true, intent, count: units.length };
   }
 
-  /** Tab/手柄 循环选择：武将→全军→前军→左军→中军→右军→后军（含武将，军队无命令时快速切回）。 */
+  /** Tab/手柄 循环选择：武将⇄全军（摊平后两层；军队无命令时快速切回武将）。 */
   cycleSquadSelection() {
     const index = SQUAD_SELECTION_CYCLE.indexOf(this.selectionSlot);
     const next = SQUAD_SELECTION_CYCLE[(index + 1) % SQUAD_SELECTION_CYCLE.length];
@@ -723,19 +716,20 @@ export class ArmyCommandSystem {
   // ─── 战前预设（M5-3）：per 军默认战术姿态，开战自动应用 ──
 
   /**
-   * 设置某军的战前预设姿态。
+   * 设置某军的战前预设姿态（摊平后按 armyId 键控）。
    * @returns {{ok: boolean, code?: string}}
    */
-  setSquadPreset(squadId, stanceKey) {
-    if (!(squadId in this.squadPresets)) return { ok: false, code: 'unknownSquad' };
+  setArmyPreset(armyId, stanceKey) {
+    const key = String(armyId || '');
+    if (!key) return { ok: false, code: 'unknownArmy' };
     if (!PRESET_STANCE_KEYS.has(stanceKey)) return { ok: false, code: 'invalidPresetStance' };
-    this.squadPresets[squadId] = stanceKey;
+    this.armyPresets[key] = stanceKey;
     return { ok: true };
   }
 
-  getSquadPreset(squadId) { return this.squadPresets[squadId] || 'escort'; }
+  getArmyPreset(armyId) { return this.armyPresets[String(armyId || '')] || 'escort'; }
 
-  getSquadPresets() { return { ...this.squadPresets }; }
+  getArmyPresets() { return { ...this.armyPresets }; }
 
   /** 预设应用时跳过忙碌单位：搬运任务优先（§11.2）、建造作业中不扰动。 */
   _isUnitBusyForPreset(unit) {
@@ -758,7 +752,7 @@ export class ArmyCommandSystem {
       if (this._isUnitBusyForPreset(unit)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
-      const stance = this.squadPresets[unit.squadId] || 'escort';
+      const stance = this.armyPresets[unit.armyId] || 'escort';
       command.stance = stance;
       command.carryState = null;
       if (stance === 'escort') {
@@ -1418,7 +1412,7 @@ export class ArmyCommandSystem {
     const sorted = [...units].sort((a, b) => {
       const memberA = a.getComponent?.('squadMember');
       const memberB = b.getComponent?.('squadMember');
-      return (memberA?.squadId || '').localeCompare(memberB?.squadId || '')
+      return (memberA?.armyId || '').localeCompare(memberB?.armyId || '')
         || (memberA?.formationIndex || 0) - (memberB?.formationIndex || 0);
     });
     return sorted.map((_, index) => ({
