@@ -79,7 +79,8 @@ const NODE_KIND_GLYPHS = Object.freeze({
   ferry: '渡',
   junction: '岔',
   camp: '营',
-  granary: '仓'
+  granary: '仓',
+  field: '田'
 });
 
 /** 军团详情浮层尺寸与摘要缓存 TTL（getArmySummary 逐帧惰性拉取防重算）。 */

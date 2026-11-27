@@ -101,6 +101,19 @@ export class SanguoDomainCommandFacade {
         if (result?.ok) scene.syncFoodLedgerArmies?.();
         return result;
       }],
+      // 毁田（粮道二期 A3）：割青苗封锁产出（默认 field.razeDays=10 天），与 scene 命令 'army.razeField' 同一领域入口
+      ['scenario.command', 'army.razeField', p => {
+        const ledger = scene.foodLedgerSystem;
+        if (!ledger) return { ok: false, code: 'logisticsUnavailable' };
+        const result = ledger.razeField({
+          fieldId: p?.fieldId,
+          day: p?.day ?? null,
+          durationDays: p?.durationDays ?? null,
+          operationId: p?.operationId ?? null
+        });
+        if (result?.ok) scene.syncFoodLedgerArmies?.();
+        return result;
+      }],
       // 张角举事：破旧村落升级为军营（粮草容器升级 + 铁匠铺/军械工坊完工态结构播种）
       ['scenario.command', 's02.uprising', () => scene.s02ArmyRescueCoordinator.upgradeCamp()],
       // 征召处：打开军团指挥 HUD（征兵/编组/命令）

@@ -749,6 +749,16 @@
         }
       },
       {
+        "id": "field.guangzong",
+        "kind": "field",
+        "name": "广宗屯田",
+        "ownerFactionId": "yellow_turban",
+        "position": {
+          "x": 15600,
+          "y": 4400
+        }
+      },
+      {
         "id": "city.s05",
         "kind": "city",
         "name": "宛城",
@@ -821,6 +831,20 @@
         "mode": "road",
         "to": "bridge.yingchuan",
         "weight": 640
+      },
+      {
+        "from": "city.s09",
+        "id": "edge.s09_field",
+        "mode": "road",
+        "to": "field.guangzong",
+        "weight": 320
+      },
+      {
+        "from": "field.guangzong",
+        "id": "edge.field_s09",
+        "mode": "road",
+        "to": "city.s09",
+        "weight": 320
       },
       {
         "crossingNodeId": "bridge.yingchuan",
@@ -2870,6 +2894,15 @@
         "stock": {
           "food": 1200
         }
+      }
+    ],
+    "fields": [
+      {
+        "fieldId": "field.guangzong",
+        "name": "广宗屯田",
+        "ownerFactionId": "yellow_turban",
+        "dailyYield": 20,
+        "targetCampId": "camp.s02.field"
       }
     ],
     "desertion": {

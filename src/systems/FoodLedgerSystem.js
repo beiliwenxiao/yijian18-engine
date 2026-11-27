@@ -52,6 +52,7 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   campStorage: Object.freeze({ base: 500, perLevel: 250, max: 2000 }),
   raze: Object.freeze({ base: 0.6, night: 0.9, defended: 0.3, defenderWins: 0, recoverRatio: 0.2, requiresFireSource: true }),
   forage: Object.freeze({ yieldRatio: 0.6, moraleCost: 6, renownCost: 3, alertChance: 0.25 }),
+  field: Object.freeze({ razeDays: 10 }),
   unitTypeCategory: Object.freeze({})
 });
 
@@ -80,6 +81,7 @@ function mergeConfig(raw) {
     campStorage: { ...DEFAULT_LOGISTICS_CONFIG.campStorage, ...(source.campStorage || {}) },
     raze: { ...DEFAULT_LOGISTICS_CONFIG.raze, ...(source.raze || {}) },
     forage: { ...DEFAULT_LOGISTICS_CONFIG.forage, ...(source.forage || {}) },
+    field: { ...DEFAULT_LOGISTICS_CONFIG.field, ...(source.field || {}) },
     unitTypeCategory: { ...(source.unitTypeCategory || {}) }
   };
 }
@@ -139,19 +141,23 @@ export class FoodLedgerSystem {
    * @param {Function} [options.getDay]
    * @param {Function} [options.rng] - () => [0,1)
    * @param {Function} [options.autoResupply] - (armyId, need) => delivered|Promise
+   * @param {Function} [options.resolveFieldOwner] - (fieldId) => factionId|null（粮田归属实时判定，缺省用定义值）
    * @param {Function} [options.onEvent]
    */
-  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, onEvent = null } = {}) {
+  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, onEvent = null } = {}) {
     this.config = mergeConfig(config);
     this.now = typeof now === 'function' ? now : (() => Date.now());
     this.getDay = typeof getDay === 'function' ? getDay : (() => 1);
     this.rng = typeof rng === 'function' ? rng : (() => Math.random());
     this.autoResupply = typeof autoResupply === 'function' ? autoResupply : null;
+    this.resolveFieldOwner = typeof resolveFieldOwner === 'function' ? resolveFieldOwner : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
     /** @type {Map<string, Object>} armyId → ArmyState（只读写 supply/morale/manpower） */
     this.armies = new Map();
     /** @type {Map<string, Object>} campId → { campId, level, stock:{food,...} } */
     this.camps = new Map();
+    /** @type {Map<string, Object>} fieldId → { fieldId, name, ownerFactionId, dailyYield, targetCampId, burntUntilDay } */
+    this.fields = new Map();
     /** @type {Array<Object>} 散兵池 */
     this.scatteredPool = [];
     /** @type {Set<string>} 幂等 operationId */
@@ -509,6 +515,98 @@ export class FoodLedgerSystem {
     return { ok: true, ...payload };
   }
 
+  // ─── 粮田（粮道二期 A3）：产出源，非容器 ─────────────────
+
+  registerField({ fieldId = null, name = null, ownerFactionId = null, dailyYield = 0, targetCampId = null, burntUntilDay = null } = {}) {
+    const id = fieldId != null ? String(fieldId) : null;
+    if (!id) return { ok: false, code: 'fieldIdRequired' };
+    const existing = this.fields.get(id) || {};
+    const merged = {
+      fieldId: id,
+      name: name != null ? String(name) : (existing.name || id),
+      ownerFactionId: ownerFactionId != null ? String(ownerFactionId) : (existing.ownerFactionId || null),
+      dailyYield: Math.max(0, Math.floor(num(dailyYield, existing.dailyYield ?? 0))),
+      targetCampId: targetCampId != null ? String(targetCampId) : (existing.targetCampId || null),
+      burntUntilDay: burntUntilDay != null
+        ? Math.max(0, Math.floor(num(burntUntilDay, 0)))
+        : (existing.burntUntilDay != null ? existing.burntUntilDay : null),
+      settledDay: existing.settledDay ?? null
+    };
+    this.fields.set(id, merged);
+    return { ok: true, field: clone(merged) };
+  }
+
+  getField(fieldId) {
+    return clone(this.fields.get(String(fieldId || '')) || null);
+  }
+
+  listFields() {
+    return [...this.fields.values()].map(field => clone(field));
+  }
+
+  /**
+   * 毁田（粮道二期 A3）：烧田封锁产出 razeDays 天（割青苗，不要求火源）。
+   * 幂等 operationId；burntUntilDay = day + durationDays。
+   */
+  razeField({ fieldId = null, day = null, durationDays = null, operationId = null } = {}) {
+    const field = this.fields.get(String(fieldId || ''));
+    if (!field) return { ok: false, code: 'unknownField', fieldId };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) {
+      return { ok: true, idempotent: true, operationId: operationKey };
+    }
+    const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
+    const duration = Math.max(1, Math.floor(num(durationDays, num(this.config.field?.razeDays, 10))));
+    field.burntUntilDay = currentDay + duration;
+    if (operationKey) this.appliedOperations.add(operationKey);
+    const payload = { fieldId: field.fieldId, day: currentDay, burntUntilDay: field.burntUntilDay, durationDays: duration };
+    this._emit('army.fieldRazed', payload);
+    return { ok: true, ...payload };
+  }
+
+  /**
+   * 粮田日结（粮道二期 A3，逐田幂等 settledDay）：归属阵营（resolveFieldOwner 实时判定，
+   * 缺省用定义 ownerFactionId）且未在 burntUntilDay 封锁期内 → dailyYield 进 targetCampId 仓
+   * （camps 容量封顶，溢出截断不溢账）。占领即屯田——无驻扎加成语义。
+   */
+  settleFields({ day = null } = {}) {
+    const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
+    const results = [];
+    for (const field of this.fields.values()) {
+      if (field.settledDay != null && Math.floor(num(field.settledDay, 0)) >= currentDay) {
+        results.push({ fieldId: field.fieldId, skipped: true, code: 'alreadySettled' });
+        continue;
+      }
+      field.settledDay = currentDay;
+      const owner = this.resolveFieldOwner
+        ? this.resolveFieldOwner(field.fieldId)
+        : field.ownerFactionId;
+      const activeOwner = owner != null ? String(owner) : field.ownerFactionId;
+      const burnt = field.burntUntilDay != null && currentDay <= Math.floor(num(field.burntUntilDay, 0));
+      const camp = field.targetCampId != null ? this.camps.get(String(field.targetCampId)) : null;
+      if (activeOwner == null || burnt || !camp) {
+        results.push({
+          fieldId: field.fieldId, day: currentDay, ownerFactionId: activeOwner, burnt,
+          targetCampId: field.targetCampId, yielded: 0,
+          code: activeOwner == null ? 'noOwner' : (burnt ? 'burnt' : 'noCamp')
+        });
+        continue;
+      }
+      // 产出进仓：按 campStorage 容量封顶（与 addCampStock 同口径）
+      const total = Object.values(camp.stock).reduce((sum, value) => sum + num(value, 0), 0);
+      const capacity = Math.max(0, num(camp.capacity, 0));
+      const yielded = Math.min(Math.max(0, Math.floor(num(field.dailyYield, 0))), Math.max(0, capacity - total));
+      if (yielded > 0) camp.stock.food = num(camp.stock.food, 0) + yielded;
+      const payload = {
+        fieldId: field.fieldId, day: currentDay, ownerFactionId: activeOwner,
+        targetCampId: camp.campId, yielded, capacityFull: yielded < Math.floor(num(field.dailyYield, 0))
+      };
+      if (yielded > 0) this._emit('army.fieldHarvest', payload);
+      results.push(payload);
+    }
+    return { ok: true, day: currentDay, fields: results };
+  }
+
   // ─── 9B：军营容器（最小集） ─────────────────────────────
 
   registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null } = {}) {
@@ -704,6 +802,7 @@ export class FoodLedgerSystem {
       schemaVersion: 1,
       armies: [...this.armies.values()].map(army => clone(army)),
       camps: [...this.camps.values()].map(camp => clone(camp)),
+      fields: [...this.fields.values()].map(field => clone(field)),
       scatteredPool: clone(this.scatteredPool),
       appliedOperations: [...this.appliedOperations].slice(-500)
     };
@@ -713,6 +812,7 @@ export class FoodLedgerSystem {
     if (!snapshot || typeof snapshot !== 'object') return { ok: false, code: 'invalidSnapshot' };
     this.armies.clear();
     this.camps.clear();
+    this.fields.clear();
     this.scatteredPool = [];
     this.appliedOperations.clear();
     for (const army of Array.isArray(snapshot.armies) ? snapshot.armies : []) {
@@ -727,6 +827,19 @@ export class FoodLedgerSystem {
           stock: { ...(camp.stock || {}) },
           ownerArmyId: camp.ownerArmyId != null ? String(camp.ownerArmyId) : null,
           ownerFactionId: camp.ownerFactionId != null ? String(camp.ownerFactionId) : null
+        });
+      }
+    }
+    for (const field of Array.isArray(snapshot.fields) ? snapshot.fields : []) {
+      if (field?.fieldId != null) {
+        this.fields.set(String(field.fieldId), {
+          fieldId: String(field.fieldId),
+          name: field.name != null ? String(field.name) : String(field.fieldId),
+          ownerFactionId: field.ownerFactionId != null ? String(field.ownerFactionId) : null,
+          dailyYield: Math.max(0, Math.floor(num(field.dailyYield, 0))),
+          targetCampId: field.targetCampId != null ? String(field.targetCampId) : null,
+          burntUntilDay: field.burntUntilDay != null ? Math.max(0, Math.floor(num(field.burntUntilDay, 0))) : null,
+          settledDay: field.settledDay != null ? Math.floor(num(field.settledDay, 0)) : null
         });
       }
     }

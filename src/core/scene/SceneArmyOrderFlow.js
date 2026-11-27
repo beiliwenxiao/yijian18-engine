@@ -687,6 +687,8 @@ export class SceneArmyOrderFlow {
     }
     // 9A 日结：日耗/断粮四档状态机/士气衰减/逃散散兵池（账本是 supply/morale 单一事实源）
     ledger.settleDay({ day });
+    // 粮田日结（粮道二期 A3）：屯田产出进目标粮仓（逐田幂等 settledDay）
+    ledger.settleFields?.({ day });
     // 账本 → armyStates 回写（supply/morale/manpower；军团运行态随下一帧入档）
     this.scene.syncFoodLedgerArmies?.();
     this.requestPersist();

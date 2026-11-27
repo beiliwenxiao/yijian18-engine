@@ -1166,6 +1166,9 @@ export class SceneGameplaySystemAssembler {
         getDay: logisticsConfig.getDay || defaultGetDay,
         rng: logisticsConfig.rng,
         autoResupply,
+        // 粮田归属实时判定（粮道二期 A3）：routeLayer.getOwner 对 field 节点走定义归属兜底；
+        // 未接线或节点缺失时 settleFields 回退粮田定义值。
+        resolveFieldOwner: fieldId => scene.worldRouteLayer?.getOwner?.(String(fieldId)) ?? null,
         onEvent: logisticsConfig.onEvent
       });
       // 结算/存取后把 supply/morale/manpower 回写到行军单位（单一事实源仍是账本）。
@@ -1182,6 +1185,15 @@ export class SceneGameplaySystemAssembler {
       for (const camp of campSeeds) {
         if (camp?.campId != null && !foodLedgerSystem.camps.has(String(camp.campId))) {
           foodLedgerSystem.registerCamp(camp);
+        }
+      }
+      // 粮田种子（粮道二期 A3）：产出源非容器；同 camps 双落点（logistics.fields / logistics.config.fields）
+      const fieldSeeds = Array.isArray(logisticsConfig.fields)
+        ? logisticsConfig.fields
+        : (Array.isArray(logisticsConfig.config?.fields) ? logisticsConfig.config.fields : []);
+      for (const field of fieldSeeds) {
+        if (field?.fieldId != null && !foodLedgerSystem.fields.has(String(field.fieldId))) {
+          foodLedgerSystem.registerField(field);
         }
       }
       this._campContainers = new Map();
@@ -2220,6 +2232,19 @@ export class SceneGameplaySystemAssembler {
         cityState.resources = { ...(cityState.resources || {}), food: Math.max(0, Number(target.stock.food) || 0) };
         scene.gameLoader?.blackboard?.set?.('cityStates', cityStates);
       }
+      if (result?.ok) sync();
+      return result;
+    });
+    // 毁田（粮道二期 A3）：烧田封锁产出 field.razeDays 天，粮田日结自动跳过
+    register('army.razeField', payload => {
+      const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
+      if (missing) return missing;
+      const result = foodLedgerSystem.razeField({
+        fieldId: payload.fieldId,
+        day: payload.day ?? null,
+        durationDays: payload.durationDays ?? null,
+        operationId: payload.operationId ?? null
+      });
       if (result?.ok) sync();
       return result;
     });
