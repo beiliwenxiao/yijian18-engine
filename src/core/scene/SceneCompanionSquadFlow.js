@@ -43,7 +43,7 @@ export class SceneCompanionSquadFlow {
     this.hud = null;
     this._attached = false;
     this._prevDowned = false;
-    this._appliedStance = system?.getStance?.() || 'assault';
+    this._appliedStance = system?.getStance?.() || 'hold';
     this._prevHotkeys = STANCE_HOTKEYS.map(() => false);
     this._dirty = true;
     this._restored = false;

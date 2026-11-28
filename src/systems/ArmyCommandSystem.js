@@ -758,12 +758,12 @@ export class ArmyCommandSystem {
   }
 
   /**
-   * 单位开战姿态：随行小队单位按小队当前档位（默认进攻——亲卫队是 ARPG 级进攻），
-   * 其余军团单位按 armies.defaultStance 战前预设（信众刚出场 hold，开战才转进攻）。
+   * 单位开战姿态：随行小队单位按小队当前档位（默认防守——警戒圈接战不追击），
+   * 其余军团单位按 armies.defaultStance 战前预设（信众刚出场 hold，开战才转预设）。
    */
   _combatStanceFor(unit) {
     if (unit.armyId === COMPANION_ARMY_ID) {
-      return this._companionStanceProvider?.() || 'assault';
+      return this._companionStanceProvider?.() || 'hold';
     }
     return this.armyPresets[unit.armyId] || 'escort';
   }

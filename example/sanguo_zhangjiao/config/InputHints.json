@@ -43,6 +43,13 @@
       "android": "亲卫队按钮",
       "padKey": "armyCommand"
     },
+    "legion": {
+      "pc": {
+        "key": "G",
+        "kind": "key"
+      },
+      "android": "军团按钮"
+    },
     "pickup": {
       "pc": {
         "key": "E",

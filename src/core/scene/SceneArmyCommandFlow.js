@@ -45,8 +45,8 @@ export class SceneArmyCommandFlow {
     this.system.setInputManager?.(scene.inputManager || null);
     this.system.setCombatSystem?.(scene.combatSystem || null);
     this.system.setCommanderProvider?.(() => scene.playerEntity || null);
-    // 随行小队档位提供器：剧情行军抵达后 companion 单位按小队当前档位恢复（归队跟随/进攻）
-    this.system.setCompanionStanceProvider?.(() => scene.companionSquadSystem?.getStance?.() || 'assault');
+    // 随行小队档位提供器：剧情行军抵达后 companion 单位按小队当前档位恢复（默认防守）
+    this.system.setCompanionStanceProvider?.(() => scene.companionSquadSystem?.getStance?.() || 'hold');
     // 旧编组 HUD 已退役：可见性门控恒放行（内核行为不再依赖 HUD 状态）
     this.system.setHudVisibleProvider?.(() => true);
     this._enableBuildingCollision(scene);
