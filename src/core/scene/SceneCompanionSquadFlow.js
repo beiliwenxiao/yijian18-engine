@@ -199,6 +199,18 @@ export class SceneCompanionSquadFlow {
         this._dirty = true;
       }
       army?.registerUnit?.(entity, { ...member, armyId: COMPANION_ARMY_ID });
+      // 新成员档位即入即对齐小队当前档（生成默认 assault 的新亲卫在「防守」档下不再跑位；
+      // 防守=原地驻守：钉在入列位置，不随主将移动）
+      const command = entity.getComponent?.('commandState');
+      const currentStance = this.system.getStance?.();
+      if (command && currentStance && command.stance !== currentStance) {
+        command.stance = currentStance;
+        if (currentStance === 'hold') {
+          const transform = entity.getComponent?.('transform');
+          command.post = transform ? { x: transform.position.x, y: transform.position.y } : null;
+          command.goal = null;
+        }
+      }
       if (entity.isDead === true) this.system.reportMemberKilled(entity.id);
       else if (entity.isDying === true || entity.isDowned === true) {
         this.system.reportMemberDowned(entity.id, { battleId: this._currentBattleId() });
