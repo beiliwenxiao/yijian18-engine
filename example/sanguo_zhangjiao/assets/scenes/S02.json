@@ -600,6 +600,17 @@
         },
         {
           "group": "S02-relief-site",
+          "id": "S02-straw-bed",
+          "kind": "item",
+          "name": "稻草铺",
+          "ref": "story.s02.straw_bed",
+          "sortY": 445,
+          "type": "ref",
+          "x": 415,
+          "y": 458
+        },
+        {
+          "group": "S02-relief-site",
           "id": "S02-porridge-cauldron",
           "kind": "item",
           "name": "施粥大锅",

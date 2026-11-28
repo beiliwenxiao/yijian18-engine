@@ -20387,6 +20387,37 @@
       "targetPhase": "P1",
       "status": "ai-generated",
       "revision": 1
+    },
+    {
+      "assetId": "s02.prop.strawBed",
+      "imageId": "s02.prop.strawBed",
+      "category": "environment-module",
+      "usage": [
+        "S02",
+        "straw",
+        "rest"
+      ],
+      "sourceFile": "assets/images/s02/straw-bed.png",
+      "runtime2D": {
+        "path": "assets/images/s02/straw-bed.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.prop.strawBed"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 96,
+        "height": 40
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "procedural",
+      "revision": 1
     }
   ]
 }

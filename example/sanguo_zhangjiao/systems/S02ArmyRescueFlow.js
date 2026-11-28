@@ -41,6 +41,9 @@ import {
 
 import { resolveCompanionCapacity } from '../../../src/systems/CompanionSquadSystem.js';
 
+/** 稻草铺放置点 id（主角卧营养伤的位置：铺稻草睡在上面，任务对话开始后半坐）。 */
+const STRAW_BED_PLACEMENT = 'S02-straw-bed';
+
 /**
  * 受伤 debuff 分档（M3.6）：只削生存不削输出。
  * M4 行军段赠药（severe→light）/包扎（light→痊愈）逐档恢复；story.s09.treatment 终点痊愈。
@@ -72,6 +75,9 @@ export class S02ArmyRescueCoordinator {
     this._pendingCommand = null;
     /** 征兵实体序号（unitId 唯一化；实体不入档，防撞 id 即可） */
     this._recruitSeq = 0;
+    /** 主角卧营养伤状态：躺卧中（任务对话开始后半坐） */
+    this._protagonistLying = false;
+    this._protagonistHalfSat = false;
     // 小地图侧 HUD：资源读数（粮草/饷钱）+ 军团徽章（张角信众队 ×N）
     this._installStatusBadges();
   }
@@ -214,6 +220,20 @@ export class S02ArmyRescueCoordinator {
     this.battle.update(deltaTime);
     this._tickSteward(deltaTime);
     this._handlePendingCommand();
+    this._tickProtagonistHalfSit();
+  }
+
+  /**
+   * 主角卧营养伤 → 任务对话开始后半坐（2026-11-29 用户裁定）：
+   * 躺卧期间任一对话激活（任务开场/起事宣言等）即切坐姿（稻草铺上半坐），
+   * 只执行一次；苏醒/解除附身时清标志回到站立链。
+   */
+  _tickProtagonistHalfSit() {
+    if (this._protagonistLying !== true || this._protagonistHalfSat === true) return;
+    if (this.scene.dialogueSystem?.isDialogueActive?.() !== true) return;
+    const protagonist = this._possession?.protagonist || this.scene.playerEntity;
+    protagonist?.getComponent?.('sprite')?.playAnimation?.('sit');
+    this._protagonistHalfSat = true;
   }
 
   /**
@@ -665,6 +685,9 @@ export class S02ArmyRescueCoordinator {
       // 离散动作接线：苏醒起立（释放 stretcher 循环 hold）
       scene.playerEntity.getComponent?.('sprite')?.playAnimation?.('idle');
     }
+    // 苏醒：清躺卧/半坐标志
+    this._protagonistLying = false;
+    this._protagonistHalfSat = false;
     scene.armyCommandFlow?.system?.clearRescueTarget?.();
     this._active = false;
     return { ok: true };
@@ -1132,15 +1155,20 @@ export class S02ArmyRescueCoordinator {
       movement.velocity.x = 0;
       movement.velocity.y = 0;
     }
-    // 主角卧营养伤（M3.6 摆位增强）：挪到粥锅西侧空地躺卧（stretcher 循环剪辑），战罢原地起身。
-    // 躺卧点跟随粥锅放置点实际坐标（锅西侧 70px，区块重排不脱节）；放置投影是世界系直接用，
-    // 缺省回退常量位（局部系，需加场景偏移）。
+    // 主角卧营养伤（M3.6 摆位增强 → 2026-11-29 用户裁定：挪到稻草铺上躺卧）：
+    // 躺卧点跟随稻草铺放置点实际坐标（放置投影是世界系直接用），缺省回退常量位
+    // （粥锅西侧 70px，局部系需加场景偏移）。任务对话开始后半坐（见 update 的 _halfSit 轮询）。
     const campOffset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
+    const strawBed = (scene.context?.services?.placements?.placements || [])
+      .find(entry => entry?.id === STRAW_BED_PLACEMENT);
     const cauldron = (scene.context?.services?.placements?.placements || [])
       .find(entry => entry?.id === 'S02-porridge-cauldron');
     const protagonistTransform = protagonist.getComponent?.('transform');
     if (protagonistTransform?.position) {
-      if (cauldron && Number.isFinite(Number(cauldron.x)) && Number.isFinite(Number(cauldron.y))) {
+      if (strawBed && Number.isFinite(Number(strawBed.x)) && Number.isFinite(Number(strawBed.y))) {
+        protagonistTransform.position.x = Number(strawBed.x);
+        protagonistTransform.position.y = Number(strawBed.y) + 4;
+      } else if (cauldron && Number.isFinite(Number(cauldron.x)) && Number.isFinite(Number(cauldron.y))) {
         protagonistTransform.position.x = Number(cauldron.x) - 70;
         protagonistTransform.position.y = Number(cauldron.y) + 12;
       } else {
@@ -1149,6 +1177,9 @@ export class S02ArmyRescueCoordinator {
       }
     }
     protagonist.getComponent?.('sprite')?.playAnimation?.('stretcher');
+    // 躺卧中：任务对话开始后半坐起来（update 轮询）
+    this._protagonistLying = true;
+    this._protagonistHalfSat = false;
     layout.bindPlayer(zhangjiao, { syncCameraPosition: true, log: false });
     scene.meleeAttackSystem?.setPlayerEntity?.(zhangjiao);
     this._possession = { protagonist, zhangjiao };
@@ -1179,6 +1210,9 @@ export class S02ArmyRescueCoordinator {
       scene.meleeAttackSystem?.setPlayerEntity?.(protagonist);
       protagonist.getComponent?.('sprite')?.playAnimation?.('idle');
     }
+    // 卧营养伤结束：清躺卧/半坐标志
+    this._protagonistLying = false;
+    this._protagonistHalfSat = false;
     // 张角留驻营地（M4 行军段复用；兵败重开时 _ensureZhangjiaoEntity 幂等重建）
     if (zhangjiao) {
       const movement = zhangjiao.getComponent?.('movement');
@@ -1252,6 +1286,8 @@ export class S02ArmyRescueCoordinator {
     }
     if (!scene.entityFactory?.createPlayer) return null;
     const anchor = protagonist?.getComponent?.('transform')?.position || { x: 420, y: 330 };
+    // 武将属性单源：hero.zhangjiao 注册表（library heroes[]），缺失回退裁定默认值
+    const heroStats = scene.gameLoader?.getRegistry?.('heroes')?.get?.('hero.zhangjiao')?.stats || null;
     const zhangjiao = scene.entityFactory.createPlayer({
       id: 'zhangjiao-possessed',
       name: '张角',
@@ -1274,7 +1310,14 @@ export class S02ArmyRescueCoordinator {
         mp: 120,
         attack: 14,
         defense: 5,
-        speed: 100
+        speed: 100,
+        // 武将属性（2026-11-29 用户裁定）：武力66/智力78/统御98——读英雄注册表
+        // （library heroes[].hero.zhangjiao.stats）保持数据单源，缺省回退裁定值
+        attributes: {
+          might: Number(heroStats?.might) || 66,
+          intelligence: Number(heroStats?.intelligence) || 78,
+          leadership: Number(heroStats?.leadership) || 98
+        }
       },
       equipment: {},
       inventorySlots: 8,

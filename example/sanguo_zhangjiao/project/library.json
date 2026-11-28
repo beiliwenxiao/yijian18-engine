@@ -779,6 +779,23 @@
       "worldProp": true
     },
     {
+      "id": "story.s02.straw_bed",
+      "name": "稻草铺",
+      "type": "story",
+      "imageId": "s02.prop.strawBed",
+      "height": 40,
+      "maxStack": 1,
+      "showName": false,
+      "sprite": {
+        "height": 40,
+        "isStatic": true,
+        "width": 96
+      },
+      "subType": "worldProp",
+      "width": 96,
+      "worldProp": true
+    },
+    {
       "id": "story.s02.broken_hut",
       "name": "破草棚",
       "type": "story",
@@ -4093,7 +4110,10 @@
         "command": 88,
         "defense": 16,
         "maxHp": 460,
-        "speed": 64
+        "speed": 64,
+        "might": 66,
+        "intelligence": 78,
+        "leadership": 98
       },
       "tags": []
     },

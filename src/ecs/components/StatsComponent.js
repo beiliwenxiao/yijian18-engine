@@ -78,7 +78,8 @@ export class StatsComponent extends Component {
 
     // 个人属性（背包「个人属性」区块）：力量/敏捷/耐力/智力/精神
     // 数据源：角色配置（CharactersConfig.attributes）> 内容库 players[].attributes > 默认 10
-    // 注意：武将属性（武力/政治/统御）缺失时保持 null，面板显示「—」而不是 0。
+    // 武将属性（武力/政治/统御）缺失时默认 10（2026-11-29 用户裁定：所有 NPC 都有默认值，
+    // 面板不再显示「—」；个别角色经 stats.attributes 或 stats 直接键覆盖）
     const attributes = stats.attributes && typeof stats.attributes === 'object' ? stats.attributes : {};
     const pickAttribute = (key, fallback) => {
       const raw = attributes[key] !== undefined ? attributes[key] : stats[key];
@@ -91,9 +92,9 @@ export class StatsComponent extends Component {
     this.endurance = pickAttribute('endurance', 10);
     this.intelligence = pickAttribute('intelligence', 10);
     this.spirit = pickAttribute('spirit', 10);
-    this.might = pickAttribute('might', null);
-    this.politics = pickAttribute('politics', null);
-    this.leadership = pickAttribute('leadership', null);
+    this.might = pickAttribute('might', 10);
+    this.politics = pickAttribute('politics', 10);
+    this.leadership = pickAttribute('leadership', 10);
     
     // 金币
     this.gold = stats.gold || 0;
