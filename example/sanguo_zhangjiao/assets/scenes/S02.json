@@ -56,126 +56,6 @@
       "objects": [
         {
           "depthSort": true,
-          "height": 235,
-          "id": "S02-tree-big-1",
-          "imageId": "s02.prop.bigTree",
-          "name": "界树·西北老树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 43.534396407026804,
-          "type": "image",
-          "visualDescription": "界树·西北老树；荒村周界大树。",
-          "width": 260,
-          "x": -87.15951350534303,
-          "y": -191.4656035929732
-        },
-        {
-          "depthSort": true,
-          "height": 235,
-          "id": "S02-tree-big-2",
-          "imageId": "s02.prop.bigTree",
-          "name": "界树·正北老树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 20.613130373096197,
-          "type": "image",
-          "visualDescription": "界树·正北老树；荒村周界大树。",
-          "width": 260,
-          "x": 346.06259987631336,
-          "y": -214.3868696269038
-        },
-        {
-          "depthSort": true,
-          "height": 235,
-          "id": "S02-tree-big-3",
-          "imageId": "s02.prop.bigTree",
-          "name": "界树·东北老树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 31.128432444029272,
-          "type": "image",
-          "visualDescription": "界树·东北老树；荒村周界大树。",
-          "width": 260,
-          "x": 769.494162161635,
-          "y": -203.87156755597073
-        },
-        {
-          "depthSort": true,
-          "height": 235,
-          "id": "S02-tree-big-4",
-          "imageId": "s02.prop.bigTree",
-          "name": "界树·东角老树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 215.9468288315523,
-          "type": "image",
-          "visualDescription": "界树·东角老树；荒村周界大树。",
-          "width": 260,
-          "x": 1236.6536756669782,
-          "y": -19.053171168447676
-        },
-        {
-          "depthSort": true,
-          "height": 235,
-          "id": "S02-tree-big-5",
-          "imageId": "s02.prop.bigTree",
-          "name": "界树·西上老树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 241.0700540603796,
-          "type": "image",
-          "visualDescription": "界树·西上老树；荒村周界大树，西侧留出山道路口。",
-          "width": 260,
-          "x": -227.85989187924082,
-          "y": 6.07005406037959
-        },
-        {
-          "depthSort": true,
-          "height": 235,
-          "id": "S02-tree-big-6",
-          "imageId": "s02.prop.bigTree",
-          "name": "界树·西下老树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 904.8832432327006,
-          "type": "image",
-          "visualDescription": "界树·西下老树；荒村周界大树。",
-          "width": 260,
-          "x": -74.37093693280777,
-          "y": 669.8832432327006
-        },
-        {
-          "depthSort": true,
-          "height": 235,
-          "id": "S02-tree-big-7",
-          "imageId": "s02.prop.bigTree",
-          "name": "界树·东南老树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 874.0531711684476,
-          "type": "image",
-          "visualDescription": "界树·东南老树；荒村周界大树。",
-          "width": 260,
-          "x": 1132.5940360370023,
-          "y": 639.0531711684476
-        },
-        {
-          "depthSort": true,
-          "height": 235,
-          "id": "S02-tree-big-8",
-          "imageId": "s02.prop.bigTree",
-          "name": "界树·西南老树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 939.9416216163505,
-          "type": "image",
-          "visualDescription": "界树·西南老树；荒村周界大树，南侧村口留缺。",
-          "width": 260,
-          "x": 244.61738739046223,
-          "y": 704.9416216163505
-        },
-        {
-          "depthSort": true,
           "height": 138,
           "id": "S02-tree-small-1",
           "imageId": "s02.prop.smallTree",
@@ -428,21 +308,6 @@
           "width": 40,
           "x": 1050,
           "y": 540
-        },
-        {
-          "depthSort": true,
-          "height": 144,
-          "id": "S02-hut-west",
-          "imageId": "s02.prop.brokenHut",
-          "name": "破草棚·西",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 418.82194866094665,
-          "type": "image",
-          "visualDescription": "破草棚·西；灾民栖身之所，棚旁站村民。",
-          "width": 240,
-          "x": 41,
-          "y": 189
         },
         {
           "depthSort": true,
@@ -1561,21 +1426,6 @@
           "y": 456
         },
         {
-          "group": "S02-camp-decor",
-          "id": "S02-camp-hut-1",
-          "kind": "item",
-          "name": "军中破草棚",
-          "ref": "story.s02.broken_hut",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02CampLaid"
-          },
-          "type": "ref",
-          "x": 258,
-          "y": 112
-        },
-        {
           "group": "S02-believer-train",
           "id": "S02-grain-cart-1",
           "kind": "item",
@@ -1752,7 +1602,7 @@
             "s02"
           ],
           "type": "ref",
-          "x": 120,
+          "x": 1240,
           "y": 300
         },
         {
@@ -1773,8 +1623,8 @@
             "s02"
           ],
           "type": "ref",
-          "x": 70,
-          "y": 300
+          "x": 1258,
+          "y": 296
         },
         {
           "count": 100,
@@ -1840,11 +1690,6 @@
           "kind": "item",
           "name": "施粥桌",
           "ref": "story.s02.porridge_table",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          },
           "tags": [
             "story",
             "s02"
@@ -2143,36 +1988,6 @@
           "type": "ref",
           "x": 1130,
           "y": 491
-        },
-        {
-          "depthSort": true,
-          "height": 144,
-          "id": "S02-hut-south",
-          "imageId": "s02.prop.brokenHut",
-          "name": "破草棚·西南",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 643.791718793718,
-          "type": "image",
-          "visualDescription": "破草棚·西南；灾民栖身之所，棚旁站村民。",
-          "width": 240,
-          "x": 245.2802802802803,
-          "y": 583.031031031031
-        },
-        {
-          "depthSort": true,
-          "height": 144,
-          "id": "S02-hut-north",
-          "imageId": "s02.prop.brokenHut",
-          "name": "破草棚·东北",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 658.6230918259714,
-          "type": "image",
-          "visualDescription": "破草棚·东北；灾民栖身之所，棚旁站村民。",
-          "width": 240,
-          "x": 794.7207207207207,
-          "y": 562.0950950950951
         }
       ],
       "visible": true
@@ -2248,9 +2063,9 @@
           },
           "event": "interact",
           "id": "S02-binding-ritual-site",
-          "name": "施粥桌：接符纸→盛粥递碗",
+          "name": "施粥桌：施粥递碗",
           "pointerRadius": 76,
-          "prompt": "{interact}施粥：接符纸、盛粥、递碗",
+          "prompt": "{interact}施粥递碗",
           "radius": 76,
           "target": "S02-porridge-table",
           "targetMode": "id",

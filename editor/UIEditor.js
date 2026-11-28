@@ -66,11 +66,13 @@ const DEFAULT_COMPONENTS = {
       // 坐下 / 躺下姿态（再按一次起身；PC Z/X，属性栏可改键）
       { id: 'pc-sit', label: '坐下', x: 1058, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Z' },
       { id: 'pc-lie', label: '躺下', x: 1114, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'X' },
-      // 统一背包入口 + 军队 + 系统设置
+      // 统一背包入口 + 军队 + 军团 + 系统设置
       { id: 'pc-bag', label: '背包', x: 890, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'B' },
       // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
       { id: 'pc-army', label: '亲卫队', x: 946, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'F' },
-      { id: 'pc-settings', label: '系统设置', x: 1002, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Esc' },
+      // 军团：开关军团列表面板（默认 G，属性栏可改键），排在系统设置前面
+      { id: 'pc-legion', label: '军团', x: 1058, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'G' },
+      { id: 'pc-settings', label: '系统设置', x: 1114, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Esc' },
       // 对话框四种演出形态（运行时按对话 presentation.boxType 选用对应矩形）；
       // kind 'panel'：外框只拖位置大小（宽高比锁定到面板编辑器 dialogue-* 面板），内部部件在面板体系编辑
       { id: 'dialogue-narration', label: '旁白对话', x: 190, y: 520, width: 900, height: 150, anchor: 'topleft', kind: 'panel' },
@@ -156,7 +158,7 @@ const DELETABLE_COMPONENT_IDS = new Set(['hud-panel']);
 // PC 功能按钮热键（与 SceneInputBindings.LAYOUT_HOTKEY_BINDINGS 对应）：
 // 属性栏「热键」写入布局 JSON，运行时按此注册真实按键并同步按钮提示；Android 布局不提供该字段。
 const PC_HOTKEY_COMPONENT_IDS = new Set([
-  'pc-attack', 'pc-jump', 'pc-block', 'pc-flight', 'pc-throw', 'pc-dodge', 'pc-bag', 'pc-army', 'pc-settings',
+  'pc-attack', 'pc-jump', 'pc-block', 'pc-flight', 'pc-throw', 'pc-dodge', 'pc-bag', 'pc-army', 'pc-legion', 'pc-settings',
   'pc-sit', 'pc-lie'
 ]);
 // ─── 快捷控件类型体系（uiType 是类型主键；旧数据缺失时按 id/kind 推断） ───────

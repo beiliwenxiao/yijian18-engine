@@ -7,16 +7,31 @@
  * @date      2026-10-30
  * @blog      `https://blog.csdn.net/beiliwenxiao`
  * @repo      `https://github.com/beiliwenxiao/yijian18-engine`
- *            `https://gitee.com/coderaaa/yijian18-engine`
  ************************************************************/
 
 /**
- * S02 M3.6：附身张角技能继承（_syncZhangjiaoSkills）单测。
- * 验证：主角已解锁攻击技能全量继承、打坐/疗伤排除、缓存复用刷新、容错。
+ * S02 附身张角技能装配（_syncZhangjiaoSkills）单测。
+ * 2026-11-29 用户裁定收敛：快捷栏只有 3 个技能槽（按键 3/4/5）——张角固定装配
+ * 三只标志技能（寒冰指/火焰掌/烈焰掌），6/7 回血/打坐槽保持为空（不再显示错误技能）；
+ * 技能集归张角实体，切回主角自然不再显示。验证：三技能装配、职衔、缓存复用、容错。
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { S02ArmyRescueCoordinator } from '../example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js';
+
+const ZHANGJIAO_SKILLS = ['ice_finger', 'flame_palm', 'inferno_palm'];
+
+function makeSkillDefinition(id) {
+  const view = { id, name: id, description: '', category: 'attack', targeting: 'position', params: { range: 300 }, costs: { mp: 10 }, vfx: { effect: id } };
+  return { id, resolveVariant: () => ({ ...view }) };
+}
+
+function makeSkillRegistry() {
+  return {
+    get: id => (ZHANGJIAO_SKILLS.includes(id) ? makeSkillDefinition(id) : null),
+    has: id => ZHANGJIAO_SKILLS.includes(id)
+  };
+}
 
 const skillView = id => ({ id, name: id, type: 'active', targeting: 'position', range: 300, manaCost: 10 });
 
@@ -55,53 +70,63 @@ function makeScene(protagonist) {
     context: { player: { entity: protagonist }, entities: { add: () => {} }, ui: { layout: { bindPlayer: () => {} } } },
     _playerFactory: { configurePlayer: () => {} },
     entityFactory: { createPlayer: () => makeEntity({ withCombat: true }) },
-    gameLoader: { blackboard: { get: () => null }, triggerSystem: { fire: () => {} } },
+    gameLoader: {
+      blackboard: { get: () => null },
+      triggerSystem: { fire: () => {} },
+      skillRegistry: makeSkillRegistry()
+    },
     floatingTextManager: { add: () => {} },
     _showScreenTip: () => {}
   };
 }
 
-describe('S02 附身张角技能继承（M3.6）', () => {
-  it('新建路径：主角已解锁攻击技能全量继承，打坐/疗伤排除，冷却表独立', () => {
+describe('S02 附身张角技能装配（三技能固定槽，2026-11-29）', () => {
+  it('新建路径：三只标志技能固定装配（寒冰指/火焰掌/烈焰掌），冷却表独立', () => {
     const protagonist = makeEntity({
-      skills: ['flame_palm', 'ice_finger', 'inferno_palm', 'meditation', 'heal'],
-      loadout: ['flame_palm', 'ice_finger', null],
-      available: ['flame_palm', 'ice_finger', 'inferno_palm', 'meditation']
+      skills: ['flame_palm'],
+      loadout: ['flame_palm', null, null],
+      available: ['flame_palm']
     });
     const scene = makeScene(protagonist);
     const coordinator = new S02ArmyRescueCoordinator(scene);
     const zhangjiao = coordinator._ensureZhangjiaoEntity(protagonist);
     const combat = zhangjiao.getComponent('combat');
-    assert.deepEqual(combat.skills.map(s => s.id), ['flame_palm', 'ice_finger', 'inferno_palm']);
-    assert.deepEqual(combat.skillLoadout, ['flame_palm', 'ice_finger', null]);
-    assert.deepEqual(zhangjiao.availableSkillIds, ['flame_palm', 'ice_finger', 'inferno_palm', 'meditation']);
-    assert.equal(combat.skillCooldowns.size, 0, '冷却表独立重置');
-    // 视图隔离：改张角技能对象不影响主角
-    combat.skills[0].range = 999;
-    assert.equal(protagonist.getComponent('combat').skills[0].range, 300);
+    assert.deepEqual(combat.skills.map(s => s.id), ZHANGJIAO_SKILLS);
+    assert.deepEqual(combat.skillLoadout, [...ZHANGJIAO_SKILLS]);
+    assert.deepEqual(zhangjiao.availableSkillIds, [...ZHANGJIAO_SKILLS]);
+    // 冷却表独立：仅保留自身已有冷却且限已装配技能（重附身不清空）
+    assert.equal(combat.skillCooldowns.size, 1);
+    assert.equal(combat.skillCooldowns.get('flame_palm'), 123);
+    // 主角解锁进度不影响张角技能集（固定三技能）
+    assert.equal(combat.skills.length, 3);
   });
 
-  it('缓存复用路径：主角中途解锁新技能后再次附身即时跟进', () => {
+  it('缓存复用路径：再次附身同一实体并重放装配（幂等）', () => {
     const protagonist = makeEntity({ skills: ['flame_palm'], loadout: ['flame_palm', null, null] });
     const scene = makeScene(protagonist);
     const coordinator = new S02ArmyRescueCoordinator(scene);
     const zhangjiao = coordinator._ensureZhangjiaoEntity(protagonist);
-    assert.deepEqual(zhangjiao.getComponent('combat').skills.map(s => s.id), ['flame_palm']);
-    // 主角解锁寒冰指并重配快捷栏
-    protagonist.getComponent('combat').skills.push(skillView('ice_finger'));
-    protagonist.getComponent('combat').skillLoadout = ['ice_finger', 'flame_palm', null];
-    protagonist.availableSkillIds = ['flame_palm', 'ice_finger'];
+    assert.deepEqual(zhangjiao.getComponent('combat').skills.map(s => s.id), ZHANGJIAO_SKILLS);
     const reused = coordinator._ensureZhangjiaoEntity(protagonist);
     assert.equal(reused, zhangjiao, '同一缓存实体');
-    assert.deepEqual(reused.getComponent('combat').skills.map(s => s.id), ['flame_palm', 'ice_finger']);
-    assert.deepEqual(reused.getComponent('combat').skillLoadout, ['ice_finger', 'flame_palm', null]);
+    assert.deepEqual(reused.getComponent('combat').skills.map(s => s.id), ZHANGJIAO_SKILLS);
+    assert.deepEqual(reused.getComponent('combat').skillLoadout, [...ZHANGJIAO_SKILLS]);
   });
 
-  it('主角无 combat 组件：返回 false 不崩溃', () => {
-    const protagonist = makeEntity({ withCombat: false });
+  it('张角职业头衔：classTitle=大贤良师（PlayerInfoPanel classTitle 优先于类型映射）', () => {
+    const protagonist = makeEntity({ skills: ['flame_palm'] });
     const scene = makeScene(protagonist);
     const coordinator = new S02ArmyRescueCoordinator(scene);
-    assert.equal(coordinator._syncZhangjiaoSkills(protagonist, makeEntity()), false);
+    const zhangjiao = coordinator._ensureZhangjiaoEntity(protagonist);
+    assert.equal(zhangjiao.classTitle, '大贤良师');
+    assert.equal(zhangjiao.name, '张角');
+  });
+
+  it('张角无 combat 组件：返回 false 不崩溃', () => {
+    const protagonist = makeEntity({ skills: ['flame_palm'] });
+    const scene = makeScene(protagonist);
+    const coordinator = new S02ArmyRescueCoordinator(scene);
+    assert.equal(coordinator._syncZhangjiaoSkills(protagonist, makeEntity({ withCombat: false })), false);
   });
 
   it('桃木杖注入：创建路径 equip mainhand（subType weapon，attack +2）', () => {

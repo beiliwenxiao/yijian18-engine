@@ -4509,6 +4509,13 @@
     },
     {
       "schemaVersion": 2,
+      "id": "rank.jiangjun",
+      "title": "将军",
+      "value": 32,
+      "kind": "post"
+    },
+    {
+      "schemaVersion": 2,
       "id": "rank.dajiangjun",
       "title": "大将军",
       "value": 100,
@@ -4534,10 +4541,13 @@
   ],
   "armies": [
     {
-      "defaultStance": "hold",
+      "commander": {
+        "heroId": "hero.zhangjiao"
+      },
+      "defaultStance": "assault",
       "id": "army.s02.column",
       "name": "张角信众队",
-      "owner": "zhangjiao",
+      "owner": "player",
       "units": [
         {
           "count": 20,
@@ -4564,10 +4574,13 @@
       ]
     },
     {
-      "defaultStance": "escort",
+      "commander": {
+        "heroId": "hero.zhangjiao"
+      },
+      "defaultStance": "assault",
       "id": "army.s02.yellow80",
       "name": "荒村黄巾八十",
-      "owner": "zhangjiao",
+      "owner": "player",
       "units": [
         {
           "count": 80,
@@ -4576,7 +4589,7 @@
       ]
     },
     {
-      "defaultStance": "escort",
+      "defaultStance": "assault",
       "id": "army.player.escort",
       "name": "玩家亲卫",
       "units": [

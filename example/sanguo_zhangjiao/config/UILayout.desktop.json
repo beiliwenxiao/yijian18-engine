@@ -385,6 +385,21 @@
       "hPct": 0.05556
     },
     {
+      "id": "pc-legion",
+      "label": "军团",
+      "kind": "button",
+      "anchor": "topleft",
+      "x": 1058,
+      "y": 640,
+      "width": 50,
+      "height": 50,
+      "hotkey": "G",
+      "xPct": 0.82656,
+      "yPct": 0.88889,
+      "wPct": 0.03906,
+      "hPct": 0.06944
+    },
+    {
       "id": "pc-settings",
       "label": "系统设置",
       "kind": "button",

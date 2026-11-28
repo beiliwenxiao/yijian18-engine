@@ -201,7 +201,7 @@ battle 定义携带的方案被否原因：空间与编制分离导致策划要�
 - ~~squads[]（qian/zuo/zhong/you/hou 分队 + 选择槽对齐）~~ **作废（2026-11-25）**——编制摊平为整队 `units[]`；`SquadMemberComponent.squadId` 退化为运行时兼容字段（迁移完成后移除）。
 - `units[].ref` 必须是 enemies 注册表 id——EntityFactory 整链免费继承（stats/ai 画像/imageId/lootTable/experience），生成时追加 `SquadMemberComponent {armyId, formationIndex}`。
 - `count` 为静态数字（编制是定义不是事实，动态规模由触发器分段出兵表达）；count=0 该单位行不出兵。placement 上的 count 对 army kind 无效。
-- 初始 CommandStateComponent 用组件默认 hold；escort（跟随武将）是整军默认姿态语义不是 6 姿态枚举值。
+- 初始 CommandStateComponent 默认 assault（2026-11-28 裁定：军团默认战略进攻；此前为组件默认 hold）。
 - 个体阵型位置由 ArmyCommandSystem 运行时按整队网格推导（个人跟随点/网格分布），定义层无阵型字段。
 
 ### 12.3 生成链路（已实施）
@@ -226,3 +226,24 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 5. 首支军队：library.json `army.s02.guard`（qian/hou 各 1 黄巾兵）；S02.json 两条逐兵 placement 合并为一条 army placement（同 group S02-army，触发器 despawn 兼容）。
 6. 单测：PlacementSpawner.army.test.js（展开数量/派生 id/组件注入/幂等/count 无效/门控/定义缺失/overrides 合并）。
 7. 场景编辑器（已实施）：内容库新增「军队」类别（列表/拖放/新增定义/整库保存全链通用）；army placement 属性面板（阵营下拉 + 编制构成摘要）；画布 army 标记（军字圆标 + 分队锚点示意圈）。
+
+## 13. 军团战略化 + 亲卫优先填充（2026-11-28 裁定，已实施）
+
+> 用户裁定：军团面板从战术姿态（跟随/全速进攻/原地防守/缓慢推进/稳步撤退）改为**战略指令**
+> **进攻/防守/运输/移动/扎营**（与大地图 armyOrders 同键同文案）；兵力补充**亲卫队优先**；
+> 亲卫队与军团的**默认命令都改为进攻**（亲卫=ARPG 级，军团=战略级）。
+
+| # | 裁定 | 实现落点 |
+|---|------|----------|
+| ① | 兵力显示 xx/yy：yy = 主将可统兵总兵力 = **100 × 亲卫队上限**（如亲卫上限 10 → 1000）；xx = 军团存活 + **亲卫队计入** | `ArmyProject.projectArmyInfo`（companionSquadSystem 注入时启用；`countCompanionAlive`/`countArmyUnitsByRef` 存活聚合，防亲卫/编制双重计数）；大地图浮层口径不变 |
+| ② | 主将名必须中文：owner id 经 heroes/npcs/enemies 注册表解析（精确 id → 唯一后缀 `.owner` 匹配）；无姓名的在内容库「武将/NPC」页改 name | `ArmyProject.resolveCommanderText`（ScenePanelLayout 大地图摘要同源受益）；编辑器 heroes/npcs 分类已可编辑，无新增 |
+| ③ | 亲卫队优先填充：玩家军（owner 缺省或 'player'）兵力入场先补随行小队至容量，满员后留作军团兵力——张角信众队进场全部成为亲卫队 | `SceneArmyCommandFlow.syncUnits` 就地改写 `squadMember.armyId='companion'`（本帧批量入场按「现有成员+已重定向数」收敛防超容）；剧情站桩单位以 `entity.squadStationary=true` 豁免（施粥招募信众保持发放区站位） |
+| ④ | 战略面板：进攻=assault（全图索敌）、防守=garrison、移动=右键选点行军驻守、扎营=军团质心 startConstruction('camp')、运输=**本期占位置灰** | `ArmyProject.ARMY_STRATEGIC_COMMANDS`（transport disabled）+ `ArmyDetailPanel` 置灰按钮 + `S02ArmyRescueFlow._issueArmyCommand/_orderArmyMove`（待选目标右键下令）；兵力全并入亲卫时进攻/防守回落 companion |
+| ⑤ | 默认命令进攻：**开战沿**亲卫队按小队当前档位（默认 assault，ARPG 级进攻）、军团按 armies.defaultStance（assault）；**刚出场一律 hold 防守**（2026-11-29 追加裁定：信众安静入场不追击），开战预设/玩家指令随后接管 | 生成默认 CommandStateComponent hold（PlacementSpawner）；`ArmyCommandSystem._combatStanceFor`（companion→provider 档位、其余→armyPresets）+ applySquadPresets/resetSquadsToEscort 按此应用；营府亲卫 spawnCompanionMember 保持 assault |
+| ⑥ | 起兵（打败第一波县兵=trg_s02_revolt_win）后军职=**将军**、亲卫上限=60：公式 floor((统率88+军职32)/2)=60，进场时 44≥20 信众全入亲卫 | companionRule.heroId→`hero.zhangjiao`（统率88）；library 新军职 `rank.jiangjun`(将军,32)；`story.s02.revolt.confirmed` 事务加写 `playerRank`；剧情行军目标军被亲卫吸收后 `marchArmy` 回退 companion（抵达 `_completeMarch` 按小队档位归队） |
+| ⑦ | 张角职业=**大贤良师**；附身时显示**全部职业技能**（寒冰指/火焰掌/烈焰掌/符水清心/裂地斩…，快捷栏 5 槽按序取前 5） | `PlayerInfoPanel` classTitle 优先于职业类型映射；附身实体 `classTitle='大贤良师'`；`_syncZhangjiaoSkills` 从 skillRegistry 全量装配（不再继承主角解锁集） |
+| ⑧ | 县兵（县尉 100 兵问罪波）从**场景右侧**入场（左侧是大河） | S02.json `S02-revolt-county` x120→1240 / `S02-revolt-captain` x70→1258 |
+| ⑨ | 首碗发放**单次交互**：六步教学作废，点 1 次即完成，全程以旁白交代（交互提示/教学对话/任务提示文案同步去步骤化） | `S02RitualFlow._advanceBowl` 首碗分支（FIRST_BOWL_NARRATION，title=旁白）；S02.json 施粥桌 prompt、trg_s02_ritual_serve 名称、quests 教学提示、dialogue.s02.ritualIntro how/tip 节点 |
+| ⑩ | **军团面板征兵按钮**（战斗完成后可用）：粮草 10 + 铜钱 1000 征 1 人；兵力按亲卫优先填充入列 | `ArmyDetailPanel` 征兵按钮（info.recruit 门控=isInCombat 取反）+ `S02ArmyRescueFlow.recruitSoldier/_spawnRecruit`（账本预检 + `story.s02.recruit.one` ledgerRemove 原子扣减 → spawnCompanionMember 生成 army.player.escort 信众 → syncUnits 亲卫优先重定向）；初始补给同批调整为粮草 1000 + 铜钱 100000（`story.s02.supply.granted`） |
+| ⑪ | 发放粥/剑的位置闪烁**任务指引光**（S01 同款萤火信标）；亲卫面板选中随关闭/点外清除（2026-11-29 追加） | quests.json `servePorridge`/`coinSword` objective 补 `mapTargets`（S02-porridge-table/S02-coin-table）→ taskGraph 投影 → `TaskMarkerBeacon` 世界粒子信标（SceneHudUpdater 喂点）；`CompanionListPanel.clearSelection` + SceneCompanionSquadFlow 可见性翻转/点外清除 |
+| ⑫ | 张角技能收敛为**三只固定槽**（按键 3/4/5=寒冰指/火焰掌/烈焰掌，无需解锁/装配）；6/7 回血/打坐专用槽不再显示 skills[3]/[4] 错误技能；技能集归张角实体，切回主角自然不再显示；**军团按钮进 UI 编辑器**（pc-legion）+ 热键 **G** | `_syncZhangjiaoSkills` SKILL_ORDER 收敛为三技能；`SceneInputBindings` LAYOUT_HOTKEY_BINDINGS 加 `pc-legion`（toggle_legion_panel，默认 G，布局 JSON 可覆盖）+ 构造参数 toggleArmyList；InputHints `legion`；UILayout.desktop.json + UIEditor 默认表/PC_HOTKEY_COMPONENT_IDS 加 pc-legion |

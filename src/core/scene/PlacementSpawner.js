@@ -559,9 +559,9 @@ export class PlacementSpawner {
         armyId: placement.armyId || data.armyId || 'army.default',
         formationIndex: placement.formationIndex ?? data.formationIndex
       }));
-      // 初始姿态用组件默认 hold：escort（跟随武将）是 ArmyCommandSystem 选择槽语义，
-      // 不是 CommandStateComponent 的 6 姿态枚举值，传 'escort' 会被静默回退。
-      entity.addComponent?.(new CommandStateComponent());
+      // 初始姿态默认 hold（2026-11-29 用户裁定：黄巾信众刚出场默认防守，不主动追击）；
+      // 开战沿检测（armies.defaultStance 预设）与军团战略指令随后接管。
+      entity.addComponent?.(new CommandStateComponent({ stance: 'hold' }));
       if (typeof store?.addEnemy === 'function') store.addEnemy(entity);
       else store?.add?.(entity);
       return entity;

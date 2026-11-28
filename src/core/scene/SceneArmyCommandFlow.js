@@ -45,6 +45,8 @@ export class SceneArmyCommandFlow {
     this.system.setInputManager?.(scene.inputManager || null);
     this.system.setCombatSystem?.(scene.combatSystem || null);
     this.system.setCommanderProvider?.(() => scene.playerEntity || null);
+    // 随行小队档位提供器：剧情行军抵达后 companion 单位按小队当前档位恢复（归队跟随/进攻）
+    this.system.setCompanionStanceProvider?.(() => scene.companionSquadSystem?.getStance?.() || 'assault');
     // 旧编组 HUD 已退役：可见性门控恒放行（内核行为不再依赖 HUD 状态）
     this.system.setHudVisibleProvider?.(() => true);
     this._enableBuildingCollision(scene);
@@ -167,9 +169,24 @@ export class SceneArmyCommandFlow {
   syncUnits() {
     const entities = this.scene.entityStore?.all || [];
     const armies = this.scene.gameLoader?.registries?.armies;
+    // 亲卫队优先填充：随行小队剩余容量按「现有成员 + 本帧已重定向数」收敛
+    // （同帧批量入场如 80 人招募，超过容量的部分留在军团编制）
+    const companion = this.scene.companionSquadSystem || null;
+    const companionCap = Number(companion?.getCapacity?.()) || 0;
+    let companionUsed = Number(companion?.getMemberCount?.()) || 0;
     for (const entity of entities) {
       const member = entity?.getComponent?.('squadMember');
       if (!member) continue;
+      if (companion && companionCap > 0 && companionUsed < companionCap
+        && member.armyId !== 'companion' && entity.squadStationary !== true) {
+        // 玩家军（owner 缺省或 'player'）的新实体先补亲卫队：张角信众队进场全部入随行
+        const armyOwner = armies?.get?.(member.armyId)?.owner;
+        if (armyOwner == null || armyOwner === 'player') {
+          member.armyId = 'companion';
+          member.formationIndex = companionUsed;
+          companionUsed += 1;
+        }
+      }
       // 归属过滤：owner 缺省＝玩家军；显式声明非 player 的编制（如张角亲军）不进入玩家指挥
       const owner = armies?.get?.(member.armyId)?.owner;
       if (typeof owner === 'string' && owner !== 'player') continue;

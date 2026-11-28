@@ -24,13 +24,25 @@
  * - 被切断：路径必穿敌占节点 / 无路可达 / 附近没有己方补给点。
  */
 
-import { SQUAD_PRESET_OPTIONS } from './ArmyCommandSystem.js';
+import { COMPANION_ARMY_ID } from './CompanionSquadSystem.js';
 
 /** 姿态显示名（五档预设之外补充剧情专用键）。 */
 export const ARMY_STANCE_LABELS = Object.freeze({
   escort: '跟随', assault: '全速进攻', hold: '原地防守', advance: '缓慢推进',
   charge: '冲锋', retreat: '稳步撤退', rescue: '抢救伤员', garrison: '驻防', flee: '快速逃命'
 });
+
+/**
+ * 军团战略指令（与大地图 armyOrders 同键同文案：进攻/防守/运输/移动/扎营）。
+ * 场景军团详情面板按钮与大地图指令环共用此清单；transport 本期占位（置灰）。
+ */
+export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
+  { key: 'attack', label: '进攻', stance: 'assault' },
+  { key: 'defend', label: '防守', stance: 'garrison' },
+  { key: 'transport', label: '运输', disabled: true },
+  { key: 'move', label: '移动' },
+  { key: 'camp', label: '扎营' }
+]);
 
 /** 粮道三态。 */
 export const SUPPLY_LANE_STATUS = Object.freeze({
@@ -122,9 +134,16 @@ export function describeArmyRuntime(armyCommandSystem, armyId, stance, labels = 
 
 /**
  * 主将文本：commander.heroId → heroes 库名；type==='player' → 玩家亲自统领；
- * 其余回退 commander.name / armies 定义 owner。
+ * 其余回退 commander.name / armies 定义 owner。owner 为 id（如 zhangjiao）时
+ * 经 heroes/npcs/enemies 注册表解析中文名（精确 id 优先，其次唯一后缀匹配），
+ * 解析不到才显示原始 id——主将名必须是中文，无中文的可在内容库 NPC 页补 name。
  */
-export function resolveCommanderText(armyDef, { heroes = null, fallbackPlayer = '玩家亲自统领' } = {}) {
+export function resolveCommanderText(armyDef, {
+  heroes = null,
+  npcs = null,
+  enemies = null,
+  fallbackPlayer = '玩家亲自统领'
+} = {}) {
   const commander = armyDef?.commander || null;
   const heroId = commander?.heroId != null ? String(commander.heroId) : null;
   if (heroId && heroId !== 'player') {
@@ -133,29 +152,118 @@ export function resolveCommanderText(armyDef, { heroes = null, fallbackPlayer = 
   }
   if (commander?.type === 'player') return String(fallbackPlayer);
   if (commander?.name) return String(commander.name);
-  return String(armyDef?.owner || '——');
+  const owner = armyDef?.owner != null ? String(armyDef.owner) : '';
+  if (owner && owner !== 'player') {
+    const resolved = resolveOwnerName(owner, { heroes, npcs, enemies });
+    if (resolved) return resolved;
+    return owner;
+  }
+  return String(owner || '——');
+}
+
+/** owner id → 中文姓名：heroes/npcs/enemies 精确 id 查找，其次唯一后缀（`.zhangjiao`）匹配。 */
+function resolveOwnerName(ownerId, { heroes = null, npcs = null, enemies = null } = {}) {
+  const registries = [heroes, npcs, enemies];
+  for (const registry of registries) {
+    const entry = registry?.get?.(ownerId);
+    if (entry?.name) return String(entry.name);
+  }
+  const suffix = `.${ownerId}`;
+  for (const registry of registries) {
+    const matches = [];
+    for (const entry of registry?.all?.() || []) {
+      if (typeof entry?.id === 'string' && entry.id.endsWith(suffix) && entry.name) {
+        matches.push(String(entry.name));
+      }
+    }
+    if (matches.length === 1) return matches[0];
+  }
+  return null;
+}
+
+/**
+ * 亲卫队存活数（entityStore 扫描 squadMember.armyId='companion'，阵亡/濒死不计）。
+ * @returns {number}
+ */
+export function countCompanionAlive(entityStore) {
+  let alive = 0;
+  for (const entity of entityStore?.all || []) {
+    if (entity?.isDead === true || entity?.isDying === true) continue;
+    if (entity?.getComponent?.('squadMember')?.armyId === COMPANION_ARMY_ID) alive += 1;
+  }
+  return alive;
+}
+
+/**
+ * 军团按兵种（placement ref）统计存活实体：templateId/definitionId/contentId 命中 ref 计数。
+ * @returns {Map<string, number>}
+ */
+export function countArmyUnitsByRef(entityStore, armyId, refs = []) {
+  const counts = new Map(refs.map(ref => [String(ref), 0]));
+  for (const entity of entityStore?.all || []) {
+    if (entity?.isDead === true || entity?.isDying === true) continue;
+    if (entity?.getComponent?.('squadMember')?.armyId !== armyId) continue;
+    const ref = String(entity?.templateId || entity?.definitionId || entity?.contentId || '');
+    if (counts.has(ref)) counts.set(ref, counts.get(ref) + 1);
+  }
+  return counts;
 }
 
 /**
  * 场景军团详情投影（ArmyDetailPanel 数据源；剧情协调器共用）。
+ *
+ * 兵力口径（亲卫并入）：xx = 军团存活 + 亲卫队存活；yy = 统兵总兵力 = 100 × 亲卫队上限
+ * （如亲卫上限 10 人则可统兵 1000），亲卫队兵力计入总兵力。
+ * 传入 companionSquadSystem 时启用该口径，否则回退编制定义容量（大地图浮层不受影响）。
+ *
  * @returns {Object|null} {name, commanderText, units, alive, capacity, stateText, stance, stances}
  */
-export function projectArmyInfo(armyId, { registries = null, entityStore = null, armyCommandSystem = null } = {}) {
+export function projectArmyInfo(armyId, {
+  registries = null,
+  entityStore = null,
+  armyCommandSystem = null,
+  companionSquadSystem = null,
+  playerName = null
+} = {}) {
   const system = armyCommandSystem;
   const def = registries?.armies?.get?.(armyId);
   if (!system || !def) return null;
   const { units, capacity } = aggregateArmyDefinition(def, { enemies: registries?.enemies || null });
   const { alive, stance } = countArmyRoster(entityStore, armyId);
+  const guardAlive = countCompanionAlive(entityStore);
+  const guardCapacity = Number(companionSquadSystem?.getCapacity?.());
+  const totalAlive = alive + guardAlive;
+  const totalCapacity = guardCapacity > 0 ? guardCapacity * 100 : capacity;
+  // 兵力构成（详情面板模式）：亲卫队行 + 军团按兵种存活计数（避免亲卫与编制定义双重计数）
+  const liveRefs = companionSquadSystem
+    ? countArmyUnitsByRef(entityStore, armyId, units.map(unit => unit.ref))
+    : null;
+  const unitRows = companionSquadSystem
+    ? [
+      ...(guardAlive > 0 ? [{ ref: COMPANION_ARMY_ID, label: '亲卫队', count: guardAlive }] : []),
+      ...units
+        .map(unit => ({ ref: unit.ref, label: unit.label, count: liveRefs.get(unit.ref) || 0 }))
+        .filter(unit => unit.count > 0)
+    ]
+    : units;
   return {
     name: def.name || armyId,
-    commanderText: resolveCommanderText(def, { heroes: registries?.heroes || null }),
-    units,
-    alive,
-    capacity,
+    commanderText: resolveCommanderText(def, {
+      heroes: registries?.heroes || null,
+      npcs: registries?.npcs || null,
+      enemies: registries?.enemies || null,
+      fallbackPlayer: playerName || '玩家亲自统领'
+    }),
+    units: unitRows,
+    alive: totalAlive,
+    capacity: totalCapacity,
     stateText: describeArmyRuntime(system, armyId, stance),
     stance,
-    stances: SQUAD_PRESET_OPTIONS.map(option => ({
-      key: option.key, label: option.label, active: option.key === stance
+    stances: ARMY_STRATEGIC_COMMANDS.map(command => ({
+      key: command.key,
+      label: command.label,
+      disabled: command.disabled === true,
+      active: command.stance != null && command.stance === stance
     }))
   };
 }

@@ -514,12 +514,18 @@ export class CompanionListPanel extends UIElement {
       : null;
   }
 
+  /** 取消亲卫选中（选框回写 null，背包左区回主将展示）；已未选中时幂等不写。 */
+  clearSelection() {
+    if (this._readSelected()) this._onSelect?.(null);
+  }
+
   handleMouseClick(x, y, button = 'left') {
     if (!this.visible || button !== 'left') return false;
     if (!this.containsPoint(x, y)) return false;
-    // 关闭按钮优先（参考背包面板：点 ✕ 收起面板，回调记录手动收起）
+    // 关闭按钮优先（参考背包面板：点 ✕ 收起面板，回调记录手动收起）；收起同时取消选中
     if (this._isCloseButtonHit(x, y)) {
       this.visible = false;
+      this.clearSelection();
       this._onClose?.();
       return true;
     }

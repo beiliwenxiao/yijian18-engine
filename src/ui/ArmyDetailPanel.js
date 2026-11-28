@@ -17,12 +17,15 @@ const LABEL_COLOR = '#f0d080';
 const VALUE_COLOR = '#d6dbe8';
 const STANCE_BG = '#233055';
 const STANCE_BG_ACTIVE = '#4a3a1d';
+const STANCE_BG_DISABLED = 'rgba(35, 48, 85, 0.45)';
 const STANCE_TEXT = '#b9c4dd';
 const STANCE_TEXT_ACTIVE = '#f0d27a';
+const STANCE_TEXT_DISABLED = '#5d6a85';
 /** 面板布局常量（设计像素） */
 const PADDING_X = 12;
 const TITLE_HEIGHT = 28;
 const ROW_HEIGHT = 20;
+const RECRUIT_BUTTON_HEIGHT = 30;
 
 /**
  * ArmyDetailPanel - 军团详情面板（模态信息面板，与背包同级）
@@ -43,20 +46,25 @@ export class ArmyDetailPanel extends UIElement {
       x: options.x || 320,
       y: options.y || 172,
       width: options.width || 360,
-      height: options.height || 248,
+      height: options.height || 292,
       visible: false,
       zIndex: options.zIndex || 250
     });
     this.backgroundColor = options.backgroundColor || 'rgba(10, 16, 30, 0.92)';
     this.borderColor = options.borderColor || '#c49a52';
     /** 军团信息提供器：() => {name, commanderText, units:[{label,count}], alive,
-     *  stateText, stance, stances:[{key,label,active}]} | null */
+     *  stateText, stance, stances:[{key,label,active,disabled}], recruit?:boolean,
+     *  recruitCost?:string} | null */
     this.getArmyInfo = typeof options.getArmyInfo === 'function' ? options.getArmyInfo : null;
     /** 姿态切换回调：(stanceKey) => void */
     this.onStanceSelect = typeof options.onStanceSelect === 'function' ? options.onStanceSelect : null;
+    /** 征兵回调（战斗完成后可用）：() => void */
+    this.onArmyRecruit = typeof options.onArmyRecruit === 'function' ? options.onArmyRecruit : null;
     this._closeHovered = false;
     /** 每帧记录的姿态按钮命中矩形（面板绝对坐标） */
     this._stanceButtons = [];
+    /** 每帧记录的征兵按钮命中矩形（面板绝对坐标；info.recruit 才渲染） */
+    this._recruitButton = null;
   }
 
   open() {
@@ -103,9 +111,18 @@ export class ArmyDetailPanel extends UIElement {
     for (const stanceButton of this._stanceButtons) {
       if (x >= stanceButton.x && x <= stanceButton.x + stanceButton.width
         && y >= stanceButton.y && y <= stanceButton.y + stanceButton.height) {
-        if (stanceButton.key !== stanceButton.activeKey) this.onStanceSelect?.(stanceButton.key);
+        // 置灰指令（如本期占位的运输）不响应点击
+        if (stanceButton.disabled !== true && stanceButton.key !== stanceButton.activeKey) {
+          this.onStanceSelect?.(stanceButton.key);
+        }
         return true;
       }
+    }
+    if (this._recruitButton
+      && x >= this._recruitButton.x && x <= this._recruitButton.x + this._recruitButton.width
+      && y >= this._recruitButton.y && y <= this._recruitButton.y + this._recruitButton.height) {
+      this.onArmyRecruit?.();
+      return true;
     }
     // 面板内空白点击也消费（防穿透到世界层）
     return true;
@@ -115,6 +132,7 @@ export class ArmyDetailPanel extends UIElement {
     if (!this.visible || !ctx) return;
     const info = this.getArmyInfo?.() || null;
     this._stanceButtons = [];
+    this._recruitButton = null;
 
     // 外框 + 标题
     ctx.save();
@@ -192,12 +210,14 @@ export class ArmyDetailPanel extends UIElement {
     stances.forEach((stance, index) => {
       const bx = this.x + PADDING_X + index * (buttonWidth + gap);
       const by = stanceTop;
+      const disabled = stance.disabled === true;
       this._stanceButtons.push({
         key: stance.key,
         activeKey: stance.active === true ? stance.key : null,
+        disabled,
         x: bx, y: by, width: buttonWidth, height: buttonHeight
       });
-      ctx.fillStyle = stance.active === true ? STANCE_BG_ACTIVE : STANCE_BG;
+      ctx.fillStyle = stance.active === true ? STANCE_BG_ACTIVE : (disabled ? STANCE_BG_DISABLED : STANCE_BG);
       ctx.beginPath();
       ctx.roundRect(bx, by, buttonWidth, buttonHeight, 4);
       ctx.fill();
@@ -206,10 +226,34 @@ export class ArmyDetailPanel extends UIElement {
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-      ctx.fillStyle = stance.active === true ? STANCE_TEXT_ACTIVE : STANCE_TEXT;
+      ctx.fillStyle = stance.active === true ? STANCE_TEXT_ACTIVE : (disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT);
       ctx.fillText(String(stance.label || stance.key), bx + buttonWidth / 2, by + buttonHeight / 2 + 0.5);
     });
     ctx.textAlign = 'left';
+
+    // 征兵按钮（info.recruit 时渲染：战斗完成后可用；消耗经提供器文案说明）
+    if (info.recruit === true) {
+      const recruitTop = stanceTop + buttonHeight + 6;
+      const rect = {
+        x: this.x + PADDING_X,
+        y: recruitTop,
+        width: this.width - PADDING_X * 2,
+        height: RECRUIT_BUTTON_HEIGHT
+      };
+      this._recruitButton = rect;
+      ctx.fillStyle = STANCE_BG;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+      ctx.fill();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = STANCE_TEXT_ACTIVE;
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(info.recruitCost || '征兵一人'), rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+      ctx.textAlign = 'left';
+    }
     ctx.textBaseline = 'alphabetic';
   }
 }

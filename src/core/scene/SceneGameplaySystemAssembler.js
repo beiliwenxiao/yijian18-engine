@@ -2515,7 +2515,7 @@ export class SceneGameplaySystemAssembler {
       armyId: blueprint.squadMember?.armyId || 'companion',
       formationIndex: blueprint.squadMember?.formationIndex ?? 0
     }));
-    entity.addComponent?.(new CommandStateComponent());
+    entity.addComponent?.(new CommandStateComponent({ stance: 'assault' }));
     if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(entity);
     else scene.entityStore?.add?.(entity);
     return entity;

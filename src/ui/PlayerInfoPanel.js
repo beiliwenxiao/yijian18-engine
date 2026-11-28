@@ -657,6 +657,8 @@ export class PlayerInfoPanel extends UIElement {
 
     // 绘制职业和等级（属性区）
     if (this.showAttributeSection) {
+      // 职业显示名：实体 classTitle（如张角「大贤良师」）优先于职业类型映射
+      const className = this.player?.classTitle || this.classNames[this.player.class] || this.player.class;
       const classColor = this.classColors[this.player.class] || '#ffffff';
 
       ctx.fillStyle = this.labelColor;

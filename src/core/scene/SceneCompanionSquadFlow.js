@@ -43,7 +43,7 @@ export class SceneCompanionSquadFlow {
     this.hud = null;
     this._attached = false;
     this._prevDowned = false;
-    this._appliedStance = system?.getStance?.() || 'escort';
+    this._appliedStance = system?.getStance?.() || 'assault';
     this._prevHotkeys = STANCE_HOTKEYS.map(() => false);
     this._dirty = true;
     this._restored = false;
@@ -51,6 +51,8 @@ export class SceneCompanionSquadFlow {
     this._hudUserHidden = false;
     /** 亲卫队按钮手动打开标记：无队员时也保持面板打开（空态名册），直到再次关闭 */
     this._hudUserShown = false;
+    /** 上一帧面板可见性：可见→不可见翻转时取消亲卫选中（选框随面板关闭清除） */
+    this._prevHudVisible = false;
     /** @type {Map<string, Object>} 成员蓝图（补位实体被清理后按此重建） */
     this._blueprints = new Map();
   }
@@ -130,20 +132,42 @@ export class SceneCompanionSquadFlow {
     this.syncRoster();
     this._handleHotkeys();
     this._handlePlayerDowned();
+    this._handleOutsideClickClear();
     const tick = this.system.tick(deltaTime);
     if (tick.chargeConverted || tick.reinforced.length > 0) this._dirty = true;
     this._forwardStance();
     this._handleHudScroll();
     // 合并面板可见性（与背包解绑）：有亲卫时自动显示；亲卫队按钮手动打开（无队员可看空态）
     // 与手动收起（亲卫队按钮/面板 ✕）优先。背包开关不再联动本面板。
-    // debug 模式不强制开启本面板（debug 只负责隐藏按钮全显，见 BottomControlBar/TouchControlsCore）。
+    // 对话播放中不自动弹出（开场信众入列即弹会挡对话，2026-11-29 用户裁定；
+    // 用户手动打开仍尊重）。debug 模式不强制开启本面板（debug 只负责隐藏按钮全显）。
     if (this.hud) {
       const squadExists = this.system.getMemberCount() > 0;
+      const dialogueActive = this.scene.dialogueSystem?.isDialogueActive?.() === true;
       this.hud.visible = this._hudUserShown === true
-        || (this._hudUserHidden !== true && squadExists);
+        || (this._hudUserHidden !== true && squadExists && dialogueActive !== true);
+      // 面板可见→不可见翻转（✕/亲卫队按钮收起/对话强制隐藏）→ 取消亲卫选中（选框随关闭清除）
+      if (this.hud.visible !== true && this._prevHudVisible === true) {
+        this.hud.clearSelection?.();
+      }
+      this._prevHudVisible = this.hud.visible === true;
       this._layoutPanel();
     }
     if (this._dirty) this._persist();
+  }
+
+  /**
+   * 点击面板外取消亲卫选中（2026-11-29 用户裁定）：面板可见时点到面板外
+   * （其它 UI 或世界层），选框回写 null；不消费本次点击（世界层照常响应）。
+   */
+  _handleOutsideClickClear() {
+    if (!this.hud?.visible) return;
+    const input = this.scene.inputManager;
+    if (!input?.isMouseClicked?.()) return;
+    const point = input.getMousePosition?.();
+    if (!point) return;
+    if (this.hud.containsPoint(point.x, point.y)) return;
+    this.hud.clearSelection?.();
   }
 
   /**

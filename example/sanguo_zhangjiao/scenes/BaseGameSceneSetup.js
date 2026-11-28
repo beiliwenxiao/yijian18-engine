@@ -1204,6 +1204,8 @@ export class BaseGameSceneSetup extends Scene {
       toggleWorldMap: () => this.toggleWorldMap(),
       toggleArmyCommand: () => this.toggleArmyCommandHud?.(),
       canToggleArmyCommand: () => this.canOpenArmyCommand(),
+      // 军团列表面板（军团按钮/G 热键；未装配军团列表的场景 no-op）
+      toggleArmyList: () => this.toggleArmyList?.(),
       performDodge: () => this.dodgeByPointer?.(),
       // 布局 JSON 热键字段驱动的按钮动作（UI 编辑器「PC UI」属性栏可改键）
       performAttack: () => this.attackByFacing?.(),

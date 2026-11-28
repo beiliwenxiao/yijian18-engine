@@ -119,7 +119,8 @@ export class CompanionSquadSystem {
     this.unitIds = [];
     /** @type {Map<string, {state:'active'|'downed'|'dead', hpRatio:number, downedAt:number|null}>} */
     this.members = new Map();
-    this.stance = 'escort';
+    // 默认档=进攻（用户裁定：任务中亲卫队默认 ARPG 级进攻）
+    this.stance = 'assault';
     this.morale = this.rule.morale.initial;
     this.moraleLedger = {
       lastRestDay: null,
@@ -412,7 +413,7 @@ export class CompanionSquadSystem {
       const restore = this._stanceBeforeDowned && STANCE_KEYS.has(this._stanceBeforeDowned)
         && !this.isStanceLocked(this._stanceBeforeDowned)
         ? this._stanceBeforeDowned
-        : 'escort';
+        : 'assault';
       this._stanceBeforeDowned = null;
       this._setStanceInternal(restore);
     }
@@ -506,7 +507,7 @@ export class CompanionSquadSystem {
       member.state = ['active', 'downed', 'dead'].includes(entry.state) ? entry.state : 'active';
       member.hpRatio = clampNumber(Number(entry.hpRatio) || 0, 0, 1);
     }
-    this.stance = STANCE_KEYS.has(snapshot.stance) ? snapshot.stance : 'escort';
+    this.stance = STANCE_KEYS.has(snapshot.stance) ? snapshot.stance : 'assault';
     this.morale = this._clampMorale(snapshot.morale);
     this.moraleLedger = {
       lastRestDay: null,

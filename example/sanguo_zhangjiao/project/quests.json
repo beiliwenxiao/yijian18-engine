@@ -641,7 +641,7 @@
             "action": "showTip",
             "id": "ritual-open-tip",
             "params": {
-              "text": "粥棚已经支起。走近锅边，按「接符纸→撕一角→点着→投锅→盛粥→递碗」完成一碗符水。"
+              "text": "粥棚已经支起。走近锅边按提示交互，一碗符水就递了出去。"
             },
             "title": "提示",
             "type": "action"
@@ -658,6 +658,12 @@
           "type": "state.transaction"
         },
         "id": "servePorridge",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-porridge-table"
+          }
+        ],
         "objectiveType": "custom.event",
         "title": "递出第一碗符水",
         "type": "objective"
@@ -688,6 +694,12 @@
           "type": "state.transaction"
         },
         "id": "coinSword",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-coin-table"
+          }
+        ],
         "objectiveType": "custom.event",
         "title": "递出铜钱剑（七枚铜钱缠剑形）",
         "type": "objective"

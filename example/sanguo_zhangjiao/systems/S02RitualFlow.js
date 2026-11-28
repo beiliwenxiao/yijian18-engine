@@ -14,7 +14,8 @@
  * S02RitualFlow - 荒村符水/铜钱剑交互流程（v3 任务链 ⑤⑥）
  *
  * 交互契约（trg_s02_ritual_serve → scenario.command s02.ritual.step）：
- * - 首碗（锅边六步教学）与首串铜钱剑是任务：完成后任务链播放连续对话；
+ * - 首碗改为单次交互（2026-11-29 用户裁定：发放步骤直接以旁白交代，不再六步教学）；
+ *   首串铜钱剑是任务：完成后任务链播放连续对话；
  * - 之后的施粥/发剑转为采集式：单次按 E → 1 秒执行（通用采集进度条
  *   scene.gatheringProgressPresenter，owner 's02ritual'）→ 完成，不再播对话；
  * - 配对募兵（bank 模型）：信众目标 = min(采集碗数, 采集串数, 80)——
@@ -22,7 +23,7 @@
  *   增加一名黄巾信众），上限 80 人，+初始随军 20 = 100；
  * - 资源消耗：每碗扣 resource.food×1（commands 事务侧），每串扣
  *   currency.copper×7（一把铜钱剑=七枚铜钱）；补给在任务链 ritualIntroDone
- *   步骤 story.s02.supply.granted 一次性发放（粮草 1000 + 饷钱 1000）；
+ *   步骤 story.s02.supply.granted 一次性发放（粮草 1000 + 铜钱 100000）；
  * - 新募信众入编张角信众队（army.s02.column）：补 SquadMemberComponent +
  *   ArmyCommandSystem.registerUnit（幂等；读档后由周期扫描补齐），
  *   军团徽章数字随募兵实时变动；
@@ -39,14 +40,8 @@
  */
 import { SquadMemberComponent } from '../../../src/ecs/components/SquadMemberComponent.js';
 
-const STAGE_TIPS = [
-  '接符纸：从信众手里接过一叠黄纸符箓。',
-  '撕一角：撕下符纸一角——整张烧不起，一角就够。',
-  '点着：把符角凑到灶火边，看它卷起来烧着。',
-  '投锅：把烧着的符角投进锅里，搅匀。',
-  '盛粥：舀起一碗，碗沿热气腾腾。',
-  '递碗：双手递给排在最前面的乡亲。'
-];
+/** 首碗旁白（2026-11-29 裁定：发放步骤不再逐步教学，单次交互以旁白交代全程）。 */
+const FIRST_BOWL_NARRATION = '张角从信众手里接过黄纸符箓，撕下一角凑到灶火点着，投进锅里搅匀——舀起一碗热气腾腾的符水，双手递给排在最前的孩子。孩子先低头把碗沿那角焦纸捞出来，搁在碗边，才捧起来喝。';
 
 /** 两张发放桌（粥桌/铜钱桌）锚点：跟随放置点实际坐标，缺省回退常量位（桌后移动发放区）。 */
 const PORRIDGE_TABLE_PLACEMENT = 'S02-porridge-table';
@@ -55,7 +50,6 @@ const PORRIDGE_TABLE_RADIUS = 76;
 const COIN_TABLE_PLACEMENT = 'S02-coin-table';
 const COIN_TABLE_FALLBACK = { x: 779, y: 553 };
 const COIN_TABLE_RADIUS = 76;
-const FIRST_BOWL_STAGES = 6;
 const ACTION_CHANNEL_SECONDS = 1;
 const RECRUIT_CAP = 80;
 const INSPECTION_SECONDS = 300;
@@ -72,7 +66,6 @@ export class S02RitualFlow {
   constructor(scene) {
     if (!scene) throw new TypeError('S02RitualFlow requires scene');
     this.scene = scene;
-    this.stage = 0;
     this.bowls = 0;
     this.coins = 0;
     this.sequence = 0;
@@ -144,7 +137,7 @@ export class S02RitualFlow {
     this.scene._showScreenTip?.(text, { title });
   }
 
-  /** 交互入口：首碗六步教学，其余采集式（1 秒）；首串即时，其余采集式。
+  /** 交互入口：首碗单次交互（旁白交代全程），其余采集式（1 秒）；首串即时，其余采集式。
    *  发放区 = 粥桌/铜钱桌后的移动发放带（桌锚点半径 76，玩家在桌后走动连按即可）。 */
   step() {
     const story = this._story();
@@ -240,20 +233,14 @@ export class S02RitualFlow {
 
   _advanceBowl() {
     if (this.servedCount() === 0) {
-      // 首碗：六步教学（接符纸→撕一角→点着→投锅→盛粥→递碗），不新募信众
-      if (this.stage < FIRST_BOWL_STAGES - 1) {
-        this.stage += 1;
-        this._tip(`（${this.stage}/${FIRST_BOWL_STAGES}）${STAGE_TIPS[this.stage - 1]}`);
-        return { ok: true, stage: this.stage };
-      }
-      this.stage = 0;
+      // 首碗：单次交互（2026-11-29 裁定：发放步骤以旁白交代，不再六步教学），不新募信众
       this.bowls = 1;
       this._busy = true;
       const request = this._submit('story.s02.porridge.served', { villagerId: 'S02-relief-child' });
       Promise.resolve(request)
         .then(() => this._afterRitualAction({ recruit: false }))
         .finally(() => { this._busy = false; });
-      this._tip('第一碗符水递给了排在最前的孩子：他先低头把碗沿那角焦纸捞出来，搁在碗边，才捧起来喝。');
+      this._tip(FIRST_BOWL_NARRATION, '旁白');
       return { ok: true, served: 1, villagerId: 'S02-relief-child' };
     }
     // 采集式施粥：1 秒执行（通用进度条），完成后按配对规则补募信众
@@ -350,9 +337,11 @@ export class S02RitualFlow {
 
   /** 入编：补 SquadMemberComponent（army.s02.column）+ ArmyCommandSystem.registerUnit（幂等）。
    *  入编即驻守（hold + post=出生点）：信众站桩不跟随玩家，桌后发放区不被挤占；
-   *  遇敌自动接战（hold 警戒圈），剧情战斗开战时由战斗流程接管姿态。 */
+   *  遇敌自动接战（hold 警戒圈），剧情战斗开战时由战斗流程接管姿态。
+   *  squadStationary 标记=站桩豁免：亲卫队优先填充不吸收本实体（保持发放区站位）。 */
   _enlistBeliever(entity) {
     if (!entity || entity.isDead === true || entity.isDying === true) return;
+    entity.squadStationary = true;
     if (entity.getComponent && !entity.getComponent('squadMember')) {
       entity.addComponent?.(new SquadMemberComponent({
         armyId: RECRUIT_ARMY_ID,

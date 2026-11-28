@@ -179,9 +179,16 @@ export class ArmyCommandSystem {
     this.marchMission = null;
     /** 行军抵达终点回调：({armyId}) => void，由场景注入（fire armyMarchArrived 剧情事件） */
     this.onMarchComplete = null;
+    /** 随行小队档位提供器：行军完成后 companion 单位按此恢复档位（亲卫归队继续跟随/进攻） */
+    this._companionStanceProvider = null;
   }
 
   setCombatSystem(combatSystem) { this.combatSystem = combatSystem || null; }
+
+  /** 注入随行小队档位提供器（场景装配设置：() => companionSquadSystem.getStance()）。 */
+  setCompanionStanceProvider(provider) {
+    this._companionStanceProvider = typeof provider === 'function' ? provider : null;
+  }
 
   /** 注入武将实体提供器（escort 跟随锚点；由场景装配设置）。 */
   setCommanderProvider(provider) { this._commanderProvider = typeof provider === 'function' ? provider : null; }
@@ -197,7 +204,7 @@ export class ArmyCommandSystem {
   /** 每帧由场景同步敌对实体候选（SceneArmyCommandFlow）。 */
   setEnemies(enemies) { this.enemies = Array.isArray(enemies) ? enemies : []; }
 
-  /** 注册军团单位（placement soldier 生成后调用；幂等）。缺命令状态组件时补默认 hold。 */
+  /** 注册军团单位（placement soldier 生成后调用；幂等）。缺命令状态组件时补默认 assault（军团默认战略进攻）。 */
   registerUnit(entity, { armyId = '', formationIndex = 0 } = {}) {
     if (!entity?.id || this.units.has(entity.id)) return false;
     this.units.set(entity.id, {
@@ -206,7 +213,7 @@ export class ArmyCommandSystem {
       formationIndex: Math.max(0, Math.floor(Number(formationIndex) || 0))
     });
     if (entity.getComponent && !entity.getComponent('commandState')) {
-      entity.addComponent(new CommandStateComponent({ stance: 'escort' }));
+      entity.addComponent(new CommandStateComponent({ stance: 'assault' }));
     }
     return true;
   }
@@ -568,11 +575,13 @@ export class ArmyCommandSystem {
     }
   }
 
-  /** 行军完成：全军就地驻守（清残留目标），置 done 并通知场景（重复到达/重入幂等：done 后不再回调）。 */
+  /** 行军完成：全军就地驻守（清残留目标），随行小队单位按当前档位恢复（归队继续跟随/进攻），
+   *  置 done 并通知场景（重复到达/重入幂等：done 后不再回调）。 */
   _completeMarch() {
     const mission = this.marchMission;
     if (mission && mission.done) return;
     if (mission) mission.done = true;
+    const companionStance = this._companionStanceProvider?.() || null;
     for (const entity of this._marchUnits(mission?.armyId || '')) {
       const command = entity.getComponent?.('commandState');
       if (!command) continue;
@@ -580,6 +589,13 @@ export class ArmyCommandSystem {
       const transform = entity.getComponent?.('transform');
       command.goal = null;
       command.post = transform ? { x: transform.position.x, y: transform.position.y } : command.post;
+      // 亲卫单位归队：行军的 hold 是行军语义，抵达后按随行小队当前档位恢复
+      if (entity.getComponent?.('squadMember')?.armyId === 'companion'
+        && command.stance === 'hold'
+        && (companionStance === 'assault' || companionStance === 'escort'
+          || companionStance === 'charge' || companionStance === 'retreat')) {
+        command.stance = companionStance;
+      }
     }
     this.marchMission = null;
     try {
@@ -742,6 +758,17 @@ export class ArmyCommandSystem {
   }
 
   /**
+   * 单位开战姿态：随行小队单位按小队当前档位（默认进攻——亲卫队是 ARPG 级进攻），
+   * 其余军团单位按 armies.defaultStance 战前预设（信众刚出场 hold，开战才转进攻）。
+   */
+  _combatStanceFor(unit) {
+    if (unit.armyId === COMPANION_ARMY_ID) {
+      return this._companionStanceProvider?.() || 'assault';
+    }
+    return this.armyPresets[unit.armyId] || 'escort';
+  }
+
+  /**
    * 开战瞬间应用战前预设：各军按预设切姿态（玩家手动指令仍是更高优先级覆盖，
    * 应用后玩家随时可下令改变个别单位行为）。
    * @returns {{ok: boolean, applied: number}}
@@ -752,7 +779,7 @@ export class ArmyCommandSystem {
       if (this._isUnitBusyForPreset(unit)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
-      const stance = this.armyPresets[unit.armyId] || 'escort';
+      const stance = this._combatStanceFor(unit);
       command.stance = stance;
       command.carryState = null;
       if (stance === 'escort') {
@@ -775,13 +802,13 @@ export class ArmyCommandSystem {
     return { ok: true, applied };
   }
 
-  /** 战斗结束：所有空闲单位回归跟随武将（预设待下次开战再应用）。 */
+  /** 战斗结束：空闲单位回归跟随武将（随行小队按小队档位归队），预设待下次开战再应用。 */
   resetSquadsToEscort() {
     for (const unit of this.units.values()) {
       if (this._isUnitBusyForPreset(unit)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
-      command.stance = 'escort';
+      command.stance = this._combatStanceFor(unit);
       command.goal = null;
       command.post = null;
     }

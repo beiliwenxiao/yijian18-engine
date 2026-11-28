@@ -86,6 +86,7 @@ describe('PlacementSpawner army 编制展开', () => {
     expect(first.components[0].formationIndex).toBe(0);
     expect(second.components[0].formationIndex).toBe(1);
     expect(third.components[0].formationIndex).toBe(2);
+    // 初始姿态=hold（2026-11-29 裁定：黄巾信众刚出场默认防守；开战沿预设另行接管）
     expect(first.components[1].stance).toBe('hold');
     expect(first.faction).toBe('ally');
   });

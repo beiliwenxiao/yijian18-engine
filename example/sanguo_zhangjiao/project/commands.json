@@ -2408,7 +2408,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.supply.granted",
-    "name": "荒村：张角交托行囊补给（粮草 1000 + 饷银 1000——战略物资账本，不占格）",
+    "name": "荒村：张角交托行囊补给（粮草 1000 + 铜钱 100000——战略物资账本，不占格）",
     "transaction": {
       "inventory": {
         "addEntries": [
@@ -2418,7 +2418,7 @@
           },
           {
             "itemId": "currency.copper",
-            "quantity": 1000
+            "quantity": 100000
           }
         ],
         "type": "ledgerAdd"
@@ -2430,6 +2430,26 @@
           "value": true
         }
       ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.recruit.one",
+    "name": "军团：征兵一人（扣粮草 10 + 铜钱 1000——战略物资账本，不占格）",
+    "transaction": {
+      "inventory": {
+        "entries": [
+          {
+            "itemId": "resource.food",
+            "quantity": 10
+          },
+          {
+            "itemId": "currency.copper",
+            "quantity": 1000
+          }
+        ],
+        "type": "ledgerRemove"
+      }
     }
   },
   {
@@ -2493,6 +2513,15 @@
           "path": "s02RevoltFight",
           "target": "story",
           "value": false
+        },
+        {
+          "path": "playerRank",
+          "target": "story",
+          "value": {
+            "rankId": "rank.jiangjun",
+            "title": "将军",
+            "value": 32
+          }
         }
       ]
     }

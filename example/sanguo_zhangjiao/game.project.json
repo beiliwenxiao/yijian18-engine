@@ -612,7 +612,7 @@
   "companionRule": {
     "capacityMax": 100,
     "chargeDurationMs": 4000,
-    "heroId": "hero.player",
+    "heroId": "hero.zhangjiao",
     "initialRankId": "rank.wusheng",
     "morale": {
       "campBonus": 2,
@@ -2856,8 +2856,8 @@
   },
   "logistics": {
     "aiSupplyEfficiency": 1,
-    "autoResupplyFromCamp": true,
     "armyBaseUpkeep": 0,
+    "autoResupplyFromCamp": true,
     "campStorage": {
       "base": 500,
       "max": 2000,
@@ -2896,15 +2896,6 @@
         }
       }
     ],
-    "fields": [
-      {
-        "fieldId": "field.guangzong",
-        "name": "广宗屯田",
-        "ownerFactionId": "yellow_turban",
-        "dailyYield": 20,
-        "targetCampId": "camp.s02.field"
-      }
-    ],
     "desertion": {
       "baseRate": 0.02,
       "floorRatio": 0.3,
@@ -2917,6 +2908,15 @@
       "min": 1
     },
     "famineThresholdDays": 3,
+    "fields": [
+      {
+        "dailyYield": 20,
+        "fieldId": "field.guangzong",
+        "name": "广宗屯田",
+        "ownerFactionId": "yellow_turban",
+        "targetCampId": "camp.s02.field"
+      }
+    ],
     "forage": {
       "alertChance": 0.25,
       "moraleCost": 6,
