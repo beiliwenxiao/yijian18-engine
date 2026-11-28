@@ -646,7 +646,10 @@
           },
           "type": "ref",
           "x": 691,
-          "y": 275
+          "y": 275,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "group": "S02-camp-buildings",
@@ -661,7 +664,10 @@
           },
           "type": "ref",
           "x": 471,
-          "y": 284
+          "y": 284,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "group": "S02-camp-buildings",
@@ -676,7 +682,10 @@
           },
           "type": "ref",
           "x": 871,
-          "y": 275
+          "y": 275,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "group": "S02-camp-buildings",
@@ -691,7 +700,10 @@
           },
           "type": "ref",
           "x": 1030,
-          "y": 275
+          "y": 275,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "group": "S02-camp-buildings",
@@ -706,7 +718,10 @@
           },
           "type": "ref",
           "x": 891,
-          "y": 525
+          "y": 525,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "group": "S02-camp-staff",
@@ -726,7 +741,10 @@
           ],
           "type": "ref",
           "x": 811,
-          "y": 353
+          "y": 353,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "group": "S02-camp-staff",
@@ -746,7 +764,10 @@
           ],
           "type": "ref",
           "x": 891,
-          "y": 611
+          "y": 611,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -784,7 +805,10 @@
           },
           "type": "ref",
           "x": 385,
-          "y": 150
+          "y": 150,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -822,7 +846,10 @@
           },
           "type": "ref",
           "x": 491,
-          "y": 150
+          "y": 150,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -860,7 +887,10 @@
           },
           "type": "ref",
           "x": 598,
-          "y": 150
+          "y": 150,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -898,7 +928,10 @@
           },
           "type": "ref",
           "x": 704,
-          "y": 150
+          "y": 150,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -936,7 +969,10 @@
           },
           "type": "ref",
           "x": 811,
-          "y": 150
+          "y": 150,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -974,7 +1010,10 @@
           },
           "type": "ref",
           "x": 355.62462462462463,
-          "y": 612.4684684684685
+          "y": 612.4684684684685,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1012,7 +1051,10 @@
           },
           "type": "ref",
           "x": 444,
-          "y": 624
+          "y": 624,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1050,7 +1092,10 @@
           },
           "type": "ref",
           "x": 526.968968968969,
-          "y": 624
+          "y": 624,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1088,7 +1133,10 @@
           },
           "type": "ref",
           "x": 851,
-          "y": 624
+          "y": 624,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1126,7 +1174,10 @@
           },
           "type": "ref",
           "x": 942,
-          "y": 624
+          "y": 624,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1164,7 +1215,10 @@
           },
           "type": "ref",
           "x": 302,
-          "y": 318
+          "y": 318,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1202,7 +1256,10 @@
           },
           "type": "ref",
           "x": 287.9059059059059,
-          "y": 401.43743743743744
+          "y": 401.43743743743744,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1240,7 +1297,10 @@
           },
           "type": "ref",
           "x": 1130,
-          "y": 318
+          "y": 318,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1278,7 +1338,10 @@
           },
           "type": "ref",
           "x": 1130,
-          "y": 404
+          "y": 404,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1408,7 +1471,10 @@
           },
           "type": "ref",
           "x": 678,
-          "y": 625
+          "y": 625,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "group": "S02-camp-decor",
@@ -1603,7 +1669,10 @@
           ],
           "type": "ref",
           "x": 1240,
-          "y": 300
+          "y": 300,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "group": "S02-revolt-leader",
@@ -1624,7 +1693,10 @@
           ],
           "type": "ref",
           "x": 1258,
-          "y": 296
+          "y": 296,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "count": 100,
@@ -1797,7 +1869,10 @@
           },
           "type": "ref",
           "x": 917,
-          "y": 150
+          "y": 150,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1835,7 +1910,10 @@
           },
           "type": "ref",
           "x": 1024,
-          "y": 150
+          "y": 150,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1873,7 +1951,10 @@
           },
           "type": "ref",
           "x": 1033,
-          "y": 624
+          "y": 624,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1911,7 +1992,10 @@
           },
           "type": "ref",
           "x": 1124,
-          "y": 624
+          "y": 624,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1949,7 +2033,10 @@
           },
           "type": "ref",
           "x": 289.1871871871872,
-          "y": 494.84384384384384
+          "y": 494.84384384384384,
+          "editor": {
+            "taskRole": "ambient"
+          }
         },
         {
           "collision": {
@@ -1987,7 +2074,10 @@
           },
           "type": "ref",
           "x": 1130,
-          "y": 491
+          "y": 491,
+          "editor": {
+            "taskRole": "ambient"
+          }
         }
       ],
       "visible": true

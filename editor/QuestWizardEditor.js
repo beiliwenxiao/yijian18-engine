@@ -80,6 +80,7 @@ export class QuestWizardEditor {
     this.selectedId = null;
     this._conditionSyncPlan = { links: [], updates: [] };
     this._conditionSyncDismissed = null;
+    this._conditionSyncBenignOpen = false; // 无需处理区块（环境物件/产出型）默认折叠
     this._initialized = false;
   }
 
@@ -109,6 +110,7 @@ export class QuestWizardEditor {
     this._expandedDlgSteps = new Set();
     this._conditionSyncPlan = { links: [], updates: [] };
     this._conditionSyncDismissed = null;
+    this._conditionSyncBenignOpen = false;
     // 联动基线：加载时的步骤顺序快照（只有本会话内被拖动/重排的目标步骤才参与自动改写）
     this._stepsAtLoad = new Map(this.quests.map(quest => [quest?.id, structuredClone(list(quest?.steps))]));
     if (this.selectedId && !this.quests.some(quest => quest?.id === this.selectedId)) this.selectedId = null;
@@ -733,6 +735,10 @@ export class QuestWizardEditor {
         <button type="button" data-action="sync-apply-one" data-sync-scene="${this._escape(link.sceneId)}" data-sync-placement="${this._escape(link.placementId)}" ${disabled}>应用此条</button></li>`;
     const orphanRow = orphan => {
       const locate = `<button type="button" data-action="sync-open-placement" data-open-scene="${this._escape(orphan.sceneId)}" data-open-placement="${this._escape(orphan.placementId)}" ${locateReady ? '' : 'disabled title="当前页面未接入场景编辑器定位通道"'}>在场景编辑器中定位</button>`;
+      if (orphan.kind === 'ambient') {
+        return `<li><code>${this._escape(orphan.sceneId)}</code> · ${this._escape(orphan.label)} · 环境物件
+        ——门控于 <code>${this._escape(orphan.factPath)}</code> 的环境/功能物件（建筑/波次等，由触发器与剧情驱动），无需补地图引用 ${locate}</li>`;
+      }
       if (orphan.kind === 'result') {
         return `<li><code>${this._escape(orphan.sceneId)}</code> · ${this._escape(orphan.label)} · 产出型放置点
         ——完成「${this._escape(orphan.producingStepTitle || '')}」后生成（其施工/交互对象已由该步骤引用，产物无需地图引用）${locate}</li>`;
@@ -764,19 +770,36 @@ export class QuestWizardEditor {
       <ul>${statics.map(staticRow).join('')}</ul>`);
     }
     if (orphans.length) {
-      const resultCount = orphans.filter(orphan => orphan.kind === 'result').length;
-      const brokenCount = orphans.length - resultCount;
-      const orphanTitle = brokenCount === 0
-        ? `产出型放置点（${resultCount} 处，目标完成后的产物，无需处理）`
-        : resultCount === 0
-          ? `断链提示（${brokenCount} 处）`
-          : `断链提示（${brokenCount} 处）· 产出型放置点（${resultCount} 处）`;
-      sections.push(`
-      <div class="qwe-sync-head">
-        <strong>📍 ${orphanTitle}</strong>
-        <small>这些放置点出生条件门控于本任务目标事实，但任务步骤未引用它们（仅提示，不自动改写）</small>
-      </div>
-      <ul>${orphans.map(orphanRow).join('')}</ul>`);
+      // 无需处理（环境物件/产出型）默认折叠为一行摘要，点击展开（展开态限高滚动）；
+      // 断链提示需要处理，保持常显
+      const benign = orphans.filter(orphan => orphan.kind === 'ambient' || orphan.kind === 'result');
+      const broken = orphans.filter(orphan => orphan.kind !== 'ambient' && orphan.kind !== 'result');
+      const ambientCount = benign.filter(orphan => orphan.kind === 'ambient').length;
+      const resultCount = benign.length - ambientCount;
+      const benignSummary = [
+        ambientCount > 0 ? `环境物件 ${ambientCount} 处` : '',
+        resultCount > 0 ? `产出型 ${resultCount} 处` : ''
+      ].filter(Boolean).join(' · ');
+      if (benign.length) {
+        const benignOpen = this._conditionSyncBenignOpen === true;
+        sections.push(`
+        <div class="qwe-sync-benign">
+          <button type="button" class="qwe-sync-benign-toggle" data-action="sync-toggle-benign"
+            title="目标完成后的产物与环境物件（触发器/剧情驱动，无需补地图引用）；点击展开/收起">
+            <span class="qwe-sync-benign-arrow">${benignOpen ? '▾' : '▸'}</span>
+            <span>📍 无需处理（${benignSummary}）——${benignOpen ? '收起' : '点击展开'}</span>
+          </button>
+          ${benignOpen ? `<div class="qwe-sync-benign-list"><ul>${benign.map(orphanRow).join('')}</ul></div>` : ''}
+        </div>`);
+      }
+      if (broken.length) {
+        sections.push(`
+        <div class="qwe-sync-head">
+          <strong>📍 断链提示（${broken.length} 处）</strong>
+          <small>这些放置点出生条件门控于本任务目标事实，但任务步骤未引用它们（仅提示，不自动改写）</small>
+        </div>
+        <ul>${broken.map(orphanRow).join('')}</ul>`);
+      }
     }
     return `
       <div class="qwe-sync" data-role="condition-sync">
@@ -894,6 +917,11 @@ export class QuestWizardEditor {
     }));
     target.querySelector('[data-action="sync-dismiss"]')?.addEventListener('click', () => {
       this._conditionSyncDismissed = conditionSyncPlanSignature(this._conditionSyncPlan);
+      this._renderDetail();
+    });
+    // 无需处理区块（环境物件/产出型）：折叠/展开切换
+    target.querySelector('[data-action="sync-toggle-benign"]')?.addEventListener('click', () => {
+      this._conditionSyncBenignOpen = this._conditionSyncBenignOpen !== true;
       this._renderDetail();
     });
     // 示意图节点点击 → 滚动定位到对应步骤卡
@@ -1471,6 +1499,14 @@ export class QuestWizardEditor {
     style.id = 'qwe-styles';
     style.textContent = `
       .qwe-root{height:100%;display:flex;flex-direction:column;background:#0d1326;color:#fff;font-size:13px}.qwe-toolbar{display:flex;align-items:center;gap:8px;padding:10px 16px;background:#16213e;border-bottom:1px solid #2a3a5e}.qwe-toolbar button,.qwe-node-toolbar button{padding:7px 12px;border:0;border-radius:4px;background:#3a4a7e;color:#fff;cursor:pointer}.qwe-toolbar .primary{background:#4caf50;color:#102010;font-weight:bold}.qwe-toolbar .danger,.qwe-step .danger{background:#7e3a3a}.qwe-hint{margin-left:auto;color:#8aa;font-size:12px}.qwe-main{min-height:0;flex:1;display:flex;overflow:hidden}.qwe-list{width:240px;flex:none;overflow:auto;background:#111a30}.qwe-quest{display:flex;width:100%;flex-direction:column;gap:3px;padding:10px 13px;text-align:left;color:#fff;background:transparent;border:0;border-bottom:1px solid #1e2b47;cursor:pointer}.qwe-quest:hover{background:#1a2540}.qwe-quest.active{background:#2a3a6e}.qwe-quest small{color:#9ab}.qwe-detail{min-width:0;flex:1;overflow:auto;padding:16px}.qwe-note{margin-bottom:12px;padding:10px 12px;border:1px solid #3b6b54;border-radius:5px;background:#10251e;color:#a9d8bc}.qwe-graph{margin-bottom:14px;overflow:auto;border:1px solid #2a3a5e;border-radius:6px;background:#091020;max-height:380px}.qwe-graph svg{display:block}.qwe-graph-edges path{fill:none;stroke:#6d84c7;stroke-width:2}.qwe-graph-node{cursor:pointer}.qwe-graph-node rect{fill:#17264a;stroke:#7d98db;stroke-width:1.5}.qwe-graph-node:hover rect{fill:#294078;stroke:#b9ceff}.qwe-graph-node text{fill:#fff;font-size:11px;pointer-events:none}.qwe-graph-node text.type{fill:#8fa7d8;font-size:10px}.qwe-graph-node.start rect{stroke:#4caf50}.qwe-graph-node.complete rect{stroke:#c9a227}.qwe-graph-node.objective rect{fill:#1a2f55}.qwe-block{margin-bottom:14px;padding:10px 14px;border:1px solid #2a3a5e;border-radius:6px;background:#0f1830}.qwe-block legend{padding:0 8px;color:#8fa7d8;font-weight:bold}.qwe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.qwe-field{min-width:0}.qwe-field.full{grid-column:1/-1}.qwe-field label{display:block;margin-bottom:4px;color:#9ab;font-size:12px}.qwe-field input,.qwe-field select,.qwe-field textarea{width:100%;padding:7px;border:1px solid #2a3a5e;border-radius:3px;background:#0a1020;color:#fff;font:inherit}.qwe-field textarea{resize:vertical;font-family:Consolas,monospace;font-size:12px}.qwe-field textarea.invalid{border-color:#e66;box-shadow:0 0 0 1px #e66}.qwe-field small{display:block;margin-top:4px;color:#789;font-size:11px}.qwe-checks{display:flex;flex-wrap:wrap;gap:10px}.qwe-check{display:inline-flex;align-items:center;gap:5px;color:#cdd;font-size:12px}.qwe-check input{width:auto}.qwe-check-row{display:flex;align-items:center}.qwe-node-toolbar{display:flex;align-items:center;justify-content:space-between;margin:16px 0 10px}.qwe-node-toolbar h3{font-size:14px}.qwe-step{margin-bottom:12px;padding:12px;border:1px solid #2a3a5e;border-radius:6px;background:#0f1830}.qwe-step-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.qwe-step-actions{display:flex;gap:6px}.qwe-step-actions button{padding:4px 8px;border:0;border-radius:3px;background:#3a4a7e;color:#fff;cursor:pointer}.qwe-step-actions button:disabled{opacity:.35;cursor:default}.qwe-rewards{margin-bottom:8px}.qwe-reward{margin-bottom:8px;padding:8px;border:1px dashed #2a3a5e;border-radius:4px}.qwe-tut-edit{margin-top:8px;padding:10px;border:1px solid #3a4a7e;border-radius:5px;background:#0a1020;display:flex;flex-direction:column;gap:8px}.qwe-tut-step{padding:8px;border:1px solid #223055;border-radius:4px}.qwe-tut-step-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;color:#8fa7d8;font-size:11px}.qwe-tut-step textarea{width:100%;padding:6px;border:1px solid #2a3a5e;border-radius:3px;background:#0a1020;color:#fff;font:inherit;resize:vertical}.qwe-dlg-edit{margin-top:8px;padding:10px;border:1px solid #3a4a7e;border-radius:5px;background:#0a1020;display:flex;flex-direction:column;gap:8px}.qwe-dlg-node{padding:8px;border:1px solid #223055;border-radius:4px;display:flex;flex-direction:column;gap:6px}.qwe-dlg-node input,.qwe-dlg-node textarea{width:100%;padding:6px;border:1px solid #2a3a5e;border-radius:3px;background:#0a1020;color:#fff;font:inherit;resize:vertical}.qwe-dlg-node textarea{font-family:Consolas,monospace;font-size:12px}.qwe-muted{color:#789}.qwe-error{color:#e66}.qwe-ok{color:#6c6}.qwe-preview{font-size:12px;color:#9ab}.qwe-preview ul{margin:6px 0 0 18px}.qwe-empty{padding:38px 16px;color:#789;text-align:center;line-height:1.7}.qwe-empty.compact{padding:18px}.qwe-steps-nav{width:200px;flex:none;overflow:auto;background:#111a30;padding:10px 8px;display:flex;flex-direction:column;gap:6px}.qwe-steps-nav h4{margin:0 2px 4px;color:#8fa7d8;font-size:12px;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qwe-snav-hint{color:#678;font-size:10px;text-align:center;margin-top:2px}.qwe-snav{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid transparent;border-radius:5px;color:#fff;text-align:left;cursor:grab;font:inherit}.qwe-snav:active{cursor:grabbing}.qwe-snav .t{font-size:10px;opacity:.9}.qwe-snav small{font-size:11px;color:rgba(255,255,255,.85);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qwe-snav small.sid{color:rgba(255,255,255,.45);font-size:10px}.qwe-snav.type-objective{background:#1a2f55;border-color:#3a5a9e}.qwe-snav.type-dialogue{background:#3a2a5e;border-color:#7a5abE}.qwe-snav.type-tutorial{background:#1d4a30;border-color:#3a7e54}.qwe-snav.type-action{background:#5e4a1d;border-color:#9e8a3a}.qwe-snav.type-choice{background:#4a2a5e;border-color:#9e5a9e}.qwe-snav.type-event{background:#1d3a4a;border-color:#3a7e9e}.qwe-snav.active{outline:2px solid #c9a227}.qwe-snav.drag-over{outline:2px dashed #7d98db;outline-offset:-2px}.qwe-divider{width:6px;flex:none;cursor:col-resize;background:#16213e}.qwe-divider:hover,.qwe-divider.dragging{background:#3a5a9e}.qwe-ctx-menu{position:fixed;z-index:100001;display:flex;flex-direction:column;min-width:132px;padding:4px;border:1px solid #3a4a7e;border-radius:5px;background:#16213e;box-shadow:0 6px 18px #000a}.qwe-ctx-menu button{padding:6px 10px;border:0;border-radius:3px;background:transparent;color:#fff;text-align:left;cursor:pointer;font:inherit;white-space:nowrap}.qwe-ctx-menu button:hover{background:#2a3a6e}.qwe-ctx-menu button.danger{color:#e88}.qwe-ctx-menu button:disabled{opacity:.35;cursor:default}.qwe-ctx-menu button:disabled:hover{background:transparent}.qwe-status{min-height:30px;padding:7px 16px;background:#0a1020;color:#9ab}.qwe-status.ok{color:#6c6}.qwe-status.warn{color:#e6bd5d}.qwe-status.error{color:#e66}.qwe-toast{position:fixed;top:58px;left:50%;z-index:100000;max-width:min(600px,90vw);padding:10px 18px;border-radius:6px;background:#2e7d32;color:#fff;box-shadow:0 4px 16px #0008;opacity:0;pointer-events:none;transform:translate(-50%,-8px);transition:opacity .2s,transform .2s}.qwe-toast[data-type="error"]{background:#c62828}.qwe-toast[data-type="warn"]{background:#9a6700}.qwe-toast.visible{opacity:1;transform:translate(-50%,0)}.qwe-sync{margin-bottom:12px;padding:10px 12px;border:1px solid #9e8a3a;border-radius:6px;background:#241f0d}.qwe-sync-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.qwe-sync-head strong{color:#e6c85d}.qwe-sync-head small{color:#9a8f6a}.qwe-sync-actions{margin-left:auto;display:flex;gap:6px}.qwe-sync-actions button{padding:4px 10px;border:0;border-radius:3px;background:#3a4a7e;color:#fff;cursor:pointer;font:inherit}.qwe-sync-actions button:disabled{opacity:.4;cursor:default}.qwe-sync ul{margin:8px 0 0 18px;color:#cdd;font-size:12px;display:flex;flex-direction:column;gap:4px}.qwe-sync code{color:#e6c85d;font-family:Consolas,monospace}.qwe-links{display:flex;flex-wrap:wrap;gap:8px}.qwe-link.ok{color:#6c6}.qwe-link.warn{color:#e6bd5d}.qwe-link.muted{color:#789}.qwe-gate-list{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}.qwe-step-title{display:flex;align-items:center;gap:8px;min-width:0}.qwe-gate-badge{padding:2px 9px;border:1px solid #9e8a3a;border-radius:10px;background:#241f0d;color:#e6c85d;font-size:11px;white-space:nowrap}.qwe-gate-card{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid #223055;border-radius:5px;background:#0a1020}.qwe-gate-card.dangling,.qwe-gate-card.incomplete{border-color:#a04040;box-shadow:0 0 0 1px #a04040}.qwe-gate-head{display:flex;align-items:center;gap:8px;min-width:0}.qwe-gate-title{color:#8fa7d8;font-size:11px;white-space:nowrap}.qwe-gate-object{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cdd;font-size:12px}.qwe-gate-object.muted{color:#678}.qwe-gate-dup{flex:none;color:#e6bd5d;font-size:10px;white-space:nowrap}.qwe-gate-head .danger{margin-left:auto;flex:none}.qwe-gate-warn{color:#e66;font-size:11px}.qwe-gate-empty{margin-bottom:8px;padding:10px;border:1px dashed #2a3a5e;border-radius:5px;color:#789;text-align:center;font-size:12px}.qwe-gate-row{display:flex;gap:6px;align-items:center}.qwe-gate-row select{flex:1;min-width:0;padding:5px;border:1px solid #2a3a5e;border-radius:3px;background:#16213e;color:#fff;font:inherit;font-size:12px}.qwe-gate-row button{padding:5px 9px;border:0;border-radius:3px;background:#3a4a7e;color:#fff;cursor:pointer;font:inherit;white-space:nowrap}.qwe-gate-head button.danger{background:#7e3a3a}@media (max-width:800px){.qwe-list{width:150px}.qwe-steps-nav{width:150px}.qwe-grid{grid-template-columns:1fr}.qwe-field.full{grid-column:auto}.qwe-hint{display:none}}
+      .qwe-sync-benign{margin:0 0 10px}
+      .qwe-sync-benign-toggle{display:flex;align-items:center;gap:7px;width:100%;padding:7px 10px;border:1px dashed #3b6b54;border-radius:5px;background:#10251e;color:#a9d8bc;font-size:12px;cursor:pointer;text-align:left}
+      .qwe-sync-benign-toggle:hover{background:#153026}
+      .qwe-sync-benign-arrow{flex:none;width:12px;color:#7fbf94}
+      .qwe-sync-benign-list{max-height:220px;overflow:auto;margin-top:6px;padding:6px 10px;border:1px solid #2a3a5e;border-radius:5px;background:#0f1830}
+      .qwe-sync-benign-list ul{margin:0;padding-left:18px}
+      .qwe-sync-benign-list li{margin:3px 0;font-size:12px;color:#9ab;line-height:1.5}
+      .qwe-sync-benign-list li code{color:#b9c4dd}
     `;
     document.head.appendChild(style);
   }

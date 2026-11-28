@@ -19,7 +19,9 @@ import { loadProjectWithShards, readRepoJson } from '../test/support/projectFixt
 
 const project = await loadProjectWithShards();
 const sceneS01 = readRepoJson('example/sanguo_zhangjiao/assets/scenes/S01.json');
+const sceneS02 = readRepoJson('example/sanguo_zhangjiao/assets/scenes/S02.json');
 const s01Quest = () => structuredClone(project.quests.find(quest => quest?.id === 'task.s01.survival'));
+const s02Quest = () => structuredClone(project.quests.find(quest => quest?.id === 'task.s02.rescue'));
 
 function stepIndex(quest, stepId) {
   return quest.steps.findIndex(step => step?.id === stepId);
@@ -162,6 +164,22 @@ describe('QuestSceneConditionSync 场景出生条件联动', () => {
     expect(sigA.orphans.length).toBeGreaterThan(0); // 产出型放置点提示进入静态签名
     expect(conditionSyncPlanSignature(planB)).not.toBe(conditionSyncPlanSignature(planA));
   });
+
+  it('真实 S02 数据：营地建筑群/县兵波（editor.taskRole=ambient）归入 ambient，不计为断链', () => {
+    // 2026-11-29 断链提示治理：起事营地建筑（围墙/功能建筑/营府 NPC）与问罪县兵波
+    // 门控于任务事实但属环境物件（触发器/剧情驱动，非导航目标），显式豁免
+    const plan = computeConditionSyncPlan({ quest: s02Quest(), project, sceneDocs: [sceneS02] });
+    const broken = plan.orphans.filter(orphan => orphan.kind === 'broken');
+    const ambient = plan.orphans.filter(orphan => orphan.kind === 'ambient');
+    const ambientIds = ambient.map(orphan => orphan.placementId);
+    expect(ambientIds).toContain('S02-building-smithy');
+    expect(ambientIds).toContain('S02-camp-gate');
+    expect(ambientIds).toContain('S02-wall-north-1');
+    expect(ambientIds).toContain('S02-revolt-captain');
+    expect(ambientIds).toContain('S02-revolt-county');
+    expect(ambient.length).toBeGreaterThanOrEqual(30);
+    expect(broken).toHaveLength(0);
+  });
 });
 
 describe('QuestWizardEditor 联动审查栏', () => {
@@ -200,12 +218,19 @@ describe('QuestWizardEditor 联动审查栏', () => {
     return { editor, saved };
   }
 
-  it('本会话未拖动：审查栏仅含产出型提示（静态无 updates）；拖动后审查栏列出改写计划', () => {
+  it('本会话未拖动：审查栏仅含产出型提示（静态无 updates，默认折叠）；拖动后审查栏列出改写计划', () => {
     const { editor } = buildEditor({ sceneDoc: sceneS01 });
-    // 门控已全部修齐：静态只剩产出型放置点提示（庇护所等目标完成后的产物），无 updates 段
+    // 门控已全部修齐：静态只剩产出型放置点提示（庇护所等目标完成后的产物），无 updates 段；
+    // 无需处理区块默认折叠为一行摘要，点击展开后可见明细
     const idleBar = editor.container.querySelector('[data-role="condition-sync"]');
-    expect(idleBar?.textContent).toContain('产出型放置点');
+    expect(idleBar?.textContent).toContain('无需处理');
+    expect(idleBar.textContent).toContain('产出型');
     expect(idleBar.textContent).not.toContain('处待更新');
+    expect(idleBar.querySelector('.qwe-sync-benign-list')).toBeNull(); // 默认折叠
+    idleBar.querySelector('[data-action="sync-toggle-benign"]').click();
+    const expandedBar = editor.container.querySelector('[data-role="condition-sync"]');
+    expect(expandedBar.querySelector('.qwe-sync-benign-list')).toBeTruthy();
+    expect(expandedBar.querySelector('.qwe-sync-benign-list').textContent).toContain('产出型放置点');
     const berryCard = editor.container.querySelector('[data-step-id="gatherBerries"]');
     expect(berryCard?.querySelector('.qwe-link.ok')?.textContent).toContain('S01-node-berry-1');
 
@@ -253,10 +278,15 @@ describe('QuestWizardEditor 联动审查栏', () => {
     expect(saved[0].sceneId).toBe('S01');
     expect(placementById(saved[0].scene, 'S01-node-berry-1').spawnWhen)
       .toEqual({ blackboardKey: 'storyState', equals: true, path: 's01Survival.berryEaten' });
-    // 应用后 updates 已清空：审查栏只剩产出型放置点提示段
+    // 应用后 updates 已清空：审查栏只剩无需处理摘要（默认折叠，展开可见产出型明细）
     const bar = editor.container.querySelector('[data-role="condition-sync"]');
-    expect(bar?.textContent).toContain('产出型放置点');
-    expect(bar.textContent).not.toContain('处待更新');
+    expect(bar?.textContent).toContain('无需处理');
+    expect(bar.textContent).toContain('产出型');
+    expect(bar.querySelector('.qwe-sync-benign-list')).toBeNull();
+    bar.querySelector('[data-action="sync-toggle-benign"]').click();
+    expect(editor.container.querySelector('[data-role="condition-sync"] .qwe-sync-benign-list').textContent)
+      .toContain('产出型放置点');
+    expect(editor.container.querySelector('[data-role="condition-sync"]').textContent).not.toContain('处待更新');
   });
 
   it('点击忽略：审查栏隐藏；计划随后续拖动变化时重新出现', () => {

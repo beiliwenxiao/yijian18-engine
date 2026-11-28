@@ -112,7 +112,8 @@ function gateLabel(entry) {
  *   links   全部 mapTargets 联动（含一致项，供步骤卡标注）；带地图引用的目标与非目标步骤统一参与。
  *   updates 需要写回场景的项：status === 'mismatch' 且步骤的前序目标关系因重排而变化。
  *           静态不一致（策划手工门控、本会话未拖动）只在 links 里标注 ⚠，由审查栏逐项应用。
- *   orphans 未引用的门控对象，kind 二分：result = 产出型（门控于自身目标的完成事实，
+ *   orphans 未引用的门控对象，kind 三分：ambient = 显式豁免（editor.taskRole:'ambient'，
+ *           环境/功能物件——非任务导航目标，无需补链）；result = 产出型（门控于自身目标的完成事实，
  *           且与该目标已引用的施工/交互点同属 relatedObjectIds 关联簇——目标完成后的产物，无需补链）；
  *           broken = 断链（应参与流程却无步骤引用，拖动不会联动）。
  * 每项：{ stepId, stepTitle, sceneId, placementId, label, currentPath|null,
@@ -243,20 +244,29 @@ export function computeConditionSyncPlan({ quest, project = null, sceneDocs = []
     if (!questFactPaths.has(path)) continue;
     const placementId = text(entry.placement.id);
     if (referencedPlacements.has(`${entry.sceneId}::${placementId}`)) continue;
-    // 分类：与该事实目标已引用的放置点同簇 → 产出型（目标完成后的产物）；否则 → 断链
+    // 分类：
+    //   ambient = 显式豁免（editor.taskRole:'ambient'，环境/功能物件——围墙/功能建筑/战斗波次等
+    //             由触发器与剧情驱动，与目标事实同刻/事后出现，本就不是任务导航目标，无需补链）；
+    //   result  = 产出型（门控于自身目标的完成事实，且与该目标已引用的施工/交互点同属
+    //             editor.relatedObjectIds 关联簇——目标完成后的产物）；
+    //   broken  = 断链（应参与流程却无步骤引用，拖动不会联动）。
     let kind = 'broken';
     let producingStepTitle = null;
-    const relatedMap = relatedByScene.get(entry.sceneId) || null;
-    if (relatedMap) {
-      for (const refKey of objectiveRefsByFact.get(path) || []) {
-        const separatorIndex = refKey.indexOf('::');
-        const refScene = refKey.slice(0, separatorIndex);
-        const refId = refKey.slice(separatorIndex + 2);
-        if (refScene !== entry.sceneId) continue;
-        if (relatedMap.get(refId)?.has(placementId) || relatedMap.get(placementId)?.has(refId)) {
-          kind = 'result';
-          producingStepTitle = objectiveTitleByFact.get(path) || null;
-          break;
+    if (text(entry.placement.editor?.taskRole) === 'ambient') {
+      kind = 'ambient';
+    } else {
+      const relatedMap = relatedByScene.get(entry.sceneId) || null;
+      if (relatedMap) {
+        for (const refKey of objectiveRefsByFact.get(path) || []) {
+          const separatorIndex = refKey.indexOf('::');
+          const refScene = refKey.slice(0, separatorIndex);
+          const refId = refKey.slice(separatorIndex + 2);
+          if (refScene !== entry.sceneId) continue;
+          if (relatedMap.get(refId)?.has(placementId) || relatedMap.get(placementId)?.has(refId)) {
+            kind = 'result';
+            producingStepTitle = objectiveTitleByFact.get(path) || null;
+            break;
+          }
         }
       }
     }
