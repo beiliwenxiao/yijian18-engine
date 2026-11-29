@@ -77,7 +77,9 @@ const NODE_KIND_LABELS = Object.freeze({
   bridge: '桥',
   ferry: '渡口',
   junction: '岔路',
-  camp: '营寨'
+  camp: '营寨',
+  granary: '粮仓',
+  field: '粮田'
 });
 
 const NODE_KIND_COLORS = Object.freeze({
@@ -86,7 +88,9 @@ const NODE_KIND_COLORS = Object.freeze({
   bridge: '#69b7ff',
   ferry: '#4fd1c5',
   junction: '#c8c8c8',
-  camp: '#a3d977'
+  camp: '#a3d977',
+  granary: '#e8c46a',
+  field: '#7fd98a'
 });
 
 const VALIDATION_MESSAGES = Object.freeze({
@@ -194,6 +198,8 @@ export class WorldLogicEditor {
     this._dirty = false;
     this._svg = null;
     this._drag = null;
+    this._addMode = null;
+    this._edgeFrom = null;
 
     this._rebuildLayer(moverFactionId);
     this._rebuildDiff();
@@ -428,12 +434,15 @@ export class WorldLogicEditor {
     return true;
   }
 
-  /** 改已有边（mode/cost/bidirectional）；写 cost 时删除 weight 别名，保持单源。 */
+  /** 改已有边（mode/cost/bidirectional/supply）；写 cost 时删除 weight 别名，null 值删除字段保持单源。 */
   updateEdge(edgeId, patch = {}) {
     const edge = this.layer.getEdge(edgeId);
     if (!edge || !patch || typeof patch !== 'object') return false;
     Object.assign(edge, patch);
     if (Object.hasOwn(patch, 'cost')) delete edge.weight;
+    for (const key of Object.keys(patch)) {
+      if (key !== 'cost' && patch[key] == null) delete edge[key];
+    }
     this._touch();
     return true;
   }
@@ -453,6 +462,93 @@ export class WorldLogicEditor {
     else edge.conditions = conditions;
     this._touch();
     return true;
+  }
+
+  // ================ 新建与删除（粮道三期编辑器）================
+
+  /**
+   * 新建节点：id 冲突拒绝；kind 必须在 ROUTE_NODE_KINDS；坐标非法拒绝。
+   * 画布「+ 节点」模式点击落点自动派生 id/name。
+   */
+  addNode({ id = null, kind = null, name = null, position = null, ownerFactionId = null } = {}) {
+    const key = String(id || '').trim();
+    if (!key) return { ok: false, code: 'idRequired' };
+    if (!ROUTE_NODE_KINDS.includes(kind)) return { ok: false, code: 'unknownNodeKind', kind };
+    if ((this.logic.nodes || []).some(node => String(node.id) === key)) {
+      return { ok: false, code: 'duplicateNodeId', id: key };
+    }
+    const x = Number(position?.x);
+    const y = Number(position?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, code: 'nodePositionInvalid' };
+    const node = { id: key, kind, name: String(name || key), position: { x, y } };
+    if (ownerFactionId) node.ownerFactionId = String(ownerFactionId);
+    this.logic.nodes = [...(this.logic.nodes || []), node];
+    this.selected = { type: 'node', id: key };
+    this._touch();
+    return { ok: true, id: key };
+  }
+
+  /** 删除节点：级联清理关联边，返回删除摘要。 */
+  removeNode(nodeId) {
+    const key = String(nodeId || '');
+    if (!this.layer.getNode(key)) return { ok: false, code: 'unknownNode', id: key };
+    const removedEdges = (this.logic.edges || [])
+      .filter(edge => String(edge.from) === key || String(edge.to) === key)
+      .map(edge => String(edge.id));
+    this.logic.nodes = (this.logic.nodes || []).filter(node => String(node.id) !== key);
+    this.logic.edges = (this.logic.edges || []).filter(
+      edge => String(edge.from) !== key && String(edge.to) !== key
+    );
+    this.selected = { type: null, id: null };
+    this._touch();
+    return { ok: true, removedEdges };
+  }
+
+  /**
+   * 连线（点选两节点）：权重缺省按两端大地图坐标距离取整；
+   * supply=true 标记粮道段（道路的语义子集，供粮道判定/表现层消费）。
+   */
+  addEdge({ fromId = null, toId = null, mode = 'road', cost = null, bidirectional = true, supply = false } = {}) {
+    const from = String(fromId || '');
+    const to = String(toId || '');
+    const fromNode = this.layer.getNode(from);
+    const toNode = this.layer.getNode(to);
+    if (!fromNode || !toNode) {
+      return { ok: false, code: 'endpointMissing', missing: [!fromNode ? from : null, !toNode ? to : null].filter(Boolean) };
+    }
+    if (from === to) return { ok: false, code: 'edgeSelfLoop' };
+    if ((this.logic.edges || []).some(edge => String(edge.from) === from && String(edge.to) === to)) {
+      return { ok: false, code: 'duplicateEdgeId' };
+    }
+    const weight = Number.isFinite(Number(cost)) && Number(cost) > 0
+      ? Math.round(Number(cost))
+      : Math.max(1, Math.round(Math.hypot(
+        Number(toNode.position?.x) - Number(fromNode.position?.x),
+        Number(toNode.position?.y) - Number(fromNode.position?.y)
+      )));
+    let id = `edge.${from}.${to}`.replace(/[^A-Za-z0-9.]/g, '_');
+    let sequence = 2;
+    while ((this.logic.edges || []).some(edge => String(edge.id) === id)) {
+      id = `edge.${from}.${to}.${sequence}`.replace(/[^A-Za-z0-9.]/g, '_');
+      sequence += 1;
+    }
+    const edge = { id, from, to, mode, cost: weight };
+    if (bidirectional === false) edge.bidirectional = false;
+    if (supply === true) edge.supply = true;
+    this.logic.edges = [...(this.logic.edges || []), edge];
+    this.selected = { type: 'edge', id };
+    this._touch();
+    return { ok: true, id };
+  }
+
+  /** 删除边。 */
+  removeEdge(edgeId) {
+    const key = String(edgeId || '');
+    if (!this.layer.getEdge(key)) return { ok: false, code: 'unknownEdge', id: key };
+    this.logic.edges = (this.logic.edges || []).filter(edge => String(edge.id) !== key);
+    this.selected = { type: null, id: null };
+    this._touch();
+    return { ok: true };
   }
 
   /** 选中目标节点后做一次只读求路；失败时给出 spec 约定的错误码。 */
@@ -735,12 +831,20 @@ export class WorldLogicEditor {
       `<button type="button" class="wle-view" data-view="${mode}"${mode === this.viewMode ? ' data-active="1"' : ''}>${WORLD_LOGIC_VIEW_LABELS[mode]}</button>`
     )).join('');
     const diffCount = this.autoLayer ? (this.diff?.total || 0) : '—';
+    const kindSelectOptions = ROUTE_NODE_KINDS.map(kind => (
+      `<option value="${kind}">${NODE_KIND_LABELS[kind] || kind}</option>`
+    )).join('');
     this.toolbarHost.innerHTML = `
       <span class="wle-toolbar" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;color:#d9c28d;">
         <strong>逻辑路径</strong>
         <span class="wle-views">${views}</span>
         <button type="button" class="wle-diff-toggle" data-open="${this.diffOpen ? '1' : '0'}">差异面板（${diffCount}）</button>
         <label>行军方 <select class="wle-mover" style="max-width:150px;">${options}</select></label>
+        <span style="color:#3a3f4b;">|</span>
+        <button type="button" class="wle-add-node"${this._addMode === 'node' ? ' data-active="1"' : ''} title="点击后在画布空白处落一个新节点">+ 节点</button>
+        <button type="button" class="wle-add-edge"${this._addMode === 'edge' ? ' data-active="1"' : ''} title="点击后依次点两个节点连线">+ 连线</button>
+        <select class="wle-add-kind" style="max-width:90px;" title="新建节点的类别">${kindSelectOptions}</select>
+        ${this.selected.type ? `<button type="button" class="wle-delete" style="color:#e74c3c;">删除${this.selected.type === 'node' ? '节点' : '边'}</button>` : ''}
         <span class="wle-counts" style="color:#9c927c;">节点 ${this.logic.nodes.length} / 边 ${this.logic.edges.length}</span>
         <span class="wle-dirty" style="color:#f39c12;">${this._dirty ? '未保存' : ''}</span>
       </span>`;
@@ -756,6 +860,45 @@ export class WorldLogicEditor {
     if (diffToggle) diffToggle.onclick = () => this.toggleDiff();
     const mover = this.toolbarHost.querySelector('.wle-mover');
     if (mover) mover.onchange = () => this.setMoverFaction(mover.value);
+    const addNodeButton = this.toolbarHost.querySelector('.wle-add-node');
+    if (addNodeButton) {
+      addNodeButton.onclick = () => {
+        this._addMode = this._addMode === 'node' ? null : 'node';
+        this._edgeFrom = null;
+        if (this._addMode && this.viewMode === 'presentation') this.setViewMode('logic');
+        this._renderToolbar();
+      };
+    }
+    const addEdgeButton = this.toolbarHost.querySelector('.wle-add-edge');
+    if (addEdgeButton) {
+      addEdgeButton.onclick = () => {
+        this._addMode = this._addMode === 'edge' ? null : 'edge';
+        this._edgeFrom = null;
+        if (this._addMode && this.viewMode === 'presentation') this.setViewMode('logic');
+        this._renderToolbar();
+      };
+    }
+    const deleteButton = this.toolbarHost.querySelector('.wle-delete');
+    if (deleteButton) {
+      deleteButton.onclick = () => {
+        if (this.selected.type === 'node') {
+          const node = this.layer.getNode(this.selected.id);
+          if (!node) return;
+          const linked = (this.logic.edges || [])
+            .filter(edge => String(edge.from) === String(node.id) || String(edge.to) === String(node.id)).length;
+          const confirmText = linked > 0
+            ? `确定删除节点「${node.name || node.id}」？将级联删除 ${linked} 条关联边。`
+            : `确定删除节点「${node.name || node.id}」？`;
+          if (!window.confirm(confirmText)) return;
+          this.removeNode(node.id);
+          return;
+        }
+        if (this.selected.type === 'edge') {
+          if (!window.confirm('确定删除该边？')) return;
+          this.removeEdge(this.selected.id);
+        }
+      };
+    }
   }
 
   _renderPanel() {
@@ -763,7 +906,8 @@ export class WorldLogicEditor {
     const logic = this.logic;
     if (!logic.nodes.length && !logic.edges.length) {
       this.panelHost.innerHTML = '<div class="wle-panel" style="padding:8px;border:1px solid #2a3a5e;border-radius:4px;color:#9c927c;">'
-        + '当前工程没有 worldLogic。4B 只支持改已有节点/边，新建图待来源方案拍板。</div>';
+        + '当前工程没有 worldLogic。点击上方「+ 节点」并在画布空白处落点即可从零建图（粮道三期编辑器）。</div>';
+      this._renderValidation();
       return;
     }
     const nodeOptions = ['<option value="">选择节点</option>'].concat(
@@ -881,6 +1025,7 @@ export class WorldLogicEditor {
       <div class="wle-row">形态 <select data-scope="edge" data-prop="mode">${modeOptions}</select></div>
       <div class="wle-row">权重 <input type="number" step="any" data-scope="edge" data-prop="cost" value="${escapeHtml(resolveEdgeCost(edge))}" style="width:90px;" /></div>
       <div class="wle-row"><label><input type="checkbox" data-scope="edge" data-prop="bidirectional"${edge.bidirectional === false ? '' : ' checked'} /> 双向可走</label></div>
+      <div class="wle-row"><label><input type="checkbox" data-scope="edge" data-prop="supply"${edge.supply === true ? ' checked' : ''} /> 粮道（道路的运粮段，供粮道判定/表现消费）</label></div>
       <div class="wle-row">过河/过关 <select data-scope="conditions" data-prop="crossingNodeId">${crossingOptions}</select></div>
       <div class="wle-row">阵营白名单 <input type="text" data-scope="conditions" data-prop="factionIds" value="${escapeHtml(factionIds)}" placeholder="逗号分隔，空=全通" style="width:180px;" /></div>
       <div class="wle-row">封路至日 <input type="number" step="1" data-scope="conditions" data-prop="blockedUntilDay" value="${escapeHtml(conditions.blockedUntilDay ?? '')}" style="width:80px;" /></div>
@@ -909,6 +1054,11 @@ export class WorldLogicEditor {
     if (scope === 'edge' && this.selected.type === 'edge') {
       if (prop === 'bidirectional') {
         this.updateEdge(this.selected.id, { bidirectional: raw !== false });
+        return;
+      }
+      if (prop === 'supply') {
+        // 粮道标记：勾选写 supply:true，取消删除字段（道路的语义子集）
+        this.updateEdge(this.selected.id, { supply: raw === true ? true : null });
         return;
       }
       this.updateEdge(this.selected.id, {
@@ -1096,19 +1246,66 @@ export class WorldLogicEditor {
 
   _bindSvg(svg) {
     svg.onclick = event => {
+      const rect = svg.getBoundingClientRect();
+      const pixel = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       const nodeTarget = event.target.closest?.('[data-node-id]');
       if (nodeTarget) {
+        const nodeId = nodeTarget.dataset.nodeId;
+        // 连线模式：依次点两个节点成边；第一个节点高亮由 selected 复用
+        if (this._addMode === 'edge') {
+          if (!this._edgeFrom) {
+            this._edgeFrom = String(nodeId);
+            this.selected = { type: 'node', id: String(nodeId) };
+            this._draw();
+            this._renderPanel();
+            return;
+          }
+          const result = this.addEdge({ fromId: this._edgeFrom, toId: nodeId });
+          this._edgeFrom = null;
+          if (!result.ok) {
+            window.alert(`连线失败：${VALIDATION_MESSAGES[result.code] || result.code}`);
+            return;
+          }
+          this._addMode = null;
+          this._renderToolbar();
+          return;
+        }
         event.stopPropagation();
-        this.selectNode(nodeTarget.dataset.nodeId);
+        this.selectNode(nodeId);
         return;
       }
       const edgeTarget = event.target.closest?.('[data-edge-id]');
-      if (edgeTarget) {
+      if (edgeTarget && this._addMode !== 'node') {
         event.stopPropagation();
         this.selectEdge(edgeTarget.dataset.edgeId);
+        return;
+      }
+      // 节点添加模式：空白处点击落点（落点落在已有节点上时由上面的 nodeTarget 分支接管）
+      if (this._addMode === 'node') {
+        const world = this._pixelToWorld(pixel.x, pixel.y);
+        if (!world) {
+          window.alert('落点超出地图范围，请在地图格子内点击。');
+          return;
+        }
+        const kind = this.toolbarHost?.querySelector('.wle-add-kind')?.value || 'junction';
+        const existing = (this.logic.nodes || []).filter(node => node.kind === kind).length;
+        const label = NODE_KIND_LABELS[kind] || kind;
+        const result = this.addNode({
+          id: `node.${kind}.${existing + 1}`,
+          kind,
+          name: `${label}${existing + 1}`,
+          position: world
+        });
+        if (!result.ok) {
+          window.alert(`新建节点失败：${VALIDATION_MESSAGES[result.code] || result.code}`);
+          return;
+        }
+        this._addMode = null;
+        this._renderToolbar();
       }
     };
     svg.onmousedown = event => {
+      if (this._addMode) return; // 添加模式下不启动节点拖拽
       const nodeTarget = event.target.closest?.('[data-node-id]');
       if (!nodeTarget) return;
       const node = this.layer.getNode(nodeTarget.dataset.nodeId);
@@ -1123,6 +1320,23 @@ export class WorldLogicEditor {
       };
       this._bindDrag();
     };
+  }
+
+  /** 画布像素 → 世界坐标（_worldToPixel 的逆；落在格子标签/间隙内返回 null）。 */
+  _pixelToWorld(pixelX, pixelY) {
+    if (!this.region || !this.metrics) return null;
+    const { chunkWidth, chunkHeight, cols, rows } = this.region;
+    const { thumbW, thumbH, labelH, gap } = this.metrics;
+    if (!(Number(thumbW) > 0) || !(Number(thumbH) > 0)) return null;
+    const cellW = thumbW + gap;
+    const cellH = thumbH + labelH + gap;
+    const col = Math.floor(pixelX / cellW);
+    const row = Math.floor(pixelY / cellH);
+    if (col < 0 || row < 0 || col >= cols || row >= rows) return null;
+    const fracX = (pixelX - col * cellW) / thumbW;
+    const fracY = (pixelY - row * cellH) / thumbH;
+    if (fracX < 0 || fracX >= 1 || fracY < 0 || fracY >= 1) return null;
+    return { x: (col + fracX) * Number(chunkWidth), y: (row + fracY) * Number(chunkHeight) };
   }
 
   _bindDrag() {
