@@ -31,6 +31,9 @@
  * - type 'skill' 走 CombatSystem.executeSkill（复用玩家技能结算，敌我判定按施法者相对计算）；
  *   castTime > 0 时先进 telegraph 圈（windupMs=castTime），到点在锁定落点结算（可跑位躲避）；
  * - 死亡/剧情倒地清 casting 与计时；脱战（无有效目标）重置 lastFiredAt。
+ * - 头顶倒计时：每帧把各动作「下次可触发剩余秒数」发布到 entity.attackActionCountdowns
+ *   （{type:'basic'|'skill', skillId, name, remaining, total, casting} 数组，仅接敌时发布；
+ *    脱战/死亡置 null），供 EntityRenderer2D 在敌对 NPC 血条下绘制普攻/技能冷却条。
  */
 
 import { isHostileTarget } from '../core/FactionRules.js';
@@ -86,6 +89,7 @@ export class EnemySkillDirector {
     // 死亡/濒死/剧情倒地：清施法与计时（剧情倒地保留条目，复活后重新按开场延迟计）
     if (entity.isDead || entity.isDying || entity.isSoulState || entity.plotDowned === true) {
       this._resetCombatTimers(entity, combatSystem, this._ensureState(entity.id));
+      entity.attackActionCountdowns = null;
       if (entity.isDead || entity.isDying || entity.isSoulState) this.states.delete(entity.id);
       return;
     }
@@ -98,6 +102,7 @@ export class EnemySkillDirector {
     // 脱战（无有效目标）：重置计时与施法，下次接敌重新按开场延迟计
     if (!target) {
       this._resetCombatTimers(entity, combatSystem, state);
+      entity.attackActionCountdowns = null;
       return;
     }
     if (state.combatAt === null) state.combatAt = now;
@@ -105,17 +110,21 @@ export class EnemySkillDirector {
     // 施法前摇推进：到点在锁定落点结算；期间站定且不启动新动作
     if (state.pendingCast) {
       this._advancePendingCast(entity, entities, combatSystem, state, now);
+      this._publishCountdowns(entity, actions, state, now, combat);
       return;
     }
 
+    let fired = false;
     for (const action of actions) {
       if (!action || (action.type !== 'skill' && action.type !== 'basic')) continue;
       if (!this._isActionReady(entity, combat, action, state, now, target)) continue;
-      const fired = action.type === 'basic'
+      fired = action.type === 'basic'
         ? this._fireBasic(entity, combat, combatSystem, action, target, now, state)
         : this._fireSkill(entity, combat, combatSystem, action, target, entities, now, state);
-      if (fired) return; // 每帧至多触发一个动作，数组顺序即优先级
+      if (fired) break; // 每帧至多触发一个动作，数组顺序即优先级
     }
+
+    this._publishCountdowns(entity, actions, state, now, combat);
   }
 
   /** 释放实体全部编排状态（死亡/注销/场景清理）。 */
@@ -131,7 +140,11 @@ export class EnemySkillDirector {
   _ensureState(entityId) {
     let state = this.states.get(entityId);
     if (!state) {
-      state = { lastFiredAt: new Map(), chainAnchor: new Map(), combatAt: null, pendingCast: null };
+      // countdowns/countdownPool 复用同数组与同条目对象（热路径零分配），实体上仅挂引用
+      state = {
+        lastFiredAt: new Map(), chainAnchor: new Map(), combatAt: null, pendingCast: null,
+        countdowns: [], countdownPool: []
+      };
       this.states.set(entityId, state);
     }
     return state;
@@ -142,6 +155,106 @@ export class EnemySkillDirector {
     if (!candidate || candidate.isDead || candidate.isDying || candidate.isSoulState) return null;
     if (candidate.plotDowned === true) return null;
     return isHostileTarget(entity, candidate) ? candidate : null;
+  }
+
+  /**
+   * 头顶倒计时发布：把每个动作「下次可触发剩余秒数」写入实体（EntityRenderer2D 读取）。
+   * 条目复用 state.countdownPool（按动作数组位置），数组复用 state.countdowns；
+   * 全部就绪时置 null（不画条）。链式动作源未触发过不显示（尚未获得触发资格）。
+   * @private
+   */
+  _publishCountdowns(entity, actions, state, now, combat) {
+    const countdowns = state.countdowns;
+    countdowns.length = 0;
+    const pool = state.countdownPool;
+    let index = 0;
+    for (const action of actions) {
+      if (!action || (action.type !== 'skill' && action.type !== 'basic')) continue;
+      if (action.afterSkillId && (state.chainAnchor.get(action.id) ?? null) === null) continue;
+      const entry = pool[index] || (pool[index] = {
+        type: 'basic', skillId: null, name: '', remaining: 0, total: 0, casting: false
+      });
+      index += 1;
+      if (this._fillActionCountdown(action, state, now, combat, entry)) countdowns.push(entry);
+    }
+    entity.attackActionCountdowns = countdowns.length > 0 ? countdowns : null;
+  }
+
+  /**
+   * 计算单动作剩余时间（秒）填入条目；完全就绪（remaining<=0）返回 false 不画。
+   * 闸门与 _isActionReady 同源：间隔（开场延迟=combatAt 基准）→ 链式延迟（取先到）
+   * → 技能 params.cooldown 硬闸 / 普攻 combat.attackCooldown，取剩余最大者为主导闸。
+   * @private
+   */
+  _fillActionCountdown(action, state, now, combat, entry) {
+    const isBasic = action.type === 'basic';
+
+    // 技能前摇中：该动作条目改画施法条（前摇剩余，红色）
+    if (!isBasic && state.pendingCast && state.pendingCast.skillId === action.skillId) {
+      const pending = state.pendingCast;
+      entry.type = 'skill';
+      entry.skillId = action.skillId;
+      entry.name = pending.definition?.name || action.skillId || '';
+      entry.remaining = Math.max(0, pending.windupMs - (now - pending.startedAt)) / 1000;
+      entry.total = Math.max(0.001, pending.windupMs / 1000);
+      entry.casting = true;
+      return true;
+    }
+
+    const intervalMs = Math.max(0, Number(action.intervalSeconds) || 0) * 1000;
+    const reference = state.lastFiredAt.get(action.id) ?? state.combatAt;
+    let remainingMs = reference === null ? intervalMs : Math.max(0, reference + intervalMs - now);
+    let totalMs = intervalMs;
+
+    // 链式动作：延迟到期或自身间隔到期取先到（与 _isActionReady 同语义）
+    if (action.afterSkillId) {
+      const anchor = state.chainAnchor.get(action.id);
+      if (anchor !== undefined && anchor !== null) {
+        const delayMs = Math.max(0, Number(action.delayAfterSkillSeconds) || 0) * 1000;
+        const delayRemaining = Math.max(0, anchor + delayMs - now);
+        if (delayRemaining < remainingMs) {
+          remainingMs = delayRemaining;
+          totalMs = delayMs;
+        }
+      }
+    }
+
+    if (isBasic) {
+      // 普攻还要过 CombatSystem 冷却闸（performAttack 记 lastAttackTime）
+      if (combat.lastAttackTime > 0 && combat.attackCooldown > 0) {
+        const cdRemaining = Math.max(0, combat.lastAttackTime + combat.attackCooldown - now);
+        if (cdRemaining > remainingMs) {
+          remainingMs = cdRemaining;
+          totalMs = Math.max(totalMs, combat.attackCooldown);
+        }
+      }
+      entry.type = 'basic';
+      entry.skillId = null;
+      entry.name = '';
+    } else {
+      // 技能冷却硬闸（params.cooldown）；定义缺失的动作永远无法触发，不显示条
+      const definition = this.skillRegistry?.get?.(action.skillId) || null;
+      if (!definition) return false;
+      const cooldownSeconds = Number(this._resolveParams(definition, action).cooldown) || 0;
+      if (cooldownSeconds > 0) {
+        const lastUse = combat.skillCooldowns?.get?.(action.skillId) || 0;
+        if (lastUse > 0) {
+          const cdRemaining = Math.max(0, lastUse + cooldownSeconds * 1000 - now);
+          if (cdRemaining > remainingMs) {
+            remainingMs = cdRemaining;
+            totalMs = cooldownSeconds * 1000;
+          }
+        }
+      }
+      entry.type = 'skill';
+      entry.skillId = action.skillId;
+      entry.name = definition.name || action.skillId || '';
+    }
+
+    entry.remaining = remainingMs / 1000;
+    entry.total = Math.max(0.001, totalMs / 1000);
+    entry.casting = false;
+    return remainingMs > 0;
   }
 
   /** 脱战/死亡清理：清计时链与进行中的技能前摇（telegraph + casting 状态）。 */

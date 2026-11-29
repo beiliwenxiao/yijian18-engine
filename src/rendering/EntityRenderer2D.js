@@ -314,6 +314,8 @@ export class EntityRenderer2D {
         && this.isPlayerInCombat(entity) !== true;
       if (!skipPlayerBar) {
         this._renderHealthBar(ctx, entity, stats, npc, x, y, height);
+        // 敌对 NPC 攻击倒计时（普攻间隔/技能冷却/技能前摇），血条正下方
+        this._renderAttackCountdowns(ctx, entity, stats, npc, x, y, height);
       }
     }
   }
@@ -840,6 +842,58 @@ export class EntityRenderer2D {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
     ctx.strokeRect(barX, barY, barWidth, barHeight);
+  }
+
+  /**
+   * 敌对 NPC 头顶攻击倒计时（血条正下方，逐行向下堆叠）：
+   * - 普攻间隔 = 橙色（与玩家头顶冷却条同色系）；
+   * - 技能冷却 = 蓝色；技能前摇（casting）= 红色；条右端标剩余秒数。
+   * 数据源：EnemySkillDirector 每帧发布的 entity.attackActionCountdowns（仅接敌时存在）；
+   * 无攻击编排的敌对 NPC 回退 combat.attackCooldown/lastAttackTime 的普攻冷却。
+   */
+  _renderAttackCountdowns(ctx, entity, stats, npc, x, y, height) {
+    if (!stats || stats.maxHp <= 0) return;
+    if (!npc || npc.faction !== 'hostile' || entity.type === 'player') return;
+
+    const barWidth = 40;
+    const barHeight = 3;
+    const rowStep = barHeight + 1;
+    const top = y - height - 4; // 血条（y-height-8 .. y-height-4）正下方起画
+
+    const entries = Array.isArray(entity.attackActionCountdowns) ? entity.attackActionCountdowns : null;
+    let row = 0;
+    if (entries) {
+      for (const entry of entries) {
+        if (!entry || !(entry.remaining > 0)) continue;
+        this._drawCountdownRow(ctx, entry, x, top + row * rowStep, barWidth, barHeight);
+        row += 1;
+      }
+      if (row > 0) return;
+    }
+
+    // 无编排回退：普攻冷却（最后一次攻击后 attackCooldown 内可见）
+    const combat = entity.getComponent?.('combat');
+    if (!combat || !(combat.attackCooldown > 0) || !(combat.lastAttackTime > 0)) return;
+    const remaining = Math.max(0, (combat.lastAttackTime + combat.attackCooldown - performance.now()) / 1000);
+    if (remaining <= 0) return;
+    this._drawCountdownRow(ctx, { type: 'basic', remaining, total: combat.attackCooldown / 1000, casting: false }, x, top, barWidth, barHeight);
+  }
+
+  /** 单行倒计时条：黑底 + 按进度填充（向就绪方向增长）+ 右端剩余秒数。 */
+  _drawCountdownRow(ctx, entry, x, barY, barWidth, barHeight) {
+    const total = entry.total > 0 ? entry.total : 1;
+    const progress = Math.max(0, Math.min(1, 1 - entry.remaining / total));
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(x - barWidth / 2, barY, barWidth, barHeight);
+    ctx.fillStyle = entry.casting ? '#ff5555' : (entry.type === 'basic' ? '#ffaa00' : '#5599ff');
+    ctx.fillRect(x - barWidth / 2, barY, barWidth * progress, barHeight);
+    ctx.font = '8px Arial';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`${entry.remaining.toFixed(1)}s`, x + barWidth / 2 + 3, barY + barHeight / 2 + 0.5);
+    ctx.restore();
   }
 }
 
