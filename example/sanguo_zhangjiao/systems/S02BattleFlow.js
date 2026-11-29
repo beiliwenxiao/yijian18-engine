@@ -109,6 +109,8 @@ export class S02BattleFlow {
     const runtime = this.scene.context?.services?.placements;
     runtime?.despawn?.({ group: 'S02-revolt-leader' });
     runtime?.despawn?.({ group: 'S02-revolt-county' });
+    // 广宗易主已迁移到 S09 攻城战胜利时点（S09RefugeeCoordinator._updateGuangzongAssault）——
+    // 荒村起事只是起义爆发，广宗要打下来才归黄巾（方案 A，2026-11-30）
     return { ok: true };
   }
 

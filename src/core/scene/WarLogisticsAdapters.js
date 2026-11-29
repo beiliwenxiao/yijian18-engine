@@ -135,14 +135,15 @@ export function createAutoResupplyAdapter({
       ? isAiArmy(army) === true
       : army.control === 'ai' || army.ai === true;
     let quota = Math.floor(ai ? required * efficiency : required);
-    const lane = typeof resolveLane === 'function' ? resolveLane(armyId) : null;
-    if (lane != null) quota = Math.floor(quota * clamp(toNumber(ratios[lane], 1), 0, 1));
-    if (quota <= 0) return 0;
+    // 自建仓优先（军营在手 = 补给线在手）：名下有军营的军团就近划扣，不受世界粮道影响；
+    // 粮道压力对这类军团转移到「仓被烧」（raze 后划扣断供）。supplyFromCamp 返回 null = 无军营。
     if (typeof supplyFromCamp === 'function') {
       const delivered = supplyFromCamp(armyId, quota);
       if (delivered != null) return Math.max(0, Math.floor(toNumber(delivered, 0)));
-      // null = 无名下军营 → 回退旧行为（凭空全额送达）
     }
+    // 无军营：粮道系数缩放后凭空回退（null 已排除有仓情形，此处 = 无仓军团）
+    const lane = typeof resolveLane === 'function' ? resolveLane(armyId) : null;
+    if (lane != null) quota = Math.floor(quota * clamp(toNumber(ratios[lane], 1), 0, 1));
     return quota;
   };
 }

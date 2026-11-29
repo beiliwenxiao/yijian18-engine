@@ -2528,6 +2528,20 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s09.guangzongTaken",
+    "name": "广宗攻城战：黄巾攻占广宗，城头易帜",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s09GuangzongTaken",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.control.returned",
     "name": "荒村：⑨ 结束，操控权交回年轻人",
     "transaction": {

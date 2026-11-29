@@ -11,12 +11,38 @@
  ************************************************************/
 
 import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinator.js';
+import { FramePhase } from '../../../src/core/scene/GameSceneRuntime.js';
+import { normalizeBattleScale } from '../../../src/systems/BattleScale.js';
+import { isPoolExhausted, planRefill, recordPoolDeaths } from '../../../src/systems/BattlePoolReserve.js';
 import { CityStateSummaryPanel } from '../../../src/ui/CityStateSummaryPanel.js';
 import { SupplyStatusBar } from '../../../src/ui/SupplyStatusBar.js';
 
 export const CITY_SCENE_ID = 'S09';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
+
+/**
+ * 广宗攻城战规模（粮道三期）：守城官兵 3000（总池）/ 同屏 100（性能护栏），
+ * 与 S02 围剿、S13 精山共用同一套 pool/screen 归一与 BattlePoolReserve 补员算法。
+ */
+const ASSAULT_SCALE = normalizeBattleScale({ pool: 3000, screen: 100 });
+const ASSAULT = {
+  total: ASSAULT_SCALE.pool,
+  screenCap: ASSAULT_SCALE.screen,
+  soldierId: 'enemy.s03_han_soldier',
+  faction: 'han_government',
+  bossThreshold: 1500,
+  bossId: 'S09-garrison-boss',
+  guardPrefix: 'S09-garrison-boss-guard',
+  entries: [
+    { x: 430, y: 420 },
+    { x: 640, y: 300 },
+    { x: 820, y: 520 },
+    { x: 950, y: 300 },
+    { x: 520, y: 180 },
+    { x: 760, y: 170 }
+  ]
+};
 
 /**
  * S09 城市流程协调器。采粮政策仅在
@@ -55,6 +81,154 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
   constructor(scene) {
     super(scene, methods, { name: 'S09RefugeeCoordinator' });
     this._unauthorizedHarvestOperations = new Set();
+    // 广宗攻城战（粮道三期）：3000 守军状态机挂 AFTER_SCENE 帧钩子；易主在攻占时点翻转（方案 A）
+    this._guangzongTaken = false;
+    scene.sceneRuntime?.onFramePhase?.(FramePhase.AFTER_SCENE, () => this._updateGuangzongAssault(), 's09GuangzongAssault');
+  }
+
+  /** 攻城状态机（3000 守军 / 同屏 100 / 补员）：起义爆发后自动开始，全歼守军 → 广宗易主。 */
+  _updateGuangzongAssault() {
+    if (this._guangzongTaken) return;
+    const scene = this.scene;
+    const storyState = scene.gameLoader?.blackboard?.get?.('storyState') || {};
+    if (storyState.s02RevoltConfirmed !== true) return;
+    if (!this._assault) {
+      this._assault = {
+        total: ASSAULT.total,
+        screen: ASSAULT.screenCap,
+        reserve: ASSAULT.total - ASSAULT.screenCap,
+        defeated: 0,
+        lastAlive: 0
+      };
+      for (let index = 0; index < ASSAULT.screenCap; index += 1) this._spawnGarrison(index);
+      return;
+    }
+    const raid = this._assault;
+    const alive = this._countGarrisonAlive();
+    if (alive === 0 && raid.defeated === 0 && raid.lastAlive === 0) return;
+    if (alive < raid.lastAlive) recordPoolDeaths(raid, raid.lastAlive - alive);
+    raid.lastAlive = alive;
+    this._maybeSpawnGarrisonBoss(raid);
+    if (raid.reserve > 0 && alive < ASSAULT.screenCap) {
+      const spawnCount = planRefill(raid, alive);
+      for (let index = 0; index < spawnCount; index += 1) this._spawnGarrison(raid.defeated + index);
+      raid.lastAlive = alive + spawnCount;
+    }
+    if (!isPoolExhausted(raid)) return;
+    // 3000 守军尽没：城头易帜（cityStates ref 优先 → 染色/粮道/通行全链翻转）+ 事实提交
+    this._guangzongTaken = true;
+    const blackboard = scene.gameLoader?.blackboard;
+    const cityStates = blackboard?.get?.('cityStates');
+    const city = Array.isArray(cityStates)
+      ? cityStates.find(entry => entry && String(entry?.id) === 'city.s09_guangzong_camp')
+      : null;
+    if (city && city.factionId !== 'yellow_turban') {
+      city.factionId = 'yellow_turban';
+      blackboard?.set?.('cityStates', cityStates);
+    }
+    scene.foodLedgerSystem?.registerCamp?.({
+      campId: 'granary.guangzong',
+      ownerFactionId: 'yellow_turban'
+    });
+    void methods._submit.call(this, 'story.s09.guangzongTaken');
+    scene.floatingTextManager?.addText?.(
+      Number(scene.playerEntity?.getComponent?.('transform')?.position?.x) || 600,
+      Number(scene.playerEntity?.getComponent?.('transform')?.position?.y) || 400,
+      '广宗易主！城头易帜',
+      '#f6e7a8'
+    );
+  }
+
+  _countGarrisonAlive() {
+    let alive = 0;
+    for (const entity of this.scene.entityStore?.enemies || []) {
+      if (!String(entity?.placementId || '').startsWith('S09-garrison')) continue;
+      const stats = entity.getComponent?.('stats');
+      const isAlive = entity.isDead !== true
+        && (typeof stats?.isAlive === 'function' ? stats.isAlive() !== false : (Number(stats?.hp) || 1) > 0);
+      if (isAlive) alive += 1;
+    }
+    return alive;
+  }
+
+  _spawnGarrison(index) {
+    const scene = this.scene;
+    const definition = scene.gameLoader?.getRegistry?.('enemies')?.get?.(ASSAULT.soldierId);
+    if (!definition || typeof scene.entityFactory?.createEnemy !== 'function') return null;
+    const entry = ASSAULT.entries[index % ASSAULT.entries.length];
+    const jitter = (index % 7) * 14;
+    const entity = scene.entityFactory.createEnemy({
+      ...JSON.parse(JSON.stringify(definition)),
+      id: `S09-garrison-r${index + 1}`,
+      contentId: definition.id,
+      templateId: definition.templateId || definition.id,
+      position: { x: entry.x + jitter, y: entry.y + jitter },
+      faction: ASSAULT.faction
+    });
+    if (!entity) return null;
+    entity.placementId = 'S09-garrison';
+    entity.faction = ASSAULT.faction;
+    if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(entity);
+    else scene.entityStore?.add?.(entity);
+    scene.aiSystem?.activateAI?.(entity, entity.aiType || 'aggressive');
+    return entity;
+  }
+
+  /** 守将登场（击破过半）：官军将领登城督战，带 8 护兵环形压阵（S02 傅燮同款模式）。 */
+  _maybeSpawnGarrisonBoss(raid) {
+    if (raid.bossSpawned || raid.defeated < ASSAULT.bossThreshold) return;
+    raid.bossSpawned = true;
+    this._spawnGarrisonBoss();
+    this._tip('广宗守将登城督战——斩将，则守军胆寒！', '守将登场');
+  }
+
+  _spawnGarrisonBoss() {
+    const scene = this.scene;
+    const definition = scene.gameLoader?.getRegistry?.('enemies')?.get?.('enemy.s02_lu_commander');
+    if (!definition || typeof scene.entityFactory?.createEnemy !== 'function') return null;
+    const position = { x: 690, y: 350 };
+    const boss = scene.entityFactory.createEnemy({
+      ...JSON.parse(JSON.stringify(definition)),
+      id: ASSAULT.bossId,
+      contentId: definition.id,
+      templateId: definition.templateId || definition.id,
+      position,
+      faction: ASSAULT.faction
+    });
+    if (boss) {
+      boss.placementId = ASSAULT.bossId;
+      boss.faction = ASSAULT.faction;
+      if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(boss);
+      else scene.entityStore?.add?.(boss);
+      scene.aiSystem?.activateAI?.(boss, boss.aiType || 'aggressive');
+    }
+    for (let index = 0; index < 8; index += 1) {
+      const guardDefinition = scene.gameLoader?.getRegistry?.('enemies')?.get?.(ASSAULT.soldierId);
+      if (!guardDefinition) break;
+      const angle = (Math.PI * 2 * index) / 8;
+      const guard = scene.entityFactory.createEnemy({
+        ...JSON.parse(JSON.stringify(guardDefinition)),
+        id: `${ASSAULT.guardPrefix}-${index + 1}`,
+        contentId: guardDefinition.id,
+        templateId: guardDefinition.templateId || guardDefinition.id,
+        position: {
+          x: position.x + Math.cos(angle) * 46,
+          y: position.y + Math.sin(angle) * 46
+        },
+        faction: ASSAULT.faction
+      });
+      if (!guard) continue;
+      guard.placementId = `${ASSAULT.guardPrefix}-${index + 1}`;
+      guard.faction = ASSAULT.faction;
+      if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(guard);
+      else scene.entityStore?.add?.(guard);
+      scene.aiSystem?.activateAI?.(guard, guard.aiType || 'aggressive');
+    }
+    return boss;
+  }
+
+  _tip(text, title = '战况') {
+    this._showScreenTip?.(text, { title });
   }
 
   _onGameDayChanged(currentDay) {

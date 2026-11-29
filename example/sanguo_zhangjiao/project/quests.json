@@ -1538,6 +1538,62 @@
       }
     },
     "category": "main",
+    "description": "广宗仍在官军手中。随黄巾主力攻上城头，击溃守军，夺取这座冀州重镇作为大本营。",
+    "id": "task.s09.guangzongAssault",
+    "rewards": [
+      {
+        "items": [
+          {
+            "count": 5,
+            "itemId": "resource.food"
+          }
+        ],
+        "type": "items"
+      }
+    ],
+    "scenes": [
+      "S09"
+    ],
+    "steps": [
+      {
+        "action": "showTip",
+        "id": "assault.opening",
+        "params": {
+          "text": "广宗城头还是官军的旗。三千守城官兵列阵以待——随主力攻上城头，全歼守军，夺取这座冀州重镇作为大本营。"
+        },
+        "title": "兵临广宗",
+        "type": "action"
+      },
+      {
+        "id": "assault.takeCity",
+        "objectiveType": "commit.fact",
+        "target": "story.s09.guangzongTaken",
+        "title": "全歼三千守城官兵，攻占广宗",
+        "type": "objective"
+      },
+      {
+        "action": "showTip",
+        "params": {
+          "text": "城头易帜！广宗已是黄巾的大本营——军粮、屯田尽入手中。"
+        },
+        "title": "广宗易主",
+        "type": "action"
+      }
+    ],
+    "title": "广宗攻城战"
+  },
+  {
+    "accept": {
+      "mode": "auto",
+      "when": {
+        "event": "sceneEnter",
+        "params": {
+          "sceneId": "S09"
+        },
+        "type": "event"
+      }
+    },
+    "category": "main",
     "description": "回应张角的入伍之邀，并在三面军旗前确认自己的职业方向。",
     "id": "task.s09.joinYellowTurban",
     "rewards": [

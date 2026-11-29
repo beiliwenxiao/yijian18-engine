@@ -689,8 +689,8 @@
       {
         "id": "city.s09",
         "kind": "city",
-        "name": "广宗粥棚营地",
-        "ownerFactionId": "yellow_turban",
+        "name": "广宗",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 16000,
           "y": 4680
@@ -739,20 +739,20 @@
         }
       },
       {
-        "id": "granary.wuchao",
+        "id": "granary.guangzong",
         "kind": "granary",
-        "name": "乌巢大仓",
+        "name": "广宗粮仓",
         "ownerFactionId": "han_government",
         "position": {
-          "x": 17900,
-          "y": 8420
+          "x": 16100,
+          "y": 4680
         }
       },
       {
         "id": "field.guangzong",
         "kind": "field",
         "name": "广宗屯田",
-        "ownerFactionId": "yellow_turban",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 15600,
           "y": 4400
@@ -898,18 +898,18 @@
         "weight": 1280
       },
       {
-        "from": "city.s04",
-        "id": "edge.s04_wuchao",
+        "from": "city.s09",
+        "id": "edge.s09_granary",
         "mode": "road",
-        "to": "granary.wuchao",
-        "weight": 640
+        "to": "granary.guangzong",
+        "weight": 100
       },
       {
-        "from": "granary.wuchao",
-        "id": "edge.wuchao_s04",
+        "from": "granary.guangzong",
+        "id": "edge.granary_s09",
         "mode": "road",
-        "to": "city.s04",
-        "weight": 640
+        "to": "city.s09",
+        "weight": 100
       },
       {
         "from": "city.s04",
@@ -1061,7 +1061,7 @@
         "buildingLevel": 1,
         "damagePausedUntilDay": 0,
         "damageRatio": 0.45,
-        "factionId": "yellow_turban",
+        "factionId": "han_government",
         "id": "city.s09_guangzong_camp",
         "morale": 35,
         "name": "广宗粥棚营地",
@@ -2875,7 +2875,7 @@
         "ownerArmyId": "army.player.escort",
         "ownerFactionId": "player",
         "sceneId": "S02",
-        "position": { "x": 1030, "y": 275 },
+        "position": { "x": 891, "y": 525 },
         "entryPosition": { "x": 678, "y": 668 },
         "stock": {
           "food": 150,
@@ -2897,9 +2897,12 @@
         }
       },
       {
-        "campId": "granary.wuchao",
+        "campId": "granary.guangzong",
         "level": 7,
         "ownerFactionId": "han_government",
+        "sceneId": "S09",
+        "position": { "x": 600, "y": 380 },
+        "entryPosition": { "x": 125, "y": 625 },
         "stock": {
           "food": 1200
         }
@@ -2922,8 +2925,8 @@
         "dailyYield": 20,
         "fieldId": "field.guangzong",
         "name": "广宗屯田",
-        "ownerFactionId": "yellow_turban",
-        "targetCampId": "camp.s02.field"
+        "ownerFactionId": "han_government",
+        "targetCampId": "granary.guangzong"
       }
     ],
     "forage": {
