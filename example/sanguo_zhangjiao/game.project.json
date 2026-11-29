@@ -2858,6 +2858,11 @@
     "aiSupplyEfficiency": 1,
     "armyBaseUpkeep": 0,
     "autoResupplyFromCamp": true,
+    "campSpoil": {
+      "baseRate": 0.003,
+      "extraRate": 0.004,
+      "threshold": 500
+    },
     "campStorage": {
       "base": 500,
       "max": 2000,
@@ -2869,6 +2874,9 @@
         "level": 2,
         "ownerArmyId": "army.player.escort",
         "ownerFactionId": "player",
+        "sceneId": "S02",
+        "position": { "x": 1030, "y": 275 },
+        "entryPosition": { "x": 678, "y": 668 },
         "stock": {
           "food": 150,
           "herb": 12,
@@ -2881,6 +2889,7 @@
         "level": 1,
         "ownerArmyId": "army.player.escort",
         "ownerFactionId": "player",
+        "sceneId": "S10",
         "stock": {
           "food": 100,
           "herb": 8,
@@ -2943,7 +2952,8 @@
       "requiresFireSource": true
     },
     "regroupWindowDays": 30,
-    "storageSpoilPerDay": 0.003
+    "storageSpoilPerDay": 0.003,
+    "supplyYieldScale": 1
   },
   "shards": {
     "commands": "project/commands.json",

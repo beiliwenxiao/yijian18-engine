@@ -689,6 +689,8 @@ export class SceneArmyOrderFlow {
     ledger.settleDay({ day });
     // 粮田日结（粮道二期 A3）：屯田产出进目标粮仓（逐田幂等 settledDay）
     ledger.settleFields?.({ day });
+    // 军营梯度损耗（通缩阀门④）：基础率平率 + 超阈值追加率，逐仓幂等 spoiledDay
+    ledger.settleCampSpoil?.({ day });
     // 账本 → armyStates 回写（supply/morale/manpower；军团运行态随下一帧入档）
     this.scene.syncFoodLedgerArmies?.();
     this.requestPersist();

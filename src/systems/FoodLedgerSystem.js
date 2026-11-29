@@ -53,6 +53,10 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   raze: Object.freeze({ base: 0.6, night: 0.9, defended: 0.3, defenderWins: 0, recoverRatio: 0.2, requiresFireSource: true }),
   forage: Object.freeze({ yieldRatio: 0.6, moraleCost: 6, renownCost: 3, alertChance: 0.25 }),
   field: Object.freeze({ razeDays: 10 }),
+  /** 全局产出比（通缩阀门②）：乘在所有世界产出源（屯田/抢掠/城池产出）上，单参数调通缩速率 */
+  supplyYieldScale: 1,
+  /** 军营梯度损耗（通缩阀门④）：存量超 threshold 部分按 extraRate 追加损耗，防终局囤积 */
+  campSpoil: Object.freeze({ baseRate: 0.003, threshold: 500, extraRate: 0.004 }),
   unitTypeCategory: Object.freeze({})
 });
 
@@ -82,6 +86,7 @@ function mergeConfig(raw) {
     raze: { ...DEFAULT_LOGISTICS_CONFIG.raze, ...(source.raze || {}) },
     forage: { ...DEFAULT_LOGISTICS_CONFIG.forage, ...(source.forage || {}) },
     field: { ...DEFAULT_LOGISTICS_CONFIG.field, ...(source.field || {}) },
+    campSpoil: { ...DEFAULT_LOGISTICS_CONFIG.campSpoil, ...(source.campSpoil || {}) },
     unitTypeCategory: { ...(source.unitTypeCategory || {}) }
   };
 }
@@ -142,15 +147,17 @@ export class FoodLedgerSystem {
    * @param {Function} [options.rng] - () => [0,1)
    * @param {Function} [options.autoResupply] - (armyId, need) => delivered|Promise
    * @param {Function} [options.resolveFieldOwner] - (fieldId) => factionId|null（粮田归属实时判定，缺省用定义值）
+   * @param {Function} [options.resolveYieldScale] - (day) => number|null（产出比实时修正：世界事件/计策影响产出的接入口；缺省用 config.supplyYieldScale）
    * @param {Function} [options.onEvent]
    */
-  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, onEvent = null } = {}) {
+  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, resolveYieldScale = null, onEvent = null } = {}) {
     this.config = mergeConfig(config);
     this.now = typeof now === 'function' ? now : (() => Date.now());
     this.getDay = typeof getDay === 'function' ? getDay : (() => 1);
     this.rng = typeof rng === 'function' ? rng : (() => Math.random());
     this.autoResupply = typeof autoResupply === 'function' ? autoResupply : null;
     this.resolveFieldOwner = typeof resolveFieldOwner === 'function' ? resolveFieldOwner : null;
+    this.resolveYieldScale = typeof resolveYieldScale === 'function' ? resolveYieldScale : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
     /** @type {Map<string, Object>} armyId → ArmyState（只读写 supply/morale/manpower） */
     this.armies = new Map();
@@ -158,6 +165,8 @@ export class FoodLedgerSystem {
     this.camps = new Map();
     /** @type {Map<string, Object>} fieldId → { fieldId, name, ownerFactionId, dailyYield, targetCampId, burntUntilDay } */
     this.fields = new Map();
+    /** 世界净粮流监控（通缩阀门①）：日结口径的 Σ产出 / Σ日耗 / Σ损坏，随快照落盘 */
+    this.supplyBalance = { day: null, produced: 0, consumed: 0, spoiled: 0 };
     /** @type {Array<Object>} 散兵池 */
     this.scatteredPool = [];
     /** @type {Set<string>} 幂等 operationId */
@@ -222,6 +231,23 @@ export class FoodLedgerSystem {
     return { ok: !starved, starved, code: starved ? 'armyStarved' : null, state: army.supply.state };
   }
 
+  /**
+   * 世界产出比（通缩阀门②）：resolveYieldScale 回调优先（世界事件/计策按 day 修正产出），
+   * 缺省回落 config.supplyYieldScale；结果 clamp 到 [0, 5] 防御异常值。
+   */
+  _yieldScale(day) {
+    let scale = null;
+    if (this.resolveYieldScale) {
+      try {
+        scale = this.resolveYieldScale(day);
+      } catch (error) {
+        scale = null;
+      }
+    }
+    if (!Number.isFinite(Number(scale))) scale = this.config.supplyYieldScale;
+    return clamp(num(scale, 1), 0, 5);
+  }
+
   // ─── 9A：日结 ──────────────────────────────────────────
 
   /**
@@ -233,6 +259,10 @@ export class FoodLedgerSystem {
    */
   settleDay({ armyId = null, day = null } = {}) {
     const currentDay = Math.max(1, Math.floor(day != null ? num(day, this.getDay()) : this.getDay()));
+    // 净粮流监控（通缩阀门①）：跨日重置，逐军团累加日耗与随身粮损耗；产出由 settleFields/forage 累加
+    if (this.supplyBalance.day !== currentDay) {
+      this.supplyBalance = { day: currentDay, produced: 0, consumed: 0, spoiled: 0 };
+    }
     const targets = armyId != null
       ? [this.armies.get(String(armyId))].filter(Boolean)
       : [...this.armies.values()];
@@ -246,6 +276,7 @@ export class FoodLedgerSystem {
       }
       const before = { food: supply.food, morale: army.morale, manpower: army.manpower, state: supply.state };
       const upkeep = computeDailyUpkeep(army.roster, this.config);
+      this.supplyBalance.consumed += upkeep;
       // 自动输送（有通路才生效；失败视为未输送）
       let delivered = 0;
       if (supply.autoResupply && this.autoResupply) {
@@ -259,6 +290,7 @@ export class FoodLedgerSystem {
       // 仓储自然损耗
       const spoil = Math.floor(num(supply.food, 0) * Math.max(0, num(this.config.storageSpoilPerDay, 0)));
       if (spoil > 0) supply.food = Math.max(0, supply.food - spoil);
+      this.supplyBalance.spoiled += spoil;
 
       // 日耗 + 状态
       const food = num(supply.food, 0);
@@ -499,8 +531,9 @@ export class FoodLedgerSystem {
       return { ok: true, idempotent: true, operationId: operationKey, gained: 0 };
     }
     const upkeep = computeDailyUpkeep(army.roster, this.config);
-    const gained = Math.round(upkeep * clamp(num(this.config.forage.yieldRatio, 0.6), 0, 1));
+    const gained = Math.round(upkeep * clamp(num(this.config.forage.yieldRatio, 0.6), 0, 1) * this._yieldScale(day));
     army.supply.food = Math.min(army.supply.cap, num(army.supply.food, 0) + gained);
+    this.supplyBalance.produced += gained;
     if (operationKey) this.appliedOperations.add(operationKey);
     const alerted = clamp(num(this.rng(), 0, 1), 0, 1) < num(this.config.forage.alertChance, 0.25);
     const payload = {
@@ -592,14 +625,18 @@ export class FoodLedgerSystem {
         });
         continue;
       }
-      // 产出进仓：按 campStorage 容量封顶（与 addCampStock 同口径）
+      // 产出进仓：先乘全局产出比（通缩阀门②），再按 campStorage 容量封顶（溢出截断不溢账）
+      const yieldBase = Math.max(0, Math.floor(num(field.dailyYield, 0) * this._yieldScale(currentDay)));
       const total = Object.values(camp.stock).reduce((sum, value) => sum + num(value, 0), 0);
       const capacity = Math.max(0, num(camp.capacity, 0));
-      const yielded = Math.min(Math.max(0, Math.floor(num(field.dailyYield, 0))), Math.max(0, capacity - total));
-      if (yielded > 0) camp.stock.food = num(camp.stock.food, 0) + yielded;
+      const yielded = Math.min(yieldBase, Math.max(0, capacity - total));
+      if (yielded > 0) {
+        camp.stock.food = num(camp.stock.food, 0) + yielded;
+        this.supplyBalance.produced += yielded;
+      }
       const payload = {
         fieldId: field.fieldId, day: currentDay, ownerFactionId: activeOwner,
-        targetCampId: camp.campId, yielded, capacityFull: yielded < Math.floor(num(field.dailyYield, 0))
+        targetCampId: camp.campId, yielded, capacityFull: yielded < yieldBase
       };
       if (yielded > 0) this._emit('army.fieldHarvest', payload);
       results.push(payload);
@@ -607,9 +644,36 @@ export class FoodLedgerSystem {
     return { ok: true, day: currentDay, fields: results };
   }
 
+  /**
+   * 军营/粮仓梯度损耗日结（通缩阀门④，逐仓幂等 spoiledDay）：基础率平率 + 超阈值部分
+   * 追加损耗率——大仓是战略资产也是战略包袱，防终局囤积。日结链在 settleFields 之后调用。
+   */
+  settleCampSpoil({ day = null } = {}) {
+    const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
+    const results = [];
+    for (const camp of this.camps.values()) {
+      const stock = Math.max(0, num(camp.stock?.food, 0));
+      if (stock <= 0) continue;
+      if (camp.spoiledDay != null && Math.floor(num(camp.spoiledDay, 0)) >= currentDay) continue;
+      camp.spoiledDay = currentDay;
+      const cfg = this.config.campSpoil || {};
+      const baseRate = Math.max(0, num(cfg.baseRate, 0.003));
+      const threshold = Math.max(0, num(cfg.threshold, 500));
+      const extraRate = Math.max(0, num(cfg.extraRate, 0.004));
+      const excess = Math.max(0, stock - threshold);
+      const spoiled = Math.floor(stock * baseRate + excess * extraRate);
+      if (spoiled > 0) {
+        camp.stock.food = Math.max(0, stock - spoiled);
+        this.supplyBalance.spoiled += spoiled;
+      }
+      results.push({ campId: camp.campId, day: currentDay, stockBefore: stock, spoiled, stockAfter: camp.stock.food });
+    }
+    return { ok: true, day: currentDay, camps: results };
+  }
+
   // ─── 9B：军营容器（最小集） ─────────────────────────────
 
-  registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null } = {}) {
+  registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null, position = null, sceneId = null, entryPosition = null } = {}) {
     const id = campId != null ? String(campId) : null;
     if (!id) return { ok: false, code: 'campIdRequired' };
     const existing = this.camps.get(id) || {};
@@ -621,13 +685,27 @@ export class FoodLedgerSystem {
     for (const [resource, amount] of Object.entries(stock && typeof stock === 'object' ? stock : {})) {
       mergedStock[resource] = Math.max(0, Math.floor(num(amount, 0)));
     }
+    // 场景坐标与进入点（押运闭环）：position=仓在场景内的落点，sceneId=所属场景（跨场景押运判定），
+    // entryPosition=押运队进入本场景的出现点（场景边缘/城门；缺省直接在仓内出现）
+    const positionX = num(position?.x, NaN);
+    const positionY = num(position?.y, NaN);
+    const entryX = num(entryPosition?.x, NaN);
+    const entryY = num(entryPosition?.y, NaN);
     this.camps.set(id, {
       campId: id,
       level: Math.max(1, Math.floor(num(level, 1))),
       capacity,
       stock: mergedStock,
       ownerArmyId: ownerArmyId != null ? String(ownerArmyId) : (existing.ownerArmyId || null),
-      ownerFactionId: ownerFactionId != null ? String(ownerFactionId) : (existing.ownerFactionId || null)
+      ownerFactionId: ownerFactionId != null ? String(ownerFactionId) : (existing.ownerFactionId || null),
+      position: Number.isFinite(positionX) && Number.isFinite(positionY)
+        ? { x: positionX, y: positionY }
+        : (existing.position || null),
+      sceneId: sceneId != null ? String(sceneId) : (existing.sceneId || null),
+      entryPosition: Number.isFinite(entryX) && Number.isFinite(entryY)
+        ? { x: entryX, y: entryY }
+        : (existing.entryPosition || null),
+      spoiledDay: existing.spoiledDay ?? null
     });
     return { ok: true, camp: clone(this.camps.get(id)) };
   }
@@ -738,6 +816,28 @@ export class FoodLedgerSystem {
     return { ok: true, campId: camp.campId, entries: items };
   }
 
+  /** 仓 → 外部（押运闭环，幂等 operationId）：直接划扣库存，不经过军团随身粮。 */
+  takeFromCamp({ campId = null, entries = null, operationId = null } = {}) {
+    const camp = this.camps.get(String(campId || ''));
+    if (!camp) return { ok: false, code: 'unknownCamp', campId };
+    const items = this._normalizeEntries(entries);
+    if (!items) return { ok: false, code: 'entriesRequired' };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) {
+      return { ok: true, idempotent: true, operationId: operationKey, delivered: { ...items } };
+    }
+    for (const [resource, value] of Object.entries(items)) {
+      if (num(camp.stock[resource], 0) < value) {
+        return { ok: false, code: 'insufficientCampStock', resource, required: value, available: num(camp.stock[resource], 0) };
+      }
+    }
+    for (const [resource, value] of Object.entries(items)) {
+      camp.stock[resource] = num(camp.stock[resource], 0) - value;
+    }
+    if (operationKey) this.appliedOperations.add(operationKey);
+    return { ok: true, campId: camp.campId, delivered: items };
+  }
+
   /**
    * 战争物资核销预演：营地仓优先，食物缺口再走军团随身粮（不写任何状态）。
    * 非食物资源只认营地仓——军团随身粮只记 food，避免凭空增减。
@@ -803,6 +903,7 @@ export class FoodLedgerSystem {
       armies: [...this.armies.values()].map(army => clone(army)),
       camps: [...this.camps.values()].map(camp => clone(camp)),
       fields: [...this.fields.values()].map(field => clone(field)),
+      supplyBalance: { ...this.supplyBalance },
       scatteredPool: clone(this.scatteredPool),
       appliedOperations: [...this.appliedOperations].slice(-500)
     };
@@ -815,18 +916,37 @@ export class FoodLedgerSystem {
     this.fields.clear();
     this.scatteredPool = [];
     this.appliedOperations.clear();
+    const balance = snapshot.supplyBalance && typeof snapshot.supplyBalance === 'object' ? snapshot.supplyBalance : null;
+    this.supplyBalance = {
+      day: balance?.day != null ? Math.floor(num(balance.day, 0)) : null,
+      produced: Math.max(0, num(balance?.produced, 0)),
+      consumed: Math.max(0, num(balance?.consumed, 0)),
+      spoiled: Math.max(0, num(balance?.spoiled, 0))
+    };
     for (const army of Array.isArray(snapshot.armies) ? snapshot.armies : []) {
       if (army?.id != null) this.registerArmy(army);
     }
     for (const camp of Array.isArray(snapshot.camps) ? snapshot.camps : []) {
       if (camp?.campId != null) {
+        const positionX = num(camp.position?.x, NaN);
+        const positionY = num(camp.position?.y, NaN);
+        const entryX = num(camp.entryPosition?.x, NaN);
+        const entryY = num(camp.entryPosition?.y, NaN);
         this.camps.set(String(camp.campId), {
           campId: String(camp.campId),
           level: Math.max(1, Math.floor(num(camp.level, 1))),
           capacity: Math.max(0, num(camp.capacity, this.config.campStorage.base)),
           stock: { ...(camp.stock || {}) },
           ownerArmyId: camp.ownerArmyId != null ? String(camp.ownerArmyId) : null,
-          ownerFactionId: camp.ownerFactionId != null ? String(camp.ownerFactionId) : null
+          ownerFactionId: camp.ownerFactionId != null ? String(camp.ownerFactionId) : null,
+          position: Number.isFinite(positionX) && Number.isFinite(positionY)
+            ? { x: positionX, y: positionY }
+            : null,
+          sceneId: camp.sceneId != null ? String(camp.sceneId) : null,
+          entryPosition: Number.isFinite(entryX) && Number.isFinite(entryY)
+            ? { x: entryX, y: entryY }
+            : null,
+          spoiledDay: camp.spoiledDay != null ? Math.floor(num(camp.spoiledDay, 0)) : null
         });
       }
     }

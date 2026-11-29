@@ -249,12 +249,15 @@ export class CityAdministrationService {
     playerResources = null,
     now = null,
     getDay = null,
+    supplyYieldScale = 1,
     onEvent = null
   } = {}) {
     this.config = mergeConfig(config);
     this.constructionDefinitions = Array.isArray(constructionDefinitions) ? constructionDefinitions : [];
     this.now = typeof now === 'function' ? now : (() => Date.now());
     this.getDay = typeof getDay === 'function' ? getDay : (() => 1);
+    // 全局产出比（通缩阀门②，与 FoodLedgerSystem 同源配置）：只乘 food 产出，coin/木石不受影响
+    this.supplyYieldScale = clamp(Number(supplyYieldScale) || 1, 0, 5);
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
     /** @type {Map<string, Object>} cityId → cityState */
     this.cities = new Map();
@@ -339,11 +342,14 @@ export class CityAdministrationService {
         morale: city.morale,
         recruitable: city.population.recruitable
       };
-      // ① 产出
+      // ① 产出（food 乘全局产出比 supplyYieldScale——通缩阀门②，与军团粮同源收紧）
       const production = computeCityProduction(city, {
         constructionDefinitions: this.constructionDefinitions,
         config: this.config.production
       });
+      if (this.supplyYieldScale !== 1 && num(production.food, 0) > 0) {
+        production.food = Math.max(0, Math.floor(num(production.food, 0) * this.supplyYieldScale));
+      }
       city.production = { ...production };
       for (const [resource, amount] of Object.entries(production)) {
         city.resources[resource] = Math.max(0, num(city.resources[resource], 0) + amount);

@@ -299,6 +299,56 @@ export class ConvoySystem {
   }
 
   /**
+   * 直装货舱（押运闭环，粮道三期）：绕过配给领用单，场景侧已完成仓扣粮后把粮直接装入货舱。
+   * 失败时场景侧负责把粮退回仓（本方法不写仓账）。
+   */
+  loadCargoDirect({ convoyId, itemId, quantity, operationId } = {}) {
+    const id = normalizeId(convoyId);
+    const opId = normalizeId(operationId);
+    const convoy = this.convoys.get(id);
+    if (!convoy) return { ok: false, code: 'unknownConvoy', convoyId: id };
+    if (convoy.status !== 'STAGING' && convoy.status !== 'LOADING') {
+      return { ok: false, code: 'convoyNotLoading', convoyId: id, status: convoy.status };
+    }
+    if (!convoy.cargoInventory) return { ok: false, code: 'cargoUnavailable', convoyId: id };
+    const parsedQuantity = Math.floor(Number(quantity) || 0);
+    if (parsedQuantity <= 0) return { ok: false, code: 'invalidInput', quantity };
+    if (!itemId) return { ok: false, code: 'invalidInput', itemId };
+    const fingerprint = JSON.stringify(['loadDirect', id, String(itemId), parsedQuantity]);
+    const known = this.operations.get(opId);
+    if (known) {
+      return known.fingerprint === fingerprint
+        ? { ...clone(known.result), idempotent: true }
+        : { ok: false, code: 'operationIdConflict', operationId: opId };
+    }
+    const item = this.itemResolver(itemId);
+    if (!item?.id) return { ok: false, code: 'unknownItem', itemId };
+    const entries = [{ item: clone(item), quantity: parsedQuantity }];
+    const preview = this.inventoryTransactions.previewBatchAdd(convoy.cargoInventory, entries);
+    if (preview.remainder > 0) {
+      return { ok: false, code: 'cargoFull', convoyId: id, remainder: preview.remainder };
+    }
+    const committed = this.inventoryTransactions.commit({
+      type: 'batchAdd',
+      inventory: convoy.cargoInventory,
+      entries,
+      allowPartial: false,
+      operationId: `${opId}:cargo`
+    });
+    if (!committed.ok) {
+      this.inventoryTransactions.forgetOperation?.(`${opId}:cargo`);
+      return { ok: false, code: 'cargoCommitFailed', reason: committed.code || null };
+    }
+    const quantities = [{ itemId: String(itemId), quantity: parsedQuantity }];
+    this._mergeCargo(convoy, quantities);
+    convoy.status = 'LOADING';
+    const result = { ok: true, convoyId: id, loaded: clone(quantities), status: 'LOADING' };
+    this._remember(opId, fingerprint, result);
+    this._emit('convoy.loaded', { convoyId: id, orderId: null, items: clone(quantities) });
+    return clone(result);
+  }
+
+  /**
    * 出发：装车完成进入行军。
    */
   dispatch({ convoyId, operationId } = {}) {

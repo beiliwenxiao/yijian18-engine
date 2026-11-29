@@ -950,6 +950,9 @@ export class SceneGameplaySystemAssembler {
         maxOperations: convoyConfig.maxOperations,
         maxConvoys: convoyConfig.maxConvoys
       });
+      // 押运到达检测（粮道三期 D）：MARCHING 押运队距目标仓 48px 内自动卸货入仓
+      this._convoyMarchTargets = new Map();
+      scene.sceneRuntime?.onFramePhase?.(FramePhase.AFTER_SCENE, deltaTime => this._updateConvoyMarch(deltaTime), 'convoyMarch');
     }
 
     // 随行小队（M3 3A）：容量/士气/五档/补位领域系统 + 场景装配流（HUD、1-5 键、姿态转发、入档）
@@ -1217,6 +1220,8 @@ export class SceneGameplaySystemAssembler {
         playerResources: cityOptions.playerResources || null,
         now: cityAdminConfig.now || clockNow,
         getDay: cityAdminConfig.getDay || defaultGetDay,
+        // 全局产出比（通缩阀门②）：与军团粮同源——logistics 块 supplyYieldScale
+        supplyYieldScale: logisticsConfig?.supplyYieldScale ?? logisticsConfig?.config?.supplyYieldScale ?? 1,
         onEvent: cityAdminConfig.onEvent
       });
     }
@@ -1284,7 +1289,8 @@ export class SceneGameplaySystemAssembler {
       cityAdministrationService,
       battleSettlementService,
       battleEntryService,
-      reputationSystem
+      reputationSystem,
+      convoySystem
     });
     if (foodLedgerSystem && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
       this._registerWarLogisticsSnapshot(foodLedgerSystem, {
@@ -2147,7 +2153,8 @@ export class SceneGameplaySystemAssembler {
     cityAdministrationService = null,
     battleSettlementService = null,
     battleEntryService = null,
-    reputationSystem = null
+    reputationSystem = null,
+    convoySystem = null
   } = {}) {
     const scene = this.scene;
     const services = {
@@ -2247,6 +2254,83 @@ export class SceneGameplaySystemAssembler {
       });
       if (result?.ok) sync();
       return result;
+    });
+
+    // 押运闭环（粮道三期 D）：从源仓押运粮草到目标仓——
+    // 仓扣粮 → 载具真实生成 → 装货舱 → 出发 → MovementSystem 推进 → 到达自动入仓。
+    // 出现位置双模式：源仓与目标仓同场景 → 队从源仓出发；跨场景 → 源仓账面扣粮，
+    // 队从目标仓进入点（entryPosition）出现，模拟「从其他场景押粮进来」；
+    // 改配置里的 entryPosition 即可构造任意来向的押运。
+    register('army.escortConvoy', payload => {
+      const missingConvoy = guard(convoySystem, 'convoyUnavailable');
+      if (missingConvoy) return missingConvoy;
+      const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
+      if (missing) return missing;
+      const source = foodLedgerSystem.camps.get(String(payload.sourceCampId || ''));
+      const target = foodLedgerSystem.camps.get(String(payload.targetCampId || ''));
+      if (!source) return { ok: false, code: 'unknownCamp', campId: payload.sourceCampId };
+      if (!target) return { ok: false, code: 'unknownCamp', campId: payload.targetCampId };
+      if (String(source.campId) === String(target.campId)) return { ok: false, code: 'sameCamp' };
+      // 押运终点必须在当前场景（跨场景行军表现留后续批）；源仓任意场景
+      const currentSceneId = scene.currentSceneId || scene.sceneId || null;
+      if (!target.position) return { ok: false, code: 'campPositionUnavailable', campId: target.campId };
+      if (!currentSceneId || target.sceneId !== currentSceneId) {
+        return { ok: false, code: 'targetSceneMismatch', targetSceneId: target.sceneId, currentSceneId };
+      }
+      const sameScene = source.sceneId != null
+        && source.sceneId === target.sceneId
+        && source.position != null;
+      const spawnPosition = sameScene
+        ? { x: source.position.x, y: source.position.y }
+        : (target.entryPosition || target.position);
+      const stockFood = Math.max(0, Math.floor(Number(source.stock?.food) || 0));
+      if (stockFood <= 0) return { ok: false, code: 'campEmpty', campId: source.campId };
+      const template = scene.gameLoader?.getRegistry?.('convoys')?.get?.('convoy.light_cart') || null;
+      const capacity = Math.max(1, Math.floor(Number(template?.cargoCapacity) || 80));
+      const want = Math.min(capacity, stockFood);
+      const opId = payload.operationId
+        || `escort:${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+      // ① 仓扣粮（幂等；跨场景源仓为账面扣粮）
+      const took = foodLedgerSystem.takeFromCamp({
+        campId: source.campId, entries: { food: want }, operationId: `${opId}:take`
+      });
+      if (!took.ok) return took;
+      const delivered = Math.max(0, Math.floor(Number(took.delivered?.food) || 0));
+      if (delivered <= 0) return { ok: false, code: 'campEmpty', campId: source.campId };
+      const rollback = () => foodLedgerSystem.addCampStock({
+        campId: source.campId, entries: { food: delivered }, operationId: `${opId}:rollback`
+      });
+      // ② 装配押运队（载具真实生成：同场景从源仓，跨场景从目标仓进入点）
+      const assembled = convoySystem.assemble({
+        templateId: 'convoy.light_cart',
+        convoyId: `convoy-${opId}`,
+        position: spawnPosition,
+        operationId: `${opId}:assemble`
+      });
+      if (!assembled.ok) { rollback(); return assembled; }
+      const convoyId = String(assembled.convoyId);
+      // ③ 粮入货舱（失败回滚入仓）
+      const loaded = convoySystem.loadCargoDirect({
+        convoyId, itemId: 'resource.food', quantity: delivered, operationId: `${opId}:load`
+      });
+      if (!loaded.ok) { rollback(); return loaded; }
+      // ④ 出发行军
+      const dispatched = convoySystem.dispatch({ convoyId, operationId: `${opId}:dispatch` });
+      if (!dispatched.ok) { rollback(); return dispatched; }
+      // ⑤ 载具沿路径移动（MovementSystem 对所有实体推进 path，现有机制接管）
+      const vehicle = scene.entityStore?.get?.(convoySystem.getConvoy?.(convoyId)?.vehicleEntityId) || null;
+      vehicle?.getComponent?.('movement')?.setPath?.([{ x: target.position.x, y: target.position.y }]);
+      // ⑥ 登记到达检测（march tick 距目标 48px 自动卸货入仓）
+      this._convoyMarchTargets?.set(convoyId, {
+        campId: target.campId,
+        campName: target.campId,
+        position: { x: target.position.x, y: target.position.y }
+      });
+      sync();
+      return {
+        ok: true, convoyId, delivered, mode: sameScene ? 'sameScene' : 'entryPoint',
+        sourceCampId: source.campId, targetCampId: target.campId, status: 'MARCHING'
+      };
     });
     register('army.forage', payload => {
       const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
@@ -2410,6 +2494,46 @@ export class SceneGameplaySystemAssembler {
       if (result?.ok) sync();
       return result;
     });
+  }
+
+  /**
+   * 押运到达检测（粮道三期 D，AFTER_SCENE 每帧）：MARCHING 押运队载具距目标仓
+   * 48px 内 → 自动 unload target:'camp' 入仓；押运终结/载具丢失时清除登记。
+   * @private
+   */
+  _updateConvoyMarch() {
+    const scene = this.scene;
+    const convoySystem = scene.convoySystem;
+    const targets = this._convoyMarchTargets;
+    if (!convoySystem || !targets || targets.size === 0) return;
+    for (const [convoyId, march] of [...targets]) {
+      const convoy = convoySystem.convoys?.get?.(convoyId) || null;
+      if (!convoy || ['DELIVERED', 'LOST', 'DESTROYED'].includes(convoy.status)) {
+        targets.delete(convoyId);
+        continue;
+      }
+      if (convoy.status !== 'MARCHING') continue;
+      const position = scene.entityStore?.get?.(convoy.vehicleEntityId)
+        ?.getComponent?.('transform')?.position || null;
+      if (!position) { targets.delete(convoyId); continue; }
+      const dx = march.position.x - Number(position.x);
+      const dy = march.position.y - Number(position.y);
+      if (Math.hypot(dx, dy) > 48) continue;
+      targets.delete(convoyId);
+      const result = convoySystem.unload({
+        convoyId,
+        target: 'camp',
+        campId: march.campId,
+        operationId: `arrive:${convoyId}`
+      });
+      if (result?.ok) {
+        scene.syncFoodLedgerArmies?.();
+        scene.syncWarLogisticsState?.();
+        scene.floatingTextManager?.addText?.(
+          Number(position.x), Number(position.y) - 28, '押运抵达', '#59d96b'
+        );
+      }
+    }
   }
 
   /**
