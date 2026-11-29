@@ -177,7 +177,7 @@ byId.set(assetId, {
   bounds: { width: WIDTH, height: HEIGHT },
   animations: [],
   targetPhase: 'P1',
-  status: 'procedural',
+  status: 'placeholder',
   revision: 1
 });
 manifest.assets = [...byId.values()];
