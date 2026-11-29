@@ -32,8 +32,9 @@
  *   castTime > 0 时先进 telegraph 圈（windupMs=castTime），到点在锁定落点结算（可跑位躲避）；
  * - 死亡/剧情倒地清 casting 与计时；脱战（无有效目标）重置 lastFiredAt。
  * - 头顶倒计时：每帧把各动作「下次可触发剩余秒数」发布到 entity.attackActionCountdowns
- *   （{type:'basic'|'skill', skillId, name, remaining, total, casting} 数组，仅接敌时发布；
- *    脱战/死亡置 null），供 EntityRenderer2D 在敌对 NPC 血条下绘制普攻/技能冷却条。
+ *   （{type:'basic'|'skill', skillId, name, remaining, total, casting} 数组，仅接敌时发布，
+ *    含就绪行 remaining=0；脱战/死亡置 null），供 EntityRenderer2D 在敌对 NPC 血条上方
+ *   绘制普攻/技能冷却条（就绪=满条，冷却=进度条，前摇=红条）。
  */
 
 import { isHostileTarget } from '../core/FactionRules.js';
@@ -160,7 +161,8 @@ export class EnemySkillDirector {
   /**
    * 头顶倒计时发布：把每个动作「下次可触发剩余秒数」写入实体（EntityRenderer2D 读取）。
    * 条目复用 state.countdownPool（按动作数组位置），数组复用 state.countdowns；
-   * 全部就绪时置 null（不画条）。链式动作源未触发过不显示（尚未获得触发资格）。
+   * 接敌期间恒发布（含已就绪动作 remaining=0，渲染画满条——行数稳定，名字上移量不跳），
+   * 脱战/死亡置 null。链式动作源未触发过不发布（尚未获得触发资格）。
    * @private
    */
   _publishCountdowns(entity, actions, state, now, combat) {
@@ -181,7 +183,7 @@ export class EnemySkillDirector {
   }
 
   /**
-   * 计算单动作剩余时间（秒）填入条目；完全就绪（remaining<=0）返回 false 不画。
+   * 计算单动作剩余时间（秒）填入条目（恒发布：remaining=0 表示就绪，渲染画满条）。
    * 闸门与 _isActionReady 同源：间隔（开场延迟=combatAt 基准）→ 链式延迟（取先到）
    * → 技能 params.cooldown 硬闸 / 普攻 combat.attackCooldown，取剩余最大者为主导闸。
    * @private
@@ -254,7 +256,7 @@ export class EnemySkillDirector {
     entry.remaining = remainingMs / 1000;
     entry.total = Math.max(0.001, totalMs / 1000);
     entry.casting = false;
-    return remainingMs > 0;
+    return true;
   }
 
   /** 脱战/死亡清理：清计时链与进行中的技能前摇（telegraph + casting 状态）。 */

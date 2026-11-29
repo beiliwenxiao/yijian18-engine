@@ -1725,19 +1725,19 @@
         "attackActions": [
           {
             "id": "wolf_king_bite",
-            "intervalSeconds": 6,
+            "intervalSeconds": 4,
             "skillId": "wolf_bite",
             "type": "skill"
           },
           {
             "id": "wolf_king_dash_bite",
-            "intervalSeconds": 12,
+            "intervalSeconds": 8,
             "skillId": "wolf_dash_bite",
             "type": "skill"
           },
           {
             "id": "wolf_king_basic",
-            "intervalSeconds": 3,
+            "intervalSeconds": 2,
             "type": "basic"
           }
         ],

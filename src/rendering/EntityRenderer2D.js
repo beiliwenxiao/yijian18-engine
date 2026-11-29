@@ -16,6 +16,10 @@ import { SkeletonComponent } from '../ecs/components/SkeletonComponent.js';
 import { createPlayerSkeletonStateMapper } from '../animation/PlayerSkeletonStateMapper.js';
 import { SwayFXRenderer } from './fx/SwayFX.js';
 
+/** NPC 头顶攻击倒计时条几何：条高 3px，行距 4px（3 + 1 行间空隙），与血条之间留 1px。 */
+const COUNTDOWN_BAR_HEIGHT = 3;
+const COUNTDOWN_ROW_STEP = 4;
+
 /**
  * 可复用的 Canvas 2D 实体渲染器。
  *
@@ -307,15 +311,18 @@ export class EntityRenderer2D {
 
     this._renderResourceAmount(ctx, entity.getComponent?.('resourceNode'), x, y, height);
     if (!isCorpse) {
-      this._renderName(ctx, entity, npc, x, y, height);
+      // 攻击倒计时布局先算：预留行数决定名字上移量（战斗期间行数稳定，名字不跳动）
+      const countdownLayout = this._getAttackCountdownLayout(entity, stats, npc);
+      this._renderName(ctx, entity, npc, x, y, height,
+        countdownLayout ? countdownLayout.reserve * COUNTDOWN_ROW_STEP + 1 : 0);
       this._renderInteractionPrompt(ctx, npc, x, y);
       // 玩家头顶血条仅战斗状态显示（非战斗隐藏）；敌对/其他实体维持原有显示规则
       const skipPlayerBar = entity.type === 'player'
         && this.isPlayerInCombat(entity) !== true;
       if (!skipPlayerBar) {
         this._renderHealthBar(ctx, entity, stats, npc, x, y, height);
-        // 敌对 NPC 攻击倒计时（普攻间隔/技能冷却/技能前摇），血条正下方
-        this._renderAttackCountdowns(ctx, entity, stats, npc, x, y, height);
+        // 攻击倒计时条叠在血条之上（名字已上移让位）
+        if (countdownLayout) this._drawAttackCountdowns(ctx, countdownLayout, x, y, height);
       }
     }
   }
@@ -769,11 +776,11 @@ export class EntityRenderer2D {
     ctx.restore();
   }
 
-  _renderName(ctx, entity, npc, x, y, height) {
+  _renderName(ctx, entity, npc, x, y, height, upOffset = 0) {
     const name = entity.getComponent?.('name');
     if (!name?.visible || !name.name) return;
 
-    const nameY = y - height + (name.offsetY || -10);
+    const nameY = y - height + (name.offsetY || -10) - upOffset;
     ctx.save();
     const font = `bold ${name.fontSize || 14}px Arial`;
     ctx.font = font;
@@ -845,54 +852,70 @@ export class EntityRenderer2D {
   }
 
   /**
-   * 敌对 NPC 头顶攻击倒计时（血条正下方，逐行向下堆叠）：
-   * - 普攻间隔 = 橙色（与玩家头顶冷却条同色系）；
-   * - 技能冷却 = 蓝色；技能前摇（casting）= 红色；条右端标剩余秒数。
-   * 数据源：EnemySkillDirector 每帧发布的 entity.attackActionCountdowns（仅接敌时存在）；
-   * 无攻击编排的敌对 NPC 回退 combat.attackCooldown/lastAttackTime 的普攻冷却。
+   * 攻击倒计时布局计算（render 主流程先调，行数驱动名字上移；血条显示则倒计时显示）：
+   * - 编排 NPC：EnemySkillDirector 发布的 entity.attackActionCountdowns（接敌期间恒存在，
+   *   含已就绪行 remaining=0）→ 预留行数 = 条目数，战斗期间稳定不跳；
+   * - 无编排回退：combat.attackCooldown 普攻冷却，首次攻击后永久预留 1 行
+   *   （避免每次攻击名字上下弹跳），条仅在冷却中绘制。
+   * 返回 null = 不显示（无血条/玩家/无数据）。reserve=预留行数，drawReady=是否绘制就绪满条。
    */
-  _renderAttackCountdowns(ctx, entity, stats, npc, x, y, height) {
-    if (!stats || stats.maxHp <= 0) return;
-    if (!npc || npc.faction !== 'hostile' || entity.type === 'player') return;
-
-    const barWidth = 40;
-    const barHeight = 3;
-    const rowStep = barHeight + 1;
-    const top = y - height - 4; // 血条（y-height-8 .. y-height-4）正下方起画
+  _getAttackCountdownLayout(entity, stats, npc) {
+    if (!stats || stats.maxHp <= 0) return null;
+    // 与 _renderHealthBar 同一显示规则：npc 组件存在且非敌对才隐藏
+    // （野怪等无 npc 组件的敌对实体 npc=null，血条显示则倒计时也显示）
+    if (npc && npc.faction !== 'hostile') return null;
+    if (entity.type === 'player') return null;
 
     const entries = Array.isArray(entity.attackActionCountdowns) ? entity.attackActionCountdowns : null;
-    let row = 0;
-    if (entries) {
-      for (const entry of entries) {
-        if (!entry || !(entry.remaining > 0)) continue;
-        this._drawCountdownRow(ctx, entry, x, top + row * rowStep, barWidth, barHeight);
-        row += 1;
-      }
-      if (row > 0) return;
+    if (entries && entries.length > 0) {
+      return { entries, reserve: entries.length, drawReady: true };
     }
 
     // 无编排回退：普攻冷却（最后一次攻击后 attackCooldown 内可见）
     const combat = entity.getComponent?.('combat');
-    if (!combat || !(combat.attackCooldown > 0) || !(combat.lastAttackTime > 0)) return;
+    if (!combat || !(combat.attackCooldown > 0) || !(combat.lastAttackTime > 0)) return null;
     const remaining = Math.max(0, (combat.lastAttackTime + combat.attackCooldown - performance.now()) / 1000);
-    if (remaining <= 0) return;
-    this._drawCountdownRow(ctx, { type: 'basic', remaining, total: combat.attackCooldown / 1000, casting: false }, x, top, barWidth, barHeight);
+    return {
+      entries: [{ type: 'basic', remaining, total: combat.attackCooldown / 1000, casting: false }],
+      reserve: 1,
+      drawReady: false
+    };
   }
 
-  /** 单行倒计时条：黑底 + 按进度填充（向就绪方向增长）+ 右端剩余秒数。 */
-  _drawCountdownRow(ctx, entry, x, barY, barWidth, barHeight) {
+  /**
+   * 绘制攻击倒计时条（血条正上方，自下而上堆叠）：
+   * 普攻间隔 = 橙色（与玩家头顶冷却条同色系）；技能冷却 = 蓝色；
+   * 技能前摇（casting）= 红色；冷却中条右端标剩余秒数，就绪行画满条不打秒数。
+   */
+  _drawAttackCountdowns(ctx, layout, x, y, height) {
+    const barWidth = 40;
+    const top = y - height - 9 - COUNTDOWN_BAR_HEIGHT; // 首行底边 = 血条顶（y-height-8）上方 1px
+    let row = 0;
+    for (const entry of layout.entries) {
+      if (!entry) continue;
+      if (!layout.drawReady && !entry.casting && !(entry.remaining > 0)) continue;
+      this._drawCountdownRow(ctx, entry, x, top - row * COUNTDOWN_ROW_STEP, barWidth);
+      row += 1;
+    }
+  }
+
+  /** 单行倒计时条：黑底 + 按进度填充（向就绪方向增长）+ 右端剩余秒数（就绪满条不打秒数）。 */
+  _drawCountdownRow(ctx, entry, x, barY, barWidth) {
     const total = entry.total > 0 ? entry.total : 1;
-    const progress = Math.max(0, Math.min(1, 1 - entry.remaining / total));
+    const ready = !entry.casting && !(entry.remaining > 0);
+    const progress = ready ? 1 : Math.max(0, Math.min(1, 1 - entry.remaining / total));
     ctx.save();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.fillRect(x - barWidth / 2, barY, barWidth, barHeight);
+    ctx.fillRect(x - barWidth / 2, barY, barWidth, COUNTDOWN_BAR_HEIGHT);
     ctx.fillStyle = entry.casting ? '#ff5555' : (entry.type === 'basic' ? '#ffaa00' : '#5599ff');
-    ctx.fillRect(x - barWidth / 2, barY, barWidth * progress, barHeight);
-    ctx.font = '8px Arial';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(`${entry.remaining.toFixed(1)}s`, x + barWidth / 2 + 3, barY + barHeight / 2 + 0.5);
+    ctx.fillRect(x - barWidth / 2, barY, barWidth * progress, COUNTDOWN_BAR_HEIGHT);
+    if (!ready) {
+      ctx.font = '8px Arial';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`${entry.remaining.toFixed(1)}s`, x + barWidth / 2 + 3, barY + COUNTDOWN_BAR_HEIGHT / 2 + 0.5);
+    }
     ctx.restore();
   }
 }
