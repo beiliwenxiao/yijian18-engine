@@ -34,6 +34,9 @@ function makeScene({ woundTier = null, hp = 80, maxHp = 100, speed = 100 } = {})
   const scene = {
     playerEntity: player,
     currentSceneId: 'S02',
+    // 协调器构造期装配军团徽章/面板（2026-11-29 军团战略化），需要 context.ui 容器
+    context: { ui: {} },
+    logicalWidth: 1280,
     floatingTextManager: { add: payload => calls.floating.push(payload) },
     gameLoader: { blackboard: { get: key => (key === 'storyState' ? { s02Wounded: woundTier } : null) } },
     __calls: calls

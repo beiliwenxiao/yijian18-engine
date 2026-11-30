@@ -36,6 +36,7 @@ export class SceneHudUpdater {
     getWorld = GET_OBJECT,
     getContext = GET_OBJECT,
     getPlayer = GET_NULL,
+    getTaskActorId = null,
     getEntities = GET_ENTITIES,
     performanceOptimizer = null
   } = {}) {
@@ -44,6 +45,9 @@ export class SceneHudUpdater {
     this.getWorld = typeof getWorld === 'function' ? getWorld : GET_OBJECT;
     this.getContext = typeof getContext === 'function' ? getContext : GET_OBJECT;
     this.getPlayer = typeof getPlayer === 'function' ? getPlayer : GET_NULL;
+    // 任务投影的 actor 口径：附身剧情会切换 playerEntity，但任务实例归属稳定主角
+    //（context.player.entity）；缺省回退 player.id 保持旧行为。
+    this.getTaskActorId = typeof getTaskActorId === 'function' ? getTaskActorId : null;
     this.getEntities = typeof getEntities === 'function' ? getEntities : GET_ENTITIES;
     this.performanceOptimizer = performanceOptimizer;
     this._enemyPositions = null;
@@ -145,7 +149,7 @@ export class SceneHudUpdater {
   _updateTaskMarkers(minimap, player) {
     const context = this.getContext() || {};
     const services = context.services || {};
-    const projection = services.taskGraph?.getProjection?.(player?.id || null) || [];
+    const projection = services.taskGraph?.getProjection?.(this.getTaskActorId?.() ?? player?.id ?? null) || [];
     // 目标集签名：仅由 mapTargets 的 sceneId:targetId 组成（廉价）。签名不变且未过期时，
     // 直接复用上次解析结果——placements/worldQuery/triggerBindings 的逐帧全量扫描是长帧元凶。
     let signature = '';

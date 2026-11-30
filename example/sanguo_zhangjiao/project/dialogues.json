@@ -48,56 +48,31 @@
     "nodes": {
       "collapse": {
         "nextNode": "report",
-        "speaker": "旁白",
+        "portrait": "player",
+        "speaker": "你",
         "text": "不知过了多久，车轮声与脚步声由远及近——一支推着粮车的黄巾队伍停在了村口。"
       },
-      "ignoreOrder": {
-        "portrait": "zhangjiao",
-        "speaker": "张角",
-        "text": "「各人有各人的命。车别停，先进村支锅。」断墙后的村民犹豫片刻，还是把昏倒的人拖进了破屋。"
-      },
-      "judge": {
-        "choices": [
-          {
-            "id": "save",
-            "nextNode": "saveOrder",
-            "text": "救他：抬进粥棚，喂一口符水"
-          },
-          {
-            "id": "ignore",
-            "nextNode": "ignoreOrder",
-            "text": "不管：由村里人自己处置"
-          }
-        ],
-        "portrait": "zhangjiao",
-        "speaker": "张角",
-        "text": "乱世之人，死生各由天命。这个人如何处置——你替苍天做个主。"
-      },
-      "killOrder": {
-        "portrait": "zhangjiao",
-        "speaker": "张角",
-        "text": "「留下他的药囊。人，就不用留了。」（废弃分支，保留数据不可达）"
-      },
       "report": {
-        "nextNode": "judge",
+        "nextNode": "saveOrder",
         "portrait": "huangjin_scout",
         "speaker": "黄巾斥候",
-        "text": "主公！村口躺着个昏倒的人，浑身是伤，像是翻山逃难来的。救，还是不管？"
+        "text": "主公！村口躺着个昏倒的人，浑身是伤，像是翻山逃难来的。"
       },
       "saveOrder": {
         "portrait": "zhangjiao",
         "speaker": "张角",
-        "text": "「苍天已死，黄天当立——立的就该是让这样的人活下去。把他抬到锅边去，先喂口符水吊住命。」"
+        "text": "「救。苍天已死，黄天当立——立的就该是让这样的人活下去。把他抬到锅边去，先喂口符水吊住命。」"
       },
       "start": {
         "nextNode": "collapse",
-        "speaker": "旁白",
+        "portrait": "player",
+        "speaker": "你",
         "text": "视线一阵阵发黑。你从山道上一头栽倒，最后看见的是荒村断墙后几张探头张望的脸。"
       }
     },
     "runtimeStarted": true,
     "startNode": "start",
-    "title": "荒村抉择"
+    "title": "荒村救援"
   },
   {
     "id": "dialogue.s02.awakening",
@@ -116,11 +91,13 @@
       },
       "wake": {
         "nextNode": "greet",
-        "speaker": "旁白",
+        "portrait": "player",
+        "speaker": "你",
         "text": "灶火的暖意渗进衣衫。你在粥棚边缓缓睁眼，一个披黄巾、执桃木杖的高大身影正俯视着你。"
       },
       "weak": {
-        "speaker": "旁白",
+        "portrait": "player",
+        "speaker": "你",
         "text": "你想开口，喉咙却只发出一声干哑的气音。手脚发软，连站直都费劲。"
       }
     },

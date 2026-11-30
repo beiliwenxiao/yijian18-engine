@@ -4109,11 +4109,11 @@
         "attack": 24,
         "command": 88,
         "defense": 16,
-        "maxHp": 460,
-        "speed": 64,
-        "might": 66,
         "intelligence": 78,
-        "leadership": 98
+        "leadership": 98,
+        "maxHp": 460,
+        "might": 66,
+        "speed": 64
       },
       "tags": []
     },
@@ -4568,6 +4568,7 @@
       "id": "army.s02.column",
       "name": "张角信众队",
       "owner": "player",
+      "defaultStance": "hold",
       "units": [
         {
           "count": 20,

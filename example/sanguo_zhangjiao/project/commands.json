@@ -2186,39 +2186,6 @@
   },
   {
     "commandType": "state.transaction",
-    "id": "story.s02.ignored",
-    "name": "荒村：张角选择不管（村民捡走伤者）",
-    "transaction": {
-      "writes": [
-        {
-          "path": "s02ZhangjiaoChoice",
-          "target": "story",
-          "value": "ignore"
-        },
-        {
-          "path": "s02Ignored",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
-    "id": "story.s02.pickedByVillagers",
-    "name": "荒村：伤者被村民捡回（不管分支）",
-    "transaction": {
-      "writes": [
-        {
-          "path": "s02PickedByVillagers",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
     "id": "story.s02.ritual.learned",
     "name": "荒村：符水仪式交托（撕符/点火/投锅问答）",
     "transaction": {

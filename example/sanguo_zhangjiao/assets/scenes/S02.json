@@ -56,261 +56,6 @@
       "objects": [
         {
           "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-1",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·北小树一",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 168,
-          "type": "image",
-          "visualDescription": "界树·小树；荒村周界植被。",
-          "width": 100,
-          "x": 250,
-          "y": 30
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-2",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·北小树二",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 158,
-          "type": "image",
-          "visualDescription": "界树·小树；荒村周界植被。",
-          "width": 100,
-          "x": 600,
-          "y": 20
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-3",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·北小树三",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 178,
-          "type": "image",
-          "visualDescription": "界树·小树；荒村周界植被。",
-          "width": 100,
-          "x": 950,
-          "y": 40
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-4",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·西小树一",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 268,
-          "type": "image",
-          "visualDescription": "界树·小树；荒村周界植被。",
-          "width": 100,
-          "x": 10,
-          "y": 130
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-5",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·西小树二",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 608,
-          "type": "image",
-          "visualDescription": "界树·小树；荒村周界植被，西侧留出山道路口。",
-          "width": 100,
-          "x": 28.41763963972749,
-          "y": 470
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-6",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·南小树一",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 758,
-          "type": "image",
-          "visualDescription": "界树·小树；荒村周界植被。",
-          "width": 100,
-          "x": 120,
-          "y": 620
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-7",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·村口左小树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 778,
-          "type": "image",
-          "visualDescription": "界树·村口左小树；南村口分列。",
-          "width": 100,
-          "x": 450,
-          "y": 640
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-8",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·村口右小树",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 783,
-          "type": "image",
-          "visualDescription": "界树·村口右小树；南村口分列。",
-          "width": 100,
-          "x": 740,
-          "y": 645
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-9",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·南小树二",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 768,
-          "type": "image",
-          "visualDescription": "界树·小树；荒村周界植被。",
-          "width": 100,
-          "x": 880,
-          "y": 630
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-10",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·东小树一",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 418,
-          "type": "image",
-          "visualDescription": "界树·东小树；东侧缺口上缘。",
-          "width": 100,
-          "x": 1210,
-          "y": 280
-        },
-        {
-          "depthSort": true,
-          "height": 138,
-          "id": "S02-tree-small-11",
-          "imageId": "s02.prop.smallTree",
-          "name": "界树·东小树二",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 568,
-          "type": "image",
-          "visualDescription": "界树·东小树；东侧缺口下缘，缺口通往 S09。",
-          "width": 100,
-          "x": 1215,
-          "y": 430
-        },
-        {
-          "depthSort": true,
-          "height": 142,
-          "id": "S02-lamp-1",
-          "imageId": "s02.prop.grassLamp",
-          "name": "草地灯·北一",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 202,
-          "type": "image",
-          "visualDescription": "草地灯；荒村周界照明。",
-          "width": 40,
-          "x": 330,
-          "y": 60
-        },
-        {
-          "depthSort": true,
-          "height": 142,
-          "id": "S02-lamp-2",
-          "imageId": "s02.prop.grassLamp",
-          "name": "草地灯·北二",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 212,
-          "type": "image",
-          "visualDescription": "草地灯；荒村周界照明。",
-          "width": 40,
-          "x": 860,
-          "y": 70
-        },
-        {
-          "depthSort": true,
-          "height": 142,
-          "id": "S02-lamp-3",
-          "imageId": "s02.prop.grassLamp",
-          "name": "草地灯·西",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 442,
-          "type": "image",
-          "visualDescription": "草地灯；荒村周界照明。",
-          "width": 40,
-          "x": 160,
-          "y": 300
-        },
-        {
-          "depthSort": true,
-          "height": 142,
-          "id": "S02-lamp-4",
-          "imageId": "s02.prop.grassLamp",
-          "name": "草地灯·东",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 382,
-          "type": "image",
-          "visualDescription": "草地灯；荒村周界照明。",
-          "width": 40,
-          "x": 1130,
-          "y": 240
-        },
-        {
-          "depthSort": true,
-          "height": 142,
-          "id": "S02-lamp-5",
-          "imageId": "s02.prop.grassLamp",
-          "name": "草地灯·南一",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 702,
-          "type": "image",
-          "visualDescription": "草地灯；荒村周界照明。",
-          "width": 40,
-          "x": 170,
-          "y": 560
-        },
-        {
-          "depthSort": true,
-          "height": 142,
-          "id": "S02-lamp-6",
-          "imageId": "s02.prop.grassLamp",
-          "name": "草地灯·南二",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 682,
-          "type": "image",
-          "visualDescription": "草地灯；荒村周界照明。",
-          "width": 40,
-          "x": 1050,
-          "y": 540
-        },
-        {
-          "depthSort": true,
           "height": 130,
           "id": "S02-cart-broken",
           "imageId": "s09.environment.brokenSupplyCart",
@@ -346,8 +91,8 @@
           "regionId": "S02-s09-exit",
           "type": "region",
           "width": 120,
-          "x": 1150,
-          "y": 300
+          "x": 1162.9406369645346,
+          "y": 290.01742236087915
         },
         {
           "height": 210,
@@ -645,6 +390,9 @@
           "y": 375.62462462462463
         },
         {
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-buildings",
           "id": "S02-building-smithy",
           "kind": "building",
@@ -657,12 +405,12 @@
           },
           "type": "ref",
           "x": 691,
-          "y": 275,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 275
         },
         {
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-buildings",
           "id": "S02-building-workshop",
           "kind": "building",
@@ -675,12 +423,13 @@
           },
           "type": "ref",
           "x": 471,
-          "y": 284,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 284
         },
         {
+          "editor": {
+            "taskRole": "ambient",
+            "visible": true
+          },
           "group": "S02-camp-buildings",
           "id": "S02-building-recruit-post",
           "kind": "building",
@@ -693,12 +442,12 @@
           },
           "type": "ref",
           "x": 871,
-          "y": 275,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 275
         },
         {
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-buildings",
           "id": "S02-building-granary",
           "kind": "building",
@@ -711,12 +460,12 @@
           },
           "type": "ref",
           "x": 1030,
-          "y": 275,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 275
         },
         {
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-buildings",
           "id": "S02-building-barracks",
           "kind": "building",
@@ -729,12 +478,12 @@
           },
           "type": "ref",
           "x": 891,
-          "y": 525,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 525
         },
         {
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-staff",
           "id": "S02-npc-recruit-officer",
           "kind": "npc",
@@ -752,12 +501,12 @@
           ],
           "type": "ref",
           "x": 811,
-          "y": 353,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 353
         },
         {
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-staff",
           "id": "S02-npc-muster-officer",
           "kind": "npc",
@@ -775,10 +524,7 @@
           ],
           "type": "ref",
           "x": 891,
-          "y": 611,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 611
         },
         {
           "collision": {
@@ -803,6 +549,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-north-1",
@@ -816,10 +565,7 @@
           },
           "type": "ref",
           "x": 385,
-          "y": 150,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 150
         },
         {
           "collision": {
@@ -844,6 +590,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-north-2",
@@ -857,10 +606,7 @@
           },
           "type": "ref",
           "x": 491,
-          "y": 150,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 150
         },
         {
           "collision": {
@@ -885,6 +631,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-north-3",
@@ -898,10 +647,7 @@
           },
           "type": "ref",
           "x": 598,
-          "y": 150,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 150
         },
         {
           "collision": {
@@ -926,6 +672,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-north-4",
@@ -939,10 +688,7 @@
           },
           "type": "ref",
           "x": 704,
-          "y": 150,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 150
         },
         {
           "collision": {
@@ -967,6 +713,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-north-5",
@@ -980,10 +729,7 @@
           },
           "type": "ref",
           "x": 811,
-          "y": 150,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 150
         },
         {
           "collision": {
@@ -1008,6 +754,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-south-1",
@@ -1021,10 +770,7 @@
           },
           "type": "ref",
           "x": 355.62462462462463,
-          "y": 612.4684684684685,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 612.4684684684685
         },
         {
           "collision": {
@@ -1049,6 +795,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-south-2",
@@ -1062,10 +811,7 @@
           },
           "type": "ref",
           "x": 444,
-          "y": 624,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 624
         },
         {
           "collision": {
@@ -1090,6 +836,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-south-3",
@@ -1103,10 +852,7 @@
           },
           "type": "ref",
           "x": 526.968968968969,
-          "y": 624,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 624
         },
         {
           "collision": {
@@ -1131,6 +877,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-south-4",
@@ -1144,10 +893,7 @@
           },
           "type": "ref",
           "x": 851,
-          "y": 624,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 624
         },
         {
           "collision": {
@@ -1172,6 +918,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-south-5",
@@ -1185,10 +934,7 @@
           },
           "type": "ref",
           "x": 942,
-          "y": 624,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 624
         },
         {
           "collision": {
@@ -1213,6 +959,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-west-1",
@@ -1226,10 +975,7 @@
           },
           "type": "ref",
           "x": 302,
-          "y": 318,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 318
         },
         {
           "collision": {
@@ -1254,6 +1000,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-west-2",
@@ -1267,10 +1016,7 @@
           },
           "type": "ref",
           "x": 287.9059059059059,
-          "y": 401.43743743743744,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 401.43743743743744
         },
         {
           "collision": {
@@ -1295,6 +1041,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-east-1",
@@ -1307,11 +1056,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 1130,
-          "y": 318,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "x": 1132.7539827623432,
+          "y": 321.37485951482057
         },
         {
           "collision": {
@@ -1337,6 +1083,9 @@
             ],
             "shapeType": "polygon"
           },
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-buildings",
           "id": "S02-wall-east-2",
           "kind": "building",
@@ -1348,11 +1097,8 @@
             "path": "s02RevoltConfirmed"
           },
           "type": "ref",
-          "x": 1130,
-          "y": 404,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "x": 1133.0957366991224,
+          "y": 403.62909226849627
         },
         {
           "collision": {
@@ -1470,6 +1216,9 @@
             ],
             "shapeType": "polygon"
           },
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-buildings",
           "id": "S02-camp-gate",
           "kind": "building",
@@ -1482,10 +1231,7 @@
           },
           "type": "ref",
           "x": 678,
-          "y": 625,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 625
         },
         {
           "group": "S02-camp-decor",
@@ -1662,6 +1408,9 @@
         },
         {
           "count": 100,
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-revolt-county",
           "id": "S02-revolt-county",
           "kind": "enemy",
@@ -1680,12 +1429,12 @@
           ],
           "type": "ref",
           "x": 1240,
-          "y": 300,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 300
         },
         {
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-revolt-leader",
           "id": "S02-revolt-captain",
           "kind": "enemy",
@@ -1704,10 +1453,7 @@
           ],
           "type": "ref",
           "x": 1258,
-          "y": 296,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 296
         },
         {
           "count": 100,
@@ -1868,6 +1614,10 @@
             ],
             "shapeType": "polygon"
           },
+          "editor": {
+            "taskRole": "ambient",
+            "visible": true
+          },
           "group": "S02-camp-buildings",
           "id": "S02-wall-north-6",
           "kind": "building",
@@ -1880,10 +1630,7 @@
           },
           "type": "ref",
           "x": 917,
-          "y": 150,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 150
         },
         {
           "collision": {
@@ -1908,6 +1655,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-north-7",
@@ -1921,10 +1671,7 @@
           },
           "type": "ref",
           "x": 1024,
-          "y": 150,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 150
         },
         {
           "collision": {
@@ -1949,6 +1696,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-south-6",
@@ -1962,10 +1712,7 @@
           },
           "type": "ref",
           "x": 1033,
-          "y": 624,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 624
         },
         {
           "collision": {
@@ -1990,6 +1737,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-south-7",
@@ -2003,10 +1753,7 @@
           },
           "type": "ref",
           "x": 1124,
-          "y": 624,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 624
         },
         {
           "collision": {
@@ -2031,6 +1778,9 @@
               ]
             ],
             "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
           },
           "group": "S02-camp-buildings",
           "id": "S02-wall-west-3",
@@ -2044,10 +1794,7 @@
           },
           "type": "ref",
           "x": 289.1871871871872,
-          "y": 494.84384384384384,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 494.84384384384384
         },
         {
           "collision": {
@@ -2073,6 +1820,9 @@
             ],
             "shapeType": "polygon"
           },
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-buildings",
           "id": "S02-wall-east-3",
           "kind": "building",
@@ -2085,10 +1835,7 @@
           },
           "type": "ref",
           "x": 1130,
-          "y": 491,
-          "editor": {
-            "taskRole": "ambient"
-          }
+          "y": 491
         }
       ],
       "visible": true
@@ -2111,8 +1858,8 @@
           "triggerId": "trg_task.s02.summons_event_travelInteract",
           "type": "trigger",
           "width": 120,
-          "x": 1150,
-          "y": 300
+          "x": 1282.074565558759,
+          "y": 310.73680823367437
         },
         {
           "activeWhen": {

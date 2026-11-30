@@ -390,7 +390,7 @@
       }
     },
     "category": "main",
-    "description": "黄巾军队路过荒村。你在山道旁昏倒，张角发现了你——乱世之中，他做了一个抉择。",
+    "description": "黄巾军队路过荒村。你在山道旁昏倒，张角得到斥候汇报后下令将你救起。",
     "id": "task.s02.verdict",
     "scenes": [
       "S02"
@@ -482,60 +482,34 @@
         "type": "event"
       },
       {
-        "dialogueId": "dialogue.s02.prologue",
-        "id": "zhangjiaoChoice",
-        "options": [
-          {
-            "choice": "save",
-            "steps": [
-              {
-                "action": "state.transaction",
-                "id": "verdict-save",
-                "params": {
-                  "definitionId": "story.s02.judgement.save"
-                },
-                "title": "提交事实",
-                "type": "action"
-              },
-              {
-                "action": "state.transaction",
-                "id": "verdict-rescued",
-                "params": {
-                  "definitionId": "story.s02.rescued.byZhangjiao"
-                },
-                "title": "提交事实",
-                "type": "action"
-              }
-            ],
-            "title": "救他"
+        "eventMatcher": {
+          "payload": {
+            "id": "dialogue.s02.prologue"
           },
-          {
-            "choice": "ignore",
-            "steps": [
-              {
-                "action": "state.transaction",
-                "id": "verdict-ignore",
-                "params": {
-                  "definitionId": "story.s02.ignored"
-                },
-                "title": "提交事实",
-                "type": "action"
-              },
-              {
-                "action": "state.transaction",
-                "id": "verdict-picked",
-                "params": {
-                  "definitionId": "story.s02.pickedByVillagers"
-                },
-                "title": "提交事实",
-                "type": "action"
-              }
-            ],
-            "title": "不管"
-          }
-        ],
-        "title": "张角的抉择：救 / 不管",
-        "type": "choice"
+          "type": "dialogueEnd"
+        },
+        "id": "zhangjiaoVerdict",
+        "objectiveType": "custom.event",
+        "title": "张角下令救人",
+        "type": "objective"
+      },
+      {
+        "action": "state.transaction",
+        "id": "verdict-save",
+        "params": {
+          "definitionId": "story.s02.judgement.save"
+        },
+        "title": "提交事实",
+        "type": "action"
+      },
+      {
+        "action": "state.transaction",
+        "id": "verdict-rescued",
+        "params": {
+          "definitionId": "story.s02.rescued.byZhangjiao"
+        },
+        "title": "提交事实",
+        "type": "action"
       },
       {
         "await": true,
@@ -557,7 +531,7 @@
         "type": "objective"
       }
     ],
-    "title": "荒村抉择"
+    "title": "荒村救援"
   },
   {
     "accept": {

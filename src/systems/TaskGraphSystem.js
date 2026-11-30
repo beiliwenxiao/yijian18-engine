@@ -542,6 +542,102 @@ export class TaskGraphSystem {
     this.instances = new Map(snapshot.instances.map(instance => [instance.instanceId, clone(instance)]));
     return { ok: true, errors: [] };
   }
+
+  /**
+   * 定义漂移迁移（读档容错，纯函数不改 this.instances）：任务定义演进（节点重命名/
+   * 结构收敛）后，把旧档实例的 nodeStates 对账到当前定义——
+   * ① 语义合并（mergedNodesByDefinition[definitionId].mergedNodes：newNodeId = [旧节点…]，
+   *    任一旧节点 succeeded → 新节点整体继承 succeeded）；
+   * ② 剔除当前定义已不存在的节点状态；
+   * ③ 补齐新增节点（locked 起步，交由 _stabilize 按图不变式重推解锁/激活/完成）。
+   * 幂等：节点集合已与定义对齐且无合并命中时原样返回同一对象。
+   * definition 缺失的实例原样保留（validate 仍按未知定义拒绝）。
+   * @param {Object} snapshot - taskGraph 快照 { schemaVersion, nextInstanceSequence, instances }
+   * @param {Object|null} [mergedNodesByDefinition] - 项目级节点合并映射
+   * @returns {Object} 迁移后的快照（无变化时返回入参本身）
+   */
+  migrateSnapshot(snapshot, mergedNodesByDefinition = null) {
+    if (!snapshot || !Array.isArray(snapshot.instances)) return snapshot;
+    let anyChanged = false;
+    const instances = snapshot.instances.map(instance => {
+      const definition = instance?.definitionId ? this.definitions.get(instance.definitionId) : null;
+      if (!definition) return instance;
+      const merged = this._migrateInstanceNodes(instance, definition, mergedNodesByDefinition?.[instance.definitionId] || null);
+      if (!merged.changed) return instance;
+      anyChanged = true;
+      return merged.instance;
+    });
+    return anyChanged ? { ...snapshot, instances } : snapshot;
+  }
+
+  /** 单实例节点对账：语义合并 → 丢弃失效节点 → 补齐新增节点 → 重推图不变式。 */
+  _migrateInstanceNodes(instance, definition, mergeConfig = null) {
+    const nodeStates = instance.nodeStates || {};
+    const migrated = {};
+    let changed = false;
+    // ① 语义合并：多个旧节点收敛到同一新节点时，任一 succeeded 即继承（先命中者赢）
+    const mergedNodes = (mergeConfig && typeof mergeConfig === 'object') ? mergeConfig.mergedNodes : null;
+    if (mergedNodes && typeof mergedNodes === 'object') {
+      for (const [targetId, sourceIds] of Object.entries(mergedNodes)) {
+        if (!definition.nodes.has(targetId) || migrated[targetId]) continue;
+        for (const sourceId of Array.isArray(sourceIds) ? sourceIds : []) {
+          const source = nodeStates[sourceId];
+          if (source?.status !== 'succeeded') continue;
+          migrated[targetId] = {
+            status: 'succeeded',
+            eventIds: [...(Array.isArray(source.eventIds) ? source.eventIds : [])],
+            selectedBranchId: source.selectedBranchId ?? null,
+            progress: 0
+          };
+          changed = true;
+          break;
+        }
+      }
+    }
+    // ② 结构对账：保留仍在定义中的节点，丢弃已删除节点
+    for (const [nodeId, state] of Object.entries(nodeStates)) {
+      if (!definition.nodes.has(nodeId)) { changed = true; continue; }
+      if (!migrated[nodeId]) migrated[nodeId] = state;
+    }
+    // ③ 补齐新增节点：locked 起步
+    for (const nodeId of definition.nodes.keys()) {
+      if (migrated[nodeId]) continue;
+      migrated[nodeId] = { status: 'locked', eventIds: [], selectedBranchId: null, progress: 0 };
+      changed = true;
+    }
+    // ③.1 新增 locked 节点按前驱解锁（entry 或任一前驱 succeeded → available）：
+    // 与 _advance 的解锁语义逐条对应（沿 node.next 建前驱索引；branch 选择性解锁走
+    // selectedBranchId，不占 next）。_stabilize 只传播 available 节点，不会解锁 locked，
+    // 故必须先行解锁再归一化。
+    const predecessors = new Map();
+    for (const [nodeId, node] of definition.nodes) {
+      for (const nextId of node.next || []) {
+        if (!predecessors.has(nextId)) predecessors.set(nextId, []);
+        predecessors.get(nextId).push(nodeId);
+      }
+    }
+    const entryNodeId = definition.entryNodeId;
+    let unlockChanged = true;
+    let unlockGuard = definition.nodes.size + 2;
+    while (unlockChanged && unlockGuard-- > 0) {
+      unlockChanged = false;
+      for (const [nodeId, node] of definition.nodes) {
+        const state = migrated[nodeId];
+        if (state.status !== 'locked') continue;
+        const predecessorsOfNode = predecessors.get(nodeId) || [];
+        const unlocked = nodeId === entryNodeId
+          || predecessorsOfNode.some(predecessorId => migrated[predecessorId]?.status === 'succeeded');
+        if (unlocked) {
+          state.status = 'available';
+          unlockChanged = true;
+        }
+      }
+    }
+    if (!changed) return { changed: false, instance };
+    const next = { ...instance, nodeStates: migrated };
+    if (next.status === 'active') this._stabilize(next, definition);
+    return { changed: true, instance: next };
+  }
 }
 
 export default TaskGraphSystem;

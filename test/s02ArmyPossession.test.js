@@ -201,6 +201,87 @@ describe('S02ArmyRescueCoordinator - M3 possession 附身/解除', () => {
     coordinator.possessCommander();
     assert.equal(created, 1);
   });
+
+  it('卧养半坐：资产缺 sit 剪辑时保持躺卧（female-hero 整帧回退站立回归）', () => {
+    // female-hero 整帧资产桩：clips 只有 bare stretcher，无 bare sit、无 clipFrames
+    protagonist._components.skeleton = { skeletonAsset: { clips: new Map([['stretcher', {}]]), meta: {} } };
+    const played = [];
+    protagonist._components.sprite.playAnimation = name => played.push(name);
+    scene.dialogueSystem = { isDialogueActive: () => true };
+    coordinator.possessCommander();
+    coordinator._tickProtagonistHalfSit();
+    coordinator._tickProtagonistHalfSit();
+    assert.ok(played.includes('stretcher'), '附身时主角应保持 stretcher 躺卧');
+    assert.ok(!played.includes('sit'), '缺 sit 剪辑不得播 sit（playClip 会回退 idle 站立）');
+    assert.equal(coordinator._protagonistHalfSat, false);
+  });
+
+  it('卧养半坐：资产有 sit 剪辑时对话激活即半坐一次（playAnimation 打断 hold + _posture 钉坐姿）', () => {
+    protagonist._components.skeleton = {
+      skeletonAsset: { clips: new Map([['stretcher', {}], ['sit', {}]]), meta: {} }
+    };
+    const played = [];
+    protagonist._components.sprite.playAnimation = name => played.push(name);
+    scene.dialogueSystem = { isDialogueActive: () => true };
+    coordinator.possessCommander();
+    coordinator._tickProtagonistHalfSit();
+    assert.equal(coordinator._protagonistHalfSat, true);
+    assert.equal(played.filter(name => name === 'sit').length, 1);
+    assert.equal(protagonist._posture, 'sit', '半坐必须置 _posture 硬状态（非循环 sit 剪辑 hold 过期会回 idle）');
+    coordinator._tickProtagonistHalfSit();
+    assert.equal(played.filter(name => name === 'sit').length, 1, '半坐只执行一次');
+    assert.equal(protagonist._posture, 'sit');
+  });
+
+  it('苏醒/解除附身：清 _posture 硬状态，半坐不残留钉坐姿', () => {
+    protagonist._components.skeleton = {
+      skeletonAsset: { clips: new Map([['stretcher', {}], ['sit', {}]]), meta: {} }
+    };
+    scene.dialogueSystem = { isDialogueActive: () => true };
+    coordinator.possessCommander();
+    coordinator._tickProtagonistHalfSit();
+    assert.equal(protagonist._posture, 'sit');
+    // 解除附身：主角姿态硬状态清空，苏醒播放回归站立链
+    coordinator.releaseCommander();
+    assert.equal(protagonist._posture, '');
+    assert.equal(protagonist._postureStandFrom, '');
+    assert.equal(coordinator._protagonistLying, false);
+  });
+
+  it('躺卧看护：外部误播 idle 拉回 stretcher，一次性演出不打断', () => {
+    protagonist._components.skeleton = { skeletonAsset: { clips: new Map([['stretcher', {}]]), meta: {} } };
+    const played = [];
+    protagonist._components.sprite.playAnimation = name => {
+      played.push(name);
+      protagonist._components.sprite.currentAnimation = name;
+    };
+    protagonist._components.sprite.currentAnimation = 'stretcher';
+    scene.dialogueSystem = { isDialogueActive: () => false };
+    coordinator.possessCommander();
+    // 外部系统误播 idle（读档对账/苏醒误触发等）→ 看护拉回躺卧
+    protagonist._components.sprite.currentAnimation = 'idle';
+    coordinator._assertProtagonistLyingPose();
+    assert.equal(played.at(-1), 'stretcher');
+    // 一次性演出剪辑（attack）不被看护打断
+    played.length = 0;
+    protagonist._components.sprite.currentAnimation = 'attack';
+    coordinator._assertProtagonistLyingPose();
+    assert.equal(played.length, 0);
+  });
+
+  it('躺卧看护：半坐硬状态被外部清掉时补回 _posture', () => {
+    protagonist._components.skeleton = {
+      skeletonAsset: { clips: new Map([['stretcher', {}], ['sit', {}]]), meta: {} }
+    };
+    protagonist._components.sprite.currentAnimation = 'sit';
+    scene.dialogueSystem = { isDialogueActive: () => true };
+    coordinator.possessCommander();
+    coordinator._tickProtagonistHalfSit();
+    // 读档对账等未知路径清掉硬状态 → 看护补回（映射器随后按 posture 对账拉回坐姿剪辑）
+    protagonist._posture = '';
+    coordinator._assertProtagonistLyingPose();
+    assert.equal(protagonist._posture, 'sit');
+  });
 });
 
 describe('S02ArmyRescueCoordinator - M3 兵败溃退', () => {

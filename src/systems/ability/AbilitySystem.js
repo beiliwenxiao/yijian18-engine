@@ -81,6 +81,9 @@ export class AbilitySystem {
    */
   isUnlocked(caster, skillId) {
     if (!this.requireUnlock) return true;
+    // 实体自带技能（availableSkillIds，如张角附身体的固定标志技能）视为固有已解锁：
+    // 进度树 SKILL_UNLOCK 只覆盖主角的习得链，附身实体不在进度树上
+    if (Array.isArray(caster?.availableSkillIds) && caster.availableSkillIds.includes(skillId)) return true;
     if (!this.effectResolver) return true;
     return this.effectResolver.getUnlockedSkills(this._entityId(caster)).includes(skillId);
   }
@@ -432,8 +435,11 @@ export class AbilitySystem {
     if (!this.skillRegistry) return [];
     if (!this.requireUnlock || !this.effectResolver) return this.skillRegistry.getAll();
 
+    // 实体自带技能与进度树解锁并集（口径与 isUnlocked 一致）
+    const intrinsic = Array.isArray(caster?.availableSkillIds) ? caster.availableSkillIds : [];
     const unlocked = this.effectResolver.getUnlockedSkills(this._entityId(caster));
-    return unlocked
+    const merged = new Set([...intrinsic, ...unlocked]);
+    return [...merged]
       .map(id => this.skillRegistry.get(id))
       .filter(def => def !== null);
   }

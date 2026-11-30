@@ -440,8 +440,8 @@ export class S01S02Coordinator {
   /**
    * S02 读档/回滚后的剧情碎片重放（v3）：附身与围剿恢复由 sceneEnter 触发器
    * （trg_s02_story_possess_restore / trg_s02_raid_restore 等）按剧情事实处理，
-   * 此处只补放三类残留——开场裁决对话、20 信众随军入列、倒地状态清理。
-   * - 未裁决 → 重放开场对话（对话选项触发 救/不管 分叉事务）
+   * 此处只补放三类残留——开场救援对话、20 信众随军入列、倒地状态清理。
+   * - 未裁决 → 重放开场对话（对话结束触发器提交救人事实，无玩家选择）
    * - 已裁决且未起事 → 补放 20 信众（army-column 生成 + 入村行军）
    * - 倒地残留（v2 担架救援已废弃）→ 解除倒地，避免操作硬锁
    */
@@ -455,7 +455,7 @@ export class S01S02Coordinator {
     if (!choice) {
       if (scene.dialogueSystem?.isDialogueActive?.() !== true) {
         const started = scene.dialogueSystem?.startDialogue?.('dialogue.s02.prologue', { sceneId: 'S02' }) === true;
-        if (started) Logger.log('[S01S02Coordinator] S02 读档重放开场对话（裁决选择）');
+        if (started) Logger.log('[S01S02Coordinator] S02 读档重放开场对话（张角救人）');
         return started;
       }
       return false;

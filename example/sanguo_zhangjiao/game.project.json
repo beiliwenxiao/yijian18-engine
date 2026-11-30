@@ -2871,12 +2871,18 @@
     "camps": [
       {
         "campId": "camp.s02.field",
+        "entryPosition": {
+          "x": 678,
+          "y": 668
+        },
         "level": 2,
         "ownerArmyId": "army.player.escort",
         "ownerFactionId": "player",
+        "position": {
+          "x": 891,
+          "y": 525
+        },
         "sceneId": "S02",
-        "position": { "x": 891, "y": 525 },
-        "entryPosition": { "x": 678, "y": 668 },
         "stock": {
           "food": 150,
           "herb": 12,
@@ -2898,11 +2904,17 @@
       },
       {
         "campId": "granary.guangzong",
+        "entryPosition": {
+          "x": 125,
+          "y": 625
+        },
         "level": 7,
         "ownerFactionId": "han_government",
+        "position": {
+          "x": 600,
+          "y": 380
+        },
         "sceneId": "S09",
-        "position": { "x": 600, "y": 380 },
-        "entryPosition": { "x": 125, "y": 625 },
         "stock": {
           "food": 1200
         }

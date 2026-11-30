@@ -294,7 +294,10 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
     this.context.services.taskGraph = this.sceneRuntime.taskGraphSystem;
     this.taskGraphProjectionView = new TaskGraphProjectionView({
       getTaskGraph: () => this.context.services.taskGraph,
-      getActorId: () => this.playerEntity?.id || null
+      // 与任务归属同口径（_questActorId = context.player.entity 稳定主角引用）：
+      // 附身剧情切换 playerEntity（张角）后，任务追踪 HUD 仍按主角 actor 投影，
+      // 否则 instance.actorId 过滤失配 → 投影为空 → 左上任务框消失（S02 附身期）。
+      getActorId: () => this._questActorId?.() ?? this.playerEntity?.id ?? null
     });
     this.taskGraphProjectionView.setCounterLineProvider(() => this._ritualCounterLine());
     this.context.ui.taskGraph = this.taskGraphProjectionView;
@@ -431,6 +434,8 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
         }),
         getContext: () => this.context,
         getPlayer: () => this.playerEntity,
+        // 任务点信标与任务追踪同口径：按稳定主角 actor 投影（附身切换 playerEntity 不丢标记）
+        getTaskActorId: () => this._questActorId?.() ?? this.playerEntity?.id ?? null,
         getEntities: () => this.entities,
         performanceOptimizer: this.performanceOptimizer
       });

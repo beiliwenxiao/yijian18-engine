@@ -712,7 +712,7 @@ describe('ArmyCommandSystem 战前预设（M5-3 per 军默认战术姿态）', (
     expect(commandC.post).toBeNull();
   });
 
-  it('预设应用跳过搬运单位；战斗结束 resetSquadsToEscort 回跟随', () => {
+  it('预设应用跳过搬运单位；战斗结束 resetSquadsToEscort 按各军预设档位归队', () => {
     const unitA = makeUnit('u1', { x: 0, y: 0, armyId: 'army.a' });
     const unitB = makeUnit('u2', { x: 40, y: 0, armyId: 'army.b' });
     system.registerUnit(unitA, { armyId: 'army.a', formationIndex: 0 });
@@ -729,7 +729,8 @@ describe('ArmyCommandSystem 战前预设（M5-3 per 军默认战术姿态）', (
     system.resetSquadsToEscort();
     expect(system.presetsActive).toBe(false);
     expect(unitA.getComponent('commandState').stance).toBe('rescue'); // 搬运仍不扰动
-    expect(unitB.getComponent('commandState').stance).toBe('escort'); // 战后归队
+    // 战后按预设档位归队（_combatStanceFor：随行小队按小队档位、其余按 armyPreset）
+    expect(unitB.getComponent('commandState').stance).toBe('assault');
     // 预设本身不被清除（下次开战再应用）
     expect(system.getArmyPreset('army.b')).toBe('assault');
   });
@@ -772,7 +773,7 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
 
   it('驾驶窗口期内姿态机不抢速度（escort 不拉回武将）', () => {
     const commander = makeBody('commander', { x: 1000, y: 1000 });
-    const unit = makeUnit('u1', { x: 0, y: 0 }));
+    const unit = makeUnit('u1', { x: 0, y: 0 });
     system.registerUnit(unit, {});
     system.setCommanderProvider(() => commander);
     unit.getComponent('commandState').stance = 'escort';
@@ -787,7 +788,7 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
   });
 
   it('松开摇杆（magnitude=0）→ 原地驻守：goal 清空、post 更新为当前位置、速度清零', () => {
-    const unit = makeUnit('u1', { x: 120, y: 80 }));
+    const unit = makeUnit('u1', { x: 120, y: 80 });
     system.registerUnit(unit, {});
     system.setHudVisibleProvider(() => true);
     system.setSelection('all');
@@ -804,7 +805,7 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
 
   it('关列表收尾后窗口期结束，姿态机恢复（escort 朝武将回归）', () => {
     const commander = makeBody('commander', { x: 1000, y: 0 });
-    const unit = makeUnit('u1', { x: 0, y: 0 }));
+    const unit = makeUnit('u1', { x: 0, y: 0 });
     system.registerUnit(unit, {});
     system.setCommanderProvider(() => commander);
     unit.getComponent('commandState').stance = 'escort';
@@ -821,8 +822,8 @@ describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', 
   });
 
   it('搬运中单位豁免：不被驾驶驱动也不被收尾停止（担架编排刚性驱动）', () => {
-    const carrier = makeUnit('u1', { x: 0, y: 0 }));
-    const normal = makeUnit('u2', { x: 40, y: 0 }));
+    const carrier = makeUnit('u1', { x: 0, y: 0 });
+    const normal = makeUnit('u2', { x: 40, y: 0 });
     system.registerUnit(carrier, {});
     system.registerUnit(normal, {});
     carrier.getComponent('commandState').carryState = 'carrying';

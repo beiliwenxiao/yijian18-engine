@@ -40,6 +40,7 @@ import {
 } from '../../../src/systems/ArmyProject.js';
 
 import { resolveCompanionCapacity } from '../../../src/systems/CompanionSquadSystem.js';
+import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 
 /** 稻草铺放置点 id（主角卧营养伤的位置：铺稻草睡在上面，任务对话开始后半坐）。 */
 const STRAW_BED_PLACEMENT = 'S02-straw-bed';
@@ -221,19 +222,57 @@ export class S02ArmyRescueCoordinator {
     this._tickSteward(deltaTime);
     this._handlePendingCommand();
     this._tickProtagonistHalfSit();
+    this._assertProtagonistLyingPose();
   }
 
   /**
    * 主角卧营养伤 → 任务对话开始后半坐（2026-11-29 用户裁定）：
    * 躺卧期间任一对话激活（任务开场/起事宣言等）即切坐姿（稻草铺上半坐），
    * 只执行一次；苏醒/解除附身时清标志回到站立链。
+   * 半坐走引擎 _posture 硬状态（场景坐/躺按钮同款机制）：优先级高于 walk/idle，
+   * 被外部改写时映射器逐帧对账自动拉回，不存在 hold 过期问题。
+   * playAnimation('sit') 仍需调用一次——打断 stretcher 循环剪辑的离散 hold
+   * （循环 hold 永不过期会提前 return 屏蔽连续链，_posture 不会被应用），
+   * 之后 sit hold 480ms 过期由 _posture 钉住坐姿。
+   * 资产缺 sit 剪辑（female-hero 整帧素材无坐姿帧表）时保持躺卧不进半坐。
+   * （2026-11-30 根因修正：此前只 playAnimation('sit')，skeleton.player 的 sit
+   * 是非循环 480ms 剪辑，离散 hold 播完过期后连续链回 idle_down——开场对话后
+   * 主角一直站立的真因；female-hero 缺 sit 是排查时的资产探测误会。）
    */
   _tickProtagonistHalfSit() {
     if (this._protagonistLying !== true || this._protagonistHalfSat === true) return;
     if (this.scene.dialogueSystem?.isDialogueActive?.() !== true) return;
     const protagonist = this._possession?.protagonist || this.scene.playerEntity;
+    const asset = protagonist?.getComponent?.('skeleton')?.skeletonAsset || null;
+    if (!asset || !hasClip(asset, 'sit')) return;
+    protagonist._posture = 'sit';
     protagonist?.getComponent?.('sprite')?.playAnimation?.('sit');
     this._protagonistHalfSat = true;
+  }
+
+  /**
+   * 躺卧看护（读档对账、苏醒误触发等未知路径兜底）：附身期间主角应保持
+   * 躺卧（stretcher）或半坐（_posture='sit' 硬状态，映射器自会逐帧对账，
+   * 此处只补被外部清掉的标志）。躺卧段任何系统误播 idle/walk 都会把主角
+   * 拽回站立——每帧轻查当前剪辑，被连续状态覆盖即拉回躺卧姿态；一次性
+   * 演出剪辑（attack 等离散动作）不打断；行走中不抢（映射器自动起身链接管）。
+   */
+  _assertProtagonistLyingPose() {
+    if (this._protagonistLying !== true || !this._possession) return;
+    const protagonist = this._possession.protagonist || this.scene.playerEntity;
+    const sprite = protagonist?.getComponent?.('sprite');
+    if (!sprite) return;
+    const asset = protagonist?.getComponent?.('skeleton')?.skeletonAsset || null;
+    let target = this._protagonistHalfSat === true ? 'sit' : 'stretcher';
+    if (target === 'sit' && (!asset || !hasClip(asset, 'sit'))) target = 'stretcher';
+    if (target === 'sit' && protagonist._posture !== 'sit' && sprite.isWalking !== true) {
+      protagonist._posture = 'sit';
+    }
+    if (!asset || !hasClip(asset, target)) return;
+    const current = String(sprite.currentAnimation || '');
+    if (current === target || sprite.isWalking === true) return;
+    if (current && !/^(idle|walk)(_|$)/.test(current)) return;
+    sprite.playAnimation?.(target);
   }
 
   /**
@@ -682,6 +721,10 @@ export class S02ArmyRescueCoordinator {
     scene.playerDowned = false;
     if (scene.playerEntity) {
       scene.playerEntity.plotDowned = false;
+      // 清半坐硬状态（_posture='sit' 由 _tickProtagonistHalfSit 置位）：
+      // 映射器逐帧对账会把主角钉回坐姿，苏醒起立必须先清
+      scene.playerEntity._posture = '';
+      scene.playerEntity._postureStandFrom = '';
       // 离散动作接线：苏醒起立（释放 stretcher 循环 hold）
       scene.playerEntity.getComponent?.('sprite')?.playAnimation?.('idle');
     }
@@ -1206,6 +1249,9 @@ export class S02ArmyRescueCoordinator {
     const layout = scene.context?.ui?.layout;
     if (protagonist) {
       protagonist.plotDowned = false;
+      // 清躺卧/半坐姿态：stretcher 离散 hold 由下方 idle 打断；sit 走 _posture 硬状态须显式清
+      protagonist._posture = '';
+      protagonist._postureStandFrom = '';
       layout?.bindPlayer?.(protagonist, { syncCameraPosition: true, log: false });
       scene.meleeAttackSystem?.setPlayerEntity?.(protagonist);
       protagonist.getComponent?.('sprite')?.playAnimation?.('idle');
@@ -1327,6 +1373,9 @@ export class S02ArmyRescueCoordinator {
     // 椭碰撞规格与主角同源（presentationProfile.actors.player，DemoPlayerFactory.configurePlayer）
     scene._playerFactory?.configurePlayer?.(scene, zhangjiao);
     zhangjiao.name = '张角';
+    // 附身时左上角 HUD 头像切张角（PlayerStatusHUD 按 entity.avatarImageId 每帧
+    // 同步 Manifest；交权还原主角绑定时自动切回主角头像）
+    zhangjiao.avatarImageId = 's09.character.zhangjiao';
     // 职业显示名（用户裁定：张角职业=大贤良师；PlayerInfoPanel classTitle 优先于类型映射）
     zhangjiao.classTitle = '大贤良师';
     // 桃木杖（M3.6 用户要求）：mainhand 法杖，攻击 +2（近战挥杖与技能流不冲突）。

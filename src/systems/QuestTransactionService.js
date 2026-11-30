@@ -59,6 +59,11 @@ export class QuestTransactionService {
     this.scheduleCheckpoint = typeof config.scheduleCheckpoint === 'function' ? config.scheduleCheckpoint : null;
     this.commandGateway = config.commandGateway || null;
     this.taskGraphSystem = config.taskGraphSystem || null;
+    // 项目级旧档节点合并映射（TaskGraphSystem.migrateSnapshot 语义合并层）：
+    // 任务定义结构演进（如 S02 choice 步骤收敛为单目标）后，旧档实例节点对账到当前定义。
+    this.taskNodeMigrations = (config.taskNodeMigrations && typeof config.taskNodeMigrations === 'object')
+      ? config.taskNodeMigrations
+      : null;
     this.getDefaultActorId = typeof config.getDefaultActorId === 'function' ? config.getDefaultActorId : (() => config.actorId || null);
     this.stateType = 'questRuntime';
     this.stateId = command => `quest:${command.actorId}`;
@@ -594,9 +599,12 @@ export class QuestTransactionService {
     if (this.taskGraphSystem) {
       if (!data?.taskGraph) errors.push({ code: 'missingTaskGraphState', path: 'taskGraph', message: '缺少任务图运行态' });
       else {
-        const checked = this.taskGraphSystem.validate(data.taskGraph);
+        // 定义漂移迁移：按当前定义对账旧档实例节点（结构对账 + 项目语义合并，幂等），
+        // 校验与恢复都用迁移后的产物——旧档读入不再被「节点已不存在/缺少节点状态」拒绝。
+        const migratedGraph = this.taskGraphSystem.migrateSnapshot(data.taskGraph, this.taskNodeMigrations);
+        const checked = this.taskGraphSystem.validate(migratedGraph);
         if (!checked.ok) errors.push(...checked.errors.map(item => ({ ...item, path: `taskGraph.${item.path || ''}`.replace(/\.$/, '') })));
-        else taskGraph = clone(data.taskGraph);
+        else taskGraph = clone(migratedGraph);
       }
     }
     const actors = new Map();

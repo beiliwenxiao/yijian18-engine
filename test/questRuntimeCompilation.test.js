@@ -345,13 +345,14 @@ describe('QuestRuntime Quest v2 编译器', () => {
     const loader = new GameLoader();
     expect(loader.questTaskDefinitions).toEqual([]);
     const compiled = compileQuestProject(project);
-    // 新基线：S02-S14 主线全部任务化（S02 verdict/rescue/summons、S09 joinYellowTurban、
-    // S03-S08/S10-S14 薄任务串接）+ 4C 支线样板 task.s09.encounterPatrol，共 17 条 quest 定义
+    // 新基线：S02-S14 主线全部任务化（S02 verdict/rescue/summons、S09 guangzongAssault/joinYellowTurban、
+    // S03-S08/S10-S14 薄任务串接）+ 4C 支线样板 task.s09.encounterPatrol，共 18 条 quest 定义
     expect(compiled.taskGraphs.map(graph => graph.id)).toEqual([
       'task.s01.survival',
       'task.s02.verdict',
       'task.s02.rescue',
       'task.s02.summons',
+      'task.s09.guangzongAssault',
       'task.s09.joinYellowTurban',
       'task.s09.encounterPatrol',
       'task.s03.yingchuanBattle',
@@ -405,7 +406,7 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     const summonsGraph = compiled.taskGraphs.find(graph => graph.id === 'task.s02.summons');
     expect(verdictGraph.entryNodeId).toBe('start');
     expect(verdictGraph.nodes.filter(node => node.type === 'objective').map(node => node.id))
-      .toEqual(['zhangjiaoChoice.save', 'zhangjiaoChoice.ignore', 'awakeningDone']);
+      .toEqual(['zhangjiaoVerdict', 'awakeningDone']);
     expect(rescueGraph.nodes.filter(node => node.type === 'objective').map(node => node.id))
       .toEqual(['servePorridge', 'coinSword', 'accusationReady', 'revoltVictory']);
     // summonsUrgent 已移除：它与上一步 stewardship 目标等同一个事件
@@ -532,8 +533,11 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     //     verdict_intro 触发器消失 -1，choiceDialogues 触发器新增 +1 = 82 不变
     //   -1：S02 围剿失败出路统一——raidVictory 后置动作链（summons_after_raidVictory）与
     //     event_raidDefeat 并入单条 event_raidDefeatEvent（胜/败同走 resolved 出口）= 81
+    //   +4 / quest +1：task.s09.guangzongAssault 广宗攻城战（accept/开场 showTip/目标后段/complete）= 85
+    //   -2：S02 开场裁决选择移除（张角直接下令救人）——zhangjiaoChoice 选项段两触发器与
+    //     choiceDialogues 触发器消失（-3），zhangjiaoVerdict 目标后段新增（+1）= 83
     const triggers = compileQuestProject(project).triggers;
-    expect(triggers.length).toBe(81);
+    expect(triggers.length).toBe(83);
     expect(triggers.slice(0, 7).map(trigger => trigger.id)).toEqual([
       'trg_task.s01.survival_intro',
       'trg_task.s01.survival_after_lightCampfire',
@@ -548,6 +552,7 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
       'trg_task.s02.verdict_accept',
       'trg_task.s02.rescue_accept',
       'trg_task.s02.summons_accept',
+      'trg_task.s09.guangzongAssault_accept',
       'trg_task.s09.joinYellowTurban_accept',
       'trg_task.s09.encounterPatrol_accept',
       'trg_task.s03.yingchuanBattle_accept',
@@ -572,20 +577,17 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
       .toEqual({ type: 'triggerSucceeded', params: { triggerId: 'trg_s09_encounter_resolved' } });
     expect(triggers.find(trigger => trigger.id === 'trg_task.s02.rescue_accept').when)
       .toEqual({ type: 'task.completed', params: { definitionId: 'task.s02.verdict' } });
-    // verdict 分支选项目标 + 选项段（救/不管由任务步骤编译）；
-    // awakening 对话是 choice 后公共对话步骤 → 不进选项段（dialogueChoice 编排在
-    // 选项对话 commit 前执行，此时 startDialogue 会被 dialogueActive 拒绝），
-    // 改挂 dialogueEnd(dialogue.s02.prologue) 触发器，选项对话结束后串行播放。
-    const saveAfter = triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_after_zhangjiaoChoice.save');
-    expect(saveAfter.when).toEqual({ type: 'dialogueChoice', params: { id: 'dialogue.s02.prologue', choiceId: 'save' } });
-    expect(saveAfter.do.map(action => action.action)).toEqual(['state.transaction', 'state.transaction']);
-    const ignoreAfter = triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_after_zhangjiaoChoice.ignore');
-    expect(ignoreAfter.do.map(action => action.action)).toEqual(['state.transaction', 'state.transaction']);
-    const choiceDialogues = triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_choiceDialogues_zhangjiaoChoice');
-    expect(choiceDialogues.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.prologue' } });
-    expect(choiceDialogues.once).toBe(true);
-    expect(choiceDialogues.do.map(action => action.action)).toEqual(['dialogue.command']);
-    expect(choiceDialogues.do[0].params).toEqual({ dialogueId: 'dialogue.s02.awakening', operation: 'start', await: true });
+    expect(triggers.find(trigger => trigger.id === 'trg_task.s09.guangzongAssault_accept').when)
+      .toEqual({ type: 'sceneEnter', params: { sceneId: 'S09' } });
+    // 开场裁决选择移除（张角直接下令救人）：救人事实 + awakening 对话由 zhangjiaoVerdict
+    // 目标（dialogueEnd prologue）的目标后段承担——prologue 播完串行提交事实并开播。
+    const verdictAfter = triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_after_zhangjiaoVerdict');
+    expect(verdictAfter.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.prologue' } });
+    expect(verdictAfter.do.map(action => action.action)).toEqual(['state.transaction', 'state.transaction', 'dialogue.command']);
+    expect(verdictAfter.do[0].params).toEqual({ definitionId: 'story.s02.judgement.save' });
+    expect(verdictAfter.do[1].params).toEqual({ definitionId: 'story.s02.rescued.byZhangjiao' });
+    expect(verdictAfter.do[2].params).toEqual({ dialogueId: 'dialogue.s02.awakening', operation: 'start', await: true });
+    expect(triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_choiceDialogues_zhangjiaoChoice')).toBeUndefined();
     expect(triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_intro')).toBeUndefined();
     expect(triggers.find(trigger => trigger.id === 'trg_task.s03.yingchuanBattle_accept').when)
       .toEqual({ type: 'sceneEnter', params: { sceneId: 'S03' } });

@@ -133,6 +133,21 @@ describe('AbilitySystem 准入判定', () => {
     expect(result.reason).toBe(AbilityRejectReason.NOT_UNLOCKED);
   });
 
+  it('实体自带技能（availableSkillIds）视为固有已解锁——附身实体不在进度树上也可释放', () => {
+    // 张角附身体：combat 已装配技能，但进度树（SKILL_UNLOCK）只覆盖主角习得链
+    caster.availableSkillIds = ['fireball'];
+    const result = ability.canUse(caster, 'fireball', { target: makeTarget() });
+    expect(result.message, result.message).toBeUndefined();
+    expect(result.ok).toBe(true);
+  });
+
+  it('实体自带技能限定名单：不在 availableSkillIds 的技能仍按进度树判定', () => {
+    caster.availableSkillIds = ['other_skill'];
+    const result = ability.canUse(caster, 'fireball', { target: makeTarget() });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe(AbilityRejectReason.NOT_UNLOCKED);
+  });
+
   it('技能定义不存在时报告原因', () => {
     const result = ability.canUse(caster, 'unknown');
     expect(result.reason).toBe(AbilityRejectReason.NO_DEFINITION);
