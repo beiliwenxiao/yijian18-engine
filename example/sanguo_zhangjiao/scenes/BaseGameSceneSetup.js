@@ -245,6 +245,11 @@ export class BaseGameSceneSetup extends Scene {
       // scene.playerEntity 后，任务事件/HUD 仍归属主角 actor，避免 task.s02.*
       // 的事件消费错挂到附身实体（张角）身上。
       getDefaultActorId: () => this._questActorId(),
+      // 存量档归属归一：早前版本触发器命令 actorRef 兜底 ctx.player.id（附身期=张角），
+      // 觉醒对话结束（附身期）auto-accept 的 task.s02.rescue 被挂到张角 id——投影/事件
+      // 消费（主角口径）全部失配，任务框消失且目标不推进。读档时统一改回主角引用，
+      // 错失的事件由 reconcileTaskFacts 补喂合成事件兜底。
+      taskActorNormalize: () => this._questActorId(),
       // 旧档节点迁移：S02 开场裁决选择移除（2026-11-30）——旧 choice 选项节点
       // （zhangjiaoChoice.save / zhangjiaoChoice.ignore）收敛为单目标 zhangjiaoVerdict；
       // 旧档任一选项已 succeeded 即继承为新目标 succeeded，读档后剧情链无缝续走。

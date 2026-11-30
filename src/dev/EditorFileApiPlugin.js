@@ -21,6 +21,7 @@ import { CanonicalSceneValidator } from '../core/scene/CanonicalSceneValidation.
 import { prepareSharedAtlasTransaction } from './sharedAtlasTransaction.js';
 import { prepareLibraryItemImageTransaction } from './LibraryItemImageTransaction.js';
 import { prepareSceneImageAssetTransaction } from './SceneImageAssetTransaction.js';
+import { prepareSceneAudioAssetTransaction } from './SceneAudioAssetTransaction.js';
 import { prepareSkeletonAssetTransaction, prepareAnimPresetTransaction } from './SkeletonAssetTransaction.js';
 import { bindSkeletonParts } from './SkeletonBindService.js';
 import { normalizeShardDeclaration, findShardFieldDuplication } from '../core/projectShards.js';
@@ -442,6 +443,32 @@ export function editorFileAPIPlugin({ repoRoot, allowedProjectPaths = [] } = {})
             });
             if (!result.ok) {
               return reply(res, 500, { ...result, error: result.error?.message || '场景图片 Manifest 登记失败' });
+            }
+            return reply(res, 200, { ...result, manifest: prepared.manifest });
+          }
+
+          // 音频登记：把磁盘 assets/audio/ 下真实存在的音频文件 upsert 进 Asset Manifest
+          // （runtime2D.mode='audio'），运行时由 AssetManager 注册进 AudioManager。
+          if (req.method === 'POST' && req.url === '/api/scene-audio-asset-transaction') {
+            await recovery;
+            const body = await parseBody(req);
+            const projectPath = normalizeRelative(body.projectPath);
+            if (!projects.includes(projectPath)) {
+              return reply(res, 403, { ok: false, committed: false, error: '非当前项目' });
+            }
+            const info = canonicalInfo(projectPath);
+            let prepared;
+            const result = await adapter.commitPrepared(() => {
+              prepared = prepareSceneAudioAssetTransaction({
+                repoRoot: root,
+                projectPath,
+                projectRoot: info.projectRoot,
+                audioAssets: body.audioAssets
+              });
+              return prepared.changes;
+            });
+            if (!result.ok) {
+              return reply(res, 500, { ...result, error: result.error?.message || '音频 Manifest 登记失败' });
             }
             return reply(res, 200, { ...result, manifest: prepared.manifest });
           }

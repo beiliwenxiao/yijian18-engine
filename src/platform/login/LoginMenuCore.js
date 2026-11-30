@@ -194,6 +194,9 @@ async function loadLoginLayout(platform) {
 }
 
 function clearLoginLayout() {
+    // 用户裁定：游戏内系统菜单不要登录页背景（标题图/遮罩残留），只留弹窗
+    loginScreen.style.removeProperty('background-color');
+    loginScreen.style.removeProperty('background-image');
     for (const id of LOGIN_LAYOUT_IDS) {
         const element = document.getElementById(id);
         if (!element) continue;

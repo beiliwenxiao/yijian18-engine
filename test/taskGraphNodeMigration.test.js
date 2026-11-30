@@ -27,12 +27,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT_DIR = path.join(ROOT, 'example/sanguo_zhangjiao');
 const readProjectJson = relativePath => JSON.parse(fs.readFileSync(path.join(PROJECT_DIR, relativePath), 'utf8'));
 
-/** 用真实工程 quests.json 编译出当前 verdict 定义的任务图系统。 */
+/** 用真实工程 quests.json 编译出当前 verdict/rescue 定义的任务图系统。 */
 function buildSystem() {
   const quests = readProjectJson('project/quests.json');
-  const verdictQuest = quests.find(quest => quest?.id === 'task.s02.verdict');
-  expect(verdictQuest, 'task.s02.verdict 定义存在').toBeTruthy();
-  const compiled = compileQuestProject({ quests: [verdictQuest] });
+  const questIds = ['task.s02.verdict', 'task.s02.rescue'];
+  const picked = questIds.map(id => {
+    const quest = quests.find(entry => entry?.id === id);
+    expect(quest, `${id} 定义存在`).toBeTruthy();
+    return quest;
+  });
+  const compiled = compileQuestProject({ quests: picked });
   const graph = compiled.taskGraphs.find(entry => entry.id === 'task.s02.verdict');
   // 当前定义的 objective 节点应为线性链（无 choice 分支）
   expect(graph.nodes.filter(node => node.type === 'objective').map(node => node.id))
@@ -163,5 +167,84 @@ describe('QuestTransactionService 旧档读入（真实工程定义）', () => {
     expect(service.restore(reserialized).ok).toBe(true);
     const projection = service.taskGraphSystem.getProjection('player-1');
     expect(projection.find(task => task.definitionId === 'task.s02.verdict')).toBeTruthy();
+  });
+});
+
+describe('任务归属 actor 归一（附身期挂错附身体回归）', () => {
+  /**
+   * 背景：触发器命令（task.command）的 actorRef 兜底 ctx.player.id——附身剧情切换
+   * playerEntity 后该 id 是附身体（张角）。觉醒对话结束（附身期）auto-accept 的
+   * task.s02.rescue 实例被挂到张角 id，而 HUD 投影/事件消费按稳定主角引用过滤，
+   * instance.actorId 失配 → 投影为空（任务框消失）且目标事件全部无法消费。
+   * 修复：QuestTransactionService.execute 归一归属（getDefaultActorId 优先）；
+   * 存量档读档时按 taskActorNormalize 改写 active 实例 actorId。
+   */
+
+  function buildService({ withNormalize = true } = {}) {
+    const system = buildSystem();
+    const service = new QuestTransactionService({
+      taskGraphSystem: system,
+      taskNodeMigrations: VERDICT_MIGRATIONS,
+      getDefaultActorId: () => 'player-1',
+      ...(withNormalize ? { taskActorNormalize: () => 'player-1' } : {})
+    });
+    return { system, service };
+  }
+
+  const makeQuestsSection = taskGraph => ({
+    schemaVersion: QUEST_RUNTIME_SCHEMA_VERSION,
+    definitionRevision: 0,
+    actors: [],
+    taskGraph
+  });
+
+  /** execute 直调的命令网关 context 最小桩（真实环境由 commandGateway 准备）。 */
+  const gatewayContext = {
+    preparedStateRevision: { stateId: 'quest:test', stateRevision: 0 },
+    commitStateRevision: prepared => ({ ok: true, stateRevision: (prepared?.stateRevision || 0) + 1 })
+  };
+
+  it('execute 归一：附身期触发器命令（actorRef=张角）接取的任务归属主角', async () => {
+    const { system, service } = buildService({ withNormalize: false });
+    const result = await service.execute({
+      actorRef: 'zhangjiao-possessed',
+      payload: {
+        definitionId: 'task.s02.rescue',
+        instanceId: 'task.s02.rescue.main',
+        operation: 'task.start',
+        tracking: true
+      }
+    }, gatewayContext);
+    expect(result.status, JSON.stringify(result)).toBe('committed');
+    const instance = system.instances.get('task.s02.rescue.main');
+    expect(instance?.actorId, '归属应归一为稳定主角引用而非附身体').toBe('player-1');
+    expect(system.getProjection('player-1').some(task => task.definitionId === 'task.s02.rescue')).toBe(true);
+  });
+
+  it('未注入 getDefaultActorId 时回落命令 actorRef（引擎直用零回归）', async () => {
+    const system = buildSystem();
+    const service = new QuestTransactionService({ taskGraphSystem: system });
+    const result = await service.execute({
+      actorRef: 'npc-quest-giver',
+      payload: { definitionId: 'task.s02.rescue', instanceId: 'task.s02.rescue.main', operation: 'task.start', tracking: true }
+    }, gatewayContext);
+    expect(result.status).toBe('committed');
+    expect(system.instances.get('task.s02.rescue.main')?.actorId).toBe('npc-quest-giver');
+  });
+
+  it('存量档读档归一：旧档 rescue 实例挂张角 id → restore 后改回主角引用且投影恢复', () => {
+    const { system, service } = buildService();
+    // 构造「旧版本行为」的存量档：附身期 accept → 实例 actorId=张角
+    system.start('task.s02.rescue', { instanceId: 'task.s02.rescue.main', actorId: 'zhangjiao-possessed' });
+    const data = makeQuestsSection(system.snapshot());
+    expect(system.instances.get('task.s02.rescue.main')?.actorId).toBe('zhangjiao-possessed');
+    // 归一前投影失配（复现症状）
+    expect(system.getProjection('player-1').some(task => task.definitionId === 'task.s02.rescue')).toBe(false);
+
+    const restored = service.restore(data);
+    expect(restored.errors, JSON.stringify(restored.errors)).toEqual([]);
+    expect(restored.ok).toBe(true);
+    expect(system.instances.get('task.s02.rescue.main')?.actorId).toBe('player-1');
+    expect(system.getProjection('player-1').some(task => task.definitionId === 'task.s02.rescue')).toBe(true);
   });
 });

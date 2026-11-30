@@ -213,6 +213,21 @@ export class AssetManager {
             // getImage/getAsset 可按需补载（Scene1Terrain 等图集消费者依赖）。
             const mode2d = entry.runtime2D?.mode;
             const isVideo = mode2d === 'video';
+            if (mode2d === 'audio') {
+                // 音频 cue：登记进 AudioManager（music 默认循环；sfx 默认单次）。
+                // 不建 image descriptor、不进预载队列——BGM 在场景切换时才需要真正加载。
+                if (entry.runtime2D.path) {
+                    const url = this.resolveAssetPath(`${basePath || ''}${entry.runtime2D.path}`);
+                    const audioMeta = entry.audio || {};
+                    const volume = Number.isFinite(audioMeta.volume) ? audioMeta.volume : undefined;
+                    if (audioMeta.kind === 'sfx') {
+                        this.audioManager.addSound(key, url, { volume, loop: audioMeta.loop === true });
+                    } else {
+                        this.audioManager.addMusic(key, url, { volume, loop: audioMeta.loop !== false });
+                    }
+                }
+                continue;
+            }
             if ((mode2d !== 'image' && mode2d !== 'atlas' && !isVideo) || !entry.runtime2D.path) continue;
             const rawPath = `${basePath || ''}${entry.runtime2D.path}`;
             const url = this.resolveAssetPath(rawPath);

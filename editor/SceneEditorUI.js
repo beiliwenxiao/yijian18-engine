@@ -50,6 +50,12 @@ const escapeHtml = value => String(value ?? '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
 
+/** 音频引用形态判定：含路径分隔符或音频扩展名=相对路径直接播放；否则视为 Manifest 资产 ID。 */
+const AUDIO_PATH_REFERENCE_PATTERN = /(\/|\\)|\.(mp3|ogg|wav|m4a|aac|flac|webm)$/i;
+function isAudioPathReference(value) {
+  return AUDIO_PATH_REFERENCE_PATTERN.test(String(value || '').trim());
+}
+
 /**
  * 地势战斗（M5 · 5C）预设。选中地势类型时只写既有 terrainCombat 字段
  * （effect.tags / effect.modifiers），不新增第二套字段；倍率语义见
@@ -209,6 +215,7 @@ export class SceneEditorUI {
                   </div>
                   <div class="asset-list" id="editor-content-list"></div>
                 </div>
+                <!-- 音乐音效管理已迁至 系统编辑器 → 音乐音效 页签（AudioAssetPanel，全宽单行布局） -->
               </div>
             </div>
             <div class="sidebar-section">
@@ -308,6 +315,21 @@ export class SceneEditorUI {
                     </div>
                   </div>
                 </details>
+                <details id="editor-scene-audio-panel" style="margin-top:8px;">
+                  <summary style="cursor:pointer;color:#e8c46a;">场景音乐（BGM）</summary>
+                  <div style="margin-top:8px;">
+                    <div class="info-row" style="align-items:flex-start;">
+                      <label title="进场景自动播放的背景音乐。直接写相对路径（assets/audio/xxx.mp3）即可播放，无需登记；也可填 Manifest 音频资产 ID。留空=安静场景。相邻场景同曲自动无缝续播">BGM:</label>
+                      <input type="text" id="editor-scene-bgm" placeholder="assets/audio/xxx.mp3 或音频资产 ID" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;">
+                    </div>
+                    <div class="info-row">
+                      <label title="切歌时淡入（默认开启）">淡入:</label>
+                      <input type="checkbox" id="editor-scene-bgm-fadein" checked>
+                      <button id="editor-scene-bgm-audition" type="button" title="试听填写的 BGM">▶ 试听</button>
+                    </div>
+                    <small style="display:block;margin-top:5px;color:#9aa7bd;">直接写音乐相对路径（相对游戏根，如 assets/audio/s01_bgm.mp3）；也可填 Manifest 音频资产 ID。改动写入场景 JSON 的 audio.bgm / audio.fadeIn，随「保存到工程」提交；区域换乐请在画布摆触发器绑 playBgm 动作。</small>
+                  </div>
+                </details>
                 <details id="editor-scene-paths-panel" style="margin-top:8px;">
                   <summary style="cursor:pointer;color:#e8c46a;">剧情路径（行军/事件路线）</summary>
                   <div style="margin-top:8px;">
@@ -374,6 +396,47 @@ export class SceneEditorUI {
     }
     const panel = document.getElementById('editor-battle-flow-panel');
     if (panel && gameplay.battleId) panel.open = true;
+  }
+
+  /**
+   * 将 canonical sceneData.audio 投影到场景音乐面板。
+   * 用户裁定：BGM 不用下拉，直接写音乐的相对路径（assets/audio/xxx.mp3）；
+   * 也兼容 Manifest 音频资产 ID（audio.xxx）。
+   */
+  refreshSceneAudioFields() {
+    const input = document.getElementById('editor-scene-bgm');
+    if (!input) return;
+    const audio = this.editor.sceneData?.audio || {};
+    const currentBgm = String(audio.bgm || '');
+
+    input.value = currentBgm;
+    const fadeInInput = document.getElementById('editor-scene-bgm-fadein');
+    if (fadeInInput) fadeInInput.checked = audio.fadeIn !== false;
+    const auditionBtn = document.getElementById('editor-scene-bgm-audition');
+    if (auditionBtn) auditionBtn.disabled = !currentBgm;
+  }
+
+  /** 编辑器本地试听当前场景 BGM（路径直接解析；资产 ID 走 Manifest）。 */
+  async auditionSceneBgm() {
+    const input = document.getElementById('editor-scene-bgm');
+    const button = document.getElementById('editor-scene-bgm-audition');
+    const bgmValue = String(input?.value || '').trim();
+    if (!bgmValue) return;
+    let url = null;
+    if (isAudioPathReference(bgmValue)) {
+      url = `/${this.editor.assets._projectRoot()}/${bgmValue.replace(/^\//, '')}`;
+    } else {
+      let options = null;
+      try {
+        options = await this.editor.assets.getAudioAssetOptions();
+      } catch { /* ignore */ }
+      url = options?.find(candidate => candidate.id === bgmValue)?.url || null;
+    }
+    if (!url) {
+      this.editor.ui.showToast?.(`未找到音频文件: ${bgmValue}`, 'error');
+      return;
+    }
+    this.editor.assets._toggleAudioAudition(bgmValue, url, button);
   }
 
   /**

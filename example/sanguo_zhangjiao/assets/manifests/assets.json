@@ -20418,6 +20418,126 @@
       "targetPhase": "P1",
       "status": "placeholder",
       "revision": 1
+    },
+    {
+      "assetId": "audio.s01.coldWilderness",
+      "category": "audio",
+      "usage": [
+        "S01",
+        "s01"
+      ],
+      "sourceFile": "assets/audio/s01_cold_wilderness.ogg",
+      "runtime2D": {
+        "path": "assets/audio/s01_cold_wilderness.ogg",
+        "mode": "audio"
+      },
+      "audio": {
+        "kind": "music",
+        "loop": true,
+        "volume": 0.55
+      },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 2
+    },
+    {
+      "assetId": "audio.sfx.swing",
+      "category": "audio",
+      "usage": ["combat"],
+      "sourceFile": "assets/audio/sfx_swing.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_swing.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 0.7 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "audio.sfx.hit",
+      "category": "audio",
+      "usage": ["combat"],
+      "sourceFile": "assets/audio/sfx_hit.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_hit.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 0.9 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "audio.sfx.hurt",
+      "category": "audio",
+      "usage": ["combat"],
+      "sourceFile": "assets/audio/sfx_hurt.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_hurt.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 0.8 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "audio.sfx.death",
+      "category": "audio",
+      "usage": ["combat"],
+      "sourceFile": "assets/audio/sfx_death.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_death.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 0.85 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "audio.sfx.jump",
+      "category": "audio",
+      "usage": ["movement"],
+      "sourceFile": "assets/audio/sfx_jump.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_jump.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 0.5 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "audio.sfx.land",
+      "category": "audio",
+      "usage": ["movement"],
+      "sourceFile": "assets/audio/sfx_land.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_land.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 0.6 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "audio.sfx.skill.ice",
+      "category": "audio",
+      "usage": ["skill"],
+      "sourceFile": "assets/audio/sfx_skill_ice.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_skill_ice.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 0.8 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "audio.sfx.skill.fire",
+      "category": "audio",
+      "usage": ["skill"],
+      "sourceFile": "assets/audio/sfx_skill_fire.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_skill_fire.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 0.9 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "audio.sfx.skill.flame",
+      "category": "audio",
+      "usage": ["skill"],
+      "sourceFile": "assets/audio/sfx_skill_flame.ogg",
+      "runtime2D": { "path": "assets/audio/sfx_skill_flame.ogg", "mode": "audio" },
+      "audio": { "kind": "sfx", "volume": 1.0 },
+      "targetPhase": "P1",
+      "status": "placeholder",
+      "revision": 1
     }
   ]
 }

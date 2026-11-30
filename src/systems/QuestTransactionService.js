@@ -65,6 +65,10 @@ export class QuestTransactionService {
       ? config.taskNodeMigrations
       : null;
     this.getDefaultActorId = typeof config.getDefaultActorId === 'function' ? config.getDefaultActorId : (() => config.actorId || null);
+    // 存量档实例归属归一（可选项目注入）：早前版本触发器命令 actorRef 兜底 ctx.player.id
+    // （可变操控实体，附身期=附身体），accept 的任务实例被挂错归属——读档时把 active 实例
+    // 统一改写为稳定主角引用，与投影/事件消费同口径（S02 rescue 任务框消失根因）。
+    this.taskActorNormalize = typeof config.taskActorNormalize === 'function' ? config.taskActorNormalize : null;
     this.stateType = 'questRuntime';
     this.stateId = command => `quest:${command.actorId}`;
     this._states = new Map();
@@ -179,14 +183,19 @@ export class QuestTransactionService {
   async execute(command, context) {
     if (command.definitionRevision !== this.definitionRepository?.definitionRevision) return reject(command, 'definitionRevisionConflict');
     const operation = OPERATION_BY_COMMAND[command.commandType] || command.payload?.operation;
+    // 任务/剧情归属统一按项目注入的稳定主角引用（getDefaultActorId）归一：
+    // 触发器命令的 actorRef 兜底是 ctx.player.id（可变操控实体，附身期=附身体），
+    // 若按 command.actorId 归属，附身期接取/消费的任务实例会挂到附身体——
+    // HUD 投影与事件消费（主角口径）全部失配。未注入 getDefaultActorId
+    // （引擎单测/无剧情项目）回落命令 actorRef，零回归。
+    const actorId = this._resolveOwnerActorId(command);
     if (hasText(operation) && operation.startsWith('task.')) {
-      return this._executeTaskGraph({ operation, command, context, actorId: command.actorId });
+      return this._executeTaskGraph({ operation, command, context, actorId });
     }
     const definitionId = command.payload?.questId;
     const definition = this._definition(definitionId);
     if (!definition || !hasText(operation)) return reject(command, definition ? 'questOperationMissing' : 'unknownQuest');
     const now = logicalNow(context);
-    const actorId = command.actorId;
     const previous = this._actorStates(actorId);
     const draft = new Map(previous);
     const existing = draft.get(definitionId) || null;
@@ -203,6 +212,30 @@ export class QuestTransactionService {
     const rewards = operation === 'turnIn' ? await this._prepareRewards(definition, resolution.runtime, command) : { ok: true, participants: [] };
     if (!rewards.ok) return reject(command, rewards.code, rewards.error);
     return this._commit({ command, context, actorId, previous, draft, definition, resolution, rewards });
+  }
+
+  /**
+   * 任务归属 actor 解析：项目注入 getDefaultActorId（稳定主角引用）时归一，否则回落命令 actorRef。
+   * 场景：触发器命令（task.command/quest.command）的 actorRef 兜底 ctx.player.id——附身剧情
+   * 切换 playerEntity 后该 id 是附身体，直接用作任务归属会让实例/事件/投影三者失配。
+   */
+  _resolveOwnerActorId(command) {
+    const owner = this.getDefaultActorId();
+    return hasText(owner) ? owner : command.actorId;
+  }
+
+  /** 存量档实例归属归一：按项目注入 taskActorNormalize 改写 active 实例 actorId（幂等）。 */
+  _normalizeTaskGraphActors(graph) {
+    const normalize = this.taskActorNormalize;
+    if (typeof normalize !== 'function' || !Array.isArray(graph?.instances)) return graph;
+    const target = normalize();
+    if (!hasText(target)) return graph;
+    for (const instance of graph.instances) {
+      if (instance?.status === 'active' && hasText(instance.actorId) && instance.actorId !== target) {
+        instance.actorId = target;
+      }
+    }
+    return graph;
   }
 
   async _executeTaskGraph({ operation, command, context, actorId }) {
@@ -602,6 +635,8 @@ export class QuestTransactionService {
         // 定义漂移迁移：按当前定义对账旧档实例节点（结构对账 + 项目语义合并，幂等），
         // 校验与恢复都用迁移后的产物——旧档读入不再被「节点已不存在/缺少节点状态」拒绝。
         const migratedGraph = this.taskGraphSystem.migrateSnapshot(data.taskGraph, this.taskNodeMigrations);
+        // 存量档归属归一：附身期接取的实例 actorId 挂错附身体的旧档，读档统一改回主角引用。
+        this._normalizeTaskGraphActors(migratedGraph);
         const checked = this.taskGraphSystem.validate(migratedGraph);
         if (!checked.ok) errors.push(...checked.errors.map(item => ({ ...item, path: `taskGraph.${item.path || ''}`.replace(/\.$/, '') })));
         else taskGraph = clone(migratedGraph);

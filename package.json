@@ -22,7 +22,8 @@
     "puppeteer-core": "^25.12.0",
     "sharp": "0.34.5",
     "vite": "^5.0.0",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wasm-media-encoders": "^0.7.0"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",

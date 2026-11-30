@@ -12,10 +12,12 @@
 
 /**
  * SystemEditor - 系统编辑器
- * 
+ *
  * 配置游戏系统级参数（登录界面、加载页面、全局设置等），保存到 game.project.json 的 system 字段。
- * 标签顺序与运行时一致：登录界面 → 加载页面 → 天气/时间系统。
+ * 标签顺序与运行时一致：登录界面 → 加载页面 → 天气/时间系统 → 音乐音效（AudioAssetPanel）。
  */
+
+import { AudioAssetPanel } from './AudioAssetPanel.js';
 
 const TIME_PERIOD_DEFAULTS = Object.freeze({
   dawn:         Object.freeze({ duration: 60, darknessOpacity: 0.25, tintColor: 'rgba(80,60,120,0.2)' }),
@@ -50,6 +52,7 @@ export class SystemEditor {
     this.schemaFields = this.canonicalSession?.fields || null;
     this._initialized = false;
     this._data = null; // system 配置数据
+    this._audioPanel = null; // 音乐音效面板（AudioAssetPanel，懒创建）
   }
 
   async init() {
@@ -170,6 +173,7 @@ export class SystemEditor {
           <button class="sys-tab" data-tab="loading">加载页面</button>
           <button class="sys-tab" data-tab="weather">天气系统</button>
           <button class="sys-tab" data-tab="time">时间系统</button>
+          <button class="sys-tab" data-tab="audio">音乐音效</button>
         </div>
         <div id="sys-tab-login" class="sys-tab-content">
           <fieldset style="border:1px solid #333;padding:12px;border-radius:6px;margin-bottom:12px;">
@@ -265,6 +269,13 @@ export class SystemEditor {
           <p style="color:#888;font-size:12px;">通过触发器动作 <code>setTime</code> 跳转，参数：<code>{"period":"night"}</code></p>
           <button id="sys-tm-save" style="padding:8px 24px;background:#4CAF50;border:none;color:#fff;border-radius:4px;cursor:pointer;font-size:14px;">保存</button>
         </div>
+        <div id="sys-tab-audio" class="sys-tab-content" style="display:none;">
+          <fieldset style="border:1px solid #333;padding:12px;border-radius:6px;margin-bottom:12px;">
+            <legend style="color:#8cf;">音乐音效（每条音频一行：ID / 文件路径 / 轨道 / 试听 / 编辑改名改文件）</legend>
+            <p style="color:#888;font-size:12px;margin:6px 0;">只管「音乐出现在哪」：场景 BGM 在场景编辑器右侧「场景信息 → 场景音乐」；区域换乐用触发器 playBgm/playSound 填相对路径。文件放入 assets/audio/ 后先「扫描磁盘 → 登记」。</p>
+            <div id="sys-audio-panel"></div>
+          </fieldset>
+        </div>
       </div>
       <style>
         .sys-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
@@ -298,6 +309,21 @@ export class SystemEditor {
     `).join('');
   }
 
+  /** 音乐音效面板（懒创建）：登记/改名/改文件/轨道/事件映射，全部走 AudioAssetPanel。 */
+  _ensureAudioPanel() {
+    const mount = this.container.querySelector('#sys-audio-panel');
+    if (!mount) return;
+    if (!this._audioPanel) {
+      this._audioPanel = new AudioAssetPanel({
+        container: mount,
+        gameId: this.gameId,
+        canonicalSession: this.canonicalSession,
+        showToast: (message, type) => this._showToast(message, type)
+      });
+    }
+    void this._audioPanel.render();
+  }
+
   _bindEvents() {
     // 标签切换
     this.container.querySelectorAll('.sys-tab').forEach(tab => {
@@ -307,6 +333,8 @@ export class SystemEditor {
         this.container.querySelectorAll('.sys-tab-content').forEach(c => c.style.display = 'none');
         const target = this.container.querySelector(`#sys-tab-${tab.dataset.tab}`);
         if (target) target.style.display = '';
+        // 音乐音效页签：首次打开懒创建面板（数据/登记/改名/事件映射都在面板内）
+        if (tab.dataset.tab === 'audio') this._ensureAudioPanel();
       });
     });
 

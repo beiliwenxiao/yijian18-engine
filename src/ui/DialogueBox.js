@@ -58,6 +58,14 @@ export class DialogueBox extends UIElement {
     this.typewriterSoundKey = 'dialogue_type';
     this.typewriterSoundInterval = 3;
     this.lastTypewriterSoundIndex = 0;
+
+    // 旁白配音（dialogue node.voice，相对路径或音频资产 ID；缺省不播）：
+    // 节点切换时自动停旧播新，对话结束/隐藏时停止。相对路径经 resolveAudioUrl 解析后
+    // 按需注册进 AudioManager 音效轨（与场景 BGM 同约定）。
+    this.resolveAudioUrl = typeof options.resolveAudioUrl === 'function' ? options.resolveAudioUrl : null;
+    this._voiceNodeRef = null;
+    this._activeVoiceCue = null;
+    this._voicePlayToken = 0;
     
     this.showContinuePrompt = false;
     this.continuePromptAlpha = 0;
@@ -334,6 +342,9 @@ export class DialogueBox extends UIElement {
 
     const currentNode = this.dialogueSystem.getCurrentNode();
     if (!currentNode) return;
+
+    // 旁白配音跟随：节点切换（引用变化）即停旧播新；无 voice 的节点只停不播
+    this._syncVoice(currentNode);
 
     const metrics = this._applyLayoutGeometry(currentNode, ctx.canvas.height);
 
@@ -770,6 +781,54 @@ export class DialogueBox extends UIElement {
     }
   }
 
+  /**
+   * 旁白配音同步：按节点引用变化驱动。voice 支持相对路径（免登记，经 resolveAudioUrl
+   * 解析后按需注册音效轨 cue）与 Manifest 资产 ID 两种形态；朗读中推进到下一节点即停。
+   * @private
+   */
+  _syncVoice(node) {
+    if (this._voiceNodeRef === node) return;
+    this._voiceNodeRef = node;
+    this._stopVoice();
+    const voice = String(node?.voice || '').trim();
+    if (voice) this._playVoice(voice);
+  }
+
+  _playVoice(voice) {
+    const audio = this.audioManager;
+    if (!audio) return;
+    const isPath = /(\/|\\)|\.(mp3|ogg|wav|m4a|aac|flac|webm)$/i.test(voice);
+    let cue = voice;
+    if (isPath) {
+      cue = `path:${voice}`;
+      if (!audio.hasSound?.(cue)) {
+        const url = this.resolveAudioUrl?.(voice) || voice;
+        audio.addSound?.(cue, url, {});
+      }
+    }
+    if (!audio.hasSound?.(cue)) return;
+    const token = ++this._voicePlayToken;
+    this._activeVoiceCue = cue;
+    // 微延迟让上一句配音先停干净，再播本句
+    setTimeout(() => {
+      if (token !== this._voicePlayToken) return;
+      audio.playSound?.(cue, { volume: 1.0 });
+    }, 30);
+  }
+
+  _stopVoice() {
+    this._voicePlayToken++;
+    if (this._activeVoiceCue) {
+      this.audioManager?.stopSound?.(this._activeVoiceCue);
+      this._activeVoiceCue = null;
+    }
+  }
+
+  /** 注入相对路径 → 可播放 URL 的解析器（场景接入 AssetManager.resolveAssetPath）。 */
+  setResolveAudioUrl(resolver) {
+    this.resolveAudioUrl = typeof resolver === 'function' ? resolver : null;
+  }
+
   show() {
     super.show();
     this.canInteract = true;
@@ -781,6 +840,9 @@ export class DialogueBox extends UIElement {
     super.hide();
     this.canInteract = false;
     this.choiceBox?.hide?.();
+    // 对话结束/隐藏：停止旁白配音并复位节点追踪
+    this._stopVoice();
+    this._voiceNodeRef = null;
   }
 
   setDialogueSystem(dialogueSystem) {

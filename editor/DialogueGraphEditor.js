@@ -578,6 +578,7 @@ export class DialogueGraphEditor {
             <div class="row"><label>说话者 speaker</label><input type="text" class="n-speaker" value="${this._esc(n.speaker || '')}"></div>
             <div class="row"><label>立绘 portrait</label><input type="text" class="n-portrait" value="${this._esc(n.portrait || '')}" placeholder="如 zhangjiao / player"></div>
           </div>
+          <div class="row"><label>旁白配音 voice（可选，进入该节点自动播放）</label><input type="text" class="n-voice" value="${this._esc(n.voice || '')}" placeholder="assets/audio/voice/xxx.ogg 或音频资产 ID（留空不播）"></div>
           <div class="row"><label>文本 text</label><textarea class="n-text" rows="2">${this._esc(n.text || '')}</textarea></div>
           <div class="row">
             <label>分支：无选项时走 nextNode；有选项时用 choices</label>
@@ -762,6 +763,10 @@ export class DialogueGraphEditor {
       else if (Object.prototype.hasOwnProperty.call(n, 'portrait')) {
         n.portrait = n.portrait === null ? null : '';
       }
+      // 旁白配音：留空即移除字段（缺省=不播，保持对话 JSON 干净）
+      const voice = card.querySelector('.n-voice')?.value.trim() || '';
+      if (voice) n.voice = voice;
+      else delete n.voice;
       n.text = card.querySelector('.n-text').value;
 
       const choiceEls = card.querySelectorAll('.dlg-choice');

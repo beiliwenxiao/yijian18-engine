@@ -1806,6 +1806,18 @@ export class SceneEditorAssets {
           }
         }
       }
+      // 场景级 BGM（sceneData.audio.bgm）引用登记校验：资产 ID 需登记 Manifest；
+      // 相对路径形态（含 / 或音频扩展名）运行时直接播放，豁免登记校验
+      const sceneBgm = String(scene.audio?.bgm || '').trim();
+      const sceneBgmIsPath = /(\/|\\)|\.(mp3|ogg|wav|m4a|aac|flac|webm)$/i.test(sceneBgm);
+      if (sceneBgm && !sceneBgmIsPath && !assetIds.has(sceneBgm)) {
+        missingReferences.push(`${sceneId}: audio.bgm ${sceneBgm} 未登记 Manifest audio 条目`);
+      } else if (sceneBgm && sceneBgmIsPath) {
+        const bgmPath = this._normalizeGameAssetPath(sceneBgm);
+        if (!diskAudioPaths.has(bgmPath)) {
+          missingReferences.push(`${sceneId}: audio.bgm 指向缺失文件 ${bgmPath}`);
+        }
+      }
       for (const [imageId, image] of Object.entries(sceneImages)) {
         if (!usedImageIds.has(imageId)) {
           unusedSceneImages.push(`${sceneId}: imageAssets.${imageId}`);
@@ -1824,6 +1836,20 @@ export class SceneEditorAssets {
 
     const audioCues = [];
     const missingAudioFiles = [];
+    const unregisteredAudioFiles = [];
+    // Manifest audio 条目（runtime2D.mode='audio'）：登记即运行时可用，
+    // 路径必须命中磁盘音频文件；磁盘音频未登记仅提示（不阻断）。
+    const manifestAudioPaths = new Set();
+    for (const entry of entries) {
+      if (entry?.runtime2D?.mode !== 'audio') continue;
+      const path = this._normalizeGameAssetPath(entry.runtime2D?.path || entry.sourceFile);
+      manifestAudioPaths.add(path);
+      if (!path) missingAudioFiles.push(`${entry.assetId}: 缺少文件路径`);
+      else if (!diskAudioPaths.has(path)) missingAudioFiles.push(`${entry.assetId}: 指向缺失文件 ${path}`);
+    }
+    for (const path of diskAudioPaths) {
+      if (!manifestAudioPaths.has(path)) unregisteredAudioFiles.push(path);
+    }
     for (const group of ['music', 'sfx']) {
       const cues = audioConfig?.[group];
       if (!cues || typeof cues !== 'object' || Array.isArray(cues)) continue;
@@ -1846,9 +1872,11 @@ export class SceneEditorAssets {
         diskImages: diskPaths.size,
         diskAudio: diskAudioPaths.size,
         manifestEntries: entries.length,
+        manifestAudio: manifestAudioPaths.size,
         scenes: scenes.length,
         audioCues: audioCues.length,
         unregisteredFiles: unregisteredFiles.length,
+        unregisteredAudio: unregisteredAudioFiles.length,
         unusedSceneImages: unusedSceneImages.length,
         placeholders: placeholders.length
       },
@@ -1861,6 +1889,7 @@ export class SceneEditorAssets {
       missingAudioFiles,
       missingAudioCoverage,
       unregisteredFiles,
+      unregisteredAudioFiles,
       unusedSceneImages,
       placeholders
     };
@@ -1890,14 +1919,15 @@ export class SceneEditorAssets {
     const summary = report.summary;
     modal.innerHTML = `<div style="width:min(820px,92vw);max-height:88vh;overflow:auto;background:#20242b;color:#eee;border:1px solid #596273;border-radius:8px;padding:18px;box-shadow:0 12px 40px #000;">
       <h3 style="margin:0 0 8px;">资产审计报告</h3>
-      <div style="font-size:13px;color:#b9c2d0;">磁盘图片 ${summary.diskImages} · Manifest ${summary.manifestEntries} · canonical 场景 ${summary.scenes} · 音频 ${summary.audioCues}/${summary.diskAudio} · 阻断项 ${report.blockingCount}</div>
+      <div style="font-size:13px;color:#b9c2d0;">磁盘图片 ${summary.diskImages} · Manifest ${summary.manifestEntries}（音频 ${summary.manifestAudio}）· canonical 场景 ${summary.scenes} · 音频 cue ${summary.audioCues}/${summary.diskAudio} · 阻断项 ${report.blockingCount}</div>
       ${section('重复稳定 ID', report.duplicateIds, true)}
       ${section('Manifest 结构 / 3D fallback', report.invalidEntries, true)}
       ${section('Manifest 指向缺失文件', report.missingFiles, true)}
-      ${section('场景缺失引用', report.missingReferences, true)}
+      ${section('场景缺失引用（含 audio.bgm）', report.missingReferences, true)}
       ${section('无效 slice 引用', report.invalidSlices, true)}
       ${section('音频 cue 指向缺失文件', report.missingAudioFiles, true)}
       ${section('音频覆盖（Release Candidate 阻断）', report.missingAudioCoverage, true)}
+      ${section('未登记音频文件（放入 assets/audio/ 后可在音频页一键登记）', report.unregisteredAudioFiles)}
       ${section('未登记图片（不得直接作为正式资产）', report.unregisteredFiles)}
       ${section('场景未使用 imageAssets（可保存清理）', report.unusedSceneImages)}
       ${section('占位资产（Release Candidate 阻断）', report.placeholders, true)}
@@ -2305,6 +2335,53 @@ export class SceneEditorAssets {
     this._contentLib[catKey].push(tpl);
     this.updateContentList();
     this.editor.ui.showContentDefinitionEditor?.(catKey, tpl, { isNew: true });
+  }
+
+  /**
+   * Manifest audio 条目投影（场景 BGM 下拉 / 音频列表共用）。
+   * 只登记、不编辑音频本身；url 仅用于编辑器试听。
+   */
+  async getAudioAssetOptions() {
+    await this._ensureAssetManifest();
+    const projectRoot = this._projectRoot();
+    return [...new Set([...this._manifestEntriesById.values()]
+      .filter(entry => entry?.runtime2D?.mode === 'audio' && entry?.assetId))]
+      .map(entry => ({
+        id: entry.assetId,
+        kind: entry.audio?.kind === 'sfx' ? 'sfx' : 'music',
+        url: `/${projectRoot}/${String(entry.runtime2D?.path || '').replace(/^\//, '')}`
+      }))
+      .sort((left, right) => left.id.localeCompare(right.id, 'en'));
+  }
+
+  /** 编辑器本地试听（HTMLAudio，与运行时 AudioManager 无关）。 */
+  _toggleAudioAudition(audioId, url, button) {
+    if (this._auditioningAudio) {
+      try { this._auditioningAudio.pause(); } catch { /* ignore */ }
+      const previousButton = this._auditioningAudio._button;
+      if (previousButton) previousButton.textContent = '▶';
+      this._auditioningAudio = null;
+      if (this._auditioningButton === button) return;
+    }
+    try {
+      const audio = new Audio(url);
+      audio.volume = 0.7;
+      audio.addEventListener('ended', () => {
+        if (this._auditioningAudio === audio) {
+          this._auditioningAudio = null;
+          this._auditioningButton = null;
+        }
+        button.textContent = '▶';
+      });
+      audio.play().then(() => {
+        this._auditioningAudio = audio;
+        audio._button = button;
+        this._auditioningButton = button;
+        button.textContent = '■';
+      }).catch(error => this.editor.ui.showToast?.(`试听失败: ${error.message}`, 'error'));
+    } catch (error) {
+      this.editor.ui.showToast?.(`试听失败: ${error.message}`, 'error');
+    }
   }
 
   _persistenceError(result, fallback = '未知错误') {

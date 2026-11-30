@@ -12,7 +12,9 @@
 
 import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinator.js';
 import { EventJournal } from '../../../src/core/events/EventJournal.js';
+import { SceneBgmDirector } from '../../../src/core/scene/SceneBgmDirector.js';
 import { S09AudioDirector } from './S09AudioDirector.js';
+import { SanguoCombatSfxCoordinator } from './SanguoCombatSfxCoordinator.js';
 
 /**
  * 《三国张角传》的场景生命周期领域编排。
@@ -74,6 +76,24 @@ function initializeEnteredRuntime() {
   }
   void Promise.resolve(this._onboardingUiReadyPromise).then(refreshOnboardingUi);
 
+  // 数据驱动场景 BGM：canonical sceneData.audio.bgm 声明「这个场景播什么」。
+  // 先于 S09 专属 director 同步——S09 未配置 audio.bgm 时其自有编排照常接管。
+  this._sceneBgmDirector?.dispose?.();
+  const bgmDirector = new SceneBgmDirector({
+    audioManager: this.audioManager,
+    getSceneAudio: sceneId => (
+      this._terrains?.find(terrain => terrain?._editorSceneId === sceneId)?._sceneDataRaw?.audio || null
+    ),
+    // 相对路径形态的 audio.bgm（免 Manifest 登记）走 AssetManager 统一基路径/皮肤解析
+    resolveAudioUrl: relativePath => this.assetManager?.resolveAssetPath?.(relativePath) || relativePath
+  });
+  this._sceneBgmDirector = bgmDirector;
+  bgmDirector.syncScene(this.currentSceneId);
+  this.resourceScope?.track(() => {
+    bgmDirector.dispose();
+    if (this._sceneBgmDirector === bgmDirector) this._sceneBgmDirector = null;
+  });
+
   this._s09AudioDirector?.dispose?.();
   const audioDirector = new S09AudioDirector({ audioManager: this.audioManager });
   this._s09AudioDirector = audioDirector;
@@ -81,6 +101,15 @@ function initializeEnteredRuntime() {
   this.resourceScope?.track(() => {
     audioDirector.dispose();
     if (this._s09AudioDirector === audioDirector) this._s09AudioDirector = null;
+  });
+
+  // 战斗/技能/移动音效反馈：订阅 combat/jump/melee 挂点 → audio.sfx.* cue（Web Audio 池）
+  this._combatSfx?.dispose?.();
+  const combatSfx = new SanguoCombatSfxCoordinator({ scene: this, audioManager: this.audioManager });
+  this._combatSfx = combatSfx;
+  this.resourceScope?.track(() => {
+    combatSfx.dispose();
+    if (this._combatSfx === combatSfx) this._combatSfx = null;
   });
 }
 

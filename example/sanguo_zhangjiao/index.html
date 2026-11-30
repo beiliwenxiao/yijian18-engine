@@ -568,6 +568,8 @@
             pointer-events: auto;
         }
         #login-screen.hidden { display: none; }
+        /* 用户裁定：游戏内系统菜单不要全屏背景（登录页背景图/遮罩都撤掉），只留居中弹窗 */
+        #login-screen.in-game { background: transparent; }
         /* 关闭“显示描述文字”时，仅隐藏标题、副标题与文字描述，保留菜单和存档信息。 */
         #login-screen.text-hidden #login-title,
         #login-screen.text-hidden #login-subtitle,
@@ -595,8 +597,8 @@
             border: 1px solid rgba(255,255,255,.22);
             border-radius: 12px;
             box-shadow: 0 18px 60px rgba(0,0,0,.65);
-            backdrop-filter: blur(5px);
-            background: var(--login-panel-color, rgba(15, 15, 18, .88));
+            /* 用户裁定：与背包面板同款半透明（rgba(0,0,0,.88)），不加毛玻璃——场景透出更清晰 */
+            background: var(--login-panel-color, rgba(0, 0, 0, 0.88));
         }
         .login-layout { display: block; }
         .login-main-column { min-width: 0; text-align: center; }
@@ -795,6 +797,17 @@
         }
         #save-slot-info { min-height: 26px; color: #aaa; font-size: 12px; line-height: 1.5; }
         #login-message { min-height: 22px; margin-top: 14px; color: #ffd166; }
+        /* 系统菜单音频设置：仅游戏内显示；音乐/音效独立开关 + 音量滑杆，随 AudioManager 持久化 */
+        #login-audio-settings { display: none; margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(194,157,86,.35); }
+        #login-screen.in-game #login-audio-settings { display: block; }
+        .audio-setting-row {
+            display: grid; grid-template-columns: 46px 40px minmax(0, 1fr) 44px;
+            gap: 9px; align-items: center; margin: 9px 0;
+        }
+        .audio-setting-label { color: #e7c778; font-size: 14px; text-align: left; }
+        .audio-setting-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: #d9b56b; cursor: pointer; }
+        .audio-setting-row input[type="range"] { width: 100%; accent-color: #d9b56b; cursor: pointer; }
+        .audio-volume-value { color: #c5bca9; font-size: 12px; text-align: right; }
         #login-close { display: none; position: absolute; right: 12px; top: 8px; border: 0; background: none; color: #ddd; font-size: 26px; cursor: pointer; }
         #login-screen.in-game #login-close { display: block; }
         #loading-screen { display: none; z-index: 9000; }
@@ -876,6 +889,20 @@
                             <button class="login-action" id="login-manual-save" type="button">手动存档</button>
                             <button class="login-action" id="login-return-game" type="button">回到游戏</button>
                             <button class="login-action" id="login-exit" type="button">退出游戏</button>
+                        </div>
+                        <div id="login-audio-settings" aria-label="音频设置">
+                            <div class="audio-setting-row">
+                                <span class="audio-setting-label">音乐</span>
+                                <input type="checkbox" id="audio-music-enabled" aria-label="音乐开关" title="背景音乐 开/关">
+                                <input type="range" id="audio-music-volume" min="0" max="100" step="5" value="50" aria-label="音乐音量">
+                                <span class="audio-volume-value" id="audio-music-volume-value">50%</span>
+                            </div>
+                            <div class="audio-setting-row">
+                                <span class="audio-setting-label">音效</span>
+                                <input type="checkbox" id="audio-sfx-enabled" aria-label="音效开关" title="音效 开/关">
+                                <input type="range" id="audio-sfx-volume" min="0" max="100" step="5" value="70" aria-label="音效音量">
+                                <span class="audio-volume-value" id="audio-sfx-volume-value">70%</span>
+                            </div>
                         </div>
                         <p id="login-message" role="status"></p>
                     </div>
@@ -1125,6 +1152,45 @@
         Object.assign(shell, createLoginMenuCore(shell));
         Object.assign(shell, createTouchControlsCore(shell));
 
+        /**
+         * 系统菜单音频设置接线：音乐/音效开关 + 音量滑杆 ↔ AudioManager。
+         * 开关与音量随 AudioManager 持久化（localStorage），打开菜单时回显当前值。
+         */
+        function bindAudioSettingsControls(audioManager) {
+            if (!audioManager) return;
+            const musicEnabled = document.getElementById('audio-music-enabled');
+            const musicVolume = document.getElementById('audio-music-volume');
+            const musicValue = document.getElementById('audio-music-volume-value');
+            const sfxEnabled = document.getElementById('audio-sfx-enabled');
+            const sfxVolume = document.getElementById('audio-sfx-volume');
+            const sfxValue = document.getElementById('audio-sfx-volume-value');
+            if (!musicEnabled || !musicVolume || !sfxEnabled || !sfxVolume) return;
+
+            const percent = value => `${Math.round(value * 100)}%`;
+            const syncFromManager = () => {
+                musicEnabled.checked = audioManager.musicEnabled !== false;
+                sfxEnabled.checked = audioManager.soundEnabled !== false;
+                musicVolume.value = String(Math.round(audioManager.musicVolume * 100));
+                sfxVolume.value = String(Math.round(audioManager.soundVolume * 100));
+                musicValue.textContent = percent(audioManager.musicVolume);
+                sfxValue.textContent = percent(audioManager.soundVolume);
+            };
+            syncFromManager();
+
+            musicEnabled.addEventListener('change', () => audioManager.setMusicEnabled(musicEnabled.checked));
+            sfxEnabled.addEventListener('change', () => audioManager.setSoundEnabled(sfxEnabled.checked));
+            musicVolume.addEventListener('input', () => {
+                const value = Number(musicVolume.value) / 100;
+                audioManager.setMusicVolume(value);
+                musicValue.textContent = percent(value);
+            });
+            sfxVolume.addEventListener('input', () => {
+                const value = Number(sfxVolume.value) / 100;
+                audioManager.setSoundVolume(value);
+                sfxValue.textContent = percent(value);
+            });
+        }
+
         // 为场景设置回调
         function setupSceneCallbacks(sceneInstance) {
             if (!sceneInstance) {
@@ -1146,11 +1212,14 @@
                         visible: false,
                         dialogueSystem: sceneInstance.dialogueSystem,
                         audioManager: sceneInstance.audioManager || assetManager?.getAudioManager?.() || null,
+                        // 旁白配音相对路径解析（node.voice → AudioManager 音效轨按需注册）
+                        resolveAudioUrl: path => assetManager?.resolveAssetPath?.(path) || path,
                         portraits: PortraitsConfig
                     });
                 } else {
                     dialogueBox.setDialogueSystem(sceneInstance.dialogueSystem);
                     dialogueBox.setAudioManager?.(sceneInstance.audioManager || assetManager?.getAudioManager?.() || null);
+                    dialogueBox.setResolveAudioUrl?.(path => assetManager?.resolveAssetPath?.(path) || path);
                 }
                 
                 // 当对话开始时显示对话框
@@ -1273,6 +1342,7 @@
                     updateLoading(progress, `资源加载中... ${completed}/${total}`);
                 });
                 assetManager.loadPlaceholderAssets();
+                bindAudioSettingsControls(assetManager.getAudioManager());
 
                 await nextStep(); // 步骤 2
                 sceneManager = new SceneManager();

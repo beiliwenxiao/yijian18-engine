@@ -1,5 +1,8 @@
 {
   "id": "S01",
+  "audio": {
+    "bgm": "assets/audio/s01_cold_wilderness.ogg"
+  },
   "layers": [
     {
       "id": "layer_bg",

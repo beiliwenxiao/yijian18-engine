@@ -25,6 +25,30 @@
 import { InputHints } from '../core/input/InputHints.js';
 import { setTimeoutFn } from '../core/Timers.js';
 
+/** 音频引用形态判定：含路径分隔符或音频扩展名 = 相对路径；否则为 Manifest 资产 ID。 */
+const AUDIO_PATH_REFERENCE_PATTERN = /(\/|\\)|\.(mp3|ogg|wav|m4a|aac|flac|webm)$/i;
+
+/**
+ * 解析触发器音频引用为可播放 cue key。
+ * 相对路径形态按需注册一次 cue（key=`path:<相对路径>`，与场景 BGM 同约定），
+ * URL 经 ctx.scene.assetManager 统一基路径/皮肤解析；资产 ID 原样返回。
+ * @returns {string|null} cue key；无法解析时 null
+ */
+function resolveTriggerAudioCue(ctx, id, kind) {
+  const audio = ctx.audioManager;
+  if (!audio || typeof id !== 'string' || !id.trim()) return null;
+  const value = id.trim();
+  if (!AUDIO_PATH_REFERENCE_PATTERN.test(value)) return value;
+  const key = `path:${value}`;
+  const alreadyRegistered = kind === 'music' ? audio.hasMusic?.(key) : audio.hasSound?.(key);
+  if (!alreadyRegistered) {
+    const url = ctx.scene?.assetManager?.resolveAssetPath?.(value) || value;
+    if (kind === 'music') audio.addMusic?.(key, url, { loop: true });
+    else audio.addSound?.(key, url, {});
+  }
+  return key;
+}
+
 /** 稳定的内置 action 契约，供 canonical 候选引用校验复用。 */
 export const DEFAULT_TRIGGER_ACTION_IDS = Object.freeze([
   'setVar', 'addVar', 'setFlag', 'toggleFlag', 'startDialogue', 'switchScene',
@@ -265,17 +289,24 @@ export function registerDefaultActions(triggerSystem) {
     },
 
     // ---- 音频 ----
+    // id 支持两种引用形态（与场景 audio.bgm 同约定）：
+    // 相对路径（assets/audio/xxx.ogg，含 / 或音频扩展名）= 免登记按需注册 cue 直接播放；
+    // 其他 = Manifest 已登记的音频资产 ID。
     playSound: async (p, ctx) => {
       if (!ctx.audioManager?.playSound || !p?.id) return false;
       const { id, options: nestedOptions, ...inlineOptions } = p || {};
       const options = nestedOptions && typeof nestedOptions === 'object'
         ? { ...inlineOptions, ...nestedOptions }
         : inlineOptions;
-      return (await ctx.audioManager.playSound(id, options)) !== false;
+      const cue = resolveTriggerAudioCue(ctx, id, 'sfx');
+      if (!cue) return false;
+      return (await ctx.audioManager.playSound(cue, options)) !== false;
     },
     playBgm: async (p, ctx) => {
       if (!ctx.audioManager?.playMusic || !p?.id) return false;
-      return (await ctx.audioManager.playMusic(p.id, p.fadeIn === true)) !== false;
+      const cue = resolveTriggerAudioCue(ctx, p.id, 'music');
+      if (!cue) return false;
+      return (await ctx.audioManager.playMusic(cue, p.fadeIn === true)) !== false;
     },
 
     // ---- 生成 ----

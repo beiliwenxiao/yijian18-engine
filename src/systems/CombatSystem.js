@@ -188,6 +188,8 @@ export class CombatSystem {
     this.onExitCombatCallback = null;
     this.onDamageCallback = null;
     this._damageListeners = new Set();
+    // 技能施放监听（音效/表现层订阅）：executeSkill 校验通过后触发
+    this._skillCastListeners = new Set();
     this.onPlayerDeathCallback = null;
     this.onDownedDropCallback = null;
     this.isPlayerInputLocked = typeof config.isPlayerInputLocked === 'function'
@@ -2205,6 +2207,12 @@ export class CombatSystem {
       ...params
     };
     if (view.vfx) Object.assign(skill, view.vfx);
+
+    // 技能施放监听（音效/AI/表现层）：校验通过、效果结算前触发
+    for (const listener of [...this._skillCastListeners]) {
+      try { listener({ caster, skill, view }); }
+      catch (error) { console.warn('CombatSystem: 技能施放监听器执行失败', error); }
+    }
 
     // 显示技能名称（在玩家头顶）
     if (this.floatingTextManager && caster.type === 'player') {
@@ -4264,6 +4272,13 @@ export class CombatSystem {
     if (typeof callback !== 'function') return () => {};
     this._damageListeners.add(callback);
     return () => this._damageListeners.delete(callback);
+  }
+
+  /** 订阅技能施放事件（executeSkill 校验通过即触发，含敌方施放）；返回可取消函数。 */
+  addSkillCastListener(callback) {
+    if (typeof callback !== 'function') return () => {};
+    this._skillCastListeners.add(callback);
+    return () => this._skillCastListeners.delete(callback);
   }
 
   /** 设置玩家死亡的唯一领域结算回调。 */

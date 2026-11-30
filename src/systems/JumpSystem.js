@@ -40,6 +40,9 @@ export class JumpSystem {
      * 未注入时跳跃行为与旧版一致（飞满全程，仅落地帧修正）。
      */
     this._pathProbe = null;
+    // 起跳/落地多订阅监听（音效/表现层；与 onLand 单回调通道并行）
+    this._jumpListeners = new Set();
+    this._landListeners = new Set();
   }
 
   /** 注入跳跃路径探针：(fromX, fromY, dirX, dirY, maxDistance) => { landAt, blockAt } | null。 */
@@ -147,6 +150,11 @@ export class JumpSystem {
       if (clipName) sprite.playAnimation(clipName);
     }
     entity._jumping = true;   // 跳跃中标志：mapper 播完 jump 后保持末帧直到落地
+    // 起跳监听（音效/表现层订阅）：真实起跳才触发（含跳下/二段跳续跳）
+    for (const listener of this._jumpListeners) {
+      try { listener(entity, { direction: data.direction, distance: data.distance }); }
+      catch (error) { console.warn('JumpSystem: 起跳监听器执行失败', error); }
+    }
     return true;
   }
 
@@ -175,6 +183,20 @@ export class JumpSystem {
   /** 注册落地回调：entity 落地时调用（含二段跳；from/to 为起跳/落地地面坐标）。 */
   setLandCallback(fn) {
     this.onLand = typeof fn === 'function' ? fn : null;
+  }
+
+  /** 订阅起跳事件；返回可取消函数（音效/表现层用，多订阅不互斥 setLandCallback 通道）。 */
+  addJumpListener(callback) {
+    if (typeof callback !== 'function') return () => {};
+    this._jumpListeners.add(callback);
+    return () => this._jumpListeners.delete(callback);
+  }
+
+  /** 订阅落地事件；返回可取消函数（与 onLand 单回调通道并行触发）。 */
+  addLandListener(callback) {
+    if (typeof callback !== 'function') return () => {};
+    this._landListeners.add(callback);
+    return () => this._landListeners.delete(callback);
   }
 
   /**
@@ -351,6 +373,10 @@ export class JumpSystem {
           to: { x: transform.position.x, y: transform.position.y },
           relocate: data.relocate === true
         });
+        for (const listener of this._landListeners) {
+          try { listener(entity, { from: data.startPos || null, to: { x: transform.position.x, y: transform.position.y }, relocate: data.relocate === true }); }
+          catch (error) { console.warn('JumpSystem: 落地监听器执行失败', error); }
+        }
       }
     }
     // 撞墙弹回统一在遍历结束后执行（startJump 会重建 _active 条目）

@@ -63,6 +63,8 @@ export class TriggerEditor {
     this.getSceneDocuments = typeof options.getSceneDocuments === 'function' ? options.getSceneDocuments : () => [];
     // 当前场景的完整放置点由场景编辑器显式注入，供物品生成动作可视化选择。
     this.getPlacementOptions = typeof options.getPlacementOptions === 'function' ? options.getPlacementOptions : () => [];
+    // 音频资产候选（playBgm/playSound 下拉）；缺省由编辑器自行懒加载项目 Manifest audio 条目。
+    this.getAudioOptions = typeof options.getAudioOptions === 'function' ? options.getAudioOptions : null;
     this.onSaved = typeof options.onSaved === 'function' ? options.onSaved : null;
     this.projectPath = `example/${this.gameId}/game.project.json`;
     this.project = null;
@@ -1148,7 +1150,9 @@ export class TriggerEditor {
       const description = property.description ? ` title="${this._escapeHtml(property.description)}"` : '';
       const requiredMark = required.has(name) ? ' *' : '';
       let control;
-      if (Array.isArray(property.enum)) {
+      if (property.format === 'audio-asset' && type === 'string') {
+        control = this._renderAudioAssetField(name, value);
+      } else if (Array.isArray(property.enum)) {
         const options = [!required.has(name) ? '<option value="">-- 未设置 --</option>' : '', ...property.enum.map(option => (
           `<option value="${this._escapeHtml(option)}"${option === value ? ' selected' : ''}>${this._escapeHtml(option)}</option>`
         ))].join('');
@@ -1661,6 +1665,15 @@ export class TriggerEditor {
         this._renderDetail();
       });
     });
+    // 音频参数试听（playBgm/playSound）：读取填写值（相对路径或资产 ID）解析后本地播放。
+    panel.querySelectorAll('.do-param-audition').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const wrap = btn.closest('.do-audio-field');
+        const field = wrap?.querySelector('.do-param-field');
+        const audioValue = field?.value || '';
+        void this._auditionAudio(audioValue, btn);
+      });
+    });
     // 可视化条件编辑器（步骤 if + 分支 when 通用）：表单→隐藏 JSON textarea 即时同步 + hasItem 字段切换
     panel.querySelectorAll('.do-cond-form').forEach(form => {
       const textarea = form.querySelector('.do-step-if-input, .do-branch-when');
@@ -2076,6 +2089,84 @@ export class TriggerEditor {
     if (!str || !str.trim()) return fallback;
     try { return JSON.parse(str); }
     catch (e) { this._status('JSON 解析错误: ' + e.message, 'err'); return fallback; }
+  }
+
+  /**
+   * 音频参数字段（playBgm/playSound）：用户裁定不用下拉，直接填相对路径
+   * （assets/audio/xxx.ogg，运行时免登记播放）或 Manifest 资产 ID；▶ 试听自适应两种形态。
+   */
+  _renderAudioAssetField(name, value) {
+    const rawValue = String(value ?? '');
+    return `
+      <span class="do-audio-field">
+        <input type="text" class="do-param-field" data-param-name="${this._escapeHtml(name)}" data-schema-type="string" value="${this._escapeHtml(rawValue)}" placeholder="assets/audio/xxx.ogg 或音频资产 ID" autocomplete="off" spellcheck="false">
+        <button type="button" class="trg-mini do-param-audition"${rawValue ? '' : ' disabled'} title="试听填写的音频">▶</button>
+      </span>`;
+  }
+
+  /** 解析试听 URL：相对路径形态直接拼项目根；资产 ID 形态查 Manifest audio 条目。 */
+  async _resolveAudioAuditionUrl(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    if (/(\/|\\)|\.(mp3|ogg|wav|m4a|aac|flac|webm)$/i.test(raw)) {
+      const projectRoot = this.projectPath.replace(/\\/g, '/').replace(/game\.project\.json$/, '');
+      return `/${projectRoot}${raw.replace(/^\//, '')}`;
+    }
+    try {
+      const options = typeof this.getAudioOptions === 'function'
+        ? await this.getAudioOptions()
+        : await this._fetchManifestAudioOptions();
+      return options?.find(option => option.id === raw)?.url || null;
+    } catch (error) {
+      console.warn('TriggerEditor: 音频库加载失败，无法试听资产 ID', error);
+      return null;
+    }
+  }
+
+  /** 拉取项目 Manifest 的 audio 条目（仅资产 ID 试听时用；宿主可用 options.getAudioOptions 覆盖）。 */
+  async _fetchManifestAudioOptions() {
+    const manifestUrl = `/${this.projectPath.replace(/\\/g, '/').replace('game.project.json', 'assets/manifests/assets.json')}`;
+    const res = await fetch(manifestUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const manifest = await res.json();
+    const audioRoot = manifestUrl.replace('assets/manifests/assets.json', '');
+    return (Array.isArray(manifest?.assets) ? manifest.assets : [])
+      .filter(entry => entry?.runtime2D?.mode === 'audio' && entry?.assetId)
+      .map(entry => ({
+        id: entry.assetId,
+        label: `${entry.assetId}${entry.audio?.kind === 'sfx' ? '（音效）' : '（BGM）'}`,
+        url: `${audioRoot}${String(entry.runtime2D?.path || '').replace(/^\//, '')}`,
+        kind: entry.audio?.kind === 'sfx' ? 'sfx' : 'music'
+      }));
+  }
+
+  /** 试听音频：编辑器本地 HTMLAudio 播放（与运行时 AudioManager 无关）；再次点击停止。 */
+  async _auditionAudio(rawValue, button) {
+    const url = await this._resolveAudioAuditionUrl(rawValue);
+    if (!url) {
+      this._status(`未找到音频文件: ${rawValue}`, 'err');
+      return;
+    }
+    if (this._auditioningAudio) {
+      try { this._auditioningAudio.pause(); } catch { /* ignore */ }
+      this._auditioningAudio = null;
+      button.textContent = '▶';
+      return;
+    }
+    try {
+      const audio = new Audio(url);
+      audio.volume = 0.7;
+      audio.addEventListener('ended', () => {
+        if (this._auditioningAudio === audio) this._auditioningAudio = null;
+        button.textContent = '▶';
+      });
+      audio.play().then(() => {
+        this._auditioningAudio = audio;
+        button.textContent = '■';
+      }).catch(error => this._status(`试听失败: ${error.message}`, 'err'));
+    } catch (error) {
+      this._status(`试听失败: ${error.message}`, 'err');
+    }
   }
 }
 

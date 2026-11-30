@@ -39,7 +39,8 @@ export const ASSET_RUNTIME_2D_SCHEMA = {
       type: FieldType.STRING,
       required: true,
       // video：全景/过场视频，运行期按需懒加载为 HTMLVideoElement（不参与预载）
-      enum: ['image', 'atlas', 'skeleton', 'video']
+      // audio：背景音乐/音效 cue，登记进 AudioManager（音乐默认循环，不进预载队列）
+      enum: ['image', 'atlas', 'skeleton', 'video', 'audio']
     }
   }
 };
@@ -85,16 +86,18 @@ export const ASSET_MANIFEST_ENTRY_SCHEMA = {
     usage: { type: FieldType.ARRAY, required: true, itemType: FieldType.STRING },
     sourceFile: { type: FieldType.STRING, required: true, minLength: 1 },
     runtime2D: { type: FieldType.OBJECT, required: true, schema: 'assetRuntime2D' },
-    runtime3D: { type: FieldType.OBJECT, required: true, schema: 'assetRuntime3D' },
-    pivot: { type: FieldType.OBJECT, required: true, schema: 'assetPivot' },
-    bounds: { type: FieldType.OBJECT, required: true, schema: 'assetBounds' },
-    animations: { type: FieldType.ARRAY, required: true, itemType: FieldType.STRING },
+    // 视觉类元数据（runtime3D/pivot/bounds/animations/targetPhase）对音频条目无意义，
+    // 改由下方 validate() 对非 audio 模式强制必填；字段级保留描述便于枚举校验。
+    runtime3D: { type: FieldType.OBJECT, schema: 'assetRuntime3D' },
+    pivot: { type: FieldType.OBJECT, schema: 'assetPivot' },
+    bounds: { type: FieldType.OBJECT, schema: 'assetBounds' },
+    animations: { type: FieldType.ARRAY, itemType: FieldType.STRING },
     // 授权、作者和所有者仅作为可选元数据；项目资源按原创或已获授权处理，
     // 不因缺少这些字段阻断内容加载。
     license: { type: FieldType.OBJECT, schema: 'assetLicense' },
     author: { type: FieldType.STRING },
     owner: { type: FieldType.STRING },
-    targetPhase: { type: FieldType.STRING, required: true, minLength: 2 },
+    targetPhase: { type: FieldType.STRING, minLength: 2 },
     status: {
       type: FieldType.STRING,
       required: true,
@@ -128,6 +131,7 @@ export const ASSET_MANIFEST_SCHEMA = {
 
     for (const [index, asset] of (manifest.assets || []).entries()) {
       if (!asset) continue;
+      const isAudio = asset.runtime2D?.mode === 'audio';
       if (assetIds.has(asset.assetId)) {
         errors.push(makeError(
           ValidationCode.DUPLICATE_ID,
@@ -161,6 +165,43 @@ export const ASSET_MANIFEST_SCHEMA = {
         ));
       }
 
+      if (isAudio) {
+        // 音频条目：kind 只允许 music/sfx，音量/循环交给运行时 AudioManager。
+        const audioMeta = asset.audio || {};
+        if (audioMeta.kind !== undefined && !['music', 'sfx'].includes(audioMeta.kind)) {
+          errors.push(makeError(
+            ValidationCode.TYPE_MISMATCH,
+            `assets[${index}].audio.kind`,
+            'audio.kind 只允许 music 或 sfx'
+          ));
+        }
+        if (audioMeta.volume !== undefined && !(Number(audioMeta.volume) >= 0 && Number(audioMeta.volume) <= 1)) {
+          errors.push(makeError(
+            ValidationCode.OUT_OF_RANGE,
+            `assets[${index}].audio.volume`,
+            'audio.volume 必须位于 [0,1]'
+          ));
+        }
+        continue;
+      }
+
+      // 视觉类条目：原字段级 required 语义在这里强制（见 entry schema 注释）。
+      if (!asset.runtime3D || typeof asset.runtime3D !== 'object') {
+        errors.push(makeError(ValidationCode.MISSING_FIELD, `assets[${index}].runtime3D`, '视觉类资产必须提供 runtime3D'));
+      }
+      if (!asset.pivot || typeof asset.pivot !== 'object') {
+        errors.push(makeError(ValidationCode.MISSING_FIELD, `assets[${index}].pivot`, '视觉类资产必须提供 pivot'));
+      }
+      if (!asset.bounds || typeof asset.bounds !== 'object') {
+        errors.push(makeError(ValidationCode.MISSING_FIELD, `assets[${index}].bounds`, '视觉类资产必须提供 bounds'));
+      }
+      if (!Array.isArray(asset.animations)) {
+        errors.push(makeError(ValidationCode.MISSING_FIELD, `assets[${index}].animations`, '视觉类资产必须提供 animations 数组'));
+      }
+      if (typeof asset.targetPhase !== 'string' || asset.targetPhase.trim().length < 2) {
+        errors.push(makeError(ValidationCode.MISSING_FIELD, `assets[${index}].targetPhase`, '视觉类资产必须提供 targetPhase'));
+      }
+
       if (!(Number(asset.bounds?.width) > 0)) {
         errors.push(makeError(ValidationCode.OUT_OF_RANGE, `assets[${index}].bounds.width`, 'bounds.width 必须大于 0'));
       }
@@ -179,6 +220,7 @@ export const ASSET_MANIFEST_SCHEMA = {
 
     for (const [index, asset] of (manifest.assets || []).entries()) {
       if (!asset) continue;
+      if (asset.runtime2D?.mode === 'audio') continue;
       const sourceAssetId = asset.runtime3D?.sourceAssetId;
       if (sourceAssetId && !assetIds.has(sourceAssetId)) {
         errors.push(makeError(

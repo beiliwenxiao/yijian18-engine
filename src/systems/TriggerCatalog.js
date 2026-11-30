@@ -102,6 +102,27 @@ const CORE_ACTION_PARAMS = Object.freeze({
       muted: { type: 'boolean', title: '视频静音' },
       await: { type: 'boolean', title: '等待播放结束再执行后续步骤' }
     }
+  },
+  // 音频 id 支持两种形态（与场景 audio.bgm 同约定）：相对路径（assets/audio/xxx.ogg，
+  // 运行时免登记按需播放）或 Manifest 音频资产 ID；format:'audio-asset' 让编辑器渲染
+  // 为「路径/ID 文本框 + ▶试听」。
+  playBgm: {
+    type: 'object',
+    additionalProperties: true,
+    properties: {
+      id: { type: 'string', title: 'BGM 相对路径或资产 ID', format: 'audio-asset' },
+      fadeIn: { type: 'boolean', title: '淡入' }
+    }
+  },
+  playSound: {
+    type: 'object',
+    additionalProperties: true,
+    properties: {
+      id: { type: 'string', title: '音效相对路径或资产 ID', format: 'audio-asset' },
+      volume: { type: 'number', title: '音量(0-1)' },
+      loop: { type: 'boolean', title: '循环' },
+      pitchJitter: { type: 'number', title: '音高抖动(0~1，0.1≈±5%)', description: 'Web Audio 池生效；混战中同类音效随机变调不单调' }
+    }
   }
 });
 

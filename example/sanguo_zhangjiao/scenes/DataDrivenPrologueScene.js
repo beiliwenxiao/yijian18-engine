@@ -343,6 +343,9 @@ export class DataDrivenPrologueScene extends BaseGameScene {
           }
         }
         this.context.services.placements?.setProjection(chunks.flatMap(chunk => chunk.placements || []));
+        // terrains 就绪后 sceneData 才可查：补一次数据驱动 BGM 同步（覆盖初始加载早于
+        // 地形就绪、以及编辑器 HMR 场景替换后 audio 配置变化两种时机）。
+        this._sceneBgmDirector?.syncScene?.(this.currentSceneId);
         const sceneObjects = chunks.flatMap(chunk => chunk.sceneObjects || []);
         const triggerBindings = chunks.flatMap(chunk => chunk.triggerBindings || []);
         const effectZones = chunks.flatMap(chunk => chunk.effectZones || []);
@@ -394,6 +397,8 @@ export class DataDrivenPrologueScene extends BaseGameScene {
     this._classConfirm = null;
     this._classSelectionBusy = false;
     this._s09AudioDirector = null;
+    this._sceneBgmDirector = null;
+    this._combatSfx = null;
     this.rescueSystem = null;
     this.constructionSystem = null;
     this.vehicleSystem = null;
@@ -1442,7 +1447,11 @@ export class DataDrivenPrologueScene extends BaseGameScene {
       setCurrentSceneId: sceneId => { this.currentSceneId = sceneId; },
       getStoryState: () => this.gameLoader?.blackboard?.get?.('storyState') || null,
       setStoryState: storyState => this.gameLoader?.blackboard?.set?.('storyState', storyState),
-      onSceneChanged: sceneId => this._s09AudioDirector?.syncScene?.(sceneId)
+      onSceneChanged: sceneId => {
+        // 数据驱动 BGM 先同步（场景 audio.bgm 声明的默认音乐），S09 专属编排可随后覆盖。
+        this._sceneBgmDirector?.syncScene?.(sceneId);
+        this._s09AudioDirector?.syncScene?.(sceneId);
+      }
     });
     this.context.services.navigationProjection = this._navigationProjection;
     this._regionCoordinator = new RegionCoordinator({

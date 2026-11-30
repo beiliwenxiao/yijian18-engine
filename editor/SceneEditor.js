@@ -484,6 +484,29 @@ export class SceneEditor {
     document.getElementById('editor-apply-battle-flow')?.addEventListener('click', () => {
       this._applyBattleFlowFields();
     });
+    // 场景音乐（sceneData.audio）：BGM 直接填相对路径或资产 ID（用户裁定，无下拉），
+    // 改动即时写场景数据，随「保存到工程」提交。
+    const sceneBgmInput = document.getElementById('editor-scene-bgm');
+    const sceneBgmFadeIn = document.getElementById('editor-scene-bgm-fadein');
+    const sceneBgmAudition = document.getElementById('editor-scene-bgm-audition');
+    const applySceneAudio = () => {
+      const bgm = String(sceneBgmInput?.value || '').trim();
+      const fadeIn = sceneBgmFadeIn?.checked !== false;
+      const hadAudio = !!this.sceneData.audio;
+      if (!bgm) {
+        if (!hadAudio) return;
+        delete this.sceneData.audio;
+      } else {
+        // fadeIn 默认开启不落键，保持场景 JSON 干净；只有显式关闭才写 fadeIn:false
+        this.sceneData.audio = fadeIn ? { bgm } : { bgm, fadeIn: false };
+      }
+      this.history.saveHistory();
+      if (sceneBgmAudition) sceneBgmAudition.disabled = !bgm;
+      this.ui.showToast?.(bgm ? `场景 BGM 已设为 ${bgm}（保存后生效）` : '已设为安静场景（保存后生效）');
+    };
+    sceneBgmInput?.addEventListener('change', applySceneAudio);
+    sceneBgmFadeIn?.addEventListener('change', applySceneAudio);
+    sceneBgmAudition?.addEventListener('click', () => this.ui.auditionSceneBgm());
     document.getElementById('editor-bg-color').addEventListener('input', (e) => {
       this.sceneData.backgroundColor = e.target.value;
       this.render();
@@ -655,6 +678,7 @@ export class SceneEditor {
     if (widthInput) widthInput.value = this.sceneData.width;
     if (heightInput) heightInput.value = this.sceneData.height;
     this.ui.refreshBattleFlowFields();
+    this.ui.refreshSceneAudioFields();
     this.ui.updateScenePathsPanel?.();
 
     // 更新画布尺寸
