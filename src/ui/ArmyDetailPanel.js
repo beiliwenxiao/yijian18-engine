@@ -48,7 +48,10 @@ export class ArmyDetailPanel extends UIElement {
       width: options.width || 360,
       height: options.height || 292,
       visible: false,
-      zIndex: options.zIndex || 250
+      zIndex: options.zIndex || 250,
+      draggable: true,
+      panelId: 'armyDetail',
+      titleBarHeight: 30
     });
     this.backgroundColor = options.backgroundColor || 'rgba(10, 16, 30, 0.92)';
     this.borderColor = options.borderColor || '#c49a52';

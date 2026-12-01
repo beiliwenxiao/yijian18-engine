@@ -64,6 +64,13 @@ export class SceneWorldInteraction {
       return true;
     }
 
+    // 面板拖动启动（2026-12-01 用户裁定：按住标题可拖动面板）：命中可拖面板标题区
+    // 即消费本次按下（不派发面板点击/世界点击），拖拽推进与释放由 ScenePanelLayout 每帧接线。
+    if (button === 'left' && scene.uiClickHandler?.handleTitleBarPress?.(mousePos.x, mousePos.y)) {
+      input.markMouseClickHandled();
+      return true;
+    }
+
     if (scene.uiClickHandler.handleClick(mousePos.x, mousePos.y, button)) {
       if (button === 'right') {
         Logger.info('[MoveProbe] right-click swallowed by HUD (uiClickHandler hit)');

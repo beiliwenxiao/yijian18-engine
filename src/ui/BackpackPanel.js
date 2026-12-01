@@ -35,8 +35,11 @@ export class BackpackPanel extends UIElement {
       height: options.height || 520,
       visible: options.visible || false,
       // 弹窗层：高于底部技能栏/功能按钮/HUD/小地图（200 档），
-      // 低于“获得物品”弹窗(260) 和手柄面板(900)
-      zIndex: options.zIndex || 250
+      // 低于"获得物品"弹窗(260) 和手柄面板(900)
+      zIndex: options.zIndex || 250,
+      draggable: true,
+      panelId: 'backpack',
+      titleBarHeight: 30
     });
 
     this.backgroundColor = options.backgroundColor || 'rgba(0, 0, 0, 0.88)';

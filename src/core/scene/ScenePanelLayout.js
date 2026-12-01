@@ -17,6 +17,7 @@ import { ItemIconRenderer } from '../../ui/ItemIconRenderer.js';
 import { InteractionChoiceView } from '../../ui/InteractionChoiceView.js';
 import { DialogueChoiceBox } from '../../ui/DialogueChoiceBox.js';
 import { CompanionListPanel } from '../../ui/CompanionListPanel.js';
+import { PanelPositionStore } from '../PanelPositionStore.js';
 import { InputHints } from '../input/InputHints.js';
 import { sceneHasPlayerStronghold } from './PlayerStronghold.js';
 import {
@@ -94,6 +95,24 @@ export class ScenePanelLayout {
     if (typeof window !== 'undefined') {
       window.addEventListener('yijian18:ui-layout-changed', this._onLayoutChangedBound);
     }
+    // 弹窗面板位置存档段（2026-12-01 用户裁定：保存进度时也保存面板位置）：
+    // 拖动释放 → PanelPositionStore（localStorage 即时缓存）→ 存档 capture 取 serialize()；
+    // 读档 restore 整表替换并应用到已注册的可拖面板。required:false——旧存档无此段不校验失败。
+    scene.sceneRuntime?.registerSnapshotProvider?.('uiPanels', {
+      snapshot: () => ({ positions: PanelPositionStore.serialize() }),
+      restore: section => {
+        PanelPositionStore.restore(section?.positions || {});
+        for (const element of scene.uiClickHandler?.uiElements || []) {
+          if (element.draggable !== true || !element.panelId) continue;
+          const cached = PanelPositionStore.get(element.panelId);
+          if (cached) {
+            element.x = cached.x;
+            element.y = cached.y;
+          }
+        }
+      },
+      required: false
+    });
   }
 
   /** 移除布局热重载监听（场景资源释放时调用；场景对象复用时实例不变，重复调用安全）。 */
@@ -486,6 +505,7 @@ export class ScenePanelLayout {
     if (scene.bagButton) scene.uiClickHandler.registerElement(scene.bagButton);
     if (scene.settingsButton) scene.uiClickHandler.registerElement(scene.settingsButton);
     if (scene.armyButton) scene.uiClickHandler.registerElement(scene.armyButton);
+    if (scene.legionButton) scene.uiClickHandler.registerElement(scene.legionButton);
     if (scene.jumpButton) scene.uiClickHandler.registerElement(scene.jumpButton);
     if (scene.flightButton) scene.uiClickHandler.registerElement(scene.flightButton);
     if (scene.throwButton) scene.uiClickHandler.registerElement(scene.throwButton);
@@ -999,6 +1019,22 @@ export class ScenePanelLayout {
       }
     }
     const mouse = scene.inputManager.getMousePosition();
+    // 面板拖拽推进（2026-12-01 用户裁定：按住标题拖动弹窗面板）：
+    // 拖拽中每帧跟随鼠标（视口 clamp），左键抬起沿结束并缓存位置（localStorage 即时缓存，
+    // 存档由 uiPanels 快照段随保存进度持久化）。
+    const dragViewport = { width: scene.logicalWidth, height: scene.logicalHeight };
+    if (scene.uiClickHandler?.isPanelDragging?.()) {
+      scene.uiClickHandler.handlePanelDragMove(mouse.x, mouse.y, dragViewport);
+    }
+    const panelDragPressed = scene.inputManager.isMouseButtonDown
+      ? scene.inputManager.isMouseButtonDown(0)
+      : scene.inputManager.mouse?.isDown;
+    if (!panelDragPressed) {
+      const released = scene.uiClickHandler?.handlePanelDragRelease?.();
+      if (released?.panelId) {
+        PanelPositionStore.set(released.panelId, released.x, released.y);
+      }
+    }
     scene.uiSystem.updateHover(mouse.x, mouse.y);
     for (const button of Object.values(this._pcFunctionButtons())) {
       button?.handleMouseMove(mouse.x, mouse.y);
@@ -1179,8 +1215,17 @@ export class ScenePanelLayout {
     const panel = scene.backpackPanel;
     if (!panel) return;
     const loader = scene.uiLayoutLoader;
-    if (loader?.getPct?.('backpackPanel')) loader.applyToCanvasPanel('backpackPanel', panel, width, height);
-    else {
+    // 位置：用户拖动缓存优先（2026-12-01 面板拖动）；无缓存才按编辑器矩形/默认居中重排
+    const cached = panel.panelId ? PanelPositionStore.get(panel.panelId) : null;
+    if (loader?.getPct?.('backpackPanel')) {
+      const layoutX = panel.x;
+      const layoutY = panel.y;
+      loader.applyToCanvasPanel('backpackPanel', panel, width, height);
+      if (cached && (panel.x !== layoutX || panel.y !== layoutY)) {
+        panel.x = cached.x;
+        panel.y = cached.y;
+      }
+    } else if (!cached) {
       panel.x = Math.max(10, Math.round((width - panel.width) / 2));
       panel.y = Math.max(10, height - 100 - panel.height);
     }
@@ -1196,13 +1241,20 @@ export class ScenePanelLayout {
     const scene = this.scene;
     const panel = scene.companionListPanel;
     if (!panel) return;
+    // 位置：用户拖动缓存优先（2026-12-01 面板拖动）；无缓存才按编辑器矩形/跟随背包
+    const cached = panel.panelId ? PanelPositionStore.get(panel.panelId) : null;
     const rect = scene.uiLayoutLoader?.getRect?.('companionListPanel', scene.logicalWidth, scene.logicalHeight) || null;
     if (rect) {
-      panel.x = rect.x;
-      panel.y = rect.y;
       panel.width = rect.width;
       panel.height = rect.height;
-    } else {
+      if (cached) {
+        panel.x = cached.x;
+        panel.y = cached.y;
+      } else {
+        panel.x = rect.x;
+        panel.y = rect.y;
+      }
+    } else if (!cached) {
       panel.followPanel(scene.backpackPanel);
       this._syncCompanionListHeight();
     }

@@ -72,7 +72,10 @@ export class CompanionListPanel extends UIElement {
       height: options.height || 520,
       visible: options.visible || false,
       // 弹窗层：与背包（250）同档，略低保证背包浮层（物品菜单）在上
-      zIndex: options.zIndex || 249
+      zIndex: options.zIndex || 249,
+      draggable: true,
+      panelId: 'companionList',
+      titleBarHeight: 30
     });
 
     this.backgroundColor = options.backgroundColor || 'rgba(0, 0, 0, 0.88)';

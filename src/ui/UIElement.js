@@ -32,6 +32,26 @@ export class UIElement {
     this.visible = options.visible !== undefined ? options.visible : true;
     this.zIndex = options.zIndex || 0;
     this.alpha = options.alpha !== undefined ? options.alpha : 1.0;
+    // 面板拖动（2026-12-01 用户裁定：所有弹窗面板按住标题可拖动，释放缓存位置）：
+    // draggable=true 的面板由 UIClickHandler 拖拽通道接管标题区按下；panelId 是
+    // 位置缓存键（localStorage 即时缓存 + 存档 uiPanels 段持久化）。
+    this.draggable = options.draggable === true;
+    this.panelId = options.panelId || null;
+    this.titleBarHeight = Number.isFinite(options.titleBarHeight) ? options.titleBarHeight : 30;
+  }
+
+  /**
+   * 标题拖动区矩形（默认 = 面板顶部 titleBarHeight 高的整条，排除右上角关闭钮
+   * 角落 44×36）。标题带布局特殊的面板可覆写返回自定义矩形。
+   * @returns {{x:number, y:number, width:number, height:number}}
+   */
+  getTitleBarRect() {
+    return {
+      x: this.x,
+      y: this.y,
+      width: Math.max(0, this.width - 44),
+      height: this.titleBarHeight
+    };
   }
 
   /**

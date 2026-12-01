@@ -12,12 +12,15 @@
 
 /**
  * UIClickHandler - UI 点击事件处理器
- * 
+ *
  * 负责管理所有 UI 元素的点击检测，按 z-index 优先级处理点击事件，
  * 并决定是否阻止事件传播到游戏世界层。
- * 
+ * 另承载弹窗面板拖拽通道（2026-12-01：按住标题拖动、释放缓存位置）。
+ *
  * @class UIClickHandler
  */
+import { PanelPositionStore } from './PanelPositionStore.js';
+
 class UIClickHandler {
   /**
    * 创建 UIClickHandler 实例
@@ -43,6 +46,80 @@ class UIClickHandler {
      * @private
      */
     this.needsSort = false;
+
+    /**
+     * 面板拖拽进行中状态（{element, offsetX, offsetY}）；null=空闲。
+     * 由 handleTitleBarPress 启动、handlePanelDragMove 推进、handlePanelDragRelease 结束。
+     * @type {{element: UIElement, offsetX: number, offsetY: number}|null}
+     * @private
+     */
+    this._panelDrag = null;
+  }
+
+  /**
+   * 面板拖拽启动检测（鼠标按下沿，先于 handleClick）：命中最高层可见面板的
+   * 标题拖动区即开始拖拽并返回 true（该次按下被标题消费，不再派发面板点击）。
+   * @param {number} x - 鼠标 X（Canvas 坐标）
+   * @param {number} y - 鼠标 Y（Canvas 坐标）
+   * @returns {boolean} 是否启动了拖拽
+   */
+  handleTitleBarPress(x, y) {
+    if (this.needsSort) this.sortElements();
+    for (const element of this.sortedElements) {
+      if (!element.visible || element.draggable !== true) continue;
+      const rect = typeof element.getTitleBarRect === 'function' ? element.getTitleBarRect() : null;
+      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+      if (x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height) continue;
+      this._panelDrag = { element, offsetX: x - element.x, offsetY: y - element.y };
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 面板拖拽推进（每帧，按住中）：移动面板并做屏幕内 clamp（标题带至少 40px 留在视口）。
+   * @param {number} x - 鼠标 X
+   * @param {number} y - 鼠标 Y
+   * @param {{width:number, height:number}} [viewport] - 逻辑视口尺寸（用于 clamp）
+   * @returns {boolean} 本帧是否拖动了面板
+   */
+  handlePanelDragMove(x, y, viewport = null) {
+    const drag = this._panelDrag;
+    if (!drag) return false;
+    const element = drag.element;
+    // 拖拽中面板被关闭（ESC/快捷键）：立即结束拖拽，不再移动
+    if (element.visible !== true) {
+      this._panelDrag = null;
+      return false;
+    }
+    let nextX = x - drag.offsetX;
+    let nextY = y - drag.offsetY;
+    if (viewport && Number.isFinite(viewport.width) && Number.isFinite(viewport.height)) {
+      const minX = 40 - element.width;
+      const maxX = viewport.width - 40;
+      const minY = 0;
+      const maxY = viewport.height - 24;
+      nextX = Math.min(maxX, Math.max(minX, nextX));
+      nextY = Math.min(maxY, Math.max(minY, nextY));
+    }
+    element.x = nextX;
+    element.y = nextY;
+    return true;
+  }
+
+  /**
+   * 面板拖拽释放（左键抬起沿）：结束拖拽并返回被拖动的面板（调用方负责位置持久化）。
+   * @returns {UIElement|null} 释放的面板；未在拖拽中返回 null
+   */
+  handlePanelDragRelease() {
+    const drag = this._panelDrag;
+    this._panelDrag = null;
+    return drag ? drag.element : null;
+  }
+
+  /** 是否有面板拖拽进行中。 */
+  isPanelDragging() {
+    return this._panelDrag !== null;
   }
 
   /**
@@ -64,6 +141,15 @@ class UIClickHandler {
 
     this.uiElements.push(element);
     this.needsSort = true;
+    // 可拖面板注册即恢复缓存位置（2026-12-01 用户裁定：面板位置释放拖动时缓存）；
+    // 缓存写入侧已做视口 clamp，这里直接应用（无缓存保持装配默认位）。
+    if (element.draggable === true && element.panelId) {
+      const cached = PanelPositionStore.get(element.panelId);
+      if (cached) {
+        element.x = cached.x;
+        element.y = cached.y;
+      }
+    }
   }
 
   /**
