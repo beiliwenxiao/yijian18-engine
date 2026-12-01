@@ -79,6 +79,8 @@ export class S02ArmyRescueCoordinator {
     /** 主角卧营养伤状态：躺卧中（任务对话开始后半坐） */
     this._protagonistLying = false;
     this._protagonistHalfSat = false;
+    /** 营栅事实对账一次性标记（update 首帧按存档状态补交，见 _reconcileCampWalls） */
+    this._campWallsReconciled = false;
     // 小地图侧 HUD：资源读数（粮草/饷钱）+ 军团徽章（张角信众队 ×N）
     this._installStatusBadges();
   }
@@ -223,6 +225,29 @@ export class S02ArmyRescueCoordinator {
     this._handlePendingCommand();
     this._tickProtagonistHalfSit();
     this._assertProtagonistLyingPose();
+    this._reconcileCampWalls();
+  }
+
+  /**
+   * 营栅事实对账（幂等）：扎营已完成而营栅事实缺失（8 秒延迟提交落在存档/切场景
+   * 之前的窗口丢失）时立即补交——营栅（spawnWhen s02CampWalls）不能因延迟提交
+   * 丢失而永不出现。用事务 when 条件幂等（s02CampWalls 已 true 时空转）。
+   */
+  _reconcileCampWalls() {
+    if (this._campWallsReconciled === true) return;
+    const story = this._story();
+    if (story.s02CampWalls === true) {
+      this._campWallsReconciled = true;
+      return;
+    }
+    if (story.s02CampLaid !== true || this.scene.currentSceneId !== 'S02') return;
+    this._campWallsReconciled = true;
+    // 补交营栅事实后按批 spawn（spawnMatching 幂等，spawnWhen 过滤只出未生成的营栅）
+    Promise.resolve(this._submit('story.s02.camp.walls'))
+      .then(() => Promise.resolve(
+        this.scene.context?.services?.placements?.spawn?.({ group: 'S02-camp-buildings' })
+      ))
+      .catch(() => {});
   }
 
   /**
@@ -324,13 +349,19 @@ export class S02ArmyRescueCoordinator {
       return { ok: true };
     }
     if (key === 'camp') {
-      const point = this._armyCentroid(armyId);
-      if (!point) return { ok: false, code: 'noArmy' };
-      const units = this._armyEntities(armyId);
-      const started = system.startConstruction('camp', point, units);
-      if (started?.ok !== true) return started || { ok: false };
-      scene._showScreenTip?.('军团就地扎营。', { title: '军团' });
-      return { ok: true };
+      // 统一走 campArmy（幂等防重入 + 施工完成回调 armyCampLaid → 营寨事实链）：
+      // 营寨建筑由扎营完成事实（s02CampLaid/s02CampWalls）经 spawnWhen 投影逐批立起
+      const point = this._armyCentroid(armyId) || null;
+      const result = this.campArmy({ x: point?.x ?? null, y: point?.y ?? null });
+      if (result?.ok !== true) {
+        scene._showScreenTip?.(
+          result?.code === 'noUnits' ? '扎营失败：军团当前无可调度的兵马。' : '扎营未能开始，请稍后再试。',
+          { title: '军团' }
+        );
+        return result || { ok: false };
+      }
+      scene._showScreenTip?.('军团依令扎营：立栅、布哨、埋锅。', { title: '军团' });
+      return { ok: true, ...result };
     }
     return { ok: false, code: 'unknownCommand' };
   }
@@ -981,6 +1012,21 @@ export class S02ArmyRescueCoordinator {
       this._campActive = false;
       this._registerFieldCamp(builtPos);
       scene._showScreenTip?.('营地扎立完成：篝火燃起，全军就地驻守。', { title: '扎营' });
+      // 营寨逐渐出现（2026-12-01 用户裁定）：先落扎营事实（spawnWhen 门控），再按批
+      // spawn——功能建筑/营门/征召官随 s02CampLaid 立即立起，20 段营栅 8 秒后随
+      // s02CampWalls 成圈。spawnMatching 按 shouldSpawn 过滤（未到批次的 placement
+      // 条件不满足自动跳过），alreadySpawned 幂等可重入；读档对账见 _reconcileCampWalls。
+      const spawnCampBatch = () => Promise.resolve(
+        scene.context?.services?.placements?.spawn?.({ group: 'S02-camp-buildings' })
+      ).catch(() => {});
+      Promise.resolve(this._submit('story.s02.camp.laid'))
+        .then(spawnCampBatch)
+        .catch(() => {});
+      scene.resourceScope?.setTimeout?.(() => {
+        Promise.resolve(this._submit('story.s02.camp.walls'))
+          .then(spawnCampBatch)
+          .catch(() => {});
+      }, 8000);
       try {
         scene.gameLoader?.triggerSystem?.fire?.('armyCampLaid', { x: builtPos?.x, y: builtPos?.y });
       } catch (error) {

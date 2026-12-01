@@ -671,7 +671,7 @@
         "mapTargets": [
           {
             "sceneId": "S02",
-            "targetId": "S02-coin-table"
+            "targetId": "S02-porridge-table"
           }
         ],
         "objectiveType": "custom.event",

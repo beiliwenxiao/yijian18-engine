@@ -1164,6 +1164,20 @@ export class ArmyCommandSystem {
     const movement = entity.getComponent?.('movement');
     if (!command || !transform || !movement) return;
     const stance = command.stance;
+    // 随行小队防守档守卫（2026-12-01 用户裁定重申）：防守=原地驻守、不随主将移动——
+    // 外部路径（战斗沿/指令残留等）把防守档成员误写成 escort 时，每帧纠正回 hold
+    // 就地驻守（保留既有驻点，无驻点就地取位）；其余档位不受影响。
+    if (stance === 'escort' && unit.armyId === COMPANION_ARMY_ID
+      && this._companionStanceProvider?.() === 'hold'
+      && !this._isUnitBusyForPreset(unit)) {
+      command.stance = 'hold';
+      command.goal = null;
+      if (!command.post) {
+        command.post = { x: transform.position.x, y: transform.position.y };
+      }
+      this._holdBehaviour(entity, command, transform, movement, STANCE_PROFILES.hold, now, false);
+      return;
+    }
     const profile = STANCE_PROFILES[stance] || STANCE_PROFILES.hold;
 
     // 建造作业优先：builder 在施工期间忽略姿态（moving 朝建造点，building 站定施工）

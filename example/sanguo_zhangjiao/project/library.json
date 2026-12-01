@@ -831,7 +831,7 @@
     },
     {
       "id": "story.s02.porridge_table",
-      "name": "施粥桌",
+      "name": "发放长桌",
       "type": "story",
       "imageId": "s02.prop.porridgeTable",
       "height": 100,
@@ -840,27 +840,10 @@
       "sprite": {
         "height": 100,
         "isStatic": true,
-        "width": 167
+        "width": 258
       },
       "subType": "worldProp",
-      "width": 167,
-      "worldProp": true
-    },
-    {
-      "id": "story.s02.coin_table",
-      "name": "铜钱桌",
-      "type": "story",
-      "imageId": "s02.prop.coinTable",
-      "height": 100,
-      "maxStack": 1,
-      "showName": false,
-      "sprite": {
-        "height": 100,
-        "isStatic": true,
-        "width": 167
-      },
-      "subType": "worldProp",
-      "width": 167,
+      "width": 258,
       "worldProp": true
     },
     {
@@ -4564,7 +4547,6 @@
       "commander": {
         "heroId": "hero.zhangjiao"
       },
-      "defaultStance": "assault",
       "id": "army.s02.column",
       "name": "张角信众队",
       "owner": "player",

@@ -11,10 +11,10 @@
  ************************************************************/
 
 /**
- * S02 施粥/发剑桌子素材生成（用户 2026-11-27 裁定：发放改在两张桌子后进行）：
- * - 粥桌：木桌 + 装满粥的大陶盆（带勺）+ 两只空碗；
- * - 铜钱桌：木桌 + 铜钱剑堆（红绳捆扎）+ 半打开的宝箱露出铜钱。
- * 手写 SVG → sharp 光栅化 → example/sanguo_zhangjiao/assets/images/s02/*.png。
+ * S02 发放长桌素材生成（用户 2026-12-01 裁定：施粥桌/铜钱桌合并为一张长桌）：
+ * 长木桌左半 = 装满粥的大陶盆（带勺）+ 空碗 + 热气；右半 = 铜钱剑堆（红绳捆扎）
+ * + 半打开的宝箱露出铜钱。手写 SVG → sharp 光栅化 →
+ * example/sanguo_zhangjiao/assets/images/s02/relief-table.png。
  *
  * 用法：node scripts/gen-s02-relief-tables.mjs
  */
@@ -30,20 +30,21 @@ const OUT_DIR = path.join(ROOT, 'example', 'sanguo_zhangjiao', 'assets', 'images
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
-/** 木桌（两桌共用的底座）：桌面板 + 前沿 + 四腿。 */
+/** 长木桌底座：加宽桌面板 + 前沿 + 四腿。 */
 const TABLE_ART = `
   <g>
-    <rect x="34" y="60" width="152" height="14" rx="4" fill="#9a6a3a"/>
-    <rect x="34" y="60" width="152" height="5" rx="2.5" fill="#b07d45"/>
-    <rect x="34" y="72" width="152" height="6" rx="2" fill="#7a4f28"/>
+    <rect x="34" y="60" width="272" height="14" rx="4" fill="#9a6a3a"/>
+    <rect x="34" y="60" width="272" height="5" rx="2.5" fill="#b07d45"/>
+    <rect x="34" y="72" width="272" height="6" rx="2" fill="#7a4f28"/>
     <rect x="46" y="78" width="10" height="42" rx="3" fill="#6d4426"/>
-    <rect x="164" y="78" width="10" height="42" rx="3" fill="#6d4426"/>
-    <rect x="86" y="78" width="8" height="36" rx="3" fill="#5f3b20"/>
-    <rect x="126" y="78" width="8" height="36" rx="3" fill="#5f3b20"/>
+    <rect x="286" y="78" width="10" height="42" rx="3" fill="#6d4426"/>
+    <rect x="112" y="78" width="8" height="36" rx="3" fill="#5f3b20"/>
+    <rect x="186" y="78" width="8" height="36" rx="3" fill="#5f3b20"/>
+    <rect x="248" y="78" width="8" height="36" rx="3" fill="#5f3b20"/>
   </g>`;
 
-/** 粥桌：满粥大陶盆（带长勺）+ 两只空碗 + 几缕热气。 */
-const PORRIDGE_TABLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="132" viewBox="0 0 220 132">
+/** 发放长桌：左半粥盆（带长勺）+ 空碗 + 热气；右半铜钱剑堆 + 半开宝箱露出铜钱。 */
+const RELIEF_TABLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="132" viewBox="0 0 340 132">
   ${TABLE_ART}
   <g>
     <ellipse cx="86" cy="56" rx="30" ry="11" fill="#8a5f34"/>
@@ -57,22 +58,12 @@ const PORRIDGE_TABLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" 
     <circle cx="103" cy="27" r="7" fill="#9aa3a8"/>
     <circle cx="103" cy="27" r="4.5" fill="#7d868c"/>
     <g>
-      <path d="M148 58 L172 58 L168 74 L152 74 Z" fill="#b98a52"/>
-      <ellipse cx="160" cy="58" rx="12" ry="4.5" fill="#8a5f34"/>
-      <ellipse cx="160" cy="58" rx="8" ry="3" fill="#5d3a1e"/>
-    </g>
-    <g>
-      <path d="M180 62 L202 62 L198 76 L184 76 Z" fill="#a87b45"/>
-      <ellipse cx="191" cy="62" rx="11" ry="4" fill="#8a5f34"/>
-      <ellipse cx="191" cy="62" rx="7" ry="2.6" fill="#4a2e18"/>
+      <path d="M128 58 L152 58 L148 74 L132 74 Z" fill="#b98a52"/>
+      <ellipse cx="140" cy="58" rx="12" ry="4.5" fill="#8a5f34"/>
+      <ellipse cx="140" cy="58" rx="8" ry="3" fill="#5d3a1e"/>
     </g>
   </g>
-</svg>`;
-
-/** 铜钱桌：铜钱剑堆（红绳捆扎的铜钱长串）+ 半开宝箱露出铜钱。 */
-const COIN_TABLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="132" viewBox="0 0 220 132">
-  ${TABLE_ART}
-  <g>
+  <g transform="translate(135, 0)">
     <g transform="rotate(-24 78 50)">
       <rect x="70" y="30" width="13" height="40" rx="4" fill="#d4a843"/>
       <rect x="70" y="36" width="13" height="2.4" fill="#a87f2c"/>
@@ -135,6 +126,5 @@ async function renderTable(svg, outName) {
     console.log(`[table] ${outName}: ${out.width}x${out.height}`);
 }
 
-await renderTable(PORRIDGE_TABLE_SVG, 'porridge-table.png');
-await renderTable(COIN_TABLE_SVG, 'coin-table.png');
-console.log('S02 施粥/发剑桌子素材生成完成');
+await renderTable(RELIEF_TABLE_SVG, 'relief-table.png');
+console.log('S02 发放长桌素材生成完成');

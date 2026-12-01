@@ -30,6 +30,16 @@ function installProgressionUI(gameLoader) {
   const progressionSystem = gameLoader?.progressionSystem;
   const player = this.playerEntity;
   if (!progressionSystem || !player || !this.uiSystem || !this.uiClickHandler || !this.inputManager) return false;
+  // 幂等（2026-12-01 修复：按 T 无反应）——本装配随每次场景装配/读档重跑，而
+  // inputManager.registerHotkey 按 key 追加 handler 无去重：T 热键叠加 N 份后
+  // 单次按键触发 N 次 toggle，偶数次开关抵消，表现为按 T 面板不出现。
+  // 重装前先注销旧热键与旧面板注册，再按当前场景重建。
+  this.inputManager.unregisterHotkey?.('progression-panel');
+  const previousPanel = this.progressionPanel || null;
+  if (previousPanel && previousPanel !== this.context?.ui?.progression) {
+    this.uiSystem?.unregisterPanel?.('progression');
+    this.uiClickHandler?.unregisterElement?.(previousPanel);
+  }
   this.grantStarterProgressionPoints(progressionSystem, player.id);
 
   const viewModel = new ProgressionViewModel({ progressionSystem });

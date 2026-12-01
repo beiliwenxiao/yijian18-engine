@@ -808,15 +808,6 @@
                 "stepId": "uprising-restore-seed-structures"
               },
               {
-                "action": "spawnPlacements",
-                "params": {
-                  "selector": {
-                    "group": "S02-camp-buildings"
-                  }
-                },
-                "stepId": "uprising-restore-buildings"
-              },
-              {
                 "branch": [
                   {
                     "do": [
@@ -828,16 +819,6 @@
                           }
                         },
                         "stepId": "uprising-restore-yellow80"
-                      },
-                      {
-                        "action": "scenario.command",
-                        "params": {
-                          "operation": "army.camp",
-                          "scenarioId": "scenario.command.army.camp",
-                          "x": 624,
-                          "y": 404
-                        },
-                        "stepId": "uprising-restore-camp-joined"
                       }
                     ],
                     "when": {
@@ -855,16 +836,6 @@
                           }
                         },
                         "stepId": "uprising-restore-guard"
-                      },
-                      {
-                        "action": "scenario.command",
-                        "params": {
-                          "operation": "army.camp",
-                          "scenarioId": "scenario.command.army.camp",
-                          "x": 624,
-                          "y": 404
-                        },
-                        "stepId": "uprising-restore-camp-independent"
                       }
                     ],
                     "when": {
@@ -886,7 +857,7 @@
       }
     ],
     "id": "trg_s02_uprising_restore",
-    "name": "荒村：读档恢复——已起事时补齐军营建筑与按阵营恢复军队",
+    "name": "荒村：读档恢复——已起事时补齐工位数据并按阵营恢复军队（营寨建筑由扎营事实 spawnWhen 投影自动恢复，2026-12-01 用户裁定：扎营是玩家选择，读档不再自动扎营）",
     "once": false,
     "when": {
       "params": {
@@ -2925,15 +2896,6 @@
         "stepId": "revolt-camp-seed"
       },
       {
-        "action": "spawnPlacements",
-        "params": {
-          "selector": {
-            "group": "S02-camp-buildings"
-          }
-        },
-        "stepId": "revolt-camp-buildings"
-      },
-      {
         "action": "scenario.command",
         "params": {
           "operation": "s02.revolt.finish",
@@ -2944,7 +2906,7 @@
       {
         "action": "showTip",
         "params": {
-          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。"
+          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。此刻还缺一座营寨：用军团面板（G）下达「扎营」，或到营旗处插旗，营寨便会立起。"
         },
         "stepId": "revolt-win-tip"
       }
@@ -3055,15 +3017,6 @@
                 "action": "spawnPlacements",
                 "params": {
                   "selector": {
-                    "group": "S02-camp-buildings"
-                  }
-                },
-                "stepId": "uprising-buildings"
-              },
-              {
-                "action": "spawnPlacements",
-                "params": {
-                  "selector": {
                     "group": "S02-army-yellow80"
                   }
                 },
@@ -3144,15 +3097,6 @@
                   "definitionId": "story.s02.uprising"
                 },
                 "stepId": "uprising-fact"
-              },
-              {
-                "action": "spawnPlacements",
-                "params": {
-                  "selector": {
-                    "group": "S02-camp-buildings"
-                  }
-                },
-                "stepId": "uprising-buildings"
               },
               {
                 "action": "spawnPlacements",

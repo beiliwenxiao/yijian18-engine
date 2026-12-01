@@ -401,7 +401,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "type": "ref",
           "x": 691,
@@ -419,7 +419,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "type": "ref",
           "x": 471,
@@ -438,7 +438,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "type": "ref",
           "x": 871,
@@ -456,7 +456,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "type": "ref",
           "x": 1030,
@@ -474,7 +474,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "type": "ref",
           "x": 891,
@@ -492,7 +492,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "tags": [
             "camp",
@@ -515,7 +515,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "tags": [
             "camp",
@@ -561,7 +561,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 385,
@@ -602,7 +602,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 491,
@@ -643,7 +643,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 598,
@@ -684,7 +684,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 704,
@@ -725,7 +725,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 811,
@@ -766,7 +766,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 355.62462462462463,
@@ -807,7 +807,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 444,
@@ -848,7 +848,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 526.968968968969,
@@ -889,7 +889,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 851,
@@ -930,7 +930,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 942,
@@ -971,7 +971,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 302,
@@ -1012,7 +1012,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 287.9059059059059,
@@ -1053,7 +1053,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 1132.7539827623432,
@@ -1094,7 +1094,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 1133.0957366991224,
@@ -1227,7 +1227,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "type": "ref",
           "x": 678,
@@ -1517,34 +1517,15 @@
           "group": "S02-relief-site",
           "id": "S02-porridge-table",
           "kind": "item",
-          "name": "施粥桌",
+          "name": "发放长桌",
           "ref": "story.s02.porridge_table",
           "tags": [
             "story",
             "s02"
           ],
           "type": "ref",
-          "x": 530.5915915915916,
-          "y": 506.8738738738739
-        },
-        {
-          "group": "S02-relief-site",
-          "id": "S02-coin-table",
-          "kind": "item",
-          "name": "铜钱桌",
-          "ref": "story.s02.coin_table",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          },
-          "tags": [
-            "story",
-            "s02"
-          ],
-          "type": "ref",
-          "x": 779,
-          "y": 553
+          "x": 655,
+          "y": 530
         },
         {
           "group": "S02-relief-site",
@@ -1587,8 +1568,8 @@
             "s02"
           ],
           "type": "ref",
-          "x": 829,
-          "y": 522
+          "x": 740,
+          "y": 530
         },
         {
           "collision": {
@@ -1626,7 +1607,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 917,
@@ -1667,7 +1648,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 1024,
@@ -1708,7 +1689,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 1033,
@@ -1749,7 +1730,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 1124,
@@ -1790,7 +1771,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 289.1871871871872,
@@ -1831,7 +1812,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampWalls"
           },
           "type": "ref",
           "x": 1130,
@@ -1911,28 +1892,11 @@
           },
           "event": "interact",
           "id": "S02-binding-ritual-site",
-          "name": "施粥桌：施粥递碗",
+          "name": "发放长桌：施粥发剑（一次发10份）",
           "pointerRadius": 76,
-          "prompt": "{interact}施粥递碗",
+          "prompt": "{interact}施粥发剑",
           "radius": 76,
           "target": "S02-porridge-table",
-          "targetMode": "id",
-          "triggerId": "trg_s02_ritual_serve",
-          "type": "trigger"
-        },
-        {
-          "activeWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          },
-          "event": "interact",
-          "id": "S02-binding-coin-table",
-          "name": "铜钱桌：递出铜钱剑",
-          "pointerRadius": 76,
-          "prompt": "{interact}递出铜钱剑",
-          "radius": 76,
-          "target": "S02-coin-table",
           "targetMode": "id",
           "triggerId": "trg_s02_ritual_serve",
           "type": "trigger"
@@ -1998,7 +1962,7 @@
           "activeWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "event": "interact",
           "height": 80,
@@ -2019,7 +1983,7 @@
           "activeWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02RevoltConfirmed"
+            "path": "s02CampLaid"
           },
           "event": "interact",
           "height": 80,

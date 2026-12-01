@@ -3522,11 +3522,12 @@
       "usage": [
         "S02",
         "porridge",
+        "coin-sword",
         "relief"
       ],
-      "sourceFile": "assets/images/s02/porridge-table.png",
+      "sourceFile": "assets/images/s02/relief-table.png",
       "runtime2D": {
-        "path": "assets/images/s02/porridge-table.png",
+        "path": "assets/images/s02/relief-table.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3538,46 +3539,14 @@
         "y": 1
       },
       "bounds": {
-        "width": 167,
+        "width": 258,
         "height": 100
       },
       "animations": [],
       "targetPhase": "P1",
       "status": "ai-generated",
-      "revision": 1,
-      "displayName": "S02 施粥桌（满粥盆+空碗）"
-    },
-    {
-      "assetId": "s02.prop.coinTable",
-      "imageId": "s02.prop.coinTable",
-      "category": "environment-module",
-      "usage": [
-        "S02",
-        "coin-sword",
-        "relief"
-      ],
-      "sourceFile": "assets/images/s02/coin-table.png",
-      "runtime2D": {
-        "path": "assets/images/s02/coin-table.png",
-        "mode": "image"
-      },
-      "runtime3D": {
-        "mode": "billboard",
-        "sourceAssetId": "s02.prop.coinTable"
-      },
-      "pivot": {
-        "x": 0.5,
-        "y": 1
-      },
-      "bounds": {
-        "width": 167,
-        "height": 100
-      },
-      "animations": [],
-      "targetPhase": "P1",
-      "status": "ai-generated",
-      "revision": 1,
-      "displayName": "S02 铜钱桌（铜钱剑堆+半开宝箱）"
+      "revision": 2,
+      "displayName": "S02 发放长桌（粥盆+空碗+铜钱剑堆+宝箱）"
     },
     {
       "assetId": "s03.environment.yingchuanBattlefieldGround",

@@ -360,7 +360,10 @@ export class S02BattleFlow {
       this._tip('张角力战而亡——「出师未捷身先死」。', '围剿');
       return;
     }
-    // 不加入线：重伤退场，官军仍在压上，主线不判负
+    // 不加入线：重伤退场，官军仍在压上，主线不判负。
+    // 先解除附身把操控权还原主角（2026-12-01 修复：此前玩家仍绑着躺担架的张角，
+    // plotDowned 不锁移动输入 = 「躺着移动」）；随后张角保持躺担架观战。
+    this.scene.s02ArmyRescueCoordinator?.releaseCommander?.();
     zhangjiao.plotDowned = true;
     zhangjiao.getComponent?.('sprite')?.playAnimation?.('stretcher');
     const movement = zhangjiao.getComponent?.('movement');
