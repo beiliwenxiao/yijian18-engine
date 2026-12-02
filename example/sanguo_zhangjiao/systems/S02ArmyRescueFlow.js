@@ -94,10 +94,14 @@ export class S02ArmyRescueCoordinator {
     const scene = this.scene;
     if (scene.context?.ui?.statusBadges) return;
     // 军团面板（模态，背包同级）：一张名册合并原军团列表 + 军团详情；军团 id 取配置（companionRule.armyId）
-    this._selectedArmyId = this._playerArmyId();
+    // 注意：本协调器在场景构造函数里创建，此时玩法系统尚未装配（scene.playerArmyId /
+    // companionSquadSystem 都还不存在）——军团 id 不能在构造期缓存，必须在每次投影/下令时解析。
+    this._selectedArmyId = '';
     const armyPanel = new LegionPanel({
       getArmyInfo: () => {
         if (scene.currentSceneId !== 'S02') return null;
+        this._selectedArmyId = this._playerArmyId();
+        if (!this._selectedArmyId) return null;
         const info = this._projectArmyInfo(this._selectedArmyId);
         if (!info) return null;
         // 征兵按钮：战斗完成后可用，消耗粮草10+铜钱1000征一人；满员置灰（不允许超上限）
@@ -111,7 +115,7 @@ export class S02ArmyRescueCoordinator {
       },
       getGenerals: () => this._generals(),
       onSelectGeneral: entity => scene.backpackPanel?.selectCompanion(entity),
-      onStanceSelect: key => this._issueArmyCommand(this._selectedArmyId, key),
+      onStanceSelect: key => this._issueArmyCommand(this._playerArmyId(), key),
       onArmyRecruit: () => this.recruitSoldier()
     });
     armyPanel.x = Math.max(320, scene.logicalWidth - 392);
@@ -512,7 +516,7 @@ export class S02ArmyRescueCoordinator {
 
   /** 递告一段落：县尉入场（兵由 trg_s02_accusation_spawn 生成）。 */
   startAccusation() {
-    this.scene._showScreenTip?.('县尉踹翻了大锅。四条罪状，一条条砸了下来。', { title: '县尉问罪' });
+    this.scene._showScreenTip?.('县尉刘备踹翻了大锅。四条罪状，一条条砸了下来。', { title: '刘备问罪' });
     return { ok: true };
   }
 

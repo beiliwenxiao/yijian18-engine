@@ -53,6 +53,8 @@ export class S02BattleFlow {
     this._lastAlive = 0;
     this._defeatFired = false;
     this._victoryFired = false;
+    /** 本会话内 ⑨ 起事是否已开打（startRevolt 置位）：开打前问罪对话期间县兵/县尉保持休眠。 */
+    this._revoltStarted = false;
   }
 
   _story() {
@@ -95,20 +97,38 @@ export class S02BattleFlow {
   }
 
   /**
-   * ⑨ 起事开战：激活县尉 100 兵与县尉（整组一次性入场，无补员）。
+   * ⑨ 起事开战：激活刘备（县尉）的 100 县兵与刘备本人（整组一次性入场，无补员）。
    * 张角信众（S02-army-column）是姿态机驱动的军团单位，**不激活敌对 AI**：AI 徘徊/索敌
    * 与 hold 拉回双驱动会让信众在驻点附近不停游走，且战后 AI 不会自行注销（信众防守=
    * 原地驻守，2026-12-01 用户裁定）；接战由开战沿预设（小队当前档位）接管。
    */
   startRevolt() {
+    this._revoltStarted = true;
     if (this._story().s02RevoltConfirmed === true) return { ok: true, idempotent: true };
     this._activateGroup('S02-revolt-county');
     this._activateGroup('S02-revolt-leader');
-    this._tip('县尉的一百官兵压了上来。你操控张角，带二十名黄巾死战——这一战没有退路。', '⑨ 起事');
+    this._tip('刘备的一百官兵压了上来。你操控张角，带二十名黄巾死战——这一战没有退路。', '⑨ 起事');
     return { ok: true };
   }
 
-  /** ⑨ 收尾：县尉兵败逃走（不打死），留作围剿与官军线的引线。 */
+  /**
+   * 问罪现场停火（每帧，幂等）：县兵/县尉只应由 startRevolt（⑨ 起事开战）激活。
+   * 问罪三段对话（问罪 → 拿人 → 起事宣言）播放期间，这两组单位若带着活跃 AI
+   * （读档/回档后沿用场上实体等路径），战斗会盖过对话——起事尚未开打且对话进行中时，
+   * 把县兵/县尉按回休眠（姿态机不会把休眠单位当目标，信众随之停手）。
+   */
+  _keepAccusationDormant() {
+    if (this._revoltStarted === true) return;
+    if (this.scene.dialogueSystem?.isDialogueActive?.() !== true) return;
+    for (const entity of this.scene.entityStore?.enemies || []) {
+      const id = String(entity?.placementId || '');
+      if (!id.startsWith('S02-revolt-county') && !id.startsWith('S02-revolt-leader')) continue;
+      if (entity.aiActive === false || entity.isDead === true || entity.isDying === true) continue;
+      this.scene.aiSystem?.deactivateAI?.(entity, entity.aiType || 'aggressive');
+    }
+  }
+
+  /** ⑨ 收尾：刘备兵败逃走（不打死），留作围剿与官军线的引线。 */
   finishRevolt() {
     const runtime = this.scene.context?.services?.placements;
     runtime?.despawn?.({ group: 'S02-revolt-leader' });
@@ -187,6 +207,7 @@ export class S02BattleFlow {
 
   /** 每帧（SceneLifecycle 的 S02 分支）推进补员与斩将判定。 */
   update(deltaTime) {
+    this._keepAccusationDormant();
     const raid = this.raid;
     if (!raid?.active) return;
     this._accumulator += Number(deltaTime) || 0;

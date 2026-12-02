@@ -932,8 +932,10 @@ export class DebugPanel {
       const firedOnce = gl.triggerSystem._firedOnce;
       const pending = triggers.filter(t => t.enabled !== false && !(t.once && firedOnce.has(t.id)));
       const lastFired = gl.triggerSystem._lastFiredId || '--';
+      // 「未完成」= 全项目所有还没完成一次的触发器（含其他场景/章节），是静态清点，
+      // 不是排队等待同时触发的事件；同一时刻真正一起触发的数量取决于事件的监听者数。
       this._el.querySelector('#dp-triggers').innerHTML =
-        `总计: ${triggers.length} | 待触发: ${pending.length}<br>` +
+        `总计: ${triggers.length} | 未完成(全项目): ${pending.length}<br>` +
         `最近触发: ${lastFired}`;
     }
 

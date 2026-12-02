@@ -2462,7 +2462,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.accused",
-    "name": "荒村：县尉踹锅宣读四条罪状",
+    "name": "荒村：刘备踹锅宣读四条罪状",
     "transaction": {
       "writes": [
         {
@@ -2508,7 +2508,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.revolt.confirmed",
-    "name": "荒村：⑨ 起事击退县尉，坐实起事",
+    "name": "荒村：⑨ 起事击退刘备，坐实起事",
     "transaction": {
       "writes": [
         {
@@ -2839,7 +2839,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.revolt.fight.prepare",
-    "name": "荒村：⑨ 起事开战（张角 + 20 黄巾 vs 县尉 100 兵单波）",
+    "name": "荒村：⑨ 起事开战（张角 + 20 黄巾 vs 刘备 100 兵单波）",
     "transaction": {
       "writes": [
         {
@@ -2863,7 +2863,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.accusation.ready",
-    "name": "荒村：施粥/铜钱达阈值，县尉入场问罪",
+    "name": "荒村：施粥/铜钱达阈值，刘备入场问罪",
     "transaction": {
       "writes": [
         {

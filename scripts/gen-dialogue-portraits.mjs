@@ -1,6 +1,6 @@
-// 程序化生成 5 个对话头像（128×128 像素风，与 gen-zhangjiao-portrait.mjs 同基建）：
+// 程序化生成 6 个对话头像（128×128 像素风，与 gen-zhangjiao-portrait.mjs 同基建）：
 //   黄巾信使 huangjin_messenger / 黄巾斥候 huangjin_scout / 黄巾残兵 huangjin_soldier /
-//   妇人 refugee_woman / 断臂饥民 one_armed_refugee
+//   妇人 refugee_woman / 断臂饥民 one_armed_refugee / 刘备（县尉）county_lieutenant
 // 纯 node（zlib 内置）产出 PNG，可重复执行：node scripts/gen-dialogue-portraits.mjs
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
@@ -155,6 +155,19 @@ function buildPortrait(spec) {
       }
     }
   }
+  // 大耳（两耳垂肩）：脸侧向外探出的长耳，耳垂过颌
+  if (spec.bigEars) {
+    for (const side of [-1, 1]) {
+      for (let y = 50; y < 82; y += 1) {
+        for (let x = 0; x < 10; x += 1) {
+          if (!inEllipse(x, y - 64, 4, 0, 4, 15)) continue;
+          const ex = 64 + side * (27 + x - 4);
+          const isEdge = x <= 1 || !inEllipse(x, y - 64, 4, 0, 3.2, 13.6);
+          setPx(ex, y, isEdge ? OUTLINE : spec.skinDark);
+        }
+      }
+    }
+  }
 
   // ── 头饰 ──
   if (spec.headwear === 'yellow' || spec.headwear === 'yellowBand') {
@@ -228,6 +241,41 @@ function buildPortrait(spec) {
         }
       }
     }
+  } else if (spec.headwear === 'officerCap') {
+    // 官军武冠：黑漆冠体 + 朱红冠带（金线）+ 两侧朱缨；冠下露发
+    for (let y = 12; y < 44; y += 1) {
+      for (let x = 28; x < 100; x += 1) {
+        if (inEllipse(x, y, 64, 34, 34, 25)) {
+          const isEdge = !inEllipse(x, y, 64, 34, 32.5, 23.5);
+          setPx(x, y, isEdge ? OUTLINE : spec.hairColor);
+        }
+      }
+    }
+    for (let y = 6; y < 34; y += 1) {
+      for (let x = 36; x < 93; x += 1) {
+        if (inEllipse(x, y, 64, 29, 27, 21)) {
+          const isEdge = !inEllipse(x, y, 64, 29, 25.4, 19.4);
+          const highlight = x >= 42 && x <= 52 && y >= 12 && y <= 22;
+          setPx(x, y, isEdge ? OUTLINE : (highlight ? [62, 58, 66, 255] : [36, 32, 38, 255]));
+        }
+      }
+    }
+    // 冠带（朱红，上缘金线）
+    for (let y = 31; y < 38; y += 1) {
+      for (let x = 34; x < 95; x += 1) {
+        if (inEllipse(x, y, 64, 29, 27, 21)) setPx(x, y, y === 31 ? [201, 161, 46, 255] : [150, 36, 32, 255]);
+      }
+    }
+    // 两侧朱缨（垂至耳后）
+    for (const side of [-1, 1]) {
+      for (let y = 38; y < 58; y += 1) {
+        const baseX = 64 + side * 29;
+        for (let w = 0; w < 4; w += 1) {
+          const x = baseX + side * w;
+          setPx(x, y, (w === 0 || w === 3 || y === 57) ? OUTLINE : [168, 40, 36, 255]);
+        }
+      }
+    }
   }
 
   // ── 眉 ──
@@ -291,6 +339,12 @@ function buildPortrait(spec) {
   } else if (spec.mouthStyle === 'small') {
     for (let x = 59; x < 69; x += 1) setPx(x, 81, mouthColor);
     for (let y = 82; y < 84; y += 1) setPx(64, y, [178, 96, 88, 255]); // 下唇淡色
+  } else if (spec.lipColor) {
+    // 涂脂红唇（面如冠玉、唇若涂脂）：上唇线 + 两行红唇
+    for (let x = 57; x < 71; x += 1) setPx(x, 80, mouthColor);
+    for (let y = 81; y < 83; y += 1) {
+      for (let x = 56; x < 72; x += 1) setPx(x, y, spec.lipColor);
+    }
   } else {
     for (let x = 56; x < 72; x += 1) setPx(x, 81, mouthColor);
   }
@@ -371,6 +425,19 @@ const PORTRAITS = [
       hairColor: [34, 26, 20, 255],
       headwear: 'ragged', eyeStyle: 'narrow', browStyle: 'droop', mouthStyle: 'downturn',
       faceThin: true, emptySleeve: 'left'
+    }
+  },
+  {
+    // 刘备（S02 广宗县尉，问罪官军，2026-12-02 用户裁定换三国名人）：绛红官袍 + 黑漆武冠 + 朱缨；
+    // 演义「面如冠玉，唇若涂脂，两耳垂肩」——白净无须、红唇、大耳
+    file: 'county-lieutenant',
+    spec: {
+      bg: [[46, 38, 44, 255], [62, 48, 52, 255]],
+      cloth: [122, 38, 34, 255], clothDark: [92, 28, 26, 255], inner: [214, 204, 186, 255],
+      skin: [236, 202, 168, 255], skinDark: [204, 164, 128, 255],
+      hairColor: [34, 26, 22, 255],
+      headwear: 'officerCap', eyeStyle: 'normal', browStyle: 'raised', mouthStyle: 'flat',
+      lipColor: [188, 72, 70, 255], bigEars: true
     }
   }
 ];

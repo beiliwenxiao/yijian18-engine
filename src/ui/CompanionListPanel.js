@@ -302,6 +302,33 @@ export class CompanionListPanel extends UIElement {
     return x >= px && x <= px + rect.width && y >= py && y <= py + rect.height;
   }
 
+  /**
+   * 标题拖动区覆写（2026-12-01 面板拖动）：本面板没有标题文字，缺省的「顶部 30px」
+   * 落在内容框上方的居中留白里——玩家自然会去抓的「军衔/兵力」状态行反而不在拖动区。
+   * 可抓区域 = 内容框顶部到状态行下沿（整宽，关闭按钮除外）；命令条五档按钮在状态行之下。
+   */
+  getTitleBarRect() {
+    const frame = this._panelFrame();
+    const status = this._statusRowRect();
+    const close = this._closeButtonRect();
+    const top = this.y + frame.offsetY;
+    return {
+      x: this.x + frame.offsetX,
+      y: top,
+      width: Math.max(0, this.x + close.x - (this.x + frame.offsetX)),
+      height: Math.max(16, status.y + status.height - top)
+    };
+  }
+
+  /** 拖动启动前的控件命中（UIClickHandler.handleTitleBarPress）：关闭按钮与命令条按钮不进入拖拽。 */
+  isInteractiveAt(x, y) {
+    if (this._isCloseButtonHit(x, y)) return true;
+    return this._commandButtons.some(command => (
+      x >= command.x && x <= command.x + command.width
+      && y >= command.y && y <= command.y + command.height
+    ));
+  }
+
   /** 关闭按钮绘制（参考背包面板：红底 ✕，hover 高亮；文本/配色随 closeButton 部件）。 */
   _drawCloseButton(ctx) {
     const rect = this._closeButtonRect();

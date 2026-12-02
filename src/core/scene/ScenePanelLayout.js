@@ -1243,6 +1243,10 @@ export class ScenePanelLayout {
     const scene = this.scene;
     const panel = scene.companionListPanel;
     if (!panel) return;
+    panel.layout?.();
+    // 拖动进行中：位置由拖拽通道驱动，布局流不得回写——否则每帧被拉回缓存/编辑器位置，
+    // 拖动看不出位移；释放时拖拽通道已把落点写入缓存，下一帧自然按缓存定位。
+    if (scene.uiClickHandler?.getDraggedPanel?.() === panel) return;
     // 位置：用户拖动缓存优先（2026-12-01 面板拖动）；无缓存才按编辑器矩形/跟随背包
     const cached = panel.panelId ? PanelPositionStore.get(panel.panelId) : null;
     const rect = scene.uiLayoutLoader?.getRect?.('companionListPanel', scene.logicalWidth, scene.logicalHeight) || null;
@@ -1260,7 +1264,6 @@ export class ScenePanelLayout {
       panel.followPanel(scene.backpackPanel);
       this._syncCompanionListHeight();
     }
-    panel.layout?.();
   }
 
   /** 亲卫列表高度/纵位强制对齐背包面板（编辑器矩形与此冲突时以背包为准）。 */

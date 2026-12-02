@@ -70,10 +70,18 @@ class UIClickHandler {
       const rect = typeof element.getTitleBarRect === 'function' ? element.getTitleBarRect() : null;
       if (!rect || rect.width <= 0 || rect.height <= 0) continue;
       if (x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height) continue;
+      // 控件优先于拖动：按下点命中面板内按钮（关闭钮/指令钮等）时不启动拖拽，
+      // 交给 handleClick 派发点击——否则按 X 会被拖拽通道吞掉（面板关不掉）。
+      if (typeof element.isInteractiveAt === 'function' && element.isInteractiveAt(x, y)) continue;
       this._panelDrag = { element, offsetX: x - element.x, offsetY: y - element.y };
       return true;
     }
     return false;
+  }
+
+  /** 当前被拖动的面板（拖动进行中供布局流让位）；空闲返回 null。 */
+  getDraggedPanel() {
+    return this._panelDrag?.element || null;
   }
 
   /**

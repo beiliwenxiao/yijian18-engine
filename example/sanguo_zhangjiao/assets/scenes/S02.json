@@ -2416,6 +2416,22 @@
             "path": "s02RitualLearned"
           },
           "event": "interact",
+          "activeWhen": {
+            "all": [
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02RitualLearned"
+              },
+              {
+                "not": {
+                  "blackboardKey": "storyState",
+                  "equals": true,
+                  "path": "s02Accused"
+                }
+              }
+            ]
+          },
           "id": "S02-binding-ritual-site",
           "name": "发放长桌：施粥发剑（一份一份发放）",
           "pointerRadius": 76,
