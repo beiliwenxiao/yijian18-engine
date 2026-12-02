@@ -118,13 +118,13 @@ describe('BuildingNpcFlow', () => {
   let fixture;
   beforeEach(() => { fixture = createFixture(); });
 
-  it('招募：显示上限/缺口/成本，并按亲卫上限补满实兵', async () => {
+  it('招募：显示现编/可招/成本，并按同屏余量补满实兵', async () => {
     const { flow, dialogue, ledger, intents, companions } = fixture;
     const opened = flow.interact({ npcId: 'recruit', source: 'scene' });
     expect(opened.ok).toBe(true);
     const start = dialogue.dialogues.get('dialogue.bnp.s02.recruit').nodes.get('start');
-    expect(start.text).toContain('亲卫上限 20 人');
-    expect(start.text).toContain('还缺 18 人');
+    expect(start.text).toContain('现编 2 人');
+    expect(start.text).toContain('还可再招 18 人');
     expect(start.choices[0].text).toContain('补员 18 人');
 
     const result = await flow.execute({ npcId: 'recruit' });
@@ -133,10 +133,10 @@ describe('BuildingNpcFlow', () => {
     expect(companions).toHaveLength(20);
     expect(intents).toHaveLength(1);
     expect(intents[0].payload).toMatchObject({ definitionId: 'story.bnp.recruit', count: 20, cap: 20, food: 18, spawnSeq: 18 });
-    expect(dialogue.dialogues.get('dialogue.bnp.s02.recruit').nodes.get('done').text).toContain('亲卫 20/20');
+    expect(dialogue.dialogues.get('dialogue.bnp.s02.recruit').nodes.get('done').text).toContain('现有 20/20');
   });
 
-  it('招募：已有 10 名 S02-army-guard 编组守兵时，缺口 = 上限 - 10', async () => {
+  it('招募：已有 10 名 S02-army-guard 编组守兵时，可招人数 = 同屏上限 - 10', async () => {
     const guardFixture = createFixture({ existing: 10, existingArmyId: 'army.player.escort' });
     const { flow, dialogue, intents, companions } = guardFixture;
     flow.interact({ npcId: 'recruit', source: 'scene' });

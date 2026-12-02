@@ -993,6 +993,10 @@
       "victorLossRatio": 0.12,
       "winThreshold": 1
     },
+    "siege": {
+      "cityDays": 30,
+      "passDays": 14
+    },
     "tariff": {
       "defaultCargoValue": 100,
       "defaultRate": 0.05,

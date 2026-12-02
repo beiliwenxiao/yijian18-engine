@@ -105,7 +105,10 @@ function initializeGameLoader() {
           'interact', 'dialogueChoice', 'dialogueEnd', 'classSelected',
           'enterRegion', 'waveCleared', 'armyCampLaid', 'armyMarchArrived',
           // 4C 遭遇四选结算：支线任务/触发器据此挂「遭遇已处置」事实
-          'unit.encounterResolved'
+          'unit.encounterResolved',
+          // 围城制（2026-12-03）：攻城阶段开始/每日战报/收尾/介入请求均对触发器开放
+          'army.siegeStarted', 'army.siegeReport', 'army.siegeEnded',
+          'army.siegeIntervened', 'army.siegeInterveneRequested'
         ]
       },
       onShowTip: text => this._showScreenTip(text || ''),

@@ -544,7 +544,7 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 不加入线：一次招募亲卫（入列受军团总兵力把关：可统兵 = (统率+官职)×50，
+   * 不加入线：一次招募兵员（入列受军团总兵力把关：可统兵 = (统率+官职)×50，
    * 同屏满员的部分编入后备）。事实由 trg_s02_recruit_guard 以兄弟步骤提交；
    * 本方法只回族编制与副作用。
    */
@@ -558,7 +558,7 @@ export class S02ArmyRescueCoordinator {
       ? squadCap
       : resolveCommandCap({ command, rankValue: this._guardRankValue() });
     this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-guard', authoritative: true });
-    this.scene._showScreenTip?.(`亲卫一次入列（可统兵 ${cap}，由统率与官职决定）。`, { title: '招兵' });
+    this.scene._showScreenTip?.(`一次入列（可统兵 ${cap}，由统率与官职决定）。`, { title: '招兵' });
     return { ok: true, cap };
   }
 
@@ -1092,7 +1092,7 @@ export class S02ArmyRescueCoordinator {
     return { ok: true, campId, structures: seeded.structures, skipped: seeded.skipped };
   }
 
-  /** 打开亲卫队团队框（征召处交互：查看亲卫/下达五档命令统一入口）。 */
+  /** 打开军团团队框（征召处交互：查看部队/下达五档命令统一入口）。 */
   openArmyOrders() {
     const scene = this.scene;
     const flow = scene.armyCommandFlow;

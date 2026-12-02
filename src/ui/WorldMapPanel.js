@@ -873,7 +873,8 @@ export class WorldMapPanel extends UIElement {
         aliveCount: Array.isArray(roster.unitIds)
           ? roster.unitIds.length
           : Math.max(0, Math.floor(Number(roster.count) || 0)),
-        deadCount: Array.isArray(roster.dead) ? roster.dead.length : 0
+        deadCount: Array.isArray(roster.dead) ? roster.dead.length : 0,
+        siege: state.siege && typeof state.siege === 'object' ? state.siege : null
       });
     }
   }
@@ -1067,13 +1068,18 @@ export class WorldMapPanel extends UIElement {
     if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) return null;
     for (const button of this._overlayRects) {
       if (x >= button.x && x <= button.x + button.w && y >= button.y && y <= button.y + button.h) {
-        return { type: button.type };
+        return { type: button.type, unitId: button.unitId || null };
       }
     }
     return { type: 'body' };
   }
 
   _handleOverlayHit(hit) {
+    if (hit?.type === 'siegeIntervene') {
+      this._providers.onSiegeIntervene?.({ unitId: hit.unitId || this._overlay?.armyId });
+      this._overlay = null;
+      return;
+    }
     if (hit?.type === 'order') {
       const marker = this._armies.find(entry => entry.id === this._overlay?.armyId) || null;
       this._overlay = null;
@@ -1099,6 +1105,7 @@ export class WorldMapPanel extends UIElement {
     const isMarch = String(order.type) === 'move' || String(order.type) === 'attack'
       || String(definition?.executor || '') === 'march';
     if (order.pendingEncounter) text += ' · 遭遇待决';
+    else if (army.siege) text += ' · 围城中';
     else if (order.state === 'executing' && isMarch) {
       const route = army.route;
       const remaining = route && Array.isArray(route.nodeIds) && Number.isFinite(Number(route.index))
@@ -1207,6 +1214,38 @@ export class WorldMapPanel extends UIElement {
     drawRow('姿态：',
       `${summary?.stanceLabel || '——'} · 士气 ${Number.isFinite(morale) ? Math.round(morale) : '—'}`,
       Number.isFinite(morale) && morale <= 30 ? '#e28b7c' : '#d6dbe8');
+
+    // 围城状态（2026-12-03 攻城制）：进度 + 最新战报 + 亲自介入按钮
+    if (army.siege) {
+      const startDay = Math.max(1, Number(army.siege.startDay) || 1);
+      const duration = Math.max(1, Number(army.siege.durationDays) || 1);
+      const currentDay = Math.max(1, Number(summary?.day) || startDay);
+      const elapsed = Math.min(duration, Math.max(0, currentDay - startDay));
+      drawRow('围城：', `${elapsed}/${duration} 日${army.siege.intervened === true ? '（介入中）' : ''}`,
+        army.siege.intervened === true ? '#e8c766' : '#e2a85c');
+      const report = Array.isArray(army.siege.report) ? army.siege.report : [];
+      const lastLine = report[report.length - 1];
+      if (lastLine) drawRow('战报：', typeof lastLine === 'string' ? lastLine : (lastLine.text || ''), '#c9bfa8');
+      const interveneW = 120;
+      const interveneH = 28;
+      const interveneX = rect.x + 14;
+      const interveneY = rect.y + rect.h - interveneH - 12;
+      ctx.fillStyle = 'rgba(112, 62, 40, 0.95)';
+      this._roundRect(ctx, interveneX, interveneY, interveneW, interveneH, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#c46a4a';
+      ctx.lineWidth = 1.5;
+      this._roundRect(ctx, interveneX, interveneY, interveneW, interveneH, 6);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe9d9';
+      ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('亲自介入', interveneX + interveneW / 2, interveneY + interveneH / 2 + 1);
+      ctx.textAlign = 'left';
+      this._overlayRects.push({ type: 'siegeIntervene', x: interveneX, y: interveneY, w: interveneW, h: interveneH, unitId: army.id });
+      ctx.restore();
+      return;
+    }
 
     // 下达指令按钮 → 收浮层并打开该军团指令环
     const buttonW = 120;

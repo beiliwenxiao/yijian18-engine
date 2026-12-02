@@ -582,6 +582,8 @@ export class ScenePanelLayout {
       ),
       // 4C：撞见遭遇时的四选确认（逻辑判定已在场景层暂停，面板只负责展示与回传选择）
       getPendingEncounter: () => scene.armyOrderFlow?.getPendingEncounter?.() || null,
+      // 围城摘要（2026-12-03 攻城制）：当前游戏日供浮层画进度
+      getDay: () => Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
       // 建筑前 NPC（首次实地交互解锁；大地图点选复用同一套对话/命令）
       getNpcMarkers: () => scene.buildingNpcFlow?.getMapMarkers?.() || []
     });
@@ -594,7 +596,9 @@ export class ScenePanelLayout {
       // 建筑 NPC：未解锁给提示，已解锁打开同一套对话（业务仍走 bnp.execute）
       onNpcSelect: marker => scene.buildingNpcFlow?.interact?.({ npcId: marker?.npcId, source: 'map' }),
       // 四选 → SceneArmyOrderFlow.decideEncounter（唯一写 armyStates 的入口）
-      onEncounterDecide: payload => scene.armyOrderFlow?.decideEncounter?.(payload)
+      onEncounterDecide: payload => scene.armyOrderFlow?.decideEncounter?.(payload),
+      // 围城「亲自介入」→ 事件广播（战斗协调器据 unitId/nodeId 创建场景战斗）
+      onSiegeIntervene: payload => scene.publishApplicationEvent?.('army.siegeInterveneRequested', payload) 
     });
 
     // 右侧小地图（以真实地图为基础，缩小到10%）
@@ -865,7 +869,8 @@ export class ScenePanelLayout {
       stanceLabel: rosterInfo.stance ? (ARMY_STANCE_LABELS[rosterInfo.stance] || rosterInfo.stance) : null,
       supplyLane,
       supplyPathNodes,
-      supplyDays: supply ? supply.days : null
+      supplyDays: supply ? supply.days : null,
+      day: Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || null
     };
   }
 

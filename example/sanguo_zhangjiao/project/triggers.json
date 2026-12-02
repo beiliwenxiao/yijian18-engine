@@ -3272,7 +3272,7 @@
       }
     ],
     "id": "trg_s02_recruit_guard",
-    "name": "不加入线：招众旗下一次招募亲卫",
+    "name": "不加入线：招众旗下一次招兵",
     "once": false,
     "when": {
       "params": {

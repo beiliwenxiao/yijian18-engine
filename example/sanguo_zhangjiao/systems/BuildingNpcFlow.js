@@ -303,7 +303,7 @@ export class BuildingNpcFlow {
   }
 
   /**
-   * 亲卫实兵数：companion 编组 + 玩家亲卫军团（S02-army-guard）合并计数，同一实体只算一次。
+   * 军团实兵数：companion 编组 + 玩家军团（S02-army-guard）合并计数，同一实体只算一次。
    * 老档回退：无 squadMember 标记时按「同阵营 + 归属 player 军团」判定并入，避免又算成 0。
    */
   liveCompanionCount() {
@@ -344,7 +344,7 @@ export class BuildingNpcFlow {
   }
 
   /**
-   * 按缺口生成可战斗亲卫实体（EntityFactory 友军管线 + squadMember）。
+   * 按缺口生成可战斗士兵实体（EntityFactory 友军管线 + squadMember）。
    * 稳定 id：companion.bnp.<持久序号>；重试时跳过已存在实体，避免翻倍。
    * 任一实体生成失败 → 回滚本次已生成实体，返回失败（不扣资源）。
    * @returns {{ok:boolean, code?:string, created?:Object[], seq?:number, liveCount?:number}}

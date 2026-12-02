@@ -25,6 +25,7 @@
  * 名册/五档由军团指挥条维护，本流只做场景实体 → armyStates 聚合与大地图战略指令桥接。
  */
 import { FramePhase } from './GameSceneRuntime.js';
+import { describeSiege } from '../../systems/world/SiegeState.js';
 
 export class SceneArmyOrderFlow {
   /**
@@ -63,6 +64,8 @@ export class SceneArmyOrderFlow {
     this._tariffDay = null;
     /** 粮尽士气惩罚：上次结算的游戏日（日切检测） */
     this._supplyMoraleDay = null;
+    /** 围城日切：上次推进的游戏日 */
+    this._siegeDay = null;
   }
 
   /** 系统就绪后调用一次：注入执行器、接管行军抵达回调、恢复入档、注册帧更新。 */
@@ -92,6 +95,7 @@ export class SceneArmyOrderFlow {
     this._lastTickAt = this.now();
     this._applyOrderStances();
     this._processEncounters();
+    this._settleSiegesIfNeeded();
     this._settleTariffsIfNeeded();
     this._settleSupplyMoraleIfNeeded();
     if (this._dirty) this._persist();
@@ -361,6 +365,10 @@ export class SceneArmyOrderFlow {
     const state = this.system?.getUnit?.(unitId);
     if (!state?.order?.pendingEncounter) return { ok: false, code: 'noPendingEncounter' };
     const encounter = state.order.pendingEncounter;
+    // 攻城/关隘不走四选（2026-12-03 围城制）：按 autoPolicy 兜底撤退，正常路径开围城
+    if (encounter.kind === 'city' || encounter.kind === 'pass') {
+      if (choice !== 'retreat') return { ok: false, code: 'siegeNotEncounter', kind: encounter.kind };
+    }
     if (encounterId && String(encounterId) !== String(encounter.id)) {
       return { ok: false, code: 'staleEncounter' };
     }
@@ -564,7 +572,40 @@ export class SceneArmyOrderFlow {
   _processEncounters() {
     if (!this.encounterResolver) return;
     const now = this.now();
+    const day = this._day();
     for (const entry of this._pendingEncounters()) {
+      // 攻城/关隘不再四选（2026-12-03 裁定）：开围城，行军暂停在城下
+      if (entry.encounter.kind === 'city' || entry.encounter.kind === 'pass') {
+        const result = this.encounterResolver.beginSiege({
+          state: entry.state,
+          encounter: entry.encounter,
+          day
+        });
+        if (result.ok) {
+          entry.state.siege = result.siege;
+          entry.state.order.pendingEncounter = null;
+          entry.state.order.encounterResolvedAt = now;
+          // 行军停在该节点前：清 route 但保留 move 指令指向目标（围城中不推进）
+          entry.state.route = null;
+          this._emit('army.siegeStarted', {
+            unitId: entry.state.id,
+            nodeId: result.siege.nodeId,
+            kind: result.siege.kind,
+            day: result.siege.startDay,
+            durationDays: result.siege.durationDays
+          });
+          this.requestPersist();
+        } else {
+          // 开围城失败兜底：按旧路径撤退，避免永久卡死
+          this.decideEncounter({
+            unitId: entry.state.id,
+            encounterId: entry.encounter.id,
+            choice: 'retreat',
+            reason: 'siegeStartFailed'
+          });
+        }
+        continue;
+      }
       const expiresAt = Number(entry.encounter.expiresAt) || 0;
       if (expiresAt > 0 && now >= expiresAt) {
         this.decideEncounter({
@@ -592,6 +633,187 @@ export class SceneArmyOrderFlow {
     }
     const panel = this.scene.worldMapPanel;
     if (panel?.open && panel.visible !== true) panel.open();
+  }
+
+  // ─── 围城日切推进（2026-12-03：每天一回合兵力×战力对撞 + 文字战报）───
+
+  /** 日切推进所有围城；与 _settleTariffsIfNeeded 同款日切模式。 */
+  _settleSiegesIfNeeded() {
+    if (!this.encounterResolver) return;
+    const day = this._day();
+    if (this._siegeDay == null) {
+      this._siegeDay = day;
+      return;
+    }
+    if (day === this._siegeDay) return;
+    this._siegeDay = day;
+    for (const state of this.system?.listUnits?.() || []) {
+      const siege = state?.siege;
+      if (!siege) continue;
+      this._advanceSiegeDay(state, siege, day);
+    }
+  }
+
+  /**
+   * 推进一日围城：回合作战 → 战报事件；守军耗尽 → 城破/关破；限期到 → 攻方撤围。
+   * 介入期间（state.siege.intervened）暂停自动结算，等战斗结果回写。
+   */
+  _advanceSiegeDay(state, siege, day) {
+    if (siege.intervened === true) return;
+    const round = this.encounterResolver.resolveSiegeDay({
+      state,
+      siege,
+      layer: this._routeLayer(),
+      units: this.system.listUnits(),
+      day
+    });
+    if (round.ok !== true) return;
+    this._emit('army.siegeReport', {
+      unitId: state.id,
+      nodeId: siege.nodeId,
+      kind: siege.kind,
+      day,
+      line: round.round.text,
+      defenderTotal: round.round.defenderTotal,
+      summary: round.summary
+    });
+    if (round.round.decided) {
+      this._finishSiege(state, siege, { winner: 'attacker', day, reason: 'garrisonExhausted' });
+      return;
+    }
+    if (day - siege.startDay >= siege.durationDays) {
+      this._finishSiege(state, siege, { winner: 'defender', day, reason: 'siegeTimeout' });
+    }
+  }
+
+  /**
+   * 围城收尾：攻胜 → 复用城破/关破链（captured + BattleResult）；攻败 → 撤围回退上一节点。
+   * @param {Object} state - armyStates 条目
+   * @param {Object} siege
+   * @param {{winner:'attacker'|'defender', day:number, reason:string}} result
+   */
+  _finishSiege(state, siege, { winner, day, reason }) {
+    state.siege = null;
+    const encounter = {
+      id: `siege.${state.id}.${siege.nodeId}.${siege.startDay}`,
+      unitId: String(state.id),
+      kind: siege.kind,
+      edgeId: null,
+      nodeId: siege.nodeId,
+      defenderUnitId: null,
+      defenderFactionId: siege.defenderFactionId,
+      attackerFactionId: siege.attackerFactionId,
+      day: siege.startDay
+    };
+    if (winner === 'attacker') {
+      const node = siege.nodeId && this._routeLayer()?.getNode
+        ? this._routeLayer().getNode(siege.nodeId)
+        : null;
+      const cityId = node?.ref?.id != null ? String(node.ref.id) : null;
+      const battle = {
+        winner: 'attacker',
+        casualties: { attacker: siege.attackerLosses, defender: siege.defenderLosses }
+      };
+      const battleResult = this.encounterResolver.toBattleResult(encounter, battle, { day, cityId });
+      if (battleResult && this.applyBattleResult) {
+        try {
+          this.applyBattleResult(battleResult);
+        } catch (error) {
+          this._emit('unit.battleResultFailed', {
+            unitId: state.id,
+            message: error?.message || String(error)
+          });
+        }
+      }
+      this._applyCapture(state, encounter, { nodeId: siege.nodeId, kind: siege.kind, cityId });
+      this._emit('army.siegeEnded', {
+        unitId: state.id, nodeId: siege.nodeId, kind: siege.kind, day,
+        winner, reason, report: [...(siege.report || [])]
+      });
+      this.requestPersist();
+      return;
+    }
+    // 攻方撤围：士气代价 + 回退上一节点（复用 resolve 的撤退语义）
+    const moraleCostRaw = Number(this.encounterResolver?.combat?.retreat?.moraleCost);
+    const moraleCost = Number.isFinite(moraleCostRaw) ? moraleCostRaw : 10;
+    state.morale = Math.max(0, Number(state.morale ?? 0) - Math.max(0, moraleCost));
+    const layer = this._routeLayer();
+    const previousNodeId = this.encounterResolver._previousNodeId(state);
+    const retreatTo = this.encounterResolver._retreatNodeId(state, layer, previousNodeId);
+    const retreatRoute = this.encounterResolver._routeTo(state, layer, retreatTo);
+    if (retreatTo) this._applyRouteRequest(state, { retreatTo, ...(retreatRoute || {}) });
+    this._emit('army.siegeEnded', {
+      unitId: state.id, nodeId: siege.nodeId, kind: siege.kind, day,
+      winner, reason, report: [...(siege.report || [])]
+    });
+    this.requestPersist();
+  }
+
+  /**
+   * 玩家亲自介入围城（2026-12-03 裁定：介入才切真实战斗）：围城标记 intervened，
+   * 行军保持暂停；战斗结果经 finishSiegeIntervention 回写。
+   * @param {{unitId?:string}} input
+   * @returns {{ok:boolean, code?:string, battle?:Object}}
+   */
+  interveneSiege({ unitId = null } = {}) {
+    const state = unitId ? this.system?.getUnit?.(unitId) : null;
+    if (!state?.siege) return { ok: false, code: 'noSiege' };
+    if (state.siege.intervened === true) return { ok: false, code: 'alreadyIntervened' };
+    state.siege.intervened = true;
+    this.requestPersist();
+    const siege = state.siege;
+    this._emit('army.siegeIntervened', {
+      unitId: state.id,
+      nodeId: siege.nodeId,
+      kind: siege.kind,
+      day: this._day()
+    });
+    return { ok: true, unitId: state.id, nodeId: siege.nodeId, kind: siege.kind };
+  }
+
+  /**
+   * 介入战斗结果回写（场景战斗胜利/失败后由剧情/战斗协调器调用）：
+   * 胜 → 城破；败 → 恢复围城自动结算（intervened 清除，当日继续按损耗推）。
+   * @param {{unitId:string, victory:boolean, casualties?:{attacker?:number, defender?:number}}} input
+   */
+  finishSiegeIntervention({ unitId = null, victory = false, casualties = null } = {}) {
+    const state = unitId ? this.system?.getUnit?.(unitId) : null;
+    const siege = state?.siege;
+    if (!siege) return { ok: false, code: 'noSiege' };
+    const day = this._day();
+    if (casualties) {
+      siege.attackerLosses += Math.max(0, Math.floor(Number(casualties.attacker) || 0));
+      siege.defenderLosses += Math.max(0, Math.floor(Number(casualties.defender) || 0));
+      const dayNumber = Math.max(1, day - siege.startDay + 1);
+      siege.report.push(`第 ${dayNumber} 日：主将亲自督战，攻方损 ${casualties.attacker || 0}，守方损 ${casualties.defender || 0}。`);
+    }
+    if (victory) {
+      this._finishSiege(state, siege, { winner: 'attacker', day, reason: 'intervention' });
+      return { ok: true, resolved: true };
+    }
+    siege.intervened = false;
+    this.requestPersist();
+    return { ok: true, resolved: false };
+  }
+
+  /** 供大地图读取：全部进行中的围城摘要。 */
+  listSieges() {
+    const day = this._day();
+    const list = [];
+    for (const state of this.system?.listUnits?.() || []) {
+      if (!state?.siege) continue;
+      const node = state.siege.nodeId && this._routeLayer()?.getNode
+        ? this._routeLayer().getNode(state.siege.nodeId)
+        : null;
+      const summary = describeSiege(state.siege, day);
+      list.push({
+        ...summary,
+        unitId: state.id,
+        nodeName: node?.name || state.siege.nodeId,
+        intervened: state.siege.intervened === true
+      });
+    }
+    return list;
   }
 
   _autoPolicy() {

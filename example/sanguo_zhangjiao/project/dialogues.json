@@ -201,7 +201,7 @@
         "nextNode": "answer",
         "portrait": "zhangjiao",
         "speaker": "张角",
-        "text": "苍生困于饥疫，空有一人之勇救不了天下。你不入黄巾名册，只带亲卫来助——这份情，我记下。"
+        "text": "苍生困于饥疫，空有一人之勇救不了天下。你不入黄巾名册，只带兵来助——这份情，我记下。"
       }
     },
     "runtimeStarted": true,
@@ -1156,7 +1156,7 @@
           {
             "id": "independent",
             "nextNode": "independentText",
-            "text": "暂时还不行（只带自己的亲卫，战后独得营中物资）"
+            "text": "暂时还不行（只带自己的兵，战后独得营中物资）"
           }
         ],
         "portrait": "zhangjiao",
@@ -1165,13 +1165,13 @@
       },
       "independentEnd": {
         "speaker": "旁白",
-        "text": "（你保持独立。围剿时你操控自己与亲卫，可选是否以援军参战。）"
+        "text": "（你保持独立。围剿时你操控自己与部队，可选是否以援军参战。）"
       },
       "independentText": {
         "nextNode": "independentEnd",
         "portrait": "zhangjiao",
         "speaker": "张角",
-        "text": "我不勉强。你护住村子，我护住你——但这一阵，你得靠自己的亲卫。"
+        "text": "我不勉强。你护住村子，我护住你——但这一阵，你得靠自己的兵。"
       },
       "joinedEnd": {
         "speaker": "旁白",
@@ -1222,7 +1222,7 @@
     "nodes": {
       "order": {
         "speaker": "旁白",
-        "text": "（走到招众旗下交互一次：亲卫一次入列。人数上限由你的统率与官职决定。）"
+        "text": "（走到招众旗下交互一次：一次招齐。可统兵由你的统率与官职决定。）"
       },
       "start": {
         "nextNode": "order",
@@ -1233,7 +1233,7 @@
     },
     "runtimeStarted": true,
     "startNode": "start",
-    "title": "招亲卫"
+    "title": "招兵"
   },
   {
     "id": "dialogue.s02.prepare",
@@ -1292,18 +1292,18 @@
     "nodes": {
       "assistText": {
         "speaker": "旁白",
-        "text": "你握紧兵器，带亲卫从侧翼压上。张角的黄巾军团与你的旗号在阵前汇合。"
+        "text": "你握紧兵器，带部队从侧翼压上。张角的黄巾军团与你的旗号在阵前汇合。"
       },
       "declineText": {
         "speaker": "旁白",
-        "text": "你令亲卫守住村口与粮仓。远处喊杀震天，张角的黄巾军团独自迎上了傅燮。"
+        "text": "你令部队守住村口与粮仓。远处喊杀震天，张角的黄巾军团独自迎上了傅燮。"
       },
       "start": {
         "choices": [
           {
             "id": "assist",
             "nextNode": "assistText",
-            "text": "率亲卫从侧翼入场（援军参战）"
+            "text": "率部队从侧翼入场（援军参战）"
           },
           {
             "id": "decline",
@@ -1312,7 +1312,7 @@
           }
         ],
         "speaker": "旁白",
-        "text": "傅燮的大军已压到营外。你的亲卫在营门口列队，等你一句话。"
+        "text": "傅燮的大军已压到营外。你的部队在营门口列队，等你一句话。"
       }
     },
     "runtimeStarted": true,

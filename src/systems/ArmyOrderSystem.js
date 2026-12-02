@@ -277,6 +277,8 @@ export class ArmyOrderSystem {
       order: this._normalizeOrder(input.order),
       route: this._normalizeRoute(input.route),
       encounterCooldown: normalizeCooldown(input.encounterCooldown),
+      // 围城/对峙（2026-12-03 攻城制）：{nodeId, kind, startDay, durationDays, losses, report...}
+      siege: input.siege && typeof input.siege === 'object' ? clone(input.siege) : null,
       morale: input.morale != null ? clampMorale(input.morale) : 80,
       supply: input.supply && typeof input.supply === 'object' ? clone(input.supply) : {},
       battleDeployment: input.battleDeployment && typeof input.battleDeployment === 'object'
@@ -356,6 +358,7 @@ export class ArmyOrderSystem {
 
   /**
    * 下达战略指令（每单位同时只持 1 条；新指令覆盖旧指令）。
+   * 围城中不接受新指令（2026-12-03）：军团钉在城下，撤围/介入走 siege 专用通道。
    * @param {Object} payload - { unitId, order, target, issuedDay, operationId }
    */
   issueOrder({ unitId = null, armyId = null, order, target = null, issuedDay = null, operationId = null } = {}) {
@@ -363,6 +366,7 @@ export class ArmyOrderSystem {
     return this._runOperation(operationId, { id, order, target, issuedDay }, () => {
       const state = this.states.get(String(id || ''));
       if (!state) return { ok: false, code: 'unknownUnit', unitId: id };
+      if (state.siege) return { ok: false, code: 'siegeInProgress', unitId: state.id, nodeId: state.siege.nodeId };
       const type = String(order || '');
       const definition = this._orderDefs.get(type);
       const isRetreat = type === ARMY_TACTICAL_RETREAT;
@@ -873,6 +877,7 @@ export class ArmyOrderSystem {
         order: state.order,
         route: state.route,
         encounterCooldown: state.encounterCooldown,
+        siege: state.siege,
         morale: state.morale,
         supply: state.supply,
         battleDeployment: state.battleDeployment,

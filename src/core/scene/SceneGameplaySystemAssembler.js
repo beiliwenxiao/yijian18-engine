@@ -1023,6 +1023,7 @@ export class SceneGameplaySystemAssembler {
       encounterResolver = worldRouteLayer
         ? new EncounterResolver({
           combat: worldLogic?.combat || null,
+          siege: worldLogic?.siege || null,
           rng: armyOrderConfig.rng,
           resolveUnitType: unitTypeId => unitTypeRegistry?.get?.(unitTypeId) || null,
           resolveHero: heroId => heroRegistry?.get?.(heroId) || null,

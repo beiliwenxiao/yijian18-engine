@@ -10,6 +10,8 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
+import { createSiege, siegeRound, describeSiege } from './SiegeState.js';
+
 /**
  * EncounterResolver - 大地图遭遇探测与公式结算（模块 4 · 4C）
  *
@@ -149,6 +151,7 @@ export class EncounterResolver {
    */
   constructor({
     combat = null,
+    siege = null,
     rng = null,
     resolveUnitType = null,
     resolveHero = null,
@@ -157,6 +160,7 @@ export class EncounterResolver {
     now = null
   } = {}) {
     this.combat = mergeCombat(combat);
+    this.siege = siege && typeof siege === 'object' ? siege : null;
     this.rng = typeof rng === 'function' ? rng : Math.random;
     this.resolveUnitType = typeof resolveUnitType === 'function' ? resolveUnitType : null;
     this.resolveHero = typeof resolveHero === 'function' ? resolveHero : null;
@@ -303,10 +307,11 @@ export class EncounterResolver {
       ?? (nodeId && layer?.getOwner ? layer.getOwner(nodeId) : null)
       ?? null;
     const available = {
+      // 攻城/关隘不再四选：开围城（2026-12-03 裁定），fight 字段仅供旧调用兜底
       ambush: kind === 'field' && this._canAmbush({ state, defender, layer, edgeId }),
-      detour: this._detourRoute({ state, order, layer, edgeId }) != null,
-      fight: true,
-      retreat: true
+      detour: kind === 'field' && this._detourRoute({ state, order, layer, edgeId }) != null,
+      fight: kind === 'field',
+      retreat: kind === 'field'
     };
     return {
       id: `encounter.${state.id}.${edgeId || nodeId || defender?.id || 'field'}.${++this._sequence}`,
@@ -319,7 +324,9 @@ export class EncounterResolver {
       attackerFactionId: state.factionId != null ? String(state.factionId) : null,
       day: num(day, 1),
       createdAt: this.now(),
-      expiresAt: this.now() + Math.max(1000, num(this.combat.decisionTimeoutMs, 8000)),
+      expiresAt: kind === 'field'
+        ? this.now() + Math.max(1000, num(this.combat.decisionTimeoutMs, 8000))
+        : null,
       available
     };
   }
@@ -524,6 +531,64 @@ export class EncounterResolver {
     if (!fromNodeId || fromNodeId === nodeId) return { nodeIds: [fromNodeId], edgeIds: [] };
     const planned = layer.shortestPath(fromNodeId, nodeId);
     return planned.ok ? { nodeIds: planned.nodeIds, edgeIds: planned.edgeIds } : null;
+  }
+
+  // ─── 围城回合（2026-12-03 裁定：攻城/关隘按日对撞，不进实时战斗）───
+
+  /**
+   * 开围城：detect 到 city/pass 遭遇时由 SceneArmyOrderFlow 调用（不走四选）。
+   * 返回 { ok, siege }；已有未结束围城时幂等返回现值。
+   */
+  beginSiege({ state = null, encounter = null, day = 1, config = null } = {}) {
+    if (!state || !encounter?.nodeId) return { ok: false, code: 'siegeInputRequired' };
+    const existing = state.siege;
+    if (existing && String(existing.nodeId) === String(encounter.nodeId)) {
+      return { ok: true, siege: existing, idempotent: true };
+    }
+    const siege = createSiege({
+      unitId: state.id,
+      nodeId: encounter.nodeId,
+      kind: encounter.kind === 'pass' ? 'pass' : 'city',
+      day,
+      attackerFactionId: state.factionId,
+      defenderFactionId: encounter.defenderFactionId,
+      config: config || this.siege
+    });
+    if (!siege) return { ok: false, code: 'siegeCreateFailed' };
+    siege.report.push(`第 1 日：兵临${siege.kind === 'pass' ? '关下' : '城下'}，围城开始（限期 ${siege.durationDays} 日）。`);
+    return { ok: true, siege };
+  }
+
+  /**
+   * 围城一回合：注入当日双方战力（复用 _battle 的因子链），由 SiegeState.siegeRound 做算术。
+   * @param {Object} input - { state, siege, layer, units, day }
+   * @returns {{ok:boolean, code?:string, round?:Object, summary?:Object}}
+   */
+  resolveSiegeDay({ state = null, siege = null, layer = null, units = [], day = 1 } = {}) {
+    if (!state || !siege) return { ok: false, code: 'siegeInputRequired' };
+    const node = siege.nodeId && layer?.getNode ? layer.getNode(siege.nodeId) : null;
+    const defenderUnit = Array.isArray(units)
+      ? units.find(unit => unit && String(unit.id) === String(siege.nodeId))
+      : null;
+    const battle = this._battle({
+      attacker: state,
+      defenderUnit,
+      defenderNodeId: siege.nodeId,
+      layer,
+      units,
+      context: { kind: siege.kind, edgeMode: null, ambush: false }
+    });
+    const attackerTotal = battle.attackerTotal;
+    const defenderTotal = Math.max(0, Number(battle.defenderTotal) || 0);
+    const round = siegeRound(siege, {
+      day,
+      attackerForce: battle.attackerForce,
+      defenderForce: battle.defenderForce,
+      attackerTotal,
+      defenderTotal,
+      rng: this.rng
+    });
+    return { ok: true, round, summary: describeSiege(siege, day) };
   }
 
   // ─── 公式 ────────────────────────────────────────────────

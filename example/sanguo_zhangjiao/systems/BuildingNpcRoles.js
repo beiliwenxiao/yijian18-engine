@@ -14,7 +14,7 @@
  * BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器
  *
  * 业务口径（B6 后续）：
- * - 招募补员：按亲卫上限补到 cap，1 粮/人，从营地仓 → 随军粮一本账扣。
+ * - 招募补员：补到同屏上限与可统兵余量允许的人数，1 粮/人，从营地仓 → 随军粮一本账扣。
  * - 收编卫兵：只收既有散兵池（FoodLedgerSystem.scatteredPool），1 粮/人。
  * - 官勋成长：读 ranks 表取下一级，8 粮/级，写 storyState.playerRank。
  *
@@ -66,8 +66,8 @@ export function createRecruitRole() {
       const perHead = Math.max(0, Number(ctx.config?.recruit?.foodPerHead ?? DEFAULTS.recruit.foodPerHead));
       const cost = gap * perHead;
       const intro = gap > 0
-        ? `征召官摊开名册：“亲卫上限 ${toInt(ctx.cap)} 人，现编 ${toInt(ctx.count)} 人，还缺 ${gap} 人。每人 ${perHead} 粮，补满需 ${formatFood(cost)}。”\n${foodPlanText(ctx, cost)}`
-        : `征召官合上名册：“亲卫已满 ${toInt(ctx.cap)}/${toInt(ctx.cap)}，不必再补。若要扩编，得先升官。”`;
+        ? `征召官摊开名册：“现编 ${toInt(ctx.count)} 人，还可再招 ${gap} 人。每人 ${perHead} 粮，招满需 ${formatFood(cost)}。”\n${foodPlanText(ctx, cost)}`
+        : `征召官合上名册：“兵已招满 ${toInt(ctx.count)}/${toInt(ctx.cap)}，不必再补。若要扩编，得先升官。”`;
       return {
         gap,
         cost,
@@ -82,7 +82,7 @@ export function createRecruitRole() {
     async execute(ctx) {
       const view = ctx.view || {};
       const gap = Math.max(0, toInt(view.gap));
-      if (gap <= 0) return { ok: false, message: `亲卫已满 ${toInt(ctx.cap)}/${toInt(ctx.cap)}，无需补员。` };
+      if (gap <= 0) return { ok: false, message: `兵已招满 ${toInt(ctx.count)}/${toInt(ctx.cap)}，无需补员。` };
       const cost = Math.max(0, toInt(view.cost));
       const plan = ctx.preview({ food: cost });
       if (!plan?.ok) {
@@ -98,7 +98,7 @@ export function createRecruitRole() {
         return {
           ok: false,
           message: spawned?.code === 'companionSpawnUnavailable'
-            ? '这里没有随行亲卫生成器，补员无法落地。请到有亲卫编制的营地再试。'
+            ? '这里没有士兵生成器，补员无法落地。请到有军团驻扎的营地再试。'
             : '新兵列队时出了岔子，本次补员没有生效，粮草未动。'
         };
       }
@@ -121,7 +121,7 @@ export function createRecruitRole() {
       }
       return {
         ok: true,
-        message: `名册已改：亲卫 ${nextCount}/${toInt(ctx.cap)} 人，扣粮 ${formatFood(cost)}。新补的 ${gap} 人已在营前列队。`
+        message: `名册已改：现有 ${nextCount}/${toInt(ctx.cap)} 人，扣粮 ${formatFood(cost)}。新补的 ${gap} 人已在营前列队。`
       };
     }
   };
@@ -194,7 +194,7 @@ export function createMusterRole() {
         return {
           ok: false,
           message: spawned?.code === 'companionSpawnUnavailable'
-            ? '这里没有随行亲卫生成器，收编无法落地。请到有亲卫编制的营地再试。'
+            ? '这里没有士兵生成器，收编无法落地。请到有军团驻扎的营地再试。'
             : '散兵入列时出了岔子，本次收编没有生效，粮草未动。'
         };
       }
@@ -226,7 +226,7 @@ export function createMusterRole() {
       }
       return {
         ok: true,
-        message: `收编完毕：${absorb} 名散兵入册，亲卫 ${nextCount}/${toInt(ctx.cap)} 人，扣粮 ${formatFood(cost)}。`
+        message: `收编完毕：${absorb} 名散兵入册，现有 ${nextCount}/${toInt(ctx.cap)} 人，扣粮 ${formatFood(cost)}。`
       };
     }
   };

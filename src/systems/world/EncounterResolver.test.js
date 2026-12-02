@@ -118,9 +118,10 @@ describe('EncounterResolver.detect', () => {
       defenderFactionId: 'enemy',
       attackerFactionId: 'yellow_turban'
     });
-    expect(encounter.available.fight).toBe(true);
-    expect(encounter.available.retreat).toBe(true);
-    expect(encounter.expiresAt - encounter.createdAt).toBe(8000);
+    expect(encounter.available.fight).toBe(false);
+    expect(encounter.available.retreat).toBe(false);
+    // 攻城/关隘不弹四选（2026-12-03 围城制）：无 8 秒超时，由日切推进
+    expect(encounter.expiresAt).toBeNull();
   });
 
   it('① 下一节点敌占关隘 → pass', () => {
@@ -233,7 +234,7 @@ describe('EncounterResolver 可用性', () => {
     expect(resolver.detect({ state: makeState(), order: { state: 'executing' }, layer: roadLayer, units: [lockedEnemy] }).available.ambush).toBe(false);
   });
 
-  it('绕道：有替代路 → true；无 → false', () => {
+  it('绕道：有替代路 → true；无 → false（仅野战，攻城走围城）', () => {
     const resolver = makeResolver();
     const nodes = [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy' })];
     const edges = [makeEdge('e1', 'a', 'b')];
@@ -247,7 +248,8 @@ describe('EncounterResolver 可用性', () => {
       paths: { 'a->c:e1': { ok: true, nodeIds: ['a', 'c'], edgeIds: ['e9'] } }
     });
     const detourable = resolver.detect({ state: makeState(), order: { state: 'executing', target: { nodeId: 'c' } }, layer: open });
-    expect(detourable.available.detour).toBe(true);
+    // 攻城不再提供绕道选项（2026-12-03 围城制）——只有 field 遭遇可绕
+    expect(detourable.available.detour).toBe(false);
   });
 });
 
@@ -465,6 +467,71 @@ describe('EncounterResolver.resolve', () => {
       toCityId: 'city.a',
       resources: { food: 3 }
     });
+  });
+});
+
+describe('EncounterResolver 围城（2026-12-03 攻城制）', () => {
+  const cityLayer = () => makeLayer({
+    nodes: [
+      makeNode('a'),
+      makeNode('b', { kind: 'city', ownerFactionId: 'enemy', level: 1, ref: { id: 'city.x' } })
+    ],
+    edges: [makeEdge('e1', 'a', 'b')]
+  });
+
+  it('beginSiege：开围城（城 30 日 / 关 14 日），幂等返回现值', () => {
+    const resolver = makeResolver();
+    const state = makeState();
+    const encounter = { kind: 'city', nodeId: 'b', defenderFactionId: 'enemy' };
+    const first = resolver.beginSiege({ state, encounter, day: 3 });
+    expect(first.ok).toBe(true);
+    expect(first.siege).toMatchObject({
+      nodeId: 'b', kind: 'city', startDay: 3, durationDays: 30, attackerLosses: 0
+    });
+    expect(first.siege.report[0]).toContain('围城开始');
+
+    const again = resolver.beginSiege({ state, encounter, day: 4 });
+    expect(again.idempotent).toBe(true);
+    expect(again.siege.startDay).toBe(3);
+
+    const pass = resolver.beginSiege({ state, encounter: { kind: 'pass', nodeId: 'p1' }, day: 2 });
+    expect(pass.siege.durationDays).toBe(14);
+  });
+
+  it('resolveSiegeDay：每天一回合损兵 + 战报；守军耗尽 decided', () => {
+    const resolver = makeResolver();
+    const state = makeState({ roster: { count: 300 } });
+    const begin = resolver.beginSiege({ state, encounter: { kind: 'city', nodeId: 'b', defenderFactionId: 'enemy' }, day: 1 });
+    const siege = begin.siege;
+
+    const day1 = resolver.resolveSiegeDay({ state, siege, layer: cityLayer(), units: [], day: 2 });
+    expect(day1.ok).toBe(true);
+    expect(day1.round.attackerLoss).toBeGreaterThan(0);
+    expect(day1.round.defenderLoss).toBeGreaterThan(0);
+    expect(day1.round.text).toContain('第 2 日');
+    expect(day1.round.decided).toBe(false);
+    expect(siege.attackerLosses).toBe(day1.round.attackerLoss);
+
+    // 守军压到 1 → 本回合损 1 即城破
+    let last;
+    for (let day = 3; day <= 40; day += 1) {
+      last = resolver.resolveSiegeDay({ state, siege, layer: cityLayer(), units: [], day });
+      if (last.round.decided) break;
+    }
+    expect(last.round.decided).toBe(true);
+    expect(last.round.winner).toBe('attacker');
+    expect(last.round.defenderTotal).toBe(0);
+    expect(siege.report.length).toBeGreaterThan(1);
+  });
+
+  it('describeSiege：进度与最后战报行', () => {
+    const resolver = makeResolver();
+    const state = makeState({ roster: { count: 300 } });
+    const siege = resolver.beginSiege({ state, encounter: { kind: 'city', nodeId: 'b' }, day: 5 }).siege;
+    resolver.resolveSiegeDay({ state, siege, layer: cityLayer(), units: [], day: 6 });
+    const summary = describeSiege(siege, 7);
+    expect(summary).toMatchObject({ nodeId: 'b', daysElapsed: 2, durationDays: 30, daysRemaining: 28 });
+    expect(summary.lastReport).toContain('守军余');
   });
 });
 

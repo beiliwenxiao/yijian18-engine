@@ -114,30 +114,47 @@ const eventsOf = system => {
 };
 
 describe('SceneArmyOrderFlow 遭遇探测与暂停', () => {
-  it('撞见敌占城池：写入 pendingEncounter、本刻不推进、发 unit.encounterPending', () => {
+  it('撞见敌占城池（野战四选仍走 pendingEncounter；攻城见围城组用例）', () => {
+    // 敌军单位占路：field 遭遇保留四选
     const layer = makeLayer({
-      nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy' }), makeNode('c')],
+      nodes: [
+        makeNode('a', { position: { x: 0, y: 0 } }),
+        makeNode('b', { position: { x: 100, y: 0 } }),
+        makeNode('c', { position: { x: 200, y: 0 } })
+      ],
       edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
     });
     const { system, flow } = makeFixture({ layer });
     registerArmy(system);
+    system.registerUnit({
+      id: 'army.enemy', kind: 'army', factionId: 'enemy', sceneId: 'S01',
+      position: { x: 30, y: 0 }, roster: { count: 30 }
+    });
     const events = eventsOf(system);
 
     flow.update(500);
 
     const state = system.getUnit('army.player');
-    expect(state.order.pendingEncounter).toMatchObject({ kind: 'city', nodeId: 'b', edgeId: 'e1' });
+    expect(state.order.pendingEncounter).toMatchObject({ kind: 'field', defenderUnitId: 'army.enemy' });
     expect(state.position).toEqual({ x: 0, y: 0 });
     expect(events.some(entry => entry.event === 'unit.encounterPending')).toBe(true);
   });
 
   it('待决期间后续战略刻继续暂停（位置不动）', () => {
     const layer = makeLayer({
-      nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy' }), makeNode('c')],
+      nodes: [
+        makeNode('a', { position: { x: 0, y: 0 } }),
+        makeNode('b', { position: { x: 100, y: 0 } }),
+        makeNode('c', { position: { x: 200, y: 0 } })
+      ],
       edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
     });
     const { system, flow } = makeFixture({ layer, panel: { visible: true, open: () => {} } });
     registerArmy(system);
+    system.registerUnit({
+      id: 'army.enemy', kind: 'army', factionId: 'enemy', sceneId: 'S01',
+      position: { x: 30, y: 0 }, roster: { count: 30 }
+    });
     flow.update(500);
     flow.update(500);
     flow.update(500);
@@ -146,30 +163,49 @@ describe('SceneArmyOrderFlow 遭遇探测与暂停', () => {
 
   it('getPendingEncounter 返回最早一条并带倒计时', () => {
     const layer = makeLayer({
-      nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy' }), makeNode('c')],
+      nodes: [
+        makeNode('a', { position: { x: 0, y: 0 } }),
+        makeNode('b', { position: { x: 100, y: 0 } }),
+        makeNode('c', { position: { x: 200, y: 0 } })
+      ],
       edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
     });
     const { flow } = makeFixture({ layer, now: () => 1000 });
     registerArmy(flow.system);
+    flow.system.registerUnit({
+      id: 'army.enemy', kind: 'army', factionId: 'enemy', sceneId: 'S01',
+      position: { x: 30, y: 0 }, roster: { count: 30 }
+    });
     flow.update(500);
     expect(flow.getPendingEncounter()).toMatchObject({
       unitId: 'army.player',
-      kind: 'city',
-      nodeId: 'b',
+      kind: 'field',
       remainingMs: 8000
     });
   });
 });
 
 describe('SceneArmyOrderFlow 四选结算', () => {
-  const baseLayer = () => makeLayer({
-    nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy' }), makeNode('c')],
+  const fieldLayer = () => makeLayer({
+    nodes: [
+      makeNode('a', { position: { x: 0, y: 0 } }),
+      makeNode('b', { position: { x: 100, y: 0 } }),
+      makeNode('c', { position: { x: 200, y: 0 } })
+    ],
     edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
   });
 
+  const registerFieldPair = (system, attackerOverrides = {}) => {
+    registerArmy(system, attackerOverrides);
+    system.registerUnit({
+      id: 'army.enemy', kind: 'army', factionId: 'enemy', sceneId: 'S01',
+      position: { x: 30, y: 0 }, roster: { count: 30 }
+    });
+  };
+
   it('decideEncounter 幂等：encounterId 不匹配拒绝，正确 id 清 pending 并发事件', () => {
-    const { system, flow } = makeFixture({ layer: baseLayer() });
-    registerArmy(system);
+    const { system, flow } = makeFixture({ layer: fieldLayer() });
+    registerFieldPair(system);
     flow.update(500);
     const encounter = flow.getPendingEncounter();
     const events = eventsOf(system);
@@ -182,13 +218,12 @@ describe('SceneArmyOrderFlow 四选结算', () => {
     const state = system.getUnit('army.player');
     expect(state.order.pendingEncounter).toBeNull();
     expect(state.order.encounterResolvedAt).toBe(1000);
-    expect(state.encounterCooldown).toMatchObject({ edgeId: 'e1', nodeId: 'b' });
     expect(events.some(entry => entry.event === 'unit.encounterResolved')).toBe(true);
   });
 
   it('撤退：士气 -10、清 route 回退上一节点、4 刻冷却', () => {
-    const { system, flow } = makeFixture({ layer: baseLayer() });
-    registerArmy(system);
+    const { system, flow } = makeFixture({ layer: fieldLayer() });
+    registerFieldPair(system);
     flow.update(500);
     flow.decideEncounter({ unitId: 'army.player', choice: 'retreat' });
 
@@ -202,12 +237,16 @@ describe('SceneArmyOrderFlow 四选结算', () => {
 
   it('绕道：改走替代路线且不耗刻', () => {
     const layer = makeLayer({
-      nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy' }), makeNode('c', { position: { x: 200, y: 0 } })],
+      nodes: [
+        makeNode('a', { position: { x: 0, y: 0 } }),
+        makeNode('b', { position: { x: 100, y: 0 } }),
+        makeNode('c', { position: { x: 200, y: 0 } })
+      ],
       edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')],
       paths: { 'a->c:e1': { ok: true, nodeIds: ['a', 'c'], edgeIds: ['e9'] } }
     });
     const { system, flow } = makeFixture({ layer });
-    registerArmy(system);
+    registerFieldPair(system);
     flow.update(500);
     expect(flow.getPendingEncounter().available.detour).toBe(true);
     flow.decideEncounter({ unitId: 'army.player', choice: 'detour' });
@@ -215,7 +254,7 @@ describe('SceneArmyOrderFlow 四选结算', () => {
     const state = system.getUnit('army.player');
     expect(state.route.nodeIds).toEqual(['a', 'c']);
     expect(state.route.edgeIds).toEqual(['e9']);
-    expect(state.encounterCooldown).toMatchObject({ nodeId: 'b', unitId: null, remainingTicks: 6 });
+    expect(state.encounterCooldown).toMatchObject({ unitId: 'army.enemy', remainingTicks: 6 });
   });
 
   it('绕道（野遭遇）后同一支游骑冷却期内不再弹窗，刻数递减', () => {
@@ -230,11 +269,7 @@ describe('SceneArmyOrderFlow 四选结算', () => {
     });
     const { system, flow } = makeFixture({ layer });
     system.resolveTargetPoint = target => layer.getNode(target?.nodeId)?.position || null;
-    registerArmy(system);
-    system.registerUnit({
-      id: 'army.enemy', kind: 'army', factionId: 'enemy', sceneId: 'S01',
-      position: { x: 30, y: 0 }, roster: { count: 30 }
-    });
+    registerFieldPair(system);
 
     flow.update(500);
     expect(flow.getPendingEncounter()).toMatchObject({ kind: 'field', defenderUnitId: 'army.enemy' });
@@ -248,27 +283,6 @@ describe('SceneArmyOrderFlow 四选结算', () => {
     flow.update(500);
     expect(system.getUnit('army.player').order.pendingEncounter).toBeNull();
     expect(system.getUnit('army.player').encounterCooldown.remainingTicks).toBeLessThanOrEqual(5);
-  });
-
-  it('关隘战胜：pass 易主、layer.invalidate、战果适配器被调用', () => {
-    const layer = makeLayer({
-      nodes: [makeNode('a'), makeNode('b', { kind: 'pass', ownerFactionId: 'enemy', level: 1 }), makeNode('c')],
-      edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
-    });
-    const applied = [];
-    const { system, flow } = makeFixture({ layer });
-    flow.applyBattleResult = result => applied.push(result);
-    registerArmy(system);
-    const events = eventsOf(system);
-    flow.update(500);
-    const decided = flow.decideEncounter({ unitId: 'army.player', choice: 'fight' });
-
-    expect(decided.ok).toBe(true);
-    expect(system.getUnit('b')).toMatchObject({ kind: 'pass', factionId: 'yellow_turban' });
-    expect(layer.invalidations).toContain('passCaptured');
-    expect(applied).toHaveLength(1);
-    expect(applied[0]).toMatchObject({ winnerFactionId: 'yellow_turban' });
-    expect(events.some(entry => entry.event === 'pass.captured')).toBe(true);
   });
 
   it('战败：按 casualties 扣减 roster.unitIds 并进 dead', () => {
@@ -289,13 +303,17 @@ describe('SceneArmyOrderFlow 四选结算', () => {
     expect(state.order.target).toEqual({ nodeId: 'a' });
   });
 
-  it('玩家不可见：按 autoPolicy 自动结算并标记 reason', () => {
+  it('玩家不可见：按 autoPolicy 自动结算并标记 reason（野战）', () => {
     const layer = makeLayer({
-      nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy', level: 1 }), makeNode('c')],
+      nodes: [
+        makeNode('a', { position: { x: 0, y: 0 } }),
+        makeNode('b', { position: { x: 100, y: 0 } }),
+        makeNode('c', { position: { x: 200, y: 0 } })
+      ],
       edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
     });
     const { system, flow } = makeFixture({ layer, currentSceneId: 'S02' });
-    registerArmy(system);
+    registerFieldPair(system);
     const events = eventsOf(system);
     flow.update(500);
 
@@ -304,18 +322,14 @@ describe('SceneArmyOrderFlow 四选结算', () => {
     expect(system.getUnit('army.player').order.pendingEncounter).toBeNull();
   });
 
-  it('超时：转撤退并标记 reason=timeout', () => {
-    const layer = makeLayer({
-      nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy' }), makeNode('c')],
-      edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
-    });
+  it('超时：转撤退并标记 reason=timeout（野战 8 秒；攻城无超时走围城）', () => {
     const clock = { value: 1000 };
     const { system, flow } = makeFixture({
-      layer,
+      layer: fieldLayer(),
       panel: { visible: true, open: () => {} },
       now: () => clock.value
     });
-    registerArmy(system);
+    registerFieldPair(system);
     flow.update(500);
     expect(flow.getPendingEncounter()).not.toBeNull();
 
@@ -389,5 +403,119 @@ describe('SceneArmyOrderFlow 关隘关税', () => {
     expect(flow.handleEnterNode({ state: mover, nodeId: 'p1', node: layer.getNode('p1') }))
       .toMatchObject({ ok: true, exempt: true, tax: 0 });
     expect(flow.handleEnterNode({ state: mover, nodeId: 'a', node: layer.getNode('a') })).toBeNull();
+  });
+});
+
+describe('SceneArmyOrderFlow 围城（2026-12-03 攻城制）', () => {
+  const cityLayer = () => makeLayer({
+    nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy', level: 1, ref: { id: 'city.x' } }), makeNode('c')],
+    edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
+  });
+
+  it('撞见敌城：开围城（不再四选）、行军暂停、发 army.siegeStarted', () => {
+    let day = 1;
+    const { system, flow } = makeFixture({ layer: cityLayer(), getDay: () => day });
+    registerArmy(system);
+    const events = eventsOf(system);
+
+    flow.update(500);
+
+    const state = system.getUnit('army.player');
+    expect(state.siege).toMatchObject({ nodeId: 'b', kind: 'city', startDay: 1, durationDays: 30 });
+    expect(state.order.pendingEncounter).toBeNull();
+    expect(state.route).toBeNull();
+    expect(events.some(entry => entry.event === 'army.siegeStarted')).toBe(true);
+  });
+
+  it('围城中不接受新指令（siegeInProgress）', () => {
+    const { system, flow } = makeFixture({ layer: cityLayer() });
+    registerArmy(system);
+    flow.update(500);
+
+    const issued = system.issueOrder({ unitId: 'army.player', order: 'move', target: { nodeId: 'c' } });
+    expect(issued).toMatchObject({ ok: false, code: 'siegeInProgress' });
+  });
+
+  it('日切推进：每天一回合战报；守军耗尽 → 城破（captured + BattleResult）', () => {
+    let day = 1;
+    const applied = [];
+    const { system, flow } = makeFixture({ layer: cityLayer(), getDay: () => day });
+    flow.applyBattleResult = result => applied.push(result);
+    registerArmy(system, { roster: { count: 300 } });
+    const events = eventsOf(system);
+    flow.update(500);
+    expect(system.getUnit('army.player').siege).not.toBeNull();
+
+    // 推到守军耗尽或限期（30 日）为止
+    const reports = [];
+    for (day = 2; day <= 31; day += 1) {
+      flow.update(0);
+      const report = events.filter(entry => entry.event === 'army.siegeReport').pop();
+      if (report) reports.push(report.payload);
+      if (!system.getUnit('army.player').siege) break;
+    }
+    expect(reports.length).toBeGreaterThan(0);
+    const ended = events.find(entry => entry.event === 'army.siegeEnded');
+    expect(ended?.payload.winner).toBe('attacker');
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ winnerFactionId: 'yellow_turban', affectedCityId: 'city.x' });
+    expect(events.some(entry => entry.event === 'city.captured')).toBe(true);
+    expect(system.getUnit('army.player').siege).toBeNull();
+  });
+
+  it('限期到未破城：撤围（士气 -10、回退上一节点、army.siegeEnded winner=defender）', () => {
+    let day = 1;
+    const { system, flow } = makeFixture({ layer: cityLayer(), getDay: () => day });
+    registerArmy(system, { roster: { count: 2 } });
+    const events = eventsOf(system);
+    flow.update(500);
+
+    for (day = 2; day <= 31; day += 1) {
+      flow.update(0);
+      if (!system.getUnit('army.player').siege) break;
+    }
+    const ended = events.find(entry => entry.event === 'army.siegeEnded');
+    expect(ended?.payload).toMatchObject({ winner: 'defender', reason: 'siegeTimeout' });
+    const state = system.getUnit('army.player');
+    expect(state.siege).toBeNull();
+    expect(state.morale).toBeLessThan(70);
+  });
+
+  it('亲自介入：intervened 暂停日切；finishSiegeIntervention 胜 → 城破，败 → 恢复', () => {
+    let day = 1;
+    const applied = [];
+    const { system, flow } = makeFixture({ layer: cityLayer(), getDay: () => day });
+    flow.applyBattleResult = result => applied.push(result);
+    registerArmy(system);
+    const events = eventsOf(system);
+    flow.update(500);
+
+    const intervention = flow.interveneSiege({ unitId: 'army.player' });
+    expect(intervention.ok).toBe(true);
+    expect(system.getUnit('army.player').siege.intervened).toBe(true);
+    expect(events.some(entry => entry.event === 'army.siegeIntervened')).toBe(true);
+
+    // 介入期间日切不结算
+    day = 3;
+    flow.update(0);
+    expect(system.getUnit('army.player').siege).not.toBeNull();
+
+    // 介入胜利 → 城破
+    const finished = flow.finishSiegeIntervention({ unitId: 'army.player', victory: true, casualties: { attacker: 5, defender: 40 } });
+    expect(finished).toMatchObject({ ok: true, resolved: true });
+    expect(applied).toHaveLength(1);
+    expect(system.getUnit('army.player').siege).toBeNull();
+  });
+
+  it('介入失败：恢复围城自动结算（intervened 清除）', () => {
+    let day = 1;
+    const { system, flow } = makeFixture({ layer: cityLayer(), getDay: () => day });
+    registerArmy(system);
+    flow.update(500);
+    flow.interveneSiege({ unitId: 'army.player' });
+
+    const result = flow.finishSiegeIntervention({ unitId: 'army.player', victory: false });
+    expect(result).toMatchObject({ ok: true, resolved: false });
+    expect(system.getUnit('army.player').siege.intervened).toBe(false);
   });
 });

@@ -2598,7 +2598,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.allegiance.independent",
-    "name": "分叉：暂时还不行（带自己的亲卫）",
+    "name": "分叉：暂时还不行（带自己的兵）",
     "transaction": {
       "writes": [
         {
@@ -2656,7 +2656,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.recruit.guard",
-    "name": "不加入线：一次招募亲卫（数量=统率上限）",
+    "name": "不加入线：一次招募兵员（受可统兵约束）",
     "transaction": {
       "writes": [
         {
@@ -2985,7 +2985,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.steward.muster",
-    "name": "发展段 N3：亲卫人数达到下限",
+    "name": "发展段 N3：军团人数达到下限",
     "transaction": {
       "writes": [
         {
@@ -3121,7 +3121,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.bnp.recruit",
-    "name": "征召处：补员落册（亲卫编制 + 实际扣粮）",
+    "name": "征召处：补员落册（编制 + 实际扣粮）",
     "transaction": {
       "writes": [
         {

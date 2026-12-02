@@ -290,4 +290,25 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 
 - **良性拒绝码**：施粥满员 / 村民池空返回触发器良性码（`notReady` / `notApplicable`），不记触发失败。
 - **后续项（未做）**：大地图兵力口径仍按 `armyStates[].roster.unitIds.length`（场上实体数），后备未计入
-  `WorldMapPanel` / `BattleSettlementService` / `EncounterResolver`；营府征召官/主簿话术仍沿用「亲卫」措辞（数值已按新口径）。
+  `WorldMapPanel` / `BattleSettlementService` / `EncounterResolver`；~~营府征召官/主簿话术仍沿用「亲卫」措辞~~（2026-12-03 用户裁定：去掉「亲卫」字样——不再区分亲卫/军团，话术与 UI 文案已全量替换为「兵员/部队/军团」）。
+
+## 16. 大地图围城制：按日回合 + 文字战报（2026-12-03 裁定，已实施）
+
+> 用户裁定：「大地图的战斗可以看成是独立的游戏。开战时并不是真的打，只需要计算两边兵力和战力，
+> 按回合来即可，生成简单文字战报。开打会有围城阶段（比如 7 天到 30 天），方便玩家亲自介入战斗。
+> 除非有玩家亲自介入，才按真实的战斗计算。」
+
+| 约定 | 口径 | 实现落点 |
+|------|------|----------|
+| **城/关围城，野战四选** | 行军撞上敌占 city/pass → **不弹四选**，直接开围城（行军暂停在城下，`route=null` 保留 move 指令）；field 遭遇（野战部队）保留四选快节奏 | `EncounterResolver._buildEncounter`（city/pass `fight/retreat=false`、`expiresAt=null`）；`SceneArmyOrderFlow._processEncounters` city/pass 分支 → `beginSiege` |
+| **围城状态零存档改造** | 挂 `armyStates[unit].siege`：`{nodeId, kind, startDay, durationDays, attacker/defenderFactionId, attackerLosses, defenderLosses, report[]}`；随 `ArmyOrderSystem.serialize` 的 units 克隆自动入档 | [SiegeState.js](file:///d:/yijian18-engine/src/systems/world/SiegeState.js)（新，纯函数：createSiege/siegeRound/describeSiege）；`ArmyOrderSystem._createState` 缺省 null |
+| **日切一回合** | 与关税/粮 morale 同款日切检测（`_day()` = storyState.day）：每天一回合「兵力×战力」对撞——压力比=攻/守力×roll(0.85~1.15) clamp[0.25,4]，守方日损 5%×压力 clamp[1%,25%]，攻方按反向比；守军归零→城破，限期到→撤围 | `SceneArmyOrderFlow._settleSiegesIfNeeded/_advanceSiegeDay`；`EncounterResolver.resolveSiegeDay` 注入 `_battle` 因子链（战力公式**单源**，SiegeState 只做算术） |
+| **战报** | 中文行「第 N 日：攻方损 a，守方损 b，守军余 c。」（report 上限 60 条）；开战首行「兵临城下/关下，围城开始（限期 N 日）」 | 每日发 `army.siegeReport`；大地图浮层围城块显示 elapsed/duration + 最后一行战报（WorldMapPanel） |
+| **围城收尾** | 攻胜 → 复用城破链（`toBattleResult` + `applyBattleResult` + `_applyCapture`）；限期到 → 士气 -`combat.retreat.moraleCost` + 回退上一节点（复用撤退语义） | `SceneArmyOrderFlow._finishSiege`；事件 `army.siegeEnded {winner, reason: garrisonExhausted/siegeTimeout/intervention, report}` |
+| **亲自介入** | 浮层红色「亲自介入」按钮 → `interveneSiege`（标记 `siege.intervened` 暂停日切）→ 场景真实战斗 → `finishSiegeIntervention({victory, casualties})`：胜→城破（casualties 记入战报「主将亲自督战」行），败→恢复自动结算 | `interveneSiege` / `finishSiegeIntervention`；UI 事件桥：`onSiegeIntervene` → `army.siegeInterveneRequested` |
+| **围城中锁指令** | `issueOrder` 拒绝（`siegeInProgress`）；`decideEncounter` 对 city/pass 兜底只许 retreat | `ArmyOrderSystem.issueOrder`；`SceneArmyOrderFlow.decideEncounter` |
+| **配置** | `worldLogic.siege: { cityDays: 30, passDays: 14 }`（game.project.json）；缺省 DEFAULT_SIEGE_DAYS 同值 | `SceneGameplaySystemAssembler` 透传 → `EncounterResolver.siege` |
+| **触发器可挂事件** | `army.siegeStarted / siegeReport / siegeEnded / siegeIntervened / siegeInterveneRequested` 已入 `triggerWhenApplicationEventTypes` 白名单 | `SanguoGameLoaderCoordinator` |
+
+- **与城防系统区分**：`city.siege.begin`（CityAdministrationService 守城方视角）与大地图军团围城是两套独立子系统，命令名不冲突。
+- **留白（未做）**：①介入按钮只发 `army.siegeInterveneRequested`，创建场景战斗会话（BattleSystem INTERVENE）的接线留给战斗协调器消费（与 06 模块「接管」身份对接）；②战报无持久列表 UI（目前只在事件流与浮层单行）；③大地图兵力口径未含后备（§15 后续项同源）。

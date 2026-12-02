@@ -881,7 +881,7 @@
       }
     },
     "category": "main",
-    "description": "张角邀你入伙。两条路：加入黄巾，或带着自己的亲卫独立守营。傅燮的千人大军，随后压境。",
+    "description": "张角邀你入伙。两条路：加入黄巾，或带着自己的兵独立守营。傅燮的千人大军，随后压境。",
     "id": "task.s02.summons",
     "rewards": [
       {
@@ -972,7 +972,7 @@
                 "type": "action"
               }
             ],
-            "title": "暂时还不行（带自己的亲卫）"
+            "title": "暂时还不行（带自己的兵）"
           }
         ],
         "title": "张角的邀请：加入 / 暂时还不行",
@@ -1021,7 +1021,7 @@
             "type": "action"
           }
         ],
-        "title": "不加入线：张角请招亲卫",
+        "title": "不加入线：张角请招兵",
         "type": "event"
       },
       {
@@ -1035,7 +1035,7 @@
         "id": "recruit",
         "objectiveType": "commit.fact",
         "target": "story.s02.recruit.done",
-        "title": "在招众旗下一次招兵（80 黄巾 / 亲卫）",
+        "title": "在招众旗下一次招兵（80 黄巾 / 20 卫兵）",
         "type": "objective"
       },
       {
@@ -1068,7 +1068,7 @@
         "id": "prepare",
         "objectiveType": "commit.fact",
         "target": "story.s02.prepared",
-        "title": "整备完毕（亲卫/装备/补给/姿态）",
+        "title": "整备完毕（兵员/装备/补给/姿态）",
         "type": "objective"
       },
       {
@@ -1310,7 +1310,7 @@
                     "action": "showTip",
                     "id": "raid-defeat-tip",
                     "params": {
-                      "text": "主角倒下，亲卫溃退；张角率黄巾收拢残部退出战场——主线未断，来日再战。"
+                      "text": "主角倒下，部队溃退；张角率黄巾收拢残部退出战场——主线未断，来日再战。"
                     },
                     "title": "提示",
                     "type": "action"
@@ -1699,14 +1699,14 @@
             "group": "S09-escort"
           }
         },
-        "title": "亲卫集结",
+        "title": "军团集结",
         "type": "action"
       },
       {
         "action": "showTip",
         "id": "patrol.guidance",
         "params": {
-          "text": "打开大地图，选中亲卫军团，向伊阙关行军——伊阙道上恐有官军游骑。"
+          "text": "打开大地图，选中军团，向伊阙关行军——伊阙道上恐有官军游骑。"
         },
         "title": "伊阙道行军",
         "type": "action"
