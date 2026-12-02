@@ -332,10 +332,10 @@ export class SceneCompanionSquadFlow {
     entity.isDowned = false;
     entity.isDyingState = false;
     const transform = entity.getComponent?.('transform');
-    const entry = this._entryPoint();
-    if (transform?.position && entry) {
-      transform.position.x = entry.x;
-      transform.position.y = entry.y;
+    const entryPoint = this._entryPoint();
+    if (transform?.position && entryPoint) {
+      transform.position.x = entryPoint.x;
+      transform.position.y = entryPoint.y;
     }
     return true;
   }

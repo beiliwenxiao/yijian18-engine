@@ -5,6 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { EncounterResolver, ENCOUNTER_CHOICES } from './EncounterResolver.js';
+import { describeSiege } from './SiegeState.js';
 
 const makeNode = (id, overrides = {}) => ({
   id,
@@ -271,6 +272,10 @@ describe('EncounterResolver.resolve', () => {
     units: overrides.units || []
   });
 
+  // 围城制（2026-12-03）下城/关遭遇默认全选项不可用（走围城不走四选）；
+  // 本组测的是 resolve 结算机制本身，按「调用方放开可用性」惯例显式打开。
+  const openCity = (encounter, choice) => ({ ...encounter, available: { ...encounter.available, [choice]: true } });
+
   it('参数校验', () => {
     const resolver = makeResolver();
     const encounter = encounterOf(resolver);
@@ -287,7 +292,7 @@ describe('EncounterResolver.resolve', () => {
 
   it('绕道：不耗刻、改走替代路、压住同一关隘 6 刻；无替代路 → noDetour', () => {
     const resolver = makeResolver();
-    const encounter = encounterOf(resolver, { layer: layer() });
+    const encounter = openCity(encounterOf(resolver, { layer: layer() }), 'detour');
     const outcome = resolver.resolve({ encounter, choice: 'detour', state: makeState(), layer: layer() });
     expect(outcome).toMatchObject({
       ok: true,
@@ -317,7 +322,7 @@ describe('EncounterResolver.resolve', () => {
 
   it('撤退：耗 1 刻、士气 -10、回退上一节点、4 刻冷却', () => {
     const resolver = makeResolver();
-    const encounter = encounterOf(resolver);
+    const encounter = openCity(encounterOf(resolver), 'retreat');
     const outcome = resolver.resolve({ encounter, choice: 'retreat', state: makeState(), layer: layer() });
     expect(outcome).toMatchObject({
       ok: true,
@@ -363,7 +368,7 @@ describe('EncounterResolver.resolve', () => {
 
   it('攻城胜：captured + BattleResult 形状', () => {
     const resolver = makeResolver();
-    const encounter = encounterOf(resolver);
+    const encounter = openCity(encounterOf(resolver), 'fight');
     const outcome = resolver.resolve({ encounter, choice: 'fight', state: makeState(), layer: layer(), day: 3 });
     expect(outcome.battle.winner).toBe('attacker');
     expect(outcome.captured).toEqual({ nodeId: 'b', kind: 'city', cityId: 'city.x' });
@@ -427,7 +432,10 @@ describe('EncounterResolver.resolve', () => {
         getCityState: id => ({ id, buildingLevel: level, morale: 60 })
       });
       const state = makeState({ commanderHeroId });
-      const encounter = resolver.detect({ state, order: { state: 'executing' }, layer: cityLayer(level) });
+      const encounter = openCity(
+        resolver.detect({ state, order: { state: 'executing' }, layer: cityLayer(level) }),
+        'fight'
+      );
       return resolver.resolve({ encounter, choice: 'fight', state, layer: cityLayer(level) }).battle;
     };
     expect(battleAt(4).defenderForce).toBeGreaterThan(battleAt(1).defenderForce);
@@ -474,7 +482,7 @@ describe('EncounterResolver 围城（2026-12-03 攻城制）', () => {
   const cityLayer = () => makeLayer({
     nodes: [
       makeNode('a'),
-      makeNode('b', { kind: 'city', ownerFactionId: 'enemy', level: 1, ref: { id: 'city.x' } })
+      makeNode('b', { kind: 'city', ownerFactionId: 'enemy', level: 5, ref: { id: 'city.x' } })
     ],
     edges: [makeEdge('e1', 'a', 'b')]
   });

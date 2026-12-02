@@ -407,8 +407,9 @@ describe('SceneArmyOrderFlow 关隘关税', () => {
 });
 
 describe('SceneArmyOrderFlow 围城（2026-12-03 攻城制）', () => {
-  const cityLayer = () => makeLayer({
-    nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy', level: 1, ref: { id: 'city.x' } }), makeNode('c')],
+  // level 决定基础守军数（level × garrisonPerLevel 缺省 1）：小城速破、大城耗满限期
+  const cityLayer = (level = 5) => makeLayer({
+    nodes: [makeNode('a'), makeNode('b', { kind: 'city', ownerFactionId: 'enemy', level, ref: { id: 'city.x' } }), makeNode('c')],
     edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
   });
 
@@ -465,7 +466,7 @@ describe('SceneArmyOrderFlow 围城（2026-12-03 攻城制）', () => {
 
   it('限期到未破城：撤围（士气 -10、回退上一节点、army.siegeEnded winner=defender）', () => {
     let day = 1;
-    const { system, flow } = makeFixture({ layer: cityLayer(), getDay: () => day });
+    const { system, flow } = makeFixture({ layer: cityLayer(40), getDay: () => day });
     registerArmy(system, { roster: { count: 2 } });
     const events = eventsOf(system);
     flow.update(500);

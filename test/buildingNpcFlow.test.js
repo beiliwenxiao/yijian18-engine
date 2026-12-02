@@ -142,7 +142,7 @@ describe('BuildingNpcFlow', () => {
     flow.interact({ npcId: 'recruit', source: 'scene' });
     const start = dialogue.dialogues.get('dialogue.bnp.s02.recruit').nodes.get('start');
     expect(start.text).toContain('现编 10 人');
-    expect(start.text).toContain('还缺 10 人');
+    expect(start.text).toContain('还可再招 10 人');
     const result = await flow.execute({ npcId: 'recruit' });
     expect(result.accepted).toBe(true);
     expect(companions).toHaveLength(20);

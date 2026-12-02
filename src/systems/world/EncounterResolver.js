@@ -556,6 +556,8 @@ export class EncounterResolver {
     });
     if (!siege) return { ok: false, code: 'siegeCreateFailed' };
     siege.report.push(`第 1 日：兵临${siege.kind === 'pass' ? '关下' : '城下'}，围城开始（限期 ${siege.durationDays} 日）。`);
+    // 就地写回：幂等判定依赖 state.siege（调用方无需再赋值）
+    state.siege = siege;
     return { ok: true, siege };
   }
 
@@ -579,11 +581,15 @@ export class EncounterResolver {
       context: { kind: siege.kind, edgeMode: null, ambush: false }
     });
     const attackerTotal = battle.attackerTotal;
-    const defenderTotal = Math.max(0, Number(battle.defenderTotal) || 0);
+    // 守军当日余量 = 基础守军（节点等级×每级守军，静态属性）− 围城累计战损（挂在 siege 上）；
+    // 守方战力按损耗比例衰减——城防越打越薄，攻方优势逐日放大。
+    const baseDefenderTotal = Math.max(0, Number(battle.defenderTotal) || 0);
+    const defenderTotal = Math.max(0, baseDefenderTotal - Math.max(0, Math.floor(siege.defenderLosses || 0)));
+    const depletionRatio = baseDefenderTotal > 0 ? defenderTotal / baseDefenderTotal : 0;
     const round = siegeRound(siege, {
       day,
       attackerForce: battle.attackerForce,
-      defenderForce: battle.defenderForce,
+      defenderForce: battle.defenderForce * depletionRatio,
       attackerTotal,
       defenderTotal,
       rng: this.rng
