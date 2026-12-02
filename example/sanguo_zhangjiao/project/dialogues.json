@@ -17,9 +17,6 @@
         "text": "溪水清，滩地平。张角将军不在了，这营盘往后听谁的？"
       }
     },
-    "presentation": {
-      "boxType": "portrait"
-    },
     "runtimeStarted": true,
     "startNode": "start",
     "title": "沿溪立营"
@@ -56,12 +53,12 @@
         "nextNode": "saveOrder",
         "portrait": "huangjin_scout",
         "speaker": "黄巾斥候",
-        "text": "主公！村口躺着个昏倒的人，浑身是伤，像是翻山逃难来的。"
+        "text": "主公！村口躺着个昏倒的人，浑身是伤，像是逃难来的。"
       },
       "saveOrder": {
         "portrait": "zhangjiao",
         "speaker": "张角",
-        "text": "「救。苍天已死，黄天当立——立的就该是让这样的人活下去。把他抬到锅边去，先喂口符水吊住命。」"
+        "text": "「救。把他抬到锅边去，先喂口符水吊住命。」"
       },
       "start": {
         "nextNode": "collapse",
@@ -98,7 +95,7 @@
       "weak": {
         "portrait": "player",
         "speaker": "你",
-        "text": "你想开口，喉咙却只发出一声干哑的气音。手脚发软，连站直都费劲。"
+        "text": "你想开口，喉咙却只发出一声干哑的气音。手脚发软，连做起来都费劲。"
       }
     },
     "startNode": "wake",
@@ -107,26 +104,20 @@
   {
     "id": "dialogue.s02.coinGift",
     "nodes": {
-      "law": {
-        "nextNode": "queue",
-        "portrait": "zhangjiao",
-        "speaker": "张角",
-        "text": "有人问就说明白：这是道家的镇宅法器，送的是平安。周穷救急，圣王之道。汉律哪一条写了接济穷人要治罪？"
-      },
       "queue": {
         "nextNode": "tip",
         "speaker": "旁白",
-        "text": "信众抬出木箱。七枚铜钱用麻线缠成小小的剑形，村民一人一串，攥在手心里，有人哭，有人磕头。"
+        "text": "信众抬出木箱。七枚铜钱用麻线缠成小小的剑形。"
       },
       "start": {
-        "nextNode": "law",
+        "nextNode": null,
         "portrait": "zhangjiao",
         "speaker": "张角",
         "text": "光给一碗粥，救不了明天。开箱，取铜钱来——七枚一串，缠成剑形，一户一串。"
       },
       "tip": {
         "speaker": "旁白",
-        "text": "（箱中铜钱剑共七串。递出一串，记一户。发完七串，或施粥满二十碗，村外就会有动静。）"
+        "text": "箱中铜钱剑共七串。递出一串，记一户。"
       }
     },
     "runtimeStarted": true,

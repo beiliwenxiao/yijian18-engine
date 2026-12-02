@@ -13,24 +13,6 @@
   "presentation": {
     "$ref": "config/presentation.json"
   },
-  "audio": {
-    "events": {
-      "swing": { "id": "audio.sfx.swing", "volume": 0.7, "pitchJitter": 0.12 },
-      "hit": { "id": "audio.sfx.hit", "volume": 0.9, "pitchJitter": 0.12 },
-      "hurt": { "id": "audio.sfx.hurt", "volume": 0.8, "pitchJitter": 0.08 },
-      "death": { "id": "audio.sfx.death", "volume": 0.85, "pitchJitter": 0.08 },
-      "jump": { "id": "audio.sfx.jump", "volume": 0.5, "pitchJitter": 0.1 },
-      "land": { "id": "audio.sfx.land", "volume": 0.6, "pitchJitter": 0.08 },
-      "skill": {
-        "rules": [
-          { "match": "寒冰|ice", "id": "audio.sfx.skill.ice", "volume": 0.8 },
-          { "match": "烈焰|flame", "id": "audio.sfx.skill.flame", "volume": 0.9 },
-          { "match": "火焰|火|fire", "id": "audio.sfx.skill.fire", "volume": 0.9 }
-        ],
-        "default": { "id": "audio.sfx.skill.fire", "volume": 0.9 }
-      }
-    }
-  },
   "extensions": {
     "atlases": {
       "$ref": "config/atlases.json",
@@ -647,7 +629,8 @@
       "restBonus": 3,
       "victoryBonus": 5
     },
-    "reinforceDelayMs": 8000
+    "reinforceDelayMs": 8000,
+    "screenCap": 100
   },
   "armyOrders": {
     "arrivalRadius": 24,
@@ -2859,6 +2842,63 @@
       "resultSource": "localMock",
       "localMock": {
         "schemaVersion": 1
+      }
+    }
+  },
+  "audio": {
+    "events": {
+      "death": {
+        "id": "audio.sfx.death",
+        "pitchJitter": 0.08,
+        "volume": 0.85
+      },
+      "hit": {
+        "id": "audio.sfx.hit",
+        "pitchJitter": 0.12,
+        "volume": 0.9
+      },
+      "hurt": {
+        "id": "audio.sfx.hurt",
+        "pitchJitter": 0.08,
+        "volume": 0.8
+      },
+      "jump": {
+        "id": "audio.sfx.jump",
+        "pitchJitter": 0.1,
+        "volume": 0.5
+      },
+      "land": {
+        "id": "audio.sfx.land",
+        "pitchJitter": 0.08,
+        "volume": 0.6
+      },
+      "skill": {
+        "default": {
+          "id": "audio.sfx.skill.fire",
+          "volume": 0.9
+        },
+        "rules": [
+          {
+            "id": "audio.sfx.skill.ice",
+            "match": "寒冰|ice",
+            "volume": 0.8
+          },
+          {
+            "id": "audio.sfx.skill.flame",
+            "match": "烈焰|flame",
+            "volume": 0.9
+          },
+          {
+            "id": "audio.sfx.skill.fire",
+            "match": "火焰|火|fire",
+            "volume": 0.9
+          }
+        ]
+      },
+      "swing": {
+        "id": "audio.sfx.swing",
+        "pitchJitter": 0.12,
+        "volume": 0.7
       }
     }
   },

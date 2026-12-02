@@ -235,7 +235,7 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 
 | # | 裁定 | 实现落点 |
 |---|------|----------|
-| ① | 兵力显示 xx/yy：yy = 主将可统兵总兵力 = **100 × 统兵上限**（如统兵上限 10 → 1000）；xx = 军团存活（一张名册：全体玩家士兵同一军团 id，亲卫队不再单独计数）；文案「可统兵」 | `ArmyProject.projectArmyInfo`（companionSquadSystem 注入时启用；`countLegionUnitsByType` 按兵种归组存活计数）；大地图浮层口径不变 |
+| ① | 兵力显示 xx/yy：yy = 主将可统兵总兵力 = **100 × 统兵上限**（如统兵上限 10 → 1000）；xx = 军团存活（一张名册：全体玩家士兵同一军团 id，亲卫队不再单独计数）；文案「可统兵」（**2026-12-03 被 §15 取代**：名额 ×100 口径作废，改为总兵力/可统兵） | `ArmyProject.projectArmyInfo`（companionSquadSystem 注入时启用；`countLegionUnitsByType` 按兵种归组存活计数）；大地图浮层口径不变 |
 | ② | 主将名必须中文：owner id 经 heroes/npcs/enemies 注册表解析（精确 id → 唯一后缀 `.owner` 匹配）；无姓名的在内容库「武将/NPC」页改 name | `ArmyProject.resolveCommanderText`（ScenePanelLayout 大地图摘要同源受益）；编辑器 heroes/npcs 分类已可编辑，无新增 |
 | ③ | ~~亲卫队优先填充~~ **已由 §14「一张名册」取代**：玩家军（owner 缺省或 'player'）士兵的 armyId 统一改写为军团 id，不存在「先补亲卫、满员留军团」两套编制；施粥招募信众同为军团成员 | `SceneArmyCommandFlow.syncUnits` 改写 armyId；统兵上限在生成阶段把关（`admitSoldier`，见 §14） |
 | ④ | 战略面板：进攻/防守=军团名册档位（assault / hold 原地驻守，与大地图 armyOrders 同键）、移动=右键选点行军驻守、扎营=军团质心 startConstruction('camp')、运输=**本期占位置灰** | `ArmyProject.ARMY_STRATEGIC_COMMANDS`（transport disabled）+ `LegionPanel` 按钮 + `S02ArmyRescueFlow._issueArmyCommand/_orderArmyMove`（进攻/防守经 `CompanionSquadSystem.setStance`，待选目标右键下令） |
@@ -258,8 +258,8 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 | 约定 | 口径 | 实现落点 |
 |------|------|----------|
 | **军团 id 唯一键** | 不存在内部 id（'companion' 已删）：所有玩家士兵 `squadMember.armyId` = 军团 id，由 `game.project.json` `companionRule.armyId` 给出（现为 `army.s02.column` 张角信众队），引擎不写死；其余玩家军定义（army.s02.yellow80 / army.s02.recruits / army.player.escort）仅作出兵模板 | `CompanionSquadSystem.resolveLegionArmyId/getArmyId`；装配层写 `scene.playerArmyId`；`SceneArmyCommandFlow.syncUnits` 把玩家军模板（owner 缺省或 'player'）士兵改写为军团 id；`ArmyCommandSystem.setPlayerArmyId`（名册档位恢复/守卫判定） |
-| **兵力口径** | xx = 军团存活，yy = 100 × 统兵上限（公式不变），文案「可统兵」；名册另示 占用/上限 | `ArmyProject.projectArmyInfo`；`CompanionListPanel` 状态行；`LegionPanel` |
-| **不允许超上限** | 无留营：生成阶段逐兵校验统兵余量，满员士兵不生成并提示一次；征兵满员置灰；施粥发放满员不启动（不感化村民、不扣粮草） | `SceneArmyCommandFlow.getLegionAdmission/admitSoldier`（已用 = max(名册人数, 军团存活实体) + 本批已许可）；`PlacementSpawner.admitSoldier` 钩子（army/soldier 两类 placement）；`S02RitualFlow._legionHasRoom/_enlistBeliever` |
+| **兵力口径** | ~~xx = 军团存活 × 100，yy = 100 × 统兵上限~~（2026-12-03 被 §15 取代：总兵力/可统兵，1 名士兵 = 1 兵力），文案「可统兵」；~~名册另示 占用/上限~~（2026-12-02 用户裁定删除：与兵力重复，面板不再出现「名册」字样） | `ArmyProject.projectArmyInfo`；`CompanionListPanel` 状态行；`LegionPanel` |
+| **不允许超上限** | 无留营：生成阶段逐兵校验统兵余量，满员士兵不生成并提示一次；征兵满员置灰；施粥发放满员不启动（不感化村民、不扣粮草）；满员/村民池空的拒绝走触发器良性结果码（`notReady` / `notApplicable`），不记触发失败、不刷红 DebugPanel | `SceneArmyCommandFlow.getLegionAdmission/admitSoldier`（已用 = max(名册人数, 军团存活实体) + 本批已许可）；`PlacementSpawner.admitSoldier` 钩子（army/soldier 两类 placement）；`S02RitualFlow._legionHasRoom/_enlistBeliever` |
 | **指挥 = 全员一档** | 指挥条（F / LS / 图标「指挥」）= 五档 + 兵力 + 将领层，无组页签；全员同档 | `CompanionListPanel` + `SceneCompanionSquadFlow`（`applyStanceToArmy(军团 id)`）；手柄维持现状（LS 开关、1-5 不变，无按组切换） |
 | **兵种自动站位** | 阵型槽位按「阵型朝向上的投影」自后向前排：远程靠后、近战靠前，同类按阵型序号；朝向 = 行军方向（行军中）或主将面向 | `ArmyCommandSystem._formationPoints/_formationFacing`；兵种 = enemy 定义 `unitClass`（'melee'/'ranged'）显式声明，缺省按攻击距离推断（≥80 远程，见 `resolveUnitClass`） |
 | **将领层** | 军团指挥条的头像格列将领（本期张角一人，结构按将领列表预留）；点击 = 现有亲卫选中链路（`BackpackPanel.selectCompanion` → 背包左区显示该将领装备/属性），在将领之间切换选中；附身切换照旧 | `scene.getLegionGenerals`（`S02ArmyRescueFlow._generals`）→ `ScenePanelLayout` 提供者 → `CompanionListPanel` |
@@ -271,3 +271,23 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
   军团 id 下并清零旧条目（账本无删除 API，零编制即零消耗），避免同一批士兵双份粮耗；营地归属仍指旧键时按军团解析。
 - **剧情数值不动**：按模板出兵超出统兵上限的部分不生成（如加入线「荒村黄巾八十」上限 60 时只入列余量），
   提示一次；后续章节的玩家军模板出兵同样受统兵上限约束。
+
+## 15. 兵力池：统兵只认总兵力（2026-12-03 裁定，已实施）
+
+> 用户裁定：「之前的统兵名额，是因为有亲卫队的概念，现在没有了。统兵名额，只认总兵力。」
+> §13 ① 的「名额 × 100」与 decisions.md P1e「双层兵力 v4（亲卫上限 = floor((统率+官职)/2)）」作废。
+
+| 约定 | 口径 | 实现落点 |
+|------|------|----------|
+| **可统兵（唯一上限）** | (统率 + 官职) × 50，封顶 10000（张角 88/0 → 4400；起兵后官职 32 → 6000） | `resolveCommandCap` / `CompanionSquadSystem.getCommandCap` |
+| **总兵力** | 在册成员（含倒地待补位）+ 后备；**1 名士兵 = 1 兵力** | `getTroops()`；`SceneArmyCommandFlow.getLegionAdmission`（已用 = max(名册, 存活) + 后备 + 本批已许可） |
+| **同屏上限（技术约束）** | `companionRule.screenCap`（缺省 = capacityMax = 100），不是设定；同屏满员后新兵**编入后备**、不生成实体 | `getCapacity()`（语义 = 同屏上限）；`admitSoldier` 返回 `reserved`；`PlacementSpawner._admitSoldier` outcome `reserved` |
+| **增兵去向** | 先上场，同屏满员进后备；面板征兵 / 施粥 / 出兵点 / 营府补员四条路径同口径 | `S02ArmyRescueFlow._spawnRecruit`、`S02RitualFlow._enlistBeliever`、`BuildingNpcFlow.resolveCapacity`（目标人数 = 同屏上限与可统兵余量取小） |
+| **阵亡补位** | 阵亡 = 损失 1 兵力；有后备则扣 1、约 8 秒后上场（倒地/阵亡共用，逐帧重复上报不重复扣）；后备为空不补、名册位移出 | `refillFromReserve` / `reportMemberDowned` / `reportMemberKilled`；`SceneCompanionSquadFlow.syncRoster` 消失成员段 |
+| **读档不重复入列** | 后备、补位在途（剩余毫秒 + 蓝图）、已入后备的出兵位随 `storyState.companionSquad` 入档；出兵位重入 spawn / 读档按已消耗跳过 | `serialize/restore`（`reserve` / `reinforcements` / `consumedPlacements`）；`isConsumedPlacement` |
+| **显示** | 兵力 = 总兵力/可统兵（如 44/4400），下一行「同屏 场上/上限　后备 n」；徽章 ×N 仍是场上人数 | `ArmyProject.projectArmyInfo`；`LegionPanel`；`CompanionListPanel` 状态行 |
+| **入档 schema** | `COMPANION_SQUAD_SCHEMA` 新增 `reserve` / `consumedPlacements` / `reinforcements`；`armyPool` 字段保留不再写入 | `CanonicalSchemas.js` |
+
+- **良性拒绝码**：施粥满员 / 村民池空返回触发器良性码（`notReady` / `notApplicable`），不记触发失败。
+- **后续项（未做）**：大地图兵力口径仍按 `armyStates[].roster.unitIds.length`（场上实体数），后备未计入
+  `WorldMapPanel` / `BattleSettlementService` / `EncounterResolver`；营府征召官/主簿话术仍沿用「亲卫」措辞（数值已按新口径）。

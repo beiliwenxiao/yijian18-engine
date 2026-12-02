@@ -35,7 +35,7 @@ import {
   projectArmyInfo
 } from '../../../src/systems/ArmyProject.js';
 
-import { resolveCompanionCapacity } from '../../../src/systems/CompanionSquadSystem.js';
+import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 
 /** 稻草铺放置点 id（主角卧营养伤的位置：铺稻草睡在上面，任务对话开始后半坐）。 */
@@ -255,8 +255,8 @@ export class S02ArmyRescueCoordinator {
 
   /**
    * 军团信息投影（详情面板数据源）：聚合口径收敛到 ArmyProject 共享投影——
-   * 兵力构成（army 定义 + 亲卫队行）+ 存活（军团+亲卫）+ 统兵总兵力（100 × 亲卫上限）
-   * + 当前状态 + 主将中文名 + 战略指令五按钮（进攻/防守/运输/移动/扎营）。
+   * 兵力构成（army 定义 + 兵种名册）+ 总兵力（在册 + 后备）+ 可统兵（(统率+官职)×50）
+   * + 同屏/后备 + 当前状态 + 主将中文名 + 战略指令五按钮（进攻/防守/运输/移动/扎营）。
    */
   _projectArmyInfo(armyId) {
     const scene = this.scene;
@@ -438,7 +438,9 @@ export class S02ArmyRescueCoordinator {
         }
         const spawned = this._spawnRecruit();
         if (spawned?.ok === true) {
-          scene._showScreenTip?.('征兵一名黄巾信众入列（粮草-10，铜钱-1000）。', { title: '征兵' });
+          scene._showScreenTip?.(spawned.reserved === true
+            ? '同屏已满，新兵编入后备（粮草-10，铜钱-1000）；有人阵亡时自动补位上场。'
+            : '征兵一名黄巾信众入列（粮草-10，铜钱-1000）。', { title: '征兵' });
         }
       })
       .catch(() => {
@@ -454,6 +456,13 @@ export class S02ArmyRescueCoordinator {
    */
   _spawnRecruit() {
     const scene = this.scene;
+    // 同屏已满：不生成实体，编入军团后备（阵亡后自动补位上场）
+    const admission = scene.armyCommandFlow?.getLegionAdmission?.();
+    if (admission && admission.deploy === false) {
+      scene.companionSquadSystem?.addReserve?.(1);
+      scene.companionSquadFlow?.requestPersist?.();
+      return { ok: true, reserved: true };
+    }
     const spawn = scene.spawnCompanionMember;
     if (typeof spawn !== 'function') return { ok: false, code: 'companionSpawnUnavailable' };
     const store = scene.entityStore;
@@ -535,24 +544,21 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 不加入线：一次招募亲卫（B5 唯一口径：floor((统率+官职)/2)，封顶 100）。
-   * 事实由 trg_s02_recruit_guard 以兄弟步骤提交；本方法只回族编制与副作用。
+   * 不加入线：一次招募亲卫（入列受军团总兵力把关：可统兵 = (统率+官职)×50，
+   * 同屏满员的部分编入后备）。事实由 trg_s02_recruit_guard 以兄弟步骤提交；
+   * 本方法只回族编制与副作用。
    */
   recruitGuard() {
     if (this._storyFact('s02RecruitDone') === true) return { ok: true, idempotent: true };
     const stats = this.scene.playerEntity?.getComponent?.('stats');
     const command = Number(stats?.command ?? stats?.getStat?.('command')) || 0;
     const squad = this.scene.companionSquadSystem || null;
-    const squadCapacity = Number(squad?.getCapacity?.());
-    const cap = Number.isFinite(squadCapacity) && squadCapacity > 0
-      ? squadCapacity
-      : resolveCompanionCapacity({
-        command,
-        rankValue: this._guardRankValue(),
-        capacityMax: this.scene.gameLoader?.project?.companionRule?.capacityMax || 100
-      });
+    const squadCap = Number(squad?.getCommandCap?.());
+    const cap = Number.isFinite(squadCap) && squadCap > 0
+      ? squadCap
+      : resolveCommandCap({ command, rankValue: this._guardRankValue() });
     this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-guard', authoritative: true });
-    this.scene._showScreenTip?.(`亲卫一次入列（上限 ${cap} 人，由统率与官职决定）。`, { title: '招兵' });
+    this.scene._showScreenTip?.(`亲卫一次入列（可统兵 ${cap}，由统率与官职决定）。`, { title: '招兵' });
     return { ok: true, cap };
   }
 

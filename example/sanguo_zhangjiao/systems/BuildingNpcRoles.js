@@ -251,7 +251,7 @@ export function createRankRole() {
       const current = ctx.currentRank || null;
       const next = ctx.nextRank || null;
       const perRank = Math.max(0, Number(ctx.config?.rank?.foodPerRank ?? DEFAULTS.rank.foodPerRank));
-      const base = `现任 ${formatRank(current)}，亲卫上限 ${toInt(ctx.cap)} 人。`;
+      const base = `现任 ${formatRank(current)}，可统兵 ${toInt(ctx.commandCap)}。`;
       if (!next) {
         return {
           canConfirm: false,
@@ -261,8 +261,8 @@ export function createRankRole() {
           donePlaceholder: '主簿把印绶收回匣中。'
         };
       }
-      const nextCap = ctx.resolveCapacity(next.value);
-      const intro = `${base}\n主簿展开官牒：“可擢为 ${formatRank(next)}，亲卫上限随之升至 ${nextCap} 人。置办官服印绶需 ${formatFood(perRank)}。”\n${foodPlanText(ctx, perRank)}`;
+      const nextCap = ctx.resolveCommandCap(next.value);
+      const intro = `${base}\n主簿展开官牒：“可擢为 ${formatRank(next)}，可统兵随之升至 ${nextCap}。置办官服印绶需 ${formatFood(perRank)}。”\n${foodPlanText(ctx, perRank)}`;
       return {
         canConfirm: true,
         cost: perRank,
@@ -288,7 +288,7 @@ export function createRankRole() {
       }
       const consumed = ctx.consume({ food: cost });
       if (!consumed?.ok) return { ok: false, message: '粮草调拨没有成功，官牒未发。' };
-      const nextCap = ctx.resolveCapacity(next.value);
+      const nextCap = ctx.resolveCommandCap(next.value);
       const submitted = await ctx.submit('story.bnp.rank', {
         rank: { rankId: next.id, title: next.title || next.id, value: toInt(next.value) },
         cap: nextCap,
@@ -297,7 +297,7 @@ export function createRankRole() {
       if (!submitted?.ok) return { ok: false, message: '官牒登记失败，擢升未生效。' };
       return {
         ok: true,
-        message: `官牒已发：${formatRank(next)}。亲卫上限升至 ${nextCap} 人，扣粮 ${formatFood(cost)}。`
+        message: `官牒已发：${formatRank(next)}。可统兵升至 ${nextCap}，扣粮 ${formatFood(cost)}。`
       };
     }
   };

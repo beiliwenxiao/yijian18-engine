@@ -86,7 +86,7 @@ function createFixture({ story = {}, campFood = 50, capacity = 20, currentSceneI
         return { get: () => null, all: () => [] };
       }
     },
-    companionSquadSystem: { getCapacity: () => capacity },
+    companionSquadSystem: { getCapacity: () => capacity, getCommandCap: () => 10000 },
     companionSquadFlow: { syncRoster() {} },
     entityStore: {
       all: companions,
@@ -195,13 +195,14 @@ describe('BuildingNpcFlow', () => {
     expect(intents[0].payload).toMatchObject({ definitionId: 'story.bnp.muster', count: 7, absorbed: 5, spawnSeq: 5 });
   });
 
-  it('官勋：取 ranks 下一级并解锁对应亲卫上限', async () => {
+  it('官勋：取 ranks 下一级并提高可统兵', async () => {
     const { flow, dialogue, ledger, intents } = createFixture({ capacity: 10 });
     flow.interact({ npcId: 'rank', source: 'scene' });
     const start = dialogue.dialogues.get('dialogue.bnp.s10.rank').nodes.get('start');
     expect(start.text).toContain('伍长');
     expect(start.text).toContain('什长');
-    expect(start.text).toContain('亲卫上限随之升至 12 人');
+    // 可统兵 = (统率 20 + 新官职 5) × 50；同屏上限不随官职变
+    expect(start.text).toContain('可统兵随之升至 1250');
 
     const result = await flow.execute({ npcId: 'rank' });
     expect(result.accepted).toBe(true);
@@ -209,7 +210,7 @@ describe('BuildingNpcFlow', () => {
     expect(intents[0].payload).toMatchObject({
       definitionId: 'story.bnp.rank',
       rank: { rankId: 'rank.shizhang', title: '什长', value: 5 },
-      cap: 12
+      cap: 1250
     });
   });
 

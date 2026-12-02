@@ -17,13 +17,17 @@
  *
  * 职责（纯领域，不依赖 Blackboard/场景实体）：
  * - 军团 id：rule.armyId（配置给出）——名册成员 squadMember.armyId 与姿态机整军应用同一键
- * - 统兵上限：floor((统率 command + 官职 rankValue) / 2)，封顶 100（10×10 网格）
+ * - 可统兵（总兵力上限）：(统率 command + 官职 rankValue) × 50，封顶 10000——军团只认总兵力
+ *   （2026-12-03 裁定：亲卫队时代的「名额 = floor((统率+官职)/2)」作废）
+ * - 兵力池：总兵力 = 在册（同屏）成员 + 后备 reserve；1 名士兵 = 1 兵力。增兵先上场，
+ *   同屏满员后编入后备；阵亡损失 1 兵力，由后备补位上场
+ * - 同屏上限：rule.screenCap（缺省取 capacityMax）——同屏实体数的技术上限，不是设定
  * - 五档指令：跟随 escort / 进攻 assault / 防守 hold / 冲锋 charge / 撤退 retreat
  *   —— 姿态本体仍由 ArmyCommandSystem 姿态机执行，本系统只持有"玩家档位"并做冲锋倒计时
  * - 小队层士气：初值（从军镜像 / 征召 60）、阵亡 -2/人（单场封顶 -10）、胜利 +5、
  *   逃亡 -5、休整 +3/日、驻扎 +2/日（同日取高）、连续 3 日未休整 -3/日、clamp [5, 100]
  * - 低士气惩罚：< 10 锁定防守档、拒绝冲锋档
- * - 阵亡补位：扣统兵池 1 兵，约 8 秒后从入场点跑入补位（兵源枯竭则中断）
+ * - 阵亡补位：扣后备 1 兵，约 8 秒后从入场点跑入补位（后备为空则中断）
  * - 玩家倒地：自动转防守护主，起立后恢复原档
  *
  * 场景侧（SceneCompanionSquadFlow）负责：实体注册、姿态转发、补位生成、storyState 读写。
@@ -49,18 +53,16 @@ export function resolveLegionArmyId(rule = {}) {
 }
 
 /**
- * B5 亲卫上限唯一口径：floor((统率 + 官职值) / 2)，封顶 100。
- * 旧写法 `10 + floor(command/10)`（封顶 80）作废；需要兼容读的场景直接调本函数。
- * @param {{command?:number, rankValue?:number, capacityMax?:number}} values
+ * 可统兵（总兵力上限）唯一口径：(统率 + 官职值) × 50，封顶 10000。
+ * 旧写法 `floor((command + rankValue) / 2)`（亲卫名额）作废；需要兼容读的场景直接调本函数。
+ * @param {{command?:number, rankValue?:number, cap?:number}} values
  * @returns {number}
  */
-export function resolveCompanionCapacity({ command = 0, rankValue = 0, capacityMax = 100 } = {}) {
-  const cap = Number.isFinite(Number(capacityMax))
-    ? Math.max(1, Math.min(100, Math.floor(Number(capacityMax))))
-    : 100;
+export function resolveCommandCap({ command = 0, rankValue = 0, cap = 10000 } = {}) {
+  const ceiling = Number.isFinite(Number(cap)) ? Math.max(0, Math.floor(Number(cap))) : 10000;
   const commandValue = Math.max(0, Math.floor(Number(command) || 0));
   const rankValueNumber = Math.max(0, Math.floor(Number(rankValue) || 0));
-  return Math.max(0, Math.min(Math.floor((commandValue + rankValueNumber) / 2), cap));
+  return Math.max(0, Math.min((commandValue + rankValueNumber) * 50, ceiling));
 }
 
 const STANCE_KEYS = new Set(COMPANION_STANCES.map(stance => stance.key));
@@ -110,10 +112,13 @@ export class CompanionSquadSystem {
     spawnMember = null,
     onEvent = null
   } = {}) {
+    const capacityMax = clampNumber(Math.floor(Number(rule.capacityMax) || 100), 1, 100);
     this.rule = {
       reinforceDelayMs: Math.max(0, Math.floor(Number(rule.reinforceDelayMs) || 8000)),
       chargeDurationMs: Math.max(0, Math.floor(Number(rule.chargeDurationMs) || 4000)),
-      capacityMax: clampNumber(Math.floor(Number(rule.capacityMax) || 100), 1, 100),
+      capacityMax,
+      // 同屏上限（技术约束，不是设定）：缺省沿用 capacityMax，且不得高于 capacityMax
+      screenCap: clampNumber(Math.floor(Number(rule.screenCap ?? capacityMax) || capacityMax), 1, capacityMax),
       morale: { ...DEFAULT_MORALE_RULE, ...(rule.morale || {}) }
     };
     /** 军团 id（companionRule.armyId）：名册成员与姿态机整军应用的唯一键 */
@@ -143,8 +148,12 @@ export class CompanionSquadSystem {
       lastDecayDay: null,
       dayBonus: {}
     };
-    /** @type {{troops:number, cap:number, replenishFrom:string[]}} */
-    this.armyPool = { troops: 0, cap: 0, replenishFrom: [] };
+    /** 后备兵数（兵力池中未上场的部分；补位时扣 1） */
+    this.reserve = 0;
+    /** 已编入后备的出兵位 id（重入 spawn / 读档时跳过，不重复入列） */
+    this.consumedPlacements = new Set();
+    /** 名册位蓝图提供者（场景流注入）：补位在途入档时随带，读档后据此重建 */
+    this.getBlueprint = null;
     /** @type {Array<{unitId:string, readyAt:number}>} */
     this.reinforcements = [];
     this.chargeRemainingMs = 0;
@@ -155,18 +164,38 @@ export class CompanionSquadSystem {
 
   // ─── 容量 ────────────────────────────────────────────────
 
-  /** 随行上限 = floor((统率 + 官职) / 2)，封顶 100（模块 3 §4.1；唯一口径）。 */
-  getCapacity() {
-    return resolveCompanionCapacity({
+  /** 可统兵 = 总兵力上限 = (统率 + 官职) × 50，封顶 10000（唯一设定口径）。 */
+  getCommandCap() {
+    return resolveCommandCap({
       command: this.getCommand(),
-      rankValue: this.getRankValue(),
-      capacityMax: this.rule.capacityMax
+      rankValue: this.getRankValue()
     });
   }
 
-  /** 当前成员数（含倒地未补位；阵亡待补位仍占位）。 */
+  /** 同屏上限（技术约束）：名册（同屏实体）人数上限，与可统兵无关。 */
+  getCapacity() {
+    return this.rule.screenCap;
+  }
+
+  /** 当前在册成员数（含倒地/阵亡待补位——补位前仍占位）。 */
   getMemberCount() {
     return this.unitIds.length;
+  }
+
+  /** 后备兵数（已入池、未上场）。 */
+  getReserve() {
+    return this.reserve;
+  }
+
+  /** 总兵力 = 在册成员 + 后备（1 名士兵 = 1 兵力）。 */
+  getTroops() {
+    return this.unitIds.length + this.reserve;
+  }
+
+  /** 编入后备（同屏已满时的增兵去向）。 */
+  addReserve(count = 1) {
+    this.reserve = Math.max(0, this.reserve + Math.max(0, Math.floor(Number(count) || 0)));
+    return this.reserve;
   }
 
   /** 军团 id（companionRule.armyId；空串 = 未配置）。 */
@@ -177,15 +206,15 @@ export class CompanionSquadSystem {
   // ─── 名册 ────────────────────────────────────────────────
 
   /**
-   * 设置名册（招募/读档恢复共用）。超出上限时拒绝（不静默截断）。
+   * 设置名册（招募/读档恢复共用）。超出同屏上限时拒绝（不静默截断）。
    * @param {Object} options
    * @param {string[]} [options.unitIds]
    * @param {number} [options.morale] - 初始士气（从军=来源军团士气；征召=60）
-   * @param {Object} [options.armyPool]
+   * @param {number} [options.reserve] - 后备兵数
    * @param {number} [options.day]
    * @returns {{ok:boolean, code?:string, capacity?:number, count?:number}}
    */
-  setRoster({ unitIds = [], morale = null, armyPool = null, day = null } = {}) {
+  setRoster({ unitIds = [], morale = null, reserve = 0, day = null } = {}) {
     const ids = [...new Set((Array.isArray(unitIds) ? unitIds : []).map(id => String(id || '')).filter(Boolean))];
     const capacity = this.getCapacity();
     if (ids.length > capacity) {
@@ -194,24 +223,28 @@ export class CompanionSquadSystem {
     this.unitIds = ids;
     this.members = new Map(ids.map(id => [id, { state: 'active', hpRatio: 1, downedAt: null }]));
     if (morale != null) this.morale = this._clampMorale(morale);
-    if (armyPool) {
-      this.armyPool = {
-        troops: Math.max(0, Math.floor(Number(armyPool.troops) || 0)),
-        cap: Math.max(0, Math.floor(Number(armyPool.cap) || 0)),
-        replenishFrom: Array.isArray(armyPool.replenishFrom) ? [...armyPool.replenishFrom] : []
-      };
-    }
+    this.reserve = Math.max(0, Math.floor(Number(reserve) || 0));
     if (day != null && this._startDay == null) this._startDay = Math.floor(Number(day) || 0);
     this._applyMoraleLock();
     return { ok: true, capacity, count: this.unitIds.length };
   }
 
-  /** 追加成员（招募/从军团抽人入随行）；超上限拒绝。 */
+  /**
+   * 追加成员（实体上场）。名册不得超同屏上限；未经入列许可直接出现的实体按新增士兵计，
+   * 总兵力不得超可统兵（legionFull）。
+   */
   assign(unitIds = [], { morale = null } = {}) {
     const incoming = (Array.isArray(unitIds) ? unitIds : [unitIds])
       .map(id => String(id || ''))
       .filter(id => id && !this.members.has(id));
     const capacity = this.getCapacity();
+    if (incoming.length === 0) return { ok: true, capacity, count: this.unitIds.length };
+    if (this.getTroops() + incoming.length > this.getCommandCap()) {
+      return {
+        ok: false, code: 'legionFull',
+        capacity: this.getCommandCap(), count: this.getTroops() + incoming.length
+      };
+    }
     if (this.unitIds.length + incoming.length > capacity) {
       return { ok: false, code: 'capacityExceeded', capacity, count: this.unitIds.length + incoming.length };
     }
@@ -294,7 +327,8 @@ export class CompanionSquadSystem {
   }
 
   /**
-   * 亲卫阵亡：-2/人（单场封顶 -10），并登记补位（扣统兵池 1 兵，8s 后入场）。
+   * 成员倒地：-2/人（单场封顶 -10），并从后备补位（扣 1 后备，8s 后上场）。
+   * 阵亡 = 损失 1 兵力；逐帧重复上报不重复扣后备。后备为空上报 replenishBlocked。
    * @param {string} unitId
    * @param {{battleId?:string, hpRatio?:number}} [options]
    */
@@ -315,17 +349,16 @@ export class CompanionSquadSystem {
     const applied = this._applyDeathPenalty();
     if (applied > 0) this._changeMorale(-applied, 'memberDowned');
 
-    if (this.armyPool.troops > 0) {
-      this.armyPool.troops -= 1;
-      this.reinforcements.push({ unitId: id, readyAt: this.now() + this.rule.reinforceDelayMs });
-    } else {
-      this._emit('companion.replenishBlocked', { unitId: id, reason: 'troopPoolEmpty' });
+    if (this.reserve > 0) {
+      this.refillFromReserve(id);
+    } else if (!this.hasPendingRefill(id)) {
+      this._emit('companion.replenishBlocked', { unitId: id, reason: 'reserveEmpty' });
     }
     this._emit('companion.memberDowned', { unitId: id, morale: this.morale, battleId });
     return { ok: true, morale: this.morale, locked: this.morale < this.rule.morale.lowThreshold };
   }
 
-  /** 阵亡（永久退场，不补位）。 */
+  /** 阵亡：名册位记 dead（损失 1 兵力）；已付账的补位不取消，有后备则登记补位。 */
   reportMemberKilled(unitId, { battleId = null } = {}) {
     const id = String(unitId || '');
     if (!id) return { ok: false, code: 'unknownUnit' };
@@ -333,7 +366,7 @@ export class CompanionSquadSystem {
     member.state = 'dead';
     member.hpRatio = 0;
     this.members.set(id, member);
-    this.reinforcements = this.reinforcements.filter(entry => entry.unitId !== id);
+    this.refillFromReserve(id);
     const ledger = this.moraleLedger;
     if (battleId && ledger.lastBattleId !== battleId) {
       ledger.lastBattleId = battleId;
@@ -342,6 +375,41 @@ export class CompanionSquadSystem {
     const applied = this._applyDeathPenalty();
     if (applied > 0) this._changeMorale(-applied, 'memberKilled');
     return { ok: true, morale: this.morale };
+  }
+
+  /**
+   * 后备补位：扣 1 后备并登记该名册位 8s 后上场（倒地/阵亡共用）。
+   * 已有补位在途或后备为空时不重复登记。
+   * @param {string} unitId
+   * @returns {boolean} 是否新登记了补位
+   */
+  refillFromReserve(unitId) {
+    const id = String(unitId || '');
+    if (!id || this.reserve <= 0 || this.hasPendingRefill(id)) return false;
+    this.reserve -= 1;
+    this.reinforcements.push({
+      unitId: id,
+      readyAt: this.now() + this.rule.reinforceDelayMs,
+      blueprint: this.getBlueprint ? this.getBlueprint(id) || null : null
+    });
+    return true;
+  }
+
+  /** 该名册位是否已有补位在途。 */
+  hasPendingRefill(unitId) {
+    const id = String(unitId || '');
+    return this.reinforcements.some(entry => entry.unitId === id);
+  }
+
+  /** 出兵位是否已编入后备（重入 spawn / 读档时跳过，不重复入列）。 */
+  isConsumedPlacement(placementId) {
+    return this.consumedPlacements.has(String(placementId || ''));
+  }
+
+  /** 出兵位的士兵编入后备时登记（与 addReserve 成对）。 */
+  consumePlacement(placementId) {
+    const id = String(placementId || '');
+    if (id) this.consumedPlacements.add(id);
   }
 
   /**
@@ -464,7 +532,8 @@ export class CompanionSquadSystem {
       for (const entry of this.reinforcements) {
         if (entry.readyAt > now) { pending.push(entry); continue; }
         const member = this.members.get(entry.unitId);
-        if (!member || member.state === 'dead') continue;
+        // dead 名册位同样可被后备补位（阵亡 = 损失 1 兵，补位者顶替该位）
+        if (!member) continue;
         const spawned = this.spawnMember ? this.spawnMember(entry.unitId, entry) !== false : true;
         if (!spawned) { pending.push(entry); continue; }
         member.state = 'active';
@@ -494,6 +563,9 @@ export class CompanionSquadSystem {
     });
     return {
       capacity: this.getCapacity(),
+      commandCap: this.getCommandCap(),
+      troops: this.getTroops(),
+      reserve: this.reserve,
       memberCount: members.length,
       stance: this.stance,
       morale: this.morale,
@@ -511,7 +583,14 @@ export class CompanionSquadSystem {
       stanceChosen: this.stanceChosen === true,
       morale: this.morale,
       moraleLedger: clone(this.moraleLedger),
-      armyPool: clone(this.armyPool),
+      reserve: this.reserve,
+      consumedPlacements: [...this.consumedPlacements],
+      // 补位在途（剩余毫秒 + 蓝图）：读档后继续倒计时，已扣的后备不丢
+      reinforcements: this.reinforcements.map(entry => ({
+        unitId: entry.unitId,
+        remainingMs: Math.max(0, Math.floor(entry.readyAt - this.now())),
+        blueprint: entry.blueprint ? clone(entry.blueprint) : null
+      })),
       members: this.unitIds.map(id => ({ unitId: id, ...(this.members.get(id) || { state: 'active', hpRatio: 1 }) })),
       startDay: this._startDay
     };
@@ -543,14 +622,18 @@ export class CompanionSquadSystem {
       dayBonus: {},
       ...(clone(snapshot.moraleLedger) || {})
     };
-    if (snapshot.armyPool) {
-      this.armyPool = {
-        troops: Math.max(0, Math.floor(Number(snapshot.armyPool.troops) || 0)),
-        cap: Math.max(0, Math.floor(Number(snapshot.armyPool.cap) || 0)),
-        replenishFrom: Array.isArray(snapshot.armyPool.replenishFrom) ? [...snapshot.armyPool.replenishFrom] : []
-      };
-    }
-    this.reinforcements = [];
+    this.reserve = Math.max(0, Math.floor(Number(snapshot.reserve) || 0));
+    this.consumedPlacements = new Set(
+      (Array.isArray(snapshot.consumedPlacements) ? snapshot.consumedPlacements : []).map(id => String(id || ''))
+    );
+    const now = this.now();
+    this.reinforcements = (Array.isArray(snapshot.reinforcements) ? snapshot.reinforcements : [])
+      .filter(entry => entry?.unitId && this.members.has(String(entry.unitId)))
+      .map(entry => ({
+        unitId: String(entry.unitId),
+        readyAt: now + Math.max(0, Math.floor(Number(entry.remainingMs) || 0)),
+        blueprint: entry.blueprint && typeof entry.blueprint === 'object' ? clone(entry.blueprint) : null
+      }));
     this.chargeRemainingMs = 0;
     this._startDay = Number.isFinite(Number(snapshot.startDay)) ? Number(snapshot.startDay) : null;
     this._downed = false;

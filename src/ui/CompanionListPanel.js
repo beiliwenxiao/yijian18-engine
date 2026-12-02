@@ -47,7 +47,7 @@ const GOLD = '#c9a227';
  * 军团指挥条面板（CompanionListPanel：指挥条 + 状态行 + 将领层）
  * - 命令条：五档指令按钮（跟随/进攻/防守/冲锋/撤退，全员一档——点击 = system.setStance，
  *   由 SceneCompanionSquadFlow 整军应用；PC 1-5 快捷键由其接线）；注入 CompanionSquadSystem 时渲染。
- * - 状态行：军衔 + 兵力 xx/yy（xx = 军团存活，yy = 主将可统兵 = 100 × 统兵上限）+ 士气。
+ * - 状态行：军衔 + 兵力 总兵力/可统兵（在册 + 后备 / (统率+官职)×50）+ 士气。
  * - 将领层：将领头像格列表（本期张角一人，结构按将领列表预留）；点击将领 = onSelect
  *   （背包左区随之显示该将领的装备/属性）；点空白 = 取消选中。
  *
@@ -420,17 +420,20 @@ export class CompanionListPanel extends UIElement {
       this._drawCommandBar(ctx, snapshot);
     }
 
-    // 状态行：军衔 + 兵力 xx/yy（xx = 军团存活，yy = 主将可统兵 = 100 × 统兵上限）（左）· 士气（右）
+    // 状态行：军衔 + 兵力 总兵力/可统兵（左）· 士气（右）。名册系统在场时取兵力池口径
+    //（在册 + 后备 / (统率+官职)×50，1 名士兵 = 1 兵力）；缺席时回退成员存活统计。
     const prefix = statsStyle?.text ?? '兵力';
-    const rosterCount = snapshot?.memberCount ?? this._companionStats?.count ?? 0;
-    const rosterCapacity = snapshot?.capacity ?? this._companionStats?.capacity ?? capacity;
-    const strengthUsed = Number.isFinite(Number(this._companionStats?.alive))
-      ? Math.max(0, Math.floor(Number(this._companionStats.alive)))
-      : rosterCount;
-    const strengthTotal = rosterCapacity != null ? Math.max(0, Number(rosterCapacity) || 0) * 100 : null;
-    const statusText = strengthTotal != null
-      ? `${prefix} ${strengthUsed}/${strengthTotal}`
-      : `${prefix} ${strengthUsed}`;
+    const squad = this.system;
+    let statusText;
+    if (squad?.getTroops && squad?.getCommandCap) {
+      statusText = `${prefix} ${squad.getTroops()}/${squad.getCommandCap()}`;
+    } else {
+      const rosterCount = snapshot?.memberCount ?? this._companionStats?.count ?? 0;
+      const strengthUsed = Number.isFinite(Number(this._companionStats?.alive))
+        ? Math.max(0, Math.floor(Number(this._companionStats.alive)))
+        : rosterCount;
+      statusText = `${prefix} ${strengthUsed}`;
+    }
     const statusRect = this._statusRowRect();
     const statusCenterY = statusRect.y + statusRect.height / 2 + 0.5;
     const statsX = this.x + (statsStyle?.x ?? (frame.offsetX + 8));

@@ -398,16 +398,21 @@ export class PlacementSpawner {
   }
 
   /**
-   * 士兵入列许可钩子（可选，由军团装配流注入 admitSoldier({armyId}) → {ok, armyId}）：
-   * 玩家军士兵并入军团名册前按统兵上限把关——满员士兵不生成（outcome 记 legionFull），
+   * 士兵入列许可钩子（可选，由军团装配流注入 admitSoldier({armyId, placementId})）：
+   * 玩家军士兵并入军团前按总兵力把关——满员士兵不生成（outcome 记 legionFull）；
+   * 同屏已满时编入军团后备、不生成实体（outcome 记 reserved），该出兵位视为已消耗。
    * 通过者 armyId 改写为军团 id。未注入钩子时原样放行（与旧行为一致）。
    * @private
    */
   _admitSoldier(placement, recordOutcome) {
     if (typeof this.admitSoldier !== 'function') return placement;
-    const result = this.admitSoldier({ armyId: placement?.armyId || '' });
+    const result = this.admitSoldier({ armyId: placement?.armyId || '', placementId: placement?.id || '' });
     if (result?.ok === false) {
       recordOutcome(placement, 'skipped', result.code || 'legionFull');
+      return null;
+    }
+    if (result?.reserved === true) {
+      recordOutcome(placement, 'reserved', result.alreadyCounted === true ? 'alreadyReserved' : 'legionReserve');
       return null;
     }
     return result?.armyId && result.armyId !== placement.armyId

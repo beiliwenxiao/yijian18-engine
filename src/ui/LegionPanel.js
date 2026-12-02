@@ -38,7 +38,7 @@ const SECTION_GAP = 8;
  * 分区（自上而下）：
  * - 将领区：将领名签（本期张角一人，结构按将领列表预留）——点击 = onSelectGeneral，
  *   背包左区随之显示该将领的装备/属性（与军团指挥条将领层同一选中链路）。
- * - 兵力：xx/yy（xx = 军团存活，yy = 主将可统兵 = 100 × 统兵上限）+ 名册 占用/上限。
+ * - 兵力：总兵力/可统兵（在册 + 后备 / (统率+官职)×50）；下一行显示同屏（场上/同屏上限）与后备。
  * - 兵种名册：按兵种归组的存活计数（不同出兵模板的士兵统一按定义名展示）。
  * - 当前状态 + 战略指令（进攻/防守/运输·置灰/移动/扎营）+ 征兵（满员置灰）。
  *
@@ -64,7 +64,7 @@ export class LegionPanel extends UIElement {
     this.backgroundColor = options.backgroundColor || 'rgba(10, 16, 30, 0.92)';
     this.borderColor = options.borderColor || '#c49a52';
     /** 军团信息提供器：() => {name, commanderText, units:[{label,count}], alive, capacity,
-     *  rosterCapacity, rosterUsed, stateText, stance, stances:[{key,label,active,disabled}],
+     *  onScreen, screenCap, reserve, stateText, stance, stances:[{key,label,active,disabled}],
      *  recruit, recruitFull, recruitCost} | null */
     this.getArmyInfo = typeof options.getArmyInfo === 'function' ? options.getArmyInfo : null;
     /** 将领列表提供器：() => [{entity, name, title, selected}] */
@@ -157,6 +157,7 @@ export class LegionPanel extends UIElement {
     let height = TITLE_HEIGHT + SECTION_GAP
       + ROW_HEIGHT                       // 将领区
       + ROW_HEIGHT + unitRows * UNIT_ROW_HEIGHT   // 兵力 + 兵种名册
+      + ROW_HEIGHT                       // 同屏 / 后备
       + ROW_HEIGHT;                      // 状态
     if (info) height += SECTION_GAP + STANCE_HEIGHT;
     if (info?.recruit === true) height += SECTION_GAP + RECRUIT_HEIGHT;
@@ -266,12 +267,9 @@ export class LegionPanel extends UIElement {
       cursorY += ROW_HEIGHT;
     };
 
-    // 兵力：xx/yy（可统兵）+ 名册占用/上限
-    const rosterCapacity = Number(info.rosterCapacity) || 0;
-    const rosterText = rosterCapacity > 0
-      ? `　名册 ${Number(info.rosterUsed) || 0}/${rosterCapacity}`
-      : '';
-    drawRow('兵力：', `${info.name || '军团'} ${info.alive ?? 0}/${info.capacity ?? 0}（可统兵）${rosterText}`);
+    // 兵力：总兵力/可统兵；下一行：同屏（场上/同屏上限）+ 后备
+    drawRow('兵力：', `${info.name || '军团'} ${info.alive ?? 0}/${info.capacity ?? 0}（可统兵）`);
+    drawRow('同屏：', `${info.onScreen ?? 0}/${info.screenCap || '—'}　后备 ${info.reserve ?? 0}`);
     // 兵种名册
     for (const unit of Array.isArray(info.units) ? info.units.slice(0, MAX_UNIT_ROWS) : []) {
       ctx.font = '12px Microsoft YaHei, Arial';

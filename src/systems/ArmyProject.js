@@ -198,13 +198,13 @@ export function countLegionUnitsByType(entityStore, armyId) {
 /**
  * 场景军团详情投影（LegionPanel 数据源；剧情协调器共用）。
  *
- * 兵力口径（一张名册）：xx = 军团存活（全体玩家士兵同一 armyId）；yy = 主将可统兵总兵力
- * = 100 × 统兵上限（如统兵上限 10 人则可统兵 1000）。数值与口径修改前一致，
- * 差别只在亲卫队不再单独计数。传入 companionSquadSystem 时启用该口径，
- * 否则回退编制定义容量（大地图浮层不受影响）。
+ * 兵力口径（兵力池，只认总兵力）：xx = 军团总兵力 = 在册成员（含倒地待补位）+ 后备，
+ * 1 名士兵 = 1 兵力；yy = 可统兵 = (统率+官职)×50。传入 companionSquadSystem 时启用该口径，
+ * 并附带 onScreen / screenCap / reserve 供面板显示；否则回退编制定义容量
+ * （大地图浮层不受影响）。
  *
  * @returns {Object|null} {name, commanderText, units, alive, capacity, stateText, stance, stances,
- *                        rosterCapacity, rosterUsed}
+ *                        onScreen, screenCap, reserve}
  */
 export function projectArmyInfo(armyId, {
   registries = null,
@@ -218,8 +218,11 @@ export function projectArmyInfo(armyId, {
   if (!system || !def) return null;
   const { units, capacity } = aggregateArmyDefinition(def, { enemies: registries?.enemies || null });
   const { alive, stance } = countArmyRoster(entityStore, armyId);
-  const rosterCapacity = Math.max(0, Number(companionSquadSystem?.getCapacity?.()) || 0);
-  const totalCapacity = rosterCapacity > 0 ? rosterCapacity * 100 : capacity;
+  const squad = companionSquadSystem || null;
+  // 兵力池口径：总兵力 = max(在册, 场上存活) + 后备；可统兵取名册系统（缺席回退编制定义容量）
+  const reserve = Math.max(0, Number(squad?.getReserve?.()) || 0);
+  const troops = Math.max(Number(squad?.getMemberCount?.()) || 0, alive) + reserve;
+  const totalCapacity = Math.max(0, Number(squad?.getCommandCap?.()) || 0) || capacity;
   // 兵种名册（详情面板模式）：按兵种归组的军团存活计数（模板来源不限）
   const enemies = registries?.enemies || null;
   const unitRows = companionSquadSystem
@@ -240,10 +243,11 @@ export function projectArmyInfo(armyId, {
       fallbackPlayer: playerName || '玩家亲自统领'
     }),
     units: unitRows,
-    alive,
+    alive: troops,
     capacity: totalCapacity,
-    rosterCapacity,
-    rosterUsed: rosterCapacity > 0 ? Number(companionSquadSystem?.getMemberCount?.()) || 0 : 0,
+    onScreen: alive,
+    screenCap: Math.max(0, Number(squad?.getCapacity?.()) || 0),
+    reserve,
     stateText: describeArmyRuntime(system, armyId, stance),
     stance,
     stances: ARMY_STRATEGIC_COMMANDS.map(command => ({

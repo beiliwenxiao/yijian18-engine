@@ -17,7 +17,7 @@
  * - 装配 ArmyCommandSystem 行为内核（阵型偏移/姿态机/搬运/建造/命令倒计时）
  * - 扫描 entityStore 中带 SquadMemberComponent 的实体并注册（玩家军）；玩家军模板
  *   （armies 定义 owner 缺省或 'player'）士兵的 armyId 统一改写为军团 id
- * - 士兵入列许可（admitSoldier）：放置生成阶段按统兵上限把关，满员不生成
+ * - 士兵入列许可（admitSoldier）：放置生成阶段按总兵力把关（可统兵），同屏满员编入后备
  * - 玩家指挥入口 = 军团指挥条五档（CompanionListPanel，SceneCompanionSquadFlow）；
  *   旧编组选择槽循环（Tab/手柄 LB/框选/点选/编组 HUD）已退役
  * - 建造作业由任务/触发器经 ArmyCommandSystem.startConstruction() 驱动，
@@ -41,6 +41,8 @@ export class SceneArmyCommandFlow {
     this._pendingAdmits = 0;
     /** 满员提示去重（每批生成提示一次，syncUnits 归零） */
     this._legionFullTipPending = false;
+    /** 编入后备提示去重（同上） */
+    this._reserveTipPending = false;
     this._admitBound = null;
   }
 
@@ -187,6 +189,7 @@ export class SceneArmyCommandFlow {
     const legionId = this._legionId();
     this._pendingAdmits = 0;
     this._legionFullTipPending = false;
+    this._reserveTipPending = false;
     for (const entity of entities) {
       const member = entity?.getComponent?.('squadMember');
       if (!member) continue;
@@ -232,18 +235,30 @@ export class SceneArmyCommandFlow {
   }
 
   /**
-   * 军团入列余量（纯读）：已用 = max(名册人数, 军团存活实体数)——名册含倒地待补位成员
-   * （仍占位），实体数覆盖「本帧刚入列、名册尚未同步」的窗口；再加本批已许可数。
-   * 名册系统缺席或上限为 0（如统率来源未就绪）时不设门槛。
+   * 军团入列余量（纯读，只认总兵力）：已用 = max(名册人数, 军团存活实体数) + 后备
+   * + 本批已许可数，对照可统兵（(统率+官职)×50）。名册含倒地待补位成员（仍占位），
+   * 实体数覆盖「本帧刚入列、名册尚未同步」的窗口。
+   * deploy = 同屏是否还有位置（对照同屏上限，技术约束）；false 时新兵编入后备不生成实体。
+   * 名册系统缺席或可统兵为 0（如统率来源未就绪）时不设门槛。
    */
   getLegionAdmission() {
     const legionId = this._legionId();
     const squad = this.scene.companionSquadSystem;
-    const capacity = Math.max(0, Number(squad?.getCapacity?.()) || 0);
-    if (!legionId || capacity <= 0) return { ok: true, gated: false, capacity, used: 0 };
-    const used = Math.max(Number(squad?.getMemberCount?.()) || 0, this.countAliveLegion())
-      + (this._pendingAdmits || 0);
-    return { ok: used < capacity, gated: true, capacity, used };
+    const capacity = Math.max(0, Number(squad?.getCommandCap?.()) || 0);
+    if (!legionId || capacity <= 0) return { ok: true, gated: false, capacity, troops: 0, deploy: true };
+    const pending = this._pendingAdmits || 0;
+    const onScreen = Math.max(Number(squad?.getMemberCount?.()) || 0, this.countAliveLegion());
+    const troops = onScreen + (Number(squad?.getReserve?.()) || 0);
+    const screenCap = Math.max(0, Number(squad?.getCapacity?.()) || 0);
+    return {
+      ok: troops + pending < capacity,
+      gated: true,
+      capacity,
+      troops,
+      screenCap,
+      onScreen,
+      deploy: onScreen + pending < screenCap
+    };
   }
 
   /** 军团存活成员数（阵亡不计；armyId = 军团 id）。 */
@@ -259,27 +274,46 @@ export class SceneArmyCommandFlow {
   }
 
   /**
-   * 士兵入列许可（PlacementSpawner 生成阶段逐兵调用）：玩家军模板的士兵并入军团名册前
-   * 校验统兵上限——满员不生成（不存在留营、不允许超上限），每批提示一次；
-   * 通过者 armyId 改写为军团 id。非玩家军原样放行。
-   * @returns {{ok:boolean, code?:string, armyId?:string}}
+   * 士兵入列许可（PlacementSpawner 生成阶段逐兵调用 / 施粥入编调用）：
+   * - 总兵力已满（可统兵）：不生成（不存在超上限），每批提示一次；
+   * - 同屏已满：不生成实体，编入军团后备——阵亡后自动补位上场；出兵位登记为已消耗，
+   *   重入 spawn / 读档不重复入列；
+   * - 通过者 armyId 改写为军团 id。非玩家军原样放行。
+   * @param {{armyId?:string, placementId?:string}} request
+   * @returns {{ok:boolean, code?:string, armyId?:string, reserved?:boolean}}
    */
-  admitSoldier({ armyId = '' } = {}) {
+  admitSoldier({ armyId = '', placementId = '' } = {}) {
     const armies = this.scene.gameLoader?.registries?.armies;
     if (!this._isPlayerArmy(armies, armyId)) return { ok: true, armyId };
+    const squad = this.scene.companionSquadSystem || null;
+    const legionId = this._legionId();
+    if (placementId && squad?.isConsumedPlacement?.(placementId)) {
+      // 该出兵位的士兵已在后备：重入 spawn / 读档时跳过，不重复入列
+      return { ok: true, reserved: true, alreadyCounted: true, armyId: legionId };
+    }
     const admission = this.getLegionAdmission();
     if (admission.ok !== true) {
       if (!this._legionFullTipPending) {
         this._legionFullTipPending = true;
         this.scene._showScreenTip?.(
-          `军团已满员（可统兵 ${admission.capacity} 人），超出的士兵未入列。`,
+          `军团已满员（可统兵 ${admission.capacity}，现有 ${admission.troops}），超出的士兵未入列。`,
           { title: '军团' }
         );
       }
       return { ok: false, code: 'legionFull' };
     }
+    if (admission.deploy !== true) {
+      squad?.addReserve?.(1);
+      if (placementId) squad?.consumePlacement?.(placementId);
+      this.scene.companionSquadFlow?.requestPersist?.();
+      if (!this._reserveTipPending) {
+        this._reserveTipPending = true;
+        this.scene._showScreenTip?.('同屏已满，新兵编入后备；有人阵亡时自动补位上场。', { title: '军团' });
+      }
+      return { ok: true, reserved: true, armyId: legionId };
+    }
     this._pendingAdmits = (this._pendingAdmits || 0) + 1;
-    return { ok: true, armyId: this._legionId() };
+    return { ok: true, armyId: legionId };
   }
 
   /**

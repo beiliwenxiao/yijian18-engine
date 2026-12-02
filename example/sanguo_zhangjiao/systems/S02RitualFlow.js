@@ -262,14 +262,16 @@ export class S02RitualFlow {
   /** 单份发放采集步（2026-12-01 二次裁定：点一次发 1 份=1 碗符水+1 串铜钱剑，
    *  感化 1 名村民）：1 秒执行（通用进度条）；村民池空则发放收队。 */
   _startReliefServe() {
-    // 统兵上限：军团满员时新募信众无处入列——发放不启动（不感化村民、不扣粮草）
+    // 统兵上限：军团满员时新募信众无处入列——发放不启动（不感化村民、不扣粮草）。
+    // 拒绝码用触发器良性词表（notReady / notApplicable，见 TriggerSystem 幂等护栏）：
+    // 等同步骤级 if 跳过，不记触发失败、不刷红 DebugPanel——玩家提示由 tip 承担。
     if (!this._legionHasRoom()) {
       this._tip('军团已满员，新募信众无处入列，发放暂缓。', '发放');
-      return { ok: false, code: 'legionFull' };
+      return { ok: false, code: 'notReady' };
     }
     if (!this._pickConvertibleVillager()) {
       this._tip('村里能感化的村民都入列了，发放到此为止。', '发放');
-      return { ok: false, code: 'noVillagers' };
+      return { ok: false, code: 'notApplicable' };
     }
     this._pending = { kind: 'relief', remaining: ACTION_CHANNEL_SECONDS };
     this._startProgress();
@@ -389,7 +391,8 @@ export class S02RitualFlow {
   /** 入编：补 SquadMemberComponent（军团 id）+ ArmyCommandSystem.registerUnit（幂等）。
    *  入编即驻守（hold + post=出生点）：信众站桩不跟随玩家，桌后发放区不被挤占；
    *  遇敌自动接战（hold 警戒圈），剧情战斗开战时由战斗流程接管姿态。
-   *  统兵上限：军团满员时信众不入列——实体移除（不存在留营、不允许超上限）并提示一次。 */
+   *  入列受军团总兵力把关：可统兵已满时信众不入列（实体移除并提示一次）；同屏已满时
+   *  该兵编入军团后备（实体撤下，阵亡后自动补位上场）。 */
   _enlistBeliever(entity) {
     if (!entity || entity.isDead === true || entity.isDying === true) return;
     // 入编即由军团姿态机接管（hold+post 驻守）：禁用敌对 AI——信众是 enemy kind
@@ -399,8 +402,12 @@ export class S02RitualFlow {
     this.scene.aiSystem?.deactivateAI?.(entity, 'defensive');
     const legionId = this._legionId();
     if (entity.getComponent && !entity.getComponent('squadMember')) {
-      const admitted = this.scene.armyCommandFlow?.admitSoldier?.({ armyId: legionId }) ?? { ok: true };
-      if (admitted.ok !== true) {
+      const admitted = this.scene.armyCommandFlow?.admitSoldier?.({
+        armyId: legionId,
+        placementId: entity.placementId
+      }) ?? { ok: true };
+      // 可统兵已满不入列；同屏已满时该兵已编入后备（含读档重入时的已入账出兵位）——实体都撤下
+      if (admitted.ok !== true || admitted.reserved === true) {
         this.scene.entityStore?.remove?.(entity);
         return;
       }

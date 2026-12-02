@@ -240,6 +240,10 @@ export const COMPANION_SQUAD_SCHEMA = {
     morale: { type: FieldType.NUMBER, min: 0, max: 100 },
     moraleLedger: { type: FieldType.OBJECT },
     armyPool: { type: FieldType.OBJECT },
+    // 兵力池（2026-12-03）：后备兵数 + 已入后备的出兵位 + 补位在途（{unitId, remainingMs, blueprint}）
+    reserve: { type: FieldType.INTEGER, min: 0 },
+    consumedPlacements: { type: FieldType.ARRAY, itemType: FieldType.STRING },
+    reinforcements: { type: FieldType.ARRAY },
     members: { type: FieldType.ARRAY },
     startDay: { type: FieldType.INTEGER, min: 0 }
   }

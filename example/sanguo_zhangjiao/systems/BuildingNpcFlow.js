@@ -25,7 +25,7 @@
  *     已解锁点选走同一个 interact({npcId, source:'map'})。
  */
 
-import { resolveCompanionCapacity } from '../../../src/systems/CompanionSquadSystem.js';
+import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
 import { createBuildingNpcRoles } from './BuildingNpcRoles.js';
 
 const DEFAULT_COST = Object.freeze({
@@ -263,17 +263,33 @@ export class BuildingNpcFlow {
     return toInt(this._ranks().find(entry => entry.id === rankId)?.value);
   }
 
-  resolveCapacity(rankValue = this.rankValue()) {
-    const command = this._heroCommand();
-    const squadCapacity = Number(this.scene.companionSquadSystem?.getCapacity?.());
-    if (Number.isFinite(squadCapacity) && squadCapacity > 0) {
-      // 当前上限（官职未变时与 domain 系统一致）；只有晋升时需要换 rankValue 重算。
-      if (Math.abs(this.rankValue() - Number(rankValue)) < 1e-6) return squadCapacity;
+  /**
+   * 招募/收编的目标人数（可补到的场上人数）：同屏上限与可统兵余量取小——
+   * 总兵力 = 场上 + 后备，1 名士兵 = 1 兵力。名册系统缺席时回退按统率与官职估算可统兵。
+   */
+  resolveCapacity() {
+    const squad = this.scene.companionSquadSystem || null;
+    const onScreen = this.liveCompanionCount();
+    const screenCap = Math.max(0, Number(squad?.getCapacity?.()) || 0);
+    const commandCap = Math.max(0, Number(squad?.getCommandCap?.()) || 0);
+    if (screenCap > 0 && commandCap > 0) {
+      const troops = Number(squad.getTroops?.()) || onScreen;
+      const room = Math.max(0, Math.min(screenCap - onScreen, commandCap - troops));
+      return onScreen + room;
     }
-    return resolveCompanionCapacity({
-      command,
-      rankValue: Number(rankValue) || 0,
-      capacityMax: this._project()?.companionRule?.capacityMax || 100
+    return resolveCommandCap({ command: this._heroCommand(), rankValue: this.rankValue() });
+  }
+
+  /** 可统兵（总兵力上限）：官职未变取名册系统现值，晋升预览按新官职值重算。 */
+  resolveCommandCap(rankValue = this.rankValue()) {
+    const squadCap = Number(this.scene.companionSquadSystem?.getCommandCap?.());
+    if (Math.abs(this.rankValue() - Number(rankValue)) < 1e-6
+      && Number.isFinite(squadCap) && squadCap > 0) {
+      return squadCap;
+    }
+    return resolveCommandCap({
+      command: this._heroCommand(),
+      rankValue: Number(rankValue) || 0
     });
   }
 
@@ -419,10 +435,11 @@ export class BuildingNpcFlow {
       nextRank,
       count,
       cap: this.resolveCapacity(),
+      commandCap: this.resolveCommandCap(),
       scattered,
       config: this._costConfig(),
       liveCount: () => this.liveCompanionCount(),
-      resolveCapacity: rankValue => this.resolveCapacity(rankValue),
+      resolveCommandCap: rankValue => this.resolveCommandCap(rankValue),
       spawn: countToSpawn => this.spawnCompanionBatch(countToSpawn),
       rollbackSpawn: spawned => this.rollbackCompanionBatch(spawned),
       takeScattered: amount => ledger?.takeScattered?.({ armyId, count: amount }) || { ok: false, taken: 0, entries: [] },

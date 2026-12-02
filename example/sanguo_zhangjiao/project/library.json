@@ -112,12 +112,12 @@
         "value": 60
       },
       "maxStack": 10,
+      "rarity": 2,
       "sprite": {
         "height": 32,
         "width": 32
       },
       "subType": "medicine",
-      "rarity": 2,
       "usable": true
     },
     {
@@ -137,12 +137,12 @@
         "value": 40
       },
       "maxStack": 10,
+      "rarity": 2,
       "sprite": {
         "height": 32,
         "width": 32
       },
       "subType": "medicine",
-      "rarity": 2,
       "usable": true
     },
     {
@@ -4690,10 +4690,10 @@
       "commander": {
         "heroId": "hero.zhangjiao"
       },
+      "defaultStance": "hold",
       "id": "army.s02.column",
       "name": "张角信众队",
       "owner": "player",
-      "defaultStance": "hold",
       "units": [
         {
           "count": 20,

@@ -68,6 +68,8 @@ export class SceneCompanionSquadFlow {
     this.onResize(scene.logicalWidth || 1280, scene.logicalHeight || 720);
     if (this.system) {
       this.system.spawnMember = (unitId, entry) => this._spawnReinforcement(unitId, entry);
+      // 名册位蓝图提供者：补位在途入档时随带，读档后据此重建
+      this.system.getBlueprint = unitId => this._blueprints.get(unitId) || null;
     }
     this._restoreFromStoryState();
     this._dirty = true;
@@ -143,7 +145,8 @@ export class SceneCompanionSquadFlow {
     // 对话播放中不自动弹出（开场信众入列即弹会挡对话，2026-11-29 用户裁定；
     // 用户手动打开仍尊重）。debug 模式不强制开启本面板（debug 只负责隐藏按钮全显）。
     if (this.hud) {
-      const squadExists = this.system.getMemberCount() > 0;
+      // 有军团（总兵力 > 0：含场上与后备）即算存在
+      const squadExists = (this.system.getTroops?.() ?? this.system.getMemberCount()) > 0;
       const dialogueActive = this.scene.dialogueSystem?.isDialogueActive?.() === true;
       this.hud.visible = this._hudUserShown === true
         || (this._hudUserHidden !== true && squadExists && dialogueActive !== true);
@@ -172,12 +175,13 @@ export class SceneCompanionSquadFlow {
   }
 
   /**
-   * 扫描实体仓库同步随行名册：新增成员注册进 ArmyCommandSystem 并加入名册，
-   * 消失成员从名册移出；倒地/死亡状态回写领域层。
+   * 扫描实体仓库同步军团名册：新增成员登记进 ArmyCommandSystem 并入册，消失成员移出；
+   * 倒地/阵亡状态回写领域层（阵亡由后备补位，见 removal 段）。
    */
   syncRoster() {
     const entities = this.scene.entityStore?.all || [];
     const present = new Set();
+    const overflow = [];
     const army = this._armySystem();
     const legionId = this._legionId();
     for (const entity of entities) {
@@ -198,7 +202,12 @@ export class SceneCompanionSquadFlow {
       }
       if (!this.system.unitIds.includes(entity.id)) {
         const assigned = this.system.assign([entity.id]);
-        if (!assigned.ok) continue;
+        if (!assigned.ok) {
+          // 同屏已满：绕过入列许可直接出现的士兵编入后备、实体撤下（场上不留散兵）；
+          // 可统兵已满（legionFull）只不登记，实体留给其生成方处置
+          if (assigned.code === 'capacityExceeded') overflow.push(entity);
+          continue;
+        }
         this._dirty = true;
       }
       army?.registerUnit?.(entity, member);
@@ -222,14 +231,26 @@ export class SceneCompanionSquadFlow {
     let removed = false;
     for (const id of [...this.system.unitIds]) {
       if (present.has(id)) continue;
-      // 倒地成员实体被清理时保留在名册：8s 后由补位回调按蓝图重建（3B 接线）。
-      // 永久阵亡/非倒地消失才真正移出名册。
-      if (this.system.members?.get?.(id)?.state === 'downed') continue;
+      // 补位在途（倒地/阵亡时已扣后备，含读档恢复）：保留名册占位，到期按蓝图重建上场
+      if (this.system.hasPendingRefill?.(id)) continue;
+      // 倒地/阵亡且蓝图已知：有后备则从后备补位（阵亡 = 损失 1 兵，补位者顶替该名册位）；
+      // 无后备、或无蓝图（读档后的幽灵占位）才真正移出名册
+      const state = this.system.members?.get?.(id)?.state;
+      if ((state === 'downed' || state === 'dead') && this._blueprints.has(id)
+        && this.system.refillFromReserve?.(id)) {
+        this._dirty = true;
+        continue;
+      }
       this.system.dismiss([id]);
       this._blueprints.delete(id);
       removed = true;
     }
-    if (removed) this._dirty = true;
+    // 同屏溢出的士兵：编入后备并撤下实体
+    for (const entity of overflow) {
+      this.system.addReserve?.(1);
+      this.scene.entityStore?.remove?.(entity);
+    }
+    if (removed || overflow.length > 0) this._dirty = true;
   }
 
   _armySystem() {
@@ -283,15 +304,16 @@ export class SceneCompanionSquadFlow {
   }
 
   /**
-   * 补位：优先复活同名实体；实体已被清理时按蓝图经场景适配器重建（3B 接线），
-   * 仍无定义/工厂则返回 false（领域层保留待补位记账，不静默丢弃）。
+   * 补位（后备上场）：优先复活同名实体；实体已被清理时按蓝图经场景适配器重建（3B 接线）——
+   * 蓝图取首次登记缓存，读档恢复的补位在途取入档时随带的蓝图。仍无定义/工厂则返回 false
+   * （领域层保留待补位记账，不静默丢弃）。
    */
-  _spawnReinforcement(unitId) {
+  _spawnReinforcement(unitId, entry = null) {
     const scene = this.scene;
     const entities = scene.entityStore?.all || [];
     const entity = entities.find(item => item?.id === unitId) || null;
     if (!entity) {
-      const blueprint = this._blueprints.get(unitId) || null;
+      const blueprint = this._blueprints.get(unitId) || entry?.blueprint || null;
       const spawn = scene.spawnCompanionMember;
       if (!blueprint || typeof spawn !== 'function') return false;
       const created = spawn({ unitId, blueprint, position: this._entryPoint() });
