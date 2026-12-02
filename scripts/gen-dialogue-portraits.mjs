@@ -1,6 +1,6 @@
 // 程序化生成 6 个对话头像（128×128 像素风，与 gen-zhangjiao-portrait.mjs 同基建）：
 //   黄巾信使 huangjin_messenger / 黄巾斥候 huangjin_scout / 黄巾残兵 huangjin_soldier /
-//   妇人 refugee_woman / 断臂饥民 one_armed_refugee / 刘备（县尉）county_lieutenant
+//   妇人 refugee_woman / 断臂饥民 one_armed_refugee / 县尉 county_lieutenant
 // 纯 node（zlib 内置）产出 PNG，可重复执行：node scripts/gen-dialogue-portraits.mjs
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
@@ -428,8 +428,8 @@ const PORTRAITS = [
     }
   },
   {
-    // 刘备（S02 广宗县尉，问罪官军，2026-12-02 用户裁定换三国名人）：绛红官袍 + 黑漆武冠 + 朱缨；
-    // 演义「面如冠玉，唇若涂脂，两耳垂肩」——白净无须、红唇、大耳
+    // S02 广宗县尉（问罪官军）：绛红官袍 + 黑漆武冠 + 朱缨；
+    // 白净无须、红唇、大耳
     file: 'county-lieutenant',
     spec: {
       bg: [[46, 38, 44, 255], [62, 48, 52, 255]],

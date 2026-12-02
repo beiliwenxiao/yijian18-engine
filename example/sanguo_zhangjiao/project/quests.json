@@ -682,7 +682,7 @@
         "id": "accusationReady",
         "objectiveType": "commit.fact",
         "target": "story.s02.accusation.ready",
-        "title": "村外动静：县尉刘备来了",
+        "title": "村外动静：县尉来了",
         "type": "objective"
       },
       {
@@ -717,7 +717,7 @@
             "action": "showTip",
             "id": "accused-tip",
             "params": {
-              "text": "越权赈济、聚众、收买人心、私铸兵刃——刘备的四条罪状，条条都不提“造反”，却条条要张角的命。"
+              "text": "越权赈济、聚众、收买人心、私铸兵刃——县尉的四条罪状，条条都不提“造反”，却条条要张角的命。"
             },
             "title": "提示",
             "type": "action"
@@ -817,14 +817,14 @@
             "type": "action"
           }
         ],
-        "title": "⑨ 起事：张角 + 20 黄巾 vs 刘备 100 兵（单波）",
+        "title": "⑨ 起事：张角 + 20 黄巾 vs 县尉 100 兵（单波）",
         "type": "event"
       },
       {
         "id": "revoltVictory",
         "objectiveType": "commit.fact",
         "target": "story.s02.revolt.confirmed",
-        "title": "击退刘备（100 兵全灭）",
+        "title": "击退县尉（100 兵全灭）",
         "type": "objective"
       },
       {
@@ -860,7 +860,7 @@
             "action": "showTip",
             "id": "control-returned-tip",
             "params": {
-              "text": "刘备带着残兵逃了。张角收杖而立，转身看向你——从这一刻起，你重新握住了自己的身体。"
+              "text": "县尉带着残兵逃了。张角收杖而立，转身看向你——从这一刻起，你重新握住了自己的身体。"
             },
             "title": "提示",
             "type": "action"

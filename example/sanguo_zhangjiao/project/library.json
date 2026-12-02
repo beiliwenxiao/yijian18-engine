@@ -2835,7 +2835,7 @@
       "imageId": "s03.unit.hanSoldier",
       "isBoss": true,
       "level": 3,
-      "name": "刘备",
+      "name": "县尉",
       "npcType": "enemy_boss",
       "sprite": {
         "height": 64,

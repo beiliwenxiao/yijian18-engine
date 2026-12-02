@@ -1000,19 +1000,19 @@
       "charge1": {
         "nextNode": "charge2",
         "portrait": "county_lieutenant",
-        "speaker": "刘备",
+        "speaker": "县尉",
         "text": "荒村聚起二百余口，只知有你张角，不知有朝廷——第二条，聚众！"
       },
       "charge2": {
         "nextNode": "charge3",
         "portrait": "county_lieutenant",
-        "speaker": "刘备",
+        "speaker": "县尉",
         "text": "散财施食，收买人心——第三条，蛊惑百姓！"
       },
       "charge3": {
         "nextNode": "charge4",
         "portrait": "county_lieutenant",
-        "speaker": "刘备",
+        "speaker": "县尉",
         "text": "还有这个——七枚铜钱缠作剑形，形同私铸兵刃！第四条，私铸！"
       },
       "charge4": {
@@ -1027,13 +1027,13 @@
       "kick": {
         "nextNode": "charge1",
         "portrait": "county_lieutenant",
-        "speaker": "刘备",
+        "speaker": "县尉",
         "text": "张角！你私设粥棚，僭行官府赈济——这是第一条，越权赈济！"
       },
       "order": {
         "nextNode": "end",
         "portrait": "county_lieutenant",
-        "speaker": "刘备",
+        "speaker": "县尉",
         "text": "把这些乱民的首领拿下！谁敢拦，以同罪论处！"
       },
       "parallel": {
@@ -1044,12 +1044,12 @@
       "start": {
         "nextNode": "kick",
         "speaker": "旁白",
-        "text": "土路尽头忽然响起马蹄与甲叶声。一队官军踏碎炊烟，当先的县尉刘备一脚踹翻了灶上的大锅。"
+        "text": "土路尽头忽然响起马蹄与甲叶声。一队官军踏碎炊烟，当先的县尉一脚踹翻了灶上的大锅。"
       }
     },
     "runtimeStarted": true,
     "startNode": "start",
-    "title": "刘备诬告"
+    "title": "县尉诬告"
   },
   {
     "id": "dialogue.s02.arrest",
@@ -1067,7 +1067,7 @@
       },
       "end": {
         "speaker": "旁白",
-        "text": "刘备冷笑一声，刀尖指向张角。张角把桃木杖往地上一顿，漫天黄纸符箓被风吹起。"
+        "text": "县尉冷笑一声，刀尖指向张角。张角把桃木杖往地上一顿，漫天黄纸符箓被风吹起。"
       },
       "grab": {
         "nextNode": "motherLine",
@@ -1083,7 +1083,7 @@
       "start": {
         "nextNode": "grab",
         "speaker": "旁白",
-        "text": "刘备抬了抬下巴。两名官军刀锋一收，朝人群中走去。"
+        "text": "县尉抬了抬下巴。两名官军刀锋一收，朝人群中走去。"
       },
       "zhangjiao": {
         "nextNode": "end",
@@ -1124,7 +1124,7 @@
       },
       "end": {
         "speaker": "旁白",
-        "text": "（你操控张角，带领二十名黄巾迎战刘备的一百官兵。这一战，没有退路。）"
+        "text": "（你操控张角，带领二十名黄巾迎战县尉的一百官兵。这一战，没有退路。）"
       },
       "slogan": {
         "nextNode": "call",
@@ -1192,7 +1192,7 @@
       "start": {
         "nextNode": "offer",
         "speaker": "旁白",
-        "text": "刘备带着残兵逃了。村子安静下来，张角走到你面前，看着你这双还端不稳碗的手。"
+        "text": "县尉带着残兵逃了。村子安静下来，张角走到你面前，看着你这双还端不稳碗的手。"
       }
     },
     "runtimeStarted": true,

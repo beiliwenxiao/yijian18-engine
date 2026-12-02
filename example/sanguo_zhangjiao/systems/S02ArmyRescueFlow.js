@@ -525,7 +525,7 @@ export class S02ArmyRescueCoordinator {
 
   /** 递告一段落：县尉入场（兵由 trg_s02_accusation_spawn 生成）。 */
   startAccusation() {
-    this.scene._showScreenTip?.('县尉刘备踹翻了大锅。四条罪状，一条条砸了下来。', { title: '刘备问罪' });
+    this.scene._showScreenTip?.('县尉踹翻了大锅。四条罪状，一条条砸了下来。', { title: '县尉问罪' });
     return { ok: true };
   }
 

@@ -26,7 +26,7 @@ export const PortraitsConfig = {
   huangjin_soldier:   'assets/images/huangjin-soldier.png',     // 黄巾残兵
   refugee_woman:      'assets/images/refugee-woman.png',        // 妇人
   one_armed_refugee:  'assets/images/one-armed-refugee.png',    // 断臂饥民
-  county_lieutenant:   'assets/images/county-lieutenant.png',     // 刘备（S02 广宗县尉，问罪官军）
+  county_lieutenant:   'assets/images/county-lieutenant.png',     // S02 广宗县尉（问罪官军）
 };
 
 export default PortraitsConfig;
