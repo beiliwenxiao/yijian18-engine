@@ -378,6 +378,10 @@ const methods = {
   /** 将 EffectResolver 的职业技能投影到兼容快捷栏；定义仍由 SkillRegistry 拥有。 */
   syncUnlockedClassSkills() {
     const player = this.playerEntity;
+    // 附身实体（张角）技能为固有装配（_intrinsicSkillLoadout，见 S02ArmyRescueFlow
+    // _syncZhangjiaoSkills）：战斗中击杀升级会触发本同步，若不跳过，三只固有技能
+    // 会被当作旧职业遗留剥掉、快捷栏清空（2026-12-01 用户裁定：技能要持续存在）。
+    if (player?._intrinsicSkillLoadout === true) return false;
     const combat = player?.getComponent?.('combat');
     const resolver = this.gameLoader?.progressionSystem?.effectResolver;
     const registry = this.gameLoader?.skillRegistry;

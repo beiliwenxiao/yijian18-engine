@@ -55,7 +55,7 @@ const DEFAULT_ACTIONS = {
   moveTo: { pc: { key: '鼠标右键', kind: 'raw' }, android: '点击地面', padFixed: '左摇杆', padKind: 'raw' },
   aim: { pc: { key: '鼠标', kind: 'raw' }, android: '拖动技能按钮', padFixed: '右摇杆', padKind: 'raw' },
   attack: { pc: { key: '鼠标左键', kind: 'raw' }, android: '攻击按钮', padKey: ATTACK_ACTION },
-  army: { pc: { key: 'F', kind: 'key' }, android: '亲卫队按钮', padKey: ARMY_COMMAND_ACTION },
+  army: { pc: { key: 'F', kind: 'key' }, android: '指挥按钮', padKey: ARMY_COMMAND_ACTION },
   legion: { pc: { key: 'G', kind: 'key' }, android: '军团按钮' },
   pickup: { pc: { key: 'E', kind: 'key' }, android: '交互按钮', padKey: 'e' },
   interact: { pc: { key: 'E', kind: 'key' }, android: '交互按钮', padKey: 'e' },

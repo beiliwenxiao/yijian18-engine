@@ -1385,6 +1385,531 @@
           "y": 559
         },
         {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-6",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 566,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-7",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 600,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-8",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 634,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-9",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 668,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-10",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 702,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-11",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 736,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-12",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 770,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-13",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 804,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-14",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 838,
+          "y": 588
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-15",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 583,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-16",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 616,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-17",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 649,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-18",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 682,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-19",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 715,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-20",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 748,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-21",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 781,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-22",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 814,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-23",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 847,
+          "y": 616
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-24",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 600,
+          "y": 644
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-25",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 633,
+          "y": 644
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-26",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 666,
+          "y": 644
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-27",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 699,
+          "y": 644
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-28",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 732,
+          "y": 644
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-29",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 765,
+          "y": 644
+        },
+        {
+          "group": "S02-relief-site",
+          "id": "S02-relief-villager-30",
+          "kind": "enemy",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_villager",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02RitualLearned"
+          },
+          "tags": [
+            "story",
+            "s02"
+          ],
+          "type": "ref",
+          "x": 798,
+          "y": 644
+        },
+        {
           "count": {
             "blackboardKey": "storyState",
             "path": "s02Believers"
@@ -1892,7 +2417,7 @@
           },
           "event": "interact",
           "id": "S02-binding-ritual-site",
-          "name": "发放长桌：施粥发剑（一次发10份）",
+          "name": "发放长桌：施粥发剑（一份一份发放）",
           "pointerRadius": 76,
           "prompt": "{interact}施粥发剑",
           "radius": 76,

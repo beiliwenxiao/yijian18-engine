@@ -13,7 +13,7 @@
 /**
  * ArmyProject - 军团信息共享投影（纯函数模块）
  *
- * 场景军团详情面板（ArmyDetailPanel）与大地图军团浮层（WorldMapPanel）共用同一份
+ * 场景军团面板（LegionPanel）与大地图军团浮层（WorldMapPanel）共用同一份
  * 聚合口径：兵力构成（armies 定义）+ 存活（entityStore 扫描）+ 当前状态（ArmyCommandSystem
  * 运行态）+ 主将 + 粮道三态（WorldRouteLayer 敌我判定，纯读不入档）。
  * 两处各自渲染，数据只此一份，防投影逻辑漂移。
@@ -23,8 +23,6 @@
  * - 受威胁：路径畅通但邻接敌占节点，或敌军团贴近军团当前位置；
  * - 被切断：路径必穿敌占节点 / 无路可达 / 附近没有己方补给点。
  */
-
-import { COMPANION_ARMY_ID } from './CompanionSquadSystem.js';
 
 /** 姿态显示名（五档预设之外补充剧情专用键）。 */
 export const ARMY_STANCE_LABELS = Object.freeze({
@@ -182,41 +180,31 @@ function resolveOwnerName(ownerId, { heroes = null, npcs = null, enemies = null 
 }
 
 /**
- * 亲卫队存活数（entityStore 扫描 squadMember.armyId='companion'，阵亡/濒死不计）。
- * @returns {number}
- */
-export function countCompanionAlive(entityStore) {
-  let alive = 0;
-  for (const entity of entityStore?.all || []) {
-    if (entity?.isDead === true || entity?.isDying === true) continue;
-    if (entity?.getComponent?.('squadMember')?.armyId === COMPANION_ARMY_ID) alive += 1;
-  }
-  return alive;
-}
-
-/**
- * 军团按兵种（placement ref）统计存活实体：templateId/definitionId/contentId 命中 ref 计数。
+ * 军团按兵种统计存活实体（templateId/definitionId/contentId 归组；名册合并后模板来源各异，
+ * 不限于军团定义 units）：返回 ref → 存活数。
  * @returns {Map<string, number>}
  */
-export function countArmyUnitsByRef(entityStore, armyId, refs = []) {
-  const counts = new Map(refs.map(ref => [String(ref), 0]));
+export function countLegionUnitsByType(entityStore, armyId) {
+  const counts = new Map();
   for (const entity of entityStore?.all || []) {
     if (entity?.isDead === true || entity?.isDying === true) continue;
     if (entity?.getComponent?.('squadMember')?.armyId !== armyId) continue;
-    const ref = String(entity?.templateId || entity?.definitionId || entity?.contentId || '');
-    if (counts.has(ref)) counts.set(ref, counts.get(ref) + 1);
+    const ref = String(entity?.templateId || entity?.definitionId || entity?.contentId || '') || armyId;
+    counts.set(ref, (counts.get(ref) || 0) + 1);
   }
   return counts;
 }
 
 /**
- * 场景军团详情投影（ArmyDetailPanel 数据源；剧情协调器共用）。
+ * 场景军团详情投影（LegionPanel 数据源；剧情协调器共用）。
  *
- * 兵力口径（亲卫并入）：xx = 军团存活 + 亲卫队存活；yy = 统兵总兵力 = 100 × 亲卫队上限
- * （如亲卫上限 10 人则可统兵 1000），亲卫队兵力计入总兵力。
- * 传入 companionSquadSystem 时启用该口径，否则回退编制定义容量（大地图浮层不受影响）。
+ * 兵力口径（一张名册）：xx = 军团存活（全体玩家士兵同一 armyId）；yy = 主将可统兵总兵力
+ * = 100 × 统兵上限（如统兵上限 10 人则可统兵 1000）。数值与口径修改前一致，
+ * 差别只在亲卫队不再单独计数。传入 companionSquadSystem 时启用该口径，
+ * 否则回退编制定义容量（大地图浮层不受影响）。
  *
- * @returns {Object|null} {name, commanderText, units, alive, capacity, stateText, stance, stances}
+ * @returns {Object|null} {name, commanderText, units, alive, capacity, stateText, stance, stances,
+ *                        rosterCapacity, rosterUsed}
  */
 export function projectArmyInfo(armyId, {
   registries = null,
@@ -230,21 +218,18 @@ export function projectArmyInfo(armyId, {
   if (!system || !def) return null;
   const { units, capacity } = aggregateArmyDefinition(def, { enemies: registries?.enemies || null });
   const { alive, stance } = countArmyRoster(entityStore, armyId);
-  const guardAlive = countCompanionAlive(entityStore);
-  const guardCapacity = Number(companionSquadSystem?.getCapacity?.());
-  const totalAlive = alive + guardAlive;
-  const totalCapacity = guardCapacity > 0 ? guardCapacity * 100 : capacity;
-  // 兵力构成（详情面板模式）：亲卫队行 + 军团按兵种存活计数（避免亲卫与编制定义双重计数）
-  const liveRefs = companionSquadSystem
-    ? countArmyUnitsByRef(entityStore, armyId, units.map(unit => unit.ref))
-    : null;
+  const rosterCapacity = Math.max(0, Number(companionSquadSystem?.getCapacity?.()) || 0);
+  const totalCapacity = rosterCapacity > 0 ? rosterCapacity * 100 : capacity;
+  // 兵种名册（详情面板模式）：按兵种归组的军团存活计数（模板来源不限）
+  const enemies = registries?.enemies || null;
   const unitRows = companionSquadSystem
-    ? [
-      ...(guardAlive > 0 ? [{ ref: COMPANION_ARMY_ID, label: '亲卫队', count: guardAlive }] : []),
-      ...units
-        .map(unit => ({ ref: unit.ref, label: unit.label, count: liveRefs.get(unit.ref) || 0 }))
-        .filter(unit => unit.count > 0)
-    ]
+    ? [...countLegionUnitsByType(entityStore, armyId).entries()]
+      .map(([ref, count]) => ({
+        ref,
+        label: enemies?.get?.(ref)?.name || ref,
+        count
+      }))
+      .sort((a, b) => b.count - a.count)
     : units;
   return {
     name: def.name || armyId,
@@ -255,8 +240,10 @@ export function projectArmyInfo(armyId, {
       fallbackPlayer: playerName || '玩家亲自统领'
     }),
     units: unitRows,
-    alive: totalAlive,
+    alive,
     capacity: totalCapacity,
+    rosterCapacity,
+    rosterUsed: rosterCapacity > 0 ? Number(companionSquadSystem?.getMemberCount?.()) || 0 : 0,
     stateText: describeArmyRuntime(system, armyId, stance),
     stance,
     stances: ARMY_STRATEGIC_COMMANDS.map(command => ({

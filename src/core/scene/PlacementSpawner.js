@@ -243,6 +243,8 @@ export class PlacementSpawner {
     this.isSpawnPointBlocked = typeof isSpawnPointBlocked === 'function' ? isSpawnPointBlocked : null;
     this.minInstanceSpacing = Number(minInstanceSpacing) > 0 ? Number(minInstanceSpacing) : DEFAULT_INSTANCE_SPACING;
     this.spawnedPlacementIds = new Set();
+    /** 士兵入列许可钩子（军团装配流注入）：admitSoldier({armyId}) → {ok, armyId}；null = 不设门槛 */
+    this.admitSoldier = null;
   }
 
   forgetPlacements(ids = []) {
@@ -326,12 +328,18 @@ export class PlacementSpawner {
       // placement 逐个生成（数量构成单一来源归 armies 定义，placement 不携带数量）。
       if (kind === 'army') {
         const soldierPlacements = this._expandArmyPlacement(placement, registries, recordError, recordOutcome);
-        for (const soldierPlacement of soldierPlacements) {
-          this._spawnPlacementInstance(soldierPlacement, 'soldier', registries, normalized, counts, entities, recordError, recordOutcome);
+        for (let soldierPlacement of soldierPlacements) {
+          soldierPlacement = this._admitSoldier(soldierPlacement, recordOutcome);
+          if (soldierPlacement) {
+            this._spawnPlacementInstance(soldierPlacement, 'soldier', registries, normalized, counts, entities, recordError, recordOutcome);
+          }
         }
         continue;
       }
-      this._spawnPlacementInstance(placement, kind, registries, normalized, counts, entities, recordError, recordOutcome);
+      const admitted = kind === 'soldier' ? this._admitSoldier(placement, recordOutcome) : placement;
+      if (admitted) {
+        this._spawnPlacementInstance(admitted, kind, registries, normalized, counts, entities, recordError, recordOutcome);
+      }
     }
 
     const skipped = outcomes.filter(outcome => (
@@ -387,6 +395,24 @@ export class PlacementSpawner {
       }
     }
     return virtual;
+  }
+
+  /**
+   * 士兵入列许可钩子（可选，由军团装配流注入 admitSoldier({armyId}) → {ok, armyId}）：
+   * 玩家军士兵并入军团名册前按统兵上限把关——满员士兵不生成（outcome 记 legionFull），
+   * 通过者 armyId 改写为军团 id。未注入钩子时原样放行（与旧行为一致）。
+   * @private
+   */
+  _admitSoldier(placement, recordOutcome) {
+    if (typeof this.admitSoldier !== 'function') return placement;
+    const result = this.admitSoldier({ armyId: placement?.armyId || '' });
+    if (result?.ok === false) {
+      recordOutcome(placement, 'skipped', result.code || 'legionFull');
+      return null;
+    }
+    return result?.armyId && result.armyId !== placement.armyId
+      ? { ...placement, armyId: result.armyId }
+      : placement;
   }
 
   /**
@@ -557,7 +583,8 @@ export class PlacementSpawner {
       entity.faction = placement.faction || data.faction || 'ally';
       entity.addComponent?.(new SquadMemberComponent({
         armyId: placement.armyId || data.armyId || 'army.default',
-        formationIndex: placement.formationIndex ?? data.formationIndex
+        formationIndex: placement.formationIndex ?? data.formationIndex,
+        unitClass: data.unitClass
       }));
       // 初始姿态默认 hold（2026-11-29 用户裁定：黄巾信众刚出场默认防守，不主动追击）；
       // 开战沿检测（armies.defaultStance 预设）与军团战略指令随后接管。

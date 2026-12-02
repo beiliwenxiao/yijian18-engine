@@ -96,6 +96,56 @@
       "usable": true
     },
     {
+      "id": "consumable.red_potion",
+      "name": "红瓶·伤药",
+      "description": "张角赠的止血伤药，饮下回复生命 60。",
+      "type": "consumable",
+      "imageId": "s02.consumable.redPotion",
+      "assetId": "s02.consumable.redPotion",
+      "capabilities": [
+        {
+          "id": "consumable"
+        }
+      ],
+      "effect": {
+        "type": "heal",
+        "value": 60
+      },
+      "maxStack": 10,
+      "sprite": {
+        "height": 32,
+        "width": 32
+      },
+      "subType": "medicine",
+      "rarity": 2,
+      "usable": true
+    },
+    {
+      "id": "consumable.blue_potion",
+      "name": "蓝瓶·法力药",
+      "description": "张角赠的法力药，饮下回复法力 40。",
+      "type": "consumable",
+      "imageId": "s02.consumable.bluePotion",
+      "assetId": "s02.consumable.bluePotion",
+      "capabilities": [
+        {
+          "id": "consumable"
+        }
+      ],
+      "effect": {
+        "type": "restore_mana",
+        "value": 40
+      },
+      "maxStack": 10,
+      "sprite": {
+        "height": 32,
+        "width": 32
+      },
+      "subType": "medicine",
+      "rarity": 2,
+      "usable": true
+    },
+    {
       "id": "resource.apple",
       "name": "苹果",
       "description": "从树上摘下的鲜苹果，清脆多汁。",
@@ -1208,6 +1258,99 @@
         "attack": 2
       },
       "subType": "weapon"
+    },
+    {
+      "id": "equipment.s02.taiping_robe",
+      "name": "太平道袍",
+      "description": "大贤良师亲穿的杏黄道袍，袖口绣着太平岁纹。宁神定气，法力自生。",
+      "type": "equipment",
+      "imageId": "inventory.equipment.strategistRobe",
+      "maxStack": 1,
+      "rarity": 2,
+      "sprite": {
+        "height": 48,
+        "width": 48
+      },
+      "stats": {
+        "defense": 2,
+        "maxMp": 25
+      },
+      "subType": "armor"
+    },
+    {
+      "id": "equipment.s02.taiping_crown",
+      "name": "黄天道冠",
+      "description": "黄巾束发法冠，金线箍着朱红冠带。冠下是太平道的法统。",
+      "type": "equipment",
+      "imageId": "s02.equipment.taipingCrown",
+      "assetId": "s02.equipment.taipingCrown",
+      "maxStack": 1,
+      "rarity": 2,
+      "sprite": {
+        "height": 48,
+        "width": 48
+      },
+      "stats": {
+        "defense": 2,
+        "maxMp": 10
+      },
+      "subType": "helmet"
+    },
+    {
+      "id": "equipment.s02.dao_legwraps",
+      "name": "道缚裤",
+      "description": "麻绳三道绑扎的行路裤，翻山越岭磨不破。护住下盘。",
+      "type": "equipment",
+      "imageId": "s02.equipment.daoLegwraps",
+      "assetId": "s02.equipment.daoLegwraps",
+      "maxStack": 1,
+      "rarity": 1,
+      "sprite": {
+        "height": 48,
+        "width": 48
+      },
+      "stats": {
+        "defense": 2,
+        "maxHp": 15
+      },
+      "subType": "pants"
+    },
+    {
+      "id": "equipment.s02.cloud_shoes",
+      "name": "云履",
+      "description": "翘头云纹麻履，踏尘不沾泥。步履轻健。",
+      "type": "equipment",
+      "imageId": "s02.equipment.cloudShoes",
+      "assetId": "s02.equipment.cloudShoes",
+      "maxStack": 1,
+      "rarity": 1,
+      "sprite": {
+        "height": 48,
+        "width": 48
+      },
+      "stats": {
+        "defense": 1,
+        "speed": 3
+      },
+      "subType": "boots"
+    },
+    {
+      "id": "equipment.s02.taiping_pouch",
+      "name": "太平符囊",
+      "description": "腰间悬着的符箓囊，里外都画着治病符。邪祟不近身，真气缓缓回。",
+      "type": "equipment",
+      "imageId": "inventory.equipment.talisman",
+      "maxStack": 1,
+      "rarity": 2,
+      "sprite": {
+        "height": 48,
+        "width": 48
+      },
+      "stats": {
+        "defense": 2,
+        "manaRegen": 1
+      },
+      "subType": "accessory"
     },
     {
       "id": "weapon.s03.han_ring_blade",

@@ -21,11 +21,10 @@
  *   defend → 把整军切到 garrison 姿态（复用姿态机接敌规则）；
  * - 入档：blackboard.armyStates（schema 见 ARMY_STATE_SCHEMA），读档时还原。
  *
- * 与 3A 的分工：随行小队（companion）有独立 HUD/领域系统，本流不接管；
- * companion 的实体农册仍由 SceneCompanionSquadFlow 维护。
+ * 与 SceneCompanionSquadFlow 的分工：玩家军团 = 单一 unit（id = 军团 id companionRule.armyId），
+ * 名册/五档由军团指挥条维护，本流只做场景实体 → armyStates 聚合与大地图战略指令桥接。
  */
 import { FramePhase } from './GameSceneRuntime.js';
-import { COMPANION_ARMY_ID } from '../../systems/CompanionSquadSystem.js';
 
 export class SceneArmyOrderFlow {
   /**
@@ -108,11 +107,12 @@ export class SceneArmyOrderFlow {
     const groups = new Map();
     for (const entity of entities) {
       const member = entity?.getComponent?.('squadMember');
-      if (!member?.armyId || member.armyId === COMPANION_ARMY_ID) continue;
-      let group = groups.get(member.armyId);
+      const armyId = this._resolveArmyId(member?.armyId);
+      if (!armyId) continue;
+      let group = groups.get(armyId);
       if (!group) {
         group = { x: 0, y: 0, samples: 0, alive: [], dead: [], factionId: null, sceneId: null };
-        groups.set(member.armyId, group);
+        groups.set(armyId, group);
       }
       const position = entity.getComponent?.('transform')?.position;
       const x = Number(position?.x);
@@ -295,11 +295,24 @@ export class SceneArmyOrderFlow {
     return this.scene.armyCommandFlow?.system || null;
   }
 
+  /**
+   * 士兵归属军团 id：玩家军模板（armies 定义 owner 缺省或 'player'）归并到军团 id
+   * （与 SceneArmyCommandFlow.syncUnits 的改写同口径；此处先行归并，避免实体改写前
+   * 的一帧在 armyStates 留下模板 id 的幽灵军团）。非玩家军原样返回。
+   */
+  _resolveArmyId(armyId) {
+    const legionId = this.scene.playerArmyId || '';
+    if (!armyId || !legionId || armyId === legionId) return armyId || '';
+    const owner = this.scene.gameLoader?.registries?.armies?.get?.(armyId)?.owner;
+    return owner == null || owner === 'player' ? legionId : armyId;
+  }
+
+  /** 军团实体：squadMember.armyId 命中（一张名册：玩家士兵统一军团 id，无原编制双匹配）。 */
   _armyEntities(armyId) {
     const entities = this.scene.entityStore?.all || [];
     return entities.filter(entity => {
       const member = entity?.getComponent?.('squadMember');
-      if (!member || member.armyId !== armyId) return false;
+      if (!member || this._resolveArmyId(member.armyId) !== armyId) return false;
       return entity.isDead !== true && entity.isDying !== true;
     });
   }

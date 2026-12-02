@@ -161,7 +161,7 @@ const s10StoryMethods = {
     if (ledger?.registerCamp) {
       ledger.registerCamp({
         campId: 'camp.s10.creek', level: 1, stock: null,
-        ownerArmyId: 'army.player.escort', ownerFactionId: 'player'
+        ownerArmyId: this.scene.playerArmyId || 'army.player.escort', ownerFactionId: 'player'
       });
     }
     this.scene?.syncCampContainers?.();

@@ -1490,6 +1490,20 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.opening.gift",
+    "name": "荒村：张角开场赠礼事实（红瓶×10 + 蓝瓶×10 由救援流程苏醒时直发主角背包——附身期间 canonical 事务的 inventory 取 playerEntity=张角，走数据事务会错投附身体，故物品在流程内直发、此事务只记账幂等）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02OpeningGift",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "reward.s02.rationGift",
     "name": "奖励：张角给的行军口粮",
     "transaction": {
@@ -2232,13 +2246,13 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.porridge.served",
-    "name": "荒村：递出符水（2026-12-01 起每次批量 +10；上限 81=首碗教学+80 采集封顶，记录受粥者；每碗扣粮草 1，一次扣 10——战略物资账本，不占格）",
+    "name": "荒村：递出符水（单份发放每次 +1：实际门控=可感化村民数量，999 为防漂移硬顶；每碗扣粮草 1——战略物资账本，不占格）",
     "transaction": {
       "inventory": {
         "entries": [
           {
             "itemId": "resource.food",
-            "quantity": 10
+            "quantity": 1
           }
         ],
         "type": "ledgerRemove"
@@ -2249,14 +2263,14 @@
           "target": "story",
           "value": {
             "$min": [
-              81,
+              999,
               {
                 "$add": [
                   {
                     "$get": "story.s02PorridgeServed",
                     "default": 0
                   },
-                  10
+                  1
                 ]
               }
             ]
@@ -2286,13 +2300,13 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.coins.given",
-    "name": "荒村：递出铜钱剑（2026-12-01 起每次批量 +10；上限 81=首串教学+80 采集封顶；一把剑=七枚铜钱，一次 10 串扣饷银 70——战略物资账本，不占格）",
+    "name": "荒村：递出铜钱剑（单份发放每次 +1：一把剑=七枚铜钱扣饷银 7；实际门控=可感化村民数量，999 为防漂移硬顶——战略物资账本，不占格）",
     "transaction": {
       "inventory": {
         "entries": [
           {
             "itemId": "currency.copper",
-            "quantity": 70
+            "quantity": 7
           }
         ],
         "type": "ledgerRemove"
@@ -2303,14 +2317,14 @@
           "target": "story",
           "value": {
             "$min": [
-              81,
+              999,
               {
                 "$add": [
                   {
                     "$get": "story.s02CoinsGiven",
                     "default": 0
                   },
-                  10
+                  1
                 ]
               }
             ]
@@ -2321,14 +2335,14 @@
           "target": "story",
           "value": {
             "$min": [
-              81,
+              999,
               {
                 "$add": [
                   {
                     "$get": "story.s02CoinsGiven",
                     "default": 0
                   },
-                  10
+                  1
                 ]
               }
             ]
@@ -2340,7 +2354,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.believers",
-    "name": "荒村：新募黄巾信众（配对补募：payload.count 缺省 1、批量发放传 10；上限 80；+初始随军 20=100）",
+    "name": "荒村：新募黄巾信众（单份发放每次 +1：payload.count 缺省 1；上限 999 硬顶，实际门控=可感化村民数量）",
     "transaction": {
       "writes": [
         {
@@ -2348,7 +2362,7 @@
           "target": "story",
           "value": {
             "$min": [
-              80,
+              999,
               {
                 "$add": [
                   {
@@ -2370,7 +2384,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.inspection.started",
-    "name": "荒村：首碗+首串完成，县尉巡查 30 秒倒计时开启（2026-12-01 裁定 300 → 30）",
+    "name": "荒村：首碗+首串完成，县尉巡查 100 秒倒计时开启（2026-12-01 二次裁定 30 → 100）",
     "transaction": {
       "writes": [
         {
@@ -2888,7 +2902,7 @@
         {
           "path": "campOwnerArmyId",
           "target": "story",
-          "value": "army.player.escort"
+          "value": "army.s02.column"
         },
         {
           "path": "campOwnerFactionId",
@@ -3096,7 +3110,7 @@
             "campId": "camp.s10.creek",
             "level": 1,
             "operationId": "story:S10:campHandover",
-            "ownerArmyId": "army.player.escort",
+            "ownerArmyId": "army.s02.column",
             "ownerFactionId": "player",
             "siteId": "site.s10.creekConstruction"
           }

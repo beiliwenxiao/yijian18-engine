@@ -18,12 +18,28 @@
  */
 
 export const PLAYER_CAMP_IDS = Object.freeze(['camp.s02.field', 'camp.s10.creek']);
-export const PLAYER_ARMY_ID = 'army.player.escort';
+/** 一张名册前的玩家军旧键（仅老存档回退识别；现行键 = 军团 id companionRule.armyId）。 */
+export const LEGACY_PLAYER_ARMY_ID = 'army.player.escort';
+
+/**
+ * 解析玩家军团在粮草账本里的键：现行 = 军团 id（S02ArmyRescueFlow._ensurePlayerArmy 以
+ * control='player' 注册）；旧存档迁移后旧条目编制清零，故优先取有兵的受控军团，再退旧键。
+ */
+export function resolvePlayerArmyId(ledger = null) {
+  const armies = ledger?.armies instanceof Map ? [...ledger.armies.values()] : [];
+  const controlled = armies.filter(army => army?.control === 'player' && army?.id != null);
+  const staffed = controlled.filter(army => Number(army.manpower) > 0);
+  const picked = (staffed.length > 0 ? staffed[staffed.length - 1] : null)
+    || controlled.find(army => String(army.id) !== LEGACY_PLAYER_ARMY_ID)
+    || null;
+  if (picked) return String(picked.id);
+  return ledger?.getArmy?.(LEGACY_PLAYER_ARMY_ID) ? LEGACY_PLAYER_ARMY_ID : null;
+}
 
 /** 解析当前可用的玩家粮账来源：营地仓优先，军团粮兜底（只对 food 生效）。 */
 export function resolvePlayerWarSupply(ledger = null) {
   const campId = PLAYER_CAMP_IDS.find(campId => Boolean(ledger?.getCamp?.(campId))) || null;
-  const armyId = ledger?.getArmy?.(PLAYER_ARMY_ID) ? PLAYER_ARMY_ID : null;
+  const armyId = resolvePlayerArmyId(ledger);
   return { campId, armyId };
 }
 

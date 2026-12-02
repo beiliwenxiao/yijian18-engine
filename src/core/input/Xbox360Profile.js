@@ -140,7 +140,7 @@ export const BINDABLE_ACTIONS = [
   { value: 'skill2', label: '蓝药水', group: '快捷' },
   { value: 'b', label: '背包', group: '面板' },
   { value: SETTINGS_ACTION, label: '系统设置', group: '面板' },
-  { value: ARMY_COMMAND_ACTION, label: '亲卫队操作条开关', group: '面板' },
+  { value: ARMY_COMMAND_ACTION, label: '军团指挥条开关', group: '面板' },
   { value: 'escape', label: '取消选中', group: '其它' }
 ];
 
@@ -159,7 +159,7 @@ export const BINDING_DESCRIPTIONS = {
   [PadButton.RT]: '攻击（按住瞄准）',
   [PadButton.BACK]: '背包',
   [PadButton.START]: '系统设置',
-  [PadButton.LS]: '亲卫队操作条开关',
+  [PadButton.LS]: '军团指挥条开关',
   [PadButton.RS]: '取消选中',
   [PadButton.DPAD_UP]: '红药水',
   [PadButton.DPAD_DOWN]: '蓝药水',

@@ -628,6 +628,7 @@
     }
   },
   "companionRule": {
+    "armyId": "army.s02.column",
     "capacityMax": 100,
     "chargeDurationMs": 4000,
     "heroId": "hero.zhangjiao",
@@ -2894,7 +2895,7 @@
           "y": 668
         },
         "level": 2,
-        "ownerArmyId": "army.player.escort",
+        "ownerArmyId": "army.s02.column",
         "ownerFactionId": "player",
         "position": {
           "x": 891,
@@ -2911,7 +2912,7 @@
       {
         "campId": "camp.s10.creek",
         "level": 1,
-        "ownerArmyId": "army.player.escort",
+        "ownerArmyId": "army.s02.column",
         "ownerFactionId": "player",
         "sceneId": "S10",
         "stock": {

@@ -3549,6 +3549,168 @@
       "displayName": "S02 发放长桌（粥盆+空碗+铜钱剑堆+宝箱）"
     },
     {
+      "assetId": "s02.consumable.redPotion",
+      "imageId": "s02.consumable.redPotion",
+      "category": "item",
+      "usage": [
+        "S02",
+        "potion",
+        "consumable",
+        "heal"
+      ],
+      "sourceFile": "assets/images/s02/red-potion.png",
+      "runtime2D": {
+        "path": "assets/images/s02/red-potion.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.consumable.redPotion"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 32,
+        "height": 32
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "S02 红瓶·伤药图标"
+    },
+    {
+      "assetId": "s02.consumable.bluePotion",
+      "imageId": "s02.consumable.bluePotion",
+      "category": "item",
+      "usage": [
+        "S02",
+        "potion",
+        "consumable",
+        "mana"
+      ],
+      "sourceFile": "assets/images/s02/blue-potion.png",
+      "runtime2D": {
+        "path": "assets/images/s02/blue-potion.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.consumable.bluePotion"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 32,
+        "height": 32
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "S02 蓝瓶·法力药图标"
+    },
+    {
+      "assetId": "s02.equipment.taipingCrown",
+      "imageId": "s02.equipment.taipingCrown",
+      "category": "inventory-icon",
+      "usage": [
+        "inventory",
+        "equipment",
+        "helmet"
+      ],
+      "sourceFile": "assets/images/items/equipment-taiping-crown.png",
+      "runtime2D": {
+        "path": "assets/images/items/equipment-taiping-crown.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.equipment.taipingCrown"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "黄天道冠图标（大贤良师）"
+    },
+    {
+      "assetId": "s02.equipment.daoLegwraps",
+      "imageId": "s02.equipment.daoLegwraps",
+      "category": "inventory-icon",
+      "usage": [
+        "inventory",
+        "equipment",
+        "pants"
+      ],
+      "sourceFile": "assets/images/items/equipment-dao-legwraps.png",
+      "runtime2D": {
+        "path": "assets/images/items/equipment-dao-legwraps.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.equipment.daoLegwraps"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "道缚裤图标（大贤良师）"
+    },
+    {
+      "assetId": "s02.equipment.cloudShoes",
+      "imageId": "s02.equipment.cloudShoes",
+      "category": "inventory-icon",
+      "usage": [
+        "inventory",
+        "equipment",
+        "boots"
+      ],
+      "sourceFile": "assets/images/items/equipment-cloud-shoes.png",
+      "runtime2D": {
+        "path": "assets/images/items/equipment-cloud-shoes.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.equipment.cloudShoes"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "云履图标（大贤良师）"
+    },
+    {
       "assetId": "s03.environment.yingchuanBattlefieldGround",
       "imageId": "s03.environment.yingchuanBattlefieldGround",
       "category": "environment-background",

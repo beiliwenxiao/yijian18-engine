@@ -47,7 +47,7 @@ const DEFAULT_COMPONENTS = {
       // 亲卫队列表面板：合并面板（命令条/状态行/成员网格），内部观感在面板编辑器「亲卫队面板」编辑；
       // 运行时位置与宽高优先用此处矩形（无条目时跟随背包左侧）；宽高可自由拖拽，
       // 面板内部部件按面板编辑器设计坐标等比映射到实际大小。
-      { id: 'companionListPanel', label: '亲卫队列表', x: 82, y: 148, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
+      { id: 'companionListPanel', label: '军团指挥条', x: 82, y: 148, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
       // 底部控制栏拆分为独立小控件（2药水/5技能；血球/蓝球已下线，血量蓝量由左上角玩家 HUD 面板承载）
       { id: 'pc-potion1', label: '红瓶', x: 482, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       { id: 'pc-potion2', label: '蓝瓶', x: 528, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
@@ -69,7 +69,7 @@ const DEFAULT_COMPONENTS = {
       // 统一背包入口 + 军队 + 军团 + 系统设置
       { id: 'pc-bag', label: '背包', x: 890, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'B' },
       // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
-      { id: 'pc-army', label: '亲卫队', x: 946, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'F' },
+      { id: 'pc-army', label: '指挥', x: 946, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'F' },
       // 军团：开关军团列表面板（默认 G，属性栏可改键），排在系统设置前面
       { id: 'pc-legion', label: '军团', x: 1058, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'G' },
       { id: 'pc-settings', label: '系统设置', x: 1114, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Esc' },
@@ -96,7 +96,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'backpackPanel', label: '背包', x: 100, y: 150, width: 1152, height: 475, anchor: 'topleft', kind: 'panel' },
       // 亲卫队列表面板（Android）：内部观感在面板编辑器「亲卫队面板」编辑，运行时位置/宽高优先用此处矩形；
       // 宽高可自由拖拽，内部部件等比映射到实际大小
-      { id: 'companionListPanel', label: '亲卫队列表', x: 35, y: 30, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
+      { id: 'companionListPanel', label: '军团指挥条', x: 35, y: 30, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
       { id: 'joystick', label: '摇杆区', x: 0, y: 270, width: 384, height: 330, anchor: 'topleft', kind: 'zone' },
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
       { id: 'act-attack', label: '攻击', x: 1126, y: 510, width: 78, height: 78, anchor: 'topleft', kind: 'button' },
@@ -114,7 +114,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'hb-hp', label: '红瓶', x: 440, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-mp', label: '蓝瓶', x: 510, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
-      { id: 'hb-army', label: '亲卫队', x: 580, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-army', label: '指挥', x: 580, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-settings', label: '系统设置', x: 650, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-bag', label: '背包', x: 720, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-skill6', label: '回血', x: 790, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },

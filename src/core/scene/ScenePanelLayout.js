@@ -177,12 +177,14 @@ export class ScenePanelLayout {
     // 统一背包面板：属性、装备槽和物品栏均由同一外框承载。
     // 内部操作继续复用原有 PlayerInfoPanel / InventoryPanel 的事件流。
     const invOpts = scene.uiStrategy.getInventoryOptions ? scene.uiStrategy.getInventoryOptions() : null;
-    // 亲卫名册：亲卫 unitIds → 实体仓库（独立 CompanionListPanel 的数据源）
+    // 将领层：scene.getLegionGenerals()（本期张角一人，结构按将领列表预留）——
+    // 独立 CompanionListPanel 的数据源（选中 → 背包左区显示该将领装备/属性）
     const getCompanionEntities = () => {
-      const store = scene.entityStore;
-      const unitIds = scene.companionSquadSystem?.unitIds || [];
-      if (!store || unitIds.length === 0) return [];
-      return unitIds.map(id => store.getById?.(id)).filter(Boolean);
+      try {
+        return (scene.getLegionGenerals?.() || []).filter(Boolean);
+      } catch (error) {
+        return [];
+      }
     };
     // 物品 tooltip 悬停延迟（秒）：默认 0.5s 手感偏钝，收紧到 0.2s（0 = 即时显示）
     const backpackInventoryOptions = {
@@ -228,11 +230,10 @@ export class ScenePanelLayout {
       scene.uiStrategy.layoutBackpackPanel(scene.backpackPanel, scene.logicalWidth, scene.logicalHeight);
     }
 
-    // 亲卫队面板（合并原「亲卫队操作 HUD」与「亲卫列表」）：命令条/状态行/容量成员网格。
-    // 与背包面板完全独立：开关不联动（背包按钮不再打开/关闭亲卫列表），仅数据交互——
-    // 选中状态唯一事实源在 backpackPanel.selectedCompanionEntity；可见性由
-    // SceneCompanionSquadFlow 统一驱动（有亲卫时显示 / 亲卫队按钮手动开关），
-    // 定位由 _layoutCompanionListPanel 统一驱动。
+    // 军团指挥条面板：五档命令条/状态行（兵力 xx/yy 可统兵）/将领层。
+    // 与背包面板完全独立：开关不联动，仅数据交互——选中状态唯一事实源在
+    // backpackPanel.selectedCompanionEntity；可见性由 SceneCompanionSquadFlow 统一驱动
+    // （有军团时显示 / 指挥条按钮手动开关），定位由 _layoutCompanionListPanel 统一驱动。
     scene.companionListPanel = new CompanionListPanel({
       x: Math.max(4, scene.backpackPanel.x - 132),
       y: scene.backpackPanel.y,
@@ -242,12 +243,13 @@ export class ScenePanelLayout {
       getCompanionEntities,
       getPlayer: () => scene.playerEntity,
       system: scene.companionSquadSystem,
-      // 亲卫总数/上限（统计行「亲卫 x/y」）：CompanionSquadSystem 唯一口径
+      // 兵力口径：alive = 军团存活，capacity = 统兵上限（yy = 100 × 统兵上限）
       getCompanionStats: () => {
         const system = scene.companionSquadSystem;
         return {
-          count: system?.getMemberCount?.() ?? getCompanionEntities().length,
-          capacity: system?.getCapacity?.() ?? null
+          count: system?.getMemberCount?.() ?? 0,
+          capacity: system?.getCapacity?.() ?? null,
+          alive: scene.armyCommandFlow?.countAliveLegion?.() ?? null
         };
       },
       getSelected: () => scene.backpackPanel?.selectedCompanionEntity ?? null,
@@ -376,19 +378,19 @@ export class ScenePanelLayout {
         icon: 'backpack', label: '背包', hintAction: 'bag',
         onClick: () => { if (scene.backpackPanel) scene.backpackPanel.toggle(); }
       });
-      // 亲卫队：开关亲卫队操作条（编组/姿态命令 HUD）——排在系统设置按钮前面
+      // 指挥：开关军团指挥条（五档全员一档 + 兵力 + 将领层）——排在系统设置按钮前面
       // 入口门控由场景 canOpenArmyCommand 统一提供（现口径：面板始终可打开，无队员展示空态）；
       // 场景未提供该方法时退回据点判定（B1 契约）。
       scene.armyButton = new IconButton({
         x: 1002, y: 640, width: 50, height: 50,
-        icon: 'army', label: '亲卫队', hintAction: 'army',
+        icon: 'army', label: '指挥', hintAction: 'army',
         onClick: () => {
           const allowed = scene.canOpenArmyCommand ? scene.canOpenArmyCommand() : sceneHasPlayerStronghold(scene);
           if (allowed) scene.toggleArmyCommandHud?.();
         }
       });
-      // 军团：开关军团列表面板（军团一览 → 点行打开军团详情；2026-11-27 军团信息收敛入口）
-      // 场景未装配军团列表（无 armies 编制的场景）时 no-op。
+      // 军团：开关军团面板（将领区 / 兵种名册 / 战略指令 / 征兵；2026-11-27 军团信息收敛入口）
+      // 场景未装配军团面板（无 armies 编制的场景）时 no-op。
       scene.legionButton = new IconButton({
         x: 1058, y: 640, width: 50, height: 50,
         icon: 'army', label: '军团', hintAction: 'legion',

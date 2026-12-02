@@ -974,6 +974,11 @@ export class SceneGameplaySystemAssembler {
       companionFlow.attach();
       scene.companionSquadSystem = companionSystem;
       scene.companionSquadFlow = companionFlow;
+      // 军团 id（companionRule.armyId）：玩家士兵 armyId / 粮草账本 / 大地图军团的唯一键
+      scene.playerArmyId = companionSystem.getArmyId();
+      if (!scene.playerArmyId) {
+        console.warn('[SceneGameplaySystemAssembler] companionRule.armyId 未配置：军团名册无法建立');
+      }
       // 亲卫队面板补挂：UI 面板组装（composeHud）先于本装配流时，attachHud 的可选调用
       // 会静默跳过（此时 scene.companionSquadFlow 尚未赋值）——面板已存在则在此补上，
       // 恢复可见性驱动/滚轮/定位同步（正常时序下面板创建晚于此，仍由 composeHud 挂）。
@@ -2638,8 +2643,9 @@ export class SceneGameplaySystemAssembler {
     if (!entity) return null;
     entity.faction = blueprint.faction || 'ally';
     entity.addComponent?.(new SquadMemberComponent({
-      armyId: blueprint.squadMember?.armyId || 'companion',
-      formationIndex: blueprint.squadMember?.formationIndex ?? 0
+      armyId: blueprint.squadMember?.armyId || scene.playerArmyId || 'army.default',
+      formationIndex: blueprint.squadMember?.formationIndex ?? 0,
+      unitClass: blueprint.squadMember?.unitClass || ''
     }));
     entity.addComponent?.(new CommandStateComponent({ stance: 'assault' }));
     if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(entity);

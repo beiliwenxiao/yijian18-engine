@@ -235,6 +235,8 @@ export const COMPANION_SQUAD_SCHEMA = {
   fields: {
     unitIds: { type: FieldType.ARRAY, required: true, itemType: FieldType.STRING },
     stance: { type: FieldType.STRING, enum: ARMY_STANCE_KEYS },
+    // 玩家是否显式切过档（缺省/旧档 false：遗留的 escort 读档按默认防守恢复）
+    stanceChosen: { type: FieldType.BOOLEAN },
     morale: { type: FieldType.NUMBER, min: 0, max: 100 },
     moraleLedger: { type: FieldType.OBJECT },
     armyPool: { type: FieldType.OBJECT },

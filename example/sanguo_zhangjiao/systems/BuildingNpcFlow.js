@@ -39,9 +39,11 @@ const CAMP_BY_SCENE = Object.freeze({
   S10: 'camp.s10.creek'
 });
 
-/** 玩家亲卫军团 id（S02-army-guard placement 展开后的 armyId）。 */
+/** 一张名册前的玩家军旧键（S02-army-guard placement 展开后的 armyId / 随行小队键）：
+ *  仅老存档回退识别；现行玩家士兵一律军团 id（companionRule.armyId）。 */
+const LEGACY_PLAYER_ARMY_IDS = new Set(['army.player.escort', 'companion']);
+/** 粮草账本里的玩家军旧键（旧存档；现行键 = 军团 id）。 */
 const PLAYER_ARMY_ID = 'army.player.escort';
-const COMPANION_ARMY_ID = 'companion';
 
 const toInt = (value, fallback = 0) => {
   const parsed = Number(value);
@@ -299,18 +301,19 @@ export class BuildingNpcFlow {
   }
 
   _isPlayerGuard(entity) {
+    // 一张名册：玩家士兵 armyId = 军团 id（companionRule.armyId）；旧键仅老存档回退识别
+    const legionId = this.scene.playerArmyId || this.scene.companionSquadSystem?.getArmyId?.() || '';
+    const isPlayerArmyId = armyId => Boolean(armyId)
+      && (armyId === legionId || LEGACY_PLAYER_ARMY_IDS.has(armyId));
     const member = entity.getComponent?.('squadMember');
     const memberArmyId = member?.armyId ? String(member.armyId) : '';
-    if (memberArmyId === COMPANION_ARMY_ID || memberArmyId === PLAYER_ARMY_ID) return true;
+    if (isPlayerArmyId(memberArmyId)) return true;
     // 归属判定：军团命令系统登记过的单位以登记 armyId 为准
     const registered = this.scene.armyCommandFlow?.system?.units?.get?.(entity.id);
-    if (registered) {
-      const registeredArmyId = registered.armyId ? String(registered.armyId) : '';
-      if (registeredArmyId === COMPANION_ARMY_ID || registeredArmyId === PLAYER_ARMY_ID) return true;
-    }
+    if (registered && isPlayerArmyId(registered.armyId ? String(registered.armyId) : '')) return true;
     // 老存档回退：无标记的守兵按阵营 + 玩家军团归属并入
     if (entity.faction !== 'ally' && entity.faction !== 'player') return false;
-    return entity.ownerArmyId === PLAYER_ARMY_ID || entity.armyId === PLAYER_ARMY_ID;
+    return LEGACY_PLAYER_ARMY_IDS.has(entity.ownerArmyId) || LEGACY_PLAYER_ARMY_IDS.has(entity.armyId);
   }
 
   _spawnAnchor() {
@@ -350,8 +353,9 @@ export class BuildingNpcFlow {
         blueprint: {
           definitionId: 'enemy.s02_militia',
           faction: 'ally',
-          name: '亲卫',
-          squadMember: { armyId: 'companion', squadId: 'companion', formationIndex: index }
+          name: '黄巾兵',
+          // 一张名册：入列即军团成员（armyId = companionRule.armyId）
+          squadMember: { armyId: this.scene.playerArmyId || 'army.player.escort', formationIndex: index }
         },
         position: { x: anchor.x + ((index % 5) - 2) * 22, y: anchor.y + Math.floor(index / 5) * 22 }
       });
@@ -379,7 +383,12 @@ export class BuildingNpcFlow {
     const sceneId = this.scene.currentSceneId || role.sceneId;
     const campId = this._campIdFor(sceneId);
     const camp = ledger?.getCamp?.(campId) || null;
-    const armyId = camp?.ownerArmyId || 'army.player.escort';
+    // 玩家军团 = 粮草账本军团 id（companionRule.armyId）；营地仍指旧键（老存档）或未配置时回退
+    const legionId = this.scene.playerArmyId || '';
+    const campOwnerId = camp?.ownerArmyId || '';
+    const armyId = campOwnerId === PLAYER_ARMY_ID && legionId
+      ? legionId
+      : (campOwnerId || legionId || PLAYER_ARMY_ID);
     const army = ledger?.getArmy?.(armyId) || null;
     const ranks = this._ranks();
     const currentRank = story?.playerRank?.rankId

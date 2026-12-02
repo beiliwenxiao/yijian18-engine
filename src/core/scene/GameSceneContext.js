@@ -60,7 +60,7 @@ const GROUP_DEFAULTS = Object.freeze({
     cityStateSummary: null,
     warSupply: null,
     statusBadges: null,
-    armyDetail: null
+    legionPanel: null
   }),
   world: Object.freeze({
     terrain: null,

@@ -160,6 +160,11 @@ export class TriggerSystem {
     this._coordinationGeneration = 0;
     this._operationSequence = 0;
     this._eventSequence = 0;
+    // 快照诊断告警去重：同一存档在同一定义下重复校验（validateSerialized + deserialize、
+    // 存档栏位预览等）只告警一次，避免读档流程刷屏。
+    this._definitionMismatchWarnKey = '';
+    this._changedTriggersWarnKey = '';
+    this._removedTriggersWarnKey = '';
   }
 
   init(ctx = {}) {
@@ -484,6 +489,8 @@ export class TriggerSystem {
 
   getById(id) { return this._triggersById.get(id) || null; }
   getExecution(id) { return this.ledger.get(id); }
+  /** 触发请求序号（每次触发请求 +1）：存档静止窗口据此判断窗口内是否有新触发到达。 */
+  getOperationSequence() { return this._operationSequence; }
   hasFiredOnce(id) { return this._firedOnce.has(id); }
 
   clearFiredOnce(id) {
@@ -1284,10 +1291,16 @@ export class TriggerSystem {
         message: 'Trigger 执行定义与存档不兼容'
       });
     } else if (data.definitionDigest !== this.getDefinitionDigest()) {
-      console.warn('[TriggerSystem] Trigger 定义摘要与存档不一致；已执行 Trigger 的定义变化仍会在逐记录 fingerprint 校验中拒绝', {
-        savedDigest: data.definitionDigest,
-        currentDigest: this.getDefinitionDigest()
-      });
+      // 旧存档 + 内容更新后的预期诊断：仅提示定义整体有漂移，不阻断读档；
+      // 同一 (存档摘要, 当前摘要) 组合只告警一次。
+      const warnKey = `${data.definitionDigest}|${this.getDefinitionDigest()}`;
+      if (this._definitionMismatchWarnKey !== warnKey) {
+        this._definitionMismatchWarnKey = warnKey;
+        console.warn('[TriggerSystem] Trigger 定义摘要与存档不一致（旧存档 + 内容更新后的预期诊断，不阻断读档）；变化的 Trigger 执行痕迹将按新定义重置', {
+          savedDigest: data.definitionDigest,
+          currentDigest: this.getDefinitionDigest()
+        });
+      }
     }
     if (!Array.isArray(data.firedOnce) || !data.cooldowns || typeof data.cooldowns !== 'object' || !Array.isArray(data.timers)) {
       errors.push({ code: 'invalidTriggerSnapshot', path: 'triggers', message: 'once/cooldown/timer snapshot 非法' });
@@ -1353,7 +1366,13 @@ export class TriggerSystem {
     // removedTriggerIds 过滤丢弃（见上方）。
     const changedTriggerIds = this._collectChangedTriggerIds(data);
     if (changedTriggerIds.size > 0) {
-      console.warn('[TriggerSystem] 以下 Trigger 的定义在存档后发生变化，其执行痕迹将按新定义重置：', [...changedTriggerIds]);
+      // 同一组合（当前定义摘要 + 变化 Trigger 集）只告警一次；ID 平铺输出便于直接定位。
+      const warnKey = `${this.getDefinitionDigest()}|${[...changedTriggerIds].sort().join(',')}`;
+      if (this._changedTriggersWarnKey !== warnKey) {
+        this._changedTriggersWarnKey = warnKey;
+        console.warn('[TriggerSystem] 以下 Trigger 的定义在存档后发生变化，其执行痕迹（含 once）将按新定义重置、可能重新执行：',
+          [...changedTriggerIds].join(', '));
+      }
     }
     for (const record of data.ledger?.records || []) {
       if (removedTriggerIds.has(record?.triggerId)) continue; // 已删除 Trigger：由 deserialize 丢弃
@@ -1385,7 +1404,12 @@ export class TriggerSystem {
     const removedTriggerIds = validation.removedTriggerIds || new Set();
     const dropTriggerIds = new Set([...changedTriggerIds, ...removedTriggerIds]);
     if (removedTriggerIds.size > 0) {
-      console.warn('[TriggerSystem] 以下 Trigger 已在当前定义中删除，其存档执行痕迹将被丢弃：', [...removedTriggerIds]);
+      const warnKey = `${this.getDefinitionDigest()}|${[...removedTriggerIds].sort().join(',')}`;
+      if (this._removedTriggersWarnKey !== warnKey) {
+        this._removedTriggersWarnKey = warnKey;
+        console.warn('[TriggerSystem] 以下 Trigger 已在当前定义中删除，其存档执行痕迹将被丢弃：',
+          [...removedTriggerIds].join(', '));
+      }
     }
     const now = this.monotonicClock.now();
     // 定义发生变化的 Trigger：执行痕迹（ledger/firedOnce/cooldown/timer）按新定义重置；

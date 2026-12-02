@@ -17,7 +17,7 @@ import { registerSceneTriggerActions } from '../../../src/core/scene/SceneTrigge
 import { SCENARIO_COMMANDS } from '../../../src/systems/ScenarioCommandService.js';
 import { SANGUO_ZHANGJIAO_CONTENT_POLICY } from '../config/SanguoZhangjiaoContentPolicy.js';
 import { S05_ZHANG_MANCHENG_RESCUE_ID } from './S05SceneFlow.js';
-import { PLAYER_ARMY_ID, previewWarMaterials, spendWarMaterials } from './WarSupplyLedger.js';
+import { resolvePlayerArmyId, previewWarMaterials, spendWarMaterials } from './WarSupplyLedger.js';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
@@ -622,11 +622,13 @@ function registerGameLoaderActions(triggerSystem) {
     const plannedManpower = Math.max(0, Math.floor(Number(params.manpower) || 0));
     let manpower = null;
     if (plannedManpower > 0) {
-      const army = ledger.getArmy?.(PLAYER_ARMY_ID) || null;
+      // 玩家军团（粮草账本键 = 军团 id，旧存档回退旧键）
+      const playerArmyId = resolvePlayerArmyId(ledger);
+      const army = playerArmyId ? ledger.getArmy?.(playerArmyId) || null : null;
       const before = Math.max(0, Math.floor(Number(army?.manpower) || 0));
       if (before > 0) {
         const lost = Math.min(before, plannedManpower);
-        ledger.registerArmy({ id: PLAYER_ARMY_ID, manpower: before - lost });
+        ledger.registerArmy({ id: playerArmyId, manpower: before - lost });
         manpower = { before, lost, after: before - lost };
       }
     }

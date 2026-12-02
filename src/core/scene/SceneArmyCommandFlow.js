@@ -11,12 +11,14 @@
  ************************************************************/
 
 /**
- * SceneArmyCommandFlow - 武装单位行为内核装配流（军团体系 v2 两层级）
+ * SceneArmyCommandFlow - 武装单位行为内核装配流（军团体系：一张名册）
  *
- * 职责（2026-11-17 收敛：旧 M5 编组玩家入口退役，以新随行小队五档为准）：
+ * 职责：
  * - 装配 ArmyCommandSystem 行为内核（阵型偏移/姿态机/搬运/建造/命令倒计时）
- * - 扫描 entityStore 中带 SquadMemberComponent 的实体并注册（玩家军）
- * - 玩家指挥入口 = 随行小队五档（CompanionListPanel 合并面板，SceneCompanionSquadFlow）；
+ * - 扫描 entityStore 中带 SquadMemberComponent 的实体并注册（玩家军）；玩家军模板
+ *   （armies 定义 owner 缺省或 'player'）士兵的 armyId 统一改写为军团 id
+ * - 士兵入列许可（admitSoldier）：放置生成阶段按统兵上限把关，满员不生成
+ * - 玩家指挥入口 = 军团指挥条五档（CompanionListPanel，SceneCompanionSquadFlow）；
  *   旧编组选择槽循环（Tab/手柄 LB/框选/点选/编组 HUD）已退役
  * - 建造作业由任务/触发器经 ArmyCommandSystem.startConstruction() 驱动，
  *   完成后经 onConstructionComplete 生成工程物实体（渲染层自绘外观）
@@ -35,6 +37,11 @@ export class SceneArmyCommandFlow {
     this._defaultStanceApplied = new Set();
     this._prevInCombat = false;
     this._attached = false;
+    /** 本帧已入列未同步的士兵数（生成阶段 admitSoldier 计数，syncUnits 归零） */
+    this._pendingAdmits = 0;
+    /** 满员提示去重（每批生成提示一次，syncUnits 归零） */
+    this._legionFullTipPending = false;
+    this._admitBound = null;
   }
 
   /** 系统就绪后调用一次：帧更新钩子，并接管 MovementSystem 右键。 */
@@ -47,6 +54,8 @@ export class SceneArmyCommandFlow {
     this.system.setCommanderProvider?.(() => scene.playerEntity || null);
     // 随行小队档位提供器：剧情行军抵达后 companion 单位按小队当前档位恢复（默认防守）
     this.system.setCompanionStanceProvider?.(() => scene.companionSquadSystem?.getStance?.() || 'hold');
+    this._syncLegionId();
+    this._wireAdmission();
     // 旧编组 HUD 已退役：可见性门控恒放行（内核行为不再依赖 HUD 状态）
     this.system.setHudVisibleProvider?.(() => true);
     this._enableBuildingCollision(scene);
@@ -93,6 +102,8 @@ export class SceneArmyCommandFlow {
     this.system.setEnemies(this.scene.enemyEntities || []);
     this._handleCombatEdge();
     this.system.update(deltaTime);
+    this._syncLegionId();
+    this._wireAdmission();
     this.syncUnits();
   }
 
@@ -165,34 +176,110 @@ export class SceneArmyCommandFlow {
     ctx.restore();
   }
 
-  /** 扫描实体仓库，把带 SquadMemberComponent 的未注册实体登记进编组（幂等，可外部提前调用）。 */
+  /**
+   * 扫描实体仓库，把带 SquadMemberComponent 的未注册实体登记进军团（幂等，可外部提前调用）。
+   * 一张名册：玩家军模板（armies 定义 owner 缺省或 'player'）生成的士兵 armyId 统一改写为
+   * 军团 id——名册、五档指挥、大地图军团都以军团 id 为唯一键，不存在独立的随行小队编制。
+   */
   syncUnits() {
     const entities = this.scene.entityStore?.all || [];
     const armies = this.scene.gameLoader?.registries?.armies;
-    // 亲卫队优先填充：随行小队剩余容量按「现有成员 + 本帧已重定向数」收敛
-    // （同帧批量入场如 80 人招募，超过容量的部分留在军团编制）
-    const companion = this.scene.companionSquadSystem || null;
-    const companionCap = Number(companion?.getCapacity?.()) || 0;
-    let companionUsed = Number(companion?.getMemberCount?.()) || 0;
+    const legionId = this._legionId();
+    this._pendingAdmits = 0;
+    this._legionFullTipPending = false;
     for (const entity of entities) {
       const member = entity?.getComponent?.('squadMember');
       if (!member) continue;
-      if (companion && companionCap > 0 && companionUsed < companionCap
-        && member.armyId !== 'companion' && entity.squadStationary !== true) {
-        // 玩家军（owner 缺省或 'player'）的新实体先补亲卫队：张角信众队进场全部入随行
-        const armyOwner = armies?.get?.(member.armyId)?.owner;
-        if (armyOwner == null || armyOwner === 'player') {
-          member.armyId = 'companion';
-          member.formationIndex = companionUsed;
-          companionUsed += 1;
-        }
+      if (legionId && member.armyId !== legionId && this._isPlayerArmy(armies, member.armyId)) {
+        member.armyId = legionId;
       }
       // 归属过滤：owner 缺省＝玩家军；显式声明非 player 的编制（如张角亲军）不进入玩家指挥
       const owner = armies?.get?.(member.armyId)?.owner;
       if (typeof owner === 'string' && owner !== 'player') continue;
       this.system.registerUnit(entity, member);
+      // 登记早于 armyId 改写的单位跟随改写（如剧情定向补注册先于本扫描）
+      const registered = this.system.units.get(entity.id);
+      if (registered && registered.armyId !== member.armyId) registered.armyId = member.armyId;
     }
     this._applyArmyDefaultStances();
+  }
+
+  /** 军团 id（companionRule.armyId；场景 playerArmyId 优先，其次名册系统自带）。 */
+  _legionId() {
+    return this.scene.playerArmyId || this.scene.companionSquadSystem?.getArmyId?.() || '';
+  }
+
+  /** 把军团 id 注入行为内核（名册档位恢复/守卫按它判定；装配时序不定故逐帧对账）。 */
+  _syncLegionId() {
+    const legionId = this._legionId();
+    if (legionId && legionId !== this.system.getPlayerArmyId?.()) this.system.setPlayerArmyId?.(legionId);
+  }
+
+  /** 是否玩家军模板：军团 id 本身，或 armies 定义 owner 缺省 / 'player'。 */
+  _isPlayerArmy(armies, armyId) {
+    if (!armyId) return false;
+    if (armyId === this._legionId()) return true;
+    const owner = armies?.get?.(armyId)?.owner;
+    return owner == null || owner === 'player';
+  }
+
+  /** 把入列许可钩子接到放置生成器（生成阶段按统兵上限把关；运行时晚于本流装配时逐帧补接）。 */
+  _wireAdmission() {
+    const spawner = this.scene.context?.services?.placements?.spawner;
+    if (!spawner || spawner.admitSoldier === this._admitBound) return;
+    this._admitBound = request => this.admitSoldier(request);
+    spawner.admitSoldier = this._admitBound;
+  }
+
+  /**
+   * 军团入列余量（纯读）：已用 = max(名册人数, 军团存活实体数)——名册含倒地待补位成员
+   * （仍占位），实体数覆盖「本帧刚入列、名册尚未同步」的窗口；再加本批已许可数。
+   * 名册系统缺席或上限为 0（如统率来源未就绪）时不设门槛。
+   */
+  getLegionAdmission() {
+    const legionId = this._legionId();
+    const squad = this.scene.companionSquadSystem;
+    const capacity = Math.max(0, Number(squad?.getCapacity?.()) || 0);
+    if (!legionId || capacity <= 0) return { ok: true, gated: false, capacity, used: 0 };
+    const used = Math.max(Number(squad?.getMemberCount?.()) || 0, this.countAliveLegion())
+      + (this._pendingAdmits || 0);
+    return { ok: used < capacity, gated: true, capacity, used };
+  }
+
+  /** 军团存活成员数（阵亡不计；armyId = 军团 id）。 */
+  countAliveLegion() {
+    const legionId = this._legionId();
+    if (!legionId) return 0;
+    let count = 0;
+    for (const entity of this.scene.entityStore?.all || []) {
+      if (entity?.isDead === true) continue;
+      if (entity?.getComponent?.('squadMember')?.armyId === legionId) count += 1;
+    }
+    return count;
+  }
+
+  /**
+   * 士兵入列许可（PlacementSpawner 生成阶段逐兵调用）：玩家军模板的士兵并入军团名册前
+   * 校验统兵上限——满员不生成（不存在留营、不允许超上限），每批提示一次；
+   * 通过者 armyId 改写为军团 id。非玩家军原样放行。
+   * @returns {{ok:boolean, code?:string, armyId?:string}}
+   */
+  admitSoldier({ armyId = '' } = {}) {
+    const armies = this.scene.gameLoader?.registries?.armies;
+    if (!this._isPlayerArmy(armies, armyId)) return { ok: true, armyId };
+    const admission = this.getLegionAdmission();
+    if (admission.ok !== true) {
+      if (!this._legionFullTipPending) {
+        this._legionFullTipPending = true;
+        this.scene._showScreenTip?.(
+          `军团已满员（可统兵 ${admission.capacity} 人），超出的士兵未入列。`,
+          { title: '军团' }
+        );
+      }
+      return { ok: false, code: 'legionFull' };
+    }
+    this._pendingAdmits = (this._pendingAdmits || 0) + 1;
+    return { ok: true, armyId: this._legionId() };
   }
 
   /**

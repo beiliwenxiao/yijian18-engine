@@ -110,7 +110,7 @@
     },
     {
       "id": "companionListPanel",
-      "label": "亲卫列表",
+      "label": "指挥条",
       "kind": "panel",
       "anchor": "topleft",
       "x": 25,

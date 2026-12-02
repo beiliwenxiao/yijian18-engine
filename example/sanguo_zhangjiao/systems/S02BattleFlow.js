@@ -94,12 +94,16 @@ export class S02BattleFlow {
     return (Number(stats?.hp) || 1) > 0;
   }
 
-  /** ⑨ 起事开战：激活县尉 100 兵与张角 20 黄巾（整组一次性入场，无补员）。 */
+  /**
+   * ⑨ 起事开战：激活县尉 100 兵与县尉（整组一次性入场，无补员）。
+   * 张角信众（S02-army-column）是姿态机驱动的军团单位，**不激活敌对 AI**：AI 徘徊/索敌
+   * 与 hold 拉回双驱动会让信众在驻点附近不停游走，且战后 AI 不会自行注销（信众防守=
+   * 原地驻守，2026-12-01 用户裁定）；接战由开战沿预设（小队当前档位）接管。
+   */
   startRevolt() {
     if (this._story().s02RevoltConfirmed === true) return { ok: true, idempotent: true };
     this._activateGroup('S02-revolt-county');
     this._activateGroup('S02-revolt-leader');
-    this._activateGroup('S02-army-column');
     this._tip('县尉的一百官兵压了上来。你操控张角，带二十名黄巾死战——这一战没有退路。', '⑨ 起事');
     return { ok: true };
   }

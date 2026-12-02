@@ -290,15 +290,22 @@ export class SaveGameService {
     return this._saveSlotAsync(this.slotId(index), { gameId: this.gameId, kind: 'manual', slot: Number(index), ...meta });
   }
 
-  async saveAutoAsync(meta = {}) {
-    const slot = await this._selectAutoSlotForSave(meta);
-    const result = await this._saveSlotAsync(slot.id, {
+  /** 预选自动存档槽：要读全量存档列表（IndexedDB getAll，存档多/大时可达秒级），供 saveAutoAsync 的 slot 选项复用。 */
+  prepareAutoSaveSlot(meta = {}) {
+    return this._selectAutoSlotForSave(meta);
+  }
+
+  async saveAutoAsync(meta = {}, { slot = null } = {}) {
+    // 选槽是慢 IO：调用方可先经 prepareAutoSaveSlot 选好槽传入，把这段等待挪到
+    // 快照静止判定之前，避免「判定静止 → 捕获」之间隔着宏任务。
+    const target = slot || await this._selectAutoSlotForSave(meta);
+    const result = await this._saveSlotAsync(target.id, {
       gameId: this.gameId,
       kind: 'auto',
-      autoSlot: slot.index,
+      autoSlot: target.index,
       ...meta
     });
-    return { ...result, autoSlotId: slot.id, autoSlotIndex: slot.index };
+    return { ...result, autoSlotId: target.id, autoSlotIndex: target.index };
   }
 
   async _saveSlotAsync(slot, meta) {

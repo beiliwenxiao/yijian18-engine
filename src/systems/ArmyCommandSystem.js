@@ -30,7 +30,6 @@
  */
 import { SquadMemberComponent } from '../ecs/components/SquadMemberComponent.js';
 import { CommandStateComponent, ARMY_STANCES } from '../ecs/components/CommandStateComponent.js';
-import { COMPANION_ARMY_ID } from './CompanionSquadSystem.js';
 
 /** 选择槽位（2026-11-25 摊平裁定：分队层作废，选择只有「武将 ⇄ 全军」一层）。 */
 export const ARMY_SELECTION_SLOTS = Object.freeze([
@@ -126,6 +125,25 @@ export const ARMY_CONSTRUCTION_DEFS = Object.freeze([
 ]);
 
 const ATTACK_RANGE_PADDING = 8;
+/** 兵种推断阈值：攻击距离 ≥ 此值判为远程（弓手 90+），以下判为近战（刀枪 24~64）。
+ *  enemy 定义可用 unitClass（'melee' | 'ranged'）显式声明，优先于推断。 */
+export const RANGED_ATTACK_RANGE = 80;
+const UNIT_CLASS_MELEE = 'melee';
+const UNIT_CLASS_RANGED = 'ranged';
+/** 主将面向（MovementComponent.facing）→ 阵型朝向。 */
+const FORMATION_FACING = Object.freeze({
+  down: Object.freeze({ x: 0, y: 1 }),
+  up: Object.freeze({ x: 0, y: -1 }),
+  left: Object.freeze({ x: -1, y: 0 }),
+  right: Object.freeze({ x: 1, y: 0 })
+});
+
+/** 兵种解析：显式声明优先，其次按攻击距离推断；非法值回退推断。 */
+export function resolveUnitClass(entity, declared = '') {
+  if (declared === UNIT_CLASS_MELEE || declared === UNIT_CLASS_RANGED) return declared;
+  const range = Number(entity?.getComponent?.('combat')?.attackRange ?? entity?.attackRange);
+  return Number.isFinite(range) && range >= RANGED_ATTACK_RANGE ? UNIT_CLASS_RANGED : UNIT_CLASS_MELEE;
+}
 
 export class ArmyCommandSystem {
   /**
@@ -179,13 +197,28 @@ export class ArmyCommandSystem {
     this.marchMission = null;
     /** 行军抵达终点回调：({armyId}) => void，由场景注入（fire armyMarchArrived 剧情事件） */
     this.onMarchComplete = null;
-    /** 随行小队档位提供器：行军完成后 companion 单位按此恢复档位（亲卫归队继续跟随/进攻） */
+    /** 玩家军团 id（companionRule.armyId，由 SceneArmyCommandFlow.attach 注入）：
+     *  该军单位即军团名册——开战/行军抵达按名册档位恢复，旧编组选择入口不接管 */
+    this._playerArmyId = '';
+    /** 军团名册档位提供器：行军完成后军团单位按此恢复档位（归队继续跟随/进攻） */
     this._companionStanceProvider = null;
   }
 
   setCombatSystem(combatSystem) { this.combatSystem = combatSystem || null; }
 
-  /** 注入随行小队档位提供器（场景装配设置：() => companionSquadSystem.getStance()）。 */
+  /** 注入玩家军团 id（场景装配设置）；空串 = 未配置军团名册。 */
+  setPlayerArmyId(armyId) {
+    this._playerArmyId = typeof armyId === 'string' ? armyId.trim() : '';
+  }
+
+  getPlayerArmyId() { return this._playerArmyId; }
+
+  /** 是否军团名册单位（armyId 即军团 id）。 */
+  _isPlayerLegion(unit) {
+    return Boolean(this._playerArmyId) && unit?.armyId === this._playerArmyId;
+  }
+
+  /** 注入军团名册档位提供器（场景装配设置：() => companionSquadSystem.getStance()）。 */
   setCompanionStanceProvider(provider) {
     this._companionStanceProvider = typeof provider === 'function' ? provider : null;
   }
@@ -204,13 +237,16 @@ export class ArmyCommandSystem {
   /** 每帧由场景同步敌对实体候选（SceneArmyCommandFlow）。 */
   setEnemies(enemies) { this.enemies = Array.isArray(enemies) ? enemies : []; }
 
-  /** 注册军团单位（placement soldier 生成后调用；幂等）。缺命令状态组件时补默认 assault（军团默认战略进攻）。 */
-  registerUnit(entity, { armyId = '', formationIndex = 0 } = {}) {
-    if (!entity?.id || this.units.has(entity.id)) return false;
+  /** 注册军团单位（placement soldier 生成后调用；幂等）。缺命令状态组件时补默认 assault（军团默认战略进攻）。
+   *  unitClass 缺省时按敌人定义声明（member.unitClass）或攻击距离推断。 */
+  registerUnit(entity, { armyId = '', formationIndex = 0, unitClass = '' } = {}) {
+    if (!entity?.id) return false;
+    if (this.units.has(entity.id)) return false;
     this.units.set(entity.id, {
       entity,
       armyId: armyId || 'army.default',
-      formationIndex: Math.max(0, Math.floor(Number(formationIndex) || 0))
+      formationIndex: Math.max(0, Math.floor(Number(formationIndex) || 0)),
+      unitClass: resolveUnitClass(entity, unitClass)
     });
     if (entity.getComponent && !entity.getComponent('commandState')) {
       entity.addComponent(new CommandStateComponent({ stance: 'assault' }));
@@ -259,9 +295,9 @@ export class ArmyCommandSystem {
 
   isCustomSelection() { return !!this.customSelection?.size; }
 
-  /** 当前选中的单位实体列表（武将槽位返回空数组；随行小队不进军团选择，避免双源）。 */
+  /** 当前选中的单位实体列表（武将槽位返回空数组；军团名册由五档指挥条直接整军下令，不进军团选择，避免双源）。 */
   getSelectedUnits() {
-    const visible = unit => unit.armyId !== COMPANION_ARMY_ID;
+    const visible = unit => !this._isPlayerLegion(unit);
     if (this.customSelection) {
       return [...this.customSelection]
         .map(id => this.units.get(id))
@@ -339,12 +375,12 @@ export class ArmyCommandSystem {
     return { ok: true, count, stance: stanceKey };
   }
 
-  /** 点选单位：命中半径内最近的军团单位（随行小队不可点选；无则 null）。 */
+  /** 点选单位：命中半径内最近的军团单位（军团名册不可点选；无则 null）。 */
   pickUnitAt(worldPos, radius = PICK_RADIUS) {
     let best = null;
     let bestDist = Infinity;
     for (const unit of this.units.values()) {
-      if (unit.armyId === COMPANION_ARMY_ID) continue;
+      if (this._isPlayerLegion(unit)) continue;
       const transform = unit.entity.getComponent?.('transform');
       if (!transform) continue;
       const dist = Math.hypot(transform.position.x - worldPos.x, transform.position.y - worldPos.y);
@@ -502,7 +538,8 @@ export class ArmyCommandSystem {
     return { ok: true, count: units.length, segments: points.length };
   }
 
-  /** 行军单位集：armyId 过滤，排除阵亡/搬运中/建造中单位（搬运与施工任务优先）。 */
+  /** 行军单位集：归属过滤（armyId 为空 = 全军），排除阵亡/搬运中/建造中单位
+   *  （搬运与施工任务优先）。 */
   _marchUnits(armyId = '') {
     const job = this.constructionJob;
     return [...this.units.values()]
@@ -575,13 +612,13 @@ export class ArmyCommandSystem {
     }
   }
 
-  /** 行军完成：全军就地驻守（清残留目标），随行小队单位按当前档位恢复（归队继续跟随/进攻），
+  /** 行军完成：全军就地驻守（清残留目标），军团名册单位按当前档位恢复（归队继续跟随/进攻），
    *  置 done 并通知场景（重复到达/重入幂等：done 后不再回调）。 */
   _completeMarch() {
     const mission = this.marchMission;
     if (mission && mission.done) return;
     if (mission) mission.done = true;
-    const companionStance = this._companionStanceProvider?.() || null;
+    const legionStance = this._companionStanceProvider?.() || null;
     for (const entity of this._marchUnits(mission?.armyId || '')) {
       const command = entity.getComponent?.('commandState');
       if (!command) continue;
@@ -589,12 +626,12 @@ export class ArmyCommandSystem {
       const transform = entity.getComponent?.('transform');
       command.goal = null;
       command.post = transform ? { x: transform.position.x, y: transform.position.y } : command.post;
-      // 亲卫单位归队：行军的 hold 是行军语义，抵达后按随行小队当前档位恢复
-      if (entity.getComponent?.('squadMember')?.armyId === 'companion'
+      // 军团单位归队：行军的 hold 是行军语义，抵达后按军团名册当前档位恢复
+      if (this._isPlayerLegion(this.units.get(entity.id))
         && command.stance === 'hold'
-        && (companionStance === 'assault' || companionStance === 'escort'
-          || companionStance === 'charge' || companionStance === 'retreat')) {
-        command.stance = companionStance;
+        && (legionStance === 'assault' || legionStance === 'escort'
+          || legionStance === 'charge' || legionStance === 'retreat')) {
+        command.stance = legionStance;
       }
     }
     this.marchMission = null;
@@ -758,11 +795,11 @@ export class ArmyCommandSystem {
   }
 
   /**
-   * 单位开战姿态：随行小队单位按小队当前档位（默认防守——警戒圈接战不追击），
-   * 其余军团单位按 armies.defaultStance 战前预设（信众刚出场 hold，开战才转预设）。
+   * 单位开战姿态：军团名册单位按名册当前档位（默认防守——警戒圈接战不追击），
+   * 其余军团单位按 armies.defaultStance 战前预设。
    */
   _combatStanceFor(unit) {
-    if (unit.armyId === COMPANION_ARMY_ID) {
+    if (this._isPlayerLegion(unit)) {
       return this._companionStanceProvider?.() || 'hold';
     }
     return this.armyPresets[unit.armyId] || 'escort';
@@ -1164,10 +1201,10 @@ export class ArmyCommandSystem {
     const movement = entity.getComponent?.('movement');
     if (!command || !transform || !movement) return;
     const stance = command.stance;
-    // 随行小队防守档守卫（2026-12-01 用户裁定重申）：防守=原地驻守、不随主将移动——
+    // 军团名册防守档守卫（2026-12-01 用户裁定重申）：防守=原地驻守、不随主将移动——
     // 外部路径（战斗沿/指令残留等）把防守档成员误写成 escort 时，每帧纠正回 hold
     // 就地驻守（保留既有驻点，无驻点就地取位）；其余档位不受影响。
-    if (stance === 'escort' && unit.armyId === COMPANION_ARMY_ID
+    if (stance === 'escort' && this._isPlayerLegion(unit)
       && this._companionStanceProvider?.() === 'hold'
       && !this._isUnitBusyForPreset(unit)) {
       command.stance = 'hold';
@@ -1353,12 +1390,12 @@ export class ArmyCommandSystem {
   _escortFollowPoint(entity) {
     const commander = this._getCommander();
     const anchor = commander?.getComponent?.('transform')?.position || { x: 0, y: 0 };
-    const escorts = [...this.units.values()]
+    const escortList = [...this.units.values()]
       .filter(unit => unit.entity?.getComponent?.('commandState')?.stance === 'escort'
         && unit.entity.isDead !== true && unit.entity.isDying !== true)
       .map(unit => unit.entity);
-    const index = Math.max(0, escorts.indexOf(entity));
-    const points = this._formationPoints(anchor, escorts);
+    const index = Math.max(0, escortList.indexOf(entity));
+    const points = this._formationPoints(anchor, escortList);
     const point = points[index] || anchor;
     const dx = point.x - anchor.x;
     const dy = point.y - anchor.y;
@@ -1443,23 +1480,65 @@ export class ArmyCommandSystem {
     return true;
   }
 
-  /** 阵型偏移点：目标点为中心的网格分布，同分队相邻。 */
+  /** 主将面向（MovementComponent.facing 四向）→ 阵型朝向向量。 */
+  _formationFacing(goal, units) {
+    if (this.marchMission && this.marchMission.done !== true) {
+      // 行军中：行军方向 = 全军质心 → 当前路点
+      let sumX = 0;
+      let sumY = 0;
+      let samples = 0;
+      for (const entity of units) {
+        const position = entity.getComponent?.('transform')?.position;
+        if (!position) continue;
+        sumX += position.x;
+        sumY += position.y;
+        samples += 1;
+      }
+      const dx = goal.x - (samples ? sumX / samples : goal.x);
+      const dy = goal.y - (samples ? sumY / samples : goal.y);
+      if (dx * dx + dy * dy > 1) {
+        const length = Math.hypot(dx, dy);
+        return { x: dx / length, y: dy / length };
+      }
+    }
+    const facing = this._getCommander()?.getComponent?.('movement')?.facing;
+    return FORMATION_FACING[facing] || FORMATION_FACING.down;
+  }
+
+  /**
+   * 阵型偏移点：目标点为中心的网格分布，按兵种自动站位——近战前排、远程后排。
+   * 「前」= 阵型朝向上的投影最大处（朝向见 _formationFacing）；同类按阵型序号相邻。
+   * 返回数组与入参 units 一一对应（调用方按 index 取点）。
+   */
   _formationPoints(goal, units) {
     const count = units.length;
     const cols = Math.max(1, Math.ceil(Math.sqrt(count)));
     const rows = Math.ceil(count / cols);
     const startX = goal.x - ((Math.min(count, cols) - 1) * FORMATION_SPACING_X) / 2;
     const startY = goal.y - ((rows - 1) * FORMATION_SPACING_Y) / 2;
-    const sorted = [...units].sort((a, b) => {
-      const memberA = a.getComponent?.('squadMember');
-      const memberB = b.getComponent?.('squadMember');
-      return (memberA?.armyId || '').localeCompare(memberB?.armyId || '')
-        || (memberA?.formationIndex || 0) - (memberB?.formationIndex || 0);
-    });
-    return sorted.map((_, index) => ({
+    const slots = Array.from({ length: count }, (_, index) => ({
       x: startX + (index % cols) * FORMATION_SPACING_X,
       y: startY + Math.floor(index / cols) * FORMATION_SPACING_Y
     }));
+    const facing = this._formationFacing(goal, units);
+    // 槽位自后向前排序（投影升序；同深按槽位序）
+    const slotOrder = slots
+      .map((slot, index) => ({
+        index,
+        depth: (slot.x - goal.x) * facing.x + (slot.y - goal.y) * facing.y
+      }))
+      .sort((a, b) => a.depth - b.depth || a.index - b.index)
+      .map(entry => entry.index);
+    // 单位自后向前排序：远程靠后、近战靠前；同类按阵型序号
+    const ranked = units
+      .map((entity, index) => {
+        const unit = this.units.get(entity.id);
+        return { index, ranged: unit?.unitClass === UNIT_CLASS_RANGED ? 1 : 0, slot: unit?.formationIndex ?? index };
+      })
+      .sort((a, b) => a.ranged - b.ranged || a.slot - b.slot || a.index - b.index);
+    const points = new Array(count);
+    ranked.forEach((entry, rank) => { points[entry.index] = slots[slotOrder[rank]]; });
+    return points;
   }
 }
 

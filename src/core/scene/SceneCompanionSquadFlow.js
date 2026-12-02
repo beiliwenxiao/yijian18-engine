@@ -11,21 +11,22 @@
  ************************************************************/
 
 /**
- * SceneCompanionSquadFlow - 随行小队场景装配流（模块 3 3A）
+ * SceneCompanionSquadFlow - 军团名册场景装配流（原随行小队；一张名册合并后即玩家军团）
  *
  * 职责：
- * - 挂接亲卫队面板（CompanionListPanel：命令条 + 状态行 + 主将格 + 容量成员网格，
- *   由 ScenePanelLayout 创建后经 attachHud 注入；uiClickHandler 点击已由其自行注册）
- * - 扫描 SquadMemberComponent（armyId='companion'）同步名册与 ArmyCommandSystem 注册
+ * - 挂接军团指挥条面板（CompanionListPanel：指挥条 + 状态行 + 将领层，由 ScenePanelLayout
+ *   创建后经 attachHud 注入；uiClickHandler 点击已由其自行注册）
+ * - 扫描 SquadMemberComponent（armyId = 军团 id，companionRule.armyId）同步名册与
+ *   ArmyCommandSystem 注册
  * - 五档：PC 数字键 1-5 / 面板点选 → CompanionSquadSystem.setStance
- *   → ArmyCommandSystem.applyStanceToArmy('companion', stance)（姿态机执行跟随/接敌）
+ *   → ArmyCommandSystem.applyStanceToArmy(军团 id, stance)（姿态机执行跟随/接敌）
  * - 冲锋 4s 自动转进攻（CompanionSquadSystem.tick）
  * - 玩家倒地自动防守、起立恢复原档
  * - 阵亡补位：spawnMember → 从入场点复活/置位（无实体则放弃，兵源枯竭由领域层记账）
  * - 入档：storyState.companionSquad（变更即写，单一事实源）
  */
 import { FramePhase } from './GameSceneRuntime.js';
-import { COMPANION_ARMY_ID, COMPANION_STANCES } from '../../systems/CompanionSquadSystem.js';
+import { COMPANION_STANCES } from '../../systems/CompanionSquadSystem.js';
 
 /** PC 五档快捷键（1-5 → COMPANION_STANCES 顺序）。 */
 const STANCE_HOTKEYS = ['1', '2', '3', '4', '5'];
@@ -178,9 +179,10 @@ export class SceneCompanionSquadFlow {
     const entities = this.scene.entityStore?.all || [];
     const present = new Set();
     const army = this._armySystem();
+    const legionId = this._legionId();
     for (const entity of entities) {
       const member = entity?.getComponent?.('squadMember');
-      if (!member || member.armyId !== COMPANION_ARMY_ID) continue;
+      if (!legionId || !member || member.armyId !== legionId) continue;
       present.add(entity.id);
       if (!this._blueprints.has(entity.id)) {
         this._blueprints.set(entity.id, {
@@ -189,7 +191,8 @@ export class SceneCompanionSquadFlow {
           name: entity.name || null,
           squadMember: {
             armyId: member.armyId,
-            formationIndex: member.formationIndex ?? 0
+            formationIndex: member.formationIndex ?? 0,
+            unitClass: member.unitClass || ''
           }
         });
       }
@@ -198,7 +201,7 @@ export class SceneCompanionSquadFlow {
         if (!assigned.ok) continue;
         this._dirty = true;
       }
-      army?.registerUnit?.(entity, { ...member, armyId: COMPANION_ARMY_ID });
+      army?.registerUnit?.(entity, member);
       // 新成员档位即入即对齐小队当前档（生成默认 assault 的新亲卫在「防守」档下不再跑位；
       // 防守=原地驻守：钉在入列位置，不随主将移动）
       const command = entity.getComponent?.('commandState');
@@ -233,6 +236,11 @@ export class SceneCompanionSquadFlow {
     return this.scene.armyCommandFlow?.system || null;
   }
 
+  /** 军团 id（名册系统自带，companionRule.armyId 给出）。 */
+  _legionId() {
+    return this.system?.getArmyId?.() || '';
+  }
+
   _currentBattleId() {
     return this.scene.battleSystem?.definition?.battleId || 'field';
   }
@@ -265,8 +273,13 @@ export class SceneCompanionSquadFlow {
     const stance = this.system.getStance();
     if (stance === this._appliedStance) return;
     this._appliedStance = stance;
-    this._armySystem()?.applyStanceToArmy?.(COMPANION_ARMY_ID, stance);
+    this._applyStance(stance);
     this._dirty = true;
+  }
+
+  _applyStance(stance) {
+    const legionId = this._legionId();
+    if (legionId) this._armySystem()?.applyStanceToArmy?.(legionId, stance);
   }
 
   /**
@@ -284,8 +297,9 @@ export class SceneCompanionSquadFlow {
       const created = spawn({ unitId, blueprint, position: this._entryPoint() });
       if (!created) return false;
       this._armySystem()?.registerUnit?.(created, {
-        armyId: COMPANION_ARMY_ID,
-        formationIndex: blueprint.squadMember?.formationIndex ?? 0
+        armyId: this._legionId(),
+        formationIndex: blueprint.squadMember?.formationIndex ?? 0,
+        unitClass: blueprint.squadMember?.unitClass || ''
       });
       this._dirty = true;
       return true;
@@ -328,7 +342,7 @@ export class SceneCompanionSquadFlow {
     if (!snapshot) return;
     this.system.restore(snapshot);
     this._appliedStance = this.system.getStance();
-    this._armySystem()?.applyStanceToArmy?.(COMPANION_ARMY_ID, this._appliedStance);
+    this._applyStance(this._appliedStance);
   }
 
   /** 标记待入档（命令层改动后调用；下一帧写 storyState.companionSquad）。 */

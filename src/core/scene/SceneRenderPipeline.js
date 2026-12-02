@@ -163,12 +163,10 @@ export class SceneRenderPipeline {
     ]);
     this.modalLayers = config?.modalLayers || [
       Object.assign((_scene, ctx) => this.context?.ui?.backpack?.render?.(ctx), { modalName: 'backpack' }),
-      // 独立亲卫列表面板（与背包开关解绑：可见性只由亲卫名册/亲卫队按钮驱动）
+      // 军团指挥条面板（与背包开关解绑：可见性只由军团名册/指挥条按钮驱动）
       Object.assign((_scene, ctx) => this.context?.ui?.companionList?.render?.(ctx), { modalName: 'companionList' }),
-      // 军团详情面板（徽章/亲卫队面板军团摘要行点击打开；providers 注入只读投影 + 姿态切换）
-      Object.assign((_scene, ctx) => this.context?.ui?.armyDetail?.render?.(ctx), { modalName: 'armyDetail' }),
-      // 军团列表面板（「军团」按钮入口）：列表行点击打开对应军团详情
-      Object.assign((_scene, ctx) => this.context?.ui?.armyList?.render?.(ctx), { modalName: 'armyList' }),
+      // 军团面板（「军团」按钮 / 徽章点击入口：将领区 / 兵种名册 / 战略指令 / 征兵）
+      Object.assign((_scene, ctx) => this.context?.ui?.legionPanel?.render?.(ctx), { modalName: 'legionPanel' }),
       // 统一成长面板属于模态 UI，只从显式 SceneContext 读取。
       Object.assign((_scene, ctx) => this.context?.ui?.progression?.render?.(ctx), { modalName: 'progression' }),
       Object.assign((scene, ctx) => scene.notificationSystem?.render(ctx), { modalName: 'notifications' }),
@@ -809,7 +807,7 @@ export class SceneRenderPipeline {
     const style = soulState
       ? { background: 'rgba(36, 47, 96, 0.82)', border: '#8fc7ff', primary: '灵魂状态', secondary: null, secondaryColor: null }
       : inCombat
-        ? { background: 'rgba(139, 0, 0, 0.7)', border: '#ff0000', primary: armyAlive ? '亲卫队战斗中' : '个人战斗中', secondary: 'combat', secondaryColor: null }
+        ? { background: 'rgba(139, 0, 0, 0.7)', border: '#ff0000', primary: armyAlive ? '军团战斗中' : '个人战斗中', secondary: 'combat', secondaryColor: null }
         : climbing
           ? { background: 'rgba(74, 58, 20, 0.82)', border: '#f0d080', primary: '攀爬中', secondary: null, secondaryColor: null }
           : { background: 'rgba(10, 16, 30, 0.82)', border: '#c49a52', primary: '状态正常', secondary: null, secondaryColor: null };

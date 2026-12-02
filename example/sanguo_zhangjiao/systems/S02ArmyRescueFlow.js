@@ -26,16 +26,12 @@
  * 搬运完成由 ArmyCommandSystem.onRescueComplete 回调驱动本类触发
  * enterRegion 剧情事件（regionId 归触发器数据所有）。
  */
-import { S02RitualFlow, S02_COLUMN_ARMY_ID } from './S02RitualFlow.js';
+import { S02RitualFlow } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
 import { SceneStatusBadgesView } from '../../../src/ui/SceneStatusBadgesView.js';
-import { ArmyDetailPanel } from '../../../src/ui/ArmyDetailPanel.js';
-import { ArmyListPanel } from '../../../src/ui/ArmyListPanel.js';
+import { LegionPanel } from '../../../src/ui/LegionPanel.js';
 import {
   ARMY_STRATEGIC_COMMANDS,
-  aggregateArmyDefinition,
-  countArmyRoster,
-  countCompanionAlive,
   projectArmyInfo
 } from '../../../src/systems/ArmyProject.js';
 
@@ -44,6 +40,8 @@ import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 
 /** 稻草铺放置点 id（主角卧营养伤的位置：铺稻草睡在上面，任务对话开始后半坐）。 */
 const STRAW_BED_PLACEMENT = 'S02-straw-bed';
+/** 旧玩家军在粮草账本里的键（一张名册前；仅用于旧存档迁移，见 _adoptLegacyPlayerArmy）。 */
+const LEGACY_PLAYER_ARMY_ID = 'army.player.escort';
 
 /**
  * 受伤 debuff 分档（M3.6）：只削生存不削输出。
@@ -64,6 +62,8 @@ export class S02ArmyRescueCoordinator {
     this._active = false;
     this._woundTier = null;
     this._factSequence = 0;
+    this._openingGiftSeq = 0;
+    this._outfitSeq = 0;
     this._stewardPending = new Set();
     this._stewardAccumulator = 0;
     this._departNotified = false;
@@ -87,96 +87,48 @@ export class S02ArmyRescueCoordinator {
 
   /**
    * 资源读数 + 军团徽章（框架级 SceneStatusBadgesView，矩形由 ScenePanelLayout 提供）+
-   * 军团列表面板（「军团」按钮入口）+ 军团详情面板（徽章/列表行点击打开）。协调器为
-   * 全场景共享实例——providers 内按 currentSceneId 门控，其他场景整块不渲染。
+   * 军团面板（「军团」按钮 / 徽章点击入口：将领区 / 兵力 / 兵种名册 / 战略指令 / 征兵）。
+   * 协调器为全场景共享实例——providers 内按 currentSceneId 门控，其他场景整块不渲染。
    */
   _installStatusBadges() {
     const scene = this.scene;
     if (scene.context?.ui?.statusBadges) return;
-    // 军团详情面板（模态，背包同级）：只读投影 + 姿态切换；选中军团由列表/徽章切换
-    this._selectedArmyId = S02_COLUMN_ARMY_ID;
-    const armyPanel = new ArmyDetailPanel({
+    // 军团面板（模态，背包同级）：一张名册合并原军团列表 + 军团详情；军团 id 取配置（companionRule.armyId）
+    this._selectedArmyId = this._playerArmyId();
+    const armyPanel = new LegionPanel({
       getArmyInfo: () => {
         if (scene.currentSceneId !== 'S02') return null;
         const info = this._projectArmyInfo(this._selectedArmyId);
         if (!info) return null;
-        // 征兵按钮（2026-11-29 裁定）：战斗完成后可用，消耗粮草10+铜钱1000征一人
+        // 征兵按钮：战斗完成后可用，消耗粮草10+铜钱1000征一人；满员置灰（不允许超上限）
         const inCombat = scene.combatSystem?.isInCombat?.() === true;
         return {
           ...info,
           recruit: inCombat !== true,
+          recruitFull: scene.armyCommandFlow?.getLegionAdmission?.().ok !== true,
           recruitCost: '征兵一人（粮草10 · 铜钱1000）'
         };
       },
+      getGenerals: () => this._generals(),
+      onSelectGeneral: entity => scene.backpackPanel?.selectCompanion(entity),
       onStanceSelect: key => this._issueArmyCommand(this._selectedArmyId, key),
       onArmyRecruit: () => this.recruitSoldier()
     });
-    armyPanel.x = Math.max(320, scene.logicalWidth - 384);
+    armyPanel.x = Math.max(320, scene.logicalWidth - 392);
     armyPanel.y = 172;
-    Object.assign(scene.context.ui, { armyDetail: armyPanel });
+    Object.assign(scene.context.ui, { legionPanel: armyPanel });
     scene.uiClickHandler?.registerElement?.(armyPanel);
+    scene.toggleArmyList = () => armyPanel.toggle();
     scene.resourceScope?.track(() => {
       scene.uiClickHandler?.unregisterElement?.(armyPanel);
-      if (scene.context?.ui?.armyDetail === armyPanel) scene.context.ui.armyDetail = null;
-    });
-    // 军团列表面板（「军团」按钮入口）：旗标 + 名称 + 存活兵力 + 当前状态，点行打开详情
-    const armyListPanel = new ArmyListPanel({
-      getArmies: () => {
-        if (scene.currentSceneId !== 'S02') return null;
-        const registries = scene.gameLoader?.registries || null;
-        const states = scene.armyOrderSystem?.listUnits?.() || [];
-        const rows = states
-          .filter(state => state?.kind === 'army')
-          .map(state => {
-            const def = registries?.armies?.get?.(state.id) || null;
-            const composition = aggregateArmyDefinition(def, { enemies: registries?.enemies || null });
-            const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
-            const alive = Array.isArray(roster.unitIds)
-              ? roster.unitIds.length
-              : Math.max(0, Math.floor(Number(roster.count) || 0));
-            return {
-              id: String(state.id),
-              name: def?.name || state.name || String(state.id),
-              alive,
-              capacity: composition.capacity > 0 ? composition.capacity : null,
-              stateText: state.order
-                ? (state.order.state === 'executing' ? '执行指令' : (state.order.pendingEncounter ? '遭遇待决' : '待命'))
-                : '待命'
-            };
-          });
-        // 张角信众队整体并入亲卫队时 armyStates 无该组：按聚合口径（军团+亲卫存活）补行
-        if (!rows.some(row => row.id === S02_COLUMN_ARMY_ID)) {
-          const def = registries?.armies?.get?.(S02_COLUMN_ARMY_ID) || null;
-          const alive = countArmyRoster(scene.entityStore, S02_COLUMN_ARMY_ID).alive
-            + countCompanionAlive(scene.entityStore);
-          if (def && alive > 0) {
-            rows.unshift({ id: S02_COLUMN_ARMY_ID, name: def.name, alive, capacity: null, stateText: '随行亲卫' });
-          }
-        }
-        return rows;
-      },
-      onArmySelect: armyId => {
-        this._selectedArmyId = String(armyId || '');
-        armyPanel.open();
-      }
-    });
-    armyListPanel.x = Math.max(8, armyPanel.x - 310);
-    armyListPanel.y = 172;
-    Object.assign(scene.context.ui, { armyList: armyListPanel });
-    scene.uiClickHandler?.registerElement?.(armyListPanel);
-    // 军团按钮入口（框架 PC 按钮）：无列表装配的场景 no-op
-    scene.toggleArmyList = () => armyListPanel.toggle();
-    scene.resourceScope?.track(() => {
-      scene.uiClickHandler?.unregisterElement?.(armyListPanel);
       scene.toggleArmyList = null;
-      if (scene.context?.ui?.armyList === armyListPanel) scene.context.ui.armyList = null;
+      if (scene.context?.ui?.legionPanel === armyPanel) scene.context.ui.legionPanel = null;
     });
+    // 将领层：本期张角一人（附身时张角即当前操控实体，选中 = 背包回张角展示）
+    scene.getLegionGenerals = () => this._generals().map(general => general.entity).filter(Boolean);
     const view = new SceneStatusBadgesView({
-      // 徽章可点开：注册进 UIClickHandler（见下方 registerElement），点击打开该军团详情
-      onBadgeClick: () => {
-        this._selectedArmyId = S02_COLUMN_ARMY_ID;
-        armyPanel.open();
-      },
+      // 徽章可点开：注册进 UIClickHandler（见下方 registerElement），点击打开军团面板
+      onBadgeClick: () => armyPanel.open(),
       getSupplies: () => {
         if (scene.currentSceneId !== 'S02') return null;
         const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
@@ -191,20 +143,8 @@ export class S02ArmyRescueCoordinator {
       },
       getArmyBadge: () => {
         if (scene.currentSceneId !== 'S02') return null;
-        if (!scene.entityStore?.all) return null;
-        // 兵力徽章 = 亲卫队 + 军团全部存活兵力（亲卫队计入总兵力，用户裁定）
-        const playerArmyIds = new Set([
-          S02_COLUMN_ARMY_ID,
-          'companion',
-          'army.s02.yellow80',
-          'army.player.escort'
-        ]);
-        let count = 0;
-        for (const entity of scene.entityStore.all) {
-          if (entity?.isDead === true || entity?.isDying === true) continue;
-          if (!playerArmyIds.has(entity?.getComponent?.('squadMember')?.armyId)) continue;
-          count += 1;
-        }
+        // 兵力徽章 = 军团全部存活兵力（一张名册：玩家士兵统一军团 id）
+        const count = scene.armyCommandFlow?.countAliveLegion?.() || 0;
         return count > 0 ? { label: '张角信众队', unit: '黄巾信众', count } : null;
       }
     });
@@ -215,6 +155,15 @@ export class S02ArmyRescueCoordinator {
       scene.uiClickHandler?.unregisterElement?.(view);
       if (scene.context?.ui?.statusBadges === view) scene.context.ui.statusBadges = null;
     });
+  }
+
+  /** 将领层（本期张角一人，结构按将领列表预留）：附身实体张角；选中态取背包唯一事实源。 */
+  _generals() {
+    const zhangjiao = this._possession?.zhangjiao || null;
+    if (!zhangjiao || zhangjiao.isDead === true) return [];
+    if (this.scene.entityStore && !this.scene.entityStore.getById?.(zhangjiao.id)) return [];
+    const selected = this.scene.backpackPanel?.selectedCompanionEntity ?? null;
+    return [{ entity: zhangjiao, name: '张角', title: '大贤良师', selected: selected === zhangjiao }];
   }
 
   /** 每帧 tick（SanguoSceneLifecycleCoordinator 的 S02 分支调用）：推进施粥采集/巡查倒计时、围剿补员与斩将判定、待选目标指令。 */
@@ -243,7 +192,7 @@ export class S02ArmyRescueCoordinator {
     if (story.s02CampLaid !== true || this.scene.currentSceneId !== 'S02') return;
     this._campWallsReconciled = true;
     // 补交营栅事实后按批 spawn（spawnMatching 幂等，spawnWhen 过滤只出未生成的营栅）
-    Promise.resolve(this._submit('story.s02.camp.walls'))
+    Promise.resolve(this._submitFact('story.s02.camp.walls'))
       .then(() => Promise.resolve(
         this.scene.context?.services?.placements?.spawn?.({ group: 'S02-camp-buildings' })
       ))
@@ -317,12 +266,13 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 军团战略指令（详情面板五按钮回调，与大地图 armyOrders 同键）：
-   * - 进攻：军团切 assault（战略级全图索敌迎敌）；兵力已全部并入亲卫队时落到随行小队
-   * - 防守：军团切 garrison（就地驻防，警戒接敌）
+   * 军团战略指令（军团面板五按钮回调，与大地图 armyOrders 同键）：
+   * - 进攻：军团名册切进攻（assault，战略级全图索敌迎敌）
+   * - 防守：军团名册切防守（hold，原地驻守、警戒圈接战）
    * - 移动：进入选点模式，下一次右键点地面 = 军团移动到该点驻守
    * - 扎营：军团在当前位置（质心）扎营（复用建造作业链）
    * - 运输：本期占位（面板置灰，兜底提示）
+   * 一张名册、全员一档：进攻/防守即军团名册档位，由 SceneCompanionSquadFlow 整军应用。
    */
   _issueArmyCommand(armyId, key) {
     const scene = this.scene;
@@ -334,11 +284,19 @@ export class S02ArmyRescueCoordinator {
       return { ok: false, code: 'transportUnavailable' };
     }
     if (key === 'attack' || key === 'defend') {
-      const stance = ARMY_STRATEGIC_COMMANDS.find(command => command.key === key)?.stance || 'assault';
-      const applied = system.applyStanceToArmy(armyId, stance);
-      if ((applied?.count || 0) === 0 && this._isPlayerOwnedArmy(armyId)) {
-        // 张角信众队等编制整体并入亲卫队后，战略指令落到随行小队
-        system.applyStanceToArmy('companion', stance);
+      const stance = key === 'attack' ? 'assault' : 'hold';
+      const squad = scene.companionSquadSystem;
+      if (squad?.setStance) {
+        const switched = squad.setStance(stance);
+        if (switched?.ok === false) {
+          scene._showScreenTip?.(
+            switched.code === 'moraleLocked' ? '士气过低，暂无法下达该指令。' : '军团指令未能下达。',
+            { title: '军团' }
+          );
+          return { ok: false, code: switched.code || 'rejected' };
+        }
+      } else {
+        system.applyStanceToArmy(armyId, stance);
       }
       scene._showScreenTip?.(`军团指令：${label}`, { title: '军团' });
       return { ok: true, stance };
@@ -350,9 +308,13 @@ export class S02ArmyRescueCoordinator {
     }
     if (key === 'camp') {
       // 统一走 campArmy（幂等防重入 + 施工完成回调 armyCampLaid → 营寨事实链）：
-      // 营寨建筑由扎营完成事实（s02CampLaid/s02CampWalls）经 spawnWhen 投影逐批立起
+      // 营寨建筑由扎营完成事实（s02CampLaid/s02CampWalls）经 spawnWhen 投影逐批立起。
+      // 质心取自 transform.position，是世界坐标；campArmy 与触发器 army.camp {x:624,y:404}
+      // 同契约吃「场景局部坐标」（内部再加块偏移）——此处必须先减偏移归一，否则偏移
+      // 叠加两次，营地落到世界格外、全军跑出地图（2026-12-02 修复）。
       const point = this._armyCentroid(armyId) || null;
-      const result = this.campArmy({ x: point?.x ?? null, y: point?.y ?? null });
+      const local = point ? this._worldToSceneLocal(point) : null;
+      const result = this.campArmy(local ? { x: local.x, y: local.y } : {});
       if (result?.ok !== true) {
         scene._showScreenTip?.(
           result?.code === 'noUnits' ? '扎营失败：军团当前无可调度的兵马。' : '扎营未能开始，请稍后再试。',
@@ -382,35 +344,35 @@ export class S02ArmyRescueCoordinator {
     this._orderArmyMove(pending.armyId, world);
   }
 
-  /** 军团移动下令：阵型偏移目标 + 就地驻守（hold），语义与大地图「移动」一致。 */
+  /** 军团移动下令：委托 ArmyCommandSystem.startMarch——与大地图 unit.order 移动同一条行军
+   *  原语（阵型偏移目标 + hold 到点驻守；搬运/施工中的单位不脱队）。 */
   _orderArmyMove(armyId, worldPos) {
     const scene = this.scene;
     const system = scene.armyCommandFlow?.system || null;
-    const entities = this._armyEntities(armyId);
-    if (!system || !entities.length) return { ok: false, code: 'noArmy' };
-    const goal = { x: Number(worldPos?.x) || 0, y: Number(worldPos?.y) || 0 };
-    const points = system._formationPoints(goal, entities);
-    entities.forEach((entity, index) => {
-      const command = entity.getComponent?.('commandState');
-      if (!command) return;
-      const point = points[index] || goal;
-      command.stance = 'hold';
-      command.carryState = null;
-      command.goal = { x: point.x, y: point.y };
-      command.post = { x: point.x, y: point.y };
-    });
+    const goal = { x: Number(worldPos?.x), y: Number(worldPos?.y) };
+    if (!system || !Number.isFinite(goal.x) || !Number.isFinite(goal.y)) {
+      return { ok: false, code: 'noArmy' };
+    }
+    const result = system.startMarch({ armyId, waypoints: [goal] });
+    if (result?.ok !== true) return { ok: false, code: result?.code || 'noArmy' };
     scene._showScreenTip?.('军团移动：前往指定地点驻守。', { title: '军团' });
-    return { ok: true, count: entities.length };
+    return { ok: true, count: result.count };
   }
 
-  /** 军团直属实体（非亲卫）：armyId 过滤 + 存活过滤。 */
+  /** 军团实体：squadMember.armyId = 军团 id 命中（一张名册：玩家士兵统一军团 id；存活过滤）。 */
   _armyEntities(armyId) {
     const entities = this.scene.entityStore?.all || [];
     return entities.filter(entity => {
       const member = entity?.getComponent?.('squadMember');
-      if (member?.armyId !== armyId) return false;
+      if (!member || member.armyId !== armyId) return false;
       return entity.isDead !== true && entity.isDying !== true;
     });
+  }
+
+  /** 世界坐标 → 场景局部坐标（减去当前场景的块偏移）。 */
+  _worldToSceneLocal(point) {
+    const offset = this.scene._worldLoadResult?.worldIndex?.getOffset?.(this.scene.currentSceneId) || { x: 0, y: 0 };
+    return { x: Number(point?.x) - (offset.x || 0), y: Number(point?.y) - (offset.y || 0) };
   }
 
   /** 军团质心（扎营落点；无实体时回退玩家位置）。 */
@@ -431,19 +393,19 @@ export class S02ArmyRescueCoordinator {
     return { x: x / entities.length, y: y / entities.length };
   }
 
-  /** 是否玩家军编制（owner==='player'，含信众队/黄巾八十等）。 */
-  _isPlayerOwnedArmy(armyId) {
-    return this.scene.gameLoader?.registries?.armies?.get?.(armyId)?.owner === 'player';
-  }
+  // ─── 军团征兵（战斗完成后可用，粮草10+铜钱1000征一人）──────
 
-  // ─── 军团征兵（2026-11-29 裁定：战斗完成后可用，粮草10+铜钱1000征一人）──────
-
-  /** 征兵入口（军团详情面板按钮）：战斗中拒绝；资源不足提示；成功扣资源并生成 1 名信众入列。 */
+  /** 征兵入口（军团面板按钮）：战斗中拒绝；军团满员拒绝（不允许超上限）；资源不足提示；
+   *  成功扣资源并生成 1 名信众入列。 */
   recruitSoldier() {
     const scene = this.scene;
     if (scene.combatSystem?.isInCombat?.() === true) {
       scene._showScreenTip?.('战斗结束后才能征兵。', { title: '征兵' });
       return { ok: false, code: 'inCombat' };
+    }
+    if (scene.armyCommandFlow?.getLegionAdmission?.().ok !== true) {
+      scene._showScreenTip?.('军团已满员，无法征兵。', { title: '征兵' });
+      return { ok: false, code: 'legionFull' };
     }
     const inventory = scene.playerEntity?.getComponent?.('inventory');
     const food = Math.max(0, Number(inventory?.getLedgerCount?.('resource.food')) || 0);
@@ -482,9 +444,9 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 生成征兵实体：黄巾信众走友军管线（spawnCompanionMember），squadMember 挂
-   * army.player.escort——亲卫队优先填充（syncUnits 就地改写 companion，满员留军团）。
-   * 生成后立即 syncUnits（注册 + 重定向 + 入列不必等下一帧）。
+   * 生成征兵实体：黄巾信众走友军管线（spawnCompanionMember），squadMember 挂军团 id
+   * （companionRule.armyId；一张名册——入列前已由 recruitSoldier 校验统兵上限）。
+   * 生成后立即 syncUnits（注册 + 入列不必等下一帧）。
    */
   _spawnRecruit() {
     const scene = this.scene;
@@ -504,13 +466,18 @@ export class S02ArmyRescueCoordinator {
         definitionId: 'enemy.s02_believer',
         faction: 'ally',
         name: '黄巾信众',
-        squadMember: { armyId: 'army.player.escort', formationIndex: 0 }
+        squadMember: { armyId: this._playerArmyId(), formationIndex: 0 }
       },
       position: { x: (Number(anchor.x) || 0) + spread * 24, y: (Number(anchor.y) || 0) + 48 }
     });
     if (!entity) return { ok: false, code: 'spawnFailed' };
     scene.armyCommandFlow?.syncUnits?.();
     return { ok: true, unitId };
+  }
+
+  /** 军团 id（companionRule.armyId；场景未装配名册时为空串）。 */
+  _playerArmyId() {
+    return this.scene.playerArmyId || this.scene.companionSquadSystem?.getArmyId?.() || '';
   }
 
   /** 锅边/木箱交互推进（trg_s02_ritual_serve → s02.ritual.step）。 */
@@ -583,6 +550,10 @@ export class S02ArmyRescueCoordinator {
     this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-guard', authoritative: true });
     this.scene._showScreenTip?.(`亲卫一次入列（上限 ${cap} 人，由统率与官职决定）。`, { title: '招兵' });
     return { ok: true, cap };
+  }
+
+  _story() {
+    return this.scene.gameLoader?.blackboard?.get?.('storyState') || {};
   }
 
   _storyFact(key) {
@@ -764,6 +735,52 @@ export class S02ArmyRescueCoordinator {
     this._protagonistHalfSat = false;
     scene.armyCommandFlow?.system?.clearRescueTarget?.();
     this._active = false;
+    // 开场赠礼（2026-12-01 用户裁定）：张角当面送主角红瓶×10 + 蓝瓶×10
+    this._grantOpeningGift();
+    return { ok: true };
+  }
+
+  /**
+   * 苏醒开场赠礼（2026-12-01 用户裁定）：红瓶×10 + 蓝瓶×10 直发主角背包。
+   * 直发原因：附身期间 canonical 事务的 inventory 取 playerEntity（张角），
+   * 走数据事务会错投附身体；幂等 = storyState.s02OpeningGift 事实
+   * （story.s02.opening.gift，先入包后记账，随存档走）。
+   */
+  _grantOpeningGift() {
+    const scene = this.scene;
+    const protagonist = this._possession?.protagonist || scene.playerEntity;
+    if (!protagonist) return { ok: false, code: 'playerUnavailable' };
+    if (scene.gameLoader?.blackboard?.get?.('storyState')?.s02OpeningGift === true) {
+      return { ok: true, idempotent: true };
+    }
+    const inventory = protagonist.getComponent?.('inventory');
+    const registry = scene.gameLoader?.getRegistry?.('items');
+    const entries = [
+      { id: 'consumable.red_potion', quantity: 10 },
+      { id: 'consumable.blue_potion', quantity: 10 }
+    ]
+      .map(entry => ({ item: registry?.get?.(entry.id), quantity: entry.quantity }))
+      .filter(entry => entry.item);
+    if (!inventory || entries.length < 2) {
+      console.warn('[S02ArmyRescueFlow] 开场赠礼失败：主角背包或物品定义缺失', {
+        inventory: Boolean(inventory),
+        defined: entries.length
+      });
+      return { ok: false, code: 'openingGiftUnavailable' };
+    }
+    const result = scene.inventoryTransactions?.commit?.({
+      type: 'batchAdd',
+      inventory,
+      entries,
+      allowPartial: false,
+      operationId: `story:s02:opening-gift:${++this._openingGiftSeq}`
+    });
+    if (!result?.ok) {
+      console.warn('[S02ArmyRescueFlow] 开场赠礼入包失败', result);
+      return { ok: false, code: result?.code || 'openingGiftCommitFailed' };
+    }
+    Promise.resolve(this._submitFact('story.s02.opening.gift')).catch(() => {});
+    scene._showScreenTip?.('张角把两只药囊塞进行囊：红瓶 ×10（回复生命）、蓝瓶 ×10（回复法力）。', { title: '张角的赠礼' });
     return { ok: true };
   }
 
@@ -897,14 +914,15 @@ export class S02ArmyRescueCoordinator {
       .filter(point => Number.isFinite(Number(point?.x)) && Number.isFinite(Number(point?.y)))
       .map(point => ({ x: Number(point.x) + (pathPoints ? 0 : (offset.x || 0)), y: Number(point.y) + (pathPoints ? 0 : (offset.y || 0)) }));
     const result = system.startMarch({ armyId, waypoints: worldWaypoints });
-    // 亲卫优先填充兜底：编制兵力（如张角信众队）整体并入随行小队后原军为空，
-    // 剧情行军目标落到 companion（信众队以亲卫身份列队入村，抵达后按小队档位归队）。
+    // 一张名册：玩家军模板的士兵统一军团 id——按模板 id 找不到单位时落到军团 id
+    // （剧情行军目标传模板 id，信众队列队入村，抵达后按名册档位归队）。
     let marchArmyId = armyId;
     let marchResult = result;
-    if (!result.ok && result.code === 'noUnits' && armyId && armyId !== 'companion') {
+    const legionId = this._playerArmyId();
+    if (!result.ok && result.code === 'noUnits' && armyId && legionId && armyId !== legionId) {
       const owner = scene.gameLoader?.registries?.armies?.get?.(armyId)?.owner;
       if (owner == null || owner === 'player') {
-        marchArmyId = 'companion';
+        marchArmyId = legionId;
         marchResult = system.startMarch({ armyId: marchArmyId, waypoints: worldWaypoints });
       }
     }
@@ -1019,11 +1037,11 @@ export class S02ArmyRescueCoordinator {
       const spawnCampBatch = () => Promise.resolve(
         scene.context?.services?.placements?.spawn?.({ group: 'S02-camp-buildings' })
       ).catch(() => {});
-      Promise.resolve(this._submit('story.s02.camp.laid'))
+      Promise.resolve(this._submitFact('story.s02.camp.laid'))
         .then(spawnCampBatch)
         .catch(() => {});
       scene.resourceScope?.setTimeout?.(() => {
-        Promise.resolve(this._submit('story.s02.camp.walls'))
+        Promise.resolve(this._submitFact('story.s02.camp.walls'))
           .then(spawnCampBatch)
           .catch(() => {});
       }, 8000);
@@ -1050,7 +1068,7 @@ export class S02ArmyRescueCoordinator {
     const campId = this._campSupplyCampId || 'camp.s02.field';
     const ledger = scene.foodLedgerSystem;
     if (ledger?.registerCamp) {
-      ledger.registerCamp({ campId, level: 2, stock: null, ownerArmyId: 'army.player.escort', ownerFactionId: 'player' });
+      ledger.registerCamp({ campId, level: 2, stock: null, ownerArmyId: this._playerArmyId(), ownerFactionId: 'player' });
       this._campSupplyCampId = campId;
       if (!this._campSupplyPosition) this._campSupplyPosition = { x: 560, y: 400 };
     }
@@ -1094,8 +1112,8 @@ export class S02ArmyRescueCoordinator {
       campId,
       level: 1,
       stock: null,
-      // V3：营归玩家（ownerArmyId 优先，不靠 faction 判定）
-      ownerArmyId: 'army.player.escort',
+      // V3：营归玩家（ownerArmyId 优先，不靠 faction 判定）——归属军团 = companionRule.armyId
+      ownerArmyId: this._playerArmyId(),
       ownerFactionId: 'player'
     });
     this._campSupplyCampId = campId;
@@ -1108,30 +1126,58 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 玩家亲卫军团入粮草账本（营地 ownerArmyId 指向它）。
+   * 玩家军团入粮草账本（营地 ownerArmyId 指向它；一张名册：账本军团 id = companionRule.armyId，
+   * 与大地图 armyStates 同一键，避免同一批士兵在账本里双份粮耗）。
    * 不注册则 `_resolveSupplyArmy` 永远 armyUnavailable：粮仓转运打不开、粮草条军团段为空。
    * 兵额以实兵为准（armyCommandFlow 存活单位），无军队时退回统率上限。
+   * 旧存档迁移：账本里旧玩家军条目（army.player.escort）的编制/粮草转到军团 id 下，旧条目清零。
    */
   _ensurePlayerArmy() {
     const scene = this.scene;
     const ledger = scene.foodLedgerSystem;
     if (!ledger?.registerArmy) return null;
-    const existing = ledger.getArmy?.('army.player.escort');
-    if (existing) return existing;
+    const legionId = this._playerArmyId();
+    if (!legionId) return null;
+    const existing = ledger.getArmy?.(legionId);
+    if (existing) {
+      this._adoptLegacyPlayerArmy(ledger, legionId, existing);
+      return existing;
+    }
+    const legacy = legionId !== LEGACY_PLAYER_ARMY_ID ? ledger.getArmy?.(LEGACY_PLAYER_ARMY_ID) : null;
     const aliveUnits = [...(scene.armyCommandFlow?.system?.units?.values?.() || [])]
       .filter(unit => unit?.entity && unit.entity.isDead !== true && unit.entity.isDying !== true).length;
     const fallback = Number(scene.companionSquadSystem?.getCapacity?.()) || 10;
     const count = Math.max(1, aliveUnits || fallback);
     const registered = ledger.registerArmy({
-      id: 'army.player.escort',
-      name: '亲卫',
+      id: legionId,
+      name: scene.gameLoader?.registries?.armies?.get?.(legionId)?.name || '军团',
       factionId: 'player',
       control: 'player',
-      roster: { soldier: count },
-      manpower: count,
-      supply: { food: 0 }
+      // 旧存档：沿用旧条目的编制与存粮（同一批士兵换键不换账）
+      roster: legacy?.roster || { soldier: count },
+      manpower: legacy ? Math.max(0, Number(legacy.manpower) || 0) : count,
+      supply: { food: Number(legacy?.supply?.food) || 0 }
     });
+    this._adoptLegacyPlayerArmy(ledger, legionId, registered?.ok ? registered.army : null);
     return registered?.ok ? registered.army : null;
+  }
+
+  /** 旧存档迁移：旧玩家军条目（army.player.escort）有编制时清零（账本无删除 API，零编制即零消耗）。 */
+  _adoptLegacyPlayerArmy(ledger, legionId, legion) {
+    if (!legionId || legionId === LEGACY_PLAYER_ARMY_ID || !legion) return;
+    const legacy = ledger.getArmy?.(LEGACY_PLAYER_ARMY_ID);
+    if (!legacy) return;
+    const roster = legacy.roster && typeof legacy.roster === 'object' ? legacy.roster : {};
+    const manpower = Math.max(0, Number(legacy.manpower) || 0);
+    if (manpower > 0 || Object.values(roster).some(value => Number(value) > 0)) {
+      ledger.registerArmy({
+        id: legionId,
+        roster,
+        manpower,
+        supply: { food: Number(legacy.supply?.food) || 0 }
+      });
+    }
+    ledger.registerArmy({ id: LEGACY_PLAYER_ARMY_ID, roster: {}, manpower: 0, supply: { food: 0 } });
   }
 
   /** 玩家/剧本可操作的军团（V3：营地 ownerArmyId 优先，再退回旧 faction 过滤）。 */
@@ -1140,11 +1186,13 @@ export class S02ArmyRescueCoordinator {
     // 兜底：营地已注册但军团缺失（例如营地落成回调与粮草账本实例切换错位）时补注册一次。
     if (!this._playerArmyEnsured) {
       this._ensurePlayerArmy();
-      this._playerArmyEnsured = Boolean(ledger?.getArmy?.('army.player.escort'));
+      this._playerArmyEnsured = Boolean(ledger?.getArmy?.(this._playerArmyId()));
     }
     const armies = ledger?.armies instanceof Map ? [...ledger.armies.values()] : [];
     const camp = ledger?.getCamp?.(campId || this._campSupplyCampId || 'camp.s02.field');
-    const ownerArmyId = camp?.ownerArmyId ? String(camp.ownerArmyId) : '';
+    // 旧存档：营地归属仍是旧玩家军键（一张名册前注册的营）时按军团解析
+    const rawOwnerId = camp?.ownerArmyId ? String(camp.ownerArmyId) : '';
+    const ownerArmyId = rawOwnerId === LEGACY_PLAYER_ARMY_ID ? (this._playerArmyId() || rawOwnerId) : rawOwnerId;
     if (ownerArmyId) {
       const owner = armies.find(army => String(army?.id || '') === ownerArmyId);
       if (owner) return owner;
@@ -1424,22 +1472,66 @@ export class S02ArmyRescueCoordinator {
     zhangjiao.avatarImageId = 's09.character.zhangjiao';
     // 职业显示名（用户裁定：张角职业=大贤良师；PlayerInfoPanel classTitle 优先于类型映射）
     zhangjiao.classTitle = '大贤良师';
-    // 桃木杖（M3.6 用户要求）：mainhand 法杖，攻击 +2（近战挥杖与技能流不冲突）。
-    // 走 EquipmentSystem.equipItem 让加成差量同步进 live stats（直调组件只改 bonusStats）。
-    const peachwoodStaff = {
-      id: 'weapon.peachwood_staff',
-      name: '桃木杖',
-      type: 'equipment',
-      subType: 'weapon',
-      stats: { attack: 2 },
-      description: '大贤良师的桃木法杖，杖身刻有太平道符文。'
-    };
-    if (scene.equipmentSystem?.equipItem) scene.equipmentSystem.equipItem(zhangjiao, 'mainhand', peachwoodStaff);
-    else zhangjiao.getComponent?.('equipment')?.equip?.('mainhand', peachwoodStaff);
+    // 全身装备 + 随身药水（2026-12-01 用户裁定）
+    this._outfitZhangjiao(zhangjiao);
     scene.context?.entities?.add?.(zhangjiao);
     this._zhangjiaoEntity = zhangjiao;
     this._syncZhangjiaoSkills(protagonist, zhangjiao);
     return zhangjiao;
+  }
+
+  /**
+   * 大贤良师全身装备 + 随身药水（2026-12-01 用户裁定）：
+   * - 装备六件（mainhand 桃木杖 / armor 太平道袍 / helmet 黄天道冠 / pants 道缚裤 /
+   *   boots 云履 / accessory 太平符囊）走 EquipmentSystem.equipItem——加成差量
+   *   同步进 live stats（直调组件只改 bonusStats）；骨架未预建防具槽位故无换装
+   *   表现，属性生效（既有 P1 语义）。
+   * - 红瓶×10 + 蓝瓶×10 直入张角背包：附身期间快捷栏药水槽读 playerEntity
+   *   （=张角）的背包，张角有药才能在问罪/围剿战中回血回蓝。
+   * 仅新建实体时调用（缓存复用路径装备/背包随实体留存）。
+   */
+  _outfitZhangjiao(zhangjiao) {
+    const scene = this.scene;
+    const registry = scene.gameLoader?.getRegistry?.('items');
+    const equipmentSlots = [
+      ['mainhand', 'weapon.peachwood_staff'],
+      ['armor', 'equipment.s02.taiping_robe'],
+      ['helmet', 'equipment.s02.taiping_crown'],
+      ['pants', 'equipment.s02.dao_legwraps'],
+      ['boots', 'equipment.s02.cloud_shoes'],
+      ['accessory', 'equipment.s02.taiping_pouch']
+    ];
+    for (const [slot, itemId] of equipmentSlots) {
+      const item = registry?.get?.(itemId);
+      if (!item) {
+        console.warn(`[S02ArmyRescueFlow] 张角装备定义缺失：${itemId}`);
+        continue;
+      }
+      if (scene.equipmentSystem?.equipItem) scene.equipmentSystem.equipItem(zhangjiao, slot, item);
+      else zhangjiao.getComponent?.('equipment')?.equip?.(slot, item);
+    }
+    const inventory = zhangjiao.getComponent?.('inventory');
+    const potions = [
+      { id: 'consumable.red_potion', quantity: 10 },
+      { id: 'consumable.blue_potion', quantity: 10 }
+    ]
+      .map(entry => ({ item: registry?.get?.(entry.id), quantity: entry.quantity }))
+      .filter(entry => entry.item);
+    if (inventory && potions.length === 2) {
+      const result = scene.inventoryTransactions?.commit?.({
+        type: 'batchAdd',
+        inventory,
+        entries: potions,
+        allowPartial: false,
+        operationId: `story:s02:zhangjiao-loadout:${++this._outfitSeq}`
+      });
+      if (!result?.ok) console.warn('[S02ArmyRescueFlow] 张角随身药水入包失败', result);
+    } else {
+      console.warn('[S02ArmyRescueFlow] 张角随身药水装配失败：背包或物品定义缺失', {
+        inventory: Boolean(inventory),
+        defined: potions.length
+      });
+    }
   }
 
   /**
@@ -1453,6 +1545,9 @@ export class S02ArmyRescueCoordinator {
   _syncZhangjiaoSkills(protagonist, zhangjiao) {
     const to = zhangjiao?.getComponent?.('combat');
     if (!to) return false;
+    // 固有技能标记：进度树重投影（syncUnlockedClassSkills）见到此标记直接跳过，
+    // 否则战斗中击杀升级触发 onChange 会把三只技能当「旧职业遗留」剥掉（2026-12-01 修复）
+    zhangjiao._intrinsicSkillLoadout = true;
     const registry = this.scene.gameLoader?.skillRegistry || null;
     const SKILL_ORDER = ['ice_finger', 'flame_palm', 'inferno_palm'];
     const previousCooldowns = new Map(to.skillCooldowns || []);

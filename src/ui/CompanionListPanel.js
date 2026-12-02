@@ -44,21 +44,20 @@ const STANCE_TEXT_LOCKED = '#777777';
 const GOLD = '#c9a227';
 
 /**
- * 亲卫队面板（合并原「亲卫队操作 HUD」与「亲卫列表」两个面板）：
- * - 命令条：五档指令按钮（跟随/进攻/防守/冲锋/撤退，点击 = system.setStance，PC 1-5 快捷键由
- *   SceneCompanionSquadFlow 接线）；注入 CompanionSquadSystem 时渲染。
- * - 状态行：军衔 + 亲卫 count/capacity + 士气（system 缺席时仅亲卫 count）。
- * - 亲卫网格：每行 N 个头像格（member-cell.columns 1~10，头像图 + 名字 + 血条），按容量画满（空槽淡格），倒地闪烁/阵亡置灰，
- *   点击成员 = onSelect（背包左区展示亲卫装备）；超出可视行滚动（滚轮/滚动条）。
- *   主将不进列表（2026-11-21 移除主将格：主将状态由玩家 HUD/背包承载；点空白 = 取消选中）。
+ * 军团指挥条面板（CompanionListPanel：指挥条 + 状态行 + 将领层）
+ * - 命令条：五档指令按钮（跟随/进攻/防守/冲锋/撤退，全员一档——点击 = system.setStance，
+ *   由 SceneCompanionSquadFlow 整军应用；PC 1-5 快捷键由其接线）；注入 CompanionSquadSystem 时渲染。
+ * - 状态行：军衔 + 兵力 xx/yy（xx = 军团存活，yy = 主将可统兵 = 100 × 统兵上限）+ 士气。
+ * - 将领层：将领头像格列表（本期张角一人，结构按将领列表预留）；点击将领 = onSelect
+ *   （背包左区随之显示该将领的装备/属性）；点空白 = 取消选中。
  *
  * 数据来源：
- * - 名册实体 getCompanionEntities（unitIds → 实体仓库），玩家 getPlayer（用于过滤主将，不展示）；
- * - 军团状态 system（CompanionSquadSystem：五档/士气/军衔/容量/成员状态），可选；
- * - 亲卫总数/上限 getCompanionStats（system 缺席场景的兜底口径）；
+ * - 将领实体 getCompanionEntities（scene.getLegionGenerals），玩家 getPlayer（当前操控实体也是将领）；
+ * - 军团状态 system（CompanionSquadSystem：五档/士气/军衔/容量），可选；
+ * - 军团存活/统兵上限 getCompanionStats（{count, capacity, alive}）；
  * - 选中状态唯一事实源 getSelected/onSelect（BackpackPanel.selectedCompanionEntity）。
  *
- * 可见性由 SceneCompanionSquadFlow 统一驱动（有亲卫时显示 / 亲卫队按钮手动开关；与背包解绑）。
+ * 可见性由 SceneCompanionSquadFlow 统一驱动（有军团时显示 / 指挥条按钮手动开关；与背包解绑）。
  * 观感由面板编辑器「亲卫列表」面板管理（PanelLayout.companionListPanel，
  * applyPanelDefinition 消费 commandBar/stats/member-cell/scrollbar/closeButton 部件；
  * 无定义时走内置默认）。
@@ -219,7 +218,7 @@ export class CompanionListPanel extends UIElement {
     if (!part) return null;
     const frame = this._panelFrame();
     return {
-      text: String(part.text ?? '亲卫'),
+      text: String(part.text ?? '兵力'),
       color: part.color || GOLD,
       fontSize: Math.max(8, Math.round((Number(part.fontSize) || 12) * frame.scale)),
       fontWeight: part.fontWeight || 'bold',
@@ -394,13 +393,17 @@ export class CompanionListPanel extends UIElement {
       this._drawCommandBar(ctx, snapshot);
     }
 
-    // 状态行：军衔 + 亲卫 count/capacity（左）· 士气（右）；system 缺席时仅亲卫 count
-    const prefix = statsStyle?.text ?? '亲卫';
-    const count = snapshot?.memberCount ?? this._companionStats?.count ?? this._companions.length;
-    const capacityValue = snapshot?.capacity ?? this._companionStats?.capacity ?? capacity;
-    const statusText = capacityValue != null
-      ? `${prefix} ${count}/${capacityValue}`
-      : `${prefix} ${count}`;
+    // 状态行：军衔 + 兵力 xx/yy（xx = 军团存活，yy = 主将可统兵 = 100 × 统兵上限）（左）· 士气（右）
+    const prefix = statsStyle?.text ?? '兵力';
+    const rosterCount = snapshot?.memberCount ?? this._companionStats?.count ?? 0;
+    const rosterCapacity = snapshot?.capacity ?? this._companionStats?.capacity ?? capacity;
+    const strengthUsed = Number.isFinite(Number(this._companionStats?.alive))
+      ? Math.max(0, Math.floor(Number(this._companionStats.alive)))
+      : rosterCount;
+    const strengthTotal = rosterCapacity != null ? Math.max(0, Number(rosterCapacity) || 0) * 100 : null;
+    const statusText = strengthTotal != null
+      ? `${prefix} ${strengthUsed}/${strengthTotal}`
+      : `${prefix} ${strengthUsed}`;
     const statusRect = this._statusRowRect();
     const statusCenterY = statusRect.y + statusRect.height / 2 + 0.5;
     const statsX = this.x + (statsStyle?.x ?? (frame.offsetX + 8));
@@ -422,10 +425,10 @@ export class CompanionListPanel extends UIElement {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
 
-    // 亲卫头像网格（每行 columns 个，按容量画满：空槽淡格；滚动窗口）——主将不进列表
+    // 将领层（每行 columns 个头像格：只画将领，不画空槽；滚动窗口）
     const grid = this._gridMetrics();
     const columns = grid.columns;
-    const members = snapshot?.members || [];
+    const slotCount = this._companions.length;
     ctx.save();
     ctx.beginPath();
     ctx.rect(frameX + 2, gridTop, frame.width - 4, frameBottom - gridTop - 2);
@@ -433,9 +436,8 @@ export class CompanionListPanel extends UIElement {
     for (let row = 0; row < visibleRows; row += 1) {
       for (let col = 0; col < columns; col += 1) {
         const index = (startRow + row) * columns + col;
-        if (index >= capacity) break;
+        if (index >= slotCount) break;
         const entity = this._companions[index] || null;
-        const memberState = members[index] || null;
         const cell = {
           entity,
           isPlayer: false,
@@ -445,7 +447,7 @@ export class CompanionListPanel extends UIElement {
           height: grid.cellHeight
         };
         if (entity) this._cells.push(cell);
-        this._drawGridCell(ctx, cell, cellStyle, memberState);
+        this._drawGridCell(ctx, cell, cellStyle, null);
       }
     }
 
@@ -587,7 +589,7 @@ export class CompanionListPanel extends UIElement {
     return selected && selected !== player ? selected : null;
   }
 
-  /** 刷新成员数据（主将独立 + 亲卫名册 + 总数/上限）。 */
+  /** 刷新将领层数据（将领列表 + 军团兵力统计）。 */
   _refreshEntries() {
     let entities = [];
     try {
@@ -595,9 +597,9 @@ export class CompanionListPanel extends UIElement {
     } catch (error) {
       entities = [];
     }
-    const player = this._getPlayer?.() || null;
-    this._player = player;
-    this._companions = entities.filter(entity => entity && entity !== player);
+    // 将领层：当前操控实体（附身张角时即张角）也是将领之一——选中它 = 背包回主将展示
+    this._player = this._getPlayer?.() || null;
+    this._companions = entities.filter(entity => entity);
     try {
       this._companionStats = this._getCompanionStats?.() || null;
     } catch (error) {
@@ -665,9 +667,9 @@ export class CompanionListPanel extends UIElement {
     return Math.max(1, Math.floor(available / this._gridMetrics().rowHeight));
   }
 
-  /** 总行数 = ceil(容量 / 每行亲卫数)（容量槽全展示，成员不满画淡格）。 */
+  /** 总行数 = ceil(将领数 / 每行格数)（将领层只画将领，不画空槽）。 */
   _totalRows() {
-    return Math.max(1, Math.ceil(this._capacity() / this._gridColumns()));
+    return Math.max(1, Math.ceil(this._companions.length / this._gridColumns()));
   }
 
   _maxScroll() {
@@ -746,7 +748,7 @@ export class CompanionListPanel extends UIElement {
     const stats = cell.entity?.getComponent?.('stats') || null;
     const nameComponent = cell.entity?.getComponent?.('name');
     const rawName = nameComponent?.name || nameComponent?.displayName || cell.entity?.name || '';
-    const label = String(rawName).trim() || '亲卫';
+    const label = String(rawName).trim() || '将领';
     const selected = cell.entity ? this._readSelected() === cell.entity : false;
     const hovered = this._hovered === cell.entity;
     // 军团状态优先（倒地/阵亡），实体字段兜底

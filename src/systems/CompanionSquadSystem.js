@@ -11,12 +11,13 @@
  ************************************************************/
 
 /**
- * CompanionSquadSystem - 随行小队（模块 3 层级二，3A）
+ * CompanionSquadSystem - 军团名册（原随行小队；一张名册合并后即玩家军团的人数/档位/士气领域）
  *
  * 设计依据：.trae/specs/military-supply-strategy/03-army-squads.md §4.1 / §4.2 / §5.2
  *
  * 职责（纯领域，不依赖 Blackboard/场景实体）：
- * - 随行上限：floor((统率 command + 官职 rankValue) / 2)，封顶 100（10×10 网格）
+ * - 军团 id：rule.armyId（配置给出）——名册成员 squadMember.armyId 与姿态机整军应用同一键
+ * - 统兵上限：floor((统率 command + 官职 rankValue) / 2)，封顶 100（10×10 网格）
  * - 五档指令：跟随 escort / 进攻 assault / 防守 hold / 冲锋 charge / 撤退 retreat
  *   —— 姿态本体仍由 ArmyCommandSystem 姿态机执行，本系统只持有"玩家档位"并做冲锋倒计时
  * - 小队层士气：初值（从军镜像 / 征召 60）、阵亡 -2/人（单场封顶 -10）、胜利 +5、
@@ -37,8 +38,15 @@ export const COMPANION_STANCES = Object.freeze([
   { key: 'retreat', label: '撤退' }
 ]);
 
-/** 随行小队在 ArmyCommandSystem 中的 armyId（整体一队，无分队）。 */
-export const COMPANION_ARMY_ID = 'companion';
+/**
+ * 解析军团 id（一张名册合并裁定）：所有玩家士兵 squadMember.armyId 统一为军团 id，
+ * 由 game.project.json companionRule.armyId 给出（须是 armies 注册表里的定义），引擎不写死。
+ * @param {Object} [rule] - game.project.json.companionRule
+ * @returns {string} 空串 = 未配置（名册不建立，装配层负责告警）
+ */
+export function resolveLegionArmyId(rule = {}) {
+  return typeof rule?.armyId === 'string' ? rule.armyId.trim() : '';
+}
 
 /**
  * B5 亲卫上限唯一口径：floor((统率 + 官职值) / 2)，封顶 100。
@@ -108,6 +116,8 @@ export class CompanionSquadSystem {
       capacityMax: clampNumber(Math.floor(Number(rule.capacityMax) || 100), 1, 100),
       morale: { ...DEFAULT_MORALE_RULE, ...(rule.morale || {}) }
     };
+    /** 军团 id（companionRule.armyId）：名册成员与姿态机整军应用的唯一键 */
+    this.armyId = resolveLegionArmyId(rule);
     this.now = now;
     this.getCommand = typeof getCommand === 'function' ? getCommand : () => 0;
     this.getRankValue = typeof getRankValue === 'function' ? getRankValue : () => 0;
@@ -122,6 +132,8 @@ export class CompanionSquadSystem {
     // 默认档=防守（2026-11-29 用户裁定：S02 任务执行时亲卫列表默认防守——警戒圈内自动接战，
     // 不主动追击；玩家可随时 1-5 切档，战斗沿由开战预设/玩家指令接管）
     this.stance = 'hold';
+    /** 玩家是否显式切过档（随档入档）：读档据此区分「旧档遗留的默认跟随」与「玩家选择的跟随」。 */
+    this.stanceChosen = false;
     this.morale = this.rule.morale.initial;
     this.moraleLedger = {
       lastRestDay: null,
@@ -155,6 +167,11 @@ export class CompanionSquadSystem {
   /** 当前成员数（含倒地未补位；阵亡待补位仍占位）。 */
   getMemberCount() {
     return this.unitIds.length;
+  }
+
+  /** 军团 id（companionRule.armyId；空串 = 未配置）。 */
+  getArmyId() {
+    return this.armyId;
   }
 
   // ─── 名册 ────────────────────────────────────────────────
@@ -236,7 +253,9 @@ export class CompanionSquadSystem {
     const key = String(stanceKey || '');
     if (!STANCE_KEYS.has(key)) return { ok: false, code: 'unknownStance' };
     if (this.isStanceLocked(key)) return { ok: false, code: 'moraleLocked', stance: this.stance };
-    return this._setStanceInternal(key);
+    const result = this._setStanceInternal(key);
+    this.stanceChosen = true;
+    return result;
   }
 
   _setStanceInternal(stanceKey) {
@@ -489,6 +508,7 @@ export class CompanionSquadSystem {
     return {
       unitIds: [...this.unitIds],
       stance: this.stance,
+      stanceChosen: this.stanceChosen === true,
       morale: this.morale,
       moraleLedger: clone(this.moraleLedger),
       armyPool: clone(this.armyPool),
@@ -508,7 +528,11 @@ export class CompanionSquadSystem {
       member.state = ['active', 'downed', 'dead'].includes(entry.state) ? entry.state : 'active';
       member.hpRatio = clampNumber(Number(entry.hpRatio) || 0, 0, 1);
     }
-    this.stance = STANCE_KEYS.has(snapshot.stance) ? snapshot.stance : 'hold';
+    this.stanceChosen = snapshot.stanceChosen === true;
+    const restoredStance = STANCE_KEYS.has(snapshot.stance) ? snapshot.stance : 'hold';
+    // 旧档迁移：2026-11-29 裁定前默认档=跟随（escort），并非玩家选择——未带显式切档标记的
+    // escort 按现行默认防守（原地驻守）恢复，否则读旧档后入编信众会跟着武将四处走动。
+    this.stance = restoredStance === 'escort' && !this.stanceChosen ? 'hold' : restoredStance;
     this.morale = this._clampMorale(snapshot.morale);
     this.moraleLedger = {
       lastRestDay: null,

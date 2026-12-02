@@ -438,7 +438,7 @@ export class S03S14BattleCoordinator {
   _resolveS12LowMorale(gameLoader, { sceneId, definition }) {
     if (sceneId !== 'S12') return null;
     // 军团士气（ArmyOrderSystem 的军队单位），不再借用城池民心
-    const armyUnit = this.scene.armyOrderSystem?.getUnit?.('army.player.escort') || null;
+    const armyUnit = this.scene.armyOrderSystem?.getUnit?.(this.scene.playerArmyId || 'army.player.escort') || null;
     const morale = Math.max(0, Math.floor(Number(
       armyUnit?.morale ?? definition.realtimeMorale?.yellow_turban
     ) || 0));

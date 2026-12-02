@@ -19,6 +19,12 @@ const autoSaveQueue = [];
 const autoSaveRequests = new Map();
 const scheduledCheckpointIds = new Set();
 
+/** 触发器静止窗口（ms）：事件链各环节之间（通知总线分发、下一帧任务图推进）存在瞬时 idle，
+ *  快照若落在空档里会丢掉链路后半段（读档后任务卡死）——要求 idle 持续该时长且期间无新触发才放行捕获。 */
+const TRIGGER_SETTLE_MS = 300;
+/** 静止窗口最多重试轮数：剧情持续活动（玩家连点对话等）时超轮后按现状捕获（等同旧行为）。 */
+const TRIGGER_SETTLE_MAX_ROUNDS = 8;
+
 /** 自动存档状态只通过游戏画面的 NotificationSystem 显示，不写入登录/系统菜单。 */
 function showAutoSaveStatus(message, type = 'info') {
     const current = shell.sceneManager?.getCurrentScene?.() || shell.scene;
@@ -29,7 +35,12 @@ function showAutoSaveStatus(message, type = 'info') {
     else notifier.addNotification(message, 'info', 4500);
 }
 
-async function performAutoSave({ reason = 'unknown', checkpointId = null, sceneId = null, checkpointMode = 'bestEffort' } = {}) {
+/**
+ * 慢准备（缩略图渲染、存储就绪、选槽读 IndexedDB 全量存档，均可达秒级）：全部安排在
+ * 等待触发器静止之前完成，使「静止判定 → 快照捕获」之间不再隔着宏任务——此前这几步
+ * 排在 waitForIdle 之后，真正捕获时剧情链早已继续推进，撞上 scenarioExecutionBusy。
+ */
+async function prepareAutoSave({ reason = 'unknown', checkpointId = null, sceneId = null, checkpointMode = 'bestEffort' } = {}) {
     showAutoSaveStatus('自动存档保存中...');
     try {
         await shell.captureFreshSavePreview();
@@ -43,16 +54,22 @@ async function performAutoSave({ reason = 'unknown', checkpointId = null, sceneI
     if (checkpointId) meta.checkpointId = checkpointId;
     if (sceneId) meta.currentSceneId = sceneId;
     await shell.saveStorageReady;
-    const result = await shell.saveGames.saveAutoAsync(meta);
+    return { meta, slot: await shell.saveGames.prepareAutoSaveSlot?.(meta) || null };
+}
+
+async function performAutoSave({ reason = 'unknown', checkpointId = null, checkpointMode = 'bestEffort' } = {}, { meta, slot = null } = {}) {
+    const result = await shell.saveGames.saveAutoAsync(meta, { slot });
     if (!result.ok) {
         // Snapshot 失败时 saveAuto 不会覆盖目标槽位；调用方决定该 checkpoint 是否可阻断流程。
         if (checkpointMode !== 'bestEffort') showAutoSaveStatus('自动存档保存失败', 'error');
-        // 错误码拼进日志：console 对对象数组的折叠显示（errors: Array(n)）会让文件日志丢失关键诊断信息
+        const errors = result.errors || [];
+        // 错误码/忙态 Trigger 拼进日志：console 对对象数组的折叠显示（errors: Array(n)）会让文件日志丢失关键诊断信息
         console.warn('自动保存失败，保留原自动槽位内容', {
             reason,
             checkpointId,
-            errorCodes: (result.errors || []).map(error => error?.code || 'unknown').join(','),
-            errors: result.errors
+            errorCodes: errors.map(error => error?.code || 'unknown').join(','),
+            busyTriggerIds: errors.flatMap(error => error?.triggerIds || []).join(','),
+            errors
         });
         return {
             ...result,
@@ -61,7 +78,7 @@ async function performAutoSave({ reason = 'unknown', checkpointId = null, sceneI
             saved: false,
             checkpointSkipped: true,
             autoSaveFailed: true,
-            errors: result.errors || []
+            errors
         };
     }
     const fileResult = await shell.persistSaveFiles(result.autoSlotId, result.snapshot);
@@ -102,10 +119,25 @@ function isAuthorityBusySaveResult(result) {
     return (result?.errors || []).some(error => busyCodes.has(error?.code));
 }
 
-async function waitForCheckpointConsumers() {
+/**
+ * 触发器静止：通知总线与 TriggerSystem 均 idle，且静止持续 TRIGGER_SETTLE_MS 期间没有新的
+ * 触发请求到达（事件链走完 / 进入等待玩家输入）。被新触发打断则重新计时。
+ */
+async function waitForTriggerSettle() {
     const runtime = shell.scene?.sceneRuntime;
-    await runtime?.notificationBus?.waitForIdle?.();
-    await shell.scene?.gameLoader?.triggerSystem?.waitForIdle?.();
+    const triggerSystem = shell.scene?.gameLoader?.triggerSystem;
+    if (typeof triggerSystem?.waitForIdle !== 'function') {
+        await runtime?.notificationBus?.waitForIdle?.();
+        return;
+    }
+    for (let round = 0; round < TRIGGER_SETTLE_MAX_ROUNDS; round++) {
+        await runtime?.notificationBus?.waitForIdle?.();
+        await triggerSystem.waitForIdle();
+        const sequence = triggerSystem.getOperationSequence?.() ?? null;
+        await new Promise(resolve => setTimeout(resolve, TRIGGER_SETTLE_MS));
+        await triggerSystem.waitForIdle();
+        if (triggerSystem.getOperationSequence?.() === sequence) return;
+    }
 }
 
 async function performQueuedAutoSave(options = {}) {
@@ -113,11 +145,13 @@ async function performQueuedAutoSave(options = {}) {
     // checkpoint 与普通自动存档（interval/scene-switch）都做忙态重试：
     // 权威端口忙（事务在途/通知分派中）是瞬态冲突，定时存档撞上时不应直接放弃本槽位。
     const retryDelays = checkpointId ? [0, 500, 1000, 2000] : [0, 400, 1200];
+    // 慢准备每次请求只做一次：重试时重复读全量存档既慢，又徒增与剧情链撞车的窗口
+    const prepared = await prepareAutoSave(options);
     let result = null;
     for (const delay of retryDelays) {
         if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
-        await waitForCheckpointConsumers();
-        result = await performAutoSave(options);
+        await waitForTriggerSettle();
+        result = await performAutoSave(options, prepared);
         if (result?.ok === true || !isAuthorityBusySaveResult(result)) return result;
     }
     return result;

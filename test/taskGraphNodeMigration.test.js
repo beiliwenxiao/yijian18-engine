@@ -215,20 +215,23 @@ describe('任务归属 actor 归一（附身期挂错附身体回归）', () => 
         tracking: true
       }
     }, gatewayContext);
-    expect(result.status, JSON.stringify(result)).toBe('committed');
+    // execute 返回命令信封（{ result, committedEvents, applicationEvents }）
+    expect(result.result?.status, JSON.stringify(result.result?.error || result)).toBe('committed');
     const instance = system.instances.get('task.s02.rescue.main');
     expect(instance?.actorId, '归属应归一为稳定主角引用而非附身体').toBe('player-1');
     expect(system.getProjection('player-1').some(task => task.definitionId === 'task.s02.rescue')).toBe(true);
   });
 
-  it('未注入 getDefaultActorId 时回落命令 actorRef（引擎直用零回归）', async () => {
+  it('未注入 getDefaultActorId 时回落命令 actorId（引擎直用零回归）', async () => {
     const system = buildSystem();
     const service = new QuestTransactionService({ taskGraphSystem: system });
     const result = await service.execute({
       actorRef: 'npc-quest-giver',
+      // 真实链路经 CommandAdapter 把 actorRef 映射为 command.actorId，直调时同形补齐
+      actorId: 'npc-quest-giver',
       payload: { definitionId: 'task.s02.rescue', instanceId: 'task.s02.rescue.main', operation: 'task.start', tracking: true }
     }, gatewayContext);
-    expect(result.status).toBe('committed');
+    expect(result.result?.status).toBe('committed');
     expect(system.instances.get('task.s02.rescue.main')?.actorId).toBe('npc-quest-giver');
   });
 

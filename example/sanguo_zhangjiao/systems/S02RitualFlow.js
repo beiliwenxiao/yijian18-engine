@@ -18,19 +18,22 @@
  *   首串铜钱剑是任务：完成后任务链播放连续对话；
  * - 之后的施粥/发剑转为采集式：单次按 E → 1 秒执行（通用采集进度条
  *   scene.gatheringProgressPresenter，owner 's02ritual'）→ 完成，不再播对话；
- * - 批量发放（2026-12-01 用户裁定）：施粥/发剑两桌合并为一张发放长桌，
- *   点一次发 10 份（10 碗符水 + 10 串铜钱剑），募得黄巾信众 10 人；
- * - 配对募兵（bank 模型）：信众目标 = min(采集碗数, 采集串数, 80)——
- *   首碗/首串是教学不计入；批量发放每次碗/串同 +10，按 min 边差额补募
- *   （差额 = 10），上限 80 人，+初始随军 20 = 100；
+ * - 单份发放 + 村民感化（2026-12-01 二次裁定）：点一次发 1 份（1 碗符水 +
+ *   1 串铜钱剑），获得黄巾信众 1 人，减少 1 名村民——被感化村民实体写
+ *   墓碑退场（读档不复活），新信众在发放区南侧补位生成并入编；
+ *   首碗/首串是教学，不感化村民；村民池=场景 relief villagers（30 名），
+ *   池空后发放收队；
+ * - 配对募兵（bank 模型，自愈）：信众目标 = min(发放碗数, 发剑数, 80) −
+ *   教学 2 份——单份发放碗/串同 +1，差额恒 1；上限 80 为硬顶（村民池
+ *   才是实际门控）；
  * - 资源消耗：每碗扣 resource.food×1（commands 事务侧），每串扣
- *   currency.copper×7（一把铜钱剑=七枚铜钱），一次批量发放扣粮草 10 +
- *   饷银 70；补给在任务链 ritualIntroDone 步骤 story.s02.supply.granted
+ *   currency.copper×7（一把铜钱剑=七枚铜钱），一次发放扣粮草 1 +
+ *   饷银 7；补给在任务链 ritualIntroDone 步骤 story.s02.supply.granted
  *   一次性发放（粮草 1000 + 铜钱 100000）；
  * - 新募信众入编张角信众队（army.s02.column）：补 SquadMemberComponent +
  *   ArmyCommandSystem.registerUnit（幂等；读档后由周期扫描补齐），
  *   军团徽章数字随募兵实时变动；
- * - 首碗 + 首串都完成后开启县尉巡查 30 秒倒计时（2026-12-01 裁定，
+ * - 首碗 + 首串都完成后开启县尉巡查 100 秒倒计时（2026-12-01 二次裁定，
  *   屏幕常驻提示，剩余秒数每 5 秒落 fact 供读档恢复）；倒计时归零或
  *   信众满 100 时提交 story.s02.accusation.ready，县尉入场问罪
  *   （入场/对话由触发器与任务数据接管）；
@@ -51,21 +54,16 @@ const RELIEF_TABLE_PLACEMENT = 'S02-porridge-table';
 const RELIEF_TABLE_FALLBACK = { x: 655, y: 530 };
 const RELIEF_TABLE_RADIUS = 76;
 const ACTION_CHANNEL_SECONDS = 1;
-/** 批量发放份数（2026-12-01 裁定：点一次发 10 份=10 碗符水+10 串铜钱剑，募 10 名信众）。 */
-const RELIEF_BATCH_SIZE = 10;
-/** 采集发放计数上限（81 = 首碗/首串教学 1 + 采集封顶 80）。 */
-const RELIEF_COUNT_CAP = 81;
+/** 可感化村民放置点前缀（村民池=场景 relief villagers，被感化者写墓碑退场）。 */
+const VILLAGER_PLACEMENT_PREFIX = 'S02-relief-villager-';
 const RECRUIT_CAP = 80;
-/** 县尉巡查倒计时（2026-12-01 裁定：300 → 30 秒）。 */
-const INSPECTION_SECONDS = 30;
+/** 县尉巡查倒计时（2026-12-01 二次裁定：30 → 100 秒）。 */
+const INSPECTION_SECONDS = 100;
 const INSPECTION_TIP_OWNER = 's02Inspection';
 /** 采集进度条 owner（复用通用 GatheringProgressPresenter，与采集系统 owner 隔离）。 */
 const PROGRESS_OWNER = 's02ritual';
 const RECRUIT_GROUP = 'S02-believer-recruits';
 const RECRUIT_PLACEMENT_ID = 'S02-believer-recruit';
-/** 新募信众入编的军队（张角信众队，与初始随军 20 人同编制；徽章投影同源引用）。 */
-export const S02_COLUMN_ARMY_ID = 'army.s02.column';
-const RECRUIT_ARMY_ID = S02_COLUMN_ARMY_ID;
 
 export class S02RitualFlow {
   constructor(scene) {
@@ -142,7 +140,7 @@ export class S02RitualFlow {
     this.scene._showScreenTip?.(text, { title });
   }
 
-  /** 交互入口：首碗单次交互（旁白交代全程），首串即时，其余批量采集式（1 秒）。
+  /** 交互入口：首碗单次交互（旁白交代全程），首串即时，其余单份采集式（1 秒）。
    *  发放区 = 发放长桌后的移动发放带（桌锚点半径 76，玩家在桌后走动连按即可）。 */
   step() {
     const story = this._story();
@@ -152,7 +150,7 @@ export class S02RitualFlow {
     if (this._playerNear(this._tableAnchor(RELIEF_TABLE_PLACEMENT, RELIEF_TABLE_FALLBACK), RELIEF_TABLE_RADIUS)) {
       if (this.servedCount() < 1) return this._advanceBowl();
       if (this.coinCount() < 1) return this._giveCoin();
-      return this._startReliefBatch();
+      return this._startReliefServe();
     }
     return { ok: false, code: 'notNearRitualSite' };
   }
@@ -219,7 +217,7 @@ export class S02RitualFlow {
       this._tipSecond = second;
       const total = 20 + Math.min(RECRUIT_CAP, this.believersCount());
       this.scene._showScreenTip?.(
-        `县尉巡查将至：剩 ${second} 秒 · 信众 ${total}/100（施粥/发剑可召集）`,
+        `县尉巡查将至：剩 ${second} 秒 · 信众 ${total} 人（发放可感化村民）`,
         { title: '县尉巡查', owner: INSPECTION_TIP_OWNER, persist: true }
       );
     }
@@ -243,7 +241,7 @@ export class S02RitualFlow {
       this._tip(FIRST_BOWL_NARRATION, '旁白');
       return { ok: true, served: 1, villagerId: 'S02-relief-child' };
     }
-    return this._startReliefBatch();
+    return this._startReliefServe();
   }
 
   _giveCoin() {
@@ -258,15 +256,20 @@ export class S02RitualFlow {
       this._tip('第一串铜钱剑递出。七枚铜钱缠作剑形，送的是平安。', '铜钱剑');
       return { ok: true, coins: 1 };
     }
-    return this._startReliefBatch();
+    return this._startReliefServe();
   }
 
-  /** 批量发放采集步（2026-12-01 裁定：点一次发 10 份）：1 秒执行（通用进度条），
-   *  完成后碗/串同 +10 并按配对规则补募 10 名信众。 */
-  _startReliefBatch() {
-    if (this.servedCount() >= RELIEF_COUNT_CAP || this.coinCount() >= RELIEF_COUNT_CAP) {
-      this._tip('锅里的符水熬尽了，今日发放到此为止。', '发放');
-      return { ok: false, code: 'reliefCapReached' };
+  /** 单份发放采集步（2026-12-01 二次裁定：点一次发 1 份=1 碗符水+1 串铜钱剑，
+   *  感化 1 名村民）：1 秒执行（通用进度条）；村民池空则发放收队。 */
+  _startReliefServe() {
+    // 统兵上限：军团满员时新募信众无处入列——发放不启动（不感化村民、不扣粮草）
+    if (!this._legionHasRoom()) {
+      this._tip('军团已满员，新募信众无处入列，发放暂缓。', '发放');
+      return { ok: false, code: 'legionFull' };
+    }
+    if (!this._pickConvertibleVillager()) {
+      this._tip('村里能感化的村民都入列了，发放到此为止。', '发放');
+      return { ok: false, code: 'noVillagers' };
     }
     this._pending = { kind: 'relief', remaining: ACTION_CHANNEL_SECONDS };
     this._startProgress();
@@ -274,21 +277,62 @@ export class S02RitualFlow {
     return { ok: true, code: 'channel', kind: 'relief' };
   }
 
-  /** 采集步落地：提交计数事实（事务侧扣粮草/饷钱）→ 配对补募 → 巡查/问罪推进。 */
+  /** 取下一位可感化村民：活体 relief villager 中离玩家最近者（队伍前排先领）。 */
+  _pickConvertibleVillager() {
+    const store = this.scene.entityStore;
+    if (!store?.all) return null;
+    const position = this.scene.playerEntity?.getComponent?.('transform')?.position;
+    let best = null;
+    let bestDist = Infinity;
+    for (const entity of store.all) {
+      const placementId = entity?.placementId;
+      if (typeof placementId !== 'string' || !placementId.startsWith(VILLAGER_PLACEMENT_PREFIX)) continue;
+      if (entity.isDead === true || entity.isDying === true) continue;
+      const transform = entity.getComponent?.('transform');
+      const x = Number(transform?.position?.x);
+      const y = Number(transform?.position?.y);
+      const dist = position && Number.isFinite(x) && Number.isFinite(y)
+        ? (x - position.x) * (x - position.x) + (y - position.y) * (y - position.y)
+        : Infinity;
+      if (dist < bestDist) { bestDist = dist; best = entity; }
+    }
+    return best;
+  }
+
+  /** 村民感化退场：写墓碑（读档不复活）；失败仅告警（信众照常补位，观感多余一人）。 */
+  _convertVillager(entity) {
+    const placementId = entity?.placementId;
+    if (!placementId) return;
+    try {
+      const result = this.scene.context?.services?.placements
+        ?.tombstonePlacement?.(placementId, { reason: 's02VillagerConverted' });
+      if (result?.ok !== true) console.warn(`[S02RitualFlow] 村民墓碑失败：${placementId}`, result);
+    } catch (error) {
+      console.warn(`[S02RitualFlow] 村民墓碑异常：${placementId}`, error);
+    }
+  }
+
+  /** 采集步落地：提交计数事实（事务侧扣粮草/饷钱）→ 感化村民退场 →
+   *  配对补募 → 巡查/问罪推进。 */
   _completePending(kind) {
     this._busy = true;
     if (kind !== 'relief') { this._busy = false; return; }
-    const served = Math.min(RELIEF_COUNT_CAP, this.servedCount() + RELIEF_BATCH_SIZE);
-    const given = Math.min(RELIEF_COUNT_CAP, this.coinCount() + RELIEF_BATCH_SIZE);
-    if (served <= this.servedCount() || given <= this.coinCount()) { this._busy = false; return; }
-    this.bowls = served;
-    this.coins = given;
-    const villagerId = `S02-relief-villager-${((served - 2) % 5) + 1}`;
-    const request = Promise.resolve(this._submit('story.s02.porridge.served', { villagerId }))
-      .then(() => Promise.resolve(this._submit('story.s02.coins.given', { index: this.coins })));
+    // 引导期间军团可能已满员：落地前再校验一次（满员不扣粮草、不感化）
+    if (!this._legionHasRoom()) {
+      this._busy = false;
+      this._tip('军团已满员，新募信众无处入列，发放暂缓。', '发放');
+      return;
+    }
+    const villager = this._pickConvertibleVillager();
+    if (!villager) { this._busy = false; return; }
+    this.bowls = this.servedCount() + 1;
+    this.coins = this.coinCount() + 1;
+    const request = Promise.resolve(this._submit('story.s02.porridge.served', { villagerId: villager.placementId }))
+      .then(() => Promise.resolve(this._submit('story.s02.coins.given', { index: this.coins })))
+      .then(() => this._convertVillager(villager));
     Promise.resolve(request)
       .then(() => {
-        this._tip(`10 碗符水与 10 串铜钱剑递出。`, '发放');
+        this._tip('一碗符水、一串铜钱剑递出，一位村民入列黄巾信众。', '发放');
         return this._afterRitualAction({ recruit: true });
       })
       .finally(() => { this._busy = false; });
@@ -297,9 +341,9 @@ export class S02RitualFlow {
   /**
    * 发放后公共推进：巡查开启判定 +（采集步）配对补募 + 问罪判定。
    *
-   * 配对募兵（bank 模型）：信众目标 = min(采集碗数, 采集串数, 80)——
-   * 首碗/首串为教学不计入（served/coins 各减 1）；批量发放碗/串同 +10，
-   * 每次动作后按 min 边差额补募（差额 = 10）。
+   * 配对募兵（bank 模型）：信众目标 = min(发放碗数, 发剑数, 80)——
+   * 首碗/首串为教学不计入（served/coins 各减 1）；单份发放碗/串同 +1，
+   * 每次动作后按 min 边差额补募（差额 = 1，被感化村民已先行墓碑退场）。
    */
   _afterRitualAction({ recruit }) {
     this._maybeStartInspection();
@@ -329,32 +373,47 @@ export class S02RitualFlow {
       .catch(() => {});
   }
 
-  // ─── 新募信众入编张角信众队（军团徽章数字随募兵变动）─────────────────────
+  // ─── 新募信众入编军团（armyId = companionRule.armyId；军团徽章数字随募兵变动）──────
 
-  /** 入编：补 SquadMemberComponent（army.s02.column）+ ArmyCommandSystem.registerUnit（幂等）。
+  /** 军团 id（companionRule.armyId；一张名册：新募信众与随行士兵同一编制）。 */
+  _legionId() {
+    return this.scene.playerArmyId || this.scene.companionSquadSystem?.getArmyId?.() || '';
+  }
+
+  /** 军团是否还有统兵余量（纯读；装配流缺席视为有余量）。 */
+  _legionHasRoom() {
+    const admission = this.scene.armyCommandFlow?.getLegionAdmission?.();
+    return !admission || admission.ok === true;
+  }
+
+  /** 入编：补 SquadMemberComponent（军团 id）+ ArmyCommandSystem.registerUnit（幂等）。
    *  入编即驻守（hold + post=出生点）：信众站桩不跟随玩家，桌后发放区不被挤占；
    *  遇敌自动接战（hold 警戒圈），剧情战斗开战时由战斗流程接管姿态。
-   *  squadStationary 标记=站桩豁免：亲卫队优先填充不吸收本实体（保持发放区站位）。 */
+   *  统兵上限：军团满员时信众不入列——实体移除（不存在留营、不允许超上限）并提示一次。 */
   _enlistBeliever(entity) {
     if (!entity || entity.isDead === true || entity.isDying === true) return;
-    entity.squadStationary = true;
     // 入编即由军团姿态机接管（hold+post 驻守）：禁用敌对 AI——信众是 enemy kind
     // 生成（defensive AI 活跃），AI 徘徊/索敌移动与 hold 拉回双驱动会让信众在
     // 驻点附近不停游走（2026-12-01 用户裁定：防守=原地驻守），与 soldier 生成
     // 路径「不注册敌对 AI」语义对齐。
     this.scene.aiSystem?.deactivateAI?.(entity, 'defensive');
+    const legionId = this._legionId();
     if (entity.getComponent && !entity.getComponent('squadMember')) {
+      const admitted = this.scene.armyCommandFlow?.admitSoldier?.({ armyId: legionId }) ?? { ok: true };
+      if (admitted.ok !== true) {
+        this.scene.entityStore?.remove?.(entity);
+        return;
+      }
       entity.addComponent?.(new SquadMemberComponent({
-        armyId: RECRUIT_ARMY_ID,
-        squadId: 'zhong',
+        armyId: admitted.armyId || legionId,
         formationIndex: Math.max(0, this.believersCount())
       }));
     }
     const member = entity.getComponent?.('squadMember');
     const system = this.scene.armyCommandFlow?.system;
     system?.registerUnit?.(entity, member
-      ? { armyId: member.armyId, squadId: member.squadId, formationIndex: member.formationIndex }
-      : { armyId: RECRUIT_ARMY_ID });
+      ? { armyId: member.armyId, formationIndex: member.formationIndex, unitClass: member.unitClass }
+      : { armyId: legionId });
     const command = entity.getComponent?.('commandState');
     if (command) {
       const transform = entity.getComponent?.('transform');
@@ -376,7 +435,7 @@ export class S02RitualFlow {
     }
   }
 
-  /** 首碗 + 首串都完成后开启 30 秒巡查倒计时（幂等；2026-12-01 裁定 300 → 30）。 */
+  /** 首碗 + 首串都完成后开启 100 秒巡查倒计时（幂等；2026-12-01 二次裁定 30 → 100）。 */
   _maybeStartInspection() {
     if (this._inspection.active || this.accusationFired) return;
     if (this.servedCount() < 1 || this.coinCount() < 1) return;

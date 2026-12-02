@@ -30,7 +30,11 @@ const methods = {
    * @returns {boolean} 是否结算了经验
    */
   handleEnemyKilled(entity) {
-    const player = this.playerEntity;
+    // 附身期间经验仍归主角成长（张角是临时附身体）：灌给 playerEntity 会让
+    // 'zhangjiao-possessed' 在进度系统里升级，触发 onChange → 技能重投影剥掉
+    // 张角固有技能（2026-12-01 用户裁定：技能要持续存在）。
+    const possession = this.s02ArmyRescueCoordinator?._possession || null;
+    const player = possession?.protagonist || this.playerEntity;
     const stats = player?.getComponent?.('stats');
     if (!player || !stats || !entity || entity.type === 'player') return false;
     if (entity._expGranted) return false;
@@ -43,18 +47,19 @@ const methods = {
 
     entity._expGranted = true;
     const result = stats.gainExperience(experience);
-    if (result?.levelsGained > 0) this._onCharacterLevelUp(result);
+    if (result?.levelsGained > 0) this._onCharacterLevelUp(result, player);
     return true;
   },
 
   /**
    * 升级结算：发成长点、通知、触发器事件、技能与属性重投影。
    * @param {{gained:number, levelsGained:number, level:number}} result - gainExperience 结算结果
+   * @param {Object} [recipient] - 经验归属实体（缺省当前玩家实体；附身期间为主角）
    * @private
    */
-  _onCharacterLevelUp(result) {
+  _onCharacterLevelUp(result, recipient = this.playerEntity) {
     const progression = this.gameLoader?.progressionSystem;
-    const playerId = this.playerEntity?.id;
+    const playerId = recipient?.id ?? this.playerEntity?.id;
     const config = this.gameLoader?.project?.progression?.levelUpPoints;
     const pool = config?.pool || 'skill';
     const perLevel = Math.max(1, Math.floor(Number(config?.amount) || 1));

@@ -180,8 +180,8 @@ const DEFAULT_PANELS = [
     backgroundColor: 'rgba(0, 0, 0, 0.88)', borderColor: '#c49a52', borderWidth: 2,
     parts: [
       { id: 'commandBar', type: 'panel', label: '命令条（五档指令）', x: 4, y: 4, width: 182, height: 28, bgColor: '#1a2f55', borderColor: '#3a4a7e' },
-      { id: 'stats', type: 'text', label: '状态行', x: 6, y: 36, width: 160, height: 16, text: '亲卫列表', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
-      { id: 'memberCell', type: 'member-cell', label: '亲卫格', x: 7, y: 56, width: 64, height: 83, columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
+      { id: 'stats', type: 'text', label: '状态行', x: 6, y: 36, width: 160, height: 16, text: '兵力', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
+      { id: 'memberCell', type: 'member-cell', label: '将领格', x: 7, y: 56, width: 64, height: 83, columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
       { id: 'closeButton', type: 'button', label: '关闭按钮', x: 208, y: 5, width: 22, height: 22, text: '✕', fontSize: 12, color: '#ffe9e9', bgColor: 'rgba(120, 40, 40, 0.85)', borderColor: 'rgba(196, 154, 82, 0.8)' },
       { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 220, y: 54, width: 5, height: 459, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
     ]
@@ -213,7 +213,7 @@ const PART_TYPES = {
   'hud-mp': { label: 'HUD蓝条', defaults: { fillColor: '#2288ff', backgroundColor: '#00163a', borderColor: '#000000' } },
   // 独立亲卫列表面板专属部件：运行时 CompanionListPanel 按 type 消费（缺失 = 内置默认观感）
   'player-cell': { label: '主将格', defaults: { bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } },
-  'member-cell': { label: '亲卫格', defaults: { columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } }
+  'member-cell': { label: '将领格', defaults: { columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } }
 };
 
 export class PanelEditor {
@@ -832,9 +832,9 @@ export class PanelEditor {
         ctx.textAlign = part.align || 'left';
         ctx.textBaseline = 'top';
         const tx = part.align === 'center' ? x + width / 2 : part.align === 'right' ? x + width : x;
-        // 亲卫队状态行：示例计数「亲卫列表 9/100」（运行时 CompanionListPanel 渲染真实 count/capacity）
+        // 军团指挥条状态行：示例计数「兵力 9/100」（运行时 CompanionListPanel 渲染真实 兵力/可统兵）
         const text = (panel?.id === 'companionListPanel' && part.id === 'stats')
-          ? `${part.text || '亲卫列表'} 9/100`
+          ? `${part.text || '兵力'} 9/100`
           : (part.text || '');
         ctx.fillText(text, tx, y);
         ctx.textAlign = 'left';

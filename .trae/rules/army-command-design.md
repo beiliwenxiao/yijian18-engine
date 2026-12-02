@@ -235,15 +235,39 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 
 | # | 裁定 | 实现落点 |
 |---|------|----------|
-| ① | 兵力显示 xx/yy：yy = 主将可统兵总兵力 = **100 × 亲卫队上限**（如亲卫上限 10 → 1000）；xx = 军团存活 + **亲卫队计入** | `ArmyProject.projectArmyInfo`（companionSquadSystem 注入时启用；`countCompanionAlive`/`countArmyUnitsByRef` 存活聚合，防亲卫/编制双重计数）；大地图浮层口径不变 |
+| ① | 兵力显示 xx/yy：yy = 主将可统兵总兵力 = **100 × 统兵上限**（如统兵上限 10 → 1000）；xx = 军团存活（一张名册：全体玩家士兵同一军团 id，亲卫队不再单独计数）；文案「可统兵」 | `ArmyProject.projectArmyInfo`（companionSquadSystem 注入时启用；`countLegionUnitsByType` 按兵种归组存活计数）；大地图浮层口径不变 |
 | ② | 主将名必须中文：owner id 经 heroes/npcs/enemies 注册表解析（精确 id → 唯一后缀 `.owner` 匹配）；无姓名的在内容库「武将/NPC」页改 name | `ArmyProject.resolveCommanderText`（ScenePanelLayout 大地图摘要同源受益）；编辑器 heroes/npcs 分类已可编辑，无新增 |
-| ③ | 亲卫队优先填充：玩家军（owner 缺省或 'player'）兵力入场先补随行小队至容量，满员后留作军团兵力——张角信众队进场全部成为亲卫队 | `SceneArmyCommandFlow.syncUnits` 就地改写 `squadMember.armyId='companion'`（本帧批量入场按「现有成员+已重定向数」收敛防超容）；剧情站桩单位以 `entity.squadStationary=true` 豁免（施粥招募信众保持发放区站位） |
-| ④ | 战略面板：进攻=assault（全图索敌）、防守=garrison、移动=右键选点行军驻守、扎营=军团质心 startConstruction('camp')、运输=**本期占位置灰** | `ArmyProject.ARMY_STRATEGIC_COMMANDS`（transport disabled）+ `ArmyDetailPanel` 置灰按钮 + `S02ArmyRescueFlow._issueArmyCommand/_orderArmyMove`（待选目标右键下令）；兵力全并入亲卫时进攻/防守回落 companion |
+| ③ | ~~亲卫队优先填充~~ **已由 §14「一张名册」取代**：玩家军（owner 缺省或 'player'）士兵的 armyId 统一改写为军团 id，不存在「先补亲卫、满员留军团」两套编制；施粥招募信众同为军团成员 | `SceneArmyCommandFlow.syncUnits` 改写 armyId；统兵上限在生成阶段把关（`admitSoldier`，见 §14） |
+| ④ | 战略面板：进攻/防守=军团名册档位（assault / hold 原地驻守，与大地图 armyOrders 同键）、移动=右键选点行军驻守、扎营=军团质心 startConstruction('camp')、运输=**本期占位置灰** | `ArmyProject.ARMY_STRATEGIC_COMMANDS`（transport disabled）+ `LegionPanel` 按钮 + `S02ArmyRescueFlow._issueArmyCommand/_orderArmyMove`（进攻/防守经 `CompanionSquadSystem.setStance`，待选目标右键下令） |
 | ⑤ | 默认档位防守化（2026-11-29 二次收敛）：**亲卫列表默认档=防守，且防守=原地驻守**（钉在施令/入列位置的 post，警戒圈接战、脱圈回归，**不随主将移动**；restore/倒地恢复同口径）；信众出场默认 hold；**开战沿**亲卫按小队当前档位、军团按 armies.defaultStance（assault）——玩家可随时 1-5 切进攻 | `CompanionSquadSystem`（构造/restore/setPlayerDowned 默认 hold）；`SceneCompanionSquadFlow` syncRoster 新成员档位即入即对齐（防生成默认 assault 在防守档下跑位）+ provider 回退 hold；`ArmyCommandSystem._combatStanceFor`；生成默认 CommandStateComponent hold（PlacementSpawner）；营府亲卫 spawnCompanionMember 保持 assault |
 | ⑥ | 起兵（打败第一波县兵=trg_s02_revolt_win）后军职=**将军**、亲卫上限=60：公式 floor((统率88+军职32)/2)=60，进场时 44≥20 信众全入亲卫 | companionRule.heroId→`hero.zhangjiao`（统率88）；library 新军职 `rank.jiangjun`(将军,32)；`story.s02.revolt.confirmed` 事务加写 `playerRank`；剧情行军目标军被亲卫吸收后 `marchArmy` 回退 companion（抵达 `_completeMarch` 按小队档位归队） |
 | ⑦ | 张角职业=**大贤良师**；附身时显示**全部职业技能**（寒冰指/火焰掌/烈焰掌/符水清心/裂地斩…，快捷栏 5 槽按序取前 5） | `PlayerInfoPanel` classTitle 优先于职业类型映射；附身实体 `classTitle='大贤良师'`；`_syncZhangjiaoSkills` 从 skillRegistry 全量装配（不再继承主角解锁集） |
 | ⑧ | 县兵（县尉 100 兵问罪波）从**场景右侧**入场（左侧是大河） | S02.json `S02-revolt-county` x120→1240 / `S02-revolt-captain` x70→1258 |
 | ⑨ | 首碗发放**单次交互**：六步教学作废，点 1 次即完成，全程以旁白交代（交互提示/教学对话/任务提示文案同步去步骤化） | `S02RitualFlow._advanceBowl` 首碗分支（FIRST_BOWL_NARRATION，title=旁白）；S02.json 施粥桌 prompt、trg_s02_ritual_serve 名称、quests 教学提示、dialogue.s02.ritualIntro how/tip 节点 |
-| ⑩ | **军团面板征兵按钮**（战斗完成后可用）：粮草 10 + 铜钱 1000 征 1 人；兵力按亲卫优先填充入列 | `ArmyDetailPanel` 征兵按钮（info.recruit 门控=isInCombat 取反）+ `S02ArmyRescueFlow.recruitSoldier/_spawnRecruit`（账本预检 + `story.s02.recruit.one` ledgerRemove 原子扣减 → spawnCompanionMember 生成 army.player.escort 信众 → syncUnits 亲卫优先重定向）；初始补给同批调整为粮草 1000 + 铜钱 100000（`story.s02.supply.granted`） |
+| ⑩ | **军团面板征兵按钮**（战斗完成后可用）：粮草 10 + 铜钱 1000 征 1 人；**满员置灰**（不允许超上限） | `LegionPanel` 征兵按钮（info.recruit 门控=isInCombat 取反，recruitFull 置灰）+ `S02ArmyRescueFlow.recruitSoldier/_spawnRecruit`（统兵余量预检 + 账本预检 + `story.s02.recruit.one` ledgerRemove 原子扣减 → spawnCompanionMember 生成军团 id 信众 → syncUnits）；初始补给同批调整为粮草 1000 + 铜钱 100000（`story.s02.supply.granted`） |
 | ⑪ | 发放粥/剑的位置闪烁**任务指引光**（S01 同款萤火信标）；亲卫面板选中随关闭/点外清除（2026-11-29 追加） | quests.json `servePorridge`/`coinSword` objective 补 `mapTargets`（S02-porridge-table/S02-coin-table）→ taskGraph 投影 → `TaskMarkerBeacon` 世界粒子信标（SceneHudUpdater 喂点）；`CompanionListPanel.clearSelection` + SceneCompanionSquadFlow 可见性翻转/点外清除 |
 | ⑫ | 张角技能收敛为**三只固定槽**（按键 3/4/5=寒冰指/火焰掌/烈焰掌，无需解锁/装配）；6/7 回血/打坐专用槽不再显示 skills[3]/[4] 错误技能；技能集归张角实体，切回主角自然不再显示；**军团按钮进 UI 编辑器**（pc-legion）+ 热键 **G** | `_syncZhangjiaoSkills` SKILL_ORDER 收敛为三技能；`SceneInputBindings` LAYOUT_HOTKEY_BINDINGS 加 `pc-legion`（toggle_legion_panel，默认 G，布局 JSON 可覆盖）+ 构造参数 toggleArmyList；InputHints `legion`；UILayout.desktop.json + UIEditor 默认表/PC_HOTKEY_COMPONENT_IDS 加 pc-legion |
+| ⑬ | **军团指令坐标系约定**：实体 `transform.position` 与军团质心是**世界坐标**；`campArmy({x,y})` 与触发器 `army.camp {x:624,y:404}` 同契约吃**场景局部坐标**（内部再加块偏移）。世界坐标直接喂进去 = 偏移叠加两次，营地落到世界格外、全军跑出地图 | 质心 → 局部必须先减偏移（`S02ArmyRescueFlow._worldToSceneLocal`）；跨世界格场景（如 S02）偏移量大，此错必现。判别口径：**参数文档写「场景局部」的入口，只能喂局部坐标** |
+| ⑭ | ~~亲卫吸收 + sourceArmyId 双匹配~~ **已由 §14 取代**：玩家士兵只有军团 id 一个键，军团移动 / 大地图战略指令 / 粮草账本 / 名册全部按军团 id 单匹配 | `SceneArmyOrderFlow._resolveArmyId`、`ArmyCommandSystem._marchUnits`、`S02ArmyRescueFlow._armyEntities` 一律 armyId 精确匹配 |
+
+## 14. 一张名册：亲卫队与军团合并（2026-12-02 裁定，已实施）
+
+> 用户裁定：按骑马与砍杀的编制合并——**一张军团名册**，没有独立的亲卫队编制；操作只管全员，
+> 不按兵种分组；将领单列一层。
+
+| 约定 | 口径 | 实现落点 |
+|------|------|----------|
+| **军团 id 唯一键** | 不存在内部 id（'companion' 已删）：所有玩家士兵 `squadMember.armyId` = 军团 id，由 `game.project.json` `companionRule.armyId` 给出（现为 `army.s02.column` 张角信众队），引擎不写死；其余玩家军定义（army.s02.yellow80 / army.s02.recruits / army.player.escort）仅作出兵模板 | `CompanionSquadSystem.resolveLegionArmyId/getArmyId`；装配层写 `scene.playerArmyId`；`SceneArmyCommandFlow.syncUnits` 把玩家军模板（owner 缺省或 'player'）士兵改写为军团 id；`ArmyCommandSystem.setPlayerArmyId`（名册档位恢复/守卫判定） |
+| **兵力口径** | xx = 军团存活，yy = 100 × 统兵上限（公式不变），文案「可统兵」；名册另示 占用/上限 | `ArmyProject.projectArmyInfo`；`CompanionListPanel` 状态行；`LegionPanel` |
+| **不允许超上限** | 无留营：生成阶段逐兵校验统兵余量，满员士兵不生成并提示一次；征兵满员置灰；施粥发放满员不启动（不感化村民、不扣粮草） | `SceneArmyCommandFlow.getLegionAdmission/admitSoldier`（已用 = max(名册人数, 军团存活实体) + 本批已许可）；`PlacementSpawner.admitSoldier` 钩子（army/soldier 两类 placement）；`S02RitualFlow._legionHasRoom/_enlistBeliever` |
+| **指挥 = 全员一档** | 指挥条（F / LS / 图标「指挥」）= 五档 + 兵力 + 将领层，无组页签；全员同档 | `CompanionListPanel` + `SceneCompanionSquadFlow`（`applyStanceToArmy(军团 id)`）；手柄维持现状（LS 开关、1-5 不变，无按组切换） |
+| **兵种自动站位** | 阵型槽位按「阵型朝向上的投影」自后向前排：远程靠后、近战靠前，同类按阵型序号；朝向 = 行军方向（行军中）或主将面向 | `ArmyCommandSystem._formationPoints/_formationFacing`；兵种 = enemy 定义 `unitClass`（'melee'/'ranged'）显式声明，缺省按攻击距离推断（≥80 远程，见 `resolveUnitClass`） |
+| **将领层** | 军团指挥条的头像格列将领（本期张角一人，结构按将领列表预留）；点击 = 现有亲卫选中链路（`BackpackPanel.selectCompanion` → 背包左区显示该将领装备/属性），在将领之间切换选中；附身切换照旧 | `scene.getLegionGenerals`（`S02ArmyRescueFlow._generals`）→ `ScenePanelLayout` 提供者 → `CompanionListPanel` |
+| **两个 UI 面** | 指挥条（指挥条面板）+ 军团面板（将领区 / 兵力 / 兵种名册 / 状态 / 战略指令 进攻·防守·运输置灰·移动·扎营 / 征兵；G / 图标「军团」 / 徽章点击） | `LegionPanel`（合并原 ArmyListPanel + ArmyDetailPanel，两旧面板已删）；`S02ArmyRescueFlow._installStatusBadges` |
+| **大地图 / 粮草账本同键** | 玩家军团 = 单一 unit（id = 军团 id）；粮草账本玩家军条目、营地归属同用军团 id | `SceneArmyOrderFlow._resolveArmyId/syncArmies`；`WarSupplyLedger.resolvePlayerArmyId`（受控军团优先）；`S02ArmyRescueFlow._ensurePlayerArmy/_registerFieldCamp` |
+
+- **旧存档**：`army.player.escort` / `'companion'` 仅作老存档回退识别（`BuildingNpcFlow.LEGACY_PLAYER_ARMY_IDS`、
+  `WarSupplyLedger.LEGACY_PLAYER_ARMY_ID`）；粮草账本旧玩家军条目由 `_adoptLegacyPlayerArmy` 把编制/存粮转到
+  军团 id 下并清零旧条目（账本无删除 API，零编制即零消耗），避免同一批士兵双份粮耗；营地归属仍指旧键时按军团解析。
+- **剧情数值不动**：按模板出兵超出统兵上限的部分不生成（如加入线「荒村黄巾八十」上限 60 时只入列余量），
+  提示一次；后续章节的玩家军模板出兵同样受统兵上限约束。
