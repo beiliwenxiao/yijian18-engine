@@ -1,6 +1,6 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- * 
+ *
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
@@ -16,10 +16,10 @@ import { SquadMemberComponent } from '../src/ecs/components/SquadMemberComponent
 import { CommandStateComponent } from '../src/ecs/components/CommandStateComponent.js';
 
 /** 最小编组实体：仅需 squadMember/commandState/transform。 */
-function makeSoldier(id, { armyId = 'army.s02.guard', squadId = 'qian' } = {}) {
+function makeSoldier(id, { armyId = 'army.s02.guard' } = {}) {
   const components = new Map([
     ['transform', { position: { x: 0, y: 0 } }],
-    ['squadMember', new SquadMemberComponent({ armyId, squadId })],
+    ['squadMember', new SquadMemberComponent({ armyId })],
     ['commandState', new CommandStateComponent({ stance: 'escort' })]
   ]);
   return {
@@ -47,56 +47,55 @@ function sync(flow) {
   flow.syncUnits();
 }
 
-describe('军团指挥：内容库 defaultStance → 战前预设', () => {
-  it('内容库 defaultStance 套用到该军各分队预设', () => {
-    const soldiers = [makeSoldier('u1', { squadId: 'qian' }), makeSoldier('u2', { squadId: 'hou' })];
+describe('军团指挥：内容库 defaultStance → 战前整军预设', () => {
+  it('内容库 defaultStance 套用到该军的战前预设（按 armyId 键控）', () => {
+    const soldiers = [makeSoldier('u1'), makeSoldier('u2')];
     const flow = new SceneArmyCommandFlow(makeScene(soldiers, {
       'army.s02.guard': { id: 'army.s02.guard', defaultStance: 'hold' }
     }));
     sync(flow);
-    expect(flow.system.getSquadPreset('qian')).toBe('hold');
-    expect(flow.system.getSquadPreset('hou')).toBe('hold');
+    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('hold');
   });
 
   it('未配置 defaultStance 的军队保持跟随（escort）', () => {
-    const soldiers = [makeSoldier('u1', { squadId: 'qian' })];
+    const soldiers = [makeSoldier('u1')];
     const flow = new SceneArmyCommandFlow(makeScene(soldiers, {
       'army.s02.guard': { id: 'army.s02.guard' }
     }));
     sync(flow);
-    expect(flow.system.getSquadPreset('qian')).toBe('escort');
+    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('escort');
   });
 
-  it('玩家已在 HUD 改过预设时不被内容默认覆盖', () => {
-    const soldiers = [makeSoldier('u1', { squadId: 'qian' })];
+  it('玩家已改过整军预设时不被内容默认覆盖', () => {
+    const soldiers = [makeSoldier('u1')];
     const flow = new SceneArmyCommandFlow(makeScene(soldiers, {
       'army.s02.guard': { id: 'army.s02.guard', defaultStance: 'hold' }
     }));
-    flow.system.setSquadPreset('qian', 'assault');
+    expect(flow.system.setArmyPreset('army.s02.guard', 'assault')).toMatchObject({ ok: true });
     sync(flow);
-    expect(flow.system.getSquadPreset('qian')).toBe('assault');
+    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('assault');
   });
 
   it('非法 defaultStance 不套用并告警（不静默吞错）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const soldiers = [makeSoldier('u1', { squadId: 'qian' })];
+    const soldiers = [makeSoldier('u1')];
     const flow = new SceneArmyCommandFlow(makeScene(soldiers, {
       'army.s02.guard': { id: 'army.s02.guard', defaultStance: 'fly' }
     }));
     sync(flow);
-    expect(flow.system.getSquadPreset('qian')).toBe('escort');
+    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('escort');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
 
-  it('重复同步不重复套用（每分队只应用一次）', () => {
-    const soldiers = [makeSoldier('u1', { squadId: 'qian' })];
+  it('重复同步不重复套用（每军只应用一次，玩家后续改动不被回滚）', () => {
+    const soldiers = [makeSoldier('u1')];
     const flow = new SceneArmyCommandFlow(makeScene(soldiers, {
       'army.s02.guard': { id: 'army.s02.guard', defaultStance: 'hold' }
     }));
     sync(flow);
-    flow.system.setSquadPreset('qian', 'advance');
+    expect(flow.system.setArmyPreset('army.s02.guard', 'advance')).toMatchObject({ ok: true });
     sync(flow);
-    expect(flow.system.getSquadPreset('qian')).toBe('advance');
+    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('advance');
   });
 });

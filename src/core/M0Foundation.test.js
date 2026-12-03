@@ -152,7 +152,8 @@ describe('M0 · 真实内容库数据', () => {
     expect(library.heroes).toHaveLength(16);
     // B5 补 unit.melee（hero.player 的通用近战兵种）
     expect(library.unitTypes).toHaveLength(8);
-    expect(library.ranks).toHaveLength(21);
+    // 军团战略化⑥新增 rank.jiangjun（将军，32）→ 22 军职
+    expect(library.ranks).toHaveLength(22);
     // M1 起 recipes 由真实配方填充（M0 阶段为空占位）
     expect(Array.isArray(library.recipes)).toBe(true);
     expect(library.recipes.length).toBeGreaterThanOrEqual(2);
@@ -211,9 +212,11 @@ describe('M0 · 真实内容库数据', () => {
     }
   });
 
-  it('官职阶梯 21 级等距 +5、100 = 大将军唯一顶点、全部 kind=post', () => {
-    const values = library.ranks.map(rank => rank.value);
-    expect(values).toEqual(Array.from({ length: 21 }, (_, index) => index * 5));
+  it('官职阶梯 21 级等距 +5 + 将军(32)、100 = 大将军唯一顶点、全部 kind=post', () => {
+    // 21 级等距阶梯（0~100）+ 军团战略化⑥新增 rank.jiangjun（将军，32，落在 30 与 35 之间）
+    const ladder = Array.from({ length: 21 }, (_, index) => index * 5);
+    const values = library.ranks.map(rank => rank.value).sort((a, b) => a - b);
+    expect(values).toEqual([...ladder.slice(0, 7), 32, ...ladder.slice(7)]);
     expect(library.ranks[0].value).toBe(0);
     expect(library.ranks.at(-1)).toMatchObject({ id: 'rank.dajiangjun', title: '大将军', value: 100 });
     expect(library.ranks.filter(rank => rank.value === 100)).toHaveLength(1);

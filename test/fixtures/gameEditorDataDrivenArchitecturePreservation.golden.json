@@ -63,13 +63,13 @@
     "positions": {
       "S02": [
         "mainland",
-        4,
-        7
+        6,
+        8
       ],
       "S01": [
         "mainland",
-        5,
-        6
+        7,
+        7
       ],
       "S09": [
         "mainland",
@@ -191,18 +191,18 @@
       "trg_s01_river_bank_enter"
     ],
     "S02": [
-      "trg_task.s02.summons_event_acceptSummonsInteract",
-      "trg_task.s02.summons_event_travelToS09",
-      "trg_task.s02.verdict_event_begChildrenEnter",
-      "trg_task.s02.summons_event_scavengerEncounter",
+      "trg_task.s02.summons_event_travelInteract",
       "trg_s02_recruit_guard",
+      "trg_s02_recruit_yellow",
       "trg_s02_ritual_serve",
       "trg_s02_camp_forge",
       "trg_s02_camp_workshop",
       "trg_s02_camp_recruit_post",
       "trg_bnp_s02_recruit_interact",
       "trg_bnp_s02_muster_interact",
-      "trg_s02_camp_granary"
+      "trg_s02_camp_granary",
+      "trg_s02_camp_banner",
+      "trg_s02_depart_now"
     ],
     "s_5_8": [
       "trg_s58_travel_west",

@@ -192,9 +192,10 @@ export class CompanionSquadSystem {
     return this.unitIds.length + this.reserve;
   }
 
-  /** 编入后备（同屏已满时的增兵去向）。 */
+  /** 编入后备（同屏已满时的增兵去向）；负数=从后备冲减（抽调/折损），不允许减成负数。 */
   addReserve(count = 1) {
-    this.reserve = Math.max(0, this.reserve + Math.max(0, Math.floor(Number(count) || 0)));
+    const delta = Math.floor(Number(count) || 0);
+    this.reserve = Math.max(0, this.reserve + delta);
     return this.reserve;
   }
 
