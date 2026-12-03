@@ -161,13 +161,34 @@ export class S02ArmyRescueCoordinator {
     });
   }
 
-  /** 将领层（本期张角一人，结构按将领列表预留）：附身实体张角；选中态取背包唯一事实源。 */
+  /**
+   * 将领层（2026-12-03 用户裁定：玩家列为将领一员）：
+   * - 张角：抉择前=唯一将领（S02 开场附身主线，玩家不可选）；加入线=保留（可继续附身）；
+   *   不加入线=玩家自立门户，张角不再是玩家方将领（不能直接操作）。
+   * - 玩家：进行到「是否加入黄巾」抉择后入列成为可选将领（两分支均入列——无论选择，
+   *   剩余黄巾众都并入玩家军团，玩家都是自己势力的主将）。
+   * 选中态取背包唯一事实源；选中玩家 = 背包左区显示主角装备/属性。
+   */
   _generals() {
-    const zhangjiao = this._possession?.zhangjiao || null;
-    if (!zhangjiao || zhangjiao.isDead === true) return [];
-    if (this.scene.entityStore && !this.scene.entityStore.getById?.(zhangjiao.id)) return [];
+    const story = this._story();
+    const protagonist = this._possession?.protagonist || this.scene.context?.player?.entity || null;
+    const zhangjiao = this._possession?.zhangjiao || this._zhangjiaoEntity || null;
     const selected = this.scene.backpackPanel?.selectedCompanionEntity ?? null;
-    return [{ entity: zhangjiao, name: '张角', title: '大贤良师', selected: selected === zhangjiao }];
+    const generals = [];
+    if (zhangjiao && zhangjiao.isDead !== true && story.s02AllegianceIndependent !== true
+      && (!this.scene.entityStore || this.scene.entityStore.getById?.(zhangjiao.id))) {
+      generals.push({ entity: zhangjiao, name: '张角', title: '大贤良师', selected: selected === zhangjiao });
+    }
+    if (protagonist && protagonist.isDead !== true
+      && (story.s02AllegianceJoined === true || story.s02AllegianceIndependent === true)) {
+      generals.push({
+        entity: protagonist,
+        name: protagonist.name || '主角',
+        title: '',
+        selected: selected === protagonist
+      });
+    }
+    return generals;
   }
 
   /** 每帧 tick（SanguoSceneLifecycleCoordinator 的 S02 分支调用）：推进施粥采集/巡查倒计时、围剿补员与斩将判定、待选目标指令。 */
@@ -737,8 +758,9 @@ export class S02ArmyRescueCoordinator {
       // 映射器逐帧对账会把主角钉回坐姿，苏醒起立必须先清
       scene.playerEntity._posture = '';
       scene.playerEntity._postureStandFrom = '';
-      // 离散动作接线：苏醒起立（释放 stretcher 循环 hold）
-      scene.playerEntity.getComponent?.('sprite')?.playAnimation?.('idle');
+      // 离散动作接线：苏醒起立（释放 stretcher 循环 hold）。force 必须——躺卧期间
+      // 移动系统每帧写 currentAnimation='idle'，非 force 请求会被去重守卫吞掉
+      scene.playerEntity.getComponent?.('sprite')?.playAnimation?.('idle', true);
     }
     // 苏醒：清躺卧/半坐标志
     this._protagonistLying = false;
@@ -994,6 +1016,31 @@ export class S02ArmyRescueCoordinator {
       if (system.registerUnit(entity, member)) registered += 1;
     }
     return registered;
+  }
+
+  /**
+   * 张角军团解散并入玩家军团（2026-12-03 用户裁定，两分支均生效）：围剿结束后，
+   * 剩余黄巾众（army.s02.yellow80 等剧情军）armyId 改写为玩家军团 id 并注册指挥，
+   * 原军团名册清空即解散。幂等：非该军成员零操作；读档后实体按 placement 重建
+   * （armyId 回到剧情军），resumeRaid/update 沿 story.s02RaidRepeled 事实重放本方法。
+   * @returns {number} 并入人数
+   */
+  absorbStoryArmy(armyId) {
+    const scene = this.scene;
+    const legionId = this._playerArmyId();
+    const system = scene.armyCommandFlow?.system;
+    if (!armyId || !legionId || armyId === legionId || !system?.registerUnit) return 0;
+    let absorbed = 0;
+    for (const entity of scene.entityStore?.all || []) {
+      const member = entity?.getComponent?.('squadMember');
+      if (member?.armyId !== armyId) continue;
+      if (entity.isDead === true || entity.isDying === true) continue;
+      member.armyId = legionId;
+      system.registerUnit(entity, member);
+      absorbed += 1;
+    }
+    if (absorbed > 0) scene.armyCommandFlow?.syncUnits?.();
+    return absorbed;
   }
 
   /**
@@ -1289,6 +1336,12 @@ export class S02ArmyRescueCoordinator {
   possessCommander() {
     const scene = this.scene;
     if (this._possession) return { ok: true, idempotent: true };
+    // 不加入线（玩家自立门户）：黄巾抉择后不再提供张角附身（2026-12-03 用户裁定，
+    // 难度上升）；开场抉择前的附身主线不受影响（抉择前该事实未置位）。
+    if (this._story().s02AllegianceIndependent === true) {
+      scene._showScreenTip?.('你已自立门户，无法再附身操控张角。', { title: '附身' });
+      return { ok: false, code: 'allegianceIndependent' };
+    }
     const protagonist = scene.context?.player?.entity || scene.playerEntity;
     if (!protagonist) return { ok: false, code: 'playerUnavailable' };
     const layout = scene.context?.ui?.layout;
@@ -1353,14 +1406,15 @@ export class S02ArmyRescueCoordinator {
     const layout = scene.context?.ui?.layout;
     if (protagonist) {
       protagonist.plotDowned = false;
-      // 清躺卧/半坐姿态：stretcher 离散 hold 由下方 idle 打断；sit 走 _posture 硬状态须显式清
-      protagonist._posture = '';
-      protagonist._postureStandFrom = '';
+      // 恢复操控不改变躺/坐姿态（2026-12-03 用户裁定）：保持 stretcher 循环 hold / sit
+      // 硬状态原样，置 _postureWakeOnMove 后由玩家移动输入起身（映射器打断保持回站立链）。
+      // 不再自动 playAnimation('idle') 起身；「躺卧中被同名请求卡住」类陷阱的根因与
+      // force 规约见 awakenFromRescue 注释与 animation-action-direction-abstraction.md。
+      protagonist._postureWakeOnMove = true;
       layout?.bindPlayer?.(protagonist, { syncCameraPosition: true, log: false });
       scene.meleeAttackSystem?.setPlayerEntity?.(protagonist);
-      protagonist.getComponent?.('sprite')?.playAnimation?.('idle');
     }
-    // 卧营养伤结束：清躺卧/半坐标志
+    // 卧营养伤结束：清躺卧看护标志（看护只服务附身期，恢复操控后姿态交还玩家）
     this._protagonistLying = false;
     this._protagonistHalfSat = false;
     // 张角留驻营地（M4 行军段复用；兵败重开时 _ensureZhangjiaoEntity 幂等重建）

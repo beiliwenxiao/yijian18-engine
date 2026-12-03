@@ -42,6 +42,7 @@ const WORLD_MAP_EDGE_COLORS = Object.freeze({
  * 使用方式：
  *   minimap.setTerrains(terrainArray)  — 绑定所有 terrain 实例
  *   minimap.setPlayerPosition(pos)     — 每帧更新玩家位置
+ *   minimap.setEnemyMarkers(markers)   — 敌点标记（{x,y,relation,general}：己方绿/同盟蓝/敌对红/中立黄，将领大号白描边）
  *   minimap.setViewBounds(bounds)      — 每帧更新相机视野
  *   minimap.setWorldMapProviders({...}) — 扩展态世界标记数据源（惰性）
  */
@@ -52,7 +53,10 @@ export class Minimap extends UIElement {
    * @param {string} [options.backgroundColor] - 背景色
    * @param {string} [options.borderColor] - 边框色
    * @param {string} [options.playerColor] - 玩家标记色
-   * @param {string} [options.enemyColor] - 敌人标记色
+   * @param {string} [options.enemyColor] - 敌对标记色
+   * @param {string} [options.selfColor] - 己方士兵标记色（绿）
+   * @param {string} [options.allyColor] - 同盟标记色（蓝）
+   * @param {string} [options.neutralColor] - 中立标记色（黄）
    * @param {string} [options.npcColor] - NPC 标记色
    * @param {number} [options.markerSize=4] - 标记半径
    * @param {number} [options.borderWidth=2] - 边框宽度
@@ -65,6 +69,10 @@ export class Minimap extends UIElement {
     this.borderColor = options.borderColor || '#8B7355';
     this.playerColor = options.playerColor || '#00ff00';
     this.enemyColor = options.enemyColor || '#ff3333';
+    // 敌点阵营分色（2026-12-03 用户裁定：己方绿/同盟蓝/敌对红/中立黄）
+    this.selfColor = options.selfColor || '#55ff66';
+    this.allyColor = options.allyColor || '#4a9eff';
+    this.neutralColor = options.neutralColor || '#ffdd00';
     this.npcColor = options.npcColor || '#ffdd00';
     this.markerSize = options.markerSize || 4;
     this.borderWidth = options.borderWidth || 2;
@@ -130,9 +138,9 @@ export class Minimap extends UIElement {
     this._drawW = 0;
     this._drawH = 0;
 
-    // 玩家、敌人、NPC 与任务位置（世界坐标）
+    // 玩家、敌人、NPC 与任务位置（世界坐标）；敌点带阵营关系与将领标记
     this.playerPosition = null;
-    this.enemyPositions = [];
+    this.enemyMarkers = [];
     this.npcPositions = [];
     this.taskMarkers = [];
     this.taskMarkerColor = options.taskMarkerColor || '#ffd54f';
@@ -251,7 +259,8 @@ export class Minimap extends UIElement {
   }
 
   setPlayerPosition(position) { this.playerPosition = position; }
-  setEnemyPositions(positions) { this.enemyPositions = positions || []; }
+  /** 敌点标记：{x, y, relation: 'self'|'ally'|'neutral'|'hostile', general: boolean}。 */
+  setEnemyMarkers(markers) { this.enemyMarkers = Array.isArray(markers) ? markers : []; }
   setNPCPositions(positions) { this.npcPositions = positions || []; }
   /** 只读接收任务投影 marker；不修改任务、场景对象或调用方数组。 */
   setTaskMarkers(markers) {
@@ -818,17 +827,32 @@ export class Minimap extends UIElement {
     ctx.stroke();
   }
 
+  /** 阵营关系 → 标记色：self 绿 / ally 蓝 / neutral 黄 / hostile 红。 */
+  _markerRelationColor(relation) {
+    if (relation === 'self') return this.selfColor;
+    if (relation === 'ally') return this.allyColor;
+    if (relation === 'neutral') return this.neutralColor;
+    return this.enemyColor;
+  }
+
   _renderEnemyMarkers(ctx) {
-    ctx.fillStyle = this.enemyColor;
     const transform = this._renderTransform;
-    for (let index = 0; index < this.enemyPositions.length; index++) {
-      const pos = this.enemyPositions[index];
-      const x = transform.offsetX + (pos.x - this._worldMinX) * transform.scaleX;
-      const y = transform.offsetY + (pos.y - this._worldMinY) * transform.scaleY;
+    for (let index = 0; index < this.enemyMarkers.length; index++) {
+      const marker = this.enemyMarkers[index];
+      const x = transform.offsetX + (marker.x - this._worldMinX) * transform.scaleX;
+      const y = transform.offsetY + (marker.y - this._worldMinY) * transform.scaleY;
       if (!this._isMarkerVisible(x, y)) continue;
+      // 将领大一号（与玩家标记同径）+ 白描边；普通士兵小圆点
+      const radius = marker.general === true ? this.markerSize : this.markerSize - 1;
+      ctx.fillStyle = this._markerRelationColor(marker.relation);
       ctx.beginPath();
-      ctx.arc(x, y, this.markerSize - 1, 0, Math.PI * 2);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
+      if (marker.general === true) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
     }
   }
 

@@ -28,6 +28,31 @@ function finitePosition(value) {
   return { x: value.x, y: value.y };
 }
 
+/**
+ * 小地图圆点阵营关系（2026-12-03 用户裁定：己方绿/同盟蓝/敌对红/中立黄）：
+ * - self：玩家军团成员（squadMember.armyId = 军团 id）或 player 阵营实体——己方可控士兵；
+ * - ally：同阵营非军团（legacy 'ally'，或 factionId 与玩家方一致的同阵营部队）——同盟军队；
+ * - neutral：剧情友方/被动生物（friendly/neutral）——中立方；
+ * - hostile：其余（han_government/'enemy' 等）——敌对方。
+ */
+function resolveMarkerRelation(entity, playerEntity, legionId) {
+  const member = entity?.getComponent?.('squadMember');
+  if (legionId && member?.armyId === legionId) return 'self';
+  const faction = entity?.faction;
+  if (faction === 'player') return 'self';
+  if (faction === 'ally') return 'ally';
+  const factionId = entity?.factionId || null;
+  const playerFactionId = playerEntity?.factionId || playerEntity?.faction || null;
+  if (factionId && playerFactionId && factionId === playerFactionId) return 'ally';
+  if (faction === 'friendly' || faction === 'neutral') return 'neutral';
+  return 'hostile';
+}
+
+/** 将领（大号白描边标记）：库定义 isBoss（EntityFactory 透传）或 placement boss 标签。 */
+function isGeneralEntity(entity) {
+  return entity?.isBoss === true || (Array.isArray(entity?.tags) && entity.tags.includes('boss'));
+}
+
 /** 只依赖分组 getter 的 HUD 帧更新器。 */
 export class SceneHudUpdater {
   constructor({
@@ -50,7 +75,7 @@ export class SceneHudUpdater {
     this.getTaskActorId = typeof getTaskActorId === 'function' ? getTaskActorId : null;
     this.getEntities = typeof getEntities === 'function' ? getEntities : GET_ENTITIES;
     this.performanceOptimizer = performanceOptimizer;
-    this._enemyPositions = null;
+    this._enemyMarkers = null;
     this._taskMarkers = [];
     this._taskMarkerKeys = new Set();
     // 任务标记缓存：目标集签名不变时跳过逐帧 inspectPlacement/findProjectedObject 全量扫描
@@ -259,17 +284,27 @@ export class SceneHudUpdater {
     const beacon = this.getContext()?.presentation?.taskMarkerBeacon || world.taskMarkerBeacon || null;
     if (beacon) beacon.setMarkers?.(this._taskMarkers, world.currentSceneId || '');
 
-    if (!this._enemyPositions || this._shouldUpdate('minimap')) {
-      const positions = this._enemyPositions || [];
-      positions.length = 0;
+    if (!this._enemyMarkers || this._shouldUpdate('minimap')) {
+      // 标记对象原地复用（零分配）：位置/关系/将领逐字段刷新，数量变化裁剪数组尾部。
+      const markers = this._enemyMarkers || [];
+      let count = 0;
+      const playerEntity = this.getPlayer();
+      const legionId = this.getSystems()?.companionSquad?.getArmyId?.() || null;
       for (const entity of entityArray(this.getEntities())) {
         if (entity?.type !== 'enemy' || entity.isDead || entity.isDying) continue;
         const transform = entity.getComponent?.('transform');
-        if (transform) positions.push(transform.position);
+        if (!transform) continue;
+        const marker = markers[count] || (markers[count] = { x: 0, y: 0, relation: 'hostile', general: false });
+        marker.x = transform.position.x;
+        marker.y = transform.position.y;
+        marker.relation = resolveMarkerRelation(entity, playerEntity, legionId);
+        marker.general = isGeneralEntity(entity);
+        count++;
       }
-      this._enemyPositions = positions;
+      markers.length = count;
+      this._enemyMarkers = markers;
     }
-    minimap.setEnemyPositions?.(this._enemyPositions);
+    minimap.setEnemyMarkers?.(this._enemyMarkers);
 
     const camera = world.camera || world.cameraInstance;
     if (typeof camera?.getViewBounds === 'function') {

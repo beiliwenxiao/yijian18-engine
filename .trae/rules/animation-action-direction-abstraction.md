@@ -71,6 +71,16 @@
 - **连续动作裸名守卫**：AI/移动系统会对骨骼实体调 `playAnimation('walk'/'idle')`
   （裸名），裸名直接视为连续状态放行给映射器接管（不进 hold），避免方向变体升级后
   循环剪辑永久 hold 卡死转向。
+- **移动起身 `_postureWakeOnMove`（2026-12-03）**：恢复操控不自动站立——坐
+  （`_posture` 硬状态，hold 已过期）或躺（`stretcher` 循环 hold 永不过期）都由
+  玩家行走输入打断（映射器 hold 块之前检查：行走即清 `_posture`/`_postureStandFrom`/
+  hold 回连续状态链）。场景侧恢复操控时置 `entity._postureWakeOnMove = true`，
+  不再 playAnimation('idle') 自动起身。
+- **循环 hold 打断必须 force（坑）**：`SpriteComponent.playAnimation` 有
+  `currentAnimation !== name || force` 去重守卫，而 MovementSystem 站立时每帧写
+  `currentAnimation='idle'`——对循环 hold 中的实体发同名非 force 请求会被静默吞掉
+  （表现：躺着滑行，idle 永不生效）。剧情自动起身一律
+  `playAnimation('idle', true)`（如 S02 苏醒/解除附身链）。
 
 ### 3.3 PlayerLpcFrameMapper（整帧序列）改造
 

@@ -405,6 +405,15 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
         }
       }
     }
+    // 移动起身（2026-12-03）：恢复操控不自动站立——坐（_posture 硬状态，hold 已过期）
+    // 或躺（stretcher 循环 hold 永不过期）都由玩家行走输入打断，清标志回连续状态链。
+    // 剧情苏醒等自动起身走既有 playAnimation('idle', force) 链路，不走本分支。
+    if (entity._postureWakeOnMove === true && sprite.isWalking === true) {
+      entity._postureWakeOnMove = false;
+      entity._posture = '';
+      entity._postureStandFrom = '';
+      mapperHold = '';
+    }
     if (mapperHold) {
       // 保持时长按实际播放的剪辑查（方向变体与裸名时长可能不同）
       const holdClip = asset.clips.get(lastClip);

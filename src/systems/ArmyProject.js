@@ -195,6 +195,35 @@ export function countLegionUnitsByType(entityStore, armyId) {
   return counts;
 }
 
+/** registry（按 id 索引）→ templateId 中文名快照缓存：placement ref 生成的实体只有
+ * templateId（如信众 'believer'），registry 直查必落空；按 templateId 反查定义名。
+ * WeakMap 按 registry 实例缓存，编辑器热更 registry 替换实例后自动重建。 */
+const unitLabelIndexCache = new WeakMap();
+
+function buildUnitLabelIndex(enemies) {
+  if (!enemies) return null;
+  const cached = unitLabelIndexCache.get(enemies);
+  if (cached) return cached;
+  // Registry Facade 无 values()（只读 all()/get()）；Map 形态（测试/编辑器）走 values()
+  const definitions = typeof enemies.values === 'function'
+    ? [...enemies.values()]
+    : (Array.isArray(enemies.all?.()) ? enemies.all() : null);
+  if (!definitions) return null;
+  const index = new Map();
+  for (const def of definitions) {
+    if (def?.templateId && def?.name && !index.has(def.templateId)) index.set(def.templateId, def.name);
+  }
+  unitLabelIndexCache.set(enemies, index);
+  return index;
+}
+
+/** 兵种名册显示名：registry id 直查 → templateId 反查 → 原文兜底。 */
+function resolveUnitLabel(ref, enemies) {
+  const direct = enemies?.get?.(ref)?.name;
+  if (direct) return direct;
+  return buildUnitLabelIndex(enemies)?.get(ref) || ref;
+}
+
 /**
  * 场景军团详情投影（LegionPanel 数据源；剧情协调器共用）。
  *
@@ -229,7 +258,7 @@ export function projectArmyInfo(armyId, {
     ? [...countLegionUnitsByType(entityStore, armyId).entries()]
       .map(([ref, count]) => ({
         ref,
-        label: enemies?.get?.(ref)?.name || ref,
+        label: resolveUnitLabel(ref, enemies),
         count
       }))
       .sort((a, b) => b.count - a.count)

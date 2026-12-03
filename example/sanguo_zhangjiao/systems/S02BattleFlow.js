@@ -186,6 +186,7 @@ export class S02BattleFlow {
   /** 读档恢复：不重置兵力池，只重新激活场上单位。 */
   resumeRaid() {
     this._registerYellowArmy();
+    this._absorbZhangjiaoArmy();
     if (!this.raid) {
       const story = this._story();
       if (story.s02RaidFight !== true) return { ok: true, notApplicable: true };
@@ -408,6 +409,16 @@ export class S02BattleFlow {
     this.scene.context?.services?.placements?.despawn?.({ group: 'S02-raid-legion' });
   }
 
+  /**
+   * 张角军团解散并入玩家军团（2026-12-03 用户裁定，两分支均生效）：围剿收尾后
+   * 剩余黄巾众（army.s02.yellow80）armyId 改写为玩家军团 id 并注册指挥。
+   * 幂等；读档恢复（resumeRaid）按 s02RaidResolved 事实重放。
+   */
+  _absorbZhangjiaoArmy() {
+    if (this._story().s02RaidResolved !== true) return;
+    this.scene.s02ArmyRescueCoordinator?.absorbStoryArmy?.('army.s02.yellow80');
+  }
+
   _victory(reason) {
     if (this._victoryFired) return;
     this._victoryFired = true;
@@ -419,7 +430,8 @@ export class S02BattleFlow {
     // 分流胜/败版战后交代，两笔事务并发提交会让分支读到未落账的旧值。
     Promise.resolve(this._submit('story.s02.raid.repeled'))
       .catch(() => {})
-      .then(() => this._submit('story.s02.raid.resolved'));
+      .then(() => this._submit('story.s02.raid.resolved'))
+      .then(() => this._absorbZhangjiaoArmy());
   }
 
   _defeat(reason) {
@@ -431,7 +443,8 @@ export class S02BattleFlow {
     // 失败也放行任务链：resolved 让 raidVictory 目标完成、raidCleanup 收尾，之后走败版战后交代。
     Promise.resolve(this._submit('story.s02.raid.defeat'))
       .catch(() => {})
-      .then(() => this._submit('story.s02.raid.resolved'));
+      .then(() => this._submit('story.s02.raid.resolved'))
+      .then(() => this._absorbZhangjiaoArmy());
   }
 }
 

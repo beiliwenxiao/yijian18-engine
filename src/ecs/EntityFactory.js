@@ -419,6 +419,8 @@ export class EntityFactory {
     entity.contentId = enemyData.contentId || enemyData.id || null;
     entity.definitionId = enemyData.contentId || enemyData.id || null;
     entity.templateId = enemyData.templateId;
+    // 将领标记（小地图大号白描边圆点等消费方）：库定义 isBoss 布尔透传
+    entity.isBoss = enemyData.isBoss === true;
     entity.renderStyle = enemyData.renderStyle || null;
     entity.aiType = enemyData.aiType || 'passive';
     // AI 行为画像（可选）：库定义 enemy.ai ← placement overrides.ai 已由 PlacementSpawner

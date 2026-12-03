@@ -312,3 +312,17 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 
 - **与城防系统区分**：`city.siege.begin`（CityAdministrationService 守城方视角）与大地图军团围城是两套独立子系统，命令名不冲突。
 - **留白（未做）**：①介入按钮只发 `army.siegeInterveneRequested`，创建场景战斗会话（BattleSystem INTERVENE）的接线留给战斗协调器消费（与 06 模块「接管」身份对接）；②战报无持久列表 UI（目前只在事件流与浮层单行）；③大地图兵力口径未含后备（§15 后续项同源）。
+
+## 17. S02 将领层玩家入列 + 张角军团并入（2026-12-03 裁定，已实施）
+
+> 用户裁定：玩家直接列为将领一员——S02 开场（附身主线）不可选玩家；进行到「是否加入黄巾」
+> 抉择时玩家成为可选将领。加入黄巾→可继续附身张角（难度降低）；不加入→玩家自立门户、
+> 不能附身张角（难度增加）。**无论什么选择**，围剿收尾后剩余黄巾众并入玩家军团、张角军团解散。
+> 恢复操控不改变玩家躺/坐姿态，由玩家自己操作站起来。
+
+| 约定 | 口径 | 实现落点 |
+|------|------|----------|
+| **玩家入将领层** | 抉择前=张角唯一将领；黄巾抉择后（`s02AllegianceJoined/s02AllegianceIndependent` 任一为 true）玩家入列两分支均生效；不加入线张角除名（独立势力不再列为玩家方将领） | `S02ArmyRescueFlow._generals`（张角含 `_zhangjiaoEntity` 释放后回退，不再依赖 `_possession` 在场；实体=稳定主角 `context.player.entity`） |
+| **不加入线禁附身** | `possessCommander` 在 `s02AllegianceIndependent === true` 时拒绝（tip + `allegianceIndependent`）；抉择前开场附身与加入线全链不受影响，读档恢复触发器同被门禁 | `S02ArmyRescueFlow.possessCommander` 门禁 |
+| **张角军团解散并入** | 围剿终局（`story.s02.raid.resolved`，胜/败均提交）后：`army.s02.yellow80` 成员 armyId 改写为军团 id + `registerUnit` + `syncUnits`；幂等（非该军成员零操作）；读档经 `resumeRaid` 重放 | `S02BattleFlow._absorbZhangjiaoArmy`（_victory/_defeat/resumeRaid 三处调用）→ `S02ArmyRescueFlow.absorbStoryArmy` |
+| **恢复操控不自动站立** | `releaseCommander` 不再清 `_posture`/播 idle：保持躺（stretcher 循环 hold）/半坐（_posture='sit'）原样，置 `_postureWakeOnMove=true` 由玩家行走起身（映射器打断，见 animation-action-direction-abstraction.md 移动起身条目）；苏醒过场自动起身保留但改 `playAnimation('idle', true)`（MovementSystem 每帧写 currentAnimation，非 force 同名请求被去重守卫吞掉） | `S02ArmyRescueFlow.releaseCommander/awakenFromRescue`；`PlayerSkeletonStateMapper` wake-on-move |

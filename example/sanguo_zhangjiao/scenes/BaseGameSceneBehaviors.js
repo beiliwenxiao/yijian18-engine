@@ -423,6 +423,8 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
           weaponRenderer: this.weaponRenderer,
           combat: this.combatSystem,
           dodge: this.dodgeSystem,
+          // 小地图敌点阵营分色：军团 id（己方绿点判定）来自名册系统
+          companionSquad: this.companionSquadSystem,
           dialogue: this.dialogueSystem
         }),
         getWorld: () => ({

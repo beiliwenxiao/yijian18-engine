@@ -233,7 +233,7 @@ describe('S02ArmyRescueCoordinator - M3 possession 附身/解除', () => {
     assert.equal(protagonist._posture, 'sit');
   });
 
-  it('苏醒/解除附身：清 _posture 硬状态，半坐不残留钉坐姿', () => {
+  it('解除附身：保持躺/坐姿态由玩家起身（2026-12-03 裁定），置 _postureWakeOnMove', () => {
     protagonist._components.skeleton = {
       skeletonAsset: { clips: new Map([['stretcher', {}], ['sit', {}]]), meta: {} }
     };
@@ -241,11 +241,14 @@ describe('S02ArmyRescueCoordinator - M3 possession 附身/解除', () => {
     coordinator.possessCommander();
     coordinator._tickProtagonistHalfSit();
     assert.equal(protagonist._posture, 'sit');
-    // 解除附身：主角姿态硬状态清空，苏醒播放回归站立链
+    // 解除附身（2026-12-03 用户裁定）：不自动站立——半坐硬状态原样保留（玩家自己操作
+    // 站起来），置 _postureWakeOnMove 交映射器行走打断；躺卧看护解除
     coordinator.releaseCommander();
-    assert.equal(protagonist._posture, '');
-    assert.equal(protagonist._postureStandFrom, '');
+    assert.equal(protagonist._posture, 'sit', '恢复操控不改变坐着的状态');
+    assert.equal(protagonist._postureWakeOnMove, true, '行走起身标志');
+    assert.equal(protagonist.plotDowned, false);
     assert.equal(coordinator._protagonistLying, false);
+    assert.equal(coordinator._possession, null);
   });
 
   it('躺卧看护：外部误播 idle 拉回 stretcher，一次性演出不打断', () => {
