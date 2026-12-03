@@ -125,8 +125,8 @@ export class SceneEditorInteraction {
             editor.activeLayerIndex = li;
             return obj;
           }
-        } else if (obj.type === 'effectZone') {
-          // 特效区域多边形：用多边形命中检测
+        } else if (obj.type === 'effectZone' || obj.type === 'roadSegment') {
+          // 特效区域/路段多边形：用多边形命中检测
           if (obj.points && obj.points.length >= 3 && this._pointInPolygon(obj.points, x, y)) {
             editor.activeLayerIndex = li;
             return obj;
@@ -144,7 +144,7 @@ export class SceneEditorInteraction {
             editor.activeLayerIndex = li;
             return obj;
           }
-        } else if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc') {
+        } else if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'anchor') {
           // 点状逻辑对象：18px 半径命中
           if (Math.hypot(x - obj.x, y - obj.y) <= 18) {
             editor.activeLayerIndex = li;
@@ -1248,12 +1248,12 @@ export class SceneEditorInteraction {
       if (obj.type === 'circle') {
         return { x: obj.x - obj.radius, y: obj.y - obj.radius, w: obj.radius * 2, h: obj.radius * 2 };
       }
-      if ((obj.type === 'shape' || obj.type === 'buffZone' || obj.type === 'effectZone') && Array.isArray(obj.points) && obj.points.length > 0) {
+      if ((obj.type === 'shape' || obj.type === 'buffZone' || obj.type === 'effectZone' || obj.type === 'roadSegment') && Array.isArray(obj.points) && obj.points.length > 0) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const p of obj.points) { minX = Math.min(minX, p[0]); minY = Math.min(minY, p[1]); maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); }
         return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
       }
-      if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc') {
+      if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'anchor') {
         return { x: obj.x - 16, y: obj.y - 16, w: 32, h: 32 };
       }
       return { x: obj.x || 0, y: obj.y || 0, w: obj.width || 0, h: obj.height || 0 };
@@ -1269,11 +1269,11 @@ export class SceneEditorInteraction {
       const setPos = (newX, newY) => {
         const deltaY = newY - bb.y;
         if (obj.type === 'circle') { obj.x = newX + obj.radius; obj.y = newY + obj.radius; }
-        else if ((obj.type === 'shape' || obj.type === 'buffZone' || obj.type === 'effectZone') && Array.isArray(obj.points)) {
+        else if ((obj.type === 'shape' || obj.type === 'buffZone' || obj.type === 'effectZone' || obj.type === 'roadSegment') && Array.isArray(obj.points)) {
           const dx = newX - bb.x, dy = deltaY;
           obj.points = obj.points.map(p => [p[0] + dx, p[1] + dy]);
           if (obj.x != null) { obj.x += dx; obj.y += dy; }
-        } else if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc') {
+        } else if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'anchor') {
           obj.x = newX + 16; obj.y = newY + 16;
         } else { obj.x = newX; obj.y = newY; }
         if (Number.isFinite(obj.sortY)) obj.sortY += deltaY;
@@ -1320,10 +1320,10 @@ export class SceneEditorInteraction {
         if (dx === 0 && dy === 0) continue;
 
         if (obj.type === 'circle') { obj.x += dx; obj.y += dy; }
-        else if ((obj.type === 'shape' || obj.type === 'buffZone' || obj.type === 'effectZone') && Array.isArray(obj.points)) {
+        else if ((obj.type === 'shape' || obj.type === 'buffZone' || obj.type === 'effectZone' || obj.type === 'roadSegment') && Array.isArray(obj.points)) {
           obj.points = obj.points.map(p => [p[0] + dx, p[1] + dy]);
           if (obj.x != null) { obj.x += dx; obj.y += dy; }
-        } else if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc') {
+        } else if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'anchor') {
           obj.x += dx; obj.y += dy;
         } else {
           obj.x = (obj.x || 0) + dx; obj.y = (obj.y || 0) + dy;
@@ -1877,7 +1877,7 @@ export class SceneEditorInteraction {
       return obj.x >= left && obj.x <= right && obj.y >= top && obj.y <= bottom;
     }
 
-    if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc') {
+    if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'anchor') {
       // 点状对象：位置在框内
       return obj.x >= left && obj.x <= right && obj.y >= top && obj.y <= bottom;
     }

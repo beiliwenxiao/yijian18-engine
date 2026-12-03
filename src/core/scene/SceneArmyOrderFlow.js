@@ -854,6 +854,31 @@ export class SceneArmyOrderFlow {
     return result;
   }
 
+  /**
+   * 行军边结算（map-scene-mapping-design.md §5-④）：军团走完一条大地图边 →
+   * 按「路面类型 × 路程」落粮耗/伤亡到 FoodLedger（幂等键含边 id，重启可复现）。
+   * 幂等序号取军团行程进度（travelled），同边重复触发（重试/重放）不会双扣。
+   */
+  handleEdgeTraversed({ state = null, edgeId = null, edge = null, march = null, distance = 0 } = {}) {
+    const ledger = this.scene.foodLedgerSystem;
+    if (!ledger?.marchCost || !state || !march) return null;
+    const armyId = state.armyId || state.id;
+    if (!armyId) return null;
+    const result = ledger.marchCost({
+      armyId,
+      edgeId,
+      foodScale: march.foodScale,
+      casualtyRisk: march.casualtyRisk,
+      distance,
+      operationId: `march:${armyId}:${edgeId || 'noedge'}:${Math.max(0, Math.round(Number(state.route?.travelled) || 0))}`,
+      day: this._day()
+    });
+    if (result.ok && !result.idempotent && (result.foodCost > 0 || result.casualties > 0)) {
+      this.requestPersist();
+    }
+    return result;
+  }
+
   /** 跨日：关隘累计税 → 归属方最近城池（唯一写城点，与城池常规税收分离）。 */
   _settleTariffsIfNeeded() {
     if (!this.passTariffSystem) return;

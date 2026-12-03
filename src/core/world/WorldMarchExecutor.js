@@ -18,8 +18,12 @@
  *   选路由 `ArmyOrderSystem` 的 routePlanner（WorldRouteLayer.shortestPath）完成；
  * - 每 500ms 战略刻推进当前边一段（抵达节点后本刻不再续走，避免跨段速度混合误差）；
  * - 边在行军途中变为不可走（敌占关隘/封路）→ failed(routeBlocked)，交给场景层提示；
+ * - 走完一条边（抵达节点）触发 onEdgeTraversed：路面类型×路程的行军结算入口
+ *   （map-scene-mapping-design.md §5-④，场景层接 FoodLedger.marchCost 算粮耗/伤亡）；
  * - 不写 Blackboard / 不碰实体；位置写回由 ArmyOrderSystem._applyExecutorResult 统一完成。
  */
+
+import { resolveEdgeMarch } from './WorldRouteLayer.js';
 
 /** 各边形态的速度倍率（相对 armyOrders.marchSpeed；缺省 1）。 */
 export const DEFAULT_MODE_SPEED = Object.freeze({
@@ -40,13 +44,15 @@ export class WorldMarchExecutor {
    * @param {number} [options.arrivalRadius=8] - 抵达判定半径（px）
    * @param {Object} [options.modeSpeed] - 边形态 → 速度倍率
    * @param {Function} [options.onEnterNode] - ({ state, nodeId, node }) => void
+   * @param {Function} [options.onEdgeTraversed] - ({ state, edgeId, edge, march, distance }) => void（走完一条边）
    */
   constructor({
     layer,
     marchSpeed = 120,
     arrivalRadius = 8,
     modeSpeed = null,
-    onEnterNode = null
+    onEnterNode = null,
+    onEdgeTraversed = null
   } = {}) {
     if (!layer) throw new Error('WorldMarchExecutor: layer required');
     this.layer = layer;
@@ -54,6 +60,7 @@ export class WorldMarchExecutor {
     this.arrivalRadius = Math.max(0, Number(arrivalRadius) || 8);
     this.modeSpeed = { ...DEFAULT_MODE_SPEED, ...(modeSpeed || {}) };
     this.onEnterNode = typeof onEnterNode === 'function' ? onEnterNode : null;
+    this.onEdgeTraversed = typeof onEdgeTraversed === 'function' ? onEdgeTraversed : null;
   }
 
   /**
@@ -107,6 +114,28 @@ export class WorldMarchExecutor {
       route.travelled += distance;
       route.index += 1;
       this.onEnterNode?.({ state, nodeId, node });
+      // 走完一条边 → 行军结算事件（路面类型×路程，§5-④）：粮食加收/伤亡由场景层落地。
+      // distance = 整条边长（from→to 直线距离），非本刻剩余距离——结算按完整边程。
+      if (edgeId) {
+        const traversedEdge = this.layer.getEdge(edgeId);
+        if (traversedEdge) {
+          const fromNode = this.layer.getNode(traversedEdge.from);
+          const toNode = this.layer.getNode(traversedEdge.to);
+          const edgeDistance = fromNode?.position && toNode?.position
+            ? Math.hypot(
+              Number(toNode.position.x) - Number(fromNode.position.x),
+              Number(toNode.position.y) - Number(fromNode.position.y)
+            )
+            : distance;
+          this.onEdgeTraversed?.({
+            state,
+            edgeId,
+            edge: traversedEdge,
+            march: resolveEdgeMarch(traversedEdge),
+            distance: edgeDistance
+          });
+        }
+      }
       if (route.index >= route.nodeIds.length) {
         route.progress = 1;
         return { status: 'completed', position: { ...state.position }, progress: 1 };

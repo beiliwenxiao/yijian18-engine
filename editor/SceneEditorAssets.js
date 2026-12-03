@@ -1135,7 +1135,7 @@ export class SceneEditorAssets {
           editor.selectedObjects = [obj];
           editor.ui.updateObjectProperties();
         }
-      } else if (id === 'region' || id === 'spawn' || id === 'portal' || id === 'npc' || id === 'trigger' || id === 'buffZone' || id === 'buffRect' || id === 'buffEllipse' || id === 'playerSpawn') {
+      } else if (id === 'region' || id === 'spawn' || id === 'portal' || id === 'npc' || id === 'trigger' || id === 'buffZone' || id === 'buffRect' || id === 'buffEllipse' || id === 'playerSpawn' || id === 'anchor' || id === 'roadSegment') {
         // 逻辑对象：放入逻辑层。火堆属于内容库 worldProp，不在此创建第二份 spawn。
         this._addLogicObject(id, pos.x, pos.y);
       } else if (id === 'terrain-rect') {
@@ -1280,6 +1280,38 @@ export class SceneEditorAssets {
       obj = {
         id: 'npc_' + rnd, type: 'npc', name: 'NPC',
         npcRef: '', x: Math.round(x), y: Math.round(y)
+      };
+    } else if (kind === 'anchor') {
+      // 场景锚点（map-scene-mapping-design.md §5-①）：隐形标记物，运行时不渲染。
+      // anchorId 是大地图 ref 引用键（worldLogic.nodes[].ref = {sceneId, anchorId}）。
+      obj = {
+        id: 'anchor_' + rnd, type: 'anchor', name: '场景锚点',
+        anchorId: 'anchor.' + Math.floor(Math.random() * 100000),
+        kind: 'city',
+        x: Math.round(x), y: Math.round(y)
+      };
+    } else if (kind === 'roadSegment') {
+      // 路段多边形（§5-③）：全局路的场景内实现，多边形 + 路面类型 + 区域参数（火坑/水坑）
+      const r = 120;
+      const cx = Math.round(x), cy = Math.round(y);
+      const pts = [];
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + i * 2 * Math.PI / 5;
+        pts.push([Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r)]);
+      }
+      const minX = Math.min(...pts.map(p => p[0]));
+      const minY = Math.min(...pts.map(p => p[1]));
+      const maxX = Math.max(...pts.map(p => p[0]));
+      const maxY = Math.max(...pts.map(p => p[1]));
+      obj = {
+        id: 'roadseg_' + rnd, type: 'roadSegment', name: '路段',
+        roadId: '', roadType: 'dirt',
+        points: pts,
+        x: minX, y: minY, width: maxX - minX, height: maxY - minY,
+        zoneParams: { hazards: [] },
+        entry: '', exit: '',
+        fillColor: 'rgba(196,154,82,0.18)',
+        borderColor: 'rgba(196,154,82,0.7)'
       };
     } else if (kind === 'trigger') {
       const w = 36, h = 36;
@@ -2213,6 +2245,14 @@ export class SceneEditorAssets {
       <div class="asset-item placeholder" draggable="true" data-type="buffEllipse">
         <div class="asset-preview" style="width:38px;height:26px;border-radius:50%;background:rgba(100,0,200,0.2);border:2px dashed #8040c0;"></div>
         <span>Buff椭圆形</span>
+      </div>
+      <div class="asset-item placeholder" draggable="true" data-type="anchor" title="隐形标记物：大地图标记引用它做双向对账（运行时不渲染）">
+        <div class="asset-preview" style="width:30px;height:30px;border-radius:50%;background:rgba(120,200,160,0.18);border:2px solid #46b87a;display:flex;align-items:center;justify-content:center;font-size:13px;">⚓</div>
+        <span>场景锚点</span>
+      </div>
+      <div class="asset-item placeholder" draggable="true" data-type="roadSegment" title="路段多边形：全局路的场景内实现（路面类型 + 火坑/水坑区域参数）">
+        <div class="asset-preview" style="width:38px;height:26px;background:rgba(196,154,82,0.25);border:2px solid #c49a52;clip-path:polygon(0% 100%,20% 30%,60% 0%,100% 40%,80% 100%);"></div>
+        <span>路段多边形</span>
       </div>
     `;
     this._bindAssetDrag(list);

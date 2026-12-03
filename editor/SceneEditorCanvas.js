@@ -591,7 +591,7 @@ export class SceneEditorCanvas {
       }
     } else if (obj.type === 'slice') {
       this._renderSliceObject(ctx, obj);
-    } else if (obj.type === 'region' || obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'trigger' || obj.type === 'buffZone' || obj.type === 'effectZone') {
+    } else if (obj.type === 'region' || obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'trigger' || obj.type === 'buffZone' || obj.type === 'effectZone' || obj.type === 'anchor' || obj.type === 'roadSegment') {
       this._renderLogicObject(ctx, obj);
     } else if (obj.type === 'ref') {
       this._renderRefObject(ctx, obj);
@@ -761,6 +761,11 @@ export class SceneEditorCanvas {
    */
   _renderLogicObject(ctx, obj) {
     ctx.save();
+    if (obj.type === 'roadSegment') {
+      this._renderRoadSegment(ctx, obj);
+      ctx.restore();
+      return;
+    }
     if (obj.type === 'region') {
       ctx.fillStyle = 'rgba(80,140,255,0.12)';
       ctx.strokeStyle = '#5a8adf';
@@ -933,11 +938,13 @@ export class SceneEditorCanvas {
         ctx.restore();
       }
     } else {
-      // 点状标记：spawn/portal/npc
+      // 点状标记：spawn/portal/npc/anchor
       const colors = {
         spawn: { fill: 'rgba(220,80,80,0.25)', stroke: '#d05050', icon: '⚔' },
         portal: { fill: 'rgba(180,80,220,0.25)', stroke: '#b450dc', icon: '🌀' },
-        npc: { fill: 'rgba(80,200,140,0.25)', stroke: '#50c88c', icon: '☺' }
+        npc: { fill: 'rgba(80,200,140,0.25)', stroke: '#50c88c', icon: '☺' },
+        // 场景锚点：绿色旗标——隐形标记物，仅编辑器可见（大地图 ref 的定位键）
+        anchor: { fill: 'rgba(70,184,122,0.22)', stroke: '#46b87a', icon: '⚓' }
       };
       let c = colors[obj.type] || colors.spawn;
       // 玩家出生点使用 Presentation Profile 的脚底锚点样式。
@@ -1000,9 +1007,56 @@ export class SceneEditorCanvas {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(c.icon, obj.x, obj.y);
-      const label = obj.name || obj.type;
+      // 锚点：标签带 anchorId + kind（ref 引用键一目了然）；其余点状对象仅名称
+      const label = obj.type === 'anchor'
+        ? `${obj.name || '锚点'} · ${obj.anchorId || '?'}${obj.kind ? ` [${obj.kind}]` : ''}`
+        : (obj.name || obj.type);
       this._drawLogicLabel(ctx, label, obj.x + r + 3, obj.y + 4, c.stroke);
     }
+    ctx.restore();
+  }
+
+  /**
+   * 路段多边形（map-scene-mapping-design.md §5-③）：全局路的场景内实现。
+   * 多边形填充路面示意色 + hazards（火坑/水坑）标注 + 入口/出口锚点标签。
+   * @private
+   */
+  _renderRoadSegment(ctx, obj) {
+    const points = Array.isArray(obj.points) ? obj.points : [];
+    const roadColors = {
+      stone: { fill: 'rgba(214,210,198,0.16)', border: 'rgba(214,210,198,0.8)' },
+      dirt: { fill: 'rgba(196,154,82,0.16)', border: 'rgba(196,154,82,0.8)' },
+      mud: { fill: 'rgba(140,106,66,0.18)', border: 'rgba(140,106,66,0.8)' },
+      mountain: { fill: 'rgba(122,138,150,0.16)', border: 'rgba(122,138,150,0.8)' }
+    };
+    const c = roadColors[obj.roadType] || roadColors.dirt;
+    ctx.save();
+    if (points.length >= 3) {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = obj.fillColor || c.fill;
+      ctx.fill();
+      ctx.strokeStyle = obj.borderColor || c.border;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const labelX = (obj.x != null ? obj.x : points[0]?.[0] || 0) + 4;
+    const labelY = (obj.y != null ? obj.y : points[0]?.[1] || 0) + 14;
+    const hazards = Array.isArray(obj.zoneParams?.hazards) ? obj.zoneParams.hazards : [];
+    const hazardText = hazards.length > 0
+      ? ` ⚠ ${hazards.map(h => h.kind || '?').join('/')}`
+      : '';
+    this._drawLogicLabel(
+      ctx,
+      `${obj.name || '路段'} · ${obj.roadType || 'dirt'}${obj.roadId ? ` → ${obj.roadId}` : '(未关联全局路)'}${hazardText}`,
+      labelX, labelY, c.border
+    );
+    if (obj.entry) this._drawLogicLabel(ctx, `入口 ${obj.entry}`, labelX, labelY + 14, '#8fd4ff');
+    if (obj.exit) this._drawLogicLabel(ctx, `出口 ${obj.exit}`, labelX, labelY + 28, '#8fd4ff');
     ctx.restore();
   }
 
@@ -1762,7 +1816,7 @@ export class SceneEditorCanvas {
           }
         }
         continue;
-      } else if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc') {
+      } else if (obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'anchor') {
         // 点状逻辑对象：圆形选中框，无缩放手柄
         ctx.beginPath();
         ctx.arc(obj.x, obj.y, 18, 0, Math.PI * 2);

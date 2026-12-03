@@ -180,6 +180,48 @@ describe('ProjectWorldIndex consumers and single projection', () => {
     expect(localScene.layers[0].objects[0]).toMatchObject({ x: 7, y: 11, sortY: 12 });
   });
 
+  it('场景锚点（type:anchor）随 chunk 投影收集进 anchors，且不进 render 视图', async () => {
+    const localScene = scene('A');
+    localScene.layers[0].objects.push({
+      id: 'A-anchor-city', type: 'anchor', anchorId: 'anchor.a.city', kind: 'city', name: '甲城锚点', x: 40, y: 60
+    });
+    const chunk = new LoadedChunk({ sceneId: 'A', chunkId: 'A', regionId: 'r1', row: 2, col: 3,
+      origin: { x: 1200, y: 800 }, sceneData: localScene });
+
+    const draft = await chunk.prepare();
+    expect(draft.anchors).toHaveLength(1);
+    expect(draft.anchors[0]).toMatchObject({
+      anchorId: 'anchor.a.city', kind: 'city', x: 1240, y: 860, sceneId: 'A'
+    });
+
+    // 投影器：objects/byId 保留数据查询，render 视图排除（隐形标记物）
+    const views = chunk.projector.projectScene(localScene, { x: 0, y: 0 });
+    expect(views.objects.find(object => object.type === 'anchor')).toBeTruthy();
+    expect(views.byId.get('A-anchor-city')).toBeTruthy();
+    expect(views.render.find(object => object.type === 'anchor')).toBeUndefined();
+  });
+
+  it('WorldMapLoadSession 汇总各 chunk 的 anchors 并支持 forgetScene 丢弃', async () => {
+    const localScene = scene('A', { width: 960, height: 540 });
+    localScene.layers[0].objects.push({
+      id: 'A-anchor', type: 'anchor', anchorId: 'anchor.a', kind: 'pass', x: 10, y: 20
+    });
+    const session = new WorldMapLoadSession({
+      loadProject: async () => project({
+        entrySceneId: 'A', rows: 1, cols: 1, grid: [['A']], scenes: ['A'],
+        sceneDimensions: { width: 960, height: 540 }
+      }),
+      loadScene: async () => localScene
+    });
+
+    const result = await session.load({ sceneIds: 'entry' });
+    expect(result.anchors).toHaveLength(1);
+    expect(result.anchors[0]).toMatchObject({ anchorId: 'anchor.a', kind: 'pass', sceneId: 'A' });
+
+    session.forgetScene('A');
+    expect(result.anchors).toHaveLength(0);
+  });
+
   it('core manager 与 navigator 都从 index 取得坐标且拒绝 reserved', async () => {
     const index = ProjectWorldIndex.build(project({
       entrySceneId: 'S04',

@@ -278,7 +278,8 @@ export class SceneStreamingRuntime {
       sceneObjects: chunk.sceneObjects,
       placements: chunk.placements,
       triggerBindings: chunk.triggerBindings,
-      effectZones: chunk.effectZones
+      effectZones: chunk.effectZones,
+      anchors: chunk.anchors
     };
     const previousTerrain = terrainMap.get(chunk.key) || null;
     let detachedTerrain = null;

@@ -34,6 +34,57 @@ export const ROUTE_NODE_KINDS = Object.freeze(['city', 'pass', 'bridge', 'ferry'
 /** 边形态（road 官道 / bridge 桥面 / ferry 渡船 / mountainPath 山径 / waterway 水路）。 */
 export const ROUTE_EDGE_MODES = Object.freeze(['road', 'bridge', 'ferry', 'mountainPath', 'waterway']);
 
+/**
+ * 路面类型（map-scene-mapping-design.md §5-③）：与 edge.mode 正交——mode 是路径形态
+ * （桥/渡船/水路），roadType 是路面材质，驱动大地图示意着色与行军结算默认参数。
+ */
+export const ROUTE_ROAD_TYPES = Object.freeze(['stone', 'dirt', 'mud', 'mountain']);
+
+/**
+ * 路面类型的行军默认参数（§2.3：粮耗系数 / 士兵伤亡风险）。
+ * edge.march 可逐边覆盖；ferry/waterway 等非陆行形态不走本表（march 由边自带）。
+ */
+export const ROAD_TYPE_DEFAULT_MARCH = Object.freeze({
+  stone: { foodScale: 1.0, casualtyRisk: 0.0 },
+  dirt: { foodScale: 1.1, casualtyRisk: 0.01 },
+  mud: { foodScale: 1.3, casualtyRisk: 0.04 },
+  mountain: { foodScale: 1.5, casualtyRisk: 0.08 }
+});
+
+/** 路面类型的大地图示意着色（现实地图式：石路灰白 / 荒路土黄 / 泥路褐泥 / 山径青灰）。 */
+export const ROAD_TYPE_LINE_COLORS = Object.freeze({
+  stone: 'rgba(214, 210, 198, 0.85)',
+  dirt: 'rgba(196, 154, 82, 0.85)',
+  mud: 'rgba(140, 106, 66, 0.85)',
+  mountain: 'rgba(122, 138, 150, 0.85)'
+});
+
+/** 陆行形态（road/mountainPath/bridge）按路面类型取行军参数；其他形态中性默认。 */
+const LAND_ROUTE_EDGE_MODES = new Set(['road', 'mountainPath', 'bridge']);
+
+/**
+ * 解析边的行军结算参数（第 4 步结算接入的唯一读法）：
+ * 优先级 edge.march（逐边覆盖）> ROAD_TYPE_DEFAULT_MARCH[roadType] > 中性默认。
+ * @param {Object|null} edge - worldLogic.edges[] 条目
+ * @returns {{foodScale:number, casualtyRisk:number, roadType:string|null}}
+ */
+export function resolveEdgeMarch(edge) {
+  const roadType = edge?.roadType != null && ROUTE_ROAD_TYPES.includes(edge.roadType)
+    ? edge.roadType
+    : null;
+  const defaults = roadType && LAND_ROUTE_EDGE_MODES.has(edge?.mode || 'road')
+    ? ROAD_TYPE_DEFAULT_MARCH[roadType]
+    : { foodScale: 1.0, casualtyRisk: 0.0 };
+  const march = edge?.march && typeof edge.march === 'object' ? edge.march : {};
+  const foodScale = Number.isFinite(Number(march.foodScale)) && Number(march.foodScale) >= 0
+    ? Number(march.foodScale)
+    : defaults.foodScale;
+  const casualtyRisk = Number.isFinite(Number(march.casualtyRisk)) && Number(march.casualtyRisk) >= 0
+    ? Math.min(Number(march.casualtyRisk), 1)
+    : defaults.casualtyRisk;
+  return { foodScale, casualtyRisk, roadType };
+}
+
 /** 可作 `crossingNodeId` 的节点类别（过河/过关必须控制该节点）。 */
 export const ROUTE_CROSSING_KINDS = Object.freeze(['bridge', 'ferry', 'pass']);
 
@@ -236,6 +287,18 @@ export function validateWorldLogic(logic, { knownFactions = null } = {}) {
     if (node.tollRate != null && node.kind !== 'pass') {
       warnings.push({ code: 'tollOnNonPass', id, message: `节点 ${id} 非 pass 却配置 tollRate` });
     }
+    // ref 形态（map-scene-mapping-design.md §5-②）：{id}=变量引用（旧）、
+    // {sceneId, anchorId}=场景锚点引用（新）、两者共存（状态+位置双绑）。
+    if (node.ref != null && typeof node.ref === 'object') {
+      const hasVariableRef = node.ref.id != null && String(node.ref.id).trim() !== '';
+      const hasSceneRef = node.ref.sceneId != null && node.ref.anchorId != null;
+      const partialSceneRef = (node.ref.sceneId != null) !== (node.ref.anchorId != null);
+      if (partialSceneRef) {
+        warnings.push({ code: 'refSceneRefPartial', id, message: `节点 ${id} 场景锚点引用必须成对（sceneId + anchorId）` });
+      } else if (!hasVariableRef && !hasSceneRef) {
+        warnings.push({ code: 'refEmpty', id, message: `节点 ${id} ref 为空对象（既无变量 id 也无场景锚点引用）` });
+      }
+    }
     if (knownFactions && node.ownerFactionId != null && !knownFactions.has(String(node.ownerFactionId))) {
       warnings.push({ code: 'unknownFaction', id, message: `节点 ${id} 归属阵营未登记：${node.ownerFactionId}` });
     }
@@ -262,6 +325,17 @@ export function validateWorldLogic(logic, { knownFactions = null } = {}) {
     if (edge.mode != null && !ROUTE_EDGE_MODES.includes(edge.mode)) {
       errors.push({ code: 'unknownEdgeMode', id, message: `边 ${id} mode 非法：${edge.mode}` });
     }
+    if (edge.roadType != null && !ROUTE_ROAD_TYPES.includes(edge.roadType)) {
+      errors.push({ code: 'unknownRoadType', id, message: `边 ${id} roadType 非法：${edge.roadType}` });
+    }
+    if (edge.march != null && typeof edge.march === 'object') {
+      if (edge.march.foodScale != null && (!Number.isFinite(Number(edge.march.foodScale)) || Number(edge.march.foodScale) < 0)) {
+        errors.push({ code: 'marchFoodScaleInvalid', id, message: `边 ${id} march.foodScale 必须是非负数` });
+      }
+      if (edge.march.casualtyRisk != null && (!Number.isFinite(Number(edge.march.casualtyRisk)) || Number(edge.march.casualtyRisk) < 0 || Number(edge.march.casualtyRisk) > 1)) {
+        errors.push({ code: 'marchCasualtyRiskInvalid', id, message: `边 ${id} march.casualtyRisk 必须在 [0,1]` });
+      }
+    }
     if (edge.source != null && !ROUTE_SOURCES.includes(edge.source)) {
       warnings.push({ code: 'unknownRouteSource', id, message: `边 ${id} source 未知（auto|manual）：${edge.source}` });
     }
@@ -287,6 +361,38 @@ export function validateWorldLogic(logic, { knownFactions = null } = {}) {
     }
     if (conditions?.factionIds != null && !Array.isArray(conditions.factionIds)) {
       errors.push({ code: 'factionIdsInvalid', id, message: `边 ${id} conditions.factionIds 必须是数组` });
+    }
+  }
+
+  // 全局路定义（map-scene-mapping-design.md §3）：一条路一份数据，段链顺序由 segments 持有
+  const roadIds = new Set();
+  for (const road of Array.isArray(logic.roads) ? logic.roads : []) {
+    if (!road || typeof road !== 'object' || !road.id) {
+      errors.push({ code: 'roadIdRequired', message: '全局路定义缺少 id' });
+      continue;
+    }
+    const id = String(road.id);
+    if (roadIds.has(id)) errors.push({ code: 'duplicateRoadId', id, message: `全局路 id 重复：${id}` });
+    roadIds.add(id);
+    if (!nodeIds.has(String(road.from))) {
+      errors.push({ code: 'roadFromUnknown', id, message: `全局路 ${id} 起点节点不存在：${road.from}` });
+    }
+    if (!nodeIds.has(String(road.to))) {
+      errors.push({ code: 'roadToUnknown', id, message: `全局路 ${id} 终点节点不存在：${road.to}` });
+    }
+    if (road.roadType != null && !ROUTE_ROAD_TYPES.includes(road.roadType)) {
+      errors.push({ code: 'unknownRoadType', id, message: `全局路 ${id} roadType 非法：${road.roadType}` });
+    }
+    if (road.segments != null && !Array.isArray(road.segments)) {
+      errors.push({ code: 'roadSegmentsInvalid', id, message: `全局路 ${id} segments 必须是段 id 数组` });
+    }
+    if (road.march != null && typeof road.march === 'object') {
+      if (road.march.foodScale != null && (!Number.isFinite(Number(road.march.foodScale)) || Number(road.march.foodScale) < 0)) {
+        errors.push({ code: 'marchFoodScaleInvalid', id, message: `全局路 ${id} march.foodScale 必须是非负数` });
+      }
+      if (road.march.casualtyRisk != null && (!Number.isFinite(Number(road.march.casualtyRisk)) || Number(road.march.casualtyRisk) < 0 || Number(road.march.casualtyRisk) > 1)) {
+        errors.push({ code: 'marchCasualtyRiskInvalid', id, message: `全局路 ${id} march.casualtyRisk 必须在 [0,1]` });
+      }
     }
   }
 
@@ -318,6 +424,8 @@ export class WorldRouteLayer {
     this.nodes = new Map();
     /** @type {Map<string, Object>} edgeId → 边定义 */
     this.edges = new Map();
+    /** @type {Map<string, Object>} roadId → 全局路定义（§3） */
+    this.roads = new Map();
     this.combat = null;
     this.tariff = null;
 
@@ -343,6 +451,11 @@ export class WorldRouteLayer {
     this.edges.clear();
     this.combat = logic?.combat && typeof logic.combat === 'object' ? logic.combat : null;
     this.tariff = logic?.tariff && typeof logic.tariff === 'object' ? logic.tariff : null;
+    // 全局路定义（§3）：按引用原样保留（段链顺序是结算口径的一部分）
+    this.roads = new Map();
+    for (const road of Array.isArray(logic?.roads) ? logic.roads : []) {
+      if (road?.id) this.roads.set(String(road.id), road);
+    }
     for (const node of Array.isArray(logic?.nodes) ? logic.nodes : []) {
       if (node?.id) this.nodes.set(String(node.id), node);
     }
@@ -385,6 +498,11 @@ export class WorldRouteLayer {
 
   getEdge(edgeId) {
     return edgeId == null ? null : this.edges.get(String(edgeId)) || null;
+  }
+
+  /** roadId → 全局路定义（§3 混合式路径的逻辑层入口）。 */
+  getRoad(roadId) {
+    return roadId == null ? null : this.roads.get(String(roadId)) || null;
   }
 
   /** nodeId → 控制方阵营（运行态优先，缺省定义归属）。 */
@@ -713,6 +831,8 @@ export class WorldRouteLayer {
         fromPosition: normalizePosition(this.getNode(edge.from)?.position),
         toPosition: normalizePosition(this.getNode(edge.to)?.position),
         mode: edge.mode || null,
+        roadType: edge.roadType || null,
+        march: resolveEdgeMarch(edge),
         status: entry?.status || ROUTE_STATUS.INVALID,
         reasons: entry?.reasons ? [...entry.reasons] : [],
         revision: snapshot.revision

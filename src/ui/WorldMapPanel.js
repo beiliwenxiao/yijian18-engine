@@ -72,6 +72,13 @@ const ROUTE_EDGE_LINE_COLORS = Object.freeze({
   terrain: 'rgba(150, 145, 135, 0.6)',
   invalid: 'rgba(200, 90, 200, 0.8)'
 });
+/** 路面类型示意色（与 WorldRouteLayer.ROAD_TYPE_LINE_COLORS 同源；现实地图式示意）。 */
+const ROAD_TYPE_LINE_COLORS = Object.freeze({
+  stone: 'rgba(214, 210, 198, 0.85)',
+  dirt: 'rgba(196, 154, 82, 0.85)',
+  mud: 'rgba(140, 106, 66, 0.85)',
+  mountain: 'rgba(122, 138, 150, 0.85)'
+});
 const NODE_KIND_GLYPHS = Object.freeze({
   city: '城',
   pass: '关',
@@ -1457,6 +1464,8 @@ export class WorldMapPanel extends UIElement {
   /**
    * 通行关系表达：只画编辑器配置的路径边线（worldLogic 边的只读投影），
    * 格子底色着色已移除——大地图保持整体图观感，通行状态由配置线条表达。
+   * 路面类型着色（map-scene-mapping-design.md §2.3）：可通行（passable）时按
+   * roadType 用现实地图式示意色；异常状态（敌情/封路/地形）优先警示色。
    */
   _renderPassability(ctx) {
     this._refreshPreview();
@@ -1466,9 +1475,14 @@ export class WorldMapPanel extends UIElement {
       if (!edge?.fromPosition || !edge?.toPosition) continue;
       const a = this._markerScreen(edge.fromPosition);
       const b = this._markerScreen(edge.toPosition);
+      const roadColor = edge.status === 'passable' && edge.roadType
+        ? ROAD_TYPE_LINE_COLORS[edge.roadType] || null
+        : null;
       ctx.save();
       ctx.setLineDash([5, 6]);
-      ctx.strokeStyle = ROUTE_EDGE_LINE_COLORS[edge.status] || 'rgba(255, 255, 255, 0.18)';
+      ctx.strokeStyle = roadColor
+        || ROUTE_EDGE_LINE_COLORS[edge.status]
+        || 'rgba(255, 255, 255, 0.18)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);

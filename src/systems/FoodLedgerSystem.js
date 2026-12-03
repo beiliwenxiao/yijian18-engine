@@ -519,8 +519,9 @@ export class FoodLedgerSystem {
 
   /**
    * army.forage（P14）：断粮档就地抢掠，得日耗 ×0.6 直接入军营库存。
+   * day 可选（抢掠无世界产出修正上下文时省略，_yieldScale 回落 config.supplyYieldScale）。
    */
-  forage({ armyId = null, operationId = null } = {}) {
+  forage({ armyId = null, operationId = null, day = null } = {}) {
     const army = this.armies.get(String(armyId || ''));
     if (!army) return { ok: false, code: 'unknownArmy', armyId };
     if (army.supply.state !== SUPPLY_STATES.EMPTY && army.supply.state !== SUPPLY_STATES.COLLAPSE) {
@@ -546,6 +547,72 @@ export class FoodLedgerSystem {
     };
     this._emit('army.foraged', payload);
     return { ok: true, ...payload };
+  }
+
+  /**
+   * 行军边结算（map-scene-mapping-design.md §5-④）：军团走完大地图一条边时按
+   * 「路面类型 × 路程」加收行军粮耗并结算士兵伤亡（确定性期望值，非随机抽样——
+   * 行军结算要求跨重启可复现）。幂等 operationId（march:${armyId}:${edgeId}:${序}）。
+   *
+   * 粮耗口径：基线日耗（computeDailyUpkeep）由日结承担；行军加收 = 基线
+   * × (foodScale - 1) × 折算天数（distance / marchDayPixels，缺省 2560px ≈ 2 格/日）。
+   * foodScale ≤ 1（stone/无路面）不加收。
+   * 伤亡口径：manpower × casualtyRisk × 折算天数，四舍五入（保底不为负）。
+   *
+   * @param {Object} input
+   * @param {string} input.armyId
+   * @param {string|null} [input.edgeId] - 仅用于幂等键与事件 payload
+   * @param {number} input.foodScale - 路面粮耗系数（resolveEdgeMarch 输出）
+   * @param {number} [input.casualtyRisk] - 路面伤亡风险 [0,1]
+   * @param {number} input.distance - 该边直线距离（px）
+   * @param {string|null} [input.operationId]
+   * @param {number|null} [input.day]
+   * @returns {{ok:boolean, ...}}
+   */
+  marchCost({
+    armyId = null, edgeId = null, foodScale = 1, casualtyRisk = 0,
+    distance = 0, operationId = null, day = null
+  } = {}) {
+    const army = this.armies.get(String(armyId || ''));
+    if (!army) return { ok: false, code: 'unknownArmy', armyId };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) {
+      return { ok: true, idempotent: true, operationId: operationKey, foodCost: 0, casualties: 0 };
+    }
+    const marchConfig = this.config.march || {};
+    const dayPixels = Math.max(1, num(marchConfig.dayPixels, 2560));
+    const days = Math.max(0, num(distance, 0) / dayPixels);
+    const upkeep = computeDailyUpkeep(army.roster, this.config);
+    // 加收粮耗：仅超出基线（foodScale>1）的部分随路程折算；库容钳制
+    const extraFood = days > 0 && foodScale > 1
+      ? Math.min(Math.round(upkeep * (foodScale - 1) * days), Math.max(0, Math.floor(num(army.supply.food, 0))))
+      : 0;
+    if (extraFood > 0) {
+      army.supply.food = Math.max(0, num(army.supply.food, 0) - extraFood);
+      this.supplyBalance.consumed += extraFood;
+    }
+    // 伤亡：manpower × risk × 天数的期望值（确定性）；钳到现存 manpower
+    const casualties = days > 0 && casualtyRisk > 0
+      ? Math.min(
+        army.manpower,
+        Math.floor(army.manpower * clamp(casualtyRisk, 0, 1) * days + 0.5)
+      )
+      : 0;
+    if (casualties > 0) army.manpower = Math.max(0, army.manpower - casualties);
+    if (operationKey) this.appliedOperations.add(operationKey);
+    const payload = {
+      armyId: army.id,
+      edgeId: edgeId != null ? String(edgeId) : null,
+      days: Math.round(days * 1000) / 1000,
+      foodCost: extraFood,
+      casualties,
+      manpower: army.manpower,
+      food: num(army.supply.food, 0)
+    };
+    if (extraFood > 0 || casualties > 0) {
+      this._emit('army.marchCost', payload);
+    }
+    return { ok: true, idempotent: false, ...payload };
   }
 
   // ─── 粮田（粮道二期 A3）：产出源，非容器 ─────────────────

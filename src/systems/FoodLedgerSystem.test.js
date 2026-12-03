@@ -311,6 +311,62 @@ describe('FoodLedgerSystem 9B 军营存取', () => {
   });
 });
 
+describe('FoodLedgerSystem 行军边结算（§5-④ 路面类型×路程）', () => {
+  it('mud 路走 2560px（一天行程）：加收 (foodScale-1)×日耗，伤亡按期望值扣 manpower', () => {
+    const { service, events } = makeSystem({ armies: [makeArmy({ manpower: 100, supply: { food: 1000, cap: 2000 } })] });
+    // 100 melee → 日耗 80；mud foodScale 1.3 → 加收 80×0.3×1 = 24
+    const result = service.marchCost({
+      armyId: 'army.s02.guard', edgeId: 'e.mud', foodScale: 1.3, casualtyRisk: 0.04, distance: 2560, operationId: 'm1'
+    });
+    expect(result.ok).toBe(true);
+    expect(result.foodCost).toBe(24);
+    // 伤亡 = 100 × 0.04 × 1 = 4（期望值取整）
+    expect(result.casualties).toBe(4);
+    expect(result.manpower).toBe(96);
+    expect(service.getArmy('army.s02.guard').supply.food).toBe(976);
+    expect(events.some(e => e.event === 'army.marchCost')).toBe(true);
+  });
+
+  it('stone 路（foodScale=1）零加收零伤亡；distance 为零不结算', () => {
+    const { service } = makeSystem({});
+    const result = service.marchCost({
+      armyId: 'army.s02.guard', foodScale: 1, casualtyRisk: 0, distance: 2560, operationId: 'm2'
+    });
+    expect(result.ok).toBe(true);
+    expect(result.foodCost).toBe(0);
+    expect(result.casualties).toBe(0);
+    expect(service.getArmy('army.s02.guard').supply.food).toBe(1000);
+  });
+
+  it('幂等 operationId：同键重放不双扣', () => {
+    const { service } = makeSystem({});
+    const input = { armyId: 'army.s02.guard', foodScale: 1.5, casualtyRisk: 0.08, distance: 2560, operationId: 'm3' };
+    const first = service.marchCost(input);
+    expect(first.foodCost).toBe(40);   // 80 × 0.5 × 1
+    expect(first.casualties).toBe(8);  // 100 × 0.08
+    const replay = service.marchCost(input);
+    expect(replay.idempotent).toBe(true);
+    expect(replay.foodCost).toBe(0);
+    expect(service.getArmy('army.s02.guard').supply.food).toBe(960);
+    expect(service.getArmy('army.s02.guard').manpower).toBe(92);
+  });
+
+  it('库存不足时粮耗钳制到库存；伤亡保底不为负 manpower', () => {
+    const { service } = makeSystem({ armies: [makeArmy({ manpower: 2, supply: { food: 10, cap: 2000 } })] });
+    const result = service.marchCost({
+      armyId: 'army.s02.guard', foodScale: 2, casualtyRisk: 1, distance: 2560 * 10, operationId: 'm4'
+    });
+    expect(result.foodCost).toBe(10);   // 钳到库存
+    expect(result.casualties).toBe(2);  // 钳到 manpower
+    expect(service.getArmy('army.s02.guard').manpower).toBe(0);
+  });
+
+  it('未知军团给 unknownArmy', () => {
+    const { service } = makeSystem({});
+    expect(service.marchCost({ armyId: 'nope', foodScale: 1.3, distance: 100 }).code).toBe('unknownArmy');
+  });
+});
+
 describe('FoodLedgerSystem 存档', () => {
   it('serialize / restore 保留军团、军营、散兵池与幂等键', () => {
     const { service } = makeSystem({ armies: [makeArmy({ supply: { food: 0, cap: 2000 } })] });

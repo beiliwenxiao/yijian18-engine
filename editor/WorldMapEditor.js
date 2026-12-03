@@ -33,6 +33,7 @@ import {
 import { WorldLogicEditor } from './WorldLogicEditor.js';
 import { WorldMapRoadLayer } from './WorldMapRoadLayer.js';
 import { resolveEdgeConditions, validateWorldLogic } from '../src/core/world/WorldRouteLayer.js';
+import { collectSceneAnchors, computeReconciliation } from '../src/core/world/MapSceneReconciler.js';
 import { extractWorldLogic } from '../src/core/world/WorldMapExtractor.js';
 import { computeWorldMapDisplayMetrics } from '../src/core/world/WorldMapDisplayMetrics.js';
 import {
@@ -578,6 +579,29 @@ export class WorldMapEditor {
       const knownFactions = new Set(this._collectFactions());
       for (const node of logicSnapshot.nodes || []) {
         if (node?.ownerFactionId != null) knownFactions.add(String(node.ownerFactionId));
+      }
+      // 场景锚点保存对账（map-scene-mapping-design.md §2.2 / §5-②）：
+      // 场景侧锚点动了大地图没动 → 静默回写节点坐标；两侧都动 → 冲突提示逐条后议；
+      // 大地图动了场景没动（anchorWrites）→ 需写场景文件，交由场景保存链处理。
+      const anchorIndex = this._draftIndex || this._worldIndex || null;
+      const anchors = collectSceneAnchors(this._sceneDataById, anchorIndex);
+      if (anchors.length > 0) {
+        const reconciliation = computeReconciliation({
+          nodes: logicSnapshot.nodes,
+          anchors,
+          baselines: logicSnapshot.syncBaselines || null
+        });
+        for (const write of reconciliation.nodeWrites) {
+          const node = (logicSnapshot.nodes || []).find(entry => String(entry.id) === write.nodeId);
+          if (node) node.position = { ...write.to };
+        }
+        logicSnapshot.syncBaselines = reconciliation.baselines;
+        if (reconciliation.conflicts.length > 0) {
+          this._showToast(`场景锚点对账：${reconciliation.conflicts.length} 处两侧都被改动，需在冲突清单中逐条裁决`, 'warn');
+        }
+        if (reconciliation.anchorWrites.length > 0) {
+          this._showToast(`场景锚点对账：${reconciliation.anchorWrites.length} 处节点被拖动，打开对应场景保存后才会写回锚点`, 'warn');
+        }
       }
       const logicResult = validateWorldLogic(logicSnapshot, {
         knownFactions: knownFactions.size > 0 ? knownFactions : null
@@ -2507,7 +2531,7 @@ export class WorldMapEditor {
         if (/logic|placement/.test(lid)) continue;
 
         for (const obj of layer.objects) {
-          if (obj.type === 'region' || obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'ref') continue;
+          if (obj.type === 'region' || obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'ref' || obj.type === 'anchor' || obj.type === 'roadSegment') continue;
           try {
             renderer._renderObject(ctx, obj);
           } catch (e) { /* 静默 */ }

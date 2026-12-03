@@ -785,6 +785,30 @@ export class EntityFactory {
   }
 
   /**
+   * 创建场景锚点实体（隐形标记物，map-scene-mapping-design.md §5-①）。
+   *
+   * 场景里没有唯一对象可被大地图引用时（城池是一片建筑群、路是一段地形），用锚点
+   * 作为「永不渲染的定位标记」：worldLogic.nodes[].ref = {sceneId, anchorId} 引用它，
+   * 保存对账时按其 Transform 位置回写大地图坐标。
+   *
+   * @param {Object} data - { anchorId, kind: 'city'|'pass'|'bridge'|'road'|'ferry'|'granary'|'field'|'junction'|'entry'|'exit'|..., position, name }
+   * @returns {Entity} 实体 id = anchorId（SceneEntityStore.getById 可查）；noRender=true 不进渲染队列
+   */
+  createSceneAnchor(data = {}) {
+    const anchorId = String(data.anchorId || data.id || '').trim();
+    const entity = new Entity(anchorId || this.generateId(), 'sceneAnchor');
+    const position = data.position || { x: 0, y: 0 };
+    entity.addComponent(new TransformComponent(position.x, position.y));
+    entity.anchorKind = data.kind || 'custom';
+    entity.anchorSceneId = data.sceneId || null;
+    // 永不渲染：SceneRenderPipeline 构建队列时跳过 noRender 实体（无 sprite 也会被
+    // EntityRenderer2D 兜底画色块，故必须显式标志而非依赖无组件）。
+    entity.noRender = true;
+    entity.name = data.name || anchorId || '场景锚点';
+    return entity;
+  }
+
+  /**
    * 创建载具实体（战马/战车/八床弩，§14.3）
    * @param {Object} data - { id, vehicleType, position, speed, turnRate, maxHp, seats, onDestroyed, spriteSheet, team, name }
    * @returns {Entity}

@@ -146,7 +146,7 @@ export class WorldMapLoadSession {
       }));
       return this._commit(version, {
         project, worldIndex, repositorySnapshot: this._generationSnapshot,
-        region: null, chunks: [], sceneObjects: [], placements: [], triggerBindings: [], effectZones: [],
+        region: null, chunks: [], sceneObjects: [], placements: [], triggerBindings: [], effectZones: [], anchors: [], roadSegments: [],
         sceneProvenance: {}, warnings, errors
       });
     }
@@ -187,7 +187,9 @@ export class WorldMapLoadSession {
     const placements = [];
     const triggerBindings = [];
     const effectZones = [];
-    for (const chunk of chunks) this._collectChunkObjects(chunk, sceneObjects, placements, effectZones, triggerBindings);
+    const anchors = [];
+    const roadSegments = [];
+    for (const chunk of chunks) this._collectChunkObjects(chunk, sceneObjects, placements, effectZones, triggerBindings, anchors, roadSegments);
 
     const sceneProvenance = Object.fromEntries(requestedSceneIds.map(sceneId => [
       sceneId,
@@ -195,7 +197,7 @@ export class WorldMapLoadSession {
     ]));
     return this._commit(version, {
       project, worldIndex, repositorySnapshot: this._generationSnapshot,
-      region, chunks, sceneObjects, placements, triggerBindings, effectZones,
+      region, chunks, sceneObjects, placements, triggerBindings, effectZones, anchors, roadSegments,
       sceneProvenance, warnings, errors
     });
   }
@@ -221,6 +223,8 @@ export class WorldMapLoadSession {
       this._lastResult.placements = this._lastResult.placements.filter(item => !dropByScene(item));
       this._lastResult.effectZones = this._lastResult.effectZones.filter(item => !dropByScene(item));
       this._lastResult.triggerBindings = this._lastResult.triggerBindings.filter(item => !dropByScene(item));
+      this._lastResult.anchors = this._lastResult.anchors.filter(item => !dropByScene(item));
+      this._lastResult.roadSegments = this._lastResult.roadSegments.filter(item => !dropByScene(item));
     }
     return true;
   }
@@ -247,13 +251,17 @@ export class WorldMapLoadSession {
     this._lastResult.placements = this._lastResult.placements.filter(item => !dropByScene(item));
     this._lastResult.effectZones = this._lastResult.effectZones.filter(item => !dropByScene(item));
     this._lastResult.triggerBindings = this._lastResult.triggerBindings.filter(item => !dropByScene(item));
+    this._lastResult.anchors = this._lastResult.anchors.filter(item => !dropByScene(item));
+    this._lastResult.roadSegments = this._lastResult.roadSegments.filter(item => !dropByScene(item));
     chunk.sceneData = data;
     this._collectChunkObjects(
       chunk,
       this._lastResult.sceneObjects,
       this._lastResult.placements,
       this._lastResult.effectZones,
-      this._lastResult.triggerBindings
+      this._lastResult.triggerBindings,
+      this._lastResult.anchors,
+      this._lastResult.roadSegments
     );
     return {
       ok: true,
@@ -293,7 +301,9 @@ export class WorldMapLoadSession {
         this._lastResult.sceneObjects,
         this._lastResult.placements,
         this._lastResult.effectZones,
-        this._lastResult.triggerBindings
+        this._lastResult.triggerBindings,
+        this._lastResult.anchors,
+        this._lastResult.roadSegments
       );
     }
     return outcome.data;
@@ -416,7 +426,7 @@ export class WorldMapLoadSession {
     }));
   }
 
-  _collectChunkObjects(chunk, sceneObjects, placements, effectZones, triggerBindings) {
+  _collectChunkObjects(chunk, sceneObjects, placements, effectZones, triggerBindings, anchors, roadSegments) {
     if (!Array.isArray(chunk.sceneData?.layers)) return;
     const candidates = [];
     for (const layer of chunk.sceneData.layers) candidates.push(...(layer?.objects || []));
@@ -437,6 +447,10 @@ export class WorldMapLoadSession {
         placements.push(projected);
       } else if (object.type === 'effectZone') {
         effectZones.push(projected);
+      } else if (object.type === 'anchor') {
+        anchors.push(projected);
+      } else if (object.type === 'roadSegment') {
+        roadSegments.push(projected);
       }
     }
   }

@@ -41,7 +41,8 @@ export class SceneObjectProjector {
   constructor(config = {}) {
     this.isCollidable = config.isCollidable || ((obj) => !!obj.collide);
     this.isInteractive = config.isInteractive || ((obj) => !!obj.interactive || !!obj.trigger);
-    this.isRenderable = config.isRenderable || ((obj) => obj.type !== 'trigger');
+    // trigger / anchor（场景锚点标记物）均为纯逻辑对象：不进 render 视图，仅保留数据查询。
+    this.isRenderable = config.isRenderable || ((obj) => obj.type !== 'trigger' && obj.type !== 'anchor');
   }
 
   /**

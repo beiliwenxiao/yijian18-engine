@@ -1121,7 +1121,7 @@ export class SceneEditorUI {
         html += this._buildEllipseProperties(obj);
       } else if (obj.type === 'shape') {
         html += this._buildShapeProperties(obj);
-      } else if (obj.type === 'region' || obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'trigger') {
+      } else if (obj.type === 'region' || obj.type === 'spawn' || obj.type === 'portal' || obj.type === 'npc' || obj.type === 'trigger' || obj.type === 'anchor' || obj.type === 'roadSegment') {
         html += this._buildLogicProperties(obj);
       } else if (obj.type === 'buffZone') {
         html += this._buildBuffZoneProperties(obj);
@@ -1297,6 +1297,32 @@ export class SceneEditorUI {
           else delete obj.activeWhen;
           e.target.value = text ? JSON.stringify(nextValue, null, 2) : '';
           editor.eventFilter?.rebuild({ preserveSelection: true, notify: true });
+          editor.render();
+          return;
+        }
+
+        // 路段区域参数（§5-③）：JSON 对象（hazards 火坑/水坑），空 = 删除字段
+        if (prop === 'zoneParams' && obj.type === 'roadSegment') {
+          const text = String(value || '').trim();
+          let nextValue;
+          if (text) {
+            try {
+              nextValue = JSON.parse(text);
+            } catch (error) {
+              e.target.value = obj.zoneParams ? JSON.stringify(obj.zoneParams, null, 2) : '';
+              this.showToast(`区域参数 JSON 格式错误：${error.message}`, 'error');
+              return;
+            }
+            if (!nextValue || typeof nextValue !== 'object' || Array.isArray(nextValue)) {
+              e.target.value = obj.zoneParams ? JSON.stringify(obj.zoneParams, null, 2) : '';
+              this.showToast('区域参数必须是 JSON 对象，不能是数组或 null', 'error');
+              return;
+            }
+          }
+          editor.history?.saveHistory?.();
+          if (text) obj.zoneParams = nextValue;
+          else delete obj.zoneParams;
+          e.target.value = text ? JSON.stringify(nextValue, null, 2) : '';
           editor.render();
           return;
         }
@@ -3235,6 +3261,25 @@ export class SceneEditorUI {
       html += `<div class="property-row"><label>目标出生点:</label><input type="text" value="${obj.targetSpawn || ''}" data-prop="targetSpawn" placeholder="目标 spawn id"></div>`;
     } else if (obj.type === 'npc') {
       html += `<div class="property-row"><label>NPC库ID:</label><input type="text" value="${obj.npcRef || ''}" data-prop="npcRef" placeholder="library.npcs 的 id"></div>`;
+    } else if (obj.type === 'anchor') {
+      // 场景锚点（map-scene-mapping-design.md §5-①）：anchorId 是大地图 ref 引用键
+      html += `<div class="property-row"><label>锚点ID:</label><input type="text" value="${obj.anchorId || ''}" data-prop="anchorId" placeholder="如 anchor.s09.city（大地图 ref 引用键）"></div>`;
+      const kindValue = obj.kind || 'city';
+      const kinds = ['city', 'pass', 'bridge', 'road', 'ferry', 'fort', 'granary', 'field', 'junction', 'entry', 'exit', 'custom'];
+      const kindOptions = kinds.map(k => `<option value="${k}" ${k === kindValue ? 'selected' : ''}>${k}</option>`).join('');
+      html += `<div class="property-row"><label>类别:</label><select data-prop="kind">${kindOptions}</select></div>`;
+      html += `<div class="property-row"><small style="color:#8ea4c9;">隐形标记物：运行时不渲染；大地图标记通过 ref={sceneId, anchorId} 引用本锚点位置做双向对账。</small></div>`;
+    } else if (obj.type === 'roadSegment') {
+      // 路段多边形（map-scene-mapping-design.md §5-③）：全局路的场景内实现
+      html += `<div class="property-row"><label>全局路ID:</label><input type="text" value="${obj.roadId || ''}" data-prop="roadId" placeholder="worldLogic.roads 的 id（如 road.s09_s03）"></div>`;
+      const roadTypeValue = obj.roadType || 'dirt';
+      const roadTypes = [['stone', '石头路'], ['dirt', '荒路'], ['mud', '泥路'], ['mountain', '山间小路']];
+      const roadTypeOptions = roadTypes.map(([v, label]) => `<option value="${v}" ${v === roadTypeValue ? 'selected' : ''}>${label}</option>`).join('');
+      html += `<div class="property-row"><label>路面类型:</label><select data-prop="roadType">${roadTypeOptions}</select></div>`;
+      html += `<div class="property-row"><label>入口锚点:</label><input type="text" value="${obj.entry || ''}" data-prop="entry" placeholder="场景锚点 anchorId"></div>`;
+      html += `<div class="property-row"><label>出口锚点:</label><input type="text" value="${obj.exit || ''}" data-prop="exit" placeholder="场景锚点 anchorId"></div>`;
+      html += `<div class="property-row"><label>区域参数:</label><textarea rows="4" data-prop="zoneParams" placeholder='如 {"hazards":[{"kind":"fire","damagePerTick":2}]}' style="width:100%;font-family:monospace;">${obj.zoneParams ? escapeHtml(JSON.stringify(obj.zoneParams, null, 2)) : ''}</textarea></div>`;
+      html += `<div class="property-row"><small style="color:#8ea4c9;">hazards：fire（灼烧伤害）/ water（减速/溺水）；行军/踩踏结算读本参数。</small></div>`;
     }
     return html;
   }

@@ -29,9 +29,11 @@ export const DIFF_CATEGORY_LABELS = Object.freeze({
   changed: '两边都有但不一致'
 });
 
-/** 节点参与差异判定的字段（name 只展示，不参与判定，避免自动命名制造噪声）。 */
+/** 节点参与差异判定的字段（name 只展示，不参与判定，避免自动命名制造噪声）。
+ *  ref.sceneId/ref.anchorId：场景锚点引用（map-scene-mapping-design.md §5-② ref 升级）。 */
 export const NODE_DIFF_FIELDS = Object.freeze([
-  'kind', 'position.x', 'position.y', 'ownerFactionId', 'level', 'tollRate', 'ref.id'
+  'kind', 'position.x', 'position.y', 'ownerFactionId', 'level', 'tollRate',
+  'ref.id', 'ref.sceneId', 'ref.anchorId'
 ]);
 
 /** 边参与差异判定的字段（from/to 即连通关系）。 */
@@ -92,6 +94,8 @@ function readNodeField(node, field) {
     case 'level': return numberOrNull(node.level);
     case 'tollRate': return numberOrNull(node.tollRate);
     case 'ref.id': return node.ref?.id ?? null;
+    case 'ref.sceneId': return node.ref?.sceneId ?? null;
+    case 'ref.anchorId': return node.ref?.anchorId ?? null;
     default: return node[field] ?? null;
   }
 }

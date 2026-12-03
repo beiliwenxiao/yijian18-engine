@@ -75,6 +75,30 @@ describe('WorldMarchExecutor', () => {
     expect(state.position.y).toBeCloseTo(60);
   });
 
+  it('走完一条边触发 onEdgeTraversed：携带边定义与 resolveEdgeMarch 行军参数（§5-④）', () => {
+    const layer = buildLayer();
+    const traversed = [];
+    const executor = new WorldMarchExecutor({
+      layer,
+      marchSpeed: 100,
+      onEdgeTraversed: payload => traversed.push(payload)
+    });
+    const state = buildState(buildRoute());
+    let result = null;
+    for (let step = 0; step < 20 && result?.status !== 'completed'; step += 1) {
+      result = executor.execute({ state, order: {}, stepMs: 1000 });
+    }
+    expect(result.status).toBe('completed');
+    // e.ab（road 无 roadType → 中性参数）与 e.bc（mountainPath 无 roadType → 中性参数）
+    expect(traversed).toHaveLength(2);
+    expect(traversed[0]).toMatchObject({ edgeId: 'e.ab', march: { foodScale: 1, casualtyRisk: 0, roadType: null } });
+    expect(traversed[1]).toMatchObject({ edgeId: 'e.bc', march: { foodScale: 1, casualtyRisk: 0, roadType: null } });
+    expect(traversed[0].distance).toBeCloseTo(300, 4);
+    expect(traversed[1].distance).toBeCloseTo(400, 4);
+    expect(traversed[0].edge.id).toBe('e.ab');
+    expect(traversed[0].state).toBe(state);
+  });
+
   it('无 route → failed(routeMissing)', () => {
     const layer = buildLayer();
     const executor = new WorldMarchExecutor({ layer });

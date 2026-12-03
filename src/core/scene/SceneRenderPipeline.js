@@ -382,6 +382,8 @@ export class SceneRenderPipeline {
     let entityItemCount = 0;
     for (let i = 0, len = entities.length; i < len; i++) {
       const entity = entities[i];
+      // 隐形实体（场景锚点等标记物）：声明 noRender 即不进渲染队列（设计文档 §5-①）
+      if (entity?.noRender === true) continue;
       if (!this._isEntityVisible(entity)) continue;
       const position = entity.getComponent('transform')?.position;
       if (!position) continue;

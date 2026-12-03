@@ -42,6 +42,7 @@ import { ChunkNavigator } from '../../../src/core/scene/ChunkNavigator.js';
 import { SceneNavigationProjection } from '../../../src/core/scene/SceneNavigationProjection.js';
 import { SceneWorldQuery } from '../../../src/core/scene/SceneWorldQuery.js';
 import { ScenePlacementRuntime, getPlacementSignature } from '../../../src/core/scene/ScenePlacementRuntime.js';
+import { SceneAnchorRuntime } from '../../../src/core/scene/SceneAnchorRuntime.js';
 import { SceneVehicleRuntime } from '../../../src/core/scene/SceneVehicleRuntime.js';
 import { SceneCityWarStateBridge } from '../../../src/core/scene/SceneCityWarStateBridge.js';
 import { ScenarioCommandService, SCENARIO_COMMANDS } from '../../../src/systems/ScenarioCommandService.js';
@@ -314,7 +315,10 @@ export class DataDrivenPrologueScene extends BaseGameScene {
       getPosition: () => this.playerEntity?.getComponent?.('transform')?.position || null,
       getCurrentSceneId: () => this.currentSceneId,
       getRuntime: () => this.sceneRuntime,
-      onChunkUnload: ({ chunk }) => this.sanguoWorldRuntimeCoordinator.releaseStreamedChunkRuntime(chunk),
+      onChunkUnload: ({ chunk }) => {
+        this._sceneAnchors?.clearScene(chunk?.sceneId);
+        this.sanguoWorldRuntimeCoordinator.releaseStreamedChunkRuntime(chunk);
+      },
       onProjection: ({ manager, chunks, terrains, terrain, loadedCoverage }) => {
         this.worldStreamingManager = manager;
         this._terrains = terrains;
@@ -343,6 +347,8 @@ export class DataDrivenPrologueScene extends BaseGameScene {
           }
         }
         this.context.services.placements?.setProjection(chunks.flatMap(chunk => chunk.placements || []));
+        // 锚点实体幂等同步：随投影提交 diff（新增/移位/消失），chunk 卸载时 clearScene
+        this._sceneAnchors?.syncAnchors(chunks.flatMap(chunk => chunk.anchors || []));
         // terrains 就绪后 sceneData 才可查：补一次数据驱动 BGM 同步（覆盖初始加载早于
         // 地形就绪、以及编辑器 HMR 场景替换后 audio 配置变化两种时机）。
         this._sceneBgmDirector?.syncScene?.(this.currentSceneId);
@@ -1529,6 +1535,15 @@ export class DataDrivenPrologueScene extends BaseGameScene {
     });
     this.context.services.placements = placements;
     scope?.track(() => placements.dispose());
+    // 场景锚点运行时（map-scene-mapping-design.md §5-①）：把 type:'anchor' 投影对象
+    // 同步为实体仓库里的隐形标记实体（noRender），供 worldLogic ref / 对账查询。
+    const sceneAnchors = new SceneAnchorRuntime({
+      entityFactory: this.entityFactory,
+      entityStore: this.entityStore
+    });
+    this._sceneAnchors = sceneAnchors;
+    this.context.services.sceneAnchors = sceneAnchors;
+    scope?.track(() => sceneAnchors.dispose());
     this._chunkNavigator = new ChunkNavigator({
       getWorldIndex: () => this._worldLoadResult?.worldIndex || this._worldLoadSession?._lastResult?.worldIndex || null,
       getChunk: sceneId => this._worldLoadSession?.getChunk(sceneId),

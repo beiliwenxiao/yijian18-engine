@@ -8,13 +8,16 @@
  ************************************************************/
 
 import {
+  ROAD_TYPE_LINE_COLORS,
   ROUTE_CROSSING_KINDS,
   ROUTE_EDGE_MODES,
   ROUTE_NODE_KINDS,
+  ROUTE_ROAD_TYPES,
   ROUTE_STATUS,
   WorldRouteLayer,
   resolveEdgeConditions,
   resolveEdgeCost,
+  resolveEdgeMarch,
   resolveRouteSource,
   validateWorldLogic
 } from '../src/core/world/WorldRouteLayer.js';
@@ -91,6 +94,14 @@ const NODE_KIND_COLORS = Object.freeze({
   camp: '#a3d977',
   granary: '#e8c46a',
   field: '#7fd98a'
+});
+
+/** 路面类型标签（map-scene-mapping-design.md §5-③）。 */
+const ROAD_TYPE_LABELS = Object.freeze({
+  stone: '石头路',
+  dirt: '荒路',
+  mud: '泥路',
+  mountain: '山间小路'
 });
 
 const VALIDATION_MESSAGES = Object.freeze({
@@ -422,10 +433,32 @@ export class WorldLogicEditor {
     return true;
   }
 
-  /** 改已有节点（name/kind/ownerFactionId/level/tollRate）。 */
+  /** 改已有节点（name/kind/ownerFactionId/level/tollRate/ref）。 */
   updateNode(nodeId, patch = {}) {
     const node = this.layer.getNode(nodeId);
     if (!node || !patch || typeof patch !== 'object') return false;
+    // ref 锚点引用（map-scene-mapping-design.md §5-②）：sceneId/anchorId 收敛进 ref 子对象；
+    // 两个键都空 = 清掉场景引用（保留旧 ref.id 变量引用不动）
+    if ('anchorSceneId' in patch || 'anchorId' in patch) {
+      const ref = { ...(node.ref || {}) };
+      const sceneId = 'anchorSceneId' in patch ? patch.anchorSceneId : ref.sceneId;
+      const anchorId = 'anchorId' in patch ? patch.anchorId : ref.anchorId;
+      if (sceneId && anchorId) {
+        ref.sceneId = String(sceneId);
+        ref.anchorId = String(anchorId);
+      } else {
+        delete ref.sceneId;
+        delete ref.anchorId;
+      }
+      if (Object.keys(ref).length === 0) delete node.ref;
+      else node.ref = ref;
+      delete patch.anchorSceneId;
+      delete patch.anchorId;
+      if (Object.keys(patch).length === 0) {
+        this._touch();
+        return true;
+      }
+    }
     Object.assign(node, patch);
     for (const key of Object.keys(patch)) {
       if (patch[key] == null) delete node[key];
@@ -999,7 +1032,10 @@ export class WorldLogicEditor {
       </div>
       <div class="wle-row">归属 <select data-scope="node" data-prop="ownerFactionId">${factionOptions}</select></div>
       <div class="wle-row">规模 <input type="number" step="1" data-scope="node" data-prop="level" value="${escapeHtml(node.level ?? '')}" style="width:70px;" /></div>
-      ${node.kind === 'pass' ? `<div class="wle-row">关税税率 <input type="number" step="any" data-scope="node" data-prop="tollRate" value="${escapeHtml(node.tollRate ?? '')}" style="width:90px;" /></div>` : ''}`;
+      ${node.kind === 'pass' ? `<div class="wle-row">关税税率 <input type="number" step="any" data-scope="node" data-prop="tollRate" value="${escapeHtml(node.tollRate ?? '')}" style="width:90px;" /></div>` : ''}
+      <div class="wle-row">锚点场景 <input type="text" data-scope="node" data-prop="anchorSceneId" value="${escapeHtml(node.ref?.sceneId ?? '')}" placeholder="如 S09" style="width:110px;" /></div>
+      <div class="wle-row">锚点ID <input type="text" data-scope="node" data-prop="anchorId" value="${escapeHtml(node.ref?.anchorId ?? '')}" placeholder="场景锚点 anchorId" style="width:150px;" /></div>
+      <div class="wle-row"><small style="color:#8ea4c9;">场景锚点引用（ref={sceneId, anchorId}）：保存时按锚点位置对账节点坐标；旧 ref.id 状态绑定不受影响。</small></div>`;
   }
 
   _buildEdgeFields() {
@@ -1017,6 +1053,10 @@ export class WorldLogicEditor {
       ))
     ).join('');
     const factionIds = Array.isArray(conditions.factionIds) ? conditions.factionIds.join(',') : '';
+    const roadTypeOptions = ['<option value="">（默认）</option>'].concat(
+      ROUTE_ROAD_TYPES.map(roadType => `<option value="${roadType}"${edge.roadType === roadType ? ' selected' : ''}>${ROAD_TYPE_LABELS[roadType]}</option>`)
+    ).join('');
+    const march = resolveEdgeMarch(edge);
     return `
       <div class="wle-row">id <code>${escapeHtml(edge.id)}</code>
         <span style="color:${source === 'auto' ? '#69b7ff' : '#9c927c'};">[${source}${edge.autoRevision != null ? ` r${escapeHtml(edge.autoRevision)}` : ''}]</span>
@@ -1024,6 +1064,9 @@ export class WorldLogicEditor {
       <div class="wle-row">${escapeHtml(edge.from)} → ${escapeHtml(edge.to)}</div>
       <div class="wle-row">形态 <select data-scope="edge" data-prop="mode">${modeOptions}</select></div>
       <div class="wle-row">权重 <input type="number" step="any" data-scope="edge" data-prop="cost" value="${escapeHtml(resolveEdgeCost(edge))}" style="width:90px;" /></div>
+      <div class="wle-row">路面 <select data-scope="edge" data-prop="roadType">${roadTypeOptions}</select></div>
+      <div class="wle-row">粮耗系数 <input type="number" step="any" min="0" data-scope="edge" data-prop="marchFoodScale" value="${escapeHtml(edge.march?.foodScale ?? '')}" placeholder="按路面默认 ${march.foodScale}" style="width:80px;" /></div>
+      <div class="wle-row">伤亡风险 <input type="number" step="any" min="0" max="1" data-scope="edge" data-prop="marchCasualtyRisk" value="${escapeHtml(edge.march?.casualtyRisk ?? '')}" placeholder="按路面默认 ${march.casualtyRisk}" style="width:80px;" /></div>
       <div class="wle-row"><label><input type="checkbox" data-scope="edge" data-prop="bidirectional"${edge.bidirectional === false ? '' : ' checked'} /> 双向可走</label></div>
       <div class="wle-row"><label><input type="checkbox" data-scope="edge" data-prop="supply"${edge.supply === true ? ' checked' : ''} /> 粮道（道路的运粮段，供粮道判定/表现消费）</label></div>
       <div class="wle-row">过河/过关 <select data-scope="conditions" data-prop="crossingNodeId">${crossingOptions}</select></div>
@@ -1059,6 +1102,19 @@ export class WorldLogicEditor {
       if (prop === 'supply') {
         // 粮道标记：勾选写 supply:true，取消删除字段（道路的语义子集）
         this.updateEdge(this.selected.id, { supply: raw === true ? true : null });
+        return;
+      }
+      if (prop === 'marchFoodScale' || prop === 'marchCasualtyRisk') {
+        // 行军参数（§5-③）：空 = 按路面类型默认（删除覆盖字段）；收敛进 edge.march
+        const edge = this.layer.getEdge(this.selected.id);
+        const march = { ...(edge?.march || {}) };
+        const key = prop === 'marchFoodScale' ? 'foodScale' : 'casualtyRisk';
+        const value = toNumberOrNull(raw);
+        if (value == null) delete march[key];
+        else march[key] = value;
+        this.updateEdge(this.selected.id, {
+          march: Object.keys(march).length > 0 ? march : null
+        });
         return;
       }
       this.updateEdge(this.selected.id, {
@@ -1187,7 +1243,13 @@ export class WorldLogicEditor {
       const from = this._worldToPixel(line.fromPosition);
       const to = this._worldToPixel(line.toPosition);
       if (!from || !to) continue;
-      const style = WORLD_ROUTE_STATUS_STYLES[line.status] || WORLD_ROUTE_STATUS_STYLES.invalid;
+      // 可通行时按路面类型示意着色（现实地图式）；异常状态保留警示色
+      const roadColor = line.status === ROUTE_STATUS.PASSABLE && line.roadType
+        ? ROAD_TYPE_LINE_COLORS[line.roadType] || null
+        : null;
+      const style = roadColor
+        ? { color: roadColor, dash: null }
+        : (WORLD_ROUTE_STATUS_STYLES[line.status] || WORLD_ROUTE_STATUS_STYLES.invalid);
       const selected = this.selected.type === 'edge' && this.selected.id === line.edgeId;
       const dash = style.dash ? ` stroke-dasharray="${style.dash}"` : '';
       parts.push(`<line class="wle-edge" data-edge-id="${escapeHtml(line.edgeId)}" x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="${style.color}" stroke-width="${selected ? 6 : 3}"${dash} />`);

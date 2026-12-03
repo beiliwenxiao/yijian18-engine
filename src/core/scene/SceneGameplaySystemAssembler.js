@@ -1091,9 +1091,11 @@ export class SceneGameplaySystemAssembler {
         now: armyOrderConfig.now
       });
       armyOrderFlow.attach();
-      // WorldMarchExecutor 进入节点回调 → 关隘计税（经过即计，日结入城）
+      // WorldMarchExecutor 进入节点回调 → 关隘计税（经过即计，日结入城）；
+      // 走完一条边 → 行军边结算（路面类型×路程 → FoodLedger 粮耗/伤亡，§5-④）
       if (worldMarchExecutor) {
         worldMarchExecutor.onEnterNode = payload => armyOrderFlow.handleEnterNode?.(payload);
+        worldMarchExecutor.onEdgeTraversed = payload => armyOrderFlow.handleEdgeTraversed?.(payload);
       }
       scene.armyOrderSystem = armyOrderSystem;
       scene.armyOrderFlow = armyOrderFlow;

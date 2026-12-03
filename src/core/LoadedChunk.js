@@ -54,6 +54,8 @@ export class LoadedChunk {
     this.placements = [];
     this.triggerBindings = [];
     this.effectZones = [];
+    this.anchors = [];
+    this.roadSegments = [];
     this._commitHandle = null;
     this._state = this._emptyState();
     if (options.savedState) {
@@ -99,6 +101,8 @@ export class LoadedChunk {
     const sceneObjects = [];
     const triggerBindings = [];
     const effectZones = [];
+    const anchors = [];
+    const roadSegments = [];
     for (const layer of sceneData?.layers || []) {
       if (!layer || layer.visible === false) continue;
       for (const object of layer.objects || []) {
@@ -112,10 +116,12 @@ export class LoadedChunk {
         sceneObjects.push(projected);
         if (object.type === 'ref' || object.type === 'spawn') placements.push(projected);
         if (object.type === 'effectZone') effectZones.push(projected);
+        if (object.type === 'anchor') anchors.push(projected);
+        if (object.type === 'roadSegment') roadSegments.push(projected);
         if (object.type === 'deco' || object.type === 'slice' || object.type === 'image') decorations.push(projected);
       }
     }
-    return { placements, decorations, sceneObjects, triggerBindings, effectZones };
+    return { placements, decorations, sceneObjects, triggerBindings, effectZones, anchors, roadSegments };
   }
 
   async prepare({ signal = null, savedState = null } = {}) {
@@ -171,7 +177,8 @@ export class LoadedChunk {
     if (!prepared?.sceneData || !Array.isArray(prepared.sceneData.layers) ||
         !Array.isArray(prepared.placements) || !Array.isArray(prepared.decorations) ||
         !Array.isArray(prepared.sceneObjects) || !Array.isArray(prepared.triggerBindings) ||
-        !Array.isArray(prepared.effectZones)) {
+        !Array.isArray(prepared.effectZones) || !Array.isArray(prepared.anchors) ||
+        !Array.isArray(prepared.roadSegments)) {
       return {
         ok: false,
         errors: [{ code: 'invalidSceneProjectionDraft', path: 'sceneData', message: '场景热替换草稿无效' }]
@@ -183,6 +190,8 @@ export class LoadedChunk {
     this.placements = prepared.placements;
     this.triggerBindings = prepared.triggerBindings;
     this.effectZones = prepared.effectZones;
+    this.anchors = prepared.anchors;
+    this.roadSegments = prepared.roadSegments;
     return {
       ok: true,
       errors: [],
@@ -190,7 +199,9 @@ export class LoadedChunk {
       decorations: this.decorations,
       sceneObjects: this.sceneObjects,
       triggerBindings: this.triggerBindings,
-      effectZones: this.effectZones
+      effectZones: this.effectZones,
+      anchors: this.anchors,
+      roadSegments: this.roadSegments
     };
   }
 
@@ -207,7 +218,8 @@ export class LoadedChunk {
     const errors = [];
     if (!prepared || prepared.ok === false || !Array.isArray(prepared.placements) ||
         !Array.isArray(prepared.decorations) || !Array.isArray(prepared.sceneObjects) ||
-        !Array.isArray(prepared.triggerBindings) || !Array.isArray(prepared.effectZones)) {
+        !Array.isArray(prepared.triggerBindings) || !Array.isArray(prepared.effectZones) ||
+        !Array.isArray(prepared.anchors) || !Array.isArray(prepared.roadSegments)) {
       errors.push({ code: 'invalidChunkDraft', path: '', message: 'Chunk detached 草稿无效' });
       return { ok: false, errors };
     }
@@ -235,6 +247,8 @@ export class LoadedChunk {
     this.placements = prepared.placements;
     this.triggerBindings = prepared.triggerBindings;
     this.effectZones = prepared.effectZones;
+    this.anchors = Array.isArray(prepared.anchors) ? prepared.anchors : [];
+    this.roadSegments = Array.isArray(prepared.roadSegments) ? prepared.roadSegments : [];
     this.entities = Array.isArray(adapterResult?.entities) ? adapterResult.entities : [];
     this.entityIds = Array.isArray(adapterResult?.entityIds)
       ? adapterResult.entityIds.slice()
@@ -259,6 +273,8 @@ export class LoadedChunk {
     this.placements = [];
     this.triggerBindings = [];
     this.effectZones = [];
+    this.anchors = [];
+    this.roadSegments = [];
     this._commitHandle = null;
     return { ok: true };
   }
@@ -370,6 +386,8 @@ export class LoadedChunk {
     this.placements = [];
     this.triggerBindings = [];
     this.effectZones = [];
+    this.anchors = [];
+    this.roadSegments = [];
     this._commitHandle = null;
   }
 

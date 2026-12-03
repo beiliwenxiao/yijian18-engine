@@ -291,12 +291,18 @@ export const WORLD_LOGIC_SCHEMA = {
   fields: {
     nodes: { type: FieldType.ARRAY, required: true },
     edges: { type: FieldType.ARRAY, required: true },
+    // 全局路定义（map-scene-mapping-design.md §3 混合式路径）：
+    // 逻辑层一条路一份数据（起点/终点/默认路面/行军参数/段链顺序），
+    // 物理层每场景一段（场景 JSON type:'roadSegment' 多边形对象）。
+    roads: { type: FieldType.ARRAY },
     // D5：遭遇结算数值全量可配（缺省由 EncounterResolver 内置默认）
     combat: { type: FieldType.OBJECT },
     // D7/N6：关隘关税（税率/日结目标）
     tariff: { type: FieldType.OBJECT },
     // D9：痕迹 T1 预留，enabled:false 时不产生数据
-    trace: { type: FieldType.OBJECT }
+    trace: { type: FieldType.OBJECT },
+    // 场景锚点同步基线（§2.2 保存对账）：{ [nodeId]: {x,y} }
+    syncBaselines: { type: FieldType.OBJECT }
   }
 };
 

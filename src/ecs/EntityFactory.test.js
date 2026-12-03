@@ -217,4 +217,39 @@ describe('EntityFactory', () => {
       expect(id1).not.toBe(id3);
     });
   });
+
+  describe('createSceneAnchor', () => {
+    it('创建隐形锚点实体：id=anchorId、位置、kind、noRender=true（map-scene-mapping-design.md §5-①）', () => {
+      const anchor = factory.createSceneAnchor({
+        anchorId: 'anchor.s09.city',
+        kind: 'city',
+        name: '广宗城锚点',
+        sceneId: 'S09',
+        position: { x: 320, y: 480 }
+      });
+
+      expect(anchor.id).toBe('anchor.s09.city');
+      expect(anchor.type).toBe('sceneAnchor');
+      expect(anchor.anchorKind).toBe('city');
+      expect(anchor.anchorSceneId).toBe('S09');
+      expect(anchor.name).toBe('广宗城锚点');
+      expect(anchor.noRender).toBe(true);
+      const transform = anchor.getComponent('transform');
+      expect(transform.position.x).toBe(320);
+      expect(transform.position.y).toBe(480);
+      // 无 sprite / 无 stats：不参与任何渲染与战斗语义
+      expect(anchor.hasComponent('sprite')).toBe(false);
+      expect(anchor.hasComponent('stats')).toBe(false);
+    });
+
+    it('anchorId 缺失时退化用 id / 随机 id，kind 缺省 custom', () => {
+      const byDataId = factory.createSceneAnchor({ id: 'obj.anchor.1', position: { x: 0, y: 0 } });
+      expect(byDataId.id).toBe('obj.anchor.1');
+      expect(byDataId.anchorKind).toBe('custom');
+
+      const fallback = factory.createSceneAnchor({ position: { x: 0, y: 0 } });
+      expect(fallback.id).toBeTruthy();
+      expect(fallback.id).not.toBe(byDataId.id);
+    });
+  });
 });
