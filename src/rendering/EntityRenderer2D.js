@@ -47,6 +47,13 @@ export class EntityRenderer2D {
     // 实体选中回调（2026-12-04 用户裁定：普通 NPC 默认不显示头顶名字/血条，选中时才显示）。
     // 数据源由宿主注入（ArmyCommandSystem.customSelection 框选/点选 + 背包将领选中）；缺省永不选中。
     this.isEntitySelected = typeof options.isEntitySelected === 'function' ? options.isEntitySelected : () => false;
+    // 近战临近回调（2026-12-05 用户裁定：玩家近战距离 2 倍内的 NPC 显示头顶血条）。
+    // 宿主注入（读玩家 attackRange×2 平方距离判定，零开方）；缺省永不临近。
+    this.isNearPlayer = typeof options.isNearPlayer === 'function' ? options.isNearPlayer : () => false;
+    /** 近战临近头顶 UI 离屏缓存（entity → {canvas, key}）：名字+血条一次绘成小位图，
+     *  之后每帧一次 drawImage；失效键=名字|hp|maxHp|颜色——被伤害/升档自动重绘，
+     *  平时零 fillText（第一工程原则）。WeakMap 随实体回收。 */
+    this._overheadCache = new WeakMap();
     this.skeletonRenderer = options.skeletonRenderer || new SkeletonRenderer(options.skeletonRendererOptions || {});
     this._readyImageCache = new Map();
     this._renderStyleCache = new Map();
@@ -321,8 +328,17 @@ export class EntityRenderer2D {
       // - 玩家血条沿用战斗态规则（isPlayerInCombat）。
       const isBoss = entity.isBoss === true;
       const isSelected = this.isEntitySelected(entity) === true;
-      const showName = isBoss || isSelected || entity.type === 'npc';
+      // 近战临近（2026-12-05）：玩家近战距离 2 倍内的 NPC 走**离屏缓存**头顶 UI（名字+血条
+      // 一张位图，首绘缓存、被伤害/升档重绘，每帧一次 drawImage）；boss 不进缓存路径
+      // （倒计时条/名字让位等复杂语义走原路径）。
+      const nearPlayer = !isBoss && entity.type !== 'player' && this.isNearPlayer(entity) === true;
       const countdownLayout = isBoss ? this._getAttackCountdownLayout(entity, stats, npc) : null;
+      if (nearPlayer) {
+        this._renderInteractionPrompt(ctx, npc, x, y);
+        this._renderOverheadCache(ctx, entity, x, y, height);
+        return;
+      }
+      const showName = isBoss || isSelected || entity.type === 'npc';
       if (showName) {
         this._renderName(ctx, entity, npc, x, y, height,
           countdownLayout ? countdownLayout.reserve * COUNTDOWN_ROW_STEP + 1 : 0);
@@ -333,7 +349,7 @@ export class EntityRenderer2D {
         ? this.isPlayerInCombat(entity) === true
         : (isBoss || isSelected);
       if (showBar) {
-        this._renderHealthBar(ctx, entity, stats, npc, x, y, height);
+        this._renderHealthBar(ctx, entity, stats, npc, x, y, height, false);
         // 攻击倒计时条叠在血条之上（名字已上移让位）
         if (countdownLayout) this._drawAttackCountdowns(ctx, countdownLayout, x, y, height);
       }
@@ -840,9 +856,91 @@ export class EntityRenderer2D {
     ctx.restore();
   }
 
-  _renderHealthBar(ctx, entity, stats, npc, x, y, height) {
+  /**
+   * 近战临近头顶 UI 离屏缓存（2026-12-05 用户裁定，第一工程原则）：
+   * 名字 + 血条一次绘制进小位图（内容与 _renderName/_renderHealthBar 同款布局），
+   * 之后每帧一次 drawImage——零 fillText。失效键 = `名字|hp|maxHp|颜色`：
+   * 被伤害（hp 变）/升档/换色自动重绘一次，平时键命中零重绘。
+   * canvas 不可用（jsdom 等）回退直接绘制；WeakMap 随实体回收。
+   * 布局锚定：缓存底边 = 原血条底边（y-height-4），名字基准线与 _renderName 对齐。
+   */
+  _renderOverheadCache(ctx, entity, x, y, height) {
+    const name = entity.getComponent?.('name');
+    const text = String(name?.name || entity.name || '');
+    const stats = entity.getComponent?.('stats');
+    const maxHp = Math.max(1, Number(stats?.maxHp) || 1);
+    const hp = Math.max(0, Math.min(maxHp, Number(stats?.hp) || 0));
+    const color = name?.color || '#ffffff';
+    const key = `${text}|${hp}|${maxHp}|${color}`;
+    const barWidth = 40;
+    const barHeight = 4;
+    let cache = this._overheadCache.get(entity);
+
+    // 命中：位图直贴（唯一每帧成本 = 一次小 drawImage）
+    if (cache && cache.key === key && cache.canvas) {
+      ctx.drawImage(cache.canvas, x - cache.canvas.width / 2, y - height - 4 - cache.canvas.height);
+      return;
+    }
+
+    // 重绘：主 ctx 测名字宽（font 同 _renderName）
+    ctx.save();
+    ctx.font = 'bold 14px Arial';
+    const measured = text ? ctx.measureText(text).width : 0;
+    ctx.restore();
+    const canvasW = Math.ceil(Math.max(measured + 8, barWidth + 4));
+    const canvasH = text ? 24 : 8;
+
+    let canvas = cache?.canvas || null;
+    let c2d = canvas?.getContext?.('2d') || null;
+    if (!c2d) {
+      canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+      c2d = canvas?.getContext?.('2d') || null;
+    }
+    if (!c2d) {
+      // canvas 不可用（jsdom 等）：回退直接绘制，并清掉不可用缓存防止每帧重建尝试
+      this._overheadCache.delete(entity);
+      this._renderName(ctx, entity, { name: text, color, visible: true }, x, y, height, 0);
+      this._renderHealthBar(ctx, entity, stats, null, x, y, height, true);
+      return;
+    }
+    if (canvas.width !== canvasW || canvas.height !== canvasH) {
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+    } else {
+      c2d.clearRect(0, 0, canvasW, canvasH);
+    }
+    if (text) {
+      // 名字（黑底条 + 彩字，同 _renderName 风格；canvas 内顶部区 0~18）
+      c2d.font = 'bold 14px Arial';
+      c2d.textAlign = 'center';
+      c2d.textBaseline = 'bottom';
+      c2d.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      c2d.fillRect((canvasW - measured) / 2 - 4, 0, measured + 8, 18);
+      c2d.fillStyle = color;
+      c2d.fillText(text, canvasW / 2, 18);
+    }
+    // 血条（canvas 底部，同 _renderHealthBar：黑底 + 档位色 + 白描边）
+    const barX = (canvasW - barWidth) / 2;
+    const barY = canvasH - barHeight;
+    const ratio = hp / maxHp;
+    c2d.fillStyle = '#333333';
+    c2d.fillRect(barX, barY, barWidth, barHeight);
+    c2d.fillStyle = entity?.faction === 'neutral' ? '#ffdd33'
+      : (ratio > 0.5 ? '#00ff00' : ratio > 0.2 ? '#ffaa00' : '#ff0000');
+    c2d.fillRect(barX, barY, barWidth * ratio, barHeight);
+    c2d.strokeStyle = '#ffffff';
+    c2d.lineWidth = 1;
+    c2d.strokeRect(barX, barY, barWidth, barHeight);
+
+    cache = { canvas, key };
+    this._overheadCache.set(entity, cache);
+    ctx.drawImage(canvas, x - canvasW / 2, y - height - 4 - canvasH);
+  }
+
+  _renderHealthBar(ctx, entity, stats, npc, x, y, height, nearPlayer = false) {
     // 与场景原逻辑保持一致：明确非敌对的 NPC 不显示血条。
-    if (!stats || stats.maxHp <= 0 || (npc && npc.faction !== 'hostile')) return;
+    // 例外（2026-12-05 用户裁定）：玩家近战距离 2 倍内显式显示——近距绕过 faction 过滤。
+    if (!stats || stats.maxHp <= 0 || (npc && npc.faction !== 'hostile' && !nearPlayer)) return;
 
     const barWidth = 40;
     const barHeight = 4;

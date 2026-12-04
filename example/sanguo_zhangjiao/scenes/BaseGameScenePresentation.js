@@ -323,6 +323,20 @@ export class BaseGameScenePresentation extends BaseGameSceneGameplayHooks {
           this.armyCommandSystem?.customSelection?.has?.(entity?.id) === true
           || this.backpackPanel?.selectedCompanionEntity === entity
         ),
+        // 近战临近（2026-12-05 用户裁定：玩家近战距离 2 倍内的 NPC 显示头顶血条）：
+        // 平方距离判定（零开方，每实体一次微秒级比较），玩家 attackRange 来自 live 战斗组件
+        isNearPlayer: entity => {
+          const player = this.playerEntity;
+          const playerTransform = player?.getComponent?.('transform');
+          const attackRange = Number(player?.getComponent?.('combat')?.attackRange) || 0;
+          if (!playerTransform || attackRange <= 0) return false;
+          const entityTransform = entity?.getComponent?.('transform');
+          if (!entityTransform) return false;
+          const dx = entityTransform.position.x - playerTransform.position.x;
+          const dy = entityTransform.position.y - playerTransform.position.y;
+          const reach = attackRange * 2;
+          return dx * dx + dy * dy <= reach * reach;
+        },
         // 物体摆动风源（M3 SwayFX）：摆动幅度/频率随 WeatherSystem 风强调制
         getWind: () => this.weatherSystem?.getWindState?.() || null
       });
