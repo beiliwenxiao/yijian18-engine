@@ -141,6 +141,9 @@ export class SceneRenderPipeline {
       'renderAttackButton',
       'renderBlockButton',
       'renderArmyButton',
+      // 与 screenLayers 逐层对齐（legionButton 曾漏登记，此后所有层名右移一格，
+      // 帧剖面叶子热点归因整体错位）
+      'renderLegionButton',
       'renderJumpButton',
       'renderFlightButton',
       'renderThrowButton',
