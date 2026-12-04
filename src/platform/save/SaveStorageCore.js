@@ -164,7 +164,14 @@ async function writeSaveFile(path, content, encoding = 'utf8') {
         if (!response.ok || !payload.ok) {
             return {
                 ok: false,
-                errors: [{ code: 'fileWriteFailed', path, message: payload.error || `文件保存失败 (${response.status})` }]
+                // hits：乱码防线（422）返回的 U+FFFD 命中明细——透传到 console 才能定位
+                // 损坏字段（AutoSaveCore 会打印 errors 数组），否则 422 只是黑盒。
+                errors: [{
+                    code: 'fileWriteFailed',
+                    path,
+                    message: payload.error || `文件保存失败 (${response.status})`,
+                    hits: Array.isArray(payload.hits) ? payload.hits : undefined
+                }]
             };
         }
         return { ok: true, errors: [] };
