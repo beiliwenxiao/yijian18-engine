@@ -355,6 +355,7 @@ export class DialogueBox extends UIElement {
     this.renderSpeaker(ctx, currentNode.speaker, metrics);
     this.renderText(ctx, this.dialogueSystem.getDisplayedText(), metrics);
     if (this.showContinuePrompt) this.renderContinuePrompt(ctx);
+    this.renderSkipButton(ctx);
     ctx.restore();
 
     // 独立选项弹窗（位置大小由 UI 编辑器 dialogue-choices 配置）
@@ -743,13 +744,59 @@ export class DialogueBox extends UIElement {
     this.choiceBox?.handleMouseMove?.(mouseX, mouseY);
   }
 
+  /** 跳过按钮热区（对话框右上角）。 */
+  _skipButtonRect() {
+    const w = 64;
+    const h = 24;
+    return { x: this.x + this.width - w - 8, y: this.y - h - 6, w, h };
+  }
+
+  /** 跳过按钮可用态：由 DialogueSystem 查询（抉择节点/在途 choice 禁跳）。 */
+  canSkipDialogue() {
+    return this.dialogueSystem?.canSkipDialogue?.() === true;
+  }
+
+  /** 跳过按钮命中判定：按钮悬在对话框上方框外，独立于 containsPoint。 */
+  isSkipButtonHit(x, y) {
+    if (!this.visible) return false;
+    const rect = this._skipButtonRect();
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  }
+
+  /** 跳过按钮绘制（右上角小徽章）：抉择节点/在途 choice 置灰。 */
+  renderSkipButton(ctx) {
+    const rect = this._skipButtonRect();
+    const canSkip = this.canSkipDialogue();
+    ctx.save();
+    ctx.fillStyle = canSkip ? 'rgba(48, 38, 28, 0.88)' : 'rgba(40, 36, 32, 0.5)';
+    ctx.beginPath();
+    ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 4);
+    ctx.fill();
+    ctx.strokeStyle = canSkip ? 'rgba(196, 154, 82, 0.85)' : 'rgba(120, 112, 100, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = canSkip ? '#e8d5ab' : 'rgba(160, 152, 140, 0.7)';
+    ctx.font = '12px "Microsoft YaHei", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('跳过 »', rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5);
+    ctx.restore();
+  }
+
   /**
-   * 文本框点击：跳过打字机 / 推进对话。
+   * 文本框点击：跳过按钮命中 → 整段跳过；否则跳过打字机 / 推进对话。
    * 选项命中由独立选项弹窗（choiceBox）承担；点击文本框在有选项时只消费不推进
    * （DialogueSystem.continue 对选项节点返回 false）。
    */
   handleMouseClick(mouseX, mouseY) {
     if (!this.visible || !this.canInteract) return false;
+    // 跳过按钮优先（按钮悬在对话框上方框外，先于 containsPoint 判定）
+    if (this.isSkipButtonHit(mouseX, mouseY)) {
+      if (!this.canSkipDialogue()) return true;
+      const skipped = this.dialogueSystem.skipDialogue();
+      if (skipped) this.handleDialogueEnd();
+      return true;
+    }
     if (!this.containsPoint(mouseX, mouseY)) return false;
     const currentNode = this.dialogueSystem.getCurrentNode();
     if (!currentNode) return false;

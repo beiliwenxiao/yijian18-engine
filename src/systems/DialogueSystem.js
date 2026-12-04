@@ -366,6 +366,29 @@ export class DialogueSystem {
   }
 
   /**
+   * 是否可跳过整段对话（跳过按钮的可用态查询）：无抉择选项在途且无在途 choice 编排。
+   * 抉择节点不可跳过——跳过会绕过 dialogueChoice 编排，任务分支链会卡死。
+   * @returns {boolean}
+   */
+  canSkipDialogue() {
+    if (!this.currentDialogue) return false;
+    if (this.currentNode?.choices?.length > 0) return false;
+    return !this._pendingChoice;
+  }
+
+  /**
+   * 跳过整段对话（2026-12-05 用户裁定：任务对话加跳过按钮）：立即结束当前对话并
+   * 触发 dialogueEnd——任务链 next 步骤照常推进（跳过的只是文本播放）。
+   * 带选项的抉择节点禁跳（canSkipDialogue 为 false 时返回 false）。
+   * @returns {boolean} 是否跳过成功
+   */
+  skipDialogue() {
+    if (!this.canSkipDialogue()) return false;
+    this.endDialogue();
+    return true;
+  }
+
+  /**
    * 结束对话
    */
   endDialogue() {
