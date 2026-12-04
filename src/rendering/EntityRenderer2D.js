@@ -47,10 +47,7 @@ export class EntityRenderer2D {
     // 实体选中回调（2026-12-04 用户裁定：普通 NPC 默认不显示头顶名字/血条，选中时才显示）。
     // 数据源由宿主注入（ArmyCommandSystem.customSelection 框选/点选 + 背包将领选中）；缺省永不选中。
     this.isEntitySelected = typeof options.isEntitySelected === 'function' ? options.isEntitySelected : () => false;
-    // 近战临近回调（2026-12-05 用户裁定：玩家近战距离 2 倍内的 NPC 显示头顶血条）。
-    // 宿主注入（读玩家 attackRange×2 平方距离判定，零开方）；缺省永不临近。
-    this.isNearPlayer = typeof options.isNearPlayer === 'function' ? options.isNearPlayer : () => false;
-    /** 近战临近头顶 UI 离屏缓存（entity → {canvas, key}）：名字+血条一次绘成小位图，
+    /** NPC 头顶 UI 离屏缓存（entity → {canvas, key}）：名称+血条一次绘成小位图常显，
      *  之后每帧一次 drawImage；失效键=名字|hp|maxHp|颜色——被伤害/升档自动重绘，
      *  平时零 fillText（第一工程原则）。WeakMap 随实体回收。 */
     this._overheadCache = new WeakMap();
@@ -321,19 +318,20 @@ export class EntityRenderer2D {
 
     this._renderResourceAmount(ctx, entity.getComponent?.('resourceNode'), x, y, height);
     if (!isCorpse) {
-      // 头顶元素门控（2026-12-04 用户裁定）：
-      // - 倒计时条仅 boss 级（狼王/傅燮等 isBoss）；普通单位不显示技能/普攻倒计时；
-      // - 名字与血条：boss 或被选中（框选/点选/将领选中）才显示；普通 NPC（士兵/村民/动物）
-      //   默认头顶干净。剧情 NPC（type='npc'，交互/对话角色）名字保留交互语义；
-      // - 玩家血条沿用战斗态规则（isPlayerInCombat）。
+      // 头顶元素门控（2026-12-05 第三次裁定：NPC 名称+血条常显，去掉近距显示）：
+      // - 倒计时条仅 boss 级（狼王/傅燮等 isBoss）；boss 走原路径（倒计时/名字让位语义复杂）；
+      // - 其余非玩家单位（士兵/村民/动物/敌军）头顶**常显**名称+血条，走**离屏缓存**
+      //   （一张位图，首绘缓存、被伤害/升档重绘，每帧一次 drawImage）；
+      // - 被选中走原路径（框选/点选/将领选中的高亮语义）；玩家血条沿用战斗态规则。
       const isBoss = entity.isBoss === true;
       const isSelected = this.isEntitySelected(entity) === true;
-      // 近战临近（2026-12-05）：玩家近战距离 2 倍内的 NPC 走**离屏缓存**头顶 UI（名字+血条
-      // 一张位图，首绘缓存、被伤害/升档重绘，每帧一次 drawImage）；boss 不进缓存路径
-      // （倒计时条/名字让位等复杂语义走原路径）。
-      const nearPlayer = !isBoss && entity.type !== 'player' && this.isNearPlayer(entity) === true;
       const countdownLayout = isBoss ? this._getAttackCountdownLayout(entity, stats, npc) : null;
-      if (nearPlayer) {
+      // 道具（prop：锅/桌/车等场景静物）与资源节点不进头顶 UI（2026-12-05 用户裁定：
+      // 道具物品不需要血条和名称）；扎营可攻击工事（building：营栅/营门/箭塔建筑实体）保留。
+      const entityType = entity.type;
+      const useOverheadCache = !isBoss && !isSelected && entityType !== 'player'
+        && entityType !== 'prop' && entityType !== 'resourceNode';
+      if (useOverheadCache) {
         this._renderInteractionPrompt(ctx, npc, x, y);
         this._renderOverheadCache(ctx, entity, x, y, height);
         return;
