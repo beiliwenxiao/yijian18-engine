@@ -26,7 +26,7 @@
  * 搬运完成由 ArmyCommandSystem.onRescueComplete 回调驱动本类触发
  * enterRegion 剧情事件（regionId 归触发器数据所有）。
  */
-import { S02RitualFlow } from './S02RitualFlow.js';
+import { S02RitualFlow, S02_HERO_RECRUITS, S02_HERO_PLACEMENT_PREFIX } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
 import { SceneStatusBadgesView } from '../../../src/ui/SceneStatusBadgesView.js';
 import { LegionPanel } from '../../../src/ui/LegionPanel.js';
@@ -104,13 +104,22 @@ export class S02ArmyRescueCoordinator {
         if (!this._selectedArmyId) return null;
         const info = this._projectArmyInfo(this._selectedArmyId);
         if (!info) return null;
+        // 扎营按钮：第一场战斗（县兵问罪战，s02RevoltConfirmed）后解锁（2026-12-05 用户裁定）——
+        // 起事之前无处安营，面板置灰；下令路径另有兜底提示。
+        const campLocked = this._storyFact('s02RevoltConfirmed') !== true;
+        const stances = Array.isArray(info.stances)
+          ? info.stances.map(stance => stance.key === 'camp' && campLocked
+            ? { ...stance, disabled: true }
+            : stance)
+          : info.stances;
         // 征兵按钮：战斗完成后可用，消耗粮草10+铜钱1000征一人；满员置灰（不允许超上限）
         const inCombat = scene.combatSystem?.isInCombat?.() === true;
         return {
           ...info,
+          stances,
           recruit: inCombat !== true,
           recruitFull: scene.armyCommandFlow?.getLegionAdmission?.().ok !== true,
-          recruitCost: '征兵一人（粮草10 · 铜钱1000）'
+          recruitCost: '征兵一人（军粮10 · 军饷1000）'
         };
       },
       getGenerals: () => this._generals(),
@@ -122,7 +131,11 @@ export class S02ArmyRescueCoordinator {
     armyPanel.y = 172;
     Object.assign(scene.context.ui, { legionPanel: armyPanel });
     scene.uiClickHandler?.registerElement?.(armyPanel);
-    scene.toggleArmyList = () => armyPanel.toggle();
+    scene.toggleArmyList = () => {
+      armyPanel.toggle();
+      // 军团操作弹出中地图（2026-12-05 用户裁定：打开面板时自动展开，方便操作）
+      if (armyPanel.visible && scene.minimap) scene.minimap.expanded = true;
+    };
     scene.resourceScope?.track(() => {
       scene.uiClickHandler?.unregisterElement?.(armyPanel);
       scene.toggleArmyList = null;
@@ -132,7 +145,11 @@ export class S02ArmyRescueCoordinator {
     scene.getLegionGenerals = () => this._generals().map(general => general.entity).filter(Boolean);
     const view = new SceneStatusBadgesView({
       // 徽章可点开：注册进 UIClickHandler（见下方 registerElement），点击打开军团面板
-      onBadgeClick: () => armyPanel.open(),
+      onBadgeClick: () => {
+        armyPanel.open();
+        // 军团操作弹出中地图（2026-12-05 用户裁定：场景点军团操作时自动展开，方便操作）
+        if (scene.minimap) scene.minimap.expanded = true;
+      },
       getSupplies: () => {
         if (scene.currentSceneId !== 'S02') return null;
         const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
@@ -178,6 +195,22 @@ export class S02ArmyRescueCoordinator {
     if (zhangjiao && zhangjiao.isDead !== true && story.s02AllegianceIndependent !== true
       && (!this.scene.entityStore || this.scene.entityStore.getById?.(zhangjiao.id))) {
       generals.push({ entity: zhangjiao, name: '张角', title: '大贤良师', selected: selected === zhangjiao });
+    }
+    // 知名武将来投（施粥感化阈值转化，2026-12-05 用户裁定）：军团内按放置点前缀扫描
+    if (this.scene.currentSceneId === 'S02') {
+      for (const hero of S02_HERO_RECRUITS) {
+        const entity = (this.scene.entityStore?.all || []).find(item =>
+          item?.placementId === `${S02_HERO_PLACEMENT_PREFIX}${hero.id}`
+          && item.getComponent?.('squadMember')
+          && item.isDead !== true && item.isDying !== true);
+        if (!entity) continue;
+        generals.push({
+          entity,
+          name: entity.name || hero.name,
+          title: hero.title,
+          selected: selected === entity
+        });
+      }
     }
     if (protagonist && protagonist.isDead !== true
       && (story.s02AllegianceJoined === true || story.s02AllegianceIndependent === true)) {
@@ -338,6 +371,12 @@ export class S02ArmyRescueCoordinator {
       return { ok: true };
     }
     if (key === 'camp') {
+      // 扎营门控（2026-12-05 用户裁定：第一场战斗后才允许扎营）——面板按钮已置灰，
+      // 此处兜底（大地图指令环/其它入口同守）：起事确认（s02RevoltConfirmed）前拒绝。
+      if (this._storyFact('s02RevoltConfirmed') !== true) {
+        scene._showScreenTip?.('尚未起事，还无处安营扎寨。', { title: '军团' });
+        return { ok: false, code: 'campLocked' };
+      }
       // 统一走 campArmy（幂等防重入 + 施工完成回调 armyCampLaid → 营寨事实链）：
       // 营寨建筑由扎营完成事实（s02CampLaid/s02CampWalls）经 spawnWhen 投影逐批立起。
       // 质心取自 transform.position，是世界坐标；campArmy 与触发器 army.camp {x:624,y:404}
@@ -469,7 +508,7 @@ export class S02ArmyRescueCoordinator {
     const copper = Math.max(0, Number(inventory?.getLedgerCount?.('currency.copper')) || 0);
     if (food < 10 || copper < 1000) {
       scene._showScreenTip?.(
-        `征兵需要粮草10、铜钱1000（现有粮草 ${food}、铜钱 ${copper}）。`,
+        `征兵需要军粮10、军饷1000（现有军粮 ${food}、军饷 ${copper}）。`,
         { title: '征兵' }
       );
       return { ok: false, code: 'insufficientResources' };
@@ -492,8 +531,8 @@ export class S02ArmyRescueCoordinator {
         const spawned = this._spawnRecruit();
         if (spawned?.ok === true) {
           scene._showScreenTip?.(spawned.reserved === true
-            ? '同屏已满，新兵编入后备（粮草-10，铜钱-1000）；有人阵亡时自动补位上场。'
-            : '征兵一名黄巾信众入列（粮草-10，铜钱-1000）。', { title: '征兵' });
+            ? '同屏已满，新兵编入后备（军粮-10，军饷-1000）；有人阵亡时自动补位上场。'
+            : '征兵一名黄巾信众入列（军粮-10，军饷-1000）。', { title: '征兵' });
         }
       })
       .catch(() => {
@@ -613,6 +652,50 @@ export class S02ArmyRescueCoordinator {
     this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-guard', authoritative: true });
     this.scene._showScreenTip?.(`一次入列（可统兵 ${cap}，由统率与官职决定）。`, { title: '招兵' });
     return { ok: true, cap };
+  }
+
+  /** 乞讨孩童招入教中（2026-12-05 用户裁定）：委托施粥流程（fact 在成功后提交）。 */
+  beggarJoin() {
+    return this.ritual.beggarJoin();
+  }
+
+  // ─── 背包入仓（2026-12-05 用户裁定：背包的钱/粮需入仓库才变为军粮/军饷）──────
+
+  /**
+   * 背包入仓（粮仓交互 trg_s02_camp_granary 在打开军营存粮面板前顺带执行）：
+   * 个人钱包（stats.gold 铜钱）与物品栏粮食（resource.food）一次性转入军团账本
+   * （currency.copper=军饷 / resource.food=军粮）。同单位不同钱包——个人随身
+   * 与军团补给分账，入仓是军团军粮/军饷的来源补充方式。
+   */
+  depositToWarehouse() {
+    const player = this.scene.playerEntity;
+    const inventory = player?.getComponent?.('inventory');
+    const stats = player?.getComponent?.('stats');
+    if (!inventory?.addLedger) return { ok: false, code: 'inventoryMissing' };
+    let copper = 0;
+    let food = 0;
+    // 个人钱包铜钱 → 军饷（全量入仓，tip 明报）
+    const gold = Math.max(0, Math.floor(Number(stats?.gold) || 0));
+    if (gold > 0 && stats) {
+      stats.gold = 0;
+      copper = gold;
+      inventory.addLedger('currency.copper', gold);
+    }
+    // 物品栏粮食 → 军粮（多槽位合并转入）
+    for (const stack of inventory.slots || []) {
+      const quantity = Math.floor(Number(stack?.quantity) || 0);
+      if (stack?.item?.id !== 'resource.food' || quantity <= 0) continue;
+      if (inventory.removeItem('resource.food', quantity) !== false) {
+        food += quantity;
+      }
+    }
+    if (food > 0) inventory.addLedger('resource.food', food);
+    if (copper > 0 || food > 0) {
+      this.scene._showScreenTip?.(`入仓：军粮 +${food}，军饷 +${copper}。`, { title: '粮仓' });
+    } else {
+      this.scene._showScreenTip?.('背包没有可入仓的粮食或铜钱。', { title: '粮仓' });
+    }
+    return { ok: true, food, copper };
   }
 
   _story() {

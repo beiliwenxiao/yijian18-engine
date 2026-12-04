@@ -31,7 +31,7 @@
       "name": "粮食",
       "type": "material",
       "imageId": "inventory.resource.food",
-      "ledgerLabel": "粮草",
+      "ledgerLabel": "军粮",
       "maxStack": 99,
       "sprite": {
         "height": 40,
@@ -1617,8 +1617,7 @@
       "id": "currency.copper",
       "name": "铜钱",
       "type": "currency",
-      "imageId": "inventory.equipment.ironSword",
-      "ledgerLabel": "饷银",
+      "ledgerLabel": "军饷",
       "maxStack": 9999,
       "sprite": {
         "height": 32,
@@ -2467,6 +2466,78 @@
       "templateId": "believer"
     },
     {
+      "aiType": "defensive",
+      "attackRange": 40,
+      "experience": 0,
+      "faction": "ally",
+      "factionId": "yellow_turban",
+      "id": "enemy.s02_hero_zhoucang",
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "level": 2,
+      "name": "周仓",
+      "npcType": "enemy",
+      "sprite": {
+        "height": 56,
+        "isStatic": true,
+        "width": 44
+      },
+      "stats": {
+        "attack": 12,
+        "defense": 6,
+        "maxHp": 140,
+        "speed": 88
+      },
+      "templateId": "s02_hero_zhoucang"
+    },
+    {
+      "aiType": "defensive",
+      "attackRange": 40,
+      "experience": 0,
+      "faction": "ally",
+      "factionId": "yellow_turban",
+      "id": "enemy.s02_hero_liaohua",
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "level": 2,
+      "name": "廖化",
+      "npcType": "enemy",
+      "sprite": {
+        "height": 56,
+        "isStatic": true,
+        "width": 44
+      },
+      "stats": {
+        "attack": 11,
+        "defense": 5,
+        "maxHp": 120,
+        "speed": 92
+      },
+      "templateId": "s02_hero_liaohua"
+    },
+    {
+      "aiType": "defensive",
+      "attackRange": 40,
+      "experience": 0,
+      "faction": "ally",
+      "factionId": "yellow_turban",
+      "id": "enemy.s02_hero_peiyuanshao",
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "level": 2,
+      "name": "裴元绍",
+      "npcType": "enemy",
+      "sprite": {
+        "height": 56,
+        "isStatic": true,
+        "width": 44
+      },
+      "stats": {
+        "attack": 10,
+        "defense": 5,
+        "maxHp": 110,
+        "speed": 86
+      },
+      "templateId": "s02_hero_peiyuanshao"
+    },
+    {
       "aiProfile": {
         "detectionRange": 300,
         "leashRange": 480,
@@ -2798,9 +2869,18 @@
       "attackRange": 58,
       "experience": 18,
       "factionId": "han_government",
+      "corpse": { "decaySeconds": 10 },
       "id": "enemy.s02_county_guard",
       "imageId": "s03.unit.hanSoldier",
       "level": 2,
+      "lootTable": [
+        {
+          "chance": 0.8,
+          "itemId": "currency.copper",
+          "maxQuantity": 15,
+          "minQuantity": 5
+        }
+      ],
       "name": "县兵",
       "npcType": "enemy",
       "sprite": {
@@ -2831,10 +2911,19 @@
       "attackRange": 62,
       "experience": 60,
       "factionId": "han_government",
+      "corpse": { "decaySeconds": 10 },
       "id": "enemy.s02_county_captain",
       "imageId": "s03.unit.hanSoldier",
       "isBoss": true,
       "level": 3,
+      "lootTable": [
+        {
+          "chance": 1,
+          "itemId": "currency.copper",
+          "maxQuantity": 40,
+          "minQuantity": 20
+        }
+      ],
       "name": "县尉",
       "npcType": "enemy_boss",
       "sprite": {

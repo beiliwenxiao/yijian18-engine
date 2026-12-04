@@ -65,6 +65,54 @@ const PROGRESS_OWNER = 's02ritual';
 const RECRUIT_GROUP = 'S02-believer-recruits';
 const RECRUIT_PLACEMENT_ID = 'S02-believer-recruit';
 
+/**
+ * 知名武将来投（2026-12-05 用户裁定：早期黄巾信众中的知名武将，招募几个；转化时直接
+ * 转化为武将并提供对白）。施粥感化计数达到阈值时各来投一名：转化即生成武将实体
+ * （enemy 定义，stats 强于信众）入编军团 + 入将领层 + 播单节点对白。
+ * 事实入档（读档由 placement spawnWhen 投影恢复实体，对白只在转化时刻播一次）。
+ */
+export const S02_HERO_RECRUITS = [
+  {
+    id: 'zhoucang',
+    name: '周仓',
+    title: '黄巾力士',
+    threshold: 10,
+    factId: 'story.s02.hero.zhoucang.joined',
+    factKey: 's02HeroZhoucangJoined',
+    group: 'S02-hero-recruit-zhoucang',
+    dialogueId: 'dialogue.s02.hero.zhoucang'
+  },
+  {
+    id: 'liaohua',
+    name: '廖化',
+    title: '黄巾健将',
+    threshold: 25,
+    factId: 'story.s02.hero.liaohua.joined',
+    factKey: 's02HeroLiaohuaJoined',
+    group: 'S02-hero-recruit-liaohua',
+    dialogueId: 'dialogue.s02.hero.liaohua'
+  },
+  {
+    id: 'peiyuanshao',
+    name: '裴元绍',
+    title: '黄巾头目',
+    threshold: 40,
+    factId: 'story.s02.hero.peiyuanshao.joined',
+    factKey: 's02HeroPeiyuanshaoJoined',
+    group: 'S02-hero-recruit-peiyuanshao',
+    dialogueId: 'dialogue.s02.hero.peiyuanshao'
+  }
+];
+
+/** 武将实体 placementId 前缀（将领层扫描 / 读档补扫共用）。 */
+export const S02_HERO_PLACEMENT_PREFIX = 'S02-hero-recruit-';
+
+/** 乞讨孩童（2026-12-05 用户裁定：也要可以转化为黄巾众——交互一次入编，改名黄巾小信众）。 */
+const BEGGAR_PLACEMENT_ID = 'S02-relief-child';
+const BEGGAR_FACT_ID = 'story.s02.beggar.joined';
+const BEGGAR_JOIN_DIALOGUE_ID = 'dialogue.s02.beggar.join';
+const BEGGAR_ARMY_NAME = '黄巾小信众';
+
 export class S02RitualFlow {
   constructor(scene) {
     if (!scene) throw new TypeError('S02RitualFlow requires scene');
@@ -91,6 +139,11 @@ export class S02RitualFlow {
     this._tipSecond = -1;
     // 入编补扫节流（读档后信众实体晚于本流程就绪：每秒扫一次未入编的新募实体）
     this._enlistSweepAcc = 0;
+    // 知名武将来投标记（读档从事实恢复；fact 提交成功才置位，防对话/实体重复）
+    this._heroJoined = {};
+    for (const hero of S02_HERO_RECRUITS) {
+      this._heroJoined[hero.factKey] = story[hero.factKey] === true;
+    }
   }
 
   _story() {
@@ -349,8 +402,61 @@ export class S02RitualFlow {
    */
   _afterRitualAction({ recruit }) {
     this._maybeStartInspection();
-    if (recruit === true) this._syncBelievers();
+    if (recruit === true) {
+      this._syncBelievers();
+      this._checkHeroRecruits();
+    }
     this._checkAccusation();
+  }
+
+  // ─── 知名武将来投（施粥感化阈值触发；转化=武将实体入编+对白+入将领层）──────
+
+  /** 感化计数达到阈值 → 该武将来投：提交事实 → 生成实体（幂等）→ 入编 → 对白。 */
+  _checkHeroRecruits() {
+    for (const hero of S02_HERO_RECRUITS) {
+      if (this._heroJoined[hero.factKey] === true) continue;
+      if (this.believersCount() < hero.threshold) continue;
+      this._heroJoined[hero.factKey] = true;
+      Promise.resolve(this._submit(hero.factId))
+        .then(() => this.scene.context?.services?.placements?.spawn?.({ group: hero.group }))
+        .then(result => {
+          if (result?.ok !== true) return;
+          for (const entity of (Array.isArray(result?.entities) ? result.entities : [])) {
+            this._enlistBeliever(entity);
+          }
+          this._tip(`${hero.name}（${hero.title}）率众来投，入列黄巾信众。`, '武将来投');
+          this.scene.dialogueSystem?.startDialogue?.(hero.dialogueId, { sceneId: 'S02' });
+        })
+        .catch(() => {});
+    }
+  }
+
+  // ─── 乞讨孩童招入教中（交互触发器 s02.beggar.join；一次）──────────────────
+
+  /**
+   * 孩童入编：军团满员不转化（fact 不提交，可重试）；成功后提交事实 → 改名
+   * 「黄巾小信众」→ 入编（hold 驻守）→ 播对白。事实在代码侧成功后提交——
+   * 触发器只调命令，避免满员拒绝时 fact 已写、孩童未入编的分叉。
+   */
+  beggarJoin() {
+    if (this._story()?.s02BeggarJoined === true) return { ok: true, idempotent: true };
+    const child = (this.scene.entityStore?.all || []).find(entity =>
+      entity?.placementId === BEGGAR_PLACEMENT_ID
+      && entity.isDead !== true && entity.isDying !== true);
+    if (!child) return { ok: false, code: 'childMissing' };
+    if (!this._legionHasRoom()) {
+      this._tip('军团已满员，孩子暂时留在村中。', '招入教中');
+      return { ok: false, code: 'notReady' };
+    }
+    return Promise.resolve(this._submit(BEGGAR_FACT_ID))
+      .then(() => {
+        child.name = BEGGAR_ARMY_NAME;
+        this._enlistBeliever(child);
+        this._tip('乞讨孩童戴上黄巾，入列信众。', '招入教中');
+        this.scene.dialogueSystem?.startDialogue?.(BEGGAR_JOIN_DIALOGUE_ID, { sceneId: 'S02' });
+        return { ok: true };
+      })
+      .catch(() => ({ ok: false, code: 'submitFailed' }));
   }
 
   /** 配对补募：目标与当前信众取差额，批量提交 believers 事务并 spawn 新兵入编。 */
@@ -430,13 +536,19 @@ export class S02RitualFlow {
     }
   }
 
-  /** 周期补扫（每秒）：读档后信众实体晚于本流程就绪，按放置点 id 前缀找未入编实体补齐。 */
+  /** 周期补扫（每秒）：读档后信众/武将/已转化孩童实体晚于本流程就绪，
+   *  按放置点 id 前缀（孩童按事实门控）找未入编实体补齐 squadMember。 */
   _sweepUnenlistedRecruits() {
     const store = this.scene.entityStore;
     if (!store?.all) return;
+    const beggarEnlisted = this._story()?.s02BeggarJoined === true;
     for (const entity of store.all) {
       const placementId = entity?.placementId;
-      if (typeof placementId !== 'string' || !placementId.startsWith(RECRUIT_PLACEMENT_ID)) continue;
+      const isRecruit = typeof placementId === 'string'
+        && (placementId.startsWith(RECRUIT_PLACEMENT_ID)
+          || placementId.startsWith(S02_HERO_PLACEMENT_PREFIX)
+          || (beggarEnlisted && placementId === BEGGAR_PLACEMENT_ID));
+      if (!isRecruit) continue;
       if (entity.getComponent?.('squadMember')) continue;
       this._enlistBeliever(entity);
     }

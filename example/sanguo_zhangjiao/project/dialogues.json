@@ -1200,6 +1200,67 @@
     "title": "张角的邀请"
   },
   {
+    "id": "dialogue.s02.hero.zhoucang",
+    "nodes": {
+      "start": {
+        "portrait": "zhangjiao",
+        "speaker": "周仓",
+        "text": "周仓参见主公！某本是张宝公帐前一卒，兵败后流落荒村。今闻符水济世、大贤良师亲在此施粥——愿执鞭坠镫，万死不辞！"
+      }
+    },
+    "runtimeStarted": true,
+    "startNode": "start",
+    "title": "周仓来投"
+  },
+  {
+    "id": "dialogue.s02.hero.liaohua",
+    "nodes": {
+      "start": {
+        "portrait": "zhangjiao",
+        "speaker": "廖化",
+        "text": "小人廖化，字元俭。乱世里讨口饭吃，全靠主公一碗符水活命。这条命以后就是黄巾的了——主公指哪，某打哪！"
+      }
+    },
+    "runtimeStarted": true,
+    "startNode": "start",
+    "title": "廖化来投"
+  },
+  {
+    "id": "dialogue.s02.hero.peiyuanshao",
+    "nodes": {
+      "start": {
+        "portrait": "zhangjiao",
+        "speaker": "裴元绍",
+        "text": "裴元绍携旧部十几口，拜见主公！在粥棚前听主公讲大道，心悦诚服——愿率旧部为黄巾前驱，赴汤蹈火！"
+      }
+    },
+    "runtimeStarted": true,
+    "startNode": "start",
+    "title": "裴元绍来投"
+  },
+  {
+    "id": "dialogue.s02.beggar.join",
+    "nodes": {
+      "kneel": {
+        "nextNode": "wear",
+        "speaker": "乞讨孩童",
+        "text": "大人……你给我粥喝，还给我剑。我也要戴黄巾！我跑得快，我能帮大人传消息、望风放哨！"
+      },
+      "start": {
+        "nextNode": "kneel",
+        "speaker": "旁白",
+        "text": "（孩子把碗放下，学着信众的样子跪坐端正，仰头望着张角。）"
+      },
+      "wear": {
+        "speaker": "旁白",
+        "text": "（张角笑着取下一块黄巾，亲手系在孩子的额头上。从此荒村里多了一个跑得最快的信众。）"
+      }
+    },
+    "runtimeStarted": true,
+    "startNode": "start",
+    "title": "孩童入教"
+  },
+  {
     "id": "dialogue.s02.recruitYellow",
     "nodes": {
       "order": {

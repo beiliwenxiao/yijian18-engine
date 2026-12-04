@@ -1027,6 +1027,14 @@
       {
         "action": "scenario.command",
         "params": {
+          "operation": "s02.warehouse.deposit",
+          "scenarioId": "scenario.command.s02.warehouse.deposit"
+        },
+        "stepId": "warehouse-deposit"
+      },
+      {
+        "action": "scenario.command",
+        "params": {
           "campId": "camp.s02.field",
           "operation": "camp.openTransfer",
           "scenarioId": "scenario.command.camp.openTransfer"
@@ -1035,7 +1043,7 @@
       }
     ],
     "id": "trg_s02_camp_granary",
-    "name": "军营粮仓：打开军团 ↔ 军营存粮面板",
+    "name": "军营粮仓：背包入仓（钱/粮→军饷/军粮）+ 打开军团 ↔ 军营存粮面板",
     "once": false,
     "when": {
       "params": {
@@ -3202,6 +3210,70 @@
                 "stepId": "recruit-done-fact"
               },
               {
+                "action": "showTip",
+                "params": {
+                  "text": "已经招募到足够的人手。"
+                },
+                "stepId": "recruit-enough-tip"
+              },
+              {
+                "action": "scenario.command",
+                "params": {
+                  "operation": "s02.uprising",
+                  "scenarioId": "scenario.command.s02.uprising"
+                },
+                "stepId": "uprising-seed-structures"
+              },
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.uprising"
+                },
+                "stepId": "uprising-fact"
+              }
+            ],
+            "when": {
+              "args": [
+                {
+                  "name": "story.s02AllegianceJoined",
+                  "op": "var"
+                },
+                {
+                  "arg": {
+                    "name": "story.s02RecruitDone",
+                    "op": "var"
+                  },
+                  "op": "not"
+                },
+                {
+                  "op": ">=",
+                  "left": {
+                    "name": "story.s02Believers",
+                    "op": "var"
+                  },
+                  "right": 80
+                }
+              ],
+              "op": "and"
+            }
+          },
+          {
+            "do": [
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.recruit.yellow"
+                },
+                "stepId": "recruit-yellow-fact"
+              },
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.recruit.done"
+                },
+                "stepId": "recruit-done-fact"
+              },
+              {
                 "action": "scenario.command",
                 "params": {
                   "operation": "s02.recruit.yellow",
@@ -3256,7 +3328,7 @@
       }
     ],
     "id": "trg_s02_recruit_yellow",
-    "name": "加入线：招众旗下一次招募 80 黄巾",
+    "name": "加入线：招众旗下招募（施粥信众已满 80 则直接完成，不再出兵）",
     "once": false,
     "when": {
       "params": {
@@ -3270,6 +3342,70 @@
     "do": [
       {
         "branch": [
+          {
+            "do": [
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.recruit.guard"
+                },
+                "stepId": "recruit-guard-fact"
+              },
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.recruit.done"
+                },
+                "stepId": "recruit-done-fact"
+              },
+              {
+                "action": "showTip",
+                "params": {
+                  "text": "已经招募到足够的人手。"
+                },
+                "stepId": "recruit-enough-tip"
+              },
+              {
+                "action": "scenario.command",
+                "params": {
+                  "operation": "s02.uprising",
+                  "scenarioId": "scenario.command.s02.uprising"
+                },
+                "stepId": "uprising-seed-structures"
+              },
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.uprising"
+                },
+                "stepId": "uprising-fact"
+              }
+            ],
+            "when": {
+              "args": [
+                {
+                  "name": "story.s02AllegianceIndependent",
+                  "op": "var"
+                },
+                {
+                  "arg": {
+                    "name": "story.s02RecruitDone",
+                    "op": "var"
+                  },
+                  "op": "not"
+                },
+                {
+                  "op": ">=",
+                  "left": {
+                    "name": "story.s02Believers",
+                    "op": "var"
+                  },
+                  "right": 20
+                }
+              ],
+              "op": "and"
+            }
+          },
           {
             "do": [
               {
@@ -3341,11 +3477,49 @@
       }
     ],
     "id": "trg_s02_recruit_guard",
-    "name": "不加入线：招众旗下一次招兵",
+    "name": "不加入线：招众旗下招兵（施粥信众已满 20 则直接完成，不再出兵）",
     "once": false,
     "when": {
       "params": {
         "target": "S02-zone-recruit"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
+        "branch": [
+          {
+            "do": [
+              {
+                "action": "scenario.command",
+                "params": {
+                  "operation": "s02.beggar.join",
+                  "scenarioId": "scenario.command.s02.beggar.join"
+                },
+                "stepId": "beggar-join"
+              }
+            ],
+            "when": {
+              "arg": {
+                "name": "story.s02BeggarJoined",
+                "op": "var"
+              },
+              "op": "not"
+            }
+          }
+        ],
+        "stepId": "beggar-join-branch"
+      }
+    ],
+    "id": "trg_s02_beggar_join",
+    "name": "荒村：乞讨孩童招入教中（入编信众，一次；fact 由代码侧成功后提交）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-relief-child"
       },
       "type": "interact"
     }

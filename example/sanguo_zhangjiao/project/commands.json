@@ -1205,6 +1205,62 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.hero.zhoucang.joined",
+    "name": "荒村：周仓来投（施粥感化第 10 人）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02HeroZhoucangJoined",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.hero.liaohua.joined",
+    "name": "荒村：廖化来投（施粥感化第 25 人）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02HeroLiaohuaJoined",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.hero.peiyuanshao.joined",
+    "name": "荒村：裴元绍来投（施粥感化第 40 人）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02HeroPeiyuanshaoJoined",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.beggar.joined",
+    "name": "荒村：乞讨孩童招入教中",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02BeggarJoined",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.uprising",
     "name": "荒村：张角举事、破旧村落转为黄巾军营",
     "transaction": {
