@@ -1,6 +1,6 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- * 
+ *
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
@@ -15,17 +15,28 @@
  *
  * IndexedDB 没有同步 API；所有存档读写必须等待对应 Promise 完成，
  * 不能将请求已提交误判为存档已经存在或已经保存。
+ *
+ * 正文与元信息分库（2026-12-04，卡顿修复）：
+ * - 存档列表（主菜单/读档界面/自动存档选槽）只消费 version/createdAt/meta 等浅字段，
+ *   却曾用 getAll 一次性解包**全部槽位的完整正文**——S02 级大档叠加自动档轮换，
+ *   结构化克隆解包累计数十 MB，success handler 卡 2~7 秒（主菜单卡顿 + mousemove
+ *   被挤到 166ms 的根因）；且每次自动存档选槽都重付一次。
+ * - 现正文存 `snapshots`、轻量元信息存 `snapshots_meta`（同事务双写）；列表只读
+ *   meta store（小对象，毫秒级）。旧档由 DB 升级（v1→v2）一次性迁移补 meta，
+ *   此后列表读取永不触碰正文——「读取存档前就卡顿」从数据模型上消除。
  */
 
 const DB_NAME = 'yijian18_saves';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'snapshots';
+const META_STORE_NAME = 'snapshots_meta';
 
 export class IndexedDBAdapter {
   constructor({ prefix = 'yijian18_snapshot', dbName = DB_NAME, storeName = STORE_NAME } = {}) {
     this.prefix = prefix;
     this.dbName = dbName;
     this.storeName = storeName;
+    this.metaStoreName = META_STORE_NAME;
     this._db = null;
     this._dbPromise = null;
   }
@@ -47,10 +58,35 @@ export class IndexedDBAdapter {
     this._dbPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(this.dbName, DB_VERSION);
       request.onerror = () => reject(request.error || new Error('无法打开 IndexedDB'));
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = upgradeEvent => {
         const database = request.result;
         if (!database.objectStoreNames.contains(this.storeName)) {
           database.createObjectStore(this.storeName, { keyPath: 'key' });
+        }
+        if (!database.objectStoreNames.contains(this.metaStoreName)) {
+          database.createObjectStore(this.metaStoreName, { keyPath: 'key' });
+        }
+        // v1→v2 迁移：旧正文记录逐条补建元信息（一次性代价；此后列表永不解包正文）。
+        // upgrade 事务内 cursor 逐条处理，浅取 snapshot 顶层 version/createdAt/meta。
+        if (upgradeEvent?.oldVersion < 2) {
+          const source = request.transaction.objectStore(this.storeName);
+          const meta = request.transaction.objectStore(this.metaStoreName);
+          const cursorRequest = source.openCursor();
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            const record = cursor.value;
+            const snapshot = record?.snapshot || null;
+            meta.put({
+              key: record.key,
+              updatedAt: record.updatedAt || 0,
+              version: snapshot?.version,
+              createdAt: snapshot?.createdAt,
+              meta: snapshot?.meta || {},
+              sections: snapshot?.data ? Object.keys(snapshot.data) : []
+            });
+            cursor.continue();
+          };
         }
       };
       request.onsuccess = () => {
@@ -67,16 +103,28 @@ export class IndexedDBAdapter {
     return this._dbPromise;
   }
 
+  /** 元信息轻量记录（列表消费面；正文永不进入此 store）。 */
+  _metaRecord(key, snapshot, updatedAt) {
+    return {
+      key,
+      updatedAt: updatedAt || 0,
+      version: snapshot?.version,
+      createdAt: snapshot?.createdAt,
+      meta: snapshot?.meta || {},
+      sections: snapshot?.data ? Object.keys(snapshot.data) : []
+    };
+  }
+
   async saveAsync(slot, snapshot) {
     try {
       const database = await this._getDb();
       return await new Promise(resolve => {
-        const transaction = database.transaction(this.storeName, 'readwrite');
-        transaction.objectStore(this.storeName).put({
-          key: this._key(slot),
-          snapshot,
-          updatedAt: Date.now()
-        });
+        const key = this._key(slot);
+        const updatedAt = Date.now();
+        // 正文与元信息同一事务双写：meta 缺正文或正文缺 meta 都视为保存失败
+        const transaction = database.transaction([this.storeName, this.metaStoreName], 'readwrite');
+        transaction.objectStore(this.storeName).put({ key, snapshot, updatedAt });
+        transaction.objectStore(this.metaStoreName).put(this._metaRecord(key, snapshot, updatedAt));
         transaction.oncomplete = () => resolve({ ok: true, errors: [] });
         transaction.onerror = () => resolve({
           ok: false,
@@ -121,8 +169,10 @@ export class IndexedDBAdapter {
     try {
       const database = await this._getDb();
       return await new Promise(resolve => {
-        const transaction = database.transaction(this.storeName, 'readwrite');
-        transaction.objectStore(this.storeName).delete(this._key(slot));
+        const key = this._key(slot);
+        const transaction = database.transaction([this.storeName, this.metaStoreName], 'readwrite');
+        transaction.objectStore(this.storeName).delete(key);
+        transaction.objectStore(this.metaStoreName).delete(key);
         transaction.oncomplete = () => resolve(true);
         transaction.onerror = transaction.onabort = () => resolve(false);
       });
@@ -132,20 +182,30 @@ export class IndexedDBAdapter {
   }
 
   /**
-   * 读取全部存档记录。存储不可用或事务失败时抛出，让调用方（存档列表 UI）
+   * 读取全部存档元信息（轻量）：只读 meta store——正文大档永不解包。
+   * 返回记录带 info（version/createdAt/meta/sections），snapshot 恒为 null；
+   * SaveGameService 列表消费面只看 info 与 exists。
+   * 存储不可用或事务失败时抛出，让调用方（存档列表 UI）
    * 得以显示明确错误，而不是静默返回空列表被误判为「没有存档」。
    */
   async listAllSlots() {
     const database = await this._getDb();
     return await new Promise((resolve, reject) => {
-      const transaction = database.transaction(this.storeName, 'readonly');
-      const request = transaction.objectStore(this.storeName).getAll();
+      const transaction = database.transaction(this.metaStoreName, 'readonly');
+      const request = transaction.objectStore(this.metaStoreName).getAll();
       request.onsuccess = () => resolve((request.result || [])
         .filter(record => typeof record?.key === 'string' && record.key.startsWith(`${this.prefix}:`))
         .map(record => ({
           key: record.key,
           slot: record.key.slice(this.prefix.length + 1),
-          snapshot: record.snapshot,
+          snapshot: null,
+          exists: true,
+          info: {
+            version: record.version,
+            createdAt: record.createdAt,
+            meta: record.meta || {},
+            sections: record.sections || []
+          },
           updatedAt: record.updatedAt
         })));
       request.onerror = () => reject(request.error || new Error('IndexedDB 存档列表读取失败'));

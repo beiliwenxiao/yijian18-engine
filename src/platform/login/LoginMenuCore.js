@@ -442,6 +442,19 @@ function isAnyMenuButtonPressed(indices) {
     return indices.some(index => loginGamepadManager?.isButtonPressed(index));
 }
 
+// 菜单按钮集缓存（2026-12-04）：手柄轮询每帧 querySelectorAll('.login-action') +
+// offsetParent 读取（强制布局）——菜单结构变化频率极低，按 250ms 降频重建，帧内复用。
+let menuActionButtons = [];
+let menuActionCacheAt = 0;
+function getMenuActionButtons() {
+    const now = performance.now();
+    if (now - menuActionCacheAt < 250) return menuActionButtons;
+    menuActionCacheAt = now;
+    menuActionButtons = Array.from(loginScreen.querySelectorAll('.login-action'))
+        .filter(button => button.offsetParent !== null && !button.disabled && button.isConnected);
+    return menuActionButtons;
+}
+
 function scheduleLoginGamepadPoll() {
     if (!loginGamepadPollingRequested || !loginGamepadManager || loginGamepadRafId !== null) return;
     const generation = loginGamepadGeneration;
@@ -472,8 +485,7 @@ function pollLoginGamepad(generation) {
                 ? [shell.saveSlotConfirm]
                 : isEditingProfile
                     ? [newGameProfileConfirm, newGameProfileCancel]
-                    : Array.from(loginScreen.querySelectorAll('.login-action'))
-                        .filter(button => button.offsetParent !== null && !button.disabled);
+                    : getMenuActionButtons();
 
         // 菜单可见即武装：不存在"摇杆偏转/瞬断导致 armed 无法恢复"的死锁，
         // 摇杆随时可用（防误触由 START 边沿语义与步进冷却保证）。

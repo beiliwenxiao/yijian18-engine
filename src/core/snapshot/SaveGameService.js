@@ -173,7 +173,23 @@ export class SaveGameService {
 
   async _allStoredSlots() {
     await this.ready();
-    if (this.storage.listAllSlots) return this.storage.listAllSlots();
+    if (this.storage.listAllSlots) {
+      // IndexedDBAdapter 的列表只回元信息轻记录（正文大档永不解包，2026-12-04 卡顿修复）；
+      // 转成伪快照形状喂 _toInfo（version/createdAt/meta/sections 消费面不变）。
+      // snapshot 恒非空 = 槽位存在（消费方以 Boolean(snapshot) 判 exists）。
+      const records = await this.storage.listAllSlots();
+      return records.map(record => ({
+        slot: record.slot,
+        snapshot: record.info
+          ? {
+              version: record.info.version,
+              createdAt: record.info.createdAt,
+              meta: record.info.meta,
+              data: Object.fromEntries((record.info.sections || []).map(sectionKey => [sectionKey, null]))
+            }
+          : (record.snapshot || null)
+      }));
+    }
     const slots = [];
     for (let index = 1; index <= this.slotCount; index++) {
       const id = this.slotId(index);
