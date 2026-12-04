@@ -1320,6 +1320,41 @@
     "title": "是否以援军参战"
   },
   {
+    "id": "dialogue.s02.raidStart",
+    "nodes": {
+      "begin": {
+        "nextNode": null,
+        "portrait": "player",
+        "speaker": "你",
+        "text": "都准备好了。吹号——全军迎战！"
+      },
+      "start": {
+        "choices": [
+          {
+            "id": "begin",
+            "nextNode": "begin",
+            "text": "号令已下，全军迎战（开启守城战）"
+          },
+          {
+            "id": "wait",
+            "nextNode": "waitText",
+            "text": "再等等，工事还没备齐"
+          }
+        ],
+        "portrait": "huangjin_scout",
+        "speaker": "黄巾信使",
+        "text": "傅燮的大军已过河，斥候报半个时辰内压到营外。箭塔、鹿角、粮草——都备齐了吗？号令一下，全军迎战。"
+      },
+      "waitText": {
+        "speaker": "黄巾信使",
+        "text": "好。备齐了再来找我，号令随时可下。"
+      }
+    },
+    "runtimeStarted": true,
+    "startNode": "start",
+    "title": "守城号令"
+  },
+  {
     "id": "dialogue.s02.campHandover",
     "nodes": {
       "end": {

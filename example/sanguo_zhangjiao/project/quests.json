@@ -1098,15 +1098,6 @@
             "type": "action"
           },
           {
-            "action": "state.transaction",
-            "id": "raid-prepare-fact",
-            "params": {
-              "definitionId": "story.s02.raid.prepare"
-            },
-            "title": "提交事实",
-            "type": "action"
-          },
-          {
             "action": "spawnPlacements",
             "id": "camp-decor-spawn",
             "params": {
@@ -1115,6 +1106,46 @@
               }
             },
             "title": "生成 S02-camp-decor",
+            "type": "action"
+          },
+          {
+            "action": "showTip",
+            "id": "camp-prepare-tip",
+            "params": {
+              "text": "营寨已立，翌日清晨官军将至。整备防线与工事（军团指令·扎营可继续加固），准备就绪后找黄巾信使下达守城号令。"
+            },
+            "title": "提示",
+            "type": "action"
+          }
+        ],
+        "title": "扎营完成：当夜与整备期（开战改由玩家对话号令，2026-12-04）",
+        "type": "event"
+      },
+      {
+        "id": "camp",
+        "objectiveType": "commit.fact",
+        "target": "story.s02.camp.laid",
+        "title": "指挥全军扎营",
+        "type": "objective"
+      },
+      {
+        "eventMatcher": {
+          "params": {
+            "choiceId": "begin",
+            "id": "dialogue.s02.raidStart"
+          },
+          "type": "dialogueChoice"
+        },
+        "id": "raidStartCommand",
+        "once": true,
+        "steps": [
+          {
+            "action": "state.transaction",
+            "id": "raid-prepare-fact",
+            "params": {
+              "definitionId": "story.s02.raid.prepare"
+            },
+            "title": "提交事实",
             "type": "action"
           },
           {
@@ -1189,15 +1220,8 @@
             "stepId": "raid-branch"
           }
         ],
-        "title": "扎营完成：当夜、围剿开战、控制权处理",
+        "title": "守城号令：玩家对话确认开战（2026-12-04）",
         "type": "event"
-      },
-      {
-        "id": "camp",
-        "objectiveType": "commit.fact",
-        "target": "story.s02.camp.laid",
-        "title": "指挥全军扎营",
-        "type": "objective"
       },
       {
         "eventMatcher": {

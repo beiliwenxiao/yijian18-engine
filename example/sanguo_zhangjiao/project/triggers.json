@@ -792,6 +792,75 @@
     }
   },
   {
+    "cooldown": 2,
+    "do": [
+      {
+        "branch": [
+          {
+            "do": [
+              {
+                "action": "startDialogue",
+                "params": {
+                  "id": "dialogue.s02.raidStart"
+                },
+                "stepId": "raid-start-command-dialogue"
+              }
+            ],
+            "when": {
+              "args": [
+                {
+                  "name": "story.s02CampLaid",
+                  "op": "var"
+                },
+                {
+                  "arg": {
+                    "name": "story.s02RaidFight",
+                    "op": "var"
+                  },
+                  "op": "not"
+                }
+              ],
+              "op": "and"
+            }
+          },
+          {
+            "do": [
+              {
+                "action": "showTip",
+                "params": {
+                  "text": "官兵未至，先完成扎营整备——之后再向信使下达守城号令。"
+                },
+                "stepId": "raid-start-not-ready-tip"
+              }
+            ],
+            "when": {
+              "arg": {
+                "name": "story.s02CampLaid",
+                "op": "var"
+              },
+              "op": "not"
+            }
+          }
+        ],
+        "stepId": "raid-start-command-branch"
+      }
+    ],
+    "editorScope": {
+      "sceneIds": [
+        "S02"
+      ]
+    },
+    "id": "trg_s02_raid_start_command",
+    "name": "守城号令：整备期找黄巾信使对话开战（扎营完成后；开战前可反复对话）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-npc-messenger"
+      },
+      "type": "interact"
+    }
+  },
+  {
     "cooldown": 1,
     "do": [
       {

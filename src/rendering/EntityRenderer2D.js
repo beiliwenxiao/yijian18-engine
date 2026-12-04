@@ -44,6 +44,9 @@ export class EntityRenderer2D {
     this._swayRenderer = new SwayFXRenderer();
     // 玩家战斗状态回调：玩家头顶血条仅战斗状态显示（非战斗隐藏），敌对 NPC 不受影响
     this.isPlayerInCombat = typeof options.isPlayerInCombat === 'function' ? options.isPlayerInCombat : () => false;
+    // 实体选中回调（2026-12-04 用户裁定：普通 NPC 默认不显示头顶名字/血条，选中时才显示）。
+    // 数据源由宿主注入（ArmyCommandSystem.customSelection 框选/点选 + 背包将领选中）；缺省永不选中。
+    this.isEntitySelected = typeof options.isEntitySelected === 'function' ? options.isEntitySelected : () => false;
     this.skeletonRenderer = options.skeletonRenderer || new SkeletonRenderer(options.skeletonRendererOptions || {});
     this._readyImageCache = new Map();
     this._renderStyleCache = new Map();
@@ -311,15 +314,25 @@ export class EntityRenderer2D {
 
     this._renderResourceAmount(ctx, entity.getComponent?.('resourceNode'), x, y, height);
     if (!isCorpse) {
-      // 攻击倒计时布局先算：预留行数决定名字上移量（战斗期间行数稳定，名字不跳动）
-      const countdownLayout = this._getAttackCountdownLayout(entity, stats, npc);
-      this._renderName(ctx, entity, npc, x, y, height,
-        countdownLayout ? countdownLayout.reserve * COUNTDOWN_ROW_STEP + 1 : 0);
+      // 头顶元素门控（2026-12-04 用户裁定）：
+      // - 倒计时条仅 boss 级（狼王/傅燮等 isBoss）；普通单位不显示技能/普攻倒计时；
+      // - 名字与血条：boss 或被选中（框选/点选/将领选中）才显示；普通 NPC（士兵/村民/动物）
+      //   默认头顶干净。剧情 NPC（type='npc'，交互/对话角色）名字保留交互语义；
+      // - 玩家血条沿用战斗态规则（isPlayerInCombat）。
+      const isBoss = entity.isBoss === true;
+      const isSelected = this.isEntitySelected(entity) === true;
+      const showName = isBoss || isSelected || entity.type === 'npc';
+      const countdownLayout = isBoss ? this._getAttackCountdownLayout(entity, stats, npc) : null;
+      if (showName) {
+        this._renderName(ctx, entity, npc, x, y, height,
+          countdownLayout ? countdownLayout.reserve * COUNTDOWN_ROW_STEP + 1 : 0);
+      }
       this._renderInteractionPrompt(ctx, npc, x, y);
-      // 玩家头顶血条仅战斗状态显示（非战斗隐藏）；敌对/其他实体维持原有显示规则
-      const skipPlayerBar = entity.type === 'player'
-        && this.isPlayerInCombat(entity) !== true;
-      if (!skipPlayerBar) {
+      // 玩家头顶血条仅战斗状态显示（非战斗隐藏）；其他单位 boss/选中才显示
+      const showBar = entity.type === 'player'
+        ? this.isPlayerInCombat(entity) === true
+        : (isBoss || isSelected);
+      if (showBar) {
         this._renderHealthBar(ctx, entity, stats, npc, x, y, height);
         // 攻击倒计时条叠在血条之上（名字已上移让位）
         if (countdownLayout) this._drawAttackCountdowns(ctx, countdownLayout, x, y, height);

@@ -2884,9 +2884,9 @@
       "dialogueId": "",
       "faction": "friendly",
       "id": "npc.s02_messenger",
-      "idleText": "信使正在等待你整理行装。",
+      "idleText": "信使正在等待你的守城号令。",
       "interaction": {
-        "prompt": "{interact}接受张角召见",
+        "prompt": "{interact}下达守城号令",
         "radius": 84,
         "trigger": "interact"
       },

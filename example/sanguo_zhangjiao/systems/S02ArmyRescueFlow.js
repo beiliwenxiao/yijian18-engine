@@ -331,6 +331,12 @@ export class S02ArmyRescueCoordinator {
       scene._showScreenTip?.('右键点击地面，指定军团移动目标。', { title: '军团' });
       return { ok: true };
     }
+    if (key === 'tower') {
+      // 箭塔（2026-12-04）：待选目标指令——右键点地定建造位，士兵前往施工（同移动选点模式）
+      this._pendingCommand = { key: 'tower', armyId };
+      scene._showScreenTip?.('右键点击地面，指定箭塔建造位置。', { title: '军团' });
+      return { ok: true };
+    }
     if (key === 'camp') {
       // 统一走 campArmy（幂等防重入 + 施工完成回调 armyCampLaid → 营寨事实链）：
       // 营寨建筑由扎营完成事实（s02CampLaid/s02CampWalls）经 spawnWhen 投影逐批立起。
@@ -353,7 +359,7 @@ export class S02ArmyRescueCoordinator {
     return { ok: false, code: 'unknownCommand' };
   }
 
-  /** 待选目标指令（移动）：右键点地面 → 军团行军到该点驻守。 */
+  /** 待选目标指令：右键点地面 → 军团移动驻守 / 箭塔建造（按 pending.key 分流）。 */
   _handlePendingCommand() {
     const pending = this._pendingCommand;
     if (!pending) return;
@@ -366,7 +372,33 @@ export class S02ArmyRescueCoordinator {
       : screen;
     input.markMouseClickHandled?.();
     this._pendingCommand = null;
-    this._orderArmyMove(pending.armyId, world);
+    if (pending.key === 'tower') this._buildTowerAt(world);
+    else this._orderArmyMove(pending.armyId, world);
+  }
+
+  /**
+   * 箭塔建造：右键选点 → startConstruction('tower')，士兵环绕施工 → 完成回调
+   * registerTower 注册运行态（自动射击）。位置用**世界坐标**——startConstruction 全链
+   * 世界系（AI goal / 工程自绘 worldToScreen / 塔射击索敌），与 campArmy 的局部坐标
+   * 契约不同（campArmy 由触发器喂局部、内部加块偏移；此处右键取点已是世界系）。
+   */
+  _buildTowerAt(worldPos) {
+    const scene = this.scene;
+    const system = scene.armyCommandFlow?.system || null;
+    const pos = { x: Number(worldPos?.x), y: Number(worldPos?.y) };
+    if (!system?.startConstruction || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
+      return { ok: false, code: 'armyCommandUnavailable' };
+    }
+    const result = system.startConstruction('tower', pos, this._armyEntities(this._playerArmyId()));
+    if (result?.ok !== true) {
+      scene._showScreenTip?.(
+        result?.code === 'noSelection' ? '建造失败：军团当前无可调度的兵马。' : '建造未能开始，请稍后再试。',
+        { title: '军团' }
+      );
+      return result || { ok: false };
+    }
+    scene._showScreenTip?.('士兵前往建造箭塔（工期 8 秒，建成后自动射击）。', { title: '军团' });
+    return result;
   }
 
   /** 军团移动下令：委托 ArmyCommandSystem.startMarch——与大地图 unit.order 移动同一条行军
@@ -1082,7 +1114,16 @@ export class S02ArmyRescueCoordinator {
       this._campActive = false;
       return result;
     }
-    system.onConstructionComplete = (commandKey, builtPos) => {
+    system.onConstructionComplete = (commandKey, builtPos, def) => {
+      if (commandKey === 'tower') {
+        // 箭塔建成：注册运行态（自动射击）——塔是逻辑工程物（无实体），造型由
+        // SceneArmyCommandFlow._drawConstructions 自绘，射击由 system.updateTowers 推进
+        const tower = system.registerTower?.(builtPos, def);
+        if (tower) {
+          scene._showScreenTip?.('箭塔落成：塔上弓手自动警戒射击。', { title: '军团' });
+        }
+        return;
+      }
       if (commandKey !== 'camp') return;
       this._campActive = false;
       this._registerFieldCamp(builtPos);
@@ -1406,11 +1447,15 @@ export class S02ArmyRescueCoordinator {
     const layout = scene.context?.ui?.layout;
     if (protagonist) {
       protagonist.plotDowned = false;
-      // 恢复操控不改变躺/坐姿态（2026-12-03 用户裁定）：保持 stretcher 循环 hold / sit
-      // 硬状态原样，置 _postureWakeOnMove 后由玩家移动输入起身（映射器打断保持回站立链）。
-      // 不再自动 playAnimation('idle') 起身；「躺卧中被同名请求卡住」类陷阱的根因与
-      // force 规约见 awakenFromRescue 注释与 animation-action-direction-abstraction.md。
+      // 恢复操控自动起身（2026-12-04 用户裁定：任务后玩家不应一直躺着）：
+      // force=true 打断 stretcher 循环 hold（躺卧期间 MovementSystem 等系统每帧写
+      // currentAnimation='idle'，非 force 同名请求会被 SpriteComponent 去重守卫吞掉）；
+      // 清半坐硬状态（_posture='sit' 若残留会钉住坐姿）。_postureWakeOnMove 兜底保留：
+      // 万一起身链被外部剪辑覆盖，玩家行走输入仍可打断保持回站立链。
+      protagonist._posture = '';
+      protagonist._postureStandFrom = '';
       protagonist._postureWakeOnMove = true;
+      protagonist.getComponent?.('sprite')?.playAnimation?.('idle', true);
       layout?.bindPlayer?.(protagonist, { syncCameraPosition: true, log: false });
       scene.meleeAttackSystem?.setPlayerEntity?.(protagonist);
     }
