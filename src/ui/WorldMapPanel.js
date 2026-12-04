@@ -248,6 +248,46 @@ export class WorldMapPanel extends UIElement {
     return true;
   }
 
+  /**
+   * 按标记 id 打开并选中（中地图/场景入口共用，2026-12-05 用户裁定「同一套数据的不同操作入口」）。
+   * 面板未打开时先 open（刷新标记集）；命中军团/城池节点即居中视口并打开指令环（与点击标记一致）。
+   * @param {string} kind - 'army' | 'node' | 'city'
+   * @param {string} id - 标记 id（军团 id / 逻辑节点 id / 城池 id）
+   * @returns {boolean} 是否命中选中
+   */
+  selectMarkerById(kind, id) {
+    const wanted = String(id || '');
+    if (!wanted) return false;
+    if (!this.visible) this.open();
+    else {
+      // 已打开也要刷新（军团位置/城池状态随时间变化）
+      this._refreshCities();
+      this._refreshLogicNodes();
+      this._refreshArmies();
+      this._refreshNpcs();
+      this._previewDirty = true;
+      this._rebuildStaticCache();
+    }
+    const pool = kind === 'army' ? this._armies
+      : kind === 'city' ? this._cities
+        : this._logicNodes;
+    const marker = (Array.isArray(pool) ? pool : [])
+      .find(entry => String(entry?.id) === wanted)
+      || this._armies.find(entry => String(entry?.id) === wanted)
+      || this._logicNodes.find(entry => String(entry?.id) === wanted)
+      || null;
+    if (!marker) return false;
+    // 居中视口：标记的地图坐标置于视口中央（与 _centerOnPlayer 同式）
+    if (this._mapWidth > 0) {
+      const map = this.worldToMap(marker.x, marker.y);
+      this._scrollX = map.x - this._viewport.width / 2;
+      this._scrollY = map.y - this._viewport.height / 2;
+      this._clampScroll();
+    }
+    this._selectMarker(marker);
+    return true;
+  }
+
   close() {
     this.visible = false;
     this._drag.active = false;
@@ -954,9 +994,14 @@ export class WorldMapPanel extends UIElement {
       });
       return;
     }
-    // 军团旗：打开大地图内详情浮层（下达指令经浮层按钮转指令环）。
+    // 军团旗：与城池同款指令环（2026-12-05 用户裁定「点击兵团要能进行军团操作，与城池类似」）；
+    // 围城军团保留详情浮层（围城期指令锁定，战报与亲自介入按钮仍在浮层）。
     if (marker?.kind === 'army') {
-      this._openArmyOverlay(marker);
+      if (marker.siege) {
+        this._openArmyOverlay(marker);
+        return;
+      }
+      this._selectMarker(marker);
       return;
     }
     this._selectMarker(marker);

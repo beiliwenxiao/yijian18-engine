@@ -99,6 +99,11 @@ export class Minimap extends UIElement {
     this.onOpenWorldMap = typeof options.onOpenWorldMap === 'function'
       ? options.onOpenWorldMap
       : null;
+    // 扩展态标记点击（军团旗/城池节点/场景锚点）：宿主打开大地图并选中该标记
+    // （与大地图同源数据的另一个操作入口，2026-12-05）
+    this.onWorldMarkerClick = typeof options.onWorldMarkerClick === 'function'
+      ? options.onWorldMarkerClick
+      : null;
     this.mapButtonSize = options.mapButtonSize || 16;
 
     // 地形实例列表
@@ -683,6 +688,8 @@ export class Minimap extends UIElement {
    */
   _renderWorldMapEntities(ctx) {
     const providers = this._worldMapProviders || {};
+    // 扩展态标记热区（每帧重建零残留）：中地图点击命中用（2026-12-05 军团/城池操作入口统一）
+    this._worldMarkerHits = [];
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -723,6 +730,7 @@ export class Minimap extends UIElement {
       ctx.arc(center.x, center.y, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillText(anchor.sceneId, center.x, center.y + 16);
+      this._worldMarkerHits.push({ kind: 'anchor', id: String(anchor.sceneId), x: center.x, y: center.y });
     }
 
     // 逻辑节点：深底方块 + 阵营色描边 + 字形（坐标在 node.position，阵营在 ownerFactionId）
@@ -742,6 +750,7 @@ export class Minimap extends UIElement {
       ctx.strokeRect(pos.x - 6, pos.y - 6, 12, 12);
       ctx.fillStyle = color;
       ctx.fillText(WORLD_MAP_NODE_GLYPHS[node.kind] || '·', pos.x, pos.y + 0.5);
+      this._worldMarkerHits.push({ kind: 'node', id: String(node.id), x: pos.x, y: pos.y });
     }
 
     // 军团旗与行军路线：虚线路线 + 终点圈 + 旗杆三角旗（阵营色），与 M 键大地图一致
@@ -793,6 +802,7 @@ export class Minimap extends UIElement {
       ctx.lineTo(pos.x, pos.y - 6);
       ctx.closePath();
       ctx.fill();
+      this._worldMarkerHits.push({ kind: 'army', id: String(army.id || army.armyId || ''), x: pos.x, y: pos.y });
     }
     ctx.restore();
   }
@@ -928,7 +938,9 @@ export class Minimap extends UIElement {
 
   /**
    * 处理点击事件（兼容入口）：右上角「M」按钮打开大地图；
-   * 左下角箭头按钮切换扩展中间态；框内其余区域只吞不响应（小地图纯展示）。
+   * 左下角箭头按钮切换扩展中间态；扩展态命中军团旗/城池节点/场景锚点 →
+   * onWorldMarkerClick 回调（与大地图同源数据，打开大地图并选中，2026-12-05）；
+   * 框内其余区域只吞不响应（小地图纯展示）。
    * @param {number} x - 屏幕坐标
    * @param {number} y - 屏幕坐标
    * @returns {boolean} 是否消费了点击
@@ -944,6 +956,27 @@ export class Minimap extends UIElement {
     if (this.isToggleHit(x, y)) {
       this.toggleExpanded();
       return true;
+    }
+    // 扩展态标记命中：军团旗（14px）> 城池节点（10px）> 场景锚点（8px），回调交宿主
+    if (this.expanded && Array.isArray(this._worldMarkerHits) && this._worldMarkerHits.length > 0) {
+      const hitOrder = [
+        { kind: 'army', radius: 14 },
+        { kind: 'node', radius: 10 },
+        { kind: 'anchor', radius: 8 }
+      ];
+      for (const order of hitOrder) {
+        let best = null;
+        let bestDist = Infinity;
+        for (const marker of this._worldMarkerHits) {
+          if (marker.kind !== order.kind) continue;
+          const dist = Math.hypot(marker.x - x, marker.y - y);
+          if (dist <= order.radius && dist < bestDist) { best = marker; bestDist = dist; }
+        }
+        if (best) {
+          this.onWorldMarkerClick?.({ kind: best.kind, id: best.id, x: best.x, y: best.y });
+          return true;
+        }
+      }
     }
     // 框内其余区域：吞掉点击（避免穿透到世界移动），不响应
     return true;

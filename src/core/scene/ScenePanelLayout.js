@@ -612,6 +612,11 @@ export class ScenePanelLayout {
       visible: true,
       // 右上角「M」按钮：打开大地图
       onOpenWorldMap: () => scene.worldMapPanel?.open(),
+      // 中地图（扩展态）标记点击：打开大地图并选中军团旗/城池节点/场景锚点
+      // （与大地图同源数据的另一个操作入口，2026-12-05 用户裁定）
+      onWorldMarkerClick: marker => {
+        scene.worldMapPanel?.selectMarkerById?.(marker?.kind, marker?.id);
+      },
       // 小地图点击定位：相机移动到对应世界位置（视野框随动）；玩家移动后由 SceneHudUpdater 释放并平滑回到跟随
       onSeekWorldPosition: position => {
         const camera = scene.camera;
