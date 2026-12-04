@@ -91,6 +91,13 @@ export class SceneCorpseRuntime {
     }
     this._initializeHarvestYield(entity, definition, state);
     this._applyState(entity, state);
+    // 尸体自动消失（2026-12-05 用户裁定）：定义声明 corpse.decaySeconds 即死亡转尸体时
+    // 启动衰减（10 秒后 tombstone 下架）。走 startDecay 既有门控——可采集尸体（狼尸等）
+    // 未采完时被 corpseNotDepleted 挡住，保持采集语义；无资源节点的尸体（县兵）直接衰减。
+    // 掉落物（lootTable）是独立实体，尸体下架不影响。
+    if (Number(definition.decaySeconds) > 0) {
+      this.startDecay(entity, { durationSeconds: Number(definition.decaySeconds) });
+    }
     return true;
   }
 

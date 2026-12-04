@@ -446,6 +446,12 @@ export class EntityFactory {
     entity.corpseDefinition = {
       ...corpseDefinition,
       name: corpseDefinition.name || `${enemyData.name || '怪物'}尸体`,
+      // 尸体自动消失（2026-12-05 用户裁定）：corpse.decaySeconds > 0 时死亡转尸体即启动
+      // 衰减（SceneCorpseRuntime.retain → startDecay；可采集尸体未采完被资源门控挡住，
+      // 保持采集语义）。掉落物（lootTable）是独立实体，不受尸体下架影响。
+      ...(Number(corpseDefinition.decaySeconds) > 0
+        ? { decaySeconds: Number(corpseDefinition.decaySeconds) }
+        : {}),
       ...(corpseDefinition.resourceNode
         ? { resourceNode: JSON.parse(JSON.stringify(corpseDefinition.resourceNode)) }
         : {})
