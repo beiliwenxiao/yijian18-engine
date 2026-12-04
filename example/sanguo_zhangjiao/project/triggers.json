@@ -3264,14 +3264,14 @@
                 "params": {
                   "definitionId": "story.s02.recruit.yellow"
                 },
-                "stepId": "recruit-yellow-fact"
+                "stepId": "recruit-yellow-fact-spawn"
               },
               {
                 "action": "state.transaction",
                 "params": {
                   "definitionId": "story.s02.recruit.done"
                 },
-                "stepId": "recruit-done-fact"
+                "stepId": "recruit-done-fact-spawn"
               },
               {
                 "action": "scenario.command",
@@ -3287,14 +3287,14 @@
                   "operation": "s02.uprising",
                   "scenarioId": "scenario.command.s02.uprising"
                 },
-                "stepId": "uprising-seed-structures"
+                "stepId": "uprising-seed-structures-spawn"
               },
               {
                 "action": "state.transaction",
                 "params": {
                   "definitionId": "story.s02.uprising"
                 },
-                "stepId": "uprising-fact"
+                "stepId": "uprising-fact-spawn"
               },
               {
                 "action": "spawnPlacements",
@@ -3413,14 +3413,14 @@
                 "params": {
                   "definitionId": "story.s02.recruit.guard"
                 },
-                "stepId": "recruit-guard-fact"
+                "stepId": "recruit-guard-fact-spawn"
               },
               {
                 "action": "state.transaction",
                 "params": {
                   "definitionId": "story.s02.recruit.done"
                 },
-                "stepId": "recruit-done-fact"
+                "stepId": "recruit-done-fact-spawn"
               },
               {
                 "action": "scenario.command",
@@ -3436,14 +3436,14 @@
                   "operation": "s02.uprising",
                   "scenarioId": "scenario.command.s02.uprising"
                 },
-                "stepId": "uprising-seed-structures"
+                "stepId": "uprising-seed-structures-spawn"
               },
               {
                 "action": "state.transaction",
                 "params": {
                   "definitionId": "story.s02.uprising"
                 },
-                "stepId": "uprising-fact"
+                "stepId": "uprising-fact-spawn"
               },
               {
                 "action": "spawnPlacements",
