@@ -35,7 +35,6 @@ export class SceneTriggerBindingSystem {
     getLogicalTime = () => 0,
     logger = null,
     onPromptChange = null,
-    onInteractChoices = null,
     canInteract = null,
     isCombatActive = null
   } = {}) {
@@ -50,7 +49,6 @@ export class SceneTriggerBindingSystem {
     this.getLogicalTime = typeof getLogicalTime === 'function' ? getLogicalTime : () => 0;
     this.logger = typeof logger === 'function' ? logger : null;
     this.onPromptChange = typeof onPromptChange === 'function' ? onPromptChange : null;
-    this.onInteractChoices = typeof onInteractChoices === 'function' ? onInteractChoices : null;
     // 交互准入守卫（如对话激活时禁止交互绑定消费输入），返回 false 时 handleInteract 不命中
     this.canInteract = typeof canInteract === 'function' ? canInteract : null;
     // 战斗守卫：战斗中传送点不显示、不触发（含 enter/approach/interact 全部路径）
@@ -247,23 +245,6 @@ export class SceneTriggerBindingSystem {
     return this._projectInteractCandidates(this._collectInteractCandidates(event));
   }
 
-  /** 按稳定 binding ID 重新校验空间和条件后执行，业务拒绝也保持本次交互已处理。 */
-  executeInteractBinding(bindingId, event = null) {
-    const id = String(bindingId || '').trim();
-    const candidate = this._collectInteractCandidates(event)
-      .find(item => item.binding.id === id);
-    if (!candidate) {
-      return Object.freeze({ handled: false, accepted: false, bindingId: id, triggerId: '' });
-    }
-    const accepted = this._fire(candidate.binding, 'interact', candidate.spatial) === true;
-    return Object.freeze({
-      handled: true,
-      accepted,
-      bindingId: candidate.binding.id,
-      triggerId: candidate.binding.triggerId
-    });
-  }
-
   /** 处理统一交互事件；存在有效候选时返回 true 并消费输入，不代表后续业务动作已提交成功。 */
   handleInteract(event) {
     if (this._disposed || !this.triggerSystem) return false;
@@ -287,17 +268,9 @@ export class SceneTriggerBindingSystem {
       }
       return false;
     }
-    if (candidates.length > 1 && this.onInteractChoices) {
-      try {
-        const handled = this.onInteractChoices(this._projectInteractCandidates(candidates), event) === true;
-        if (handled) return true;
-      } catch (error) {
-        this.logger?.('interactionChoiceError', null, error);
-        console.error('SceneTriggerBindingSystem: 打开交互选择失败', error);
-        return true;
-      }
-    }
-
+    // E 键只有一个意思（2026-12-05 用户裁定：不要再弹选择）：多候选时直接执行
+    // 排序最优者（interactionPriority > activePrompt > distance，见
+    // _collectInteractCandidates）；不再打开 onInteractChoices 选择菜单。
     this._fire(candidates[0].binding, 'interact', candidates[0].spatial);
     return true;
   }

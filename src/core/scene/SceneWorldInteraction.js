@@ -194,6 +194,20 @@ export class SceneWorldInteraction {
     return this.tryCanonicalInteract(request);
   }
 
+  /**
+   * 交互绑定是否应让位给脚下近距掉落物（2026-12-05 用户裁定：掉落堆贴身时按 E 捡拾）。
+   * 拾取焦点候选 <40px（贴身，比任何绑定 radius 都近）时返回 true——
+   * SceneInputFlow 的 scene-trigger-interact handler 据此让位给拾取路径。
+   */
+  shouldYieldToNearPickup() {
+    const scene = this.scene;
+    const player = scene.playerEntity;
+    const pickupSystem = scene.pickupSystem;
+    if (!player || !pickupSystem?.getFocusCandidate) return false;
+    const focus = pickupSystem.getFocusCandidate(player, scene.pickupItems, scene.equipmentItems);
+    return focus != null && focus.distance < 40;
+  }
+
   /** 兼容旧调用；左键不再以命中半径分叉，改为与 E 使用同一候选集合。 */
   tryClickPickup(worldX, worldY, request = {}) {
     return this.tryCanonicalInteract({ ...request, world: { x: worldX, y: worldY } });

@@ -111,9 +111,15 @@ export class SceneInputFlow {
       id: 'scene-gathering-cancel',
       handle: event => this.worldInteraction?.handleGatheringCancel?.(event) === true
     }));
-    // 地面物品拾取先于空间交互绑定（2026-12-05 用户裁定修复：掉落堆在施粥桌/
-    // 招众旗等绑定圈内时 E 被绑定吞掉，物品永远捡不了）。无焦点候选时
-    // tryCanonicalInteract 返回 false，绑定照常消费——零语义回归。
+    // 空间交互绑定优先于地面物品拾取（E 提示横幅与绑定同源，按提示按 E 必须触发绑定）；
+    // 拾取回归路径：掉落堆在脚下（焦点候选 <40px，比任何绑定 radius 都贴身）时绑定让位，
+    // 由下一 handler（scene-input-pickup）捡起——两全：施粥桌旁按 E 施粥、站在掉落堆上按 E 捡拾。
+    this._disposers.push(register(InputHandler.PICKUP, {
+      id: 'scene-trigger-interact',
+      handle: event => (this.worldInteraction?.shouldYieldToNearPickup?.() === true
+        ? false
+        : this.triggerBindings?.handleInteract?.(event) === true)
+    }));
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-input-pickup',
       handle: event => this._invokeHandled(
@@ -121,10 +127,6 @@ export class SceneInputFlow {
         ['handlePickupInput', 'handlePickupEvent', 'handlePickupClick', 'pickup'],
         event
       )
-    }));
-    this._disposers.push(register(InputHandler.PICKUP, {
-      id: 'scene-trigger-interact',
-      handle: event => this.triggerBindings?.handleInteract?.(event) === true
     }));
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-npc-interact',
