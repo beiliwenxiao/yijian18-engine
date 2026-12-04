@@ -1218,6 +1218,13 @@ export class S02ArmyRescueCoordinator {
       const spawnCampBatch = () => Promise.resolve(
         scene.context?.services?.placements?.spawn?.({ group: 'S02-camp-buildings' })
       ).catch(() => {});
+      // 施粥长桌退场（2026-12-05 用户裁定：扎营时桌子变成旗杆——原位立招兵旗
+      // S02-recruit-banner（spawnWhen s02CampLaid），招募交互直接走招兵旗触发器；
+      // 施粥交互绑定已随「E 键只一个意思」裁定删除，桌不再有用途）。幂等：tombstone
+      // 失败仅告警（读档重入 placementNotFound 安全）。
+      Promise.resolve(
+        scene.context?.services?.placements?.tombstonePlacement?.('S02-porridge-table', { reason: 's02CampLaid' })
+      ).catch(() => {});
       Promise.resolve(this._submitFact('story.s02.camp.laid'))
         .then(spawnCampBatch)
         .catch(() => {});

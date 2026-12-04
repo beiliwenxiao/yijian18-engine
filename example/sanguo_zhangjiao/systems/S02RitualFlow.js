@@ -52,7 +52,10 @@ const FIRST_BOWL_NARRATION = '张角从信众手里接过黄纸符箓，撕下�
 /** 发放长桌（粥+剑同桌）锚点：跟随放置点实际坐标，缺省回退常量位（桌后移动发放区）。 */
 const RELIEF_TABLE_PLACEMENT = 'S02-porridge-table';
 const RELIEF_TABLE_FALLBACK = { x: 655, y: 530 };
-const RELIEF_TABLE_RADIUS = 76;
+// 发放区半径：与交互绑定 radius（S02-binding-ritual-site）一致——覆盖锅/棚/桌视觉区
+// （2026-12-05 用户裁定「按 E 没反应」：玩家站锅旁视觉施粥区但超出旧 76 半径，
+//  绑定横幅不显示、step 判 notNearRitualSite，表现为按 E 无反应）。
+const RELIEF_TABLE_RADIUS = 120;
 const ACTION_CHANNEL_SECONDS = 1;
 /** 可感化村民放置点前缀（村民池=场景 relief villagers，被感化者写墓碑退场）。 */
 const VILLAGER_PLACEMENT_PREFIX = 'S02-relief-villager-';

@@ -3196,6 +3196,21 @@
           {
             "do": [
               {
+                "action": "showTip",
+                "params": {
+                  "text": "已经招募到足够的人手。"
+                },
+                "stepId": "recruit-done-tip"
+              }
+            ],
+            "when": {
+              "name": "story.s02RecruitDone",
+              "op": "var"
+            }
+          },
+          {
+            "do": [
+              {
                 "action": "state.transaction",
                 "params": {
                   "definitionId": "story.s02.recruit.yellow"
@@ -3342,6 +3357,21 @@
     "do": [
       {
         "branch": [
+          {
+            "do": [
+              {
+                "action": "showTip",
+                "params": {
+                  "text": "已经招募到足够的人手。"
+                },
+                "stepId": "recruit-done-tip"
+              }
+            ],
+            "when": {
+              "name": "story.s02RecruitDone",
+              "op": "var"
+            }
+          },
           {
             "do": [
               {

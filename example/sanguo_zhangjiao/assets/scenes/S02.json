@@ -2111,6 +2111,26 @@
         },
         {
           "group": "S02-relief-site",
+          "id": "S02-recruit-banner",
+          "kind": "item",
+          "name": "招兵旗",
+          "ref": "story.s02.recruit_banner",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "tags": [
+            "story",
+            "s02",
+            "recruit"
+          ],
+          "type": "ref",
+          "x": 655,
+          "y": 530
+        },
+        {
+          "group": "S02-relief-site",
           "id": "S02-ritual-cook",
           "kind": "enemy",
           "name": "掌勺信众",
@@ -2468,12 +2488,6 @@
         },
         {
           "activeWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02RitualLearned"
-          },
-          "event": "interact",
-          "activeWhen": {
             "all": [
               {
                 "blackboardKey": "storyState",
@@ -2489,14 +2503,67 @@
               }
             ]
           },
+          "event": "interact",
           "id": "S02-binding-ritual-site",
           "name": "发放长桌：施粥发剑（一份一份发放）",
-          "pointerRadius": 76,
+          "pointerRadius": 120,
           "prompt": "{interact}施粥发剑",
-          "radius": 76,
+          "radius": 120,
           "target": "S02-porridge-table",
           "targetMode": "id",
           "triggerId": "trg_s02_ritual_serve",
+          "type": "trigger"
+        },
+        {
+          "activeWhen": {
+            "all": [
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02CampLaid"
+              },
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02AllegianceJoined"
+              }
+            ]
+          },
+          "event": "interact",
+          "id": "S02-binding-banner-recruit-joined",
+          "name": "招兵旗：招募信众（加入线）",
+          "pointerRadius": 96,
+          "prompt": "{interact}招募信众",
+          "radius": 96,
+          "target": "S02-recruit-banner",
+          "targetMode": "id",
+          "triggerId": "trg_s02_recruit_yellow",
+          "type": "trigger"
+        },
+        {
+          "activeWhen": {
+            "all": [
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02CampLaid"
+              },
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02AllegianceIndependent"
+              }
+            ]
+          },
+          "event": "interact",
+          "id": "S02-binding-banner-recruit-independent",
+          "name": "招兵旗：招募兵员（不加入线）",
+          "pointerRadius": 96,
+          "prompt": "{interact}招募兵员",
+          "radius": 96,
+          "target": "S02-recruit-banner",
+          "targetMode": "id",
+          "triggerId": "trg_s02_recruit_guard",
           "type": "trigger"
         },
         {

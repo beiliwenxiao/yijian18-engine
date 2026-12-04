@@ -897,6 +897,23 @@
       "worldProp": true
     },
     {
+      "id": "story.s02.recruit_banner",
+      "name": "招兵旗",
+      "type": "story",
+      "imageId": "s09.flag.warrior",
+      "height": 100,
+      "maxStack": 1,
+      "showName": false,
+      "sprite": {
+        "height": 100,
+        "isStatic": true,
+        "width": 80
+      },
+      "subType": "worldProp",
+      "width": 80,
+      "worldProp": true
+    },
+    {
       "id": "salvage.torn_cloth",
       "name": "破损帐布",
       "type": "material",
