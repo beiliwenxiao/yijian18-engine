@@ -259,7 +259,10 @@ export class ArmyCommandSystem {
       unitClass: resolveUnitClass(entity, unitClass)
     });
     if (entity.getComponent && !entity.getComponent('commandState')) {
-      entity.addComponent(new CommandStateComponent({ stance: 'assault' }));
+      // 缺省 hold 驻守（2026-12-05 用户裁定「信众应该呆在原地」——组件缺省不再用
+      // assault：assault 全图索敌会让无指令单位自作主张移动；防守化裁定见
+      // §13⑤/§17「军队缺省驻守化」）。名册档位随后由 syncRoster 即入即对齐接管。
+      entity.addComponent(new CommandStateComponent({ stance: 'hold' }));
     }
     return true;
   }
@@ -791,15 +794,25 @@ export class ArmyCommandSystem {
     return { ok: true, applied };
   }
 
-  /** 战斗结束：空闲单位回归跟随武将（随行小队按小队档位归队），预设待下次开战再应用。 */
+  /** 战斗结束：空闲单位按当前档位回归——**防守（hold）成员保留驻守点**（无驻点就地落定，
+   *  2026-12-05 用户裁定「信众应该呆在原地」：不再无差别 post=null，防止战后军团成员
+   *  被姿态机拉向武将附近）；跟随（escort）成员清驻点（跟随锚点=武将位置）。 */
   resetSquadsToEscort() {
     for (const unit of this.units.values()) {
       if (this._isUnitBusyForPreset(unit)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
-      command.stance = this._combatStanceFor(unit);
+      const stance = this._combatStanceFor(unit);
+      command.stance = stance;
       command.goal = null;
-      command.post = null;
+      if (stance === 'escort') {
+        command.post = null;
+      } else if (stance === 'hold' && !command.post) {
+        const transform = unit.entity.getComponent?.('transform');
+        command.post = transform ? { x: transform.position.x, y: transform.position.y } : null;
+      } else if (stance !== 'hold') {
+        command.post = null;
+      }
     }
     this.presetsActive = false;
   }

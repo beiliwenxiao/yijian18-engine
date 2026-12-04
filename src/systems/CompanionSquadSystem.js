@@ -610,9 +610,10 @@ export class CompanionSquadSystem {
     }
     this.stanceChosen = snapshot.stanceChosen === true;
     const restoredStance = STANCE_KEYS.has(snapshot.stance) ? snapshot.stance : 'hold';
-    // 旧档迁移：2026-11-29 裁定前默认档=跟随（escort），并非玩家选择——未带显式切档标记的
-    // escort 按现行默认防守（原地驻守）恢复，否则读旧档后入编信众会跟着武将四处走动。
-    this.stance = restoredStance === 'escort' && !this.stanceChosen ? 'hold' : restoredStance;
+    // 读档一律降「跟随」为防守（2026-12-05 用户裁定「信众不应该自动走向张角」终裁）：
+    // 跟随档会整队离开岗位，旧档里的 escort 多为指挥条误触残留（1 键时代无提示）；
+    // 玩家要跟随就在会话内显式重选——档位不跨存档持久化 escort。
+    this.stance = restoredStance === 'escort' ? 'hold' : restoredStance;
     this.morale = this._clampMorale(snapshot.morale);
     this.moraleLedger = {
       lastRestDay: null,

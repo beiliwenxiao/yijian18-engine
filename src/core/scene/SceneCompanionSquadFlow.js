@@ -26,10 +26,6 @@
  * - 入档：storyState.companionSquad（变更即写，单一事实源）
  */
 import { FramePhase } from './GameSceneRuntime.js';
-import { COMPANION_STANCES } from '../../systems/CompanionSquadSystem.js';
-
-/** PC 五档快捷键（1-5 → COMPANION_STANCES 顺序）。 */
-const STANCE_HOTKEYS = ['1', '2', '3', '4', '5'];
 
 export class SceneCompanionSquadFlow {
   /**
@@ -45,12 +41,9 @@ export class SceneCompanionSquadFlow {
     this._attached = false;
     this._prevDowned = false;
     this._appliedStance = system?.getStance?.() || 'hold';
-    this._prevHotkeys = STANCE_HOTKEYS.map(() => false);
     this._dirty = true;
     this._restored = false;
-    /** 亲卫队按钮手动收起标记：true 时自动显示不再抢回，直到再次打开 */
-    this._hudUserHidden = false;
-    /** 亲卫队按钮手动打开标记：无队员时也保持面板打开（空态名册），直到再次关闭 */
+    /** 亲卫队按钮手动打开标记：面板可见性只由手动开关决定（不自动弹出） */
     this._hudUserShown = false;
     /** 上一帧面板可见性：可见→不可见翻转时取消亲卫选中（选框随面板关闭清除） */
     this._prevHudVisible = false;
@@ -97,19 +90,17 @@ export class SceneCompanionSquadFlow {
     this._layoutPanel();
   }
 
-  /** 亲卫队按钮/热键开关：手动收起后自动显示不再抢回；手动打开后无队员也保持打开。 */
+  /** 亲卫队按钮/热键开关：面板可见性只由手动开关决定（不自动弹出）。 */
   toggleHud() {
     if (!this.hud) return false;
     this.hud.visible = this.hud.visible !== true;
     this._hudUserShown = this.hud.visible === true;
-    this._hudUserHidden = this.hud.visible === false;
     return this.hud.visible;
   }
 
-  /** 面板内关闭按钮（✕）回调：与亲卫队按钮手动收起同语义（自动显示不抢回）。 */
+  /** 面板内关闭按钮（✕）回调：与亲卫队按钮手动收起同语义。 */
   notifyPanelClosed() {
     this._hudUserShown = false;
-    this._hudUserHidden = true;
     if (this.hud) this.hud.visible = false;
   }
 
@@ -133,24 +124,20 @@ export class SceneCompanionSquadFlow {
   update(deltaTime = 0) {
     if (!this.system) return;
     this.syncRoster();
-    this._handleHotkeys();
     this._handlePlayerDowned();
     this._handleOutsideClickClear();
     const tick = this.system.tick(deltaTime);
     if (tick.chargeConverted || tick.reinforced.length > 0) this._dirty = true;
     this._forwardStance();
     this._handleHudScroll();
-    // 合并面板可见性（与背包解绑）：有亲卫时自动显示；亲卫队按钮手动打开（无队员可看空态）
-    // 与手动收起（亲卫队按钮/面板 ✕）优先。背包开关不再联动本面板。
-    // 对话播放中不自动弹出（开场信众入列即弹会挡对话，2026-11-29 用户裁定；
-    // 用户手动打开仍尊重）。debug 模式不强制开启本面板（debug 只负责隐藏按钮全显）。
+    // 面板可见性只由用户手动开关决定（2026-12-05 用户裁定：亲卫栏不要自动打开）——
+    // 亲卫队按钮（F）/面板 ✕ 手动开合，不再随有亲卫自动弹出；档位切换只剩
+    // 指挥条/军团面板点选（数字热键 1-5 已随「E 键只一个意思」语境移除——
+    // 误触静默切档曾把全军拉向武将）。
+    // debug 模式不强制开启本面板（debug 只负责隐藏按钮全显）。
     if (this.hud) {
-      // 有军团（总兵力 > 0：含场上与后备）即算存在
-      const squadExists = (this.system.getTroops?.() ?? this.system.getMemberCount()) > 0;
-      const dialogueActive = this.scene.dialogueSystem?.isDialogueActive?.() === true;
-      this.hud.visible = this._hudUserShown === true
-        || (this._hudUserHidden !== true && squadExists && dialogueActive !== true);
-      // 面板可见→不可见翻转（✕/亲卫队按钮收起/对话强制隐藏）→ 取消亲卫选中（选框随关闭清除）
+      this.hud.visible = this._hudUserShown === true;
+      // 面板可见→不可见翻转（✕/亲卫队按钮收起）→ 取消亲卫选中（选框随关闭清除）
       if (this.hud.visible !== true && this._prevHudVisible === true) {
         this.hud.clearSelection?.();
       }
@@ -266,20 +253,8 @@ export class SceneCompanionSquadFlow {
     return this.scene.battleSystem?.definition?.battleId || 'field';
   }
 
-  /** 数字键 1-5 → 五档（按下沿，避免按住连续切档）。 */
-  _handleHotkeys() {
-    const input = this.scene.inputManager;
-    if (!input?.isKeyPressed) return;
-    for (let index = 0; index < STANCE_HOTKEYS.length; index += 1) {
-      const pressed = input.isKeyPressed(STANCE_HOTKEYS[index]) === true;
-      if (pressed && !this._prevHotkeys[index]) {
-        const stanceKey = COMPANION_STANCES[index]?.key;
-        const result = stanceKey ? this.system.setStance(stanceKey) : { ok: false };
-        if (result.ok) this._dirty = true;
-      }
-      this._prevHotkeys[index] = pressed;
-    }
-  }
+  /** 数字键 1-5 热键已移除（2026-12-05 用户裁定：亲卫指挥条不与数字键关联）——
+   *  档位切换只剩指挥条/军团面板点选。 */
 
   _handlePlayerDowned() {
     const downed = this.scene.isPlayerDowned?.() === true;
