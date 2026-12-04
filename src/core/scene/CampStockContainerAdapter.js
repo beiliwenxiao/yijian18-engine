@@ -22,7 +22,7 @@
  * 放开会让资源凭空增减，因此显式拒绝其它资源。
  */
 
-const RESOURCE_LABELS = Object.freeze({ food: '粮草', wood: '木料', iron: '铁料' });
+const RESOURCE_LABELS = Object.freeze({ food: '军粮', wood: '木料', iron: '铁料' });
 const FOOD_ITEM_ID = 'resource.food';
 
 function toNumber(value, fallback = 0) {
@@ -101,9 +101,9 @@ export class CampStockContainerAdapter {
     const cargoItems = this.exportItems();
     return {
       campId: this.campId,
-      title: `军营 ${this.campId} · 粮草`,
+      title: `军营 ${this.campId} · 军粮`,
       storageLabel: '军营',
-      inventoryLabel: '军团粮草',
+      inventoryLabel: '军团军粮',
       direction: direction === 'toInventory' ? 'toInventory' : 'toCargo',
       inventory: {
         items: armyFood > 0

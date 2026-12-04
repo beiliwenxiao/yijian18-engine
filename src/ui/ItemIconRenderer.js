@@ -110,6 +110,9 @@ export class ItemIconRenderer {
       case id === 'cloth_belt': return c => ItemIconRenderer.drawClothBelt(c);
       case id === 'straw_sandals': return c => ItemIconRenderer.drawStrawSandals(c);
       case id === 'coin_sword': return c => ItemIconRenderer.drawCoinSword(c);
+      // 货币（currency.copper）：单枚方孔铜钱（2026-12-05 用户裁定：铜钱不是剑；
+      // 定义不再挂铁剑占位图，物品栏遗留条目也走本画法）
+      case id === 'currency.copper': return c => ItemIconRenderer.drawSingleCoin(c);
       case id.includes('health_potion') || (item.type === 'consumable' && effectType === 'heal'):
         return c => ItemIconRenderer.drawPotion(c, '#ff3333', '#ff6666', '#cc0000');
       case id.includes('mana_potion') || (item.type === 'consumable' && effectType === 'restore_mana'):
@@ -753,31 +756,37 @@ export class ItemIconRenderer {
     ctx.stroke();
   }
 
+  /** 单枚方孔铜钱（外圈+方孔+高光）；货币图标与铜钱剑共用同一画法。 */
+  static drawSingleCoin(ctx) {
+    ItemIconRenderer._drawCoinShape(ctx, 0, 0, 9);
+  }
+
+  static _drawCoinShape(ctx, cx, cy, r) {
+    // 铜钱外圈
+    ctx.fillStyle = '#c8a030';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8a7020';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+    // 方孔
+    const h = r * 0.4;
+    ctx.fillStyle = '#3a2a10';
+    ctx.fillRect(cx - h, cy - h, h * 2, h * 2);
+    // 铜钱高光
+    ctx.strokeStyle = '#e0c050';
+    ctx.lineWidth = 0.3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.75, -0.8, 0.3);
+    ctx.stroke();
+  }
+
   /**
    * 绘制铜钱剑图标（多个铜钱组合成剑形）
    */
   static drawCoinSword(ctx) {
-    // 单个铜钱绘制函数（圆形+方孔）
-    const drawCoin = (cx, cy, r) => {
-      // 铜钱外圈
-      ctx.fillStyle = '#c8a030';
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#8a7020';
-      ctx.lineWidth = 0.5;
-      ctx.stroke();
-      // 方孔
-      const h = r * 0.4;
-      ctx.fillStyle = '#3a2a10';
-      ctx.fillRect(cx - h, cy - h, h * 2, h * 2);
-      // 铜钱高光
-      ctx.strokeStyle = '#e0c050';
-      ctx.lineWidth = 0.3;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.75, -0.8, 0.3);
-      ctx.stroke();
-    };
+    const drawCoin = (cx, cy, r) => ItemIconRenderer._drawCoinShape(ctx, cx, cy, r);
 
     // 剑尖 - 1枚铜钱
     drawCoin(0, -14, 3);

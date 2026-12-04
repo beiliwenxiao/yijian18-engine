@@ -14,7 +14,7 @@
  * SceneStatusBadgesView - 小地图侧资源读数与军团徽章（框架级只读 HUD 视图）
  *
  * 两个独立元素，矩形由 ScenePanelLayout._screenHudRects 提供（UI 编辑器可覆盖）：
- * - 资源读数行（小地图左侧）：`粮草: N   饷钱: N`——数据经 getSupplies 提供器
+ * - 资源读数行（小地图左侧）：`军粮: N   军饷: N`——数据经 getSupplies 提供器
  *   （典型实现 = 玩家 inventory.getItemCount）；
  * - 军团徽章（小地图下方）：`{label} · {unit} ×N`——数据经 getArmyBadge 提供器
  *   （典型实现 = 按 armyId 统计存活编制成员），count<=0 整块隐藏。
@@ -91,11 +91,11 @@ export class SceneStatusBadgesView {
       c.textAlign = 'left';
       const half = ox + w * 0.52;
       c.fillStyle = BADGE_STYLE.label;
-      c.fillText('粮草', ox + 10, baselineY);
+      c.fillText('军粮', ox + 10, baselineY);
       c.fillStyle = BADGE_STYLE.value;
       c.fillText(`${food}`, ox + 10 + fontSize * 2.4, baselineY);
       c.fillStyle = BADGE_STYLE.label;
-      c.fillText('饷银', half, baselineY);
+      c.fillText('军饷', half, baselineY);
       c.fillStyle = BADGE_STYLE.value;
       c.fillText(`${copper}`, half + fontSize * 2.4, baselineY);
     });

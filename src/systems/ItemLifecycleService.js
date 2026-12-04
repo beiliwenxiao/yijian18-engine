@@ -294,6 +294,60 @@ export class ItemLifecycleService {
       ...mutableStateOf(projection?.mutable),
       ...(instanceId ? { instanceId } : {})
     };
+    // 货币直入个人钱包（2026-12-05 用户裁定：拾取后直接进入背包金钱数值）：
+    // currency 类型不占物品栏——stats.gold += 数量，投影扣量/移除复用现有
+    // finalize 链（item.picked 事件照发，表现层零改动）。
+    if (definition.type === 'currency') {
+      const total = Math.max(1, quantityOf(projection?.quantity ?? worldItem.quantity) || requested);
+      return {
+        ok: true, transactionIds,
+        commit: () => {
+          const stats = actor.getComponent?.('stats');
+          if (!stats) return { ok: false, code: 'walletMissing' };
+          stats.gold = Math.max(0, Math.floor(Number(stats.gold) || 0)) + total;
+          if (projection) {
+            projection.quantity = Math.max(0, quantityOf(projection.quantity) - total);
+            projection.pickupState = projection.quantity <= 0 ? 'picked' : 'available';
+          }
+          worldItem.quantity = Math.max(0, quantityOf(worldItem.quantity || total) - total);
+          worldItem.picked = (projection ? projection.quantity : worldItem.quantity) <= 0;
+          const picked = [{
+            definitionId,
+            item: clone({ ...definition, definitionId, quantity: total }),
+            quantity: total
+          }];
+          return {
+            ok: true,
+            value: { action: 'pickup', groundId: command.payload.groundId,
+              accepted: total, remainder: 0, picked, wallet: 'gold' },
+            applicationEvents: this._createPickupEvents({
+              worldItem,
+              picked,
+              complete: worldItem.picked,
+              groundId: command.payload.groundId
+            }),
+            finalize: () => this._finalizePickup({
+              worldItem,
+              actor,
+              picked,
+              complete: worldItem.picked,
+              operationId: command.operationId,
+              groundId: command.payload.groundId
+            })
+          };
+        },
+        rollback: () => {
+          const stats = actor.getComponent?.('stats');
+          if (stats) stats.gold = Math.max(0, Math.floor(Number(stats.gold) || 0) - total);
+          if (projection && beforeWorld.projection) {
+            projection.quantity = beforeWorld.projection.runtimeState?.quantity || 1;
+            projection.pickupState = beforeWorld.projection.pickupState || 'available';
+          }
+          worldItem.quantity = beforeWorld.quantity;
+          worldItem.picked = beforeWorld.picked;
+        }
+      };
+    }
     const preview = this.inventoryTransactions.previewAdd(inventory, runtimeItem, requested);
     if (preview.accepted <= 0) return { ok: false, code: preview.reason || 'inventoryFull' };
     return {

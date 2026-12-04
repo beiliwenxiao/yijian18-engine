@@ -390,7 +390,7 @@ export class InventoryPanel extends UIElement {
     ctx.font = `bold ${part?.fontSize || 13}px Arial`;
     ctx.textAlign = part?.align || 'left';
     const textX = part?.align === 'right' ? x + width : x;
-    ctx.fillText(`💰 ${gold} 金币`, textX, y);
+    ctx.fillText(`💰 ${gold} 铜钱`, textX, y);
     ctx.textAlign = 'left';
   }
 

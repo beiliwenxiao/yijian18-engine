@@ -111,14 +111,9 @@ export class SceneInputFlow {
       id: 'scene-gathering-cancel',
       handle: event => this.worldInteraction?.handleGatheringCancel?.(event) === true
     }));
-    this._disposers.push(register(InputHandler.PICKUP, {
-      id: 'scene-trigger-interact',
-      handle: event => this.triggerBindings?.handleInteract?.(event) === true
-    }));
-    this._disposers.push(register(InputHandler.PICKUP, {
-      id: 'scene-npc-interact',
-      handle: event => (this.getNpcInteraction?.() || this.npcInteraction)?.handleInput?.(event) === true
-    }));
+    // 地面物品拾取先于空间交互绑定（2026-12-05 用户裁定修复：掉落堆在施粥桌/
+    // 招众旗等绑定圈内时 E 被绑定吞掉，物品永远捡不了）。无焦点候选时
+    // tryCanonicalInteract 返回 false，绑定照常消费——零语义回归。
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-input-pickup',
       handle: event => this._invokeHandled(
@@ -126,6 +121,14 @@ export class SceneInputFlow {
         ['handlePickupInput', 'handlePickupEvent', 'handlePickupClick', 'pickup'],
         event
       )
+    }));
+    this._disposers.push(register(InputHandler.PICKUP, {
+      id: 'scene-trigger-interact',
+      handle: event => this.triggerBindings?.handleInteract?.(event) === true
+    }));
+    this._disposers.push(register(InputHandler.PICKUP, {
+      id: 'scene-npc-interact',
+      handle: event => (this.getNpcInteraction?.() || this.npcInteraction)?.handleInput?.(event) === true
     }));
     this._disposers.push(register(InputHandler.SKILL, {
       id: 'scene-input-locomotion',

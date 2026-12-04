@@ -35,10 +35,42 @@ export class ItemSpriteRenderer {
       case 'wooden_sword': this.drawWoodenSword(ctx, x, y); return true;
       case 'wooden_bow': this.drawWoodenBow(ctx, x, y); return true;
       case 'wooden_arrow': this.drawWoodenArrow(ctx, x, y); return true;
+      case 'currency.copper': this.drawCopperCoin(ctx, x, y); return true;
       case 'health_potion':
       case 'mana_potion': this.drawPotion(ctx, x, y, itemId); return true;
       default: return false;
     }
+  }
+
+  /**
+   * 铜钱（地面掉落，2026-12-05 用户裁定：铜钱不该显示为剑）：2~3 枚散落的
+   * 方孔铜钱（圆形铜身 + 方孔 + 高光），与 ItemIconRenderer.drawCoinSword 的
+   * 单枚铜钱画法同风格。
+   */
+  static drawCopperCoin(ctx, x, y) {
+    const drawCoin = (cx, cy, r) => {
+      ctx.fillStyle = '#c8a030';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#8a7020';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      const hole = r * 0.36;
+      ctx.fillStyle = '#3a2a10';
+      ctx.fillRect(cx - hole, cy - hole, hole * 2, hole * 2);
+      ctx.strokeStyle = '#e0c050';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.72, -0.9, 0.4);
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.translate(x, y - 5);
+    drawCoin(-4, 1, 5.5);
+    drawCoin(5, -2, 4.5);
+    drawCoin(1, 5, 3.5);
+    ctx.restore();
   }
 
   /** 剩饭（中国碗，口大底小，带裂缝与米粒） */
