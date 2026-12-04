@@ -566,11 +566,9 @@ export class MovementSystem {
       }
     }
 
-    // 军队直接驾驶接管：操作条开启且选中编组（非武将）时，WASD/左摇杆驱动编组，武将原地站定
-    if (this.armyCommandSystem?.handleDriveInput?.(vx, vy, magnitude) === true) {
-      this._stopEntityMovement(playerEntity);
-      return;
-    }
+    // 军队不再由 WASD/摇杆直接驱动（2026-12-04 用户裁定：键盘与手柄摇杆都不要直接控制
+    // 军队移动，军队移动一律走命令——右键语义化意图/军团面板战略指令/移动选点）。
+    // 直接驾驶机制（handleDriveInput）已整体移除。
 
     const target = this._resolveMoveTarget(playerEntity, {
       type: 'move', source: 'axis', direction: { x: vx, y: vy }, magnitude

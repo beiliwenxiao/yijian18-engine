@@ -121,6 +121,12 @@ export const ARMY_CONSTRUCTION_DEFS = Object.freeze([
   { key: 'caltrops', label: '鹿角', buildTime: 2, footprint: 26 },
   { key: 'pit', label: '挖坑', buildTime: 2.5, footprint: 30 },
   { key: 'fortify', label: '筑城', buildTime: 5, footprint: 44 },
+  // 箭塔（2026-12-04）：守城战核心工事——建成后自动对射程内最近敌军施射。
+  // 作战参数挂在命令定义上（塔与工程物同源），完成回调 registerTower 注册运行态。
+  {
+    key: 'tower', label: '箭塔', buildTime: 8, footprint: 34,
+    attackRange: 260, attackDamage: 6, attackInterval: 1.6
+  },
   { key: 'camp', label: '扎营', buildTime: 4, footprint: 40 }
 ]);
 
@@ -151,8 +157,12 @@ export class ArmyCommandSystem {
    * @param {Object|null} [config.camera] - 相机（worldToScreen 由 HUD 使用）
    */
   constructor({ camera = null, now = null } = {}) {
-    // 挂钟注入：军令姿态机/建造计时统一走 this.now()，可注入以支持测试/暂停
-    this.now = now || (() => Date.now());
+    // 挂钟注入：军令姿态机/建造计时统一走 this.now()，可注入以支持测试/暂停。
+    // 必须与 CombatSystem/EnemySkillDirector/EntityRenderer2D 同基准（performance.now()）——
+    // 姿态机把 now 透传 performAttack 写 combat.lastAttackTime；此前默认 Date.now() 与
+    // 渲染层的 performance.now() 口径混用，军团士兵一经攻击冷却剩余 ≈ Date.now() 量级
+    // （头顶倒计时条显示「1768350311.1s」并常驻，每帧几十次 fillText = 渲染热点）。
+    this.now = now || (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
     this.camera = camera;
     this.combatSystem = null;
     /** @type {Array<Object>} 敌对实体候选（每帧由场景同步） */
@@ -172,6 +182,12 @@ export class ArmyCommandSystem {
     this.constructionJob = null;
     this._constructionSequence = 0;
     this.onConstructionComplete = null; // (commandKey,pos,def) => void，由场景注入生成工程物实体
+    /** 已建成的箭塔运行态（registerTower 注册）：{pos,range,damage,interval,cooldown,sequence}。
+     *  塔是逻辑工程物（无实体，_drawConstructions 自绘造型），射击由 updateTowers 每帧推进。 */
+    this.towers = [];
+    /** 箭塔射击特效回调：({from:{x,y}, to:{x,y}}) => void——场景注入投射箭矢表现 */
+    this.onTowerShoot = null;
+    this._towerSequence = 0;
     /** @type {null|{entity:Object, goal:{x,y}|null, regionId:string|null, carrying:boolean, bearers:string[], heading:{x,y}}} 搬运目标（倒地伤员，M4；担架载具化后 bearers=担架兵实体 id） */
     this.rescueTarget = null;
     /** 搬运完成/中断回调：(payload) => void，由场景注入（触发 enterRegion / 提示） */
@@ -183,12 +199,6 @@ export class ArmyCommandSystem {
     this._carryStarted = false;
     /** 武将实体提供器（escort 跟随锚点；场景装配注入，M5） */
     this._commanderProvider = null;
-    /** HUD 显隐提供器（军队驾驶 gate：操作条开启才允许 WASD/摇杆接管编组） */
-    this._hudVisibleProvider = null;
-    /** @type {Set<string>} 当前被驾驶的单位 id 集（WASD/摇杆接管期间） */
-    this._driveUnitIds = new Set();
-    /** 驾驶心跳（now() 基准）：姿态机在窗口期内不抢被驾驶单位的速度 */
-    this._driveActiveAt = 0;
     /** @type {Record<string, string>} 战前预设：per 军默认战术姿态（armyId → 姿态；M5-3，开战自动应用） */
     this.armyPresets = {};
     /** 战斗态中预设是否已应用（战斗结束回 escort 时清位） */
@@ -418,73 +428,6 @@ export class ArmyCommandSystem {
     this.pendingStance = null;
   }
 
-  // ─── 军队直接驾驶（WASD/左摇杆接管：操作条开启 + 选中非武将编组） ──
-
-  /** 注入 HUD 显隐提供器（SceneArmyCommandFlow.attach 注入：() => hud.visible）。 */
-  setHudVisibleProvider(provider) {
-    this._hudVisibleProvider = typeof provider === 'function' ? provider : null;
-  }
-
-  /** 是否处于军队驾驶接管条件：操作条开启且选中了可受命编组（武将槽选中单位为空，天然排除）。 */
-  isArmyDriveActive() {
-    return this._hudVisibleProvider?.() === true && this.hasSquadSelection();
-  }
-
-  /**
-   * MovementSystem 每帧喂入移动轴：有轴输入且满足接管条件时直接驱动选中单位
-   * （velocity 直写，姿态机在窗口期内不抢速度）；松开/条件丢失时自动原地驻守收尾。
-   * @returns {boolean} 是否消费了本次轴输入（true=武将移动被接管，MovementSystem 应跳过）
-   */
-  handleDriveInput(vx, vy, magnitude = 0) {
-    if (!this.isArmyDriveActive() || !(magnitude > 0.01)) {
-      if (this._driveUnitIds.size) this.endArmyDrive();
-      return false;
-    }
-    this._driveActiveAt = this.now();
-    const units = this.getSelectedUnits().filter(entity => !this._isDriveExempt(entity));
-    this._driveUnitIds = new Set(units.map(entity => entity.id));
-    const len = Math.hypot(vx, vy) || 1;
-    const dirX = vx / len;
-    const dirY = vy / len;
-    const scale = Math.min(1, magnitude);
-    for (const entity of units) {
-      const movement = entity.getComponent?.('movement');
-      if (!movement) continue;
-      const speed = (movement.speed || SOLDIER_BASE_SPEED) * scale;
-      movement.velocity = { x: dirX * speed, y: dirY * speed };
-      entity.getComponent?.('sprite')?.playAnimation?.('walk');
-    }
-    return true;
-  }
-
-  /** 驾驶豁免：建造工与担架搬运兵由专门编排刚性驱动，不被 WASD 接管。 */
-  _isDriveExempt(entity) {
-    const job = this.constructionJob;
-    if (job && !job.done && job.builders.includes(entity.id)) return true;
-    return entity.getComponent?.('commandState')?.carryState === 'carrying';
-  }
-
-  /** 姿态机守卫：驾驶窗口期内被驾驶单位不跑姿态（建造/搬运单位不在驾驶集合内，不受影响）。 */
-  _isDriveSuppressed(entity) {
-    return this._driveUnitIds.has(entity.id) && (this.now() - this._driveActiveAt) < 250;
-  }
-
-  /** 停止驾驶：被驾驶单位原地驻守（goal 清空、驻守点更新为当前位置，已确认裁定）。 */
-  endArmyDrive() {
-    for (const id of this._driveUnitIds) {
-      const entity = this.units.get(id)?.entity;
-      if (!entity) continue;
-      const command = entity.getComponent?.('commandState');
-      const transform = entity.getComponent?.('transform');
-      if (command) {
-        command.goal = null;
-        if (transform) command.post = { x: transform.position.x, y: transform.position.y };
-      }
-      this._stop(entity);
-    }
-    this._driveUnitIds = new Set();
-  }
-
   /**
    * 移动下令：为选中单位设置阵型偏移目标点（姿态机驱动移动）。
    * 不改姿态；命令达成=全部到位（用户裁定取消倒计时延迟）。
@@ -510,11 +453,12 @@ export class ArmyCommandSystem {
     return { ok: true, count: units.length };
   }
 
-  /** 帧更新：搬运编排 + 姿态机 + 命令达成判定 + 建造作业 + 剧情行军。 */
+  /** 帧更新：搬运编排 + 姿态机 + 命令达成判定 + 建造作业 + 箭塔射击 + 剧情行军。 */
   update(deltaTime = 0, now = this.now()) {
     this.updateStances(now, deltaTime);
     this.updateOrderProgress(deltaTime);
     this.updateConstruction(deltaTime);
+    this.updateTowers(deltaTime);
     this.updateMarch();
   }
 
@@ -780,7 +724,13 @@ export class ArmyCommandSystem {
     return { ok: true };
   }
 
-  getArmyPreset(armyId) { return this.armyPresets[String(armyId || '')] || 'escort'; }
+  getArmyPreset(armyId) { return this.armyPresets[String(armyId || '')] || 'hold'; }
+
+  /** 是否已为该军设置过预设（内容库 defaultStance / 手动 setArmyPreset）——
+   *  未设置时姿态机走引擎缺省 hold。 */
+  hasArmyPreset(armyId) {
+    return Object.prototype.hasOwnProperty.call(this.armyPresets, String(armyId || ''));
+  }
 
   getArmyPresets() { return { ...this.armyPresets }; }
 
@@ -796,13 +746,15 @@ export class ArmyCommandSystem {
 
   /**
    * 单位开战姿态：军团名册单位按名册当前档位（默认防守——警戒圈接战不追击），
-   * 其余军团单位按 armies.defaultStance 战前预设。
+   * 其余军团单位按 armies.defaultStance 战前预设；**缺省 hold 原地驻守**（2026-12-04
+   * 用户裁定「黄巾军应该静止待在原地」）——此前缺省 escort 会让未声明 defaultStance 的
+   * 剧情军（如 army.s02.yellow80）开战即全体跟随玩家（附身武将）四处走动。
    */
   _combatStanceFor(unit) {
     if (this._isPlayerLegion(unit)) {
       return this._companionStanceProvider?.() || 'hold';
     }
-    return this.armyPresets[unit.armyId] || 'escort';
+    return this.armyPresets[unit.armyId] || 'hold';
   }
 
   /**
@@ -955,6 +907,63 @@ export class ArmyCommandSystem {
       }
     }
     return false;
+  }
+
+  // ─── 箭塔（2026-12-04：守城工事，建成即自动射击） ─────────────────────────────
+
+  /** 注册建成箭塔（onConstructionComplete 分流调用）。pos 为世界坐标（施工/渲染/射击全链同系）。 */
+  registerTower(pos, def) {
+    const towerDef = def || ARMY_CONSTRUCTION_DEFS.find(command => command.key === 'tower');
+    if (!towerDef) return null;
+    const tower = {
+      pos: { x: Number(pos?.x) || 0, y: Number(pos?.y) || 0 },
+      range: Math.max(0, Number(towerDef.attackRange) || 0),
+      damage: Math.max(0, Number(towerDef.attackDamage) || 0),
+      interval: Math.max(0.1, Number(towerDef.attackInterval) || 1),
+      cooldown: 0,
+      sequence: ++this._towerSequence
+    };
+    this.towers.push(tower);
+    return tower;
+  }
+
+  /** 箭塔射击推进：每塔冷却递减 → 射程内最近敌军 → 伤害即时结算 + 箭矢投射回调（纯表现）。
+   *  敌军口径与姿态机索敌一致（存活/激活/非友方；FactionRules 同源过滤）。 */
+  updateTowers(deltaTime = 0) {
+    if (!this.towers.length) return;
+    const dt = Math.max(0, Number(deltaTime) || 0);
+    for (const tower of this.towers) {
+      tower.cooldown = Math.max(0, tower.cooldown - dt);
+      if (tower.cooldown > 0) continue;
+      const target = this._nearestEnemyForTower(tower);
+      if (!target) continue;
+      const targetTransform = target.getComponent?.('transform');
+      if (!targetTransform) continue;
+      this.combatSystem?.applyDamage?.(target, tower.damage, null, '箭塔', {});
+      tower.cooldown = tower.interval;
+      try {
+        this.onTowerShoot?.({ from: { ...tower.pos }, to: { ...targetTransform.position } });
+      } catch (error) {
+        console.warn('[ArmyCommandSystem] onTowerShoot failed', error?.message || error);
+      }
+    }
+  }
+
+  /** 塔索敌：射程内最近的合法敌军（存活/激活/非友方/非剧情倒地）。 */
+  _nearestEnemyForTower(tower) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const enemy of this.enemies) {
+      if (!enemy || enemy.isDead || enemy.isDying) continue;
+      if (enemy.aiActive === false) continue;
+      if (enemy.plotDowned === true) continue;
+      if (enemy.faction === 'ally' || enemy.faction === 'friendly' || enemy.faction === 'neutral') continue;
+      const transform = enemy.getComponent?.('transform');
+      if (!transform) continue;
+      const dist = Math.hypot(transform.position.x - tower.pos.x, transform.position.y - tower.pos.y);
+      if (dist <= tower.range && dist < bestDist) { best = enemy; bestDist = dist; }
+    }
+    return best;
   }
 
   // ─── 姿态机（M2）+ 搬运编排（M4） ─────────────────────────────
@@ -1194,8 +1203,6 @@ export class ArmyCommandSystem {
 
   _updateUnitStance(unit, now) {
     const { entity } = unit;
-    // 军队直接驾驶中：被驾驶单位由 WASD/摇杆驱动，姿态机不抢速度（窗口期外自动恢复）
-    if (this._isDriveSuppressed(entity)) return;
     const command = entity.getComponent?.('commandState');
     const transform = entity.getComponent?.('transform');
     const movement = entity.getComponent?.('movement');

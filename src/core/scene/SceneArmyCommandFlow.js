@@ -54,15 +54,37 @@ export class SceneArmyCommandFlow {
     this.system.setInputManager?.(scene.inputManager || null);
     this.system.setCombatSystem?.(scene.combatSystem || null);
     this.system.setCommanderProvider?.(() => scene.playerEntity || null);
+    // 箭塔射击特效：木箭抛射物进 SkillEffects 管线（伤害已在 updateTowers 即时结算，
+    // 投射物纯表现，onHit 不重复扣血）。塔顶(塔身高 ~44px)射向目标当前位置。
+    this.system.onTowerShoot = ({ from, to }) => {
+      const effects = scene.context?.presentation?.skillEffects || null;
+      if (!effects || typeof to?.x !== 'number') return;
+      const startX = Number(from?.x) || 0;
+      const startY = (Number(from?.y) || 0) - 44;
+      const dx = to.x - startX;
+      const dy = to.y - startY;
+      const dist = Math.hypot(dx, dy) || 1;
+      const speed = 480;
+      effects.projectiles?.push?.({
+        position: { x: startX, y: startY },
+        velocity: { x: dx / dist * speed, y: dy / dist * speed },
+        elapsed: 0,
+        maxLife: Math.max(0.1, dist / speed),
+        arcHeight: 18,
+        target: { x: to.x, y: to.y },
+        onHit: null,
+        color: '#d8c090',
+        shape: 'rect',
+        size: 5,
+        completed: false
+      });
+    };
     // 随行小队档位提供器：剧情行军抵达后 companion 单位按小队当前档位恢复（默认防守）
     this.system.setCompanionStanceProvider?.(() => scene.companionSquadSystem?.getStance?.() || 'hold');
     this._syncLegionId();
     this._wireAdmission();
-    // 旧编组 HUD 已退役：可见性门控恒放行（内核行为不再依赖 HUD 状态）
-    this.system.setHudVisibleProvider?.(() => true);
     this._enableBuildingCollision(scene);
     this.system.onConstructionComplete = (commandKey, pos, def) => this._spawnConstructionEntity(commandKey, pos, def);
-    scene.movementSystem && (scene.movementSystem.armyCommandSystem = this.system);
     scene.sceneRuntime?.onFramePhase?.(FramePhase.AFTER_SCENE, deltaTime => this.update(deltaTime), 'armyCommand');
     return this;
   }
@@ -152,6 +174,27 @@ export class SceneArmyCommandFlow {
         ctx.moveTo(screen.x, screen.y - size / 2);
         ctx.lineTo(screen.x, screen.y + size / 2);
         ctx.stroke();
+      } else if (construction.commandKey === 'tower') {
+        // 箭塔：木塔身（梯形）+ 顶部平台 + 射击口点 + 黄旗
+        const bodyW = size * 0.72;
+        const bodyH = size * 1.15;
+        const top = screen.y - bodyH;
+        ctx.fillStyle = 'rgba(96, 70, 44, 0.95)';
+        ctx.beginPath();
+        ctx.moveTo(screen.x - bodyW * 0.38, screen.y);
+        ctx.lineTo(screen.x - bodyW * 0.22, top);
+        ctx.lineTo(screen.x + bodyW * 0.22, top);
+        ctx.lineTo(screen.x + bodyW * 0.38, screen.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(201, 162, 39, 0.8)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(screen.x - bodyW * 0.5, top - 6, bodyW, 6);
+        ctx.fillStyle = 'rgba(30, 22, 14, 0.9)';
+        ctx.fillRect(screen.x - 3, top + 4, 6, 6);
+        ctx.fillStyle = 'rgba(201, 162, 39, 0.9)';
+        ctx.fillRect(screen.x + bodyW * 0.5, top - 20, 2, 14);
+        ctx.fillRect(screen.x + bodyW * 0.5 + 2, top - 20, 10, 7);
       } else {
         ctx.beginPath();
         ctx.ellipse(screen.x, screen.y, size / 2, size / 2 * 0.6, 0, 0, Math.PI * 2);
@@ -328,7 +371,9 @@ export class SceneArmyCommandFlow {
       const armyId = unit.armyId;
       if (!armyId || this._defaultStanceApplied.has(armyId)) continue;
       this._defaultStanceApplied.add(armyId);
-      if (this.system.getArmyPreset(armyId) !== 'escort') continue;
+      // 显式声明始终套用（引擎缺省已改为 hold——未声明 defaultStance 的剧情军到场驻守，
+      // 不再缺省跟随玩家；声明 escort 才跟随）。已手动 setArmyPreset 的军不覆盖。
+      if (this.system.hasArmyPreset(armyId)) continue;
       const stance = armies.get(armyId)?.defaultStance;
       if (typeof stance !== 'string' || stance.length === 0) continue;
       const result = this.system.setArmyPreset(armyId, stance);

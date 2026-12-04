@@ -39,6 +39,7 @@ export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
   { key: 'defend', label: '防守', stance: 'garrison' },
   { key: 'transport', label: '运输', disabled: true },
   { key: 'move', label: '移动' },
+  { key: 'tower', label: '箭塔' },
   { key: 'camp', label: '扎营' }
 ]);
 

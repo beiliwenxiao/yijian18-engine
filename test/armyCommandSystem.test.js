@@ -688,7 +688,7 @@ describe('ArmyCommandSystem 战前预设（M5-3 per 军默认战术姿态）', (
     expect(system.setArmyPreset('army.s02.column', 'rescue').ok).toBe(false); // rescue 剧情专用
   });
 
-  it('applySquadPresets：开战按预设切姿态（escort 跟随 / hold 就地驻守 / assault 索敌）', () => {
+  it('applySquadPresets：开战按预设切姿态（assault 索敌 / hold 就地驻守；未声明预设缺省 hold 驻守）', () => {
     const colA = makeUnit('u1', { x: 0, y: 0, armyId: 'army.a' });
     const colB = makeUnit('u2', { x: 20, y: 0, armyId: 'army.b' });
     const colC = makeUnit('u3', { x: 40, y: 0, armyId: 'army.c' });
@@ -697,7 +697,8 @@ describe('ArmyCommandSystem 战前预设（M5-3 per 军默认战术姿态）', (
     system.registerUnit(colC, { armyId: 'army.c', formationIndex: 0 });
     system.setArmyPreset('army.a', 'assault');
     system.setArmyPreset('army.b', 'hold');
-    // army.c 保持跟随
+    // army.c 未声明 defaultStance：缺省 hold 原地驻守（2026-12-04 用户裁定——
+    // 剧情军不再缺省跟随玩家，显式声明 escort 才跟随）
 
     system.applySquadPresets();
     expect(system.presetsActive).toBe(true);
@@ -708,8 +709,8 @@ describe('ArmyCommandSystem 战前预设（M5-3 per 军默认战术姿态）', (
     expect(commandB.stance).toBe('hold');
     expect(commandB.post).toEqual({ x: 20, y: 0 }); // 开战位置即驻守点
     const commandC = colC.getComponent('commandState');
-    expect(commandC.stance).toBe('escort');
-    expect(commandC.post).toBeNull();
+    expect(commandC.stance).toBe('hold');
+    expect(commandC.post).toEqual({ x: 40, y: 0 }); // 就地驻守
   });
 
   it('预设应用跳过搬运单位；战斗结束 resetSquadsToEscort 按各军预设档位归队', () => {
@@ -733,111 +734,6 @@ describe('ArmyCommandSystem 战前预设（M5-3 per 军默认战术姿态）', (
     expect(unitB.getComponent('commandState').stance).toBe('assault');
     // 预设本身不被清除（下次开战再应用）
     expect(system.getArmyPreset('army.b')).toBe('assault');
-  });
-});
-
-describe('ArmyCommandSystem 军队直接驾驶（WASD/左摇杆接管，M6）', () => {
-  let system;
-  let fakeNow;
-
-  beforeEach(() => {
-    fakeNow = 1_000_000;
-    system = new ArmyCommandSystem({ now: () => fakeNow });
-  });
-
-  it('驾驶接管：操作条开启 + 选中编组 → 轴输入直写 velocity 并消费输入', () => {
-    const unit = makeUnit('u1', { x: 0, y: 0, speed: 90 });
-    system.registerUnit(unit, {});
-    system.setHudVisibleProvider(() => true);
-    system.setSelection('all');
-
-    expect(system.isArmyDriveActive()).toBe(true);
-    expect(system.handleDriveInput(1, 0, 1)).toBe(true);
-    expect(unit.getComponent('movement').velocity).toEqual({ x: 90, y: 0 });
-    expect(unit.getComponent('sprite').playAnimation).toHaveBeenCalledWith('walk');
-  });
-
-  it('武将槽/操作条关闭时不接管，武将移动不被消费', () => {
-    const unit = makeUnit('u1', {});
-    system.registerUnit(unit, {});
-    system.setHudVisibleProvider(() => true);
-    // 武将槽：选中单位为空 → hasSquadSelection false
-    expect(system.handleDriveInput(1, 0, 1)).toBe(false);
-    // 操作条关闭
-    system.setSelection('all');
-    system.setHudVisibleProvider(() => false);
-    expect(system.isArmyDriveActive()).toBe(false);
-    expect(system.handleDriveInput(1, 0, 1)).toBe(false);
-    expect(unit.getComponent('movement').velocity).toEqual({ x: 0, y: 0 });
-  });
-
-  it('驾驶窗口期内姿态机不抢速度（escort 不拉回武将）', () => {
-    const commander = makeBody('commander', { x: 1000, y: 1000 });
-    const unit = makeUnit('u1', { x: 0, y: 0 });
-    system.registerUnit(unit, {});
-    system.setCommanderProvider(() => commander);
-    unit.getComponent('commandState').stance = 'escort';
-    system.setHudVisibleProvider(() => true);
-    system.setSelection('all');
-
-    expect(system.handleDriveInput(0, -1, 1)).toBe(true);
-    const velocity = { ...unit.getComponent('movement').velocity };
-    expect(velocity.y).toBeCloseTo(-90);
-    system.update(0.016); // 同帧姿态机被驾驶守卫压制
-    expect(unit.getComponent('movement').velocity).toEqual(velocity);
-  });
-
-  it('松开摇杆（magnitude=0）→ 原地驻守：goal 清空、post 更新为当前位置、速度清零', () => {
-    const unit = makeUnit('u1', { x: 120, y: 80 });
-    system.registerUnit(unit, {});
-    system.setHudVisibleProvider(() => true);
-    system.setSelection('all');
-    unit.getComponent('commandState').goal = { x: 500, y: 500 };
-
-    expect(system.handleDriveInput(1, 0, 1)).toBe(true);
-    unit.getComponent('transform').position = { x: 200, y: 60 }; // 驾驶期间移动
-    expect(system.handleDriveInput(0, 0, 0)).toBe(false); // 松开收尾
-    const command = unit.getComponent('commandState');
-    expect(command.goal).toBeNull();
-    expect(command.post).toEqual({ x: 200, y: 60 });
-    expect(unit.getComponent('movement').velocity).toEqual({ x: 0, y: 0 });
-  });
-
-  it('关列表收尾后窗口期结束，姿态机恢复（escort 朝武将回归）', () => {
-    const commander = makeBody('commander', { x: 1000, y: 0 });
-    const unit = makeUnit('u1', { x: 0, y: 0 });
-    system.registerUnit(unit, {});
-    system.setCommanderProvider(() => commander);
-    unit.getComponent('commandState').stance = 'escort';
-    system.setHudVisibleProvider(() => true);
-    system.setSelection('all');
-
-    system.handleDriveInput(1, 0, 1);
-    system.setHudVisibleProvider(() => false); // 关闭操作条 → 下一帧收尾
-    expect(system.handleDriveInput(1, 0, 1)).toBe(false);
-    expect(unit.getComponent('movement').velocity).toEqual({ x: 0, y: 0 });
-    fakeNow += 300; // 越过 250ms 驾驶窗口
-    system.update(0.016);
-    expect(unit.getComponent('movement').velocity.x).toBeGreaterThan(0);
-  });
-
-  it('搬运中单位豁免：不被驾驶驱动也不被收尾停止（担架编排刚性驱动）', () => {
-    const carrier = makeUnit('u1', { x: 0, y: 0 });
-    const normal = makeUnit('u2', { x: 40, y: 0 });
-    system.registerUnit(carrier, {});
-    system.registerUnit(normal, {});
-    carrier.getComponent('commandState').carryState = 'carrying';
-    carrier.getComponent('movement').velocity = { x: 30, y: -40 };
-    system.setHudVisibleProvider(() => true);
-    system.setSelection('all');
-
-    expect(system.handleDriveInput(1, 0, 1)).toBe(true);
-    expect(carrier.getComponent('movement').velocity).toEqual({ x: 30, y: -40 }); // 不扰动
-    expect(normal.getComponent('movement').velocity).toEqual({ x: 90, y: 0 });    // 正常驾驶
-
-    system.handleDriveInput(0, 0, 0); // 松开收尾
-    expect(carrier.getComponent('movement').velocity).toEqual({ x: 30, y: -40 }); // 仍不扰动
-    expect(normal.getComponent('movement').velocity).toEqual({ x: 0, y: 0 });
   });
 });
 
@@ -976,5 +872,91 @@ describe('ArmyCommandSystem 剧情行军（scenario army.march）', () => {
     expect(onMarchComplete).not.toHaveBeenCalled();
     // 取消只清任务：单位保持当前目标走完（不僵在原地），但不再推进后续段
     expect(dead.getComponent('commandState').goal).toEqual({ x: 500, y: 300 });
+  });
+});
+
+describe('ArmyCommandSystem 箭塔（守城工事）', () => {
+  let system;
+  let combatSystem;
+
+  beforeEach(() => {
+    system = new ArmyCommandSystem({});
+    combatSystem = { performAttack: vi.fn(), applyDamage: vi.fn() };
+    system.setCombatSystem(combatSystem);
+  });
+
+  it('registerTower + updateTowers：射程内最近敌军开火（伤害结算 + 特效回调 + 冷却重置）', () => {
+    const shoot = vi.fn();
+    system.onTowerShoot = shoot;
+    const tower = system.registerTower({ x: 0, y: 0 });
+    expect(tower).not.toBeNull();
+    expect(tower.range).toBe(260);
+    expect(tower.damage).toBe(6);
+    expect(tower.interval).toBe(1.6);
+
+    const near = makeEnemy('e-near', { x: 120, y: 0 });
+    const far = makeEnemy('e-far', { x: 600, y: 0 });
+    system.setEnemies([far, near]);
+
+    system.updateTowers(1.7);
+    expect(combatSystem.applyDamage).toHaveBeenCalledTimes(1);
+    expect(combatSystem.applyDamage.mock.calls[0][0]).toBe(near);
+    expect(combatSystem.applyDamage.mock.calls[0][1]).toBe(6);
+    expect(shoot).toHaveBeenCalledTimes(1);
+    expect(shoot.mock.calls[0][0]).toEqual({ from: { x: 0, y: 0 }, to: { x: 120, y: 0 } });
+
+    // 冷却期内不连射
+    combatSystem.applyDamage.mockClear();
+    shoot.mockClear();
+    system.updateTowers(0.5);
+    expect(combatSystem.applyDamage).not.toHaveBeenCalled();
+
+    // 冷却到点再射
+    system.updateTowers(1.2);
+    expect(combatSystem.applyDamage).toHaveBeenCalledTimes(1);
+  });
+
+  it('updateTowers：射程外/友方/休眠/剧情倒地敌军不开火', () => {
+    system.registerTower({ x: 0, y: 0 });
+    const outOfRange = makeEnemy('e-out', { x: 500, y: 0 });
+    const ally = makeEnemy('e-ally', { x: 100, y: 0 });
+    ally.faction = 'ally';
+    const dormant = makeEnemy('e-dormant', { x: 100, y: 0 });
+    dormant.aiActive = false;
+    const downed = makeEnemy('e-downed', { x: 100, y: 0 });
+    downed.plotDowned = true;
+    const dead = makeEnemy('e-dead', { x: 100, y: 0 });
+    dead.isDead = true;
+    system.setEnemies([outOfRange, ally, dormant, downed, dead]);
+
+    system.updateTowers(2);
+    expect(combatSystem.applyDamage).not.toHaveBeenCalled();
+  });
+
+  it('startConstruction(\'tower\')：施工推进 → 完成回调（分流层在回调内 registerTower）', () => {
+    const unit = makeUnit('builder', { x: 100, y: 100 });
+    system.registerUnit(unit, {});
+    system.setSelection('all');
+    // 模拟 S02ArmyRescueFlow 覆盖的 onConstructionComplete 分流（塔注册在分流层）
+    system.onConstructionComplete = (commandKey, builtPos, def) => {
+      if (commandKey === 'tower') system.registerTower(builtPos, def);
+    };
+
+    const result = system.startConstruction('tower', { x: 300, y: 200 });
+    expect(result.ok).toBe(true);
+    // 施工 moving→building→完成（buildTime 8s）：直接推进到位
+    unit.getComponent('transform').position.x = 300;
+    unit.getComponent('transform').position.y = 200;
+    system.updateConstruction(0.016);
+    system.updateConstruction(8);
+    expect(system.constructions).toHaveLength(1);
+    expect(system.constructions[0].commandKey).toBe('tower');
+    expect(system.towers).toHaveLength(1);
+    expect(system.towers[0].pos).toEqual({ x: 300, y: 200 });
+  });
+
+  it('startConstruction：未知命令拒绝', () => {
+    system.setSelection('all');
+    expect(system.startConstruction('no.such', { x: 0, y: 0 }).ok).toBe(false);
   });
 });

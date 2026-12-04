@@ -57,13 +57,13 @@ describe('军团指挥：内容库 defaultStance → 战前整军预设', () => 
     expect(flow.system.getArmyPreset('army.s02.guard')).toBe('hold');
   });
 
-  it('未配置 defaultStance 的军队保持跟随（escort）', () => {
+  it('未配置 defaultStance 的军队走引擎缺省 hold 原地驻守（2026-12-04：剧情军不再缺省跟随）', () => {
     const soldiers = [makeSoldier('u1')];
     const flow = new SceneArmyCommandFlow(makeScene(soldiers, {
       'army.s02.guard': { id: 'army.s02.guard' }
     }));
     sync(flow);
-    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('escort');
+    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('hold');
   });
 
   it('玩家已改过整军预设时不被内容默认覆盖', () => {
@@ -76,14 +76,14 @@ describe('军团指挥：内容库 defaultStance → 战前整军预设', () => 
     expect(flow.system.getArmyPreset('army.s02.guard')).toBe('assault');
   });
 
-  it('非法 defaultStance 不套用并告警（不静默吞错）', () => {
+  it('非法 defaultStance 不套用并告警（不静默吞错；未套用即引擎缺省 hold）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const soldiers = [makeSoldier('u1')];
     const flow = new SceneArmyCommandFlow(makeScene(soldiers, {
       'army.s02.guard': { id: 'army.s02.guard', defaultStance: 'fly' }
     }));
     sync(flow);
-    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('escort');
+    expect(flow.system.getArmyPreset('army.s02.guard')).toBe('hold');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
