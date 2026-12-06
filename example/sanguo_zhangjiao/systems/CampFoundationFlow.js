@@ -139,6 +139,8 @@ export class CampFoundationFlow {
     this._porterNextAt = 0;
     this._porterSequence = 0;
     this._campStorageViewActive = false;
+    // M6：民夫走路寻路（flow 内位置积分——createNPC 无 movement 组件，瞬移演出清偿）
+    this._workerWalks = new Map();
   }
 
   // ─── M1：营地落地 ────────────────────────────────────────────────────────
@@ -281,8 +283,18 @@ export class CampFoundationFlow {
     }
     const existing = construction.getPending(siteId);
     if (existing?.status === 'active') {
+      // M6：再次交互=取消施工（材料全额退款，幂等；refundPending 走 retryRefund）——
+      // 清偿 M1 遗留「无取消入口」；误触代价仅工期（材料不损失）
+      const cancelResult = construction.cancel(siteId, 'playerCancelled');
+      if (cancelResult?.ok === true) {
+        scene._showScreenTip?.('营帐施工已取消，托管材料全额退回背包。', { title: '施工取消' });
+        void this._requestCheckpoint('checkpoint.s02.barracksTentCancelled').catch(error => {
+          console.warn('[CampFoundationFlow] 营帐取消检查点失败', error);
+        });
+        return { ok: true, status: 'cancelled', code: 'tentCancelled' };
+      }
       scene._showScreenTip?.(
-        `营帐施工进度 ${Math.floor(existing.progress * 100)}%，材料已托管，不会重复扣除。`,
+        `营帐施工进度 ${Math.floor(existing.progress * 100)}%，暂时无法取消（${cancelResult?.code || 'unknown'}）。`,
         { title: '正在施工' }
       );
       return { ok: true, status: 'blocked', code: 'tentConstructionActive', progress: existing.progress };
@@ -1147,6 +1159,7 @@ export class CampFoundationFlow {
     this._updateCampProduction();
     // M5：脚夫运输循环（矿点→营地）+ 后勤容量对账
     this._logisticsClock += Math.max(0, Number(deltaTime) || 0);
+    this._updateWorkerWalks(deltaTime);
     this._updateCampLogistics();
     const mode = this.buildMode;
     if (!mode) return;
@@ -1786,7 +1799,7 @@ export class CampFoundationFlow {
     return position ? { x: position.x, y: position.y } : null;
   }
 
-  /** 空闲民夫池：placementId 前缀 S02-npc-worker 且未被派岗（存活校验兜底）。 */
+  /** 空闲民夫池：placementId 前缀 S02-npc-worker 且未被派岗/不在走路中（存活校验兜底）。 */
   _freeWorkers() {
     const scene = this.scene;
     const assigned = new Set([...this._workerAssignments.values()].map(entity => entity?.id));
@@ -1795,6 +1808,7 @@ export class CampFoundationFlow {
       if (entity?.type !== 'npc') continue;
       if (!String(entity?.placementId || '').startsWith('S02-npc-worker')) continue;
       if (assigned.has(entity.id)) continue;
+      if (this._workerWalks.has(entity.id)) continue;
       workers.push(entity);
     }
     return workers;
@@ -1804,30 +1818,71 @@ export class CampFoundationFlow {
     return this._freeWorkers()[0] || null;
   }
 
-  /** 撤岗：民夫回出生锚点（读档/建筑摧毁/工单取消）。 */
+  /** 撤岗：民夫走回出生锚点（读档/建筑摧毁/工单取消）。 */
   _releaseWorker(stationKey) {
     const worker = this._workerAssignments.get(stationKey);
     if (!worker) return;
     this._workerAssignments.delete(stationKey);
     const anchor = this._workerAnchors.get(worker.id);
-    const transform = worker.getComponent?.('transform');
-    if (anchor && transform?.position) {
-      transform.position.x = anchor.x;
-      transform.position.y = anchor.y;
-    }
+    if (anchor) this._walkWorkerTo(worker, anchor);
     this._workerAnchors.delete(worker.id);
   }
 
-  /** 民夫就位演出：NPC 无移动组件（createNPC 不挂 movement），瞬移到工位旁站立在岗。 */
+  /**
+   * 民夫走向目标（M6 清偿瞬移演出）：flow 内位置积分直线行走（NPC 无 movement 组件、
+   * 无碰撞—— ambient 演出可穿栅栏），到达后回调；speed 缺省 70px/s。
+   */
+  _walkWorkerTo(entity, target, { speed = 70, onArrive = null } = {}) {
+    if (!entity || !target) return;
+    const transform = entity.getComponent?.('transform');
+    if (!transform?.position) return;
+    const from = { x: transform.position.x, y: transform.position.y };
+    this._workerWalks.delete(entity.id);
+    if (!Number.isFinite(Number(target.x)) || !Number.isFinite(Number(target.y))) return;
+    if (Math.hypot(target.x - from.x, target.y - from.y) < 6) {
+      onArrive?.();
+      return;
+    }
+    this._workerWalks.set(entity.id, { entity, target: { x: Number(target.x), y: Number(target.y) }, speed, onArrive });
+  }
+
+  /** 走路推进（update 每帧）：到达即落位并触发回调。 */
+  _updateWorkerWalks(deltaTime = 0) {
+    if (this._workerWalks.size === 0) return;
+    const step = Math.max(0, Number(deltaTime) || 0);
+    if (step <= 0) return;
+    for (const walk of [...this._workerWalks.values()]) {
+      const transform = walk.entity?.getComponent?.('transform');
+      if (!transform?.position) {
+        this._workerWalks.delete(walk.entity?.id);
+        continue;
+      }
+      const dx = walk.target.x - transform.position.x;
+      const dy = walk.target.y - transform.position.y;
+      const distance = Math.hypot(dx, dy);
+      const move = walk.speed * step;
+      if (distance <= move) {
+        transform.position.x = walk.target.x;
+        transform.position.y = walk.target.y;
+        this._workerWalks.delete(walk.entity.id);
+        walk.onArrive?.();
+      } else {
+        transform.position.x += (dx / distance) * move;
+        transform.position.y += (dy / distance) * move;
+      }
+    }
+  }
+
+  /** 民夫就位：先派岗（工位占用即生效），再走路到工位旁站位（到达即停在岗）。 */
   _stationWorkerAt(stationKey, worker, position) {
-    const transform = worker?.getComponent?.('transform');
-    if (!transform?.position || !position) return;
-    if (!this._workerAnchors.has(worker.id)) {
+    if (!worker) return;
+    this._workerAssignments.set(stationKey, worker);
+    if (!position) return;
+    const transform = worker.getComponent?.('transform');
+    if (transform?.position && !this._workerAnchors.has(worker.id)) {
       this._workerAnchors.set(worker.id, { x: transform.position.x, y: transform.position.y });
     }
-    transform.position.x = position.x + 26;
-    transform.position.y = position.y + 18;
-    this._workerAssignments.set(stationKey, worker);
+    this._walkWorkerTo(worker, { x: position.x + 26, y: position.y + 18 });
   }
 
   /**
@@ -1976,9 +2031,9 @@ export class CampFoundationFlow {
   }
 
   /**
-   * 脚夫运输循环（M5 决策 6）：矿点→营地往返（民夫瞬移演出，NPC 无移动组件），
-   * 每轮 grantCampStock 入营账（幂等 operationId，容量满则本轮白跑）；
-   * 脚夫与工位民夫共用民夫池（矿线存在时占用一名，无空闲则下帧再试）。
+   * 脚夫运输循环（M5 决策 6 + M6 走路清偿）：矿点→营地往返，民夫直线行走到矿点
+   * （M6 位置积分演出）→ 停留采矿 → 走回营地 → grant 入账走 addCampStock（幂等
+   * operationId，容量满则本轮白跑提示扩建粮仓）；脚夫与工位民夫共用民夫池。
    */
   _updateCampLogistics() {
     const scene = this.scene;
@@ -1987,38 +2042,42 @@ export class CampFoundationFlow {
     const clock = this._logisticsClock;
     const minePosition = this._placementPositionById(minePoint.placementId);
     if (!minePosition) return;
+    const walkToMine = worker => {
+      this._walkWorkerTo(worker, { x: minePosition.x + 24, y: minePosition.y + 20 }, {
+        onArrive: () => {
+          this._porterPhase = 'mining';
+          this._porterNextAt = this._logisticsClock + Math.max(2, Number(minePoint.dwellSeconds) || 6);
+        }
+      });
+    };
     if (!this._porter || !scene.entityStore?.all?.includes(this._porter)) {
       const worker = this._takeWorker();
       if (!worker) return;
       this._porter = worker;
-      this._porterPhase = 'idle';
-      this._porterNextAt = clock + 3;
+      this._porterPhase = 'walkingToMine';
+      walkToMine(worker);
+      return;
     }
     const porterTransform = this._porter?.getComponent?.('transform');
     if (!porterTransform?.position) return;
     const campSpot = this.getCampCenter();
     const resourceLabels = { food: '军粮', wood: '木料', iron: '铁料' };
-    if (this._porterPhase === 'idle' && clock >= this._porterNextAt) {
-      // 出营：到矿点（瞬移演出）
-      porterTransform.position.x = minePosition.x + 24;
-      porterTransform.position.y = minePosition.y + 20;
-      this._porterPhase = 'mining';
-      this._porterNextAt = clock + Math.max(2, Number(minePoint.dwellSeconds) || 6);
-      return;
-    }
     if (this._porterPhase === 'mining' && clock >= this._porterNextAt) {
-      // 满载回营
-      porterTransform.position.x = campSpot.x + 40;
-      porterTransform.position.y = campSpot.y + 30;
-      this._porterPhase = 'returning';
-      this._porterNextAt = clock + 3;
+      // 采矿完毕：满载走回营地
+      this._porterPhase = 'walkingToCamp';
+      this._walkWorkerTo(this._porter, { x: campSpot.x + 40, y: campSpot.y + 30 }, {
+        onArrive: () => {
+          this._porterPhase = 'returning';
+          this._porterNextAt = this._logisticsClock + 2;
+        }
+      });
       return;
     }
     if (this._porterPhase === 'returning' && clock >= this._porterNextAt) {
-      // 卸货入营账（幂等；容量满则本轮白跑——提示扩建粮仓）
+      // 卸货入营账（幂等；容量满则本轮白跑——提示扩建粮仓），随即再赴矿点
       const resource = String(minePoint.resource || 'iron');
       const perTrip = Math.max(1, Math.floor(Number(minePoint.perTrip) || 4));
-      const grant = scene.foodLedgerSystem?.grantCampStock?.({
+      const grant = scene.foodLedgerSystem?.addCampStock?.({
         campId: this.campId,
         entries: { [resource]: perTrip },
         operationId: `camp:porter:${this.campId}:${++this._porterSequence}`
@@ -2032,8 +2091,8 @@ export class CampFoundationFlow {
       } else if (grant?.code === 'campCapacityExceeded') {
         scene.floatingTextManager?.addText?.(campSpot.x + 40, campSpot.y - 20, '营地已满', '#e8797f');
       }
-      this._porterPhase = 'idle';
-      this._porterNextAt = clock + Math.max(8, Number(minePoint.tripSeconds) || 45);
+      this._porterPhase = 'walkingToMine';
+      walkToMine(this._porter);
     }
   }
 
@@ -2048,7 +2107,9 @@ export class CampFoundationFlow {
     this._campStorageViewActive = true;
     scene.cargoTransferView.onCommand = command => this._handleCampStorageCommand(command, adapter);
     scene.cargoTransferView.open(adapter.buildSnapshot({
-      army: scene.foodLedgerSystem?.getArmy?.(this._getPlayerArmyId?.()) || null
+      army: scene.foodLedgerSystem?.getArmy?.(this._getPlayerArmyId?.()) || null,
+      // M6：背包木料/铁料行入快照
+      playerInventory: scene.playerEntity?.getComponent?.('inventory') || null
     }));
     return { ok: true };
   }
@@ -2063,24 +2124,40 @@ export class CampFoundationFlow {
       return true;
     }
     if (command.type !== 'transfer') return true;
-    const armyId = this._getPlayerArmyId?.();
-    const result = adapter.transfer({
-      armyId,
-      direction: command.direction,
-      itemId: command.itemId,
-      quantity: command.quantity,
-      operationId: adapter.nextOperationId()
-    });
+    const inventory = scene.playerEntity?.getComponent?.('inventory');
+    const parsed = /^resource\.([a-z_]+)$/i.exec(String(command.itemId || ''));
+    const resource = parsed ? parsed[1].toLowerCase() : null;
+    // M6：food 走军团随身粮口径（deposit/withdraw），木料/铁料走玩家背包存取
+    let result;
+    if (resource === 'wood' || resource === 'iron') {
+      result = adapter.transferWithInventory({
+        direction: command.direction,
+        itemId: command.itemId,
+        quantity: command.quantity,
+        inventory,
+        operationId: adapter.nextOperationId()
+      });
+    } else {
+      result = adapter.transfer({
+        armyId: this._getPlayerArmyId?.(),
+        direction: command.direction,
+        itemId: command.itemId,
+        quantity: command.quantity,
+        operationId: adapter.nextOperationId()
+      });
+    }
     const messages = {
       insufficientSupply: '军团军粮不足。',
+      insufficientCampStock: '军营存货不足。',
       campCapacityExceeded: '军营容量已满——扩建粮仓可提升上限。',
-      unsupportedResource: '粮仓暂只支持军粮存取。'
+      unsupportedResource: '粮仓支持军粮/木料/铁料存取。'
     };
     view.setSnapshot(adapter.buildSnapshot({
-      army: scene.foodLedgerSystem?.getArmy?.(armyId) || null,
+      army: scene.foodLedgerSystem?.getArmy?.(this._getPlayerArmyId?.()) || null,
+      playerInventory: inventory,
       direction: command.direction,
       statusMessage: result?.ok
-        ? `已${command.direction === 'toInventory' ? '取回' : '存入'}军粮。`
+        ? `已${command.direction === 'toInventory' ? '取回' : '存入'}。`
         : (messages[result?.code] || `转移失败：${result?.code || 'unknown'}。`),
       statusType: result?.ok ? 'success' : 'error'
     }));

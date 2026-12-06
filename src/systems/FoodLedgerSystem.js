@@ -784,33 +784,9 @@ export class FoodLedgerSystem {
     return { ok: true, camp: clone(this.camps.get(id)) };
   }
 
-  /**
-   * 营地库存直接入账（M5 脚夫搬运：矿点产出铁料/伐木产出木料入营账，幂等 operationId）。
-   * 与 deposit（军团随身粮→军营）不同：来源是营地生产/运输，不扣任何军团随身粮；
-   * 受 camp.capacity 上限约束（超容拒绝，脚夫本轮白跑）。
-   */
-  grantCampStock({ campId = null, entries = null, operationId = null } = {}) {
-    const camp = this.camps.get(String(campId || ''));
-    if (!camp) return { ok: false, code: 'unknownCamp', campId };
-    const items = this._normalizeEntries(entries);
-    if (!items) return { ok: false, code: 'entriesRequired' };
-    const operationKey = operationId != null ? String(operationId) : null;
-    if (operationKey && this.appliedOperations.has(operationKey)) {
-      return { ok: true, idempotent: true, operationId: operationKey };
-    }
-    let total = Object.values(camp.stock).reduce((sum, value) => sum + num(value, 0), 0);
-    for (const [resource, value] of Object.entries(items)) {
-      if (total + value > camp.capacity) {
-        return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity, resource };
-      }
-      total += value;
-    }
-    for (const [resource, value] of Object.entries(items)) {
-      camp.stock[resource] = num(camp.stock[resource], 0) + value;
-    }
-    if (operationKey) this.appliedOperations.add(operationKey);
-    return { ok: true, campId: camp.campId, entries: items };
-  }
+  // M6 清偿：营地库存直接入账统一走 addCampStock（粮道二期 A 已有同语义实现：
+  // 来源划扣由调用方负责、幂等 operationId、容量约束）——M5 曾在此重复实现
+  // grantCampStock，已删除；调用方（营地脚夫运输）改用 addCampStock。
 
   getCamp(campId) {
     return clone(this.camps.get(String(campId || '')) || null);
