@@ -41,13 +41,13 @@ export const DEFAULT_UNIT_COUNTER_TABLE = Object.freeze({
  * 形状生成在 ArmyCommandSystem（按阵型朝向旋转）；战斗加成见 DEFAULT_FORMATION_COMBAT。
  */
 export const ARMY_FORMATIONS = Object.freeze([
-  Object.freeze({ key: 'square', label: '方阵' }),
-  Object.freeze({ key: 'line', label: '列阵' }),
-  Object.freeze({ key: 'wedge', label: '锋矢' }),
-  Object.freeze({ key: 'crane', label: '鹤翼' }),
-  Object.freeze({ key: 'fishscale', label: '鱼鳞' }),
-  Object.freeze({ key: 'circle', label: '圆阵' }),
-  Object.freeze({ key: 'echelon', label: '雁行' })
+  Object.freeze({ key: 'square', label: '方阵', tip: '均衡基准阵型，无额外加成' }),
+  Object.freeze({ key: 'line', label: '列阵', tip: '宽横列展开，全向防御提升' }),
+  Object.freeze({ key: 'wedge', label: '锋矢', tip: '前窄后宽锥形，正面突破，侧翼偏弱' }),
+  Object.freeze({ key: 'crane', label: '鹤翼', tip: '两翼前伸包夹，中路防御偏弱' }),
+  Object.freeze({ key: 'fishscale', label: '鱼鳞', tip: '层叠密阵，接战耐久提升' }),
+  Object.freeze({ key: 'circle', label: '圆阵', tip: '环形收缩防守，机动较缓' }),
+  Object.freeze({ key: 'echelon', label: '雁行', tip: '斜线梯次，远程输出优先' })
 ]);
 
 /** 阵型 key 集合（合法性判定）。 */

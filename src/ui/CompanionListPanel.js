@@ -12,7 +12,7 @@
 
 import { UIElement } from './UIElement.js';
 import { COMPANION_STANCES } from '../systems/CompanionSquadSystem.js';
-import { ARMY_FORMATIONS } from '../systems/UnitCombatModifiers.js';
+import { ARMY_FORMATIONS, resolveFormationCombat } from '../systems/UnitCombatModifiers.js';
 
 /** 亲卫网格默认列数（member-cell.columns 未配置时每行三个头像图标） */
 const GRID_COLS = 3;
@@ -115,6 +115,8 @@ export class CompanionListPanel extends UIElement {
     this._cells = [];
     this._commandButtons = [];
     this._formationButtons = [];
+    /** 阵型按钮 hover（提示框数据源；handleMouseMove 记录，render 尾部绘制） */
+    this._formationHovered = null;
     this._hovered = null;
     /** 关闭按钮 hover（参考背包面板同款） */
     this._closeHovered = false;
@@ -526,6 +528,8 @@ export class CompanionListPanel extends UIElement {
 
     // 关闭按钮（参考背包面板：右上角红底 ✕，clip 外绘制）
     this._drawCloseButton(ctx);
+    // 阵型按钮 hover 提示（最上层浮框）
+    this._drawFormationTooltip(ctx);
   }
 
   /** 命令条：五档指令按钮（在 commandBar 部件矩形内均分；记录命中矩形供点击测试）。 */
@@ -580,12 +584,15 @@ export class CompanionListPanel extends UIElement {
     ctx.textBaseline = 'middle';
     ARMY_FORMATIONS.forEach((formation, index) => {
       const active = current === formation.key;
+      const hovered = this._formationHovered?.key === formation.key;
       const x = bar.x + index * (buttonWidth + gap);
       const y = bar.y;
       const width = Math.floor(buttonWidth);
       const height = bar.height;
       this._formationButtons.push({ key: formation.key, x, y, width, height });
-      ctx.fillStyle = active ? STANCE_BG_ACTIVE : String(bar.part?.bgColor || STANCE_BG);
+      ctx.fillStyle = active
+        ? STANCE_BG_ACTIVE
+        : hovered ? 'rgba(35, 48, 85, 0.9)' : String(bar.part?.bgColor || STANCE_BG);
       ctx.beginPath();
       ctx.roundRect(x, y, width, height, 4);
       ctx.fill();
@@ -601,9 +608,56 @@ export class CompanionListPanel extends UIElement {
     ctx.textBaseline = 'alphabetic';
   }
 
+  /** 阵型按钮 hover 提示框：名称 + 攻防倍率（加成表实时取）+ 定位说明。 */
+  _drawFormationTooltip(ctx) {
+    // 按键匹配当前帧按钮矩形（面板拖动中提示框随按钮走，不滞后）
+    const hover = this._formationButtons.find(btn => btn.key === this._formationHovered?.key) || null;
+    if (!hover) return;
+    const formation = ARMY_FORMATIONS.find(item => item.key === hover.key);
+    if (!formation) return;
+    const combat = resolveFormationCombat(formation.key);
+    const modifiers = [];
+    if (Number(combat.attack) !== 1) modifiers.push(`攻击 ×${combat.attack}`);
+    if (Number(combat.defense) !== 1) modifiers.push(`防御 ×${combat.defense}`);
+    const lines = [
+      `${formation.label}　${modifiers.length > 0 ? modifiers.join('　') : '无额外加成'}`,
+      String(formation.tip || '')
+    ].filter(line => line.length > 0);
+
+    ctx.save();
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    const lineHeight = 15;
+    const width = Math.ceil(Math.max(...lines.map(line => ctx.measureText(line).width))) + 14;
+    const height = lines.length * lineHeight + 8;
+    // 位置：按钮上方优先，越面板顶则改下方；水平随按钮居中并夹进面板
+    const frame = this._panelFrame();
+    let x = hover.x + hover.width / 2 - width / 2;
+    x = Math.min(Math.max(x, this.x + 4), this.x + this.width - width - 4);
+    let y = hover.y - height - 6;
+    if (y < this.y + frame.offsetY + 2) y = hover.y + hover.height + 6;
+    ctx.fillStyle = 'rgba(12, 14, 24, 0.94)';
+    ctx.strokeStyle = 'rgba(196, 154, 82, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 4);
+    ctx.fill();
+    ctx.stroke();
+    lines.forEach((line, index) => {
+      ctx.fillStyle = index === 0 ? '#f0d27a' : '#b9c4dd';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(line, x + width / 2, y + 5 + lineHeight * index + lineHeight / 2);
+    });
+    ctx.restore();
+  }
+
   handleMouseMove(x, y) {
     if (!this.visible) return;
     this._closeHovered = this._isCloseButtonHit(x, y);
+    this._formationHovered = this._formationButtons.find(formation => (
+      x >= formation.x && x <= formation.x + formation.width
+      && y >= formation.y && y <= formation.y + formation.height
+    )) || null;
     this._hovered = this.containsPoint(x, y)
       ? this._cells.find(entry =>
           x >= entry.x && x <= entry.x + entry.width && y >= entry.y && y <= entry.y + entry.height

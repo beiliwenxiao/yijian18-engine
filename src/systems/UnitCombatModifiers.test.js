@@ -82,7 +82,10 @@ describe('UnitCombatModifiers 阵型档位表', () => {
       expect(DEFAULT_FORMATION_COMBAT[formation.key]).toBeDefined();
       expect(ARMY_FORMATION_KEYS.has(formation.key)).toBe(true);
     }
-    expect(ARMY_FORMATIONS.every(item => typeof item.label === 'string' && item.label.length > 0)).toBe(true);
+    expect(ARMY_FORMATIONS.every(item => (
+      typeof item.label === 'string' && item.label.length > 0
+      && typeof item.tip === 'string' && item.tip.length > 0
+    ))).toBe(true);
   });
 
   it('内置克制表全部为正数倍率', () => {
