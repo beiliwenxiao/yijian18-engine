@@ -113,8 +113,12 @@ class AIController {
       const dy = enemyTransform.position.y - transform.position.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
 
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
+      // 营地营门为天然突破口（围城惯例）：gate 目标距离减半参与最近判定
+      // （camp-building-plan.md M3——优先破门前优先攻栅）。
+      const weightedDistance = enemy.campGate === true ? distance * 0.5 : distance;
+
+      if (weightedDistance < nearestDistance) {
+        nearestDistance = weightedDistance;
         nearestEnemy = enemy;
       }
     }

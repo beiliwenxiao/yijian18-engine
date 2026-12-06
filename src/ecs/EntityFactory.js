@@ -330,6 +330,9 @@ export class EntityFactory {
     // 设置阵营；faction 保留敌我兼容语义，factionId 保存 canonical 战役阵营。
     entity.faction = enemyData.faction || 'enemy';
     entity.factionId = enemyData.factionId || entity.faction;
+    // 兵种显式声明（'melee'/'ranged'/'cavalry'/'spear'…，UnitCombatModifiers 克制查表消费）；
+    // 缺省空串 = 运行时按攻击距离推断（ArmyCommandSystem.resolveUnitClass）
+    entity.unitClass = typeof enemyData.unitClass === 'string' ? enemyData.unitClass : '';
     
     // 添加变换组件
     const position = enemyData.position || { x: 0, y: 0 };

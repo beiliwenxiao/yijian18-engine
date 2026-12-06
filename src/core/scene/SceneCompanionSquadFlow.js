@@ -41,6 +41,8 @@ export class SceneCompanionSquadFlow {
     this._attached = false;
     this._prevDowned = false;
     this._appliedStance = system?.getStance?.() || 'hold';
+    /** 已应用阵型（指挥条切档 → 姿态机整队站位；运行时态不入档） */
+    this._appliedFormation = system?.getFormation?.() || 'square';
     this._dirty = true;
     this._restored = false;
     /** 亲卫队按钮手动打开标记：面板可见性只由手动开关决定（不自动弹出） */
@@ -129,6 +131,7 @@ export class SceneCompanionSquadFlow {
     const tick = this.system.tick(deltaTime);
     if (tick.chargeConverted || tick.reinforced.length > 0) this._dirty = true;
     this._forwardStance();
+    this._forwardFormation();
     this._handleHudScroll();
     // 面板可见性只由用户手动开关决定（2026-12-05 用户裁定：亲卫栏不要自动打开）——
     // 亲卫队按钮（F）/面板 ✕ 手动开合，不再随有亲卫自动弹出；档位切换只剩
@@ -276,6 +279,14 @@ export class SceneCompanionSquadFlow {
   _applyStance(stance) {
     const legionId = this._legionId();
     if (legionId) this._armySystem()?.applyStanceToArmy?.(legionId, stance);
+  }
+
+  /** 阵型变化 → 姿态机整队站位（方阵/锋矢/鹤翼/雁行；2026-12-06 指挥条阵型按钮）。 */
+  _forwardFormation() {
+    const formation = this.system.getFormation?.();
+    if (!formation || formation === this._appliedFormation) return;
+    this._appliedFormation = formation;
+    this._armySystem()?.setFormation?.(formation);
   }
 
   /**

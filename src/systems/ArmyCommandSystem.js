@@ -30,6 +30,9 @@
  */
 import { SquadMemberComponent } from '../ecs/components/SquadMemberComponent.js';
 import { CommandStateComponent, ARMY_STANCES } from '../ecs/components/CommandStateComponent.js';
+import { ARMY_FORMATIONS, ARMY_FORMATION_KEYS } from './UnitCombatModifiers.js';
+
+export { ARMY_FORMATIONS };
 
 /** 选择槽位（2026-11-25 摊平裁定：分队层作废，选择只有「武将 ⇄ 全军」一层）。 */
 export const ARMY_SELECTION_SLOTS = Object.freeze([
@@ -40,6 +43,109 @@ export const ARMY_SELECTION_SLOTS = Object.freeze([
 const FORMATION_SPACING_X = 44;
 const FORMATION_SPACING_Y = 28;   // 2.5D y 压缩
 const ARRIVE_RADIUS = 26;
+
+/** 阵型槽位生成器（局部系：d=朝向前向深度、w=侧向偏移；返回 count 个 {d,w}）。 */
+const FORMATION_SHAPES = {
+  square(count) {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(count)));
+    const rows = Math.ceil(count / cols);
+    return Array.from({ length: count }, (_, index) => ({
+      w: ((index % cols) - (Math.min(count, cols) - 1) / 2) * FORMATION_SPACING_X,
+      d: (Math.floor(index / cols) - (rows - 1) / 2) * FORMATION_SPACING_Y
+    }));
+  },
+  wedge(count) {
+    // 前窄后宽：首排 1 人（尖端在前），逐排 +1；排宽不足时末排居中截断
+    const rows = [];
+    let remaining = count;
+    for (let row = 0; remaining > 0; row += 1) {
+      const width = Math.min(row + 1, remaining);
+      rows.push({ width, row });
+      remaining -= width;
+    }
+    const total = rows.length;
+    return rows.flatMap(({ width, row }) => Array.from({ length: width }, (_, col) => ({
+      w: (col - (width - 1) / 2) * FORMATION_SPACING_X,
+      d: ((total - 1) / 2 - row) * FORMATION_SPACING_Y
+    })));
+  },
+  crane(count) {
+    // 两翼前伸、中军靠后：首格居中殿后，其后逐格左右交替向前外伸
+    const slots = [{ w: 0, d: 0 }];
+    for (let k = 1; k < count; k += 1) {
+      const wing = Math.ceil(k / 2);
+      const side = k % 2 === 1 ? 1 : -1;
+      slots.push({
+        w: side * wing * FORMATION_SPACING_X * 0.8,
+        d: wing * FORMATION_SPACING_Y * 0.9
+      });
+    }
+    return slots;
+  },
+  echelon(count) {
+    // 斜线梯次：单条对角线（右上在前、左下在后）
+    return Array.from({ length: count }, (_, index) => {
+      const k = index - (count - 1) / 2;
+      return { w: k * FORMATION_SPACING_X, d: -k * FORMATION_SPACING_Y * 0.75 };
+    });
+  },
+  line(count) {
+    // 列阵：尽量宽的横列（上限 24 列，超出折行；每行居中）
+    const cols = Math.max(1, Math.min(count, 24));
+    const rows = Math.ceil(count / cols);
+    return Array.from({ length: count }, (_, index) => {
+      const row = Math.floor(index / cols);
+      const col = index % cols;
+      const rowWidth = Math.min(cols, count - row * cols);
+      return {
+        w: (col - (rowWidth - 1) / 2) * FORMATION_SPACING_X,
+        d: (row - (rows - 1) / 2) * FORMATION_SPACING_Y
+      };
+    });
+  },
+  fishscale(count) {
+    // 鱼鳞：层叠错半格的密网（奇数行右移半格，瓦片状层叠推进）
+    const cols = Math.max(3, Math.ceil(Math.sqrt(count)));
+    const rows = Math.ceil(count / cols);
+    return Array.from({ length: count }, (_, index) => {
+      const row = Math.floor(index / cols);
+      const col = index % cols;
+      const rowWidth = Math.min(cols, count - row * cols);
+      const stagger = row % 2 === 1 ? FORMATION_SPACING_X * 0.5 : 0;
+      return {
+        w: (col - (rowWidth - 1) / 2) * FORMATION_SPACING_X + stagger,
+        d: (row - (rows - 1) / 2) * FORMATION_SPACING_Y
+      };
+    });
+  },
+  circle(count) {
+    // 圆阵：首格居中（近战排序自动落中军），环形逐圈外扩
+    const slots = [{ w: 0, d: 0 }];
+    let ring = 1;
+    while (slots.length < count && ring <= 12) {
+      const radius = ring * 38;
+      const slotsOnRing = Math.max(6, Math.round((2 * Math.PI * radius) / 44));
+      for (let i = 0; i < slotsOnRing && slots.length < count; i += 1) {
+        const angle = (i / slotsOnRing) * Math.PI * 2 - Math.PI / 2;
+        slots.push({ w: Math.cos(angle) * radius, d: Math.sin(angle) * radius });
+      }
+      ring += 1;
+    }
+    return slots.slice(0, count);
+  }
+};
+
+/** 局部偏移 → 世界坐标（前向对齐 facing，侧向取其垂直向量；未就绪时退化为原网格布局）。 */
+function rotateFormationOffset(offset, facing) {
+  const fx = Number.isFinite(facing?.x) ? facing.x : 0;
+  const fy = Number.isFinite(facing?.y) ? facing.y : 1;
+  const length = Math.hypot(fx, fy) || 1;
+  const nx = fx / length;
+  const ny = fy / length;
+  // 前向 = (nx, ny)，侧向 = 前向右转 90°（默认朝向 down 时与旧网格逐点一致）
+  return { x: nx * offset.d + ny * offset.w, y: ny * offset.d - nx * offset.w };
+}
+
 /** 行军看门狗：段内无任何单位抵达进展的容忍窗口（人群互挤/障碍卡位时强制推进，保剧情链）。 */
 const MARCH_STALL_MS = 5000;
 const PICK_RADIUS = 30;
@@ -170,6 +276,8 @@ export class ArmyCommandSystem {
     /** @type {Map<string, {entity: Object, armyId: string, formationIndex: number}>} */
     this.units = new Map();
     this.selectionSlot = 'commander';
+    /** 阵型档位（ARMY_FORMATIONS 之一；指挥条切换，控制整队站位形状与战斗加成） */
+    this.formation = 'square';
     /** @type {Set<string>|null} 框选/点选的自定义单位集（entityId） */
     this.customSelection = null;
     /** @type {null|{goal:{x,y}, duration:number, countdown:number, unitIds:string[], done:boolean}} */
@@ -222,6 +330,71 @@ export class ArmyCommandSystem {
   }
 
   getPlayerArmyId() { return this._playerArmyId; }
+
+  /** 切换阵型档位（非法 key 忽略）；**切换即整队变形**——留守档单位走向新阵位。 */
+  setFormation(key) {
+    const formationKey = String(key || '').trim();
+    if (ARMY_FORMATION_KEYS.has(formationKey) && formationKey !== this.formation) {
+      this.formation = formationKey;
+      this._reformFormation();
+    }
+    return this.formation;
+  }
+
+  /**
+   * 切阵即变形（2026-12-06 用户裁定「选择阵型时，士兵要真的移动起来，组成阵型」）：
+   * 玩家军团留守档（hold）单位以全军质心为阵心走向新阵型点（goal+驻点同步更新——
+   * 到达即驻新位，脱战回归也对齐新阵）；接敌/行军/搬运/施工中的单位不打扰
+   * （其下一次移动下令自然使用新阵型）。跟随档（escort）由 _escortFollowPoint
+   * 每帧重算跟随点，切阵后自动展开新阵型，无需此处处理。
+   */
+  _reformFormation() {
+    const armyId = this._playerArmyId;
+    const units = [...this.units.values()]
+      .filter(unit => {
+        if (armyId && unit.armyId !== armyId) return false;
+        const entity = unit.entity;
+        if (!entity || entity.isDead === true || entity.isDying === true) return false;
+        const command = entity.getComponent?.('commandState');
+        if (!command || command.stance !== 'hold' || command.carryState === 'carrying') return false;
+        const job = this.constructionJob;
+        return !(job && !job.done && job.builders.includes(entity.id));
+      })
+      .map(unit => unit.entity);
+    if (!units.length) return;
+    let sumX = 0;
+    let sumY = 0;
+    let samples = 0;
+    for (const entity of units) {
+      const position = entity.getComponent?.('transform')?.position;
+      if (!position) continue;
+      sumX += position.x;
+      sumY += position.y;
+      samples += 1;
+    }
+    if (!samples) return;
+    // 阵心 = 全军当前质心：原地变形，不把部队拽离当前区域
+    const goal = { x: sumX / samples, y: sumY / samples };
+    const points = this._formationPoints(goal, units);
+    units.forEach((entity, index) => {
+      const command = entity.getComponent?.('commandState');
+      const point = points[index] || goal;
+      command.goal = { x: point.x, y: point.y };
+      command.post = { x: point.x, y: point.y };
+    });
+  }
+
+  getFormation() { return this.formation; }
+
+  /**
+   * 实体战斗画像（CombatSystem 兵种克制/阵型加成消费）：
+   * 编组单位返回兵种声明 + 当前阵型；未编组实体返回 null（调用方按组件推断兵种）。
+   */
+  getCombatProfile(entity) {
+    const unit = entity?.id != null ? this.units.get(entity.id) : null;
+    if (!unit) return null;
+    return { unitClass: unit.unitClass || '', formation: this.formation };
+  }
 
   /** 是否军团名册单位（armyId 即军团 id）。 */
   _isPlayerLegion(unit) {
@@ -940,6 +1113,15 @@ export class ArmyCommandSystem {
     return tower;
   }
 
+  /** 注销箭塔运行态（营地箭塔被摧毁/拆除时调用；按 registerTower 返回的引用匹配）。 */
+  unregisterTower(tower) {
+    if (!tower) return false;
+    const index = this.towers.indexOf(tower);
+    if (index < 0) return false;
+    this.towers.splice(index, 1);
+    return true;
+  }
+
   /** 箭塔射击推进：每塔冷却递减 → 射程内最近敌军 → 伤害即时结算 + 箭矢投射回调（纯表现）。
    *  敌军口径与姿态机索敌一致（存活/激活/非友方；FactionRules 同源过滤）。 */
   updateTowers(deltaTime = 0) {
@@ -1526,21 +1708,19 @@ export class ArmyCommandSystem {
   }
 
   /**
-   * 阵型偏移点：目标点为中心的网格分布，按兵种自动站位——近战前排、远程后排。
+   * 阵型偏移点：目标点为中心按当前阵型（this.formation）分布，槽位随阵型朝向旋转，
+   * 按兵种自动站位——近战前排、远程后排（2026-12-06 修正倒挂：近战应取投影最大处）。
    * 「前」= 阵型朝向上的投影最大处（朝向见 _formationFacing）；同类按阵型序号相邻。
    * 返回数组与入参 units 一一对应（调用方按 index 取点）。
    */
   _formationPoints(goal, units) {
     const count = units.length;
-    const cols = Math.max(1, Math.ceil(Math.sqrt(count)));
-    const rows = Math.ceil(count / cols);
-    const startX = goal.x - ((Math.min(count, cols) - 1) * FORMATION_SPACING_X) / 2;
-    const startY = goal.y - ((rows - 1) * FORMATION_SPACING_Y) / 2;
-    const slots = Array.from({ length: count }, (_, index) => ({
-      x: startX + (index % cols) * FORMATION_SPACING_X,
-      y: startY + Math.floor(index / cols) * FORMATION_SPACING_Y
-    }));
+    const shape = FORMATION_SHAPES[this.formation] || FORMATION_SHAPES.square;
     const facing = this._formationFacing(goal, units);
+    const slots = shape(count).map(offset => {
+      const rotated = rotateFormationOffset(offset, facing);
+      return { x: goal.x + rotated.x, y: goal.y + rotated.y };
+    });
     // 槽位自后向前排序（投影升序；同深按槽位序）
     const slotOrder = slots
       .map((slot, index) => ({
@@ -1557,7 +1737,9 @@ export class ArmyCommandSystem {
       })
       .sort((a, b) => a.ranged - b.ranged || a.slot - b.slot || a.index - b.index);
     const points = new Array(count);
-    ranked.forEach((entry, rank) => { points[entry.index] = slots[slotOrder[rank]]; });
+    // 排序倒挂修正（2026-12-06）：近战（rank 0）应取「前」= 投影最大槽位（原实现取最小，
+    // 近战实际落在后排，与「近战前排、远程后排」的注释/规格相反）
+    ranked.forEach((entry, rank) => { points[entry.index] = slots[slotOrder[count - 1 - rank]]; });
     return points;
   }
 }

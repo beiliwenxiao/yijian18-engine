@@ -12,6 +12,7 @@
 
 import { UIElement } from './UIElement.js';
 import { COMPANION_STANCES } from '../systems/CompanionSquadSystem.js';
+import { ARMY_FORMATIONS } from '../systems/UnitCombatModifiers.js';
 
 /** 亲卫网格默认列数（member-cell.columns 未配置时每行三个头像图标） */
 const GRID_COLS = 3;
@@ -32,6 +33,8 @@ const NAME_ROW_HEIGHT = 13;
 const HP_BAR_HEIGHT = 4;
 /** 命令条高度（五档按钮单排，设计像素） */
 const COMMAND_HEIGHT = 26;
+/** 阵型条高度（四阵型按钮单排，设计像素；注入军团系统时渲染） */
+const FORMATION_HEIGHT = 22;
 /** 倒地闪烁呼吸频率 */
 const DOWNED_PULSE_SPEED = 0.12;
 
@@ -47,6 +50,9 @@ const GOLD = '#c9a227';
  * 军团指挥条面板（CompanionListPanel：指挥条 + 状态行 + 将领层）
  * - 命令条：五档指令按钮（跟随/进攻/防守/冲锋/撤退，全员一档——点击 = system.setStance，
  *   由 SceneCompanionSquadFlow 整军应用；PC 1-5 快捷键由其接线）；注入 CompanionSquadSystem 时渲染。
+ * - 阵型条：七阵型站位按钮（方阵/列阵/锋矢/鹤翼/鱼鳞/圆阵/雁行，2026-12-06——点击 = system.setFormation，
+ *   由 SceneCompanionSquadFlow 转发 ArmyCommandSystem：切阵即整队变形走向新阵位 + 战斗加成）；
+ *   矩形派生自 commandBar 部件（同宽紧随其下），无独立部件定义。
  * - 状态行：军衔 + 兵力 总兵力/可统兵（在册 + 后备 / (统率+官职)×50）+ 士气。
  * - 将领层：将领头像格列表（本期张角一人，结构按将领列表预留）；点击将领 = onSelect
  *   （背包左区随之显示该将领的装备/属性）；点空白 = 取消选中。
@@ -108,6 +114,7 @@ export class CompanionListPanel extends UIElement {
     this._companionStats = null;
     this._cells = [];
     this._commandButtons = [];
+    this._formationButtons = [];
     this._hovered = null;
     /** 关闭按钮 hover（参考背包面板同款） */
     this._closeHovered = false;
@@ -229,7 +236,7 @@ export class CompanionListPanel extends UIElement {
 
   /** 主将格已移除（2026-11-21：亲卫列表只列亲卫，主将状态由玩家 HUD/背包承载）。 */
 
-  /** 状态行矩形（stats 部件 y/height 优先；缺省紧随命令条）。 */
+  /** 状态行矩形（stats 部件 y/height 优先；缺省紧随阵型条/命令条）。 */
   _statusRowRect() {
     const part = this._findPart('text');
     const frame = this._panelFrame();
@@ -240,7 +247,21 @@ export class CompanionListPanel extends UIElement {
         height: Math.max(STATS_HEIGHT, (Number(part.height) || STATS_HEIGHT) * frame.scale)
       };
     }
-    return { y: commandBar.y + commandBar.height + 2, height: STATS_HEIGHT };
+    // 缺省布局：命令条下先让出阵型条（注入军团系统时渲染），再接状态行
+    const barsBelow = commandBar.height + 2 + (this.system ? FORMATION_HEIGHT + 2 : 0);
+    return { y: commandBar.y + barsBelow, height: STATS_HEIGHT };
+  }
+
+  /** 阵型条矩形（与命令条同宽，紧随其下；坐标为面板绝对系）。 */
+  _formationBarRect() {
+    const bar = this._commandBarRect();
+    return {
+      x: bar.x,
+      y: bar.y + bar.height + 2,
+      width: bar.width,
+      height: Math.max(14, FORMATION_HEIGHT * this._panelFrame().scale),
+      part: bar.part
+    };
   }
 
   /** 亲卫格配色；无定义返回 null = 内置默认。 */
@@ -320,12 +341,15 @@ export class CompanionListPanel extends UIElement {
     };
   }
 
-  /** 拖动启动前的控件命中（UIClickHandler.handleTitleBarPress）：关闭按钮与命令条按钮不进入拖拽。 */
+  /** 拖动启动前的控件命中（UIClickHandler.handleTitleBarPress）：关闭按钮与命令条/阵型条按钮不进入拖拽。 */
   isInteractiveAt(x, y) {
     if (this._isCloseButtonHit(x, y)) return true;
     return this._commandButtons.some(command => (
       x >= command.x && x <= command.x + command.width
       && y >= command.y && y <= command.y + command.height
+    )) || this._formationButtons.some(formation => (
+      x >= formation.x && x <= formation.x + formation.width
+      && y >= formation.y && y <= formation.y + formation.height
     ));
   }
 
@@ -418,6 +442,8 @@ export class CompanionListPanel extends UIElement {
     // 命令条：五档指令（注入 CompanionSquadSystem 时渲染；点击 = setStance）
     if (this.system) {
       this._drawCommandBar(ctx, snapshot);
+      // 阵型条：四阵型站位档（2026-12-06；点击 = setFormation）
+      this._drawFormationBar(ctx);
     }
 
     // 状态行：军衔 + 兵力 总兵力/可统兵（左）· 士气（右）。名册系统在场时取兵力池口径
@@ -539,6 +565,42 @@ export class CompanionListPanel extends UIElement {
     ctx.textBaseline = 'alphabetic';
   }
 
+  /** 阵型条：七阵型站位按钮（方阵/列阵/锋矢/鹤翼/鱼鳞/圆阵/雁行；紧随命令条下方，点击 = setFormation——
+   *  切换即整队变形，士兵走向新阵位）。 */
+  _drawFormationBar(ctx) {
+    const bar = this._formationBarRect();
+    const gap = 3;
+    const buttonWidth = (bar.width - gap * (ARMY_FORMATIONS.length - 1)) / ARMY_FORMATIONS.length;
+    this._formationButtons = [];
+    const current = this.system.getFormation?.() || 'square';
+    // 七按钮较密：字号随按钮宽度自适应（窄面板不溢出，宽面板维持 11px）
+    const fontSize = Math.max(8, Math.round(Math.min(11, buttonWidth * 0.42) * this._panelFrame().scale));
+    ctx.font = `${fontSize}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ARMY_FORMATIONS.forEach((formation, index) => {
+      const active = current === formation.key;
+      const x = bar.x + index * (buttonWidth + gap);
+      const y = bar.y;
+      const width = Math.floor(buttonWidth);
+      const height = bar.height;
+      this._formationButtons.push({ key: formation.key, x, y, width, height });
+      ctx.fillStyle = active ? STANCE_BG_ACTIVE : String(bar.part?.bgColor || STANCE_BG);
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, 4);
+      ctx.fill();
+      if (active) {
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.fillStyle = active ? STANCE_TEXT_ACTIVE : STANCE_TEXT;
+      ctx.fillText(formation.label, x + width / 2, y + height / 2 + 0.5);
+    });
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
   handleMouseMove(x, y) {
     if (!this.visible) return;
     this._closeHovered = this._isCloseButtonHit(x, y);
@@ -564,11 +626,18 @@ export class CompanionListPanel extends UIElement {
       this._onClose?.();
       return true;
     }
-    // 命令条优先：五档指令点击 = setStance
+    // 命令条优先：五档指令点击 = setStance；其后阵型条 = setFormation
     for (const command of this._commandButtons) {
       if (x >= command.x && x <= command.x + command.width
         && y >= command.y && y <= command.y + command.height) {
         this.system?.setStance?.(command.key);
+        return true;
+      }
+    }
+    for (const formation of this._formationButtons) {
+      if (x >= formation.x && x <= formation.x + formation.width
+        && y >= formation.y && y <= formation.y + formation.height) {
+        this.system?.setFormation?.(formation.key);
         return true;
       }
     }
@@ -639,15 +708,23 @@ export class CompanionListPanel extends UIElement {
 
   // ---- 布局度量 ----
 
-  /** 亲卫网格顶部 y（member-cell 部件 y 为绝对坐标；缺省=状态行下 4px）。 */
+  /** 亲卫网格顶部 y（member-cell 部件 y 为绝对坐标；缺省=状态行下 4px）。
+   *  注入军团系统时网格不低于阵型条下缘（阵型条由命令条下方让位）。 */
   _gridTop() {
     const part = this._findPart('member-cell');
+    const frame = this._panelFrame();
+    let top;
     if (part) {
-      const frame = this._panelFrame();
-      return this.y + frame.offsetY + (Number(part.y) || 92) * frame.scale;
+      top = this.y + frame.offsetY + (Number(part.y) || 92) * frame.scale;
+    } else {
+      const statusRect = this._statusRowRect();
+      top = statusRect.y + statusRect.height + 4;
     }
-    const statusRect = this._statusRowRect();
-    return statusRect.y + statusRect.height + 4;
+    if (this.system) {
+      const formationBar = this._formationBarRect();
+      top = Math.max(top, formationBar.y + formationBar.height + 4);
+    }
+    return top;
   }
 
   /** 每行亲卫数（member-cell.columns，面板编辑器下拉 1~10；缺省 3）。 */

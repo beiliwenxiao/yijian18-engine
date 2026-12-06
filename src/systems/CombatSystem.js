@@ -23,6 +23,8 @@ import { RNG } from '../core/RNG.js';
 import { setTimeoutFn } from '../core/Timers.js';
 import { isHostileTarget } from '../core/FactionRules.js';
 import { resolveSkillArea, isPointInSkillArea } from './SkillArea.js';
+import { resolveCounterMultiplier, resolveFormationCombat, DEFAULT_UNIT_COUNTER_TABLE } from './UnitCombatModifiers.js';
+import { resolveUnitClass } from './ArmyCommandSystem.js';
 
 // 表现层随机：爆炸/碎片/飘血粒子（非玩法结算，非权威；结算随机走 combatRng）
 const fxRng = new RNG();
@@ -69,6 +71,10 @@ export class CombatSystem {
     this.effectAmountFilter = typeof config.effectAmountFilter === 'function'
       ? config.effectAmountFilter
       : null;
+    // 兵种克制/阵型加成（UnitCombatModifiers）：画像提供器由装配层注入（编组单位 →
+    // 兵种声明 + 当前阵型）；克制表可由 config.unitCounterTable 覆盖，缺省 P4b 内置表。
+    this._unitCombatProfileProvider = null;
+    this.unitCounterTable = config.unitCounterTable || DEFAULT_UNIT_COUNTER_TABLE;
     
     // 初始化元素系统
     this.elementSystem = new ElementSystem();
@@ -1414,7 +1420,13 @@ export class CombatSystem {
   calculateDamage(attacker, target, skillElementType = null) {
     const attackerStats = attacker.getComponent('stats');
     const targetStats = target.getComponent('stats');
-    
+
+    // 建筑目标（营地防御工事：栅栏/营门/箭塔，无 stats 组件）：按攻击者攻击力×0.5 定伤
+    // （工事耐久口径），下限 1；不进属性/状态效果链（camp-building-plan.md M3）。
+    if (!targetStats && attackerStats && target.getComponent?.('building')) {
+      return Math.max(1, Math.round(Number(attackerStats.attack) || 0) * 0.5);
+    }
+
     if (!attackerStats || !targetStats) return 0;
     
     // 获取修改后的属性（考虑状态效果）
@@ -1454,7 +1466,86 @@ export class CombatSystem {
         ? (a, t, el, dmg) => this.elementSystem.calculateElementDamage(attackerStats, targetStats, el, dmg)
         : null
     });
-    return result.damage;
+    let damage = result.damage;
+    // 兵种克制 × 阵型加成（UnitCombatModifiers）：乘算落地（表外组合/无画像 = 1.0）。
+    // 修正后下限 1，与 Resolver 的伤害下限口径一致。
+    const classMultiplier = this._resolveClassMultiplier(attacker, target);
+    if (classMultiplier !== 1 && damage > 0) {
+      damage = Math.max(1, Math.round(damage * classMultiplier));
+    }
+    return damage;
+  }
+
+  /** 注入兵种/阵型画像提供器 (entity) => { unitClass, formation } | null（装配层接线）。 */
+  setUnitCombatProfileProvider(provider) {
+    this._unitCombatProfileProvider = typeof provider === 'function' ? provider : null;
+  }
+
+  /**
+   * 攻守双方的克制 × 阵型乘算：
+   * - 兵种克制：攻方兵种 → 守方兵种查表（P4b：骑兵压制 + 枪兵反骑；表外 1.0）；
+   * - 阵型加成：攻方阵型 attack 系数 × 守方阵型 defense 系数（方阵基准 1.0）。
+   * 兵种解析：画像提供器（编组单位声明）→ squadMember/entity 显式声明 → 攻击距离推断。
+   */
+  _resolveClassMultiplier(attacker, target) {
+    if (!this._unitCombatProfileProvider) return 1;
+    const attackerProfile = this._unitCombatProfileProvider(attacker) || null;
+    const targetProfile = this._unitCombatProfileProvider(target) || null;
+    const attackerClass = attackerProfile?.unitClass
+      || attacker?.getComponent?.('squadMember')?.unitClass
+      || attacker?.unitClass
+      || resolveUnitClass(attacker);
+    const targetClass = targetProfile?.unitClass
+      || target?.getComponent?.('squadMember')?.unitClass
+      || target?.unitClass
+      || resolveUnitClass(target);
+    const counter = resolveCounterMultiplier(attackerClass, targetClass, this.unitCounterTable);
+    const attackerFormation = resolveFormationCombat(attackerProfile?.formation);
+    const targetFormation = resolveFormationCombat(targetProfile?.formation);
+    return counter * attackerFormation.attack * targetFormation.defense;
+  }
+
+  /**
+   * 建筑伤害结算（camp-building-plan.md M3）：BuildingComponent.takeDamage 纯状态改动，
+   * 摧毁演出/碰撞摘除/栅栏缺口记账由宿主（CampFoundationFlow）逐帧扫描 destroyed 推进；
+   * 这里只负责数值落地与浮动文字表现，返回与 applyDamage 兼容的最小事件形状。
+   */
+  _applyBuildingDamage(target, damage, damageType, context = {}) {
+    const building = target.getComponent('building');
+    if (!building || building.destroyed) {
+      return { target, appliedDamage: 0, isDead: true, hpBefore: 0, hpAfter: 0, buildingOnly: true };
+    }
+    const sourceEntity = context.sourceEntity
+      || (target !== this.playerEntity ? this.playerEntity : null);
+    const requestedDamage = Math.max(0, Math.floor(Number(damage) || 0));
+    const hpBefore = Number(building.hp) || 0;
+    const result = building.takeDamage(requestedDamage);
+    const hpAfter = Number(result.hp) || 0;
+    const appliedDamage = Math.max(0, hpBefore - hpAfter);
+    const transform = target.getComponent?.('transform');
+    if (appliedDamage > 0 && transform?.position && this.floatingTextManager?.addText) {
+      try {
+        this.floatingTextManager.addText(
+          transform.position.x,
+          transform.position.y - 24,
+          `-${appliedDamage}`,
+          '#c9a227'
+        );
+      } catch (error) { /* 表现失败不回滚数值 */ }
+    }
+    return {
+      target,
+      sourceEntity,
+      sourceEntityId: sourceEntity?.id || null,
+      attackKind: context.attackKind || 'building',
+      requestedDamage,
+      appliedDamage,
+      damageType,
+      hpBefore,
+      hpAfter,
+      isDead: building.destroyed === true,
+      buildingOnly: true
+    };
   }
 
   /**
@@ -1468,6 +1559,12 @@ export class CombatSystem {
   applyDamage(target, damage, knockbackDir = null, damageType = null, context = {}) {
     const stats = target.getComponent('stats');
     const transform = target.getComponent('transform');
+
+    // 建筑目标（营地防御工事：栅栏/营门/箭塔，无 stats 组件）：
+    // 伤害走 BuildingComponent.takeDamage，不进 P17 耐久/击退/伤亡事件链（M3）。
+    if (!stats && target.getComponent?.('building')) {
+      return this._applyBuildingDamage(target, damage, damageType, context);
+    }
 
     if (!stats) return null;
 

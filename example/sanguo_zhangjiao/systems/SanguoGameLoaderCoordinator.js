@@ -458,7 +458,10 @@ function configureSharedClassEffects(gameLoader) {
         siteId: data?.structure?.siteId || data?.siteId || null
       }),
       validateSite: ({ siteId, definition }) => {
-        const site = constructionSites.get(siteId);
+        // 营地营建实例 site（site.camp.<key>:<n>，M2 一建筑一实例/营房可多栋）：
+        // 按去实例后缀的基础 id 校验定义与场景，落进下方 S02 分支的同一事实门。
+        const site = constructionSites.get(String(siteId).replace(/:\d+$/, ''))
+          || constructionSites.get(siteId);
         if (!site || site.sceneId !== this.currentSceneId || site.definitionId !== definition.id) {
           return { ok: false, code: 'invalidSite' };
         }
@@ -472,6 +475,12 @@ function configureSharedClassEffects(gameLoader) {
           const rescueSucceeded = story.zhangManchengSurvived === true
             && story.rescueResults?.[S05_ZHANG_MANCHENG_RESCUE_ID]?.survived === true;
           return rescueSucceeded && story.s06Decision?.committed !== true
+            ? { ok: true }
+            : { ok: false, code: 'constructionSiteLocked' };
+        }
+        if (site.sceneId === 'S02') {
+          // 军营营帐升级（camp-building-plan.md M1）：扎营完成即开放施工点
+          return story.s02CampLaid === true
             ? { ok: true }
             : { ok: false, code: 'constructionSiteLocked' };
         }

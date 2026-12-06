@@ -302,6 +302,15 @@ export class SceneGameplaySystemAssembler {
     // 军团指挥（M1）：编组选择 + 点地移动 + 命令达成倒计时；设计见 .trae/rules/army-command-design.md
     scene.armyCommandFlow = new SceneArmyCommandFlow(scene);
     scene.armyCommandFlow.attach();
+    // 兵种克制/阵型加成（UnitCombatModifiers）：编组单位画像（兵种声明 + 当前阵型）由
+    // ArmyCommandSystem 提供；未编组实体回退 squadMember/entity 显式声明或攻击距离推断
+    scene.combatSystem?.setUnitCombatProfileProvider?.(entity => {
+      const profile = scene.armyCommandFlow?.system?.getCombatProfile?.(entity);
+      if (profile) return profile;
+      return {
+        unitClass: entity?.getComponent?.('squadMember')?.unitClass || entity?.unitClass || ''
+      };
+    });
     scene.equipmentSystem = new EquipmentSystem();
     // P17：战斗结算需要按出手/受击扣减装备耐久
     if (scene.combatSystem) scene.combatSystem.equipmentSystem = scene.equipmentSystem;

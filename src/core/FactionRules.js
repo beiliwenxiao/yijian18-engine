@@ -34,6 +34,19 @@ export function isHostileTarget(entity, candidate) {
   if (candidate === entity || candidate?.isDead || candidate?.isDying || candidate?.isSoulState) return false;
   // 剧情倒地（如 S02 救援昏倒）：敌人不再索敌，避免剧情演出被击杀流程打断。
   if (candidate?.plotDowned) return false;
+  // 载具乘员（骑乘中）：受载具保护不单独成为目标——攻击落点归载具/建筑本体
+  // （如营寨箭塔：塔体吃伤害、乘员免受直接索敌，塔毁弹员后再回到普通目标池）。
+  if (candidate.hasComponent?.('rider')) return false;
+  // 营地防御工事（camp-building-plan.md M3：栅栏/营门/箭塔，campDefense 标记）：
+  // 敌方军团的合法攻击目标（围城惯例——营门是天然突破口，索敌加权见 AISystem）；
+  // 友方/玩家阵营不将其视为敌对。已摧毁工事退出目标池。
+  if (candidate?.campDefense === true) {
+    if (entity.faction === 'enemy') {
+      const building = candidate.getComponent?.('building');
+      return building?.destroyed !== true;
+    }
+    return false;
+  }
   // 友方阵营守卫（faction friendly）：对任何施法者/攻击者都非敌对。
   if (candidate?.faction === 'friendly') return false;
   // 休眠单位（placement aiActive:false / deactivateAI，待剧情激活）：激活前不构成任何人的

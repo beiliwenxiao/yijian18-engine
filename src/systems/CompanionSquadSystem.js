@@ -65,6 +65,8 @@ export function resolveCommandCap({ command = 0, rankValue = 0, cap = 10000 } = 
   return Math.max(0, Math.min((commandValue + rankValueNumber) * 50, ceiling));
 }
 
+import { ARMY_FORMATION_KEYS } from './UnitCombatModifiers.js';
+
 const STANCE_KEYS = new Set(COMPANION_STANCES.map(stance => stance.key));
 
 const DEFAULT_MORALE_RULE = Object.freeze({
@@ -139,6 +141,8 @@ export class CompanionSquadSystem {
     this.stance = 'hold';
     /** 玩家是否显式切过档（随档入档）：读档据此区分「旧档遗留的默认跟随」与「玩家选择的跟随」。 */
     this.stanceChosen = false;
+    /** 阵型档位（指挥条第二排；运行时战术态不入档，随场景重置为方阵） */
+    this.formation = 'square';
     this.morale = this.rule.morale.initial;
     this.moraleLedger = {
       lastRestDay: null,
@@ -303,6 +307,22 @@ export class CompanionSquadSystem {
   }
 
   getStance() { return this.stance; }
+
+  /**
+   * 切换阵型档位（指挥条第二排，非法 key 忽略；返回 {ok, formation}）。
+   * 站位为手感级选择，不发事件——姿态机消费由场景流对比转发（与 _forwardStance 同式）。
+   */
+  setFormation(key) {
+    const formationKey = String(key || '').trim();
+    if (!ARMY_FORMATION_KEYS.has(formationKey)) {
+      return { ok: false, code: 'unknownFormation', formation: this.formation };
+    }
+    const changed = this.formation !== formationKey;
+    this.formation = formationKey;
+    return { ok: true, formation: this.formation, changed };
+  }
+
+  getFormation() { return this.formation; }
 
   // ─── 士气 ────────────────────────────────────────────────
 
