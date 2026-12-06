@@ -52,6 +52,10 @@ export class EntityRenderer2D {
     // 将领判定回调（2026-12-06 用户裁定：头顶名字+血条常显只保留玩家与将领）。
     // 数据源由宿主注入（场景将领层 getLegionGenerals）；缺省无将领 = 全部按普通单位门控。
     this.isGeneralUnit = typeof options.isGeneralUnit === 'function' ? options.isGeneralUnit : () => false;
+    // 敌对判定回调（2026-12-06 用户裁定：敌对势力血条恒红）。数据源由宿主注入
+    // （FactionRules.isHostileFaction——纯阵营关系，不含休眠/剧情等索敌状态守卫）；
+    // 缺省永不敌对 = 血条维持血量渐变。
+    this.isHostileUnit = typeof options.isHostileUnit === 'function' ? options.isHostileUnit : () => false;
     /** NPC 头顶 UI 离屏缓存（entity → {canvas, key}）：名称+血条一次绘成小位图常显，
      *  之后每帧一次 drawImage；失效键=名字|hp|maxHp|颜色——被伤害/升档自动重绘，
      *  平时零 fillText（第一工程原则）。WeakMap 随实体回收。 */
@@ -927,7 +931,9 @@ export class EntityRenderer2D {
     const maxHp = Math.max(1, Number(stats?.maxHp) || Number(building?.maxHp) || 1);
     const hp = Math.max(0, Math.min(maxHp, Number(stats?.hp ?? building?.hp) || 0));
     const color = name?.color || '#ffffff';
-    const key = `${text}|${hp}|${maxHp}|${color}|${showName ? 1 : 0}`;
+    // 敌对标记进缓存键：位图烘焙血条颜色（敌对恒红），阵营翻转时重绘一次
+    const hostile = this.isHostileUnit(entity) === true;
+    const key = `${text}|${hp}|${maxHp}|${color}|${showName ? 1 : 0}|${hostile ? 1 : 0}`;
     const barWidth = 40;
     const barHeight = 4;
     let cache = this._overheadCache.get(entity);
@@ -981,8 +987,7 @@ export class EntityRenderer2D {
     const ratio = hp / maxHp;
     c2d.fillStyle = '#333333';
     c2d.fillRect(barX, barY, barWidth, barHeight);
-    c2d.fillStyle = entity?.faction === 'neutral' ? '#ffdd33'
-      : (ratio > 0.5 ? '#00ff00' : ratio > 0.2 ? '#ffaa00' : '#ff0000');
+    c2d.fillStyle = this._resolveHealthBarColor(entity, ratio);
     c2d.fillRect(barX, barY, barWidth * ratio, barHeight);
     c2d.strokeStyle = '#ffffff';
     c2d.lineWidth = 1;
@@ -991,6 +996,18 @@ export class EntityRenderer2D {
     cache = { canvas, key };
     this._overheadCache.set(entity, cache);
     ctx.drawImage(canvas, x - canvasW / 2, y - height - 4 - canvasH);
+  }
+
+  /**
+   * 血条填充色（两条血条路径共用一档）：
+   * - 敌对势力恒红（2026-12-06 用户裁定：阵营敌我识别优先于血量读数）；
+   * - 中立生物（faction=neutral，如野兔）恒定黄色以示「非敌对」；
+   * - 其余（友军/玩家方）按血量绿→黄→红渐变。
+   */
+  _resolveHealthBarColor(entity, hpRatio) {
+    if (entity?.faction === 'neutral') return '#ffdd33';
+    if (this.isHostileUnit(entity) === true) return '#ff0000';
+    return hpRatio > 0.5 ? '#00ff00' : hpRatio > 0.2 ? '#ffaa00' : '#ff0000';
   }
 
   _renderHealthBar(ctx, entity, stats, npc, x, y, height, nearPlayer = false) {
@@ -1006,12 +1023,7 @@ export class EntityRenderer2D {
 
     ctx.fillStyle = '#333333';
     ctx.fillRect(barX, barY, barWidth, barHeight);
-    // 中立生物（faction=neutral，如野兔）：血条恒定黄色以示「非敌对」；敌对按血量绿→黄→红渐变
-    if (entity?.faction === 'neutral') {
-      ctx.fillStyle = '#ffdd33';
-    } else {
-      ctx.fillStyle = hpRatio > 0.5 ? '#00ff00' : hpRatio > 0.2 ? '#ffaa00' : '#ff0000';
-    }
+    ctx.fillStyle = this._resolveHealthBarColor(entity, hpRatio);
     ctx.fillRect(barX, barY, barWidth * hpRatio, barHeight);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;

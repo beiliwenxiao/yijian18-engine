@@ -39,19 +39,33 @@ export function isHostileTarget(entity, candidate) {
   if (candidate.hasComponent?.('rider')) return false;
   // 营地防御工事（camp-building-plan.md M3：栅栏/营门/箭塔，campDefense 标记）：
   // 敌方军团的合法攻击目标（围城惯例——营门是天然突破口，索敌加权见 AISystem）；
-  // 友方/玩家阵营不将其视为敌对。已摧毁工事退出目标池。
+  // 友方/玩家阵营不将其视为敌对。**已摧毁工事退出目标池**（摧毁态是索敌语义，
+  // 不进 isHostileFaction 的纯阵营关系判定）。
   if (candidate?.campDefense === true) {
-    if (entity.faction === 'enemy') {
-      const building = candidate.getComponent?.('building');
-      return building?.destroyed !== true;
-    }
-    return false;
+    if (entity.faction !== 'enemy') return false;
+    const building = candidate.getComponent?.('building');
+    return building?.destroyed !== true;
   }
+  return isHostileFaction(entity, candidate)
+    // 休眠单位（placement aiActive:false / deactivateAI，待剧情激活）：激活前不构成任何人的
+    // 敌对目标——否则友方 AI 会在剧情开战前就近攻击到场待命的敌人（如 S02 问罪现场的县兵）。
+    && candidate?.aiActive !== false;
+}
+
+/**
+ * 阵营敌对关系判定（纯关系，不含激活/剧情/倒地等**索敌状态守卫**）：
+ * 「这单位的势力与我这方是否敌对」的身份判定，供头顶血条分色（2026-12-06 用户裁定：
+ * 敌对势力血条恒红）等表现层敌我识别使用——休眠待命的县兵仍是敌对势力，只是暂时
+ * 不索敌；索敌/伤害有效性继续走 isHostileTarget（含状态守卫）。
+ */
+export function isHostileFaction(entity, candidate) {
+  if (!entity || !candidate || candidate === entity) return false;
+  if (candidate?.isDead || candidate?.isDying) return false;
+  // 营地防御工事（camp-building-plan.md M3）：敌方军团的合法攻击目标；
+  // 友方/玩家阵营不将其视为敌对。
+  if (candidate?.campDefense === true) return entity.faction === 'enemy';
   // 友方阵营守卫（faction friendly）：对任何施法者/攻击者都非敌对。
   if (candidate?.faction === 'friendly') return false;
-  // 休眠单位（placement aiActive:false / deactivateAI，待剧情激活）：激活前不构成任何人的
-  // 敌对目标——否则友方 AI 会在剧情开战前就近攻击到场待命的敌人（如 S02 问罪现场的县兵）。
-  if (candidate?.aiActive === false) return false;
   if (hasTag(entity, 'battleParticipant')) {
     const candidateParticipates = hasTag(candidate, 'battleParticipant')
       || hasTag(candidate, 'battleIntervenor');
@@ -66,4 +80,4 @@ export function isHostileTarget(entity, candidate) {
   return true;
 }
 
-export default { isHostileTarget };
+export default { isHostileTarget, isHostileFaction };

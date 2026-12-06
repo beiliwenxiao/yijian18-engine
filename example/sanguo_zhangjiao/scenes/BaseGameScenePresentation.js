@@ -11,6 +11,7 @@
  ************************************************************/
 
 import { Logger } from '../../../src/core/Logger.js';
+import { isHostileFaction } from '../../../src/core/FactionRules.js';
 import { applySceneRuntimeConfig, toggleSceneDebugPanel } from '../../../src/core/scene/RuntimeDebugWiring.js';
 import { EntityRenderer2D } from '../../../src/rendering/EntityRenderer2D.js';
 import { getNpcRenderStyle } from '../../../src/rendering/NpcRenderStyles.js';
@@ -335,6 +336,10 @@ export class BaseGameScenePresentation extends BaseGameSceneGameplayHooks {
           }
           return cache.set.has(entity);
         },
+        // 敌对判定（2026-12-06 用户裁定：敌对势力血条恒红）：FactionRules 纯阵营关系
+        // （isHostileFaction，不含休眠/剧情等索敌守卫——休眠县兵仍是敌对势力），
+        // 以当前操控实体（附身切换跟随）为参照方
+        isHostileUnit: entity => isHostileFaction(this.playerEntity, entity),
         // 物体摆动风源（M3 SwayFX）：摆动幅度/频率随 WeatherSystem 风强调制
         getWind: () => this.weatherSystem?.getWindState?.() || null
       });
