@@ -113,7 +113,7 @@
         "nextNode": null,
         "portrait": "zhangjiao",
         "speaker": "张角",
-        "text": "光给一碗粥，救不了明天。开箱，取铜钱来——七枚一串，缠成剑形，一户一串。"
+        "text": "光给一碗粥，救不了明天。开箱，取铜钱来——七枚一串，缠成剑形，一人一串。"
       },
       "tip": {
         "speaker": "旁白",
@@ -1237,28 +1237,6 @@
     "runtimeStarted": true,
     "startNode": "start",
     "title": "裴元绍来投"
-  },
-  {
-    "id": "dialogue.s02.beggar.join",
-    "nodes": {
-      "kneel": {
-        "nextNode": "wear",
-        "speaker": "乞讨孩童",
-        "text": "大人……你给我粥喝，还给我剑。我也要戴黄巾！我跑得快，我能帮大人传消息、望风放哨！"
-      },
-      "start": {
-        "nextNode": "kneel",
-        "speaker": "旁白",
-        "text": "（孩子把碗放下，学着信众的样子跪坐端正，仰头望着张角。）"
-      },
-      "wear": {
-        "speaker": "旁白",
-        "text": "（张角笑着取下一块黄巾，亲手系在孩子的额头上。从此荒村里多了一个跑得最快的信众。）"
-      }
-    },
-    "runtimeStarted": true,
-    "startNode": "start",
-    "title": "孩童入教"
   },
   {
     "id": "dialogue.s02.recruitYellow",

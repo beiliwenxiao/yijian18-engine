@@ -365,7 +365,9 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
         aiming: this._ensureSkillActions(),
         triggerBindings: this._sceneTriggerBindings,
         getNpcInteraction: () => this.context?.services?.npcInteraction || null,
-        worldInteraction: this._ensureWorldInteraction()
+        worldInteraction: this._ensureWorldInteraction(),
+        // 营地防御工事交互（M3：营门开关/箭塔乘降/栅栏修理；S02 协调器装配后可用）
+        getCampInteraction: () => this.s02ArmyRescueCoordinator?.campFoundation || null
       });
     }
     return this._inputFlow;

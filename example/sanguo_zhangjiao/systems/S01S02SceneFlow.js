@@ -2432,9 +2432,13 @@ export class S01S02Coordinator {
         this._showShelterConstructionProgress('interrupted');
         this.shelterConstructionProgressActive = false;
       }
-      const willComplete = pending?.status === 'active'
-        && pending.elapsed + dt >= pending.duration;
-      if (willComplete) {
+      // 任一施工 pending 将达终态时捕获回滚快照（S01 庇护所 / S02 军营营帐共用一条通道）
+      const pendingSites = this.scene.constructionSystem.serialize?.()?.pending || [];
+      const willComplete = pendingSites.some(entry => (
+        entry?.status === 'active'
+        && Number(entry.elapsed) + Math.max(0, Number(dt) || 0) >= Number(entry.duration)
+      ));
+      if (willComplete && !this.pendingConstructionRollback) {
         this.pendingConstructionRollback = this.scene.s10ConstructionCoordinator?._captureConstructionRollback?.();
       }
       const terminal = this.scene.constructionSystem.update(dt);
@@ -2455,6 +2459,20 @@ export class S01S02Coordinator {
         this._ensureShelterConstructionFx();
       } else {
         this._clearShelterConstructionFx();
+      }
+      if (terminal.length > 0) {
+        // S02 军营营帐升级链终态（庇护所→营帐换装/营地升级/检查点）；庇护所终态走
+        // handleConstructionEvent 事件通道结算，两链共用同一回滚快照。
+        void Promise.resolve(
+          this.scene.s02ArmyRescueCoordinator?.handleCampConstructionTerminal?.(
+            terminal, this.pendingConstructionRollback
+          )
+        ).then(consumed => {
+          if (consumed === true) this.pendingConstructionRollback = null;
+        }).catch(error => {
+          console.warn('[S01S02Coordinator] 营地施工终态处理失败', error);
+          this.pendingConstructionRollback = null;
+        });
       }
     }
     this._updateControlledVineClimb();

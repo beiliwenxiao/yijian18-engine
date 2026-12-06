@@ -26,8 +26,16 @@
  * 搬运完成由 ArmyCommandSystem.onRescueComplete 回调驱动本类触发
  * enterRegion 剧情事件（regionId 归触发器数据所有）。
  */
-import { S02RitualFlow, S02_HERO_RECRUITS, S02_HERO_PLACEMENT_PREFIX } from './S02RitualFlow.js';
+import {
+  S02RitualFlow,
+  S02_HERO_RECRUITS,
+  S02_HERO_PLACEMENT_PREFIX,
+  S02_BEGGAR_PLACEMENT_ID,
+  S02_BEGGAR_GENERAL_TITLE
+} from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
+import { CampFoundationFlow } from './CampFoundationFlow.js';
+import { CampBuildPanel } from '../../../src/ui/CampBuildPanel.js';
 import { SceneStatusBadgesView } from '../../../src/ui/SceneStatusBadgesView.js';
 import { LegionPanel } from '../../../src/ui/LegionPanel.js';
 import {
@@ -81,6 +89,105 @@ export class S02ArmyRescueCoordinator {
     this._protagonistHalfSat = false;
     /** 营栅事实对账一次性标记（update 首帧按存档状态补交，见 _reconcileCampWalls） */
     this._campWallsReconciled = false;
+    /** 营地落地/升级通用编排（camp-building-plan.md M1：三件套立起/粮账登记/营帐升级） */
+    this.campFoundation = new CampFoundationFlow({
+      scene,
+      defaultCampId: 'camp.s02.field',
+      getPlayerArmyId: () => this._playerArmyId(),
+      ensurePlayerArmy: () => this._ensurePlayerArmy(),
+      onCampRegistered: (campId, pos) => {
+        this._campSupplyCampId = campId;
+        if (pos) this._campSupplyPosition = pos;
+      },
+      campLaidEvent: 'armyCampLaid',
+      campLaidTip: { text: '营地扎立完成：篝火燃起，全军就地驻守。', title: '扎营' },
+      batches: [
+        // 功能建筑/营门/营地三件套（火堆/制皮木支架/小庇护所）随 s02CampLaid 立即立起，
+        // 20 段营栅 8 秒后随 s02CampWalls 成圈（2026-12-01 用户裁定的扎营分批演出）
+        { fact: 'story.s02.camp.laid', groups: ['S02-camp-buildings'], delayMs: 0,
+          tombstones: [{ id: 'S02-porridge-table', reason: 's02CampLaid' }] },
+        { fact: 'story.s02.camp.walls', groups: ['S02-camp-buildings'], delayMs: 8000 }
+      ],
+      tentUpgrade: {
+        siteId: 'site.s02.barracks_tent',
+        definitionId: 'construction.barracks_tent_upgrade',
+        shelterPlacementId: 'S02-camp-shelter',
+        tentGroup: 'S02-camp-tent',
+        tentFact: 'story.s02.barracksTentBuilt',
+        campLaidFact: 's02CampLaid',
+        builtFactKey: 's02BarracksTentBuilt'
+      },
+      // M2 营建（camp-building-plan.md：锚点吸附选址 + 栅栏环）：
+      // 单体建筑清单（弓箭坊/营房/粮仓/箭塔；铁匠铺由剧情播种，不进营建菜单）；
+      // 栅栏三材质（土垒暂复用木栅栏图，专属图待补），一次成圈 + 调整模式。
+      campRadius: 260,
+      buildables: [
+        { key: 'bowyery', definitionId: 'construction.camp.bowyery', name: '弓箭坊',
+          buildingType: 'generic', width: 128, height: 96, footprint: { w: 96, h: 60 },
+          stationId: 'station.camp.bowyery' },
+        { key: 'barracks', definitionId: 'construction.camp.barracks', name: '营房',
+          buildingType: 'barracks', width: 128, height: 96, footprint: { w: 100, h: 60 },
+          barracks: true },
+        { key: 'granary', definitionId: 'construction.camp.granary', name: '粮仓',
+          buildingType: 'generic', width: 120, height: 90, footprint: { w: 90, h: 60 },
+          granary: true },
+        { key: 'arrowTower', definitionId: 'construction.camp.arrow_tower', name: '箭塔',
+          buildingType: 'tower', controllable: true, width: 112, height: 156, footprint: { w: 88, h: 70 },
+          towerCombat: { attackRange: 300, attackDamage: 18, attackInterval: 1.4 } }
+      ],
+      // M4 工位视觉映射：虚拟/剧情工位的站位放置物（民夫就位与工位锚点来源）
+      stationViews: {
+        'site.s02.forge': 'S02-building-smithy',
+        'site.s02.workshop': 'S02-building-workshop',
+        'site.s02.tannery': 'S02-camp-tanning-rack'
+      },
+      // M5 后勤：粮仓扩容/营房驻军容量参数 + 脚夫矿线（矿点→营地，决策 6 运输环节）
+      logistics: {
+        granaryCapacityBonus: 500,
+        garrisonPerBarracks: 100,
+        minePoint: {
+          placementId: 'S02-camp-mine-point',
+          resource: 'iron',
+          perTrip: 4,
+          tripSeconds: 45,
+          dwellSeconds: 6
+        }
+      },
+      fence: {
+        styles: {
+          wood: { name: '木栅栏', imageId: 's10.construction.simpleWall', width: 150, height: 100,
+            segmentLength: 110, maxHp: 120, thickness: 12,
+            costs: [{ itemId: 'resource.wood', quantity: 24 }] },
+          barricade: { name: '拒马', imageId: 's10.construction.barricade', width: 128, height: 84,
+            segmentLength: 96, maxHp: 180, thickness: 14,
+            costs: [{ itemId: 'resource.wood', quantity: 18 }, { itemId: 'resource.iron', quantity: 4 }] },
+          wall: { name: '土垒', imageId: 's10.construction.simpleWall', width: 150, height: 100,
+            segmentLength: 130, maxHp: 300, thickness: 20,
+            costs: [{ itemId: 'resource.wood', quantity: 10 }, { itemId: 'resource.iron', quantity: 8 }] }
+        },
+        defaultRadius: 220,
+        gateLimit: 2,
+        gateImageId: 's12.structure.yamenGate',
+        repairCosts: {
+          damaged: [{ itemId: 'resource.wood', quantity: 2 }],
+          destroyed: [{ itemId: 'resource.wood', quantity: 6 }]
+        }
+      }
+    });
+    // 营建面板（军营营帐交互入口）：模态，与军团面板同级；快照/操作直连 CampFoundationFlow
+    const campBuildPanel = new CampBuildPanel({
+      x: 300,
+      y: 150,
+      getSnapshot: () => this.campFoundation.getPanelSnapshot(),
+      onStartPlacement: key => this.campFoundation.startBuildPlacement(key),
+      onBuildFence: (styleKey, options) => this.campFoundation.startFencePlacement(styleKey, options || {}),
+      onSetFenceDraft: patch => this.campFoundation.setFenceDraft(patch),
+      onEnterAdjust: () => this.campFoundation.enterFenceAdjust(),
+      onConfirmBuild: () => this.campFoundation.confirmBuildMode(),
+      onCancelBuild: () => this.campFoundation.cancelBuildMode()
+    });
+    scene.uiClickHandler?.registerElement?.(campBuildPanel);
+    if (scene.context?.ui) scene.context.ui.campBuild = campBuildPanel;
     // 小地图侧 HUD：资源读数（粮草/饷钱）+ 军团徽章（张角信众队 ×N）
     this._installStatusBadges();
   }
@@ -196,6 +303,22 @@ export class S02ArmyRescueCoordinator {
       && (!this.scene.entityStore || this.scene.entityStore.getById?.(zhangjiao.id))) {
       generals.push({ entity: zhangjiao, name: '张角', title: '大贤良师', selected: selected === zhangjiao });
     }
+    // 乞讨孩童（2026-12-06 用户裁定：第一个转化、入将领层——首碗即入教改名黄巾小信众，
+    // 留作将来长大后成为某个名将；已入编（squadMember）且存活才列为将领）
+    if (this.scene.currentSceneId === 'S02') {
+      const child = (this.scene.entityStore?.all || []).find(item =>
+        item?.placementId === S02_BEGGAR_PLACEMENT_ID
+        && item.getComponent?.('squadMember')
+        && item.isDead !== true && item.isDying !== true);
+      if (child) {
+        generals.push({
+          entity: child,
+          name: child.name || '黄巾小信众',
+          title: S02_BEGGAR_GENERAL_TITLE,
+          selected: selected === child
+        });
+      }
+    }
     // 知名武将来投（施粥感化阈值转化，2026-12-05 用户裁定）：军团内按放置点前缀扫描
     if (this.scene.currentSceneId === 'S02') {
       for (const hero of S02_HERO_RECRUITS) {
@@ -232,7 +355,36 @@ export class S02ArmyRescueCoordinator {
     this._handlePendingCommand();
     this._tickProtagonistHalfSit();
     this._assertProtagonistLyingPose();
+    this._updateCampConstructionRuntime(deltaTime);
+    // M2 营建：建造模式世界输入（选址确认/栅栏调整）+ 首帧实体对账
+    this.campFoundation.update(deltaTime);
     this._reconcileCampWalls();
+  }
+
+  /**
+   * 营地施工运行时推进（S02 军营营帐升级链；S10 _updateConstructionRuntime 同款）：
+   * pending 将达终态时先捕获回滚快照，update(dt) 产出终态后委托 CampFoundationFlow
+   * 结算（完成=事实+庇护所退场+营帐立起+营地升级+检查点）。施工期间跨场景旅行时
+   * 由 S01S02SceneFlow 的 S01 侧 ticker 兜底推进，两路共用同一结算器。
+   */
+  _updateCampConstructionRuntime(deltaTime) {
+    const scene = this.scene;
+    const construction = scene.constructionSystem;
+    if (!construction || scene._constructionCheckpointBusy === true) return;
+    const pendingSites = construction.serialize?.()?.pending || [];
+    const willReachTerminal = pendingSites.some(entry => (
+      entry?.status === 'active'
+      && Number(entry.elapsed) + Math.max(0, Number(deltaTime) || 0) >= Number(entry.duration)
+    ));
+    const rollback = willReachTerminal
+      ? scene.s10ConstructionCoordinator?._captureConstructionRollback?.() || null
+      : null;
+    const terminal = construction.update(deltaTime);
+    if (terminal.length === 0) return;
+    void Promise.resolve(this.campFoundation.handleCampConstructionTerminal(terminal, rollback))
+      .catch(error => {
+        console.warn('[S02ArmyRescueCoordinator] 营地施工终态处理失败', error);
+      });
   }
 
   /**
@@ -652,11 +804,6 @@ export class S02ArmyRescueCoordinator {
     this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-guard', authoritative: true });
     this.scene._showScreenTip?.(`一次入列（可统兵 ${cap}，由统率与官职决定）。`, { title: '招兵' });
     return { ok: true, cap };
-  }
-
-  /** 乞讨孩童招入教中（2026-12-05 用户裁定）：委托施粥流程（fact 在成功后提交）。 */
-  beggarJoin() {
-    return this.ritual.beggarJoin();
   }
 
   // ─── 背包入仓（2026-12-05 用户裁定：背包的钱/粮需入仓库才变为军粮/军饷）──────
@@ -1209,35 +1356,10 @@ export class S02ArmyRescueCoordinator {
       }
       if (commandKey !== 'camp') return;
       this._campActive = false;
-      this._registerFieldCamp(builtPos);
-      scene._showScreenTip?.('营地扎立完成：篝火燃起，全军就地驻守。', { title: '扎营' });
-      // 营寨逐渐出现（2026-12-01 用户裁定）：先落扎营事实（spawnWhen 门控），再按批
-      // spawn——功能建筑/营门/征召官随 s02CampLaid 立即立起，20 段营栅 8 秒后随
-      // s02CampWalls 成圈。spawnMatching 按 shouldSpawn 过滤（未到批次的 placement
-      // 条件不满足自动跳过），alreadySpawned 幂等可重入；读档对账见 _reconcileCampWalls。
-      const spawnCampBatch = () => Promise.resolve(
-        scene.context?.services?.placements?.spawn?.({ group: 'S02-camp-buildings' })
-      ).catch(() => {});
-      // 施粥长桌退场（2026-12-05 用户裁定：扎营时桌子变成旗杆——原位立招兵旗
-      // S02-recruit-banner（spawnWhen s02CampLaid），招募交互直接走招兵旗触发器；
-      // 施粥交互绑定已随「E 键只一个意思」裁定删除，桌不再有用途）。幂等：tombstone
-      // 失败仅告警（读档重入 placementNotFound 安全）。
-      Promise.resolve(
-        scene.context?.services?.placements?.tombstonePlacement?.('S02-porridge-table', { reason: 's02CampLaid' })
-      ).catch(() => {});
-      Promise.resolve(this._submitFact('story.s02.camp.laid'))
-        .then(spawnCampBatch)
-        .catch(() => {});
-      scene.resourceScope?.setTimeout?.(() => {
-        Promise.resolve(this._submitFact('story.s02.camp.walls'))
-          .then(spawnCampBatch)
-          .catch(() => {});
-      }, 8000);
-      try {
-        scene.gameLoader?.triggerSystem?.fire?.('armyCampLaid', { x: builtPos?.x, y: builtPos?.y });
-      } catch (error) {
-        console.warn('[S02ArmyRescueCoordinator] armyCampLaid fire failed', error?.message || error);
-      }
+      // 营地落成编排（M1 泛化）：粮账登记 → 分批立起营寨建筑（含 S01 同款三件套）→
+      // fire armyCampLaid 剧情事件。装饰生成/事实提交/围剿预警由触发器数据接管。
+      this.campFoundation.handleCampCompleted(builtPos);
+      return;
     };
     return { ok: true, count: units.length, pos };
   }
@@ -1254,12 +1376,10 @@ export class S02ArmyRescueCoordinator {
   upgradeCamp() {
     const scene = this.scene;
     const campId = this._campSupplyCampId || 'camp.s02.field';
-    const ledger = scene.foodLedgerSystem;
-    if (ledger?.registerCamp) {
-      ledger.registerCamp({ campId, level: 2, stock: null, ownerArmyId: this._playerArmyId(), ownerFactionId: 'player' });
-      this._campSupplyCampId = campId;
-      if (!this._campSupplyPosition) this._campSupplyPosition = { x: 560, y: 400 };
-    }
+    // 粮草营地升级为 2 级（幂等）：登记编排归 CampFoundationFlow（M1 泛化）；
+    // 缺省营心兜底沿旧值（举事升级可先于扎营发生）。
+    if (!this._campSupplyPosition) this._campSupplyPosition = { x: 560, y: 400 };
+    this.campFoundation.registerFieldCamp(this._campSupplyPosition, { level: 2 });
     const construction = scene.constructionSystem;
     const seeded = construction?.seedStructures?.([
       { siteId: 'site.s02.forge', definitionId: 'construction.forge' },
@@ -1290,27 +1410,30 @@ export class S02ArmyRescueCoordinator {
   /**
    * 营地落成 → 军营粮草容器入库（M9 9B）。
    * 权威库存在 FoodLedgerSystem 的营账上，容器注册表只提供易失适配器。
+   * M1 泛化：登记编排归 CampFoundationFlow（S02 保留营地 id/坐标字段的唯一所有权）。
    */
   _registerFieldCamp(pos = null) {
-    const scene = this.scene;
-    const ledger = scene.foodLedgerSystem;
-    if (!ledger) return null;
-    const campId = this._campSupplyCampId || 'camp.s02.field';
-    const result = ledger.registerCamp({
-      campId,
-      level: 1,
-      stock: null,
-      // V3：营归玩家（ownerArmyId 优先，不靠 faction 判定）——归属军团 = companionRule.armyId
-      ownerArmyId: this._playerArmyId(),
-      ownerFactionId: 'player'
-    });
-    this._campSupplyCampId = campId;
-    if (pos) this._campSupplyPosition = { x: pos.x, y: pos.y };
-    // 营地归属军团必须同时进粮草账本，否则粮仓转运/粮草条军团段一律 armyUnavailable
-    this._ensurePlayerArmy();
-    scene.syncCampContainers?.();
-    scene.syncWarLogisticsState?.();
-    return result;
+    return this.campFoundation.registerFieldCamp(pos);
+  }
+
+  /** 庇护所→军营营帐升级入口（construction.command construction.start.s02 路由到此）。 */
+  startBarracksTentUpgrade(params = {}) {
+    return this.campFoundation.startBarracksTentUpgrade(params);
+  }
+
+  /** 施工终态委托（S01S02SceneFlow construction ticker 产出 terminal 后调用）。 */
+  handleCampConstructionTerminal(terminalResults, rollback = null) {
+    return this.campFoundation.handleCampConstructionTerminal(terminalResults, rollback);
+  }
+
+  /** 营建面板开关（军营营帐交互路由 camp.openBuild 到此）。 */
+  toggleCampBuildPanel() {
+    return this.campFoundation.toggleBuildPanel();
+  }
+
+  /** 粮仓存取 UI（粮仓交互路由 s02.openCampStorage 到此）。 */
+  openCampStorage() {
+    return this.campFoundation.openCampStorage();
   }
 
   /**

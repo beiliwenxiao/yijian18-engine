@@ -128,8 +128,6 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 's02.revolt.finish', () => scene.s02ArmyRescueCoordinator.finishRevolt()],
       ['scenario.command', 's02.recruit.yellow', () => scene.s02ArmyRescueCoordinator.recruitYellow()],
       ['scenario.command', 's02.recruit.guard', () => scene.s02ArmyRescueCoordinator.recruitGuard()],
-      ['scenario.command', 's02.beggar.join', () => scene.s02ArmyRescueCoordinator.beggarJoin()],
-      // 背包入仓（2026-12-05 用户裁定）：个人钱包铜钱/物品栏粮食 → 军团账本军饷/军粮
       ['scenario.command', 's02.warehouse.deposit', () => scene.s02ArmyRescueCoordinator.depositToWarehouse()],
       ['scenario.command', 's02.raid.start', p => scene.s02ArmyRescueCoordinator.startRaid(p)],
       ['scenario.command', 's02.raid.resume', () => scene.s02ArmyRescueCoordinator.resumeRaid()],
@@ -141,7 +139,14 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 'bnp.execute', p => scene.buildingNpcFlow.execute(p)],
       ['scenario.command', 'player.wound.apply', () => scene.s02ArmyRescueCoordinator.applyWoundModifiers()],
       ['scenario.command', 'player.wound.treat', () => scene.s02ArmyRescueCoordinator.treatWound()],
+      // 营建面板（M2：军营营帐交互入口 → 锚点选址/栅栏环）
+      ['scenario.command', 'camp.openBuild', () => scene.s02ArmyRescueCoordinator.toggleCampBuildPanel()],
+      // 营地工位配方选择（M4：制皮架/铁匠铺交互 → openRecipeSelection）
+      ['scenario.command', 's02.openStation', p => scene._s01s02Coordinator.openRecipeSelection(p?.stationId)],
+      // 粮仓存取（M5：军团粮草↔军营存粮转运 UI）
+      ['scenario.command', 's02.openCampStorage', () => scene.s02ArmyRescueCoordinator.openCampStorage()],
       ['construction.command', 'construction.start.s01', p => scene._s01s02Coordinator.startShelterConstruction(p)],
+      ['construction.command', 'construction.start.s02', p => scene.s02ArmyRescueCoordinator.startBarracksTentUpgrade(p)],
       ['construction.command', 'construction.start.s06', p => scene.s06SceneCoordinator.startS06FieldConstruction(p)],
       ['construction.command', 'construction.start.s10', p => scene.s10ConstructionCoordinator.startS10Construction(p)]
     ];

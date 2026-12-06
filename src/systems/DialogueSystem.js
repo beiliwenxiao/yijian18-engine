@@ -68,6 +68,10 @@ export class DialogueSystem {
     
     // 是否可以跳过打字机效果
     this.canSkipTypewriter = true;
+
+    // 跳过会话窗口（毫秒时间戳）：skipDialogue 置位——窗口内 startDialogue 全部
+    // 「开始即结束」（对话链整链秒过）；遇含选项节点的对话或窗口过期自动关闭
+    this._skipAllUntil = 0;
   }
 
   /**
@@ -130,6 +134,25 @@ export class DialogueSystem {
       if (this.currentDialogue.id === dialogueId) return true;
       console.warn('DialogueSystem: 已有对话正在进行');
       return false;
+    }
+
+    // 跳过会话窗口（2026-12-06 用户裁定「跳过键应跳过全部对话，而不是一句两句」）：
+    // 开场对话链逐段编排（一段 dialogueEnd 后触发器接下一段），单次 skipDialogue 只能
+    // 跳一段——跳过后开 6 秒窗口，窗口内后续 startDialogue 全部「开始即结束」（onEnd
+    // 照常触发，触发器/任务链秒推、fact/生成副作用不丢，UI 不弹）。
+    // 链上含**选项节点**的对话不秒过（抉择必须玩家做——绕过会卡死分支链），且窗口就此关闭。
+    if (this._skipAllUntil > Date.now()) {
+      const hasChoice = [...dialogue.nodes.values()].some(node => node?.choices?.length > 0);
+      if (hasChoice) {
+        this._skipAllUntil = 0;
+      } else {
+        this.currentDialogue = dialogue;
+        this.addToHistory({ type: 'start', dialogueId, timestamp: Date.now() });
+        // 延迟到微任务再结束：触发器/场景的 onEnd 监听在 startDialogue 返回后才注册，
+        // 同步 endDialogue 会抢在注册前跑完监听（等待方永挂、链卡死）。
+        Promise.resolve().then(() => this.endDialogue());
+        return true;
+      }
     }
 
     // 设置当前对话
@@ -384,6 +407,9 @@ export class DialogueSystem {
    */
   skipDialogue() {
     if (!this.canSkipDialogue()) return false;
+    // 跳过会话窗口（2026-12-06 用户裁定「跳过键应跳过全部对话」）：对话链逐段编排，
+    // 窗口内后续 startDialogue 全部「开始即结束」——整链秒过，链的副作用照常推进。
+    this._skipAllUntil = Date.now() + 6000;
     this.endDialogue();
     return true;
   }

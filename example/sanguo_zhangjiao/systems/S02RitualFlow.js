@@ -34,9 +34,13 @@
  *   ArmyCommandSystem.registerUnit（幂等；读档后由周期扫描补齐），
  *   军团徽章数字随募兵实时变动；
  * - 首碗 + 首串都完成后开启县尉巡查 100 秒倒计时（2026-12-01 二次裁定，
- *   屏幕常驻提示，剩余秒数每 5 秒落 fact 供读档恢复）；倒计时归零或
- *   信众满 100 时提交 story.s02.accusation.ready，县尉入场问罪
- *   （入场/对话由触发器与任务数据接管）；
+ *   屏幕常驻提示，剩余秒数每 5 秒落 fact 供读档恢复）；倒计时归零或村民池
+ *   募完（2026-12-06 裁定：把村民全部招募完成 → 倒计时失效，县尉立即到达）
+ *   时提交 story.s02.accusation.ready，县尉入场问罪（入场/对话由触发器与
+ *   任务数据接管）；问罪事实「至少一次送达」——提交失败按秒重试直至落账
+ *   （2026-12-06 修复：原 fire-and-forget 失败即全链卡死，倒计时消失而县尉不来）；
+ * - 首碗递给乞讨孩童、喝完即自动入教（2026-12-06 裁定：第一个转化，改名
+ *   黄巾小信众并入将领层——留作将来长大后成为名将；交互触发器保留为兜底）；
  * - 发放在长桌后进行（交互锚点跟随放置点实际坐标，视觉工作流可挪桌，
  *   绑定与领域判定同圆心同半径），缺省回退常量位；
  * - 锅边有掌勺信众、长桌右端有绑剑信众（场景放置数据，本流程不感知）。
@@ -110,11 +114,14 @@ export const S02_HERO_RECRUITS = [
 /** 武将实体 placementId 前缀（将领层扫描 / 读档补扫共用）。 */
 export const S02_HERO_PLACEMENT_PREFIX = 'S02-hero-recruit-';
 
-/** 乞讨孩童（2026-12-05 用户裁定：也要可以转化为黄巾众——交互一次入编，改名黄巾小信众）。 */
-const BEGGAR_PLACEMENT_ID = 'S02-relief-child';
+/** 乞讨孩童（2026-12-05 用户裁定：也要可以转化为黄巾众——交互一次入编，改名黄巾小信众；
+ *  2026-12-06 用户裁定：首碗即入教（第一个转化），入将领层——留作将来长大后成为名将）。 */
+export const S02_BEGGAR_PLACEMENT_ID = 'S02-relief-child';
+const BEGGAR_PLACEMENT_ID = S02_BEGGAR_PLACEMENT_ID;
 const BEGGAR_FACT_ID = 'story.s02.beggar.joined';
-const BEGGAR_JOIN_DIALOGUE_ID = 'dialogue.s02.beggar.join';
 const BEGGAR_ARMY_NAME = '黄巾小信众';
+/** 孩童将领头衔（将领层投影用，2026-12-06 用户裁定；将来名将映射后续里程碑定）。 */
+export const S02_BEGGAR_GENERAL_TITLE = '黄巾小将';
 
 export class S02RitualFlow {
   constructor(scene) {
@@ -123,7 +130,6 @@ export class S02RitualFlow {
     this.bowls = 0;
     this.coins = 0;
     this.sequence = 0;
-    this.accusationFired = false;
     this._busy = false;
     /** 采集式进行中的一步（{kind:'relief', remaining}）；null=空闲。 */
     this._pending = null;
@@ -132,6 +138,14 @@ export class S02RitualFlow {
     // 巡查倒计时：读档时已开计时且问罪未触发 → 从事实恢复剩余秒数继续
     const story = this._story();
     this._believers = Math.max(0, Number(story.s02Believers) || 0);
+    // 问罪状态从事实恢复（2026-12-06 修复：提交改「至少一次送达」，读档后不重放）
+    this.accusationFired = story.s02AccusationReady === true;
+    /** 问罪事实已落账（storyState.s02AccusationReady === true 的本地镜像）。 */
+    this._accusationCommitted = story.s02AccusationReady === true;
+    /** 问罪事实重试节流计时器（秒）。 */
+    this._accusationRetryAcc = 0;
+    this._accusationAttempts = 0;
+    // 巡查倒计时恢复：已开计时且问罪未触发 → 从事实恢复剩余秒数继续
     const resumable = story.s02InspectionStarted === true
       && story.s02AccusationReady !== true && story.s02Accused !== true;
     this._inspection = {
@@ -237,6 +251,7 @@ export class S02RitualFlow {
       }
     }
     this._updateInspection(dt);
+    this._updateAccusationRetry(dt);
     this._enlistSweepAcc += dt;
     if (this._enlistSweepAcc >= 1) {
       this._enlistSweepAcc = 0;
@@ -292,6 +307,11 @@ export class S02RitualFlow {
       this._busy = true;
       const request = this._submit('story.s02.porridge.served', { villagerId: 'S02-relief-child' });
       Promise.resolve(request)
+        .then(() => {
+          // 乞讨孩童第一个转化（2026-12-06 用户裁定：首碗递给的就是他，喝完即入教——
+          // 先于全部村民与武将来投）；军团满员时不转化，随后续发放自动补招
+          return Promise.resolve(this._joinBeggarChild()).catch(() => {});
+        })
         .then(() => this._afterRitualAction({ recruit: false }))
         .finally(() => { this._busy = false; });
       this._tip(FIRST_BOWL_NARRATION, '旁白');
@@ -408,6 +428,8 @@ export class S02RitualFlow {
     if (recruit === true) {
       this._syncBelievers();
       this._checkHeroRecruits();
+      // 孩童首碗缺位（军团当时满员）→ 后续发放自动补招（幂等，fact 已提交则跳过）
+      Promise.resolve(this._joinBeggarChild()).catch(() => {});
     }
     this._checkAccusation();
   }
@@ -434,29 +456,32 @@ export class S02RitualFlow {
     }
   }
 
-  // ─── 乞讨孩童招入教中（交互触发器 s02.beggar.join；一次）──────────────────
+  // ─── 乞讨孩童招入教中（2026-12-06 裁定：施粥发剑的特殊情况——首碗递给的就是他，
+  //  喝完即入教；无独立 E 键交互。满员缺位时随后续发放自动补招）─────────────────
 
   /**
-   * 孩童入编：军团满员不转化（fact 不提交，可重试）；成功后提交事实 → 改名
-   * 「黄巾小信众」→ 入编（hold 驻守）→ 播对白。事实在代码侧成功后提交——
-   * 触发器只调命令，避免满员拒绝时 fact 已写、孩童未入编的分叉。
+   * 孩童入编（第一个转化为「黄巾小信众」，入将领层——留作将来长大后成为名将，
+   * 成长映射留给后续里程碑，事实 s02BeggarJoined 已随档持久化）：军团满员不转化
+   * （fact 不提交，后续发放自动重试）；成功后提交事实 → 改名 → 入编（hold 驻守）
+   * → 旁白提示。首碗链上任务对话（serveLine/coinGift）同帧接续，故 auto 路径不播
+   * 独立对白——首碗旁白即入教叙事。事实在代码侧成功后提交，避免满员拒绝时
+   * fact 已写、孩童未入编的分叉。
    */
-  beggarJoin() {
+  _joinBeggarChild() {
     if (this._story()?.s02BeggarJoined === true) return { ok: true, idempotent: true };
     const child = (this.scene.entityStore?.all || []).find(entity =>
       entity?.placementId === BEGGAR_PLACEMENT_ID
       && entity.isDead !== true && entity.isDying !== true);
     if (!child) return { ok: false, code: 'childMissing' };
-    if (!this._legionHasRoom()) {
-      this._tip('军团已满员，孩子暂时留在村中。', '招入教中');
-      return { ok: false, code: 'notReady' };
-    }
+    if (!this._legionHasRoom()) return { ok: false, code: 'notReady' };
     return Promise.resolve(this._submit(BEGGAR_FACT_ID))
       .then(() => {
+        // 改名双写：entity.name（军团面板/兜底渲染读）+ NameComponent（头顶
+        // _renderName 只读组件，孩童入将领层后走该路径——漏写会一直显示旧名）
         child.name = BEGGAR_ARMY_NAME;
+        child.getComponent?.('name')?.setName?.(BEGGAR_ARMY_NAME);
         this._enlistBeliever(child);
-        this._tip('乞讨孩童戴上黄巾，入列信众。', '招入教中');
-        this.scene.dialogueSystem?.startDialogue?.(BEGGAR_JOIN_DIALOGUE_ID, { sceneId: 'S02' });
+        this._tip('孩子喝完符水，把碗捧还给你——张角取下一块黄巾，亲手系在他的额头上。荒村第一个信众入列。', '旁白');
         return { ok: true };
       })
       .catch(() => ({ ok: false, code: 'submitFailed' }));
@@ -567,20 +592,77 @@ export class S02RitualFlow {
     Promise.resolve(this._submit('story.s02.inspection.remaining', { remaining: INSPECTION_SECONDS })).catch(() => {});
   }
 
+  /**
+   * 问罪判定：信众满硬顶（RECRUIT_CAP）**或村民池募完**（2026-12-06 用户裁定：
+   * 把村民全部招募完成 → 倒计时失效、县尉立即到达）。村民池募完 = 可感化村民
+   * 放置点存在但场上已无活体——被感化（墓碑退场）或战斗减员都算「再无可募」。
+   */
   _checkAccusation() {
     if (this.accusationFired) return;
-    if (this.believersCount() < RECRUIT_CAP) return;
+    if (this.believersCount() < RECRUIT_CAP && !this._villagerPoolExhausted()) return;
     this._fireAccusation('full');
   }
 
-  /** 问罪触发（信众满 100 或倒计时归零）：关倒计时、提交事实；县尉入场交给触发器数据。 */
+  /** 村民池募完判定：场景存在可感化村民放置点（total>0，排除未生成场景误判）
+   *  且场上无活体村民，且至少募到过 1 名信众（排除村民被战斗清场的极端开局）。 */
+  _villagerPoolExhausted() {
+    if (this.believersCount() < 1) return false;
+    const store = this.scene.entityStore;
+    const allPlacements = this.scene.context?.services?.placements?.placements || [];
+    let total = 0;
+    for (const placement of allPlacements) {
+      const id = placement?.id;
+      if (typeof id !== 'string' || !id.startsWith(VILLAGER_PLACEMENT_PREFIX)) continue;
+      total += 1;
+      if (!store?.all) continue;
+      const entity = store.all.find(item => item?.placementId === id);
+      if (entity && entity.isDead !== true && entity.isDying !== true) return false;
+    }
+    return total > 0;
+  }
+
+  /** 问罪触发（信众满 / 村民池募完 / 倒计时归零）：关倒计时、提交事实；县尉入场交给触发器数据。
+   *  2026-12-06 修复：此前提交是 fire-and-forget——被拒/异常被 catch 吞掉且置位在前，
+   *  一次失败 = 倒计时消失但事实永不落账，县尉/军队/任务全链卡死。改为「至少一次送达」：
+   *  提交结果校验 + 失败按秒重试（update 驱动），直至 storyState.s02AccusationReady 落账。 */
   _fireAccusation(reason) {
     if (this.accusationFired) return;
     this.accusationFired = true;
     this._inspection.active = false;
     this.scene._hideScreenTip?.(INSPECTION_TIP_OWNER);
-    Promise.resolve(this._submit('story.s02.accusation.ready')).catch(() => {});
+    this._submitAccusation();
     return { ok: true, reason };
+  }
+
+  /** 问罪事实提交（幂等尝试）：成功落账置位；被拒/异常仅告警，重试交给 update。 */
+  _submitAccusation() {
+    if (this._accusationCommitted) return;
+    this._accusationAttempts += 1;
+    Promise.resolve(this._submit('story.s02.accusation.ready'))
+      .then(result => {
+        if (result?.ok === true) {
+          this._accusationCommitted = true;
+          return;
+        }
+        console.warn(`[S02RitualFlow] 问罪事实提交被拒（第 ${this._accusationAttempts} 次）：`, result?.code || result);
+      })
+      .catch(error => {
+        console.warn(`[S02RitualFlow] 问罪事实提交异常（第 ${this._accusationAttempts} 次）：`, error);
+      });
+  }
+
+  /** 问罪事实重试（每帧；1 秒节流）：以 storyState 事实为唯一落账依据——
+   *  提交结果丢失（网关直连被内容层拦截等）时下一秒自动补交，读档后同样自愈。 */
+  _updateAccusationRetry(deltaTime) {
+    if (this._accusationCommitted || this.accusationFired !== true) return;
+    if (this._story()?.s02AccusationReady === true) {
+      this._accusationCommitted = true;
+      return;
+    }
+    this._accusationRetryAcc += Number(deltaTime) || 0;
+    if (this._accusationRetryAcc < 1) return;
+    this._accusationRetryAcc = 0;
+    this._submitAccusation();
   }
 }
 

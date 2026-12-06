@@ -39,7 +39,8 @@ export class SceneInputFlow {
     triggerBindings = null,
     npcInteraction = null,
     getNpcInteraction = null,
-    worldInteraction = null
+    worldInteraction = null,
+    getCampInteraction = null
   } = {}) {
     this.inputManager = inputManager;
     this.runtime = runtime;
@@ -60,6 +61,8 @@ export class SceneInputFlow {
     this.npcInteraction = npcInteraction;
     this.getNpcInteraction = typeof getNpcInteraction === 'function' ? getNpcInteraction : null;
     this.worldInteraction = worldInteraction;
+    // 营地防御工事交互（M3：营门开关/箭塔乘降/栅栏修理——E 键优先级在空间绑定之后）
+    this.getCampInteraction = typeof getCampInteraction === 'function' ? getCampInteraction : null;
     this._disposers = [];
     this._registered = false;
     this._frameStarted = false;
@@ -111,14 +114,21 @@ export class SceneInputFlow {
       id: 'scene-gathering-cancel',
       handle: event => this.worldInteraction?.handleGatheringCancel?.(event) === true
     }));
-    // 空间交互绑定优先于地面物品拾取（E 提示横幅与绑定同源，按提示按 E 必须触发绑定）；
-    // 拾取回归路径：掉落堆在脚下（焦点候选 <40px，比任何绑定 radius 都贴身）时绑定让位，
-    // 由下一 handler（scene-input-pickup）捡起——两全：施粥桌旁按 E 施粥、站在掉落堆上按 E 捡拾。
+    // E 键语义终态（2026-12-05 用户裁定）：**E 永远归激活绑定**——横幅「按 E 施粥发剑」
+    // 所见即所得。此前「<40px 掉落让位」在掉落堆+绑定区重叠时持续抢走 E（拾取失败仅
+    // 通知栏一条，感知=按 E 没反应）。掉落堆改由**左键点击掉落物**拾取（让位判定只对
+    // POINTER_DOWN 且点击命中掉落物成立——点击是精确指向，按键是区域提示，语义不冲突）。
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-trigger-interact',
-      handle: event => (this.worldInteraction?.shouldYieldToNearPickup?.() === true
+      handle: event => (this.worldInteraction?.shouldYieldToNearPickup?.(event) === true
         ? false
         : this.triggerBindings?.handleInteract?.(event) === true)
+    }));
+    // 营地防御工事交互（M3）：空间绑定未消费 E 时，按近距离工事动作兜底
+    // （营门开关/箭塔乘降派驻/栅栏修理——动态生成实体不进触发器绑定表）。
+    this._disposers.push(register(InputHandler.PICKUP, {
+      id: 'scene-camp-interact',
+      handle: event => (this.getCampInteraction?.() || null)?.handleInteract?.(event) === true
     }));
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-input-pickup',

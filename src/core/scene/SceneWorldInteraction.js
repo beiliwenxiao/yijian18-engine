@@ -5,7 +5,7 @@
 
 import { Logger } from '../Logger.js';
 import { ClickFeedbackRenderer } from '../../rendering/ClickFeedbackRenderer.js';
-import { InputEventType } from '../input/InputEvent.js';
+import { InputEventType, PointerButton } from '../input/InputEvent.js';
 import { InputHints } from '../input/InputHints.js';
 
 /** 统一处理 UI/世界点击、点击拾取、兼容轻功入口与右键反馈。 */
@@ -195,17 +195,34 @@ export class SceneWorldInteraction {
   }
 
   /**
-   * 交互绑定是否应让位给脚下近距掉落物（2026-12-05 用户裁定：掉落堆贴身时按 E 捡拾）。
-   * 拾取焦点候选 <40px（贴身，比任何绑定 radius 都近）时返回 true——
-   * SceneInputFlow 的 scene-trigger-interact handler 据此让位给拾取路径。
+   * 交互绑定是否应让位给地面拾取（2026-12-05 用户裁定终态）：
+   * - **E 键（KEY_PRESS）永不让位**——横幅「按 E 施粥发剑」所见即所得，掉落堆贴身也
+   *   不抢按键（此前 40px 豁免在掉落堆+绑定区重叠时持续抢走 E，拾取失败仅通知栏一条，
+   *   感知=按 E 没反应）；
+   * - **左键点击命中掉落物**（点击点 40px 内有可拾取物）→ 让位给拾取——点击是精确指向，
+   *   按键是区域提示，两者语义不冲突。
    */
-  shouldYieldToNearPickup() {
+  shouldYieldToNearPickup(event = null) {
+    const isPointer = event?.type === InputEventType.POINTER_DOWN && event?.button === PointerButton.LEFT;
+    if (!isPointer) return false;
     const scene = this.scene;
-    const player = scene.playerEntity;
-    const pickupSystem = scene.pickupSystem;
-    if (!player || !pickupSystem?.getFocusCandidate) return false;
-    const focus = pickupSystem.getFocusCandidate(player, scene.pickupItems, scene.equipmentItems);
-    return focus != null && focus.distance < 40;
+    const world = event?.world || null;
+    const clickX = Number.isFinite(Number(world?.x)) ? Number(world.x) : null;
+    const clickY = Number.isFinite(Number(world?.y)) ? Number(world.y) : null;
+    if (clickX == null || clickY == null) return false;
+    const pickupItems = scene.pickupItems || [];
+    const equipmentItems = scene.equipmentItems || [];
+    for (const item of [...pickupItems, ...equipmentItems]) {
+      if (!item || item.picked) continue;
+      const position = item.getComponent?.('transform')?.position || item;
+      const x = Number(position?.x);
+      const y = Number(position?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const dx = x - clickX;
+      const dy = y - clickY;
+      if (dx * dx + dy * dy <= 40 * 40) return true;
+    }
+    return false;
   }
 
   /** 兼容旧调用；左键不再以命中半径分叉，改为与 E 使用同一候选集合。 */
