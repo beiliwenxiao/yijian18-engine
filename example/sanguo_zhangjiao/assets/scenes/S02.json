@@ -1249,6 +1249,120 @@
           "y": 456
         },
         {
+          "group": "S02-camp-decor",
+          "id": "S02-camp-tanning-rack",
+          "kind": "item",
+          "name": "制皮木支架",
+          "ref": "story.s01.tanning_rack",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 656,
+          "y": 464
+        },
+        {
+          "group": "S02-camp-decor",
+          "id": "S02-camp-shelter",
+          "kind": "item",
+          "name": "小庇护所",
+          "ref": "story.s01.small_shelter",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 494,
+          "y": 414
+        },
+        {
+          "group": "S02-camp-tent",
+          "id": "S02-camp-barracks-tent",
+          "kind": "item",
+          "name": "军营营帐",
+          "ref": "construction.camp.barracks_tent",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02BarracksTentBuilt"
+          },
+          "type": "ref",
+          "x": 494,
+          "y": 414
+        },
+        {
+          "group": "S02-camp-buildings",
+          "id": "S02-camp-mine-point",
+          "kind": "item",
+          "name": "采矿点",
+          "ref": "prop.s02.camp_mine",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 1148,
+          "y": 646
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-npc-worker-1",
+          "kind": "npc",
+          "name": "民夫",
+          "ref": "npc.s02_worker",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 545,
+          "y": 486
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-npc-worker-2",
+          "kind": "npc",
+          "name": "民夫",
+          "ref": "npc.s02_worker",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 620,
+          "y": 430
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-npc-worker-3",
+          "kind": "npc",
+          "name": "民夫",
+          "ref": "npc.s02_worker",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 668,
+          "y": 508
+        },
+        {
           "group": "S02-believer-train",
           "id": "S02-grain-cart-1",
           "kind": "item",
@@ -2564,41 +2678,6 @@
           "target": "S02-recruit-banner",
           "targetMode": "id",
           "triggerId": "trg_s02_recruit_guard",
-          "type": "trigger"
-        },
-        {
-          "activeWhen": {
-            "all": [
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02RitualLearned"
-              },
-              {
-                "not": {
-                  "blackboardKey": "storyState",
-                  "equals": true,
-                  "path": "s02BeggarJoined"
-                }
-              },
-              {
-                "not": {
-                  "blackboardKey": "storyState",
-                  "equals": true,
-                  "path": "s02Accused"
-                }
-              }
-            ]
-          },
-          "event": "interact",
-          "id": "S02-binding-beggar-child",
-          "name": "乞讨孩童：招入教中",
-          "pointerRadius": 56,
-          "prompt": "{interact}招入教中",
-          "radius": 64,
-          "target": "S02-relief-child",
-          "targetMode": "id",
-          "triggerId": "trg_s02_beggar_join",
           "type": "trigger"
         },
         {

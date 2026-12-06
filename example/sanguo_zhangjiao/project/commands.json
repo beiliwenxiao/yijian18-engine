@@ -1165,6 +1165,24 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.barracksTentBuilt",
+    "name": "荒村：小庇护所升级为军营营帐（camp-building-plan.md M1——营帐施工完成事实，驱动庇护所退场与军营营帐立起；施工系统全局共享，跨场景旅行窗口完成时也允许提交，故不设场景门）",
+    "transaction": {
+      "when": {
+        "notEquals": true,
+        "path": "story.s02BarracksTentBuilt"
+      },
+      "writes": [
+        {
+          "path": "s02BarracksTentBuilt",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s09.treatment",
     "name": "广宗大营：军医治疗，伤势痊愈（debuff 解除）",
     "transaction": {
@@ -2240,6 +2258,86 @@
         "addEntries": [
           {
             "itemId": "equipment.workshop.wooden_shield",
+            "quantity": 1
+          }
+        ],
+        "type": "batchAdd"
+      }
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "craft.production.recipe.leather",
+    "name": "制皮架产出：皮革 ×1",
+    "transaction": {
+      "inventory": {
+        "addEntries": [
+          {
+            "itemId": "leather",
+            "quantity": 1
+          }
+        ],
+        "type": "batchAdd"
+      }
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "craft.production.recipe.iron_ingot",
+    "name": "铁匠铺产出：铁锭 ×1",
+    "transaction": {
+      "inventory": {
+        "addEntries": [
+          {
+            "itemId": "iron_ingot",
+            "quantity": 1
+          }
+        ],
+        "type": "batchAdd"
+      }
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "craft.production.recipe.iron_arrowhead",
+    "name": "铁匠铺产出：铁箭头 ×2",
+    "transaction": {
+      "inventory": {
+        "addEntries": [
+          {
+            "itemId": "iron_arrowhead",
+            "quantity": 2
+          }
+        ],
+        "type": "batchAdd"
+      }
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "craft.production.recipe.iron_arrow",
+    "name": "弓箭坊产出：铁箭 ×10",
+    "transaction": {
+      "inventory": {
+        "addEntries": [
+          {
+            "itemId": "iron_arrow",
+            "quantity": 10
+          }
+        ],
+        "type": "batchAdd"
+      }
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "craft.production.recipe.camp_bow",
+    "name": "弓箭坊产出：木弓 ×1",
+    "transaction": {
+      "inventory": {
+        "addEntries": [
+          {
+            "itemId": "camp_bow",
             "quantity": 1
           }
         ],

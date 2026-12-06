@@ -123,6 +123,8 @@ export class SceneRenderPipeline {
       // 扩展中地图：压在时间/天气、战斗状态徽章之上（徽章不遮挡放大的地图）
       (scene, ctx) => { if (scene.minimap?.expanded) scene.minimap.render(ctx); },
       (scene, ctx) => scene.armyCommandFlow?.render(ctx),
+      // 营地营建叠加层：建造模式 ghost（选址锚点/栅栏环预览/调整高亮），无建造模式时零绘制
+      (scene, ctx) => scene.campFoundation?.renderWorldOverlay?.(ctx),
       (scene, ctx) => { if (scene.isTransitioning) scene.renderTransition(ctx); },
       (scene, ctx) => { if (scene.performanceMonitor?.enabled) scene.performanceMonitor.render(ctx); }
     ];
@@ -161,6 +163,7 @@ export class SceneRenderPipeline {
       'renderCombatState',
       'renderMinimapExpanded',
       'renderArmyCommandFlow',
+      'renderCampBuildOverlay',
       'renderTransition',
       'renderPerformanceMonitor'
     ]);
@@ -170,6 +173,8 @@ export class SceneRenderPipeline {
       Object.assign((_scene, ctx) => this.context?.ui?.companionList?.render?.(ctx), { modalName: 'companionList' }),
       // 军团面板（「军团」按钮 / 徽章点击入口：将领区 / 兵种名册 / 战略指令 / 征兵）
       Object.assign((_scene, ctx) => this.context?.ui?.legionPanel?.render?.(ctx), { modalName: 'legionPanel' }),
+      // 营建面板（军营营帐交互入口：单体建筑选址 + 栅栏环成圈/调整）
+      Object.assign((_scene, ctx) => this.context?.ui?.campBuild?.render?.(ctx), { modalName: 'campBuild' }),
       // 统一成长面板属于模态 UI，只从显式 SceneContext 读取。
       Object.assign((_scene, ctx) => this.context?.ui?.progression?.render?.(ctx), { modalName: 'progression' }),
       Object.assign((scene, ctx) => scene.notificationSystem?.render(ctx), { modalName: 'notifications' }),

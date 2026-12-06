@@ -1027,6 +1027,141 @@
       {
         "action": "scenario.command",
         "params": {
+          "operation": "campfire.ignite",
+          "scenarioId": "scenario.command.campfire.ignite"
+        },
+        "stepId": "camp-ignite"
+      }
+    ],
+    "id": "trg_s02_camp_ignite",
+    "name": "营地火堆：点燃（S01 同款火堆，camp-building-plan.md M1 三件套）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-camp-fire"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 0.5,
+    "do": [
+      {
+        "action": "construction.command",
+        "params": {
+          "definitionId": "construction.barracks_tent_upgrade",
+          "operation": "construction.start.s02",
+          "siteId": "site.s02.barracks_tent"
+        },
+        "stepId": "start-barracks-tent-upgrade"
+      }
+    ],
+    "id": "trg_s02_upgrade_barracks_tent",
+    "name": "小庇护所：升级军营营帐（需材料，camp-building-plan.md M1 升级链）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-camp-shelter"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
+          "operation": "s02.openStation",
+          "scenarioId": "scenario.command.s02.openStation",
+          "stationId": "station.tannery"
+        },
+        "stepId": "open-tannery-station"
+      }
+    ],
+    "id": "trg_s02_open_tannery",
+    "name": "制皮木支架：打开配方选择（鞣制皮革，M4 生产链）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-camp-tanning-rack"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
+          "operation": "s02.openStation",
+          "scenarioId": "scenario.command.s02.openStation",
+          "stationId": "station.forge.anvil"
+        },
+        "stepId": "open-smithy-station"
+      }
+    ],
+    "id": "trg_s02_open_smithy",
+    "name": "铁匠铺：打开配方选择（铁锭/铁箭头/铁斧，M4 生产链）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-building-smithy"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
+          "operation": "s02.openCampStorage",
+          "scenarioId": "scenario.command.s02.openCampStorage"
+        },
+        "stepId": "open-camp-storage"
+      }
+    ],
+    "id": "trg_s02_open_granary",
+    "name": "粮仓：存取军粮（军团粮草↔军营存粮，M5 后勤）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-building-granary"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
+          "operation": "camp.openBuild",
+          "scenarioId": "scenario.command.camp.openBuild"
+        },
+        "stepId": "open-camp-build-panel"
+      }
+    ],
+    "id": "trg_s02_open_camp_build",
+    "name": "军营营帐：打开营建面板（M2 锚点选址/栅栏环入口）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-camp-barracks-tent"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
           "operation": "s02.warehouse.deposit",
           "scenarioId": "scenario.command.s02.warehouse.deposit"
         },
@@ -3261,11 +3396,11 @@
                   "op": "not"
                 },
                 {
-                  "op": ">=",
                   "left": {
                     "name": "story.s02Believers",
                     "op": "var"
                   },
+                  "op": ">=",
                   "right": 80
                 }
               ],
@@ -3425,11 +3560,11 @@
                   "op": "not"
                 },
                 {
-                  "op": ">=",
                   "left": {
                     "name": "story.s02Believers",
                     "op": "var"
                   },
+                  "op": ">=",
                   "right": 20
                 }
               ],
@@ -3512,44 +3647,6 @@
     "when": {
       "params": {
         "target": "S02-zone-recruit"
-      },
-      "type": "interact"
-    }
-  },
-  {
-    "cooldown": 1,
-    "do": [
-      {
-        "branch": [
-          {
-            "do": [
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "s02.beggar.join",
-                  "scenarioId": "scenario.command.s02.beggar.join"
-                },
-                "stepId": "beggar-join"
-              }
-            ],
-            "when": {
-              "arg": {
-                "name": "story.s02BeggarJoined",
-                "op": "var"
-              },
-              "op": "not"
-            }
-          }
-        ],
-        "stepId": "beggar-join-branch"
-      }
-    ],
-    "id": "trg_s02_beggar_join",
-    "name": "荒村：乞讨孩童招入教中（入编信众，一次；fact 由代码侧成功后提交）",
-    "once": false,
-    "when": {
-      "params": {
-        "target": "S02-relief-child"
       },
       "type": "interact"
     }

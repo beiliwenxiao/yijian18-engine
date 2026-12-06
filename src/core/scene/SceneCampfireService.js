@@ -292,7 +292,7 @@ const campfireFeatureMethods = {
   renderAtmosphere(ctx) {
     const width = this.logicalWidth;
     const height = this.logicalHeight;
-    const campfireConfigured = this.isConfigured();
+    const campfireConfigured = this.isConfigured() && this.campfire.hasPosition === true;
     const hasTimeOverlay = this.timeSystem?.hasAtmosphereOverlay?.() === true;
     const viewBounds = this.viewBounds || this.camera?.getViewBounds?.() || { left: 0, top: 0 };
 
@@ -724,6 +724,9 @@ export class SceneCampfireService {
     this.campfire = {
       x: Number(config.position?.x) || 0,
       y: Number(config.position?.y) || 0,
+      // 位置置定门：spawn 钩子 setPosition 前不渲染/不碰撞（placement 带 spawnWhen 门控的
+      // 场景如 S02，配置先于生成——未落位时不允许在原点画出幽灵火堆）。
+      hasPosition: false,
       lit: false,
       hasBeenIgnited: false,
       emitters: [],
@@ -954,6 +957,7 @@ export class SceneCampfireService {
   }
 
   setPosition(position = {}) {
+    if (Number.isFinite(position.x) || Number.isFinite(position.y)) this.campfire.hasPosition = true;
     if (Number.isFinite(position.x)) this.campfire.x = position.x;
     if (Number.isFinite(position.y)) this.campfire.y = position.y;
     return this.getPosition();
@@ -965,7 +969,7 @@ export class SceneCampfireService {
 
   /** 返回火堆当前使用的只读世界碰撞椭圆，供物理与诊断层复用。 */
   getCollisionEllipse() {
-    if (!this.isConfigured()) return null;
+    if (!this.isConfigured() || this.campfire.hasPosition !== true) return null;
     const width = Number(this.presentation?.collisionWidth);
     const height = Number(this.presentation?.collisionHeight);
     if (!(width > 0) || !(height > 0)) return null;
@@ -1125,7 +1129,7 @@ export class SceneCampfireService {
   }
 
   appendRenderItems(queue, ctx, runtime = {}) {
-    if (!this.isConfigured() || !Array.isArray(queue)) return false;
+    if (!this.isConfigured() || this.campfire.hasPosition !== true || !Array.isArray(queue)) return false;
     this._bindRuntime(runtime);
     this._renderContext = ctx;
     const bottom = this._campfireRenderItems[0];

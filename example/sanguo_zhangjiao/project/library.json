@@ -812,6 +812,40 @@
       "worldProp": true
     },
     {
+      "id": "construction.camp.barracks_tent",
+      "name": "军营营帐",
+      "type": "story",
+      "imageId": "s09.environment.yellowTurbanTent",
+      "height": 96,
+      "maxStack": 1,
+      "showName": false,
+      "sprite": {
+        "height": 96,
+        "isStatic": true,
+        "width": 128
+      },
+      "subType": "worldProp",
+      "width": 128,
+      "worldProp": true
+    },
+    {
+      "id": "prop.s02.camp_mine",
+      "name": "采矿点",
+      "type": "story",
+      "imageId": "s05.environment.mineCollapse",
+      "height": 96,
+      "maxStack": 1,
+      "showName": false,
+      "sprite": {
+        "height": 96,
+        "isStatic": true,
+        "width": 128
+      },
+      "subType": "worldProp",
+      "width": 128,
+      "worldProp": true
+    },
+    {
       "id": "story.s02.porridge_cauldron",
       "name": "施粥大锅",
       "type": "story",
@@ -1578,6 +1612,86 @@
         "range": 260
       },
       "subType": "weapon"
+    },
+    {
+      "id": "raw_hide",
+      "name": "生皮",
+      "type": "material",
+      "imageId": "s01.item.wolfHide",
+      "assetId": "s01.item.wolfHide",
+      "maxStack": 99,
+      "sprite": {
+        "height": 40,
+        "width": 40
+      },
+      "subType": "hide"
+    },
+    {
+      "id": "leather",
+      "name": "皮革",
+      "type": "material",
+      "imageId": "inventory.equipment.leatherArmor",
+      "assetId": "inventory.equipment.leatherArmor",
+      "maxStack": 99,
+      "sprite": {
+        "height": 40,
+        "width": 40
+      },
+      "subType": "hide"
+    },
+    {
+      "id": "iron_ingot",
+      "name": "铁锭",
+      "type": "material",
+      "imageId": "inventory.resource.iron",
+      "assetId": "inventory.resource.iron",
+      "maxStack": 99,
+      "sprite": {
+        "height": 40,
+        "width": 40
+      },
+      "subType": "metal"
+    },
+    {
+      "id": "iron_arrowhead",
+      "name": "铁箭头",
+      "type": "material",
+      "imageId": "inventory.resource.iron",
+      "assetId": "inventory.resource.iron",
+      "maxStack": 99,
+      "sprite": {
+        "height": 40,
+        "width": 40
+      },
+      "subType": "metal"
+    },
+    {
+      "id": "iron_arrow",
+      "name": "铁箭",
+      "type": "equipment",
+      "imageId": "inventory.equipment.woodenArrow",
+      "assetId": "inventory.equipment.woodenArrow",
+      "maxStack": 99,
+      "rarity": 1,
+      "sprite": {
+        "height": 48,
+        "width": 48
+      },
+      "subType": "weapon"
+    },
+    {
+      "id": "camp_bow",
+      "name": "木弓",
+      "type": "equipment",
+      "imageId": "inventory.equipment.woodenArrow",
+      "assetId": "inventory.equipment.woodenArrow",
+      "maxStack": 1,
+      "rarity": 1,
+      "sprite": {
+        "height": 48,
+        "width": 48
+      },
+      "subType": "bow"
     },
     {
       "id": "leather_vest",
@@ -2884,9 +2998,11 @@
       },
       "aiType": "aggressive",
       "attackRange": 58,
+      "corpse": {
+        "decaySeconds": 10
+      },
       "experience": 18,
       "factionId": "han_government",
-      "corpse": { "decaySeconds": 10 },
       "id": "enemy.s02_county_guard",
       "imageId": "s03.unit.hanSoldier",
       "level": 2,
@@ -2926,9 +3042,11 @@
       },
       "aiType": "aggressive",
       "attackRange": 62,
+      "corpse": {
+        "decaySeconds": 10
+      },
       "experience": 60,
       "factionId": "han_government",
-      "corpse": { "decaySeconds": 10 },
       "id": "enemy.s02_county_captain",
       "imageId": "s03.unit.hanSoldier",
       "isBoss": true,
@@ -3174,6 +3292,23 @@
         "width": 56
       },
       "title": "征召处"
+    },
+    {
+      "faction": "friendly",
+      "id": "npc.s02_worker",
+      "idleText": "民夫在营里忙碌。",
+      "name": "民夫",
+      "npcType": "ally_npc",
+      "portrait": "",
+      "questId": "",
+      "renderStyle": "",
+      "shopId": "",
+      "sprite": {
+        "height": 64,
+        "isStatic": true,
+        "width": 48
+      },
+      "title": "营建杂役"
     },
     {
       "dialogueId": "",
@@ -3842,6 +3977,163 @@
         "copper": 4
       },
       "kind": "forge"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recipe.leather",
+      "name": "鞣制皮革",
+      "station": "station.tannery",
+      "inputs": [
+        {
+          "itemId": "raw_hide",
+          "quantity": 1
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "leather",
+          "quantity": 1
+        }
+      ],
+      "duration": 8,
+      "experience": {
+        "craft": 2
+      },
+      "requiredProficiency": {
+        "craft": 0
+      },
+      "wage": {
+        "copper": 1
+      },
+      "kind": "craft"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recipe.iron_ingot",
+      "name": "熔炼铁锭",
+      "station": "station.forge.anvil",
+      "inputs": [
+        {
+          "itemId": "resource.iron",
+          "quantity": 2
+        },
+        {
+          "itemId": "resource.wood",
+          "quantity": 1
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "iron_ingot",
+          "quantity": 1
+        }
+      ],
+      "duration": 12,
+      "experience": {
+        "forge": 3
+      },
+      "requiredProficiency": {
+        "forge": 0
+      },
+      "wage": {
+        "copper": 3
+      },
+      "kind": "forge"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recipe.iron_arrowhead",
+      "name": "打制铁箭头",
+      "station": "station.forge.anvil",
+      "inputs": [
+        {
+          "itemId": "iron_ingot",
+          "quantity": 1
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "iron_arrowhead",
+          "quantity": 2
+        }
+      ],
+      "duration": 10,
+      "experience": {
+        "forge": 3
+      },
+      "requiredProficiency": {
+        "forge": 0
+      },
+      "wage": {
+        "copper": 2
+      },
+      "kind": "forge"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recipe.iron_arrow",
+      "name": "攒制铁箭",
+      "station": "station.camp.bowyery",
+      "inputs": [
+        {
+          "itemId": "resource.wood",
+          "quantity": 1
+        },
+        {
+          "itemId": "iron_arrowhead",
+          "quantity": 1
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "iron_arrow",
+          "quantity": 10
+        }
+      ],
+      "duration": 8,
+      "experience": {
+        "craft": 3
+      },
+      "requiredProficiency": {
+        "craft": 0
+      },
+      "wage": {
+        "copper": 2
+      },
+      "kind": "craft"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recipe.camp_bow",
+      "name": "制作木弓",
+      "station": "station.camp.bowyery",
+      "inputs": [
+        {
+          "itemId": "resource.wood",
+          "quantity": 2
+        },
+        {
+          "itemId": "leather",
+          "quantity": 1
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "camp_bow",
+          "quantity": 1
+        }
+      ],
+      "duration": 16,
+      "experience": {
+        "craft": 5
+      },
+      "requiredProficiency": {
+        "craft": 0
+      },
+      "wage": {
+        "copper": 6
+      },
+      "kind": "craft"
     }
   ],
   "unitTypes": [

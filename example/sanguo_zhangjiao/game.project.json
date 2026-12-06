@@ -418,6 +418,147 @@
         "costs": [
           {
             "itemId": "resource.wood",
+            "quantity": 30
+          }
+        ],
+        "duration": 60,
+        "experience": 30,
+        "id": "construction.barracks_tent_upgrade",
+        "imageId": "s09.environment.yellowTurbanTent",
+        "manned": false,
+        "maxDurability": 120,
+        "name": "军营营帐",
+        "requiredProficiency": 0,
+        "requiredToolType": null
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
+            "quantity": 14
+          },
+          {
+            "itemId": "resource.iron",
+            "quantity": 2
+          }
+        ],
+        "duration": 60,
+        "experience": 25,
+        "id": "construction.camp.bowyery",
+        "imageId": "s09.environment.yellowTurbanTent",
+        "manned": false,
+        "maxDurability": 160,
+        "name": "弓箭坊",
+        "requiredProficiency": 0,
+        "requiredToolType": null,
+        "stations": [
+          {
+            "id": "station.camp.bowyery",
+            "kind": "craft",
+            "name": "弓箭工位",
+            "recipes": [
+              "recipe.iron_arrow",
+              "recipe.camp_bow"
+            ],
+            "workerSlots": 1
+          }
+        ]
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
+            "quantity": 20
+          },
+          {
+            "itemId": "resource.iron",
+            "quantity": 4
+          }
+        ],
+        "duration": 90,
+        "experience": 30,
+        "id": "construction.camp.barracks",
+        "imageId": "s09.environment.yellowTurbanTent",
+        "manned": false,
+        "maxDurability": 220,
+        "name": "营房",
+        "requiredProficiency": 0,
+        "requiredToolType": null
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
+            "quantity": 16
+          },
+          {
+            "itemId": "resource.iron",
+            "quantity": 6
+          }
+        ],
+        "duration": 70,
+        "experience": 25,
+        "id": "construction.camp.granary",
+        "imageId": "s09.environment.damagedGranary",
+        "manned": false,
+        "maxDurability": 200,
+        "name": "粮仓",
+        "requiredProficiency": 0,
+        "requiredToolType": null
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
+            "quantity": 40
+          },
+          {
+            "itemId": "resource.iron",
+            "quantity": 10
+          }
+        ],
+        "duration": 150,
+        "experience": 50,
+        "id": "construction.camp.arrow_tower",
+        "imageId": "s10.construction.arrowTower",
+        "manned": true,
+        "maxDurability": 400,
+        "name": "箭塔",
+        "requiredProficiency": 0,
+        "requiredToolType": null
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
+            "quantity": 4
+          }
+        ],
+        "duration": 20,
+        "experience": 10,
+        "id": "construction.camp.tannery",
+        "imageId": "s01.prop.tanningRack",
+        "manned": false,
+        "maxDurability": 80,
+        "name": "制皮架",
+        "requiredProficiency": 0,
+        "requiredToolType": null,
+        "stations": [
+          {
+            "id": "station.tannery",
+            "kind": "craft",
+            "name": "制皮架",
+            "recipes": [
+              "recipe.leather"
+            ],
+            "workerSlots": 1
+          }
+        ]
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
             "quantity": 12
           },
           {
@@ -471,7 +612,9 @@
             "kind": "forge",
             "name": "铁砧",
             "recipes": [
-              "recipe.iron_axe"
+              "recipe.iron_axe",
+              "recipe.iron_ingot",
+              "recipe.iron_arrowhead"
             ],
             "workerSlots": 1
           },
@@ -526,6 +669,36 @@
       {
         "definitionId": "construction.workshop",
         "id": "site.s02.workshop",
+        "sceneId": "S02"
+      },
+      {
+        "definitionId": "construction.barracks_tent_upgrade",
+        "id": "site.s02.barracks_tent",
+        "sceneId": "S02"
+      },
+      {
+        "definitionId": "construction.camp.bowyery",
+        "id": "site.camp.bowyery",
+        "sceneId": "S02"
+      },
+      {
+        "definitionId": "construction.camp.barracks",
+        "id": "site.camp.barracks",
+        "sceneId": "S02"
+      },
+      {
+        "definitionId": "construction.camp.granary",
+        "id": "site.camp.granary",
+        "sceneId": "S02"
+      },
+      {
+        "definitionId": "construction.camp.arrow_tower",
+        "id": "site.camp.arrow_tower",
+        "sceneId": "S02"
+      },
+      {
+        "definitionId": "construction.camp.tannery",
+        "id": "site.s02.tannery",
         "sceneId": "S02"
       }
     ]
@@ -993,10 +1166,6 @@
       "victorLossRatio": 0.12,
       "winThreshold": 1
     },
-    "siege": {
-      "cityDays": 30,
-      "passDays": 14
-    },
     "tariff": {
       "defaultCargoValue": 100,
       "defaultRate": 0.05,
@@ -1007,6 +1176,10 @@
     },
     "trace": {
       "enabled": false
+    },
+    "siege": {
+      "cityDays": 30,
+      "passDays": 14
     }
   },
   "battles": [

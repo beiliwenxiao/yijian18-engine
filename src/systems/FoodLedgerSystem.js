@@ -740,13 +740,18 @@ export class FoodLedgerSystem {
 
   // ─── 9B：军营容器（最小集） ─────────────────────────────
 
-  registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null, position = null, sceneId = null, entryPosition = null } = {}) {
+  registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null, position = null, sceneId = null, entryPosition = null, extraCapacity = null, garrisonCapacity = null } = {}) {
     const id = campId != null ? String(campId) : null;
     if (!id) return { ok: false, code: 'campIdRequired' };
     const existing = this.camps.get(id) || {};
+    // M5 营建扩容（camp-building-plan.md）：粮仓每栋 extraCapacity（粮仓容量提升）、
+    // 营房数×garrisonPerBarracks 注入驻军容量（数据事实源，征召/日结消费方后续接线；
+    // 统兵上限唯一口径仍在 CompanionSquadSystem，不在此改动）。
+    const resolvedExtraCapacity = Math.max(0, Math.floor(num(extraCapacity, num(existing.extraCapacity, 0))));
+    const resolvedGarrisonCapacity = Math.max(0, Math.floor(num(garrisonCapacity, num(existing.garrisonCapacity, 0))));
     const capacity = Math.min(
       num(this.config.campStorage.max, 2000),
-      num(this.config.campStorage.base, 500) + (Math.max(1, Math.floor(num(level, 1))) - 1) * num(this.config.campStorage.perLevel, 250)
+      num(this.config.campStorage.base, 500) + (Math.max(1, Math.floor(num(level, 1))) - 1) * num(this.config.campStorage.perLevel, 250) + resolvedExtraCapacity
     );
     const mergedStock = { ...(existing.stock || {}) };
     for (const [resource, amount] of Object.entries(stock && typeof stock === 'object' ? stock : {})) {
@@ -762,6 +767,8 @@ export class FoodLedgerSystem {
       campId: id,
       level: Math.max(1, Math.floor(num(level, 1))),
       capacity,
+      extraCapacity: resolvedExtraCapacity,
+      garrisonCapacity: resolvedGarrisonCapacity,
       stock: mergedStock,
       ownerArmyId: ownerArmyId != null ? String(ownerArmyId) : (existing.ownerArmyId || null),
       ownerFactionId: ownerFactionId != null ? String(ownerFactionId) : (existing.ownerFactionId || null),
@@ -775,6 +782,34 @@ export class FoodLedgerSystem {
       spoiledDay: existing.spoiledDay ?? null
     });
     return { ok: true, camp: clone(this.camps.get(id)) };
+  }
+
+  /**
+   * 营地库存直接入账（M5 脚夫搬运：矿点产出铁料/伐木产出木料入营账，幂等 operationId）。
+   * 与 deposit（军团随身粮→军营）不同：来源是营地生产/运输，不扣任何军团随身粮；
+   * 受 camp.capacity 上限约束（超容拒绝，脚夫本轮白跑）。
+   */
+  grantCampStock({ campId = null, entries = null, operationId = null } = {}) {
+    const camp = this.camps.get(String(campId || ''));
+    if (!camp) return { ok: false, code: 'unknownCamp', campId };
+    const items = this._normalizeEntries(entries);
+    if (!items) return { ok: false, code: 'entriesRequired' };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) {
+      return { ok: true, idempotent: true, operationId: operationKey };
+    }
+    let total = Object.values(camp.stock).reduce((sum, value) => sum + num(value, 0), 0);
+    for (const [resource, value] of Object.entries(items)) {
+      if (total + value > camp.capacity) {
+        return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity, resource };
+      }
+      total += value;
+    }
+    for (const [resource, value] of Object.entries(items)) {
+      camp.stock[resource] = num(camp.stock[resource], 0) + value;
+    }
+    if (operationKey) this.appliedOperations.add(operationKey);
+    return { ok: true, campId: camp.campId, entries: items };
   }
 
   getCamp(campId) {
