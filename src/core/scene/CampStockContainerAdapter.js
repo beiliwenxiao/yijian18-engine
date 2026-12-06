@@ -40,7 +40,7 @@ function parseResource(itemId) {
 }
 
 export class CampStockContainerAdapter {
-  constructor({ foodLedger = null, campId = null, nonce = 'camp' } = {}) {
+  constructor({ foodLedger = null, campId = null, nonce = 'camp', inventoryTransactions = null } = {}) {
     if (!foodLedger || typeof foodLedger.deposit !== 'function') {
       throw new TypeError('CampStockContainerAdapter requires a FoodLedgerSystem');
     }
@@ -48,6 +48,8 @@ export class CampStockContainerAdapter {
     this.foodLedger = foodLedger;
     this.campId = String(campId);
     this.nonce = String(nonce || 'camp');
+    // M6：木料/铁料走玩家背包存取（food 仍走军团随身粮链）——需要 inventoryTransactions
+    this.inventoryTransactions = inventoryTransactions || null;
     this._sequence = 0;
   }
 
@@ -88,17 +90,32 @@ export class CampStockContainerAdapter {
   }
 
   /**
-   * CargoTransferView 快照：左「军团粮草」、右「军营存粮」。
+   * CargoTransferView 快照：左「军团军粮 + 背包木料/铁料」、右「军营存粮」。
    * @param {Object} options
    * @param {Object|null} [options.army] - 军团账本对象（读 supply.food）
+   * @param {Object|null} [options.playerInventory] - 玩家背包（M6：读背包木料/铁料行）
    * @param {'toCargo'|'toInventory'} [options.direction]
    * @param {string} [options.statusMessage]
    * @param {'info'|'error'} [options.statusType]
    */
-  buildSnapshot({ army = null, direction = null, statusMessage = '', statusType = 'info' } = {}) {
+  buildSnapshot({ army = null, playerInventory = null, direction = null, statusMessage = '', statusType = 'info' } = {}) {
     const camp = this.getCamp();
     const armyFood = Math.max(0, Math.floor(toNumber(army?.supply?.food, 0)));
     const cargoItems = this.exportItems();
+    // M6：背包木料/铁料行（军粮仍单独一行走军团随身粮口径）
+    const bagRows = ['resource.wood', 'resource.iron']
+      .map(itemId => ({
+        itemId,
+        name: RESOURCE_LABELS[parseResource(itemId)] || itemId,
+        quantity: Math.max(0, Math.floor(toNumber(playerInventory?.getItemCount?.(itemId), 0)))
+      }))
+      .filter(entry => entry.quantity > 0);
+    const inventoryRows = [
+      ...(armyFood > 0
+        ? [{ itemId: FOOD_ITEM_ID, name: RESOURCE_LABELS.food, quantity: armyFood }]
+        : []),
+      ...bagRows
+    ];
     return {
       campId: this.campId,
       title: `军营 ${this.campId} · 军粮`,
@@ -106,11 +123,9 @@ export class CampStockContainerAdapter {
       inventoryLabel: '军团军粮',
       direction: direction === 'toInventory' ? 'toInventory' : 'toCargo',
       inventory: {
-        items: armyFood > 0
-          ? [{ itemId: FOOD_ITEM_ID, name: RESOURCE_LABELS.food, quantity: armyFood }]
-          : [],
-        usedSlots: armyFood > 0 ? 1 : 0,
-        maxSlots: 1
+        items: inventoryRows,
+        usedSlots: inventoryRows.length,
+        maxSlots: Math.max(1, inventoryRows.length)
       },
       cargo: {
         items: cargoItems,
@@ -142,6 +157,77 @@ export class CampStockContainerAdapter {
       ? this.foodLedger.withdraw({ armyId, campId: this.campId, entries, operationId: opId })
       : this.foodLedger.deposit({ armyId, campId: this.campId, entries, operationId: opId });
     return { ...result, direction: direction === 'toInventory' ? 'toInventory' : 'toCargo', operationId: opId };
+  }
+
+  /**
+   * 木料/铁料存取（M6）：玩家背包 ↔ 军营存粮（food 不走此路——军团随身粮口径见 transfer）。
+   * 存入：背包 batchRemove（预检存量+营帐容量预检）→ addCampStock 入账；
+   * 取回：takeFromCamp 划扣库存 → 背包 batchAdd（失败则补偿回库存）。
+   * @param {Object} options
+   * @param {'toCargo'|'toInventory'} [options.direction]
+   * @param {string} [options.itemId] - resource.wood / resource.iron
+   * @param {number} [options.quantity]
+   * @param {Object|null} [options.inventory] - 玩家背包组件
+   * @param {string|null} [options.operationId]
+   */
+  transferWithInventory({ direction = 'toCargo', itemId = '', quantity = 0, inventory = null, operationId = null } = {}) {
+    const resource = parseResource(itemId);
+    if (resource !== 'wood' && resource !== 'iron') {
+      return { ok: false, code: 'unsupportedResource', itemId };
+    }
+    const amount = Math.floor(toNumber(quantity, 0));
+    if (amount <= 0) return { ok: false, code: 'invalidQuantity', quantity };
+    if (!inventory || !this.inventoryTransactions) {
+      return { ok: false, code: 'inventoryUnavailable' };
+    }
+    const opId = operationId != null ? String(operationId) : this.nextOperationId();
+    const camp = this.getCamp();
+    if (!camp) return { ok: false, code: 'unknownCamp', campId: this.campId };
+    const commit = (type, entries) => this.inventoryTransactions.commit({
+      type,
+      inventory,
+      entries,
+      allowPartial: false,
+      operationId: `${opId}:${type}`
+    });
+    if (direction === 'toCargo') {
+      // 容量预检（超容直接拒绝，背包不扣）
+      const total = Object.values(camp.stock || {}).reduce((sum, value) => sum + toNumber(value, 0), 0);
+      if (total + amount > toNumber(camp.capacity, 0)) {
+        return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity, direction: 'toCargo' };
+      }
+      const removed = commit('batchRemove', [{ itemId, quantity: amount }]);
+      if (!removed?.ok) return { ...removed, direction: 'toCargo' };
+      const granted = this.foodLedger.addCampStock({
+        campId: this.campId,
+        entries: { [resource]: amount },
+        operationId: `${opId}:stock`
+      });
+      if (!granted?.ok) {
+        // 容量竞态兜底：背包扣减已发生，退还背包（极端并发场景，记日志）
+        console.warn('[CampStockContainerAdapter] 入账失败，退还背包', granted?.code);
+        commit('batchAdd', [{ itemId, quantity: amount }]);
+        return { ...granted, direction: 'toCargo' };
+      }
+      return { ok: true, direction: 'toCargo', entries: { [resource]: amount }, operationId: opId };
+    }
+    // 取回：先划扣库存（幂等），再入背包；背包失败则补偿回库存
+    const taken = this.foodLedger.takeFromCamp({
+      campId: this.campId,
+      entries: { [resource]: amount },
+      operationId: `${opId}:take`
+    });
+    if (!taken?.ok) return { ...taken, direction: 'toInventory' };
+    const added = commit('batchAdd', [{ itemId, quantity: amount }]);
+    if (!added?.ok) {
+      this.foodLedger.addCampStock({
+        campId: this.campId,
+        entries: { [resource]: amount },
+        operationId: `${opId}:compensate`
+      });
+      return { ...added, direction: 'toInventory' };
+    }
+    return { ok: true, direction: 'toInventory', entries: { [resource]: amount }, operationId: opId };
   }
 }
 

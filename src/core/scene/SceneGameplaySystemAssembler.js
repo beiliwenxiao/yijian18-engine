@@ -2570,7 +2570,9 @@ export class SceneGameplaySystemAssembler {
         adapter = new CampStockContainerAdapter({
           foodLedger: foodLedgerSystem,
           campId: camp.campId,
-          nonce: this._campNonce
+          nonce: this._campNonce,
+          // M6：木料/铁料走玩家背包存取——需要背包事务服务
+          inventoryTransactions: this.scene.inventoryTransactions || null
         });
         this._campContainers.set(id, adapter);
       }
