@@ -19,6 +19,8 @@ import { SwayFXRenderer } from './fx/SwayFX.js';
 /** NPC 头顶攻击倒计时条几何：条高 3px，行距 4px（3 + 1 行间空隙），与血条之间留 1px。 */
 const COUNTDOWN_BAR_HEIGHT = 3;
 const COUNTDOWN_ROW_STEP = 4;
+/** 普通单位「被攻击」头顶血条保留窗口（毫秒，2026-12-06 用户裁定）：受击后短暂显示。 */
+const OVERHEAD_DAMAGE_GRACE_MS = 4000;
 
 /**
  * 可复用的 Canvas 2D 实体渲染器。
@@ -47,10 +49,16 @@ export class EntityRenderer2D {
     // 实体选中回调（2026-12-04 用户裁定：普通 NPC 默认不显示头顶名字/血条，选中时才显示）。
     // 数据源由宿主注入（ArmyCommandSystem.customSelection 框选/点选 + 背包将领选中）；缺省永不选中。
     this.isEntitySelected = typeof options.isEntitySelected === 'function' ? options.isEntitySelected : () => false;
+    // 将领判定回调（2026-12-06 用户裁定：头顶名字+血条常显只保留玩家与将领）。
+    // 数据源由宿主注入（场景将领层 getLegionGenerals）；缺省无将领 = 全部按普通单位门控。
+    this.isGeneralUnit = typeof options.isGeneralUnit === 'function' ? options.isGeneralUnit : () => false;
     /** NPC 头顶 UI 离屏缓存（entity → {canvas, key}）：名称+血条一次绘成小位图常显，
      *  之后每帧一次 drawImage；失效键=名字|hp|maxHp|颜色——被伤害/升档自动重绘，
      *  平时零 fillText（第一工程原则）。WeakMap 随实体回收。 */
     this._overheadCache = new WeakMap();
+    /** 普通单位「被攻击」窗口跟踪（entity → {hp, at}）：血量下降即刷新时间戳，
+     *  受击后 OVERHEAD_DAMAGE_GRACE_MS 内显示头顶血条（2026-12-06 用户裁定）。 */
+    this._overheadDamage = new WeakMap();
     this.skeletonRenderer = options.skeletonRenderer || new SkeletonRenderer(options.skeletonRendererOptions || {});
     this._readyImageCache = new Map();
     this._renderStyleCache = new Map();
@@ -308,6 +316,14 @@ export class EntityRenderer2D {
             this._renderSprite(g, entity, sprite, npc, 0, 0, width, height);
             this._renderAppearanceLayers(g, sprite, 0, 0);
           });
+        } else if (sprite?.isStatic === true
+          && Math.abs(Number(transform.rotation) || 0) > 1e-6) {
+          // 静态实体旋转（栅栏段等按方向摆放的建筑件/编辑器旋转放置物）：
+          // 底边中点为轴（drawImage 底边对齐，y 即地面线），旋转后仍贴地。
+          ctx.translate(renderX, renderY);
+          ctx.rotate(Number(transform.rotation));
+          this._renderSprite(ctx, entity, sprite, npc, 0, 0, width, height);
+          this._renderAppearanceLayers(ctx, sprite, 0, 0);
         } else {
           this._renderSprite(ctx, entity, sprite, npc, renderX, renderY, width, height);
           this._renderAppearanceLayers(ctx, sprite, renderX, renderY);
@@ -318,36 +334,44 @@ export class EntityRenderer2D {
 
     this._renderResourceAmount(ctx, entity.getComponent?.('resourceNode'), x, y, height);
     if (!isCorpse) {
-      // 头顶元素门控（2026-12-05 第三次裁定：NPC 名称+血条常显，去掉近距显示）：
-      // - 倒计时条仅 boss 级（狼王/傅燮等 isBoss）；boss 走原路径（倒计时/名字让位语义复杂）；
-      // - 其余非玩家单位（士兵/村民/动物/敌军）头顶**常显**名称+血条，走**离屏缓存**
-      //   （一张位图，首绘缓存、被伤害/升档重绘，每帧一次 drawImage）；
-      // - 被选中走原路径（框选/点选/将领选中的高亮语义）；玩家血条沿用战斗态规则。
+      // 头顶 UI 门控（2026-12-06 用户裁定）：
+      // - 玩家与将领（张角/周仓/廖化/裴元绍/黄巾小信众等，将领集由宿主注入）：
+      //   名字+血条**常显**（玩家无 NameComponent，名称走 _renderName 的 entity.name 回退）；
+      // - 普通单位：名字不再常显；血条只在战斗中或 4 秒内被伤害时显示（走离屏缓存条式位图）；
+      // - boss/选中单位走原路径（倒计时/名字让位/选中高亮语义不变）；
+      // - 道具（prop：锅/桌/车等场景静物）与资源节点不进头顶 UI（2026-12-05 用户裁定）；
+      //   扎营可攻击工事（building：营栅/营门/箭塔建筑实体）按普通单位规则显血条。
       const isBoss = entity.isBoss === true;
       const isSelected = this.isEntitySelected(entity) === true;
       const countdownLayout = isBoss ? this._getAttackCountdownLayout(entity, stats, npc) : null;
-      // 道具（prop：锅/桌/车等场景静物）与资源节点不进头顶 UI（2026-12-05 用户裁定：
-      // 道具物品不需要血条和名称）；扎营可攻击工事（building：营栅/营门/箭塔建筑实体）保留。
       const entityType = entity.type;
-      const useOverheadCache = !isBoss && !isSelected && entityType !== 'player'
-        && entityType !== 'prop' && entityType !== 'resourceNode';
-      if (useOverheadCache) {
+      if (entityType === 'prop' || entityType === 'resourceNode') {
         this._renderInteractionPrompt(ctx, npc, x, y);
-        this._renderOverheadCache(ctx, entity, x, y, height);
         return;
       }
-      const showName = isBoss || isSelected || entity.type === 'npc';
+      const isPlayer = entityType === 'player';
+      const isGeneral = !isPlayer && !isBoss && this.isGeneralUnit(entity) === true;
+      const persistent = isPlayer || isGeneral || isBoss || isSelected;
+      if (!persistent) {
+        // 普通单位：战斗中或受击窗口内只显血条（名字不显），其余时刻头顶干净
+        const showOrdinaryBar = this.isPlayerInCombat(entity) === true
+          || this._isRecentlyDamaged(entity, stats) === true;
+        this._renderInteractionPrompt(ctx, npc, x, y);
+        if (showOrdinaryBar) this._renderOverheadCache(ctx, entity, x, y, height, false);
+        return;
+      }
+      const showName = isBoss || isSelected || isGeneral || entityType === 'npc';
       if (showName) {
         this._renderName(ctx, entity, npc, x, y, height,
           countdownLayout ? countdownLayout.reserve * COUNTDOWN_ROW_STEP + 1 : 0);
       }
       this._renderInteractionPrompt(ctx, npc, x, y);
-      // 玩家头顶血条仅战斗状态显示（非战斗隐藏）；其他单位 boss/选中才显示
-      const showBar = entity.type === 'player'
-        ? this.isPlayerInCombat(entity) === true
-        : (isBoss || isSelected);
+      // 玩家/将领血条常显（2026-12-06 用户裁定）；boss/选中沿用原路径。
+      // 将领传 nearPlayer=true 绕过 _renderHealthBar 的非敌对 faction 过滤
+      // （友军将领此前走缓存路径不受该过滤，改原路径后须显式放行）。
+      const showBar = isPlayer || isGeneral || isBoss || isSelected;
       if (showBar) {
-        this._renderHealthBar(ctx, entity, stats, npc, x, y, height, false);
+        this._renderHealthBar(ctx, entity, stats, npc, x, y, height, isGeneral);
         // 攻击倒计时条叠在血条之上（名字已上移让位）
         if (countdownLayout) this._drawAttackCountdowns(ctx, countdownLayout, x, y, height);
       }
@@ -805,26 +829,34 @@ export class EntityRenderer2D {
 
   _renderName(ctx, entity, npc, x, y, height, upOffset = 0) {
     const name = entity.getComponent?.('name');
-    if (!name?.visible || !name.name) return;
+    // 名称回退链与头顶缓存路径同源：NameComponent.name → entity.name——玩家实体
+    // （createPlayer）没有 NameComponent，只有 entity.name（角色配置名/张角），
+    // 2026-12-06 用户裁定：玩家与将领头顶名称+血条都要常显，玩家走本回退显示。
+    const text = String(name?.name || entity?.name || '').trim();
+    if (!text) return;
+    // 显式隐藏（组件 visible=false）仍然生效：回退只服务「没有名字组件」的实体
+    if (name && name.visible === false) return;
 
-    const nameY = y - height + (name.offsetY || -10) - upOffset;
+    const nameY = y - height + (name?.offsetY || -10) - upOffset;
     ctx.save();
-    const font = `bold ${name.fontSize || 14}px Arial`;
+    const font = `bold ${name?.fontSize || 14}px Arial`;
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
 
     const padding = 4;
-    let measured = this._nameMeasureCache.get(name);
-    if (!measured || measured.text !== name.name || measured.font !== font) {
-      measured = { text: name.name, font, width: ctx.measureText(name.name).width };
-      this._nameMeasureCache.set(name, measured);
+    // 测量缓存键：有组件用组件（ WeakMap 键），无组件退实体——null 不是合法 WeakMap 键
+    const measureKey = name || entity;
+    let measured = this._nameMeasureCache.get(measureKey);
+    if (!measured || measured.text !== text || measured.font !== font) {
+      measured = { text, font, width: ctx.measureText(text).width };
+      this._nameMeasureCache.set(measureKey, measured);
     }
     const textWidth = measured.width;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
     ctx.fillRect(x - textWidth / 2 - padding, nameY - 16, textWidth + padding * 2, 18);
-    ctx.fillStyle = name.color || '#ffffff';
-    ctx.fillText(name.name, x, nameY);
+    ctx.fillStyle = name?.color || '#ffffff';
+    ctx.fillText(text, x, nameY);
 
     if (npc?.title) {
       ctx.font = '11px Arial';
@@ -854,6 +886,28 @@ export class EntityRenderer2D {
     ctx.restore();
   }
 
+  /** 单调毫秒时钟（performance 不可用时回退 Date.now，jsdom 兼容）。 */
+  _nowMs() {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  }
+
+  /**
+   * 普通单位「被攻击」窗口跟踪（2026-12-06 用户裁定：血条只在战斗时/被攻击时显示）：
+   * 每帧记录当前 hp，血量下降即刷新受击时间戳；受击后 OVERHEAD_DAMAGE_GRACE_MS
+   * 内返回 true（头顶短暂显示血条）。治疗（hp 上升）不触发。WeakMap 随实体回收。
+   */
+  _isRecentlyDamaged(entity, stats) {
+    if (!entity || !stats || !(Number(stats.maxHp) > 0)) return false;
+    const hp = Math.max(0, Math.min(Number(stats.maxHp), Number(stats.hp) || 0));
+    const now = this._nowMs();
+    const previous = this._overheadDamage.get(entity);
+    const damagedAt = previous && hp < previous.hp ? now : (previous?.at || 0);
+    this._overheadDamage.set(entity, { hp, at: damagedAt });
+    return now - damagedAt < OVERHEAD_DAMAGE_GRACE_MS;
+  }
+
   /**
    * 近战临近头顶 UI 离屏缓存（2026-12-05 用户裁定，第一工程原则）：
    * 名字 + 血条一次绘制进小位图（内容与 _renderName/_renderHealthBar 同款布局），
@@ -861,15 +915,19 @@ export class EntityRenderer2D {
    * 被伤害（hp 变）/升档/换色自动重绘一次，平时键命中零重绘。
    * canvas 不可用（jsdom 等）回退直接绘制；WeakMap 随实体回收。
    * 布局锚定：缓存底边 = 原血条底边（y-height-4），名字基准线与 _renderName 对齐。
+   * @param {boolean} showName false = 只画血条（普通单位战斗/受击窗口，2026-12-06 裁定：
+   *   名字仅玩家与将领常显）。
    */
-  _renderOverheadCache(ctx, entity, x, y, height) {
+  _renderOverheadCache(ctx, entity, x, y, height, showName = true) {
     const name = entity.getComponent?.('name');
     const text = String(name?.name || entity.name || '');
     const stats = entity.getComponent?.('stats');
-    const maxHp = Math.max(1, Number(stats?.maxHp) || 1);
-    const hp = Math.max(0, Math.min(maxHp, Number(stats?.hp) || 0));
+    // 建筑实体（营地防御工事等）无 stats 组件：血条读 BuildingComponent（M3 栅栏/营门/箭塔）
+    const building = stats ? null : entity.getComponent?.('building');
+    const maxHp = Math.max(1, Number(stats?.maxHp) || Number(building?.maxHp) || 1);
+    const hp = Math.max(0, Math.min(maxHp, Number(stats?.hp ?? building?.hp) || 0));
     const color = name?.color || '#ffffff';
-    const key = `${text}|${hp}|${maxHp}|${color}`;
+    const key = `${text}|${hp}|${maxHp}|${color}|${showName ? 1 : 0}`;
     const barWidth = 40;
     const barHeight = 4;
     let cache = this._overheadCache.get(entity);
@@ -883,10 +941,10 @@ export class EntityRenderer2D {
     // 重绘：主 ctx 测名字宽（font 同 _renderName）
     ctx.save();
     ctx.font = 'bold 14px Arial';
-    const measured = text ? ctx.measureText(text).width : 0;
+    const measured = text && showName ? ctx.measureText(text).width : 0;
     ctx.restore();
-    const canvasW = Math.ceil(Math.max(measured + 8, barWidth + 4));
-    const canvasH = text ? 24 : 8;
+    const canvasW = Math.ceil(Math.max(showName ? measured + 8 : 0, barWidth + 4));
+    const canvasH = text && showName ? 24 : 8;
 
     let canvas = cache?.canvas || null;
     let c2d = canvas?.getContext?.('2d') || null;
@@ -907,7 +965,7 @@ export class EntityRenderer2D {
     } else {
       c2d.clearRect(0, 0, canvasW, canvasH);
     }
-    if (text) {
+    if (text && showName) {
       // 名字（黑底条 + 彩字，同 _renderName 风格；canvas 内顶部区 0~18）
       c2d.font = 'bold 14px Arial';
       c2d.textAlign = 'center';

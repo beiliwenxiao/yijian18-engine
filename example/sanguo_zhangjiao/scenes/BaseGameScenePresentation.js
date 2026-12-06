@@ -323,6 +323,18 @@ export class BaseGameScenePresentation extends BaseGameSceneGameplayHooks {
           this.armyCommandSystem?.customSelection?.has?.(entity?.id) === true
           || this.backpackPanel?.selectedCompanionEntity === entity
         ),
+        // 将领判定（2026-12-06 用户裁定：头顶名字+血条常显只保留玩家与将领）：
+        // 将领集取场景将领层（张角/周仓/廖化/裴元绍/黄巾小信众），500ms 缓存防逐实体扫描
+        isGeneralUnit: entity => {
+          if (typeof this.getLegionGenerals !== 'function') return false;
+          const cache = this._generalEntityCache || (this._generalEntityCache = { at: 0, set: null });
+          const now = Date.now();
+          if (!cache.set || now - cache.at > 500) {
+            cache.set = new Set(this.getLegionGenerals() || []);
+            cache.at = now;
+          }
+          return cache.set.has(entity);
+        },
         // 物体摆动风源（M3 SwayFX）：摆动幅度/频率随 WeatherSystem 风强调制
         getWind: () => this.weatherSystem?.getWindState?.() || null
       });
