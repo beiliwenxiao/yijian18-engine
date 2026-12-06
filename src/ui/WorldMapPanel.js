@@ -13,6 +13,7 @@
 import { UIElement } from './UIElement.js';
 import { WorldCommandRing } from './WorldCommandRing.js';
 import { SUPPLY_LANE_LABELS } from '../systems/ArmyProject.js';
+import { PadButton } from '../core/input/Xbox360Profile.js';
 import {
   computeWorldMapDisplayMetrics,
   WORLD_MAP_DISPLAY_CELL_HEIGHT,
@@ -46,6 +47,14 @@ const INERTIA_MAX_SPEED = 6000;
 const INERTIA_DAMPING = 5;
 const INERTIA_MIN_SPEED = 20;
 const INERTIA_SAMPLE_MS = 120;
+
+/** 移动命令十字选点（2026-12-06）：摇杆推标识的屏幕速度（px/s）与提示浮条驻留时长。 */
+const CROSSHAIR_PAD_SPEED = 420;
+const CROSSHAIR_STICK_DEADZONE = 0.25;
+const CROSSHAIR_TOAST_MS = 2400;
+/** 十字标识绘制尺寸（屏幕像素）。 */
+const CROSSHAIR_ARM = 16;
+const CROSSHAIR_RING = 7;
 
 const TERRAIN_COLORS = Object.freeze({
   mountain: '#6f6b63',
@@ -104,6 +113,9 @@ const terrainColor = terrain => TERRAIN_COLORS[terrain] || null;
  * 数据全部通过 setDataProviders 惰性拉取，便于运行时替换世界/玩家而不重建面板；
  * 底图（region.backgroundImage 的按格切图，缺失时回退地形色）绘制到离屏 canvas 缓存，
  * 逐帧只绘制动态标记。
+ *
+ * 移动命令选点（2026-12-06）：指令环点「移动」进入十字标识选点——标识可移到任意位置，
+ * 鼠标右键 / 手柄 A / 触屏点按确认，确认时才走权威命令链（通行判定在领域层）。
  */
 export class WorldMapPanel extends UIElement {
   /**
@@ -168,8 +180,12 @@ export class WorldMapPanel extends UIElement {
     // 选中标记与指令环（4A）
     this._ring = new WorldCommandRing();
     this._selected = null;
-    /** 待选目标的指令（move/attack 需要第二次点选目标；不落任何通行判定） */
+    /** 待选目标的指令（attack 需要第二次点选目标；不落任何通行判定） */
     this._pendingOrder = null;
+    /** 移动命令十字选点（2026-12-06）：{ marker, world:{x,y}, scheme, lastMoveAt }；非空 = 选点中 */
+    this._crosshair = null;
+    /** 地图内提示浮条（指令被拒等）：{ text, until } */
+    this._mapToast = null;
     /** 军团详情浮层（点军团旗打开；内部绘制，非场景模态） */
     this._overlay = null;
     /** 每帧记录的浮层按钮命中矩形（绝对坐标） */
@@ -302,6 +318,8 @@ export class WorldMapPanel extends UIElement {
     this._ring.close();
     this._selected = null;
     this._pendingOrder = null;
+    this._crosshair = null;
+    this._mapToast = null;
     return false;
   }
 
@@ -356,7 +374,7 @@ export class WorldMapPanel extends UIElement {
   }
 
   /** 可见时返回 true（模态），并处理拖拽、缩放与双指/惯性手势。 */
-  handleInput({ inputManager } = {}) {
+  handleInput({ inputManager, gamepad } = {}) {
     if (!this.visible) return false;
     const now = this._now();
     const touchPoints = inputManager?.getTouchPoints?.() || [];
@@ -364,6 +382,14 @@ export class WorldMapPanel extends UIElement {
     const mouse = inputManager?.getMousePosition?.() || { x: 0, y: 0 };
     const down = inputManager?.isMouseButtonDown?.(0) === true;
     const mouseState = inputManager?.mouse;
+
+    // 移动命令十字选点（2026-12-06）：鼠标跟随/右键确认、触屏点选确认、摇杆推 + A 确认。
+    // 其余输入（拖拽平移/滚轮缩放）落到下方通用流程，但按住候选不再进标记/指令环。
+    // 四选确认框存在时选点让位（模态优先，由下方遭遇分支吞掉本帧输入）。
+    if (this._crosshair && this._encounterRects.length === 0) {
+      const consumed = this._handleCrosshairInput({ inputManager, gamepad, mouse, mouseState, down, now });
+      if (consumed) return true;
+    }
 
     // 新输入优先：本帧有按下/双指/点击沿时先停住惯性，不再积分。
     // 否则滑行中轻点标记会先被惯性推走一帧，命中落到标记外而点不中。
@@ -379,6 +405,24 @@ export class WorldMapPanel extends UIElement {
     if (mouseState?.clicked === true && mouseState?.clickedButton === 0 && !down
       && !this._wasMouseDown && mouseState.dragged !== true && !this._pinchedSinceTouchStart) {
       this._wasMouseDown = false;
+      if (this._crosshair && this._encounterRects.length === 0) {
+        // 十字选点（2026-12-06）：触屏点按 = 直接确认该位置（按钮优先：✕ 关闭/缩放可用）；
+        // 鼠标左键吞掉不响应——鼠标确认走右键。
+        const button = this._buttonAt(mouse.x, mouse.y);
+        if (button) {
+          this._applyButton(button);
+          return true;
+        }
+        if (mouseState.isTouch === true) {
+          const world = this._screenToWorld(mouse.x, mouse.y);
+          if (world) {
+            this._crosshair.world = this._clampWorld(world);
+            this._crosshair.scheme = 'touch';
+            this._confirmMoveCrosshair();
+          }
+        }
+        return true;
+      }
       return this.handleMouseClick(mouse.x, mouse.y);
     }
 
@@ -435,10 +479,11 @@ export class WorldMapPanel extends UIElement {
       this._stopInertia();
       this._dragSamples = [{ t: now, x: this._scrollX, y: this._scrollY }];
       // 按下先记候选：浮层/按钮/指令环/标记都在松开且未拖动时才真正触发。
-      const overlayHit = this._overlayHitAt(mouse.x, mouse.y);
-      if (overlayHit) {
-        this._press = this._beginPress('overlay', overlayHit, mouse);
-      } else {
+      // 十字选点中不进候选（触摸点按=确认位置、拖动=平移地图），只保留拖图。
+      const candidate = this._crosshair ? null : this._overlayHitAt(mouse.x, mouse.y);
+      if (candidate) {
+        this._press = this._beginPress('overlay', candidate, mouse);
+      } else if (!this._crosshair) {
         const button = this._buttonAt(mouse.x, mouse.y);
         if (button) {
           this._press = this._beginPress('button', button, mouse);
@@ -463,6 +508,16 @@ export class WorldMapPanel extends UIElement {
             }
           }
         }
+      } else {
+        this._press = null;
+        this._drag = {
+          active: true,
+          moved: false,
+          startX: mouse.x,
+          startY: mouse.y,
+          scrollX: this._scrollX,
+          scrollY: this._scrollY
+        };
       }
     }
 
@@ -671,6 +726,8 @@ export class WorldMapPanel extends UIElement {
   /** UIClickHandler 兜底：可见即消费点击，并处理按钮/浮层/指令环/标记。 */
   handleMouseClick(x, y) {
     if (!this.visible) return false;
+    // 十字选点中吞掉所有左键点击（确认走右键/A/触屏点按专用通道）
+    if (this._crosshair) return true;
     if (this._encounterRects.length > 0) {
       const hit = this._encounterAt(x, y);
       if (hit?.enabled) this._handleEncounterHit(hit.choice);
@@ -734,6 +791,8 @@ export class WorldMapPanel extends UIElement {
     // 军团详情浮层（点军团旗打开）盖在指令环之上
     this._renderArmyOverlay(ctx);
     this._renderEncounter(ctx, panel);
+    // 移动命令十字选点 + 提示浮条（2026-12-06；盖在全部地图元素之上）
+    this._renderMoveCrosshair(ctx);
 
     ctx.restore();
   }
@@ -1009,6 +1068,7 @@ export class WorldMapPanel extends UIElement {
 
   _selectMarker(marker) {
     this._overlay = null;
+    this._crosshair = null;
     this._selected = marker;
     const screen = this._markerScreen(marker);
     this._ring.open({ x: screen.x, y: screen.y, markerId: marker.id, tabs: this._ringTabs() });
@@ -1055,8 +1115,15 @@ export class WorldMapPanel extends UIElement {
       return;
     }
     if (hit.kind !== 'item' || hit.disabled) return;
-    // 需要目标地点的指令：收起指令环，进入一次点选（下一次点标记即目标）。
-    if (this._ring.activeTab === 'orders' && (hit.key === 'move' || hit.key === 'attack')
+    // 移动：进入十字选点模式（2026-12-06）——标识跟随鼠标/摇杆到任意位置，
+    // 鼠标右键 / 手柄 A / 触屏点击确认（确认时才走权威链路的通行判定）。
+    if (this._ring.activeTab === 'orders' && hit.key === 'move' && this._selected) {
+      this._beginMoveCrosshair(this._selected);
+      this._ring.close();
+      return;
+    }
+    // 攻击：需要目标地点的指令——收起指令环，进入一次点选（下一次点标记即目标）。
+    if (this._ring.activeTab === 'orders' && hit.key === 'attack'
       && this._selected) {
       this._pendingOrder = { marker: this._selected, key: hit.key };
       this._ring.close();
@@ -1068,6 +1135,235 @@ export class WorldMapPanel extends UIElement {
     this._selected = null;
     this._previewDirty = true;
     this.onCommand?.(payload);
+  }
+
+  // ─── 移动命令十字选点（2026-12-06）────────────────────────
+  //
+  // 指令环点「移动」后进入选点模式：十字标识可移到地图任意位置——
+  // - 鼠标：标识跟随光标，右键点击确认；
+  // - 手柄：左摇杆推移标识，A 确认，B 取消；
+  // - 触屏（安卓）：直接点位置确认（拖动仍是平移地图）。
+  // 确认时才走权威命令链（unit.order）：节点吸附/不可达由领域层判定，拒绝在此提示。
+
+  /** 进入十字选点：标识落在军团旗当前位置。 */
+  _beginMoveCrosshair(marker) {
+    const x = Number(marker?.x);
+    const y = Number(marker?.y);
+    this._crosshair = {
+      marker,
+      world: {
+        x: Number.isFinite(x) ? x : 0,
+        y: Number.isFinite(y) ? y : 0
+      },
+      scheme: 'mouse',
+      lastMoveAt: this._now()
+    };
+  }
+
+  /** 取消选点（B 键 / 指令环重开 / 面板关闭时）。 */
+  _cancelMoveCrosshair() {
+    this._crosshair = null;
+  }
+
+  /** 屏幕坐标 → 世界坐标（未就绪返回 null）。 */
+  _screenToWorld(x, y) {
+    if (!(this._pxPerWorld > 0)) return null;
+    const bounds = this._regionBounds();
+    return {
+      x: (x - this._viewport.left + this._scrollX) / this._pxPerWorld + bounds.left,
+      y: (y - this._viewport.top + this._scrollY) / this._pxPerWorld + bounds.top
+    };
+  }
+
+  /** 世界坐标夹到 region 包围盒内。 */
+  _clampWorld(point) {
+    const bounds = this._regionBounds();
+    const width = Number(bounds.width) || 0;
+    const height = Number(bounds.height) || 0;
+    return {
+      x: Math.min(Math.max(Number(point?.x) || 0, bounds.left), bounds.left + width),
+      y: Math.min(Math.max(Number(point?.y) || 0, bounds.top), bounds.top + height)
+    };
+  }
+
+  /**
+   * 选点模式输入处理。返回 true 表示本帧已被选点逻辑消费（调用方直接结束）；
+   * 返回 false = 继续走通用流程（触摸拖动平移地图等）。
+   */
+  _handleCrosshairInput({ inputManager, gamepad, mouse, mouseState, down, now }) {
+    const crosshair = this._crosshair;
+    if (!crosshair) return false;
+    const dt = Math.min(0.05, Math.max(0, (now - crosshair.lastMoveAt) / 1000));
+    crosshair.lastMoveAt = now;
+    let consumed = false;
+
+    // 手柄：左摇杆推移标识（屏幕像素速度 → 世界坐标）；A 确认 / B 取消
+    if (gamepad?.isConnected?.()) {
+      const stick = gamepad.getMoveVector?.() || { x: 0, y: 0, magnitude: 0 };
+      if (stick.magnitude > CROSSHAIR_STICK_DEADZONE) {
+        crosshair.scheme = 'pad';
+        const map = this.worldToMap(crosshair.world.x, crosshair.world.y);
+        const screen = this.mapToScreen(map.x, map.y);
+        const world = this._screenToWorld(
+          screen.x + stick.x * CROSSHAIR_PAD_SPEED * dt,
+          screen.y + stick.y * CROSSHAIR_PAD_SPEED * dt
+        );
+        if (world) crosshair.world = this._clampWorld(world);
+        consumed = true;
+      }
+      if (gamepad.isButtonPressed?.(PadButton.A) === true) {
+        this._confirmMoveCrosshair();
+        return true;
+      }
+      if (gamepad.isButtonPressed?.(PadButton.B) === true) {
+        this._cancelMoveCrosshair();
+        return true;
+      }
+    }
+
+    // 鼠标：标识跟随光标（触摸态不跟随——触屏走点选确认）
+    if (mouseState?.isTouch !== true && this._inViewport(mouse.x, mouse.y)) {
+      const world = this._screenToWorld(mouse.x, mouse.y);
+      if (world) {
+        crosshair.scheme = 'mouse';
+        crosshair.world = this._clampWorld(world);
+      }
+    }
+
+    // 鼠标右键点击沿 = 确认（与快速点击同款判定：松开帧的 clicked 沿）
+    if (mouseState?.clicked === true && mouseState?.clickedButton === 2
+      && !down && !this._wasMouseDown) {
+      this._confirmMoveCrosshair();
+      return true;
+    }
+
+    // 摇杆推帧已消费本帧输入（不进入拖拽/惯性）
+    return consumed;
+  }
+
+  /** 确认移动：目标世界坐标走权威命令链；拒绝在地图内浮条提示。 */
+  _confirmMoveCrosshair() {
+    const crosshair = this._crosshair;
+    if (!crosshair) return;
+    this._crosshair = null;
+    const marker = crosshair.marker;
+    this._selected = null;
+    const result = this.onCommand?.({
+      marker,
+      tab: 'orders',
+      key: 'move',
+      target: { x: crosshair.world.x, y: crosshair.world.y }
+    });
+    Promise.resolve(result).then(res => {
+      const failure = this._extractOrderFailure(res);
+      if (failure) this._showMapToast(this._moveOrderErrorText(failure));
+    }).catch(() => {
+      this._showMapToast('指令无法执行');
+    });
+  }
+
+  /** 从命令结果提取失败信息（兼容顶层 / value 包裹两种形态）。 */
+  _extractOrderFailure(res) {
+    if (res?.ok === false) return res;
+    if (res?.value?.ok === false) return res.value;
+    return null;
+  }
+
+  /** 拒绝码 → 中文提示（与 ArmyOrderSystem.issueOrder 的 code 对应）。 */
+  _moveOrderErrorText(failure) {
+    const code = String(failure?.code || '');
+    if (code === 'noPath' || code === 'routePlannerError') return '该位置无法通行（无可行军路线）';
+    if (code === 'unknownNode') return '距离可通行路线太远，请靠近道路或城池';
+    if (code === 'siegeInProgress') return '该军团正在围城，指令暂时锁定';
+    if (code === 'BATTLE_ACTIVE') return '已接战，不可更改战略指令';
+    if (code === 'targetRequired' || code === 'unknownOrder') return '指令无效';
+    return '指令无法执行';
+  }
+
+  /** 地图内提示浮条（底部居中，自动消退）。 */
+  _showMapToast(text) {
+    this._mapToast = { text: String(text || ''), until: this._now() + CROSSHAIR_TOAST_MS };
+  }
+
+  /** 十字标识与提示浮条绘制（盖在地图与图例之上）。 */
+  _renderMoveCrosshair(ctx) {
+    const now = this._now();
+    if (this._mapToast && now >= this._mapToast.until) this._mapToast = null;
+    if (!this._crosshair && !this._mapToast) return;
+    ctx.save();
+
+    if (this._crosshair) {
+      const crosshair = this._crosshair;
+      const map = this.worldToMap(crosshair.world.x, crosshair.world.y);
+      const screen = this.mapToScreen(map.x, map.y);
+      const view = this._viewport;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(view.left, view.top, view.width, view.height);
+      ctx.clip();
+      // 光晕圈 + 十字臂 + 中心环（金色，行军选点视觉）
+      ctx.strokeStyle = 'rgba(255, 224, 138, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, CROSSHAIR_RING + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(screen.x - CROSSHAIR_ARM, screen.y);
+      ctx.lineTo(screen.x - CROSSHAIR_RING, screen.y);
+      ctx.moveTo(screen.x + CROSSHAIR_RING, screen.y);
+      ctx.lineTo(screen.x + CROSSHAIR_ARM, screen.y);
+      ctx.moveTo(screen.x, screen.y - CROSSHAIR_ARM);
+      ctx.lineTo(screen.x, screen.y - CROSSHAIR_RING);
+      ctx.moveTo(screen.x, screen.y + CROSSHAIR_RING);
+      ctx.lineTo(screen.x, screen.y + CROSSHAIR_ARM);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, CROSSHAIR_RING, 0, Math.PI * 2);
+      ctx.stroke();
+      // 目标世界坐标（军师视角读数）
+      ctx.fillStyle = 'rgba(255, 236, 190, 0.9)';
+      ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.round(crosshair.world.x)}, ${Math.round(crosshair.world.y)}`,
+        screen.x + CROSSHAIR_ARM + 6, screen.y - CROSSHAIR_ARM - 2);
+      ctx.restore();
+
+      // 底部操作提示（按最近输入方案给词）
+      const hint = crosshair.scheme === 'pad'
+        ? '左摇杆移动标识　A 确认　B 取消'
+        : crosshair.scheme === 'touch'
+          ? '点击位置确认移动'
+          : '移动鼠标选择位置　右键确认　Esc 取消';
+      this._drawMapHint(ctx, hint);
+    }
+
+    if (this._mapToast) {
+      this._drawMapHint(ctx, this._mapToast.text, 'rgba(226, 96, 80, 0.92)');
+    }
+    ctx.restore();
+  }
+
+  /** 视口底部居中的提示条（toast 复用；warn 色 = 红调）。 */
+  _drawMapHint(ctx, text, bgColor = 'rgba(20, 16, 12, 0.82)') {
+    if (!text) return;
+    const view = this._viewport;
+    const bottom = view.top + view.height;
+    ctx.save();
+    ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+    const width = ctx.measureText(text).width + 20;
+    const x = view.left + Math.max(0, (view.width - width) / 2);
+    const y = bottom - 30;
+    ctx.fillStyle = bgColor;
+    this._roundRect(ctx, x, y, width, 22, 5);
+    ctx.fill();
+    ctx.fillStyle = '#ffe9c2';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + width / 2, y + 11.5);
+    ctx.restore();
   }
 
   // ─── 军团详情浮层（大地图内绘制，非场景模态）────────────────
