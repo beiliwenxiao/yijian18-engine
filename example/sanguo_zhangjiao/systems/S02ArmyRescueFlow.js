@@ -142,9 +142,11 @@ export class S02ArmyRescueCoordinator {
         'site.s02.tannery': 'S02-camp-tanning-rack'
       },
       // M5 后勤：粮仓扩容/营房驻军容量参数 + 脚夫矿线（矿点→营地，决策 6 运输环节）
+      // M7：战争避难点（火堆 placement——民夫开战回火堆边躲避）
       logistics: {
         granaryCapacityBonus: 500,
         garrisonPerBarracks: 100,
+        shelterPoint: { placementId: 'S02-camp-fire' },
         minePoint: {
           placementId: 'S02-camp-mine-point',
           resource: 'iron',

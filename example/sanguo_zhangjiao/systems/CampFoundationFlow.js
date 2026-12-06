@@ -44,6 +44,8 @@ import {
   isInsideCampRadius,
   MIN_VERTEX_SPACING
 } from './CampFenceRing.js';
+import { PathfindingSystem } from '../../../src/systems/PathfindingSystem.js';
+import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
@@ -141,6 +143,12 @@ export class CampFoundationFlow {
     this._campStorageViewActive = false;
     // M6：民夫走路寻路（flow 内位置积分——createNPC 无 movement 组件，瞬移演出清偿）
     this._workerWalks = new Map();
+    // M7：碰撞寻路（A* 走营门/城门）+ 战争避难态 + 营地仓库
+    this._pathfinding = new PathfindingSystem({ cellSize: 16, maxVisited: 4096 });
+    this._warState = null;
+    this._wartimeSheltered = false;
+    this._campStashRegistered = false;
+    this._stashFullTipShown = false;
   }
 
   // ─── M1：营地落地 ────────────────────────────────────────────────────────
@@ -1155,6 +1163,8 @@ export class CampFoundationFlow {
     // M3：摧毁工事推进（缺口/弹员/停射）+ 最近可交互工事计算（建造模式中暂停交互）
     this._processDestroyedDefenses();
     this._campInteractTarget = this.buildMode ? null : this._findCampInteractTarget();
+    // M7：战争态沿检测（开战→民夫全员避难；战息→自动复产）
+    this._processWarState();
     // M4：营地工位自动生产（就绪工单收集 + 空岗派民夫自动开工）
     this._updateCampProduction();
     // M5：脚夫运输循环（矿点→营地）+ 后勤容量对账
@@ -1507,13 +1517,13 @@ export class CampFoundationFlow {
       const position = entity.getComponent?.('transform')?.position;
       consider(entity, position, 'openStation', 'E 制作', { stationId });
     }
-    // M5 后勤入口（E 存取军粮——营地粮仓）
+    // M5/M7 后勤入口（E 存取物资——营地仓库：粮食/木材/铁矿/铁锭/成品皆可堆）
     for (const entity of this._campBuildingEntities.values()) {
       if (entity?.campGranary !== true) continue;
       const building = entity.getComponent?.('building');
       if (building?.destroyed === true) continue;
       const position = entity.getComponent?.('transform')?.position;
-      consider(entity, position, 'openStorage', 'E 存取军粮', {});
+      consider(entity, position, 'openStorage', 'E 存取物资', {});
     }
     // 栅栏修理（受损段）与缺口修补（摧毁段按记录几何寻址）
     for (const entry of this._fenceEntities) {
@@ -1829,8 +1839,9 @@ export class CampFoundationFlow {
   }
 
   /**
-   * 民夫走向目标（M6 清偿瞬移演出）：flow 内位置积分直线行走（NPC 无 movement 组件、
-   * 无碰撞—— ambient 演出可穿栅栏），到达后回调；speed 缺省 70px/s。
+   * 民夫走向目标（M7 碰撞寻路）：A* 网格寻路（terrain 碰撞多边形含栅栏段动态碰撞为
+   * 阻挡）——走可达路径自然过营门/城门门洞；被隔断且无门洞时**原地等待重试**（每 2s
+   * 重寻路，门开/缺口出现即恢复），不穿墙；开阔地（无阻挡）A* 直线短路直达。
    */
   _walkWorkerTo(entity, target, { speed = 70, onArrive = null } = {}) {
     if (!entity || !target) return;
@@ -1843,29 +1854,79 @@ export class CampFoundationFlow {
       onArrive?.();
       return;
     }
-    this._workerWalks.set(entity.id, { entity, target: { x: Number(target.x), y: Number(target.y) }, speed, onArrive });
+    const waypoints = this._findWalkPath(from, target);
+    if (waypoints.length === 0) {
+      // 不可达：等待重试（不穿墙）
+      this._workerWalks.set(entity.id, {
+        entity,
+        waypoints: [],
+        index: 0,
+        speed,
+        onArrive,
+        retryAt: this._logisticsClock + 2,
+        retryTarget: { x: Number(target.x), y: Number(target.y) }
+      });
+      return;
+    }
+    this._workerWalks.set(entity.id, { entity, waypoints, index: 0, speed, onArrive });
   }
 
-  /** 走路推进（update 每帧）：到达即落位并触发回调。 */
+  /** A* 寻路（阻挡=terrain 碰撞多边形，含 placement 动态碰撞与栅栏段）。 */
+  _findWalkPath(from, target) {
+    const shapes = this.scene._terrainBinding?.getCollisionShapes?.() || [];
+    const isBlocked = (x, y) => shapes.some(shape => this._pointInPolygon(x, y, shape?.points || []));
+    return this._pathfinding.findPath({
+      start: from,
+      goal: { x: Number(target.x), y: Number(target.y) },
+      isBlocked,
+      cellSize: 16,
+      maxVisited: 4096
+    });
+  }
+
+  /** 走路推进（update 每帧）：航点逐段行走；等待态到点重寻路。 */
   _updateWorkerWalks(deltaTime = 0) {
     if (this._workerWalks.size === 0) return;
+    const clock = this._logisticsClock;
     const step = Math.max(0, Number(deltaTime) || 0);
-    if (step <= 0) return;
     for (const walk of [...this._workerWalks.values()]) {
       const transform = walk.entity?.getComponent?.('transform');
       if (!transform?.position) {
         this._workerWalks.delete(walk.entity?.id);
         continue;
       }
-      const dx = walk.target.x - transform.position.x;
-      const dy = walk.target.y - transform.position.y;
+      if (!walk.waypoints || walk.waypoints.length === 0) {
+        // 不可达等待态：到点重寻路（营门开启/缺口出现即恢复行进）
+        if (clock >= walk.retryAt) {
+          const waypoints = this._findWalkPath(transform.position, walk.retryTarget);
+          if (waypoints.length > 0) {
+            walk.waypoints = waypoints;
+            walk.index = 0;
+          } else {
+            walk.retryAt = clock + 2;
+          }
+        }
+        continue;
+      }
+      if (step <= 0) continue;
+      if (walk.index >= walk.waypoints.length) {
+        this._workerWalks.delete(walk.entity.id);
+        walk.onArrive?.();
+        continue;
+      }
+      const target = walk.waypoints[walk.index];
+      const dx = target.x - transform.position.x;
+      const dy = target.y - transform.position.y;
       const distance = Math.hypot(dx, dy);
       const move = walk.speed * step;
       if (distance <= move) {
-        transform.position.x = walk.target.x;
-        transform.position.y = walk.target.y;
-        this._workerWalks.delete(walk.entity.id);
-        walk.onArrive?.();
+        transform.position.x = target.x;
+        transform.position.y = target.y;
+        walk.index += 1;
+        if (walk.index >= walk.waypoints.length) {
+          this._workerWalks.delete(walk.entity.id);
+          walk.onArrive?.();
+        }
       } else {
         transform.position.x += (dx / distance) * move;
         transform.position.y += (dy / distance) * move;
@@ -1896,6 +1957,8 @@ export class CampFoundationFlow {
     const production = scene.productionSystem;
     const inventory = scene.playerEntity?.getComponent?.('inventory');
     if (!production || !inventory) return;
+    // M7：战争避难期不派工不走路（在产工单照常推进——民夫离岗演出）
+    if (this._wartimeSheltered === true) return;
     void this._collectCampReadyProduction();
     for (const station of this._campStations()) {
       for (const stationDef of station.definition.stations || []) {
@@ -1945,6 +2008,109 @@ export class CampFoundationFlow {
    * 提交 craft.production.<recipeId> 事务入库（玩家背包），成功后 commitOutput 结算；
    * 失败保持 ready 由下一帧重试（S01S02SceneFlow._collectProduction 同款语义）。
    */
+  // ─── M7：战争避难（开战全员回火堆边，战息自动复产） ──────────────────────
+
+  /** 战争态口径：S02 围剿突袭激活（battle.raid.active）；其余场景恒 false。 */
+  _isWarTime() {
+    return this.scene.s02ArmyRescueCoordinator?.battle?.raid?.active === true;
+  }
+
+  /** 全部民夫实体（含被派岗/走路中的）。 */
+  _allWorkers() {
+    const scene = this.scene;
+    const workers = [];
+    for (const entity of scene.entityStore?.all || []) {
+      if (entity?.type !== 'npc') continue;
+      if (!String(entity?.placementId || '').startsWith('S02-npc-worker')) continue;
+      workers.push(entity);
+    }
+    return workers;
+  }
+
+  /** 避难散点：火堆周围环布（campfire placement 优先，营地中心兜底）。 */
+  _shelterPositions() {
+    const config = this.logisticsConfig?.shelterPoint;
+    const center = (config?.placementId && this._placementPositionById(config.placementId))
+      || this.getCampCenter();
+    return [0, 1, 2].map(index => {
+      const angle = -Math.PI / 2 + (Math.PI * 2 * index) / 3;
+      return { x: center.x + Math.cos(angle) * 30, y: center.y + Math.sin(angle) * 30 * 0.6 };
+    });
+  }
+
+  /**
+   * 战争态沿检测（update 每帧）：开战→清派岗/中断矿线，民夫全员走火堆边散点躲避
+   * （在产工单不取消——材料照托、工期照推，民夫离岗即「不再工作」）；战息→清脚夫
+   * 指派，自动派工/矿线天然重启复产。
+   */
+  _processWarState() {
+    const wartime = this._isWarTime();
+    if (this._warState === wartime) return;
+    const wasSheltered = this._wartimeSheltered;
+    this._warState = wartime;
+    const scene = this.scene;
+    if (wartime) {
+      this._wartimeSheltered = true;
+      // 脚夫先行解散回民夫池（战后由矿线自动重新指派）
+      this._porter = null;
+      this._porterPhase = 'idle';
+      this._workerAssignments.clear();
+      const shelter = this._shelterPositions();
+      let index = 0;
+      for (const worker of this._allWorkers()) {
+        this._walkWorkerTo(worker, shelter[index % shelter.length]);
+        index += 1;
+      }
+      scene._showScreenTip?.('战争打响：民夫放下活计，回火堆边躲避。', { title: '营地避难' });
+      return;
+    }
+    if (wasSheltered) {
+      this._wartimeSheltered = false;
+      scene._showScreenTip?.('战事平息：民夫各回工位，营地恢复生产。', { title: '营地复产' });
+    }
+  }
+
+  // ─── M7：营地仓库（产物直入仓库 + 粮仓 UI 切换为仓库存取） ────────────────
+
+  _campStashId() {
+    return `camp-stash:${this.campId}`;
+  }
+
+  /**
+   * 营地仓库（M7 + 2026-12-07 用户裁定）：持久物品容器——存入物资**暂定无限制**
+   * （任何物品皆可堆、容量 999 槽 practically unlimited；可玩度优先，不做容量/种类
+   * 管理复杂度）；campId 落定后惰性注册。
+   */
+  _ensureCampStash() {
+    const scene = this.scene;
+    const registry = scene.context?.services?.containerInventories;
+    if (!registry || !this.campId) return null;
+    const id = this._campStashId();
+    let stash = registry.resolve?.(id);
+    if (!stash) {
+      try {
+        stash = registry.register(id, new InventoryComponent({ maxSlots: 999 }));
+        this._campStashRegistered = true;
+      } catch (error) {
+        console.warn('[CampFoundationFlow] 营地仓库注册失败', error);
+        return null;
+      }
+    }
+    return stash;
+  }
+
+  _countStashItem(stash, itemId) {
+    return (stash?.exportItems?.() || [])
+      .filter(stack => stack?.item?.id === itemId)
+      .reduce((sum, stack) => sum + Math.max(0, Math.floor(Number(stack?.quantity) || 0)), 0);
+  }
+
+  /**
+   * 就绪工单收集（M7 改造）：产物直入营地仓库（batchAdd 容器），全部入仓后
+   * commitOutput({ok:true}) 结算（材料已在 start 托管扣除，不再走
+   * craft.production.* 背包事务）；仓满保持 ready 重试并提示扩建（仓库容量固定
+   * 12 槽，堆叠共享空间）。S01 玩家手工制造链（背包入包）不受影响。
+   */
   async _collectCampReadyProduction() {
     const scene = this.scene;
     const production = scene.productionSystem;
@@ -1953,28 +2119,41 @@ export class CampFoundationFlow {
       .find(([, pending]) => pending?.status === 'ready');
     if (!readyEntry) return;
     const [stationId, pending] = readyEntry;
+    const stash = this._ensureCampStash();
+    if (!stash) return;
     this._productionCollectInFlight = true;
     try {
-      const gateway = scene.sceneRuntime?.commandGateway;
-      const actorRef = scene.playerEntity?.id;
-      if (!gateway || !actorRef) return;
-      const result = await gateway.execute({
-        intentType: 'state.transaction',
-        actorRef,
-        operationId: `${pending.operationId}:output`,
-        payload: { definitionId: `craft.production.${pending.recipeId}` }
-      });
-      if (result?.ok !== true) {
-        production.commitOutput(stationId, { ok: false, code: result?.code || 'outputCommitFailed' });
+      const itemRegistry = scene.gameLoader?.getRegistry?.('items');
+      const outputs = Array.isArray(pending.recipe?.outputs) ? pending.recipe.outputs
+        : (Array.isArray(pending.outputs) ? pending.outputs : []);
+      const settled = [];
+      let full = false;
+      for (const output of outputs) {
+        const itemId = output.itemId;
+        const quantity = Math.max(1, Math.floor(Number(output.quantity) || 1));
+        const definition = itemRegistry?.get?.(itemId);
+        if (!definition) continue;
+        const before = this._countStashItem(stash, itemId);
+        stash.addItem(definition, quantity);
+        const after = this._countStashItem(stash, itemId);
+        const added = after - before;
+        if (added > 0) settled.push(`${definition.name || itemId}×${added}`);
+        if (added < quantity) full = true;
+      }
+      if (settled.length === 0 && outputs.length > 0 && full) {
+        // 仓库已满：保持 ready，下帧重试（堆叠空位出现即续入）
+        if (!this._stashFullTipShown) {
+          this._stashFullTipShown = true;
+          scene._showScreenTip?.('营地仓库已满，产物暂存工位——清出空间后自动续入。', {
+            title: '仓库已满'
+          });
+        }
         return;
       }
-      const committed = production.commitOutput(stationId, result);
+      const committed = production.commitOutput(stationId, { ok: true });
       if (committed?.ok === true) {
-        const itemRegistry = scene.gameLoader?.getRegistry?.('items');
-        const labels = (committed.outputs || [])
-          .map(output => itemRegistry?.get?.(output.itemId)?.name || output.itemId);
         scene._showScreenTip?.(
-          `${labels.join('、') || '产物'}制作完成，已放入背包。`,
+          `${settled.join('、') || '产物'}已入营地仓库。`,
           { title: '营地生产' }
         );
       }
@@ -2037,6 +2216,8 @@ export class CampFoundationFlow {
    */
   _updateCampLogistics() {
     const scene = this.scene;
+    // M7：战争避难期脚夫停运（矿线战后自动重启）
+    if (this._wartimeSheltered === true) return;
     const minePoint = this.logisticsConfig?.minePoint;
     if (!minePoint?.placementId) return;
     const clock = this._logisticsClock;
@@ -2096,28 +2277,57 @@ export class CampFoundationFlow {
     }
   }
 
-  /** 粮仓存取 UI（军团粮草↔军营存粮；CampStockContainerAdapter + cargoTransferView）。 */
+  /**
+   * 粮仓存取 UI（M7 切换为营地仓库）：左=玩家背包、右=营地仓库物品容器
+   * （粮食/木材/铁矿/铁锭/成品皆可堆，12 槽进存档链）；转移走 item.transfer
+   * 权威链（S01 储物箱同款）。军营存粮数字账存取保留军团面板粮草条既有入口。
+   */
+  _buildCampStashSnapshot({ direction = null, statusMessage = '', statusType = 'info' } = {}) {
+    const stash = this._ensureCampStash();
+    const summarize = items => (items || []).map(stack => ({
+      itemId: stack?.item?.id || '',
+      name: stack?.item?.name || stack?.item?.id || '未知物品',
+      imageId: stack?.item?.imageId || stack?.item?.assetId || null,
+      quantity: Math.max(0, Math.floor(Number(stack?.quantity) || 0))
+    })).filter(entry => entry.itemId && entry.quantity > 0);
+    const inventory = this.scene.playerEntity?.getComponent?.('inventory');
+    return {
+      title: '营地仓库',
+      storageLabel: '仓库',
+      direction: direction || this.scene.cargoTransferView?.direction || 'toCargo',
+      inventory: {
+        items: summarize(inventory?.exportItems?.()),
+        usedSlots: inventory?.getUsedSlotCount?.() || 0,
+        maxSlots: inventory?.maxSlots || 0
+      },
+      cargo: {
+        items: summarize(stash?.exportItems?.()),
+        total: stash?.getUsedSlotCount?.() || 0,
+        capacity: stash?.maxSlots || 0
+      },
+      statusMessage,
+      statusType
+    };
+  }
+
   openCampStorage() {
     const scene = this.scene;
-    const adapter = scene.resolveCampContainer?.(this.campId);
-    if (!adapter || !scene.cargoTransferView) {
-      scene._showScreenTip?.('粮仓尚未启用（先完成扎营）。', { title: '粮仓' });
+    const stash = this._ensureCampStash();
+    if (!stash || !scene.cargoTransferView) {
+      scene._showScreenTip?.('仓库尚未启用（先完成扎营）。', { title: '营地仓库' });
       return { ok: false, code: 'storageUnavailable' };
     }
     this._campStorageViewActive = true;
-    scene.cargoTransferView.onCommand = command => this._handleCampStorageCommand(command, adapter);
-    scene.cargoTransferView.open(adapter.buildSnapshot({
-      army: scene.foodLedgerSystem?.getArmy?.(this._getPlayerArmyId?.()) || null,
-      // M6：背包木料/铁料行入快照
-      playerInventory: scene.playerEntity?.getComponent?.('inventory') || null
-    }));
+    scene.cargoTransferView.onCommand = command => this._handleCampStashCommand(command);
+    scene.cargoTransferView.open(this._buildCampStashSnapshot());
     return { ok: true };
   }
 
-  _handleCampStorageCommand(command = {}, adapter) {
+  _handleCampStashCommand(command = {}) {
     const scene = this.scene;
     const view = scene.cargoTransferView;
-    if (!view?.visible) return false;
+    const stashId = this._campStashId();
+    if (!view?.visible || !this._campStorageViewActive) return false;
     if (command.type === 'close') {
       this._campStorageViewActive = false;
       view.close();
@@ -2125,43 +2335,32 @@ export class CampFoundationFlow {
     }
     if (command.type !== 'transfer') return true;
     const inventory = scene.playerEntity?.getComponent?.('inventory');
-    const parsed = /^resource\.([a-z_]+)$/i.exec(String(command.itemId || ''));
-    const resource = parsed ? parsed[1].toLowerCase() : null;
-    // M6：food 走军团随身粮口径（deposit/withdraw），木料/铁料走玩家背包存取
-    let result;
-    if (resource === 'wood' || resource === 'iron') {
-      result = adapter.transferWithInventory({
-        direction: command.direction,
-        itemId: command.itemId,
-        quantity: command.quantity,
-        inventory,
-        operationId: adapter.nextOperationId()
+    const playerSource = `${scene.playerEntity?.id}:inventory`;
+    const direction = command.direction === 'toInventory' ? 'toInventory' : 'toCargo';
+    const quantity = Math.max(1, Math.floor(Number(command.quantity) || 1));
+    const sourceId = direction === 'toCargo' ? playerSource : stashId;
+    const targetId = direction === 'toCargo' ? stashId : playerSource;
+    if (!inventory) return false;
+    void Promise.resolve(scene.submitItemIntent('item.transfer', {
+      sourceId,
+      targetId,
+      itemId: command.itemId,
+      quantity,
+      checkpointId: 'checkpoint.camp.stashTransfer',
+      context: { sceneId: scene.currentSceneId, containerId: stashId, direction }
+    }, { operationId: scene.context?.services?.containerInventories?.nextOperationId?.(stashId) }))
+      .then(result => {
+        if (this._campStorageViewActive && view.visible) {
+          view.setSnapshot(this._buildCampStashSnapshot({
+            direction,
+            statusMessage: result?.ok ? `已转移 ${result.value?.accepted || quantity} 件物品。` : (result?.code || '转移失败，状态未改变。'),
+            statusType: result?.ok ? 'success' : 'error'
+          }));
+        }
+      })
+      .catch(error => {
+        console.warn('[CampFoundationFlow] 仓库转移失败', error);
       });
-    } else {
-      result = adapter.transfer({
-        armyId: this._getPlayerArmyId?.(),
-        direction: command.direction,
-        itemId: command.itemId,
-        quantity: command.quantity,
-        operationId: adapter.nextOperationId()
-      });
-    }
-    const messages = {
-      insufficientSupply: '军团军粮不足。',
-      insufficientCampStock: '军营存货不足。',
-      campCapacityExceeded: '军营容量已满——扩建粮仓可提升上限。',
-      unsupportedResource: '粮仓支持军粮/木料/铁料存取。'
-    };
-    view.setSnapshot(adapter.buildSnapshot({
-      army: scene.foodLedgerSystem?.getArmy?.(this._getPlayerArmyId?.()) || null,
-      playerInventory: inventory,
-      direction: command.direction,
-      statusMessage: result?.ok
-        ? `已${command.direction === 'toInventory' ? '取回' : '存入'}。`
-        : (messages[result?.code] || `转移失败：${result?.code || 'unknown'}。`),
-      statusType: result?.ok ? 'success' : 'error'
-    }));
-    scene.syncWarLogisticsState?.();
     return true;
   }
 }
