@@ -40,7 +40,8 @@
  *   任务数据接管）；问罪事实「至少一次送达」——提交失败按秒重试直至落账
  *   （2026-12-06 修复：原 fire-and-forget 失败即全链卡死，倒计时消失而县尉不来）；
  * - 首碗递给乞讨孩童、喝完即自动入教（2026-12-06 裁定：第一个转化，改名
- *   黄巾小信众并入将领层——留作将来长大后成为名将；交互触发器保留为兜底）；
+ *   黄巾小信众并入将领层——留作将来长大后成为名将；无独立 E 键交互，
+ *   军团满员缺位时随后续发放自动补招）；
  * - 发放在长桌后进行（交互锚点跟随放置点实际坐标，视觉工作流可挪桌，
  *   绑定与领域判定同圆心同半径），缺省回退常量位；
  * - 锅边有掌勺信众、长桌右端有绑剑信众（场景放置数据，本流程不感知）。
@@ -77,23 +78,14 @@ const RECRUIT_PLACEMENT_ID = 'S02-believer-recruit';
  * 转化为武将并提供对白）。施粥感化计数达到阈值时各来投一名：转化即生成武将实体
  * （enemy 定义，stats 强于信众）入编军团 + 入将领层 + 播单节点对白。
  * 事实入档（读档由 placement spawnWhen 投影恢复实体，对白只在转化时刻播一次）。
+ * **2026-12-06 裁定：周仓移出 S02（放到后续章节），阈值前移为 10/20**。
  */
 export const S02_HERO_RECRUITS = [
-  {
-    id: 'zhoucang',
-    name: '周仓',
-    title: '黄巾力士',
-    threshold: 10,
-    factId: 'story.s02.hero.zhoucang.joined',
-    factKey: 's02HeroZhoucangJoined',
-    group: 'S02-hero-recruit-zhoucang',
-    dialogueId: 'dialogue.s02.hero.zhoucang'
-  },
   {
     id: 'liaohua',
     name: '廖化',
     title: '黄巾健将',
-    threshold: 25,
+    threshold: 10,
     factId: 'story.s02.hero.liaohua.joined',
     factKey: 's02HeroLiaohuaJoined',
     group: 'S02-hero-recruit-liaohua',
@@ -103,7 +95,7 @@ export const S02_HERO_RECRUITS = [
     id: 'peiyuanshao',
     name: '裴元绍',
     title: '黄巾头目',
-    threshold: 40,
+    threshold: 20,
     factId: 'story.s02.hero.peiyuanshao.joined',
     factKey: 's02HeroPeiyuanshaoJoined',
     group: 'S02-hero-recruit-peiyuanshao',

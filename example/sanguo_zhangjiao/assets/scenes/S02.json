@@ -1394,25 +1394,6 @@
           "y": 504
         },
         {
-          "group": "S02-hero-recruit-zhoucang",
-          "id": "S02-hero-recruit-zhoucang",
-          "kind": "enemy",
-          "ref": "enemy.s02_hero_zhoucang",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02HeroZhoucangJoined"
-          },
-          "tags": [
-            "story",
-            "s02",
-            "hero"
-          ],
-          "type": "ref",
-          "x": 676,
-          "y": 548
-        },
-        {
           "group": "S02-hero-recruit-liaohua",
           "id": "S02-hero-recruit-liaohua",
           "kind": "enemy",

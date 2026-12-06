@@ -2602,30 +2602,6 @@
       "experience": 0,
       "faction": "ally",
       "factionId": "yellow_turban",
-      "id": "enemy.s02_hero_zhoucang",
-      "imageId": "s03.unit.yellowTurbanSoldier",
-      "level": 2,
-      "name": "周仓",
-      "npcType": "enemy",
-      "sprite": {
-        "height": 56,
-        "isStatic": true,
-        "width": 44
-      },
-      "stats": {
-        "attack": 12,
-        "defense": 6,
-        "maxHp": 140,
-        "speed": 88
-      },
-      "templateId": "s02_hero_zhoucang"
-    },
-    {
-      "aiType": "defensive",
-      "attackRange": 40,
-      "experience": 0,
-      "faction": "ally",
-      "factionId": "yellow_turban",
       "id": "enemy.s02_hero_liaohua",
       "imageId": "s03.unit.yellowTurbanSoldier",
       "level": 2,

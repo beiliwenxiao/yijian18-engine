@@ -1223,20 +1223,6 @@
   },
   {
     "commandType": "state.transaction",
-    "id": "story.s02.hero.zhoucang.joined",
-    "name": "荒村：周仓来投（施粥感化第 10 人）",
-    "transaction": {
-      "writes": [
-        {
-          "path": "s02HeroZhoucangJoined",
-          "target": "story",
-          "value": true
-        }
-      ]
-    }
-  },
-  {
-    "commandType": "state.transaction",
     "id": "story.s02.hero.liaohua.joined",
     "name": "荒村：廖化来投（施粥感化第 25 人）",
     "transaction": {

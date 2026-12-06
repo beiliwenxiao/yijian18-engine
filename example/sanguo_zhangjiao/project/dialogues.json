@@ -1200,19 +1200,6 @@
     "title": "张角的邀请"
   },
   {
-    "id": "dialogue.s02.hero.zhoucang",
-    "nodes": {
-      "start": {
-        "portrait": "zhangjiao",
-        "speaker": "周仓",
-        "text": "周仓参见主公！某本是张宝公帐前一卒，兵败后流落荒村。今闻符水济世、大贤良师亲在此施粥——愿执鞭坠镫，万死不辞！"
-      }
-    },
-    "runtimeStarted": true,
-    "startNode": "start",
-    "title": "周仓来投"
-  },
-  {
     "id": "dialogue.s02.hero.liaohua",
     "nodes": {
       "start": {
@@ -1231,7 +1218,7 @@
       "start": {
         "portrait": "zhangjiao",
         "speaker": "裴元绍",
-        "text": "裴元绍携旧部十几口，拜见主公！在粥棚前听主公讲大道，心悦诚服——愿率旧部为黄巾前驱，赴汤蹈火！"
+        "text": "裴元绍拜见主公！小人是邻村猎户，带着一家老小来投奔主公。在粥棚前听主公讲大道，心悦诚服——愿为黄巾前驱，赴汤蹈火！"
       }
     },
     "runtimeStarted": true,
