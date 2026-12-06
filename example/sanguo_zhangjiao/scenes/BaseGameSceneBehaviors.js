@@ -83,6 +83,8 @@ import { SceneInventoryFlow } from '../../../src/core/scene/SceneInventoryFlow.j
 import { SceneHudUpdater } from '../../../src/core/scene/SceneHudUpdater.js';
 import { SceneTriggerBindingSystem } from '../../../src/core/scene/SceneTriggerBindingSystem.js';
 import { SceneInputFlow } from '../../../src/core/input/SceneInputFlow.js';
+import { SceneEntitySelection } from '../../../src/core/scene/SceneEntitySelection.js';
+import { EntityInspectAdapter } from '../../../src/core/scene/EntityInspectAdapter.js';
 import { Scene1Terrain } from './Scene1Terrain.js';
 import { ParticleSystem } from '../../../src/rendering/ParticleSystem.js';
 import { EffectZoneRenderer } from '../../../src/rendering/EffectZoneRenderer.js';
@@ -367,7 +369,9 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
         getNpcInteraction: () => this.context?.services?.npcInteraction || null,
         worldInteraction: this._ensureWorldInteraction(),
         // 营地防御工事交互（M3：营门开关/箭塔乘降/栅栏修理；S02 协调器装配后可用）
-        getCampInteraction: () => this.s02ArmyRescueCoordinator?.campFoundation || null
+        getCampInteraction: () => this.s02ArmyRescueCoordinator?.campFoundation || null,
+        // 实体点选观察者（点中物体=选中+信息弹窗，不消费点击；手柄 A 悬停选中会消费）
+        getEntitySelection: () => this._ensureEntitySelection()
       });
     }
     return this._inputFlow;
@@ -441,6 +445,9 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
         // 任务点信标与任务追踪同口径：按稳定主角 actor 投影（附身切换 playerEntity 不丢标记）
         getTaskActorId: () => this._questActorId?.() ?? this.playerEntity?.id ?? null,
         getEntities: () => this.entities,
+        // 实体点选状态机（手柄悬停刷新 + 选中存活校验每帧驱动；首帧即创建，
+        // 否则手柄光标悬停在首次点击前不会激活）
+        getEntitySelection: () => this._ensureEntitySelection(),
         performanceOptimizer: this.performanceOptimizer
       });
     }
@@ -505,6 +512,41 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
   _ensureWorldInteraction() {
     if (!this._worldInteraction) this._worldInteraction = new SceneWorldInteraction(this);
     return this._worldInteraction;
+  }
+
+  /** @private 懒创建实体信息聚合适配器（点选弹窗数据源，纯读取）。 */
+  _ensureInspectAdapter() {
+    if (!this._inspectAdapter) {
+      this._inspectAdapter = new EntityInspectAdapter({
+        resolveDefinition: id => this.itemRuntimeFactory?.resolveDefinition?.(id) || null,
+        getEnemies: () => this.entityStore?.enemies || null
+      });
+    }
+    return this._inspectAdapter;
+  }
+
+  /**
+   * @private 懒创建实体点选状态机（认识世界工具，设计见 .trae/specs/entity-selection-inspect/spec.md）。
+   * 选中回调接 EntityInspectPanel（ScenePanelLayout 创建的面板）；面板可能尚未创建，可选链兜底。
+   */
+  _ensureEntitySelection() {
+    if (!this._entitySelection) {
+      const scene = this;
+      this._entitySelection = new SceneEntitySelection({
+        scene: this,
+        inputManager: this.inputManager,
+        camera: this.camera,
+        // gamepadCombat 由面板布局装配（晚于本工厂首次可调用时机），动态读取防捕获空引用
+        gamepadCombat: { get isAiming() { return scene.gamepadCombat?.isAiming === true; } },
+        inspectAdapter: this._ensureInspectAdapter(),
+        onSelect: entity => this.entityInspectPanel?.show?.(entity),
+        onDeselect: () => this.entityInspectPanel?.hide?.()
+      });
+      // 公开别名：渲染管线（renderGround/renderScreen）与信息面板 inspect 闭包按
+      // scene.entitySelection 读取（SceneRenderPipeline._renderGroundMarkers / modalLayers）
+      this.entitySelection = this._entitySelection;
+    }
+    return this._entitySelection;
   }
 
   /** @private 懒创建技能释放与瞄准服务。 */

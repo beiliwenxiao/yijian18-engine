@@ -63,6 +63,7 @@ export class SceneHudUpdater {
     getPlayer = GET_NULL,
     getTaskActorId = null,
     getEntities = GET_ENTITIES,
+    getEntitySelection = null,
     performanceOptimizer = null
   } = {}) {
     this.getUI = typeof getUI === 'function' ? getUI : GET_OBJECT;
@@ -74,6 +75,8 @@ export class SceneHudUpdater {
     //（context.player.entity）；缺省回退 player.id 保持旧行为。
     this.getTaskActorId = typeof getTaskActorId === 'function' ? getTaskActorId : null;
     this.getEntities = typeof getEntities === 'function' ? getEntities : GET_ENTITIES;
+    // 实体点选状态机（手柄悬停刷新 + 选中存活校验，每帧驱动）
+    this.getEntitySelection = typeof getEntitySelection === 'function' ? getEntitySelection : null;
     this.performanceOptimizer = performanceOptimizer;
     this._enemyMarkers = null;
     this._taskMarkers = [];
@@ -318,6 +321,7 @@ export class SceneHudUpdater {
     this.updateDialogue(dt);
     this.updatePanels(dt);
     this.updateMinimap(dt);
+    this.getEntitySelection?.()?.update?.(dt);
   }
 }
 

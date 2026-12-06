@@ -80,7 +80,9 @@ const DEFAULT_COMPONENTS = {
       { id: 'dialogue-halfbody', label: '半身对话', x: 290, y: 300, width: 700, height: 300, anchor: 'topleft', kind: 'panel' },
       { id: 'dialogue-fullbody', label: '全身对话', x: 120, y: 280, width: 700, height: 230, anchor: 'topleft', kind: 'panel' },
       // 对话选项弹窗（与文本框拆分的独立 UI）
-      { id: 'dialogue-choices', label: '选项弹窗', x: 430, y: 490, width: 420, height: 120, anchor: 'topleft', kind: 'dialogue' }
+      { id: 'dialogue-choices', label: '选项弹窗', x: 430, y: 490, width: 420, height: 120, anchor: 'topleft', kind: 'dialogue' },
+      // 实体属性弹窗（点选物体：名称/类型/属性/描述；矩形=默认槽位，底边为堆叠锚点）
+      { id: 'entity-inspect', label: '属性弹窗', x: 480, y: 420, width: 320, height: 200, anchor: 'topleft', kind: 'panel' }
     ]
   },
   mobile: {
@@ -128,7 +130,9 @@ const DEFAULT_COMPONENTS = {
       { id: 'dialogue-halfbody', label: '半身对话', x: 340, y: 260, width: 600, height: 260, anchor: 'topleft', kind: 'panel' },
       { id: 'dialogue-fullbody', label: '全身对话', x: 190, y: 220, width: 600, height: 200, anchor: 'topleft', kind: 'panel' },
       // 对话选项弹窗（与文本框拆分的独立 UI）
-      { id: 'dialogue-choices', label: '选项弹窗', x: 430, y: 380, width: 420, height: 110, anchor: 'topleft', kind: 'dialogue' }
+      { id: 'dialogue-choices', label: '选项弹窗', x: 430, y: 380, width: 420, height: 110, anchor: 'topleft', kind: 'dialogue' },
+      // 实体属性弹窗（矩形=默认槽位，底边为堆叠锚点；Android 与 PC 同 ID）
+      { id: 'entity-inspect', label: '属性弹窗', x: 480, y: 300, width: 320, height: 200, anchor: 'topleft', kind: 'panel' }
     ]
   },
   login: {

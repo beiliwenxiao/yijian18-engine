@@ -15,6 +15,7 @@ import { UILayoutLoader } from '../../ui/UILayoutLoader.js';
 import { PanelLayoutLoader } from '../../ui/PanelLayoutLoader.js';
 import { ItemIconRenderer } from '../../ui/ItemIconRenderer.js';
 import { InteractionChoiceView } from '../../ui/InteractionChoiceView.js';
+import { EntityInspectPanel } from '../../ui/EntityInspectPanel.js';
 import { DialogueChoiceBox } from '../../ui/DialogueChoiceBox.js';
 import { CompanionListPanel } from '../../ui/CompanionListPanel.js';
 import { PanelPositionStore } from '../PanelPositionStore.js';
@@ -475,6 +476,32 @@ export class ScenePanelLayout {
       anchorBottom: scene.logicalHeight - 100
     });
 
+    // 实体信息弹窗（点选物体后的弹窗：名称/类型/属性/描述，缺条目不显示）。
+    // 位置 UI 编辑器可编辑（PC UI/Android UI 页签「属性弹窗」entity-inspect 条目）：
+    // 逐帧惰性读布局（编辑器保存热重载/分辨率变化自动跟随），无条目回退运行时默认
+    // （正中偏下 + 拾取弹窗可见时堆叠让位）。信息聚合经 selection.inspect 注入——
+    // 面板不依赖场景装配时序（创建早于 selection）。
+    scene.entityInspectPanel = new EntityInspectPanel({
+      canvasWidth: scene.logicalWidth,
+      anchorBottom: scene.logicalHeight - 100,
+      setLayoutRectProvider: () => {
+        const layoutLoader = scene.uiLayoutLoader;
+        if (layoutLoader?.loaded !== true) return null;
+        return layoutLoader.getRect('entity-inspect', scene.logicalWidth, scene.logicalHeight);
+      },
+      getAnchorBottomOverride: () => {
+        let top = null;
+        for (const popup of [scene.itemGainedPopup, scene.interactionChoiceView]) {
+          if (popup?.visible !== true) continue;
+          const popupTop = Number(popup.y);
+          if (!Number.isFinite(popupTop)) continue;
+          top = top == null ? popupTop : Math.min(top, popupTop);
+        }
+        return top;
+      },
+      inspect: entity => scene.entitySelection?.inspect?.(entity) || null
+    });
+
     // 手柄面板（Xbox 360）：HUD 常驻指示 + 完整映射图（调试面板的手柄按钮打开）
     scene.gamepadPanel = new GamepadPanel({
       inputManager: scene.inputManager,
@@ -497,6 +524,7 @@ export class ScenePanelLayout {
     // 注册 UI 元素到 UIClickHandler
     scene.uiClickHandler.registerElement(scene.skillWheelOverlay);
     scene.uiClickHandler.registerElement(scene.interactionChoiceView);
+    scene.uiClickHandler.registerElement(scene.entityInspectPanel);
     scene.uiClickHandler.registerElement(scene.itemGainedPopup);
     scene.uiClickHandler.registerElement(scene.gamepadPanel);
     scene.uiClickHandler.registerElement(scene.backpackPanel);

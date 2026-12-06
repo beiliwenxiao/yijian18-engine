@@ -178,8 +178,12 @@ export class SceneRenderPipeline {
       // 统一成长面板属于模态 UI，只从显式 SceneContext 读取。
       Object.assign((_scene, ctx) => this.context?.ui?.progression?.render?.(ctx), { modalName: 'progression' }),
       Object.assign((scene, ctx) => scene.notificationSystem?.render(ctx), { modalName: 'notifications' }),
+      // 实体信息弹窗（拾取弹窗可见时垂直堆叠于其上方，此处绘制顺序仅兜底）
+      Object.assign((scene, ctx) => scene.entityInspectPanel?.render(ctx), { modalName: 'entityInspectPanel' }),
       Object.assign((scene, ctx) => scene.itemGainedPopup?.render(ctx), { modalName: 'itemGainedPopup' }),
       Object.assign((scene, ctx) => scene.interactionChoiceView?.render(ctx), { modalName: 'interactionChoice' }),
+      // 手柄右摇杆光标十字准星（点选观察者的屏幕空间指示）
+      Object.assign((scene, ctx) => scene.entitySelection?.renderScreen?.(ctx), { modalName: 'entitySelectCursor' }),
       Object.assign((scene, ctx) => scene.gamepadPanel?.render(ctx), { modalName: 'gamepadPanel' }),
       Object.assign((scene, ctx) => scene.skillWheelOverlay?.render(ctx), { modalName: 'skillWheel' })
     ];
@@ -949,6 +953,8 @@ export class SceneRenderPipeline {
         }
       }
     }
+    // 实体选中框（点选物体：绿色椭圆脚下框 + 手柄光标悬停白色预选框）
+    this.scene?.entitySelection?.renderGround?.(ctx);
   }
 
   _renderWorldEffects(ctx) {

@@ -40,7 +40,9 @@ export class SceneInputFlow {
     npcInteraction = null,
     getNpcInteraction = null,
     worldInteraction = null,
-    getCampInteraction = null
+    getCampInteraction = null,
+    entitySelection = null,
+    getEntitySelection = null
   } = {}) {
     this.inputManager = inputManager;
     this.runtime = runtime;
@@ -63,6 +65,9 @@ export class SceneInputFlow {
     this.worldInteraction = worldInteraction;
     // 营地防御工事交互（M3：营门开关/箭塔乘降/栅栏修理——E 键优先级在空间绑定之后）
     this.getCampInteraction = typeof getCampInteraction === 'function' ? getCampInteraction : null;
+    // 实体点选观察者（点中物体=选中+信息弹窗，不消费点击；设计见 .trae/specs/entity-selection-inspect/spec.md）
+    this.entitySelection = entitySelection;
+    this.getEntitySelection = typeof getEntitySelection === 'function' ? getEntitySelection : null;
     this._disposers = [];
     this._registered = false;
     this._frameStarted = false;
@@ -109,6 +114,12 @@ export class SceneInputFlow {
         ['handleInput', 'routeInput', 'updatePCAimMode', 'update'],
         event
       )
+    }));
+    // 实体点选观察者（注册在交互链最前）：点中物体 → 选中+信息弹窗，**永不消费**，
+    // 既有链路（触发器/拾取/对话/攻击）照常；仅手柄 A 悬停选中会消费同一帧 'e'。
+    this._disposers.push(register(InputHandler.PICKUP, {
+      id: 'scene-entity-select',
+      handle: event => (this.getEntitySelection?.() || this.entitySelection)?.handleInput?.(event) === true
     }));
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-gathering-cancel',

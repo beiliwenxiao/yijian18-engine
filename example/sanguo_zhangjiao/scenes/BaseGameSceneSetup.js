@@ -1195,8 +1195,15 @@ export class BaseGameSceneSetup extends Scene {
       inputManager: this.inputManager,
       resourceScope: this.resourceScope,
       toggleBackpack: () => this.backpackPanel?.toggle(),
-      // ESC 优先级：大地图打开时先关地图，再走系统菜单
-      toggleSettings: () => (this.worldMapPanel?.visible ? this.worldMapPanel.close() : this.openSystemMenu()),
+      // ESC 优先级：实体选中/信息弹窗 → 大地图 → 系统菜单
+      toggleSettings: () => {
+        if (this._entitySelection?.handleCancelKey?.() === true) return;
+        if (this.worldMapPanel?.visible) {
+          this.worldMapPanel.close();
+          return;
+        }
+        this.openSystemMenu();
+      },
       toggleWorldMap: () => this.toggleWorldMap(),
       toggleArmyCommand: () => this.toggleArmyCommandHud?.(),
       canToggleArmyCommand: () => this.canOpenArmyCommand(),
