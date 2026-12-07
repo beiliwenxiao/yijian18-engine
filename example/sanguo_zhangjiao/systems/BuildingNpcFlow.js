@@ -25,7 +25,7 @@
  *     已解锁点选走同一个 interact({npcId, source:'map'})。
  */
 
-import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
+import { resolveCommandCap, resolveCommandHeroId } from '../../../src/systems/CompanionSquadSystem.js';
 import { createBuildingNpcRoles } from './BuildingNpcRoles.js';
 
 const DEFAULT_COST = Object.freeze({
@@ -252,7 +252,8 @@ export class BuildingNpcFlow {
 
   _heroCommand() {
     const rule = this._project()?.companionRule || {};
-    const hero = this.scene.gameLoader?.getRegistry?.('heroes')?.get?.(rule.heroId) || null;
+    const hero = this.scene.gameLoader?.getRegistry?.('heroes')
+      ?.get?.(resolveCommandHeroId(rule, this.storyState())) || null;
     return toInt(hero?.stats?.command);
   }
 

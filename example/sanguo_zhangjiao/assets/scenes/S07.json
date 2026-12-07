@@ -21,7 +21,7 @@
       "resultTitle": "西华阻滞战·战果",
       "resultMessage": "西华战果已冻结并保存；介入者还需提交三线阻滞点才能保存残部。",
       "settlementMessage": "西华战果已写入城市与战争状态。",
-      "interventionMessage": "你已进入黄巾残部阵线。依次投入资源完成 north、center、south 三线阻滞。",
+      "interventionMessage": "你已进入黄巾残部阵线。依次投入资源完成北、中、南三线阻滞。",
       "worldChanges": { "month": 6 },
       "resolvedKey": "s07BattleResolved",
       "winnerKey": "s07WinnerFactionId",
@@ -449,7 +449,7 @@
         {
           "id": "S07-binding-delay-north",
           "type": "trigger",
-          "name": "提交 north 北线阻滞",
+          "name": "提交北线阻滞",
           "triggerId": "trg_s07_commit_delay_north",
           "x": 490,
           "y": 105,
@@ -460,12 +460,12 @@
           "target": "S07-delay-north",
           "radius": 115,
           "pointerRadius": 64,
-          "prompt": "{interact}提交 north 北线阻滞点"
+          "prompt": "{interact}提交北线阻滞点"
         },
         {
           "id": "S07-binding-delay-center",
           "type": "trigger",
-          "name": "提交 center 中线阻滞",
+          "name": "提交中线阻滞",
           "triggerId": "trg_s07_commit_delay_center",
           "x": 515,
           "y": 290,
@@ -476,12 +476,12 @@
           "target": "S07-delay-center",
           "radius": 115,
           "pointerRadius": 64,
-          "prompt": "{interact}提交 center 中线阻滞点"
+          "prompt": "{interact}提交中线阻滞点"
         },
         {
           "id": "S07-binding-delay-south",
           "type": "trigger",
-          "name": "提交 south 南线阻滞",
+          "name": "提交南线阻滞",
           "triggerId": "trg_s07_commit_delay_south",
           "x": 490,
           "y": 475,
@@ -492,7 +492,7 @@
           "target": "S07-delay-south",
           "radius": 115,
           "pointerRadius": 64,
-          "prompt": "{interact}提交 south 南线阻滞点"
+          "prompt": "{interact}提交南线阻滞点"
         },
         {
           "id": "S07-binding-s08-exit",

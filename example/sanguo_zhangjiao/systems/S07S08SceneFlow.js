@@ -18,6 +18,9 @@ import { BattleMode, BattleState } from '../../../src/systems/BattleSystem.js';
 export const S07_BATTLE_ID = 'battle.s07_xihua_delay';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
+/** 西华战略资源键 → 玩家可读名称（提示文案不直接显示内部键）。 */
+const CITY_RESOURCE_LABELS = { food: '粮食', wood: '木材', herb: '草药', iron: '铁料' };
+const cityResourceLabel = key => CITY_RESOURCE_LABELS[key] || key;
 
 const s07s08Methods = {
   _getS07BattleDefinition() {
@@ -85,7 +88,7 @@ const s07s08Methods = {
       !Number.isInteger(amount) || amount < 0 || Number(resources[resource] || 0) < amount
     ));
     if (missing) {
-      this._showScreenTip(`${point.label}需要 ${missing[0]} ${missing[1]}，西华战略资源不足。`, { title: '阻滞资源不足' });
+      this._showScreenTip(`${point.label}需要 ${cityResourceLabel(missing[0])} ${missing[1]}，西华战略资源不足。`, { title: '阻滞资源不足' });
       return false;
     }
     for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
@@ -123,7 +126,7 @@ const s07s08Methods = {
       const committedCount = Object.values(draftStory.s07DelayPoints)
         .filter(entry => entry?.committed === true).length;
       this._showScreenTip(
-        `${point.label}已锁定，消耗 ${Object.entries(cost).map(([key, value]) => `${key} ${value}`).join('、')}。当前 ${committedCount}/3。`,
+        `${point.label}已锁定，消耗 ${Object.entries(cost).map(([key, value]) => `${cityResourceLabel(key)} ${value}`).join('、')}。当前 ${committedCount}/3。`,
         { title: '阻滞点完成' }
       );
       return true;

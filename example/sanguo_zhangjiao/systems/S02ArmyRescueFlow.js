@@ -301,7 +301,8 @@ export class S02ArmyRescueCoordinator {
     const zhangjiao = this._possession?.zhangjiao || this._zhangjiaoEntity || null;
     const selected = this.scene.backpackPanel?.selectedCompanionEntity ?? null;
     const generals = [];
-    if (zhangjiao && zhangjiao.isDead !== true && story.s02AllegianceIndependent !== true
+    if (zhangjiao && zhangjiao.isDead !== true && story.zhangJiaoDied !== true
+      && story.s02AllegianceIndependent !== true
       && (!this.scene.entityStore || this.scene.entityStore.getById?.(zhangjiao.id))) {
       generals.push({ entity: zhangjiao, name: '张角', title: '大贤良师', selected: selected === zhangjiao });
     }
@@ -1679,6 +1680,11 @@ export class S02ArmyRescueCoordinator {
     if (this._story().s02AllegianceIndependent === true) {
       scene._showScreenTip?.('你已自立门户，无法再附身操控张角。', { title: '附身' });
       return { ok: false, code: 'allegianceIndependent' };
+    }
+    // 张角病逝（S10 检查点写入 story.zhangJiaoDied）：附身入口关闭，加入线的附身权到 S10 为止。
+    if (this._story().zhangJiaoDied === true) {
+      scene._showScreenTip?.('张角已经病逝，无法再附身操控。', { title: '附身' });
+      return { ok: false, code: 'zhangJiaoDeceased' };
     }
     const protagonist = scene.context?.player?.entity || scene.playerEntity;
     if (!protagonist) return { ok: false, code: 'playerUnavailable' };

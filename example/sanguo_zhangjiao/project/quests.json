@@ -2282,7 +2282,7 @@
         "action": "showTip",
         "id": "intro.guidance",
         "params": {
-          "text": "先在军令旗选择观战或介入；介入后依次提交 north、center、south 三线阻滞点并保存残部。"
+          "text": "先在军令旗选择观战或介入；介入后依次提交北路、中路、南路三线阻滞并保存残部。"
         },
         "title": "迟滞官军",
         "type": "action"
@@ -3038,7 +3038,7 @@
       }
     },
     "category": "main",
-    "description": "决战已至。选定参战方式，亲历这场决定黄巾命运的会战。",
+    "description": "决战已至。走近军令旗即按当前身份自动参战，亲历这场决定黄巾命运的会战。",
     "id": "task.s13.jingshanBattle",
     "rewards": [
       {

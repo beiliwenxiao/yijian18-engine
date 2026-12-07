@@ -65,6 +65,23 @@ export function resolveCommandCap({ command = 0, rankValue = 0, cap = 10000 } = 
   return Math.max(0, Math.min((commandValue + rankValueNumber) * 50, ceiling));
 }
 
+/**
+ * 统兵上限主体的英雄 id：rule.heroIdWhen 按「剧情事实键 → 英雄 id」声明换绑时机，
+ * 第一个在 storyState 中为 true 的事实生效；未声明或都未成立时用 rule.heroId。
+ * @param {Object|null} rule - game.project.json.companionRule
+ * @param {Object|null} story - storyState
+ * @returns {string|null}
+ */
+export function resolveCommandHeroId(rule = null, story = null) {
+  const switches = rule?.heroIdWhen;
+  if (switches && typeof switches === 'object') {
+    for (const [factKey, heroId] of Object.entries(switches)) {
+      if (story?.[factKey] === true && typeof heroId === 'string' && heroId) return heroId;
+    }
+  }
+  return typeof rule?.heroId === 'string' ? rule.heroId : null;
+}
+
 import { ARMY_FORMATION_KEYS } from './UnitCombatModifiers.js';
 
 const STANCE_KEYS = new Set(COMPANION_STANCES.map(stance => stance.key));

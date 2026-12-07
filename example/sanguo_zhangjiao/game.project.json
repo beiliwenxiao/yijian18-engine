@@ -791,6 +791,7 @@
     "capacityMax": 100,
     "chargeDurationMs": 4000,
     "heroId": "hero.zhangjiao",
+    "heroIdWhen": { "zhangJiaoDied": "hero.player" },
     "initialRankId": "rank.wusheng",
     "morale": {
       "campBonus": 2,

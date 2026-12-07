@@ -18,6 +18,7 @@ import { SCENARIO_COMMANDS } from '../../../src/systems/ScenarioCommandService.j
 import { SANGUO_ZHANGJIAO_CONTENT_POLICY } from '../config/SanguoZhangjiaoContentPolicy.js';
 import { S05_ZHANG_MANCHENG_RESCUE_ID } from './S05SceneFlow.js';
 import { resolvePlayerArmyId, previewWarMaterials, spendWarMaterials } from './WarSupplyLedger.js';
+import { resolveCommandHeroId } from '../../../src/systems/CompanionSquadSystem.js';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
@@ -316,7 +317,9 @@ function configureSharedClassEffects(gameLoader) {
   const companionSystemConfig = companionRule ? {
     rule: companionRule,
     getCommand: () => Number(
-      gameLoader?.getRegistry?.('heroes')?.get?.(companionRule.heroId)?.stats?.command
+      gameLoader?.getRegistry?.('heroes')?.get?.(
+        resolveCommandHeroId(companionRule, gameLoader?.blackboard?.get?.('storyState'))
+      )?.stats?.command
     ) || 0,
     getRankValue: () => {
       const story = gameLoader?.blackboard?.get?.('storyState') || {};
