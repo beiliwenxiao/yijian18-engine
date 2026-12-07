@@ -87,9 +87,13 @@ export class SystemEditor {
     if (this._data.login.showDescription === undefined && this._data.login.showText !== undefined) {
       this._data.login.showDescription = this._data.login.showText;
     }
-    // 继续游戏区块排列（竖直/左右对齐）；缺省居中，与运行时默认一致。
+    // 继续游戏区块排列（竖直/左右对齐 + 标题/副标题各自对齐）；缺省居中，与运行时默认一致。
     if (!this._data.login.menuAlign) {
       this._data.login.menuAlign = { vertical: 'middle', horizontal: 'center' };
+    }
+    // 标题/副标题对齐未单独配置时跟随区块的左右对齐（与运行时默认一致）。
+    for (const key of ['titleAlign', 'subtitleAlign']) {
+      if (!this._data.login.menuAlign[key]) this._data.login.menuAlign[key] = this._data.login.menuAlign.horizontal;
     }
     // 确保 loading 子对象存在
     if (!this._data.loading) {
@@ -170,7 +174,8 @@ export class SystemEditor {
     const lg = this._data.login;
     const ld = this._data.loading;
     const ma = lg.menuAlign;
-    // 继续游戏区块排列：两行单选（竖直 上/中/下、左右 左/中/右）
+    // 继续游戏区块排列：四行单选（竖直 上/中/下、左右 左/中/右、标题 左/中/右、副标题 左/中/右）
+    const horizontalChoices = [['left', '左'], ['center', '中'], ['right', '右']];
     const menuAlignRow = (label, axis, options) => `
             <div class="sys-row"><label>${label}:</label>${options.map(([value, text]) => `
               <label class="sys-choice"><input type="radio" name="sys-lg-menu-${axis}" value="${value}"${ma[axis] === value ? ' checked' : ''}>${text}</label>`).join('')}
@@ -196,8 +201,10 @@ export class SystemEditor {
           <fieldset style="border:1px solid #333;padding:12px;border-radius:6px;margin-bottom:12px;">
             <legend style="color:#8cf;">继续游戏区块排列</legend>
             ${menuAlignRow('竖直对齐', 'vertical', [['top', '上'], ['middle', '中'], ['bottom', '下']])}
-            ${menuAlignRow('左右对齐', 'horizontal', [['left', '左'], ['center', '中'], ['right', '右']])}
-            <div style="color:#888;font-size:12px;">标题、副标题与文字描述排列在继续游戏区块的正上方。</div>
+            ${menuAlignRow('左右对齐', 'horizontal', horizontalChoices)}
+            ${menuAlignRow('标题', 'titleAlign', horizontalChoices)}
+            ${menuAlignRow('副标题', 'subtitleAlign', horizontalChoices)}
+            <div style="color:#888;font-size:12px;">标题、副标题与文字描述排列在继续游戏区块的正上方；文字描述跟随区块的左右对齐。</div>
           </fieldset>
           <fieldset style="border:1px solid #333;padding:12px;border-radius:6px;margin-bottom:12px;">
             <legend style="color:#8cf;">背景与样式</legend>
@@ -482,8 +489,15 @@ export class SystemEditor {
     lg.titleColor = this.container.querySelector('#sys-lg-titlecolor').value;
     lg.textColor = this.container.querySelector('#sys-lg-textcolor').value;
     lg.buttonColor = this.container.querySelector('#sys-lg-button').value;
-    const menuAlign = axis => this.container.querySelector(`input[name="sys-lg-menu-${axis}"]:checked`)?.value;
-    lg.menuAlign = { vertical: menuAlign('vertical') || 'middle', horizontal: menuAlign('horizontal') || 'center' };
+    const pickMenuAlign = axis => this.container.querySelector(`input[name="sys-lg-menu-${axis}"]:checked`)?.value;
+    const horizontal = pickMenuAlign('horizontal') || 'center';
+    lg.menuAlign = {
+      vertical: pickMenuAlign('vertical') || 'middle',
+      horizontal,
+      // 标题/副标题未选中时跟随区块的左右对齐（与运行时默认一致）
+      titleAlign: pickMenuAlign('titleAlign') || horizontal,
+      subtitleAlign: pickMenuAlign('subtitleAlign') || horizontal
+    };
   }
 
   _collectFields() {

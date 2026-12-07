@@ -111,6 +111,26 @@ export class BackpackPanel extends UIElement {
       onItemActionMenu: descriptor => this.openItemActionMenu(descriptor),
       getProjection: options.getProjection
     });
+    // 将领随身包 strip（M3-4 同屏上下，2026-12-07 用户裁定 D6）：选中将领时显示于
+    // 背包区上方（单行 8 格、无过滤器），下方主背包区常驻主角背包——主背包=队伍总
+    // 背包（D5 中转站）。intents 从随身包扣减（D4：显示谁就从谁扣）。
+    this.personalContent = new InventoryPanel({
+      x: this.x + this._inventoryBounds.x,
+      y: this.y,
+      width: this._inventoryBounds.width,
+      height: 120,
+      visible: false,
+      slotsPerRow: 8,
+      maxVisibleRows: 1,
+      showFilters: false,
+      slotStartY: 46,
+      ...options.personalInventoryOptions,
+      onIntent: (intentType, payload, intentOptions) => this._forwardIntent(intentType, payload, intentOptions, this.personalContent),
+      onItemActionMenu: descriptor => this.openItemActionMenu({ ...descriptor, source: 'personal' }),
+      getProjection: options.getProjection
+    });
+    // 「全部收进主背包」按钮矩形（render 时更新，D6 随身包标题旁）
+    this._personalPackButton = null;
 
     this._setContentFrameTransparent();
     this._syncContentLayout();
@@ -118,6 +138,12 @@ export class BackpackPanel extends UIElement {
 
   get scrollbarDragging() {
     return this.inventoryContent.scrollbarDragging;
+  }
+
+  /** 随身包 strip 是否可见：选中了非主角且有随身背包的将领（M3-4 同屏上下）。 */
+  get personalStripVisible() {
+    const companion = this.selectedCompanionEntity;
+    return !!(companion && companion !== this._playerEntity && companion.getComponent?.('inventory'));
   }
 
   setEntity(entity) {
@@ -153,8 +179,11 @@ export class BackpackPanel extends UIElement {
   }
 
   /**
-   * 左侧信息区 + 背包区跟随选中（M2-2 将领独立背包，2026-12-07）：
-   * 选中将领 = 将领装备/立绘/背包，未选中 = 主角；将领无 inventory 组件回主角背包兜底。
+   * 左侧信息区 + 背包区跟随选中（M3-4 同屏上下，2026-12-07 D5/D6）：
+   * - 未选中将领：主背包区 = 主角背包（与 M2 前一致）；
+   * - 选中将领：上方随身包 strip = 将领随身包（8 格），下方主背包区常驻主角背包
+   *   （主角背包 = 队伍总背包中转站；M2 的「主区切将领背包」由 strip 取代）；
+   * - 左侧信息区始终跟随选中。
    */
   _applyDisplayEntity() {
     const display = this.selectedCompanionEntity || this._playerEntity;
@@ -164,24 +193,44 @@ export class BackpackPanel extends UIElement {
     }
     if (display === this._playerEntity) this.playerInfoContent.setPlayer(display);
     else this.playerInfoContent.setCompanionEntity(display);
-    const displayInventory = display !== this._playerEntity && display.getComponent?.('inventory')
-      ? display
-      : this._playerEntity;
-    if (this.inventoryContent._entitySource !== displayInventory) {
-      this.inventoryContent.setEntity(displayInventory);
-      // 切换背包归属：滚动/悬停/选中复位，标题跟随归属者（D4 口径的视觉标识）
-      this.inventoryContent.scrollRow = 0;
-      this.inventoryContent.hoveredSlot = -1;
-      this.inventoryContent.selectedSlot = -1;
-      const nameComponent = displayInventory.getComponent?.('name');
-      const ownerName = nameComponent?.name || nameComponent?.displayName || displayInventory.name || '';
-      const ownerLabel = displayInventory === this._playerEntity
-        ? '背包'
-        : `${ownerName || '将领'}的背包`;
-      this.inventoryContent.title = ownerLabel;
-      // 自定义 text 部件模板（PanelLayout「背包」标题部件）跟随归属（M2-2 归属标识）
-      this.inventoryContent._inventoryOwnerLabel = ownerLabel;
+    // 随身包 strip：选中非主角且有 inventory 的将领时显示
+    if (this.personalStripVisible) {
+      if (this.personalContent._entitySource !== display) {
+        this.personalContent.setEntity(display);
+        this._resetInventoryViewState(this.personalContent);
+        const ownerLabel = this._inventoryOwnerLabel(display, '随身包');
+        this.personalContent.title = ownerLabel;
+        this.personalContent._inventoryOwnerLabel = ownerLabel;
+      }
+      if (this.inventoryContent._entitySource !== this._playerEntity) {
+        this.inventoryContent.setEntity(this._playerEntity);
+        this._resetInventoryViewState(this.inventoryContent);
+        this.inventoryContent.title = '背包';
+        this.inventoryContent._inventoryOwnerLabel = '背包';
+      }
+    } else if (this.inventoryContent._entitySource !== this._playerEntity) {
+      // 回主角兜底（将领无 inventory / 取消选中）
+      this.inventoryContent.setEntity(this._playerEntity);
+      this._resetInventoryViewState(this.inventoryContent);
+      this.inventoryContent.title = '背包';
+      this.inventoryContent._inventoryOwnerLabel = '背包';
     }
+  }
+
+  /** 背包区归属切换时的视图复位：滚动/悬停/选中/移动端详情。 */
+  _resetInventoryViewState(panel) {
+    panel.scrollRow = 0;
+    panel.hoveredSlot = -1;
+    panel.selectedSlot = -1;
+    panel.itemDetailSlot = -1;
+    panel.itemDetailButtons = [];
+  }
+
+  /** 背包区动态标题「XX 的背包/随身包」（NameComponent 优先，实体 name 兜底）。 */
+  _inventoryOwnerLabel(entity, suffix) {
+    const nameComponent = entity?.getComponent?.('name');
+    const ownerName = nameComponent?.name || nameComponent?.displayName || entity?.name || '';
+    return `${ownerName || '将领'}的${suffix}`;
   }
 
   setInputManager(inputManager) {
@@ -215,6 +264,9 @@ export class BackpackPanel extends UIElement {
     this.inventoryContent.endScrollbarDrag();
     this.inventoryContent.itemDetailSlot = -1;
     this.inventoryContent.itemDetailButtons = [];
+    this.personalContent.endScrollbarDrag();
+    this.personalContent.itemDetailSlot = -1;
+    this.personalContent.itemDetailButtons = [];
     this._notifyVisibilityChanged();
   }
 
@@ -239,6 +291,7 @@ export class BackpackPanel extends UIElement {
     if (!this.visible) return;
     this._ensureScaledLayout();
     this.inventoryContent.update(deltaTime);
+    this.personalContent.update(deltaTime);
     this.playerInfoContent.update(deltaTime);
   }
 
@@ -264,14 +317,41 @@ export class BackpackPanel extends UIElement {
 
     this.playerInfoContent.render(ctx);
     this.inventoryContent.render(ctx);
+    this.personalContent.render(ctx);
+    this._drawPersonalPackButton(ctx);
     this._drawCloseButton(ctx);
     this._renderItemActionMenu(ctx);
+  }
+
+  /** 「全部收进主背包」按钮（M3-4 D6：随身包 strip 标题行右侧；随身包为空时禁用态）。 */
+  _drawPersonalPackButton(ctx) {
+    const rect = this._personalPackButton;
+    if (!rect || !this.personalContent.visible) return;
+    const inventory = this.personalContent._entitySource?.getComponent?.('inventory');
+    const disabled = !inventory || inventory.getUsedSlotCount?.() === 0;
+    ctx.save();
+    ctx.fillStyle = disabled ? 'rgba(60, 70, 82, 0.85)' : 'rgba(74, 126, 187, 0.9)';
+    ctx.beginPath();
+    ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+    ctx.fill();
+    ctx.strokeStyle = disabled ? 'rgba(140, 150, 165, 0.6)' : 'rgba(213, 229, 255, 0.9)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = disabled ? '#9aa7b8' : '#ffffff';
+    ctx.font = 'bold 12px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('全部收进主背包', rect.x + rect.width / 2, rect.y + rect.height / 2 + 1);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
   }
 
   handleMouseMove(x, y) {
     if (!this.visible || this._itemActionMenu.visible) return;
     this.playerInfoContent.handleMouseMove(x, y);
     this.inventoryContent.handleMouseMove(x, y);
+    if (this.personalContent.visible) this.personalContent.handleMouseMove(x, y);
     this._closeButtonHovered = this._isCloseButtonHit(x, y);
   }
 
@@ -290,6 +370,18 @@ export class BackpackPanel extends UIElement {
     if (this._isCloseButtonHit(x, y)) {
       this.hide();
       return true;
+    }
+    // 「全部收进主背包」按钮（M3-4 D6）：先于背包区命中
+    const packButton = this._personalPackButton;
+    if (packButton && this.personalContent.visible
+      && x >= packButton.x && x <= packButton.x + packButton.width
+      && y >= packButton.y && y <= packButton.y + packButton.height) {
+      this._sendPersonalPackToMain();
+      return true;
+    }
+    // 随身包 strip（M3-4 同屏上下）：位于背包区顶部，优先命中
+    if (this.personalContent.visible && this.personalContent.containsPoint(x, y)) {
+      return this.personalContent.handleMouseClick(x, y, button);
     }
     // PanelLayout 的 inventory 标题/分隔线可能横跨角色区，使两个 section 包围盒重叠。
     // 角色区内的装备槽必须优先命中；真实背包格位于 character bounds 之外。
@@ -359,15 +451,15 @@ export class BackpackPanel extends UIElement {
   }
 
   /**
-   * 意图出口（M2-3，2026-12-07 D4 口径：物品进出始终作用于「背包区当前显示的背包」）：
-   * 选中将领时对 equip/use/drop/repair 注入其 inventoryId（ItemLifecycleService 按
+   * 意图出口（M2-3，2026-12-07 D4 口径：物品进出始终作用于「发起意图的背包区」）：
+   * equip/use/drop/repair 注入发起面板实体的 inventoryId（ItemLifecycleService 按
    * payload.inventoryId 解析扣减源），主角背包不注入 = 既有行为零回归；装备类意图保留
-   * targetId 注入（穿到左侧展示的将领身上）。
+   * targetId 注入（穿到左侧展示的将领身上）。M3-4：随身包 strip 意图经 sourcePanel 注入。
    */
-  _forwardIntent(intentType, payload, options) {
+  _forwardIntent(intentType, payload, options, sourcePanel = null) {
     if (typeof this._onIntentSource !== 'function') return undefined;
     let enriched = { ...(payload || {}) };
-    const inventoryEntity = this.inventoryContent?._entitySource;
+    const inventoryEntity = (sourcePanel || this.inventoryContent)?._entitySource;
     if (['item.equip', 'item.use', 'item.drop', 'item.repair'].includes(intentType)
       && inventoryEntity && inventoryEntity !== this._playerEntity) {
       enriched.inventoryId = `${inventoryEntity.id}:inventory`;
@@ -385,7 +477,9 @@ export class BackpackPanel extends UIElement {
       itemId: descriptor.itemId,
       instanceId: descriptor.instanceId ?? null,
       slotIndex: descriptor.slotIndex,
-      slotType: descriptor.slotType
+      slotType: descriptor.slotType,
+      // 发起面板（M3-4）：'personal' = 随身包 strip；缺省 = 主背包区。解析物品与转移方向都依赖它
+      source: descriptor.source === 'personal' ? 'personal' : 'inventory'
     };
     const resolved = this._resolveMenuItem(normalized);
     if (!resolved) return false;
@@ -438,10 +532,15 @@ export class BackpackPanel extends UIElement {
     };
   }
 
+  /** 意图发起面板（M3-4）：descriptor.source 区分随身包 strip 与主背包区。 */
+  _panelForDescriptor(descriptor) {
+    return descriptor?.source === 'personal' ? this.personalContent : this.inventoryContent;
+  }
+
   _resolveMenuItem(descriptor = this._itemActionMenu.descriptor) {
     if (!descriptor?.itemId) return null;
     if (descriptor.kind === 'inventory') {
-      const inventory = this.inventoryContent.entity?.getComponent?.('inventory');
+      const inventory = this._panelForDescriptor(descriptor).entity?.getComponent?.('inventory');
       const stack = inventory?.getSlot?.(descriptor.slotIndex);
       const item = stack?.item || null;
       return this._matchesItemIdentity(item, descriptor) ? { item, descriptor } : null;
@@ -465,9 +564,10 @@ export class BackpackPanel extends UIElement {
     } else if (item.type === 'consumable' && item.usable) {
       actions.push({ id: 'use', label: '使用', color: '#3f7e48' });
     }
-    // 转移（M2-6，2026-12-07 将领独立背包）：背包物品双向流转——
-    // 主角背包 → 已入编将领（有 inventory 组件，场景注入目标列表）；将领背包 → 主角
-    const currentInventoryEntity = this.inventoryContent?._entitySource;
+    // 转移（M2-6/M3-4，2026-12-07）：背包物品双向流转——随身包 → 主角；主角背包 →
+    // 已入编将领（有 inventory 组件，场景注入目标列表）
+    const sourcePanel = this._panelForDescriptor(descriptor);
+    const currentInventoryEntity = sourcePanel?._entitySource;
     if (descriptor.kind === 'inventory' && currentInventoryEntity) {
       if (currentInventoryEntity !== this._playerEntity) {
         actions.push({ id: 'transfer:_player', label: '转移给主角', color: '#4a7ebb' });
@@ -586,29 +686,30 @@ export class BackpackPanel extends UIElement {
       return false;
     }
     const { item, descriptor } = resolved;
+    const sourcePanel = this._panelForDescriptor(descriptor);
     let result = null;
     if (actionId === 'equip') {
-      result = this.inventoryContent.onIntent?.('item.equip', { itemId: item.id, instanceId: item.instanceId ?? null });
+      result = sourcePanel.onIntent?.('item.equip', { itemId: item.id, instanceId: item.instanceId ?? null });
     } else if (actionId === 'unequip') {
       result = this._submitUnequip(descriptor.slotType);
     } else if (actionId === 'drop') {
-      result = this.inventoryContent.onIntent?.('item.drop', {
+      result = sourcePanel.onIntent?.('item.drop', {
         itemId: item.id,
         instanceId: item.instanceId ?? null,
         quantity: 1
       });
     } else if (actionId === 'use') {
-      result = this.inventoryContent.useItem(descriptor.slotIndex);
+      result = sourcePanel.useItem(descriptor.slotIndex);
     } else if (actionId.startsWith('transfer:')) {
-      // 转移（M2-6）：复用 item.transfer 权威链——sourceId=背包区当前实体、
+      // 转移（M2-6/M3-4）：复用 item.transfer 权威链——sourceId=发起面板实体、
       // targetId=动作目标（_player 或将领 entityId）；容量不足走既有 cargoCapacityFull 反馈
-      const sourceEntity = this.inventoryContent?._entitySource;
+      const sourceEntity = sourcePanel?._entitySource;
       if (sourceEntity && this._playerEntity) {
         const suffix = actionId.slice('transfer:'.length);
         const targetId = suffix === '_player'
           ? `${this._playerEntity.id}:inventory`
           : `${suffix}:inventory`;
-        result = this.inventoryContent.onIntent?.('item.transfer', {
+        result = sourcePanel.onIntent?.('item.transfer', {
           sourceId: `${sourceEntity.id}:inventory`,
           targetId,
           itemId: item.id,
@@ -629,6 +730,31 @@ export class BackpackPanel extends UIElement {
         if (this._itemActionMenu === menu) menu.pending = false;
       });
     return true;
+  }
+
+  /**
+   * 全部收进主背包（M3-4 D6，2026-12-07）：随身包逐格 item.transfer → 主角背包
+   * （fire-and-forget，与转移菜单同路径；容量不足由场景统一反馈，放不下的留原地）。
+   */
+  _sendPersonalPackToMain() {
+    const sourceEntity = this.personalContent?._entitySource;
+    if (!sourceEntity || !this._playerEntity
+      || typeof this._onIntentSource !== 'function') return false;
+    const inventory = sourceEntity.getComponent?.('inventory');
+    const stacks = inventory?.getAllItems?.() || [];
+    let submitted = 0;
+    for (const { slot } of stacks) {
+      if (!slot?.item) continue;
+      this._onIntentSource('item.transfer', {
+        sourceId: `${sourceEntity.id}:inventory`,
+        targetId: `${this._playerEntity.id}:inventory`,
+        itemId: slot.item.id,
+        instanceId: slot.item.instanceId ?? null,
+        quantity: slot.quantity
+      }, {});
+      submitted += 1;
+    }
+    return submitted > 0;
   }
 
   /**
@@ -829,6 +955,7 @@ export class BackpackPanel extends UIElement {
       this._contentOffsetY = 0;
       this._contentWidth = this.width;
       this._contentHeight = this.height;
+      this._mainInventoryRows = this.inventoryContent.maxVisibleRows;
       this._syncContentLayout();
       return;
     }
@@ -852,6 +979,8 @@ export class BackpackPanel extends UIElement {
     this._inventoryBounds = this._getPartsBounds(inventoryParts, this._inventoryBounds);
     this.playerInfoContent.applyPanelLayout(this._createContentLayout(characterParts));
     this.inventoryContent.applyPanelLayout(this._createContentLayout(inventoryParts));
+    // 设计态可见行数：随身包 strip 显示时会压缩主背包行数，strip 隐藏后据此恢复
+    this._mainInventoryRows = this.inventoryContent.maxVisibleRows;
     this._setContentFrameTransparent();
     this._syncContentLayout();
   }
@@ -877,6 +1006,9 @@ export class BackpackPanel extends UIElement {
     this.inventoryContent.backgroundColor = 'rgba(0, 0, 0, 0)';
     this.inventoryContent.borderColor = 'rgba(0, 0, 0, 0)';
     this.inventoryContent.borderWidth = 0;
+    this.personalContent.backgroundColor = 'rgba(0, 0, 0, 0)';
+    this.personalContent.borderColor = 'rgba(0, 0, 0, 0)';
+    this.personalContent.borderWidth = 0;
   }
 
   _syncContentLayout() {
@@ -894,6 +1026,61 @@ export class BackpackPanel extends UIElement {
     // PanelLayout 部件使用组合面板设计坐标；回退布局则让子面板与外层命中分区共用同一坐标。
     sync(this.playerInfoContent, this._characterBounds, hasSectionLayout('character'));
     sync(this.inventoryContent, this._inventoryBounds, hasSectionLayout('inventory'));
+    this._syncPersonalStrip(frameX, frameY);
+  }
+
+  /**
+   * 随身包 strip 几何（M3-4 同屏上下）：strip 占背包区顶部一条，主背包区下移并压缩；
+   * 可见行数按剩余高度自适应（滚动条消费溢出），strip 隐藏时主背包区恢复整块。
+   */
+  _syncPersonalStrip(frameX, frameY) {
+    const visible = this.personalStripVisible;
+    this.personalContent.visible = visible;
+    if (!visible) {
+      this._personalPackButton = null;
+      // strip 隐藏：主背包区位置/尺寸由 _syncContentLayout 按分区还原，这里只还原被压缩的行数
+      this.inventoryContent.maxVisibleRows = this._mainInventoryRows;
+      return;
+    }
+    const bounds = this._inventoryBounds;
+    const stripX = frameX + bounds.x;
+    const stripY = frameY + bounds.y;
+    const stripWidth = bounds.width;
+    // strip 高度 = 标题行(46) + 单行格子 + 底部留白（按随身包自身槽位尺寸）
+    const stripSlotSize = Number(this.personalContent.slotSize) || 50;
+    const stripSlotPadding = Number(this.personalContent.slotPadding) || 5;
+    const stripHeight = Math.min(
+      Math.round(46 + stripSlotSize + stripSlotPadding + 14),
+      Math.max(110, Math.round(bounds.height * 0.3))
+    );
+    this.personalContent.x = stripX;
+    this.personalContent.y = stripY;
+    this.personalContent.width = stripWidth;
+    this.personalContent.height = stripHeight;
+    // 主背包区：strip 下方直到背包分区下缘（统一用画面绝对坐标；分区下缘 = 内容框原点 + 分区偏移）
+    const mainTop = stripY + stripHeight + 6;
+    const mainBottom = frameY + bounds.y + bounds.height;
+    const mainSlotSize = Number(this.inventoryContent.slotSize) || 50;
+    const mainSlotPadding = Number(this.inventoryContent.slotPadding) || 5;
+    const mainHeight = Math.max(mainSlotSize + mainSlotPadding, mainBottom - mainTop);
+    this.inventoryContent.y = mainTop;
+    this.inventoryContent.height = mainHeight;
+    // 可见行数按主背包自己的槽位尺寸自适应，且不超过设计态行数（滚动条消费溢出）
+    const gridStep = Math.max(1, mainSlotSize + mainSlotPadding);
+    const startGY = Number(this.inventoryContent.slotStartY) || 80;
+    this.inventoryContent.maxVisibleRows = Math.min(
+      this._mainInventoryRows,
+      Math.max(1, Math.floor((mainHeight - startGY - 14) / gridStep))
+    );
+    // 「全部收进主背包」按钮：strip 标题行右侧（槽位计数左移让位）
+    const buttonWidth = 96;
+    const buttonHeight = 22;
+    this._personalPackButton = {
+      x: stripX + stripWidth - buttonWidth - 12,
+      y: stripY + 10,
+      width: buttonWidth,
+      height: buttonHeight
+    };
   }
 
   _getPartsBounds(parts, fallback) {

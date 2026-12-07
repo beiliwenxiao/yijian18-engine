@@ -50,6 +50,8 @@
  * canonical state.transaction，读档后从 storyState 恢复计数与倒计时。
  */
 import { SquadMemberComponent } from '../../../src/ecs/components/SquadMemberComponent.js';
+import { EquipmentComponent } from '../../../src/ecs/components/EquipmentComponent.js';
+import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
 
 /** 首碗旁白（2026-11-29 裁定：发放步骤不再逐步教学，单次交互以旁白交代全程）。 */
 const FIRST_BOWL_NARRATION = '张角从信众手里接过黄纸符箓，撕下一角凑到灶火点着，投进锅里搅匀——舀起一碗热气腾腾的符水，双手递给排在最前的孩子。孩子先低头把碗沿那角焦纸捞出来，搁在碗边，才捧起来喝。';
@@ -72,6 +74,9 @@ const INSPECTION_TIP_OWNER = 's02Inspection';
 const PROGRESS_OWNER = 's02ritual';
 const RECRUIT_GROUP = 'S02-believer-recruits';
 const RECRUIT_PLACEMENT_ID = 'S02-believer-recruit';
+
+/** 将领随身背包格数（2026-12-07 M3 用户裁定：将领 8 格随身包；主角背包=队伍总背包）。 */
+const GENERAL_INVENTORY_SLOTS = 8;
 
 /**
  * 知名武将来投（2026-12-05 用户裁定：早期黄巾信众中的知名武将，招募几个；转化时直接
@@ -542,6 +547,9 @@ export class S02RitualFlow {
         formationIndex: Math.max(0, this.believersCount())
       }));
     }
+    // 将领补齐（M3-1，2026-12-07）：孩童/来投武将入将领层即补「装备栏 + 8 格随身背包」；
+    // 普通信众士兵不补。幂等：已有组件只扩容不重建；含读档个人背包回填（M3-2）。
+    this._ensureGeneralLoadout(entity);
     const member = entity.getComponent?.('squadMember');
     const system = this.scene.armyCommandFlow?.system;
     system?.registerUnit?.(entity, member
@@ -553,6 +561,54 @@ export class S02RitualFlow {
       command.stance = 'hold';
       if (transform?.position) command.post = { x: transform.position.x, y: transform.position.y };
       command.goal = null;
+    }
+  }
+
+  /** 该放置点实体是否将领层（孩童黄巾小信众 / 知名武将来投）。普通信众士兵返回 false。 */
+  _isGeneralPlacement(placementId) {
+    return placementId === BEGGAR_PLACEMENT_ID
+      || (typeof placementId === 'string' && placementId.startsWith(S02_HERO_PLACEMENT_PREFIX));
+  }
+
+  /**
+   * 将领补齐「装备栏 + 8 格随身背包」（M3-1/M3-2，2026-12-07 用户裁定 D5）：
+   * - 幂等入口：装备/背包组件已存在时只做槽位扩容与读档回填，不重建不覆盖；
+   *   张角/主角走 createPlayer 已自带两组件，本入口对其零影响。
+   * - 读档回填（M3-2）：存档 generals 段（scene._savedGeneralsState，按 entityId 暂存）
+   *   命中即恢复随身背包/账本/装备——覆盖默认空包（存档事实优先）；旧档无段跳过。
+   */
+  _ensureGeneralLoadout(entity) {
+    if (!entity?.getComponent || !this._isGeneralPlacement(entity.placementId)) return;
+    const scene = this.scene;
+    if (!entity.getComponent('equipment')) {
+      entity.addComponent(new EquipmentComponent({ equipment: {} }));
+    }
+    let inventory = entity.getComponent('inventory');
+    if (!inventory) {
+      inventory = new InventoryComponent({ maxSlots: GENERAL_INVENTORY_SLOTS, items: [] });
+      entity.addComponent(inventory);
+    } else {
+      inventory.ensureSlotCapacity?.(GENERAL_INVENTORY_SLOTS);
+    }
+    if (entity._generalLoadoutRestored === true) return;
+    entity._generalLoadoutRestored = true;
+    const savedGenerals = Array.isArray(scene._savedGeneralsState) ? scene._savedGeneralsState : null;
+    const savedSelf = savedGenerals?.find(entry => entry?.entityId === entity.id) || null;
+    if (!savedSelf) return;
+    const resolveDef = id => scene.gameLoader?.definitionRepository?.get('items', id)
+      || scene.gameLoader?.definitionRepository?.get('equipment', id);
+    if (Array.isArray(savedSelf.inventory) && savedSelf.inventory.length > 0) {
+      inventory.setDefinitionResolver?.(resolveDef);
+      inventory.loadItems(savedSelf.inventory);
+    }
+    if (savedSelf.ledger && typeof inventory.loadLedger === 'function') {
+      inventory.loadLedger(savedSelf.ledger);
+    }
+    const equipment = entity.getComponent('equipment');
+    if (equipment && savedSelf.equipment && typeof savedSelf.equipment === 'object'
+      && Object.keys(savedSelf.equipment).length > 0) {
+      equipment.setDefinitionResolver?.(resolveDef);
+      equipment.loadEquipment?.(savedSelf.equipment);
     }
   }
 

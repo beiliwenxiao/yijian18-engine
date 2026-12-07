@@ -178,10 +178,14 @@ const LOGIN_TEXT_DESIGN_WIDTH = 480;
 const LOGIN_BLOCK_DESIGN_WIDTH = 230;
 /** 区块贴边对齐时保留的画面边距（设计像素，随 UI 缩放）。 */
 const LOGIN_MENU_EDGE_MARGIN = 40;
-/** 「继续游戏区块排列」合法取值（系统编辑器两行单选）；缺省或非法值回退居中。 */
+/** 标题 / 副标题 / 区块共用的左右对齐取值。 */
+const LOGIN_ALIGN_HORIZONTAL = ['left', 'center', 'right'];
+/** 「继续游戏区块排列」合法取值（系统编辑器四行单选）；缺省或非法值回退居中。 */
 const LOGIN_MENU_ALIGN = Object.freeze({
     vertical: ['top', 'middle', 'bottom'],
-    horizontal: ['left', 'center', 'right']
+    horizontal: LOGIN_ALIGN_HORIZONTAL,
+    titleAlign: LOGIN_ALIGN_HORIZONTAL,
+    subtitleAlign: LOGIN_ALIGN_HORIZONTAL
 });
 
 function getLoginLayoutPlatform() {
@@ -225,13 +229,21 @@ function clearLoginLayout() {
 function getLoginMenuAlign() {
     const menuAlign = shell.projectConfig?.system?.login?.menuAlign;
     const pick = (axis, fallback) => (LOGIN_MENU_ALIGN[axis].includes(menuAlign?.[axis]) ? menuAlign[axis] : fallback);
-    return { vertical: pick('vertical', 'middle'), horizontal: pick('horizontal', 'center') };
+    const horizontal = pick('horizontal', 'center');
+    return {
+        vertical: pick('vertical', 'middle'),
+        horizontal,
+        // 标题/副标题未单独配置时跟随区块的左右对齐
+        titleAlign: pick('titleAlign', horizontal),
+        subtitleAlign: pick('subtitleAlign', horizontal)
+    };
 }
 
 /**
  * 登录页组合排版（2026-12-07 用户裁定）：标题/副标题/文字描述排在「继续游戏区块」正上方，
  * 区块按系统编辑器「继续游戏区块排列」对齐画面（竖直 上/中/下 × 左右 左/中/右），
- * 文字组与区块共享对齐边。宽度取 UI 编辑器登录页布局的设计宽度 × scale（只缩不放，
+ * 标题/副标题可各自选择左/中/右对齐（未配置时跟随区块），文字描述与区块共享对齐边。
+ * 宽度取 UI 编辑器登录页布局的设计宽度 × scale（只缩不放，
  * 与游戏内 UI 同一套缩放），高度随内容自然撑开；元素本身不再按布局坐标逐个定位。
  */
 function applyLoginMenuAlign(loginLayout, width, height) {
@@ -247,7 +259,7 @@ function applyLoginMenuAlign(loginLayout, width, height) {
     const columnWidth = Math.round(Math.max(textWidth, blockWidth) * scale);
     const margin = Math.round(LOGIN_MENU_EDGE_MARGIN * scale);
 
-    // 横向：组合框贴齐对齐边；文字组占满组合框宽度，靠 text-align 与区块共享对齐边
+    // 横向：组合框贴齐对齐边；文字组占满组合框宽度，靠 text-align 各自对齐
     loginPanel.style.position = 'absolute';
     loginPanel.style.margin = '0';
     loginPanel.style.padding = '0';
@@ -258,9 +270,16 @@ function applyLoginMenuAlign(loginLayout, width, height) {
         : align.horizontal === 'right' ? width - columnWidth - margin
             : (width - columnWidth) / 2)}px`;
     const actions = document.getElementById('login-actions');
-    for (const id of ['login-title', 'login-subtitle', 'login-description', 'login-message']) {
+    // 标题/副标题各自对齐；文字描述与登录提示跟随区块的左右对齐
+    const textAlignById = {
+        'login-title': align.titleAlign,
+        'login-subtitle': align.subtitleAlign,
+        'login-description': align.horizontal,
+        'login-message': align.horizontal
+    };
+    for (const [id, textAlign] of Object.entries(textAlignById)) {
         const element = document.getElementById(id);
-        if (element) element.style.textAlign = align.horizontal;
+        if (element) element.style.textAlign = textAlign;
     }
     actions.style.display = 'grid';
     actions.style.width = `${Math.round(blockWidth * scale)}px`;

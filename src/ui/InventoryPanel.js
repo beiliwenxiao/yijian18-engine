@@ -61,10 +61,14 @@ export class InventoryPanel extends UIElement {
     this.slotPadding = options.slotPadding || 5;
     this.slotsPerRow = options.slotsPerRow || 6;  // 每行格子数
     this.maxVisibleRows = options.maxVisibleRows || 4;  // 可见行数
-    
+
     // 计算槽位布局
-    this.slotStartX = 20;
-    this.slotStartY = 80;
+    this.slotStartX = options.slotStartX ?? 20;
+    this.slotStartY = options.slotStartY ?? 80;
+
+    // 过滤器开关（M3-4 随身包 strip：单行随身包不需要分类过滤，showFilters=false 时整组不建）
+    const showFilters = options.showFilters !== false;
+    this.showFilters = showFilters;
     
     // 滚动状态（按行偏移）
     this.scrollRow = 0;            // 当前滚动到的起始行
@@ -86,14 +90,14 @@ export class InventoryPanel extends UIElement {
       { name: 'material', label: '材料' },
       { name: 'quest', label: '任务' }
     ];
-    this.filterButtons = fbDefs.map((d, i) => ({
+    this.filterButtons = showFilters ? fbDefs.map((d, i) => ({
       name: d.name,
       label: d.label,
       x: fbStartX + i * (fbWidth + fbGap),
       y: fbY,
       width: fbWidth,
       height: fbHeight
-    }));
+    })) : [];
     
     // 交互状态
     this.hoveredSlot = -1;

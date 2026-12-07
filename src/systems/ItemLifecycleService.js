@@ -687,19 +687,30 @@ export class ItemLifecycleService {
     // 卸下回填归属（M2-5，2026-12-07）：装备在谁身上回谁背包——将领装备卸下回将领
     // 自己背包（target 有 inventory）；无 inventory 组件回 payload.inventoryId 或 actor 背包兜底
     const targetInventory = target !== actor ? target.getComponent?.('inventory') || null : null;
-    const backfillInventory = targetInventory
-      || (command.payload?.inventoryId && this.resolveInventory
-        ? (this.resolveInventory(command.payload.inventoryId, command) || inventory)
-        : inventory);
-    if (!backfillInventory || !equipment) {
-      return { ok: false, code: backfillInventory ? 'equipmentMissing' : 'missingInventory' };
+    const fallbackInventory = command.payload?.inventoryId && this.resolveInventory
+      ? (this.resolveInventory(command.payload.inventoryId, command) || inventory)
+      : inventory;
+    if (!fallbackInventory || !equipment) {
+      return { ok: false, code: fallbackInventory ? 'equipmentMissing' : 'missingInventory' };
     }
+    // D7（2026-12-07 用户裁定）：将领卸下先进本人随身包；随身包放不下自动转回主角
+    // 背包并提示；两边都放不下不丢弃——卸下失败，物品暂留将领身上。
     const slot = command.payload.slot;
     const item = slot ? equipment.getEquipment?.(slot) : null;
     if (!item) return { ok: false, code: 'equipmentSlotEmpty' };
     const quantity = item.quantity || 1;
-    const preview = this.inventoryTransactions.previewAdd(backfillInventory, item, quantity);
-    if (preview.accepted !== quantity) return { ok: false, code: preview.reason || 'inventoryFull' };
+    const candidates = [];
+    if (targetInventory && targetInventory !== fallbackInventory) {
+      candidates.push({ inventory: targetInventory, overflow: false });
+    }
+    candidates.push({ inventory: fallbackInventory, overflow: targetInventory != null });
+    let chosen = null;
+    for (const candidate of candidates) {
+      const attempt = this.inventoryTransactions.previewAdd(candidate.inventory, item, quantity);
+      if (attempt.accepted === quantity) { chosen = candidate; break; }
+    }
+    if (!chosen) return { ok: false, code: 'inventoryFull' };
+    const backfillInventory = chosen.inventory;
     const beforeInventory = inventorySnapshot(backfillInventory);
     const beforeEquipment = equipmentSnapshot(equipment);
     const beforeActor = actorSnapshot(actor);
@@ -721,6 +732,7 @@ export class ItemLifecycleService {
         if (!added.ok) return { ...added, code: added.code || 'inventoryFull' };
         const changeText = SceneEquipmentFlow.statChangeText(oldStats, target.getComponent?.('stats'));
         const messages = [`卸下了 ${removed.name || removed.id}`];
+        if (chosen.overflow === true) messages.push(`${target.name || '将领'}随身包已满，已转回主角背包`);
         if (changeText) messages.push(changeText);
         const info = { slot, item: null, oldItem: removed, action: 'unequip' };
         return {

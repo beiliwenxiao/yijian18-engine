@@ -361,6 +361,88 @@ export class S02ArmyRescueCoordinator {
     // M2 营建：建造模式世界输入（选址确认/栅栏调整）+ 首帧实体对账
     this.campFoundation.update(deltaTime);
     this._reconcileCampWalls();
+    this._recoverFallenGenerals();
+  }
+
+  /**
+   * 将领阵亡随身物品回收（M3-3 D7，2026-12-07 用户裁定：自动回主角背包并提示，
+   * 不丢失）：每帧扫描将领层来源实体（张角/孩童/来投武将/主角），倒地/阵亡转变时
+   * 把随身背包与装备整体转入主角背包（主角背包=队伍总背包中转站）；主角背包放不下
+   * 的物品暂留将领身上（实体不销毁时可重试，标记后不重复提示）。
+   * 离队出口当前不存在（将领无离队机制），后续若加从同入口扩展。
+   */
+  _recoverFallenGenerals() {
+    const scene = this.scene;
+    if (scene.currentSceneId !== 'S02') return;
+    const protagonist = this._possession?.protagonist || scene.context?.player?.entity || null;
+    const zhangjiao = this._possession?.zhangjiao || this._zhangjiaoEntity || null;
+    // 主角不回收（死亡走专属 soul/复活链，装备背包留在原地复活即回）；只回收将领层实体
+    const candidates = [zhangjiao];
+    const child = (scene.entityStore?.all || []).find(item =>
+      item?.placementId === S02_BEGGAR_PLACEMENT_ID && item.getComponent?.('squadMember'));
+    if (child) candidates.push(child);
+    for (const hero of S02_HERO_RECRUITS) {
+      const entity = (scene.entityStore?.all || []).find(item =>
+        item?.placementId === `${S02_HERO_PLACEMENT_PREFIX}${hero.id}` && item.getComponent?.('squadMember'));
+      if (entity) candidates.push(entity);
+    }
+    for (const entity of candidates) {
+      if (!entity || entity === protagonist
+        || (entity.isDying !== true && entity.isDead !== true)) continue;
+      if (entity._generalFallRecoveryDone === true) continue;
+      entity._generalFallRecoveryDone = true;
+      const inventory = entity.getComponent?.('inventory');
+      const equipment = entity.getComponent?.('equipment');
+      if (!inventory && !equipment) continue;
+      const ownerName = entity.name || '将领';
+      // 待回收条目按「随身包 → 已装备」排列，并记下来源（随身包格位 / 装备槽）：
+      // 主角背包放不下时只转已收下的数量，其余留在将领身上（不丢失）
+      const sources = [
+        ...(inventory?.getAllItems?.() || [])
+          .filter(({ slot }) => slot?.item)
+          .map(({ slot, index }) => ({ kind: 'inventory', index, item: slot.item, quantity: slot.quantity })),
+        ...(equipment ? Object.entries(equipment.slots || {})
+          .filter(([, item]) => item)
+          .map(([slot, item]) => ({ kind: 'equipment', slot, item, quantity: item.quantity || 1 })) : [])
+      ];
+      if (sources.length === 0) continue;
+      // 回收目标 = 背包界面的主背包（主角背包 = 队伍总背包）；未取得时退回当前操控实体
+      const mainEntity = scene.context?.player?.entity || protagonist;
+      const targetInventory = mainEntity?.getComponent?.('inventory')
+        || protagonist?.getComponent?.('inventory')
+        || null;
+      if (!targetInventory) continue;
+      const result = scene.inventoryTransactions?.commit?.({
+        type: 'batchAdd',
+        inventory: targetInventory,
+        entries: sources.map(({ item, quantity }) => ({ item, quantity })),
+        allowPartial: true,
+        operationId: `story:s02:general-fall-recovery:${entity.id}:${(this._fallRecoverySeq = (this._fallRecoverySeq || 0) + 1)}`
+      });
+      if (result?.ok !== true) continue;
+      // 入库结果按输入顺序返回、并跳过未收下的条目：按物品引用依次对回来源
+      const committed = Array.isArray(result.entries) ? result.entries : [];
+      let cursor = 0;
+      let unplaced = 0;
+      for (const source of sources) {
+        const entry = committed[cursor];
+        const accepted = entry?.item === source.item ? entry.accepted : 0;
+        if (entry?.item === source.item) cursor += 1;
+        if (accepted >= source.quantity) {
+          if (source.kind === 'inventory') inventory.removeFromSlot(source.index, source.quantity);
+          else equipment.unequip(source.slot);
+          continue;
+        }
+        unplaced += 1;
+        if (accepted > 0 && source.kind === 'inventory') inventory.removeFromSlot(source.index, accepted);
+      }
+      scene._showScreenTip?.(
+        unplaced > 0
+          ? `${ownerName}倒下了——随身物品已尽量转回背包，放不下的留在其身上。`
+          : `${ownerName}倒下了——随身物品已转回背包。`,
+        { title: '随身物品回收' }
+      );
+    }
   }
 
   /**
