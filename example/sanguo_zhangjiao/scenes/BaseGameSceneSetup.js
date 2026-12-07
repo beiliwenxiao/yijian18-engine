@@ -230,6 +230,11 @@ export class BaseGameSceneSetup extends Scene {
     this.entityLifecycleSystem = new EntityLifecycleSystem();
     
     this.uiClickHandler = new UIClickHandler();
+    // 「关闭游戏界面」（系统菜单勾选，2026-12-07）：场景创建即从持久化偏好恢复
+    // （换场景/读档后勾选状态不丢；画布渲染与 UI 点击门控同读这一开关）
+    if (typeof localStorage !== 'undefined') {
+      this.setUiChromeHidden(localStorage.getItem('yijian.uiChromeHidden') === '1');
+    }
     
     // UI 系统（面板生命周期管理）
     this.uiSystem = new UISystem();
@@ -390,6 +395,17 @@ export class BaseGameSceneSetup extends Scene {
   openSystemMenu() {
     if (this._systemMenuCallback) return this._systemMenuCallback(this);
     return globalThis.__openSystemMenu?.(this);
+  }
+
+  /**
+   * 「关闭游戏界面」开关（系统菜单勾选 / 场景启动恢复，2026-12-07）：
+   * 隐藏默认显示的所有画布 UI（渲染管线按层名门控 + 触屏 DOM 按钮按 body 类隐藏），
+   * 游戏功能（移动/战斗/快捷键/剧情）不受影响；Esc 重新打开系统菜单取消勾选。
+   * @param {boolean} hidden - true=隐藏界面（截图模式）
+   */
+  setUiChromeHidden(hidden) {
+    this.uiChromeHidden = hidden === true;
+    if (this.uiClickHandler) this.uiClickHandler.uiChromeHidden = this.uiChromeHidden;
   }
 
   /**

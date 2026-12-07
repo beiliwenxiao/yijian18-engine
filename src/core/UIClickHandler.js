@@ -48,6 +48,13 @@ class UIClickHandler {
     this.needsSort = false;
 
     /**
+     * 「关闭游戏界面」门控（系统菜单勾选，2026-12-07）：true 时跳过全部 UI 点击/
+     * 悬停命中，让输入直达世界层（截图模式下游戏功能不受影响）。
+     * @type {boolean}
+     */
+    this.uiChromeHidden = false;
+
+    /**
      * 面板拖拽进行中状态（{element, offsetX, offsetY}）；null=空闲。
      * 由 handleTitleBarPress 启动、handlePanelDragMove 推进、handlePanelDragRelease 结束。
      * @type {{element: UIElement, offsetX: number, offsetY: number}|null}
@@ -64,6 +71,7 @@ class UIClickHandler {
    * @returns {boolean} 是否启动了拖拽
    */
   handleTitleBarPress(x, y) {
+    if (this.uiChromeHidden === true) return false;
     if (this.needsSort) this.sortElements();
     for (const element of this.sortedElements) {
       if (!element.visible || element.draggable !== true) continue;
@@ -202,6 +210,8 @@ class UIClickHandler {
    * @returns {boolean} 是否有 UI 元素处理了该点击
    */
   handleClick(x, y, button = 'left') {
+    // 「关闭游戏界面」生效时：全部 UI 隐藏，点击不命中任何面板（穿透到世界层）
+    if (this.uiChromeHidden === true) return false;
     // 如果需要，重新排序
     if (this.needsSort) {
       this.sortElements();
@@ -265,6 +275,8 @@ class UIClickHandler {
    * @returns {boolean} 是否有 UI 元素在该位置
    */
   isUIAtPosition(x, y) {
+    // 「关闭游戏界面」生效时：无 UI 占位（世界交互直通）
+    if (this.uiChromeHidden === true) return false;
     // 如果需要，重新排序
     if (this.needsSort) {
       this.sortElements();

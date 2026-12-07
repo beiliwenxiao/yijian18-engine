@@ -773,7 +773,8 @@ export class BackpackPanel extends UIElement {
 
     const designWidth = panelDef.width || this.width;
     const designHeight = panelDef.height || this.height;
-    const scale = Math.min(this.width / designWidth, this.height / designHeight) || 1;
+    // 内容等比映射只缩不放（2026-12-07 用户裁定）：外框大于面板设计尺寸时保持原始大小
+    const scale = Math.min(1, this.width / designWidth, this.height / designHeight) || 1;
     const frameWidth = Math.round(designWidth * scale);
     const frameHeight = Math.round(designHeight * scale);
     this._contentScale = scale;

@@ -15,6 +15,97 @@ import { PlatformProfile } from '../core/PlatformProfile.js';
 const TEXT_LAYOUT_FIELDS = ['fontSize', 'textOffsetX', 'textOffsetY'];
 
 /**
+ * 贴边自动推断阈值（设计画布像素）：组件某边的设计间距 ≤ 此值且不大于对侧间距时，
+ * 该边吸附到画面边缘（保留设计间距 × scale）。只对遗留默认锚点（topleft/缺失）生效。
+ */
+export const UI_EDGE_SNAP_DESIGN_PX = 80;
+
+/**
+ * 解析单轴锚点取值（2026-12-07 用户裁定「四边 UI 自动贴边 + 只缩不放」）。
+ * @param {'x'|'y'} axis - x=水平（left/right），y=垂直（top/bottom）
+ * @param {string|undefined} anchor - 组件 anchor 字段（topleft 为遗留默认值=未指定）
+ * @returns {'low'|'high'|'center'|'auto'} low=起点边吸附 / high=终点边吸附 / center=居中带 / auto=按间距推断
+ */
+function resolveAnchorSide(axis, anchor) {
+  if (typeof anchor !== 'string') return 'auto';
+  const normalized = anchor.toLowerCase();
+  if (normalized === 'topleft') return 'auto'; // 遗留默认值，视为未指定
+  if (axis === 'x') {
+    if (normalized.endsWith('left')) return 'low';
+    if (normalized.endsWith('right')) return 'high';
+  } else {
+    if (normalized.startsWith('top')) return 'low';
+    if (normalized.startsWith('bottom')) return 'high';
+  }
+  return 'center';
+}
+
+/** 单边吸附：起点边（left/top）保留设计间距；终点边（right/bottom）保留设计间距并从容器端回推。 */
+function snapEdgeToContainer(lowSide, gapLow, gapHigh, startCoord, size, containerSize, scale) {
+  if (lowSide === 'low') return gapLow * scale;
+  if (lowSide === 'high') return containerSize - size - gapHigh * scale;
+  // 自动推断：设计态即贴边（间距小且不大于对侧）→ 吸附；否则保持居中层坐标
+  if (gapLow <= UI_EDGE_SNAP_DESIGN_PX && gapLow <= gapHigh) return gapLow * scale;
+  if (gapHigh <= UI_EDGE_SNAP_DESIGN_PX && gapHigh < gapLow) {
+    return containerSize - size - gapHigh * scale;
+  }
+  return startCoord;
+}
+
+/**
+ * UI 矩形统一计算（只缩不放 + 四边贴边，UILayoutLoader/触屏 DOM 按钮/登录页共用）：
+ *  - scale = min(1, 容器/设计画布)：页面小于画布整体等比缩小，大于画布保持设计尺寸；
+ *  - 基准位 = 居中层（offset + 设计坐标 × scale）；
+ *  - 锚点解析：显式锚点（topright/bottomleft/center 等 8 值）按边保留设计间距（×scale）
+ *    或居中带；遗留 topleft/缺失按设计间距 ≤ UI_EDGE_SNAP_DESIGN_PX 自动推断贴边，
+ *    其余轴保持居中带——四边 UI 贴到画面边缘，中部 UI（弹窗/对话）居中不漂移。
+ * @param {Object} component - { xPct, yPct, wPct, hPct, anchor? }
+ * @param {{width?:number,height?:number}|null} canvas - 布局画布设计尺寸（缺省回退容器尺寸）
+ * @param {number} containerW - 容器宽（逻辑像素）
+ * @param {number} containerH - 容器高（逻辑像素）
+ * @returns {{x:number,y:number,width:number,height:number,scale:number}}
+ */
+export function computeUiLayoutRect(component, canvas, containerW, containerH) {
+  const designWidth = Number(canvas?.width) || containerW;
+  const designHeight = Number(canvas?.height) || containerH;
+  const xPct = Number(component?.xPct) || 0;
+  const yPct = Number(component?.yPct) || 0;
+  const wPct = Number(component?.wPct) || 0;
+  const hPct = Number(component?.hPct) || 0;
+  const scale = Math.min(1, containerW / designWidth, containerH / designHeight) || 1;
+  const width = wPct * designWidth * scale;
+  const height = hPct * designHeight * scale;
+  const offsetX = (containerW - designWidth * scale) / 2;
+  const offsetY = (containerH - designHeight * scale) / 2;
+  const anchor = typeof component?.anchor === 'string' ? component.anchor : '';
+  const x = snapEdgeToContainer(
+    resolveAnchorSide('x', anchor),
+    xPct * designWidth,
+    (1 - xPct - wPct) * designWidth,
+    offsetX + xPct * designWidth * scale,
+    width,
+    containerW,
+    scale
+  );
+  const y = snapEdgeToContainer(
+    resolveAnchorSide('y', anchor),
+    yPct * designHeight,
+    (1 - yPct - hPct) * designHeight,
+    offsetY + yPct * designHeight * scale,
+    height,
+    containerH,
+    scale
+  );
+  return {
+    x: Math.round(x),
+    y: Math.round(y),
+    width: Math.round(width),
+    height: Math.round(height),
+    scale
+  };
+}
+
+/**
  * UILayoutLoader - UI 布局加载器（框架级）
  *
  * 加载 UI 编辑器保存的布局 JSON（UILayout.desktop.json / UILayout.mobile.json），
@@ -111,46 +202,13 @@ export class UILayoutLoader {
   getRect(id, containerW, containerH) {
     const p = this.getPct(id);
     if (!p) return null;
-    const ui = this.getUiScale(containerW, containerH);
-    // 整层 UI 按布局画布等比缩放并居中：窗口比例变化时只整体缩小，不出现单边挤压
-    const result = ui
-      ? {
-        x: Math.round(ui.offsetX + p.xPct * ui.designWidth * ui.scale),
-        y: Math.round(ui.offsetY + p.yPct * ui.designHeight * ui.scale),
-        width: Math.round(p.wPct * ui.designWidth * ui.scale),
-        height: Math.round(p.hPct * ui.designHeight * ui.scale)
-      }
-      : {
-        x: Math.round(p.xPct * containerW),
-        y: Math.round(p.yPct * containerH),
-        width: Math.round(p.wPct * containerW),
-        height: Math.round(p.hPct * containerH)
-      };
+    const component = this._map[id] || {};
+    // 整层 UI 统一矩形计算（只缩不放 + 四边贴边吸附），与触屏 DOM 按钮/登录页共用同一语义
+    const result = computeUiLayoutRect(p, this.layout?.canvas || null, containerW, containerH);
     for (const field of TEXT_LAYOUT_FIELDS) {
       if (Number.isFinite(p[field])) result[field] = p[field];
     }
     return result;
-  }
-
-  /**
-   * UI 统一缩放参数（整层 UI 按布局画布等比缩放并居中）。
-   * 无画布定义时返回 null，调用方回退到按百分比逐轴映射。
-   * @param {number} containerW
-   * @param {number} containerH
-   * @returns {{scale:number, designWidth:number, designHeight:number, offsetX:number, offsetY:number}|null}
-   */
-  getUiScale(containerW, containerH) {
-    const designWidth = Number(this.layout?.canvas?.width);
-    const designHeight = Number(this.layout?.canvas?.height);
-    if (!(designWidth > 0) || !(designHeight > 0) || !(containerW > 0) || !(containerH > 0)) return null;
-    const scale = Math.min(containerW / designWidth, containerH / designHeight);
-    return {
-      scale,
-      designWidth,
-      designHeight,
-      offsetX: (containerW - designWidth * scale) / 2,
-      offsetY: (containerH - designHeight * scale) / 2
-    };
   }
 
   /**

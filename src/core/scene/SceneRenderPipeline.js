@@ -42,6 +42,43 @@ const COMBAT_EXIT_SECONDS_SHOWN = 2;
 const CLIMB_SORT_BOOST = 96;
 
 /**
+ * 「关闭游戏界面」（系统菜单勾选，2026-12-07）隐藏的屏幕层集合：
+ * 默认显示的功能按键/功能框（HUD、按钮组、小地图、徽章、任务追踪、指令环等）。
+ * 保留层：大气/光晕/技能与战斗特效/飘字/对话（renderDialogue）/战斗反馈/转场——
+ * 世界表现与剧情演出不受影响，游戏功能正常。
+ */
+const UI_CHROME_HIDDEN_SCREEN_LAYERS = new Set([
+  'renderTutorial',
+  'renderTaskGraph',
+  'renderGatheringProgress',
+  'renderBottomControlBar',
+  'renderAttackButton',
+  'renderBlockButton',
+  'renderArmyButton',
+  'renderLegionButton',
+  'renderJumpButton',
+  'renderFlightButton',
+  'renderThrowButton',
+  'renderBagButton',
+  'renderSettingsButton',
+  'renderDodgeButton',
+  'renderSitButton',
+  'renderLieButton',
+  'renderPlayerHud',
+  'renderMinimap',
+  'renderCityStateSummary',
+  'renderWarSupply',
+  'renderTimeWeatherBadge',
+  'renderStatusBadges',
+  'renderCombatState',
+  'renderMinimapExpanded',
+  'renderArmyCommandFlow',
+  'renderCampBuildOverlay',
+  'renderCombatUi',
+  'renderPerformanceMonitor'
+]);
+
+/**
  * SceneRenderPipeline - Canvas 2D 场景渲染编排（框架级）
  *
  * 场景持有内容与 UI 实例，本类固定世界、屏幕 UI 与最高层弹窗的绘制顺序。
@@ -302,19 +339,25 @@ export class SceneRenderPipeline {
       }
     }
     const screenUiStartedAt = frameProfile ? performance.now() : 0;
+    // 「关闭游戏界面」门控（系统菜单勾选）：默认显示的 HUD/按钮/面板层全部跳过
+    const chromeHidden = scene.uiChromeHidden === true;
     for (let index = 1; index < this.screenLayers.length; index++) {
+      const name = this.screenLayerNames[index] || `renderScreenLayer${index}`;
+      if (chromeHidden && UI_CHROME_HIDDEN_SCREEN_LAYERS.has(name)) continue;
       const layerStartedAt = frameProfile ? performance.now() : 0;
       this.screenLayers[index](scene, ctx);
       if (frameProfile) {
-        const name = this.screenLayerNames[index] || `renderScreenLayer${index}`;
         frameProfile[name] = performance.now() - layerStartedAt;
       }
     }
     if (frameProfile) frameProfile.renderScreenUi = performance.now() - screenUiStartedAt;
 
     // 模态层固定高于常规 HUD，防止背包与获得物品弹窗被覆盖。
+    // 「关闭游戏界面」时模态面板一并隐藏（用户主动打开的面板也归入「界面」），
+    // 仅保留剧情交互选项（interactionChoice）——隐藏它会卡住剧情流程。
     const modalStartedAt = frameProfile ? performance.now() : 0;
     this.modalLayers.forEach((layer, index) => {
+      if (chromeHidden && (layer.modalName || '') !== 'interactionChoice') return;
       const layerStartedAt = frameProfile ? performance.now() : 0;
       layer(scene, ctx);
       if (frameProfile) {

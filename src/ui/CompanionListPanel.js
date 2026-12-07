@@ -165,7 +165,8 @@ export class CompanionListPanel extends UIElement {
     if (!(designWidth > 0) || !(designHeight > 0)) {
       return { scale: 1, offsetX: 0, offsetY: 0, width: this.width, height: this.height };
     }
-    const scale = Math.min(this.width / designWidth, this.height / designHeight) || 1;
+    // 等比映射只缩不放（2026-12-07 用户裁定）：外框大于面板设计尺寸时保持原始大小
+    const scale = Math.min(1, this.width / designWidth, this.height / designHeight) || 1;
     const width = Math.round(designWidth * scale);
     const height = Math.round(designHeight * scale);
     return {

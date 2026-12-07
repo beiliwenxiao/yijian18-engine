@@ -574,6 +574,12 @@
         #login-screen.text-hidden #login-title,
         #login-screen.text-hidden #login-subtitle,
         #login-screen.text-hidden #login-description { display: none; }
+        /* 左列构图（LoginLayout 应用后，2026-12-07 用户裁定「开始选单左移让出主画面」）：
+           标题/副标题/描述左对齐成列；footer 脱离面板固定屏幕底部居中（布局应用与否都成立）。 */
+        #login-screen.login-layout-applied #login-title,
+        #login-screen.login-layout-applied #login-subtitle,
+        #login-screen.login-layout-applied #login-description { text-align: left; }
+        #login-screen:not(.in-game) #login-footer { position: fixed; bottom: 14px; }
         #login-panel {
             width: min(460px, 88vw);
             padding: 34px 42px;
@@ -807,6 +813,10 @@
         .audio-setting-label { color: #e7c778; font-size: 14px; text-align: left; }
         .audio-setting-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: #d9b56b; cursor: pointer; }
         .audio-setting-row input[type="range"] { width: 100%; accent-color: #d9b56b; cursor: pointer; }
+        /* 关闭游戏界面行：仅标签 + 勾选（无音量滑杆），标签列放宽容纳六字 */
+        .ui-chrome-setting-row { grid-template-columns: auto 40px; }
+        /* 截图模式：隐藏触屏 DOM 按钮（摇杆/动作键/快捷栏）；画布 UI 由场景 flag 门控 */
+        body.ui-chrome-hidden #touch-controls { display: none !important; }
         .audio-volume-value { color: #c5bca9; font-size: 12px; text-align: right; }
         #login-close { display: none; position: absolute; right: 12px; top: 8px; border: 0; background: none; color: #ddd; font-size: 26px; cursor: pointer; }
         #login-screen.in-game #login-close { display: block; }
@@ -902,6 +912,10 @@
                                 <input type="checkbox" id="audio-sfx-enabled" aria-label="音效开关" title="音效 开/关">
                                 <input type="range" id="audio-sfx-volume" min="0" max="100" step="5" value="70" aria-label="音效音量">
                                 <span class="audio-volume-value" id="audio-sfx-volume-value">70%</span>
+                            </div>
+                            <div class="audio-setting-row ui-chrome-setting-row">
+                                <span class="audio-setting-label">关闭游戏界面</span>
+                                <input type="checkbox" id="ui-chrome-hidden" aria-label="关闭游戏界面开关" title="隐藏所有默认功能按键与面板（游戏功能不受影响），方便截图。Esc 可重新打开本菜单取消勾选">
                             </div>
                         </div>
                         <p id="login-message" role="status"></p>
@@ -1188,6 +1202,27 @@
                 const value = Number(sfxVolume.value) / 100;
                 audioManager.setSoundVolume(value);
                 sfxValue.textContent = percent(value);
+            });
+        }
+
+        /**
+         * 「关闭游戏界面」（截图模式，2026-12-07）：勾选后隐藏默认显示的所有
+         * 画布 UI（场景 flag → 渲染管线按层门控）与触屏 DOM 按钮（body 类），
+         * 游戏功能不受影响；偏好随 localStorage 持久化，场景创建时自动恢复。
+         */
+        const uiChromeHiddenCheckbox = document.getElementById('ui-chrome-hidden');
+        function applyGameUiChromeHidden(hidden) {
+            document.body.classList.toggle('ui-chrome-hidden', hidden === true);
+            const sceneInstance = window.__shell?.sceneManager?.getCurrentScene?.();
+            if (typeof sceneInstance?.setUiChromeHidden === 'function') sceneInstance.setUiChromeHidden(hidden === true);
+            else if (sceneInstance) sceneInstance.uiChromeHidden = hidden === true;
+        }
+        if (uiChromeHiddenCheckbox) {
+            uiChromeHiddenCheckbox.checked = localStorage.getItem('yijian.uiChromeHidden') === '1';
+            applyGameUiChromeHidden(uiChromeHiddenCheckbox.checked);
+            uiChromeHiddenCheckbox.addEventListener('change', () => {
+                localStorage.setItem('yijian.uiChromeHidden', uiChromeHiddenCheckbox.checked ? '1' : '0');
+                applyGameUiChromeHidden(uiChromeHiddenCheckbox.checked);
             });
         }
 

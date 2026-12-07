@@ -15,6 +15,7 @@ import { PlatformProfile } from '../../core/PlatformProfile.js';
 import { GamepadManager } from '../../core/input/GamepadManager.js';
 import { PadButton, SETTINGS_ACTION } from '../../core/input/Xbox360Profile.js';
 import { AssetManager } from '../../core/AssetManager.js';
+import { computeUiLayoutRect } from '../../ui/UILayoutLoader.js';
 
 export function createLoginMenuCore(shell) {
 const loginScreen = document.getElementById('login-screen');
@@ -197,11 +198,20 @@ function clearLoginLayout() {
     // 用户裁定：游戏内系统菜单不要登录页背景（标题图/遮罩残留），只留弹窗
     loginScreen.style.removeProperty('background-color');
     loginScreen.style.removeProperty('background-image');
+    // 左列排版标记随布局一并撤销（系统菜单回 CSS 居中小面板）
+    loginScreen.classList.remove('login-layout-applied');
     for (const id of LOGIN_LAYOUT_IDS) {
         const element = document.getElementById(id);
         if (!element) continue;
         for (const property of ['position', 'left', 'top', 'width', 'height', 'margin', 'display', 'justify-items']) {
             element.style.removeProperty(property);
+        }
+    }
+    // 登录提示由 applyLoginLayout 定位过：同样还原为流内静态（系统菜单居中排版）
+    const messageElement = document.getElementById('login-message');
+    if (messageElement) {
+        for (const property of ['position', 'left', 'top', 'width', 'text-align']) {
+            messageElement.style.removeProperty(property);
         }
     }
     loginPanel.querySelectorAll('.login-action').forEach(button => {
@@ -218,16 +228,14 @@ function getLoginLayoutRect(component, layout, width, height) {
     const yPct = Number.isFinite(component.yPct) ? component.yPct : (Number(component.y) || 0) / canvasHeight;
     const wPct = Number.isFinite(component.wPct) ? component.wPct : (Number(component.width) || 0) / canvasWidth;
     const hPct = Number.isFinite(component.hPct) ? component.hPct : (Number(component.height) || 0) / canvasHeight;
-    // 与游戏内 UI 同一套统一缩放：按布局画布等比缩放并居中，窗口比例变化时只整体缩小
-    const scale = Math.min(width / canvasWidth, height / canvasHeight);
-    const offsetX = (width - canvasWidth * scale) / 2;
-    const offsetY = (height - canvasHeight * scale) / 2;
-    return {
-        x: Math.round(offsetX + xPct * canvasWidth * scale),
-        y: Math.round(offsetY + yPct * canvasHeight * scale),
-        width: Math.round(wPct * canvasWidth * scale),
-        height: Math.round(hPct * canvasHeight * scale)
-    };
+    // 与游戏内 UI 同一套统一矩形计算（UILayoutLoader 共享）：只缩不放 + 四边贴边吸附
+    const rect = computeUiLayoutRect(
+      { xPct, yPct, wPct, hPct, anchor: component.anchor },
+      layout.canvas || null,
+      width,
+      height
+    );
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }
 
 /** 应用 UI 编辑器保存的对应平台登录页布局；独立存档弹窗不参与登录页布局。 */
@@ -276,6 +284,20 @@ async function applyLoginLayout() {
             });
         }
     }
+    // 登录提示（#login-message）跟随主操作区：绝对定位到 actions 下缘左对齐
+    // （左列构图下静态流会塌到面板顶部与按钮重叠）；文本仍由 setLoginMessage 写入。
+    const actionsComponent = componentMap.get('login-actions');
+    const messageElement = document.getElementById('login-message');
+    if (actionsComponent && messageElement) {
+        const actionsRect = getLoginLayoutRect(actionsComponent, loginLayout, width, height);
+        messageElement.style.position = 'absolute';
+        messageElement.style.left = `${actionsRect.x - panelRect.x}px`;
+        messageElement.style.top = `${Math.round(actionsRect.y - panelRect.y + actionsRect.height + 12)}px`;
+        messageElement.style.width = `${Math.round(panelRect.width - (actionsRect.x - panelRect.x) - 20)}px`;
+        messageElement.style.textAlign = 'left';
+    }
+    // 标记布局已应用（CSS 据此启用左列排版：标题/描述左对齐、footer 固定屏幕底部）
+    loginScreen.classList.add('login-layout-applied');
     return true;
 }
 

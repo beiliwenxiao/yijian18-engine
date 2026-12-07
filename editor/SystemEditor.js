@@ -186,6 +186,11 @@ export class SystemEditor {
           <fieldset style="border:1px solid #333;padding:12px;border-radius:6px;margin-bottom:12px;">
             <legend style="color:#8cf;">背景与样式</legend>
             <div class="sys-row"><label>背景图URL:</label><input type="text" id="sys-lg-image" value="${this._esc(lg.backgroundImage)}" placeholder="如 assets/images/login-bg.jpg"></div>
+            <div class="sys-row" id="sys-lg-bg-thumb-row" style="display:none;">
+              <label>背景缩略图:</label>
+              <img id="sys-lg-bg-thumb" title="点击查看大图" alt="背景缩略图" style="max-width:160px;max-height:80px;border:1px solid #333;border-radius:4px;cursor:zoom-in;background:#0a1020;display:block;">
+              <span id="sys-lg-bg-thumb-size" style="color:#888;font-size:11px;"></span>
+            </div>
             <div class="sys-row"><label>背景色:</label><input type="color" id="sys-lg-bg" value="${lg.backgroundColor || '#111111'}"></div>
             <div class="sys-row"><label>面板颜色:</label><input type="text" id="sys-lg-panel" value="${this._esc(lg.panelColor)}" placeholder="支持 rgba(...) "></div>
             <div class="sys-row"><label>标题色:</label><input type="color" id="sys-lg-titlecolor" value="${lg.titleColor || '#e7c778'}"></div>
@@ -352,6 +357,13 @@ export class SystemEditor {
     const iconInput = this.container.querySelector('#sys-ld-icon');
     if (iconInput) {
       iconInput.addEventListener('input', (e) => this._updateIconPreview(e.target.value));
+    }
+    // 登录背景 URL 实时缩略图（点击看大图）
+    const bgImageInput = this.container.querySelector('#sys-lg-image');
+    if (bgImageInput) {
+      bgImageInput.addEventListener('input', (e) => this._updateLoginBgThumb(e.target.value));
+      // 初始渲染即按已保存的 URL 显示缩略图
+      this._updateLoginBgThumb(bgImageInput.value);
     }
     const iconWidthInput = this.container.querySelector('#sys-ld-icon-w');
     const iconHeightInput = this.container.querySelector('#sys-ld-icon-h');
@@ -528,6 +540,63 @@ export class SystemEditor {
     if (!img) return;
     img.style.width = width > 0 ? `${width}px` : '';
     img.style.height = height > 0 ? `${height}px` : '';
+  }
+
+  /**
+   * 登录界面背景缩略图（「背景与样式」背景 URL 行下方）：URL 变化实时刷新，
+   * 无 URL/解析为空时整行隐藏；点击缩略图弹出大图灯箱（复用 _resolveIconUrl 路径规则）。
+   * @param {string} url - 背景 URL（原始输入值）
+   */
+  _updateLoginBgThumb(url) {
+    const row = this.container.querySelector('#sys-lg-bg-thumb-row');
+    const img = this.container.querySelector('#sys-lg-bg-thumb');
+    const sizeLabel = this.container.querySelector('#sys-lg-bg-thumb-size');
+    if (!row || !img) return;
+    const resolved = this._resolveIconUrl(url);
+    if (!resolved) {
+      row.style.display = 'none';
+      return;
+    }
+    row.style.display = 'flex';
+    img.onload = () => {
+      sizeLabel.textContent = `原始尺寸 ${img.naturalWidth} × ${img.naturalHeight}`;
+    };
+    img.onerror = () => {
+      sizeLabel.textContent = '加载失败（检查路径是否为项目内 assets/ 相对路径或完整 URL）';
+    };
+    img.src = resolved;
+    img.onclick = () => this._openImageLightbox(resolved, String(url || '').trim());
+  }
+
+  /**
+   * 大图灯箱：全屏半透明遮罩居中显示原图（适配视口 92%），点击任意处/ESC 关闭。
+   * @param {string} url - 已解析的图片 URL
+   * @param {string} [caption] - 底部说明文字（显示原始路径）
+   */
+  _openImageLightbox(url, caption = '') {
+    if (!url || typeof document === 'undefined') return;
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.84);display:flex;align-items:center;justify-content:center;cursor:zoom-out;';
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'max-width:92vw;max-height:92vh;display:flex;flex-direction:column;align-items:center;gap:8px;';
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = '背景大图';
+    img.style.cssText = 'max-width:92vw;max-height:86vh;object-fit:contain;border:1px solid #444;border-radius:6px;background:#0a1020;';
+    const label = document.createElement('div');
+    label.style.cssText = 'color:#bbb;font-size:12px;font-family:sans-serif;text-align:center;max-width:92vw;word-break:break-all;';
+    label.textContent = caption ? `${caption}（点击任意处关闭）` : '点击任意处关闭';
+    wrap.append(img, label);
+    overlay.appendChild(wrap);
+    overlay.addEventListener('click', () => overlay.remove());
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        overlay.remove();
+        document.removeEventListener('keydown', onKeyDown);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.body.appendChild(overlay);
   }
 
   _esc(str) {

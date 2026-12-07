@@ -14,6 +14,7 @@
 import { setupVirtualJoystick } from './VirtualJoystickCore.js';
 import { sceneHasPlayerStronghold } from '../../core/scene/PlayerStronghold.js';
 import { createSkillAimTouchCore, AIM_SKILLS, ATTACK_AIM_INDEX, THROW_AIM_INDEX, FLIGHT_AIM_INDEX } from './SkillAimTouchCore.js';
+import { computeUiLayoutRect } from '../../ui/UILayoutLoader.js';
 
 export function createTouchControlsCore(shell) {
 // ============ 屏幕触控按钮接线 ============
@@ -309,16 +310,12 @@ async function applyUILayoutToDom() {
         // 获取容器实际尺寸，计算像素值（确保按钮尺寸与UI编辑器一致）
         const containerW = touchControls.clientWidth || window.innerWidth;
         const containerH = touchControls.clientHeight || window.innerHeight;
-        // 与 Canvas UI 同一套统一缩放：按布局画布等比缩放并居中，窗口比例变化时只整体缩小
-        const designW = Number(layout.canvas?.width) || containerW;
-        const designH = Number(layout.canvas?.height) || containerH;
-        const uiScale = Math.min(containerW / designW, containerH / designH);
-        const offsetX = (containerW - designW * uiScale) / 2;
-        const offsetY = (containerH - designH * uiScale) / 2;
-        const px = Math.round(offsetX + comp.xPct * designW * uiScale);
-        const py = Math.round(offsetY + comp.yPct * designH * uiScale);
-        const pw = Math.round(comp.wPct * designW * uiScale);
-        const ph = Math.round(comp.hPct * designH * uiScale);
+        // 与 Canvas UI 同一套统一矩形计算（UILayoutLoader 共享）：只缩不放 + 四边贴边吸附
+        const rect = computeUiLayoutRect(comp, layout.canvas || null, containerW, containerH);
+        const px = rect.x;
+        const py = rect.y;
+        const pw = rect.width;
+        const ph = rect.height;
         // 对于圆形按钮，取宽高中较小值保持正方形
         const isCircle = (comp.kind === 'button');
         const size = isCircle ? Math.min(pw, ph) : 0;
