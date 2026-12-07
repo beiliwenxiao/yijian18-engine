@@ -34,8 +34,9 @@ function finitePosition(value) {
  * - ally：同阵营非军团（legacy 'ally'，或 factionId 与玩家方一致的同阵营部队）——同盟军队；
  * - neutral：剧情友方/被动生物（friendly/neutral）——中立方；
  * - hostile：其余（han_government/'enemy' 等）——敌对方。
+ * （导出供战场信息弹窗等消费方共用同一阵营口径，2026-12-07）
  */
-function resolveMarkerRelation(entity, playerEntity, legionId) {
+export function resolveMarkerRelation(entity, playerEntity, legionId) {
   const member = entity?.getComponent?.('squadMember');
   if (legionId && member?.armyId === legionId) return 'self';
   const faction = entity?.faction;
@@ -49,7 +50,7 @@ function resolveMarkerRelation(entity, playerEntity, legionId) {
 }
 
 /** 将领（大号白描边标记）：库定义 isBoss（EntityFactory 透传）或 placement boss 标签。 */
-function isGeneralEntity(entity) {
+export function isGeneralEntity(entity) {
   return entity?.isBoss === true || (Array.isArray(entity?.tags) && entity.tags.includes('boss'));
 }
 

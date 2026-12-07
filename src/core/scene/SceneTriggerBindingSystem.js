@@ -36,7 +36,9 @@ export class SceneTriggerBindingSystem {
     logger = null,
     onPromptChange = null,
     canInteract = null,
-    isCombatActive = null
+    isCombatActive = null,
+    onTravelDiscover = null,
+    onTravelMenuOpen = null
   } = {}) {
     this.triggerSystem = triggerSystem;
     this.getPlayer = typeof getPlayer === 'function' ? getPlayer : () => null;
@@ -53,10 +55,17 @@ export class SceneTriggerBindingSystem {
     this.canInteract = typeof canInteract === 'function' ? canInteract : null;
     // 战斗守卫：战斗中传送点不显示、不触发（含 enter/approach/interact 全部路径）
     this.isCombatActive = typeof isCombatActive === 'function' ? isCombatActive : null;
+    // 路牌驿站（2026-12-07 巫师3式传送）：
+    // - onTravelDiscover：玩家进入 travel.checkpoint 绑定范围即点亮（场景写档发现状态）；
+    // - onTravelMenuOpen：E 在路牌上且存在其他已发现路牌时回调（返回 true 消费本次交互，
+    //   否则回落原剧情链——首次随军直达等不受影响）。
+    this.onTravelDiscover = typeof onTravelDiscover === 'function' ? onTravelDiscover : null;
+    this.onTravelMenuOpen = typeof onTravelMenuOpen === 'function' ? onTravelMenuOpen : null;
     this.bindings = [];
     this.sceneObjects = [];
     this._inside = new Map();
     this._completedBindings = new Set();
+    this._travelNotified = new Set();
     this._selectors = new Map();
     this._staticSpatialContexts = new Map();
     this._spatialContexts = new Map();
@@ -150,8 +159,43 @@ export class SceneTriggerBindingSystem {
         if (this._fire(binding, eventType, spatial)) fired++;
       }
     }
+    // 路牌发现：进入 travel.checkpoint 范围即点亮（interact 型绑定不走上方 enter 循环）
+    this._updateTravelDiscovery(position, combatActive);
     this._updatePrompt(position);
     return fired;
+  }
+
+  /**
+   * 路牌发现（2026-12-07 巫师3式传送）：玩家进入 travel.checkpoint 绑定范围即上报发现
+   * （场景侧写 storyState.travel.discovered 入档）；战斗中不点亮（与传送点抑制口径一致）；
+   * 本侧 _travelNotified 防会话内重复上报，场景侧 facts 幂等。
+   */
+  _updateTravelDiscovery(position, combatActive) {
+    if (typeof this.onTravelDiscover !== 'function') return;
+    for (const binding of this.bindings) {
+      const checkpoint = String(binding?.travel?.checkpoint || '');
+      if (!checkpoint || this._travelNotified.has(checkpoint)) continue;
+      if (!this._isBindingActive(binding)) continue;
+      if (combatActive) continue;
+      const spatial = this._resolveSpatialCached(binding);
+      if (!this._contains(binding, position.x, position.y, false, spatial)) continue;
+      this._travelNotified.add(checkpoint);
+      this.onTravelDiscover(this._travelInteractionPayload(binding, spatial));
+    }
+  }
+
+  /** 路牌交互负载（发现回调 / 菜单回调共用）。 */
+  _travelInteractionPayload(binding, spatial = null) {
+    const anchor = spatial?.geometry?.anchor
+      || this._resolveSpatialCached(binding)?.geometry?.anchor
+      || { x: Number(binding?.x) || 0, y: Number(binding?.y) || 0 };
+    return Object.freeze({
+      checkpoint: String(binding.travel?.checkpoint || ''),
+      name: String(binding.travel?.checkpointName || binding.travel?.toSceneName || binding.name || ''),
+      sceneId: binding.sceneId || null,
+      toSceneId: binding.travel?.toSceneId || null,
+      anchor: Object.freeze({ x: anchor.x, y: anchor.y })
+    });
   }
 
   /** 传送点语义：带 travel 元数据的显式传送绑定（战斗中显示与触发一并抑制）。 */
@@ -262,7 +306,9 @@ export class SceneTriggerBindingSystem {
       if (isPointer && event?.device === InputDevice.TOUCH) {
         const nearby = this._collectInteractCandidates(null);
         if (nearby.length > 0) {
-          this._fire(nearby[0].binding, 'interact', nearby[0].spatial);
+          if (!this._maybeOpenTravelMenu(nearby[0].binding)) {
+            this._fire(nearby[0].binding, 'interact', nearby[0].spatial);
+          }
           return true;
         }
       }
@@ -271,8 +317,20 @@ export class SceneTriggerBindingSystem {
     // E 键只有一个意思（2026-12-05 用户裁定：不要再弹选择）：多候选时直接执行
     // 排序最优者（interactionPriority > activePrompt > distance，见
     // _collectInteractCandidates）；不再打开 onInteractChoices 选择菜单。
-    this._fire(candidates[0].binding, 'interact', candidates[0].spatial);
+    const best = candidates[0];
+    // 路牌驿站（2026-12-07 巫师3式传送）：travel.checkpoint 绑定在「存在其他已发现
+    // 路牌」时 E = 打开传送菜单（场景回调返回 true 消费）；无目的地时回落原剧情链
+    // （首次随军直达等剧情不受影响，没真实到过的地方不出现传送）。
+    if (!this._maybeOpenTravelMenu(best.binding)) {
+      this._fire(best.binding, 'interact', best.spatial);
+    }
     return true;
+  }
+
+  /** 路牌 E 分流：返回 true = 场景已消费（打开传送菜单）；false = 回落原剧情链。 */
+  _maybeOpenTravelMenu(binding) {
+    if (!binding?.travel?.checkpoint || typeof this.onTravelMenuOpen !== 'function') return false;
+    return this.onTravelMenuOpen(this._travelInteractionPayload(binding)) === true;
   }
 
   /** 当前是否有空间 trigger 占用交互提示。 */
@@ -304,7 +362,13 @@ export class SceneTriggerBindingSystem {
       if (!hasTravelMetadata && !GROUND_MARKER_ROLES.has(role) && !GROUND_MARKER_ID_PATTERN.test(targetId)) continue;
       const anchor = spatial.geometry.anchor;
       const radius = Math.min(48, Math.max(22, (Number(binding.radius) || 0) * 0.42));
-      markers.push(Object.freeze({ x: anchor.x, y: anchor.y, radius }));
+      markers.push(Object.freeze({
+        x: anchor.x,
+        y: anchor.y,
+        radius,
+        // 路牌驿站（2026-12-07）：travel.checkpoint 绑定在光圈旁插旗帜（马车驿站观感）
+        flag: binding.travel?.checkpoint != null
+      }));
     }
     return markers;
   }

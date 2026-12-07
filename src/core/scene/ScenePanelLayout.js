@@ -16,6 +16,8 @@ import { PanelLayoutLoader } from '../../ui/PanelLayoutLoader.js';
 import { ItemIconRenderer } from '../../ui/ItemIconRenderer.js';
 import { InteractionChoiceView } from '../../ui/InteractionChoiceView.js';
 import { EntityInspectPanel } from '../../ui/EntityInspectPanel.js';
+import { BattleInfoPanel } from '../../ui/BattleInfoPanel.js';
+import { buildBattleSnapshot } from './BattleInfoAdapter.js';
 import { DialogueChoiceBox } from '../../ui/DialogueChoiceBox.js';
 import { CompanionListPanel } from '../../ui/CompanionListPanel.js';
 import { PanelPositionStore } from '../PanelPositionStore.js';
@@ -500,6 +502,29 @@ export class ScenePanelLayout {
         return top;
       },
       inspect: entity => scene.entitySelection?.inspect?.(entity) || null
+    });
+
+    // 战场信息弹窗（军团战斗中的战场态势总览，2026-12-07）：屏幕中上部，敌我战力/兵力 +
+    // 双方将领存活；显示时机由 renderCombatStateUI 每帧 setVisible 驱动（与「军团战斗中」
+    // 徽章同一判定）；快照经 buildBattleSnapshot 惰性聚合（面板内 250ms TTL 缓存）；
+    // 位置 UI 编辑器「battle-info」条目可编辑（无条目回退贴顶居中）。
+    scene.battleInfoPanel = new BattleInfoPanel({
+      canvasWidth: scene.logicalWidth,
+      topAnchor: 8,
+      getCanvasWidth: () => scene.logicalWidth,
+      getSnapshot: () => buildBattleSnapshot({
+        entities: scene.entityStore?.all || [],
+        playerEntity: scene.playerEntity || null,
+        legionId: scene.playerArmyId || scene.armyCommandFlow?.system?.getPlayerArmyId?.() || '',
+        generalEntities: scene.getLegionGenerals?.() || [],
+        inCombat: scene.combatSystem?.isInCombat?.() === true,
+        armyAlive: scene.armyCommandFlow?.system?.hasAliveUnits?.() === true
+      }),
+      setLayoutRectProvider: () => {
+        const layoutLoader = scene.uiLayoutLoader;
+        if (layoutLoader?.loaded !== true) return null;
+        return layoutLoader.getRect('battle-info', scene.logicalWidth, scene.logicalHeight);
+      }
     });
 
     // 手柄面板（Xbox 360）：HUD 常驻指示 + 完整映射图（调试面板的手柄按钮打开）

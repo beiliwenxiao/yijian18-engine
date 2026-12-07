@@ -491,6 +491,18 @@
           "visualDescription": "难民区；代表编辑器中的地貌、建筑占地或玩法构图区。"
         },
         {
+          "height": 72,
+          "id": "S09-zone-travel-camp",
+          "name": "路牌驿站：广宗大营",
+          "regionId": "S09-travel-camp",
+          "type": "region",
+          "width": 96,
+          "x": 180,
+          "y": 540,
+          "semanticRole": "travelCheckpoint",
+          "visualDescription": "路牌驿站（南侧入口旁）：随军南下广宗后的归途路牌，插旗标识、可传送前往其他已发现地标。"
+        },
+        {
           "id": "S09-flag-warrior",
           "type": "image",
           "imageId": "s09.flag.warrior",
@@ -902,6 +914,28 @@
           "radius": 112,
           "pointerRadius": 58,
           "prompt": "{interact}持军令出征颍川"
+        },
+        {
+          "id": "S09-binding-travel-camp",
+          "type": "trigger",
+          "name": "路牌驿站：广宗大营",
+          "triggerId": "trg_s09_travel_camp_fallback",
+          "x": 180,
+          "y": 540,
+          "width": 96,
+          "height": 72,
+          "event": "interact",
+          "targetMode": "id",
+          "target": "S09-zone-travel-camp",
+          "radius": 110,
+          "pointerRadius": 55,
+          "prompt": "{interact}路牌驿站",
+          "travel": {
+            "checkpoint": "s09.guangzong.camp",
+            "checkpointName": "广宗大营",
+            "fromSceneId": "S09",
+            "toSceneId": "S02"
+          }
         }
       ]
     }

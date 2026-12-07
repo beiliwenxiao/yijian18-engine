@@ -222,9 +222,13 @@ async function saveCurrentGame({ silent = false } = {}) {
     const fileResult = await persistSaveFiles(shell.saveGames.slotId(shell.activeSaveSlot), result.snapshot);
     const completed = { ...result, ok: fileResult.ok, filePersisted: fileResult.ok, errors: [...result.errors, ...fileResult.errors] };
     if (!silent) {
+        // 失败原因透传（2026-12-07）：fileResult.errors[0].message 含服务端拒绝码/422 乱码
+        // 防线的行号+损坏片段——只提示「保存失败」时用户无法定位坏字段（控制台 warn 有完整 hits）。
+        const firstError = fileResult.errors?.[0];
+        const reason = firstError?.message ? String(firstError.message).slice(0, 120) : '未知原因';
         shell.setLoginMessage(fileResult.ok
             ? `已手动保存到栏位 ${shell.activeSaveSlot}`
-            : '手动存档已写入 IndexedDB，但存档文件或缩略图保存失败。');
+            : `手动存档已写入 IndexedDB，但存档文件保存失败：${reason}（详情见控制台）。`);
     }
     if (!fileResult.ok) console.warn('手动存档文件保存失败', fileResult.errors);
     return completed;

@@ -502,8 +502,12 @@ async function confirmSavePicker() {
         if (mode === 'manualSave') {
             shell.activeSaveSlot = selection.index;
             const saved = await shell.saveCurrentGame({ silent: true });
+            // 失败原因透传（2026-12-07）：首个错误的 message 含服务端拒绝详情（如 422 乱码
+            // 防线的行号+损坏片段），完整 hits 在控制台 warn 里。
+            const firstError = saved?.errors?.[0];
+            const reason = firstError?.message ? String(firstError.message).slice(0, 120) : '未知原因';
             const message = saved?.ok ? `已手动保存到栏位 ${selection.index}`
-                : saved?.snapshot ? '手动存档已写入 IndexedDB，但存档文件或缩略图保存失败。'
+                : saved?.snapshot ? `手动存档已写入 IndexedDB，但存档文件保存失败：${reason}（详情见控制台）。`
                 : '手动保存失败，请稍后重试。';
             shell.setLoginMessage(message);
             if (isSavePickerOpen()) await renderSaveSlots('manualSave');

@@ -180,6 +180,10 @@ export class SceneRenderPipeline {
       Object.assign((scene, ctx) => scene.notificationSystem?.render(ctx), { modalName: 'notifications' }),
       // 实体信息弹窗（拾取弹窗可见时垂直堆叠于其上方，此处绘制顺序仅兜底）
       Object.assign((scene, ctx) => scene.entityInspectPanel?.render(ctx), { modalName: 'entityInspectPanel' }),
+      // 战场信息弹窗（军团战斗中的战场态势总览：敌我战力/兵力/将领存活，屏幕中上部）
+      Object.assign((scene, ctx) => scene.battleInfoPanel?.render(ctx), { modalName: 'battleInfoPanel' }),
+      // 路牌驿站传送菜单（E 在路牌上打开的模态列表，2026-12-07 巫师3式传送）
+      Object.assign((scene, ctx) => scene.travelMenuPanel?.render(ctx), { modalName: 'travelMenuPanel' }),
       Object.assign((scene, ctx) => scene.itemGainedPopup?.render(ctx), { modalName: 'itemGainedPopup' }),
       Object.assign((scene, ctx) => scene.interactionChoiceView?.render(ctx), { modalName: 'interactionChoice' }),
       // 手柄右摇杆光标十字准星（点选观察者的屏幕空间指示）
@@ -817,6 +821,8 @@ export class SceneRenderPipeline {
     const climbing = scene?.locomotionSystem?.getClimbPresentation?.(player) != null;
     // 战斗中有存活己方军队 → 「亲卫队战斗中」，否则「个人战斗中」
     const armyAlive = scene?.armyCommandFlow?.system?.hasAliveUnits() === true;
+    // 战场信息弹窗显示时机与徽章同口径（2026-12-07：军团战斗中才显示战场态势总览）
+    scene?.battleInfoPanel?.setVisible?.(inCombat && armyAlive);
     // 状态位常显：平时显示「正常」，战斗/灵魂状态切换对应样式
     const style = soulState
       ? { background: 'rgba(36, 47, 96, 0.82)', border: '#8fc7ff', primary: '灵魂状态', secondary: null, secondaryColor: null }
@@ -895,6 +901,36 @@ export class SceneRenderPipeline {
     drawContent(ctx, x, y);
   }
 
+  /** 路牌驿站旗帜：旗杆 + 红三角旗（sin 微风摆动），立在光圈右侧。 */
+  _renderTravelFlagpole(ctx, anchor, time) {
+    const poleX = Math.round(anchor.x + anchor.radius * 0.95);
+    const baseY = Math.round(anchor.y);
+    const poleHeight = 46;
+    const topY = baseY - poleHeight;
+    const wave = Math.sin(time * 2.2 + anchor.x * 0.01) * 3;
+    ctx.save();
+    // 旗杆（深木色）与顶帽
+    ctx.strokeStyle = '#5d4526';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(poleX, baseY);
+    ctx.lineTo(poleX, topY);
+    ctx.stroke();
+    ctx.fillStyle = '#c9a227';
+    ctx.beginPath();
+    ctx.arc(poleX, topY - 3, 3, 0, Math.PI * 2);
+    ctx.fill();
+    // 红三角旗（路牌驿站标识，随风摆动）
+    ctx.fillStyle = '#b03a2e';
+    ctx.beginPath();
+    ctx.moveTo(poleX, topY);
+    ctx.quadraticCurveTo(poleX + 13, topY - 3 + wave, poleX + 26, topY + 2 + wave);
+    ctx.lineTo(poleX, topY + 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   /**
    * 地面发光标记层：传送点（旅行/出口语义触发绑定）蓝色光圈 + 任务目标点金色光圈。
    * 在背景之后、可拾取物与实体之前绘制，保证贴地且遮挡关系正确。
@@ -910,6 +946,9 @@ export class SceneRenderPipeline {
       GroundMarkerRenderer.renderGlowEllipse(ctx, {
         x: anchor.x, y: anchor.y, radius: anchor.radius, color: '126, 199, 255', time
       });
+      // 路牌驿站（2026-12-07 巫师3式传送）：travel.checkpoint 绑定在光圈旁插旗
+      // （马车车站观感——旗杆+红三角旗，微风摆动）；战斗中锚点本身已被抑制。
+      if (anchor.flag === true) this._renderTravelFlagpole(ctx, anchor, time);
     }
     // 攀爬出口圆环：仅攀爬中显示（真实离开区的攀爬面）；到达出口时高亮提示可脱离
     const climbPresentation = this.scene?.locomotionSystem?.getClimbPresentation?.(this.scene?.playerEntity);

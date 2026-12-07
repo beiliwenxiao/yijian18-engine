@@ -386,6 +386,10 @@ function handleModalInput({ inputManager, gamepad } = {}) {
       viewHeight: this.logicalHeight
     });
   }
+  // 路牌驿站传送菜单（2026-12-07 巫师3式传送）：E 在路牌上打开的模态列表。
+  if (this.travelMenuPanel?.visible) {
+    return this.travelMenuPanel.handleInput({ inputManager, gamepad });
+  }
   if (this.recipeSelectionView?.visible) {
     return this.recipeSelectionView.handleInput({
       inputManager,
