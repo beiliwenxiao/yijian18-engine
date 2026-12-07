@@ -574,11 +574,8 @@
         #login-screen.text-hidden #login-title,
         #login-screen.text-hidden #login-subtitle,
         #login-screen.text-hidden #login-description { display: none; }
-        /* 左列构图（LoginLayout 应用后，2026-12-07 用户裁定「开始选单左移让出主画面」）：
-           标题/副标题/描述左对齐成列；footer 脱离面板固定屏幕底部居中（布局应用与否都成立）。 */
-        #login-screen.login-layout-applied #login-title,
-        #login-screen.login-layout-applied #login-subtitle,
-        #login-screen.login-layout-applied #login-description { text-align: left; }
+        /* 登录页：标题/副标题/描述排在继续游戏区块正上方，对齐方式由系统编辑器
+           「继续游戏区块排列」决定（LoginMenuCore 写入内联样式）；footer 固定屏幕底部居中。 */
         #login-screen:not(.in-game) #login-footer { position: fixed; bottom: 14px; }
         #login-panel {
             width: min(460px, 88vw);
@@ -892,7 +889,7 @@
                         <h1 id="login-title">三国张角传</h1>
                         <h2 id="login-subtitle">苍天已死，黄天当立</h2>
                         <p id="login-description">乱世将起，你的选择将改变众人的命运。</p>
-                        <div class="login-actions">
+                        <div class="login-actions" id="login-actions">
                             <button class="login-action" id="login-continue" type="button" disabled>继续游戏</button>
                             <button class="login-action" id="login-start" type="button">开始游戏</button>
                             <button class="login-action" id="login-read-save" type="button">读取存档</button>

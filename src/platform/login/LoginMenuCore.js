@@ -169,7 +169,20 @@ const LOGIN_LAYOUT_FILES = Object.freeze({
 });
 const LEGACY_LOGIN_LAYOUT_FILE = 'LoginLayout.json';
 const loginLayouts = new Map();
-const LOGIN_LAYOUT_IDS = ['login-panel', 'login-title', 'login-subtitle', 'login-description', 'login-actions'];
+/** 登录页组合涉及的元素（容器 + 文字组 + 继续游戏区块 + 登录提示）；打开系统菜单时统一还原内联样式。 */
+const LOGIN_COMPOSITION_IDS = ['login-panel', 'login-title', 'login-subtitle', 'login-description', 'login-actions', 'login-message'];
+/** applyLoginMenuAlign 写入的内联样式属性（与 clearLoginLayout 的还原项一一对应）。 */
+const LOGIN_COMPOSITION_PROPERTIES = ['position', 'left', 'top', 'width', 'padding', 'margin', 'transition', 'text-align'];
+/** UI 编辑器登录页布局未提供部件宽度时的回退设计宽度：文字组 / 继续游戏区块（同 .login-action）。 */
+const LOGIN_TEXT_DESIGN_WIDTH = 480;
+const LOGIN_BLOCK_DESIGN_WIDTH = 230;
+/** 区块贴边对齐时保留的画面边距（设计像素，随 UI 缩放）。 */
+const LOGIN_MENU_EDGE_MARGIN = 40;
+/** 「继续游戏区块排列」合法取值（系统编辑器两行单选）；缺省或非法值回退居中。 */
+const LOGIN_MENU_ALIGN = Object.freeze({
+    vertical: ['top', 'middle', 'bottom'],
+    horizontal: ['left', 'center', 'right']
+});
 
 function getLoginLayoutPlatform() {
     return PlatformProfile.isMobile ? 'mobile' : 'desktop';
@@ -188,7 +201,7 @@ async function loadLoginLayout(platform) {
             loginLayouts.set(platform, loaded);
             return loaded;
         } catch (_error) {
-            // 文件不存在或读取失败时继续尝试兼容布局；最终回退到 CSS 默认布局。
+            // 文件不存在或读取失败时继续尝试兼容布局；都没有时按默认宽度排版（见 applyLoginMenuAlign）。
         }
     }
     return null;
@@ -198,106 +211,87 @@ function clearLoginLayout() {
     // 用户裁定：游戏内系统菜单不要登录页背景（标题图/遮罩残留），只留弹窗
     loginScreen.style.removeProperty('background-color');
     loginScreen.style.removeProperty('background-image');
-    // 左列排版标记随布局一并撤销（系统菜单回 CSS 居中小面板）
-    loginScreen.classList.remove('login-layout-applied');
-    for (const id of LOGIN_LAYOUT_IDS) {
+    // 登录页组合的内联排版全部还原（系统菜单回 CSS 居中小面板）。不含 display：
+    // .login-actions 的 display:grid 同时是游戏内系统菜单按钮的显示来源，不能清。
+    for (const id of LOGIN_COMPOSITION_IDS) {
         const element = document.getElementById(id);
         if (!element) continue;
-        for (const property of ['position', 'left', 'top', 'width', 'height', 'margin', 'display', 'justify-items']) {
+        for (const property of LOGIN_COMPOSITION_PROPERTIES) {
             element.style.removeProperty(property);
         }
     }
-    // 登录提示由 applyLoginLayout 定位过：同样还原为流内静态（系统菜单居中排版）
-    const messageElement = document.getElementById('login-message');
-    if (messageElement) {
-        for (const property of ['position', 'left', 'top', 'width', 'text-align']) {
-            messageElement.style.removeProperty(property);
-        }
+}
+
+function getLoginMenuAlign() {
+    const menuAlign = shell.projectConfig?.system?.login?.menuAlign;
+    const pick = (axis, fallback) => (LOGIN_MENU_ALIGN[axis].includes(menuAlign?.[axis]) ? menuAlign[axis] : fallback);
+    return { vertical: pick('vertical', 'middle'), horizontal: pick('horizontal', 'center') };
+}
+
+/**
+ * 登录页组合排版（2026-12-07 用户裁定）：标题/副标题/文字描述排在「继续游戏区块」正上方，
+ * 区块按系统编辑器「继续游戏区块排列」对齐画面（竖直 上/中/下 × 左右 左/中/右），
+ * 文字组与区块共享对齐边。宽度取 UI 编辑器登录页布局的设计宽度 × scale（只缩不放，
+ * 与游戏内 UI 同一套缩放），高度随内容自然撑开；元素本身不再按布局坐标逐个定位。
+ */
+function applyLoginMenuAlign(loginLayout, width, height) {
+    const componentMap = new Map((loginLayout?.components || []).map(component => [component.id, component]));
+    // 复用 UI 布局的统一缩放：整幅画布组件求出的 scale 即登录页缩放比
+    const scale = computeUiLayoutRect({ wPct: 1, hPct: 1 }, loginLayout?.canvas || null, width, height).scale;
+    const designWidth = id => Number(componentMap.get(id)?.width) || 0;
+    const textWidth = Math.max(
+        designWidth('login-title'), designWidth('login-subtitle'), designWidth('login-description')
+    ) || LOGIN_TEXT_DESIGN_WIDTH;
+    const blockWidth = designWidth('login-actions') || LOGIN_BLOCK_DESIGN_WIDTH;
+    const align = getLoginMenuAlign();
+    const columnWidth = Math.round(Math.max(textWidth, blockWidth) * scale);
+    const margin = Math.round(LOGIN_MENU_EDGE_MARGIN * scale);
+
+    // 横向：组合框贴齐对齐边；文字组占满组合框宽度，靠 text-align 与区块共享对齐边
+    loginPanel.style.position = 'absolute';
+    loginPanel.style.margin = '0';
+    loginPanel.style.padding = '0';
+    loginPanel.style.width = `${columnWidth}px`;
+    // 容器自带 width 过渡：排版期间关闭，保证下方高度测量基于最终宽度
+    loginPanel.style.transition = 'none';
+    loginPanel.style.left = `${Math.round(align.horizontal === 'left' ? margin
+        : align.horizontal === 'right' ? width - columnWidth - margin
+            : (width - columnWidth) / 2)}px`;
+    const actions = document.getElementById('login-actions');
+    for (const id of ['login-title', 'login-subtitle', 'login-description', 'login-message']) {
+        const element = document.getElementById(id);
+        if (element) element.style.textAlign = align.horizontal;
     }
-    loginPanel.querySelectorAll('.login-action').forEach(button => {
-        button.style.removeProperty('width');
-        button.style.removeProperty('height');
-        button.style.removeProperty('padding');
-    });
+    actions.style.display = 'grid';
+    actions.style.width = `${Math.round(blockWidth * scale)}px`;
+    actions.style.marginLeft = align.horizontal === 'right' ? 'auto' : '0';
+    actions.style.marginRight = align.horizontal === 'left' ? '0' : 'auto';
+
+    // 纵向：区块本身对齐上/中/下，文字组悬于其上方；组合整体夹在画面边距与页脚之间
+    const blockHeight = actions.offsetHeight;
+    const blockTop = align.vertical === 'top' ? margin
+        : align.vertical === 'bottom' ? height - margin - blockHeight
+            : (height - blockHeight) / 2;
+    const footer = document.getElementById('login-footer');
+    const footerTop = footer?.getClientRects().length
+        ? footer.getBoundingClientRect().top - loginScreen.getBoundingClientRect().top
+        : height;
+    const maxTop = Math.max(margin, Math.min(height - margin, footerTop - margin) - loginPanel.offsetHeight);
+    loginPanel.style.top = `${Math.round(Math.min(Math.max(blockTop - actions.offsetTop, margin), maxTop))}px`;
 }
 
-function getLoginLayoutRect(component, layout, width, height) {
-    const canvasWidth = Number(layout.canvas?.width) || width;
-    const canvasHeight = Number(layout.canvas?.height) || height;
-    const xPct = Number.isFinite(component.xPct) ? component.xPct : (Number(component.x) || 0) / canvasWidth;
-    const yPct = Number.isFinite(component.yPct) ? component.yPct : (Number(component.y) || 0) / canvasHeight;
-    const wPct = Number.isFinite(component.wPct) ? component.wPct : (Number(component.width) || 0) / canvasWidth;
-    const hPct = Number.isFinite(component.hPct) ? component.hPct : (Number(component.height) || 0) / canvasHeight;
-    // 与游戏内 UI 同一套统一矩形计算（UILayoutLoader 共享）：只缩不放 + 四边贴边吸附
-    const rect = computeUiLayoutRect(
-      { xPct, yPct, wPct, hPct, anchor: component.anchor },
-      layout.canvas || null,
-      width,
-      height
-    );
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-}
-
-/** 应用 UI 编辑器保存的对应平台登录页布局；独立存档弹窗不参与登录页布局。 */
+/** 应用登录页组合排版；游戏内系统菜单回退 CSS 居中小面板。独立存档弹窗不参与登录页布局。 */
 async function applyLoginLayout() {
     if (loginScreen.classList.contains('in-game')) {
         clearLoginLayout();
         return false;
     }
     const loginLayout = await loadLoginLayout(getLoginLayoutPlatform());
-    if (!loginLayout) return false; // 文件不存在时沿用 CSS 回退布局
-
-    const componentMap = new Map(loginLayout.components.map(component => [component.id, component]));
-    const panelComponent = componentMap.get('login-panel');
-    if (!panelComponent) return false;
-    const width = loginScreen.clientWidth || window.innerWidth;
-    const height = loginScreen.clientHeight || window.innerHeight;
-    const panelRect = getLoginLayoutRect(panelComponent, loginLayout, width, height);
-    loginPanel.style.position = 'absolute';
-    loginPanel.style.left = `${panelRect.x}px`;
-    loginPanel.style.top = `${panelRect.y}px`;
-    loginPanel.style.width = `${panelRect.width}px`;
-    loginPanel.style.height = `${panelRect.height}px`;
-
-    for (const id of LOGIN_LAYOUT_IDS.slice(1)) {
-        const component = componentMap.get(id);
-        const element = document.getElementById(id);
-        if (!component || !element) continue;
-        const rect = getLoginLayoutRect(component, loginLayout, width, height);
-        element.style.position = 'absolute';
-        element.style.left = `${rect.x - panelRect.x}px`;
-        element.style.top = `${rect.y - panelRect.y}px`;
-        element.style.width = `${rect.width}px`;
-        element.style.height = `${rect.height}px`;
-        element.style.margin = '0';
-        if (id === 'login-actions') {
-            element.style.display = 'grid';
-            element.style.justifyItems = 'center';
-            // 游戏内打开系统菜单时立即显示，首次加载时保持 opacity: 0 等待 bootGameMenu
-            if (loginScreen.classList.contains('in-game')) {
-                element.style.opacity = '1';
-            }
-            element.querySelectorAll('.login-action').forEach(button => {
-                button.style.width = '100%';
-                button.style.height = '100%';
-                button.style.padding = '0';
-            });
-        }
-    }
-    // 登录提示（#login-message）跟随主操作区：绝对定位到 actions 下缘左对齐
-    // （左列构图下静态流会塌到面板顶部与按钮重叠）；文本仍由 setLoginMessage 写入。
-    const actionsComponent = componentMap.get('login-actions');
-    const messageElement = document.getElementById('login-message');
-    if (actionsComponent && messageElement) {
-        const actionsRect = getLoginLayoutRect(actionsComponent, loginLayout, width, height);
-        messageElement.style.position = 'absolute';
-        messageElement.style.left = `${actionsRect.x - panelRect.x}px`;
-        messageElement.style.top = `${Math.round(actionsRect.y - panelRect.y + actionsRect.height + 12)}px`;
-        messageElement.style.width = `${Math.round(panelRect.width - (actionsRect.x - panelRect.x) - 20)}px`;
-        messageElement.style.textAlign = 'left';
-    }
-    // 标记布局已应用（CSS 据此启用左列排版：标题/描述左对齐、footer 固定屏幕底部）
-    loginScreen.classList.add('login-layout-applied');
+    applyLoginMenuAlign(
+        loginLayout,
+        loginScreen.clientWidth || window.innerWidth,
+        loginScreen.clientHeight || window.innerHeight
+    );
     return true;
 }
 

@@ -94,8 +94,12 @@
       "backgroundImage": "assets/images/main_bg1.png",
       "buttonColor": "#e7c778",
       "description": "乱世将起，你的选择将改变众人的命运。",
+      "menuAlign": {
+        "horizontal": "left",
+        "vertical": "top"
+      },
       "panelColor": "",
-      "showDescription": false,
+      "showDescription": true,
       "subtitle": "苍天已死，黄天当立",
       "textColor": "#ffffff",
       "title": "三国张角传",

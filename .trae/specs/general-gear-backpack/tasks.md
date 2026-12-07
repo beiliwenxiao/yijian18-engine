@@ -1,6 +1,6 @@
 # 将领装备与背包优化 · 任务清单
 
-> 规格：[spec.md](./spec.md) · 里程碑 M1 → M2 顺序执行，每批完成回报。
+> 规格：[spec.md](./spec.md) · 里程碑 M1 → M2 → M3 顺序执行，每批完成回报。
 > 按工作约定：不自动 commit、不主动跑测试（用户明确要求时才验证）。
 
 ## M1 生活装备栏位（4 槽）+ 工具显示收敛（2026-12-07 完成）
@@ -32,6 +32,18 @@
 | M2-5 | 卸下归属：_prepareUnequip 回填 target 的背包优先（无 inventory 回 actor 兜底） | [ItemLifecycleService.js](file:///d:/yijian18-engine/src/systems/ItemLifecycleService.js) | ✅ 预检/快照/回滚/commit 全走 backfillInventory |
 | M2-6 | 转移动作：物品操作菜单加「转移」（主角↔将领，复用 item.transfer；单将领直传） | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ _getMenuActions 动态生成「转移给XX」/「转移给主角」（getTransferTargets 场景注入=有 inventory 的入编将领）；_activateMenuAction 处理 transfer: 前缀走 item.transfer 权威链 |
 | M2-7 | 手柄导航：背包区/装备格焦点链覆盖生活槽与将领背包切换 | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ 既有结构自动覆盖：equipSlotPositions 驱动装备格导航（生活槽 2×2 自动纳入）、_setInventoryFocus clamp 防越界、背包切换复位滚动/选中 |
+
+## M3 将领随身背包（2026-12-07 设计定稿，待执行）
+
+> 规格 §6。用户裁定 D5~D7：主角背包为中转站、界面同屏上下、物品自动回主角背包。
+
+| # | 任务 | 文件 | 状态 |
+|---|------|------|------|
+| M3-1 | 将领入列即补齐「装备栏 + 8 格随身背包」：一个幂等入口，在来投武将入列、孩童入列、读档补扫三处调用；普通信众士兵不补 | [S02RitualFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02RitualFlow.js) `_enlistBeliever` 调用点与 `_sweepUnenlistedRecruits`、[EntityFactory.js](file:///d:/yijian18-engine/src/ecs/EntityFactory.js) | 待执行 |
+| M3-2 | 存档回填覆盖全部将领：将领存档段按实体 id 回填到每个将领层实体（现仅回填张角） | [BaseGameSceneSetup.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js)、[S02ArmyRescueFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) `_ensureZhangjiaoEntity` | 待执行 |
+| M3-3 | 物品去向：将领卸下先进随身包，放不下回主角背包并提示；阵亡、离队时随身物品回主角背包（主角背包也满则暂留并提示）。实施时先勘察将领阵亡与离队的统一出口 | [ItemLifecycleService.js](file:///d:/yijian18-engine/src/systems/ItemLifecycleService.js) `_prepareUnequip`、将领阵亡/离队出口 | 待执行 |
+| M3-4 | 界面同屏上下：选中将领时背包区上方显示 8 格随身包、下方为主角背包；两区拖拽互传；随身包标题旁「全部收进主背包」 | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js)、[InventoryPanel.js](file:///d:/yijian18-engine/src/ui/InventoryPanel.js)、[ScenePanelLayout.js](file:///d:/yijian18-engine/src/core/scene/ScenePanelLayout.js) | 待执行 |
+| M3-5 | 补齐装备栏后的核对：装备加成对按敌人定义生成的将领是否生效；左区装备格能否正常穿脱；其他系统是否对带装备栏的敌方单位有特殊处理 | [PlayerInfoPanel.js](file:///d:/yijian18-engine/src/ui/PlayerInfoPanel.js)、[SceneEquipmentFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneEquipmentFlow.js) | 待执行 |
 
 ## 回归关注面（用户要求验证时执行）
 

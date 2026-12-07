@@ -87,6 +87,10 @@ export class SystemEditor {
     if (this._data.login.showDescription === undefined && this._data.login.showText !== undefined) {
       this._data.login.showDescription = this._data.login.showText;
     }
+    // 继续游戏区块排列（竖直/左右对齐）；缺省居中，与运行时默认一致。
+    if (!this._data.login.menuAlign) {
+      this._data.login.menuAlign = { vertical: 'middle', horizontal: 'center' };
+    }
     // 确保 loading 子对象存在
     if (!this._data.loading) {
       this._data.loading = {
@@ -165,6 +169,12 @@ export class SystemEditor {
   _render() {
     const lg = this._data.login;
     const ld = this._data.loading;
+    const ma = lg.menuAlign;
+    // 继续游戏区块排列：两行单选（竖直 上/中/下、左右 左/中/右）
+    const menuAlignRow = (label, axis, options) => `
+            <div class="sys-row"><label>${label}:</label>${options.map(([value, text]) => `
+              <label class="sys-choice"><input type="radio" name="sys-lg-menu-${axis}" value="${value}"${ma[axis] === value ? ' checked' : ''}>${text}</label>`).join('')}
+            </div>`;
     this.container.innerHTML = `
       <div style="padding:16px;color:#ccc;font-family:sans-serif;overflow-y:auto;height:100%;">
         <h2 style="color:#4CAF50;margin:0 0 16px;">系统编辑器</h2>
@@ -182,6 +192,12 @@ export class SystemEditor {
             <div class="sys-row"><label>副标题:</label><input type="text" id="sys-lg-subtitle" value="${this._esc(lg.subtitle)}"></div>
             <div class="sys-row"><label>文字描述:</label><textarea id="sys-lg-description" rows="4">${this._esc(lg.description)}</textarea></div>
             <div class="sys-row"><label>显示描述文字:</label><input type="checkbox" id="sys-lg-show-description"${lg.showDescription !== false ? ' checked' : ''}></div>
+          </fieldset>
+          <fieldset style="border:1px solid #333;padding:12px;border-radius:6px;margin-bottom:12px;">
+            <legend style="color:#8cf;">继续游戏区块排列</legend>
+            ${menuAlignRow('竖直对齐', 'vertical', [['top', '上'], ['middle', '中'], ['bottom', '下']])}
+            ${menuAlignRow('左右对齐', 'horizontal', [['left', '左'], ['center', '中'], ['right', '右']])}
+            <div style="color:#888;font-size:12px;">标题、副标题与文字描述排列在继续游戏区块的正上方。</div>
           </fieldset>
           <fieldset style="border:1px solid #333;padding:12px;border-radius:6px;margin-bottom:12px;">
             <legend style="color:#8cf;">背景与样式</legend>
@@ -287,6 +303,7 @@ export class SystemEditor {
         .sys-row label { min-width:80px; color:#aaa; font-size:13px; }
         .sys-row input[type="text"], .sys-row input[type="number"], .sys-row textarea { flex:1; padding:4px 8px; background:#1a2a3a; border:1px solid #333; color:#fff; border-radius:3px; }
         .sys-row input[type="color"] { width:50px; height:28px; border:none; cursor:pointer; }
+        .sys-row label.sys-choice { min-width:0; color:#ddd; cursor:pointer; }
         .sys-tab { padding:6px 16px; background:#1a2a3a; border:1px solid #333; color:#aaa; border-radius:4px 4px 0 0; cursor:pointer; }
         .sys-tab.active { background:#0d1326; color:#4CAF50; border-bottom-color:#0d1326; }
         .sys-step-row { display:flex; align-items:center; gap:6px; margin-bottom:6px; background:#0a1020; padding:6px 8px; border-radius:4px; }
@@ -465,6 +482,8 @@ export class SystemEditor {
     lg.titleColor = this.container.querySelector('#sys-lg-titlecolor').value;
     lg.textColor = this.container.querySelector('#sys-lg-textcolor').value;
     lg.buttonColor = this.container.querySelector('#sys-lg-button').value;
+    const menuAlign = axis => this.container.querySelector(`input[name="sys-lg-menu-${axis}"]:checked`)?.value;
+    lg.menuAlign = { vertical: menuAlign('vertical') || 'middle', horizontal: menuAlign('horizontal') || 'center' };
   }
 
   _collectFields() {
