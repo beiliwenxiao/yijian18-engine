@@ -20,7 +20,7 @@
  * 这样同一套装备语义可以被 demo 场景、AI、存档回放等多处复用。
  */
 
-import { TOOL_SLOT_BY_TYPE } from '../ecs/components/EquipmentComponent.js';
+import { TOOL_SLOT_BY_TYPE } from '../../ecs/components/EquipmentComponent.js';
 
 /** 内容侧 subType → EquipmentComponent 真实槽位 */
 export const SLOT_MAP = {

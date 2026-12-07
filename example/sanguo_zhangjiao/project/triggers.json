@@ -563,6 +563,15 @@
     }
   },
   {
+    "do": [
+      {
+        "action": "showTip",
+        "params": {
+          "text": "这里还没有可传送的地标——先步行发现更多路牌驿站。"
+        },
+        "type": "action"
+      }
+    ],
     "id": "trg_s09_travel_camp_fallback",
     "name": "路牌驿站兜底提示（S09：菜单无可用目的地时的兜底，正常流程走引擎传送菜单）",
     "once": false,
@@ -572,16 +581,7 @@
         "target": "S09-zone-travel-camp"
       },
       "type": "interact"
-    },
-    "do": [
-      {
-        "action": "showTip",
-        "params": {
-          "text": "这里还没有可传送的地标——先步行发现更多路牌驿站。"
-        },
-        "type": "action"
-      }
-    ]
+    }
   },
   {
     "cooldown": 1,
