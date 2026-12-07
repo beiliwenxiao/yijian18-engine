@@ -41,6 +41,10 @@
         }
         
         #gameCanvas {
+            /* 触屏按住拖动物品（背包拖拽互传）时阻止浏览器滚动/下拉刷新手势 */
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
             border: 2px solid #4CAF50;
             background-color: #2a2a2a;
             image-rendering: pixelated;

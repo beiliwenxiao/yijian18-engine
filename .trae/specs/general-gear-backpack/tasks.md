@@ -1,6 +1,6 @@
 # 将领装备与背包优化 · 任务清单
 
-> 规格：[spec.md](./spec.md) · 里程碑 M1 → M2 → M3 顺序执行，每批完成回报。
+> 规格：[spec.md](./spec.md) · 里程碑 M1 → M2 → M3 → M4 顺序执行，每批完成回报。
 > 按工作约定：不自动 commit、不主动跑测试（用户明确要求时才验证）。
 
 ## M1 生活装备栏位（4 槽）+ 工具显示收敛（2026-12-07 完成）
@@ -44,6 +44,20 @@
 | M3-3 | 物品去向（D7）：①卸下——`_prepareUnequip` 候选回退（将领随身包 → 主角背包 → 都满失败物品留身上）；②阵亡——`_recoverFallenGenerals` 每帧扫描将领层倒地/阵亡转变 → batchAdd 回主角背包 + 屏幕提示，放不下暂留（主角自己死亡走专属复活链不回收） | [ItemLifecycleService.js](file:///d:/yijian18-engine/src/systems/ItemLifecycleService.js)、[S02ArmyRescueFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | ✅ 离队出口当前不存在（将领无离队机制），`_recoverFallenGenerals` 注释注明扩展入口 |
 | M3-4 | 界面同屏上下：选中将领 → 上方随身包 strip（单行 8 格、无过滤器、标题「XX 的随身包」）+ 下方主背包常驻主角背包（M2「主区切将领背包」由 strip 取代）；主背包区下移压缩、可见行数自适应；物品菜单双向转移分流（随身包→主角 / 主角→将领）；「全部收进主背包」按钮（strip 标题行右侧，空包禁用态） | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js)、[InventoryPanel.js](file:///d:/yijian18-engine/src/ui/InventoryPanel.js) | ✅ 意图链 `_forwardIntent(sourcePanel)` D4 口径（strip 意图从随身包扣）；**拖拽互传未做**——InventoryPanel 无拖拽基建（renderDraggedItem 空 stub）且左键按下沿即时触发，真拖拽需重设计点击语义，本轮菜单转移+按钮覆盖流转 |
 | M3-5 | 补齐装备栏后的核对：装备加成对按敌人定义生成的将领是否生效；左区装备格能否正常穿脱；其他系统对带装备栏敌方单位的处理 | [PlayerInfoPanel.js](file:///d:/yijian18-engine/src/ui/PlayerInfoPanel.js)、[SceneEquipmentFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneEquipmentFlow.js) | ✅ 静态核对（未运行）：将领生成的敌人有 StatsComponent，recalculateBonusStats 链路可用；`_resolveEquipTarget` 支持任意实体 id（M1/M2 链）；PlayerInfoPanel.setCompanionEntity 已渲染无装备将领（现补组件自然显示）；装备组件空槽对敌对 AI/战斗结算无副作用（slots 全 null）。运行时行为待用户游戏内验证 |
+
+## M4 拖拽互传（2026-12-08 完成：鼠标、触屏与手柄）
+
+> 规格 §7。用户裁定 D8~D12：按住拖动，命中格子按格位、未命中格子按区域；联动装备栏；整组转移；支持安卓触屏；手柄先出设计。
+> 按工作约定未运行测试与游戏内验证，以下均为代码实现结论。
+
+| # | 任务 | 文件 | 状态 |
+|---|------|------|------|
+| M4-1 | 格位级原子事务：移到指定格、两格互换，含预检、快照与回滚 | [InventoryTransactionService.js](file:///d:/yijian18-engine/src/systems/InventoryTransactionService.js) | ✅ 新增 `addToSlot`、`moveToSlot` 两个操作及预检；预检判定放置、合并或互换，提交与预检不符即原位回滚；快照按槽位位置保存 |
+| M4-2 | 物品命令链接入：格子到格子的移动、合并、互换，以及装备槽到背包格子 | [ItemLifecycleService.js](file:///d:/yijian18-engine/src/systems/ItemLifecycleService.js) | ✅ 新增 `item.moveToSlot`；`item.unequip` 支持 `toInventoryId` 与 `toSlotIndex`，格子被占用时在该背包自动找位，放不下再按 D7 转下一个背包并提示 |
+| M4-3 | 拖拽状态：按下、起拖、落下判定、取消；桌面左键即时动作改为松开时触发 | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js)、[InventoryPanel.js](file:///d:/yijian18-engine/src/ui/InventoryPanel.js) | ✅ 落点按「装备槽 → 背包格子 → 背包区域 → 装备区 → 取消」判定；关闭背包、切换将领、打开菜单时取消 |
+| M4-4 | 输入接线：面板松开事件转发；触屏按下、移动、松开走同一指针路径；拖拽时阻止页面滚动 | [ScenePanelLayout.js](file:///d:/yijian18-engine/src/core/scene/ScenePanelLayout.js)、index.html | ✅ 触屏与鼠标共用同一条路径，起拖阈值触屏 12px、桌面 6px；起拖时取消长按；随身包补上松开检测，触屏短按打开菜单；画布加 `touch-action: none` |
+| M4-5 | 表现：物品图标跟随指针、来源格半透明、目标格与区域高亮、不可放置提示 | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ 来源格压暗；目标格或区域绿色为可放、红色为不可放并标「无法放置」；落下失败时在通知栏提示原因 |
+| M4-6 | 手柄抓取模式（规格 §7.3） | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ Y 抓起，左摇杆移动焦点，A/X/Y 放下，B/RS 放弃；抓取复用拖拽的落下判定与高亮；焦点移动补上随身包（主背包上边界进出）；焦点在不能放置的位置时按放下不生效 |
 
 ## 回归关注面（用户要求验证时执行）
 

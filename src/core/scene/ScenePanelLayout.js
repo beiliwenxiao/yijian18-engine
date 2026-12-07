@@ -225,6 +225,8 @@ export class ScenePanelLayout {
       getTransferTargets: () => (scene.getLegionGenerals?.() || []).filter(entity =>
         entity && entity !== scene.playerEntity && entity.getComponent?.('inventory')),
       getProjection: () => scene.getItemLifecycleProjection?.(),
+      // 拖拽落下失败提示（M4-4）：目标放不下 / 类型不符时物品留在原处并提示
+      notify: (message, type) => scene.notificationSystem?.addNotification?.(message, type),
       // 立绘部件由场景渲染（2D 场景注入；其他场景缺省时面板画占位剪影）
       renderPortrait: (ctx, rect, entity) => scene.renderCharacterPortrait?.(ctx, rect, entity) === true
     });
@@ -1112,6 +1114,11 @@ export class ScenePanelLayout {
       ? scene.inputManager.isMouseButtonDown(0)
       : scene.inputManager.mouse?.isDown;
     if (!isPressed && scene.backpackPanel?.scrollbarDragging) scene.backpackPanel.endScrollbarDrag();
+    // 拖拽互传（M4-4，2026-12-07 D8/D11）：左键/触屏松开沿转发给背包面板——拖拽落下，
+    // 或「按下未拖动」的延迟点击。按下登记只在按住态存在，故未按住即视为已松开。
+    if (!isPressed && scene.backpackPanel?.hasPendingDragPress) {
+      scene.backpackPanel.handleMouseRelease(mouse.x, mouse.y);
+    }
   }
 
   _pcFunctionButtons() {

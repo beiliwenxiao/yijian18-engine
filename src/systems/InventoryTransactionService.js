@@ -120,6 +120,82 @@ export class InventoryTransactionService {
     return { requested: remove.requested, accepted, remainder: remove.requested - accepted, reason: accepted ? null : (remove.reason || add.reason) };
   }
 
+  maxStackOf(item) {
+    return item?.instanceId ? 1 : Math.max(1, positiveInteger(item?.maxStack) || 1);
+  }
+
+  /**
+   * 格位级放入预检（拖拽互传 M4-1，2026-12-07）：目标格为空或同类可堆叠时能放多少。
+   * 资源类物品跨背包放入时受目标背包的资源容量约束。
+   */
+  previewAddToSlot(inventory, slotIndex, item, quantity = 1) {
+    const requested = positiveInteger(quantity);
+    if (!inventory || !item?.id || requested === 0 || !Number.isInteger(slotIndex)) {
+      return { requested, accepted: 0, remainder: requested, reason: 'invalidInput' };
+    }
+    const slot = inventory.slots?.[slotIndex];
+    const maxStack = this.maxStackOf(item);
+    let capacity = 0;
+    let blockedReason = 'invalidSlot';
+    if (slot === undefined) capacity = 0;
+    else if (!slot) { capacity = maxStack; blockedReason = 'resourceCapacityFull'; }
+    else if (isCompatible(slot, item)) { capacity = Math.max(0, maxStack - slot.quantity); blockedReason = 'slotFull'; }
+    else blockedReason = 'slotOccupied';
+    const slotAccepted = Math.min(requested, capacity);
+    const accepted = Math.min(slotAccepted, this._resourceAvailable(inventory, item));
+    return {
+      requested, accepted, remainder: requested - accepted,
+      reason: accepted ? null : blockedReason
+    };
+  }
+
+  /**
+   * 格位级移动预检（拖拽互传 M4-1）：source 的 fromIndex 格 → target 的 toIndex 格。
+   * 目标格为空=放置（place）、同类可堆叠=合并（merge，放不下的留在原格）、
+   * 不同物品=整组互换（swap，可跨背包）。
+   */
+  previewMoveToSlot(source, target, item, quantity, fromIndex, toIndex) {
+    const requested = positiveInteger(quantity);
+    const invalid = reason => ({ valid: false, requested, accepted: 0, remainder: requested, reason, mode: null });
+    if (!source || !target || !item?.id || requested === 0
+      || !Number.isInteger(fromIndex) || !Number.isInteger(toIndex)) return invalid('invalidInput');
+    const fromStack = source.slots?.[fromIndex];
+    if (!isCompatible(fromStack, item)) return invalid('itemMissing');
+    if (fromStack.quantity < requested) return invalid('insufficientItems');
+    const toStack = target.slots?.[toIndex];
+    if (toStack === undefined) return invalid('invalidSlot');
+    let mode;
+    let accepted;
+    if (!toStack) {
+      mode = 'place';
+      accepted = Math.min(requested, this.maxStackOf(item));
+    } else if (isCompatible(toStack, item)) {
+      mode = 'merge';
+      accepted = Math.min(requested, Math.max(0, this.maxStackOf(item) - toStack.quantity));
+    } else {
+      // 互换只能整组进行：部分数量无法与另一组物品对调
+      if (requested !== fromStack.quantity) return invalid('partialSwapRejected');
+      mode = 'swap';
+      accepted = requested;
+    }
+    // 跨背包时资源类物品受目标背包资源容量约束；互换时被换出的同类资源腾出的容量可用
+    if (source !== target && isResourceItem(item)) {
+      const outgoing = mode === 'swap' && isResourceItem(toStack.item) ? toStack.quantity : 0;
+      accepted = Math.min(accepted, this._resourceAvailable(target, item) + outgoing);
+      if (accepted === 0) return { ...invalid('resourceCapacityFull'), mode };
+    }
+    return { valid: true, requested, accepted, remainder: requested - accepted, reason: null, mode };
+  }
+
+  /** 格位级快照：保留槽位位置（回滚后不乱位）。 */
+  _snapshotSlots(inventory) {
+    return inventory.exportSlots().map(entry => (entry ? { item: cloneItem(entry.item), quantity: entry.quantity } : null));
+  }
+
+  _restoreSlots(inventory, snapshot) {
+    inventory.restoreSlots(snapshot.map(entry => (entry ? { item: cloneItem(entry.item), quantity: entry.quantity } : null)));
+  }
+
   /** 在不修改库存的影子槽位上预演一组入库，避免多个条目争用同一空槽。 */
   previewBatchAdd(inventory, entries = []) {
     if (!inventory || !Array.isArray(entries) || entries.length === 0) {
@@ -218,6 +294,8 @@ export class InventoryTransactionService {
     else if (operation.type === 'batchAdd') result = this._commitBatchAdd(operation);
     else if (operation.type === 'batchRemove') result = this._commitBatchRemove(operation);
     else if (operation.type === 'batchExchange') result = this._commitBatchExchange(operation);
+    else if (operation.type === 'addToSlot') result = this._commitAddToSlot(operation);
+    else if (operation.type === 'moveToSlot') result = this._commitMoveToSlot(operation);
     else if (operation.type === 'ledgerAdd') result = this._commitLedgerAdd(operation);
     else if (operation.type === 'ledgerRemove') result = this._commitLedgerRemove(operation);
     else result = { ok: false, code: 'unsupportedOperation', accepted: 0 };
@@ -329,6 +407,55 @@ export class InventoryTransactionService {
   }
 
   /** 战略物资入账（不占槽位的账本资源；无容量上限）。 */
+  /** 格位级放入（拖拽互传 M4-1）：装备槽物品落到背包指定格。默认必须整份放入。 */
+  _commitAddToSlot({ inventory, slotIndex, item, quantity = 1, allowPartial = false } = {}) {
+    const preview = this.previewAddToSlot(inventory, slotIndex, item, quantity);
+    if (preview.accepted === 0 || (!allowPartial && preview.remainder > 0)) {
+      return { ok: false, code: preview.reason || 'insufficientCapacity', ...preview };
+    }
+    const before = this._snapshotSlots(inventory);
+    const accepted = inventory.addToSlot(slotIndex, item, preview.accepted);
+    if (accepted !== preview.accepted) {
+      this._restoreSlots(inventory, before);
+      return { ok: false, code: 'commitMismatch', requested: preview.requested, accepted: 0, remainder: preview.requested };
+    }
+    return { ok: true, code: null, requested: preview.requested, accepted, remainder: preview.requested - accepted };
+  }
+
+  /** 格位级移动（拖拽互传 M4-1）：预检决定放置/合并/互换，提交结果与预检不符即原位回滚。 */
+  _commitMoveToSlot({ source, target, item, quantity = 1, fromIndex, toIndex } = {}) {
+    const preview = this.previewMoveToSlot(source, target, item, quantity, fromIndex, toIndex);
+    if (preview.accepted === 0) return { ok: false, code: preview.reason || 'moveToSlotRejected', ...preview };
+    const sameInventory = source === target;
+    const sourceBefore = this._snapshotSlots(source);
+    const targetBefore = sameInventory ? null : this._snapshotSlots(target);
+    try {
+      if (preview.mode === 'swap') {
+        const fromStack = source.slots[fromIndex];
+        const toStack = target.slots[toIndex];
+        if (sameInventory) {
+          if (!source.swapSlots(fromIndex, toIndex)) throw new Error('swapFailed');
+        } else {
+          source.setSlot(fromIndex, toStack);
+          target.setSlot(toIndex, fromStack);
+        }
+        if (source.slots[fromIndex] !== toStack || target.slots[toIndex] !== fromStack) throw new Error('swapFailed');
+      } else {
+        const moved = source.removeFromSlot(fromIndex, preview.accepted);
+        if (!moved || moved.quantity !== preview.accepted) throw new Error('removeCommitMismatch');
+        if (target.addToSlot(toIndex, moved.item, moved.quantity) !== preview.accepted) throw new Error('addCommitMismatch');
+      }
+      return {
+        ok: true, code: null, mode: preview.mode, requested: preview.requested,
+        accepted: preview.accepted, remainder: preview.requested - preview.accepted
+      };
+    } catch (error) {
+      this._restoreSlots(source, sourceBefore);
+      if (targetBefore) this._restoreSlots(target, targetBefore);
+      return { ok: false, code: 'commitMismatch', requested: preview.requested, accepted: 0, remainder: preview.requested };
+    }
+  }
+
   _commitLedgerAdd({ inventory, entries = [] } = {}) {
     if (!inventory || !Array.isArray(entries) || entries.length === 0
       || typeof inventory.addLedger !== 'function') {
@@ -453,7 +580,9 @@ export class InventoryTransactionService {
       addEntries: Array.isArray(operation.addEntries)
         ? operation.addEntries.map(entry => ({ item: itemKey(entry?.item), quantity: positiveInteger(entry?.quantity) }))
         : [],
-      allowPartial: operation.allowPartial !== false
+      allowPartial: operation.allowPartial !== false,
+      // 格位级操作：同一 operationId 下槽位不同即为不同操作
+      slots: [operation.fromIndex ?? null, operation.toIndex ?? null, operation.slotIndex ?? null]
     });
   }
 }

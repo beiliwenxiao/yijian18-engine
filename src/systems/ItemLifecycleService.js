@@ -21,6 +21,7 @@ export const ITEM_LIFECYCLE_COMMANDS = Object.freeze({
   EQUIP: 'item.equip',
   UNEQUIP: 'item.unequip',
   TRANSFER: 'item.transfer',
+  MOVE_TO_SLOT: 'item.moveToSlot',
   DEATH_DROP: 'item.deathDrop'
 });
 
@@ -180,6 +181,7 @@ export class ItemLifecycleService {
       [ITEM_LIFECYCLE_COMMANDS.EQUIP]: () => this._prepareEquip(command, actor, inventory),
       [ITEM_LIFECYCLE_COMMANDS.UNEQUIP]: () => this._prepareUnequip(command, actor, inventory),
       [ITEM_LIFECYCLE_COMMANDS.TRANSFER]: () => this._prepareTransfer(command, actor),
+      [ITEM_LIFECYCLE_COMMANDS.MOVE_TO_SLOT]: () => this._prepareMoveToSlot(command),
       [ITEM_LIFECYCLE_COMMANDS.DEATH_DROP]: () => this._prepareDeathDrop(command, actor, context)
     };
     return handlers[command.commandType]?.() || { ok: false, code: 'unsupportedItemCommand' };
@@ -686,10 +688,9 @@ export class ItemLifecycleService {
     const equipment = target.getComponent?.('equipment');
     // 卸下回填归属（M2-5，2026-12-07）：装备在谁身上回谁背包——将领装备卸下回将领
     // 自己背包（target 有 inventory）；无 inventory 组件回 payload.inventoryId 或 actor 背包兜底
-    const targetInventory = target !== actor ? target.getComponent?.('inventory') || null : null;
-    const fallbackInventory = command.payload?.inventoryId && this.resolveInventory
-      ? (this.resolveInventory(command.payload.inventoryId, command) || inventory)
-      : inventory;
+    const { candidates, fallbackInventory } = equipment
+      ? this._unequipCandidates(command, actor, inventory, target)
+      : { candidates: [], fallbackInventory: inventory };
     if (!fallbackInventory || !equipment) {
       return { ok: false, code: fallbackInventory ? 'equipmentMissing' : 'missingInventory' };
     }
@@ -699,24 +700,27 @@ export class ItemLifecycleService {
     const item = slot ? equipment.getEquipment?.(slot) : null;
     if (!item) return { ok: false, code: 'equipmentSlotEmpty' };
     const quantity = item.quantity || 1;
-    const candidates = [];
-    if (targetInventory && targetInventory !== fallbackInventory) {
-      candidates.push({ inventory: targetInventory, overflow: false });
-    }
-    candidates.push({ inventory: fallbackInventory, overflow: targetInventory != null });
     let chosen = null;
     for (const candidate of candidates) {
-      const attempt = this.inventoryTransactions.previewAdd(candidate.inventory, item, quantity);
+      const attempt = candidate.slotIndex === null
+        ? this.inventoryTransactions.previewAdd(candidate.inventory, item, quantity)
+        : this.inventoryTransactions.previewAddToSlot(candidate.inventory, candidate.slotIndex, item, quantity);
       if (attempt.accepted === quantity) { chosen = candidate; break; }
     }
     if (!chosen) return { ok: false, code: 'inventoryFull' };
     const backfillInventory = chosen.inventory;
-    const beforeInventory = inventorySnapshot(backfillInventory);
+    // 格位级快照保留槽位位置：回滚后玩家整理过的背包不乱位
+    const beforeInventory = clone(backfillInventory.exportSlots());
     const beforeEquipment = equipmentSnapshot(equipment);
     const beforeActor = actorSnapshot(actor);
     const beforeTarget = target !== actor ? actorSnapshot(target) : null;
     const oldStats = SceneEquipmentFlow._snapshotStats(target.getComponent?.('stats'));
     const transactionIds = [];
+    // 物品没有落在首选位置时提示去向；既有「随身包已满，已转回主角背包」文案沿用
+    const preferred = candidates[0];
+    const overflowText = chosen !== preferred
+      ? (chosen.overflowText || `${preferred.label}已满，已放入${chosen.label}`)
+      : null;
     return {
       ok: true,
       transactionIds,
@@ -726,13 +730,14 @@ export class ItemLifecycleService {
         const transactionId = `${command.operationId}:inventory`;
         transactionIds.push(transactionId);
         const added = this.inventoryTransactions.commit({
-          type: 'add', inventory: backfillInventory, item: removed, quantity,
-          allowPartial: false, operationId: transactionId
+          type: chosen.slotIndex === null ? 'add' : 'addToSlot',
+          inventory: backfillInventory, slotIndex: chosen.slotIndex,
+          item: removed, quantity, allowPartial: false, operationId: transactionId
         });
         if (!added.ok) return { ...added, code: added.code || 'inventoryFull' };
         const changeText = SceneEquipmentFlow.statChangeText(oldStats, target.getComponent?.('stats'));
         const messages = [`卸下了 ${removed.name || removed.id}`];
-        if (chosen.overflow === true) messages.push(`${target.name || '将领'}随身包已满，已转回主角背包`);
+        if (overflowText) messages.push(overflowText);
         if (changeText) messages.push(changeText);
         const info = { slot, item: null, oldItem: removed, action: 'unequip' };
         return {
@@ -743,10 +748,93 @@ export class ItemLifecycleService {
         };
       },
       rollback: () => {
-        restoreInventory(backfillInventory, beforeInventory);
+        backfillInventory.restoreSlots(clone(beforeInventory));
         restoreEquipment(equipment, beforeEquipment);
         if (beforeTarget) restoreActor(target, beforeTarget);
         restoreActor(actor, beforeActor);
+      }
+    };
+  }
+
+  /**
+   * 卸下回填的候选背包（D7 顺序）。拖拽落下时（M4-2，2026-12-07 D8/D9）首选松开位置所在的
+   * 背包：命中格子则格位级投放，格子被占用或放不下则在该背包内自动找位；再按 D7 转下一个背包。
+   */
+  _unequipCandidates(command, actor, inventory, target) {
+    const payload = command.payload || {};
+    const targetInventory = target !== actor ? target.getComponent?.('inventory') || null : null;
+    const fallbackInventory = payload.inventoryId && this.resolveInventory
+      ? (this.resolveInventory(payload.inventoryId, command) || inventory)
+      : inventory;
+    const dropInventory = payload.toInventoryId && this.resolveInventory
+      ? (this.resolveInventory(payload.toInventoryId, command) || null)
+      : null;
+    const dropSlotIndex = Number.isInteger(payload.toSlotIndex) ? payload.toSlotIndex : null;
+    const generalName = target.name || '将领';
+    const candidates = [];
+    if (dropInventory) {
+      if (dropSlotIndex !== null) {
+        candidates.push({ inventory: dropInventory, slotIndex: dropSlotIndex, label: '目标格' });
+      }
+      candidates.push({ inventory: dropInventory, slotIndex: null, label: '目标背包' });
+    }
+    if (targetInventory && targetInventory !== dropInventory) {
+      candidates.push({
+        inventory: targetInventory, slotIndex: null, label: `${generalName}的随身包`,
+        overflowText: dropInventory ? null : `${generalName}随身包已满，已转回主角背包`
+      });
+    }
+    if (fallbackInventory && fallbackInventory !== dropInventory && fallbackInventory !== targetInventory) {
+      candidates.push({ inventory: fallbackInventory, slotIndex: null, label: '主角背包' });
+    }
+    return { candidates, fallbackInventory };
+  }
+
+  /**
+   * 拖拽落到格子（M4-2，2026-12-07 D8/D10）：source 的 fromIndex 格 → target 的 toIndex 格，
+   * 整组转移。空格放置、同类合并（放不下的留原格）、不同物品互换，均可跨背包。
+   */
+  _prepareMoveToSlot(command) {
+    const sourceId = command.payload.sourceId;
+    const targetId = command.payload.targetId;
+    const source = this.resolveInventory(sourceId, command);
+    const target = this.resolveInventory(targetId, command);
+    if (!source || !target) return { ok: false, code: 'invalidTransfer' };
+    const { fromIndex, toIndex } = command.payload;
+    const stack = source.slots?.[fromIndex];
+    const found = stack?.item?.id === command.payload.itemId
+      && (stack.item.instanceId || null) === (command.payload.instanceId || null) ? stack : null;
+    if (!found) return { ok: false, code: 'itemMissing' };
+    const quantity = quantityOf(command.payload.quantity) || found.quantity;
+    const preview = this.inventoryTransactions.previewMoveToSlot(source, target, found.item, quantity, fromIndex, toIndex);
+    if (preview.accepted <= 0) return { ok: false, code: preview.reason || 'moveToSlotRejected' };
+    // 格位级快照保留槽位位置：回滚后玩家整理过的背包不乱位
+    const beforeSource = clone(source.exportSlots());
+    const beforeTarget = source !== target ? clone(target.exportSlots()) : null;
+    const transactionIds = [];
+    return {
+      ok: true,
+      transactionIds,
+      commit: () => {
+        const transactionId = `${command.operationId}:inventory`;
+        transactionIds.push(transactionId);
+        const result = this.inventoryTransactions.commit({
+          type: 'moveToSlot', source, target, item: found.item, quantity, fromIndex, toIndex,
+          operationId: transactionId
+        });
+        if (!result.ok) return result;
+        return {
+          ok: true,
+          value: {
+            action: 'moveToSlot', sourceId, targetId, fromIndex, toIndex,
+            itemId: found.item.definitionId || found.item.id,
+            accepted: result.accepted, remainder: result.remainder, mode: result.mode
+          }
+        };
+      },
+      rollback: () => {
+        source.restoreSlots(clone(beforeSource));
+        if (beforeTarget) target.restoreSlots(clone(beforeTarget));
       }
     };
   }

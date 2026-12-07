@@ -56,6 +56,9 @@ export class InventoryPanel extends UIElement {
     this.onItemActionMenu = typeof options.onItemActionMenu === 'function'
       ? options.onItemActionMenu
       : null;
+    // 拖拽互传（M4-3，2026-12-07 D8）：有物品的格子被左键/触屏按下时上报给组合面板
+    // （返回 true = 已登记为拖拽候选，点击动作延后到松开且未拖动时触发）
+    this.onItemPress = typeof options.onItemPress === 'function' ? options.onItemPress : null;
     this.currentFilter = 'all';
     this.slotSize = options.slotSize || 50;
     this.slotPadding = options.slotPadding || 5;
@@ -242,6 +245,44 @@ export class InventoryPanel extends UIElement {
    */
   setInputManager(inputManager) {
     this._inputManager = inputManager;
+  }
+
+  /** 取消触屏长按计时（拖拽起拖时调用：长按查看说明与拖拽互斥）。 */
+  cancelLongPress() {
+    this.longPressSlot = -1;
+    this.longPressActive = false;
+    this.longPressShowTooltip = false;
+  }
+
+  /** 可作为拖拽落下区域的格子网格范围（标题、过滤器行不算背包区域）。 */
+  getDropAreaRect() {
+    const top = this.y + this.slotStartY - this.slotPadding;
+    return { x: this.x, y: top, width: this.width, height: Math.max(0, this.y + this.height - top) };
+  }
+
+  /**
+   * 槽位在画面上的矩形（仅当前滚动可见的格子；筛选视图按显示位置换算）。
+   * @param {number} slotIndex - 背包真实槽位索引
+   * @returns {{x:number, y:number, width:number, height:number}|null}
+   */
+  getSlotRect(slotIndex) {
+    if (!this.entity || !(slotIndex >= 0)) return null;
+    const inventoryComponent = this.entity.getComponent('inventory');
+    if (!inventoryComponent || slotIndex >= inventoryComponent.maxSlots) return null;
+    let displayIndex = slotIndex;
+    if (inventoryComponent.currentFilter !== 'all') {
+      displayIndex = this.getFilteredItems(inventoryComponent).findIndex(entry => entry.index === slotIndex);
+      if (displayIndex < 0) return null;
+    }
+    const visibleRow = Math.floor(displayIndex / this.slotsPerRow) - this.scrollRow;
+    if (visibleRow < 0 || visibleRow >= this.maxVisibleRows) return null;
+    const step = this.slotSize + this.slotPadding;
+    return {
+      x: this.x + this.slotStartX + (displayIndex % this.slotsPerRow) * step,
+      y: this.y + this.slotStartY + visibleRow * step,
+      width: this.slotSize,
+      height: this.slotSize
+    };
   }
 
   /**
@@ -1316,6 +1357,11 @@ export class InventoryPanel extends UIElement {
     const slotIndex = this.getSlotAtPosition(x, y);
     if (slotIndex >= 0) {
       if (button === 'left') {
+        // 拖拽互传（M4-3，2026-12-07 D8/D11）：有物品的格子先交给组合面板登记拖拽候选；
+        // 桌面端的即时动作（装备/使用）改由组合面板在「松开且未拖动」时触发
+        const dragRegistered = !!this.onItemPress
+          && !!this.entity?.getComponent?.('inventory')?.getSlot?.(slotIndex)?.item
+          && this.onItemPress({ slotIndex, x, y }) === true;
         if (!this.showTooltip) {
           // 移动端：不立即使用/装备，进入长按检测模式
           // 短按释放 → update() 中执行 handleSlotLeftClick
@@ -1324,8 +1370,8 @@ export class InventoryPanel extends UIElement {
           this.longPressStart = performance.now();
           this.longPressActive = false;
           this.longPressShowTooltip = false;
-        } else {
-          // 桌面端：直接使用/装备
+        } else if (!dragRegistered) {
+          // 桌面端：直接使用/装备（未接入拖拽时的旧行为）
           this.handleSlotLeftClick(slotIndex);
         }
       } else if (button === 'right') {

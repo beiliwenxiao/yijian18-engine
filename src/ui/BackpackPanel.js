@@ -13,10 +13,23 @@
 import { UIElement } from './UIElement.js';
 import { PlayerInfoPanel } from './PlayerInfoPanel.js';
 import { InventoryPanel } from './InventoryPanel.js';
-import { PadButton } from '../core/input/Xbox360Profile.js';
+import { PadButton, PAD_BUTTON_LABELS } from '../core/input/Xbox360Profile.js';
 import { UiNavStickReader } from '../core/input/UiNavStickReader.js';
+import { ItemIconRenderer } from './ItemIconRenderer.js';
 
 const RARITY_COLORS = ['#ffffff', '#1eff00', '#0070dd', '#a335ee', '#ff8000'];
+// 拖拽落下失败的提示文案（按物品命令返回的 code；D8：目标放不下时物品留在原处并提示）
+const DRAG_FAILURE_TEXT = {
+  inventoryFull: '背包已满，物品未移动',
+  cargoCapacityFull: '背包已满，物品未移动',
+  resourceCapacityFull: '资源容量已满，物品未移动',
+  invalidEquipmentSlot: '类型不符，无法装备到该位置',
+  itemNotEquippable: '该物品无法装备',
+  slotOccupied: '目标格已被其他物品占用',
+  slotFull: '目标格已堆满',
+  partialSwapRejected: '物品未移动',
+  itemMissing: '物品已发生变化，未移动'
+};
 
 /**
  * 单一背包面板：组合角色属性、已装备物品和背包物品。
@@ -109,6 +122,9 @@ export class BackpackPanel extends UIElement {
       onIntent: (intentType, payload, intentOptions) => this._forwardIntent(intentType, payload, intentOptions),
       onEquipmentUnequip: slotType => this._submitUnequip(slotType),
       onItemActionMenu: descriptor => this.openItemActionMenu(descriptor),
+      onItemPress: (slotIndex, x, y) => this._beginDragPress(
+        { kind: 'inventory', panel: this.inventoryContent, slotIndex }, { x, y }
+      ),
       getProjection: options.getProjection
     });
     // 将领随身包 strip（M3-4 同屏上下，2026-12-07 用户裁定 D6）：选中将领时显示于
@@ -124,13 +140,25 @@ export class BackpackPanel extends UIElement {
       maxVisibleRows: 1,
       showFilters: false,
       slotStartY: 46,
+      // 触屏交互与主背包一致（短按菜单 / 长按说明 / 按住拖拽），跟随主背包的布局模式
+      showTooltip: options.inventoryOptions?.showTooltip !== false,
       ...options.personalInventoryOptions,
       onIntent: (intentType, payload, intentOptions) => this._forwardIntent(intentType, payload, intentOptions, this.personalContent),
       onItemActionMenu: descriptor => this.openItemActionMenu({ ...descriptor, source: 'personal' }),
+      onItemPress: (slotIndex, x, y) => this._beginDragPress(
+        { kind: 'inventory', panel: this.personalContent, slotIndex }, { x, y }
+      ),
       getProjection: options.getProjection
     });
     // 「全部收进主背包」按钮矩形（render 时更新，D6 随身包标题旁）
     this._personalPackButton = null;
+    // 拖拽互传（M4-3，2026-12-07 用户裁定 D8~D11）：本面板同时持有随身包、主背包与装备区，
+    // 拖拽状态统一在这里管理——按下登记、超过阈值起拖、松开落下、其余情况取消。
+    this._drag = null;
+    this._pointerPress = null;
+    this._inputManager = null;
+    // 拖拽失败提示出口（场景注入通知系统）
+    this._notify = typeof options.notify === 'function' ? options.notify : null;
 
     this._setContentFrameTransparent();
     this._syncContentLayout();
@@ -144,6 +172,11 @@ export class BackpackPanel extends UIElement {
   get personalStripVisible() {
     const companion = this.selectedCompanionEntity;
     return !!(companion && companion !== this._playerEntity && companion.getComponent?.('inventory'));
+  }
+
+  /** 是否有指针按下登记尚未结束（拖拽中，或等待「松开且未拖动 = 点击」的判定）。 */
+  get hasPendingDragPress() {
+    return this._drag !== null && this._drag.gamepad !== true;
   }
 
   setEntity(entity) {
@@ -173,6 +206,8 @@ export class BackpackPanel extends UIElement {
   selectCompanion(entity) {
     const next = entity && entity !== this._playerEntity ? entity : null;
     if (next === this.selectedCompanionEntity) return false;
+    // 拖拽过程中切换选中将领：一律取消（D8 取消规则）
+    this.cancelDrag();
     this.selectedCompanionEntity = next;
     this._applyDisplayEntity();
     return true;
@@ -234,7 +269,10 @@ export class BackpackPanel extends UIElement {
   }
 
   setInputManager(inputManager) {
+    this._inputManager = inputManager || null;
     this.inventoryContent.setInputManager(inputManager);
+    // 随身包 strip 同样需要感知手指松开（触屏短按/长按的释放检测依赖它）
+    this.personalContent.setInputManager(inputManager);
   }
 
   useItem(slotIndex) {
@@ -259,6 +297,7 @@ export class BackpackPanel extends UIElement {
 
   hide() {
     super.hide();
+    this.cancelDrag();
     this.closeItemActionMenu();
     this._resetLeftStickNavigation();
     this.inventoryContent.endScrollbarDrag();
@@ -315,12 +354,19 @@ export class BackpackPanel extends UIElement {
     ctx.stroke();
     ctx.restore();
 
+    // 手柄抓取中：装备槽焦点的说明框会盖住背包区，抓取期间不显示（落点由拖拽高亮表达）
+    const grabbing = this._drag?.gamepad === true;
+    const focusedEquipSlot = this.playerInfoContent.focusedEquipSlot;
+    if (grabbing) this.playerInfoContent.focusedEquipSlot = null;
     this.playerInfoContent.render(ctx);
+    if (grabbing) this.playerInfoContent.focusedEquipSlot = focusedEquipSlot;
     this.inventoryContent.render(ctx);
     this.personalContent.render(ctx);
+    this._renderDragOverlay(ctx);
     this._drawPersonalPackButton(ctx);
     this._drawCloseButton(ctx);
     this._renderItemActionMenu(ctx);
+    this._renderDragIcon(ctx);
   }
 
   /** 「全部收进主背包」按钮（M3-4 D6：随身包 strip 标题行右侧；随身包为空时禁用态）。 */
@@ -349,14 +395,29 @@ export class BackpackPanel extends UIElement {
 
   handleMouseMove(x, y) {
     if (!this.visible || this._itemActionMenu.visible) return;
+    this._updateDrag(x, y);
     this.playerInfoContent.handleMouseMove(x, y);
     this.inventoryContent.handleMouseMove(x, y);
     if (this.personalContent.visible) this.personalContent.handleMouseMove(x, y);
     this._closeButtonHovered = this._isCloseButtonHit(x, y);
+    if (this._drag?.phase === 'drag') this._suppressHoverTooltips();
+  }
+
+  /** 拖拽中不显示悬停提示（图标跟随指针，提示框会遮挡落点）。 */
+  _suppressHoverTooltips() {
+    for (const panel of [this.inventoryContent, this.personalContent]) {
+      panel.hoveredSlot = -1;
+      panel.hoverTime = 0;
+      panel.lastHoveredSlot = -1;
+    }
+    this.playerInfoContent.hoveredEquipSlot = null;
   }
 
   handleMouseClick(x, y, button = 'left') {
     if (!this.visible) return false;
+    this._pointerPress = { x, y };
+    // 拖拽进行中忽略再次按下（多指等），松开时统一落下
+    if (this._drag?.phase === 'drag') return true;
     const fx = this.x + this._contentOffsetX;
     const fy = this.y + this._contentOffsetY;
     if (x < fx || x > fx + this._contentWidth || y < fy || y > fy + this._contentHeight) return false;
@@ -415,6 +476,21 @@ export class BackpackPanel extends UIElement {
       return true;
     }
 
+    // 手柄抓取模式（M4-6，规格 §7.3）：抓着物品时左摇杆移动焦点，A/X/Y 放下，B/RS 放弃
+    if (this._drag?.gamepad) {
+      if (gamepad?.isButtonPressed?.(PadButton.B) || gamepad?.isButtonPressed?.(PadButton.RS)) {
+        this.cancelDrag();
+        return true;
+      }
+      const grabDirection = this._readLeftStickDirection(gamepad);
+      if (grabDirection) this._moveGamepadFocus(grabDirection);
+      if (gamepad?.isButtonPressed?.(PadButton.A) || gamepad?.isButtonPressed?.(PadButton.X)
+        || gamepad?.isButtonPressed?.(PadButton.Y)) {
+        this._dropGamepadGrab();
+      }
+      return true;
+    }
+
     const direction = this._readLeftStickDirection(gamepad);
     const confirmed = gamepad?.isButtonPressed?.(PadButton.A) === true
       || gamepad?.isButtonPressed?.(PadButton.X) === true;
@@ -424,6 +500,8 @@ export class BackpackPanel extends UIElement {
     } else {
       if (direction) this._moveGamepadFocus(direction);
       if (confirmed) this._openFocusedItemActionMenu();
+      // 抓取键 Y：背包内未占用（游戏内为跳跃，菜单中无意义）
+      if (gamepad?.isButtonPressed?.(PadButton.Y) === true) this._beginGamepadGrab();
     }
     return true;
   }
@@ -432,7 +510,7 @@ export class BackpackPanel extends UIElement {
   _handleEquipmentSlotClick(slotType, button) {
     const item = this.playerInfoContent.getEquipmentItem(slotType);
     if (!item) return true;
-    if (button === 'right' || this._isMobileLayout) {
+    if (button === 'right') {
       return this.openItemActionMenu({
         kind: 'equipment',
         slotType,
@@ -440,7 +518,18 @@ export class BackpackPanel extends UIElement {
         instanceId: item.instanceId ?? null
       });
     }
-    return this._submitUnequip(slotType);
+    // 左键与触屏（M4-3，D9/D11）：按下只登记拖拽候选，松开且未拖动才执行点击动作——
+    // 移动端布局点击打开菜单，桌面左键快捷卸下
+    const tapAction = this._isMobileLayout
+      ? () => this.openItemActionMenu({
+        kind: 'equipment', slotType, itemId: item.id, instanceId: item.instanceId ?? null
+      })
+      : () => this._submitUnequip(slotType);
+    if (this._beginDragPress({ kind: 'equipment', slotType }, this._pointerPress)) {
+      this._drag.tapAction = tapAction;
+      return true;
+    }
+    return tapAction();
   }
 
   _submitUnequip(slotType) {
@@ -472,6 +561,8 @@ export class BackpackPanel extends UIElement {
   }
 
   openItemActionMenu(descriptor = {}) {
+    // 拖拽过程中打开菜单：一律取消（D8 取消规则）
+    this.cancelDrag();
     const normalized = {
       kind: descriptor.kind,
       itemId: descriptor.itemId,
@@ -505,6 +596,8 @@ export class BackpackPanel extends UIElement {
     if (descriptor?.kind === 'equipment') {
       this._gamepadFocus.area = 'equipment';
       this._setEquipmentFocus(descriptor.slotType);
+    } else if (descriptor?.source === 'personal' && this.personalContent.visible) {
+      this._setBagFocus(this.personalContent, descriptor.slotIndex ?? 0);
     } else {
       this._gamepadFocus.area = 'inventory';
       this._setInventoryFocus(descriptor?.slotIndex ?? this._gamepadFocus.slotIndex);
@@ -515,6 +608,7 @@ export class BackpackPanel extends UIElement {
   resetGamepadFocus() {
     this._gamepadFocus.area = 'inventory';
     this._gamepadFocus.slotType = 'accessory';
+    this.personalContent.focusedSlot = -1;
     this._setInventoryFocus(0);
     this.playerInfoContent.setFocusedEquipSlot(null);
     this._resetLeftStickNavigation();
@@ -843,14 +937,19 @@ export class BackpackPanel extends UIElement {
 
   _moveGamepadFocus(direction) {
     if (this._gamepadFocus.area === 'equipment') return this._moveEquipmentFocus(direction);
-    return this._moveInventoryFocus(direction);
+    return this._moveBagFocus(direction);
   }
 
-  _moveInventoryFocus(direction) {
-    const inventory = this.inventoryContent.entity?.getComponent?.('inventory');
+  /**
+   * 背包区焦点移动（主背包与随身包，M4-6）：格内逐格移动；主背包上边界 → 随身包，
+   * 没有随身包 → 装备区；随身包下边界 → 主背包；左边界 → 装备区。抓取模式下沿用同一套移动。
+   */
+  _moveBagFocus(direction) {
+    const panel = this._gamepadFocus.area === 'personal' ? this.personalContent : this.inventoryContent;
+    const inventory = panel.entity?.getComponent?.('inventory');
     const maxSlots = Number(inventory?.maxSlots) || 0;
     if (maxSlots <= 0) return false;
-    const columns = this.inventoryContent.slotsPerRow;
+    const columns = panel.slotsPerRow;
     const slotIndex = Math.max(0, Math.min(maxSlots - 1, this._gamepadFocus.slotIndex));
     const row = Math.floor(slotIndex / columns);
     const col = slotIndex % columns;
@@ -860,12 +959,27 @@ export class BackpackPanel extends UIElement {
       const maxRow = positions.length ? Math.max(...positions.map(p => p.row)) : 3;
       return this._setEquipmentFocus(this.playerInfoContent.getEquipmentSlotAt(Math.min(maxRow, row), 2));
     }
+    if (direction === 'up' && row === 0 && panel === this.inventoryContent) {
+      if (this.personalContent.visible && this.personalContent.entity) {
+        return this._setBagFocus(this.personalContent, Math.min(col, this.personalContent.slotsPerRow - 1));
+      }
+      const slotRect = panel.getSlotRect(slotIndex);
+      const nearest = slotRect
+        ? this._nearestEquipmentSlot(slotRect.x + slotRect.width / 2, slotRect.y)
+        : null;
+      if (!nearest) return false;
+      this._gamepadFocus.area = 'equipment';
+      return this._setEquipmentFocus(nearest);
+    }
+    if (direction === 'down' && slotIndex + columns >= maxSlots && panel === this.personalContent) {
+      return this._setBagFocus(this.inventoryContent, Math.min(col, this.inventoryContent.slotsPerRow - 1));
+    }
     let next = slotIndex;
     if (direction === 'left' && col > 0) next--;
     else if (direction === 'right' && col < columns - 1 && slotIndex + 1 < maxSlots) next++;
     else if (direction === 'up' && slotIndex >= columns) next -= columns;
     else if (direction === 'down' && slotIndex + columns < maxSlots) next += columns;
-    return this._setInventoryFocus(next);
+    return this._setBagFocus(panel, next);
   }
 
   _moveEquipmentFocus(direction) {
@@ -888,19 +1002,26 @@ export class BackpackPanel extends UIElement {
   }
 
   _setInventoryFocus(slotIndex) {
-    const inventory = this.inventoryContent.entity?.getComponent?.('inventory');
+    return this._setBagFocus(this.inventoryContent, slotIndex);
+  }
+
+  /** 背包区焦点（主背包或随身包）：另一背包与装备区的焦点同步清空，并滚动到可见行。 */
+  _setBagFocus(panel, slotIndex) {
+    const inventory = panel.entity?.getComponent?.('inventory');
     const maxSlots = Number(inventory?.maxSlots) || 0;
     if (maxSlots <= 0) return false;
     const next = Math.max(0, Math.min(maxSlots - 1, Number(slotIndex) || 0));
+    this._gamepadFocus.area = panel === this.personalContent ? 'personal' : 'inventory';
     this._gamepadFocus.slotIndex = next;
-    this.inventoryContent.focusedSlot = next;
+    panel.focusedSlot = next;
+    (panel === this.personalContent ? this.inventoryContent : this.personalContent).focusedSlot = -1;
     this.playerInfoContent.setFocusedEquipSlot(null);
-    const row = Math.floor(next / this.inventoryContent.slotsPerRow);
-    if (row < this.inventoryContent.scrollRow) this.inventoryContent.scrollRow = row;
-    if (row >= this.inventoryContent.scrollRow + this.inventoryContent.maxVisibleRows) {
-      this.inventoryContent.scrollRow = row - this.inventoryContent.maxVisibleRows + 1;
+    const row = Math.floor(next / panel.slotsPerRow);
+    if (row < panel.scrollRow) panel.scrollRow = row;
+    if (row >= panel.scrollRow + panel.maxVisibleRows) {
+      panel.scrollRow = row - panel.maxVisibleRows + 1;
     }
-    this.inventoryContent.clampScroll();
+    panel.clampScroll();
     return true;
   }
 
@@ -909,7 +1030,54 @@ export class BackpackPanel extends UIElement {
     this._gamepadFocus.slotType = slotType;
     this.playerInfoContent.setFocusedEquipSlot(slotType);
     this.inventoryContent.focusedSlot = -1;
+    this.personalContent.focusedSlot = -1;
     return true;
+  }
+
+  /** 距指定点最近的装备槽（背包上边界越出时进入装备区用）。 */
+  _nearestEquipmentSlot(x, y) {
+    let best = null;
+    let bestDistance = Infinity;
+    for (const [slotType, rect] of Object.entries(this.playerInfoContent.equipSlots || {})) {
+      const distance = Math.hypot(rect.x + rect.width / 2 - x, rect.y + rect.height / 2 - y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = slotType;
+      }
+    }
+    return best;
+  }
+
+  /** 当前焦点对应的物品来源（装备槽或背包格子）。 */
+  _focusSource() {
+    const focus = this._gamepadFocus;
+    if (focus.area === 'equipment') return { kind: 'equipment', slotType: focus.slotType };
+    if (focus.area === 'personal') return { kind: 'inventory', panel: this.personalContent, slotIndex: focus.slotIndex };
+    if (focus.area === 'inventory') return { kind: 'inventory', panel: this.inventoryContent, slotIndex: focus.slotIndex };
+    return null;
+  }
+
+  /** 手柄抓取（M4-6）：抓起焦点所在格的物品；抓取中复用拖拽的落下判定与表现。 */
+  _beginGamepadGrab() {
+    const source = this._focusSource();
+    if (!source) return false;
+    const item = source.kind === 'inventory'
+      ? source.panel.entity?.getComponent?.('inventory')?.getSlot?.(source.slotIndex)?.item || null
+      : this.playerInfoContent.getEquipmentItem(source.slotType);
+    if (!item) return false;
+    this._drag = { phase: 'drag', gamepad: true, source, item, tapAction: null };
+    this._resetLeftStickNavigation();
+    return true;
+  }
+
+  _dropGamepadGrab() {
+    const drag = this._drag;
+    const target = this._focusDropTarget();
+    if (!target) return false;
+    // 焦点在不可放置的位置：不放下，继续抓着（红色高亮说明原因）
+    if (this._dropTargetState(drag, target) === 'invalid') return false;
+    this._drag = null;
+    return this._dropToTarget(drag, target);
   }
 
   _openFocusedItemActionMenu() {
@@ -919,11 +1087,18 @@ export class BackpackPanel extends UIElement {
       if (!item) return true;
       return this.openItemActionMenu({ kind: 'equipment', slotType, itemId: item.id, instanceId: item.instanceId ?? null });
     }
-    const inventory = this.inventoryContent.entity?.getComponent?.('inventory');
-    const slotIndex = this._gamepadFocus.slotIndex;
-    const item = inventory?.getSlot?.(slotIndex)?.item || null;
+    const source = this._focusSource();
+    const item = source?.kind === 'inventory'
+      ? source.panel.entity?.getComponent?.('inventory')?.getSlot?.(source.slotIndex)?.item || null
+      : null;
     if (!item) return true;
-    return this.openItemActionMenu({ kind: 'inventory', slotIndex, itemId: item.id, instanceId: item.instanceId ?? null });
+    return this.openItemActionMenu({
+      kind: 'inventory',
+      slotIndex: source.slotIndex,
+      source: source.panel === this.personalContent ? 'personal' : 'inventory',
+      itemId: item.id,
+      instanceId: item.instanceId ?? null
+    });
   }
 
   _createContentLayout(parts) {
@@ -1081,6 +1256,347 @@ export class BackpackPanel extends UIElement {
       width: buttonWidth,
       height: buttonHeight
     };
+  }
+
+  /* ── 拖拽互传（M4-3/M4-5，2026-12-07 用户裁定 D8~D11）─────────────────────────
+   * 状态机：空闲 --左键/触屏按在有物品的格子上--> press
+   *        press --移动超过阈值（桌面 6px / 触屏 12px）--> drag
+   *        press --松开--> 点击（沿用原有动作）
+   *        drag  --松开--> 落下判定；关闭背包 / 切换将领 / 打开菜单 --> 取消
+   * 落下判定：命中格子按格位处理，未命中格子按背包区域处理（D8）。
+   * -------------------------------------------------------------------------- */
+
+  /** 取消进行中的拖拽（物品不动）。 */
+  cancelDrag() {
+    this._drag = null;
+  }
+
+  /**
+   * 登记一次按下；返回 true 表示已登记（调用方不得再执行「按下即触发」的动作）。
+   * @param {{kind:'inventory', panel:InventoryPanel, slotIndex:number}|{kind:'equipment', slotType:string}} source
+   * @param {{x:number, y:number}} [point] - 按下位置
+   * @returns {boolean}
+   */
+  _beginDragPress(source, point) {
+    if (!point || this._itemActionMenu.visible) return false;
+    if (this._drag) return this._drag.phase === 'press';
+    const item = source.kind === 'inventory'
+      ? source.panel.entity?.getComponent?.('inventory')?.getSlot?.(source.slotIndex)?.item || null
+      : this.playerInfoContent.getEquipmentItem(source.slotType);
+    if (!item) return false;
+    this._drag = {
+      phase: 'press',
+      source,
+      item,
+      startX: point.x,
+      startY: point.y,
+      x: point.x,
+      y: point.y,
+      threshold: this._inputManager?.mouse?.isTouch === true ? 12 : 6,
+      tapAction: null
+    };
+    // 桌面背包格：按下不再立即装备/使用，松开且未拖动时才执行
+    if (source.kind === 'inventory' && source.panel.showTooltip) {
+      this._drag.tapAction = () => source.panel.handleSlotLeftClick(source.slotIndex);
+    }
+    return true;
+  }
+
+  _updateDrag(x, y) {
+    const drag = this._drag;
+    if (!drag) return;
+    drag.x = x;
+    drag.y = y;
+    if (drag.phase !== 'press' || Math.hypot(x - drag.startX, y - drag.startY) < drag.threshold) return;
+    drag.phase = 'drag';
+    // 起拖后取消触屏长按计时；拖拽过程中不弹物品菜单
+    this.inventoryContent.cancelLongPress();
+    this.personalContent.cancelLongPress();
+  }
+
+  /**
+   * 指针松开（场景面板每帧接线）。拖拽中 = 落下；仅按下未拖动 = 执行原有点击动作。
+   * @returns {boolean} 是否消费了本次松开
+   */
+  handleMouseRelease(x, y) {
+    const drag = this._drag;
+    this._drag = null;
+    if (!drag || !this.visible) return false;
+    if (drag.phase === 'drag') return this._dropDrag(drag, x, y);
+    if (drag.tapAction) drag.tapAction();
+    return true;
+  }
+
+  _equipmentSlotAt(x, y) {
+    for (const [slotType, rect] of Object.entries(this.playerInfoContent.equipSlots || {})) {
+      if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height) {
+        return slotType;
+      }
+    }
+    return null;
+  }
+
+  _bagPanels() {
+    return this.personalContent.visible ? [this.personalContent, this.inventoryContent] : [this.inventoryContent];
+  }
+
+  /** 落点判定（命中优先级）：装备槽 → 背包格子 → 背包区域 → 装备区 → null（取消）。 */
+  _resolveDropTarget(x, y) {
+    const slotType = this._equipmentSlotAt(x, y);
+    if (slotType) return { kind: 'equipmentSlot', slotType };
+    for (const panel of this._bagPanels()) {
+      if (!panel.entity) continue;
+      const slotIndex = panel.getSlotAtPosition(x, y);
+      if (slotIndex >= 0) return { kind: 'bagSlot', panel, slotIndex };
+    }
+    for (const panel of this._bagPanels()) {
+      const area = panel.getDropAreaRect();
+      if (x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height) {
+        return { kind: 'bagArea', panel };
+      }
+    }
+    if (this._isInBounds(x, y, this._characterBounds)) return { kind: 'equipmentArea' };
+    return null;
+  }
+
+  _isEquippable(item) {
+    return item?.type === 'equipment' || item?.type === 'tool';
+  }
+
+  /** 落点状态：valid 可放 / invalid 不可放 / neutral 落回原处（无操作）/ none 无落点。 */
+  _dropTargetState(drag, target) {
+    if (!target) return 'none';
+    const { source, item } = drag;
+    if (source.kind === 'equipment') {
+      // 已装备物品只能拖到背包；不支持装备槽之间拖动
+      return target.kind === 'bagSlot' || target.kind === 'bagArea' ? 'valid' : 'invalid';
+    }
+    if (target.kind === 'equipmentSlot' || target.kind === 'equipmentArea') {
+      if (!this._isEquippable(item)) return 'invalid';
+      if (target.kind === 'equipmentArea') return 'valid';
+      const equipment = this.playerInfoContent.player?.getComponent?.('equipment');
+      return !equipment || equipment.isValidEquipmentForSlot(item, target.slotType) ? 'valid' : 'invalid';
+    }
+    if (target.kind === 'bagArea') return target.panel === source.panel ? 'neutral' : 'valid';
+    return target.panel === source.panel && target.slotIndex === source.slotIndex ? 'neutral' : 'valid';
+  }
+
+  _inventoryRef(panel) {
+    const entity = panel?._entitySource;
+    return entity ? `${entity.id}:inventory` : null;
+  }
+
+  _dropDrag(drag, x, y) {
+    const target = this._resolveDropTarget(x, y);
+    // 其他位置或面板外：取消，物品不动
+    if (!target) return false;
+    return this._dropToTarget(drag, target);
+  }
+
+  /** 手柄抓取的落点 = 当前焦点（手柄焦点总在格子或槽位上，不需要按区域落下）。 */
+  _focusDropTarget() {
+    const focus = this._gamepadFocus;
+    if (focus.area === 'equipment') return { kind: 'equipmentSlot', slotType: focus.slotType };
+    if (focus.area === 'personal') return { kind: 'bagSlot', panel: this.personalContent, slotIndex: focus.slotIndex };
+    if (focus.area === 'inventory') return { kind: 'bagSlot', panel: this.inventoryContent, slotIndex: focus.slotIndex };
+    return null;
+  }
+
+  _dropToTarget(drag, target) {
+    return drag.source.kind === 'inventory'
+      ? this._dropBagItem(drag.source, target)
+      : this._dropEquippedItem(drag.source, target);
+  }
+
+  /** 背包物品落下：装备槽/装备区 = 装备；格子 = 移到该格；背包区域 = 整组转入。 */
+  _dropBagItem(source, target) {
+    const stack = source.panel.entity?.getComponent?.('inventory')?.getSlot?.(source.slotIndex);
+    // 拖拽期间物品已被其他命令消耗：取消
+    if (!stack?.item) return false;
+    const item = stack.item;
+    const payload = { itemId: item.id, instanceId: item.instanceId ?? null };
+    if (target.kind === 'equipmentSlot' || target.kind === 'equipmentArea') {
+      if (!this._isEquippable(item)) {
+        this._notifyDragFailure('itemNotEquippable');
+        return false;
+      }
+      // 命中装备槽则装备到该槽；只命中装备区则按常规规则自动选槽。
+      // 经 _forwardIntent 注入扣减背包 inventoryId 与装备归属 targetId（左侧展示的角色）
+      if (target.kind === 'equipmentSlot') payload.slot = target.slotType;
+      return this._submitDragIntent('item.equip', payload, source.panel);
+    }
+    const sourceId = this._inventoryRef(source.panel);
+    const targetId = this._inventoryRef(target.panel);
+    if (!sourceId || !targetId) return false;
+    if (target.kind === 'bagSlot') {
+      if (target.panel === source.panel && target.slotIndex === source.slotIndex) return false;
+      return this._submitDragIntent('item.moveToSlot', {
+        ...payload, quantity: stack.quantity, sourceId, targetId,
+        fromIndex: source.slotIndex, toIndex: target.slotIndex
+      });
+    }
+    // 落回自己所在的背包区域：不转移
+    if (target.panel === source.panel) return false;
+    // 未命中格子：整组转入该背包，自动找空位或合并（沿用 item.transfer）
+    return this._submitDragIntent('item.transfer', { ...payload, quantity: stack.quantity, sourceId, targetId });
+  }
+
+  /** 已装备物品落下到背包：卸下并放入该背包；命中格子则落到该格（D9）。 */
+  _dropEquippedItem(source, target) {
+    if (target.kind !== 'bagSlot' && target.kind !== 'bagArea') return false;
+    if (!this.playerInfoContent.getEquipmentItem(source.slotType)) return false;
+    const payload = { slot: source.slotType, toInventoryId: this._inventoryRef(target.panel) };
+    if (!payload.toInventoryId) return false;
+    if (target.kind === 'bagSlot') payload.toSlotIndex = target.slotIndex;
+    const owner = this.selectedCompanionEntity;
+    if (owner && owner !== this._playerEntity) payload.targetId = owner.id;
+    return this._submitDragIntent('item.unequip', payload);
+  }
+
+  /** 提交拖拽产生的物品命令；成功反馈沿用各命令既有消息链，失败给出提示。 */
+  _submitDragIntent(intentType, payload, sourcePanel = null) {
+    if (typeof this._onIntentSource !== 'function') return false;
+    const result = sourcePanel
+      ? this._forwardIntent(intentType, payload, {}, sourcePanel)
+      : this._onIntentSource(intentType, payload, {});
+    if (!result || typeof result.then !== 'function') return false;
+    result
+      .then(outcome => { if (outcome?.ok !== true) this._notifyDragFailure(outcome?.code); })
+      .catch(() => this._notifyDragFailure(null));
+    return true;
+  }
+
+  _notifyDragFailure(code) {
+    if (this._notify) this._notify(DRAG_FAILURE_TEXT[code] || '物品未移动', 'warning');
+  }
+
+  /** 拖拽表现：来源格压暗（半透明观感）+ 目标高亮（绿 = 可放，红 = 不可放）。 */
+  _renderDragOverlay(ctx) {
+    const drag = this._drag;
+    if (!drag || drag.phase !== 'drag') return;
+    const equipSlots = this.playerInfoContent.equipSlots || {};
+    const sourceRect = drag.source.kind === 'inventory'
+      ? drag.source.panel.getSlotRect(drag.source.slotIndex)
+      : equipSlots[drag.source.slotType] || null;
+    const target = drag.gamepad ? this._focusDropTarget() : this._resolveDropTarget(drag.x, drag.y);
+    const state = this._dropTargetState(drag, target);
+    let targetRect = null;
+    if (target?.kind === 'equipmentSlot') targetRect = equipSlots[target.slotType] || null;
+    else if (target?.kind === 'bagSlot') targetRect = target.panel.getSlotRect(target.slotIndex);
+    else if (target?.kind === 'bagArea') targetRect = target.panel.getDropAreaRect();
+    else if (target?.kind === 'equipmentArea') targetRect = this._equipmentAreaRect(equipSlots);
+
+    ctx.save();
+    if (sourceRect) {
+      ctx.fillStyle = 'rgba(4, 8, 16, 0.62)';
+      ctx.fillRect(sourceRect.x, sourceRect.y, sourceRect.width, sourceRect.height);
+    }
+    if (targetRect && state !== 'neutral') {
+      const valid = state === 'valid';
+      ctx.fillStyle = valid ? 'rgba(125, 255, 176, 0.14)' : 'rgba(255, 107, 107, 0.16)';
+      ctx.fillRect(targetRect.x, targetRect.y, targetRect.width, targetRect.height);
+      ctx.strokeStyle = valid ? '#7dffb0' : '#ff6b6b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(targetRect.x + 1, targetRect.y + 1, targetRect.width - 2, targetRect.height - 2);
+      if (!valid) {
+        ctx.fillStyle = '#ff6b6b';
+        ctx.font = 'bold 12px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('无法放置', targetRect.x + targetRect.width / 2, targetRect.y - 6);
+      }
+    }
+    // 手柄抓取：顶部提示已抓起的物品与按键
+    if (drag.gamepad) {
+      const quantity = drag.source.kind === 'inventory'
+        ? drag.source.panel.entity?.getComponent?.('inventory')?.getSlot?.(drag.source.slotIndex)?.quantity || 0
+        : drag.item.quantity || 0;
+      const hint = `已抓起：${drag.item.name || drag.item.id}${quantity > 1 ? ` ×${quantity}` : ''}`;
+      const keys = `${PAD_BUTTON_LABELS[PadButton.A]} 放下    ${PAD_BUTTON_LABELS[PadButton.B]} 取消`;
+      ctx.font = 'bold 13px Arial';
+      const keysWidth = Math.ceil(ctx.measureText(keys).width);
+      const hintWidth = Math.ceil(ctx.measureText(hint).width) + keysWidth + 44;
+      const hintX = this.x + this._contentOffsetX + (this._contentWidth - hintWidth) / 2;
+      const hintY = this.y + this.titleBarHeight + 8;
+      ctx.fillStyle = 'rgba(5, 10, 18, 0.92)';
+      ctx.strokeStyle = '#c49a52';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(hintX, hintY, hintWidth, 24, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = RARITY_COLORS[drag.item.rarity] || '#ffffff';
+      ctx.fillText(hint, hintX + 14, hintY + 12);
+      ctx.fillStyle = '#cfd8e3';
+      ctx.fillText(keys, hintX + hintWidth - 14 - keysWidth, hintY + 12);
+    }
+    ctx.restore();
+  }
+
+  _equipmentAreaRect(equipSlots) {
+    const rects = Object.values(equipSlots);
+    if (rects.length === 0) return null;
+    const left = Math.min(...rects.map(rect => rect.x));
+    const top = Math.min(...rects.map(rect => rect.y));
+    return {
+      x: left,
+      y: top,
+      width: Math.max(...rects.map(rect => rect.x + rect.width)) - left,
+      height: Math.max(...rects.map(rect => rect.y + rect.height)) - top
+    };
+  }
+
+  /** 拖拽表现：物品图标跟随指针，下方标注名称与数量。 */
+  _renderDragIcon(ctx) {
+    const drag = this._drag;
+    if (!drag || drag.phase !== 'drag') return;
+    const item = drag.item;
+    const quantity = drag.source.kind === 'inventory'
+      ? drag.source.panel.entity?.getComponent?.('inventory')?.getSlot?.(drag.source.slotIndex)?.quantity || 0
+      : item.quantity || 0;
+    const size = drag.source.kind === 'inventory' ? drag.source.panel.slotSize : 44;
+    // 手柄抓取：图标悬浮在焦点格子旁（优先上沿之上，越出面板则放到下沿之下）
+    let iconX = drag.x;
+    let iconY = drag.y;
+    if (drag.gamepad) {
+      const rect = this._focusRect();
+      if (!rect) return;
+      iconX = rect.x + rect.width / 2;
+      iconY = rect.y - size / 2 - 4;
+      if (iconY - size / 2 < this.y) iconY = rect.y + rect.height + size / 2 + 4;
+    }
+    ctx.save();
+    if (!ItemIconRenderer.drawIcon(ctx, item, iconX, iconY, size)) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(item.name || item.id).slice(0, 2), iconX, iconY + 5);
+    }
+    // 手柄抓取的名称与数量显示在顶部提示里，图标下不再重复标注
+    if (!drag.gamepad) {
+      const label = `${item.name || item.id}${quantity > 1 ? ` ×${quantity}` : ''}`;
+      ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center';
+      const labelWidth = Math.ceil(ctx.measureText(label).width) + 12;
+      const labelY = drag.y + size / 2 + 4;
+      ctx.fillStyle = 'rgba(5, 10, 18, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(drag.x - labelWidth / 2, labelY, labelWidth, 18, 4);
+      ctx.fill();
+      ctx.fillStyle = RARITY_COLORS[item.rarity] || '#ffffff';
+      ctx.fillText(label, drag.x, labelY + 13);
+    }
+    ctx.restore();
+  }
+
+  /** 当前焦点格子在画面上的矩形（装备槽或背包格子）。 */
+  _focusRect() {
+    const source = this._focusSource();
+    if (!source) return null;
+    return source.kind === 'equipment'
+      ? this.playerInfoContent.equipSlots?.[source.slotType] || null
+      : source.panel.getSlotRect(source.slotIndex);
   }
 
   _getPartsBounds(parts, fallback) {

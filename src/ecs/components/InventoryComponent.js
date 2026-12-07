@@ -318,6 +318,48 @@ export class InventoryComponent extends Component {
   }
 
   /**
+   * 把物品放入指定槽位（拖拽互传的格位级事务用，2026-12-07 M4-1）：
+   * 空槽新建堆叠；同类可堆叠则合并；其他情况不放入。
+   * @param {number} slotIndex - 目标槽位索引
+   * @param {Object} item - 物品数据
+   * @param {number} quantity - 数量
+   * @returns {number} 实际放入的数量
+   */
+  addToSlot(slotIndex, item, quantity = 1) {
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= this.slots.length) return 0;
+    if (!item || !(quantity > 0)) return 0;
+    const slot = this.slots[slotIndex];
+    if (!slot) {
+      const maxStack = item.instanceId ? 1 : Math.max(1, item.maxStack || 1);
+      const placed = Math.min(quantity, maxStack);
+      this.slots[slotIndex] = new ItemStack(item, placed);
+      return placed;
+    }
+    if (slot.item.id !== item.id || slot.item.instanceId || item.instanceId) return 0;
+    return slot.addToStack(quantity);
+  }
+
+  /**
+   * 按槽位位置导出（含空位），供格位级事务做快照——与 exportItems 不同，
+   * 保留物品所在格位，回滚后不会打乱玩家整理过的背包。
+   * @returns {Array<{item: Object, quantity: number}|null>}
+   */
+  exportSlots() {
+    return this.slots.map(slot => (slot ? { item: slot.item, quantity: slot.quantity } : null));
+  }
+
+  /**
+   * 按 exportSlots 的快照原位恢复（整体替换）。
+   * @param {Array} snapshot - exportSlots 的返回值
+   */
+  restoreSlots(snapshot = []) {
+    this.slots.fill(null);
+    (snapshot || []).forEach((entry, index) => {
+      if (entry) this.addToSlot(index, entry.item, entry.quantity);
+    });
+  }
+
+  /**
    * 获取空槽位数量
    * @returns {number}
    */
