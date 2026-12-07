@@ -13,6 +13,7 @@
 import { Logger } from '../core/Logger.js';
 import { UIElement } from './UIElement.js';
 import { ItemIconRenderer } from './ItemIconRenderer.js';
+import { LIFE_SKILL_SLOTS } from '../ecs/components/EquipmentComponent.js';
 
 /**
  * 玩家信息面板
@@ -97,7 +98,7 @@ export class PlayerInfoPanel extends UIElement {
       'refugee': '平民'
     };
     
-    // 装备槽位置定义（3列5行布局）
+    // 装备槽位置定义（3列5行布局 + 生活装备 2×2，2026-12-07 生活装备栏位）
     this.equipSlotPositions = {
       'accessory': { row: 0, col: 0, label: '饰品' },
       'helmet': { row: 0, col: 1, label: '头盔' },
@@ -113,7 +114,12 @@ export class PlayerInfoPanel extends UIElement {
       'mount': { row: 3, col: 2, label: '坐骑' },
       'trinket1': { row: 4, col: 0, label: '饰品' },
       'pants': { row: 4, col: 1, label: '裤子' },
-      'trinket2': { row: 4, col: 2, label: '饰品' }
+      'trinket2': { row: 4, col: 2, label: '饰品' },
+      // 生活装备组（工具按 toolType 对应入槽；stats 不计入战斗加成）
+      'skinning': { row: 5, col: 0, label: '剥皮' },
+      'logging': { row: 5, col: 1, label: '伐木' },
+      'mining': { row: 6, col: 0, label: '采矿' },
+      'fishing': { row: 6, col: 1, label: '钓鱼' }
     };
   }
 
@@ -536,9 +542,19 @@ export class PlayerInfoPanel extends UIElement {
     eqStartY += 20;
 
     this.equipSlots = {};
+    let lastSlotWasLife = false;
     for (const [slotType, pos] of Object.entries(this.equipSlotPositions)) {
       const sx = eqStartX + pos.col * (slotSize + slotGap);
       const sy = eqStartY + pos.row * (slotSize + slotGap);
+      // 分组标题：进入生活装备组时在组首行上方画一次（2026-12-07 装备栏分组）
+      const isLifeSlot = LIFE_SKILL_SLOTS.includes(slotType);
+      if (isLifeSlot && !lastSlotWasLife) {
+        ctx.fillStyle = '#8a94a3';
+        ctx.font = 'bold 11px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('— 生活装备（不提供战斗加成） —', eqStartX + totalSlotsWidth / 2, sy - 14);
+      }
+      lastSlotWasLife = isLifeSlot;
 
       // 保存槽位位置(用于点击检测)
       this.equipSlots[slotType] = { x: sx, y: sy, width: slotSize, height: slotSize };
@@ -762,16 +778,27 @@ export class PlayerInfoPanel extends UIElement {
    */
   renderEquipmentSlots(ctx, startY, equipment) {
     this.equipSlots = {};
-    
+
     const slotsPerRow = 3; // 改为3列
     const slotWidth = this.equipSlotSize;
     const slotHeight = this.equipSlotSize;
     const totalWidth = slotsPerRow * slotWidth + (slotsPerRow - 1) * this.equipSlotPadding;
     const startX = this.x + (this.width - totalWidth) / 2;
-    
+    let lastSlotWasLife = false;
+
     for (const [slotType, position] of Object.entries(this.equipSlotPositions)) {
       const slotX = startX + position.col * (slotWidth + this.equipSlotPadding);
       const slotY = startY + position.row * (slotHeight + this.equipSlotPadding);
+      // 分组标题：进入生活装备组时在组首行上方画一次（2026-12-07 装备栏分组）
+      const isLifeSlot = LIFE_SKILL_SLOTS.includes(slotType);
+      if (isLifeSlot && !lastSlotWasLife) {
+        ctx.fillStyle = '#8a94a3';
+        ctx.font = 'bold 11px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('— 生活装备（不提供战斗加成） —', startX + totalWidth / 2, slotY - 12);
+      }
+      lastSlotWasLife = isLifeSlot;
+
       
       // 保存槽位置用于点击检测
       this.equipSlots[slotType] = {
@@ -1032,6 +1059,14 @@ export class PlayerInfoPanel extends UIElement {
     const rarityName = rarityNames[item.rarity] || '未知';
     ctx.fillText(`${typeName} | ${rarityName}`, tooltipX + 10, tooltipY + yOffset);
     yOffset += 15;
+
+    // 生活装备槽标注（2026-12-07 D2 裁定）：stats 不计入战斗加成
+    if (LIFE_SKILL_SLOTS.includes(activeSlot)) {
+      ctx.fillStyle = '#8a94a3';
+      ctx.font = '10px Arial';
+      ctx.fillText('生活装备 · 不提供战斗加成', tooltipX + 10, tooltipY + yOffset);
+      yOffset += 13;
+    }
     
     // 物品描述
     if (item.description) {

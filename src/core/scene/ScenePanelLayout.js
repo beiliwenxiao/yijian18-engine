@@ -221,6 +221,9 @@ export class ScenePanelLayout {
         return allowed;
       },
       onIntent: (intentType, payload, options) => scene.submitItemIntent(intentType, payload, options),
+      // 转移目标（M2-6 将领独立背包）：已入编将领中有 inventory 组件的实体（排除当前操控者）
+      getTransferTargets: () => (scene.getLegionGenerals?.() || []).filter(entity =>
+        entity && entity !== scene.playerEntity && entity.getComponent?.('inventory')),
       getProjection: () => scene.getItemLifecycleProjection?.(),
       // 立绘部件由场景渲染（2D 场景注入；其他场景缺省时面板画占位剪影）
       renderPortrait: (ctx, rect, entity) => scene.renderCharacterPortrait?.(ctx, rect, entity) === true

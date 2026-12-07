@@ -721,6 +721,26 @@ export class BaseGameSceneSetup extends Scene {
           return equipment?.exportRuntimeState?.() || equipment?.exportEquipment?.() || {};
         })()
       },
+      // 将领个人背包/装备（2026-12-07 M2-1 将领独立背包）：快照 player 段只覆盖当前操控
+      // 实体——未附身时将领（张角）实体不在其中，读档重建即丢个人背包。按
+      // getLegionGenerals 导出非操控将领的个人背包/账本/装备，读档由将领实体创建方回填。
+      generals: (this.getLegionGenerals?.() || [])
+        .filter(entity => entity && entity !== player)
+        .map(entity => {
+          const inv = entity.getComponent?.('inventory');
+          const eq = entity.getComponent?.('equipment');
+          inv?.setDefinitionResolver?.(id => this.gameLoader?.definitionRepository?.get('items', id)
+            || this.gameLoader?.definitionRepository?.get('equipment', id));
+          eq?.setDefinitionResolver?.(id => this.gameLoader?.definitionRepository?.get('items', id)
+            || this.gameLoader?.definitionRepository?.get('equipment', id));
+          return {
+            entityId: entity.id,
+            name: entity.name || null,
+            inventory: inv?.exportRuntimeStates?.() || [],
+            ledger: inv?.exportLedger?.() || null,
+            equipment: eq?.exportRuntimeState?.() || {}
+          };
+        }),
       tutorial: this.tutorialSystem?.saveProgress?.() || null,
       dialogue: this.dialogueSystem?.saveState?.() || null,
       authority: includeAuthority
@@ -946,6 +966,9 @@ export class BaseGameSceneSetup extends Scene {
         inventory.loadLedger(savedPlayer.ledger);
       }
     }
+    // 将领个人背包恢复（M2-1）：读档时将领实体可能尚未重建（_ensureZhangjiaoEntity
+    // 惰性创建）——暂存到场景字段，由将领实体创建方按 entityId 回填（旧档无 generals 段 = null）
+    this._savedGeneralsState = Array.isArray(data.generals) ? data.generals : null;
 
     this.tutorialSystem?.loadProgress?.(data.tutorial);
     const authorityResult = restoreAuthority

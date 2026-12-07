@@ -12,6 +12,7 @@
 
 import { RNG } from '../core/RNG.js';
 import { weaponKeyOf } from '../animation/SkeletonPartResolver.js';
+import { TOOL_SLOT_BY_TYPE } from '../ecs/components/EquipmentComponent.js';
 
 function stableSeed(value) {
   let hash = 2166136261;
@@ -357,14 +358,21 @@ export class GatheringSystem {
 
   /**
    * 查找满足 requiredToolType 的可用工具。
-   * 查找顺序：主手装备 → 背包。工具只需持有即可使用——装备到武器栏仅提供
-   * 属性加成与外观（如破旧斧头/旧剥皮刀），未装备放在背包里同样可用。
+   * 查找顺序：对应生活装备槽（toolType→skinning/logging/mining/fishing）→ 主手（旧档
+   * mainhand 上可能仍有工具）→ 背包。工具只需持有即可使用——装备到生活槽提供外观与
+   * 随身栏位（如破旧斧头/旧剥皮刀），未装备放在背包里同样可用。
    * 声明了耐久（durability/maxDurability 字段存在）的工具耐久耗尽后不可用；
    * 未声明耐久的工具视为永久可用。
    */
   _findTool(inventory, requiredToolType, owner = null) {
     if (!requiredToolType) return null;
-    const equipped = owner?.getComponent?.('equipment')?.getEquipment?.('mainhand') || null;
+    const equipment = owner?.getComponent?.('equipment') || null;
+    const lifeSlot = TOOL_SLOT_BY_TYPE[requiredToolType];
+    const fromLifeSlot = lifeSlot ? equipment?.getEquipment?.(lifeSlot) || null : null;
+    if (fromLifeSlot && fromLifeSlot.toolType === requiredToolType && this._isToolUsable(fromLifeSlot)) {
+      return fromLifeSlot;
+    }
+    const equipped = equipment?.getEquipment?.('mainhand') || null;
     if (equipped && equipped.toolType === requiredToolType && this._isToolUsable(equipped)) {
       return equipped;
     }

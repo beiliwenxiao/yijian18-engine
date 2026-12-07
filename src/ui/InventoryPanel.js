@@ -485,7 +485,8 @@ export class InventoryPanel extends UIElement {
 
   /**
    * 渲染面板编辑器自定义文本部件（坐标 = 缩放后的面板内相对坐标，与编辑器所见一致）。
-   * 支持 {playerName}/{class}/{level} 模板变量（与 PlayerInfoPanel 的 text 部件同语义）。
+   * 支持 {playerName}/{class}/{level}/{inventoryOwner} 模板变量——inventoryOwner =
+   * 背包归属标识（M2-2 将领独立背包：选中将领时「XX 的背包」，由 BackpackPanel 写入）。
    */
   renderCustomTextParts(ctx) {
     const parts = this._panelLayout?.parts || [];
@@ -493,10 +494,12 @@ export class InventoryPanel extends UIElement {
     const stats = this.player?.getComponent?.('stats') || null;
     const nameComponent = this.player?.getComponent?.('name');
     const playerName = nameComponent?.name || nameComponent?.displayName || this.player?.name || '玩家';
+    const inventoryOwner = this._inventoryOwnerLabel || this.title || '背包';
     for (const part of parts) {
       if (!this._isCustomTextPart(part)) continue;
       let text = String(part.text ?? '');
       text = text.replace(/\{playerName\}/g, playerName);
+      text = text.replace(/\{inventoryOwner\}/g, inventoryOwner);
       if (stats) {
         text = text.replace(/\{class\}/g, this.classNames?.[this.player?.class] || this.player?.class || '');
         text = text.replace(/\{level\}/g, stats.level || 1);

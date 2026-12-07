@@ -20,13 +20,14 @@
  * 这样同一套装备语义可以被 demo 场景、AI、存档回放等多处复用。
  */
 
+import { TOOL_SLOT_BY_TYPE } from '../ecs/components/EquipmentComponent.js';
+
 /** 内容侧 subType → EquipmentComponent 真实槽位 */
 export const SLOT_MAP = {
   weapon: 'mainhand',
   shield: 'offhand',
   ammo: 'offhand',
   ring: 'ring1',
-  tool: 'mainhand',
   pants: 'pants',
   skirt: 'pants',
   trinket: 'trinket1'
@@ -52,11 +53,16 @@ export class SceneEquipmentFlow {
 
   /**
    * 解析物品应装备到的真实槽位。
+   * 工具（subType: tool）按 toolType → 生活装备槽映射（2026-12-07 D1：工具不占主手）；
+   * 未映射的 toolType（如 shovel）返回空串 = 不可装备，背包持有即可用。
    * @param {Object} item
    * @returns {string}
    */
   static resolveSlot(item) {
     if (!item) return '';
+    if (item.subType === 'tool') {
+      return TOOL_SLOT_BY_TYPE[item.toolType] || '';
+    }
     return SLOT_MAP[item.subType] || item.subType;
   }
 

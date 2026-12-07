@@ -166,7 +166,13 @@ export class ItemLifecycleService {
   }
 
   _prepare(command, actor, context) {
-    const inventory = actor.getComponent?.('inventory');
+    // 扣减源解析（M2-4，2026-12-07 D4 口径）：背包区显示谁的背包就从谁扣——
+    // payload.inventoryId 优先（将领独立背包 `${id}:inventory`），缺省/解析失败回 actor 本人背包
+    const actorInventory = actor.getComponent?.('inventory') || null;
+    const inventoryId = command.payload?.inventoryId;
+    const inventory = inventoryId && this.resolveInventory
+      ? (this.resolveInventory(inventoryId, command) || actorInventory)
+      : actorInventory;
     const handlers = {
       [ITEM_LIFECYCLE_COMMANDS.PICKUP]: () => this._preparePickup(command, actor, inventory),
       [ITEM_LIFECYCLE_COMMANDS.USE]: () => this._prepareUse(command, actor, inventory),
@@ -678,14 +684,23 @@ export class ItemLifecycleService {
     const target = this._resolveEquipTarget(command, actor);
     if (!target) return { ok: false, code: 'targetMissing' };
     const equipment = target.getComponent?.('equipment');
-    if (!inventory || !equipment) return { ok: false, code: inventory ? 'equipmentMissing' : 'missingInventory' };
+    // 卸下回填归属（M2-5，2026-12-07）：装备在谁身上回谁背包——将领装备卸下回将领
+    // 自己背包（target 有 inventory）；无 inventory 组件回 payload.inventoryId 或 actor 背包兜底
+    const targetInventory = target !== actor ? target.getComponent?.('inventory') || null : null;
+    const backfillInventory = targetInventory
+      || (command.payload?.inventoryId && this.resolveInventory
+        ? (this.resolveInventory(command.payload.inventoryId, command) || inventory)
+        : inventory);
+    if (!backfillInventory || !equipment) {
+      return { ok: false, code: backfillInventory ? 'equipmentMissing' : 'missingInventory' };
+    }
     const slot = command.payload.slot;
     const item = slot ? equipment.getEquipment?.(slot) : null;
     if (!item) return { ok: false, code: 'equipmentSlotEmpty' };
     const quantity = item.quantity || 1;
-    const preview = this.inventoryTransactions.previewAdd(inventory, item, quantity);
+    const preview = this.inventoryTransactions.previewAdd(backfillInventory, item, quantity);
     if (preview.accepted !== quantity) return { ok: false, code: preview.reason || 'inventoryFull' };
-    const beforeInventory = inventorySnapshot(inventory);
+    const beforeInventory = inventorySnapshot(backfillInventory);
     const beforeEquipment = equipmentSnapshot(equipment);
     const beforeActor = actorSnapshot(actor);
     const beforeTarget = target !== actor ? actorSnapshot(target) : null;
@@ -700,7 +715,7 @@ export class ItemLifecycleService {
         const transactionId = `${command.operationId}:inventory`;
         transactionIds.push(transactionId);
         const added = this.inventoryTransactions.commit({
-          type: 'add', inventory, item: removed, quantity,
+          type: 'add', inventory: backfillInventory, item: removed, quantity,
           allowPartial: false, operationId: transactionId
         });
         if (!added.ok) return { ...added, code: added.code || 'inventoryFull' };
@@ -716,7 +731,7 @@ export class ItemLifecycleService {
         };
       },
       rollback: () => {
-        restoreInventory(inventory, beforeInventory);
+        restoreInventory(backfillInventory, beforeInventory);
         restoreEquipment(equipment, beforeEquipment);
         if (beforeTarget) restoreActor(target, beforeTarget);
         restoreActor(actor, beforeActor);

@@ -19,6 +19,22 @@ import { Logger } from '../../core/Logger.js';
 import { Component } from '../Component.js';
 
 /**
+ * 生活技能槽位（2026-12-07 用户裁定「工具=生活装备」）：剥皮/伐木/采矿/钓鱼 4 槽。
+ * 工具（subType: tool）装备到对应生活槽——不占主手、stats 不计入战斗加成（功能+外观）；
+ * 未装备放背包持有即可用（GatheringSystem 采集不受影响）。
+ */
+export const LIFE_SKILL_SLOTS = Object.freeze(['skinning', 'logging', 'mining', 'fishing']);
+const LIFE_SKILL_SLOT_SET = new Set(LIFE_SKILL_SLOTS);
+
+/** toolType → 生活槽位映射；未映射的 toolType（如 shovel）不可装备，背包持有即可用。 */
+export const TOOL_SLOT_BY_TYPE = Object.freeze({
+  skinningKnife: 'skinning',
+  axe: 'logging',
+  pickaxe: 'mining',
+  fishingRod: 'fishing'
+});
+
+/**
  * 装备组件
  * 管理角色的装备槽位和装备属性加成
  */
@@ -29,7 +45,7 @@ export class EquipmentComponent extends Component {
   constructor(options = {}) {
     super('equipment');
     this.definitionResolver = typeof options.definitionResolver === 'function' ? options.definitionResolver : null;
-    
+
     // 装备槽位（与 PlayerInfoPanel 保持一致）
     this.slots = {
       accessory: null,    // 饰品
@@ -46,7 +62,11 @@ export class EquipmentComponent extends Component {
       trinket2: null,     // 饰品栏2
       instrument: null,   // 器械
       boots: null,        // 鞋子
-      mount: null         // 坐骑
+      mount: null,        // 坐骑
+      skinning: null,     // 生活装备·剥皮
+      logging: null,      // 生活装备·伐木
+      mining: null,       // 生活装备·采矿
+      fishing: null       // 生活装备·钓鱼
     };
     
     // 装备属性加成缓存
@@ -150,12 +170,17 @@ export class EquipmentComponent extends Component {
    */
   isValidEquipmentForSlot(equipment, slotType) {
     if (!equipment || !equipment.subType) return false;
-    
+
+    // 生活装备槽：仅收 tool 且 toolType 映射到该槽（skinningKnife→skinning、axe→logging…）
+    if (LIFE_SKILL_SLOT_SET.has(slotType)) {
+      return equipment.subType === 'tool' && TOOL_SLOT_BY_TYPE[equipment.toolType] === slotType;
+    }
+
     const validTypes = {
       accessory: ['accessory'],
       helmet: ['helmet'],
       necklace: ['necklace'],
-      mainhand: ['mainhand', 'weapon', 'tool'],  // 兼容旧的 weapon 类型；tool=工具类可当武器装备（斧头/剥皮刀等）
+      mainhand: ['mainhand', 'weapon'],          // 主手纯战斗武器——工具改走生活装备槽（2026-12-07 D1）
       armor: ['armor'],
       offhand: ['offhand', 'shield', 'ammo'],
       ring1: ['ring'],
@@ -168,7 +193,7 @@ export class EquipmentComponent extends Component {
       boots: ['boots'],
       mount: ['mount']
     };
-    
+
     return validTypes[slotType] && validTypes[slotType].includes(equipment.subType);
   }
 
@@ -189,6 +214,8 @@ export class EquipmentComponent extends Component {
 
     // 遍历所有装备槽位
     for (const slotType in this.slots) {
+      // 生活装备槽（D2 裁定）：stats 不计入战斗加成——生活槽 = 功能 + 外观，防白嫖攻击词条
+      if (LIFE_SKILL_SLOT_SET.has(slotType)) continue;
       const equipment = this.slots[slotType];
       if (equipment && equipment.stats) {
         this.addEquipmentStats(equipment.stats, this._equipmentStatMultiplier(equipment));

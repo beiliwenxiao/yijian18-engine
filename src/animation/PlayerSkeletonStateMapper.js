@@ -25,6 +25,7 @@
  */
 
 import { weaponKeyOf, resolveItemVisual } from './SkeletonPartResolver.js';
+import { LIFE_SKILL_SLOTS } from '../ecs/components/EquipmentComponent.js';
 import { createPlayerLpcFrameMapper } from './PlayerLpcFrameMapper.js';
 import { isJumpClipName, resolveJumpClipName } from './SkeletonJumpClip.js';
 import { resolveActionClip, resolveDiscreteClip } from './AnimationActionResolver.js';
@@ -81,12 +82,15 @@ const WEAPON_CARRY = {
   shield: 'back'
 };
 
-/** 收集背包中所有武器的 weaponKey 集合（盾走 offhand 通道，不进主手武器集合）。 */
+/** 收集背包中所有武器的 weaponKey 集合（盾走 offhand 通道，不进主手武器集合）。
+ *  工具（subType: tool）不进显示链（2026-12-07 用户裁定）：背包里的工具不背挂/腰挂、
+ *  战斗自动上手不拔工具——「未装备不展示」，装备到生活槽后由 resolveWeaponInventory 补回。 */
 function collectInventoryWeaponKeys(entity) {
   const keys = new Set();
   const inventory = entity?.getComponent?.('inventory');
   for (const stack of inventory?.slots || []) {
     if (stack?.item?.subType === 'shield') continue; // 盾不能被「战斗自动上手」拔出
+    if (stack?.item?.subType === 'tool') continue;   // 工具=生活装备：未装备不展示
     const key = weaponKeyOf(stack?.item);
     if (key) keys.add(key);
   }
@@ -217,6 +221,12 @@ function resolveWeaponInventory(entity) {
   const ownedKeys = new Set(bagKeys);
   if (mainhandKey) ownedKeys.add(mainhandKey);
   if (offhandKey) ownedKeys.add(offhandKey);
+  // 生活装备槽（skinning/logging/mining/fishing）：装备的工具计入收纳来源——
+  // 未持握时按 WEAPON_CARRY 挂收纳位（axe=背挂/skinningKnife=腰挂），与已装备主手同语义
+  for (const slotType of LIFE_SKILL_SLOTS) {
+    const key = weaponKeyOf(equipment?.getEquipment?.(slotType)) || '';
+    if (key) ownedKeys.add(key);
+  }
   const inventory = entity?.getComponent?.('inventory');
   for (const stack of inventory?.slots || []) {
     if (stack?.item?.subType !== 'shield') continue; // 盾的收纳来源单独补（bagKeys 已排除）

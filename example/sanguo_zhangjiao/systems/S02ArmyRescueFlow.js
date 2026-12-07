@@ -1798,6 +1798,26 @@ export class S02ArmyRescueCoordinator {
     zhangjiao.classTitle = '大贤良师';
     // 全身装备 + 随身药水（2026-12-01 用户裁定）
     this._outfitZhangjiao(zhangjiao);
+    // 读档恢复将领个人背包/装备（M2-1）：存档 generals 段暂存于 scene，实体重建后
+    // 按 entityId 回填——覆盖 _outfitZhangjiao 的默认 outfit（存档事实优先）；旧档无段跳过
+    const savedGenerals = Array.isArray(scene._savedGeneralsState) ? scene._savedGeneralsState : null;
+    const savedSelf = savedGenerals?.find(entry => entry?.entityId === zhangjiao.id) || null;
+    if (savedSelf) {
+      const inv = zhangjiao.getComponent?.('inventory');
+      const eq = zhangjiao.getComponent?.('equipment');
+      const resolveDef = id => scene.gameLoader?.definitionRepository?.get('items', id)
+        || scene.gameLoader?.definitionRepository?.get('equipment', id);
+      if (inv) {
+        inv.setDefinitionResolver?.(resolveDef);
+        inv.loadItems(Array.isArray(savedSelf.inventory) ? savedSelf.inventory : []);
+        if (savedSelf.ledger && typeof inv.loadLedger === 'function') inv.loadLedger(savedSelf.ledger);
+      }
+      if (eq) {
+        for (const slot of Object.keys(eq.slots)) eq.slots[slot] = null;
+        eq.setDefinitionResolver?.(resolveDef);
+        eq.loadEquipment(savedSelf.equipment || {});
+      }
+    }
     scene.context?.entities?.add?.(zhangjiao);
     this._zhangjiaoEntity = zhangjiao;
     this._syncZhangjiaoSkills(protagonist, zhangjiao);

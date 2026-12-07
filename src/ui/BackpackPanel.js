@@ -71,6 +71,8 @@ export class BackpackPanel extends UIElement {
     this._itemActionMenu = this._createItemActionMenu();
     // 场景意图出口（背包/装备原子命令）；装备类意图由 _forwardIntent 注入选中亲卫。
     this._onIntentSource = typeof options.onIntent === 'function' ? options.onIntent : null;
+    // 转移目标提供器（M2-6 将领独立背包）：主角背包物品可转移给的将领实体列表（场景注入）
+    this._getTransferTargets = typeof options.getTransferTargets === 'function' ? options.getTransferTargets : null;
     // 可见性变化出口：仅通知背包自身开关（亲卫列表面板与背包已解绑，不再联动）。
     this._onVisibilityChanged = typeof options.onVisibilityChanged === 'function'
       ? options.onVisibilityChanged
@@ -123,7 +125,8 @@ export class BackpackPanel extends UIElement {
     if (this.selectedCompanionEntity && this.selectedCompanionEntity === entity) {
       this.selectedCompanionEntity = null;
     }
-    // 背包始终是主角的（亲卫共用）；左侧信息区跟随选中（亲卫/主角）。
+    // 背包区跟随选中（M2-2 将领独立背包）：默认主角背包，选中将领时 _applyDisplayEntity
+    // 切到将领背包（无 inventory 组件回主角兜底）；左侧信息区同样跟随选中。
     this.inventoryContent.setEntity(entity);
     this._applyDisplayEntity();
   }
@@ -149,7 +152,10 @@ export class BackpackPanel extends UIElement {
     return true;
   }
 
-  /** 左侧信息区跟随选中：亲卫显示亲卫装备/立绘，未选中显示主角。 */
+  /**
+   * 左侧信息区 + 背包区跟随选中（M2-2 将领独立背包，2026-12-07）：
+   * 选中将领 = 将领装备/立绘/背包，未选中 = 主角；将领无 inventory 组件回主角背包兜底。
+   */
   _applyDisplayEntity() {
     const display = this.selectedCompanionEntity || this._playerEntity;
     if (!display) {
@@ -158,6 +164,24 @@ export class BackpackPanel extends UIElement {
     }
     if (display === this._playerEntity) this.playerInfoContent.setPlayer(display);
     else this.playerInfoContent.setCompanionEntity(display);
+    const displayInventory = display !== this._playerEntity && display.getComponent?.('inventory')
+      ? display
+      : this._playerEntity;
+    if (this.inventoryContent._entitySource !== displayInventory) {
+      this.inventoryContent.setEntity(displayInventory);
+      // 切换背包归属：滚动/悬停/选中复位，标题跟随归属者（D4 口径的视觉标识）
+      this.inventoryContent.scrollRow = 0;
+      this.inventoryContent.hoveredSlot = -1;
+      this.inventoryContent.selectedSlot = -1;
+      const nameComponent = displayInventory.getComponent?.('name');
+      const ownerName = nameComponent?.name || nameComponent?.displayName || displayInventory.name || '';
+      const ownerLabel = displayInventory === this._playerEntity
+        ? '背包'
+        : `${ownerName || '将领'}的背包`;
+      this.inventoryContent.title = ownerLabel;
+      // 自定义 text 部件模板（PanelLayout「背包」标题部件）跟随归属（M2-2 归属标识）
+      this.inventoryContent._inventoryOwnerLabel = ownerLabel;
+    }
   }
 
   setInputManager(inputManager) {
@@ -334,14 +358,25 @@ export class BackpackPanel extends UIElement {
     return this._onEquipmentClick?.(slotType, 'left', { targetId }) || { ok: false, code: 'unequipUnavailable' };
   }
 
-  /** 装备类意图注入 targetId：选中亲卫时穿装备作用于亲卫（物品仍从主角背包扣除）。 */
+  /**
+   * 意图出口（M2-3，2026-12-07 D4 口径：物品进出始终作用于「背包区当前显示的背包」）：
+   * 选中将领时对 equip/use/drop/repair 注入其 inventoryId（ItemLifecycleService 按
+   * payload.inventoryId 解析扣减源），主角背包不注入 = 既有行为零回归；装备类意图保留
+   * targetId 注入（穿到左侧展示的将领身上）。
+   */
   _forwardIntent(intentType, payload, options) {
     if (typeof this._onIntentSource !== 'function') return undefined;
+    let enriched = { ...(payload || {}) };
+    const inventoryEntity = this.inventoryContent?._entitySource;
+    if (['item.equip', 'item.use', 'item.drop', 'item.repair'].includes(intentType)
+      && inventoryEntity && inventoryEntity !== this._playerEntity) {
+      enriched.inventoryId = `${inventoryEntity.id}:inventory`;
+    }
     if (intentType === 'item.equip' && this.selectedCompanionEntity
       && this.selectedCompanionEntity !== this._playerEntity) {
-      return this._onIntentSource(intentType, { ...(payload || {}), targetId: this.selectedCompanionEntity.id }, options);
+      enriched.targetId = this.selectedCompanionEntity.id;
     }
-    return this._onIntentSource(intentType, payload, options);
+    return this._onIntentSource(intentType, enriched, options);
   }
 
   openItemActionMenu(descriptor = {}) {
@@ -424,19 +459,29 @@ export class BackpackPanel extends UIElement {
 
   _getMenuActions({ item, descriptor }) {
     if (descriptor.kind === 'equipment') return [{ id: 'unequip', label: '卸下', color: '#8d5a3b' }];
+    const actions = [];
     if (item.type === 'equipment' || item.type === 'tool') {
-      return [
-        { id: 'equip', label: '装备', color: '#3f7e48' },
-        { id: 'drop', label: '丢弃', color: '#8d3d3d' }
-      ];
+      actions.push({ id: 'equip', label: '装备', color: '#3f7e48' });
+    } else if (item.type === 'consumable' && item.usable) {
+      actions.push({ id: 'use', label: '使用', color: '#3f7e48' });
     }
-    if (item.type === 'consumable' && item.usable) {
-      return [
-        { id: 'use', label: '使用', color: '#3f7e48' },
-        { id: 'drop', label: '丢弃', color: '#8d3d3d' }
-      ];
+    // 转移（M2-6，2026-12-07 将领独立背包）：背包物品双向流转——
+    // 主角背包 → 已入编将领（有 inventory 组件，场景注入目标列表）；将领背包 → 主角
+    const currentInventoryEntity = this.inventoryContent?._entitySource;
+    if (descriptor.kind === 'inventory' && currentInventoryEntity) {
+      if (currentInventoryEntity !== this._playerEntity) {
+        actions.push({ id: 'transfer:_player', label: '转移给主角', color: '#4a7ebb' });
+      } else {
+        for (const target of this._getTransferTargets?.() || []) {
+          if (!target || target === this._playerEntity || !target.getComponent?.('inventory')) continue;
+          const nameComponent = target.getComponent?.('name');
+          const targetName = nameComponent?.name || nameComponent?.displayName || target.name || '将领';
+          actions.push({ id: `transfer:${target.id}`, label: `转移给${targetName}`, color: '#4a7ebb' });
+        }
+      }
     }
-    return [{ id: 'drop', label: '丢弃', color: '#8d3d3d' }];
+    actions.push({ id: 'drop', label: '丢弃', color: '#8d3d3d' });
+    return actions;
   }
 
   _renderItemActionMenu(ctx) {
@@ -554,6 +599,23 @@ export class BackpackPanel extends UIElement {
       });
     } else if (actionId === 'use') {
       result = this.inventoryContent.useItem(descriptor.slotIndex);
+    } else if (actionId.startsWith('transfer:')) {
+      // 转移（M2-6）：复用 item.transfer 权威链——sourceId=背包区当前实体、
+      // targetId=动作目标（_player 或将领 entityId）；容量不足走既有 cargoCapacityFull 反馈
+      const sourceEntity = this.inventoryContent?._entitySource;
+      if (sourceEntity && this._playerEntity) {
+        const suffix = actionId.slice('transfer:'.length);
+        const targetId = suffix === '_player'
+          ? `${this._playerEntity.id}:inventory`
+          : `${suffix}:inventory`;
+        result = this.inventoryContent.onIntent?.('item.transfer', {
+          sourceId: `${sourceEntity.id}:inventory`,
+          targetId,
+          itemId: item.id,
+          instanceId: item.instanceId ?? null,
+          quantity: 1
+        });
+      }
     }
     if (!result || typeof result.then !== 'function') return false;
 
