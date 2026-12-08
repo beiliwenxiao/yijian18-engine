@@ -23,7 +23,106 @@ import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinat
  * 经验归属不区分击杀者：军团/傀儡击杀同样滋养主角成长。
  */
 
+const ATTRIBUTE_KEYS = Object.freeze([
+  'strength', 'agility', 'endurance', 'intelligence', 'spirit', 'might', 'politics', 'leadership'
+]);
+
+const ATTRIBUTE_LABELS = Object.freeze({
+  strength: '力量', agility: '敏捷', endurance: '耐力', intelligence: '智力',
+  spirit: '精神', might: '武力', politics: '政治', leadership: '统御'
+});
+
+/** 每升 1 级获得的可分配属性点（与成长点并存：成长点走技能树，属性点走八项属性）。 */
+const ATTRIBUTE_POINTS_PER_LEVEL = 3;
+
 const methods = {
+  /**
+   * 读取主角的加点账本（不存在则按基础属性初始化）。
+   * 等级经验仍在 stats 组件里；这里只存「升级获得但未分配的点数」与「已加到各项的点数」，
+   * 随 GameLoader 存档的 storyState.playerAttributePoints 持久化（旧存档缺省 = 0）。
+   */
+  getAttributePointsState() {
+    const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
+    const saved = story.playerAttributePoints;
+    const allocated = {};
+    for (const key of ATTRIBUTE_KEYS) {
+      allocated[key] = Math.max(0, Math.floor(Number(saved?.allocated?.[key]) || 0));
+    }
+    return {
+      available: Math.max(0, Math.floor(Number(saved?.available) || 0)),
+      allocated
+    };
+  },
+
+  /** @private 写回加点账本（只改这一个键，不动其它剧情事实）。 */
+  _writeAttributePointsState(state) {
+    const blackboard = this.gameLoader?.blackboard;
+    if (!blackboard) return false;
+    const story = blackboard.get?.('storyState') || {};
+    blackboard.set('storyState', {
+      ...story,
+      playerAttributePoints: {
+        available: Math.max(0, Math.floor(Number(state.available) || 0)),
+        allocated: { ...state.allocated }
+      }
+    });
+    return true;
+  },
+
+  /** 可分配属性点余额（面板「可用 N 点」与加点按钮门控）。 */
+  getAvailableAttributePoints() {
+    return this.getAttributePointsState().available;
+  },
+
+  /** 已加到某项上的点数（统兵上限等读取）。 */
+  getAllocatedAttribute(attribute) {
+    return this.getAttributePointsState().allocated[attribute] || 0;
+  },
+
+  /**
+   * 读档 / 进场后把账本里已分配的点数写回主角 stats（幂等：按玩家实体上的标记只应用一次）。
+   * 新游戏账本为空 → 不改任何属性。切场景后玩家实体可能重建，按实体重新应用。
+   */
+  restoreAllocatedAttributes() {
+    const stats = this.playerEntity?.getComponent?.('stats');
+    if (!stats || !this.playerEntity) return false;
+    if (this.playerEntity._attributePointsApplied === true) return true;
+    const state = this.getAttributePointsState();
+    for (const key of ATTRIBUTE_KEYS) {
+      const points = state.allocated[key] || 0;
+      if (points > 0) stats[key] = Math.max(0, Math.floor(Number(stats[key]) || 0)) + points;
+    }
+    this.playerEntity._attributePointsApplied = true;
+    return true;
+  },
+
+  /**
+   * 玩家主动加点：升级时由玩家自己选择加到哪一项（2026-12-08 用户裁定）。
+   * 账本是唯一事实源，stats 上的已分配增量统一由 restoreAllocatedAttributes 按实体幂等应用；
+   * 这里在记账后立刻补 1 点（已应用过的实体），面板属性行与战斗读取即时生效。
+   * @returns {{ok:boolean, code?:string, attribute?:string}}
+   */
+  allocateAttributePoint(attribute) {
+    if (!ATTRIBUTE_KEYS.includes(attribute)) return { ok: false, code: 'invalidAttribute' };
+    const state = this.getAttributePointsState();
+    if (state.available <= 0) {
+      this._showScreenTip?.('没有可分配的属性点。升级可获得属性点。', { title: '属性加点' });
+      return { ok: false, code: 'noPoints' };
+    }
+    const stats = this.playerEntity?.getComponent?.('stats');
+    if (!stats) return { ok: false, code: 'playerStatsUnavailable' };
+    state.available -= 1;
+    state.allocated[attribute] = (state.allocated[attribute] || 0) + 1;
+    this._writeAttributePointsState(state);
+    if (this.playerEntity._attributePointsApplied === true) {
+      stats[attribute] = Math.max(0, Math.floor(Number(stats[attribute]) || 0)) + 1;
+    } else {
+      this.restoreAllocatedAttributes();
+    }
+    this._showScreenTip?.(`${ATTRIBUTE_LABELS[attribute] || attribute} +1`, { title: '属性加点' });
+    return { ok: true, attribute };
+  },
+
   /**
    * 敌人死亡结算经验；由 DataDrivenPrologueScene.onEnemyKilled 转发。
    * @param {Object} entity - 死亡的敌人实体（definitionId 反查 enemies 注册表）
@@ -68,6 +167,10 @@ const methods = {
     if (progression && playerId) {
       progression.grantPoints(playerId, pool, gainedPoints);
     }
+    // 升级同时发可分配属性点（玩家自己决定加到哪一项，见 allocateAttributePoint）
+    const attributeState = this.getAttributePointsState();
+    attributeState.available += ATTRIBUTE_POINTS_PER_LEVEL * result.levelsGained;
+    this._writeAttributePointsState(attributeState);
     // 升级视觉反馈：玩家位置双层金色粒子环爆发 + 头顶飘字
     const transform = this.playerEntity?.getComponent?.('transform');
     const particles = this.particleSystem;
@@ -96,7 +199,10 @@ const methods = {
       `升级！Lv.${result.level}`,
       '#ffd479'
     );
-    this.notificationSystem?.addNotification?.(`升到 ${result.level} 级，获得 ${gainedPoints} 成长点`, 'success');
+    this.notificationSystem?.addNotification?.(
+      `升到 ${result.level} 级，获得 ${gainedPoints} 成长点、${ATTRIBUTE_POINTS_PER_LEVEL * result.levelsGained} 属性点`,
+      'success'
+    );
     this.gameLoader?.triggerSystem?.fire?.('character.levelUp', {
       level: result.level,
       levelsGained: result.levelsGained,

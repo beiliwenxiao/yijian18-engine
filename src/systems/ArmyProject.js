@@ -36,12 +36,36 @@ export const ARMY_STANCE_LABELS = Object.freeze({
  */
 export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
   { key: 'attack', label: '进攻', stance: 'assault' },
-  { key: 'defend', label: '防守', stance: 'garrison' },
+  { key: 'defend', label: '防守', stance: 'hold' },
+  { key: 'retreat', label: '撤退', stance: 'retreat' },
+  { key: 'skirmish', label: '缠斗' },
   { key: 'transport', label: '运输', disabled: true },
   { key: 'move', label: '移动' },
   { key: 'tower', label: '箭塔' },
   { key: 'camp', label: '扎营' }
 ]);
+
+/**
+ * 缠斗兵力分界（2026-12-08 用户裁定）：敌方总兵力 / 我方总兵力。
+ * ≥ 1.3 边打边退（切 retreat）；≤ 0.8 边打边追（切 assault）；之间保持当前姿态。
+ */
+export const SKIRMISH_RETREAT_RATIO = 1.3;
+export const SKIRMISH_PURSUE_RATIO = 0.8;
+
+/**
+ * 缠斗决策（纯函数）：按敌我兵力决定退 / 追 / 保持。
+ * @param {{friendly?:number, enemy?:number}} counts - 双方总兵力（≤0 视为未知）
+ * @returns {{mode:'retreat'|'pursue'|'hold', stance:string, ratio:number|null}}
+ */
+export function resolveSkirmishMode({ friendly = 0, enemy = 0 } = {}) {
+  const own = Math.max(0, Number(friendly) || 0);
+  const foe = Math.max(0, Number(enemy) || 0);
+  if (own <= 0 || foe <= 0) return { mode: 'hold', stance: 'hold', ratio: null };
+  const ratio = foe / own;
+  if (ratio >= SKIRMISH_RETREAT_RATIO) return { mode: 'retreat', stance: 'retreat', ratio };
+  if (ratio <= SKIRMISH_PURSUE_RATIO) return { mode: 'pursue', stance: 'assault', ratio };
+  return { mode: 'hold', stance: 'hold', ratio };
+}
 
 /** 粮道三态。 */
 export const SUPPLY_LANE_STATUS = Object.freeze({

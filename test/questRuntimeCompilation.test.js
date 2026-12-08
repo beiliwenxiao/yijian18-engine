@@ -462,7 +462,14 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     expect(controlReturn.do[0].params).toEqual({ operation: 'army.possess.release', scenarioId: 'scenario.command.army.possess.release' });
     const campComplete = byId.get('trg_task.s02.summons_event_campComplete');
     expect(campComplete.when).toEqual({ type: 'armyCampLaid', params: {} });
-    expect(Array.isArray(campComplete.do.at(-1)?.branch)).toBe(true);
+    // 2026-12-04：围剿开战从「扎营完成」拆到玩家与黄巾信使的对话号令（raidStartCommand），
+    // 扎营事件只保留事实/装饰/提示，不再有 branch；开战 branch 改在 raidStartCommand 上断言。
+    expect(campComplete.do.at(-1)?.action).toBe('showTip');
+    const raidStartCommand = byId.get('trg_task.s02.summons_event_raidStartCommand');
+    expect(raidStartCommand.when).toEqual({
+      type: 'dialogueChoice', params: { id: 'dialogue.s02.raidStart', choiceId: 'begin' }
+    });
+    expect(Array.isArray(raidStartCommand.do.at(-1)?.branch)).toBe(true);
     const assistAccept = byId.get('trg_task.s02.summons_event_raidAssistAccept');
     expect(assistAccept.when).toEqual({
       type: 'dialogueChoice', params: { id: 'dialogue.s02.raidAssist', choiceId: 'assist' }
@@ -536,8 +543,10 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     //   +4 / quest +1：task.s09.guangzongAssault 广宗攻城战（accept/开场 showTip/目标后段/complete）= 85
     //   -2：S02 开场裁决选择移除（张角直接下令救人）——zhangjiaoChoice 选项段两触发器与
     //     choiceDialogues 触发器消失（-3），zhangjiaoVerdict 目标后段新增（+1）= 83
+    //   +1（2026-12-04）：围剿开战改由玩家对话号令——新增 raidStartCommand 事件触发器 = 84；
+    //     同时 campComplete 不再带 branch（见上方 campComplete 断言）
     const triggers = compileQuestProject(project).triggers;
-    expect(triggers.length).toBe(83);
+    expect(triggers.length).toBe(84);
     expect(triggers.slice(0, 7).map(trigger => trigger.id)).toEqual([
       'trg_task.s01.survival_intro',
       'trg_task.s01.survival_after_lightCampfire',
@@ -618,9 +627,9 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     for (const id of summonsEventIds) {
       expect(triggers.find(trigger => trigger.id === id)).toBeTruthy();
     }
-    // 围剿开战分支与斩将收尾由 branch 结构透传
-    const campCompiled = triggers.find(trigger => trigger.id === 'trg_task.s02.summons_event_campComplete');
-    expect(campCompiled.do.at(-1)?.branch).toBeTruthy();
+    // 围剿开战分支与斩将收尾由 branch 结构透传：branch 在 raidStartCommand（2026-12-04 起）
+    const raidStartCompiled = triggers.find(trigger => trigger.id === 'trg_task.s02.summons_event_raidStartCommand');
+    expect(raidStartCompiled.do.at(-1)?.branch).toBeTruthy();
     const raidStart = triggers.find(trigger => trigger.id === 'trg_task.s02.summons_event_raidAssistAccept');
     expect(raidStart.do.at(-1).params).toEqual({
       operation: 's02.raid.start', scenarioId: 'scenario.command.s02.raid.start', branch: 'independent', assist: true

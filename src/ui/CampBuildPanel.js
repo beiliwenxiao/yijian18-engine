@@ -179,7 +179,7 @@ export class CampBuildPanel extends UIElement {
       this._renderFrame(ctx, '营建');
       ctx.font = '13px Microsoft YaHei, Arial';
       ctx.fillStyle = VALUE_COLOR;
-      ctx.fillText('先完成扎营，才能开始营建。', this.x + PADDING_X, this.y + TITLE_HEIGHT + ROW_HEIGHT / 2);
+      ctx.fillText(snapshot.notReadyText || '先完成扎营，才能开始营建。', this.x + PADDING_X, this.y + TITLE_HEIGHT + ROW_HEIGHT / 2);
       return;
     }
 
@@ -278,7 +278,7 @@ export class CampBuildPanel extends UIElement {
       ctx.fillText(`${building.duration}s`, costX, cursorY);
     }
 
-    // 选址按钮
+    // 选址按钮（固定工位的场景可自带按钮文案，如 S10 的「开工 / 已建成」）
     const buttonRect = {
       x: this.x + this.width - PADDING_X - BUTTON_WIDTH,
       y: cursorY - 11,
@@ -287,7 +287,7 @@ export class CampBuildPanel extends UIElement {
     };
     this._placeButtons.push({ ...buttonRect, key: building.key, disabled: building.disabled === true });
     this._chip(ctx, buttonRect,
-      building.pendingProgress != null ? '施工中' : '选址',
+      building.actionLabel || (building.pendingProgress != null ? '施工中' : '选址'),
       false, building.disabled === true);
   }
 

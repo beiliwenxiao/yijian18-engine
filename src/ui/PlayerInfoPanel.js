@@ -15,6 +15,18 @@ import { UIElement } from './UIElement.js';
 import { ItemIconRenderer } from './ItemIconRenderer.js';
 import { LIFE_SKILL_SLOTS } from '../ecs/components/EquipmentComponent.js';
 
+/** 属性行中文标签 → stats 字段（属性行「+」加点用）。 */
+const ATTRIBUTE_ROW_KEYS = Object.freeze({
+  '力量': 'strength',
+  '敏捷': 'agility',
+  '耐力': 'endurance',
+  '智力': 'intelligence',
+  '精神': 'spirit',
+  '武力': 'might',
+  '政治': 'politics',
+  '统御': 'leadership'
+});
+
 /**
  * 玩家信息面板
  * 显示玩家的姓名、职业、等级、装备和属性
@@ -41,6 +53,8 @@ export class PlayerInfoPanel extends UIElement {
     
     this._playerSource = options.player || null;
     this.player = options.player || null;
+    /** 「曾经拥有」将领记录（已离开 / 已故，无实体）：非空时信息区改显示其故事 */
+    this.memorial = null;
     this.getProjection = typeof options.getProjection === 'function' ? options.getProjection : () => null;
     // 角色立绘渲染器（场景注入）：(ctx, rect, player) => boolean，返回 true 表示已绘制
     this.renderPortrait = typeof options.renderPortrait === 'function' ? options.renderPortrait : null;
@@ -150,6 +164,8 @@ export class PlayerInfoPanel extends UIElement {
     const playerName = nameComponent?.name || nameComponent?.displayName || this.player.name || '玩家';
     this.equipSlots = {};
     this.attributeButtonRect = null;
+    // 每个属性行右侧的「+」按钮（attribute key → 矩形），仅在有可用属性点时出现
+    this._attributePlusRects = new Map();
 
     // 子面板在组合背包中使用透明底框，外层 BackpackPanel 统一绘制背景和边框。
     ctx.fillStyle = layout.backgroundColor ?? this.backgroundColor;
@@ -249,6 +265,7 @@ export class PlayerInfoPanel extends UIElement {
         case 'attr-row': {
           if (!stats) break;
           const label = part.attrLabel || '';
+          const attributeKey = ATTRIBUTE_ROW_KEYS[label] || null;
           let value = '';
           switch (label) {
             case 'HP': value = `${Math.round(stats.hp)}/${stats.maxHp}`; break;
@@ -274,6 +291,30 @@ export class PlayerInfoPanel extends UIElement {
           ctx.fillStyle = part.attrColor || '#ffffff';
           // 标签与数值的间距随面板缩放（组合背包会按比例注入 valueOffsetX）
           ctx.fillText(value, px + (part.valueOffsetX ?? 60), py);
+          // 可分配属性点：八项属性行右侧显示「+」，点击加 1 点（仅主角、非纪念页）
+          const available = Number(this.getAttributePoints?.()) || 0;
+          if (attributeKey && available > 0 && this.onAllocateAttributePoint) {
+            const plusSize = Math.max(14, Math.round(16 * (part.scale || 1)));
+            const plusX = px + pw - plusSize - 2;
+            const plusY = py - 1;
+            this._attributePlusRects.set(attributeKey, {
+              x: plusX, y: plusY, width: plusSize, height: plusSize
+            });
+            ctx.fillStyle = '#3a5a2a';
+            ctx.beginPath();
+            ctx.roundRect(plusX, plusY, plusSize, plusSize, 3);
+            ctx.fill();
+            ctx.strokeStyle = '#9be36b';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fillStyle = '#d8ffb0';
+            ctx.font = `bold ${Math.max(10, plusSize - 5)}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('+', plusX + plusSize / 2, plusY + plusSize / 2 + 0.5);
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+          }
           break;
         }
         case 'portrait': {
@@ -385,6 +426,7 @@ export class PlayerInfoPanel extends UIElement {
    * @param {Entity} player - 玩家实体
    */
   setPlayer(player) {
+    this.memorial = null;
     this._playerSource = player || null;
     if (!player) {
       this.player = null;
@@ -419,6 +461,7 @@ export class PlayerInfoPanel extends UIElement {
    */
   setCompanionEntity(entity) {
     if (!entity) return;
+    this.memorial = null;
     this.player = new Proxy(entity, {
       get: (target, property, receiver) => {
         if (property !== 'getComponent') return Reflect.get(target, property, receiver);
@@ -435,11 +478,33 @@ export class PlayerInfoPanel extends UIElement {
   }
 
   /**
+   * 切换为「曾经拥有」将领的纪念页：记录：{key, name, title, reason:'deceased'|'left', story}。
+   * 这类将领已经离开或去世，没有实体可读——装备与属性不再展示，信息区改显示其故事。
+   * 传 null = 退出纪念页（随后由 setPlayer / setCompanionEntity 恢复展示实体）。
+   */
+  setMemorial(record) {
+    this.memorial = record && typeof record === 'object' ? record : null;
+    this.player = null;
+    this.equipSlots = {};
+    this.attributeButtonRect = null;
+  }
+
+  /**
    * 设置属性加点回调
    * @param {Function} callback - 回调函数
    */
   setOnAttributeAllocate(callback) {
     this.onAttributeAllocate = callback;
+  }
+
+  /** 属性行「+」回调：(attributeKey) => void；由场景注入（SanguoExperienceFlow.allocateAttributePoint）。 */
+  setOnAllocateAttributePoint(callback) {
+    this.onAllocateAttributePoint = typeof callback === 'function' ? callback : null;
+  }
+
+  /** 当前可用属性点（场景注入；缺省 0 = 不画「+」）。 */
+  setAttributePointsProvider(provider) {
+    this.getAttributePoints = typeof provider === 'function' ? provider : null;
   }
   
   /**
@@ -611,7 +676,13 @@ export class PlayerInfoPanel extends UIElement {
    * @param {CanvasRenderingContext2D} ctx - Canvas渲染上下文
    */
   render(ctx) {
-    if (!this.visible || !this.player) return;
+    if (!this.visible) return;
+    // 「曾经拥有」将领：只有故事可读，不走实体数据（面板布局数据与横排布局同样不适用）
+    if (this.memorial) {
+      this._renderMemorial(ctx);
+      return;
+    }
+    if (!this.player) return;
 
     // 数据驱动渲染（面板编辑器配置）
     if (this._panelLayout) {
@@ -771,6 +842,68 @@ export class PlayerInfoPanel extends UIElement {
     if (this.showEquipmentSection) {
       this.renderEquipmentTooltip(ctx, equipment);
     }
+  }
+
+  /**
+   * 「曾经拥有」将领的纪念页：姓名与身份、去向（已故 / 已离开）、故事全文。
+   * 文字按字符自动换行，超出信息区高度的部分不显示。
+   */
+  _renderMemorial(ctx) {
+    const record = this.memorial;
+    const left = this.x + this.padding;
+    const maxWidth = this.width - this.padding * 2;
+    const bottom = this.y + this.height - this.padding;
+    ctx.save();
+    ctx.fillStyle = this.backgroundColor;
+    ctx.fillRect(this.x, this.y, this.width, this.height);
+    ctx.strokeStyle = this.borderColor;
+    ctx.lineWidth = this.borderWidth;
+    ctx.strokeRect(this.x, this.y, this.width, this.height);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    let currentY = this.y + this.padding + 6;
+    ctx.fillStyle = this.borderColor;
+    ctx.font = 'bold 16px Microsoft YaHei, Arial';
+    ctx.fillText('曾经拥有', left, currentY);
+    currentY += this.lineHeight + 4;
+    ctx.strokeStyle = this.borderColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(left, currentY);
+    ctx.lineTo(this.x + this.width - this.padding, currentY);
+    ctx.stroke();
+    currentY += this.lineHeight;
+
+    const title = record.title ? `·${record.title}` : '';
+    ctx.fillStyle = this.textColor;
+    ctx.font = 'bold 18px Microsoft YaHei, Arial';
+    ctx.fillText(`${record.name || '将领'}${title}`, left, currentY);
+    currentY += this.lineHeight;
+    ctx.fillStyle = '#9aa7c2';
+    ctx.font = '13px Microsoft YaHei, Arial';
+    ctx.fillText(record.reason === 'deceased' ? '已故' : '已离开', left, currentY);
+    currentY += this.lineHeight;
+
+    // 故事：段落内按字符换行
+    ctx.fillStyle = this.textColor;
+    for (const paragraph of String(record.story || '').split('\n')) {
+      let line = '';
+      for (const character of paragraph) {
+        if (ctx.measureText(line + character).width > maxWidth) {
+          if (currentY > bottom) break;
+          ctx.fillText(line, left, currentY);
+          currentY += this.lineHeight;
+          line = character;
+        } else {
+          line += character;
+        }
+      }
+      if (currentY > bottom) break;
+      ctx.fillText(line, left, currentY);
+      currentY += this.lineHeight;
+    }
+    ctx.restore();
   }
 
   /**
@@ -1214,6 +1347,16 @@ export class PlayerInfoPanel extends UIElement {
       return false;
     }
     
+    // 检查是否点击了属性行右侧的「+」（八项属性加点）
+    if (button === 'left' && this._attributePlusRects?.size) {
+      for (const [attribute, rect] of this._attributePlusRects) {
+        if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height) {
+          this.onAllocateAttributePoint?.(attribute);
+          return true;
+        }
+      }
+    }
+
     // 检查是否点击了属性加点按钮
     if (this.attributeButtonRect && button === 'left') {
       const btn = this.attributeButtonRect;

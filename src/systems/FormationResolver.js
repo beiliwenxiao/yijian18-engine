@@ -25,14 +25,13 @@
  */
 
 export const FORMATION_STRATEGIES = Object.freeze([
-  'line', 'wedge', 'crane', 'fishscale', 'circle', 'echelon'
+  'line', 'wedge', 'crane', 'fishscale', 'circle', 'echelon', 'three_lanes'
 ]);
 
 /** 非规范策略 → 规范策略（位置模板用；修正仍读内容 modifiers）。 */
 export const STRATEGY_ALIASES = Object.freeze({
   ambush: 'crane',
   pursuit: 'echelon',
-  three_lanes: 'line',
   siege: 'fishscale',
   hold: 'circle',
   retreat: 'line'
@@ -44,7 +43,7 @@ export const DEPLOY_SLOTS = DEPLOY_ROLES;
 /** 军阵策略元数据：名称 / 场景标签 / 地形偏好 / 修正要点 / 位置模板（行→角色与档位权重）。 */
 export const STRATEGY_TEMPLATES = Object.freeze({
   line: {
-    name: '列阵',
+    name: '横阵',
     sceneTags: ['balanced'],
     terrainPreference: { fit: ['plain', 'pass'], miss: [] },
     modifiers: { frontDefenseMultiplier: 1.1, chargeImpactMultiplier: 0.85 },
@@ -113,6 +112,18 @@ export const STRATEGY_TEMPLATES = Object.freeze({
       { role: 'front', weight: 1 },
       { role: 'mid', weight: 1 },
       { role: 'rear', weight: 3 }
+    ]
+  },
+  three_lanes: {
+    name: '三路纵队',
+    sceneTags: ['balanced'],
+    terrainPreference: { fit: ['plain', 'road'], miss: ['pass'] },
+    modifiers: { laneFlankMultiplier: 1.05 },
+    combat: { attack: 1.05, defense: 1.05, range: 1, speed: 1 },
+    layout: [
+      { role: 'front', weight: 2 },
+      { role: 'mid', weight: 2 },
+      { role: 'rear', weight: 1 }
     ]
   }
 });

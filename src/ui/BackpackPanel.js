@@ -63,6 +63,8 @@ export class BackpackPanel extends UIElement {
     this._playerEntity = null;
     /** 当前选中的亲卫实体；null = 主角本人 */
     this.selectedCompanionEntity = null;
+    /** 「曾经拥有」里选中的将领记录（已离开 / 已故，无实体）；null = 未选中 */
+    this.selectedFormerGeneral = null;
     this._characterBounds = { x: 0, y: 0, width: 300, height: this.height };
     this._inventoryBounds = { x: 310, y: 0, width: this.width - 310, height: this.height };
     this._onEquipmentClick = typeof options.onEquipmentClick === 'function'
@@ -102,6 +104,8 @@ export class BackpackPanel extends UIElement {
       showAttributeSection: true,
       showEquipmentSection: true,
       onAttributeAllocate: options.onAttributeAllocate,
+      onAllocateAttributePoint: options.onAllocateAttributePoint,
+      getAttributePoints: options.getAvailableAttributePoints,
       onEquipmentClick: (slotType, button) => this._handleEquipmentSlotClick(slotType, button),
       getProjection: options.getProjection,
       // 角色立绘渲染器（场景注入，数据驱动布局中的 portrait 部件使用）
@@ -208,7 +212,24 @@ export class BackpackPanel extends UIElement {
     if (next === this.selectedCompanionEntity) return false;
     // 拖拽过程中切换选中将领：一律取消（D8 取消规则）
     this.cancelDrag();
+    // 现任将领与「曾经拥有」将领的选中互斥
+    if (next) this.selectedFormerGeneral = null;
     this.selectedCompanionEntity = next;
+    this._applyDisplayEntity();
+    return true;
+  }
+
+  /**
+   * 选中「曾经拥有」里的将领（CompanionListPanel 调用）。这类将领已经离开或去世，
+   * 只剩一条记录（{key, name, title, reason, story}）而没有实体：左侧信息区改显示其故事，
+   * 背包区回主角。null = 取消选中。
+   */
+  selectFormerGeneral(record) {
+    const next = record?.key ? record : null;
+    if (next?.key === this.selectedFormerGeneral?.key) return false;
+    this.cancelDrag();
+    this.selectedFormerGeneral = next;
+    if (next) this.selectedCompanionEntity = null;
     this._applyDisplayEntity();
     return true;
   }
@@ -222,11 +243,13 @@ export class BackpackPanel extends UIElement {
    */
   _applyDisplayEntity() {
     const display = this.selectedCompanionEntity || this._playerEntity;
-    if (!display) {
+    // 「曾经拥有」的将领没有实体：信息区显示其故事，背包区按「未选中」回主角
+    if (this.selectedFormerGeneral) {
+      this.playerInfoContent.setMemorial?.(this.selectedFormerGeneral);
+    } else if (!display) {
       this.playerInfoContent.setPlayer(null);
       return;
-    }
-    if (display === this._playerEntity) this.playerInfoContent.setPlayer(display);
+    } else if (display === this._playerEntity) this.playerInfoContent.setPlayer(display);
     else this.playerInfoContent.setCompanionEntity(display);
     // 随身包 strip：选中非主角且有 inventory 的将领时显示
     if (this.personalStripVisible) {
@@ -1171,6 +1194,8 @@ export class BackpackPanel extends UIElement {
     if (typeof part.slotPadding === 'number') scaled.slotPadding = part.slotPadding * scale;
     if (typeof part.fontSize === 'number') scaled.fontSize = Math.max(8, Math.round(part.fontSize * scale));
     if (part.type === 'attr-row') scaled.valueOffsetX = (part.valueOffsetX ?? 60) * scale;
+    // 属性行「+」按钮尺寸跟随同一缩放
+    scaled.scale = scale;
     return scaled;
   }
 

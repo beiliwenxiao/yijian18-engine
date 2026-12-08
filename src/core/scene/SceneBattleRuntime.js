@@ -500,6 +500,11 @@ export class SceneBattleRuntime {
     if (!progression?.grantPointsOnce || !characterId || !configured || !flow || !result?.battleId) {
       return { ok: true, granted: [] };
     }
+    // 观战无奖励（2026-12-08 用户裁定，S03~S13）：不发放任何战役成长点。
+    // 任务自身的进度与奖励走 quest 链，不在此处理。
+    if (this.battleSystem.mode === BattleMode.OBSERVE) {
+      return { ok: true, granted: [], code: 'observeNoBattleRewards' };
+    }
     const rewards = [
       ...(configured.byScene?.[flow.sceneId] || []).map(entry => ({ ...entry, reason: 'completion' }))
     ];

@@ -40,7 +40,8 @@ import { SceneStatusBadgesView } from '../../../src/ui/SceneStatusBadgesView.js'
 import { LegionPanel } from '../../../src/ui/LegionPanel.js';
 import {
   ARMY_STRATEGIC_COMMANDS,
-  projectArmyInfo
+  projectArmyInfo,
+  resolveSkirmishMode
 } from '../../../src/systems/ArmyProject.js';
 
 import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
@@ -50,6 +51,22 @@ import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 const STRAW_BED_PLACEMENT = 'S02-straw-bed';
 /** 旧玩家军在粮草账本里的键（一张名册前；仅用于旧存档迁移，见 _adoptLegacyPlayerArmy）。 */
 const LEGACY_PLAYER_ARMY_ID = 'army.player.escort';
+
+/**
+ * 张角的故事（将领页「曾经拥有」选中后的说明，2026-12-08 用户定稿）。
+ * shared 两段在两条分支里都成立；deceased 是病逝后的后三段（末尾按游戏任务与结局撰写）。
+ */
+const ZHANGJIAO_STORY = Object.freeze({
+  shared: Object.freeze([
+    '大贤良师张角。荒村一难，是你把他从官军手里救了出来。',
+    '他教你起事、招兵、扎营，把统兵的本事一并交到了你手上。此后从颍川打到宛城、西华，一直到广宗城下。'
+  ]),
+  deceased: Object.freeze([
+    '他在广宗城外的大营里病逝，没能亲眼看到自己许给众人的黄天。',
+    '广宗救援、下曲阳救援和最后的决战，此后都要由你替他走完：救不救得出他的两位弟弟张梁、张宝，能带走多少人马和辎重，都由你决定。',
+    '这面旗最终是山里的火种、一闪而过的流星，还是史书里无名的尘埃，也由你决定。'
+  ])
+});
 
 /**
  * 受伤 debuff 分档（M3.6）：只削生存不削输出。
@@ -133,7 +150,13 @@ export class S02ArmyRescueCoordinator {
           granary: true },
         { key: 'arrowTower', definitionId: 'construction.camp.arrow_tower', name: '箭塔',
           buildingType: 'tower', controllable: true, width: 112, height: 156, footprint: { w: 88, h: 70 },
-          towerCombat: { attackRange: 300, attackDamage: 18, attackInterval: 1.4 } }
+          towerCombat: { attackRange: 300, attackDamage: 18, attackInterval: 1.4 } },
+        // 2026-12-08 用户裁定：S02 模板补上 S10 四件套里缺的两项（营火、拒马）；
+        // 拒马在此是单体建筑，与下方「成圈」栅栏材质里的拒马样式并存
+        { key: 'campfire', definitionId: 'construction.camp.campfire', name: '营火',
+          buildingType: 'generic', width: 96, height: 80, footprint: { w: 80, h: 48 } },
+        { key: 'barricade', definitionId: 'construction.camp.barricade', name: '拒马',
+          buildingType: 'generic', width: 128, height: 72, footprint: { w: 112, h: 42 } }
       ],
       // M4 工位视觉映射：虚拟/剧情工位的站位放置物（民夫就位与工位锚点来源）
       stationViews: {
@@ -176,12 +199,17 @@ export class S02ArmyRescueCoordinator {
         }
       }
     });
-    // 营建面板（军营营帐交互入口）：模态，与军团面板同级；快照/操作直连 CampFoundationFlow
+    // 营建面板（军营营帐交互入口）：模态，与军团面板同级；快照/操作直连 CampFoundationFlow。
+    // S10 走固定工位模式（营火 / 拒马 / 栅栏 / 箭塔四行）：供数与开工改由 S10ConstructionCoordinator 承担。
     const campBuildPanel = new CampBuildPanel({
       x: 300,
       y: 150,
-      getSnapshot: () => this.campFoundation.getPanelSnapshot(),
-      onStartPlacement: key => this.campFoundation.startBuildPlacement(key),
+      getSnapshot: () => (this._isS10CampPanelScene()
+        ? scene.s10ConstructionCoordinator.getCampPanelSnapshot()
+        : this.campFoundation.getPanelSnapshot()),
+      onStartPlacement: key => (this._isS10CampPanelScene()
+        ? scene.s10ConstructionCoordinator.startFromCampPanel(key)
+        : this.campFoundation.startBuildPlacement(key)),
       onBuildFence: (styleKey, options) => this.campFoundation.startFencePlacement(styleKey, options || {}),
       onSetFenceDraft: patch => this.campFoundation.setFenceDraft(patch),
       onEnterAdjust: () => this.campFoundation.enterFenceAdjust(),
@@ -252,6 +280,8 @@ export class S02ArmyRescueCoordinator {
     });
     // 将领层：本期张角一人（附身时张角即当前操控实体，选中 = 背包回张角展示）
     scene.getLegionGenerals = () => this._generals().map(general => general.entity).filter(Boolean);
+    // 「曾经拥有」：用过但已离开 / 已故的将领（记录而非实体，见 _formerGenerals）
+    scene.getFormerGenerals = () => this._formerGenerals();
     const view = new SceneStatusBadgesView({
       // 徽章可点开：注册进 UIClickHandler（见下方 registerElement），点击打开军团面板
       onBadgeClick: () => {
@@ -348,6 +378,27 @@ export class S02ArmyRescueCoordinator {
       });
     }
     return generals;
+  }
+
+  /**
+   * 「曾经拥有」：用过但已离开或已故的将领（2026-12-08 用户裁定）。他们是记录而不是实体——
+   * 张角病逝或离开后实体已不在场，列表、置灰头像与故事说明只靠剧情事实驱动：
+   * - 张角病逝（zhangJiaoDied）：已故；
+   * - 不加入黄巾、玩家自立门户（s02AllegianceIndependent）：已离开；若其后病逝，按已故计。
+   * 其他将领目前没有「离开 / 阵亡」的剧情事实可读，暂不进此列表。
+   */
+  _formerGenerals() {
+    const story = this._story();
+    const deceased = story.zhangJiaoDied === true;
+    if (!deceased && story.s02AllegianceIndependent !== true) return [];
+    return [{
+      key: 'zhangjiao',
+      name: '张角',
+      title: '大贤良师',
+      reason: deceased ? 'deceased' : 'left',
+      story: [...ZHANGJIAO_STORY.shared, ...(deceased ? ZHANGJIAO_STORY.deceased : [])].join('\n'),
+      avatarImageId: 's09.character.zhangjiao'
+    }];
   }
 
   /** 每帧 tick（SanguoSceneLifecycleCoordinator 的 S02 分支调用）：推进施粥采集/巡查倒计时、围剿补员与斩将判定、待选目标指令。 */
@@ -578,8 +629,8 @@ export class S02ArmyRescueCoordinator {
       scene._showScreenTip?.('运输指令需要押运目标，本期暂未开放。', { title: '军团' });
       return { ok: false, code: 'transportUnavailable' };
     }
-    if (key === 'attack' || key === 'defend') {
-      const stance = key === 'attack' ? 'assault' : 'hold';
+    if (key === 'attack' || key === 'defend' || key === 'retreat') {
+      const stance = key === 'attack' ? 'assault' : (key === 'retreat' ? 'retreat' : 'hold');
       const squad = scene.companionSquadSystem;
       if (squad?.setStance) {
         const switched = squad.setStance(stance);
@@ -593,8 +644,23 @@ export class S02ArmyRescueCoordinator {
       } else {
         system.applyStanceToArmy(armyId, stance);
       }
+      // 手动指令会退出缠斗自动决策
+      this._skirmishActive = false;
       scene._showScreenTip?.(`军团指令：${label}`, { title: '军团' });
       return { ok: true, stance };
+    }
+    if (key === 'skirmish') {
+      // 缠斗（2026-12-08）：按敌我兵力决定边打边退 / 边打边追；战斗中每 5 秒复评
+      this._skirmishActive = true;
+      this._skirmishNextAt = 0;
+      const decision = this._applySkirmishStance(armyId);
+      scene._showScreenTip?.(
+        decision.mode === 'retreat' ? '缠斗：敌众我寡，全军边打边退。'
+          : decision.mode === 'pursue' ? '缠斗：我众敌寡，全军边打边追。'
+            : '缠斗：兵力相当或敌情不明，保持当前姿态。',
+        { title: '军团' }
+      );
+      return { ok: true, ...decision };
     }
     if (key === 'move') {
       this._pendingCommand = { key: 'move', armyId };
@@ -633,6 +699,49 @@ export class S02ArmyRescueCoordinator {
       return { ok: true, ...result };
     }
     return { ok: false, code: 'unknownCommand' };
+  }
+
+  /**
+   * 缠斗：读取我方总兵力与当前战役敌方存活兵力，按 1.3 / 0.8 分界选姿态。
+   * 敌方兵力取 BattlefieldRuntime 快照（factions.*.alive）；非战斗场景读不到时按「兵力相当」稳住。
+   */
+  _applySkirmishStance(armyId) {
+    const scene = this.scene;
+    const system = scene.armyCommandFlow?.system || null;
+    const info = this._projectArmyInfo(armyId);
+    const friendly = Math.max(0, Number(info?.alive) || 0);
+    let enemy = 0;
+    try {
+      const snapshot = scene.context?.services?.battleRuntime?.battlefieldRuntime?.getSnapshot?.() || null;
+      const factions = snapshot?.factions || {};
+      const playerFaction = scene.s03s14BattleCoordinator?.getSessionState?.()?.playerFactionId
+        || (scene.playerEntity?.factionId === 'han_government' ? 'han_government' : 'yellow_turban');
+      for (const [factionId, value] of Object.entries(factions)) {
+        if (factionId !== playerFaction) enemy += Math.max(0, Number(value?.alive) || 0);
+      }
+    } catch (error) {
+      enemy = 0;
+    }
+    const decision = resolveSkirmishMode({ friendly, enemy });
+    // hold = 双方兵力在分界之间：保持当前姿态，不做切换（用户裁定）
+    if (decision.mode !== 'hold') {
+      const squad = scene.companionSquadSystem;
+      if (squad?.setStance) squad.setStance(decision.stance);
+      else system?.applyStanceToArmy?.(armyId, decision.stance);
+    }
+    this._skirmishLastMode = decision.mode;
+    this._skirmishNextAt = (scene.simulationClock?.now?.() || performance.now()) + 5000;
+    return decision;
+  }
+
+  /** 缠斗复评（update 每帧调用；仅战斗中且指令仍生效时每 5 秒一次）。 */
+  _tickSkirmish() {
+    if (this._skirmishActive !== true) return;
+    const now = this.scene.simulationClock?.now?.() || performance.now();
+    if (now < (Number(this._skirmishNextAt) || 0)) return;
+    const armyId = this._playerArmyId();
+    if (!armyId) return;
+    this._applySkirmishStance(armyId);
   }
 
   /** 待选目标指令：右键点地面 → 军团移动驻守 / 箭塔建造（按 pending.key 分流）。 */
@@ -1511,8 +1620,23 @@ export class S02ArmyRescueCoordinator {
     return this.campFoundation.handleCampConstructionTerminal(terminalResults, rollback);
   }
 
-  /** 营建面板开关（军营营帐交互路由 camp.openBuild 到此）。 */
+  /** S10 的营建面板按固定工位模式供数（四件套位置固定，不走 S02 的自由选址）。 */
+  _isS10CampPanelScene() {
+    return this.scene.currentSceneId === 'S10';
+  }
+
+  /** 营建面板开关（军营营帐交互路由 camp.openBuild 到此；S10 未开工的工位交互也走这里）。 */
   toggleCampBuildPanel() {
+    const panel = this.scene.context?.ui?.campBuild;
+    if (!panel) {
+      this.scene._showScreenTip?.('营建面板尚未装配。', { title: '营建' });
+      return { ok: false, code: 'panelUnavailable' };
+    }
+    if (this._isS10CampPanelScene()) {
+      // S10 没有「扎营」总门：迁营未完成时面板内提示，开工前置由既有施工校验把关
+      panel.toggle();
+      return { ok: true, visible: panel.visible };
+    }
     return this.campFoundation.toggleBuildPanel();
   }
 

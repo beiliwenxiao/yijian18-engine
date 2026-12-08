@@ -210,6 +210,8 @@ function updateAfterBase(deltaTime) {
   } else if (this.currentSceneId === 'S06' || this.currentSceneId === 'S10') {
     this.s10ConstructionCoordinator._updateConstructionRuntime(deltaTime);
   }
+  // 缠斗（军团命令）：战斗中每 5 秒按敌我兵力复评退/追；仅在指令生效时有动作
+  this.s02ArmyRescueCoordinator?._tickSkirmish?.();
   if (frameProfile) {
     const now = performance.now();
     frameProfile.updateAfterSceneRuntime = now - phaseStartedAt;
@@ -230,6 +232,9 @@ function updateAfterBase(deltaTime) {
 
   if (this.currentSceneId === 'S10') {
     this.s10ConstructionCoordinator._ensureS10StructureEntities();
+  } else if (this.currentSceneId === 'S11' || this.currentSceneId === 'S12') {
+    // S10 拒马建成后，战役场景里立起实体障碍（可被汉军打掉）
+    this.s10ConstructionCoordinator._updateS10BarricadeObstacles();
   }
   this.sceneRuntime?.runFramePhase?.('postScene', deltaTime, {
     scene: this.$scene,

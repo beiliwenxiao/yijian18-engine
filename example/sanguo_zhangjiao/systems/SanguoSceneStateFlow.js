@@ -469,6 +469,8 @@ function applySceneSaveState(data) {
     this._syncPlayerClassAppearance(this.selectedClass);
     // 读档恢复后重建成长投影基线（stats 已含存档成长效果，防差量双算）
     this.sanguoProgressionStatsFlow?.projectProgressionStats?.('restore');
+    // 已分配的属性点重新写回玩家 stats（账本在 storyState.playerAttributePoints，只在进场时应用一次）
+    this.sanguoExperienceFlow?.restoreAllocatedAttributes?.();
     this._syncUnlockedClassSkills();
     const gameplayActors = this._gameplaySnapshots.restoreActors(data);
     if (!gameplayActors.ok) return gameplayActors;

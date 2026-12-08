@@ -207,6 +207,9 @@ export class ScenePanelLayout {
       onAttributeAllocate: () => {
         Logger.log('BaseGameScene: 属性加点按钮被点击');
       },
+      // 八项属性行右侧「+」：加点账本与属性写回由经验流承担（升级发点、统御计入统兵）
+      onAllocateAttributePoint: attribute => scene.sanguoExperienceFlow?.allocateAttributePoint?.(attribute),
+      getAvailableAttributePoints: () => scene.sanguoExperienceFlow?.getAvailableAttributePoints?.() ?? 0,
       onEquipmentClick: (slotType, button) => scene._handleEquipmentSlotClick(slotType, button),
       onItemUse: (item, healAmount, manaAmount) => scene.onItemUsed(item, healAmount, manaAmount),
       onEquipmentChange: (messages, info) => scene.onEquipmentChanged(messages, info),
@@ -262,6 +265,17 @@ export class ScenePanelLayout {
       },
       getSelected: () => scene.backpackPanel?.selectedCompanionEntity ?? null,
       onSelect: entity => scene.backpackPanel?.selectCompanion(entity),
+      // 「曾经拥有」标签（右上角）：用过但已离开 / 已故的将领（记录而非实体）。
+      // 选中事实源在 backpackPanel.selectedFormerGeneral，与现任将领的选中互斥。
+      getFormerGenerals: () => {
+        try {
+          return scene.getFormerGenerals?.() || [];
+        } catch (error) {
+          return [];
+        }
+      },
+      getSelectedFormerGeneral: () => scene.backpackPanel?.selectedFormerGeneral ?? null,
+      onSelectFormerGeneral: record => scene.backpackPanel?.selectFormerGeneral(record),
       // 面板内关闭按钮（✕）：记录手动收起（自动显示不抢回），与亲卫队按钮 toggleHud 同语义
       onClose: () => scene.companionSquadFlow?.notifyPanelClosed?.(),
       // 成员头像：实体 avatarImageId（Manifest 稳定 ID）经 AssetManager 懒解析

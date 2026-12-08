@@ -30,24 +30,26 @@ export const DEFAULT_UNIT_COUNTER_TABLE = Object.freeze({
 
 /**
  * 阵型档位（2026-12-06 用户裁定：指挥条五档按钮下增一排阵型按钮，控制 NPC 站位；
- * 同日追加裁定补齐鱼鳞/圆阵/列阵——七阵型与模块 5 §3.2 军阵策略表对齐）。
- * - square    方阵：整队网格（原有默认站位）
- * - line      列阵：宽横列（全向防御）
- * - wedge     锋矢：前窄后宽三角（锥形突破）
- * - crane     鹤翼：两翼前伸、中军靠后（包围）
- * - fishscale 鱼鳞：层叠错半格密网（层层叠进）
- * - circle    圆阵：环形逐圈外扩（被围/断后防守）
- * - echelon   雁行：斜线梯次（远程输出）
+ * 2026-12-08 第三轮裁定：列阵改名横阵、鹤翼/鱼鳞/雁行按新形态定义，新增三路纵队——共八阵）。
+ * - square      方阵：整队网格（原有默认站位）
+ * - line        横阵：宽横列（原名列阵，全向防御）
+ * - wedge       锋矢：前窄后宽三角（锥形突破）
+ * - crane       鹤翼：如仙鹤展开双翅的两翼（前伸包夹）
+ * - fishscale   鱼鳞：士兵分散一些，排成椭圆（层叠持久）
+ * - circle      圆阵：环形（被围/断后防守）
+ * - echelon     雁行：S 形或一字形（远程输出）
+ * - three_lanes 三路纵队：三路分列（新增，取自旧战役「三路纵队」）
  * 形状生成在 ArmyCommandSystem（按阵型朝向旋转）；战斗加成见 DEFAULT_FORMATION_COMBAT。
  */
 export const ARMY_FORMATIONS = Object.freeze([
-  Object.freeze({ key: 'square', label: '方阵', tip: '均衡基准阵型，无额外加成' }),
-  Object.freeze({ key: 'line', label: '列阵', tip: '宽横列展开，全向防御提升' }),
+  Object.freeze({ key: 'square', label: '方阵', tip: '整队网格，均衡基准，无额外加成' }),
+  Object.freeze({ key: 'line', label: '横阵', tip: '宽横列展开，全向防御提升' }),
   Object.freeze({ key: 'wedge', label: '锋矢', tip: '前窄后宽锥形，正面突破，侧翼偏弱' }),
-  Object.freeze({ key: 'crane', label: '鹤翼', tip: '两翼前伸包夹，中路防御偏弱' }),
-  Object.freeze({ key: 'fishscale', label: '鱼鳞', tip: '层叠密阵，接战耐久提升' }),
+  Object.freeze({ key: 'crane', label: '鹤翼', tip: '如仙鹤展翅，两翼前伸包夹，中路防御偏弱' }),
+  Object.freeze({ key: 'fishscale', label: '鱼鳞', tip: '士兵分散排成椭圆，层层接战，耐久提升' }),
   Object.freeze({ key: 'circle', label: '圆阵', tip: '环形收缩防守，机动较缓' }),
-  Object.freeze({ key: 'echelon', label: '雁行', tip: '斜线梯次，远程输出优先' })
+  Object.freeze({ key: 'echelon', label: '雁行', tip: '排成 S 形或一字形，远程输出优先' }),
+  Object.freeze({ key: 'three_lanes', label: '三路纵队', tip: '三路分列前进，兼顾正面与两翼' })
 ]);
 
 /** 阵型 key 集合（合法性判定）。 */
@@ -61,6 +63,7 @@ export const ARMY_FORMATION_KEYS = new Set(ARMY_FORMATIONS.map(item => item.key)
  * - 鱼鳞 fishscale：持久定位——接战耐久 +15%（防御向）
  * - 圆阵 circle：防守定位——全向防御 +25%（机动 -30% 是站位代价，不进战斗乘算）
  * - 雁行 echelon：远程输出定位——攻击 +10%，防御不变
+ * - 三路纵队 three_lanes：三路分列——攻防均衡，机动略快（站位分三路，不另给乘算）
  */
 export const DEFAULT_FORMATION_COMBAT = Object.freeze({
   square: Object.freeze({ attack: 1, defense: 1 }),
@@ -69,7 +72,8 @@ export const DEFAULT_FORMATION_COMBAT = Object.freeze({
   crane: Object.freeze({ attack: 1.12, defense: 0.9 }),
   fishscale: Object.freeze({ attack: 1, defense: 1.15 }),
   circle: Object.freeze({ attack: 1, defense: 1.25 }),
-  echelon: Object.freeze({ attack: 1.1, defense: 1 })
+  echelon: Object.freeze({ attack: 1.1, defense: 1 }),
+  three_lanes: Object.freeze({ attack: 1.05, defense: 1.05 })
 });
 
 /**

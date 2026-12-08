@@ -148,7 +148,9 @@ export class SanguoDomainCommandFacade {
       ['construction.command', 'construction.start.s01', p => scene._s01s02Coordinator.startShelterConstruction(p)],
       ['construction.command', 'construction.start.s02', p => scene.s02ArmyRescueCoordinator.startBarracksTentUpgrade(p)],
       ['construction.command', 'construction.start.s06', p => scene.s06SceneCoordinator.startS06FieldConstruction(p)],
-      ['construction.command', 'construction.start.s10', p => scene.s10ConstructionCoordinator.startS10Construction(p)]
+      ['construction.command', 'construction.start.s10', p => scene.s10ConstructionCoordinator.startS10Construction(p)],
+      // S10 工位交互（营建面板化后的工位入口）：已建成 → 维修 / 操作；未开工 → 打开营建面板
+      ['scenario.command', 'camp.site.s10', p => scene.s10ConstructionCoordinator.interactS10Site(p)]
     ];
     this.routes = new Map(routes.map(([commandType, operation, handler]) => [`${commandType}:${operation}`, handler]));
   }

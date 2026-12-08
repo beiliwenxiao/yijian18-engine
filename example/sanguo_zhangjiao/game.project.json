@@ -337,7 +337,7 @@
         "imageId": "s10.construction.campfire",
         "manned": false,
         "maxDurability": 100,
-        "name": "营地火堆",
+        "name": "营火",
         "requiredProficiency": 1,
         "requiredToolType": "shovel",
         "warEffects": {
@@ -365,9 +365,7 @@
         "name": "拒马",
         "requiredProficiency": 1,
         "requiredToolType": "shovel",
-        "warEffects": {
-          "enemyAdvanceSpeedMultiplier": 0.82
-        }
+        "warEffects": {}
       },
       {
         "costs": [
@@ -386,7 +384,7 @@
         "imageId": "s10.construction.simpleWall",
         "manned": false,
         "maxDurability": 300,
-        "name": "简易壁垒",
+        "name": "栅栏",
         "requiredProficiency": 1,
         "requiredToolType": "shovel",
         "warEffects": {
@@ -411,7 +409,7 @@
         "imageId": "s10.construction.arrowTower",
         "manned": true,
         "maxDurability": 400,
-        "name": "箭楼",
+        "name": "箭塔",
         "requiredProficiency": 2,
         "requiredToolType": "shovel",
         "warEffects": {
@@ -528,6 +526,44 @@
         "manned": true,
         "maxDurability": 400,
         "name": "箭塔",
+        "requiredProficiency": 0,
+        "requiredToolType": null
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
+            "quantity": 3
+          }
+        ],
+        "duration": 6,
+        "experience": 5,
+        "id": "construction.camp.campfire",
+        "imageId": "s10.construction.campfire",
+        "manned": false,
+        "maxDurability": 100,
+        "name": "营火",
+        "requiredProficiency": 0,
+        "requiredToolType": null
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
+            "quantity": 15
+          },
+          {
+            "itemId": "resource.iron",
+            "quantity": 2
+          }
+        ],
+        "duration": 60,
+        "experience": 20,
+        "id": "construction.camp.barricade",
+        "imageId": "s10.construction.barricade",
+        "manned": false,
+        "maxDurability": 180,
+        "name": "拒马",
         "requiredProficiency": 0,
         "requiredToolType": null
       },
@@ -701,6 +737,16 @@
         "sceneId": "S02"
       },
       {
+        "definitionId": "construction.camp.campfire",
+        "id": "site.camp.campfire",
+        "sceneId": "S02"
+      },
+      {
+        "definitionId": "construction.camp.barricade",
+        "id": "site.camp.barricade",
+        "sceneId": "S02"
+      },
+      {
         "definitionId": "construction.camp.tannery",
         "id": "site.s02.tannery",
         "sceneId": "S02"
@@ -775,12 +821,14 @@
     ],
     "resourceItems": {
       "food": "resource.food",
+      "forage": "resource.forage",
       "herb": "resource.herb",
       "iron": "resource.iron",
       "wood": "resource.wood"
     },
     "resourceWeights": {
       "food": 1,
+      "forage": 1,
       "herb": 1,
       "iron": 3,
       "wood": 2

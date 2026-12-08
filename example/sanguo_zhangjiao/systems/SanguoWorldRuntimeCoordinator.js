@@ -522,7 +522,8 @@ function releaseStreamedChunkRuntime(chunk) {
   this._placementCoordinator.removeValues(removed);
   const namespaceStillLoaded = [...(this.worldStreamingManager?.getLoadedChunks?.().values?.() || [])]
     .some(loadedChunk => loadedChunk !== chunk && loadedChunk?.sceneNamespace === chunk?.sceneNamespace);
-  if (!namespaceStillLoaded && chunk?.sceneNamespace === 'S10') {
+  // S10 工事实体与 S11/S12 战场上的拒马障碍都挂在共享实体仓，场景命名空间卸载时一并清理
+  if (!namespaceStillLoaded && ['S10', 'S11', 'S12'].includes(chunk?.sceneNamespace)) {
     this.s10ConstructionCoordinator._disposeS10Structures();
   }
   if (!namespaceStillLoaded) this._disposeSceneVehicles(chunk?.sceneNamespace);

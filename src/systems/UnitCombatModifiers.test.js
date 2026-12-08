@@ -75,9 +75,10 @@ describe('UnitCombatModifiers.resolveFormationCombat', () => {
 });
 
 describe('UnitCombatModifiers 阵型档位表', () => {
-  it('七阵型 key 唯一且与加成表对齐（方阵/列阵/锋矢/鹤翼/鱼鳞/圆阵/雁行）', () => {
+  it('八阵型 key 唯一且与加成表对齐（方阵/横阵/锋矢/鹤翼/鱼鳞/圆阵/雁行/三路纵队）', () => {
     expect(ARMY_FORMATIONS.map(item => item.key))
-      .toEqual(['square', 'line', 'wedge', 'crane', 'fishscale', 'circle', 'echelon']);
+      .toEqual(['square', 'line', 'wedge', 'crane', 'fishscale', 'circle', 'echelon', 'three_lanes']);
+    expect(ARMY_FORMATIONS.find(item => item.key === 'line')?.label).toBe('横阵');
     for (const formation of ARMY_FORMATIONS) {
       expect(DEFAULT_FORMATION_COMBAT[formation.key]).toBeDefined();
       expect(ARMY_FORMATION_KEYS.has(formation.key)).toBe(true);

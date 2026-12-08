@@ -16,6 +16,7 @@ import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinat
 import { BuildingType } from '../../../src/ecs/components/BuildingComponent.js';
 import { aggregateWarEffects } from '../../../src/systems/WarEffectAggregator.js';
 import { S06_FIELD_CONSTRUCTION_SITE_ID } from './S06SceneFlow.js';
+import { segmentColliderPolygon } from './CampFenceRing.js';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
@@ -25,31 +26,55 @@ const S10_CONSTRUCTION_SITE_KEYS = Object.freeze({
   'site.s10.simple_wall': 'simpleWall',
   'site.s10.arrow_tower': 'arrowTower'
 });
+// 四件套与营建面板的对应关系（2026-12-08 用户裁定）：营火 / 拒马 / 栅栏（原「简易壁垒」）/
+// 箭塔（原「箭楼」）。triggerId 是各工位的「修筑」触发器——营建面板开工与任务目标都走它。
 const S10_STRUCTURE_CONFIG = Object.freeze({
   campfire: Object.freeze({
     siteId: 'site.s10.campfire', markerId: 'S10-site-campfire', entityId: 'S10-structure-campfire',
-    buildingType: BuildingType.GENERIC, name: '营地火堆', width: 96, height: 80,
+    definitionId: 'construction.campfire', triggerId: 'trg_s10_build_campfire',
+    buildingType: BuildingType.GENERIC, name: '营火', width: 96, height: 80,
     footprint: Object.freeze({ w: 80, h: 48 }), controllable: false
   }),
   barricade: Object.freeze({
     siteId: 'site.s10.barricade', markerId: 'S10-site-barricade', entityId: 'S10-structure-barricade',
+    definitionId: 'construction.barricade', triggerId: 'trg_s10_build_barricade',
     buildingType: BuildingType.GENERIC, name: '拒马', width: 128, height: 72,
     footprint: Object.freeze({ w: 112, h: 42 }), controllable: false
   }),
   simpleWall: Object.freeze({
     siteId: 'site.s10.simple_wall', markerId: 'S10-site-simple-wall', entityId: 'S10-structure-simple-wall',
-    buildingType: BuildingType.WALL, name: '简易壁垒', width: 152, height: 92,
+    definitionId: 'construction.simple_wall', triggerId: 'trg_s10_build_simple_wall',
+    buildingType: BuildingType.WALL, name: '栅栏', width: 152, height: 92,
     footprint: Object.freeze({ w: 136, h: 54 }), controllable: false
   }),
   arrowTower: Object.freeze({
     siteId: 'site.s10.arrow_tower', markerId: 'S10-site-arrow-tower', entityId: 'S10-structure-arrow-tower',
-    buildingType: BuildingType.TOWER, name: '箭楼', width: 112, height: 156,
+    definitionId: 'construction.arrow_tower', triggerId: 'trg_s10_build_arrow_tower',
+    buildingType: BuildingType.TOWER, name: '箭塔', width: 112, height: 156,
     footprint: Object.freeze({ w: 88, h: 70 }), controllable: true
   })
 });
 const S10_STRUCTURE_BY_SITE = Object.freeze(Object.fromEntries(
   Object.values(S10_STRUCTURE_CONFIG).map(config => [config.siteId, config])
 ));
+
+/**
+ * S10 拒马在战役场景里的实体障碍（2026-12-08 用户裁定：拒马不是减速，而是挡住敌军去路的
+ * 阻挡物，步兵同样挡，可以被敌军打掉）。拒马建成后进入 S11 / S12 即在两军接触面上立起；
+ * 位置避开剧情路线（S11 张梁突围的西门护送与烽火台、S12 府衙密道与撤离路线），被打掉的段
+ * 当场让路，不回写 S10 工事耐久。坐标为场景世界坐标，angle 为弧度（0 横向，π/2 纵向）。
+ * S11：两军只在黄巾阵线东北角接触，汉军从东北方合围——两段斜拒马封住合围方向；
+ * S12：汉军在府衙以东，三段纵拒马立在府衙与汉军之间。
+ */
+const S10_BARRICADE_OBSTACLE_PIECE = Object.freeze({ length: 72, thickness: 16 });
+const S10_BARRICADE_OBSTACLE_LAYOUTS = Object.freeze({
+  S11: Object.freeze([
+    Object.freeze({ x: 728, y: 358, angle: Math.PI / 4 }),
+    Object.freeze({ x: 779, y: 409, angle: Math.PI / 4 })
+  ]),
+  S12: Object.freeze([406, 478, 550]
+    .map(y => Object.freeze({ x: 640, y, angle: Math.PI / 2 })))
+});
 
 const s10ConstructionMethods = {
   _projectS10ConstructionEffects(definition, sceneId) {
@@ -422,6 +447,8 @@ const s10ConstructionMethods = {
   },
 
   _disposeS10Structures() {
+    // 战场拒马障碍随 S10 工事实体同生命周期清理（场景卸载 / 区域重载）
+    this._disposeS10BarricadeObstacles();
     for (const entity of this._s10StructureEntities?.values?.() || []) {
       const vehicle = entity?.getComponent?.('vehicle');
       for (const riderId of vehicle?.getRiders?.() || []) {
@@ -624,15 +651,15 @@ const s10ConstructionMethods = {
     this._ensureS10StructureEntities();
     const tower = this._s10StructureEntities.get(S10_STRUCTURE_CONFIG.arrowTower.siteId);
     const mounted = this.mannedStructureAdapter?.mount?.(this.playerEntity, tower, 'operator') === true;
-    this._showScreenTip(mounted ? '已进入箭楼武器席，攻击意图将路由到箭楼。' : '箭楼席位不可用或已被占用。', {
-      title: mounted ? '进入箭楼' : '无法进入箭楼'
+    this._showScreenTip(mounted ? '已进入箭塔武器席，攻击意图将路由到箭塔。' : '箭塔席位不可用或已被占用。', {
+      title: mounted ? '进入箭塔' : '无法进入箭塔'
     });
     return mounted;
   },
 
   leaveS10ArrowTower() {
     const left = this.mannedStructureAdapter?.dismount?.(this.playerEntity) === true;
-    if (left) this._showScreenTip('已离开箭楼，席位已释放。', { title: '离开箭楼' });
+    if (left) this._showScreenTip('已离开箭塔，席位已释放。', { title: '离开箭塔' });
     return left;
   },
   async interactS10Structure(params = {}) {
@@ -649,6 +676,173 @@ const s10ConstructionMethods = {
       title: '工事状态'
     });
     return true;
+  },
+
+  /**
+   * 营建面板（S10 固定工位模式）数据快照：四件套逐行投影——造价与持有量、施工进度、建成态。
+   * 与 S02 面板同形（CampBuildPanel 数据源）；S10 的四件套位置固定，面板里没有栅栏成圈区。
+   * 总门沿用施工前置：沿溪迁营完成后才能开工。
+   */
+  getCampPanelSnapshot() {
+    const construction = this.constructionSystem;
+    const inventory = this.playerEntity?.getComponent?.('inventory');
+    const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
+    const buildings = Object.values(S10_STRUCTURE_CONFIG).map(config => {
+      const definition = construction?.getDefinition?.(config.definitionId) || null;
+      const built = Boolean(construction?.getStructure?.(config.siteId));
+      const pending = construction?.getPending?.(config.siteId);
+      const progress = pending?.status === 'active' ? Number(pending.progress) || 0 : null;
+      const costs = (Array.isArray(definition?.costs) ? definition.costs : []).map(entry => ({
+        itemId: entry.itemId,
+        quantity: entry.quantity,
+        owned: Math.max(0, Math.floor(Number(inventory?.getItemCount?.(entry.itemId)) || 0))
+      }));
+      const missing = costs.some(entry => entry.owned < entry.quantity);
+      return {
+        key: config.siteId,
+        name: definition?.name || config.name,
+        costs,
+        duration: Math.ceil(Number(definition?.duration) || 0),
+        instances: built ? 1 : 0,
+        pendingProgress: progress,
+        // S10 工位固定：按钮是「开工」而不是「选址」
+        actionLabel: built ? '已建成' : '开工',
+        disabled: built || progress != null || missing,
+        disabledReason: built ? '已建成' : (missing ? '材料不足' : '')
+      };
+    });
+    return {
+      campReady: story.s10CampRelocation?.completed === true,
+      notReadyText: '先沿溪迁至新址，才能开始营建。',
+      buildMode: null,
+      buildings,
+      fence: null
+    };
+  },
+
+  /**
+   * 营建面板行点击（S10）：经该工位的「修筑」触发器开工——前置校验、材料托管、检查点与任务目标
+   * （triggerSucceeded）都还是原来那一条链。触发器的 when 带 source: 'campPanel'，只认面板发起。
+   */
+  startFromCampPanel(siteId) {
+    const config = S10_STRUCTURE_BY_SITE[String(siteId || '')];
+    if (!config || this.currentSceneId !== 'S10') return { ok: false, code: 'buildableUnknown' };
+    const accepted = this.gameLoader?.triggerSystem?.fireById?.(config.triggerId, 'interact', {
+      target: config.markerId, source: 'campPanel'
+    });
+    return accepted ? { ok: true } : { ok: false, code: 'triggerRejected' };
+  },
+
+  /**
+   * 工位交互（S10 工位标记的入口）：已建成 → 维修 / 操作箭塔 / 状态；施工中 → 进度提示或退料；
+   * 未开工 → 打开营建面板（开工改走面板，不再在工位上直接施工）。
+   */
+  async interactS10Site(params = {}) {
+    if (this.currentSceneId !== 'S10') return false;
+    const siteId = String(params.siteId || '');
+    if (!S10_STRUCTURE_BY_SITE[siteId]) {
+      this._showScreenTip('施工点或工事定义无效。', { title: '营建配置错误' });
+      return false;
+    }
+    const construction = this.constructionSystem;
+    if (construction?.getStructure?.(siteId) || construction?.getPending?.(siteId)) {
+      return this.interactS10Structure(params);
+    }
+    this.$scene.s02ArmyRescueCoordinator?.toggleCampBuildPanel?.();
+    return true;
+  },
+
+  /**
+   * S11 / S12 战场里的拒马障碍同步（每帧调用）：拒马已建成且未损毁 → 按预设位置立起障碍段
+   * （BuildingComponent + terrain 动态碰撞多边形：敌我都不能穿行，跳跃翻越也被拦）；
+   * 被打掉的段摘碰撞、实体退场，当场让路；拒马未建成或已损毁 → 清场。
+   */
+  _updateS10BarricadeObstacles() {
+    const sceneId = this.currentSceneId;
+    const layout = S10_BARRICADE_OBSTACLE_LAYOUTS[sceneId];
+    if (!layout) return;
+    const obstacles = this._s10BarricadeObstacles || new Map();
+    this._s10BarricadeObstacles = obstacles;
+    for (const [id, entry] of [...obstacles]) {
+      if (entry?.entity?.getComponent?.('building')?.destroyed !== true) continue;
+      this._removeS10BarricadeObstacle(id, entry);
+      obstacles.delete(id);
+      this._showScreenTip('拒马被敌军打掉，防线上出现缺口。', { title: '拒马被毁' });
+    }
+    const structure = this.constructionSystem?.getStructure?.(S10_STRUCTURE_CONFIG.barricade.siteId);
+    if (!structure || Number(structure.durability) <= 0) {
+      this._disposeS10BarricadeObstacles();
+      return;
+    }
+    const barricade = S10_STRUCTURE_CONFIG.barricade;
+    const definition = this.constructionSystem.getDefinition?.(barricade.definitionId);
+    const piece = S10_BARRICADE_OBSTACLE_PIECE;
+    layout.forEach((spot, index) => {
+      const id = `S10-barricade-obstacle-${sceneId}-${index}`;
+      if (obstacles.has(id)) return;
+      const colliderId = `${id}:collider`;
+      const entity = this.entityFactory?.createBuilding?.({
+        id,
+        buildingType: BuildingType.WALL,
+        position: { x: spot.x, y: spot.y },
+        maxHp: structure.maxDurability,
+        hp: structure.durability,
+        team: 'yellow_turban',
+        imageId: definition?.imageId,
+        width: barricade.width,
+        height: barricade.height
+      });
+      if (!entity) return;
+      entity.getComponent?.('transform')?.setRotation?.(spot.angle);
+      entity.name = barricade.name;
+      // 战场障碍：只被汉军当作攻击目标（FactionRules 的 battleObstacle 规则），不计入参战人数
+      entity.battleObstacle = true;
+      entity.obstacleHostileFactionIds = ['han_government'];
+      this.entityStore?.add?.(entity);
+      try {
+        this.$scene._terrainBinding?.setDynamicCollider?.({
+          id: colliderId,
+          sceneId,
+          mode: 'block',
+          jumpBlock: true,
+          shape: {
+            id: colliderId,
+            type: 'shape',
+            shapeType: 'polygon',
+            jumpBlock: true,
+            points: segmentColliderPolygon(
+              { x: spot.x, y: spot.y, angle: spot.angle, length: piece.length }, piece.thickness
+            )
+          }
+        });
+      } catch (error) {
+        console.warn('[S10ConstructionFlow] 拒马障碍碰撞注册失败', id, error);
+      }
+      obstacles.set(id, { entity, colliderId, sceneId });
+    });
+  },
+
+  _removeS10BarricadeObstacle(id, entry) {
+    if (!entry) return;
+    if (entry.colliderId) {
+      try {
+        this.$scene._terrainBinding?.setDynamicCollider?.({
+          sceneId: entry.sceneId, id: entry.colliderId, enabled: false
+        });
+      } catch (error) { /* best-effort collider removal */ }
+    }
+    if (entry.entity) {
+      this.entityStore?.remove?.(entry.entity);
+      try { entry.entity?.destroy?.(); } catch (error) { /* best-effort lifecycle cleanup */ }
+    }
+  },
+
+  /** 清空战场上的拒马障碍（场景卸载 / 拒马不再可用时调用）。 */
+  _disposeS10BarricadeObstacles() {
+    const obstacles = this._s10BarricadeObstacles;
+    if (!obstacles?.size) return;
+    for (const [id, entry] of obstacles) this._removeS10BarricadeObstacle(id, entry);
+    obstacles.clear();
   },
 
   async checkS10Exit() {

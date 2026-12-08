@@ -70,27 +70,47 @@ const FORMATION_SHAPES = {
     })));
   },
   crane(count) {
-    // 两翼前伸、中军靠后：首格居中殿后，其后逐格左右交替向前外伸
-    const slots = [{ w: 0, d: 0 }];
+    // 鹤翼：如仙鹤展开双翅——中军略靠后，左右两翼逐格向前外伸，翅尖最前
+    const slots = [{ w: 0, d: -FORMATION_SPACING_Y * 0.5 }];
     for (let k = 1; k < count; k += 1) {
       const wing = Math.ceil(k / 2);
       const side = k % 2 === 1 ? 1 : -1;
       slots.push({
-        w: side * wing * FORMATION_SPACING_X * 0.8,
-        d: wing * FORMATION_SPACING_Y * 0.9
+        w: side * wing * FORMATION_SPACING_X * 0.95,
+        d: (wing - 0.5) * FORMATION_SPACING_Y * 1.15
       });
     }
     return slots;
   },
   echelon(count) {
-    // 斜线梯次：单条对角线（右上在前、左下在后）
-    return Array.from({ length: count }, (_, index) => {
-      const k = index - (count - 1) / 2;
-      return { w: k * FORMATION_SPACING_X, d: -k * FORMATION_SPACING_Y * 0.75 };
-    });
+    // 雁行：S 形一字长蛇——沿斜线展开，每 6 格折一次方向形成 S（人少时仍是一斜列/一字）
+    const slots = [];
+    let w = 0;
+    let d = 0;
+    const segment = 6;
+    for (let index = 0; index < count; index += 1) {
+      if (index > 0 && index % segment === 0) {
+        // 折回：沿反方向斜走，形成 S 的第二个弯
+        const bend = Math.floor(index / segment) % 2 === 0 ? 1 : -1;
+        w -= bend * segment * FORMATION_SPACING_X * 0.5;
+        d -= bend * segment * FORMATION_SPACING_Y * 0.35;
+      }
+      const dir = Math.floor(index / segment) % 2 === 0 ? 1 : -1;
+      slots.push({ w, d });
+      w += dir * FORMATION_SPACING_X * 0.9;
+      d += dir * FORMATION_SPACING_Y * 0.55;
+    }
+    // 居中（按包围盒中心），保证阵型目标点仍是全军中心
+    const minW = Math.min(...slots.map(slot => slot.w));
+    const maxW = Math.max(...slots.map(slot => slot.w));
+    const minD = Math.min(...slots.map(slot => slot.d));
+    const maxD = Math.max(...slots.map(slot => slot.d));
+    const centerW = (minW + maxW) / 2;
+    const centerD = (minD + maxD) / 2;
+    return slots.map(slot => ({ w: slot.w - centerW, d: slot.d - centerD }));
   },
   line(count) {
-    // 列阵：尽量宽的横列（上限 24 列，超出折行；每行居中）
+    // 横阵（原名列阵）：尽量宽的横列（上限 24 列，超出折行；每行居中）
     const cols = Math.max(1, Math.min(count, 24));
     const rows = Math.ceil(count / cols);
     return Array.from({ length: count }, (_, index) => {
@@ -104,19 +124,52 @@ const FORMATION_SHAPES = {
     });
   },
   fishscale(count) {
-    // 鱼鳞：层叠错半格的密网（奇数行右移半格，瓦片状层叠推进）
+    // 鱼鳞：士兵分散一些，排成椭圆——按椭圆环带均匀布点（环间错半格，层层叠进）
     const cols = Math.max(3, Math.ceil(Math.sqrt(count)));
-    const rows = Math.ceil(count / cols);
-    return Array.from({ length: count }, (_, index) => {
-      const row = Math.floor(index / cols);
-      const col = index % cols;
-      const rowWidth = Math.min(cols, count - row * cols);
-      const stagger = row % 2 === 1 ? FORMATION_SPACING_X * 0.5 : 0;
-      return {
-        w: (col - (rowWidth - 1) / 2) * FORMATION_SPACING_X + stagger,
-        d: (row - (rows - 1) / 2) * FORMATION_SPACING_Y
-      };
-    });
+    const rings = Math.max(1, Math.ceil(count / (cols * 2)));
+    const slots = [];
+    slots.push({ w: 0, d: 0 });
+    let ring = 1;
+    while (slots.length < count && ring <= rings + 4) {
+      // 椭圆半径：横向更宽、纵向略扁（2.5D）
+      const radiusW = ring * FORMATION_SPACING_X * 1.15;
+      const radiusD = ring * FORMATION_SPACING_Y * 1.6;
+      const circumference = Math.PI * (radiusW + radiusD);
+      const slotsOnRing = Math.max(6, Math.round(circumference / FORMATION_SPACING_X));
+      for (let i = 0; i < slotsOnRing && slots.length < count; i += 1) {
+        const angle = (i / slotsOnRing) * Math.PI * 2 + (ring % 2 === 1 ? 0 : Math.PI / slotsOnRing);
+        slots.push({ w: Math.cos(angle) * radiusW, d: Math.sin(angle) * radiusD });
+      }
+      ring += 1;
+    }
+    return slots.slice(0, count);
+  },
+  three_lanes(count) {
+    // 三路纵队：左 / 中 / 右三路分列，每路按纵深成行（路内前后对齐，路间留出间隔）
+    const lanes = 3;
+    const perLane = Array.from({ length: lanes }, () => 0);
+    // 依次把人补到最短的一路，保证三路人数均衡
+    for (let index = 0; index < count; index += 1) {
+      let target = 0;
+      for (let lane = 1; lane < lanes; lane += 1) {
+        if (perLane[lane] < perLane[target]) target = lane;
+      }
+      perLane[target] += 1;
+    }
+    const maxRows = Math.max(1, ...perLane);
+    const slots = [];
+    let remaining = count;
+    for (let lane = 0; lane < lanes && remaining > 0; lane += 1) {
+      const rows = perLane[lane];
+      for (let row = 0; row < rows; row += 1) {
+        slots.push({
+          w: (lane - 1) * FORMATION_SPACING_X * 2.2,
+          d: (row - (maxRows - 1) / 2) * FORMATION_SPACING_Y
+        });
+        remaining -= 1;
+      }
+    }
+    return slots;
   },
   circle(count) {
     // 圆阵：首格居中（近战排序自动落中军），环形逐圈外扩

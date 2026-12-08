@@ -391,8 +391,8 @@
         {
           "id": "S10-binding-build-campfire",
           "type": "trigger",
-          "name": "修筑火堆",
-          "triggerId": "trg_s10_build_campfire",
+          "name": "营火工位",
+          "triggerId": "trg_s10_site_campfire",
           "x": 350,
           "y": 200,
           "width": 132,
@@ -402,13 +402,13 @@
           "target": "S10-site-campfire",
           "radius": 105,
           "pointerRadius": 58,
-          "prompt": "{interact}在此修筑火堆"
+          "prompt": "{interact}营建营火（已建成后可维修）"
         },
         {
           "id": "S10-binding-build-barricade",
           "type": "trigger",
-          "name": "修筑拒马",
-          "triggerId": "trg_s10_build_barricade",
+          "name": "拒马工位",
+          "triggerId": "trg_s10_site_barricade",
           "x": 620,
           "y": 140,
           "width": 132,
@@ -418,13 +418,13 @@
           "target": "S10-site-barricade",
           "radius": 105,
           "pointerRadius": 58,
-          "prompt": "{interact}在此修筑拒马"
+          "prompt": "{interact}营建拒马（已建成后可维修）"
         },
         {
           "id": "S10-binding-build-simple-wall",
           "type": "trigger",
-          "name": "修筑简易壁垒",
-          "triggerId": "trg_s10_build_simple_wall",
+          "name": "栅栏工位",
+          "triggerId": "trg_s10_site_simple_wall",
           "x": 700,
           "y": 505,
           "width": 132,
@@ -434,13 +434,13 @@
           "target": "S10-site-simple-wall",
           "radius": 105,
           "pointerRadius": 58,
-          "prompt": "{interact}在此修筑简易壁垒"
+          "prompt": "{interact}营建栅栏（已建成后可维修）"
         },
         {
           "id": "S10-binding-build-arrow-tower",
           "type": "trigger",
-          "name": "修筑、维修或操作箭楼",
-          "triggerId": "trg_s10_build_arrow_tower",
+          "name": "箭塔工位",
+          "triggerId": "trg_s10_site_arrow_tower",
           "x": 1005,
           "y": 470,
           "width": 132,
@@ -450,7 +450,7 @@
           "target": "S10-site-arrow-tower",
           "radius": 105,
           "pointerRadius": 58,
-          "prompt": "{interact}修筑、维修或操作箭楼（营建 2 级）"
+          "prompt": "{interact}营建箭塔（营建 2 级；已建成后可维修或进入）"
         },
         {
           "id": "S10-binding-exit-s11",

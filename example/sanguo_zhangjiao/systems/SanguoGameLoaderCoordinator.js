@@ -316,11 +316,18 @@ function configureSharedClassEffects(gameLoader) {
   const companionRule = gameLoader?.project?.companionRule || null;
   const companionSystemConfig = companionRule ? {
     rule: companionRule,
-    getCommand: () => Number(
-      gameLoader?.getRegistry?.('heroes')?.get?.(
-        resolveCommandHeroId(companionRule, gameLoader?.blackboard?.get?.('storyState'))
-      )?.stats?.command
-    ) || 0,
+    getCommand: () => {
+      const heroCommand = Number(
+        gameLoader?.getRegistry?.('heroes')?.get?.(
+          resolveCommandHeroId(companionRule, gameLoader?.blackboard?.get?.('storyState'))
+        )?.stats?.command
+      ) || 0;
+      // 统兵上限读取玩家加点后的统率（2026-12-08 用户裁定）：英雄定义的统率 + 统御已分配点数
+      const allocatedLeadership = Number(
+        this.$scene.sanguoExperienceFlow?.getAllocatedAttribute?.('leadership')
+      ) || 0;
+      return heroCommand + allocatedLeadership;
+    },
     getRankValue: () => {
       const story = gameLoader?.blackboard?.get?.('storyState') || {};
       const rank = story.playerRank;

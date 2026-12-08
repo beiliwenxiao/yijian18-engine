@@ -2032,6 +2032,7 @@
     "once": false,
     "when": {
       "params": {
+        "source": "campPanel",
         "target": "S10-site-campfire"
       },
       "type": "interact"
@@ -2054,6 +2055,7 @@
     "once": false,
     "when": {
       "params": {
+        "source": "campPanel",
         "target": "S10-site-barricade"
       },
       "type": "interact"
@@ -2076,6 +2078,7 @@
     "once": false,
     "when": {
       "params": {
+        "source": "campPanel",
         "target": "S10-site-simple-wall"
       },
       "type": "interact"
@@ -2095,6 +2098,103 @@
       }
     ],
     "id": "trg_s10_build_arrow_tower",
+    "once": false,
+    "when": {
+      "params": {
+        "source": "campPanel",
+        "target": "S10-site-arrow-tower"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 0.5,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
+          "definitionId": "construction.campfire",
+          "operation": "camp.site.s10",
+          "scenarioId": "scenario.command.camp.site.s10",
+          "siteId": "site.s10.campfire",
+          "siteKey": "campfire"
+        }
+      }
+    ],
+    "id": "trg_s10_site_campfire",
+    "name": "营火工位：未开工时打开营建面板，已建成后维修或查看",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S10-site-campfire"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 0.5,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
+          "definitionId": "construction.barricade",
+          "operation": "camp.site.s10",
+          "scenarioId": "scenario.command.camp.site.s10",
+          "siteId": "site.s10.barricade",
+          "siteKey": "barricade"
+        }
+      }
+    ],
+    "id": "trg_s10_site_barricade",
+    "name": "拒马工位：未开工时打开营建面板，已建成后维修或查看",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S10-site-barricade"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 0.5,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
+          "definitionId": "construction.simple_wall",
+          "operation": "camp.site.s10",
+          "scenarioId": "scenario.command.camp.site.s10",
+          "siteId": "site.s10.simple_wall",
+          "siteKey": "simpleWall"
+        }
+      }
+    ],
+    "id": "trg_s10_site_simple_wall",
+    "name": "栅栏工位：未开工时打开营建面板，已建成后维修或查看",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S10-site-simple-wall"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "cooldown": 0.5,
+    "do": [
+      {
+        "action": "scenario.command",
+        "params": {
+          "definitionId": "construction.arrow_tower",
+          "operation": "camp.site.s10",
+          "scenarioId": "scenario.command.camp.site.s10",
+          "siteId": "site.s10.arrow_tower",
+          "siteKey": "arrowTower"
+        }
+      }
+    ],
+    "id": "trg_s10_site_arrow_tower",
+    "name": "箭塔工位：未开工时打开营建面板，已建成后维修或操作",
     "once": false,
     "when": {
       "params": {

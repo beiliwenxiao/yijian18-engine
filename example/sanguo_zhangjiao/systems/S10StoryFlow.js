@@ -159,9 +159,15 @@ const s10StoryMethods = {
     // 运行时落归属：军营注册进粮草账本，军营段粮草条与军团层入口随之可用（种子已在 logistics.camps）
     const ledger = this.scene?.foodLedgerSystem;
     if (ledger?.registerCamp) {
+      const armyId = this.scene.s02ArmyRescueCoordinator?._playerArmyId?.()
+        || this.scene.playerArmyId || 'army.player.escort';
       ledger.registerCamp({
         campId: 'camp.s10.creek', level: 1, stock: null,
-        ownerArmyId: this.scene.playerArmyId || 'army.player.escort', ownerFactionId: 'player'
+        ownerArmyId: armyId, ownerFactionId: 'player'
+      });
+      // S10 新营是独立据点（营地）：军团与它一对一绑定；S02 旧营的库存不自动搬迁或共享
+      ledger.bindArmySettlement?.(armyId, {
+        id: 'camp.s10.creek', kind: 'camp', name: '广宗城外大营'
       });
     }
     this.scene?.syncCampContainers?.();

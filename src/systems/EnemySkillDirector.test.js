@@ -187,6 +187,24 @@ describe('FactionRules.isHostileTarget', () => {
     player.isDead = true;
     expect(isHostileTarget(wolf, player)).toBe(false);
   });
+
+  it('战场障碍（battleObstacle）：只对名单内阵营敌对，摧毁后退出目标池', () => {
+    const han = new MockEntity('han1', 'enemy', 'enemy');
+    han.factionId = 'han_government';
+    han.tags = ['battleParticipant'];
+    const yellow = new MockEntity('yellow1', 'enemy', 'enemy');
+    yellow.factionId = 'yellow_turban';
+    yellow.tags = ['battleParticipant'];
+    const obstacle = new MockEntity('barricade', 'building', 'yellow_turban');
+    obstacle.battleObstacle = true;
+    obstacle.obstacleHostileFactionIds = ['han_government'];
+    const building = { destroyed: false };
+    obstacle.addComponent('building', building);
+    expect(isHostileTarget(han, obstacle)).toBe(true);
+    expect(isHostileTarget(yellow, obstacle)).toBe(false);
+    building.destroyed = true;
+    expect(isHostileTarget(han, obstacle)).toBe(false);
+  });
 });
 
 // ─── EnemySkillDirector ───────────────────────────────────

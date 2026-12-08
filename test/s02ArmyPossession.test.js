@@ -168,6 +168,53 @@ describe('S02ArmyRescueCoordinator - M3 possession 附身/解除', () => {
     assert.ok(calls.floating.some(payload => payload.text.includes('张角')));
   });
 
+  it('附身门禁：张角病逝后附身入口关闭（不创建张角、主角不退观战）', () => {
+    scene.gameLoader.blackboard = { get: () => ({ zhangJiaoDied: true }) };
+    const result = coordinator.possessCommander();
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'zhangJiaoDeceased');
+    assert.equal(scene.__calls.bind.length, 0);
+    assert.equal(protagonist.plotDowned, false);
+    assert.ok(scene.__calls.tips.some(tip => tip.text.includes('张角已经病逝')));
+  });
+
+  it('附身门禁：不加入线（自立门户）后同样拒绝附身', () => {
+    scene.gameLoader.blackboard = { get: () => ({ s02AllegianceIndependent: true }) };
+    const result = coordinator.possessCommander();
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'allegianceIndependent');
+    assert.equal(scene.__calls.bind.length, 0);
+  });
+
+  it('附身门禁：病逝事实未写入时不拦（加入线在 S10 之前仍可附身）', () => {
+    scene.gameLoader.blackboard = { get: () => ({ s02AllegianceJoined: true }) };
+    const result = coordinator.possessCommander();
+    assert.equal(result.ok, true);
+  });
+
+  it('将领页「曾经拥有」：张角病逝后列为已故并带故事，现任将领不再列张角', () => {
+    scene.gameLoader.blackboard = { get: () => ({ zhangJiaoDied: true, s02AllegianceJoined: true }) };
+    const former = coordinator._formerGenerals();
+    assert.equal(former.length, 1);
+    assert.equal(former[0].key, 'zhangjiao');
+    assert.equal(former[0].reason, 'deceased');
+    assert.ok(former[0].story.includes('广宗城外的大营里病逝'));
+    assert.equal(coordinator._generals().some(general => general.name === '张角'), false);
+  });
+
+  it('将领页「曾经拥有」：不加入线时张角列为已离开，故事不含病逝段落', () => {
+    scene.gameLoader.blackboard = { get: () => ({ s02AllegianceIndependent: true }) };
+    const former = coordinator._formerGenerals();
+    assert.equal(former.length, 1);
+    assert.equal(former[0].reason, 'left');
+    assert.equal(former[0].story.includes('病逝'), false);
+  });
+
+  it('将领页「曾经拥有」：张角仍在任时列表为空', () => {
+    scene.gameLoader.blackboard = { get: () => ({ s02AllegianceJoined: true }) };
+    assert.deepEqual(coordinator._formerGenerals(), []);
+  });
+
   it('releaseCommander：绑定还原主角，张角实体保留', () => {
     coordinator.possessCommander();
     const result = coordinator.releaseCommander();

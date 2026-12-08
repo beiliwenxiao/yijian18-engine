@@ -2470,7 +2470,7 @@
         "action": "showTip",
         "id": "intro.guidance",
         "params": {
-          "text": "先进入病帐确认张角病逝，再检查临时营地，最后沿溪拔营。"
+          "text": "先进入病帐确认张角病逝，再检查临时营地，最后沿溪拔营。迁营完成后与工位交互，在营建面板里营建营火、拒马、栅栏与箭塔。"
         },
         "title": "广城失守",
         "type": "action"
@@ -2532,7 +2532,7 @@
         },
         "id": "buildSimpleWall",
         "objectiveType": "custom.event",
-        "title": "垒砌壁垒",
+        "title": "垒砌栅栏",
         "type": "objective"
       },
       {
@@ -2544,7 +2544,7 @@
         },
         "id": "buildArrowTower",
         "objectiveType": "custom.event",
-        "title": "修筑箭楼",
+        "title": "修筑箭塔",
         "type": "objective"
       },
       {

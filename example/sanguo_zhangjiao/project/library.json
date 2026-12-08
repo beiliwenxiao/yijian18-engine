@@ -40,6 +40,19 @@
       "subType": "food"
     },
     {
+      "id": "resource.forage",
+      "name": "草料",
+      "type": "material",
+      "imageId": "inventory.resource.herb",
+      "ledgerLabel": "草料",
+      "maxStack": 99,
+      "sprite": {
+        "height": 40,
+        "width": 40
+      },
+      "subType": "forage"
+    },
+    {
       "id": "resource.iron",
       "name": "铁料",
       "type": "material",

@@ -254,7 +254,11 @@ export class BuildingNpcFlow {
     const rule = this._project()?.companionRule || {};
     const hero = this.scene.gameLoader?.getRegistry?.('heroes')
       ?.get?.(resolveCommandHeroId(rule, this.storyState())) || null;
-    return toInt(hero?.stats?.command);
+    // 与 CompanionSquadSystem.getCommand 同口径：英雄统率 + 玩家统御加点
+    const allocatedLeadership = Number(
+      this.scene.sanguoExperienceFlow?.getAllocatedAttribute?.('leadership')
+    ) || 0;
+    return toInt(hero?.stats?.command) + allocatedLeadership;
   }
 
   rankValue(story = this.storyState()) {

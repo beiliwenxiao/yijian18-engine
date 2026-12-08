@@ -62,6 +62,9 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
+/** 据点四类（2026-12-08）：城池 / 关隘 / 要塞 / 营地。 */
+export const SETTLEMENT_KINDS = Object.freeze(['city', 'pass', 'fortress', 'camp']);
+
 function num(value, fallback) {
   if (value === null || value === undefined || value === '') return fallback;
   const parsed = Number(value);
@@ -212,6 +215,33 @@ export class FoodLedgerSystem {
 
   getArmy(armyId) {
     return clone(this.armies.get(String(armyId || '')) || null);
+  }
+
+  /**
+   * 绑定军团 ↔ 据点（2026-12-08 据点体系：一个军团对应一座据点）。
+   * settlement = { id, kind: 'city'|'pass'|'fortress'|'camp', name? }。
+   * 绑定随 army 一起序列化；传 null 解除绑定（解除后补给回退背包/运输车）。
+   */
+  bindArmySettlement(armyId, settlement = null) {
+    const army = this.armies.get(String(armyId || ''));
+    if (!army) return { ok: false, code: 'unknownArmy', armyId };
+    if (settlement == null) {
+      army.boundSettlement = null;
+      return { ok: true, armyId: army.id, settlement: null };
+    }
+    const id = settlement?.id != null ? String(settlement.id) : '';
+    const kind = String(settlement?.kind || '');
+    if (!id || !SETTLEMENT_KINDS.includes(kind)) {
+      return { ok: false, code: 'invalidSettlement', settlement };
+    }
+    army.boundSettlement = { id, kind, name: settlement.name != null ? String(settlement.name) : (army.boundSettlement?.name || null) };
+    return { ok: true, armyId: army.id, settlement: clone(army.boundSettlement) };
+  }
+
+  /** 军团绑定的据点记录（未绑定 = null）。 */
+  getArmySettlement(armyId) {
+    const army = this.armies.get(String(armyId || ''));
+    return army?.boundSettlement ? clone(army.boundSettlement) : null;
   }
 
   /** 可支撑天数（UI 粮条用）。 */
@@ -740,7 +770,7 @@ export class FoodLedgerSystem {
 
   // ─── 9B：军营容器（最小集） ─────────────────────────────
 
-  registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null, position = null, sceneId = null, entryPosition = null, extraCapacity = null, garrisonCapacity = null } = {}) {
+  registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null, position = null, sceneId = null, entryPosition = null, extraCapacity = null, garrisonCapacity = null, settlementId = null } = {}) {
     const id = campId != null ? String(campId) : null;
     if (!id) return { ok: false, code: 'campIdRequired' };
     const existing = this.camps.get(id) || {};
@@ -776,6 +806,8 @@ export class FoodLedgerSystem {
         ? { x: positionX, y: positionY }
         : (existing.position || null),
       sceneId: sceneId != null ? String(sceneId) : (existing.sceneId || null),
+      // 城池/关隘/要塞的军仓所属据点 id（营地留空，按 campId 绑定）
+      settlementId: settlementId != null ? String(settlementId) : (existing.settlementId || null),
       entryPosition: Number.isFinite(entryX) && Number.isFinite(entryY)
         ? { x: entryX, y: entryY }
         : (existing.entryPosition || null),
@@ -857,11 +889,26 @@ export class FoodLedgerSystem {
     if (!army) return { ok: false, code: 'unknownArmy', armyId };
     const want = Math.max(0, Math.floor(num(amount, 0)));
     if (want <= 0) return { ok: true, armyId: army.id, campId: null, delivered: 0 };
+    const bound = army.boundSettlement || null;
     let camp = null;
-    for (const candidate of this.camps.values()) {
-      if (candidate?.ownerArmyId == null || String(candidate.ownerArmyId) !== String(army.id)) continue;
-      // 多座军营时优先存量多的
-      if (!camp || num(candidate.stock?.food, 0) > num(camp.stock?.food, 0)) camp = candidate;
+    // 补给顺序第一级：绑定的据点。营地直接按 id 命中；城池/关隘/要塞的军仓以
+    // settlementId 记录在 camp 上（registerCamp 的 settlementId 可选），或该据点同名营地。
+    if (bound) {
+      for (const candidate of this.camps.values()) {
+        const matchesBound = bound.kind === 'camp'
+          ? candidate.campId === bound.id
+          : (candidate.settlementId != null && String(candidate.settlementId) === bound.id);
+        if (!matchesBound) continue;
+        if (!camp || num(candidate.stock?.food, 0) > num(camp.stock?.food, 0)) camp = candidate;
+      }
+    }
+    // 未绑定或绑定据点无仓：回退该军团名下军营（既有行为）
+    if (!camp) {
+      for (const candidate of this.camps.values()) {
+        if (candidate?.ownerArmyId == null || String(candidate.ownerArmyId) !== String(army.id)) continue;
+        // 多座军营时优先存量多的
+        if (!camp || num(candidate.stock?.food, 0) > num(camp.stock?.food, 0)) camp = candidate;
+      }
     }
     if (!camp) return { ok: true, armyId: army.id, campId: null, delivered: 0, noCamp: true };
     const available = Math.max(0, Math.floor(num(camp.stock?.food, 0)));
@@ -1021,6 +1068,7 @@ export class FoodLedgerSystem {
             ? { x: positionX, y: positionY }
             : null,
           sceneId: camp.sceneId != null ? String(camp.sceneId) : null,
+          settlementId: camp.settlementId != null ? String(camp.settlementId) : null,
           entryPosition: Number.isFinite(entryX) && Number.isFinite(entryY)
             ? { x: entryX, y: entryY }
             : null,

@@ -50,7 +50,7 @@ const GOLD = '#c9a227';
  * 军团指挥条面板（CompanionListPanel：指挥条 + 状态行 + 将领层）
  * - 命令条：五档指令按钮（跟随/进攻/防守/冲锋/撤退，全员一档——点击 = system.setStance，
  *   由 SceneCompanionSquadFlow 整军应用；PC 1-5 快捷键由其接线）；注入 CompanionSquadSystem 时渲染。
- * - 阵型条：七阵型站位按钮（方阵/列阵/锋矢/鹤翼/鱼鳞/圆阵/雁行，2026-12-06——点击 = system.setFormation，
+ * - 阵型条：八阵型站位按钮（方阵/横阵/锋矢/鹤翼/鱼鳞/圆阵/雁行/三路纵队，2026-12-08——点击 = system.setFormation，
  *   由 SceneCompanionSquadFlow 转发 ArmyCommandSystem：切阵即整队变形走向新阵位 + 战斗加成）；
  *   矩形派生自 commandBar 部件（同宽紧随其下），无独立部件定义。
  * - 状态行：军衔 + 兵力 总兵力/可统兵（在册 + 后备 / (统率+官职)×50）+ 士气。
@@ -108,6 +108,28 @@ export class CompanionListPanel extends UIElement {
       : null;
     /** 关闭按钮回调（场景流借此记录手动收起，自动显示不抢回） */
     this._onClose = typeof options.onClose === 'function' ? options.onClose : null;
+    /**
+     * 「曾经拥有」标签（右上角）：用过但已离开或已故的将领。他们是数据记录而不是实体
+     * （记录：{key, name, title, reason:'deceased'|'left', story, avatarImageId}）。
+     * 缺省不注入 = 标签不显示，行为与此前一致。
+     */
+    this._getFormerGenerals = typeof options.getFormerGenerals === 'function'
+      ? options.getFormerGenerals
+      : null;
+    /** 「曾经拥有」选中状态读取：(record|null)（事实源在 BackpackPanel.selectedFormerGeneral） */
+    this._getSelectedFormer = typeof options.getSelectedFormerGeneral === 'function'
+      ? options.getSelectedFormerGeneral
+      : null;
+    /** 「曾经拥有」选中回写：(record|null) => void */
+    this._onSelectFormer = typeof options.onSelectFormerGeneral === 'function'
+      ? options.onSelectFormerGeneral
+      : null;
+    /** 当前标签：'current' 现任（缺省）| 'former' 曾经拥有 */
+    this._tab = 'current';
+    /** 曾经拥有列表的网格替身（无组件，只有名字与头像） */
+    this._formerEntries = [];
+    /** 每帧记录的标签命中矩形（面板绝对坐标） */
+    this._formerTabRect = null;
 
     this._player = null;
     this._companions = [];
@@ -344,9 +366,10 @@ export class CompanionListPanel extends UIElement {
     };
   }
 
-  /** 拖动启动前的控件命中（UIClickHandler.handleTitleBarPress）：关闭按钮与命令条/阵型条按钮不进入拖拽。 */
+  /** 拖动启动前的控件命中（UIClickHandler.handleTitleBarPress）：关闭按钮、曾经拥有标签与命令条/阵型条按钮不进入拖拽。 */
   isInteractiveAt(x, y) {
     if (this._isCloseButtonHit(x, y)) return true;
+    if (this._isFormerTabHit(x, y)) return true;
     return this._commandButtons.some(command => (
       x >= command.x && x <= command.x + command.width
       && y >= command.y && y <= command.y + command.height
@@ -396,6 +419,8 @@ export class CompanionListPanel extends UIElement {
     if (selected && !this._companions.some(entity => entity === selected)) {
       this._onSelect?.(null);
     }
+    // 「曾经拥有」的选中只在曾经拥有标签下成立：切回现任即取消
+    if (this._tab !== 'former' && this._getSelectedFormer?.()) this._onSelectFormer?.(null);
     this._clampScroll();
   }
 
@@ -484,10 +509,15 @@ export class CompanionListPanel extends UIElement {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
 
-    // 将领层（每行 columns 个头像格：只画将领，不画空槽；滚动窗口）
+    // 「曾经拥有」标签（右上角，关闭按钮左侧）：切换 现任 / 曾经拥有 两个列表
+    this._drawFormerTab(ctx);
+
+    // 将领层（每行 columns 个头像格：只画将领，不画空槽；滚动窗口）。
+    // 曾经拥有标签下列的是已离开 / 已故的将领：无实体的记录替身，头像置灰。
     const grid = this._gridMetrics();
     const columns = grid.columns;
-    const slotCount = this._companions.length;
+    const listed = this._listedEntries();
+    const slotCount = listed.length;
     ctx.save();
     ctx.beginPath();
     ctx.rect(frameX + 2, gridTop, frame.width - 4, frameBottom - gridTop - 2);
@@ -496,10 +526,13 @@ export class CompanionListPanel extends UIElement {
       for (let col = 0; col < columns; col += 1) {
         const index = (startRow + row) * columns + col;
         if (index >= slotCount) break;
-        const entity = this._companions[index] || null;
+        const entry = listed[index] || null;
+        const former = entry?.former || null;
         const cell = {
-          entity,
+          entity: entry,
           isPlayer: false,
+          former,
+          selected: former ? this._getSelectedFormer?.()?.key === former.key : false,
           x: grid.startX + col * (grid.cellWidth + GRID_GAP),
           y: gridTop + row * grid.rowHeight + 2,
           width: grid.cellWidth,
@@ -526,6 +559,17 @@ export class CompanionListPanel extends UIElement {
       ctx.fillRect(trackX, thumbY, trackWidth, thumbHeight);
     }
     ctx.restore();
+
+    // 曾经拥有为空时的占位提示
+    if (this._tab === 'former' && listed.length === 0) {
+      ctx.fillStyle = STANCE_TEXT_LOCKED;
+      ctx.font = `${Math.max(9, Math.round(11 * frame.scale))}px Arial`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('（暂无）', frameX + 8, gridTop + 10);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
 
     // 关闭按钮（参考背包面板：右上角红底 ✕，clip 外绘制）
     this._drawCloseButton(ctx);
@@ -570,7 +614,7 @@ export class CompanionListPanel extends UIElement {
     ctx.textBaseline = 'alphabetic';
   }
 
-  /** 阵型条：七阵型站位按钮（方阵/列阵/锋矢/鹤翼/鱼鳞/圆阵/雁行；紧随命令条下方，点击 = setFormation——
+  /** 阵型条：八阵型站位按钮（方阵/横阵/锋矢/鹤翼/鱼鳞/圆阵/雁行/三路纵队；紧随命令条下方，点击 = setFormation——
    *  切换即整队变形，士兵走向新阵位）。 */
   _drawFormationBar(ctx) {
     const bar = this._formationBarRect();
@@ -678,7 +722,16 @@ export class CompanionListPanel extends UIElement {
     if (this._isCloseButtonHit(x, y)) {
       this.visible = false;
       this.clearSelection();
+      this._onSelectFormer?.(null);
       this._onClose?.();
+      return true;
+    }
+    // 「曾经拥有」标签：切换 现任 / 曾经拥有 两个列表；切换时清掉另一侧的选中
+    if (this._isFormerTabHit(x, y)) {
+      this._tab = this._tab === 'former' ? 'current' : 'former';
+      if (this._tab === 'former') this.clearSelection();
+      else this._onSelectFormer?.(null);
+      this._scroll = 0;
       return true;
     }
     // 命令条优先：五档指令点击 = setStance；其后阵型条 = setFormation
@@ -700,7 +753,11 @@ export class CompanionListPanel extends UIElement {
     const cell = this._cells.find(entry =>
       x >= entry.x && x <= entry.x + entry.width && y >= entry.y && y <= entry.y + entry.height);
     // 点空白/空槽 = 取消选中（主将格已移除，这里是唯一的取消选中入口）
-    this._onSelect?.(cell ? cell.entity : null);
+    if (this._tab === 'former') {
+      this._onSelectFormer?.(cell ? cell.former : null);
+    } else {
+      this._onSelect?.(cell ? cell.entity : null);
+    }
     return true;
   }
 
@@ -759,6 +816,74 @@ export class CompanionListPanel extends UIElement {
     } catch (error) {
       this._companionStats = null;
     }
+    // 曾经拥有：数据记录 → 网格替身（无组件；isDead 让头像与名字置灰）
+    let records = [];
+    try {
+      records = this._getFormerGenerals?.() || [];
+    } catch (error) {
+      records = [];
+    }
+    this._formerEntries = (Array.isArray(records) ? records : [])
+      .filter(record => record?.key)
+      .map(record => ({
+        key: String(record.key),
+        name: String(record.name || '将领'),
+        avatarImageId: record.avatarImageId || null,
+        isDead: true,
+        former: record,
+        getComponent: () => null
+      }));
+  }
+
+  /** 网格当前列出的条目：现任 = 将领实体；曾经拥有 = 记录替身（带 former 记录）。 */
+  _listedEntries() {
+    return this._tab === 'former' ? this._formerEntries : this._companions;
+  }
+
+  /** 「曾经拥有」标签按钮矩形（右上角，紧邻关闭按钮左侧）。 */
+  _formerTabButtonRect() {
+    const frame = this._panelFrame();
+    const close = this._closeButtonRect();
+    const width = Math.max(52, Math.round(64 * frame.scale));
+    const height = Math.max(16, Math.round(22 * frame.scale));
+    return {
+      x: this.x + close.x - width - 6,
+      y: this.y + close.y + Math.max(0, Math.round((close.height - height) / 2)),
+      width,
+      height
+    };
+  }
+
+  /** 标签命中：只在注入了「曾经拥有」数据源时生效（按上一帧记录的矩形判定）。 */
+  _isFormerTabHit(x, y) {
+    const rect = this._formerTabRect;
+    if (!this._getFormerGenerals || !rect) return false;
+    return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
+  }
+
+  /** 标签绘制（现任 = 常态；曾经拥有 = 选中态；画在状态行之后，位于最上层）。 */
+  _drawFormerTab(ctx) {
+    this._formerTabRect = null;
+    if (!this._getFormerGenerals) return;
+    const rect = this._formerTabButtonRect();
+    this._formerTabRect = rect;
+    const active = this._tab === 'former';
+    ctx.save();
+    ctx.fillStyle = active ? STANCE_BG_ACTIVE : STANCE_BG;
+    ctx.beginPath();
+    ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+    ctx.fill();
+    if (active) {
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.fillStyle = active ? STANCE_TEXT_ACTIVE : STANCE_TEXT;
+    ctx.font = `${Math.max(9, Math.round(11 * this._panelFrame().scale))}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('曾经拥有', rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+    ctx.restore();
   }
 
   // ---- 布局度量 ----
@@ -829,9 +954,9 @@ export class CompanionListPanel extends UIElement {
     return Math.max(1, Math.floor(available / this._gridMetrics().rowHeight));
   }
 
-  /** 总行数 = ceil(将领数 / 每行格数)（将领层只画将领，不画空槽）。 */
+  /** 总行数 = ceil(列出条目数 / 每行格数)（将领层只画将领，不画空槽）。 */
   _totalRows() {
-    return Math.max(1, Math.ceil(this._companions.length / this._gridColumns()));
+    return Math.max(1, Math.ceil(this._listedEntries().length / this._gridColumns()));
   }
 
   _maxScroll() {
@@ -911,7 +1036,9 @@ export class CompanionListPanel extends UIElement {
     const nameComponent = cell.entity?.getComponent?.('name');
     const rawName = nameComponent?.name || nameComponent?.displayName || cell.entity?.name || '';
     const label = String(rawName).trim() || '将领';
-    const selected = cell.entity ? this._readSelected() === cell.entity : false;
+    // 曾经拥有里的条目没有实体：选中态由记录 key 判定（cell.selected）
+    const selected = cell.selected === true
+      || (cell.entity ? this._readSelected() === cell.entity : false);
     const hovered = this._hovered === cell.entity;
     // 军团状态优先（倒地/阵亡），实体字段兜底
     const state = memberState?.state

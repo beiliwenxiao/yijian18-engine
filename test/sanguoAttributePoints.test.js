@@ -1,0 +1,108 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ ************************************************************/
+
+/**
+ * 第 3 批：升级发属性点、玩家自选加点、读档幂等恢复。
+ * 只覆盖 SanguoExperienceFlow 的账本语义；不依赖真实 GameLoader / Canvas。
+ */
+import { describe, it, beforeEach } from 'vitest';
+import assert from 'node:assert/strict';
+import { SanguoExperienceFlow } from '../example/sanguo_zhangjiao/systems/SanguoExperienceFlow.js';
+
+function makeScene() {
+  const storyState = {};
+  const player = {
+    id: 'player-1',
+    _attributePointsApplied: false,
+    _stats: {
+      strength: 10, agility: 10, endurance: 10, intelligence: 10,
+      spirit: 10, might: 10, politics: 10, leadership: 20
+    },
+    getComponent(type) {
+      return type === 'stats' ? this._stats : null;
+    }
+  };
+  const scene = {
+    playerEntity: player,
+    gameLoader: {
+      blackboard: {
+        get(key) { return key === 'storyState' ? storyState : null; },
+        set(key, value) { if (key === 'storyState') Object.assign(storyState, value); }
+      },
+      project: { progression: { levelUpPoints: { pool: 'skill', amount: 1 } } },
+      progressionSystem: null
+    },
+    _showScreenTip: () => {}
+  };
+  return { scene, storyState, player };
+}
+
+describe('SanguoExperienceFlow - 属性点账本', () => {
+  let scene, player, flow;
+  beforeEach(() => {
+    ({ scene, player } = makeScene());
+    flow = new SanguoExperienceFlow(scene);
+  });
+
+  it('旧存档没有 playerAttributePoints 时余额与已分配均为 0', () => {
+    assert.equal(flow.getAvailableAttributePoints(), 0);
+    assert.equal(flow.getAllocatedAttribute('leadership'), 0);
+  });
+
+  it('allocateAttributePoint：无余额时拒绝且不改属性', () => {
+    const result = flow.allocateAttributePoint('leadership');
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'noPoints');
+    assert.equal(player._stats.leadership, 20);
+  });
+
+  it('加点：扣 1 点余额、记入账本并立即加到 stats（统御）', () => {
+    flow._writeAttributePointsState({ available: 2, allocated: {} });
+    flow.restoreAllocatedAttributes();
+    const before = player._stats.leadership;
+    const result = flow.allocateAttributePoint('leadership');
+    assert.equal(result.ok, true);
+    assert.equal(flow.getAvailableAttributePoints(), 1);
+    assert.equal(flow.getAllocatedAttribute('leadership'), 1);
+    assert.equal(player._stats.leadership, before + 1);
+  });
+
+  it('非法属性名拒绝', () => {
+    flow._writeAttributePointsState({ available: 1, allocated: {} });
+    const result = flow.allocateAttributePoint('luck');
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'invalidAttribute');
+    assert.equal(flow.getAvailableAttributePoints(), 1);
+  });
+
+  it('restoreAllocatedAttributes：按实体幂等，不重复累加', () => {
+    flow._writeAttributePointsState({ available: 0, allocated: { leadership: 3, might: 2 } });
+    flow.restoreAllocatedAttributes();
+    assert.equal(player._stats.leadership, 23);
+    assert.equal(player._stats.might, 12);
+    flow.restoreAllocatedAttributes();
+    flow.restoreAllocatedAttributes();
+    assert.equal(player._stats.leadership, 23);
+    assert.equal(player._stats.might, 12);
+  });
+
+  it('新玩家实体（切场景重建）会重新应用一次账本增量', () => {
+    flow._writeAttributePointsState({ available: 0, allocated: { leadership: 3 } });
+    flow.restoreAllocatedAttributes();
+    const newPlayer = {
+      id: 'player-1',
+      _attributePointsApplied: false,
+      _stats: { leadership: 20 },
+      getComponent(type) { return type === 'stats' ? this._stats : null; }
+    };
+    scene.playerEntity = newPlayer;
+    flow.restoreAllocatedAttributes();
+    assert.equal(newPlayer._stats.leadership, 23);
+  });
+});

@@ -29,6 +29,12 @@
 
 const hasTag = (entity, tag) => Array.isArray(entity?.tags) && entity.tags.includes(tag);
 
+/** 战场障碍的敌对关系：攻方 factionId 在障碍的 obstacleHostileFactionIds 名单内才视为敌对。 */
+const isObstacleHostileTo = (entity, candidate) => (
+  Array.isArray(candidate?.obstacleHostileFactionIds)
+  && candidate.obstacleHostileFactionIds.includes(entity?.factionId)
+);
+
 /** canonical 战役单位只攻击其他参战阵营；普通敌人继续使用 legacy faction/type 规则。 */
 export function isHostileTarget(entity, candidate) {
   if (candidate === entity || candidate?.isDead || candidate?.isDying || candidate?.isSoulState) return false;
@@ -45,6 +51,12 @@ export function isHostileTarget(entity, candidate) {
     if (entity.faction !== 'enemy') return false;
     const building = candidate.getComponent?.('building');
     return building?.destroyed !== true;
+  }
+  // 战场障碍（S10 拒马在战役场景里的实体，battleObstacle 标记）：只对 obstacleHostileFactionIds
+  // 里的阵营构成攻击目标（己方与玩家不误伤，也不计入战役参战人数）；已摧毁的障碍退出目标池。
+  if (candidate?.battleObstacle === true) {
+    return isObstacleHostileTo(entity, candidate)
+      && candidate.getComponent?.('building')?.destroyed !== true;
   }
   return isHostileFaction(entity, candidate)
     // 休眠单位（placement aiActive:false / deactivateAI，待剧情激活）：激活前不构成任何人的
@@ -64,6 +76,8 @@ export function isHostileFaction(entity, candidate) {
   // 营地防御工事（camp-building-plan.md M3）：敌方军团的合法攻击目标；
   // 友方/玩家阵营不将其视为敌对。
   if (candidate?.campDefense === true) return entity.faction === 'enemy';
+  // 战场障碍（battleObstacle 标记）：仅对 obstacleHostileFactionIds 里的阵营敌对。
+  if (candidate?.battleObstacle === true) return isObstacleHostileTo(entity, candidate);
   // 友方阵营守卫（faction friendly）：对任何施法者/攻击者都非敌对。
   if (candidate?.faction === 'friendly') return false;
   if (hasTag(entity, 'battleParticipant')) {
