@@ -16,6 +16,9 @@
 ![闻箫工作室](example/sanguo_zhangjiao/assets/images/闻箫工作室.png)
 
 闻箫工作室 官方QQ群:58607027
+
+友情QQ群：独立游戏开发交流群:486982803
+
 ![游戏截图](example/sanguo_zhangjiao/assets/images/game_01.png)
 
 ![地图编辑器](editor/map_editor.png)
