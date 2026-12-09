@@ -310,6 +310,14 @@
                 打开2D游戏编辑器
             </button>
         </div>
+
+        <div class="demo-section" style="background: rgba(255, 152, 0, 0.1); border-color: rgba(255, 152, 0, 0.3);">
+            <h2 style="color: #FF9800;">领域模型</h2>
+            <p>查看引擎、游戏、编辑器的领域划分、模块清单、数据契约与上下文关联</p>
+            <button class="demo-btn" style="background: linear-gradient(90deg, #FF9800, #FFC107);" onclick="openDomainModel()">
+                打开领域模型
+            </button>
+        </div>
         
         <div class="footer">
             <p>
@@ -350,6 +358,11 @@
         
         function openEditor() {
             const url = new URL('/editor/index.html', window.location.origin);
+            window.open(url.href, '_blank');
+        }
+
+        function openDomainModel() {
+            const url = new URL('/domain-model/index.html', window.location.origin);
             window.open(url.href, '_blank');
         }
     </script>

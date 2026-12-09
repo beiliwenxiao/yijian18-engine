@@ -61,6 +61,11 @@ inclusion: always
 - 所有 .md 文档统一放在 docs 文件夹中管理
 - 项目根目录只保留 README.md 文件
 
+### 领域模型文档（2026-12-09）
+- 领域模型在仓库根目录 `domain-model/`：`00-overview.md` 是总览与上下文地图；每个领域上下文一份 `NN-上下文id.md`（34 个上下文，文末的自动清单段由脚本生成，不要手改）；划分规则在 `contexts.json`。
+- **开发或修改功能前，先读 `00-overview.md` 定位所属上下文，再读对应上下文文档**（领域定义、统一语言、数据契约、领域关联、扩展点），按模型落地，不要凭记忆猜测系统归属。
+- 代码或划分变化后：`node scripts/extract-domain-model.mjs` 检查清单是否过期（退出码 1 表示有差异），`node scripts/extract-domain-model.mjs --write` 更新清单、各文档自动清单段与网页数据；网页浏览入口是 `domain-model/index.html`。
+
 ### 网络通信
 - 使用 WebSocket 进行实时通信
 - 支持断线重连机制

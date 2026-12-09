@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+  @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+  @author    刘枭 (beiliwenxiao)
+  @email     beiliwenxiao@qq.com
+  @date      2026-12-09
+  @blog      `https://blog.csdn.net/beiliwenxiao`
+  @repo      `https://github.com/beiliwenxiao/yijian18-engine`
+             `https://gitee.com/coderaaa/yijian18-engine`
+-->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>领域模型</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; }
+        body { font-family: 'Microsoft YaHei', Arial, sans-serif; background: #0a0a1e; color: #d6deeb; display: flex; flex-direction: column; }
+        .dm-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; background: #16213e; border-bottom: 1px solid #2a3a5e; }
+        .dm-header h1 { font-size: 18px; color: #4CAF50; }
+        .dm-header a { margin-left: 8px; padding: 6px 12px; background: #3a4a7e; border-radius: 4px; color: #fff; font-size: 13px; text-decoration: none; }
+        .dm-header a:hover { background: #4a5a9e; }
+        .dm-layout { flex: 1; min-height: 0; display: flex; }
+        .dm-sidebar { width: 280px; flex-shrink: 0; display: flex; flex-direction: column; background: #0f1730; border-right: 1px solid #2a3a5e; }
+        .dm-search { margin: 12px; padding: 8px 10px; background: #16213e; border: 1px solid #2a3a5e; border-radius: 4px; color: #fff; font-size: 13px; }
+        .dm-search:focus { outline: none; border-color: #4CAF50; }
+        .dm-contexts { flex: 1; overflow-y: auto; padding-bottom: 12px; }
+        .dm-group-title { padding: 10px 14px 4px; font-size: 11px; color: #6a7a9e; }
+        .dm-entry { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 14px; background: none; border: none; border-left: 3px solid transparent; color: #c5cee0; cursor: pointer; font-size: 13px; text-align: left; }
+        .dm-entry:hover { background: #16213e; }
+        .dm-entry.active { background: #1d2a1f; border-left-color: #4CAF50; color: #fff; }
+        .dm-entry.dim { opacity: 0.45; }
+        .dm-number { min-width: 18px; color: #6a7a9e; font-size: 11px; }
+        .dm-count { margin-left: auto; padding: 0 6px; border-radius: 9px; background: #3a4a7e; color: #fff; font-size: 11px; }
+        .dm-count:empty { display: none; }
+        .dm-main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 28px 60px; }
+        .dm-toolbar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; background: #0a0a1e; border-bottom: 1px solid #2a3a5e; font-size: 12px; color: #8a93a8; }
+        .dm-doc { max-width: 1200px; font-size: 14px; line-height: 1.75; }
+        .dm-doc h1 { margin: 14px 0; font-size: 22px; color: #4CAF50; }
+        .dm-doc h2 { margin: 28px 0 12px; padding-bottom: 6px; font-size: 18px; color: #7ab8d8; border-bottom: 1px solid #2a3a5e; }
+        .dm-doc h3 { margin: 20px 0 10px; font-size: 15px; color: #cfe0f0; }
+        .dm-doc p { margin: 10px 0; }
+        .dm-doc table { width: 100%; margin: 12px 0 18px; border-collapse: collapse; font-size: 13px; }
+        .dm-doc th, .dm-doc td { padding: 6px 10px; border: 1px solid #2a3a5e; text-align: left; vertical-align: top; }
+        .dm-doc th { background: #16213e; color: #e4ecf7; }
+        .dm-doc tbody tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+        .dm-doc code { padding: 1px 5px; border-radius: 3px; background: #1d2a4a; color: #8fd3ff; font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; }
+        .dm-doc pre { margin: 12px 0; padding: 12px; background: #0d1326; border: 1px solid #2a3a5e; overflow-x: auto; }
+        .dm-doc pre code { padding: 0; background: none; color: #d6deeb; }
+        .dm-doc blockquote { margin: 12px 0; padding: 8px 14px; background: #16213e; border-left: 3px solid #4CAF50; color: #b8c4dc; line-height: 1.7; }
+        .dm-doc ul, .dm-doc ol { margin: 8px 0; padding-left: 24px; }
+        .dm-doc li { margin: 4px 0; }
+        .dm-doc a { color: #7ad; }
+        .dm-path { cursor: help; }
+        mark { padding: 0 1px; border-radius: 2px; background: #ffd54f; color: #1a1a2e; }
+        @media (max-width: 860px) {
+            .dm-layout { flex-direction: column; }
+            .dm-sidebar { width: auto; max-height: 42vh; border-right: none; border-bottom: 1px solid #2a3a5e; }
+        }
+    </style>
+</head>
+<body>
+    <header class="dm-header">
+        <h1>领域模型</h1>
+        <nav>
+            <a href="../index.html">返回首页</a>
+            <a href="../editor/index.html">游戏编辑器</a>
+        </nav>
+    </header>
+
+    <div class="dm-layout">
+        <aside class="dm-sidebar">
+            <input class="dm-search" id="dm-search" type="search" placeholder="搜索模块、术语、数据…" autocomplete="off">
+            <nav class="dm-contexts" id="dm-contexts"></nav>
+        </aside>
+        <main class="dm-main">
+            <div class="dm-toolbar">
+                <span id="dm-path"></span>
+                <span id="dm-updated"></span>
+            </div>
+            <article class="dm-doc" id="dm-doc"></article>
+        </main>
+    </div>
+
+    <script type="module">
+        import { mountDomainModelViewer } from './DomainModelViewer.js';
+
+        const article = document.getElementById('dm-doc');
+        mountDomainModelViewer({
+            dataUrl: './domain-model.json',
+            docPath: 'domain-model/',
+            sidebar: document.getElementById('dm-contexts'),
+            search: document.getElementById('dm-search'),
+            article,
+            pathLabel: document.getElementById('dm-path'),
+            updated: document.getElementById('dm-updated')
+        }).catch(error => {
+            article.textContent = `领域模型加载失败：${error?.message || error}`;
+        });
+    </script>
+</body>
+</html>

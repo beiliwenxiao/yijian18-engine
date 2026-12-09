@@ -1,0 +1,531 @@
+{
+  "version": 1,
+  "description": "领域模型的上下文划分（机器可读）。paths 为相对仓库根目录的路径，支持 *、** 与 {a,b} 展开；按 contexts 数组顺序匹配，首个命中生效。schemas 填 src/data/schema 中的导出常量名；content.projectKeys / library / files 描述该上下文拥有的内容数据（files 相对 example/sanguo_zhangjiao）。调整划分后运行 node scripts/extract-domain-model.mjs --write。",
+  "layers": {
+    "engine": "引擎平台层",
+    "game": "游戏玩法层",
+    "editor": "编辑器层",
+    "tooling": "研发工具"
+  },
+  "contexts": [
+    {
+      "id": "engine.kernel",
+      "name": "引擎内核与注册表",
+      "layer": "engine",
+      "summary": "引擎启动、工程文档加载、通用工具与内容定义注册表",
+      "paths": [
+        "src/main.js",
+        "src/core/{GameEngine,GameLoader,PlatformBootstrap,PlatformProfile,Registry,ErrorHandler,Logger,PerformanceMonitor,ObjectPool,RNG,Timers,DebugTools,ConfigConsumptionRegistry,DefinitionRepository,projectShards}.js",
+        "src/systems/PerformanceOptimizer.js",
+        "src/data/schema/{CanonicalSchemas,index}.js",
+        "src/data/MockDataService.js",
+        "example/sanguo_zhangjiao/game.project.json",
+        "example/sanguo_zhangjiao/project/library.json",
+        "example/sanguo_zhangjiao/vite.config.js",
+        "example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js"
+      ],
+      "schemas": ["GAME_PROJECT_META_SCHEMA", "GAME_PROJECT_INTEGRATION_SCHEMA", "GAME_PROJECT_LIBRARY_SCHEMA", "GAME_PROJECT_SCHEMA"],
+      "content": { "projectKeys": ["meta", "system", "integration"] }
+    },
+    {
+      "id": "scene.runtime",
+      "name": "场景运行时",
+      "layer": "engine",
+      "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
+      "paths": [
+        "src/core/scene/{GameSceneContext,GameSceneRuntime,SceneFramePipeline,SceneRenderPipeline,SceneSystemContainer,SceneGameplaySystemAssembler,SceneLifecycleCoordinator,SceneStreamingRuntime,SceneTransitionFlow,RegionCoordinator,ChunkNavigator,SceneCameraBounds,PausableClock,SceneDiagnostics,RuntimeDebugWiring,WorldReadyGate,SceneGameLoaderBridge,index}.js",
+        "src/core/{Scene,SceneManager,WorldStreamingManager,LoadedChunk}.js",
+        "src/systems/{WorldStreamingManager,index}.js",
+        "src/scenes/{GameScene,index}.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "ecs",
+      "name": "ECS 内核",
+      "layer": "engine",
+      "summary": "实体、组件、实体工厂与系统三件套的基础抽象",
+      "paths": [
+        "src/ecs/{Component,Entity,EntityFactory,example,index}.js",
+        "src/ecs/components/TransformComponent.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "command.transaction",
+      "name": "命令、事务与事件总线",
+      "layer": "engine",
+      "summary": "写侧主干：命令网关、权威端口、操作账本、事务提交后通知与外部集成边界",
+      "paths": [
+        "src/core/command/{AuthorityClocks,AuthorityPort,AuthorityRng,CommandContracts,CommandGateway,index,LocalAuthorityAdapter,OperationLedger,PostCommitNotificationBus,ProjectionStore,StateRevisionStore}.js",
+        "src/core/events/**",
+        "src/core/StableDigest.js",
+        "src/integration/**",
+        "src/systems/{ActionDescriptorRegistry,CanonicalStateTransactionService,DomainCommandService,CommandAdapter}.js",
+        "example/sanguo_zhangjiao/systems/{SanguoDomainCommandFacade,SanguoSceneCommandFlow}.js"
+      ],
+      "schemas": [],
+      "content": {},
+      "registries": ["actionDescriptors"]
+    },
+    {
+      "id": "asset",
+      "name": "资源与清单",
+      "layer": "engine",
+      "summary": "资源加载、资产清单（manifest）与图集登记",
+      "paths": [
+        "src/core/{AssetManager,PlaceholderAssets}.js",
+        "src/core/scene/{AtlasRegistry,SceneAssetCollector}.js",
+        "src/data/schema/AssetManifestSchemas.js",
+        "example/sanguo_zhangjiao/config/atlases.json"
+      ],
+      "schemas": ["ASSET_LICENSE_SCHEMA", "ASSET_RUNTIME_2D_SCHEMA", "ASSET_RUNTIME_3D_SCHEMA", "ASSET_MANIFEST_ENTRY_SCHEMA", "ASSET_MANIFEST_SCHEMA"],
+      "content": { "projectKeys": ["assetManifest", "extensions"] }
+    },
+    {
+      "id": "render",
+      "name": "渲染",
+      "layer": "engine",
+      "summary": "渲染后端（2D/3D）、相机、精灵与粒子等基础绘制能力",
+      "paths": [
+        "src/rendering/backends/**",
+        "src/rendering/{Camera,EntityRenderer2D,EnemyWeaponRenderer,IsometricRenderer,NpcRenderStyles,OcclusionFade,Particle,ParticleSystem,RenderSystem,ShapeRenderer,ShadowRenderer,SpriteRenderer,WeaponRenderer,index}.js",
+        "src/core/CanvasDisplayScaler.js",
+        "src/ecs/components/{LayerComponent,SpriteComponent}.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "animation",
+      "name": "动画与骨骼",
+      "layer": "engine",
+      "summary": "骨骼动画、动作×方向抽象、状态映射与序列帧",
+      "paths": [
+        "src/animation/**",
+        "src/rendering/{SkeletonRenderer,AnimationManager}.js",
+        "src/ecs/components/SkeletonComponent.js",
+        "src/core/validation/SkeletonAssetValidator.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "presentation",
+      "name": "表现配置、特效与音频",
+      "layer": "engine",
+      "summary": "表现档案（PresentationProfile）、场景特效、提示呈现与音频",
+      "paths": [
+        "src/core/{AudioManager,CharacterGlow,PresentationProfile}.js",
+        "src/data/schema/PresentationProfileSchemas.js",
+        "src/rendering/fx/**",
+        "src/rendering/{AimPreviewRenderer,ClickFeedbackRenderer,CombatEffects,EventTargetFlash,GroundMarkerRenderer,LightGlowRenderer,SkillEffects}.js",
+        "src/core/scene/{SceneAimPresentation,SceneBgmDirector,SceneHintPresenter,SceneHudUpdater,SceneWorldPresentation,WorldActionPresentation,OnboardingUiProjection,FadeOverlayTransition}.js",
+        "src/ui/{PanoramaOverlay,SceneStatusBadgesView}.js",
+        "example/sanguo_zhangjiao/systems/{S09AudioDirector,SanguoCombatSfxCoordinator}.js",
+        "example/sanguo_zhangjiao/{config/presentation.json,data/AudioConfig.json}"
+      ],
+      "schemas": [],
+      "content": { "projectKeys": ["presentation", "audio"] }
+    },
+    {
+      "id": "input.platform",
+      "name": "输入与平台适配",
+      "layer": "engine",
+      "summary": "键鼠、手柄、触屏输入采集，输入动作路由与空中瞄准控制",
+      "paths": [
+        "src/core/input/**",
+        "src/core/InputManager.js",
+        "src/core/scene/{SceneInputBindings,AirAimController,SceneAimController}.js",
+        "src/platform/touch/**",
+        "example/sanguo_zhangjiao/config/{InputHints.json,gamepad.json}"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "ui.framework",
+      "name": "UI 框架",
+      "layer": "engine",
+      "summary": "面板系统、布局加载、桌面/移动策略与通用控件",
+      "paths": [
+        "src/ui/{UISystem,UIElement,UILayoutLoader,PanelLayoutLoader,IconButton,HealthBar,ManaBar,FloatingText,NotificationSystem,HudCanvasCache,HudIconPainter,ItemIconRenderer,SkillIconResolver,BottomControlBar,DebugPanel,GamepadPanel,index}.js",
+        "src/ui/strategies/**",
+        "src/core/{PanelPositionStore,UIClickHandler}.js",
+        "src/core/scene/ScenePanelLayout.js",
+        "editor/{PanelEditor,UIEditor}.js",
+        "editor/{panel-editor,ui-editor}.html",
+        "example/sanguo_zhangjiao/config/{UILayout.desktop.json,UILayout.mobile.json,PanelLayout.json,LoginLayout.desktop.json,LoginLayout.mobile.json,OnboardingUI.json}"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "save",
+      "name": "存档与快照",
+      "layer": "engine",
+      "summary": "存档服务、快照管理、检查点、存储适配与资源存档范围",
+      "paths": [
+        "src/core/snapshot/**",
+        "src/core/CanonicalSnapshot.js",
+        "src/core/command/AuthoritySnapshotService.js",
+        "src/core/scene/{SceneGameplaySnapshotRuntime,SceneResourceScope}.js",
+        "src/platform/save/**"
+      ],
+      "schemas": ["CHECKPOINT_PLAYER_SCHEMA", "CHECKPOINT_SCHEMA"],
+      "content": {}
+    },
+    {
+      "id": "network.social",
+      "name": "联机、同步与社交",
+      "layer": "engine",
+      "summary": "WebSocket 传输、玩家同步，以及好友、公会、队伍、聊天、PVP、声望",
+      "paths": [
+        "src/network/**",
+        "src/systems/{PlayerSyncSystem,FriendSystem,GuildSystem,TeamSystem,ChatSystem,PVPSystem,ReputationSystem}.js",
+        "src/ui/{ChatPanel,FriendPanel,PlayerListPanel}.js",
+        "src/scenes/LoginScene.js",
+        "src/platform/login/LoginMenuCore.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "ai",
+      "name": "AI 与行为",
+      "layer": "engine",
+      "summary": "AI 系统、黑板与拾取行为",
+      "paths": [
+        "src/systems/AISystem.js",
+        "src/systems/ai/**",
+        "src/core/Blackboard.js",
+        "src/ecs/components/ControllerComponent.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "effects",
+      "name": "效果与状态",
+      "layer": "engine",
+      "summary": "状态效果、元素、修正叠加与区域效果的解析",
+      "paths": [
+        "src/systems/effects/**",
+        "src/systems/{StatusEffectSystem,ElementSystem,CombatModifierPipeline,UnitCombatModifiers,WarEffectAggregator,ZoneEffectSystem}.js",
+        "src/ecs/components/StatusEffectComponent.js",
+        "src/rendering/EffectZoneRenderer.js",
+        "src/ui/{ElementInfoPanel,StatusEffectBar}.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "character",
+      "name": "角色、NPC 与实体生命周期",
+      "layer": "game",
+      "summary": "玩家与 NPC 实体、阵营、属性、死亡倒计时与魂魄复活",
+      "paths": [
+        "src/systems/{EntityLifecycleSystem,NPCSystem,NPCRecruitmentSystem,PlayerDefeatService,MeditationSystem}.js",
+        "src/core/FactionRules.js",
+        "src/ecs/components/{NameComponent,NpcComponent,StatsComponent}.js",
+        "src/core/scene/{EntityInspectAdapter,SceneEntityState,SceneEntityStore,ScenePlayerLifecycle,PlayerDeathCountdown,PlayerSoulRespawn,PlayerStronghold,SceneNpcInteractionFlow}.js",
+        "src/scenes/CharacterScene.js",
+        "src/ui/{EntityInspectPanel,NPCPanel,PlayerInfoPanel,PlayerStatusHUD}.js",
+        "example/sanguo_zhangjiao/entities/**",
+        "example/sanguo_zhangjiao/data/{EnemyData.json,GeneralData.json,CharactersConfig.js,PortraitsConfig.js,SelectedCharacterStore.js}"
+      ],
+      "schemas": [],
+      "content": { "library": ["enemies", "npcs", "players"] }
+    },
+    {
+      "id": "world.scene",
+      "name": "世界、地形与移动",
+      "layer": "game",
+      "summary": "地形碰撞与可落脚、移动寻路、跳跃攀爬飞行、场景交互与选取",
+      "paths": [
+        "src/systems/{ClimbSystem,CollisionSystem,DungeonSystem,FlightSystem,JumpSystem,LocomotionSystem,MapSystem,MovementSystem,PathfindingSystem,TimeSystem,WeatherSystem}.js",
+        "src/ecs/components/{CollisionComponent,MovementComponent}.js",
+        "src/core/scene/{SceneTerrainBinding,SceneTerrainCollision,SceneSpatialGeometry,SceneAnchorRuntime,SceneClimbTargetResolver,SceneNavigationProjection,ScenePathLibrary,ScenePickedObjectObserver,ScenePlacementRuntime,PlacementSpawner,SceneEntitySelection,SceneObjectProjector,SceneObjectSelector,SceneWorldInteraction,SceneWorldQuery,SceneCampfireService}.js",
+        "src/rendering/WorldTerrainRenderer.js",
+        "src/ui/{DungeonPanel,InteractionChoiceView}.js",
+        "example/sanguo_zhangjiao/scenes/Scene1Terrain.js",
+        "example/sanguo_zhangjiao/systems/SanguoPlacementCoordinator.js"
+      ],
+      "schemas": ["POSITION_SCHEMA"],
+      "content": { "projectKeys": ["scenes"] }
+    },
+    {
+      "id": "world.map",
+      "name": "大地图与行军",
+      "layer": "game",
+      "summary": "世界地图单元格、地图与场景映射、路线与行军执行",
+      "paths": [
+        "src/core/world/**",
+        "src/core/{WorldMapCell,ProjectWorldIndex}.js",
+        "src/core/scene/WorldMapLoadSession.js",
+        "src/ui/{MapPanel,Minimap,TravelMenuPanel,WorldMapPanel}.js",
+        "editor/{WorldLogicEditor,WorldMapEditor,WorldMapRoadLayer}.js",
+        "editor/world-map-editor.html",
+        "example/sanguo_zhangjiao/systems/{SanguoWorldRuntimeCoordinator,SanguoSceneNavigationFlow}.js"
+      ],
+      "schemas": ["GAME_PROJECT_WORLD_MAP_REGION_SCHEMA", "GAME_PROJECT_WORLD_MAP_SCHEMA", "WORLD_LOGIC_SCHEMA"],
+      "content": { "projectKeys": ["worldMap", "worldLogic"] }
+    },
+    {
+      "id": "items",
+      "name": "物品、背包与掉落",
+      "layer": "game",
+      "summary": "物品定义与运行时状态、背包事务、掉落拾取与商店",
+      "paths": [
+        "src/systems/items/**",
+        "src/systems/{InventoryTransactionService,ItemLifecycleService,DownedDropService,LootSystem,PickupSystem,ShopSystem}.js",
+        "src/systems/resolvers/LootResolver.js",
+        "src/data/ItemData.js",
+        "src/ecs/components/{InventoryComponent,ItemProjectionComponent,DeathDropComponent}.js",
+        "src/core/scene/{SceneInventoryFlow,SceneContainerInventoryRegistry,SceneItemGainedFlow,SceneWorldItemEventPresenter,SceneCorpseRuntime,SceneDeathDropRuntime}.js",
+        "src/rendering/ItemSpriteRenderer.js",
+        "src/ui/{BackpackPanel,InventoryPanel,ItemGainedPopup,PickupPrompt,ShopPanel}.js",
+        "example/sanguo_zhangjiao/data/ItemData.json"
+      ],
+      "schemas": ["ITEM_CAPABILITY_SCHEMA", "ITEM_DEFINITION_SCHEMA", "ITEM_STACK_SCHEMA", "ITEM_INSTANCE_STATE_SCHEMA", "GROUND_DROP_PROJECTION_SCHEMA", "DEATH_DROP_PROJECTION_SCHEMA", "INVENTORY_STACK_SCHEMA", "INVENTORY_SCHEMA"],
+      "content": { "projectKeys": ["downedDrop"], "library": ["items", "shops"] }
+    },
+    {
+      "id": "equipment",
+      "name": "装备与强化",
+      "layer": "game",
+      "summary": "装备穿戴、强化、修理与工具状态",
+      "paths": [
+        "src/systems/{EquipmentSystem,EnhancementSystem,EquipmentRepairService,ToolRepairService}.js",
+        "src/data/EquipmentData.js",
+        "src/ecs/components/EquipmentComponent.js",
+        "src/core/scene/SceneEquipmentFlow.js",
+        "src/ui/{EquipmentPanel,EnhancementPanel}.js",
+        "example/sanguo_zhangjiao/data/EquipmentData.json"
+      ],
+      "schemas": ["TOOL_STATE_SCHEMA"],
+      "content": { "library": ["equipment"] }
+    },
+    {
+      "id": "production",
+      "name": "采集与生产锻造",
+      "layer": "game",
+      "summary": "资源节点、采集、配方与锻造生产",
+      "paths": [
+        "src/systems/{GatheringSystem,GatheringPuppetSystem,ProductionSystem}.js",
+        "src/data/ResourceIds.js",
+        "src/ecs/components/ResourceNodeComponent.js",
+        "src/ui/{GatheringProgressPresenter,RecipeSelectionView}.js"
+      ],
+      "schemas": ["RESOURCE_NODE_SCHEMA", "RESOURCE_NODE_RISK_EVENT_SCHEMA", "RESOURCE_NODE_HARVEST_YIELD_RANGE_SCHEMA", "RESOURCE_NODE_DEFINITION_SCHEMA", "RECIPE_SCHEMA"],
+      "content": { "library": ["resourceNodes", "recipes"] }
+    },
+    {
+      "id": "progression",
+      "name": "角色成长",
+      "layer": "game",
+      "summary": "属性、职业、技能树、天赋与成长图",
+      "paths": [
+        "src/systems/progression/**",
+        "src/systems/{AttributeSystem,ClassSystem,SkillTreeSystem,TalentSystem,ProgressManager}.js",
+        "src/ui/progression/**",
+        "src/ui/{AttributePanel,SkillTreePanel,TalentPanel}.js",
+        "example/sanguo_zhangjiao/config/progression-*.json",
+        "example/sanguo_zhangjiao/systems/{S09ClassSelectionFlow,SanguoExperienceFlow,SanguoProgressionPresentationCoordinator,SanguoProgressionStatsFlow}.js"
+      ],
+      "schemas": [],
+      "content": { "projectKeys": ["progression"], "library": ["talents", "classes"] }
+    },
+    {
+      "id": "combat",
+      "name": "战斗与技能",
+      "layer": "game",
+      "summary": "技能与能力、近战与战斗结算、会战运行时与战役流程",
+      "paths": [
+        "src/systems/ability/**",
+        "src/systems/{AmmoService,BattleEntryService,BattlefieldRuntimeSystem,BattlePoolReserve,BattleScale,BattleSettlementService,BattleSystem,CombatSystem,DodgeSystem,EnemySkillDirector,FormationResolver,HeroAuraResolver,MeleeAttackSystem,SkillArea,TerrainCombatResolver,VehicleWeaponSystem}.js",
+        "src/ecs/components/CombatComponent.js",
+        "src/systems/resolvers/CombatResolver.js",
+        "src/core/scene/{BattleInfoAdapter,BattleSessionFacade,SceneBattleFlowRegistry,SceneBattleRuntime,SceneCombatActions,SceneSkillActions}.js",
+        "src/ui/{BattleHudView,BattleInfoPanel,BattleModeView,BattleResultView,SkillBar,SkillWheelOverlay}.js",
+        "example/sanguo_zhangjiao/config/battles/*.json",
+        "example/sanguo_zhangjiao/config/skills.json"
+      ],
+      "schemas": ["BATTLE_INTEGRATION_SCHEMA", "BATTLE_RESOURCE_TRANSFER_SCHEMA", "BATTLE_RESULT_SCHEMA"],
+      "content": { "projectKeys": ["battles"], "library": ["combatSkills"] }
+    },
+    {
+      "id": "war.army",
+      "name": "军团与大地图战争",
+      "layer": "game",
+      "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
+      "paths": [
+        "src/systems/{ArmyCommandSystem,ArmyOrderSystem,ArmyProject,CityWarSystem,CompanionSquadSystem,UnitSystem}.js",
+        "src/ecs/components/{CommandStateComponent,SquadMemberComponent}.js",
+        "src/core/scene/{SceneArmyCommandFlow,SceneArmyOrderFlow,SceneCityWarStateBridge,SceneCompanionSquadFlow}.js",
+        "src/ui/{CompanionListPanel,LegionPanel,UnitInfoPanel,WorldCommandRing}.js"
+      ],
+      "schemas": ["UNIT_SCHEMA", "UNIT_TYPE_SCHEMA", "HERO_SCHEMA", "FORMATION_SCHEMA", "RANK_SCHEMA", "ARMY_SCHEMA", "COMPANION_SQUAD_SCHEMA", "ARMY_STATE_SCHEMA"],
+      "content": { "projectKeys": ["armyOrders", "companionRule"], "library": ["heroes", "unitTypes", "formations", "ranks", "armies"] }
+    },
+    {
+      "id": "logistics",
+      "name": "军需、运输与遭遇",
+      "layer": "game",
+      "summary": "军需补给、粮草账本、运输队、载具、关税遭遇与救援",
+      "paths": [
+        "src/systems/{ConvoyCargoLoss,ConvoySystem,FoodLedgerSystem,MannedStructureAdapter,RescueSystem,SupplySystem,VehicleLogisticsSystem,VehicleSystem}.js",
+        "src/systems/world/**",
+        "src/ecs/components/{CargoComponent,RiderComponent,VehicleComponent}.js",
+        "src/core/scene/{CampStockContainerAdapter,SceneVehicleRuntime,WarLogisticsAdapters,WarLogisticsSnapshot}.js",
+        "src/ui/{CargoTransferView,RescueObjectiveView,SupplyStatusBar}.js",
+        "example/sanguo_zhangjiao/systems/{PlayerConvoyFlow,WarSupplyLedger}.js",
+        "example/sanguo_zhangjiao/config/rescues/*.json"
+      ],
+      "schemas": ["CONVOY_SCHEMA"],
+      "content": { "projectKeys": ["supply", "logistics", "rescues"], "library": ["vehicles", "convoys"] }
+    },
+    {
+      "id": "town",
+      "name": "建设与城镇治理",
+      "layer": "game",
+      "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
+      "paths": [
+        "src/systems/{CityAdministrationService,ConstructionSystem}.js",
+        "src/ecs/components/BuildingComponent.js",
+        "src/ui/{CampBuildPanel,CityStateSummaryPanel}.js",
+        "example/sanguo_zhangjiao/systems/{BuildingNpcFlow,BuildingNpcRoles,CampFenceRing,CampFoundationFlow}.js"
+      ],
+      "schemas": ["CITY_SCHEMA"],
+      "content": { "projectKeys": ["construction", "buildingNpc"], "library": ["buildings"] }
+    },
+    {
+      "id": "narrative",
+      "name": "任务、触发、教程与对话",
+      "layer": "game",
+      "summary": "任务中心制的编排中枢：任务图、触发器、教程、对话、场景事件与流程组",
+      "paths": [
+        "src/systems/quest/**",
+        "src/systems/{DialogueSystem,EndingSystem,EventSystem,ExpressionEngine,QuestRuntimeState,QuestSystem,QuestTransactionService,ScenarioCommandService,ScenarioExecutionLedger,TaskGraphSystem,TriggerActions,TriggerCatalog,TriggerFailureEnvelope,TriggerSystem,TutorialDefinitionRepository,TutorialSystem}.js",
+        "src/systems/resolvers/QuestResolver.js",
+        "src/core/scenario/**",
+        "src/migration/**",
+        "src/core/scene/{SceneApplicationEventBridge,SceneApplicationEventService,SceneDialogueFlow,SceneTutorialFlow,SceneTriggerActionProvider,SceneTriggerBindingSystem,SpatialTriggerBinding,SceneEventDefinitionRepository,FlowGroupConditionEvaluator,FlowGroupDefinitionRepository,SceneFlowCoordinator,SceneGroupClearObserver}.js",
+        "src/ecs/components/ObjectiveComponent.js",
+        "src/rendering/TaskMarkerBeacon.js",
+        "src/ui/{DialogueBox,DialogueChoiceBox,EndingPresentationView,EventPanel,IrreversibleChoiceView,QuestPanel,QuestProjectionView,TaskGraphProjectionView,TutorialTooltip}.js",
+        "example/sanguo_zhangjiao/conditions/**",
+        "example/sanguo_zhangjiao/systems/{EndingFlowCoordinator,EndingInputProjector,SanguoSceneStateFlow}.js",
+        "example/sanguo_zhangjiao/project/{commands,dialogues,quests,triggers,triggerCatalog,tutorials}.json",
+        "example/sanguo_zhangjiao/config/{endings.json,Act1Config.js}",
+        "example/sanguo_zhangjiao/config/{ProgressiveTipsConfig,TutorialConfig}*.js",
+        "example/sanguo_zhangjiao/data/Act*Data.json",
+        "example/sanguo_zhangjiao/data/DialogueData.json"
+      ],
+      "schemas": ["TUTORIAL_STEP_SCHEMA", "TUTORIAL_SIGNAL_CONDITION_SCHEMA", "TUTORIAL_SIGNAL_RULE_SCHEMA", "TUTORIAL_MOVEMENT_RULE_SCHEMA", "TUTORIAL_SCOPE_SCHEMA", "TUTORIAL_DEFINITION_SCHEMA", "SCENE_EVENT_SCOPE_SCHEMA", "SCENE_EVENT_DEFINITION_SCHEMA", "FLOW_GROUP_SCOPE_SCHEMA", "FLOW_GROUP_CONTROL_SCHEMA", "FLOW_GROUP_DEFINITION_SCHEMA", "TASK_EVENT_MATCHER_SCHEMA", "TASK_MAP_TARGET_SCHEMA", "TASK_BRANCH_COUNT_SCHEMA", "TASK_BRANCH_SCHEMA", "TASK_PARALLEL_SCHEMA", "TASK_NODE_SCHEMA", "TASK_DEFINITION_SCHEMA"],
+      "content": { "projectKeys": ["taskGraphs", "flowGroups", "sceneEvents", "quests", "dialogues", "triggers", "triggerCatalog", "tutorials", "commands", "variables"] },
+      "registries": ["triggerEvents", "triggerActions"]
+    },
+    {
+      "id": "game.story",
+      "name": "三国张角剧情场景流程",
+      "layer": "game",
+      "summary": "示例游戏的场景基类与 S01–S14 各场景的剧情编排代码",
+      "paths": [
+        "example/sanguo_zhangjiao/scenes/{BaseGameScene,BaseGameSceneBehaviors,BaseGameSceneGameplayHooks,BaseGameScenePresentation,BaseGameSceneSetup,DataDrivenPrologueScene}.js",
+        "example/sanguo_zhangjiao/systems/{S01S02SceneFlow,S02ArmyRescueFlow,S02BattleFlow,S02RitualFlow,S03S08SceneFlow,S03S14BattleCoordinator,S04RouteCoordinator,S05SceneFlow,S06SceneFlow,S07S08SceneFlow,S09RefugeeFlow,S10ConstructionFlow,S10StoryFlow,S11S12Coordinator,S11S14SceneFlow,S13BattlePoolFlow,S13S14Coordinator,SanguoSceneLifecycleCoordinator}.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "editor.infra",
+      "name": "编辑器基础设施",
+      "layer": "editor",
+      "summary": "规范文档模型、编辑会话与事务客户端、内容校验、编辑器文件接口",
+      "paths": [
+        "src/dev/**",
+        "src/core/validation/{index,ContentOperationResult,ContentSchemas,ContentValidator,CandidateRuleValidator,CanonicalCandidatePipeline,SharedAtlasCatalogValidator,ValidationError}.js",
+        "src/core/scene/{CanonicalSceneAdapters,CanonicalSceneRepository,CanonicalSceneValidation}.js",
+        "editor/{CanonicalDocumentModel,CanonicalDocumentService,CanonicalEditorSession,CanonicalTransactionClient,EditorDataManager,EditorInteraction,EditorInteractionBase,EditorInteractionScene,EditorShared,SchemaFieldEditor,SystemEditor}.js",
+        "editor/{index,game-list,system-editor}.html",
+        "editor/config/*.json",
+        "example/sanguo_zhangjiao/config/SanguoZhangjiaoContentPolicy.js"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "editor.scene",
+      "name": "场景编辑器",
+      "layer": "editor",
+      "summary": "场景地形、图层、放置物与事件筛选的可视化编辑及场景数据导入导出",
+      "paths": [
+        "editor/{AudioAssetPanel,EditorSceneCommandService,SceneDataExporter,SceneDataLoader,SceneEditor,SceneEditorAssets,SceneEditorCanvas,SceneEditorEventFilter,SceneEditorHistory,SceneEditorInteraction,SceneEditorLayers,SceneEditorUI}.js",
+        "editor/scene-workflow.html"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "editor.dialogue",
+      "name": "对话编辑器",
+      "layer": "editor",
+      "summary": "对话图与对话链的可视化编辑",
+      "paths": [
+        "editor/{DialogueChainView,DialogueGraphEditor}.js",
+        "editor/dialogue-editor.html"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "editor.quest",
+      "name": "任务、触发与教程编排编辑器",
+      "layer": "editor",
+      "summary": "任务向导、触发器与剧情编排、教程面板、行为与状态事务编辑",
+      "paths": [
+        "editor/{BehaviorEditor,QuestEditor,QuestWizardEditor,QuestSceneConditionSync,StateTransactionEditor,TutorialEditorPanel}.js",
+        "editor/Trigger*.js",
+        "editor/{quest-editor,storyline-editor,tutorial-editor,transaction-editor}.html"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "editor.library",
+      "name": "内容库编辑器",
+      "layer": "editor",
+      "summary": "内容库（物品、NPC 等）、图片清单、共享图集与切图",
+      "paths": [
+        "editor/{ImageSlicer,LibraryEditor,LibraryItemImageCommandService,ManifestImageCatalog,SharedAtlasCommandService}.js",
+        "editor/{library-editor,item-reference}.html"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "editor.skeleton",
+      "name": "骨骼编辑器",
+      "layer": "editor",
+      "summary": "骨骼、槽位、关键帧、曲线与 IK 的可视化编辑",
+      "paths": [
+        "editor/SkeletonEditor*.js",
+        "editor/skeleton-editor.html"
+      ],
+      "schemas": [],
+      "content": {}
+    },
+    {
+      "id": "tooling",
+      "name": "研发工具",
+      "layer": "tooling",
+      "summary": "资产生成、内容审计、探针脚本，以及领域模型的提取脚本与查看页",
+      "paths": ["scripts/**", "domain-model/**"],
+      "schemas": [],
+      "content": {}
+    }
+  ]
+}

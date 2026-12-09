@@ -43,7 +43,8 @@ export default defineConfig({
         'editor-world-map': path.resolve(__dirname, 'editor/world-map-editor.html'),
         'editor-panel': path.resolve(__dirname, 'editor/panel-editor.html'),
         'editor-system': path.resolve(__dirname, 'editor/system-editor.html'),
-        'editor-skeleton': path.resolve(__dirname, 'editor/skeleton-editor.html')
+        'editor-skeleton': path.resolve(__dirname, 'editor/skeleton-editor.html'),
+        'domain-model': path.resolve(__dirname, 'domain-model/index.html')
       }
     }
   },
