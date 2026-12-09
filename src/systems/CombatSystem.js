@@ -1637,7 +1637,14 @@ export class CombatSystem {
       const sprite = target.getComponent('sprite');
       if (sprite && appliedDamage > 0) this.playHitEffect(target);
       if (!wasDead && isDead && context.deferDeathEffects !== true) {
-        if (target.type === 'player') this.handleDeath(target, damageEvent);
+        if (target.playerConvoy === true) {
+          // 玩家运输车由 PlayerConvoyFlow 的伤害监听器结算货损与散落；
+          // 掉落失败时监听器会把耐久恢复为 1，这里不得再把它标记成尸体。
+          if (Number(stats.hp) <= 0) {
+            target.isDying = true;
+            target.isDead = true;
+          }
+        } else if (target.type === 'player') this.handleDeath(target, damageEvent);
         else {
           this.spawnLoot(target);
           this._retainCorpse(target);
@@ -3308,8 +3315,11 @@ export class CombatSystem {
       const combat = unit.getComponent('combat');
       if (!combat) continue;
 
-      // 如果没有目标或目标已死亡，寻找新目标
-      if (!combat.hasTarget() || this.isTargetDead(combat.target)) {
+      // 如果没有目标或目标已死亡/已不可选中（伏兵、倒地等），寻找新目标
+      if (!combat.hasTarget() || this.isTargetDead(combat.target)
+        || combat.target?.getComponent?.('commandState')?.stance === 'ambush'
+        || !isHostileTarget(unit, combat.target)) {
+        if (combat.hasTarget()) combat.clearTarget?.();
         const newTarget = this.findNearestEnemy(unit, enemies);
         if (newTarget) {
           combat.setTarget(newTarget);
@@ -3361,6 +3371,8 @@ export class CombatSystem {
     for (const enemy of enemies) {
       // 跳过死亡敌人
       if (enemy.isDead || enemy.isDying) continue;
+      // 伏兵不进入新目标池（伤害合法性仍由 isHostileTarget 处理）
+      if (enemy.getComponent?.('commandState')?.stance === 'ambush') continue;
 
       const enemyStats = enemy.getComponent('stats');
       if (!enemyStats || enemyStats.hp <= 0) continue;

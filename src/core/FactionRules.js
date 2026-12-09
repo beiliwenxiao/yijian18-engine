@@ -43,6 +43,15 @@ export function isHostileTarget(entity, candidate) {
   // 载具乘员（骑乘中）：受载具保护不单独成为目标——攻击落点归载具/建筑本体
   // （如营寨箭塔：塔体吃伤害、乘员免受直接索敌，塔毁弹员后再回到普通目标池）。
   if (candidate.hasComponent?.('rider')) return false;
+  // 玩家随行运输车：只由敌方单位攻击；玩家/友军的 AOE 与点选均不可伤害。
+  if (candidate?.playerConvoy === true) {
+    if (entity?.type === 'player' || entity?.faction === 'ally') return false;
+    if (hasTag(entity, 'battleParticipant') || hasTag(entity, 'battleIntervenor')) {
+      return !!entity.factionId && !!candidate.factionId
+        && entity.factionId !== candidate.factionId;
+    }
+    return entity?.faction === 'enemy';
+  }
   // 营地防御工事（camp-building-plan.md M3：栅栏/营门/箭塔，campDefense 标记）：
   // 敌方军团的合法攻击目标（围城惯例——营门是天然突破口，索敌加权见 AISystem）；
   // 友方/玩家阵营不将其视为敌对。**已摧毁工事退出目标池**（摧毁态是索敌语义，

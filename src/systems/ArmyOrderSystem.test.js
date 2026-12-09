@@ -66,11 +66,12 @@ describe('ArmyOrderSystem 战略指令（M3 3B）', () => {
     expect(system.disbandUnit('pass.s03').code).toBe('unknownUnit');
   });
 
-  it('五指令：attack/move 需目标、defend/camp 免目标、未知指令拒绝', () => {
-    expect(ARMY_ORDER_TYPES).toEqual(['attack', 'defend', 'transport', 'move', 'camp']);
+  it('六指令：attack/move/siege 需目标、defend/camp 免目标、未知指令拒绝', () => {
+    expect(ARMY_ORDER_TYPES).toEqual(['attack', 'defend', 'transport', 'move', 'camp', 'siege']);
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'attack' }).code).toBe('targetRequired');
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'attack', target: { x: 100, y: 0 } }).ok)
       .toBe(true);
+    expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'siege' }).code).toBe('targetRequired');
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'defend' }).ok).toBe(true);
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'camp', target: { x: 30, y: 0 } }).ok)
       .toBe(true);

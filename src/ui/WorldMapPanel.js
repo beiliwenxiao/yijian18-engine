@@ -1122,8 +1122,8 @@ export class WorldMapPanel extends UIElement {
       this._ring.close();
       return;
     }
-    // 攻击：需要目标地点的指令——收起指令环，进入一次点选（下一次点标记即目标）。
-    if (this._ring.activeTab === 'orders' && hit.key === 'attack'
+    // 攻击/攻城：需要目标地点的指令——收起指令环，进入一次点选（下一次点标记即目标）。
+    if (this._ring.activeTab === 'orders' && (hit.key === 'attack' || hit.key === 'siege')
       && this._selected) {
       this._pendingOrder = { marker: this._selected, key: hit.key };
       this._ring.close();

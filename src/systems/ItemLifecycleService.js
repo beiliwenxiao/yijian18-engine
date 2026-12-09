@@ -105,6 +105,10 @@ export class ItemLifecycleService {
     this.createCheckpoint = config.createCheckpoint || (async () => ({ ok: true, skipped: true }));
     this.playerDefeatService = config.playerDefeatService || null;
     this.canUseItem = typeof config.canUseItem === 'function' ? config.canUseItem : () => true;
+    /** 运输车等非治疗使用能力：规划（是否消耗）、提交（生成实体）、回滚（撤销生成）。 */
+    this.planVehicleUse = typeof config.planVehicleUse === 'function' ? config.planVehicleUse : null;
+    this.commitVehicleUse = typeof config.commitVehicleUse === 'function' ? config.commitVehicleUse : null;
+    this.rollbackVehicleUse = typeof config.rollbackVehicleUse === 'function' ? config.rollbackVehicleUse : null;
     this.onEquipmentChanged = config.onEquipmentChanged || (() => {});
     this.onItemUsed = config.onItemUsed || (() => {});
     this.onItemGained = config.onItemGained || (() => {});
@@ -489,6 +493,8 @@ export class ItemLifecycleService {
     const found = this._itemFromInventory(inventory, command.payload.itemId, command.payload.instanceId);
     if (!found) return { ok: false, code: 'itemMissing' };
     const definition = this._definition(found.item.definitionId || found.item.id) || found.item;
+    const vehicleUse = this._hasCapability(definition, 'vehicle', found.item.vehicle === true);
+    if (vehicleUse) return this._prepareVehicleUse(command, actor, inventory, found, definition);
     if (!this._hasCapability(definition, 'consumable', found.item.usable === true)) return { ok: false, code: 'itemNotConsumable' };
     const stats = actor.getComponent?.('stats');
     if (!stats) return { ok: false, code: 'statsMissing' };
@@ -522,6 +528,54 @@ export class ItemLifecycleService {
           finalize: () => this.onItemUsed({ item: definition, actor, heal, mana }) };
       },
       rollback: () => { restoreInventory(inventory, beforeInventory); restoreActor(actor, beforeActor); }
+    };
+  }
+
+  /**
+   * 载具道具使用：由场景规划是否需要消耗（已有运输车时只打开货舱，consume=false）。
+   * 提交顺序：先生成车辆，再扣道具；任一步失败回滚车辆与背包。
+   */
+  _prepareVehicleUse(command, actor, inventory, found, definition) {
+    if (!this.commitVehicleUse) return { ok: false, code: 'vehicleUseUnavailable' };
+    const beforeInventory = inventorySnapshot(inventory);
+    const transactionIds = [];
+    let planned = null;
+    let committedVehicle = null;
+    return {
+      ok: true, transactionIds,
+      commit: () => {
+        planned = this.planVehicleUse?.({ command, actor, item: definition }) || { consume: true };
+        if (planned?.ok === false) return planned;
+        if (planned?.consume === false) {
+          return {
+            ok: true,
+            value: { action: 'useVehicle', itemId: definition.id, quantity: 0, ...planned },
+            finalize: () => this.onItemUsed({ item: definition, actor, vehicle: planned })
+          };
+        }
+        committedVehicle = this.commitVehicleUse({ command, actor, item: definition, planned });
+        if (!committedVehicle || committedVehicle.ok === false) {
+          return committedVehicle || { ok: false, code: 'vehicleSpawnFailed' };
+        }
+        const transactionId = `${command.operationId}:inventory`;
+        transactionIds.push(transactionId);
+        const removed = this.inventoryTransactions.commit({
+          type: 'remove', inventory,
+          itemId: found.item.id, quantity: 1, allowPartial: false, operationId: transactionId
+        });
+        if (!removed.ok) return removed;
+        return {
+          ok: true,
+          value: { action: 'useVehicle', itemId: definition.id, quantity: 1, ...committedVehicle },
+          finalize: () => this.onItemUsed({ item: definition, actor, vehicle: committedVehicle })
+        };
+      },
+      rollback: () => {
+        if (committedVehicle?.vehicleEntityId && this.rollbackVehicleUse) {
+          try { this.rollbackVehicleUse(committedVehicle); } catch { /* best-effort */ }
+        }
+        restoreInventory(inventory, beforeInventory);
+      }
     };
   }
 

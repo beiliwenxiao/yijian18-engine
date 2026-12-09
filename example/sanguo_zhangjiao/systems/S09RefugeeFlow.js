@@ -86,10 +86,52 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     scene.sceneRuntime?.onFramePhase?.(FramePhase.AFTER_SCENE, () => this._updateGuangzongAssault(), 's09GuangzongAssault');
   }
 
+  /** 围城「亲自介入」绑定：胜利（守军耗尽）时由易主流程统一回写；失败走 failIntervention。 */
+  bindSiegeIntervention({ unitId = null, nodeId = null } = {}) {
+    if (!unitId) return { ok: false, code: 'unitIdRequired' };
+    this._siegeIntervention = { unitId, nodeId: nodeId || 'city.s09', settled: false };
+    return { ok: true, ...this._siegeIntervention };
+  }
+
+  /** 介入失败（玩家撤离/战败由剧情调用）：恢复围城自动结算。 */
+  failSiegeIntervention(reason = 'defeated') {
+    const intervention = this._siegeIntervention;
+    if (!intervention || intervention.settled) return { ok: false, code: 'noActiveIntervention' };
+    intervention.settled = true;
+    const result = this.scene.armyOrderFlow?.finishSiegeIntervention?.({
+      unitId: intervention.unitId, victory: false
+    });
+    this._siegeIntervention = null;
+    return result || { ok: false, code: 'siegeUnavailable', reason };
+  }
+
+  _completeSiegeInterventionVictory() {
+    const intervention = this._siegeIntervention;
+    if (!intervention || intervention.settled) return null;
+    intervention.settled = true;
+    const result = this.scene.armyOrderFlow?.finishSiegeIntervention?.({
+      unitId: intervention.unitId,
+      victory: true
+    });
+    this._siegeIntervention = null;
+    return result;
+  }
+
   /** 攻城状态机（3000 守军 / 同屏 100 / 补员）：起义爆发后自动开始，全歼守军 → 广宗易主。 */
   _updateGuangzongAssault() {
     if (this._guangzongTaken) return;
     const scene = this.scene;
+    // 读档后按围城状态恢复绑定；离场/阵亡视为介入失败，恢复自动围城结算。
+    if (!this._siegeIntervention) {
+      const active = scene.armyOrderFlow?.listSieges?.()
+        ?.find?.(siege => siege.nodeId === 'city.s09' && siege.intervened === true);
+      if (active?.unitId) this.bindSiegeIntervention({ unitId: active.unitId, nodeId: active.nodeId });
+    }
+    if (this._siegeIntervention && (scene.currentSceneId !== 'S09'
+      || scene.playerEntity?.isDead === true || scene.playerEntity?.isSoulState === true)) {
+      this.failSiegeIntervention(scene.currentSceneId !== 'S09' ? 'leftScene' : 'defeated');
+    }
+    if (this._guangzongTaken) return;
     const storyState = scene.gameLoader?.blackboard?.get?.('storyState') || {};
     if (storyState.s02RevoltConfirmed !== true) return;
     if (!this._assault) {
@@ -117,6 +159,7 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     if (!isPoolExhausted(raid)) return;
     // 3000 守军尽没：城头易帜（cityStates ref 优先 → 染色/粮道/通行全链翻转）+ 事实提交
     this._guangzongTaken = true;
+    this._completeSiegeInterventionVictory();
     const blackboard = scene.gameLoader?.blackboard;
     const cityStates = blackboard?.get?.('cityStates');
     const city = Array.isArray(cityStates)

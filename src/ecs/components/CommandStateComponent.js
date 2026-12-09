@@ -22,7 +22,9 @@ export const ARMY_STANCES = Object.freeze([
   { key: 'flee', label: '快速逃命' },
   // M3 3A：随行小队五档用（escort 跟随 / charge 冲锋；charge 4s 后自动转 assault）
   { key: 'escort', label: '跟随' },
-  { key: 'charge', label: '冲锋' }
+  { key: 'charge', label: '冲锋' },
+  // 伏兵：不主动索敌、不被敌方索敌；接敌（受击/敌军进入近身范围）后解除
+  { key: 'ambush', label: '埋伏' }
 ]);
 
 /**

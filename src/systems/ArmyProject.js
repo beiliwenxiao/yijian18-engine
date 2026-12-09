@@ -27,7 +27,8 @@
 /** 姿态显示名（五档预设之外补充剧情专用键）。 */
 export const ARMY_STANCE_LABELS = Object.freeze({
   escort: '跟随', assault: '全速进攻', hold: '原地防守', advance: '缓慢推进',
-  charge: '冲锋', retreat: '稳步撤退', rescue: '抢救伤员', garrison: '驻防', flee: '快速逃命'
+  charge: '冲锋', retreat: '稳步撤退', rescue: '抢救伤员', garrison: '驻防', flee: '快速逃命',
+  ambush: '埋伏'
 });
 
 /**
@@ -39,6 +40,9 @@ export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
   { key: 'defend', label: '防守', stance: 'hold' },
   { key: 'retreat', label: '撤退', stance: 'retreat' },
   { key: 'skirmish', label: '缠斗' },
+  { key: 'ambush', label: '伏兵' },
+  { key: 'pursue', label: '追击' },
+  { key: 'siege', label: '攻城' },
   { key: 'transport', label: '运输', disabled: true },
   { key: 'move', label: '移动' },
   { key: 'tower', label: '箭塔' },
@@ -65,6 +69,32 @@ export function resolveSkirmishMode({ friendly = 0, enemy = 0 } = {}) {
   if (ratio >= SKIRMISH_RETREAT_RATIO) return { mode: 'retreat', stance: 'retreat', ratio };
   if (ratio <= SKIRMISH_PURSUE_RATIO) return { mode: 'pursue', stance: 'assault', ratio };
   return { mode: 'hold', stance: 'hold', ratio };
+}
+
+/** 伏兵仅可在密林或山地使用（§12.5）。 */
+export const AMBUSH_TERRAINS = Object.freeze(['forest', 'mountain']);
+/** 追击超过一个场景大小（1280px）判失败并自动返回驻地。 */
+export const PURSUE_MAX_DISTANCE = 1280;
+
+/** 地形是否允许伏兵；地形未知/null 一律拒绝（不得把普通平地当林地）。 */
+export function canAmbushInTerrain(terrain) {
+  return AMBUSH_TERRAINS.includes(String(terrain || ''));
+}
+
+/**
+ * 追击任务状态推进（纯函数）：起点只在下令时记录，移动帧只读。
+ * @param {{x:number,y:number}|null} origin - 追击起点（下令时军团质心）
+ * @param {{x:number,y:number}|null} position - 当前军团质心
+ * @param {number} [maxDistance=PURSUE_MAX_DISTANCE]
+ * @returns {{distance:number, exceeded:boolean}}
+ */
+export function evaluatePursuitDistance(origin, position, maxDistance = PURSUE_MAX_DISTANCE) {
+  if (!origin || !position) return { distance: 0, exceeded: false };
+  const distance = Math.hypot(Number(position.x) - Number(origin.x), Number(position.y) - Number(origin.y));
+  return {
+    distance: Number.isFinite(distance) ? distance : 0,
+    exceeded: Number.isFinite(distance) && distance > Math.max(1, Number(maxDistance) || PURSUE_MAX_DISTANCE)
+  };
 }
 
 /** 粮道三态。 */
@@ -265,7 +295,8 @@ export function projectArmyInfo(armyId, {
   entityStore = null,
   armyCommandSystem = null,
   companionSquadSystem = null,
-  playerName = null
+  playerName = null,
+  terrain = null
 } = {}) {
   const system = armyCommandSystem;
   const def = registries?.armies?.get?.(armyId);
@@ -307,8 +338,11 @@ export function projectArmyInfo(armyId, {
     stances: ARMY_STRATEGIC_COMMANDS.map(command => ({
       key: command.key,
       label: command.label,
-      disabled: command.disabled === true,
-      active: command.stance != null && command.stance === stance
+      disabled: command.disabled === true
+        || (command.key === 'ambush' && !canAmbushInTerrain(terrain)),
+      active: command.key === 'pursue'
+        ? armyCommandSystem?.pursuitMission?.armyId === armyId
+        : (command.stance != null && command.stance === stance)
     }))
   };
 }

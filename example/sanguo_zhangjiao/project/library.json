@@ -53,6 +53,27 @@
       "subType": "forage"
     },
     {
+      "id": "vehicle.supplyCart",
+      "name": "运输车",
+      "description": "随军物资车，有 20 个货舱栏位。放置后跟随军团；再次使用可打开货舱。运输车可被攻击，击毁后货物会散落。",
+      "type": "consumable",
+      "subType": "vehicle",
+      "imageId": "s14.vehicle.lastRetreatCart",
+      "maxStack": 1,
+      "usable": true,
+      "vehicle": true,
+      "vehicleAction": "放置",
+      "capabilities": [
+        {
+          "id": "vehicle"
+        }
+      ],
+      "sprite": {
+        "height": 64,
+        "width": 64
+      }
+    },
+    {
       "id": "resource.iron",
       "name": "铁料",
       "type": "material",
@@ -3388,6 +3409,27 @@
   "shops": [],
   "classes": [],
   "vehicles": [
+    {
+      "id": "vehicle.player.supplyCart",
+      "name": "随军运输车",
+      "vehicleType": "cart",
+      "imageId": "s14.vehicle.lastRetreatCart",
+      "maxHp": 420,
+      "speed": 132,
+      "width": 132,
+      "height": 132,
+      "seats": [],
+      "cargo": {
+        "capacity": 1980,
+        "maxSlots": 20,
+        "items": []
+      },
+      "consumption": {
+        "distancePerForage": 360,
+        "forageItemId": "resource.forage",
+        "onMissingForage": "stop"
+      }
+    },
     {
       "consumption": {
         "distancePerFood": 360,

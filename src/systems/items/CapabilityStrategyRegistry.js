@@ -18,7 +18,7 @@ const list = value => Array.isArray(value) ? value : [];
 
 export const ITEM_CAPABILITY_IDS = Object.freeze([
   'stackable', 'consumable', 'equippable', 'throwable', 'container',
-  'questBound', 'fuel', 'cargo', 'tool', 'durable', 'placeable'
+  'questBound', 'fuel', 'cargo', 'tool', 'durable', 'placeable', 'vehicle'
 ]);
 
 export function normalizeCapabilities(definition) {
@@ -221,6 +221,9 @@ export function createStandardCapabilityStrategyRegistry() {
       parametersSchema: { buildingId: { type: 'string' } },
       references: [{ parameter: 'buildingId', kind: 'buildings' }],
       project: ({ parameters }) => ({ buildingId: parameters.buildingId || null }) })
+    .register({ capabilityId: 'vehicle', strategyId: 'item.vehicle.summon',
+      parametersSchema: { vehicleId: { type: 'string' } },
+      project: ({ parameters }) => ({ vehicleId: parameters.vehicleId || null }) })
     .seal();
 }
 

@@ -34,7 +34,7 @@ import { BattleMode } from './BattleSystem.js';
 export const ARMY_UNIT_KINDS = Object.freeze(['army', 'city', 'pass', 'camp']);
 
 /** 五条战略指令（顺序即 UI 指令环顺序）。 */
-export const ARMY_ORDER_TYPES = Object.freeze(['attack', 'defend', 'transport', 'move', 'camp']);
+export const ARMY_ORDER_TYPES = Object.freeze(['attack', 'defend', 'transport', 'move', 'camp', 'siege']);
 
 /** 军团级战术撤军（非五指令；下达即扣 config.tacticalRetreatMorale 士气）。 */
 export const ARMY_TACTICAL_RETREAT = 'retreat';
@@ -71,7 +71,9 @@ export const DEFAULT_ARMY_ORDER_CONFIG = Object.freeze({
     Object.freeze({ key: 'defend', label: '防守', executor: 'defend', requiresTarget: false, persistent: true }),
     Object.freeze({ key: 'transport', label: '运输', executor: 'transport', requiresTarget: true, persistent: false }),
     Object.freeze({ key: 'move', label: '移动', executor: 'march', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'camp', label: '扎营', executor: 'camp', requiresTarget: false, persistent: false })
+    Object.freeze({ key: 'camp', label: '扎营', executor: 'camp', requiresTarget: false, persistent: false }),
+    // 攻城（§12.5）：行军到敌方城池/关隘，抵达后由遭遇链开始围城；目标必须是 settlement 节点。
+    Object.freeze({ key: 'siege', label: '攻城', executor: 'march', requiresTarget: true, persistent: false })
   ])
 });
 
@@ -147,6 +149,7 @@ export class ArmyOrderSystem {
     executors = null,
     encounterDetector = null,
     routePlanner = null,
+    resolveSiegeTarget = null,
     battleIdentityProvider = null,
     onEvent = null
   } = {}) {
@@ -160,6 +163,8 @@ export class ArmyOrderSystem {
     this.resolveTargetPoint = typeof resolveTargetPoint === 'function' ? resolveTargetPoint : null;
     this.encounterDetector = typeof encounterDetector === 'function' ? encounterDetector : null;
     this.routePlanner = typeof routePlanner === 'function' ? routePlanner : null;
+    /** 攻城目标校验：(target) => {ok:true,nodeId,kind}|{ok:false,code}；null = 不校验。 */
+    this.resolveSiegeTarget = typeof resolveSiegeTarget === 'function' ? resolveSiegeTarget : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
 
     /** @type {Map<string, Object>} armyId → 运行态（spec §3 表） */
@@ -377,6 +382,12 @@ export class ArmyOrderSystem {
       }
       const requiresTarget = definition ? definition.requiresTarget : true;
       if (requiresTarget && !target) return { ok: false, code: 'targetRequired', order: type };
+      if (type === 'siege' && this.resolveSiegeTarget) {
+        const siegeTarget = this.resolveSiegeTarget(target);
+        if (!siegeTarget || siegeTarget.ok !== true) {
+          return { ok: false, code: siegeTarget?.code || 'siegeTargetInvalid', order: type };
+        }
+      }
       const point = this._resolvePoint(target);
       // 选路：只有 march 类执行器走逻辑图；planner 返回 null = 无逻辑图，直线兜底；
       // 返回 {ok:false} = 不可达，拒绝下令（不写 order、不扣士气）。

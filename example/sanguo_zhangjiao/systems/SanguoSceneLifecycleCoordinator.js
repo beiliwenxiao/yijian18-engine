@@ -212,6 +212,8 @@ function updateAfterBase(deltaTime) {
   }
   // 缠斗（军团命令）：战斗中每 5 秒按敌我兵力复评退/追；仅在指令生效时有动作
   this.s02ArmyRescueCoordinator?._tickSkirmish?.();
+  // 玩家随行运输车：所有场景都跟随军团（S02 update 内不再重复推进）
+  this.s02ArmyRescueCoordinator?.playerConvoy?.update?.(deltaTime);
   if (frameProfile) {
     const now = performance.now();
     frameProfile.updateAfterSceneRuntime = now - phaseStartedAt;

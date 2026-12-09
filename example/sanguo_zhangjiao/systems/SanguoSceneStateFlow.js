@@ -106,6 +106,7 @@ function captureSceneSaveState({ snapshotMeta = null } = {}) {
     ...this._gameplaySnapshots.capture(),
     ...this.s03s14BattleCoordinator.capture(),
     rescueState: this.rescueSystem?.serialize?.() || null,
+    playerConvoys: this.s02ArmyRescueCoordinator?.playerConvoy?.serialize?.() || [],
     ...s11s14State,
     gatheringPolicyOperations: this.s09RefugeeCoordinator.captureUnauthorizedHarvestOperations(),
     timeState: this.timeSystem?.serialize?.() || null,
@@ -161,6 +162,40 @@ async function handleApplicationEvent(event = {}) {
       };
     }
     // 场景切换存档统一挂在 ChunkNavigator.onSceneEnter（DataDrivenPrologueScene），此处不重复触发
+  }
+  if (event.type === 'army.siegeInterveneRequested') {
+    const payload = event.payload || {};
+    const flow = this.armyOrderFlow || this.scene?.armyOrderFlow || null;
+    const unitId = payload.unitId || payload.armyId || null;
+    if (!flow?.interveneSiege || !unitId) {
+      return { ok: false, code: 'siegeUnavailable', unitId };
+    }
+    const intervened = flow.interveneSiege({ unitId });
+    if (intervened?.ok !== true) return { ok: false, ...intervened };
+    // 记录本次介入：S09 守军状态机歼灭/失败时回写 finishSiegeIntervention。
+    if (intervened.nodeId === 'city.s09') {
+      const s09 = this.s09RefugeeCoordinator || this.scene?.s09RefugeeCoordinator || null;
+      if (s09) s09.bindSiegeIntervention?.({ unitId, nodeId: intervened.nodeId });
+      const scene = this.scene || this;
+      if (scene.currentSceneId !== 'S09' && typeof scene._enterStreamedScene === 'function') {
+        void Promise.resolve(scene._enterStreamedScene('S09')).then(entered => {
+          if (entered === false) {
+            s09?.failSiegeIntervention?.('enterSceneFailed');
+            scene._showScreenTip?.('无法进入广宗战场，围城恢复自动结算。', { title: '围城介入' });
+          }
+        }).catch(error => {
+          s09?.failSiegeIntervention?.('enterSceneFailed');
+          console.warn('[siegeIntervene] 进入 S09 失败', error?.message || error);
+        });
+      }
+    }
+    this._showScreenTip?.(
+      intervened.nodeId === 'city.s09'
+        ? '已亲临广宗督战：歼灭守军即城破，撤离或阵亡则恢复自动围城。'
+        : '已标记亲自介入；该据点暂无专属场景战场，围城继续等待战斗结果回写。',
+      { title: '围城介入' }
+    );
+    return { ok: true, ...intervened };
   }
   if (event.type === 'item.repaired') {
     const payload = event.payload || {};
@@ -440,6 +475,11 @@ function applySceneSaveState(data) {
     } else {
       const dropRestore = this._deathDrops.restore(data.deathDrops || []);
       if (!dropRestore.ok) return dropRestore;
+    }
+
+    const convoyRestore = this.s02ArmyRescueCoordinator?.playerConvoy?.restore?.(data.playerConvoys || []);
+    if (convoyRestore && convoyRestore.ok === false) {
+      return failure('playerConvoys', `运输车恢复失败: ${convoyRestore.code}`, convoyRestore.code);
     }
 
     const restoredClass = this.playerEntity?.getComponent?.('stats')?.class;

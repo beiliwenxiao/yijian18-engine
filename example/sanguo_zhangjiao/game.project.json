@@ -896,6 +896,13 @@
         "label": "扎营",
         "persistent": false,
         "requiresTarget": false
+      },
+      {
+        "executor": "march",
+        "key": "siege",
+        "label": "攻城",
+        "persistent": false,
+        "requiresTarget": true
       }
     ],
     "tacticalRetreatMorale": 3,

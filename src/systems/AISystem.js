@@ -766,6 +766,11 @@ export class AISystem {
         continue;
       }
       if (this._updateLure(entity, deltaTime)) continue;
+      // 目标进入埋伏/倒地等不可选中状态：立即脱锁，避免沿用旧目标继续攻击。
+      const combat = entity.getComponent?.('combat');
+      if (combat?.hasTarget()
+        && (combat.target?.getComponent?.('commandState')?.stance === 'ambush'
+          || !isHostileTarget(entity, combat.target))) combat.clearTarget?.();
       // 攻击编排调度（makeDecision 前）：有 attackActions 的实体普攻/技能由 Director 触发
       this.skillDirector.update(entity, entities, combatSystem);
       // 传入预计算的敌对列表，消除每只 AI 的 O(N) filter
@@ -799,6 +804,8 @@ export class AISystem {
       for (const [key, members] of byFaction) {
         if (key === entityKey) continue;
         for (const candidate of members) {
+          // 伏兵只从索敌池隐藏，不改变伤害合法性（AOE/已命中攻击仍可造成伤害）。
+          if (candidate.getComponent?.('commandState')?.stance === 'ambush') continue;
           if (isHostileTarget(entity, candidate)) hostiles.push(candidate);
         }
       }

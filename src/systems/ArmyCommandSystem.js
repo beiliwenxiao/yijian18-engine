@@ -31,6 +31,7 @@
 import { SquadMemberComponent } from '../ecs/components/SquadMemberComponent.js';
 import { CommandStateComponent, ARMY_STANCES } from '../ecs/components/CommandStateComponent.js';
 import { ARMY_FORMATIONS, ARMY_FORMATION_KEYS } from './UnitCombatModifiers.js';
+import { PURSUE_MAX_DISTANCE, evaluatePursuitDistance } from './ArmyProject.js';
 
 export { ARMY_FORMATIONS };
 
@@ -203,6 +204,8 @@ function rotateFormationOffset(offset, facing) {
 const MARCH_STALL_MS = 5000;
 const PICK_RADIUS = 30;
 const SOLDIER_BASE_SPEED = 90;    // 士兵 stats.speed 缺省回退基准（搬运/姿态机速度用）
+/** 伏兵接敌距离：敌军进入此范围即解除埋伏并转入进攻。 */
+export const AMBUSH_ENGAGE_RADIUS = 96;
 
 // ─── 战前预设（M5-3，设计文档 §11.1.6）─────────────────────
 /** 预设可选姿态：跟随武将 + 玩家可见 4 姿态（§11.1.5 姿态收敛；flee=紧急按钮、rescue=剧情专用，不入预设）。 */
@@ -240,6 +243,8 @@ const STANCE_PROFILES = Object.freeze({
   rescue:  { speedMultiplier: 0.9,  aggroRadius: 160,       leashRadius: Infinity,  engageWhileMove: false },
   garrison: { speedMultiplier: 1.0, aggroRadius: 260,       leashRadius: 480,       engageWhileMove: false },
   escort:  { speedMultiplier: 1.05, aggroRadius: 240,       leashRadius: 320,       engageWhileMove: false },
+  // 伏兵：原地不动、不主动索敌；近身接敌后由 _updateUnitStance 解除并反打
+  ambush:  { speedMultiplier: 1.0,  aggroRadius: 0,         leashRadius: 0,         engageWhileMove: false },
   flee:    { speedMultiplier: 1.5,  aggroRadius: 0,         leashRadius: 0,         engageWhileMove: false }
 });
 
@@ -373,9 +378,136 @@ export class ArmyCommandSystem {
     this._playerArmyId = '';
     /** 军团名册档位提供器：行军完成后军团单位按此恢复档位（归队继续跟随/进攻） */
     this._companionStanceProvider = null;
+    /**
+     * 追击任务（命令级单一事实）：{armyId, origin, returnPoint, maxDistance, onExceeded}。
+     * origin 只在 startPursuit 的状态切换点写入；移动帧只读，不重复重置。
+     */
+    this.pursuitMission = null;
+    this._damageUnsubscribe = null;
   }
 
-  setCombatSystem(combatSystem) { this.combatSystem = combatSystem || null; }
+  setCombatSystem(combatSystem) {
+    if (this.combatSystem === combatSystem) return;
+    try { this._damageUnsubscribe?.(); } catch { /* best-effort */ }
+    this._damageUnsubscribe = null;
+    this.combatSystem = combatSystem || null;
+    // 伏兵受击即解除（即使攻击者不是当前索敌目标）；监听随系统替换解绑，防重复。
+    this._damageUnsubscribe = this.combatSystem?.addDamageListener?.(
+      event => this._handleCombatDamage(event)
+    ) || null;
+  }
+
+  _handleCombatDamage(event) {
+    const target = event?.target;
+    const command = target?.getComponent?.('commandState');
+    if (!command || command.stance !== 'ambush') return;
+    this.releaseAmbush({ entity: target, reason: 'damaged' });
+  }
+
+  /**
+   * 解除埋伏：单实体或整军。解除点是唯一允许写 stance 的状态切换点；
+   * 同时清掉埋伏驻点/目标，转入 assault 接敌。
+   */
+  releaseAmbush({ armyId = null, entity = null, reason = 'engaged' } = {}) {
+    let released = 0;
+    const releaseOne = candidate => {
+      const command = candidate?.getComponent?.('commandState');
+      if (!command || command.stance !== 'ambush') return;
+      command.stance = 'assault';
+      command.goal = null;
+      command.post = null;
+      released += 1;
+    };
+    if (entity) releaseOne(entity);
+    else {
+      for (const unit of this.units.values()) {
+        if (armyId && unit.armyId !== armyId) continue;
+        releaseOne(unit.entity);
+      }
+    }
+    if (released > 0) this.onAmbushReleased?.({ armyId, entity, reason, count: released });
+    return { ok: true, released };
+  }
+
+  /**
+   * 开始追击（命令入口）：记录追击起点与失败后的驻地返回点，全军转 assault。
+   * @param {{armyId:string, origin:{x,y}, returnPoint?:{x,y}|null,
+   *          maxDistance?:number, onExceeded?:Function}} options
+   */
+  startPursuit({ armyId = '', origin = null, returnPoint = null, maxDistance = PURSUE_MAX_DISTANCE,
+    onExceeded = null } = {}) {
+    const key = String(armyId || this._playerArmyId || '');
+    const units = this._marchUnits(key);
+    if (!units.length) return { ok: false, code: 'noUnits' };
+    const start = origin || this._centroidOfUnits(units);
+    if (!start) return { ok: false, code: 'positionUnavailable' };
+    this.pursuitMission = {
+      armyId: key,
+      origin: { x: start.x, y: start.y },
+      returnPoint: returnPoint && Number.isFinite(returnPoint.x) && Number.isFinite(returnPoint.y)
+        ? { x: returnPoint.x, y: returnPoint.y }
+        : null,
+      maxDistance: Math.max(1, Number(maxDistance) || PURSUE_MAX_DISTANCE),
+      onExceeded: typeof onExceeded === 'function' ? onExceeded : null
+    };
+    this.applyStanceToArmy(key, 'assault');
+    return { ok: true, origin: { ...this.pursuitMission.origin }, maxDistance: this.pursuitMission.maxDistance };
+  }
+
+  /** 取消追击任务（手动改令/离场时调用）；不改变当前姿态。 */
+  cancelPursuit(armyId = null) {
+    const mission = this.pursuitMission;
+    if (!mission) return { ok: true, cancelled: false };
+    if (armyId && mission.armyId !== armyId) return { ok: true, cancelled: false };
+    this.pursuitMission = null;
+    return { ok: true, cancelled: true };
+  }
+
+  _centroidOfUnits(units) {
+    let x = 0;
+    let y = 0;
+    let samples = 0;
+    for (const entity of units || []) {
+      const position = entity?.getComponent?.('transform')?.position;
+      if (!position) continue;
+      x += Number(position.x) || 0;
+      y += Number(position.y) || 0;
+      samples += 1;
+    }
+    return samples > 0 ? { x: x / samples, y: y / samples } : null;
+  }
+
+  /** 每帧检查追击距离：超限时只在这一个失败切换点结束任务并安排返回驻地。 */
+  updatePursuit() {
+    const mission = this.pursuitMission;
+    if (!mission) return;
+    const units = this._marchUnits(mission.armyId);
+    if (!units.length) { this.pursuitMission = null; return; }
+    const position = this._centroidOfUnits(units);
+    if (!position) return;
+    const distance = Math.hypot(position.x - mission.origin.x, position.y - mission.origin.y);
+    if (!evaluatePursuitDistance(mission.origin, position, mission.maxDistance).exceeded) return;
+    // 先清任务再执行返回，避免返回行军期间每帧重复触发（字段单向流转）。
+    const failed = { ...mission, position: { ...position }, distance };
+    this.pursuitMission = null;
+    let returned = false;
+    if (failed.onExceeded) {
+      try { returned = failed.onExceeded(failed) !== false; }
+      catch (error) { console.warn('[ArmyCommandSystem] pursuit onExceeded failed', error?.message || error); }
+    }
+    if (!returned && failed.returnPoint) {
+      this.startMarch({ armyId: failed.armyId, waypoints: [failed.returnPoint] });
+      returned = true;
+    }
+    this.onPursuitFailed?.({
+      armyId: failed.armyId,
+      reason: 'distanceExceeded',
+      distance,
+      maxDistance: failed.maxDistance,
+      returning: returned
+    });
+  }
+
 
   /** 注入玩家军团 id（场景装配设置）；空串 = 未配置军团名册。 */
   setPlayerArmyId(armyId) {
@@ -568,7 +700,7 @@ export class ArmyCommandSystem {
       const command = entity.getComponent?.('commandState');
       if (!command) continue;
       command.stance = stanceKey;
-      if (stanceKey === 'hold') {
+      if (stanceKey === 'hold' || stanceKey === 'ambush') {
         const transform = entity.getComponent?.('transform');
         command.post = transform ? { x: transform.position.x, y: transform.position.y } : null;
         command.goal = null;
@@ -601,7 +733,7 @@ export class ArmyCommandSystem {
       const command = entity.getComponent?.('commandState');
       if (!command) continue;
       command.stance = stanceKey;
-      if (stanceKey === 'hold') {
+      if (stanceKey === 'hold' || stanceKey === 'ambush') {
         const transform = entity.getComponent?.('transform');
         command.post = transform ? { x: transform.position.x, y: transform.position.y } : null;
         command.goal = null;
@@ -685,6 +817,7 @@ export class ArmyCommandSystem {
   /** 帧更新：搬运编排 + 姿态机 + 命令达成判定 + 建造作业 + 箭塔射击 + 剧情行军。 */
   update(deltaTime = 0, now = this.now()) {
     this.updateStances(now, deltaTime);
+    this.updatePursuit();
     this.updateOrderProgress(deltaTime);
     this.updateConstruction(deltaTime);
     this.updateTowers(deltaTime);
@@ -997,6 +1130,9 @@ export class ArmyCommandSystem {
       if (this._isUnitBusyForPreset(unit)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
+      // 玩家手动伏兵/追击优先于开战与结束时的自动预设，不得被覆盖。
+      if (command.stance === 'ambush') continue;
+      if (this.pursuitMission?.armyId === unit.armyId) continue;
       const stance = this._combatStanceFor(unit);
       command.stance = stance;
       command.carryState = null;
@@ -1028,6 +1164,8 @@ export class ArmyCommandSystem {
       if (this._isUnitBusyForPreset(unit)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
+      if (command.stance === 'ambush') continue;
+      if (this.pursuitMission?.armyId === unit.armyId) continue;
       const stance = this._combatStanceFor(unit);
       command.stance = stance;
       command.goal = null;
@@ -1456,6 +1594,20 @@ export class ArmyCommandSystem {
     const movement = entity.getComponent?.('movement');
     if (!command || !transform || !movement) return;
     const stance = command.stance;
+    // 伏兵：原地隐藏，不主动索敌；仅当敌军进入近身范围（或本实体受击，见
+    // _handleCombatDamage）才解除并在本帧转入 assault 接敌。
+    if (stance === 'ambush') {
+      const threat = this._nearestEnemy(transform.position, AMBUSH_ENGAGE_RADIUS);
+      if (!threat) {
+        if (!command.post) command.post = { x: transform.position.x, y: transform.position.y };
+        this._stop(entity);
+        return;
+      }
+      this.releaseAmbush({ entity, reason: 'engaged' });
+      // 用新姿态重跑本单位本帧（只递归一层：stance 已不是 ambush）。
+      this._updateUnitStance(unit, now);
+      return;
+    }
     // 军团名册防守档守卫（2026-12-01 用户裁定重申）：防守=原地驻守、不随主将移动——
     // 外部路径（战斗沿/指令残留等）把防守档成员误写成 escort 时，每帧纠正回 hold
     // 就地驻守（保留既有驻点，无驻点就地取位）；其余档位不受影响。
@@ -1705,6 +1857,8 @@ export class ArmyCommandSystem {
       // 姿态机不得在开战前把到场待命的休眠敌人当目标（如 S02 问罪现场的信众 vs 县兵）
       if (enemy.aiActive === false) continue;
       if (enemy.faction === 'ally' || enemy.faction === 'friendly') continue;
+      // 埋伏中的敌军不进入军团索敌池（受到 AOE 伤害解除后才会被锁定）
+      if (enemy.getComponent?.('commandState')?.stance === 'ambush') continue;
       const transform = enemy.getComponent?.('transform');
       if (!transform) continue;
       const dist = Math.hypot(transform.position.x - position.x, transform.position.y - position.y);

@@ -678,8 +678,8 @@ export class BackpackPanel extends UIElement {
     const actions = [];
     if (item.type === 'equipment' || item.type === 'tool') {
       actions.push({ id: 'equip', label: '装备', color: '#3f7e48' });
-    } else if (item.type === 'consumable' && item.usable) {
-      actions.push({ id: 'use', label: '使用', color: '#3f7e48' });
+    } else if ((item.type === 'consumable' && item.usable) || item.vehicle === true) {
+      actions.push({ id: 'use', label: item.vehicle === true ? '放置' : '使用', color: '#3f7e48' });
     }
     // 转移（M2-6/M3-4，2026-12-07）：背包物品双向流转——随身包 → 主角；主角背包 →
     // 已入编将领（有 inventory 组件，场景注入目标列表）

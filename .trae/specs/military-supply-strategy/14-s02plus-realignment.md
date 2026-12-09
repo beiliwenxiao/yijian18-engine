@@ -684,3 +684,55 @@ R4 涉及军团生成链，放在营地与账本稳定之后。
 `npx vitest run test/questRuntimeCompilation.test.js --reporter=dot` → 1 个测试文件通过，
 22 例全部通过。S10 新增的 4 条手写触发器在 `project/triggers.json`，不计入该测试的
 任务编译触发器总数，因此期望值仍为 84。
+
+### 13.12 第 5～8 批后置：伏兵 / 追击 / 攻城 / 运输车（2026-12-09，未运行测试）
+
+**伏兵**：
+1. `ARMY_STRATEGIC_COMMANDS` 新增 `ambush`；`CommandStateComponent` / 姿态表新增
+   `ambush`（原地停住、不主动索敌）。
+2. 地形判定 `canAmbushInTerrain`：仅 `forest` / `mountain`，按军团实际世界坐标读取
+   当前 region coverage 格，读不到地形即拒绝；面板按钮同步置灰。
+3. 埋伏单位从 AI 索敌缓存、军团索敌与旧军队 `updateArmyAI` 新目标池中隐藏；已锁定
+   目标会脱锁。**伤害合法性不改**：AOE/已命中攻击仍可造成伤害，受击或敌军进入 96px
+   后由 `ArmyCommandSystem.releaseAmbush` 转 `assault`。开战/战后的自动姿态预设不覆盖
+   埋伏与追击任务。
+
+**追击**：
+1. `startPursuit` 只在下令时写一次 `origin`，每帧只读质心；`evaluatePursuitDistance`
+   以 1280px 为上限，超过后先清 `pursuitMission` 再执行返回，避免每帧重复触发。
+2. 绑定驻地来自 `FoodLedgerSystem.getArmySettlement`：已注册大地图军团优先 `move`
+   回节点；当前场景营地有 `position` 时走 `startMarch`；都没有则就地 `hold` 并提示。
+   手动进攻/防守/撤退/缠斗/伏兵会取消追击任务。
+
+**攻城**：
+1. 大地图军令新增 `siege`（march / 需要目标），`resolveSiegeTarget` 只接受
+   `city` / `pass` / `fortress`；抵达后沿用既有遭遇 → `beginSiege` → 日结 / 城破链。
+   场景军团面板的「攻城」打开大地图选目标，不在场景右键猜节点。
+2. 围城面板「亲自介入」请求已在 `SanguoSceneStateFlow` 调 `interveneSiege`；广宗
+   `city.s09` 介入绑定到 S09 守军状态机：守军耗尽时 `finishSiegeIntervention(victory:true)`，
+   离开 S09 / 玩家阵亡灵魂态按失败恢复自动结算；读档后按 `listSieges().intervened`
+   重新绑定。
+3. **未闭合**：S09 仍是 3000 守军实时状态机，没有注册到 `S03S14BattleCoordinator`
+   的独立 battleId；已补「亲自介入 → 流式进入 S09」，但没有通用的战役模式选择面板与
+   独立 battle result 胜负回写，当前只在 S09 守军实际歼灭/失败离场时回写。
+   其余城池的「亲自介入」只标记 intervened 并提示，没有专属战场与场景跳转。
+
+**运输车**：
+1. 新增物品 `vehicle.supplyCart`（`vehicle` capability，可放置 1 辆）与车辆定义
+   `vehicle.player.supplyCart`：**20 栏**（`maxSlots=20`；`capacity=1980` 是总件数，
+   不是栏位）。物品使用走 `ItemLifecycleService` 新增的 vehicle 分支：生成失败不扣
+   道具、事务失败回滚车辆；已有车时再使用不消耗，直接打开货舱。
+2. 新增 `PlayerConvoyFlow`：车辆跟随军团质心/玩家，可被敌军索敌攻击（stats + combat +
+   battleIntervenor 标签 + `playerConvoy` 阵营特例）；火伤/显式 `ignite` 标记燃烧。
+   击毁时调用 `resolveConvoyCargoLoss`，普通 30%~60%、燃烧 90%~100%，剩余货物生成
+   可拾取死亡掉落；不再走普通敌人的药水/尸体/经验链。
+3. 移动每 360px 消耗 1 草料，货舱草料不足时停车。车辆随场景切换自动重建，存档新增
+   `playerConvoys`（hp / 燃烧 / 里程 / 货舱 `exportRuntimeStates`），旧档缺省为空数组。
+4. **未做**：运输车的购买/任务奖励/敌人掉落来源（物品已可由内容库/控制台发放）；
+   马匹与骑兵的日结草料仍未接入 `FoodLedgerSystem` 日结，当前只按运输车实际里程消耗；
+   车辆货舱与军团补给的自动扣缴顺序（据点 → 运输车 → 背包）尚未接通，目前货舱只由
+   玩家在货舱面板存取。
+
+**测试（只写未跑）**：`test/armyAmbushPursuitSiege.test.js`（地形/指令/1280 边界/
+攻城目标校验）、`test/playerConvoyCart.test.js`（20 栏与货损），并更新
+`ArmyOrderSystem.test.js` 六指令断言、`ItemLifecycleService.test.js` 两个 vehicle 用例。

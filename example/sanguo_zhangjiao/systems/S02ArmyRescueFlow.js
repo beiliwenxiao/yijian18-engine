@@ -41,11 +41,13 @@ import { LegionPanel } from '../../../src/ui/LegionPanel.js';
 import {
   ARMY_STRATEGIC_COMMANDS,
   projectArmyInfo,
-  resolveSkirmishMode
+  resolveSkirmishMode,
+  canAmbushInTerrain
 } from '../../../src/systems/ArmyProject.js';
 
 import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
+import { PlayerConvoyFlow } from './PlayerConvoyFlow.js';
 
 /** 稻草铺放置点 id（主角卧营养伤的位置：铺稻草睡在上面，任务对话开始后半坐）。 */
 const STRAW_BED_PLACEMENT = 'S02-straw-bed';
@@ -95,6 +97,9 @@ export class S02ArmyRescueCoordinator {
     // v3 任务链：符水/铜钱剑交互与两场战斗（⑨ 起事 / 围剿）子系统
     this.ritual = new S02RitualFlow(scene);
     this.battle = new S02BattleFlow(scene);
+    /** 玩家随行运输车（道具召唤 / 20 栏货舱 / 受击货损）。 */
+    this.playerConvoy = new PlayerConvoyFlow(scene);
+    scene.playerConvoyFlow = this.playerConvoy;
     /** 军团详情面板当前选中的军团（列表行/徽章点击切换；缺省张角信众队） */
     this._selectedArmyId = null;
     /** 战略指令待选目标（{key:'move', armyId}：右键点地面下令移动） */
@@ -607,7 +612,8 @@ export class S02ArmyRescueCoordinator {
       entityStore: scene.entityStore || null,
       armyCommandSystem: scene.armyCommandFlow?.system || null,
       companionSquadSystem: scene.companionSquadSystem || null,
-      playerName: scene.playerEntity?.name || null
+      playerName: scene.playerEntity?.name || null,
+      terrain: this._currentWorldTerrain()
     });
   }
 
@@ -644,14 +650,28 @@ export class S02ArmyRescueCoordinator {
       } else {
         system.applyStanceToArmy(armyId, stance);
       }
-      // 手动指令会退出缠斗自动决策
+      // 手动指令会退出缠斗自动决策与追击任务
       this._skirmishActive = false;
+      system.cancelPursuit?.(armyId);
       scene._showScreenTip?.(`军团指令：${label}`, { title: '军团' });
       return { ok: true, stance };
+    }
+    if (key === 'ambush') return this._issueAmbush(armyId);
+    if (key === 'pursue') return this._issuePursue(armyId);
+    if (key === 'siege') {
+      // 攻城目标必须是大地图城池/关隘：打开大地图选目标，复用 unit.order siege → 围城链。
+      if (typeof scene.worldMapPanel?.open === 'function') {
+        scene.worldMapPanel.open();
+        scene._showScreenTip?.('在大地图上选择敌方城池或关隘，下达「攻城」。', { title: '攻城' });
+        return { ok: true, targetRequired: true };
+      }
+      scene._showScreenTip?.('当前无法打开大地图选择攻城目标。', { title: '攻城' });
+      return { ok: false, code: 'worldMapUnavailable' };
     }
     if (key === 'skirmish') {
       // 缠斗（2026-12-08）：按敌我兵力决定边打边退 / 边打边追；战斗中每 5 秒复评
       this._skirmishActive = true;
+      system.cancelPursuit?.(armyId);
       this._skirmishNextAt = 0;
       const decision = this._applySkirmishStance(armyId);
       scene._showScreenTip?.(
@@ -699,6 +719,108 @@ export class S02ArmyRescueCoordinator {
       return { ok: true, ...result };
     }
     return { ok: false, code: 'unknownCommand' };
+  }
+
+  /** 当前场景所在世界格的地形（伏兵限制）；读不到返回 null，调用方按不可用处理。 */
+  _currentWorldTerrain() {
+    const scene = this.scene;
+    const sceneId = scene.currentSceneId || scene.sceneId || null;
+    const index = scene._worldLoadResult?.worldIndex || scene.context?.world?.worldIndex || null;
+    const anchor = sceneId && index?.findScene?.(sceneId);
+    if (!anchor) return null;
+    // 多格场景按军团实际世界坐标所在 coverage 格判定；未知坐标回退场景 anchor。
+    const centroid = this._armyCentroid(this._playerArmyId());
+    const region = index.getRegion?.(anchor.regionId);
+    if (centroid && region?.chunkWidth > 0 && region?.chunkHeight > 0) {
+      const col = Math.floor(centroid.x / region.chunkWidth);
+      const row = Math.floor(centroid.y / region.chunkHeight);
+      const cell = index.getCell?.(anchor.regionId, row, col);
+      if (cell) return cell.terrain || null;
+    }
+    return index.getCell?.(anchor.regionId, anchor.row, anchor.col)?.terrain || null;
+  }
+
+  /** 伏兵：仅密林/山地；全军进入埋伏姿态，接敌/受击由 ArmyCommandSystem 解除。 */
+  _issueAmbush(armyId) {
+    const scene = this.scene;
+    const system = scene.armyCommandFlow?.system || null;
+    if (!system) return { ok: false, code: 'armyCommandUnavailable' };
+    const terrain = this._currentWorldTerrain();
+    if (!canAmbushInTerrain(terrain)) {
+      scene._showScreenTip?.('伏兵只能在密林或山地使用。', { title: '伏兵' });
+      return { ok: false, code: 'ambushTerrainInvalid', terrain };
+    }
+    this._skirmishActive = false;
+    system.cancelPursuit?.(armyId);
+    const result = system.applyStanceToArmy(armyId, 'ambush');
+    if (result?.ok !== true) {
+      scene._showScreenTip?.('伏兵未能展开：军团当前无可调度的兵马。', { title: '伏兵' });
+      return result || { ok: false };
+    }
+    scene._showScreenTip?.('全军就地埋伏：敌军暂不会发现你们，接近或开火后解除。', { title: '伏兵' });
+    return { ok: true, terrain, count: result.count };
+  }
+
+  /**
+   * 追击：以下令时质心为唯一起点，超过 1280px 判失败并返回绑定驻地。
+   * 驻地优先走大地图军令回节点（城池/关隘/要塞/营地）；当前场景营地仓有
+   * 与实体同域的 position 时，直接行军回仓。
+   */
+  _issuePursue(armyId) {
+    const scene = this.scene;
+    const system = scene.armyCommandFlow?.system || null;
+    if (!system?.startPursuit) return { ok: false, code: 'armyCommandUnavailable' };
+    const origin = this._armyCentroid(armyId);
+    if (!origin) return { ok: false, code: 'positionUnavailable' };
+    const settlement = scene.foodLedgerSystem?.getArmySettlement?.(armyId) || null;
+    let returnPoint = null;
+    if (settlement?.kind === 'camp') {
+      const camp = scene.foodLedgerSystem?.getCamp?.(settlement.id) || null;
+      const sceneId = scene.currentSceneId || scene.sceneId || null;
+      if (camp?.position && (!camp.sceneId || camp.sceneId === sceneId)) returnPoint = camp.position;
+    }
+    this._skirmishActive = false;
+    const result = system.startPursuit({
+      armyId,
+      origin,
+      returnPoint,
+      onExceeded: failed => this._returnPursuingArmyToSettlement(armyId, settlement, failed)
+    });
+    if (result?.ok !== true) {
+      scene._showScreenTip?.('追击未能开始：军团当前无可调度的兵马。', { title: '追击' });
+      return result || { ok: false };
+    }
+    scene._showScreenTip?.('全军追击：脱离起点超过一个场景大小将自动放弃并返回驻地。', { title: '追击' });
+    return result;
+  }
+
+  /** 追击失败后的返回：大地图已注册军团 → move 回绑定节点；否则回当前场景营地。 */
+  _returnPursuingArmyToSettlement(armyId, settlement, failed) {
+    const scene = this.scene;
+    const orderFlow = scene.armyOrderFlow || null;
+    const state = orderFlow?.system?.getUnit?.(armyId) || null;
+    const nodeId = settlement?.kind === 'camp' ? null : (settlement?.id || null);
+    if (state && nodeId) {
+      const issued = orderFlow.system.issueOrder({
+        unitId: armyId,
+        order: 'move',
+        target: { nodeId },
+        operationId: `pursuit-return:${armyId}:${Date.now()}`
+      });
+      if (issued?.ok === true) {
+        scene._showScreenTip?.('追击距离过远，军团放弃追击，返回驻地。', { title: '追击' });
+        return true;
+      }
+    }
+    if (failed?.returnPoint) {
+      scene.armyCommandFlow?.system?.startMarch?.({ armyId, waypoints: [failed.returnPoint] });
+      scene._showScreenTip?.('追击距离过远，军团放弃追击，返回营地。', { title: '追击' });
+      return true;
+    }
+    // 没有可用驻地坐标：就地转入防守，至少停止继续深入。
+    scene.armyCommandFlow?.system?.applyStanceToArmy?.(armyId, 'hold');
+    scene._showScreenTip?.('追击距离过远，军团失去驻地坐标，就地停止追击。', { title: '追击' });
+    return false;
   }
 
   /**
