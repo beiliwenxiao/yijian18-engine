@@ -13,6 +13,7 @@
 import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinator.js';
 import { EventJournal } from '../../../src/core/events/EventJournal.js';
 import { SceneBgmDirector } from '../../../src/core/scene/SceneBgmDirector.js';
+import { tickBurnings } from '../../../src/systems/BurningStatus.js';
 import { S09AudioDirector } from './S09AudioDirector.js';
 import { SanguoCombatSfxCoordinator } from './SanguoCombatSfxCoordinator.js';
 
@@ -212,8 +213,12 @@ function updateAfterBase(deltaTime) {
   }
   // 缠斗（军团命令）：战斗中每 5 秒按敌我兵力复评退/追；仅在指令生效时有动作
   this.s02ArmyRescueCoordinator?._tickSkirmish?.();
-  // 玩家随行运输车：所有场景都跟随军团（S02 update 内不再重复推进）
+  // 玩家运输车：全场景跟随/自动交货（S02 update 内不再重复推进）
   this.s02ArmyRescueCoordinator?.playerConvoy?.update?.(deltaTime);
+  // 燃烧 debuff：运输车/栅栏/箭塔等可燃物持续掉血（点燃方负责筛选可燃物）
+  tickBurnings(this.entityStore?.all || [], deltaTime, {
+    onEntityDestroyed: entity => this.s02ArmyRescueCoordinator?.playerConvoy?.handleBurnedDown?.(entity)
+  });
   if (frameProfile) {
     const now = performance.now();
     frameProfile.updateAfterSceneRuntime = now - phaseStartedAt;

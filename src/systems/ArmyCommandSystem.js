@@ -31,7 +31,6 @@
 import { SquadMemberComponent } from '../ecs/components/SquadMemberComponent.js';
 import { CommandStateComponent, ARMY_STANCES } from '../ecs/components/CommandStateComponent.js';
 import { ARMY_FORMATIONS, ARMY_FORMATION_KEYS } from './UnitCombatModifiers.js';
-import { PURSUE_MAX_DISTANCE, evaluatePursuitDistance } from './ArmyProject.js';
 
 export { ARMY_FORMATIONS };
 
@@ -378,11 +377,7 @@ export class ArmyCommandSystem {
     this._playerArmyId = '';
     /** 军团名册档位提供器：行军完成后军团单位按此恢复档位（归队继续跟随/进攻） */
     this._companionStanceProvider = null;
-    /**
-     * 追击任务（命令级单一事实）：{armyId, origin, returnPoint, maxDistance, onExceeded}。
-     * origin 只在 startPursuit 的状态切换点写入；移动帧只读，不重复重置。
-     */
-    this.pursuitMission = null;
+    /** 伏兵受击解除监听（随 setCombatSystem 替换解绑）。 */
     this._damageUnsubscribe = null;
   }
 
@@ -427,85 +422,6 @@ export class ArmyCommandSystem {
     }
     if (released > 0) this.onAmbushReleased?.({ armyId, entity, reason, count: released });
     return { ok: true, released };
-  }
-
-  /**
-   * 开始追击（命令入口）：记录追击起点与失败后的驻地返回点，全军转 assault。
-   * @param {{armyId:string, origin:{x,y}, returnPoint?:{x,y}|null,
-   *          maxDistance?:number, onExceeded?:Function}} options
-   */
-  startPursuit({ armyId = '', origin = null, returnPoint = null, maxDistance = PURSUE_MAX_DISTANCE,
-    onExceeded = null } = {}) {
-    const key = String(armyId || this._playerArmyId || '');
-    const units = this._marchUnits(key);
-    if (!units.length) return { ok: false, code: 'noUnits' };
-    const start = origin || this._centroidOfUnits(units);
-    if (!start) return { ok: false, code: 'positionUnavailable' };
-    this.pursuitMission = {
-      armyId: key,
-      origin: { x: start.x, y: start.y },
-      returnPoint: returnPoint && Number.isFinite(returnPoint.x) && Number.isFinite(returnPoint.y)
-        ? { x: returnPoint.x, y: returnPoint.y }
-        : null,
-      maxDistance: Math.max(1, Number(maxDistance) || PURSUE_MAX_DISTANCE),
-      onExceeded: typeof onExceeded === 'function' ? onExceeded : null
-    };
-    this.applyStanceToArmy(key, 'assault');
-    return { ok: true, origin: { ...this.pursuitMission.origin }, maxDistance: this.pursuitMission.maxDistance };
-  }
-
-  /** 取消追击任务（手动改令/离场时调用）；不改变当前姿态。 */
-  cancelPursuit(armyId = null) {
-    const mission = this.pursuitMission;
-    if (!mission) return { ok: true, cancelled: false };
-    if (armyId && mission.armyId !== armyId) return { ok: true, cancelled: false };
-    this.pursuitMission = null;
-    return { ok: true, cancelled: true };
-  }
-
-  _centroidOfUnits(units) {
-    let x = 0;
-    let y = 0;
-    let samples = 0;
-    for (const entity of units || []) {
-      const position = entity?.getComponent?.('transform')?.position;
-      if (!position) continue;
-      x += Number(position.x) || 0;
-      y += Number(position.y) || 0;
-      samples += 1;
-    }
-    return samples > 0 ? { x: x / samples, y: y / samples } : null;
-  }
-
-  /** 每帧检查追击距离：超限时只在这一个失败切换点结束任务并安排返回驻地。 */
-  updatePursuit() {
-    const mission = this.pursuitMission;
-    if (!mission) return;
-    const units = this._marchUnits(mission.armyId);
-    if (!units.length) { this.pursuitMission = null; return; }
-    const position = this._centroidOfUnits(units);
-    if (!position) return;
-    const distance = Math.hypot(position.x - mission.origin.x, position.y - mission.origin.y);
-    if (!evaluatePursuitDistance(mission.origin, position, mission.maxDistance).exceeded) return;
-    // 先清任务再执行返回，避免返回行军期间每帧重复触发（字段单向流转）。
-    const failed = { ...mission, position: { ...position }, distance };
-    this.pursuitMission = null;
-    let returned = false;
-    if (failed.onExceeded) {
-      try { returned = failed.onExceeded(failed) !== false; }
-      catch (error) { console.warn('[ArmyCommandSystem] pursuit onExceeded failed', error?.message || error); }
-    }
-    if (!returned && failed.returnPoint) {
-      this.startMarch({ armyId: failed.armyId, waypoints: [failed.returnPoint] });
-      returned = true;
-    }
-    this.onPursuitFailed?.({
-      armyId: failed.armyId,
-      reason: 'distanceExceeded',
-      distance,
-      maxDistance: failed.maxDistance,
-      returning: returned
-    });
   }
 
 
@@ -817,7 +733,6 @@ export class ArmyCommandSystem {
   /** 帧更新：搬运编排 + 姿态机 + 命令达成判定 + 建造作业 + 箭塔射击 + 剧情行军。 */
   update(deltaTime = 0, now = this.now()) {
     this.updateStances(now, deltaTime);
-    this.updatePursuit();
     this.updateOrderProgress(deltaTime);
     this.updateConstruction(deltaTime);
     this.updateTowers(deltaTime);
@@ -1130,9 +1045,8 @@ export class ArmyCommandSystem {
       if (this._isUnitBusyForPreset(unit)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
-      // 玩家手动伏兵/追击优先于开战与结束时的自动预设，不得被覆盖。
+      // 玩家手动伏兵优先于开战与结束时的自动预设，不得被覆盖。
       if (command.stance === 'ambush') continue;
-      if (this.pursuitMission?.armyId === unit.armyId) continue;
       const stance = this._combatStanceFor(unit);
       command.stance = stance;
       command.carryState = null;
@@ -1165,7 +1079,6 @@ export class ArmyCommandSystem {
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
       if (command.stance === 'ambush') continue;
-      if (this.pursuitMission?.armyId === unit.armyId) continue;
       const stance = this._combatStanceFor(unit);
       command.stance = stance;
       command.goal = null;

@@ -29,7 +29,6 @@ const DEFINITIONS = {
   sword: { id: 'sword', definitionId: 'sword', name: '铁剑', type: 'equipment', subType: 'weapon', maxStack: 1, stats: { attack: 5 } },
   bow: { id: 'bow', definitionId: 'bow', name: '木弓', type: 'equipment', subType: 'weapon', maxStack: 1, ranged: true, stats: { attack: 3 } },
   potion: { id: 'potion', definitionId: 'potion', name: '药水', type: 'consumable', maxStack: 10, usable: true, effect: { type: 'heal', value: 20 } },
-  supplyCart: { id: 'vehicle.supplyCart', definitionId: 'vehicle.supplyCart', name: '运输车', type: 'consumable', maxStack: 3, usable: true, vehicle: true, capabilities: [{ id: 'vehicle' }] },
   wood: { id: 'wood', definitionId: 'wood', name: '木材', type: 'material', maxStack: 99 }
 };
 
@@ -78,10 +77,7 @@ function createFixture(options = {}) {
     removeWorldEntity: entity => worlds.delete(entity.id),
     createCheckpoint: checkpoint => { checkpoints.push(checkpoint); return { ok: checkpointOk }; },
     onEquipmentChanged: equipmentChanged,
-    onItemUsed: itemUsed,
-    planVehicleUse: options.planVehicleUse || null,
-    commitVehicleUse: options.commitVehicleUse || null,
-    rollbackVehicleUse: options.rollbackVehicleUse || null
+    onItemUsed: itemUsed
   });
   const projectionStore = new ProjectionStore();
   projectionStore.registerReducer('itemLifecycle', (_current, event) => event.payload.projection);
@@ -96,40 +92,6 @@ function createFixture(options = {}) {
     failCheckpoint: () => { checkpointOk = false; }
   };
 }
-
-describe('ItemLifecycleService vehicle use', () => {
-  it('生成失败时不消耗运输车道具', async () => {
-    const fixture = createFixture({
-      commitVehicleUse: () => ({ ok: false, code: 'vehicleSpawnBlocked' })
-    });
-    fixture.actor.getComponent('inventory').addItem(DEFINITIONS.supplyCart, 1);
-    const result = await fixture.gateway.execute({
-      intentType: 'item.use', actorRef: fixture.actor.id, operationId: 'vehicle-fail',
-      payload: { itemId: 'vehicle.supplyCart' }
-    });
-    expect(result.ok).toBe(false);
-    expect(result.code).toBe('vehicleSpawnBlocked');
-    expect(fixture.actor.getComponent('inventory').getItemCount('vehicle.supplyCart')).toBe(1);
-  });
-
-  it('已有运输车时 plan consume=false：只打开货舱，不消耗道具', async () => {
-    const commit = vi.fn();
-    const fixture = createFixture({
-      planVehicleUse: () => ({ ok: true, consume: false, vehicleEntityId: 'cart-1' }),
-      commitVehicleUse: commit
-    });
-    fixture.actor.getComponent('inventory').addItem(DEFINITIONS.supplyCart, 1);
-    const result = await fixture.gateway.execute({
-      intentType: 'item.use', actorRef: fixture.actor.id, operationId: 'vehicle-open',
-      payload: { itemId: 'vehicle.supplyCart' }
-    });
-    expect(result.ok).toBe(true);
-    expect(result.value.quantity).toBe(0);
-    expect(result.value.vehicleEntityId).toBe('cart-1');
-    expect(commit).not.toHaveBeenCalled();
-    expect(fixture.actor.getComponent('inventory').getItemCount('vehicle.supplyCart')).toBe(1);
-  });
-});
 
 describe('ItemLifecycleService command transactions', () => {
   it('通过 CommandGateway 装备真实 EquipmentSystem 并发布有序投影与兼容事件', async () => {

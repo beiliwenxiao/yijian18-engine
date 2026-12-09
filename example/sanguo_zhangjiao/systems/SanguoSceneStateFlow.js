@@ -172,7 +172,8 @@ async function handleApplicationEvent(event = {}) {
     }
     const intervened = flow.interveneSiege({ unitId });
     if (intervened?.ok !== true) return { ok: false, ...intervened };
-    // 记录本次介入：S09 守军状态机歼灭/失败时回写 finishSiegeIntervention。
+    // 记录本次介入：S09 守军状态机在玩家实际抵达 S09 时标记 arrived，
+    // 抵达前不算撤离（修复介入竞态）；胜利/撤离/阵亡回写 finishSiegeIntervention。
     if (intervened.nodeId === 'city.s09') {
       const s09 = this.s09RefugeeCoordinator || this.scene?.s09RefugeeCoordinator || null;
       if (s09) s09.bindSiegeIntervention?.({ unitId, nodeId: intervened.nodeId });
@@ -180,12 +181,10 @@ async function handleApplicationEvent(event = {}) {
       if (scene.currentSceneId !== 'S09' && typeof scene._enterStreamedScene === 'function') {
         void Promise.resolve(scene._enterStreamedScene('S09')).then(entered => {
           if (entered === false) {
-            s09?.failSiegeIntervention?.('enterSceneFailed');
-            scene._showScreenTip?.('无法进入广宗战场，围城恢复自动结算。', { title: '围城介入' });
+            scene._showScreenTip?.('未能进入广宗战场，请从大地图再次前往。', { title: '围城介入' });
           }
         }).catch(error => {
-          s09?.failSiegeIntervention?.('enterSceneFailed');
-          console.warn('[siegeIntervene] 进入 S09 失败', error?.message || error);
+          console.warn('[siegeIntervene] 进入 S09 失败（不改变介入状态）', error?.message || error);
         });
       }
     }

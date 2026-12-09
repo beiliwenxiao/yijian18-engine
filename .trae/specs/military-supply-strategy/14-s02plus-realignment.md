@@ -736,3 +736,78 @@ R4 涉及军团生成链，放在营地与账本稳定之后。
 **测试（只写未跑）**：`test/armyAmbushPursuitSiege.test.js`（地形/指令/1280 边界/
 攻城目标校验）、`test/playerConvoyCart.test.js`（20 栏与货损），并更新
 `ArmyOrderSystem.test.js` 六指令断言、`ItemLifecycleService.test.js` 两个 vehicle 用例。
+
+### 13.13 第 5～8 批后置返工：2026-12-10 用户 13 条裁定落地（未运行测试）
+
+> 对 §13.12 逐条返工：①运输车实体化重做 ②介入竞态修复 ③伏兵改场景物体计数
+> ④取消追击命令 ⑤据点自有 id ⑥坐标统一世界坐标 ⑦测试断言修复 ⑧暂不测试
+> ⑨伏兵可被范围技能命中（核实维持）⑩燃烧 debuff 通用化 ⑪攻本方城=反叛确认
+> ⑫守军不乱行动 ⑬面板按钮保持现状。
+
+1. **运输车实体化重做（裁定 1）**：
+   - 物品 `vehicle.supplyCart` 改为 material/subType vehicle（不可用、不进背包），
+     仅作为制造产物标识；删除 ItemLifecycleService 的 vehicle 使用分支与场景
+     planVehicleUse/commitVehicleUse/rollbackVehicleUse 回调，UI 的 vehicle 分支还原。
+   - **制造入口**：军团面板新增「造车」（craftConvoy）——木材 60 + 铁料 10 经
+     `inventoryTransactions.commit(batchRemove)` 原子扣减，在军团质心生成运输车实体
+     （PlayerConvoyFlow.spawnCart，可多辆）；生成失败全额退还材料。
+   - **牵引（resolveCartHaul）**：马 1 匹 100%、2 匹 200%（封顶 2 匹，马优先、
+     人力不计加成）；无马时人力最少 5 人才拉得动，5 人 50%、每多 1 人 +10%、
+     10 人 100%。拉车的人/马必须是实际在场实体：马 = 140px 内无骑手的
+     vehicleType==='horse' 实体，人力 = 110px 内军团成员（实时计数，人散车停）。
+   - **控制方式**：每辆车独立 `follow`（跟随军团）/`hold`（原地）/`move`
+     （orderCartMove 自主移动，到达转 hold）。
+   - **货物交互**：靠近营地仓 48px 自动交货（resource.* 归一入 addCampStock，
+     其余物品保留）；玩家战斗外走近车辆 96px 自动弹货舱面板（S01 箱子同款
+     CargoTransferView，双向装卸），关闭后 3 秒冷却。
+   - 击毁/烧毁货损、散落掉落、跨场景重建、存档 `playerConvoys`（新增 mode）保留。
+2. **介入竞态修复（裁定 2）**：S09RefugeeFlow 新增 `_interventionArrived`——绑定
+   介入后只有实际抵达 S09 才标记；非 S09 帧仅在「已抵达后离开」判撤离失败，
+   抵达前不再误判。SanguoSceneStateFlow 进入 S09 失败只提示，不再改变介入状态。
+3. **伏兵改场景物体计数（裁定 3）**：删除地形限制（canAmbushInTerrain/PURSUE 相关
+   常量整体移除，projectArmyInfo 不再按 terrain 置灰）；所有场景可用。容量
+   `resolveAmbushCapacity(树数) = 树数 × 10`（AMBUSH_TEN_PER_TREE）；树数 = 当前
+   场景 `_sceneDataRaw.layers[].objects` 中 swayTree 切片与树名对象。容量内的就近
+   兵力进 ambush（隐藏），超出部分转 assault（可见）——伏兵只是隐藏部分兵力，
+   敌方探查到的兵力随之减少（场景层由索敌隐藏生效；大地图探查口径未接）。
+4. **取消追击命令（裁定 4）**：`ARMY_STRATEGIC_COMMANDS` 移除 `pursue`，进攻
+   （assault 全图索敌）即追击；删除 startPursuit/cancelPursuit/updatePursuit 与
+   1280px 失败回驻机制；S02 的 _issuePursue/_returnPursuingArmyToSettlement 删除。
+5. **据点自有 id（裁定 5）**：`FoodLedgerSystem.bindArmySettlement` 增加可选
+   `nodeId`（城池/关隘/要塞 = 大地图节点 id，营地 = campId，随档序列化）；
+   S10 绑定「广宗城外大营」带 `nodeId: 'city.s10'`。后续军令消费方统一走 nodeId。
+6. **坐标统一世界坐标（裁定 6）**：game.project.json 种子 `logistics.camps` 的
+   camp.s02.field（891,525→11131,4845 / 678,668→10918,4988）与 granary.guangzong
+   （600,380→15960,4700 / 125,625→15485,4945）改为世界坐标（S02 offset 10240,4320、
+   S09 offset 15360,4320）；运行时 registerFieldCamp 本就写世界坐标（campArmy
+   内部局部转世界）。**旧档注意**：扎营前存档的 camp.position 仍是局部坐标，
+   押运/自动交货判定会错位——运行时 registerFieldCamp 覆盖后自愈。
+7. **测试断言修复（裁定 7）**：playerConvoyCart 击毁断言改 `{quantity:6, lost:4}`
+   （rng=0.5 → 比例 0.45）；ItemLifecycleService 的 vehicle 用例与 supplyCart
+   定义删除；armyAmbushPursuitSiege 重写为伏兵容量/牵引/攻城反叛用例。
+8. **暂不测试（裁定 8）**：全部改动未运行测试，仅做 node --check 与 JSON 解析。
+9. **伏兵可被技能命中（裁定 9，核实维持）**：EnemySkillDirector._validTarget 与
+   AOE 结算均走 `isHostileTarget`（不含 ambush 过滤）→ 范围技能仍可伤害隐藏的
+   伏兵；单体索敌目标池已过滤（隐藏语义保留）。无需改码。
+10. **燃烧 debuff 通用化（裁定 10）**：新增 `src/systems/BurningStatus.js`
+    （ignite/isBurning/extinguish/tickBurnings）：持续掉血，默认 6 dps × 6 秒，
+    已燃烧时刷新取剩余时长与较大 dps；有 stats 的实体（运输车）直接扣 hp 并回调
+    onEntityDestroyed（→ PlayerConvoyFlow.handleBurnedDown 走烧毁货损），有
+    building 的实体走 BuildingComponent.takeDamage（destroyed 后由既有系统接管）。
+    挂 SanguoSceneLifecycleCoordinator 每帧；点燃方负责筛选木头制品（运输车受火伤
+    自动点燃），技能侧点火接线待接。
+11. **攻本方城 = 转为移动驻防（裁定 11，2026-12-10 二次裁定推翻「反叛确认」）**：
+    resolveSiegeTarget 返回 `friendly`（owner === 行军方阵营）；issueOrder 检测到
+    本方据点的 siege 时自动改写为 `move`（同一目标节点，executor 同为 march，选路/
+    抵达零改动），返回值带 `convertedFrom: 'siege'` 并发 `army.siegeConverted` 事件
+    供场景提示；不拒绝、不进反叛确认（_pendingRebellion 与 rebellionConfirmed
+    事件已删除）。
+12. **守军不乱行动（裁定 12）**：S09 守军状态机只在 S09 推进（非 S09 帧仅做
+    已抵达后的撤离判定）；守军/守将/护兵生成时锚定 `spawnAnchor` 并设
+    `aiProfile.pursuitRange`（320/360），超出即放弃目标回家。
+13. **面板按钮（裁定 13）**：保持单排 11 键（进攻/防守/撤退/缠斗/伏兵/攻城/造车/
+    运输/移动/箭塔/扎营），布局优化由用户自行处理。
+
+**仍未完成**：制造入口目前只有军团面板「造车」按钮（工坊配方链未接）；马匹牵引
+只做扫描计数（闲置马匹来源由剧情/后续提供）；伏兵的大地图探查口径与燃烧的技能侧
+点火未接；手动改令（移动/扎营等）不再有追击需要取消（追击机制已整体移除）。

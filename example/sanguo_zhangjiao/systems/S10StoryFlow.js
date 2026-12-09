@@ -165,9 +165,10 @@ const s10StoryMethods = {
         campId: 'camp.s10.creek', level: 1, stock: null,
         ownerArmyId: armyId, ownerFactionId: 'player'
       });
-      // S10 新营是独立据点（营地）：军团与它一对一绑定；S02 旧营的库存不自动搬迁或共享
+      // S10 新营是独立据点（营地）：军团与它一对一绑定；S02 旧营的库存不自动搬迁或共享。
+      // nodeId = 大地图逻辑节点（据点自有 id，供军令引用，不与场景 id 混用）。
       ledger.bindArmySettlement?.(armyId, {
-        id: 'camp.s10.creek', kind: 'camp', name: '广宗城外大营'
+        id: 'camp.s10.creek', kind: 'camp', nodeId: 'city.s10', name: '广宗城外大营'
       });
     }
     this.scene?.syncCampContainers?.();

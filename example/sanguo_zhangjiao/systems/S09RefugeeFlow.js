@@ -83,6 +83,8 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     this._unauthorizedHarvestOperations = new Set();
     // 广宗攻城战（粮道三期）：3000 守军状态机挂 AFTER_SCENE 帧钩子；易主在攻占时点翻转（方案 A）
     this._guangzongTaken = false;
+    /** 亲自介入：绑定后是否已实际抵达 S09（抵达前不算撤离，修复介入竞态）。 */
+    this._interventionArrived = false;
     scene.sceneRuntime?.onFramePhase?.(FramePhase.AFTER_SCENE, () => this._updateGuangzongAssault(), 's09GuangzongAssault');
   }
 
@@ -90,6 +92,7 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
   bindSiegeIntervention({ unitId = null, nodeId = null } = {}) {
     if (!unitId) return { ok: false, code: 'unitIdRequired' };
     this._siegeIntervention = { unitId, nodeId: nodeId || 'city.s09', settled: false };
+    this._interventionArrived = false;
     return { ok: true, ...this._siegeIntervention };
   }
 
@@ -117,21 +120,33 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     return result;
   }
 
-  /** 攻城状态机（3000 守军 / 同屏 100 / 补员）：起义爆发后自动开始，全歼守军 → 广宗易主。 */
+  /** 攻城状态机（3000 守军 / 同屏 100 / 补员）：起义爆发后自动开始，全歼守军 → 广宗易主。
+   *  帧钩子全场景运行，但守军逻辑只在 S09 推进（守军不得乱行动）：
+   *  - S09 内：重绑介入、标记抵达、阵亡/灵魂态判介入失败、推进补员与结算；
+   *  - 非 S09：仅在「已抵达后离开」时按撤离判介入失败，其余一律跳过。 */
   _updateGuangzongAssault() {
     if (this._guangzongTaken) return;
     const scene = this.scene;
-    // 读档后按围城状态恢复绑定；离场/阵亡视为介入失败，恢复自动围城结算。
+    const inS09 = scene.currentSceneId === 'S09';
+    if (!inS09) {
+      // 介入竞态修复（2026-12-10）：绑定后尚未抵达 S09 不算撤离；抵达后离开才算。
+      if (this._siegeIntervention && this._interventionArrived) {
+        this.failSiegeIntervention('leftScene');
+      }
+      return;
+    }
+    // 读档后按围城状态恢复绑定（仅在 S09 内做，守军状态机不跨场景跑）。
     if (!this._siegeIntervention) {
       const active = scene.armyOrderFlow?.listSieges?.()
         ?.find?.(siege => siege.nodeId === 'city.s09' && siege.intervened === true);
       if (active?.unitId) this.bindSiegeIntervention({ unitId: active.unitId, nodeId: active.nodeId });
     }
-    if (this._siegeIntervention && (scene.currentSceneId !== 'S09'
-      || scene.playerEntity?.isDead === true || scene.playerEntity?.isSoulState === true)) {
-      this.failSiegeIntervention(scene.currentSceneId !== 'S09' ? 'leftScene' : 'defeated');
+    if (this._siegeIntervention) {
+      this._interventionArrived = true;
+      if (scene.playerEntity?.isDead === true || scene.playerEntity?.isSoulState === true) {
+        this.failSiegeIntervention('defeated');
+      }
     }
-    if (this._guangzongTaken) return;
     const storyState = scene.gameLoader?.blackboard?.get?.('storyState') || {};
     if (storyState.s02RevoltConfirmed !== true) return;
     if (!this._assault) {
@@ -211,6 +226,9 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     if (!entity) return null;
     entity.placementId = 'S09-garrison';
     entity.faction = ASSAULT.faction;
+    // 守军不得乱行动（2026-12-10）：锚定出生点、限制追击半径——超出即放弃目标回家。
+    entity.spawnAnchor = { x: entry.x + jitter, y: entry.y + jitter };
+    entity.aiProfile = { ...(entity.aiProfile || {}), pursuitRange: 320 };
     if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(entity);
     else scene.entityStore?.add?.(entity);
     scene.aiSystem?.activateAI?.(entity, entity.aiType || 'aggressive');
@@ -241,6 +259,8 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     if (boss) {
       boss.placementId = ASSAULT.bossId;
       boss.faction = ASSAULT.faction;
+      boss.spawnAnchor = { x: position.x, y: position.y };
+      boss.aiProfile = { ...(boss.aiProfile || {}), pursuitRange: 360 };
       if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(boss);
       else scene.entityStore?.add?.(boss);
       scene.aiSystem?.activateAI?.(boss, boss.aiType || 'aggressive');
@@ -263,6 +283,10 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
       if (!guard) continue;
       guard.placementId = `${ASSAULT.guardPrefix}-${index + 1}`;
       guard.faction = ASSAULT.faction;
+      const guardX = position.x + Math.cos(angle) * 46;
+      const guardY = position.y + Math.sin(angle) * 46;
+      guard.spawnAnchor = { x: guardX, y: guardY };
+      guard.aiProfile = { ...(guard.aiProfile || {}), pursuitRange: 320 };
       if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(guard);
       else scene.entityStore?.add?.(guard);
       scene.aiSystem?.activateAI?.(guard, guard.aiType || 'aggressive');

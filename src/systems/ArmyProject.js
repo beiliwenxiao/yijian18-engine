@@ -40,9 +40,9 @@ export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
   { key: 'defend', label: '防守', stance: 'hold' },
   { key: 'retreat', label: '撤退', stance: 'retreat' },
   { key: 'skirmish', label: '缠斗' },
-  { key: 'ambush', label: '伏兵' },
-  { key: 'pursue', label: '追击' },
+  { key: 'ambush', label: '伏兵', stance: 'ambush' },
   { key: 'siege', label: '攻城' },
+  { key: 'craftConvoy', label: '造车' },
   { key: 'transport', label: '运输', disabled: true },
   { key: 'move', label: '移动' },
   { key: 'tower', label: '箭塔' },
@@ -71,30 +71,43 @@ export function resolveSkirmishMode({ friendly = 0, enemy = 0 } = {}) {
   return { mode: 'hold', stance: 'hold', ratio };
 }
 
-/** 伏兵仅可在密林或山地使用（§12.5）。 */
-export const AMBUSH_TERRAINS = Object.freeze(['forest', 'mountain']);
-/** 追击超过一个场景大小（1280px）判失败并自动返回驻地。 */
-export const PURSUE_MAX_DISTANCE = 1280;
+/** 伏兵容量（2026-12-10 用户裁定）：以场景内可藏身物体（树木等）计数，1 棵树可埋伏 10 人；
+ *  超出容量的兵力不隐藏（仍可见、可被索敌）。伏兵不改地形限制——所有场景可用。 */
+export const AMBUSH_TEN_PER_TREE = 10;
 
-/** 地形是否允许伏兵；地形未知/null 一律拒绝（不得把普通平地当林地）。 */
-export function canAmbushInTerrain(terrain) {
-  return AMBUSH_TERRAINS.includes(String(terrain || ''));
+/** 伏兵容量：树数 × 每树可藏人数。 */
+export function resolveAmbushCapacity(trees) {
+  const count = Math.max(0, Math.floor(Number(trees) || 0));
+  return count * AMBUSH_TEN_PER_TREE;
 }
 
+/** 运输车牵引参数（2026-12-10 用户裁定）：马 1~2 匹；人力最少 5 人、最多 10 人。 */
+export const CART_MIN_MEN = 5;
+export const CART_MAX_MEN = 10;
+export const CART_MAX_HORSES = 2;
+/** 基准速度系数：人力 10 人或马 1 匹 = 100%。 */
+export const CART_BASE_MULTIPLIER = 1.0;
+
 /**
- * 追击任务状态推进（纯函数）：起点只在下令时记录，移动帧只读。
- * @param {{x:number,y:number}|null} origin - 追击起点（下令时军团质心）
- * @param {{x:number,y:number}|null} position - 当前军团质心
- * @param {number} [maxDistance=PURSUE_MAX_DISTANCE]
- * @returns {{distance:number, exceeded:boolean}}
+ * 运输车牵引（纯函数）：有马用马（1 匹 100%、2 匹 200%，马优先、人力不计加成）；
+ * 无马时按人力：最少 5 人才拉得动，5 人 50%，每多 1 人 +10%，10 人 100%（超出封顶）。
+ * @param {{men?:number, horses?:number}} pullers
+ * @returns {{canHaul:boolean, multiplier:number, reason:string|null}}
+ *          reason: 'notEnoughMen' | null
  */
-export function evaluatePursuitDistance(origin, position, maxDistance = PURSUE_MAX_DISTANCE) {
-  if (!origin || !position) return { distance: 0, exceeded: false };
-  const distance = Math.hypot(Number(position.x) - Number(origin.x), Number(position.y) - Number(origin.y));
-  return {
-    distance: Number.isFinite(distance) ? distance : 0,
-    exceeded: Number.isFinite(distance) && distance > Math.max(1, Number(maxDistance) || PURSUE_MAX_DISTANCE)
-  };
+export function resolveCartHaul({ men = 0, horses = 0 } = {}) {
+  const manCount = Math.max(0, Math.floor(Number(men) || 0));
+  const horseCount = Math.max(0, Math.floor(Number(horses) || 0));
+  if (horseCount > 0) {
+    return { canHaul: true, multiplier: Math.min(horseCount, CART_MAX_HORSES) * CART_BASE_MULTIPLIER, reason: null };
+  }
+  if (manCount < CART_MIN_MEN) {
+    return { canHaul: false, multiplier: 0, reason: 'notEnoughMen' };
+  }
+  const capped = Math.min(manCount, CART_MAX_MEN);
+  // 5 人 → 0.5，每多 1 人 +0.1，10 人 → 1.0
+  const multiplier = 0.5 + (capped - CART_MIN_MEN) * 0.1;
+  return { canHaul: true, multiplier, reason: null };
 }
 
 /** 粮道三态。 */
@@ -295,8 +308,7 @@ export function projectArmyInfo(armyId, {
   entityStore = null,
   armyCommandSystem = null,
   companionSquadSystem = null,
-  playerName = null,
-  terrain = null
+  playerName = null
 } = {}) {
   const system = armyCommandSystem;
   const def = registries?.armies?.get?.(armyId);
@@ -338,11 +350,8 @@ export function projectArmyInfo(armyId, {
     stances: ARMY_STRATEGIC_COMMANDS.map(command => ({
       key: command.key,
       label: command.label,
-      disabled: command.disabled === true
-        || (command.key === 'ambush' && !canAmbushInTerrain(terrain)),
-      active: command.key === 'pursue'
-        ? armyCommandSystem?.pursuitMission?.armyId === armyId
-        : (command.stance != null && command.stance === stance)
+      disabled: command.disabled === true,
+      active: command.stance != null && command.stance === stance
     }))
   };
 }

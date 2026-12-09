@@ -163,7 +163,7 @@ export class ArmyOrderSystem {
     this.resolveTargetPoint = typeof resolveTargetPoint === 'function' ? resolveTargetPoint : null;
     this.encounterDetector = typeof encounterDetector === 'function' ? encounterDetector : null;
     this.routePlanner = typeof routePlanner === 'function' ? routePlanner : null;
-    /** 攻城目标校验：(target) => {ok:true,nodeId,kind}|{ok:false,code}；null = 不校验。 */
+    /** 攻城目标校验：(target) => {ok:true,nodeId,kind,friendly?}|{ok:false,code}；null = 不校验。 */
     this.resolveSiegeTarget = typeof resolveSiegeTarget === 'function' ? resolveSiegeTarget : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
 
@@ -372,10 +372,12 @@ export class ArmyOrderSystem {
       const state = this.states.get(String(id || ''));
       if (!state) return { ok: false, code: 'unknownUnit', unitId: id };
       if (state.siege) return { ok: false, code: 'siegeInProgress', unitId: state.id, nodeId: state.siege.nodeId };
-      const type = String(order || '');
-      const definition = this._orderDefs.get(type);
-      const isRetreat = type === ARMY_TACTICAL_RETREAT;
-      if (!definition && !isRetreat) return { ok: false, code: 'unknownOrder', order: type };
+      const requestedType = String(order || '');
+      const definition = this._orderDefs.get(requestedType);
+      const isRetreat = requestedType === ARMY_TACTICAL_RETREAT;
+      if (!definition && !isRetreat) return { ok: false, code: 'unknownOrder', order: requestedType };
+      let type = requestedType;
+      let convertedFrom = null;
       const lockBattleId = this._lockedBattleFor(state.id);
       if (lockBattleId) {
         return { ok: false, code: 'BATTLE_ACTIVE', battleId: lockBattleId, message: '已接战不可改战略指令' };
@@ -386,6 +388,12 @@ export class ArmyOrderSystem {
         const siegeTarget = this.resolveSiegeTarget(target);
         if (!siegeTarget || siegeTarget.ok !== true) {
           return { ok: false, code: siegeTarget?.code || 'siegeTargetInvalid', order: type };
+        }
+        if (siegeTarget.friendly === true) {
+          // 2026-12-10 二次裁定：向本方城池/关隘/要塞「攻城」不是反叛，而是行军驻防——
+          // 自动改写为 move（同一目标节点，executor 同为 march，选路/抵达逻辑零改动）。
+          type = 'move';
+          convertedFrom = 'siege';
         }
       }
       const point = this._resolvePoint(target);
@@ -434,7 +442,15 @@ export class ArmyOrderSystem {
         route: clone(route),
         morale: state.morale
       });
-      return { ok: true, unitId: state.id, order: payloadOrder, route: clone(route), replaced };
+      if (convertedFrom === 'siege') {
+        // 己方据点攻城 → 移动驻防：供场景提示「己方据点无需攻城，已转为行军驻防」。
+        this._emit?.('army.siegeConverted', {
+          unitId: state.id,
+          target: target && typeof target === 'object' ? clone(target) : null
+        });
+      }
+      return { ok: true, unitId: state.id, order: payloadOrder, route: clone(route), replaced,
+        ...(convertedFrom ? { convertedFrom } : {}) };
     });
   }
 

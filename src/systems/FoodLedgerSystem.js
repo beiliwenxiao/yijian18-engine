@@ -234,7 +234,17 @@ export class FoodLedgerSystem {
     if (!id || !SETTLEMENT_KINDS.includes(kind)) {
       return { ok: false, code: 'invalidSettlement', settlement };
     }
-    army.boundSettlement = { id, kind, name: settlement.name != null ? String(settlement.name) : (army.boundSettlement?.name || null) };
+    // 据点自有 id（2026-12-10 统一口径）：城池/关隘/要塞用大地图节点 id（nodeId），
+    // 营地用 campId；nodeId 供大地图军令（移动/攻城）引用，不与场景 id 混用。
+    const nodeId = settlement?.nodeId != null
+      ? String(settlement.nodeId)
+      : (army.boundSettlement?.nodeId || null);
+    army.boundSettlement = {
+      id,
+      kind,
+      nodeId,
+      name: settlement.name != null ? String(settlement.name) : (army.boundSettlement?.name || null)
+    };
     return { ok: true, armyId: army.id, settlement: clone(army.boundSettlement) };
   }
 

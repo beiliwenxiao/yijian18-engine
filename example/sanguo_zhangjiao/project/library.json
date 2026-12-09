@@ -55,19 +55,11 @@
     {
       "id": "vehicle.supplyCart",
       "name": "运输车",
-      "description": "随军物资车，有 20 个货舱栏位。放置后跟随军团；再次使用可打开货舱。运输车可被攻击，击毁后货物会散落。",
-      "type": "consumable",
+      "description": "随军物资车，有 20 个货舱栏位。可制造、可损毁：制成后即是场景中的实体（人力或马拖动），不进背包。靠近仓库自动交货，走近车辆可装卸货物。",
+      "type": "material",
       "subType": "vehicle",
       "imageId": "s14.vehicle.lastRetreatCart",
       "maxStack": 1,
-      "usable": true,
-      "vehicle": true,
-      "vehicleAction": "放置",
-      "capabilities": [
-        {
-          "id": "vehicle"
-        }
-      ],
       "sprite": {
         "height": 64,
         "width": 64

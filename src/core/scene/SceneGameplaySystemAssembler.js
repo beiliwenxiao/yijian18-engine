@@ -583,32 +583,8 @@ export class SceneGameplaySystemAssembler {
           message: soulState ? '灵魂状态无法使用物品' : '当前状态无法使用物品'
         };
       },
-      planVehicleUse: ({ item }) => {
-        if (item?.id !== 'vehicle.supplyCart') return { ok: false, code: 'unsupportedVehicleItem' };
-        const flow = scene.s02ArmyRescueCoordinator?.playerConvoy || scene.playerConvoyFlow || null;
-        if (!flow) return { ok: false, code: 'convoyUnavailable' };
-        const existing = [...flow.carts.values()].find(entry => !entry.destroyed);
-        if (existing) return { ok: true, consume: false, vehicleEntityId: existing.entity.id, cargoId: `${existing.entity.id}:cargo` };
-        return { ok: true, consume: true };
-      },
-      commitVehicleUse: ({ item, command }) => {
-        if (item?.id !== 'vehicle.supplyCart') return { ok: false, code: 'unsupportedVehicleItem' };
-        const flow = scene.s02ArmyRescueCoordinator?.playerConvoy || scene.playerConvoyFlow || null;
-        if (!flow) return { ok: false, code: 'convoyUnavailable' };
-        return flow.summon({ position: scene.playerEntity?.getComponent?.('transform')?.position, operationId: command?.operationId });
-      },
-      rollbackVehicleUse: result => {
-        const flow = scene.s02ArmyRescueCoordinator?.playerConvoy || scene.playerConvoyFlow || null;
-        if (result?.vehicleEntityId) flow?.removeVehicle?.(result.vehicleEntityId);
-      },
       onEquipmentChanged: (messages, info) => scene.onEquipmentChanged?.(messages, info),
-      onItemUsed: ({ item, heal, mana, vehicle }) => {
-        scene.onItemUsed?.(item, heal, mana);
-        if (vehicle?.vehicleEntityId) {
-          const flow = scene.s02ArmyRescueCoordinator?.playerConvoy || scene.playerConvoyFlow || null;
-          flow?.openCargo?.();
-        }
-      },
+      onItemUsed: ({ item, heal, mana }) => scene.onItemUsed?.(item, heal, mana),
       onItemGained: (item, player) => scene.onItemGained?.(item, player)
     });
     const resolveItemDefinition = id => scene.itemRuntimeFactory?.resolveDefinition?.(id)
@@ -1105,10 +1081,16 @@ export class SceneGameplaySystemAssembler {
           const nodeId = worldRouteLayer?.resolveTarget?.(target, { maxSnapDistance: 320 }) || null;
           const node = nodeId ? worldRouteLayer.getNode(nodeId) : null;
           if (!node) return { ok: false, code: 'siegeTargetInvalid' };
-          if (!['city', 'pass', 'fortress'].includes(String(node.kind))) {
+          const kind = String(node.kind);
+          if (!['city', 'pass', 'fortress'].includes(kind)) {
             return { ok: false, code: 'siegeTargetNotSettlement' };
           }
-          return { ok: true, nodeId, kind: String(node.kind) };
+          // 本方据点（owner === 行军方阵营）攻城 = 反叛，由 ArmyOrderSystem 做二次确认。
+          const ownerFactionId = worldRouteLayer.getOwner?.(nodeId) ?? null;
+          const moverFactionId = armyOrderConfig.factionId || null;
+          const friendly = ownerFactionId != null && moverFactionId != null
+            && String(ownerFactionId) === String(moverFactionId);
+          return { ok: true, nodeId, kind, ownerFactionId, friendly };
         },
         executors: armyOrderConfig.executors,
         encounterDetector: armyOrderConfig.encounterDetector,

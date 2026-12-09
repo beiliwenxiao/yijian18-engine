@@ -42,7 +42,7 @@ import {
   ARMY_STRATEGIC_COMMANDS,
   projectArmyInfo,
   resolveSkirmishMode,
-  canAmbushInTerrain
+  resolveAmbushCapacity
 } from '../../../src/systems/ArmyProject.js';
 
 import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
@@ -612,8 +612,7 @@ export class S02ArmyRescueCoordinator {
       entityStore: scene.entityStore || null,
       armyCommandSystem: scene.armyCommandFlow?.system || null,
       companionSquadSystem: scene.companionSquadSystem || null,
-      playerName: scene.playerEntity?.name || null,
-      terrain: this._currentWorldTerrain()
+      playerName: scene.playerEntity?.name || null
     });
   }
 
@@ -650,14 +649,13 @@ export class S02ArmyRescueCoordinator {
       } else {
         system.applyStanceToArmy(armyId, stance);
       }
-      // 手动指令会退出缠斗自动决策与追击任务
+      // 手动指令会退出缠斗自动决策
       this._skirmishActive = false;
-      system.cancelPursuit?.(armyId);
       scene._showScreenTip?.(`军团指令：${label}`, { title: '军团' });
       return { ok: true, stance };
     }
     if (key === 'ambush') return this._issueAmbush(armyId);
-    if (key === 'pursue') return this._issuePursue(armyId);
+    if (key === 'craftConvoy') return this._craftConvoy(armyId);
     if (key === 'siege') {
       // 攻城目标必须是大地图城池/关隘：打开大地图选目标，复用 unit.order siege → 围城链。
       if (typeof scene.worldMapPanel?.open === 'function') {
@@ -671,7 +669,6 @@ export class S02ArmyRescueCoordinator {
     if (key === 'skirmish') {
       // 缠斗（2026-12-08）：按敌我兵力决定边打边退 / 边打边追；战斗中每 5 秒复评
       this._skirmishActive = true;
-      system.cancelPursuit?.(armyId);
       this._skirmishNextAt = 0;
       const decision = this._applySkirmishStance(armyId);
       scene._showScreenTip?.(
@@ -721,106 +718,125 @@ export class S02ArmyRescueCoordinator {
     return { ok: false, code: 'unknownCommand' };
   }
 
-  /** 当前场景所在世界格的地形（伏兵限制）；读不到返回 null，调用方按不可用处理。 */
-  _currentWorldTerrain() {
+  /** 场景内可藏身物体（树木等）计数：扫当前场景切片对象（swayTree 树木）与树名实体。 */
+  _countSceneTrees() {
     const scene = this.scene;
-    const sceneId = scene.currentSceneId || scene.sceneId || null;
-    const index = scene._worldLoadResult?.worldIndex || scene.context?.world?.worldIndex || null;
-    const anchor = sceneId && index?.findScene?.(sceneId);
-    if (!anchor) return null;
-    // 多格场景按军团实际世界坐标所在 coverage 格判定；未知坐标回退场景 anchor。
-    const centroid = this._armyCentroid(this._playerArmyId());
-    const region = index.getRegion?.(anchor.regionId);
-    if (centroid && region?.chunkWidth > 0 && region?.chunkHeight > 0) {
-      const col = Math.floor(centroid.x / region.chunkWidth);
-      const row = Math.floor(centroid.y / region.chunkHeight);
-      const cell = index.getCell?.(anchor.regionId, row, col);
-      if (cell) return cell.terrain || null;
+    let count = 0;
+    const terrains = Array.isArray(scene._terrains)
+      ? scene._terrains
+      : (scene._terrains instanceof Map ? [...scene._terrains.values()] : []);
+    if (scene.terrain && !terrains.includes(scene.terrain)) terrains.push(scene.terrain);
+    for (const terrain of terrains) {
+      const layers = terrain?._sceneDataRaw?.layers || [];
+      for (const layer of layers) {
+        for (const obj of layer?.objects || []) {
+          if (obj?.sway?.preset === 'swayTree' || /tree/i.test(String(obj?.id || '') + String(obj?.name || ''))) {
+            count += 1;
+          }
+        }
+      }
     }
-    return index.getCell?.(anchor.regionId, anchor.row, anchor.col)?.terrain || null;
+    return count;
   }
 
-  /** 伏兵：仅密林/山地；全军进入埋伏姿态，接敌/受击由 ArmyCommandSystem 解除。 */
+  /**
+   * 伏兵（2026-12-10 用户裁定）：所有场景可用；容量按场景树木计数（1 棵树藏 10 人），
+   * 容量内的就近兵力进入埋伏（隐藏、不被索敌，AOE/受击仍可伤害），超出容量的兵力
+   * 保持可见（assault 接敌）。伏兵只是隐藏部分兵力——敌人探查到的兵力随之减少。
+   */
   _issueAmbush(armyId) {
     const scene = this.scene;
     const system = scene.armyCommandFlow?.system || null;
     if (!system) return { ok: false, code: 'armyCommandUnavailable' };
-    const terrain = this._currentWorldTerrain();
-    if (!canAmbushInTerrain(terrain)) {
-      scene._showScreenTip?.('伏兵只能在密林或山地使用。', { title: '伏兵' });
-      return { ok: false, code: 'ambushTerrainInvalid', terrain };
+    const trees = this._countSceneTrees();
+    const capacity = resolveAmbushCapacity(trees);
+    const entities = this._armyEntities(armyId);
+    if (!entities.length) {
+      scene._showScreenTip?.('伏兵未能展开：军团当前无可调度的兵马。', { title: '伏兵' });
+      return { ok: false, code: 'noUnits' };
+    }
+    if (capacity <= 0) {
+      scene._showScreenTip?.('附近没有可藏身的草木，伏兵无法展开。', { title: '伏兵' });
+      return { ok: false, code: 'ambushCapacityZero', trees };
     }
     this._skirmishActive = false;
-    system.cancelPursuit?.(armyId);
-    const result = system.applyStanceToArmy(armyId, 'ambush');
-    if (result?.ok !== true) {
-      scene._showScreenTip?.('伏兵未能展开：军团当前无可调度的兵马。', { title: '伏兵' });
-      return result || { ok: false };
+    const anchor = this._armyCentroid(armyId) || { x: 0, y: 0 };
+    const ordered = entities
+      .map(entity => ({
+        entity,
+        distance: Math.hypot(
+          (entity.getComponent?.('transform')?.position?.x || 0) - anchor.x,
+          (entity.getComponent?.('transform')?.position?.y || 0) - anchor.y
+        )
+      }))
+      .sort((a, b) => a.distance - b.distance)
+      .map(row => row.entity);
+    let hidden = 0;
+    for (const entity of ordered) {
+      const command = entity.getComponent?.('commandState');
+      if (!command) continue;
+      if (hidden < capacity) {
+        const transform = entity.getComponent?.('transform');
+        command.stance = 'ambush';
+        command.post = transform ? { x: transform.position.x, y: transform.position.y } : null;
+        command.goal = null;
+        hidden += 1;
+      } else {
+        command.stance = 'assault';
+        command.goal = null;
+        command.post = null;
+      }
     }
-    scene._showScreenTip?.('全军就地埋伏：敌军暂不会发现你们，接近或开火后解除。', { title: '伏兵' });
-    return { ok: true, terrain, count: result.count };
+    scene._showScreenTip?.(
+      `全军伏兵：树木 ${trees} 棵，藏起 ${hidden} 人；其余兵力保持可见、照常接敌。`,
+      { title: '伏兵' }
+    );
+    return { ok: true, trees, capacity, hidden };
   }
 
   /**
-   * 追击：以下令时质心为唯一起点，超过 1280px 判失败并返回绑定驻地。
-   * 驻地优先走大地图军令回节点（城池/关隘/要塞/营地）；当前场景营地仓有
-   * 与实体同域的 position 时，直接行军回仓。
+   * 造车（2026-12-10 运输车重做）：木材 60 + 铁料 10 → 军团质心旁生成运输车实体
+   * （不进背包；可制造、可损毁）。材料原子扣减；生成失败全额退还。
    */
-  _issuePursue(armyId) {
+  _craftConvoy(armyId) {
     const scene = this.scene;
-    const system = scene.armyCommandFlow?.system || null;
-    if (!system?.startPursuit) return { ok: false, code: 'armyCommandUnavailable' };
-    const origin = this._armyCentroid(armyId);
-    if (!origin) return { ok: false, code: 'positionUnavailable' };
-    const settlement = scene.foodLedgerSystem?.getArmySettlement?.(armyId) || null;
-    let returnPoint = null;
-    if (settlement?.kind === 'camp') {
-      const camp = scene.foodLedgerSystem?.getCamp?.(settlement.id) || null;
-      const sceneId = scene.currentSceneId || scene.sceneId || null;
-      if (camp?.position && (!camp.sceneId || camp.sceneId === sceneId)) returnPoint = camp.position;
-    }
-    this._skirmishActive = false;
-    const result = system.startPursuit({
-      armyId,
-      origin,
-      returnPoint,
-      onExceeded: failed => this._returnPursuingArmyToSettlement(armyId, settlement, failed)
+    const inventory = scene.playerEntity?.getComponent?.('inventory');
+    if (!scene.inventoryTransactions || !inventory) return { ok: false, code: 'inventoryUnavailable' };
+    const resolveDef = id => scene.itemRuntimeFactory?.resolveDefinition?.(id)
+      || scene.gameLoader?.registries?.items?.get?.(id)
+      || { id, maxStack: 99 };
+    const materialEntries = [
+      { itemId: 'resource.wood', quantity: 60 },
+      { itemId: 'resource.iron', quantity: 10 }
+    ];
+    const operationId = `craft-convoy:${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+    const committed = scene.inventoryTransactions.commit({
+      type: 'batchRemove', inventory,
+      entries: materialEntries.map(entry => ({ itemId: entry.itemId, quantity: entry.quantity })),
+      operationId
     });
+    if (committed?.ok !== true) {
+      scene._showScreenTip?.('制造运输车需要木材 60、铁料 10，材料不足。', { title: '造车' });
+      return { ok: false, code: committed?.code || 'insufficientMaterials' };
+    }
+    const origin = this._armyCentroid(armyId);
+    const result = this.playerConvoy?.spawnCart?.({ position: origin, mode: 'follow' });
     if (result?.ok !== true) {
-      scene._showScreenTip?.('追击未能开始：军团当前无可调度的兵马。', { title: '追击' });
-      return result || { ok: false };
-    }
-    scene._showScreenTip?.('全军追击：脱离起点超过一个场景大小将自动放弃并返回驻地。', { title: '追击' });
-    return result;
-  }
-
-  /** 追击失败后的返回：大地图已注册军团 → move 回绑定节点；否则回当前场景营地。 */
-  _returnPursuingArmyToSettlement(armyId, settlement, failed) {
-    const scene = this.scene;
-    const orderFlow = scene.armyOrderFlow || null;
-    const state = orderFlow?.system?.getUnit?.(armyId) || null;
-    const nodeId = settlement?.kind === 'camp' ? null : (settlement?.id || null);
-    if (state && nodeId) {
-      const issued = orderFlow.system.issueOrder({
-        unitId: armyId,
-        order: 'move',
-        target: { nodeId },
-        operationId: `pursuit-return:${armyId}:${Date.now()}`
+      // 生成失败：全额退还材料（forget 后重新提交，保证可重试）
+      scene.inventoryTransactions.forgetOperation?.(operationId);
+      scene.inventoryTransactions.commit({
+        type: 'batchAdd', inventory,
+        entries: materialEntries.map(entry => ({ item: resolveDef(entry.itemId), quantity: entry.quantity })),
+        operationId: `${operationId}:refund`
       });
-      if (issued?.ok === true) {
-        scene._showScreenTip?.('追击距离过远，军团放弃追击，返回驻地。', { title: '追击' });
-        return true;
-      }
+      scene._showScreenTip?.('运输车制造失败：材料已退还。', { title: '造车' });
+      return result || { ok: false, code: 'spawnFailed' };
     }
-    if (failed?.returnPoint) {
-      scene.armyCommandFlow?.system?.startMarch?.({ armyId, waypoints: [failed.returnPoint] });
-      scene._showScreenTip?.('追击距离过远，军团放弃追击，返回营地。', { title: '追击' });
-      return true;
-    }
-    // 没有可用驻地坐标：就地转入防守，至少停止继续深入。
-    scene.armyCommandFlow?.system?.applyStanceToArmy?.(armyId, 'hold');
-    scene._showScreenTip?.('追击距离过远，军团失去驻地坐标，就地停止追击。', { title: '追击' });
-    return false;
+    scene._showScreenTip?.(
+      '运输车造成：停在军团旁（跟随模式）。走到车旁即可装卸货物，靠近营地仓库会自动交货。',
+      { title: '造车' }
+    );
+    return result;
   }
 
   /**

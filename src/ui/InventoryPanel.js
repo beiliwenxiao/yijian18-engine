@@ -1608,8 +1608,8 @@ export class InventoryPanel extends UIElement {
       const b1 = { label: '装备', action: 'equip', x: px + 20, y: btnY, width: 70, height: btnH };
       const b2 = { label: '丢弃', action: 'drop', x: px + 120, y: btnY, width: 70, height: btnH };
       this.itemDetailButtons.push(b1, b2);
-    } else if ((item.type === 'consumable' && item.usable) || item.vehicle === true) {
-      const b1 = { label: item.vehicle === true ? (item.vehicleAction || '放置') : '使用', action: 'use', x: px + 20, y: btnY, width: 70, height: btnH };
+    } else if (item.type === 'consumable' && item.usable) {
+      const b1 = { label: '使用', action: 'use', x: px + 20, y: btnY, width: 70, height: btnH };
       const b2 = { label: '丢弃', action: 'drop', x: px + 120, y: btnY, width: 70, height: btnH };
       this.itemDetailButtons.push(b1, b2);
     } else {
@@ -1651,7 +1651,7 @@ export class InventoryPanel extends UIElement {
         instanceId: item.instanceId || null
       });
     }
-    if ((item.type === 'consumable' && item.usable) || item.vehicle === true) return this.useItem(slotIndex);
+    if (item.type === 'consumable' && item.usable) return this.useItem(slotIndex);
   }
 
   /**
@@ -1661,7 +1661,7 @@ export class InventoryPanel extends UIElement {
   useItem(slotIndex) {
     const inventory = this.entity?.getComponent?.('inventory');
     const stack = inventory?.getSlot?.(slotIndex);
-    if ((!stack?.item?.usable && stack?.item?.vehicle !== true) || !this.onIntent) return;
+    if (!stack?.item?.usable || !this.onIntent) return;
     const item = stack.item;
     if (this.canUseItem && !this.canUseItem(item)) {
       Logger.log(`物品 ${item.name} 暂时无法使用`);

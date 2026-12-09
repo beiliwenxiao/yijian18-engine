@@ -17,9 +17,10 @@ describe('第 7 批后置：玩家运输车货舱与货损', () => {
 
   it('普通击毁与烧毁均至少保留 1 个，烧毁损失下限更高', () => {
     const entries = [{ itemId: 'resource.food', quantity: 10 }];
+    // rng=0.5 → 普通击毁比例 0.3 + 0.3×0.5 = 0.45 → 损失 floor(10×0.45)=4、剩 6
     const destroyed = resolveConvoyCargoLoss(entries, { burned: false, rng: () => 0.5 });
     const burned = resolveConvoyCargoLoss(entries, { burned: true, rng: () => 0 });
-    expect(destroyed.entries[0]).toMatchObject({ quantity: 5, lost: 5 });
+    expect(destroyed.entries[0]).toMatchObject({ quantity: 6, lost: 4 });
     expect(burned.entries[0]).toMatchObject({ quantity: 1, lost: 9 });
     expect(resolveConvoyCargoLoss([{ itemId: 'x', quantity: 1 }], {
       burned: true, rng: () => 1

@@ -4,38 +4,54 @@
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
- * @date      2026-12-09
+ * @date      2026-12-10
  *
- * 玩家随行运输车（§12.2）：
- * - 使用道具「运输车」在玩家身后生成一辆 20 栏货车；
- * - 跟随玩家军团质心，可被敌军索敌/攻击（stats + combat + vehicle + cargo）；
- * - 击毁时普通损失每堆 30%~60%，燃烧状态下损失 90%~100%，每堆至少留 1；
- * - 损失后的剩余货物原箱生成可拾取死亡掉落，不静默删除。
- *
- * 本类只拥有玩家运输车的实体生命周期；通用押运订单仍归 ConvoySystem。
+ * 玩家随军运输车（2026-12-10 用户裁定重做）：
+ * - 运输车不进背包：制造/获得即成为场景实体（可制造、可损毁的运输道具）；
+ * - 牵引：马 1~2 匹（1 匹 100%、2 匹 200%），或人力 5~10 人（最少 5 人才拉得动，
+ *   5 人 50%、10 人 100%）；拉车的人/马必须是实际在场实体（按距离实时计数）；
+ * - 控制方式：每辆车独立 follow（跟随军团）/ hold（原地）/ move（自主移动到指定点）；
+ * - 货物交互：靠近营地仓库自动交货（resource.* 入仓）；玩家走近车辆自动弹出货舱
+ *   面板（与 S01 箱子同款 CargoTransferView，双向装卸）；
+ * - 燃烧 debuff：受火伤点燃，持续掉血（BurningStatus）；烧毁时货损 90%~100%，
+ *   击毁 30%~60%，每堆至少留 1，剩余货物生成可拾取掉落。
  ************************************************************/
 
 import { StatsComponent } from '../../../src/ecs/components/StatsComponent.js';
 import { CombatComponent } from '../../../src/ecs/components/CombatComponent.js';
 import { CommandStateComponent } from '../../../src/ecs/components/CommandStateComponent.js';
-import {
-  resolveConvoyCargoLoss,
-  CART_CARGO_SLOTS
-} from '../../../src/systems/ConvoyCargoLoss.js';
+import { resolveConvoyCargoLoss, CART_CARGO_SLOTS } from '../../../src/systems/ConvoyCargoLoss.js';
+import { resolveCartHaul, CART_MAX_MEN, CART_MAX_HORSES } from '../../../src/systems/ArmyProject.js';
+import { ignite, isBurning } from '../../../src/systems/BurningStatus.js';
 
 const CART_DEFINITION_ID = 'vehicle.player.supplyCart';
 const CART_ENTITY_PREFIX = 'vehicle.player.supplyCart';
-const FOLLOW_DISTANCE = 72;
-const FOLLOW_SPEED = 132;
+/** 跟随军团时的保持距离与基准速度（multiplier=1.0 时的速度）。 */
+const FOLLOW_DISTANCE = 64;
+const CART_BASE_SPEED = 96;
+/** 到仓自动交货半径（与押运到达判定同口径）。 */
+const AUTO_DELIVER_RADIUS = 48;
+/** 拉车人力/马匹计数半径。 */
+const HAUL_MEN_RADIUS = 110;
+const HAUL_HORSE_RADIUS = 140;
+/** 玩家靠近自动弹货舱的半径与冷却。 */
+const OPEN_CARGO_RADIUS = 96;
+const OPEN_CARGO_COOLDOWN_MS = 3000;
+/** 草料消耗：每移动 360px 扣 1 草料（缺草停车）。 */
+const FORAGE_DISTANCE_PER_UNIT = 360;
+const FORAGE_ITEM_ID = 'resource.forage';
 
 export class PlayerConvoyFlow {
   constructor(scene) {
     this.scene = scene;
-    /** @type {Map<string, {entity:Object, cargo:Object, burned:boolean, destroyed:boolean, lastPosition:{x,y}|null, travelAccum:number}>} */
+    /** @type {Map<string, {entity:Object, cargo:Object, mode:string, moveTarget:{x,y}|null,
+     *   burned:boolean, destroyed:boolean, lastPosition:{x,y}|null, travelAccum:number}>} */
     this.carts = new Map();
     this._sequence = 0;
     this._unsubscribeDamage = null;
     this._sceneId = scene.currentSceneId || scene.sceneId || null;
+    this._openCooldownUntil = 0;
+    this._deliverAccum = 0;
     this._hookDamageListener();
   }
 
@@ -45,10 +61,11 @@ export class PlayerConvoyFlow {
     this._unsubscribeDamage = combat.addDamageListener(event => this._onDamage(event));
   }
 
-  /** 使用运输车道具：幂等由调用方物品事务保证；同一时刻最多一辆随军运输车。 */
-  summon({ position = null, operationId = null } = {}) {
-    const existing = [...this.carts.values()].find(entry => !entry.destroyed);
-    if (existing) return { ok: false, code: 'convoyAlreadyActive', vehicleEntityId: existing.entity.id };
+  /**
+   * 生成运输车实体（制造/获得入口；同一时刻允许多辆，每辆独立控制）。
+   * @param {{position?:{x,y}, mode?:'follow'|'hold'}} [options]
+   */
+  spawnCart({ position = null, mode = 'follow' } = {}) {
     const scene = this.scene;
     const factory = scene.entityFactory;
     if (typeof factory?.createVehicle !== 'function') return { ok: false, code: 'vehicleSpawnUnavailable' };
@@ -57,16 +74,17 @@ export class PlayerConvoyFlow {
     this._sequence += 1;
     const id = `${CART_ENTITY_PREFIX}.${this._sequence}`;
     const definition = scene.gameLoader?.getRegistry?.('vehicles')?.get?.(CART_DEFINITION_ID) || {};
+    const maxHp = definition.maxHp || 420;
     const entity = factory.createVehicle({
       ...definition,
       id,
       vehicleType: 'cart',
-      name: '随军运输车',
+      name: '运输车',
       imageId: definition.imageId || 's14.vehicle.lastRetreatCart',
       width: definition.width || 132,
       height: definition.height || 132,
-      maxHp: definition.maxHp || 420,
-      speed: FOLLOW_SPEED,
+      maxHp,
+      speed: CART_BASE_SPEED,
       seats: [],
       team: 'yellow_turban',
       position: { x: Number(anchor.x) + 36, y: Number(anchor.y) + 48 },
@@ -77,18 +95,12 @@ export class PlayerConvoyFlow {
     entity.factionId = 'yellow_turban';
     entity.type = 'vehicle';
     entity.playerConvoy = true;
-    // 战役 canonical 阵营判定只接受 battleParticipant/battleIntervenor；运输车是玩家方介入目标。
     entity.tags = ['battleIntervenor', 'playerConvoy'];
     entity.vehicleDefinitionId = CART_DEFINITION_ID;
     entity.sceneId = scene.currentSceneId || scene.sceneId || null;
     // createVehicle 不挂 stats/combat；补齐后才能进 CombatSystem 伤害与敌军索敌链。
     entity.addComponent(new StatsComponent({
-      maxHp: definition.maxHp || 420,
-      hp: definition.maxHp || 420,
-      maxMp: 1,
-      attack: 0,
-      defense: 4,
-      speed: FOLLOW_SPEED
+      maxHp, hp: maxHp, maxMp: 1, attack: 0, defense: 4, speed: CART_BASE_SPEED
     }));
     entity.addComponent(new CombatComponent({ attackRange: 0, attackCooldown: 999999 }));
     // 不参与军团姿态机，但保留组件供统一敌我/状态查询；不写 squadMember，避免计入兵力。
@@ -97,27 +109,64 @@ export class PlayerConvoyFlow {
     if (!cargo) return { ok: false, code: 'cargoUnavailable' };
     scene.entityStore?.add?.(entity);
     scene.context?.systems?.vehicle?.registerVehicle?.(entity);
-    const entry = {
+    const transform = entity.getComponent('transform');
+    this.carts.set(id, {
       entity,
       cargo,
+      mode: mode === 'hold' ? 'hold' : 'follow',
+      moveTarget: null,
       burned: false,
       destroyed: false,
-      lastPosition: { x: entity.getComponent('transform').position.x, y: entity.getComponent('transform').position.y },
-      travelAccum: 0,
-      operationId: operationId || null
-    };
-    this.carts.set(id, entry);
-    return { ok: true, vehicleEntityId: id, cargoId: `${id}:cargo`, slots: CART_CARGO_SLOTS };
+      lastPosition: { x: transform.position.x, y: transform.position.y },
+      travelAccum: 0
+    });
+    return { ok: true, vehicleEntityId: id, cargoId: `${id}:cargo`, slots: CART_CARGO_SLOTS, mode: this.carts.get(id).mode };
   }
 
-  /** 烧毁标记：火伤/剧情火攻可显式调用；下次被击毁按 90%~100% 损失。 */
-  ignite(vehicleEntityId, burning = true) {
+  /** 控制方式：follow（跟随军团）/ hold（原地）；move 由 orderCartMove 进入，到达后回 hold。 */
+  setMode(vehicleEntityId, mode) {
     const entry = this.carts.get(String(vehicleEntityId || ''));
     if (!entry || entry.destroyed) return { ok: false, code: 'unknownConvoy' };
-    entry.burned = burning !== false;
-    const vehicle = entry.entity.getComponent('vehicle');
-    if (vehicle) vehicle.burning = entry.burned;
-    return { ok: true, burning: entry.burned };
+    if (!['follow', 'hold'].includes(mode)) return { ok: false, code: 'invalidMode' };
+    entry.mode = mode;
+    entry.moveTarget = null;
+    return { ok: true, mode: entry.mode };
+  }
+
+  /** 自主移动：下令走目标点（拉车工就位才实际移动），到达后转 hold。 */
+  orderCartMove(vehicleEntityId, target) {
+    const entry = this.carts.get(String(vehicleEntityId || ''));
+    const point = target && Number.isFinite(Number(target.x)) && Number.isFinite(Number(target.y))
+      ? { x: Number(target.x), y: Number(target.y) }
+      : null;
+    if (!entry || entry.destroyed || !point) return { ok: false, code: 'invalidMoveOrder' };
+    entry.mode = 'move';
+    entry.moveTarget = point;
+    entry.entity.getComponent('movement')?.setPath?.([point]);
+    return { ok: true, mode: 'move', target: point };
+  }
+
+  /** 点选最近的运输车（点击交互预留）。 */
+  pickAt(worldPos, radius = 64) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const entry of this.carts.values()) {
+      if (entry.destroyed) continue;
+      const position = entry.entity.getComponent?.('transform')?.position;
+      if (!position) continue;
+      const distance = Math.hypot(position.x - Number(worldPos?.x), position.y - Number(worldPos?.y));
+      if (distance <= radius && distance < bestDist) { best = entry; bestDist = distance; }
+    }
+    return best;
+  }
+
+  /** 燃烧（火伤 debuff / 剧情火攻）。 */
+  igniteCart(vehicleEntityId, options = {}) {
+    const entry = this.carts.get(String(vehicleEntityId || ''));
+    if (!entry || entry.destroyed) return { ok: false, code: 'unknownConvoy' };
+    const result = ignite(entry.entity, options);
+    if (result.ok) entry.burned = true;
+    return result;
   }
 
   _onDamage(event) {
@@ -125,12 +174,200 @@ export class PlayerConvoyFlow {
     const entry = target && this.carts.get(target.id);
     if (!entry || entry.destroyed) return;
     const damageType = String(event.damageType || event.attackKind || '').toLowerCase();
-    if (/fire|burn|flame|火/.test(damageType)) entry.burned = true;
+    if (/fire|burn|flame|火/.test(damageType)) {
+      const burning = ignite(target, {});
+      if (burning.ok) entry.burned = true;
+    }
     if (event.isDead !== true && Number(event.hpAfter) > 0) return;
     this.destroyCart(entry);
   }
 
-  /** 击毁：执行货损、把剩余货物生成死亡掉落、实体退场。幂等。 */
+  /** 燃烧扣血归零的回调（tickBurnings onEntityDestroyed）。 */
+  handleBurnedDown(entity) {
+    const entry = entity && this.carts.get(entity.id);
+    if (!entry || entry.destroyed) return;
+    this.destroyCart(entry);
+  }
+
+  /** 拉车工计数：马（1~2 匹闲置马匹实体）优先，人力按 110px 内军团成员数。 */
+  _haulCapacity(entry) {
+    const scene = this.scene;
+    const position = entry.entity.getComponent?.('transform')?.position;
+    if (!position) return { canHaul: false, multiplier: 0, men: 0, horses: 0 };
+    let horses = 0;
+    const armyId = scene.s02ArmyRescueCoordinator?._playerArmyId?.() || scene.playerArmyId || '';
+    let men = 0;
+    for (const entity of scene.entityStore?.all || []) {
+      if (!entity || entity.isDead === true || entity.isDying === true) continue;
+      if (entity.id === entry.entity.id) continue;
+      const transform = entity.getComponent?.('transform');
+      if (!transform) continue;
+      const distance = Math.hypot(transform.position.x - position.x, transform.position.y - position.y);
+      const vehicle = entity.getComponent?.('vehicle');
+      if (vehicle && vehicle.vehicleType === 'horse' && !entity.getComponent?.('rider')) {
+        if (distance <= HAUL_HORSE_RADIUS) horses += 1;
+        continue;
+      }
+      if (men < CART_MAX_MEN && armyId
+        && entity.getComponent?.('squadMember')?.armyId === armyId
+        && distance <= HAUL_MEN_RADIUS) {
+        men += 1;
+      }
+    }
+    const haul = resolveCartHaul({ men, horses: Math.min(horses, CART_MAX_HORSES) });
+    return { ...haul, men, horses: Math.min(horses, CART_MAX_HORSES) };
+  }
+
+  /** 最近可交货营地仓：同场景优先，48px 内视为抵达。 */
+  _findNearbyCamp(entry) {
+    const scene = this.scene;
+    const ledger = scene.foodLedgerSystem;
+    if (!ledger?.camps) return null;
+    const position = entry.entity.getComponent?.('transform')?.position;
+    if (!position) return null;
+    const sceneId = scene.currentSceneId || scene.sceneId || null;
+    let best = null;
+    for (const camp of ledger.camps.values()) {
+      if (!camp?.position || !camp.campId) continue;
+      if (camp.sceneId && sceneId && camp.sceneId !== sceneId) continue;
+      const distance = Math.hypot(camp.position.x - position.x, camp.position.y - position.y);
+      if (distance <= AUTO_DELIVER_RADIUS && (!best || distance < best.distance)) {
+        best = { camp, distance };
+      }
+    }
+    return best;
+  }
+
+  /** 自动交货：resource.* 入营地仓（幂等 operationId），其余物品保留在货舱。 */
+  _autoDeliver(entry, camp) {
+    const scene = this.scene;
+    const ledger = scene.foodLedgerSystem;
+    if (!ledger?.addCampStock) return;
+    const stacks = entry.cargo.exportItems?.() || [];
+    const entries = {};
+    for (const stack of stacks) {
+      const matched = /^resource\.([a-z_]+)$/i.exec(String(stack?.item?.definitionId || stack?.item?.id || ''));
+      const quantity = Math.max(0, Math.floor(Number(stack?.quantity) || 0));
+      if (!matched || quantity <= 0) continue;
+      const key = matched[1].toLowerCase();
+      entries[key] = (entries[key] || 0) + quantity;
+    }
+    if (Object.keys(entries).length === 0) return;
+    const operationId = `convoy-deliver:${entry.entity.id}:${Date.now().toString(36)}`;
+    const result = ledger.addCampStock({ campId: camp.campId, entries, operationId });
+    if (result?.ok !== true) return;
+    for (const stack of stacks) {
+      const itemId = stack?.item?.definitionId || stack?.item?.id;
+      if (!/^resource\./i.test(String(itemId || ''))) continue;
+      const remaining = entry.cargo.getItemCount?.(itemId) || 0;
+      if (remaining > 0) entry.cargo.removeItem?.(itemId, remaining);
+    }
+    scene.syncCampContainers?.();
+    scene.syncWarLogisticsState?.();
+    scene.floatingTextManager?.addText?.(
+      Number(entry.entity.getComponent('transform')?.position?.x) || 0,
+      (Number(entry.entity.getComponent('transform')?.position?.y) || 0) - 36,
+      '运输车交货入仓', '#59d96b'
+    );
+  }
+
+  /** 每帧：跟随/移动推进、拉车工牵引、到仓自动交货、靠近自动弹货舱、草料消耗。 */
+  update(deltaTime = 0) {
+    if (!this._unsubscribeDamage) this._hookDamageListener();
+    const scene = this.scene;
+    const currentSceneId = scene.currentSceneId || scene.sceneId || null;
+    if (currentSceneId && this._sceneId && currentSceneId !== this._sceneId && this.carts.size > 0) {
+      this._migrateToScene(currentSceneId);
+    }
+    if (currentSceneId) this._sceneId = currentSceneId;
+    if (this.carts.size === 0) return;
+    const dt = Math.min(0.1, Math.max(0, Number(deltaTime) || 0));
+    const armyId = scene.s02ArmyRescueCoordinator?._playerArmyId?.() || scene.playerArmyId || '';
+    const centroid = armyId ? scene.s02ArmyRescueCoordinator?._armyCentroid?.(armyId) : null;
+    const playerPosition = scene.playerEntity?.getComponent?.('transform')?.position || null;
+    const anchor = centroid || playerPosition;
+    const inCombat = scene.combatSystem?.isInCombat?.() === true;
+    this._deliverAccum += dt;
+    const slowTick = this._deliverAccum >= 0.5;
+    if (slowTick) this._deliverAccum = 0;
+
+    for (const entry of [...this.carts.values()]) {
+      if (entry.destroyed) continue;
+      const transform = entry.entity.getComponent('transform');
+      const movement = entry.entity.getComponent('movement');
+      if (!transform || !movement) continue;
+      const haul = this._haulCapacity(entry);
+      movement.speed = CART_BASE_SPEED * haul.multiplier;
+
+      if (entry.mode === 'follow' && anchor) {
+        const dx = anchor.x - transform.position.x;
+        const dy = anchor.y - transform.position.y;
+        const distance = Math.hypot(dx, dy);
+        if (haul.canHaul && distance > FOLLOW_DISTANCE) {
+          const speed = Math.min(CART_BASE_SPEED * haul.multiplier, 70 + distance * 0.08);
+          movement.velocity = { x: (dx / distance) * speed, y: (dy / distance) * speed };
+          entry.entity.getComponent('sprite')?.playAnimation?.('walk');
+        } else {
+          movement.velocity = { x: 0, y: 0 };
+          entry.entity.getComponent('sprite')?.playAnimation?.('idle');
+        }
+      } else if (entry.mode === 'move') {
+        const target = entry.moveTarget;
+        const distance = target
+          ? Math.hypot(target.x - transform.position.x, target.y - transform.position.y)
+          : Infinity;
+        if (!haul.canHaul) movement.velocity = { x: 0, y: 0 };
+        else if (distance <= 26) {
+          movement.velocity = { x: 0, y: 0 };
+          movement.setPath?.([]);
+          entry.mode = 'hold';
+          entry.moveTarget = null;
+        }
+        // 未到点：velocity 由 MovementSystem path 推进，不在此覆写。
+      } else {
+        movement.velocity = { x: 0, y: 0 };
+      }
+
+      // 草料：按实际位移消耗；缺草停车。
+      const moved = Math.hypot(
+        transform.position.x - (entry.lastPosition?.x ?? transform.position.x),
+        transform.position.y - (entry.lastPosition?.y ?? transform.position.y)
+      );
+      entry.travelAccum += moved;
+      entry.lastPosition = { x: transform.position.x, y: transform.position.y };
+      if (entry.travelAccum >= FORAGE_DISTANCE_PER_UNIT) {
+        const required = Math.floor(entry.travelAccum / FORAGE_DISTANCE_PER_UNIT);
+        const forage = entry.cargo.getItemCount?.(FORAGE_ITEM_ID) || 0;
+        if (forage >= required) {
+          entry.cargo.removeItem?.(FORAGE_ITEM_ID, required);
+          entry.travelAccum -= required * FORAGE_DISTANCE_PER_UNIT;
+        } else if (forage > 0) {
+          entry.cargo.removeItem?.(FORAGE_ITEM_ID, forage);
+          entry.travelAccum = Math.max(0, entry.travelAccum - forage * FORAGE_DISTANCE_PER_UNIT);
+        } else {
+          movement.velocity = { x: 0, y: 0 };
+        }
+      }
+
+      if (slowTick) {
+        const camp = this._findNearbyCamp(entry);
+        if (camp) this._autoDeliver(entry, camp.camp);
+      }
+    }
+
+    // 玩家靠近运输车：战斗外自动弹货舱（S01 箱子同款交互），关闭后 3 秒冷却。
+    if (slowTick && !inCombat && playerPosition
+      && (scene.simulationClock?.now?.() || performance.now()) >= this._openCooldownUntil
+      && scene.cargoTransferView && scene.cargoTransferView.visible !== true) {
+      const near = this.pickAt(playerPosition, OPEN_CARGO_RADIUS);
+      if (near) {
+        this._openCooldownUntil = (scene.simulationClock?.now?.() || performance.now()) + OPEN_CARGO_COOLDOWN_MS;
+        this.openCargo();
+      }
+    }
+  }
+
+  /** 击毁：执行货损、把剩余货物生成死亡掉落、实体退场。幂等；掉落失败则恢复存活重试。 */
   destroyCart(entry) {
     if (!entry || entry.destroyed) return { ok: false, code: 'alreadyDestroyed' };
     entry.destroyed = true;
@@ -143,7 +380,8 @@ export class PlayerConvoyFlow {
       itemId: stack.item.definitionId || stack.item.id,
       quantity: Math.max(0, Math.floor(Number(stack.quantity) || 0))
     }));
-    const loss = resolveConvoyCargoLoss(entries, { burned: entry.burned });
+    const burned = isBurning(entity) || entry.burned === true;
+    const loss = resolveConvoyCargoLoss(entries, { burned });
     const remaining = loss.entries.map((row, index) => {
       // 按货堆原始顺序对应，不能按 itemId 查找：同定义的实例物品各有 instanceId。
       const original = stacks[index];
@@ -169,11 +407,11 @@ export class PlayerConvoyFlow {
     const position = entity.getComponent('transform')?.position || { x: 0, y: 0 };
     this.scene.floatingTextManager?.addText?.(
       position.x, position.y - 42,
-      entry.burned ? '运输车被烧毁，物资大半损失' : '运输车被击毁，货物散落',
+      burned ? '运输车被烧毁，物资大半损失' : '运输车被击毁，货物散落',
       '#ff9b6a'
     );
     this.scene._showScreenTip?.(
-      `运输车${entry.burned ? '被烧毁' : '被击毁'}：损失 ${loss.totalLost} 件物资，剩余货物已掉落在地。`,
+      `运输车${burned ? '被烧毁' : '被击毁'}：损失 ${loss.totalLost} 件物资，剩余货物已掉落在地。`,
       { title: '运输车' }
     );
     this.scene.context?.systems?.vehicle?.unregisterVehicle?.(entity);
@@ -216,67 +454,11 @@ export class PlayerConvoyFlow {
     return entity;
   }
 
-  /** 每帧跟随军团；与军团质心过远时赶上来，到达跟随距离内停止。 */
-  update(deltaTime = 0) {
-    if (!this._unsubscribeDamage) this._hookDamageListener();
-    const currentSceneId = this.scene.currentSceneId || this.scene.sceneId || null;
-    if (currentSceneId && this._sceneId && currentSceneId !== this._sceneId && this.carts.size > 0) {
-      this._migrateToScene(currentSceneId);
-    }
-    if (currentSceneId) this._sceneId = currentSceneId;
-    if (this._pendingMigration?.length) this._retryMigration();
-    if (this.carts.size === 0) return;
-    const scene = this.scene;
-    const armyId = scene.s02ArmyRescueCoordinator?._playerArmyId?.() || scene.playerArmyId || '';
-    const centroid = armyId ? scene.s02ArmyRescueCoordinator?._armyCentroid?.(armyId) : null;
-    const playerPosition = scene.playerEntity?.getComponent?.('transform')?.position || null;
-    const anchor = centroid || playerPosition;
-    if (!anchor) return;
-    const dt = Math.min(0.1, Math.max(0, Number(deltaTime) || 0));
-    for (const entry of [...this.carts.values()]) {
-      if (entry.destroyed) continue;
-      const transform = entry.entity.getComponent('transform');
-      const movement = entry.entity.getComponent('movement');
-      if (!transform || !movement) continue;
-      const dx = anchor.x - transform.position.x;
-      const dy = anchor.y - transform.position.y;
-      const distance = Math.hypot(dx, dy);
-      if (distance > FOLLOW_DISTANCE) {
-        const speed = Math.min(FOLLOW_SPEED, 70 + distance * 0.08);
-        movement.velocity = { x: (dx / distance) * speed, y: (dy / distance) * speed };
-        entry.entity.getComponent('sprite')?.playAnimation?.('walk');
-      } else {
-        movement.velocity = { x: 0, y: 0 };
-        entry.entity.getComponent('sprite')?.playAnimation?.('idle');
-      }
-      const moved = Math.hypot(
-        transform.position.x - (entry.lastPosition?.x ?? transform.position.x),
-        transform.position.y - (entry.lastPosition?.y ?? transform.position.y)
-      );
-      entry.travelAccum += moved;
-      entry.lastPosition = { x: transform.position.x, y: transform.position.y };
-      // 马匹草料：每 360px 消耗 1 草料；不足则停车（§12.2 有马才有骑兵的同项消耗口径）。
-      if (entry.travelAccum >= 360) {
-        const required = Math.floor(entry.travelAccum / 360);
-        const forage = entry.cargo.getItemCount?.('resource.forage') || 0;
-        if (forage >= required) {
-          entry.cargo.removeItem?.('resource.forage', required);
-          entry.travelAccum -= required * 360;
-        } else if (forage > 0) {
-          entry.cargo.removeItem?.('resource.forage', forage);
-          entry.travelAccum = Math.max(0, entry.travelAccum - forage * 360);
-        } else {
-          movement.velocity = { x: 0, y: 0 };
-        }
-      }
-    }
-  }
-
-  /** 打开运输车货舱（与营地仓库共用 CargoTransferView，背包 ⇄ 车辆）。 */
+  /** 打开运输车货舱（与营地仓库共用 CargoTransferView，背包 ⇄ 车厢）。 */
   openCargo() {
     const entry = [...this.carts.values()].find(cart => !cart.destroyed) || null;
     if (!entry || !this.scene.cargoTransferView) {
-      this.scene._showScreenTip?.('当前没有随行运输车。', { title: '运输车' });
+      this.scene._showScreenTip?.('当前没有运输车。', { title: '运输车' });
       return { ok: false, code: 'convoyUnavailable' };
     }
     const scene = this.scene;
@@ -289,8 +471,9 @@ export class PlayerConvoyFlow {
       quantity: Math.max(0, Math.floor(Number(stack?.quantity) || 0))
     })).filter(row => row.itemId && row.quantity > 0);
     const vehicleId = entry.entity.id;
+    const modeLabels = { follow: '跟随军团', hold: '原地待命', move: '自主移动' };
     const buildSnapshot = (direction = 'toCargo', statusMessage = '', statusType = 'info') => ({
-      title: '随军运输车',
+      title: `运输车（${modeLabels[entry.mode] || entry.mode}）`,
       storageLabel: '运输车',
       direction,
       inventory: {
@@ -363,7 +546,7 @@ export class PlayerConvoyFlow {
   }
 
   _restoreSnapshot(snapshot, sceneId = null) {
-    const summoned = this.summon({});
+    const summoned = this.spawnCart({ position: null, mode: snapshot.mode === 'hold' ? 'hold' : 'follow' });
     if (summoned.ok !== true) return false;
     const entry = this.carts.get(summoned.vehicleEntityId);
     if (!entry) return false;
@@ -397,6 +580,7 @@ export class PlayerConvoyFlow {
   serialize() {
     return [...this.carts.values()].filter(entry => !entry.destroyed).map(entry => ({
       vehicleEntityId: entry.entity.id,
+      mode: entry.mode,
       hp: Math.max(0, Math.floor(Number(entry.entity.getComponent('stats')?.hp) || 0)),
       burned: entry.burned === true,
       travelAccum: Math.max(0, Number(entry.travelAccum) || 0),
@@ -419,7 +603,7 @@ export class PlayerConvoyFlow {
     return { ok: true, restored };
   }
 
-  /** 物品事务回滚：静默移除刚生成的车，不执行击毁货损/掉落。 */
+  /** 制造/事务回滚：静默移除刚生成的车，不执行击毁货损/掉落。 */
   removeVehicle(vehicleEntityId) {
     const entry = this.carts.get(String(vehicleEntityId || ''));
     if (!entry) return { ok: true, removed: false };

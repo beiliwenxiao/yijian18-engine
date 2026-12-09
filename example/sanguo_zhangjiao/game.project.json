@@ -3168,15 +3168,15 @@
       {
         "campId": "camp.s02.field",
         "entryPosition": {
-          "x": 678,
-          "y": 668
+          "x": 10918,
+          "y": 4988
         },
         "level": 2,
         "ownerArmyId": "army.s02.column",
         "ownerFactionId": "player",
         "position": {
-          "x": 891,
-          "y": 525
+          "x": 11131,
+          "y": 4845
         },
         "sceneId": "S02",
         "stock": {
@@ -3201,14 +3201,14 @@
       {
         "campId": "granary.guangzong",
         "entryPosition": {
-          "x": 125,
-          "y": 625
+          "x": 15485,
+          "y": 4945
         },
         "level": 7,
         "ownerFactionId": "han_government",
         "position": {
-          "x": 600,
-          "y": 380
+          "x": 15960,
+          "y": 4700
         },
         "sceneId": "S09",
         "stock": {
