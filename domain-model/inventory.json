@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-09T13:46:46.361Z",
+  "generatedAt": "2026-12-09T20:20:11.681Z",
   "stats": {
-    "modules": 779,
-    "lines": 296381
+    "modules": 780,
+    "lines": 296738
   },
   "contexts": [
     {
@@ -11,26 +11,26 @@
       "name": "引擎内核与注册表",
       "layer": "engine",
       "summary": "引擎启动、工程文档加载、通用工具与内容定义注册表",
-      "lines": 8031,
+      "lines": 6110,
       "modules": [
-        {
-          "path": "example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js",
-          "lines": 745,
-          "summary": "《三国张角传》的 GameProject 装配协调器",
-          "classes": ["SanguoGameLoaderCoordinator<SceneFlowCoordinator>"],
-          "methods": [],
-          "events": {
-            "emitted": ["construction", "mannedStructure", "production", "vehicle", "vehicleLogistics"],
-            "listened": []
-          },
-          "commands": {}
-        },
         {
           "path": "example/sanguo_zhangjiao/vite.config.js",
           "lines": 73,
           "summary": "project/ = game.project.json 的 shards 分片目录，与主文件一同随构建拷贝",
           "classes": [],
           "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "src/core/CanonicalSnapshot.js",
+          "lines": 149,
+          "summary": "Canonical project 中具有稳定 ID、可由仓库查询的定义集合",
+          "classes": ["RuntimeConfigSnapshot", "CanonicalSnapshot"],
+          "methods": ["fromProject", "getDefinitions"],
           "events": {
             "emitted": [],
             "listened": []
@@ -218,18 +218,6 @@
           "commands": {}
         },
         {
-          "path": "src/data/MockDataService.js",
-          "lines": 717,
-          "summary": "模拟数据服务",
-          "classes": ["MockDataService"],
-          "methods": [],
-          "events": {
-            "emitted": [],
-            "listened": []
-          },
-          "commands": {}
-        },
-        {
           "path": "src/data/schema/CanonicalSchemas.js",
           "lines": 1148,
           "summary": "跨内容、存档和集成边界共享的规范业务模型",
@@ -264,57 +252,39 @@
             "listened": []
           },
           "commands": {}
-        },
-        {
-          "path": "src/systems/PerformanceOptimizer.js",
-          "lines": 608,
-          "summary": "PerformanceOptimizer - 序章性能优化管理器",
-          "classes": ["SpatialGrid", "EntityBatcher", "PerformanceOptimizer"],
-          "methods": ["getKey", "getEntityKeys", "insert", "remove", "query", "queryPoint", "clear", "rebuild", "getStats", "batch", "getBatch", "getAllBatches", "initializePool", "acquireFromPool", "releaseToPool", "updateSpatialGrid"],
-          "events": {
-            "emitted": [],
-            "listened": []
-          },
-          "commands": {}
         }
       ],
       "deps": {
-        "save": 3,
-        "items": 4,
         "editor.infra": 10,
-        "narrative": 12,
+        "items": 3,
+        "narrative": 10,
         "asset": 2,
         "input.platform": 1,
-        "scene.runtime": 3,
+        "scene.runtime": 2,
         "network.social": 2,
         "character": 1,
         "render": 2,
-        "ai": 1,
         "progression": 2,
         "combat": 1,
         "command.transaction": 4,
-        "equipment": 1,
+        "save": 1,
         "production": 1,
-        "world.map": 1,
-        "game.story": 1,
-        "logistics": 1,
-        "war.army": 1
+        "world.map": 1
       },
       "usedBy": {
         "asset": 2,
         "presentation": 3,
         "input.platform": 4,
-        "editor.infra": 9,
+        "narrative": 14,
+        "editor.infra": 10,
+        "scene.runtime": 17,
+        "world.scene": 11,
         "combat": 8,
-        "scene.runtime": 13,
         "ui.framework": 4,
-        "save": 1,
-        "world.scene": 10,
-        "narrative": 9,
         "equipment": 4,
         "effects": 5,
         "ecs": 1,
-        "command.transaction": 2,
+        "command.transaction": 5,
         "network.social": 7,
         "render": 5,
         "character": 7,
@@ -327,7 +297,7 @@
         "game.story": 8
       },
       "events": {
-        "emitted": ["construction", "mannedStructure", "production", "vehicle", "vehicleLogistics"],
+        "emitted": [],
         "listened": []
       },
       "commands": {}
@@ -337,7 +307,7 @@
       "name": "场景运行时",
       "layer": "engine",
       "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
-      "lines": 10815,
+      "lines": 12247,
       "modules": [
         {
           "path": "src/core/LoadedChunk.js",
@@ -497,7 +467,7 @@
         },
         {
           "path": "src/core/scene/SceneGameplaySystemAssembler.js",
-          "lines": 2769,
+          "lines": 2751,
           "summary": "SceneGameplaySystemAssembler - 通用游戏场景系统装配器",
           "classes": ["SceneGameplaySystemAssembler"],
           "methods": ["initialize", "configureAbilities", "configureSharedSystems"],
@@ -525,6 +495,18 @@
           "summary": "物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass）",
           "classes": ["SceneRenderPipeline"],
           "methods": ["render", "renderWorldObjects", "renderTimeWeatherBadge", "renderCombatStateUI"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "src/core/scene/SceneResourceScope.js",
+          "lines": 125,
+          "summary": "统一管理场景定时器、监听器、清理函数和异步任务有效期",
+          "classes": ["SceneResourceScope"],
+          "methods": ["setTimeout", "clearTimeout", "listen", "guard", "trackDisposer", "add", "track", "createToken", "isCurrent", "getLifecycleSnapshot", "dispose"],
           "events": {
             "emitted": [],
             "listened": []
@@ -604,6 +586,18 @@
           "commands": {}
         },
         {
+          "path": "src/data/MockDataService.js",
+          "lines": 717,
+          "summary": "模拟数据服务",
+          "classes": ["MockDataService"],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
           "path": "src/scenes/GameScene.js",
           "lines": 787,
           "summary": "游戏主场景",
@@ -640,6 +634,18 @@
           "commands": {}
         },
         {
+          "path": "src/systems/PerformanceOptimizer.js",
+          "lines": 608,
+          "summary": "PerformanceOptimizer - 序章性能优化管理器",
+          "classes": ["SpatialGrid", "EntityBatcher", "PerformanceOptimizer"],
+          "methods": ["getKey", "getEntityKeys", "insert", "remove", "query", "queryPoint", "clear", "rebuild", "getStats", "batch", "getBatch", "getAllBatches", "initializePool", "acquireFromPool", "releaseToPool", "updateSpatialGrid"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
           "path": "src/systems/WorldStreamingManager.js",
           "lines": 89,
           "summary": "旧 systems 路径的无状态兼容适配器",
@@ -656,17 +662,17 @@
         "world.scene": 23,
         "narrative": 18,
         "character": 13,
-        "save": 8,
+        "engine.kernel": 17,
         "input.platform": 4,
+        "save": 2,
         "command.transaction": 9,
-        "equipment": 4,
+        "equipment": 5,
         "combat": 15,
         "presentation": 11,
-        "items": 9,
+        "items": 10,
         "ui.framework": 4,
         "war.army": 10,
         "world.map": 4,
-        "engine.kernel": 13,
         "ai": 3,
         "production": 4,
         "effects": 1,
@@ -678,11 +684,11 @@
         "ecs": 1
       },
       "usedBy": {
-        "engine.kernel": 3,
+        "engine.kernel": 2,
         "war.army": 3,
         "character": 1,
         "network.social": 1,
-        "game.story": 28
+        "game.story": 29
       },
       "events": {
         "emitted": ["attackPerformed", "climbPerformed", "dialogueEnd"],
@@ -694,7 +700,7 @@
       "id": "ecs",
       "name": "ECS 内核",
       "layer": "engine",
-      "summary": "实体、组件、实体工厂与系统三件套的基础抽象",
+      "summary": "实体、组件与实体工厂的基础抽象；系统（System）没有基类，不在本上下文",
       "lines": 1521,
       "modules": [
         {
@@ -814,32 +820,8 @@
       "name": "命令、事务与事件总线",
       "layer": "engine",
       "summary": "写侧主干：命令网关、权威端口、操作账本、事务提交后通知与外部集成边界",
-      "lines": 3970,
+      "lines": 3557,
       "modules": [
-        {
-          "path": "example/sanguo_zhangjiao/systems/SanguoDomainCommandFacade.js",
-          "lines": 177,
-          "summary": "《三国张角传》历史编排 Facade",
-          "classes": ["SanguoDomainCommandFacade"],
-          "methods": ["execute"],
-          "events": {
-            "emitted": [],
-            "listened": []
-          },
-          "commands": {}
-        },
-        {
-          "path": "example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js",
-          "lines": 236,
-          "summary": "将已通过场景政策的采集原子投影为结局隐藏输入，失败可完整回滚 StoryState",
-          "classes": ["SanguoSceneCommandCoordinator<SceneFlowCoordinator>"],
-          "methods": ["prepareSceneGatheringSettlement", "prepareGatheringSettlement", "shouldForwardGatheringEvent", "grantGatheringProficiency", "handleGatheringEvent", "resumeGatheringAfterReveal", "handleBasicAttackIntent", "canPerformBasicAttack", "handleIrreversibleChoice"],
-          "events": {
-            "emitted": ["gatheringCompleted"],
-            "listened": []
-          },
-          "commands": {}
-        },
         {
           "path": "src/core/command/AuthorityClocks.js",
           "lines": 52,
@@ -1118,20 +1100,19 @@
         }
       ],
       "deps": {
-        "save": 4,
-        "engine.kernel": 2,
-        "editor.infra": 1,
-        "narrative": 1
+        "save": 1,
+        "engine.kernel": 5,
+        "editor.infra": 1
       },
       "usedBy": {
         "save": 1,
         "engine.kernel": 4,
         "scene.runtime": 9,
         "narrative": 6,
-        "game.story": 5
+        "game.story": 3
       },
       "events": {
-        "emitted": ["gatheringCompleted"],
+        "emitted": [],
         "listened": []
       },
       "commands": {}
@@ -1884,32 +1865,8 @@
       "name": "表现配置、特效与音频",
       "layer": "engine",
       "summary": "表现档案（PresentationProfile）、场景特效、提示呈现与音频",
-      "lines": 8358,
+      "lines": 8104,
       "modules": [
-        {
-          "path": "example/sanguo_zhangjiao/systems/S09AudioDirector.js",
-          "lines": 87,
-          "summary": "S09 音频编排器",
-          "classes": ["S09AudioDirector"],
-          "methods": ["syncScene", "enter", "playFeedback", "leave", "dispose"],
-          "events": {
-            "emitted": [],
-            "listened": []
-          },
-          "commands": {}
-        },
-        {
-          "path": "example/sanguo_zhangjiao/systems/SanguoCombatSfxCoordinator.js",
-          "lines": 167,
-          "summary": "SanguoCombatSfxCoordinator - 战斗/技能/移动音效反馈协调器",
-          "classes": ["SanguoCombatSfxCoordinator"],
-          "methods": ["dispose"],
-          "events": {
-            "emitted": [],
-            "listened": []
-          },
-          "commands": {}
-        },
         {
           "path": "src/core/AudioManager.js",
           "lines": 647,
@@ -2239,7 +2196,7 @@
         "editor.infra": 1,
         "render": 3,
         "editor.scene": 5,
-        "game.story": 18
+        "game.story": 16
       },
       "events": {
         "emitted": [],
@@ -2869,20 +2826,8 @@
       "name": "存档与快照",
       "layer": "engine",
       "summary": "存档服务、快照管理、检查点、存储适配与资源存档范围",
-      "lines": 3505,
+      "lines": 3231,
       "modules": [
-        {
-          "path": "src/core/CanonicalSnapshot.js",
-          "lines": 149,
-          "summary": "Canonical project 中具有稳定 ID、可由仓库查询的定义集合",
-          "classes": ["RuntimeConfigSnapshot", "CanonicalSnapshot"],
-          "methods": ["fromProject", "getDefinitions"],
-          "events": {
-            "emitted": [],
-            "listened": []
-          },
-          "commands": {}
-        },
         {
           "path": "src/core/command/AuthoritySnapshotService.js",
           "lines": 160,
@@ -2901,18 +2846,6 @@
           "summary": "为场景通用玩法系统提供稳定快照字段、纯校验和分阶段恢复",
           "classes": ["SceneGameplaySnapshotRuntime"],
           "methods": ["capture", "validate", "restoreFoundations", "restoreActors"],
-          "events": {
-            "emitted": [],
-            "listened": []
-          },
-          "commands": {}
-        },
-        {
-          "path": "src/core/scene/SceneResourceScope.js",
-          "lines": 125,
-          "summary": "统一管理场景定时器、监听器、清理函数和异步任务有效期",
-          "classes": ["SceneResourceScope"],
-          "methods": ["setTimeout", "clearTimeout", "listen", "guard", "trackDisposer", "add", "track", "createToken", "isCurrent", "getLifecycleSnapshot", "dispose"],
           "events": {
             "emitted": [],
             "listened": []
@@ -3041,17 +2974,13 @@
         }
       ],
       "deps": {
-        "editor.infra": 1,
-        "command.transaction": 1,
-        "engine.kernel": 1
+        "command.transaction": 1
       },
       "usedBy": {
-        "command.transaction": 4,
-        "engine.kernel": 3,
-        "narrative": 6,
-        "scene.runtime": 8,
-        "world.scene": 1,
-        "editor.infra": 1,
+        "command.transaction": 1,
+        "engine.kernel": 1,
+        "scene.runtime": 2,
+        "narrative": 1,
         "game.story": 2
       },
       "events": {
@@ -3283,20 +3212,8 @@
       "name": "AI 与行为",
       "layer": "engine",
       "summary": "AI 系统、黑板与拾取行为",
-      "lines": 1228,
+      "lines": 1121,
       "modules": [
-        {
-          "path": "src/core/Blackboard.js",
-          "lines": 107,
-          "summary": "Blackboard - 全局变量黑板（剧情变量/开关的状态容器）",
-          "classes": ["Blackboard"],
-          "methods": ["init", "get", "set", "add", "toggle", "has", "all", "onChange", "serialize", "deserialize", "reset"],
-          "events": {
-            "emitted": [],
-            "listened": []
-          },
-          "commands": {}
-        },
         {
           "path": "src/ecs/components/ControllerComponent.js",
           "lines": 93,
@@ -3341,7 +3258,6 @@
         "combat": 1
       },
       "usedBy": {
-        "engine.kernel": 1,
         "scene.runtime": 3,
         "ecs": 2,
         "logistics": 1
@@ -3357,7 +3273,7 @@
       "name": "效果与状态",
       "layer": "engine",
       "summary": "状态效果、元素、修正叠加与区域效果的解析",
-      "lines": 3812,
+      "lines": 3904,
       "modules": [
         {
           "path": "src/ecs/components/StatusEffectComponent.js",
@@ -3377,6 +3293,18 @@
           "summary": "EffectZoneRenderer - 特效区域粒子渲染器",
           "classes": ["EffectZoneRenderer"],
           "methods": ["loadFromSceneData", "update", "clear", "getZoneCount"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "src/systems/BurningStatus.js",
+          "lines": 92,
+          "summary": "默认燃烧参数",
+          "classes": [],
+          "methods": [],
           "events": {
             "emitted": [],
             "listened": []
@@ -3552,8 +3480,9 @@
         "scene.runtime": 1,
         "war.army": 3,
         "progression": 8,
-        "combat": 2,
-        "game.story": 3
+        "combat": 3,
+        "game.story": 4,
+        "logistics": 1
       },
       "events": {
         "emitted": [],
@@ -4345,9 +4274,8 @@
         "ecs": 3,
         "character": 1,
         "input.platform": 8,
-        "save": 1,
+        "engine.kernel": 11,
         "presentation": 4,
-        "engine.kernel": 10,
         "render": 3,
         "animation": 1,
         "ui.framework": 2,
@@ -4651,7 +4579,7 @@
       "name": "物品、背包与掉落",
       "layer": "game",
       "summary": "物品定义与运行时状态、背包事务、掉落拾取与商店",
-      "lines": 10746,
+      "lines": 10690,
       "modules": [
         {
           "path": "src/core/scene/SceneContainerInventoryRegistry.js",
@@ -4811,7 +4739,7 @@
         },
         {
           "path": "src/systems/ItemLifecycleService.js",
-          "lines": 1065,
+          "lines": 1012,
           "summary": "pickup/use/drop/equip/unequip/transfer/death-drop 的唯一普通 command handler",
           "classes": ["ItemLifecycleService"],
           "methods": ["execute", "seedProjection"],
@@ -4823,7 +4751,7 @@
         },
         {
           "path": "src/systems/items/CapabilityStrategyRegistry.js",
-          "lines": 230,
+          "lines": 227,
           "summary": "",
           "classes": ["CapabilityStrategyRegistry"],
           "methods": ["register", "seal", "get", "has", "entries", "find", "validateDefinition", "project"],
@@ -4978,8 +4906,8 @@
         "input.platform": 5
       },
       "usedBy": {
-        "engine.kernel": 4,
-        "scene.runtime": 9,
+        "engine.kernel": 3,
+        "scene.runtime": 10,
         "presentation": 1,
         "editor.infra": 1,
         "logistics": 1,
@@ -5118,9 +5046,8 @@
       },
       "usedBy": {
         "animation": 1,
-        "scene.runtime": 4,
+        "scene.runtime": 5,
         "items": 2,
-        "engine.kernel": 1,
         "ecs": 1,
         "production": 1,
         "ui.framework": 2,
@@ -5603,7 +5530,7 @@
       "name": "战斗与技能",
       "layer": "game",
       "summary": "技能与能力、近战与战斗结算、会战运行时与战役流程",
-      "lines": 13868,
+      "lines": 13874,
       "modules": [
         {
           "path": "src/core/scene/BattleInfoAdapter.js",
@@ -5823,7 +5750,7 @@
         },
         {
           "path": "src/systems/CombatSystem.js",
-          "lines": 4450,
+          "lines": 4456,
           "summary": "战斗系统 - 处理目标选择、攻击、技能释放等战斗逻辑",
           "classes": ["CombatSystem"],
           "methods": ["setEffectAmountFilter", "setPlayerEntity", "update", "cleanupBlockedAttacks", "activateBlock", "getBlockCooldownRemaining", "getBlockCooldownTotal", "isBlocking", "getBlockGeometry", "handleTargetSelection", "findEnemyAtPosition", "selectTarget", "clearTarget", "getSelectedTarget", "autoSelectNearestEnemy", "render"],
@@ -6020,7 +5947,7 @@
         "engine.kernel": 8,
         "input.platform": 7,
         "ecs": 1,
-        "effects": 2,
+        "effects": 3,
         "character": 2,
         "ui.framework": 9
       },
@@ -6048,7 +5975,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 8727,
+      "lines": 8665,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -6124,10 +6051,10 @@
         },
         {
           "path": "src/systems/ArmyCommandSystem.js",
-          "lines": 1956,
+          "lines": 1869,
           "summary": "ArmyCommandSystem - 军团指挥系统",
           "classes": ["ArmyCommandSystem"],
-          "methods": ["square", "wedge", "crane", "echelon", "line", "fishscale", "three_lanes", "circle", "setCombatSystem", "releaseAmbush", "startPursuit", "cancelPursuit", "updatePursuit", "setPlayerArmyId", "getPlayerArmyId", "setFormation"],
+          "methods": ["square", "wedge", "crane", "echelon", "line", "fishscale", "three_lanes", "circle", "setCombatSystem", "releaseAmbush", "setPlayerArmyId", "getPlayerArmyId", "setFormation", "getFormation", "getCombatProfile", "setCompanionStanceProvider"],
           "events": {
             "emitted": [],
             "listened": []
@@ -6136,7 +6063,7 @@
         },
         {
           "path": "src/systems/ArmyOrderSystem.js",
-          "lines": 954,
+          "lines": 970,
           "summary": "ArmyOrderSystem - 武装单位战略指令系统（模块 3 · 3B）",
           "classes": ["ArmyOrderSystem"],
           "methods": ["getOrderDefinitions", "registerUnit", "disbandUnit", "getUnit", "listUnits", "issueOrder", "cancelOrder", "commitDeployment", "applyTempDeployment", "lockDeployment", "releaseDeployment", "isDeployLocked", "setFormation", "issueBattleOrder", "getBattleIdentity", "tick"],
@@ -6148,7 +6075,7 @@
         },
         {
           "path": "src/systems/ArmyProject.js",
-          "lines": 445,
+          "lines": 454,
           "summary": "ArmyProject - 军团信息共享投影（纯函数模块）",
           "classes": [],
           "methods": [],
@@ -6157,7 +6084,7 @@
             "listened": []
           },
           "commands": {
-            "ARMY_STRATEGIC_COMMANDS": ["attack", "assault", "defend", "hold", "retreat", "retreat", "skirmish", "ambush", "pursue", "siege", "transport", "move", "tower", "camp"]
+            "ARMY_STRATEGIC_COMMANDS": ["attack", "assault", "defend", "hold", "retreat", "retreat", "skirmish", "ambush", "ambush", "siege", "craftConvoy", "transport", "move", "tower", "camp"]
           }
         },
         {
@@ -6261,17 +6188,16 @@
         "ui.framework": 3,
         "progression": 1,
         "world.map": 2,
-        "game.story": 5,
+        "game.story": 6,
         "town": 1,
-        "logistics": 1,
-        "engine.kernel": 1
+        "logistics": 2
       },
       "events": {
         "emitted": [],
         "listened": []
       },
       "commands": {
-        "ARMY_STRATEGIC_COMMANDS": ["attack", "assault", "defend", "hold", "retreat", "retreat", "skirmish", "ambush", "pursue", "siege", "transport", "move", "tower", "camp"]
+        "ARMY_STRATEGIC_COMMANDS": ["attack", "assault", "defend", "hold", "retreat", "retreat", "skirmish", "ambush", "ambush", "siege", "craftConvoy", "transport", "move", "tower", "camp"]
       }
     },
     {
@@ -6279,14 +6205,14 @@
       "name": "军需、运输与遭遇",
       "layer": "game",
       "summary": "军需补给、粮草账本、运输队、载具、关税遭遇与救援",
-      "lines": 7686,
+      "lines": 8005,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/PlayerConvoyFlow.js",
-          "lines": 446,
-          "summary": "战役 canonical 阵营判定只接受 battleParticipant/battleIntervenor；运输车是玩家方介入目标",
+          "lines": 729,
+          "summary": "战马（购马入口生成；闲置无骑手时计入牵引计数）",
           "classes": ["PlayerConvoyFlow"],
-          "methods": ["summon", "ignite", "destroyCart", "update", "openCargo", "serialize", "restore", "removeVehicle", "dispose"],
+          "methods": ["spawnCart", "spawnHorse", "setMode", "orderCartMove", "pickAt", "igniteCart", "handleBurnedDown", "update", "destroyCart", "openCargo", "serialize", "restore", "removeVehicle", "dispose"],
           "events": {
             "emitted": [],
             "listened": []
@@ -6415,7 +6341,7 @@
         },
         {
           "path": "src/systems/FoodLedgerSystem.js",
-          "lines": 1135,
+          "lines": 1145,
           "summary": "FoodLedgerSystem - 粮草与后勤经济（模块 9 · M9）",
           "classes": ["FoodLedgerSystem"],
           "methods": ["registerArmy", "getArmy", "bindArmySettlement", "getArmySettlement", "queryDays", "canIssueStrategicOrder", "settleDay", "catchUp", "listScattered", "takeScattered", "returnScattered", "raze", "forage", "marchCost", "registerField", "getField"],
@@ -6523,7 +6449,7 @@
         },
         {
           "path": "src/ui/CargoTransferView.js",
-          "lines": 342,
+          "lines": 368,
           "summary": "只消费库存/容器快照并发出命令；领域事务由场景和注入的库存服务拥有",
           "classes": ["CargoTransferView<UIElement>"],
           "methods": ["open", "setSnapshot", "close", "setBusy", "handleInput", "render"],
@@ -6566,15 +6492,15 @@
         "input.platform": 3,
         "character": 1,
         "combat": 1,
-        "war.army": 1
+        "war.army": 2,
+        "effects": 1
       },
       "usedBy": {
         "war.army": 1,
         "scene.runtime": 15,
         "ecs": 5,
         "ui.framework": 1,
-        "game.story": 11,
-        "engine.kernel": 1
+        "game.story": 12
       },
       "events": {
         "emitted": [],
@@ -6587,7 +6513,7 @@
       "name": "建设与城镇治理",
       "layer": "game",
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
-      "lines": 5395,
+      "lines": 5409,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcFlow.js",
@@ -6627,7 +6553,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/CampFoundationFlow.js",
-          "lines": 2369,
+          "lines": 2383,
           "summary": "CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2）",
           "classes": ["CampFoundationFlow"],
           "methods": ["registerFieldCamp", "handleCampCompleted", "startBarracksTentUpgrade", "handleCampConstructionTerminal", "getCampCenter", "isCampReady", "getPanelSnapshot", "toggleBuildPanel", "startBuildPlacement", "startFencePlacement", "setFenceDraft", "enterFenceAdjust", "confirmBuildMode", "cancelBuildMode", "isPlacementValid", "reconcileCampBuild"],
@@ -6721,7 +6647,7 @@
       "name": "任务、触发、教程与对话",
       "layer": "game",
       "summary": "任务中心制的编排中枢：任务图、触发器、教程、对话、场景事件与流程组",
-      "lines": 17561,
+      "lines": 17667,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/conditions/ProgressiveTipsConditions.js",
@@ -6857,10 +6783,22 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js",
-          "lines": 540,
+          "lines": 539,
           "summary": "Demo-owned S01–S14 scene state composition. The coordinator deliberately owns",
           "classes": ["SanguoSceneStateFlow<SceneFlowCoordinator>"],
           "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "src/core/Blackboard.js",
+          "lines": 107,
+          "summary": "Blackboard - 全局变量黑板（剧情变量/开关的状态容器）",
+          "classes": ["Blackboard"],
+          "methods": ["init", "get", "set", "add", "toggle", "has", "all", "onChange", "serialize", "deserialize", "reset"],
           "events": {
             "emitted": [],
             "listened": []
@@ -7421,17 +7359,17 @@
         }
       ],
       "deps": {
-        "save": 6,
+        "engine.kernel": 14,
         "command.transaction": 6,
         "input.platform": 12,
         "world.scene": 4,
-        "engine.kernel": 9,
         "ecs": 1,
         "render": 1,
+        "save": 1,
         "ui.framework": 5
       },
       "usedBy": {
-        "engine.kernel": 12,
+        "engine.kernel": 10,
         "scene.runtime": 18,
         "ui.framework": 7,
         "world.map": 3,
@@ -7439,10 +7377,9 @@
         "ecs": 2,
         "editor.quest": 11,
         "editor.scene": 3,
-        "game.story": 33,
+        "game.story": 37,
         "progression": 4,
         "world.scene": 1,
-        "command.transaction": 1,
         "tooling": 2
       },
       "events": {
@@ -7455,8 +7392,8 @@
       "id": "game.story",
       "name": "三国张角剧情场景流程",
       "layer": "game",
-      "summary": "示例游戏的场景基类与 S01–S14 各场景的剧情编排代码",
-      "lines": 18424,
+      "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
+      "lines": 19889,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7544,7 +7481,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 2264,
+          "lines": 2280,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward", "departNow", "faint", "beginArmyRescue"],
@@ -7651,8 +7588,20 @@
           "commands": {}
         },
         {
+          "path": "example/sanguo_zhangjiao/systems/S09AudioDirector.js",
+          "lines": 87,
+          "summary": "S09 音频编排器",
+          "classes": ["S09AudioDirector"],
+          "methods": ["syncScene", "enter", "playFeedback", "leave", "dispose"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
           "path": "example/sanguo_zhangjiao/systems/S09RefugeeFlow.js",
-          "lines": 511,
+          "lines": 535,
           "summary": "广宗攻城战规模（粮道三期）",
           "classes": ["S09RefugeeCoordinator<SceneFlowCoordinator>"],
           "methods": ["acceptEnlistment", "advanceGameDay", "bindSiegeIntervention", "failSiegeIntervention", "installCitySummaryUI", "installSupplyStatusUI", "updateSupplyStatus", "updateCitySummary", "prepareUnauthorizedHarvestSettlement", "hasUnauthorizedHarvest", "captureUnauthorizedHarvestOperations", "restoreUnauthorizedHarvestOperations"],
@@ -7676,7 +7625,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S10StoryFlow.js",
-          "lines": 184,
+          "lines": 185,
           "summary": "B3 根据地",
           "classes": ["S10StoryCoordinator<SceneFlowCoordinator>"],
           "methods": ["commitS10ZhangJiaoDeath", "acknowledgeS10TemporaryCamp", "completeS10CampRelocation"],
@@ -7735,8 +7684,56 @@
           "commands": {}
         },
         {
+          "path": "example/sanguo_zhangjiao/systems/SanguoCombatSfxCoordinator.js",
+          "lines": 167,
+          "summary": "SanguoCombatSfxCoordinator - 战斗/技能/移动音效反馈协调器",
+          "classes": ["SanguoCombatSfxCoordinator"],
+          "methods": ["dispose"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "example/sanguo_zhangjiao/systems/SanguoDomainCommandFacade.js",
+          "lines": 177,
+          "summary": "《三国张角传》历史编排 Facade",
+          "classes": ["SanguoDomainCommandFacade"],
+          "methods": ["execute"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js",
+          "lines": 752,
+          "summary": "《三国张角传》的 GameProject 装配协调器",
+          "classes": ["SanguoGameLoaderCoordinator<SceneFlowCoordinator>"],
+          "methods": [],
+          "events": {
+            "emitted": ["construction", "mannedStructure", "production", "vehicle", "vehicleLogistics"],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js",
+          "lines": 236,
+          "summary": "将已通过场景政策的采集原子投影为结局隐藏输入，失败可完整回滚 StoryState",
+          "classes": ["SanguoSceneCommandCoordinator<SceneFlowCoordinator>"],
+          "methods": ["prepareSceneGatheringSettlement", "prepareGatheringSettlement", "shouldForwardGatheringEvent", "grantGatheringProficiency", "handleGatheringEvent", "resumeGatheringAfterReveal", "handleBasicAttackIntent", "canPerformBasicAttack", "handleIrreversibleChoice"],
+          "events": {
+            "emitted": ["gatheringCompleted"],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
           "path": "example/sanguo_zhangjiao/systems/SanguoSceneLifecycleCoordinator.js",
-          "lines": 614,
+          "lines": 619,
           "summary": "《三国张角传》的场景生命周期领域编排",
           "classes": ["SanguoSceneLifecycleCoordinator<SceneFlowCoordinator>"],
           "methods": [],
@@ -7748,14 +7745,14 @@
         }
       ],
       "deps": {
-        "presentation": 18,
+        "presentation": 16,
         "items": 17,
         "engine.kernel": 8,
-        "scene.runtime": 28,
+        "scene.runtime": 29,
         "ecs": 4,
         "input.platform": 11,
         "ui.framework": 18,
-        "narrative": 33,
+        "narrative": 37,
         "render": 10,
         "character": 18,
         "world.map": 7,
@@ -7763,21 +7760,20 @@
         "world.scene": 16,
         "equipment": 3,
         "save": 2,
-        "effects": 3,
+        "effects": 4,
         "animation": 2,
         "asset": 2,
-        "logistics": 11,
-        "war.army": 5,
-        "command.transaction": 5,
+        "logistics": 12,
+        "war.army": 6,
+        "command.transaction": 3,
         "production": 1,
         "progression": 4,
-        "town": 7
+        "town": 7,
+        "editor.infra": 1
       },
-      "usedBy": {
-        "engine.kernel": 1
-      },
+      "usedBy": {},
       "events": {
-        "emitted": ["gainedPopupClosed", "itemUsed", "jumpPerformed", "panelOpen", "playerMoved"],
+        "emitted": ["construction", "gainedPopupClosed", "gatheringCompleted", "itemUsed", "jumpPerformed", "mannedStructure", "panelOpen", "playerMoved", "production", "vehicle", "vehicleLogistics"],
         "listened": []
       },
       "commands": {}
@@ -8247,10 +8243,9 @@
         }
       ],
       "deps": {
-        "engine.kernel": 9,
+        "engine.kernel": 10,
         "narrative": 3,
         "items": 1,
-        "save": 1,
         "asset": 2,
         "presentation": 1,
         "animation": 2,
@@ -8264,7 +8259,6 @@
         "input.platform": 1
       },
       "usedBy": {
-        "save": 1,
         "engine.kernel": 10,
         "world.scene": 1,
         "animation": 1,
@@ -8277,6 +8271,7 @@
         "ui.framework": 2,
         "editor.quest": 2,
         "world.map": 4,
+        "game.story": 1,
         "tooling": 3
       },
       "events": {
@@ -8977,11 +8972,11 @@
       "name": "研发工具",
       "layer": "tooling",
       "summary": "资产生成、内容审计、探针脚本，以及领域模型的提取脚本与查看页",
-      "lines": 25025,
+      "lines": 25035,
       "modules": [
         {
           "path": "domain-model/DomainModelViewer.js",
-          "lines": 302,
+          "lines": 306,
           "summary": "DomainModelViewer - 领域模型网页查看器",
           "classes": [],
           "methods": [],
@@ -9209,7 +9204,7 @@
         },
         {
           "path": "scripts/extract-domain-model.mjs",
-          "lines": 561,
+          "lines": 567,
           "summary": "Copyright (c) 2026 Liu Xiao (beiliwenxiao)",
           "classes": [],
           "methods": [],
@@ -11678,10 +11673,11 @@
       },
       {
         "section": "vehicles",
-        "count": 5,
+        "count": 6,
         "entries": [
           ["vehicle.player.supplyCart", "随军运输车"],
           ["vehicle.s11.breakoutHorse", "广宗突围战马"],
+          ["vehicle.player.warHorse", "战马"],
           ["vehicle.s12.siegeLadder", "下曲阳攻城云梯"],
           ["vehicle.s14.lastCart", "最后的伤员马车"],
           ["vehicle.s14.catapult", "缺少主梁的投石车"]
@@ -11717,7 +11713,7 @@
       },
       {
         "section": "recipes",
-        "count": 8,
+        "count": 9,
         "entries": [
           ["recipe.wood_arrow", "削制木箭"],
           ["recipe.wooden_shield", "拼装木盾"],
@@ -11726,7 +11722,8 @@
           ["recipe.iron_ingot", "熔炼铁锭"],
           ["recipe.iron_arrowhead", "打制铁箭头"],
           ["recipe.iron_arrow", "攒制铁箭"],
-          ["recipe.camp_bow", "制作木弓"]
+          ["recipe.camp_bow", "制作木弓"],
+          ["recipe.craft_convoy", "制造运输车"]
         ]
       },
       {
@@ -12123,7 +12120,7 @@
       },
       {
         "path": "project/library.json",
-        "shape": "items: array[86], equipment: array[0], enemies: array[32], npcs: array[14], shops: array[0], classes: array[0], vehicles: array[5], buildings: array[9], resourceNodes: array[7], recipes: array[8], unitTypes: array[8], formations: array[14], heroes: array[16], ranks: array[22]"
+        "shape": "items: array[86], equipment: array[0], enemies: array[32], npcs: array[14], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[9], resourceNodes: array[7], recipes: array[9], unitTypes: array[8], formations: array[14], heroes: array[16], ranks: array[22]"
       },
       {
         "path": "project/quests.json",

@@ -526,11 +526,17 @@ async function run() {
       if (!same(previous.content?.[key], content[key])) drift.push(`内容数据 ${key} 有变化`);
     }
     for (const context of inventoryContexts) {
-      const before = new Set(previous.contexts?.find(item => item.id === context.id)?.modules.map(item => item.path) ?? []);
-      const after = new Set(context.modules.map(item => item.path));
-      const added = [...after].filter(item => !before.has(item));
-      const removed = [...before].filter(item => !after.has(item));
-      if (added.length || removed.length) drift.push(`${context.id}：新增 ${cap(added, 4)}；移除 ${cap(removed, 4)}`);
+      const before = previous.contexts?.find(item => item.id === context.id);
+      if (before && same(before, context)) continue;
+      const beforeModules = new Map((before?.modules ?? []).map(item => [item.path, item]));
+      const afterModules = new Map(context.modules.map(item => [item.path, item]));
+      const added = [...afterModules.keys()].filter(file => !beforeModules.has(file));
+      const removed = [...beforeModules.keys()].filter(file => !afterModules.has(file));
+      const changed = [...afterModules].filter(([file, item]) => beforeModules.has(file) && !same(beforeModules.get(file), item))
+        .map(([file]) => file);
+      const parts = [added.length ? `新增 ${cap(added, 4)}` : '', removed.length ? `移除 ${cap(removed, 4)}` : '',
+        changed.length ? `已有模块内容变化 ${cap(changed, 4)}` : ''].filter(Boolean);
+      drift.push(`${context.id}：${parts.join('；') || '依赖或统计有变化'}`);
     }
   }
   const staleDocs = docs.filter(doc => doc.next !== doc.current).map(doc => doc.rel);

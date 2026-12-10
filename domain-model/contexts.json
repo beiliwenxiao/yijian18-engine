@@ -15,14 +15,11 @@
       "summary": "引擎启动、工程文档加载、通用工具与内容定义注册表",
       "paths": [
         "src/main.js",
-        "src/core/{GameEngine,GameLoader,PlatformBootstrap,PlatformProfile,Registry,ErrorHandler,Logger,PerformanceMonitor,ObjectPool,RNG,Timers,DebugTools,ConfigConsumptionRegistry,DefinitionRepository,projectShards}.js",
-        "src/systems/PerformanceOptimizer.js",
+        "src/core/{GameEngine,GameLoader,PlatformBootstrap,PlatformProfile,Registry,ErrorHandler,Logger,PerformanceMonitor,ObjectPool,RNG,Timers,DebugTools,ConfigConsumptionRegistry,DefinitionRepository,projectShards,CanonicalSnapshot}.js",
         "src/data/schema/{CanonicalSchemas,index}.js",
-        "src/data/MockDataService.js",
         "example/sanguo_zhangjiao/game.project.json",
         "example/sanguo_zhangjiao/project/library.json",
-        "example/sanguo_zhangjiao/vite.config.js",
-        "example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js"
+        "example/sanguo_zhangjiao/vite.config.js"
       ],
       "schemas": ["GAME_PROJECT_META_SCHEMA", "GAME_PROJECT_INTEGRATION_SCHEMA", "GAME_PROJECT_LIBRARY_SCHEMA", "GAME_PROJECT_SCHEMA"],
       "content": { "projectKeys": ["meta", "system", "integration"] }
@@ -33,9 +30,10 @@
       "layer": "engine",
       "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
       "paths": [
-        "src/core/scene/{GameSceneContext,GameSceneRuntime,SceneFramePipeline,SceneRenderPipeline,SceneSystemContainer,SceneGameplaySystemAssembler,SceneLifecycleCoordinator,SceneStreamingRuntime,SceneTransitionFlow,RegionCoordinator,ChunkNavigator,SceneCameraBounds,PausableClock,SceneDiagnostics,RuntimeDebugWiring,WorldReadyGate,SceneGameLoaderBridge,index}.js",
+        "src/core/scene/{GameSceneContext,GameSceneRuntime,SceneFramePipeline,SceneRenderPipeline,SceneSystemContainer,SceneGameplaySystemAssembler,SceneLifecycleCoordinator,SceneStreamingRuntime,SceneTransitionFlow,RegionCoordinator,ChunkNavigator,SceneCameraBounds,PausableClock,SceneDiagnostics,RuntimeDebugWiring,WorldReadyGate,SceneGameLoaderBridge,SceneResourceScope,index}.js",
         "src/core/{Scene,SceneManager,WorldStreamingManager,LoadedChunk}.js",
-        "src/systems/{WorldStreamingManager,index}.js",
+        "src/systems/{WorldStreamingManager,PerformanceOptimizer,index}.js",
+        "src/data/MockDataService.js",
         "src/scenes/{GameScene,index}.js"
       ],
       "schemas": [],
@@ -45,7 +43,7 @@
       "id": "ecs",
       "name": "ECS 内核",
       "layer": "engine",
-      "summary": "实体、组件、实体工厂与系统三件套的基础抽象",
+      "summary": "实体、组件与实体工厂的基础抽象；系统（System）没有基类，不在本上下文",
       "paths": [
         "src/ecs/{Component,Entity,EntityFactory,example,index}.js",
         "src/ecs/components/TransformComponent.js"
@@ -63,8 +61,7 @@
         "src/core/events/**",
         "src/core/StableDigest.js",
         "src/integration/**",
-        "src/systems/{ActionDescriptorRegistry,CanonicalStateTransactionService,DomainCommandService,CommandAdapter}.js",
-        "example/sanguo_zhangjiao/systems/{SanguoDomainCommandFacade,SanguoSceneCommandFlow}.js"
+        "src/systems/{ActionDescriptorRegistry,CanonicalStateTransactionService,DomainCommandService,CommandAdapter}.js"
       ],
       "schemas": [],
       "content": {},
@@ -81,7 +78,7 @@
         "src/data/schema/AssetManifestSchemas.js",
         "example/sanguo_zhangjiao/config/atlases.json"
       ],
-      "schemas": ["ASSET_LICENSE_SCHEMA", "ASSET_RUNTIME_2D_SCHEMA", "ASSET_RUNTIME_3D_SCHEMA", "ASSET_MANIFEST_ENTRY_SCHEMA", "ASSET_MANIFEST_SCHEMA"],
+      "schemas": ["ASSET_LICENSE_SCHEMA", "ASSET_RUNTIME_2D_SCHEMA", "ASSET_RUNTIME_3D_SCHEMA", "ASSET_MANIFEST_ENTRY_SCHEMA", "ASSET_MANIFEST_SCHEMA", "ASSET_PIVOT_SCHEMA", "ASSET_BOUNDS_SCHEMA"],
       "content": { "projectKeys": ["assetManifest", "extensions"] }
     },
     {
@@ -124,7 +121,6 @@
         "src/rendering/{AimPreviewRenderer,ClickFeedbackRenderer,CombatEffects,EventTargetFlash,GroundMarkerRenderer,LightGlowRenderer,SkillEffects}.js",
         "src/core/scene/{SceneAimPresentation,SceneBgmDirector,SceneHintPresenter,SceneHudUpdater,SceneWorldPresentation,WorldActionPresentation,OnboardingUiProjection,FadeOverlayTransition}.js",
         "src/ui/{PanoramaOverlay,SceneStatusBadgesView}.js",
-        "example/sanguo_zhangjiao/systems/{S09AudioDirector,SanguoCombatSfxCoordinator}.js",
         "example/sanguo_zhangjiao/{config/presentation.json,data/AudioConfig.json}"
       ],
       "schemas": [],
@@ -169,9 +165,8 @@
       "summary": "存档服务、快照管理、检查点、存储适配与资源存档范围",
       "paths": [
         "src/core/snapshot/**",
-        "src/core/CanonicalSnapshot.js",
         "src/core/command/AuthoritySnapshotService.js",
-        "src/core/scene/{SceneGameplaySnapshotRuntime,SceneResourceScope}.js",
+        "src/core/scene/SceneGameplaySnapshotRuntime.js",
         "src/platform/save/**"
       ],
       "schemas": ["CHECKPOINT_PLAYER_SCHEMA", "CHECKPOINT_SCHEMA"],
@@ -200,7 +195,6 @@
       "paths": [
         "src/systems/AISystem.js",
         "src/systems/ai/**",
-        "src/core/Blackboard.js",
         "src/ecs/components/ControllerComponent.js"
       ],
       "schemas": [],
@@ -213,7 +207,7 @@
       "summary": "状态效果、元素、修正叠加与区域效果的解析",
       "paths": [
         "src/systems/effects/**",
-        "src/systems/{StatusEffectSystem,ElementSystem,CombatModifierPipeline,UnitCombatModifiers,WarEffectAggregator,ZoneEffectSystem}.js",
+        "src/systems/{StatusEffectSystem,ElementSystem,CombatModifierPipeline,UnitCombatModifiers,WarEffectAggregator,ZoneEffectSystem,BurningStatus}.js",
         "src/ecs/components/StatusEffectComponent.js",
         "src/rendering/EffectZoneRenderer.js",
         "src/ui/{ElementInfoPanel,StatusEffectBar}.js"
@@ -410,6 +404,7 @@
         "src/systems/quest/**",
         "src/systems/{DialogueSystem,EndingSystem,EventSystem,ExpressionEngine,QuestRuntimeState,QuestSystem,QuestTransactionService,ScenarioCommandService,ScenarioExecutionLedger,TaskGraphSystem,TriggerActions,TriggerCatalog,TriggerFailureEnvelope,TriggerSystem,TutorialDefinitionRepository,TutorialSystem}.js",
         "src/systems/resolvers/QuestResolver.js",
+        "src/core/Blackboard.js",
         "src/core/scenario/**",
         "src/migration/**",
         "src/core/scene/{SceneApplicationEventBridge,SceneApplicationEventService,SceneDialogueFlow,SceneTutorialFlow,SceneTriggerActionProvider,SceneTriggerBindingSystem,SpatialTriggerBinding,SceneEventDefinitionRepository,FlowGroupConditionEvaluator,FlowGroupDefinitionRepository,SceneFlowCoordinator,SceneGroupClearObserver}.js",
@@ -432,10 +427,10 @@
       "id": "game.story",
       "name": "三国张角剧情场景流程",
       "layer": "game",
-      "summary": "示例游戏的场景基类与 S01–S14 各场景的剧情编排代码",
+      "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
       "paths": [
         "example/sanguo_zhangjiao/scenes/{BaseGameScene,BaseGameSceneBehaviors,BaseGameSceneGameplayHooks,BaseGameScenePresentation,BaseGameSceneSetup,DataDrivenPrologueScene}.js",
-        "example/sanguo_zhangjiao/systems/{S01S02SceneFlow,S02ArmyRescueFlow,S02BattleFlow,S02RitualFlow,S03S08SceneFlow,S03S14BattleCoordinator,S04RouteCoordinator,S05SceneFlow,S06SceneFlow,S07S08SceneFlow,S09RefugeeFlow,S10ConstructionFlow,S10StoryFlow,S11S12Coordinator,S11S14SceneFlow,S13BattlePoolFlow,S13S14Coordinator,SanguoSceneLifecycleCoordinator}.js"
+        "example/sanguo_zhangjiao/systems/{S01S02SceneFlow,S02ArmyRescueFlow,S02BattleFlow,S02RitualFlow,S03S08SceneFlow,S03S14BattleCoordinator,S04RouteCoordinator,S05SceneFlow,S06SceneFlow,S07S08SceneFlow,S09RefugeeFlow,S10ConstructionFlow,S10StoryFlow,S11S12Coordinator,S11S14SceneFlow,S13BattlePoolFlow,S13S14Coordinator,SanguoSceneLifecycleCoordinator,SanguoGameLoaderCoordinator,SanguoDomainCommandFacade,SanguoSceneCommandFlow,S09AudioDirector,SanguoCombatSfxCoordinator}.js"
       ],
       "schemas": [],
       "content": {}
