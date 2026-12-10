@@ -9,6 +9,7 @@
 **负责**
 
 - 状态效果（Buff/Debuff）：带时长的实体状态，负责叠加、周期触发、过期与解除，见 [StatusEffectComponent.js](file:///d:/yijian18-engine/src/ecs/components/StatusEffectComponent.js) 和 [StatusEffectSystem.js](file:///d:/yijian18-engine/src/systems/StatusEffectSystem.js)。
+- 燃烧状态：持续掉血的简易减益，适用于运输车、箭塔、栅栏等可燃物；点燃方负责筛选可燃物，本模块只管状态与扣血，见 [BurningStatus.js](file:///d:/yijian18-engine/src/systems/BurningStatus.js)。
 - 统一效果协议与结算器：把职业、技能树、天赋、装备等来源的效果规范化为标准效果，按固定顺序结算数值，并查询技能解锁、建造解锁、规则覆盖等标记，位于 `src/systems/effects/`。
 - 元素：元素种类、升级与合成关系、相克矩阵、元素伤害，见 [ElementSystem.js](file:///d:/yijian18-engine/src/systems/ElementSystem.js)。
 - 战斗修正：三层修正管线（CombatModifierPipeline）、兵种克制与阵型加成（UnitCombatModifiers）、工事战争效果聚合（WarEffectAggregator）。
@@ -26,7 +27,7 @@
 
 以下结论按当前代码的调用关系核对。
 
-- 已接入运行时：ElementSystem（CombatSystem 创建，并在伤害结算中调用）；UnitCombatModifiers（CombatSystem 结算末段乘算，军团系统读取阵型表）；WarEffectAggregator（S10ConstructionFlow 调用）；ZoneEffectSystem（装配器创建，帧管线每帧更新）；EffectResolver（角色成长各系统与装配器使用）；EffectZoneRenderer（区块加载后由地形绑定装配）。
+- 已接入运行时：ElementSystem（CombatSystem 创建，并在伤害结算中调用）；UnitCombatModifiers（CombatSystem 结算末段乘算，军团系统读取阵型表）；WarEffectAggregator（S10ConstructionFlow 调用）；ZoneEffectSystem（装配器创建，帧管线每帧更新）；EffectResolver（角色成长各系统与装配器使用）；EffectZoneRenderer（区块加载后由地形绑定装配）；燃烧状态（场景生命周期每帧调用 `tickBurnings` 推进）。
 - 产品代码中没有调用方：修正管线的 `resolveCombatModifier`、区域系统的 `resolveTerrainCombat`、结算器的 `getGrantedStatuses`，前两者只有单元测试在用。
 - 没有实例化点：StatusEffectSystem、ElementInfoPanel、StatusEffectBar。`addStatusEffect` 和各 `applyXxx` 方法没有调用方，所以状态效果目前不会在游戏中出现。CombatSystem 与 MovementSystem 会通过可选参数 `statusEffectSystem` 读取修正后的属性，但装配器没有传入这个参数。
 
@@ -57,6 +58,7 @@
 | 区域效果（buffZone） | 场景中的多边形区域，实体进入、停留、离开时修改它的属性。效果类型有即时、周期、延迟三种，离开时可以立即撤回、倒计时后撤回或永久保留 | [ZoneEffectSystem.js](file:///d:/yijian18-engine/src/systems/ZoneEffectSystem.js#L11-L25) | 场景 JSON 中 `buffZone` 对象的 `effect` |
 | 地势战斗（terrainCombat） | 区域效果的一个类别。不逐帧生效，按位置查询出攻击、防御、射程、移动速度四项修正 | [resolveTerrainCombat](file:///d:/yijian18-engine/src/systems/ZoneEffectSystem.js#L53-L61) | `effect.kind` 为 `terrainCombat` |
 | 特效区域（effectZone） | 只产生粒子、不影响玩法的多边形区域 | [EffectZoneRenderer.js](file:///d:/yijian18-engine/src/rendering/EffectZoneRenderer.js#L110-L167) | 场景 JSON 中的 `effectZone` 对象 |
+| 燃烧（Burning） | 实体上的持续掉血状态，存在实体字段 `_burning`：截止时间、每秒伤害、来源、开始时间。默认每秒 6 点、持续 6 秒 | [ignite](file:///d:/yijian18-engine/src/systems/BurningStatus.js#L24-L38) | 运行时对象，不入档 |
 
 ## 3. 实体、值对象与聚合
 
@@ -68,6 +70,7 @@
 | 单个目标数值的修饰栈 | ModifierStack | 结算顺序固定；同一 `stackGroup` 且同一操作只保留绝对值最大的一条；`override` 取优先级最高者，同优先级取后加入者 | [ModifierStack.js](file:///d:/yijian18-engine/src/systems/effects/ModifierStack.js#L58-L140) |
 | 元素相克表 | ElementCounterTable | 矩阵为 13×13；甲克乙时 `[甲][乙]` 为 1.5 且 `[乙][甲]` 为 0.75；下标越界返回 1 | [ElementSystem.js](file:///d:/yijian18-engine/src/systems/ElementSystem.js#L120-L166) |
 | 区域效果状态 | ZoneEffectSystem 的 `_active` 与 `_leaving` | 地势战斗区域不进入逐帧状态机；即时效果离开时按原值反向撤回，周期与延迟效果的结果不撤回；离开倒计时期间重新进入会恢复原来的状态 | [update](file:///d:/yijian18-engine/src/systems/ZoneEffectSystem.js#L81-L158)、[_onLeave](file:///d:/yijian18-engine/src/systems/ZoneEffectSystem.js#L199-L225) |
+| 燃烧状态 | BurningStatus 的模块级函数 | 点燃幂等：已燃烧的实体取「剩余截止时间的较大值」与「新旧每秒伤害的较大值」，不叠加成多份；到时自然熄灭，死亡实体立即清除状态；扣血双路径——有 `stats` 组件的直接扣血并在归零时回调 `onEntityDestroyed`（死亡与货损结算归调用方），只有 `building` 组件的走 `BuildingComponent.takeDamage`，摧毁语义沿用既有的 destroyed 标记 | [ignite](file:///d:/yijian18-engine/src/systems/BurningStatus.js#L24-L38)、[tickBurnings](file:///d:/yijian18-engine/src/systems/BurningStatus.js#L62-L89) |
 | 特效区域集合 | EffectZoneRenderer | 每个区域一个发射累积器，按 `particleRate`（默认每秒 12 个）发射；顶点少于三个的区域不加载；未知的特效类型按火焰处理 | [EffectZoneRenderer.js](file:///d:/yijian18-engine/src/rendering/EffectZoneRenderer.js#L128-L192) |
 
 ## 4. 领域事件与命令
@@ -165,6 +168,7 @@
 - 地势战斗区域不参与逐帧状态机，只在查询时求值，见 [ZoneEffectSystem.js](file:///d:/yijian18-engine/src/systems/ZoneEffectSystem.js#L96-L99)。区域效果只处理同时带位置组件和属性组件的实体；场景中没有区域时，每帧更新直接返回。
 - 状态效果组件的 `update(deltaTime, entity)` 需要实体参数，而实体的通用组件更新只传入 `deltaTime`，见 [Entity.js](file:///d:/yijian18-engine/src/ecs/Entity.js#L87-L95)。所以它必须由 StatusEffectSystem 逐个实体调用；如果走通用更新路径，`triggerEffect` 会在读取属性组件时出错，见 [StatusEffectComponent.js](file:///d:/yijian18-engine/src/ecs/components/StatusEffectComponent.js#L331-L333)。
 - 状态效果的周期按 `performance.now()` 计时，不受帧时间和暂停影响，见 [StatusEffectComponent.js](file:///d:/yijian18-engine/src/ecs/components/StatusEffectComponent.js#L290)。
+- 燃烧同样按挂钟计时（`performance.now()`，回退 `Date.now()`），与状态效果的计时约定一致；逐帧扣血的单帧时间差钳制在 0.5 秒内，防止长帧放大伤害，见 [tickBurnings](file:///d:/yijian18-engine/src/systems/BurningStatus.js#L62-L65)。
 - 元素相克矩阵的维度写死为 13，下标越界时返回 1，见 [ElementSystem.js](file:///d:/yijian18-engine/src/systems/ElementSystem.js#L122-L126)。
 - 特效区域只做表现，不产生任何玩法效果，见 [EffectZoneRenderer.js](file:///d:/yijian18-engine/src/rendering/EffectZoneRenderer.js#L36)。
 

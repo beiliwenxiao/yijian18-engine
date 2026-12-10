@@ -227,7 +227,7 @@
 - [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules/scene-visual-fx-design.md)：第 5 节 M3 规定 `SceneRenderPipeline.renderWorldObjects` 把风态作为第四个参数传给 `terrain.collectDecorations`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（29 个，12,247 行）
+### 模块清单（29 个，12,260 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -244,7 +244,7 @@
 | [SceneDiagnostics.js](file:///D:/yijian18-engine/src/core/scene/SceneDiagnostics.js) | 652 | SceneDiagnostics | setRuntimeConfig, isDebugEnabled, recordTriggerFailure, recordEventConflict, recordApplicationEventConsumerFailure, getRecords, togglePerformance, startPerformanceMeasurement … | 启动 P6.2 的真实性能采样 |
 | [SceneFramePipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneFramePipeline.js) | 680 | SceneFramePipeline | run | SceneFramePipeline - 游戏场景帧更新编排（框架级） |
 | [SceneGameLoaderBridge.js](file:///D:/yijian18-engine/src/core/scene/SceneGameLoaderBridge.js) | 207 | SceneGameLoaderBridge | initialize, dispose | SceneGameLoaderBridge - 将 GameLoader 的通用依赖与场景生命周期连接起来 |
-| [SceneGameplaySystemAssembler.js](file:///D:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js) | 2751 | SceneGameplaySystemAssembler | initialize, configureAbilities, configureSharedSystems | SceneGameplaySystemAssembler - 通用游戏场景系统装配器 |
+| [SceneGameplaySystemAssembler.js](file:///D:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js) | 2764 | SceneGameplaySystemAssembler | initialize, configureAbilities, configureSharedSystems | SceneGameplaySystemAssembler - 通用游戏场景系统装配器 |
 | [SceneLifecycleCoordinator.js](file:///D:/yijian18-engine/src/core/scene/SceneLifecycleCoordinator.js) | 190 | SceneLifecycleCoordinator | register, get, track, enter, exit | 进入按 (order,sequence)，退出严格逆序；borrowed 只解除投影 |
 | [SceneRenderPipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneRenderPipeline.js) | 1099 | SceneRenderPipeline | render, renderWorldObjects, renderTimeWeatherBadge, renderCombatStateUI | 物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass） |
 | [SceneResourceScope.js](file:///D:/yijian18-engine/src/core/scene/SceneResourceScope.js) | 125 | SceneResourceScope | setTimeout, clearTimeout, listen, guard, trackDisposer, add, track, createToken … | 统一管理场景定时器、监听器、清理函数和异步任务有效期 |

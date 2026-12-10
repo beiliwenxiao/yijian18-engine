@@ -175,19 +175,19 @@
 - [32-world.map.md](file:///d:/yijian18-engine/domain-model/32-world.map.md) 与 [23-effects.md](file:///d:/yijian18-engine/domain-model/23-effects.md)：相邻上下文文档——路线层/行军执行器与现行克制表/阵型加成表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，8,665 行）
+### 模块清单（16 个，8,679 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [SceneArmyCommandFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyCommandFlow.js) | 388 | SceneArmyCommandFlow | attach, update, render, syncUnits, getLegionAdmission, countAliveLegion, admitSoldier | SceneArmyCommandFlow - 武装单位行为内核装配流（军团体系 |
-| [SceneArmyOrderFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 1074 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, interveneSiege, finishSiegeIntervention … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
+| [SceneArmyOrderFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 1087 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, interveneSiege, finishSiegeIntervention … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
 | [SceneCityWarStateBridge.js](file:///D:/yijian18-engine/src/core/scene/SceneCityWarStateBridge.js) | 138 | SceneCityWarStateBridge | read, project, commit, restore, syncResourceNodes | Bridges CityWarSystem drafts to a scene Blackboard and live resource-node projec… |
 | [SceneCompanionSquadFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneCompanionSquadFlow.js) | 371 | SceneCompanionSquadFlow | attach, attachHud, onResize, toggleHud, notifyPanelClosed, update, syncRoster, requestPersist | SceneCompanionSquadFlow - 军团名册场景装配流（原随行小队；一张名册合并后即玩家军团） |
 | [CommandStateComponent.js](file:///D:/yijian18-engine/src/ecs/components/CommandStateComponent.js) | 57 | CommandStateComponent<Component> |  | 攻击命令姿态（互斥；语义见 .trae/rules/army-command-design.md §2.2） |
 | [SquadMemberComponent.js](file:///D:/yijian18-engine/src/ecs/components/SquadMemberComponent.js) | 39 | SquadMemberComponent<Component> |  | SquadMemberComponent - 军团成员组件 |
 | [ArmyCommandSystem.js](file:///D:/yijian18-engine/src/systems/ArmyCommandSystem.js) | 1869 | ArmyCommandSystem | square, wedge, crane, echelon, line, fishscale, three_lanes, circle … | ArmyCommandSystem - 军团指挥系统 |
 | [ArmyOrderSystem.js](file:///D:/yijian18-engine/src/systems/ArmyOrderSystem.js) | 970 | ArmyOrderSystem | getOrderDefinitions, registerUnit, disbandUnit, getUnit, listUnits, issueOrder, cancelOrder, commitDeployment … | ArmyOrderSystem - 武装单位战略指令系统（模块 3 · 3B） |
-| [ArmyProject.js](file:///D:/yijian18-engine/src/systems/ArmyProject.js) | 454 |  |  | ArmyProject - 军团信息共享投影（纯函数模块） |
+| [ArmyProject.js](file:///D:/yijian18-engine/src/systems/ArmyProject.js) | 455 |  |  | ArmyProject - 军团信息共享投影（纯函数模块） |
 | [CityWarSystem.js](file:///D:/yijian18-engine/src/systems/CityWarSystem.js) | 194 | CityWarSystem | prepareDraft, applyBattleResult, serialize, deserialize | Applies one canonical BattleResult in the fixed order |
 | [CompanionSquadSystem.js](file:///D:/yijian18-engine/src/systems/CompanionSquadSystem.js) | 694 | CompanionSquadSystem | getCommandCap, getCapacity, getMemberCount, getReserve, getTroops, addReserve, getArmyId, setRoster … | CompanionSquadSystem - 军团名册（原随行小队；一张名册合并后即玩家军团的人数/档位/士气领域） |
 | [UnitSystem.js](file:///D:/yijian18-engine/src/systems/UnitSystem.js) | 422 | UnitCounterTable, UnitSystem | initializeCounterMatrix, getCounterMultiplier, getUnitName, canUpgradeUnit, getUpgradeOptions, upgradeUnit, calculateUnitDamage, getUnitCounterInfo … | 兵种升级系统 - 处理兵种相克、升级和战斗加成计算 |
@@ -203,7 +203,7 @@
 
 ### 命令常量
 
-- `ARMY_STRATEGIC_COMMANDS`：`attack`、`assault`、`defend`、`hold`、`retreat`、`retreat`、`skirmish`、`ambush`、`ambush`、`siege`、`craftConvoy`、`transport`、`move`、`tower`、`camp`
+- `ARMY_STRATEGIC_COMMANDS`：`attack`、`assault`、`defend`、`hold`、`retreat`、`retreat`、`skirmish`、`ambush`、`ambush`、`siege`、`craftConvoy`、`buyHorse`、`transport`、`move`、`tower`、`camp`
 
 ### 规范模型（`src/data/schema`，`*` 为必填）
 

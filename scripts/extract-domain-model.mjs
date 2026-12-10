@@ -498,7 +498,7 @@ async function run() {
     return {
       file: rel.slice(SPEC_DIR.length + 1),
       id,
-      number: Number(rel.match(/\/(\d\d)-/)?.[1] ?? 0),
+      number: rel.match(/\/(\d\d)-/)?.[1] ?? '00',
       title: markdown.match(/^# (.+)$/m)?.[1] ?? '',
       layer: context?.layer ?? null,
       layerName: context ? config.layers[context.layer] ?? context.layer : '',

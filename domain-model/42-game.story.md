@@ -154,7 +154,7 @@
 - [.trae/specs/military-supply-strategy/](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/) 下的 [10-s02-quest-rework.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/10-s02-quest-rework.md)、[11-s02-persecution-uprising.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/11-s02-persecution-uprising.md)、[14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S02 任务链 v2、问罪举事与二段重构的现行裁定；[s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md) M3-0 记录存档采集点改为稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（29 个，19,889 行）
+### 模块清单（29 个，19,969 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -165,7 +165,7 @@
 | [BaseGameSceneSetup.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js) | 1429 | BaseGameSceneSetup<Scene> | configureSceneBattleFlows, getBattleFlowByScene, getBattleFlowById, getBattleFlows, setSceneManager, setSystemMenuCallback, openSystemMenu, setUiChromeHidden … | BaseGameScene - 游戏场景基类 |
 | [DataDrivenPrologueScene.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js) | 2149 | DataDrivenPrologueScene<BaseGameScene> | getPanoramaOverlay, setProgressionBootstrap, renderWorldMapBaseLayer, notifyOnboardingControlActivated, enter, update, handleBasicAttackIntent, canPerformBasicAttack … | DataDrivenPrologueScene - 数据驱动 S01–S14 世界场景 |
 | [S01S02SceneFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S01S02SceneFlow.js) | 2581 | S01S02Coordinator | openShelterChest, handleShelterChestCommand, enterShelter, leaveShelter, markBackpackOpened, projectRestoredAtmosphere, projectRestoredProgress, reconcileS02RestoredState … | P1.1/P1.3 S01 生存流程协调器；领域写入统一提交 canonical command |
-| [S02ArmyRescueFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | 2280 | S02ArmyRescueCoordinator | update, recruitSoldier, ritualStep, startRevolt, finishRevolt, startRaid, resumeRaid, defeatRaid … | S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4） |
+| [S02ArmyRescueFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | 2360 | S02ArmyRescueCoordinator | update, buyHorse, recruitSoldier, ritualStep, startRevolt, finishRevolt, startRaid, resumeRaid … | S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4） |
 | [S02BattleFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02BattleFlow.js) | 452 | S02BattleFlow | startRevolt, finishRevolt, startRaid, resumeRaid, update, defeat | S02BattleFlow - S02 两场战斗的刷兵逻辑（⑨ 起事 / 围剿） |
 | [S02RitualFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02RitualFlow.js) | 718 | S02RitualFlow | step, servedCount, coinCount, believersCount, update | S02RitualFlow - 荒村符水/铜钱剑交互流程（v3 任务链 ⑤⑥） |
 | [S03S08SceneFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S03S08SceneFlow.js) | 358 | S03S08Coordinator<SceneFlowCoordinator> | travelToS03, checkS03Exit, startS04BocaiRescue, completeS04BocaiEvacuation, openS04RouteChoice |  |

@@ -174,7 +174,7 @@
 - [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 16 节围城制（浮层与亲自介入）、第 17 节三层地图（大地图/中地图/场景）操作入口统一与移动命令十字选点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（20 个，12,918 行）
+### 模块清单（20 个，12,921 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -197,7 +197,7 @@
 | [MapPanel.js](file:///D:/yijian18-engine/src/ui/MapPanel.js) | 581 | MapPanel<UIElement> | calculateMapLayout, show, hide, toggle, handleClick, handleMouseMove, getMapAtPosition, handleTeleport … | 地图面板UI组件 - 显示世界地图和传送点 |
 | [Minimap.js](file:///D:/yijian18-engine/src/ui/Minimap.js) | 1033 | Minimap<UIElement> | setLayoutManaged, setTerrains, setWorldIndex, setWorldMapBackground, setWorldMapProviders, setTerrain, dispose, setPlayerPosition … | 扩展态世界标记 |
 | [TravelMenuPanel.js](file:///D:/yijian18-engine/src/ui/TravelMenuPanel.js) | 243 | TravelMenuPanel<UIElement> | open, close, containsPoint, handleInput, render | 路牌驿站传送菜单（2026-12-07 巫师3式传送） |
-| [WorldMapPanel.js](file:///D:/yijian18-engine/src/ui/WorldMapPanel.js) | 2344 | WorldMapPanel<UIElement> | setHandlers, setDataProviders, open, selectMarkerById, close, toggle, refreshLayout, worldToMap … | 面板内边距与标题栏/图例高度 |
+| [WorldMapPanel.js](file:///D:/yijian18-engine/src/ui/WorldMapPanel.js) | 2347 | WorldMapPanel<UIElement> | setHandlers, setDataProviders, open, selectMarkerById, close, toggle, refreshLayout, worldToMap … | 面板内边距与标题栏/图例高度 |
 
 ### 代码依赖（按 import 计数）
 

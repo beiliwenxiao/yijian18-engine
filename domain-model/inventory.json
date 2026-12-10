@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-09T20:20:11.681Z",
+  "generatedAt": "2026-12-10T05:52:21.269Z",
   "stats": {
     "modules": 780,
-    "lines": 296738
+    "lines": 296939
   },
   "contexts": [
     {
@@ -307,7 +307,7 @@
       "name": "场景运行时",
       "layer": "engine",
       "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
-      "lines": 12247,
+      "lines": 12260,
       "modules": [
         {
           "path": "src/core/LoadedChunk.js",
@@ -467,7 +467,7 @@
         },
         {
           "path": "src/core/scene/SceneGameplaySystemAssembler.js",
-          "lines": 2751,
+          "lines": 2764,
           "summary": "SceneGameplaySystemAssembler - 通用游戏场景系统装配器",
           "classes": ["SceneGameplaySystemAssembler"],
           "methods": ["initialize", "configureAbilities", "configureSharedSystems"],
@@ -4307,7 +4307,7 @@
       "name": "大地图与行军",
       "layer": "game",
       "summary": "世界地图单元格、地图与场景映射、路线与行军执行",
-      "lines": 12918,
+      "lines": 12921,
       "modules": [
         {
           "path": "editor/world-map-editor.html",
@@ -4539,7 +4539,7 @@
         },
         {
           "path": "src/ui/WorldMapPanel.js",
-          "lines": 2344,
+          "lines": 2347,
           "summary": "面板内边距与标题栏/图例高度",
           "classes": ["WorldMapPanel<UIElement>"],
           "methods": ["setHandlers", "setDataProviders", "open", "selectMarkerById", "close", "toggle", "refreshLayout", "worldToMap", "mapToScreen", "handleInput", "handleMouseClick", "render"],
@@ -5975,7 +5975,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 8665,
+      "lines": 8679,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -5991,7 +5991,7 @@
         },
         {
           "path": "src/core/scene/SceneArmyOrderFlow.js",
-          "lines": 1074,
+          "lines": 1087,
           "summary": "SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B）",
           "classes": ["SceneArmyOrderFlow"],
           "methods": ["attach", "update", "syncArmies", "requestPersist", "getPendingEncounter", "decideEncounter", "interveneSiege", "finishSiegeIntervention", "listSieges", "handleEnterNode", "handleEdgeTraversed"],
@@ -6075,7 +6075,7 @@
         },
         {
           "path": "src/systems/ArmyProject.js",
-          "lines": 454,
+          "lines": 455,
           "summary": "ArmyProject - 军团信息共享投影（纯函数模块）",
           "classes": [],
           "methods": [],
@@ -6084,7 +6084,7 @@
             "listened": []
           },
           "commands": {
-            "ARMY_STRATEGIC_COMMANDS": ["attack", "assault", "defend", "hold", "retreat", "retreat", "skirmish", "ambush", "ambush", "siege", "craftConvoy", "transport", "move", "tower", "camp"]
+            "ARMY_STRATEGIC_COMMANDS": ["attack", "assault", "defend", "hold", "retreat", "retreat", "skirmish", "ambush", "ambush", "siege", "craftConvoy", "buyHorse", "transport", "move", "tower", "camp"]
           }
         },
         {
@@ -6197,7 +6197,7 @@
         "listened": []
       },
       "commands": {
-        "ARMY_STRATEGIC_COMMANDS": ["attack", "assault", "defend", "hold", "retreat", "retreat", "skirmish", "ambush", "ambush", "siege", "craftConvoy", "transport", "move", "tower", "camp"]
+        "ARMY_STRATEGIC_COMMANDS": ["attack", "assault", "defend", "hold", "retreat", "retreat", "skirmish", "ambush", "ambush", "siege", "craftConvoy", "buyHorse", "transport", "move", "tower", "camp"]
       }
     },
     {
@@ -6205,14 +6205,14 @@
       "name": "军需、运输与遭遇",
       "layer": "game",
       "summary": "军需补给、粮草账本、运输队、载具、关税遭遇与救援",
-      "lines": 8005,
+      "lines": 8065,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/PlayerConvoyFlow.js",
-          "lines": 729,
+          "lines": 781,
           "summary": "战马（购马入口生成；闲置无骑手时计入牵引计数）",
           "classes": ["PlayerConvoyFlow"],
-          "methods": ["spawnCart", "spawnHorse", "setMode", "orderCartMove", "pickAt", "igniteCart", "handleBurnedDown", "update", "destroyCart", "openCargo", "serialize", "restore", "removeVehicle", "dispose"],
+          "methods": ["spawnCart", "spawnHorse", "settleForageDay", "setMode", "orderCartMove", "pickAt", "igniteCart", "handleBurnedDown", "update", "destroyCart", "openCargo", "serialize", "restore", "removeVehicle", "dispose"],
           "events": {
             "emitted": [],
             "listened": []
@@ -6341,7 +6341,7 @@
         },
         {
           "path": "src/systems/FoodLedgerSystem.js",
-          "lines": 1145,
+          "lines": 1153,
           "summary": "FoodLedgerSystem - 粮草与后勤经济（模块 9 · M9）",
           "classes": ["FoodLedgerSystem"],
           "methods": ["registerArmy", "getArmy", "bindArmySettlement", "getArmySettlement", "queryDays", "canIssueStrategicOrder", "settleDay", "catchUp", "listScattered", "takeScattered", "returnScattered", "raze", "forage", "marchCost", "registerField", "getField"],
@@ -6647,7 +6647,7 @@
       "name": "任务、触发、教程与对话",
       "layer": "game",
       "summary": "任务中心制的编排中枢：任务图、触发器、教程、对话、场景事件与流程组",
-      "lines": 17667,
+      "lines": 17698,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/conditions/ProgressiveTipsConditions.js",
@@ -6783,7 +6783,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js",
-          "lines": 539,
+          "lines": 570,
           "summary": "Demo-owned S01–S14 scene state composition. The coordinator deliberately owns",
           "classes": ["SanguoSceneStateFlow<SceneFlowCoordinator>"],
           "methods": [],
@@ -7393,7 +7393,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 19889,
+      "lines": 19969,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7481,10 +7481,10 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 2280,
+          "lines": 2360,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
-          "methods": ["update", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward", "departNow", "faint", "beginArmyRescue"],
+          "methods": ["update", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward", "departNow", "faint"],
           "events": {
             "emitted": [],
             "listened": []
@@ -11497,7 +11497,7 @@
       "buildingNpc": "object{3}",
       "logistics": "object{19}",
       "shards": "object{7}",
-      "commands": "array[129]",
+      "commands": "array[130]",
       "dialogues": "array[58]",
       "library": "object{22}",
       "quests": "array[18]",
@@ -12112,7 +12112,7 @@
       },
       {
         "path": "project/commands.json",
-        "shape": "array[129]"
+        "shape": "array[130]"
       },
       {
         "path": "project/dialogues.json",

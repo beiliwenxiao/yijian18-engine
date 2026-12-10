@@ -217,7 +217,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「任务链与空间触发点的引导一致性」一节——靠踏入区域推进的玩法必须同时有任务步骤与 mapTarget 引导；「领域模型文档」一节是本套文档的维护约定。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（59 个，17,667 行）
+### 模块清单（59 个，17,698 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -232,7 +232,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [TutorialConfig.mobile.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/config/TutorialConfig.mobile.js) | 97 |  |  | TutorialConfig.mobile - 基础教程配置（移动 / 触屏版） |
 | [EndingFlowCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/EndingFlowCoordinator.js) | 317 | EndingFlowCoordinator<SceneFlowCoordinator> | executeEndingCommand, commitEndingById, openS14FinalDoctrine, resolveEnding | 懒创建结局演出视图 |
 | [EndingInputProjector.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/EndingInputProjector.js) | 124 |  |  | 投影源必须有值的锚点字段（缺失即视为读取失败，而非合法的空结局输入） |
-| [SanguoSceneStateFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js) | 539 | SanguoSceneStateFlow<SceneFlowCoordinator> |  | Demo-owned S01–S14 scene state composition. The coordinator deliberately owns |
+| [SanguoSceneStateFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js) | 570 | SanguoSceneStateFlow<SceneFlowCoordinator> |  | Demo-owned S01–S14 scene state composition. The coordinator deliberately owns |
 | [Blackboard.js](file:///D:/yijian18-engine/src/core/Blackboard.js) | 107 | Blackboard | init, get, set, add, toggle, has, all, onChange … | Blackboard - 全局变量黑板（剧情变量/开关的状态容器） |
 | [ScenarioDefinitionIndex.js](file:///D:/yijian18-engine/src/core/scenario/ScenarioDefinitionIndex.js) | 130 | ScenarioDefinitionIndex | empty, fromSnapshot, get, has, ids, all, getScope, getReferenceClosure … | ScenarioDefinition 的快照派生只读索引；不拥有执行、序列化或 patch 能力 |
 | [TriggerGraph.js](file:///D:/yijian18-engine/src/core/scenario/TriggerGraph.js) | 146 | TriggerGraph | fromSnapshot, get, has, ids, successors, predecessors, scenario, reachableFrom … | CanonicalSnapshot 派生的只读 Trigger 引用图；不执行且不持久化 |
@@ -372,6 +372,6 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | `scenario.command` | 场景编排命令 | `actorRef`、`operationId`、`expectedStateRevision`、`scenarioId`、`operation` | — |
 
 ### 内容数据
-- 工程字段：taskGraphs（array[0]）、flowGroups（array[0]）、sceneEvents（array[0]）、quests（array[18]）、dialogues（array[58]）、triggers（array[147]）、triggerCatalog（object{2}）、tutorials（array[12]）、commands（array[129]）、variables（object{7}）
-- 数据文件：project/commands.json（array[129]）、project/dialogues.json（array[58]）、project/quests.json（array[18]）、project/triggers.json（array[147]）、project/triggerCatalog.json（actions: array[40], events: array[5]）、project/tutorials.json（array[12]）、config/endings.json（schemaVersion: number, id: string, sceneId: string, priority: array[8], snapshot: object{3}, resourceDivergence: object{6}, reviewTemplates: array[11], endings: array[8], formatMaps: object{5}）、data/DialogueData.json（act1: object{10}, act2: object{5}, act3: object{4}, act4: object{7}, act5: object{15}, act6: object{6}）
+- 工程字段：taskGraphs（array[0]）、flowGroups（array[0]）、sceneEvents（array[0]）、quests（array[18]）、dialogues（array[58]）、triggers（array[147]）、triggerCatalog（object{2}）、tutorials（array[12]）、commands（array[130]）、variables（object{7}）
+- 数据文件：project/commands.json（array[130]）、project/dialogues.json（array[58]）、project/quests.json（array[18]）、project/triggers.json（array[147]）、project/triggerCatalog.json（actions: array[40], events: array[5]）、project/tutorials.json（array[12]）、config/endings.json（schemaVersion: number, id: string, sceneId: string, priority: array[8], snapshot: object{3}, resourceDivergence: object{6}, reviewTemplates: array[11], endings: array[8], formatMaps: object{5}）、data/DialogueData.json（act1: object{10}, act2: object{5}, act3: object{4}, act4: object{7}, act5: object{15}, act6: object{6}）
 <!-- AUTO-INVENTORY:END -->
