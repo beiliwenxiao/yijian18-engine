@@ -1165,16 +1165,6 @@
                 "do": [
                   {
                     "action": "scenario.command",
-                    "id": "raid-possess",
-                    "params": {
-                      "operation": "army.possess",
-                      "scenarioId": "scenario.command.army.possess"
-                    },
-                    "title": "army.possess",
-                    "type": "action"
-                  },
-                  {
-                    "action": "scenario.command",
                     "id": "raid-start-joined",
                     "params": {
                       "branch": "joined",
@@ -1196,7 +1186,7 @@
                     "action": "showTip",
                     "id": "raid-independent-tip",
                     "params": {
-                      "text": "你选择守住村子。张角率黄巾军团迎敌——是否以援军参战，由你决定。"
+                      "text": "你选择守住村子，以自己之身迎战——张角不在你身上，开场征召的黄巾大军也不会听你号令。张角率黄巾迎敌；你的部队是否从侧翼参战，由你决定。"
                     },
                     "title": "提示",
                     "type": "action"

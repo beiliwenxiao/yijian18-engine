@@ -759,60 +759,6 @@
     }
   },
   {
-    "do": [
-      {
-        "branch": [
-          {
-            "do": [
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "army.possess",
-                  "scenarioId": "scenario.command.army.possess"
-                },
-                "stepId": "possession-restore"
-              }
-            ],
-            "when": {
-              "args": [
-                {
-                  "name": "story.s02CampLaid",
-                  "op": "var"
-                },
-                {
-                  "name": "story.s02OvernightDone",
-                  "op": "var"
-                },
-                {
-                  "name": "story.s02RaidFight",
-                  "op": "var"
-                },
-                {
-                  "arg": {
-                    "name": "story.s02RaidRepeled",
-                    "op": "var"
-                  },
-                  "op": "not"
-                }
-              ],
-              "op": "and"
-            }
-          }
-        ],
-        "stepId": "possession-restore-branch"
-      }
-    ],
-    "id": "trg_s02_possession_restore",
-    "name": "荒村：读档恢复——仅围剿战进行中（fight 已开打未分胜负）时重新附身张角，进村逛街不再附身",
-    "once": false,
-    "when": {
-      "params": {
-        "sceneId": "S02"
-      },
-      "type": "sceneEnter"
-    }
-  },
-  {
     "cooldown": 2,
     "do": [
       {

@@ -173,12 +173,12 @@ export class S02BattleFlow {
     if (branch === 'joined') {
       runtime?.spawn?.({ group: 'S02-army-yellow80', authoritative: true });
       runtime?.spawn?.({ group: 'S02-army-guard', authoritative: true });
-      this._tip('傅燮亲率一千人压境。场上最多一百，死一个补一个——击破五百，主将才会现身。', '围剿');
+      this._tip('傅燮亲率一千人压境：开场征召的黄巾大军与亲卫与你并肩迎战。场上最多一百，死一个补一个——击破五百，主将才会现身。', '围剿');
     } else if (this.raid.assist) {
       runtime?.spawn?.({ group: 'S02-army-guard', authoritative: true });
-      this._tip('傅燮的大军压境。你率亲卫从侧翼入场，张角率黄巾正面迎敌。', '围剿');
+      this._tip('傅燮的大军压境。没有开场征召的黄巾大军助战——你以自己之身率守村部队从侧翼入场，张角率黄巾正面迎敌。', '围剿');
     } else {
-      this._tip('傅燮的大军压境。你留守村口，张角率黄巾独自迎战。', '围剿');
+      this._tip('傅燮的大军压境。没有开场征召的黄巾大军与亲卫——你独自守村，张角率黄巾迎战。', '围剿');
     }
     return { ok: true, raid: { ...this.raid } };
   }
@@ -209,6 +209,18 @@ export class S02BattleFlow {
   /** 每帧（SceneLifecycle 的 S02 分支）推进补员与斩将判定。 */
   update(deltaTime) {
     this._keepAccusationDormant();
+    // 自愈（2026-12-10）：开战事实已落但战斗会话未初始化 → 按 story 分支补启动。
+    // 旧档曾因开战链的 army.possess 步骤失败中断后续步骤（附身失败=任务卡死），或
+    // 加入线改为不自动附身后旧档卡在「s02RaidFight=true 但无会话」——这里幂等拉起。
+    const storyState = this._story();
+    if (storyState.s02RaidFight === true && this.raid?.active !== true
+      && storyState.s02RaidResolved !== true
+      && this._victoryFired !== true && this._defeatFired !== true) {
+      this.startRaid({
+        branch: storyState.s02AllegianceJoined === true ? 'joined' : 'independent',
+        assist: storyState.s02RaidAssist !== false
+      });
+    }
     const raid = this.raid;
     if (!raid?.active) return;
     this._accumulator += Number(deltaTime) || 0;
