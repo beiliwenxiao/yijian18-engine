@@ -71,7 +71,7 @@
       "description": "玩家的私人储物箱（30 栏）：各营地的储物箱全部互通，只有玩家能存取。与营地仓库（公用）不同。",
       "type": "light",
       "worldProp": true,
-      "imageId": "s01.shelter-chest",
+      "imageId": "s01.prop.shelterChest",
       "sprite": {
         "height": 48,
         "width": 48
@@ -2203,6 +2203,29 @@
         "speed": 70
       },
       "templateId": "beggar_child"
+    },
+    {
+      "attackRange": 24,
+      "experience": 0,
+      "faction": "ally",
+      "factionId": "yellow_turban",
+      "id": "enemy.s02_yellow_child",
+      "imageId": "s09.character.woundedSoldier",
+      "level": 1,
+      "name": "黄巾小信众",
+      "npcType": "enemy",
+      "sprite": {
+        "height": 44,
+        "isStatic": true,
+        "width": 34
+      },
+      "stats": {
+        "attack": 2,
+        "defense": 0,
+        "maxHp": 12,
+        "speed": 70
+      },
+      "templateId": "s02_yellow_child"
     },
     {
       "aiType": "aggressive",
@@ -4724,6 +4747,69 @@
         "maxHp": 460,
         "might": 66,
         "speed": 64
+      },
+      "tags": []
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.s02.liaohua",
+      "name": "廖化",
+      "unitId": "unit.spear",
+      "classId": "warrior",
+      "factionId": "yellow_turban",
+      "level": 2,
+      "rankId": "rank.shizhang",
+      "stats": {
+        "attack": 11,
+        "command": 50,
+        "defense": 5,
+        "intelligence": 48,
+        "leadership": 55,
+        "maxHp": 120,
+        "might": 62,
+        "speed": 92
+      },
+      "tags": []
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.s02.peiyuanshao",
+      "name": "裴元绍",
+      "unitId": "unit.spear",
+      "classId": "warrior",
+      "factionId": "yellow_turban",
+      "level": 2,
+      "rankId": "rank.wuzhang",
+      "stats": {
+        "attack": 10,
+        "command": 46,
+        "defense": 5,
+        "intelligence": 42,
+        "leadership": 52,
+        "maxHp": 110,
+        "might": 58,
+        "speed": 86
+      },
+      "tags": []
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.s02.yellowchild",
+      "name": "黄巾小信众",
+      "unitId": "unit.spear",
+      "classId": "growth",
+      "factionId": "yellow_turban",
+      "level": 1,
+      "rankId": "rank.wusheng",
+      "stats": {
+        "attack": 2,
+        "command": 12,
+        "defense": 0,
+        "intelligence": 18,
+        "leadership": 10,
+        "maxHp": 12,
+        "might": 8,
+        "speed": 70
       },
       "tags": []
     },

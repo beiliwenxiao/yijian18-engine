@@ -496,6 +496,27 @@
           "value": "openShelterChest"
         },
         {
+          "id": "openStash",
+          "label": "打开营地储物箱",
+          "paramsSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "operation": {
+                "enum": [
+                  "openStash"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "operation"
+            ],
+            "type": "object"
+          },
+          "resultSemantics": "打开背包与玩家储物箱（30 栏全局互通，私有）之间的原子双向转移面板。",
+          "value": "openStash"
+        },
+        {
           "id": "leaveShelter",
           "label": "离开小庇护所",
           "paramsSchema": {

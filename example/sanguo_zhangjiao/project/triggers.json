@@ -3383,6 +3383,42 @@
         "stepId": "revolt-despawn-county"
       },
       {
+        "action": "despawnPlacements",
+        "params": {
+          "selector": {
+            "id": "S02-grain-cart-1"
+          }
+        },
+        "stepId": "revolt-despawn-grain-cart"
+      },
+      {
+        "action": "despawnPlacements",
+        "params": {
+          "selector": {
+            "id": "S02-porridge-cauldron"
+          }
+        },
+        "stepId": "revolt-despawn-cauldron"
+      },
+      {
+        "action": "despawnPlacements",
+        "params": {
+          "selector": {
+            "id": "S02-building-porridge-shed"
+          }
+        },
+        "stepId": "revolt-despawn-porridge-shed"
+      },
+      {
+        "action": "despawnPlacements",
+        "params": {
+          "selector": {
+            "id": "S02-porridge-table"
+          }
+        },
+        "stepId": "revolt-despawn-porridge-table"
+      },
+      {
         "action": "scenario.command",
         "params": {
           "operation": "s02.uprising",
@@ -3401,19 +3437,71 @@
       {
         "action": "showTip",
         "params": {
-          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。此刻还缺一座营寨：用军团面板（G）下达「扎营」，或到营旗处插旗，营寨便会立起。"
+          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。张角下令：全军就地扎营——到营地中央的令旗处插旗立寨。"
         },
         "stepId": "revolt-win-tip"
       }
     ],
     "id": "trg_s02_revolt_win",
-    "name": "⑨ 起事：县尉 100 兵全灭——坐实起事、县尉逃走",
+    "name": "⑨ 起事：县尉 100 兵全灭——坐实起事、县尉逃走（清理施粥段物件）",
     "once": true,
     "when": {
       "params": {
         "group": "S02-revolt-county"
       },
       "type": "waveCleared"
+    }
+  },
+  {
+    "do": [
+      {
+        "action": "despawnPlacements",
+        "params": {
+          "selector": {
+            "id": "S02-grain-cart-1"
+          }
+        },
+        "stepId": "porridge-cleanup-grain-cart"
+      },
+      {
+        "action": "despawnPlacements",
+        "params": {
+          "selector": {
+            "id": "S02-porridge-cauldron"
+          }
+        },
+        "stepId": "porridge-cleanup-cauldron"
+      },
+      {
+        "action": "despawnPlacements",
+        "params": {
+          "selector": {
+            "id": "S02-building-porridge-shed"
+          }
+        },
+        "stepId": "porridge-cleanup-porridge-shed"
+      },
+      {
+        "action": "despawnPlacements",
+        "params": {
+          "selector": {
+            "id": "S02-porridge-table"
+          }
+        },
+        "stepId": "porridge-cleanup-porridge-table"
+      }
+    ],
+    "id": "trg_s02_porridge_site_cleanup",
+    "name": "起事后进村：清理施粥段物件（幂等；兼容起事已发生、清理步骤未走过的旧档）",
+    "once": false,
+    "if": {
+      "flag": "s02RevoltConfirmed"
+    },
+    "when": {
+      "params": {
+        "sceneId": "S02"
+      },
+      "type": "sceneEnter"
     }
   },
   {
@@ -3820,7 +3908,7 @@
             "when": {
               "args": [
                 {
-                  "name": "story.s02Prepared",
+                  "name": "story.s02ControlReturned",
                   "op": "var"
                 },
                 {
@@ -3839,7 +3927,7 @@
       }
     ],
     "id": "trg_s02_camp_banner",
-    "name": "整备后：插下扎营令旗——全军就地扎营",
+    "name": "起事后：插下扎营令旗——全军就地扎营",
     "once": false,
     "when": {
       "params": {

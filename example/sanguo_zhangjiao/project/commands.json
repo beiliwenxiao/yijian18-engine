@@ -1265,6 +1265,20 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.yellow.child.spawned",
+    "name": "荒村：黄巾小信众 NPC 生成（替换乞讨孩童，2026-12-12 用户裁定）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02YellowChildSpawned",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.uprising",
     "name": "荒村：张角举事、破旧村落转为黄巾军营",
     "transaction": {

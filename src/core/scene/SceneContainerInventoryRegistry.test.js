@@ -38,6 +38,28 @@ describe('SceneContainerInventoryRegistry 易失容器', () => {
     expect(chest.items).toEqual([{ itemId: 'item.herb', quantity: 1 }]);
   });
 
+  it('旧档缺失新注册的持久容器：校验通过，恢复后保持初始空态', () => {
+    const registry = new SceneContainerInventoryRegistry();
+    const chest = makeInventory([{ itemId: 'item.herb', quantity: 1 }]);
+    const stash = makeInventory([]);
+    registry.register('s01-shelter-chest:inventory', chest);
+    // 版本演进新增的持久容器（如 player-stash:inventory），旧档尚未创建
+    registry.register('player-stash:inventory', stash);
+
+    const legacy = {
+      schemaVersion: 1,
+      entries: [{ id: 's01-shelter-chest:inventory', items: [{ itemId: 'item.herb', quantity: 2 }], operationSequence: 5 }]
+    };
+    expect(registry.validateSerialized(legacy)).toEqual({ ok: true, errors: [] });
+    expect(registry.restore(legacy)).toEqual({ ok: true });
+    expect(chest.items).toEqual([{ itemId: 'item.herb', quantity: 2 }]);
+    expect(stash.items).toEqual([]);
+    // 恢复后再序列化：新容器以空态入档，下次存档起正常持久化
+    const resaved = registry.serialize();
+    expect(resaved.entries.map(entry => entry.id).sort())
+      .toEqual(['player-stash:inventory', 's01-shelter-chest:inventory']);
+  });
+
   it('同一实例重复注册幂等；不同实例或与持久 id 冲突时报错', () => {
     const registry = new SceneContainerInventoryRegistry();
     const camp = makeInventory([]);

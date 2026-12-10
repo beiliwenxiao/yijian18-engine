@@ -72,6 +72,12 @@ export class SceneContainerInventoryRegistry {
     };
   }
 
+  /**
+   * 校验存档的容器库存段。
+   * 兼容语义：已注册但存档缺失的持久容器 = 版本演进新增的容器（旧档尚未创建），
+   * 不算错误——restore 只回放存档内条目，缺失容器保持注册时的初始（空）状态。
+   * 致命项仅三类：段格式无效、条目无效/重复、条目引用未注册容器。
+   */
   validateSerialized(data) {
     if (data == null) return { ok: true, errors: [] };
     const errors = [];
@@ -85,11 +91,6 @@ export class SceneContainerInventoryRegistry {
         continue;
       }
       seen.add(entry.id);
-    }
-    for (const id of this.entries.keys()) {
-      if (!seen.has(id)) {
-        errors.push({ code: 'missingContainerInventoryEntry', path: 'entries', message: `缺少容器库存条目：${id}` });
-      }
     }
     return { ok: errors.length === 0, errors };
   }

@@ -899,6 +899,63 @@
     ],
     "steps": [
       {
+        "id": "camp",
+        "objectiveType": "commit.fact",
+        "target": "story.s02.camp.laid",
+        "title": "指挥全军扎营（第一波战斗后先立营寨）",
+        "type": "objective"
+      },
+      {
+        "eventMatcher": {
+          "params": {},
+          "type": "armyCampLaid"
+        },
+        "id": "campComplete",
+        "once": true,
+        "steps": [
+          {
+            "action": "state.transaction",
+            "id": "camp-laid-fact",
+            "params": {
+              "definitionId": "story.s02.camp.laid"
+            },
+            "title": "提交事实",
+            "type": "action"
+          },
+          {
+            "action": "state.transaction",
+            "id": "overnight-fact",
+            "params": {
+              "definitionId": "story.s02.overnight.done"
+            },
+            "title": "提交事实",
+            "type": "action"
+          },
+          {
+            "action": "spawnPlacements",
+            "id": "camp-decor-spawn",
+            "params": {
+              "selector": {
+                "group": "S02-camp-decor"
+              }
+            },
+            "title": "生成 S02-camp-decor",
+            "type": "action"
+          },
+          {
+            "action": "showTip",
+            "id": "camp-prepare-tip",
+            "params": {
+              "text": "营寨已立。张角有话对你说——整备防线与工事的差事随后交到你手上。"
+            },
+            "title": "提示",
+            "type": "action"
+          }
+        ],
+        "title": "扎营完成：当夜与整备期（开战改由玩家对话号令，2026-12-04）",
+        "type": "event"
+      },
+      {
         "action": "startDialogue",
         "id": "allegiance-dialogue",
         "params": {
@@ -1069,63 +1126,6 @@
         "objectiveType": "commit.fact",
         "target": "story.s02.prepared",
         "title": "整备完毕（兵员/装备/补给/姿态）",
-        "type": "objective"
-      },
-      {
-        "eventMatcher": {
-          "params": {},
-          "type": "armyCampLaid"
-        },
-        "id": "campComplete",
-        "once": true,
-        "steps": [
-          {
-            "action": "state.transaction",
-            "id": "camp-laid-fact",
-            "params": {
-              "definitionId": "story.s02.camp.laid"
-            },
-            "title": "提交事实",
-            "type": "action"
-          },
-          {
-            "action": "state.transaction",
-            "id": "overnight-fact",
-            "params": {
-              "definitionId": "story.s02.overnight.done"
-            },
-            "title": "提交事实",
-            "type": "action"
-          },
-          {
-            "action": "spawnPlacements",
-            "id": "camp-decor-spawn",
-            "params": {
-              "selector": {
-                "group": "S02-camp-decor"
-              }
-            },
-            "title": "生成 S02-camp-decor",
-            "type": "action"
-          },
-          {
-            "action": "showTip",
-            "id": "camp-prepare-tip",
-            "params": {
-              "text": "营寨已立，翌日清晨官军将至。整备防线与工事（军团指令·扎营可继续加固），准备就绪后找黄巾信使下达守城号令。"
-            },
-            "title": "提示",
-            "type": "action"
-          }
-        ],
-        "title": "扎营完成：当夜与整备期（开战改由玩家对话号令，2026-12-04）",
-        "type": "event"
-      },
-      {
-        "id": "camp",
-        "objectiveType": "commit.fact",
-        "target": "story.s02.camp.laid",
-        "title": "指挥全军扎营",
         "type": "objective"
       },
       {

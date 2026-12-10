@@ -70,21 +70,6 @@
           "y": 527
         },
         {
-          "depthSort": true,
-          "height": 120,
-          "id": "S02-recruit-flag",
-          "imageId": "s09.flag.warrior",
-          "name": "招兵旗",
-          "rotation": 0,
-          "semanticRole": "landmarkBuilding",
-          "sortY": 420,
-          "type": "image",
-          "visualDescription": "黄巾招兵旗；施粥招兵段招募交互点。",
-          "width": 80,
-          "x": 1010,
-          "y": 232
-        },
-        {
           "height": 100,
           "id": "S02-zone-s09-exit",
           "name": "前往广宗大营出口",
@@ -1412,6 +1397,29 @@
           "y": 504
         },
         {
+          "group": "S02-relief-site",
+          "id": "S02-relief-yellow-child",
+          "kind": "enemy",
+          "name": "黄巾小信众",
+          "overrides": {
+            "aiActive": false
+          },
+          "ref": "enemy.s02_yellow_child",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02YellowChildSpawned"
+          },
+          "tags": [
+            "story",
+            "s02",
+            "general"
+          ],
+          "type": "ref",
+          "x": 631,
+          "y": 504
+        },
+        {
           "group": "S02-hero-recruit-liaohua",
           "id": "S02-hero-recruit-liaohua",
           "kind": "enemy",
@@ -2565,9 +2573,18 @@
         },
         {
           "activeWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02AllegianceIndependent"
+            "all": [
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02AllegianceIndependent"
+              },
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02CampLaid"
+              }
+            ]
           },
           "event": "interact",
           "height": 150,
@@ -2586,9 +2603,18 @@
         },
         {
           "activeWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02AllegianceJoined"
+            "all": [
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02AllegianceJoined"
+              },
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02CampLaid"
+              }
+            ]
           },
           "event": "interact",
           "height": 150,
@@ -2826,7 +2852,7 @@
           "activeWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02Prepared"
+            "path": "s02ControlReturned"
           },
           "event": "interact",
           "height": 120,

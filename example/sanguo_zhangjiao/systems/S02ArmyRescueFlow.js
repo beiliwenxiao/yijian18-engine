@@ -31,6 +31,7 @@ import {
   S02_HERO_RECRUITS,
   S02_HERO_PLACEMENT_PREFIX,
   S02_BEGGAR_PLACEMENT_ID,
+  S02_YELLOW_CHILD_PLACEMENT_ID,
   S02_BEGGAR_GENERAL_TITLE
 } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
@@ -353,7 +354,8 @@ export class S02ArmyRescueCoordinator {
     // 留作将来长大后成为某个名将；已入编（squadMember）且存活才列为将领）
     if (this.scene.currentSceneId === 'S02') {
       const child = (this.scene.entityStore?.all || []).find(item =>
-        item?.placementId === S02_BEGGAR_PLACEMENT_ID
+        (item?.placementId === S02_BEGGAR_PLACEMENT_ID
+          || item?.placementId === S02_YELLOW_CHILD_PLACEMENT_ID)
         && item.getComponent?.('squadMember')
         && item.isDead !== true && item.isDying !== true);
       if (child) {
@@ -444,7 +446,9 @@ export class S02ArmyRescueCoordinator {
     // 主角不回收（死亡走专属 soul/复活链，装备背包留在原地复活即回）；只回收将领层实体
     const candidates = [zhangjiao];
     const child = (scene.entityStore?.all || []).find(item =>
-      item?.placementId === S02_BEGGAR_PLACEMENT_ID && item.getComponent?.('squadMember'));
+      (item?.placementId === S02_BEGGAR_PLACEMENT_ID
+        || item?.placementId === S02_YELLOW_CHILD_PLACEMENT_ID)
+      && item.getComponent?.('squadMember'));
     if (child) candidates.push(child);
     for (const hero of S02_HERO_RECRUITS) {
       const entity = (scene.entityStore?.all || []).find(item =>
@@ -2045,6 +2049,11 @@ export class S02ArmyRescueCoordinator {
     }
     const layout = scene.context?.ui?.layout;
     if (!layout?.bindPlayer) return { ok: false, code: 'panelLayoutUnavailable' };
+    // 操控参照阵营归一（2026-12-12 用户反馈「切换将领后廖化/斐元绍血条变红」）：
+    // 头顶血条分色、AI 索敌、友军 AOE 过滤都以 playerEntity 为参照走 isHostileFaction——
+    // 乞讨孩童 def faction='friendly' 作参照时，ally/player 全体掉进尾部敌对兜底（恒红）。
+    // 操控中即玩家方：幂等置 ally；被切走后的自动作战 AI 同样受益（不打自己人）。
+    entity.faction = 'ally';
     const armyId = this._playerArmyId();
     // 原操控者小兵化：挂军团（幂等）+ 姿态机接管（自动攻击/听军团命令）
     if (current && current.isDead !== true && current.isDying !== true) {
@@ -2186,6 +2195,33 @@ export class S02ArmyRescueCoordinator {
         movement.velocity.y = 0;
       }
       zhangjiao.getComponent?.('sprite')?.playAnimation?.('idle');
+      // 解除附身=收容归营（2026-12-12 用户反馈「张角跑哪里去了」）：此前释放后张角
+      // 无 squad/无命令/无 AI——永远站在附身结束时玩家留下的任何位置（战场边角），
+      // 军团收拢也收不到他。与 _enlistBeliever 同语义：入编军团 + hold 驻守稻草铺旁
+      // （附身躺卧位的营地锚点），无论释放时身在何处都会走回营地站桩、警戒自动接战。
+      const armyId = this._playerArmyId();
+      if (armyId && zhangjiao.isDead !== true && zhangjiao.isDying !== true) {
+        const member = zhangjiao.getComponent?.('squadMember');
+        if (member) member.armyId = armyId;
+        else zhangjiao.addComponent?.(new SquadMemberComponent({ armyId, formationIndex: 89 }));
+        scene.armyCommandFlow?.system?.registerUnit?.(zhangjiao, {
+          armyId, formationIndex: 89, unitClass: zhangjiao.unitClass || ''
+        });
+        scene.aiSystem?.deactivateAI?.(zhangjiao, 'defensive');
+      }
+      const campOffset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
+      const strawBed = (scene.context?.services?.placements?.placements || [])
+        .find(entry => entry?.id === STRAW_BED_PLACEMENT);
+      // 放置投影是世界系直接用；常量位是场景局部系需加偏移（与 possessCommander 同源）
+      const post = strawBed && Number.isFinite(Number(strawBed.x))
+        ? { x: Number(strawBed.x) + 40, y: Number(strawBed.y) + 8 }
+        : { x: 541 + (campOffset.x || 0), y: 476 + (campOffset.y || 0) };
+      const command = zhangjiao.getComponent?.('commandState');
+      if (command) {
+        command.stance = 'hold';
+        command.post = post;
+        command.goal = null;
+      }
     }
     this._possession = null;
     scene._possessionActive = false;

@@ -543,6 +543,13 @@ export class ArmyCommandSystem {
 
   getUnitCount() { return this.units.size; }
 
+  /** 注销军团单位（剧情性离场/换人迁移用；幂等）。despawn 已入编单位前调用，
+   *  避免 units 表残留幽灵条目（消费侧的 isDead 过滤拦不住「已销毁但仍被引用」的实体）。 */
+  unregisterUnit(entity) {
+    if (!entity?.id) return false;
+    return this.units.delete(entity.id);
+  }
+
   /** 存活己方单位数（濒死/死亡不计；武将不在 units 内）。 */
   getAliveUnitCount() {
     let count = 0;

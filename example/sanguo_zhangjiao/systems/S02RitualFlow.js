@@ -111,12 +111,17 @@ export const S02_HERO_RECRUITS = [
 /** 武将实体 placementId 前缀（将领层扫描 / 读档补扫共用）。 */
 export const S02_HERO_PLACEMENT_PREFIX = 'S02-hero-recruit-';
 
-/** 乞讨孩童（2026-12-05 用户裁定：也要可以转化为黄巾众——交互一次入编，改名黄巾小信众；
- *  2026-12-06 用户裁定：首碗即入教（第一个转化），入将领层——留作将来长大后成为名将）。 */
+/** 乞讨孩童（2026-12-05 用户裁定：也要可以转化为黄巾众——交互一次入编；
+ *  2026-12-06 用户裁定：首碗即入教（第一个转化），入将领层——留作将来长大后成为名将；
+ *  2026-12-12 用户裁定：乞讨孩童与黄巾小信众是两个不同 NPC——入教即换人，黄巾小信众
+ *  在孩童原位生成（独立放置点 + 独立事实门控），不再原地改名）。 */
 export const S02_BEGGAR_PLACEMENT_ID = 'S02-relief-child';
 const BEGGAR_PLACEMENT_ID = S02_BEGGAR_PLACEMENT_ID;
 const BEGGAR_FACT_ID = 'story.s02.beggar.joined';
-const BEGGAR_ARMY_NAME = '黄巾小信众';
+/** 黄巾小信众（入教后的新 NPC）：同位替换乞讨孩童；旧档（改名链）由事实缺失自然跳过。 */
+export const S02_YELLOW_CHILD_PLACEMENT_ID = 'S02-relief-yellow-child';
+const YELLOW_CHILD_PLACEMENT_ID = S02_YELLOW_CHILD_PLACEMENT_ID;
+const YELLOW_CHILD_FACT_ID = 'story.s02.yellow.child.spawned';
 /** 孩童将领头衔（将领层投影用，2026-12-06 用户裁定；将来名将映射后续里程碑定）。 */
 export const S02_BEGGAR_GENERAL_TITLE = '黄巾小将';
 
@@ -128,6 +133,8 @@ export class S02RitualFlow {
     this.coins = 0;
     this.sequence = 0;
     this._busy = false;
+    /** 旧档迁移进行中标志（每秒补扫驱动，防重入）。 */
+    this._migratingChild = false;
     /** 采集式进行中的一步（{kind:'relief', remaining}）；null=空闲。 */
     this._pending = null;
     /** 新募信众镜像（读档后从事实恢复）。 */
@@ -457,12 +464,12 @@ export class S02RitualFlow {
   //  喝完即入教；无独立 E 键交互。满员缺位时随后续发放自动补招）─────────────────
 
   /**
-   * 孩童入编（第一个转化为「黄巾小信众」，入将领层——留作将来长大后成为名将，
-   * 成长映射留给后续里程碑，事实 s02BeggarJoined 已随档持久化）：军团满员不转化
-   * （fact 不提交，后续发放自动重试）；成功后提交事实 → 改名 → 入编（hold 驻守）
-   * → 旁白提示。首碗链上任务对话（serveLine/coinGift）同帧接续，故 auto 路径不播
-   * 独立对白——首碗旁白即入教叙事。事实在代码侧成功后提交，避免满员拒绝时
-   * fact 已写、孩童未入编的分叉。
+   * 孩童入教=换人（2026-12-12 用户裁定）：乞讨孩童与黄巾小信众是两个不同 NPC——
+   * 首碗递出即入教：孩童永久离场（tombstone 防流式复活），黄巾小信众在孩童原位
+   * 生成并入编（hold 驻守）。新 NPC 由独立事实 s02YellowChildSpawned 门控：
+   * 旧档（fact 缺失）不生成新放置点，原改名实体保留，双链共存互不干扰。
+   * 军团满员不转化（fact 不提交，后续发放自动重试）；首碗链上任务对话
+   * （serveLine/coinGift）同帧接续，故 auto 路径不播独立对白——首碗旁白即入教叙事。
    */
   _joinBeggarChild() {
     if (this._story()?.s02BeggarJoined === true) return { ok: true, idempotent: true };
@@ -471,13 +478,16 @@ export class S02RitualFlow {
       && entity.isDead !== true && entity.isDying !== true);
     if (!child) return { ok: false, code: 'childMissing' };
     if (!this._legionHasRoom()) return { ok: false, code: 'notReady' };
+    const placements = this.scene.context?.services?.placements || null;
     return Promise.resolve(this._submit(BEGGAR_FACT_ID))
-      .then(() => {
-        // 改名双写：entity.name（军团面板/兜底渲染读）+ NameComponent（头顶
-        // _renderName 只读组件，孩童入将领层后走该路径——漏写会一直显示旧名）
-        child.name = BEGGAR_ARMY_NAME;
-        child.getComponent?.('name')?.setName?.(BEGGAR_ARMY_NAME);
-        this._enlistBeliever(child);
+      .then(() => this._submit(YELLOW_CHILD_FACT_ID))
+      .then(() => Promise.resolve(placements?.despawn?.({ id: BEGGAR_PLACEMENT_ID })))
+      .then(() => Promise.resolve(
+        placements?.spawn({ placementId: YELLOW_CHILD_PLACEMENT_ID })))
+      .then(result => {
+        const spawned = (Array.isArray(result?.entities) ? result.entities : []).find(Boolean) || null;
+        if (!spawned) return { ok: false, code: 'yellowChildSpawnFailed' };
+        this._enlistBeliever(spawned);
         this._tip('孩子喝完符水，把碗捧还给你——张角取下一块黄巾，亲手系在他的额头上。荒村第一个信众入列。', '旁白');
         return { ok: true };
       })
@@ -564,9 +574,10 @@ export class S02RitualFlow {
     }
   }
 
-  /** 该放置点实体是否将领层（孩童黄巾小信众 / 知名武将来投）。普通信众士兵返回 false。 */
+  /** 该放置点实体是否将领层（孩童/黄巾小信众/来投武将）。普通信众士兵返回 false。 */
   _isGeneralPlacement(placementId) {
     return placementId === BEGGAR_PLACEMENT_ID
+      || placementId === YELLOW_CHILD_PLACEMENT_ID
       || (typeof placementId === 'string' && placementId.startsWith(S02_HERO_PLACEMENT_PREFIX));
   }
 
@@ -612,22 +623,143 @@ export class S02RitualFlow {
     }
   }
 
-  /** 周期补扫（每秒）：读档后信众/武将/已转化孩童实体晚于本流程就绪，
+  /** 周期补扫（每秒）：读档后信众/武将/已转化孩童/黄巾小信众实体晚于本流程就绪，
    *  按放置点 id 前缀（孩童按事实门控）找未入编实体补齐 squadMember。 */
   _sweepUnenlistedRecruits() {
     const store = this.scene.entityStore;
     if (!store?.all) return;
-    const beggarEnlisted = this._story()?.s02BeggarJoined === true;
+    const story = this._story();
+    // 旧档迁移（2026-12-12 用户裁定；幂等）：改名链旧档升级为独立黄巾小信众 NPC
+    if (story?.s02BeggarJoined === true && story?.s02YellowChildSpawned !== true) {
+      Promise.resolve(this._migrateLegacyYellowChild()).catch(() => {});
+    }
+    const beggarEnlisted = story?.s02BeggarJoined === true;
+    const yellowSpawned = story?.s02YellowChildSpawned === true;
     for (const entity of store.all) {
       const placementId = entity?.placementId;
       const isRecruit = typeof placementId === 'string'
         && (placementId.startsWith(RECRUIT_PLACEMENT_ID)
           || placementId.startsWith(S02_HERO_PLACEMENT_PREFIX)
-          || (beggarEnlisted && placementId === BEGGAR_PLACEMENT_ID));
+          || (beggarEnlisted && placementId === BEGGAR_PLACEMENT_ID)
+          || (yellowSpawned && placementId === YELLOW_CHILD_PLACEMENT_ID));
       if (!isRecruit) continue;
       if (entity.getComponent?.('squadMember')) continue;
       this._enlistBeliever(entity);
     }
+  }
+
+  /**
+   * 旧档迁移（2026-12-12 用户裁定；幂等）：改名链旧档（s02BeggarJoined=true 且
+   * s02YellowChildSpawned 缺失）把原「乞讨孩童改名实体」升级为独立黄巾小信众 NPC。
+   * 顺序：提交生成事实 → 新 NPC 在旧实体当前位置生成 → 装备/随身背包/账本/HP 过户
+   * → 入编（军团归属沿用旧条目）→ 若旧实体正被操控则切控到新实体 → 旧实体注销军团 +
+   * tombstone 离场。幂等：生成事实 + 墓碑双门控，每秒补扫驱动全程一次。
+   * 旧实体不在场（未进 S02 / 已被清理）：补事实 + 远程墓碑孩童放置点——防止下次进
+   * S02 时孩童与新 NPC 双生成；新 NPC 由事实门控自然重生。
+   */
+  _migrateLegacyYellowChild() {
+    const story = this._story();
+    if (story?.s02BeggarJoined !== true || story?.s02YellowChildSpawned === true) {
+      return Promise.resolve({ ok: true, idempotent: true });
+    }
+    if (this._migratingChild === true) return Promise.resolve({ ok: true, busy: true });
+    const placements = this.scene.context?.services?.placements || null;
+    const legacy = (this.scene.entityStore?.all || []).find(entity =>
+      entity?.placementId === BEGGAR_PLACEMENT_ID) || null;
+    if (!legacy || !placements) {
+      // 实体不在场：只补事实 + 远程墓碑，等下次进 S02 由放置点重生链接管
+      return Promise.resolve(this._submit(YELLOW_CHILD_FACT_ID))
+        .then(() => Promise.resolve(placements?.despawn?.({ id: BEGGAR_PLACEMENT_ID })))
+        .then(() => ({ ok: true, legacyAbsent: true }))
+        .catch(() => ({ ok: false, code: 'migrateSubmitFailed' }));
+    }
+    this._migratingChild = true;
+    const alive = legacy.isDead !== true && legacy.isDying !== true;
+    const inventory = legacy.getComponent?.('inventory');
+    const equipment = legacy.getComponent?.('equipment');
+    const stats = legacy.getComponent?.('stats');
+    const legacyMember = legacy.getComponent?.('squadMember');
+    const position = legacy.getComponent?.('transform')?.position || null;
+    const resolveDef = id => this.scene.gameLoader?.definitionRepository?.get('items', id)
+      || this.scene.gameLoader?.definitionRepository?.get('equipment', id);
+    // 真实旧档的将领背包/装备在存档 generals 段（按旧 entityId 存）——新实体按新 id
+    // 查不到，迁移必须显式过户（M3-2 同语义：存档事实优先）
+    const savedGenerals = Array.isArray(this.scene._savedGeneralsState) ? this.scene._savedGeneralsState : null;
+    const savedSelf = savedGenerals?.find(entry => entry?.entityId === BEGGAR_PLACEMENT_ID) || null;
+    const scene = this.scene;
+    return Promise.resolve(this._submit(YELLOW_CHILD_FACT_ID))
+      .then(() => Promise.resolve(placements.spawn({ placementId: YELLOW_CHILD_PLACEMENT_ID })))
+      .then(result => {
+        const spawned = (Array.isArray(result?.entities) ? result.entities : []).find(Boolean) || null;
+        if (!spawned) return { ok: false, code: 'yellowChildSpawnFailed' };
+        if (position) {
+          const next = spawned.getComponent?.('transform')?.position;
+          if (next) { next.x = position.x; next.y = position.y; }
+        }
+        // 先入编（补装备栏+随身背包组件），再过户——组件在 enlist 时才创建
+        this._enlistBeliever(spawned);
+        const nextInventory = spawned.getComponent?.('inventory');
+        const nextEquipment = spawned.getComponent?.('equipment');
+        if (alive) {
+          // 本会话已入编旧实体的实时数据优先（比存档快照更新）
+          if (nextInventory && inventory) {
+            const liveItems = inventory.exportItems?.() || [];
+            if (liveItems.length > 0) {
+              nextInventory.setDefinitionResolver?.(resolveDef);
+              nextInventory.loadItems(liveItems);
+            }
+            if (typeof inventory.exportLedger === 'function' && typeof nextInventory.loadLedger === 'function') {
+              const liveLedger = inventory.exportLedger();
+              if (liveLedger && Object.keys(liveLedger).length > 0) nextInventory.loadLedger(liveLedger);
+            }
+          }
+          if (nextEquipment && equipment) {
+            const liveEquipment = equipment.exportEquipment?.() || {};
+            if (Object.keys(liveEquipment).length > 0) {
+              nextEquipment.setDefinitionResolver?.(resolveDef);
+              nextEquipment.loadEquipment(liveEquipment);
+            }
+          }
+          const nextStats = spawned.getComponent?.('stats');
+          if (nextStats && stats) {
+            nextStats.hp = Math.max(1, Math.min(nextStats.maxHp || 1, Number(stats.hp) || nextStats.maxHp || 1));
+          }
+        }
+        // 存档 generals 段过户（实时数据缺位时的权威来源；live 已覆盖的物品不覆盖）
+        if (savedSelf) {
+          if (nextInventory) {
+            nextInventory.setDefinitionResolver?.(resolveDef);
+            if (Array.isArray(savedSelf.inventory) && savedSelf.inventory.length > 0
+              && (nextInventory.exportItems?.() || []).length === 0) {
+              nextInventory.loadItems(savedSelf.inventory);
+            }
+            if (savedSelf.ledger && typeof nextInventory.loadLedger === 'function'
+              && Object.keys(nextInventory.exportLedger?.() || {}).length === 0) {
+              nextInventory.loadLedger(savedSelf.ledger);
+            }
+          }
+          if (nextEquipment && savedSelf.equipment && typeof nextEquipment.loadEquipment === 'function'
+            && Object.keys(savedSelf.equipment).length > 0
+            && Object.keys(nextEquipment.exportEquipment?.() || {}).length === 0) {
+            nextEquipment.setDefinitionResolver?.(resolveDef);
+            nextEquipment.loadEquipment(savedSelf.equipment);
+          }
+        }
+        const legacyMemberAlive = alive ? legacyMember : null;
+        if (legacyMemberAlive) {
+          const member = spawned.getComponent?.('squadMember');
+          if (member && legacyMemberAlive.armyId) member.armyId = legacyMemberAlive.armyId;
+        }
+        // 旧实体正被操控：先切控到新实体（总绑定原语），再注销+离场旧实体
+        if (alive && scene.playerEntity === legacy) {
+          scene.s02ArmyRescueCoordinator?.switchGeneral?.(spawned);
+        }
+        scene.armyCommandFlow?.system?.unregisterUnit?.(legacy);
+        return Promise.resolve(placements.despawn?.({ id: BEGGAR_PLACEMENT_ID }))
+          .then(() => ({ ok: true }));
+      })
+      .catch(() => ({ ok: false, code: 'migrateFailed' }))
+      .finally(() => { this._migratingChild = false; });
   }
 
   /** 首碗 + 首串都完成后开启 100 秒巡查倒计时（幂等；2026-12-01 二次裁定 30 → 100）。 */
