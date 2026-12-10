@@ -16,6 +16,13 @@ import { SkeletonComponent } from '../ecs/components/SkeletonComponent.js';
 import { createPlayerSkeletonStateMapper } from '../animation/PlayerSkeletonStateMapper.js';
 import { SwayFXRenderer } from './fx/SwayFX.js';
 
+/** NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示）。 */
+const FACTION_LABELS = Object.freeze({
+  yellow_turban: '黄巾军',
+  han_government: '官军',
+  player_faction: '自建势力'
+});
+
 /** NPC 头顶攻击倒计时条几何：条高 3px，行距 4px（3 + 1 行间空隙），与血条之间留 1px。 */
 const COUNTDOWN_BAR_HEIGHT = 3;
 const COUNTDOWN_ROW_STEP = 4;
@@ -924,7 +931,11 @@ export class EntityRenderer2D {
    */
   _renderOverheadCache(ctx, entity, x, y, height, showName = true) {
     const name = entity.getComponent?.('name');
-    const text = String(name?.name || entity.name || '');
+    // 所属势力后缀（2026-12-10 用户裁定②）：NPC 头顶名称标注所属势力，阵营关系一目了然；
+    // 无 factionId 或映射外的实体不显示（与旧行为一致）。
+    const factionLabel = FACTION_LABELS[String(entity?.factionId || '')] || '';
+    const baseName = String(name?.name || entity.name || '');
+    const text = factionLabel && baseName ? `${baseName}〔${factionLabel}〕` : baseName;
     const stats = entity.getComponent?.('stats');
     // 建筑实体（营地防御工事等）无 stats 组件：血条读 BuildingComponent（M3 栅栏/营门/箭塔）
     const building = stats ? null : entity.getComponent?.('building');

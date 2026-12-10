@@ -126,9 +126,15 @@ export class S02ArmyRescueCoordinator {
       campLaidTip: { text: '营地扎立完成：篝火燃起，全军就地驻守。', title: '扎营' },
       batches: [
         // 功能建筑/营门/营地三件套（火堆/制皮木支架/小庇护所）随 s02CampLaid 立即立起，
-        // 20 段营栅 8 秒后随 s02CampWalls 成圈（2026-12-01 用户裁定的扎营分批演出）
+        // 20 段营栅 8 秒后随 s02CampWalls 成圈（2026-12-01 用户裁定的扎营分批演出）。
+        // S02 任务期物品（粥棚桌/施粥大锅/粥棚/稻草铺）随扎营退场（2026-12-10 用户裁定）。
         { fact: 'story.s02.camp.laid', groups: ['S02-camp-buildings'], delayMs: 0,
-          tombstones: [{ id: 'S02-porridge-table', reason: 's02CampLaid' }] },
+          tombstones: [
+            { id: 'S02-porridge-table', reason: 's02CampLaid' },
+            { id: 'S02-porridge-cauldron', reason: 's02CampLaid' },
+            { id: 'S02-building-porridge-shed', reason: 's02CampLaid' },
+            { id: 'S02-straw-bed', reason: 's02CampLaid' }
+          ] },
         { fact: 'story.s02.camp.walls', groups: ['S02-camp-buildings'], delayMs: 8000 }
       ],
       tentUpgrade: {
@@ -885,67 +891,6 @@ export class S02ArmyRescueCoordinator {
         scene._showScreenTip?.('购马失败：命令网关不可用。', { title: '购马' });
       });
     return { ok: true };
-  }
-
-  /**
-   * 战役邀请处理（2026-12-10 裁定）：join=随军介入（复用介入战场映射）；refuse=叛离
-   * 黄巾——提交事实后由 applyAllegianceFaction 收敛势力归属（player_faction），将领层
-   * 除名（_generals 门禁）、张角军团不再并入（_absorbZhangjiaoArmy 门禁）。
-   */
-  _handleFactionChoiceCommand(command = {}) {
-    const scene = this.scene;
-    const view = scene.irreversibleChoiceView;
-    const stateFlow = scene.sanguoSceneStateFlow || null;
-    const invite = stateFlow?._factionInviteSiege || null;
-    if (command.type === 'cancel') {
-      view?.close?.();
-      if (stateFlow) stateFlow._factionInviteSiege = null;
-      return true;
-    }
-    if (command.type !== 'selectChoice') return false;
-    if (command.choiceId === 'join') {
-      view?.close?.();
-      if (stateFlow) stateFlow._factionInviteSiege = null;
-      if (invite?.unitId) {
-        scene.publishApplicationEvent?.('army.siegeInterveneRequested',
-          { unitId: invite.unitId }, { reason: 'factionInvite' });
-      } else {
-        scene._showScreenTip?.('已确认随军参战；战场定位缺失，可在大地图围城面板再次介入。', { title: '随军令' });
-      }
-      return true;
-    }
-    if (command.choiceId !== 'refuse') return false;
-    const gateway = scene.sceneRuntime?.commandGateway;
-    const actorRef = scene.playerEntity?.id;
-    if (!gateway || !actorRef) {
-      scene._showScreenTip?.('命令网关不可用，叛离未生效。', { title: '叛离黄巾' });
-      view?.setBusy?.(false);
-      return true;
-    }
-    view?.setBusy?.(true);
-    const request = gateway.execute({
-      intentType: 'state.transaction',
-      actorRef,
-      operationId: `story:story.s02.faction.betrayed:${++this._recruitSeq}`,
-      payload: { definitionId: 'story.s02.faction.betrayed' }
-    });
-    Promise.resolve(request)
-      .then(result => {
-        view?.setBusy?.(false);
-        view?.close?.();
-        if (stateFlow) stateFlow._factionInviteSiege = null;
-        if (result?.ok === false) {
-          scene._showScreenTip?.('叛离结算未通过，请重试。', { title: '叛离黄巾' });
-          return;
-        }
-        stateFlow?.applyAllegianceFaction?.();
-        scene._showScreenTip?.('你已叛离黄巾军：黄巾各部与你为敌，将领层除名。', { title: '叛离黄巾' });
-      })
-      .catch(() => {
-        view?.setBusy?.(false);
-        scene._showScreenTip?.('叛离结算异常，请重试。', { title: '叛离黄巾' });
-      });
-    return true;
   }
 
   /**
@@ -2080,8 +2025,11 @@ export class S02ArmyRescueCoordinator {
    */
   switchGeneral(entity) {
     const scene = this.scene;
-    const current = scene.playerEntity || scene.context?.player?.entity || null;
     if (!entity?.id) return { ok: false, code: 'generalMissing' };
+    // 附身与切换是同一状态机（2026-12-10 用户裁定）：附身态下切换=再次附身——
+    // 先解除附身剧情态（主角起身、躺卧/半坐清场），再走统一切换流程。
+    if (this._possession) this.releaseCommander();
+    const current = scene.playerEntity || scene.context?.player?.entity || null;
     if (entity === current) return { ok: true, idempotent: true };
     if (entity.isDead === true || entity.isDying === true) return { ok: false, code: 'generalDead' };
     if (entity.isDowned === true) return { ok: false, code: 'generalDowned' };

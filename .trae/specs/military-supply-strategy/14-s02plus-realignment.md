@@ -926,3 +926,14 @@ transport 占位、游戏内验证。
 7. **领域模型**：`extract-domain-model.mjs --write` 已刷新（780 模块清单）。
 8. **验证**：JSON 全量解析通过；questRuntimeCompilation 22/22（触发器改动后编译兼容）。
    FactionRules/switchGeneral/储物箱互通的定向单测与真实游戏探针**未跑**（本轮未要求）。
+9. **二次收敛（2026-12-10 五条澄清裁定）**：①**撤销 army.siegeStarted 自动弹窗链**（随军令/
+   attackerFactionId/处理路由全撤）——不存在「随军令」，只是任务开始前或战役开始前对玩家的
+   询问，玩家自己选择；反叛入口回归剧情询问层（story.s02.faction.betrayed 事实命令保留）。
+   ②NPC 头顶名称后缀所属势力（FACTION_LABELS：黄巾军/官军/自建势力，factionId 由
+   EntityFactory 既有透传 `enemyData.factionId || entity.faction`）。③**本体受伤/阵亡，
+   战斗结束后无论胜负正常复活，回归最近一次所在的据点**（lastSettlementCampId 1s 幂等
+   记录 + resolvePlayerRespawnPosition 最近据点优先）；城池/要塞/关隘/营地统称城池或据点
+   已入规则文档（army-command-design.md 末行）。④**附身与切换是同一状态机**——附身态下
+   切换将领=再次附身（switchGeneral 先 releaseCommander 清剧情态再统一切换，current
+   在 release 后重取）。⑤S02 扎营 tombstones 扩到全部任务期物品（粥棚桌/施粥大锅/粥棚/
+   稻草铺）。

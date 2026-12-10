@@ -1907,6 +1907,16 @@ export class DataDrivenPrologueScene extends BaseGameScene {
   }
 
   resolvePlayerRespawnPosition() {
+    // 最近据点回归（2026-12-10 用户裁定③）：本体受伤/阵亡，战斗结束后无论胜负都
+    // 正常复活，回归最近一次所在的城池/要塞/关隘/营地（简称城池或据点）。
+    const campId = this.gameLoader?.blackboard?.get?.('storyState')?.lastSettlementCampId || null;
+    if (campId) {
+      const camp = this.foodLedgerSystem?.camps?.get?.(campId) || null;
+      const position = camp?.position;
+      if (Number.isFinite(Number(position?.x)) && Number.isFinite(Number(position?.y))) {
+        return { x: Number(position.x), y: Number(position.y), label: camp?.name || '最近的据点' };
+      }
+    }
     return this._s01s02Coordinator.resolveRespawnPosition()
       || super.resolvePlayerRespawnPosition();
   }

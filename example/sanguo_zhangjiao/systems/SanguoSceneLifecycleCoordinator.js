@@ -218,6 +218,21 @@ function updateAfterBase(deltaTime) {
   if (this._allegianceFactionAccum >= 1) {
     this._allegianceFactionAccum = 0;
     this.sanguoSceneStateFlow?.applyAllegianceFaction?.();
+    // 最近据点记录（2026-12-10 裁定③）：城池/要塞/关隘/营地简称城池或据点——
+    // 本体受伤/阵亡战斗结束后回归最近一次所在的据点（DataDrivenPrologueScene 复活链消费）
+    const ledger = this.foodLedgerSystem;
+    if (ledger?.camps?.size) {
+      const sceneId = this.currentSceneId;
+      const camp = [...ledger.camps.values()].find(entry => entry?.position
+        && (!entry.sceneId || !sceneId || entry.sceneId === sceneId)) || null;
+      if (camp) {
+        const story = this.gameLoader?.blackboard?.get?.('storyState');
+        if (story && story.lastSettlementCampId !== camp.campId) {
+          story.lastSettlementCampId = camp.campId;
+          this.gameLoader.blackboard.set('storyState', story);
+        }
+      }
+    }
     // 将领操控读档恢复：storyState.controlledGeneralId 指向的存活将领重新接管
     // （switchGeneral 对「已是操控者」幂等返回，重复调用无副作用）
     const controlledId = this.gameLoader?.blackboard?.get?.('storyState')?.controlledGeneralId || null;

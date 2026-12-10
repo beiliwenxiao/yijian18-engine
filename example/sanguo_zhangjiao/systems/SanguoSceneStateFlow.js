@@ -199,30 +199,6 @@ async function handleApplicationEvent(event = {}) {
     }
     // 场景切换存档统一挂在 ChunkNavigator.onSceneEnter（DataDrivenPrologueScene），此处不重复触发
   }
-  if (event.type === 'army.siegeStarted') {
-    // 战役邀请（2026-12-10 用户裁定）：加入黄巾后随军参战是义务——拒绝即反叛
-    //（确认窗选择即确认）。仅黄巾发起的战役对加入线未反叛玩家邀请，每场一次。
-    const payload = event.payload || {};
-    const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
-    if (payload.attackerFactionId !== 'yellow_turban'
-      || story.s02AllegianceJoined !== true
-      || story.s02FactionBetrayed === true
-      || !this.irreversibleChoiceView
-      || this.irreversibleChoiceView.visible) {
-      return { ok: true, skipped: true };
-    }
-    this._factionInviteSiege = { unitId: payload.unitId || null, nodeId: payload.nodeId || null };
-    this.irreversibleChoiceView.open({
-      title: '黄巾军战役·随军令',
-      description: `黄巾军已兵临 ${payload.nodeId || '目标'}。随军参战是你的义务——拒绝将被视为叛离黄巾。`,
-      allowCancel: false,
-      choices: [
-        { id: 'join', label: '随军参战', consequences: ['亲自介入这场战役', '战场胜负计入战局'] },
-        { id: 'refuse', label: '拒绝参战', consequences: ['视为叛离黄巾', '黄巾军与你敌对', '逐出将领层', '不可撤回'] }
-      ]
-    });
-    return { ok: true, invited: true };
-  }
   if (event.type === 'army.siegeInterveneRequested') {
     const payload = event.payload || {};
     const flow = this.armyOrderFlow || this.scene?.armyOrderFlow || null;
