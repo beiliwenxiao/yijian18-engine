@@ -811,3 +811,73 @@ R4 涉及军团生成链，放在营地与账本稳定之后。
 **仍未完成**：制造入口目前只有军团面板「造车」按钮（工坊配方链未接）；马匹牵引
 只做扫描计数（闲置马匹来源由剧情/后续提供）；伏兵的大地图探查口径与燃烧的技能侧
 点火未接；手动改令（移动/扎营等）不再有追击需要取消（追击机制已整体移除）。
+
+### 13.14 玩法闭环批次：车辆点击交互 / 建筑点燃 / 攻城转驻防提示（2026-12-10）
+
+1. **运输车点击开舱 + 货舱动作按钮**：
+   - PlayerConvoyFlow.update 末尾新增左键点击车辆开货舱（pickAt 56px、400ms 去抖、
+     面板已开时跳过）——与「靠近 96px 自动弹舱」并列的主动入口。
+   - CargoTransferView 通用扩展：`open(snapshot, { actions })` 每次打开重设底部
+     动作按钮（最多 2 个，防 S01 箱子/营地仓使用方残留）；`_layout.actionButtons`
+     （首按钮左下角、次按钮右下角 110×38）；指针命中发 `onCommand({type:'action',key})`；
+     render 绘制按钮且 active 金色描边。
+   - PlayerConvoyFlow.openCargo 接入 actions（`_cartActions`：跟随军团/原地待命，
+     按当前 mode 高亮），点击动作经 setMode 切换后 `_applyCartActions` 刷新高亮
+     + 快照提示「运输车改为跟随军团。/ 运输车原地驻停。」；修复刷新快照误引
+     `this.direction` → `view.direction`（保持用户当前选中方向）。
+2. **建筑火伤点燃（裁定 10 收尾）**：CombatSystem._applyBuildingDamage 在
+   BuildingComponent.takeDamage 前判定 `damageType` 命中 `/fire|burn|flame|火/`
+   即 `ignite(target)`——栅栏/箭塔等木制建筑被火焰掌/火攻命中进入持续掉血 debuff
+   （tickBurnings 走 BuildingComponent.takeDamage，destroyed 后既有系统接管）。
+   运输车（stats 实体）此前已由 PlayerConvoyFlow._onDamage 同规则点燃。
+3. **攻城转驻防提示（裁定 11 收尾）**：SanguoGameLoaderCoordinator 的
+   armyOrderConfig.onEvent 拦截 `army.siegeConverted` → 屏幕提示「己方据点无需
+   攻城，已转为行军驻防。」（title 军团），事件照常入 armyOrder 应用事件流。
+4. **全量 vitest 回收（用户此前要求）**：2892 过 / 8 失败（6 文件），归因全部为
+   88fe6a49（八阵型/营建面板化批次）遗留的过期断言，与本批零关联——
+   ①FormationResolver 期望 6 策略（现 7，three_lanes）②BattleInfoAdapter 显示名
+   尾段口径 ×2 ③CampStockContainerAdapter 军粮改名 ×2 ④armyCommandSystem 移动
+   下令 ±22（12-06 兵种自动站位排序倒挂修复后未同步）⑤QuestSceneConditionSync
+   期望 S02 营地建筑 ambient 孤儿（S02.json 零改动）⑥golden 快照（触发器清单
+   过期）。本批相关测试（52 例 + node --test 22 例）此前已全过。
+
+**遗留（维持 §13.13 末清单）**：工坊配方链、马匹来源剧情、伏兵大地图探查口径、
+旧档局部坐标窗口、S09 独立 battleId、其余城池介入战场、第 6/7/8 批原生遗留、
+transport 占位、游戏内验证。
+
+### 13.15 遗留功能项批次（2026-12-10，未运行测试）
+
+1. **工坊配方链**：新增配方 `recipe.craft_convoy`（木作台 station.workshop.carpenter，
+   木 60 + 铁 10 → 运输车 ×1，工期 24s，免工钱，craft 熟练 8）；工位 recipes 清单
+   登记三条。实体产物分支：CampFoundationFlow 民夫自动派工跳过 `vehicle.*` 产物
+   （只由玩家在工位亲手造）；`_collectCampReadyProduction` 对 vehicle 产物不走
+   背包/仓库事务——直接 `playerConvoy.spawnCart`（玩家旁、跟随模式），生成失败
+   保持 ready 重试。军团面板「造车」按钮与工坊配方双入口并存。
+2. **马匹来源（购马）**：library 新车辆定义 `vehicle.player.warHorse`（复用突围
+   战马美术）；PlayerConvoyFlow 增 `horses` 表 + `spawnHorse`（无 stats/combat、
+   不参与战斗，闲置无骑手时按 140px 计入牵引）；随车档案一起跨场景迁移与存档
+   （serialize 尾部追加 `{kind:'horse'}` 条目，读档按数量重建）。军团面板新增
+   「购马」按钮（第 12 键）：军饷 600 走 `story.s02.horse.buy` 原子事务（ledgerRemove）
+   → 军团质心旁生成战马。
+3. **日结草料（第 7 批遗留）**：`settleForageDay({day})`——战马每匹 2 草料/游戏日
+   从玩家随身草料扣；连续 2 日缺草 → 最晚一匹马离队（牵引退化人力）。挂
+   SceneArmyOrderFlow 日切（settleDay 之后）；幂等 `_forageSettledDay`。
+4. **补给扣缴顺序（第 7 批遗留）**：据点 → 运输车 → 背包。玩家军团
+   `supply.autoResupply: true`（老档 _ensurePlayerArmy 补开）；装配层
+   supplyFromCamp 改三段链——`deliverFromCamp` 纯划扣（新增 `credit:false`，
+   **修复 adapter 路径双重入账**：原实现仓扣一次、随身粮加两次）→ 缺口经
+   `scene.supplyFromConvoyAndPack`（S02ArmyRescueFlow）按 运输车货舱 → 玩家背包
+   缴 resource.food；非玩家军团返回 null 回退粮道口径。
+5. **伏兵大地图探查口径**：syncArmies 派生 `state.scouting.hiddenCount`
+   （armyStates 中 stance==='ambush' 的存活成员数，运行态每帧重算、无伏兵清字段）；
+   WorldMapPanel 军团浮层兵力行显示「· 伏兵 N 隐匿」。真实战力不变（遭遇战力/战斗
+   参战照常）——AI 侧「低估我方兵力」的自动决策当前无消费点，留白。
+6. **其余城池介入战场**：SanguoSceneStateFlow 介入分支增围城节点 → 战场场景映射
+   （city.s03→S03 / city.s04→S04 / city.s05→S05 / city.s07→S07），介入即流式进入
+   对应战场（场景自带战役会话与模式选择），围城暂停自动结算；**战场胜负 →
+   finishSiegeIntervention 回写的桥接留白**（待战斗协调器消费）。city.s10 /
+   pass.yique 无专属战场，维持原提示。
+7. **仍留白**：S09 独立 battleId（需 S09 battle 定义 + 守军伤亡喂入
+   BattlefieldRuntime + 结果回写，专项批次）；反叛链（需阵营关系/外交系统，且裁定 11
+   已把攻本方城改为转驻防）；S03~S13 统一观战（各场景已有观战入口，统一化低优先）；
+   据点生产建筑（矿场/林场等建造与等级产出，方案建议与 R3/R7 合并）；建立新城。

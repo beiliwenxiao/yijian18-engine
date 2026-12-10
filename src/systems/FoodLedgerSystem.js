@@ -894,7 +894,13 @@ export class FoodLedgerSystem {
    * 日结内调用，幂等由 settleDay 的 settledDay 保证，不走 operationId。
    * 军团无名下军营时 `noCamp: true`（调用方回退旧行为），存量不足按实际划扣量返回。
    */
-  deliverFromCamp({ armyId = null, amount = 0 } = {}) {
+  /**
+   * 军营/据点仓 → 军团随身粮划扣。
+   * @param {boolean} [input.credit=true] - false = 纯划扣（扣仓不记随身粮，交付量由调用方
+   *   统一入账）——补给扣缴顺序（据点→运输车→背包）走装配层 autoResupply 时必须传 false，
+   *   否则日结会二次加随身粮（仓扣一次、随身粮加两次）。
+   */
+  deliverFromCamp({ armyId = null, amount = 0, credit = true } = {}) {
     const army = this.armies.get(String(armyId || ''));
     if (!army) return { ok: false, code: 'unknownArmy', armyId };
     const want = Math.max(0, Math.floor(num(amount, 0)));
@@ -925,7 +931,9 @@ export class FoodLedgerSystem {
     const delivered = Math.min(want, available);
     if (delivered <= 0) return { ok: true, armyId: army.id, campId: camp.campId, delivered: 0 };
     camp.stock.food = num(camp.stock.food, 0) - delivered;
-    army.supply.food = Math.min(army.supply.cap, num(army.supply.food, 0) + delivered);
+    if (credit !== false) {
+      army.supply.food = Math.min(army.supply.cap, num(army.supply.food, 0) + delivered);
+    }
     return { ok: true, armyId: army.id, campId: camp.campId, delivered };
   }
 

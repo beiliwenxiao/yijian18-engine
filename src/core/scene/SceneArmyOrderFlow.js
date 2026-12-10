@@ -115,7 +115,7 @@ export class SceneArmyOrderFlow {
       if (!armyId) continue;
       let group = groups.get(armyId);
       if (!group) {
-        group = { x: 0, y: 0, samples: 0, alive: [], dead: [], factionId: null, sceneId: null };
+        group = { x: 0, y: 0, samples: 0, alive: [], dead: [], factionId: null, sceneId: null, hidden: 0 };
         groups.set(armyId, group);
       }
       const position = entity.getComponent?.('transform')?.position;
@@ -127,7 +127,12 @@ export class SceneArmyOrderFlow {
         group.samples += 1;
       }
       if (entity.isDead === true || entity.isDying === true) group.dead.push(entity.id);
-      else group.alive.push(entity.id);
+      else {
+        group.alive.push(entity.id);
+        // 伏兵探查口径（2026-12-10）：埋伏姿态成员不计入「可被探查兵力」，
+        // 大地图浮层按隐匿数另行显示（真实战力不变——战斗中伏兵照常参战）。
+        if (entity.getComponent?.('commandState')?.stance === 'ambush') group.hidden += 1;
+      }
       if (group.factionId == null && entity.faction != null) group.factionId = String(entity.faction);
       if (group.sceneId == null && entity.sceneId != null) group.sceneId = String(entity.sceneId);
     }
@@ -152,13 +157,19 @@ export class SceneArmyOrderFlow {
           commanderHeroId: definition?.commander?.heroId || null,
           formationId: definition?.defaultFormationId || null
         });
-        if (registered.ok) changed = true;
+        if (registered.ok) {
+          const created = this.system.getUnit(armyId);
+          if (created && group.hidden > 0) created.scouting = { hiddenCount: group.hidden };
+          changed = true;
+        }
         continue;
       }
       // 位置权威（spec §4.4）：行军执行中且 route 有效 → 逻辑层/执行器独占写 position；
       // 实体质心只更新 roster。samples===0 时保留原值，不再写 {0,0}（防行军被拉回原点）。
       if (!this._isRouteAuthoritative(state) && position) state.position = position;
       state.roster = { ...(state.roster || {}), unitIds: group.alive, dead: group.dead };
+      // 伏兵隐匿数（运行态派生，随 roster 每帧重算）：无伏兵时清字段防残留
+      state.scouting = group.hidden > 0 ? { hiddenCount: group.hidden } : null;
     }
     if (changed) this._dirty = true;
   }
@@ -947,6 +958,8 @@ export class SceneArmyOrderFlow {
     }
     // 9A 日结：日耗/断粮四档状态机/士气衰减/逃散散兵池（账本是 supply/morale 单一事实源）
     ledger.settleDay({ day });
+    // 草料日结（第 7 批遗留）：战马每匹日耗随身草料，连续缺草马匹离队（PlayerConvoyFlow）
+    this.scene.s02ArmyRescueCoordinator?.playerConvoy?.settleForageDay?.({ day });
     // 粮田日结（粮道二期 A3）：屯田产出进目标粮仓（逐田幂等 settledDay）
     ledger.settleFields?.({ day });
     // 军营梯度损耗（通缩阀门④）：基础率平率 + 超阈值追加率，逐仓幂等 spoiledDay

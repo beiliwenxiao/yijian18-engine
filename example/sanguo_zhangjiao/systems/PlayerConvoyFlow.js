@@ -26,6 +26,9 @@ import { ignite, isBurning } from '../../../src/systems/BurningStatus.js';
 
 const CART_DEFINITION_ID = 'vehicle.player.supplyCart';
 const CART_ENTITY_PREFIX = 'vehicle.player.supplyCart';
+/** 战马（购马入口生成；闲置无骑手时计入牵引计数）。 */
+const HORSE_DEFINITION_ID = 'vehicle.player.warHorse';
+const HORSE_ENTITY_PREFIX = 'vehicle.player.warHorse';
 /** 跟随军团时的保持距离与基准速度（multiplier=1.0 时的速度）。 */
 const FOLLOW_DISTANCE = 64;
 const CART_BASE_SPEED = 96;
@@ -40,6 +43,9 @@ const OPEN_CARGO_COOLDOWN_MS = 3000;
 /** 草料消耗：每移动 360px 扣 1 草料（缺草停车）。 */
 const FORAGE_DISTANCE_PER_UNIT = 360;
 const FORAGE_ITEM_ID = 'resource.forage';
+/** 战马草料日结：每匹 2 草料/游戏日；连续 2 日缺草马匹离队。 */
+const HORSE_DAILY_FORAGE = 2;
+const HORSE_SHORT_DESERT_DAYS = 2;
 
 export class PlayerConvoyFlow {
   constructor(scene) {
@@ -47,11 +53,15 @@ export class PlayerConvoyFlow {
     /** @type {Map<string, {entity:Object, cargo:Object, mode:string, moveTarget:{x,y}|null,
      *   burned:boolean, destroyed:boolean, lastPosition:{x,y}|null, travelAccum:number}>} */
     this.carts = new Map();
+    /** @type {Map<string, {entity:Object}>} 战马实体（牵引计数用，不参与战斗）。 */
+    this.horses = new Map();
     this._sequence = 0;
     this._unsubscribeDamage = null;
     this._sceneId = scene.currentSceneId || scene.sceneId || null;
     this._openCooldownUntil = 0;
     this._deliverAccum = 0;
+    this._forageSettledDay = null;
+    this._forageShortStreak = 0;
     this._hookDamageListener();
   }
 
@@ -121,6 +131,87 @@ export class PlayerConvoyFlow {
       travelAccum: 0
     });
     return { ok: true, vehicleEntityId: id, cargoId: `${id}:cargo`, slots: CART_CARGO_SLOTS, mode: this.carts.get(id).mode };
+  }
+
+  /**
+   * 购马：生成战马实体（vehicle.player.warHorse）。马不参与战斗（无 stats/combat），
+   * 闲置无骑手时被 _haulCapacity 按 140px 计入牵引；随车档案一起跨场景迁移/存档。
+   * @param {{position?:{x,y}}} [options]
+   */
+  spawnHorse({ position = null } = {}) {
+    const scene = this.scene;
+    const factory = scene.entityFactory;
+    if (typeof factory?.createVehicle !== 'function') return { ok: false, code: 'vehicleSpawnUnavailable' };
+    const anchor = position || scene.playerEntity?.getComponent?.('transform')?.position || null;
+    if (!anchor) return { ok: false, code: 'positionUnavailable' };
+    const definition = scene.gameLoader?.getRegistry?.('vehicles')?.get?.(HORSE_DEFINITION_ID) || {};
+    this._sequence += 1;
+    const id = `${HORSE_ENTITY_PREFIX}.${this._sequence}`;
+    const entity = factory.createVehicle({
+      ...definition,
+      id,
+      vehicleType: 'horse',
+      name: definition.name || '战马',
+      imageId: definition.imageId || 's11.vehicle.breakoutHorse',
+      width: definition.width || 150,
+      height: definition.height || 100,
+      maxHp: definition.maxHp || 280,
+      speed: definition.speed || 210,
+      seats: Array.isArray(definition.seats) ? definition.seats : [],
+      position: { x: Number(anchor.x) + 30, y: Number(anchor.y) - 10 }
+    });
+    if (!entity) return { ok: false, code: 'vehicleSpawnFailed' };
+    entity.faction = 'ally';
+    entity.factionId = 'yellow_turban';
+    entity.type = 'vehicle';
+    entity.vehicleDefinitionId = HORSE_DEFINITION_ID;
+    entity.sceneId = scene.currentSceneId || scene.sceneId || null;
+    scene.entityStore?.add?.(entity);
+    scene.context?.systems?.vehicle?.registerVehicle?.(entity);
+    this.horses.set(id, { entity });
+    return { ok: true, horseEntityId: id };
+  }
+
+  /**
+   * 战马草料日结（第 7 批遗留补齐）：每匹 2 草料/游戏日，从玩家随身草料扣；
+   * 连续 2 日缺草 → 最晚一匹马离队（牵引退化人力）。幂等：_forageSettledDay。
+   */
+  settleForageDay({ day = null } = {}) {
+    const scene = this.scene;
+    if (this.horses.size === 0) return { ok: true, skipped: true, horses: 0 };
+    const currentDay = Math.max(1, Math.floor(Number(day)
+      || Number(scene.s02ArmyRescueCoordinator?._day?.()) || 1));
+    if (this._forageSettledDay != null && this._forageSettledDay >= currentDay) {
+      return { ok: true, skipped: true, day: currentDay };
+    }
+    this._forageSettledDay = currentDay;
+    const inventory = scene.playerEntity?.getComponent?.('inventory');
+    if (!inventory) return { ok: false, code: 'inventoryUnavailable', day: currentDay };
+    const demand = this.horses.size * HORSE_DAILY_FORAGE;
+    const have = Math.max(0, Number(inventory.getItemCount?.(FORAGE_ITEM_ID)) || 0);
+    const consumed = Math.min(have, demand);
+    if (consumed > 0) inventory.removeItem?.(FORAGE_ITEM_ID, consumed);
+    if (consumed >= demand) {
+      this._forageShortStreak = 0;
+      return { ok: true, day: currentDay, consumed, demand };
+    }
+    this._forageShortStreak += 1;
+    scene._showScreenTip?.(
+      `草料短缺：${this.horses.size} 匹战马今日缺草 ${demand - consumed}，马匹正在挨饿。`,
+      { title: '草料' }
+    );
+    if (this._forageShortStreak >= HORSE_SHORT_DESERT_DAYS) {
+      const lastId = [...this.horses.keys()].pop();
+      const entry = lastId ? this.horses.get(lastId) : null;
+      if (entry) {
+        scene.context?.systems?.vehicle?.unregisterVehicle?.(entry.entity);
+        scene.entityStore?.remove?.(entry.entity);
+        this.horses.delete(lastId);
+        this._forageShortStreak = 0;
+        scene._showScreenTip?.('战马连日缺草，饿得脱力走丢了。', { title: '草料' });
+      }
+    }
+    return { ok: true, day: currentDay, consumed, demand, shortage: demand - consumed };
   }
 
   /** 控制方式：follow（跟随军团）/ hold（原地）；move 由 orderCartMove 进入，到达后回 hold。 */
@@ -365,6 +456,20 @@ export class PlayerConvoyFlow {
         this.openCargo();
       }
     }
+
+    // 左键点击车辆 = 打开货舱（显式操作，不受自动弹舱冷却限制；面板打开时点击由
+    // CargoTransferView.handleInput 先消费，不会双触发）。
+    const input = scene.inputManager;
+    if (input?.isMouseClicked?.() && input.getMouseButton?.() === 0
+      && scene.cargoTransferView && scene.cargoTransferView.visible !== true) {
+      const world = input.getMouseWorldPosition?.();
+      const clicked = this.pickAt(world, 56);
+      const nowMs = scene.simulationClock?.now?.() || performance.now();
+      if (clicked && nowMs - (Number(this._lastClickAt) || 0) > 400) {
+        this._lastClickAt = nowMs;
+        this.openCargo();
+      }
+    }
   }
 
   /** 击毁：执行货损、把剩余货物生成死亡掉落、实体退场。幂等；掉落失败则恢复存活重试。 */
@@ -497,6 +602,23 @@ export class PlayerConvoyFlow {
         view.close();
         return true;
       }
+      if (command.type === 'action') {
+        // 每辆车自己的控制方式：跟随军团 / 原地驻停（2026-12-10 裁定 1）。
+        const result = this.setMode(vehicleId, command.key);
+        if (result?.ok === true) {
+          this._applyCartActions(view, entry);
+        }
+        if (this._cargoViewActive && view.visible) {
+          view.setSnapshot(buildSnapshot(
+            view.direction,
+            result?.ok === true
+              ? (command.key === 'follow' ? '运输车改为跟随军团。' : '运输车原地驻停。')
+              : (result?.code || '切换失败。'),
+            result?.ok === true ? 'success' : 'error'
+          ));
+        }
+        return true;
+      }
       if (command.type !== 'transfer') return true;
       const direction = command.direction === 'toInventory' ? 'toInventory' : 'toCargo';
       const sourceId = direction === 'toCargo' ? scene.playerEntity.id : `${vehicleId}:cargo`;
@@ -518,8 +640,21 @@ export class PlayerConvoyFlow {
       });
       return true;
     };
-    view.open(buildSnapshot());
+    view.open(buildSnapshot(), { actions: this._cartActions(entry) });
     return { ok: true, vehicleEntityId: vehicleId, cargoId: `${vehicleId}:cargo` };
+  }
+
+  /** 货舱面板底部动作按钮（跟随军团/原地驻停，当前模式高亮）。 */
+  _cartActions(entry) {
+    return [
+      { key: 'follow', label: '跟随军团', active: entry.mode === 'follow' },
+      { key: 'hold', label: '原地待命', active: entry.mode === 'hold' }
+    ];
+  }
+
+  /** 动作点击后刷新按钮高亮（面板保持打开，不重开）。 */
+  _applyCartActions(view, entry) {
+    if (view) view.actions = this._cartActions(entry);
   }
 
   /** 跨场景：旧实体随旧 chunk 卸载，这里按快照在新场景重建，货物不丢。 */
@@ -530,6 +665,11 @@ export class PlayerConvoyFlow {
       this.scene.entityStore?.remove?.(entry.entity);
     }
     this.carts.clear();
+    for (const entry of [...this.horses.values()]) {
+      this.scene.context?.systems?.vehicle?.unregisterVehicle?.(entry.entity);
+      this.scene.entityStore?.remove?.(entry.entity);
+    }
+    this.horses.clear();
     this._migrationSceneId = sceneId;
     this._retryMigration();
   }
@@ -546,6 +686,10 @@ export class PlayerConvoyFlow {
   }
 
   _restoreSnapshot(snapshot, sceneId = null) {
+    // 战马档案：只记数量，读档/迁移在玩家旁重建（马不自主移动，位置无需持久化）。
+    if (snapshot?.kind === 'horse') {
+      return this.spawnHorse({ position: null }).ok === true;
+    }
     const summoned = this.spawnCart({ position: null, mode: snapshot.mode === 'hold' ? 'hold' : 'follow' });
     if (summoned.ok !== true) return false;
     const entry = this.carts.get(summoned.vehicleEntityId);
@@ -576,9 +720,9 @@ export class PlayerConvoyFlow {
     return true;
   }
 
-  /** 存档：车辆运行态 + 货舱槽位（旧档无此字段时由调用方按空数组处理）。 */
+  /** 存档：车辆运行态 + 货舱槽位 + 战马数量（旧档无此字段时由调用方按空数组处理）。 */
   serialize() {
-    return [...this.carts.values()].filter(entry => !entry.destroyed).map(entry => ({
+    const carts = [...this.carts.values()].filter(entry => !entry.destroyed).map(entry => ({
       vehicleEntityId: entry.entity.id,
       mode: entry.mode,
       hp: Math.max(0, Math.floor(Number(entry.entity.getComponent('stats')?.hp) || 0)),
@@ -587,6 +731,8 @@ export class PlayerConvoyFlow {
       // 与 CargoComponent.serialize 同口径：无实例物品带 quantity，实例物品带 mutable。
       cargo: entry.cargo.exportRuntimeStates()
     }));
+    const horses = [...this.horses.values()].map(() => ({ kind: 'horse' }));
+    return [...carts, ...horses];
   }
 
   /** 读档恢复：在玩家附近重建；返回恢复数量。货物按定义重新解析，未知物品跳过并告警。 */
@@ -622,6 +768,11 @@ export class PlayerConvoyFlow {
       this.scene.entityStore?.remove?.(entry.entity);
     }
     this.carts.clear();
+    for (const entry of this.horses.values()) {
+      this.scene.context?.systems?.vehicle?.unregisterVehicle?.(entry.entity);
+      this.scene.entityStore?.remove?.(entry.entity);
+    }
+    this.horses.clear();
     this._pendingMigration = null;
   }
 }

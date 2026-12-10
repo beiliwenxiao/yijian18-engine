@@ -980,6 +980,7 @@ export class WorldMapPanel extends UIElement {
           ? roster.unitIds.length
           : Math.max(0, Math.floor(Number(roster.count) || 0)),
         deadCount: Array.isArray(roster.dead) ? roster.dead.length : 0,
+        hiddenCount: Math.max(0, Math.floor(Number(state.scouting?.hiddenCount) || 0)),
         siege: state.siege && typeof state.siege === 'object' ? state.siege : null
       });
     }
@@ -1533,10 +1534,12 @@ export class WorldMapPanel extends UIElement {
     drawRow('主将：', summary?.commanderText || '——');
     const alive = Number(army.aliveCount) || 0;
     const dead = Number(army.deadCount) || 0;
+    const hidden = Math.max(0, Math.floor(Number(army.hiddenCount) || 0));
     const capacity = Number(summary?.capacity);
-    const rosterText = Number.isFinite(capacity) && capacity > 0
+    const rosterText = (Number.isFinite(capacity) && capacity > 0
       ? `存活 ${alive} · 阵亡 ${dead} / 编制 ${capacity}`
-      : `存活 ${alive} · 阵亡 ${dead}`;
+      : `存活 ${alive} · 阵亡 ${dead}`)
+      + (hidden > 0 ? ` · 伏兵 ${hidden} 隐匿` : '');
     drawRow('兵力：', rosterText, alive > 0 ? '#d6dbe8' : '#e28b7c');
     const units = Array.isArray(summary?.units) ? summary.units : [];
     if (units.length > 0) {

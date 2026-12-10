@@ -23,8 +23,8 @@ const wedgeDef = {
 };
 
 describe('FormationResolver.normalizeStrategy', () => {
-  it('六种规范策略原样返回', () => {
-    expect(FORMATION_STRATEGIES).toEqual(['line', 'wedge', 'crane', 'fishscale', 'circle', 'echelon']);
+  it('七种规范策略原样返回', () => {
+    expect(FORMATION_STRATEGIES).toEqual(['line', 'wedge', 'crane', 'fishscale', 'circle', 'echelon', 'three_lanes']);
     for (const strategy of FORMATION_STRATEGIES) {
       expect(normalizeStrategy(strategy)).toEqual({ strategy, code: null });
     }

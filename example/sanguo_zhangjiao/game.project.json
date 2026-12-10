@@ -621,7 +621,8 @@
             "name": "木作台",
             "recipes": [
               "recipe.wood_arrow",
-              "recipe.wooden_shield"
+              "recipe.wooden_shield",
+              "recipe.craft_convoy"
             ],
             "workerSlots": 1
           }

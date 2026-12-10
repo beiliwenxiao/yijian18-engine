@@ -82,7 +82,7 @@ describe('BattleInfoAdapter.generalState / entityDisplayName', () => {
 
   it('显示名：name 组件 → 实体名 → id 尾段', () => {
     expect(entityDisplayName(makeEntity('enemy.a', { name: '县尉' }))).toBe('县尉');
-    expect(entityDisplayName({ id: 'enemy.captain.s02', getComponent: () => null })).toBe('captain');
+    expect(entityDisplayName({ id: 'enemy.captain.s02', getComponent: () => null })).toBe('s02');
     expect(entityDisplayName({ id: 'x', getComponent: () => null })).toBe('x');
   });
 });
@@ -132,22 +132,27 @@ describe('BattleInfoAdapter.buildBattleSnapshot', () => {
   });
 
   it('敌方将领：敌对 + isBoss 进将领列表；我方将领名单由 generalEntities 注入（在册武将已计入兵力，战力去重补录）', () => {
+    // 在册武将 = 军团成员（squadMember），实体扫描口径下已在 entityStore.all 中——
+    // 测试按生产现实把它们放进 entities（generalEntities 仅作名单注入）。
     const snapshot = buildBattleSnapshot({
       ...snapshotInput([
         makeEntity('e1', { factionId: 'han', name: '县尉', boss: true, attack: 12, defense: 6, maxHp: 120 }),
-        makeEntity('e2', { factionId: 'han' })
+        makeEntity('e2', { factionId: 'han' }),
+        makeEntity('g1', { legion: true, name: '周仓', attack: 20, defense: 10, maxHp: 200 }),
+        makeEntity('g2', { legion: true, name: '廖化', downed: true, attack: 15, defense: 8, maxHp: 150 }),
+        makeEntity('g3', { legion: true, name: '某兵', dead: true })
       ]),
       generalEntities: [
-        makeEntity('g1', { faction: 'enemy', legion: true, name: '周仓', attack: 20, defense: 10, maxHp: 200 }),
-        makeEntity('g2', { faction: 'enemy', legion: true, name: '廖化', downed: true, attack: 15, defense: 8, maxHp: 150 }),
-        makeEntity('g3', { faction: 'enemy', legion: true, name: '某兵', dead: true })
+        makeEntity('g1', { legion: true, name: '周仓', attack: 20, defense: 10, maxHp: 200 }),
+        makeEntity('g2', { legion: true, name: '廖化', downed: true, attack: 15, defense: 8, maxHp: 150 }),
+        makeEntity('g3', { legion: true, name: '某兵', dead: true })
       ]
     });
     expect(snapshot.enemy.generals).toEqual([{ name: '县尉', state: 'alive' }]);
     // 我方兵力含在册武将（口径与 countAliveLegion 一致）：周仓 + 倒地廖化 = 2（阵亡不算）
     expect(snapshot.friendly.troops).toBe(2);
-    // 战力：周仓 60 + 廖化 38（倒地仍计入；阵亡 g3 不计）
-    expect(snapshot.friendly.power).toBe(60 + 38);
+    // 战力：周仓 20×2+10+200/10=70 + 廖化 15×2+8+150/10=53（倒地仍计入；阵亡 g3 不计）
+    expect(snapshot.friendly.power).toBe(70 + 53);
     expect(snapshot.friendly.generals).toEqual([
       { name: '周仓', state: 'alive' },
       { name: '廖化', state: 'downed' },

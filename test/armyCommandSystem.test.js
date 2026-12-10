@@ -106,11 +106,12 @@ describe('ArmyCommandSystem 军团指挥（M1 编组与命令）', () => {
     expect(result.count).toBe(2);
     expect(result.duration).toBeUndefined();
 
-    // 阵型点：两单位水平并列，间距 44，围绕目标点分布（M2 由姿态机驱动移动）
+    // 阵型点：两单位水平并列，间距 44，围绕目标点分布（M2 由姿态机驱动移动）；
+    // 2026-12-06 兵种自动站位倒挂修正：rank 0 取投影排序末位槽位（+22），并列深浅按下标破序
     const goalA = unitA.getComponent('commandState').goal;
     const goalB = unitB.getComponent('commandState').goal;
-    expect(goalA.x).toBeCloseTo(500 - 22);
-    expect(goalB.x).toBeCloseTo(500 + 22);
+    expect(goalA.x).toBeCloseTo(500 + 22);
+    expect(goalB.x).toBeCloseTo(500 - 22);
     expect(Math.abs(goalA.y - goalB.y)).toBeLessThan(0.01);
 
     // 未到位 → 未达成（即使推进大量时间，用户裁定取消倒计时延迟）

@@ -3452,6 +3452,27 @@
       "width": 150
     },
     {
+      "height": 100,
+      "id": "vehicle.player.warHorse",
+      "imageId": "s11.vehicle.breakoutHorse",
+      "maxHp": 280,
+      "name": "战马",
+      "seats": [
+        {
+          "id": "driver",
+          "offset": [
+            0,
+            -34
+          ],
+          "role": "driver"
+        }
+      ],
+      "speed": 210,
+      "turnRate": 4,
+      "vehicleType": "horse",
+      "width": 150
+    },
+    {
       "height": 220,
       "id": "vehicle.s12.siegeLadder",
       "imageId": "s12.vehicle.siegeLadder",
@@ -4156,6 +4177,37 @@
       "wage": {
         "copper": 6
       },
+      "kind": "craft"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recipe.craft_convoy",
+      "name": "制造运输车",
+      "station": "station.workshop.carpenter",
+      "inputs": [
+        {
+          "itemId": "resource.wood",
+          "quantity": 60
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 10
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "vehicle.supplyCart",
+          "quantity": 1
+        }
+      ],
+      "duration": 24,
+      "experience": {
+        "craft": 8
+      },
+      "requiredProficiency": {
+        "craft": 0
+      },
+      "wage": null,
       "kind": "craft"
     }
   ],

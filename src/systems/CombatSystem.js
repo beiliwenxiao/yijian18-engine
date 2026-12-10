@@ -23,6 +23,7 @@ import { RNG } from '../core/RNG.js';
 import { setTimeoutFn } from '../core/Timers.js';
 import { isHostileTarget } from '../core/FactionRules.js';
 import { resolveSkillArea, isPointInSkillArea } from './SkillArea.js';
+import { ignite } from './BurningStatus.js';
 import { resolveCounterMultiplier, resolveFormationCombat, DEFAULT_UNIT_COUNTER_TABLE } from './UnitCombatModifiers.js';
 import { resolveUnitClass } from './ArmyCommandSystem.js';
 
@@ -1518,6 +1519,11 @@ export class CombatSystem {
     const sourceEntity = context.sourceEntity
       || (target !== this.playerEntity ? this.playerEntity : null);
     const requestedDamage = Math.max(0, Math.floor(Number(damage) || 0));
+    // 火伤点燃（2026-12-10 裁定 10）：燃烧=持续掉血 debuff——木制建筑（栅栏/箭塔等）
+    // 被火类伤害命中即挂 BurningStatus，由场景每帧 tickBurnings 推进。
+    if (/fire|burn|flame|火/.test(String(damageType || ''))) {
+      ignite(target, {});
+    }
     const hpBefore = Number(building.hp) || 0;
     const result = building.takeDamage(requestedDamage);
     const hpAfter = Number(result.hp) || 0;

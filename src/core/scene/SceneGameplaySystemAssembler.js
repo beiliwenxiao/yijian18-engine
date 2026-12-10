@@ -1187,11 +1187,24 @@ export class SceneGameplaySystemAssembler {
           },
           // 军营划扣（可选开关 autoResupplyFromCamp）：军营 → 随身粮；
           // 无名下军营返回 null → 适配器回退旧行为，防 AI 军团集体饿死。
+          // 补给扣缴顺序（2026-12-10）：据点纯划扣（credit:false，日结统一入账一次）后的
+          // 缺口，仅玩家军团继续按 运输车货舱 → 玩家背包 缴入（scene.supplyFromConvoyAndPack）。
           supplyFromCamp: autoResupplyFromCamp
             ? (armyId, want) => {
-                const result = foodLedgerSystem?.deliverFromCamp?.({ armyId, amount: want });
-                if (!result?.ok) return null;
-                return result.noCamp === true ? null : result.delivered;
+                const wantAmount = Math.max(0, Math.floor(Number(want) || 0));
+                if (wantAmount <= 0) return 0;
+                const result = foodLedgerSystem?.deliverFromCamp?.({ armyId, amount: wantAmount, credit: false });
+                const fromCamp = result?.ok === true && result.noCamp !== true
+                  ? Math.max(0, Math.floor(Number(result.delivered) || 0))
+                  : null;
+                const shortfall = fromCamp == null ? wantAmount : wantAmount - fromCamp;
+                const fromScene = shortfall > 0 && typeof scene.supplyFromConvoyAndPack === 'function'
+                  ? scene.supplyFromConvoyAndPack(armyId, shortfall)
+                  : null;
+                if (fromCamp == null) {
+                  return fromScene == null ? null : Math.max(0, Math.floor(Number(fromScene) || 0));
+                }
+                return fromCamp + (fromScene == null ? 0 : Math.max(0, Math.floor(Number(fromScene) || 0)));
               }
             : null
         });

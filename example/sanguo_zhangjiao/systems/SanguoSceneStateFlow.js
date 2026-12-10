@@ -187,11 +187,42 @@ async function handleApplicationEvent(event = {}) {
           console.warn('[siegeIntervene] 进入 S09 失败（不改变介入状态）', error?.message || error);
         });
       }
+      this._showScreenTip?.(
+        '已亲临广宗督战：歼灭守军即城破，撤离或阵亡则恢复自动围城。',
+        { title: '围城介入' }
+      );
+      return { ok: true, ...intervened };
+    }
+    // 其余城池介入战场（2026-12-10）：围城节点 → 既有战场场景映射（场景自带战役会话
+    // 与模式选择）。介入即暂停该围城日切（intervened），玩家在对应战场亲自参战；
+    // 战场胜负 → 围城回写的桥接由战斗协调器消费（留白，见方案 §13.15）。
+    const INTERVENTION_BATTLEFIELDS = {
+      'city.s03': { sceneId: 'S03', name: '颍川' },
+      'city.s04': { sceneId: 'S04', name: '长社' },
+      'city.s05': { sceneId: 'S05', name: '宛城' },
+      'city.s07': { sceneId: 'S07', name: '西华' }
+    };
+    const battlefield = INTERVENTION_BATTLEFIELDS[intervened.nodeId] || null;
+    if (battlefield) {
+      const scene = this.scene || this;
+      if (scene.currentSceneId !== battlefield.sceneId
+        && typeof scene._enterStreamedScene === 'function') {
+        void Promise.resolve(scene._enterStreamedScene(battlefield.sceneId)).then(entered => {
+          if (entered === false) {
+            scene._showScreenTip?.(`未能进入${battlefield.name}战场，请从大地图再次前往。`, { title: '围城介入' });
+          }
+        }).catch(error => {
+          console.warn('[siegeIntervene] 进入战场失败（不改变介入状态）', battlefield.sceneId, error?.message || error);
+        });
+      }
+      this._showScreenTip?.(
+        `已亲临${battlefield.name}督战：围城暂停自动结算，亲自扭转战局。`,
+        { title: '围城介入' }
+      );
+      return { ok: true, ...intervened };
     }
     this._showScreenTip?.(
-      intervened.nodeId === 'city.s09'
-        ? '已亲临广宗督战：歼灭守军即城破，撤离或阵亡则恢复自动围城。'
-        : '已标记亲自介入；该据点暂无专属场景战场，围城继续等待战斗结果回写。',
+      '已标记亲自介入；该据点暂无专属场景战场，围城继续等待战斗结果回写。',
       { title: '围城介入' }
     );
     return { ok: true, ...intervened };

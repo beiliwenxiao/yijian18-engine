@@ -372,7 +372,14 @@ function configureSharedClassEffects(gameLoader) {
     formationExists: formationId => Boolean(
       gameLoader?.getRegistry?.('formations')?.get?.(formationId)
     ),
-    onEvent: (event, data) => publishGameplayEvent('armyOrder', event, data)
+    onEvent: (event, data) => {
+      // 攻本方据点转行军驻防（2026-12-10 二次裁定）：友好 siege 在 ArmyOrderSystem.issueOrder
+      // 内转为 move 指令，这里给玩家一条明确反馈。
+      if (event === 'army.siegeConverted') {
+        this._showScreenTip('己方据点无需攻城，已转为行军驻防。', { title: '军团' });
+      }
+      publishGameplayEvent('armyOrder', event, data);
+    }
   } : null;
   // 倒地掉落（M3 3D）：1~3 件/零损耗/已穿戴排除/2 游戏日归属；NPC 拾取走敌对判定
   const downedDropConfig = gameLoader?.project?.downedDrop || null;

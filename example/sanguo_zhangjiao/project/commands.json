@@ -2601,6 +2601,22 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.horse.buy",
+    "name": "军团：购马一匹（扣铜钱 600——战略物资账本，不占格）",
+    "transaction": {
+      "inventory": {
+        "entries": [
+          {
+            "itemId": "currency.copper",
+            "quantity": 600
+          }
+        ],
+        "type": "ledgerRemove"
+      }
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.accused",
     "name": "荒村：县尉踹锅宣读四条罪状",
     "transaction": {

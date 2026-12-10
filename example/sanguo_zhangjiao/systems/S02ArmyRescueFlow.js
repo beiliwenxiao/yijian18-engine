@@ -656,6 +656,7 @@ export class S02ArmyRescueCoordinator {
     }
     if (key === 'ambush') return this._issueAmbush(armyId);
     if (key === 'craftConvoy') return this._craftConvoy(armyId);
+    if (key === 'buyHorse') return this.buyHorse(armyId);
     if (key === 'siege') {
       // 攻城目标必须是大地图城池/关隘：打开大地图选目标，复用 unit.order siege → 围城链。
       if (typeof scene.worldMapPanel?.open === 'function') {
@@ -837,6 +838,51 @@ export class S02ArmyRescueCoordinator {
       { title: '造车' }
     );
     return result;
+  }
+
+  /**
+   * 购马（2026-12-10 马匹来源）：军饷 600 买一匹战马，军团质心旁生成实体。
+   * 马不进背包：闲置无骑手时按 140px 计入运输车牵引（1 匹 100%、2 匹 200%）。
+   * 扣款走 story.s02.horse.buy 原子事务，结算未通过不生成（与征兵同式）。
+   */
+  buyHorse(armyId) {
+    const scene = this.scene;
+    const inventory = scene.playerEntity?.getComponent?.('inventory');
+    const copper = Math.max(0, Number(inventory?.getLedgerCount?.('currency.copper')) || 0);
+    if (copper < 600) {
+      scene._showScreenTip?.(`购马需要军饷 600（现有军饷 ${copper}）。`, { title: '购马' });
+      return { ok: false, code: 'insufficientResources' };
+    }
+    const gateway = scene.sceneRuntime?.commandGateway;
+    const actorRef = scene.playerEntity?.id;
+    if (!gateway || !actorRef) return { ok: false, code: 'commandGatewayUnavailable' };
+    const request = gateway.execute({
+      intentType: 'state.transaction',
+      actorRef,
+      operationId: `story:story.s02.horse.buy:s02horse:${++this._recruitSeq}`,
+      payload: { definitionId: 'story.s02.horse.buy' }
+    });
+    Promise.resolve(request)
+      .then(result => {
+        if (result?.ok === false) {
+          scene._showScreenTip?.('购马失败：物资账本结算未通过。', { title: '购马' });
+          return;
+        }
+        const origin = this._armyCentroid(armyId);
+        const spawned = this.playerConvoy?.spawnHorse?.({ position: origin });
+        if (spawned?.ok !== true) {
+          scene._showScreenTip?.('购马失败：战马未能生成，请重试。', { title: '购马' });
+          return;
+        }
+        scene._showScreenTip?.(
+          '购得战马一匹（军饷-600）：停在军团旁，靠近运输车即可牵引（1 匹 100%、2 匹 200%）。',
+          { title: '购马' }
+        );
+      })
+      .catch(() => {
+        scene._showScreenTip?.('购马失败：命令网关不可用。', { title: '购马' });
+      });
+    return { ok: true };
   }
 
   /**
@@ -1799,7 +1845,9 @@ export class S02ArmyRescueCoordinator {
     const existing = ledger.getArmy?.(legionId);
     if (existing) {
       this._adoptLegacyPlayerArmy(ledger, legionId, existing);
-      return existing;
+      // 老档升级：补开玩家军团日结自动补给（据点 → 运输车 → 背包 扣缴顺序）
+      ledger.registerArmy({ id: legionId, supply: { autoResupply: true } });
+      return ledger.getArmy?.(legionId) || existing;
     }
     const legacy = legionId !== LEGACY_PLAYER_ARMY_ID ? ledger.getArmy?.(LEGACY_PLAYER_ARMY_ID) : null;
     const aliveUnits = [...(scene.armyCommandFlow?.system?.units?.values?.() || [])]
@@ -1814,10 +1862,42 @@ export class S02ArmyRescueCoordinator {
       // 旧存档：沿用旧条目的编制与存粮（同一批士兵换键不换账）
       roster: legacy?.roster || { soldier: count },
       manpower: legacy ? Math.max(0, Number(legacy.manpower) || 0) : count,
-      supply: { food: Number(legacy?.supply?.food) || 0 }
+      supply: { food: Number(legacy?.supply?.food) || 0, autoResupply: true }
     });
     this._adoptLegacyPlayerArmy(ledger, legionId, registered?.ok ? registered.army : null);
     return registered?.ok ? registered.army : null;
+  }
+
+  /**
+   * 补给扣缴顺序中末段（据点 → 运输车 → 背包，2026-12-10）：据点划扣后的缺口，
+   * 先从随军运输车货舱、再从玩家背包把 resource.food 缴入军团随身粮（真实扣减）。
+   * 仅玩家军团；返回 null = 非玩家军团（装配层回退粮道口径）。
+   */
+  supplyFromConvoyAndPack(armyId, want) {
+    const need = Math.max(0, Math.floor(Number(want) || 0));
+    if (need <= 0) return 0;
+    const legionId = this._playerArmyId();
+    if (!legionId || String(armyId) !== String(legionId)) return null;
+    let delivered = 0;
+    const take = (container, remaining) => {
+      let pulled = 0;
+      while (pulled < remaining) {
+        const have = Math.max(0, Number(container?.getItemCount?.('resource.food')) || 0);
+        if (have <= 0) break;
+        const amount = Math.min(have, remaining - pulled);
+        container.removeItem?.('resource.food', amount);
+        pulled += amount;
+      }
+      return pulled;
+    };
+    for (const cart of this.playerConvoy?.carts?.values?.() || []) {
+      if (cart.destroyed === true || delivered >= need) break;
+      delivered += take(cart.cargo, need - delivered);
+    }
+    if (delivered < need) {
+      delivered += take(this.scene.playerEntity?.getComponent?.('inventory'), need - delivered);
+    }
+    return delivered;
   }
 
   /** 旧存档迁移：旧玩家军条目（army.player.escort）有编制时清零（账本无删除 API，零编制即零消耗）。 */

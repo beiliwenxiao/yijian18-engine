@@ -32,6 +32,8 @@ export class CargoTransferView extends UIElement {
     });
     this.onCommand = options.onCommand || (() => {});
     this.resolveItemImage = options.resolveItemImage || (() => null);
+    /** 面板底部可选动作按钮（[{key,label,active?}]，如运输车的跟随/驻停）；缺省空。 */
+    this.actions = [];
     this.snapshot = null;
     this.direction = 'toCargo';
     this.selectedItemId = null;
@@ -41,10 +43,12 @@ export class CargoTransferView extends UIElement {
     this._navReader = new UiNavStickReader();
   }
 
-  open(snapshot = {}) {
+  open(snapshot = {}, { actions = [] } = {}) {
     this.direction = snapshot.direction === 'toInventory' ? 'toInventory' : 'toCargo';
     this.busy = false;
     this.visible = true;
+    // 每次打开统一重设动作按钮（缺省清空），避免跨使用方（S01 箱子/营地仓/运输车）残留。
+    this.actions = Array.isArray(actions) ? actions.slice(0, 2) : [];
     this._navReader.reset();
     this.setSnapshot(snapshot, { preserveSelection: false });
   }
@@ -157,6 +161,15 @@ export class CargoTransferView extends UIElement {
       decrease: { x: x + width / 2 - 112, y: y + height - 104, width: 46, height: 34 },
       increase: { x: x + width / 2 + 66, y: y + height - 104, width: 46, height: 34 },
       transfer: { x: x + width / 2 - 112, y: y + height - 62, width: 224, height: 38 },
+      actionButtons: (this.actions || []).map((action, index) => ({
+        key: String(action?.key || ''),
+        label: String(action?.label || action?.key || ''),
+        active: action?.active === true,
+        x: index === 0 ? x + 16 : x + width - 126,
+        y: y + height - 62,
+        width: 110,
+        height: 38
+      })),
       close: { x: x + width - 48, y: y + 12, width: 32, height: 28 }
     };
   }
@@ -202,6 +215,11 @@ export class CargoTransferView extends UIElement {
     else if (inside(point, layout.increase)) this._adjustQuantity(1);
     else if (inside(point, layout.transfer)) this._confirm();
     else {
+      const actionButton = (layout.actionButtons || []).find(box => inside(point, box));
+      if (actionButton) {
+        this.onCommand({ type: 'action', key: actionButton.key });
+        return;
+      }
       const slot = [...layout.inventorySlots, ...layout.cargoSlots].find(box => inside(point, box));
       if (!slot) return;
       this._setDirection(slot.direction);
@@ -263,6 +281,14 @@ export class CargoTransferView extends UIElement {
     this._renderButton(ctx, layout.transfer, this.busy
       ? '正在转移……'
       : (this.direction === 'toCargo' ? `存入${storageLabel}` : `取回${this.snapshot.inventoryLabel || '背包'}`), this.busy);
+    for (const button of layout.actionButtons || []) {
+      this._renderButton(ctx, button, button.label, false);
+      if (button.active) {
+        ctx.strokeStyle = '#f2cf70';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(button.x, button.y, button.width, button.height);
+      }
+    }
     this._renderButton(ctx, layout.close, '×', false);
     ctx.fillStyle = this.snapshot.statusType === 'error' ? '#ef766d' : '#8fd18f';
     ctx.font = '12px Arial';

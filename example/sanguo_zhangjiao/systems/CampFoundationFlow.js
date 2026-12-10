@@ -1977,6 +1977,9 @@ export class CampFoundationFlow {
         if (!worker) continue;
         let started = null;
         for (const recipeId of stationDef.recipes) {
+          // 实体产物（vehicle.*，如运输车）：只由玩家在工位亲手制造，民夫不自动派工
+          const outputId = production.getRecipe(recipeId)?.outputs?.[0]?.itemId || '';
+          if (String(outputId).startsWith('vehicle.')) continue;
           const attempt = production.start({
             characterId: worker.id,
             inventory,
@@ -2123,6 +2126,17 @@ export class CampFoundationFlow {
     if (!stash) return;
     this._productionCollectInFlight = true;
     try {
+      // 实体产物（vehicle.*，如运输车）：不进背包/营地仓库事务——材料已在开工时托管
+      // 扣除，这里直接生成运输车实体（玩家旁生成、跟随模式）；生成失败保持 ready 重试。
+      const vehicleOutput = (Array.isArray(pending.recipe?.outputs) ? pending.recipe.outputs : [])
+        .find(output => String(output?.itemId || '').startsWith('vehicle.')) || null;
+      if (vehicleOutput) {
+        const spawned = scene.s02ArmyRescueCoordinator?.playerConvoy?.spawnCart?.({ position: null, mode: 'follow' });
+        if (spawned?.ok !== true) return;
+        production.commitOutput(stationId, { ok: true });
+        scene._showScreenTip?.('运输车造成：停在工位旁（跟随模式）。', { title: '营地生产' });
+        return;
+      }
       const itemRegistry = scene.gameLoader?.getRegistry?.('items');
       const outputs = Array.isArray(pending.recipe?.outputs) ? pending.recipe.outputs
         : (Array.isArray(pending.outputs) ? pending.outputs : []);

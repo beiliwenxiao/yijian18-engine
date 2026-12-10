@@ -25,17 +25,17 @@ function makeAdapter(ledger, campFood = 40) {
 describe('CampStockContainerAdapter', () => {
   it('导出军营库存为物品数组（resource.*）', () => {
     const adapter = makeAdapter(makeLedger());
-    expect(adapter.exportItems()).toEqual([{ itemId: 'resource.food', name: '粮草', quantity: 40 }]);
+    expect(adapter.exportItems()).toEqual([{ itemId: 'resource.food', name: '军粮', quantity: 40 }]);
   });
 
   it('快照：左军团粮草、右军营存粮，含容量与方向', () => {
     const ledger = makeLedger();
     const adapter = makeAdapter(ledger);
     const snapshot = adapter.buildSnapshot({ army: ledger.getArmy('army.a') });
-    expect(snapshot.inventoryLabel).toBe('军团粮草');
+    expect(snapshot.inventoryLabel).toBe('军团军粮');
     expect(snapshot.storageLabel).toBe('军营');
     expect(snapshot.direction).toBe('toCargo');
-    expect(snapshot.inventory.items).toEqual([{ itemId: 'resource.food', name: '粮草', quantity: 100 }]);
+    expect(snapshot.inventory.items).toEqual([{ itemId: 'resource.food', name: '军粮', quantity: 100 }]);
     expect(snapshot.cargo.total).toBe(40);
     expect(snapshot.cargo.capacity).toBe(500);
   });

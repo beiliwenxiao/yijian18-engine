@@ -43,6 +43,7 @@ export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
   { key: 'ambush', label: '伏兵', stance: 'ambush' },
   { key: 'siege', label: '攻城' },
   { key: 'craftConvoy', label: '造车' },
+  { key: 'buyHorse', label: '购马' },
   { key: 'transport', label: '运输', disabled: true },
   { key: 'move', label: '移动' },
   { key: 'tower', label: '箭塔' },

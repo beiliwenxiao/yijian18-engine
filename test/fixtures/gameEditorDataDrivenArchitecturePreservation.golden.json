@@ -195,6 +195,8 @@
       "trg_s02_recruit_guard",
       "trg_s02_recruit_yellow",
       "trg_s02_ritual_serve",
+      "trg_s02_recruit_yellow",
+      "trg_s02_recruit_guard",
       "trg_s02_camp_forge",
       "trg_s02_camp_workshop",
       "trg_s02_camp_recruit_post",
@@ -225,7 +227,8 @@
       "trg_s09_class_warrior",
       "trg_s09_class_archer",
       "trg_s09_class_strategist",
-      "trg_s09_travel_s03"
+      "trg_s09_travel_s03",
+      "trg_s09_travel_camp_fallback"
     ],
     "S03": [
       "trg_s03_choose_battle_mode",
@@ -265,10 +268,10 @@
       "trg_s10_zhangjiao_death",
       "trg_s10_acknowledge_temporary_camp",
       "trg_s10_complete_relocation",
-      "trg_s10_build_campfire",
-      "trg_s10_build_barricade",
-      "trg_s10_build_simple_wall",
-      "trg_s10_build_arrow_tower",
+      "trg_s10_site_campfire",
+      "trg_s10_site_barricade",
+      "trg_s10_site_simple_wall",
+      "trg_s10_site_arrow_tower",
       "trg_s10_exit_s11",
       "trg_bnp_s02_recruit_interact",
       "trg_bnp_s10_rank_interact"
