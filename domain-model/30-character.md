@@ -40,9 +40,9 @@
 
 | 术语 | 含义 | 代码落点 | 数据落点 |
 |---|---|---|---|
-| 阵营（faction）与战役阵营（factionId） | 实体上的字符串字段 `faction`。玩家实体固定为 `ally`；敌人默认是 `enemy`，也可以是 `neutral`；NPC 组件默认是 `friendly`，内容库可以写成 `hostile`。带 `battleParticipant` 标签的战役单位只与 `factionId` 不同的参战方敌对，带 `battleIntervenor` 标签的介入方也算参战方 | [EntityFactory.js](file:///d:/yijian18-engine/src/ecs/EntityFactory.js#L215)、[NpcComponent.js](file:///d:/yijian18-engine/src/ecs/components/NpcComponent.js#L35)、[FactionRules.js](file:///d:/yijian18-engine/src/core/FactionRules.js#L92-L99) | 内容库条目的 `faction` 与 `factionId` |
+| 阵营（faction）与战役阵营（factionId） | 实体上的字符串字段 `faction`。玩家实体固定为 `ally`；操控中的将领由 switchGeneral 幂等归一为 `ally`（玩家方参照，血条分色/AI 索敌/AOE 过滤都以操控实体为基准）；敌人默认是 `enemy`，也可以是 `neutral`；NPC 组件默认是 `friendly`，内容库可以写成 `hostile`。带 `battleParticipant` 标签的战役单位只与 `factionId` 不同的参战方敌对，带 `battleIntervenor` 标签的介入方也算参战方 | [EntityFactory.js](file:///d:/yijian18-engine/src/ecs/EntityFactory.js#L215)、[NpcComponent.js](file:///d:/yijian18-engine/src/ecs/components/NpcComponent.js#L35)、[FactionRules.js](file:///d:/yijian18-engine/src/core/FactionRules.js#L92-L99)、[switchGeneral](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js#L2037) | 内容库条目的 `faction` 与 `factionId` |
 | 敌对目标 | 回答「现在能不能把它当作攻击目标」。在阵营关系之上叠加索敌守卫：已死亡、剧情倒地、骑乘中、休眠的单位都不是目标 | [isHostileTarget](file:///d:/yijian18-engine/src/core/FactionRules.js#L39-L74) | 运行时对象 |
-| 敌对势力 | 回答「它所属的势力是否与我敌对」。只看阵营关系，不含索敌守卫，所以休眠待命的敌人仍然属于敌对势力 | [isHostileFaction](file:///d:/yijian18-engine/src/core/FactionRules.js#L82-L104) | 运行时对象 |
+| 敌对势力 | 回答「它所属的势力是否与我敌对」。只看阵营关系，不含索敌守卫，所以休眠待命的敌人仍然属于敌对势力。判定前先过友好势力对（`FRIENDLY_FACTION_PAIRS`：player_faction⇄yellow_turban 双侧对称，任一侧缺 `factionId` 不判定）——自建势力与黄巾默认友军，不同阵营不等于敌对 | [isHostileFaction](file:///d:/yijian18-engine/src/core/FactionRules.js#L82-L104) | 运行时对象 |
 | 休眠单位 | `aiActive` 为 false 的单位，等待剧情激活。它不构成任何人的敌对目标 | [FactionRules.js](file:///d:/yijian18-engine/src/core/FactionRules.js#L70-L73) | 运行时对象 |
 | 剧情倒地（plotDowned） | 剧情演出把单位放倒。单位没有死亡，敌人不再把它当作目标。场景另有 `playerDowned` 标志，只用于禁用玩家操作，两者互相独立，可以只置其中一个 | [FactionRules.js](file:///d:/yijian18-engine/src/core/FactionRules.js#L41-L42)、[BaseGameSceneGameplayHooks.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneGameplayHooks.js#L70-L102) | 运行时对象 |
 | 正在死亡与已死亡 | 实体字段 `isDying` 与 `isDead`，由 CombatSystem 在生命值归零时写入 | [CombatSystem.js](file:///d:/yijian18-engine/src/systems/CombatSystem.js#L2953)、[handlePlayerDeath](file:///d:/yijian18-engine/src/systems/CombatSystem.js#L3109-L3112) | 运行时对象 |
@@ -65,7 +65,7 @@
 | 死亡清理 | EntityLifecycleSystem | 只收集 `isDead` 为 true、不是尸体且没有受保护的实体；`collectDeadEntities` 不修改任何列表，由调用方把结果交给 `entityStore.removeMany`，示例场景传入的列表就是 `entityStore.all`；每个被收集的实体先触发一次移除前回调 | [collectDeadEntities](file:///d:/yijian18-engine/src/systems/EntityLifecycleSystem.js#L83-L92)、[BaseGameSceneGameplayHooks.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneGameplayHooks.js#L22-L26) |
 | 玩家生命周期 | ScenePlayerLifecycle | 构造参数缺少任何一项都会抛出 TypeError；玩家同时写入实体仓库、场景上下文的 `player.entity` 与场景的 `playerEntity`；清理配置只生效一次，释放时恢复原有的移除前回调并解除保护；存档的玩家段始终采集 `context.player.entity`，因为附身期间 `scene.playerEntity` 可能指向别的实体 | [ScenePlayerLifecycle.js](file:///d:/yijian18-engine/src/core/scene/ScenePlayerLifecycle.js#L15-L21)、[configureCleanup](file:///d:/yijian18-engine/src/core/scene/ScenePlayerLifecycle.js#L72-L108)、[BaseGameSceneSetup.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js#L649-L651) |
 | 属性 | StatsComponent | 生命值始终在 0 与上限之间；应用或重置属性加成时保持当前生命与法力的比例；体力每帧按恢复速度增加，不超过上限；升级时回满生命、法力与体力 | [StatsComponent.js](file:///d:/yijian18-engine/src/ecs/components/StatsComponent.js#L107-L133)、[applyAttributeEffects](file:///d:/yijian18-engine/src/ecs/components/StatsComponent.js#L352-L407) |
-| 阵营规则 | FactionRules 的两个纯函数 | 自己不是自己的目标；已死亡、正在死亡、处于魂魄状态或剧情倒地的候选不是任何人的目标；`friendly` 候选对任何人都不是敌对势力；营地防御工事与战场障碍只在对方是敌方或列在它的敌对名单里时才算敌对，已摧毁的不再算 | [FactionRules.js](file:///d:/yijian18-engine/src/core/FactionRules.js#L39-L104) |
+| 阵营规则 | FactionRules 的两个纯函数 | 自己不是自己的目标；已死亡、正在死亡、处于魂魄状态或剧情倒地的候选不是任何人的目标；`friendly` 候选对任何人都不是敌对势力；友好势力对（player_faction⇄yellow_turban）内的双方互非敌对，且先于参战阵营判定；营地防御工事与战场障碍只在对方是敌方或列在它的敌对名单里时才算敌对，已摧毁的不再算 | [FactionRules.js](file:///d:/yijian18-engine/src/core/FactionRules.js#L39-L126) |
 | 失败结算 | PlayerDefeatService | 构造时必须提供 inventoryTransactions；同一个死亡编号重复结算时返回幂等结果；延迟复活只能在该编号已经结算之后完成，否则返回 `unknownDeath` | [PlayerDefeatService.js](file:///d:/yijian18-engine/src/systems/PlayerDefeatService.js#L17)、[resolve](file:///d:/yijian18-engine/src/systems/PlayerDefeatService.js#L32-L57)、[completeDeferredRespawn](file:///d:/yijian18-engine/src/systems/PlayerDefeatService.js#L89-L102) |
 | 魂魄复活 | PlayerSoulRespawn | 同一时刻只有一个待处理的死亡；只有复活结算成功才清除魂魄状态；取消确认不回滚死亡结算，只重新开始倒计时；释放时清除魂魄状态与遗体 | [confirm](file:///d:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js#L124-L148)、[cancelConfirmation](file:///d:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js#L154-L164)、[dispose](file:///d:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js#L207-L219) |
 
@@ -200,7 +200,7 @@
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「第一工程原则」要求效率优先；「美术资源」一节要求内容定义写稳定的 `imageId`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，7,662 行）
+### 模块清单（27 个，7,664 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -209,7 +209,7 @@
 | [SelectedCharacterStore.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/data/SelectedCharacterStore.js) | 51 |  | get, setById, set, list | SelectedCharacterStore - 当前选中主角的全局存储 |
 | [DemoPlayerFactory.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/entities/DemoPlayerFactory.js) | 229 | DemoPlayerFactory | create, configurePlayer, applyLibraryDefinition, applyClassAppearance | 张角 Demo 玩家内容工厂；底层 ECS 创建仍委托框架 EntityFactory |
 | [HistoricalGeneral.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/entities/HistoricalGeneral.js) | 770 | HistoricalGeneral<Entity>, HistoricalGeneralFactory | initializeComponents, playIntroduction, createIntroEffect, displayIntroText, useSpecialSkill, getSkillData, onSkillHit, shouldRetreat … | 历史武将系统 - 管理历史武将的登场、战斗和撤退 |
-| [FactionRules.js](file:///D:/yijian18-engine/src/core/FactionRules.js) | 129 |  |  | 阵营敌我规则 - 全引擎统一的敌对判定单一来源 |
+| [FactionRules.js](file:///D:/yijian18-engine/src/core/FactionRules.js) | 131 |  |  | 阵营敌我规则 - 全引擎统一的敌对判定单一来源 |
 | [EntityInspectAdapter.js](file:///D:/yijian18-engine/src/core/scene/EntityInspectAdapter.js) | 211 | EntityInspectAdapter | inspect | EntityInspectAdapter - 实体信息聚合适配器（点选弹窗数据源） |
 | [PlayerDeathCountdown.js](file:///D:/yijian18-engine/src/core/scene/PlayerDeathCountdown.js) | 130 | PlayerDeathCountdown | start, update, awaitingConfirmation, confirm, dispose | 管理普通死亡的倒计时表现；实际掉落、检查点与复活仍委托既有命令事务 |
 | [PlayerSoulRespawn.js](file:///D:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js) | 223 | PlayerSoulRespawn | start, isPendingFor, awaitingConfirmation, update, confirm, cancelConfirmation, dispose | PlayerSoulRespawn - 普通死亡后的延期复活流程 |
@@ -244,7 +244,7 @@
 
 ### 内容数据
 - 数据文件：data/EnemyData.json（enemies: object{14}, templates: object{2}, formations: object{3}）、data/GeneralData.json（generals: object{14}, factions: object{5}, unitTypes: object{9}）
-- 内容库 `enemies`（32 条）：野兔(enemy.s01_rabbit)、虚弱的狼(enemy.s01_first_wolf)、追逐野狼(enemy.s01_chase_wolf)、狼王(enemy.s01_wolf_king)、孙夏(enemy.s13_sun_xia)、饥民村民(enemy.s02_villager)、乞讨孩童(enemy.s02_beggar_child)、官军前锋(enemy.s02_lu_vanguard)、官军精锐(enemy.s02_lu_mainforce)、傅燮(enemy.s02_lu_commander)、荒野盗匪(enemy.s01_bandit)、营地拾荒者(enemy.s02_scavenger)、粮仓哨兵(enemy.s09_granary_guard)、官军斥候(enemy.s09_refugee_scout)、颍川黄巾先军(enemy.s03_yellow_turban_soldier)、颍川官军守军(enemy.s03_han_soldier)、波才(enemy.s04_bocai)、张曼成(enemy.s05_zhang_mancheng)、秦颉(enemy.s05_qin_jie)、黄巾兵(enemy.s02_yellow_turban_soldier)、黄巾信众(enemy.s02_believer)、廖化(enemy.s02_hero_liaohua)、裴元绍(enemy.s02_hero_peiyuanshao)、北军督尉(enemy.s03_han_elite_commander)、纵火校尉(enemy.s04_fire_captain)、追击先锋(enemy.s07_vanguard_captain)、陷阵都尉(enemy.s11_siege_commander)、云梯都尉(enemy.s12_ladder_captain)、拾荒者头目(enemy.s02_scavenger_chief)、县兵(enemy.s02_county_guard)、县尉(enemy.s02_county_captain)、护卫乡勇(enemy.s02_militia)
+- 内容库 `enemies`（33 条）：野兔(enemy.s01_rabbit)、虚弱的狼(enemy.s01_first_wolf)、追逐野狼(enemy.s01_chase_wolf)、狼王(enemy.s01_wolf_king)、孙夏(enemy.s13_sun_xia)、饥民村民(enemy.s02_villager)、乞讨孩童(enemy.s02_beggar_child)、黄巾小信众(enemy.s02_yellow_child)、官军前锋(enemy.s02_lu_vanguard)、官军精锐(enemy.s02_lu_mainforce)、傅燮(enemy.s02_lu_commander)、荒野盗匪(enemy.s01_bandit)、营地拾荒者(enemy.s02_scavenger)、粮仓哨兵(enemy.s09_granary_guard)、官军斥候(enemy.s09_refugee_scout)、颍川黄巾先军(enemy.s03_yellow_turban_soldier)、颍川官军守军(enemy.s03_han_soldier)、波才(enemy.s04_bocai)、张曼成(enemy.s05_zhang_mancheng)、秦颉(enemy.s05_qin_jie)、黄巾兵(enemy.s02_yellow_turban_soldier)、黄巾信众(enemy.s02_believer)、廖化(enemy.s02_hero_liaohua)、裴元绍(enemy.s02_hero_peiyuanshao)、北军督尉(enemy.s03_han_elite_commander)、纵火校尉(enemy.s04_fire_captain)、追击先锋(enemy.s07_vanguard_captain)、陷阵都尉(enemy.s11_siege_commander)、云梯都尉(enemy.s12_ladder_captain)、拾荒者头目(enemy.s02_scavenger_chief)、县兵(enemy.s02_county_guard)、县尉(enemy.s02_county_captain)、护卫乡勇(enemy.s02_militia)
 - 内容库 `npcs`（14 条）：黄巾信使(npc.s02_messenger)、张角(npc.s09_zhangjiao)、张梁(npc.s09_zhangliang)、张宝(npc.s09_zhangbao)、黄巾残兵(npc.s09_refugee_soldier)、逃难妇人(npc.s09_refugee_woman)、饥饿孩童(npc.s09_refugee_child)、死去的饥民(npc.s09_refugee_dead)、断臂饥民(npc.s09_one_armed_refugee)、征召官(npc.bnp_recruit_officer)、民夫(npc.s02_worker)、收编官(npc.bnp_muster_officer)、军府主簿(npc.bnp_rank_officer)、黄巾战士（示例）(npc.example.companion)
 - 内容库 `players`（1 条）：主角(player)
 <!-- AUTO-INVENTORY:END -->

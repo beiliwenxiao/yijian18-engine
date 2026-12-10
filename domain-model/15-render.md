@@ -190,6 +190,7 @@
 - 遮挡重判每 100 毫秒一次，透明度每秒变化 0.5。跟踪表的键必须是稳定对象，控制器自己不做清理：[OcclusionFade.js](file:///d:/yijian18-engine/src/rendering/OcclusionFade.js#L14-L29)。
 - 粒子系统更新时用双指针压缩数组，不逐个删除元素：[ParticleSystem.js](file:///d:/yijian18-engine/src/rendering/ParticleSystem.js#L197-L217)。
 - 普通单位的头顶名字与血条先画进一张小位图，之后每帧只做一次 `drawImage`。位图的失效键是「名字、血量、最大血量、颜色、是否显示名字、是否敌对」，键不变时不重绘：[EntityRenderer2D.js](file:///d:/yijian18-engine/src/rendering/EntityRenderer2D.js#L915-L936)。
+- NPC 头顶名称带所属势力后缀（`FACTION_LABELS`：yellow_turban=黄巾军、han_government=官军、player_faction=自建势力；未映射的 factionId 不显示），后缀拼进缓存键，归属翻转自动重绘。血条色敌对恒红（`isHostileUnit` = `isHostileFaction(playerEntity, entity)`，操控实体即玩家方参照——操控将领由 switchGeneral 归一 ally），其余按血量绿→黄→红：[EntityRenderer2D.js](file:///d:/yijian18-engine/src/rendering/EntityRenderer2D.js#L19-L22)、[_resolveHealthBarColor](file:///d:/yijian18-engine/src/rendering/EntityRenderer2D.js#L1012-L1022)。
 - 相机的 `followSpeed` 与 `deadzone` 字段目前不参与 `update`。跟随只有两种：即时跟随，以及由 `beginSmoothFollow` 开启的平滑追赶：[Camera.js](file:///d:/yijian18-engine/src/rendering/Camera.js#L134-L161)。
 - 项目规则禁止「视口大小的离屏画布加每帧整屏拷贝」。离屏缓存只用于内容和尺寸固定的场景层，并且要贴合内容的包围盒。
 - 项目规则把逐帧新建渐变、逐帧设置 `shadowBlur`、在主画布上使用 multiply 混合列为性能问题。本上下文有三处现存写法与此不一致：SpriteRenderer 在 `tint` 有值时把混合模式设为 multiply，画名字时设置了 `shadowBlur`（[SpriteRenderer.js](file:///d:/yijian18-engine/src/rendering/SpriteRenderer.js#L83-L86)、[SpriteRenderer.js](file:///d:/yijian18-engine/src/rendering/SpriteRenderer.js#L169-L173)）；火焰粒子每个粒子每帧新建一个径向渐变（[Particle.js](file:///d:/yijian18-engine/src/rendering/Particle.js#L156-L168)）。这些是现状，新代码不要照搬。
@@ -204,7 +205,7 @@
 - [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 17 节中「头顶元素门控」「头顶 UI 收敛」两行记录了实体绘制器头顶名字与血条的显示规则。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（33 个，9,405 行）
+### 模块清单（33 个，9,416 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -229,7 +230,7 @@
 | [Transform3DAdapter.js](file:///D:/yijian18-engine/src/rendering/backends/Transform3DAdapter.js) | 59 |  |  | TransformComponent → three.js 坐标适配器 |
 | [Camera.js](file:///D:/yijian18-engine/src/rendering/Camera.js) | 246 | Camera | beginSmoothFollow, setPosition, move, setBounds, clampToBounds, setTarget, update, worldToScreen … | 相机类 - 管理游戏视野和坐标转换 |
 | [EnemyWeaponRenderer.js](file:///D:/yijian18-engine/src/rendering/EnemyWeaponRenderer.js) | 428 | EnemyWeaponRenderer | getWeaponConfig, startAttack, update, render, renderIdleWeapon, renderBiteAnimation, drawJaw, renderSlashAnimation … | 敌人武器渲染器 - 负责渲染敌人的攻击动画 |
-| [EntityRenderer2D.js](file:///D:/yijian18-engine/src/rendering/EntityRenderer2D.js) | 1103 | EntityRenderer2D | renderPortrait, render, renderEntity, drawConstructionWorker, clearCaches | NPC 头顶攻击倒计时条几何 |
+| [EntityRenderer2D.js](file:///D:/yijian18-engine/src/rendering/EntityRenderer2D.js) | 1114 | EntityRenderer2D | renderPortrait, render, renderEntity, drawConstructionWorker, clearCaches | NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示） |
 | [index.js](file:///D:/yijian18-engine/src/rendering/index.js) | 28 |  |  | Rendering module exports |
 | [IsometricRenderer.js](file:///D:/yijian18-engine/src/rendering/IsometricRenderer.js) | 407 | IsometricRenderer | getCamera, update, applyCameraTransform, gridToScreen, screenToGrid, calculateDepth, sortByDepth, cullEntities … | 统一渲染系统 - 整合等距视角和原有渲染功能 |
 | [NpcRenderStyles.js](file:///D:/yijian18-engine/src/rendering/NpcRenderStyles.js) | 800 |  |  | NPC 内置代码立绘渲染样式库 |

@@ -13,7 +13,7 @@
 - 军团名册：[CompanionSquadSystem](file:///d:/yijian18-engine/src/systems/CompanionSquadSystem.js#L114-L184) 的兵力池（总兵力/后备/同屏上限）、五档指令、士气账本、阵亡补位与入档。
 - 大地图战略：[ArmyOrderSystem](file:///d:/yijian18-engine/src/systems/ArmyOrderSystem.js#L13-L29) 的 armyStates 运行态、军令与 500ms 战略刻、战前部署锁与将令；[SceneArmyOrderFlow](file:///d:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js#L13-L26) 的遭遇四选、围城回合、关税与粮尽溃散结算。
 - 城战结算：[CityWarSystem](file:///d:/yijian18-engine/src/systems/CityWarSystem.js#L9-L13) 把一份 BattleResult 原子落账；[ArmyProject](file:///d:/yijian18-engine/src/systems/ArmyProject.js#L13-L19) 是军团面板与大地图浮层共用的纯函数投影（含粮道三态、缠斗分界、运输车牵引）。
-- 界面：CompanionListPanel（指挥条+阵型条）、LegionPanel（军团面板）、UnitInfoPanel（兵种相克）、WorldCommandRing（大地图指令环）。
+- 界面：CompanionListPanel（指挥条+阵型条）、LegionPanel（军团面板：军粮/军饷资源行 + 军团单行（旗帜+军团名+总兵力+状态+内联详情开关）+ 可展开军团详情（将领头像卡在最前）——右侧原资源读数与军团徽章条已删除，全部功能由本面板承载）、UnitInfoPanel（兵种相克）、WorldCommandRing（大地图指令环）。
 
 **不负责**
 
@@ -56,7 +56,7 @@
 
 | 聚合 | 聚合根 | 关键不变式 | 落点 |
 |---|---|---|---|
-| 场景军团单位 | ArmyCommandSystem | 注册幂等；缺命令组件补默认 hold；姿态必须命中 STANCE_PROFILES；军团名册单位不进选择槽（选择只有武将⇄全军） | [registerUnit](file:///d:/yijian18-engine/src/systems/ArmyCommandSystem.js#L524-L542) |
+| 场景军团单位 | ArmyCommandSystem | 注册幂等；缺命令组件补默认 hold；姿态必须命中 STANCE_PROFILES；军团名册单位不进选择槽（选择只有武将⇄全军）；剧情性离场/换人迁移前必须显式 unregisterUnit——despawn 已入编单位不走死亡链，units 表无惰性清理，漏注会留幽灵条目 | [registerUnit](file:///d:/yijian18-engine/src/systems/ArmyCommandSystem.js#L524-L542) |
 | 命令状态 | CommandStateComponent | stance 只接受 ARMY_STANCES 键；hold/ambush 以 post 为驻守锚点；goal 到达即清（hold/rescue 记为新驻点） | [CommandStateComponent.js](file:///d:/yijian18-engine/src/ecs/components/CommandStateComponent.js#L30-L54) |
 | 军团名册 | CompanionSquadSystem | 名册超同屏上限拒绝（不静默截断）；总兵力超可统兵拒绝（legionFull）；士气 clamp [5,100]，低于 10 锁防守档；读档 escort 一律降 hold | [setRoster](file:///d:/yijian18-engine/src/systems/CompanionSquadSystem.js#L239-L252)、[restore](file:///d:/yijian18-engine/src/systems/CompanionSquadSystem.js#L637-L682) |
 | armyStates 运行态 | ArmyOrderSystem | 每单位同时持 1 条 order；围城与接战锁期间拒绝新指令（siegeInProgress / DEPLOYMENT_LOCKED / BATTLE_ACTIVE）；route 有效时位置由行军执行器权威 | [issueOrder](file:///d:/yijian18-engine/src/systems/ArmyOrderSystem.js#L369-L455)、[syncArmies](file:///d:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js#L155-L163) |
@@ -100,7 +100,7 @@
 
 | 入口 | 方法 |
 |---|---|
-| ArmyCommandSystem | orderIntent / orderMove / applyStanceToArmy / setFormation / startMarch / startConstruction / setRescueTarget / registerTower / updateTowers |
+| ArmyCommandSystem | orderIntent / orderMove / applyStanceToArmy / setFormation / startMarch / startConstruction / setRescueTarget / registerTower / updateTowers / registerUnit / unregisterUnit |
 | CompanionSquadSystem | setStance / setFormation / setRoster / assign / dismiss / reportMemberDowned / reportMemberKilled / refillFromReserve / rest / camp / onDayChanged / setPlayerDowned / tick |
 | ArmyOrderSystem | issueOrder / cancelOrder / setFormation / commitDeployment / applyTempDeployment / lockDeployment / issueBattleOrder / tick / serialize / restore |
 | SceneArmyOrderFlow | decideEncounter / getPendingEncounter / interveneSiege / finishSiegeIntervention / listSieges / handleEnterNode / handleEdgeTraversed |
@@ -175,24 +175,24 @@
 - [32-world.map.md](file:///d:/yijian18-engine/domain-model/32-world.map.md) 与 [23-effects.md](file:///d:/yijian18-engine/domain-model/23-effects.md)：相邻上下文文档——路线层/行军执行器与现行克制表/阵型加成表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，8,687 行）
+### 模块清单（16 个，8,902 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [SceneArmyCommandFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyCommandFlow.js) | 388 | SceneArmyCommandFlow | attach, update, render, syncUnits, getLegionAdmission, countAliveLegion, admitSoldier | SceneArmyCommandFlow - 武装单位行为内核装配流（军团体系 |
-| [SceneArmyOrderFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 1089 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, interveneSiege, finishSiegeIntervention … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
+| [SceneArmyOrderFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 1087 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, interveneSiege, finishSiegeIntervention … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
 | [SceneCityWarStateBridge.js](file:///D:/yijian18-engine/src/core/scene/SceneCityWarStateBridge.js) | 138 | SceneCityWarStateBridge | read, project, commit, restore, syncResourceNodes | Bridges CityWarSystem drafts to a scene Blackboard and live resource-node projec… |
 | [SceneCompanionSquadFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneCompanionSquadFlow.js) | 371 | SceneCompanionSquadFlow | attach, attachHud, onResize, toggleHud, notifyPanelClosed, update, syncRoster, requestPersist | SceneCompanionSquadFlow - 军团名册场景装配流（原随行小队；一张名册合并后即玩家军团） |
 | [CommandStateComponent.js](file:///D:/yijian18-engine/src/ecs/components/CommandStateComponent.js) | 57 | CommandStateComponent<Component> |  | 攻击命令姿态（互斥；语义见 .trae/rules/army-command-design.md §2.2） |
 | [SquadMemberComponent.js](file:///D:/yijian18-engine/src/ecs/components/SquadMemberComponent.js) | 39 | SquadMemberComponent<Component> |  | SquadMemberComponent - 军团成员组件 |
-| [ArmyCommandSystem.js](file:///D:/yijian18-engine/src/systems/ArmyCommandSystem.js) | 1869 | ArmyCommandSystem | square, wedge, crane, echelon, line, fishscale, three_lanes, circle … | ArmyCommandSystem - 军团指挥系统 |
+| [ArmyCommandSystem.js](file:///D:/yijian18-engine/src/systems/ArmyCommandSystem.js) | 1876 | ArmyCommandSystem | square, wedge, crane, echelon, line, fishscale, three_lanes, circle … | ArmyCommandSystem - 军团指挥系统 |
 | [ArmyOrderSystem.js](file:///D:/yijian18-engine/src/systems/ArmyOrderSystem.js) | 970 | ArmyOrderSystem | getOrderDefinitions, registerUnit, disbandUnit, getUnit, listUnits, issueOrder, cancelOrder, commitDeployment … | ArmyOrderSystem - 武装单位战略指令系统（模块 3 · 3B） |
 | [ArmyProject.js](file:///D:/yijian18-engine/src/systems/ArmyProject.js) | 455 |  |  | ArmyProject - 军团信息共享投影（纯函数模块） |
 | [CityWarSystem.js](file:///D:/yijian18-engine/src/systems/CityWarSystem.js) | 194 | CityWarSystem | prepareDraft, applyBattleResult, serialize, deserialize | Applies one canonical BattleResult in the fixed order |
 | [CompanionSquadSystem.js](file:///D:/yijian18-engine/src/systems/CompanionSquadSystem.js) | 694 | CompanionSquadSystem | getCommandCap, getCapacity, getMemberCount, getReserve, getTroops, addReserve, getArmyId, setRoster … | CompanionSquadSystem - 军团名册（原随行小队；一张名册合并后即玩家军团的人数/档位/士气领域） |
 | [UnitSystem.js](file:///D:/yijian18-engine/src/systems/UnitSystem.js) | 422 | UnitCounterTable, UnitSystem | initializeCounterMatrix, getCounterMultiplier, getUnitName, canUpgradeUnit, getUpgradeOptions, upgradeUnit, calculateUnitDamage, getUnitCounterInfo … | 兵种升级系统 - 处理兵种相克、升级和战斗加成计算 |
 | [CompanionListPanel.js](file:///D:/yijian18-engine/src/ui/CompanionListPanel.js) | 1115 | CompanionListPanel<UIElement> | applyPanelDefinition, containsPoint, getTitleBarRect, isInteractiveAt, followPanel, update, render, handleMouseMove … | 亲卫网格默认列数（member-cell.columns 未配置时每行三个头像图标） |
-| [LegionPanel.js](file:///D:/yijian18-engine/src/ui/LegionPanel.js) | 344 | LegionPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, render | 面板布局常量（设计像素） |
+| [LegionPanel.js](file:///D:/yijian18-engine/src/ui/LegionPanel.js) | 554 | LegionPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, render | 面板布局常量（设计像素） |
 | [UnitInfoPanel.js](file:///D:/yijian18-engine/src/ui/UnitInfoPanel.js) | 307 | UnitInfoPanel | show, hide, toggle, render, getCategoryName, getCounteringUnits, handleKeyInput, handleMouseClick … | 兵种信息面板 - 显示兵种相克信息和升级选项 |
 | [WorldCommandRing.js](file:///D:/yijian18-engine/src/ui/WorldCommandRing.js) | 235 | WorldCommandRing | open, close, visible, markerId, activeTab, setActiveTab, layout, hitTest … | WorldCommandRing - 大地图指令环（模块 4 · 4A） |
 
@@ -216,7 +216,7 @@
 
 ### 内容数据
 - 工程字段：armyOrders（object{5}）、companionRule（object{9}）
-- 内容库 `heroes`（16 条）：张角(hero.zhangjiao)、汉军都尉(hero.s03.han_commander)、波才(hero.bocai)、汉军司马(hero.s04.han_commander)、张曼成(hero.zhang_mancheng)、秦颉(hero.qin_jie)、黄巾渠帅(hero.s07.yellow_turban_captain)、汉军骑都尉(hero.s07.han_commander)、张梁(hero.zhang_liang)、汉军三路督将(hero.s11.han_commander)、汉军围城将军(hero.s12.han_commander)、张宝(hero.zhang_bao)、傅燮(hero.fu_xie)、孙夏(hero.sun_xia)、汉军追将(hero.s13.han_commander)、你(hero.player)
+- 内容库 `heroes`（19 条）：张角(hero.zhangjiao)、廖化(hero.s02.liaohua)、裴元绍(hero.s02.peiyuanshao)、黄巾小信众(hero.s02.yellowchild)、汉军都尉(hero.s03.han_commander)、波才(hero.bocai)、汉军司马(hero.s04.han_commander)、张曼成(hero.zhang_mancheng)、秦颉(hero.qin_jie)、黄巾渠帅(hero.s07.yellow_turban_captain)、汉军骑都尉(hero.s07.han_commander)、张梁(hero.zhang_liang)、汉军三路督将(hero.s11.han_commander)、汉军围城将军(hero.s12.han_commander)、张宝(hero.zhang_bao)、傅燮(hero.fu_xie)、孙夏(hero.sun_xia)、汉军追将(hero.s13.han_commander)、你(hero.player)
 - 内容库 `unitTypes`（8 条）：近战兵(unit.melee)、枪兵(unit.spear)、刀盾兵(unit.shield)、重甲兵(unit.heavy)、弓箭兵(unit.archer)、轻骑兵(unit.light_cav)、重骑兵(unit.heavy_cav)、弓骑兵(unit.horse_archer)
 - 内容库 `formations`（14 条）：黄巾先军·锋矢(formation.s03.yellow_turban.vanguard)、汉军守备·横阵(formation.s03.han_garrison.line)、黄巾波才军·圆阵(formation.s04.yellow_turban)、汉军司马部·横阵(formation.s04.han)、黄巾张曼成军·锋矢(formation.s05.yellow_turban.vanguard)、汉军秦颉部·伏兵(formation.s05.han.ambush)、黄巾渠帅·缠斗横阵(formation.s07.yellow_turban.delay_lines)、汉军骑都尉·追击(formation.s07.han.pursuit)、黄巾三路纵队(formation.s11.yellow_turban.three_lanes)、汉军三路纵队(formation.s11.han.three_lanes)、汉军围城·攻城阵(formation.s12.han.siege)、黄巾张宝·衙门口坚守(formation.s12.yellow_turban.yamen)、黄巾张梁·撤退纵队(formation.s13.yellow_turban.retreat)、汉军追将·追击(formation.s13.han.pursuit)
 - 内容库 `ranks`（22 条）：rank.wusheng、rank.wuzhang、rank.shizhang、rank.dubo、rank.tunzhang、rank.junhou、rank.quzhang、rank.xiaowei、rank.zhonglangjiang、rank.yamenjiang、rank.pianjiangjun、rank.pijiangjun、rank.zaohao、rank.sian、rank.sizhen、rank.sizheng、rank.sifang、rank.weijiangjun、rank.cheqi、rank.piaoqi、rank.jiangjun、rank.dajiangjun

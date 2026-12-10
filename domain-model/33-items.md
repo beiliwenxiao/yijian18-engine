@@ -67,7 +67,7 @@ ShopSystem、ShopPanel、LootSystem、ItemData、ItemData.json、PickupPrompt �
 | 物品生命周期 | ItemLifecycleService | 每个命令先准备后提交；提交、检查点、状态版本三步中任何一步失败都会回滚并释放事务号；`finalize` 只在封账后执行；每个角色对应一个状态 `item-lifecycle:角色id` | [execute](file:///d:/yijian18-engine/src/systems/ItemLifecycleService.js#L119-L171) |
 | 地面掉落物 | ItemProjectionComponent | 创建时运行时状态必须通过校验；组件只保存定义引用、实例 id、数量、可变字段和能力投影；`pickupState` 的取值是 `available` 或 `picked` | [ItemProjectionComponent](file:///d:/yijian18-engine/src/ecs/components/ItemProjectionComponent.js#L21-L44) |
 | 死亡掉落包 | DeathDropComponent、SceneDeathDropRuntime | 堆叠 id 非空且不重复，取空的堆叠被移除；读档接受版本 1 和 2，写出版本 2；恢复时先创建全部草稿再替换旧实体，创建阶段失败不影响现状，提交阶段失败会恢复旧实体的登记 | [DeathDropComponent](file:///d:/yijian18-engine/src/ecs/components/DeathDropComponent.js#L60-L111)、[restore](file:///d:/yijian18-engine/src/core/scene/SceneDeathDropRuntime.js#L58-L140) |
-| 容器登记 | SceneContainerInventoryRegistry | 持久容器的 id 与背包实例一一对应，用同一 id 登记另一个实例会抛错；存档条目必须与已登记的持久容器完全对应；恢复失败时逐个还原 | [validateSerialized](file:///d:/yijian18-engine/src/core/scene/SceneContainerInventoryRegistry.js#L75-L95)、[restore](file:///d:/yijian18-engine/src/core/scene/SceneContainerInventoryRegistry.js#L97-L118) |
+| 容器登记 | SceneContainerInventoryRegistry | 持久容器的 id 与背包实例一一对应，用同一 id 登记另一个实例会抛错；存档条目不得重复、不得引用未注册容器；已注册但存档缺失的持久容器视为版本演进新增（旧档尚未创建，如营地储物箱 `player-stash:inventory`），不算错误——恢复只回放存档内条目，缺失容器保持注册时的初始（空）状态；恢复失败时逐个还原 | [validateSerialized](file:///d:/yijian18-engine/src/core/scene/SceneContainerInventoryRegistry.js#L81-L96)、[restore](file:///d:/yijian18-engine/src/core/scene/SceneContainerInventoryRegistry.js#L98-L119) |
 | 尸体 | SceneCorpseRuntime | 只转换 `enemy` 类型的实体，玩家不转换；可采集量只在首次转换时按稳定 id 确定一次；资源没有采完时不能启动衰减；到期的尸体统一下架，下架委托放置物服务 | [retain](file:///d:/yijian18-engine/src/core/scene/SceneCorpseRuntime.js#L47-L102)、[startDecay](file:///d:/yijian18-engine/src/core/scene/SceneCorpseRuntime.js#L118-L134) |
 | 倒地掉落 | DownedDropService | 原因为 `story` 时整体跳过；不掉货币、任务物品和已穿戴的物品；地面投影生成失败时物品退回背包；夺回时放不下的部分返回给调用方 | [dropAll](file:///d:/yijian18-engine/src/systems/DownedDropService.js#L95-L128)、[recover](file:///d:/yijian18-engine/src/systems/DownedDropService.js#L134-L157) |
 | 能力策略 | CapabilityStrategyRegistry | `strategyId` 唯一；`capabilityId` 必须是已知 id；策略声明的依赖与互斥关系在定义校验时检查；注册表封存后不能再登记 | [register](file:///d:/yijian18-engine/src/systems/items/CapabilityStrategyRegistry.js#L75-L93)、[validateDefinition](file:///d:/yijian18-engine/src/systems/items/CapabilityStrategyRegistry.js#L112-L152) |
@@ -244,11 +244,11 @@ SceneWorldItemEventPresenter 接收应用事件，对 `worldItem.revealed`、`it
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「美术资源」一节要求稳定 ID 贯穿拾取、奖励、装备和存档的整条链路。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（26 个，10,690 行）
+### 模块清单（26 个，10,691 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [SceneContainerInventoryRegistry.js](file:///D:/yijian18-engine/src/core/scene/SceneContainerInventoryRegistry.js) | 121 | SceneContainerInventoryRegistry | register, registerVolatile, resolve, nextOperationId, serialize, validateSerialized, restore | 注册场景中具备独立库存的固定容器，并提供稳定的存档与操作序号 |
+| [SceneContainerInventoryRegistry.js](file:///D:/yijian18-engine/src/core/scene/SceneContainerInventoryRegistry.js) | 122 | SceneContainerInventoryRegistry | register, registerVolatile, resolve, nextOperationId, serialize, validateSerialized, restore | 注册场景中具备独立库存的固定容器，并提供稳定的存档与操作序号 |
 | [SceneCorpseRuntime.js](file:///D:/yijian18-engine/src/core/scene/SceneCorpseRuntime.js) | 211 | SceneCorpseRuntime | retain, startDecay, update, capture, dispose | 将死亡敌对实体原地转换为非战斗尸体，并维护可保存的尸体衰减状态 |
 | [SceneDeathDropRuntime.js](file:///D:/yijian18-engine/src/core/scene/SceneDeathDropRuntime.js) | 165 | SceneDeathDropRuntime | capture, validate, restore | DeathDrop 的场景列表捕获、纯校验和 draft-first 原子替换恢复 |
 | [SceneInventoryFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneInventoryFlow.js) | 112 | SceneInventoryFlow | unequip, itemUsed, itemGained, confirmGainedPopup | 背包、装备与获得物品反馈的显式依赖流程 |

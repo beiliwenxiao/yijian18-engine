@@ -2,12 +2,12 @@
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
  *
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
- * @author    刘枭 (beiliwenxiao)
- * @email     beiliwenxiao@qq.com
- * @date      2026-12-02
- * @blog      https://blog.csdn.net/beiliwenxiao
- * @repo      https://github.com/beiliwenxiao/yijian18-engine
- *            https://gitee.com/coderaaa/yijian18-engine
+ * @author   刘枭 (beiliwenxiao)
+ * @email    beiliwenxiao@qq.com
+ * @date     2026-12-02
+ * @blog     https://blog.csdn.net/beiliwenxiao
+ * @repo     https://github.com/beiliwenxiao/yijian18-engine
+ *           https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import { UIElement } from './UIElement.js';
@@ -31,19 +31,34 @@ const MAX_UNIT_ROWS = 5;
 const STANCE_HEIGHT = 26;
 const RECRUIT_HEIGHT = 30;
 const SECTION_GAP = 8;
+/** 军团单行（旗帜图标 + 军团名 + 总兵力 + 状态 + 详情开关，2026-12-12 用户裁定合并成一行） */
+const MERGED_ROW_HEIGHT = 26;
+/** 将领卡网格（与 CompanionListPanel 将军面板同款视觉：上头像、下名字/头衔，选中金框） */
+const GENERAL_COLUMNS = 4;
+const GENERAL_GAP = 6;
+const AVATAR_SIZE = 48;
+const CARD_NAME_HEIGHT = 15;
+const CARD_TITLE_HEIGHT = 13;
+const CARD_HEIGHT = AVATAR_SIZE + CARD_NAME_HEIGHT + CARD_TITLE_HEIGHT + 4;
+/** 单行尾部的详情开关段高度（与单行同高） */
+const DETAIL_TOGGLE_MIN_WIDTH = 96;
 
 /**
- * LegionPanel - 军团面板（模态信息面板，与背包同级；一张名册合并原军团列表 + 军团详情）
+ * LegionPanel - 军团面板（模态信息面板，与背包同级；右侧军团信息与军团列表已删除，
+ * 全部功能由本面板承载——2026-12-12 用户裁定）
  *
  * 分区（自上而下）：
- * - 将领区：将领名签（本期张角一人，结构按将领列表预留）——点击 = onSelectGeneral，
- *   背包左区随之显示该将领的装备/属性（与军团指挥条将领层同一选中链路）。
- * - 兵力：总兵力/可统兵（在册 + 后备 / (统率+官职)×50）；下一行显示同屏（场上/同屏上限）与后备。
- * - 兵种名册：按兵种归组的存活计数（不同出兵模板的士兵统一按定义名展示）。
- * - 当前状态 + 战略指令（进攻/防守/运输·置灰/移动/扎营）+ 征兵（满员置灰）。
+ * - 资源行：军粮/军饷（getSupplies 未就绪整行隐藏）。
+ * - 军团单行：`(旗帜)张角信众队 总兵力 黄巾信众x53/6000 ▪原地防守  展开军团详情▼`——
+ *   旗帜小图标 + 军团名 + 总兵力（兵种×存活/上限）+ 状态 + 行尾内联详情开关，一段一行。
+ * - 军团详情（展开后）：**将领信息在详情展开里**——将领头像卡网格在最前（视觉与
+ *   CompanionListPanel 将军面板同款），随后同屏/后备、兵种名册、战略指令、征兵。
  *
- * 数据经 getArmyInfo / getGenerals 提供者逐帧投影（场景装配注入，框架不感知内容），
- * 指令经 onStanceSelect、征兵经 onArmyRecruit 回调写回场景。
+ * 开启位置——open 时锚定 getAnchorRect 提供的军团徽章矩形（右侧小地图下方，
+ * 布局仍保留该矩形作为锚位）：面板右缘对齐锚点右缘、顶对齐锚点顶。
+ *
+ * 数据经 getArmyInfo / getGenerals / getSupplies / getArmyBadge 提供者逐帧投影
+ * （场景装配注入，框架不感知内容），指令经 onStanceSelect、征兵经 onArmyRecruit 回调写回场景。
  *
  * 点击契约：注册进 UIClickHandler（visible/x/y/width/height/handleMouseClick），
  * 面板可见时消费自身区域内的点击，防止穿透到世界层。
@@ -69,21 +84,36 @@ export class LegionPanel extends UIElement {
     this.getArmyInfo = typeof options.getArmyInfo === 'function' ? options.getArmyInfo : null;
     /** 将领列表提供器：() => [{entity, name, title, selected}] */
     this.getGenerals = typeof options.getGenerals === 'function' ? options.getGenerals : null;
+    /** 资源读数提供器：() => {food, copper}|null（军粮/军饷行；未就绪整行隐藏） */
+    this.getSupplies = typeof options.getSupplies === 'function' ? options.getSupplies : null;
+    /** 军团徽章提供器：() => {label, unit, count}|null（单行的军团名与兵种计数；count<=0 回退 info） */
+    this.getArmyBadge = typeof options.getArmyBadge === 'function' ? options.getArmyBadge : null;
     /** 将领选中回调：(entity) => void（BackpackPanel.selectCompanion 同链路） */
     this.onSelectGeneral = typeof options.onSelectGeneral === 'function' ? options.onSelectGeneral : null;
     /** 战略指令回调：(commandKey) => void */
     this.onStanceSelect = typeof options.onStanceSelect === 'function' ? options.onStanceSelect : null;
     /** 征兵回调：() => void */
     this.onArmyRecruit = typeof options.onArmyRecruit === 'function' ? options.onArmyRecruit : null;
+    /** 头像资产解析：() => AssetManager|null（avatarImageId → getImage 懒解析；未注入走首字回退） */
+    this.getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
+    /** 开启锚点：() => {x,y,width,height}|null（军团徽章矩形；open 时右缘/顶对齐定位） */
+    this.getAnchorRect = typeof options.getAnchorRect === 'function' ? options.getAnchorRect : null;
+    /** 画布边界：() => {width,height}|null（锚点定位后钳制在屏内） */
+    this.getBounds = typeof options.getBounds === 'function' ? options.getBounds : null;
     this._closeHovered = false;
+    /** 军团详情展开状态（默认收起；将领信息在详情展开里） */
+    this._expanded = false;
+    this._detailToggleHovered = false;
     /** 每帧记录的命中矩形（面板绝对坐标） */
     this._generalChips = [];
     this._stanceButtons = [];
     this._recruitButton = null;
+    this._detailToggle = null;
   }
 
   open() {
     this.visible = true;
+    this._applyOpenPosition();
     return true;
   }
 
@@ -94,7 +124,29 @@ export class LegionPanel extends UIElement {
 
   toggle() {
     this.visible = !this.visible;
+    if (this.visible) this._applyOpenPosition();
     return this.visible;
+  }
+
+  /**
+   * 开启定位（用户裁定：默认显示在原右侧军团信息处并替换之）——
+   * 有锚点矩形时面板右缘对齐锚点右缘、顶对齐锚点顶（面板比徽章宽，向左展开）；
+   * 无锚点/越界时钳制在画布内，完全无边界信息则保持现位。
+   */
+  _applyOpenPosition() {
+    const anchor = this.getAnchorRect?.() || null;
+    if (!anchor || ![anchor.x, anchor.y, anchor.width, anchor.height].every(Number.isFinite)) return;
+    const bounds = this.getBounds?.() || null;
+    let x = anchor.x + anchor.width - this.width;
+    let y = anchor.y;
+    if (bounds && Number.isFinite(bounds.width)) {
+      x = Math.max(4, Math.min(x, bounds.width - this.width - 4));
+    }
+    if (bounds && Number.isFinite(bounds.height)) {
+      y = Math.max(4, Math.min(y, Math.max(4, bounds.height - this.height - 4)));
+    }
+    this.x = x;
+    this.y = y;
   }
 
   containsPoint(x, y) {
@@ -119,6 +171,7 @@ export class LegionPanel extends UIElement {
   handleMouseMove(x, y) {
     if (!this.visible) return;
     this._closeHovered = this._isCloseButtonHit(x, y);
+    this._detailToggleHovered = this._hit(this._detailToggle, x, y);
   }
 
   handleMouseClick(x, y, button = 'left') {
@@ -128,39 +181,116 @@ export class LegionPanel extends UIElement {
       this.close();
       return true;
     }
+    // 单行尾部的详情开关段
+    if (this._hit(this._detailToggle, x, y)) {
+      this._expanded = !this._expanded;
+      return true;
+    }
     for (const chip of this._generalChips) {
       if (this._hit(chip, x, y)) {
         this.onSelectGeneral?.(chip.entity);
         return true;
       }
     }
-    for (const stanceButton of this._stanceButtons) {
-      if (this._hit(stanceButton, x, y)) {
-        // 置灰指令（如本期占位的运输）不响应点击
-        if (stanceButton.disabled !== true && stanceButton.key !== stanceButton.activeKey) {
-          this.onStanceSelect?.(stanceButton.key);
+    if (this._expanded) {
+      for (const stanceButton of this._stanceButtons) {
+        if (this._hit(stanceButton, x, y)) {
+          // 置灰指令（如本期占位的运输）不响应点击
+          if (stanceButton.disabled !== true && stanceButton.key !== stanceButton.activeKey) {
+            this.onStanceSelect?.(stanceButton.key);
+          }
+          return true;
         }
+      }
+      if (this._recruitButton && this._hit(this._recruitButton, x, y)) {
+        if (this._recruitButton.disabled !== true) this.onArmyRecruit?.();
         return true;
       }
-    }
-    if (this._recruitButton && this._hit(this._recruitButton, x, y)) {
-      if (this._recruitButton.disabled !== true) this.onArmyRecruit?.();
-      return true;
     }
     // 面板内空白点击也消费（防穿透到世界层）
     return true;
   }
 
+  /** 头像解析（CompanionListPanel 同款：avatarImageId → AssetManager 懒解析，未就绪回退首字）。 */
+  _resolveAvatarImage(entity) {
+    const imageId = String(entity?.avatarImageId || '').trim();
+    if (!imageId) return null;
+    const assetManager = this.getAssetManager?.() || null;
+    if (!assetManager?.getImage) return null;
+    const img = assetManager.getImage(imageId);
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  /** 头像绘制（cover 裁剪居中；无图回退名字首字，阵亡置灰）。 */
+  _drawAvatar(ctx, entity, label, x, y, size, dead) {
+    ctx.fillStyle = dead ? '#3a3a3a' : '#233055';
+    ctx.fillRect(x, y, size, size);
+    const avatarImage = this._resolveAvatarImage(entity);
+    if (avatarImage) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, size, size);
+      ctx.clip();
+      if (dead) ctx.globalAlpha *= 0.4;
+      const scale = Math.max(size / avatarImage.naturalWidth, size / avatarImage.naturalHeight);
+      const drawWidth = avatarImage.naturalWidth * scale;
+      const drawHeight = avatarImage.naturalHeight * scale;
+      ctx.drawImage(
+        avatarImage,
+        x + (size - drawWidth) / 2,
+        y + (size - drawHeight) / 2,
+        drawWidth, drawHeight
+      );
+      ctx.restore();
+    } else {
+      ctx.fillStyle = dead ? '#888888' : '#ffd166';
+      ctx.font = `bold ${Math.max(10, Math.round(size * 0.5))}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label.charAt(0), x + size / 2, y + size / 2);
+    }
+  }
+
+  /** 小旗帜图标（旗杆 + 三角旗，原右侧徽章条同款造型缩小版）。 */
+  _drawFlag(ctx, x, centerY, size) {
+    const poleTop = centerY - size * 0.6;
+    ctx.strokeStyle = LABEL_COLOR;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, poleTop);
+    ctx.lineTo(x, poleTop + size * 1.15);
+    ctx.stroke();
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.beginPath();
+    ctx.moveTo(x, poleTop);
+    ctx.lineTo(x + size * 0.62, poleTop + size * 0.28);
+    ctx.lineTo(x, poleTop + size * 0.55);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  /** 将领卡网格指标（详情区宽度缩进一级）。 */
+  _gridMetrics(detailWidth) {
+    const gridWidth = detailWidth - PADDING_X;
+    const cellWidth = Math.floor((gridWidth - GENERAL_GAP * (GENERAL_COLUMNS - 1)) / GENERAL_COLUMNS);
+    return { cellWidth, rowHeight: CARD_HEIGHT + GENERAL_GAP };
+  }
+
   /** 按内容计算面板高度（点击命中区与绘制一致）。 */
-  _measure(info, generals) {
-    const unitRows = Math.min(MAX_UNIT_ROWS, Array.isArray(info?.units) ? info.units.length : 0);
-    let height = TITLE_HEIGHT + SECTION_GAP
-      + ROW_HEIGHT                       // 将领区
-      + ROW_HEIGHT + unitRows * UNIT_ROW_HEIGHT   // 兵力 + 兵种名册
-      + ROW_HEIGHT                       // 同屏 / 后备
-      + ROW_HEIGHT;                      // 状态
-    if (info) height += SECTION_GAP + STANCE_HEIGHT;
-    if (info?.recruit === true) height += SECTION_GAP + RECRUIT_HEIGHT;
+  _measure({ supplies, info, generals }) {
+    let height = TITLE_HEIGHT + SECTION_GAP;
+    if (supplies) height += ROW_HEIGHT;
+    height += MERGED_ROW_HEIGHT;
+    if (info && this._expanded === true) {
+      const rows = Math.ceil(generals.length / GENERAL_COLUMNS);
+      if (generals.length > 0) height += rows * (CARD_HEIGHT + GENERAL_GAP) + 2;
+      const unitRows = Math.min(MAX_UNIT_ROWS, Array.isArray(info?.units) ? info.units.length : 0);
+      height += SECTION_GAP
+        + ROW_HEIGHT                    // 同屏/后备
+        + unitRows * UNIT_ROW_HEIGHT    // 兵种名册
+        + SECTION_GAP + STANCE_HEIGHT;  // 战略指令
+      if (info.recruit === true) height += SECTION_GAP + RECRUIT_HEIGHT;
+    }
     return height + PADDING_X;
   }
 
@@ -168,17 +298,22 @@ export class LegionPanel extends UIElement {
     if (!this.visible || !ctx) return;
     let info = null;
     let generals = [];
+    let supplies = null;
+    let badge = null;
     try {
       info = this.getArmyInfo?.() || null;
       generals = this.getGenerals?.() || [];
+      supplies = this.getSupplies?.() || null;
+      badge = this.getArmyBadge?.() || null;
     } catch (error) {
       info = null;
     }
     generals = Array.isArray(generals) ? generals : [];
-    this.height = this._measure(info, generals);
+    this.height = this._measure({ supplies, info, generals });
     this._generalChips = [];
     this._stanceButtons = [];
     this._recruitButton = null;
+    this._detailToggle = null;
 
     // 外框 + 标题
     ctx.save();
@@ -212,74 +347,149 @@ export class LegionPanel extends UIElement {
     ctx.fillText('✕', closeRect.x + closeRect.width / 2, closeRect.y + closeRect.height / 2 + 1);
     ctx.textAlign = 'left';
 
-    // 将领区：将领名签（选中 = 背包左区显示该将领装备/属性）
-    let cursorY = this.y + TITLE_HEIGHT + SECTION_GAP + ROW_HEIGHT / 2;
     const rowLeft = this.x + PADDING_X;
     const rowMaxWidth = this.width - PADDING_X * 2;
-    ctx.font = '13px Microsoft YaHei, Arial';
-    ctx.fillStyle = LABEL_COLOR;
-    ctx.fillText('将领：', rowLeft, cursorY);
-    let chipX = rowLeft + ctx.measureText('将领：').width + 4;
-    if (generals.length === 0) {
-      ctx.fillStyle = STANCE_TEXT_DISABLED;
-      ctx.fillText('（暂无将领）', chipX, cursorY);
-    }
-    ctx.font = '12px Microsoft YaHei, Arial';
-    ctx.textAlign = 'center';
-    for (const general of generals) {
-      const text = String(general?.title ? `${general.name}·${general.title}` : general?.name || '将领');
-      const chipWidth = Math.min(rowMaxWidth, ctx.measureText(text).width + 16);
-      const chip = { x: chipX, y: cursorY - 10, width: chipWidth, height: 20, entity: general?.entity || null };
-      if (chipX + chipWidth > rowLeft + rowMaxWidth) break;
-      this._generalChips.push(chip);
-      const active = general?.selected === true;
-      ctx.fillStyle = active ? STANCE_BG_ACTIVE : STANCE_BG;
-      ctx.beginPath();
-      ctx.roundRect(chip.x, chip.y, chip.width, chip.height, 4);
-      ctx.fill();
-      if (active) {
-        ctx.strokeStyle = GOLD;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-      ctx.fillStyle = active ? STANCE_TEXT_ACTIVE : STANCE_TEXT;
-      ctx.fillText(text, chip.x + chip.width / 2, chip.y + chip.height / 2 + 0.5);
-      chipX += chipWidth + 6;
-    }
-    ctx.textAlign = 'left';
-    cursorY += ROW_HEIGHT;
+    let cursorY = this.y + TITLE_HEIGHT + SECTION_GAP;
+    ctx.textBaseline = 'middle';
 
-    if (!info) {
-      ctx.fillStyle = VALUE_COLOR;
+    // 资源行：军粮/军饷
+    if (supplies) {
+      const food = Math.max(0, Math.floor(Number(supplies.food) || 0));
+      const copper = Math.max(0, Math.floor(Number(supplies.copper) || 0));
       ctx.font = '13px Microsoft YaHei, Arial';
-      ctx.fillText('（当前没有军团编制信息）', rowLeft, cursorY);
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.fillText('军粮', rowLeft, cursorY + ROW_HEIGHT / 2);
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(`${food}`, rowLeft + 34, cursorY + ROW_HEIGHT / 2);
+      const half = rowLeft + rowMaxWidth * 0.5;
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.fillText('军饷', half, cursorY + ROW_HEIGHT / 2);
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(`${copper}`, half + 34, cursorY + ROW_HEIGHT / 2);
+      cursorY += ROW_HEIGHT;
+    }
+
+    // 军团单行：(旗帜)军团名 总兵力 兵种×存活/上限 ▪状态  [展开军团详情▼]
+    const mergedRect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: MERGED_ROW_HEIGHT };
+    const toggleText = this._expanded ? '收起军团详情▲' : '展开军团详情▼';
+    ctx.font = '12px Microsoft YaHei, Arial';
+    const toggleWidth = Math.min(DETAIL_TOGGLE_MIN_WIDTH + 8, ctx.measureText(toggleText).width + 12);
+    const toggleRect = {
+      x: mergedRect.x + mergedRect.width - toggleWidth,
+      y: mergedRect.y,
+      width: toggleWidth,
+      height: MERGED_ROW_HEIGHT
+    };
+    this._detailToggle = toggleRect;
+    if (this._detailToggleHovered) {
+      ctx.fillStyle = STANCE_BG_ACTIVE;
+      ctx.beginPath();
+      ctx.roundRect(toggleRect.x, toggleRect.y, toggleRect.width, toggleRect.height, 4);
+      ctx.fill();
+    }
+    // 左簇：旗帜 + 军团名 + 总兵力 + 状态（宽度让位给开关段；11px 保证四段一行放下）
+    const leftMaxWidth = mergedRect.width - toggleWidth - 6;
+    this._drawFlag(ctx, rowLeft + 2, cursorY + MERGED_ROW_HEIGHT / 2, 10);
+    let textX = rowLeft + 18;
+    const drawSegment = (text, color, bold = false) => {
+      if (!text) return;
+      ctx.font = `${bold ? 'bold ' : ''}11px Microsoft YaHei, Arial`;
+      ctx.fillStyle = color;
+      ctx.fillText(text, textX, cursorY + MERGED_ROW_HEIGHT / 2 + 0.5, leftMaxWidth - (textX - rowLeft));
+      textX += Math.min(ctx.measureText(text).width, leftMaxWidth - (textX - rowLeft)) + 6;
+    };
+    const armyName = String(badge?.label || info?.name || '军团');
+    const capacity = Math.max(0, Math.floor(Number(info?.capacity) || 0));
+    const alive = Math.max(0, Math.floor(Number(badge?.count ?? info?.alive) || 0));
+    const unitLabel = String(badge?.unit || '士兵');
+    drawSegment(armyName, LABEL_COLOR, true);
+    drawSegment('总兵力', LABEL_COLOR);
+    drawSegment(capacity > 0 ? `${unitLabel}x${alive}/${capacity}` : `${unitLabel}x${alive}`, VALUE_COLOR);
+    drawSegment(`▪${info?.stateText || '待命'}`, STATE_COLOR);
+    // 开关段（右缘内联）
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = STANCE_TEXT_ACTIVE;
+    ctx.textAlign = 'right';
+    ctx.fillText(toggleText, toggleRect.x + toggleRect.width - 8,
+      toggleRect.y + MERGED_ROW_HEIGHT / 2 + 0.5);
+    ctx.textAlign = 'left';
+    cursorY += MERGED_ROW_HEIGHT;
+
+    if (!info || this._expanded !== true) {
       ctx.textBaseline = 'alphabetic';
       return;
     }
 
+    // 军团详情（展开后）：将领信息在最前，随后同屏/后备、兵种名册、战略指令、征兵
+    if (generals.length > 0) {
+      const gridLeft = rowLeft + PADDING_X;
+      const grid = this._gridMetrics(rowMaxWidth - PADDING_X);
+      const gridTop = cursorY + 2;
+      for (let index = 0; index < generals.length; index += 1) {
+        const general = generals[index] || {};
+        const col = index % GENERAL_COLUMNS;
+        const row = Math.floor(index / GENERAL_COLUMNS);
+        const card = {
+          x: gridLeft + col * (grid.cellWidth + GENERAL_GAP),
+          y: gridTop + row * grid.rowHeight,
+          width: grid.cellWidth,
+          height: CARD_HEIGHT
+        };
+        this._generalChips.push({ ...card, entity: general?.entity || null });
+        const label = String(general?.name || '将领');
+        const title = String(general?.title || '');
+        const dead = general?.entity?.isDead === true || general?.entity?.isDying === true;
+        const active = general?.selected === true;
+        ctx.fillStyle = active ? 'rgba(74, 58, 29, 0.9)' : 'rgba(35, 48, 85, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(card.x, card.y, card.width, card.height, 5);
+        ctx.fill();
+        if (active) {
+          ctx.strokeStyle = GOLD;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+        const avatarSize = Math.min(AVATAR_SIZE, card.width - 8);
+        this._drawAvatar(ctx, general?.entity || null, label,
+          card.x + (card.width - avatarSize) / 2, card.y + 3, avatarSize, dead);
+        ctx.textAlign = 'center';
+        ctx.font = '12px Microsoft YaHei, Arial';
+        ctx.fillStyle = dead ? STANCE_TEXT_DISABLED : (active ? STANCE_TEXT_ACTIVE : VALUE_COLOR);
+        ctx.fillText(label, card.x + card.width / 2, card.y + avatarSize + 3 + CARD_NAME_HEIGHT / 2,
+          card.width - 4);
+        if (title) {
+          ctx.font = '10px Microsoft YaHei, Arial';
+          ctx.fillStyle = active ? STANCE_TEXT_ACTIVE : STANCE_TEXT_DISABLED;
+          ctx.fillText(title, card.x + card.width / 2, card.y + avatarSize + 3 + CARD_NAME_HEIGHT
+            + CARD_TITLE_HEIGHT / 2, card.width - 4);
+        }
+        ctx.textAlign = 'left';
+      }
+      cursorY = gridTop + Math.ceil(generals.length / GENERAL_COLUMNS)
+        * (CARD_HEIGHT + GENERAL_GAP) - GENERAL_GAP + 2;
+    }
+
+    cursorY += SECTION_GAP;
     const drawRow = (label, value, valueColor = VALUE_COLOR) => {
       ctx.font = '13px Microsoft YaHei, Arial';
       ctx.fillStyle = LABEL_COLOR;
-      ctx.fillText(label, rowLeft, cursorY);
+      ctx.fillText(label, rowLeft, cursorY + ROW_HEIGHT / 2);
       const labelWidth = ctx.measureText(label).width;
       ctx.fillStyle = valueColor;
-      ctx.fillText(String(value), rowLeft + labelWidth + 6, cursorY, rowMaxWidth - labelWidth - 6);
+      ctx.fillText(String(value), rowLeft + labelWidth + 6, cursorY + ROW_HEIGHT / 2,
+        rowMaxWidth - labelWidth - 6);
       cursorY += ROW_HEIGHT;
     };
 
-    // 兵力：总兵力/可统兵；下一行：同屏（场上/同屏上限）+ 后备
-    drawRow('兵力：', `${info.name || '军团'} ${info.alive ?? 0}/${info.capacity ?? 0}（可统兵）`);
     drawRow('同屏：', `${info.onScreen ?? 0}/${info.screenCap || '—'}　后备 ${info.reserve ?? 0}`);
-    // 兵种名册
     for (const unit of Array.isArray(info.units) ? info.units.slice(0, MAX_UNIT_ROWS) : []) {
       ctx.font = '12px Microsoft YaHei, Arial';
       ctx.fillStyle = VALUE_COLOR;
-      ctx.fillText(`　· ${unit.label} ×${unit.count}`, rowLeft + 8, cursorY, rowMaxWidth - 8);
+      ctx.fillText(`　· ${unit.label} ×${unit.count}`, rowLeft + 8, cursorY + UNIT_ROW_HEIGHT / 2,
+        rowMaxWidth - 8);
       cursorY += UNIT_ROW_HEIGHT;
     }
-    drawRow('状态：', info.stateText || '待命', STATE_COLOR);
 
-    // 战略指令（进攻/防守/运输/移动/扎营 单排）
     cursorY += SECTION_GAP;
     const stanceTop = cursorY;
     const stances = Array.isArray(info.stances) ? info.stances : [];

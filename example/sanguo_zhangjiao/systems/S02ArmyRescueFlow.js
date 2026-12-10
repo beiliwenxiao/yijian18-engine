@@ -37,7 +37,6 @@ import {
 import { S02BattleFlow } from './S02BattleFlow.js';
 import { CampFoundationFlow } from './CampFoundationFlow.js';
 import { CampBuildPanel } from '../../../src/ui/CampBuildPanel.js';
-import { SceneStatusBadgesView } from '../../../src/ui/SceneStatusBadgesView.js';
 import { LegionPanel } from '../../../src/ui/LegionPanel.js';
 import {
   ARMY_STRATEGIC_COMMANDS,
@@ -236,17 +235,36 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 资源读数 + 军团徽章（框架级 SceneStatusBadgesView，矩形由 ScenePanelLayout 提供）+
-   * 军团面板（「军团」按钮 / 徽章点击入口：将领区 / 兵力 / 兵种名册 / 战略指令 / 征兵）。
+   * 军团面板（「军团」按钮入口：资源行 / 军团单行 / 将领卡 / 兵种名册 / 战略指令 / 征兵）。
+   * 右侧原有的资源读数与军团徽章条已删除（2026-12-12 用户裁定：军团面板已承载这些功能，
+   * SceneStatusBadgesView 不再注入 providers——框架级视图按零回归约定整块不渲染）。
    * 协调器为全场景共享实例——providers 内按 currentSceneId 门控，其他场景整块不渲染。
    */
   _installStatusBadges() {
     const scene = this.scene;
-    if (scene.context?.ui?.statusBadges) return;
     // 军团面板（模态，背包同级）：一张名册合并原军团列表 + 军团详情；军团 id 取配置（companionRule.armyId）
     // 注意：本协调器在场景构造函数里创建，此时玩法系统尚未装配（scene.playerArmyId /
     // companionSquadSystem 都还不存在）——军团 id 不能在构造期缓存，必须在每次投影/下令时解析。
     this._selectedArmyId = '';
+    // 资源读数与军团徽章投影（军团面板单行与资源行唯一数据源；右侧 HUD 已删除不再消费）
+    this._supplyReadout = () => {
+      if (scene.currentSceneId !== 'S02') return null;
+      const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
+      // 张角交托补给（story.s02.supply.granted）之前不显示资源读数
+      if (story.s02SupplyGranted !== true) return null;
+      const inventory = scene.playerEntity?.getComponent?.('inventory');
+      if (!inventory?.getLedgerCount) return null;
+      return {
+        food: inventory.getLedgerCount('resource.food') || 0,
+        copper: inventory.getLedgerCount('currency.copper') || 0
+      };
+    };
+    this._armyBadge = () => {
+      if (scene.currentSceneId !== 'S02') return null;
+      // 兵力徽章 = 军团全部存活兵力（一张名册：玩家士兵统一军团 id）
+      const count = scene.armyCommandFlow?.countAliveLegion?.() || 0;
+      return count > 0 ? { label: '张角信众队', unit: '黄巾信众', count } : null;
+    };
     const armyPanel = new LegionPanel({
       getArmyInfo: () => {
         if (scene.currentSceneId !== 'S02') return null;
@@ -275,7 +293,15 @@ export class S02ArmyRescueCoordinator {
       getGenerals: () => this._generals(),
       onSelectGeneral: entity => scene.backpackPanel?.selectCompanion(entity),
       onStanceSelect: key => this._issueArmyCommand(this._playerArmyId(), key),
-      onArmyRecruit: () => this.recruitSoldier()
+      onArmyRecruit: () => this.recruitSoldier(),
+      // 头像卡（与将军面板同款）：avatarImageId → AssetManager 懒解析
+      getAssetManager: () => scene.assetManager || null,
+      // 开启锚点 = 右侧军团徽章条矩形（小地图下方；UI 编辑器可覆盖）：面板右缘/顶对齐
+      getAnchorRect: () => scene.context?.ui?.layout?.getScreenHudRect?.('armyBadge') || null,
+      getBounds: () => ({ width: scene.logicalWidth, height: scene.logicalHeight }),
+      // 资源行 + 军团条目行（右侧 HUD 同源投影；面板内不自我抑制）
+      getSupplies: () => this._supplyReadout(),
+      getArmyBadge: () => this._armyBadge()
     });
     armyPanel.x = Math.max(320, scene.logicalWidth - 392);
     armyPanel.y = 172;
@@ -295,39 +321,6 @@ export class S02ArmyRescueCoordinator {
     scene.getLegionGenerals = () => this._generals().map(general => general.entity).filter(Boolean);
     // 「曾经拥有」：用过但已离开 / 已故的将领（记录而非实体，见 _formerGenerals）
     scene.getFormerGenerals = () => this._formerGenerals();
-    const view = new SceneStatusBadgesView({
-      // 徽章可点开：注册进 UIClickHandler（见下方 registerElement），点击打开军团面板
-      onBadgeClick: () => {
-        armyPanel.open();
-        // 军团操作弹出中地图（2026-12-05 用户裁定：场景点军团操作时自动展开，方便操作）
-        if (scene.minimap) scene.minimap.expanded = true;
-      },
-      getSupplies: () => {
-        if (scene.currentSceneId !== 'S02') return null;
-        const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
-        // 张角交托补给（story.s02.supply.granted）之前不显示资源读数
-        if (story.s02SupplyGranted !== true) return null;
-        const inventory = scene.playerEntity?.getComponent?.('inventory');
-        if (!inventory?.getLedgerCount) return null;
-        return {
-          food: inventory.getLedgerCount('resource.food') || 0,
-          copper: inventory.getLedgerCount('currency.copper') || 0
-        };
-      },
-      getArmyBadge: () => {
-        if (scene.currentSceneId !== 'S02') return null;
-        // 兵力徽章 = 军团全部存活兵力（一张名册：玩家士兵统一军团 id）
-        const count = scene.armyCommandFlow?.countAliveLegion?.() || 0;
-        return count > 0 ? { label: '张角信众队', unit: '黄巾信众', count } : null;
-      }
-    });
-    scene.context.ui.statusBadges = view;
-    // 徽章可点开：注册进 UIClickHandler（视图 x/y/width/height 为 getter 契约，命中=军团徽章矩形）
-    scene.uiClickHandler?.registerElement?.(view);
-    scene.resourceScope?.track(() => {
-      scene.uiClickHandler?.unregisterElement?.(view);
-      if (scene.context?.ui?.statusBadges === view) scene.context.ui.statusBadges = null;
-    });
   }
 
   /**

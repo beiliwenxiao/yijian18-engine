@@ -18,6 +18,8 @@
  * - AISystem（索敌/敌对缓存）
  * - CombatSystem（AOE/直线/烈焰掌伤害与治疗过滤，替代历史硬编码 e.type !== 'enemy'）
  * - EnemySkillDirector（敌人编排技能的目标有效性）
+ * - EntityRenderer2D（头顶血条分色：isHostileUnit = isHostileFaction(playerEntity, entity)，
+ *   由 BaseGameScenePresentation 注入；敌对恒红、友方按血量渐变）
  *
  * 规则要点：
  * - canonical 战役单位（battleParticipant 标签）按 factionId 判敌我；

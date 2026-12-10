@@ -10,7 +10,7 @@
 
 - 表现档案（PresentationProfile）：逻辑分辨率、世界网格、相机跟随、角色显示与碰撞尺寸、调色板的默认值、归一化与规范模型，见 [PresentationProfile.js](file:///d:/yijian18-engine/src/core/PresentationProfile.js#L28-L75) 与 [PresentationProfileSchemas.js](file:///d:/yijian18-engine/src/data/schema/PresentationProfileSchemas.js#L95-L132)。
 - 音频：AudioManager 负责音效与音乐两类音频的注册、播放、音量、开关与设置持久化；SceneBgmDirector 按场景声明切换背景音乐。
-- 提示与 HUD 投影：屏幕提示与回调提示（SceneHintPresenter）、HUD 逐帧更新（SceneHudUpdater）、渐进 UI 投影（OnboardingUiProjection）、小地图侧的资源读数与军团徽章（SceneStatusBadgesView）、淡黑过渡（FadeOverlayTransition）、全景与过场播放层（PanoramaOverlay）。
+- 提示与 HUD 投影：屏幕提示与回调提示（SceneHintPresenter）、HUD 逐帧更新（SceneHudUpdater）、渐进 UI 投影（OnboardingUiProjection）、小地图侧的资源读数与军团徽章（SceneStatusBadgesView；框架级视图保留，S02 场景不再注入 providers——军团信息与资源读数已整块并入军团面板）、淡黑过渡（FadeOverlayTransition）、全景与过场播放层（PanoramaOverlay）。
 - 世界内的具体表现：掉落物与地面背景（SceneWorldPresentation）、瞄准预览（SceneAimPresentation 与 AimPreviewRenderer）、点击光圈（ClickFeedbackRenderer）、事件目标闪光（EventTargetFlash）、地面标记（GroundMarkerRenderer）、物品光晕（LightGlowRenderer）、工作台动作呈现（WorldActionPresentation）、伤害飘字与受击闪烁（CombatEffects）、技能粒子与抛射物（SkillEffects）。
 - 区域特效与物体摆动：预设库与渲染器（ZoneFXPresets、ZoneFXRenderer）、痕迹缓存（TrailBuffer）、软边合成（SoftEdge）、摆动（SwayFX）。
 
@@ -202,7 +202,7 @@
 ### 代码依赖（按 import 计数）
 
 - 上游：「渲染」(5)、「引擎内核与注册表」(3)、「编辑器基础设施」(2)、「世界、地形与移动」(1)、「物品、背包与掉落」(1)、「输入与平台适配」(1)
-- 下游：「三国张角剧情场景流程」(16)、「场景运行时」(11)、「场景编辑器」(5)、「世界、地形与移动」(4)、「渲染」(3)、「战斗与技能」(2)、「资源与清单」(1)、「编辑器基础设施」(1)
+- 下游：「三国张角剧情场景流程」(15)、「场景运行时」(11)、「场景编辑器」(5)、「世界、地形与移动」(4)、「渲染」(3)、「战斗与技能」(2)、「资源与清单」(1)、「编辑器基础设施」(1)
 
 ### 内容数据
 - 工程字段：presentation（object{1}）、audio（object{1}）

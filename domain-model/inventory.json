@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-10T15:06:07.041Z",
+  "generatedAt": "2026-12-10T18:12:34.553Z",
   "stats": {
     "modules": 780,
-    "lines": 297273
+    "lines": 297611
   },
   "contexts": [
     {
@@ -1212,7 +1212,7 @@
       "name": "渲染",
       "layer": "engine",
       "summary": "渲染后端（2D/3D）、相机、精灵与粒子等基础绘制能力",
-      "lines": 9405,
+      "lines": 9416,
       "modules": [
         {
           "path": "src/core/CanvasDisplayScaler.js",
@@ -1468,8 +1468,8 @@
         },
         {
           "path": "src/rendering/EntityRenderer2D.js",
-          "lines": 1103,
-          "summary": "NPC 头顶攻击倒计时条几何",
+          "lines": 1114,
+          "summary": "NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示）",
           "classes": ["EntityRenderer2D"],
           "methods": ["renderPortrait", "render", "renderEntity", "drawConstructionWorker", "clearCaches"],
           "events": {
@@ -2196,7 +2196,7 @@
         "editor.infra": 1,
         "render": 3,
         "editor.scene": 5,
-        "game.story": 16
+        "game.story": 15
       },
       "events": {
         "emitted": [],
@@ -3495,7 +3495,7 @@
       "name": "角色、NPC 与实体生命周期",
       "layer": "game",
       "summary": "玩家与 NPC 实体、阵营、属性、死亡倒计时与魂魄复活",
-      "lines": 7662,
+      "lines": 7664,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/data/CharactersConfig.js",
@@ -3559,7 +3559,7 @@
         },
         {
           "path": "src/core/FactionRules.js",
-          "lines": 129,
+          "lines": 131,
           "summary": "阵营敌我规则 - 全引擎统一的敌对判定单一来源",
           "classes": [],
           "methods": [],
@@ -4579,11 +4579,11 @@
       "name": "物品、背包与掉落",
       "layer": "game",
       "summary": "物品定义与运行时状态、背包事务、掉落拾取与商店",
-      "lines": 10690,
+      "lines": 10691,
       "modules": [
         {
           "path": "src/core/scene/SceneContainerInventoryRegistry.js",
-          "lines": 121,
+          "lines": 122,
           "summary": "注册场景中具备独立库存的固定容器，并提供稳定的存档与操作序号",
           "classes": ["SceneContainerInventoryRegistry"],
           "methods": ["register", "registerVolatile", "resolve", "nextOperationId", "serialize", "validateSerialized", "restore"],
@@ -5975,7 +5975,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 8687,
+      "lines": 8902,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -5991,7 +5991,7 @@
         },
         {
           "path": "src/core/scene/SceneArmyOrderFlow.js",
-          "lines": 1089,
+          "lines": 1087,
           "summary": "SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B）",
           "classes": ["SceneArmyOrderFlow"],
           "methods": ["attach", "update", "syncArmies", "requestPersist", "getPendingEncounter", "decideEncounter", "interveneSiege", "finishSiegeIntervention", "listSieges", "handleEnterNode", "handleEdgeTraversed"],
@@ -6051,7 +6051,7 @@
         },
         {
           "path": "src/systems/ArmyCommandSystem.js",
-          "lines": 1869,
+          "lines": 1876,
           "summary": "ArmyCommandSystem - 军团指挥系统",
           "classes": ["ArmyCommandSystem"],
           "methods": ["square", "wedge", "crane", "echelon", "line", "fishscale", "three_lanes", "circle", "setCombatSystem", "releaseAmbush", "setPlayerArmyId", "getPlayerArmyId", "setFormation", "getFormation", "getCombatProfile", "setCompanionStanceProvider"],
@@ -6137,7 +6137,7 @@
         },
         {
           "path": "src/ui/LegionPanel.js",
-          "lines": 344,
+          "lines": 554,
           "summary": "面板布局常量（设计像素）",
           "classes": ["LegionPanel<UIElement>"],
           "methods": ["open", "close", "toggle", "containsPoint", "handleMouseMove", "handleMouseClick", "render"],
@@ -6647,7 +6647,7 @@
       "name": "任务、触发、教程与对话",
       "layer": "game",
       "summary": "任务中心制的编排中枢：任务图、触发器、教程、对话、场景事件与流程组",
-      "lines": 17758,
+      "lines": 17734,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/conditions/ProgressiveTipsConditions.js",
@@ -6783,7 +6783,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js",
-          "lines": 630,
+          "lines": 606,
           "summary": "Demo-owned S01–S14 scene state composition. The coordinator deliberately owns",
           "classes": ["SanguoSceneStateFlow<SceneFlowCoordinator>"],
           "methods": ["applyAllegianceFaction"],
@@ -7393,7 +7393,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 20207,
+      "lines": 20340,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7457,7 +7457,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js",
-          "lines": 2152,
+          "lines": 2162,
           "summary": "DataDrivenPrologueScene - 数据驱动 S01–S14 世界场景",
           "classes": ["DataDrivenPrologueScene<BaseGameScene>"],
           "methods": ["getPanoramaOverlay", "setProgressionBootstrap", "renderWorldMapBaseLayer", "notifyOnboardingControlActivated", "enter", "update", "handleBasicAttackIntent", "canPerformBasicAttack", "prepareGatheringSettlement", "onGatheringEvent", "teleportToChunk", "prepareRestoreRegion", "travelToRegion", "getDeathDropPresentation", "resolvePlayerRespawnPosition", "captureSceneSaveState"],
@@ -7481,7 +7481,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 2483,
+          "lines": 2460,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward", "departNow", "faint"],
@@ -7505,7 +7505,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02RitualFlow.js",
-          "lines": 718,
+          "lines": 850,
           "summary": "S02RitualFlow - 荒村符水/铜钱剑交互流程（v3 任务链 ⑤⑥）",
           "classes": ["S02RitualFlow"],
           "methods": ["step", "servedCount", "coinCount", "believersCount", "update"],
@@ -7721,7 +7721,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js",
-          "lines": 237,
+          "lines": 236,
           "summary": "将已通过场景政策的采集原子投影为结局隐藏输入，失败可完整回滚 StoryState",
           "classes": ["SanguoSceneCommandCoordinator<SceneFlowCoordinator>"],
           "methods": ["prepareSceneGatheringSettlement", "prepareGatheringSettlement", "shouldForwardGatheringEvent", "grantGatheringProficiency", "handleGatheringEvent", "resumeGatheringAfterReveal", "handleBasicAttackIntent", "canPerformBasicAttack", "handleIrreversibleChoice"],
@@ -7733,7 +7733,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoSceneLifecycleCoordinator.js",
-          "lines": 643,
+          "lines": 658,
           "summary": "《三国张角传》的场景生命周期领域编排",
           "classes": ["SanguoSceneLifecycleCoordinator<SceneFlowCoordinator>"],
           "methods": [],
@@ -7745,7 +7745,7 @@
         }
       ],
       "deps": {
-        "presentation": 16,
+        "presentation": 15,
         "items": 17,
         "engine.kernel": 8,
         "scene.runtime": 29,
@@ -11497,12 +11497,12 @@
       "buildingNpc": "object{3}",
       "logistics": "object{19}",
       "shards": "object{7}",
-      "commands": "array[133]",
+      "commands": "array[134]",
       "dialogues": "array[58]",
       "library": "object{22}",
       "quests": "array[18]",
       "triggerCatalog": "object{2}",
-      "triggers": "array[148]",
+      "triggers": "array[149]",
       "tutorials": "array[12]"
     },
     "library": [
@@ -11606,7 +11606,7 @@
       },
       {
         "section": "enemies",
-        "count": 32,
+        "count": 33,
         "entries": [
           ["enemy.s01_rabbit", "野兔"],
           ["enemy.s01_first_wolf", "虚弱的狼"],
@@ -11615,6 +11615,7 @@
           ["enemy.s13_sun_xia", "孙夏"],
           ["enemy.s02_villager", "饥民村民"],
           ["enemy.s02_beggar_child", "乞讨孩童"],
+          ["enemy.s02_yellow_child", "黄巾小信众"],
           ["enemy.s02_lu_vanguard", "官军前锋"],
           ["enemy.s02_lu_mainforce", "官军精锐"],
           ["enemy.s02_lu_commander", "傅燮"],
@@ -11763,9 +11764,12 @@
       },
       {
         "section": "heroes",
-        "count": 16,
+        "count": 19,
         "entries": [
           ["hero.zhangjiao", "张角"],
+          ["hero.s02.liaohua", "廖化"],
+          ["hero.s02.peiyuanshao", "裴元绍"],
+          ["hero.s02.yellowchild", "黄巾小信众"],
           ["hero.s03.han_commander", "汉军都尉"],
           ["hero.bocai", "波才"],
           ["hero.s04.han_commander", "汉军司马"],
@@ -12113,7 +12117,7 @@
       },
       {
         "path": "project/commands.json",
-        "shape": "array[133]"
+        "shape": "array[134]"
       },
       {
         "path": "project/dialogues.json",
@@ -12121,7 +12125,7 @@
       },
       {
         "path": "project/library.json",
-        "shape": "items: array[87], equipment: array[0], enemies: array[32], npcs: array[14], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[9], resourceNodes: array[7], recipes: array[9], unitTypes: array[8], formations: array[14], heroes: array[16], ranks: array[22]"
+        "shape": "items: array[87], equipment: array[0], enemies: array[33], npcs: array[14], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[9], resourceNodes: array[7], recipes: array[9], unitTypes: array[8], formations: array[14], heroes: array[19], ranks: array[22]"
       },
       {
         "path": "project/quests.json",
@@ -12133,7 +12137,7 @@
       },
       {
         "path": "project/triggers.json",
-        "shape": "array[148]"
+        "shape": "array[149]"
       },
       {
         "path": "project/tutorials.json",
