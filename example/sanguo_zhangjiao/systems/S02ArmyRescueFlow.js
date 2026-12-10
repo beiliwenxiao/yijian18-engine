@@ -46,6 +46,7 @@ import {
 } from '../../../src/systems/ArmyProject.js';
 
 import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
+import { SquadMemberComponent } from '../../../src/systems/ArmyCommandSystem.js';
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 import { PlayerConvoyFlow } from './PlayerConvoyFlow.js';
 
@@ -338,6 +339,7 @@ export class S02ArmyRescueCoordinator {
     const generals = [];
     if (zhangjiao && zhangjiao.isDead !== true && story.zhangJiaoDied !== true
       && story.s02AllegianceIndependent !== true
+      && story.s02FactionBetrayed !== true
       && (!this.scene.entityStore || this.scene.entityStore.getById?.(zhangjiao.id))) {
       generals.push({ entity: zhangjiao, name: '张角', title: '大贤良师', selected: selected === zhangjiao });
     }
@@ -883,6 +885,67 @@ export class S02ArmyRescueCoordinator {
         scene._showScreenTip?.('购马失败：命令网关不可用。', { title: '购马' });
       });
     return { ok: true };
+  }
+
+  /**
+   * 战役邀请处理（2026-12-10 裁定）：join=随军介入（复用介入战场映射）；refuse=叛离
+   * 黄巾——提交事实后由 applyAllegianceFaction 收敛势力归属（player_faction），将领层
+   * 除名（_generals 门禁）、张角军团不再并入（_absorbZhangjiaoArmy 门禁）。
+   */
+  _handleFactionChoiceCommand(command = {}) {
+    const scene = this.scene;
+    const view = scene.irreversibleChoiceView;
+    const stateFlow = scene.sanguoSceneStateFlow || null;
+    const invite = stateFlow?._factionInviteSiege || null;
+    if (command.type === 'cancel') {
+      view?.close?.();
+      if (stateFlow) stateFlow._factionInviteSiege = null;
+      return true;
+    }
+    if (command.type !== 'selectChoice') return false;
+    if (command.choiceId === 'join') {
+      view?.close?.();
+      if (stateFlow) stateFlow._factionInviteSiege = null;
+      if (invite?.unitId) {
+        scene.publishApplicationEvent?.('army.siegeInterveneRequested',
+          { unitId: invite.unitId }, { reason: 'factionInvite' });
+      } else {
+        scene._showScreenTip?.('已确认随军参战；战场定位缺失，可在大地图围城面板再次介入。', { title: '随军令' });
+      }
+      return true;
+    }
+    if (command.choiceId !== 'refuse') return false;
+    const gateway = scene.sceneRuntime?.commandGateway;
+    const actorRef = scene.playerEntity?.id;
+    if (!gateway || !actorRef) {
+      scene._showScreenTip?.('命令网关不可用，叛离未生效。', { title: '叛离黄巾' });
+      view?.setBusy?.(false);
+      return true;
+    }
+    view?.setBusy?.(true);
+    const request = gateway.execute({
+      intentType: 'state.transaction',
+      actorRef,
+      operationId: `story:story.s02.faction.betrayed:${++this._recruitSeq}`,
+      payload: { definitionId: 'story.s02.faction.betrayed' }
+    });
+    Promise.resolve(request)
+      .then(result => {
+        view?.setBusy?.(false);
+        view?.close?.();
+        if (stateFlow) stateFlow._factionInviteSiege = null;
+        if (result?.ok === false) {
+          scene._showScreenTip?.('叛离结算未通过，请重试。', { title: '叛离黄巾' });
+          return;
+        }
+        stateFlow?.applyAllegianceFaction?.();
+        scene._showScreenTip?.('你已叛离黄巾军：黄巾各部与你为敌，将领层除名。', { title: '叛离黄巾' });
+      })
+      .catch(() => {
+        view?.setBusy?.(false);
+        scene._showScreenTip?.('叛离结算异常，请重试。', { title: '叛离黄巾' });
+      });
+    return true;
   }
 
   /**
@@ -2007,6 +2070,66 @@ export class S02ArmyRescueCoordinator {
       statusType: result?.ok ? 'info' : 'error'
     }));
     return true;
+  }
+
+  /**
+   * 将领切换操控（2026-12-10 用户裁定）：指挥面板点击将领格=切换操控任意将领
+   * （张角/招募将领/玩家本体）。被切换者自动「小兵化」：挂军团 SquadMember（幂等）
+   * + 姿态 hold + AI 激活（听军团命令自动作战）；新操控者走 bindPlayer 总绑定并
+   * 脱离 AI 指挥。门禁与附身一致：张角受自立门户/病逝限制。
+   */
+  switchGeneral(entity) {
+    const scene = this.scene;
+    const current = scene.playerEntity || scene.context?.player?.entity || null;
+    if (!entity?.id) return { ok: false, code: 'generalMissing' };
+    if (entity === current) return { ok: true, idempotent: true };
+    if (entity.isDead === true || entity.isDying === true) return { ok: false, code: 'generalDead' };
+    if (entity.isDowned === true) return { ok: false, code: 'generalDowned' };
+    const story = this._story();
+    const isZhangjiao = entity.id === 'zhangjiao-possessed';
+    if (isZhangjiao && story.s02AllegianceIndependent === true) {
+      scene._showScreenTip?.('你已自立门户，无法再操控张角。', { title: '将领' });
+      return { ok: false, code: 'allegianceIndependent' };
+    }
+    if (isZhangjiao && story.zhangJiaoDied === true) {
+      scene._showScreenTip?.('张角已经病逝，无法再操控。', { title: '将领' });
+      return { ok: false, code: 'zhangJiaoDeceased' };
+    }
+    const layout = scene.context?.ui?.layout;
+    if (!layout?.bindPlayer) return { ok: false, code: 'panelLayoutUnavailable' };
+    const armyId = this._playerArmyId();
+    // 原操控者小兵化：挂军团（幂等）+ 姿态机接管（自动攻击/听军团命令）
+    if (current && current.isDead !== true && current.isDying !== true) {
+      current.plotDowned = false;
+      if (armyId) {
+        const member = current.getComponent?.('squadMember');
+        if (member) member.armyId = armyId;
+        else current.addComponent(new SquadMemberComponent({ armyId, formationIndex: 90 }));
+        scene.armyCommandFlow?.system?.registerUnit?.(current, {
+          armyId, formationIndex: 90, unitClass: current.unitClass || ''
+        });
+      }
+      scene.aiSystem?.activateAI?.(current, current.aiType || 'aggressive');
+    }
+    // 新操控者：脱离 AI 指挥，总绑定切入
+    entity.plotDowned = false;
+    entity.getComponent?.('sprite')?.playAnimation?.('idle', true);
+    scene.aiSystem?.deactivateAI?.(entity);
+    layout.bindPlayer(entity, { syncCameraPosition: true, log: false });
+    scene.meleeAttackSystem?.setPlayerEntity?.(entity);
+    this._controlledGeneralId = entity.id;
+    // 操控将领随档（2026-12-10）：本体操控时清字段；读档由 lifecycle tick 幂等恢复切换
+    const blackboard = scene.gameLoader?.blackboard;
+    const storyState = blackboard?.get?.('storyState');
+    if (storyState) {
+      storyState.controlledGeneralId = entity.isProtagonistBody === true ? null : entity.id;
+      blackboard.set('storyState', storyState);
+    }
+    scene._showScreenTip?.(
+      `你接管了 ${entity.name || '将领'}；${current?.name || '原先的将领'} 转为自动作战。`,
+      { title: '将领' }
+    );
+    return { ok: true, controlledGeneralId: entity.id };
   }
 
   /**

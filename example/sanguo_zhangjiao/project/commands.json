@@ -2617,6 +2617,48 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.faction.betrayed",
+    "name": "势力：拒绝随黄巾军参战，视为叛离（黄巾军转敌对、逐出将领层）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02FactionBetrayed",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.camp.appointed",
+    "name": "势力：扎营完成（加入线——张角任命你掌管营地）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02CampAppointed",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.camp.selfclaimed",
+    "name": "势力：扎营完成（不加入线——营地自任归你所有）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02CampSelfclaimed",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.accused",
     "name": "荒村：县尉踹锅宣读四条罪状",
     "transaction": {

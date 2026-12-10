@@ -29,6 +29,25 @@
 
 const hasTag = (entity, tag) => Array.isArray(entity?.tags) && entity.tags.includes(tag);
 
+/**
+ * 友好势力对（2026-12-10 用户裁定）：不加入黄巾=玩家自建势力（player_faction），
+ * 与黄巾军默认友好=友军。双侧对称； factionId 命中任一对即互为友军——
+ * canonical battleParticipant 按 factionId 不等判敌对之前，先过本表。
+ * 反叛（betrayed）玩家不在本表内（加入线 factionId 已是 yellow_turban，无需剔除）。
+ */
+export const FRIENDLY_FACTION_PAIRS = Object.freeze([
+  Object.freeze(['player_faction', 'yellow_turban'])
+]);
+
+/** 双方 factionId 是否构成友好势力对（任一侧缺失 factionId 不判定）。 */
+export function isFriendlyFactionPair(factionIdA, factionIdB) {
+  const a = factionIdA != null ? String(factionIdA) : '';
+  const b = factionIdB != null ? String(factionIdB) : '';
+  if (!a || !b) return false;
+  return FRIENDLY_FACTION_PAIRS.some(([left, right]) =>
+    (a === left && b === right) || (a === right && b === left));
+}
+
 /** 战场障碍的敌对关系：攻方 factionId 在障碍的 obstacleHostileFactionIds 名单内才视为敌对。 */
 const isObstacleHostileTo = (entity, candidate) => (
   Array.isArray(candidate?.obstacleHostileFactionIds)
@@ -89,6 +108,9 @@ export function isHostileFaction(entity, candidate) {
   if (candidate?.battleObstacle === true) return isObstacleHostileTo(entity, candidate);
   // 友方阵营守卫（faction friendly）：对任何施法者/攻击者都非敌对。
   if (candidate?.faction === 'friendly') return false;
+  // 友好势力对（2026-12-10 自建势力⇄黄巾默认友军）：优先于 battleParticipant 的
+  // factionId 不等判定——不同阵营不等于敌对。
+  if (isFriendlyFactionPair(entity?.factionId, candidate?.factionId)) return false;
   if (hasTag(entity, 'battleParticipant')) {
     const candidateParticipates = hasTag(candidate, 'battleParticipant')
       || hasTag(candidate, 'battleIntervenor');
@@ -103,4 +125,4 @@ export function isHostileFaction(entity, candidate) {
   return true;
 }
 
-export default { isHostileTarget, isHostileFaction };
+export default { isHostileTarget, isHostileFaction, isFriendlyFactionPair, FRIENDLY_FACTION_PAIRS };

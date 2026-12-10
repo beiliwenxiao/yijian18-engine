@@ -221,6 +221,7 @@ const commandMethods = {
       });
     }
     if (this.currentSceneId === 'S06') return this.s06SceneCoordinator._handleS06DefenseChoiceCommand(command);
+    if (this.currentSceneId === 'S02') return this.s02ArmyRescueCoordinator._handleFactionChoiceCommand(command);
     if (this.currentSceneId === 'S08') return this.s07s08Coordinator._handleS08RetreatChoiceCommand(command);
     if (this.currentSceneId === 'S14') return this.s11s14SceneCoordinator._handleS14FinalDoctrineCommand(command);
     return this.s03s08Coordinator._handleS04RouteChoiceCommand(command);

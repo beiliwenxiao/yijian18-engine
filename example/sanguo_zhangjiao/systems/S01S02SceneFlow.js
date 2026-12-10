@@ -69,6 +69,9 @@ const FIRST_WOLF_PREFIX = 'S01-first-wolf-';
 const FIRST_WOLF_CORPSE_RETRY_INTERVAL_SECONDS = 0.1;
 const FIRST_WOLF_CORPSE_MAX_ATTEMPTS = 30;
 const SHELTER_CHEST_INVENTORY_ID = 's01-shelter-chest:inventory';
+/** 玩家储物箱（2026-12-10 用户裁定）：全局唯一容器——所有营地的储物箱互通同一份；
+ *  与营地仓（FoodLedgerSystem.camps，公用外部可见）不同，储物箱私有只有玩家能用。 */
+const PLAYER_STASH_INVENTORY_ID = 'player-stash:inventory';
 
 /** P1.1/P1.3 S01 生存流程协调器；领域写入统一提交 canonical command。 */
 export class S01S02Coordinator {
@@ -80,6 +83,12 @@ export class S01S02Coordinator {
       SHELTER_CHEST_INVENTORY_ID,
       new InventoryComponent({ maxSlots: 12 })
     );
+    // 玩家储物箱：30 栏全局共享（跨场景/跨据点同一容器，随 containerInventories 全量段入档）
+    this.playerStashInventory = this.shelterChestInventories.register(
+      PLAYER_STASH_INVENTORY_ID,
+      new InventoryComponent({ maxSlots: 30 })
+    );
+    this.playerStashContext = false;
     this.scene.context.services.containerInventories = this.shelterChestInventories;
     // 军营粮草容器是易失登记（不参与存档校验）；注册表可能晚于装配创建，这里补一次同步。
     this.scene.syncCampContainers?.();
@@ -209,6 +218,69 @@ export class S01S02Coordinator {
       this.scene.cargoTransferView.setBusy(false);
     }
     this.scene.cargoTransferView.setSnapshot(this._buildShelterChestSnapshot({ direction,
+      statusMessage: result?.ok ? `已转移 ${result.value?.accepted || 0} 件物品。` : (result?.code || '转移失败，状态未改变。'),
+      statusType: result?.ok ? 'success' : 'error' }));
+    return true;
+  }
+
+  /**
+   * 玩家储物箱（2026-12-10 用户裁定）：所有营地的储物箱互通同一全局容器（30 栏，
+   * 私有——只有玩家能存取）。走近箱子按 E 打开（CargoTransferView，背包 ⇄ 储物箱）。
+   */
+  _buildStashSnapshot({ direction = null, statusMessage = '', statusType = 'info' } = {}) {
+    const summarize = inventory => (inventory?.exportItems?.() || []).map(stack => ({
+      itemId: stack?.item?.id || '', name: stack?.item?.name || stack?.item?.id || '未知物品',
+      imageId: stack?.item?.imageId || stack?.item?.assetId || null,
+      quantity: Math.max(0, Math.floor(Number(stack?.quantity) || 0))
+    })).filter(entry => entry.itemId && entry.quantity > 0);
+    const inventory = this.scene.playerEntity?.getComponent?.('inventory');
+    return {
+      title: '储物箱（私人·各营地互通）', storageLabel: '储物箱',
+      direction: direction || this.scene.cargoTransferView?.direction || 'toCargo',
+      inventory: { items: summarize(inventory), usedSlots: inventory?.getUsedSlotCount?.() || 0, maxSlots: inventory?.maxSlots || 0 },
+      cargo: { items: summarize(this.playerStashInventory), total: this.playerStashInventory.getUsedSlotCount?.() || 0, capacity: this.playerStashInventory.maxSlots || 0 },
+      statusMessage, statusType
+    };
+  }
+
+  openStash() {
+    if (!this.scene.cargoTransferView) return false;
+    this.playerStashContext = true;
+    this.stashTransferBusy = false;
+    this.scene.cargoTransferView.open(this._buildStashSnapshot());
+    return true;
+  }
+
+  closeStash() {
+    this.playerStashContext = false;
+    this.scene.cargoTransferView?.close?.();
+  }
+
+  async handleStashCommand(command = {}) {
+    if (!this.scene.cargoTransferView?.visible || this.playerStashContext !== true) return false;
+    if (command.type === 'close') {
+      if (!this.stashTransferBusy) this.closeStash();
+      return true;
+    }
+    if (command.type !== 'transfer' || this.stashTransferBusy) return true;
+    const inventory = this.scene.playerEntity?.getComponent?.('inventory');
+    const direction = command.direction === 'toInventory' ? 'toInventory' : 'toCargo';
+    const quantity = Math.max(1, Math.floor(Number(command.quantity) || 1));
+    const sourceId = direction === 'toCargo' ? `${this.scene.playerEntity?.id}:inventory` : PLAYER_STASH_INVENTORY_ID;
+    const targetId = direction === 'toCargo' ? PLAYER_STASH_INVENTORY_ID : `${this.scene.playerEntity?.id}:inventory`;
+    if (!inventory) return false;
+    this.stashTransferBusy = true;
+    this.scene.cargoTransferView.setBusy(true);
+    let result;
+    try {
+      result = await this.scene.submitItemIntent('item.transfer', { sourceId, targetId, itemId: command.itemId, quantity,
+        checkpointId: 'checkpoint.S02.playerStash', context: { sceneId: this.scene.currentSceneId, containerId: PLAYER_STASH_INVENTORY_ID, direction } },
+      { operationId: this.shelterChestInventories.nextOperationId(PLAYER_STASH_INVENTORY_ID) });
+    } finally {
+      this.stashTransferBusy = false;
+      this.scene.cargoTransferView.setBusy(false);
+    }
+    this.scene.cargoTransferView.setSnapshot(this._buildStashSnapshot({ direction,
       statusMessage: result?.ok ? `已转移 ${result.value?.accepted || 0} 件物品。` : (result?.code || '转移失败，状态未改变。'),
       statusType: result?.ok ? 'success' : 'error' }));
     return true;
@@ -2257,6 +2329,7 @@ export class S01S02Coordinator {
     if (operation === 'enterShelter') return this.enterShelter(eventData);
     if (operation === 'leaveShelter') return this.leaveShelter(eventData);
     if (operation === 'openShelterChest') return this.openShelterChest();
+    if (operation === 'openStash') return this.openStash();
     if (operation === 'overnight') {
       // interact 触发器无差别监听：不在室内属于正常分支，良性消费不写失败诊断
       if (!this._isInShelterInterior()) {

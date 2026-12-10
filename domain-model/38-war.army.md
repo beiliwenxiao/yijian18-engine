@@ -175,12 +175,12 @@
 - [32-world.map.md](file:///d:/yijian18-engine/domain-model/32-world.map.md) 与 [23-effects.md](file:///d:/yijian18-engine/domain-model/23-effects.md)：相邻上下文文档——路线层/行军执行器与现行克制表/阵型加成表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，8,679 行）
+### 模块清单（16 个，8,687 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [SceneArmyCommandFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyCommandFlow.js) | 388 | SceneArmyCommandFlow | attach, update, render, syncUnits, getLegionAdmission, countAliveLegion, admitSoldier | SceneArmyCommandFlow - 武装单位行为内核装配流（军团体系 |
-| [SceneArmyOrderFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 1087 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, interveneSiege, finishSiegeIntervention … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
+| [SceneArmyOrderFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 1089 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, interveneSiege, finishSiegeIntervention … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
 | [SceneCityWarStateBridge.js](file:///D:/yijian18-engine/src/core/scene/SceneCityWarStateBridge.js) | 138 | SceneCityWarStateBridge | read, project, commit, restore, syncResourceNodes | Bridges CityWarSystem drafts to a scene Blackboard and live resource-node projec… |
 | [SceneCompanionSquadFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneCompanionSquadFlow.js) | 371 | SceneCompanionSquadFlow | attach, attachHud, onResize, toggleHud, notifyPanelClosed, update, syncRoster, requestPersist | SceneCompanionSquadFlow - 军团名册场景装配流（原随行小队；一张名册合并后即玩家军团） |
 | [CommandStateComponent.js](file:///D:/yijian18-engine/src/ecs/components/CommandStateComponent.js) | 57 | CommandStateComponent<Component> |  | 攻击命令姿态（互斥；语义见 .trae/rules/army-command-design.md §2.2） |
@@ -191,7 +191,7 @@
 | [CityWarSystem.js](file:///D:/yijian18-engine/src/systems/CityWarSystem.js) | 194 | CityWarSystem | prepareDraft, applyBattleResult, serialize, deserialize | Applies one canonical BattleResult in the fixed order |
 | [CompanionSquadSystem.js](file:///D:/yijian18-engine/src/systems/CompanionSquadSystem.js) | 694 | CompanionSquadSystem | getCommandCap, getCapacity, getMemberCount, getReserve, getTroops, addReserve, getArmyId, setRoster … | CompanionSquadSystem - 军团名册（原随行小队；一张名册合并后即玩家军团的人数/档位/士气领域） |
 | [UnitSystem.js](file:///D:/yijian18-engine/src/systems/UnitSystem.js) | 422 | UnitCounterTable, UnitSystem | initializeCounterMatrix, getCounterMultiplier, getUnitName, canUpgradeUnit, getUpgradeOptions, upgradeUnit, calculateUnitDamage, getUnitCounterInfo … | 兵种升级系统 - 处理兵种相克、升级和战斗加成计算 |
-| [CompanionListPanel.js](file:///D:/yijian18-engine/src/ui/CompanionListPanel.js) | 1109 | CompanionListPanel<UIElement> | applyPanelDefinition, containsPoint, getTitleBarRect, isInteractiveAt, followPanel, update, render, handleMouseMove … | 亲卫网格默认列数（member-cell.columns 未配置时每行三个头像图标） |
+| [CompanionListPanel.js](file:///D:/yijian18-engine/src/ui/CompanionListPanel.js) | 1115 | CompanionListPanel<UIElement> | applyPanelDefinition, containsPoint, getTitleBarRect, isInteractiveAt, followPanel, update, render, handleMouseMove … | 亲卫网格默认列数（member-cell.columns 未配置时每行三个头像图标） |
 | [LegionPanel.js](file:///D:/yijian18-engine/src/ui/LegionPanel.js) | 344 | LegionPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, render | 面板布局常量（设计像素） |
 | [UnitInfoPanel.js](file:///D:/yijian18-engine/src/ui/UnitInfoPanel.js) | 307 | UnitInfoPanel | show, hide, toggle, render, getCategoryName, getCounteringUnits, handleKeyInput, handleMouseClick … | 兵种信息面板 - 显示兵种相克信息和升级选项 |
 | [WorldCommandRing.js](file:///D:/yijian18-engine/src/ui/WorldCommandRing.js) | 235 | WorldCommandRing | open, close, visible, markerId, activeTab, setActiveTab, layout, hitTest … | WorldCommandRing - 大地图指令环（模块 4 · 4A） |
@@ -199,7 +199,7 @@
 ### 代码依赖（按 import 计数）
 
 - 上游：「场景运行时」(3)、「效果与状态」(3)、「ECS 内核」(2)、「引擎内核与注册表」(2)、「UI 框架」(2)、「军需、运输与遭遇」(1)、「战斗与技能」(1)
-- 下游：「场景运行时」(10)、「三国张角剧情场景流程」(6)、「战斗与技能」(3)、「UI 框架」(3)、「世界、地形与移动」(2)、「大地图与行军」(2)、「军需、运输与遭遇」(2)、「角色成长」(1)、「建设与城镇治理」(1)
+- 下游：「场景运行时」(10)、「三国张角剧情场景流程」(7)、「战斗与技能」(3)、「UI 框架」(3)、「世界、地形与移动」(2)、「大地图与行军」(2)、「军需、运输与遭遇」(2)、「角色成长」(1)、「建设与城镇治理」(1)
 
 ### 命令常量
 

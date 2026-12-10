@@ -448,7 +448,10 @@ export class DataDrivenPrologueScene extends BaseGameScene {
           : null
       ),
       onCommand: command => {
-        if (this._campSupplyContext) {
+        // 玩家储物箱上下文优先（2026-12-10）：面板打开期间命令路由到储物箱事务
+        if (this._s01s02Coordinator?.playerStashContext === true) {
+          void this._s01s02Coordinator.handleStashCommand(command);
+        } else if (this._campSupplyContext) {
           void this.s02ArmyRescueCoordinator?.handleCampSupplyCommand(command);
         } else if (this._s01s02Coordinator?._isInShelterInterior?.()) {
           void this._s01s02Coordinator.handleShelterChestCommand(command);

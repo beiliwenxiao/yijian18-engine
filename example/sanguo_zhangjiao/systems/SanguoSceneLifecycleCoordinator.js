@@ -213,6 +213,30 @@ function updateAfterBase(deltaTime) {
   }
   // 缠斗（军团命令）：战斗中每 5 秒按敌我兵力复评退/追；仅在指令生效时有动作
   this.s02ArmyRescueCoordinator?._tickSkirmish?.();
+  // 玩家势力归属（2026-12-10 裁定）：加入=yellow_turban / 自建=player_faction，低速幂等收敛
+  this._allegianceFactionAccum = (this._allegianceFactionAccum || 0) + deltaTime;
+  if (this._allegianceFactionAccum >= 1) {
+    this._allegianceFactionAccum = 0;
+    this.sanguoSceneStateFlow?.applyAllegianceFaction?.();
+    // 将领操控读档恢复：storyState.controlledGeneralId 指向的存活将领重新接管
+    // （switchGeneral 对「已是操控者」幂等返回，重复调用无副作用）
+    const controlledId = this.gameLoader?.blackboard?.get?.('storyState')?.controlledGeneralId || null;
+    if (controlledId) {
+      const target = (this.entityStore?.all || []).find(entity => entity?.id === controlledId
+        && entity?.isDead !== true && entity?.isDying !== true && entity?.isDowned !== true) || null;
+      if (target) this.s02ArmyRescueCoordinator?.switchGeneral?.(target);
+    }
+  }
+  // 将领操控（2026-12-10 裁定）：操控中的将领阵亡/倒地自动切回玩家本体（每帧轻查）
+  const controlled = this.playerEntity || null;
+  if (controlled && controlled.isProtagonistBody !== true
+    && (controlled.isDead === true || controlled.isDying === true || controlled.isDowned === true)) {
+    const body = (this.entityStore?.all || []).find(entity => entity?.isProtagonistBody === true
+      && entity?.isDead !== true) || null;
+    if (body && this.s02ArmyRescueCoordinator?.switchGeneral?.(body)?.ok === true) {
+      this._showScreenTip?.(`${controlled.name || '将领'} 已倒下，你接管了 ${body.name || '自己'}。`, { title: '将领' });
+    }
+  }
   // 玩家运输车：全场景跟随/自动交货（S02 update 内不再重复推进）
   this.s02ArmyRescueCoordinator?.playerConvoy?.update?.(deltaTime);
   // 燃烧 debuff：运输车/栅栏/箭塔等可燃物持续掉血（点燃方负责筛选可燃物）

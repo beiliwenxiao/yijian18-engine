@@ -200,16 +200,16 @@
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「第一工程原则」要求效率优先；「美术资源」一节要求内容定义写稳定的 `imageId`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，7,637 行）
+### 模块清单（27 个，7,662 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [CharactersConfig.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/data/CharactersConfig.js) | 100 |  |  | CharactersConfig - 可选主角配置 |
 | [PortraitsConfig.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/data/PortraitsConfig.js) | 33 |  |  | PortraitsConfig - 对话头像配置 |
 | [SelectedCharacterStore.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/data/SelectedCharacterStore.js) | 51 |  | get, setById, set, list | SelectedCharacterStore - 当前选中主角的全局存储 |
-| [DemoPlayerFactory.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/entities/DemoPlayerFactory.js) | 226 | DemoPlayerFactory | create, configurePlayer, applyLibraryDefinition, applyClassAppearance | 张角 Demo 玩家内容工厂；底层 ECS 创建仍委托框架 EntityFactory |
+| [DemoPlayerFactory.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/entities/DemoPlayerFactory.js) | 229 | DemoPlayerFactory | create, configurePlayer, applyLibraryDefinition, applyClassAppearance | 张角 Demo 玩家内容工厂；底层 ECS 创建仍委托框架 EntityFactory |
 | [HistoricalGeneral.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/entities/HistoricalGeneral.js) | 770 | HistoricalGeneral<Entity>, HistoricalGeneralFactory | initializeComponents, playIntroduction, createIntroEffect, displayIntroText, useSpecialSkill, getSkillData, onSkillHit, shouldRetreat … | 历史武将系统 - 管理历史武将的登场、战斗和撤退 |
-| [FactionRules.js](file:///D:/yijian18-engine/src/core/FactionRules.js) | 107 |  |  | 阵营敌我规则 - 全引擎统一的敌对判定单一来源 |
+| [FactionRules.js](file:///D:/yijian18-engine/src/core/FactionRules.js) | 129 |  |  | 阵营敌我规则 - 全引擎统一的敌对判定单一来源 |
 | [EntityInspectAdapter.js](file:///D:/yijian18-engine/src/core/scene/EntityInspectAdapter.js) | 211 | EntityInspectAdapter | inspect | EntityInspectAdapter - 实体信息聚合适配器（点选弹窗数据源） |
 | [PlayerDeathCountdown.js](file:///D:/yijian18-engine/src/core/scene/PlayerDeathCountdown.js) | 130 | PlayerDeathCountdown | start, update, awaitingConfirmation, confirm, dispose | 管理普通死亡的倒计时表现；实际掉落、检查点与复活仍委托既有命令事务 |
 | [PlayerSoulRespawn.js](file:///D:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js) | 223 | PlayerSoulRespawn | start, isPendingFor, awaitingConfirmation, update, confirm, cancelConfirmation, dispose | PlayerSoulRespawn - 普通死亡后的延期复活流程 |

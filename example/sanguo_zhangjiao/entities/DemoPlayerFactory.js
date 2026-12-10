@@ -77,6 +77,9 @@ export class DemoPlayerFactory {
       inventory: []
     });
     this.configurePlayer(scene, player);
+    // 本体稳定标记（2026-12-10 将领切换操控）：操控切换/附身后据此反查主角本体
+    // （context.player.entity 会随 bindPlayer 流转，不能作本体锚点）。
+    player.isProtagonistBody = true;
 
     const sprite = player.getComponent('sprite');
     Logger.log('BaseGameScene: 玩家精灵组件', {

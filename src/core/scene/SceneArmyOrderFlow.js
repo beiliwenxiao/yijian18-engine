@@ -603,7 +603,9 @@ export class SceneArmyOrderFlow {
             nodeId: result.siege.nodeId,
             kind: result.siege.kind,
             day: result.siege.startDay,
-            durationDays: result.siege.durationDays
+            durationDays: result.siege.durationDays,
+            // 攻方阵营（2026-12-10 战役邀请消费：黄巾发起的战役对加入线玩家发随军邀请）
+            attackerFactionId: entry.state.factionId || null
           });
           this.requestPersist();
         } else {

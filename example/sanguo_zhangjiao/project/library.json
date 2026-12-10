@@ -66,6 +66,18 @@
       }
     },
     {
+      "id": "prop.storage_chest",
+      "name": "储物箱",
+      "description": "玩家的私人储物箱（30 栏）：各营地的储物箱全部互通，只有玩家能存取。与营地仓库（公用）不同。",
+      "type": "light",
+      "worldProp": true,
+      "imageId": "s01.shelter-chest",
+      "sprite": {
+        "height": 48,
+        "width": 48
+      }
+    },
+    {
       "id": "resource.iron",
       "name": "铁料",
       "type": "material",

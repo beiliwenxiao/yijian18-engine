@@ -484,6 +484,24 @@
           "editor": {
             "taskRole": "ambient"
           },
+          "group": "S02-camp-buildings",
+          "id": "S02-prop-storage-chest",
+          "kind": "item",
+          "name": "储物箱",
+          "ref": "prop.storage_chest",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 540,
+          "y": 352
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
           "group": "S02-camp-staff",
           "id": "S02-npc-recruit-officer",
           "kind": "npc",
@@ -2666,6 +2684,25 @@
           "targetMode": "id",
           "triggerId": "trg_s02_recruit_guard",
           "type": "trigger"
+        },
+        {
+          "activeWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "id": "S02-binding-camp-stash",
+          "name": "营地储物箱：私人容器（各营地互通）",
+          "pointerRadius": 60,
+          "prompt": "{interact}打开储物箱",
+          "radius": 76,
+          "target": "S02-prop-storage-chest",
+          "targetMode": "id",
+          "triggerId": "trg_s02_open_stash",
+          "type": "trigger",
+          "width": 120,
+          "x": 540,
+          "y": 352
         },
         {
           "activeWhen": {

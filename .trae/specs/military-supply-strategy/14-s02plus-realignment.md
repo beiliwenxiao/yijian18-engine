@@ -881,3 +881,48 @@ transport 占位、游戏内验证。
    BattlefieldRuntime + 结果回写，专项批次）；反叛链（需阵营关系/外交系统，且裁定 11
    已把攻本方城改为转驻防）；S03~S13 统一观战（各场景已有观战入口，统一化低优先）；
    据点生产建筑（矿场/林场等建造与等级产出，方案建议与 R3/R7 合并）；建立新城。
+
+### 13.16 阵营归属 / 将领切换操控 / 私有储物箱（2026-12-10 用户裁定，未运行测试）
+
+> 四条裁定：①加入黄巾=势力归属，不能拒绝参加黄巾战役（拒绝=反叛，确认窗后转敌对）；
+> ②将领层全员可操控（指挥面板点击切换；被切换者小兵化听军团命令；操控者倒地自动切回本体）；
+> ③不加入=自建势力（与黄巾默认友军，可拒绝参战）；④营地储物箱（私有 30 栏，各营地互通，
+> 与公用的营地仓区分）。身份为黄巾军将领=某一个将领的等级；S02 营地无论加入与否都归玩家
+>（加入=任命、不加入=自任）。
+
+1. **友好势力对**：`FactionRules.FRIENDLY_FACTION_PAIRS`（`player_faction ⇄ yellow_turban`，
+   新增 `isFriendlyFactionPair` 导出）——`isHostileFaction` 在 battleParticipant 分支**之前**
+   判定：双方 factionId 命中友好对 → 非敌对（不同阵营不等于敌对）。
+2. **玩家势力归属**：`SanguoSceneStateFlow.applyAllegianceFaction()`——加入线玩家本体
+   `factionId='yellow_turban'`、不加入/叛离线 `'player_faction'`，两线都挂 `battleIntervenor`
+   参战标签（battleParticipant 敌军按 factionId 判敌我）；`faction` 字段不动（'player' 被
+   bindPlayer/legacy 链依赖）。挂 SanguoSceneLifecycleCoordinator 1s 低速幂等收敛。
+3. **战役邀请与反叛**：`SceneArmyOrderFlow` 的 `army.siegeStarted` payload 补
+   `attackerFactionId`；SanguoSceneStateFlow 消费——黄巾发起的战役对加入线未反叛玩家弹
+   `irreversibleChoiceView`「随军令」（**allowCancel=false**）：join=发布
+   `army.siegeInterveneRequested` 走既有介入战场映射；refuse=提交
+   `story.s02.faction.betrayed` 事实 → 势力收敛 player_faction（黄巾 battleParticipant
+   视其敌对）+ 将领层除名（_generals 门禁）+ 张角军团不再并入（_absorbZhangjiaoArmy
+   门禁）。确认窗路由 `SanguoSceneCommandFlow.handleIrreversibleChoice` S02 分支 →
+   `S02ArmyRescueFlow._handleFactionChoiceCommand`。
+4. **将领切换操控**：`S02ArmyRescueFlow.switchGeneral(entity)`——原操控者小兵化
+   （挂 SquadMember {armyId, formationIndex:90} + registerUnit[hold] + activateAI），
+   新操控者 bindPlayer 总绑定 + deactivateAI；门禁=存活/未倒地/张角两限。
+   `CompanionListPanel` 新增 `onControlGeneral` 回调——现任 tab 点击将领格=切换操控
+   （成功面板保持打开；失败回落查看装备）；ScenePanelLayout 注入。操控者倒地/阵亡自动
+   切回本体（`isProtagonistBody` 标记由 DemoPlayerFactory 挂，lifecycle 每帧轻查）。
+   操控将领随档 `storyState.controlledGeneralId`（本体=null，1s tick 幂等恢复）。
+   开场附身主线（possessCommander）保留剧情演出语义不并入 switchGeneral。
+5. **营地任命/自任**：`trg_s02_camp_claim`（扎营事实触发，branch allegiance）提交
+   `story.s02.camp.appointed`（任命）/ `story.s02.camp.selfclaimed`（自任）；营地
+   归属逻辑不变（registerFieldCamp 已归玩家军团）。
+6. **营地储物箱**：全局唯一容器 `player-stash:inventory`（30 栏，注册进
+   `containerInventories`——与 S01 箱子同一 registry，**跨场景/跨据点互通**，随全量段
+   入档）；`S01S02SceneFlow` 新增 `_buildStashSnapshot/openStash/handleStashCommand`
+   （cargoTransferView 命令按 `playerStashContext` 优先路由）；`prop.storage_chest`
+   物品（复用庇护所箱子图）+ S02 扎营建筑组 placement（spawnWhen=s02CampLaid）+
+   interact 绑定 `trg_s02_open_stash`（E 开箱）。与营地仓区分：仓=公用外部可见
+   （FoodLedgerSystem.camps），储物箱=私有仅玩家。后续营地同 ref 引用即互通。
+7. **领域模型**：`extract-domain-model.mjs --write` 已刷新（780 模块清单）。
+8. **验证**：JSON 全量解析通过；questRuntimeCompilation 22/22（触发器改动后编译兼容）。
+   FactionRules/switchGeneral/储物箱互通的定向单测与真实游戏探针**未跑**（本轮未要求）。

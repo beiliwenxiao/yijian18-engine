@@ -100,7 +100,10 @@ export class CompanionListPanel extends UIElement {
       : null;
     /** 选中状态唯一事实源（BackpackPanel.selectedCompanionEntity） */
     this._getSelected = typeof options.getSelected === 'function' ? options.getSelected : null;
-    /** 选中回写（scene → backpackPanel.selectCompanion） */
+    // 选中回写（scene → backpackPanel.selectCompanion）
+    // 将领格点击=切换操控该将领（2026-12-10 用户裁定）：回调返回 true 表示已切换
+    // （面板保持打开，装备展示随操控切换）；返回 false 回落选中查看装备语义。
+    this._onControlGeneral = options.onControlGeneral || null;
     this._onSelect = typeof options.onSelect === 'function' ? options.onSelect : null;
     /** 资产管理器读取回调（成员头像 avatarImageId → Manifest 懒解析图片） */
     this._getAssetManager = typeof options.getAssetManager === 'function'
@@ -538,7 +541,7 @@ export class CompanionListPanel extends UIElement {
           width: grid.cellWidth,
           height: grid.cellHeight
         };
-        if (entity) this._cells.push(cell);
+        if (entry) this._cells.push(cell);
         this._drawGridCell(ctx, cell, cellStyle, null);
       }
     }
@@ -756,7 +759,10 @@ export class CompanionListPanel extends UIElement {
     if (this._tab === 'former') {
       this._onSelectFormer?.(cell ? cell.former : null);
     } else {
-      this._onSelect?.(cell ? cell.entity : null);
+      const target = cell ? cell.entity : null;
+      // 点击将领格=切换操控该将领（2026-12-10 用户裁定）；切换失败（门禁/空槽）回落查看装备
+      if (target && this._onControlGeneral?.(target) === true) return true;
+      this._onSelect?.(target);
     }
     return true;
   }

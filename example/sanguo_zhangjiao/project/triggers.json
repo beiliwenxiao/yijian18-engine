@@ -831,6 +831,80 @@
     "cooldown": 1,
     "do": [
       {
+        "action": "s01Survival",
+        "params": {
+          "operation": "openStash"
+        },
+        "stepId": "open-player-stash"
+      }
+    ],
+    "id": "trg_s02_open_stash",
+    "name": "营地储物箱：私人容器（各营地互通，2026-12-10 裁定）",
+    "once": false,
+    "when": {
+      "params": {
+        "target": "S02-prop-storage-chest"
+      },
+      "type": "interact"
+    }
+  },
+  {
+    "do": [
+      {
+        "branch": [
+          {
+            "do": [
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.camp.appointed"
+                },
+                "stepId": "camp-appointed-fact"
+              }
+            ],
+            "when": {
+              "name": "story.s02AllegianceJoined",
+              "op": "var"
+            }
+          },
+          {
+            "do": [
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.camp.selfclaimed"
+                },
+                "stepId": "camp-selfclaimed-fact"
+              }
+            ],
+            "when": {
+              "name": "story.s02AllegianceIndependent",
+              "op": "var"
+            }
+          }
+        ],
+        "stepId": "camp-claim-branch"
+      }
+    ],
+    "editorScope": {
+      "sceneIds": [
+        "S02"
+      ]
+    },
+    "id": "trg_s02_camp_claim",
+    "name": "荒村：营地归属——加入=张角任命你掌管，不加入=自任归你所有（2026-12-10 裁定）",
+    "once": true,
+    "when": {
+      "params": {
+        "definitionId": "story.s02.camp.laid"
+      },
+      "type": "state.transaction"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
         "action": "scenario.command",
         "params": {
           "operation": "player.wound.apply",

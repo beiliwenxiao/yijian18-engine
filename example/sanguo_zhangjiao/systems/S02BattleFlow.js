@@ -428,6 +428,8 @@ export class S02BattleFlow {
    */
   _absorbZhangjiaoArmy() {
     if (this._story().s02RaidResolved !== true) return;
+    // 叛离黄巾（2026-12-10 裁定）：不再并入张角军团
+    if (this._story().s02FactionBetrayed === true) return;
     this.scene.s02ArmyRescueCoordinator?.absorbStoryArmy?.('army.s02.yellow80');
   }
 
