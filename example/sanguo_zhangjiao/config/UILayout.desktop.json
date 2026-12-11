@@ -469,6 +469,20 @@
       "yPct": 0.63333,
       "wPct": 0.32813,
       "hPct": 0.16667
+    },
+    {
+      "id": "entity-inspect",
+      "label": "属性弹窗",
+      "kind": "panel",
+      "anchor": "topleft",
+      "x": 480,
+      "y": 420,
+      "width": 320,
+      "height": 200,
+      "xPct": 0.375,
+      "yPct": 0.58333,
+      "wPct": 0.25,
+      "hPct": 0.27778
     }
   ]
 }
