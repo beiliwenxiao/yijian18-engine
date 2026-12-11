@@ -1058,7 +1058,7 @@
       "id": "companionListPanel",
       "name": "亲卫队面板",
       "width": 311,
-      "height": 614,
+      "height": 560,
       "backgroundColor": "rgba(0, 0, 0, 0.88)",
       "borderColor": "#c49a52",
       "borderWidth": 2,
@@ -1123,7 +1123,7 @@
           "x": 291,
           "y": 93,
           "width": 10,
-          "height": 506,
+          "height": 460,
           "trackColor": "rgba(26, 47, 85, 0.6)",
           "thumbColor": "rgba(201, 162, 39, 0.55)"
         }

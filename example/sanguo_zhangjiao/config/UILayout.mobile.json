@@ -53,32 +53,18 @@
       "hPct": 0.05
     },
     {
-      "id": "supplyReadout",
-      "label": "资源读数（粮草/饷钱）",
+      "id": "legionPanel",
+      "label": "军团面板",
       "kind": "panel",
-      "anchor": "topright",
-      "x": 1028,
+      "anchor": "topleft",
+      "x": 890,
       "y": 116,
-      "width": 206,
-      "height": 30,
-      "xPct": 0.80312,
+      "width": 380,
+      "height": 306,
+      "xPct": 0.69531,
       "yPct": 0.19333,
-      "wPct": 0.16094,
-      "hPct": 0.05
-    },
-    {
-      "id": "armyBadge",
-      "label": "军团徽章",
-      "kind": "panel",
-      "anchor": "topright",
-      "x": 1028,
-      "y": 150,
-      "width": 234,
-      "height": 30,
-      "xPct": 0.80312,
-      "yPct": 0.25,
-      "wPct": 0.18281,
-      "hPct": 0.05
+      "wPct": 0.29688,
+      "hPct": 0.51
     },
     {
       "id": "taskTracker",

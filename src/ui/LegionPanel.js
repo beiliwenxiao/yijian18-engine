@@ -11,6 +11,7 @@
  ************************************************************/
 
 import { UIElement } from './UIElement.js';
+import { PanelPositionStore } from '../core/PanelPositionStore.js';
 
 const GOLD = '#c9a227';
 const LABEL_COLOR = '#f0d080';
@@ -98,6 +99,8 @@ export class LegionPanel extends UIElement {
     this.getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
     /** 开启锚点：() => {x,y,width,height}|null（军团徽章矩形；open 时右缘/顶对齐定位） */
     this.getAnchorRect = typeof options.getAnchorRect === 'function' ? options.getAnchorRect : null;
+    /** 布局矩形提供器：() => {x,y,width,height}|null（UI 编辑器 legionPanel 条目——优先于锚点定位） */
+    this.getLayoutRect = typeof options.getLayoutRect === 'function' ? options.getLayoutRect : null;
     /** 画布边界：() => {width,height}|null（锚点定位后钳制在屏内） */
     this.getBounds = typeof options.getBounds === 'function' ? options.getBounds : null;
     this._closeHovered = false;
@@ -130,10 +133,23 @@ export class LegionPanel extends UIElement {
 
   /**
    * 开启定位（用户裁定：默认显示在原右侧军团信息处并替换之）——
-   * 有锚点矩形时面板右缘对齐锚点右缘、顶对齐锚点顶（面板比徽章宽，向左展开）；
-   * 无锚点/越界时钳制在画布内，完全无边界信息则保持现位。
+   * 优先级：拖动缓存（PanelPositionStore，panelId='legion'）→ UI 编辑器 legionPanel
+   * 布局矩形（位置+宽度；高度始终按内容自适应）→ 军团徽章锚点（右缘/顶对齐）→ 保持现位。
    */
   _applyOpenPosition() {
+    const cached = PanelPositionStore.get(this.panelId);
+    if (cached) {
+      this.x = cached.x;
+      this.y = cached.y;
+      return;
+    }
+    const rect = this.getLayoutRect?.() || null;
+    if (rect && [rect.x, rect.y].every(Number.isFinite)) {
+      this.x = rect.x;
+      this.y = rect.y;
+      if (Number(rect.width) > 0) this.width = Math.floor(Number(rect.width));
+      return;
+    }
     const anchor = this.getAnchorRect?.() || null;
     if (!anchor || ![anchor.x, anchor.y, anchor.width, anchor.height].every(Number.isFinite)) return;
     const bounds = this.getBounds?.() || null;

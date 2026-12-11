@@ -296,7 +296,9 @@ export class S02ArmyRescueCoordinator {
       onArmyRecruit: () => this.recruitSoldier(),
       // 头像卡（与将军面板同款）：avatarImageId → AssetManager 懒解析
       getAssetManager: () => scene.assetManager || null,
-      // 开启锚点 = 右侧军团徽章条矩形（小地图下方；UI 编辑器可覆盖）：面板右缘/顶对齐
+      // 开启位置：UI 编辑器 legionPanel 条目（拖动缓存 > 布局矩形 > 锚点回退，面板内分级）
+      getLayoutRect: () => scene.uiLayoutLoader?.getRect?.('legionPanel', scene.logicalWidth, scene.logicalHeight) || null,
+      // 锚点回退 = 军团徽章布局矩形（armyBadge 编辑器条目已删除，布局层仍保留计算兜底）
       getAnchorRect: () => scene.context?.ui?.layout?.getScreenHudRect?.('armyBadge') || null,
       getBounds: () => ({ width: scene.logicalWidth, height: scene.logicalHeight }),
       // 资源行 + 军团条目行（右侧 HUD 同源投影；面板内不自我抑制）

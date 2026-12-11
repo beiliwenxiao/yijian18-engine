@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-10T18:12:34.553Z",
+  "generatedAt": "2026-12-11T00:00:35.340Z",
   "stats": {
     "modules": 780,
-    "lines": 297611
+    "lines": 297627
   },
   "contexts": [
     {
@@ -2440,7 +2440,7 @@
       "name": "UI 框架",
       "layer": "engine",
       "summary": "面板系统、布局加载、桌面/移动策略与通用控件",
-      "lines": 14123,
+      "lines": 14121,
       "modules": [
         {
           "path": "editor/panel-editor.html",
@@ -2480,7 +2480,7 @@
         },
         {
           "path": "editor/UIEditor.js",
-          "lines": 3289,
+          "lines": 3287,
           "summary": "UIEditor - 界面 UI 编辑器",
           "classes": ["UIEditor"],
           "methods": ["removeContextMenu", "saveHistory", "undo", "redo", "init", "save"],
@@ -2803,7 +2803,7 @@
         "combat": 9,
         "town": 2,
         "logistics": 3,
-        "war.army": 2,
+        "war.army": 3,
         "narrative": 5,
         "world.scene": 2,
         "effects": 2,
@@ -5975,7 +5975,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 8902,
+      "lines": 8918,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -6137,7 +6137,7 @@
         },
         {
           "path": "src/ui/LegionPanel.js",
-          "lines": 554,
+          "lines": 570,
           "summary": "面板布局常量（设计像素）",
           "classes": ["LegionPanel<UIElement>"],
           "methods": ["open", "close", "toggle", "containsPoint", "handleMouseMove", "handleMouseClick", "render"],
@@ -6179,7 +6179,7 @@
         "effects": 3,
         "combat": 1,
         "engine.kernel": 2,
-        "ui.framework": 2
+        "ui.framework": 3
       },
       "usedBy": {
         "scene.runtime": 10,
@@ -7393,7 +7393,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 20340,
+      "lines": 20342,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7481,7 +7481,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 2460,
+          "lines": 2462,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward", "departNow", "faint"],
@@ -12057,11 +12057,11 @@
       },
       {
         "path": "config/UILayout.desktop.json",
-        "shape": "canvas: object{2}, components: array[33]"
+        "shape": "canvas: object{2}, components: array[32]"
       },
       {
         "path": "config/UILayout.mobile.json",
-        "shape": "canvas: object{2}, components: array[33]"
+        "shape": "canvas: object{2}, components: array[32]"
       },
       {
         "path": "data/Act1Data.json",
