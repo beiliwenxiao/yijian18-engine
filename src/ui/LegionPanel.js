@@ -32,7 +32,7 @@ const MAX_UNIT_ROWS = 5;
 const STANCE_HEIGHT = 26;
 const RECRUIT_HEIGHT = 30;
 const SECTION_GAP = 8;
-/** 军团单行（旗帜图标 + 军团名 + 总兵力 + 状态 + 详情开关，2026-12-12 用户裁定合并成一行） */
+/** 军团单行（旗帜图标 + 军团名 + 存活/上限 + 状态 + 详情开关，2026-12-12 用户裁定合并成一行） */
 const MERGED_ROW_HEIGHT = 26;
 /** 将领卡网格（与 CompanionListPanel 将军面板同款视觉：上头像、下名字/头衔，选中金框） */
 const GENERAL_COLUMNS = 4;
@@ -50,8 +50,8 @@ const DETAIL_TOGGLE_MIN_WIDTH = 96;
  *
  * 分区（自上而下）：
  * - 资源行：军粮/军饷（getSupplies 未就绪整行隐藏）。
- * - 军团单行：`(旗帜)张角信众队 总兵力 黄巾信众x53/6000 ▪原地防守  展开军团详情▼`——
- *   旗帜小图标 + 军团名 + 总兵力（兵种×存活/上限）+ 状态 + 行尾内联详情开关，一段一行。
+ * - 军团单行：`(旗帜)张角信众队 53/6000 ▪原地防守  展开详情▼`——
+ *   旗帜小图标 + 军团名 + 存活/上限 + 状态 + 行尾内联详情开关，一段一行。
  * - 军团详情（展开后）：**将领信息在详情展开里**——将领头像卡网格在最前（视觉与
  *   CompanionListPanel 将军面板同款），随后同屏/后备、兵种名册、战略指令、征兵。
  *
@@ -385,9 +385,9 @@ export class LegionPanel extends UIElement {
       cursorY += ROW_HEIGHT;
     }
 
-    // 军团单行：(旗帜)军团名 总兵力 兵种×存活/上限 ▪状态  [展开军团详情▼]
+    // 军团单行：(旗帜)军团名 存活/上限 ▪状态  [展开详情▼]
     const mergedRect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: MERGED_ROW_HEIGHT };
-    const toggleText = this._expanded ? '收起军团详情▲' : '展开军团详情▼';
+    const toggleText = this._expanded ? '收起详情▲' : '展开详情▼';
     ctx.font = '12px Microsoft YaHei, Arial';
     const toggleWidth = Math.min(DETAIL_TOGGLE_MIN_WIDTH + 8, ctx.measureText(toggleText).width + 12);
     const toggleRect = {
@@ -403,7 +403,7 @@ export class LegionPanel extends UIElement {
       ctx.roundRect(toggleRect.x, toggleRect.y, toggleRect.width, toggleRect.height, 4);
       ctx.fill();
     }
-    // 左簇：旗帜 + 军团名 + 总兵力 + 状态（宽度让位给开关段；11px 保证四段一行放下）
+    // 左簇：旗帜 + 军团名 + 存活/上限 + 状态（宽度让位给开关段；11px 保证四段一行放下）
     const leftMaxWidth = mergedRect.width - toggleWidth - 6;
     this._drawFlag(ctx, rowLeft + 2, cursorY + MERGED_ROW_HEIGHT / 2, 10);
     let textX = rowLeft + 18;
@@ -417,10 +417,8 @@ export class LegionPanel extends UIElement {
     const armyName = String(badge?.label || info?.name || '军团');
     const capacity = Math.max(0, Math.floor(Number(info?.capacity) || 0));
     const alive = Math.max(0, Math.floor(Number(badge?.count ?? info?.alive) || 0));
-    const unitLabel = String(badge?.unit || '士兵');
     drawSegment(armyName, LABEL_COLOR, true);
-    drawSegment('总兵力', LABEL_COLOR);
-    drawSegment(capacity > 0 ? `${unitLabel}x${alive}/${capacity}` : `${unitLabel}x${alive}`, VALUE_COLOR);
+    drawSegment(capacity > 0 ? `${alive}/${capacity}` : `${alive}`, VALUE_COLOR);
     drawSegment(`▪${info?.stateText || '待命'}`, STATE_COLOR);
     // 开关段（右缘内联）
     ctx.font = '12px Microsoft YaHei, Arial';
