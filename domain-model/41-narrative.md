@@ -129,7 +129,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 |---|---|---|
 | command.transaction | 事务通道 | 所有任务/对话/教程/场景编排写操作经命令网关；触发器标准动作经 CommandAdapter 提交；quest.command/task.command/dialogue.command/tutorial.command/state.transaction 处理器登记在权威端口；本上下文的 SceneApplicationEventBridge 是提交后通知总线的订阅者 |
 | scene.runtime | 宿主 | GameSceneRuntime 自建 TaskGraphSystem（`config.taskDefinitions`）；装配器创建对话/教程/触发绑定等系统并接线，帧管线按固定顺序调用其更新 |
-| game.story | 上游 / 下游 | 示例场景基类装配本上下文全部系统；SanguoSceneStateFlow 把应用事件转 `fireCoordinated`；EndingFlowCoordinator/EndingInputProjector 组装结局输入；BaseGameSceneSetup 装配事件桥并做任务事实对账 |
+| game.story | 上游 / 下游 | 示例场景基类装配本上下文全部系统；SanguoSceneStateFlow（归 game.story）把应用事件转 `fireCoordinated`；EndingFlowCoordinator/EndingInputProjector 组装结局输入；BaseGameSceneSetup 装配事件桥并做任务事实对账 |
 | engine.kernel | 上游 / 下游 | GameLoader 装配（编译 quests、注册触发器、初始化黑板）并持有 SDD `narrative` 节点；CanonicalSnapshot 派生 TriggerGraph 与 ScenarioDefinitionIndex 只读索引 |
 | save | 共享内核 | 任务状态同时是权威服务 `quests` 与 SDD `quests` 节点（QuestTransactionService 自持 SddStore 镜像）；黑板与触发器作为 `campaignContent`（SDD `narrative` 节点）进入权威快照 |
 | editor.quest、editor.dialogue | 创作 | 编辑器生产 triggers/quests/tutorials/dialogues/commands 定义，复用 TaskGraphSystem 与 TriggerCatalog 的唯一校验器 |
@@ -217,7 +217,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「任务链与空间触发点的引导一致性」一节——靠踏入区域推进的玩法必须同时有任务步骤与 mapTarget 引导；「领域模型文档」一节是本套文档的维护约定。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（59 个，17,734 行）
+### 模块清单（58 个，17,128 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -232,7 +232,6 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [TutorialConfig.mobile.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/config/TutorialConfig.mobile.js) | 97 |  |  | TutorialConfig.mobile - 基础教程配置（移动 / 触屏版） |
 | [EndingFlowCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/EndingFlowCoordinator.js) | 317 | EndingFlowCoordinator<SceneFlowCoordinator> | executeEndingCommand, commitEndingById, openS14FinalDoctrine, resolveEnding | 懒创建结局演出视图 |
 | [EndingInputProjector.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/EndingInputProjector.js) | 124 |  |  | 投影源必须有值的锚点字段（缺失即视为读取失败，而非合法的空结局输入） |
-| [SanguoSceneStateFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js) | 606 | SanguoSceneStateFlow<SceneFlowCoordinator> | applyAllegianceFaction | Demo-owned S01–S14 scene state composition. The coordinator deliberately owns |
 | [Blackboard.js](file:///D:/yijian18-engine/src/core/Blackboard.js) | 107 | Blackboard | init, get, set, add, toggle, has, all, onChange … | Blackboard - 全局变量黑板（剧情变量/开关的状态容器） |
 | [ScenarioDefinitionIndex.js](file:///D:/yijian18-engine/src/core/scenario/ScenarioDefinitionIndex.js) | 130 | ScenarioDefinitionIndex | empty, fromSnapshot, get, has, ids, all, getScope, getReferenceClosure … | ScenarioDefinition 的快照派生只读索引；不拥有执行、序列化或 patch 能力 |
 | [TriggerGraph.js](file:///D:/yijian18-engine/src/core/scenario/TriggerGraph.js) | 146 | TriggerGraph | fromSnapshot, get, has, ids, successors, predecessors, scenario, reachableFrom … | CanonicalSnapshot 派生的只读 Trigger 引用图；不执行且不持久化 |
@@ -283,7 +282,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「引擎内核与注册表」(14)、「输入与平台适配」(12)、「命令、事务与事件总线」(6)、「UI 框架」(5)、「世界、地形与移动」(4)、「ECS 内核」(1)、「渲染」(1)、「存档与快照」(1)
+- 上游：「引擎内核与注册表」(13)、「输入与平台适配」(12)、「命令、事务与事件总线」(6)、「UI 框架」(5)、「世界、地形与移动」(3)、「ECS 内核」(1)、「渲染」(1)、「存档与快照」(1)
 - 下游：「三国张角剧情场景流程」(37)、「场景运行时」(18)、「任务、触发与教程编排编辑器」(11)、「引擎内核与注册表」(10)、「UI 框架」(7)、「角色成长」(4)、「大地图与行军」(3)、「编辑器基础设施」(3)、「场景编辑器」(3)、「ECS 内核」(2)、「研发工具」(2)、「世界、地形与移动」(1)
 
 ### 事件字面量（启发式提取）

@@ -412,7 +412,7 @@
         "src/rendering/TaskMarkerBeacon.js",
         "src/ui/{DialogueBox,DialogueChoiceBox,EndingPresentationView,EventPanel,IrreversibleChoiceView,QuestPanel,QuestProjectionView,TaskGraphProjectionView,TutorialTooltip}.js",
         "example/sanguo_zhangjiao/conditions/**",
-        "example/sanguo_zhangjiao/systems/{EndingFlowCoordinator,EndingInputProjector,SanguoSceneStateFlow}.js",
+        "example/sanguo_zhangjiao/systems/{EndingFlowCoordinator,EndingInputProjector}.js",
         "example/sanguo_zhangjiao/project/{commands,dialogues,quests,triggers,triggerCatalog,tutorials}.json",
         "example/sanguo_zhangjiao/config/{endings.json,Act1Config.js}",
         "example/sanguo_zhangjiao/config/{ProgressiveTipsConfig,TutorialConfig}*.js",
@@ -430,7 +430,7 @@
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
       "paths": [
         "example/sanguo_zhangjiao/scenes/{BaseGameScene,BaseGameSceneBehaviors,BaseGameSceneGameplayHooks,BaseGameScenePresentation,BaseGameSceneSetup,DataDrivenPrologueScene}.js",
-        "example/sanguo_zhangjiao/systems/{S01S02SceneFlow,S02ArmyRescueFlow,S02BattleFlow,S02RitualFlow,S03S08SceneFlow,S03S14BattleCoordinator,S04RouteCoordinator,S05SceneFlow,S06SceneFlow,S07S08SceneFlow,S09RefugeeFlow,S10ConstructionFlow,S10StoryFlow,S11S12Coordinator,S11S14SceneFlow,S13BattlePoolFlow,S13S14Coordinator,SanguoSceneLifecycleCoordinator,SanguoGameLoaderCoordinator,SanguoDomainCommandFacade,SanguoSceneCommandFlow,S09AudioDirector,SanguoCombatSfxCoordinator}.js"
+        "example/sanguo_zhangjiao/systems/{S01S02SceneFlow,S02ArmyRescueFlow,S02BattleFlow,S02RitualFlow,S03S08SceneFlow,S03S14BattleCoordinator,S04RouteCoordinator,S05SceneFlow,S06SceneFlow,S07S08SceneFlow,S09RefugeeFlow,S10ConstructionFlow,S10StoryFlow,S11S12Coordinator,S11S14SceneFlow,S13BattlePoolFlow,S13S14Coordinator,SanguoSceneLifecycleCoordinator,SanguoSceneStateFlow,SanguoGameLoaderCoordinator,SanguoDomainCommandFacade,SanguoSceneCommandFlow,S09AudioDirector,SanguoCombatSfxCoordinator}.js"
       ],
       "schemas": [],
       "content": {}

@@ -11,12 +11,12 @@
 - 场景基类五件套（scenes/）：[BaseGameSceneSetup](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js#L122)（构造、进入顺序与存档参与者）、[BaseGameSceneBehaviors](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneBehaviors.js#L105)（Runtime 初始化与 UI/物品/输入行为）、[BaseGameSceneGameplayHooks](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneGameplayHooks.js#L20)（死亡/拾取/交互/锁定等玩法钩子）、[BaseGameScenePresentation](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameScenePresentation.js#L24)（渲染与兼容转发）、[BaseGameScene](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameScene.js#L22)（薄组合根）。
 - [DataDrivenPrologueScene](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js#L1412)：世界加载会话、区块流式投影、各协调器的装配。
 - S01–S14 剧情协调器（systems/）：S01 生存与庇护所（S01S02Coordinator）、S02 军团救援/符水仪式/两场战斗（S02ArmyRescueCoordinator 及其子流程）、S03–S08 场景编排（S03S08Coordinator、S04RouteCoordinator、S05/S06/S07S08Coordinator）、S09 难民征召与攻城（S09RefugeeCoordinator）、S10 剧情检查点与营建（S10StoryCoordinator、S10ConstructionCoordinator）、S11–S14（S11S12Coordinator、S11S14SceneCoordinator、S13BattlePoolFlow、S13S14Coordinator）、七场战役装配（S03S14BattleCoordinator）。
-- 游戏侧接线：[SanguoGameLoaderCoordinator](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js#L30)（GameLoader 装配与触发器动作注册）、[SanguoDomainCommandFacade](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoDomainCommandFacade.js#L21)（命令路由表）、[SanguoSceneCommandFlow](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js#L231)（场景命令协调器）、[SanguoSceneLifecycleCoordinator](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneLifecycleCoordinator.js#L24)（场景释放事务与帧编排）、[S09AudioDirector](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S09AudioDirector.js#L31) 与 [SanguoCombatSfxCoordinator](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoCombatSfxCoordinator.js#L50)（音频编排）。
+- 游戏侧接线：[SanguoGameLoaderCoordinator](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js#L30)（GameLoader 装配与触发器动作注册）、[SanguoDomainCommandFacade](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoDomainCommandFacade.js#L21)（命令路由表）、[SanguoSceneCommandFlow](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js#L231)（场景命令协调器）、[SanguoSceneLifecycleCoordinator](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneLifecycleCoordinator.js#L24)（场景释放事务与帧编排）、[SanguoSceneStateFlow](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js#L23)（S01–S14 场景状态组合：存档 scene 段采集/恢复、应用事件流转、玩家势力归属）、[S09AudioDirector](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S09AudioDirector.js#L31) 与 [SanguoCombatSfxCoordinator](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoCombatSfxCoordinator.js#L50)（音频编排）。
 - 存档参与者 `game` 的采集、校验与恢复（见第 6 节）。
 
 **不负责**
 
-- 任务图、触发器、对话、教程、黑板与场景事件的语义，归「任务、触发、教程与对话」（narrative）。SanguoSceneStateFlow、EndingFlowCoordinator、Act1Config 等示例模块也划在那边；本上下文只调用它们并把玩法回调翻译成事件。
+- 任务图、触发器、对话、教程、黑板与场景事件的语义，归「任务、触发、教程与对话」（narrative）。EndingFlowCoordinator、Act1Config 等示例模块也划在那边；本上下文只调用它们并把玩法回调翻译成事件。（对象与行为分离，2026-12-12 用户裁定：storyState 的主写入者 SanguoSceneStateFlow 归本上下文——它是剧情场景流程，不是任务编排语义。）
 - 战斗、物品、军团、军需、营建、采集等领域系统的规则本身，归各自的玩法上下文。本上下文只装配参数、转发命令、消费回调。
 - 命令网关、事务与操作账本的语义，归「命令、事务与事件总线」；帧管线、系统装配、区块流式与场景基类 Scene，归「场景运行时」；GameLoader 本身归「引擎内核与注册表」。
 
@@ -80,7 +80,7 @@
 ### 消费的领域事件
 
 - `triggerStart`：只用于打印触发器执行日志。[SanguoGameLoaderCoordinator](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js#L173-L176)
-- 应用事件桥的 onContentEvent：转给 SanguoSceneStateFlow.handleApplicationEvent（narrative）与 questSystem.consumeTaskEvent；onAuxiliaryEvent 处理 `item.gained`（入包弹窗）与教程信号。[DataDrivenPrologueScene](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js#L1232-L1279)
+- 应用事件桥的 onContentEvent：转给 SanguoSceneStateFlow.handleApplicationEvent（本上下文）与 questSystem.consumeTaskEvent；onAuxiliaryEvent 处理 `item.gained`（入包弹窗）与教程信号。[DataDrivenPrologueScene](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js#L1232-L1279)
 
 ### 对外命令与入口方法
 
@@ -98,8 +98,8 @@
 |---|---|---|
 | 场景运行时 scene.runtime | 宿主 | 五件套创建 GameSceneRuntime、两个管线、装配器、SceneLifecycleCoordinator 与 WorldReadyGate；区块流式由 DataDrivenPrologueScene 建立会话并在投影回调里接线 |
 | 引擎内核与注册表 engine.kernel | 上游 / 下游 | SceneGameLoaderBridge 创建 GameLoader 加载 game.project.json；装配 onReady（接命令网关、登记权威服务、应用主角定义）由本上下文提供 |
-| 任务、触发、教程与对话 narrative | 领域事件 | 本上下文发布第 4 节的触发器与应用事件，触发器与任务图消费；SanguoSceneStateFlow 采集的 scene 段写入存档 |
-| 任务、触发、教程与对话 narrative | 上游 / 下游 | 上游：SceneFlowCoordinator 基类、SanguoSceneStateFlow、TutorialSystem/DialogueSystem/QuestTransactionService 的实例由基类创建；下游：任务事实对账 reconcileTaskFacts 在本上下文执行 |
+| 任务、触发、教程与对话 narrative | 领域事件 | 本上下文发布第 4 节的触发器与应用事件，触发器与任务图消费 |
+| 任务、触发、教程与对话 narrative | 上游 / 下游 | 上游：SceneFlowCoordinator 基类与 TutorialSystem/DialogueSystem/QuestTransactionService 等系统的实例由场景基类创建；下游：任务事实对账 reconcileTaskFacts 在本上下文执行 |
 | 命令、事务与事件总线 command.transaction | 事务通道 | DataDrivenPrologueScene 把六种 `*.command` 与 `state.transaction`、`scene.applicationEvent` 处理器登记到命令网关；Facade 是 DomainCommandService 的端口实现 |
 | 存档与快照 save | 上游 / 下游 | 对方提供快照协议；本上下文实现参与者 game 并调用 requestAutoSave 触发定时与切换场景存档 |
 | 战斗与技能 combat | 上游 / 下游 | S03S14BattleCoordinator 用 SceneBattleRuntime/BattleSessionFacade 装配七场战役；S02/S13/S09 兵力池补员复用 BattlePoolReserve |
@@ -156,7 +156,7 @@
 - [.trae/specs/military-supply-strategy/](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/) 下的 [10-s02-quest-rework.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/10-s02-quest-rework.md)、[11-s02-persecution-uprising.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/11-s02-persecution-uprising.md)、[14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S02 任务链 v2、问罪举事与二段重构的现行裁定；[s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md) M3-0 记录存档采集点改为稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（29 个，20,342 行）
+### 模块清单（30 个，21,105 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -167,7 +167,7 @@
 | [BaseGameSceneSetup.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js) | 1429 | BaseGameSceneSetup<Scene> | configureSceneBattleFlows, getBattleFlowByScene, getBattleFlowById, getBattleFlows, setSceneManager, setSystemMenuCallback, openSystemMenu, setUiChromeHidden … | BaseGameScene - 游戏场景基类 |
 | [DataDrivenPrologueScene.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js) | 2162 | DataDrivenPrologueScene<BaseGameScene> | getPanoramaOverlay, setProgressionBootstrap, renderWorldMapBaseLayer, notifyOnboardingControlActivated, enter, update, handleBasicAttackIntent, canPerformBasicAttack … | DataDrivenPrologueScene - 数据驱动 S01–S14 世界场景 |
 | [S01S02SceneFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S01S02SceneFlow.js) | 2654 | S01S02Coordinator | openShelterChest, handleShelterChestCommand, openStash, closeStash, handleStashCommand, enterShelter, leaveShelter, markBackpackOpened … | 玩家储物箱（2026-12-10 用户裁定） |
-| [S02ArmyRescueFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | 2462 | S02ArmyRescueCoordinator | update, buyHorse, recruitSoldier, ritualStep, startRevolt, finishRevolt, startRaid, resumeRaid … | S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4） |
+| [S02ArmyRescueFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | 2473 | S02ArmyRescueCoordinator | update, buyHorse, recruitSoldier, ritualStep, startRevolt, finishRevolt, startRaid, resumeRaid … | S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4） |
 | [S02BattleFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02BattleFlow.js) | 466 | S02BattleFlow | startRevolt, finishRevolt, startRaid, resumeRaid, update, defeat | S02BattleFlow - S02 两场战斗的刷兵逻辑（⑨ 起事 / 围剿） |
 | [S02RitualFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02RitualFlow.js) | 850 | S02RitualFlow | step, servedCount, coinCount, believersCount, update | S02RitualFlow - 荒村符水/铜钱剑交互流程（v3 任务链 ⑤⑥） |
 | [S03S08SceneFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S03S08SceneFlow.js) | 358 | S03S08Coordinator<SceneFlowCoordinator> | travelToS03, checkS03Exit, startS04BocaiRescue, completeS04BocaiEvacuation, openS04RouteChoice |  |
@@ -187,12 +187,13 @@
 | [SanguoCombatSfxCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoCombatSfxCoordinator.js) | 167 | SanguoCombatSfxCoordinator | dispose | SanguoCombatSfxCoordinator - 战斗/技能/移动音效反馈协调器 |
 | [SanguoDomainCommandFacade.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoDomainCommandFacade.js) | 177 | SanguoDomainCommandFacade | execute | 《三国张角传》历史编排 Facade |
 | [SanguoGameLoaderCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js) | 752 | SanguoGameLoaderCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的 GameProject 装配协调器 |
-| [SanguoSceneCommandFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js) | 236 | SanguoSceneCommandCoordinator<SceneFlowCoordinator> | prepareSceneGatheringSettlement, prepareGatheringSettlement, shouldForwardGatheringEvent, grantGatheringProficiency, handleGatheringEvent, resumeGatheringAfterReveal, handleBasicAttackIntent, canPerformBasicAttack … | 将已通过场景政策的采集原子投影为结局隐藏输入，失败可完整回滚 StoryState |
+| [SanguoSceneCommandFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js) | 240 | SanguoSceneCommandCoordinator<SceneFlowCoordinator> | prepareSceneGatheringSettlement, prepareGatheringSettlement, shouldForwardGatheringEvent, grantGatheringProficiency, handleGatheringEvent, resumeGatheringAfterReveal, handleBasicAttackIntent, canPerformBasicAttack … | 将已通过场景政策的采集原子投影为结局隐藏输入，失败可完整回滚 StoryState |
 | [SanguoSceneLifecycleCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneLifecycleCoordinator.js) | 658 | SanguoSceneLifecycleCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的场景生命周期领域编排 |
+| [SanguoSceneStateFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js) | 748 | SanguoSceneStateFlow<SceneFlowCoordinator> | applyAllegianceFaction, isSiegeInvitationAwaiting, handleSiegeInvitationCommand | Demo-owned S01–S14 scene state composition. The coordinator deliberately owns |
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「任务、触发、教程与对话」(37)、「场景运行时」(29)、「战斗与技能」(22)、「UI 框架」(18)、「角色、NPC 与实体生命周期」(18)、「物品、背包与掉落」(17)、「世界、地形与移动」(16)、「表现配置、特效与音频」(15)、「军需、运输与遭遇」(12)、「输入与平台适配」(11)、「渲染」(10)、「引擎内核与注册表」(8)、「大地图与行军」(7)、「军团与大地图战争」(7)、「建设与城镇治理」(7)、「ECS 内核」(4)、「效果与状态」(4)、「角色成长」(4)、「装备与强化」(3)、「命令、事务与事件总线」(3)、「存档与快照」(2)、「动画与骨骼」(2)、「资源与清单」(2)、「采集与生产锻造」(1)、「编辑器基础设施」(1)
+- 上游：「任务、触发、教程与对话」(37)、「场景运行时」(29)、「战斗与技能」(22)、「UI 框架」(18)、「角色、NPC 与实体生命周期」(18)、「物品、背包与掉落」(17)、「世界、地形与移动」(17)、「表现配置、特效与音频」(15)、「军需、运输与遭遇」(12)、「输入与平台适配」(11)、「渲染」(10)、「引擎内核与注册表」(9)、「大地图与行军」(7)、「军团与大地图战争」(7)、「建设与城镇治理」(7)、「ECS 内核」(4)、「效果与状态」(4)、「角色成长」(4)、「装备与强化」(3)、「命令、事务与事件总线」(3)、「存档与快照」(2)、「动画与骨骼」(2)、「资源与清单」(2)、「采集与生产锻造」(1)、「编辑器基础设施」(1)
 - 下游：无
 
 ### 事件字面量（启发式提取）

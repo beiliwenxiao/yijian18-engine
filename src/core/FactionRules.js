@@ -35,7 +35,9 @@ const hasTag = (entity, tag) => Array.isArray(entity?.tags) && entity.tags.inclu
  * 友好势力对（2026-12-10 用户裁定）：不加入黄巾=玩家自建势力（player_faction），
  * 与黄巾军默认友好=友军。双侧对称； factionId 命中任一对即互为友军——
  * canonical battleParticipant 按 factionId 不等判敌对之前，先过本表。
- * 反叛（betrayed）玩家不在本表内（加入线 factionId 已是 yellow_turban，无需剔除）。
+ * 反叛（factionBetrayed 标签，2026-12-12 批次 A）豁免本表：isHostileFaction 见
+ * betrayalInvolved 分支——叛离者与黄巾按参战阵营判敌对（独立线与反叛线共用
+ * player_faction，不能靠表内剔除区分）。
  */
 export const FRIENDLY_FACTION_PAIRS = Object.freeze([
   Object.freeze(['player_faction', 'yellow_turban'])
@@ -111,9 +113,13 @@ export function isHostileFaction(entity, candidate) {
   // 友方阵营守卫（faction friendly）：对任何施法者/攻击者都非敌对。
   if (candidate?.faction === 'friendly') return false;
   // 友好势力对（2026-12-10 自建势力⇄黄巾默认友军）：优先于 battleParticipant 的
-  // factionId 不等判定——不同阵营不等于敌对。
-  if (isFriendlyFactionPair(entity?.factionId, candidate?.factionId)) return false;
-  if (hasTag(entity, 'battleParticipant')) {
+  // factionId 不等判定——不同阵营不等于敌对。反叛豁免（2026-12-12 批次 A）：
+  // 叛离黄巾（factionBetrayed 标签）后与黄巾参战单位互为敌对，友好对不再生效。
+  const betrayalInvolved = hasTag(entity, 'factionBetrayed') || hasTag(candidate, 'factionBetrayed');
+  if (!betrayalInvolved && isFriendlyFactionPair(entity?.factionId, candidate?.factionId)) return false;
+  // battleIntervenor（亲自介入围城者）与参战者同按 factionId 判敌对（与 isHostileTarget
+  // 的 playerConvoy 分支口径一致）。
+  if (hasTag(entity, 'battleParticipant') || hasTag(entity, 'battleIntervenor')) {
     const candidateParticipates = hasTag(candidate, 'battleParticipant')
       || hasTag(candidate, 'battleIntervenor');
     return candidateParticipates

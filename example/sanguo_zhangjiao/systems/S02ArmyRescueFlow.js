@@ -2322,6 +2322,17 @@ export class S02ArmyRescueCoordinator {
     if (!zhangjiao) return null;
     // 椭碰撞规格与主角同源（presentationProfile.actors.player，DemoPlayerFactory.configurePlayer）
     scene._playerFactory?.configurePlayer?.(scene, zhangjiao);
+    // 自动技能（批次 B 第 4 条，2026-12-12 用户裁定）：被切换为小兵时（activateAI 后）
+    // 由 EnemySkillDirector 按 aiProfile.attackActions 逐帧调度——符水治疗优先、火焰掌
+    // （strategist 经典技能）次之、普攻兜底；操控中（deactivateAI）不触发，剧情待命不受影响。
+    zhangjiao.aiProfile = {
+      ...(zhangjiao.aiProfile || {}),
+      attackActions: [
+        { id: 'zhangjiao_talisman_water', type: 'skill', skillId: 'talisman_water', intervalSeconds: 12 },
+        { id: 'zhangjiao_flame_palm', type: 'skill', skillId: 'flame_palm', intervalSeconds: 5 },
+        { id: 'zhangjiao_basic', type: 'basic', intervalSeconds: 2 }
+      ]
+    };
     zhangjiao.name = '张角';
     // 附身时左上角 HUD 头像切张角（PlayerStatusHUD 按 entity.avatarImageId 每帧
     // 同步 Manifest；交权还原主角绑定时自动切回主角头像）

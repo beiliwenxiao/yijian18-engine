@@ -46,7 +46,7 @@ const DEFAULT_COMPONENTS = {
       // 亲卫队列表面板：合并面板（命令条/状态行/成员网格），内部观感在面板编辑器「亲卫队面板」编辑；
       // 运行时位置与宽高优先用此处矩形（无条目时跟随背包左侧）；宽高可自由拖拽，
       // 面板内部部件按面板编辑器设计坐标等比映射到实际大小。
-      { id: 'companionListPanel', label: '军团指挥条', x: 82, y: 148, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
+      { id: 'companionListPanel', label: '军团指挥条', x: 38, y: 141, width: 311, height: 560, anchor: 'topleft', kind: 'panel' },
       // 底部控制栏拆分为独立小控件（2药水/5技能；血球/蓝球已下线，血量蓝量由左上角玩家 HUD 面板承载）
       { id: 'pc-potion1', label: '红瓶', x: 482, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
       { id: 'pc-potion2', label: '蓝瓶', x: 528, y: 640, width: 40, height: 40, anchor: 'topleft', kind: 'button' },
@@ -96,7 +96,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'backpackPanel', label: '背包', x: 100, y: 150, width: 1152, height: 475, anchor: 'topleft', kind: 'panel' },
       // 亲卫队列表面板（Android）：内部观感在面板编辑器「亲卫队面板」编辑，运行时位置/宽高优先用此处矩形；
       // 宽高可自由拖拽，内部部件等比映射到实际大小
-      { id: 'companionListPanel', label: '军团指挥条', x: 35, y: 30, width: 236, height: 518, anchor: 'topleft', kind: 'panel' },
+      { id: 'companionListPanel', label: '军团指挥条', x: 25, y: 29, width: 268, height: 529, anchor: 'topleft', kind: 'panel' },
       { id: 'joystick', label: '摇杆区', x: 0, y: 270, width: 384, height: 330, anchor: 'topleft', kind: 'zone' },
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
       { id: 'act-attack', label: '攻击', x: 1126, y: 510, width: 78, height: 78, anchor: 'topleft', kind: 'button' },
@@ -664,7 +664,7 @@ export class UIEditor {
     this._buildUI();
     await this._loadFromFiles();
     this._loadEditorState();
-    await this._loadLoginBackgroundConfig();
+    await this._loadLoginAppearanceConfig();
     await this._loadPanelLayout();
     // 面板的内外框比例由面板编辑器维护，这里先把历史数据规范到该比例
     this._normalizePanelAspects();
@@ -675,9 +675,14 @@ export class UIEditor {
     this._render();
   }
 
-  /** 从项目配置读取登录页背景，保持编辑器预览与游戏运行时一致。 */
-  async _loadLoginBackgroundConfig() {
+  /**
+   * 从项目配置读取登录页外观（同一套数据：game.project.json → system.login，
+   * 系统编辑器「登录界面」页签为另一配置入口）。同时驱动舞台登录页预览背景。
+   */
+  async _loadLoginAppearanceConfig() {
     this._loginBackgroundImage = '';
+    this._loginAppearance = null;
+    this._loginAppearanceDirty = false;
     try {
       const projectFile = `example/${this.gameId}/game.project.json`;
       const response = await fetch('/api/read-file?path=' + encodeURIComponent(projectFile));
@@ -685,16 +690,116 @@ export class UIEditor {
       const data = await response.json();
       if (!data || !data.ok || !data.content) return;
       const project = JSON.parse(data.content);
-      const imagePath = project?.system?.login?.backgroundImage;
-      if (typeof imagePath !== 'string' || !imagePath.trim()) return;
-
-      const normalizedPath = imagePath.trim().replace(/\\/g, '/').replace(/^(\.\.\/)+/, '');
-      this._loginBackgroundImage = normalizedPath.startsWith('assets/')
-        ? `../example/${this.gameId}/${normalizedPath}`
-        : normalizedPath;
+      const login = project?.system?.login;
+      if (!login || typeof login !== 'object') return;
+      // 编辑用克隆；保存时重读最新文件、只替换 system.login 子对象后写回，不覆盖其他入口的改动
+      this._loginAppearance = structuredClone(login);
+      if (!this._loginAppearance.menuAlign) {
+        this._loginAppearance.menuAlign = { vertical: 'middle', horizontal: 'center' };
+      }
+      for (const key of ['titleAlign', 'subtitleAlign']) {
+        if (!this._loginAppearance.menuAlign[key]) {
+          this._loginAppearance.menuAlign[key] = this._loginAppearance.menuAlign.horizontal;
+        }
+      }
+      const imagePath = typeof this._loginAppearance.backgroundImage === 'string' ? this._loginAppearance.backgroundImage : '';
+      if (imagePath.trim()) {
+        const normalizedPath = imagePath.trim().replace(/\\/g, '/').replace(/^(\.\.\/)+/, '');
+        this._loginBackgroundImage = normalizedPath.startsWith('assets/')
+          ? `../example/${this.gameId}/${normalizedPath}`
+          : normalizedPath;
+      }
     } catch (e) {
-      console.warn('UIEditor: 登录背景配置加载失败', e);
+      console.warn('UIEditor: 登录页外观配置加载失败', e);
     }
+  }
+
+  /** 登录页外观区块（登录页签专属）：文字内容 / 继续游戏区块对齐 / 背景与样式。 */
+  _renderLoginAppearanceSection() {
+    const lg = this._loginAppearance;
+    if (!lg) return '';
+    const ma = lg.menuAlign || {};
+    const alignOptions = (pairs, current) => pairs
+      .map(([value, text]) => `<option value="${value}"${value === current ? ' selected' : ''}>${text}</option>`).join('');
+    const horizontalPairs = [['left', '左'], ['center', '中'], ['right', '右']];
+    const textField = (field, label, placeholder) =>
+      `<div class="uie-prop-row"><label>${label}</label><input type="text" data-login-field="${field}" value="${escapeHtml(String(lg[field] ?? ''))}"${placeholder ? ` placeholder="${escapeHtml(placeholder)}"` : ''}></div>`;
+    const colorField = (field, label) =>
+      `<div class="uie-prop-row"><label>${label}</label><input type="text" data-login-field="${field}" value="${escapeHtml(String(lg[field] ?? ''))}" placeholder="#rrggbb 或 rgba(...)"></div>`;
+    return `
+      <h4 style="margin-top:14px">登录页外观</h4>
+      ${textField('title', '标题')}
+      ${textField('subtitle', '副标题')}
+      <div class="uie-prop-row"><label>文字描述</label><textarea data-login-field="description" rows="3">${escapeHtml(String(lg.description ?? ''))}</textarea></div>
+      <div class="uie-prop-row"><label>显示描述</label><input type="checkbox" data-login-field="showDescription"${lg.showDescription !== false ? ' checked' : ''}></div>
+      ${textField('backgroundImage', '背景图URL', 'assets/images/login-bg.jpg')}
+      ${colorField('backgroundColor', '背景色')}
+      ${colorField('panelColor', '面板色')}
+      ${colorField('titleColor', '标题色')}
+      ${colorField('textColor', '文字色')}
+      ${colorField('buttonColor', '按钮色')}
+      <div class="uie-prop-row"><label>竖直对齐</label><select data-login-align="vertical">${alignOptions([['top', '上'], ['middle', '中'], ['bottom', '下']], ma.vertical)}</select></div>
+      <div class="uie-prop-row"><label>左右对齐</label><select data-login-align="horizontal">${alignOptions(horizontalPairs, ma.horizontal)}</select></div>
+      <div class="uie-prop-row"><label>标题对齐</label><select data-login-align="titleAlign">${alignOptions(horizontalPairs, ma.titleAlign || ma.horizontal)}</select></div>
+      <div class="uie-prop-row"><label>副标题对齐</label><select data-login-align="subtitleAlign">${alignOptions(horizontalPairs, ma.subtitleAlign || ma.horizontal)}</select></div>
+      <div class="uie-prop-empty" style="margin-top:6px">与系统编辑器共用同一套数据（game.project.json → system.login）；布局组件坐标在此舞台编辑，对齐方式决定登录组合的排布。</div>
+    `;
+  }
+
+  /** 绑定登录页外观输入；任何修改标脏，保存时经 _saveLoginAppearance 写回。 */
+  _bindLoginAppearanceInputs(scope) {
+    const lg = this._loginAppearance;
+    if (!lg) return;
+    lg.menuAlign = lg.menuAlign || {};
+    scope.querySelectorAll('[data-login-field]').forEach(input => {
+      const key = input.dataset.loginField;
+      if (key === 'showDescription') {
+        input.addEventListener('change', () => {
+          lg.showDescription = input.checked;
+          this._loginAppearanceDirty = true;
+        });
+      } else if (key === 'backgroundImage') {
+        // 背景图失焦即刷新舞台预览（与运行时同一归一化规则）
+        input.addEventListener('change', () => {
+          const value = String(input.value || '').trim();
+          lg.backgroundImage = value;
+          this._loginAppearanceDirty = true;
+          const normalized = value.replace(/\\/g, '/').replace(/^(\.\.\/)+/, '');
+          this._loginBackgroundImage = normalized.startsWith('assets/')
+            ? `../example/${this.gameId}/${normalized}`
+            : normalized;
+          this._render();
+        });
+      } else {
+        input.addEventListener('change', () => {
+          lg[key] = input.value;
+          this._loginAppearanceDirty = true;
+        });
+      }
+    });
+    scope.querySelectorAll('[data-login-align]').forEach(select => {
+      select.addEventListener('change', () => {
+        lg.menuAlign[select.dataset.loginAlign] = select.value;
+        this._loginAppearanceDirty = true;
+      });
+    });
+  }
+
+  /** 写回 game.project.json 的 system.login（保存时点重读最新文件，只替换 login 子对象）。 */
+  async _saveLoginAppearance() {
+    if (!this._loginAppearance) throw new Error('登录页外观配置尚未加载');
+    if (!this._loginAppearanceDirty) return false;
+    const projectFile = `example/${this.gameId}/game.project.json`;
+    const response = await fetch('/api/read-file?path=' + encodeURIComponent(projectFile));
+    if (!response.ok) throw new Error('game.project.json 读取失败');
+    const data = await response.json();
+    if (!data || !data.ok || !data.content) throw new Error('game.project.json 不可读');
+    const project = JSON.parse(data.content);
+    project.system = project.system || {};
+    project.system.login = structuredClone(this._loginAppearance);
+    await replaceCanonicalFile(projectFile, JSON.stringify(project, null, 2));
+    this._loginAppearanceDirty = false;
+    return true;
   }
 
   /**
@@ -2238,7 +2343,9 @@ export class UIEditor {
 
     const comp = layout.components.find(c => c.id === this.selectedId);
     if (!comp) {
-      props.innerHTML = '<h4>属性</h4><div class="uie-prop-empty">选择一个组件或背包内部虚线框</div>';
+      const loginSection = this._renderLoginAppearanceSection();
+      props.innerHTML = `<h4>属性</h4><div class="uie-prop-empty">选择一个组件或背包内部虚线框</div>${loginSection}`;
+      if (loginSection) this._bindLoginAppearanceInputs(props);
       return;
     }
     const type = resolveComponentType(comp);
@@ -2284,8 +2391,10 @@ export class UIEditor {
       <datalist id="uie-image-id-options">
         ${this._imageCatalog.map(imageId => `<option value="${escapeHtml(imageId)}"></option>`).join('')}
       </datalist>
+      ${LOGIN_LAYOUT_PLATFORMS.has(this.platform) ? this._renderLoginAppearanceSection() : ''}
     `;
 
+    if (LOGIN_LAYOUT_PLATFORMS.has(this.platform)) this._bindLoginAppearanceInputs(props);
     props.querySelector('[data-component-type]')?.addEventListener('change', (e) => {
       this._commitHistorySnapshot(this._propHistorySnapshot);
       this._propHistorySnapshot = null;
@@ -2636,6 +2745,9 @@ export class UIEditor {
     try {
       await savePart('手柄绑定', () => this._saveGamepadConfig());
       await savePart('提示文案', () => this._saveHintsConfig());
+      if (this._loginAppearance) {
+        await savePart('登录页外观', () => this._saveLoginAppearance());
+      }
       if (this._onboardingUiDocument) {
         await savePart('OnboardingUI.json', () => this._saveOnboardingUiConfig());
       }

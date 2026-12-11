@@ -181,6 +181,10 @@ const commandMethods = {
   },
 
   handleIrreversibleChoice(command = {}) {
+    // 战役邀请（批次 A 2026-12-12）：awaiting 状态优先于按场景路由（弹窗可能出现在大地图）
+    if (this.sanguoSceneStateFlow?.isSiegeInvitationAwaiting?.() === true) {
+      return this.sanguoSceneStateFlow.handleSiegeInvitationCommand(command);
+    }
     const soulRespawn = this.playerSoulRespawn;
     if (soulRespawn?.awaitingConfirmation === true) {
       const isCancel = command.type === 'cancel'

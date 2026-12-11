@@ -860,6 +860,13 @@
                   "definitionId": "story.s02.camp.appointed"
                 },
                 "stepId": "camp-appointed-fact"
+              },
+              {
+                "action": "showTip",
+                "params": {
+                  "text": "张角任命你掌管这座营地：营地为你的军团所有。"
+                },
+                "type": "action"
               }
             ],
             "when": {
@@ -875,6 +882,13 @@
                   "definitionId": "story.s02.camp.selfclaimed"
                 },
                 "stepId": "camp-selfclaimed-fact"
+              },
+              {
+                "action": "showTip",
+                "params": {
+                  "text": "你以自建势力之名自任营地之主：营地为你的军团所有。"
+                },
+                "type": "action"
               }
             ],
             "when": {

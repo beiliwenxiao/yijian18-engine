@@ -31,6 +31,8 @@ export class SanguoSceneStateFlow extends SceneFlowCoordinator {
     }, {
       name: 'SanguoSceneStateFlow'
     });
+    // 战役邀请 awaiting 状态（批次 A 2026-12-12）：非空=irreversibleChoiceView 归邀请链处置
+    this._siegeInvitation = null;
   }
 
   /**
@@ -63,10 +65,147 @@ export class SanguoSceneStateFlow extends SceneFlowCoordinator {
     }
     // 参战标签幂等维护：加入/自建势力都参与战场敌我（battleParticipant 敌军按 factionId 判）。
     const tags = Array.isArray(player.tags) ? player.tags : [];
-    const hasTag = tags.includes('battleIntervenor');
-    if (intervenor && !hasTag) player.tags = [...tags, 'battleIntervenor'];
-    else if (!intervenor && hasTag) player.tags = tags.filter(tag => tag !== 'battleIntervenor');
+    const hasIntervenor = tags.includes('battleIntervenor');
+    if (intervenor && !hasIntervenor) player.tags = [...tags, 'battleIntervenor'];
+    else if (!intervenor && hasIntervenor) player.tags = tags.filter(tag => tag !== 'battleIntervenor');
+    // 反叛标签（批次 A 2026-12-12）：FactionRules 友好对豁免依据——叛离黄巾后与黄巾
+    // 参战单位互为敌对；标签只在 betrayed 事实成立时存在（独立自建势力不受影响）。
+    const betrayed = story.s02FactionBetrayed === true;
+    const hasBetrayTag = tags.includes('factionBetrayed');
+    if (betrayed && !hasBetrayTag) player.tags = [...(Array.isArray(player.tags) ? player.tags : []), 'factionBetrayed'];
+    else if (!betrayed && hasBetrayTag) player.tags = player.tags.filter(tag => tag !== 'factionBetrayed');
     return { ok: true, factionId, changed };
+  }
+
+  /**
+   * 战役邀请（批次 A 2026-12-12 用户裁定）：行军方即黄巾阵营（SanguoGameLoaderCoordinator
+   * armyOrder.factionId），玩家军团开围城=黄巾军发起新战役。加入线且未叛离时弹邀请窗
+   * ——随军参战走既有围城介入链（复用 army.siegeInterveneRequested 全套映射）；拒绝
+   * 进入反叛确认窗，确认后提交 story.s02.faction.betrayed（黄巾转敌对、逐出将领层、
+   * 张角军团不再并入）。弹窗占用或非加入线时跳过邀请（围城按既定计划自动进行，
+   * 不视为拒绝）；确认命令经 SanguoSceneCommandFlow.handleIrreversibleChoice 顶部
+   * awaiting 分支回流（共享 irreversibleChoiceView 的按场景路由不适用大地图）。
+   */
+  _handleSiegeInvitationEvent(payload = {}) {
+    const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
+    if (story.s02AllegianceJoined !== true || story.s02FactionBetrayed === true) {
+      return { ok: false, code: 'notYellowTurbanMember' };
+    }
+    if (this._siegeInvitation) return { ok: false, code: 'invitationBusy' };
+    const view = this.irreversibleChoiceView || this.scene?.irreversibleChoiceView;
+    if (!view || view.visible) return { ok: false, code: 'choiceViewUnavailable' };
+    this._openSiegeInvitation(payload.unitId, payload.kind);
+    return { ok: true };
+  }
+
+  _kindText(kind) {
+    return kind === 'pass' ? '关隘' : '城池';
+  }
+
+  _openSiegeInvitation(unitId, kind) {
+    const view = this.irreversibleChoiceView || this.scene?.irreversibleChoiceView;
+    if (!view) return;
+    this._siegeInvitation = { phase: 'invite', unitId: unitId || null, kind: kind || null };
+    view.open({
+      title: '黄巾军战役',
+      description: `黄巾军发起新的战役：你的军团已在${this._kindText(kind)}下开围。随军参战是麾下将领的义务，亲自督战方可亲临战场。`,
+      allowCancel: false,
+      selectedId: 'join',
+      choices: [
+        { id: 'join', label: '随军参战', consequences: ['亲自介入本场围城', '战场胜负回写围城进度'] },
+        { id: 'refuse', label: '拒绝参战', consequences: ['将被视为叛离黄巾军', '黄巾军与你敌对', '张角军团不再并入'] }
+      ]
+    });
+  }
+
+  _openBetrayalConfirm(unitId, kind) {
+    const view = this.irreversibleChoiceView || this.scene?.irreversibleChoiceView;
+    if (!view) return;
+    this._siegeInvitation = { phase: 'confirm', unitId: unitId || null, kind: kind || null };
+    view.open({
+      title: '叛离黄巾军',
+      description: '拒绝随黄巾军参战将被视为叛离：黄巾军将与你敌对，张角麾下将领离队，此决定不可逆。确定吗？',
+      allowCancel: true,
+      selectedId: 'reconsider',
+      choices: [
+        { id: 'reconsider', label: '收回拒绝', consequences: ['返回战役邀请，重新选择'] },
+        { id: 'confirmBetray', label: '确认叛离', consequences: ['黄巾军视你为敌', '立即生效并随档'] }
+      ]
+    });
+  }
+
+  /** 供 SanguoSceneCommandFlow.handleIrreversibleChoice 顶部路由；非空=弹窗归本链处置。 */
+  isSiegeInvitationAwaiting() {
+    return this._siegeInvitation != null;
+  }
+
+  handleSiegeInvitationCommand(command = {}) {
+    const invitation = this._siegeInvitation;
+    if (!invitation) return false;
+    const view = this.irreversibleChoiceView || this.scene?.irreversibleChoiceView;
+    if (command.type === 'cancel') {
+      // 邀请窗 allowCancel=false 不发 cancel；确认窗 cancel=收回拒绝，回邀请窗
+      this._openSiegeInvitation(invitation.unitId, invitation.kind);
+      return true;
+    }
+    if (command.type !== 'selectChoice') return false;
+    if (invitation.phase === 'invite') {
+      if (command.choiceId === 'join') {
+        this._siegeInvitation = null;
+        view?.close?.();
+        // 复用既有介入链（S09 跳转/战场映射/提示全套）
+        const outcome = this.handleApplicationEvent({
+          type: 'army.siegeInterveneRequested',
+          payload: { unitId: invitation.unitId }
+        });
+        if (outcome?.ok !== true) {
+          this._showScreenTip?.('未能介入本场围城，军团将按既定围城计划自动作战。', { title: '战役' });
+          return false;
+        }
+        return true;
+      }
+      if (command.choiceId === 'refuse') {
+        this._openBetrayalConfirm(invitation.unitId, invitation.kind);
+        return true;
+      }
+      return false;
+    }
+    if (invitation.phase === 'confirm') {
+      if (command.choiceId === 'reconsider') {
+        this._siegeInvitation = null;
+        view?.close?.();
+        this._openSiegeInvitation(invitation.unitId, invitation.kind);
+        return true;
+      }
+      if (command.choiceId === 'confirmBetray') {
+        this._siegeInvitation = null;
+        view?.close?.();
+        return this._commitFactionBetrayal();
+      }
+    }
+    return false;
+  }
+
+  /** 提交叛离事实；factionId/标签与敌对翻转由 applyAllegianceFaction 低速收敛落定。 */
+  _commitFactionBetrayal() {
+    const gateway = (this.scene?.sceneRuntime || this.sceneRuntime)?.commandGateway;
+    const actorRef = this.scene?.playerEntity?.id || this.playerEntity?.id;
+    if (!gateway || !actorRef) {
+      this._showScreenTip?.('命令网关不可用，叛离未能生效。', { title: '叛离失败' });
+      return false;
+    }
+    const outcome = gateway.execute({
+      intentType: 'state.transaction',
+      actorRef,
+      operationId: `story:story.s02.faction.betrayed:siegerefuse:${Date.now()}`,
+      payload: { definitionId: 'story.s02.faction.betrayed' }
+    });
+    if (outcome?.ok === false) {
+      this._showScreenTip?.('叛离事实提交失败，请重试。', { title: '叛离失败' });
+      return false;
+    }
+    this._showScreenTip?.('你已叛离黄巾军：黄巾军将你视为敌人，张角麾下将领离队。', { title: '叛离黄巾' });
+    return true;
   }
 }
 
@@ -198,6 +337,9 @@ async function handleApplicationEvent(event = {}) {
       };
     }
     // 场景切换存档统一挂在 ChunkNavigator.onSceneEnter（DataDrivenPrologueScene），此处不重复触发
+  }
+  if (event.type === 'army.siegeStarted') {
+    return this._handleSiegeInvitationEvent(event.payload || {});
   }
   if (event.type === 'army.siegeInterveneRequested') {
     const payload = event.payload || {};

@@ -2205,6 +2205,15 @@
       "templateId": "beggar_child"
     },
     {
+      "ai": {
+        "attackActions": [
+          {
+            "id": "yellow_child_basic",
+            "intervalSeconds": 2.5,
+            "type": "basic"
+          }
+        ]
+      },
       "attackRange": 24,
       "experience": 0,
       "faction": "ally",
@@ -2658,6 +2667,21 @@
       "templateId": "believer"
     },
     {
+      "ai": {
+        "attackActions": [
+          {
+            "id": "liaohua_cleave",
+            "intervalSeconds": 6,
+            "skillId": "cleave",
+            "type": "skill"
+          },
+          {
+            "id": "liaohua_basic",
+            "intervalSeconds": 2,
+            "type": "basic"
+          }
+        ]
+      },
       "aiType": "defensive",
       "attackRange": 40,
       "experience": 0,
@@ -2682,6 +2706,21 @@
       "templateId": "s02_hero_liaohua"
     },
     {
+      "ai": {
+        "attackActions": [
+          {
+            "id": "peiyuanshao_cleave",
+            "intervalSeconds": 6,
+            "skillId": "cleave",
+            "type": "skill"
+          },
+          {
+            "id": "peiyuanshao_basic",
+            "intervalSeconds": 2,
+            "type": "basic"
+          }
+        ]
+      },
       "aiType": "defensive",
       "attackRange": 40,
       "experience": 0,
