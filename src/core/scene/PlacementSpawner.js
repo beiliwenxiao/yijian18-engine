@@ -66,6 +66,13 @@ function toStringList(value) {
     .filter(Boolean))];
 }
 
+/** selector.offset 归一：有限数值平移量（缺省 {x:0,y:0}）——营寨选址等整组平移场景用。 */
+function parseSelectorOffset(value) {
+  const x = Number(value?.x);
+  const y = Number(value?.y);
+  return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 };
+}
+
 function normalizeSelector(selector = {}) {
   return {
     placementIds: toStringList(selector.placementIds ?? selector.placementId),
@@ -73,7 +80,8 @@ function normalizeSelector(selector = {}) {
     tags: toStringList(selector.tags ?? selector.tag),
     tagMode: selector.tagMode === 'all' ? 'all' : 'any',
     sceneId: typeof selector.sceneId === 'string' ? selector.sceneId.trim() : '',
-    kinds: toStringList(selector.kinds ?? selector.kind)
+    kinds: toStringList(selector.kinds ?? selector.kind),
+    offset: parseSelectorOffset(selector.offset)
   };
 }
 
@@ -229,7 +237,8 @@ export class PlacementSpawner {
     shouldSpawn = null,
     getConditionRoot = null,
     isSpawnPointBlocked = null,
-    minInstanceSpacing = DEFAULT_INSTANCE_SPACING
+    minInstanceSpacing = DEFAULT_INSTANCE_SPACING,
+    groupOffsetResolver = null
   } = {}) {
     this.entityFactory = entityFactory;
     this.entityStore = entityStore;
@@ -242,6 +251,8 @@ export class PlacementSpawner {
     this.getConditionRoot = typeof getConditionRoot === 'function' ? getConditionRoot : null;
     this.isSpawnPointBlocked = typeof isSpawnPointBlocked === 'function' ? isSpawnPointBlocked : null;
     this.minInstanceSpacing = Number(minInstanceSpacing) > 0 ? Number(minInstanceSpacing) : DEFAULT_INSTANCE_SPACING;
+    /** 组级偏移解析钩子（ScenePlacementRuntime 注册表注入）：(group) => {x,y}|null */
+    this.groupOffsetResolver = typeof groupOffsetResolver === 'function' ? groupOffsetResolver : null;
     this.spawnedPlacementIds = new Set();
     /** 士兵入列许可钩子（军团装配流注入）：admitSoldier({armyId}) → {ok, armyId}；null = 不设门槛 */
     this.admitSoldier = null;
@@ -490,7 +501,15 @@ export class PlacementSpawner {
             resourceNode: mergeOverrides(resourceNode, data.corpse.resourceNode)
           };
         }
-        data.position = { x: Number(instance.x) || 0, y: Number(instance.y) || 0 };
+        // 生成坐标平移（两来源叠加，世界系）：
+        // ① selector.offset：调用方显式整组平移；
+        // ② 组级偏移（ScenePlacementRuntime.groupOffsets，营地选址用）——覆盖
+        //    显式 spawn / 触发器 spawnPlacements / 流式 rebuild 三条生成路径。
+        const groupOffset = this.groupOffsetResolver?.(instance.group) || null;
+        data.position = {
+          x: (Number(instance.x) || 0) + normalized.offset.x + (Number(groupOffset?.x) || 0),
+          y: (Number(instance.y) || 0) + normalized.offset.y + (Number(groupOffset?.y) || 0)
+        };
         const entity = this._spawn(kind, data, instance);
         if (!entity) {
           recordError(instance, 'factoryUnavailable');

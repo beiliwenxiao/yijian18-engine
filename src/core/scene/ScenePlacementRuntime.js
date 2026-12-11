@@ -139,6 +139,8 @@ export class ScenePlacementRuntime {
     this.placements = [];
     this.pendingPlacementStates = new Map();
     this.pendingResourceNodeStates = new Map();
+    /** 组级生成偏移（营地选址等整组平移）：group → {x,y}；spawn/rebuild 统一生效。 */
+    this.groupOffsets = new Map();
     this.disposed = false;
     this.spawner = new PlacementSpawner({
       entityFactory: config.entityFactory,
@@ -151,8 +153,45 @@ export class ScenePlacementRuntime {
       onSpawn: detail => this._handleSpawn(detail),
       getConditionRoot: key => this.getConditionRoot(key),
       isSpawnPointBlocked: this._spawnPointBlocked,
-      minInstanceSpacing: this.minInstanceSpacing
+      minInstanceSpacing: this.minInstanceSpacing,
+      groupOffsetResolver: group => this.groupOffsets.get(group) || null
     });
+  }
+
+  /**
+   * 组级生成偏移（世界系平移量，作用于该组全部生成路径——显式 spawn / 触发器
+   * spawnPlacements / 流式 rebuild）：offset 传 null/undefined 清除。
+   * 营地选址（2026-12-11）用：营寨建筑/装饰/人员组随选定营心整体平移。
+   */
+  setGroupOffset(group, offset = null) {
+    const key = typeof group === 'string' ? group.trim() : '';
+    if (!key) return false;
+    if (!offset) {
+      this.groupOffsets.delete(key);
+      return true;
+    }
+    const x = Number(offset.x);
+    const y = Number(offset.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    this.groupOffsets.set(key, { x, y });
+    return true;
+  }
+
+  /** 读组级偏移（无则 null）。 */
+  getGroupOffset(group) {
+    return this.groupOffsets.get(String(group || '').trim()) || null;
+  }
+
+  /**
+   * 期望生成位置 = 投影坐标 + 组级偏移（rebuild 落位校验口径；
+   * 组级偏移与 spawner 实际赋值同源，选址平移组不误判坐标回滚）。
+   */
+  _expectedSpawnPosition(target) {
+    const offset = this.getGroupOffset(target?.group);
+    return {
+      x: (Number(target?.x) || 0) + (Number(offset?.x) || 0),
+      y: (Number(target?.y) || 0) + (Number(offset?.y) || 0)
+    };
   }
 
   /** 批量刷出避障判定：点是否落在场景阻挡碰撞体内（未注入探测器时恒 false）。 */
@@ -893,12 +932,13 @@ export class ScenePlacementRuntime {
       }
       if (this._containsValue(spawnedEntity)
         && !restoredDynamicState
-        && !positionsMatch(getRuntimePosition(spawnedEntity), { x: placement.x, y: placement.y })) {
+        && !positionsMatch(getRuntimePosition(spawnedEntity), this._expectedSpawnPosition(placement))) {
         const actual = getRuntimePosition(spawnedEntity);
+        const expected = this._expectedSpawnPosition(placement);
         outcomeErrors.push({
           code: 'placementRebuildCoordinateMismatch',
           path: `placementStates.${placement.id}`,
-          message: `放置对象未使用最新投影坐标: ${placement.id} actual=(${actual?.x},${actual?.y}) expected=(${placement.x},${placement.y})`
+          message: `放置对象未使用最新投影坐标: ${placement.id} actual=(${actual?.x},${actual?.y}) expected=(${expected.x},${expected.y})`
         });
         continue;
       }

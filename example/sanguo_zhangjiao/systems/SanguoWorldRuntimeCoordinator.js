@@ -14,6 +14,7 @@ import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinat
 import { CanonicalSceneRepository } from '../../../src/core/scene/CanonicalSceneRepository.js';
 import { FetchDiskSceneAdapter } from '../../../src/core/scene/CanonicalSceneAdapters.js';
 import { WorldMapLoadSession } from '../../../src/core/scene/WorldMapLoadSession.js';
+import { SceneObjectProjector } from '../../../src/core/scene/SceneObjectProjector.js';
 import { SceneCampfireService } from '../../../src/core/scene/SceneCampfireService.js';
 import { getPlacementSignature } from '../../../src/core/scene/ScenePlacementRuntime.js';
 import { WeatherSystem } from '../../../src/systems/WeatherSystem.js';
@@ -58,6 +59,74 @@ export class SanguoWorldRuntimeCoordinator extends SceneFlowCoordinator {
       getDeathDropPresentation,
       forwardCommittedSceneEnter
     }, { name: 'SanguoWorldRuntimeCoordinator' });
+    /** 场景营地模板缓存（sceneId → 模板场景 JSON）与预取 promise。 */
+    this._campTemplates = new Map();
+    this._campTemplatePromises = new Map();
+  }
+
+  // ─── 场景营地模板（2026-12-11 M3：模板场景实例化，D5a-A/D5b-A） ──────────
+
+  /** 场景 → 营地模板文件：模板 placements 按宿主块偏移投影、随选址营心组级平移实例化。 */
+  static SCENE_CAMP_TEMPLATES = {
+    S02: 'assets/scenes/TPL-S02-camp.json'
+  };
+
+  /**
+   * 模板场景 JSON 预取（幂等 promise；失败回 null——模板缺失只表现为无营寨内容，
+   * 不阻断场景加载）。模板文件不注册 _scene_order（运行时不可进入），仅作为数据源。
+   */
+  loadCampTemplate(sceneId) {
+    const file = SanguoWorldRuntimeCoordinator.SCENE_CAMP_TEMPLATES[sceneId];
+    if (!file) return null;
+    if (!this._campTemplatePromises.has(sceneId)) {
+      const promise = fetch(file)
+        .then(response => (response.ok ? response.json() : null))
+        .then(data => {
+          if (data) this._campTemplates.set(sceneId, data);
+          return data;
+        })
+        .catch(error => {
+          console.warn('[WorldRuntime] 营地模板加载失败', sceneId, error?.message || error);
+          return null;
+        });
+      this._campTemplatePromises.set(sceneId, promise);
+    }
+    return this._campTemplatePromises.get(sceneId);
+  }
+
+  /**
+   * 投影合并（DataDrivenPrologueScene.onProjection 同步调用）：宿主场景的营地模板
+   * placements（宿主块偏移一次投影）拼接到 chunk 投影后——对象 type==='ref' 且
+   * sceneId 标宿主，spawnWhen 事实门/组级偏移（选址营心）/流式 rebuild 全部照常生效。
+   * 模板未就绪时返回原列表；promise resolve 后经 refreshCampTemplateProjection 重投影。
+   */
+  mergeSceneTemplatePlacements(chunks) {
+    const base = chunks.flatMap(chunk => chunk.placements || []);
+    const hostChunk = chunks.find(chunk => SanguoWorldRuntimeCoordinator.SCENE_CAMP_TEMPLATES[chunk?.sceneId]);
+    if (!hostChunk) return base;
+    const template = this._campTemplates.get(hostChunk.sceneId) || null;
+    if (!template) {
+      const promise = this.loadCampTemplate(hostChunk.sceneId);
+      if (promise) promise.then(data => { if (data) this.refreshCampTemplateProjection(); });
+      return base;
+    }
+    const projector = new SceneObjectProjector();
+    const merged = [];
+    for (const layer of template.layers || []) {
+      if (!layer || layer.visible === false) continue;
+      for (const object of layer.objects || []) {
+        if (!object || (object.type !== 'ref' && object.type !== 'spawn')) continue;
+        merged.push(projector.project({ ...object, sceneId: hostChunk.sceneId }, hostChunk.origin || { x: 0, y: 0 }));
+      }
+    }
+    return [...base, ...merged];
+  }
+
+  /** 模板就绪后的重投影兜底（复用最近一次投影 chunks；已 spawn 实体不受影响）。 */
+  refreshCampTemplateProjection() {
+    const chunks = this.scene?.lastProjectionChunks;
+    if (!Array.isArray(chunks) || chunks.length === 0) return;
+    this.context?.services?.placements?.setProjection?.(this.mergeSceneTemplatePlacements(chunks));
   }
 }
 

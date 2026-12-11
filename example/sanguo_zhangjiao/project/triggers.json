@@ -3451,7 +3451,7 @@
       {
         "action": "showTip",
         "params": {
-          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。张角下令：全军就地扎营——到营地中央的令旗处插旗立寨。"
+          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。张角下令：全军就地扎营——到营地中央的令旗处插旗立寨，营缘须靠近水源（村中水井或村南小溪）。"
         },
         "stepId": "revolt-win-tip"
       }
@@ -3506,11 +3506,11 @@
       }
     ],
     "id": "trg_s02_porridge_site_cleanup",
-    "name": "起事后进村：清理施粥段物件（幂等；兼容起事已发生、清理步骤未走过的旧档）",
-    "once": false,
     "if": {
       "flag": "s02RevoltConfirmed"
     },
+    "name": "起事后进村：清理施粥段物件（幂等；兼容起事已发生、清理步骤未走过的旧档）",
+    "once": false,
     "when": {
       "params": {
         "sceneId": "S02"
@@ -3904,17 +3904,16 @@
               {
                 "action": "scenario.command",
                 "params": {
-                  "operation": "army.camp",
-                  "scenarioId": "scenario.command.army.camp",
-                  "x": 624,
-                  "y": 404
+                  "operation": "s02.camp.select",
+                  "scenarioId": "scenario.command.s02.camp.select",
+                  "source": "banner"
                 },
-                "stepId": "camp-banner-issue"
+                "stepId": "camp-banner-select"
               },
               {
                 "action": "showTip",
                 "params": {
-                  "text": "全军依令旗扎营：立栅、布哨、埋锅。"
+                  "text": "选定营址：虚线营寨随鼠标移动，营缘要靠近水源——村中水井或村南小溪。左键钉住营心，选好外形与尺寸后面板确认，全军即开拔扎营。"
                 },
                 "stepId": "camp-banner-tip"
               }
@@ -3941,7 +3940,7 @@
       }
     ],
     "id": "trg_s02_camp_banner",
-    "name": "起事后：插下扎营令旗——全军就地扎营",
+    "name": "起事后：营旗下交互——进入营地选址（外形/尺寸+水源约束+确认扎营）",
     "once": false,
     "when": {
       "params": {

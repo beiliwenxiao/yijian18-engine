@@ -2,6 +2,7 @@
   "gameId": "sanguo_zhangjiao",
   "order": ["S01", "S02", "s_5_8", "s_5_9", "s_5_10", "s_5_11", "S09", "S03", "S04", "S05", "S06", "S07", "S08", "S10", "S11", "S12", "S13", "S14"],
   "scenes": {
+    "TPL-S02-camp": { "name": "S02 营地模板", "type": "terrain", "sceneType": "camp", "worldMap": "tpl-camp", "productionState": "template", "previewOnly": true },
     "S01": { "name": "S01 寒风荒野求生", "type": "terrain", "sceneType": "worldChunk", "worldMap": "mainland" },
     "S01-C01": { "name": "S01·小庇护所内", "type": "terrain", "sceneType": "worldChunk", "worldMap": "s01-shelter", "productionState": "playable", "previewOnly": false },
     "S02": { "name": "S02·废弃营地", "type": "terrain", "sceneType": "worldChunk", "worldMap": "mainland", "productionState": "playable" },

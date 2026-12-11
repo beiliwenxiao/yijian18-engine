@@ -66,6 +66,8 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 'army.rescue.awaken', () => scene.s02ArmyRescueCoordinator.awakenFromRescue()],
       ['scenario.command', 'army.march', p => scene.s02ArmyRescueCoordinator.marchArmy(p)],
       ['scenario.command', 'army.camp', p => scene.s02ArmyRescueCoordinator.campArmy(p)],
+      // 营地选址（2026-12-11）：令旗交互入口——外形/尺寸 + 虚线 ghost + 水源约束 + 面板确认
+      ['scenario.command', 's02.camp.select', p => scene.s02ArmyRescueCoordinator.enterCampSiteSelection(p || {})],
       // 军营粮草面板入口（M9 9B）：剧本/交互可打开「军团 ↔ 军营」存粮面板
       ['scenario.command', 'camp.openTransfer', p => scene.s02ArmyRescueCoordinator.openCampSupply(p)],
       // 烧掠（粮道二期 A2）：剧情触发器可烧毁军营/粮仓/城池仓；与 scene 命令 'army.raze' 同一领域入口。

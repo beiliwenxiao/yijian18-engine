@@ -346,7 +346,14 @@ export class DataDrivenPrologueScene extends BaseGameScene {
             this.minimap.prepareBackgroundCache();
           }
         }
-        this.context.services.placements?.setProjection(chunks.flatMap(chunk => chunk.placements || []));
+        // 营地选址偏移先于 spawn 注册（读档进场景时 spawnLoadedChunks 早于 update 首帧）
+        this.s02ArmyRescueCoordinator?.prepareCampSiteProjection?.();
+        // 营地模板合并（2026-12-11 M3）：TPL 场景 placements 按宿主块偏移拼接进投影
+        this.lastProjectionChunks = chunks;
+        this.context.services.placements?.setProjection(
+          this.sanguoWorldRuntimeCoordinator?.mergeSceneTemplatePlacements?.(chunks)
+          || chunks.flatMap(chunk => chunk.placements || [])
+        );
         // 锚点实体幂等同步：随投影提交 diff（新增/移位/消失），chunk 卸载时 clearScene
         this._sceneAnchors?.syncAnchors(chunks.flatMap(chunk => chunk.anchors || []));
         // terrains 就绪后 sceneData 才可查：补一次数据驱动 BGM 同步（覆盖初始加载早于

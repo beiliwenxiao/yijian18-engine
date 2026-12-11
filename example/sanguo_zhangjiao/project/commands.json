@@ -2920,13 +2920,18 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.raid.prepare",
-    "name": "围剿开战：单一兵力池 1000、同屏 100",
+    "name": "围剿开战：两阶段（夜袭 500 → 天亮决战 1000+傅燮）",
     "transaction": {
       "writes": [
         {
           "path": "s02RaidFight",
           "target": "story",
           "value": true
+        },
+        {
+          "path": "s02RaidPhase",
+          "target": "story",
+          "value": "night"
         },
         {
           "path": "s02RaidTotal",
@@ -2976,11 +2981,42 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.raid.boss.spawned",
-    "name": "围剿：击破 500，傅燮登场（一次性）",
+    "name": "围剿：傅燮登场（2026-12-11 两阶段：决战开场即登场，不再击破阈值）",
     "transaction": {
       "writes": [
         {
           "path": "s02RaidBossSpawned",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.raid.phase",
+    "name": "围剿：战斗阶段（night 夜袭 / day 决战，payload.phase 传值）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02RaidPhase",
+          "target": "story",
+          "value": {
+            "$get": "payload.phase",
+            "default": "night"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.raid.nightCleared",
+    "name": "围剿：夜袭全灭、天亮（阶段过渡钩子，策划编排用）",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02RaidNightCleared",
           "target": "story",
           "value": true
         }

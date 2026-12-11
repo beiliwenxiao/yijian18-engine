@@ -1,0 +1,466 @@
+{
+  "id": "TPL-S02-camp",
+  "name": "S02 营地模板",
+  "sceneType": "camp",
+  "width": 1280,
+  "height": 720,
+  "meta": {
+    "hostScene": "S02",
+    "campAnchor": {
+      "x": 624,
+      "y": 404
+    },
+    "visualDescription": "S02 扎营营地模板：原点=营地中心（旧固定营心锚 624,404）。营寨建筑/装饰/人员四组 placements 随选址营心整体平移实例化；栅栏由所选外形/半径程序化成圈（D4-A），固定营栅已废弃。"
+  },
+  "layers": [
+    {
+      "id": "layer_camp_buildings",
+      "name": "营寨建筑",
+      "visible": true,
+      "locked": false,
+      "objects": [
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-building-smithy",
+          "kind": "building",
+          "name": "铁匠铺",
+          "ref": "building.s02.smithy",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 67,
+          "y": -129
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-building-workshop",
+          "kind": "building",
+          "name": "军械工坊",
+          "ref": "building.s02.workshop",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": -153,
+          "y": -120
+        },
+        {
+          "editor": {
+            "taskRole": "ambient",
+            "visible": true
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-building-recruit-post",
+          "kind": "building",
+          "name": "征召处",
+          "ref": "building.s02.recruitPost",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 247,
+          "y": -129
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-building-granary",
+          "kind": "building",
+          "name": "粮仓",
+          "ref": "building.s02.granary",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 406,
+          "y": -129
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-building-barracks",
+          "kind": "building",
+          "name": "兵营",
+          "ref": "building.s02.barracks",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 267,
+          "y": 121
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-prop-storage-chest",
+          "kind": "item",
+          "name": "储物箱",
+          "ref": "prop.storage_chest",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": -84,
+          "y": -52
+        },
+        {
+          "collision": {
+            "jumpBlock": true,
+            "mode": "block",
+            "polygons": [
+              [
+                [
+                  -75,
+                  -16
+                ],
+                [
+                  -45,
+                  -16
+                ],
+                [
+                  -45,
+                  -2
+                ],
+                [
+                  -75,
+                  -2
+                ]
+              ],
+              [
+                [
+                  45,
+                  -16
+                ],
+                [
+                  75,
+                  -16
+                ],
+                [
+                  75,
+                  -2
+                ],
+                [
+                  45,
+                  -2
+                ]
+              ],
+              [
+                [
+                  -340,
+                  -292
+                ],
+                [
+                  -224,
+                  -292
+                ],
+                [
+                  -224,
+                  -16
+                ],
+                [
+                  -340,
+                  -16
+                ]
+              ],
+              [
+                [
+                  282,
+                  -292
+                ],
+                [
+                  398,
+                  -292
+                ],
+                [
+                  398,
+                  -16
+                ],
+                [
+                  282,
+                  -16
+                ]
+              ],
+              [
+                [
+                  -340,
+                  -16
+                ],
+                [
+                  -62,
+                  -16
+                ],
+                [
+                  -62,
+                  -2
+                ],
+                [
+                  -340,
+                  -2
+                ]
+              ],
+              [
+                [
+                  45,
+                  -16
+                ],
+                [
+                  398,
+                  -16
+                ],
+                [
+                  398,
+                  -2
+                ],
+                [
+                  45,
+                  -2
+                ]
+              ]
+            ],
+            "shapeType": "polygon"
+          },
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-camp-gate",
+          "kind": "building",
+          "name": "营门",
+          "ref": "building.s02.gate",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 54,
+          "y": 221
+        },
+        {
+          "group": "S02-camp-buildings",
+          "id": "S02-camp-mine-point",
+          "kind": "item",
+          "name": "采矿点",
+          "ref": "prop.s02.camp_mine",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 524,
+          "y": 242
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-npc-worker-1",
+          "kind": "npc",
+          "name": "民夫",
+          "ref": "npc.s02_worker",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": -79,
+          "y": 82
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-npc-worker-2",
+          "kind": "npc",
+          "name": "民夫",
+          "ref": "npc.s02_worker",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": -4,
+          "y": 26
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-buildings",
+          "id": "S02-npc-worker-3",
+          "kind": "npc",
+          "name": "民夫",
+          "ref": "npc.s02_worker",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 44,
+          "y": 104
+        }
+      ]
+    },
+    {
+      "id": "layer_camp_decor",
+      "name": "营地装饰",
+      "visible": true,
+      "locked": false,
+      "objects": [
+        {
+          "group": "S02-camp-decor",
+          "id": "S02-camp-fire",
+          "kind": "item",
+          "name": "营地火堆",
+          "ref": "story.s01.campfire",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": -53,
+          "y": 52
+        },
+        {
+          "group": "S02-camp-decor",
+          "id": "S02-camp-tanning-rack",
+          "kind": "item",
+          "name": "制皮木支架",
+          "ref": "story.s01.tanning_rack",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": 32,
+          "y": 60
+        },
+        {
+          "group": "S02-camp-decor",
+          "id": "S02-camp-shelter",
+          "kind": "item",
+          "name": "小庇护所",
+          "ref": "story.s01.small_shelter",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "type": "ref",
+          "x": -130,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "id": "layer_camp_staff",
+      "name": "营地人员",
+      "visible": true,
+      "locked": false,
+      "objects": [
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-staff",
+          "id": "S02-npc-recruit-officer",
+          "kind": "npc",
+          "name": "征召官",
+          "ref": "npc.bnp_recruit_officer",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "tags": [
+            "camp",
+            "npc",
+            "recruit"
+          ],
+          "type": "ref",
+          "x": 187,
+          "y": -51
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-staff",
+          "id": "S02-npc-muster-officer",
+          "kind": "npc",
+          "name": "收编官",
+          "ref": "npc.bnp_muster_officer",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "tags": [
+            "camp",
+            "npc",
+            "muster"
+          ],
+          "type": "ref",
+          "x": 267,
+          "y": 207
+        }
+      ]
+    },
+    {
+      "id": "layer_camp_tent",
+      "name": "军营营帐",
+      "visible": true,
+      "locked": false,
+      "objects": [
+        {
+          "group": "S02-camp-tent",
+          "id": "S02-camp-barracks-tent",
+          "kind": "item",
+          "name": "军营营帐",
+          "ref": "construction.camp.barracks_tent",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02BarracksTentBuilt"
+          },
+          "type": "ref",
+          "x": -130,
+          "y": 10
+        }
+      ]
+    }
+  ]
+}

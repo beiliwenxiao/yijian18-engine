@@ -902,7 +902,7 @@
         "id": "camp",
         "objectiveType": "commit.fact",
         "target": "story.s02.camp.laid",
-        "title": "指挥全军扎营（第一波战斗后先立营寨）",
+        "title": "到营旗处选定营址扎营（营缘须近水源；第一波战斗后先立营寨）",
         "type": "objective"
       },
       {
@@ -918,15 +918,6 @@
             "id": "camp-laid-fact",
             "params": {
               "definitionId": "story.s02.camp.laid"
-            },
-            "title": "提交事实",
-            "type": "action"
-          },
-          {
-            "action": "state.transaction",
-            "id": "overnight-fact",
-            "params": {
-              "definitionId": "story.s02.overnight.done"
             },
             "title": "提交事实",
             "type": "action"
@@ -952,7 +943,7 @@
             "type": "action"
           }
         ],
-        "title": "扎营完成：当夜与整备期（开战改由玩家对话号令，2026-12-04）",
+        "title": "扎营完成（当夜=县兵夜袭战，overnight 事实随天亮提交；开战改由玩家对话号令）",
         "type": "event"
       },
       {
@@ -1355,7 +1346,7 @@
         "id": "raidVictory",
         "objectiveType": "commit.fact",
         "target": "story.s02.raid.resolved",
-        "title": "围剿终局：斩将溃敌，或兵败转移（主线继续）",
+        "title": "围剿终局：夜袭撑过、斩傅燮县兵退却，或兵败转移（主线继续）",
         "type": "objective"
       },
       {

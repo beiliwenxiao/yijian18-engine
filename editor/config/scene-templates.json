@@ -90,6 +90,98 @@
           { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
         ]
       }
+    },
+    {
+      "id": "tpl_camp",
+      "name": "营地",
+      "description": "军营/营地模板场景骨架：原点=营地中心（meta.campAnchor 标注宿主锚点）。营寨建筑/装饰/人员分层放置，运行时按选定营心整体平移实例化；栅栏由外形/半径程序化成圈。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 624, "y": 404 }, "hostScene": "" },
+        "layers": [
+          { "id": "layer_camp_buildings", "name": "营寨建筑", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_decor", "name": "营地装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_tent", "name": "军营营帐", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "tpl_city",
+      "name": "城池",
+      "description": "城池模板场景骨架：城墙环 + 城门 + 街巷分区 + 市井建筑层，适合州郡/县城级聚居地。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#4a4438",
+        "type": "terrain",
+        "sceneType": "city",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "layers": [
+          { "id": "layer_bg", "name": "背景层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_fill", "name": "街巷地面", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_deco", "name": "市井装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_placement", "name": "建筑与人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "tpl_fortress",
+      "name": "要塞",
+      "description": "要塞模板场景骨架：高墙 + 箭塔 + 隘口 + 驻军区，适合军事据点/堡寨级关卡。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#3a3a30",
+        "type": "terrain",
+        "sceneType": "fortress",
+        "terrain": { "type": "battlefield", "tileSize": 64 },
+        "layers": [
+          { "id": "layer_bg", "name": "背景层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_fill", "name": "驻军地面", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_deco", "name": "工事装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_placement", "name": "工事与驻军", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "tpl_pass",
+      "name": "关隘",
+      "description": "关隘模板场景骨架：两山夹峙 + 关楼 + 关门 + 盘查区，适合隘口/渡口级通道节点。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#31402e",
+        "type": "terrain",
+        "sceneType": "pass",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "layers": [
+          { "id": "layer_bg", "name": "山体背景", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_fill", "name": "关道", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_deco", "name": "隘口装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_placement", "name": "关楼与守军", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
     }
   ]
 }

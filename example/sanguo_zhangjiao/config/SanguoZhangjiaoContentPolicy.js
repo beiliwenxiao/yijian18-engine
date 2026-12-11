@@ -15,6 +15,9 @@ import { getWorldMapCellSceneId } from '../../../src/core/WorldMapCell.js';
 const CAMPAIGN_ID = 'sanguo-zhangjiao-s01-s14';
 // canonical 场景 ID：S01-S14（大战场附属 chunk SXX-CNN）+ 大地图坐标走廊块 s_行_列（如 s_5_8）
 const CANONICAL_SCENE_ID = /^(?:S(?:0[1-9]|1[0-4])(?:-C\d{2})?|s_\d{1,2}_\d{1,2})$/;
+// 模板场景 ID（2026-12-11 营地模板）：TPL-* 数据场景——编辑器可编辑、运行时不可进入
+//（不进 _scene_order），仅作为营寨内容实例化数据源；worldMap 登记仅为其编辑器可见性。
+const TEMPLATE_SCENE_ID = /^TPL-/;
 const LEGACY_SCENE_ID = /^(?:s\d+-\d+|scene_Prologue)$/i;
 const LEGACY_ACT_VALUE = /(?:^|[_-])act\d/i;
 
@@ -54,8 +57,10 @@ function collectWorldScenes(project, errors) {
       if (chunk?.sceneId) entries.push({ sceneId: chunk.sceneId, path: `worldMap.regions[${regionIndex}].chunks[${chunkIndex}].sceneId` });
     }
     for (const entry of entries) {
-      if (!CANONICAL_SCENE_ID.test(entry.sceneId)) errors.push(issue('invalidSceneId', entry.path, '场景 ID 必须为 S01-S14 或 SXX-CNN', entry.sceneId));
-      if (region.previewOnly === true) previewScenes.add(entry.sceneId);
+      if (!CANONICAL_SCENE_ID.test(entry.sceneId) && !TEMPLATE_SCENE_ID.test(entry.sceneId)) {
+        errors.push(issue('invalidSceneId', entry.path, '场景 ID 必须为 S01-S14、SXX-CNN 或 TPL-* 模板场景', entry.sceneId));
+      }
+      if (region.previewOnly === true && !TEMPLATE_SCENE_ID.test(entry.sceneId)) previewScenes.add(entry.sceneId);
     }
   }
   return previewScenes;
@@ -86,8 +91,8 @@ export function validateSanguoZhangjiaoProject(project) {
 
   for (const [index, scene] of (project.scenes || []).entries()) {
     const sceneId = scene?.sceneId || scene?.id;
-    if (sceneId && !CANONICAL_SCENE_ID.test(sceneId)) {
-      errors.push(issue('invalidSceneId', `scenes[${index}]`, '项目场景必须使用 canonical ID', sceneId));
+    if (sceneId && !CANONICAL_SCENE_ID.test(sceneId) && !TEMPLATE_SCENE_ID.test(sceneId)) {
+      errors.push(issue('invalidSceneId', `scenes[${index}]`, '项目场景必须使用 canonical ID 或 TPL-* 模板场景', sceneId));
     }
   }
   return { ok: errors.length === 0, errors };

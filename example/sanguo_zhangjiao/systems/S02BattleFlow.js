@@ -16,8 +16,9 @@
  * 两场机制刻意不复用：
  * - ⑨ 起事：县尉 100 兵由 placement（count:100）整组一次性入场，无补员池、无 BOSS；
  *   全灭由触发器 waveCleared 结算，本类只负责激活/收尾。
- * - 围剿：总兵力池 1000、同屏上限 100、占位补员（死 1 补 1）；累计击破 500 时
- *   傅燮登场（自带 8 护兵、不计入池）；斩将即停补员、余部溃散。
+ * - 围剿（2026-12-11 两阶段重构）：守城号令后天黑，500 县兵夜袭（pool 500/同屏 100/
+ *   死 1 补 1，无 BOSS）；夜袭全灭后天亮，傅燮携 1000 县兵压境（pool 1000/同屏 100，
+ *   傅燮+8 护兵开场登场）；**斩傅燮=胜**（池尽不判胜——傅燮死战不退），余部退却。
  *
  * 补员使用 EntityFactory 直接重建（与 SceneGameplaySystemAssembler 友军补位同源），
  * 不写入 canonical placement 账本——补员单位是战斗运行态，不入档。
@@ -26,21 +27,27 @@
 import { normalizeBattleScale } from '../../../src/systems/BattleScale.js';
 import { isPoolExhausted, planRefill, recordPoolDeaths } from '../../../src/systems/BattlePoolReserve.js';
 
-/**
- * 围剿规模：走全局 scale 语义（pool/screen），S02 自实现仍按 1000 池 / 同屏 100。
- * 与 S13 `battle.scale` 共用同一套归一规则，只是 S02 不走 battle 定义。
- */
+/** 围剿规模：走全局 scale 语义（pool/screen），S02 自实现按 1000 池 / 同屏 100（决战段）。 */
 const RAID_SCALE = normalizeBattleScale({ pool: 1000, screen: 100 });
 
-const RAID = {
-  total: RAID_SCALE.pool,
-  screenCap: RAID_SCALE.screen,
-  bossThreshold: 500,
-  bossId: 'S02-raid-boss',
-  guardPrefix: 'S02-raid-boss-guard',
+/** 夜袭段（第一阶段）：县尉残部引官军夜袭，500 兵无 BOSS。 */
+const RAID_NIGHT = {
+  total: 500,
+  screenCap: Math.min(RAID_SCALE.screen, 100),
   soldierId: 'enemy.s02_lu_mainforce',
   faction: 'han_government',
   entries: [{ x: 60, y: 300 }, { x: 60, y: 480 }]
+};
+
+/** 决战段（第二阶段）：傅燮 1000 县兵压境，BOSS 开场登场。 */
+const RAID_DAY = {
+  total: RAID_SCALE.pool,
+  screenCap: RAID_SCALE.screen,
+  bossId: 'S02-raid-boss',
+  guardPrefix: 'S02-raid-boss-guard',
+  soldierId: RAID_NIGHT.soldierId,
+  faction: RAID_NIGHT.faction,
+  entries: RAID_NIGHT.entries
 };
 
 export class S02BattleFlow {
@@ -145,7 +152,7 @@ export class S02BattleFlow {
   }
 
   /**
-   * 围剿开战：初始化兵力池，激活场上先头 100，按分支增援我方。
+   * 围剿开战（第一阶段=夜袭）：初始化兵力池，天黑，激活场上先头 100，按分支增援我方。
    * @param {{branch?: 'joined'|'independent', assist?: boolean}} params
    */
   startRaid({ branch = 'joined', assist = true } = {}) {
@@ -153,15 +160,17 @@ export class S02BattleFlow {
     this._registerYellowArmy();
     this.raid = {
       active: true,
+      phase: 'night',
       branch,
       assist: branch === 'joined' ? true : assist !== false,
-      total: RAID.total,
-      screen: RAID.screenCap,
-      reserve: RAID.total - RAID.screenCap,
+      total: RAID_NIGHT.total,
+      screen: RAID_NIGHT.screenCap,
+      reserve: RAID_NIGHT.total - RAID_NIGHT.screenCap,
       defeated: 0,
       bossSpawned: false,
       bossDead: false
     };
+    this._enterNight();
     // 先头 100 由 placement（spawnWhen=s02RaidFight）生成，可能晚于本调用一帧落地；
     // 以实际存活数为基线，避免把「尚未出现」误判成 100 人阵亡。
     this._lastAlive = this._countAlive('S02-raid-legion');
@@ -173,34 +182,95 @@ export class S02BattleFlow {
     if (branch === 'joined') {
       runtime?.spawn?.({ group: 'S02-army-yellow80', authoritative: true });
       runtime?.spawn?.({ group: 'S02-army-guard', authoritative: true });
-      this._tip('傅燮亲率一千人压境：开场征召的黄巾大军与亲卫与你并肩迎战。场上最多一百，死一个补一个——击破五百，主将才会现身。', '围剿');
+      this._tip('天黑了。县尉残部引着官军趁夜摸进荒村——五百县兵夜袭，场上最多一百，死一个补一个。撑过这一夜，天亮再战。', '夜袭');
     } else if (this.raid.assist) {
       runtime?.spawn?.({ group: 'S02-army-guard', authoritative: true });
-      this._tip('傅燮的大军压境。没有开场征召的黄巾大军助战——你以自己之身率守村部队从侧翼入场，张角率黄巾正面迎敌。', '围剿');
+      this._tip('入夜。官军趁夜摸进荒村——五百县兵夜袭。张角率黄巾正面迎敌，你的部队从侧翼入场。', '夜袭');
     } else {
-      this._tip('傅燮的大军压境。没有开场征召的黄巾大军与亲卫——你独自守村，张角率黄巾迎战。', '围剿');
+      this._tip('入夜。官军趁夜摸进荒村——五百县兵夜袭。张角率黄巾迎战，你独自守营。', '夜袭');
     }
     return { ok: true, raid: { ...this.raid } };
   }
 
-  /** 读档恢复：不重置兵力池，只重新激活场上单位。 */
+  /** 天黑（夜袭段）：时间脚本化跳转——S02 时间本就暂停推进，显式设段安全。 */
+  _enterNight() {
+    this.scene.timeSystem?.setTimePeriod?.('night');
+    Promise.resolve(this._submit('story.s02.raid.phase', { phase: 'night' })).catch(() => {});
+  }
+
+  /**
+   * 战斗进度直写 storyState（读档恢复用；1s 节流——运行态随检查点入档，不走事实账本）。
+   * 补齐 2026-12-11 前的缺口：s02RaidDefeated 战斗中从不回写，读档进度恒 0。
+   */
+  _syncRaidProgress(force = false) {
+    const raid = this.raid;
+    if (!raid?.active) return;
+    this._progressSyncAccumulator = (this._progressSyncAccumulator || 0) + 0.2;
+    if (!force && this._progressSyncAccumulator < 1) return;
+    this._progressSyncAccumulator = 0;
+    const blackboard = this.scene.gameLoader?.blackboard;
+    if (!blackboard?.set) return;
+    const story = blackboard.get('storyState') || {};
+    blackboard.set('storyState', {
+      ...story,
+      s02RaidPhase: raid.phase,
+      s02RaidDefeated: raid.defeated,
+      s02RaidBossSpawned: raid.bossSpawned === true
+    });
+  }
+
+  /**
+   * 夜袭全灭 → 天亮进入决战段（第二阶段）：天亮过渡、落阶段事实、傅燮开场登场、
+   * 决战池（1000）初始化——先头无 placement（placement 是夜袭段一次性入场），
+   * 决战先头由补员从入口直接刷满同屏。
+   */
+  _beginDayAssault() {
+    const raid = this.raid;
+    raid.phase = 'day';
+    raid.total = RAID_DAY.total;
+    raid.screen = RAID_DAY.screenCap;
+    raid.reserve = RAID_DAY.total - RAID_DAY.screenCap;
+    raid.defeated = 0;
+    raid.bossSpawned = true;
+    this._lastAlive = 0;
+    this.scene.timeSystem?.setTimePeriod?.('morning');
+    // overnight.done 语义（2026-12-11 M5）：「当夜已过」=夜袭战全灭——随天亮提交
+    //（原扎营完成同帧提交，M5 起当夜按 500 县兵夜袭来设计）
+    Promise.resolve(this._submit('story.s02.overnight.done'))
+      .catch(() => {})
+      .then(() => this._submit('story.s02.raid.nightCleared'))
+      .then(() => this._submit('story.s02.raid.phase', { phase: 'day' }));
+    this._syncRaidProgress(true);
+    this._spawnBoss();
+    this._submit('story.s02.raid.boss.spawned');
+    this._tip('天亮了。傅燮亲率一千县兵压境，大纛立在中军——他就在阵前！斩将，县兵自退！', '傅燮压境');
+    return { ok: true, raid: { ...this.raid } };
+  }
+
+  /** 读档恢复：不重置兵力池，按存档阶段重建会话并重新激活场上单位。 */
   resumeRaid() {
     this._registerYellowArmy();
     this._absorbZhangjiaoArmy();
     if (!this.raid) {
       const story = this._story();
       if (story.s02RaidFight !== true) return { ok: true, notApplicable: true };
+      // 旧档无 phase → 按 day 决战段迁移（D9-A：旧 bossThreshold 语义最接近决战段）
+      const phase = story.s02RaidPhase === 'night' ? 'night' : 'day';
+      const scale = phase === 'night' ? RAID_NIGHT : RAID_DAY;
+      const defeated = Number(story.s02RaidDefeated) || 0;
       this.raid = {
         active: true,
+        phase,
         branch: story.s02AllegianceJoined === true ? 'joined' : 'independent',
         assist: story.s02RaidAssist !== false,
-        total: RAID.total,
-        screen: RAID.screenCap,
-        reserve: 0,
-        defeated: Number(story.s02RaidDefeated) || 0,
-        bossSpawned: story.s02RaidBossSpawned === true,
+        total: scale.total,
+        screen: scale.screenCap,
+        reserve: Math.max(0, scale.total - defeated),
+        defeated,
+        bossSpawned: phase === 'day' ? true : story.s02RaidBossSpawned === true,
         bossDead: false
       };
+      if (this.raid.bossSpawned && phase === 'day') this._spawnBoss();
     }
     this._activateGroup('S02-raid-legion');
     return { ok: true };
@@ -230,7 +300,7 @@ export class S02BattleFlow {
     if (this._victoryFired) return;
     this._checkZhangjiaoFallen();
     if (this._victoryFired) return;
-    const boss = this.scene.entityStore?.getById?.(RAID.bossId) || null;
+    const boss = this.scene.entityStore?.getById?.(RAID_DAY.bossId) || null;
     // 傅燮死亡后实体可能已从敌人表移除（getById 返回 null），因此「已登场且取不到/已死」即斩将
     if (raid.bossSpawned && (!boss || !this._isAlive(boss))) {
       this._victory('傅燮阵亡');
@@ -238,8 +308,10 @@ export class S02BattleFlow {
     }
 
     const alive = this._countAlive('S02-raid-legion');
-    if (alive === 0 && raid.defeated === 0 && raid.reserve === RAID.total - RAID.screenCap) {
-      // 场上先头尚未落地：等 placement 生成，不补员也不计阵亡
+    if (raid.phase === 'night' && alive === 0 && raid.defeated === 0
+      && raid.reserve === raid.total - raid.screen) {
+      // 夜袭先头（placement 一次性入场）尚未落地：等生成，不补员也不计阵亡。
+      // 决战段不走此守卫——决战无 placement 先头，全靠补员直刷（否则 alive=0 永久拦截）。
       return;
     }
     if (alive > this._lastAlive) this._lastAlive = alive;
@@ -247,18 +319,25 @@ export class S02BattleFlow {
       const deaths = this._lastAlive - alive;
       recordPoolDeaths(raid, deaths);
       this._lastAlive = alive;
-      this._maybeSpawnBoss(raid);
     }
+    this._syncRaidProgress();
 
-    if (raid.reserve > 0 && alive < RAID.screenCap) {
+    if (raid.reserve > 0 && alive < raid.screen) {
       // B6：补员算术与 S13 精山共用 BattlePoolReserve，避免两套上限/余量算法。
       const spawnCount = planRefill(raid, alive);
       for (let index = 0; index < spawnCount; index += 1) this._spawnSoldier(raid.defeated + index);
       this._lastAlive = alive + spawnCount;
     }
 
+    // 夜袭段池尽 → 天亮进入决战段；决战段池尽不判胜（D3-A：傅燮死战不退，必须斩将）
     if (isPoolExhausted(raid)) {
-      this._victory('一千官军尽没');
+      if (raid.phase === 'night') {
+        this._beginDayAssault();
+      } else if (raid.bossSpawned) {
+        // 决战段理论死角：千县兵尽没而傅燮未死（实体仍在）——傅燮与护兵继续应战，
+        // 不判胜不判负；斩将判定（上方）唯一胜利出口。
+        this.raid.reserve = 0;
+      }
     }
   }
 
@@ -277,14 +356,6 @@ export class S02BattleFlow {
     return alive;
   }
 
-  _maybeSpawnBoss(raid) {
-    if (raid.bossSpawned || raid.defeated < RAID.bossThreshold) return;
-    raid.bossSpawned = true;
-    this._spawnBoss();
-    this._submit('story.s02.raid.boss.spawned');
-    this._tip('官军阵中竖起了大纛——傅燮亲率八名护兵压阵而来。斩将，则余部自溃！', '傅燮登场');
-  }
-
   _spawnDefinition(ref) {
     const definition = this.scene.gameLoader?.getRegistry?.('enemies')?.get?.(ref);
     if (!definition || typeof this.scene.entityFactory?.createEnemy !== 'function') return null;
@@ -292,10 +363,10 @@ export class S02BattleFlow {
   }
 
   _spawnSoldier(index) {
-    const definition = this._spawnDefinition(RAID.soldierId);
+    const definition = this._spawnDefinition(RAID_DAY.soldierId);
     if (!definition) return null;
     const offset = this._offset();
-    const entry = RAID.entries[index % RAID.entries.length];
+    const entry = RAID_DAY.entries[index % RAID_DAY.entries.length];
     const jitter = (index % 7) * 14;
     const entity = this.scene.entityFactory.createEnemy({
       ...JSON.parse(JSON.stringify(definition)),
@@ -303,11 +374,11 @@ export class S02BattleFlow {
       contentId: definition.id,
       templateId: definition.templateId || definition.id,
       position: { x: entry.x + (offset.x || 0) + jitter, y: entry.y + (offset.y || 0) + jitter },
-      faction: RAID.faction
+      faction: RAID_DAY.faction
     });
     if (!entity) return null;
     entity.placementId = 'S02-raid-legion';
-    entity.faction = RAID.faction;
+    entity.faction = RAID_DAY.faction;
     if (typeof this.scene.entityStore?.addEnemy === 'function') this.scene.entityStore.addEnemy(entity);
     else this.scene.entityStore?.add?.(entity);
     this.scene.aiSystem?.activateAI?.(entity, entity.aiType || 'aggressive');
@@ -321,37 +392,37 @@ export class S02BattleFlow {
     const position = { x: 110 + (offset.x || 0), y: 280 + (offset.y || 0) };
     const boss = this.scene.entityFactory.createEnemy({
       ...JSON.parse(JSON.stringify(definition)),
-      id: RAID.bossId,
+      id: RAID_DAY.bossId,
       contentId: definition.id,
       templateId: definition.templateId || definition.id,
       position,
-      faction: RAID.faction
+      faction: RAID_DAY.faction
     });
     if (boss) {
-      boss.placementId = RAID.bossId;
-      boss.faction = RAID.faction;
+      boss.placementId = RAID_DAY.bossId;
+      boss.faction = RAID_DAY.faction;
       if (typeof this.scene.entityStore?.addEnemy === 'function') this.scene.entityStore.addEnemy(boss);
       else this.scene.entityStore?.add?.(boss);
       this.scene.aiSystem?.activateAI?.(boss, boss.aiType || 'aggressive');
     }
     for (let index = 0; index < 8; index += 1) {
-      const guardDefinition = this._spawnDefinition(RAID.soldierId);
+      const guardDefinition = this._spawnDefinition(RAID_DAY.soldierId);
       if (!guardDefinition) break;
       const angle = (Math.PI * 2 * index) / 8;
       const guard = this.scene.entityFactory.createEnemy({
         ...JSON.parse(JSON.stringify(guardDefinition)),
-        id: `${RAID.guardPrefix}-${index + 1}`,
+        id: `${RAID_DAY.guardPrefix}-${index + 1}`,
         contentId: guardDefinition.id,
         templateId: guardDefinition.templateId || guardDefinition.id,
         position: {
           x: position.x + Math.cos(angle) * 46,
           y: position.y + Math.sin(angle) * 46
         },
-        faction: RAID.faction
+        faction: RAID_DAY.faction
       });
       if (!guard) continue;
-      guard.placementId = `${RAID.guardPrefix}-${index + 1}`;
-      guard.faction = RAID.faction;
+      guard.placementId = `${RAID_DAY.guardPrefix}-${index + 1}`;
+      guard.faction = RAID_DAY.faction;
       if (typeof this.scene.entityStore?.addEnemy === 'function') this.scene.entityStore.addEnemy(guard);
       else this.scene.entityStore?.add?.(guard);
       this.scene.aiSystem?.activateAI?.(guard, guard.aiType || 'aggressive');
@@ -414,7 +485,7 @@ export class S02BattleFlow {
     const store = this.scene.entityStore;
     const stragglers = (store?.enemies || []).filter(entity => {
       const id = String(entity?.placementId || '');
-      return id.startsWith('S02-raid-legion') || id === RAID.bossId || id.startsWith(RAID.guardPrefix);
+      return id.startsWith('S02-raid-legion') || id === RAID_DAY.bossId || id.startsWith(RAID_DAY.guardPrefix);
     });
     if (typeof store?.removeMany === 'function') store.removeMany(stragglers);
     else for (const entity of stragglers) store?.remove?.(entity);
@@ -438,7 +509,8 @@ export class S02BattleFlow {
     this._victoryFired = true;
     if (this.raid) this.raid.active = false;
     this._clearRaidField();
-    this._tip(`${reason}——官军大纛倒下，余部丢盔弃甲，四散溃逃。`, '围剿结束');
+    // 退却口径（2026-12-11 两阶段）：斩傅燮 → 县兵失去主将，丢盔弃甲退出荒村
+    this._tip(`${reason}——县兵失去主将，丢盔弃甲，退出了荒村。`, '县兵退却');
     // 统一「围剿结束」事实：胜/败都会提交，任务链 raidVictory 目标与 raidCleanup 环节据此收敛。
     // 必须先落本侧事实（repeled/defeat）再放行 resolved——raidCleanup 依据 s02RaidFailed
     // 分流胜/败版战后交代，两笔事务并发提交会让分支读到未落账的旧值。

@@ -54,10 +54,12 @@
   "world": {
     "rows": [
       20,
+      1,
       1
     ],
     "cols": [
       20,
+      1,
       1
     ],
     "positions": {
@@ -197,6 +199,7 @@
       "trg_s02_ritual_serve",
       "trg_s02_recruit_yellow",
       "trg_s02_recruit_guard",
+      "trg_s02_open_stash",
       "trg_s02_camp_forge",
       "trg_s02_camp_workshop",
       "trg_s02_camp_recruit_post",

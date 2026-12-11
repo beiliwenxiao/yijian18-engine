@@ -840,7 +840,9 @@
     "capacityMax": 100,
     "chargeDurationMs": 4000,
     "heroId": "hero.zhangjiao",
-    "heroIdWhen": { "zhangJiaoDied": "hero.player" },
+    "heroIdWhen": {
+      "zhangJiaoDied": "hero.player"
+    },
     "initialRankId": "rank.wusheng",
     "morale": {
       "campBonus": 2,
@@ -2907,10 +2909,34 @@
             "S01-C01"
           ]
         ]
+      },
+      {
+        "id": "tpl-camp",
+        "name": "营地模板（数据场景，不可进入）",
+        "mapType": "sceneGrid",
+        "rows": 1,
+        "cols": 1,
+        "chunkWidth": 1280,
+        "chunkHeight": 720,
+        "backgroundImage": "",
+        "grid": [
+          [
+            "TPL-S02-camp"
+          ]
+        ]
       }
     ]
   },
   "scenes": [
+    {
+      "height": 720,
+      "id": "TPL-S02-camp",
+      "name": "S02 营地模板",
+      "previewOnly": true,
+      "productionState": "template",
+      "width": 1280,
+      "worldMap": "tpl-camp"
+    },
     {
       "height": 720,
       "id": "S01",

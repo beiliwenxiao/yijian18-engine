@@ -32,7 +32,7 @@ const distance = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
 
 /**
  * 形状 → 顶点序列（闭合折线，世界坐标）。
- * @param {{shape:'circle'|'square', center:{x,y}, radius:number}} spec
+ * @param {{shape:'circle'|'square'|'hexagon'|'octagon', center:{x,y}, radius:number}} spec
  * @returns {Array<[number, number]>} 顶点数组（最后一个顶点不重复首顶点，环由遍历闭合）
  */
 export function buildRingVertices({ shape = 'circle', center = { x: 0, y: 0 }, radius = 200 } = {}) {
@@ -44,6 +44,18 @@ export function buildRingVertices({ shape = 'circle', center = { x: 0, y: 0 }, r
     // 方形营寨：宽 2r，高 2r×0.6（2.5D 纵向压缩），四角顶点
     vertices.push([cx - r, cy - r * Y_SCALE], [cx + r, cy - r * Y_SCALE],
       [cx + r, cy + r * Y_SCALE], [cx - r, cy + r * Y_SCALE]);
+    return vertices;
+  }
+  if (shape === 'hexagon' || shape === 'octagon') {
+    // 正多边形营寨（2026-12-11 营地选址）：从正北起顺时针采样，2.5D 纵向压缩与圆/方同源
+    const sides = shape === 'hexagon' ? 6 : 8;
+    for (let index = 0; index < sides; index += 1) {
+      const angle = -Math.PI / 2 + (Math.PI * 2 * index) / sides;
+      vertices.push([
+        Math.round((cx + Math.cos(angle) * r) * 100) / 100,
+        Math.round((cy + Math.sin(angle) * r * Y_SCALE) * 100) / 100
+      ]);
+    }
     return vertices;
   }
   // 圆形（椭圆近似）：从正北起顺时针采样

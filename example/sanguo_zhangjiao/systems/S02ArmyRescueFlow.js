@@ -37,6 +37,7 @@ import {
 import { S02BattleFlow } from './S02BattleFlow.js';
 import { CampFoundationFlow } from './CampFoundationFlow.js';
 import { CampBuildPanel } from '../../../src/ui/CampBuildPanel.js';
+import { CampSitePanel } from '../../../src/ui/CampSitePanel.js';
 import { LegionPanel } from '../../../src/ui/LegionPanel.js';
 import {
   ARMY_STRATEGIC_COMMANDS,
@@ -112,6 +113,8 @@ export class S02ArmyRescueCoordinator {
     this._protagonistHalfSat = false;
     /** 营栅事实对账一次性标记（update 首帧按存档状态补交，见 _reconcileCampWalls） */
     this._campWallsReconciled = false;
+    /** 营地选址偏移重放标记（读档后按 s02Camp.site 重注册组级偏移，见 _reconcileCampSiteOffset） */
+    this._campSiteOffsetReconciled = false;
     /** 营地落地/升级通用编排（camp-building-plan.md M1：三件套立起/粮账登记/营帐升级） */
     this.campFoundation = new CampFoundationFlow({
       scene,
@@ -125,17 +128,17 @@ export class S02ArmyRescueCoordinator {
       campLaidEvent: 'armyCampLaid',
       campLaidTip: { text: '营地扎立完成：篝火燃起，全军就地驻守。', title: '扎营' },
       batches: [
-        // 功能建筑/营门/营地三件套（火堆/制皮木支架/小庇护所）随 s02CampLaid 立即立起，
-        // 20 段营栅 8 秒后随 s02CampWalls 成圈（2026-12-01 用户裁定的扎营分批演出）。
+        // 功能建筑/营门/营地三件套（火堆/制皮木支架/小庇护所）随 s02CampLaid 立即立起。
         // S02 任务期物品（粥棚桌/施粥大锅/粥棚/稻草铺）随扎营退场（2026-12-10 用户裁定）。
+        // 营寨内容本体已迁 TPL-S02-camp.json 模板场景（M3），group 名/事实门不变；
+        // 栅栏不再走「8 秒后固定 20 段营栅」批次——程序化成圈见 _buildCampSiteFence（D4-A）。
         { fact: 'story.s02.camp.laid', groups: ['S02-camp-buildings'], delayMs: 0,
           tombstones: [
             { id: 'S02-porridge-table', reason: 's02CampLaid' },
             { id: 'S02-porridge-cauldron', reason: 's02CampLaid' },
             { id: 'S02-building-porridge-shed', reason: 's02CampLaid' },
             { id: 'S02-straw-bed', reason: 's02CampLaid' }
-          ] },
-        { fact: 'story.s02.camp.walls', groups: ['S02-camp-buildings'], delayMs: 8000 }
+          ] }
       ],
       tentUpgrade: {
         siteId: 'site.s02.barracks_tent',
@@ -209,6 +212,15 @@ export class S02ArmyRescueCoordinator {
           damaged: [{ itemId: 'resource.wood', quantity: 2 }],
           destroyed: [{ itemId: 'resource.wood', quantity: 6 }]
         }
+      },
+      // 营心回退（M3 程序化栅栏/读档对账）：campFoundation.position 运行态丢失时
+      // 用 authored 锚+块偏移兜底（旧档无 site 的读档补圈落回原固定营心）。
+      resolveCampCenterFallback: () => {
+        const offset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
+        return {
+          x: S02ArmyRescueFlow.CAMP_CONTENT_ANCHOR.x + (offset.x || 0),
+          y: S02ArmyRescueFlow.CAMP_CONTENT_ANCHOR.y + (offset.y || 0)
+        };
       }
     });
     // 营建面板（军营营帐交互入口）：模态，与军团面板同级；快照/操作直连 CampFoundationFlow。
@@ -230,6 +242,17 @@ export class S02ArmyRescueCoordinator {
     });
     scene.uiClickHandler?.registerElement?.(campBuildPanel);
     if (scene.context?.ui) scene.context.ui.campBuild = campBuildPanel;
+    // 扎营选址面板（2026-12-11 营地选址）：令旗交互/军团指令 camp 双入口统一参数端
+    const campSitePanel = new CampSitePanel({
+      x: 320,
+      y: 430,
+      getSnapshot: () => this.campFoundation.getCampSiteSnapshot(),
+      onSetDraft: patch => this.campFoundation.setCampSiteDraft(patch),
+      onConfirm: () => this._confirmCampSite(),
+      onCancel: () => this._cancelCampSite()
+    });
+    scene.uiClickHandler?.registerElement?.(campSitePanel);
+    if (scene.context?.ui) scene.context.ui.campSite = campSitePanel;
     // 小地图侧 HUD：资源读数（粮草/饷钱）+ 军团徽章（张角信众队 ×N）
     this._installStatusBadges();
   }
@@ -423,6 +446,7 @@ export class S02ArmyRescueCoordinator {
     // M2 营建：建造模式世界输入（选址确认/栅栏调整）+ 首帧实体对账
     this.campFoundation.update(deltaTime);
     this._reconcileCampWalls();
+    this._reconcileCampSiteOffset();
     this._recoverFallenGenerals();
   }
 
@@ -555,6 +579,64 @@ export class S02ArmyRescueCoordinator {
         this.scene.context?.services?.placements?.spawn?.({ group: 'S02-camp-buildings' })
       ))
       .catch(() => {});
+  }
+
+  // ─── 营地选址：组级偏移（2026-12-11） ─────────────────────────────────────
+
+  /** 营寨内容组：随选定营心整组平移（组级偏移覆盖显式/触发器/流式三条生成路径）。 */
+  static CAMP_OFFSET_GROUPS = ['S02-camp-buildings', 'S02-camp-decor', 'S02-camp-staff', 'S02-camp-tent'];
+
+  /** 营寨 authored 锚（场景局部坐标）＝旧版 army.camp 固定扎营点——delta 以此为基准保持相对布局。 */
+  static CAMP_CONTENT_ANCHOR = { x: 624, y: 404 };
+
+  /**
+   * 注册/重放营地选址偏移：delta = 选定营心(世界) − (authored 锚 + 块偏移)。
+   * 幂等覆盖式注册；无 site 时清除偏移（同实例换档读档的回退语义）。
+   * 营寨内容本体在 TPL-S02-camp.json 模板场景（M3），投影/生成落点由组级偏移统一平移。
+   */
+  _applyCampSiteOffset() {
+    const runtime = this.scene.context?.services?.placements;
+    if (!runtime?.setGroupOffset) return;
+    const site = this._story()?.s02Camp?.site;
+    const hasSite = site && Number.isFinite(Number(site.world?.x)) && Number.isFinite(Number(site.world?.y));
+    if (!hasSite) {
+      for (const group of S02ArmyRescueFlow.CAMP_OFFSET_GROUPS) {
+        runtime.setGroupOffset(group, null);
+      }
+      return;
+    }
+    const offset = this.scene._worldLoadResult?.worldIndex?.getOffset?.(this.scene.currentSceneId) || { x: 0, y: 0 };
+    const anchorWorld = {
+      x: S02ArmyRescueFlow.CAMP_CONTENT_ANCHOR.x + (offset.x || 0),
+      y: S02ArmyRescueFlow.CAMP_CONTENT_ANCHOR.y + (offset.y || 0)
+    };
+    const delta = {
+      x: Number(site.world.x) - anchorWorld.x,
+      y: Number(site.world.y) - anchorWorld.y
+    };
+    for (const group of S02ArmyRescueFlow.CAMP_OFFSET_GROUPS) {
+      runtime.setGroupOffset(group, delta);
+    }
+  }
+
+  /**
+   * 投影期钩子（DataDrivenPrologueScene.onProjection，能力探测调用）：读档进场景时
+   * spawnLoadedChunks 早于 update 首帧——组级偏移必须在投影时就位，营寨生成才落选址点。
+   */
+  prepareCampSiteProjection() {
+    if (this.scene.currentSceneId !== 'S02') return;
+    this._applyCampSiteOffset();
+    this._campSiteOffsetReconciled = true;
+  }
+
+  /** 读档重放兜底（prepareCampSiteProjection 未覆盖时 update 首帧补注册；旧档无 site=原位零回归）。 */
+  _reconcileCampSiteOffset() {
+    if (this._campSiteOffsetReconciled === true) return;
+    if (this.scene.currentSceneId !== 'S02') return;
+    const site = this._story()?.s02Camp?.site;
+    if (!site?.world) return;
+    this._campSiteOffsetReconciled = true;
+    this._applyCampSiteOffset();
   }
 
   /**
@@ -705,25 +787,69 @@ export class S02ArmyRescueCoordinator {
         scene._showScreenTip?.('尚未起事，还无处安营扎寨。', { title: '军团' });
         return { ok: false, code: 'campLocked' };
       }
-      // 统一走 campArmy（幂等防重入 + 施工完成回调 armyCampLaid → 营寨事实链）：
-      // 营寨建筑由扎营完成事实（s02CampLaid/s02CampWalls）经 spawnWhen 投影逐批立起。
-      // 质心取自 transform.position，是世界坐标；campArmy 与触发器 army.camp {x:624,y:404}
-      // 同契约吃「场景局部坐标」（内部再加块偏移）——此处必须先减偏移归一，否则偏移
-      // 叠加两次，营地落到世界格外、全军跑出地图（2026-12-02 修复）。
-      const point = this._armyCentroid(armyId) || null;
-      const local = point ? this._worldToSceneLocal(point) : null;
-      const result = this.campArmy(local ? { x: local.x, y: local.y } : {});
-      if (result?.ok !== true) {
-        scene._showScreenTip?.(
-          result?.code === 'noUnits' ? '扎营失败：军团当前无可调度的兵马。' : '扎营未能开始，请稍后再试。',
-          { title: '军团' }
-        );
-        return result || { ok: false };
-      }
-      scene._showScreenTip?.('军团依令扎营：立栅、布哨、埋锅。', { title: '军团' });
-      return { ok: true, ...result };
+      // 2026-12-11 营地选址：军团指令 camp 按钮不再直接按质心施工，改走选址模式
+      // （外形/尺寸 + 虚线 ghost + 水源约束 + 面板确认）——与令旗交互同一入口。
+      return this.enterCampSiteSelection({ source: 'command' });
     }
     return { ok: false, code: 'unknownCommand' };
+  }
+
+  /**
+   * 营地选址（2026-12-11，扎营双入口统一：令旗交互 s02.camp.select / 军团指令 camp）：
+   * 选外形与尺寸 → 虚线半透明 ghost 跟随鼠标 → 左键钉住营心 → 面板「确认扎营」
+   * → campArmy(选中点)。合法性由 CampFoundationFlow 校验：营缘近水源
+   * （semanticRole water：村中水井/村南小溪，waterNearRadius 120px）且不入阻挡。
+   */
+  enterCampSiteSelection({ source = 'command' } = {}) {
+    const scene = this.scene;
+    if (this._storyFact('s02RevoltConfirmed') !== true) {
+      scene._showScreenTip?.('尚未起事，还无处安营扎寨。', { title: '军团' });
+      return { ok: false, code: 'campLocked' };
+    }
+    if (this.campFoundation.isCampReady() === true) {
+      scene._showScreenTip?.('营地已经立起，无需再扎。', { title: '扎营' });
+      return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
+    }
+    const start = this.campFoundation.startCampSiteSelection({ source });
+    if (start?.ok !== true) {
+      if (start?.code === 'campAlreadyLaid') return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
+      scene._showScreenTip?.('当前有其他建造操作进行中。', { title: '扎营' });
+      return start;
+    }
+    scene.context?.ui?.campSite?.open?.();
+    scene._showScreenTip?.(
+      '选定营址：虚线营寨随鼠标移动，营缘要靠近水源——村中水井或村南小溪。左键钉住营心，选好外形与尺寸后面板确认。',
+      { title: '扎营选址' }
+    );
+    return { ok: true };
+  }
+
+  /** 选址面板「确认扎营」：世界落点 → 场景局部归一 → campArmy（契约同 army.camp 传参）。 */
+  _confirmCampSite() {
+    const scene = this.scene;
+    const result = this.campFoundation.confirmCampSite();
+    if (result?.ok !== true || !result.world) {
+      if (result?.status === 'blocked') scene.context?.ui?.campSite?.close?.();
+      return result;
+    }
+    scene.context?.ui?.campSite?.close?.();
+    const local = this._worldToSceneLocal(result.world);
+    const campResult = this.campArmy(local);
+    if (campResult?.ok === true) {
+      // 选址偏移先于施工落成注册（batch/触发器/流式 spawn 按 placement.group 统一平移）
+      this._applyCampSiteOffset();
+      scene._showScreenTip?.('全军开拔，前往选定营址：立栅、布哨、埋锅。', { title: '扎营' });
+    } else if (campResult?.code === 'noUnits') {
+      scene._showScreenTip?.('扎营失败：军团当前无可调度的兵马。', { title: '军团' });
+    }
+    return campResult;
+  }
+
+  /** 选址面板「取消」/关闭按钮：退出选址模式并收面板，不落任何事实。 */
+  _cancelCampSite() {
+    this.campFoundation.cancelCampSite();
+    this.scene.context?.ui?.campSite?.close?.();
+    return { ok: true };
   }
 
   /** 场景内可藏身物体（树木等）计数：扫当前场景切片对象（swayTree 树木）与树名实体。 */

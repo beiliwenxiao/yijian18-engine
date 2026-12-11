@@ -45,6 +45,7 @@ import {
   MIN_VERTEX_SPACING
 } from './CampFenceRing.js';
 import { PathfindingSystem } from '../../../src/systems/PathfindingSystem.js';
+import { WaterSourceResolver } from '../../../src/core/scene/WaterSourceResolver.js';
 import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
@@ -67,6 +68,7 @@ export class CampFoundationFlow {
    *        庇护所→军营营帐升级链参数；缺省关闭升级入口。
    * @param {string} [options.campLaidFact] - M2 营建总门（storyState 键，缺省 s02CampLaid）
    * @param {number} [options.campRadius] - 营建选址半径（2.5D 椭圆，缺省 260）
+   * @param {number} [options.waterNearRadius] - 扎营选址水源约束（营缘到最近水源距离上限，缺省 120）
    * @param {Array<Object>} [options.buildables] - 单体建筑清单：
    *        {key, definitionId, name, buildingType, width, height, footprint, colliderRadius, controllable, anchorOffset}
    * @param {Object} [options.fence] - 栅栏配置：
@@ -85,10 +87,12 @@ export class CampFoundationFlow {
     tentUpgrade = null,
     campLaidFact = 's02CampLaid',
     campRadius = 260,
+    waterNearRadius = 120,
     buildables = [],
     fence = null,
     stationViews = null,
-    logistics = null
+    logistics = null,
+    resolveCampCenterFallback = null
   } = {}) {
     if (!scene) throw new TypeError('CampFoundationFlow requires scene');
     this.scene = scene;
@@ -103,6 +107,12 @@ export class CampFoundationFlow {
     // M2 营建
     this.campLaidFact = campLaidFact;
     this.campRadius = Math.max(120, Number(campRadius) || 260);
+    // 扎营选址水源约束（2026-12-11 营地选址）：营缘到最近水源（semanticRole water shape）距离上限
+    this.waterNearRadius = Math.max(40, Number(waterNearRadius) || 120);
+    /** 扎营选址结果（confirmCampSite 落定；handleCampCompleted 时并入 campState.site 供 M3 消费）。 */
+    this._campSiteChoice = null;
+    /** 营心回退提供器（宿主注入）：position 运行态丢失（读档）时兜底——程序化栅栏/对账用。 */
+    this._resolveCampCenterFallback = typeof resolveCampCenterFallback === 'function' ? resolveCampCenterFallback : null;
     this.buildables = Array.isArray(buildables)
       ? buildables.filter(entry => entry?.key && entry?.definitionId)
       : [];
@@ -192,6 +202,11 @@ export class CampFoundationFlow {
   handleCampCompleted(builtPos) {
     const scene = this.scene;
     this.registerFieldCamp(builtPos);
+    // 扎营选址并入营地状态（2026-12-11 选址）：世界营心+外形+半径随 storyState.s02Camp.site
+    // 持久化——M3 模板实例化/程序化栅栏的唯一锚点；读档重放按此重立。
+    if (this._campSiteChoice) {
+      this._setCampState({ site: cloneData(this._campSiteChoice) });
+    }
     // M4：制皮架子工位随扎营播种（结构仅数据；视觉为 S02-camp-tanning-rack placement，
     // 工位解析走 structures→stations 既有约定，与 upgradeCamp 播种铁匠铺同款）
     try {
@@ -203,6 +218,9 @@ export class CampFoundationFlow {
     }
     // M5：营地容量对账（剧情粮仓计入粮仓数；帅帐 level 提升驻军容量）
     this._syncCampCapacity();
+    // 程序化栅栏（2026-12-11 D4-A）：按选址外形/半径成圈，替代「8 秒后 20 段固定营栅」演出；
+    // walls 事实随栅栏提交（账本链保留，固定营栅 placement 已从场景废弃）
+    this._buildCampSiteFence();
     if (this.campLaidTip) {
       scene._showScreenTip?.(this.campLaidTip.text, { title: this.campLaidTip.title });
     }
@@ -214,8 +232,46 @@ export class CampFoundationFlow {
     }
   }
 
-  /** 立起批次：批内 退场→事实→spawn 顺序执行；批次间按 delayMs 演出间隔错开。 */
-  _runBatches() {
+  /**
+   * 程序化栅栏（2026-12-11 D4-A）：扎营落成按选址外形/半径一次成圈（不扣材料——
+   * 扎营是剧情演出而非玩家营建），wood 材质、默认南门；营心=site.world（选址）
+   * → getCampCenter 回退链（读档补圈落回 authored 锚）。幂等：fence.built 后跳过。
+   * walls 事实随栅栏提交（固定营栅 placement 已废弃，流式不会再刷 20 段）。
+   */
+  _buildCampSiteFence() {
+    const fence = this._campState()?.fence;
+    if (fence?.built === true) return { ok: true, idempotent: true };
+    const site = this._campState()?.site || null;
+    const center = (site?.world && Number.isFinite(site.world.x) && Number.isFinite(site.world.y))
+      ? { x: site.world.x, y: site.world.y }
+      : this.getCampCenter();
+    const shape = CampFoundationFlow.CAMP_SITE_SHAPES.includes(site?.shape) ? site.shape : 'circle';
+    const radius = Math.max(140, Math.min(this.campRadius, Number(site?.radius) || 220));
+    const styleKey = this.fenceConfig?.styles?.wood ? 'wood' : Object.keys(this.fenceConfig?.styles || {})[0];
+    if (!styleKey) return { ok: false, code: 'fenceStyleUnavailable' };
+    const vertices = buildRingVertices({ shape, center, radius });
+    const fenceState = {
+      style: styleKey,
+      vertices: vertices.map(entry => [entry[0], entry[1]]),
+      gates: [this._defaultGateEdge(vertices)]
+    };
+    this._clearFenceEntities();
+    this._spawnFenceEntities(fenceState);
+    this._setCampState({ fence: cloneData(fenceState) });
+    void this._submitFact('story.s02.camp.walls').catch(error => {
+      console.warn('[CampFoundationFlow] walls 事实提交失败', error?.message || error);
+    });
+    void this._requestCheckpoint('checkpoint.camp.fenceBuilt').catch(error => {
+      console.warn('[CampFoundationFlow] 程序化栅栏检查点失败', error);
+    });
+    this.scene._showScreenTip?.(
+      `营栅成圈：${this._fenceEntityCount()} 段栅栏与营门已经立起（圈上留有营门）。`,
+      { title: '扎营' }
+    );
+    return { ok: true, center, shape, radius };
+  }
+
+  /** 立起批次：批内 退场→事实→spawn 顺序执行；批次间按 delayMs 演出间隔错开。 */  _runBatches() {
     for (const batch of this.batches) {
       const delayMs = Math.max(0, Math.floor(Number(batch?.delayMs) || 0));
       if (delayMs > 0) {
@@ -478,9 +534,11 @@ export class CampFoundationFlow {
     });
   }
 
-  /** 营地中心（世界坐标）：粮账登记位置优先，缺省玩家脚下兜底。 */
+  /** 营地中心（世界坐标）：粮账登记位置优先 → 宿主回退（读档）→ 玩家脚下兜底。 */
   getCampCenter() {
     if (this.position) return this.position;
+    const fallback = this._resolveCampCenterFallback?.();
+    if (fallback && Number.isFinite(fallback.x) && Number.isFinite(fallback.y)) return { ...fallback };
     const transform = this.scene.playerEntity?.getComponent?.('transform');
     return transform?.position ? { x: transform.position.x, y: transform.position.y } : { x: 0, y: 0 };
   }
@@ -670,6 +728,149 @@ export class CampFoundationFlow {
   cancelBuildMode() {
     this.buildMode = null;
     return { ok: true };
+  }
+
+  // ─── 营地选址模式（2026-12-11：扎营双入口统一——令旗交互 / 军团指令 camp 按钮） ───
+
+  /** 扎营选址外形选项（与面板 chips 同序）。 */
+  static CAMP_SITE_SHAPES = ['circle', 'square', 'hexagon', 'octagon'];
+
+  /**
+   * 进入营地选址模式：外形三选（圆/方/正六/正八）+ 尺寸档位 → 虚线半透明 ghost
+   * 随指针移动 → 左键钉住 → 面板「确认扎营」→ 宿主转局部走 campArmy。
+   * 扎营前置（s02RevoltConfirmed 门控）由宿主把守，这里只挡重复模式与已立营地。
+   */
+  startCampSiteSelection({ source = 'command' } = {}) {
+    if (this.buildMode) return { ok: false, code: 'buildModeBusy' };
+    if (this.isCampReady() === true) return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
+    this.buildMode = { kind: 'camp-site', shape: 'circle', radius: Math.min(220, this.campRadius), pinned: null, source };
+    return { ok: true };
+  }
+
+  /** 调整选址草稿（面板外形/尺寸 chips 回调；仅选址模式生效）。 */
+  setCampSiteDraft({ shape, radius } = {}) {
+    if (this.buildMode?.kind !== 'camp-site') return { ok: false, code: 'notSelecting' };
+    if (CampFoundationFlow.CAMP_SITE_SHAPES.includes(shape)) this.buildMode.shape = shape;
+    if (Number.isFinite(Number(radius))) {
+      this.buildMode.radius = Math.max(140, Math.min(this.campRadius, Number(radius)));
+    }
+    this.buildMode._validity = null;
+    return { ok: true };
+  }
+
+  /** 选址模式当前营心（钉住点优先；缺省吸附 10px 网格跟随指针，世界坐标）。 */
+  getCampSiteCenter() {
+    if (this.buildMode?.kind !== 'camp-site') return null;
+    if (this.buildMode.pinned) return { ...this.buildMode.pinned };
+    const mouse = this.scene.inputManager?.mouse;
+    const camera = this.scene.camera;
+    const world = mouse && camera?.screenToWorld ? camera.screenToWorld(mouse.x, mouse.y) : null;
+    return world ? this._snapToGrid(world.x, world.y) : null;
+  }
+
+  _campSiteVertices(center) {
+    return buildRingVertices({
+      shape: this.buildMode.shape,
+      center,
+      radius: this.buildMode.radius
+    });
+  }
+
+  /**
+   * 选址合法性（结果按营心缓存）：①营缘近水源——外形顶点/边中点到最近水源
+   * （semanticRole water shape，世界系）≤ waterNearRadius；②覆盖区采样（顶点/边中点）
+   * 不落入阻挡碰撞多边形。reason 直接用于面板状态行与 tip。
+   */
+  _validateCampSite(center) {
+    const mode = this.buildMode;
+    const cached = mode?._validity;
+    if (cached && cached.centerX === center.x && cached.centerY === center.y) return cached;
+    let validity;
+    const sources = WaterSourceResolver.fromScene(this.scene);
+    if (sources.length === 0) {
+      validity = { ok: false, reason: '场景内没有可用水源', waterPoint: null };
+    } else {
+      const vertices = this._campSiteVertices(center);
+      const samples = [];
+      for (let index = 0; index < vertices.length; index += 1) {
+        const [ax, ay] = vertices[index];
+        const [bx, by] = vertices[(index + 1) % vertices.length];
+        samples.push([ax, ay], [(ax + bx) / 2, (ay + by) / 2]);
+      }
+      let nearestWater = null;
+      let nearestDistance = Number.POSITIVE_INFINITY;
+      for (const [sx, sy] of samples) {
+        const near = WaterSourceResolver.nearestSource(sources, sx, sy);
+        if (near && near.distance < nearestDistance) {
+          nearestDistance = near.distance;
+          nearestWater = near;
+        }
+      }
+      if (nearestDistance > this.waterNearRadius) {
+        validity = {
+          ok: false,
+          reason: `离水源太远：营缘需在水源 ${this.waterNearRadius}px 内（当前 ${Math.round(nearestDistance)}px）`,
+          waterPoint: nearestWater?.point || null,
+          waterDistance: nearestDistance
+        };
+      } else {
+        const shapes = this.scene._terrainBinding?.getCollisionShapes?.() || [];
+        const blockedShape = shapes.find(shape => samples.some(([sx, sy]) => this._pointInPolygon(sx, sy, shape?.points || [])));
+        validity = blockedShape
+          ? { ok: false, reason: '营地压住了障碍物，换个位置', waterPoint: nearestWater?.point || null, waterDistance: nearestDistance }
+          : { ok: true, reason: null, waterPoint: nearestWater?.point || null, waterDistance: nearestDistance };
+      }
+    }
+    if (mode) mode._validity = { ...validity, centerX: center.x, centerY: center.y };
+    return validity;
+  }
+
+  /**
+   * 确认扎营选址（面板「确认扎营」回调）：营心取钉住点（未钉住随指针）；
+   * 校验通过返回落点（世界坐标）与外形/半径——宿主转局部坐标走 campArmy，
+   * 营寨内容平移与程序化栅栏由 M3 按 campState.site 消费。
+   */
+  confirmCampSite() {
+    const mode = this.buildMode;
+    if (mode?.kind !== 'camp-site') return { ok: false, code: 'notSelecting' };
+    const center = this.getCampSiteCenter();
+    if (!center) return { ok: true, status: 'blocked', code: 'pointerUnavailable' };
+    const validity = this._validateCampSite(center);
+    if (validity.ok !== true) {
+      this.scene._showScreenTip?.(validity.reason, { title: '营址不当' });
+      return { ok: true, status: 'blocked', code: 'invalidSite', reason: validity.reason };
+    }
+    this.buildMode = null;
+    this._campSiteChoice = { world: { ...center }, shape: mode.shape, radius: mode.radius, source: mode.source };
+    return { ok: true, world: { ...center }, shape: mode.shape, radius: mode.radius, source: mode.source };
+  }
+
+  /** 取消选址模式（面板「取消」/世界右键/关闭面板）。 */
+  cancelCampSite() {
+    if (this.buildMode?.kind !== 'camp-site') return { ok: false, code: 'notSelecting' };
+    this.buildMode = null;
+    return { ok: true };
+  }
+
+  /** 选址面板快照（CampSitePanel 数据源；未在选址模式返回 null）。 */
+  getCampSiteSnapshot() {
+    const mode = this.buildMode;
+    if (mode?.kind !== 'camp-site') return null;
+    const center = this.getCampSiteCenter();
+    const validity = center
+      ? this._validateCampSite(center)
+      : { ok: false, reason: '将鼠标移入场景以预览营址', waterPoint: null };
+    return {
+      shape: mode.shape,
+      radius: mode.radius,
+      pinned: mode.pinned != null,
+      valid: validity.ok === true,
+      reason: validity.reason,
+      waterDistance: validity.waterDistance,
+      hint: mode.pinned
+        ? '营心已钉住（左键解除）。确认后全军开拔扎营。'
+        : '移动鼠标预览营址；左键世界钉住营心，右键取消。营缘要靠近水源（水井/溪流）。'
+    };
   }
 
   /**
@@ -1121,6 +1322,10 @@ export class CampFoundationFlow {
     const fence = this._campState()?.fence;
     if (fence?.built === true) {
       this._spawnFenceEntities(fence, { breaches: fence.breaches, gateOpen: fence.gateOpen });
+    } else if (this.isCampReady() === true) {
+      // 旧档兜底（2026-12-11 M3）：固定营栅 placement 已废弃——旧档营已立但 fence
+      // 状态缺失时按选址/锚位程序化补圈（幂等，walls 事实随圈提交）
+      this._buildCampSiteFence();
     }
     this._ensureCampBuildEntities();
     // M3：驻守箭塔恢复自动射击（弓箭手乘员为运行时实体不入档，射击运行态按 garrison 事实重建）
@@ -1177,11 +1382,11 @@ export class CampFoundationFlow {
     const camera = scene.camera;
     if (!input?.mouse || !camera?.screenToWorld) return;
     const mouse = input.mouse;
-    const panel = scene.context?.ui?.campBuild;
-    // 面板矩形内的点击不参与世界交互（面板自行消费）
-    if (panel?.visible === true
-      && mouse.x >= panel.x && mouse.x <= panel.x + panel.width
-      && mouse.y >= panel.y && mouse.y <= panel.y + panel.height) {
+    // 面板矩形内的点击不参与世界交互（面板自行消费）——营建面板与扎营选址面板同规
+    const insidePanel = element => element?.visible === true
+      && mouse.x >= element.x && mouse.x <= element.x + element.width
+      && mouse.y >= element.y && mouse.y <= element.y + element.height;
+    if (insidePanel(scene.context?.ui?.campBuild) || insidePanel(scene.context?.ui?.campSite)) {
       return;
     }
     const world = camera.screenToWorld(mouse.x, mouse.y);
@@ -1206,6 +1411,20 @@ export class CampFoundationFlow {
       if (mode.kind === 'fence-place') {
         consumeClick();
         this.confirmBuildMode();
+        return;
+      }
+      if (mode.kind === 'camp-site') {
+        consumeClick();
+        // 左键：钉住/解除钉住营心（钉住后 ghost 不再跟随鼠标；非法位置不钉并提示原因）
+        if (mode.pinned) {
+          mode.pinned = null;
+          mode._validity = null;
+        } else {
+          const center = this.getCampSiteCenter();
+          const validity = center ? this._validateCampSite(center) : null;
+          if (validity?.ok === true) mode.pinned = { ...center };
+          else scene._showScreenTip?.(validity?.reason || '此处不宜扎营。', { title: '营址不当' });
+        }
         return;
       }
       if (mode.kind === 'fence-adjust') {
@@ -1257,6 +1476,12 @@ export class CampFoundationFlow {
       });
       this._drawCampRadius(ctx, camera, center);
       this._drawRingDraft(ctx, camera, plan, { draft: true, selectedVertex: -1 });
+    } else if (mode.kind === 'camp-site') {
+      const siteCenter = this.getCampSiteCenter();
+      if (siteCenter) {
+        const validity = this._validateCampSite(siteCenter);
+        this._drawCampSiteGhost(ctx, camera, siteCenter, mode, validity);
+      }
     } else if (mode.kind === 'fence-adjust') {
       const plan = planRingSegments({
         vertices: mode.vertices,
@@ -1269,6 +1494,83 @@ export class CampFoundationFlow {
         selectedVertex: mode.selectedVertex,
         gateEdges: mode.gateEdges
       });
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 扎营选址 ghost：虚线外形轮廓 + 半透明填充（绿=合法/红=非法，2026-12-11 需求），
+   * 中心十字与钉住标记、最近水源指示虚线与水点标记、半径读数。
+   */
+  _drawCampSiteGhost(ctx, camera, center, mode, validity) {
+    const valid = validity?.ok === true;
+    const outline = valid ? 'rgba(143, 214, 161, 0.95)' : 'rgba(232, 70, 58, 0.95)';
+    const fill = valid ? 'rgba(143, 214, 161, 0.14)' : 'rgba(232, 70, 58, 0.12)';
+    const toScreen = point => camera.worldToScreen(point.x, point.y);
+    const vertices = this._campSiteVertices(center);
+    ctx.save();
+    // 半透明填充 + 虚线轮廓（世界多边形逐顶点投影）
+    ctx.beginPath();
+    let firstScreen = null;
+    for (let index = 0; index < vertices.length; index += 1) {
+      const screen = toScreen({ x: vertices[index][0], y: vertices[index][1] });
+      if (!screen) continue;
+      if (!firstScreen) firstScreen = screen;
+      if (index === 0) ctx.moveTo(screen.x, screen.y);
+      else ctx.lineTo(screen.x, screen.y);
+    }
+    if (firstScreen) {
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // 水源指示虚线（营心 → 最近水点）+ 水点标记
+    const waterPoint = validity?.waterPoint;
+    if (waterPoint) {
+      const centerScreen = toScreen(center);
+      const waterScreen = toScreen(waterPoint);
+      if (centerScreen && waterScreen) {
+        ctx.strokeStyle = 'rgba(201, 162, 39, 0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.moveTo(centerScreen.x, centerScreen.y);
+        ctx.lineTo(waterScreen.x, waterScreen.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(waterScreen.x, waterScreen.y, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    // 中心十字 + 钉住标记 + 半径读数
+    const centerScreen = toScreen(center);
+    if (centerScreen) {
+      ctx.strokeStyle = valid ? 'rgba(240, 208, 128, 0.95)' : 'rgba(232, 70, 58, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(centerScreen.x - 10, centerScreen.y);
+      ctx.lineTo(centerScreen.x + 10, centerScreen.y);
+      ctx.moveTo(centerScreen.x, centerScreen.y - 10);
+      ctx.lineTo(centerScreen.x, centerScreen.y + 10);
+      ctx.stroke();
+      if (mode.pinned) {
+        ctx.fillStyle = 'rgba(240, 208, 128, 0.95)';
+        ctx.beginPath();
+        ctx.arc(centerScreen.x, centerScreen.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.fillStyle = valid ? 'rgba(240, 208, 128, 0.95)' : 'rgba(232, 70, 58, 0.95)';
+      ctx.textAlign = 'center';
+      const label = mode.pinned ? `已钉住 · 半径 ${mode.radius}` : `半径 ${mode.radius}`;
+      ctx.fillText(label, centerScreen.x, centerScreen.y - mode.radius * 0.6 - 12);
+      ctx.textAlign = 'left';
     }
     ctx.restore();
   }
