@@ -105,7 +105,7 @@ import { DemoPlayerFactory } from '../entities/DemoPlayerFactory.js';
 import { getNpcRenderStyle } from '../../../src/rendering/NpcRenderStyles.js';
 import { EntityRenderer2D } from '../../../src/rendering/EntityRenderer2D.js';
 
-const ZONE_STAT_NAMES = Object.freeze({ hp: '生命', mp: '法力', attack: '攻击', defense: '防御', speed: '速度' });
+const ZONE_STAT_NAMES = Object.freeze({ hp: '生命', mp: '怒气', attack: '攻击', defense: '护甲', speed: '速度' });
 
 export const CAMPAIGN_ID = 'sanguo-zhangjiao-s01-s14';
 export const SAVE_SCHEMA_VERSION = 5;
@@ -661,8 +661,10 @@ export class BaseGameSceneSetup extends Scene {
     const equipment = player?.getComponent?.('equipment');
     const name = player?.getComponent?.('name');
     const statsFields = [
-      'baseMaxHp', 'baseMaxMp', 'baseMaxStamina', 'baseStaminaRegen', 'baseAttack', 'baseDefense', 'baseSpeed',
-      'maxHp', 'hp', 'maxMp', 'mp', 'maxStamina', 'stamina', 'staminaRegen', 'attack', 'defense', 'speed', 'level', 'exp',
+      'baseMaxHp', 'baseMaxStamina', 'baseStaminaRegen', 'baseAttack', 'baseDefense', 'baseSpeed',
+      'maxHp', 'hp', 'maxStamina', 'stamina', 'staminaRegen', 'attack', 'defense', 'speed', 'level', 'exp',
+      // M2 怒气（2026-12-12）：mp/maxMp 为战斗内资源（开战 40/脱战清空/不入档），
+      // 不再入档；旧档恢复时在 applySaveState 中删除该两键，读档后战斗外恒 0。
       'mainElement', 'elementAttack', 'elementDefense', 'unitType', 'gold', 'attributeEffects',
       // 六项核心属性（2026-12-12 六项合并）：旧八键（endurance/spirit/might）退役，
       // 旧档恢复时经 applySaveState 的折算迁移并入新六键
@@ -965,6 +967,9 @@ export class BaseGameSceneSetup extends Scene {
       for (const legacyKey of Object.keys(LEGACY_ATTRIBUTE_FOLD)) {
         if (!sixKeySet.has(legacyKey)) delete savedStats[legacyKey];
       }
+      // M2 怒气：mp/maxMp 为战斗内资源不入档——旧档残留值删除，读档后战斗外恒 0
+      delete savedStats.mp;
+      delete savedStats.maxMp;
       const hasSavedClass = Object.prototype.hasOwnProperty.call(savedStats, 'class')
         && savedStats.class != null;
       if (!hasSavedClass) {

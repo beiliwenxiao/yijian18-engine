@@ -169,7 +169,9 @@ export class EquipmentSystem {
       ? nextBonusStats
       : this._normalizeBonusStats(previousBonusStats);
 
-    for (const statName of ['attack', 'defense', 'maxHp', 'maxMp', 'speed']) {
+    // maxMp 不参与差量（2026-12-12 M2 怒气：上限恒 100 不随装备成长，D2=A；
+    // 装备 maxMp 词条保留在白名单中但不再生效，词条数据待后续清理）
+    for (const statName of ['attack', 'defense', 'maxHp', 'speed']) {
       const current = Number(statsComponent[statName]);
       statsComponent[statName] = (Number.isFinite(current) ? current : 0)
         - previous[statName]

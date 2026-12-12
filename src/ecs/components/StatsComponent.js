@@ -25,6 +25,9 @@ import {
   resolveWeaponDamageAttribute
 } from '../../systems/resolvers/AttributeMath.js';
 
+/** 怒气上限（D2=A：键名 mp/maxMp 语义为怒气——恒 100，不随等级/属性/装备成长，2026-12-12 裁定）。 */
+export const RAGE_MAX = 100;
+
 /**
  * 属性组件
  * 存储角色的各项属性数据
@@ -33,7 +36,7 @@ export class StatsComponent extends Component {
   /**
    * @param {Object} stats - 属性配置
    * @param {number} stats.maxHp - 最大生命值（deriveFromAttributes 时为派生公式覆盖）
-   * @param {number} stats.maxMp - 最大怒气值（D2=A：键名沿用、语义为战斗内怒气）
+   * @param {number} stats.maxMp - 已废弃（怒气上限恒 100，忽略此字段）
    * @param {number} stats.maxStamina - 最大体力值（deriveFromAttributes 时为派生公式覆盖）
    * @param {number} stats.stamina - 当前体力值
    * @param {number} stats.staminaRegen - 每秒体力恢复值
@@ -55,18 +58,19 @@ export class StatsComponent extends Component {
     
     // 基础属性（不受属性点影响的原始值）
     this.baseMaxHp = stats.maxHp || 100;
-    this.baseMaxMp = stats.maxMp || 100;
+    // 怒气（mp/maxMp 语义，D2=A）：上限恒 100 恒定；战斗外恒 0，开战由 CombatSystem 置 40
+    this.baseMaxMp = RAGE_MAX;
     this.baseMaxStamina = stats.maxStamina || 100;
     this.baseStaminaRegen = stats.staminaRegen ?? 12;
     this.baseAttack = stats.attack || 10;
     this.baseDefense = stats.defense || 5;
     this.baseSpeed = stats.speed || 100;
-    
+
     // 当前属性（应用属性点效果后的值）
     this.maxHp = this.baseMaxHp;
     this.hp = stats.hp !== undefined ? stats.hp : this.maxHp;
     this.maxMp = this.baseMaxMp;
-    this.mp = stats.mp !== undefined ? stats.mp : this.maxMp;
+    this.mp = 0;
     this.maxStamina = this.baseMaxStamina;
     this.stamina = stats.stamina !== undefined ? stats.stamina : this.maxStamina;
     this.staminaRegen = Math.max(0, Number(this.baseStaminaRegen) || 0);
@@ -282,10 +286,10 @@ export class StatsComponent extends Component {
    */
   levelUp() {
     this.level++;
-    // 等级基线 B(Lv) 与 (50+10·Lv) 随等级成长（派生实体）；回满血蓝体力
+    // 等级基线 B(Lv) 与 (50+10·Lv) 随等级成长（派生实体）；回满血与体力。
+    // 怒气是战斗内资源（开战 40/脱战清空），升级不回满怒气。
     this.recomputeDerivedBaselines();
     this.hp = this.maxHp;
-    this.mp = this.maxMp;
     this.stamina = this.maxStamina;
   }
 
@@ -294,8 +298,8 @@ export class StatsComponent extends Component {
    */
   fullRestore() {
     this.hp = this.maxHp;
-    this.mp = this.maxMp;
     this.stamina = this.maxStamina;
+    // 怒气不在此恢复（战斗内资源：开战 40/脱战清空，打坐/复活不回怒）
   }
 
   /**

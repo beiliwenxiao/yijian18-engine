@@ -51,6 +51,8 @@ export const SKILL_SCHEMA = {
       type: FieldType.STRING,
       enum: ['self', 'entity', 'position', 'direction', 'area']
     },
+    /** 怒气档位（M2 2026-12-12）：1~4 对应消耗 20/30/50/100；位移技能（体力）不声明 */
+    tier: { type: FieldType.INTEGER, min: 1, max: 4 },
     params: { type: FieldType.OBJECT, valueType: FieldType.NUMBER },
     costs: { type: FieldType.OBJECT, valueType: FieldType.NUMBER },
     tags: { type: FieldType.ARRAY, itemType: FieldType.STRING },

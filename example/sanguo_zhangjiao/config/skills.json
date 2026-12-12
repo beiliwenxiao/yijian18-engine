@@ -8,6 +8,7 @@
       "description": "对前方敌人造成物理伤害",
       "category": "attack",
       "targeting": "direction",
+      "tier": 1,
       "params": {
         "damage": 30,
         "range": 90,
@@ -15,7 +16,7 @@
         "cooldown": 4
       },
       "costs": {
-        "stamina": 10
+        "mp": 20
       },
       "tags": [
         "melee",
@@ -66,6 +67,7 @@
       "description": "远程单体射击",
       "category": "attack",
       "targeting": "position",
+      "tier": 1,
       "params": {
         "damage": 25,
         "range": 320,
@@ -74,7 +76,7 @@
         "projectileCount": 1
       },
       "costs": {
-        "stamina": 8
+        "mp": 20
       },
       "tags": [
         "ranged",
@@ -115,6 +117,7 @@
       "description": "治疗自身与附近友军",
       "category": "heal",
       "targeting": "area",
+      "tier": 1,
       "params": {
         "healAmount": 40,
         "radius": 140,
@@ -122,7 +125,7 @@
         "castTime": 600
       },
       "costs": {
-        "mp": 25
+        "mp": 20
       },
       "tags": [
         "support"
@@ -135,6 +138,7 @@
       "description": "v0.0.2 经典技能：掷出火焰弹轰击目标区域，并在周围溅射多道火舌",
       "category": "attack",
       "targeting": "position",
+      "tier": 2,
       "params": {
         "damageMin": 30,
         "damageMax": 100,
@@ -148,7 +152,7 @@
         "castTime": 300
       },
       "costs": {
-        "mp": 15
+        "mp": 30
       },
       "tags": [
         "fire",
@@ -167,6 +171,7 @@
       "description": "更大的烈焰：v0.0.2 火焰掌强化版，连发 5 枚烈焰弹，伤害大幅提升",
       "category": "attack",
       "targeting": "position",
+      "tier": 3,
       "params": {
         "damageMin": 50,
         "damageMax": 200,
@@ -178,7 +183,7 @@
         "castTime": 500
       },
       "costs": {
-        "mp": 25
+        "mp": 50
       },
       "tags": [
         "fire",
@@ -197,6 +202,7 @@
       "description": "v0.0.2 经典技能：寒冰之箭穿刺直线上的敌人，并在终点炸开造成高额伤害",
       "category": "attack",
       "targeting": "position",
+      "tier": 2,
       "params": {
         "damageMin": 20,
         "damageMax": 50,
@@ -208,7 +214,7 @@
         "cooldown": 3
       },
       "costs": {
-        "mp": 12
+        "mp": 30
       },
       "tags": [
         "ice",
@@ -227,12 +233,16 @@
       "description": "咬住面前的猎物造成撕裂伤害",
       "category": "attack",
       "targeting": "entity",
+      "tier": 1,
       "params": {
         "damageMin": 6,
         "damageMax": 12,
         "range": 90,
         "radius": 90,
         "cooldown": 5
+      },
+      "costs": {
+        "mp": 20
       },
       "tags": [
         "melee",
@@ -246,6 +256,7 @@
       "description": "蓄力后扑向猎物，冲撞落点造成范围伤害",
       "category": "attack",
       "targeting": "entity",
+      "tier": 2,
       "params": {
         "damageMin": 14,
         "damageMax": 22,
@@ -253,6 +264,9 @@
         "radius": 100,
         "cooldown": 10,
         "castTime": 600
+      },
+      "costs": {
+        "mp": 30
       },
       "tags": [
         "melee",
@@ -267,6 +281,7 @@
       "description": "军师每次职业检查点可召唤一次傀儡执行采集；傀儡被摧毁时取消本次产物。",
       "category": "utility",
       "targeting": "position",
+      "tier": 2,
       "params": {
         "duration": 20,
         "range": 240,
@@ -274,7 +289,9 @@
         "charges": 1,
         "backlashDamage": 15
       },
-      "costs": {},
+      "costs": {
+        "mp": 30
+      },
       "tags": [
         "gather",
         "summon",

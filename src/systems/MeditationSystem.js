@@ -20,13 +20,11 @@ import { Logger } from '../core/Logger.js';
 export class MeditationSystem {
   /**
    * @param {Object} config - 配置
-   * @param {number} config.healPercent - 每秒恢复血量百分比，默认0.1
-   * @param {number} config.manaPercent - 每秒恢复魔法百分比，默认0.1
+   * @param {number} config.healPercent - 每秒恢复血量百分比，默认0.1（M2：打坐只回血，不回怒）
    * @param {number} config.tickInterval - 恢复间隔（秒），默认1.0
    */
   constructor(config = {}) {
     this.healPercent = config.healPercent ?? 0.1;
-    this.manaPercent = config.manaPercent ?? 0.1;
     this.tickInterval = config.tickInterval ?? 1.0;
     this.now = typeof config.now === 'function' ? config.now : () => performance.now();
     
@@ -128,35 +126,30 @@ export class MeditationSystem {
     
     if (!stats || !transform) return;
     
-    // 满血满蓝自动停止
-    if (stats.hp >= stats.maxHp && stats.mp >= stats.maxMp) {
-      Logger.log('MeditationSystem: 满血满蓝，自动停止打坐');
+    // 满血自动停止（M2 怒气：打坐只回血，不回怒——怒气是战斗内资源，2026-12-12 裁定）
+    if (stats.hp >= stats.maxHp) {
+      Logger.log('MeditationSystem: 满血，自动停止打坐');
       this.stop();
       return;
     }
-    
+
     // 更新特效位置
     if (this.skillEffects) {
       this.skillEffects.updateMeditationPosition(transform.position);
     }
-    
-    // 每秒恢复
+
+    // 每秒恢复（只回血）
     if (currentTime - this.lastTickTime >= this.tickInterval) {
       const healAmount = Math.floor(stats.maxHp * this.healPercent);
-      const manaAmount = Math.floor(stats.maxMp * this.manaPercent);
-      
+
       const actualHeal = stats.heal(healAmount);
-      const actualMana = stats.restoreMana(manaAmount);
-      
+
       if (this.floatingTextManager) {
         if (actualHeal > 0) {
           this.floatingTextManager.addHeal(transform.position.x - 20, transform.position.y - 40, actualHeal);
         }
-        if (actualMana > 0) {
-          this.floatingTextManager.addManaRestore(transform.position.x + 20, transform.position.y - 40, actualMana);
-        }
       }
-      
+
       this.lastTickTime = currentTime;
     }
   }

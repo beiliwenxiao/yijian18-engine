@@ -138,7 +138,7 @@
     },
     {
       "id": "pc-potion2",
-      "label": "蓝瓶",
+      "label": "怒气药剂",
       "kind": "button",
       "anchor": "topleft",
       "x": 509,

@@ -160,8 +160,8 @@
     },
     {
       "id": "consumable.blue_potion",
-      "name": "蓝瓶·法力药",
-      "description": "张角赠的法力药，饮下回复法力 40。",
+      "name": "怒气药剂",
+      "description": "饮下回复怒气 40（战斗内资源；图标橙黄化待美术替换）。",
       "type": "consumable",
       "imageId": "s02.consumable.bluePotion",
       "assetId": "s02.consumable.bluePotion",

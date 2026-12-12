@@ -452,14 +452,14 @@ export class SceneGameplaySystemAssembler {
         if (!view) return false;
         view.open({
           title: '确认复活',
-          description: '等待结束。确认后将在倒下的位置恢复生命与法力。',
+          description: '等待结束。确认后将在倒下的位置恢复生命与体力。',
           warning: '确认前角色保持死亡状态，世界操作已锁定',
           allowCancel: false,
           selectedId: 'revive',
           choices: [{
             id: 'revive',
             label: '原地复活',
-            consequences: ['恢复全部生命与法力', '背包物品全部保留']
+            consequences: ['恢复全部生命与体力', '背包物品全部保留']
           }]
         });
         return true;
@@ -511,7 +511,7 @@ export class SceneGameplaySystemAssembler {
           selectedId: 'revive',
           choices: [
             { id: 'cancel', label: '取消', immediate: true, consequences: ['保持死亡状态', '重新开始复活倒计时'] },
-            { id: 'revive', label: '复活', immediate: true, consequences: ['在火堆旁复活', '恢复 15% 生命与法力'] }
+            { id: 'revive', label: '复活', immediate: true, consequences: ['在火堆旁复活', '恢复 15% 生命与体力'] }
           ]
         });
         return true;

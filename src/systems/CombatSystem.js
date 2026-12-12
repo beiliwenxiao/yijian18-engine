@@ -43,6 +43,14 @@ const FACING_VECTORS = Object.freeze({
 });
 const DEFAULT_FACING = FACING_VECTORS.right;
 
+// ==================== 怒气（M2，2026-12-12 用户裁定） ====================
+// mp/maxMp 字段语义为怒气（D2=A）：上限恒 100（StatsComponent.RAGE_MAX 锁定）、
+// 开战置 40、命中 +3 / 击杀 +8 / 受击 +5、脱战清空、战斗外恒 0、不入档。
+const RAGE_START = 40;
+const RAGE_ON_HIT = 3;
+const RAGE_ON_KILL = 8;
+const RAGE_ON_HURT = 5;
+
 /**
  * 战斗系统
  * 处理目标选择、攻击范围检测、伤害计算等
@@ -1615,6 +1623,17 @@ export class CombatSystem {
           this.combatState.lastCombatTime = this.now() / 1000;
           if (!this.combatState.inCombat) this.enterCombat();
           else this.combatState.combatExitTimer = this.combatState.combatExitDelay;
+        }
+        // M2 怒气（2026-12-12）：进战瞬间交战双方至少置 40（开战怒气）；
+        // 命中 +3 / 受击 +5 / 击杀 +8（打人挨打都涨，逆境回怒），上限恒 100。
+        if (this.combatState.inCombat) {
+          this._seedRage(sourceEntity);
+          this._seedRage(target);
+        }
+        if (sourceEntity && sourceEntity !== target) this._grantRage(sourceEntity, RAGE_ON_HIT);
+        this._grantRage(target, RAGE_ON_HURT);
+        if (isDead && sourceEntity && sourceEntity !== target) {
+          this._grantRage(sourceEntity, RAGE_ON_KILL);
         }
         // 受击记忆：供 DefensiveAI 等实现「挨打后逃离」反应（毫秒时钟，与 AI 一致）
         target._lastHurtAt = this.now();
@@ -4277,6 +4296,11 @@ export class CombatSystem {
       
       if (this.combatState.combatExitTimer <= 0) {
         this.exitCombat();
+        // 脱战清空全场怒气（战斗外恒 0，防跨战囤积）：player 已在 exitCombat 清零
+        for (const entity of entities) {
+          if (entity === this.playerEntity) continue;
+          this._grantRage(entity, 0, { reset: true });
+        }
       }
     }
   }
@@ -4324,6 +4348,8 @@ export class CombatSystem {
     this.combatState.combatExitTimer = this.combatState.combatExitDelay;
     // 拔出武器：骨骼手持位显示主手装备（PlayerSkeletonStateMapper 消费）
     if (this.playerEntity) this.playerEntity._weaponDrawn = true;
+    // 开战怒气置 40（不低于现有值，防重复进战清积攒）
+    this._seedRage(this.playerEntity);
 
     if (this.onEnterCombatCallback) {
       this.onEnterCombatCallback();
@@ -4340,12 +4366,32 @@ export class CombatSystem {
     this.combatState.combatExitTimer = 0;
     // 收刀回背：骨骼手持位隐藏主手装备、背挂位显示（PlayerSkeletonStateMapper 消费）
     if (this.playerEntity) this.playerEntity._weaponDrawn = false;
+    // 脱战清空怒气（战斗外恒 0，防跨战囤积）
+    this._grantRage(this.playerEntity, 0, { reset: true });
 
     if (this.onExitCombatCallback) {
       this.onExitCombatCallback();
     }
 
     Logger.log('CombatSystem: 脱离战斗状态');
+  }
+
+  /** 怒气增量（M2）：clamp [0,100]；reset=true 时直接清零。实体无 stats 时忽略。 */
+  _grantRage(entity, amount, { reset = false } = {}) {
+    const stats = entity?.getComponent?.('stats');
+    if (!stats) return;
+    if (reset) {
+      stats.mp = 0;
+      return;
+    }
+    stats.mp = Math.min(100, Math.max(0, (Number(stats.mp) || 0) + amount));
+  }
+
+  /** 开战怒气：置为不低于 40（只抬不清，保留已积攒怒气）。 */
+  _seedRage(entity) {
+    const stats = entity?.getComponent?.('stats');
+    if (!stats) return;
+    stats.mp = Math.max(Number(stats.mp) || 0, RAGE_START);
   }
 
   /**

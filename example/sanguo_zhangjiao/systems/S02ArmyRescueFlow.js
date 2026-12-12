@@ -2423,11 +2423,10 @@ export class S02ArmyRescueCoordinator {
       // 原 120 血/攻 12 的对拼数学下我方 ~17s 被团灭（实测信众 20s 全灭）——大贤良师
       // level 3 BOSS 级面板对齐可赢线：EHP×2、单体 DPS×1.7，信众增强见 army.s02.column overrides
       // （2026-12-12 M1：战斗四维维持裁定直填快照，不开 deriveFromAttributes，可赢线不变）
+      // M2 怒气：mp/maxMp 不再配置（上限恒 100、战斗外恒 0，StatsComponent 锁定）
       stats: {
         maxHp: 240,
         hp: 240,
-        maxMp: 120,
-        mp: 120,
         attack: 14,
         defense: 5,
         speed: 100,

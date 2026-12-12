@@ -61,11 +61,10 @@ export class DemoPlayerFactory {
         // 新角色开局资源保持紧张；后续由成长、装备与剧情奖励提升上限。
         // 2026-12-12 M1 派生基线：主角显式开启派生（攻击/生命/护甲/体力上限走
         // AttributeMath 六项公式，创建值仅作派生开关声明前的兜底占位）。
+        // M2 怒气：mp/maxMp 不再配置——上限恒 100、战斗外恒 0（StatsComponent 锁定）。
         deriveFromAttributes: true,
         maxHp: 100,
         hp: 10,
-        maxMp: 100,
-        mp: 10,
         attack: 0,
         defense: 0,
         // 显式基础移动速度（世界单位/秒）。旧值 0 会被 EntityFactory 的 `|| 100` 兜底，

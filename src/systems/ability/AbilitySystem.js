@@ -228,7 +228,7 @@ export class AbilitySystem {
     const stats = caster.getComponent ? caster.getComponent('stats') : null;
     if (stats) {
       if (costs.mp && (stats.mp || 0) < costs.mp) {
-        return { ok: false, reason: AbilityRejectReason.INSUFFICIENT_COST, message: '法力不足', costs };
+        return { ok: false, reason: AbilityRejectReason.INSUFFICIENT_COST, message: '怒气不足', costs };
       }
       if (costs.stamina && (stats.stamina || 0) < costs.stamina) {
         return { ok: false, reason: AbilityRejectReason.INSUFFICIENT_COST, message: '体力不足', costs };

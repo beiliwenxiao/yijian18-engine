@@ -99,7 +99,7 @@ import { EntityRenderer2D } from '../../../src/rendering/EntityRenderer2D.js';
 import { TaskGraphProjectionView } from '../../../src/ui/TaskGraphProjectionView.js';
 import { BaseGameSceneSetup } from './BaseGameSceneSetup.js';
 
-const ZONE_STAT_NAMES = Object.freeze({ hp: '生命', mp: '法力', attack: '攻击', defense: '防御', speed: '速度' });
+const ZONE_STAT_NAMES = Object.freeze({ hp: '生命', mp: '怒气', attack: '攻击', defense: '护甲', speed: '速度' });
 const ZONE_STAT_SHORT = Object.freeze({ hp: 'HP', mp: 'MP', attack: 'ATK', defense: 'DEF', speed: 'SPD' });
 
 export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**

@@ -196,8 +196,8 @@ export class PlayerStatusHUD extends UIElement {
     this.healthBar.backgroundColor = hpPart?.backgroundColor || '#3a0000';
     this.healthBar.borderColor = hpPart?.borderColor || '#000000';
     const mpPart = partOf('hud-mp');
-    this.manaBar.barColor = mpPart?.fillColor || '#2288ff';
-    this.manaBar.backgroundColor = mpPart?.backgroundColor || '#00163a';
+    this.manaBar.barColor = mpPart?.fillColor || '#e08c3a';
+    this.manaBar.backgroundColor = mpPart?.backgroundColor || '#2a1608';
     this.manaBar.borderColor = mpPart?.borderColor || '#000000';
     // 条配色进缓存键，重配后立即按新颜色重建缓存
     this.healthBar._cache.reset();
