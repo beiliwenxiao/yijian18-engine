@@ -28,7 +28,10 @@ const DRAG_FAILURE_TEXT = {
   slotOccupied: '目标格已被其他物品占用',
   slotFull: '目标格已堆满',
   partialSwapRejected: '物品未移动',
-  itemMissing: '物品已发生变化，未移动'
+  itemMissing: '物品已发生变化，未移动',
+  sourceSlotChanged: '来源格物品已变化，未装备',
+  targetMissing: '目标角色不可用，未装备',
+  equipmentMissing: '目标角色没有装备栏'
 };
 
 /**
@@ -253,6 +256,14 @@ export class BackpackPanel extends UIElement {
 
   show() {
     const wasVisible = this.visible;
+    // 重新打开时丢弃上一次未收到 release 的按下/拖拽状态，否则第一次按下会被
+    // 旧 _drag 吞掉，要等一次点击或松开后才恢复（2026-12-13 首拖失效）。
+    if (!wasVisible) {
+      this.cancelDrag();
+      this._pointerPress = null;
+      if (this._playerEntity) this.inventoryContent.setEntity(this._playerEntity);
+      this._applyDisplayEntity();
+    }
     super.show();
     if (!wasVisible) this.resetGamepadFocus();
     this._notifyVisibilityChanged();
@@ -385,17 +396,17 @@ export class BackpackPanel extends UIElement {
     if (inputManager?.isMouseClicked?.() && !inputManager.isMouseClickHandled?.()) {
       const point = inputManager.getMousePosition?.() || { x: 0, y: 0 };
       const button = inputManager.getMouseButton?.() === 2 ? 'right' : 'left';
-      // 标题区左键按下不消费（2026-12-01 面板拖拽通道）：返回 false 让按下沿落到
-      // 世界交互层的 UIClickHandler.handleTitleBarPress——按住背包标题可拖动面板，
-      // 拖拽推进/释放与位置缓存由 ScenePanelLayout 每帧接线（getTitleBarRect 已排除关闭钮）。
-      if (button === 'left' && !this._isTitleBarPress(point)) {
-        const handled = this.handleMouseClick(point.x, point.y, button);
-        if (handled || inputManager.mouse?.isTouch === true) inputManager.markMouseClickHandled?.();
-        else if (button === 'left' && !this.containsPoint(point.x, point.y)) {
-          this.hide();
-          inputManager.markMouseClickHandled?.();
-        }
+      // 按下沿不消费的三种情况（2026-12-12 用户裁定：拖动其他面板不得关闭背包）：
+      // ① 自己的标题区 → PANEL_UI 层拖拽通道拖动背包；
+      // ② 背包外（其他面板标题/空白）→ 放行给 PANEL_UI 层 handleUIClick——命中其他
+      //    面板标题走拖拽通道，命中面板内容由该面板消费，点空白才由既有逻辑关背包；
+      // 若在模态层直接 hide+mark，会把按下沿吞掉，其他面板永远拖不起来。
+      if (button === 'left'
+        && (this._isTitleBarPress(point) || !this.containsPoint(point.x, point.y))) {
+        return false;
       }
+      const handled = this.handleMouseClick(point.x, point.y, button);
+      if (handled || inputManager.mouse?.isTouch === true) inputManager.markMouseClickHandled?.();
     }
 
     if (gamepad?.isButtonPressed?.(PadButton.B) || gamepad?.isButtonPressed?.(PadButton.RS)) {
@@ -483,8 +494,11 @@ export class BackpackPanel extends UIElement {
     if (typeof this._onIntentSource !== 'function') return undefined;
     let enriched = { ...(payload || {}) };
     const inventoryEntity = this.inventoryContent?._entitySource;
+    // 始终显式带来源背包（2026-12-12）：不能依赖 inventoryEntity === _playerEntity。
+    // 附身/切换操控的过渡期两者可能暂时不一致，省略 inventoryId 会让命令去 actor
+    // 背包里找物品并返回 itemMissing；M6 后这也是「从哪个格拖出」的唯一来源事实。
     if (['item.equip', 'item.use', 'item.drop', 'item.repair'].includes(intentType)
-      && inventoryEntity && inventoryEntity !== this._playerEntity) {
+      && inventoryEntity?.id && !enriched.inventoryId) {
       enriched.inventoryId = `${inventoryEntity.id}:inventory`;
     }
     if (intentType === 'item.equip' && this.selectedCompanionEntity
@@ -1078,11 +1092,18 @@ export class BackpackPanel extends UIElement {
    */
   _beginDragPress(source, point) {
     if (!point || this._itemActionMenu.visible) return false;
-    if (this._drag) return this._drag.phase === 'press';
+    // 拖拽进行中的重复按下（多指）不重建状态，松开时统一落下。
+    if (this._drag?.phase === 'drag') return true;
+    // 新按下沿一律以当前格子为准重建 press 状态。旧实现遇到未收到 release 的
+    // 残留 press 会直接复用旧 source，表现为“第一次拖拽无效/拖的是旧物品，
+    // 点一次或松开后第二次才正常”。
+    const replacedStalePress = this._drag?.phase === 'press';
+    if (replacedStalePress) this._drag = null;
     const item = source.kind === 'inventory'
       ? source.panel.entity?.getComponent?.('inventory')?.getSlot?.(source.slotIndex)?.item || null
       : this.playerInfoContent.getEquipmentItem(source.slotType);
     if (!item) return false;
+    console.log(`[Drag] 按下登记 kind=${source.kind} item=${item.id} (${point.x},${point.y})`);
     this._drag = {
       phase: 'press',
       source,
@@ -1108,6 +1129,7 @@ export class BackpackPanel extends UIElement {
     drag.y = y;
     if (drag.phase !== 'press' || Math.hypot(x - drag.startX, y - drag.startY) < drag.threshold) return;
     drag.phase = 'drag';
+    console.log(`[Drag] 起拖 item=${drag.item?.id} 位移=${Math.round(Math.hypot(x - drag.startX, y - drag.startY))}`);
     // 起拖后取消触屏长按计时；拖拽过程中不弹物品菜单
     this.inventoryContent.cancelLongPress();
   }
@@ -1120,7 +1142,28 @@ export class BackpackPanel extends UIElement {
     const drag = this._drag;
     this._drag = null;
     if (!drag || !this.visible) return false;
-    if (drag.phase === 'drag') return this._dropDrag(drag, x, y);
+    if (drag.phase === 'drag') {
+      // 点按微动兜底（2026-12-12）：按下后指针小幅移动（<2×阈值）且落回原位 = 视为点击。
+      // 触屏 12px 阈值内手指微动极常见——误判成拖拽后拖回原格落下=原地放回，装备/使用动作被吞。
+      const smallMove = !!drag.tapAction
+        && Number.isFinite(drag.startX)
+        && Math.hypot(x - drag.startX, y - drag.startY) < drag.threshold * 2;
+      if (smallMove) {
+        const target = this._resolveDropTarget(x, y);
+        if (target && this._dropTargetState(drag, target) === 'neutral') {
+          drag.tapAction();
+          return true;
+        }
+      }
+      const dropped = this._dropDrag(drag, x, y);
+      const dropTarget = this._resolveDropTarget(x, y);
+      const dropLabel = dropTarget
+        ? `${dropTarget.kind}:${dropTarget.slotType ?? dropTarget.slotIndex ?? (dropTarget.panel === this.inventoryContent ? '主背包' : dropTarget.panel === this.personalContent ? '随身包' : '?')}`
+        : 'null';
+      console.log(`[Drag] 松开落下 落点=${dropLabel} 结果=${dropped}`);
+      return dropped;
+    }
+    console.log(`[Drag] 松开视为点击 phase=${drag.phase} 有tapAction=${!!drag.tapAction}`);
     if (drag.tapAction) drag.tapAction();
     return true;
   }
@@ -1211,8 +1254,12 @@ export class BackpackPanel extends UIElement {
     // 拖拽期间物品已被其他命令消耗：取消
     if (!stack?.item) return false;
     const item = stack.item;
+    const sourceId = this._inventoryRef(source.panel);
     const payload = { itemId: item.id, instanceId: item.instanceId ?? null };
     if (target.kind === 'equipmentSlot' || target.kind === 'equipmentArea') {
+      // 拖拽装备的可信来源背包与来源格：命令侧据此扣减，不能回退到 actor 当前背包。
+      if (sourceId) payload.inventoryId = sourceId;
+      payload.fromIndex = source.slotIndex;
       if (!this._isEquippable(item)) {
         this._notifyDragFailure('itemNotEquippable');
         return false;
@@ -1220,9 +1267,10 @@ export class BackpackPanel extends UIElement {
       // 命中装备槽则装备到该槽；只命中装备区则按常规规则自动选槽。
       // 经 _forwardIntent 注入扣减背包 inventoryId 与装备归属 targetId（左侧展示的角色）
       if (target.kind === 'equipmentSlot') payload.slot = target.slotType;
-      return this._submitDragIntent('item.equip', payload, source.panel);
+      const submitted = this._submitDragIntent('item.equip', payload);
+      console.log(`[Drag] 落到装备槽提交 item=${item.id} payload=${JSON.stringify(payload)} 已发起=${submitted}`);
+      return submitted;
     }
-    const sourceId = this._inventoryRef(source.panel);
     const targetId = this._inventoryRef(target.panel);
     if (!sourceId || !targetId) return false;
     if (target.kind === 'bagSlot') {
@@ -1256,8 +1304,18 @@ export class BackpackPanel extends UIElement {
     const result = this._forwardIntent(intentType, payload, {});
     if (!result || typeof result.then !== 'function') return false;
     result
-      .then(outcome => { if (outcome?.ok !== true) this._notifyDragFailure(outcome?.code); })
-      .catch(() => this._notifyDragFailure(null));
+      .then(outcome => {
+        if (outcome?.ok !== true) {
+          console.warn(`[Drag] ${intentType} 失败 code=${outcome?.code || 'unknown'} message=${outcome?.error?.message || ''}`);
+          this._notifyDragFailure(outcome?.code);
+        } else {
+          console.log(`[Drag] ${intentType} 成功 action=${outcome?.value?.action || ''} slot=${outcome?.value?.slot || ''}`);
+        }
+      })
+      .catch(error => {
+        console.warn(`[Drag] ${intentType} 异常`, error);
+        this._notifyDragFailure(null);
+      });
     return true;
   }
 

@@ -10,6 +10,10 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
+    watch: {
+      // 游戏运行时存档/缩略图不是源码：写入时禁止触发 HMR 或整页重载。
+      ignored: ['**/saves/**']
+    },
     // dev 冷启动预热：提前转换游戏入口模块链，缓解首次导航后旧文档画面长时间停留
     warmup: {
       clientFiles: [

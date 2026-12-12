@@ -61,7 +61,12 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
-    fs: { allow: [repoRoot] }
+    fs: { allow: [repoRoot] },
+    watch: {
+      // 运行时存档镜像会在游戏过程中高频写入；不得触发 Vite HMR/整页重载，
+      // 否则保存请求与正在加载的区块资源会被页面重载一并中止。
+      ignored: ['**/saves/**']
+    }
   },
   build: {
     outDir,

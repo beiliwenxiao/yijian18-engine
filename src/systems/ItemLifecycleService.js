@@ -12,6 +12,7 @@
 
 import { LootResolver } from './resolvers/LootResolver.js';
 import { SceneEquipmentFlow } from '../core/scene/SceneEquipmentFlow.js';
+import { TOOL_SLOT_BY_TYPE } from '../ecs/components/EquipmentComponent.js';
 import { normalizeCapabilities } from './items/CapabilityStrategyRegistry.js';
 
 export const ITEM_LIFECYCLE_COMMANDS = Object.freeze({
@@ -203,10 +204,27 @@ export class ItemLifecycleService {
     return capabilities.some(value => (value?.id || value?.capabilityId) === capabilityId) || legacyPredicate;
   }
 
-  _itemFromInventory(inventory, itemId, instanceId = null) {
-    const stack = (inventory?.slots || []).find(value => value?.item?.id === itemId
+  _itemFromInventory(inventory, itemId, instanceId = null, slotIndex = null) {
+    const slots = inventory?.slots || [];
+    // 优先使用命令带来源格；该格失配时，只有全背包仅剩唯一匹配物品才允许
+    // 重新定位（兼容筛选/滚动后的过期索引）。多份同名物品禁止猜测，避免扣错格。
+    if (Number.isInteger(slotIndex)) {
+      const stack = slots[slotIndex];
+      if (stack?.item?.id === itemId && (!instanceId || stack.item.instanceId === instanceId)) {
+        return { stack, item: stack.item, index: slotIndex };
+      }
+      // 筛选/滚动视图可能给出过期索引（首次打开、物品刚移动过）。只有在全背包
+      // 仍恰好存在一件匹配物品时才回退到真实槽位；多份同名物品禁止猜测。
+      const matches = slots.map((value, index) => ({ value, index })).filter(({ value }) =>
+        value?.item?.id === itemId && (!instanceId || value.item.instanceId === instanceId));
+      if (matches.length !== 1) return null;
+      const only = matches[0];
+      return { stack: only.value, item: only.value.item, index: only.index, revalidated: true };
+    }
+    const index = slots.findIndex(value => value?.item?.id === itemId
       && (!instanceId || value.item.instanceId === instanceId));
-    return stack ? { stack, item: stack.item } : null;
+    if (index < 0) return null;
+    return { stack: slots[index], item: slots[index].item, index };
   }
 
   _preparePickup(command, actor, inventory) {
@@ -475,6 +493,32 @@ export class ItemLifecycleService {
         picked: complete === true
       };
       try { this.onItemGained(item, actor); } catch (error) { console.warn('Item gained presentation failed', error); }
+      // 生活工具默认装备（2026-12-12 用户裁定）：拾取剥皮刀/斧头等生活工具时，
+      // 对应生活槽（剥皮/伐木/采矿/钓鱼）为空则默认穿上
+      try { this._autoEquipLifeTool(actor, runtimeItem); } catch (error) { console.warn('Life tool auto equip failed', error); }
+    }
+  }
+
+  /**
+   * 拾取收尾的生活工具自动装备：subType='tool' 且 toolType 有生活槽映射
+   * （skinningKnife→剥皮 / axe→伐木 / pickaxe→采矿 / fishingRod→钓鱼）时，
+   * 对应槽位为空则把刚拾取的物品从背包穿上。事务已提交后执行，任何失败
+   * （槽已占用 / 装备失败 / 背包移除异常）只保持背包持有，不丢物品。
+   */
+  _autoEquipLifeTool(actor, item) {
+    if (!actor || item?.subType !== 'tool') return;
+    const slot = TOOL_SLOT_BY_TYPE[item.toolType];
+    if (!slot) return;
+    const equipment = actor.getComponent?.('equipment');
+    const inventory = actor.getComponent?.('inventory');
+    if (!equipment || !inventory || equipment.getEquipment?.(slot)) return;
+    const found = this._itemFromInventory(inventory, item.definitionId || item.id, item.instanceId || null);
+    if (!found) return;
+    const equipItem = found.stack.item;
+    if (!this.equipmentSystem?.equipItem?.(actor, slot, equipItem)) return;
+    if (inventory.removeItem(equipItem.id, 1) < 1) {
+      // 背包移除异常：卸下放回，保持物品不丢
+      this.equipmentSystem?.unequipItem?.(actor, slot);
     }
   }
 
@@ -603,8 +647,12 @@ export class ItemLifecycleService {
   }
 
   _prepareEquip(command, actor, inventory) {
-    const found = this._itemFromInventory(inventory, command.payload.itemId, command.payload.instanceId);
-    if (!found) return { ok: false, code: 'itemMissing' };
+    const rawFromIndex = command.payload.fromIndex;
+    const fromIndex = Number.isInteger(rawFromIndex) && rawFromIndex >= 0 ? rawFromIndex : null;
+    const found = this._itemFromInventory(
+      inventory, command.payload.itemId, command.payload.instanceId, fromIndex
+    );
+    if (!found) return { ok: false, code: fromIndex !== null ? 'sourceSlotChanged' : 'itemMissing' };
     const definition = this._definition(found.item.definitionId || found.item.id) || found.item;
     if (!this._hasCapability(definition, 'equippable', found.item.type === 'equipment' || found.item.type === 'tool')) {
       return { ok: false, code: 'itemNotEquippable' };
@@ -620,6 +668,13 @@ export class ItemLifecycleService {
     }
     const equipQuantity = item.subType === 'ammo' ? found.stack.quantity : 1;
     if (item.subType === 'ammo') item.quantity = equipQuantity;
+    // 拖拽来源格在 commit 前发生变化时，预检必须失败而不是扣到别的同名格。
+    const removePreview = this.inventoryTransactions.previewRemove(
+      inventory, found.item.id, equipQuantity, found.index
+    );
+    if (removePreview.remainder > 0) {
+      return { ok: false, code: 'sourceSlotChanged', ...removePreview };
+    }
     const oldItem = equipment.getEquipment?.(slot) || null;
     const autoAmmo = slot === 'mainhand' && !item.ranged
       ? equipment.getEquipment?.('offhand') : null;
@@ -649,7 +704,7 @@ export class ItemLifecycleService {
         transactionIds.push(removeId);
         const removed = this.inventoryTransactions.commit({
           type: 'remove', inventory, itemId: found.item.id, quantity: equipQuantity,
-          allowPartial: false, operationId: removeId
+          allowPartial: false, slotIndex: found.index, operationId: removeId
         });
         if (!removed.ok) return removed;
         const replaced = this.equipmentSystem.equipItem(target, slot, item);

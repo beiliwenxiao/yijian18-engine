@@ -54,15 +54,21 @@ export function parseBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let totalBytes = 0;
+    let sizeError = null;
     req.on('data', chunk => {
+      if (sizeError) return;
       chunks.push(chunk);
       totalBytes += chunk.length;
-      if (totalBytes > 22 * 1024 * 1024) {
-        req.destroy();
-        reject(Object.assign(new Error('请求体过大'), { statusCode: 413 }));
+      if (totalBytes > 64 * 1024 * 1024) {
+        // 不能在这里 req.destroy()：那会让浏览器只看到 ERR_CONNECTION_ABORTED，
+        // 拿不到 413，也无法区分“快照过大”和“开发服务器中断”。停止累计并继续
+        // 排空请求，等 end 后由统一 catch 返回结构化 413。
+        sizeError = Object.assign(new Error('请求体过大（上限 64MB）'), { statusCode: 413 });
+        chunks.length = 0;
       }
     });
     req.on('end', () => {
+      if (sizeError) { reject(sizeError); return; }
       try {
         const body = Buffer.concat(chunks).toString('utf8');
         resolve(JSON.parse(body || '{}'));

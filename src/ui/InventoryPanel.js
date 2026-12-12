@@ -1374,10 +1374,14 @@ export class InventoryPanel extends UIElement {
     if (slotIndex >= 0) {
       if (button === 'left') {
         // 拖拽互传（M4-3，2026-12-07 D8/D11）：有物品的格子先交给组合面板登记拖拽候选；
-        // 桌面端的即时动作（装备/使用）改由组合面板在「松开且未拖动」时触发
-        const dragRegistered = !!this.onItemPress
-          && !!this.entity?.getComponent?.('inventory')?.getSlot?.(slotIndex)?.item
-          && this.onItemPress({ slotIndex, x, y }) === true;
+        // 桌面端的即时动作（装备/使用）改由组合面板在「松开且未拖动」时触发。
+        // 签名 (slotIndex, x, y)——与 BackpackPanel 的 onItemPress 回调一致（2026-12-12 修复：
+        // 此前传对象 {slotIndex,x,y}，回调按位置取参把整个对象当 slotIndex，登记永远失败，
+        // 拖拽从不启动，点击全靠「未登记回退」即时执行）
+        const stackItem = this.entity?.getComponent?.('inventory')?.getSlot?.(slotIndex)?.item;
+        const dragRegistered = !!this.onItemPress && !!stackItem
+          && this.onItemPress(slotIndex, x, y) === true;
+        if (!dragRegistered) console.log(`[Drag] 格子按下未登记 slot=${slotIndex} item=${stackItem?.id || '空'} onItemPress=${typeof this.onItemPress}`);
         if (!this.showTooltip) {
           // 移动端：不立即使用/装备，进入长按检测模式
           // 短按释放 → update() 中执行 handleSlotLeftClick

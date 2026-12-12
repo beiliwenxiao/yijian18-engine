@@ -137,7 +137,9 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
   }
 
   submitItemIntent(intentType, payload = {}, options = {}) {
-    const actorId = options.actorId || this.playerEntity?.id;
+    // 操控切换的短暂间隙 playerEntity 可能为空：稳定主角本体仍可作为命令 actor；
+    // 具体背包由 payload.inventoryId 决定，装备归属由 payload.targetId 决定。
+    const actorId = options.actorId || this.playerEntity?.id || this.context?.player?.entity?.id;
     if (!actorId || !this.sceneRuntime?.commandGateway) {
       return Promise.resolve({ ok: false, code: 'itemCommandUnavailable' });
     }

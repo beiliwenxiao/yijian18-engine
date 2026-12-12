@@ -120,9 +120,13 @@ export class InventoryTransactionService {
     return { requested, accepted, remainder: requested - accepted, reason };
   }
 
-  previewRemove(inventory, itemId, quantity = 1) {
+  previewRemove(inventory, itemId, quantity = 1, slotIndex = null) {
     const requested = positiveInteger(quantity);
-    const available = inventory?.getItemCount?.(itemId) || 0;
+    // 指定来源格（装备拖拽）时只计算该格数量，不能用全背包同名物品兜底。
+    const available = Number.isInteger(slotIndex)
+      ? (inventory?.slots?.[slotIndex]?.item?.id === itemId
+        ? (Number(inventory.slots[slotIndex].quantity) || 0) : 0)
+      : (inventory?.getItemCount?.(itemId) || 0);
     const accepted = Math.min(requested, available);
     return { requested, accepted, remainder: requested - accepted, reason: accepted ? null : 'itemMissing' };
   }
@@ -341,10 +345,20 @@ export class InventoryTransactionService {
     return { ok: true, code: null, requested: preview.requested, accepted, remainder: preview.requested - accepted };
   }
 
-  _commitRemove({ inventory, itemId, quantity = 1, allowPartial = false } = {}) {
-    const preview = this.previewRemove(inventory, itemId, quantity);
+  _commitRemove({ inventory, itemId, quantity = 1, allowPartial = false, slotIndex = null } = {}) {
+    const preview = this.previewRemove(inventory, itemId, quantity, slotIndex);
     if (preview.accepted === 0 || (!allowPartial && preview.remainder > 0)) {
       return { ok: false, code: preview.reason || 'insufficientItems', ...preview };
+    }
+    // 来源格移除用槽位快照，避免 removeItem 全背包扫描误删其他同名格。
+    if (Number.isInteger(slotIndex) && typeof inventory.removeFromSlot === 'function') {
+      const before = this._snapshotSlots(inventory);
+      const removed = inventory.removeFromSlot(slotIndex, preview.accepted);
+      if (!removed || removed.quantity !== preview.accepted) {
+        this._restoreSlots(inventory, before);
+        return { ok: false, code: 'commitMismatch', requested: preview.requested, accepted: 0, remainder: preview.requested };
+      }
+      return { ok: true, code: null, requested: preview.requested, accepted: removed.quantity, remainder: preview.requested - removed.quantity };
     }
     const before = snapshotInventory(inventory);
     const accepted = inventory.removeItem(itemId, preview.accepted);

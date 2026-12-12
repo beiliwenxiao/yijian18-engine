@@ -506,9 +506,11 @@ async function confirmSavePicker() {
             // 防线的行号+损坏片段），完整 hits 在控制台 warn 里。
             const firstError = saved?.errors?.[0];
             const reason = firstError?.message ? String(firstError.message).slice(0, 120) : '未知原因';
-            const message = saved?.ok ? `已手动保存到栏位 ${selection.index}`
-                : saved?.snapshot ? `手动存档已写入 IndexedDB，但存档文件保存失败：${reason}（详情见控制台）。`
-                : '手动保存失败，请稍后重试。';
+            const message = !saved || saved.ok === false
+                ? '手动保存失败，请稍后重试。'
+                : saved?.filePersisted === false
+                    ? `已保存到栏位 ${selection.index}（浏览器存储）；开发目录镜像失败：${reason}`
+                    : `已手动保存到栏位 ${selection.index}`;
             shell.setLoginMessage(message);
             if (isSavePickerOpen()) await renderSaveSlots('manualSave');
             return;

@@ -220,17 +220,23 @@ async function saveCurrentGame({ silent = false } = {}) {
         return result;
     }
     const fileResult = await persistSaveFiles(shell.saveGames.slotId(shell.activeSaveSlot), result.snapshot);
-    const completed = { ...result, ok: fileResult.ok, filePersisted: fileResult.ok, errors: [...result.errors, ...fileResult.errors] };
+    // IndexedDB 是运行时存档权威；开发目录镜像失败（连接中断/服务重启）不把
+    // 已成功的手动存档改判为失败——与 AutoSaveCore 口径一致。
+    const completed = {
+        ...result,
+        ok: true,
+        saved: true,
+        filePersisted: fileResult.ok,
+        errors: [...result.errors, ...fileResult.errors]
+    };
     if (!silent) {
-        // 失败原因透传（2026-12-07）：fileResult.errors[0].message 含服务端拒绝码/422 乱码
-        // 防线的行号+损坏片段——只提示「保存失败」时用户无法定位坏字段（控制台 warn 有完整 hits）。
         const firstError = fileResult.errors?.[0];
         const reason = firstError?.message ? String(firstError.message).slice(0, 120) : '未知原因';
         shell.setLoginMessage(fileResult.ok
             ? `已手动保存到栏位 ${shell.activeSaveSlot}`
-            : `手动存档已写入 IndexedDB，但存档文件保存失败：${reason}（详情见控制台）。`);
+            : `已保存到栏位 ${shell.activeSaveSlot}（浏览器存储）；开发目录镜像失败：${reason}`);
     }
-    if (!fileResult.ok) console.warn('手动存档文件保存失败', fileResult.errors);
+    if (!fileResult.ok) console.warn('手动存档文件镜像失败，但 IndexedDB 已成功', fileResult.errors);
     return completed;
 }
 
