@@ -355,6 +355,9 @@ export class EntityFactory {
       mainElement: stats.mainElement || 0,
       elementAttack: stats.elementAttack || {},
       elementDefense: stats.elementDefense || {},
+      // 六项核心属性（2026-12-12 六项合并）：enemy 定义可声明资质（将领实体展示用），
+      // 缺省走 StatsComponent 默认 10；派生开关不透传（敌人四维直填，D6）
+      attributes: stats.attributes,
       unitType: stats.unitType || 0
     }));
     

@@ -33,8 +33,18 @@ const ATTRIBUTE_LABELS = Object.freeze({
   leadership: '统御', intelligence: '谋略', politics: '政治'
 });
 
-/** 每升 1 级获得的可分配属性点（与成长点并存：成长点走技能树，属性点走六项属性）。 */
+/** 每升 1 级的属性点速率（可加点数按等级折算的基数）。 */
 const ATTRIBUTE_POINTS_PER_LEVEL = 3;
+
+/**
+ * 可加点数按等级折算（2026-12-12 用户裁定）：(等级−1)×每级点数。
+ * 不靠升级事件累计——available 恒等于折算值 − 已分配，读档/换实体/旧档自洽
+ * （旧档账本膨胀的超额分配在折算下自然归零，不再可投）。
+ */
+function earnedAttributePoints(level) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  return (lv - 1) * ATTRIBUTE_POINTS_PER_LEVEL;
+}
 
 const methods = {
   /**
@@ -42,19 +52,26 @@ const methods = {
    * 等级经验仍在 stats 组件里；这里只存「升级获得但未分配的点数」与「已加到各项的点数」，
    * 随 GameLoader 存档的 storyState.playerAttributePoints 持久化（旧存档缺省 = 0）。
    * 旧档折算（D1）：allocated 旧八键按折算表求和并入新六键（力量+武力→力量、
-   * 耐力→体质、智力+精神→谋略……），重复读档幂等；下次记账写回即固化新键。
+   * 耐力→体质、智力+精神→谋略……）——foldLegacyAttributeValues 的映射表已含新六键
+   * 1:1 落位，折算结果即完整合计，直接采用（不得叠加 saved 原值，会双计）。
+   * 重复读档幂等；下次记账写回即固化新键。
    */
   getAttributePointsState() {
     const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
     const saved = story.playerAttributePoints;
     const folded = foldLegacyAttributeValues(saved?.allocated);
     const allocated = {};
+    let allocatedTotal = 0;
     for (const key of ATTRIBUTE_KEYS) {
-      allocated[key] = Math.max(0, Math.floor(Number(saved?.allocated?.[key]) || 0))
-        + Math.max(0, Math.floor(Number(folded[key]) || 0));
+      allocated[key] = Math.max(0, Math.floor(Number(folded[key]) || 0));
+      allocatedTotal += allocated[key];
     }
+    // available 按等级折算：不读 saved.available（旧档累计值弃用）
+    const level = Math.max(1, Math.floor(
+      Number(this.playerEntity?.getComponent?.('stats')?.level) || 1
+    ));
     return {
-      available: Math.max(0, Math.floor(Number(saved?.available) || 0)),
+      available: Math.max(0, earnedAttributePoints(level) - allocatedTotal),
       allocated
     };
   },
@@ -117,7 +134,7 @@ const methods = {
   /**
    * 玩家主动加点：升级时由玩家自己选择加到哪一项（2026-12-08 用户裁定）。
    * 账本是唯一事实源，stats 上的已分配增量统一由 restoreAllocatedAttributes 按实体幂等应用；
-   * 这里在记账后立刻补 1 点（已应用过的实体），面板属性行与战斗读取即时生效。
+   * 可用点数按等级折算（earnedAttributePoints − 已分配），这里只记 allocated。
    * @returns {{ok:boolean, code?:string, attribute?:string}}
    */
   allocateAttributePoint(attribute) {
@@ -129,8 +146,8 @@ const methods = {
     }
     const stats = this.playerEntity?.getComponent?.('stats');
     if (!stats) return { ok: false, code: 'playerStatsUnavailable' };
-    state.available -= 1;
     state.allocated[attribute] = (state.allocated[attribute] || 0) + 1;
+    state.available = Math.max(0, state.available - 1);
     this._writeAttributePointsState(state);
     if (this.playerEntity._attributePointsApplied === true) {
       stats[attribute] = Math.max(0, Math.floor(Number(stats[attribute]) || 0)) + 1;
@@ -186,10 +203,8 @@ const methods = {
     if (progression && playerId) {
       progression.grantPoints(playerId, pool, gainedPoints);
     }
-    // 升级同时发可分配属性点（玩家自己决定加到哪一项，见 allocateAttributePoint）
-    const attributeState = this.getAttributePointsState();
-    attributeState.available += ATTRIBUTE_POINTS_PER_LEVEL * result.levelsGained;
-    this._writeAttributePointsState(attributeState);
+    // 可分配属性点不再随升级事件累计——按等级折算现算（getAttributePointsState），
+    // 升级自动提高可投点数上限（(等级−1)×3 − 已分配）。
     // 升级视觉反馈：玩家位置双层金色粒子环爆发 + 头顶飘字
     const transform = this.playerEntity?.getComponent?.('transform');
     const particles = this.particleSystem;
@@ -219,7 +234,7 @@ const methods = {
       '#ffd479'
     );
     this.notificationSystem?.addNotification?.(
-      `升到 ${result.level} 级，获得 ${gainedPoints} 成长点、${ATTRIBUTE_POINTS_PER_LEVEL * result.levelsGained} 属性点`,
+      `升到 ${result.level} 级，获得 ${gainedPoints} 成长点（属性点按等级折算，面板可投）`,
       'success'
     );
     this.gameLoader?.triggerSystem?.fire?.('character.levelUp', {

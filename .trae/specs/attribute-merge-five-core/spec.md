@@ -46,7 +46,9 @@
   缺失键按同规则生成并**固化为明确数值写入 heroes[]**（不做运行时随机）。
   **以后新将领未特别说明的也按此分配**（档位未说明默认绿档）——生成器
   `AttributeMath.generateGeneralQualifications(tier, rng)`（rng 注入，禁 Math.random）。
-  主角资质不适用此规则（仍走 CharactersConfig 设计值）。
+  **玩家同池**（2026-12-12 六次裁定）：主角资质也按绿档初始化——CharactersConfig 四主角
+  固化绿档值（按角色 id 种子生成），取消「主角走设计值」例外；可加点数**按等级折算**：
+  available = (等级−1)×3 − 已分配（账本只记 allocated，升级事件不再累计，旧档累计值弃用）。
 - **每项属性 = 资质 X₀（开局固定）+ 累计加点 ΔX**；每级 3 点（与现行一致）、
   6 项自由投、无硬上限（超 100 后 L(x) 继续压缩，不锁不转生）。
 - 女骑士/军师/任意武将共用同一张表、同一套公式，差异只在配比——
@@ -219,7 +221,7 @@ D = [ A × 技能倍率 + 20·L(谋略) ] × (1 + 0.30·军团气势P) × 兵种
 | 位置 | 变更 |
 |---|---|
 | [StatsComponent](file:///d:/yijian18-engine/src/ecs/components/StatsComponent.js#L79-L100) | 八项平铺字段 → 六项（strength/agility/constitution/leadership/intelligence/politics），全部默认 10 的语义改为「资质 X₀ + ΔX」两段；`maxMp/mp` 字段保留、语义改怒气（D2=A；战斗内资源：开战 40/上限 100/脱战清空，不入档——存档采集清单的 mp/maxMp 置常量兼容旧档） |
-| 加点账本 `storyState.playerAttributePoints` | `ATTRIBUTE_KEYS` 8→6；`allocated` 旧键折算（D1）；每级 3 点（与现行一致，点数常量不改） |
+| 加点账本 `storyState.playerAttributePoints` | `ATTRIBUTE_KEYS` 8→6；`allocated` 旧键折算（D1）；可加点数按等级折算：available = (等级−1)×3 − 已分配（2026-12-12 六次裁定，升级事件不再累计、saved.available 弃用） |
 | [CharactersConfig](file:///d:/yijian18-engine/example/sanguo_zhangjiao/data/CharactersConfig.js) | `attributes` 从个人五项 → 新六项资质 X₀（数值待配，示例 72/60/42 仅为格式参考） |
 | [heroes[]](file:///d:/yijian18-engine/example/sanguo_zhangjiao/project/library.json#L4770) | **stats 键直接改新六键**（决策 D3=B）：`strength/agility/constitution/leadership/intelligence/politics`（资质值）+ `level`；旧 `command` 键退役（统御资质并入 `leadership`）、旧 `might` 键退役（武力资质并入 `strength`）、`agility` 需补资质缺省（按兵种配比给建议值）；**缺失键按将领默认资质规则补齐（D11：300 总额随机、单项 ≤100，转换时一次性固化为明确数值）**；战斗四维 `maxHp/attack/defense/speed` 从 stats 移除、改由派生公式统一计算；`aura/deploySlot/rankId/unitId/classId/factionId/tags` 不动。读者同步改造：`resolveCommandCap` 输入源、`_ensureZhangjiaoEntity` 附身装配、战场装配读将/光环链 |
 | 武器伤害属性 | 武器定义标注伤害属性键（近战 `strength` / 远程 `agility`）：显式字段优先，缺省按 subType 推断（弓弩/投掷类 → agility，其余 → strength）；stats.attack 派生按当前主手武器取对应资质，赤手按力量 |
@@ -271,7 +273,7 @@ D = [ A × 技能倍率 + 20·L(谋略) ] × (1 + 0.30·军团气势P) × 兵种
 | D8 | 看破机制定位 | **A 技能减伤** | `技能减伤 = 30%·L(谋略)`（封顶 30%），与护甲分工（甲防普攻、看破防技能）；落点 CombatResolver 技能结算目标侧 |
 | D9 | 战斗手感派生 | **速度三项挂敏捷、格挡走装备** | 攻击间隔/移动速度/闪躲随敏捷成长（坐骑修正保留），格挡维持盾牌/重甲词条（§3.1.2，公式建议值待配平）；不引入装备重量与负重（撤销补 weight 字段计划） |
 | D10 | 武力拆分与加点 | **力量+敏捷 六项、每级 3 点** | 武力拆为力量（近战伤/破甲/击退）+ 敏捷（远程伤/攻速/闪避/移速），弓手近战靠配比分化（2026-12-12 三次裁定，推翻原「不设敏捷」与「每级 4 点」）；每级 3 点与现行一致 |
-| D11 | 将领默认资质 | **四档制：绿180/蓝300/紫420/红540，6 份随机每份均值−10~+19** | 将领资质分四档（2026-12-12 五次裁定，取代原「300 随机、单项≤100」）；19 条 heroes 按叙事地位定档固化写入数据（张角红、六方统帅紫、诸将蓝、信众/占位绿）；新将领未特别说明按同规则分配（默认绿档）；生成器 `generateGeneralQualifications(tier, rng)`，主角资质仍走 CharactersConfig 设计值 |
+| D11 | 将领默认资质 | **四档制：绿180/蓝300/紫420/红540，6 份随机每份均值−10~+19** | 将领资质分四档（2026-12-12 五次裁定，取代原「300 随机、单项≤100」）；19 条 heroes 按叙事地位定档固化写入数据（张角红、六方统帅紫、诸将蓝、信众/占位绿）；新将领未特别说明按同规则分配（默认绿档）；生成器 `generateGeneralQualifications(tier, rng)`。**玩家同池**（六次裁定）：主角也按绿档初始化（CharactersConfig 固化绿档值），可加点数按等级折算 (等级−1)×3−已分配 |
 | D12 | 俘获转化公式 | **建议值待配平** | 转化率 `C = 15%+45%·L(政治)`，战果结算按击破敌军 ×C 收编后备兵力（可选折军粮分支待裁定）（2026-12-12 补全公式） |
 | D13 | 军团乘子定名 | **军团气势 P** | `P = L(统御)·S` 定名「军团气势」，避开既有「战场士气」（实时胜负推导）与军团账本 morale 的撞名；公式与乘区不变（2026-12-12 裁定） |
 | D14 | 体力与容量 | **体力挂体质+敏捷、容量走格子总量** | 体力上限 `100·(0.6+0.5·L(体质)+0.2·L(敏捷))`（建议值，回复速率维持现状）；背包格子总量 `15+10·L(体质)`（建议值，将领随身包固定 10 格）；不引入装备重量与负重（2026-12-12 裁定） |
@@ -287,6 +289,10 @@ D = [ A × 技能倍率 + 20·L(谋略) ] × (1 + 0.30·军团气势P) × 兵种
   无需改动，但 heroes 直读 `stats.attack` 类代码需改为读派生值。
 - **折算表与 D3 的衔接**：旧档玩家折算出新六项资质；heroes 数据则由本设计直接改键——
   两条路都收敛到同一套键名，`command/might` 键全引擎退役。
+  存档侧（2026-12-12 实施）：`statsFields` 采集清单切六键（BaseGameSceneSetup）；
+  applySaveState 恢复时旧八键按折算表求和并入新六键、删真旧键（幂等），并置
+  `_attributePointsApplied=true`（存档 stats 已含账本增量，防 restoreAllocatedAttributes
+  重放双算）；将领段（generals）只存装备无属性快照，将领资质读档重建自 heroes[]，无需迁移。
 
 ## 8. 不变式与红线（合并后仍然生效）
 

@@ -62,13 +62,13 @@ describe('SanguoExperienceFlow - 属性点账本', () => {
     assert.equal(player._stats.leadership, 20);
   });
 
-  it('加点：扣 1 点余额、记入账本并立即加到 stats（统御）', () => {
-    flow._writeAttributePointsState({ available: 2, allocated: {} });
+  it('加点：扣 1 点余额、记入账本并立即加到 stats（统御）——Lv2 折算 3 点', () => {
+    player._stats.level = 2; // 等级折算：(2−1)×3 = 3 点可投
     flow.restoreAllocatedAttributes();
     const before = player._stats.leadership;
     const result = flow.allocateAttributePoint('leadership');
     assert.equal(result.ok, true);
-    assert.equal(flow.getAvailableAttributePoints(), 1);
+    assert.equal(flow.getAvailableAttributePoints(), 2);
     assert.equal(flow.getAllocatedAttribute('leadership'), 1);
     assert.equal(player._stats.leadership, before + 1);
   });
@@ -79,6 +79,17 @@ describe('SanguoExperienceFlow - 属性点账本', () => {
     assert.equal(result.ok, false);
     assert.equal(result.code, 'invalidAttribute');
     assert.equal(flow.getAvailableAttributePoints(), 1);
+  });
+
+  it('可加点数按等级折算：(等级−1)×3 − 已分配，升级事件不累计', () => {
+    player._stats.level = 3; // 折算 6 点
+    assert.equal(flow.getAvailableAttributePoints(), 6);
+    flow.allocateAttributePoint('strength');
+    flow.allocateAttributePoint('strength');
+    assert.equal(flow.getAvailableAttributePoints(), 4); // 6 − 已分配 2
+    // 旧档 saved.available 不再参与（弃用累计模型）
+    storyState.playerAttributePoints.available = 999;
+    assert.equal(flow.getAvailableAttributePoints(), 4);
   });
 
   it('restoreAllocatedAttributes：按实体幂等，不重复累加', () => {

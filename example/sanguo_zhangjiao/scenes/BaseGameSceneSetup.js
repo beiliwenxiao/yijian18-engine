@@ -30,6 +30,12 @@ import { Scene } from '../../../src/core/Scene.js';
 import { normalizePresentationProfile } from '../../../src/core/PresentationProfile.js';
 import presentationProfileData from '../config/presentation.json' with { type: 'json' };
 import { EntityFactory } from '../../../src/ecs/EntityFactory.js';
+import {
+  SIX_ATTRIBUTE_KEYS,
+  LEGACY_ATTRIBUTE_FOLD,
+  foldLegacyAttributeValues,
+  deriveBackpackSlots
+} from '../../../src/systems/resolvers/AttributeMath.js';
 import { InputManager } from '../../../src/core/InputManager.js';
 import UIClickHandler from '../../../src/core/UIClickHandler.js';
 import { TutorialSystem } from '../../../src/systems/TutorialSystem.js';
@@ -658,7 +664,9 @@ export class BaseGameSceneSetup extends Scene {
       'baseMaxHp', 'baseMaxMp', 'baseMaxStamina', 'baseStaminaRegen', 'baseAttack', 'baseDefense', 'baseSpeed',
       'maxHp', 'hp', 'maxMp', 'mp', 'maxStamina', 'stamina', 'staminaRegen', 'attack', 'defense', 'speed', 'level', 'exp',
       'mainElement', 'elementAttack', 'elementDefense', 'unitType', 'gold', 'attributeEffects',
-      'strength', 'agility', 'endurance', 'intelligence', 'spirit', 'might', 'politics', 'leadership',
+      // 六项核心属性（2026-12-12 六项合并）：旧八键（endurance/spirit/might）退役，
+      // 旧档恢复时经 applySaveState 的折算迁移并入新六键
+      ...SIX_ATTRIBUTE_KEYS,
       'class', 'skillPoints'
     ];
     const statsData = {};
@@ -942,14 +950,38 @@ export class BaseGameSceneSetup extends Scene {
       equipment.loadEquipment(savedPlayer.equipment);
     }
     if (stats && savedPlayer.stats) {
-      const hasSavedClass = Object.prototype.hasOwnProperty.call(savedPlayer.stats, 'class')
-        && savedPlayer.stats.class != null;
+      // 旧档折算迁移（D1，2026-12-12 六项合并）：旧八键属性按折算表求和并入新六键
+      // （力量+武力→力量、耐力→体质、智力+精神→谋略……），随后删除真旧键（幂等：
+      // 新档六键直通，重复读档不重复折算）。
+      const savedStats = JSON.parse(JSON.stringify(savedPlayer.stats));
+      // foldLegacyAttributeValues 的映射表已包含新六键 1:1 落位——折算结果即完整合计
+      // （saved 新键值 + 旧键贡献），直接赋值；不得再叠加 savedStats 原值（会双计，
+      // 2026-12-12 修复：存档3 统御 60→120/政治 42→84 的翻倍即此因）。
+      const folded = foldLegacyAttributeValues(savedStats);
+      const sixKeySet = new Set(SIX_ATTRIBUTE_KEYS);
+      for (const key of SIX_ATTRIBUTE_KEYS) {
+        savedStats[key] = Math.max(0, Math.floor(Number(folded[key]) || 0));
+      }
+      for (const legacyKey of Object.keys(LEGACY_ATTRIBUTE_FOLD)) {
+        if (!sixKeySet.has(legacyKey)) delete savedStats[legacyKey];
+      }
+      const hasSavedClass = Object.prototype.hasOwnProperty.call(savedStats, 'class')
+        && savedStats.class != null;
       if (!hasSavedClass) {
         delete stats.class;
         delete player.class;
       }
-      Object.assign(stats, JSON.parse(JSON.stringify(savedPlayer.stats)));
-      if (hasSavedClass) player.class = savedPlayer.stats.class;
+      Object.assign(stats, savedStats);
+      if (hasSavedClass) player.class = savedStats.class;
+      // 存档 stats 已包含加点账本的增量（账本增量在存档前已应用进 live 值）——
+      // 标记已应用，防 restoreAllocatedAttributes 重放造成属性点双算。
+      player._attributePointsApplied = true;
+      // 派生实体（主角）：按折算后的六项重算基线（攻/血/甲/体力）并同步背包格子总量
+      if (stats.deriveFromAttributes === true) {
+        stats.recomputeDerivedBaselines?.();
+        player.getComponent?.('inventory')
+          ?.setCapacitySlots?.(deriveBackpackSlots(stats.constitution));
+      }
     }
     if (inventory && Array.isArray(savedPlayer.inventory)) {
       inventory.setDefinitionResolver?.(id => this.gameLoader?.definitionRepository?.get('items', id)

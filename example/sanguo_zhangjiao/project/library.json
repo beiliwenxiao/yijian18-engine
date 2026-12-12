@@ -2232,7 +2232,15 @@
         "attack": 2,
         "defense": 0,
         "maxHp": 12,
-        "speed": 70
+        "speed": 70,
+        "attributes": {
+          "strength": 29,
+          "agility": 33,
+          "constitution": 27,
+          "leadership": 29,
+          "intelligence": 35,
+          "politics": 27
+        }
       },
       "templateId": "s02_yellow_child"
     },
@@ -2701,7 +2709,15 @@
         "attack": 11,
         "defense": 5,
         "maxHp": 120,
-        "speed": 92
+        "speed": 92,
+        "attributes": {
+          "strength": 49,
+          "agility": 50,
+          "constitution": 50,
+          "leadership": 51,
+          "intelligence": 48,
+          "politics": 52
+        }
       },
       "templateId": "s02_hero_liaohua"
     },
@@ -2740,7 +2756,15 @@
         "attack": 10,
         "defense": 5,
         "maxHp": 110,
-        "speed": 86
+        "speed": 86,
+        "attributes": {
+          "strength": 52,
+          "agility": 47,
+          "constitution": 48,
+          "leadership": 52,
+          "intelligence": 54,
+          "politics": 47
+        }
       },
       "templateId": "s02_hero_peiyuanshao"
     },
