@@ -91,6 +91,11 @@ export class InventoryComponent extends Component {
     this.maxSlots = options.maxSlots || 24; // 默认24个槽位（6x4）
     this.slots = new Array(this.maxSlots).fill(null); // 槽位数组
 
+    // 格数（2026-12-12 用户裁定「全队共用一个背包」）：可用格子的数量上限。
+    // 普通背包的格数恒等于物理格数，行为不变；队伍背包的格数随在册将领增减——
+    // 格数减少时已用物品保留，物理格数只保证放得下已有物品，超出格数的部分由界面标红。
+    this.capacitySlots = Math.max(this.maxSlots, Math.floor(Number(options.capacitySlots) || 0));
+
     // 战略物资账本（不占槽位的数值资源：粮草/饷银等战略级物资按数值记账）
     this.ledger = new Map();
     
@@ -126,17 +131,66 @@ export class InventoryComponent extends Component {
     if (target <= this.maxSlots) return false;
     this.slots.push(...new Array(target - this.maxSlots).fill(null));
     this.maxSlots = target;
+    this.capacitySlots = Math.max(this.capacitySlots, target);
     return true;
+  }
+
+  /**
+   * 设置格数（队伍背包随在册将领增减）。只影响之后能否放入新物品：
+   * 已用物品全部保留，物理格数保持在「格数」与「已用物品的最高格」中的较大者。
+   * @param {number} capacitySlots - 格数
+   * @returns {InventoryComponent}
+   */
+  setCapacitySlots(capacitySlots) {
+    this.capacitySlots = Math.max(0, Math.floor(Number(capacitySlots) || 0));
+    this._fitPhysicalSlots();
+    return this;
+  }
+
+  /** 已用格数是否小于格数（已用格数达到格数后，不能再放入会占用新格子的物品）。 */
+  hasFreeCapacity() {
+    return this.getUsedSlotCount() < this.capacitySlots;
+  }
+
+  /** 是否处于超额状态（已用格数超过格数）。 */
+  isOverCapacity() {
+    return this.getUsedSlotCount() > this.capacitySlots;
+  }
+
+  /**
+   * 为「内部搬动」（卸下装备、换装时放回旧装备等）准备空位：没有空格时在末尾补一个
+   * 超出格数的格子。卸下装备不受格数限制（2026-12-12 用户裁定：超额期间只限制新增物品）。
+   * @returns {boolean} 是否补了新格子
+   */
+  ensurePhysicalSlot() {
+    if (this.slots.includes(null)) return false;
+    this.slots.push(null);
+    this.maxSlots = this.slots.length;
+    return true;
+  }
+
+  /** 物理格数收敛到「格数」与「已用物品最高格」中的较大者：只裁掉末尾空格，不动物品。 */
+  _fitPhysicalSlots() {
+    let highestUsed = this.slots.length - 1;
+    while (highestUsed >= 0 && !this.slots[highestUsed]) highestUsed--;
+    const size = Math.max(this.capacitySlots, highestUsed + 1);
+    if (size < this.slots.length) this.slots.length = size;
+    else while (this.slots.length < size) this.slots.push(null);
+    this.maxSlots = this.slots.length;
   }
 
   /**
    * 添加物品到背包
    * @param {Object} item - 物品数据
    * @param {number} quantity - 数量
+   * @param {Object} [options]
+   * @param {boolean} [options.limitByCapacity=false] - 按「格数」限制（新增物品：拾取、获得等）。
+   *   格数已用满时只能堆叠到已有物品上，不再占用新格子；卸下装备等内部搬动不传此项
    * @returns {number} 实际添加的数量
    */
-  addItem(item, quantity = 1) {
+  addItem(item, quantity = 1, { limitByCapacity = false } = {}) {
     let remainingQuantity = quantity;
+    const canTakeSlot = !limitByCapacity || this.hasFreeCapacity();
     
     // 首先尝试堆叠到现有物品
     if (item.maxStack > 1) {
@@ -150,7 +204,8 @@ export class InventoryComponent extends Component {
       }
     }
     
-    // 然后添加到空槽位
+    // 然后添加到空槽位（新增物品在格数用满后不能再占用新格子）
+    if (!canTakeSlot) return quantity - remainingQuantity;
     for (let i = 0; i < this.slots.length && remainingQuantity > 0; i++) {
       if (this.slots[i] === null) {
         const stackSize = Math.min(remainingQuantity, item.maxStack || 1);
@@ -182,7 +237,8 @@ export class InventoryComponent extends Component {
         }
       }
     }
-    
+    this._fitPhysicalSlots();
+
     return quantity - remainingQuantity;
   }
 
@@ -207,8 +263,9 @@ export class InventoryComponent extends Component {
     slot.removeFromStack(actualQuantity);
     if (slot.isEmpty()) {
       this.slots[slotIndex] = null;
+      this._fitPhysicalSlots();
     }
-    
+
     return removedItem;
   }
 
@@ -255,6 +312,7 @@ export class InventoryComponent extends Component {
   setSlot(slotIndex, itemStack) {
     if (slotIndex >= 0 && slotIndex < this.slots.length) {
       this.slots[slotIndex] = itemStack;
+      if (!itemStack) this._fitPhysicalSlots();
     }
   }
 
@@ -353,10 +411,13 @@ export class InventoryComponent extends Component {
    * @param {Array} snapshot - exportSlots 的返回值
    */
   restoreSlots(snapshot = []) {
+    // 快照可能比当前物理格数长（超额状态下移除物品后末尾空格已裁掉）：先补齐再原位恢复
+    while (this.slots.length < (snapshot || []).length) this.slots.push(null);
     this.slots.fill(null);
     (snapshot || []).forEach((entry, index) => {
       if (entry) this.addToSlot(index, entry.item, entry.quantity);
     });
+    this._fitPhysicalSlots();
   }
 
   /**
@@ -531,6 +592,7 @@ export class InventoryComponent extends Component {
         this.addItem(itemData.item, itemData.quantity);
       }
     }
+    this._fitPhysicalSlots();
   }
 
   /** 正式快照只导出稳定定义/实例引用、数量与最小 mutable state。 */
@@ -576,5 +638,6 @@ export class InventoryComponent extends Component {
     for (const itemData of items) {
       this.addItem(itemData.item, itemData.quantity);
     }
+    this._fitPhysicalSlots();
   }
 }

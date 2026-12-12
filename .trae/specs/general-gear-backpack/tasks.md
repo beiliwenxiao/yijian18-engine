@@ -59,6 +59,30 @@
 | M4-5 | 表现：物品图标跟随指针、来源格半透明、目标格与区域高亮、不可放置提示 | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ 来源格压暗；目标格或区域绿色为可放、红色为不可放并标「无法放置」；落下失败时在通知栏提示原因 |
 | M4-6 | 手柄抓取模式（规格 §7.3） | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ Y 抓起，左摇杆移动焦点，A/X/Y 放下，B/RS 放弃；抓取复用拖拽的落下判定与高亮；焦点移动补上随身包（主背包上边界进出）；焦点在不能放置的位置时按放下不生效 |
 
+## M5 菜单取消转移 + 将领背包/用户背包拆分布局（2026-12-11）
+
+> 规格 §8。按工作约定未运行测试与游戏内验证，以下均为代码实现结论（仅 `node --check` 通过）。
+
+| # | 任务 | 文件 | 状态 |
+|---|------|------|------|
+| M5-1 | 物品操作菜单取消「转移给XX / 转移给主角」：拖拽、手柄抓取、「全部收进主背包」保留 | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ 删除 `_getMenuActions` 转移分支与 `_activateMenuAction` 的 `transfer:` 分支；`getTransferTargets` 选项及场景注入一并移除 |
+| M5-2 | 将领随身背包 8 → 10 格 | [S02RitualFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02RitualFlow.js) | ✅ `GENERAL_INVENTORY_SLOTS = 10`；`_ensureGeneralLoadout` 每次调用先做槽位扩容，读档后自动补齐 |
+| M5-3 | 操控将领时上下拆分：上方将领背包（5 列×2 行），下方用户背包（5×3，其余滚动） | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js)、[ScenePanelLayout.js](file:///d:/yijian18-engine/src/core/scene/ScenePanelLayout.js)、[InventoryPanel.js](file:///d:/yijian18-engine/src/ui/InventoryPanel.js)、[BackpackSplitLayout.js](file:///d:/yijian18-engine/src/ui/BackpackSplitLayout.js) | ✅ 场景注入 `getUserBagEntity`（主角本体）；`resolveBackpackSplitLayout` 推导拆分布局（网格上方部件不动、网格下移压缩、滚动条与网格下方部件跟随）；将领背包与用户背包同列对齐 |
+| M5-4 | 拆分态下的物品语义核对 | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ 用户背包意图注入本体 `inventoryId`；「全部收进主背包」目标为下方背包；药水快捷键 `useItem` 路由到被操控将领背包；切换操控实体时取消拖拽、将领背包收起时手柄焦点回主背包 |
+| M5-5 | UI 编辑器单独编辑将领背包与用户背包（同一面板加「状态」开关，规格 §8.4） | [PanelEditor.js](file:///d:/yijian18-engine/editor/PanelEditor.js)、[BackpackSplitLayout.js](file:///d:/yijian18-engine/src/ui/BackpackSplitLayout.js) | ✅ 背包面板画布工具栏加「默认 / 选中将领时」状态开关；切到「选中将领时」自动补齐将领背包三部件（格子 / 标题 / 按钮，可拖动改属性）；该状态下用户背包部件的位置/大小/列数行数写入 `whenGeneral`（「恢复自动位置」清除）；未调整的部件按共享推导实时排列；「区域」下拉新增「将领背包」 |
+## M6 全队共用一个背包（2026-12-12 实现）
+
+> 规格 §9。用户裁定：参考骑砍取消随身包，将领只有装备栏；每名在册将领为队伍背包提供 8 格（普通信众士兵不算）；
+> 格数减少时物品保留，超额期间只限制新增物品。按工作约定未运行测试与游戏内验证，以下均为代码实现结论（仅 `node --check` 通过）。
+
+| # | 任务 | 文件 | 状态 |
+|---|------|------|------|
+| M6-1 | 队伍背包格数：主角自身格数为基数 + 在册将领×8（`GENERAL_BAG_SLOTS`，实体 `bagSlots` 可覆盖）；`TeamBagFlow.syncCapacity` 每 1s 幂等同步（将领入列加格、阵亡减格）；入列/附身/恢复操控时立即 `syncHolders` | [TeamBagFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/TeamBagFlow.js)（新）、[S02ArmyRescueFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | ✅ `InventoryComponent` 新增 `capacitySlots`（格数，与物理格数分离）：`setCapacitySlots` 收敛物理格数到 max(格数, 已用物品最高格)、`hasFreeCapacity`/`isOverCapacity`/`ensurePhysicalSlot`（无空格时补一个超额格）；移除物品后 `_fitPhysicalSlots` 裁掉末尾空格 |
+| M6-2 | 超额状态：物品保留、格子标红、只限制新增物品 | [InventoryTransactionService.js](file:///d:/yijian18-engine/src/systems/InventoryTransactionService.js)、[ItemLifecycleService.js](file:///d:/yijian18-engine/src/systems/ItemLifecycleService.js)、[LootSystem.js](file:///d:/yijian18-engine/src/systems/LootSystem.js)、[TriggerActions.js](file:///d:/yijian18-engine/src/systems/TriggerActions.js)、[DownedDropService.js](file:///d:/yijian18-engine/src/systems/DownedDropService.js)、[InventoryPanel.js](file:///d:/yijian18-engine/src/ui/InventoryPanel.js) | ✅ `previewAdd`/`previewBatchAdd` 格数用满后空格不接收（仍可堆叠）；`internal: true` 标记内部搬动（卸下装备、换装放回、回收）不受限；`previewMoveToSlot` 跨背包放入受限、互换不受限；拾取/奖励发放/遗失物资取回走 `limitByCapacity: true`；计数显示「已用/格数」超额标红、超出格数的格子红框 |
+| M6-3 | 背包归属：操控将领时拾取/快捷用药/任务物品判断读写队伍背包 | [TeamBagFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/TeamBagFlow.js)（新）、[S02ArmyRescueFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js)、[BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js) | ✅ `TeamBagFlow.syncHolders`：主角本体（isProtagonistBody）与当前操控实体持有同一个队伍背包实例，其余实体移除引用——「按主角本体读」与「按操控实体读」两条既有路径汇到同一实例；将领阵亡回收改用队伍背包（只回收装备） |
+| M6-4 | 旧存档迁移：将领随身包里的物品读档时并入队伍背包 | [TeamBagFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/TeamBagFlow.js)（新）、[S02RitualFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02RitualFlow.js) | ✅ `absorbLegacyInventory`（实体自带随身背包并入后移除组件；张角创建/将领入列时调用）+ `mergeLegacyState`（旧档 generals 段的 inventory/ledger 经定义解析并入，物品保留可能直接超额）；将领入列不再创建随身背包（`_ensureGeneralLoadout` 只补装备栏） |
+| M6-5 | 界面与编辑器：移除随身包、两背包上下布局、「全部收进」按钮、编辑器「选中将领时」状态开关 | [BackpackPanel.js](file:///d:/yijian18-engine/src/ui/BackpackPanel.js)、[ScenePanelLayout.js](file:///d:/yijian18-engine/src/core/scene/ScenePanelLayout.js)、[PanelEditor.js](file:///d:/yijian18-engine/editor/PanelEditor.js) | ✅ `personalContent`/拆分布局/收进按钮整体移除（背包区单队伍背包，`_forwardIntent` 不再区分发起面板，手柄焦点回归单背包）；`getUserBagEntity` 注入移除；[PanelEditor.js](file:///d:/yijian18-engine/editor/PanelEditor.js) 恢复到 M5 之前的状态（状态开关代码未保留）；[BackpackSplitLayout.js](file:///d:/yijian18-engine/src/ui/BackpackSplitLayout.js) 删除；存档 generals 段只导出装备（`exportSlots` 快照加长兜底保留） |
+
 ## 回归关注面（用户要求验证时执行）
 
 - PlayerSkeletonStateMapper.test.js（武器槽位联动 31 例）

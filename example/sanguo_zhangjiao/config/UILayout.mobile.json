@@ -85,13 +85,13 @@
       "label": "背包",
       "kind": "panel",
       "anchor": "topleft",
-      "x": 321,
-      "y": 30,
-      "width": 917,
+      "x": 401,
+      "y": 29,
+      "width": 925,
       "height": 529,
-      "xPct": 0.25078,
-      "yPct": 0.05,
-      "wPct": 0.71641,
+      "xPct": 0.31328,
+      "yPct": 0.04833,
+      "wPct": 0.72266,
       "hPct": 0.88167
     },
     {
@@ -101,12 +101,12 @@
       "anchor": "topleft",
       "x": 25,
       "y": 29,
-      "width": 294,
-      "height": 529,
+      "width": 383,
+      "height": 530,
       "xPct": 0.01953,
       "yPct": 0.04833,
-      "wPct": 0.22969,
-      "hPct": 0.88167
+      "wPct": 0.29922,
+      "hPct": 0.88333
     },
     {
       "id": "joystick",

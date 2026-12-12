@@ -584,7 +584,7 @@ export class PlayerConvoyFlow {
       inventory: {
         items: summarize(playerInventory),
         usedSlots: playerInventory?.getUsedSlotCount?.() || 0,
-        maxSlots: playerInventory?.maxSlots || 0
+        maxSlots: playerInventory?.capacitySlots ?? playerInventory?.maxSlots ?? 0
       },
       cargo: {
         items: summarize(entry.cargo),

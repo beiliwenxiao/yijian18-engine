@@ -179,7 +179,7 @@ export class S01S02Coordinator {
     return {
       title: '小庇护所 · 储物箱', storageLabel: '箱子',
       direction: direction || this.scene.cargoTransferView?.direction || 'toCargo',
-      inventory: { items: summarize(inventory), usedSlots: inventory?.getUsedSlotCount?.() || 0, maxSlots: inventory?.maxSlots || 0 },
+      inventory: { items: summarize(inventory), usedSlots: inventory?.getUsedSlotCount?.() || 0, maxSlots: inventory?.capacitySlots ?? inventory?.maxSlots ?? 0 },
       cargo: { items: summarize(this.shelterChestInventory), total: this.shelterChestInventory.getUsedSlotCount?.() || 0, capacity: this.shelterChestInventory.maxSlots || 0 },
       statusMessage, statusType
     };
@@ -237,7 +237,7 @@ export class S01S02Coordinator {
     return {
       title: '储物箱（私人·各营地互通）', storageLabel: '储物箱',
       direction: direction || this.scene.cargoTransferView?.direction || 'toCargo',
-      inventory: { items: summarize(inventory), usedSlots: inventory?.getUsedSlotCount?.() || 0, maxSlots: inventory?.maxSlots || 0 },
+      inventory: { items: summarize(inventory), usedSlots: inventory?.getUsedSlotCount?.() || 0, maxSlots: inventory?.capacitySlots ?? inventory?.maxSlots ?? 0 },
       cargo: { items: summarize(this.playerStashInventory), total: this.playerStashInventory.getUsedSlotCount?.() || 0, capacity: this.playerStashInventory.maxSlots || 0 },
       statusMessage, statusType
     };

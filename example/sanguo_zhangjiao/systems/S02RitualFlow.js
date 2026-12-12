@@ -51,7 +51,6 @@
  */
 import { SquadMemberComponent } from '../../../src/ecs/components/SquadMemberComponent.js';
 import { EquipmentComponent } from '../../../src/ecs/components/EquipmentComponent.js';
-import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
 
 /** 首碗旁白（2026-11-29 裁定：发放步骤不再逐步教学，单次交互以旁白交代全程）。 */
 const FIRST_BOWL_NARRATION = '张角从信众手里接过黄纸符箓，撕下一角凑到灶火点着，投进锅里搅匀——舀起一碗热气腾腾的符水，双手递给排在最前的孩子。孩子先低头把碗沿那角焦纸捞出来，搁在碗边，才捧起来喝。';
@@ -74,9 +73,6 @@ const INSPECTION_TIP_OWNER = 's02Inspection';
 const PROGRESS_OWNER = 's02ritual';
 const RECRUIT_GROUP = 'S02-believer-recruits';
 const RECRUIT_PLACEMENT_ID = 'S02-believer-recruit';
-
-/** 将领随身背包格数（2026-12-07 M3 用户裁定：将领 8 格随身包；主角背包=队伍总背包）。 */
-const GENERAL_INVENTORY_SLOTS = 8;
 
 /**
  * 知名武将来投（2026-12-05 用户裁定：早期黄巾信众中的知名武将，招募几个；转化时直接
@@ -582,11 +578,11 @@ export class S02RitualFlow {
   }
 
   /**
-   * 将领补齐「装备栏 + 8 格随身背包」（M3-1/M3-2，2026-12-07 用户裁定 D5）：
-   * - 幂等入口：装备/背包组件已存在时只做槽位扩容与读档回填，不重建不覆盖；
-   *   张角/主角走 createPlayer 已自带两组件，本入口对其零影响。
-   * - 读档回填（M3-2）：存档 generals 段（scene._savedGeneralsState，按 entityId 暂存）
-   *   命中即恢复随身背包/账本/装备——覆盖默认空包（存档事实优先）；旧档无段跳过。
+   * 将领补齐装备栏（M3-1/M3-2 → 2026-12-12 用户裁定「全队共用一个背包，角色只有装备栏」）：
+   * - 幂等入口：装备组件缺失时补上；将领不再有随身背包。
+   * - 读档回填：存档 generals 段的装备按 entityId 回填；旧档将领随身包里的物品与账本
+   *   并入队伍背包（物品保留，可能因此进入超额状态）。旧档无段跳过。
+   * - 张角/主角不走本入口（张角在 _ensureZhangjiaoEntity 回填）。
    */
   _ensureGeneralLoadout(entity) {
     if (!entity?.getComponent || !this._isGeneralPlacement(entity.placementId)) return;
@@ -594,13 +590,8 @@ export class S02RitualFlow {
     if (!entity.getComponent('equipment')) {
       entity.addComponent(new EquipmentComponent({ equipment: {} }));
     }
-    let inventory = entity.getComponent('inventory');
-    if (!inventory) {
-      inventory = new InventoryComponent({ maxSlots: GENERAL_INVENTORY_SLOTS, items: [] });
-      entity.addComponent(inventory);
-    } else {
-      inventory.ensureSlotCapacity?.(GENERAL_INVENTORY_SLOTS);
-    }
+    // 将领不再有随身背包（2026-12-12 用户裁定）：旧流程创建的随身背包并入队伍背包后移除
+    this.scene.teamBagFlow?.absorbLegacyInventory?.(entity);
     if (entity._generalLoadoutRestored === true) return;
     entity._generalLoadoutRestored = true;
     const savedGenerals = Array.isArray(scene._savedGeneralsState) ? scene._savedGeneralsState : null;
@@ -608,12 +599,14 @@ export class S02RitualFlow {
     if (!savedSelf) return;
     const resolveDef = id => scene.gameLoader?.definitionRepository?.get('items', id)
       || scene.gameLoader?.definitionRepository?.get('equipment', id);
-    if (Array.isArray(savedSelf.inventory) && savedSelf.inventory.length > 0) {
-      inventory.setDefinitionResolver?.(resolveDef);
-      inventory.loadItems(savedSelf.inventory);
-    }
-    if (savedSelf.ledger && typeof inventory.loadLedger === 'function') {
-      inventory.loadLedger(savedSelf.ledger);
+    // 旧档将领随身包里的物品与账本并入队伍背包（物品保留，可能因此进入超额状态）
+    const legacyItems = Array.isArray(savedSelf.inventory) ? savedSelf.inventory : [];
+    if (legacyItems.length > 0 || savedSelf.ledger) {
+      this.scene.teamBagFlow?.mergeLegacyState?.({
+        items: legacyItems,
+        ledger: savedSelf.ledger,
+        resolveDefinition: resolveDef
+      });
     }
     const equipment = entity.getComponent('equipment');
     if (equipment && savedSelf.equipment && typeof savedSelf.equipment === 'object'

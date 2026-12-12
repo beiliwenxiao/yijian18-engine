@@ -2614,7 +2614,7 @@ export class CampFoundationFlow {
       inventory: {
         items: summarize(inventory?.exportItems?.()),
         usedSlots: inventory?.getUsedSlotCount?.() || 0,
-        maxSlots: inventory?.maxSlots || 0
+        maxSlots: inventory?.capacitySlots ?? inventory?.maxSlots ?? 0
       },
       cargo: {
         items: summarize(stash?.exportItems?.()),

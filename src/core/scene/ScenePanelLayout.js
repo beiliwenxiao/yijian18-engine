@@ -208,8 +208,10 @@ export class ScenePanelLayout {
         Logger.log('BaseGameScene: 属性加点按钮被点击');
       },
       // 八项属性行右侧「+」：加点账本与属性写回由经验流承担（升级发点、统御计入统兵）
+      // 2026-12-12 六项合并：属性行改力量/敏捷/体质/统御/谋略/政治，「资质+加点」经账本拆分
       onAllocateAttributePoint: attribute => scene.sanguoExperienceFlow?.allocateAttributePoint?.(attribute),
       getAvailableAttributePoints: () => scene.sanguoExperienceFlow?.getAvailableAttributePoints?.() ?? 0,
+      getAttributeAllocated: attribute => scene.sanguoExperienceFlow?.getAllocatedAttribute?.(attribute) ?? 0,
       onEquipmentClick: (slotType, button) => scene._handleEquipmentSlotClick(slotType, button),
       onItemUse: (item, healAmount, manaAmount) => scene.onItemUsed(item, healAmount, manaAmount),
       onEquipmentChange: (messages, info) => scene.onEquipmentChanged(messages, info),
@@ -225,8 +227,6 @@ export class ScenePanelLayout {
       },
       onIntent: (intentType, payload, options) => scene.submitItemIntent(intentType, payload, options),
       // 转移目标（M2-6 将领独立背包）：已入编将领中有 inventory 组件的实体（排除当前操控者）
-      getTransferTargets: () => (scene.getLegionGenerals?.() || []).filter(entity =>
-        entity && entity !== scene.playerEntity && entity.getComponent?.('inventory')),
       getProjection: () => scene.getItemLifecycleProjection?.(),
       // 拖拽落下失败提示（M4-4）：目标放不下 / 类型不符时物品留在原处并提示
       notify: (message, type) => scene.notificationSystem?.addNotification?.(message, type),

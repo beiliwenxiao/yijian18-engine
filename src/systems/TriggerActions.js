@@ -180,7 +180,8 @@ export function registerDefaultActions(triggerSystem) {
           }
           if (!item?.id) throw Object.assign(new Error('reward item definition missing'), { code: 'rewardItemMissing' });
           const quantity = Math.max(1, Math.floor(Number(raw?.quantity) || 1));
-          const accepted = inventory.addItem(item, quantity);
+          // 奖励发放属于新增物品：背包格数已用满时不再占用新格子（按已满处理）
+          const accepted = inventory.addItem(item, quantity, { limitByCapacity: true });
           if (accepted !== quantity) {
             throw Object.assign(new Error(`reward inventory capacity insufficient: ${item.id}`), {
               code: 'inventoryFull'

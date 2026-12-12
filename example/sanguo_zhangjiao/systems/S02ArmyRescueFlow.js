@@ -50,6 +50,7 @@ import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js'
 import { SquadMemberComponent } from '../../../src/systems/ArmyCommandSystem.js';
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 import { PlayerConvoyFlow } from './PlayerConvoyFlow.js';
+import { TeamBagFlow } from './TeamBagFlow.js';
 
 /** 稻草铺放置点 id（主角卧营养伤的位置：铺稻草睡在上面，任务对话开始后半坐）。 */
 const STRAW_BED_PLACEMENT = 'S02-straw-bed';
@@ -101,6 +102,10 @@ export class S02ArmyRescueCoordinator {
     this.battle = new S02BattleFlow(scene);
     /** 玩家随行运输车（道具召唤 / 20 栏货舱 / 受击货损）。 */
     this.playerConvoy = new PlayerConvoyFlow(scene);
+    // 队伍背包（2026-12-12 用户裁定「全队共用一个背包，角色只有装备栏」）：格数随在册将领增减，
+    // 操控将领时被操控的将领持有同一个背包实例；场景上的其他流程经 scene.teamBagFlow 读写
+    this.teamBag = new TeamBagFlow(scene, { getGenerals: () => this._generals() });
+    scene.teamBagFlow = this.teamBag;
     scene.playerConvoyFlow = this.playerConvoy;
     /** 军团详情面板当前选中的军团（列表行/徽章点击切换；缺省张角信众队） */
     this._selectedArmyId = null;
@@ -218,8 +223,8 @@ export class S02ArmyRescueCoordinator {
       resolveCampCenterFallback: () => {
         const offset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
         return {
-          x: S02ArmyRescueFlow.CAMP_CONTENT_ANCHOR.x + (offset.x || 0),
-          y: S02ArmyRescueFlow.CAMP_CONTENT_ANCHOR.y + (offset.y || 0)
+          x: S02ArmyRescueCoordinator.CAMP_CONTENT_ANCHOR.x + (offset.x || 0),
+          y: S02ArmyRescueCoordinator.CAMP_CONTENT_ANCHOR.y + (offset.y || 0)
         };
       }
     });
@@ -447,15 +452,15 @@ export class S02ArmyRescueCoordinator {
     this.campFoundation.update(deltaTime);
     this._reconcileCampWalls();
     this._reconcileCampSiteOffset();
+    this.teamBag.update(deltaTime);
     this._recoverFallenGenerals();
   }
 
   /**
-   * 将领阵亡随身物品回收（M3-3 D7，2026-12-07 用户裁定：自动回主角背包并提示，
-   * 不丢失）：每帧扫描将领层来源实体（张角/孩童/来投武将/主角），倒地/阵亡转变时
-   * 把随身背包与装备整体转入主角背包（主角背包=队伍总背包中转站）；主角背包放不下
-   * 的物品暂留将领身上（实体不销毁时可重试，标记后不重复提示）。
-   * 离队出口当前不存在（将领无离队机制），后续若加从同入口扩展。
+   * 将领阵亡装备回收（M3-3 D7 → 2026-12-12 用户裁定「全队共用一个背包，角色只有装备栏」）：
+   * 将领只有装备栏，倒地/阵亡转变时把已装备的物品转入队伍背包并提示，不丢失。
+   * 回收属于内部搬动，不受格数限制；队伍背包放不下的物品留在将领身上
+   * （实体不销毁时可重试，标记后不重复提示）。离队出口当前不存在，后续若加从同入口扩展。
    */
   _recoverFallenGenerals() {
     const scene = this.scene;
@@ -479,32 +484,23 @@ export class S02ArmyRescueCoordinator {
         || (entity.isDying !== true && entity.isDead !== true)) continue;
       if (entity._generalFallRecoveryDone === true) continue;
       entity._generalFallRecoveryDone = true;
-      const inventory = entity.getComponent?.('inventory');
       const equipment = entity.getComponent?.('equipment');
-      if (!inventory && !equipment) continue;
+      if (!equipment) continue;
       const ownerName = entity.name || '将领';
-      // 待回收条目按「随身包 → 已装备」排列，并记下来源（随身包格位 / 装备槽）：
-      // 主角背包放不下时只转已收下的数量，其余留在将领身上（不丢失）
-      const sources = [
-        ...(inventory?.getAllItems?.() || [])
-          .filter(({ slot }) => slot?.item)
-          .map(({ slot, index }) => ({ kind: 'inventory', index, item: slot.item, quantity: slot.quantity })),
-        ...(equipment ? Object.entries(equipment.slots || {})
-          .filter(([, item]) => item)
-          .map(([slot, item]) => ({ kind: 'equipment', slot, item, quantity: item.quantity || 1 })) : [])
-      ];
+      const sources = Object.entries(equipment.slots || {})
+        .filter(([, item]) => item)
+        .map(([slot, item]) => ({ slot, item, quantity: item.quantity || 1 }));
       if (sources.length === 0) continue;
-      // 回收目标 = 背包界面的主背包（主角背包 = 队伍总背包）；未取得时退回当前操控实体
-      const mainEntity = scene.context?.player?.entity || protagonist;
-      const targetInventory = mainEntity?.getComponent?.('inventory')
-        || protagonist?.getComponent?.('inventory')
-        || null;
+      // 回收目标 = 队伍背包；没有空格时先补格子（回收不受格数限制）
+      const targetInventory = this.teamBag.bag();
       if (!targetInventory) continue;
+      for (let index = 0; index < sources.length; index++) targetInventory.ensurePhysicalSlot?.();
       const result = scene.inventoryTransactions?.commit?.({
         type: 'batchAdd',
         inventory: targetInventory,
         entries: sources.map(({ item, quantity }) => ({ item, quantity })),
         allowPartial: true,
+        internal: true,
         operationId: `story:s02:general-fall-recovery:${entity.id}:${(this._fallRecoverySeq = (this._fallRecoverySeq || 0) + 1)}`
       });
       if (result?.ok !== true) continue;
@@ -517,17 +513,15 @@ export class S02ArmyRescueCoordinator {
         const accepted = entry?.item === source.item ? entry.accepted : 0;
         if (entry?.item === source.item) cursor += 1;
         if (accepted >= source.quantity) {
-          if (source.kind === 'inventory') inventory.removeFromSlot(source.index, source.quantity);
-          else equipment.unequip(source.slot);
+          equipment.unequip(source.slot);
           continue;
         }
         unplaced += 1;
-        if (accepted > 0 && source.kind === 'inventory') inventory.removeFromSlot(source.index, accepted);
       }
       scene._showScreenTip?.(
         unplaced > 0
-          ? `${ownerName}倒下了——随身物品已尽量转回背包，放不下的留在其身上。`
-          : `${ownerName}倒下了——随身物品已转回背包。`,
+          ? `${ownerName}倒下了——装备已尽量转回背包，放不下的留在其身上。`
+          : `${ownerName}倒下了——装备已转回背包。`,
         { title: '随身物品回收' }
       );
     }
@@ -600,21 +594,21 @@ export class S02ArmyRescueCoordinator {
     const site = this._story()?.s02Camp?.site;
     const hasSite = site && Number.isFinite(Number(site.world?.x)) && Number.isFinite(Number(site.world?.y));
     if (!hasSite) {
-      for (const group of S02ArmyRescueFlow.CAMP_OFFSET_GROUPS) {
+      for (const group of S02ArmyRescueCoordinator.CAMP_OFFSET_GROUPS) {
         runtime.setGroupOffset(group, null);
       }
       return;
     }
     const offset = this.scene._worldLoadResult?.worldIndex?.getOffset?.(this.scene.currentSceneId) || { x: 0, y: 0 };
     const anchorWorld = {
-      x: S02ArmyRescueFlow.CAMP_CONTENT_ANCHOR.x + (offset.x || 0),
-      y: S02ArmyRescueFlow.CAMP_CONTENT_ANCHOR.y + (offset.y || 0)
+      x: S02ArmyRescueCoordinator.CAMP_CONTENT_ANCHOR.x + (offset.x || 0),
+      y: S02ArmyRescueCoordinator.CAMP_CONTENT_ANCHOR.y + (offset.y || 0)
     };
     const delta = {
       x: Number(site.world.x) - anchorWorld.x,
       y: Number(site.world.y) - anchorWorld.y
     };
-    for (const group of S02ArmyRescueFlow.CAMP_OFFSET_GROUPS) {
+    for (const group of S02ArmyRescueCoordinator.CAMP_OFFSET_GROUPS) {
       runtime.setGroupOffset(group, delta);
     }
   }
@@ -2195,6 +2189,8 @@ export class S02ArmyRescueCoordinator {
     scene.aiSystem?.deactivateAI?.(entity);
     layout.bindPlayer(entity, { syncCameraPosition: true, log: false });
     scene.meleeAttackSystem?.setPlayerEntity?.(entity);
+    // 新操控者立即持有队伍背包（不必等下一帧同步）
+    this.teamBag.syncHolders();
     this._controlledGeneralId = entity.id;
     // 操控将领随档（2026-12-10）：本体操控时清字段；读档由 lifecycle tick 幂等恢复切换
     const blackboard = scene.gameLoader?.blackboard;
@@ -2269,6 +2265,7 @@ export class S02ArmyRescueCoordinator {
     this._protagonistHalfSat = false;
     layout.bindPlayer(zhangjiao, { syncCameraPosition: true, log: false });
     scene.meleeAttackSystem?.setPlayerEntity?.(zhangjiao);
+    this.teamBag.syncHolders();
     this._possession = { protagonist, zhangjiao };
     scene._possessionActive = true;
     const transform = zhangjiao.getComponent?.('transform');
@@ -2425,6 +2422,7 @@ export class S02ArmyRescueCoordinator {
       // ⑨ 起事 = 张角 + 20 信众 vs 县尉 100 兵单波（设计锁定结构）：胜利条件是全灭 100 兵，
       // 原 120 血/攻 12 的对拼数学下我方 ~17s 被团灭（实测信众 20s 全灭）——大贤良师
       // level 3 BOSS 级面板对齐可赢线：EHP×2、单体 DPS×1.7，信众增强见 army.s02.column overrides
+      // （2026-12-12 M1：战斗四维维持裁定直填快照，不开 deriveFromAttributes，可赢线不变）
       stats: {
         maxHp: 240,
         hp: 240,
@@ -2433,12 +2431,15 @@ export class S02ArmyRescueCoordinator {
         attack: 14,
         defense: 5,
         speed: 100,
-        // 武将属性（2026-11-29 用户裁定）：武力66/智力78/统御98——读英雄注册表
-        // （library heroes[].hero.zhangjiao.stats）保持数据单源，缺省回退裁定值
+        // 六项核心属性（2026-12-12 D3 改键）：读英雄注册表（library heroes[].hero.zhangjiao.stats
+        // 新六键资质）保持数据单源；力量66/智力78/统御98 沿用裁定值兜底，其余回退引擎默认
         attributes: {
-          might: Number(heroStats?.might) || 66,
+          strength: Number(heroStats?.strength) || 66,
+          agility: Number(heroStats?.agility) || 10,
+          constitution: Number(heroStats?.constitution) || 10,
+          leadership: Number(heroStats?.leadership) || 98,
           intelligence: Number(heroStats?.intelligence) || 78,
-          leadership: Number(heroStats?.leadership) || 98
+          politics: Number(heroStats?.politics) || 10
         }
       },
       equipment: {},
@@ -2487,6 +2488,9 @@ export class S02ArmyRescueCoordinator {
         eq.loadEquipment(savedSelf.equipment || {});
       }
     }
+    // 张角只有装备栏（2026-12-12 用户裁定「全队共用一个背包」）：创建流程自带的随身背包
+    // （随身药水、旧档随身包物品）并入队伍背包后移除；附身操控时再持有队伍背包实例
+    this.teamBag.absorbLegacyInventory(zhangjiao);
     scene.context?.entities?.add?.(zhangjiao);
     this._zhangjiaoEntity = zhangjiao;
     this._syncZhangjiaoSkills(protagonist, zhangjiao);

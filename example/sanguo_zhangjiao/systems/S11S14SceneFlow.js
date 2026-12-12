@@ -1093,7 +1093,7 @@ const s13s14Methods = {
       inventory: {
         items: summarize(inventory),
         usedSlots: inventory?.getUsedSlotCount?.() || 0,
-        maxSlots: Math.max(0, Number(inventory?.maxSlots) || 0)
+        maxSlots: Math.max(0, Number(inventory?.capacitySlots ?? inventory?.maxSlots) || 0)
       },
       cargo: {
         items: summarize(cargo),

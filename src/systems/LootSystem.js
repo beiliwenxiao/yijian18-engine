@@ -355,7 +355,8 @@ export class LootSystem {
     const inventory = entity.getComponent('inventory');
     if (!inventory) return false;
     
-    const addedQuantity = inventory.addItem(groundItem.item, groundItem.quantity);
+    // 拾取属于新增物品：背包格数已用满时只能堆叠，不再占用新格子
+    const addedQuantity = inventory.addItem(groundItem.item, groundItem.quantity, { limitByCapacity: true });
     
     if (addedQuantity > 0) {
       // 更新地面物品数量

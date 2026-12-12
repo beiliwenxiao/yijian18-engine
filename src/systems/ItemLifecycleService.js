@@ -634,9 +634,11 @@ export class ItemLifecycleService {
       if (!value) return { ok: true };
       const transactionId = `${command.operationId}:${suffix}`;
       transactionIds.push(transactionId);
+      // 换下的旧装备放回背包是内部搬动：不受格数限制（超额期间也能换装），没有空格时补一个
+      inventory.ensurePhysicalSlot?.();
       return this.inventoryTransactions.commit({
         type: 'add', inventory, item: value, quantity: value.quantity || 1,
-        allowPartial: false, operationId: transactionId
+        allowPartial: false, internal: true, operationId: transactionId
       });
     };
     return {
@@ -701,10 +703,15 @@ export class ItemLifecycleService {
     const item = slot ? equipment.getEquipment?.(slot) : null;
     if (!item) return { ok: false, code: 'equipmentSlotEmpty' };
     const quantity = item.quantity || 1;
+    // 卸下回背包是内部搬动：不受格数限制（2026-12-12 用户裁定：超额期间只限制新增物品），
+    // 背包没有空格时先补一个超出格数的格子
+    for (const candidate of candidates) {
+      if (candidate.slotIndex === null) candidate.inventory.ensurePhysicalSlot?.();
+    }
     let chosen = null;
     for (const candidate of candidates) {
       const attempt = candidate.slotIndex === null
-        ? this.inventoryTransactions.previewAdd(candidate.inventory, item, quantity)
+        ? this.inventoryTransactions.previewAdd(candidate.inventory, item, quantity, { internal: true })
         : this.inventoryTransactions.previewAddToSlot(candidate.inventory, candidate.slotIndex, item, quantity);
       if (attempt.accepted === quantity) { chosen = candidate; break; }
     }
@@ -733,7 +740,7 @@ export class ItemLifecycleService {
         const added = this.inventoryTransactions.commit({
           type: chosen.slotIndex === null ? 'add' : 'addToSlot',
           inventory: backfillInventory, slotIndex: chosen.slotIndex,
-          item: removed, quantity, allowPartial: false, operationId: transactionId
+          item: removed, quantity, allowPartial: false, internal: true, operationId: transactionId
         });
         if (!added.ok) return { ...added, code: added.code || 'inventoryFull' };
         const changeText = SceneEquipmentFlow.statChangeText(oldStats, target.getComponent?.('stats'));

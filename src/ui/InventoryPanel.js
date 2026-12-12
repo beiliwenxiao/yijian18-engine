@@ -387,6 +387,9 @@ export class InventoryPanel extends UIElement {
     // 绘制标题
     this.renderTitle(ctx);
 
+    // 绘制「已用/格数」计数（独立于标题：自定义标题部件存在时 renderTitle 会整体让位）
+    this.renderSlotCount(ctx);
+
     // 绘制面板编辑器自定义文本部件（如「属性/装备/背包」分区标题）
     this.renderCustomTextParts(ctx);
 
@@ -471,21 +474,29 @@ export class InventoryPanel extends UIElement {
     ctx.fillText(titlePart?.text || this.title, titleX, titleY);
     // 战略物资数值行（粮草/饷银等账本资源，不占格子）：接在标题右侧的空档
     this.renderLedgerStrip(ctx, titleX + ctx.measureText(titlePart?.text || this.title).width + 14, titleY);
+    ctx.textAlign = 'left';
+  }
 
-    if (this.entity) {
-      const inventoryComponent = this.entity.getComponent('inventory');
-      if (inventoryComponent) {
-        const countPart = this._getLayoutPart('bagSlotCount', 'slotCount');
-        const countX = this.x + (countPart?.x ?? this.width - 100);
-        const countY = this.y + (countPart?.y ?? 14) + (countPart?.fontSize || 12);
-        const countWidth = countPart?.width || 80;
-        ctx.fillStyle = countPart?.color || '#cccccc';
-        ctx.font = `${countPart?.fontSize || 12}px Arial`;
-        ctx.textAlign = countPart?.align || 'right';
-        const textX = countPart?.align === 'left' ? countX : countX + countWidth;
-        ctx.fillText(`${inventoryComponent.getUsedSlotCount()}/${inventoryComponent.maxSlots}`, textX, countY);
-      }
-    }
+  /**
+   * 「已用/格数」计数（2026-12-12 用户裁定：显示在背包区右下 bagSlotCount 部件位置）。
+   * 独立渲染方法——面板编辑器加了自定义标题部件时 renderTitle 整体让位，计数仍需显示；
+   * 格数取 capacitySlots（队伍背包随在册将领增减），超额时数字标红。
+   */
+  renderSlotCount(ctx) {
+    if (!this.entity) return;
+    const inventoryComponent = this.entity.getComponent('inventory');
+    if (!inventoryComponent) return;
+    const countPart = this._getLayoutPart('bagSlotCount', 'slotCount');
+    const countX = this.x + (countPart?.x ?? this.width - 100);
+    const countY = this.y + (countPart?.y ?? 14) + (countPart?.fontSize || 12);
+    const countWidth = countPart?.width || 80;
+    const overCapacity = inventoryComponent.isOverCapacity?.() === true;
+    ctx.fillStyle = overCapacity ? '#ff6b6b' : (countPart?.color || '#cccccc');
+    ctx.font = `${countPart?.fontSize || 12}px Arial`;
+    ctx.textAlign = countPart?.align || 'right';
+    const textX = countPart?.align === 'left' ? countX : countX + countWidth;
+    const capacity = inventoryComponent.capacitySlots ?? inventoryComponent.maxSlots;
+    ctx.fillText(`${inventoryComponent.getUsedSlotCount()}/${capacity}`, textX, countY);
     ctx.textAlign = 'left';
   }
 
@@ -571,12 +582,14 @@ export class InventoryPanel extends UIElement {
     };
   }
 
-  _renderSlotFrame(ctx, x, y, hovered, selected) {
+  /** 格子底框；overCapacity = 该格超出背包格数（队伍背包格数减少后保留下来的物品），红框提示。 */
+  _renderSlotFrame(ctx, x, y, hovered, selected, overCapacity = false) {
     const style = this._getSlotStyle();
     ctx.fillStyle = hovered ? 'rgba(255, 255, 255, 0.2)' : style.background;
     ctx.fillRect(x, y, this.slotSize, this.slotSize);
-    ctx.strokeStyle = selected ? '#ffff00' : (hovered ? '#ffffff' : style.border);
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = selected ? '#ffff00'
+      : (overCapacity ? '#ff5a5a' : (hovered ? '#ffffff' : style.border));
+    ctx.lineWidth = overCapacity && !selected ? 2 : 1;
     ctx.strokeRect(x, y, this.slotSize, this.slotSize);
   }
 
@@ -814,7 +827,10 @@ export class InventoryPanel extends UIElement {
     const slot = inventoryComponent.getSlot(slotIndex);
     const isHovered = this.hoveredSlot === slotIndex;
     const isSelected = this.selectedSlot === slotIndex || this.focusedSlot === slotIndex;
-    this._renderSlotFrame(ctx, x, y, isHovered, isSelected);
+    // 物品所在格超出背包格数：红框提示（格数减少后保留的物品，整理后回到正常格）
+    const capacity = inventoryComponent.capacitySlots;
+    const overCapacity = Number.isFinite(capacity) && slotIndex >= capacity;
+    this._renderSlotFrame(ctx, x, y, isHovered, isSelected, overCapacity);
     
     // 渲染物品
     if (slot) {

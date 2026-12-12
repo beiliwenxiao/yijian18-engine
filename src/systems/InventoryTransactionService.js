@@ -87,15 +87,29 @@ export class InventoryTransactionService {
     return Math.max(0, this._resourceCapacity(inventory) - this._resourceCount(inventory));
   }
 
-  previewAdd(inventory, item, quantity = 1) {
+  /**
+   * 能否再占用一个新格子（2026-12-12 用户裁定「全队共用一个背包」）：背包配置了格数且已用
+   * 格数达到格数后，不能再放入会占用新格子的新增物品（队伍 backpack 格数随在册将领减少时，
+   * 已有物品保留）。卸下装备、换装放回等内部搬动由调用方传 internal 放行。
+   * 未提供格数或已用格数接口的容器（如货运舱）不受限制。
+   */
+  _canTakeSlot(inventory, { internal = false } = {}) {
+    if (internal || !Number.isFinite(inventory?.capacitySlots)) return true;
+    const used = inventory.getUsedSlotCount?.();
+    return !Number.isFinite(used) || used < inventory.capacitySlots;
+  }
+
+  previewAdd(inventory, item, quantity = 1, { internal = false } = {}) {
     const requested = positiveInteger(quantity);
     if (!inventory || !item?.id || requested === 0) {
       return { requested, accepted: 0, remainder: requested, reason: 'invalidInput' };
     }
     const maxStack = item.instanceId ? 1 : Math.max(1, positiveInteger(item.maxStack) || 1);
+    // 格数用满后空格不再接收新增物品；仍可堆叠到已有物品上
+    const takeSlot = this._canTakeSlot(inventory, { internal });
     let capacity = 0;
     for (const stack of inventory.slots || []) {
-      if (!stack) capacity += maxStack;
+      if (!stack) capacity += takeSlot ? maxStack : 0;
       else if (isCompatible(stack, item)) capacity += Math.max(0, maxStack - stack.quantity);
     }
     const slotAccepted = Math.min(requested, capacity);
@@ -178,6 +192,10 @@ export class InventoryTransactionService {
       mode = 'swap';
       accepted = requested;
     }
+    // 跨背包放入等于目标背包新增物品：格数用满后不能再放入；互换是一出一进，不受限
+    if (source !== target && mode !== 'swap' && !this._canTakeSlot(target)) {
+      return { ...invalid('inventoryFull'), mode };
+    }
     // 跨背包时资源类物品受目标背包资源容量约束；互换时被换出的同类资源腾出的容量可用
     if (source !== target && isResourceItem(item)) {
       const outgoing = mode === 'swap' && isResourceItem(toStack.item) ? toStack.quantity : 0;
@@ -197,7 +215,7 @@ export class InventoryTransactionService {
   }
 
   /** 在不修改库存的影子槽位上预演一组入库，避免多个条目争用同一空槽。 */
-  previewBatchAdd(inventory, entries = []) {
+  previewBatchAdd(inventory, entries = [], { internal = false } = {}) {
     if (!inventory || !Array.isArray(entries) || entries.length === 0) {
       return { valid: false, requested: 0, accepted: 0, remainder: 0, reason: 'invalidInput', entries: [] };
     }
@@ -241,6 +259,8 @@ export class InventoryTransactionService {
       ? { item: cloneItem(stack.item), quantity: stack.quantity }
       : null);
     let resourceRemaining = Math.max(0, this._resourceCapacity(inventory) - this._resourceCount(inventory));
+    // 格数用满后空格不再接收新增物品；仍可堆叠到已有物品上
+    const takeSlot = this._canTakeSlot(inventory, { internal });
     const results = [];
     for (const entry of normalized) {
       const { item } = entry;
@@ -256,11 +276,13 @@ export class InventoryTransactionService {
         stack.quantity += added;
         remaining -= added;
       }
-      for (let index = 0; index < shadow.length && remaining > 0; index++) {
-        if (shadow[index]) continue;
-        const added = Math.min(remaining, maxStack);
-        shadow[index] = { item: cloneItem(item), quantity: added };
-        remaining -= added;
+      if (takeSlot) {
+        for (let index = 0; index < shadow.length && remaining > 0; index++) {
+          if (shadow[index]) continue;
+          const added = Math.min(remaining, maxStack);
+          shadow[index] = { item: cloneItem(item), quantity: added };
+          remaining -= added;
+        }
       }
       const accepted = capacityRequest - remaining;
       if (isResourceItem(item)) resourceRemaining = Math.max(0, resourceRemaining - accepted);
@@ -304,8 +326,9 @@ export class InventoryTransactionService {
     return result;
   }
 
-  _commitAdd({ inventory, item, quantity = 1, allowPartial = true } = {}) {
-    const preview = this.previewAdd(inventory, item, quantity);
+  /** internal=true 表示内部搬动（卸下装备、换装放回、旧随身包并入等），不受格数限制。 */
+  _commitAdd({ inventory, item, quantity = 1, allowPartial = true, internal = false } = {}) {
+    const preview = this.previewAdd(inventory, item, quantity, { internal });
     if (preview.accepted === 0 || (!allowPartial && preview.remainder > 0)) {
       return { ok: false, code: preview.reason || 'insufficientCapacity', ...preview };
     }
@@ -349,8 +372,8 @@ export class InventoryTransactionService {
     return { ok: true, code: null, requested: preview.requested, accepted: added, remainder: preview.requested - added };
   }
 
-  _commitBatchAdd({ inventory, entries = [], allowPartial = false } = {}) {
-    const preview = this.previewBatchAdd(inventory, entries);
+  _commitBatchAdd({ inventory, entries = [], allowPartial = false, internal = false } = {}) {
+    const preview = this.previewBatchAdd(inventory, entries, { internal });
     if (preview.accepted === 0 || (!allowPartial && preview.remainder > 0)) {
       return { ok: false, code: preview.reason || 'insufficientCapacity', ...preview };
     }

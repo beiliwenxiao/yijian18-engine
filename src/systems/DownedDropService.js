@@ -143,7 +143,8 @@ export class DownedDropService {
       const quantity = Math.max(0, Math.floor(Number(entry?.quantity) || 0));
       if (!definitionId || quantity <= 0) continue;
       const item = this._buildInventoryItem(definitionId, entry);
-      const added = Math.max(0, Number(inventory.addItem(item, quantity)) || 0);
+      // 遗失物资取回属于新增物品：背包格数已用满时不再占用新格子，未取回的留在地上
+      const added = Math.max(0, Number(inventory.addItem(item, quantity, { limitByCapacity: true })) || 0);
       if (added > 0) accepted.push({ definitionId, quantity: added });
       if (added < quantity) remainder.push({ ...entry, definitionId, quantity: quantity - added });
     }
