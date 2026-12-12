@@ -11,6 +11,7 @@
  ************************************************************/
 
 import { RNG } from '../core/RNG.js';
+import { resolveDodgeCooldownMultiplier } from './resolvers/AttributeMath.js';
 
 // 表现层随机：闪避烟尘粒子（非玩法结算，非权威）
 const fxRng = new RNG();
@@ -101,7 +102,7 @@ export class DodgeSystem {
     const transform = entity?.getComponent?.('transform');
     if (!transform || this._active.has(entity)) return false;
     const now = this.now();
-    if (now - this._lastDodgeTime < this.config.cooldownMs) return false;
+    if (now - this._lastDodgeTime < this._resolveDodgeCooldownMs(entity)) return false;
     const magnitude = Math.hypot(direction.x || 0, direction.y || 0);
     if (magnitude < 0.01) return false;
 
@@ -174,15 +175,25 @@ export class DodgeSystem {
     }
   }
 
+  /**
+   * 闪避冷却时长（毫秒，M4 §3.1.2）：基础 8s × (1 − 0.25·L(敏捷))，缩减封顶 25%。
+   * @param {Entity} [entity] - 闪避实体（读敏捷；缺省按基础冷却）
+   * @returns {number}
+   */
+  _resolveDodgeCooldownMs(entity = null) {
+    const agility = Number(entity?.getComponent?.('stats')?.agility) || 0;
+    return this.config.cooldownMs * resolveDodgeCooldownMultiplier(agility);
+  }
+
   /** 闪避冷却剩余时间（毫秒），0 表示就绪。 */
-  getDodgeCooldownRemaining() {
+  getDodgeCooldownRemaining(entity = null) {
     const elapsed = this.now() - this._lastDodgeTime;
-    return Math.max(0, this.config.cooldownMs - elapsed);
+    return Math.max(0, this._resolveDodgeCooldownMs(entity) - elapsed);
   }
 
   /** 闪避冷却总时长（毫秒）。 */
-  getDodgeCooldownTotal() {
-    return this.config.cooldownMs;
+  getDodgeCooldownTotal(entity = null) {
+    return this._resolveDodgeCooldownMs(entity);
   }
 
   isOnCooldown() {

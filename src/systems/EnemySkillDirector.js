@@ -376,8 +376,11 @@ export class EnemySkillDirector {
       combat.isCasting = true;
       combat.castingSkill = { id: action.skillId, name: definition.name || action.skillId, castTime: castTimeMs };
       combat.castStartTime = now;
-      // 技能前摇走形状化 telegraph（circle/rect/polygon，由技能形状编辑决定），不与 attackDash 叠加
-      const skillArea = resolveSkillArea(params, DEFAULT_SKILL_RADIUS);
+      // 技能前摇走形状化 telegraph（circle/rect/polygon，由技能形状编辑决定），不与 attackDash 叠加；
+      // M3/M4：telegraph 半径与判定同口径（乘施法者谋略/统御 AOE 缩放，与 applyAOEDamage 一致）
+      const skillArea = resolveSkillArea(params, DEFAULT_SKILL_RADIUS, {
+        radiusScale: combatSystem?._resolveAoeRadiusScale?.(entity) ?? 1
+      });
       combatSystem?.attackTelegraphs?.set?.(entity.id, {
         startedAt: now,
         windupMs: castTimeMs,

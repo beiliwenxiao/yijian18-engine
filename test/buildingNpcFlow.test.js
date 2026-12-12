@@ -81,7 +81,8 @@ function createFixture({ story = {}, campFood = 50, capacity = 20, currentSceneI
         buildingNpc: { recruit: { foodPerHead: 1 }, muster: { foodPerHead: 1 }, rank: { foodPerRank: 8 } }
       },
       getRegistry(name) {
-        if (name === 'heroes') return { get: () => ({ stats: { command: 20 } }) };
+        // M1 六项合并（D3）：heroes 统御资质键 leadership（旧 stats.command 退役）
+        if (name === 'heroes') return { get: () => ({ stats: { leadership: 20 } }) };
         if (name === 'ranks') return { all: () => RANKS };
         return { get: () => null, all: () => [] };
       }

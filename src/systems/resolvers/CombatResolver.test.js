@@ -17,13 +17,13 @@ function makeRng(sequence) {
 const baseTarget = { defense: 15, hp: 100 };
 
 describe('CombatResolver.resolveAttack 虚弱攻击上限（attacker.maxDamage）', () => {
-  it('无 maxDamage：维持通用 1~5 随机下限（低攻不出 0 伤害）', () => {
+  it('无 maxDamage：乘算制低攻不吃目标防御且保底 1（攻 3 → 3±10%）', () => {
     const result = CombatResolver.resolveAttack({
       attacker: { attack: 3, moraleMultiplier: 1 },
       target: baseTarget
     }, { rng: makeRng([0.99, 0.0]) });
-    // 基础 max(1, 3-15)=1 → 1*1.098 floor=1 → minDamage=max(1, floor(0*5)+1)=1
-    expect(result.damage).toBe(1);
+    // M4 乘算制：base 3 + 20·L(0)=3 → ×1.098 floor 3 → 保底 1
+    expect(result.damage).toBe(3);
   });
 
   it('maxDamage=1 且攻击低于防御：伤害落在 0~1（0.9 浮动 floor 出 0）', () => {
@@ -65,7 +65,7 @@ describe('CombatResolver.resolveAttack 虚弱攻击上限（attacker.maxDamage�
       attacker: { attack: 30, moraleMultiplier: 1 },
       target: { defense: 1, hp: 24 }
     }, { rng: makeRng([0.5, 0.0]) });
-    // 基础 29 → 浮动 29 → minDamage=1 → 29
-    expect(result.damage).toBe(29);
+    // M4 乘算制：base 30（不吃目标防御）→ 浮动 ×1.0 → 30
+    expect(result.damage).toBe(30);
   });
 });

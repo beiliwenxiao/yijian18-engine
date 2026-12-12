@@ -17,6 +17,7 @@
  * Context 是帧/渲染管线的正式读取边界；scene 同名字段只保留迁移期兼容投影。
  */
 import { CombatSystem } from '../../systems/CombatSystem.js';
+import { resolveCaptiveConversion } from '../../systems/resolvers/AttributeMath.js';
 import { MovementSystem } from '../../systems/MovementSystem.js';
 import { PathfindingSystem } from '../../systems/PathfindingSystem.js';
 import { EquipmentSystem } from '../../systems/EquipmentSystem.js';
@@ -242,6 +243,14 @@ export class SceneGameplaySystemAssembler {
       floatingTextManager: scene.floatingTextManager,
       // 受击反馈判定「闪避中不打断」
       dodgeSystem: scene.dodgeSystem,
+      // M3 军团回写：兵势（AOE 半径派生）与战果收编（击破敌军 × 政治转化率 → 后备兵力）
+      getTroopPressure: () => Number(scene.companionSquadSystem?.getTroopPressure?.()) || 0,
+      convertCaptives: enemyLosses => {
+        const politics = Number(scene.playerEntity?.getComponent?.('stats')?.politics) || 0;
+        const { captives } = resolveCaptiveConversion({ enemyLosses, politics });
+        if (captives > 0) scene.companionSquadSystem?.addReserve?.(captives);
+        return captives;
+      },
       now
     });
     scene.combatSystem.onMeditationSkill = skill => scene.onSkillClicked(skill);
@@ -534,13 +543,18 @@ export class SceneGameplaySystemAssembler {
     scene.sceneRuntime?.addDisposer?.(() => scene.playerSoulRespawn?.dispose?.(), 'player-soul-respawn');
 
     const resolveEntity = id => scene.entityStore?.all?.find?.(entity => entity?.id === id)
-      || (scene.playerEntity?.id === id ? scene.playerEntity : null);
+      || [scene.playerEntity, scene.context?.player?.entity]
+        .find(entity => entity?.id === id) || null;
     const resolveInventory = id => {
       if (!id) return null;
       const containerInventory = scene.context?.services?.containerInventories?.resolve?.(id);
       if (containerInventory) return containerInventory;
-      if (id === `${scene.playerEntity?.id}:inventory` || id === scene.playerEntity?.id) {
-        return scene.playerEntity?.getComponent?.('inventory') || null;
+      // scene.playerEntity 是当前操控者（附身/切将后会变），context.player.entity
+      // 是稳定主角本体；两者都可能持有同一个队伍背包，按 ID 寻址时都必须可解析。
+      for (const player of new Set([scene.playerEntity, scene.context?.player?.entity].filter(Boolean))) {
+        if (id === `${player.id}:inventory` || id === player.id) {
+          return player.getComponent?.('inventory') || null;
+        }
       }
       const suffix = id.endsWith(':cargo') ? 'cargo' : (id.endsWith(':inventory') ? 'inventory' : null);
       const entityId = suffix ? id.slice(0, -(suffix.length + 1)) : id;
@@ -2750,13 +2764,16 @@ export class SceneGameplaySystemAssembler {
     if (!id) return null;
     const containerInventory = scene.context?.services?.containerInventories?.resolve?.(id);
     if (containerInventory) return containerInventory;
-    if (id === `${scene.playerEntity?.id}:inventory` || id === scene.playerEntity?.id) {
-      return scene.playerEntity?.getComponent?.('inventory') || null;
+    for (const player of new Set([scene.playerEntity, scene.context?.player?.entity].filter(Boolean))) {
+      if (id === `${player.id}:inventory` || id === player.id) {
+        return player.getComponent?.('inventory') || null;
+      }
     }
     const suffix = id.endsWith(':cargo') ? 'cargo' : (id.endsWith(':inventory') ? 'inventory' : null);
     const entityId = suffix ? id.slice(0, -(suffix.length + 1)) : id;
     const entity = scene.entityStore?.all?.find?.(item => item?.id === entityId)
-      || (scene.playerEntity?.id === entityId ? scene.playerEntity : null);
+      || [scene.playerEntity, scene.context?.player?.entity]
+        .find(candidate => candidate?.id === entityId) || null;
     return entity?.getComponent?.(suffix || 'inventory') || null;
   }
 }

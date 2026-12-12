@@ -83,6 +83,7 @@ export function resolveCommandHeroId(rule = null, story = null) {
 }
 
 import { ARMY_FORMATION_KEYS } from './UnitCombatModifiers.js';
+import { compression } from './resolvers/AttributeMath.js';
 
 const STANCE_KEYS = new Set(COMPANION_STANCES.map(stance => stance.key));
 
@@ -196,6 +197,18 @@ export class CompanionSquadSystem {
   /** 同屏上限（技术约束）：名册（同屏实体）人数上限，与可统兵无关。 */
   getCapacity() {
     return this.rule.screenCap;
+  }
+
+  /**
+   * 兵势 S = 总兵力 / 可统兵（0~1；可统兵为 0 时 = 0），兵力打光自动回落。
+   * 军团气势 P = L(统御)·S（M3 2026-12-12 §3.4）：供 AOE 半径与 M4 伤害乘区消费。
+   * @returns {number} 0~0.98+
+   */
+  getTroopPressure() {
+    const cap = this.getCommandCap();
+    const troops = this.getTroops();
+    const s = cap > 0 ? Math.min(1, Math.max(0, troops / cap)) : 0;
+    return compression(this.getCommand()) * s;
   }
 
   /** 当前在册成员数（含倒地/阵亡待补位——补位前仍占位）。 */

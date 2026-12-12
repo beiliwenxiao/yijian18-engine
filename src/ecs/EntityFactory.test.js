@@ -90,8 +90,9 @@ describe('EntityFactory', () => {
 
       expect(stats.maxHp).toBe(80);
       expect(stats.hp).toBe(80);
-      expect(stats.maxMp).toBe(60);
-      expect(stats.mp).toBe(60);
+      // M2 怒气：maxMp 锁定 100（忽略配置）、mp 初始 0（战斗外恒 0）
+      expect(stats.maxMp).toBe(100);
+      expect(stats.mp).toBe(0);
       expect(stats.attack).toBe(12);
       expect(stats.defense).toBe(8);
       expect(stats.speed).toBe(120);

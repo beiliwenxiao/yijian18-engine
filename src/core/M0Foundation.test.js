@@ -148,8 +148,9 @@ describe('M0 · 真实内容库数据', () => {
 
   it('五类数据量与文档一致', () => {
     expect(library.formations).toHaveLength(14);
-    // B1 新增 hero.player（玩家本体，亲卫统率绑定）；B5 新增 hero.fu_xie（傅燮，S02 围剿主将）
-    expect(library.heroes).toHaveLength(16);
+    // B1 hero.player（玩家本体）；B5 hero.fu_xie（傅燮）；S02 招募链新增廖化/裴元绍/黄巾小信众
+    // （六项合并 M1 后 heroes 为将领先行数据：19 条，资质见 stats 六键）
+    expect(library.heroes).toHaveLength(19);
     // B5 补 unit.melee（hero.player 的通用近战兵种）
     expect(library.unitTypes).toHaveLength(8);
     // 军团战略化⑥新增 rank.jiangjun（将军，32）→ 22 军职
@@ -166,8 +167,11 @@ describe('M0 · 真实内容库数据', () => {
     // B5：仅玩家本体保留占位标注（数值由玩家实体/成长系统提供）
     expect(library.heroes.filter(hero => hero.tags?.includes('m0.placeholder')).map(hero => hero.id))
       .toEqual(['hero.player']);
+    // 六项合并 M1（D3）：heroes.stats 改六项资质——战斗四维退役走派生公式，
+    // 非占位武将逐键校验资质为正
+    const SIX_KEYS = ['strength', 'agility', 'constitution', 'leadership', 'intelligence', 'politics'];
     for (const hero of library.heroes.filter(hero => !hero.tags?.includes('m0.placeholder'))) {
-      for (const stat of ['attack', 'defense', 'maxHp', 'speed']) {
+      for (const stat of SIX_KEYS) {
         expect(hero.stats?.[stat], `${hero.id}.${stat}`).toBeGreaterThan(0);
       }
     }
@@ -178,7 +182,9 @@ describe('M0 · 真实内容库数据', () => {
       const hero = library.heroes.find(entry => entry.id === id);
       expect(hero, id).toBeTruthy();
       expect(hero.tags || []).not.toContain('m0.placeholder');
-      expect(hero.stats.attack).toBeGreaterThan(0);
+      for (const stat of SIX_KEYS) {
+        expect(hero.stats?.[stat], `${hero.id}.${stat}`).toBeGreaterThan(0);
+      }
     }
   });
 

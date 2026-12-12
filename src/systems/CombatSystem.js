@@ -23,6 +23,7 @@ import { RNG } from '../core/RNG.js';
 import { setTimeoutFn } from '../core/Timers.js';
 import { isHostileTarget } from '../core/FactionRules.js';
 import { resolveSkillArea, isPointInSkillArea } from './SkillArea.js';
+import { resolveAoeRadiusScale, resolveBlockReduction } from './resolvers/AttributeMath.js';
 import { ignite } from './BurningStatus.js';
 import { resolveCounterMultiplier, resolveFormationCombat, DEFAULT_UNIT_COUNTER_TABLE } from './UnitCombatModifiers.js';
 import { resolveUnitClass } from './ArmyCommandSystem.js';
@@ -84,6 +85,17 @@ export class CombatSystem {
     // 兵种声明 + 当前阵型）；克制表可由 config.unitCounterTable 覆盖，缺省 P4b 内置表。
     this._unitCombatProfileProvider = null;
     this.unitCounterTable = config.unitCounterTable || DEFAULT_UNIT_COUNTER_TABLE;
+
+    // M3 军团回写（2026-12-12）：兵势提供器（军团气势 P，供 AOE 半径派生）与
+    // 战果收编出口（击破敌军 × 政治转化率 → 后备兵力），由 SceneGameplaySystemAssembler 注入
+    this.getTroopPressure = typeof config.getTroopPressure === 'function'
+      ? config.getTroopPressure
+      : null;
+    this.convertCaptives = typeof config.convertCaptives === 'function'
+      ? config.convertCaptives
+      : null;
+    /** 本段战斗击破敌军计数（脱战结算俘虏后清零） */
+    this._battleEnemyKills = 0;
     
     // 初始化元素系统
     this.elementSystem = new ElementSystem();
@@ -1070,13 +1082,15 @@ export class CombatSystem {
       }
     }
 
-    // 检查敌人攻击是否被格挡
+    // 检查敌人攻击是否被格挡（M4 格挡减伤：格挡由完全免疫改为按盾牌品质折算减伤）
+    let blockedMultiplier = 1;
     if (attacker.type === 'enemy' && target.type === 'player') {
       // 主动格挡检查（优先级最高）：只挡角色面向正前方的盾牌半球（几何与遮罩同源）
       const now = this.now();
       if (this._activeBlock.active && (now - this._activeBlock.startTime < this._activeBlock.duration)
         && this._isAttackBlockedByShield(attacker)) {
-        // 主动格挡生效
+        // 主动格挡生效：被格挡的攻击按减伤率结算（不再完全免疫）
+        blockedMultiplier = 1 - this._resolveBlockReduction();
         if (targetTransform && this.floatingTextManager) {
           this.floatingTextManager.addText(
             targetTransform.position.x,
@@ -1085,26 +1099,23 @@ export class CombatSystem {
             '#00ffff'
           );
         }
-        combat.attack(currentTime);
-        return;
       }
       // 主动格挡超时自动结束
       if (this._activeBlock.active && (now - this._activeBlock.startTime >= this._activeBlock.duration)) {
         this._setBlockActive(false);
       }
-      
+
       // 检查玩家武器是否眩晕（无法格挡）
       if (this.weaponRenderer && this.weaponRenderer.stunned.active) {
         Logger.log(`${attacker.name || attacker.id} 的攻击命中！玩家武器眩晕中，无法格挡`);
         // 武器眩晕，无法格挡，继续正常攻击流程
-      } else {
-        // 武器未眩晕，检查是否有格挡标记
+      } else if (blockedMultiplier === 1) {
+        // 武器未眩晕且未主动格挡，检查是否有格挡标记
         const blockInfo = this.blockedAttacks.get(attacker.id);
         if (blockInfo && blockInfo.blocked) {
-          // 攻击被格挡，不造成伤害
+          // 攻击被格挡标记命中：按减伤率结算（格挡只生效一次）
           Logger.log(`${attacker.name || attacker.id} 的攻击被格挡！`);
-          
-          // 显示格挡提示
+          blockedMultiplier = 1 - this._resolveBlockReduction();
           if (targetTransform && this.floatingTextManager) {
             this.floatingTextManager.addText(
               targetTransform.position.x,
@@ -1113,13 +1124,7 @@ export class CombatSystem {
               '#00ffff'
             );
           }
-          
-          // 清除格挡标记（格挡只生效一次）
           this.blockedAttacks.delete(attacker.id);
-          
-          // 更新冷却时间但不造成伤害
-          combat.attack(currentTime);
-          return;
         }
       }
     }
@@ -1156,8 +1161,8 @@ export class CombatSystem {
         this.skillEffects.createSkillEffect('basic_attack', attackerTransform.position);
       }
       
-      // 计算并应用伤害（传入攻击类型）
-      const damage = this.calculateDamage(attacker, target);
+      // 计算并应用伤害（传入攻击类型）；M4 格挡减伤乘数（被格挡的攻击按品质折算）
+      const damage = Math.max(1, Math.round(this.calculateDamage(attacker, target) * blockedMultiplier));
       const attackType = this.getAttackText(attacker);
       this.applyDamage(target, damage, null, attackType, { sourceEntity: attacker });
 
@@ -1457,17 +1462,24 @@ export class CombatSystem {
         attack,
         element: skillElementType !== null ? skillElementType : attackerStats.getMainElement(),
         moraleMultiplier: attackerStats.moraleMultiplier || 1,
+        // M4 主伤害公式：20·L(谋略) 项与兵势乘区消费点
+        intelligence: attackerStats.intelligence || 0,
         // 虚弱攻击上限（剧情弱狼等）：enemy.maxDamage 由 EntityFactory 注入实体
         maxDamage: attacker.maxDamage != null ? Number(attacker.maxDamage) : null
       },
       target: {
         defense,
         hp: targetStats.hp,
-        moraleMultiplier: targetStats.moraleMultiplier || 1
+        moraleMultiplier: targetStats.moraleMultiplier || 1,
+        intelligence: targetStats.intelligence || 0
       },
       skill: skillElementType !== null ? { element: skillElementType } : null
     }, {
       rng: this.combatRng || null,
+      // M4 军团气势乘区（操控实体进攻时注入，AI 攻击按 0）
+      troopPressure: attacker === this.playerEntity
+        ? Math.max(0, Number(this.getTroopPressure?.()) || 0)
+        : 0,
       unitCalc: this.unitSystem
         ? (a, t, dmg) => this.unitSystem.calculateUnitDamage(attackerStats, targetStats, dmg)
         : null,
@@ -1634,6 +1646,12 @@ export class CombatSystem {
         this._grantRage(target, RAGE_ON_HURT);
         if (isDead && sourceEntity && sourceEntity !== target) {
           this._grantRage(sourceEntity, RAGE_ON_KILL);
+        }
+        // M3 战果计数：击破敌军（排除友军/中立——与战斗态判定同口径），
+        // 脱战结算时按政治转化率收编为后备兵力
+        if (isDead && target.type === 'enemy'
+          && target.faction !== 'ally' && target.faction !== 'friendly' && target.faction !== 'neutral') {
+          this._battleEnemyKills += 1;
         }
         // 受击记忆：供 DefensiveAI 等实现「挨打后逃离」反应（毫秒时钟，与 AI 一致）
         target._lastHurtAt = this.now();
@@ -2744,8 +2762,9 @@ export class CombatSystem {
    * @param {Object} [options] - { knockback: { min, max, fromX, fromY } } 冲撞类 AOE 附带击飞
    */
   applyAOEDamage(caster, centerPos, skill, entities, options = {}) {
-    // AOE 形状归一化：circle（缺省）/rect/polygon，半径兜底与历史行为一致
-    const area = resolveSkillArea(skill);
+    // AOE 形状归一化：circle（缺省）/rect/polygon，半径兜底与历史行为一致。
+    // M3 谋略/统御/兵势半径派生（resolveAoeRadiusScale）：零属性 = 基准 1.0×，仅作用 circle。
+    const area = resolveSkillArea(skill, undefined, { radiusScale: this._resolveAoeRadiusScale(caster) });
 
     // 查找范围内的所有敌人（敌我判定按施法者相对计算：玩家 AOE 打敌方阵营，
     // 敌方施法者打玩家与友军；友方守卫 faction friendly 对任何人非敌对）
@@ -2765,10 +2784,12 @@ export class CombatSystem {
     
     Logger.log(`AOE技能 ${skill.name} 命中 ${enemies.length} 个敌人`);
     
-    // 对每个敌人造成伤害（传入技能名称）
+    // 对每个敌人造成伤害（传入技能名称）；M4 目标衰减：第 n 个目标 ×(1 − 0.06·(n−1)) 下限 0.55
     const kb = options.knockback || null;
+    let targetIndex = 0;
     for (const enemy of enemies) {
-      const damage = this.calculateSkillDamage(caster, enemy, skill);
+      targetIndex += 1;
+      const damage = this.calculateSkillDamage(caster, enemy, skill, { targetIndex });
       this.applyDamage(enemy, damage, null, skill.name);
       // 冲撞类 AOE 附带击飞（狼王冲刺撕咬等）：沿冲撞者→目标方向弹飞滑行
       //（与普攻扑击落地 _pounceTargetOnLanding 同一击飞机制）
@@ -2799,7 +2820,7 @@ export class CombatSystem {
    * @param {Object} skill - 技能数据
    * @returns {number} 伤害值
    */
-  calculateSkillDamage(caster, target, skill) {
+  calculateSkillDamage(caster, target, skill, options = {}) {
     const casterStats = caster.getComponent('stats');
     const targetStats = target.getComponent('stats');
     
@@ -2822,16 +2843,25 @@ export class CombatSystem {
       caster: {
         attack,
         element: casterStats.getMainElement(),
-        moraleMultiplier: casterStats.moraleMultiplier || 1
+        moraleMultiplier: casterStats.moraleMultiplier || 1,
+        // M4 主伤害公式：20·L(谋略) 项
+        intelligence: casterStats.intelligence || 0
       },
       target: {
         defense,
         hp: targetStats.hp,
-        moraleMultiplier: targetStats.moraleMultiplier || 1
+        moraleMultiplier: targetStats.moraleMultiplier || 1,
+        // M4 看破（D8）：目标侧技能减伤 = 30%·L(目标谋略)
+        intelligence: targetStats.intelligence || 0
       },
       skill
     }, {
       rng: this.combatRng || null,
+      // M4 军团气势乘区（操控实体施法时注入，AI 施法者按 0）与 AOE 目标衰减序号
+      troopPressure: caster === this.playerEntity
+        ? Math.max(0, Number(this.getTroopPressure?.()) || 0)
+        : 0,
+      targetIndex: options.targetIndex,
       unitCalc: this.unitSystem
         ? (a, t, dmg) => this.unitSystem.calculateUnitDamage(casterStats, targetStats, dmg)
         : null,
@@ -4368,6 +4398,15 @@ export class CombatSystem {
     if (this.playerEntity) this.playerEntity._weaponDrawn = false;
     // 脱战清空怒气（战斗外恒 0，防跨战囤积）
     this._grantRage(this.playerEntity, 0, { reset: true });
+    // M3 战果收编：本段战斗击破敌军 × 政治转化率 → 后备兵力（1 俘虏 = 1 兵力）
+    if (this._battleEnemyKills > 0 && this.convertCaptives) {
+      try {
+        this.convertCaptives(this._battleEnemyKills);
+      } catch (error) {
+        console.warn('CombatSystem: 俘获转化收编失败', error);
+      }
+      this._battleEnemyKills = 0;
+    }
 
     if (this.onExitCombatCallback) {
       this.onExitCombatCallback();
@@ -4392,6 +4431,37 @@ export class CombatSystem {
     const stats = entity?.getComponent?.('stats');
     if (!stats) return;
     stats.mp = Math.max(Number(stats.mp) || 0, RAGE_START);
+  }
+
+  /**
+   * AOE 半径缩放系数（M3）：施法者谋略/统御派生；操控实体（玩家/附身）叠加军团气势 P，
+   * AI 施法者兵势按 0（军团气势是玩家军团概念）。
+   * @param {Entity} caster
+   * @returns {number} 半径乘数（缺省 1 = 基准）
+   */
+  _resolveAoeRadiusScale(caster) {
+    const stats = caster?.getComponent?.('stats');
+    if (!stats) return 1;
+    const troopPressure = caster === this.playerEntity
+      ? Math.max(0, Number(this.getTroopPressure?.()) || 0)
+      : 0;
+    return resolveAoeRadiusScale({
+      intelligence: stats.intelligence,
+      leadership: stats.leadership,
+      troopPressure
+    });
+  }
+
+  /**
+   * 格挡减伤率（M4 §3.1.2）：40% + 15%·盾牌品质系数——品质取副手盾 rarity/5（0~1），
+   * 不挂属性（装备驱动）。无盾时按品质 0（40% 保底）。
+   * @returns {number} 减伤率 0.40~0.55
+   */
+  _resolveBlockReduction() {
+    const equipment = this.playerEntity?.getComponent?.('equipment');
+    const shield = equipment?.getEquipment?.('offhand') || equipment?.getEquipment?.('shield') || null;
+    const quality = Math.min(1, Math.max(0, (Number(shield?.rarity) || 0) / 5));
+    return resolveBlockReduction(quality);
   }
 
   /**

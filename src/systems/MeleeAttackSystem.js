@@ -12,6 +12,7 @@
 
 import { setTimeoutFn } from '../core/Timers.js';
 import { resolveMeleeRangeFromGlow } from '../core/CharacterGlow.js';
+import { resolveAttackIntervalMultiplier } from './resolvers/AttributeMath.js';
 
 /**
  * MeleeAttackSystem - 近战/远程扇形攻击系统
@@ -276,7 +277,10 @@ export class MeleeAttackSystem {
         cooldown = Math.max(minSec, cooldown - reduceSec);
       }
     }
-    return cooldown;
+    // M4 攻击间隔派生（2026-12-12 §3.1.2）：×(1 − 0.35·L(敏捷))，缩减封顶 35%
+    // （坐骑机动系数暂缺，无坐骑系统；词条 attackSpeedReduce 先结算再乘敏捷系数）
+    const agility = Number(this.playerEntity?.getComponent?.('stats')?.agility) || 0;
+    return cooldown * resolveAttackIntervalMultiplier(agility);
   }
 
   /**

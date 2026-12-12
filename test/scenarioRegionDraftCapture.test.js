@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  SIX_ATTRIBUTE_KEYS,
+  LEGACY_ATTRIBUTE_FOLD,
+  foldLegacyAttributeValues,
+  deriveBackpackSlots
+} from '../src/systems/resolvers/AttributeMath.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
@@ -28,9 +34,22 @@ function loadCaptureSaveState() {
   const factory = new Function(
     'CAMPAIGN_ID',
     'SAVE_SCHEMA_VERSION',
+    // M1 六项合并：captureSaveState 引用 AttributeMath 标识符（六键/折算表/背包格子派生），
+    // 抽取式测试桩需一并注入
+    'SIX_ATTRIBUTE_KEYS',
+    'LEGACY_ATTRIBUTE_FOLD',
+    'foldLegacyAttributeValues',
+    'deriveBackpackSlots',
     `return class ObservedCaptureSaveState {\n${methodSource}\n}`
   );
-  const Observed = factory('sanguo-zhangjiao-s01-s14', 5);
+  const Observed = factory(
+    'sanguo-zhangjiao-s01-s14',
+    5,
+    SIX_ATTRIBUTE_KEYS,
+    LEGACY_ATTRIBUTE_FOLD,
+    foldLegacyAttributeValues,
+    deriveBackpackSlots
+  );
   return (fakeThis, args) => Reflect.apply(Observed.prototype.captureSaveState, fakeThis, args);
 }
 

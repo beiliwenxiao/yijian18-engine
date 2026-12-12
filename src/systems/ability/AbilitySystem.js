@@ -24,6 +24,7 @@
  */
 
 import { SkillTargeting } from './SkillDefinition.js';
+import { resolveCooldownMultiplier } from '../resolvers/AttributeMath.js';
 
 /** 拒绝原因 */
 export const AbilityRejectReason = Object.freeze({
@@ -209,8 +210,13 @@ export class AbilitySystem {
     const params = this.resolveSkillParams(caster, skillId, context);
     const costs = this.resolveSkillCosts(caster, skillId, context);
 
-    // 冷却：以解析后的 cooldown 为准，兼容 CombatComponent 中的记录
-    const cooldownSeconds = typeof params.cooldown === 'number' ? params.cooldown : 0;
+    // 冷却：以解析后的 cooldown 为准，兼容 CombatComponent 中的记录。
+    // M3 冷却缩减（2026-12-12）：×(1 − 0.35·L(谋略))，缩减封顶 35%——谋略 0 时 = 基准。
+    const baseCooldownSeconds = typeof params.cooldown === 'number' ? params.cooldown : 0;
+    const casterStats = caster?.getComponent?.('stats');
+    const cooldownSeconds = baseCooldownSeconds > 0
+      ? baseCooldownSeconds * resolveCooldownMultiplier(casterStats?.intelligence)
+      : 0;
     if (cooldownSeconds > 0) {
       const lastUseTime = combat.skillCooldowns.get(skillId) || 0;
       if (lastUseTime > 0 && currentTime - lastUseTime < cooldownSeconds * 1000) {

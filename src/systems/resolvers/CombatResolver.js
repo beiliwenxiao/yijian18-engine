@@ -22,21 +22,50 @@
  *   - 随机走注入的 RNG（ctx.rng: RNG 实例），禁止 Math.random（约定6）。
  *   - 元素/兵种相克等可注入计算器（ctx.elementCalc/ctx.unitCalc），保持解耦；缺省走基础公式。
  *
+ * 主伤害公式（M4 2026-12-12，乘算制两层焊死，spec attribute-merge-five-core §3.5）：
+ *   D = [ A × 技能倍率 + 20·L(谋略) ] × (1 + 0.30·军团气势P) × 兵种克制(±8%) × 目标衰减
+ *   目标衰减：第 n 个目标 ×(1 − 0.06·(n−1))，下限 0.55；±10% 波动保留（注入 RNG）。
+ *   看破（D8）：技能伤害目标侧 ×(1 − 30%·L(目标谋略))，封顶 30%；普攻走差值制废除后的无减免通道。
+ *   虚弱攻击（attacker.maxDamage）：独立简化通道保留（差值 ±10% clamp，剧情弱狼红线）。
+ *
  * 快照(combatant snapshot)字段（从实体 stats 提取，纯数据、可序列化）：
- *   { attack, defense, hp, maxHp, element, unitType, moraleMultiplier }
+ *   { attack, defense, hp, maxHp, element, unitType, moraleMultiplier, intelligence }
+ *   （乘算制下 defense 不再进普攻/技能公式，字段保留供虚弱通道与展示；intelligence
+ *     供 20·L(谋略) 与看破——敌人快照缺省 0，D6 兼容）
  */
+
+import { compression, resolveInsightReduction } from './AttributeMath.js';
+
+/** 军团气势伤害乘区系数：D × (1 + 0.30·P)。 */
+const TROOP_PRESSURE_DAMAGE = 0.3;
+/** 目标衰减步长：第 n 个目标 ×(1 − 0.06·(n−1))。 */
+const TARGET_FALLOFF_STEP = 0.06;
+/** 目标衰减下限。 */
+const TARGET_FALLOFF_MIN = 0.55;
+/** 兵种克制注入结果的 ±8% 钳制区间（克制改区间制，表内组合不超此界）。 */
+const COUNTER_CLAMP = { min: 0.92, max: 1.08 };
+
+/** 目标衰减乘子：第 n 个目标 ×(1 − 0.06·(n−1))，下限 0.55；n 缺省 1（单体不衰减）。 */
+function targetFalloff(ctx = {}) {
+  const n = Math.max(1, Math.floor(Number(ctx.targetIndex) || 1));
+  return Math.max(TARGET_FALLOFF_MIN, 1 - TARGET_FALLOFF_STEP * (n - 1));
+}
+
+/** 兵种克制钳制：注入结果限制在 ±8% 区间（乘算区间制）。 */
+function clampCounter(baseDmg, counteredDmg) {
+  return Math.min(baseDmg * COUNTER_CLAMP.max, Math.max(baseDmg * COUNTER_CLAMP.min, counteredDmg));
+}
 
 export const CombatResolver = {
   /**
    * 结算一次攻击（基础/技能通用）
    * @param {Object} args
-   * @param {Object} args.attacker - 攻击者快照 { attack, element, unitType, moraleMultiplier }
-   * @param {Object} args.target   - 目标快照 { defense, hp, maxHp, element, unitType, moraleMultiplier }
+   * @param {Object} args.attacker - 攻击者快照 { attack, element, unitType, moraleMultiplier, intelligence }
+   * @param {Object} args.target   - 目标快照 { defense, hp, maxHp, element, unitType }
    * @param {Object} [args.skill]  - 技能 { power?, element?, multiplier? }（普攻可省）
-   * @param {Object} ctx - { rng, elementCalc?, unitCalc? }
-   *   rng: RNG 实例（必需，用于波动/最小伤害/暴击）
-   *   elementCalc(atkSnap, tgtSnap, elementType, dmg) => dmg
-   *   unitCalc(atkSnap, tgtSnap, dmg) => dmg
+   * @param {Object} ctx - { rng, elementCalc?, unitCalc?, troopPressure?, targetIndex? }
+   *   rng: RNG 实例（必需，用于波动）；troopPressure: 军团气势 P（0~1，操控实体注入）；
+   *   targetIndex: AOE 目标序号（1 起，缺省 1）；elementCalc/unitCalc 注入缝保留。
    * @returns {{ damage:number, dead:boolean, targetHp:number, events:Array }}
    */
   resolveAttack({ attacker, target, skill = null }, ctx = {}) {
@@ -47,59 +76,62 @@ export const CombatResolver = {
     const rand = rng ? () => rng.next() : Math.random; // 兜底（不推荐，联网需注入）
 
     // 属性（已含状态效果的修改值应由调用方传入快照）
-    let attack = attacker.attack || 0;
-    let defense = target.defense || 0;
+    const attack = attacker.attack || 0;
 
-    // 士气加成
-    if (attacker.moraleMultiplier) attack *= attacker.moraleMultiplier;
-    if (target.moraleMultiplier) defense *= target.moraleMultiplier;
-
-    // 技能威力/倍率
-    if (skill) {
-      if (skill.power) attack += skill.power;
-      if (skill.multiplier) attack *= skill.multiplier;
-    }
-
-    // 基础公式：攻击 - 防御，最低 1
-    let dmg = Math.max(1, attack - defense);
-
-    // 虚弱攻击（attacker.maxDamage）：独立简化结算——跳过兵种/元素相克与通用
-    // 1~5 随机下限，仅基础差值 ±10% 波动后 clamp 上限。剧情弱狼等「打不疼」角色：
-    // 攻击低于防御时基础 1 波动取整自然落在 0~1（约各半），且无论攻击多高、
-    // 目标防御多低，单次伤害都不超过 maxDamage。
+    // 虚弱攻击（attacker.maxDamage）：独立简化结算——保留差值制通道（剧情弱狼红线，
+    // 打不疼语义依赖攻防差值），跳过兵种/元素相克与通用乘区，仅 ±10% 波动后 clamp 上限。
     const maxDamage = (attacker.maxDamage != null && Number(attacker.maxDamage) >= 0)
       ? Number(attacker.maxDamage) : null;
     if (maxDamage != null) {
+      let weakDmg = Math.max(1, attack - (target.defense || 0));
       const variance = 0.1;
-      dmg = Math.floor(dmg * (1 + (rand() * 2 - 1) * variance));
-      dmg = Math.min(dmg, maxDamage);
-      const targetHp = Math.max(0, (target.hp || 0) - dmg);
+      weakDmg = Math.floor(weakDmg * (1 + (rand() * 2 - 1) * variance));
+      weakDmg = Math.min(weakDmg, maxDamage);
+      const targetHp = Math.max(0, (target.hp || 0) - weakDmg);
       const dead = targetHp <= 0;
-      events.push({ type: 'damage', amount: dmg, element: 0, dead });
+      events.push({ type: 'damage', amount: weakDmg, element: 0, dead });
       if (dead) events.push({ type: 'death' });
-      return { damage: dmg, dead, targetHp, events };
+      return { damage: weakDmg, dead, targetHp, events };
     }
 
-    // 兵种相克（可注入）
+    // 士气加成（乘区：与军团气势 P 是两回事，叠加）
+    let base = attack;
+    if (attacker.moraleMultiplier) base *= attacker.moraleMultiplier;
+
+    // 技能威力/倍率（普攻缺省 1）
+    if (skill) {
+      if (skill.multiplier) base *= skill.multiplier;
+      if (skill.power) base += skill.power;
+    }
+
+    // 主伤害公式（乘算制，spec §3.5）：
+    //   D = [ A × 技能倍率 + 20·L(谋略) ] × (1 + 0.30·P) × 克制(±8%) × 元素 × 目标衰减
+    const rawBase = base + 20 * compression(attacker.intelligence);
+    const pressure = Math.min(1, Math.max(0, Number(ctx.troopPressure) || 0));
+    let dmg = rawBase * (1 + TROOP_PRESSURE_DAMAGE * pressure);
+
+    // 兵种相克（可注入，结果钳制 ±8%）
     if (typeof ctx.unitCalc === 'function') {
-      dmg = ctx.unitCalc(attacker, target, dmg);
+      dmg = clampCounter(rawBase, ctx.unitCalc(attacker, target, dmg));
     }
 
-    // 元素相克（可注入）
+    // 元素相克（可注入；谋略项 20·L(谋略) 即元素成长线）
     const elementType = (skill && skill.element != null) ? skill.element
       : (attacker.element != null ? attacker.element : 0);
     if (typeof ctx.elementCalc === 'function') {
       dmg = ctx.elementCalc(attacker, target, elementType, dmg);
     }
 
+    // 目标衰减（AOE 多目标）
+    dmg *= targetFalloff(ctx);
+
     // ±10% 波动
     const variance = 0.1;
     const randomFactor = 1 + (rand() * 2 - 1) * variance;
     dmg = Math.floor(dmg * randomFactor);
 
-    // 最小伤害 1~5
-    const minDamage = Math.floor(rand() * 5) + 1;
-    dmg = Math.max(minDamage, dmg);
+    // 乘算制下限：保底 1（旧 1~5 随机下限随差值制废除）
+    dmg = Math.max(1, dmg);
 
     // 结算目标血量（纯计算，不写回实体）
     const targetHp = Math.max(0, (target.hp || 0) - dmg);
@@ -112,14 +144,14 @@ export const CombatResolver = {
   },
 
   /**
-   * 结算一次技能攻击（镜像 CombatSystem.calculateSkillDamage 公式）
-   * 与 resolveAttack 的区别：基础伤害 = 攻击 × 技能倍率(skill.damage)，
-   * 仅 physical 技能减防，最小伤害 1（无 1~5 随机），支持 damageMin/damageMax 定值随机。
+   * 结算一次技能攻击
+   * 与 resolveAttack 的区别：基础伤害 = 攻击 × 技能倍率(skill.damage) + 20·L(谋略)，
+   * 目标侧吃看破减伤（×(1 − 30%·L(目标谋略))，封顶 30%），支持 damageMin/damageMax 定值随机。
    * @param {Object} args
-   * @param {Object} args.caster - { attack, element, moraleMultiplier }
-   * @param {Object} args.target - { defense, hp, moraleMultiplier }
+   * @param {Object} args.caster - { attack, element, moraleMultiplier, intelligence }
+   * @param {Object} args.target - { defense, hp, moraleMultiplier, intelligence }
    * @param {Object} args.skill  - { damage, damageMin?, damageMax?, type?, elementType? }
-   * @param {Object} ctx - { rng, elementCalc?, unitCalc? }
+   * @param {Object} ctx - { rng, elementCalc?, unitCalc?, troopPressure?, targetIndex? }
    * @returns {{ damage:number, dead:boolean, targetHp:number, events:Array }}
    */
   resolveSkillAttack({ caster, target, skill = {} }, ctx = {}) {
@@ -128,9 +160,11 @@ export const CombatResolver = {
     const rng = ctx.rng;
     const rand = rng ? () => rng.next() : Math.random;
 
-    // 定值随机伤害（damageMin/damageMax）优先
+    // 定值随机伤害（damageMin/damageMax）优先：定值即技能设计值，不经攻倍率与乘区，
+    // 仅吃目标侧看破（与倍率分支同一目标侧减伤口径）
     if (skill.damageMin !== undefined && skill.damageMax !== undefined) {
-      const dmg = Math.floor(rand() * (skill.damageMax - skill.damageMin + 1)) + skill.damageMin;
+      const raw = Math.floor(rand() * (skill.damageMax - skill.damageMin + 1)) + skill.damageMin;
+      const dmg = Math.max(1, Math.floor(raw * (1 - resolveInsightReduction(target.intelligence))));
       const targetHp = Math.max(0, (target.hp || 0) - dmg);
       const dead = targetHp <= 0;
       events.push({ type: 'damage', amount: dmg, dead });
@@ -138,21 +172,28 @@ export const CombatResolver = {
       return { damage: dmg, dead, targetHp, events };
     }
 
-    let attack = caster.attack || 0;
-    let defense = target.defense || 0;
-    if (caster.moraleMultiplier) attack *= caster.moraleMultiplier;
-    if (target.moraleMultiplier) defense *= target.moraleMultiplier;
+    // 士气加成（乘区）
+    let base = caster.attack || 0;
+    if (caster.moraleMultiplier) base *= caster.moraleMultiplier;
 
-    // 基础伤害 = 攻击 × 技能倍率
-    let dmg = attack * (skill.damage != null ? skill.damage : 1);
-    if (skill.type === 'physical') dmg -= defense;
-    dmg = Math.max(1, dmg);
+    // 主伤害公式（乘算制）：D = [ A × 技能倍率 + 20·L(谋略) ] × 乘区…
+    const rawBase = base * (skill.damage != null ? skill.damage : 1)
+      + 20 * compression(caster.intelligence);
+    const pressure = Math.min(1, Math.max(0, Number(ctx.troopPressure) || 0));
+    let dmg = rawBase * (1 + TROOP_PRESSURE_DAMAGE * pressure);
 
-    if (typeof ctx.unitCalc === 'function') dmg = ctx.unitCalc(caster, target, dmg);
+    // 兵种相克（可注入，结果钳制 ±8%）
+    if (typeof ctx.unitCalc === 'function') {
+      dmg = clampCounter(rawBase, ctx.unitCalc(caster, target, dmg));
+    }
 
     const elementType = (skill.elementType !== undefined) ? skill.elementType
       : (caster.element != null ? caster.element : 0);
     if (typeof ctx.elementCalc === 'function') dmg = ctx.elementCalc(caster, target, elementType, dmg);
+
+    // 目标衰减（AOE 多目标）+ 看破（目标侧技能减伤，封顶 30%）
+    dmg *= targetFalloff(ctx);
+    dmg *= 1 - resolveInsightReduction(target.intelligence);
 
     const variance = 0.1;
     const randomFactor = 1 + (rand() * 2 - 1) * variance;
@@ -182,7 +223,8 @@ export const CombatResolver = {
       maxHp: s.maxHp,
       element: (typeof s.getMainElement === 'function') ? s.getMainElement() : (s.mainElement || 0),
       unitType: s.unitType || 0,
-      moraleMultiplier: s.moraleMultiplier || 1
+      moraleMultiplier: s.moraleMultiplier || 1,
+      intelligence: s.intelligence || 0
     };
   }
 };

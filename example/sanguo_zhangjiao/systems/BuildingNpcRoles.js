@@ -64,9 +64,12 @@ export function createRecruitRole() {
     buildView(ctx) {
       const gap = Math.max(0, toInt(ctx.cap) - toInt(ctx.count));
       const perHead = Math.max(0, Number(ctx.config?.recruit?.foodPerHead ?? DEFAULTS.recruit.foodPerHead));
-      const cost = gap * perHead;
+      // 征兵政治折扣（M3 §3.3）：军粮总价 × (1 − 0.45·L(政治))，向上取整保底仍有开销
+      const discount = Math.min(1, Math.max(0, Number(ctx.recruitDiscount ?? 1)));
+      const cost = Math.ceil(gap * perHead * discount);
+      const discountNote = discount < 1 ? `（政治折算 ×${discount.toFixed(2)}）` : '';
       const intro = gap > 0
-        ? `征召官摊开名册：“现编 ${toInt(ctx.count)} 人，还可再招 ${gap} 人。每人 ${perHead} 粮，招满需 ${formatFood(cost)}。”\n${foodPlanText(ctx, cost)}`
+        ? `征召官摊开名册：“现编 ${toInt(ctx.count)} 人，还可再招 ${gap} 人。每人 ${perHead} 粮${discountNote}，招满需 ${formatFood(cost)}。”\n${foodPlanText(ctx, cost)}`
         : `征召官合上名册：“兵已招满 ${toInt(ctx.count)}/${toInt(ctx.cap)}，不必再补。若要扩编，得先升官。”`;
       return {
         gap,

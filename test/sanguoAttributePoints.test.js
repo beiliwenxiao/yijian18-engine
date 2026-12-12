@@ -44,9 +44,9 @@ function makeScene() {
 }
 
 describe('SanguoExperienceFlow - 属性点账本', () => {
-  let scene, player, flow;
+  let scene, player, storyState, flow;
   beforeEach(() => {
-    ({ scene, player } = makeScene());
+    ({ scene, player, storyState } = makeScene());
     flow = new SanguoExperienceFlow(scene);
   });
 
@@ -74,11 +74,11 @@ describe('SanguoExperienceFlow - 属性点账本', () => {
   });
 
   it('非法属性名拒绝', () => {
-    flow._writeAttributePointsState({ available: 1, allocated: {} });
+    player._stats.level = 2; // 等级折算 3 点
     const result = flow.allocateAttributePoint('luck');
     assert.equal(result.ok, false);
     assert.equal(result.code, 'invalidAttribute');
-    assert.equal(flow.getAvailableAttributePoints(), 1);
+    assert.equal(flow.getAvailableAttributePoints(), 3);
   });
 
   it('可加点数按等级折算：(等级−1)×3 − 已分配，升级事件不累计', () => {

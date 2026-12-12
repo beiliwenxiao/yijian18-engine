@@ -26,6 +26,7 @@
  */
 
 import { resolveCommandCap, resolveCommandHeroId } from '../../../src/systems/CompanionSquadSystem.js';
+import { resolveConscriptionDiscount } from '../../../src/systems/resolvers/AttributeMath.js';
 import { createBuildingNpcRoles } from './BuildingNpcRoles.js';
 
 const DEFAULT_COST = Object.freeze({
@@ -435,6 +436,11 @@ export class BuildingNpcFlow {
       armyFood: toInt(army?.supply?.food),
       command: this._heroCommand(),
       rankValue: this.rankValue(story),
+      // 征兵政治折扣（M3 §3.3）：军粮成本 × (1 − 0.45·L(政治))，BuildingNpcRoles 消费
+      politics: toInt(this.scene.playerEntity?.getComponent?.('stats')?.politics),
+      recruitDiscount: resolveConscriptionDiscount(
+        toInt(this.scene.playerEntity?.getComponent?.('stats')?.politics)
+      ),
       ranks,
       currentRank,
       nextRank,

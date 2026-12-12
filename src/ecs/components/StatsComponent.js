@@ -22,6 +22,7 @@ import {
   deriveMaxHp,
   deriveDefense,
   deriveMaxStamina,
+  resolveMoveSpeedMultiplier,
   resolveWeaponDamageAttribute
 } from '../../systems/resolvers/AttributeMath.js';
 
@@ -64,7 +65,9 @@ export class StatsComponent extends Component {
     this.baseStaminaRegen = stats.staminaRegen ?? 12;
     this.baseAttack = stats.attack || 10;
     this.baseDefense = stats.defense || 5;
-    this.baseSpeed = stats.speed || 100;
+    // 原始移速基座（M4 移速派生：敏捷系数乘在其上，装备 speed 词条走 live 差量）
+    this._rawBaseSpeed = stats.speed || 100;
+    this.baseSpeed = this._rawBaseSpeed;
 
     // 当前属性（应用属性点效果后的值）
     this.maxHp = this.baseMaxHp;
@@ -138,6 +141,8 @@ export class StatsComponent extends Component {
     const nextBaseAttack = Math.round(deriveAttack(level, primaryValue));
     const nextBaseDefense = Math.round(deriveDefense(this.constitution));
     const nextBaseMaxStamina = Math.round(deriveMaxStamina(this.constitution, this.agility));
+    // M4 移速派生（§3.1.2）：基础移速 × (1 + 0.25·L(敏捷))；坐骑系数暂缺（无坐骑系统）
+    const nextBaseSpeed = Math.round(this._rawBaseSpeed * resolveMoveSpeedMultiplier(this.agility));
 
     this.maxHp = Math.max(1, this.maxHp + (nextBaseMaxHp - this.baseMaxHp));
     this.hp = Math.min(this.maxHp, Math.max(0, this.hp));
@@ -145,11 +150,13 @@ export class StatsComponent extends Component {
     this.defense = this.defense + (nextBaseDefense - this.baseDefense);
     this.maxStamina = Math.max(1, this.maxStamina + (nextBaseMaxStamina - this.baseMaxStamina));
     this.stamina = Math.min(this.maxStamina, Math.max(0, this.stamina));
+    this.speed = this.speed + (nextBaseSpeed - this.baseSpeed);
 
     this.baseMaxHp = nextBaseMaxHp;
     this.baseAttack = nextBaseAttack;
     this.baseDefense = nextBaseDefense;
     this.baseMaxStamina = nextBaseMaxStamina;
+    this.baseSpeed = nextBaseSpeed;
     return true;
   }
 

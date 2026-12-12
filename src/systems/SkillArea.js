@@ -32,9 +32,13 @@ export const SKILL_AREA_FALLBACK_RADIUS = 150;
  * 非法/缺失数据一律回退圆形，保证判定与渲染永不悬空。
  * @param {Object} params - 技能参数（可含 shape/shapeData/radius）
  * @param {number} [fallbackRadius=150] - 未配置 radius 时的圆形兜底
+ * @param {Object} [options]
+ * @param {number} [options.radiusScale=1] - 圆形半径乘数（M3 谋略/统御/兵势派生，
+ *        resolveAoeRadiusScale；缺省 1 = 基准，仅作用于 circle 形状）
  * @returns {{shape:'circle'|'rect'|'polygon', radius:number, width?:number, height?:number, points?:Array<number[]>}}
  */
-export function resolveSkillArea(params = {}, fallbackRadius = SKILL_AREA_FALLBACK_RADIUS) {
+export function resolveSkillArea(params = {}, fallbackRadius = SKILL_AREA_FALLBACK_RADIUS, { radiusScale = 1 } = {}) {
+  const scale = Math.min(4, Math.max(0.25, Number(radiusScale) || 1));
   const shape = params?.shape === 'rect' || params?.shape === 'polygon' ? params.shape : 'circle';
   const shapeData = params?.shapeData && typeof params.shapeData === 'object' ? params.shapeData : {};
 
@@ -59,7 +63,7 @@ export function resolveSkillArea(params = {}, fallbackRadius = SKILL_AREA_FALLBA
     }
   }
 
-  const radius = Math.max(8, Math.round(Number(shapeData?.radius ?? params?.radius) || fallbackRadius));
+  const radius = Math.max(8, Math.round((Number(shapeData?.radius ?? params?.radius) || fallbackRadius) * scale));
   return { shape: 'circle', radius };
 }
 
