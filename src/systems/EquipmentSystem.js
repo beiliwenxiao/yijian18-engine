@@ -11,6 +11,7 @@
  ************************************************************/
 
 import { Logger } from '../core/Logger.js';
+import { resolveWeaponDamageAttribute } from './resolvers/AttributeMath.js';
 
 /**
  * EquipmentSystem.js
@@ -146,6 +147,16 @@ export class EquipmentSystem {
     const statsComponent = entity.getComponent('stats');
     const equipmentComponent = entity.getComponent('equipment');
     if (!statsComponent || !equipmentComponent) return;
+
+    // 派生基线实体（2026-12-12 M1）：主手武器伤害属性（近战力量/远程敏捷，赤手按力量）
+    // 决定攻击基线取哪项资质——先按新主手重算基线（差值平移 live 值），随后的装备
+    // 加成差量结算在此之上叠加，两层差量互不覆盖。
+    if (statsComponent.deriveFromAttributes === true) {
+      const mainhand = equipmentComponent.getEquipment?.('mainhand') || null;
+      statsComponent.recomputeDerivedBaselines({
+        damageAttribute: resolveWeaponDamageAttribute(mainhand)
+      });
+    }
 
     const oldHp = statsComponent.hp;
     const oldMaxHp = statsComponent.maxHp;

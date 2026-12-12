@@ -55,7 +55,7 @@ describe('M3 3A · 随行小队规则', () => {
   it('统率来源 hero 与初始官职 rank 均可在内容库解析', () => {
     const hero = library.heroes.find(entry => entry.id === project.companionRule.heroId);
     expect(hero).toBeTruthy();
-    expect(Number(hero.stats.command)).toBeGreaterThan(0);
+    expect(Number(hero.stats.leadership)).toBeGreaterThan(0);
     const rank = library.ranks.find(entry => entry.id === project.companionRule.initialRankId);
     expect(rank).toBeTruthy();
     expect(Number(rank.value)).toBeGreaterThanOrEqual(0);

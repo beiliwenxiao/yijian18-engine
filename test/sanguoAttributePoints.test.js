@@ -21,8 +21,8 @@ function makeScene() {
     id: 'player-1',
     _attributePointsApplied: false,
     _stats: {
-      strength: 10, agility: 10, endurance: 10, intelligence: 10,
-      spirit: 10, might: 10, politics: 10, leadership: 20
+      strength: 10, agility: 10, constitution: 10,
+      leadership: 20, intelligence: 10, politics: 10
     },
     getComponent(type) {
       return type === 'stats' ? this._stats : null;
@@ -82,14 +82,27 @@ describe('SanguoExperienceFlow - 属性点账本', () => {
   });
 
   it('restoreAllocatedAttributes：按实体幂等，不重复累加', () => {
-    flow._writeAttributePointsState({ available: 0, allocated: { leadership: 3, might: 2 } });
+    flow._writeAttributePointsState({ available: 0, allocated: { leadership: 3, strength: 2 } });
     flow.restoreAllocatedAttributes();
     assert.equal(player._stats.leadership, 23);
-    assert.equal(player._stats.might, 12);
+    assert.equal(player._stats.strength, 12);
     flow.restoreAllocatedAttributes();
     flow.restoreAllocatedAttributes();
     assert.equal(player._stats.leadership, 23);
-    assert.equal(player._stats.might, 12);
+    assert.equal(player._stats.strength, 12);
+  });
+
+  it('旧档折算（D1）：allocated 旧八键并入新六键且幂等（力量+武力→力量）', () => {
+    // 旧档 allocated 直接写黑板（含旧键 might/endurance），未经新键写回
+    storyState.playerAttributePoints = { available: 0, allocated: { leadership: 3, might: 2, endurance: 1 } };
+    flow.restoreAllocatedAttributes();
+    assert.equal(player._stats.leadership, 23);
+    assert.equal(player._stats.strength, 12); // strength 10 + might 2
+    assert.equal(player._stats.constitution, 11); // constitution 10 + endurance 1
+    // 再次读档（模拟重复进场）：折算幂等，不重复累加
+    flow.restoreAllocatedAttributes();
+    assert.equal(player._stats.strength, 12);
+    assert.equal(player._stats.constitution, 11);
   });
 
   it('新玩家实体（切场景重建）会重新应用一次账本增量', () => {

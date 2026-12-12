@@ -116,7 +116,7 @@ export class CompanionSquadSystem {
    * @param {Object} [options]
    * @param {Object} [options.rule] - game.project.json.companionRule（缺省取内置默认）
    * @param {Function} [options.now] - 挂钟注入（ms），测试可注入
-   * @param {Function} [options.getCommand] - 统率值提供器（heroes[].stats.command）
+   * @param {Function} [options.getCommand] - 统御值提供器（heroes[].stats.leadership，D3 改键）
    * @param {Function} [options.getRankValue] - 官职值提供器（ranks[].value / storyState.playerRank.value）
    * @param {Function} [options.getRankLabel] - 军衔名提供器（storyState.playerRank.title / ranks[].title），HUD 状态行显示
    * @param {Function} [options.spawnMember] - 补位生成回调 (unitId, entry) => boolean

@@ -11,6 +11,8 @@
  ************************************************************/
 
 import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinator.js';
+import { SIX_ATTRIBUTE_KEYS, foldLegacyAttributeValues, deriveBackpackSlots }
+  from '../../../src/systems/resolvers/AttributeMath.js';
 
 /**
  * ARPG 击杀经验流。
@@ -23,16 +25,15 @@ import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinat
  * 经验归属不区分击杀者：军团/傀儡击杀同样滋养主角成长。
  */
 
-const ATTRIBUTE_KEYS = Object.freeze([
-  'strength', 'agility', 'endurance', 'intelligence', 'spirit', 'might', 'politics', 'leadership'
-]);
+/** 六项核心属性（2026-12-12 六项合并裁定）：加点可投键序。 */
+const ATTRIBUTE_KEYS = SIX_ATTRIBUTE_KEYS;
 
 const ATTRIBUTE_LABELS = Object.freeze({
-  strength: '力量', agility: '敏捷', endurance: '耐力', intelligence: '智力',
-  spirit: '精神', might: '武力', politics: '政治', leadership: '统御'
+  strength: '力量', agility: '敏捷', constitution: '体质',
+  leadership: '统御', intelligence: '谋略', politics: '政治'
 });
 
-/** 每升 1 级获得的可分配属性点（与成长点并存：成长点走技能树，属性点走八项属性）。 */
+/** 每升 1 级获得的可分配属性点（与成长点并存：成长点走技能树，属性点走六项属性）。 */
 const ATTRIBUTE_POINTS_PER_LEVEL = 3;
 
 const methods = {
@@ -40,13 +41,17 @@ const methods = {
    * 读取主角的加点账本（不存在则按基础属性初始化）。
    * 等级经验仍在 stats 组件里；这里只存「升级获得但未分配的点数」与「已加到各项的点数」，
    * 随 GameLoader 存档的 storyState.playerAttributePoints 持久化（旧存档缺省 = 0）。
+   * 旧档折算（D1）：allocated 旧八键按折算表求和并入新六键（力量+武力→力量、
+   * 耐力→体质、智力+精神→谋略……），重复读档幂等；下次记账写回即固化新键。
    */
   getAttributePointsState() {
     const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
     const saved = story.playerAttributePoints;
+    const folded = foldLegacyAttributeValues(saved?.allocated);
     const allocated = {};
     for (const key of ATTRIBUTE_KEYS) {
-      allocated[key] = Math.max(0, Math.floor(Number(saved?.allocated?.[key]) || 0));
+      allocated[key] = Math.max(0, Math.floor(Number(saved?.allocated?.[key]) || 0))
+        + Math.max(0, Math.floor(Number(folded[key]) || 0));
     }
     return {
       available: Math.max(0, Math.floor(Number(saved?.available) || 0)),
@@ -79,6 +84,14 @@ const methods = {
     return this.getAttributePointsState().allocated[attribute] || 0;
   },
 
+  /** @private 属性变化后的派生刷新：基线重算（攻/血/甲/体力）+ 主背包格子总量（D14）。 */
+  _refreshDerivedBaselines(stats) {
+    if (!stats) return;
+    stats.recomputeDerivedBaselines?.();
+    const inventory = this.playerEntity?.getComponent?.('inventory');
+    inventory?.setCapacitySlots?.(deriveBackpackSlots(stats.constitution));
+  },
+
   /**
    * 读档 / 进场后把账本里已分配的点数写回主角 stats（幂等：按玩家实体上的标记只应用一次）。
    * 新游戏账本为空 → 不改任何属性。切场景后玩家实体可能重建，按实体重新应用。
@@ -88,11 +101,16 @@ const methods = {
     if (!stats || !this.playerEntity) return false;
     if (this.playerEntity._attributePointsApplied === true) return true;
     const state = this.getAttributePointsState();
+    let changed = false;
     for (const key of ATTRIBUTE_KEYS) {
       const points = state.allocated[key] || 0;
-      if (points > 0) stats[key] = Math.max(0, Math.floor(Number(stats[key]) || 0)) + points;
+      if (points > 0) {
+        stats[key] = Math.max(0, Math.floor(Number(stats[key]) || 0)) + points;
+        changed = true;
+      }
     }
     this.playerEntity._attributePointsApplied = true;
+    if (changed) this._refreshDerivedBaselines(stats);
     return true;
   },
 
@@ -119,6 +137,7 @@ const methods = {
     } else {
       this.restoreAllocatedAttributes();
     }
+    this._refreshDerivedBaselines(stats);
     this._showScreenTip?.(`${ATTRIBUTE_LABELS[attribute] || attribute} +1`, { title: '属性加点' });
     return { ok: true, attribute };
   },

@@ -12,10 +12,18 @@
 
 /**
  * StatsComponent.js
- * 属性组件 - 管理实体的生命值、魔法值和战斗属性
+ * 属性组件 - 管理实体的生命值、怒气和战斗属性
  */
 
 import { Component } from '../Component.js';
+import {
+  SIX_ATTRIBUTE_KEYS,
+  deriveAttack,
+  deriveMaxHp,
+  deriveDefense,
+  deriveMaxStamina,
+  resolveWeaponDamageAttribute
+} from '../../systems/resolvers/AttributeMath.js';
 
 /**
  * 属性组件
@@ -24,13 +32,13 @@ import { Component } from '../Component.js';
 export class StatsComponent extends Component {
   /**
    * @param {Object} stats - 属性配置
-   * @param {number} stats.maxHp - 最大生命值
-   * @param {number} stats.maxMp - 最大魔法值
-   * @param {number} stats.maxStamina - 最大体力值
+   * @param {number} stats.maxHp - 最大生命值（deriveFromAttributes 时为派生公式覆盖）
+   * @param {number} stats.maxMp - 最大怒气值（D2=A：键名沿用、语义为战斗内怒气）
+   * @param {number} stats.maxStamina - 最大体力值（deriveFromAttributes 时为派生公式覆盖）
    * @param {number} stats.stamina - 当前体力值
    * @param {number} stats.staminaRegen - 每秒体力恢复值
-   * @param {number} stats.attack - 攻击力
-   * @param {number} stats.defense - 防御力
+   * @param {number} stats.attack - 攻击力（deriveFromAttributes 时为派生公式覆盖）
+   * @param {number} stats.defense - 防御力（deriveFromAttributes 时为派生公式覆盖）
    * @param {number} stats.speed - 移动速度
    * @param {number} stats.level - 等级
    * @param {number} stats.exp - 经验值
@@ -38,7 +46,9 @@ export class StatsComponent extends Component {
    * @param {Object} stats.elementAttack - 元素攻击力 {elementType: value}
    * @param {Object} stats.elementDefense - 元素防御力 {elementType: value}
    * @param {number} stats.unitType - 兵种类型
-   * @param {Object} stats.attributes - 个人/武将属性覆盖（力量/敏捷/耐力/智力/精神/武力/政治/统御）
+   * @param {Object} stats.attributes - 六项核心属性资质（力量/敏捷/体质/统御/谋略/政治）
+   * @param {boolean} [stats.deriveFromAttributes] - 显式开启派生基线（攻击/生命/护甲/体力
+   *        走 AttributeMath 公式）；仅主角等六项化实体声明，敌人/BOSS 面板保持直填快照
    */
   constructor(stats = {}) {
     super('stats');
@@ -76,10 +86,10 @@ export class StatsComponent extends Component {
     // 兵种属性
     this.unitType = stats.unitType || 0; // 默认刀盾步兵
 
-    // 个人属性（背包「个人属性」区块）：力量/敏捷/耐力/智力/精神
+    // 六项核心属性（2026-12-12 六项合并裁定）：力量/敏捷/体质/统御/谋略/政治
+    // 语义 = 资质 X₀（角色配置/内容库声明）+ 加点 ΔX（账本按实体幂等应用）
     // 数据源：角色配置（CharactersConfig.attributes）> 内容库 players[].attributes > 默认 10
-    // 武将属性（武力/政治/统御）缺失时默认 10（2026-11-29 用户裁定：所有 NPC 都有默认值，
-    // 面板不再显示「—」；个别角色经 stats.attributes 或 stats 直接键覆盖）
+    // （2026-11-29 用户裁定：所有 NPC 都有默认值 10；旧八键 endurance/spirit/might 全引擎退役）
     const attributes = stats.attributes && typeof stats.attributes === 'object' ? stats.attributes : {};
     const pickAttribute = (key, fallback) => {
       const raw = attributes[key] !== undefined ? attributes[key] : stats[key];
@@ -87,20 +97,56 @@ export class StatsComponent extends Component {
       const value = Number(raw);
       return Number.isFinite(value) ? value : fallback;
     };
-    this.strength = pickAttribute('strength', 10);
-    this.agility = pickAttribute('agility', 10);
-    this.endurance = pickAttribute('endurance', 10);
-    this.intelligence = pickAttribute('intelligence', 10);
-    this.spirit = pickAttribute('spirit', 10);
-    this.might = pickAttribute('might', 10);
-    this.politics = pickAttribute('politics', 10);
-    this.leadership = pickAttribute('leadership', 10);
+    for (const key of SIX_ATTRIBUTE_KEYS) {
+      this[key] = pickAttribute(key, 10);
+    }
+
+    // 派生基线开关（显式声明才走公式）：开启后攻击/生命/护甲/体力上限由六项属性派生，
+    // 属性加点/升级/主手武器变更时经 recomputeDerivedBaselines 重算；
+    // 未声明（敌人四维直填、BOSS 面板裁定值）保持创建值不变（D6）。
+    this.deriveFromAttributes = stats.deriveFromAttributes === true;
+    if (this.deriveFromAttributes) {
+      this.recomputeDerivedBaselines({ damageAttribute: stats.damageAttribute });
+    }
     
     // 金币
     this.gold = stats.gold || 0;
     
     // 属性效果缓存
     this.attributeEffects = null;
+  }
+
+  /**
+   * 重算派生基线（deriveFromAttributes 实体专用）：攻击/生命/护甲/体力上限按六项属性
+   * 与等级走 AttributeMath 公式；基线变化按差值平移 live 值，保留装备/职业/区域等
+   * 已提交差量（差量更新语义红线）。hp/stamina 保持现值并夹取到新上限。
+   * @param {Object} [options]
+   * @param {'strength'|'agility'} [options.damageAttribute] - 主手武器伤害属性（缺省按力量）
+   * @returns {boolean} 是否执行了重算（未开启派生开关时 false）
+   */
+  recomputeDerivedBaselines({ damageAttribute } = {}) {
+    if (this.deriveFromAttributes !== true) return false;
+    const level = Math.max(1, Math.floor(Number(this.level) || 1));
+    const primaryValue = resolveWeaponDamageAttribute({ damageAttribute }) === 'agility'
+      ? this.agility
+      : this.strength;
+    const nextBaseMaxHp = Math.round(deriveMaxHp(level, this.constitution));
+    const nextBaseAttack = Math.round(deriveAttack(level, primaryValue));
+    const nextBaseDefense = Math.round(deriveDefense(this.constitution));
+    const nextBaseMaxStamina = Math.round(deriveMaxStamina(this.constitution, this.agility));
+
+    this.maxHp = Math.max(1, this.maxHp + (nextBaseMaxHp - this.baseMaxHp));
+    this.hp = Math.min(this.maxHp, Math.max(0, this.hp));
+    this.attack = this.attack + (nextBaseAttack - this.baseAttack);
+    this.defense = this.defense + (nextBaseDefense - this.baseDefense);
+    this.maxStamina = Math.max(1, this.maxStamina + (nextBaseMaxStamina - this.baseMaxStamina));
+    this.stamina = Math.min(this.maxStamina, Math.max(0, this.stamina));
+
+    this.baseMaxHp = nextBaseMaxHp;
+    this.baseAttack = nextBaseAttack;
+    this.baseDefense = nextBaseDefense;
+    this.baseMaxStamina = nextBaseMaxStamina;
+    return true;
   }
 
   /** 每帧恢复体力；deltaTime 使用引擎统一的秒单位。 */
@@ -236,7 +282,8 @@ export class StatsComponent extends Component {
    */
   levelUp() {
     this.level++;
-    // 升级时恢复满血、满蓝与满体力
+    // 等级基线 B(Lv) 与 (50+10·Lv) 随等级成长（派生实体）；回满血蓝体力
+    this.recomputeDerivedBaselines();
     this.hp = this.maxHp;
     this.mp = this.maxMp;
     this.stamina = this.maxStamina;

@@ -57,25 +57,25 @@
       "name": "运输车",
       "description": "随军物资车，有 20 个货舱栏位。可制造、可损毁：制成后即是场景中的实体（人力或马拖动），不进背包。靠近仓库自动交货，走近车辆可装卸货物。",
       "type": "material",
-      "subType": "vehicle",
       "imageId": "s14.vehicle.lastRetreatCart",
       "maxStack": 1,
       "sprite": {
         "height": 64,
         "width": 64
-      }
+      },
+      "subType": "vehicle"
     },
     {
       "id": "prop.storage_chest",
       "name": "储物箱",
       "description": "玩家的私人储物箱（30 栏）：各营地的储物箱全部互通，只有玩家能存取。与营地仓库（公用）不同。",
       "type": "light",
-      "worldProp": true,
       "imageId": "s01.prop.shelterChest",
       "sprite": {
         "height": 48,
         "width": 48
-      }
+      },
+      "worldProp": true
     },
     {
       "id": "resource.iron",
@@ -3476,25 +3476,25 @@
   "classes": [],
   "vehicles": [
     {
-      "id": "vehicle.player.supplyCart",
-      "name": "随军运输车",
-      "vehicleType": "cart",
-      "imageId": "s14.vehicle.lastRetreatCart",
-      "maxHp": 420,
-      "speed": 132,
-      "width": 132,
-      "height": 132,
-      "seats": [],
       "cargo": {
         "capacity": 1980,
-        "maxSlots": 20,
-        "items": []
+        "items": [],
+        "maxSlots": 20
       },
       "consumption": {
         "distancePerForage": 360,
         "forageItemId": "resource.forage",
         "onMissingForage": "stop"
-      }
+      },
+      "height": 132,
+      "id": "vehicle.player.supplyCart",
+      "imageId": "s14.vehicle.lastRetreatCart",
+      "maxHp": 420,
+      "name": "随军运输车",
+      "seats": [],
+      "speed": 132,
+      "vehicleType": "cart",
+      "width": 132
     },
     {
       "consumption": {
@@ -4778,14 +4778,12 @@
       "level": 6,
       "rankId": "rank.piaoqi",
       "stats": {
-        "attack": 24,
-        "command": 88,
-        "defense": 16,
-        "intelligence": 78,
-        "leadership": 98,
-        "maxHp": 460,
-        "might": 66,
-        "speed": 64
+        "agility": 94,
+        "constitution": 86,
+        "intelligence": 90,
+        "leadership": 91,
+        "politics": 93,
+        "strength": 86
       },
       "tags": []
     },
@@ -4799,14 +4797,12 @@
       "level": 2,
       "rankId": "rank.shizhang",
       "stats": {
-        "attack": 11,
-        "command": 50,
-        "defense": 5,
+        "agility": 50,
+        "constitution": 50,
         "intelligence": 48,
-        "leadership": 55,
-        "maxHp": 120,
-        "might": 62,
-        "speed": 92
+        "leadership": 51,
+        "politics": 52,
+        "strength": 49
       },
       "tags": []
     },
@@ -4820,14 +4816,12 @@
       "level": 2,
       "rankId": "rank.wuzhang",
       "stats": {
-        "attack": 10,
-        "command": 46,
-        "defense": 5,
-        "intelligence": 42,
+        "agility": 47,
+        "constitution": 48,
+        "intelligence": 54,
         "leadership": 52,
-        "maxHp": 110,
-        "might": 58,
-        "speed": 86
+        "politics": 47,
+        "strength": 52
       },
       "tags": []
     },
@@ -4841,14 +4835,12 @@
       "level": 1,
       "rankId": "rank.wusheng",
       "stats": {
-        "attack": 2,
-        "command": 12,
-        "defense": 0,
-        "intelligence": 18,
-        "leadership": 10,
-        "maxHp": 12,
-        "might": 8,
-        "speed": 70
+        "agility": 33,
+        "constitution": 27,
+        "intelligence": 35,
+        "leadership": 29,
+        "politics": 27,
+        "strength": 29
       },
       "tags": []
     },
@@ -4862,11 +4854,12 @@
       "level": 3,
       "rankId": "rank.pianjiangjun",
       "stats": {
-        "attack": 16,
-        "command": 55,
-        "defense": 12,
-        "maxHp": 260,
-        "speed": 62
+        "agility": 46,
+        "constitution": 55,
+        "intelligence": 48,
+        "leadership": 48,
+        "politics": 53,
+        "strength": 50
       },
       "tags": []
     },
@@ -4880,11 +4873,12 @@
       "level": 4,
       "rankId": "rank.sizhen",
       "stats": {
-        "attack": 20,
-        "command": 70,
-        "defense": 10,
-        "maxHp": 320,
-        "speed": 64
+        "agility": 65,
+        "constitution": 71,
+        "intelligence": 70,
+        "leadership": 73,
+        "politics": 67,
+        "strength": 74
       },
       "tags": []
     },
@@ -4898,11 +4892,12 @@
       "level": 3,
       "rankId": "rank.yamenjiang",
       "stats": {
-        "attack": 14,
-        "command": 48,
-        "defense": 11,
-        "maxHp": 240,
-        "speed": 64
+        "agility": 49,
+        "constitution": 50,
+        "intelligence": 48,
+        "leadership": 56,
+        "politics": 52,
+        "strength": 45
       },
       "tags": []
     },
@@ -4916,11 +4911,12 @@
       "level": 4,
       "rankId": "rank.sizhen",
       "stats": {
-        "attack": 21,
-        "command": 72,
-        "defense": 10,
-        "maxHp": 330,
-        "speed": 63
+        "agility": 71,
+        "constitution": 67,
+        "intelligence": 70,
+        "leadership": 72,
+        "politics": 71,
+        "strength": 69
       },
       "tags": []
     },
@@ -4934,11 +4930,12 @@
       "level": 4,
       "rankId": "rank.pijiangjun",
       "stats": {
-        "attack": 19,
-        "command": 66,
-        "defense": 9,
-        "maxHp": 300,
-        "speed": 70
+        "agility": 69,
+        "constitution": 72,
+        "intelligence": 70,
+        "leadership": 70,
+        "politics": 68,
+        "strength": 71
       },
       "tags": []
     },
@@ -4952,11 +4949,12 @@
       "level": 3,
       "rankId": "rank.yamenjiang",
       "stats": {
-        "attack": 14,
-        "command": 45,
-        "defense": 8,
-        "maxHp": 230,
-        "speed": 64
+        "agility": 49,
+        "constitution": 52,
+        "intelligence": 47,
+        "leadership": 47,
+        "politics": 50,
+        "strength": 55
       },
       "tags": []
     },
@@ -4970,11 +4968,12 @@
       "level": 3,
       "rankId": "rank.pianjiangjun",
       "stats": {
-        "attack": 17,
-        "command": 58,
-        "defense": 9,
-        "maxHp": 250,
-        "speed": 72
+        "agility": 44,
+        "constitution": 54,
+        "intelligence": 53,
+        "leadership": 55,
+        "politics": 50,
+        "strength": 44
       },
       "tags": []
     },
@@ -4988,11 +4987,12 @@
       "level": 5,
       "rankId": "rank.cheqi",
       "stats": {
-        "attack": 23,
-        "command": 82,
-        "defense": 15,
-        "maxHp": 420,
-        "speed": 63
+        "agility": 69,
+        "constitution": 69,
+        "intelligence": 66,
+        "leadership": 78,
+        "politics": 67,
+        "strength": 71
       },
       "tags": []
     },
@@ -5006,11 +5006,12 @@
       "level": 4,
       "rankId": "rank.pijiangjun",
       "stats": {
-        "attack": 18,
-        "command": 58,
-        "defense": 13,
-        "maxHp": 300,
-        "speed": 62
+        "agility": 50,
+        "constitution": 49,
+        "intelligence": 47,
+        "leadership": 52,
+        "politics": 52,
+        "strength": 50
       },
       "tags": []
     },
@@ -5024,11 +5025,12 @@
       "level": 5,
       "rankId": "rank.sifang",
       "stats": {
-        "attack": 22,
-        "command": 76,
-        "defense": 15,
-        "maxHp": 380,
-        "speed": 62
+        "agility": 51,
+        "constitution": 52,
+        "intelligence": 46,
+        "leadership": 46,
+        "politics": 58,
+        "strength": 47
       },
       "tags": []
     },
@@ -5042,11 +5044,12 @@
       "level": 5,
       "rankId": "rank.weijiangjun",
       "stats": {
-        "attack": 21,
-        "command": 80,
-        "defense": 14,
-        "maxHp": 400,
-        "speed": 62
+        "agility": 73,
+        "constitution": 71,
+        "intelligence": 70,
+        "leadership": 66,
+        "politics": 69,
+        "strength": 71
       },
       "tags": []
     },
@@ -5060,11 +5063,12 @@
       "level": 5,
       "rankId": "rank.zhonglangjiang",
       "stats": {
-        "attack": 21,
-        "command": 74,
-        "defense": 16,
-        "maxHp": 380,
-        "speed": 60
+        "agility": 73,
+        "constitution": 66,
+        "intelligence": 69,
+        "leadership": 70,
+        "politics": 69,
+        "strength": 73
       },
       "tags": []
     },
@@ -5078,11 +5082,12 @@
       "level": 3,
       "rankId": "rank.sian",
       "stats": {
-        "attack": 18,
-        "command": 62,
-        "defense": 8,
-        "maxHp": 260,
-        "speed": 74
+        "agility": 48,
+        "constitution": 49,
+        "intelligence": 50,
+        "leadership": 51,
+        "politics": 50,
+        "strength": 52
       },
       "tags": []
     },
@@ -5096,11 +5101,12 @@
       "level": 4,
       "rankId": "rank.sian",
       "stats": {
-        "attack": 19,
-        "command": 64,
-        "defense": 9,
-        "maxHp": 290,
-        "speed": 74
+        "agility": 52,
+        "constitution": 53,
+        "intelligence": 49,
+        "leadership": 51,
+        "politics": 49,
+        "strength": 46
       },
       "tags": []
     },
@@ -5114,7 +5120,12 @@
       "level": 1,
       "rankId": "rank.wusheng",
       "stats": {
-        "command": 20
+        "agility": 29,
+        "constitution": 31,
+        "intelligence": 29,
+        "leadership": 28,
+        "politics": 30,
+        "strength": 33
       },
       "tags": [
         "m0.placeholder"

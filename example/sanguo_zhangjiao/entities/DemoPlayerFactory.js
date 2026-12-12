@@ -12,6 +12,8 @@
 
 import { Logger } from '../../../src/core/Logger.js';
 import { CollisionComponent } from '../../../src/ecs/components/CollisionComponent.js';
+import { deriveBackpackSlots, foldLegacyAttributeValues, SIX_ATTRIBUTE_KEYS }
+  from '../../../src/systems/resolvers/AttributeMath.js';
 import { SelectedCharacterStore } from '../data/SelectedCharacterStore.js';
 
 function createDefaultSkills() {
@@ -57,6 +59,9 @@ export class DemoPlayerFactory {
       position: { x, y },
       stats: {
         // 新角色开局资源保持紧张；后续由成长、装备与剧情奖励提升上限。
+        // 2026-12-12 M1 派生基线：主角显式开启派生（攻击/生命/护甲/体力上限走
+        // AttributeMath 六项公式，创建值仅作派生开关声明前的兜底占位）。
+        deriveFromAttributes: true,
         maxHp: 100,
         hp: 10,
         maxMp: 100,
@@ -66,14 +71,15 @@ export class DemoPlayerFactory {
         // 显式基础移动速度（世界单位/秒）。旧值 0 会被 EntityFactory 的 `|| 100` 兜底，
         // 视口改为跟随窗口后视野更大，需要更高速度才不显得拖沓。
         speed: 100,
-        // 个人属性/武将属性初始值来自角色配置（CharactersConfig.attributes），
+        // 六项核心属性资质 X₀ 来自角色配置（CharactersConfig.attributes），
         // 内容库 players[].attributes 可在 ready 后覆盖（见 applyLibraryDefinition）。
         attributes: selected?.attributes
       },
       skills: createDefaultSkills(),
       equipment: {},
-      // S01 默认背包固定显示 6×4 格；容量规则仍由 InventoryComponent 管理。
-      inventorySlots: 24,
+      // 主背包格子总量吃体质（D14：15 + 10·L(体质)，体质缺省按 10 计）；加点后经
+      // SanguoExperienceFlow._refreshDerivedBaselines 同步 setCapacitySlots。
+      inventorySlots: deriveBackpackSlots(selected?.attributes?.constitution ?? 10),
       inventory: []
     });
     this.configurePlayer(scene, player);
@@ -157,15 +163,29 @@ export class DemoPlayerFactory {
       player.shadowProfile = { ...definition.shadow };
     }
 
-    // 个人属性/武将属性：内容库声明优先于角色配置；未声明字段保持不变。
+    // 六项核心属性：内容库声明优先于角色配置；未声明字段保持不变。
+    // 兼容旧声明（endurance/spirit/might 等旧八键）经 D1 折算表并入新六键；
+    // 有写入时重算派生基线并同步主背包格子总量（D14）。
     if (definition.attributes && typeof definition.attributes === 'object') {
       const stats = player.getComponent?.('stats');
       if (stats) {
-        for (const key of ['strength', 'agility', 'endurance', 'intelligence', 'spirit', 'might', 'politics', 'leadership']) {
-          const raw = definition.attributes[key];
+        const folded = foldLegacyAttributeValues(definition.attributes);
+        let touched = false;
+        for (const key of SIX_ATTRIBUTE_KEYS) {
+          const raw = definition.attributes[key] !== undefined
+            ? definition.attributes[key]
+            : folded[key];
           if (raw === null || raw === undefined || raw === '') continue;
           const value = Number(raw);
-          if (Number.isFinite(value)) stats[key] = value;
+          if (Number.isFinite(value)) {
+            stats[key] = value;
+            touched = true;
+          }
+        }
+        if (touched) {
+          stats.recomputeDerivedBaselines?.();
+          player.getComponent?.('inventory')
+            ?.setCapacitySlots?.(deriveBackpackSlots(stats.constitution));
         }
       }
     }

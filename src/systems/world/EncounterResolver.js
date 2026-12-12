@@ -806,8 +806,9 @@ export class EncounterResolver {
 
   _commandFactor(unit) {
     const heroId = unit?.commanderHeroId ?? unit?.deployment?.commanderHeroId ?? null;
+    // D3 改键：heroes[].stats 统御资质 = leadership（旧 command 键退役）
     const command = heroId && this.resolveHero
-      ? num(this.resolveHero(String(heroId))?.stats?.command, 50)
+      ? num(this.resolveHero(String(heroId))?.stats?.leadership, 50)
       : 50;
     return 1 + command / Math.max(1, num(this.combat.heroScale, 100));
   }

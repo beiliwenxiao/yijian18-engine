@@ -15,16 +15,14 @@ import { UIElement } from './UIElement.js';
 import { ItemIconRenderer } from './ItemIconRenderer.js';
 import { LIFE_SKILL_SLOTS } from '../ecs/components/EquipmentComponent.js';
 
-/** 属性行中文标签 → stats 字段（属性行「+」加点用）。 */
+/** 属性行中文标签 → stats 字段（属性行「+」加点用；2026-12-12 六项合并：力量/敏捷/体质/统御/谋略/政治）。 */
 const ATTRIBUTE_ROW_KEYS = Object.freeze({
   '力量': 'strength',
   '敏捷': 'agility',
-  '耐力': 'endurance',
-  '智力': 'intelligence',
-  '精神': 'spirit',
-  '武力': 'might',
-  '政治': 'politics',
-  '统御': 'leadership'
+  '体质': 'constitution',
+  '统御': 'leadership',
+  '谋略': 'intelligence',
+  '政治': 'politics'
 });
 
 /**
@@ -80,8 +78,12 @@ export class PlayerInfoPanel extends UIElement {
     this.equipSlotSize = 50;
     this.equipSlotPadding = 8;
     
-    // 属性加点按钮回调
+    // 属性加点回调链（2026-12-12 M1 修复构造器消费：组合面板经 options 传入的
+    // 加点回调/可用点数/已分配点数三提供器此前被丢弃，「+」链路断线）
     this.onAttributeAllocate = options.onAttributeAllocate || null;
+    this.onAllocateAttributePoint = options.onAllocateAttributePoint || null;
+    this.getAttributePoints = typeof options.getAttributePoints === 'function' ? options.getAttributePoints : null;
+    this.getAttributeAllocated = typeof options.getAttributeAllocated === 'function' ? options.getAttributeAllocated : null;
     
     // 装备点击回调
     this.onEquipmentClick = options.onEquipmentClick || null;
@@ -268,20 +270,20 @@ export class PlayerInfoPanel extends UIElement {
           const attributeKey = ATTRIBUTE_ROW_KEYS[label] || null;
           let value = '';
           switch (label) {
-            case 'HP': value = `${Math.round(stats.hp)}/${stats.maxHp}`; break;
-            case 'MP': value = `${Math.round(stats.mp)}/${stats.maxMp}`; break;
+            // 派生属性（2026-12-12 面板改版：HP→生命、MP→怒气、防御→护甲）
+            case '生命': value = `${Math.round(stats.hp)}/${stats.maxHp}`; break;
+            case '怒气': value = `${Math.round(stats.mp)}/${stats.maxMp}`; break;
             case '攻击': value = `${stats.attack}`; break;
-            case '防御': value = `${stats.defense}`; break;
+            case '护甲': value = `${stats.defense}`; break;
+            case '体力': value = `${Math.round(stats.stamina)}/${stats.maxStamina}`; break;
             case '速度': value = `${stats.speed}`; break;
-            // 个人属性（力量/敏捷/耐力/智力/精神）与武将属性（武力/政治/统御）
-            case '力量': value = this._formatAttribute(stats.strength); break;
-            case '敏捷': value = this._formatAttribute(stats.agility); break;
-            case '耐力': value = this._formatAttribute(stats.endurance); break;
-            case '智力': value = this._formatAttribute(stats.intelligence); break;
-            case '精神': value = this._formatAttribute(stats.spirit); break;
-            case '武力': value = this._formatAttribute(stats.might); break;
-            case '政治': value = this._formatAttribute(stats.politics); break;
-            case '统御': value = this._formatAttribute(stats.leadership); break;
+            // 六项核心属性（力量/敏捷/体质/统御/谋略/政治）：显示「资质+加点」
+            case '力量': value = this._formatAttribute(stats.strength, attributeKey); break;
+            case '敏捷': value = this._formatAttribute(stats.agility, attributeKey); break;
+            case '体质': value = this._formatAttribute(stats.constitution, attributeKey); break;
+            case '统御': value = this._formatAttribute(stats.leadership, attributeKey); break;
+            case '谋略': value = this._formatAttribute(stats.intelligence, attributeKey); break;
+            case '政治': value = this._formatAttribute(stats.politics, attributeKey); break;
             default: value = '0';
           }
           ctx.fillStyle = part.labelColor || '#aaaaaa';
@@ -363,14 +365,21 @@ export class PlayerInfoPanel extends UIElement {
   }
 
   /**
-   * 属性值格式化：缺失（null/undefined/NaN）显示「—」，避免误读为 0。
-   * @param {number|null|undefined} value
+   * 属性值格式化：缺失（null/undefined/NaN）显示「—」，避免误读为 0；
+   * 有加点账本时显示「资质+加点」（如 14+3）。
+   * @param {number|null|undefined} value - 属性总值（资质 X₀ + 加点 ΔX）
+   * @param {string} [attributeKey] - 属性键（用于读加点账本）
    * @returns {string}
    */
-  _formatAttribute(value) {
+  _formatAttribute(value, attributeKey = null) {
     if (value === null || value === undefined) return '—';
     const numeric = Number(value);
-    return Number.isFinite(numeric) ? String(numeric) : '—';
+    if (!Number.isFinite(numeric)) return '—';
+    const allocated = attributeKey
+      ? Math.max(0, Math.floor(Number(this.getAttributeAllocated?.(attributeKey)) || 0))
+      : 0;
+    if (allocated > 0) return `${numeric - allocated}+${allocated}`;
+    return String(numeric);
   }
 
   /**
@@ -506,6 +515,11 @@ export class PlayerInfoPanel extends UIElement {
   setAttributePointsProvider(provider) {
     this.getAttributePoints = typeof provider === 'function' ? provider : null;
   }
+
+  /** 各属性已分配点数提供器（场景注入；缺省不显示「资质+加点」拆分）。 */
+  setAttributeAllocatedProvider(provider) {
+    this.getAttributeAllocated = typeof provider === 'function' ? provider : null;
+  }
   
   /**
    * 设置装备点击回调
@@ -568,23 +582,41 @@ export class PlayerInfoPanel extends UIElement {
     ctx.fillText(`${Math.floor(stats.exp || 0)}/${expNeed}`, expBarX + expBarW + 6, ly);
     ly += 20;
 
-    // 属性列表
-    const attributes = [
-      { label: 'HP', value: `${Math.round(stats.hp)}/${stats.maxHp}`, color: '#ff4444' },
-      { label: 'MP', value: `${Math.round(stats.mp)}/${stats.maxMp}`, color: '#4444ff' },
+    // 属性列表（派生属性 / 个人属性 两区，2026-12-12 面板改版）
+    const derivedAttributes = [
+      { label: '生命', value: `${Math.round(stats.hp)}/${stats.maxHp}`, color: '#ff4444' },
+      { label: '怒气', value: `${Math.round(stats.mp)}/${stats.maxMp}`, color: '#e08c3a' },
       { label: '攻击', value: stats.attack, color: '#ffaa00' },
-      { label: '防御', value: stats.defense, color: '#00aaff' },
-      { label: '力量', value: this._formatAttribute(stats.strength), color: '#ff9f6b' },
-      { label: '敏捷', value: this._formatAttribute(stats.agility), color: '#9be36b' },
-      { label: '耐力', value: this._formatAttribute(stats.endurance), color: '#e3c46b' },
-      { label: '智力', value: this._formatAttribute(stats.intelligence), color: '#6bb8e3' },
-      { label: '精神', value: this._formatAttribute(stats.spirit), color: '#c46be3' },
-      { label: '武力', value: this._formatAttribute(stats.might), color: '#ff6b6b' },
-      { label: '政治', value: this._formatAttribute(stats.politics), color: '#8fa8ff' },
-      { label: '统御', value: this._formatAttribute(stats.leadership), color: '#ffd166' }
+      { label: '护甲', value: stats.defense, color: '#00aaff' },
+      { label: '体力', value: `${Math.round(stats.stamina)}/${stats.maxStamina}`, color: '#51cf66' },
+      { label: '速度', value: stats.speed, color: '#c9a3ff' }
     ];
+    const coreAttributes = [
+      { label: '力量', value: this._formatAttribute(stats.strength, 'strength'), color: '#ff9f6b' },
+      { label: '敏捷', value: this._formatAttribute(stats.agility, 'agility'), color: '#9be36b' },
+      { label: '体质', value: this._formatAttribute(stats.constitution, 'constitution'), color: '#e3c46b' },
+      { label: '统御', value: this._formatAttribute(stats.leadership, 'leadership'), color: '#ffd166' },
+      { label: '谋略', value: this._formatAttribute(stats.intelligence, 'intelligence'), color: '#c46be3' },
+      { label: '政治', value: this._formatAttribute(stats.politics, 'politics'), color: '#8fa8ff' }
+    ];
+    ctx.fillStyle = this.borderColor;
+    ctx.font = 'bold 13px Arial';
+    ctx.fillText('派生属性', this.x + pad, ly);
+    ly += 18;
     ctx.font = '12px Arial';
-    for (const attr of attributes) {
+    for (const attr of derivedAttributes) {
+      ctx.fillStyle = this.labelColor;
+      ctx.fillText(`${attr.label}:`, this.x + pad, ly);
+      ctx.fillStyle = attr.color;
+      ctx.fillText(attr.value.toString(), this.x + pad + 45, ly);
+      ly += 18;
+    }
+    ctx.fillStyle = this.borderColor;
+    ctx.font = 'bold 13px Arial';
+    ctx.fillText('个人属性', this.x + pad, ly);
+    ly += 18;
+    ctx.font = '12px Arial';
+    for (const attr of coreAttributes) {
       ctx.fillStyle = this.labelColor;
       ctx.fillText(`${attr.label}:`, this.x + pad, ly);
       ctx.fillStyle = attr.color;
@@ -798,38 +830,51 @@ export class PlayerInfoPanel extends UIElement {
       this.equipSlots = {}; // 不显示装备时清空槽位，避免误点击
     }
 
-    // 绘制个人属性标题和属性列表（属性区）
+    // 绘制属性列表（派生属性 / 个人属性 两区，2026-12-12 面板改版）
     if (this.showAttributeSection) {
+      this.attributeButtonRect = null;
+
+      // 派生属性区：生命/怒气/攻击/护甲/体力/速度
+      ctx.fillStyle = this.borderColor;
+      ctx.font = 'bold 14px Arial';
+      ctx.fillText('派生属性', this.x + this.padding, currentY);
+      currentY += this.lineHeight;
+
+      const derivedAttributes = [
+        { label: '生命', value: `${Math.round(stats.hp)}/${stats.maxHp}`, color: '#ff4444' },
+        { label: '怒气', value: `${Math.round(stats.mp)}/${stats.maxMp}`, color: '#e08c3a' },
+        { label: '攻击', value: stats.attack, color: '#ffaa00' },
+        { label: '护甲', value: stats.defense, color: '#00aaff' },
+        { label: '体力', value: `${Math.round(stats.stamina)}/${stats.maxStamina}`, color: '#51cf66' },
+        { label: '速度', value: stats.speed, color: '#c9a3ff' }
+      ];
+      ctx.font = '13px Arial';
+      for (const attr of derivedAttributes) {
+        ctx.fillStyle = this.labelColor;
+        ctx.fillText(`${attr.label}:`, this.x + this.padding, currentY);
+        ctx.fillStyle = attr.color;
+        ctx.fillText(attr.value.toString(), this.x + this.padding + 60, currentY);
+        currentY += this.lineHeight;
+      }
+
+      // 个人属性区：六项核心属性（资质+加点，行右侧「+」）
       ctx.fillStyle = this.borderColor;
       ctx.font = 'bold 14px Arial';
       ctx.fillText('个人属性', this.x + this.padding, currentY);
-      this.attributeButtonRect = null;
-
       currentY += this.lineHeight;
 
-      // 绘制属性列表
-      const attributes = [
-        { label: 'HP', value: `${Math.round(stats.hp)}/${stats.maxHp}`, color: '#ff4444' },
-        { label: 'MP', value: `${Math.round(stats.mp)}/${stats.maxMp}`, color: '#4444ff' },
-        { label: '攻击', value: stats.attack, color: '#ffaa00' },
-        { label: '防御', value: stats.defense, color: '#00aaff' },
-        { label: '力量', value: this._formatAttribute(stats.strength), color: '#ff9f6b' },
-        { label: '敏捷', value: this._formatAttribute(stats.agility), color: '#9be36b' },
-        { label: '耐力', value: this._formatAttribute(stats.endurance), color: '#e3c46b' },
-        { label: '智力', value: this._formatAttribute(stats.intelligence), color: '#6bb8e3' },
-        { label: '精神', value: this._formatAttribute(stats.spirit), color: '#c46be3' },
-        { label: '武力', value: this._formatAttribute(stats.might), color: '#ff6b6b' },
-        { label: '政治', value: this._formatAttribute(stats.politics), color: '#8fa8ff' },
-        { label: '统御', value: this._formatAttribute(stats.leadership), color: '#ffd166' }
+      const coreAttributes = [
+        { label: '力量', value: this._formatAttribute(stats.strength, 'strength'), color: '#ff9f6b' },
+        { label: '敏捷', value: this._formatAttribute(stats.agility, 'agility'), color: '#9be36b' },
+        { label: '体质', value: this._formatAttribute(stats.constitution, 'constitution'), color: '#e3c46b' },
+        { label: '统御', value: this._formatAttribute(stats.leadership, 'leadership'), color: '#ffd166' },
+        { label: '谋略', value: this._formatAttribute(stats.intelligence, 'intelligence'), color: '#c46be3' },
+        { label: '政治', value: this._formatAttribute(stats.politics, 'politics'), color: '#8fa8ff' }
       ];
-
       ctx.font = '13px Arial';
-      for (const attr of attributes) {
-        // 标签
+      for (const attr of coreAttributes) {
         ctx.fillStyle = this.labelColor;
         ctx.fillText(`${attr.label}:`, this.x + this.padding, currentY);
-
-        // 值
         ctx.fillStyle = attr.color;
         ctx.fillText(attr.value.toString(), this.x + this.padding + 60, currentY);
         currentY += this.lineHeight;

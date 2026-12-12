@@ -317,12 +317,14 @@ function configureSharedClassEffects(gameLoader) {
   const companionSystemConfig = companionRule ? {
     rule: companionRule,
     getCommand: () => {
+      // 2026-12-12 D3 改键：heroes[].stats 统御资质直接用 leadership（旧 command 键退役），
+      // 统兵上限公式本体不变（(统御+官职)×50 封顶 10000）。
       const heroCommand = Number(
         gameLoader?.getRegistry?.('heroes')?.get?.(
           resolveCommandHeroId(companionRule, gameLoader?.blackboard?.get?.('storyState'))
-        )?.stats?.command
+        )?.stats?.leadership
       ) || 0;
-      // 统兵上限读取玩家加点后的统率（2026-12-08 用户裁定）：英雄定义的统率 + 统御已分配点数
+      // 统兵上限读取玩家加点后的统御（2026-12-08 用户裁定）：英雄资质 + 统御已分配点数
       const allocatedLeadership = Number(
         this.$scene.sanguoExperienceFlow?.getAllocatedAttribute?.('leadership')
       ) || 0;

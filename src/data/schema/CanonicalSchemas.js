@@ -123,7 +123,7 @@ export const HERO_SCHEMA = {
     classId: idField(),
     factionId: idField(),
     level: { type: FieldType.INTEGER, min: 1 },
-    /** M0：统率走 stats.command；rankId 指向 library.ranks[]（纯军职，无爵位维度） */
+    /** 统御资质走 stats.leadership（2026-12-12 D3 改键，旧 stats.command 退役）；rankId 指向 library.ranks[]（纯军职，无爵位维度） */
     rankId: { type: FieldType.STRING, minLength: 1 },
     stats: { type: FieldType.OBJECT, valueType: FieldType.NUMBER },
     skillIds: { type: FieldType.ARRAY, itemType: FieldType.STRING },

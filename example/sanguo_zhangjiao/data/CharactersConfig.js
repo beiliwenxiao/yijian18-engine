@@ -37,11 +37,11 @@ export const CharactersConfig = [
     // 整帧大图由 scripts/skeleton-pipeline/build-female-hero-assets.mjs 生成。
     spriteSheet: 'skeleton.female-hero',
     spriteConfig: null,
-    // 个人属性（力量/敏捷/耐力/智力/精神）：随角色个性配置，运行时进入 StatsComponent。
-    // 武将属性（武力/政治/统御）不在此声明——玩家走引擎默认 10（2026-11-30 用户裁定），
-    // 武将数值只归内容库 heroes[]（张角等），不与玩家串用。
+    // 六项核心属性资质 X₀（2026-12-12 六项合并：力量/敏捷/体质/统御/谋略/政治）。
+    // 旧个人五项折算：耐力→体质、智力+精神→谋略；统御/政治此前走默认 10，显式声明。
+    // 加点 ΔX 由账本按实体幂等叠加，不在此声明。
     attributes: {
-      strength: 14, agility: 12, endurance: 13, intelligence: 10, spirit: 10
+      strength: 14, agility: 12, constitution: 13, leadership: 10, intelligence: 20, politics: 10
     }
   },
   {
@@ -58,7 +58,7 @@ export const CharactersConfig = [
     spriteSheet: 'skeleton.player',
     spriteConfig: null, // 为空表示使用 EntityFactory 默认动画精灵配置
     attributes: {
-      strength: 8, agility: 12, endurance: 9, intelligence: 14, spirit: 13
+      strength: 8, agility: 12, constitution: 9, leadership: 10, intelligence: 27, politics: 10
     }
   },
   {
@@ -72,7 +72,7 @@ export const CharactersConfig = [
     spriteSheet: 'skeleton.player-female',
     spriteConfig: null,
     attributes: {
-      strength: 13, agility: 13, endurance: 12, intelligence: 10, spirit: 10
+      strength: 13, agility: 13, constitution: 12, leadership: 10, intelligence: 20, politics: 10
     }
   },
   {
@@ -91,7 +91,7 @@ export const CharactersConfig = [
     spriteSheet: 'skeleton.skirt-girl-chibi',
     spriteConfig: null,
     attributes: {
-      strength: 6, agility: 16, endurance: 7, intelligence: 12, spirit: 14
+      strength: 6, agility: 16, constitution: 7, leadership: 10, intelligence: 26, politics: 10
     }
   },
 ];
