@@ -21,8 +21,8 @@ function makeScene() {
     id: 'player-1',
     _attributePointsApplied: false,
     _stats: {
-      strength: 10, agility: 10, constitution: 10,
-      leadership: 20, intelligence: 10, politics: 10
+      might: 10, strength: 10, agility: 10, constitution: 10,
+      leadership: 20, intelligence: 10, politics: 10, level: 1
     },
     getComponent(type) {
       return type === 'stats' ? this._stats : null;
@@ -84,8 +84,8 @@ describe('SanguoExperienceFlow - 属性点账本', () => {
   it('可加点数按等级折算：(等级−1)×3 − 已分配，升级事件不累计', () => {
     player._stats.level = 3; // 折算 6 点
     assert.equal(flow.getAvailableAttributePoints(), 6);
-    flow.allocateAttributePoint('strength');
-    flow.allocateAttributePoint('strength');
+    flow.allocateAttributePoint('might');
+    flow.allocateAttributePoint('might');
     assert.equal(flow.getAvailableAttributePoints(), 4); // 6 − 已分配 2
     // 旧档 saved.available 不再参与（弃用累计模型）
     storyState.playerAttributePoints.available = 999;
@@ -93,26 +93,26 @@ describe('SanguoExperienceFlow - 属性点账本', () => {
   });
 
   it('restoreAllocatedAttributes：按实体幂等，不重复累加', () => {
-    flow._writeAttributePointsState({ available: 0, allocated: { leadership: 3, strength: 2 } });
+    flow._writeAttributePointsState({ available: 0, allocated: { leadership: 3, might: 2 } });
     flow.restoreAllocatedAttributes();
     assert.equal(player._stats.leadership, 23);
-    assert.equal(player._stats.strength, 12);
+    assert.equal(player._stats.might, 12);
     flow.restoreAllocatedAttributes();
     flow.restoreAllocatedAttributes();
     assert.equal(player._stats.leadership, 23);
-    assert.equal(player._stats.strength, 12);
+    assert.equal(player._stats.might, 12);
   });
 
-  it('旧档折算（D1）：allocated 旧八键并入新六键且幂等（力量+武力→力量）', () => {
-    // 旧档 allocated 直接写黑板（含旧键 might/endurance），未经新键写回
+  it('旧档折算（D1+武力合并）：旧八键/六键 allocated 并入武力且幂等', () => {
+    // 旧档 allocated 直接写黑板（旧键 might/strength 并入新 might），未经新键写回
     storyState.playerAttributePoints = { available: 0, allocated: { leadership: 3, might: 2, endurance: 1 } };
     flow.restoreAllocatedAttributes();
     assert.equal(player._stats.leadership, 23);
-    assert.equal(player._stats.strength, 12); // strength 10 + might 2
+    assert.equal(player._stats.might, 12); // might 10 + 旧 might 2
     assert.equal(player._stats.constitution, 11); // constitution 10 + endurance 1
     // 再次读档（模拟重复进场）：折算幂等，不重复累加
     flow.restoreAllocatedAttributes();
-    assert.equal(player._stats.strength, 12);
+    assert.equal(player._stats.might, 12);
     assert.equal(player._stats.constitution, 11);
   });
 

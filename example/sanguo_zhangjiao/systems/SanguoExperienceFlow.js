@@ -11,8 +11,12 @@
  ************************************************************/
 
 import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinator.js';
-import { SIX_ATTRIBUTE_KEYS, foldLegacyAttributeValues, deriveBackpackSlots }
-  from '../../../src/systems/resolvers/AttributeMath.js';
+import {
+  ALLOCATABLE_ATTRIBUTE_KEYS,
+  MIGHT_RATIO_OPTIONS,
+  foldLegacyAttributeValues,
+  deriveBackpackSlots
+} from '../../../src/systems/resolvers/AttributeMath.js';
 
 /**
  * ARPG 击杀经验流。
@@ -25,13 +29,16 @@ import { SIX_ATTRIBUTE_KEYS, foldLegacyAttributeValues, deriveBackpackSlots }
  * 经验归属不区分击杀者：军团/傀儡击杀同样滋养主角成长。
  */
 
-/** 六项核心属性（2026-12-12 六项合并裁定）：加点可投键序。 */
-const ATTRIBUTE_KEYS = SIX_ATTRIBUTE_KEYS;
+/** 可加点五键（M4.5 武力合并）：力量/敏捷并入武力，实际力敏经比例拆分。 */
+const ATTRIBUTE_KEYS = ALLOCATABLE_ATTRIBUTE_KEYS;
 
 const ATTRIBUTE_LABELS = Object.freeze({
-  strength: '力量', agility: '敏捷', constitution: '体质',
+  might: '武力', constitution: '体质',
   leadership: '统御', intelligence: '谋略', politics: '政治'
 });
+
+/** 武力比例选项（力份额 → 力:敏）。 */
+const MIGHT_RATIO_CHOICES = MIGHT_RATIO_OPTIONS;
 
 /** 每升 1 级的属性点速率（可加点数按等级折算的基数）。 */
 const ATTRIBUTE_POINTS_PER_LEVEL = 3;
@@ -101,12 +108,40 @@ const methods = {
     return this.getAttributePointsState().allocated[attribute] || 0;
   },
 
-  /** @private 属性变化后的派生刷新：基线重算（攻/血/甲/体力）+ 主背包格子总量（D14）。 */
+  /** @private 属性变化后的派生刷新：基线重算（攻/血/甲/体力/移速）+ 主背包格子总量（D14）。 */
   _refreshDerivedBaselines(stats) {
     if (!stats) return;
     stats.recomputeDerivedBaselines?.();
     const inventory = this.playerEntity?.getComponent?.('inventory');
     inventory?.setCapacitySlots?.(deriveBackpackSlots(stats.constitution));
+  },
+
+  /**
+   * 调整武力比例（M4.5 2026-12-13 用户裁定）：面板「力量/敏捷」行点击弹窗选择
+   * 2:8/3:7/4:6/5:5——实际力量/敏捷 = 武力×2 按比例重分，总量守恒。
+   * @param {number} share - 力量份额（2~5）
+   * @returns {boolean} 是否生效
+   */
+  setMightRatio(share) {
+    const stats = this.playerEntity?.getComponent?.('stats');
+    if (!stats || typeof stats.applyMightRatio !== 'function') return false;
+    const shareClamped = MIGHT_RATIO_CHOICES.includes(Math.floor(Number(share)))
+      ? Math.floor(Number(share))
+      : 5;
+    stats.mightRatio = shareClamped;
+    this._refreshDerivedBaselines(stats);
+    this._showScreenTip?.(
+      `武力分配调整为 力量 ${shareClamped} : 敏捷 ${10 - shareClamped}`,
+      { title: '武力分配' }
+    );
+    return true;
+  },
+
+  /** 当前武力比例（力量份额 2~5），面板「力量/敏捷」行显示用。 */
+  getMightRatio() {
+    const stats = this.playerEntity?.getComponent?.('stats');
+    const share = Math.floor(Number(stats?.mightRatio) || 5);
+    return Math.min(5, Math.max(2, share));
   },
 
   /**

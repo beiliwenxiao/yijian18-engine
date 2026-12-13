@@ -111,6 +111,8 @@ export class BackpackPanel extends UIElement {
       onAllocateAttributePoint: options.onAllocateAttributePoint,
       getAttributePoints: options.getAvailableAttributePoints,
       getAttributeAllocated: options.getAttributeAllocated,
+      // M4.5 武力比例：派生区「力量/敏捷」行点击 → 场景弹窗选择 → 写回 stats.mightRatio
+      onMightRatioSelect: options.onMightRatioSelect,
       onEquipmentClick: (slotType, button) => this._handleEquipmentSlotClick(slotType, button),
       getProjection: options.getProjection,
       // 角色立绘渲染器（场景注入，数据驱动布局中的 portrait 部件使用）

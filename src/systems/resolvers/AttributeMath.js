@@ -37,19 +37,45 @@ export const SIX_ATTRIBUTE_LABELS = Object.freeze({
 });
 
 /**
- * 旧八项属性 → 新六项折算表（D1 一次性折算迁移）。
- * 力量+武力→力量、敏捷→敏捷、耐力→体质、智力+精神→谋略、统御→统御、政治→政治。
+ * 旧八项属性 → 新五项折算表（D1 一次性折算迁移 + M4.5 武力合并）。
+ * 武力合并（2026-12-13 用户裁定）：力量+敏捷并入武力 might——账本旧键
+ * strength/agility/might 全部并入 might（实际力/敏经比例拆分还原）。
  */
 export const LEGACY_ATTRIBUTE_FOLD = Object.freeze({
-  strength: 'strength',
-  might: 'strength',
-  agility: 'agility',
+  strength: 'might',
+  agility: 'might',
+  might: 'might',
   endurance: 'constitution',
   intelligence: 'intelligence',
   spirit: 'intelligence',
   politics: 'politics',
-  leadership: 'leadership'
+  leadership: 'leadership',
+  constitution: 'constitution'
 });
+
+/**
+ * 可加点五键（M4.5 武力合并）：力量/敏捷从加点面板退役（合并为武力），
+ * 实际力量/敏捷 = 武力×2 按 mightRatio 拆分，加点只投武力。
+ */
+export const ALLOCATABLE_ATTRIBUTE_KEYS = Object.freeze([
+  'might', 'constitution', 'leadership', 'intelligence', 'politics'
+]);
+
+/** 武力比例选项：力量份额（/10）——2:8 侧重敏捷 / 3:7 / 4:6 / 5:5 均分。 */
+export const MIGHT_RATIO_OPTIONS = Object.freeze([2, 3, 4, 5]);
+
+/**
+ * 武力拆分（M4.5）：实际力量/敏捷 = 武力×2 按 力:敏 比例分配，敏拿余量防凑整漂移。
+ * @param {number} might - 武力总值
+ * @param {number} ratioStr - 力量份额（2~5，即 2:8 ~ 5:5）
+ * @returns {{strength:number, agility:number}}
+ */
+export function applyMightSplit(might, ratioStr) {
+  const total = Math.max(0, Number(might) || 0) * 2;
+  const share = Math.min(5, Math.max(2, Math.floor(Number(ratioStr) || 5)));
+  const strength = Math.round(total * share / 10);
+  return { strength, agility: total - strength };
+}
 
 /**
  * 将领资质四档（2026-12-12 用户定稿，取代原 D11「300 点随机、单项≤100」规则）：
@@ -297,6 +323,8 @@ export function foldLegacyAttributeValues(values = {}) {
 export default {
   SIX_ATTRIBUTE_KEYS,
   SIX_ATTRIBUTE_LABELS,
+  ALLOCATABLE_ATTRIBUTE_KEYS,
+  MIGHT_RATIO_OPTIONS,
   LEGACY_ATTRIBUTE_FOLD,
   GENERAL_QUALIFICATION_TIERS,
   compression,
@@ -309,6 +337,7 @@ export default {
   resolveWeaponDamageAttribute,
   foldLegacyAttributeValues,
   generateGeneralQualifications,
+  applyMightSplit,
   resolveAoeRadiusScale,
   resolveCooldownMultiplier,
   resolveConscriptionDiscount,

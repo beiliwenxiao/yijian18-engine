@@ -212,6 +212,8 @@ export class ScenePanelLayout {
       onAllocateAttributePoint: attribute => scene.sanguoExperienceFlow?.allocateAttributePoint?.(attribute),
       getAvailableAttributePoints: () => scene.sanguoExperienceFlow?.getAvailableAttributePoints?.() ?? 0,
       getAttributeAllocated: attribute => scene.sanguoExperienceFlow?.getAllocatedAttribute?.(attribute) ?? 0,
+      // M4.5 武力比例弹窗选择 → 经验流写回 stats.mightRatio 并刷新派生
+      onMightRatioSelect: share => scene.sanguoExperienceFlow?.setMightRatio?.(share),
       onEquipmentClick: (slotType, button, options) => scene._handleEquipmentSlotClick(slotType, button, options),
       onItemUse: (item, healAmount, manaAmount) => scene.onItemUsed(item, healAmount, manaAmount),
       onEquipmentChange: (messages, info) => scene.onEquipmentChanged(messages, info),
@@ -1199,15 +1201,18 @@ export class ScenePanelLayout {
     if (minimap) {
       // 逻辑分辨率宽度：小地图双击扩展态的尺寸计算依据
       minimap.setLogicalWidth?.(width);
-      // 扩展中间态（双击）不被布局/锚定覆盖；缩回后由本流程重新归位
-      if (!minimap.expanded) {
-        if (isMinimapLayoutManaged) {
-          loader.applyToCanvasPanel('minimap', minimap, width, height);
-        } else {
-          minimap._anchorRight = width - 10;
-          minimap.x = width - minimap.width - 10;
-          minimap.y = 10;
-        }
+      // 扩展中间态（双击）不被布局/锚定覆盖尺寸；缩回后由本流程重新归位。
+      // 但位置仍要钳回视口内（2026-12-12 修复：军团面板自动展开小地图后窗口缩小，
+      // 展开态留在旧绝对坐标上溢出屏幕右侧，看起来像「小地图消失」）。
+      if (minimap.expanded) {
+        minimap.x = Math.min(Math.max(minimap.x, 4), Math.max(4, width - minimap.width - 4));
+        minimap.y = Math.min(Math.max(minimap.y, 4), Math.max(4, height - minimap.height - 4));
+      } else if (isMinimapLayoutManaged) {
+        loader.applyToCanvasPanel('minimap', minimap, width, height);
+      } else {
+        minimap._anchorRight = width - 10;
+        minimap.x = width - minimap.width - 10;
+        minimap.y = 10;
       }
     }
 

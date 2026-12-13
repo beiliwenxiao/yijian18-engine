@@ -30,12 +30,8 @@ import { Scene } from '../../../src/core/Scene.js';
 import { normalizePresentationProfile } from '../../../src/core/PresentationProfile.js';
 import presentationProfileData from '../config/presentation.json' with { type: 'json' };
 import { EntityFactory } from '../../../src/ecs/EntityFactory.js';
-import {
-  SIX_ATTRIBUTE_KEYS,
-  LEGACY_ATTRIBUTE_FOLD,
-  foldLegacyAttributeValues,
-  deriveBackpackSlots
-} from '../../../src/systems/resolvers/AttributeMath.js';
+import { foldLegacyAttributeValues, deriveBackpackSlots }
+  from '../../../src/systems/resolvers/AttributeMath.js';
 import { InputManager } from '../../../src/core/InputManager.js';
 import UIClickHandler from '../../../src/core/UIClickHandler.js';
 import { TutorialSystem } from '../../../src/systems/TutorialSystem.js';
@@ -666,9 +662,9 @@ export class BaseGameSceneSetup extends Scene {
       // M2 怒气（2026-12-12）：mp/maxMp 为战斗内资源（开战 40/脱战清空/不入档），
       // 不再入档；旧档恢复时在 applySaveState 中删除该两键，读档后战斗外恒 0。
       'mainElement', 'elementAttack', 'elementDefense', 'unitType', 'gold', 'attributeEffects',
-      // 六项核心属性（2026-12-12 六项合并）：旧八键（endurance/spirit/might）退役，
-      // 旧档恢复时经 applySaveState 的折算迁移并入新六键
-      ...SIX_ATTRIBUTE_KEYS,
+      // M4.5 武力合并（2026-12-13）：入档 might（武力）+ mightRatio（力:敏比例，持久配置）；
+      // strength/agility 为派生值不入档，旧档恢复时经 applySaveState 合成 might
+      'might', 'mightRatio',
       'class', 'skillPoints'
     ];
     const statsData = {};
@@ -956,17 +952,29 @@ export class BaseGameSceneSetup extends Scene {
       // （力量+武力→力量、耐力→体质、智力+精神→谋略……），随后删除真旧键（幂等：
       // 新档六键直通，重复读档不重复折算）。
       const savedStats = JSON.parse(JSON.stringify(savedPlayer.stats));
-      // foldLegacyAttributeValues 的映射表已包含新六键 1:1 落位——折算结果即完整合计
-      // （saved 新键值 + 旧键贡献），直接赋值；不得再叠加 savedStats 原值（会双计，
-      // 2026-12-12 修复：存档3 统御 60→120/政治 42→84 的翻倍即此因）。
-      const folded = foldLegacyAttributeValues(savedStats);
-      const sixKeySet = new Set(SIX_ATTRIBUTE_KEYS);
-      for (const key of SIX_ATTRIBUTE_KEYS) {
-        savedStats[key] = Math.max(0, Math.floor(Number(folded[key]) || 0));
+      // M4.5 武力合并（2026-12-13）：六键态 str/ag 合成 might（(力+敏)/2，总量守恒，
+      // 旧八键态的 str/ag 同样适用——旧 might 键被合成值覆盖）；五键态（新档）might 直通。
+      const savedStrength = Number(savedStats.strength);
+      const savedAgility = Number(savedStats.agility);
+      if (Number.isFinite(savedStrength) && Number.isFinite(savedAgility)) {
+        savedStats.might = Math.round((savedStrength + savedAgility) / 2);
       }
-      for (const legacyKey of Object.keys(LEGACY_ATTRIBUTE_FOLD)) {
-        if (!sixKeySet.has(legacyKey)) delete savedStats[legacyKey];
+      delete savedStats.strength;
+      delete savedStats.agility;
+      // 旧八键残键折算：endurance→体质（缺失才并入）、spirit→谋略（求和并入）
+      const legacyFolded = foldLegacyAttributeValues({
+        endurance: savedStats.endurance,
+        spirit: savedStats.spirit
+      });
+      if (!Number.isFinite(Number(savedStats.constitution)) && legacyFolded.constitution > 0) {
+        savedStats.constitution = legacyFolded.constitution;
       }
+      if (legacyFolded.intelligence > 0) {
+        savedStats.intelligence = Math.max(0, Math.floor(Number(savedStats.intelligence) || 0))
+          + legacyFolded.intelligence;
+      }
+      delete savedStats.endurance;
+      delete savedStats.spirit;
       // M2 怒气：mp/maxMp 为战斗内资源不入档——旧档残留值删除，读档后战斗外恒 0
       delete savedStats.mp;
       delete savedStats.maxMp;

@@ -18,6 +18,7 @@
 import { Component } from '../Component.js';
 import {
   SIX_ATTRIBUTE_KEYS,
+  applyMightSplit,
   deriveAttack,
   deriveMaxHp,
   deriveDefense,
@@ -108,6 +109,17 @@ export class StatsComponent extends Component {
       this[key] = pickAttribute(key, 10);
     }
 
+    // M4.5 武力合并（2026-12-13 用户裁定）：力量+敏捷合并为武力 might——实际力量/敏捷
+    // = 武力×2 按 力:敏 比例（mightRatio=力量份额 2~5，即 2:8/3:7/4:6/5:5）分配。
+    // 数据层（heroes/绿档/CharactersConfig）仍固化六键资质：might 由 (声明力+声明敏)/2
+    // 合成（总量守恒），也可显式声明 attributes.might 覆盖；mightRatio 为持久配置（入档）。
+    const declaredMight = Number(attributes.might);
+    this.might = Number.isFinite(declaredMight) && declaredMight > 0
+      ? declaredMight
+      : Math.round(((Number(this.strength) || 0) + (Number(this.agility) || 0)) / 2);
+    this.mightRatio = Math.min(5, Math.max(2, Math.floor(Number(pickAttribute('mightRatio', 5)) || 5)));
+    this.applyMightRatio();
+
     // 派生基线开关（显式声明才走公式）：开启后攻击/生命/护甲/体力上限由六项属性派生，
     // 属性加点/升级/主手武器变更时经 recomputeDerivedBaselines 重算；
     // 未声明（敌人四维直填、BOSS 面板裁定值）保持创建值不变（D6）。
@@ -123,8 +135,16 @@ export class StatsComponent extends Component {
     this.attributeEffects = null;
   }
 
+  /** 武力拆分（M4.5）：实际力量/敏捷 = 武力×2 按 力:敏 比例分配（敏拿余量防凑整漂移）。 */
+  applyMightRatio() {
+    this.mightRatio = Math.min(5, Math.max(2, Math.floor(Number(this.mightRatio) || 5)));
+    const split = applyMightSplit(this.might, this.mightRatio);
+    this.strength = split.strength;
+    this.agility = split.agility;
+  }
+
   /**
-   * 重算派生基线（deriveFromAttributes 实体专用）：攻击/生命/护甲/体力上限按六项属性
+   * 重算派生基线（deriveFromAttributes 实体专用）：攻击/生命/护甲/体力/移速按六项属性
    * 与等级走 AttributeMath 公式；基线变化按差值平移 live 值，保留装备/职业/区域等
    * 已提交差量（差量更新语义红线）。hp/stamina 保持现值并夹取到新上限。
    * @param {Object} [options]
@@ -133,6 +153,8 @@ export class StatsComponent extends Component {
    */
   recomputeDerivedBaselines({ damageAttribute } = {}) {
     if (this.deriveFromAttributes !== true) return false;
+    // 武力比例拆分先行（幂等）：加点投武力/比例调整后实际力敏在此刷新
+    this.applyMightRatio();
     const level = Math.max(1, Math.floor(Number(this.level) || 1));
     const primaryValue = resolveWeaponDamageAttribute({ damageAttribute }) === 'agility'
       ? this.agility

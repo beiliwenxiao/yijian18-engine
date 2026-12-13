@@ -24,6 +24,12 @@
  */
 
 import { replaceCanonicalFile } from './CanonicalTransactionClient.js';
+import {
+  createCompanionPanelDefaultDefinition,
+  migrateCompanionPanelDefinition
+} from '../src/ui/CompanionListPanel.js';
+import { COMPANION_STANCES } from '../src/systems/CompanionSquadSystem.js';
+import { ARMY_FORMATIONS } from '../src/systems/UnitCombatModifiers.js';
 
 // 旧三面板定义仅保留作为历史参考；实际回退默认值使用下方的统一背包定义。
 const LEGACY_DEFAULT_PANELS = [
@@ -119,9 +125,9 @@ const DEFAULT_PANELS = [
       { id: 'attrDefense', section: 'character', type: 'attr-row', label: '护甲', x: 20, y: 210, width: 140, height: 20, attrLabel: '护甲', attrColor: '#00aaff', labelColor: '#aaaaaa', fontSize: 13 },
       { id: 'attrStamina', section: 'character', type: 'attr-row', label: '体力', x: 20, y: 230, width: 140, height: 20, attrLabel: '体力', attrColor: '#51cf66', labelColor: '#aaaaaa', fontSize: 13 },
       { id: 'attrSpeed', section: 'character', type: 'attr-row', label: '速度', x: 20, y: 250, width: 140, height: 20, attrLabel: '速度', attrColor: '#c9a3ff', labelColor: '#aaaaaa', fontSize: 13 },
-      { id: 'attrCoreTitle', section: 'character', type: 'text', label: '个人属性标题', x: 20, y: 280, width: 110, height: 18, text: '个人属性', fontSize: 14, fontWeight: 'bold', color: '#4a9eff', align: 'left' },
-      { id: 'attrStrength', section: 'character', type: 'attr-row', label: '力量', x: 20, y: 300, width: 140, height: 20, attrLabel: '力量', attrColor: '#ff9f6b', labelColor: '#aaaaaa', fontSize: 13 },
-      { id: 'attrAgility', section: 'character', type: 'attr-row', label: '敏捷', x: 20, y: 320, width: 140, height: 20, attrLabel: '敏捷', attrColor: '#9be36b', labelColor: '#aaaaaa', fontSize: 13 },
+      { id: 'attrMightRatio', section: 'character', type: 'attr-row', label: '力量/敏捷', x: 20, y: 270, width: 140, height: 20, attrLabel: '力量/敏捷', attrColor: '#9be36b', labelColor: '#aaaaaa', fontSize: 13 },
+      { id: 'attrCoreTitle', section: 'character', type: 'text', label: '个人属性标题', x: 20, y: 300, width: 110, height: 18, text: '个人属性', fontSize: 14, fontWeight: 'bold', color: '#4a9eff', align: 'left' },
+      { id: 'attrMight', section: 'character', type: 'attr-row', label: '武力', x: 20, y: 320, width: 140, height: 20, attrLabel: '武力', attrColor: '#ff6b6b', labelColor: '#aaaaaa', fontSize: 13 },
       { id: 'attrConstitution', section: 'character', type: 'attr-row', label: '体质', x: 20, y: 340, width: 140, height: 20, attrLabel: '体质', attrColor: '#e3c46b', labelColor: '#aaaaaa', fontSize: 13 },
       { id: 'attrLeadership', section: 'character', type: 'attr-row', label: '统御', x: 20, y: 360, width: 140, height: 20, attrLabel: '统御', attrColor: '#ffd166', labelColor: '#aaaaaa', fontSize: 13 },
       { id: 'attrIntelligence', section: 'character', type: 'attr-row', label: '谋略', x: 20, y: 380, width: 140, height: 20, attrLabel: '谋略', attrColor: '#c46be3', labelColor: '#aaaaaa', fontSize: 13 },
@@ -169,24 +175,9 @@ const DEFAULT_PANELS = [
       { id: 'mpBar', type: 'hud-mp', label: '蓝条', x: 72, y: 50, width: 140, height: 14, fillColor: '#2288ff', backgroundColor: '#00163a', borderColor: '#000000' }
     ]
   },
-  {
-    // 亲卫队面板（合并原「亲卫队操作」与「亲卫列表」，运行时 CompanionListPanel 消费）：
-    // 外框宽度随面板定义生效（运行时 applyPanelDefinition 应用）；位置由 UI 编辑器矩形驱动，
-    // 部件与游戏内结构一一对应（自上而下）：
-    // commandBar = 命令条（五档指令按钮行，按钮在部件矩形内均分）；text = 状态行（亲卫列表 x/y + 军衔/士气）；
-    // member-cell = 亲卫格（网格单元格，columns=每行亲卫数 1~10）；closeButton = 关闭按钮（右上角红底 ✕，参考背包面板）；
-    // scrollbar = 滚动条。部件缺失 = 该项走内置默认。
-    // 主将格（player-cell）已移除（2026-11-21）：亲卫列表只列亲卫，主将状态由玩家 HUD/背包承载。
-    id: 'companionListPanel', name: '亲卫队面板', width: 236, height: 518,
-    backgroundColor: 'rgba(0, 0, 0, 0.88)', borderColor: '#c49a52', borderWidth: 2,
-    parts: [
-      { id: 'commandBar', type: 'panel', label: '命令条（五档指令）', x: 4, y: 4, width: 182, height: 28, bgColor: '#1a2f55', borderColor: '#3a4a7e' },
-      { id: 'stats', type: 'text', label: '状态行', x: 6, y: 36, width: 160, height: 16, text: '兵力', fontSize: 12, fontWeight: 'bold', color: '#c9a227', align: 'left' },
-      { id: 'memberCell', type: 'member-cell', label: '将领格', x: 7, y: 56, width: 64, height: 83, columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' },
-      { id: 'closeButton', type: 'button', label: '关闭按钮', x: 208, y: 5, width: 22, height: 22, text: '✕', fontSize: 12, color: '#ffe9e9', bgColor: 'rgba(120, 40, 40, 0.85)', borderColor: 'rgba(196, 154, 82, 0.8)' },
-      { id: 'scrollbar', type: 'scrollbar', label: '滚动条', x: 220, y: 54, width: 5, height: 459, trackColor: 'rgba(26, 47, 85, 0.6)', thumbColor: 'rgba(201, 162, 39, 0.55)' }
-    ]
-  }
+  // 指挥面板：标题/状态行/五档指令/七档阵型/士气/曾经拥有/亲卫格/滚动条均为独立部件。
+  // 默认定义与旧配置迁移共用 src/ui/CompanionListPanel.js 的同一套公式。
+  createCompanionPanelDefaultDefinition()
 ];
 
 // 玩家 HUD 面板（运行时 PlayerStatusHUD 消费；编辑器提供选择/恢复入口）
@@ -214,7 +205,12 @@ const PART_TYPES = {
   'hud-mp': { label: 'HUD蓝条', defaults: { fillColor: '#2288ff', backgroundColor: '#00163a', borderColor: '#000000' } },
   // 独立亲卫列表面板专属部件：运行时 CompanionListPanel 按 type 消费（缺失 = 内置默认观感）
   'player-cell': { label: '主将格', defaults: { bgColor: 'rgba(38, 48, 78, 0.75)', borderColor: '#c49a52', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } },
-  'member-cell': { label: '将领格', defaults: { columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } }
+  'member-cell': { label: '将领格', defaults: { columns: 3, bgColor: 'rgba(26, 47, 85, 0.6)', borderColor: 'rgba(196, 154, 82, 0.45)', selectedBgColor: 'rgba(74, 58, 29, 0.9)', selectedBorderColor: '#ffe785' } },
+  // 指挥面板专属：每个按钮都是独立部件，可单独改文字/位置/尺寸/四态配色。
+  'command-button': { label: '指令按钮', defaults: { text: '指令', command: 'escort', fontSize: 11, color: '#b9c4dd', bgColor: '#233055', borderColor: '#3a4a7e', activeBgColor: '#4a3a1d', activeBorderColor: '#c9a227', activeTextColor: '#f0d27a', lockedBgColor: '#2a2a2a', lockedBorderColor: '#2a2a2a', lockedTextColor: '#777777', cornerRadius: 4 } },
+  'formation-button': { label: '阵型按钮', defaults: { text: '阵型', formation: 'square', fontSize: 11, color: '#b9c4dd', bgColor: '#233055', borderColor: '#3a4a7e', activeBgColor: '#4a3a1d', activeBorderColor: '#c9a227', activeTextColor: '#f0d27a', cornerRadius: 4 } },
+  'former-tab': { label: '曾经拥有标签', defaults: { text: '曾经拥有', fontSize: 11, color: '#b9c4dd', bgColor: '#233055', borderColor: '#3a4a7e', activeBgColor: '#4a3a1d', activeBorderColor: '#c9a227', activeTextColor: '#f0d27a', cornerRadius: 4 } },
+  'morale': { label: '士气文本', defaults: { text: '士气', fontSize: 11, fontWeight: 'normal', color: '#9aa7c2', lockedColor: '#e0a53c', align: 'right' } }
 };
 
 export class PanelEditor {
@@ -404,6 +400,9 @@ export class PanelEditor {
             .map(definition => JSON.parse(JSON.stringify(definition)));
           this.panels = [...parsed.panels, ...missing];
         }
+        // 旧指挥面板只存了 commandBar/stats 等容器级部件；首次打开拆成独立元素。
+        // partSchemaVersion=2 后不再自动补件，用户删除的元素保持删除。
+        for (const panel of this.panels) migrateCompanionPanelDefinition(panel);
       }
     } catch (e) {
       console.warn('PanelEditor: 加载配置失败，使用默认值', e);
@@ -735,6 +734,8 @@ export class PanelEditor {
       if (part.editorHidden === true) continue;
       this._renderPart(ctx, part, panel);
     }
+    // 指挥面板动态示例：状态行/士气需要显示数值；标题和其他文本已由通用 text 绘制。
+    if (panel.id === 'companionListPanel') this._renderCompanionDynamicPreview(ctx, panel);
 
     // 面板边缘拖拽手柄（右边/下边/右下角）
     const edgeSize = 6;
@@ -828,17 +829,16 @@ export class PanelEditor {
 
     switch (part.type) {
       case 'text': {
+        // stats 的动态数值在 _renderCompanionDynamicPreview 中绘制，避免重复文字。
+        if (panel?.id === 'companionListPanel' && (part.id === 'stats' || part.role === 'stats')) break;
         ctx.fillStyle = part.color || '#ffffff';
         ctx.font = `${part.fontWeight || 'normal'} ${part.fontSize || 14}px Arial`;
         ctx.textAlign = part.align || 'left';
         ctx.textBaseline = 'top';
         const tx = part.align === 'center' ? x + width / 2 : part.align === 'right' ? x + width : x;
-        // 军团指挥条状态行：示例计数「兵力 9/100」（运行时 CompanionListPanel 渲染真实 兵力/可统兵）
-        const text = (panel?.id === 'companionListPanel' && part.id === 'stats')
-          ? `${part.text || '兵力'} 9/100`
-          : (part.text || '');
-        ctx.fillText(text, tx, y);
+        ctx.fillText(part.text || '', tx, y);
         ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
         break;
       }
 
@@ -852,30 +852,6 @@ export class PanelEditor {
         break;
 
       case 'panel': {
-        // 亲卫队命令条：画五档指令按钮示意（运行时 CompanionListPanel 在部件矩形内均分五档）
-        if (panel?.id === 'companionListPanel' && part.id === 'commandBar') {
-          const stances = ['跟随', '进攻', '防守', '冲锋', '撤退'];
-          const stanceGap = 3;
-          const stanceWidth = (width - stanceGap * (stances.length - 1)) / stances.length;
-          stances.forEach((stanceLabel, stanceIndex) => {
-            const bx = x + stanceIndex * (stanceWidth + stanceGap);
-            ctx.fillStyle = part.bgColor || '#1a2f55';
-            ctx.beginPath();
-            ctx.roundRect(bx, y, Math.floor(stanceWidth), height, 4);
-            ctx.fill();
-            ctx.strokeStyle = part.borderColor || '#3a4a7e';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-            ctx.fillStyle = '#b9c4dd';
-            ctx.font = '11px Arial';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(stanceLabel, bx + stanceWidth / 2, y + height / 2 + 0.5);
-          });
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'alphabetic';
-          break;
-        }
         ctx.fillStyle = part.bgColor || '#1a2f55';
         ctx.fillRect(x, y, width, height);
         ctx.strokeStyle = part.borderColor || '#3a4a7e';
@@ -892,7 +868,7 @@ export class PanelEditor {
         break;
       }
 
-      case 'button':
+      case 'button': {
         ctx.fillStyle = part.bgColor || '#3a4a7e';
         ctx.fillRect(x, y, width, height);
         ctx.strokeStyle = part.borderColor || '#666';
@@ -904,7 +880,9 @@ export class PanelEditor {
         ctx.textBaseline = 'middle';
         ctx.fillText(part.text || '', x + width / 2, y + height / 2);
         ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
         break;
+      }
 
       case 'equip-slot':
         ctx.fillStyle = part.slotBgColor || 'rgba(30,30,30,0.9)';
@@ -955,6 +933,24 @@ export class PanelEditor {
         ctx.fillStyle = part.thumbColor || 'rgba(255,255,255,0.4)';
         ctx.fillRect(x, y, width, height * 0.4);
         break;
+
+      case 'command-button':
+      case 'formation-button':
+      case 'former-tab':
+        this._renderStateButtonPreview(ctx, part);
+        break;
+
+      case 'morale': {
+        ctx.fillStyle = part.color || '#9aa7c2';
+        ctx.font = `${part.fontWeight || 'normal'} ${part.fontSize || 11}px Arial`;
+        ctx.textAlign = part.align || 'right';
+        ctx.textBaseline = 'middle';
+        const mx = part.align === 'left' ? x : part.align === 'center' ? x + width / 2 : x + width;
+        ctx.fillText(`${part.text || '士气'} 85`, mx, y + height / 2 + 0.5);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        break;
+      }
 
       case 'icon':
         ctx.font = `${part.fontSize || 24}px Arial`;
@@ -1168,6 +1164,61 @@ export class PanelEditor {
   }
 
 
+  /** 指令/阵型/标签按钮预览：第一个指令、第一个阵型和「曾经拥有」显示选中态，便于辨认配色。 */
+  _renderStateButtonPreview(ctx, part) {
+    const active = part.type === 'former-tab'
+      ? false
+      : part.type === 'command-button'
+        ? part.command === 'escort'
+        : part.formation === 'square';
+    const bg = active
+      ? (part.activeBgColor || '#4a3a1d')
+      : (part.bgColor || '#233055');
+    const border = active
+      ? (part.activeBorderColor || '#c9a227')
+      : (part.borderColor || '#3a4a7e');
+    const color = active
+      ? (part.activeTextColor || '#f0d27a')
+      : (part.color || '#b9c4dd');
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(part.x, part.y, part.width, part.height, Math.max(0, Number(part.cornerRadius) || 4));
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.strokeStyle = border;
+    ctx.lineWidth = active ? 2 : 1;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    const configured = Number(part.fontSize) || 11;
+    const autoSize = part.type === 'formation-button'
+      ? Math.min(configured, part.width / Math.max(1, String(part.text || '').length) * 1.15)
+      : configured;
+    ctx.font = `${part.fontWeight || 'normal'} ${Math.max(8, Math.round(autoSize))}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(part.text || '', part.x + part.width / 2, part.y + part.height / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /** 状态行示例数值：只画动态文本，位置/字号/颜色/对齐完全取 stats 部件。 */
+  _renderCompanionDynamicPreview(ctx, panel) {
+    const stats = panel.parts.find(part => part.type === 'text'
+      && (part.id === 'stats' || part.role === 'stats'));
+    if (!stats || stats.editorHidden === true) return;
+    const text = `${stats.text || '兵力'} 9/100`;
+    ctx.save();
+    ctx.fillStyle = stats.color || '#c9a227';
+    ctx.font = `${stats.fontWeight || 'bold'} ${Number(stats.fontSize) || 12}px Arial`;
+    ctx.textBaseline = 'middle';
+    const align = stats.align || 'left';
+    ctx.textAlign = align;
+    const tx = align === 'center'
+      ? stats.x + stats.width / 2
+      : align === 'right' ? stats.x + stats.width : stats.x;
+    ctx.fillText(text, tx, stats.y + stats.height / 2 + 0.5);
+    ctx.restore();
+  }
+
   /** 渲染属性面板 */
   _renderProps() {
     const propsEl = this.container.querySelector('#pe-props');
@@ -1212,6 +1263,12 @@ export class PanelEditor {
             <div class="pe-prop-row"><label>底板圆角</label><input type="number" data-panel-key="cornerRadius" value="${panel.cornerRadius ?? 8}" step="1" min="0"></div>
             <button type="button" class="pe-prop-button" id="pe-hud-reset">↺ 恢复默认样式</button>
           </div>` : ''}
+          ${panel.id === 'companionListPanel' ? `
+          <div class="pe-prop-section">
+            <div class="pe-prop-section-title">指挥面板（运行时联动）</div>
+            <div class="pe-prop-hint">标题、兵力状态、士气、五档指令、七档阵型、曾经拥有、关闭钮、亲卫格与滚动条均可单独选中编辑。删除部件 = 游戏内隐藏该元素；指令/阵型按钮的“执行指令/执行阵型”决定点击行为。</div>
+            <button type="button" class="pe-prop-button" id="pe-companion-fill">＋ 补齐缺失内置部件</button>
+          </div>` : ''}
         `;
         // 面板属性输入
         propsEl.querySelectorAll('[data-panel-key]').forEach(input => {
@@ -1239,6 +1296,7 @@ export class PanelEditor {
           });
         });
         propsEl.querySelector('#pe-hud-reset')?.addEventListener('click', () => this._resetHudPanel());
+        propsEl.querySelector('#pe-companion-fill')?.addEventListener('click', () => this._fillCompanionParts());
       } else {
         propsEl.innerHTML = '<h4>属性</h4><div class="pe-prop-empty">无面板</div>';
       }
@@ -1261,6 +1319,10 @@ export class PanelEditor {
     html += `<div class="pe-prop-row"><label>区域</label><select data-part-key="section"><option value="" ${!part.section ? 'selected' : ''}>通用</option><option value="character" ${part.section === 'character' ? 'selected' : ''}>角色/装备</option><option value="inventory" ${part.section === 'inventory' ? 'selected' : ''}>背包物品</option></select></div>`;
     html += `</div>`;
 
+    if (panel.id === 'companionListPanel' && (part.id === 'stats' || part.role === 'stats')) {
+      html += `<div class="pe-prop-section"><div class="pe-prop-hint">状态行只编辑“兵力”前缀、字体与位置；运行时自动追加 现有兵力/可统兵。标题“指挥”是独立文本部件，士气也是独立部件。</div></div>`;
+    }
+
     html += `<div class="pe-prop-section"><div class="pe-prop-section-title">位置/大小</div>`;
     html += `<div class="pe-prop-row"><label>X</label><input type="number" data-part-key="x" value="${part.x}"></div>`;
     html += `<div class="pe-prop-row"><label>Y</label><input type="number" data-part-key="y" value="${part.y}"></div>`;
@@ -1281,7 +1343,7 @@ export class PanelEditor {
         const key = input.dataset.partKey;
         let val = input.value;
         // 数值字段
-        if (['x', 'y', 'width', 'height', 'fontSize', 'cols', 'columns', 'rows', 'slotSize', 'slotPadding', 'borderWidth', 'value', 'ringWidth'].includes(key)) {
+        if (['x', 'y', 'width', 'height', 'fontSize', 'cols', 'columns', 'rows', 'slotSize', 'slotPadding', 'borderWidth', 'value', 'ringWidth', 'cornerRadius'].includes(key)) {
           val = parseFloat(val) || 0;
         }
         if (part[key] === val) return;
@@ -1292,9 +1354,20 @@ export class PanelEditor {
           this.selectedPartIds.add(val);
           this.selectedPartId = val;
         }
+        if (key === 'type') {
+          // 类型切换后补齐新类型缺失的默认字段（不覆盖已有同名字段）。
+          const defaults = PART_TYPES[val]?.defaults || {};
+          for (const [defaultKey, defaultValue] of Object.entries(defaults)) {
+            if (part[defaultKey] === undefined) part[defaultKey] = defaultValue;
+          }
+        }
         part[key] = val;
         this._commitHistorySnapshot(snapshot);
         this._renderCanvas();
+        if (key === 'type') {
+          this._renderProps();
+          this._renderPartList();
+        }
       });
     });
   }
@@ -1348,6 +1421,30 @@ export class PanelEditor {
         html += this._propRow('trackColor', '轨道色', part.trackColor || '', 'text');
         html += this._propRow('thumbColor', '滑块色', part.thumbColor || '', 'text');
         break;
+      case 'command-button':
+        html += this._propRow('command', '执行指令', part.command || 'escort', 'select',
+          COMPANION_STANCES.map(item => ({ value: item.key, label: `${item.label}（${item.key}）` })));
+        html += this._propRow('text', '显示文字', part.text || '', 'text');
+        html += this._buttonStyleProps(part, true);
+        break;
+      case 'formation-button':
+        html += this._propRow('formation', '执行阵型', part.formation || 'square', 'select',
+          ARMY_FORMATIONS.map(item => ({ value: item.key, label: `${item.label}（${item.key}）` })));
+        html += this._propRow('text', '显示文字', part.text || '', 'text');
+        html += this._buttonStyleProps(part, false);
+        break;
+      case 'former-tab':
+        html += this._propRow('text', '显示文字', part.text || '曾经拥有', 'text');
+        html += this._buttonStyleProps(part, false);
+        break;
+      case 'morale':
+        html += this._propRow('text', '数值前缀', part.text ?? '士气', 'text');
+        html += this._propRow('fontSize', '字号', part.fontSize || 11, 'number');
+        html += this._propRow('fontWeight', '粗体', part.fontWeight || 'normal', 'select', ['normal', 'bold']);
+        html += this._propRow('color', '正常颜色', part.color || '#9aa7c2', 'text');
+        html += this._propRow('lockedColor', '士气锁定色', part.lockedColor || '#e0a53c', 'text');
+        html += this._propRow('align', '对齐', part.align || 'right', 'select', ['left', 'center', 'right']);
+        break;
       case 'icon':
         html += this._propRow('icon', '图标', part.icon || '', 'text');
         html += this._propRow('fontSize', '大小', part.fontSize || 24, 'number');
@@ -1400,10 +1497,35 @@ export class PanelEditor {
     return html;
   }
 
+  /** 指挥面板状态按钮的通用外观属性；includeLocked 仅五档指令存在禁用态。 */
+  _buttonStyleProps(part, includeLocked) {
+    let html = '';
+    html += this._propRow('fontSize', '字号', part.fontSize || 11, 'number');
+    html += this._propRow('fontWeight', '粗体', part.fontWeight || 'normal', 'select', ['normal', 'bold']);
+    html += this._propRow('cornerRadius', '圆角', part.cornerRadius ?? 4, 'number');
+    html += this._propRow('color', '文字色', part.color || '#b9c4dd', 'text');
+    html += this._propRow('bgColor', '背景色', part.bgColor || '#233055', 'text');
+    html += this._propRow('borderColor', '边框色', part.borderColor || '#3a4a7e', 'text');
+    html += this._propRow('hoverBgColor', '悬停底色(空=默认)', part.hoverBgColor || '', 'text');
+    html += this._propRow('activeTextColor', '选中文字色', part.activeTextColor || '#f0d27a', 'text');
+    html += this._propRow('activeBgColor', '选中底色', part.activeBgColor || '#4a3a1d', 'text');
+    html += this._propRow('activeBorderColor', '选中边框色', part.activeBorderColor || '#c9a227', 'text');
+    if (includeLocked) {
+      html += this._propRow('lockedTextColor', '禁用文字色', part.lockedTextColor || '#777777', 'text');
+      html += this._propRow('lockedBgColor', '禁用底色', part.lockedBgColor || '#2a2a2a', 'text');
+      html += this._propRow('lockedBorderColor', '禁用边框色', part.lockedBorderColor || '#2a2a2a', 'text');
+    }
+    return html;
+  }
+
   /** 生成属性行 HTML */
   _propRow(key, label, value, type, options) {
     if (type === 'select') {
-      const opts = (options || []).map(o => `<option value="${o}" ${o === value ? 'selected' : ''}>${o}</option>`).join('');
+      const opts = (options || []).map(option => {
+        const optionValue = typeof option === 'object' ? option.value : option;
+        const optionLabel = typeof option === 'object' ? option.label : option;
+        return `<option value="${optionValue}" ${optionValue === value ? 'selected' : ''}>${optionLabel}</option>`;
+      }).join('');
       return `<div class="pe-prop-row"><label>${label}</label><select data-part-key="${key}">${opts}</select></div>`;
     }
     if (type === 'color') {
@@ -1902,6 +2024,21 @@ export class PanelEditor {
     this._showToast('已恢复「玩家HUD」默认样式');
   }
 
+  /** 补回指挥面板缺失的内置部件；已存在的同 ID 部件保持用户调整后的坐标与样式。 */
+  _fillCompanionParts() {
+    const panel = this.activePanel;
+    if (!panel || panel.id !== 'companionListPanel') return;
+    const snapshot = this._createHistorySnapshot();
+    // 迁移函数对 v2 直接早退，因此先临时降版本；它只补缺失项，不覆盖已有项。
+    const version = panel.partSchemaVersion;
+    panel.partSchemaVersion = 1;
+    migrateCompanionPanelDefinition(panel, { preserveLayout: true });
+    if (version != null && Number(version) > 2) panel.partSchemaVersion = version;
+    this._commitHistorySnapshot(snapshot);
+    this._render();
+    this._showToast('已补齐缺失的内置部件；已有部件未覆盖');
+  }
+
   // ─── 部件管理 ─────────────────────────────────────────
 
   _addPart() {
@@ -1924,7 +2061,7 @@ export class PanelEditor {
     const partId = typeKey + '_' + Date.now();
     const newPart = {
       id: partId,
-      section: 'inventory',
+      section: panel.id === 'companionListPanel' ? '' : 'inventory',
       type: typeKey,
       label: PART_TYPES[typeKey].label,
       x: 20,

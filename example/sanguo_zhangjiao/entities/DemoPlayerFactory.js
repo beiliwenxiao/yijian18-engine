@@ -163,14 +163,15 @@ export class DemoPlayerFactory {
     }
 
     // 六项核心属性：内容库声明优先于角色配置；未声明字段保持不变。
-    // 兼容旧声明（endurance/spirit/might 等旧八键）经 D1 折算表并入新六键；
-    // 有写入时重算派生基线并同步主背包格子总量（D14）。
+    // 兼容旧声明（endurance/spirit/might 等旧八键）经 D1 折算表并入；有写入时
+    // 合成武力（M4.5：might=(力+敏)/2 或显式声明）并按比例拆分 + 重算派生基线/背包格子。
     if (definition.attributes && typeof definition.attributes === 'object') {
       const stats = player.getComponent?.('stats');
       if (stats) {
         const folded = foldLegacyAttributeValues(definition.attributes);
         let touched = false;
         for (const key of SIX_ATTRIBUTE_KEYS) {
+          if (key === 'might') continue; // 武力在力/敏写入后合成（M4.5）
           const raw = definition.attributes[key] !== undefined
             ? definition.attributes[key]
             : folded[key];
@@ -182,6 +183,18 @@ export class DemoPlayerFactory {
           }
         }
         if (touched) {
+          // 武力合成：显式声明 might 优先；无六键拆分声明时用折算合计；否则 (力+敏)/2
+          const declaredMight = Number(definition.attributes?.might);
+          const sixDeclared = Number.isFinite(Number(definition.attributes?.strength))
+            && Number.isFinite(Number(definition.attributes?.agility));
+          if (Number.isFinite(declaredMight) && declaredMight > 0) {
+            stats.might = declaredMight;
+          } else if (!sixDeclared && Number.isFinite(Number(folded.might)) && folded.might > 0) {
+            stats.might = folded.might;
+          } else {
+            stats.might = Math.round(((Number(stats.strength) || 0) + (Number(stats.agility) || 0)) / 2);
+          }
+          stats.applyMightRatio?.();
           stats.recomputeDerivedBaselines?.();
           player.getComponent?.('inventory')
             ?.setCapacitySlots?.(deriveBackpackSlots(stats.constitution));

@@ -14,11 +14,11 @@ import { Logger } from '../core/Logger.js';
 import { UIElement } from './UIElement.js';
 import { ItemIconRenderer } from './ItemIconRenderer.js';
 import { LIFE_SKILL_SLOTS } from '../ecs/components/EquipmentComponent.js';
+import { MIGHT_RATIO_OPTIONS } from '../systems/resolvers/AttributeMath.js';
 
-/** 属性行中文标签 → stats 字段（属性行「+」加点用；2026-12-12 六项合并：力量/敏捷/体质/统御/谋略/政治）。 */
+/** 属性行中文标签 → stats 字段（属性行「+」加点用；M4.5 武力合并：力量/敏捷并入武力）。 */
 const ATTRIBUTE_ROW_KEYS = Object.freeze({
-  '力量': 'strength',
-  '敏捷': 'agility',
+  '武力': 'might',
   '体质': 'constitution',
   '统御': 'leadership',
   '谋略': 'intelligence',
@@ -84,6 +84,10 @@ export class PlayerInfoPanel extends UIElement {
     this.onAllocateAttributePoint = options.onAllocateAttributePoint || null;
     this.getAttributePoints = typeof options.getAttributePoints === 'function' ? options.getAttributePoints : null;
     this.getAttributeAllocated = typeof options.getAttributeAllocated === 'function' ? options.getAttributeAllocated : null;
+    // M4.5 武力比例：派生区「力量/敏捷」行点击 → 弹窗选比例 → 场景写回 stats.mightRatio
+    this.onMightRatioSelect = typeof options.onMightRatioSelect === 'function' ? options.onMightRatioSelect : null;
+    this._ratioPopupOpen = false;
+    this._mightRatioRect = null;
     
     // 装备点击回调
     this.onEquipmentClick = options.onEquipmentClick || null;
@@ -277,9 +281,15 @@ export class PlayerInfoPanel extends UIElement {
             case '护甲': value = `${stats.defense}`; break;
             case '体力': value = `${Math.round(stats.stamina)}/${stats.maxStamina}`; break;
             case '速度': value = `${stats.speed}`; break;
-            // 六项核心属性（力量/敏捷/体质/统御/谋略/政治）：显示「资质+加点」
-            case '力量': value = this._formatAttribute(stats.strength, attributeKey); break;
-            case '敏捷': value = this._formatAttribute(stats.agility, attributeKey); break;
+            // M4.5 武力比例行：显示当前 力:敏（点击弹窗调节，见 handleMouseClick/_mightRatioRect）
+            case '力量/敏捷': {
+              const share = Math.min(5, Math.max(2, Math.floor(Number(stats.mightRatio) || 5)));
+              value = `${share}:${10 - share}`;
+              this._mightRatioRect = { x: px, y: py, width: pw, height: ph };
+              break;
+            }
+            // 可加点五键（M4.5 武力合并）：显示「资质+加点」
+            case '武力': value = this._formatAttribute(stats.might, attributeKey); break;
             case '体质': value = this._formatAttribute(stats.constitution, attributeKey); break;
             case '统御': value = this._formatAttribute(stats.leadership, attributeKey); break;
             case '谋略': value = this._formatAttribute(stats.intelligence, attributeKey); break;
@@ -362,6 +372,54 @@ export class PlayerInfoPanel extends UIElement {
     if (this.showEquipmentSection && equipment) {
       this.renderEquipmentTooltip(ctx, equipment);
     }
+    // M4.5 武力比例弹窗（「力量/敏捷」行点击展开）
+    this._renderMightRatioPopup(ctx);
+  }
+
+  /**
+   * 武力比例显示（M4.5）：「力量/敏捷」= 力份额:敏份额（如 5:5）。
+   * @param {Object} stats
+   * @returns {string}
+   */
+  _formatMightRatio(stats) {
+    const share = Math.min(5, Math.max(2, Math.floor(Number(stats?.mightRatio) || 5)));
+    return `${share}:${10 - share}`;
+  }
+
+  /**
+   * M4.5 武力比例弹窗：「力量/敏捷」行点击展开，四档选择（2:8/3:7/4:6/5:5）。
+   * 点击选项 → onMightRatioSelect(力份额)；点击弹窗外关闭（handleMouseClick 驱动）。
+   * @param {CanvasRenderingContext2D} ctx
+   */
+  _renderMightRatioPopup(ctx) {
+    if (!this._ratioPopupOpen || !this._mightRatioRect || !ctx) return;
+    const anchor = this._mightRatioRect;
+    const boxX = anchor.x;
+    const boxY = anchor.y + anchor.height + 4;
+    const boxW = 150;
+    const rowH = 26;
+    const boxH = MIGHT_RATIO_OPTIONS.length * rowH + 10;
+    const current = this._formatMightRatio(this.player?.getComponent?.('stats')).split(':')[0];
+    ctx.save();
+    ctx.fillStyle = 'rgba(22,24,28,0.96)';
+    ctx.strokeStyle = '#d6b85f';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '12px Arial';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    MIGHT_RATIO_OPTIONS.forEach((share, index) => {
+      const oy = boxY + 5 + index * rowH;
+      const isCurrent = String(share) === current;
+      ctx.fillStyle = isCurrent ? 'rgba(212,180,106,0.25)' : 'rgba(255,255,255,0.06)';
+      ctx.fillRect(boxX + 5, oy, boxW - 10, 22);
+      ctx.fillStyle = isCurrent ? '#ffe9a8' : '#e5e0d5';
+      ctx.fillText(`力量 ${share} : 敏捷 ${10 - share}`, boxX + 12, oy + 11);
+    });
+    ctx.restore();
   }
 
   /**
@@ -471,6 +529,8 @@ export class PlayerInfoPanel extends UIElement {
   setCompanionEntity(entity) {
     if (!entity) return;
     this.memorial = null;
+    // 与 setPlayer 一样保存未代理的展示实体，供背包命令解析 targetId。
+    this._playerSource = entity;
     this.player = new Proxy(entity, {
       get: (target, property, receiver) => {
         if (property !== 'getComponent') return Reflect.get(target, property, receiver);
@@ -494,6 +554,7 @@ export class PlayerInfoPanel extends UIElement {
   setMemorial(record) {
     this.memorial = record && typeof record === 'object' ? record : null;
     this.player = null;
+    this._playerSource = null;
     this.equipSlots = {};
     this.attributeButtonRect = null;
   }
@@ -582,18 +643,18 @@ export class PlayerInfoPanel extends UIElement {
     ctx.fillText(`${Math.floor(stats.exp || 0)}/${expNeed}`, expBarX + expBarW + 6, ly);
     ly += 20;
 
-    // 属性列表（派生属性 / 个人属性 两区，2026-12-12 面板改版）
+    // 属性列表（派生属性 / 个人属性 两区，2026-12-12 面板改版；M4.5 武力合并 5 行）
     const derivedAttributes = [
       { label: '生命', value: `${Math.round(stats.hp)}/${stats.maxHp}`, color: '#ff4444' },
       { label: '怒气', value: `${Math.round(stats.mp)}/${stats.maxMp}`, color: '#e08c3a' },
       { label: '攻击', value: stats.attack, color: '#ffaa00' },
       { label: '护甲', value: stats.defense, color: '#00aaff' },
       { label: '体力', value: `${Math.round(stats.stamina)}/${stats.maxStamina}`, color: '#51cf66' },
-      { label: '速度', value: stats.speed, color: '#c9a3ff' }
+      { label: '速度', value: stats.speed, color: '#c9a3ff' },
+      { label: '力量/敏捷', value: this._formatMightRatio(stats), color: '#9be36b' }
     ];
     const coreAttributes = [
-      { label: '力量', value: this._formatAttribute(stats.strength, 'strength'), color: '#ff9f6b' },
-      { label: '敏捷', value: this._formatAttribute(stats.agility, 'agility'), color: '#9be36b' },
+      { label: '武力', value: this._formatAttribute(stats.might, 'might'), color: '#ff6b6b' },
       { label: '体质', value: this._formatAttribute(stats.constitution, 'constitution'), color: '#e3c46b' },
       { label: '统御', value: this._formatAttribute(stats.leadership, 'leadership'), color: '#ffd166' },
       { label: '谋略', value: this._formatAttribute(stats.intelligence, 'intelligence'), color: '#c46be3' },
@@ -846,7 +907,8 @@ export class PlayerInfoPanel extends UIElement {
         { label: '攻击', value: stats.attack, color: '#ffaa00' },
         { label: '护甲', value: stats.defense, color: '#00aaff' },
         { label: '体力', value: `${Math.round(stats.stamina)}/${stats.maxStamina}`, color: '#51cf66' },
-        { label: '速度', value: stats.speed, color: '#c9a3ff' }
+        { label: '速度', value: stats.speed, color: '#c9a3ff' },
+        { label: '力量/敏捷', value: this._formatMightRatio(stats), color: '#9be36b' }
       ];
       ctx.font = '13px Arial';
       for (const attr of derivedAttributes) {
@@ -857,15 +919,14 @@ export class PlayerInfoPanel extends UIElement {
         currentY += this.lineHeight;
       }
 
-      // 个人属性区：六项核心属性（资质+加点，行右侧「+」）
+      // 个人属性区：可加点五键（资质+加点）
       ctx.fillStyle = this.borderColor;
       ctx.font = 'bold 14px Arial';
       ctx.fillText('个人属性', this.x + this.padding, currentY);
       currentY += this.lineHeight;
 
       const coreAttributes = [
-        { label: '力量', value: this._formatAttribute(stats.strength, 'strength'), color: '#ff9f6b' },
-        { label: '敏捷', value: this._formatAttribute(stats.agility, 'agility'), color: '#9be36b' },
+        { label: '武力', value: this._formatAttribute(stats.might, 'might'), color: '#ff6b6b' },
         { label: '体质', value: this._formatAttribute(stats.constitution, 'constitution'), color: '#e3c46b' },
         { label: '统御', value: this._formatAttribute(stats.leadership, 'leadership'), color: '#ffd166' },
         { label: '谋略', value: this._formatAttribute(stats.intelligence, 'intelligence'), color: '#c46be3' },
@@ -1392,7 +1453,36 @@ export class PlayerInfoPanel extends UIElement {
       return false;
     }
     
-    // 检查是否点击了属性行右侧的「+」（八项属性加点）
+    // M4.5 武力比例弹窗：选项点击 → 回调写回；点弹窗外（面板内）关闭
+    if (this._ratioPopupOpen && this._mightRatioRect) {
+      const anchor = this._mightRatioRect;
+      const boxX = anchor.x;
+      const boxY = anchor.y + anchor.height + 4;
+      const boxW = 150;
+      const rowH = 26;
+      let consumed = false;
+      MIGHT_RATIO_OPTIONS.forEach((share, index) => {
+        const oy = boxY + 5 + index * rowH;
+        if (x >= boxX && x <= boxX + boxW && y >= oy && y <= oy + 22) {
+          this._ratioPopupOpen = false;
+          this.onMightRatioSelect?.(share);
+          consumed = true;
+        }
+      });
+      if (consumed) return true;
+      this._ratioPopupOpen = false;
+    }
+
+    // 「力量/敏捷」比例行点击 → 开合弹窗（M4.5）
+    if (button === 'left' && this._mightRatioRect) {
+      const r = this._mightRatioRect;
+      if (x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) {
+        this._ratioPopupOpen = !this._ratioPopupOpen;
+        return true;
+      }
+    }
+
+    // 检查是否点击了属性行右侧的「+」（五项可加点属性）
     if (button === 'left' && this._attributePlusRects?.size) {
       for (const [attribute, rect] of this._attributePlusRects) {
         if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height) {
