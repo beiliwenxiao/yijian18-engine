@@ -173,9 +173,16 @@ export class ItemLifecycleService {
     // payload.inventoryId 优先（将领独立背包 `${id}:inventory`），缺省/解析失败回 actor 本人背包
     const actorInventory = actor.getComponent?.('inventory') || null;
     const inventoryId = command.payload?.inventoryId;
-    const inventory = inventoryId && this.resolveInventory
-      ? (this.resolveInventory(inventoryId, command) || actorInventory)
-      : actorInventory;
+    const resolvedInventory = inventoryId && this.resolveInventory
+      ? this.resolveInventory(inventoryId, command)
+      : null;
+    // 全队共用一个背包：ID 指向的实体已切将/无 inventory 时，优先使用命令
+    // 显式指定的 stable 主角背包，最后才回 actor 当前背包，不能因解析失败拒单。
+    const inventory = resolvedInventory
+      || (command.payload?.teamInventoryId && this.resolveInventory
+        ? this.resolveInventory(command.payload.teamInventoryId, command)
+        : null)
+      || actorInventory;
     const handlers = {
       [ITEM_LIFECYCLE_COMMANDS.PICKUP]: () => this._preparePickup(command, actor, inventory),
       [ITEM_LIFECYCLE_COMMANDS.USE]: () => this._prepareUse(command, actor, inventory),
@@ -639,11 +646,14 @@ export class ItemLifecycleService {
     };
   }
 
-  /** 装备归属实体：payload.targetId 指向共用背包的亲卫等成员；缺省回 actor 本人。 */
+  /** 装备归属实体：payload.targetId 指向左侧展示的角色；缺省回 actor 本人。 */
   _resolveEquipTarget(command, actor) {
     const targetId = command.payload?.targetId;
-    if (!targetId || targetId === command.actorId) return actor;
-    return this.resolveActor?.(targetId, command) || null;
+    if (!targetId) return actor;
+    // 不能用 targetId === actorId 提前返回：actor 是命令提交时的操控者，
+    // 而目标可能是另一个当前操控实体；统一交给 resolveActor 的当前实体优先级。
+    return this.resolveActor?.(targetId, command)
+      || (targetId === actor?.id ? actor : null);
   }
 
   _prepareEquip(command, actor, inventory) {
@@ -661,7 +671,19 @@ export class ItemLifecycleService {
     if (!target) return { ok: false, code: 'targetMissing' };
     const equipment = target.getComponent?.('equipment');
     if (!equipment) return { ok: false, code: 'equipmentMissing' };
-    const item = found.item.instanceId ? found.item : { ...found.item };
+    // 运行时旧物品可能只存了 id/subType，缺少后来补充的 toolType、stats 等字段；
+    // 装备时以当前定义补齐，保留实例的 mutable 数据（耐久/绑定等）。
+    const item = {
+      ...definition,
+      ...found.item,
+      definitionId: found.item.definitionId || found.item.id
+    };
+    if (item.subType === 'tool' && !item.toolType) {
+      const toolCapability = normalizeCapabilities(definition)
+        .find(value => (value?.id || value?.capabilityId) === 'tool');
+      const toolType = toolCapability?.parameters?.toolType || toolCapability?.toolType;
+      if (toolType) item.toolType = toolType;
+    }
     const slot = command.payload.slot || SceneEquipmentFlow.resolveSlot(item);
     if (!slot || !equipment.isValidEquipmentForSlot?.(item, slot)) {
       return { ok: false, code: 'invalidEquipmentSlot' };
@@ -770,7 +792,18 @@ export class ItemLifecycleService {
         : this.inventoryTransactions.previewAddToSlot(candidate.inventory, candidate.slotIndex, item, quantity);
       if (attempt.accepted === quantity) { chosen = candidate; break; }
     }
-    if (!chosen) return { ok: false, code: 'inventoryFull' };
+    if (!chosen) {
+      console.warn(`[ItemUnequip] 无可用回填格 target=${target.id} slot=${slot} to=${command.payload.toInventoryId || command.payload.inventoryId || 'actor'}`, {
+        candidates: candidates.map(candidate => ({
+          slotIndex: candidate.slotIndex,
+          accepted: candidate.slotIndex === null
+            ? this.inventoryTransactions.previewAdd(candidate.inventory, item, quantity, { internal: true }).accepted
+            : this.inventoryTransactions.previewAddToSlot(candidate.inventory, candidate.slotIndex, item, quantity).accepted
+        }))
+      });
+      return { ok: false, code: 'inventoryFull' };
+    }
+    console.log(`[ItemUnequip] 预检通过 actor=${actor.id} target=${target.id} slot=${slot} toSlot=${chosen.slotIndex ?? 'auto'}`);
     const backfillInventory = chosen.inventory;
     // 格位级快照保留槽位位置：回滚后玩家整理过的背包不乱位
     const beforeInventory = clone(backfillInventory.exportSlots());

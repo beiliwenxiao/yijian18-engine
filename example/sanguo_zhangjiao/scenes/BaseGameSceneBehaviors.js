@@ -145,8 +145,13 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
       return Promise.resolve({ ok: false, code: 'itemCommandUnavailable' });
     }
     this._itemIntentSequence = Math.max(0, Number(this._itemIntentSequence) || 0) + 1;
+    // operationId 会进入跨读档保留的权威账本。不能使用场景内自增序号：
+    // 重进场景/读档后序号从 1 重来，同 payload 会重放旧结果，不同 payload 会
+    // operationConflict，表现为装备/卸下“已发起但不生效”。每次操作全局唯一。
+    const unique = globalThis.crypto?.randomUUID?.()
+      || `${Date.now().toString(36)}-${this._itemIntentSequence.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const operationId = options.operationId
-      || `item:${actorId}:${intentType}:${this._itemIntentSequence}`;
+      || `item:${actorId}:${intentType}:${unique}`;
     return this.sceneRuntime.commandGateway.execute({
       intentType,
       actorRef: actorId,

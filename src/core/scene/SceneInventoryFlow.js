@@ -53,7 +53,9 @@ export class SceneInventoryFlow {
         }
         const player = this.getPlayer();
         const backpack = this.getBackpack();
-        if (typeof backpack?.setEntity === 'function') backpack.setEntity(player);
+        // 保留左侧正在查看的将领；setEntity 会清空选中并跳回当前操控者。
+        if (typeof backpack?.refreshAfterItemChange === 'function') backpack.refreshAfterItemChange();
+        else if (typeof backpack?.setEntity === 'function') backpack.setEntity(player);
         else backpack?.refresh?.(player);
         return result;
       });

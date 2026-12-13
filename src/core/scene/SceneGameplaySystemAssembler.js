@@ -542,9 +542,21 @@ export class SceneGameplaySystemAssembler {
     );
     scene.sceneRuntime?.addDisposer?.(() => scene.playerSoulRespawn?.dispose?.(), 'player-soul-respawn');
 
-    const resolveEntity = id => scene.entityStore?.all?.find?.(entity => entity?.id === id)
-      || [scene.playerEntity, scene.context?.player?.entity]
-        .find(entity => entity?.id === id) || null;
+    const resolveEntity = id => {
+      if (!id) return null;
+      // 当前操控者与稳定主角必须优先于 entityStore：流式区块可能保留同 ID 的
+      // 旧实体/替换体，命令若解析到旧组件，会出现 UI 显示有装备但命令改另一实体。
+      const active = [
+        scene.playerEntity,
+        scene.context?.player?.entity,
+        scene.backpackPanel?.playerInfoContent?._playerSource,
+        ...(scene.getLegionGenerals?.() || [])
+      ].find(entity => entity?.id === id);
+      if (active) return active;
+      const direct = scene.entityStore?.getById?.(id);
+      if (direct) return direct;
+      return scene.entityStore?.all?.find?.(entity => entity?.id === id) || null;
+    };
     const resolveInventory = id => {
       if (!id) return null;
       const containerInventory = scene.context?.services?.containerInventories?.resolve?.(id);
@@ -558,7 +570,14 @@ export class SceneGameplaySystemAssembler {
       }
       const suffix = id.endsWith(':cargo') ? 'cargo' : (id.endsWith(':inventory') ? 'inventory' : null);
       const entityId = suffix ? id.slice(0, -(suffix.length + 1)) : id;
-      return resolveEntity(entityId)?.getComponent?.(suffix || 'inventory') || null;
+      const owner = resolveEntity(entityId);
+      const owned = owner?.getComponent?.(suffix || 'inventory') || null;
+      if (owned) return owned;
+      // 全队共用一个背包：已知将领已不再持有 inventory 组件。旧 UI/存档仍可能
+      // 传来 `${generalId}:inventory`，此时解析到 TeamBagFlow 的唯一队伍背包；
+      // 未知实体 ID 不做兜底，避免拼错的容器 ID 误操作队伍背包。
+      if (owner && (suffix || 'inventory') === 'inventory') return scene.teamBagFlow?.bag?.() || null;
+      return null;
     };
     scene.itemLifecycleService = new ItemLifecycleService({
       inventoryTransactions: scene.inventoryTransactions,

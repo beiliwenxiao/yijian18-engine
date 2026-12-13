@@ -159,12 +159,13 @@ export class BackpackPanel extends UIElement {
   }
 
   setEntity(entity) {
+    const playerChanged = (entity || null) !== this._playerEntity;
     // 拖拽过程中切换操控实体：一律取消（沿用 D8 取消规则，避免落到换绑后的背包上）
-    if (entity !== this._playerEntity) this.cancelDrag();
+    if (playerChanged) this.cancelDrag();
     this._playerEntity = entity || null;
-    if (this.selectedCompanionEntity && this.selectedCompanionEntity === entity) {
-      this.selectedCompanionEntity = null;
-    }
+    // 操控权变化后左侧跟随新角色：清除此前“查看另一将领”的选中态，
+    // 否则装备/卸下仍会发给旧 targetId（切将后装备无效或穿错人）。
+    if (playerChanged) this.selectedCompanionEntity = null;
     // 背包区 = 操控实体持有的队伍背包；左侧信息区同样跟随。
     this.inventoryContent.setEntity(entity);
     this._applyDisplayEntity();
@@ -180,6 +181,30 @@ export class BackpackPanel extends UIElement {
 
   updateInventory(player) {
     this.inventoryContent.setEntity(player);
+  }
+
+  /**
+   * 物品命令成功后刷新：背包始终绑定当前操控实体；左侧保留正在查看的将领。
+   * 不能调用 setEntity(player)，它会清除 selectedCompanionEntity，导致“查看 A
+   * 却在刷新后跳回主角”，后续装备目标也随之改变。
+   */
+  refreshAfterItemChange() {
+    const player = this._playerEntity;
+    if (player && this.inventoryContent?._entitySource !== player) {
+      this.inventoryContent.setEntity(player);
+      this._resetInventoryViewState(this.inventoryContent);
+    } else {
+      // 重建只读代理；槽位渲染每帧直接读 entity，不依赖额外缓存。
+      this.inventoryContent?.setEntity?.(player);
+    }
+    if (this.selectedFormerGeneral) {
+      this.playerInfoContent?.setMemorial?.(this.selectedFormerGeneral);
+      return;
+    }
+    const display = this.selectedCompanionEntity || player;
+    if (!display) this.playerInfoContent?.setPlayer?.(null);
+    else if (display === player) this.playerInfoContent?.setPlayer?.(display);
+    else this.playerInfoContent?.setCompanionEntity?.(display);
   }
 
   /** 选中亲卫（由独立 CompanionListPanel 调用；null / 主角 = 回主角展示）。 */
@@ -482,10 +507,28 @@ export class BackpackPanel extends UIElement {
     return tapAction();
   }
 
+  /** 背包格点击（松开未拖动）：装备走统一物品命令；消耗品沿用原使用链。 */
+  _activateInventorySlot(panel, slotIndex) {
+    const inventory = panel.entity?.getComponent?.('inventory');
+    const stack = inventory?.getSlot?.(slotIndex);
+    const item = stack?.item;
+    if (!item) return false;
+    panel.selectedSlot = slotIndex;
+    if (item.type === 'equipment' || item.type === 'tool') {
+      const submitted = this._submitDragIntent('item.equip', {
+        itemId: item.id,
+        instanceId: item.instanceId ?? null,
+        fromIndex: slotIndex
+      });
+      console.log(`[Drag] 点击装备提交 item=${item.id} slotIndex=${slotIndex} 已发起=${submitted}`);
+      return submitted;
+    }
+    return panel.handleSlotLeftClick(slotIndex);
+  }
+
   _submitUnequip(slotType) {
-    const targetId = this.selectedCompanionEntity && this.selectedCompanionEntity !== this._playerEntity
-      ? this.selectedCompanionEntity.id
-      : null;
+    const display = this.playerInfoContent?._playerSource || this.selectedCompanionEntity || this._playerEntity;
+    const targetId = display && display !== this._playerEntity ? display.id : null;
     const inventoryEntity = this.inventoryContent?._entitySource;
     const inventoryId = inventoryEntity?.id ? `${inventoryEntity.id}:inventory` : null;
     return this._onEquipmentClick?.(slotType, 'left', { targetId, inventoryId })
@@ -507,11 +550,24 @@ export class BackpackPanel extends UIElement {
       && inventoryEntity?.id && !enriched.inventoryId) {
       enriched.inventoryId = `${inventoryEntity.id}:inventory`;
     }
-    if (intentType === 'item.equip' && this.selectedCompanionEntity
-      && this.selectedCompanionEntity !== this._playerEntity) {
-      enriched.targetId = this.selectedCompanionEntity.id;
+    if (intentType === 'item.equip' || intentType === 'item.unequip') {
+      // 以左侧实际展示的实体为准（setPlayer/setCompanionEntity 的唯一事实源）。
+      // 始终显式传 targetId（含当前主角），命令侧统一按当前活动实体解析。
+      const display = this.playerInfoContent?._playerSource
+        || this.selectedCompanionEntity
+        || this._playerEntity;
+      if (display?.id) enriched.targetId = display.id;
+      else delete enriched.targetId;
     }
-    return this._onIntentSource(intentType, enriched, options);
+    const result = this._onIntentSource(intentType, enriched, options);
+    if (['item.equip', 'item.unequip', 'item.moveToSlot', 'item.transfer'].includes(intentType)
+      && result && typeof result.then === 'function') {
+      return result.then(outcome => {
+        if (outcome?.ok === true) this.refreshAfterItemChange();
+        return outcome;
+      });
+    }
+    return result;
   }
 
   openItemActionMenu(descriptor = {}) {
@@ -1121,9 +1177,10 @@ export class BackpackPanel extends UIElement {
       threshold: this._inputManager?.mouse?.isTouch === true ? 12 : 6,
       tapAction: null
     };
-    // 桌面背包格：按下不再立即装备/使用，松开且未拖动时才执行
+    // 桌面背包格：按下不再立即装备/使用，松开且未拖动时才执行。
+    // 装备走组合面板统一入口，确保 targetId/inventoryId 与拖拽一致且失败有提示。
     if (source.kind === 'inventory' && source.panel.showTooltip) {
-      this._drag.tapAction = () => source.panel.handleSlotLeftClick(source.slotIndex);
+      this._drag.tapAction = () => this._activateInventorySlot(source.panel, source.slotIndex);
     }
     return true;
   }
@@ -1299,7 +1356,7 @@ export class BackpackPanel extends UIElement {
     const payload = { slot: source.slotType, toInventoryId: this._inventoryRef(target.panel) };
     if (!payload.toInventoryId) return false;
     if (target.kind === 'bagSlot') payload.toSlotIndex = target.slotIndex;
-    const owner = this.selectedCompanionEntity;
+    const owner = this.playerInfoContent?._playerSource || this.selectedCompanionEntity;
     if (owner && owner !== this._playerEntity) payload.targetId = owner.id;
     const submitted = this._submitDragIntent('item.unequip', payload);
     console.log(`[Drag] 装备槽拖回背包提交 slot=${source.slotType} payload=${JSON.stringify(payload)} 已发起=${submitted}`);
