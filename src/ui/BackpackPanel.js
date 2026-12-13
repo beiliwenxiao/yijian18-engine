@@ -31,7 +31,10 @@ const DRAG_FAILURE_TEXT = {
   itemMissing: '物品已发生变化，未移动',
   sourceSlotChanged: '来源格物品已变化，未装备',
   targetMissing: '目标角色不可用，未装备',
-  equipmentMissing: '目标角色没有装备栏'
+  equipmentMissing: '目标角色没有装备栏',
+  missingInventory: '找不到可放入的背包',
+  equipmentSlotEmpty: '装备槽已为空',
+  unequipFailed: '卸下失败，装备未移动'
 };
 
 /**
@@ -483,7 +486,10 @@ export class BackpackPanel extends UIElement {
     const targetId = this.selectedCompanionEntity && this.selectedCompanionEntity !== this._playerEntity
       ? this.selectedCompanionEntity.id
       : null;
-    return this._onEquipmentClick?.(slotType, 'left', { targetId }) || { ok: false, code: 'unequipUnavailable' };
+    const inventoryEntity = this.inventoryContent?._entitySource;
+    const inventoryId = inventoryEntity?.id ? `${inventoryEntity.id}:inventory` : null;
+    return this._onEquipmentClick?.(slotType, 'left', { targetId, inventoryId })
+      || { ok: false, code: 'unequipUnavailable' };
   }
 
   /**
@@ -497,7 +503,7 @@ export class BackpackPanel extends UIElement {
     // 始终显式带来源背包（2026-12-12）：不能依赖 inventoryEntity === _playerEntity。
     // 附身/切换操控的过渡期两者可能暂时不一致，省略 inventoryId 会让命令去 actor
     // 背包里找物品并返回 itemMissing；M6 后这也是「从哪个格拖出」的唯一来源事实。
-    if (['item.equip', 'item.use', 'item.drop', 'item.repair'].includes(intentType)
+    if (['item.equip', 'item.unequip', 'item.use', 'item.drop', 'item.repair'].includes(intentType)
       && inventoryEntity?.id && !enriched.inventoryId) {
       enriched.inventoryId = `${inventoryEntity.id}:inventory`;
     }
@@ -1295,7 +1301,9 @@ export class BackpackPanel extends UIElement {
     if (target.kind === 'bagSlot') payload.toSlotIndex = target.slotIndex;
     const owner = this.selectedCompanionEntity;
     if (owner && owner !== this._playerEntity) payload.targetId = owner.id;
-    return this._submitDragIntent('item.unequip', payload);
+    const submitted = this._submitDragIntent('item.unequip', payload);
+    console.log(`[Drag] 装备槽拖回背包提交 slot=${source.slotType} payload=${JSON.stringify(payload)} 已发起=${submitted}`);
+    return submitted;
   }
 
   /** 提交拖拽产生的物品命令；成功反馈沿用各命令既有消息链，失败给出提示。 */

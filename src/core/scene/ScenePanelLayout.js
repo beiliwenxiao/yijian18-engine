@@ -212,7 +212,7 @@ export class ScenePanelLayout {
       onAllocateAttributePoint: attribute => scene.sanguoExperienceFlow?.allocateAttributePoint?.(attribute),
       getAvailableAttributePoints: () => scene.sanguoExperienceFlow?.getAvailableAttributePoints?.() ?? 0,
       getAttributeAllocated: attribute => scene.sanguoExperienceFlow?.getAllocatedAttribute?.(attribute) ?? 0,
-      onEquipmentClick: (slotType, button) => scene._handleEquipmentSlotClick(slotType, button),
+      onEquipmentClick: (slotType, button, options) => scene._handleEquipmentSlotClick(slotType, button, options),
       onItemUse: (item, healAmount, manaAmount) => scene.onItemUsed(item, healAmount, manaAmount),
       onEquipmentChange: (messages, info) => scene.onEquipmentChanged(messages, info),
       canUseItem: () => {

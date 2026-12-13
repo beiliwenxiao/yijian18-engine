@@ -110,7 +110,8 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
   _handleEquipmentSlotClick(slotType, button, options = {}) {
     return this._ensureInventoryFlow().unequip(slotType, button, {
       mobile: this.isMobileLayout,
-      targetId: options.targetId || null
+      targetId: options.targetId || null,
+      inventoryId: options.inventoryId || null
     });
   }
 

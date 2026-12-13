@@ -744,16 +744,16 @@ export class ItemLifecycleService {
     const target = this._resolveEquipTarget(command, actor);
     if (!target) return { ok: false, code: 'targetMissing' };
     const equipment = target.getComponent?.('equipment');
-    // 卸下回填归属（M2-5，2026-12-07）：装备在谁身上回谁背包——将领装备卸下回将领
-    // 自己背包（target 有 inventory）；无 inventory 组件回 payload.inventoryId 或 actor 背包兜底
+    // 2026-12-13 用户裁定：全队共用一个背包，将领只有装备栏。卸下只回指定的
+    // 队伍背包（拖拽 toInventoryId / 点击 inventoryId），不再回将领私包。
     const { candidates, fallbackInventory } = equipment
-      ? this._unequipCandidates(command, actor, inventory, target)
+      ? this._unequipCandidates(command, actor, inventory)
       : { candidates: [], fallbackInventory: inventory };
-    if (!fallbackInventory || !equipment) {
-      return { ok: false, code: fallbackInventory ? 'equipmentMissing' : 'missingInventory' };
+    if (!equipment) return { ok: false, code: 'equipmentMissing' };
+    if (candidates.length === 0 && !fallbackInventory) {
+      return { ok: false, code: 'missingInventory' };
     }
-    // D7（2026-12-07 用户裁定）：将领卸下先进本人随身包；随身包放不下自动转回主角
-    // 背包并提示；两边都放不下不丢弃——卸下失败，物品暂留将领身上。
+    // 背包已满时不丢弃：卸下失败，物品继续留在装备槽。
     const slot = command.payload.slot;
     const item = slot ? equipment.getEquipment?.(slot) : null;
     if (!item) return { ok: false, code: 'equipmentSlotEmpty' };
@@ -779,11 +779,6 @@ export class ItemLifecycleService {
     const beforeTarget = target !== actor ? actorSnapshot(target) : null;
     const oldStats = SceneEquipmentFlow._snapshotStats(target.getComponent?.('stats'));
     const transactionIds = [];
-    // 物品没有落在首选位置时提示去向；既有「随身包已满，已转回主角背包」文案沿用
-    const preferred = candidates[0];
-    const overflowText = chosen !== preferred
-      ? (chosen.overflowText || `${preferred.label}已满，已放入${chosen.label}`)
-      : null;
     return {
       ok: true,
       transactionIds,
@@ -800,7 +795,6 @@ export class ItemLifecycleService {
         if (!added.ok) return { ...added, code: added.code || 'inventoryFull' };
         const changeText = SceneEquipmentFlow.statChangeText(oldStats, target.getComponent?.('stats'));
         const messages = [`卸下了 ${removed.name || removed.id}`];
-        if (overflowText) messages.push(overflowText);
         if (changeText) messages.push(changeText);
         const info = { slot, item: null, oldItem: removed, action: 'unequip' };
         return {
@@ -820,12 +814,11 @@ export class ItemLifecycleService {
   }
 
   /**
-   * 卸下回填的候选背包（D7 顺序）。拖拽落下时（M4-2，2026-12-07 D8/D9）首选松开位置所在的
-   * 背包：命中格子则格位级投放，格子被占用或放不下则在该背包内自动找位；再按 D7 转下一个背包。
+   * 卸下回填候选：只有队伍共用背包。拖拽命中格子时先尝试该格，格子被占用或
+   * 放不下则在同一背包内自动找位；不切换到将领私包或第二个背包。
    */
-  _unequipCandidates(command, actor, inventory, target) {
+  _unequipCandidates(command, actor, inventory) {
     const payload = command.payload || {};
-    const targetInventory = target !== actor ? target.getComponent?.('inventory') || null : null;
     const fallbackInventory = payload.inventoryId && this.resolveInventory
       ? (this.resolveInventory(payload.inventoryId, command) || inventory)
       : inventory;
@@ -833,24 +826,17 @@ export class ItemLifecycleService {
       ? (this.resolveInventory(payload.toInventoryId, command) || null)
       : null;
     const dropSlotIndex = Number.isInteger(payload.toSlotIndex) ? payload.toSlotIndex : null;
-    const generalName = target.name || '将领';
+    // 只选择一个队伍背包：拖拽目标优先，否则使用 inventoryId / actor 背包。
+    // 即使调用方同时传了两个 ID，也不再在背包之间转移。
+    const selectedInventory = dropInventory || fallbackInventory;
     const candidates = [];
-    if (dropInventory) {
-      if (dropSlotIndex !== null) {
-        candidates.push({ inventory: dropInventory, slotIndex: dropSlotIndex, label: '目标格' });
+    if (selectedInventory) {
+      if (dropInventory && dropSlotIndex !== null) {
+        candidates.push({ inventory: selectedInventory, slotIndex: dropSlotIndex, label: '目标格' });
       }
-      candidates.push({ inventory: dropInventory, slotIndex: null, label: '目标背包' });
+      candidates.push({ inventory: selectedInventory, slotIndex: null, label: '队伍背包' });
     }
-    if (targetInventory && targetInventory !== dropInventory) {
-      candidates.push({
-        inventory: targetInventory, slotIndex: null, label: `${generalName}的随身包`,
-        overflowText: dropInventory ? null : `${generalName}随身包已满，已转回主角背包`
-      });
-    }
-    if (fallbackInventory && fallbackInventory !== dropInventory && fallbackInventory !== targetInventory) {
-      candidates.push({ inventory: fallbackInventory, slotIndex: null, label: '主角背包' });
-    }
-    return { candidates, fallbackInventory };
+    return { candidates, fallbackInventory: selectedInventory };
   }
 
   /**

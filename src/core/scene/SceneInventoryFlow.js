@@ -36,11 +36,14 @@ export class SceneInventoryFlow {
     this.executeIntent = typeof executeIntent === 'function' ? executeIntent : null;
   }
 
-  unequip(slot, button, { mobile = false, targetId = null } = {}) {
+  unequip(slot, button, { mobile = false, targetId = null, inventoryId = null } = {}) {
     if (!mobile && button !== 'left' && button !== 'right') return { ok: false, reason: 'ignored' };
     if (!this.executeIntent) return { ok: false, reason: 'unavailable' };
-    // targetId：卸下亲卫等共用背包成员的装备（物品回到 actor 背包）
-    return Promise.resolve(this.executeIntent('item.unequip', targetId ? { slot, targetId } : { slot }))
+    // targetId：装备所属将领；inventoryId：唯一的队伍共用背包（缺省由命令解析 actor 背包）
+    const payload = { slot };
+    if (targetId) payload.targetId = targetId;
+    if (inventoryId) payload.inventoryId = inventoryId;
+    return Promise.resolve(this.executeIntent('item.unequip', payload))
       .then(result => {
         if (!result?.ok) {
           if (result?.code === 'inventoryFull') {
