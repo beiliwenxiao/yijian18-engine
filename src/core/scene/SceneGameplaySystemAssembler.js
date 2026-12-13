@@ -183,7 +183,7 @@ export class SceneGameplaySystemAssembler {
       }
     });
     // 按下即跳（v2：大跳/二段跳/空中改落点，悬停子弹时间已废弃）。
-    // 参数可由 scene.airAimConfig 覆盖（设计见 .trae/rules/air-aim-jump-design.md）。
+    // 参数可由 scene.airAimConfig 覆盖（设计见 .trae/rules-archive/air-aim-jump-design.md）。
     scene.jumpSystem.setLandCallback?.((entity, info) => {
       scene.gameLoader?.triggerSystem?.fire?.('jump.landed', { entity, ...info });
       if (info?.relocate === true) {
@@ -308,7 +308,7 @@ export class SceneGameplaySystemAssembler {
       // 战斗状态不进行移动碰撞停顿/阻挡自动停止，保证战斗手感；战斗结束后恢复。
       combatLock: () => scene.combatSystem?.isInCombat?.() === true
     });
-    // 军团指挥（M1）：编组选择 + 点地移动 + 命令达成倒计时；设计见 .trae/rules/army-command-design.md
+    // 军团指挥（M1）：编组选择 + 点地移动 + 命令达成倒计时；设计见 .trae/rules-archive/army-command-design.md
     scene.armyCommandFlow = new SceneArmyCommandFlow(scene);
     scene.armyCommandFlow.attach();
     // 兵种克制/阵型加成（UnitCombatModifiers）：编组单位画像（兵种声明 + 当前阵型）由

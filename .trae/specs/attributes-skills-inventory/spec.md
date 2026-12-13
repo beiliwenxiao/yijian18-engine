@@ -110,7 +110,7 @@ maxHp 460 / might 66 / speed 64，level 6，rankId `rank.piaoqi`。
 
 | 消费 | 语义 | 落点 |
 |------|------|------|
-| 统兵上限 | （统率 command + 官职 rankValue）× 50，封顶 10000；玩家侧再叠加统御加点（§1.4） | [resolveCommandCap](file:///d:/yijian18-engine/src/systems/CompanionSquadSystem.js#L55-L66)、规则表 [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md#L282) |
+| 统兵上限 | （统率 command + 官职 rankValue）× 50，封顶 10000；玩家侧再叠加统御加点（§1.4） | [resolveCommandCap](file:///d:/yijian18-engine/src/systems/CompanionSquadSystem.js#L55-L66)、规则表 [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md#L282) |
 | 主将光环 | 武将定义的 `aura {radius, modifiers:{attack,defense}}`：主将下场光环常驻，多光环连乘、乘区钳制 0.1~10 | [HeroAuraResolver.js](file:///d:/yijian18-engine/src/systems/HeroAuraResolver.js#L58-L94) |
 | 入场位置 | 部署 `deployment.commanderSlot` > 武将 `deploySlot` > mid（front/mid/rear） | [resolveCommanderSlot](file:///d:/yijian18-engine/src/systems/HeroAuraResolver.js#L43-L49) |
 | 附身实体 | 见 §2.3 | S02ArmyRescueFlow |
@@ -270,6 +270,6 @@ SceneSkillActions（按键/轮盘/瞄准）→ AbilitySystem.use
 - [domain-model/36-progression.md](file:///d:/yijian18-engine/domain-model/36-progression.md)（成长图、属性点账本、遗留系统）
 - [domain-model/37-combat.md](file:///d:/yijian18-engine/domain-model/37-combat.md)（技能执行、敌人编排、会战）
 - [domain-model/38-war.army.md](file:///d:/yijian18-engine/domain-model/38-war.army.md)（统兵上限、军团账）
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)（统兵公式裁定）
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)（统兵公式裁定）
 - [general-gear-backpack/spec.md](file:///d:/yijian18-engine/.trae/specs/general-gear-backpack/spec.md)（装备槽/背包布局）
 - [14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)（每级 3 点、八项可加的裁定来源）

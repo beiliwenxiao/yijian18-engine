@@ -220,11 +220,11 @@
 
 - [after-scene-phase-longframe/spec.md](file:///d:/yijian18-engine/.trae/specs/after-scene-phase-longframe/spec.md)：`afterScene` 阶段长帧的归因方案。第 2 节 A 部分规定了帧阶段钩子的命名与逐钩子计时，对应 `onFramePhase` 的 `name` 参数与 `runFramePhase` 的 `profile` 参数。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「调试模式」一节说明 `scene.debugMode` 的开启方式；「Canvas 2D 离屏缓存禁忌」与「性能要求」约束两个管线的热路径；「领域模型文档」是本套文档的维护约定。
-- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules/air-aim-jump-design.md)：第 2 节列出帧管线向 AirAimController 传递 `dt`、装配器接入空中轻推回调；第 9 节的 `jump.*` 事件与本文第 4 节的触发器事件对应。
-- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules/item-glow-light-design.md)：第 3 节描述渲染管线中发光源的收集与光晕绘制所在的层，以及 32 个光源的上限；第 5.3 节说明编辑器画布不经过 `SceneRenderPipeline`。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：第一章的采集树标明流式状态快照位于存档的场景段之下；第零章的硬规则是存档采集与回滚必须遵守的约定。
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：第 2.2 节指出 GameSceneRuntime 用 `config.taskDefinitions` 构造任务图系统。
-- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules/scene-visual-fx-design.md)：第 5 节 M3 规定 `SceneRenderPipeline.renderWorldObjects` 把风态作为第四个参数传给 `terrain.collectDecorations`。
+- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：第 2 节列出帧管线向 AirAimController 传递 `dt`、装配器接入空中轻推回调；第 9 节的 `jump.*` 事件与本文第 4 节的触发器事件对应。
+- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules-archive/item-glow-light-design.md)：第 3 节描述渲染管线中发光源的收集与光晕绘制所在的层，以及 32 个光源的上限；第 5.3 节说明编辑器画布不经过 `SceneRenderPipeline`。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第一章的采集树标明流式状态快照位于存档的场景段之下；第零章的硬规则是存档采集与回滚必须遵守的约定。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：第 2.2 节指出 GameSceneRuntime 用 `config.taskDefinitions` 构造任务图系统。
+- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md)：第 5 节 M3 规定 `SceneRenderPipeline.renderWorldObjects` 把风态作为第四个参数传给 `terrain.collectDecorations`。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（29 个，12,260 行）

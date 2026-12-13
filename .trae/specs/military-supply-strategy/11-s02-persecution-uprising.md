@@ -604,7 +604,7 @@ N3 诬告对话结束（story.s02.accused）
 | 本文档 §8.1 | `playerSpecialFaint` 的 `rescueType` 增加 `officerRaid`（与 `pursuit` 并列） |
 | 10 文档 §1 | `beg*` 相关行（现有 22 步表里未单列，但 `spawnInitial` 的扩组说明需去掉 `S02-villagers-calm/hostile`） |
 | 10 文档 §11 | 补一句"乞讨链改为官兵查妖，见 11 文档 §12" |
-| `.trae/rules/s02-rescue-campaign-design.md` | 乞讨段落（该文档里的小节名是"第二幕"，本次不改其正文，只加状态标注）标"已被 11 文档 §12 方案二取代" |
+| `.trae/rules-archive/s02-rescue-campaign-design.md` | 乞讨段落（该文档里的小节名是"第二幕"，本次不改其正文，只加状态标注）标"已被 11 文档 §12 方案二取代" |
 
 ---
 

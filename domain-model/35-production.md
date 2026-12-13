@@ -220,7 +220,7 @@
 
 - [01-production-forging.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/01-production-forging.md)：第 3.2 节的三件套模型与规则 2（预扣与退还）、规则 3（提交走命令）；第 3.5 节的失败三档；第 4.1 节的生产作业状态机；第 5.1 节的配方表示例。该文档是设计稿，与代码不一致之处以代码为准，差异见本文第 6 节与第 7 节。
 - [m1-implementation/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/m1-implementation/spec.md)：D6 规定产物提交命令命名为 `craft.production.` 加配方 id；D11 说明配方没有编辑器界面，工位入口以场景操作 `openProductionStation` 暴露。
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：第 3.5 节定义任务目标类型 `gather.item`，它以 `gathering.completed` 事件加 `itemId` 作为匹配条件。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：第 3.5 节定义任务目标类型 `gather.item`，它以 `gathering.completed` 事件加 `itemId` 作为匹配条件。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：第一工程原则要求功能与架构的取舍以执行效率为先；「美术资源」一节要求内容定义写稳定的 `imageId`。
 
 <!-- AUTO-INVENTORY:START -->

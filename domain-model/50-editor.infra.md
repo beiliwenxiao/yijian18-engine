@@ -144,9 +144,9 @@
 ## 9. 相关规格与规则文档
 
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「领域模型文档」一节（开发前先读上下文文档、`contexts.json` 维护方式）是本上下文文档存在的依据；「版权信息」一节要求 `src/dev` 与 `editor` 源文件携带版权头。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：§3.4「明确不做的事」写明不动编辑器写盘的 canonical 数据——本上下文的规范文档模型与存档 SDD 是两份文档，未来才考虑同构。
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：§2.2 记载的编辑器保存链路「保存统一 fetch POST /api/save-file」已过期——canonical 工程文件现在必须走 `/api/canonical-transaction`（save-file 409 拦截）；其 P6「编辑器四段割裂」所述的多页面拼装正是由本上下文的页面组合根承载。
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md)：§3.5 的骨骼方向配置校验告警（SkeletonAssetValidator warnings）经本上下文的 `/api/skeleton-asset-transaction` 保存链路随保存返回。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：§3.4「明确不做的事」写明不动编辑器写盘的 canonical 数据——本上下文的规范文档模型与存档 SDD 是两份文档，未来才考虑同构。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：§2.2 记载的编辑器保存链路「保存统一 fetch POST /api/save-file」已过期——canonical 工程文件现在必须走 `/api/canonical-transaction`（save-file 409 拦截）；其 P6「编辑器四段割裂」所述的多页面拼装正是由本上下文的页面组合根承载。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：§3.5 的骨骼方向配置校验告警（SkeletonAssetValidator warnings）经本上下文的 `/api/skeleton-asset-transaction` 保存链路随保存返回。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（38 个，11,738 行）

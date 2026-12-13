@@ -171,7 +171,7 @@
 - [m4-implementation/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/m4-implementation/spec.md)：4A-4E 实施规格，是 WorldRouteLayer、WorldMarchExecutor、WorldMapExtractor、WorldLogicDiff 的直接设计依据（各模块头注释引用其 §3/§4.4/§5.1）。
 - [map-scene-mapping-design.md](file:///d:/yijian18-engine/.trae/documents/map-scene-mapping-design.md)：场景=唯一事实源、保存时对账、路径双形态（全局路定义×场景路段）三条裁定与实施落点表。
 - [world-map-overlay/spec.md](file:///d:/yijian18-engine/.trae/specs/world-map-overlay/spec.md)：M 键大地图面板的需求、数据来源与坐标换算（早期版本，逻辑层与缩放为后续演进）。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 16 节围城制（浮层与亲自介入）、第 17 节三层地图（大地图/中地图/场景）操作入口统一与移动命令十字选点。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 16 节围城制（浮层与亲自介入）、第 17 节三层地图（大地图/中地图/场景）操作入口统一与移动命令十字选点。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（20 个，12,921 行）

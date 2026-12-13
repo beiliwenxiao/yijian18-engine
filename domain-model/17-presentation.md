@@ -162,10 +162,10 @@
 
 ## 9. 相关规格与规则文档
 
-- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules/scene-visual-fx-design.md)：第 1 节是区域特效的三层分离与数据模型，第 3 节到第 5 节分别是水面、痕迹、摆动的实施落点与参数，第 6 节是性能护栏。三维后端的增强方案属于后续分期，尚未实施。
-- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules/item-glow-light-design.md)：第 2 节是物品发光块的字段与默认值，第 3 节是光晕与阴影点光源的渲染顺序，第 5 节是策划调参入口。光晕与点光源的收集代码归渲染上下文。
+- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md)：第 1 节是区域特效的三层分离与数据模型，第 3 节到第 5 节分别是水面、痕迹、摆动的实施落点与参数，第 6 节是性能护栏。三维后端的增强方案属于后续分期，尚未实施。
+- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules-archive/item-glow-light-design.md)：第 2 节是物品发光块的字段与默认值，第 3 节是光晕与阴影点光源的渲染顺序，第 5 节是策划调参入口。光晕与点光源的收集代码归渲染上下文。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：第一工程原则、Canvas 2D 离屏缓存禁忌、美术资源约定。
-- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules/air-aim-jump-design.md)：第 7 节表现层；起跳与落地通知由战斗音效协调器消费为跳跃与落地音效。
+- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：第 7 节表现层；起跳与落地通知由战斗音效协调器消费为跳跃与落地音效。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（26 个，8,104 行）

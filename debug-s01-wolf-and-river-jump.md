@@ -67,7 +67,7 @@
 | `defeatWolfPack` | `story.s01.wolfPackCleared` | `S01-zone-wolf-region` |
 | `defeatWolfKing` | `story.s01.wolfKingDefeated` | `S01-zone-wolf-region` |
 
-**依据**：设计稿 `.trae/rules/s01-s02-story-revision.md` §1 要求「狼群战 → 狼王战 → 跳河」串行，
+**依据**：设计稿 `.trae/rules-archive/s01-s02-story-revision.md` §1 要求「狼群战 → 狼王战 → 跳河」串行，
 但任务链原本只有「离开庇护所 → 跳石过河」，中间缺狼群战；且狼群领地位于庇护所西侧
 （BFS 验证需绕行中间地形多边形，通路存在），玩家无引导不会去。
 

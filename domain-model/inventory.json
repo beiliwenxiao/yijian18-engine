@@ -6028,7 +6028,7 @@
         {
           "path": "src/ecs/components/CommandStateComponent.js",
           "lines": 57,
-          "summary": "攻击命令姿态（互斥；语义见 .trae/rules/army-command-design.md §2.2）",
+          "summary": "攻击命令姿态（互斥；语义见 .trae/rules-archive/army-command-design.md §2.2）",
           "classes": ["CommandStateComponent<Component>"],
           "methods": [],
           "events": {

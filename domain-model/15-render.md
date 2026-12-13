@@ -199,10 +199,10 @@
 ## 9. 相关规格与规则文档
 
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「Canvas 2D 离屏缓存禁忌」一节约束离屏缓存的用法；「立绘骨架资产」一节规定 `EntityRenderer2D.renderPortrait` 的行为，包括立绘与实体共用骨架资产、骨骼实体不用精灵图兜底；「美术资源」一节要求渲染路径按「稳定图片 ID 优先、代码样式其次、通用兜底」的顺序取图。
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md)：第 1 节说明系统侧的触发入口是 `sprite.playAnimation(动作)`，骨骼实体由精灵组件转发；第 3.2 节的「循环 hold 打断必须 force」解释了 `playAnimation` 的去重条件。
-- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules/item-glow-light-design.md)：第 1 节与第 3 节说明 `ShadowRenderer.resolveLighting` 如何接收点光源，以及阴影绘制与光晕绘制的分工。光晕本身归「表现配置、特效与音频」。
-- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules/scene-visual-fx-design.md)：第 5 节说明实体绘制器通过 `getWind` 取得风的状态，并为声明了 `entity.sway` 的实体包裹精灵与外观层；第 3 节提到区域特效的描边不能使用 ShapeRenderer 的边缘淡化，原因见第 8 节。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 17 节中「头顶元素门控」「头顶 UI 收敛」两行记录了实体绘制器头顶名字与血条的显示规则。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：第 1 节说明系统侧的触发入口是 `sprite.playAnimation(动作)`，骨骼实体由精灵组件转发；第 3.2 节的「循环 hold 打断必须 force」解释了 `playAnimation` 的去重条件。
+- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules-archive/item-glow-light-design.md)：第 1 节与第 3 节说明 `ShadowRenderer.resolveLighting` 如何接收点光源，以及阴影绘制与光晕绘制的分工。光晕本身归「表现配置、特效与音频」。
+- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md)：第 5 节说明实体绘制器通过 `getWind` 取得风的状态，并为声明了 `entity.sway` 的实体包裹精灵与外观层；第 3 节提到区域特效的描边不能使用 ShapeRenderer 的边缘淡化，原因见第 8 节。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 17 节中「头顶元素门控」「头顶 UI 收敛」两行记录了实体绘制器头顶名字与血条的显示规则。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（33 个，9,416 行）

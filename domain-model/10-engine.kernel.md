@@ -214,9 +214,9 @@
 ## 9. 相关规格与规则文档
 
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「第一工程原则」要求效率优先、热路径零分配，是日志开关与性能监控保持轻量的依据；「领域模型文档」一节说明上下文文档与 `contexts.json` 的维护方式；「生产包黑屏排查顺序」与 `vite.config.js` 的构建目标 `es2018` 相关；「美术资源」一节要求内容定义写稳定的 `imageId`。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 12.1 节与第 12.4 节记录了新增 `armies` 内容库时的注册位置，即 `STANDARD_REGISTRY_KINDS` 与 `validatePlacementReferences`；第 16 节说明 `triggerWhenApplicationEventTypes` 白名单由游戏侧装配协调器提供。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：第一章说明叙事状态 `campaignContent` 经 GameLoader 的 `serialize` 与 `deserialize` 采集；第 6.4 节说明该采集与存档文档的 `narrative` 节点同源。
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：第 2.2 节的触发器注入点，即 GameLoader 装配时登记全部触发器；第 3.3 节的任务编译在 GameLoader 装配时调用。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 12.1 节与第 12.4 节记录了新增 `armies` 内容库时的注册位置，即 `STANDARD_REGISTRY_KINDS` 与 `validatePlacementReferences`；第 16 节说明 `triggerWhenApplicationEventTypes` 白名单由游戏侧装配协调器提供。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第一章说明叙事状态 `campaignContent` 经 GameLoader 的 `serialize` 与 `deserialize` 采集；第 6.4 节说明该采集与存档文档的 `narrative` 节点同源。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：第 2.2 节的触发器注入点，即 GameLoader 装配时登记全部触发器；第 3.3 节的任务编译在 GameLoader 装配时调用。
 - [m0-foundation.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/m0-foundation.md)：第 1 节与第 2 节是新增五类内容库的改动清单，涵盖注册类别、规范模型、引用校验和配置消费登记，可作为第 7 节的实例。
 - [05-formation-terrain.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/05-formation-terrain.md)：其中提到军阵定义通过加入 `STANDARD_REGISTRY_KINDS` 成为可查询的注册表。
 

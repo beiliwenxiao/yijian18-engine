@@ -13,7 +13,7 @@
 /**
  * ScenePathLibrary - 场景剧情路径库（场景顶层 paths 的运行时收集器）。
  *
- * 数据模型见 .trae/rules/scene-path-library-design.md：场景 JSON 顶层
+ * 数据模型见 .trae/rules-archive/scene-path-library-design.md：场景 JSON 顶层
  * `paths: [{id, name, points: [[x,y],...], color?}]`——场景局部绝对坐标，
  * 点序即行进序。消费方（触发器命令如 army.march routeId、未来的 NPC 剧情走位）
  * 按 id 引用，不感知坐标换算。

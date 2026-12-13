@@ -200,7 +200,7 @@ TriggerCatalog 为 `classSelected` 登记的身份字段是 `classId`，与实�
 
 - [p23-progression-wiring/spec.md](file:///d:/yijian18-engine/.trae/specs/p23-progression-wiring/spec.md)：成长与界面收口的接线规格。「断点 A 加 D」对应属性差量投影，「断点 B」对应技能重投影，「断点 C 加 F」对应击杀经验与升级发点。规格与代码有三处出入，以代码为准：经验结算由场景的 `onEnemyKilled` 回调触发，不是订阅 `enemy.killed` 应用事件；升级发点的池和数量取自 `progression.levelUpPoints`，不是规格前文所说的按主要成长结构推算；文中的行号已过期。
 - [14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：第 13.4 节与第 13.5 节说明示例游戏的属性点，包括每级 3 点、八项属性可加、加点入口和存档字段；第 13.10 节规定观战模式不发放战役成长点。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：第一章的采集树说明 `campaignContent` 位于权威存档的服务状态之下，成长状态随之保存。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第一章的采集树说明 `campaignContent` 位于权威存档的服务状态之下，成长状态随之保存。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（27 个，10,433 行）

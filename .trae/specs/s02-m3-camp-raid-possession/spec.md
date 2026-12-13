@@ -1,7 +1,7 @@
 # S02 M3 规格说明书：扎营 + 官兵围剿战 + 操控张角（possession）
 
 > 状态：待评审 · 2026-10-27
-> 上游：设计稿 `.trae/rules/s02-rescue-campaign-design.md` 第四幕（已批准）
+> 上游：设计稿 `.trae/rules-archive/s02-rescue-campaign-design.md` 第四幕（已批准）
 > 前置：M1 乞讨链（f51b3d0 已提交）、M2 军队路过+救援（工作树未提交，M3 不动它）
 
 ---

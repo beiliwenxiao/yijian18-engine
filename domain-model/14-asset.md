@@ -164,10 +164,10 @@
 ## 9. 相关规格与规则文档
 
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「美术资源」一节规定稳定 ID 的命名和登记要求（`assetId` 与 `imageId` 同值，内容定义写 `imageId`，场景只引用 ID）；「立绘骨架资产」一节提到部件图放大后要同步更新清单中的尺寸。
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md)：第 3.6 节说明示例骨骼资产在清单中的登记方式，以及生成脚本如何重复更新清单而不产生重复条目。
-- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules/equipment-visual-slot-design.md)：第 3 节说明装备部件图由脚本生成，并更新到清单。
-- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules/scene-visual-fx-design.md)：第 3 节说明水面纹理如何登记到清单，以及图片解析回调的注入方式。
-- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules/item-glow-light-design.md)：第 4 节说明物品没有专属贴图时留空 `imageId`，有了贴图再补清单条目。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：第 3.6 节说明示例骨骼资产在清单中的登记方式，以及生成脚本如何重复更新清单而不产生重复条目。
+- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules-archive/equipment-visual-slot-design.md)：第 3 节说明装备部件图由脚本生成，并更新到清单。
+- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md)：第 3 节说明水面纹理如何登记到清单，以及图片解析回调的注入方式。
+- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules-archive/item-glow-light-design.md)：第 4 节说明物品没有专属贴图时留空 `imageId`，有了贴图再补清单条目。
 - `.trae/specs` 目录下没有专门讨论资源清单或图集的规格文档。
 
 <!-- AUTO-INVENTORY:START -->

@@ -132,9 +132,9 @@
 ## 9. 相关规格与规则文档
 
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「领域模型文档」一节即本上下文提取脚本的运行约定；「美术资源」一节规定生成图登记（ai-generated、幂等）是生成脚本的落盘契约；「骨骼局部坐标系」一节引用 normalize-player-skeleton-space.mjs 与 audit-player-skeleton-clips / diff-skeleton-render 的交叉验证方法；「形态偏移模板」「真人比例」分别指向 apply-form-template.mjs 与 audit-form-template.mjs；「骨骼导出（Spine 格式）」指向 export-skeleton-spine.mjs；「任务链与空间触发点的引导一致性」指向 probe-s01-wolf-region-reach.mjs；「修复失败测试的判定顺序」要求先跑探针取实际行为。
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md) 第 3.6 节：gen-skirt-girl-skeleton.mjs 是「程序化占位美术 + JSON + manifest 幂等 upsert」的参考实现，与 .real-art 保护标记配套。
-- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules/equipment-visual-slot-design.md) 第 3、4 节：gen-wolf-hide-armor-parts.mjs 生成装备部件图并登记清单；tune-armor-slot-offsets.mjs 承担「换美术一键重新对位」（dry-run / --apply）；gen-player-girl-001.mjs 生成骨架专属装备皮。
-- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules/scene-visual-fx-design.md) 第 3 节：gen-fx-water-textures.mjs 生成水面默认纹理与「12 帧同一朵浪花的相位循环」帧约定（[帧约定注释](file:///d:/yijian18-engine/scripts/gen-fx-water-textures.mjs#L6-L20)）。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md) 第 3.6 节：gen-skirt-girl-skeleton.mjs 是「程序化占位美术 + JSON + manifest 幂等 upsert」的参考实现，与 .real-art 保护标记配套。
+- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules-archive/equipment-visual-slot-design.md) 第 3、4 节：gen-wolf-hide-armor-parts.mjs 生成装备部件图并登记清单；tune-armor-slot-offsets.mjs 承担「换美术一键重新对位」（dry-run / --apply）；gen-player-girl-001.mjs 生成骨架专属装备皮。
+- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md) 第 3 节：gen-fx-water-textures.mjs 生成水面默认纹理与「12 帧同一朵浪花的相位循环」帧约定（[帧约定注释](file:///d:/yijian18-engine/scripts/gen-fx-water-textures.mjs#L6-L20)）。
 - [testing-policy.md](file:///d:/yijian18-engine/.trae/rules/testing-policy.md)：探针与审计脚本禁止主动运行，仅在明确要求时执行。
 
 <!-- AUTO-INVENTORY:START -->

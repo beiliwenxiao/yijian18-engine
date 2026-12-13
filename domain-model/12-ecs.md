@@ -107,7 +107,7 @@
 
 ## 9. 相关规格与规则文档
 
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md)：第 3.4 节定义了 `setAnimationModeForEntity` 的切换语义，第 1 节说明了触发入口 `sprite.playAnimation(动作)`。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：第 3.4 节定义了 `setAnimationModeForEntity` 的切换语义，第 1 节说明了触发入口 `sprite.playAnimation(动作)`。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（6 个，1,521 行）

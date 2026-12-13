@@ -190,8 +190,8 @@
 ## 9. 相关规格与规则文档
 
 - [battle-ending-controller/spec.md](file:///d:/yijian18-engine/.trae/specs/battle-ending-controller/spec.md)：第 7.2 节列出本上下文已有的能力（权威端口、本地权威、契约、传输）；第 7.5 节是现在就要遵守的约束（统一入口、禁用平台时间与随机数、事件只在提交后发）；第 8 节规定新增命令的接法。
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：第 2.1 节说明 CanonicalStateTransactionService 与提交后通知到场景消费桥的链路；第 2.2 节给出 `commands` 等定义的注入点；第 3.4 节说明事实目录从 state.transaction 定义派生。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：第一章描述存档权威段的组成与恢复顺序；第 6.5 节说明事件账本与时钟节点在读档时是权威源。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：第 2.1 节说明 CanonicalStateTransactionService 与提交后通知到场景消费桥的链路；第 2.2 节给出 `commands` 等定义的注入点；第 3.4 节说明事实目录从 state.transaction 定义派生。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第一章描述存档权威段的组成与恢复顺序；第 6.5 节说明事件账本与时钟节点在读档时是权威源。
 - [01-production-forging.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/01-production-forging.md)：第 6.1 节列出挂在 `scenario.command` 命名空间下的新增命令清单，是扩展点第 5 步的实例。
 - [03-army-squads.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/03-army-squads.md)：第 7.1 节说明军团命令如何经场景命令服务与 SanguoDomainCommandFacade 落到领域处理。
 

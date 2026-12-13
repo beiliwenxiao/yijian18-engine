@@ -121,10 +121,10 @@
 ## 9. 相关规格与规则文档
 
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「美术资源」一节规定稳定 ID 登记要求（assetId 与 imageId 同值、内容定义写 imageId、场景只引用 ID、生成图 `status: ai-generated`），是图片目录与图片事务的上游约定。
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md)：第 3.6 节说明 skirt-girl 参考资产的清单登记方式（character-part 分类、runtime2D.mode: skeleton——正是图片目录里 skeleton 模式条目的来源）。
-- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules/equipment-visual-slot-design.md)：第 2.3 节定义物品 `skeletonPart` 视觉块——本编辑器物品面板的「立绘部件图」选择器是它的所见即所得事实源（覆盖 JSON 域同名键）。
-- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules/item-glow-light-design.md)：第 6 节提到物品类型标签 `light` 加入两处 ITEM_TYPE_LABELS（其一在本文件）。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：§12.4 裁定「军队」类别加在场景编辑器而非本编辑器；§13② 裁定军团主将名在内容库「武将/NPC」页修改（即本编辑器的 heroes/npcs 分类）。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：第 3.6 节说明 skirt-girl 参考资产的清单登记方式（character-part 分类、runtime2D.mode: skeleton——正是图片目录里 skeleton 模式条目的来源）。
+- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules-archive/equipment-visual-slot-design.md)：第 2.3 节定义物品 `skeletonPart` 视觉块——本编辑器物品面板的「立绘部件图」选择器是它的所见即所得事实源（覆盖 JSON 域同名键）。
+- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules-archive/item-glow-light-design.md)：第 6 节提到物品类型标签 `light` 加入两处 ITEM_TYPE_LABELS（其一在本文件）。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：§12.4 裁定「军队」类别加在场景编辑器而非本编辑器；§13② 裁定军团主将名在内容库「武将/NPC」页修改（即本编辑器的 heroes/npcs 分类）。
 - `.trae/specs` 目录下没有专门讨论内容库编辑器的规格文档。
 
 <!-- AUTO-INVENTORY:START -->

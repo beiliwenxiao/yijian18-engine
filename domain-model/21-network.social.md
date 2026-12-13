@@ -196,7 +196,7 @@
 ## 9. 相关规格与规则文档
 
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「网络通信」一节要求使用 WebSocket、JSON 消息、心跳和断线重连；「性能要求」要求支持至少 100 名同时在线玩家；「游戏特性」列出社交和组队功能。这些是对本上下文的要求，不等于已经实现的能力。
-- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules/air-aim-jump-design.md)：第 7 节与第 8 节是网络版二期的方案，跳跃状态经 `PLAYER_SYNC` 同步，动作消息经 `PLAYER_ACTION` 发送，由服务器校验并提供时钟。方案里新增的跳跃状态字段在本上下文的代码中没有实现。
+- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：第 7 节与第 8 节是网络版二期的方案，跳跃状态经 `PLAYER_SYNC` 同步，动作消息经 `PLAYER_ACTION` 发送，由服务器校验并提供时钟。方案里新增的跳跃状态字段在本上下文的代码中没有实现。
 - [06-battle-plan-intervene.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/06-battle-plan-intervene.md)：第 11 节是声望系统方案，其中第 11.7 节说明民心、士气、声望三种参数各归谁，第 11.8 节定义城池内的价格入口和保护线；第 12 节洗刷污点包含声望回补。实现与方案有三处不同：配置键在方案中写作 `attitudeTiers` 与 `pricing.sellPriceCapRatio`，实现读取的是 `tiers` 与 `sellPriceCap`；方案要求由统一的 `PricingService.quote` 乘算，实现提供的是 `ReputationSystem.quote`；报价入口目前没有调用方。
 - [battle-ending-controller/spec.md](file:///d:/yijian18-engine/.trae/specs/battle-ending-controller/spec.md)：第 7 节「联网维度」列出目前由客户端本地裁决的状态、已经具备的扩展点，以及现在和联网后各自要遵守的约束，例如控制器改用注入的时钟与随机数、状态进入快照提供者。
 

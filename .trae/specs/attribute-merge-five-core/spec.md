@@ -308,4 +308,4 @@ D = [ A × 技能倍率 + 20·L(谋略) ] × (1 + 0.30·军团气势P) × 兵种
 - [attributes-skills-inventory/spec.md](file:///d:/yijian18-engine/.trae/specs/attributes-skills-inventory/spec.md)：现状盘点（本文的事实底座）
 - [domain-model/36-progression.md](file:///d:/yijian18-engine/domain-model/36-progression.md)：加点账本与成长点双轨
 - [domain-model/37-combat.md](file:///d:/yijian18-engine/domain-model/37-combat.md)：CombatResolver 红线与注入缝
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：统兵公式裁定原文
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：统兵公式裁定原文

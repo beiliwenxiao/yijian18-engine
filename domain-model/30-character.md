@@ -192,11 +192,11 @@
 - [entity-selection-inspect/spec.md](file:///d:/yijian18-engine/.trae/specs/entity-selection-inspect/spec.md)：第 3.5 节信息弹窗与第 3.6 节元数据聚合，对应 EntityInspectPanel 与 EntityInspectAdapter；第 6 节是不变式。
 - [soul-revive-gamepad-focus/spec.md](file:///d:/yijian18-engine/.trae/specs/soul-revive-gamepad-focus/spec.md)：魂魄复活确认弹窗的手柄焦点与左摇杆切换，对应 PlayerSoulRespawn 的确认环节。
 - [s02-m3-camp-raid-possession/spec.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/spec.md)：第 2.4 节列出附身时需要交换的玩家引用，其中 `context.player.entity` 是玩家生命周期持有的稳定主角引用；第 3.3 节说明主角观战时只置 `scene.playerDowned`，不置 `plotDowned`。
-- [npc-patrol-boss-wolf-design.md](file:///d:/yijian18-engine/.trae/rules/npc-patrol-boss-wolf-design.md)：第 2.1 节敌人定义的 `ai` 块与第 5 节的交付记录，对应内容库 `enemies[]` 的 AI 字段。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 17 节的「恢复操控自动起身」与「头顶元素门控」（NPC 的名称与血条常显），后者涉及头顶血条在表现层的敌我识别。
-- [s02-rescue-campaign-design.md](file:///d:/yijian18-engine/.trae/rules/s02-rescue-campaign-design.md)：第 4 节第二幕说明昏迷用剧情倒地表达，第 6 节第 3 行说明剧情战斗要拦截玩家的死亡弹窗。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：第一章采集树中的 `player` 段列出了玩家属性入档的五个部分。
-- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules/equipment-visual-slot-design.md)：第 1 节说明内容库 `players[].skeletonId` 经 `DemoPlayerFactory.applyLibraryDefinition` 更换主角模型。
+- [npc-patrol-boss-wolf-design.md](file:///d:/yijian18-engine/.trae/rules-archive/npc-patrol-boss-wolf-design.md)：第 2.1 节敌人定义的 `ai` 块与第 5 节的交付记录，对应内容库 `enemies[]` 的 AI 字段。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 17 节的「恢复操控自动起身」与「头顶元素门控」（NPC 的名称与血条常显），后者涉及头顶血条在表现层的敌我识别。
+- [s02-rescue-campaign-design.md](file:///d:/yijian18-engine/.trae/rules-archive/s02-rescue-campaign-design.md)：第 4 节第二幕说明昏迷用剧情倒地表达，第 6 节第 3 行说明剧情战斗要拦截玩家的死亡弹窗。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第一章采集树中的 `player` 段列出了玩家属性入档的五个部分。
+- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules-archive/equipment-visual-slot-design.md)：第 1 节说明内容库 `players[].skeletonId` 经 `DemoPlayerFactory.applyLibraryDefinition` 更换主角模型。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「第一工程原则」要求效率优先；「美术资源」一节要求内容定义写稳定的 `imageId`。
 
 <!-- AUTO-INVENTORY:START -->

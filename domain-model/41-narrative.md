@@ -210,10 +210,10 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 
 ## 9. 相关规格与规则文档
 
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：本上下文的权威设计文档。第 2 节盘点运行时原语与数据注入点；第 3 节定义 Quest v2 schema、编译管线、事实目录与目标类型目录；第 3.7 节说明存档兼容（fingerprint 自动覆盖编译产物）。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：叙事状态的存档投影。第一章标明 `quests`（schemaVersion 2）与 `campaignContent`（blackboard+triggers）两个权威服务段的位置；第二、五、六章说明任务自持 SDD `quests` 节点与 `narrative` 节点的读写收敛。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：本上下文的权威设计文档。第 2 节盘点运行时原语与数据注入点；第 3 节定义 Quest v2 schema、编译管线、事实目录与目标类型目录；第 3.7 节说明存档兼容（fingerprint 自动覆盖编译产物）。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：叙事状态的存档投影。第一章标明 `quests`（schemaVersion 2）与 `campaignContent`（blackboard+triggers）两个权威服务段的位置；第二、五、六章说明任务自持 SDD `quests` 节点与 `narrative` 节点的读写收敛。
 - [battle-ending-controller/spec.md](file:///d:/yijian18-engine/.trae/specs/battle-ending-controller/spec.md)：结局系统的检查点、回滚与快照提供者约定（EndingSystem.resolveEnding 的原子链与其对应）。
-- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules/scene-path-library-design.md)：场景剧情路径库——触发器/任务用 `routeId` 引用场景路径（army.march 消费），路径归属场景而非触发器。
+- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-path-library-design.md)：场景剧情路径库——触发器/任务用 `routeId` 引用场景路径（army.march 消费），路径归属场景而非触发器。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「任务链与空间触发点的引导一致性」一节——靠踏入区域推进的玩法必须同时有任务步骤与 mapTarget 引导；「领域模型文档」一节是本套文档的维护约定。
 
 <!-- AUTO-INVENTORY:START -->

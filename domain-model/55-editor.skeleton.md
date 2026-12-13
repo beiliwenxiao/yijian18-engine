@@ -138,7 +138,7 @@
 
 ## 9. 相关规格与规则文档
 
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md) 第 3.5 节：骨骼编辑器可视化的权威功能记录（剪辑两级分组、动作覆盖条、实现标识、帧面板挂点切换、序列帧路径可改、方向图批量导入、绑定清单缺向提示、左系免镜像语义）；第 3.6 节 skirt-girl 是批量导入与缺向提示的验收素材。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md) 第 3.5 节：骨骼编辑器可视化的权威功能记录（剪辑两级分组、动作覆盖条、实现标识、帧面板挂点切换、序列帧路径可改、方向图批量导入、绑定清单缺向提示、左系免镜像语义）；第 3.6 节 skirt-girl 是批量导入与缺向提示的验收素材。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「骨骼动画变换语义」（length 纯视觉、follow 缺省 noScale、inherit 四模式）、「方向形态」与「骨骼局部坐标系」、「transform 约束」、「时间轴曲线编辑器」（in/out/hold 数据与符号坑）、「IK 约束」（工具态烘焙 FK）、「骨骼导出」各节是本编辑器必须遵守的硬规则。
 - [16-animation.md](file:///d:/yijian18-engine/domain-model/16-animation.md) 第 6 节：骨骼 JSON 的权威结构与校验规则（本文档不重复抄录）；第 6 节创作文档段与本节保存链路互为印证。
 - [14-asset.md](file:///d:/yijian18-engine/domain-model/14-asset.md) 第 6 节：/api/skeleton-asset-transaction 在资产事务族中的位置（图片先行登记的约定）。

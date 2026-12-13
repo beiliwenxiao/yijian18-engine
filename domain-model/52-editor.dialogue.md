@@ -90,9 +90,9 @@
 
 ## 9. 相关规格与规则文档
 
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：P6 指出对话图编辑器是「编辑器四段割裂」之一；3.2 节 Quest v2 的 dialogue 步骤（dialogueId）是任务向导 deep-link 本编辑器的契约来源。
-- [s02-rescue-campaign-design.md](file:///d:/yijian18-engine/.trae/rules/s02-rescue-campaign-design.md)：第 5/6 节的对话清单与 dialogueChoice 触发器接线（跨 dialogues/triggers/quests 三文件）正是对话链视图针对的事故场景（乞讨链断链）。
-- [s01-s02-story-revision.md](file:///d:/yijian18-engine/.trae/rules/s01-s02-story-revision.md)：对话文案层改写清单（dialogue.s02.prologue/awakening 等），机制不动——改文案走本编辑器。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：P6 指出对话图编辑器是「编辑器四段割裂」之一；3.2 节 Quest v2 的 dialogue 步骤（dialogueId）是任务向导 deep-link 本编辑器的契约来源。
+- [s02-rescue-campaign-design.md](file:///d:/yijian18-engine/.trae/rules-archive/s02-rescue-campaign-design.md)：第 5/6 节的对话清单与 dialogueChoice 触发器接线（跨 dialogues/triggers/quests 三文件）正是对话链视图针对的事故场景（乞讨链断链）。
+- [s01-s02-story-revision.md](file:///d:/yijian18-engine/.trae/rules-archive/s01-s02-story-revision.md)：对话文案层改写清单（dialogue.s02.prologue/awakening 等），机制不动——改文案走本编辑器。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（3 个，1,223 行）

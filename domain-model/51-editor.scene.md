@@ -173,14 +173,14 @@ sceneData 即创作文档。画布与游戏共用同一份数据与渲染实现�
 
 ## 9. 相关规格与规则文档
 
-- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules/scene-path-library-design.md)：第 3 节定义剧情路径的编辑器三件套（场景信息面板 [updateScenePathsPanel](file:///d:/yijian18-engine/editor/SceneEditorUI.js#L461-L461)、画布折线、交互顶点编辑），点序即行进序。
-- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules/scene-visual-fx-design.md)：第 3 节 SceneEditorUI 的 fx 预设表单（schema 驱动、参数偏离默认值才落盘）、第 4 节画布痕迹预览（李萨如虚拟行走点）、第 5 节摆动预览共用渲染器；编辑器画布永远走 Canvas2D 实现（第 8.2 节）。
-- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules/air-aim-jump-design.md)：第 0 节 jumpBlock 数据链——shape 面板「可碰撞」下的「可阻挡跳跃」勾选（[SceneEditorUI.js](file:///d:/yijian18-engine/editor/SceneEditorUI.js#L3393-L3399) 的三态互斥勾选组）。
-- [npc-patrol-boss-wolf-design.md](file:///d:/yijian18-engine/.trae/rules/npc-patrol-boss-wolf-design.md)：第 5.2 节编辑器 AI 区块——enemy ref 面板的警戒/追击/回家输入与巡逻路线（复用多边形顶点机制，开放路径）。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 12.4 节场景编辑器 army 类别——army placement 属性面板与画布整队标记（[headcount 示意圈](file:///d:/yijian18-engine/editor/SceneEditorCanvas.js#L705-L723)）。
-- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules/item-glow-light-design.md)：第 5.3 节明确编辑器画布不渲染光晕与夜色蒙版，实际效果须进游戏确认。
+- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-path-library-design.md)：第 3 节定义剧情路径的编辑器三件套（场景信息面板 [updateScenePathsPanel](file:///d:/yijian18-engine/editor/SceneEditorUI.js#L461-L461)、画布折线、交互顶点编辑），点序即行进序。
+- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md)：第 3 节 SceneEditorUI 的 fx 预设表单（schema 驱动、参数偏离默认值才落盘）、第 4 节画布痕迹预览（李萨如虚拟行走点）、第 5 节摆动预览共用渲染器；编辑器画布永远走 Canvas2D 实现（第 8.2 节）。
+- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：第 0 节 jumpBlock 数据链——shape 面板「可碰撞」下的「可阻挡跳跃」勾选（[SceneEditorUI.js](file:///d:/yijian18-engine/editor/SceneEditorUI.js#L3393-L3399) 的三态互斥勾选组）。
+- [npc-patrol-boss-wolf-design.md](file:///d:/yijian18-engine/.trae/rules-archive/npc-patrol-boss-wolf-design.md)：第 5.2 节编辑器 AI 区块——enemy ref 面板的警戒/追击/回家输入与巡逻路线（复用多边形顶点机制，开放路径）。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 12.4 节场景编辑器 army 类别——army placement 属性面板与画布整队标记（[headcount 示意圈](file:///d:/yijian18-engine/editor/SceneEditorCanvas.js#L705-L723)）。
+- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules-archive/item-glow-light-design.md)：第 5.3 节明确编辑器画布不渲染光晕与夜色蒙版，实际效果须进游戏确认。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「领域模型文档」是本套文档的维护约定；「美术资源」要求稳定 imageId 贯穿（本上下文的导入与兜底同步即是落地面）；「Canvas 2D 离屏缓存禁忌」约束画布热路径。
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：第 3.6 节任务编辑器落在 scene-workflow 页签体系，事件筛选条的任务分组投影按其编译契约（trg_${questId}_event_${stepId}）反查。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：第 3.6 节任务编辑器落在 scene-workflow 页签体系，事件筛选条的任务分组投影按其编译契约（trg_${questId}_event_${stepId}）反查。
 
 
 

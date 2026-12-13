@@ -221,7 +221,7 @@ battles/*.json  attackerArmy.formationIds[]
 | 营地 `camp` | 士气 +8、饥荒消耗 ×0.8（与模块 3 扎营叠加取高，不叠乘） |
 
 - **消费点统一**：`CombatModifierPipeline` 的 `terrain` 入参来自"实体所在 buffZone 的 terrainCombat 效果"；`ZoneEffectSystem` 继续管"进入/停留/离开"的时序，只是效果类型多一种。
-- **不参与**：walkable/collide/jumpBlock 三态 shape 只管走位与跳跃（见 `.trae/rules/air-aim-jump-design.md`），不参与战斗结算——**两套语义不混用**。
+- **不参与**：walkable/collide/jumpBlock 三态 shape 只管走位与跳跃（见 `.trae/rules-archive/air-aim-jump-design.md`），不参与战斗结算——**两套语义不混用**。
 
 ### 5.4 士气是唯一加法项
 

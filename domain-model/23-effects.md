@@ -174,7 +174,7 @@
 
 ## 9. 相关规格与规则文档
 
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 17 节「指挥条阵型按钮 + 兵种克制/阵型加成」，说明兵种克制的最小版本、阵型加成表和战斗画像的接线。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 17 节「指挥条阵型按钮 + 兵种克制/阵型加成」，说明兵种克制的最小版本、阵型加成表和战斗画像的接线。
 - [decisions.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/decisions.md)：第 3 节「P4b 兵种克制设计」，含骑兵压制规则、枪兵反骑的特例层、等级修正和数据落点；P3 定稿「阵法无克制」。
 - [m0-foundation.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/m0-foundation.md)：第 2 节的 Step 2 为兵种定义补充 `dealMultiplier` 与 `damageTakenFrom`，Step 7 是修正管线的设计（只建模块，不接线），第 4 节是零回归论证。
 - [05-formation-terrain.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/05-formation-terrain.md)：第 4 节「加成与克制的三层乘算」，第 5.2 节把战争效果聚合提为引擎通用能力，第 5.3 节用 buffZone 承载地势修正。

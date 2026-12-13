@@ -221,9 +221,9 @@
 
 ## 9. 相关规格与规则文档
 
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md)：本上下文的权威设计。第 2 节是抽象模型与回退链，第 3.1 节是解析器接口，第 3.2 节和第 3.3 节是两种状态映射器，第 3.4 节是动画实现的切换，第 3.5 节和第 3.6 节是编辑器呈现与示例资产。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：本上下文的权威设计。第 2 节是抽象模型与回退链，第 3.1 节是解析器接口，第 3.2 节和第 3.3 节是两种状态映射器，第 3.4 节是动画实现的切换，第 3.5 节和第 3.6 节是编辑器呈现与示例资产。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：其中「骨骼动画变换语义」「方向形态」「骨骼局部坐标系」「transform 约束」「曲线烘焙」「时间轴曲线编辑器」「骨骼导出」「IK 约束」「立绘骨架资产」「形态偏移模板」各节是本上下文要遵守的硬规则。
-- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules/equipment-visual-slot-design.md)：装备上身的槽位命名约定、物品的 `skeletonPart` 绑定，以及骨架级的装备皮 `meta.armorSkinByAsset`。
+- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules-archive/equipment-visual-slot-design.md)：装备上身的槽位命名约定、物品的 `skeletonPart` 绑定，以及骨架级的装备皮 `meta.armorSkinByAsset`。
 
 <!-- AUTO-INVENTORY:START -->
 ### 模块清单（16 个，3,956 行）

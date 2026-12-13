@@ -189,9 +189,9 @@
 
 ## 9. 相关规格与规则文档
 
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：本上下文的主要规则文档。第零章是存档链的架构硬规则（采集函数必须纯、元信息透传、ID 匹配、回滚标记、接线位置）；第一章描述产品存档的采集树；第五、六章说明 SDD 的终态，即运行时系统继续使用组件与 Map，文档在保存时组装、读档时作为权威来源。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 3 节数据模型中的「存档」条目，以及第 15、16 节，说明了「事实入档、实体重建」的惯例，以及军团状态如何随已有的存档字段保存。
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：第 3.7 节「存档兼容」说明任务实例状态和编译出的触发器如何进入快照。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：本上下文的主要规则文档。第零章是存档链的架构硬规则（采集函数必须纯、元信息透传、ID 匹配、回滚标记、接线位置）；第一章描述产品存档的采集树；第五、六章说明 SDD 的终态，即运行时系统继续使用组件与 Map，文档在保存时组装、读档时作为权威来源。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 3 节数据模型中的「存档」条目，以及第 15、16 节，说明了「事实入档、实体重建」的惯例，以及军团状态如何随已有的存档字段保存。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：第 3.7 节「存档兼容」说明任务实例状态和编译出的触发器如何进入快照。
 - [wiring-implementation/tasks.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/wiring-implementation/tasks.md)：D3 与「批次 2」说明军需账本的存档落点，以及 `gameplay.warLogistics` 参与者的兜底作用。
 - [01-production-forging.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/01-production-forging.md)：第 5.4 节「运行时与存档」说明生产作业如何进入场景快照。
 - [battle-ending-controller/spec.md](file:///d:/yijian18-engine/.trae/specs/battle-ending-controller/spec.md)：涉及战果结算链上的检查点、结局系统的检查点与回滚，以及权威状态进入快照提供者的约定。

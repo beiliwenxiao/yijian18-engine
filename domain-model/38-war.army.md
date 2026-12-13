@@ -165,13 +165,13 @@
 
 ## 9. 相关规格与规则文档
 
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：本上下文主设计文档——§2 命令体系与搬运、§11 M5 语义化右键、§12 armies 定义库、§13 军团战略化、§14 一张名册、§15 兵力池、§16 大地图围城制、§17 将领层与守城工事。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：本上下文主设计文档——§2 命令体系与搬运、§11 M5 语义化右键、§12 armies 定义库、§13 军团战略化、§14 一张名册、§15 兵力池、§16 大地图围城制、§17 将领层与守城工事。
 - [03-army-squads.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/03-army-squads.md)：名册/五档/士气与补位（v2.4 现行规范）。
 - [04-worldmap-command.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/04-worldmap-command.md)：大地图指令环与 unit.order 命令链。
 - [05-formation-terrain.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/05-formation-terrain.md)：阵型与地形战斗。
 - [06-battle-plan-intervene.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/06-battle-plan-intervene.md)：会战介入身份（takeover/observe/support）与将令门控。
 - [09-food-logistics-economy.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/09-food-logistics-economy.md)：粮道三态与粮尽溃散的账本口径。
-- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules/scene-path-library-design.md)：army.march 的 routeId 消费场景路径库。
+- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-path-library-design.md)：army.march 的 routeId 消费场景路径库。
 - [32-world.map.md](file:///d:/yijian18-engine/domain-model/32-world.map.md) 与 [23-effects.md](file:///d:/yijian18-engine/domain-model/23-effects.md)：相邻上下文文档——路线层/行军执行器与现行克制表/阵型加成表。
 
 <!-- AUTO-INVENTORY:START -->
@@ -183,7 +183,7 @@
 | [SceneArmyOrderFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 1087 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, interveneSiege, finishSiegeIntervention … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
 | [SceneCityWarStateBridge.js](file:///D:/yijian18-engine/src/core/scene/SceneCityWarStateBridge.js) | 138 | SceneCityWarStateBridge | read, project, commit, restore, syncResourceNodes | Bridges CityWarSystem drafts to a scene Blackboard and live resource-node projec… |
 | [SceneCompanionSquadFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneCompanionSquadFlow.js) | 371 | SceneCompanionSquadFlow | attach, attachHud, onResize, toggleHud, notifyPanelClosed, update, syncRoster, requestPersist | SceneCompanionSquadFlow - 军团名册场景装配流（原随行小队；一张名册合并后即玩家军团） |
-| [CommandStateComponent.js](file:///D:/yijian18-engine/src/ecs/components/CommandStateComponent.js) | 57 | CommandStateComponent<Component> |  | 攻击命令姿态（互斥；语义见 .trae/rules/army-command-design.md §2.2） |
+| [CommandStateComponent.js](file:///D:/yijian18-engine/src/ecs/components/CommandStateComponent.js) | 57 | CommandStateComponent<Component> |  | 攻击命令姿态（互斥；语义见 .trae/rules-archive/army-command-design.md §2.2） |
 | [SquadMemberComponent.js](file:///D:/yijian18-engine/src/ecs/components/SquadMemberComponent.js) | 39 | SquadMemberComponent<Component> |  | SquadMemberComponent - 军团成员组件 |
 | [ArmyCommandSystem.js](file:///D:/yijian18-engine/src/systems/ArmyCommandSystem.js) | 1876 | ArmyCommandSystem | square, wedge, crane, echelon, line, fishscale, three_lanes, circle … | ArmyCommandSystem - 军团指挥系统 |
 | [ArmyOrderSystem.js](file:///D:/yijian18-engine/src/systems/ArmyOrderSystem.js) | 970 | ArmyOrderSystem | getOrderDefinitions, registerUnit, disbandUnit, getUnit, listUnits, issueOrder, cancelOrder, commitDeployment … | ArmyOrderSystem - 武装单位战略指令系统（模块 3 · 3B） |

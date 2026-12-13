@@ -13,7 +13,7 @@
 /**
  * AirAimController - 按下即跳控制器（v3：方向大跳 / 空中换向跳）
  *
- * 跳跃流程（设计见 .trae/rules/air-aim-jump-design.md v3）：
+ * 跳跃流程（设计见 .trae/rules-archive/air-aim-jump-design.md v3）：
  * - T1 按下起跳键立即起跳：无方向输入=原地小跳（0.5s）；有方向输入=顺方向小跳（0.5s）；
  * - T2 起跳后持续控制方向且方向不变 ≥ bigJumpHoldMs → 大跳升级（距离拉满+置空 1s）；
  * - T3 滞空中方向明显改变（与当前跳跃方向夹角超过阈值）→ 空中换向跳（从空中位置向

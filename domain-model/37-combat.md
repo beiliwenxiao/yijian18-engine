@@ -179,7 +179,7 @@
 - [05-formation-terrain.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/05-formation-terrain.md)：军阵三类信息（数值/场景标签/地形偏好）与策略口径统一；buffZone 承载地势修正的方案。代码现状与规格 §5 的差异见第 8 节接线缺口。
 - [06-battle-plan-intervene.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/06-battle-plan-intervene.md)：三种入场身份（§3）、边界确认（§5.3）、战败/逃亡两本账（§5.4/§5.5）、洗刷 hybrid（§12）；BattleEntryService 与 BattleSettlementService 的逐条规则来源。2026-12-03 补注说明大地图围城制与亲自介入的关系。
 - [battle-ending-controller/spec.md](file:///d:/yijian18-engine/.trae/specs/battle-ending-controller/spec.md)：战斗会话与结局控制器解耦；P1 的 battle.settle 命令、结算幂等与读档补发是 SceneBattleRuntime 现行行为的依据。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 17 节「指挥条阵型按钮 + 兵种克制/阵型加成」是 UnitCombatModifiers 接入 CombatSystem 的裁定记录；第 16 节围城制说明亲自介入时才创建真实战斗会话。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 17 节「指挥条阵型按钮 + 兵种克制/阵型加成」是 UnitCombatModifiers 接入 CombatSystem 的裁定记录；第 16 节围城制说明亲自介入时才创建真实战斗会话。
 - [military-supply-strategy/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/spec.md)：军需—配给—押运—军团体系总纲，模块 5/6 的归属与上下文。
 
 <!-- AUTO-INVENTORY:START -->

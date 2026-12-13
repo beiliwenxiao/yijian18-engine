@@ -17,7 +17,7 @@
 > 状态：v1.2 · 2026-12-08 拍板并开始实施（D1~D8 取建议值，其中 D6 于当日改定为任务奖励直接发实物；R1 完成、R2 仅完成张角病逝后的门禁，见 §9；实施中核实出的问题见 §10；第三轮用户裁定见 §12，2026-12-08 起按 §12.9 编码，实施记录见 §13）· 后续批次按 §5 分批进行
 > 范围：S09（广宗攻城 / 入营报备 / 伊阙道遭遇）→ S03~S08 → S10 → S11~S13 → S14
 > 上游：[13-s09plus-remediation-plan.md](13-s09plus-remediation-plan.md)（2026-11-12）；口径以
-> [rules/army-command-design.md](../../rules/army-command-design.md) §13~§17 为准。
+> [rules-archive/army-command-design.md](../../rules-archive/army-command-design.md) §13~§17 为准。
 > 背景：S02 返工期间（11-25 ~ 12-08）军团、围城、营地、路牌、将领、输入交互等体系都有改动，
 > 而后续章节的内容仍按旧体系编写，需要逐章做对应修改。
 

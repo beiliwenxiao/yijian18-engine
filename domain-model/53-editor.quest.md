@@ -143,7 +143,7 @@
 
 ## 9. 相关规格与规则文档
 
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md) 第 3.6 节「编辑器设计」：任务向导五区块、scenes 归属、目录驱动下拉的原始裁定；TriggerEditor 保留用于非任务编排。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md) 第 3.6 节「编辑器设计」：任务向导五区块、scenes 归属、目录驱动下拉的原始裁定；TriggerEditor 保留用于非任务编排。
 - [08-tutorials.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/08-tutorials.md)（军需体系模块 8）：教程阶梯=触发器链+tutorials.json 的分工、四条引擎硬约束（显式 showTutorial、单槽位、只吃 committed 事件）——教程编辑器的字段语义与完成策略均由此约束。
 - [41-narrative.md](file:///d:/yijian18-engine/domain-model/41-narrative.md)（领域文档）：被创作方，其数据契约与扩展点是本上下文所有下拉候选与校验的来源。
 

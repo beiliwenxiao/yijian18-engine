@@ -147,12 +147,12 @@
 
 ## 9. 相关规格与规则文档
 
-- [s01-s02-story-revision.md](file:///d:/yijian18-engine/.trae/rules/s01-s02-story-revision.md)：S01 狼斗两段式与 S02 荒村冲突的修订与删除清单，涉及 S01S02Coordinator 的钩子清理与任务链接取条件。
-- [s02-rescue-campaign-design.md](file:///d:/yijian18-engine/.trae/rules/s02-rescue-campaign-design.md)：S02 五幕全流程（乞讨冲突/军队救援/扎营/围剿/行军），§10 的施粥招兵与规模裁剪直接约束 S02ArmyRescueCoordinator、S02RitualFlow、S02BattleFlow。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：§13–§15、§17 军团战略化/一张名册/兵力池/S02 将领层与附身，接线落点在 S02ArmyRescueFlow 与装配协调器。
-- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules/scene-path-library-design.md)：S02 剧情路径库，army.march 的 routeId 引用链。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：第零章存档硬规则与第一章采集树——captureSaveState、game 参与者与 duplicateAuthorityState 的出处。
-- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules/quest-center-design.md)：第 2.1/3.4 节说明事实对账 reconcileTaskFacts 的由来与任务编译产物（questTaskDefinitions）的注入点。
+- [s01-s02-story-revision.md](file:///d:/yijian18-engine/.trae/rules-archive/s01-s02-story-revision.md)：S01 狼斗两段式与 S02 荒村冲突的修订与删除清单，涉及 S01S02Coordinator 的钩子清理与任务链接取条件。
+- [s02-rescue-campaign-design.md](file:///d:/yijian18-engine/.trae/rules-archive/s02-rescue-campaign-design.md)：S02 五幕全流程（乞讨冲突/军队救援/扎营/围剿/行军），§10 的施粥招兵与规模裁剪直接约束 S02ArmyRescueCoordinator、S02RitualFlow、S02BattleFlow。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：§13–§15、§17 军团战略化/一张名册/兵力池/S02 将领层与附身，接线落点在 S02ArmyRescueFlow 与装配协调器。
+- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-path-library-design.md)：S02 剧情路径库，army.march 的 routeId 引用链。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第零章存档硬规则与第一章采集树——captureSaveState、game 参与者与 duplicateAuthorityState 的出处。
+- [quest-center-design.md](file:///d:/yijian18-engine/.trae/rules-archive/quest-center-design.md)：第 2.1/3.4 节说明事实对账 reconcileTaskFacts 的由来与任务编译产物（questTaskDefinitions）的注入点。
 - [.trae/specs/military-supply-strategy/](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/) 下的 [10-s02-quest-rework.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/10-s02-quest-rework.md)、[11-s02-persecution-uprising.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/11-s02-persecution-uprising.md)、[14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S02 任务链 v2、问罪举事与二段重构的现行裁定；[s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md) M3-0 记录存档采集点改为稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->

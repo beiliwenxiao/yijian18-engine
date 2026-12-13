@@ -223,15 +223,15 @@ assets/scenes/<场景id>.json
 
 ## 9. 相关规格与规则文档
 
-- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules/air-aim-jump-design.md)：v3.3 的落点三规则对应 `scanEntityJumpPath`、`_findLastWalkableAlongJump` 与 `_bounceOffWall`；第 3 节的状态机对应 AirAimController；第 9 节的事件对应本文第 4 节的跳跃事件。
-- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules/scene-path-library-design.md)：场景顶层 `paths` 的数据模型，以及 ScenePathLibrary 与 `collectScenePaths` 的运行时约定。
+- [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：v3.3 的落点三规则对应 `scanEntityJumpPath`、`_findLastWalkableAlongJump` 与 `_bounceOffWall`；第 3 节的状态机对应 AirAimController；第 9 节的事件对应本文第 4 节的跳跃事件。
+- [scene-path-library-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-path-library-design.md)：场景顶层 `paths` 的数据模型，以及 ScenePathLibrary 与 `collectScenePaths` 的运行时约定。
 - [entity-selection-inspect/spec.md](file:///d:/yijian18-engine/.trae/specs/entity-selection-inspect/spec.md)：第 3.2 节的命中层级对应 `pickEntityAt`，第 3.3 节的事件对应 `entity.selected` 与 `entity.deselected`。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「跳跃落地与地形碰撞（落地帧语义）」是落地帧规则的出处；「Canvas 2D 离屏缓存禁忌」约束地形的静态缓存；「美术资源」要求场景图片使用稳定 ID。
-- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules/scene-visual-fx-design.md)：第 4 节的痕迹特效在地形解算之后由 `checkTerrainCollision` 的末尾触发；第 5 节的风态经 `collectDecorations` 的第四个参数传给地形。
-- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules/item-glow-light-design.md)：第 6 节实施落点说明放置生成器把定义中的 `glow` 写到实体的 `glowProfile`。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 12.3 节描述 army 放置点展开为士兵的链路，对应 `_expandArmyPlacement`；第 14 节的士兵入列许可对应 `_admitSoldier`。
-- [npc-patrol-boss-wolf-design.md](file:///d:/yijian18-engine/.trae/rules/npc-patrol-boss-wolf-design.md)：第 5.1 节说明放置点的 `overrides.ai` 经 `mergeOverrides` 合成进实体。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：第零章硬规则第 3 条要求派生 id 的匹配走统一工具，对应放置运行时的 `_findPlacement`。
+- [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md)：第 4 节的痕迹特效在地形解算之后由 `checkTerrainCollision` 的末尾触发；第 5 节的风态经 `collectDecorations` 的第四个参数传给地形。
+- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules-archive/item-glow-light-design.md)：第 6 节实施落点说明放置生成器把定义中的 `glow` 写到实体的 `glowProfile`。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 12.3 节描述 army 放置点展开为士兵的链路，对应 `_expandArmyPlacement`；第 14 节的士兵入列许可对应 `_admitSoldier`。
+- [npc-patrol-boss-wolf-design.md](file:///d:/yijian18-engine/.trae/rules-archive/npc-patrol-boss-wolf-design.md)：第 5.1 节说明放置点的 `overrides.ai` 经 `mergeOverrides` 合成进实体。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第零章硬规则第 3 条要求派生 id 的匹配走统一工具，对应放置运行时的 `_findPlacement`。
 
 air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.strength` 的默认值在文档中是 1.2，在代码中是 1.6；第 3 节表格中的跳出距离 84 与大跳距离 120 是旧数值，代码默认值与第 4 节参数表一致，是 100 与 150；事件 `jump.performed` 在代码中没有发送点。
 

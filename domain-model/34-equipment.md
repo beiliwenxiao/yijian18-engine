@@ -169,8 +169,8 @@
 
 ## 9. 相关规格与规则文档
 
-- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules/equipment-visual-slot-design.md)：第 2 节是装备槽到骨架防具槽位的映射表与 `skeletonPart` 视觉块的字段说明；第 3 节是映射器联动与骨架预建槽位；第 6 节说明整帧资产不走这条链路。其中「槽位 ID 前缀约定」与「项链、腰带声明即上身」两点与当前代码不一致，以本文第 3 节的联动说明为准。
-- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md)：方向形态与形态图 `directionOffsets` 的回退规则，同样适用于装备部件图。
+- [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules-archive/equipment-visual-slot-design.md)：第 2 节是装备槽到骨架防具槽位的映射表与 `skeletonPart` 视觉块的字段说明；第 3 节是映射器联动与骨架预建槽位；第 6 节说明整帧资产不走这条链路。其中「槽位 ID 前缀约定」与「项链、腰带声明即上身」两点与当前代码不一致，以本文第 3 节的联动说明为准。
+- [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：方向形态与形态图 `directionOffsets` 的回退规则，同样适用于装备部件图。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：要求稳定 `imageId` 与 `assetId` 贯穿拾取、奖励、装备和存档；并约定示例游戏的装备栏指 PlayerInfoPanel。
 - [decisions.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/decisions.md)：P17 是装备耐久与损坏不销毁的裁定。
 - [m1-implementation/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/m1-implementation/spec.md)：D8 是装备耐久的字段与扣减规则，1B 是装备修复服务与修理命令分流。

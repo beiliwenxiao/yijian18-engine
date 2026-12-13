@@ -144,4 +144,4 @@ node scripts/tune-armor-slot-offsets.mjs --apply  # 写回 player.json
 - **5 方向装备图**：斜向行走的装备形态由物品 `skeletonPart.directionOffsets` 提供（同 skirt-girl 批量导入流程出图）；
   缺省回退基准图。
 - 武器上身沿用既有链路（parseWeaponSlot / WEAPON_CARRY 收纳位），与防具联动互不干扰。
-- 运行时镜像语义（「有配置用配置，无配置走镜像」）见 [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules/animation-action-direction-abstraction.md) 2026-11-17 条目。
+- 运行时镜像语义（「有配置用配置，无配置走镜像」）见 [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md) 2026-11-17 条目。

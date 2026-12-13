@@ -238,9 +238,9 @@ SceneWorldItemEventPresenter 接收应用事件，对 `worldItem.revealed`、`it
 ## 9. 相关规格与规则文档
 
 - [general-gear-backpack/spec.md](file:///d:/yijian18-engine/.trae/specs/general-gear-backpack/spec.md)：第 1 节是物品操作的总规则；第 3.2 节定义扣减源背包 `inventoryId`；第 6.2 节定义卸下与阵亡时的物品去向；第 7 节定义拖拽互传的语义，对应 `item.moveToSlot` 与 `item.unequip` 的 `toInventoryId`、`toSlotIndex`。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md)：第一章的采集树标明背包位于存档的 `player` 段、容器位于场景段；第零章的硬规则约束采集函数必须纯。
-- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules/item-glow-light-design.md)：第 2 节定义物品的 `glow` 属性；第 7 节说明地面掉落物不消耗 `glow`。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 17 节的「钱包口径 + 货币拾取直入」与「E 键归属终态」两行，对应货币拾取直接写入 `stats.gold`，以及拾取输入与交互绑定的让位规则。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第一章的采集树标明背包位于存档的 `player` 段、容器位于场景段；第零章的硬规则约束采集函数必须纯。
+- [item-glow-light-design.md](file:///d:/yijian18-engine/.trae/rules-archive/item-glow-light-design.md)：第 2 节定义物品的 `glow` 属性；第 7 节说明地面掉落物不消耗 `glow`。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 17 节的「钱包口径 + 货币拾取直入」与「E 键归属终态」两行，对应货币拾取直接写入 `stats.gold`，以及拾取输入与交互绑定的让位规则。
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「美术资源」一节要求稳定 ID 贯穿拾取、奖励、装备和存档的整条链路。
 
 <!-- AUTO-INVENTORY:START -->

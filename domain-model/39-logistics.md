@@ -180,8 +180,8 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 - [09-food-logistics-economy.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/09-food-logistics-economy.md)：日耗/断粮四档/逃散/烧掠的数值骨架（§3）与状态机、命令、事件（§5）；粮耗 ×0.8 与装备耐久联动见 §5.6。
 - [spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/spec.md)：体系总纲的单一事实源表与「禁止旁路」（UI→command→System）约束。
 - [m4-implementation/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/m4-implementation/spec.md)：EncounterResolver 与 PassTariffSystem 的设计依据（文件头注释引用其 §6/§7/§8.3）。
-- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules/army-command-design.md)：第 16 节「大地图围城制」是 SiegeState 的裁定来源；第 13/14 节的军团 id 单匹配约束 WarSupplyLedger.resolvePlayerArmyId 的解析顺序。
-- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules/single-authority-save-document-migration.md) 与 20-save 文档：军需账本存档落点（D3、批次 2，另见 [wiring-implementation/tasks.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/wiring-implementation/tasks.md)）。
+- [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 16 节「大地图围城制」是 SiegeState 的裁定来源；第 13/14 节的军团 id 单匹配约束 WarSupplyLedger.resolvePlayerArmyId 的解析顺序。
+- [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md) 与 20-save 文档：军需账本存档落点（D3、批次 2，另见 [wiring-implementation/tasks.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/wiring-implementation/tasks.md)）。
 - [map-scene-mapping-design.md](file:///d:/yijian18-engine/.trae/documents/map-scene-mapping-design.md)：§5-④ 行军边结算，FoodLedgerSystem.marchCost 的口径来源（路面系数 × 路程折算天数）。
 
 <!-- AUTO-INVENTORY:START -->
