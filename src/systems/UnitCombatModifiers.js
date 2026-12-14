@@ -49,7 +49,9 @@ export const ARMY_FORMATIONS = Object.freeze([
   Object.freeze({ key: 'fishscale', label: '鱼鳞', tip: '士兵分散排成椭圆，层层接战，耐久提升' }),
   Object.freeze({ key: 'circle', label: '圆阵', tip: '环形收缩防守，机动较缓' }),
   Object.freeze({ key: 'echelon', label: '雁行', tip: '排成 S 形或一字形，远程输出优先' }),
-  Object.freeze({ key: 'three_lanes', label: '三路纵队', tip: '三路分列前进，兼顾正面与两翼' })
+  // uiHidden：指挥面板阵型条不展示（2026-12-12 用户裁定：三路纵队是任务专用阵型）；
+  // 任务/剧情仍可直接 system.setFormation('three_lanes')，合法性表（ARMY_FORMATION_KEYS）不变
+  Object.freeze({ key: 'three_lanes', label: '三路纵队', tip: '三路分列前进，兼顾正面与两翼', uiHidden: true })
 ]);
 
 /** 阵型 key 集合（合法性判定）。 */

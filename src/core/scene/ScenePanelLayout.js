@@ -105,13 +105,19 @@ export class ScenePanelLayout {
       snapshot: () => ({ positions: PanelPositionStore.serialize() }),
       restore: section => {
         PanelPositionStore.restore(section?.positions || {});
+        const companionRect = scene.uiLayoutLoader?.getRect?.('companionListPanel',
+          scene.logicalWidth, scene.logicalHeight) || null;
         for (const element of scene.uiClickHandler?.uiElements || []) {
           if (element.draggable !== true || !element.panelId) continue;
           const cached = PanelPositionStore.get(element.panelId);
-          if (cached) {
-            element.x = cached.x;
-            element.y = cached.y;
+          if (!cached) continue;
+          if (element.panelId === 'companionList') {
+            // 旧存档的纯坐标没有平台/布局信息：不直接套到当前平台，布局帧会按
+            // 当前移动布局定位，避免跨端传送；其他面板保持原有恢复行为。
+            if (!this._isPanelCacheCurrent(element.panelId, cached, companionRect)) continue;
           }
+          element.x = cached.x;
+          element.y = cached.y;
         }
       },
       required: false
@@ -1121,7 +1127,15 @@ export class ScenePanelLayout {
     if (!panelDragPressed) {
       const released = scene.uiClickHandler?.handlePanelDragRelease?.();
       if (released?.panelId) {
-        PanelPositionStore.set(released.panelId, released.x, released.y);
+        const layoutRect = released.panelId === 'companionList'
+          ? scene.uiLayoutLoader?.getRect?.('companionListPanel', scene.logicalWidth, scene.logicalHeight)
+          : null;
+        PanelPositionStore.set(released.panelId, released.x, released.y, {
+          platform: scene.uiStrategy?.platform || 'desktop',
+          logicalWidth: Math.round(scene.logicalWidth || 0),
+          logicalHeight: Math.round(scene.logicalHeight || 0),
+          layoutSignature: this._companionLayoutSignature(layoutRect)
+        });
       }
     }
     scene.uiSystem.updateHover(mouse.x, mouse.y);
@@ -1330,6 +1344,23 @@ export class ScenePanelLayout {
     this._layoutCompanionListPanel();
   }
 
+  /** 指挥面板当前 UI 矩形签名；布局编辑器改动后旧拖动缓存自动失效。 */
+  _companionLayoutSignature(rect) {
+    if (!rect) return '';
+    return [rect.x, rect.y, rect.width, rect.height].map(value => Math.round(Number(value) || 0)).join(',');
+  }
+
+  /** 拖动/存档位置是否属于当前平台、视口与 UI 布局；旧的纯 x/y 缓存一律不适用。 */
+  _isPanelCacheCurrent(panelId, cached, rect = null) {
+    if (!cached) return false;
+    if (cached.platform !== (this.scene.uiStrategy?.platform || 'desktop')) return false;
+    if (Number(cached.logicalWidth) !== Math.round(this.scene.logicalWidth || 0)) return false;
+    if (Number(cached.logicalHeight) !== Math.round(this.scene.logicalHeight || 0)) return false;
+    if (panelId === 'companionList' && rect
+      && cached.layoutSignature !== this._companionLayoutSignature(rect)) return false;
+    return true;
+  }
+
   /**
    * 亲卫队面板布局：UI 编辑器 companionListPanel 矩形优先（编辑器所见 = 游戏所得）；
    * 无条目时跟随背包左侧、纵向等高（面板编辑器定义宽度经 applyPanelDefinition 生效）。
@@ -1342,20 +1373,25 @@ export class ScenePanelLayout {
     // 拖动进行中：位置由拖拽通道驱动，布局流不得回写——否则每帧被拉回缓存/编辑器位置，
     // 拖动看不出位移；释放时拖拽通道已把落点写入缓存，下一帧自然按缓存定位。
     if (scene.uiClickHandler?.getDraggedPanel?.() === panel) return;
-    // 位置：用户拖动缓存优先（2026-12-01 面板拖动）；无缓存才按编辑器矩形/跟随背包
+    // 有 UI 编辑器矩形时：只接受同平台、同逻辑视口的拖动缓存；旧存档/桌面缓存
+    // 是另一套绝对坐标，不能覆盖安卓布局。没有编辑器条目时保留原跟随背包行为。
     const cached = panel.panelId ? PanelPositionStore.get(panel.panelId) : null;
     const rect = scene.uiLayoutLoader?.getRect?.('companionListPanel', scene.logicalWidth, scene.logicalHeight) || null;
+    const cacheMatchesLayout = this._isPanelCacheCurrent(panel.panelId, cached, rect);
     if (rect) {
       panel.width = rect.width;
       panel.height = rect.height;
-      if (cached) {
+      if (cacheMatchesLayout) {
         panel.x = cached.x;
         panel.y = cached.y;
       } else {
         panel.x = rect.x;
         panel.y = rect.y;
       }
-    } else if (!cached) {
+    } else if (cacheMatchesLayout) {
+      panel.x = cached.x;
+      panel.y = cached.y;
+    } else {
       panel.followPanel(scene.backpackPanel);
       this._syncCompanionListHeight();
     }

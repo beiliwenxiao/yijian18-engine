@@ -66,10 +66,18 @@ export const PanelPositionStore = {
     return positions.get(String(panelId)) || null;
   },
 
-  /** 记录面板位置（拖动释放/读档恢复时调用），同步落 localStorage。 */
-  set(panelId, x, y) {
+  /**
+   * 记录面板位置（拖动释放/读档恢复时调用），同步落 localStorage。
+   * context 可带 platform/layoutKey 等布局归属信息；旧的纯 x/y 缓存没有这些字段，
+   * 由消费方判定是否适用于当前平台与分辨率。
+   */
+  set(panelId, x, y, context = null) {
     if (!panelId || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return;
-    positions.set(String(panelId), { x: Number(x), y: Number(y) });
+    positions.set(String(panelId), {
+      ...(context && typeof context === 'object' ? context : {}),
+      x: Number(x),
+      y: Number(y)
+    });
     persistToStorage();
   },
 
@@ -85,7 +93,12 @@ export const PanelPositionStore = {
     positions.clear();
     if (serialized && typeof serialized === 'object') {
       for (const [panelId, point] of Object.entries(serialized)) {
-        if (isFinitePoint(point)) positions.set(String(panelId), { x: Number(point.x), y: Number(point.y) });
+        if (!isFinitePoint(point)) continue;
+        positions.set(String(panelId), {
+          ...point,
+          x: Number(point.x),
+          y: Number(point.y)
+        });
       }
     }
     persistToStorage();

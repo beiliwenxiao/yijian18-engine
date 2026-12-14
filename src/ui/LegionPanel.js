@@ -135,12 +135,24 @@ export class LegionPanel extends UIElement {
    * 开启定位（用户裁定：默认显示在原右侧军团信息处并替换之）——
    * 优先级：拖动缓存（PanelPositionStore，panelId='legion'）→ UI 编辑器 legionPanel
    * 布局矩形（位置+宽度；高度始终按内容自适应）→ 军团徽章锚点（右缘/顶对齐）→ 保持现位。
+   * 所有分支统一做视口钳制（2026-12-12 修复：缓存/布局是更宽视口下的绝对坐标，
+   * 窗口缩小后面板开在屏幕外看起来像「打不开」——打开时完整钳回屏内）。
    */
   _applyOpenPosition() {
+    const bounds = this.getBounds?.() || null;
+    const clamp = () => {
+      if (!bounds || !Number.isFinite(bounds.width) || !Number.isFinite(bounds.height)) return;
+      // 打开时面板完整可见：面板比视口还宽/高时贴左/上边 4px
+      const maxX = Math.max(4, bounds.width - this.width - 4);
+      const maxY = Math.max(4, bounds.height - this.height - 4);
+      this.x = Math.min(Math.max(this.x, 4), maxX);
+      this.y = Math.min(Math.max(this.y, 4), maxY);
+    };
     const cached = PanelPositionStore.get(this.panelId);
     if (cached) {
       this.x = cached.x;
       this.y = cached.y;
+      clamp();
       return;
     }
     const rect = this.getLayoutRect?.() || null;
@@ -148,21 +160,23 @@ export class LegionPanel extends UIElement {
       this.x = rect.x;
       this.y = rect.y;
       if (Number(rect.width) > 0) this.width = Math.floor(Number(rect.width));
+      clamp();
       return;
     }
     const anchor = this.getAnchorRect?.() || null;
-    if (!anchor || ![anchor.x, anchor.y, anchor.width, anchor.height].every(Number.isFinite)) return;
-    const bounds = this.getBounds?.() || null;
-    let x = anchor.x + anchor.width - this.width;
-    let y = anchor.y;
-    if (bounds && Number.isFinite(bounds.width)) {
-      x = Math.max(4, Math.min(x, bounds.width - this.width - 4));
+    if (anchor && [anchor.x, anchor.y, anchor.width, anchor.height].every(Number.isFinite)) {
+      let x = anchor.x + anchor.width - this.width;
+      let y = anchor.y;
+      if (Number.isFinite(bounds?.width)) {
+        x = Math.max(4, Math.min(x, bounds.width - this.width - 4));
+      }
+      if (Number.isFinite(bounds?.height)) {
+        y = Math.max(4, Math.min(y, Math.max(4, bounds.height - this.height - 4)));
+      }
+      this.x = x;
+      this.y = y;
     }
-    if (bounds && Number.isFinite(bounds.height)) {
-      y = Math.max(4, Math.min(y, Math.max(4, bounds.height - this.height - 4)));
-    }
-    this.x = x;
-    this.y = y;
+    clamp();
   }
 
   containsPoint(x, y) {
