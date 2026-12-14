@@ -386,6 +386,21 @@
       "hPct": 0.05556
     },
     {
+      "id": "pc-quest",
+      "label": "任务",
+      "kind": "button",
+      "anchor": "topleft",
+      "x": 507,
+      "y": 610,
+      "width": 40,
+      "height": 40,
+      "hotkey": "J",
+      "xPct": 0.39609,
+      "yPct": 0.84722,
+      "wPct": 0.03125,
+      "hPct": 0.05556
+    },
+    {
       "id": "pc-settings",
       "label": "系统设置",
       "kind": "button",

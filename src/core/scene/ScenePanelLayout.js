@@ -17,6 +17,7 @@ import { ItemIconRenderer } from '../../ui/ItemIconRenderer.js';
 import { InteractionChoiceView } from '../../ui/InteractionChoiceView.js';
 import { EntityInspectPanel } from '../../ui/EntityInspectPanel.js';
 import { BattleInfoPanel } from '../../ui/BattleInfoPanel.js';
+import { TaskJournalPanel } from '../../ui/TaskJournalPanel.js';
 import { buildBattleSnapshot } from './BattleInfoAdapter.js';
 import { DialogueChoiceBox } from '../../ui/DialogueChoiceBox.js';
 import { CompanionListPanel } from '../../ui/CompanionListPanel.js';
@@ -429,8 +430,13 @@ export class ScenePanelLayout {
         icon: 'army', label: '军团', hintAction: 'legion',
         onClick: () => { scene.toggleArmyList?.(); }
       });
-      scene.settingsButton = new IconButton({
+      scene.questButton = new IconButton({
         x: 1114, y: 640, width: 50, height: 50,
+        icon: '任', label: '任务', hintAction: 'quest',
+        onClick: () => { scene.toggleTaskJournal?.(); }
+      });
+      scene.settingsButton = new IconButton({
+        x: 1170, y: 640, width: 50, height: 50,
         icon: 'settings', label: '系统设置', hintAction: 'settings',
         onClick: () => scene.openSystemMenu?.()
       });
@@ -576,6 +582,20 @@ export class ScenePanelLayout {
       getAssetManager: () => scene.assetManager || null
     });
 
+    // 任务总览：只读 TaskGraph 当前实例；与任务追踪 HUD 共用同一事实源。
+    scene.taskJournalPanel = new TaskJournalPanel({
+      getTasks: () => {
+        const graph = scene.context?.services?.taskGraph || scene.taskGraphProjectionView?.getTaskGraph?.() || null;
+        const actorId = scene.taskGraphProjectionView?.getActorId?.()
+          || scene.context?.player?.entity?.id || scene.playerEntity?.id || null;
+        return graph?.getProjection?.(actorId, { includeUntracked: true }) || [];
+      },
+      getBounds: () => ({ width: scene.logicalWidth, height: scene.logicalHeight })
+    });
+    scene.toggleTaskJournal = () => scene.taskJournalPanel?.toggle?.() === true;
+    Object.assign(scene.context.ui, { taskJournal: scene.taskJournalPanel });
+    scene.uiClickHandler.registerElement(scene.taskJournalPanel);
+
     // 注册 UI 元素到 UIClickHandler
     scene.uiClickHandler.registerElement(scene.skillWheelOverlay);
     scene.uiClickHandler.registerElement(scene.interactionChoiceView);
@@ -591,6 +611,7 @@ export class ScenePanelLayout {
     if (scene.settingsButton) scene.uiClickHandler.registerElement(scene.settingsButton);
     if (scene.armyButton) scene.uiClickHandler.registerElement(scene.armyButton);
     if (scene.legionButton) scene.uiClickHandler.registerElement(scene.legionButton);
+    if (scene.questButton) scene.uiClickHandler.registerElement(scene.questButton);
     if (scene.jumpButton) scene.uiClickHandler.registerElement(scene.jumpButton);
     if (scene.flightButton) scene.uiClickHandler.registerElement(scene.flightButton);
     if (scene.throwButton) scene.uiClickHandler.registerElement(scene.throwButton);
@@ -999,6 +1020,7 @@ export class ScenePanelLayout {
       'pc-bag': scene.bagButton,
       'pc-army': scene.armyButton,
       'pc-legion': scene.legionButton,
+      'pc-quest': scene.questButton,
       'pc-settings': scene.settingsButton,
       'pc-sit': scene.sitButton,
       'pc-lie': scene.lieButton
@@ -1166,6 +1188,7 @@ export class ScenePanelLayout {
       'pc-bag': scene.bagButton,
       'pc-army': scene.armyButton,
       'pc-legion': scene.legionButton,
+      'pc-quest': scene.questButton,
       'pc-settings': scene.settingsButton,
       'pc-sit': scene.sitButton,
       'pc-lie': scene.lieButton

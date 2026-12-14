@@ -1398,6 +1398,10 @@ export class BaseGameSceneSetup extends Scene {
       toggleBackpack: () => this.backpackPanel?.toggle(),
       // ESC 优先级：实体选中/信息弹窗 → 大地图 → 系统菜单
       toggleSettings: () => {
+        if (this.taskJournalPanel?.visible) {
+          this.taskJournalPanel.close();
+          return;
+        }
         if (this._entitySelection?.handleCancelKey?.() === true) return;
         if (this.worldMapPanel?.visible) {
           this.worldMapPanel.close();
@@ -1410,6 +1414,8 @@ export class BaseGameSceneSetup extends Scene {
       canToggleArmyCommand: () => this.canOpenArmyCommand(),
       // 军团列表面板（军团按钮/G 热键；未装配军团列表的场景 no-op）
       toggleArmyList: () => this.toggleArmyList?.(),
+      // 任务总览（任务按钮/J 热键；ScenePanelLayout 统一装配）
+      toggleTaskJournal: () => this.toggleTaskJournal?.(),
       performDodge: () => this.dodgeByPointer?.(),
       // 布局 JSON 热键字段驱动的按钮动作（UI 编辑器「PC UI」属性栏可改键）
       performAttack: () => this.attackByFacing?.(),

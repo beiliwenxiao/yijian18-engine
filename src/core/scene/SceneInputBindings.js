@@ -32,6 +32,11 @@ const LAYOUT_HOTKEY_BINDINGS = [
     handler: 'toggleArmyList', cooldown: 300
   },
   {
+    // 任务总览：默认 J；与左上角任务追踪共用 TaskGraph 投影
+    componentId: 'pc-quest', action: 'quest', hotkeyId: 'toggle_quest_journal',
+    handler: 'toggleTaskJournal', cooldown: 300
+  },
+  {
     componentId: 'pc-settings', action: 'settings', hotkeyId: 'toggle_system_settings',
     handler: 'toggleSettings', cooldown: 300,
     // 手柄 Start（settings 虚拟键）同上
@@ -104,6 +109,8 @@ export class SceneInputBindings {
     this.toggleArmyCommand = toggleArmyCommand;
     /** 军团列表面板开关（军团按钮/G 热键；场景未装配军团列表时 no-op）。 */
     this.toggleArmyList = typeof toggleArmyList === 'function' ? toggleArmyList : null;
+    /** 任务总览开关（任务按钮/J 热键）。 */
+    this.toggleTaskJournal = typeof toggleTaskJournal === 'function' ? toggleTaskJournal : null;
     /** 军团层入口门控（无己方城/营地时返回 false）；缺省放行。 */
     this.canToggleArmyCommand = typeof canToggleArmyCommand === 'function' ? canToggleArmyCommand : () => true;
     this.performDodge = performDodge;
@@ -144,6 +151,8 @@ export class SceneInputBindings {
     // 军团列表面板：PC 热键 G（布局 JSON 的 pc-legion.hotkey 可覆盖）
     this.inputManager.registerHotkey(
       'toggle_legion_panel', ['g', 'G'], () => this.toggleArmyList?.(), { cooldown: 300 });
+    this.inputManager.registerHotkey(
+      'toggle_quest_journal', ['j', 'J'], () => this.toggleTaskJournal?.(), { cooldown: 300 });
     // 闪避：PC 热键 R，闪向鼠标方向 3 个身位（手柄 B/触屏按钮走各自输入链）
     this.inputManager.registerHotkey(
       'perform_dodge', ['r', 'R'], () => this.performDodge?.(), { cooldown: 300 });

@@ -484,6 +484,11 @@ function handleModalInput({ inputManager, gamepad } = {}) {
       viewHeight: this.logicalHeight
     });
   }
+  if (this.taskJournalPanel?.visible) {
+    // Esc 由 toggleSettings 热键统一关闭（避免同一帧再打开系统菜单）；
+    // 点击关闭/翻页由面板处理，标题栏拖拽交给后续 PANEL_UI 层。
+    return this.taskJournalPanel.handleInput?.({ inputManager, gamepad }) === true;
+  }
   if (this.backpackPanel?.visible) {
     // 独立亲卫列表面板先处理（滚轮滚动成员列表 + 点击选中亲卫）；
     // 未消费的输入继续交给背包面板（物品菜单/手柄导航/关闭）。

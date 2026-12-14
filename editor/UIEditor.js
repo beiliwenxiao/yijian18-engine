@@ -71,7 +71,8 @@ const DEFAULT_COMPONENTS = {
       { id: 'pc-army', label: '指挥', x: 946, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'F' },
       // 军团：开关军团列表面板（默认 G，属性栏可改键），排在系统设置前面
       { id: 'pc-legion', label: '军团', x: 1058, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'G' },
-      { id: 'pc-settings', label: '系统设置', x: 1114, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Esc' },
+      { id: 'pc-quest', label: '任务', x: 1114, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'J' },
+      { id: 'pc-settings', label: '系统设置', x: 1170, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Esc' },
       // 对话框四种演出形态（运行时按对话 presentation.boxType 选用对应矩形）；
       // kind 'panel'：外框只拖位置大小（宽高比锁定到面板编辑器 dialogue-* 面板），内部部件在面板体系编辑
       { id: 'dialogue-narration', label: '旁白对话', x: 190, y: 520, width: 900, height: 150, anchor: 'topleft', kind: 'panel' },
@@ -111,14 +112,16 @@ const DEFAULT_COMPONENTS = {
       { id: 'act-throw', label: '投掷', x: 1244, y: 544, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'act-axe', label: '采集', x: 1312, y: 544, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'act-map', label: '大地图', x: 345, y: 516, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      { id: 'hb-hp', label: '红瓶', x: 440, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      { id: 'hb-mp', label: '蓝瓶', x: 510, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
-      { id: 'hb-army', label: '指挥', x: 580, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      { id: 'hb-settings', label: '系统设置', x: 650, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      { id: 'hb-bag', label: '背包', x: 720, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      { id: 'hb-skill6', label: '回血', x: 790, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      { id: 'hb-skill7', label: '打坐', x: 860, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-hp', label: '红瓶', x: 19, y: 528, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-mp', label: '蓝瓶', x: 83, y: 527, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-bag', label: '背包', x: 147, y: 527, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      // 指挥 → 军团 → 任务 → 设置：与 Android 实际底部栏顺序一致
+      { id: 'hb-army', label: '指挥', x: 219, y: 527, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-legion', label: '军团', x: 283, y: 527, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-quest', label: '任务', x: 347, y: 527, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-settings', label: '系统设置', x: 411, y: 530, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-skill6', label: '回血', x: 475, y: 532, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-skill7', label: '打坐', x: 539, y: 531, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       // 坐下 / 躺下姿态（触屏：再点一次起身）
       { id: 'hb-sit', label: '坐下', x: 1020, y: 470, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-lie', label: '躺下', x: 1020, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
@@ -153,14 +156,14 @@ const PANEL_LAYOUT_PLATFORMS = new Set(['desktop', 'mobile']);
 const MOBILE_TOUCH_BUTTON_IDS = new Set([
   'act-attack', 'act-block', 'act-dodge', 'act-skill3', 'act-skill4', 'act-skill5',
   'act-flight', 'act-jump', 'act-interact', 'act-throw', 'act-axe', 'act-map',
-  'hb-hp', 'hb-mp', 'hb-bag', 'hb-settings', 'hb-skill6', 'hb-skill7', 'hb-sit', 'hb-lie'
+  'hb-hp', 'hb-mp', 'hb-bag', 'hb-army', 'hb-legion', 'hb-quest', 'hb-settings', 'hb-skill6', 'hb-skill7', 'hb-sit', 'hb-lie'
 ]);
 // 允许在编辑器中删除的内置控件 id：玩家 HUD 面板（独立面板，运行时按条目存在与否整体显示）。
 const DELETABLE_COMPONENT_IDS = new Set(['hud-panel']);
 // PC 功能按钮热键（与 SceneInputBindings.LAYOUT_HOTKEY_BINDINGS 对应）：
 // 属性栏「热键」写入布局 JSON，运行时按此注册真实按键并同步按钮提示；Android 布局不提供该字段。
 const PC_HOTKEY_COMPONENT_IDS = new Set([
-  'pc-attack', 'pc-jump', 'pc-block', 'pc-flight', 'pc-throw', 'pc-dodge', 'pc-bag', 'pc-army', 'pc-legion', 'pc-settings',
+  'pc-attack', 'pc-jump', 'pc-block', 'pc-flight', 'pc-throw', 'pc-dodge', 'pc-bag', 'pc-army', 'pc-legion', 'pc-quest', 'pc-settings',
   'pc-sit', 'pc-lie'
 ]);
 // ─── 快捷控件类型体系（uiType 是类型主键；旧数据缺失时按 id/kind 推断） ───────

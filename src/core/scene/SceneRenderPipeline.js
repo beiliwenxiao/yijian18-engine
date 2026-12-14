@@ -134,6 +134,7 @@ export class SceneRenderPipeline {
       (scene, ctx) => scene.blockButton?.render(ctx),
       (scene, ctx) => scene.armyButton?.render(ctx),
       (scene, ctx) => scene.legionButton?.render(ctx),
+      (scene, ctx) => scene.questButton?.render(ctx),
       (scene, ctx) => scene.jumpButton?.render(ctx),
       (scene, ctx) => scene.flightButton?.render(ctx),
       (scene, ctx) => scene.throwButton?.render(ctx),
@@ -210,6 +211,8 @@ export class SceneRenderPipeline {
       Object.assign((_scene, ctx) => this.context?.ui?.companionList?.render?.(ctx), { modalName: 'companionList' }),
       // 军团面板（「军团」按钮 / 徽章点击入口：将领区 / 兵种名册 / 战略指令 / 征兵）
       Object.assign((_scene, ctx) => this.context?.ui?.legionPanel?.render?.(ctx), { modalName: 'legionPanel' }),
+      // 任务总览（只读 TaskGraph；与左上角任务追踪同源）
+      Object.assign((_scene, ctx) => this.context?.ui?.taskJournal?.render?.(ctx), { modalName: 'taskJournal' }),
       // 营建面板（军营营帐交互入口：单体建筑选址 + 栅栏环成圈/调整）
       Object.assign((_scene, ctx) => this.context?.ui?.campBuild?.render?.(ctx), { modalName: 'campBuild' }),
       // 统一成长面板属于模态 UI，只从显式 SceneContext 读取。

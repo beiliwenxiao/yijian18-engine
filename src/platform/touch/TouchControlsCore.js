@@ -119,6 +119,10 @@ function setupTouchControls() {
                 ? currentScene.canOpenArmyCommand()
                 : sceneHasPlayerStronghold(currentScene);
             if (armyAllowed) currentScene.toggleArmyCommandHud?.();
+        } else if (btn.dataset.action === 'legion') {
+            currentScene.toggleArmyList?.();
+        } else if (btn.dataset.action === 'quest') {
+            currentScene.toggleTaskJournal?.();
         } else if (btn.dataset.action === 'sit') {
             // 坐下/起身姿态：与 PC Z 键、HUD 按钮共用场景入口。
             currentScene.toggleSitPosture?.();
@@ -276,6 +280,8 @@ async function applyUILayoutToDom() {
         'hb-mp': 'hb-mp',
         'hb-bag': 'hb-bag',
         'hb-army': 'hb-army',
+        'hb-legion': 'hb-legion',
+        'hb-quest': 'hb-quest',
         'hb-settings': 'hb-settings',
         'hb-skill6': 'hb-skill6',
         'hb-skill7': 'hb-skill7',

@@ -445,9 +445,11 @@ export class TaskGraphSystem {
 
   getInstance(instanceId) { return this.instances.has(instanceId) ? clone(this.instances.get(instanceId)) : null; }
 
-  getProjection(actorId = null) {
+  getProjection(actorId = null, { includeUntracked = false } = {}) {
     return Object.freeze([...this.instances.values()]
-      .filter(instance => instance.status === 'active' && instance.tracking === true && (!actorId || instance.actorId === actorId))
+      .filter(instance => instance.status === 'active'
+        && (includeUntracked === true || instance.tracking === true)
+        && (!actorId || instance.actorId === actorId))
       .map(instance => {
         const definition = this.definitions.get(instance.definitionId);
         const objectiveProgress = [...(definition?.nodes?.values?.() || [])]
