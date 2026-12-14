@@ -2618,18 +2618,41 @@ export class CombatSystem {
           targetPos,
           () => {
             // 命中回调：对范围内所有敌人造成伤害
-            this.applyAOEDamage(caster, targetPos, skill, entities);
+            this.applyAOEDamage(caster, targetPos, skill, entities, this._resolveSkillAoeOptions(caster, skill));
           }
         );
       } else {
         // 立即生效的AOE技能
         this.skillEffects.createSkillEffect(skill.id, castPos, targetPos);
-        this.applyAOEDamage(caster, targetPos, skill, entities);
+        this.applyAOEDamage(caster, targetPos, skill, entities, this._resolveSkillAoeOptions(caster, skill));
       }
     } else {
       // 没有特效系统，直接应用伤害
-      this.applyAOEDamage(caster, targetPos, skill, entities);
+      this.applyAOEDamage(caster, targetPos, skill, entities, this._resolveSkillAoeOptions(caster, skill));
     }
+  }
+
+  /**
+   * 技能 AOE 附加选项（2026-12-15 T4 天崩地裂）：params.knockbackMin/Max 声明时，
+   * 以施法者位置为源点对范围内敌人附加击退飞行（复用狼王冲撞同一机制）。
+   * @param {Entity} caster
+   * @param {Object} skill - 已解析参数的技能定义
+   * @returns {{knockback?:{fromX:number,fromY:number,min:number,max:number}}}
+   */
+  _resolveSkillAoeOptions(caster, skill) {
+    const min = Number(skill.knockbackMin);
+    const max = Number(skill.knockbackMax);
+    if (!(max > 0)) return {};
+    const casterTransform = caster?.getComponent?.('transform');
+    if (!casterTransform) return {};
+    return {
+      knockback: {
+        fromX: casterTransform.position.x,
+        fromY: casterTransform.position.y,
+        min: min > 0 ? min : 30,
+        max
+      }
+    };
   }
   
   /**

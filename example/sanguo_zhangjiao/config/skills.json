@@ -197,6 +197,36 @@
       "icon": "skill.icon.inferno-palm"
     },
     {
+      "id": "heaven_split",
+      "name": "天崩地裂",
+      "description": "终结技（T4）：全力一击震裂目标区域，造成巨额范围伤害并击退周围敌人",
+      "category": "attack",
+      "targeting": "position",
+      "tier": 4,
+      "params": {
+        "damage": 4.0,
+        "radius": 190,
+        "range": 420,
+        "cooldown": 18,
+        "castTime": 800,
+        "knockbackMin": 120,
+        "knockbackMax": 200
+      },
+      "costs": {
+        "mp": 100
+      },
+      "tags": [
+        "physical",
+        "aoe",
+        "finisher",
+        "warrior"
+      ],
+      "vfx": {
+        "effect": "heaven_split"
+      },
+      "icon": "skill.icon.heaven-split"
+    },
+    {
       "id": "ice_finger",
       "name": "寒冰指",
       "description": "v0.0.2 经典技能：寒冰之箭穿刺直线上的敌人，并在终点炸开造成高额伤害",

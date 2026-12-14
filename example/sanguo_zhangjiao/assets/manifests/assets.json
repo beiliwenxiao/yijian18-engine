@@ -6862,6 +6862,35 @@
       "revision": 1
     },
     {
+      "assetId": "skill.icon.heaven-split",
+      "imageId": "skill.icon.heaven-split",
+      "category": "skill-icon",
+      "usage": [
+        "skills-ui"
+      ],
+      "sourceFile": "assets/images/skills/skill-heaven-split.svg",
+      "runtime2D": {
+        "path": "assets/images/skills/skill-heaven-split.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "skill.icon.heaven-split"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "skeleton.player",
       "imageId": "skeleton.player",
       "category": "character-skeleton",

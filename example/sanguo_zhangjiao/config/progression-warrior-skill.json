@@ -138,6 +138,22 @@
     },
 
     {
+      "id": "heaven_split",
+      "name": "天崩地裂",
+      "description": "解锁终结技：消耗 100 怒气，造成 400% 攻击的范围伤害并击退敌人（需先掌握开山势）",
+      "kind": "activeSkill",
+      "maxRank": 1,
+      "costs": { "skill": 3 },
+      "prerequisites": ["cleave_mastery"],
+      "gates": { "characterLevel": 10 },
+      "region": "cleave",
+      "position": { "x": 2, "y": 5 },
+      "effects": [
+        { "type": "skill.unlock", "target": "heaven_split", "value": true }
+      ]
+    },
+
+    {
       "id": "jump",
       "name": "跳跃",
       "description": "强化基础跳跃，并作为高级位移的前置",

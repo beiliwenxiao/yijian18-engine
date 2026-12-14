@@ -1,0 +1,38 @@
+<!--
+ ************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#5a2c14"/>
+      <stop offset="100%" stop-color="#1c1410"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe9a8"/>
+      <stop offset="100%" stop-color="#e08c3a"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="10" fill="url(#bg)" stroke="#d6b85f" stroke-width="2"/>
+  <!-- 震地裂纹：自中心向四周迸发 -->
+  <g stroke="url(#gold)" stroke-width="3" stroke-linecap="round" fill="none">
+    <path d="M32 34 L20 50 L14 58"/>
+    <path d="M32 34 L44 50 L51 58"/>
+    <path d="M32 34 L12 38 L5 41"/>
+    <path d="M32 34 L52 38 L59 41"/>
+    <path d="M32 34 L26 20 L23 9"/>
+    <path d="M32 34 L39 21 L43 11"/>
+  </g>
+  <!-- 中心冲击星芒 -->
+  <path d="M32 22 L35 30 L43 32 L35 35 L32 43 L29 35 L21 32 L29 30 Z" fill="url(#gold)"/>
+  <circle cx="32" cy="33" r="3.5" fill="#fff6d8"/>
+</svg>

@@ -25,16 +25,17 @@
  * 主伤害公式（M4 2026-12-12，乘算制两层焊死，spec attribute-merge-five-core §3.5）：
  *   D = [ A × 技能倍率 + 20·L(谋略) ] × (1 + 0.30·军团气势P) × 兵种克制(±8%) × 目标衰减
  *   目标衰减：第 n 个目标 ×(1 − 0.06·(n−1))，下限 0.55；±10% 波动保留（注入 RNG）。
- *   看破（D8）：技能伤害目标侧 ×(1 − 30%·L(目标谋略))，封顶 30%；普攻走差值制废除后的无减免通道。
+ *   看破（D8）：技能伤害目标侧 ×(1 − 30%·L(目标谋略))，封顶 30%；
+ *   护甲（2026-12-15 补齐）：普攻目标侧 ×(1 − 40%·L(护甲))，技能不吃护甲。
  *   虚弱攻击（attacker.maxDamage）：独立简化通道保留（差值 ±10% clamp，剧情弱狼红线）。
  *
  * 快照(combatant snapshot)字段（从实体 stats 提取，纯数据、可序列化）：
  *   { attack, defense, hp, maxHp, element, unitType, moraleMultiplier, intelligence }
- *   （乘算制下 defense 不再进普攻/技能公式，字段保留供虚弱通道与展示；intelligence
- *     供 20·L(谋略) 与看破——敌人快照缺省 0，D6 兼容）
+ *   （defense 以独立护甲承伤乘区作用于普攻；intelligence 供 20·L(谋略) 与看破——
+ *     敌人快照缺省 0，D6 兼容）
  */
 
-import { compression, resolveInsightReduction } from './AttributeMath.js';
+import { compression, resolveArmorReduction, resolveInsightReduction } from './AttributeMath.js';
 
 /** 军团气势伤害乘区系数：D × (1 + 0.30·P)。 */
 const TROOP_PRESSURE_DAMAGE = 0.3;
@@ -124,6 +125,10 @@ export const CombatResolver = {
 
     // 目标衰减（AOE 多目标）
     dmg *= targetFalloff(ctx);
+
+    // 护甲承伤乘区（2026-12-15 补齐）：只作用于普攻，技能走看破（D8）；
+    // 虚弱通道在上方提前返回，不受此乘区影响（剧情弱狼红线）
+    dmg *= 1 - resolveArmorReduction(target.defense);
 
     // ±10% 波动
     const variance = 0.1;

@@ -17,13 +17,13 @@ function makeRng(sequence) {
 const baseTarget = { defense: 15, hp: 100 };
 
 describe('CombatResolver.resolveAttack 虚弱攻击上限（attacker.maxDamage）', () => {
-  it('无 maxDamage：乘算制低攻不吃目标防御且保底 1（攻 3 → 3±10%）', () => {
+  it('无 maxDamage：乘算制低攻保底 1，护甲承伤乘区生效（攻 3 / 目标甲 15 → 2）', () => {
     const result = CombatResolver.resolveAttack({
       attacker: { attack: 3, moraleMultiplier: 1 },
       target: baseTarget
     }, { rng: makeRng([0.99, 0.0]) });
-    // M4 乘算制：base 3 + 20·L(0)=3 → ×1.098 floor 3 → 保底 1
-    expect(result.damage).toBe(3);
+    // M4 乘算制：base 3 → 护甲 15 减伤约 14.5% → 2.56 → ×1.098 floor 2
+    expect(result.damage).toBe(2);
   });
 
   it('maxDamage=1 且攻击低于防御：伤害落在 0~1（0.9 浮动 floor 出 0）', () => {
@@ -65,7 +65,34 @@ describe('CombatResolver.resolveAttack 虚弱攻击上限（attacker.maxDamage�
       attacker: { attack: 30, moraleMultiplier: 1 },
       target: { defense: 1, hp: 24 }
     }, { rng: makeRng([0.5, 0.0]) });
-    // M4 乘算制：base 30（不吃目标防御）→ 浮动 ×1.0 → 30
-    expect(result.damage).toBe(30);
+    // M4 乘算制：base 30 → 护甲 1 减伤约 1.4% → 29.57 floor 29
+    expect(result.damage).toBe(29);
+  });
+});
+
+describe('CombatResolver 护甲承伤乘区（2026-12-15）', () => {
+  const attacker = { attack: 100, intelligence: 0, moraleMultiplier: 1 };
+  const ctx = { rng: makeRng([0.5, 0.0]) }; // 波动恒 1.0
+
+  it('护甲只减普攻、不减技能：甲 100 时普攻约为无甲的 60%', () => {
+    const naked = CombatResolver.resolveAttack(
+      { attacker, target: { defense: 0, hp: 10000 } }, ctx
+    ).damage;
+    const armored = CombatResolver.resolveAttack(
+      { attacker, target: { defense: 100, hp: 10000 } }, ctx
+    ).damage;
+    expect(naked).toBe(100);
+    expect(armored).toBe(60); // 40% 封顶减伤
+  });
+
+  it('技能伤害不吃护甲（仍吃看破）', () => {
+    const skill = { damage: 1 };
+    const noArmor = CombatResolver.resolveSkillAttack(
+      { caster: attacker, target: { defense: 0, hp: 10000, intelligence: 0 }, skill }, ctx
+    ).damage;
+    const armored = CombatResolver.resolveSkillAttack(
+      { caster: attacker, target: { defense: 100, hp: 10000, intelligence: 0 }, skill }, ctx
+    ).damage;
+    expect(armored).toBe(noArmor);
   });
 });

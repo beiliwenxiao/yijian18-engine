@@ -202,6 +202,19 @@ export function resolveBlockReduction(quality = 0) {
 }
 
 /**
+ * 护甲普攻减伤率（M4 口径缺口补齐，2026-12-15）：
+ * 乘算制 D 公式保留「攻防差值制废除」裁决，护甲以**独立承伤乘区**作用于普攻——
+ * 减伤率 = 40%·L(护甲)（L 压缩：护甲 8 起步 ≈9%，体质 100 时护甲 24 ≈20%，
+ * 护甲 100 → 40% 封顶；装备堆甲有收益但不免疫）。
+ * 技能伤害不吃护甲（看破防技能，D8 分工不变）。
+ * @param {number} defense - 目标护甲总值（含装备词条）
+ * @returns {number} 普攻减伤率 0~0.40
+ */
+export function resolveArmorReduction(defense = 0) {
+  return Math.min(0.40, 0.40 * compression(defense));
+}
+
+/**
  * 看破减伤率（M4 D8）：技能减伤 = 30%·L(谋略)，封顶 30%。护甲防普攻、看破防技能。
  * @param {number} intelligence - 目标谋略总值
  * @returns {number} 技能减伤率 0~0.30
@@ -346,5 +359,6 @@ export default {
   resolveMoveSpeedMultiplier,
   resolveDodgeCooldownMultiplier,
   resolveBlockReduction,
+  resolveArmorReduction,
   resolveInsightReduction
 };
