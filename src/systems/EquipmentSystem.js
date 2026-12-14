@@ -12,6 +12,7 @@
 
 import { Logger } from '../core/Logger.js';
 import { resolveWeaponDamageAttribute } from './resolvers/AttributeMath.js';
+import { resolveLifeToolSlot } from '../ecs/components/EquipmentComponent.js';
 
 /**
  * EquipmentSystem.js
@@ -204,6 +205,70 @@ export class EquipmentSystem {
       maxMp: statsComponent.maxMp,
       speed: statsComponent.speed
     });
+  }
+
+  /**
+   * 旧存档/旧默认装备迁移：任何不在对应生活槽的工具都视为非法穿戴。
+   * 优先移入空的对应生活槽；槽已占用或 toolType 不可装备时退回背包。
+   * 必须在背包恢复完成后调用；返回迁移明细，调用方负责持久化/提示。
+   *
+   * @param {Entity} entity
+   * @param {Object} [options]
+   * @param {Object|null} [options.inventory] - 退回背包的目标，缺省取实体自身背包
+   * @returns {{movedToLifeSlot:Array, returnedToInventory:Array, statCorrected:boolean}}
+   */
+  normalizeEquippedLifeTools(entity, { inventory = null } = {}) {
+    const equipment = entity?.getComponent?.('equipment');
+    if (!equipment?.slots) return { movedToLifeSlot: [], returnedToInventory: [], statCorrected: false };
+    const bag = inventory || entity.getComponent?.('inventory') || null;
+    const movedToLifeSlot = [];
+    const returnedToInventory = [];
+    let statChanged = false;
+
+    for (const [slotType, originalItem] of Object.entries(equipment.slots)) {
+      if (!originalItem) continue;
+      const definitionId = originalItem.definitionId || originalItem.id;
+      const definition = equipment.definitionResolver && definitionId
+        ? equipment.definitionResolver(definitionId) : null;
+      // 旧存档可能只有 definitionId/instanceId；用当前定义还原 toolType/capabilities。
+      const item = definition ? { ...definition, ...originalItem } : originalItem;
+      if (item !== originalItem) equipment.slots[slotType] = item;
+      const expectedSlot = resolveLifeToolSlot(item);
+      if (expectedSlot === null || expectedSlot === slotType) continue;
+
+      const previousBonusStats = this._getEquipmentBonusSnapshot(equipment);
+      equipment.slots[slotType] = null;
+      statChanged = true;
+
+      if (expectedSlot && !equipment.getEquipment?.(expectedSlot)
+        && equipment.isValidEquipmentForSlot(item, expectedSlot)) {
+        equipment.slots[expectedSlot] = item;
+        equipment.recalculateBonusStats();
+        this.updateEntityStats(entity, previousBonusStats);
+        movedToLifeSlot.push({ from: slotType, to: expectedSlot, item });
+        continue;
+      }
+
+      if (bag) {
+        // 与卸下装备同口径：内部搬动不受新增格数限制，没有空格就扩一格，绝不销毁。
+        bag.ensurePhysicalSlot?.();
+        const quantity = Math.max(1, Number(item.quantity) || 1);
+        const added = typeof bag.addItem === 'function' ? bag.addItem(item, quantity) : 0;
+        if (added === quantity) {
+          equipment.recalculateBonusStats();
+          this.updateEntityStats(entity, previousBonusStats);
+          returnedToInventory.push({ from: slotType, item });
+          continue;
+        }
+      }
+
+      // 没有可退背包或入库失败：恢复原槽并抛出，禁止静默吞掉物品。
+      equipment.slots[slotType] = item;
+      equipment.recalculateBonusStats();
+      throw new Error(`lifeToolMigrationFailed:${entity.id}:${slotType}`);
+    }
+
+    return { movedToLifeSlot, returnedToInventory, statCorrected: statChanged };
   }
 
   /**

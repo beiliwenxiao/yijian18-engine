@@ -94,6 +94,28 @@ inclusion: always
   偏移的度量单位都按 follow 取缩放系数（`editor/SkeletonEditorGeometry.js` 是共用内核）。
 - 现有骨骼资产的 `scaleX/scaleY` 全为 1 或缺省，因此上述语义切换对存量内容零影响。
 
+### 生活工具装备位与拾取自动装备（事务语义）
+
+- **生活工具只能进入对应生活槽（skinning/logging/mining/fishing），禁止主手/副手及其余战斗槽**。
+  判定统一走 `resolveLifeToolSlot`（同时识别 `subType:'tool'`、`toolType`、数组/对象两种
+  `capabilities` 声明），不能只看 `subType`；`SceneEquipmentFlow.resolveSlot`、
+  `EquipmentComponent.isValidEquipmentForSlot`、`ItemLifecycleService._prepareEquip` 同一口径。
+  未映射生活技能的工具（如 shovel）只放背包，不可穿戴；采集只查生活槽与背包，不再查主手。
+- 旧档/旧默认配置里已在主手等非法槽的工具，由 `EquipmentSystem.normalizeEquippedLifeTools`
+  在背包恢复后迁移：空生活槽则归位，否则退回背包（内部搬动可扩格，禁止销毁），并按装备
+  加成差量修正属性；不要保留“旧主手工具仍生效”的兼容分支。
+- 拾取剥皮刀/斧头/矿镐/钓竿时，对应生活槽为空则自动穿上；**自动装备必须发生在
+  `ItemLifecycleService._preparePickup` 的提交事务内**，与背包入库、地面扣除同成败，
+  不能在 `finalize`（权威封账后的表现阶段）再改背包和装备。
+- **空槽 `EquipmentSystem.equipItem` 返回 `null`（被替换的旧装备），不代表失败**；
+  成功判定必须是 `equipment.getEquipment(slot) === equipItem`。曾误把 `null` 当失败，
+  导致装备槽已穿上、背包未扣除，表现为“拾取一个变两个”。
+- 扣除必须按本次入库的来源格 `slotIndex` 提交背包 `remove` 事务，
+  不能只按 `item.id` 全背包扫描；多份同名/不同 `instanceId` 时禁止猜测来源。
+- 已自动装备的拾取条目在 `picked` / `item.picked` 上带 `autoEquipped/equippedSlot`，
+  `SceneItemGainedFlow` 不得再把它放入“立即装备”队列；内容 trigger 只在
+  `onEquipmentChanged` 收尾回调 fire 一次，不要同时再订阅 `item.equipped` 重复 fire。
+
 ### 跳跃落地与地形碰撞（落地帧语义）
 
 - **滞空期实体不参与地形碰撞**（`SceneTerrainCollision.resolveEntities` 跳过 `jumpSystem.isJumping` 的实体），

@@ -20,7 +20,7 @@
  * 这样同一套装备语义可以被 demo 场景、AI、存档回放等多处复用。
  */
 
-import { TOOL_SLOT_BY_TYPE } from '../../ecs/components/EquipmentComponent.js';
+import { resolveLifeToolSlot } from '../../ecs/components/EquipmentComponent.js';
 
 /** 内容侧 subType → EquipmentComponent 真实槽位 */
 export const SLOT_MAP = {
@@ -60,9 +60,8 @@ export class SceneEquipmentFlow {
    */
   static resolveSlot(item) {
     if (!item) return '';
-    if (item.subType === 'tool') {
-      return TOOL_SLOT_BY_TYPE[item.toolType] || '';
-    }
+    const lifeToolSlot = resolveLifeToolSlot(item);
+    if (lifeToolSlot !== null) return lifeToolSlot;
     return SLOT_MAP[item.subType] || item.subType;
   }
 

@@ -348,7 +348,13 @@ export class SceneGameplaySystemAssembler {
       resolveActorId: entity => entity?.id || null,
       now,
       onResult: result => {
-        if (result?.ok) return;
+        if (result?.ok) {
+          // 自动装备会在拾取事务内扣掉背包格；面板开着时立即重建展示，
+          // 避免画面短暂停留在“背包与装备槽各一件”的旧视图。
+          const autoEquipped = result.value?.picked?.some?.(entry => entry.autoEquipped === true);
+          if (autoEquipped) scene.backpackPanel?.refreshAfterItemChange?.();
+          return;
+        }
         const capacityMessages = {
           inventoryFull: '背包已满，无法拾取',
           resourceCapacityFull: '资源容量已满，无法拾取',

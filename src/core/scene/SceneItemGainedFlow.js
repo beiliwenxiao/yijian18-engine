@@ -50,8 +50,10 @@ export class SceneItemGainedFlow {
       item.type === 'equipment' ? 'info' : 'success'
     );
 
-    const needsDecision = item.type === 'equipment'
-      || (item.type === 'consumable' && item.usable);
+    // 生活工具已在拾取事务内自动穿上：仍显示获得通知，但不能再把同一件
+    // 已不在背包的物品放入「立即装备」队列（否则会报 itemMissing）。
+    const needsDecision = item.autoEquipped !== true
+      && (item.type === 'equipment' || (item.type === 'consumable' && item.usable));
     if (!scene.itemGainedPopup || !needsDecision) return;
     this.queue.push({ item, player: player || scene.playerEntity });
     if (!scene.itemGainedPopup.visible) this.showNext();
@@ -69,6 +71,11 @@ export class SceneItemGainedFlow {
     }
 
     const { item, player } = this.queue.shift();
+    // 队列等待期间可能已被其他路径穿上：不再显示必然失败的装备确认。
+    if (item.autoEquipped === true) {
+      this.showNext();
+      return;
+    }
     const isEquipment = item.type === 'equipment';
     const primaryLabel = isEquipment ? '立即装备'
       : (item.type === 'consumable' && item.usable ? '立即使用' : null);
@@ -133,7 +140,7 @@ export class SceneItemGainedFlow {
 
   /** 处理弹窗主操作：装备或使用。 */
   handlePrimary(item, player) {
-    if (!player) {
+    if (!player || item.autoEquipped === true) {
       this.scene.itemGainedPopup?.hide();
       return;
     }

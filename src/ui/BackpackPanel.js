@@ -16,6 +16,7 @@ import { InventoryPanel } from './InventoryPanel.js';
 import { PadButton, PAD_BUTTON_LABELS } from '../core/input/Xbox360Profile.js';
 import { UiNavStickReader } from '../core/input/UiNavStickReader.js';
 import { ItemIconRenderer } from './ItemIconRenderer.js';
+import { resolveLifeToolSlot } from '../ecs/components/EquipmentComponent.js';
 
 const RARITY_COLORS = ['#ffffff', '#1eff00', '#0070dd', '#a335ee', '#ff8000'];
 // 拖拽落下失败的提示文案（按物品命令返回的 code；D8：目标放不下时物品留在原处并提示）
@@ -516,7 +517,7 @@ export class BackpackPanel extends UIElement {
     const item = stack?.item;
     if (!item) return false;
     panel.selectedSlot = slotIndex;
-    if (item.type === 'equipment' || item.type === 'tool') {
+    if ((item.type === 'equipment' || item.type === 'tool') && this._canAutoEquip(item)) {
       const submitted = this._submitDragIntent('item.equip', {
         itemId: item.id,
         instanceId: item.instanceId ?? null,
@@ -655,7 +656,7 @@ export class BackpackPanel extends UIElement {
   _getMenuActions({ item, descriptor }) {
     if (descriptor.kind === 'equipment') return [{ id: 'unequip', label: '卸下', color: '#8d5a3b' }];
     const actions = [];
-    if (item.type === 'equipment' || item.type === 'tool') {
+    if ((item.type === 'equipment' || item.type === 'tool') && this._canAutoEquip(item)) {
       actions.push({ id: 'equip', label: '装备', color: '#3f7e48' });
     } else if (item.type === 'consumable' && item.usable) {
       actions.push({ id: 'use', label: '使用', color: '#3f7e48' });
@@ -1269,6 +1270,20 @@ export class BackpackPanel extends UIElement {
     return item?.type === 'equipment' || item?.type === 'tool';
   }
 
+  /** 自动槽位是否允许该物品：未映射生活技能的工具只能留在背包。 */
+  _canAutoEquip(item) {
+    if (!this._isEquippable(item)) return false;
+    const inventory = this.inventoryContent?.entity?.getComponent?.('inventory') || null;
+    const definitionId = item.definitionId || item.id;
+    const definition = inventory?.definitionResolver && definitionId
+      ? inventory.definitionResolver(definitionId) : null;
+    // 旧实例可能缺 toolType/capabilities：用当前物品定义补齐后再判断。
+    const resolved = definition ? { ...definition, ...item } : item;
+    const lifeToolSlot = resolveLifeToolSlot(resolved);
+    if (lifeToolSlot !== null) return Boolean(lifeToolSlot);
+    return true;
+  }
+
   /** 落点状态：valid 可放 / invalid 不可放 / neutral 落回原处（无操作）/ none 无落点。 */
   _dropTargetState(drag, target) {
     if (!target) return 'none';
@@ -1278,7 +1293,7 @@ export class BackpackPanel extends UIElement {
       return target.kind === 'bagSlot' || target.kind === 'bagArea' ? 'valid' : 'invalid';
     }
     if (target.kind === 'equipmentSlot' || target.kind === 'equipmentArea') {
-      if (!this._isEquippable(item)) return 'invalid';
+      if (!this._canAutoEquip(item)) return 'invalid';
       if (target.kind === 'equipmentArea') return 'valid';
       const equipment = this.playerInfoContent.player?.getComponent?.('equipment');
       return !equipment || equipment.isValidEquipmentForSlot(item, target.slotType) ? 'valid' : 'invalid';
@@ -1325,8 +1340,12 @@ export class BackpackPanel extends UIElement {
       // 拖拽装备的可信来源背包与来源格：命令侧据此扣减，不能回退到 actor 当前背包。
       if (sourceId) payload.inventoryId = sourceId;
       payload.fromIndex = source.slotIndex;
-      if (!this._isEquippable(item)) {
-        this._notifyDragFailure('itemNotEquippable');
+      if (!this._canAutoEquip(item)
+        || (target.kind === 'equipmentSlot'
+          && this.playerInfoContent.player?.getComponent?.('equipment')
+          && !this.playerInfoContent.player.getComponent('equipment')
+            .isValidEquipmentForSlot(item, target.slotType))) {
+        this._notifyDragFailure('invalidEquipmentSlot');
         return false;
       }
       // 命中装备槽则装备到该槽；只命中装备区则按常规规则自动选槽。

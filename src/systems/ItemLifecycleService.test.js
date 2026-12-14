@@ -29,7 +29,8 @@ const DEFINITIONS = {
   sword: { id: 'sword', definitionId: 'sword', name: '铁剑', type: 'equipment', subType: 'weapon', maxStack: 1, stats: { attack: 5 } },
   bow: { id: 'bow', definitionId: 'bow', name: '木弓', type: 'equipment', subType: 'weapon', maxStack: 1, ranged: true, stats: { attack: 3 } },
   potion: { id: 'potion', definitionId: 'potion', name: '药水', type: 'consumable', maxStack: 10, usable: true, effect: { type: 'heal', value: 20 } },
-  wood: { id: 'wood', definitionId: 'wood', name: '木材', type: 'material', maxStack: 99 }
+  wood: { id: 'wood', definitionId: 'wood', name: '木材', type: 'material', maxStack: 99 },
+  'tool.worn_axe': { id: 'tool.worn_axe', definitionId: 'tool.worn_axe', name: '破旧斧头', type: 'equipment', subType: 'tool', toolType: 'axe', maxStack: 1, stats: { attack: 10 } }
 };
 
 function createActor({ maxSlots = 6 } = {}) {
@@ -181,6 +182,53 @@ describe('ItemLifecycleService command transactions', () => {
     expect(transfer.value.accepted).toBe(10);
     expect(actor.getComponent('inventory').getItemCount('wood')).toBe(89);
     expect(target.getItemCount('wood')).toBe(10);
+  });
+
+  it('拾取生活工具自动穿上且背包只扣一件，不复制物品', async () => {
+    const fixture = createFixture();
+    const inventory = fixture.actor.getComponent('inventory');
+    const equipment = fixture.actor.getComponent('equipment');
+    const ground = createGround('ground-axe', 'tool.worn_axe', 1);
+    ground.getComponent('itemProjection').instanceId = 'S01-tool-axe-1';
+    fixture.worlds.set(ground.id, ground);
+
+    const result = await fixture.gateway.execute({
+      intentType: 'item.pickup', actorRef: fixture.actor.id, operationId: 'pickup-axe',
+      payload: { groundId: ground.id, quantity: 1 }
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.value.picked[0]).toMatchObject({ autoEquipped: true, equippedSlot: 'logging' });
+    expect(equipment.getEquipment('logging')).toMatchObject({
+      id: 'tool.worn_axe', instanceId: 'S01-tool-axe-1'
+    });
+    expect(inventory.getItemCount('tool.worn_axe')).toBe(0);
+    expect(inventory.slots.filter(Boolean)).toHaveLength(0);
+    expect(fixture.equipmentChanged).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({
+      slot: 'logging', action: 'equip', auto: true
+    }));
+  });
+
+  it('生活槽已占用时新拾取的工具留在背包，不覆盖旧工具', async () => {
+    const fixture = createFixture();
+    const inventory = fixture.actor.getComponent('inventory');
+    const equipment = fixture.actor.getComponent('equipment');
+    const oldAxe = { ...DEFINITIONS['tool.worn_axe'], instanceId: 'old-axe' };
+    equipment.equip('logging', oldAxe);
+    const ground = createGround('ground-axe-2', 'tool.worn_axe', 1);
+    ground.getComponent('itemProjection').instanceId = 'new-axe';
+    fixture.worlds.set(ground.id, ground);
+
+    const result = await fixture.gateway.execute({
+      intentType: 'item.pickup', actorRef: fixture.actor.id, operationId: 'pickup-axe-occupied',
+      payload: { groundId: ground.id, quantity: 1 }
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.value.picked[0].autoEquipped).not.toBe(true);
+    expect(equipment.getEquipment('logging').instanceId).toBe('old-axe');
+    expect(inventory.getItemCount('tool.worn_axe')).toBe(1);
+    expect(inventory.slots.find(Boolean).item.instanceId).toBe('new-axe');
   });
 
   it('同 operationId 同 payload 重放而不同 payload 冲突且不重复提交', async () => {

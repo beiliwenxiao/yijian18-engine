@@ -12,7 +12,7 @@
 
 import { LootResolver } from './resolvers/LootResolver.js';
 import { SceneEquipmentFlow } from '../core/scene/SceneEquipmentFlow.js';
-import { TOOL_SLOT_BY_TYPE } from '../ecs/components/EquipmentComponent.js';
+import { resolveLifeToolSlot } from '../ecs/components/EquipmentComponent.js';
 import { normalizeCapabilities } from './items/CapabilityStrategyRegistry.js';
 
 export const ITEM_LIFECYCLE_COMMANDS = Object.freeze({
@@ -246,6 +246,8 @@ export class ItemLifecycleService {
       projection: projection?.serialize?.() || null
     });
     const transactionIds = [];
+    // 自动装备与拾取在同一事务内提交；失败/检查点回滚时只撤销本次穿上的槽位。
+    const autoEquipState = { touched: false, slots: [], actorSnapshot: null };
 
     if (deathDrop) {
       const entries = deathDrop.stacks.map(stack => ({ item: stack.item, quantity: stack.quantity })).filter(entry => entry.item);
@@ -262,6 +264,7 @@ export class ItemLifecycleService {
           });
           if (!result.ok) return result;
           const picked = [];
+          const addedItems = [];
           result.entries.forEach(entry => {
             const stack = deathDrop.stacks.find(value => value.definitionId === (entry.item.definitionId || entry.item.id)
               && (!entry.item.instanceId || value.instanceId === entry.item.instanceId));
@@ -272,30 +275,46 @@ export class ItemLifecycleService {
                 item: clone(entry.item),
                 quantity: entry.accepted
               });
+              addedItems.push(entry.item);
             }
           });
           worldItem.picked = deathDrop.isEmpty();
+          const equipmentChanges = this._autoEquipPickedTools({
+            actor, inventory, picked, addedItems, operationId: command.operationId, transactionIds, autoEquipState
+          });
           return {
             ok: true,
             value: { action: 'pickup', groundId: command.payload.groundId, accepted: result.accepted,
-              remainder: deathDrop.stacks.reduce((sum, stack) => sum + stack.quantity, 0), picked },
-            applicationEvents: this._createPickupEvents({
-              worldItem,
-              picked,
-              complete: worldItem.picked,
-              groundId: command.payload.groundId
-            }),
+              remainder: deathDrop.stacks.reduce((sum, stack) => sum + stack.quantity, 0),
+              picked: picked.map(entry => ({
+                definitionId: entry.definitionId,
+                item: entry.item,
+                quantity: entry.quantity,
+                autoEquipped: entry.autoEquipped === true,
+                equippedSlot: entry.equippedSlot || null
+              })) },
+            applicationEvents: [
+              ...this._createPickupEvents({
+                worldItem,
+                picked,
+                complete: worldItem.picked,
+                groundId: command.payload.groundId
+              }),
+              ...this._createAutoEquipEvents(equipmentChanges)
+            ],
             finalize: () => this._finalizePickup({
               worldItem,
               actor,
               picked,
               complete: worldItem.picked,
               operationId: command.operationId,
-              groundId: command.payload.groundId
+              groundId: command.payload.groundId,
+              equipmentChanges
             })
           };
         },
         rollback: () => {
+          this._rollbackAutoEquip(actor, autoEquipState);
           restoreInventory(inventory, beforeInventory);
           deathDrop.deserialize(beforeWorld);
           worldItem.picked = false;
@@ -402,27 +421,43 @@ export class ItemLifecycleService {
         worldItem.quantity = Math.max(0, quantityOf(worldItem.quantity || requested) - result.accepted);
         worldItem.picked = (projection ? projection.quantity : worldItem.quantity) <= 0;
         const picked = [{ definitionId, item: clone(runtimeItem), quantity: result.accepted }];
+        const equipmentChanges = this._autoEquipPickedTools({
+          actor, inventory, picked, addedItems: [runtimeItem],
+          operationId: command.operationId, transactionIds, autoEquipState
+        });
         return {
           ok: true,
           value: { action: 'pickup', groundId: command.payload.groundId,
-            accepted: result.accepted, remainder, picked },
-          applicationEvents: this._createPickupEvents({
-            worldItem,
-            picked,
-            complete: worldItem.picked,
-            groundId: command.payload.groundId
-          }),
+            accepted: result.accepted, remainder,
+            picked: picked.map(entry => ({
+              definitionId,
+              item: entry.item,
+              quantity: entry.quantity,
+              autoEquipped: entry.autoEquipped === true,
+              equippedSlot: entry.equippedSlot || null
+            })) },
+          applicationEvents: [
+            ...this._createPickupEvents({
+              worldItem,
+              picked,
+              complete: worldItem.picked,
+              groundId: command.payload.groundId
+            }),
+            ...this._createAutoEquipEvents(equipmentChanges)
+          ],
           finalize: () => this._finalizePickup({
             worldItem,
             actor,
             picked,
             complete: worldItem.picked,
             operationId: command.operationId,
-            groundId: command.payload.groundId
+            groundId: command.payload.groundId,
+            equipmentChanges
           })
         };
       },
       rollback: () => {
+        this._rollbackAutoEquip(actor, autoEquipState);
         restoreInventory(inventory, beforeInventory);
         if (projection && beforeWorld.projection) {
           projection.quantity = beforeWorld.projection.runtimeState?.quantity || 1;
@@ -457,6 +492,8 @@ export class ItemLifecycleService {
           name: runtimeItem.name || definitionId,
           imageId: runtimeItem.imageId || runtimeItem.assetId || null,
           quantity: entry.quantity,
+          autoEquipped: entry.autoEquipped === true,
+          equippedSlot: entry.equippedSlot || null,
           position: worldPosition,
           worldPosition,
           tutorialSignal: 'itemPicked',
@@ -470,6 +507,8 @@ export class ItemLifecycleService {
             imageId: runtimeItem.imageId || null,
             assetId: runtimeItem.assetId || null,
             quantity: entry.quantity,
+            autoEquipped: entry.autoEquipped === true,
+            equippedSlot: entry.equippedSlot || null,
             ...mutableStateOf(runtimeItem)
           }
         }
@@ -477,7 +516,7 @@ export class ItemLifecycleService {
     });
   }
 
-  _finalizePickup({ worldItem, actor, picked, complete, operationId, groundId }) {
+  _finalizePickup({ worldItem, actor, picked, complete, operationId, groundId, equipmentChanges = [] }) {
     const placementId = worldItem?.placementId || null;
     const entityId = worldItem?.entityId || worldItem?.id || null;
     if (complete) this.removeWorldEntity(worldItem);
@@ -491,6 +530,8 @@ export class ItemLifecycleService {
         ...runtimeItem,
         definitionId,
         quantity: entry.quantity,
+        autoEquipped: entry.autoEquipped === true,
+        equippedSlot: entry.equippedSlot || null,
         pickupCommitted: true,
         operationId,
         pickupEventId: `${operationId}:${definitionId}:${index}`,
@@ -500,33 +541,109 @@ export class ItemLifecycleService {
         picked: complete === true
       };
       try { this.onItemGained(item, actor); } catch (error) { console.warn('Item gained presentation failed', error); }
-      // 生活工具默认装备（2026-12-12 用户裁定）：拾取剥皮刀/斧头等生活工具时，
-      // 对应生活槽（剥皮/伐木/采矿/钓鱼）为空则默认穿上
-      try { this._autoEquipLifeTool(actor, runtimeItem); } catch (error) { console.warn('Life tool auto equip failed', error); }
+    }
+    // 装备事实已随拾取事务提交；这里只补发与手动装备一致的内容 trigger/浮字。
+    for (const change of equipmentChanges) {
+      try { this.onEquipmentChanged(change.messages, change.info); }
+      catch (error) { console.warn('Auto equip presentation failed', error); }
     }
   }
 
   /**
-   * 拾取收尾的生活工具自动装备：subType='tool' 且 toolType 有生活槽映射
-   * （skinningKnife→剥皮 / axe→伐木 / pickaxe→采矿 / fishingRod→钓鱼）时，
-   * 对应槽位为空则把刚拾取的物品从背包穿上。事务已提交后执行，任何失败
-   * （槽已占用 / 装备失败 / 背包移除异常）只保持背包持有，不丢物品。
+   * 拾取事务内的生活工具自动装备：对应生活槽为空时，把本次刚入包的那一件
+   * 从来源格精确扣除并穿上。装备成功以「槽位确实指向该物品」判定——空槽换下的
+   * 旧装备为 null，不能拿 equipItem 的返回值当成功标志。
+   *
+   * 任一步扣除失败都会抛出，由 ItemLifecycleService 回滚整个拾取；不会出现
+   * 「装备槽一份、背包仍留一份」。槽已占用或不是可装备工具时保持背包持有。
    */
-  _autoEquipLifeTool(actor, item) {
-    if (!actor || item?.subType !== 'tool') return;
-    const slot = TOOL_SLOT_BY_TYPE[item.toolType];
-    if (!slot) return;
-    const equipment = actor.getComponent?.('equipment');
-    const inventory = actor.getComponent?.('inventory');
-    if (!equipment || !inventory || equipment.getEquipment?.(slot)) return;
-    const found = this._itemFromInventory(inventory, item.definitionId || item.id, item.instanceId || null);
-    if (!found) return;
-    const equipItem = found.stack.item;
-    if (!this.equipmentSystem?.equipItem?.(actor, slot, equipItem)) return;
-    if (inventory.removeItem(equipItem.id, 1) < 1) {
-      // 背包移除异常：卸下放回，保持物品不丢
+  _autoEquipPickedTools({ actor, inventory, picked, addedItems = [], operationId, transactionIds, autoEquipState }) {
+    const equipment = actor?.getComponent?.('equipment');
+    if (!equipment || !this.equipmentSystem?.equipItem) return [];
+    const changes = [];
+    for (let index = 0; index < (picked || []).length; index++) {
+      const entry = picked[index];
+      // 优先用实际交给背包事务的物品对象定位来源格；死亡掉落的 picked.item 是克隆。
+      const source = addedItems[index] || entry?.item;
+      if (!source) continue;
+      const definitionId = entry.definitionId || source.definitionId || source.id;
+      const definition = this._definition(definitionId) || {};
+      const item = { ...definition, ...source, definitionId };
+      if (!item.toolType) {
+        const toolCapability = normalizeCapabilities(definition)
+          .find(value => (value?.id || value?.capabilityId) === 'tool');
+        item.toolType = toolCapability?.parameters?.toolType || toolCapability?.toolType || item.toolType;
+      }
+      const slot = resolveLifeToolSlot(item);
+      // 非工具返回 null；未映射生活技能的工具返回空串（只留背包）。
+      if (slot === null) continue;
+      if (!slot || equipment.getEquipment?.(slot)) continue;
+      const slots = inventory.slots || [];
+      const directIndex = slots.findIndex(stack => stack?.item === source);
+      let found = directIndex >= 0
+        ? { stack: slots[directIndex], item: source, index: directIndex }
+        : null;
+      if (!found) {
+        // 可堆叠工具并入旧堆后没有对象身份可追；只有全背包唯一匹配时才允许
+        // 自动装备，多份同名物品时宁可留在背包，也不猜来源堆。
+        const matches = slots.map((stack, index) => ({ stack, index })).filter(({ stack }) =>
+          stack?.item?.id === (item.id || definitionId)
+          && (item.instanceId || null) === (stack.item.instanceId || null));
+        if (matches.length === 1) {
+          found = { ...matches[0], item: matches[0].stack.item };
+        }
+      }
+      if (!found) continue;
+      // 与手动装备一致：穿进槽的是合并当前定义后的独立对象，不能与仍在
+      // 背包堆叠里的 item 共享引用（数量 >1 的工具尤其重要）。
+      const equipItem = { ...found.item, ...item };
+      if (!equipment.isValidEquipmentForSlot?.(equipItem, slot)) continue;
+
+      if (!autoEquipState.touched) {
+        autoEquipState.touched = true;
+        autoEquipState.actorSnapshot = actorSnapshot(actor);
+      }
+      // 先登记再穿：即使随后扣除库存失败，rollback 也会卸下这个槽。
+      autoEquipState.slots.push(slot);
+      this.equipmentSystem.equipItem(actor, slot, equipItem);
+      if (equipment.getEquipment?.(slot) !== equipItem) {
+        throw new Error(`autoEquipFailed:${slot}`);
+      }
+      const removeId = `${operationId}:auto-equip:${slot}`;
+      transactionIds.push(removeId);
+      const removed = this.inventoryTransactions.commit({
+        type: 'remove', inventory, itemId: equipItem.id, quantity: 1,
+        allowPartial: false, slotIndex: found.index, operationId: removeId
+      });
+      if (!removed.ok) throw new Error(`autoEquipRemoveFailed:${removed.code || 'unknown'}`);
+
+      entry.autoEquipped = true;
+      entry.equippedSlot = slot;
+      const messages = [`装备了 ${equipItem.name || item.name || definitionId}`];
+      const info = { slot, item: equipItem, oldItem: null, action: 'equip', auto: true };
+      changes.push({ slot, item: equipItem, messages, info });
+    }
+    return changes;
+  }
+
+  _createAutoEquipEvents(changes = []) {
+    return changes.map(change => ({
+      type: 'item.equipped',
+      payload: { messages: change.messages, info: change.info }
+    }));
+  }
+
+  /** 只撤销本次拾取穿上的槽位；随后由拾取 rollback 恢复背包与 actor 快照。 */
+  _rollbackAutoEquip(actor, autoEquipState) {
+    if (!autoEquipState?.touched) return;
+    const equipment = actor?.getComponent?.('equipment');
+    for (const slot of autoEquipState.slots) {
       this.equipmentSystem?.unequipItem?.(actor, slot);
     }
+    if (autoEquipState.actorSnapshot) restoreActor(actor, autoEquipState.actorSnapshot);
+    autoEquipState.slots.length = 0;
+    autoEquipState.touched = false;
+    autoEquipState.actorSnapshot = null;
   }
 
   _prepareUse(command, actor, inventory) {
@@ -678,11 +795,18 @@ export class ItemLifecycleService {
       ...found.item,
       definitionId: found.item.definitionId || found.item.id
     };
-    if (item.subType === 'tool' && !item.toolType) {
+    if (!item.toolType) {
       const toolCapability = normalizeCapabilities(definition)
         .find(value => (value?.id || value?.capabilityId) === 'tool');
       const toolType = toolCapability?.parameters?.toolType || toolCapability?.toolType;
       if (toolType) item.toolType = toolType;
+    }
+    // 工具类别优先于旧 subType：即使历史数据写着 weapon/mainhand，也不能
+    // 通过显式 payload.slot=mainhand/offhand 绕开生活槽限制。
+    const resolvedLifeToolSlot = resolveLifeToolSlot(item);
+    if (resolvedLifeToolSlot === '') return { ok: false, code: 'itemNotEquippable' };
+    if (resolvedLifeToolSlot !== null && command.payload.slot && command.payload.slot !== resolvedLifeToolSlot) {
+      return { ok: false, code: 'invalidEquipmentSlot' };
     }
     const slot = command.payload.slot || SceneEquipmentFlow.resolveSlot(item);
     if (!slot || !equipment.isValidEquipmentForSlot?.(item, slot)) {

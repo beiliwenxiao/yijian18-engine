@@ -2487,6 +2487,13 @@ export class S02ArmyRescueCoordinator {
         eq.loadEquipment(savedSelf.equipment || {});
       }
     }
+    // 旧将领档的主手/副手工具先归位，再把随身包并入队伍背包；
+    // 此时实体自己的 inventory 仍存在，退回背包不会丢物品。
+    const generalInventory = zhangjiao.getComponent?.('inventory') || null;
+    const generalEquipment = zhangjiao.getComponent?.('equipment') || null;
+    if (generalEquipment && scene.equipmentSystem?.normalizeEquippedLifeTools) {
+      scene.equipmentSystem.normalizeEquippedLifeTools(zhangjiao, { inventory: generalInventory });
+    }
     // 张角只有装备栏（2026-12-12 用户裁定「全队共用一个背包」）：创建流程自带的随身背包
     // （随身药水、旧档随身包物品）并入队伍背包后移除；附身操控时再持有队伍背包实例
     this.teamBag.absorbLegacyInventory(zhangjiao);

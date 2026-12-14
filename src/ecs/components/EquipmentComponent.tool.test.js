@@ -1,3 +1,15 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 import { describe, it, expect } from 'vitest';
 import { EquipmentComponent } from './EquipmentComponent.js';
 import { EquipmentSystem } from '../../systems/EquipmentSystem.js';
@@ -15,9 +27,11 @@ function buildWornAxe() {
 }
 
 describe('工具类道具装备（tool → 生活装备槽，2026-12-07 D1/D2）', () => {
-  it('mainhand 拒绝 tool（D1：工具不占主手）；logging 接受 toolType=axe；toolType 不匹配拒绝', () => {
+  it('mainhand/offhand 拒绝 tool；logging 接受 toolType=axe；toolType 不匹配拒绝', () => {
     const eq = new EquipmentComponent();
     expect(eq.isValidEquipmentForSlot(buildWornAxe(), 'mainhand')).toBe(false);
+    expect(eq.isValidEquipmentForSlot(buildWornAxe(), 'offhand')).toBe(false);
+    expect(eq.isValidEquipmentForSlot({ ...buildWornAxe(), subType: 'weapon' }, 'mainhand')).toBe(false);
     expect(eq.isValidEquipmentForSlot(buildWornAxe(), 'logging')).toBe(true);
     expect(eq.isValidEquipmentForSlot(buildWornAxe(), 'skinning')).toBe(false);
     expect(eq.isValidEquipmentForSlot(buildWornAxe(), 'armor')).toBe(false);
@@ -41,11 +55,26 @@ describe('工具类道具装备（tool → 生活装备槽，2026-12-07 D1/D2）
     expect(eq.getBonusStats().attack).toBe(0);
   });
 
-  it('旧档兼容：mainhand 上已装的工具照常加载（loadEquipment 不做槽位校验）', () => {
+  it('旧档主手工具由 EquipmentSystem 迁入 logging，并撤销主手攻击加成', () => {
     const eq = new EquipmentComponent({ equipment: { mainhand: buildWornAxe() } });
-    expect(eq.getEquipment('mainhand').toolType).toBe('axe');
-    // 旧档 mainhand 工具的 stats 仍计入战斗加成（既有装备零变化）
-    expect(eq.getBonusStats().attack).toBe(10);
+    const entity = {
+      id: 'legacy-tool-owner',
+      components: new Map([['equipment', eq]]),
+      getComponent(name) { return this.components.get(name) || null; }
+    };
+    const stats = {
+      type: 'stats', attack: 20, defense: 0, maxHp: 100, hp: 100, maxMp: 50, mp: 50, speed: 100,
+      elementAttack: {}, elementDefense: {}
+    };
+    entity.components.set('stats', stats);
+
+    const result = new EquipmentSystem().normalizeEquippedLifeTools(entity);
+
+    expect(result.movedToLifeSlot).toHaveLength(1);
+    expect(eq.getEquipment('mainhand')).toBeNull();
+    expect(eq.getEquipment('logging').toolType).toBe('axe');
+    expect(eq.getBonusStats().attack).toBe(0);
+    expect(stats.attack).toBe(10);
   });
 
   it('EquipmentSystem.equipItem 走通 tool 装备到 logging（战斗 stats 不加成）', () => {

@@ -1023,6 +1023,12 @@ export class BaseGameSceneSetup extends Scene {
         inventory.loadLedger(savedPlayer.ledger);
       }
     }
+    // 旧档曾允许斧头/剥皮刀占用主手：背包恢复后统一迁入生活槽或退回背包，
+    // 并按装备加成差量撤销其主手战斗属性。必须在 inventory.loadItems 之后。
+    if (equipment && this.equipmentSystem?.normalizeEquippedLifeTools) {
+      // 内部会按装备前后加成差量重算，并处理主手武器伤害属性基线。
+      this.equipmentSystem.normalizeEquippedLifeTools(player, { inventory });
+    }
     // 将领个人背包恢复（M2-1）：读档时将领实体可能尚未重建（_ensureZhangjiaoEntity
     // 惰性创建）——暂存到场景字段，由将领实体创建方按 entityId 回填（旧档无 generals 段 = null）
     this._savedGeneralsState = Array.isArray(data.generals) ? data.generals : null;

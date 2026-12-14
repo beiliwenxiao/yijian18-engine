@@ -35,6 +35,47 @@ export const TOOL_SLOT_BY_TYPE = Object.freeze({
 });
 
 /**
+ * 是否为生活工具。不能只看 subType：旧物品/其他内容可能把 tool 能力留在
+ * capabilities 里而 subType 仍是 weapon/mainhand；这类物品同样禁止进入主副手。
+ */
+function itemCapabilities(item) {
+  const raw = item?.capabilities;
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object') {
+    return Object.entries(raw).map(([id, value]) => ({
+      id,
+      ...(value && typeof value === 'object' ? value : {})
+    }));
+  }
+  return [];
+}
+
+export function resolveLifeToolType(item) {
+  if (!item || typeof item !== 'object') return null;
+  const declaredType = String(item.toolType || '').trim();
+  if (TOOL_SLOT_BY_TYPE[declaredType]) return declaredType;
+  for (const capability of itemCapabilities(item)) {
+    const id = capability?.id || capability?.capabilityId;
+    if (id !== 'tool') continue;
+    const toolType = capability?.parameters?.toolType || capability?.toolType || null;
+    if (TOOL_SLOT_BY_TYPE[toolType]) return toolType;
+  }
+  return declaredType || null;
+}
+
+export function isLifeTool(item) {
+  return item?.subType === 'tool'
+    || Boolean(resolveLifeToolType(item))
+    || itemCapabilities(item).some(value => (value?.id || value?.capabilityId) === 'tool');
+}
+
+/** 工具唯一允许进入的槽；非工具返回 null，未映射生活技能的工具返回空串。 */
+export function resolveLifeToolSlot(item) {
+  if (!isLifeTool(item)) return null;
+  return TOOL_SLOT_BY_TYPE[resolveLifeToolType(item)] || '';
+}
+
+/**
  * 装备组件
  * 管理角色的装备槽位和装备属性加成
  */
@@ -169,13 +210,14 @@ export class EquipmentComponent extends Component {
    * @returns {boolean}
    */
   isValidEquipmentForSlot(equipment, slotType) {
-    if (!equipment || !equipment.subType) return false;
+    if (!equipment) return false;
 
-    // 生活装备槽：仅收 tool 且 toolType 映射到该槽（skinningKnife→skinning、axe→logging…）
-    if (LIFE_SKILL_SLOT_SET.has(slotType)) {
-      return equipment.subType === 'tool' && TOOL_SLOT_BY_TYPE[equipment.toolType] === slotType;
-    }
+    // 生活工具是独立装备类别：无论旧数据的 subType 写成 weapon/mainhand，
+    // 都只能进入 toolType 对应的生活槽，主手/副手及其余战斗槽一律拒绝。
+    const lifeToolSlot = resolveLifeToolSlot(equipment);
+    if (lifeToolSlot !== null) return lifeToolSlot === slotType && lifeToolSlot !== '';
 
+    if (!equipment.subType) return false;
     const validTypes = {
       accessory: ['accessory'],
       helmet: ['helmet'],

@@ -738,6 +738,9 @@ export class S02RitualFlow {
             nextEquipment.loadEquipment(savedSelf.equipment);
           }
         }
+        if (nextEquipment && scene.equipmentSystem?.normalizeEquippedLifeTools) {
+          scene.equipmentSystem.normalizeEquippedLifeTools(spawned, { inventory: nextInventory });
+        }
         const legacyMemberAlive = alive ? legacyMember : null;
         if (legacyMemberAlive) {
           const member = spawned.getComponent?.('squadMember');
