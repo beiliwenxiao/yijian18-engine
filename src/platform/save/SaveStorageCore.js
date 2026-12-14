@@ -148,6 +148,46 @@ function currentSaveMeta() {
     };
 }
 
+/** 定位运行时存档中的 U+FFFD / 孤立代理项；命中首个即返回，避免为诊断遍历全部历史。 */
+function findReplacementCharPath(value, path = '$', seen = new WeakSet()) {
+    if (typeof value === 'string') {
+        const replacementIndex = value.indexOf('\uFFFD');
+        let index = replacementIndex;
+        let kind = 'U+FFFD';
+        if (index < 0) {
+            for (let charIndex = 0; charIndex < value.length; charIndex++) {
+                const code = value.charCodeAt(charIndex);
+                const high = code >= 0xD800 && code <= 0xDBFF;
+                const low = code >= 0xDC00 && code <= 0xDFFF;
+                if (!high && !low) continue;
+                const validPair = high
+                    && value.charCodeAt(charIndex + 1) >= 0xDC00
+                    && value.charCodeAt(charIndex + 1) <= 0xDFFF;
+                if (validPair) charIndex++;
+                else { index = charIndex; kind = 'lone-surrogate'; break; }
+            }
+        }
+        return index >= 0
+            ? { path, index, kind, snippet: value.slice(Math.max(0, index - 50), index + 70) }
+            : null;
+    }
+    if (!value || typeof value !== 'object') return null;
+    if (seen.has(value)) return null;
+    seen.add(value);
+    if (Array.isArray(value)) {
+        for (let index = 0; index < value.length; index++) {
+            const hit = findReplacementCharPath(value[index], `${path}[${index}]`, seen);
+            if (hit) return hit;
+        }
+        return null;
+    }
+    for (const [key, child] of Object.entries(value)) {
+        const hit = findReplacementCharPath(child, `${path}.${key}`, seen);
+        if (hit) return hit;
+    }
+    return null;
+}
+
 function saveFilePath(slotId, fileName) {
     if (!SAVE_SLOT_ID_PATTERN.test(slotId)) throw new RangeError(`无效存档文件栏位: ${slotId}`);
     return `${SAVE_FILES_ROOT}/${slotId}/${fileName}`;
@@ -188,8 +228,7 @@ async function persistSaveFiles(slotId, snapshot) {
     if (!snapshot) {
         return { ok: false, errors: [{ code: 'missingSnapshot', path: slotId, message: '没有可写入文件的存档快照' }] };
     }
-    const diskSnapshot = JSON.parse(JSON.stringify(snapshot));
-    const preview = diskSnapshot.meta?.preview;
+    const preview = snapshot.meta?.preview;
     const previewMatch = typeof preview === 'string'
         ? /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(preview)
         : null;
@@ -197,29 +236,58 @@ async function persistSaveFiles(slotId, snapshot) {
         return { ok: false, errors: [{ code: 'missingPreview', path: slotId, message: '当前画面缩略图不可用，未写入存档文件' }] };
     }
 
+    shell.lastSaveSnapshotForDiagnostics = snapshot;
+    const mojibakeHit = findReplacementCharPath(snapshot);
+    if (mojibakeHit) {
+        console.error('[SaveEncoding] 存档运行时对象含非法 Unicode，拒绝写入磁盘镜像；可用 shell.lastSaveSnapshotForDiagnostics 检查', mojibakeHit);
+        return {
+            ok: false,
+            errors: [{
+                code: 'mojibakeContentRejected',
+                path: slotId,
+                message: `存档含非法 Unicode（${mojibakeHit.kind}）：${mojibakeHit.path}，片段：${mojibakeHit.snippet}`,
+                hits: [mojibakeHit]
+            }]
+        };
+    }
+
     const extension = previewMatch[1] === 'jpeg' ? 'jpg' : previewMatch[1];
+    // 只复制 meta 并替换两个浅字段；禁止为删 preview 对整份大档做 JSON 深拷贝。
+    const diskSnapshot = {
+        ...snapshot,
+        meta: { ...snapshot.meta, previewFile: `thumbnail.${extension}` }
+    };
     delete diskSnapshot.meta.preview;
-    diskSnapshot.meta.previewFile = `thumbnail.${extension}`;
     const snapshotPath = saveFilePath(slotId, 'snapshot.json');
     const thumbnailPath = saveFilePath(slotId, diskSnapshot.meta.previewFile);
     const thumbnailWrite = await writeSaveFile(thumbnailPath, previewMatch[2], 'base64');
     if (!thumbnailWrite.ok) return thumbnailWrite;
-    const snapshotWrite = await writeSaveFile(snapshotPath, JSON.stringify(diskSnapshot, null, 2));
+    // 紧凑 JSON：存档由程序读取，pretty-print 会让几十 MB 快照再膨胀数倍并增加编码耗时。
+    const snapshotWrite = await writeSaveFile(snapshotPath, JSON.stringify(diskSnapshot));
     if (!snapshotWrite.ok) return snapshotWrite;
     return { ok: true, errors: [], snapshotPath, thumbnailPath };
 }
 
 async function saveCurrentGame({ silent = false } = {}) {
     if (!shell.gameStarted || !shell.scene?.playerEntity) return null;
+    const startedAt = performance.now();
     await shell.saveStorageReady;
+    const readyMs = performance.now() - startedAt;
+    const previewStartedAt = performance.now();
     await captureFreshSavePreview();
+    const previewMs = performance.now() - previewStartedAt;
+    const saveStartedAt = performance.now();
     const result = await shell.saveGames.saveAsync(shell.activeSaveSlot, currentSaveMeta());
+    const saveMs = performance.now() - saveStartedAt;
     if (!result.ok) {
         if (!silent) shell.setLoginMessage('手动保存失败，请稍后重试。');
         console.warn('手动保存失败', result.errors);
         return result;
     }
+    const mirrorStartedAt = performance.now();
     const fileResult = await persistSaveFiles(shell.saveGames.slotId(shell.activeSaveSlot), result.snapshot);
+    const mirrorMs = performance.now() - mirrorStartedAt;
+    console.info(`[SavePerf] manual ready=${readyMs.toFixed(1)}ms preview=${previewMs.toFixed(1)}ms save=${saveMs.toFixed(1)}ms mirror=${mirrorMs.toFixed(1)}ms total=${(performance.now() - startedAt).toFixed(1)}ms`);
     // IndexedDB 是运行时存档权威；开发目录镜像失败（连接中断/服务重启）不把
     // 已成功的手动存档改判为失败——与 AutoSaveCore 口径一致。
     const completed = {

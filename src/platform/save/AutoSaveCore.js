@@ -58,7 +58,9 @@ async function prepareAutoSave({ reason = 'unknown', checkpointId = null, sceneI
 }
 
 async function performAutoSave({ reason = 'unknown', checkpointId = null, checkpointMode = 'bestEffort' } = {}, { meta, slot = null } = {}) {
+    const startedAt = performance.now();
     const result = await shell.saveGames.saveAutoAsync(meta, { slot });
+    const saveMs = performance.now() - startedAt;
     if (!result.ok) {
         // Snapshot 失败时 saveAuto 不会覆盖目标槽位；调用方决定该 checkpoint 是否可阻断流程。
         if (checkpointMode !== 'bestEffort') showAutoSaveStatus('自动存档保存失败', 'error');
@@ -81,7 +83,10 @@ async function performAutoSave({ reason = 'unknown', checkpointId = null, checkp
             errors
         };
     }
+    const mirrorStartedAt = performance.now();
     const fileResult = await shell.persistSaveFiles(result.autoSlotId, result.snapshot);
+    const mirrorMs = performance.now() - mirrorStartedAt;
+    console.info(`[SavePerf] auto reason=${reason} save=${saveMs.toFixed(1)}ms mirror=${mirrorMs.toFixed(1)}ms total=${(performance.now() - startedAt).toFixed(1)}ms`);
     const completed = {
         ...result,
         ok: true, // 文件镜像失败不阻断游戏流程，IndexedDB 已成功保存

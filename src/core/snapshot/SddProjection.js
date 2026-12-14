@@ -81,6 +81,10 @@ export function projectSnapshotToSdd(snapshot) {
       stateRevisions: cloneData(authority.stateRevisions) ?? null,
       lastEventSequence: authority.lastEventSequence ?? null,
       logicalClock: cloneData(authority.logicalClock) ?? null,
+      // 新增字段仅在权威快照实际提供时写入，保持旧测试/旧形状的往返等价。
+      ...(authority.monotonicClock !== undefined
+        ? { monotonicClock: cloneData(authority.monotonicClock) }
+        : {}),
       rngState: cloneData(authority.rngState) ?? null,
       operationLedger: cloneData(authority.operationLedger) ?? null
     },
@@ -115,6 +119,7 @@ export function projectSddToSnapshot(document) {
         ...(clock.stateRevisions != null ? { stateRevisions: cloneData(clock.stateRevisions) } : {}),
         ...(clock.lastEventSequence != null ? { lastEventSequence: clock.lastEventSequence } : {}),
         ...(clock.logicalClock != null ? { logicalClock: cloneData(clock.logicalClock) } : {}),
+        ...(clock.monotonicClock != null ? { monotonicClock: cloneData(clock.monotonicClock) } : {}),
         ...(clock.rngState != null ? { rngState: cloneData(clock.rngState) } : {}),
         ...(clock.operationLedger != null ? { operationLedger: cloneData(clock.operationLedger) } : {}),
         serviceStates: {

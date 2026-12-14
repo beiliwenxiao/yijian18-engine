@@ -145,9 +145,9 @@
 | `authority` | 权威快照 | 权威快照服务 |
 | `scene` | 场景运行态：流式区块状态、区域状态、篝火、容器背包、已拾取与已清空的放置物、六个玩法系统字段、战斗与救援状态、昼夜与天气等 | [captureSceneSaveState](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js#L37-L115) |
 
-`authority` 的字段是 `snapshotSchemaVersion`、`definitionRevision`、`stateRevisions`、`lastEventSequence`、`logicalClock`、`rngState`、`operationLedger`、`serviceStates` 和 `providerMetadata`。跨区域的回滚草稿不带 `authority`，改为带 `content`；产品存档里出现 `content` 会被判定为不合法。
+`authority` 的字段是 `snapshotSchemaVersion`、`definitionRevision`、`stateRevisions`、`lastEventSequence`、`logicalClock`、`monotonicClock`（旧档可缺省）、`rngState`、`operationLedger`、`serviceStates` 和 `providerMetadata`。`monotonicClock` 是操作账本 TTL 的毫秒时间基准，读档时先于 `operationLedger` 恢复；缺少该字段的旧档把已有记录的 TTL 起点视为本次恢复，避免 `updatedAt=0` 导致全部旧幂等记录被立即误删。跨区域的回滚草稿不带 `authority`，改为带 `content`；产品存档里出现 `content` 会被判定为不合法。
 
-`sdd.document` 的节点分三类：标量 `campaignId`、`gameSchemaVersion`、`currentSceneId`；与 game 段对应的 `player`、`ui.tutorial`、`ui.dialogue`、`world.scene`、`quests`、`narrative`、`eventJournal`；以及 `clock`，它包含权威快照的七个字段。
+`sdd.document` 的节点分三类：标量 `campaignId`、`gameSchemaVersion`、`currentSceneId`；与 game 段对应的 `player`、`ui.tutorial`、`ui.dialogue`、`world.scene`、`quests`、`narrative`、`eventJournal`；以及 `clock`，它包含权威快照的时钟、版本、随机数与账本字段。
 
 **创作文档**
 

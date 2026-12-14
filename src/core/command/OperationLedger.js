@@ -10,6 +10,8 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
+import { stableDigest, sha256Text } from '../StableDigest.js';
+
 const TERMINAL_STATES = new Set(['committed', 'failed']);
 
 export const OperationLedgerState = Object.freeze({
@@ -21,12 +23,7 @@ export const OperationLedgerState = Object.freeze({
 
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const hasText = value => typeof value === 'string' && value.trim().length > 0;
-
-function stableValue(value) {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.keys(value).sort().map(key => [key, stableValue(value[key])]));
-}
+const isSha256Fingerprint = value => typeof value === 'string' && /^sha256-[0-9a-f]{64}$/.test(value);
 
 /** requestId/clientSequence/expectedStateRevision 不属于业务 operation fingerprint。 */
 export function fingerprintOperation(command) {
@@ -37,7 +34,20 @@ export function fingerprintOperation(command) {
     expectedStateRevision: _expectedStateRevision,
     ...semantic
   } = command || {};
-  return JSON.stringify(stableValue(semantic));
+  return stableDigest(semantic);
+}
+
+/** 旧档保存的是 canonical JSON 原文；幂等比较时换算为同一摘要。 */
+function fingerprintsMatch(stored, incoming) {
+  if (stored === incoming) return true;
+  if (typeof stored !== 'string' || typeof incoming !== 'string') return false;
+  if (isSha256Fingerprint(stored) && !isSha256Fingerprint(incoming)) {
+    return `sha256-${sha256Text(incoming)}` === stored;
+  }
+  if (isSha256Fingerprint(incoming) && !isSha256Fingerprint(stored)) {
+    return `sha256-${sha256Text(stored)}` === incoming;
+  }
+  return false;
 }
 
 function deferred() {
@@ -69,7 +79,7 @@ export class OperationLedger {
     this.prune();
     const existing = this.entries.get(operationId);
     if (existing) {
-      if (existing.fingerprint !== fingerprint) {
+      if (!fingerprintsMatch(existing.fingerprint, fingerprint)) {
         return Object.freeze({ status: 'conflict', replay: false, code: 'operationConflict' });
       }
       if (existing.status === OperationLedgerState.IN_FLIGHT) {
@@ -152,24 +162,34 @@ export class OperationLedger {
 
   snapshot(metadata = {}) {
     const projected = metadata?.projectedOperation || null;
+    const now = this.now();
     return {
       version: 1,
-      entries: [...this.entries.values()].map(entry => {
-        const projectCurrent = projected?.operationId === entry.operationId
-          && entry.status === OperationLedgerState.IN_FLIGHT
-          && projected.result;
-        const status = projectCurrent ? OperationLedgerState.COMMITTED : entry.status;
-        return {
-          operationId: entry.operationId,
-          fingerprint: entry.fingerprint,
-          status,
-          createdAt: entry.createdAt,
-          updatedAt: entry.updatedAt,
-          ...(TERMINAL_STATES.has(status)
-            ? { result: clone(projectCurrent ? projected.result : entry.result) }
-            : {})
-        };
-      })
+      entries: [...this.entries.values()]
+        .filter(entry => {
+          // 采集必须保持运行时不变：只从导出副本剔除过期终态记录。
+          // in-flight 不参与 TTL；projectedOperation 对应记录必须保留给封账投影。
+          if (entry.operationId === projected?.operationId) return true;
+          return this.ttlMs === 0
+            || entry.status === OperationLedgerState.IN_FLIGHT
+            || now - entry.updatedAt < this.ttlMs;
+        })
+        .map(entry => {
+          const projectCurrent = projected?.operationId === entry.operationId
+            && entry.status === OperationLedgerState.IN_FLIGHT
+            && projected.result;
+          const status = projectCurrent ? OperationLedgerState.COMMITTED : entry.status;
+          return {
+            operationId: entry.operationId,
+            fingerprint: entry.fingerprint,
+            status,
+            createdAt: entry.createdAt,
+            updatedAt: entry.updatedAt,
+            ...(TERMINAL_STATES.has(status)
+              ? { result: clone(projectCurrent ? projected.result : entry.result) }
+              : {})
+          };
+        })
     };
   }
 
@@ -181,14 +201,26 @@ export class OperationLedger {
     return { ok: valid, errors: valid ? [] : [{ code: 'invalidOperationLedger', path: '', message: 'operation ledger snapshot 非法' }] };
   }
 
-  restore(snapshot) {
+  restore(snapshot, { clockRestored = true } = {}) {
     const validation = this.validateSnapshot(snapshot);
     if (!validation.ok) throw new TypeError(validation.errors[0].message);
     const entries = new Map();
+    // 旧档没有 monotonicClock，且历史 updatedAt 多为无意义的 0。此时若直接按当前
+    // 时钟淘汰，会把仍需幂等重放的旧操作全部删掉；因此以本次恢复为新的 TTL 起点。
+    const legacyTimeBase = clockRestored === false;
+    const restoredAt = this.now();
     for (const saved of snapshot.entries) {
       const interrupted = saved.status === OperationLedgerState.IN_FLIGHT;
+      const timestampBase = legacyTimeBase
+        ? { createdAt: restoredAt, updatedAt: restoredAt }
+        : {};
       entries.set(saved.operationId, {
         ...clone(saved),
+        ...timestampBase,
+        // 旧档的 canonical JSON 原文指纹在恢复时换成定长摘要；幂等比较同时兼容旧值。
+        fingerprint: isSha256Fingerprint(saved.fingerprint)
+          ? saved.fingerprint
+          : `sha256-${sha256Text(saved.fingerprint)}`,
         status: interrupted ? OperationLedgerState.FAILED : saved.status,
         result: interrupted ? {
           ok: false,
@@ -208,6 +240,8 @@ export class OperationLedger {
       });
     }
     this.entries = entries;
+    // 不在 restore 中按目标时钟 prune：AuthoritySnapshotService 失败回滚会先恢复账本、
+    // 后恢复时钟，立即清理可能用错误的时间基准删掉回滚记录。TTL 由下次 claim/snapshot 处理。
     this._enforceCapacity();
     return this;
   }

@@ -676,10 +676,6 @@ export class BaseGameSceneSetup extends Scene {
       kind: 'saveGame',
       ...(this._authorityCheckpointProjection || {})
     };
-    const operationSnapshot = this.sceneRuntime?.operationLedger?.snapshot?.(checkpointMetadata);
-    checkpointMetadata.committedOperations = Object.fromEntries((operationSnapshot?.entries || [])
-      .filter(entry => entry.status === 'committed' && entry.result)
-      .map(entry => [entry.operationId, entry.result]));
 
     // 产品存档绝不捕获运行中的 Trigger 技术账本；由 checkpoint 队列等待封账后重试。
     // 跨 Region 回滚草稿（includeAuthority=false）由发起切区的 Trigger 在自身动作内同步捕获，
@@ -698,7 +694,10 @@ export class BaseGameSceneSetup extends Scene {
     const contentState = includeAuthority
       ? null
       : this.gameLoader?.serialize?.(player?.id || null, checkpointMetadata) || null;
-    const snapshot = JSON.parse(JSON.stringify({
+    const authorityState = includeAuthority
+      ? this.sceneRuntime?.authoritySnapshotService?.capture?.(checkpointMetadata) || null
+      : undefined;
+    const rawSnapshot = {
       campaignId: CAMPAIGN_ID,
       schemaVersion: SAVE_SCHEMA_VERSION,
       currentSceneId: this.currentSceneId || this.editorSceneId || 'S01',
@@ -743,13 +742,22 @@ export class BaseGameSceneSetup extends Scene {
         }),
       tutorial: this.tutorialSystem?.saveProgress?.() || null,
       dialogue: this.dialogueSystem?.saveState?.() || null,
-      authority: includeAuthority
-        ? this.sceneRuntime?.authoritySnapshotService?.capture?.(checkpointMetadata) || null
-        : undefined,
+      authority: authorityState,
       ...(includeAuthority ? {} : { content: contentState }),
       scene: this.captureSceneSaveState({ snapshotMeta })
-    }));
-    const validation = this.validateSaveState(snapshot, { requireAuthority: includeAuthority });
+    };
+    // authority 已由 AuthoritySnapshotService 逐项克隆/净化，不能再随整份快照做一次
+    // JSON 往返（事件与操作历史可达十几 MB）。其余段保留原有 undefined 剔除与净化。
+    const serializableRest = { ...rawSnapshot };
+    delete serializableRest.authority;
+    const snapshot = {
+      ...JSON.parse(JSON.stringify(serializableRest)),
+      ...(includeAuthority ? { authority: authorityState } : {})
+    };
+    const validation = this.validateSaveState(snapshot, {
+      requireAuthority: includeAuthority,
+      saveCapture: true
+    });
     if (!validation.ok) {
       const error = new Error('拒绝生成包含旧剧情或非法 canonical 状态的新存档');
       error.name = 'InvalidSaveStateError';
@@ -759,7 +767,7 @@ export class BaseGameSceneSetup extends Scene {
     return snapshot;
   }
 
-  validateSaveState(data, { requireAuthority = true } = {}) {
+  validateSaveState(data, { requireAuthority = true, saveCapture = false } = {}) {
     const errors = [];
     const incompatible = (path) => errors.push({
       code: 'incompatibleSave',
@@ -774,7 +782,15 @@ export class BaseGameSceneSetup extends Scene {
     if (data.campaignId !== CAMPAIGN_ID) incompatible('campaignId');
     if (data.schemaVersion !== SAVE_SCHEMA_VERSION) incompatible('schemaVersion');
     if (!CANONICAL_SCENE_ID.test(data.currentSceneId || '')) incompatible('currentSceneId');
-    const legacyPath = findLegacySavePath(data);
+    // 保存采集时数据刚由运行时导出；旧剧情扫描不必递归全部 operation/event 历史。
+    // 读档（saveCapture=false）仍对完整存档执行旧格式检查。
+    const legacyPath = saveCapture
+      ? [data.player, data.generals, data.tutorial, data.dialogue, data.scene,
+        data.authority?.serviceStates?.campaignContent,
+        data.authority?.serviceStates?.quests]
+        .map(section => section == null ? null : findLegacySavePath(section))
+        .find(Boolean)
+      : findLegacySavePath(data);
     if (legacyPath) incompatible(legacyPath);
 
     if (data.scene?.timeState != null) {
@@ -797,7 +813,9 @@ export class BaseGameSceneSetup extends Scene {
     if (requireAuthority && (!data.authority || typeof data.authority !== 'object' || Array.isArray(data.authority))) {
       incompatible('authority');
     } else if (requireAuthority && typeof this.sceneRuntime?.authoritySnapshotService?.validate === 'function') {
-      const authorityCheck = this.sceneRuntime.authoritySnapshotService.validate(data.authority);
+      const authorityCheck = this.sceneRuntime.authoritySnapshotService.validate(data.authority, {
+        verifyEventPayloads: !saveCapture
+      });
       errors.push(...(authorityCheck.errors || []).map(error => ({
         ...error,
         path: `authority.${error.path || ''}`.replace(/\.$/, '')

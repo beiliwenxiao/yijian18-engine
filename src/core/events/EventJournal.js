@@ -10,6 +10,9 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
+import { stableDigest, canonicalDigestInput, sha256Text } from '../StableDigest.js';
+import { compactCommandHistoryValue } from '../command/CommandContracts.js';
+
 export const EVENT_JOURNAL_SCHEMA_VERSION = 2;
 
 const EVENT_STATUS = new Set(['pending', 'running', 'succeeded', 'blocked', 'failed', 'cancelled']);
@@ -20,14 +23,18 @@ const hasText = value => typeof value === 'string' && value.trim().length > 0;
 
 let fallbackRunSequence = 0;
 
-function stableValue(value) {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.keys(value).sort().map(key => [key, stableValue(value[key])]));
+function fingerprint(value) {
+  return stableDigest(value);
 }
 
-function fingerprint(value) {
-  return JSON.stringify(stableValue(value));
+/** 旧版 fingerprint 是 canonical JSON 原文；仅迁移旧档时按同一原文换算 SHA-256。 */
+function isLegacyCanonicalFingerprint(value) {
+  return typeof value === 'string' && !value.startsWith('sha256-');
+}
+
+function upgradeEventPayloadFingerprint(record) {
+  if (!record || !isLegacyCanonicalFingerprint(record.payloadFingerprint)) return;
+  record.payloadFingerprint = `sha256-${sha256Text(record.payloadFingerprint)}`;
 }
 
 function createRunId() {
@@ -45,8 +52,8 @@ function executionKey(triggerId, stepId) {
   return `${triggerId}:${stepId}`;
 }
 
-function eventPayloadFingerprint(value = {}) {
-  return fingerprint({
+function eventIdentity(value = {}) {
+  return {
     kind: value.kind || null,
     eventDefinitionId: value.eventDefinitionId || null,
     type: value.type,
@@ -54,7 +61,50 @@ function eventPayloadFingerprint(value = {}) {
     actorRef: value.actorRef || null,
     sceneId: value.sceneId || null,
     payload: value.payload || {}
-  });
+  };
+}
+
+function eventPayloadFingerprint(value = {}) {
+  return fingerprint(eventIdentity(value));
+}
+
+/** 旧版 fingerprint 的原文就是 canonical JSON；仅供旧档校验与一次性升级。 */
+function legacyEventPayloadFingerprint(value = {}) {
+  return canonicalDigestInput(eventIdentity(value));
+}
+
+function isSha256Fingerprint(value) {
+  return typeof value === 'string' && /^sha256-[0-9a-f]{64}$/.test(value);
+}
+
+/**
+ * 已终态且不会再作为待处理输入的事件，可移除命令结果中与权威黑板重复的整份状态。
+ * 原 payloadFingerprint 始终代表完整原始事件身份；storedPayloadFingerprint 只校验
+ * 裁剪后的落盘内容。失败/阻塞事件可能用于排查或重试，保持完整。
+ */
+function compactHistoricalEventPayload(record) {
+  // ApplicationEvent 可能仍有未登记回执的消费者（缺失 receipt 也视为 backlog），
+  // 因此只压缩仅供投影/审计的 CommittedEvent，避免改变事件重放输入。
+  if (!record || record.kind !== 'CommittedEvent'
+    || !['succeeded', 'cancelled'].includes(record.status)) return false;
+  if (!compactCommandHistoryValue(record.payload)) return false;
+  record.payloadCompacted = true;
+  record.storedPayloadFingerprint = eventPayloadFingerprint(record);
+  return true;
+}
+
+function incomingPayloadMatches(record, incomingPayload) {
+  const payload = incomingPayload || {};
+  const identity = { ...record, payload };
+  const incoming = eventPayloadFingerprint(identity);
+  if (record.payloadFingerprint === incoming
+    || (isLegacyCanonicalFingerprint(record.payloadFingerprint)
+      && record.payloadFingerprint === legacyEventPayloadFingerprint(identity))) return true;
+  if (record.payloadCompacted !== true || !record.storedPayloadFingerprint) return false;
+  // 旧调用仍持完整原始 payload：只裁剪入参副本后与存储摘要比较。
+  const compactedPayload = clone(payload);
+  compactCommandHistoryValue(compactedPayload);
+  return record.storedPayloadFingerprint === eventPayloadFingerprint({ ...record, payload: compactedPayload });
 }
 
 /** 全局事件账本：只保存可序列化事件事实和步骤执行证据。 */
@@ -84,7 +134,14 @@ export class EventJournal {
     const payloadFingerprint = eventPayloadFingerprint(candidate);
     const existing = this.events.get(resolvedEventId);
     if (existing) {
-      if (existing.payloadFingerprint !== payloadFingerprint) {
+      const sameIdentity = existing.kind === candidate.kind
+        && existing.eventDefinitionId === candidate.eventDefinitionId
+        && existing.type === candidate.type
+        && fingerprint(existing.source) === fingerprint(candidate.source)
+        && existing.actorRef === candidate.actorRef
+        && existing.sceneId === candidate.sceneId
+        && incomingPayloadMatches(existing, candidate.payload);
+      if (!sameIdentity) {
         const conflict = new Error('eventId already belongs to a different canonical event payload');
         conflict.code = 'eventPayloadConflict';
         conflict.details = {
@@ -209,22 +266,21 @@ export class EventJournal {
   } = {}) {
     const record = this.events.get(eventId);
     if (!record) return { ok: false, code: 'unknownEventId' };
-    const expectedPayload = record.payload || {};
     const incomingPayload = payload || {};
     const compatible = record.type === type
       && record.eventDefinitionId === eventDefinitionId
       && fingerprint(record.source) === fingerprint(source)
       && record.actorRef === actorRef
       && record.sceneId === sceneId
-      && fingerprint(expectedPayload) === fingerprint(incomingPayload);
+      && incomingPayloadMatches(record, incomingPayload);
     if (compatible) return { ok: true, event: clone(record) };
     return {
       ok: false,
       code: 'eventPayloadConflict',
       details: {
         eventId,
-        existingPayloadFingerprint: fingerprint(expectedPayload),
-        incomingPayloadFingerprint: fingerprint(incomingPayload),
+        existingPayloadFingerprint: record.payloadFingerprint,
+        incomingPayloadFingerprint: eventPayloadFingerprint({ ...record, payload: incomingPayload }),
         incomingType: type,
         existingType: record.type,
         incomingEventDefinitionId: eventDefinitionId,
@@ -327,6 +383,16 @@ export class EventJournal {
     return this.get(record.eventId);
   }
 
+  /** 忙态守卫专用：只返回运行中事件 ID，不克隆事件与 payload。 */
+  getRunningEventIds() {
+    const ids = [];
+    for (const eventId of this.order) {
+      const record = this.events.get(eventId);
+      if (record?.status === 'running') ids.push(eventId);
+    }
+    return ids;
+  }
+
   snapshot(metadata = {}) {
     const projected = metadata?.projectedOperation || null;
     const committedOperations = metadata?.committedOperations || {};
@@ -341,6 +407,7 @@ export class EventJournal {
         execution.result = clone(committedResult);
       }
       this._refreshEventStatus(copy);
+      compactHistoricalEventPayload(copy);
       return copy;
     });
     return {
@@ -351,7 +418,7 @@ export class EventJournal {
     };
   }
 
-  validate(snapshot) {
+  validate(snapshot, { verifyPayloadFingerprints = true } = {}) {
     const errors = [];
     if (!snapshot || snapshot.schemaVersion !== EVENT_JOURNAL_SCHEMA_VERSION) {
       return { ok: false, errors: [error('invalidEventJournalSchema', 'schemaVersion', '事件账本版本不兼容')] };
@@ -365,8 +432,23 @@ export class EventJournal {
       if (!hasText(record?.eventId) || ids.has(record.eventId)) errors.push(error('invalidEventId', `${path}.eventId`, 'eventId 缺失或重复'));
       ids.add(record?.eventId);
       if (!hasText(record?.type)) errors.push(error('invalidEventType', `${path}.type`, '事件 type 缺失'));
-      if (!hasText(record?.payloadFingerprint) || record.payloadFingerprint !== eventPayloadFingerprint(record)) {
-        errors.push(error('invalidEventPayloadFingerprint', `${path}.payloadFingerprint`, '事件载荷指纹不匹配'));
+      if (verifyPayloadFingerprints) {
+        if (!hasText(record?.payloadFingerprint)) {
+          errors.push(error('invalidEventPayloadFingerprint', `${path}.payloadFingerprint`, '事件载荷指纹缺失'));
+        } else if (record.payloadCompacted === true) {
+          if (!isSha256Fingerprint(record.storedPayloadFingerprint)
+            || record.storedPayloadFingerprint !== eventPayloadFingerprint(record)) {
+            errors.push(error('invalidEventPayloadFingerprint', `${path}.storedPayloadFingerprint`, '精简事件载荷指纹不匹配'));
+          }
+        } else {
+          const expected = eventPayloadFingerprint(record);
+          const matches = record.payloadFingerprint === expected
+            || (isLegacyCanonicalFingerprint(record.payloadFingerprint)
+              && record.payloadFingerprint === legacyEventPayloadFingerprint(record));
+          if (!matches) {
+            errors.push(error('invalidEventPayloadFingerprint', `${path}.payloadFingerprint`, '事件载荷指纹不匹配'));
+          }
+        }
       }
       if (!EVENT_STATUS.has(record?.status)) errors.push(error('invalidEventStatus', `${path}.status`, '事件状态非法'));
       if (!Number.isInteger(record?.logicalTime) || record.logicalTime < 0) errors.push(error('invalidEventLogicalTime', `${path}.logicalTime`, '事件逻辑时间非法'));
@@ -427,6 +509,8 @@ export class EventJournal {
     if (!validation.ok) return validation;
     const restoredEvents = snapshot.events.map(raw => {
       const record = clone(raw);
+      upgradeEventPayloadFingerprint(record);
+      compactHistoricalEventPayload(record);
       for (const execution of Object.values(record.executions)) {
         if (execution.status !== 'running') continue;
         execution.status = 'failed';
@@ -452,7 +536,7 @@ export class EventJournal {
   asSnapshotProvider() {
     return {
       snapshot: metadata => this.snapshot(metadata),
-      validate: snapshot => this.validate(snapshot),
+      validate: (snapshot, options) => this.validate(snapshot, options),
       restore: snapshot => this.restore(snapshot),
       required: true
     };

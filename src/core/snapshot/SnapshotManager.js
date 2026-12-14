@@ -29,6 +29,10 @@
 /** 快照格式版本 */
 export const SNAPSHOT_VERSION = 1;
 
+const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
+  ? performance.now()
+  : Date.now());
+
 export class SnapshotManager {
   /**
    * @param {Object} [config]
@@ -96,10 +100,13 @@ export class SnapshotManager {
    * @returns {{ok: boolean, snapshot?: Object, errors: Array<Object>}}
    */
   capture(meta = {}) {
+    const captureStartedAt = nowMs();
     const data = {};
     const errors = [];
+    const providerTimings = {};
 
     for (const [key, provider] of this.providers) {
+      const providerStartedAt = nowMs();
       try {
         data[key] = provider.snapshot(meta);
       } catch (e) {
@@ -111,6 +118,8 @@ export class SnapshotManager {
           ...(Array.isArray(e?.eventIds) ? { eventIds: [...e.eventIds] } : {}),
           ...(Array.isArray(e?.triggerIds) ? { triggerIds: [...e.triggerIds] } : {})
         });
+      } finally {
+        providerTimings[key] = Number((nowMs() - providerStartedAt).toFixed(1));
       }
     }
 
@@ -124,14 +133,21 @@ export class SnapshotManager {
     };
     // SDD 双写：投影挂 snapshot.sdd 供后续版本消费（双写不双读）。
     // 投影失败只告警不阻断产品存档——投影是冗余数据，不是权威路径。
+    let sddMs = 0;
     if (this.documentProjector) {
+      const sddStartedAt = nowMs();
       try {
         const projection = this.documentProjector(snapshot);
         if (projection && typeof projection === 'object') snapshot.sdd = projection;
       } catch (error) {
         console.warn('SnapshotManager: SDD 双写投影失败（不影响产品存档）', error);
+      } finally {
+        sddMs = Number((nowMs() - sddStartedAt).toFixed(1));
       }
     }
+    const totalMs = Number((nowMs() - captureStartedAt).toFixed(1));
+    // 只在真正保存/回滚采集时输出一条轻量计时；不序列化大对象、不统计字节数。
+    console.info(`[SavePerf] capture total=${totalMs}ms sdd=${sddMs}ms providers=${JSON.stringify(providerTimings)} label=${meta?.label || 'save'}`);
     return { ok: true, errors: [], snapshot };
   }
 

@@ -45,7 +45,7 @@
 | 事件账本（EventJournal） | 全局事件的记录本，保存事件本身、触发器步骤的执行记录和每个消费者的回执。它回答「这个事件被谁处理到了哪一步」 | [EventJournal.js](file:///d:/yijian18-engine/src/core/events/EventJournal.js#L60-L491) | 存档的 `serviceStates.eventJournal` |
 | 消费者回执 | 某个消费者处理某个事件的进度，状态为 pending、running、succeeded、failed、skipped | [EventJournal.js](file:///d:/yijian18-engine/src/core/events/EventJournal.js#L132-L191) | 事件账本 |
 | 投影（Projection） | 由已提交事件经 reducer 推导出的只读查询结果，字段为 `projectionType`、`projectionId`、`stateRevision`、`projectionRevision`、`lastEventSequence`、`value`。投影不等于状态，不能反向写入状态 | [ProjectionStore.js](file:///d:/yijian18-engine/src/core/command/ProjectionStore.js#L60-L106) | 投影快照 |
-| 权威时钟 | 逻辑时钟取非负整数，每条提交成功的命令使其加一；单调时钟用于账本计时；墙钟可设置或推进。三者都由外部推进，不读取平台时间 | [AuthorityClocks.js](file:///d:/yijian18-engine/src/core/command/AuthorityClocks.js#L18-L51) | 存档的 `logicalClock` |
+| 权威时钟 | 逻辑时钟取非负整数，每条提交成功的命令使其加一；单调时钟以毫秒为单位，由 `GameSceneRuntime` 在去重后的 `SYSTEMS` 帧按 `deltaTime` 推进，供账本 TTL 与触发器冷却计时，并随权威快照持久化/恢复；墙钟可设置或推进。三者都由外部推进，不读取平台时间 | [AuthorityClocks.js](file:///d:/yijian18-engine/src/core/command/AuthorityClocks.js#L18-L49)、[GameSceneRuntime.js](file:///d:/yijian18-engine/src/core/scene/GameSceneRuntime.js#L471-L488) | 存档的 `logicalClock`、`monotonicClock` |
 | 权威随机 | 由种子、流名、子流名和计数器确定的随机源。每条命令开启一个事务，命令提交时才写回计数器 | [AuthorityRng.js](file:///d:/yijian18-engine/src/core/command/AuthorityRng.js#L31-L99) | 存档的 `rngState` |
 | 标准动作描述符 | 触发器可用的一种动作的纯数据说明：命令类型、参数与结果的结构、引用的定义类别、副作用类别、检查点策略 | [ActionDescriptorRegistry.js](file:///d:/yijian18-engine/src/systems/ActionDescriptorRegistry.js#L125-L166) | 代码常量 |
 | 权威端口（AuthorityPort） | 只有 `execute(command)` 一个方法的接口，本地权威与未来的远端权威都实现它 | [AuthorityPort.js](file:///d:/yijian18-engine/src/core/command/AuthorityPort.js#L13-L34) | 运行时对象 |

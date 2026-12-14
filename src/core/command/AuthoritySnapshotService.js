@@ -32,6 +32,7 @@ export class AuthoritySnapshotService {
       : () => config.definitionRevision ?? 0;
     this.stateRevisions = config.stateRevisions;
     this.logicalClock = config.logicalClock;
+    this.monotonicClock = config.monotonicClock || null;
     this.rng = config.rng;
     this.operationLedger = config.operationLedger;
     this.notificationBus = config.notificationBus;
@@ -48,11 +49,16 @@ export class AuthoritySnapshotService {
   }
 
   capture(providerMetadata = {}) {
-    const liveRunningEvents = this.eventJournal?.snapshot?.().events?.filter(event => event?.status === 'running') || [];
-    if (liveRunningEvents.length > 0) {
+    // 保存前忙态检查只读运行时索引；不能为了筛 running 先 clone 整本事件账本。
+    const liveRunningEventIds = typeof this.eventJournal?.getRunningEventIds === 'function'
+      ? this.eventJournal.getRunningEventIds()
+      : (this.eventJournal?.snapshot?.().events || [])
+        .filter(event => event?.status === 'running')
+        .map(event => event.eventId);
+    if (liveRunningEventIds.length > 0) {
       const error = new Error('AuthoritySnapshot 拒绝捕获仍在执行的 EventJournal 事件');
       error.code = 'authorityEventJournalBusy';
-      error.eventIds = liveRunningEvents.map(event => event.eventId);
+      error.eventIds = liveRunningEventIds;
       throw error;
     }
     if (this.notificationBus?.isIdle?.() === false) {
@@ -72,22 +78,35 @@ export class AuthoritySnapshotService {
       .filter(entry => entry.status === 'committed' && entry.result)
       .map(entry => [entry.operationId, entry.result]));
     const snapshotMetadata = { ...providerMetadata, committedOperations };
+    // 持久化元信息必须真正删除临时 committedOperations 键；显式 undefined 会被
+    // cloneCommandValue 的可序列化契约拒绝（读档回滚采集曾因此 rollbackUnavailable）。
+    const persistedProviderMetadata = { ...(providerMetadata || {}) };
+    delete persistedProviderMetadata.committedOperations;
     const serviceStates = {};
-    for (const [key, provider] of this.providers) serviceStates[key] = clone(provider.snapshot(snapshotMetadata));
+    for (const [key, provider] of this.providers) {
+      const state = provider.snapshot(snapshotMetadata);
+      // EventJournal.snapshot 已逐条 clone；再 clone 整份事件账本是保存期的主要 CPU 浪费。
+      serviceStates[key] = key === 'eventJournal' ? state : clone(state);
+    }
     return {
       snapshotSchemaVersion: AUTHORITY_SNAPSHOT_SCHEMA_VERSION,
       definitionRevision: this.getDefinitionRevision(),
       stateRevisions: clone(this.stateRevisions.snapshot()),
       lastEventSequence: this.notificationBus.lastEventSequence,
       logicalClock: this.logicalClock.snapshot(),
+      // 单调时钟是 OperationLedger TTL 的时间基准，必须随档保存；旧档没有该字段。
+      ...(this.monotonicClock ? { monotonicClock: this.monotonicClock.snapshot() } : {}),
       rngState: clone(this.rng.snapshot()),
-      operationLedger: clone(operationLedger),
+      // operationLedger.snapshot 已逐项克隆 result，禁止再深拷贝整份账本。
+      operationLedger,
       serviceStates,
-      providerMetadata: clone(providerMetadata)
+      // committedOperations 只是给运行中执行记录补结果的采集上下文，已存在于
+      // operationLedger；不得随 providerMetadata 再持久化一份全量命令结果。
+      providerMetadata: clone(persistedProviderMetadata)
     };
   }
 
-  validate(snapshot) {
+  validate(snapshot, { verifyEventPayloads = true } = {}) {
     const errors = [];
     if (!hasObject(snapshot)) return { ok: false, errors: [{ code: 'missingAuthoritySnapshot', path: '', message: 'AuthoritySnapshot 为空' }] };
     if (snapshot.snapshotSchemaVersion !== AUTHORITY_SNAPSHOT_SCHEMA_VERSION) errors.push({ code: 'snapshotVersionMismatch', path: 'snapshotSchemaVersion', message: 'AuthoritySnapshot 版本不兼容' });
@@ -95,6 +114,10 @@ export class AuthoritySnapshotService {
     errors.push(...normalizeErrors(this.stateRevisions.validate(snapshot.stateRevisions), 'stateRevisions'));
     if (!this.notificationBus.validateSequence(snapshot.lastEventSequence)) errors.push({ code: 'invalidEventSequence', path: 'lastEventSequence', message: 'event sequence 非法' });
     if (!this.logicalClock.validate(snapshot.logicalClock)) errors.push({ code: 'invalidLogicalClock', path: 'logicalClock', message: 'logical clock 非法' });
+    if (snapshot.monotonicClock !== undefined && this.monotonicClock
+      && !this.monotonicClock.validate(snapshot.monotonicClock)) {
+      errors.push({ code: 'invalidMonotonicClock', path: 'monotonicClock', message: 'monotonic clock 非法' });
+    }
     errors.push(...normalizeErrors(this.rng.validateSnapshot(snapshot.rngState), 'rngState'));
     errors.push(...normalizeErrors(this.operationLedger.validateSnapshot(snapshot.operationLedger), 'operationLedger'));
     if (!hasObject(snapshot.serviceStates)) errors.push({ code: 'missingServiceStates', path: 'serviceStates', message: '缺少 service states' });
@@ -103,7 +126,12 @@ export class AuthoritySnapshotService {
       const value = snapshot.serviceStates?.[key];
       if (value === undefined && provider.required) errors.push({ code: 'missingField', path: `serviceStates.${key}`, message: '缺少必填 service state' });
       else if (value !== undefined && typeof provider.validate === 'function') {
-        try { errors.push(...normalizeErrors(provider.validate(value), `serviceStates.${key}`)); }
+        try {
+          const validation = key === 'eventJournal' && !verifyEventPayloads
+            ? provider.validate(value, { verifyPayloadFingerprints: false })
+            : provider.validate(value);
+          errors.push(...normalizeErrors(validation, `serviceStates.${key}`));
+        }
         catch (error) { errors.push({ code: 'validateFailed', path: `serviceStates.${key}`, message: error?.message || String(error) }); }
       }
     }
@@ -118,8 +146,11 @@ export class AuthoritySnapshotService {
     const participants = [
       ['stateRevisions', value => this.stateRevisions.restore(value)],
       ['logicalClock', value => this.logicalClock.restore(value)],
+      ['monotonicClock', value => this.monotonicClock?.restore(value)],
       ['rngState', value => this.rng.restore(value)],
-      ['operationLedger', value => this.operationLedger.restore(value)],
+      ['operationLedger', value => this.operationLedger.restore(value, {
+        clockRestored: snapshot.monotonicClock !== undefined && this.monotonicClock != null
+      })],
       ['lastEventSequence', value => this.notificationBus.restoreSequence(value)],
       ...[...this.providers].map(([key, provider]) => [`serviceStates.${key}`, value => provider.restore(value)])
     ];

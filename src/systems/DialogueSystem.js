@@ -741,6 +741,22 @@ export class DialogueSystem {
   }
 
   /**
+   * 历史正文来自曾经播放的对话定义：定义修复/更新后，旧 speaker/text/choiceText
+   * 既会过时，也可能把历史编码污染永久复制进存档。正式玩法不消费这些正文，
+   * 因此持久化只保留事件身份；运行时 this.history 仍保留完整记录供调试。
+   */
+  serializeHistoryForSave(history = this.history) {
+    return history.map(entry => ({
+      type: entry.type,
+      ...(entry.dialogueId !== undefined ? { dialogueId: entry.dialogueId } : {}),
+      ...(entry.nodeId !== undefined ? { nodeId: entry.nodeId } : {}),
+      ...(entry.choiceIndex !== undefined ? { choiceIndex: entry.choiceIndex } : {}),
+      ...(entry.choiceId !== undefined ? { choiceId: entry.choiceId } : {}),
+      timestamp: entry.timestamp
+    }));
+  }
+
+  /**
    * 保存对话状态
    * @returns {Object} 状态数据
    */
@@ -749,7 +765,7 @@ export class DialogueSystem {
       currentDialogueId: this.currentDialogue ? this.currentDialogue.id : null,
       currentNodeId: this.currentNode ? this.currentNode.id : null,
       variables: this.currentDialogue ? { ...this.currentDialogue.variables } : {},
-      history: [...this.history],
+      history: this.serializeHistoryForSave(),
       completedDialogues: [...this.completedDialogues]
     };
   }
@@ -770,9 +786,9 @@ export class DialogueSystem {
     this.currentNode = null;
     this.stopTypewriter();
 
-    // 恢复历史
+    // 旧档可能保存了完整台词副本；恢复时同样剥离正文，避免污染继续驻留并在下次保存复发。
     if (stateData.history) {
-      this.history = [...stateData.history];
+      this.history = this.serializeHistoryForSave(stateData.history);
     }
 
     // 恢复已完成对话（决定 NPC 是否还会重复讲同一段剧情）

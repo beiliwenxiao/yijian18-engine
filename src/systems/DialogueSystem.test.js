@@ -312,6 +312,26 @@ describe('DialogueSystem', () => {
       const history = dialogueSystem.getHistory();
       expect(history.length).toBe(0);
     });
+
+    it('存档只保留历史事件身份，旧档正文（可能含乱码）在恢复时剥离', () => {
+      dialogueSystem.startDialogue('test_dialogue');
+      expect(dialogueSystem.getHistory(100).some(entry => entry.text)).toBe(true);
+
+      const saved = dialogueSystem.saveState();
+      expect(saved.history.some(entry => Object.prototype.hasOwnProperty.call(entry, 'text'))).toBe(false);
+      expect(saved.history.some(entry => Object.prototype.hasOwnProperty.call(entry, 'speaker'))).toBe(false);
+
+      dialogueSystem.loadState({
+        history: [{
+          type: 'node', dialogueId: 'old', nodeId: 'start',
+          speaker: '旁白', text: '已损坏\uFFFD正文', timestamp: 1
+        }],
+        completedDialogues: []
+      });
+      expect(dialogueSystem.history).toEqual([{
+        type: 'node', dialogueId: 'old', nodeId: 'start', timestamp: 1
+      }]);
+    });
   });
 
   describe('对话变量', () => {

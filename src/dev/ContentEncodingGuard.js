@@ -24,19 +24,21 @@ export function findReplacementChars(text) {
   if (typeof text !== 'string' || !text.includes(REPLACEMENT_CHAR)) return [];
   const hits = [];
   const lines = text.split('\n');
-  let offset = 0;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     const column = line.indexOf(REPLACEMENT_CHAR);
     if (column >= 0) {
+      // 紧凑 JSON 可能整文件只有一行；只截行首会得到 {"version":1,...}，无法定位。
+      // 以损坏列为中心取前后文，保留 column 作为精确偏移。
+      const start = Math.max(0, column - 60);
+      const end = Math.min(line.length, column + 80);
       hits.push({
         line: index + 1,
         column: column + 1,
-        snippet: line.trim().slice(0, 80)
+        snippet: `${start > 0 ? '…' : ''}${line.slice(start, end).trim()}${end < line.length ? '…' : ''}`
       });
       if (hits.length >= 5) break;
     }
-    offset += line.length + 1;
   }
   return hits;
 }

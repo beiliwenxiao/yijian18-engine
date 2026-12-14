@@ -53,6 +53,8 @@ describe('OperationLedger', () => {
     const first = ledger.claim('op-1', 'a');
     ledger.commit('op-1', first.ownerToken, result('op-1'));
     now = 20;
+    expect(ledger.snapshot().entries).toHaveLength(0);
+    expect(ledger.get('op-1')).not.toBeNull();
     ledger.prune();
     expect(ledger.get('op-1')).toBeNull();
 
@@ -135,6 +137,7 @@ describe('AuthoritySnapshotService', () => {
       definitionRevision: 4,
       stateRevisions: revisions,
       logicalClock: clocks.logical,
+      monotonicClock: clocks.monotonic,
       rng,
       operationLedger: ledger,
       notificationBus: bus
@@ -150,9 +153,14 @@ describe('AuthoritySnapshotService', () => {
       restore: value => { secondState = value; }
     });
     clocks.logical.tick();
+    clocks.monotonic.advance(1234);
     const random = rng.begin(); random.next(); random.commit();
     const owner = ledger.claim('op-1', 'payload'); ledger.commit('op-1', owner.ownerToken, result('op-1'));
-    const snapshot = snapshots.capture({ first: { providerVersion: 1 } });
+    const snapshot = snapshots.capture({
+      first: { providerVersion: 1 },
+      committedOperations: { temporary: { ok: true } }
+    });
+    expect(Object.prototype.hasOwnProperty.call(snapshot.providerMetadata, 'committedOperations')).toBe(false);
     expect(snapshot).toMatchObject({
       snapshotSchemaVersion: 1,
       definitionRevision: 4,
@@ -164,10 +172,12 @@ describe('AuthoritySnapshotService', () => {
     firstState = { value: 9 };
     secondState = { value: 9 };
     clocks.logical.tick();
+    clocks.monotonic.advance(5000);
     expect(snapshots.restore(snapshot)).toMatchObject({ ok: true });
     expect(firstState).toEqual({ value: 1 });
     expect(secondState).toEqual({ value: 2 });
     expect(clocks.logical.now()).toBe(1);
+    expect(clocks.monotonic.now()).toBe(1234);
   });
 
   it('provider 在失败前部分写入时也包含当前项并严格逆序回滚', () => {

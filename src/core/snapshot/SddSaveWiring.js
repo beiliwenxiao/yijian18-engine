@@ -71,6 +71,7 @@ export function createSddSnapshotTransformer() {
       if (clock.stateRevisions) authority.stateRevisions = clock.stateRevisions;
       if (clock.lastEventSequence != null) authority.lastEventSequence = clock.lastEventSequence;
       if (clock.logicalClock) authority.logicalClock = clock.logicalClock;
+      if (clock.monotonicClock != null) authority.monotonicClock = clock.monotonicClock;
       if (clock.rngState) authority.rngState = clock.rngState;
       if (clock.operationLedger) authority.operationLedger = clock.operationLedger;
     }

@@ -325,12 +325,20 @@ export class SaveGameService {
   }
 
   async _saveSlotAsync(slot, meta) {
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     await this.ready();
+    const readyMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
+    const captureStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const captured = this.manager.capture(meta);
+    const captureMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - captureStartedAt;
     if (!captured.ok) return captured;
+    const storageStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const saved = this.storage.saveAsync
       ? await this.storage.saveAsync(slot, captured.snapshot)
       : this.storage.save(slot, captured.snapshot);
+    const storageMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - storageStartedAt;
+    const totalMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
+    console.info(`[SavePerf] slot=${slot} ready=${readyMs.toFixed(1)}ms capture=${captureMs.toFixed(1)}ms storage=${storageMs.toFixed(1)}ms total=${totalMs.toFixed(1)}ms`);
     return saved?.ok
       ? { ok: true, errors: [], snapshot: captured.snapshot }
       : (saved || { ok: false, errors: [{ code: 'saveFailed', path: slot, message: '存储不可用' }] });

@@ -192,6 +192,7 @@ export class GameSceneRuntime {
       getDefinitionRevision: () => config.definitionRepository?.definitionRevision ?? 0,
       stateRevisions: this.stateRevisions,
       logicalClock: this.authorityClocks.logical,
+      monotonicClock: this.authorityClocks.monotonic,
       rng: this.authorityRng,
       operationLedger: this.operationLedger,
       notificationBus: this.notificationBus,
@@ -478,6 +479,9 @@ export class GameSceneRuntime {
       this.inputRouter.update(options.watchedKeys);
     }
     if (options.updateSystems || phase === FramePhase.SYSTEMS) {
+      // 权威单调时钟按实际模拟帧推进，单位毫秒；暂停/过场提前返回的帧不会到这里。
+      // runFramePhase 已按 frameToken 去重，因此同一帧的重复 SYSTEMS 调用不会重复计时。
+      this.authorityClocks.monotonic.advance(Math.max(0, Number(deltaTime) || 0) * 1000);
       this.container.updateFrame(frameToken, deltaTime, {
         phase,
         extraArgs: options.systemArgs || []

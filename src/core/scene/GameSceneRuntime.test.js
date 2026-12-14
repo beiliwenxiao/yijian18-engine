@@ -428,6 +428,16 @@ describe('GameSceneRuntime 帧顺序与清理', () => {
     expect(hooks).toBe(1);
   });
 
+  it('权威单调时钟按模拟帧推进，同一 frame token 不重复计时', () => {
+    const before = runtime.authorityClocks.monotonic.now();
+    const token = runtime.beginFrame();
+
+    runtime.runFramePhase(FramePhase.SYSTEMS, 0.016, { frameToken: token, updateSystems: true });
+    runtime.runFramePhase(FramePhase.SYSTEMS, 0.016, { frameToken: token, updateSystems: true });
+
+    expect(runtime.authorityClocks.monotonic.now() - before).toBeCloseTo(16, 6);
+  });
+
   it('ResourceScope 在 Runtime 失效后拒绝迟到异步写回', () => {
     const ownedRuntime = new GameSceneRuntime();
     const guarded = ownedRuntime.resourceScope.guard(() => log.push('late-write'));

@@ -160,7 +160,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 
 - `authority.serviceStates.quests`：`{schemaVersion: 2, definitionRevision, taskGraph: {schemaVersion: 1, nextInstanceSequence, instances}, actors: [{actorId, runtimes}]}`（[serialize](file:///d:/yijian18-engine/src/systems/QuestTransactionService.js#L612-L624)；validateSerialized 内做定义漂移迁移与 actor 归一）。
 - `authority.serviceStates.campaignContent`：`{blackboard, triggers}`（[GameLoader.serialize](file:///d:/yijian18-engine/src/core/GameLoader.js#L713-L714)）；`triggers` 是 TriggerSystem 快照（schemaVersion 3：firedOnce、cooldowns、ledger、timers、operationSequence）。
-- `data.game.tutorial`：教程进度（completedTutorials、currentStepIndex、signalProgress、movementOrigins）；`data.game.dialogue`：对话状态（当前会话投影、history、completedDialogues）。两段归 game.story 的采集树。
+- `data.game.tutorial`：教程进度（completedTutorials、currentStepIndex、signalProgress、movementOrigins）；`data.game.dialogue`：对话状态（当前会话投影、history、completedDialogues）。两段归 game.story 的采集树。`history` 只持久化 `type/dialogueId/nodeId/choiceIndex/choiceId/timestamp` 等事件身份，不保存 `speaker/text/choiceText` 正文——正文以当前对话定义为准，旧副本会过时并可能把历史编码污染永久带入存档；运行时内存历史仍可保留完整正文供调试，旧档恢复时同样剥离这些字段。
 - SDD 节点：`quests`（任务勾选状态，QuestTransactionService 写时镜像）与 `narrative`（campaignContent 镜像）；读档时 transformer 以这两个节点为权威源覆盖旧字段。
 - 结局事实：`storyState.endingId/endingSnapshotId/endingSnapshot` 随黑板 storyState 入档；EndingSystem 自带 serialize/deserialize 供检查点恢复。
 

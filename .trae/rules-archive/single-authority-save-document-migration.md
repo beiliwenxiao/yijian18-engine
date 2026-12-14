@@ -27,6 +27,31 @@
 6. **SDD 接线（documentProjector / snapshotTransformer）只在 `src/core/snapshot/SddSaveWiring.js`**
    （阶段 4 交付）。产品（index.html）与回归测试共用同一工厂实例，禁止再复制闭包——
    同一语义两处实现必然分叉（阶段 4 前曾有 3 处复刻，属四缺陷同族病灶）。
+7. **存档历史禁止把大对象的 canonical JSON 原文当指纹持久化**（2026-12-14 存档卡顿根因）。
+   `EventJournal.payloadFingerprint` / `OperationLedger.fingerprint` 使用 `stableDigest` 的
+   `sha256-…` 定长摘要；旧档原文指纹只在恢复/比较时按同一 canonical 输入兼容换算，不得继续落盘原文。
+8. **采集用的临时上下文不得写入存档**：`AuthoritySnapshotService.capture` 构造的
+   `committedOperations` 只用于给封账中的执行记录补结果；`providerMetadata` 必须真正删除该键
+   （不能写成 `committedOperations: undefined`——`cloneCommandValue` 会拒绝显式 undefined，
+   读档前的回滚采集会因此 `rollbackUnavailable`），因为 operationLedger 已保存同一批结果。
+   忙态检查直接扫描运行时记录，禁止为筛选 running 先 `snapshot()` + 深拷贝整本事件账本。
+9. **已封账事件不得重复携带整份权威状态**：`state.transaction` 结果中的 `value.state`
+   （story/cityStates）与 `world.teleport` 结果中的 `chunk.sceneData` 只属于当次命令返回；
+   事件存档由 `compactCommandHistoryValue` 在**导出副本**中裁剪，原命令结果与 OperationLedger
+   保留以维持幂等重放。只压缩终态 `CommittedEvent`，不得裁剪仍可能被触发器消费的
+   `ApplicationEvent`。裁剪后的事件以 `payloadCompacted + storedPayloadFingerprint` 校验存储内容，
+   原 `payloadFingerprint` 仍是完整事件身份；保存采集可跳过重复哈希，读档必须完整验证。
+10. **磁盘镜像不得为删 preview 再深拷贝整份快照，也不得 pretty-print 大档**：只浅复制
+    `meta` 后替换 `preview/previewFile`，正文使用紧凑 JSON。
+11. **OperationLedger 的 TTL 基准是毫秒级 `monotonicClock`，不是逻辑时钟或平台时间**：
+    `GameSceneRuntime` 在去重后的 `SYSTEMS` 帧按 `deltaTime` 推进，`AuthoritySnapshotService`
+    负责保存并先于 `operationLedger` 恢复，SDD `clock.monotonicClock` 同步投影。旧档缺少该字段时，
+    已有记录的 `createdAt/updatedAt` 以本次恢复时刻为新起点，禁止拿历史 `0` 时间戳直接判定过期；
+    过期终态记录可在 `snapshot()` 导出副本中剔除，但采集不得修改运行时 Map。
+12. **`captureSaveState` 不得对 authority 再做一次整份 `JSON.parse(JSON.stringify(...))`**：
+    `AuthoritySnapshotService` 与 `OperationLedger/EventJournal.snapshot` 已逐项克隆和净化，
+    场景层应把 authority 排除在其余 player/scene 数据的 JSON 往返之外。否则十几 MB 事件与操作历史
+    会在同一帧被重复序列化/解析；SDD 投影的全量克隆同理，优化时必须先用分段计时确认占比。
 
 
 ## 一、现状事实

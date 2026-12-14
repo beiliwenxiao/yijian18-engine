@@ -32,6 +32,13 @@ export class MonotonicClock {
   constructor(value = 0) { this.value = nonNegative(value, 'monotonic clock'); }
   now() { return this.value; }
   advance(elapsed) { this.value += nonNegative(elapsed, 'elapsed'); return this.value; }
+  snapshot() { return this.value; }
+  validate(value) { return Number.isFinite(value) && value >= 0; }
+  restore(value) {
+    if (!this.validate(value)) throw new TypeError('invalid monotonic clock snapshot');
+    this.value = value;
+    return this;
+  }
 }
 
 export class WallClock {
