@@ -106,7 +106,11 @@ export class WorldMarchExecutor {
     const distance = Math.hypot(dx, dy);
 
     const mode = edgeId ? this.layer.getEdge(edgeId)?.mode : null;
-    const speed = this.marchSpeed * (Number(this.modeSpeed[mode]) || 1);
+    // P2：随军俘虏减速由场景层按军团写入 state.prisonerSpeedMultiplier（0.7~1）。
+    const prisonerFactor = Number.isFinite(Number(state.prisonerSpeedMultiplier))
+      ? Math.max(0.1, Math.min(1, Number(state.prisonerSpeedMultiplier)))
+      : 1;
+    const speed = this.marchSpeed * (Number(this.modeSpeed[mode]) || 1) * prisonerFactor;
     const travel = (speed * ms) / 1000;
 
     if (distance <= this.arrivalRadius || distance <= travel) {

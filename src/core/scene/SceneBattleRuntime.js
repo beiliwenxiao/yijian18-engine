@@ -23,6 +23,14 @@ import { BattleResultView } from '../../ui/BattleResultView.js';
 
 const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
+/** 战果卡俘虏来源键：优先冻结战果自带 battleId，其次当前战役定义。 */
+function battleIdForPrisoners(runtime, snapshot) {
+  return snapshot?.result?.battleId
+    || runtime?.battleSystem?.definition?.battleId
+    || snapshot?.battleId
+    || null;
+}
+
 /** 战果卡操作失败码 → 玩家可读文案（未知码原样显示，便于排查）。 */
 const RESULT_FAILURE_LABELS = Object.freeze({
   warLogisticsUnavailable: '军需服务未装配',
@@ -162,6 +170,29 @@ export class SceneBattleRuntime {
       this.notify?.(`已收拢散兵 ${Number(result.returned) || 0} 人`, 'success');
       return result;
     }
+    if (command.type === 'prisonerRelease' || command.type === 'prisonerExecute') {
+      const prisoners = snapshot?.prisoners || {};
+      const result = this.warLogistics?.resolvePrisonerOverflow?.({
+        armyId: prisoners.armyId || this._resolveBattleArmy()?.id || null,
+        battleId: battleIdForPrisoners(this, snapshot),
+        resultId: snapshot?.result?.resultId || null,
+        action: command.type === 'prisonerRelease' ? 'release' : 'execute',
+        count: command.count || prisoners.pendingOverflow || 0,
+        cityId: prisoners.releaseCityId || snapshot?.result?.affectedCityId || null,
+        victimFactionId: prisoners.victimFactionId || null
+      }) || null;
+      if (result?.ok !== true) return failure(result, 'prisonerSystemUnavailable');
+      if (snapshot?.prisoners) {
+        snapshot.prisoners.count = result.prisoners ?? snapshot.prisoners.count;
+        snapshot.prisoners.pendingOverflow = result.sourceOverflow ?? 0;
+        snapshot.prisoners.overflow = result.sourceOverflow ?? 0;
+      }
+      this.notify?.(
+        command.type === 'prisonerRelease' ? `已释放俘虏 ${result.count} 人` : `已处决俘虏 ${result.count} 人`,
+        'info'
+      );
+      return result;
+    }
     if (command.type === 'entry') {
       const result = this.warLogistics?.joinBattle?.({
         battleId: this.battleSystem?.definition?.battleId || null,
@@ -192,7 +223,11 @@ export class SceneBattleRuntime {
     if (!snapshot || typeof snapshot !== 'object') return snapshot;
     const army = this._resolveBattleArmy();
     const battleId = snapshot.result?.battleId || this.battleSystem?.definition?.battleId || null;
-    const report = this.warLogistics?.describeBattle?.({ battleId, armyId: army?.id ?? null }) || null;
+    const report = this.warLogistics?.describeBattle?.({
+      battleId,
+      armyId: army?.id ?? null,
+      resultId: snapshot.result?.resultId || null
+    }) || null;
     return report ? { ...snapshot, ...report } : snapshot;
   }
 
@@ -400,6 +435,8 @@ export class SceneBattleRuntime {
         playerFactionId: definition.playerInterventionFactionId || 'yellow_turban'
       });
       if (!started?.ok) throw new Error(started?.code || 'battlefieldStartRejected');
+      // 会战击杀改由冻结战果统一结算，暂停 ARPG 脱战击杀转化（停战时恢复）。
+      if (this.config.combatSystem) this.config.combatSystem.captiveConversionSuspended = true;
       if (this.battleSystem.mode === BattleMode.INTERVENE && entry) {
         this.config.movePlayerTo?.(entry);
       }
@@ -477,6 +514,7 @@ export class SceneBattleRuntime {
     }
     if (this._isResultApplied(frozen.resultId)) {
       this.pendingSettlement = null;
+      if (this.config.combatSystem) this.config.combatSystem.captiveConversionSuspended = false;
       return { ok: true, idempotent: true, resultId: frozen.resultId };
     }
     if (this._settlePromise) return this._settlePromise;
@@ -545,6 +583,10 @@ export class SceneBattleRuntime {
     const flow = this.getFlowByBattle(result?.battleId);
     if (!flow) throw new Error(`unknownBattleId:${result?.battleId || 'missing'}`);
     const context = { result: clone(result), flow: clone(flow), battleSnapshot: clone(battleSnapshot), runtime: this };
+    // 战胜俘虏账必须先于城市/剧情战果提交：后者会写入 appliedBattleResultIds，
+    // 若其后的尾账失败，重试会被“战果已应用”短路。先记账后提交，提交失败重放
+    // 时由 events.victory 幂等挡住重复发俘虏。
+    await this.hooks.beforeDomainSettlement?.(context);
     let settled = await this.hooks.settleResult?.(context);
     if (settled == null) {
       settled = await this.cityWarSystem.applyBattleResult({
@@ -554,6 +596,8 @@ export class SceneBattleRuntime {
     }
     if (!settled?.ok) throw new Error(settled?.message || settled?.code || 'battleSettlementRejected');
     await this.hooks.afterDomainSettlement?.({ ...context, settled });
+    // 城市/剧情战果提交完成后恢复普通 ARPG 转化；若提交失败，重试前继续抑制。
+    if (this.config.combatSystem) this.config.combatSystem.captiveConversionSuspended = false;
     const reward = await this.grantProgressionRewards(flow, result);
     if (!reward?.ok) throw new Error(reward?.message || reward?.code || 'progressionRewardRejected');
     const faction = battleSnapshot?.factions?.[result.winnerFactionId];
@@ -576,6 +620,8 @@ export class SceneBattleRuntime {
 
   leaveBattleScene({ preserveSnapshot = true } = {}) {
     this.closeUi();
+    // 不在这里恢复转化：中途撤离后预演仍可能冻结战果，提前恢复会让同一批击杀
+    // 先在脱战链收编、再在战果链收编。恢复点只有战果尾账完成或运行时销毁。
     if (this.battlefieldRuntime.active) {
       this.battlefieldRuntime.stop({ entities: this.getEntities(), preserveSnapshot });
     }
@@ -708,6 +754,7 @@ export class SceneBattleRuntime {
     this.disposed = true;
     this._generation += 1;
     this.closeUi();
+    if (this.config.combatSystem) this.config.combatSystem.captiveConversionSuspended = false;
     this.battlefieldRuntime.dispose(this.getEntities());
     this.config.combatSystem?.setEffectAmountFilter?.(this._previousEffectFilter);
     this.definitions.clear();

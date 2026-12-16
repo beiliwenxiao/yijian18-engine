@@ -56,7 +56,7 @@ describe('WarLogisticsSnapshot', () => {
       battleSettlement: { ledgers: {} }
     }, services);
     expect(result.applied).toEqual(['foodLedger']);
-    expect(result.skipped).toEqual(['cityAdmin', 'battleSettlement', 'reputation']);
+    expect(result.skipped).toEqual(['cityAdmin', 'battleSettlement', 'reputation', 'prisoners']);
     expect(calls).toEqual([['food', { armies: [1] }], ['battle', { ledgers: {} }]]);
   });
 

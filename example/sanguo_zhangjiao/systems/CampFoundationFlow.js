@@ -224,6 +224,20 @@ export class CampFoundationFlow {
     if (this.campLaidTip) {
       scene._showScreenTip?.(this.campLaidTip.text, { title: this.campLaidTip.title });
     }
+    // 主动扎营落成 = 一次过夜休整：结算随军俘虏招降（同日幂等）。
+    const recruited = scene.prisonerSystem?.recruitOvernight?.({
+      armyId: scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.()
+    });
+    if (recruited?.ok === true && Number(recruited.processed) > 0) {
+      scene._showScreenTip?.(
+        `俘虏招降：成功 ${recruited.recruited} 人，逃跑 ${recruited.escaped} 人，剩余 ${recruited.remaining} 人。`,
+        { title: '过夜招降' }
+      );
+    } else if (recruited?.code === 'legionFull') {
+      scene._showScreenTip?.(recruited.message || '当前已达领兵上限，无法招降。', { title: '俘虏' });
+    } else if (recruited?.code === 'insufficientResources') {
+      scene._showScreenTip?.('军粮或军饷不足，今夜无法招降俘虏。', { title: '俘虏' });
+    }
     this._runBatches();
     try {
       scene.gameLoader?.triggerSystem?.fire?.(this.campLaidEvent, { x: builtPos?.x, y: builtPos?.y });

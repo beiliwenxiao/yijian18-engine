@@ -52,6 +52,7 @@ export function buildBattleResultLines(snapshot = {}) {
     `城市损毁增加：${Math.round((Number(result.cityDamage) || 0) * 100)}%`
   ];
   if (snapshot.ledgers) {
+    if (snapshot.ledgers.victory) lines.push(formatLedger('战胜账', snapshot.ledgers.victory));
     lines.push(formatLedger('战败账', snapshot.ledgers.defeat));
     lines.push(formatLedger('逃亡账', snapshot.ledgers.fled));
   }
@@ -59,6 +60,11 @@ export function buildBattleResultLines(snapshot = {}) {
   if (scattered > 0) lines.push(`散兵可收拢：${scattered}`);
   const caches = Array.isArray(snapshot.supplyCaches) ? snapshot.supplyCaches : [];
   if (caches.length) lines.push(`可追回辎重：${caches.length} 处`);
+  const prisoners = snapshot.prisoners || null;
+  if (prisoners && Number(prisoners.count) > 0) {
+    const overflow = Math.max(0, Number(prisoners.pendingOverflow ?? prisoners.overflow) || 0);
+    lines.push(`随军俘虏：${prisoners.count} / 容量 ${prisoners.capacity ?? '—'}${overflow > 0 ? ` · 待处理超额 ${overflow}` : ''}`);
+  }
   lines.push(`时间推进：${changes.month ? `${changes.month}月` : '未变化'}`);
   lines.push(snapshot.message || '战果已冻结，城市与战争状态已写入检查点。');
   return lines;
@@ -74,6 +80,11 @@ export function buildBattleResultActions(snapshot = {}) {
   }
   if (Number(snapshot.scattered?.count ?? snapshot.scattered ?? 0) > 0) {
     actions.push({ type: 'regroup', label: '收拢散兵' });
+  }
+  const overflow = Math.max(0, Number(snapshot.prisoners?.pendingOverflow ?? snapshot.prisoners?.overflow) || 0);
+  if (overflow > 0) {
+    actions.push({ type: 'prisonerRelease', count: overflow, label: `释放超额 ${overflow}` });
+    actions.push({ type: 'prisonerExecute', count: overflow, label: `处决超额 ${overflow}` });
   }
   const options = Array.isArray(snapshot.identityOptions) ? snapshot.identityOptions : [];
   for (const option of options) {

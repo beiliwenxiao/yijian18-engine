@@ -1486,6 +1486,17 @@ export class S01S02Coordinator {
     const result = await this._submit('story.s01.overnight', {}, operationId);
     if (result?.ok !== true) return result || { ok: false, code: 'overnightCommitUnavailable' };
     this.scene.timeSystem?.setCurrentDay?.(2);
+    // 剧情过夜同样触发俘虏招降（P1）；S01 早期通常尚无俘虏，系统返回 noPrisoners。
+    const recruited = this.scene.prisonerSystem?.recruitOvernight?.({
+      armyId: this.scene.playerArmyId || this.scene.companionSquadSystem?.getArmyId?.(),
+      day: this.scene.timeSystem?.getCurrentDay?.()
+    });
+    if (recruited?.ok === true && Number(recruited.processed) > 0) {
+      this.scene._showScreenTip?.(
+        `俘虏招降：成功 ${recruited.recruited} 人，逃跑 ${recruited.escaped} 人，剩余 ${recruited.remaining} 人。`,
+        { title: '过夜招降' }
+      );
+    }
     this._applyS01WeatherPhase(this._story().s01Survival || {}, { force: true });
     // 进入被窝的视觉表现：被窝是编辑器装饰图片（editor.visible:false 初始隐藏，
     // 过夜后铺开常驻——第二天起床被窝仍铺开在床上）。

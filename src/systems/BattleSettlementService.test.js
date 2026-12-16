@@ -141,6 +141,79 @@ describe('BattleSettlementService 战败结算（6D）', () => {
   });
 });
 
+describe('BattleSettlementService 战胜俘获账（M3 §3.3）', () => {
+  it('敌方战损 × 政治转化率收编，同一 battleId 重放不重复发俘虏', () => {
+    const captives = [];
+    const { service, events } = makeService({
+      getPolitics: () => 100,
+      addCaptives: entry => { captives.push(entry); return { ok: true }; }
+    });
+    const army = makeArmy({ streak: { defeat: 2 } });
+    const first = service.settleVictory({
+      battleId: 'battle.s03.yingchuan',
+      resultId: 'result-1',
+      army,
+      enemyLosses: 100
+    });
+    expect(first.ok).toBe(true);
+    expect(first.captives).toBe(60);
+    expect(first.rate).toBeCloseTo(0.6);
+    expect(first.cleared).toBe(2);
+    expect(army.streak.defeat).toBe(0);
+    expect(captives.length).toBe(1);
+    expect(captives[0]).toMatchObject({ enemyLosses: 100, captives: 60 });
+    expect(events.map(entry => entry.event)).toEqual(['army.victory']);
+
+    const replay = service.settleVictory({
+      battleId: 'battle.s03.yingchuan',
+      resultId: 'result-1',
+      army,
+      enemyLosses: 100
+    });
+    expect(replay.idempotent).toBe(true);
+    expect(replay.captives).toBe(60);
+    expect(captives.length).toBe(1);
+  });
+
+  it('俘虏接收端失败：不落胜利账、不清连败，重试可补发', () => {
+    let available = false;
+    const { service } = makeService({
+      getPolitics: () => 0,
+      addCaptives: () => available ? { ok: true } : { ok: false, code: 'sinkDown' }
+    });
+    const army = makeArmy({ streak: { defeat: 1 } });
+    const failed = service.settleVictory({
+      battleId: 'battle.retry',
+      army,
+      enemyLosses: 10
+    });
+    expect(failed.ok).toBe(false);
+    expect(failed.code).toBe('sinkDown');
+    expect(army.streak.defeat).toBe(1);
+    expect(service.getLedger('battle.retry')?.events?.victory).toBeUndefined();
+
+    available = true;
+    const retried = service.settleVictory({ battleId: 'battle.retry', army, enemyLosses: 10 });
+    expect(retried.ok).toBe(true);
+    expect(retried.captives).toBe(1);
+    expect(army.streak.defeat).toBe(0);
+  });
+
+  it('零战损不要求俘虏出口，仍写胜利账；政治 0 有 15% 保底转化', () => {
+    const { service } = makeService();
+    const zero = service.settleVictory({ battleId: 'battle.zero', enemyLosses: 0 });
+    expect(zero.ok).toBe(true);
+    expect(zero.captives).toBe(0);
+    const { service: withLosses } = makeService({
+      getPolitics: () => 0,
+      addCaptives: () => ({ ok: true })
+    });
+    const result = withLosses.settleVictory({ battleId: 'battle.base', enemyLosses: 10 });
+    expect(result.captives).toBe(1);
+    expect(result.rate).toBeCloseTo(0.15);
+  });
+});
+
 describe('BattleSettlementService 洗刷 / 追回 / 序列化', () => {
   it('hybrid：白名单主将必须走剧情（force），非白名单自动洗刷一次', () => {
     const { service, reputation } = makeService();

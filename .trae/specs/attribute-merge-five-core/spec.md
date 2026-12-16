@@ -182,7 +182,24 @@ B(Lv) = 10 + 3·Lv                          // 等级基线
 | 项 | 新公式 | 现状 | 改造落点 |
 |---|---|---|---|
 | 征兵成本 | `军粮 10 / 军饷 1000 · (1 − 0.45·L(政治))` | BuildingNpcFlow 征兵按人数计 | 征兵结算处乘政治折扣 |
-| 俘获转化 | 转化率 `C = 15% + 45%·L(政治)`（建议值：政治 0→15% 保底，100→60%）；战果结算时**击破敌军 × C**（向下取整）收编为后备兵力（1 俘虏 = 1 兵力）；可选分支：不收编改折军粮每名 5（待裁定） | 无（新机制：战斗结算侧新增俘虏账） | battle.settle 结算链挂俘虏结算；俘虏产生口径 = 敌方战损，政治只改转化率、不改俘虏数量 |
+| 俘获转化 | 抓获率 `C = 15% + 45%·L(政治)`（建议值：政治 0→15% 保底，100→60%）；战果结算时**击破敌军 × C**（向下取整）成为**随军俘虏**，不再立即变后备兵 | 旧「直接收编后备」链已接；2026-12-16 改为独立俘虏池（见下） | `BattleSettlementService.settleVictory` 只负责战胜账与幂等来源凭证；俘虏入账走独立 `PrisonerLedger`，释放/招降/逃跑/死亡/出售分别记流水；观战不结算，takeover/support 均有俘虏 |
+
+#### 3.3.1 骑砍式俘虏系统（2026-12-16 用户定稿，取代旧「1 俘虏=1 兵力直接入后备」与「折军粮」分支）
+
+- **P0 兵力口径统一（前置）**：每支军团只有一个总兵力事实值。玩家军团 `CompanionSquadSystem.unitIds + reserve` 是战术投影；`FoodLedgerSystem.manpower` 是后勤投影；`roster/deployment` 是场景与兵种构成投影。招降、伤亡、逃散、补员均经同一兵力变更入口并同步三者。大地图 `EncounterResolver` 优先读取显式总兵力（含后备），无该字段的旧档继续按 roster 推导。
+- **携带与容量**：俘虏按 `armyId` 分军团携带，不做全军共池；容量 `max(8, floor(该军团领兵上限 / 10))`，武将不占普通俘虏容量。玩家多军团各自记账。战后超额必须在战果处理中释放或杀到容量内（批量选择），之后也可在军团/监狱面板随时处理。
+- **战损口径**：实时会战取冻结战果的场上实体减员；战略遭遇取 `EncounterResolver` 算出的守方/败方伤亡；围城取累计 `siege.defenderLosses`（含亲自介入前损耗）。双方**双向产俘**：胜方主将政治决定转化率；玩家用当前操控主角政治，AI 用其主将政治（缺失按 0）。观战玩家不获得俘虏；support/takeover 均可获得。
+- **释放**：目标城市优先级为「战果 `affectedCityId` → 最近城市 → 周围半径内城市列表」，可改选；敌方城市也可释放。1 俘虏 = 1 平民，只增加 `population.total`，不直接加 `recruitable`；按释放量给城市民心与所属势力声望 +1~5（封顶 5）。附近无城市可在野外释放：不加城市人口，生成一小队盗匪（敌视所有阵营、会追击/抢劫/逃命、可被攻击与俘虏）。
+- **杀俘**：扣受害势力声望与相关城市民心，不扣己方军团士气；对附近敌方城市/军团施加短期「恐惧」（降士气/抵抗），数值与持续天数配置化；不可逆操作需二次确认。
+- **过夜招降**：仅主动扎营/休整/剧情过夜触发，推时间、Debug 推天、章节跳月不触发。每晚以「剩余可领兵量」为基数随机取 `1/20~1/10` 作为处理名额且不超过俘虏数；逐个俘虏判定成功/继续关押/逃跑，概率受统御与政治影响，统御同时降低逃跑率。招降消耗正常征兵 coin/food 的 30%，不消耗城市 `recruitable`；资源不足停止并提示。总兵数达领兵上限时停止招降并明确提示「已达领兵上限」，俘虏保留。
+- **招降去向**：先补玩家军团缺员/后备，再按 P0 统一入口补入大地图军团总兵力，禁止同一批兵在 `reserve` 与 `manpower` 重复增加。
+- **俘虏后勤**：随军俘虏按士兵日耗的 50% 吃粮（配置化）；俘虏/兵力比例降低行军速度，减速上限建议 30%；断粮时俘虏单独判定逃跑/死亡并写战报。入城监狱后不占军团军粮。
+- **AI 军团**：战后先尝试一次招降 → 运往最近己方城市监狱 → 入狱每 30 个游戏日再招降一次（不用剧情月份）→ 连续 3 次月度招降后剩余俘虏全部卖给大地主（单价配置化）。
+- **武将**：剧情核心武将进 `protected` 名单，不可俘虏/处斩，仍走原剧情撤退/阵亡；普通武将可被俘、关押、赎回、招降、处斩。招降后与自身武将同等待遇：注册/登场/装备/任命/切换操控与自动作战全部复用现有武将链；第一版不做忠诚与复叛。赎金按统御、官职、稀有度定价，双方共用；玩家主角不进监狱，走既有倒地/撤退/失败链。
+- **押送实体与营救**：双方军团均可生成押送队，从本军团抽调护卫；大地图为可见押送队实体/图标，场景内为跟随/驻扎小队（不为每个俘虏生成独立实体）。押送队被击败后俘虏四散：玩家士兵/武将由胜方救回，敌方同样；无主普通俘虏部分流为盗匪/流民，不保证胜方全部回收。城市易手时监狱归攻城方。
+- **一致性**：独立俘虏账本以 `battleId + resultId` 为来源幂等键，先记待入账来源再入军团俘虏池；失败可重试。释放/招降/逃跑/死亡/出售/赎回均记流水，后备侧保存来源凭证以便对账。
+- **实施状态（2026-12-16）**：P0 兵力统一已完成（`armyStates.manpower` 含后备、`reinforceArmy`/`applyStrategicLosses` 统一增删、大地图按总兵力计算）；P1 普通俘虏基础闭环已落地：`PrisonerSystem` 按 `armyId` 分池、`battleId+resultId` 来源幂等、容量与超额标记、释放/杀俘、过夜招降（主动扎营与 S01 剧情过夜）、`warState.logistics.prisoners` 存档、战果卡摘要与超额处理按钮。野外/会战/战略遭遇均先入俘虏池，不再立即变后备；招降成功才经 `reinforceArmy` 增兵。P2 已落地：俘虏按 0.4 粮/人/日并入军团 upkeep（入狱后为 0）、按俘虏/兵力比减速（封顶 30%，写入 `prisonerSpeedMultiplier`）、断粮时独立逃跑/死亡；AI 战后先招降并解析最近同阵营城市监狱，每 30 日招降一轮、三轮后出售；无城市的野外释放生成盗匪小队（无实体工厂时只记账）。P3 已落地：`PrisonerSystem` 押送队（`createEscort/moveEscort/arriveEscort/defeatEscort`）——从军团抽调护卫（`withdrawSoldiers`，不写 dead）、以轻量军团单位注册进大地图（`prisonerEscort` 标记，可被敌对遭遇，不参与军团日结与军粮）、朝目的地城市节点移动并抵达入狱（`prisonCityId`）；押送队被击败按俘虏原属阵营判定——同阵营救回胜方（`rescuePrisoners`→`reinforceArmy`），否则按 `banditShare` 化为盗匪（`spawnBandits`）、其余流散；城市易主时 `transferCityPrisons` 把该城监狱归属改归攻城方；AI 战后有押送端口时改为派押送队而非直接入狱（端口缺失保留 P2 直入狱）；玩家命令 `prisoner.sendToPrison` 派押送队。
+- **实施顺序**：P0 兵力统一（完成）→ P1 普通俘虏基础闭环（完成，待测试）→ P2 后勤与 AI（完成，待测试）→ P3 押送与营救（完成核心；场景内跟随护卫实体表现留表现层）→ P4 武将被俘、赎金与剧情保护（完成领域与接线：`captureHero/ransomHero/recruitHero/executeHero`、`hero.protectedHeroes/protectedFactions` 保护名单、赎金定价与付款端口、军团主将任命、押送队携带/救回/释放武将、实时会战与战略遭遇双向链表）；招降武将场景登场已补：`enlistHero` 调 `scene.spawnRecruitedHero` 在玩家旁按敌人蓝图生成降将实体（`S02-hero-recruit-<heroId>`、装备栏、`commanderHeroId` 任命），S02 将领层 `_generals()` 纳入降将、`update` 每帧按 `heroStates.recruited` 补生读档/回场实体；杀俘/处斩「恐惧」除城市民心外同时降低附近敌方军团士气（`_applyTerrorToNearbyArmies`，半径缺省 300）。无敌人蓝图/非场景时明确返回 `heroBlueprintMissing` 等 code，不伪造实体。
 
 ### 3.4 带兵上限与兵势（用户锁定项）
 
@@ -227,6 +244,7 @@ D = [ A × 技能倍率 + 20·L(谋略) ] × (1 + 0.30·军团气势P) × 兵种
 | [heroes[]](file:///d:/yijian18-engine/example/sanguo_zhangjiao/project/library.json#L4770) | **stats 键直接改新六键**（决策 D3=B）：`strength/agility/constitution/leadership/intelligence/politics`（资质值）+ `level`；旧 `command` 键退役（统御资质并入 `leadership`）、旧 `might` 键退役（武力资质并入 `strength`）、`agility` 需补资质缺省（按兵种配比给建议值）；**缺失键按将领默认资质规则补齐（D11：300 总额随机、单项 ≤100，转换时一次性固化为明确数值）**；战斗四维 `maxHp/attack/defense/speed` 从 stats 移除、改由派生公式统一计算；`aura/deploySlot/rankId/unitId/classId/factionId/tags` 不动。读者同步改造：`resolveCommandCap` 输入源、`_ensureZhangjiaoEntity` 附身装配、战场装配读将/光环链 |
 | 武器伤害属性 | 武器定义标注伤害属性键（近战 `strength` / 远程 `agility`）：显式字段优先，缺省按 subType 推断（弓弩/投掷类 → agility，其余 → strength）；stats.attack 派生按当前主手武器取对应资质，赤手按力量 |
 | 装备 stats 白名单 | 7 键保留；`speed` 词条维持普通加值差量（不转重量/坐骑口径）；其余 6 键照旧差量 |
+| ~~装备 maxMp 词条~~（2026-12-15 清理） | **已退役**：bonusStats/normalize/差量/装备面板全部移除 maxMp；library 5 件装备 + 玩家 baseStats 的 maxMp 数据删除；EquipmentData 演示护符同步删除；BackpackPanel 词条标签 `maxMp→法力` 映射移除、`defense` 标签改「护甲」。装备变更不再按比例调整 mp（怒气是战斗内资源）。白名单实质为 attack/defense/maxHp/speed/elementAttack/elementDefense 6 键 |
 | [PlayerInfoPanel](file:///d:/yijian18-engine/src/ui/PlayerInfoPanel.js#L19-L28) | `ATTRIBUTE_ROW_KEYS` 8 行 → 6 行（力量/敏捷/体质/统御/谋略/政治）；加点「+」链路复用 |
 | [skills.json](file:///d:/yijian18-engine/example/sanguo_zhangjiao/config/skills.json) | `costs.mp` → 怒气消耗（D2）并按档位表取值；技能定义新增 `tier` 字段（1~4，§3.2.1）；技能倍率字段即「技能倍率」项 |
 | EnemySkillDirector / 敌人 | 敌人也走新公式？敌人 stats 来自 enemies[]（maxHp/attack/defense/speed）——建议敌人**保留旧字段直填快照**，不强制六项化（决策点 D6 附带说明） |

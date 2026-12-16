@@ -294,6 +294,9 @@ export class EncounterResolver {
 
   /** 已被歼灭的敌对单位不再触发遭遇。 */
   _isDefeated(unit) {
+    if (unit?.manpower != null && Number.isFinite(Number(unit.manpower)) && Number(unit.manpower) <= 0) {
+      return true;
+    }
     const roster = unit?.roster;
     if (!roster || typeof roster !== 'object') return false;
     if (roster.count !== undefined && Number(roster.count) === 0) return true;
@@ -755,6 +758,7 @@ export class EncounterResolver {
       ? unit.deployment.roster
       : null;
     const counts = [];
+    const manpower = num(unit.manpower, NaN);
     if (deployment) {
       for (const [typeId, value] of Object.entries(deployment)) {
         const count = Math.floor(Math.max(0, num(value, 0)));
@@ -766,6 +770,33 @@ export class EncounterResolver {
     }
     if (counts.length === 0 && num(roster.count, 0) > 0) {
       counts.push({ typeId: null, count: Math.floor(num(roster.count, 0)) });
+    }
+    if (Number.isFinite(manpower)) {
+      // 显式 manpower 是总兵力（含后备）：保留 roster/deployment 的兵种构成，
+      // 按比例缩放到总人数；没有兵种构成时作为无类型兵员。
+      const target = Math.max(0, Math.floor(manpower));
+      if (counts.length === 0) {
+        if (target > 0) counts.push({ typeId: null, count: target });
+      } else {
+        const baseTotal = counts.reduce((sum, entry) => sum + entry.count, 0);
+        if (baseTotal > 0 && baseTotal !== target) {
+          let allocated = 0;
+          for (let index = 0; index < counts.length; index += 1) {
+            if (index === counts.length - 1) {
+              counts[index].count = Math.max(0, target - allocated);
+            } else {
+              const scaled = Math.floor(counts[index].count / baseTotal * target);
+              counts[index].count = scaled;
+              allocated += scaled;
+            }
+          }
+        }
+      }
+      return {
+        counts,
+        total: target,
+        degraded: counts.length === 0 || counts.every(entry => entry.typeId == null)
+      };
     }
     if (counts.length === 0) counts.push({ typeId: null, count: 1 });
     const total = counts.reduce((sum, entry) => sum + entry.count, 0);

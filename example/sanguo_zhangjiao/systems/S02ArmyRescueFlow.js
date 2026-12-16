@@ -405,6 +405,19 @@ export class S02ArmyRescueCoordinator {
           selected: selected === entity
         });
       }
+      // P4 招降武将：凡以 S02-hero-recruit-<heroId> 生成并入列的降将实体（非固定来投名单）
+      for (const entity of this.scene.entityStore?.all || []) {
+        const placementId = entity?.placementId;
+        if (typeof placementId !== 'string' || !placementId.startsWith(S02_HERO_PLACEMENT_PREFIX)) continue;
+        if (!entity.getComponent?.('squadMember') || entity.isDead === true || entity.isDying === true) continue;
+        if (generals.some(entry => entry.entity === entity)) continue;
+        generals.push({
+          entity,
+          name: entity.name || '降将',
+          title: entity.recruitedHeroId ? '降将' : '',
+          selected: selected === entity
+        });
+      }
     }
     if (protagonist && protagonist.isDead !== true
       && (story.s02AllegianceJoined === true || story.s02AllegianceIndependent === true)) {
@@ -454,6 +467,26 @@ export class S02ArmyRescueCoordinator {
     this._reconcileCampSiteOffset();
     this.teamBag.update(deltaTime);
     this._recoverFallenGenerals();
+    this._ensureRecruitedHeroEntities();
+  }
+
+  /**
+   * P4 招降武将读档/回场补生：招降记录在 prisonerSystem.heroStates，场景实体不随放置点恢复，
+   * 所以每帧按记录补生（已存在同 placementId 实体则跳过，含已阵亡实体）。
+   */
+  _ensureRecruitedHeroEntities() {
+    if (this.scene.currentSceneId !== 'S02') return;
+    const heroStates = this.scene.prisonerSystem?.heroStates;
+    if (!heroStates || typeof this.scene.spawnRecruitedHero !== 'function') return;
+    const store = this.scene.entityStore;
+    for (const [heroId, state] of heroStates.entries()) {
+      if (state?.status !== 'recruited') continue;
+      if (String(state.factionId || '') !== 'yellow_turban') continue;
+      const placementId = `${S02_HERO_PLACEMENT_PREFIX}${heroId}`;
+      const exists = (store?.all || []).some(entity => entity?.placementId === placementId);
+      if (exists) continue;
+      this.scene.spawnRecruitedHero({ heroId, placementId });
+    }
   }
 
   /**

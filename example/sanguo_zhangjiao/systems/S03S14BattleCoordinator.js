@@ -138,6 +138,8 @@ export class S03S14BattleCoordinator {
         regroup: params => this.scene.foodLedgerSystem?.regroup?.(params) || null,
         joinBattle: params => this.scene.battleEntryService?.joinBattle?.(params) || null,
         resolveArmy: armyId => this.scene.foodLedgerSystem?.getArmy?.(armyId) || this._resolvePlayerArmy(),
+        resolvePrisonerOverflow: params => this.scene.prisonerSystem?.resolveOverflow?.(params)
+          || { ok: false, code: 'prisonerSystemUnavailable' },
         describeBattle: context => this._describeBattleResult(context)
       },
       movePlayerTo: entry => {
@@ -180,7 +182,7 @@ export class S03S14BattleCoordinator {
   }
 
   /** 战果卡军需投影：两本账 / 散兵池 / 可追回辎重 / 当前接管身份。 */
-  _describeBattleResult({ battleId = null, armyId = null } = {}) {
+  _describeBattleResult({ battleId = null, armyId = null, resultId = null } = {}) {
     const settlement = this.scene.battleSettlementService;
     const resolved = armyId ? (this.scene.foodLedgerSystem?.getArmy?.(armyId) || null) : this._resolvePlayerArmy();
     const resolvedArmyId = resolved?.id ?? null;
@@ -198,8 +200,30 @@ export class S03S14BattleCoordinator {
     };
     const scattered = this.scene.foodLedgerSystem?.listScattered?.({ armyId: resolvedArmyId }) || [];
     const supplyCaches = settlement?.listSupplyCaches?.({ armyId: resolvedArmyId }) || [];
+    const prisoners = this.scene.prisonerSystem || null;
+    const prisonerCount = prisoners?.getPrisoners?.(resolvedArmyId) || 0;
+    const source = battleId ? prisoners?.getSource?.(battleId, resultId) : null;
+    const definition = battleId ? this.getDefinition(battleId) || {} : {};
+    const loser = [definition.createParams?.attackerArmy, definition.createParams?.defenderArmy]
+      .filter(Boolean)
+      .find(army => String(army?.factionId) !== String(definition.playerInterventionFactionId || 'yellow_turban'));
     return {
-      ledgers: { defeat: summarize(events.defeat), fled: summarize(events.fled) },
+      prisoners: prisoners && resolvedArmyId ? {
+        armyId: resolvedArmyId,
+        count: prisonerCount,
+        capacity: prisoners.getCapacity(resolvedArmyId),
+        pendingOverflow: source?.overflow ?? 0,
+        releaseCityId: definition.createParams?.affectedCityId || null,
+        victimFactionId: loser?.factionId || null
+      } : null,
+      ledgers: {
+        defeat: summarize(events.defeat),
+        fled: summarize(events.fled),
+        victory: events.victory?.applied === true ? {
+          俘获: Math.max(0, Number(events.victory.captives) || 0),
+          敌方战损: Math.max(0, Number(events.victory.enemyLosses) || 0)
+        } : null
+      },
       scattered: { count: scattered.reduce((total, entry) => total + (Number(entry?.count) || 0), 0) },
       supplyCaches,
       identity: battleId ? (this.scene.battleEntryService?.getIdentity?.(battleId) || null) : null,
@@ -254,6 +278,8 @@ export class S03S14BattleCoordinator {
         }
       },
       settleResult: context => this._settleSpecialResult(context),
+      // 俘虏账先于城市/剧情提交，避免 appliedBattleResultIds 短路失败重试。
+      beforeDomainSettlement: context => this._settleVictoryOrThrow(context),
       // P1：战果发现后不直接结算，由 battle.settle 命令经权威端口提交
       settlementRequired: context => { this._requestSettlementCommand(context); },
       afterDomainSettlement: context => this._settleUnavailableRescue(context),
@@ -461,6 +487,67 @@ export class S03S14BattleCoordinator {
     if (!settled?.ok) return settled;
     this.scene._s13PendingSettlement = null;
     return settled;
+  }
+
+  /**
+   * 城市/剧情战果提交前的战胜俘获账：按败方军团战损 × 政治转化率收编后备。
+   * 失败必须中止提交；服务自身未落 events.victory，重试可安全补发。
+   */
+  _settleVictoryOrThrow(context) {
+    const victory = this._settleVictoryCaptives(context);
+    if (victory?.ok === false) {
+      throw new Error(victory.message || victory.code || 'captiveSettlementRejected');
+    }
+    return victory;
+  }
+
+  /**
+   * 仅玩家阵营亲自参战战胜时收编：观战不结算（用户定稿：观战=非参战者，
+   * 玩家阵营获胜也无俘虏、不写战胜账，连败/洗刷等胜利收尾同样不做）。
+   * 胜方 = definition.playerInterventionFactionId（缺省 yellow_turban），
+   * 败方 = 另一参战阵营；casualties 以 armyId 为键（BattlefieldRuntimeSystem._createResult）。
+   * 低士气直接冻结的战果 casualties 为 0，自然不产俘虏，但仍写胜利账/清连败。
+   */
+  _settleVictoryCaptives({ result, flow } = {}) {
+    const settlement = this.scene.battleSettlementService;
+    if (!settlement?.settleVictory || !result?.battleId) return null;
+    if (this.runtime?.getSessionState?.().mode === BattleMode.OBSERVE) return null;
+    const definition = this.getDefinition(result.battleId) || {};
+    const playerFactionId = definition.playerInterventionFactionId
+      || flow?.playerFactionId
+      || 'yellow_turban';
+    if (String(result.winnerFactionId) !== String(playerFactionId)) return null;
+    const create = definition.createParams || {};
+    const armies = [create.attackerArmy, create.defenderArmy].filter(Boolean);
+    const loser = armies.find(army => String(army?.factionId) !== String(playerFactionId));
+    if (!loser?.id) return { ok: false, code: 'defeatedArmyMissing', battleId: result.battleId };
+    const casualties = result.casualties && typeof result.casualties === 'object'
+      ? result.casualties
+      : {};
+    const enemyLosses = Math.max(0, Math.floor(Number(casualties[loser.id]) || 0));
+    const captorArmyId = this._resolvePlayerArmy()?.id || this.scene.playerArmyId || null;
+    const outcome = settlement.settleVictory({
+      battleId: result.battleId,
+      resultId: result.resultId || null,
+      armyId: captorArmyId,
+      enemyLosses,
+      defeatedFactionId: loser.factionId || null
+    });
+    // P4：败方主将若不在剧情保护名单，被俘入玩家战俘账（来源幂等由 captureHero 保证）。
+    if (outcome?.ok !== false) {
+      const heroId = loser.commanderHeroId || null;
+      if (heroId && captorArmyId) {
+        this.scene.prisonerSystem?.captureHero?.({
+          heroId,
+          captorArmyId,
+          captorFactionId: playerFactionId,
+          originFactionId: loser.factionId || null,
+          battleId: result.battleId,
+          resultId: result.resultId || null
+        });
+      }
+    }
+    return outcome;
   }
 
   async _settleUnavailableRescue({ result }) {

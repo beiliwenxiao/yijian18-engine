@@ -36,6 +36,7 @@ export class SceneArmyOrderFlow {
    * @param {Object|null} [options.encounterResolver] - EncounterResolver（4C）
    * @param {Object|null} [options.passTariffSystem] - PassTariffSystem（4C）
    * @param {Function|null} [options.applyBattleResult] - BattleResult → CityWarSystem 适配器
+   * @param {Function|null} [options.onBattleOutcome] - 战胜/战败领域账端口（同步，返回 {ok:false} 由调用方记录）
    * @param {Function} [options.now] - 挂钟（重入补算与入档时间戳）
    */
   constructor(scene, {
@@ -44,6 +45,10 @@ export class SceneArmyOrderFlow {
     encounterResolver = null,
     passTariffSystem = null,
     applyBattleResult = null,
+    onBattleOutcome = null,
+    onCaptives = null,
+    onEscortDefeated = null,
+    onHeroCapture = null,
     now = null
   } = {}) {
     this.scene = scene;
@@ -52,6 +57,10 @@ export class SceneArmyOrderFlow {
     this.encounterResolver = encounterResolver || null;
     this.passTariffSystem = passTariffSystem || null;
     this.applyBattleResult = typeof applyBattleResult === 'function' ? applyBattleResult : null;
+    this.onBattleOutcome = typeof onBattleOutcome === 'function' ? onBattleOutcome : null;
+    this.onCaptives = typeof onCaptives === 'function' ? onCaptives : null;
+    this.onEscortDefeated = typeof onEscortDefeated === 'function' ? onEscortDefeated : null;
+    this.onHeroCapture = typeof onHeroCapture === 'function' ? onHeroCapture : null;
     this.now = typeof now === 'function' ? now : (() => Date.now());
     /** @type {Map<string, {armyId:string, point:{x:number,y:number}, done:boolean}>} 指令键 → 行军态 */
     this._marches = new Map();
@@ -93,6 +102,7 @@ export class SceneArmyOrderFlow {
     this.syncArmies();
     this.system.tick(deltaTime);
     this._lastTickAt = this.now();
+    this._advancePrisonerEscorts(deltaTime);
     this._applyOrderStances();
     this._processEncounters();
     this._settleSiegesIfNeeded();
@@ -171,6 +181,21 @@ export class SceneArmyOrderFlow {
       // 伏兵隐匿数（运行态派生，随 roster 每帧重算）：无伏兵时清字段防残留
       state.scouting = group.hidden > 0 ? { hiddenCount: group.hidden } : null;
     }
+    // 玩家军团总兵力含 reserve（后备不生成实体）：每帧只在数值变化时更新镜像，
+    // 大地图遭遇/围城因此与军团面板使用同一兵力口径。
+    const playerState = this.system.getUnit?.(this.scene.playerArmyId || '');
+    const playerSquad = this._playerSquadFor(playerState);
+    if (playerState && playerSquad) {
+      const troops = playerSquad.getTroops();
+      if (playerState.manpower !== troops) {
+        playerState.manpower = troops;
+        changed = true;
+      }
+      if (Number(playerState.roster?.count) !== troops) {
+        playerState.roster = { ...(playerState.roster || {}), count: troops };
+        changed = true;
+      }
+    }
     if (changed) this._dirty = true;
   }
 
@@ -204,6 +229,9 @@ export class SceneArmyOrderFlow {
    * 抵达经 onMarchComplete 回填）；无实体（大地图/离场军团）→ 领域纯数据位移。
    */
   _executeMarch({ state, order, stepMs }) {
+    if (state && this.scene.prisonerSystem?.getMarchSpeedMultiplier) {
+      state.prisonerSpeedMultiplier = this.scene.prisonerSystem.getMarchSpeedMultiplier(state.id);
+    }
     const hasRoute = this._isRouteAuthoritative(state);
     const point = this.system.resolveOrderPoint(order.target);
     // 目标点已是世界坐标，表现层实体同域，无需再做块偏移换算。
@@ -425,6 +453,36 @@ export class SceneArmyOrderFlow {
         const defender = this.system.getUnit(encounter.defenderUnitId);
         if (defender) this._applyCasualties(defender, outcome.battle.casualties?.defender);
       }
+      this._settleStrategicBattleOutcome(state, encounter, outcome);
+      // P3 押送队被击败：攻方获胜即视为押送队溃散，按原属阵营决定救回或四散。
+      if (outcome.battle.winner === 'attacker' && encounter.defenderUnitId) {
+        const defender = this.system.getUnit(encounter.defenderUnitId);
+        if (defender?.prisonerEscort === true) {
+          this.onEscortDefeated?.({
+            escortId: defender.id,
+            winnerArmyId: state.id,
+            winnerFactionId: state.factionId,
+            day: this._day()
+          });
+        }
+      }
+      // P4 武将被俘：双向判定（攻方胜抓守方主将，守方胜抓攻方主将），保护名单由领域层把关。
+      const winnerIsAttacker = outcome.battle.winner === 'attacker';
+      const winnerUnitId = winnerIsAttacker ? state.id : encounter.defenderUnitId;
+      const loserUnitId = winnerIsAttacker ? encounter.defenderUnitId : state.id;
+      const winnerFactionId = winnerIsAttacker ? state.factionId : encounter.defenderFactionId;
+      const loserFactionId = winnerIsAttacker ? encounter.defenderFactionId : state.factionId;
+      if (winnerUnitId && loserUnitId && this.onHeroCapture) {
+        this.onHeroCapture({
+          battleId: encounter.id,
+          resultId: outcome.battleResult?.resultId || encounter.id,
+          winnerArmyId: winnerUnitId,
+          winnerFactionId: winnerFactionId != null ? String(winnerFactionId) : null,
+          loserArmyId: loserUnitId,
+          loserFactionId: loserFactionId != null ? String(loserFactionId) : null,
+          day: this._day()
+        });
+      }
     }
     if (outcome.routeRequest) {
       this._applyRouteRequest(state, outcome.routeRequest);
@@ -459,22 +517,339 @@ export class SceneArmyOrderFlow {
     this.requestPersist();
   }
 
+  /**
+   * 战略遭遇的战胜俘获账（M3 §3.3）。当前战略军是进攻方；玩家败北仍走既有
+   * 撤退/战败链，不在此虚构战胜。敌方战损 = 守方 casualties，政治由端口读取。
+   * 同 battleId 由 BattleSettlementService 的 events.victory 幂等。
+   */
+  _settleStrategicBattleOutcome(state, encounter, outcome) {
+    if (!outcome?.battle || outcome.battle.winner !== 'attacker') return null;
+    // 每支军团各自携带俘虏：玩家军与 AI 军都按自己的 armyId 入账；
+    // 只有本场景玩家直属军团的战果走 onBattleOutcome（胜利士气/洗刷账）。
+    const playerArmyId = this.scene.playerArmyId || '';
+    const resolvedArmyId = this._resolveArmyId(state?.id);
+    const isPlayerArmy = state?.control === 'player'
+      || (playerArmyId && resolvedArmyId === playerArmyId);
+    const battleId = encounter?.id != null ? `encounter.${encounter.id}` : null;
+    if (!battleId) return null;
+    const resultId = outcome.battleResult?.resultId || battleId;
+    if (this.onCaptives) {
+      try {
+        const captured = this.onCaptives({
+          winnerArmyId: state?.id || null,
+          loserArmyId: encounter.defenderUnitId || null,
+          loserFactionId: encounter.defenderFactionId || null,
+          battleId, resultId,
+          enemyLosses: outcome.battle.casualties?.defender || 0,
+          day: this._day(), battle: outcome.battle
+        });
+        if (captured?.ok === false) this._emit('unit.battleOutcomeFailed', {
+          unitId: state?.id || null, battleId, code: captured.code || 'captiveAdmitRejected'
+        });
+      } catch (error) {
+        this._emit('unit.battleOutcomeFailed', {
+          unitId: state?.id || null, battleId, message: error?.message || String(error)
+        });
+      }
+    }
+    if (!isPlayerArmy || !this.onBattleOutcome) return { ok: true, skipped: true, code: 'notPlayerArmy' };
+    try {
+      const result = this.onBattleOutcome({
+        outcome: 'victory',
+        battleId,
+        resultId,
+        armyId: state?.id || null,
+        enemyLosses: outcome.battle.casualties?.defender || 0,
+        day: this._day(),
+        battle: outcome.battle
+      });
+      if (result?.ok === false) {
+        this._emit('unit.battleOutcomeFailed', {
+          unitId: state?.id || null,
+          battleId,
+          code: result.code || 'battleOutcomeRejected'
+        });
+      }
+      return result;
+    } catch (error) {
+      this._emit('unit.battleOutcomeFailed', {
+        unitId: state?.id || null,
+        battleId,
+        message: error?.message || String(error)
+      });
+      return null;
+    }
+  }
+
+  /**
+   * 战略减员统一入口（P0 兵力口径）：
+   * 1) 后勤/战略总兵力 manpower 扣减；2) 玩家直属军团同步扣 reserve/名册实体；
+   * 3) 无实体名册的 AI/守军同步 roster.count，防止旧推导把阵亡算回战力。
+   * 将领与当前操控者受保护，不从战略名册删除（武将被俘/阵亡由独立战俘链处理）。
+   */
   _applyCasualties(state, rawCount) {
     const count = Math.max(0, Math.floor(Number(rawCount) || 0));
-    if (count === 0) return;
+    if (count === 0 || !state) return { applied: 0, manpower: state?.manpower ?? null };
+
+    // 玩家直属军团：reserve/名册是战术事实源，扣完后把总兵力投影到 manpower。
+    const squad = this._playerSquadFor(state);
+    if (squad) {
+      const result = squad.applyStrategicLosses(count, {
+        protectedIds: this._protectedSoldierIds()
+      });
+      for (const entityId of result.unitIds) this._removeStrategicSoldier(entityId);
+      if (result.unitIds.length > 0) {
+        const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
+        state.roster = {
+          ...roster,
+          dead: [...(Array.isArray(roster.dead) ? roster.dead : []), ...result.unitIds]
+        };
+      }
+      this.scene.companionSquadFlow?.requestPersist?.();
+      this._syncPlayerRosterProjection(state);
+      state.manpower = squad.getTroops();
+      return { applied: result.applied, unapplied: result.unapplied, manpower: state.manpower };
+    }
+
+    // AI/守军：manpower 为战略总兵力；没有该字段的旧档继续只扣 roster。
+    const before = Math.max(0, Math.floor(Number(state.manpower) || 0));
+    const hasManpower = state.manpower != null && Number.isFinite(Number(state.manpower));
+    const appliedManpower = hasManpower ? Math.min(before, count) : 0;
+    if (hasManpower) state.manpower = before - appliedManpower;
+
+    const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
+    let rosterApplied = 0;
+    if (hasManpower) {
+      // 总兵力已扣减；这里只移除等量的场景实体作为视觉投影，不能再次扣数量。
+      if (Array.isArray(roster.unitIds)) {
+        const removable = roster.unitIds.filter(id => !this._isProtectedSoldier(id));
+        const removed = removable.slice(Math.max(0, removable.length - appliedManpower));
+        if (removed.length > 0) {
+          const removedSet = new Set(removed);
+          state.roster = {
+            ...roster,
+            unitIds: roster.unitIds.filter(id => !removedSet.has(id)),
+            dead: [...(Array.isArray(roster.dead) ? roster.dead : []), ...removed],
+            count: state.manpower
+          };
+          for (const entityId of removed) this._removeStrategicSoldier(entityId);
+        } else if (Number.isFinite(Number(roster.count))) {
+          state.roster = { ...roster, count: state.manpower };
+        }
+      } else {
+        state.roster = { ...roster, count: state.manpower };
+      }
+      rosterApplied = appliedManpower;
+    } else if (Array.isArray(roster.unitIds)) {
+      const removable = roster.unitIds.filter(id => !this._isProtectedSoldier(id));
+      const removed = removable.slice(Math.max(0, removable.length - count));
+      if (removed.length > 0) {
+        const removedSet = new Set(removed);
+        state.roster = {
+          ...roster,
+          unitIds: roster.unitIds.filter(id => !removedSet.has(id)),
+          dead: [...(Array.isArray(roster.dead) ? roster.dead : []), ...removed]
+        };
+        for (const entityId of removed) this._removeStrategicSoldier(entityId);
+        rosterApplied = removed.length;
+      }
+    } else if (Number(roster.count) > 0) {
+      rosterApplied = Math.min(Math.max(0, Number(roster.count)), count);
+      state.roster = { ...roster, count: Math.max(0, Number(roster.count) - rosterApplied) };
+    }
+    return {
+      applied: hasManpower ? appliedManpower : rosterApplied,
+      unapplied: Math.max(0, count - (hasManpower ? appliedManpower : rosterApplied)),
+      manpower: state.manpower
+    };
+  }
+
+  /**
+   * 战略增员统一入口（招降/散兵归队/征兵）：玩家军团进 reserve（后续补位上场），
+   * AI/守军增加 manpower 与 roster.count；领兵上限由调用方按 getCommandCap 校验。
+   * @returns {{ok:boolean, added?:number, code?:string, manpower?:number}}
+   */
+  reinforceArmy(armyId, count = 1, { reason = 'reinforcement' } = {}) {
+    const state = this.system?.getUnit?.(String(armyId || '')) || null;
+    const amount = Math.max(0, Math.floor(Number(count) || 0));
+    if (!state || amount === 0) return { ok: false, code: state ? 'invalidCount' : 'unknownArmy' };
+    const squad = this._playerSquadFor(state);
+    if (squad) {
+      const cap = squad.getCommandCap();
+      const room = Math.max(0, cap - squad.getTroops());
+      // 旧「战斗俘虏立即转化」路径尚未切换为独立俘虏池（P1 删除）：保留其可超过
+      // 领兵上限的既有行为，并在结果中显式返回 overCap；招降/征兵等常规增员严格受上限约束。
+      const legacyCaptiveConversion = reason === 'captives' || reason === 'fieldCaptives';
+      const added = legacyCaptiveConversion ? amount : Math.min(room, amount);
+      if (added <= 0) return { ok: false, code: 'legionFull', manpower: squad.getTroops(), cap };
+      squad.addReserve(added);
+      this.scene.companionSquadFlow?.requestPersist?.();
+      this._syncPlayerRosterProjection(state);
+      state.manpower = squad.getTroops();
+      const ledger = this.scene.foodLedgerSystem;
+      ledger?.registerArmy?.({ id: state.id, manpower: state.manpower, roster: { soldier: state.manpower } });
+      this.scene.syncFoodLedgerArmies?.();
+      this._emit?.('army.reinforced', { armyId: state.id, added, reason, manpower: state.manpower });
+      return {
+        ok: true,
+        added,
+        manpower: state.manpower,
+        overCap: state.manpower > cap,
+        cap
+      };
+    }
+    const before = Math.max(0, Math.floor(Number(state.manpower) || 0));
+    state.manpower = before + amount;
     const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
     if (Array.isArray(roster.unitIds)) {
-      const removed = roster.unitIds.slice(Math.max(0, roster.unitIds.length - count));
-      state.roster = {
-        ...roster,
-        unitIds: roster.unitIds.slice(0, Math.max(0, roster.unitIds.length - count)),
-        dead: [...(Array.isArray(roster.dead) ? roster.dead : []), ...removed]
-      };
-      return;
+      state.roster = { ...roster, count: state.manpower };
+    } else {
+      state.roster = { ...roster, count: Math.max(0, Number(roster.count) || 0) + amount };
     }
-    if (Number(roster.count) > 0) {
-      state.roster = { ...roster, count: Math.max(0, Number(roster.count) - count) };
+    const ledger = this.scene.foodLedgerSystem;
+    ledger?.registerArmy?.({ id: state.id, manpower: state.manpower, roster: state.roster });
+    this.scene.syncFoodLedgerArmies?.();
+    this.requestPersist();
+    this._emit?.('army.reinforced', { armyId: state.id, added: amount, reason, manpower: state.manpower });
+    return { ok: true, added: amount, manpower: state.manpower };
+  }
+
+  /**
+   * 从军团抽调护卫（押送队护卫，不是阵亡）：玩家军团从 reserve 先扣，AI 军团扣 manpower。
+   * 与 `_applyCasualties` 不同：不写入 roster.dead，也不触发俘虏/战果链。
+   */
+  withdrawSoldiers(armyId, count = 0, { reason = 'escortGuards' } = {}) {
+    const state = this.system?.getUnit?.(String(armyId || '')) || null;
+    const amount = Math.max(0, Math.floor(Number(count) || 0));
+    if (!state || amount <= 0) return { ok: false, code: state ? 'invalidCount' : 'unknownArmy' };
+    const squad = this._playerSquadFor(state);
+    if (squad) {
+      const result = squad.applyStrategicLosses(amount, { protectedIds: this._protectedSoldierIds() });
+      for (const entityId of result.unitIds) this._removeStrategicSoldier(entityId);
+      this.scene.companionSquadFlow?.requestPersist?.();
+      this._syncPlayerRosterProjection(state);
+      state.manpower = squad.getTroops();
+      const ledger = this.scene.foodLedgerSystem;
+      ledger?.registerArmy?.({ id: state.id, manpower: state.manpower, roster: { soldier: state.manpower } });
+      this.scene.syncFoodLedgerArmies?.();
+      return { ok: true, applied: result.applied, unapplied: result.unapplied, reason };
     }
+    const before = Math.max(0, Math.floor(Number(state.manpower) || 0));
+    const hasManpower = state.manpower != null && Number.isFinite(Number(state.manpower));
+    const applied = hasManpower ? Math.min(before, amount) : 0;
+    if (hasManpower) {
+      state.manpower = before - applied;
+      const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
+      state.roster = { ...roster, count: state.manpower };
+      this.scene.foodLedgerSystem?.registerArmy?.({ id: state.id, manpower: state.manpower, roster: state.roster });
+      this.scene.syncFoodLedgerArmies?.();
+    }
+    return { ok: true, applied, unapplied: amount - applied, reason };
+  }
+
+  /**
+   * P3 押送队大地图移动：朝目的地城市节点推进，抵达后入狱。
+   * 无路网坐标时按游戏日兜底（跨过一日的下一次推进即到达）。
+   */
+  _advancePrisonerEscorts(deltaTime = 0) {
+    const prisonerSystem = this.scene.prisonerSystem;
+    const escorts = prisonerSystem?.listEscorts?.() || [];
+    if (escorts.length === 0) return;
+    const layer = this._routeLayer();
+    const day = this._day();
+    const cfg = prisonerSystem.config?.escort || {};
+    const speed = Math.max(1, Number(cfg.speed) || 70);
+    const arrivalRadius = Math.max(1, Number(cfg.arrivalRadius) || 24);
+    const step = (speed * Math.max(0, Number(deltaTime) || 0)) / 1000;
+    for (const escort of escorts) {
+      if (escort.status !== 'marching') continue;
+      const node = escort.destinationCityId
+        ? (layer?.getNode?.(escort.destinationCityId) || layer?.getNode?.(`city.${escort.destinationCityId}`) || null)
+        : null;
+      const target = node?.position || null;
+      if (!target) {
+        if (day > Number(escort.day || day)) {
+          prisonerSystem.moveEscort(escort.escortId, { arrived: true, day });
+          this.scene.syncWarLogisticsState?.();
+          this.requestPersist();
+        }
+        continue;
+      }
+      const pos = escort.position || { x: Number(target.x), y: Number(target.y) };
+      const dx = Number(target.x) - Number(pos.x);
+      const dy = Number(target.y) - Number(pos.y);
+      const distance = Math.hypot(dx, dy);
+      if (distance <= arrivalRadius || distance <= step) {
+        const moved = prisonerSystem.moveEscort(escort.escortId, {
+          position: { x: Number(target.x), y: Number(target.y) },
+          arrived: true,
+          day
+        });
+        const state = this.system.getUnit?.(escort.escortId);
+        if (state) state.position = { x: Number(target.x), y: Number(target.y) };
+        if (moved) {
+          this.scene.syncWarLogisticsState?.();
+          this.requestPersist();
+        }
+        continue;
+      }
+      if (step > 0) {
+        const ratio = step / distance;
+        const next = { x: pos.x + dx * ratio, y: pos.y + dy * ratio };
+        prisonerSystem.moveEscort(escort.escortId, { position: next });
+        const state = this.system.getUnit?.(escort.escortId);
+        if (state) state.position = next;
+      }
+    }
+  }
+
+  /** 仅玩家直属军团使用 CompanionSquadSystem 的 reserve/名册账。 */
+  _playerSquadFor(state) {
+    const squad = this.scene.companionSquadSystem || null;
+    const playerArmyId = this.scene.playerArmyId || squad?.getArmyId?.() || '';
+    if (!squad || !playerArmyId || String(state?.id) !== String(playerArmyId)) return null;
+    return squad;
+  }
+
+  /** 将领/当前操控者不参与普通士兵战略减员；武将生死/被俘走独立链。 */
+  _protectedSoldierIds() {
+    const ids = new Set();
+    const player = this.scene.playerEntity;
+    if (player?.id != null) ids.add(String(player.id));
+    const generals = typeof this.scene.getLegionGenerals === 'function'
+      ? this.scene.getLegionGenerals() || []
+      : [];
+    for (const general of generals) {
+      if (general?.id != null) ids.add(String(general.id));
+    }
+    return ids;
+  }
+
+  _isProtectedSoldier(entityId) {
+    return this._protectedSoldierIds().has(String(entityId));
+  }
+
+  _removeStrategicSoldier(entityId) {
+    const store = this.scene.entityStore;
+    const entity = store?.getById?.(String(entityId))
+      || (store?.all || []).find(entry => String(entry.id) === String(entityId))
+      || null;
+    if (entity) {
+      this.scene.armyCommandFlow?.system?.unregisterUnit?.(entity);
+      this.scene.entityStore?.remove?.(entity);
+    }
+  }
+
+  /** 把玩家军团当前场上名册投影回 armyStates（后备不生成实体，但计入 manpower）。 */
+  _syncPlayerRosterProjection(state) {
+    const squad = this.scene.companionSquadSystem;
+    if (!state || !squad) return;
+    const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
+    state.roster = {
+      ...roster,
+      unitIds: [...squad.unitIds],
+      count: squad.getTroops()
+    };
   }
 
   /** 路线请求落地：绕道 → 换 route 继续；撤退/战败 → 清 route 改令回退节点。 */
@@ -557,6 +932,19 @@ export class SceneArmyOrderFlow {
         byUnitId: state.id
       });
       return;
+    }
+    // P3：城市易主时，该城监狱中的俘虏归攻城方（更新 prisonFactionId）。
+    const transferred = this.scene.prisonerSystem?.transferCityPrisons?.({
+      cityId: captured.cityId,
+      toFactionId: state.factionId
+    });
+    if (transferred?.changed?.length > 0) {
+      this.scene.syncWarLogisticsState?.();
+      this._emit('prisoner.prisonTransferred', {
+        cityId: captured.cityId,
+        toFactionId: state.factionId,
+        pools: transferred.changed
+      });
     }
     this._emit('city.captured', {
       cityId: captured.cityId,
@@ -679,6 +1067,14 @@ export class SceneArmyOrderFlow {
       day
     });
     if (round.ok !== true) return;
+    // 围城每日损耗必须落到军团总兵力；siegeRound 已把累计值写入 siege。
+    const attackerLoss = Math.max(0, Number(round.round?.attackerLoss) || 0);
+    const defenderLoss = Math.max(0, Number(round.round?.defenderLoss) || 0);
+    if (attackerLoss > 0) this._applyCasualties(state, attackerLoss);
+    if (defenderLoss > 0) {
+      const defender = this.system.getUnit?.(siege.nodeId);
+      if (defender) this._applyCasualties(defender, defenderLoss);
+    }
     this._emit('army.siegeReport', {
       unitId: state.id,
       nodeId: siege.nodeId,
@@ -725,6 +1121,7 @@ export class SceneArmyOrderFlow {
         winner: 'attacker',
         casualties: { attacker: siege.attackerLosses, defender: siege.defenderLosses }
       };
+      this._settleStrategicBattleOutcome(state, encounter, { battle, battleResult: null });
       const battleResult = this.encounterResolver.toBattleResult(encounter, battle, { day, cityId });
       if (battleResult && this.applyBattleResult) {
         try {
@@ -793,8 +1190,15 @@ export class SceneArmyOrderFlow {
     if (!siege) return { ok: false, code: 'noSiege' };
     const day = this._day();
     if (casualties) {
-      siege.attackerLosses += Math.max(0, Math.floor(Number(casualties.attacker) || 0));
-      siege.defenderLosses += Math.max(0, Math.floor(Number(casualties.defender) || 0));
+      const attackerLoss = Math.max(0, Math.floor(Number(casualties.attacker) || 0));
+      const defenderLoss = Math.max(0, Math.floor(Number(casualties.defender) || 0));
+      siege.attackerLosses += attackerLoss;
+      siege.defenderLosses += defenderLoss;
+      if (attackerLoss > 0) this._applyCasualties(state, attackerLoss);
+      if (defenderLoss > 0) {
+        const defender = this.system.getUnit?.(siege.nodeId);
+        if (defender) this._applyCasualties(defender, defenderLoss);
+      }
       const dayNumber = Math.max(1, day - siege.startDay + 1);
       siege.report.push(`第 ${dayNumber} 日：主将亲自督战，攻方损 ${casualties.attacker || 0}，守方损 ${casualties.defender || 0}。`);
     }
@@ -943,21 +1347,85 @@ export class SceneArmyOrderFlow {
     this._supplyMoraleDay = day;
     // 场景运行中新成的军不在账本（账本只在装配时从 armyStates 快照初始化）——按现状幂等补登
     for (const state of this.system.listUnits()) {
-      if (state.kind !== 'army' || ledger.armies.has(String(state.id))) continue;
-      const alive = Array.isArray(state.roster?.unitIds)
-        ? state.roster.unitIds.length
-        : Math.max(0, Math.floor(Number(state.roster?.count) || 0));
-      const food = Number(state.supply?.food);
-      ledger.registerArmy({
-        id: state.id,
-        roster: { soldier: alive },
-        morale: state.morale,
-        factionId: state.factionId,
-        supply: { food: Number.isFinite(food) ? Math.max(0, food) : 0 }
-      });
+      if (state.kind !== 'army' || state.prisonerEscort === true) continue;
+      const squad = this._playerSquadFor(state);
+      const totalTroops = squad ? squad.getTroops() : null;
+      if (squad) {
+        // 玩家军团：战术名册 + 后备是总兵力事实源，日结前覆盖后勤镜像，
+        // 防止场景阵亡/补员后仍按旧 manpower 计粮、计逃散。
+        state.manpower = totalTroops;
+        if (state.initialManpower == null) state.initialManpower = totalTroops;
+        this._syncPlayerRosterProjection(state);
+      }
+      if (!ledger.armies.has(String(state.id))) {
+        const alive = totalTroops ?? (Array.isArray(state.roster?.unitIds)
+          ? state.roster.unitIds.length
+          : Math.max(0, Math.floor(Number(state.roster?.count) || 0)));
+        const food = Number(state.supply?.food);
+        ledger.registerArmy({
+          id: state.id,
+          roster: { soldier: alive },
+          manpower: alive,
+          initialManpower: state.initialManpower ?? alive,
+          morale: state.morale,
+          factionId: state.factionId,
+          supply: { food: Number.isFinite(food) ? Math.max(0, food) : 0 }
+        });
+      } else if (squad) {
+        ledger.registerArmy({
+          id: state.id,
+          roster: { soldier: totalTroops },
+          manpower: totalTroops,
+          initialManpower: state.initialManpower ?? undefined
+        });
+      }
     }
     // 9A 日结：日耗/断粮四档状态机/士气衰减/逃散散兵池（账本是 supply/morale 单一事实源）
-    ledger.settleDay({ day });
+    const settlementResults = ledger.settleDay({ day });
+    // 逃散从后勤 manpower 扣减后，必须同步回玩家 reserve/名册，否则下一帧对账会把逃散加回来。
+    for (const result of Array.isArray(settlementResults?.armies) ? settlementResults.armies : []) {
+      if (!result || result.skipped === true || !(Number(result.lost) > 0)) continue;
+      const state = this.system.getUnit?.(result.armyId);
+      if (!state) continue;
+      const squad = this._playerSquadFor(state);
+      if (!squad) continue;
+      const loss = squad.applyStrategicLosses(result.lost, {
+        protectedIds: this._protectedSoldierIds()
+      });
+      for (const entityId of loss.unitIds) this._removeStrategicSoldier(entityId);
+      if (loss.applied > 0) {
+        this.scene.companionSquadFlow?.requestPersist?.();
+        this._syncPlayerRosterProjection(state);
+        state.manpower = squad.getTroops();
+        ledger.registerArmy({ id: state.id, manpower: state.manpower, roster: { soldier: state.manpower } });
+      }
+    }
+    // P2：俘虏断粮逃逸/死亡。severity 用断粮天数，状态 empty/collapse 才处理。
+    for (const result of Array.isArray(settlementResults?.armies) ? settlementResults.armies : []) {
+      if (!result || result.skipped === true) continue;
+      const state = this.system.getUnit?.(result.armyId);
+      if (!state) continue;
+      if (result.state === 'empty' || result.state === 'collapse') {
+        const severity = Math.max(1, Math.floor(Number(state.supply?.emptyDays) || 1));
+        const starved = this.scene.prisonerSystem?.settleStarvation?.(result.armyId, { severity, day });
+        if (starved && (starved.escaped > 0 || starved.dead > 0)) {
+          this._emit('prisoner.starvationSettled', { armyId: result.armyId, day, ...starved });
+        }
+      }
+      // AI 军团监狱：每 30 游戏日招降一轮，三轮后出售（玩家军团不自动处理）。
+      const isAi = state.control === 'ai' || state.ai === true || state.factionId !== 'yellow_turban';
+      if (isAi) {
+        const prisoners = this.scene.prisonerSystem;
+        prisoners?.settlePrisonDay?.(result.armyId, { day });
+        // P3：随军未入狱的 AI 俘虏（押送队创建失败/尚未派出）每日重试派送。
+        const pool = prisoners?.getPool?.(result.armyId) || null;
+        if (pool && pool.count > 0 && !pool.prisonCityId) {
+          const hasEscort = (prisoners.listEscorts?.() || [])
+            .some(escort => String(escort.ownerArmyId) === String(result.armyId) && escort.status === 'marching');
+          if (!hasEscort) prisoners.settleAiAfterBattle?.(result.armyId, { day });
+        }
+      }
+    }
     // 草料日结（第 7 批遗留）：战马每匹日耗随身草料，连续缺草马匹离队（PlayerConvoyFlow）
     this.scene.s02ArmyRescueCoordinator?.playerConvoy?.settleForageDay?.({ day });
     // 粮田日结（粮道二期 A3）：屯田产出进目标粮仓（逐田幂等 settledDay）
@@ -1053,7 +1521,17 @@ export class SceneArmyOrderFlow {
     if (units.length === 0) return;
     const restored = this.system.restore({ schemaVersion: 1, units, deployLocks: [] });
     if (!restored.ok) return;
-    this._dirty = false;
+    // 旧档迁移：玩家军团的总兵力以前只存在于 companionSquad.reserve + unitIds。
+    // 此处只补 manpower 镜像，不改 roster；下一帧 syncArmies 会再次按真实名册校准。
+    let migratedManpower = false;
+    const playerState = this.system.getUnit?.(this.scene.playerArmyId || '');
+    const playerSquad = this._playerSquadFor(playerState);
+    if (playerState && playerSquad && playerState.manpower == null) {
+      playerState.manpower = playerSquad.getTroops();
+      if (playerState.initialManpower == null) playerState.initialManpower = playerState.manpower;
+      migratedManpower = true;
+    }
+    this._dirty = migratedManpower;
     // 重入补算（D1）：按上次入档时间补战略刻，单次 ≤20 刻（tick 内建上限），
     // 切场景回来行军继续推进而不是静止；旧档无 meta 则跳过。
     const meta = board?.get?.('armyStatesMeta');

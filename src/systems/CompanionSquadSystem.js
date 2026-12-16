@@ -233,6 +233,44 @@ export class CompanionSquadSystem {
     return this.reserve;
   }
 
+  /**
+   * 战略层减员唯一入口（大地图伤亡/断粮逃散）：先扣后备，再移除可牺牲的名册位。
+   * 将领与当前操控者由调用方通过 protectedIds 保护；返回被移除的实体 id，
+   * 场景层负责删除实体，否则下一帧实体扫描会把士兵重新登记回名册。
+   * @param {number} count
+   * @param {{protectedIds?: Iterable<string>}} [options]
+   * @returns {{requested:number, applied:number, reserveLost:number, unitIds:string[], unapplied:number}}
+   */
+  applyStrategicLosses(count = 1, { protectedIds = [] } = {}) {
+    let remaining = Math.max(0, Math.floor(Number(count) || 0));
+    const requested = remaining;
+    const reserveLost = Math.min(this.reserve, remaining);
+    this.reserve -= reserveLost;
+    remaining -= reserveLost;
+    const protectedSet = new Set([...(protectedIds || [])].map(id => String(id)));
+    const removed = [];
+    for (let index = this.unitIds.length - 1; index >= 0 && remaining > 0; index -= 1) {
+      const id = String(this.unitIds[index]);
+      if (protectedSet.has(id)) continue;
+      removed.push(id);
+      remaining -= 1;
+    }
+    if (removed.length > 0) {
+      const removedSet = new Set(removed);
+      this.unitIds = this.unitIds.filter(id => !removedSet.has(String(id)));
+      for (const id of removed) this.members.delete(id);
+      this.reinforcements = this.reinforcements.filter(entry => !removedSet.has(String(entry.unitId)));
+      this._applyMoraleLock();
+    }
+    return {
+      requested,
+      applied: reserveLost + removed.length,
+      reserveLost,
+      unitIds: removed,
+      unapplied: remaining
+    };
+  }
+
   /** 军团 id（companionRule.armyId；空串 = 未配置）。 */
   getArmyId() {
     return this.armyId;

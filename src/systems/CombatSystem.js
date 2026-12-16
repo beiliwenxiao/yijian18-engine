@@ -96,6 +96,11 @@ export class CombatSystem {
       : null;
     /** 本段战斗击破敌军计数（脱战结算俘虏后清零） */
     this._battleEnemyKills = 0;
+    /**
+     * 会战进行中：击杀数据由冻结战果 casualties 统一结算，脱战不得再按击杀数
+     * 收编一次（同一批敌人的双收编防护）。由 SceneBattleRuntime 成对切换。
+     */
+    this.captiveConversionSuspended = false;
     
     // 初始化元素系统
     this.elementSystem = new ElementSystem();
@@ -1651,7 +1656,13 @@ export class CombatSystem {
         // 脱战结算时按政治转化率收编为后备兵力
         if (isDead && target.type === 'enemy'
           && target.faction !== 'ally' && target.faction !== 'friendly' && target.faction !== 'neutral') {
-          this._battleEnemyKills += 1;
+          // 会战参战成员（tags 含 battleParticipant，与 BattlefieldRuntimeSystem 筛选同源）
+          // 由冻结战果 casualties 结算；场外遭遇的敌军仍走脱战击杀账。
+          const formationParticipant = Array.isArray(target.tags)
+            && target.tags.includes('battleParticipant');
+          if (!this.captiveConversionSuspended || !formationParticipant) {
+            this._battleEnemyKills += 1;
+          }
         }
         // 受击记忆：供 DefensiveAI 等实现「挨打后逃离」反应（毫秒时钟，与 AI 一致）
         target._lastHurtAt = this.now();
@@ -4421,12 +4432,15 @@ export class CombatSystem {
     if (this.playerEntity) this.playerEntity._weaponDrawn = false;
     // 脱战清空怒气（战斗外恒 0，防跨战囤积）
     this._grantRage(this.playerEntity, 0, { reset: true });
-    // M3 战果收编：本段战斗击破敌军 × 政治转化率 → 后备兵力（1 俘虏 = 1 兵力）
-    if (this._battleEnemyKills > 0 && this.convertCaptives) {
-      try {
-        this.convertCaptives(this._battleEnemyKills);
-      } catch (error) {
-        console.warn('CombatSystem: 俘获转化收编失败', error);
+    // M3 战果收编：本段战斗击破敌军 × 政治转化率 → 后备兵力（1 俘虏 = 1 兵力）。
+    // 会战中只清计数：冻结战果的 casualties 是唯一结算输入，防止同一批敌人收编两次。
+    if (this._battleEnemyKills > 0) {
+      if (!this.captiveConversionSuspended && this.convertCaptives) {
+        try {
+          this.convertCaptives(this._battleEnemyKills);
+        } catch (error) {
+          console.warn('CombatSystem: 俘获转化收编失败', error);
+        }
       }
       this._battleEnemyKills = 0;
     }

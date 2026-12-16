@@ -289,8 +289,62 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 | **入档 schema** | `COMPANION_SQUAD_SCHEMA` 新增 `reserve` / `consumedPlacements` / `reinforcements`；`armyPool` 字段保留不再写入 | `CanonicalSchemas.js` |
 
 - **良性拒绝码**：施粥满员 / 村民池空返回触发器良性码（`notReady` / `notApplicable`），不记触发失败。
-- **后续项（未做）**：大地图兵力口径仍按 `armyStates[].roster.unitIds.length`（场上实体数），后备未计入
-  `WorldMapPanel` / `BattleSettlementService` / `EncounterResolver`；~~营府征召官/主簿话术仍沿用「亲卫」措辞~~（2026-12-03 用户裁定：去掉「亲卫」字样——不再区分亲卫/军团，话术与 UI 文案已全量替换为「兵员/部队/军团」）。
+- **大地图口径（2026-12-16 统一，取代下方「后续项」）**：`armyStates[].manpower` 是含后备的战略总兵力，
+  `roster.unitIds` 只是当前场景实体投影，`roster.count` 是同一总兵力的数量投影。
+  `EncounterResolver._composition` 优先按 `manpower` 缩放兵种构成；旧档无 `manpower` 才回退 roster/deployment。
+  玩家军团的事实源是 `CompanionSquadSystem.unitIds + reserve`：每帧同步 manpower/count，日结前覆盖后勤账本，
+  断粮逃散后必须经 `applyStrategicLosses` 扣回 reserve/名册，**不能只减 `FoodLedgerSystem.manpower`**，
+  否则下一帧会被真实名册覆盖。增员（招降/散兵/征兵）走 `SceneArmyOrderFlow.reinforceArmy`，
+  减员走 `_applyCasualties`；`getLegionGenerals` 返回的有名个体与当前操控者属于受保护对象，
+  不按普通士兵删除实体，武将被俘/阵亡走独立战俘链。
+- ~~后续项：大地图兵力口径未含后备~~（已由上一条取代）；~~营府征召官/主簿话术仍沿用「亲卫」措辞~~（2026-12-03 已去掉）。
+
+### 15.1 随军俘虏账（2026-12-16 定稿，P1 已落地）
+
+- **俘虏不是后备兵**：战斗产出先进入 `PrisonerSystem` 的军团俘虏池（`pools[armyId].count`），
+  过夜招降成功后才经 `SceneArmyOrderFlow.reinforceArmy` 变成兵力；禁止在战斗结算里直接 `addReserve`。
+- **来源幂等**：入账键是 `battleId|resultId`（`getSource/admit`）。实时会战、战略遭遇、围城、
+  野外脱战各自提供稳定来源；同来源重放返回 `idempotent`，不重复发俘虏。
+- **容量**：`max(8, floor(commandCap/10))`。战后允许临时超容，`sources[].overflow` 记录待处理数，
+  战果卡用 `prisoner.release` / `prisoner.execute`（经 `prisoner.overflow.resolve`）处理；
+  释放/杀俘先提交城市、声望等外部效果，成功后才扣池。
+- **过夜招降**：只由主动扎营落成与剧情过夜调用 `recruitOvernight`，池上 `lastRecruitDay` 同日幂等；
+  领兵上限已满直接 `legionFull`，不扣资源；成本按处理名额 × 3 粮 / 300 铜钱（正常征兵 30%）。
+  未招降且未逃跑者继续关押，不能从池中消失。
+- **存档**：`warState.logistics.prisoners`（`PrisonerSystem.serialize/restore`），含 pools/sources/ledger；
+  旧档缺段按空态恢复。
+- **后勤（P2）**：`FoodLedgerSystem` 的 `getPrisonerFood` 把随军俘虏并入当日 upkeep，缺省 0.4 粮/人/日；
+  `prisonCityId` 非空的监狱池不占军团粮。行军前由 `SceneArmyOrderFlow` 写
+  `state.prisonerSpeedMultiplier`，`WorldMarchExecutor` 与 `ArmyOrderSystem._defaultMarch` 共同消费，
+  不要只改其中一个执行器。断粮 `empty/collapse` 时 `settleStarvation` 独立扣逃跑/死亡，不走士兵逃散公式。
+- **AI 监狱（P2）**：`settleAiAfterBattle` 先招降，再用 `resolvePrisonCity` 找最近同阵营城市；
+  `nextPrisonRecruitDay` 按绝对游戏日每 30 日推进，`prisonRound` 满 3 后由 `sellPrisoners` 出售。
+  押送队实体与城市易主时的监狱移交属于 P3，尚未实现。
+- **押送与营救（P3）**：`PrisonerSystem.escorts`（`escort.<armyId>.<seq>`）承载押送队，
+  俘虏从军团池转入押送队，抵达城市 `arriveEscort` 入狱（设置 `prisonCityId`）。
+  押送队以 `prisonerEscort: true` 的轻量军团单位注册进 `ArmyOrderSystem`（`armyStates`），
+  可被敌对军团通过 `EncounterResolver.detect` 遭遇；它**不参与** `_settleSupplyMoraleIfNeeded`
+  的军团登记/日结/日耗（循环里显式跳过 `prisonerEscort`）。被击败（攻方胜）由
+  `SceneArmyOrderFlow._applyEncounterOutcome` 调 `onEscortDefeated` → `defeatEscort`：
+  胜方阵营 = 俘虏 `originFactionId` 时救回（`rescuePrisoners` → `reinforceArmy`），
+  否则按 `escort.banditShare` 化盗匪、其余流散。城市易主在 `_applyCapture` 调
+  `transferCityPrisons` 更新 `prisonFactionId`。押送队移动在 `SceneArmyOrderFlow._advancePrisonerEscorts`
+  （朝城市节点，无路网坐标按跨日兜底）。玩家派送命令 `prisoner.sendToPrison`。
+- **武将战俘（P4）**：`PrisonerSystem` 以 `heroStates` 记被俘/赎金/招降/处斩/救回状态，
+  `captureHero` 先查 `hero.protectedHeroes` 与 `hero.protectedFactions`（内容层 `battleSettlement.prisoners.hero`
+  配置；Demo 默认保护黄巾阵营全体 + `hero.fu_xie`/`hero.sun_xia`），保护武将拒绝且不落账。
+  武将在池 `pool.heroes`、不占普通容量；`createEscort({heroIds})` 随押送队转移、`arriveEscort` 归还、
+  `defeatEscort` 同阵营救回/否则释放。赎金 `getHeroRansom` 按统御/官职/等级/政治定价，
+  `ransomHero` 经 `payRansom`（玩家扣 `currency.copper`、AI 扣同阵营城市 `resources.coin`）成功后才移除；
+  `recruitHero` 经 `enlistHero` 任命军团主将（`commanderHeroId`）并归入招降方，押送途中拒绝；
+  `executeHero` 经 `executeHeroEffects` 扣声望后才移除。会战侧 `S03S14BattleCoordinator._settleVictoryCaptives`
+  与 `SceneArmyOrderFlow.onHeroCapture` 两处接入；命令 `prisoner.heroRansomQuote/heroRansom/heroRecruit/heroExecute`。
+  场景实体登场：`enlistHero` 调 `scene.spawnRecruitedHero`（`SceneGameplaySystemAssembler._spawnRecruitedHero`），
+  按 `heroId`/同名优先 Boss 的敌人蓝图在玩家旁生成实体（id `recruited.<heroId>`、placementId
+  `S02-hero-recruit-<heroId>`、装备栏 + SquadMember + hold）；S02 `_generals()` 扫描该前缀入将领层，
+  `update` 每帧按 `heroStates` 中 `status='recruited'` 且阵营为玩家的记录补生读档/回场实体；
+  无蓝图返回 `heroBlueprintMissing`，不伪造实体。杀俘/处斩「恐惧」经 `_applyTerrorToNearbyArmies`
+  同时降低施刑军团附近（缺省 300）敌方军团士气，与城市民心惩罚同源。
 
 ## 16. 大地图围城制：按日回合 + 文字战报（2026-12-03 裁定，已实施）
 

@@ -254,6 +254,29 @@ describe('EncounterResolver 可用性', () => {
   });
 });
 
+describe('P0 兵力统一 · EncounterResolver 总兵力', () => {
+  it('显式 manpower 含后备：优先于少量场上实体，并保留兵种构成比例', () => {
+    const resolver = makeResolver();
+    const composition = resolver._composition({
+      manpower: 200,
+      roster: { unitIds: ['u1', 'u2'] },
+      deployment: { committed: true, roster: { melee: 3, archer: 1 } }
+    });
+    expect(composition.total).toBe(200);
+    expect(composition.counts).toEqual([
+      { typeId: 'melee', count: 150 },
+      { typeId: 'archer', count: 50 }
+    ]);
+    expect(resolver._isDefeated({ manpower: 0, roster: { unitIds: ['general'] } })).toBe(true);
+  });
+
+  it('旧档无 manpower 时保持 roster 推导，null 不判覆灭', () => {
+    const resolver = makeResolver();
+    expect(resolver._composition({ roster: { count: 30 } }).total).toBe(30);
+    expect(resolver._isDefeated({ manpower: null, roster: { unitIds: ['u1'] } })).toBe(false);
+  });
+});
+
 describe('EncounterResolver.resolve', () => {
   const layer = () => makeLayer({
     nodes: [

@@ -26,14 +26,16 @@ export function createWarLogisticsSnapshot({
   foodLedger = null,
   cityAdmin = null,
   battleSettlement = null,
-  reputation = null
+  reputation = null,
+  prisoners = null
 } = {}) {
   return {
     schemaVersion: WAR_LOGISTICS_SCHEMA_VERSION,
     foodLedger: foodLedger?.serialize?.() ?? null,
     cityAdmin: cityAdmin?.serialize?.() ?? null,
     battleSettlement: battleSettlement?.serialize?.() ?? null,
-    reputation: reputation?.serialize?.() ?? null
+    reputation: reputation?.serialize?.() ?? null,
+    prisoners: prisoners?.serialize?.() ?? null
   };
 }
 
@@ -48,7 +50,8 @@ export function applyWarLogisticsSnapshot(snapshot, services = {}) {
     ['foodLedger', services.foodLedger],
     ['cityAdmin', services.cityAdmin],
     ['battleSettlement', services.battleSettlement],
-    ['reputation', services.reputation]
+    ['reputation', services.reputation],
+    ['prisoners', services.prisoners]
   ];
   const applied = [];
   const skipped = [];

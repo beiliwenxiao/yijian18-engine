@@ -52,7 +52,7 @@
 | 攻击编排（attackActions） | 敌人定义的普攻/技能序列：间隔兼开场延迟、链式触发、冷却硬闸；由 AI 系统驱动 | [EnemySkillDirector.js](file:///d:/yijian18-engine/src/systems/EnemySkillDirector.js#L13-L38) | enemy 定义的 ai.attackActions |
 | 前摇预警（telegraph） | Boss 普攻与敌方施法先画形状化攻击范围（圆/矩形/多边形），到点在锁定落点结算，可跑位躲避 | [EnemySkillDirector.js](file:///d:/yijian18-engine/src/systems/EnemySkillDirector.js#L351-L403) | telegraph.windupMs |
 | 战果（BattleResult） | 规范模型约束的结算单：胜方、伤亡、资源转移、城损；冻结后不可再生 | [BattleResultView.js](file:///d:/yijian18-engine/src/ui/BattleResultView.js#L42-L65) | 见第 6 节 BATTLE_RESULT_SCHEMA |
-| 两本账（battle ledger） | 战败与逃亡各自独立记账：士气阶梯、随机减兵/丢辎重、散兵与辎重缓存 | [BattleSettlementService.js](file:///d:/yijian18-engine/src/systems/BattleSettlementService.js#L12-L27) | 存档 gameplay.warLogistics 段 |
+| 战斗账本（battle ledger） | 战败/逃亡各自独立记账（士气阶梯、随机减兵/丢辎重、散兵与辎重缓存）；战胜另记 `victory`：败方战损 × 政治转化率 → 后备俘虏，同 battleId 幂等 | [BattleSettlementService.js](file:///d:/yijian18-engine/src/systems/BattleSettlementService.js#L12-L29) | 存档 gameplay.warLogistics 段 |
 | 洗刷（redemption） | 逃亡污点的回补：白名单主将走剧情命令，其余同军团胜利自动洗刷一次 | [BattleSettlementService.js](file:///d:/yijian18-engine/src/systems/BattleSettlementService.js#L496-L555) | 工程键 battleIntervene（缺省内置） |
 
 ## 3. 实体、值对象与聚合
@@ -62,7 +62,7 @@
 | 战役会话 | BattleSystem | 状态单向 idle→awaitingMode→active→resolved；模式一经选择锁定，换选拒绝（modeLocked）；战果只冻结一次，battleId 必须与定义一致，不同 resultId 再冻结拒绝；操作以 operationId 记账，同指纹重放同结果 | [BattleSystem.js](file:///d:/yijian18-engine/src/systems/BattleSystem.js#L79-L140) |
 | 战场编排 | BattlefieldRuntimeSystem | 只有 BattleSystem 处于 ACTIVE 才能开战；参战实体必须带 battleParticipant 标签且阵营齐全，缺阵营拒绝开战；介入模式玩家换阵营并挂 battleIntervenor 标签，停止时恢复；快照可校验可恢复，参与者 id 去重 | [BattlefieldRuntimeSystem.js](file:///d:/yijian18-engine/src/systems/BattlefieldRuntimeSystem.js#L53-L115) |
 | 入场会话账 | BattleEntryService.sessions | 每个 battleId 一条；takeovers/supportUsed/rejoinForbidden 累计不减；支援必须本人抵达且每场限一次；现场接管离开场景按逃亡处理，越界须先确认否则夹回边界内 | [BattleEntryService.js](file:///d:/yijian18-engine/src/systems/BattleEntryService.js#L122-L303) |
-| 两本账 | BattleSettlementService | 战败与逃亡互不折算；同一 battleId 的同一事件只结算一次（幂等）；随机减兵/丢辎重以 battleId 哈希为种子，读档重放结果一致；兵力地板 0.30，触地板只丢辎重不再减兵 | [BattleSettlementService.js](file:///d:/yijian18-engine/src/systems/BattleSettlementService.js#L261-L448) |
+| 战斗账本 | BattleSettlementService | 战败与逃亡互不折算；同一 battleId 的同一事件只结算一次（幂等）；随机减兵/丢辎重以 battleId 哈希为种子，读档重放结果一致；兵力地板 0.30，触地板只丢辎重不再减兵；战胜俘虏接收失败时不落 `victory` 账、不清连败，允许重试补发 | [BattleSettlementService.js](file:///d:/yijian18-engine/src/systems/BattleSettlementService.js#L261-L605) |
 | 兵力池 | BattlePoolReserve 的状态对象 | screen ≤ total；补员量 = min(同屏缺口, 余量)；阵亡累计到 defeated，达到 total 即判胜 | [BattlePoolReserve.js](file:///d:/yijian18-engine/src/systems/BattlePoolReserve.js#L22-L54) |
 | 技能定义表 | SkillRegistry | 定义经 validate 后只读注册；批量注册时非法条目跳过并汇总错误；旧版自由对象经 fromLegacy 升格 | [SkillRegistry.js](file:///d:/yijian18-engine/src/systems/ability/SkillRegistry.js#L30-L65) |
 | 实体战斗状态 | CombatComponent | 组件类型 `combat`：目标、攻击冷却、技能冷却表、施法状态互斥（isCasting 期间不能再起手）；组件自身无序列化方法 | [CombatComponent.js](file:///d:/yijian18-engine/src/ecs/components/CombatComponent.js#L24-L51) |

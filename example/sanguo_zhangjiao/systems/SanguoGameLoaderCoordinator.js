@@ -419,7 +419,33 @@ function configureSharedClassEffects(gameLoader) {
   } : null;
   const battleSettlementSystemConfig = projectLogistics ? {
     config: gameLoader?.project?.battleIntervene || {},
+    prisoners: {
+      playerFactionId: 'yellow_turban',
+      hero: {
+        // 剧情保护名单：玩家黄巾阵营全部武将 + 剧情关键敌方主将（不可俘、不可处斩）。
+        protectedFactions: ['yellow_turban'],
+        protectedHeroes: ['hero.fu_xie', 'hero.sun_xia']
+      }
+    },
     getDay: () => Number(gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
+    // M3 战胜俘获：政治只取当前操控主角六项属性（与征兵折扣、ARPG 脱战转化同源）。
+    getPolitics: () => Number(this.playerEntity?.getComponent?.('stats')?.politics) || 0,
+    addCaptives: ({ captives = 0, armyId = null, battleId = null, resultId = null, enemyLosses = 0, rate = 0, day = null, originFactionId = null } = {}) => {
+      const prisoners = this.prisonerSystem || null;
+      const squad = this.companionSquadSystem || null;
+      if (!prisoners?.admit) return { ok: false, code: 'prisonerSystemUnavailable' };
+      const count = Math.max(0, Math.floor(Number(captives) || 0));
+      if (count === 0) return { ok: true, prisoners: 0 };
+      const targetArmyId = armyId || this.playerArmyId || squad?.getArmyId?.();
+      if (!targetArmyId) return { ok: false, code: 'armyIdRequired' };
+      const result = prisoners.admit({
+        armyId: targetArmyId, battleId, resultId, count, day,
+        originFactionId: originFactionId != null ? String(originFactionId) : null,
+        meta: { enemyLosses, rate, source: 'battleVictory', originFactionId }
+      });
+      if (result?.ok === true) this.syncWarLogisticsState?.();
+      return result;
+    },
     addSupplyCache: entry => {
       const warState = readWarState();
       warState.supplyCaches = [...(warState.supplyCaches || []), cloneData(entry)];

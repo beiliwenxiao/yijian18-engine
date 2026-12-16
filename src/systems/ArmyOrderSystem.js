@@ -285,6 +285,19 @@ export class ArmyOrderSystem {
       // 围城/对峙（2026-12-03 攻城制）：{nodeId, kind, startDay, durationDays, losses, report...}
       siege: input.siege && typeof input.siege === 'object' ? clone(input.siege) : null,
       morale: input.morale != null ? clampMorale(input.morale) : 80,
+      // P3 押送队：以轻量军团单位挂在大地图（可被敌对军团遭遇），不参与军团日结/指令。
+      prisonerEscort: input.prisonerEscort === true,
+      escortOwnerArmyId: input.escortOwnerArmyId != null ? String(input.escortOwnerArmyId) : null,
+      // 总兵力（后勤/战略统一口径）：旧档缺省 undefined（序列化时不落键），
+      // 由首次账本登记按 roster 初始化；不能在这里默认成 roster 数量——
+      // 玩家军团的后备 reserve 只存在于 CompanionSquadSystem。
+      manpower: input.manpower != null ? Math.max(0, Math.floor(Number(input.manpower) || 0)) : undefined,
+      prisonerSpeedMultiplier: input.prisonerSpeedMultiplier != null
+        ? Math.max(0.1, Math.min(1, Number(input.prisonerSpeedMultiplier) || 1))
+        : 1,
+      initialManpower: input.initialManpower != null
+        ? Math.max(0, Math.floor(Number(input.initialManpower) || 0))
+        : undefined,
       supply: input.supply && typeof input.supply === 'object' ? clone(input.supply) : {},
       battleDeployment: input.battleDeployment && typeof input.battleDeployment === 'object'
         ? clone(input.battleDeployment)
@@ -356,6 +369,15 @@ export class ArmyOrderSystem {
     if (input.commanderHeroId != null) state.commanderHeroId = String(input.commanderHeroId);
     if (input.formationId != null) state.formationId = String(input.formationId);
     if (input.morale != null) state.morale = clampMorale(input.morale);
+    if (input.manpower != null) state.manpower = Math.max(0, Math.floor(Number(input.manpower) || 0));
+    if (input.initialManpower != null) {
+      state.initialManpower = Math.max(0, Math.floor(Number(input.initialManpower) || 0));
+    }
+    if (input.prisonerSpeedMultiplier != null) {
+      state.prisonerSpeedMultiplier = Math.max(0.1, Math.min(1, Number(input.prisonerSpeedMultiplier) || 1));
+    }
+    if (typeof input.prisonerEscort === 'boolean') state.prisonerEscort = input.prisonerEscort === true;
+    if (input.escortOwnerArmyId != null) state.escortOwnerArmyId = String(input.escortOwnerArmyId);
     if (input.supply && typeof input.supply === 'object') state.supply = clone(input.supply);
   }
 
@@ -848,7 +870,10 @@ export class ArmyOrderSystem {
     const dx = point.x - state.position.x;
     const dy = point.y - state.position.y;
     const distance = Math.hypot(dx, dy);
-    const travel = (this.config.marchSpeed * stepMs) / 1000;
+    const prisonerFactor = Number.isFinite(Number(state.prisonerSpeedMultiplier))
+      ? Math.max(0.1, Math.min(1, Number(state.prisonerSpeedMultiplier)))
+      : 1;
+    const travel = (this.config.marchSpeed * prisonerFactor * stepMs) / 1000;
     if (distance <= this.config.arrivalRadius || distance <= travel) {
       return { status: 'completed', position: point, progress: 1 };
     }
@@ -906,6 +931,11 @@ export class ArmyOrderSystem {
         encounterCooldown: state.encounterCooldown,
         siege: state.siege,
         morale: state.morale,
+        manpower: state.manpower,
+        initialManpower: state.initialManpower,
+        prisonerSpeedMultiplier: state.prisonerSpeedMultiplier,
+        prisonerEscort: state.prisonerEscort === true,
+        escortOwnerArmyId: state.escortOwnerArmyId || null,
         supply: state.supply,
         battleDeployment: state.battleDeployment,
         battleOrder: state.battleOrder

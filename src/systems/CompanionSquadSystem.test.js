@@ -194,6 +194,32 @@ describe('M3 3A · CompanionSquadSystem 补位', () => {
   });
 });
 
+describe('P0 兵力统一 · 战略减员', () => {
+  it('先扣后备再移除可牺牲名册位，受保护将领保留', () => {
+    const { system } = createSystem();
+    system.setRoster({ unitIds: ['general', 'soldier.a', 'soldier.b'], reserve: 2 });
+    const result = system.applyStrategicLosses(4, { protectedIds: ['general'] });
+    expect(result).toMatchObject({
+      requested: 4,
+      applied: 4,
+      reserveLost: 2,
+      unapplied: 0,
+      unitIds: ['soldier.b', 'soldier.a']
+    });
+    expect(system.reserve).toBe(0);
+    expect(system.unitIds).toEqual(['general']);
+    expect(system.getTroops()).toBe(1);
+  });
+
+  it('超过可牺牲兵力时返回 unapplied，不删除受保护将领', () => {
+    const { system } = createSystem();
+    system.setRoster({ unitIds: ['general'], reserve: 0 });
+    const result = system.applyStrategicLosses(3, { protectedIds: ['general'] });
+    expect(result).toMatchObject({ applied: 0, unapplied: 3, unitIds: [] });
+    expect(system.unitIds).toEqual(['general']);
+  });
+});
+
 describe('M3 3A · CompanionSquadSystem 快照', () => {
   it('serialize/restore 往返保持名册、档位、士气、后备与补位在途', () => {
     const { system } = createSystem();

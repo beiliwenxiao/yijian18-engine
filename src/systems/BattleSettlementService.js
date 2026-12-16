@@ -9,8 +9,10 @@
  *            https://github.com/coderaaa/yijian18-engine
  ************************************************************/
 
+import { resolveCaptiveConversion } from './resolvers/AttributeMath.js';
+
 /**
- * BattleSettlementService - 战败 / 逃亡两本账（模块 6 · 6D）
+ * BattleSettlementService - 战败 / 逃亡两本账 + 战胜俘获账（模块 6 · 6D / 属性 M3）
  *
  * 设计依据：.trae/specs/military-supply-strategy/06-battle-plan-intervene.md §5.4 / §5.5 / §6 / §12
  *
@@ -26,7 +28,7 @@
  * 5. 洗刷（redemption）定稿 hybrid：白名单主将走 army.redeem，其余可同军团胜利自动洗刷一次。
  */
 
-/** 两类事件（顺序即结算优先级）。 */
+/** 战败/逃亡事件（顺序即结算优先级）；战胜账由 settleVictory 单独提交。 */
 export const BATTLE_LEDGER_EVENTS = Object.freeze(['defeat', 'fled']);
 
 /** 缺省参数（06 §6；game.project.json.battleIntervene 可覆盖）。 */
@@ -211,6 +213,8 @@ export class BattleSettlementService {
    * @param {Function|null} [options.addScattered] - ({ armyId, battleId, count, day }) => void
    * @param {Function|null} [options.addSupplyCache] - ({ armyId, battleId, resources, expiresAt })
    * @param {Function|null} [options.adjustReputation] - ({ factionId, cityId, delta, reason }) => void
+   * @param {Function|null} [options.getPolitics] - () => 玩家政治总值（战胜俘获转化率）
+   * @param {Function|null} [options.addCaptives] - ({ armyId, battleId, resultId, enemyLosses, captives, rate, day }) => void|{ok:false}
    * @param {Function|null} [options.onEvent] - (event, payload) => void
    */
   constructor({
@@ -225,6 +229,8 @@ export class BattleSettlementService {
     addScattered = null,
     addSupplyCache = null,
     adjustReputation = null,
+    getPolitics = null,
+    addCaptives = null,
     onEvent = null
   } = {}) {
     this.config = mergeConfig(config);
@@ -238,6 +244,8 @@ export class BattleSettlementService {
     this.addScattered = typeof addScattered === 'function' ? addScattered : null;
     this.addSupplyCache = typeof addSupplyCache === 'function' ? addSupplyCache : null;
     this.adjustReputation = typeof adjustReputation === 'function' ? adjustReputation : null;
+    this.getPolitics = typeof getPolitics === 'function' ? getPolitics : null;
+    this.addCaptives = typeof addCaptives === 'function' ? addCaptives : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
     /** @type {Map<string, Object>} battleId → ledger（无外部适配器时本地持有） */
     this.ledgers = new Map();
@@ -470,6 +478,136 @@ export class BattleSettlementService {
     if (this.writeArmy && !army) this.writeArmy(resolvedArmyId, target);
     this._emit('army.commanderKilled', { armyId: resolvedArmyId, battleId: battleKey, morale, moralePenalty: penalty });
     return { ok: true, idempotent: false, morale, moralePenalty: penalty };
+  }
+
+  /**
+   * 战胜结算：敌方战损 × 政治转化率 → 俘虏/后备兵力，并清连续战败、触发自动洗刷。
+   *
+   * 与 applyVictory 的分工：本方法负责「战果资材」且写 events.victory 幂等账；
+   * applyVictory 只保留清连败/洗刷的旧接口。俘虏接收端失败时不落 applied，
+   * 也不清连败——重试必须能补发，禁止先记账后丢兵。
+   *
+   * @param {Object} input
+   * @param {string} input.battleId - 战役/遭遇 id（账本幂等键）
+   * @param {string} [input.resultId] - 冻结战果 id（仅入账追溯）
+   * @param {Object} [input.army] - 胜方军团（不传则按 armyId 读适配器）
+   * @param {string} [input.armyId]
+   * @param {number} [input.enemyLosses] - 敌方战损（击破数）
+   * @param {number} [input.politics] - 缺省读 getPolitics()
+   * @param {number} [input.day]
+   * @returns {Object} { ok, idempotent, captives, rate, enemyLosses, cleared, redemption }
+   */
+  settleVictory({
+    battleId = null,
+    resultId = null,
+    army = null,
+    armyId = null,
+    enemyLosses = 0,
+    politics = null,
+    day = null,
+    defeatedFactionId = null
+  } = {}) {
+    const battleKey = battleId != null ? String(battleId) : '';
+    if (!battleKey) return { ok: false, code: 'battleIdRequired' };
+    const losses = Math.max(0, Math.floor(num(enemyLosses, 0)));
+    const target = army || (armyId != null && this.readArmy ? this.readArmy(String(armyId)) : null);
+    const resolvedArmyId = target?.id != null ? String(target.id) : (armyId != null ? String(armyId) : null);
+    const ledger = clone(this._loadLedger(battleKey)) || { battleId: battleKey, events: {} };
+    ledger.events = ledger.events && typeof ledger.events === 'object' ? ledger.events : {};
+    const previous = ledger.events.victory;
+    if (previous?.applied) {
+      return {
+        ok: true,
+        idempotent: true,
+        battleId: battleKey,
+        armyId: resolvedArmyId,
+        resultId: previous.resultId || null,
+        enemyLosses: previous.enemyLosses || 0,
+        rate: previous.rate || 0,
+        captives: previous.captives || 0,
+        ledger: clone(ledger)
+      };
+    }
+
+    const politicsValue = politics != null
+      ? Math.max(0, num(politics, 0))
+      : Math.max(0, Number(this.getPolitics?.()) || 0);
+    const conversion = resolveCaptiveConversion({ enemyLosses: losses, politics: politicsValue });
+    const currentDay = day != null ? num(day, this.getDay()) : this.getDay();
+    if (conversion.captives > 0) {
+      if (!this.addCaptives) return { ok: false, code: 'captiveSinkUnavailable', battleId: battleKey };
+      try {
+        const delivered = this.addCaptives({
+          armyId: resolvedArmyId,
+          battleId: battleKey,
+          resultId: resultId != null ? String(resultId) : null,
+          enemyLosses: losses,
+          politics: politicsValue,
+          rate: conversion.rate,
+          captives: conversion.captives,
+          day: currentDay,
+          originFactionId: defeatedFactionId != null ? String(defeatedFactionId) : null
+        });
+        if (delivered && delivered.ok === false) {
+          return { ok: false, code: delivered.code || 'captiveSettlementRejected', battleId: battleKey };
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          code: 'captiveSettlementFailed',
+          battleId: battleKey,
+          message: String(error?.message || error)
+        };
+      }
+    }
+
+    let cleared = 0;
+    let redemption = null;
+    if (target) {
+      if (this.config.battleLedger.defeat.resetOnVictory === true) {
+        const streak = this._normalizeStreak(target.streak);
+        cleared = streak.defeat;
+        streak.defeat = 0;
+        streak.defeatLastAt = null;
+        target.streak = streak;
+      }
+      redemption = this.autoRedeemOnVictory({ army: target, battleId: battleKey });
+      // redeem 实际成功时已写回；无污点/剧情白名单/跳过自动洗刷仍需补写清连败。
+      if (this.writeArmy && (redemption?.ok !== true || redemption.skipped === true)) {
+        this.writeArmy(resolvedArmyId, target);
+      }
+    }
+
+    ledger.events.victory = {
+      applied: true,
+      at: this.now(),
+      day: currentDay,
+      resultId: resultId != null ? String(resultId) : null,
+      enemyLosses: losses,
+      politics: politicsValue,
+      rate: conversion.rate,
+      captives: conversion.captives,
+      clearedDefeatStreak: cleared
+    };
+    ledger.at = this.now();
+    this._saveLedger(battleKey, ledger);
+    const payload = {
+      armyId: resolvedArmyId,
+      battleId: battleKey,
+      resultId: resultId != null ? String(resultId) : null,
+      enemyLosses: losses,
+      rate: conversion.rate,
+      captives: conversion.captives,
+      cleared
+    };
+    this._emit('army.victory', payload);
+    return {
+      ok: true,
+      idempotent: false,
+      ...payload,
+      redemption,
+      ledger: clone(ledger)
+    };
   }
 
   /** 打胜：清零连续战败（resetOnVictory），军团层账本单点。 */

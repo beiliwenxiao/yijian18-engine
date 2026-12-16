@@ -113,10 +113,19 @@ export function normalizeRoster(roster) {
       .map(entry => ({ unitType: String(entry.unitType), count: Math.max(0, Math.floor(num(entry.count, 0))) }));
   }
   if (typeof roster === 'object') {
-    return Object.entries(roster).map(([unitType, count]) => ({
-      unitType: String(unitType),
-      count: Math.max(0, Math.floor(num(count, 0)))
-    }));
+    // 场景实体名册 { unitIds:[...], dead:[...] }：单位是实体 id，不是兵种 id，
+    // 只能按单位类型 soldier 计人数，不能把 id 字符串当数量（否则总兵力变 0）。
+    if (Array.isArray(roster.unitIds)) {
+      return roster.unitIds.length > 0
+        ? [{ unitType: 'soldier', count: roster.unitIds.length }]
+        : [];
+    }
+    return Object.entries(roster)
+      .filter(([, count]) => typeof count === 'number' || typeof count === 'string')
+      .map(([unitType, count]) => ({
+        unitType: String(unitType),
+        count: Math.max(0, Math.floor(num(count, 0)))
+      }));
   }
   return [];
 }
@@ -153,7 +162,7 @@ export class FoodLedgerSystem {
    * @param {Function} [options.resolveYieldScale] - (day) => number|null（产出比实时修正：世界事件/计策影响产出的接入口；缺省用 config.supplyYieldScale）
    * @param {Function} [options.onEvent]
    */
-  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, resolveYieldScale = null, onEvent = null } = {}) {
+  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, resolveYieldScale = null, getPrisonerFood = null, onEvent = null } = {}) {
     this.config = mergeConfig(config);
     this.now = typeof now === 'function' ? now : (() => Date.now());
     this.getDay = typeof getDay === 'function' ? getDay : (() => 1);
@@ -161,6 +170,8 @@ export class FoodLedgerSystem {
     this.autoResupply = typeof autoResupply === 'function' ? autoResupply : null;
     this.resolveFieldOwner = typeof resolveFieldOwner === 'function' ? resolveFieldOwner : null;
     this.resolveYieldScale = typeof resolveYieldScale === 'function' ? resolveYieldScale : null;
+    /** 随军俘虏额外日耗：({armyId, troops}) => number；城市监狱中的俘虏返回 0。 */
+    this.getPrisonerFood = typeof getPrisonerFood === 'function' ? getPrisonerFood : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
     /** @type {Map<string, Object>} armyId → ArmyState（只读写 supply/morale/manpower） */
     this.armies = new Map();
@@ -184,8 +195,14 @@ export class FoodLedgerSystem {
     const id = String(army.id);
     const existing = this.armies.get(id) || {};
     const supply = army.supply && typeof army.supply === 'object' ? army.supply : {};
-    const roster = army.roster || existing.roster || {};
+    let roster = army.roster || existing.roster || {};
     const manpower = Math.max(0, Math.floor(num(army.manpower, existing.manpower ?? sumRoster(roster))));
+    // 显式总兵力变更（招降/战略补员）且调用方未给 roster 时，同步无类型兵员规模，
+    // 保证日耗 computeDailyUpkeep 与 manpower 使用同一人数口径。
+    if (army.roster == null && army.manpower != null) {
+      const rosterTotal = sumRoster(roster);
+      if (rosterTotal !== manpower) roster = { soldier: manpower };
+    }
     const initialManpower = Math.max(
       manpower,
       Math.floor(num(army.initialManpower, existing.initialManpower ?? manpower))
@@ -315,7 +332,11 @@ export class FoodLedgerSystem {
         continue;
       }
       const before = { food: supply.food, morale: army.morale, manpower: army.manpower, state: supply.state };
-      const upkeep = computeDailyUpkeep(army.roster, this.config);
+      const prisonerUpkeep = Math.max(0, num(this.getPrisonerFood?.({
+        armyId: army.id,
+        troops: army.manpower
+      }), 0));
+      const upkeep = computeDailyUpkeep(army.roster, this.config) + prisonerUpkeep;
       this.supplyBalance.consumed += upkeep;
       // 自动输送（有通路才生效；失败视为未输送）
       let delivered = 0;
