@@ -106,6 +106,11 @@ export class HeroControlService {
     scene.aiSystem?.deactivateAI?.(entity);
     const layout = scene.context?.ui?.layout || scene.panelLayout;
     layout.bindPlayer(entity, { syncCameraPosition: true, log: false });
+    // bindPlayer 后 commanderProvider 已指向新玩家：旧操控者此刻恢复军团当前档位，
+    // 清掉玩家接管前残留的 goal/post，避免切回 AI 后仍奔向旧军令点或脱离当前阵型。
+    if (current && current !== entity) {
+      scene.armyCommandFlow?.system?.resumeUnitCommand?.(current);
+    }
     scene.meleeAttackSystem?.setPlayerEntity?.(entity);
     scene.teamBagFlow?.syncHolders?.();
     this._persist(entity);

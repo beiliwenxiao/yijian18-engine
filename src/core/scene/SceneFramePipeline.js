@@ -420,7 +420,12 @@ export class SceneFramePipeline {
     collisionSystem.update(entities, {
       skipEntity: entity => jumpSystem?.isJumping?.(entity) === true
         || entity?.plotDowned === true
-        || entity?.getComponent?.('commandState')?.carryState === 'carrying'
+        || entity?.getComponent?.('commandState')?.carryState === 'carrying',
+      // 当前操控的武将拥有移动优先权：己方军团士兵承担全部分离位移，不能把玩家挤走；
+      // 敌人仍沿用双向推挤，避免改变战斗碰撞手感。
+      isImmovable: entity => entity === player,
+      shouldYieldToImmovable: other => (other?.faction === 'ally' || other?.faction === 'friendly')
+        && other?.getComponent?.('squadMember') != null
     });
     const pushedByEntity = positionChanged(beforeEntityCollision, player);
 

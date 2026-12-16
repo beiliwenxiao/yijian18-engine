@@ -1,3 +1,15 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArmyCommandSystem, ARMY_SELECTION_SLOTS } from '../src/systems/ArmyCommandSystem.js';
 import { SquadMemberComponent } from '../src/ecs/components/SquadMemberComponent.js';
@@ -669,6 +681,67 @@ describe('ArmyCommandSystem M5 简化改造（预设+偶尔覆盖）', () => {
     // 姿态循环不得进入剧情/紧急专用姿态
     const legal = new Set(['escort', 'assault', 'hold', 'advance', 'retreat']);
     for (let i = 0; i < 10; i++) expect(legal.has(system.cycleCommandStance())).toBe(true);
+  });
+});
+
+describe('ArmyCommandSystem 当前操控者与变阵安全（2026-12-17）', () => {
+  it('玩家操控的武将不接受整军姿态/行军，姿态机也不覆盖其玩家移动速度', () => {
+    const system = new ArmyCommandSystem({});
+    const armyId = 'army.player';
+    const general = makeUnit('general', { x: 100, y: 100, armyId, formationIndex: 90 });
+    const soldier = makeUnit('soldier', { x: 120, y: 100, armyId, formationIndex: 1 });
+    system.registerUnit(general, { armyId, formationIndex: 90 });
+    system.registerUnit(soldier, { armyId, formationIndex: 1 });
+    system.setCommanderProvider(() => general);
+
+    const generalCommand = general.getComponent('commandState');
+    generalCommand.stance = 'hold';
+    generalCommand.post = { x: 100, y: 100 };
+    general.getComponent('movement').velocity = { x: 120, y: 0 };
+
+    const stanceResult = system.applyStanceToArmy(armyId, 'assault');
+    expect(stanceResult.count).toBe(1);
+    expect(generalCommand.stance).toBe('hold');
+    expect(soldier.getComponent('commandState').stance).toBe('assault');
+
+    const marchResult = system.startMarch({ armyId, waypoints: [{ x: 500, y: 500 }] });
+    expect(marchResult.count).toBe(1);
+    expect(generalCommand.goal).toBe(null);
+
+    system.updateStances();
+    expect(general.getComponent('movement').velocity).toEqual({ x: 120, y: 0 });
+  });
+
+  it('变阵以当前武将为阵心，阵位推出安全圈；hold 驻点不随武将后续移动', () => {
+    const system = new ArmyCommandSystem({});
+    const armyId = 'army.player';
+    const general = makeBody('general', { x: 300, y: 200 });
+    const soldierA = makeUnit('a', { x: 0, y: 0, armyId, formationIndex: 0 });
+    const soldierB = makeUnit('b', { x: 10, y: 0, armyId, formationIndex: 1 });
+    system.registerUnit(soldierA, { armyId, formationIndex: 0 });
+    system.registerUnit(soldierB, { armyId, formationIndex: 1 });
+    system.setPlayerArmyId(armyId);
+    system.setCommanderProvider(() => general);
+
+    system.setFormation('line');
+    const commands = [soldierA, soldierB].map(entity => entity.getComponent('commandState'));
+    const xs = commands.map(command => command.post.x).sort((a, b) => a - b);
+    // 横阵原槽位为武将左右 ±22，均落入 56px 安全圈；沿径向推到 ±56。
+    expect(xs[0]).toBeCloseTo(244);
+    expect(xs[1]).toBeCloseTo(356);
+    for (const command of commands) {
+      expect(Math.hypot(command.post.x - 300, command.post.y - 200)).toBeGreaterThanOrEqual(55.99);
+      const transform = [...system.units.values()]
+        .find(unit => unit.entity.getComponent('commandState') === command)
+        .entity.getComponent('transform');
+      transform.position = { x: command.post.x, y: command.post.y };
+    }
+
+    // 未选择「跟随」：武将离开后，士兵仍守本次变阵的驻点。
+    const beforePosts = commands.map(command => ({ ...command.post }));
+    general.getComponent('transform').position = { x: 900, y: 700 };
+    system.updateStances();
+    expect(commands.map(command => command.post)).toEqual(beforePosts);
   });
 });
 

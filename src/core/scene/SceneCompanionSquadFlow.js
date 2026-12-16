@@ -205,7 +205,9 @@ export class SceneCompanionSquadFlow {
       // 防守=原地驻守：钉在入列位置，不随主将移动）
       const command = entity.getComponent?.('commandState');
       const currentStance = this.system.getStance?.();
-      if (command && currentStance && command.stance !== currentStance) {
+      // 当前操控者的军令状态只保留给切回 AI 时使用，不能被名册档位同步覆盖。
+      const playerControlled = entity === this.scene.playerEntity;
+      if (command && currentStance && !playerControlled && command.stance !== currentStance) {
         command.stance = currentStance;
         if (currentStance === 'hold') {
           const transform = entity.getComponent?.('transform');

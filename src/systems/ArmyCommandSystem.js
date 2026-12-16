@@ -43,6 +43,8 @@ export const ARMY_SELECTION_SLOTS = Object.freeze([
 const FORMATION_SPACING_X = 44;
 const FORMATION_SPACING_Y = 28;   // 2.5D y 压缩
 const ARRIVE_RADIUS = 26;
+/** 变阵时为当前武将预留的个人安全圈：阵位不得落入圈内，避免士兵顶着玩家集结。 */
+const COMMANDER_FORMATION_CLEARANCE = 56;
 
 /** 阵型槽位生成器（局部系：d=朝向前向深度、w=侧向偏移；返回 count 个 {d,w}）。 */
 const FORMATION_SHAPES = {
@@ -443,19 +445,24 @@ export class ArmyCommandSystem {
   }
 
   /**
-   * 切阵即变形（2026-12-06 用户裁定「选择阵型时，士兵要真的移动起来，组成阵型」）：
-   * 玩家军团留守档（hold）单位以全军质心为阵心走向新阵型点（goal+驻点同步更新——
-   * 到达即驻新位，脱战回归也对齐新阵）；接敌/行军/搬运/施工中的单位不打扰
-   * （其下一次移动下令自然使用新阵型）。跟随档（escort）由 _escortFollowPoint
-   * 每帧重算跟随点，切阵后自动展开新阵型，无需此处处理。
+   * 切阵即变形（2026-12-06 用户裁定「选择阵型时，士兵要真的移动起来，组成阵型」；
+   * 2026-12-17 补充「所有变阵以武将为中心」）：玩家军团留守档（hold）单位以当前
+   * 武将位置为一次性阵心走向新阵型点（无武将回退军质心；goal+驻点同步更新——到达
+   * 即驻新位，脱战回归也对齐新阵），并为武将保留安全圈；武将之后移动不会拖动这些
+   * 驻点。接敌/行军/搬运/施工中的单位不打扰（其下一次移动下令自然使用新阵型）。
+   * 跟随档（escort）由 _escortFollowPoint 每帧重算跟随点，切阵后自动展开新阵型。
    */
   _reformFormation() {
     const armyId = this._playerArmyId;
+    const commander = this._getCommander();
+    const commanderPosition = commander?.getComponent?.('transform')?.position || null;
     const units = [...this.units.values()]
       .filter(unit => {
         if (armyId && unit.armyId !== armyId) return false;
         const entity = unit.entity;
         if (!entity || entity.isDead === true || entity.isDying === true) return false;
+        // 玩家正在操控的武将保持自主移动，不参与变阵。
+        if (entity === commander) return false;
         const command = entity.getComponent?.('commandState');
         if (!command || command.stance !== 'hold' || command.carryState === 'carrying') return false;
         const job = this.constructionJob;
@@ -474,15 +481,46 @@ export class ArmyCommandSystem {
       samples += 1;
     }
     if (!samples) return;
-    // 阵心 = 全军当前质心：原地变形，不把部队拽离当前区域
-    const goal = { x: sumX / samples, y: sumY / samples };
+    // 阵心优先 = 当前武将位置（用户裁定：所有变阵以武将为中心）；武将无效时才回退军质心。
+    // 注意：这里只决定本次变阵的展开中心，不把 hold 驻点每帧黏到武将身上——未选「跟随」时
+    // 武将之后移动，士兵仍驻守本次生成的阵位。
+    const goal = commanderPosition
+      ? { x: commanderPosition.x, y: commanderPosition.y }
+      : { x: sumX / samples, y: sumY / samples };
     const points = this._formationPoints(goal, units);
+    const facing = this._formationFacing(goal, units);
     units.forEach((entity, index) => {
       const command = entity.getComponent?.('commandState');
-      const point = points[index] || goal;
+      const point = this._clearCommanderPersonalSpace(
+        commanderPosition, points[index] || goal, facing
+      );
       command.goal = { x: point.x, y: point.y };
       command.post = { x: point.x, y: point.y };
     });
+  }
+
+  /**
+   * 把落入当前武将安全圈的阵位沿径向移出圈外；圆心槽位使用武将正后方作为方向。
+   * 只调整阵位，不改武将位置；士兵到位后不会继续顶着玩家集结。
+   */
+  _clearCommanderPersonalSpace(commanderPosition, point, facing = null) {
+    if (!commanderPosition || !point) return point;
+    let dx = point.x - commanderPosition.x;
+    let dy = point.y - commanderPosition.y;
+    let distance = Math.hypot(dx, dy);
+    if (distance >= COMMANDER_FORMATION_CLEARANCE) return point;
+    if (distance <= 0.01) {
+      // 朝向前向量的反方向 = 武将身后；facing 缺省朝下时身后为屏幕上方。
+      const fx = Number.isFinite(facing?.x) ? facing.x : 0;
+      const fy = Number.isFinite(facing?.y) ? facing.y : 1;
+      dx = -fx;
+      dy = -fy;
+      distance = Math.hypot(dx, dy) || 1;
+    }
+    return {
+      x: commanderPosition.x + dx / distance * COMMANDER_FORMATION_CLEARANCE,
+      y: commanderPosition.y + dy / distance * COMMANDER_FORMATION_CLEARANCE
+    };
   }
 
   getFormation() { return this.formation; }
@@ -507,6 +545,31 @@ export class ArmyCommandSystem {
     this._companionStanceProvider = typeof provider === 'function' ? provider : null;
   }
 
+  /**
+   * 将领结束玩家操控、切回 AI 时恢复军团当前档位。
+   * 玩家操控期间其军令状态被跳过，不能带着切换前的旧 goal/post 归队：
+   * hold 以当前位置为新驻点，escort 交给武将锚点，其余进攻/推进/撤退清空旧移动目标。
+   */
+  resumeUnitCommand(entity, stanceKey = null) {
+    if (!entity?.id) return { ok: false, code: 'unitMissing' };
+    const unit = this.units.get(entity.id);
+    if (!unit) return { ok: false, code: 'unitNotRegistered' };
+    const command = entity.getComponent?.('commandState');
+    const transform = entity.getComponent?.('transform');
+    if (!command || !transform) return { ok: false, code: 'commandMissing' };
+    const stance = stanceKey || this._companionStanceProvider?.() || command.stance || 'hold';
+    command.stance = stance;
+    command.goal = null;
+    command.carryState = null;
+    if (stance === 'hold' || stance === 'ambush') {
+      command.post = { x: transform.position.x, y: transform.position.y };
+    } else if (stance === 'escort' || stance === 'assault' || stance === 'advance'
+      || stance === 'charge' || stance === 'retreat') {
+      command.post = null;
+    }
+    return { ok: true, stance };
+  }
+
   /** 注入武将实体提供器（escort 跟随锚点；由场景装配设置）。 */
   setCommanderProvider(provider) { this._commanderProvider = typeof provider === 'function' ? provider : null; }
 
@@ -516,6 +579,11 @@ export class ArmyCommandSystem {
     } catch (error) {
       return null;
     }
+  }
+
+  /** 当前被玩家直接操控的武将不接受军团命令（切将后其 unit 注册仍保留给 AI/名册）。 */
+  _isPlayerControlled(entity) {
+    return Boolean(entity) && entity === this._getCommander();
   }
 
   /** 每帧由场景同步敌对实体候选（SceneArmyCommandFlow）。 */
@@ -595,12 +663,14 @@ export class ArmyCommandSystem {
     if (this.customSelection) {
       return [...this.customSelection]
         .map(id => this.units.get(id))
-        .filter(unit => unit && visible(unit))
+        .filter(unit => unit && visible(unit) && !this._isPlayerControlled(unit.entity))
         .map(unit => unit.entity);
     }
     if (this.selectionSlot === 'commander') return [];
     // 摊平后仅两层选择：'all'（全军）与非武将兜底等价——分队槽已作废
-    return [...this.units.values()].filter(visible).map(unit => unit.entity);
+    return [...this.units.values()]
+      .filter(unit => visible(unit) && !this._isPlayerControlled(unit.entity))
+      .map(unit => unit.entity);
   }
 
   /** 是否存在可受命的非武将选择。 */
@@ -653,6 +723,8 @@ export class ArmyCommandSystem {
       if (unit.armyId !== key) continue;
       const entity = unit.entity;
       if (!entity || entity.isDead === true) continue;
+      // 玩家正在操控的将领不接受军团姿态；其 commandState 可能仍在名册上，也不能被改写。
+      if (this._isPlayerControlled(entity)) continue;
       const command = entity.getComponent?.('commandState');
       if (!command) continue;
       command.stance = stanceKey;
@@ -775,6 +847,7 @@ export class ArmyCommandSystem {
         if (armyId && unit.armyId !== armyId) return false;
         const entity = unit.entity;
         if (!entity || entity.isDead === true || entity.isDying === true) return false;
+        if (this._isPlayerControlled(entity)) return false;
         if (entity.getComponent?.('commandState')?.carryState === 'carrying') return false;
         if (job && !job.done && job.builders.includes(entity.id)) return false;
         return true;
@@ -1050,6 +1123,7 @@ export class ArmyCommandSystem {
     let applied = 0;
     for (const unit of this.units.values()) {
       if (this._isUnitBusyForPreset(unit)) continue;
+      if (this._isPlayerControlled(unit.entity)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
       // 玩家手动伏兵优先于开战与结束时的自动预设，不得被覆盖。
@@ -1083,6 +1157,7 @@ export class ArmyCommandSystem {
   resetSquadsToEscort() {
     for (const unit of this.units.values()) {
       if (this._isUnitBusyForPreset(unit)) continue;
+      if (this._isPlayerControlled(unit.entity)) continue;
       const command = unit.entity.getComponent?.('commandState');
       if (!command) continue;
       if (command.stance === 'ambush') continue;
@@ -1135,7 +1210,7 @@ export class ArmyCommandSystem {
     const def = ARMY_CONSTRUCTION_DEFS.find(command => command.key === commandKey);
     if (!def) return { ok: false, code: 'unknownCommand' };
     const builders = (units && units.length ? units : this.getSelectedUnits())
-      .filter(entity => entity?.getComponent?.('commandState'));
+      .filter(entity => entity?.getComponent?.('commandState') && !this._isPlayerControlled(entity));
     if (!builders.length) return { ok: false, code: 'noSelection' };
     // 士兵环绕建造点分布（建筑半径外）
     const ring = (def.footprint / 2) + 24;
@@ -1306,8 +1381,10 @@ export class ArmyCommandSystem {
   updateStances(now = this.now(), deltaTime = 0) {
     if (!this.units.size) return;
     this._updateRescueMission(deltaTime);
+    // 每帧只解析一次当前操控者：百人军团逐单位调用 provider/catch 是不必要的热路径开销。
+    const controlled = this._getCommander();
     for (const unit of this.units.values()) {
-      this._updateUnitStance(unit, now);
+      this._updateUnitStance(unit, now, controlled);
     }
   }
 
@@ -1324,6 +1401,7 @@ export class ArmyCommandSystem {
   _updateRescueMission(deltaTime = 0) {
     const rescue = this.rescueTarget;
     if (!rescue) return;
+    const controlled = this._getCommander();
     const body = rescue.entity;
     const bodyTransform = body?.getComponent?.('transform');
     if (!body || body.isDead === true || body.isDying === true || !bodyTransform) {
@@ -1338,6 +1416,7 @@ export class ArmyCommandSystem {
       const candidates = [...this.units.values()].filter(unit => {
         const entity = unit.entity;
         if (!entity || entity.isDead === true || entity.isDying === true) return false;
+        if (entity === controlled) return false;
         const transform = entity.getComponent?.('transform');
         if (!transform) return false;
         const command = entity.getComponent?.('commandState');
@@ -1379,11 +1458,20 @@ export class ArmyCommandSystem {
       return;
     }
 
-    // 搬运态：担架兵存活校验（折损致不足两人 → 解散担架）
-    const bearers = (rescue.bearers || [])
-      .map(id => this.units.get(id)?.entity || null)
-      .filter(entity => entity && entity.isDead !== true && entity.isDying !== true
-        && entity.getComponent?.('transform'));
+    // 搬运态：担架兵存活校验（折损致不足两人 → 解散担架）。
+    // 切到某个担架兵时立即将其移出刚性贴位链并清掉搬运状态，玩家移动权优先。
+    const bearers = [];
+    for (const id of rescue.bearers || []) {
+      const entity = this.units.get(id)?.entity || null;
+      if (!entity || entity.isDead === true || entity.isDying === true
+        || !entity.getComponent?.('transform')) continue;
+      if (entity === controlled) {
+        const command = entity.getComponent?.('commandState');
+        if (command) command.carryState = null;
+        continue;
+      }
+      bearers.push(entity);
+    }
     if (bearers.length < CARRY_MIN_CARRIERS) {
       this._dismountRescue(bearers);
       return;
@@ -1507,8 +1595,10 @@ export class ArmyCommandSystem {
     }
   }
 
-  _updateUnitStance(unit, now) {
+  _updateUnitStance(unit, now, controlled = this._getCommander()) {
     const { entity } = unit;
+    // 玩家直接操控期间，军团姿态机不得写其速度/目标/攻击；切回 AI 后恢复受命。
+    if (entity === controlled) return;
     const command = entity.getComponent?.('commandState');
     const transform = entity.getComponent?.('transform');
     const movement = entity.getComponent?.('movement');
@@ -1525,7 +1615,7 @@ export class ArmyCommandSystem {
       }
       this.releaseAmbush({ entity, reason: 'engaged' });
       // 用新姿态重跑本单位本帧（只递归一层：stance 已不是 ambush）。
-      this._updateUnitStance(unit, now);
+      this._updateUnitStance(unit, now, controlled);
       return;
     }
     // 军团名册防守档守卫（2026-12-01 用户裁定重申）：防守=原地驻守、不随主将移动——
@@ -1718,7 +1808,8 @@ export class ArmyCommandSystem {
     const commander = this._getCommander();
     const anchor = commander?.getComponent?.('transform')?.position || { x: 0, y: 0 };
     const escortList = [...this.units.values()]
-      .filter(unit => unit.entity?.getComponent?.('commandState')?.stance === 'escort'
+      .filter(unit => unit.entity !== commander
+        && unit.entity?.getComponent?.('commandState')?.stance === 'escort'
         && unit.entity.isDead !== true && unit.entity.isDying !== true)
       .map(unit => unit.entity);
     const index = Math.max(0, escortList.indexOf(entity));

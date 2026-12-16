@@ -41,6 +41,9 @@ export class CollisionSystem {
     this._bucketPool = [];
     this._usedBucketCount = 0;
     this._pairBuffer = [];
+    /** 本次更新中不可被碰撞推动的实体（当前玩家）；碰撞回调仍正常触发。 */
+    this._immovableEntities = new Set();
+    this._shouldYieldToImmovable = null;
     this.onCollisionCallbacks = [];
   }
 
@@ -49,9 +52,18 @@ export class CollisionSystem {
     this.onCollisionCallbacks.push(callback);
   }
 
-  /** 更新实体间碰撞。options.skipEntity 可传入谓词，跳过特定实体（如跳跃/跌落中的玩家，避免被空中碰撞推出）。 */
+  /**
+   * 更新实体间碰撞。
+   * options.skipEntity 跳过特定实体（如跳跃/跌落中的玩家）；
+   * options.isImmovable 标记不可被分离力推动的实体（当前玩家），另一方承担全部位移。
+   */
   update(entities, options = {}) {
     const skipEntity = typeof options.skipEntity === 'function' ? options.skipEntity : null;
+    const isImmovable = typeof options.isImmovable === 'function' ? options.isImmovable : null;
+    this._shouldYieldToImmovable = typeof options.shouldYieldToImmovable === 'function'
+      ? options.shouldYieldToImmovable
+      : null;
+    this._immovableEntities.clear();
     const collidable = this._collidableBuffer;
     const transforms = this._transformBuffer;
     const offsetX = this._offsetXBuffer;
@@ -74,6 +86,7 @@ export class CollisionSystem {
       const entity = entities[index];
       if (!entity || entity.isDead || entity.isDying || !this._collidableLayers.has(entity.type)) continue;
       if (skipEntity?.(entity)) continue;
+      if (isImmovable?.(entity) === true) this._immovableEntities.add(entity);
       const transform = entity.getComponent?.('transform');
       if (!transform) continue;
       const collision = entity.getComponent?.('collision');
@@ -182,17 +195,22 @@ export class CollisionSystem {
     const normalizedDistanceSq = (dx * dx) / (combinedRadiusX * combinedRadiusX) +
       (dy * dy) / (combinedRadiusY * combinedRadiusY);
     if (normalizedDistanceSq >= 1) return;
+    // 一方为不可推动实体且另一方符合让位条件时，由另一方承担全部分离位移。
+    const aFixed = this._isFixedInPair(a, b);
+    const bFixed = this._isFixedInPair(b, a);
+    const aShare = aFixed ? 0 : (bFixed ? 1 : 0.5);
+    const bShare = bFixed ? 0 : (aFixed ? 1 : 0.5);
     if (normalizedDistanceSq <= Number.EPSILON) {
       const direction = String(a?.id || '').localeCompare(String(b?.id || '')) <= 0 ? -1 : 1;
       const push = combinedRadiusY / 2;
-      ta.position.y += direction * push;
-      tb.position.y -= direction * push;
+      ta.position.y += direction * push * 2 * aShare;
+      tb.position.y -= direction * push * 2 * bShare;
     } else {
       const correction = (1 / Math.sqrt(normalizedDistanceSq) - 1) / 2;
-      ta.position.x += dx * correction;
-      ta.position.y += dy * correction;
-      tb.position.x -= dx * correction;
-      tb.position.y -= dy * correction;
+      ta.position.x += dx * correction * 2 * aShare;
+      ta.position.y += dy * correction * 2 * aShare;
+      tb.position.x -= dx * correction * 2 * bShare;
+      tb.position.y -= dy * correction * 2 * bShare;
     }
     this._emitCollision(a, b);
   }
@@ -201,25 +219,35 @@ export class CollisionSystem {
     const overlapX = (radius * 2) - Math.abs(dx);
     const overlapY = (halfHeight * 2) - Math.abs(dy);
     if (overlapX <= 0 || overlapY <= 0) return;
+    const aFixed = this._isFixedInPair(a, b);
+    const bFixed = this._isFixedInPair(b, a);
+    const aShare = aFixed ? 0 : (bFixed ? 1 : 0.5);
+    const bShare = bFixed ? 0 : (aFixed ? 1 : 0.5);
     const distanceSquared = dx * dx + dy * dy;
     if (distanceSquared === 0) {
       const direction = String(a?.id || '').localeCompare(String(b?.id || '')) <= 0 ? -1 : 1;
-      ta.position.y += direction * halfHeight;
-      tb.position.y -= direction * halfHeight;
+      ta.position.y += direction * halfHeight * 2 * aShare;
+      tb.position.y -= direction * halfHeight * 2 * bShare;
     } else {
       const distance = Math.sqrt(distanceSquared);
       const nx = dx / distance;
       const ny = dy / distance;
       const push = Math.min(overlapX, overlapY) / 2;
       if (overlapX < overlapY) {
-        ta.position.x += nx * push;
-        tb.position.x -= nx * push;
+        ta.position.x += nx * push * 2 * aShare;
+        tb.position.x -= nx * push * 2 * bShare;
       } else {
-        ta.position.y += ny * push;
-        tb.position.y -= ny * push;
+        ta.position.y += ny * push * 2 * aShare;
+        tb.position.y -= ny * push * 2 * bShare;
       }
     }
     this._emitCollision(a, b);
+  }
+
+  /** 仅当自己是不可推动实体且对方允许让位时，本方才在该碰撞对中保持不动。 */
+  _isFixedInPair(entity, other) {
+    return this._immovableEntities.has(entity)
+      && (this._shouldYieldToImmovable?.(other) === true);
   }
 
   _emitCollision(a, b) {
