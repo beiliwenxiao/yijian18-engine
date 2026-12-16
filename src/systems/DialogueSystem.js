@@ -243,9 +243,8 @@ export class DialogueSystem {
     // 记录历史
     this.addToHistory({
       type: 'node',
+      dialogueId: this.currentDialogue.id,
       nodeId,
-      speaker: this.currentNode.speaker,
-      text: this.currentNode.text,
       timestamp: Date.now()
     });
 
@@ -284,8 +283,12 @@ export class DialogueSystem {
         || this.currentDialogue !== pending.dialogue
         || this.currentNode !== pending.node) return false;
       this.addToHistory({
-        type: 'choice', choiceIndex, choiceId: choice.id || null,
-        choiceText: choice.text, timestamp: Date.now()
+        type: 'choice',
+        dialogueId: pending.dialogueId,
+        nodeId: pending.node.id,
+        choiceIndex,
+        choiceId: choice.id || null,
+        timestamp: Date.now()
       });
       for (const callback of [...this._choiceListeners]) {
         try { callback(choice, choiceIndex, context); } catch (error) {
@@ -692,11 +695,26 @@ export class DialogueSystem {
   }
 
   /**
+   * 历史只记录内容资源的稳定 ID，不复制 speaker/text/choiceText。
+   * 任务状态由 quests 权威段保存；questId/taskId 仅在启动上下文显式提供时作为关联记录。
+   */
+  normalizeHistoryEntry(entry = {}) {
+    return {
+      type: entry.type,
+      ...(entry.dialogueId !== undefined ? { dialogueId: entry.dialogueId } : {}),
+      ...(entry.nodeId !== undefined ? { nodeId: entry.nodeId } : {}),
+      ...(entry.choiceIndex !== undefined ? { choiceIndex: entry.choiceIndex } : {}),
+      ...(entry.choiceId !== undefined ? { choiceId: entry.choiceId } : {}),
+      timestamp: entry.timestamp
+    };
+  }
+
+  /**
    * 添加到历史记录
    * @param {Object} entry - 历史记录条目
    */
   addToHistory(entry) {
-    this.history.push(entry);
+    this.history.push(this.normalizeHistoryEntry(entry));
 
     // 限制历史记录大小
     if (this.history.length > this.maxHistorySize) {
@@ -742,18 +760,11 @@ export class DialogueSystem {
 
   /**
    * 历史正文来自曾经播放的对话定义：定义修复/更新后，旧 speaker/text/choiceText
-   * 既会过时，也可能把历史编码污染永久复制进存档。正式玩法不消费这些正文，
-   * 因此持久化只保留事件身份；运行时 this.history 仍保留完整记录供调试。
+   * 既会过时，也可能把历史编码污染永久复制进存档。因此写入、保存、读档统一只保留
+   * 内容资源 ID；需要台词正文时按 dialogueId/nodeId 从当前对话定义查询。
    */
   serializeHistoryForSave(history = this.history) {
-    return history.map(entry => ({
-      type: entry.type,
-      ...(entry.dialogueId !== undefined ? { dialogueId: entry.dialogueId } : {}),
-      ...(entry.nodeId !== undefined ? { nodeId: entry.nodeId } : {}),
-      ...(entry.choiceIndex !== undefined ? { choiceIndex: entry.choiceIndex } : {}),
-      ...(entry.choiceId !== undefined ? { choiceId: entry.choiceId } : {}),
-      timestamp: entry.timestamp
-    }));
+    return history.map(entry => this.normalizeHistoryEntry(entry));
   }
 
   /**

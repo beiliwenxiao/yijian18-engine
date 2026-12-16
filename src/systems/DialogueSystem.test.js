@@ -313,18 +313,21 @@ describe('DialogueSystem', () => {
       expect(history.length).toBe(0);
     });
 
-    it('存档只保留历史事件身份，旧档正文（可能含乱码）在恢复时剥离', () => {
+    it('历史从写入起只保留对话/节点/选项 ID，旧档正文恢复时剥离', () => {
       dialogueSystem.startDialogue('test_dialogue');
-      expect(dialogueSystem.getHistory(100).some(entry => entry.text)).toBe(true);
+      const runtimeHistory = dialogueSystem.getHistory(100);
+      expect(runtimeHistory.some(entry => entry.type === 'node'
+        && entry.dialogueId === 'test_dialogue' && entry.nodeId === 'start')).toBe(true);
+      expect(runtimeHistory.some(entry => Object.prototype.hasOwnProperty.call(entry, 'text'))).toBe(false);
+      expect(runtimeHistory.some(entry => Object.prototype.hasOwnProperty.call(entry, 'speaker'))).toBe(false);
 
       const saved = dialogueSystem.saveState();
-      expect(saved.history.some(entry => Object.prototype.hasOwnProperty.call(entry, 'text'))).toBe(false);
-      expect(saved.history.some(entry => Object.prototype.hasOwnProperty.call(entry, 'speaker'))).toBe(false);
+      expect(saved.history).toEqual(runtimeHistory);
 
       dialogueSystem.loadState({
         history: [{
           type: 'node', dialogueId: 'old', nodeId: 'start',
-          speaker: '旁白', text: '已损坏\uFFFD正文', timestamp: 1
+          speaker: '旁白', text: '已损坏\uFFFD正文', questId: 'task.old', timestamp: 1
         }],
         completedDialogues: []
       });
