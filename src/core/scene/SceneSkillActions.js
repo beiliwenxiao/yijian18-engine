@@ -1,6 +1,13 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- * @project YiJian18-Engine - 跨平台2D/3D ECS游戏引擎
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import { Logger } from '../Logger.js';
@@ -315,7 +322,7 @@ export class SceneSkillActions {
     const scene = this.scene;
     const buttons = [scene.attackButton, scene.blockButton, scene.jumpButton, scene.flightButton,
       scene.throwButton, scene.bagButton, scene.settingsButton, scene.armyButton, scene.legionButton,
-      scene.dodgeButton, scene.sitButton, scene.lieButton];
+      scene.questButton, scene.dodgeButton, scene.sitButton, scene.lieButton];
     for (const button of buttons) {
       if (button?.visible !== false && button?.containsPoint?.(sx, sy)) return true;
     }

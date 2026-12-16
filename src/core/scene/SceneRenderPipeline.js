@@ -56,6 +56,7 @@ const UI_CHROME_HIDDEN_SCREEN_LAYERS = new Set([
   'renderBlockButton',
   'renderArmyButton',
   'renderLegionButton',
+  'renderQuestButton',
   'renderJumpButton',
   'renderFlightButton',
   'renderThrowButton',
@@ -184,6 +185,7 @@ export class SceneRenderPipeline {
       // 与 screenLayers 逐层对齐（legionButton 曾漏登记，此后所有层名右移一格，
       // 帧剖面叶子热点归因整体错位）
       'renderLegionButton',
+      'renderQuestButton',
       'renderJumpButton',
       'renderFlightButton',
       'renderThrowButton',
