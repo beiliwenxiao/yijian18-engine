@@ -38,7 +38,8 @@ export class FlightSystem {
     this.flyingData = null;
     
     // 冷却状态
-    this._lastFlightTime = 0;   // 上次飞行完成时间（ms）
+    // 上次飞行完成时间（ms）；-Infinity 保证进程/页面启动后的前 5 秒内首次飞行不被误判为冷却中
+    this._lastFlightTime = -Infinity;
     this._cooldownMs = options.cooldown !== undefined ? options.cooldown : 5000; // 冷却时间（毫秒），默认5秒
     
     // 飞行参数配置
