@@ -233,24 +233,8 @@ function updateAfterBase(deltaTime) {
         }
       }
     }
-    // 将领操控读档恢复：storyState.controlledGeneralId 指向的存活将领重新接管
-    // （switchGeneral 对「已是操控者」幂等返回，重复调用无副作用）
-    const controlledId = this.gameLoader?.blackboard?.get?.('storyState')?.controlledGeneralId || null;
-    if (controlledId) {
-      const target = (this.entityStore?.all || []).find(entity => entity?.id === controlledId
-        && entity?.isDead !== true && entity?.isDying !== true && entity?.isDowned !== true) || null;
-      if (target) this.s02ArmyRescueCoordinator?.switchGeneral?.(target);
-    }
-  }
-  // 将领操控（2026-12-10 裁定）：操控中的将领阵亡/倒地自动切回玩家本体（每帧轻查）
-  const controlled = this.playerEntity || null;
-  if (controlled && controlled.isProtagonistBody !== true
-    && (controlled.isDead === true || controlled.isDying === true || controlled.isDowned === true)) {
-    const body = (this.entityStore?.all || []).find(entity => entity?.isProtagonistBody === true
-      && entity?.isDead !== true) || null;
-    if (body && this.s02ArmyRescueCoordinator?.switchGeneral?.(body)?.ok === true) {
-      this._showScreenTip?.(`${controlled.name || '将领'} 已倒下，你接管了 ${body.name || '自己'}。`, { title: '将领' });
-    }
+    // 将领操控恢复与倒下回退已由引擎 HeroControlService 统一处理
+    // （SceneGameplaySystemAssembler 的 AFTER_SCENE 钩子），此处不再重复轮询。
   }
   // 玩家运输车：全场景跟随/自动交货（S02 update 内不再重复推进）
   this.s02ArmyRescueCoordinator?.playerConvoy?.update?.(deltaTime);

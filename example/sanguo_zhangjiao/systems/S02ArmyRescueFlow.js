@@ -39,6 +39,8 @@ import { CampFoundationFlow } from './CampFoundationFlow.js';
 import { CampBuildPanel } from '../../../src/ui/CampBuildPanel.js';
 import { CampSitePanel } from '../../../src/ui/CampSitePanel.js';
 import { LegionPanel } from '../../../src/ui/LegionPanel.js';
+import { HeroHandbookPanel } from '../../../src/ui/HeroHandbookPanel.js';
+import { projectHeroHandbook } from '../../../src/systems/HeroHandbook.js';
 import {
   ARMY_STRATEGIC_COMMANDS,
   projectArmyInfo,
@@ -293,6 +295,17 @@ export class S02ArmyRescueCoordinator {
       const count = scene.armyCommandFlow?.countAliveLegion?.() || 0;
       return count > 0 ? { label: '张角信众队', unit: '黄巾信众', count } : null;
     };
+    const handbookPanel = new HeroHandbookPanel({
+      x: Math.max(80, scene.logicalWidth - 680),
+      y: 150,
+      getEntries: () => projectHeroHandbook(scene.gameLoader?.getRegistry?.('heroes') || []),
+      getRankLabel: rankId => scene.gameLoader?.getRegistry?.('ranks')?.get?.(rankId)?.title || rankId,
+      getSkillName: skillId => scene.gameLoader?.getRegistry?.('skills')?.get?.(skillId)?.name || skillId,
+      getAssetManager: () => scene.assetManager || null,
+      onClose: () => { armyPanel._handbookOpen = false; }
+    });
+    scene.uiClickHandler?.registerElement?.(handbookPanel);
+    if (scene.context?.ui) scene.context.ui.heroHandbook = handbookPanel;
     const armyPanel = new LegionPanel({
       getArmyInfo: () => {
         if (scene.currentSceneId !== 'S02') return null;
@@ -331,7 +344,70 @@ export class S02ArmyRescueCoordinator {
       getBounds: () => ({ width: scene.logicalWidth, height: scene.logicalHeight }),
       // 资源行 + 军团条目行（右侧 HUD 同源投影；面板内不自我抑制）
       getSupplies: () => this._supplyReadout(),
-      getArmyBadge: () => this._armyBadge()
+      getArmyBadge: () => this._armyBadge(),
+      getPrisonerInfo: () => {
+        const armyId = this._playerArmyId();
+        const prisoners = scene.prisonerSystem;
+        if (!armyId || !prisoners) return null;
+        const pool = prisoners.getPool?.(armyId) || null;
+        const heroIds = prisoners.listHeroPrisoners?.(armyId) || [];
+        const heroes = heroIds.map(heroId => {
+          const info = prisoners.getHeroInfo?.({ heroId }) || {};
+          const quote = prisoners.getHeroRansom?.(heroId);
+          const state = prisoners.getHeroState?.(heroId) || {};
+          return {
+            heroId,
+            name: info.name || heroId,
+            ransom: quote?.amount ?? null,
+            protected: info.protected === true,
+            inTransit: false,
+            status: state.status || 'captured'
+          };
+        });
+        return {
+          armyId,
+          count: prisoners.getPrisoners?.(armyId) || 0,
+          capacity: Math.max(8, Math.floor((scene.companionSquadSystem?.getCommandCap?.() || 0) / 10)),
+          prisonCityId: pool?.prisonCityId || null,
+          heroes
+        };
+      },
+      onPrisonerAction: (action, payload) => {
+        const typeMap = {
+          send: 'prisoner.sendToPrison',
+          release: 'prisoner.release',
+          execute: 'prisoner.execute',
+          heroRecruit: 'prisoner.heroRecruit',
+          heroRelease: 'prisoner.heroRelease',
+          heroExecute: 'prisoner.heroExecute'
+        };
+        const type = typeMap[action];
+        if (!type || !scene.executePrisonerAction) return;
+        const request = action === 'send'
+          ? { ...payload, count: scene.prisonerSystem?.getPrisoners?.(payload.armyId) || 0 }
+          : payload;
+        Promise.resolve(scene.executePrisonerAction(type, request)).then(result => {
+          if (result?.ok === false) {
+            const messages = {
+              heroProtected: '该武将受剧情保护，不能处置。',
+              heroInTransit: '武将正在押送途中，抵达后才能处置。',
+              insufficientPrisoners: '俘虏数量不足。',
+              noPrisoners: '没有可押送的俘虏。',
+              legionFull: '领兵上限已满，无法继续招降。'
+            };
+            scene._showScreenTip?.(messages[result.code] || `操作未完成：${result.code || '未知原因'}`,
+              { title: '俘虏' });
+          }
+        });
+      },
+      onOpenHandbook: () => {
+        if (!handbookPanel.visible) {
+          handbookPanel.x = Math.max(80, Math.min(scene.logicalWidth - 640, armyPanel.x + armyPanel.width + 12));
+          handbookPanel.y = armyPanel.y;
+        }
+        handbookPanel.toggle?.();
+        armyPanel._handbookOpen = handbookPanel.visible === true;
+      }
     });
     armyPanel.x = Math.max(320, scene.logicalWidth - 392);
     armyPanel.y = 172;
@@ -2195,48 +2271,13 @@ export class S02ArmyRescueCoordinator {
       scene._showScreenTip?.('张角已经病逝，无法再操控。', { title: '将领' });
       return { ok: false, code: 'zhangJiaoDeceased' };
     }
-    const layout = scene.context?.ui?.layout;
-    if (!layout?.bindPlayer) return { ok: false, code: 'panelLayoutUnavailable' };
-    // 操控参照阵营归一（2026-12-12 用户反馈「切换将领后廖化/斐元绍血条变红」）：
-    // 头顶血条分色、AI 索敌、友军 AOE 过滤都以 playerEntity 为参照走 isHostileFaction——
-    // 乞讨孩童 def faction='friendly' 作参照时，ally/player 全体掉进尾部敌对兜底（恒红）。
-    // 操控中即玩家方：幂等置 ally；被切走后的自动作战 AI 同样受益（不打自己人）。
-    entity.faction = 'ally';
-    const armyId = this._playerArmyId();
-    // 原操控者小兵化：挂军团（幂等）+ 姿态机接管（自动攻击/听军团命令）
-    if (current && current.isDead !== true && current.isDying !== true) {
-      current.plotDowned = false;
-      if (armyId) {
-        const member = current.getComponent?.('squadMember');
-        if (member) member.armyId = armyId;
-        else current.addComponent(new SquadMemberComponent({ armyId, formationIndex: 90 }));
-        scene.armyCommandFlow?.system?.registerUnit?.(current, {
-          armyId, formationIndex: 90, unitClass: current.unitClass || ''
-        });
-      }
-      scene.aiSystem?.activateAI?.(current, current.aiType || 'aggressive');
-    }
-    // 新操控者：脱离 AI 指挥，总绑定切入
-    entity.plotDowned = false;
-    entity.getComponent?.('sprite')?.playAnimation?.('idle', true);
-    scene.aiSystem?.deactivateAI?.(entity);
-    layout.bindPlayer(entity, { syncCameraPosition: true, log: false });
-    scene.meleeAttackSystem?.setPlayerEntity?.(entity);
-    // 新操控者立即持有队伍背包（不必等下一帧同步）
-    this.teamBag.syncHolders();
-    this._controlledGeneralId = entity.id;
-    // 操控将领随档（2026-12-10）：本体操控时清字段；读档由 lifecycle tick 幂等恢复切换
-    const blackboard = scene.gameLoader?.blackboard;
-    const storyState = blackboard?.get?.('storyState');
-    if (storyState) {
-      storyState.controlledGeneralId = entity.isProtagonistBody === true ? null : entity.id;
-      blackboard.set('storyState', storyState);
-    }
-    scene._showScreenTip?.(
-      `你接管了 ${entity.name || '将领'}；${current?.name || '原先的将领'} 转为自动作战。`,
-      { title: '将领' }
-    );
-    return { ok: true, controlledGeneralId: entity.id };
+    // 通用切控链由引擎 HeroControlService 提供（所有场景复用）；
+    // S02 只保留上面的张角剧情门禁与附身状态清理。
+    const result = scene.heroControl?.switchTo
+      ? scene.heroControl.switchTo(entity)
+      : { ok: false, code: 'heroControlUnavailable' };
+    if (result.ok === true) this._controlledGeneralId = entity.id;
+    return result;
   }
 
   /**

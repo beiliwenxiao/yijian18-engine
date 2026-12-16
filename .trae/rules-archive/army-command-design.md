@@ -340,11 +340,38 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
   `executeHero` 经 `executeHeroEffects` 扣声望后才移除。会战侧 `S03S14BattleCoordinator._settleVictoryCaptives`
   与 `SceneArmyOrderFlow.onHeroCapture` 两处接入；命令 `prisoner.heroRansomQuote/heroRansom/heroRecruit/heroExecute`。
   场景实体登场：`enlistHero` 调 `scene.spawnRecruitedHero`（`SceneGameplaySystemAssembler._spawnRecruitedHero`），
-  按 `heroId`/同名优先 Boss 的敌人蓝图在玩家旁生成实体（id `recruited.<heroId>`、placementId
-  `S02-hero-recruit-<heroId>`、装备栏 + SquadMember + hold）；S02 `_generals()` 扫描该前缀入将领层，
-  `update` 每帧按 `heroStates` 中 `status='recruited'` 且阵营为玩家的记录补生读档/回场实体；
-  无蓝图返回 `heroBlueprintMissing`，不伪造实体。杀俘/处斩「恐惧」经 `_applyTerrorToNearbyArmies`
+  按 `heroId` 显式关联的敌人蓝图（可选）与 hero 自身角色数据在玩家旁生成实体
+  （id `recruited.<heroId>`、placementId `S02-hero-recruit-<heroId>`、装备栏 + SquadMember + hold）；
+  S02 `_generals()` 扫描该前缀入将领层，通用装配器按 `heroStates` 中 `status='recruited'`
+  且属于玩家军团的记录补生读档/回场实体；无 hero 定义返回 `heroDefinitionMissing`，不伪造实体。
+  杀俘/处斩「恐惧」经 `_applyTerrorToNearbyArmies`
   同时降低施刑军团附近（缺省 300）敌方军团士气，与城市民心惩罚同源。
+
+### 15.2 武将角色化、通用切控与图鉴（2026-12-17）
+
+- **`hero.*` 是武将角色单源，`enemies` 是关卡实例**：六维/等级/官职/技能/头像立绘/
+  初始装备/`combatStats`/`capturePolicy`/`handbook` 放 hero；敌人定义保留 AI、攻击编排、
+  掉落、尸体、关卡面板与部署差异。关联只认显式 `heroId`（兼容 `leaderHeroId`），
+  **禁止按同名或 `id===heroId` 猜关联**。placement.overrides 在 hero 合并后再应用一次，
+  保证剧情覆盖优先级最高。
+- **`combatStats` 是裸装基线**：初始装备由 `HeroCharacterFactory` 创建后装入，
+  并把装备攻击/防御/生命/速度加成计入 live `StatsComponent`。不要把含装备加成的旧面板
+  原样复制成裸装基线，否则首次卸下装备会重复扣减。`hero.unitId` 是战略兵种 ID，
+  场景 `unitClass` 必须经 `unitTypes[unitId].class` 转成 melee/ranged，不能直接透传。
+- **固有技能**：`hero.skillIds` 同时写 `availableSkillIds` 与三槽 `skillLoadout`，
+  并通过 `skillRegistry.resolveVariant` 装入 CombatComponent；AI 的 attackActions
+  仍由 EnemySkillDirector 驱动。
+- **切控归引擎 `HeroControlService`**：`scene.switchControlledGeneral` /
+  `scene.heroControl.switchTo` 负责 bindPlayer、旧操控者入军团并激活 AI、
+  新操控者脱离 AI、队伍背包同步与 `storyState.controlledGeneralId` 持久化。
+  S02 只保留张角门禁、附身演出与主角卧病等剧情钩子，不再复制通用切换链。
+  通用将领层只列我方/已入队且带 heroId 的存活实体，不能把战场上的敌方同名主将列入。
+- **图鉴与保护同源**：`projectHeroHandbook` 读 heroes 注册表，`handbook.group/role/order/visible`
+  控制展示；是否可俘/可斩读 `capturePolicy.protected`，不要再在 Demo 装配层维护
+  protectedHeroes/protectedFactions 硬编码名单。狼王等非人形 Boss 不建 hero 角色定义。
+- **招降补生**：hero 自身即可生成，敌人蓝图只是可选的 AI/表现覆盖；统一 placementId
+  `S02-hero-recruit-<heroId>`（历史前缀沿用，不代表只能在 S02），按 heroId 去重；
+  读档/换场景在 AFTER_SCENE 补生，目标未生成时恢复切控要重试，不能首帧失败后永久放弃。
 
 ## 16. 大地图围城制：按日回合 + 文字战报（2026-12-03 裁定，已实施）
 

@@ -422,9 +422,8 @@ function configureSharedClassEffects(gameLoader) {
     prisoners: {
       playerFactionId: 'yellow_turban',
       hero: {
-        // 剧情保护名单：玩家黄巾阵营全部武将 + 剧情关键敌方主将（不可俘、不可处斩）。
-        protectedFactions: ['yellow_turban'],
-        protectedHeroes: ['hero.fu_xie', 'hero.sun_xia']
+        // 是否可俘/可斩统一读 hero.capturePolicy.protected（图鉴与战俘系统同源），
+        // 不再在 Demo 装配层硬编码英雄/势力名单。
       }
     },
     getDay: () => Number(gameLoader?.blackboard?.get?.('storyState')?.day) || 1,

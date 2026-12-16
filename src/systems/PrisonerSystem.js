@@ -157,7 +157,7 @@ export class PrisonerSystem {
     this.payRansom = options.payRansom || null;
     this.enlistHero = options.enlistHero || null;
     this.executeHeroEffects = options.executeHeroEffects || null;
-    this.releaseHero = options.releaseHero || null;
+    this.releaseHeroPort = options.releaseHero || null;
     this.onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
     /** @type {Map<string, {count:number, heroes:Array, updatedDay:number|null}>} */
     this.pools = new Map();
@@ -954,6 +954,33 @@ export class PrisonerSystem {
     this.heroStates.set(id, state);
     this._appendLedger({ type: 'heroExecuted', ...state });
     this._emit('prisoner.heroExecuted', state);
+    this.onHeroStateChanged?.(state);
+    return { ok: true, ...state };
+  }
+
+  /** 释放武将战俘：成功后改为 released 状态；外部表现端口可选。 */
+  releaseHero({ heroId = null, day = null } = {}) {
+    const id = String(heroId || '');
+    const location = this._findHeroLocation(id);
+    if (!location) return { ok: false, code: 'heroNotPrisoner', heroId: id };
+    if (location.escort) return { ok: false, code: 'heroInTransit', heroId: id };
+    const known = this.heroStates.get(id) || null;
+    const result = this.releaseHeroPort?.({
+      heroId: id,
+      factionId: known?.originFactionId || null,
+      armyId: location.armyId
+    });
+    if (result?.ok === false) return result;
+    this._removeHeroFromLocation(location, id);
+    const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    const state = {
+      heroId: id, status: 'released', factionId: known?.originFactionId || null,
+      armyId: null, originFactionId: known?.originFactionId || null,
+      day: currentDay, at: this.now()
+    };
+    this.heroStates.set(id, state);
+    this._appendLedger({ type: 'heroReleased', ...state });
+    this._emit('prisoner.heroReleased', state);
     this.onHeroStateChanged?.(state);
     return { ok: true, ...state };
   }

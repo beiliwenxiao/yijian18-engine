@@ -144,6 +144,8 @@ export class ScenePlacementRuntime {
     this.disposed = false;
     this.spawner = new PlacementSpawner({
       entityFactory: config.entityFactory,
+      resolveItemDefinition: config.resolveItemDefinition || null,
+      skillRegistry: config.skillRegistry || null,
       entityStore: this.entityStore,
       aiSystem: this.aiSystem,
       assetManager: config.assetManager,

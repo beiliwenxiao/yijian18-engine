@@ -1506,6 +1506,7 @@ export class DataDrivenPrologueScene extends BaseGameScene {
       getWorldPromise: () => this._worldLoadPromise,
       getLoadedChunks: () => this.worldStreamingManager?.getLoadedChunks?.() || new Map(),
       getRegistries: () => this.gameLoader?.registries || {},
+      skillRegistry: this.gameLoader?.skillRegistry || null,
       validatePlacementReferences: values => this.gameLoader?.validatePlacementReferences?.(values)
         || { ok: true, errors: [] },
       setValidationErrors: errors => {

@@ -6,6 +6,11 @@
 import { SquadMemberComponent } from '../../ecs/components/SquadMemberComponent.js';
 import { CommandStateComponent } from '../../ecs/components/CommandStateComponent.js';
 import { normalizeArmyDefinition } from '../validation/ContentSchemas.js';
+import {
+  mergeHeroCharacterDefinition,
+  resolveHeroUnitClass,
+  applyHeroCharacterComponents
+} from '../../systems/HeroCharacterFactory.js';
 
 const REGISTRY_KEYS = Object.freeze({
   item: 'items',
@@ -238,9 +243,13 @@ export class PlacementSpawner {
     getConditionRoot = null,
     isSpawnPointBlocked = null,
     minInstanceSpacing = DEFAULT_INSTANCE_SPACING,
-    groupOffsetResolver = null
+    groupOffsetResolver = null,
+    resolveItemDefinition = null,
+    skillRegistry = null
   } = {}) {
     this.entityFactory = entityFactory;
+    this.resolveItemDefinition = typeof resolveItemDefinition === 'function' ? resolveItemDefinition : null;
+    this.skillRegistry = skillRegistry || null;
     this.entityStore = entityStore;
     this.aiSystem = aiSystem;
     this.assetManager = assetManager;
@@ -488,7 +497,22 @@ export class PlacementSpawner {
       }
 
       try {
-        const data = mergeOverrides(definition, instance.overrides);
+        let data = mergeOverrides(definition, instance.overrides);
+        let linkedHero = null;
+        // 将领/Boss：hero.* 是角色单源（六维/技能/立绘/装备），enemies 只保留
+        // 关卡 AI、掉落与部署差异。显式 heroId/leaderHeroId 关联，禁止按名字猜。
+        if ((kind === 'enemy' || kind === 'soldier') && (data.heroId || data.leaderHeroId)) {
+          const heroId = data.heroId || data.leaderHeroId;
+          linkedHero = registries?.heroes?.get?.(heroId) || null;
+          if (linkedHero) {
+            data = mergeHeroCharacterDefinition(data, linkedHero);
+            const unitClass = resolveHeroUnitClass(linkedHero, registries?.unitTypes);
+            if (unitClass) data.unitClass = unitClass;
+            // 场景 placement.overrides 的优先级最高（剧情临时面板/尺寸/阵营），
+            // 必须在 hero 合并之后再应用一次。
+            data = mergeOverrides(data, instance.overrides);
+          }
+        }
         if (kind === 'enemy' && data.corpse?.resourceNodeRef) {
           const resourceNode = registryGet(registries, 'resourceNode', data.corpse.resourceNodeRef);
           if (!resourceNode) {
@@ -510,7 +534,7 @@ export class PlacementSpawner {
           x: (Number(instance.x) || 0) + normalized.offset.x + (Number(groupOffset?.x) || 0),
           y: (Number(instance.y) || 0) + normalized.offset.y + (Number(groupOffset?.y) || 0)
         };
-        const entity = this._spawn(kind, data, instance);
+        const entity = this._spawn(kind, data, instance, linkedHero, registries);
         if (!entity) {
           recordError(instance, 'factoryUnavailable');
           recordOutcome(instance, 'failed', 'factoryUnavailable');
@@ -556,7 +580,7 @@ export class PlacementSpawner {
     }
   }
 
-  _spawn(kind, data, placement) {
+  _spawn(kind, data, placement, linkedHero = null, registries = {}) {
     const factory = this.entityFactory;
     const store = this.entityStore;
     if (kind === 'item') {
@@ -585,6 +609,15 @@ export class PlacementSpawner {
         templateId: data.templateId || placement.ref
       });
       if (!entity) return null;
+      if (linkedHero) {
+        applyHeroCharacterComponents(entity, linkedHero, {
+          resolveItemDefinition: id => registryGet(registries, 'item', id)
+            || registryGet(registries, 'equipment', id)
+            || this.resolveItemDefinition?.(id)
+            || null,
+          skillRegistry: this.skillRegistry || registries?.skills || null
+        });
+      }
       if (typeof store?.addEnemy === 'function') store.addEnemy(entity);
       else store?.add?.(entity);
       const aiType = data.aiType || 'aggressive';

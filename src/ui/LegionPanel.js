@@ -16,6 +16,7 @@ import { PanelPositionStore } from '../core/PanelPositionStore.js';
 const GOLD = '#c9a227';
 const LABEL_COLOR = '#f0d080';
 const VALUE_COLOR = '#d6dbe8';
+const MUTED_COLOR = '#8994aa';
 const STATE_COLOR = '#8fd6a1';
 const STANCE_BG = '#233055';
 const STANCE_BG_ACTIVE = '#4a3a1d';
@@ -43,6 +44,15 @@ const CARD_TITLE_HEIGHT = 13;
 const CARD_HEIGHT = AVATAR_SIZE + CARD_NAME_HEIGHT + CARD_TITLE_HEIGHT + 4;
 /** 单行尾部的详情开关段高度（与单行同高） */
 const DETAIL_TOGGLE_MIN_WIDTH = 96;
+/** 顶部页签：军团 / 俘虏 / 武将图鉴 */
+const PANEL_TABS = Object.freeze([
+  { key: 'legion', label: '军团' },
+  { key: 'prisoners', label: '俘虏' },
+  { key: 'handbook', label: '图鉴' }
+]);
+const TAB_BAR_HEIGHT = 30;
+const PRISONER_ACTION_HEIGHT = 28;
+const PRISONER_ROW_HEIGHT = 42;
 
 /**
  * LegionPanel - 军团面板（模态信息面板，与背包同级；右侧军团信息与军团列表已删除，
@@ -95,6 +105,15 @@ export class LegionPanel extends UIElement {
     this.onStanceSelect = typeof options.onStanceSelect === 'function' ? options.onStanceSelect : null;
     /** 征兵回调：() => void */
     this.onArmyRecruit = typeof options.onArmyRecruit === 'function' ? options.onArmyRecruit : null;
+    /** 俘虏页数据：() => {armyId,count,capacity,prisonCityId,heroes:[{heroId,name,status,ransom,protected}]} */
+    this.getPrisonerInfo = typeof options.getPrisonerInfo === 'function' ? options.getPrisonerInfo : null;
+    /** 俘虏页动作：(action, payload) => void；动作走既有 prisoner.* 命令。 */
+    this.onPrisonerAction = typeof options.onPrisonerAction === 'function' ? options.onPrisonerAction : null;
+    /** 图鉴页：() => HeroHandbookPanel；由场景装配，避免本面板复制图鉴逻辑。 */
+    this.onOpenHandbook = typeof options.onOpenHandbook === 'function' ? options.onOpenHandbook : null;
+    this._tab = 'legion';
+    this._tabRects = [];
+    this._prisonerButtons = [];
     /** 头像资产解析：() => AssetManager|null（avatarImageId → getImage 懒解析；未注入走首字回退） */
     this.getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
     /** 开启锚点：() => {x,y,width,height}|null（军团徽章矩形；open 时右缘/顶对齐定位） */
@@ -211,8 +230,24 @@ export class LegionPanel extends UIElement {
       this.close();
       return true;
     }
-    // 单行尾部的详情开关段
-    if (this._hit(this._detailToggle, x, y)) {
+    for (const tab of this._tabRects) {
+      if (this._hit(tab, x, y)) {
+        if (tab.key === 'handbook') {
+          this.onOpenHandbook?.();
+          return true;
+        }
+        this._tab = tab.key;
+        return true;
+      }
+    }
+    for (const button of this._prisonerButtons) {
+      if (button.disabled !== true && this._hit(button, x, y)) {
+        this.onPrisonerAction?.(button.action, button.payload || {});
+        return true;
+      }
+    }
+    // 单行尾部的详情开关段（仅军团页）
+    if (this._tab === 'legion' && this._hit(this._detailToggle, x, y)) {
       this._expanded = !this._expanded;
       return true;
     }
@@ -307,8 +342,15 @@ export class LegionPanel extends UIElement {
   }
 
   /** 按内容计算面板高度（点击命中区与绘制一致）。 */
-  _measure({ supplies, info, generals }) {
-    let height = TITLE_HEIGHT + SECTION_GAP;
+  _measure({ supplies, info, generals, prisoners }) {
+    if (this._tab === 'prisoners') {
+      const heroRows = Math.min(6, prisoners?.heroes?.length || 0);
+      return TITLE_HEIGHT + TAB_BAR_HEIGHT + ROW_HEIGHT * 2
+        + heroRows * PRISONER_ROW_HEIGHT
+        + (prisoners?.heroes?.length ? PRISONER_ACTION_HEIGHT + SECTION_GAP : 0)
+        + PRISONER_ACTION_HEIGHT + PADDING_X * 2;
+    }
+    let height = TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP;
     if (supplies) height += ROW_HEIGHT;
     height += MERGED_ROW_HEIGHT;
     if (info && this._expanded === true) {
@@ -324,26 +366,119 @@ export class LegionPanel extends UIElement {
     return height + PADDING_X;
   }
 
+  /** 俘虏页：普通俘虏数量/位置 + 武将战俘处置。 */
+  _renderPrisonerPage(ctx, { prisoners, rowLeft, rowMaxWidth, cursorY }) {
+    const armyId = prisoners?.armyId || '';
+    const count = Math.max(0, Number(prisoners?.count) || 0);
+    const capacity = Math.max(0, Number(prisoners?.capacity) || 0);
+    ctx.font = '13px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText('随军俘虏', rowLeft, cursorY + ROW_HEIGHT / 2);
+    ctx.fillStyle = VALUE_COLOR;
+    ctx.fillText(capacity > 0 ? `${count} / 容量 ${capacity}` : `${count} 人`, rowLeft + 76,
+      cursorY + ROW_HEIGHT / 2);
+    ctx.fillStyle = STATE_COLOR;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillText(prisoners?.prisonCityId ? `已关押：${prisoners.prisonCityId}` : '随军团行动（每日消耗军粮）',
+      rowLeft + rowMaxWidth * 0.56, cursorY + ROW_HEIGHT / 2);
+    cursorY += ROW_HEIGHT;
+
+    ctx.fillStyle = MUTED_COLOR;
+    ctx.fillText(prisoners?.prisonCityId
+      ? '城市监狱：每月自动招降一次；需亲自抵达监狱城市后提回。'
+      : '可派护卫押往己方城市；抵达后不再消耗军团军粮，也不能在营地直接招降。',
+    rowLeft, cursorY + ROW_HEIGHT / 2);
+    cursorY += ROW_HEIGHT + 4;
+
+    const heroes = Array.isArray(prisoners?.heroes) ? prisoners.heroes.slice(0, 6) : [];
+    for (const hero of heroes) {
+      const rect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: PRISONER_ROW_HEIGHT - 5 };
+      ctx.fillStyle = 'rgba(35,48,85,.62)';
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.font = '13px Microsoft YaHei, Arial';
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(hero.name || hero.heroId, rect.x + 8, rect.y + 14);
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = hero.protected ? STATE_COLOR : MUTED_COLOR;
+      const status = hero.inTransit ? '押送途中' : (hero.protected ? '剧情保护' : `赎金 ${hero.ransom ?? '-'}`);
+      ctx.fillText(status, rect.x + 8, rect.y + 31);
+      if (!hero.protected && !hero.inTransit) {
+        const actions = [
+          { action: 'heroRecruit', label: '招降', width: 52 },
+          { action: 'heroRelease', label: '释放', width: 52 },
+          { action: 'heroExecute', label: '处斩', width: 52 }
+        ];
+        let buttonX = rect.x + rect.width - 8;
+        for (let index = actions.length - 1; index >= 0; index -= 1) {
+          const action = actions[index];
+          buttonX -= action.width;
+          const button = { x: buttonX, y: rect.y + 6, width: action.width - 5, height: 25,
+            action: action.action, payload: { heroId: hero.heroId, armyId } };
+          this._prisonerButtons.push(button);
+          ctx.fillStyle = STANCE_BG_ACTIVE;
+          ctx.fillRect(button.x, button.y, button.width, button.height);
+          ctx.strokeStyle = 'rgba(201,162,39,.45)';
+          ctx.strokeRect(button.x + 0.5, button.y + 0.5, button.width - 1, button.height - 1);
+          ctx.fillStyle = STANCE_TEXT_ACTIVE;
+          ctx.font = '11px Microsoft YaHei, Arial';
+          ctx.textAlign = 'center';
+          ctx.fillText(action.label, button.x + button.width / 2, button.y + button.height / 2);
+          ctx.textAlign = 'left';
+          buttonX -= 6;
+        }
+      }
+      cursorY += PRISONER_ROW_HEIGHT;
+    }
+
+    const actions = [
+      { key: 'send', label: '押送城市监狱', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) },
+      { key: 'release', label: '野外释放', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) },
+      { key: 'execute', label: '处决俘虏', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) }
+    ];
+    const buttonWidth = Math.floor((rowMaxWidth - 12) / 3);
+    actions.forEach((action, index) => {
+      const rect = {
+        x: rowLeft + index * (buttonWidth + 6), y: cursorY + 4,
+        width: buttonWidth, height: PRISONER_ACTION_HEIGHT,
+        action: action.key, payload: { armyId, count: 1 }, disabled: action.disabled
+      };
+      this._prisonerButtons.push(rect);
+      ctx.fillStyle = action.disabled ? STANCE_BG_DISABLED : STANCE_BG_ACTIVE;
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.strokeStyle = 'rgba(201,162,39,.4)';
+      ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
+      ctx.fillStyle = action.disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT_ACTIVE;
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(action.label, rect.x + rect.width / 2, rect.y + rect.height / 2);
+      ctx.textAlign = 'left';
+    });
+  }
+
   render(ctx) {
     if (!this.visible || !ctx) return;
     let info = null;
     let generals = [];
     let supplies = null;
     let badge = null;
+    let prisoners = null;
     try {
       info = this.getArmyInfo?.() || null;
       generals = this.getGenerals?.() || [];
       supplies = this.getSupplies?.() || null;
       badge = this.getArmyBadge?.() || null;
+      prisoners = this.getPrisonerInfo?.() || null;
     } catch (error) {
       info = null;
     }
     generals = Array.isArray(generals) ? generals : [];
-    this.height = this._measure({ supplies, info, generals });
+    this.height = this._measure({ supplies, info, generals, prisoners });
     this._generalChips = [];
     this._stanceButtons = [];
     this._recruitButton = null;
     this._detailToggle = null;
+    this._tabRects = [];
+    this._prisonerButtons = [];
 
     // 外框 + 标题
     ctx.save();
@@ -360,7 +495,7 @@ export class LegionPanel extends UIElement {
     ctx.textAlign = 'left';
     ctx.font = 'bold 15px Microsoft YaHei, Arial';
     ctx.fillStyle = LABEL_COLOR;
-    ctx.fillText('军团', this.x + PADDING_X, this.y + TITLE_HEIGHT / 2);
+    ctx.fillText(this._tab === 'prisoners' ? '俘虏' : '军团', this.x + PADDING_X, this.y + TITLE_HEIGHT / 2);
 
     // 关闭按钮（红底 ✕，hover 高亮）
     const closeRect = this._closeButtonRect();
@@ -379,8 +514,37 @@ export class LegionPanel extends UIElement {
 
     const rowLeft = this.x + PADDING_X;
     const rowMaxWidth = this.width - PADDING_X * 2;
-    let cursorY = this.y + TITLE_HEIGHT + SECTION_GAP;
+    let cursorY = this.y + TITLE_HEIGHT;
     ctx.textBaseline = 'middle';
+
+    // 页签栏：军团 / 俘虏 / 图鉴
+    const tabY = cursorY + 2;
+    const tabWidth = 62;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    for (let index = 0; index < PANEL_TABS.length; index += 1) {
+      const tab = PANEL_TABS[index];
+      const rect = { x: rowLeft + index * (tabWidth + 5), y: tabY, width: tabWidth, height: 24 };
+      this._tabRects.push({ ...rect, key: tab.key });
+      const active = this._tab === tab.key || (tab.key === 'handbook' && this._handbookOpen === true);
+      ctx.fillStyle = active ? STANCE_BG_ACTIVE : STANCE_BG;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+      ctx.fill();
+      ctx.strokeStyle = active ? GOLD : 'rgba(120,140,180,.25)';
+      ctx.stroke();
+      ctx.fillStyle = active ? STANCE_TEXT_ACTIVE : STANCE_TEXT;
+      ctx.textAlign = 'center';
+      ctx.fillText(tab.label, rect.x + rect.width / 2, rect.y + rect.height / 2);
+      ctx.textAlign = 'left';
+    }
+    cursorY += TAB_BAR_HEIGHT;
+
+    if (this._tab === 'prisoners') {
+      this._renderPrisonerPage(ctx, { prisoners, rowLeft, rowMaxWidth, cursorY });
+      ctx.textBaseline = 'alphabetic';
+      return;
+    }
+    cursorY += SECTION_GAP;
 
     // 资源行：军粮/军饷
     if (supplies) {

@@ -1829,8 +1829,7 @@
         "height": 48,
         "width": 48
       },
-      "stats": {
-      },
+      "stats": {},
       "subType": "armor"
     },
     {
@@ -2143,7 +2142,8 @@
         "maxHp": 160,
         "speed": 70
       },
-      "templateId": "han_elite"
+      "templateId": "han_elite",
+      "heroId": "hero.sun_xia"
     },
     {
       "aiType": "aggressive",
@@ -2268,7 +2268,8 @@
         "maxHp": 72,
         "speed": 58
       },
-      "templateId": "han_soldier"
+      "templateId": "han_soldier",
+      "heroId": "hero.s02.lu_vanguard"
     },
     {
       "aiType": "aggressive",
@@ -2305,7 +2306,8 @@
         "maxHp": 90,
         "speed": 60
       },
-      "templateId": "han_elite"
+      "templateId": "han_elite",
+      "heroId": "hero.s02.lu_mainforce"
     },
     {
       "ai": {
@@ -2353,7 +2355,8 @@
         "maxHp": 160,
         "speed": 68
       },
-      "templateId": "han_elite"
+      "templateId": "han_elite",
+      "heroId": "hero.fu_xie"
     },
     {
       "aiType": "aggressive",
@@ -2547,7 +2550,8 @@
         "maxHp": 120,
         "speed": 72
       },
-      "templateId": "yellow_turban_commander"
+      "templateId": "yellow_turban_commander",
+      "heroId": "hero.bocai"
     },
     {
       "aiActive": false,
@@ -2572,7 +2576,8 @@
         "maxHp": 150,
         "speed": 70
       },
-      "templateId": "yellow_turban_commander"
+      "templateId": "yellow_turban_commander",
+      "heroId": "hero.zhang_mancheng"
     },
     {
       "aiActive": false,
@@ -2623,7 +2628,8 @@
         "maxHp": 170,
         "speed": 68
       },
-      "templateId": "han_commander"
+      "templateId": "han_commander",
+      "heroId": "hero.qin_jie"
     },
     {
       "aiType": "aggressive",
@@ -2714,7 +2720,8 @@
           "politics": 52
         }
       },
-      "templateId": "s02_hero_liaohua"
+      "templateId": "s02_hero_liaohua",
+      "heroId": "hero.s02.liaohua"
     },
     {
       "ai": {
@@ -2761,7 +2768,8 @@
           "politics": 47
         }
       },
-      "templateId": "s02_hero_peiyuanshao"
+      "templateId": "s02_hero_peiyuanshao",
+      "heroId": "hero.s02.peiyuanshao"
     },
     {
       "aiProfile": {
@@ -2815,7 +2823,8 @@
         "maxHp": 140,
         "speed": 72
       },
-      "templateId": "han_elite"
+      "templateId": "han_elite",
+      "heroId": "hero.s03.han_commander"
     },
     {
       "aiProfile": {
@@ -2869,7 +2878,8 @@
         "maxHp": 130,
         "speed": 76
       },
-      "templateId": "han_elite"
+      "templateId": "han_elite",
+      "heroId": "hero.s04.han_commander"
     },
     {
       "aiProfile": {
@@ -2923,7 +2933,8 @@
         "maxHp": 150,
         "speed": 80
       },
-      "templateId": "han_elite"
+      "templateId": "han_elite",
+      "heroId": "hero.s07.han_commander"
     },
     {
       "aiProfile": {
@@ -2977,7 +2988,8 @@
         "maxHp": 160,
         "speed": 70
       },
-      "templateId": "han_elite"
+      "templateId": "han_elite",
+      "heroId": "hero.s11.han_commander"
     },
     {
       "aiProfile": {
@@ -3025,7 +3037,8 @@
         "maxHp": 160,
         "speed": 72
       },
-      "templateId": "han_elite"
+      "templateId": "han_elite",
+      "heroId": "hero.s12.han_commander"
     },
     {
       "aiProfile": {
@@ -3078,7 +3091,8 @@
         "maxHp": 90,
         "speed": 85
       },
-      "templateId": "scavenger_chief"
+      "templateId": "scavenger_chief",
+      "heroId": "hero.s02.scavenger_chief"
     },
     {
       "aiProfile": {
@@ -3167,7 +3181,8 @@
         "maxHp": 130,
         "speed": 80
       },
-      "templateId": "county_captain"
+      "templateId": "county_captain",
+      "heroId": "hero.s02.county_captain"
     },
     {
       "aiProfile": {
@@ -4803,7 +4818,40 @@
         "politics": 93,
         "strength": 86
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "weapon.s10.talisman_staff",
+        "armor": "equipment.s02.taiping_robe"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s09.character.zhangjiao",
+      "avatar": "s09.character.zhangjiao",
+      "dialogueAvatar": "s09.character.zhangjiao",
+      "portraitImage": "s09.character.zhangjiao",
+      "detailImage": "s09.character.zhangjiao",
+      "sprite": {
+        "width": 60,
+        "height": 82,
+        "isStatic": true
+      },
+      "combatStats": {
+        "maxHp": 258,
+        "attack": 24,
+        "defense": 11,
+        "speed": 82
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "大贤良师",
+        "order": 1
+      }
     },
     {
       "schemaVersion": 2,
@@ -4822,7 +4870,39 @@
         "politics": 52,
         "strength": 49
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "iron_sword"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "avatar": "s03.unit.yellowTurbanSoldier",
+      "dialogueAvatar": "s03.unit.yellowTurbanSoldier",
+      "portraitImage": "s03.unit.yellowTurbanSoldier",
+      "detailImage": "s03.unit.yellowTurbanSoldier",
+      "sprite": {
+        "height": 56,
+        "isStatic": true,
+        "width": 44
+      },
+      "combatStats": {
+        "maxHp": 120,
+        "attack": 6,
+        "defense": 5,
+        "speed": 92
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "将领",
+        "order": 2
+      }
     },
     {
       "schemaVersion": 2,
@@ -4841,7 +4921,39 @@
         "politics": 47,
         "strength": 52
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "iron_sword"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "avatar": "s03.unit.yellowTurbanSoldier",
+      "dialogueAvatar": "s03.unit.yellowTurbanSoldier",
+      "portraitImage": "s03.unit.yellowTurbanSoldier",
+      "detailImage": "s03.unit.yellowTurbanSoldier",
+      "sprite": {
+        "height": 56,
+        "isStatic": true,
+        "width": 44
+      },
+      "combatStats": {
+        "maxHp": 110,
+        "attack": 5,
+        "defense": 5,
+        "speed": 86
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "将领",
+        "order": 3
+      }
     },
     {
       "schemaVersion": 2,
@@ -4860,7 +4972,37 @@
         "politics": 27,
         "strength": 29
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {},
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "avatar": "s03.unit.yellowTurbanSoldier",
+      "dialogueAvatar": "s03.unit.yellowTurbanSoldier",
+      "portraitImage": "s03.unit.yellowTurbanSoldier",
+      "detailImage": "s03.unit.yellowTurbanSoldier",
+      "sprite": {
+        "width": 60,
+        "height": 82,
+        "isStatic": true
+      },
+      "combatStats": {
+        "maxHp": 127,
+        "attack": 10,
+        "defense": 4,
+        "speed": 82
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "将领",
+        "order": 4
+      }
     },
     {
       "schemaVersion": 2,
@@ -4879,7 +5021,36 @@
         "politics": 53,
         "strength": 50
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {},
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 74,
+        "isStatic": true,
+        "width": 54
+      },
+      "combatStats": {
+        "maxHp": 140,
+        "attack": 10,
+        "defense": 3,
+        "speed": 72
+      },
+      "capturePolicy": {
+        "protected": false
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "主将",
+        "order": 5
+      }
     },
     {
       "schemaVersion": 2,
@@ -4898,7 +5069,40 @@
         "politics": 67,
         "strength": 74
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "iron_sword",
+        "armor": "leather_armor"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "avatar": "s03.unit.yellowTurbanSoldier",
+      "dialogueAvatar": "s03.unit.yellowTurbanSoldier",
+      "portraitImage": "s03.unit.yellowTurbanSoldier",
+      "detailImage": "s03.unit.yellowTurbanSoldier",
+      "sprite": {
+        "height": 74,
+        "isStatic": true,
+        "width": 56
+      },
+      "combatStats": {
+        "maxHp": 120,
+        "attack": 5,
+        "defense": 3,
+        "speed": 72
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "黄巾渠帅",
+        "order": 6
+      }
     },
     {
       "schemaVersion": 2,
@@ -4917,7 +5121,38 @@
         "politics": 52,
         "strength": 45
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "armor": "equipment.s04.fire_hardened_armor"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 74,
+        "isStatic": true,
+        "width": 54
+      },
+      "combatStats": {
+        "maxHp": 115,
+        "attack": 9,
+        "defense": 0,
+        "speed": 76
+      },
+      "capturePolicy": {
+        "protected": false
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "主将",
+        "order": 7
+      }
     },
     {
       "schemaVersion": 2,
@@ -4936,7 +5171,40 @@
         "politics": 71,
         "strength": 69
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "iron_sword",
+        "armor": "leather_armor"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s05.character.zhangMancheng",
+      "avatar": "s05.character.zhangMancheng",
+      "dialogueAvatar": "s05.character.zhangMancheng",
+      "portraitImage": "s05.character.zhangMancheng",
+      "detailImage": "s05.character.zhangMancheng",
+      "sprite": {
+        "height": 82,
+        "isStatic": true,
+        "width": 60
+      },
+      "combatStats": {
+        "maxHp": 150,
+        "attack": 7,
+        "defense": 4,
+        "speed": 70
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "黄巾渠帅",
+        "order": 8
+      }
     },
     {
       "schemaVersion": 2,
@@ -4955,7 +5223,38 @@
         "politics": 68,
         "strength": 71
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "armor": "equipment.s05.prefect_iron_armor"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s05.character.qinJie",
+      "avatar": "s05.character.qinJie",
+      "dialogueAvatar": "s05.character.qinJie",
+      "portraitImage": "s05.character.qinJie",
+      "detailImage": "s05.character.qinJie",
+      "sprite": {
+        "height": 82,
+        "isStatic": true,
+        "width": 60
+      },
+      "combatStats": {
+        "maxHp": 170,
+        "attack": 13,
+        "defense": 0,
+        "speed": 68
+      },
+      "capturePolicy": {
+        "protected": false
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "南阳太守",
+        "order": 9
+      }
     },
     {
       "schemaVersion": 2,
@@ -4974,7 +5273,37 @@
         "politics": 50,
         "strength": 55
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {},
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "avatar": "s03.unit.yellowTurbanSoldier",
+      "dialogueAvatar": "s03.unit.yellowTurbanSoldier",
+      "portraitImage": "s03.unit.yellowTurbanSoldier",
+      "detailImage": "s03.unit.yellowTurbanSoldier",
+      "sprite": {
+        "width": 60,
+        "height": 82,
+        "isStatic": true
+      },
+      "combatStats": {
+        "maxHp": 180,
+        "attack": 16,
+        "defense": 7,
+        "speed": 82
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "主将",
+        "order": 10
+      }
     },
     {
       "schemaVersion": 2,
@@ -4993,7 +5322,38 @@
         "politics": 50,
         "strength": 44
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "weapon.s07.pursuit_spear"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 76,
+        "isStatic": true,
+        "width": 56
+      },
+      "combatStats": {
+        "maxHp": 150,
+        "attack": 0,
+        "defense": 4,
+        "speed": 75
+      },
+      "capturePolicy": {
+        "protected": false
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "主将",
+        "order": 11
+      }
     },
     {
       "schemaVersion": 2,
@@ -5012,7 +5372,39 @@
         "politics": 67,
         "strength": 71
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "iron_sword"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s09.character.zhangliang",
+      "avatar": "s09.character.zhangliang",
+      "dialogueAvatar": "s09.character.zhangliang",
+      "portraitImage": "s09.character.zhangliang",
+      "detailImage": "s09.character.zhangliang",
+      "sprite": {
+        "width": 60,
+        "height": 82,
+        "isStatic": true
+      },
+      "combatStats": {
+        "maxHp": 228,
+        "attack": 21,
+        "defense": 9,
+        "speed": 82
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "人公将军",
+        "order": 12
+      }
     },
     {
       "schemaVersion": 2,
@@ -5031,7 +5423,38 @@
         "politics": 52,
         "strength": 50
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "armor": "equipment.s11.breakthrough_armor"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 76,
+        "isStatic": true,
+        "width": 56
+      },
+      "combatStats": {
+        "maxHp": 150,
+        "attack": 11,
+        "defense": 0,
+        "speed": 70
+      },
+      "capturePolicy": {
+        "protected": false
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "主将",
+        "order": 13
+      }
     },
     {
       "schemaVersion": 2,
@@ -5050,7 +5473,36 @@
         "politics": 58,
         "strength": 47
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {},
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 76,
+        "isStatic": true,
+        "width": 56
+      },
+      "combatStats": {
+        "maxHp": 160,
+        "attack": 11,
+        "defense": 4,
+        "speed": 72
+      },
+      "capturePolicy": {
+        "protected": false
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "主将",
+        "order": 14
+      }
     },
     {
       "schemaVersion": 2,
@@ -5069,7 +5521,39 @@
         "politics": 69,
         "strength": 71
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "iron_sword"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s09.character.zhangbao",
+      "avatar": "s09.character.zhangbao",
+      "dialogueAvatar": "s09.character.zhangbao",
+      "portraitImage": "s09.character.zhangbao",
+      "detailImage": "s09.character.zhangbao",
+      "sprite": {
+        "width": 60,
+        "height": 82,
+        "isStatic": true
+      },
+      "combatStats": {
+        "maxHp": 230,
+        "attack": 21,
+        "defense": 10,
+        "speed": 82
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "yellow",
+        "role": "地公将军",
+        "order": 15
+      }
     },
     {
       "schemaVersion": 2,
@@ -5088,7 +5572,39 @@
         "politics": 69,
         "strength": 73
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "mainhand": "weapon.s03.han_ring_blade"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 86,
+        "isStatic": true,
+        "width": 60
+      },
+      "combatStats": {
+        "maxHp": 160,
+        "attack": 0,
+        "defense": 5,
+        "speed": 66
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "汉军司马",
+        "order": 16
+      }
     },
     {
       "schemaVersion": 2,
@@ -5107,7 +5623,39 @@
         "politics": 50,
         "strength": 52
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {
+        "offhand": "equipment.s13.sunxia_shield"
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 88,
+        "isStatic": true,
+        "width": 62
+      },
+      "combatStats": {
+        "maxHp": 160,
+        "attack": 9,
+        "defense": 0,
+        "speed": 70
+      },
+      "capturePolicy": {
+        "protected": true,
+        "reason": "storyProtected"
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "黄巾降将",
+        "order": 17
+      }
     },
     {
       "schemaVersion": 2,
@@ -5126,7 +5674,36 @@
         "politics": 49,
         "strength": 46
       },
-      "tags": []
+      "tags": [],
+      "initialEquipment": {},
+      "skillIds": [
+        "cleave"
+      ],
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "width": 60,
+        "height": 82,
+        "isStatic": true
+      },
+      "combatStats": {
+        "maxHp": 199,
+        "attack": 17,
+        "defense": 8,
+        "speed": 82
+      },
+      "capturePolicy": {
+        "protected": false
+      },
+      "handbook": {
+        "visible": true,
+        "group": "han",
+        "role": "主将",
+        "order": 18
+      }
     },
     {
       "schemaVersion": 2,
@@ -5147,7 +5724,205 @@
       },
       "tags": [
         "m0.placeholder"
-      ]
+      ],
+      "handbook": {
+        "visible": false,
+        "group": "player",
+        "role": "主角",
+        "order": 0
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.s02.lu_vanguard",
+      "name": "汉军前锋将",
+      "unitId": "unit.shield",
+      "classId": "commander",
+      "factionId": "han_government",
+      "level": 2,
+      "rankId": "rank.junhou",
+      "stats": {
+        "strength": 55,
+        "agility": 48,
+        "constitution": 55,
+        "leadership": 52,
+        "intelligence": 45,
+        "politics": 42
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "tags": [],
+      "handbook": {
+        "group": "han",
+        "role": "前锋",
+        "order": 20
+      },
+      "capturePolicy": {
+        "baseChance": 0.35,
+        "protected": false
+      },
+      "initialEquipment": {},
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 64,
+        "isStatic": true,
+        "width": 48
+      },
+      "combatStats": {
+        "maxHp": 72,
+        "attack": 9,
+        "defense": 4,
+        "speed": 58
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.s02.lu_mainforce",
+      "name": "汉军主力都尉",
+      "unitId": "unit.heavy",
+      "classId": "commander",
+      "factionId": "han_government",
+      "level": 3,
+      "rankId": "rank.xiaowei",
+      "stats": {
+        "strength": 60,
+        "agility": 46,
+        "constitution": 62,
+        "leadership": 58,
+        "intelligence": 48,
+        "politics": 45
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "tags": [],
+      "handbook": {
+        "group": "han",
+        "role": "主力",
+        "order": 21
+      },
+      "capturePolicy": {
+        "baseChance": 0.35,
+        "protected": false
+      },
+      "initialEquipment": {},
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 66,
+        "isStatic": true,
+        "width": 50
+      },
+      "combatStats": {
+        "maxHp": 90,
+        "attack": 11,
+        "defense": 5,
+        "speed": 60
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.s02.county_captain",
+      "name": "县尉",
+      "unitId": "unit.shield",
+      "classId": "commander",
+      "factionId": "han_government",
+      "level": 3,
+      "rankId": "rank.quzhang",
+      "stats": {
+        "strength": 58,
+        "agility": 52,
+        "constitution": 56,
+        "leadership": 54,
+        "intelligence": 43,
+        "politics": 40
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "tags": [],
+      "handbook": {
+        "group": "han",
+        "role": "县兵主将",
+        "order": 22
+      },
+      "capturePolicy": {
+        "baseChance": 0.45,
+        "protected": false
+      },
+      "initialEquipment": {},
+      "imageId": "s03.unit.hanSoldier",
+      "avatar": "s03.unit.hanSoldier",
+      "dialogueAvatar": "s03.unit.hanSoldier",
+      "portraitImage": "s03.unit.hanSoldier",
+      "detailImage": "s03.unit.hanSoldier",
+      "sprite": {
+        "height": 64,
+        "isStatic": true,
+        "width": 46
+      },
+      "combatStats": {
+        "maxHp": 130,
+        "attack": 9,
+        "defense": 4,
+        "speed": 80
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.s02.scavenger_chief",
+      "name": "拾荒者头目",
+      "unitId": "unit.melee",
+      "classId": "warrior",
+      "factionId": "bandit",
+      "level": 2,
+      "rankId": "rank.wuzhang",
+      "stats": {
+        "strength": 48,
+        "agility": 46,
+        "constitution": 45,
+        "leadership": 38,
+        "intelligence": 32,
+        "politics": 25
+      },
+      "skillIds": [
+        "cleave"
+      ],
+      "tags": [],
+      "handbook": {
+        "group": "bandit",
+        "role": "头目",
+        "order": 23
+      },
+      "capturePolicy": {
+        "baseChance": 0.35,
+        "protected": false
+      },
+      "initialEquipment": {},
+      "imageId": "s09.character.woundedSoldier",
+      "avatar": "s09.character.woundedSoldier",
+      "dialogueAvatar": "s09.character.woundedSoldier",
+      "portraitImage": "s09.character.woundedSoldier",
+      "detailImage": "s09.character.woundedSoldier",
+      "sprite": {
+        "height": 60,
+        "isStatic": true,
+        "width": 44
+      },
+      "combatStats": {
+        "maxHp": 90,
+        "attack": 7,
+        "defense": 3,
+        "speed": 85
+      }
     }
   ],
   "ranks": [

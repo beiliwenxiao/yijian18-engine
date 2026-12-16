@@ -66,6 +66,12 @@ import { evaluateSupplyLane } from '../../systems/ArmyProject.js';
 import { CityAdministrationService } from '../../systems/CityAdministrationService.js';
 import { BattleSettlementService } from '../../systems/BattleSettlementService.js';
 import { PrisonerSystem } from '../../systems/PrisonerSystem.js';
+import { HeroControlService } from '../../systems/HeroControlService.js';
+import {
+  mergeHeroCharacterDefinition,
+  resolveHeroUnitClass,
+  applyHeroCharacterComponents
+} from '../../systems/HeroCharacterFactory.js';
 import { BattleEntryService } from '../../systems/BattleEntryService.js';
 import { ReputationSystem } from '../../systems/ReputationSystem.js';
 import {
@@ -149,6 +155,8 @@ export class SceneGameplaySystemAssembler {
     this._downedDropDay = null;
     // scene 维度命令登记表：重复装配时先撤旧句柄再注册，避免命令指向重建前的旧系统。
     this._sceneCommandOffs = new Map();
+    // 已生成的招降武将 ID（按场景实体 ID 去重，避免每帧扫 heroStates 全表）。
+    this._spawnedRecruitedHeroes = new Set();
   }
 
   initialize({ zoneCallbacks = {} } = {}) {
@@ -1053,6 +1061,64 @@ export class SceneGameplaySystemAssembler {
       scene.spawnRecruitedHero = request => this._spawnRecruitedHero(request);
     }
 
+    // 通用武将切控（不依赖具体剧情流程）：所有场景统一经 scene.switchControlledGeneral。
+    const heroControl = new HeroControlService({
+      scene,
+      getArmyId: () => scene.playerArmyId || companionSystem?.getArmyId?.() || ''
+    });
+    scene.heroControl = heroControl;
+    scene.switchControlledGeneral = entity => heroControl.switchTo(entity);
+    // 通用将领层：任何场景中带 heroId 的存活友军/降将都可查看与切换。
+    // 剧情场景（S02）随后用自己的完整名册覆盖本投影。
+    scene.getLegionGenerals = () => {
+      const selected = scene.backpackPanel?.selectedCompanionEntity ?? null;
+      const generals = [];
+      const seen = new Set();
+      for (const entity of scene.entityStore?.all || []) {
+        if (!entity || seen.has(entity)) continue;
+        const heroId = entity.heroId || entity.recruitedHeroId || null;
+        if (!heroId || entity.isDead === true || entity.isDying === true) continue;
+        // 只列我方已入队/已招降的武将；战场上的敌方同名 heroId 不得进入将领层。
+        if (entity.faction !== 'ally' && entity.recruitedHeroId !== heroId
+          && !entity.getComponent?.('squadMember')) continue;
+        seen.add(entity);
+        const hero = scene.gameLoader?.getRegistry?.('heroes')?.get?.(heroId) || null;
+        generals.push({
+          entity,
+          name: hero?.name || entity.name || heroId,
+          title: hero?.handbook?.role || '',
+          selected: selected === entity
+        });
+      }
+      const protagonist = scene.context?.player?.entity || null;
+      if (protagonist?.isDead !== true && !seen.has(protagonist)) {
+        generals.push({
+          entity: protagonist,
+          name: protagonist.name || '主角',
+          title: '',
+          selected: selected === protagonist
+        });
+      }
+      return generals;
+    };
+    scene.sceneRuntime?.onFramePhase?.(
+      FramePhase.AFTER_SCENE,
+      () => {
+        const states = scene.prisonerSystem?.heroStates;
+        if (states && typeof scene.spawnRecruitedHero === 'function') {
+          for (const [heroId, state] of states.entries()) {
+            if (state?.status !== 'recruited' || this._spawnedRecruitedHeroes.has(heroId)) continue;
+            if (state.armyId && state.armyId !== scene.playerArmyId) continue;
+            const spawned = scene.spawnRecruitedHero({ heroId });
+            if (spawned?.ok === true) this._spawnedRecruitedHeroes.add(heroId);
+          }
+        }
+        heroControl.restoreControlled(scene.entityStore);
+        heroControl.fallbackToProtagonistIfDowned();
+      },
+      'heroControlFallback'
+    );
+
     // 武装单位战略指令（M3 3B）：armyStates + 五指令 + 500ms 战略刻 + 部署锁 + 将令
     const armyOrderConfig = config.armyOrder || null;
     let armyOrderSystem = null;
@@ -1585,6 +1651,7 @@ export class SceneGameplaySystemAssembler {
             level: Math.max(1, Number(hero.level) || 1),
             command: Number(stats.leadership ?? stats.command) || 0,
             politics: Number(stats.politics) || 0,
+            protected: hero.capturePolicy?.protected === true,
             rankValue: Math.max(0, Number(rank?.value) || 0)
           };
         },
@@ -1619,9 +1686,9 @@ export class SceneGameplaySystemAssembler {
           if (state && armyOrderSystem?.registerUnit) {
             armyOrderSystem.registerUnit({ id: armyId, commanderHeroId: heroId });
           }
-          // 场景内登场：S02 将领层立刻生成可操控降将实体（无蓝图/非场景时返回明确 code，不伪造实体）
+          // 场景内登场：英雄定义直接生成可操控降将；无场景实体工厂时返回明确 code。
           const spawned = typeof scene.spawnRecruitedHero === 'function'
-            ? scene.spawnRecruitedHero({ heroId, placementId: `S02-hero-recruit-${heroId}` })
+            ? scene.spawnRecruitedHero({ heroId })
             : null;
           scene.publishApplicationEvent?.('prisoner.heroEnlisted', {
             heroId, factionId, armyId: armyId || null, spawned: spawned?.spawned === true
@@ -2645,6 +2712,23 @@ export class SceneGameplaySystemAssembler {
       return true;
     };
     const guard = (service, code) => (service ? null : { ok: false, code });
+    const prisonerActions = new Map();
+    const registerPrisonerAction = (type, handler) => {
+      prisonerActions.set(type, handler);
+      register(type, handler);
+    };
+    if (prisonerSystem) {
+      // UI 直连与命令注册共用同一处理函数；不访问运行时私有处理器表。
+      scene.executePrisonerAction = async (type, payload = {}) => {
+        const handler = prisonerActions.get(type);
+        if (!handler) return { ok: false, code: 'prisonerCommandUnavailable', type };
+        try {
+          return await handler(payload || {});
+        } catch (error) {
+          return { ok: false, code: 'prisonerCommandFailed', message: String(error?.message || error) };
+        }
+      };
+    }
 
     // 9B：军营存取（幂等 operationId 由调用方透传）
     register('army.supply.deposit', payload => {
@@ -2930,14 +3014,14 @@ export class SceneGameplaySystemAssembler {
     });
 
     // 俘虏：入账由战斗结算链内部调用；这些命令供军团面板/战果卡处理释放、杀俘与过夜招降。
-    register('prisoner.release', payload => {
+    registerPrisonerAction('prisoner.release', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
       const result = prisonerSystem.release(payload || {});
       if (result?.ok) sync();
       return result;
     });
-    register('prisoner.execute', payload => {
+    registerPrisonerAction('prisoner.execute', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
       const result = prisonerSystem.execute(payload || {});
@@ -2961,7 +3045,7 @@ export class SceneGameplaySystemAssembler {
       }
       return result;
     });
-    register('prisoner.sendToPrison', payload => {
+    registerPrisonerAction('prisoner.sendToPrison', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
       const armyId = payload?.armyId || scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.();
@@ -2999,17 +3083,24 @@ export class SceneGameplaySystemAssembler {
       if (result?.ok) sync();
       return result;
     });
-    register('prisoner.heroRecruit', payload => {
+    registerPrisonerAction('prisoner.heroRecruit', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
       const result = prisonerSystem.recruitHero(payload || {});
       if (result?.ok) sync();
       return result;
     });
-    register('prisoner.heroExecute', payload => {
+    registerPrisonerAction('prisoner.heroExecute', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
       const result = prisonerSystem.executeHero(payload || {});
+      if (result?.ok) sync();
+      return result;
+    });
+    registerPrisonerAction('prisoner.heroRelease', payload => {
+      const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
+      if (missing) return missing;
+      const result = prisonerSystem.releaseHero(payload || {});
       if (result?.ok) sync();
       return result;
     });
@@ -3210,30 +3301,19 @@ export class SceneGameplaySystemAssembler {
     return { ok: true, spawned };
   }
 
-  /** 为招降武将寻找可用的敌人蓝图（优先 heroId 显式关联，其次同名优先 Boss 定义）。 */
+  /** 为招降武将寻找关卡敌人定义；只认显式 heroId/leaderHeroId，禁止按名字猜测。 */
   _resolveHeroEnemyDefinition(heroId) {
     const scene = this.scene;
     const hero = scene.gameLoader?.getRegistry?.('heroes')?.get?.(heroId) || null;
     const enemies = scene.gameLoader?.getRegistry?.('enemies')?.all?.() || [];
-    let definition = null;
-    for (const entry of enemies) {
-      if (!entry) continue;
-      if (entry.heroId === heroId || entry.leaderHeroId === heroId || entry.id === heroId) {
-        definition = entry;
-        break;
-      }
-    }
-    if (!definition && hero?.name) {
-      const matches = enemies.filter(entry => entry && entry.name === hero.name);
-      definition = matches.find(entry => entry.isBoss === true) || matches[0] || null;
-    }
+    const definition = enemies.find(entry => entry
+      && (entry.heroId === heroId || entry.leaderHeroId === heroId)) || null;
     return { hero, definition };
   }
 
   /**
-   * P4 招降武将场景登场：按敌人蓝图在玩家旁生成将领实体，挂装备栏与军团名册占位。
-   * S02 的 _sweepUnenlistedRecruits 会在 1 秒内补齐 squadMember 入列与将领层扫描；
-   * 无蓝图/无实体工厂时返回明确 code，不伪造实体。
+   * 招降武将场景登场：hero.* 自身就是完整角色蓝图（六维/技能/立绘/装备），
+   * enemies 仅提供可选的关卡 AI/攻击动作/掉落覆盖。无敌人蓝图也可生成。
    */
   _spawnRecruitedHero({ heroId = null, placementId = null, position = null } = {}) {
     const scene = this.scene;
@@ -3247,29 +3327,49 @@ export class SceneGameplaySystemAssembler {
       return { ok: false, code: 'heroSpawnUnavailable' };
     }
     const { hero, definition } = this._resolveHeroEnemyDefinition(id);
-    if (!definition) return { ok: false, code: 'heroBlueprintMissing', heroId: id };
+    if (!hero) return { ok: false, code: 'heroDefinitionMissing', heroId: id };
+    const base = definition
+      ? JSON.parse(JSON.stringify(definition))
+      : {
+        id,
+        name: hero.name,
+        level: hero.level,
+        aiType: 'defensive',
+        sprite: { width: 72, height: 72, isStatic: true },
+        stats: { maxHp: 120, attack: 10, defense: 4, speed: 90 }
+      };
+    const data = mergeHeroCharacterDefinition(base, hero);
+    const unitClass = resolveHeroUnitClass(hero, scene.gameLoader?.getRegistry?.('unitTypes'));
+    if (unitClass) data.unitClass = unitClass;
     const anchor = position
       || scene.playerEntity?.getComponent?.('transform')?.position
       || { x: 0, y: 0 };
     const entity = factory.createEnemy({
-      ...JSON.parse(JSON.stringify(definition)),
+      ...data,
       id: `recruited.${id}`,
-      contentId: definition.id,
-      templateId: definition.templateId || definition.id,
+      contentId: definition?.id || id,
+      templateId: definition?.templateId || definition?.id || id,
       position: { x: anchor.x + 30, y: anchor.y + 20 },
       faction: 'ally'
     });
     if (!entity) return { ok: false, code: 'heroSpawnFailed', heroId: id };
+    applyHeroCharacterComponents(entity, hero, {
+      resolveItemDefinition: itemId => scene.itemRuntimeFactory?.resolveDefinition?.(itemId)
+        || scene.gameLoader?.definitionRepository?.get?.('items', itemId)
+        || scene.gameLoader?.definitionRepository?.get?.('equipment', itemId)
+        || null,
+      skillRegistry: scene.gameLoader?.skillRegistry || scene.gameLoader?.getRegistry?.('skills') || null
+    });
     entity.faction = 'ally';
     entity.factionId = null;
     entity.placementId = pid;
     entity.recruitedHeroId = id;
-    entity.name = hero?.name || definition.name || entity.name || '降将';
+    entity.name = hero.name || entity.name || '降将';
     if (!entity.getComponent?.('equipment')) {
       entity.addComponent?.(new EquipmentComponent({ equipment: {} }));
     }
     entity.addComponent?.(new SquadMemberComponent({
-      armyId: scene.playerArmyId || 'army.default',
+      armyId: scene.playerArmyId || companionSystem?.getArmyId?.() || 'army.default',
       formationIndex: 90,
       unitClass: entity.unitClass || ''
     }));
@@ -3277,7 +3377,9 @@ export class SceneGameplaySystemAssembler {
     if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(entity);
     else scene.entityStore?.add?.(entity);
     scene.armyCommandFlow?.system?.registerUnit?.(entity, {
-      armyId: scene.playerArmyId || 'army.default', formationIndex: 90, unitClass: entity.unitClass || ''
+      armyId: scene.playerArmyId || companionSystem?.getArmyId?.() || 'army.default',
+      formationIndex: 90,
+      unitClass: entity.unitClass || ''
     });
     scene.s02ArmyRescueFlow?._ensureGeneralLoadout?.(entity);
     return { ok: true, spawned: true, entityId: entity.id, heroId: id };

@@ -128,6 +128,19 @@ export const HERO_SCHEMA = {
     stats: { type: FieldType.OBJECT, valueType: FieldType.NUMBER },
     skillIds: { type: FieldType.ARRAY, itemType: FieldType.STRING },
     tags: { type: FieldType.ARRAY, itemType: FieldType.STRING },
+    // 角色化（2026-12-17）：跨场景实体外观/战斗面板/初始装备/武将图鉴。
+    // combatStats 是裸装基线；放置点敌人定义的 stats 仅在未关联 hero 时使用。
+    combatStats: { type: FieldType.OBJECT, valueType: FieldType.NUMBER },
+    imageId: { type: FieldType.STRING },
+    avatar: { type: FieldType.STRING },
+    dialogueAvatar: { type: FieldType.STRING },
+    portraitImage: { type: FieldType.STRING },
+    detailImage: { type: FieldType.STRING },
+    sprite: { type: FieldType.OBJECT },
+    visual: { type: FieldType.OBJECT },
+    initialEquipment: { type: FieldType.OBJECT, valueType: FieldType.STRING },
+    handbook: { type: FieldType.OBJECT },
+    capturePolicy: { type: FieldType.OBJECT },
     // M5：主将光环（{ radius, modifiers }）与入场位置；缺省 deploySlot=mid
     aura: { type: FieldType.OBJECT },
     deploySlot: { type: FieldType.STRING, enum: ['front', 'mid', 'rear'] }
