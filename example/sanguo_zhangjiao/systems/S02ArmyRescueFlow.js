@@ -1227,6 +1227,8 @@ export class S02ArmyRescueCoordinator {
     return entities.filter(entity => {
       const member = entity?.getComponent?.('squadMember');
       if (!member || member.armyId !== armyId) return false;
+      // 当前由玩家操控的武将只接受玩家输入，不接受军团群体指令。
+      if (entity === this.scene.playerEntity) return false;
       return entity.isDead !== true && entity.isDying !== true;
     });
   }
