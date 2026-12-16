@@ -742,7 +742,7 @@ export class BackpackPanel extends UIElement {
   }
 
   _statLabel(key) {
-    return ({ attack: '攻击', defense: '防御', maxHp: '生命', maxMp: '法力', speed: '速度' })[key] || key;
+    return ({ attack: '攻击', defense: '护甲', maxHp: '生命', speed: '速度' })[key] || key;
   }
 
   _handleItemActionMenuClick(x, y) {

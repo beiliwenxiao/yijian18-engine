@@ -194,6 +194,9 @@ export class SkillEffects {
       case 'inferno_palm':
         this.createInfernoPalmEffect(position, target, onHit);
         break;
+      case 'heaven_split':
+        this.createHeavenSplitEffect(position);
+        break;
       case 'meditation':
         this.createMeditationEffect(position);
         break;
@@ -826,6 +829,47 @@ export class SkillEffects {
       10,
       {
         velocityRange: { min: 50, max: 100 },
+        angleRange: { min: 0, max: Math.PI * 2 }
+      }
+    );
+  }
+
+  /**
+   * 天崩地裂（T4 终结技）：震地尘爆——低速尘土 + 高速金橙冲击双段粒子环。
+   * 纯粒子实现（SkillEffects 只渲染抛射物，避免为一次性冲击波扩展渲染对象模型）。
+   * @param {Object} position - 震地中心（世界坐标）
+   */
+  createHeavenSplitEffect(position) {
+    if (!position || !this.particleSystem) return;
+    // 尘土环：土黄色、慢速、存活久
+    this.particleSystem.emitBurst(
+      {
+        position: { ...position },
+        velocity: { x: 0, y: 0 },
+        life: 700,
+        size: 9,
+        color: '#a9825a',
+        gravity: 0
+      },
+      26,
+      {
+        velocityRange: { min: 60, max: 170 },
+        angleRange: { min: 0, max: Math.PI * 2 }
+      }
+    );
+    // 冲击碎屑：金橙色、高速、短命
+    this.particleSystem.emitBurst(
+      {
+        position: { ...position },
+        velocity: { x: 0, y: 0 },
+        life: 480,
+        size: 5,
+        color: '#ffd24a',
+        gravity: 0
+      },
+      18,
+      {
+        velocityRange: { min: 200, max: 380 },
         angleRange: { min: 0, max: Math.PI * 2 }
       }
     );

@@ -73,7 +73,6 @@ export class EquipmentSystem {
       attack: toFiniteNumber(bonusStats.attack),
       defense: toFiniteNumber(bonusStats.defense),
       maxHp: toFiniteNumber(bonusStats.maxHp),
-      maxMp: toFiniteNumber(bonusStats.maxMp),
       speed: toFiniteNumber(bonusStats.speed),
       elementAttack: normalizeElementStats(bonusStats.elementAttack),
       elementDefense: normalizeElementStats(bonusStats.elementDefense)
@@ -161,17 +160,13 @@ export class EquipmentSystem {
 
     const oldHp = statsComponent.hp;
     const oldMaxHp = statsComponent.maxHp;
-    const oldMp = statsComponent.mp;
-    const oldMaxMp = statsComponent.maxMp;
     const hpRatio = oldMaxHp > 0 ? oldHp / oldMaxHp : 1;
-    const mpRatio = oldMaxMp > 0 ? oldMp / oldMaxMp : 1;
     const nextBonusStats = this._getEquipmentBonusSnapshot(equipmentComponent);
     const previous = previousBonusStats == null
       ? nextBonusStats
       : this._normalizeBonusStats(previousBonusStats);
 
-    // maxMp 不参与差量（2026-12-12 M2 怒气：上限恒 100 不随装备成长，D2=A；
-    // 装备 maxMp 词条保留在白名单中但不再生效，词条数据待后续清理）
+    // 装备差量只作用于攻击/护甲/生命/速度（maxMp 已退役：怒气上限恒 100）
     for (const statName of ['attack', 'defense', 'maxHp', 'speed']) {
       const current = Number(statsComponent[statName]);
       statsComponent[statName] = (Number.isFinite(current) ? current : 0)
@@ -192,17 +187,18 @@ export class EquipmentSystem {
     const nextHp = statsComponent.maxHp !== oldMaxHp
       ? Math.floor(statsComponent.maxHp * hpRatio)
       : oldHp;
-    const nextMp = statsComponent.maxMp !== oldMaxMp
-      ? Math.floor(statsComponent.maxMp * mpRatio)
-      : oldMp;
     statsComponent.hp = Math.min(statsComponent.maxHp, Math.max(0, nextHp));
-    statsComponent.mp = Math.min(statsComponent.maxMp, Math.max(0, nextMp));
+    // 怒气（mp）是战斗内资源：装备变更不按比例调整，只做合法区间钳制（上限恒 100）
+    const currentMp = Number(statsComponent.mp);
+    statsComponent.mp = Math.min(
+      statsComponent.maxMp,
+      Math.max(0, Number.isFinite(currentMp) ? currentMp : 0)
+    );
 
     Logger.log('EquipmentSystem: 更新实体属性', {
       attack: statsComponent.attack,
       defense: statsComponent.defense,
       maxHp: statsComponent.maxHp,
-      maxMp: statsComponent.maxMp,
       speed: statsComponent.speed
     });
   }
@@ -305,7 +301,6 @@ export class EquipmentSystem {
         attack: 0,
         defense: 0,
         maxHp: 0,
-        maxMp: 0,
         speed: 0,
         elementAttack: {},
         elementDefense: {}

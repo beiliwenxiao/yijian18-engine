@@ -3589,11 +3589,11 @@
         "S02",
         "potion",
         "consumable",
-        "mana"
+        "rage"
       ],
-      "sourceFile": "assets/images/s02/blue-potion.png",
+      "sourceFile": "assets/images/s02/rage-potion.svg",
       "runtime2D": {
-        "path": "assets/images/s02/blue-potion.png",
+        "path": "assets/images/s02/rage-potion.svg",
         "mode": "image"
       },
       "runtime3D": {

@@ -110,12 +110,11 @@ export class EquipmentComponent extends Component {
       fishing: null       // 生活装备·钓鱼
     };
     
-    // 装备属性加成缓存
+    // 装备属性加成缓存（M2 怒气：maxMp 已退役——怒气上限恒 100，装备不再提供）
     this.bonusStats = {
       attack: 0,
       defense: 0,
       maxHp: 0,
-      maxMp: 0,
       speed: 0,
       elementAttack: {},
       elementDefense: {}
@@ -243,12 +242,11 @@ export class EquipmentComponent extends Component {
    * 重新计算装备属性加成
    */
   recalculateBonusStats() {
-    // 重置加成
+    // 重置加成（maxMp 已退役，见构造器注释）
     this.bonusStats = {
       attack: 0,
       defense: 0,
       maxHp: 0,
-      maxMp: 0,
       speed: 0,
       elementAttack: {},
       elementDefense: {}
@@ -294,7 +292,7 @@ export class EquipmentComponent extends Component {
     if (stats.attack) this.bonusStats.attack += stats.attack * scale;
     if (stats.defense) this.bonusStats.defense += stats.defense * scale;
     if (stats.maxHp) this.bonusStats.maxHp += stats.maxHp * scale;
-    if (stats.maxMp) this.bonusStats.maxMp += stats.maxMp * scale;
+    // maxMp 不进加成（M2 怒气恒定上限；旧物品残留词条自然忽略）
     if (stats.speed) this.bonusStats.speed += stats.speed * scale;
 
     // 元素攻击力加成

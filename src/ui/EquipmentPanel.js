@@ -613,9 +613,8 @@ export class EquipmentPanel extends UIElement {
     // 获取装备属性加成
     const bonusStats = equipmentComponent.getBonusStats();
     
-    // 保存当前HP/MP比例
+    // 保存当前 HP 比例（MP=怒气为战斗内资源，不随装备按比例调整）
     const hpRatio = statsComponent.maxHp > 0 ? statsComponent.hp / statsComponent.maxHp : 1;
-    const mpRatio = statsComponent.maxMp > 0 ? statsComponent.mp / statsComponent.maxMp : 1;
     
     // 应用装备加成
     if (bonusStats.attack) {
@@ -628,10 +627,7 @@ export class EquipmentPanel extends UIElement {
       statsComponent.maxHp += bonusStats.maxHp;
       statsComponent.hp = Math.floor(statsComponent.maxHp * hpRatio);
     }
-    if (bonusStats.maxMp) {
-      statsComponent.maxMp += bonusStats.maxMp;
-      statsComponent.mp = Math.floor(statsComponent.maxMp * mpRatio);
-    }
+    // maxMp 已退役（怒气上限恒 100），装备不再调整怒气上限
     if (bonusStats.speed) {
       statsComponent.speed += bonusStats.speed;
     }

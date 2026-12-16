@@ -197,7 +197,6 @@ export class EquipmentData {
         icon: 'icon_strategist_robe',
         stats: {
           defense: 4,
-          maxMp: 30,
           elementDefense: { 2: 6, 5: 5 } // 水防御+6，电防御+5
         },
         requirements: {

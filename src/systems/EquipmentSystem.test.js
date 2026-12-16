@@ -24,7 +24,8 @@ function createEntity(stats) {
 }
 
 describe('EquipmentSystem current HP/MP adjustment', () => {
-  // M2 怒气（2026-12-12）：maxMp 上限恒 100（构造锁定）、mp 初始 0、装备 maxMp 词条不再生效
+  // M2 怒气：maxMp 恒 100、mp 初始 0；M4 清理后装备 maxMp 词条完全忽略、
+  // 装备变更不再按比例调整 mp（怒气是战斗内资源，与装备无关）
   it('攻击类装备不改变上限时原样保留当前 HP/MP', () => {
     const entity = createEntity({ hp: 59, maxHp: 84, mp: 13, maxMp: 20 });
     const system = new EquipmentSystem();
@@ -37,7 +38,7 @@ describe('EquipmentSystem current HP/MP adjustment', () => {
     expect(entity.getComponent('stats')).toMatchObject({ hp: 59, maxHp: 84, mp: 0, maxMp: 100 });
   });
 
-  it('上限实际变化时按比例取整，并始终 clamp 当前值（maxMp 锁定不随装备成长）', () => {
+  it('上限实际变化时按比例取整 HP 并 clamp；maxMp 词条忽略、mp 不随装备调整', () => {
     const entity = createEntity({ hp: 59, maxHp: 84, mp: 13, maxMp: 20 });
     const system = new EquipmentSystem();
     const necklace = { id: 'vitality', subType: 'necklace', stats: { maxHp: 20, maxMp: 10 } };

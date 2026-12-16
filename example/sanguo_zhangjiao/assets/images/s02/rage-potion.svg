@@ -1,0 +1,41 @@
+<!--
+ ************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="rageLiquid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd24a"/>
+      <stop offset="55%" stop-color="#f08a1e"/>
+      <stop offset="100%" stop-color="#c94a0e"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.32"/>
+    </linearGradient>
+  </defs>
+  <!-- 瓶塞 -->
+  <rect x="25" y="6" width="14" height="9" rx="2.5" fill="#8a5a2b" stroke="#5a3717" stroke-width="1.5"/>
+  <!-- 瓶颈 -->
+  <path d="M27 15 L37 15 L37 23 L45 33 Q49 40 47 49 Q45 57 32 57 Q19 57 17 49 Q15 40 19 33 L27 23 Z"
+        fill="#2a1c12" stroke="#d9c08a" stroke-width="2.4"/>
+  <!-- 怒气药液 -->
+  <path d="M21 36 Q26 32 32 35 Q38 38 43 34 Q46 41 44 48 Q42 54 32 54 Q22 54 20 48 Q18 42 21 36 Z"
+        fill="url(#rageLiquid)"/>
+  <!-- 液面高光 -->
+  <path d="M21 36 Q26 32 32 35 Q38 38 43 34" fill="none" stroke="#ffe9a8" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- 瓶身玻璃反光 -->
+  <path d="M24 24 L20 33 Q17 40 19 47" fill="none" stroke="url(#glass)" stroke-width="3" stroke-linecap="round"/>
+  <!-- 怒火标记 -->
+  <path d="M33 39 Q37 43 35 47 Q33 51 29 49 Q25 47 27 42 Q28 44 30 43 Q32 41 33 39 Z" fill="#fff3c4" opacity="0.9"/>
+</svg>
