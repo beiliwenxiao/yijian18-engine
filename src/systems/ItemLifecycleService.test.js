@@ -115,7 +115,7 @@ describe('ItemLifecycleService command transactions', () => {
     expect(fixture.projectionStore.get('itemLifecycle', `item-lifecycle:${fixture.actor.id}`)?.value.equipment.mainhand.id).toBe('sword');
   });
 
-  it('背包满时卸装零修改', async () => {
+  it('背包满时卸装走内部扩格：装备与背包原子提交且不丢物品', async () => {
     const fixture = createFixture({ maxSlots: 1 });
     const inventory = fixture.actor.getComponent('inventory');
     const equipment = fixture.actor.getComponent('equipment');
@@ -128,12 +128,14 @@ describe('ItemLifecycleService command transactions', () => {
       payload: { slot: 'mainhand' }
     });
 
-    expect(result.ok).toBe(false);
-    expect(result.code).toBe('inventoryFull');
-    expect(equipment.getEquipment('mainhand').id).toBe('sword');
+    // 2026-12-12 裁定：卸下回背包属于内部搬动，不受格数限制；满包时先补一个空格。
+    expect(result.ok).toBe(true);
+    expect(result.value.slot).toBe('mainhand');
+    expect(equipment.getEquipment('mainhand')).toBeNull();
+    expect(inventory.getItemCount('sword')).toBe(1);
     expect(inventory.getItemCount('bow')).toBe(1);
-    expect(fixture.actor.getComponent('stats').attack).toBe(beforeStats);
-    expect(fixture.events).toHaveLength(0);
+    expect(inventory.slots.length).toBeGreaterThan(1);
+    expect(fixture.actor.getComponent('stats').attack).toBeLessThan(beforeStats);
   });
 
   it('checkpoint 失败回滚使用效果与库存且不发布事件', async () => {

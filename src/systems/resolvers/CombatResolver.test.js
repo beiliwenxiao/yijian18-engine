@@ -1,7 +1,13 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
  *
- * @project   YiJian18-Engine - 跨平台2D/3D ECS游戏引擎
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  * @file      CombatResolver 虚弱攻击上限（maxDamage）测试
  ************************************************************/
 
@@ -72,14 +78,15 @@ describe('CombatResolver.resolveAttack 虚弱攻击上限（attacker.maxDamage�
 
 describe('CombatResolver 护甲承伤乘区（2026-12-15）', () => {
   const attacker = { attack: 100, intelligence: 0, moraleMultiplier: 1 };
-  const ctx = { rng: makeRng([0.5, 0.0]) }; // 波动恒 1.0
+  // 每次结算使用独立 RNG：0.5 → 波动恒 1.0，避免共享序列让对比双方吃到不同随机因子。
+  const fixedCtx = () => ({ rng: makeRng([0.5]) });
 
   it('护甲只减普攻、不减技能：甲 100 时普攻约为无甲的 60%', () => {
     const naked = CombatResolver.resolveAttack(
-      { attacker, target: { defense: 0, hp: 10000 } }, ctx
+      { attacker, target: { defense: 0, hp: 10000 } }, fixedCtx()
     ).damage;
     const armored = CombatResolver.resolveAttack(
-      { attacker, target: { defense: 100, hp: 10000 } }, ctx
+      { attacker, target: { defense: 100, hp: 10000 } }, fixedCtx()
     ).damage;
     expect(naked).toBe(100);
     expect(armored).toBe(60); // 40% 封顶减伤
@@ -88,10 +95,10 @@ describe('CombatResolver 护甲承伤乘区（2026-12-15）', () => {
   it('技能伤害不吃护甲（仍吃看破）', () => {
     const skill = { damage: 1 };
     const noArmor = CombatResolver.resolveSkillAttack(
-      { caster: attacker, target: { defense: 0, hp: 10000, intelligence: 0 }, skill }, ctx
+      { caster: attacker, target: { defense: 0, hp: 10000, intelligence: 0 }, skill }, fixedCtx()
     ).damage;
     const armored = CombatResolver.resolveSkillAttack(
-      { caster: attacker, target: { defense: 100, hp: 10000, intelligence: 0 }, skill }, ctx
+      { caster: attacker, target: { defense: 100, hp: 10000, intelligence: 0 }, skill }, fixedCtx()
     ).damage;
     expect(armored).toBe(noArmor);
   });

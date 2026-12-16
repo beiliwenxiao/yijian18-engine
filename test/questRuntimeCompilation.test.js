@@ -1,3 +1,15 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -412,8 +424,9 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     // summonsUrgent 已移除：它与上一步 stewardship 目标等同一个事件
     //（story.s02.stewardship.ready），objective 只认激活后到来的事件，事实已在上一步落账 → 死目标
     expect(summonsGraph.nodes.filter(node => node.type === 'objective').map(node => node.id)).toEqual([
-      'allegianceChoice.joined', 'allegianceChoice.independent', 'recruit',
-      'prepare', 'camp', 'raidVictory', 'aftermath', 'stewardship', 'travelToS09'
+      // 2026-12-12 用户裁定：第一波战斗后先扎营，camp 目标位于链首。
+      'camp', 'allegianceChoice.joined', 'allegianceChoice.independent', 'recruit',
+      'prepare', 'raidVictory', 'aftermath', 'stewardship', 'travelToS09'
     ]);
     const matcherOf = (graph, id) => graph.nodes.find(node => node.id === id).eventMatcher;
     expect(matcherOf(rescueGraph, 'servePorridge')).toEqual({

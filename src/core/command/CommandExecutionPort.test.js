@@ -143,7 +143,8 @@ describe('Unified Local-First Command Execution Port contracts', () => {
     const commandResult = await gateway.execute(original);
 
     expect(commandResult).toEqual(result('operation-1', { stateRevision: 1, eventFrom: 1, eventTo: 1 }));
-    expect(handlerFingerprint).toContain('inventory.pickup');
+    // operation fingerprint 已统一为 sha256（不再拼接命令类型明文）。
+    expect(handlerFingerprint).toMatch(/^sha256-[0-9a-f]{64}$/);
     expect(published).toEqual([{
       ...event('operation-1', { stateRevision: 1 }),
       eventSequence: 1,

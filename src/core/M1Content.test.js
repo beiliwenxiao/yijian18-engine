@@ -3,7 +3,11 @@
  *
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
  * @date      2026-11-09
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import fs from 'node:fs';
@@ -65,8 +69,13 @@ describe('M1 · 配方与物品内容', () => {
     expect(library.items.some(item => item.id === 'currency.copper')).toBe(true);
   });
 
-  it('每个配方的产出都有对应的 craft.production.<recipeId> 命令', () => {
+  it('每个普通配方的产出都有对应的 craft.production.<recipeId> 命令', () => {
     for (const recipe of library.recipes) {
+      // 载具配方走 CampFoundationFlow 的 vehicle 产物分支（直接 spawnCart），
+      // 不经背包 batchAdd 合成命令（military-supply-strategy §13.15）。
+      const vehicleOnly = Array.isArray(recipe.outputs) && recipe.outputs.length > 0
+        && recipe.outputs.every(output => String(output.itemId || '').startsWith('vehicle.'));
+      if (vehicleOnly) continue;
       const command = commands.find(entry => entry.id === `craft.production.${recipe.id}`);
       expect(command, `缺少命令 craft.production.${recipe.id}`).toBeTruthy();
       const adds = command.transaction?.inventory?.addEntries || [];

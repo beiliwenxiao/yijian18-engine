@@ -3,7 +3,11 @@
  *
  * @project   YiJian18-Engine - 跨平台2D/3D ECS游戏引擎
  * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
  * @date      2026-11-24
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 // @vitest-environment node
@@ -152,13 +156,16 @@ describe('ContentEncodingGuard 乱码防线', () => {
     expect(findReplacementChars(parsed.content)).toEqual([]);
   });
 
-  it('parseBody：体积超限返回 413 且销毁连接', async () => {
+  it('parseBody：超过 64MB 返回 413，继续排空且不提前销毁连接', async () => {
     const fakeReq = new EventEmitter();
     fakeReq.destroy = () => { fakeReq.destroyed = true; };
     const parsePromise = parseBody(fakeReq);
-    const bigChunk = Buffer.alloc(23 * 1024 * 1024);
+    const bigChunk = Buffer.alloc(65 * 1024 * 1024);
     fakeReq.emit('data', bigChunk);
+    fakeReq.emit('end');
     await expect(parsePromise).rejects.toMatchObject({ statusCode: 413 });
-    expect(fakeReq.destroyed).toBe(true);
+    // 设计：超限后不提前 destroy，等请求排空后由统一 catch 返回结构化 413，
+    // 避免浏览器只看到 ERR_CONNECTION_ABORTED。
+    expect(fakeReq.destroyed).not.toBe(true);
   });
 });
