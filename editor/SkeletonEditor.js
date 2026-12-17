@@ -3456,10 +3456,16 @@ export class SkeletonEditor {
     if ((attachment.flipX === true) !== previewFlipX) localX = -localX;
     // 命中盒：附件盒（整图/帧）内非透明像素包围盒（局部单位=源像素）
     const box = this._attachmentHitBox(effAttachment, source);
+    // 逻辑单位 → 源像素：图片把 source.sw/sh 个像素铺满 drawWorldW/H 逻辑单位
+    // （4× 大图部件图源像素是逻辑单位的 4 倍；不换算会让命中盒/掩码取样放大数倍，点头部误命中下方裙摆）
+    const drawWorldW = effAttachment.width > 0 ? effAttachment.width : source.sw;
+    const drawWorldH = effAttachment.height > 0 ? effAttachment.height : source.sh;
+    const pxPerUnitX = source.sw / drawWorldW;
+    const pxPerUnitY = source.sh / drawWorldH;
     const unitX = hitScale.sx * this.view.scale;
     const unitY = hitScale.sy * this.view.scale;
-    const lx = localX / unitX; // 相对附件中心（源像素单位）
-    const ly = localY / unitY;
+    const lx = (localX / unitX) * pxPerUnitX; // 相对附件中心（源像素单位）
+    const ly = (localY / unitY) * pxPerUnitY;
     if (Math.abs(lx - box.ox) > box.hw || Math.abs(ly - box.oy) > box.hh) return null;
     // 像素级命中：透明像素不挡（图片未就绪/跨域异常时退回内容包围盒）
     const alpha = this._alphaInfo(effAttachment, source);

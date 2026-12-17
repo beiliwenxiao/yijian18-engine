@@ -145,6 +145,10 @@ inclusion: always
 - **玩家操作的 operationId 禁止固定字符串或读档后会归零的纯序号**：失败结果同样进入
   OperationLedger 并按同 ID 重放。流程协调器使用构造时生成的 `sequenceBootNonce`
   拼接每次操作（如 `s01:recipe:<nonce>:<recipe>:<seq>`）。
+- **任务事实触发不要锁死单个资源节点 `nodeId`**：`gathering.completed` 的 `when.params` 只按
+  `itemId` 匹配（如 `resource.wolf_hide`），不限定 `nodeId`。绑死某个尸体/节点 ID 时，玩家
+  剥了同类其他狼尸（如狼群尸体）虽拿到狼皮，任务事实也不提交，任务永久卡在「剥下狼皮」。
+  提交时机由触发器 `if`（前置事实已成立 + 本事实未提交）把关，保证任务目标节点已激活。
 
 ### 方向形态（正面/侧面/背面/斜前/斜后）
 

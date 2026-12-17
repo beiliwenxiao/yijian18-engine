@@ -300,8 +300,7 @@
     "once": false,
     "when": {
       "params": {
-        "itemId": "resource.wolf_hide",
-        "nodeId": "S01-first-wolf-1"
+        "itemId": "resource.wolf_hide"
       },
       "type": "gathering.completed"
     }

@@ -119,7 +119,7 @@ export class JumpSystem {
     // startProgress：从跳跃进度的某一时刻开始播放（0.5 = 只播后半段下落，用于"跳下"跌落表现）。
     // 水平位移已按 easeOut 在该进度处的累计值折算，落点仍为 direction * distance。
     const startProgress = Math.min(0.99, Math.max(0, Number(options.startProgress) || 0));
-    this._active.set(entity, {
+    const jumpState = {
       transform,
       mode: options.mode === 'power' ? 'power' : 'normal',
       jumping: true,
@@ -139,7 +139,8 @@ export class JumpSystem {
       distance,
       duration,
       peakHeight
-    });
+    };
+    this._active.set(entity, jumpState);
     // 离散动作接线：骨骼实体播跳跃剪辑（非循环，播完由状态映射器自动回归行走/待机；
     // 普通帧动画实体无 jump 动画，不播避免警告刷屏）
     // 部件模式按当前朝向选形态剪辑（jump_down/jump_side/jump_up）——
@@ -152,7 +153,7 @@ export class JumpSystem {
     entity._jumping = true;   // 跳跃中标志：mapper 播完 jump 后保持末帧直到落地
     // 起跳监听（音效/表现层订阅）：真实起跳才触发（含跳下/二段跳续跳）
     for (const listener of this._jumpListeners) {
-      try { listener(entity, { direction: data.direction, distance: data.distance }); }
+      try { listener(entity, { direction: jumpState.direction, distance: jumpState.distance }); }
       catch (error) { console.warn('JumpSystem: 起跳监听器执行失败', error); }
     }
     return true;

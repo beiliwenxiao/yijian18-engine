@@ -1040,6 +1040,19 @@
       "follow": "noScale"
     }
   ],
+  "constraints": [
+    {
+      "type": "transform",
+      "name": "背裙随上身轻摆",
+      "slot": "skirtBack",
+      "target": "skirtFront",
+      "mix": 0.6,
+      "offsetX": 0.23,
+      "offsetY": 17.38,
+      "offsetRot": 0,
+      "followRotation": false
+    }
+  ],
   "clips": [
     {
       "name": "attack_down",
