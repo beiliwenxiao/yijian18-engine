@@ -98,6 +98,31 @@ function normalizeDirectionOffsets(raw) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/** 骨骼方向覆盖可写的局部变换字段（缺省字段回退骨骼顶层静止值）。 */
+const BONE_DIRECTION_FIELDS = ['x', 'y', 'rot', 'scaleX', 'scaleY'];
+
+/**
+ * 解析骨骼按方向形态的静止姿态覆盖：{ side|up|SE|SW|NE|NW|sideL: { x?, y?, rot?, scaleX?, scaleY? } }。
+ * 只保留显式给出的数值字段（缺字段回退骨骼顶层值），与附件 directionOffsets 同构；
+ * 缺省 = 全方向共用骨骼顶层静止姿态（零迁移）。
+ */
+function normalizeBoneDirectionOffsets(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const key of SKELETON_DIRECTION_KEYS) {
+    const value = raw[key];
+    if (!value || typeof value !== 'object') continue;
+    const entry = {};
+    for (const field of BONE_DIRECTION_FIELDS) {
+      if (value[field] === undefined || value[field] === null) continue;
+      const numeric = Number(value[field]);
+      if (Number.isFinite(numeric)) entry[field] = numeric;
+    }
+    if (Object.keys(entry).length > 0) out[key] = entry;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 /**
  * 规范化一条 transform 约束（挂件跟随挂件）。
  * @param {Object} raw - 原始约束
@@ -181,10 +206,13 @@ export function parseSkeletonAsset(doc) {
   }
 
   const bones = new Map();
+  let hasBoneDirectionOffsets = false;
   for (const raw of doc.bones) {
     const id = str(raw?.id);
     if (!id || bones.has(id)) continue;
-    bones.set(id, {
+    const directionOffsets = normalizeBoneDirectionOffsets(raw?.directionOffsets);
+    if (directionOffsets) hasBoneDirectionOffsets = true;
+    const bone = {
       id,
       parent: str(raw?.parent) || null,
       x: num(raw?.x), y: num(raw?.y),
@@ -195,7 +223,9 @@ export function parseSkeletonAsset(doc) {
       // 继承模式：如何继承父级变换（缺省 normal = 历史行为）
       inherit: SKELETON_INHERIT_MODES.includes(raw?.inherit) ? raw.inherit : 'normal',
       children: []
-    });
+    };
+    if (directionOffsets) bone.directionOffsets = directionOffsets;
+    bones.set(id, bone);
   }
   // 父引用清理：指向不存在骨骼的视为根
   for (const bone of bones.values()) {
@@ -309,6 +339,7 @@ export function parseSkeletonAsset(doc) {
     meta,
     bones,
     boneOrder,
+    hasBoneDirectionOffsets,
     slots,
     // 转身过渡总时长（最大 delay+fade）：组件判定方向过渡何时结束用；全缺省 = 0（无过渡）
     maxTurnMs: slots.reduce((max, slot) => Math.max(max, (slot.turnDelayMs || 0) + (slot.turnFadeMs || 0)), 0),

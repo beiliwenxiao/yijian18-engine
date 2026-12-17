@@ -149,7 +149,7 @@ export class SkeletonEditor {
     this._lockedBones = new Set();
     // 骨骼树折叠状态（会话态，不写入骨骼 JSON）
     this._collapsedBones = new Set();
-    // 编辑模式（会话态）：'animate' 动画（骨骼驱动图片+实时打关键帧）| 'setup' 装配（移骨骼图片不动，反算挂点）
+    // 编辑模式（会话态）：'animate' 动画（骨骼驱动图片+实时打关键帧）| 'setup' 装配（改静止姿态：移动骨骼带动挂图，拖图片改绑定偏移）
     // 默认装配（绑定态）：先绑骨骼/挂图，再切动画录制——Spine 式工作流
     this.editMode = 'setup';
     // 方向预览（会话态）：'down'|'side'|'up'——按运行时 HEAD_SLOTS 规则切头部三态槽位预览可见性
@@ -630,14 +630,11 @@ export class SkeletonEditor {
         this._pushHistory();
         const value = Math.round((Number(event.target.value) || 0) * 10) / 10;
         if (this.editMode === 'setup') {
-          // 绑定态：Enter 改骨骼静止姿态（与面板/拖拽同语义）；子树挂图保持世界位置
+          // 绑定态：Enter 改骨骼静止姿态（与面板/拖拽同语义）；挂图随骨骼一起移动
           const bone = this._boneById(boneId);
           if (!bone) return;
-          const snapshot = this._collectSubtreeSlotAnchors(boneId);
-          bone[axis] = value;
+          this._writeBoneRest(bone, { [axis]: value });
           this._markDirty();
-          this.runtime = parseSkeletonAsset(this.doc);
-          this._restoreSlotAnchorsWorld(snapshot);
           this.runtime = parseSkeletonAsset(this.doc);
           this._renderTimeline();
           return;
@@ -1738,13 +1735,18 @@ export class SkeletonEditor {
 
   _sampledBoneLocal(boneId) {
     if (!this.runtime) return null;
-    const { local } = evaluateSkeletonPose(this.runtime, this._currentClipRuntime(), this.previewTime);
+    const { local } = evaluateSkeletonPose(this.runtime, this._currentClipRuntime(), this.previewTime, this.previewDirection);
     return local.get(boneId) || null;
   }
 
-  _boneWorldTransforms() {
+  /** 指定方向形态下的骨骼世界变换（预览、方向独立骨骼静止覆盖与按方向换绑换算共用）。 */
+  _boneWorldTransformsFor(formKey) {
     if (!this.runtime) return new Map();
-    return evaluateSkeletonPose(this.runtime, this._currentClipRuntime(), this.previewTime).world;
+    return evaluateSkeletonPose(this.runtime, this._currentClipRuntime(), this.previewTime, formKey).world;
+  }
+
+  _boneWorldTransforms() {
+    return this._boneWorldTransformsFor(this.previewDirection);
   }
 
   /**
@@ -1797,15 +1799,19 @@ export class SkeletonEditor {
     };
   }
 
-  /** 预览方向下的有效附件：offset 声明了 assetId 时返回换图后的附件（对齐运行时渲染）。 */
+  /** 预览方向下的有效附件：方向覆盖声明了换图或绘制宽高时返回合并后的附件（对齐运行时渲染）。 */
   _effectiveAttachment(attachment) {
+    if (!attachment) return attachment;
     const offset = this._effectiveAttachmentOffset(attachment);
-    if (!offset?.assetId || !attachment) return attachment;
+    const hasAsset = !!offset?.assetId;
+    const hasWidth = offset?.width > 0;
+    const hasHeight = offset?.height > 0;
+    if (!hasAsset && !hasWidth && !hasHeight) return attachment;
     return {
       ...attachment,
-      assetId: offset.assetId,
-      ...(offset.width > 0 ? { width: offset.width } : {}),
-      ...(offset.height > 0 ? { height: offset.height } : {})
+      ...(hasAsset ? { assetId: offset.assetId } : {}),
+      ...(hasWidth ? { width: offset.width } : {}),
+      ...(hasHeight ? { height: offset.height } : {})
     };
   }
 
@@ -1835,6 +1841,49 @@ export class SkeletonEditor {
     if (x !== null) override.x = round10(x);
     if (y !== null) override.y = round10(y);
     if (rot !== null) override.rot = round10(rot);
+  }
+
+  /** 当前预览方向的骨骼静止局部值：down=顶层基准；其余方向读 bone.directionOffsets 覆盖（缺字段回退顶层）。 */
+  _effectiveBoneRest(bone) {
+    const override = bone && this.previewDirection !== 'down'
+      ? bone.directionOffsets?.[this.previewDirection] : null;
+    return {
+      x: override?.x ?? bone?.x ?? 0,
+      y: override?.y ?? bone?.y ?? 0,
+      rot: override?.rot ?? bone?.rot ?? 0,
+      scaleX: override?.scaleX ?? bone?.scaleX ?? 1,
+      scaleY: override?.scaleY ?? bone?.scaleY ?? 1
+    };
+  }
+
+  /**
+   * 写当前预览方向的骨骼静止变换：down 写顶层基准；side/up 等写方向覆盖，
+   * 首次以顶层基准快照初始化（与附件方向偏移同语义）——改侧面骨骼不会影响正面基准。
+   */
+  _writeBoneRest(bone, patch = {}) {
+    if (!bone) return;
+    const fields = ['x', 'y', 'rot', 'scaleX', 'scaleY'];
+    if (this.previewDirection === 'down') {
+      for (const field of fields) {
+        if (patch[field] !== undefined) bone[field] = patch[field];
+      }
+      return;
+    }
+    if (!bone.directionOffsets) bone.directionOffsets = {};
+    let override = bone.directionOffsets[this.previewDirection];
+    if (!override) {
+      override = {
+        x: bone.x ?? 0,
+        y: bone.y ?? 0,
+        rot: bone.rot ?? 0,
+        scaleX: bone.scaleX ?? 1,
+        scaleY: bone.scaleY ?? 1
+      };
+      bone.directionOffsets[this.previewDirection] = override;
+    }
+    for (const field of fields) {
+      if (patch[field] !== undefined) override[field] = patch[field];
+    }
   }
 
   /**
@@ -1882,7 +1931,7 @@ export class SkeletonEditor {
     if (!this.runtime) return;
     if (this._blockedInAnimate('脚底贴地会改 root 骨骼静止 y，')) return;
     if (this.displayMode === 'bones') { this._toast('仅骨架模式无法测量脚底，先切到「图片+骨架」', true); return; }
-    const rest = evaluateSkeletonPose(this.runtime, null, 0).world;
+    const rest = evaluateSkeletonPose(this.runtime, null, 0, this.previewDirection).world;
     let maxBottom = null;
     for (const slot of this.runtime.slots) {
       const attachment = slot.attachment;
@@ -1891,26 +1940,28 @@ export class SkeletonEditor {
       if (this._isSlotPreviewHidden(slot.id, slot.bone)) continue;
       const boneWorld = rest.get(slot.bone);
       if (!boneWorld) continue;
-      const source = this._attachmentSource(attachment);
+      const effAttachment = this._effectiveAttachment(attachment);
+      const source = this._attachmentSource(effAttachment);
       if (!source) continue;
-      const box = this._attachmentHitBox(attachment, source);
+      const box = this._attachmentHitBox(effAttachment, source);
       if (!box || !(box.hw > 0)) continue;
       // 锚点按全额骨骼缩放（位置钉在骨骼上）；源像素→绘制像素比例按形变强度部分跟随
       const slotScale = this._followScale(slot.follow, boneWorld);
       const drawScale = this._followDrawScale(slot.follow, boneWorld, slot.followMix ?? 1);
-      const drawW = attachment.width > 0 ? attachment.width : source.sw;
-      const drawH = attachment.height > 0 ? attachment.height : source.sh;
+      const drawW = effAttachment.width > 0 ? effAttachment.width : source.sw;
+      const drawH = effAttachment.height > 0 ? effAttachment.height : source.sh;
       const ux = drawScale.sx * (source.sw > 0 ? drawW / source.sw : 1);
       const uy = drawScale.sy * (source.sh > 0 ? drawH / source.sh : 1);
-      // 挂点（基准偏移，正面语义）经骨骼旋转缩放落到世界
+      // 挂点（当前预览方向的有效偏移）经骨骼旋转缩放落到世界
+      const effOffset = this._effectiveAttachmentOffset(attachment);
       const cosB = Math.cos(boneWorld.rad);
       const sinB = Math.sin(boneWorld.rad);
       const sxB = slotScale.sx;
       const syB = slotScale.sy;
-      const ax = boneWorld.x + ((attachment.x || 0) * cosB - (attachment.y || 0) * sinB) * sxB;
-      const ay = boneWorld.y + ((attachment.x || 0) * sinB + (attachment.y || 0) * cosB) * syB;
+      const ax = boneWorld.x + ((effOffset.x || 0) * cosB - (effOffset.y || 0) * sinB) * sxB;
+      const ay = boneWorld.y + ((effOffset.x || 0) * sinB + (effOffset.y || 0) * cosB) * syB;
       // 内容盒四角经「附件旋转 ⊕ 绘制缩放」变换，取世界 y 最大者（附件带旋转时底边斜置）
-      const rad = boneWorld.rad + (attachment.rot || 0) * DEG2RAD;
+      const rad = boneWorld.rad + (effOffset.rot || 0) * DEG2RAD;
       const cos = Math.cos(rad);
       const sin = Math.sin(rad);
       for (const [cx, cy] of [
@@ -1929,7 +1980,8 @@ export class SkeletonEditor {
     const delta = -maxBottom; // 最低点目标 y=0
     if (Math.abs(delta) < 0.05) { this._toast('脚底已贴地（y=0），无需调整'); return; }
     this._pushHistory();
-    root.y = Math.round((root.y + delta) * 10) / 10;
+    const rootY = this._effectiveBoneRest(root).y;
+    this._writeBoneRest(root, { y: Math.round((rootY + delta) * 10) / 10 });
     this._markDirty();
     this._afterDocChange();
     this._toast(`已${delta > 0 ? '下' : '上'}移 root ${Math.abs(delta).toFixed(1)}px，脚底贴地（y=0）；Ctrl+Z 可撤销`);
@@ -2119,9 +2171,7 @@ export class SkeletonEditor {
   _nudgeSelection(dx, dy) {
     this._pushHistory();
     const clip = this._clip();
-    // 骨骼微移
-    // 装配模式：先统一收集各骨骼子树挂图快照（多选可能同时选中父子骨，统一收集/写入/恢复避免二次补偿）
-    const setupSnapshots = this.editMode === 'setup' ? [] : null;
+    // 骨骼微移（装配模式：改静止姿态，绑定挂图随骨骼一起移动）
     const setupMoves = this.editMode === 'setup' ? [] : null;
     for (const boneId of this.selectedBones) {
       if (this._isBoneLocked(boneId)) continue;
@@ -2133,7 +2183,6 @@ export class SkeletonEditor {
       const localDx = (dx * cos - dy * sin) / (parent.sx || 1);
       const localDy = (dx * sin + dy * cos) / (parent.sy || 1);
       if (this.editMode === 'setup') {
-        if (setupSnapshots) setupSnapshots.push(...this._collectSubtreeSlotAnchors(boneId));
         setupMoves.push({ bone, localDx, localDy });
       } else {
         const sampled = this._sampledBoneLocal(boneId) || bone;
@@ -2142,12 +2191,13 @@ export class SkeletonEditor {
     }
     if (setupMoves?.length) {
       for (const move of setupMoves) {
-        move.bone.x = Math.round((move.bone.x + move.localDx) * 10) / 10;
-        move.bone.y = Math.round((move.bone.y + move.localDy) * 10) / 10;
+        const current = this._effectiveBoneRest(move.bone);
+        this._writeBoneRest(move.bone, {
+          x: Math.round((current.x + move.localDx) * 10) / 10,
+          y: Math.round((current.y + move.localDy) * 10) / 10
+        });
       }
       this._markDirty();
-      this.runtime = parseSkeletonAsset(this.doc);
-      this._restoreSlotAnchorsWorld(setupSnapshots);
       this.runtime = parseSkeletonAsset(this.doc);
     }
     // 槽位微移：装配 = 写绑定偏移本体；动画 = 转为其骨骼位移关键帧（图片跟随骨骼）
@@ -2161,7 +2211,7 @@ export class SkeletonEditor {
         continue;
       }
       const boneWorld = this._boneWorldTransforms().get(slot.bone);
-      this._applyAttachMove(slot, boneWorld, { x: slot.attachment?.x || 0, y: slot.attachment?.y || 0 }, dx, dy);
+      this._applyAttachMove(slot, boneWorld, this._effectiveAttachmentOffset(slot.attachment), dx, dy);
       this._markDirty();
     }
     this.runtime = parseSkeletonAsset(this.doc);
@@ -2991,7 +3041,7 @@ export class SkeletonEditor {
     const clip = this._clip();
     if (this.editMode === 'animate' && !clip) { this._hintAnimateNeedsClip(); return; }
     const useRest = this.editMode === 'setup';
-    const { local, world } = evaluateSkeletonPose(this.runtime, useRest ? null : clip, this.previewTime);
+    const { local, world } = evaluateSkeletonPose(this.runtime, useRest ? null : clip, this.previewTime, this.previewDirection);
     const solved = applyIkConstraints(this.runtime, local, world, [{
       type: tool.type,
       bones: tool.chain,
@@ -3001,28 +3051,19 @@ export class SkeletonEditor {
     }]);
     if (solved === local) return;
     const rotations = collectIkRotations(solved, tool.chain, boneId => (useRest
-      ? (this._boneById(boneId)?.rot ?? 0)
+      ? (this._effectiveBoneRest(this._boneById(boneId)).rot ?? 0)
       : (this._sampledBoneLocal(boneId)?.rot ?? 0)));
     if (!rotations.size) return;
-    // 装配模式写静止姿态：链上骨骼（含各自子树）的未同选挂图保持世界位置（摆姿势调绑定）
-    const setupSnapshot = useRest ? [] : null;
-    if (setupSnapshot) {
-      for (const boneId of rotations.keys()) setupSnapshot.push(...this._collectSubtreeSlotAnchors(boneId));
-    }
     for (const [boneId, rot] of rotations) {
       if (useRest) {
         const bone = this._boneById(boneId);
         if (!bone) continue;
-        bone.rot = rot;
+        this._writeBoneRest(bone, { rot });
       } else {
         this._ensureTrackAndKey(boneId, clip, { rot });
       }
     }
     this.runtime = parseSkeletonAsset(this.doc);
-    if (setupSnapshot) {
-      this._restoreSlotAnchorsWorld(setupSnapshot);
-      this.runtime = parseSkeletonAsset(this.doc);
-    }
     this._markDirty();
   }
 
@@ -3224,10 +3265,10 @@ export class SkeletonEditor {
       return;
     }
     // 统一手势（无模式），命中优先级对齐主流骨骼编辑器（Spine/DragonBones 式粘滞选中）：
-    // ① 选中对象的变换盒：角外圈=旋转，8 手柄=缩放（小半径，只认手柄附近，不抢主体拖动）
-    // ② 粘滞选中：当前选中挂件可见像素内按下 = 直接拖它，不被上层重叠件/骨点抢走
-    // ③ 粘滞选中骨骼：已选中骨骼的骨点/骨身内按下 = 直接拖它（即使被图片覆盖）
-    // ④ 挂件优先于骨骼：最上层附件像素命中（骨点需 Alt 穿透，或先在树/列表里选骨再拖）
+    // ① 选中对象的变换盒：8 手柄=缩放，角外圈=旋转（骨骼盒的隐形旋转圈不抢图片拖动）
+    // ② 粘滞选中挂件：当前选中挂件可见像素内按下 = 直接拖它，不被上层重叠件/骨点抢走
+    // ③ 粘滞选中骨骼：仅未点中图片、或按在可见骨点关节环/长度柄（或「仅骨架」模式）时直接拖骨
+    // ④ 挂件优先于骨骼：最上层附件像素命中 = 拖图片（拖骨点用 Alt 穿透，或「仅骨架」模式）
     // ⑤ 骨骼骨点/骨身 ⑥ 空白=框选
     if (!additive) {
       if (this._beginSelectedObjectGesture(mx, my, world, event)) return;
@@ -3289,19 +3330,23 @@ export class SkeletonEditor {
   /**
    * 当前选中对象的直接手势：变换盒旋转/缩放手柄 + 粘滞拖动选中挂件/选中骨骼。
    * 命中并开始拖拽返回 true（画布正常点选与「锁定选中」共用同一口径）。
+   * 图片优先于「被选中的骨骼」：选中骨骼后按在图片像素上 = 拖图片（图片不动骨骼），
+   * 避免想移动肢体却把骨骼拖走；拖骨骼请按关节环/长度柄，或用 Alt 穿透/「仅骨架」模式。
    */
   _beginSelectedObjectGesture(mx, my, world, event) {
     if (event.altKey) return false;
+    const attachmentHit = this.displayMode === 'bones' ? null : this._hitAttachment(mx, my, world);
     const box = this._selectedObjectBox(world);
     if (box) {
-      const rotHit = this._hitRotateZone(mx, my, box);
-      if (rotHit) {
-        this._beginObjectRotate(box, mx, my, world);
-        return true;
-      }
       const handleHit = this._hitBoxHandles(mx, my, box);
       if (handleHit) {
         this._beginHandleScale(box, handleHit, mx, my, world);
+        return true;
+      }
+      // 旋转外圈是隐形热区：骨骼盒在图片上时不抢图片拖动（挂件盒仍优先，保持选中挂件可旋转）
+      const rotHit = (box.kind === 'bone' && attachmentHit) ? null : this._hitRotateZone(mx, my, box);
+      if (rotHit) {
+        this._beginObjectRotate(box, mx, my, world);
         return true;
       }
     }
@@ -3314,12 +3359,24 @@ export class SkeletonEditor {
         return true;
       }
     }
-    // 粘滞选中骨骼：主选中是骨骼且按在其骨点/骨身上 → 直接拖它（不被覆盖它的图片抢走）
+    // 粘滞选中骨骼：主选中是骨骼时，仅「未点中图片」或点在骨点关节环/长度柄（可见控件）上才直接拖骨；
+    // 按在图片像素上让位给图片拖动——否则选中骨骼后无法拖动被它覆盖的肢体（肢体不动、骨骼反复跑）。
     if (!this.selectedSlot && this.selectedBone) {
-      const stickyBone = this._hitBoneById(this.selectedBone, mx, my, world);
-      if (stickyBone) {
-        this._beginBonePointer(stickyBone, mx, my, world, event);
-        return true;
+      let boneControlHit = this.displayMode === 'bones' || !attachmentHit;
+      if (!boneControlHit) {
+        const bone = this._boneById(this.selectedBone);
+        const boneWorld = world.get(this.selectedBone);
+        const originScreen = boneWorld ? this._worldToScreen(boneWorld.x, boneWorld.y) : null;
+        const lengthHandle = bone ? this._boneLengthHandle(bone, world) : null;
+        boneControlHit = (!!originScreen && Math.hypot(mx - originScreen.x, my - originScreen.y) <= 10)
+          || (!!lengthHandle && Math.hypot(mx - lengthHandle.x, my - lengthHandle.y) <= 10);
+      }
+      if (boneControlHit) {
+        const stickyBone = this._hitBoneById(this.selectedBone, mx, my, world);
+        if (stickyBone) {
+          this._beginBonePointer(stickyBone, mx, my, world, event);
+          return true;
+        }
       }
     }
     return false;
@@ -3375,7 +3432,7 @@ export class SkeletonEditor {
     return distBody <= 8 ? bone : null;
   }
 
-  /** 开始骨骼移动拖拽（骨点/骨身共用）：动画模式写关键帧，装配模式改静止姿态；子孙骨骼关节跟随。 */
+  /** 开始骨骼移动拖拽（骨点/骨身共用）：动画模式写关键帧，装配模式改静止姿态；子孙骨骼与挂图一起跟随。 */
   _beginBoneMove(bone, mx, my, world) {
     const boneWorld = world.get(bone.id);
     if (!boneWorld) return;
@@ -3397,9 +3454,7 @@ export class SkeletonEditor {
       startLocal: { ...(this._sampledBoneLocal(bone.id) || bone) },
       startWorldRot: Math.atan2(my - anchor.y, mx - anchor.x),
       parent: this._parentWorldTransform(world, bone),
-      // 装配模式：子树挂图快照（拖动时反算挂点，图片不动）
-      startSlotAnchors: this.editMode === 'setup' ? this._collectSubtreeSlotAnchors(bone.id) : [],
-      extraBones: extraBones.map(extra => ({ ...extra, slotAnchors: this.editMode === 'setup' ? this._collectSubtreeSlotAnchors(extra.id) : [] }))
+      extraBones
     };
   }
 
@@ -3413,13 +3468,14 @@ export class SkeletonEditor {
     if (!attachment || attachment.type === 'empty' || !boneWorld) return null;
     if (this._isSlotPreviewHidden(runtimeSlot.id, runtimeSlot.bone)) return null;
     if (this._isSlotInteractiveLocked(runtimeSlot.id, runtimeSlot.bone)) return null;
-    const source = this._attachmentSource(attachment);
+    const effAttachment = this._effectiveAttachment(attachment);
+    const source = this._attachmentSource(effAttachment);
     if (!source) return null;
     const anchorWorld = this._attachmentAnchorWorld(boneWorld, attachment, runtimeSlot.follow);
       const anchor = this._worldToScreen(anchorWorld.x, anchorWorld.y);
     const handleScale = this._followDrawScale(runtimeSlot.follow, boneWorld, runtimeSlot.followMix ?? 1);
-    const drawW = (attachment.width > 0 ? attachment.width : source.sw) * handleScale.sx * this.view.scale;
-    const drawH = (attachment.height > 0 ? attachment.height : source.sh) * handleScale.sy * this.view.scale;
+    const drawW = (effAttachment.width > 0 ? effAttachment.width : source.sw) * handleScale.sx * this.view.scale;
+    const drawH = (effAttachment.height > 0 ? effAttachment.height : source.sh) * handleScale.sy * this.view.scale;
     if (drawW < 2 || drawH < 2) return null;
     const angle = boneWorld.rad + (this._effectiveAttachmentOffset(attachment).rot || 0) * DEG2RAD;
     const cos = Math.cos(angle);
@@ -3662,12 +3718,7 @@ export class SkeletonEditor {
         pivotX: box.origin.x, pivotY: box.origin.y,
         startAngle: Math.atan2(my - box.origin.y, mx - box.origin.x),
         moved: false,
-        startRot: (this._sampledBoneLocal(box.id) || bone).rot || 0,
-        // 装配模式补偿：子树内未同选的挂图保持世界位置与朝向（操作骨骼时图片不动；
-        // 子骨挂图随 FK 带动，必须一起反算——只补直接挂图会让膝关节/子部件错位）
-        startSlotAnchors: (this.editMode === 'setup')
-          ? this._collectSubtreeSlotAnchors(box.id)
-          : []
+        startRot: (this._sampledBoneLocal(box.id) || bone).rot || 0
       };
       return;
     }
@@ -3701,14 +3752,15 @@ export class SkeletonEditor {
       const slot = this._slotById(box.id);
       const attachment = slot?.attachment;
       if (!attachment) return;
-      const source = this._attachmentSource(attachment);
+      const effAttachment = this._effectiveAttachment(attachment);
+      const source = this._attachmentSource(effAttachment);
       this._drag = {
         kind: 'attach-scale',
         slotId: box.id,
         handle: handleHit.handle.key,
         startX: mx, startY: my,
-        startW: attachment.width > 0 ? attachment.width : (source?.sw || 1),
-        startH: attachment.height > 0 ? attachment.height : (source?.sh || 1),
+        startW: effAttachment.width > 0 ? effAttachment.width : (source?.sw || 1),
+        startH: effAttachment.height > 0 ? effAttachment.height : (source?.sh || 1),
         angle: box.angle,
         boneWorld: box.boneWorld
       };
@@ -3938,8 +3990,8 @@ export class SkeletonEditor {
       const along = dx * cos - dy * sin; // 骨骼自身 x 轴分量
       if (event.shiftKey) {
         // 旧实现 bone.scaleX = along/length 会沿骨骼方向拉伸子树及挂图——
-        // 即"调整骨骼长度导致图片变形"的根因。改为平移骨骼：setup 模式直接改 rest
-        // 并按编辑器既有语义反算挂点（挂图世界位置固定，同 _nudgeSelection）；动画模式打关键帧。
+        // 即"调整骨骼长度导致图片变形"的根因。改为平移骨骼：setup 模式直接改 rest（挂图随骨骼移动）；
+        // 动画模式打关键帧。
         const currentLenWorld = Math.max(1, (bone.length || 0) * (boneWorld.sx || 1));
         const deltaWorld = along - currentLenWorld;
         if (Math.abs(deltaWorld) > 0.5) {
@@ -3953,12 +4005,12 @@ export class SkeletonEditor {
             const localDx = (wx * pCos - wy * pSin) / (parentWorld.sx || 1);
             const localDy = (wx * pSin + wy * pCos) / (parentWorld.sy || 1);
             if (this.editMode === 'setup') {
-              // 写前收集子树挂图快照（平移骨骼 = 调绑定，图片不动）
-              const lengthSnapshot = this._collectSubtreeSlotAnchors(bone.id);
-              bone.x = Math.round((bone.x + localDx) * 10) / 10;
-              bone.y = Math.round((bone.y + localDy) * 10) / 10;
+              const current = this._effectiveBoneRest(bone);
+              this._writeBoneRest(bone, {
+                x: Math.round((current.x + localDx) * 10) / 10,
+                y: Math.round((current.y + localDy) * 10) / 10
+              });
               this.runtime = parseSkeletonAsset(this.doc);
-              this._restoreSlotAnchorsWorld(lengthSnapshot);
             } else {
               const sampled = this._sampledBoneLocal(bone.id) || bone;
               this._ensureTrackAndKey(bone.id, this._clip(), {
@@ -4014,8 +4066,15 @@ export class SkeletonEditor {
         width = Math.max(1, this._drag.startW * ratio);
         height = Math.max(1, this._drag.startH * ratio);
       }
-      slot.attachment.width = Math.round(width);
-      slot.attachment.height = Math.round(height);
+      // 方向预览下改绘制尺寸只写该形态覆盖（_writeDirectionForm），正面基准宽高不变
+      const roundedW = Math.round(width);
+      const roundedH = Math.round(height);
+      if (this.previewDirection === 'down') {
+        slot.attachment.width = roundedW;
+        slot.attachment.height = roundedH;
+      } else {
+        this._writeDirectionForm(slot, { width: roundedW, height: roundedH });
+      }
       this._markDirty();
       this.runtime = parseSkeletonAsset(this.doc);
       this._renderInspector();
@@ -4058,7 +4117,7 @@ export class SkeletonEditor {
       this._renderInspector();
       return;
     }
-    // 统一旋转：图片 = 锚点绕圆心公转 + 自转（rot）；骨骼 = 原点公转 + 自转（装配模式挂图世界固定补偿）
+    // 统一旋转：图片 = 锚点绕圆心公转 + 自转（rot）；骨骼 = 原点公转 + 自转（绑定挂图随骨骼一起旋转）
     if (this._drag.kind === 'object-rotate') {
       const deltaRad = Math.atan2(my - this._drag.pivotY, mx - this._drag.pivotX) - this._drag.startAngle;
       const deltaDeg = Math.round((deltaRad / DEG2RAD) * 10) / 10;
@@ -4118,11 +4177,9 @@ export class SkeletonEditor {
       const clip = this._clip();
       if (this.editMode === 'animate' && !clip) { this._hintAnimateNeedsClip(); return; }
       if (this.editMode === 'setup') {
-        // 装配模式：改静止姿态 rot；子树挂图世界固定补偿（锚点反算 x/y，rot 还原）
-        bone.rot = nextRot;
+        // 装配模式：改当前方向静止姿态 rot；绑定挂图随骨骼一起旋转
+        this._writeBoneRest(bone, { rot: nextRot });
         this._markDirty();
-        this.runtime = parseSkeletonAsset(this.doc);
-        this._restoreSlotAnchorsWorld(this._drag.startSlotAnchors);
         this.runtime = parseSkeletonAsset(this.doc);
       } else {
         // 动画模式：只打 rot 关键帧（与移动只写 x/y 同模式；无轨道自动建轨）
@@ -4153,8 +4210,7 @@ export class SkeletonEditor {
       if (applyX) partial.scaleX = nextScaleX;
       if (applyY) partial.scaleY = nextScaleY;
       if (this.editMode === 'setup') {
-        if (applyX) bone.scaleX = nextScaleX;
-        if (applyY) bone.scaleY = nextScaleY;
+        this._writeBoneRest(bone, partial);
         this._markDirty();
         this.runtime = parseSkeletonAsset(this.doc);
       } else if (track) {
@@ -4182,13 +4238,14 @@ export class SkeletonEditor {
       const nextY = this._drag.startLocal.y + localDy;
       if (this.editMode === 'animate' && !clip) { this._hintAnimateNeedsClip(); return; }
       if (this.editMode === 'setup') {
-        // 装配模式：直接改静止姿态，不打关键帧；子树内未显式同选的挂图保持世界位置（反算偏移）
-        bone.x = Math.round(nextX * 10) / 10;
-        bone.y = Math.round(nextY * 10) / 10;
+        // 装配模式：直接改当前方向静止姿态，不打关键帧；绑定挂图随骨骼一起移动
+        this._writeBoneRest(bone, {
+          x: Math.round(nextX * 10) / 10,
+          y: Math.round(nextY * 10) / 10
+        });
         this._markDirty();
         this.runtime = parseSkeletonAsset(this.doc);
-        this._restoreSlotAnchorsWorld(this._drag.startSlotAnchors);
-        // 多选骨骼：整体移动，各自反算子树挂图
+        // 多选骨骼：整体移动
         for (const extra of this._drag.extraBones || []) this._setupMoveExtraBone(extra, worldDx, worldDy);
         this.runtime = parseSkeletonAsset(this.doc);
       } else {
@@ -4271,78 +4328,18 @@ export class SkeletonEditor {
     this._hintAnimateAttachFollowsBone();
   }
 
-  /** 骨骼子树 id 集合（含根）：装配模式写静止姿态时，FK 会带动整棵子树，挂图补偿需覆盖子树。 */
-  _subtreeBoneIds(rootBoneId) {
-    const ids = new Set([rootBoneId]);
-    const walk = parentId => {
-      for (const bone of this.doc.bones || []) {
-        if (bone.parent === parentId && !ids.has(bone.id)) { ids.add(bone.id); walk(bone.id); }
-      }
-    };
-    walk(rootBoneId);
-    return ids;
-  }
-
-  /**
-   * 收集骨骼子树内、未显式同选、非 empty 的挂图锚点快照（世界位置 + 附件 rot）。
-   * 「移骨骼图片不动」语义：骨骼（含 FK 带动的子树）写静止姿态前后，按快照反算挂点。
-   */
-  _collectSubtreeSlotAnchors(rootBoneId) {
-    const boneIds = this._subtreeBoneIds(rootBoneId);
-    const world = this._boneWorldTransforms();
-    const out = [];
-    for (const slot of this.doc.slots || []) {
-      if (!boneIds.has(slot.bone) || this.selectedSlots.has(slot.id)) continue;
-      if (!slot.attachment || slot.attachment.type === 'empty') continue;
-      const hostWorld = world.get(slot.bone);
-      if (!hostWorld) continue;
-      out.push({
-        slotId: slot.id,
-        boneId: slot.bone,
-        rot: this._effectiveAttachmentOffset(slot.attachment).rot || 0,
-        anchorWorld: this._attachmentAnchorWorld(hostWorld, slot.attachment, slot.follow)
-      });
-    }
-    return out;
-  }
-
-  /**
-   * 按快照反算挂点：每张挂图锚点回到原世界位置、朝向还原——宿主骨取各自的新世界变换
-   * （旋转/平移会经 FK 传播到子树，子骨挂图必须按宿主骨逆变换，不能用被操作骨骼一份变换）。
-   */
-  _restoreSlotAnchorsWorld(snapshot) {
-    if (!snapshot?.length) return;
-    const world = this._boneWorldTransforms();
-    for (const item of snapshot) {
-      const slot = this._slotById(item.slotId);
-      if (!slot?.attachment || slot.attachment.type === 'empty') continue;
-      const hostWorld = world.get(item.boneId);
-      if (!hostWorld) continue;
-      const vx = item.anchorWorld.x - hostWorld.x;
-      const vy = item.anchorWorld.y - hostWorld.y;
-      const invCos = Math.cos(-hostWorld.rad);
-      const invSin = Math.sin(-hostWorld.rad);
-      // 挂点偏移的度量单位跟随 follow（noScale 时偏移不随骨骼缩放放大）
-      const scale = this._followScale(slot.follow, hostWorld);
-      this._writeAttachmentOffset(slot, {
-        x: ((vx * invCos - vy * invSin) / scale.sx),
-        y: ((vx * invSin + vy * invCos) / scale.sy),
-        rot: item.rot
-      });
-    }
-  }
-
-  /** 装配模式多选骨骼：整体移动 + 各自子树挂图反算。 */
+  /** 装配模式多选骨骼：整体移动（绑定挂图随骨骼一起移动）。 */
   _setupMoveExtraBone(extra, worldDx, worldDy) {
     const bone = this._boneById(extra.id);
     if (!bone) return;
     const cos = Math.cos(-extra.parent.rad);
     const sin = Math.sin(-extra.parent.rad);
-    bone.x = Math.round((extra.startLocal.x + (worldDx * cos - worldDy * sin) / (extra.parent.sx || 1)) * 10) / 10;
-    bone.y = Math.round((extra.startLocal.y + (worldDx * sin + worldDy * cos) / (extra.parent.sy || 1)) * 10) / 10;
+    this._writeBoneRest(bone, {
+      x: Math.round((extra.startLocal.x + (worldDx * cos - worldDy * sin) / (extra.parent.sx || 1)) * 10) / 10,
+      y: Math.round((extra.startLocal.y + (worldDx * sin + worldDy * cos) / (extra.parent.sy || 1)) * 10) / 10
+    });
     this._markDirty();
     this.runtime = parseSkeletonAsset(this.doc);
-    this._restoreSlotAnchorsWorld(extra.slotAnchors);
   }
 
   /** 动画模式多选骨骼：整体移动（走关键帧路径）。 */
@@ -4774,6 +4771,8 @@ export class SkeletonEditor {
       this._staticFrameIndex = null;
       this._renderFramesPanel();
     }
+    // 检查器显示当前方向的有效偏移/骨骼静止值（切换方向后需刷新，避免显示上一方向的旧值）
+    this._renderInspector();
     this._draw();
   }
 
@@ -5915,11 +5914,19 @@ export class SkeletonEditor {
   }
 
   /** 图片右键菜单项：绑定/解绑/定位 + 切件 + 复制路径 + 缓存重载。
-   *  绑定语义：已绑定的图片不能再次绑定（提示先解绑）；解绑在未绑定时提示无需操作。 */
-  _buildImageMenuItems(assetId) {
+   *  绑定语义：已绑定的图片不能再次绑定（提示先解绑）；解绑在未绑定时提示无需操作。
+   *  @param {string} assetId - 当前图片 ID
+   *  @param {Object} [options]
+   *  @param {string[]} [options.extraAssetIds] - 槽位上下文额外需要一起重载的形态图 ID（side/up 等） */
+  _buildImageMenuItems(assetId, { extraAssetIds = [] } = {}) {
     const bound = (this.doc?.slots || []).filter(slot => slot.attachment?.assetId === assetId);
     const path = this._imageEntryPath(assetId);
     const item = this.imageCatalog.get(assetId);
+    const reloadIds = [];
+    for (const id of [assetId, ...extraAssetIds]) {
+      if (id && !reloadIds.includes(id) && this.imageCatalog.has(id)) reloadIds.push(id);
+    }
+    const extraCount = reloadIds.length - 1;
     const items = [];
     if (bound.length > 0) {
       items.push({
@@ -5968,8 +5975,19 @@ export class SkeletonEditor {
       }
     });
     items.push({
-      label: `🔄 重新加载图片${item ? `（${item.width || '?'}×${item.height || '?'}）` : ''}`,
-      action: () => this._reloadImageElement(assetId)
+      label: `🔄 重新加载图片${extraCount > 0
+        ? `（正面+方向形态共 ${reloadIds.length} 张）`
+        : (item ? `（${item.width || '?'}×${item.height || '?'}）` : '')}`,
+      title: extraCount > 0 ? `同时重载正面基准图与侧面/背面等形态图：${reloadIds.join('、')}` : '',
+      action: () => {
+        const reloaded = [];
+        for (const id of reloadIds) {
+          if (this._reloadImageElement(id, { silent: true })) reloaded.push(id);
+        }
+        if (reloaded.length > 0) {
+          this._toast(`已重载图片（${reloaded.length} 张）：${reloaded.map(id => SkeletonEditor._displayName(id)).join('、')}`);
+        }
+      }
     });
     return items;
   }
@@ -6117,7 +6135,11 @@ export class SkeletonEditor {
         action: () => this._refreshSlotObject(slotId)
       }, ...this._buildZOrderMenuItems(slotId), { separator: true }
     ];
-    if (assetId && this.imageCatalog.has(assetId)) items.push(...this._buildImageMenuItems(assetId));
+    if (assetId && this.imageCatalog.has(assetId)) {
+      // 槽位上下文：重载图片时把方向形态图（side/up/斜向）一并重载，避免只刷新正面基准图
+      const extraAssetIds = this._slotImageAssetIds(slot).filter(id => id !== assetId);
+      items.push(...this._buildImageMenuItems(assetId, { extraAssetIds }));
+    }
     return items;
   }
 
@@ -6151,10 +6173,35 @@ export class SkeletonEditor {
       .sort((a, b) => (a.z ?? 0) - (b.z ?? 0))[0] || null;
   }
 
+  /** 槽位引用的全部图片 ID：基准图 + 各方向形态图（directionOffsets[*].assetId），去重。 */
+  _slotImageAssetIds(slot) {
+    const attachment = slot?.attachment;
+    if (!attachment) return [];
+    const ids = [];
+    const push = id => {
+      const value = String(id || '').trim();
+      if (value && !ids.includes(value)) ids.push(value);
+    };
+    push(attachment.assetId || attachment.spriteSheet);
+    for (const form of Object.values(attachment.directionOffsets || {})) {
+      if (form && typeof form === 'object') push(form.assetId);
+    }
+    return ids;
+  }
+
+  /** 重载槽位引用的全部图片（正面基准 + 侧面/背面等方向形态图），返回实际重载的 assetId 列表。 */
+  _reloadSlotImages(slot) {
+    const reloaded = [];
+    for (const assetId of this._slotImageAssetIds(slot)) {
+      if (this._reloadImageElement(assetId, { silent: true })) reloaded.push(assetId);
+    }
+    return reloaded;
+  }
+
   /** 缓存穿透重载图片元素并清理派生缓存（alpha 命中盒等）。 */
-  _reloadImageElement(assetId) {
+  _reloadImageElement(assetId, { silent = false } = {}) {
     const entry = this.imageCatalog.get(assetId);
-    if (!entry) return;
+    if (!entry) return false;
     const element = new Image();
     element.onload = () => {
       entry.width = element.naturalWidth;
@@ -6165,7 +6212,8 @@ export class SkeletonEditor {
     for (const key of [...this._alphaBoundsCache.keys()]) {
       if (key.startsWith(`${assetId}|`)) this._alphaBoundsCache.delete(key);
     }
-    this._toast(`已重载图片 ${assetId}`);
+    if (!silent) this._toast(`已重载图片 ${assetId}`);
+    return true;
   }
 
   /* ---------------- 部件库 ---------------- */
@@ -6806,7 +6854,12 @@ export class SkeletonEditor {
       ? ' disabled title="动画模式不可改骨骼结构——切「🧩 装配」修改"'
       : '';
     const structRowStyle = structLocked ? ' style="opacity:0.55;"' : '';
+    const boneDirLabel = SKELETON_DIRECTION_LABELS[this.previewDirection] || this.previewDirection;
+    const boneDirTag = this.previewDirection === 'down'
+      ? ''
+      : `<div class="row"><span style="font-size:11px;color:#4CAF50;" title="当前仅编辑「${boneDirLabel}」形态的骨骼静止姿态，正面基准不受影响；切回正面可编辑基准">✎ ${boneDirLabel}专用骨骼姿态（不影响正面）</span></div>`;
     body.innerHTML = `
+      ${boneDirTag}
       <div class="row"${structRowStyle}><label>ID</label><input type="text" id="se-bone-id" value="${bone.id}"${structAttr}></div>
       <div class="row"${structRowStyle}><label>父骨骼</label><select id="se-bone-parent"${structAttr}><option value="">(根)</option>${parentOptions}</select></div>
       <div class="row"><label>X</label><input type="number" id="se-bone-x" step="1" ${animateKeyHint} value="${poseValue(bone.x, 'x')}"></div>
@@ -6839,7 +6892,7 @@ export class SkeletonEditor {
         <div style="font-size:12px;color:#7ec8ff;margin-bottom:4px;">关联挂件（${boundSlots.length}）<span style="color:#5a6a90;font-size:10px;">— 点击行选中槽位，可改绑定骨骼/偏移/尺寸</span></div>
         ${boundRows || '<div class="se-empty" style="text-align:left;">无挂件——左侧部件库/图片库「→挂骨骼」，或直接拖图进画布落到本骨骼</div>'}
       </div>
-      <div class="se-empty" style="text-align:left;">画布：拖骨身=移动 / 黄环/角外圈=绕关节旋转 / 黄点（骨骼自身方向末端）=调骨骼长度·挂图零变形（Shift=沿轴平移骨骼）/ 8 手柄=缩放骨骼（挂图默认不跟随缩放·需压扁拉伸时把挂件「跟随缩放」设为跟随）/ Alt+点击=穿透图片选骨骼 / 滚轮缩放 / 右键平移</div>
+      <div class="se-empty" style="text-align:left;">画布：拖骨点关节环/长度柄（或未覆盖图片的骨身）=移动骨骼（装配模式绑定挂图随骨骼一起移动）/ 拖图片=只移动图片（调相对骨骼的绑定偏移）/ 黄环/角外圈=绕关节旋转 / 黄点（骨骼自身方向末端）=调骨骼长度·挂图零变形（Shift=沿轴平移骨骼）/ 8 手柄=缩放骨骼（挂图默认不跟随缩放·需压扁拉伸时把挂件「跟随缩放」设为跟随）/ Alt+点击=穿透图片选骨骼 / 仅骨架模式可拖任意骨身 / 滚轮缩放 / 右键平移</div>
     `;
     // 关联挂件行点击 → 选中该槽位（检查器切到槽位属性，骨骼下拉可换绑且保持世界位置）
     for (const row of body.querySelectorAll('.se-bound-slot-row')) {
@@ -6863,16 +6916,9 @@ export class SkeletonEditor {
           this._renderTimeline();
           return;
         }
-        // 装配模式写静止姿态（x/y/rot）：子树挂图保持世界位置（与拖拽/状态栏同语义）
-        const snapshot = (this.editMode === 'setup' && (field === 'x' || field === 'y' || field === 'rot'))
-          ? this._collectSubtreeSlotAnchors(bone.id)
-          : null;
-        bone[field] = value;
+        // 装配模式写当前方向静止姿态（x/y/rot）：绑定挂图随骨骼一起移动（与拖拽/状态栏同语义）
+        this._writeBoneRest(bone, { [field]: value });
         this._markDirty();
-        if (snapshot) {
-          this.runtime = parseSkeletonAsset(this.doc);
-          this._restoreSlotAnchorsWorld(snapshot);
-        }
         this._afterDocChange();
       });
     };
@@ -6958,7 +7004,9 @@ export class SkeletonEditor {
     const hintEl = bar.querySelector('#se-ov-hint');
     if (hintEl) {
       hintEl.textContent = this.editMode === 'setup'
-        ? 'Enter 应用（写入静止姿态·绑定态）'
+        ? (this.previewDirection === 'down'
+          ? 'Enter 应用（写入静止姿态·绑定态）'
+          : `Enter 应用（写入${SKELETON_DIRECTION_LABELS[this.previewDirection] || this.previewDirection}专用静止姿态）`)
         : 'Enter 应用（自动打关键帧）';
     }
     // 缩放显示：本=采样局部缩放（关键帧）；世界=父链累乘缩放（作用于骨架比例）。
@@ -8099,11 +8147,10 @@ export class SkeletonEditor {
    */
   _refreshSlotObject(slotId) {
     const slot = this._slotById(slotId);
-    const attachment = slot?.attachment;
-    const assetId = attachment ? (attachment.assetId || attachment.spriteSheet || '') : '';
-    if (!slot || !(assetId && this.imageCatalog.has(assetId))) return false;
-    this._reloadImageElement(assetId);
-    this._toast(`已刷新对象 ${slot.id}：正在重新加载图片 ${assetId}`);
+    if (!slot) return false;
+    const reloaded = this._reloadSlotImages(slot);
+    if (reloaded.length === 0) return false;
+    this._toast(`已刷新对象 ${slot.id}：正在重新加载 ${reloaded.length} 张图片（${reloaded.map(id => SkeletonEditor._displayName(id)).join('、')}）`);
     return true;
   }
 
@@ -8117,20 +8164,18 @@ export class SkeletonEditor {
       slot.bone = newBoneId;
       return true;
     }
-    const world = this._boneWorldTransforms();
-    const oldBone = world.get(slot.bone);
-    const newBone = world.get(newBoneId);
-    if (!oldBone || !newBone) {
-      slot.bone = newBoneId;
-      return true;
-    }
-    const cos = Math.cos(oldBone.rad);
-    const sin = Math.sin(oldBone.rad);
-    const invCos = Math.cos(-newBone.rad);
-    const invSin = Math.sin(-newBone.rad);
     const r1 = value => Math.round(value * 10) / 10;
-    // 局部(旧骨) → 世界 → 局部(新骨)；基准与各方向覆盖分别换算，保证换绑后每个方向的摆位都不变
-    const rebase = offset => {
+    // 局部(旧骨) → 世界 → 局部(新骨)；基准按正面骨骼姿态换算，各方向覆盖按该方向骨骼姿态换算
+    // （骨骼可配方向静止覆盖：不同方向骨位姿不同，不能共用同一份变换）
+    const rebase = (offset, formKey) => {
+      const world = this._boneWorldTransformsFor(formKey);
+      const oldBone = world.get(slot.bone);
+      const newBone = world.get(newBoneId);
+      if (!oldBone || !newBone) return { x: offset.x ?? 0, y: offset.y ?? 0, rot: offset.rot ?? 0 };
+      const cos = Math.cos(oldBone.rad);
+      const sin = Math.sin(oldBone.rad);
+      const invCos = Math.cos(-newBone.rad);
+      const invSin = Math.sin(-newBone.rad);
       const worldX = oldBone.x + (offset.x || 0) * cos - (offset.y || 0) * sin;
       const worldY = oldBone.y + (offset.x || 0) * sin + (offset.y || 0) * cos;
       const dx = worldX - newBone.x;
@@ -8141,13 +8186,13 @@ export class SkeletonEditor {
         rot: r1((oldBone.rad + (offset.rot || 0) * Math.PI / 180 - newBone.rad) * 57.29578)
       };
     };
-    const rebased = rebase({ x: att.x ?? 0, y: att.y ?? 0, rot: att.rot ?? 0 });
+    const rebased = rebase({ x: att.x ?? 0, y: att.y ?? 0, rot: att.rot ?? 0 }, 'down');
     att.x = rebased.x;
     att.y = rebased.y;
     att.rot = rebased.rot;
     if (att.directionOffsets) {
       for (const key of Object.keys(att.directionOffsets)) {
-        const next = rebase(att.directionOffsets[key]);
+        const next = rebase(att.directionOffsets[key], key);
         att.directionOffsets[key].x = next.x;
         att.directionOffsets[key].y = next.y;
         att.directionOffsets[key].rot = next.rot;

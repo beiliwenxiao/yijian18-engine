@@ -62,6 +62,8 @@ export class SkeletonComponent extends Component {
     this.bakeStepMs = 20;
     this._bakedClips = new Map();
     this._bakedRestPose = null;
+    this._bakedRestByForm = new Map();  // 有骨骼方向覆盖的资产：formKey → 该方向静止姿态（懒缓存）
+    this._poseFormKey = undefined;      // 上次求世界姿态所用的方向形态键（切换即重算）
     this._localPoseOut = new Map();
     this._worldPose = null;
     this._poseDirty = true;
@@ -83,6 +85,8 @@ export class SkeletonComponent extends Component {
     // 换资产 = 骨骼/剪辑全变 → 烘焙表与静止姿态缓存失效
     this._bakedClips.clear();
     this._bakedRestPose = null;
+    this._bakedRestByForm.clear();
+    this._poseFormKey = undefined;
     this._fkWorldPose = null;
     this._worldPose = null;
     // 换资产 = 槽位 turnDelay/turnFade 配置全变 → 转身过渡状态失效
@@ -188,11 +192,17 @@ export class SkeletonComponent extends Component {
    * 存在 IK 约束时：FK 采样 → IK 求解 → 最终世界变换。
    * FK 世界变换走复用缓冲（composeWorldTransformsInto），每帧重算零分配；
    * IK 命中时返回 IK 产物（内部克隆，不复用）。消费方须当帧读毕。
+   * @param {string|null} [formKey] - 方向形态键（应用骨骼按方向静止覆盖；缺省正面基准）
    * @returns {Map(boneId -> {x,y,rot,sx,sy,rad})|null}
    */
-  getWorldPose() {
+  getWorldPose(formKey = null) {
     const asset = this.skeletonAsset;
     if (!asset) return null;
+    const key = formKey || null;
+    if (this._poseFormKey !== key) {
+      this._poseFormKey = key;
+      this._poseDirty = true;
+    }
     if (!this._worldPose || this._poseDirty) {
       const clip = asset.clips.get(this.currentClip) || null;
       const local = this._sampleLocalPose(clip);
@@ -214,34 +224,55 @@ export class SkeletonComponent extends Component {
    * @returns {Map} 局部姿势（boneId -> {x,y,rot,sx,sy}）
    */
   _sampleLocalPose(clip) {
-    if (!clip) return createRestLocalPose(this.skeletonAsset);
+    if (!clip) return createRestLocalPose(this.skeletonAsset, this._poseFormKey);
     const baked = this.useBakedClips === false ? null : this._bakedClip(clip);
     if (!baked) {
-      return evaluateSkeletonPose(this.skeletonAsset, clip, this.clipTime).local;
+      return evaluateSkeletonPose(this.skeletonAsset, clip, this.clipTime, this._poseFormKey).local;
     }
     this._localPoseOut.clear();
     const sampled = sampleBakedClip(baked, this.clipTime, this._localPoseOut);
     // 烘焙表只含有轨道的骨骼 → 补齐无轨道骨骼的静止姿态（IK 求解与世界组合都要完整局部姿势）
-    if (this._bakedRestPose) {
-      for (const [boneId, value] of this._bakedRestPose) {
-        if (!sampled.has(boneId)) sampled.set(boneId, { ...value });
-      }
+    const restPose = this._restPoseForForm();
+    for (const [boneId, value] of restPose) {
+      if (!sampled.has(boneId)) sampled.set(boneId, { ...value });
     }
     return sampled;
   }
 
   /**
+   * 当前方向的静止局部姿态（缓存）：无骨骼方向覆盖的资产全方向共用一份；
+   * 有覆盖的资产按 formKey 懒建缓存（避免每帧重建 Map）。
+   * @returns {Map}
+   */
+  _restPoseForForm() {
+    const asset = this.skeletonAsset;
+    if (asset?.hasBoneDirectionOffsets !== true) {
+      if (!this._bakedRestPose) this._bakedRestPose = createRestLocalPose(asset);
+      return this._bakedRestPose;
+    }
+    const key = this._poseFormKey || 'down';
+    let rest = this._bakedRestByForm.get(key);
+    if (!rest) {
+      rest = createRestLocalPose(asset, key);
+      this._bakedRestByForm.set(key, rest);
+    }
+    return rest;
+  }
+
+  /**
    * 取（并懒构建）剪辑的烘焙表。
+   * 有骨骼方向覆盖的资产：烘焙结果依赖方向静止姿态，缓存键含 formKey。
    * @param {Object} clip - 剪辑
    * @returns {Object|null} 烘焙产物
    */
   _bakedClip(clip) {
     if (!clip) return null;
-    const name = clip.name;
-    if (this._bakedClips.has(name)) return this._bakedClips.get(name);
-    if (!this._bakedRestPose) this._bakedRestPose = createRestLocalPose(this.skeletonAsset);
-    const baked = bakeClip(clip, this._bakedRestPose, { stepMs: this.bakeStepMs });
-    this._bakedClips.set(name, baked);
+    const hasFormRest = this.skeletonAsset?.hasBoneDirectionOffsets === true;
+    const cacheKey = hasFormRest ? `${this._poseFormKey || 'down'}|${clip.name}` : clip.name;
+    if (this._bakedClips.has(cacheKey)) return this._bakedClips.get(cacheKey);
+    const restPose = this._restPoseForForm();
+    const baked = bakeClip(clip, restPose, { stepMs: this.bakeStepMs });
+    this._bakedClips.set(cacheKey, baked);
     return baked;
   }
 

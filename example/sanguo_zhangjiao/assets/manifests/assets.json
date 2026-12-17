@@ -14037,6 +14037,111 @@
       "revision": 1
     },
     {
+      "assetId": "player-girl-001.parts.hairFront-front",
+      "imageId": "player-girl-001.parts.hairFront-front",
+      "category": "character-part",
+      "usage": [
+        "player-girl-001-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-001/parts/hairFront-front.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-001/parts/hairFront-front.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-001.parts.hairFront-front"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-001.parts.hairSide-side",
+      "imageId": "player-girl-001.parts.hairSide-side",
+      "category": "character-part",
+      "usage": [
+        "player-girl-001-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-001/parts/hairSide-side.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-001/parts/hairSide-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-001.parts.hairSide-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-001.parts.hairBack-up",
+      "imageId": "player-girl-001.parts.hairBack-up",
+      "category": "character-part",
+      "usage": [
+        "player-girl-001-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-001/parts/hairBack-up.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-001/parts/hairBack-up.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-001.parts.hairBack-up"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 64,
+        "cellHeight": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "player-girl-001.parts.neckSlot-front",
       "imageId": "player-girl-001.parts.neckSlot-front",
       "category": "character-part",
@@ -15533,7 +15638,7 @@
       "animations": [],
       "targetPhase": "P1",
       "status": "ai-generated",
-      "revision": 1
+      "revision": 5
     },
     {
       "assetId": "player-girl-001.parts.armor-vest-front",
@@ -21153,6 +21258,1036 @@
       },
       "animations": [],
       "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "skeleton.player-girl-002",
+      "imageId": "skeleton.player-girl-002",
+      "category": "character-skeleton",
+      "usage": [
+        "player-skeleton"
+      ],
+      "sourceFile": "assets/skeletons/player-girl-002.json",
+      "runtime2D": {
+        "path": "assets/skeletons/player-girl-002.json",
+        "mode": "skeleton"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "skeleton.player-girl-002"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 96,
+        "height": 96
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 6
+    },
+    {
+      "assetId": "player-girl-002.parts.weapon-spear",
+      "imageId": "player-girl-002.parts.weapon-spear",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/weapon-spear.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/weapon-spear.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.weapon-spear"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.weapon-axe",
+      "imageId": "player-girl-002.parts.weapon-axe",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/weapon-axe.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/weapon-axe.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.weapon-axe"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.15625
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.skirt-back",
+      "imageId": "player-girl-002.parts.skirt-back",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/skirt-back.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/skirt-back.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.skirt-back"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.09375
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.upper-arm",
+      "imageId": "player-girl-002.humanoid.upper-arm",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/upper-arm.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/upper-arm.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.upper-arm"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 28,
+        "height": 68
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.forearm",
+      "imageId": "player-girl-002.humanoid.forearm",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/forearm.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/forearm.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.forearm"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 28,
+        "height": 56
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.chest",
+      "imageId": "player-girl-002.humanoid.chest",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/chest.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/chest.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.chest"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.chest-side",
+      "imageId": "player-girl-002.humanoid.chest-side",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/chest-side.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/chest-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.chest-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.chest-up",
+      "imageId": "player-girl-002.humanoid.chest-up",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/chest-up.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/chest-up.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.chest-up"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.waist",
+      "imageId": "player-girl-002.humanoid.waist",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/waist.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/waist.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.waist"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 128,
+        "height": 128
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.waist-side",
+      "imageId": "player-girl-002.humanoid.waist-side",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/waist-side.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/waist-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.waist-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 56,
+        "height": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.waist-up",
+      "imageId": "player-girl-002.humanoid.waist-up",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/waist-up.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/waist-up.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.waist-up"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 56,
+        "height": 48
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.head-front",
+      "imageId": "player-girl-002.parts.head-front",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/head-front.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/head-front.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.head-front"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.375
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.head-side",
+      "imageId": "player-girl-002.parts.head-side",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/head-side.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/head-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.head-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.375
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.head-back",
+      "imageId": "player-girl-002.parts.head-back",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/head-back.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/head-back.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.head-back"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.375
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.hair-heroine-front",
+      "imageId": "player-girl-002.parts.hair-heroine-front",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/hair-heroine-front.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/hair-heroine-front.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.hair-heroine-front"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.hair-heroine-side",
+      "imageId": "player-girl-002.parts.hair-heroine-side",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/hair-heroine-side.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/hair-heroine-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.hair-heroine-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.hair-heroine-back",
+      "imageId": "player-girl-002.parts.hair-heroine-back",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/hair-heroine-back.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/hair-heroine-back.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.hair-heroine-back"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.thigh",
+      "imageId": "player-girl-002.humanoid.thigh",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/thigh.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/thigh.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.thigh"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.shin",
+      "imageId": "player-girl-002.humanoid.shin",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/shin.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/shin.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.shin"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 32,
+        "height": 108
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.weapon-skinningKnife",
+      "imageId": "player-girl-002.parts.weapon-skinningKnife",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/weapon-skinningKnife.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/weapon-skinningKnife.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.weapon-skinningKnife"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.weapon-wolfFang",
+      "imageId": "player-girl-002.parts.weapon-wolfFang",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/weapon-wolfFang.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/weapon-wolfFang.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.weapon-wolfFang"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.weapon-bow",
+      "imageId": "player-girl-002.parts.weapon-bow",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/weapon-bow.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/weapon-bow.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.weapon-bow"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.weapon-staff",
+      "imageId": "player-girl-002.parts.weapon-staff",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/weapon-staff.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/weapon-staff.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.weapon-staff"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.neck",
+      "imageId": "player-girl-002.humanoid.neck",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/neck.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/neck.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.neck"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 24,
+        "height": 24
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.foot-down",
+      "imageId": "player-girl-002.humanoid.foot-down",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/foot-down.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/foot-down.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.foot-down"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 48,
+        "height": 20
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.foot",
+      "imageId": "player-girl-002.humanoid.foot",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/foot.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/foot.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.foot"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 48,
+        "height": 20
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.humanoid.foot-up",
+      "imageId": "player-girl-002.humanoid.foot-up",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts-humanoid/foot-up.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts-humanoid/foot-up.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.humanoid.foot-up"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 48,
+        "height": 20
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.wolf-hide-vest",
+      "imageId": "player-girl-002.parts.wolf-hide-vest",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/wolf-hide-vest.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/wolf-hide-vest.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.wolf-hide-vest"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.wolf-hide-skirt",
+      "imageId": "player-girl-002.parts.wolf-hide-skirt",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/wolf-hide-skirt.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/wolf-hide-skirt.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.wolf-hide-skirt"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.wolf-hide-boots",
+      "imageId": "player-girl-002.parts.wolf-hide-boots",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/wolf-hide-boots.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/wolf-hide-boots.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.wolf-hide-boots"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "player-girl-002.parts.wolf-hide-bracers",
+      "imageId": "player-girl-002.parts.wolf-hide-bracers",
+      "category": "character-part",
+      "usage": [
+        "player-girl-002-skeleton-part"
+      ],
+      "sourceFile": "assets/images/player-girl-002/parts/wolf-hide-bracers.png",
+      "runtime2D": {
+        "path": "assets/images/player-girl-002/parts/wolf-hide-bracers.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player-girl-002.parts.wolf-hide-bracers"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
       "status": "ai-generated",
       "revision": 1
     }

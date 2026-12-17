@@ -231,6 +231,13 @@ export function exportSkeletonToSpine(doc, options = {}) {
         reason: 'Spine 无「继承父级位移与缩放但不继承旋转」的 transform 模式，已退化为 normal'
       });
     }
+    if (bone.directionOffsets && Object.keys(bone.directionOffsets).length > 0) {
+      lossy.push({
+        feature: 'bone.directionOffsets',
+        bone: bone.id,
+        reason: 'Spine 骨骼只有一套静止姿态，无按方向覆盖，已仅导出正面基准姿态'
+      });
+    }
     const entry = {
       name: str(bone.id),
       x: num(bone.x),

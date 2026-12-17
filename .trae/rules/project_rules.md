@@ -87,6 +87,10 @@ inclusion: always
 - **挂图默认不跟随骨骼缩放**：`slot.follow` 缺省 `noScale`——渲染时挂图只取骨骼的
   位置与旋转，不乘骨骼世界缩放（等价 Unity「骨骼缩放=顶点变形、贴图尺寸独立」）。
   需要 squash & stretch 的挂件显式设 `follow='bone'`。
+- **编辑器装配模式（setup）的拖拽语义**：移动/旋转/缩放/微移/IK/数值改骨骼静止姿态时，
+  绑定挂图随骨骼一起移动（不做世界固定补偿）；拖图片只移动图片自身（调该方向挂点偏移）。
+  画布点选时图片像素优先于「被选中骨骼」的骨身/隐形旋转圈，拖骨骼用可见关节环/长度柄、
+  `Alt` 穿透或「仅骨架」模式——避免选中骨骼后无法拖动被它覆盖的肢体。
 - **骨骼继承模式** `bone.inherit`（Spine Transform Mode 等价，决定本骨骼如何继承父级）：
   `normal`（全继承，缺省）/ `noScale`（继承位移+旋转，不继承父级缩放）/
   `noRotation`（继承位移+缩放，不继承父级旋转）/ `translationOnly`（只继承父级位移）。
@@ -160,6 +164,14 @@ inclusion: always
 - **每形态可配两类数据**（存 `attachment.directionOffsets[形态键]`）：
   偏移 `x/y/rot` + **形态图** `assetId/width/height`（不同形态用不同部件图）。
   未配置该形态 → 逐字段回退顶层，即「沿用正面基准图」，运行时与编辑器预览同口径。
+- **形态图 `width/height` 是绘制矩形的世界尺寸，必须与图片逻辑画布口径（px÷4）一致**：
+  图片改分辨率/画布（如 chest-side/chest-up 从 104×80 改为 128×128 = 32×32 逻辑×4）后，
+  必须同步 `width/height`（26×20 → 32×32）与 manifest `bounds`；否则渲染仍按旧矩形绘制，
+  内容占比被压缩 → 角色躯干明显变小、挤扁。
+- **骨骼方向静止覆盖**（`bone.directionOffsets[形态键]`，字段 `x/y/rot/scaleX/scaleY` 可缺省回退顶层）：
+  编辑器非正面预览下改骨骼（拖拽/旋转/缩放/数值/微移/IK/贴地）只写该形态覆盖，正面基准不动；
+  运行时 `SkeletonRenderer` 将形态键传给 `SkeletonComponent.getWorldPose(formKey)`，
+  `createRestLocalPose(skeleton, formKey)` 应用覆盖（`sideL` 未配回退 `side`）。无此字段的存量资产零影响。
 - 编辑器：工具条 7 个方向按钮；槽位检查器「形态图」区（部件图下拉 + 绘制宽高 + 置空回基准）。
 - 斜向专属动画剪辑命名 `walk_SE` / `idle_SW` 等；缺失时回退正/背剪辑
   （`SKELETON_DIAGONAL_FALLBACK`，与附件形态回退是两套语义，不要混用）。

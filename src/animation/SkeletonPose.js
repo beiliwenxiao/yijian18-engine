@@ -29,10 +29,31 @@ import { segmentProgress, angleLerp } from './SkeletonCurve.js';
 
 const DEG2RAD = Math.PI / 180;
 
-/** 静止局部姿态：Map(boneId -> { x, y, rot, sx, sy })。 */
-export function createRestLocalPose(skeleton) {
+/**
+ * 静止局部姿态：Map(boneId -> { x, y, rot, sx, sy })。
+ * 传入 formKey 时应用骨骼按方向形态的静止覆盖（bone.directionOffsets，缺字段回退顶层）；
+ * sideL 未单独配置时回退 side（与附件形态图的 sideL→side 语义一致）。
+ * @param {Object} skeleton - parseSkeletonAsset 产物
+ * @param {string|null} [formKey] - 方向形态键（缺省 = 正面基准/共用静止姿态）
+ */
+export function createRestLocalPose(skeleton, formKey = null) {
   const pose = new Map();
+  const useForm = !!formKey && skeleton.hasBoneDirectionOffsets === true;
   for (const bone of skeleton.bones.values()) {
+    if (useForm && bone.directionOffsets) {
+      const override = bone.directionOffsets[formKey]
+        || (formKey === 'sideL' ? bone.directionOffsets.side : null);
+      if (override) {
+        pose.set(bone.id, {
+          x: override.x !== undefined ? override.x : bone.x,
+          y: override.y !== undefined ? override.y : bone.y,
+          rot: override.rot !== undefined ? override.rot : bone.rot,
+          sx: override.scaleX !== undefined ? override.scaleX : bone.scaleX,
+          sy: override.scaleY !== undefined ? override.scaleY : bone.scaleY
+        });
+        continue;
+      }
+    }
     pose.set(bone.id, { x: bone.x, y: bone.y, rot: bone.rot, sx: bone.scaleX, sy: bone.scaleY });
   }
   return pose;
@@ -312,10 +333,14 @@ export function followScaleFor(follow, boneWorld, mix = 1) {
 
 /**
  * 一站式：静止姿态 → 采样 → 世界变换。
+ * @param {Object} skeleton - parseSkeletonAsset 产物
+ * @param {Object|null} clip - 剪辑（null=静止姿态）
+ * @param {number} timeMs - 剪辑时间（毫秒）
+ * @param {string|null} [formKey] - 方向形态键（应用骨骼方向静止覆盖；缺省正面基准）
  * @returns {{ local: Map, world: Map }}
  */
-export function evaluateSkeletonPose(skeleton, clip, timeMs) {
-  const rest = createRestLocalPose(skeleton);
+export function evaluateSkeletonPose(skeleton, clip, timeMs, formKey = null) {
+  const rest = createRestLocalPose(skeleton, formKey);
   const local = sampleClip(clip, timeMs, rest);
   const world = composeWorldTransforms(skeleton, local);
   return { local, world };

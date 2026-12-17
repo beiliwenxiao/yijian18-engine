@@ -29,6 +29,8 @@ const ATTACHMENT_TYPES = ['empty', 'image', 'slice', 'sequence'];
 const EASE_TYPES = ['linear', 'easeInOut'];
 const INHERIT_MODES = ['normal', 'noScale', 'noRotation', 'translationOnly'];
 const SLOT_FOLLOW_MODES = ['noScale', 'bone'];
+const ATTACHMENT_DIRECTION_FIELDS = ['x', 'y', 'rot', 'width', 'height', 'sx', 'sy', 'sw', 'sh'];
+const BONE_DIRECTION_FIELDS = ['x', 'y', 'rot', 'scaleX', 'scaleY'];
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isFiniteNumber = value => Number.isFinite(Number(value));
@@ -84,6 +86,7 @@ export function validateSkeletonAsset(doc) {
       errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${path}.inherit`,
         `骨骼继承模式必须是 ${INHERIT_MODES.join('/')} 之一`));
     }
+    validateDirectionOffsets(bone.directionOffsets, `${path}.directionOffsets`, errors, warnings, BONE_DIRECTION_FIELDS);
     if (bone.parent != null && !boneIds.has(String(bone.parent).trim()) ) {
       // 父骨骼可能声明在后：延后统一检查，这里只记录声明
     }
@@ -293,7 +296,7 @@ export function validateSkeletonAsset(doc) {
  * SW/NW/sideL 配专属图是合法配置：渲染器「有配置用配置，无配置才走镜像」——
  * 配了图按原生方向直接绘制（免镜像），与 SE/NE 同图则视为显式镜像复用（保持镜像）。
  */
-function validateDirectionOffsets(offsets, path, errors, warnings) {
+function validateDirectionOffsets(offsets, path, errors, warnings, fields = ATTACHMENT_DIRECTION_FIELDS) {
   if (offsets === undefined) return;
   if (!isObject(offsets)) {
     errors.push(makeError(ValidationCode.TYPE_MISMATCH, path, 'directionOffsets 必须是对象'));
@@ -309,7 +312,7 @@ function validateDirectionOffsets(offsets, path, errors, warnings) {
       errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${path}.${formKey}`, '方向形态覆盖必须是对象'));
       continue;
     }
-    for (const field of ['x', 'y', 'rot', 'width', 'height', 'sx', 'sy', 'sw', 'sh']) {
+    for (const field of fields) {
       if (form[field] !== undefined && !isFiniteNumber(form[field])) {
         errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${path}.${formKey}.${field}`,
           `方向形态覆盖的 ${field} 必须是数字`));

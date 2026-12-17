@@ -74,7 +74,9 @@ export class SkeletonRenderer {
     if (!asset) return false; // JSON 尚在加载：交由调用方兜底
     if (skeletonComponent.skeletonAsset !== asset) skeletonComponent.setSkeletonAsset(asset);
 
-    const worldPose = skeletonComponent.getWorldPose();
+    // 方向形态键：骨骼方向静止覆盖与附件形态图共用同一键（left → sideL，未配 sideL 回退 side）
+    const formKey = resolveAttachmentFormKey(sprite?.direction);
+    const worldPose = skeletonComponent.getWorldPose(formKey);
     if (!worldPose) return false;
 
     // 设计尺寸 → 实体尺寸：等比，以高度为基准（骨骼根原点=脚底中心）
@@ -110,9 +112,7 @@ export class SkeletonRenderer {
       if (!boneWorld) continue;
 
       // 方向性附件偏移（背挂武器等按朝向摆位）：side/up/斜向覆盖缺省时逐字段回退顶层值。
-      // 附件形态键：left 走独立 sideL（配了左侧美术的资产可完全免镜像）；
-      // 未配 sideL 的老资产逐字段回退到 side（行为不变）。
-      const formKey = resolveAttachmentFormKey(sprite?.direction);
+      // 附件形态键 formKey 在循环外已解析（left 走独立 sideL，未配 sideL 逐字段回退 side）。
       // 转身过渡（分层转身 + 交叉淡化）：形态变化后按各槽位 turnDelayMs/turnFadeMs
       // 计算局部进度——延迟期内画旧形态，交叉期双形态叠画（旧淡出新淡入），其余画新形态。
       // 常态（无过渡/槽位未配置）turnPhase='to' = 原路径，零额外开销。
