@@ -138,7 +138,7 @@
       "x": 11,
       "y": 0,
       "rot": 0,
-      "scaleX": 1,
+      "scaleX": 1.13,
       "scaleY": 1,
       "length": 26
     },
@@ -569,8 +569,8 @@
       "attachment": {
         "type": "image",
         "assetId": "player-girl-001.parts.legThighL-front",
-        "x": 0,
-        "y": 0,
+        "x": -5.5,
+        "y": -8,
         "rot": 0,
         "visible": true,
         "width": 64,
@@ -984,8 +984,8 @@
       "z": 13,
       "attachment": {
         "type": "image",
-        "x": 0,
-        "y": 0,
+        "x": -1.5,
+        "y": 9.8,
         "rot": 90,
         "assetId": "player-girl-001.parts.armor-boots-front",
         "width": 64,
@@ -1143,35 +1143,35 @@
             {
               "t": 0,
               "rot": 0,
-              "x": 0,
-              "y": -2.5,
+              "x": 0.6,
+              "y": -13.9,
               "scaleX": 1,
               "scaleY": 1,
               "ease": "linear"
             },
             {
-              "t": 450,
+              "t": 449,
               "rot": 2,
-              "x": 0,
-              "y": -0.61,
+              "x": 0.3,
+              "y": -14.1,
               "scaleX": 1,
               "scaleY": 1,
               "ease": "easeInOut"
             },
             {
-              "t": 900,
+              "t": 898,
+              "x": 0.2,
+              "y": -15.4,
               "rot": 2,
-              "x": 0,
-              "y": -0.61,
               "scaleX": 1,
               "scaleY": 1,
               "ease": "easeInOut"
             },
             {
-              "t": 1350,
+              "t": 1353,
               "rot": 0,
-              "x": 0,
-              "y": -2.5,
+              "x": -0.2,
+              "y": -14.6,
               "scaleX": 1,
               "scaleY": 1,
               "ease": "easeInOut"
