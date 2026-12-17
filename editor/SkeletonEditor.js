@@ -138,7 +138,7 @@ export class SkeletonEditor {
     this._libDrag = null;            // 库条目拖入画布的组合预览态：{ partId, assetId, mx, my, dropWorld, hoverBone }
     this._bindPending = null;        // 虚线绑定模式态：{ assetId, hoverBoneId, mx, my }——虚线连鼠标指向最近骨骼，左键点击完成绑定
     this._partCheckResult = null;    // 部件体检结果（会话态）：{ rows, at }
-    this._alphaBoundsCache = new Map(); // 附件非透明像素包围盒缓存（key: assetId|srcRect）
+    this._alphaBoundsCache = new Map(); // 附件 alpha 信息缓存：{ bounds, mask, sw, sh }（key: assetId|srcRect）
     this._alphaSampleCanvas = null;     // alpha 扫描离屏画布
     // 图层式编辑辅助（会话态，不写入骨骼 JSON）：
     //   隐藏=仅编辑器预览不画（对齐场景编辑器物品级 👁 语义）；锁定=画布点选/拖拽跳过（防误触）。
@@ -534,7 +534,8 @@ export class SkeletonEditor {
       const mx = event.clientX - rect.left;
       const my = event.clientY - rect.top;
       const world = this._boneWorldTransforms();
-      const hitSlotId = this._hitAttachment(mx, my, world);
+      // 右键命中与左键同口径：选中件可见像素内优先（粘滞选中），否则取最上层附件
+      const hitSlotId = this._hitSelectedSlots(mx, my, world) || this._hitAttachment(mx, my, world);
       const hitBone = hitSlotId ? null : this._pickBone(mx, my, world);
       if (!hitSlotId && !hitBone) return;
       if (hitSlotId) {
@@ -3186,108 +3187,148 @@ export class SkeletonEditor {
     }
     const world = this._boneWorldTransforms();
     const additive = event.ctrlKey || event.metaKey;
-    // 统一手势（无模式）：① 骨点 10px=选中+移动（骨点是骨骼最可靠抓点，优先于图片遮挡）
-    // ② 角手柄盒外环带=旋转（骨骼绕自身关节，图片绕已点选的小方框或盒中心）③ 小方框=缩放 ④ 图片/骨身按住=移动 ⑤ 空白=框选
-    if (!additive && !event.altKey) {
-      const originHit = this._pickBoneOrigin(mx, my, world, 10, null);
-      if (originHit && !this._isBoneLocked(originHit) && !this._isBoneHidden(originHit)) {
-        const originBone = this._boneById(originHit);
-        if (originBone) {
-          if (!this.selectedBones.has(originHit)) {
-            this.selectedBone = originHit;
-            this.selectedSlot = null;
+    // 统一手势（无模式），命中优先级对齐主流骨骼编辑器（Spine/DragonBones 式粘滞选中）：
+    // ① 选中对象的变换盒：角外圈=旋转，8 手柄=缩放（小半径，只认手柄附近，不抢主体拖动）
+    // ② 粘滞选中：当前选中挂件可见像素内按下 = 直接拖它，不被上层重叠件/骨点抢走
+    // ③ 粘滞选中骨骼：已选中骨骼的骨点/骨身内按下 = 直接拖它（即使被图片覆盖）
+    // ④ 挂件优先于骨骼：最上层附件像素命中（骨点需 Alt 穿透，或先在树/列表里选骨再拖）
+    // ⑤ 骨骼骨点/骨身 ⑥ 空白=框选
+    if (!additive) {
+      if (!event.altKey) {
+        const box = this._selectedObjectBox(world);
+        if (box) {
+          const rotHit = this._hitRotateZone(mx, my, box);
+          if (rotHit) {
+            this._beginObjectRotate(box, mx, my, world);
+            return;
           }
-          if (this._rotPivot?.targetId !== originHit) this._rotPivot = null;
-          this._renderBoneTree();
-          this._renderSlotList();
-          this._renderInspector();
-          this._beginBoneMove(originBone, mx, my, world);
+          const handleHit = this._hitBoxHandles(mx, my, box);
+          if (handleHit) {
+            this._beginHandleScale(box, handleHit, mx, my, world);
+            return;
+          }
+        }
+        // 粘滞选中：选中挂件在自己可见像素（或绑定点热区）内按下 → 直接拖它
+        if (this.selectedSlots.size > 0) {
+          const stickySlotId = this._hitSelectedSlots(mx, my, world)
+            || this._hitSelectedAnchorZone(mx, my, world);
+          if (stickySlotId) {
+            this._beginAttachMove(stickySlotId, mx, my, world, event.shiftKey === true);
+            return;
+          }
+        }
+      }
+      // 粘滞选中骨骼：主选中是骨骼且按在其骨点/骨身上 → 直接拖它（不被覆盖它的图片抢走）
+      if (!event.altKey && !this.selectedSlot && this.selectedBone) {
+        const stickyBone = this._hitBoneById(this.selectedBone, mx, my, world);
+        if (stickyBone) {
+          this._beginBonePointer(stickyBone, mx, my, world, event);
           return;
         }
       }
-    }
-    const box = this._selectedObjectBox(world);
-    if (box && !additive && !event.altKey) {
-      const rotHit = this._hitRotateZone(mx, my, box);
-      if (rotHit) {
-        this._beginObjectRotate(box, mx, my, world);
-        return;
+      // 命中槽位附件（像素级 alpha；Alt+点击穿透选骨骼）。
+      // 按住拖动 = 移动（Shift+拖 = 允许拖放换绑，拖到目标骨骼原点附近松手重挂）
+      if (!event.altKey) {
+        const hitSlotId = this._hitAttachment(mx, my, world);
+        if (hitSlotId) {
+          this._beginAttachMove(hitSlotId, mx, my, world, event.shiftKey === true);
+          return;
+        }
       }
-      const handleHit = this._hitBoxHandles(mx, my, box);
-      if (handleHit) {
-        this._beginHandleScale(box, handleHit, mx, my, world);
-        return;
+      // 命中骨骼骨点（10px 可靠抓点）/骨身（原点优先评分；锁定/隐藏跳过）。
+      // 仅图片模式骨骼线不可见，不参与命中（Alt 穿透仍可选骨；已选骨骼走上面的粘滞分支）
+      if (this.displayMode !== 'images' || event.altKey) {
+        const originHit = this._pickBoneOrigin(mx, my, world, 10, null);
+        const hit = (originHit && !this._isBoneHidden(originHit) ? this._boneById(originHit) : null)
+          || this._pickBone(mx, my, world);
+        if (hit) {
+          this._beginBonePointer(hit, mx, my, world, event);
+          return;
+        }
       }
+      // 空白：清空选择并框选
+      this._clearSelection();
+      this._drag = { kind: 'marquee', startX: mx, startY: my, currentX: mx, currentY: my, additive: false };
+      this._renderBoneTree();
+      this._renderSlotList();
+      this._renderInspector();
+      return;
     }
-    // 命中槽位附件（alpha 精确命中；Alt+点击穿透选骨骼；Ctrl=加选/减选）。
-    // 按住拖动 = 移动（Shift+拖 = 允许拖放换绑，拖到目标骨骼原点附近松手重挂）
+    // Ctrl/⌘ 点击：加选/减选（不开始拖拽；绕过粘滞，按最上层命中切换）
     if (!event.altKey) {
       const hitSlotId = this._hitAttachment(mx, my, world)
-        // 绑定点热区：主选中槽位黄菱形 8px 内即使图片像素透明也命中（点绑定点=可靠抓图）
         || this._hitSelectedAnchorZone(mx, my, world);
       if (hitSlotId) {
         const slot = this._slotById(hitSlotId);
-        if (additive) {
-          // Ctrl+点击：加选/减选，不开始拖拽
-          this._toggleSlotInSelection(hitSlotId);
-          this._selectedImageId = slot?.attachment?.assetId || this._selectedImageId;
-          this._renderBoneTree();
-          this._renderSlotList();
-          this._renderInspector();
-          this._renderImageLib();
-          return;
-        }
-        // Shift+拖 = 允许拖放换绑（拖到目标骨骼原点附近松手重挂）；
-        // 默认拖拽只调绑定点偏移，绝不换绑——避免扫过其他骨点时「一点一拖就全乱」
-        this._beginAttachMove(hitSlotId, mx, my, world, event.shiftKey === true);
+        this._toggleSlotInSelection(hitSlotId);
+        this._selectedImageId = slot?.attachment?.assetId || this._selectedImageId;
+        this._renderBoneTree();
+        this._renderSlotList();
+        this._renderInspector();
+        this._renderImageLib();
         return;
       }
     }
-    // 命中骨骼骨身/关节（原点优先评分；锁定的骨骼跳过；Ctrl=加选/减选）。
-    // 按住拖动 = 移动骨骼（动画模式自动打关键帧）
-    const hit = this._pickBone(mx, my, world);
+    const hit = (this.displayMode !== 'images' || event.altKey) ? this._pickBone(mx, my, world) : null;
     if (hit) {
-      if (additive) {
-        this._toggleBoneInSelection(hit.id);
-        this._renderBoneTree();
-        this._renderSlotList();
-        this._renderInspector();
-        return;
-      }
-      // 长度柄命中（Spine 式）：骨骼自身方向末端 10px 内可拖，调整骨条长度（纯视觉，挂图零变形）
-      const lengthHandle = this._boneLengthHandle(hit, world);
-      const hitBoneWorld = world.get(hit.id);
-      const originScreen = hitBoneWorld ? this._worldToScreen(hitBoneWorld.x, hitBoneWorld.y) : null;
-      if (!event.altKey && lengthHandle && originScreen
-        && Math.hypot(mx - lengthHandle.x, my - lengthHandle.y) <= 10
-        && Math.hypot(mx - originScreen.x, my - originScreen.y) > 8) {
-        if (!this.selectedBones.has(hit.id)) {
-          this.selectedBone = hit.id;
-          this.selectedSlot = null;
-        }
-        this._renderBoneTree();
-        this._renderSlotList();
-        this._renderInspector();
-        this._drag = { kind: 'tip-length', boneId: hit.id };
-        return;
-      }
+      this._toggleBoneInSelection(hit.id);
+      this._renderBoneTree();
+      this._renderSlotList();
+      this._renderInspector();
+      return;
+    }
+    // Ctrl+空白：保持现有多选并框选叠加
+    this._drag = { kind: 'marquee', startX: mx, startY: my, currentX: mx, currentY: my, additive: true };
+  }
+
+  /** 骨骼按下处理（骨点/骨身共用）：长度柄优先，其次选中并开始移动（动画模式自动打关键帧）。 */
+  _beginBonePointer(hit, mx, my, world, event) {
+    // 长度柄命中（Spine 式）：骨骼自身方向末端 10px 内可拖，调整骨条长度（纯视觉，挂图零变形）
+    const lengthHandle = this._boneLengthHandle(hit, world);
+    const hitBoneWorld = world.get(hit.id);
+    const originScreen = hitBoneWorld ? this._worldToScreen(hitBoneWorld.x, hitBoneWorld.y) : null;
+    if (!event.altKey && lengthHandle && originScreen
+      && Math.hypot(mx - lengthHandle.x, my - lengthHandle.y) <= 10
+      && Math.hypot(mx - originScreen.x, my - originScreen.y) > 8) {
       if (!this.selectedBones.has(hit.id)) {
         this.selectedBone = hit.id;
         this.selectedSlot = null;
       }
-      if (this._rotPivot?.targetId !== hit.id) this._rotPivot = null;
       this._renderBoneTree();
       this._renderSlotList();
       this._renderInspector();
-      this._beginBoneMove(hit, mx, my, world);
+      this._drag = { kind: 'tip-length', boneId: hit.id };
       return;
     }
-    // 空白：框选（Ctrl=在现有选择上叠加）；无 Ctrl 先清空选择
-    if (!additive) this._clearSelection();
-    this._drag = { kind: 'marquee', startX: mx, startY: my, currentX: mx, currentY: my, additive };
+    if (!this.selectedBones.has(hit.id)) {
+      this.selectedBone = hit.id;
+      this.selectedSlot = null;
+    }
+    if (this._rotPivot?.targetId !== hit.id) this._rotPivot = null;
     this._renderBoneTree();
     this._renderSlotList();
     this._renderInspector();
+    this._beginBoneMove(hit, mx, my, world);
+  }
+
+  /** 指定骨骼的指针命中（骨点 10px 或骨身 8px；锁定/隐藏骨骼不命中）——粘滞选中骨骼用。 */
+  _hitBoneById(boneId, mx, my, world) {
+    const bone = this._boneById(boneId);
+    if (!bone || this._isBoneLocked(boneId) || this._isBoneHidden(boneId)) return null;
+    const boneWorld = world.get(boneId);
+    if (!boneWorld) return null;
+    const start = this._worldToScreen(boneWorld.x, boneWorld.y);
+    if (Math.hypot(mx - start.x, my - start.y) <= 10) return bone;
+    const tip = this._boneTip(bone, world);
+    if (!tip) return null;
+    const end = this._worldToScreen(tip.x, tip.y);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lenSq = dx * dx + dy * dy;
+    let t = lenSq > 0 ? ((mx - start.x) * dx + (my - start.y) * dy) / lenSq : 0;
+    t = Math.max(0, Math.min(1, t));
+    const distBody = Math.hypot(mx - (start.x + dx * t), my - (start.y + dy * t));
+    return distBody <= 8 ? bone : null;
   }
 
   /** 开始骨骼移动拖拽（骨点/骨身共用）：动画模式写关键帧，装配模式改静止姿态；子孙骨骼关节跟随。 */
@@ -3353,52 +3394,81 @@ export class SkeletonEditor {
     };
   }
 
-  /** 附件命中测试：从最上层槽位向下找鼠标点所在的附件内容盒（与 _draw 同变换）。
-   *  命中盒按图片非透明像素包围盒（alpha 扫描缓存），避免透明区域遮挡下层图片的点选。
+  /** 附件命中测试：从最上层槽位向下找鼠标点所在的附件（与 _draw 同变换）。
+   *  像素级 alpha 命中（透明像素不挡下层），图片未就绪/跨域异常时退回内容包围盒。
    *  返回 doc 槽位 ID。 */
   _hitAttachment(mx, my, world) {
     // 仅骨架模式：挂件不可见也不可点（点击穿透到骨骼）
     if (this.displayMode === 'bones') return null;
-    const slots = [...(this.runtime?.slots || [])].reverse();
-    for (const runtimeSlot of slots) {
-      const attachment = runtimeSlot.attachment;
-      if (!attachment || attachment.type === 'empty') continue;
-      // 隐藏（side/back 方向组或手动隐藏）/方向预览不可见/锁定的槽位不参与命中（所见即可点）
-      // 三态头/发槽（head*/hair*）数据 visible=false 仅表示默认朝向不可见——
-      // 以当前预览方向为准：预览中显示即可命中（对齐渲染逻辑），否则侧面/背面选不中侧发/背发
-      const headVisible = this._isHeadSlotVisibleInPreview(runtimeSlot.id);
-      if (headVisible === false) continue;
-      if (headVisible !== true && attachment.visible === false) continue;
-      if (this._isSlotPreviewHidden(runtimeSlot.id, runtimeSlot.bone)) continue;
-      if (this._isSlotInteractiveLocked(runtimeSlot.id, runtimeSlot.bone)) continue;
-      const boneWorld = world.get(runtimeSlot.bone);
-      if (!boneWorld) continue;
-      // 命中盒按预览方向的有效附件（方向换图后以 side/back 图计算，所见即可点）
-      const effAttachment = this._effectiveAttachment(attachment);
-      const source = this._attachmentSource(effAttachment);
-      if (!source) continue;
-      const hitScale = this._followDrawScale(runtimeSlot.follow, boneWorld, runtimeSlot.followMix ?? 1);
-      const drawW = (effAttachment.width > 0 ? effAttachment.width : source.sw) * hitScale.sx * this.view.scale;
-      const drawH = (effAttachment.height > 0 ? effAttachment.height : source.sh) * hitScale.sy * this.view.scale;
-      if (drawW < 2 || drawH < 2) continue;
-      const anchorWorld = this._attachmentAnchorWorld(boneWorld, attachment, runtimeSlot.follow);
-      const anchor = this._worldToScreen(anchorWorld.x, anchorWorld.y);
-      const angle = boneWorld.rad + (this._effectiveAttachmentOffset(attachment).rot || 0) * DEG2RAD;
-      const dx = mx - anchor.x;
-      const dy = my - anchor.y;
-      const cos = Math.cos(-angle);
-      const sin = Math.sin(-angle);
-      const localX = dx * cos - dy * sin;
-      const localY = dx * sin + dy * cos;
-      // 命中盒：附件盒（整图/帧）内非透明像素包围盒（局部单位=源像素）
-      const box = this._attachmentHitBox(attachment, source);
-      const unitX = hitScale.sx * this.view.scale;
-      const unitY = hitScale.sy * this.view.scale;
-      if (Math.abs(localX / unitX - box.ox) <= box.hw && Math.abs(localY / unitY - box.oy) <= box.hh) {
-        return runtimeSlot.id;
-      }
+    const slots = this.runtime?.slots || [];
+    for (let index = slots.length - 1; index >= 0; index -= 1) {
+      const hitSlotId = this._slotAttachmentHit(slots[index], mx, my, world);
+      if (hitSlotId) return hitSlotId;
     }
     return null;
+  }
+
+  /** 选中槽位集合的内容命中（粘滞选中）：选中件在自己可见像素内优先于上层重叠件。 */
+  _hitSelectedSlots(mx, my, world) {
+    if (this.displayMode === 'bones' || this.selectedSlots.size === 0) return null;
+    const slots = this.runtime?.slots || [];
+    for (let index = slots.length - 1; index >= 0; index -= 1) {
+      const runtimeSlot = slots[index];
+      if (!this.selectedSlots.has(runtimeSlot.id)) continue;
+      if (this._slotAttachmentHit(runtimeSlot, mx, my, world)) return runtimeSlot.id;
+    }
+    return null;
+  }
+
+  /** 单个槽位附件在鼠标点的命中判定（可见性/锁定/像素 alpha 与绘制同口径）。 */
+  _slotAttachmentHit(runtimeSlot, mx, my, world) {
+    const attachment = runtimeSlot.attachment;
+    if (!attachment || attachment.type === 'empty') return null;
+    // 隐藏（side/back 方向组或手动隐藏）/方向预览不可见/锁定的槽位不参与命中（所见即可点）
+    // 三态头/发槽（head*/hair*）数据 visible=false 仅表示默认朝向不可见——
+    // 以当前预览方向为准：预览中显示即可命中（对齐渲染逻辑），否则侧面/背面选不中侧发/背发
+    const headVisible = this._isHeadSlotVisibleInPreview(runtimeSlot.id);
+    if (headVisible === false) return null;
+    if (headVisible !== true && attachment.visible === false) return null;
+    if (this._isSlotPreviewHidden(runtimeSlot.id, runtimeSlot.bone)) return null;
+    if (this._isSlotInteractiveLocked(runtimeSlot.id, runtimeSlot.bone)) return null;
+    const boneWorld = world.get(runtimeSlot.bone);
+    if (!boneWorld) return null;
+    // 命中盒按预览方向的有效附件（方向换图后以 side/back 图计算，所见即可点）
+    const effAttachment = this._effectiveAttachment(attachment);
+    const source = this._attachmentSource(effAttachment);
+    if (!source) return null;
+    const hitScale = this._followDrawScale(runtimeSlot.follow, boneWorld, runtimeSlot.followMix ?? 1);
+    const drawW = (effAttachment.width > 0 ? effAttachment.width : source.sw) * hitScale.sx * this.view.scale;
+    const drawH = (effAttachment.height > 0 ? effAttachment.height : source.sh) * hitScale.sy * this.view.scale;
+    if (drawW < 2 || drawH < 2) return null;
+    const anchorWorld = this._attachmentAnchorWorld(boneWorld, attachment, runtimeSlot.follow);
+    const anchor = this._worldToScreen(anchorWorld.x, anchorWorld.y);
+    const angle = boneWorld.rad + (this._effectiveAttachmentOffset(attachment).rot || 0) * DEG2RAD;
+    const dx = mx - anchor.x;
+    const dy = my - anchor.y;
+    const cos = Math.cos(-angle);
+    const sin = Math.sin(-angle);
+    let localX = dx * cos - dy * sin;
+    const localY = dx * sin + dy * cos;
+    // 绘制翻转（数据 flipX / 背面预览翻转）与 _draw 同口径：命中坐标镜像回源图
+    const previewFlipX = runtimeSlot.id === 'spearBack' && this.previewDirection === 'up';
+    if ((attachment.flipX === true) !== previewFlipX) localX = -localX;
+    // 命中盒：附件盒（整图/帧）内非透明像素包围盒（局部单位=源像素）
+    const box = this._attachmentHitBox(effAttachment, source);
+    const unitX = hitScale.sx * this.view.scale;
+    const unitY = hitScale.sy * this.view.scale;
+    const lx = localX / unitX; // 相对附件中心（源像素单位）
+    const ly = localY / unitY;
+    if (Math.abs(lx - box.ox) > box.hw || Math.abs(ly - box.oy) > box.hh) return null;
+    // 像素级命中：透明像素不挡（图片未就绪/跨域异常时退回内容包围盒）
+    const alpha = this._alphaInfo(effAttachment, source);
+    if (!alpha?.mask) return runtimeSlot.id;
+    const px = Math.floor(lx + alpha.sw / 2);
+    const py = Math.floor(ly + alpha.sh / 2);
+    if (px < 0 || py < 0 || px >= alpha.sw || py >= alpha.sh) return null;
+    const index = py * alpha.sw + px;
+    return ((alpha.mask[index >> 3] >> (index & 7)) & 1) ? runtimeSlot.id : null;
   }
 
   /** 绑定点热区命中：主选中槽位锚点（黄菱形）8px 内即使图片像素透明也算命中。
@@ -3412,11 +3482,9 @@ export class SkeletonEditor {
     if (!attachment || attachment.type === 'empty' || !boneWorld) return null;
     if (this._isSlotInteractiveLocked(slot.id, slot.bone)) return null;
     if (this._isHeadSlotVisibleInPreview(slot.id) === false) return null;
-    const anchorScale = this._followScale(slot.follow, boneWorld);
-    const anchor = this._worldToScreen(
-      boneWorld.x + (attachment.x || 0) * anchorScale.sx,
-      boneWorld.y + (attachment.y || 0) * anchorScale.sy
-    );
+    // 与绘制同口径（含骨骼旋转与方向覆盖偏移）——旧实现漏了旋转，骨骼带角度时热区偏离黄菱形
+    const anchorWorld = this._attachmentAnchorWorld(boneWorld, attachment, slot.follow);
+    const anchor = this._worldToScreen(anchorWorld.x, anchorWorld.y);
     return Math.hypot(mx - anchor.x, my - anchor.y) <= 8 ? slotId : null;
   }
 
@@ -3515,7 +3583,7 @@ export class SkeletonEditor {
     for (const handle of box.handles) {
       if (handle.key.length !== 2) continue; // 只看 4 角
       const d = Math.hypot(mx - handle.x, my - handle.y);
-      if (d <= 9 || d > 22) continue;
+      if (d <= 7 || d > 20) continue;
       const outX = handle.x - box.cx;
       const outY = handle.y - box.cy;
       if ((mx - handle.x) * outX + (my - handle.y) * outY > 0) return { corner: handle };
@@ -3523,10 +3591,10 @@ export class SkeletonEditor {
     return null;
   }
 
-  /** 8 方框手柄命中（9px 半径）。 */
+  /** 8 方框手柄命中（6px 半径：手柄本身 8×8，小半径避免小部件整个被手柄吞掉、拖不动主体）。 */
   _hitBoxHandles(mx, my, box) {
     for (const handle of box.handles) {
-      if (Math.hypot(mx - handle.x, my - handle.y) <= 9) return { handle };
+      if (Math.hypot(mx - handle.x, my - handle.y) <= 6) return { handle };
     }
     return null;
   }
@@ -3616,47 +3684,66 @@ export class SkeletonEditor {
     const bounds = this._alphaBounds(attachment, source);
     if (!bounds) return { ox: 0, oy: 0, hw: source.sw / 2, hh: source.sh / 2 };
     return {
-      ox: (bounds.x0 + bounds.x1) / 2 - source.sx - source.sw / 2,
-      oy: (bounds.y0 + bounds.y1) / 2 - source.sy - source.sh / 2,
+      // bounds 是帧内局部坐标（_alphaInfo 从 (0,0) 起画帧），相对中心只需减 sw/2；
+      // 旧实现多减了 source.sx，切片附件（sx≠0）命中盒整体偏移
+      ox: (bounds.x0 + bounds.x1) / 2 - source.sw / 2,
+      oy: (bounds.y0 + bounds.y1) / 2 - source.sh / 2,
       hw: Math.max(1, (bounds.x1 - bounds.x0) / 2),
       hh: Math.max(1, (bounds.y1 - bounds.y0) / 2)
     };
   }
 
-  /** 扫描附件帧区域的非透明像素包围盒（按附件+源矩形缓存；图片未加载返回 null）。 */
+  /** 附件非透明像素包围盒（按附件+源矩形缓存；图片未加载返回 null）。 */
   _alphaBounds(attachment, source) {
+    return this._alphaInfo(attachment, source)?.bounds || null;
+  }
+
+  /**
+   * 附件 alpha 数据（非透明包围盒 + 像素位掩码）：点选按真实像素判定，透明区域不遮挡下层部件。
+   * 按附件+源矩形缓存（位掩码 1 bit/像素）；图片未加载或跨域异常返回 null（调用方退回包围盒）。
+   */
+  _alphaInfo(attachment, source) {
     const assetId = attachment.assetId || attachment.spriteSheet || '';
     const key = `${assetId}|${source.sx}|${source.sy}|${source.sw}|${source.sh}`;
     if (this._alphaBoundsCache.has(key)) return this._alphaBoundsCache.get(key);
     const element = source.element;
-    let bounds = null;
+    let info = null;
+    const sw = Math.max(1, Math.round(source.sw));
+    const sh = Math.max(1, Math.round(source.sh));
     if (element && source.sw > 0 && source.sh > 0) {
       try {
         const sampler = this._alphaSampleCanvas || (this._alphaSampleCanvas = document.createElement('canvas'));
-        sampler.width = source.sw;
-        sampler.height = source.sh;
+        sampler.width = sw;
+        sampler.height = sh;
         const sctx = sampler.getContext('2d', { willReadFrequently: true });
-        sctx.clearRect(0, 0, source.sw, source.sh);
-        sctx.drawImage(element, source.sx, source.sy, source.sw, source.sh, 0, 0, source.sw, source.sh);
-        const data = sctx.getImageData(0, 0, source.sw, source.sh).data;
-        let x0 = source.sw, y0 = source.sh, x1 = -1, y1 = -1;
-        for (let y = 0; y < source.sh; y += 1) {
-          for (let x = 0; x < source.sw; x += 1) {
-            if (data[(y * source.sw + x) * 4 + 3] > 8) {
+        sctx.clearRect(0, 0, sw, sh);
+        sctx.drawImage(element, source.sx, source.sy, source.sw, source.sh, 0, 0, sw, sh);
+        const data = sctx.getImageData(0, 0, sw, sh).data;
+        const mask = new Uint8Array(Math.ceil((sw * sh) / 8));
+        let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+        for (let y = 0; y < sh; y += 1) {
+          const row = y * sw;
+          for (let x = 0; x < sw; x += 1) {
+            if (data[(row + x) * 4 + 3] > 8) {
               if (x < x0) x0 = x;
               if (y < y0) y0 = y;
               if (x > x1) x1 = x;
               if (y > y1) y1 = y;
+              const index = row + x;
+              mask[index >> 3] |= 1 << (index & 7);
             }
           }
         }
-        if (x1 >= 0) bounds = { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+        info = {
+          bounds: x1 >= 0 ? { x0, y0, x1: x1 + 1, y1: y1 + 1 } : null,
+          mask, sw, sh
+        };
       } catch {
-        bounds = null; // 跨域污染等异常：兜底整盒
+        info = null; // 跨域污染等异常：兜底整盒
       }
     }
-    this._alphaBoundsCache.set(key, bounds);
-    return bounds;
+    this._alphaBoundsCache.set(key, info);
+    return info;
   }
 
   /**
