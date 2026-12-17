@@ -1,3 +1,15 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 import { describe, it, expect } from 'vitest';
 import {
   BattleSettlementService,
@@ -173,6 +185,32 @@ describe('BattleSettlementService 战胜俘获账（M3 §3.3）', () => {
     expect(replay.idempotent).toBe(true);
     expect(replay.captives).toBe(60);
     expect(captives.length).toBe(1);
+  });
+
+  it('战略流已直接入俘虏池时，胜利账不再调用第二套 addCaptives', () => {
+    let calls = 0;
+    const { service } = makeService({
+      getPolitics: () => 100,
+      addCaptives: () => { calls += 1; return { ok: true }; }
+    });
+    const army = makeArmy();
+    const result = service.settleVictory({
+      battleId: 'encounter.b1', army, enemyLosses: 100, captivesSettled: true
+    });
+    expect(result).toMatchObject({ ok: true, captives: 60 });
+    expect(calls).toBe(0);
+    expect(service.getLedger('encounter.b1').events.victory.applied).toBe(true);
+  });
+
+  it('战略战损已由统一兵力链扣除时，defeat 只扣士气/辎重，不再随机减兵', () => {
+    const { service } = makeService();
+    const army = makeArmy({ manpower: 70, initialManpower: 100 });
+    const result = service.settleBattle({
+      battleId: 'encounter.defeat', event: 'defeat', army,
+      troopsAlreadyApplied: true, appliedTroopLosses: 30
+    });
+    expect(result).toMatchObject({ ok: true, lostTroops: 0, appliedTroopLosses: 30, remainingManpower: 70 });
+    expect(army.manpower).toBe(70);
   });
 
   it('俘虏接收端失败：不落胜利账、不清连败，重试可补发', () => {

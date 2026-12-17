@@ -317,7 +317,7 @@ describe('DialogueSystem', () => {
       dialogueSystem.startDialogue('test_dialogue');
       const runtimeHistory = dialogueSystem.getHistory(100);
       expect(runtimeHistory.some(entry => entry.type === 'node'
-        && entry.dialogueId === 'test_dialogue' && entry.nodeId === 'start')).toBe(true);
+        && entry.dialogueId === 'test_dialogue' && entry.nodeId === 'node1')).toBe(true);
       expect(runtimeHistory.some(entry => Object.prototype.hasOwnProperty.call(entry, 'text'))).toBe(false);
       expect(runtimeHistory.some(entry => Object.prototype.hasOwnProperty.call(entry, 'speaker'))).toBe(false);
 

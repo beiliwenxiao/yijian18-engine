@@ -220,6 +220,15 @@ export class DataDrivenPrologueScene extends BaseGameScene {
       getPlayer: () => this.playerEntity,
       getDialogueSystem: () => this.dialogueSystem,
       getShopSystem: () => this.shopSystem,
+      onBeforeInteract: (npcEntity, npcComponent) => {
+        const roleId = npcComponent?.bnpRoleId
+          || (npcComponent?.npcId === 'prison' || npcComponent?.dialogueId === 'dialogue.bnp.prison'
+            ? 'prison'
+            : null);
+        if (!roleId || !this.buildingNpcFlow?.roles?.has?.(roleId)) return false;
+        void this.buildingNpcFlow.interact({ npcId: roleId, source: 'scene' });
+        return true;
+      },
       onInteract: (target, npcEntity) => {
         // 内容库对话头像：NPC 交互启动对话后注入实体，对话框回退读 dialogueAvatar
         if (npcEntity) this.dialogueBox?.setActiveEntityPortrait?.(npcEntity);
@@ -1537,6 +1546,9 @@ export class DataDrivenPrologueScene extends BaseGameScene {
       onNpcImageError: scope?.guard(({ url }) => {
         console.warn('[DDScene] NPC 图集加载失败（将用占位）:', url);
       }),
+      onHeroSpawned: ({ heroId }) => {
+        this.prisonerSystem?.markHeroEncountered?.(heroId, { source: 'spawn' });
+      },
       onSpawn: detail => this._placementCoordinator.handleSpawn(detail),
       onRemove: values => this._placementCoordinator.removeValues(values),
       // 批量刷出避障：派生实例按场景阻挡碰撞体探测，避开城墙/围栏等（无地形时退化为纯环形散布）

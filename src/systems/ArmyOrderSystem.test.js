@@ -66,6 +66,23 @@ describe('ArmyOrderSystem 战略指令（M3 3B）', () => {
     expect(system.disbandUnit('pass.s03').code).toBe('unknownUnit');
   });
 
+  it('clearCommander 只清匹配英雄并阻止旧定义回填，重新任命后恢复', () => {
+    registerArmy(system, { id: 'army.a', commanderHeroId: 'hero.a' });
+    registerArmy(system, { id: 'army.b', commanderHeroId: 'hero.b' });
+    const cleared = system.clearCommander({ heroId: 'hero.a', reason: 'captured', day: 20 });
+    expect(cleared.cleared).toMatchObject([{ armyId: 'army.a', reason: 'captured', day: 20 }]);
+    expect(system.getUnit('army.a').commanderHeroId).toBeNull();
+    expect(system.getUnit('army.a').commanderCleared).toBe(true);
+    expect(system.getUnit('army.b').commanderHeroId).toBe('hero.b');
+    // 同步/注册幂等补齐不得用旧定义把已清空主将写回。
+    system.registerUnit({ id: 'army.a', roster: { count: 10 } });
+    expect(system.getUnit('army.a').commanderHeroId).toBeNull();
+    system.registerUnit({ id: 'army.a', commanderHeroId: 'hero.c' });
+    expect(system.getUnit('army.a')).toMatchObject({ commanderHeroId: 'hero.c', commanderCleared: false });
+    const snapshot = system.serialize().units.find(unit => unit.id === 'army.a');
+    expect(snapshot.commanderCleared).toBe(false);
+  });
+
   it('六指令：attack/move/siege 需目标、defend/camp 免目标、未知指令拒绝', () => {
     expect(ARMY_ORDER_TYPES).toEqual(['attack', 'defend', 'transport', 'move', 'camp', 'siege']);
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'attack' }).code).toBe('targetRequired');

@@ -520,25 +520,14 @@ export class ScenePanelLayout {
     // 实体信息弹窗（点选物体后的弹窗：名称/类型/属性/描述，缺条目不显示）。
     // 位置 UI 编辑器可编辑（PC UI/Android UI 页签「属性弹窗」entity-inspect 条目）：
     // 逐帧惰性读布局（编辑器保存热重载/分辨率变化自动跟随），无条目回退运行时默认
-    // （正中偏下 + 拾取弹窗可见时堆叠让位）。信息聚合经 selection.inspect 注入——
+    // （屏幕中上部居中）。信息聚合经 selection.inspect 注入——
     // 面板不依赖场景装配时序（创建早于 selection）。
     scene.entityInspectPanel = new EntityInspectPanel({
       canvasWidth: scene.logicalWidth,
-      anchorBottom: scene.logicalHeight - 100,
       setLayoutRectProvider: () => {
         const layoutLoader = scene.uiLayoutLoader;
         if (layoutLoader?.loaded !== true) return null;
         return layoutLoader.getRect('entity-inspect', scene.logicalWidth, scene.logicalHeight);
-      },
-      getAnchorBottomOverride: () => {
-        let top = null;
-        for (const popup of [scene.itemGainedPopup, scene.interactionChoiceView]) {
-          if (popup?.visible !== true) continue;
-          const popupTop = Number(popup.y);
-          if (!Number.isFinite(popupTop)) continue;
-          top = top == null ? popupTop : Math.min(top, popupTop);
-        }
-        return top;
       },
       inspect: entity => scene.entitySelection?.inspect?.(entity) || null
     });
@@ -660,7 +649,20 @@ export class ScenePanelLayout {
       getArmyStates: () => scene.armyOrderSystem?.listUnits?.() || [],
       // 军团浮层摘要（ArmyProject 共享投影：名称/主将/构成/粮道/存粮/姿态）
       getArmySummary: armyId => this._armyWorldSummary(scene, armyId),
-      getWorldLogic: () => scene.worldRouteLayer?.logic || null,
+      getWorldLogic: () => {
+        const logic = scene.worldRouteLayer?.logic || null;
+        const lairs = scene.banditLairSystem;
+        if (!logic || !lairs?.definitions) return logic;
+        // 仅做 UI 投影：剿灭期移除“匪方”归属，重建后自动恢复；不改 worldLogic 源定义。
+        return {
+          ...logic,
+          nodes: (Array.isArray(logic.nodes) ? logic.nodes : []).map(node => {
+            if (node?.kind !== 'banditLair') return node;
+            const active = lairs.isActive?.(node.id, lairs.getDay?.()) !== false;
+            return active ? node : { ...node, ownerFactionId: null, inactive: true };
+          })
+        };
+      },
       // 补给点存量标注（粮道二期 B）：军营/粮仓走账本 camps，城池走 cityStates（ref.id 映射）
       getSupplyStock: nodeId => {
         const key = String(nodeId || '');
@@ -973,9 +975,22 @@ export class ScenePanelLayout {
         }).filter(Boolean)
       : [];
     const supply = querySupplyDays(scene.foodLedgerSystem, armyId);
+    const commanderState = scene.resolveArmyCommanderState?.({ unit: state, side: 'panel' }) || null;
+    const runtimeHeroId = state.commanderHeroId || commanderState?.heroId || null;
+    const runtimeHero = (runtimeHeroId ? registries?.heroes?.get?.(runtimeHeroId) : null)
+      || commanderState?.hero
+      || null;
+    let commanderText = runtimeHero?.name
+      || (runtimeHeroId ? String(runtimeHeroId) : resolveCommanderText(def, { heroes: registries?.heroes || null }));
+    if (commanderState && commanderState.hasCommander === false) {
+      commanderText = '空缺（攻防×0.8 · 士气-30）';
+    } else if (commanderState?.playerControlled === true && !state.commanderHeroId) {
+      commanderText = `${commanderText}（亲自接管）`;
+    }
     return {
       name: def?.name || state.name || armyId,
-      commanderText: resolveCommanderText(def, { heroes: registries?.heroes || null }),
+      commanderText,
+      commanderState,
       capacity: composition.capacity > 0 ? composition.capacity : null,
       units: composition.units,
       stanceLabel: rosterInfo.stance ? (ARMY_STANCE_LABELS[rosterInfo.stance] || rosterInfo.stance) : null,

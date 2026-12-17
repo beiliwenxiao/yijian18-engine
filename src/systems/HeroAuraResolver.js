@@ -27,6 +27,14 @@ export const HERO_DEPLOY_SLOTS = Object.freeze(['front', 'mid', 'rear']);
 
 const AURA_MULTIPLIER_RANGE = Object.freeze({ min: 0.1, max: 10 });
 
+/** 无主将严重惩罚（2026-12-17 用户重新裁定，覆盖原 D9 的 -10%/士气 60）。 */
+export const DEFAULT_COMMANDER_PENALTY = Object.freeze({
+  attack: 0.8,
+  defense: 0.8,
+  moralePenalty: 30,
+  moraleCap: 100
+});
+
 function num(value, fallback) {
   if (value === null || value === undefined || value === '') return fallback;
   const parsed = Number(value);
@@ -94,6 +102,57 @@ export function aggregateHeroAuras(entries = []) {
 }
 
 /**
+ * 军团指挥状态的唯一纯函数口径。
+ * - 有主将：恢复该英雄光环，无惩罚；
+ * - 无主将：无光环，攻防各 ×0.8、当前士气额外 -30，上限仍为 100；
+ * - 玩家亲自接管：即使 army.commanderHeroId 尚未任命，也视为该军主将。
+ *
+ * @param {Object} input
+ * @param {string|null} input.commanderHeroId - 运行时任命；null/空 = 无主将
+ * @param {Object|null} [input.hero] - 主将定义
+ * @param {boolean} [input.playerControlled] - 玩家当前亲自操控该军团
+ * @param {number} [input.morale] - 原始士气
+ * @param {Object} [input.penalty] - 内容配置覆盖
+ */
+export function resolveArmyCommanderState({
+  commanderHeroId = null,
+  hero = null,
+  onField = true,
+  playerControlled = false,
+  morale = null,
+  penalty = null
+} = {}) {
+  const cfg = { ...DEFAULT_COMMANDER_PENALTY, ...(penalty && typeof penalty === 'object' ? penalty : {}) };
+  const hasCommander = Boolean(commanderHeroId) || playerControlled === true;
+  const aura = hasCommander
+    ? resolveHeroAura({ hero, onField: playerControlled === true ? true : onField !== false })
+    : { active: false, attack: 1, defense: 1, radius: 0, heroId: null };
+  const attack = hasCommander ? 1 : Math.max(0, num(cfg.attack, 0.8));
+  const defense = hasCommander ? 1 : Math.max(0, num(cfg.defense, 0.8));
+  const rawMorale = morale == null ? null : clamp(morale, 0, 100);
+  const appliedMoralePenalty = hasCommander ? 0 : Math.max(0, num(cfg.moralePenalty, 30));
+  const moraleCap = Math.max(0, Math.min(100, num(cfg.moraleCap, 100)));
+  return {
+    hasCommander,
+    heroId: playerControlled === true
+      ? (hero?.id || (commanderHeroId != null ? String(commanderHeroId) : null))
+      : (commanderHeroId != null ? String(commanderHeroId) : (hero?.id || null)),
+    playerControlled: playerControlled === true,
+    aura,
+    attack,
+    defense,
+    combatAttack: attack * (aura.active ? aura.attack : 1),
+    combatDefense: defense * (aura.active ? aura.defense : 1),
+    moraleCap,
+    moralePenalty: appliedMoralePenalty,
+    morale: rawMorale == null
+      ? null
+      : Math.min(moraleCap, Math.max(0, rawMorale - appliedMoralePenalty)),
+    reason: hasCommander ? null : 'commanderMissing'
+  };
+}
+
+/**
  * 生成主将入场数据（供 BattlefieldRuntimeSystem 的 deployments / commanders 使用）。
  * 非战斗场景与旧战斗不传 commanders 时零变化。
  */
@@ -117,5 +176,7 @@ export default {
   resolveCommanderSlot,
   resolveHeroAura,
   aggregateHeroAuras,
+  resolveArmyCommanderState,
+  DEFAULT_COMMANDER_PENALTY,
   buildCommanderEntry
 };

@@ -280,6 +280,9 @@ export class BattlefieldRuntimeSystem {
           };
       const commander = {
         ...normalized,
+        commanderPenalty: raw.commanderPenalty && typeof raw.commanderPenalty === 'object'
+          ? { ...raw.commanderPenalty }
+          : null,
         controlled: raw.controlled === true,
         aiTakeover: raw.controlled === true ? false : raw.aiTakeover !== false
       };
@@ -327,13 +330,17 @@ export class BattlefieldRuntimeSystem {
     for (const factionId of definition.participantFactionIds || []) {
       const members = entities.filter(entity => entity.factionId === factionId);
       const army = armies.find(entry => entry.factionId === factionId);
+      const commander = this.commanders?.[factionId] || null;
+      const rawMorale = Math.max(0, Math.min(100, moraleByFaction.get(factionId) || 50));
+      const moralePenalty = commander?.commanderPenalty?.moralePenalty || 0;
       factions[factionId] = {
         factionId,
         armyId: army?.id || factionId,
         name: army?.name || factionId,
         count: members.length,
         totalHp: members.reduce((sum, entity) => sum + Math.max(1, Number(entity.getComponent('stats')?.maxHp) || 1), 0),
-        morale: Math.max(0, Math.min(100, moraleByFaction.get(factionId) || 50))
+        morale: Math.max(0, rawMorale - moralePenalty),
+        commanderPenalty: commander?.commanderPenalty || null
       };
     }
     return factions;

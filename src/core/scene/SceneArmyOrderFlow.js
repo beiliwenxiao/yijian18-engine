@@ -48,6 +48,8 @@ export class SceneArmyOrderFlow {
     onBattleOutcome = null,
     onCaptives = null,
     onEscortDefeated = null,
+    onBanditLairCleared = null,
+    onBanditRaidResolved = null,
     onHeroCapture = null,
     now = null
   } = {}) {
@@ -60,6 +62,8 @@ export class SceneArmyOrderFlow {
     this.onBattleOutcome = typeof onBattleOutcome === 'function' ? onBattleOutcome : null;
     this.onCaptives = typeof onCaptives === 'function' ? onCaptives : null;
     this.onEscortDefeated = typeof onEscortDefeated === 'function' ? onEscortDefeated : null;
+    this.onBanditLairCleared = typeof onBanditLairCleared === 'function' ? onBanditLairCleared : null;
+    this.onBanditRaidResolved = typeof onBanditRaidResolved === 'function' ? onBanditRaidResolved : null;
     this.onHeroCapture = typeof onHeroCapture === 'function' ? onHeroCapture : null;
     this.now = typeof now === 'function' ? now : (() => Date.now());
     /** @type {Map<string, {armyId:string, point:{x:number,y:number}, done:boolean}>} 指令键 → 行军态 */
@@ -106,6 +110,7 @@ export class SceneArmyOrderFlow {
     this._applyOrderStances();
     this._processEncounters();
     this._settleSiegesIfNeeded();
+    this.scene.settleBanditLairs?.();
     this._settleTariffsIfNeeded();
     this._settleSupplyMoraleIfNeeded();
     if (this._dirty) this._persist();
@@ -173,6 +178,12 @@ export class SceneArmyOrderFlow {
           changed = true;
         }
         continue;
+      }
+      // 定义只负责首次注册；运行时被俘/招降/死亡清空的主将不得被每帧补回。
+      if (state.commanderHeroId == null && state.commanderCleared !== true) {
+        const definition = scene.gameLoader?.getRegistry?.('armies')?.get?.(armyId) || null;
+        const definedCommander = definition?.commander?.heroId || definition?.commanderHeroId || null;
+        if (definedCommander) state.commanderHeroId = String(definedCommander);
       }
       // 位置权威（spec §4.4）：行军执行中且 route 有效 → 逻辑层/执行器独占写 position；
       // 实体质心只更新 roster。samples===0 时保留原值，不再写 {0,0}（防行军被拉回原点）。
@@ -466,21 +477,50 @@ export class SceneArmyOrderFlow {
           });
         }
       }
-      // P4 武将被俘：双向判定（攻方胜抓守方主将，守方胜抓攻方主将），保护名单由领域层把关。
+      // D5/D6：只有攻方胜才产生普通/武将俘虏；守方胜只给败方攻方记战败，
+      // 并允许其主将战死/逃脱，禁止被俘。每个 encounter 只走这一个统一出口。
       const winnerIsAttacker = outcome.battle.winner === 'attacker';
       const winnerUnitId = winnerIsAttacker ? state.id : encounter.defenderUnitId;
       const loserUnitId = winnerIsAttacker ? encounter.defenderUnitId : state.id;
       const winnerFactionId = winnerIsAttacker ? state.factionId : encounter.defenderFactionId;
       const loserFactionId = winnerIsAttacker ? encounter.defenderFactionId : state.factionId;
-      if (winnerUnitId && loserUnitId && this.onHeroCapture) {
+      if (loserUnitId && this.onHeroCapture) {
         this.onHeroCapture({
-          battleId: encounter.id,
-          resultId: outcome.battleResult?.resultId || encounter.id,
+          battleId: `encounter.${encounter.id}`,
+          resultId: outcome.battleResult?.resultId || `encounter.${encounter.id}`,
           winnerArmyId: winnerUnitId,
           winnerFactionId: winnerFactionId != null ? String(winnerFactionId) : null,
           loserArmyId: loserUnitId,
           loserFactionId: loserFactionId != null ? String(loserFactionId) : null,
+          allowCapture: winnerIsAttacker,
+          outcome: 'defeat',
           day: this._day()
+        });
+      }
+      // 盗匪长期账必须在武将结局结算之后再解散守军，否则首领会查不到主将。
+      const defender = encounter.defenderUnitId
+        ? this.system.getUnit(encounter.defenderUnitId)
+        : null;
+      if (winnerIsAttacker && state?.banditRaid === true) {
+        this.onBanditRaidResolved?.({
+          raidId: state.id, lairId: state.banditLairId || null,
+          winnerArmyId: state.id, loserArmyId: encounter.defenderUnitId || null,
+          winnerFactionId: state.factionId || null,
+          loserFactionId: encounter.defenderFactionId || null,
+          outcome: 'succeeded', day: this._day()
+        });
+      } else if (defender?.banditRaid === true) {
+        this.onBanditRaidResolved?.({
+          raidId: defender.id, lairId: defender.banditLairId || null,
+          winnerArmyId: winnerUnitId, loserArmyId: defender.id,
+          winnerFactionId, loserFactionId,
+          outcome: 'defeated', day: this._day()
+        });
+      }
+      if (winnerIsAttacker && (encounter.kind === 'banditLair' || defender?.kind === 'banditLair')) {
+        this.onBanditLairCleared?.({
+          lairId: defender?.banditLairId || encounter.nodeId || defender?.id || null,
+          armyId: state.id, winnerFactionId, day: this._day(), battle: outcome.battle
         });
       }
     }
@@ -523,17 +563,30 @@ export class SceneArmyOrderFlow {
    * 同 battleId 由 BattleSettlementService 的 events.victory 幂等。
    */
   _settleStrategicBattleOutcome(state, encounter, outcome) {
-    if (!outcome?.battle || outcome.battle.winner !== 'attacker') return null;
+    if (!outcome?.battle) return null;
     // 每支军团各自携带俘虏：玩家军与 AI 军都按自己的 armyId 入账；
-    // 只有本场景玩家直属军团的战果走 onBattleOutcome（胜利士气/洗刷账）。
+    // 只有本场景玩家直属军团的战果走 onBattleOutcome（胜负/逃亡两本账）。
     const playerArmyId = this.scene.playerArmyId || '';
     const resolvedArmyId = this._resolveArmyId(state?.id);
     const isPlayerArmy = state?.control === 'player'
       || (playerArmyId && resolvedArmyId === playerArmyId);
+    const defenderState = encounter?.defenderUnitId
+      ? this.system?.getUnit?.(encounter.defenderUnitId)
+      : null;
+    const defenderResolvedId = this._resolveArmyId(defenderState?.id);
+    const isPlayerDefender = defenderState?.control === 'player'
+      || (playerArmyId && defenderResolvedId === playerArmyId);
     const battleId = encounter?.id != null ? `encounter.${encounter.id}` : null;
     if (!battleId) return null;
     const resultId = outcome.battleResult?.resultId || battleId;
-    if (this.onCaptives) {
+    const attackerWon = outcome.battle.winner === 'attacker';
+    const playerWinner = attackerWon
+      ? (isPlayerArmy ? state : null)
+      : (isPlayerDefender ? defenderState : null);
+    const playerLoser = attackerWon
+      ? (isPlayerDefender ? defenderState : null)
+      : (isPlayerArmy ? state : null);
+    if (attackerWon && this.onCaptives) {
       try {
         const captured = this.onCaptives({
           winnerArmyId: state?.id || null,
@@ -543,42 +596,78 @@ export class SceneArmyOrderFlow {
           enemyLosses: outcome.battle.casualties?.defender || 0,
           day: this._day(), battle: outcome.battle
         });
-        if (captured?.ok === false) this._emit('unit.battleOutcomeFailed', {
-          unitId: state?.id || null, battleId, code: captured.code || 'captiveAdmitRejected'
-        });
+        if (captured?.ok === false) {
+          this._emit('unit.battleOutcomeFailed', {
+            unitId: state?.id || null, battleId, code: captured.code || 'captiveAdmitRejected'
+          });
+          return captured;
+        }
       } catch (error) {
         this._emit('unit.battleOutcomeFailed', {
           unitId: state?.id || null, battleId, message: error?.message || String(error)
         });
+        return { ok: false, code: 'captiveSettlementFailed', message: error?.message || String(error) };
       }
     }
-    if (!isPlayerArmy || !this.onBattleOutcome) return { ok: true, skipped: true, code: 'notPlayerArmy' };
+    if (playerLoser && this.onBattleOutcome) {
+      try {
+        const result = this.onBattleOutcome({
+          outcome: 'defeat',
+          event: 'defeat',
+          battleId, resultId,
+          army: playerLoser,
+          armyId: playerLoser.id || null,
+          initialManpower: playerLoser.initialManpower ?? null,
+          troopsAlreadyApplied: true,
+          appliedTroopLosses: attackerWon
+            ? (outcome.battle.casualties?.defender || 0)
+            : (outcome.battle.casualties?.attacker || 0),
+          day: this._day(),
+          battle: outcome.battle
+        });
+        this.scene.commitArmyStateToFoodLedger?.(playerLoser.id);
+        this.scene.syncFoodLedgerArmies?.();
+        if (result?.ok === false) this._reportBattleOutcomeFailure(playerLoser, battleId, result);
+        return result;
+      } catch (error) {
+        this._reportBattleOutcomeFailure(playerLoser, battleId, null, error);
+        return null;
+      }
+    }
+    if (!playerWinner || !this.onBattleOutcome) {
+      return { ok: true, skipped: true, code: 'playerArmyAbsent' };
+    }
     try {
       const result = this.onBattleOutcome({
         outcome: 'victory',
         battleId,
         resultId,
-        armyId: state?.id || null,
-        enemyLosses: outcome.battle.casualties?.defender || 0,
+        army: playerWinner,
+        armyId: playerWinner.id || null,
+        enemyLosses: attackerWon
+          ? (outcome.battle.casualties?.defender || 0)
+          : 0,
+        captivesSettled: true,
         day: this._day(),
         battle: outcome.battle
       });
-      if (result?.ok === false) {
-        this._emit('unit.battleOutcomeFailed', {
-          unitId: state?.id || null,
-          battleId,
-          code: result.code || 'battleOutcomeRejected'
-        });
-      }
+      this.scene.commitArmyStateToFoodLedger?.(playerWinner.id);
+      this.scene.syncFoodLedgerArmies?.();
+      if (result?.ok === false) this._reportBattleOutcomeFailure(playerWinner, battleId, result);
       return result;
     } catch (error) {
-      this._emit('unit.battleOutcomeFailed', {
-        unitId: state?.id || null,
-        battleId,
-        message: error?.message || String(error)
-      });
+      this._reportBattleOutcomeFailure(playerWinner, battleId, null, error);
       return null;
     }
+  }
+
+  _reportBattleOutcomeFailure(state, battleId, result = null, error = null) {
+    this._emit('unit.battleOutcomeFailed', {
+      unitId: state?.id || null,
+      battleId,
+      code: result?.code || null,
+      message: error?.message || result?.message || null
+    });
   }
 
   /**
@@ -1075,6 +1164,9 @@ export class SceneArmyOrderFlow {
       const defender = this.system.getUnit?.(siege.nodeId);
       if (defender) this._applyCasualties(defender, defenderLoss);
     }
+    if (round.round?.decided !== true) {
+      this._settleSiegeHeroOutcomes(state, siege, { day, phase: 'daily', winner: null });
+    }
     this._emit('army.siegeReport', {
       unitId: state.id,
       nodeId: siege.nodeId,
@@ -1094,6 +1186,78 @@ export class SceneArmyOrderFlow {
   }
 
   /**
+   * 围城武将逐日判定：只处理攻方与守城方当前主将，复用 onHeroCapture 的
+   * 战死→逃脱→被俘顺序、保护标签与唯一战役结局。每日 resultId 不同；
+   * 已产生非 protected 结局的武将记入 siege.heroOutcomes，后续日期与收尾不再重复 roll。
+   */
+  _settleSiegeHeroOutcomes(attacker, siege, { day, phase = 'daily', winner = null } = {}) {
+    if (!this.onHeroCapture || !siege) return [];
+    const defender = this.system.getUnit?.(siege.nodeId) || null;
+    const resolved = siege.heroOutcomes && typeof siege.heroOutcomes === 'object'
+      ? siege.heroOutcomes
+      : (siege.heroOutcomes = {});
+    const sides = [
+      {
+        side: 'attacker',
+        unit: attacker,
+        loserFactionId: siege.attackerFactionId || attacker?.factionId || null,
+        winnerUnit: defender,
+        winnerFactionId: siege.defenderFactionId || defender?.factionId || null,
+        // 攻方只有在城破/守方胜利时才可能被俘；日常消耗只允许战死/逃脱。
+        allowCapture: winner === 'defender'
+      },
+      {
+        side: 'defender',
+        unit: defender,
+        loserFactionId: siege.defenderFactionId || defender?.factionId || null,
+        winnerUnit: attacker,
+        winnerFactionId: siege.attackerFactionId || attacker?.factionId || null,
+        allowCapture: winner === 'attacker'
+      }
+    ];
+    const results = [];
+    for (const entry of sides) {
+      const heroId = entry.unit?.commanderHeroId || null;
+      if (!heroId || resolved[heroId]) continue;
+      const battleId = `siege.${attacker.id}.${siege.nodeId}.${siege.startDay}`;
+      const resultId = phase === 'final'
+        ? `${battleId}.final.${winner || 'timeout'}`
+        : `${battleId}.day.${day}`;
+      const result = this.onHeroCapture({
+        heroId,
+        battleId,
+        resultId,
+        winnerArmyId: entry.winnerUnit?.id || siege.nodeId || null,
+        winnerFactionId: entry.winnerFactionId,
+        loserArmyId: entry.unit.id,
+        loserFactionId: entry.loserFactionId,
+        allowCapture: entry.allowCapture && winner != null,
+        outcome: winner ? 'defeat' : 'siegeDaily',
+        isCommander: true,
+        // 围城逐日没有逐实体 HP：用当前士气/残存兵力折算低血量加值。
+        hpRatio: Math.max(0, Math.min(1,
+          Number(entry.unit.morale ?? 60) / 100
+          * (Number(entry.unit.manpower) > 0 ? 1 : 0.25))),
+        day
+      });
+      if (result?.ok !== true) {
+        this._emit('army.siegeHeroOutcomeFailed', {
+          siegeId: battleId, heroId, day, code: result?.code || 'heroOutcomeFailed'
+        });
+        continue;
+      }
+      if (result.outcome !== 'protected') {
+        resolved[heroId] = {
+          day, phase, outcome: result.outcome, resultId,
+          status: result.status || result.outcome
+        };
+      }
+      results.push(result);
+    }
+    return results;
+  }
+
+  /**
    * 围城收尾：攻胜 → 复用城破/关破链（captured + BattleResult）；攻败 → 撤围回退上一节点。
    * @param {Object} state - armyStates 条目
    * @param {Object} siege
@@ -1101,14 +1265,15 @@ export class SceneArmyOrderFlow {
    */
   _finishSiege(state, siege, { winner, day, reason }) {
     state.siege = null;
+    const defender = this.system.getUnit?.(siege.nodeId) || null;
     const encounter = {
       id: `siege.${state.id}.${siege.nodeId}.${siege.startDay}`,
       unitId: String(state.id),
       kind: siege.kind,
       edgeId: null,
       nodeId: siege.nodeId,
-      defenderUnitId: null,
-      defenderFactionId: siege.defenderFactionId,
+      defenderUnitId: defender?.id || null,
+      defenderFactionId: siege.defenderFactionId || defender?.factionId || null,
       attackerFactionId: siege.attackerFactionId,
       day: siege.startDay
     };
@@ -1122,6 +1287,7 @@ export class SceneArmyOrderFlow {
         casualties: { attacker: siege.attackerLosses, defender: siege.defenderLosses }
       };
       this._settleStrategicBattleOutcome(state, encounter, { battle, battleResult: null });
+      this._settleSiegeHeroOutcomes(state, siege, { day, phase: 'final', winner: 'attacker' });
       const battleResult = this.encounterResolver.toBattleResult(encounter, battle, { day, cityId });
       if (battleResult && this.applyBattleResult) {
         try {
@@ -1141,6 +1307,17 @@ export class SceneArmyOrderFlow {
       this.requestPersist();
       return;
     }
+    // 攻方围城失败：D5 不发俘虏；玩家军团走统一 defeat 账，兵力已由每日围城损耗扣除。
+    const battle = {
+      winner: 'defender',
+      casualties: { attacker: siege.attackerLosses, defender: siege.defenderLosses }
+    };
+    this._settleStrategicBattleOutcome(state, encounter, { battle, battleResult: null });
+    this._settleSiegeHeroOutcomes(state, siege, {
+      day,
+      phase: 'final',
+      winner: reason === 'siegeTimeout' ? null : 'defender'
+    });
     // 攻方撤围：士气代价 + 回退上一节点（复用 resolve 的撤退语义）
     const moraleCostRaw = Number(this.encounterResolver?.combat?.retreat?.moraleCost);
     const moraleCost = Number.isFinite(moraleCostRaw) ? moraleCostRaw : 10;
@@ -1345,6 +1522,13 @@ export class SceneArmyOrderFlow {
     }
     if (day <= this._supplyMoraleDay) return;
     this._supplyMoraleDay = day;
+    // D6：逃脱武将经过配置的脱离天数后恢复为可归队状态；不自动复位原军团主将。
+    const recovered = this.scene.prisonerSystem?.recoverEscapedHeroes?.({ day });
+    if (recovered?.recovered?.length > 0) {
+      this.scene.syncFoodLedgerArmies?.();
+      this.scene.syncWarLogisticsState?.();
+      this.requestPersist();
+    }
     // 场景运行中新成的军不在账本（账本只在装配时从 armyStates 快照初始化）——按现状幂等补登
     for (const state of this.system.listUnits()) {
       if (state.kind !== 'army' || state.prisonerEscort === true) continue;
@@ -1425,6 +1609,16 @@ export class SceneArmyOrderFlow {
           if (!hasEscort) prisoners.settleAiAfterBattle?.(result.armyId, { day });
         }
       }
+    }
+    // 城市监狱统一月切：玩家池只自动招兵、永不出售；AI 池保留三轮出售。
+    if (this.scene.prisonerSystem?.settleAllPrisons) {
+      this.scene.prisonerSystem.settleAllPrisons({
+        day,
+        playerFactionId: this.scene.prisonerSystem.config?.playerFactionId || 'yellow_turban',
+        resolvePlayerArmy: () => this.scene.playerArmyId
+          || this.scene.companionSquadSystem?.getArmyId?.() || null
+      });
+      this.scene.companionSquadFlow?.requestPersist?.();
     }
     // 草料日结（第 7 批遗留）：战马每匹日耗随身草料，连续缺草马匹离队（PlayerConvoyFlow）
     this.scene.s02ArmyRescueCoordinator?.playerConvoy?.settleForageDay?.({ day });

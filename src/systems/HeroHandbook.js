@@ -36,12 +36,22 @@ export function resolveHeroHandbookGroup(hero) {
  * @param {string} [options.group='all']
  * @param {string} [options.query='']
  */
-export function projectHeroHandbook(heroesInput, { group = 'all', query = '' } = {}) {
+export function projectHeroHandbook(heroesInput, {
+  group = 'all', query = '', heroStates = null, encounters = null
+} = {}) {
   if (heroesInput && typeof heroesInput.all === 'function') heroesInput = heroesInput.all();
   const heroes = heroesInput instanceof Map
     ? [...heroesInput.values()]
     : (Array.isArray(heroesInput) ? heroesInput : []);
   const keyword = String(query || '').trim().toLowerCase();
+  const readState = heroId => {
+    if (encounters?.get && heroStates?.get) {
+      return encounters.get(heroId) || heroStates.get(heroId) || null;
+    }
+    if (encounters?.get) return encounters.get(heroId) || null;
+    if (heroStates?.get) return heroStates.get(heroId) || null;
+    return encounters?.[heroId] || heroStates?.[heroId] || null;
+  };
   const orderById = new Map(heroes.map((hero, index) => [
     hero.id,
     Number(hero.handbook?.order) || index + 1
@@ -50,6 +60,8 @@ export function projectHeroHandbook(heroesInput, { group = 'all', query = '' } =
     .filter(hero => hero && hero.id && hero.handbook?.visible !== false)
     .map(hero => {
       const stats = hero.stats && typeof hero.stats === 'object' ? hero.stats : {};
+      const state = readState(hero.id) || {};
+      const encountered = state.encountered === true || state.status != null || state.lastStatus != null;
       return {
         heroId: hero.id,
         name: hero.name || hero.id,
@@ -60,15 +72,26 @@ export function projectHeroHandbook(heroesInput, { group = 'all', query = '' } =
         rankId: hero.rankId || null,
         imageId: hero.avatar || hero.imageId || null,
         portraitImage: hero.portraitImage || hero.imageId || null,
-        stats: {
+        encountered,
+        statsVisible: encountered,
+        stats: encountered ? {
           strength: Number(stats.strength) || 0,
           agility: Number(stats.agility) || 0,
           constitution: Number(stats.constitution) || 0,
           leadership: Number(stats.leadership) || 0,
           intelligence: Number(stats.intelligence) || 0,
           politics: Number(stats.politics) || 0
+        } : null,
+        skillIds: encountered && Array.isArray(hero.skillIds) ? [...hero.skillIds] : [],
+        status: state.lastStatus || state.status || null,
+        collection: {
+          captured: state.captured === true,
+          recruited: state.recruited === true,
+          executed: state.executed === true,
+          ransomed: state.ransomed === true,
+          released: state.released === true,
+          rescued: state.rescued === true
         },
-        skillIds: Array.isArray(hero.skillIds) ? [...hero.skillIds] : [],
         protected: hero.capturePolicy?.protected === true
       };
     })

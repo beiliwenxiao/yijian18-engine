@@ -59,6 +59,9 @@ export function createSiege({
     defenderFactionId: defenderFactionId != null ? String(defenderFactionId) : null,
     attackerLosses: 0,
     defenderLosses: 0,
+    // 每日武将判定幂等账：key=heroId，value={day,outcome,battleId,resultId}；
+    // 已被俘/战死/逃脱的将领取代后不再重复 roll，城破收尾沿用同一结果。
+    heroOutcomes: {},
     report: []
   };
 }

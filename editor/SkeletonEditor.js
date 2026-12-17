@@ -162,6 +162,8 @@ export class SkeletonEditor {
     this._hoverRotCorner = null;
     // 编辑操作状态：抓手平移模式（开启后左键拖动画布）与挂件复制剪贴板
     this._panMode = false;
+    // 锁定选中（会话态）：开启后画布左/右键不再切换选中对象，右键固定操作当前选中
+    this._selectionLocked = false;
     this._clipboard = null;
     /** 关键帧剪贴板：{ anchorT, frames: [{ boneId, deltaT, keyData }] }（复制/粘贴关键帧用） */
     this._keyClipboard = null;
@@ -231,6 +233,7 @@ export class SkeletonEditor {
     this._selectedSlotId = null;
     this._rotPivot = null;
     this._hoverRotCorner = null;
+    if (this._selectionLocked) this._setSelectionLocked(false);
   }
 
   async init() {
@@ -261,7 +264,8 @@ export class SkeletonEditor {
       tlBody: $('se-tl-body'), trackBoneSelect: $('se-track-bone-select'),
       curvePanel: $('se-curve-panel'), curveCanvas: $('se-curve-canvas'),
       curveBone: $('se-curve-bone'), curveProps: $('se-curve-props'),
-      curvePresets: $('se-curve-presets'), curveHint: $('se-curve-hint')
+      curvePresets: $('se-curve-presets'), curveHint: $('se-curve-hint'),
+      lockSelection: $('se-lock-selection')
     };
 
     this.el.assetSelect.addEventListener('change', () => this._onAssetSelect());
@@ -457,6 +461,8 @@ export class SkeletonEditor {
     $('se-select').addEventListener('click', () => this._setPanMode(false));
     $('se-pan').addEventListener('click', () => this._setPanMode(!this._panMode));
     this._refreshToolButtons();
+    this.el.lockSelection?.addEventListener('click', () => this._toggleSelectionLock());
+    this._refreshSelectionLockButton();
     $('se-align-ground').addEventListener('click', () => this._alignFeetToGround());
     $('se-reload-data').addEventListener('click', () => this._reloadDocFromDisk());
     // 镜像预览：换算层翻转（_worldToScreen/_screenToWorld），绘制/手柄/命中自动跟随
@@ -534,46 +540,36 @@ export class SkeletonEditor {
       const mx = event.clientX - rect.left;
       const my = event.clientY - rect.top;
       const world = this._boneWorldTransforms();
-      // 右键命中与左键同口径：选中件可见像素内优先（粘滞选中），否则取最上层附件
-      const hitSlotId = this._hitSelectedSlots(mx, my, world) || this._hitAttachment(mx, my, world);
-      const hitBone = hitSlotId ? null : this._pickBone(mx, my, world);
+      // 锁定选中：画布右键固定作用于当前选中对象，不按鼠标位置重选（被遮挡的部件如背裙不再跳选）
+      // 未锁定：与左键同口径（选中件可见像素内优先，否则取最上层附件）
+      const hitSlotId = this._selectionLocked
+        ? (this.selectedSlot && this._slotById(this.selectedSlot) ? this.selectedSlot : null)
+        : (this._hitSelectedSlots(mx, my, world) || this._hitAttachment(mx, my, world));
+      const hitBone = hitSlotId ? null : (
+        this._selectionLocked
+          ? (this.selectedBone ? this._boneById(this.selectedBone) : null)
+          : this._pickBone(mx, my, world)
+      );
       if (!hitSlotId && !hitBone) return;
       if (hitSlotId) {
         const slot = this._slotById(hitSlotId);
-        const assetId = slot?.attachment?.assetId || '';
-        this.selectedSlot = hitSlotId;
-        this._renderBoneTree();
-        this._renderSlotList();
-        this._renderInspector();
-        // 对象操作：解绑 / 恢复原始大小 / 刷新对象；图层序操作（对齐场景编辑器）：置顶/上一层/下一层/置底
-        const hitAttachment = slot?.attachment || null;
-        const hitSource = hitAttachment ? this._attachmentSource(hitAttachment) : null;
-        const hitAssetId = hitAttachment ? (hitAttachment.assetId || hitAttachment.spriteSheet || '') : '';
-        const items = [
-          this._buildSlotVisibilityMenuItem(hitSlotId),
-          { separator: true },
-          {
-            label: '🔓 解绑骨骼（挂到根骨骼·保持位置）',
-            disabled: !(this.doc.bones || []).some(candidate => !candidate.parent && candidate.id !== slot?.bone),
-            action: () => this._unbindSlotFromBone(hitSlotId)
-          }, {
-            label: `📐 恢复原始大小${hitSource && hitSource.sw > 0 ? `（${Math.round(hitSource.sw)}×${Math.round(hitSource.sh)}）` : ''}`,
-            disabled: !((hitAttachment?.width ?? 0) > 0 || (hitAttachment?.height ?? 0) > 0),
-            action: () => this._restoreAttachmentOriginalSize(hitSlotId)
-          }, {
-            label: '🔄 刷新对象（图片更改后同步）',
-            disabled: !(hitAssetId && this.imageCatalog.has(hitAssetId)),
-            action: () => this._refreshSlotObject(hitSlotId)
-          }, ...this._buildZOrderMenuItems(hitSlotId), { separator: true }];
-        if (assetId && this.imageCatalog.has(assetId)) {
-          items.push(...this._buildImageMenuItems(assetId));
-          this._showContextMenu(event, items, this._imageEntryPath(assetId));
-        } else {
-          this._showContextMenu(event, items, slot?.id || '');
+        if (!slot) return;
+        const assetId = slot.attachment?.assetId || slot.attachment?.spriteSheet || '';
+        if (!this._selectionLocked) {
+          this.selectedSlot = hitSlotId;
+          this._renderBoneTree();
+          this._renderSlotList();
+          this._renderInspector();
         }
+        this._showContextMenu(
+          event,
+          this._buildSlotContextMenuItems(hitSlotId),
+          assetId && this.imageCatalog.has(assetId) ? this._imageEntryPath(assetId) : slot.id
+        );
         return;
       }
       // 右键骨骼：仅选中（变换已统一为直接手势：拖=移动/方框=缩放/角外圈=旋转，无菜单项）
+      if (this._selectionLocked) return;
       this.selectedBone = hitBone.id;
       this.selectedSlot = null;
       this._rotPivot = null;
@@ -1126,6 +1122,40 @@ export class SkeletonEditor {
       panButton.style.background = this._panMode ? '#2a4a3e' : '';
       panButton.style.borderColor = this._panMode ? '#3fbf7f' : '';
     }
+  }
+
+  /** 切换「锁定选中」（会话态）：开启后画布左/右键不再换选，右键固定操作当前选中。 */
+  _toggleSelectionLock() {
+    if (!this._selectionLocked && !this.selectedSlot && !this.selectedBone) {
+      this._toast('先在左侧选中一个部件或骨骼，再锁定选中', true);
+      return;
+    }
+    this._setSelectionLocked(!this._selectionLocked);
+    this._toast(this._selectionLocked
+      ? '已锁定选中：画布左键/右键不再切换选中对象，画布右键固定操作当前选中（再点一次解除）'
+      : '已解除锁定选中：画布恢复正常点选');
+  }
+
+  /** 设置锁定选中状态并同步按钮高亮（绿色=已锁定）。 */
+  _setSelectionLocked(locked) {
+    this._selectionLocked = locked === true;
+    this._refreshSelectionLockButton();
+  }
+
+  /** 锁定选中按钮高亮（绿色）；按钮存在时才更新。 */
+  _refreshSelectionLockButton() {
+    const button = this.el?.lockSelection;
+    if (!button) return;
+    button.classList.toggle('active', this._selectionLocked);
+  }
+
+  /** 左侧列表/树点选其他对象时自动解除「锁定选中」（同对象保持锁定）。 */
+  _releaseSelectionLockOnSelect(nextSlotId = null, nextBoneId = null) {
+    if (!this._selectionLocked) return;
+    const sameSlot = (nextSlotId || null) === (this.selectedSlot || null);
+    const sameBone = (nextBoneId || null) === (this.selectedBone || null);
+    if (sameSlot && sameBone) return;
+    this._setSelectionLocked(false);
   }
 
   _toast(message, isError = false) {
@@ -3187,6 +3217,12 @@ export class SkeletonEditor {
     }
     const world = this._boneWorldTransforms();
     const additive = event.ctrlKey || event.metaKey;
+    // 锁定选中（会话态）：画布左键只操作当前选中对象（变换盒手柄/粘滞拖动），不换选、不框选；
+    // 右键菜单固定针对当前选中对象（见 contextmenu 处理器）
+    if (this._selectionLocked) {
+      if (event.button === 0 && !additive) this._beginSelectedObjectGesture(mx, my, world, event);
+      return;
+    }
     // 统一手势（无模式），命中优先级对齐主流骨骼编辑器（Spine/DragonBones 式粘滞选中）：
     // ① 选中对象的变换盒：角外圈=旋转，8 手柄=缩放（小半径，只认手柄附近，不抢主体拖动）
     // ② 粘滞选中：当前选中挂件可见像素内按下 = 直接拖它，不被上层重叠件/骨点抢走
@@ -3194,38 +3230,7 @@ export class SkeletonEditor {
     // ④ 挂件优先于骨骼：最上层附件像素命中（骨点需 Alt 穿透，或先在树/列表里选骨再拖）
     // ⑤ 骨骼骨点/骨身 ⑥ 空白=框选
     if (!additive) {
-      if (!event.altKey) {
-        const box = this._selectedObjectBox(world);
-        if (box) {
-          const rotHit = this._hitRotateZone(mx, my, box);
-          if (rotHit) {
-            this._beginObjectRotate(box, mx, my, world);
-            return;
-          }
-          const handleHit = this._hitBoxHandles(mx, my, box);
-          if (handleHit) {
-            this._beginHandleScale(box, handleHit, mx, my, world);
-            return;
-          }
-        }
-        // 粘滞选中：选中挂件在自己可见像素（或绑定点热区）内按下 → 直接拖它
-        if (this.selectedSlots.size > 0) {
-          const stickySlotId = this._hitSelectedSlots(mx, my, world)
-            || this._hitSelectedAnchorZone(mx, my, world);
-          if (stickySlotId) {
-            this._beginAttachMove(stickySlotId, mx, my, world, event.shiftKey === true);
-            return;
-          }
-        }
-      }
-      // 粘滞选中骨骼：主选中是骨骼且按在其骨点/骨身上 → 直接拖它（不被覆盖它的图片抢走）
-      if (!event.altKey && !this.selectedSlot && this.selectedBone) {
-        const stickyBone = this._hitBoneById(this.selectedBone, mx, my, world);
-        if (stickyBone) {
-          this._beginBonePointer(stickyBone, mx, my, world, event);
-          return;
-        }
-      }
+      if (this._beginSelectedObjectGesture(mx, my, world, event)) return;
       // 命中槽位附件（像素级 alpha；Alt+点击穿透选骨骼）。
       // 按住拖动 = 移动（Shift+拖 = 允许拖放换绑，拖到目标骨骼原点附近松手重挂）
       if (!event.altKey) {
@@ -3279,6 +3284,45 @@ export class SkeletonEditor {
     }
     // Ctrl+空白：保持现有多选并框选叠加
     this._drag = { kind: 'marquee', startX: mx, startY: my, currentX: mx, currentY: my, additive: true };
+  }
+
+  /**
+   * 当前选中对象的直接手势：变换盒旋转/缩放手柄 + 粘滞拖动选中挂件/选中骨骼。
+   * 命中并开始拖拽返回 true（画布正常点选与「锁定选中」共用同一口径）。
+   */
+  _beginSelectedObjectGesture(mx, my, world, event) {
+    if (event.altKey) return false;
+    const box = this._selectedObjectBox(world);
+    if (box) {
+      const rotHit = this._hitRotateZone(mx, my, box);
+      if (rotHit) {
+        this._beginObjectRotate(box, mx, my, world);
+        return true;
+      }
+      const handleHit = this._hitBoxHandles(mx, my, box);
+      if (handleHit) {
+        this._beginHandleScale(box, handleHit, mx, my, world);
+        return true;
+      }
+    }
+    // 粘滞选中：选中挂件在自己可见像素（或绑定点热区）内按下 → 直接拖它
+    if (this.selectedSlots.size > 0) {
+      const stickySlotId = this._hitSelectedSlots(mx, my, world)
+        || this._hitSelectedAnchorZone(mx, my, world);
+      if (stickySlotId) {
+        this._beginAttachMove(stickySlotId, mx, my, world, event.shiftKey === true);
+        return true;
+      }
+    }
+    // 粘滞选中骨骼：主选中是骨骼且按在其骨点/骨身上 → 直接拖它（不被覆盖它的图片抢走）
+    if (!this.selectedSlot && this.selectedBone) {
+      const stickyBone = this._hitBoneById(this.selectedBone, mx, my, world);
+      if (stickyBone) {
+        this._beginBonePointer(stickyBone, mx, my, world, event);
+        return true;
+      }
+    }
+    return false;
   }
 
   /** 骨骼按下处理（骨点/骨身共用）：长度柄优先，其次选中并开始移动（动画模式自动打关键帧）。 */
@@ -4389,7 +4433,9 @@ export class SkeletonEditor {
       const lockStyle = state.selfLocked
         ? 'background:#5a2a2a;border-color:#c0504a;'
         : `background:#26365f;border-color:#5574ad;${state.inheritedLockedFrom ? 'opacity:.35;' : ''}`;
-      const boundSlots = slotsByBone.get(bone.id) || [];
+      // 同一骨骼下的挂图按图层 z 降序显示（上=最上层，与「槽位（图层栈）」列表一致），
+      // 上下拖动排序后行位置与画布绘制顺序同步变化
+      const boundSlots = (slotsByBone.get(bone.id) || []).slice().sort((a, b) => (b.z ?? 0) - (a.z ?? 0));
       // 挂图子行：缩进比骨骼行深一级，眼睛开关 + 缩略图 + 名称；
       // 眼睛=仅编辑器预览显隐（_hiddenSlots，画布下一帧生效），武器/装备等所有挂图均可单独隐藏
       const slotRows = boundSlots.map(slot => {
@@ -4405,13 +4451,24 @@ export class SkeletonEditor {
         const eyeTitle = selfHidden ? '仅在编辑器中显示此挂图'
           : inheritedHidden ? `继承自骨骼 ${slot.bone} 链的隐藏（点击切自身状态）`
           : '仅在编辑器中隐藏此挂图';
-        return `<div class="se-bone-slot-row ${selected ? 'selected' : ''}" data-slot-id="${slot.id}" data-asset-id="${assetId}"
+        const selfLocked = this._lockedSlots.has(slot.id);
+        const inheritedLocked = !selfLocked && this._isBoneLocked(slot.bone);
+        const lockStyle = selfLocked
+          ? 'background:#5a2a2a;border-color:#c0504a;'
+          : `background:#26365f;border-color:#5574ad;${inheritedLocked ? 'opacity:.35;' : ''}`;
+        const lockTitle = selfLocked
+          ? '已锁定部件：画布不可点选/拖拽（点击穿透到下层），点击解锁'
+          : inheritedLocked ? `继承自骨骼 ${slot.bone} 链的锁定（点击切自身状态）`
+          : '未锁定：点击锁定后画布不可点选（点击穿透到下层），仍可从左侧选中编辑';
+        return `<div class="se-bone-slot-row ${selected ? 'selected' : ''}" data-slot-id="${slot.id}" data-asset-id="${assetId}" draggable="true"
           style="padding-left:${24 + depth * 16}px;display:flex;align-items:center;gap:5px;margin:1px 0;cursor:pointer;
             ${selected ? 'background:#2a3a52;border-radius:4px;' : ''}${selfHidden || inheritedHidden ? 'opacity:.55;' : ''}"
-          title="挂图槽位 ${slot.id}——点击选中；眼睛=仅编辑器显隐；右键弹出图片菜单（绑定/解绑）">
+          title="挂图槽位 ${slot.id}——点击选中；上下拖动调整图层顺序（上=最上层）；眼睛=仅编辑器显隐；锁=画布不可点选；右键=部件菜单（显隐/锁定/解绑/层序/图片）">
           <button class="se-tgl" data-kind="vis" title="${eyeTitle}"
             style="flex:none;width:20px;height:18px;padding:0;font-size:10px;line-height:1;border-radius:3px;border:1px solid;cursor:pointer;${eyeStyle}">${selfHidden ? '🚫' : '👁'}</button>
-          ${thumb ? `<img src="${thumb}" style="width:18px;height:18px;object-fit:contain;flex:none;border-radius:2px;background:#1a2238;" alt="">` : '<span style="flex:none;width:18px;text-align:center;font-size:10px;">🖼</span>'}
+          <button class="se-tgl" data-kind="lock" title="${lockTitle}"
+            style="flex:none;width:20px;height:18px;padding:0;font-size:10px;line-height:1;border-radius:3px;border:1px solid;cursor:pointer;${lockStyle}">${selfLocked ? '🔒' : '🔓'}</button>
+          ${thumb ? `<img src="${thumb}" draggable="false" style="width:18px;height:18px;object-fit:contain;flex:none;border-radius:2px;background:#1a2238;" alt="">` : '<span style="flex:none;width:18px;text-align:center;font-size:10px;">🖼</span>'}
           <span style="font-size:11px;color:${selected ? '#ffd479' : '#9aa5c0'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${SkeletonEditor._displayName(assetId) || slot.id}</span>
         </div>`;
       }).join('');
@@ -4453,6 +4510,7 @@ export class SkeletonEditor {
           this._renderSlotList(); // 槽位继承骨骼链状态，同步刷新
           return;
         }
+        this._releaseSelectionLockOnSelect(null, boneId);
         this.selectedBone = boneId;
         this.selectedSlot = null;
         this._renderBoneTree();
@@ -4510,6 +4568,48 @@ export class SkeletonEditor {
 
     // 挂图子行事件：眼睛 = 仅编辑器显隐；点击 = 选中槽位（画布高亮 + 检查器）；右键 = 图片菜单（绑定/解绑等）
     for (const row of container.querySelectorAll('.se-bone-slot-row')) {
+      const rowSlotId = row.dataset.slotId;
+      // 上下拖动 = 调整图层顺序（z，上=最上层），与下方「槽位（图层栈）」列表共用同一排序事务
+      row.addEventListener('dragstart', event => {
+        event.stopPropagation();
+        this._slotDrag = { id: rowSlotId, overId: null, position: null };
+        event.dataTransfer.setData('text/se-slot-order', rowSlotId);
+        event.dataTransfer.effectAllowed = 'move';
+      });
+      row.addEventListener('dragend', () => {
+        this._slotDrag = null;
+        this._clearSlotDropIndicators(container);
+      });
+      row.addEventListener('dragover', event => {
+        const drag = this._slotDrag;
+        if (!drag || drag.id === rowSlotId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = 'move';
+        const rect = row.getBoundingClientRect();
+        const position = (event.clientY - rect.top) < rect.height / 2 ? 'above' : 'below';
+        if (drag.overId !== rowSlotId || drag.position !== position) {
+          this._clearSlotDropIndicators(container);
+          drag.overId = rowSlotId;
+          drag.position = position;
+          row.classList.add(position === 'above' ? 'drop-above' : 'drop-below');
+        }
+      });
+      row.addEventListener('dragleave', event => {
+        if (row.contains(event.relatedTarget)) return;
+        row.classList.remove('drop-above', 'drop-below');
+      });
+      row.addEventListener('drop', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        this._clearSlotDropIndicators(container);
+        const drag = this._slotDrag;
+        this._slotDrag = null;
+        if (!drag || drag.id === rowSlotId) return;
+        const rect = row.getBoundingClientRect();
+        const position = (event.clientY - rect.top) < rect.height / 2 ? 'above' : 'below';
+        this._reorderSlotByDrag(drag.id, rowSlotId, position);
+      });
       row.addEventListener('click', event => {
         event.stopPropagation();
         const slotId = row.dataset.slotId;
@@ -4522,8 +4622,14 @@ export class SkeletonEditor {
           this._renderSlotList();
           return;
         }
+        // 部件锁：画布不可点选/拖拽（点击穿透到下层），与槽位列表 🔒 双向同步
+        if (toggle?.dataset.kind === 'lock') {
+          this._toggleSlotInteractiveLock(slotId);
+          return;
+        }
         const slot = this._slotById(slotId);
         if (!slot) return;
+        this._releaseSelectionLockOnSelect(slotId, slot.bone);
         this.selectedBone = slot.bone;
         this.selectedSlot = slotId;
         if (slot.attachment?.assetId) this._selectedImageId = slot.attachment.assetId;
@@ -4534,17 +4640,19 @@ export class SkeletonEditor {
       row.addEventListener('contextmenu', event => {
         event.preventDefault();
         event.stopPropagation();
-        const assetId = row.dataset.assetId;
-        if (!assetId || !this.imageCatalog.has(assetId)) return;
-        this._selectedImageId = assetId;
         const slot = this._slotById(row.dataset.slotId);
-        if (slot) {
+        if (!slot) return;
+        if (this.selectedSlot !== slot.id) {
+          this._releaseSelectionLockOnSelect(slot.id, slot.bone);
           this.selectedBone = slot.bone;
           this.selectedSlot = slot.id;
+          if (slot.attachment?.assetId) this._selectedImageId = slot.attachment.assetId;
+          this._renderBoneTree();
+          this._renderSlotList();
+          this._renderInspector();
         }
-        this._renderBoneTree();
-        this._renderInspector();
-        this._showContextMenu(event, this._buildImageMenuItems(assetId), this._imageEntryPath(assetId));
+        // 与画布右键同一套部件菜单（显隐/锁定/锁定选中/解绑/恢复大小/刷新/层序/图片）
+        this._showContextMenu(event, this._buildSlotContextMenuItems(slot.id), SkeletonEditor._displayName(slot.id));
       });
     }
   }
@@ -4754,15 +4862,19 @@ export class SkeletonEditor {
           if (toggle.dataset.kind === 'vis') {
             if (this._hiddenSlots.has(slotId)) this._hiddenSlots.delete(slotId);
             else this._hiddenSlots.add(slotId);
-          } else if (this._lockedSlots.has(slotId)) this._lockedSlots.delete(slotId);
-          else this._lockedSlots.add(slotId);
-          this._renderSlotList();
+            this._renderBoneTree();
+            this._renderSlotList();
+          } else {
+            this._toggleSlotInteractiveLock(slotId);
+          }
           return;
         }
         if (event.ctrlKey || event.metaKey) {
           // Ctrl+点击 = 加选/减选槽位（不抢占骨骼选中）
+          this._releaseSelectionLockOnSelect(null, this.selectedBone);
           this._toggleSlotInSelection(slotId);
         } else {
+          this._releaseSelectionLockOnSelect(slotId, this.selectedBone);
           this.selectedSlot = slotId; // 单选语义：不再联动改 selectedBone
         }
         // 图片库联动高亮：选中槽位时同步高亮其引用图片
@@ -4780,15 +4892,14 @@ export class SkeletonEditor {
         event.preventDefault();
         event.stopPropagation();
         if (this.selectedSlot !== slotId) {
+          this._releaseSelectionLockOnSelect(slotId, this.selectedBone);
           this.selectedSlot = slotId;
           this._renderSlotList();
+          this._renderBoneTree();
           this._renderInspector();
         }
-        this._showContextMenu(event, [
-          this._buildSlotVisibilityMenuItem(slotId),
-          { separator: true },
-          ...this._buildZOrderMenuItems(slotId)
-        ], SkeletonEditor._displayName(slotId));
+        // 与画布右键同一套部件菜单（显隐/锁定/锁定选中/解绑/恢复大小/刷新/层序/图片）
+        this._showContextMenu(event, this._buildSlotContextMenuItems(slotId), SkeletonEditor._displayName(slotId));
       });
       item.addEventListener('dragstart', event => {
         this._slotDrag = { id: slotId, overId: null, position: null };
@@ -4830,7 +4941,7 @@ export class SkeletonEditor {
 
   /** 清除槽位列表的拖放插入指示线。 */
   _clearSlotDropIndicators(container) {
-    for (const row of container.querySelectorAll('.se-slot-item.drop-above, .se-slot-item.drop-below')) {
+    for (const row of container.querySelectorAll('.drop-above, .drop-below')) {
       row.classList.remove('drop-above', 'drop-below');
     }
   }
@@ -4853,6 +4964,7 @@ export class SkeletonEditor {
     this._markDirty();
     this.runtime = parseSkeletonAsset(this.doc);
     this._renderSlotList();
+    this._renderBoneTree();
     this._renderInspector();
   }
 
@@ -5813,6 +5925,7 @@ export class SkeletonEditor {
       items.push({
         label: `🎯 选中引用槽位（${bound.map(slot => slot.id).join('、')}）`,
         action: () => {
+          this._releaseSelectionLockOnSelect(bound[0].id, bound[0].bone);
           this.selectedSlot = bound[0].id;
           this.selectedBone = bound[0].bone;
           this._renderSlotList();
@@ -5945,12 +6058,90 @@ export class SkeletonEditor {
     };
   }
 
-  /** 切换槽位预览显隐（编辑器预览态）：画布下一帧生效，左侧部件列表眼睛图标同步。 */
+  /** 切换槽位预览显隐（编辑器预览态）：画布下一帧生效，左侧列表眼睛图标同步。 */
   _toggleSlotPreviewHidden(slotId) {
     if (this._hiddenSlots.has(slotId)) this._hiddenSlots.delete(slotId);
     else this._hiddenSlots.add(slotId);
+    this._renderBoneTree();
     this._renderSlotList();
     this._renderInspector();
+  }
+
+  /**
+   * 槽位右键菜单（画布右键 / 骨骼树部件行右键 / 槽位图层栈右键共用同一套菜单项）：
+   * 预览显隐、部件锁（画布不可点选/点击穿透）、锁定选中（画布不换选）、解绑、恢复原始大小、
+   * 刷新对象、图层序、图片菜单（绑定/解绑/切件/复制路径/重载）。
+   */
+  _buildSlotContextMenuItems(slotId) {
+    const slot = this._slotById(slotId);
+    if (!slot) return [];
+    const attachment = slot.attachment || null;
+    const source = attachment ? this._attachmentSource(attachment) : null;
+    const assetId = attachment ? (attachment.assetId || attachment.spriteSheet || '') : '';
+    const selectionLockedHere = this._selectionLocked && this.selectedSlot === slotId;
+    const items = [
+      this._buildSlotVisibilityMenuItem(slotId),
+      this._buildSlotLockMenuItem(slotId),
+      {
+        label: selectionLockedHere ? '🔓 解除锁定选中（画布可换选）' : '🔒 锁定选中（画布不换选）',
+        action: () => {
+          if (selectionLockedHere) {
+            this._setSelectionLocked(false);
+            this._toast('已解除锁定选中：画布恢复正常点选');
+            return;
+          }
+          if (this.selectedSlot !== slotId) {
+            this.selectedBone = slot.bone;
+            this.selectedSlot = slotId;
+            if (attachment?.assetId) this._selectedImageId = attachment.assetId;
+            this._renderBoneTree();
+            this._renderSlotList();
+            this._renderInspector();
+          }
+          this._setSelectionLocked(true);
+          this._toast('已锁定选中：画布左键/右键不再切换选中对象，画布右键固定操作当前选中');
+        }
+      },
+      { separator: true },
+      {
+        label: '🔓 解绑骨骼（挂到根骨骼·保持位置）',
+        disabled: !(this.doc.bones || []).some(candidate => !candidate.parent && candidate.id !== slot.bone),
+        action: () => this._unbindSlotFromBone(slotId)
+      }, {
+        label: `📐 恢复原始大小${source && source.sw > 0 ? `（${Math.round(source.sw)}×${Math.round(source.sh)}）` : ''}`,
+        disabled: !((attachment?.width ?? 0) > 0 || (attachment?.height ?? 0) > 0),
+        action: () => this._restoreAttachmentOriginalSize(slotId)
+      }, {
+        label: '🔄 刷新对象（图片更改后同步）',
+        disabled: !(assetId && this.imageCatalog.has(assetId)),
+        action: () => this._refreshSlotObject(slotId)
+      }, ...this._buildZOrderMenuItems(slotId), { separator: true }
+    ];
+    if (assetId && this.imageCatalog.has(assetId)) items.push(...this._buildImageMenuItems(assetId));
+    return items;
+  }
+
+  /** 部件锁菜单项：锁定后该部件不参与画布命中/拖拽（点击穿透到下层，仍可从左侧选中编辑）。 */
+  _buildSlotLockMenuItem(slotId) {
+    const locked = this._lockedSlots.has(slotId);
+    return {
+      label: locked ? '🔓 解锁部件（恢复画布点选/拖拽）' : '🔒 锁定部件（画布不可点选·点击穿透）',
+      action: () => this._toggleSlotInteractiveLock(slotId)
+    };
+  }
+
+  /** 切换部件锁（会话态，不写 JSON）：画布点选/拖拽跳过该槽位，骨骼树/槽位列表/右键菜单双向同步。 */
+  _toggleSlotInteractiveLock(slotId) {
+    const locked = !this._lockedSlots.has(slotId);
+    if (locked) this._lockedSlots.add(slotId);
+    else this._lockedSlots.delete(slotId);
+    this._renderBoneTree();
+    this._renderSlotList();
+    this._renderInspector();
+    const name = SkeletonEditor._displayName(slotId);
+    this._toast(locked
+      ? `已锁定部件 ${name}：画布不可点选/拖拽（点击穿透到下层），仍可从左侧选中编辑`
+      : `已解锁部件 ${name}：画布恢复点选/拖拽`);
   }
 
   /** 某骨骼的主挂件槽位（按 z 最小取）；无挂件返回 null。时间轴行右键的层序操作目标。 */
@@ -6505,6 +6696,7 @@ export class SkeletonEditor {
         event.stopPropagation();
         const slotId = badge.dataset.slot;
         if (!this._slotById(slotId)) return;
+        this._releaseSelectionLockOnSelect(slotId, this._slotById(slotId)?.bone || null);
         this.selectedSlot = slotId;
         this.selectedBone = this._slotById(slotId)?.bone || this.selectedBone;
         this._renderSlotList();

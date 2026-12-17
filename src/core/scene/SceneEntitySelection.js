@@ -25,8 +25,9 @@ import { PadButton } from '../input/Xbox360Profile.js';
  * 信息弹窗由 onSelect/onDeselect 回调接线到 EntityInspectPanel，本类不持有 UI。
  */
 
-/** 选中框绿色（与引擎「涨红跌绿」约定的绿同系） */
-const SELECTION_COLOR = '60, 196, 106';
+/** 选中框：70% 透明黑色（alpha=0.3），只做轻量选中提示，不遮挡战斗。 */
+const SELECTION_COLOR = '0, 0, 0';
+const SELECTION_ALPHA = 0.3;
 /** 手柄悬停预选白色 */
 const HOVER_COLOR = '255, 255, 255';
 /** 掉落物命中半径：与 SceneWorldInteraction.shouldYieldToNearPickup 同口径 */
@@ -190,12 +191,10 @@ export class SceneEntitySelection {
     return best?.entity || null;
   }
 
-  /** 世界空间渲染（相机变换段内调用）：选中绿框 + 悬停白框。 */
+  /** 世界空间渲染（相机变换段内调用）：选中淡黑框 + 悬停白框。 */
   renderGround(ctx) {
-    const time = performance.now() / 1000;
     if (this.selectedEntity) {
-      this._renderFootEllipse(ctx, this.selectedEntity, SELECTION_COLOR, 0.9,
-        1 + Math.sin(time * 3.2) * 0.04);
+      this._renderFootEllipse(ctx, this.selectedEntity, SELECTION_COLOR, SELECTION_ALPHA, 1);
     }
     if (this.hoverEntity && this.hoverEntity !== this.selectedEntity) {
       this._renderFootEllipse(ctx, this.hoverEntity, HOVER_COLOR, 0.5, 1);

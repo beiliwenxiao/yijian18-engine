@@ -12,7 +12,7 @@
     {
       "id": "hips",
       "parent": null,
-      "x": 0,
+      "x": 1,
       "y": -50,
       "rot": 0,
       "scaleX": 1,
@@ -174,7 +174,7 @@
     {
       "id": "shadow",
       "bone": "hips",
-      "z": 3,
+      "z": 2,
       "attachment": {
         "type": "empty"
       }
@@ -195,7 +195,7 @@
         "visible": false,
         "directionOffsets": {
           "side": {
-            "x": -15.7,
+            "x": -16.7,
             "y": -6.6,
             "rot": -72.4
           }
@@ -205,7 +205,7 @@
     {
       "id": "axeBack",
       "bone": "back",
-      "z": 33,
+      "z": 34,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.weapon-axe",
@@ -218,7 +218,7 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "x": -3.1,
+            "x": -4.1,
             "y": -0.5,
             "rot": -155.4
           }
@@ -228,7 +228,7 @@
     {
       "id": "skirtBack",
       "bone": "hips",
-      "z": 2,
+      "z": 32,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.skirt-back",
@@ -239,13 +239,19 @@
         "width": 54.4,
         "height": 54.4,
         "visible": true,
-        "directionOffsets": {}
+        "directionOffsets": {
+          "side": {
+            "x": -0.4,
+            "y": 9,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "armUR",
       "bone": "upperArmR",
-      "z": 28,
+      "z": 27,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.upper-arm",
@@ -255,14 +261,21 @@
         "rot": -352.7,
         "visible": true,
         "width": 7,
-        "height": 17
+        "height": 17,
+        "directionOffsets": {
+          "side": {
+            "x": -2.7,
+            "y": 8.9,
+            "rot": -352.7
+          }
+        }
       },
       "follow": "noScale"
     },
     {
       "id": "armFR",
       "bone": "forearmR",
-      "z": 29,
+      "z": 28,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.forearm",
@@ -272,7 +285,14 @@
         "rot": 0,
         "visible": true,
         "width": 7,
-        "height": 14
+        "height": 14,
+        "directionOffsets": {
+          "side": {
+            "x": -1.9,
+            "y": 8,
+            "rot": 0
+          }
+        }
       },
       "follow": "bone",
       "followMix": 0.25
@@ -280,7 +300,7 @@
     {
       "id": "armUL",
       "bone": "upperArmL",
-      "z": 17,
+      "z": 16,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.upper-arm",
@@ -290,29 +310,43 @@
         "rot": -13.3,
         "visible": true,
         "width": 6,
-        "height": 17
+        "height": 17,
+        "directionOffsets": {
+          "side": {
+            "x": 0.3,
+            "y": 7.5,
+            "rot": -13.3
+          }
+        }
       }
     },
     {
       "id": "armFL",
       "bone": "forearmL",
-      "z": 19,
+      "z": 18,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.forearm",
         "partId": "part.humanoid.forearm",
-        "x": 0.7,
-        "y": 8.4,
+        "x": -0.3,
+        "y": 6.7,
         "rot": 0,
         "visible": true,
         "width": 7,
-        "height": 14
+        "height": 14,
+        "directionOffsets": {
+          "side": {
+            "x": -1.3,
+            "y": 6.5,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "torsoSlot",
       "bone": "chest",
-      "z": 27,
+      "z": 26,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.chest",
@@ -323,7 +357,7 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "x": 0,
+            "x": -1,
             "y": -1,
             "rot": 0,
             "assetId": "player.humanoid.chest-side",
@@ -378,7 +412,7 @@
     {
       "id": "skirtFront",
       "bone": "spine",
-      "z": 26,
+      "z": 25,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.waist",
@@ -389,7 +423,7 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "x": 0,
+            "x": -1,
             "y": 4,
             "rot": 0,
             "assetId": "player.humanoid.waist-side",
@@ -444,7 +478,7 @@
     {
       "id": "headFront",
       "bone": "head",
-      "z": 6,
+      "z": 5,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.head-front",
@@ -454,13 +488,20 @@
         "rot": 0,
         "visible": true,
         "width": 64,
-        "height": 64
+        "height": 64,
+        "directionOffsets": {
+          "side": {
+            "x": -1.5,
+            "y": -7,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "headSide",
       "bone": "head",
-      "z": 7,
+      "z": 6,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.head-side",
@@ -471,13 +512,20 @@
         "visible": false,
         "flipX": true,
         "width": 64,
-        "height": 64
+        "height": 64,
+        "directionOffsets": {
+          "side": {
+            "x": -1,
+            "y": -7,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "headBack",
       "bone": "head",
-      "z": 8,
+      "z": 7,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.head-back",
@@ -487,13 +535,20 @@
         "rot": 0,
         "visible": false,
         "width": 64,
-        "height": 64
+        "height": 64,
+        "directionOffsets": {
+          "side": {
+            "x": -1.5,
+            "y": -7,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "hairFront",
       "bone": "head",
-      "z": 9,
+      "z": 8,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.hair-heroine-front",
@@ -503,13 +558,20 @@
         "rot": 0,
         "visible": true,
         "width": 64,
-        "height": 64
+        "height": 64,
+        "directionOffsets": {
+          "side": {
+            "x": -1,
+            "y": -7.5,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "hairSide",
       "bone": "head",
-      "z": 11,
+      "z": 10,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.hair-heroine-side",
@@ -520,13 +582,20 @@
         "visible": false,
         "flipX": true,
         "width": 64,
-        "height": 64
+        "height": 64,
+        "directionOffsets": {
+          "side": {
+            "x": -1.5,
+            "y": -7.5,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "hairBack",
       "bone": "head",
-      "z": 14,
+      "z": 13,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.hair-heroine-back",
@@ -536,13 +605,20 @@
         "rot": 0,
         "visible": false,
         "width": 64,
-        "height": 64
+        "height": 64,
+        "directionOffsets": {
+          "side": {
+            "x": -1.5,
+            "y": -6.5,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "legThighR",
       "bone": "thighR",
-      "z": 34,
+      "z": 31,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.thigh",
@@ -552,14 +628,21 @@
         "rot": 0,
         "visible": true,
         "width": 64,
-        "height": 64
+        "height": 64,
+        "directionOffsets": {
+          "side": {
+            "x": -1.5,
+            "y": 12.3,
+            "rot": 0
+          }
+        }
       },
       "follow": "bone"
     },
     {
       "id": "legThighL",
       "bone": "thighL",
-      "z": 4,
+      "z": 3,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.thigh",
@@ -569,14 +652,21 @@
         "rot": 0,
         "visible": true,
         "width": 64,
-        "height": 64
+        "height": 64,
+        "directionOffsets": {
+          "side": {
+            "x": -1,
+            "y": 13,
+            "rot": 0
+          }
+        }
       },
       "follow": "bone"
     },
     {
       "id": "legCalfL",
       "bone": "shinL",
-      "z": 5,
+      "z": 4,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.shin",
@@ -586,7 +676,14 @@
         "rot": 0,
         "visible": true,
         "width": 8,
-        "height": 27
+        "height": 27,
+        "directionOffsets": {
+          "side": {
+            "x": -0.7,
+            "y": 9.7,
+            "rot": 0
+          }
+        }
       },
       "follow": "bone",
       "followMix": 0.25
@@ -594,7 +691,7 @@
     {
       "id": "part-calf-r",
       "bone": "shinR",
-      "z": 10,
+      "z": 9,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.shin",
@@ -604,14 +701,21 @@
         "rot": 359,
         "visible": true,
         "width": 7,
-        "height": 20
+        "height": 20,
+        "directionOffsets": {
+          "side": {
+            "x": -1.6,
+            "y": 9.2,
+            "rot": 359
+          }
+        }
       },
       "follow": "bone"
     },
     {
       "id": "weaponSpear",
       "bone": "forearmR",
-      "z": 20,
+      "z": 19,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.weapon-spear",
@@ -624,8 +728,8 @@
         "visible": false,
         "directionOffsets": {
           "side": {
-            "x": 0,
-            "y": 12.4,
+            "x": -1,
+            "y": 13,
             "rot": 0
           }
         }
@@ -636,7 +740,7 @@
     {
       "id": "weaponSkinningKnife",
       "bone": "forearmR",
-      "z": 22,
+      "z": 21,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.weapon-skinningKnife",
@@ -649,8 +753,8 @@
         "visible": false,
         "directionOffsets": {
           "side": {
-            "x": 0,
-            "y": 12.4,
+            "x": -1,
+            "y": 13,
             "rot": 0
           }
         }
@@ -666,22 +770,22 @@
         "type": "image",
         "assetId": "player.parts.weapon-skinningKnife",
         "partId": "part.weapon.skinningKnife",
-        "x": 8.5,
-        "y": -1.5,
-        "rot": -118,
+        "x": 8.9,
+        "y": -3.9,
+        "rot": -259.1,
         "width": 28,
         "height": 28,
-        "visible": false,
+        "visible": true,
         "directionOffsets": {
           "side": {
-            "x": 5.5,
+            "x": 4.5,
             "y": 1,
-            "rot": -102
+            "rot": -273.2
           },
           "up": {
-            "x": -7.5,
-            "y": 0,
-            "rot": 112
+            "x": 10,
+            "y": -2.2,
+            "rot": 104.1
           }
         }
       }
@@ -707,8 +811,8 @@
             "rot": 166
           },
           "side": {
-            "x": -14.4,
-            "y": 28.2,
+            "x": -12.6,
+            "y": 8.5,
             "rot": 157.2
           }
         }
@@ -717,7 +821,7 @@
     {
       "id": "weaponBow",
       "bone": "forearmR",
-      "z": 23,
+      "z": 22,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.weapon-bow",
@@ -730,8 +834,8 @@
         "visible": false,
         "directionOffsets": {
           "side": {
-            "x": 0,
-            "y": 12.4,
+            "x": -1,
+            "y": 13,
             "rot": 0
           }
         }
@@ -742,7 +846,7 @@
     {
       "id": "weaponStaff",
       "bone": "forearmR",
-      "z": 24,
+      "z": 23,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.weapon-staff",
@@ -755,8 +859,8 @@
         "visible": false,
         "directionOffsets": {
           "side": {
-            "x": 0,
-            "y": 12.4,
+            "x": -1,
+            "y": 13,
             "rot": 0
           }
         }
@@ -767,7 +871,7 @@
     {
       "id": "weaponAxe",
       "bone": "forearmR",
-      "z": 32,
+      "z": 33,
       "attachment": {
         "type": "image",
         "assetId": "player.parts.weapon-axe",
@@ -780,8 +884,8 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "x": 5.7,
-            "y": -1.2,
+            "x": 4.7,
+            "y": -0.6,
             "rot": 189.1
           }
         }
@@ -792,7 +896,7 @@
     {
       "id": "neckSlot",
       "bone": "neck",
-      "z": 25,
+      "z": 24,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.neck",
@@ -802,13 +906,20 @@
         "rot": 0,
         "visible": true,
         "width": 6,
-        "height": 6
+        "height": 6,
+        "directionOffsets": {
+          "side": {
+            "x": -1,
+            "y": -1,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "footR",
       "bone": "footR",
-      "z": 12,
+      "z": 11,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.foot-down",
@@ -820,7 +931,7 @@
         "directionOffsets": {
           "side": {
             "x": -2.5,
-            "y": 2.8,
+            "y": 1.8,
             "rot": 90,
             "assetId": "player.humanoid.foot",
             "width": 12,
@@ -874,7 +985,7 @@
     {
       "id": "footL",
       "bone": "footL",
-      "z": 13,
+      "z": 12,
       "attachment": {
         "type": "image",
         "assetId": "player.humanoid.foot-down",
@@ -886,7 +997,7 @@
         "directionOffsets": {
           "side": {
             "x": -2.5,
-            "y": 2.8,
+            "y": 1.8,
             "rot": 90,
             "assetId": "player.humanoid.foot",
             "width": 12,
@@ -940,7 +1051,7 @@
     {
       "id": "armorTorso",
       "bone": "chest",
-      "z": 30,
+      "z": 29,
       "attachment": {
         "type": "image",
         "x": 0.6,
@@ -949,7 +1060,14 @@
         "assetId": "player.parts.wolf-hide-vest",
         "width": 37,
         "height": 32,
-        "visible": false
+        "visible": false,
+        "directionOffsets": {
+          "side": {
+            "x": -0.4,
+            "y": 0.8,
+            "rot": 0
+          }
+        }
       }
     },
     {
@@ -964,13 +1082,20 @@
         "assetId": "player.parts.wolf-hide-skirt",
         "width": 51,
         "height": 54,
-        "visible": false
+        "visible": false,
+        "directionOffsets": {
+          "side": {
+            "x": -0.7,
+            "y": 2.5,
+            "rot": 0
+          }
+        }
       }
     },
     {
       "id": "armorBootL",
       "bone": "footL",
-      "z": 15,
+      "z": 14,
       "attachment": {
         "type": "image",
         "x": 16.3,
@@ -979,13 +1104,20 @@
         "assetId": "player.parts.wolf-hide-boots",
         "width": 33,
         "height": 38,
-        "visible": false
+        "visible": false,
+        "directionOffsets": {
+          "side": {
+            "x": 16.3,
+            "y": 0.7,
+            "rot": 90
+          }
+        }
       }
     },
     {
       "id": "armorBootR",
       "bone": "footR",
-      "z": 16,
+      "z": 15,
       "attachment": {
         "type": "image",
         "x": 17.1,
@@ -994,13 +1126,20 @@
         "assetId": "player.parts.wolf-hide-boots",
         "width": 34,
         "height": 41,
-        "visible": false
+        "visible": false,
+        "directionOffsets": {
+          "side": {
+            "x": 17.1,
+            "y": -1.3,
+            "rot": 90
+          }
+        }
       }
     },
     {
       "id": "helmet",
       "bone": "head",
-      "z": 18,
+      "z": 17,
       "attachment": {
         "type": "empty",
         "x": 0,
@@ -1011,7 +1150,7 @@
     {
       "id": "armorWristL",
       "bone": "forearmL",
-      "z": 21,
+      "z": 20,
       "attachment": {
         "type": "image",
         "x": -0.1,
@@ -1020,13 +1159,20 @@
         "assetId": "player.parts.wolf-hide-bracers",
         "width": 15,
         "height": 22,
-        "visible": false
+        "visible": false,
+        "directionOffsets": {
+          "side": {
+            "x": -1.1,
+            "y": 8.8,
+            "rot": 4
+          }
+        }
       }
     },
     {
       "id": "armorWristR",
       "bone": "forearmR",
-      "z": 31,
+      "z": 30,
       "attachment": {
         "type": "image",
         "x": -0.1,
@@ -1035,7 +1181,14 @@
         "assetId": "player.parts.wolf-hide-bracers",
         "width": 18,
         "height": 25,
-        "visible": false
+        "visible": false,
+        "directionOffsets": {
+          "side": {
+            "x": -1.1,
+            "y": 9.1,
+            "rot": -4
+          }
+        }
       },
       "follow": "noScale"
     }
@@ -9679,6 +9832,15 @@
               "y": -50,
               "rot": 0,
               "ease": "linear"
+            },
+            {
+              "t": 455,
+              "x": 0,
+              "y": -49.596121196629646,
+              "rot": 0,
+              "scaleX": 1,
+              "scaleY": 1,
+              "ease": "linear"
             }
           ]
         },
@@ -16007,15 +16169,26 @@
           "keys": [
             {
               "t": 0,
-              "x": -14.449541284403669,
+              "x": -11.00787513315079,
               "rot": 0,
+              "ease": "linear",
+              "y": -8
+            },
+            {
+              "t": 242,
+              "x": -9.315124699421185,
+              "y": -8.204878479744256,
+              "rot": 8.102158632038595,
+              "scaleX": 1,
+              "scaleY": 1,
               "ease": "linear"
             },
             {
               "t": 480,
-              "x": -14.449541284403669,
+              "x": -9.365472020853398,
               "rot": 16,
-              "ease": "easeInOut"
+              "ease": "easeInOut",
+              "y": -8.896458582954514
             }
           ]
         },
@@ -16024,15 +16197,27 @@
           "keys": [
             {
               "t": 0,
-              "x": 14.678899082568806,
+              "x": 9.024733262653363,
               "rot": 0,
+              "ease": "linear",
+              "y": -8
+            },
+            {
+              "t": 242,
+              "x": 10.415535290850205,
+              "y": -7.912194937252462,
+              "rot": 8.102158632038595,
+              "scaleX": 1,
+              "scaleY": 1,
               "ease": "linear"
             },
             {
               "t": 480,
-              "x": 14.678899082568806,
-              "rot": 16,
-              "ease": "easeInOut"
+              "x": 9.684128642982612,
+              "rot": -21.1,
+              "ease": "easeInOut",
+              "y": -9.648752617012889,
+              "scaleX": 0.99
             }
           ]
         },
@@ -16176,6 +16361,26 @@
               "ease": "easeInOut",
               "x": 0.1,
               "y": 18.9
+            }
+          ]
+        },
+        {
+          "bone": "forearmL",
+          "keys": [
+            {
+              "t": 0,
+              "x": 4.5,
+              "y": 16.9,
+              "rot": -14.3
+            },
+            {
+              "t": 480,
+              "rot": -50.2,
+              "x": 4.5,
+              "y": 16.9,
+              "scaleX": 1,
+              "scaleY": 1,
+              "ease": "linear"
             }
           ]
         }
@@ -17765,9 +17970,9 @@
               "ease": "easeInOut"
             },
             {
-              "t": 465,
+              "t": 464,
               "x": 0,
-              "y": -50,
+              "y": -50.2,
               "rot": 0,
               "ease": "linear"
             }
@@ -17839,9 +18044,9 @@
               "ease": "easeInOut"
             },
             {
-              "t": 465,
+              "t": 464,
               "x": -3.5,
-              "y": -6,
+              "y": 0.5390686337245569,
               "rot": 0,
               "ease": "linear"
             }

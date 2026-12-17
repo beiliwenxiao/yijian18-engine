@@ -10,6 +10,8 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
+import { seededRand } from './BattleSettlementService.js';
+
 const clone = value => (value == null ? value : JSON.parse(JSON.stringify(value)));
 const num = (value, fallback = 0) => {
   const parsed = Number(value);
@@ -77,6 +79,24 @@ export const DEFAULT_PRISONER_CONFIG = Object.freeze({
   hero: Object.freeze({
     protectedHeroes: Object.freeze([]),
     protectedFactions: Object.freeze([]),
+    // D6：普通将领 35%，主将 20%；残血、官职、等级差修正后夹到 [5%,80%]。
+    baseCaptureChance: 0.35,
+    commanderCaptureChance: 0.20,
+    lowHpBonus: 0.25,
+    rankBonusPer20: 0.02,
+    maxRankBonus: 0.10,
+    levelPenaltyPerLevel: 0.01,
+    maxLevelPenalty: 0.10,
+    minCaptureChance: 0.05,
+    maxCaptureChance: 0.80,
+    // 倒地后先判战死，再判逃脱，最后才判被俘。逃脱/战死的基础概率可由内容覆盖。
+    deathChance: 0.10,
+    commanderDeathChance: 0.08,
+    escapeChance: 0.35,
+    commanderEscapeChance: 0.45,
+    minEscapeChance: 0.05,
+    maxEscapeChance: 0.90,
+    escapeRecoverDays: 3,
     ransomBase: 300,
     ransomPerCommand: 30,
     ransomPerRank: 80,
@@ -97,6 +117,94 @@ function normalizeConfig(raw = {}) {
     escort: { ...DEFAULT_PRISONER_CONFIG.escort, ...(raw?.escort || {}) },
     hero: { ...DEFAULT_PRISONER_CONFIG.hero, ...(raw?.hero || {}) }
   };
+}
+
+/**
+ * 武将被俘概率（D6）。实时战传实际 HP；战略战把溃败/士气折算成 hpRatio，
+ * 两个入口共用本公式。captureChance 覆盖基础值，不跳过等级/血量修正。
+ */
+export function resolveHeroCaptureChance(input = {}, config = DEFAULT_PRISONER_CONFIG.hero) {
+  const cfg = config || DEFAULT_PRISONER_CONFIG.hero;
+  const isCommander = input.isCommander === true;
+  const policy = input.capturePolicy && typeof input.capturePolicy === 'object'
+    ? input.capturePolicy
+    : {};
+  const base = policy.baseChance ?? policy.captureChance
+    ?? (isCommander ? cfg.commanderCaptureChance : cfg.baseCaptureChance);
+  const hpRatio = clamp(num(input.hpRatio, 1), 0, 1);
+  const rankValue = Math.max(0, num(input.rankValue, 0));
+  const targetLevel = Math.max(1, Math.floor(num(input.targetLevel ?? input.level, 1)));
+  const captorLevel = Math.max(1, Math.floor(num(input.captorLevel, targetLevel)));
+  const rankBonus = Math.min(
+    Math.max(0, num(cfg.maxRankBonus, 0.10)),
+    Math.floor(rankValue / 20) * Math.max(0, num(cfg.rankBonusPer20, 0.02))
+  );
+  const levelPenalty = Math.min(
+    Math.max(0, num(cfg.maxLevelPenalty, 0.10)),
+    Math.max(0, targetLevel - captorLevel) * Math.max(0, num(cfg.levelPenaltyPerLevel, 0.01))
+  );
+  const chance = num(base, isCommander ? cfg.commanderCaptureChance : cfg.baseCaptureChance)
+    + (1 - hpRatio) * Math.max(0, num(cfg.lowHpBonus, 0.25))
+    + rankBonus
+    - levelPenalty;
+  const bounded = clamp(
+    chance,
+    Math.max(0, num(cfg.minCaptureChance, 0.05)),
+    Math.min(1, num(cfg.maxCaptureChance, 0.80))
+  );
+  // 0.2 + 0.25 + 0.02 这类十进制加法会产生 0.47000000000000003；
+  // 概率只用于比较与展示，统一到 12 位小数避免上限断言和战报抖动。
+  return Math.round(bounded * 1e12) / 1e12;
+}
+
+/**
+ * 倒地武将的唯一战役结局：剧情保护/必死/必逃优先，随后按
+ * 战死 → 逃脱 → 被俘顺序各 roll 一次。rng(salt) 可由调用方提供确定性种子。
+ * @returns {{outcome:'protected'|'killed'|'escaped'|'captured', captureChance:number, rolls:Object}}
+ */
+export function rollHeroBattleOutcome(input = {}, config = DEFAULT_PRISONER_CONFIG.hero) {
+  const cfg = config || DEFAULT_PRISONER_CONFIG.hero;
+  const policy = input.capturePolicy && typeof input.capturePolicy === 'object'
+    ? input.capturePolicy
+    : {};
+  const isCommander = input.isCommander === true;
+  const captureChance = resolveHeroCaptureChance(input, cfg);
+  const rolls = { death: null, escape: null, capture: null };
+  if (input.protected === true || policy.protected === true) {
+    return { outcome: 'protected', captureChance: 0, rolls };
+  }
+  if (policy.mustDie === true || policy.fate === 'killed' || policy.fate === 'death') {
+    return { outcome: 'killed', captureChance, rolls, forced: true };
+  }
+  if (policy.mustEscape === true || policy.fate === 'escaped' || policy.fate === 'escape') {
+    return { outcome: 'escaped', captureChance, rolls, forced: true };
+  }
+  if (input.allowCapture !== false
+    && (policy.mustCapture === true || policy.fate === 'captured')) {
+    return { outcome: 'captured', captureChance, rolls, forced: true };
+  }
+  const rng = typeof input.rng === 'function' ? input.rng : Math.random;
+  const deathChance = clamp(num(
+    policy.deathChance,
+    isCommander ? cfg.commanderDeathChance : cfg.deathChance
+  ), 0, 1);
+  rolls.death = rng('death');
+  if (rolls.death < deathChance) return { outcome: 'killed', captureChance, rolls };
+
+  const escapeChance = clamp(num(
+    policy.escapeChance,
+    isCommander ? cfg.commanderEscapeChance : cfg.escapeChance
+  ), Math.max(0, num(cfg.minEscapeChance, 0.05)), Math.max(0, num(cfg.maxEscapeChance, 0.90)));
+  rolls.escape = rng('escape');
+  if (rolls.escape < escapeChance) return { outcome: 'escaped', captureChance, rolls };
+
+  if (input.allowCapture === false) {
+    return { outcome: 'escaped', captureChance: 0, rolls, captureForbidden: true };
+  }
+  rolls.capture = rng('capture');
+  if (rolls.capture < captureChance) return { outcome: 'captured', captureChance, rolls };
+  // 三次判定都未命中：按“脱身退场”处理，不能在同一场战役重复 roll。
+  return { outcome: 'escaped', captureChance, rolls, fallbackEscape: true };
 }
 
 /**
@@ -131,6 +239,7 @@ export class PrisonerSystem {
     this.now = typeof options.now === 'function' ? options.now : (() => Date.now());
     this.getDay = typeof options.getDay === 'function' ? options.getDay : (() => 1);
     this.rng = typeof options.rng === 'function' ? options.rng : Math.random;
+    this._rngInjected = typeof options.rng === 'function';
     this.getCommandCap = options.getCommandCap || null;
     this.getTroops = options.getTroops || null;
     this.getAttributes = options.getAttributes || null;
@@ -140,6 +249,7 @@ export class PrisonerSystem {
     this.reinforceArmy = options.reinforceArmy || null;
     this.releaseToCity = options.releaseToCity || null;
     this.releaseInField = options.releaseInField || null;
+    this.resolveReleaseCity = options.resolveReleaseCity || null;
     this.executeEffects = options.executeEffects || null;
     this.resolvePrisonCity = options.resolvePrisonCity || null;
     this.getCityFaction = options.getCityFaction || null;
@@ -155,19 +265,30 @@ export class PrisonerSystem {
     this.isHeroProtected = options.isHeroProtected || null;
     this.onHeroStateChanged = options.onHeroStateChanged || null;
     this.payRansom = options.payRansom || null;
+    this.receiveRansom = options.receiveRansom || null;
     this.enlistHero = options.enlistHero || null;
     this.executeHeroEffects = options.executeHeroEffects || null;
     this.releaseHeroPort = options.releaseHero || null;
+    this.clearArmyCommander = options.clearArmyCommander || null;
+    this.returnEscapedHero = options.returnEscapedHero || null;
     this.onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
     /** @type {Map<string, {count:number, heroes:Array, updatedDay:number|null}>} */
     this.pools = new Map();
     /** @type {Map<string, Object>} sourceKey → 入账流水 */
     this.sources = new Map();
+    /** @type {Map<string, Object>} cityId → 城市监狱池（D11/Q5：城市合并，不再挂原军团） */
+    this.cityPrisons = new Map();
     /** @type {Map<string, Object>} escortId → 押送队（P3 押送与营救） */
     this.escorts = new Map();
     this.escortSequence = 0;
     /** @type {Map<string, Object>} heroId → 武将战俘状态（P4 被俘/赎金/招降/处斩/释放） */
     this.heroStates = new Map();
+    /** @type {Map<string, Object>} heroId → 招募英雄装备/技能等长期角色数据 */
+    this.heroLoadouts = new Map();
+    /** @type {Map<string, Object>} heroId → 图鉴遭遇/当前处置（不保存完整履历） */
+    this.handbookEncounters = new Map();
+    /** @type {Map<string, Object>} battleId|resultId|heroId → 唯一战役结局 */
+    this.heroBattleOutcomes = new Map();
     /** @type {Array<Object>} 释放/招降/逃跑/死亡/出售等流水（限长） */
     this.ledger = [];
     this.maxLedgerEntries = Math.max(100, Math.floor(num(options.maxLedgerEntries, 1000)));
@@ -202,11 +323,175 @@ export class PrisonerSystem {
     const pool = this._pool(armyId);
     if (!pool) return null;
     return {
+      ...clone(pool),
       count: Math.max(0, Math.floor(num(pool.count, 0))),
       prisonCityId: pool.prisonCityId != null ? String(pool.prisonCityId) : null,
       originFactionId: pool.originFactionId != null ? String(pool.originFactionId) : null,
       prisonRound: Math.max(0, Math.floor(num(pool.prisonRound, 0)))
     };
+  }
+
+  _cityPrison(cityId, { create = false } = {}) {
+    const key = cityId != null ? String(cityId) : '';
+    if (!key) return null;
+    let prison = this.cityPrisons.get(key) || null;
+    if (!prison && create) {
+      prison = {
+        cityId: key,
+        count: 0,
+        heroes: [],
+        ownerFactionId: null,
+        originFactionId: null,
+        prisonRound: 0,
+        nextPrisonRecruitDay: null,
+        lastSettledDay: null,
+        updatedDay: null
+      };
+      this.cityPrisons.set(key, prison);
+    }
+    return prison;
+  }
+
+  getCityPrison(cityId) {
+    const prison = this._cityPrison(cityId);
+    return prison ? clone(prison) : null;
+  }
+
+  listCityPrisons({ factionId = null } = {}) {
+    return [...this.cityPrisons.values()]
+      .filter(prison => factionId == null
+        || prison.ownerFactionId == null
+        || String(prison.ownerFactionId) === String(factionId))
+      .map(clone);
+  }
+
+  listHeroesAtCity(cityId) {
+    return [...(this._cityPrison(cityId)?.heroes || [])];
+  }
+
+  /**
+   * 合并同一逻辑城市的显式 ID 别名（世界节点 ID / ref.id / cityState.id）。
+   * 只合并调用方一次传入的已知别名，不按名称或前缀猜测城市；canonical 缺省取首个 ID。
+   */
+  consolidateCityPrisons({ cityIds = [], canonicalCityId = null } = {}) {
+    const ids = [...new Set((Array.isArray(cityIds) ? cityIds : [])
+      .filter(id => id != null && String(id))
+      .map(String))];
+    if (ids.length === 0) return null;
+    const canonical = canonicalCityId != null && ids.includes(String(canonicalCityId))
+      ? String(canonicalCityId)
+      : ids[0];
+    const hasExisting = ids.some(id => this.cityPrisons.has(id));
+    if (!hasExisting) return null;
+    const target = this._cityPrison(canonical, { create: true });
+    for (const id of ids) {
+      if (id === canonical) continue;
+      const source = this.cityPrisons.get(id);
+      if (!source) continue;
+      target.count += Math.max(0, Math.floor(num(source.count, 0)));
+      target.heroes = [...new Set([...(target.heroes || []), ...(source.heroes || [])])];
+      target.ownerFactionId = target.ownerFactionId ?? source.ownerFactionId ?? null;
+      target.originFactionId = target.originFactionId ?? source.originFactionId ?? null;
+      target.prisonRound = Math.max(target.prisonRound || 0, source.prisonRound || 0);
+      target.nextPrisonRecruitDay = [target.nextPrisonRecruitDay, source.nextPrisonRecruitDay]
+        .filter(value => value != null).reduce((min, value) => Math.min(min, Number(value)), Infinity);
+      if (!Number.isFinite(target.nextPrisonRecruitDay)) target.nextPrisonRecruitDay = null;
+      target.lastSettledDay = [target.lastSettledDay, source.lastSettledDay]
+        .filter(value => value != null).reduce((max, value) => Math.max(max, Number(value)), -Infinity);
+      if (!Number.isFinite(target.lastSettledDay)) target.lastSettledDay = null;
+      target.updatedDay = this.getDay();
+      for (const heroId of source.heroes || []) {
+        const state = this.heroStates.get(heroId);
+        if (state?.status === 'captured') {
+          this._setHeroState({ ...state, locationCityId: canonical, armyId: null });
+        }
+      }
+      this.cityPrisons.delete(id);
+    }
+    return clone(target);
+  }
+
+  /** 城市监狱批量释放：外部城市/声望效果成功后才扣城市池。 */
+  releaseFromCity({ cityId = null, count = 1, armyId = null, ...effects } = {}) {
+    const prison = this._cityPrison(cityId);
+    if (!prison) return { ok: false, code: 'prisonMissing' };
+    const amount = Math.max(1, Math.floor(num(count, 0)));
+    if (prison.count < amount) {
+      return { ok: false, code: 'insufficientPrisoners', available: prison.count };
+    }
+    const result = this.release({
+      armyId: `city:${prison.cityId}`, count: amount, cityId: prison.cityId,
+      skipArmyPool: true, ...effects
+    });
+    if (result?.ok === false) return result;
+    prison.count -= amount;
+    prison.updatedDay = this.getDay();
+    return { ...result, armyId: armyId || null, remaining: prison.count };
+  }
+
+  /** 城市监狱批量处决：外部声望效果成功后才扣城市池。 */
+  executeFromCity({ cityId = null, count = 1, ...effects } = {}) {
+    const prison = this._cityPrison(cityId);
+    if (!prison) return { ok: false, code: 'prisonMissing' };
+    const amount = Math.max(1, Math.floor(num(count, 0)));
+    if (prison.count < amount) {
+      return { ok: false, code: 'insufficientPrisoners', available: prison.count };
+    }
+    const reputation = Math.max(0, Math.floor(num(effects.reputationPenalty, this.config.execute.reputationPenaltyPerBatch)));
+    const morale = Math.max(0, Math.floor(num(effects.moralePenalty, this.config.execute.moralePenaltyPerBatch)));
+    if (this.executeEffects) {
+      const delivered = this.executeEffects({
+        armyId: null, cityId: prison.cityId, count: amount,
+        reputationPenalty: reputation, moralePenalty: morale
+      });
+      if (delivered?.ok === false) return delivered;
+    }
+    prison.count -= amount;
+    prison.updatedDay = this.getDay();
+    const entry = {
+      type: 'cityPrisonExecuted', cityId: prison.cityId, count: amount,
+      reputationPenalty: reputation, moralePenalty: morale,
+      day: this.getDay(), at: this.now()
+    };
+    this._appendLedger(entry);
+    this._emit('prisoner.executed', entry);
+    return { ok: true, ...entry, remaining: prison.count };
+  }
+
+  /** 玩家抵达城市后，把城市监狱中的俘虏/武将提回指定军团；禁止远程调用由命令端口校验。 */
+  extractFromCity({ cityId = null, armyId = null, count = null, heroIds = null, day = null } = {}) {
+    const prison = this._cityPrison(cityId);
+    if (!prison) return { ok: false, code: 'prisonMissing' };
+    if (!armyId) return { ok: false, code: 'armyIdRequired' };
+    const amount = count == null ? prison.count : Math.max(0, Math.floor(num(count, 0)));
+    if (amount <= 0 && !Array.isArray(heroIds)) return { ok: false, code: 'invalidCount' };
+    if (amount > prison.count) {
+      return { ok: false, code: 'insufficientPrisoners', available: prison.count };
+    }
+    const requestedHeroes = heroIds == null
+      ? [...prison.heroes]
+      : [...new Set(heroIds.map(String))].filter(id => prison.heroes.includes(id));
+    const target = this._pool(armyId, { create: true });
+    const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    prison.count -= amount;
+    prison.heroes = prison.heroes.filter(id => !requestedHeroes.includes(id));
+    prison.updatedDay = currentDay;
+    target.count += amount;
+    target.heroes = [...new Set([...(target.heroes || []), ...requestedHeroes])];
+    target.prisonCityId = null;
+    target.prisonFactionId = null;
+    target.updatedDay = currentDay;
+    for (const heroId of requestedHeroes) {
+      const state = this.heroStates.get(heroId);
+      if (state) this._setHeroState({ ...state, armyId: String(armyId), locationCityId: null });
+    }
+    const entry = {
+      type: 'prisonExtracted', cityId: prison.cityId, armyId: String(armyId),
+      count: amount, heroIds: requestedHeroes, day: currentDay, at: this.now()
+    };
+    this._appendLedger(entry);
+    this._emit('prisoner.extracted', entry);
+    return { ok: true, ...entry, remaining: prison.count, prisoners: target.count };
   }
 
   listPools() {
@@ -324,9 +609,9 @@ export class PrisonerSystem {
   }
 
   /** 释放：先提交城市/声望外部效果，成功后才扣俘虏。 */
-  release({ armyId = null, count = 1, cityId = null, moraleGain = null, reputationGain = null, reason = 'release' } = {}) {
+  release({ armyId = null, count = 1, cityId = null, moraleGain = null, reputationGain = null, reason = 'release', skipArmyPool = false } = {}) {
     const amount = Math.max(1, Math.floor(num(count, 0)));
-    if (this.getPrisoners(armyId) < amount) {
+    if (!skipArmyPool && this.getPrisoners(armyId) < amount) {
       return { ok: false, code: 'insufficientPrisoners', available: this.getPrisoners(armyId) };
     }
     const ratio = clamp(amount / Math.max(1, num(this.config.release.reputationPerPrisoners, 50)), 0, 1);
@@ -342,23 +627,31 @@ export class PrisonerSystem {
         this.config.release.minMorale,
         Math.min(this.config.release.maxMorale, Math.ceil(ratio * this.config.release.maxMorale))
       );
-    if (cityId && this.releaseToCity) {
-      const delivered = this.releaseToCity({ armyId, cityId: String(cityId), count: amount, moraleGain: morale, reputationGain: reputation });
+    let targetCityId = cityId != null && String(cityId) ? String(cityId) : null;
+    if (!targetCityId && this.resolveReleaseCity) {
+      const resolved = this.resolveReleaseCity({ armyId, count: amount, reason });
+      if (resolved?.ok === true && resolved.cityId) targetCityId = String(resolved.cityId);
+    }
+    if (targetCityId && this.releaseToCity) {
+      const delivered = this.releaseToCity({ armyId, cityId: targetCityId, count: amount, moraleGain: morale, reputationGain: reputation });
       if (delivered?.ok === false) return delivered;
-    } else if (!cityId && this.releaseInField) {
+    } else if (!targetCityId && this.releaseInField) {
       const delivered = this.releaseInField({ armyId, count: amount, reason });
       if (delivered?.ok === false) return delivered;
     }
-    const consumed = this._consume(armyId, amount);
+    const consumed = skipArmyPool ? { ok: true, count: amount } : this._consume(armyId, amount);
     if (!consumed.ok) return consumed;
     const entry = {
-      type: 'release', armyId: String(armyId), count: amount, cityId: cityId != null ? String(cityId) : null,
-      moraleGain: cityId ? morale : 0, reputationGain: cityId ? reputation : 0,
-      releasedInField: cityId == null, reason, day: this.getDay(), at: this.now()
+      type: 'release', armyId: String(armyId), count: amount, cityId: targetCityId,
+      moraleGain: targetCityId ? morale : 0, reputationGain: targetCityId ? reputation : 0,
+      releasedInField: targetCityId == null, reason, day: this.getDay(), at: this.now()
     };
     this._appendLedger(entry);
     this._emit('prisoner.released', entry);
-    return { ok: true, ...entry, prisoners: this.getPrisoners(armyId) };
+    return {
+      ok: true, ...entry,
+      prisoners: skipArmyPool ? null : this.getPrisoners(armyId)
+    };
   }
 
   /** 杀俘：外部声望/民心/恐惧效果成功后才扣俘虏；不扣己方士气。 */
@@ -390,6 +683,10 @@ export class PrisonerSystem {
    */
   recruitOvernight({ armyId = null, day = null, force = false } = {}) {
     const pool = this._pool(armyId);
+    return this._recruitFromPool({ pool, armyId, day, force, sourceType: 'army' });
+  }
+
+  _recruitFromPool({ pool, armyId, day = null, force = false, sourceType = 'army', cityId = null } = {}) {
     if (!pool || pool.count <= 0) return { ok: true, processed: 0, recruited: 0, escaped: 0, remaining: 0, skipped: true, code: 'noPrisoners' };
     const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
     if (!force && pool.lastRecruitDay != null && pool.lastRecruitDay >= currentDay) {
@@ -457,7 +754,8 @@ export class PrisonerSystem {
     pool.lastRecruitDay = currentDay;
     pool.updatedDay = currentDay;
     const entry = {
-      type: 'overnightRecruit', armyId: String(armyId), day: currentDay, processed,
+      type: sourceType === 'cityPrison' ? 'cityPrisonRecruit' : 'overnightRecruit',
+      armyId: String(armyId), cityId, day: currentDay, processed,
       recruited, escaped, remaining: pool.count, foodCost, coinCost, chance, escapeChance,
       at: this.now()
     };
@@ -541,17 +839,26 @@ export class PrisonerSystem {
       return { ok: false, code: escort?.code || 'escortCreationFailed', recruited, remaining: pool.count };
     }
     if (city?.cityId) {
-      pool.prisonCityId = String(city.cityId);
-      pool.prisonFactionId = city.factionId || null;
-      pool.prisonRound = 0;
-      pool.nextPrisonRecruitDay = (day != null ? Math.floor(num(day, this.getDay())) : this.getDay())
+      const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+      const prison = this._cityPrison(city.cityId, { create: true });
+      const transferred = pool.count;
+      prison.count += transferred;
+      prison.heroes = [...new Set([...(prison.heroes || []), ...(pool.heroes || [])])];
+      prison.ownerFactionId = city.factionId || prison.ownerFactionId || null;
+      prison.recruitArmyId = armyId;
+      prison.nextPrisonRecruitDay = currentDay
         + Math.max(1, Math.floor(num(this.config.ai.prisonRecruitIntervalDays, 30)));
+      pool.count = 0;
+      pool.heroes = [];
+      pool.prisonCityId = null;
+      pool.prisonFactionId = null;
       this._appendLedger({
-        type: 'prisonTransfer', armyId: String(armyId), cityId: pool.prisonCityId,
-        count: pool.count, day: this.getDay(), at: this.now()
+        type: 'prisonTransfer', armyId: String(armyId), cityId: prison.cityId,
+        count: transferred, day: currentDay, at: this.now()
       });
+      return { ok: true, recruited, prisonCityId: prison.cityId, remaining: pool.count };
     }
-    return { ok: true, recruited, prisonCityId: pool.prisonCityId || null, remaining: pool.count };
+    return { ok: true, recruited, prisonCityId: null, remaining: pool.count };
   }
 
   // ─── P3 押送队 ──────────────────────────────────────────
@@ -665,28 +972,55 @@ export class PrisonerSystem {
     if (!escort) return { ok: false, code: 'escortMissing' };
     const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
     const pool = this._pool(escort.ownerArmyId, { create: true });
-    pool.count += escort.count;
-    if (Array.isArray(escort.heroIds) && escort.heroIds.length > 0) {
-      pool.heroes = [...new Set([...(pool.heroes || []), ...escort.heroIds])];
-    }
+    let prison = null;
     if (escort.destinationCityId) {
-      pool.prisonCityId = escort.destinationCityId;
-      // 抵达时按城市当前归属记监狱阵营：运送途中城市若已易主，监狱随城归属新主。
-      const cityFaction = this.getCityFaction?.({ cityId: escort.destinationCityId }) || escort.ownerFactionId || null;
-      pool.prisonFactionId = cityFaction;
-      pool.prisonRound = 0;
-      pool.nextPrisonRecruitDay = currentDay + Math.max(1, Math.floor(num(this.config.ai.prisonRecruitIntervalDays, 30)));
+      prison = this._cityPrison(escort.destinationCityId, { create: true });
+      prison.count += escort.count;
+      prison.heroes = [...new Set([...(prison.heroes || []), ...(escort.heroIds || [])])];
+      prison.ownerFactionId = this.getCityFaction?.({ cityId: escort.destinationCityId })
+        || escort.ownerFactionId
+        || prison.ownerFactionId
+        || null;
+      prison.originFactionId = escort.originFactionId || prison.originFactionId || null;
+      prison.recruitArmyId = escort.ownerArmyId || prison.recruitArmyId || null;
+      prison.updatedDay = currentDay;
+      if (prison.nextPrisonRecruitDay == null) {
+        prison.nextPrisonRecruitDay = currentDay
+          + Math.max(1, Math.floor(num(this.config.ai.prisonRecruitIntervalDays, 30)));
+      }
+      for (const heroId of escort.heroIds || []) {
+        const state = this.heroStates.get(heroId);
+        if (state) {
+          this._setHeroState({
+            ...state, armyId: null, locationCityId: prison.cityId,
+            prisonFactionId: prison.ownerFactionId
+          });
+        }
+      }
+      // 若来源池仍有普通俘虏（例如只押送部分），保持随军；本次押送数量已从 createEscort 扣除。
+      pool.prisonCityId = null;
+      pool.prisonFactionId = null;
+    } else {
+      pool.count += escort.count;
+      if (Array.isArray(escort.heroIds) && escort.heroIds.length > 0) {
+        pool.heroes = [...new Set([...(pool.heroes || []), ...escort.heroIds])];
+      }
     }
     pool.updatedDay = currentDay;
     this.escorts.delete(id);
     this.unregisterEscortUnit?.({ escortId: id, ...escort });
     const entry = {
       type: 'escortArrived', escortId: id, armyId: escort.ownerArmyId,
-      cityId: escort.destinationCityId || null, count: escort.count, day: currentDay, at: this.now()
+      cityId: escort.destinationCityId || null, count: escort.count,
+      heroIds: [...(escort.heroIds || [])], day: currentDay, at: this.now()
     };
     this._appendLedger(entry);
     this._emit('prisoner.escortArrived', entry);
-    return { ok: true, ...entry, prisoners: pool.count };
+    return {
+      ok: true, ...entry,
+      prisoners: prison ? prison.count : pool.count,
+      cityPrison: prison ? clone(prison) : null
+    };
   }
 
   /**
@@ -697,7 +1031,13 @@ export class PrisonerSystem {
   defeatEscort(escortId, { winnerArmyId = null, winnerFactionId = null, day = null } = {}) {
     const id = String(escortId || '');
     const escort = this.escorts.get(id);
-    if (!escort) return { ok: false, code: 'escortMissing' };
+    if (!escort) {
+      // 已结算过的押送队：返回原流水，禁止重试时重复生成流散/盗匪或重复救回。
+      const previous = [...this.ledger].reverse().find(entry =>
+        entry?.type === 'escortDefeated' && String(entry.escortId) === id) || null;
+      if (previous) return { ok: true, idempotent: true, ...clone(previous) };
+      return { ok: false, code: 'escortMissing' };
+    }
     const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
     const sameFaction = escort.originFactionId != null && winnerFactionId != null
       && String(winnerFactionId) === String(escort.originFactionId);
@@ -731,7 +1071,7 @@ export class PrisonerSystem {
         armyId: winnerArmyId != null ? String(winnerArmyId) : null,
         originFactionId: escort.originFactionId || null, day: currentDay, at: this.now()
       };
-      this.heroStates.set(heroId, heroState);
+      this._setHeroState(heroState);
       this.onHeroStateChanged?.(heroState);
     }
     for (const heroId of releasedHeroes) {
@@ -740,7 +1080,7 @@ export class PrisonerSystem {
         factionId: escort.originFactionId || null, armyId: null,
         originFactionId: escort.originFactionId || null, day: currentDay, at: this.now()
       };
-      this.heroStates.set(heroId, heroState);
+      this._setHeroState(heroState);
       this.releaseHero?.({ heroId, factionId: heroState.factionId, day: currentDay });
       this.onHeroStateChanged?.(heroState);
     }
@@ -781,11 +1121,180 @@ export class PrisonerSystem {
     return false;
   }
 
+  _heroOutcomeKey(battleId, resultId, heroId) {
+    return `${battleId != null ? String(battleId) : ''}|${resultId != null ? String(resultId) : ''}|${String(heroId || '')}`;
+  }
+
+  /** 军事指挥引用清理；只由被俘/死亡/失踪等离开原军团的结局触发。 */
+  _clearCommander(heroId, armyId, reason, day) {
+    if (!heroId || !armyId || !this.clearArmyCommander) return null;
+    const result = this.clearArmyCommander({ heroId, armyId, reason, day });
+    if (result?.ok === false) {
+      this._appendLedger({
+        type: 'heroCommanderClearFailed', heroId, armyId, reason,
+        code: result.code || 'commanderClearRejected', day, at: this.now()
+      });
+    }
+    return result;
+  }
+
+  /**
+   * 一场战役中一名武将只产生一种最终状态。调用方必须先确定唯一胜负与败方，
+   * 不能在多个结算分支重复 roll。captured 仍复用 captureHero 的入池与保护语义。
+   */
+  resolveHeroBattleOutcome({
+    heroId = null, battleId = null, resultId = null,
+    captorArmyId = null, captorFactionId = null,
+    loserArmyId = null, originFactionId = null,
+    isCommander = false, hpRatio = 0, captorLevel = null,
+    allowCapture = true, day = null, rng = null,
+    capturePolicy = null, protected: protectedFlag = null
+  } = {}) {
+    const id = heroId != null ? String(heroId) : '';
+    const battleKey = battleId != null ? String(battleId) : '';
+    if (!id) return { ok: false, code: 'heroIdRequired' };
+    if (!battleKey) return { ok: false, code: 'battleIdRequired' };
+    const key = this._heroOutcomeKey(battleKey, resultId, id);
+    const previous = this.heroBattleOutcomes.get(key);
+    if (previous) {
+      return { ok: true, idempotent: true, ...clone(previous), outcome: previous.status };
+    }
+    const info = this.getHeroInfo?.({ heroId: id }) || {};
+    const policy = capturePolicy && typeof capturePolicy === 'object'
+      ? capturePolicy
+      : (info.capturePolicy || {});
+    const protectedNow = protectedFlag === true || this._isHeroProtected(id, originFactionId);
+    const roll = rollHeroBattleOutcome({
+      ...info,
+      isCommander: isCommander === true,
+      hpRatio,
+      captorLevel: captorLevel ?? info.captorLevel,
+      capturePolicy: policy,
+      protected: protectedNow,
+      allowCapture: allowCapture !== false,
+      rng: typeof rng === 'function'
+        ? salt => clamp(rng(salt), 0, 1)
+        : (salt => (this._rngInjected
+          ? this.rng(salt)
+          : seededRand(`${battleKey}|${resultId != null ? String(resultId) : ''}|${id}`, `hero.${salt}`)))
+    }, this.config.hero);
+    const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    const baseState = {
+      heroId: id,
+      factionId: originFactionId != null ? String(originFactionId) : (info.factionId || null),
+      originFactionId: originFactionId != null ? String(originFactionId) : (info.factionId || null),
+      originArmyId: loserArmyId != null ? String(loserArmyId) : null,
+      armyId: loserArmyId != null ? String(loserArmyId) : null,
+      battleId: battleKey,
+      resultId: resultId != null ? String(resultId) : null,
+      day: currentDay,
+      at: this.now()
+    };
+    let status = roll.outcome;
+    let capture = null;
+    if (status === 'captured') {
+      if (!captorArmyId) return { ok: false, code: 'armyIdRequired' };
+      capture = this.captureHero({
+        heroId: id, captorArmyId, captorFactionId, originFactionId,
+        originArmyId: loserArmyId,
+        battleId: battleKey, resultId, day: currentDay
+      });
+      if (!capture?.ok) return capture;
+      status = 'captured';
+      baseState.armyId = String(captorArmyId);
+      baseState.factionId = captorFactionId != null ? String(captorFactionId) : baseState.factionId;
+    } else if (status === 'killed') {
+      const state = { ...baseState, status: 'killed' };
+      this._setHeroState(state);
+      this.onHeroStateChanged?.(state);
+      this._emit('prisoner.heroKilled', state);
+    } else if (status === 'escaped') {
+      const recoverDays = Math.max(0, Math.floor(num(this.config.hero.escapeRecoverDays, 3)));
+      const state = {
+        ...baseState,
+        status: 'recovering',
+        previousOutcome: 'escaped',
+        recoverDay: currentDay + recoverDays
+      };
+      this._setHeroState(state);
+      this.onHeroStateChanged?.(state);
+      this._emit('prisoner.heroEscaped', state);
+      // 持久结局是“恢复期”，escaped 只是 previousOutcome；记录/返回必须与 heroStates 一致。
+      status = 'recovering';
+    } else if (status === 'protected') {
+      // 剧情保护不改写英雄状态：原剧情撤退/阵亡/登场仍由内容流程负责。
+      const record = {
+        ...baseState, status: 'protected', protected: true,
+        captureChance: 0, rolls: roll.rolls
+      };
+      this.heroBattleOutcomes.set(key, record);
+      return { ok: true, ...clone(record), outcome: 'protected' };
+    }
+    // captured 已在 captureHero 入池时清理过主将；此处再清会重复发 commanderCleared。
+    if (status !== 'captured') {
+      this._clearCommander(id, loserArmyId, status === 'recovering' ? 'escaped' : status, currentDay);
+    }
+    const record = {
+      ...baseState,
+      status,
+      captureChance: roll.captureChance,
+      rolls: roll.rolls,
+      forced: roll.forced === true,
+      recoverDay: status === 'recovering' ? this.heroStates.get(id)?.recoverDay ?? null : null
+    };
+    this.heroBattleOutcomes.set(key, record);
+    this._appendLedger({ type: `heroBattle.${status}`, ...record });
+    return {
+      ok: true,
+      ...clone(record),
+      outcome: status,
+      capture: capture ? clone(capture) : null
+    };
+  }
+
+  /** 每日/跨日恢复逃脱武将；返回本次可重新登场的英雄。 */
+  recoverEscapedHeroes({ day = null } = {}) {
+    const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    const recovered = [];
+    for (const [heroId, state] of this.heroStates.entries()) {
+      if (state?.status !== 'recovering') continue;
+      if (state.recoverDay != null && currentDay < Number(state.recoverDay)) continue;
+      const returned = this.returnEscapedHero?.({
+        heroId, factionId: state.originFactionId || state.factionId || null,
+        originArmyId: state.originArmyId || null, day: currentDay
+      });
+      if (returned?.ok === false) continue;
+      const next = {
+        ...state,
+        status: 'escaped',
+        recoveredDay: currentDay,
+        armyId: returned?.armyId || null,
+        locationNodeId: returned?.nodeId || null
+      };
+      this._setHeroState(next);
+      recovered.push({ heroId, armyId: next.armyId, nodeId: next.locationNodeId });
+      this._emit('prisoner.heroRecovered', next);
+      this.onHeroStateChanged?.(next);
+    }
+    return { ok: true, day: currentDay, recovered };
+  }
+
   /** 查找武将当前所在位置（军团池或押送队）。 */
   _findHeroLocation(heroId) {
     const id = String(heroId || '');
     for (const [armyId, pool] of this.pools.entries()) {
-      if ((pool.heroes || []).includes(id)) return { armyId, pool, escort: null, escortId: null };
+      if ((pool.heroes || []).includes(id)) {
+        return {
+          armyId, pool, escort: null, escortId: null,
+          cityId: pool.prisonCityId || null,
+          kind: pool.prisonCityId ? 'cityLegacy' : 'army'
+        };
+      }
+    }
+    for (const [cityId, prison] of this.cityPrisons.entries()) {
+      if ((prison.heroes || []).includes(id)) {
+        return { armyId: null, cityId, pool: prison, prison, escort: null, escortId: null, kind: 'city' };
+      }
     }
     for (const escort of this.escorts.values()) {
       if ((escort.heroIds || []).includes(id)) {
@@ -807,6 +1316,141 @@ export class PrisonerSystem {
   listHeroPrisoners(armyId) {
     const pool = this._pool(armyId);
     return pool ? [...(pool.heroes || [])] : [];
+  }
+
+  /** 将军团随军俘虏池并入另一军团（盗匪劫掠队 → 老巢等）；来源账仍按原战役幂等。 */
+  mergePrisonPools({ fromArmyId = null, toArmyId = null } = {}) {
+    const fromId = fromArmyId != null ? String(fromArmyId) : '';
+    const toId = toArmyId != null ? String(toArmyId) : '';
+    if (!fromId || !toId) return { ok: false, code: 'armyIdRequired' };
+    if (fromId === toId) return { ok: true, count: 0, heroes: [] };
+    const from = this._pool(fromId);
+    if (!from || (from.count <= 0 && (from.heroes || []).length === 0)) {
+      return { ok: true, count: 0, heroes: [] };
+    }
+    const to = this._pool(toId, { create: true });
+    const count = from.count;
+    const heroes = [...(from.heroes || [])];
+    to.count += count;
+    to.heroes = [...new Set([...(to.heroes || []), ...heroes])];
+    to.originFactionId = to.originFactionId || from.originFactionId || null;
+    to.updatedDay = this.getDay();
+    from.count = 0;
+    from.heroes = [];
+    from.updatedDay = this.getDay();
+    const currentDay = this.getDay();
+    for (const heroId of heroes) {
+      const state = this.heroStates.get(heroId);
+      if (state?.status === 'captured') {
+        this._setHeroState({
+          ...state, armyId: toId, locationCityId: null, updatedDay: currentDay
+        });
+      }
+    }
+    return { ok: true, count, heroes };
+  }
+
+  /**
+   * 营救某军团池中的全部俘虏（攻破盗匪/老巢）：普通兵经 rescuePrisoners 补入胜方，
+   * 武将写 rescued 状态。外部补员失败时不动池子，禁止“营救成功但兵力/人消失”。
+   */
+  rescuePool({ armyId = null, winnerArmyId = null, day = null } = {}) {
+    const id = armyId != null ? String(armyId) : '';
+    const pool = this._pool(id);
+    if (!pool) return { ok: true, rescued: 0, heroIds: [] };
+    const count = Math.max(0, Math.floor(num(pool.count, 0)));
+    const heroIds = [...(pool.heroes || [])];
+    if (count === 0 && heroIds.length === 0) return { ok: true, rescued: 0, heroIds: [] };
+    if (!this.rescuePrisoners) return { ok: false, code: 'rescuePrisonerPortMissing' };
+    const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    const delivered = this.rescuePrisoners({
+      armyId: winnerArmyId, count, heroIds, day: currentDay, sourceArmyId: id
+    });
+    if (delivered?.ok === false) return delivered;
+    const rescued = Math.max(0, Math.floor(num(delivered?.rescued ?? delivered?.added, count)));
+    const rescuedHeroIds = Array.isArray(delivered?.heroIds)
+      ? delivered.heroIds.map(String)
+      : heroIds;
+    // 领兵上限/容量可能只接收部分普通兵；未接收者继续留在原池，不能直接抹掉。
+    pool.count = Math.max(0, count - rescued);
+    const rescuedSet = new Set(rescuedHeroIds);
+    pool.heroes = heroIds.filter(heroId => !rescuedSet.has(heroId));
+    for (const heroId of rescuedHeroIds) {
+      const known = this.heroStates.get(heroId) || {};
+      const state = {
+        ...known,
+        heroId, status: 'rescued', armyId: winnerArmyId != null ? String(winnerArmyId) : null,
+        locationCityId: null, day: currentDay, at: this.now()
+      };
+      this._setHeroState(state);
+      this.onHeroStateChanged?.(state);
+    }
+    this._appendLedger({
+      type: 'prisonersRescued', sourceArmyId: id, winnerArmyId,
+      count: rescued, heroIds: rescuedHeroIds, day: currentDay, at: this.now()
+    });
+    return { ok: true, rescued, heroIds: rescuedHeroIds, remaining: pool.count };
+  }
+
+  saveHeroLoadout(heroId, loadout = null) {
+    const id = String(heroId || '');
+    if (!id || !loadout || typeof loadout !== 'object') return { ok: false, code: 'heroIdOrLoadoutRequired' };
+    const previous = this.heroLoadouts.get(id) || {};
+    const next = { ...previous, ...clone(loadout), heroId: id, savedAt: this.now() };
+    this.heroLoadouts.set(id, next);
+    return { ok: true, loadout: clone(next) };
+  }
+
+  getHeroLoadout(heroId) {
+    return clone(this.heroLoadouts.get(String(heroId || '')) || null);
+  }
+
+  markHeroEncountered(heroId, { day = null, source = 'encounter' } = {}) {
+    const id = String(heroId || '');
+    if (!id) return { ok: false, code: 'heroIdRequired' };
+    const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    const previous = this.handbookEncounters.get(id) || null;
+    if (previous?.encountered === true) return { ok: true, idempotent: true, encounter: clone(previous) };
+    const encounter = {
+      heroId: id, encountered: true, firstEncounteredDay: currentDay,
+      updatedDay: currentDay, source
+    };
+    this.handbookEncounters.set(id, encounter);
+    return { ok: true, encounter: clone(encounter) };
+  }
+
+  getHandbookState(heroId) {
+    const id = String(heroId || '');
+    return clone(this.handbookEncounters.get(id) || null);
+  }
+
+  _setHeroState(state) {
+    if (!state?.heroId) return null;
+    this.heroStates.set(String(state.heroId), state);
+    this._syncHandbookFromHeroState(state);
+    return state;
+  }
+
+  _syncHandbookFromHeroState(state) {
+    if (!state?.heroId) return;
+    const id = String(state.heroId);
+    const previous = this.handbookEncounters.get(id) || {
+      heroId: id, encountered: true, firstEncounteredDay: state.day ?? null
+    };
+    const status = state.status || null;
+    const next = {
+      ...previous,
+      encountered: true,
+      updatedDay: state.day ?? this.getDay(),
+      lastStatus: status,
+      captured: previous.captured === true || status === 'captured',
+      recruited: previous.recruited === true || status === 'recruited',
+      executed: previous.executed === true || status === 'executed' || status === 'killed',
+      ransomed: previous.ransomed === true || status === 'ransomed',
+      released: previous.released === true || status === 'released',
+      rescued: previous.rescued === true || status === 'rescued'
+    };
+    this.handbookEncounters.set(id, next);
   }
 
   getHeroState(heroId) {
@@ -835,7 +1479,8 @@ export class PrisonerSystem {
    */
   captureHero({
     heroId = null, captorArmyId = null, captorFactionId = null,
-    originFactionId = null, battleId = null, resultId = null, day = null
+    originFactionId = null, originArmyId = null, loserArmyId = null,
+    battleId = null, resultId = null, day = null
   } = {}) {
     const id = heroId != null ? String(heroId) : '';
     if (!id) return { ok: false, code: 'heroIdRequired' };
@@ -854,11 +1499,15 @@ export class PrisonerSystem {
       heroId: id, status: 'captured', armyId: String(captorArmyId),
       factionId: captorFactionId != null ? String(captorFactionId) : null,
       originFactionId: originFactionId != null ? String(originFactionId) : null,
+      originArmyId: originArmyId != null || loserArmyId != null
+        ? String(originArmyId || loserArmyId)
+        : null,
       battleId: battleId != null ? String(battleId) : null,
       resultId: resultId != null ? String(resultId) : null,
       day: currentDay, at: this.now()
     };
-    this.heroStates.set(id, state);
+    this._setHeroState(state);
+    this._clearCommander(id, originArmyId || loserArmyId, 'captured', currentDay);
     this._appendLedger({ type: 'heroCaptured', ...state });
     this._emit('prisoner.heroCaptured', state);
     this.onHeroStateChanged?.(state);
@@ -890,11 +1539,77 @@ export class PrisonerSystem {
       originFactionId: known?.originFactionId || payerFaction,
       amount: price.amount, day: currentDay, at: this.now()
     };
-    this.heroStates.set(id, state);
+    this._setHeroState(state);
     this._appendLedger({ type: 'heroRansomed', ...state });
     this._emit('prisoner.heroRansomed', state);
     this.onHeroStateChanged?.(state);
     return { ok: true, ...state };
+  }
+
+  /** 敌方势力对玩家所俘武将发起的赎金报价；报价只读取定价，不产生付款。 */
+  offerHeroRansom({ heroId = null, payerFactionId = null, cityId = null, day = null } = {}) {
+    const id = String(heroId || '');
+    const location = this._findHeroLocation(id);
+    if (!location) return { ok: false, code: 'heroNotPrisoner', heroId: id };
+    const known = this.heroStates.get(id) || null;
+    const quote = this.getHeroRansom(id);
+    if (!quote.ok) return quote;
+    return {
+      ok: true,
+      direction: 'enemyPaysCaptor',
+      heroId: id,
+      amount: quote.amount,
+      payerFactionId: payerFactionId || known?.originFactionId || null,
+      captorFactionId: known?.factionId || null,
+      cityId: cityId || location.cityId || null,
+      expiresDay: day != null ? Math.floor(num(day, this.getDay())) + 3 : null
+    };
+  }
+
+  /**
+   * 玩家接受敌方赎人：赎金由敌方势力支付给 captorFaction（玩家），成功后释放武将。
+   * 与 ransomHero 的“玩家付款赎回己方将”方向相反，避免同一命令混用。
+   */
+  acceptHeroRansom({ heroId = null, payerFactionId = null, amount = null, day = null } = {}) {
+    const id = String(heroId || '');
+    // 必须在任何付款/收款之前确认战俘位置；否则付款成功后才会在收款参数里抛错。
+    const location = this._findHeroLocation(id);
+    if (!location) return { ok: false, code: 'heroNotPrisoner', heroId: id };
+    const known = this.heroStates.get(id) || null;
+    const quote = this.getHeroRansom(id);
+    if (!quote.ok) return quote;
+    const agreedAmount = amount == null ? quote.amount : Math.max(0, Math.floor(num(amount, 0)));
+    const payer = payerFactionId || known?.originFactionId || null;
+    if (!payer) return { ok: false, code: 'payerFactionRequired' };
+    if (this.payRansom) {
+      const paid = this.payRansom({
+        heroId: id, payerFactionId: payer, amount: agreedAmount,
+        direction: 'enemyPaysPlayer', captorFactionId: known?.factionId || null
+      });
+      if (paid?.ok === false) return paid;
+    }
+    if (this.receiveRansom) {
+      const received = this.receiveRansom({
+        heroId: id, payeeFactionId: known?.factionId || null,
+        payerFactionId: payer, amount: agreedAmount, cityId: location.cityId || null
+      });
+      if (received?.ok === false) return received;
+    }
+    const released = this.releaseHero({
+      heroId: id,
+      day,
+      status: 'ransomed',
+      amount: agreedAmount
+    });
+    if (released?.ok !== true) return released;
+    const entry = {
+      type: 'heroRansomAccepted', heroId: id, payerFactionId: payer,
+      payeeFactionId: known?.factionId || null, amount: agreedAmount,
+      day: released.day, at: this.now()
+    };
+    this._appendLedger(entry);
+    this._emit('prisoner.heroRansomAccepted', entry);
+    return { ...released, ...entry, status: 'ransomed', direction: 'enemyPaysPlayer' };
   }
 
   /** 劝降武将：被俘且不在押送途中；成功后归入招降方军团（第一版不做忠诚/复叛）。 */
@@ -904,7 +1619,8 @@ export class PrisonerSystem {
     if (!location) return { ok: false, code: 'heroNotPrisoner', heroId: id };
     if (location.escort) return { ok: false, code: 'heroInTransit', heroId: id };
     if (this._isHeroProtected(id)) return { ok: false, code: 'heroProtected', heroId: id };
-    const targetArmyId = armyId || location.armyId;
+    const targetArmyId = armyId || location.armyId || null;
+    if (!targetArmyId) return { ok: false, code: 'targetArmyRequired' };
     const targetFaction = factionId
       || this.getArmyContext?.({ armyId: targetArmyId })?.factionId
       || this.heroStates.get(id)?.factionId || null;
@@ -916,12 +1632,18 @@ export class PrisonerSystem {
     this._removeHeroFromLocation(location, id);
     const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
     const known = this.heroStates.get(id) || null;
+    const previousArmyId = known?.armyId && String(known.armyId) !== String(targetArmyId)
+      ? known.originArmyId || null
+      : (known?.originArmyId || null);
     const state = {
       heroId: id, status: 'recruited', factionId: String(targetFaction),
       armyId: targetArmyId != null ? String(targetArmyId) : null,
-      originFactionId: known?.originFactionId || null, day: currentDay, at: this.now()
+      originFactionId: known?.originFactionId || null,
+      originArmyId: known?.originArmyId || previousArmyId || null,
+      day: currentDay, at: this.now()
     };
-    this.heroStates.set(id, state);
+    this._clearCommander(id, known?.originArmyId || previousArmyId, 'recruited', currentDay);
+    this._setHeroState(state);
     this._appendLedger({ type: 'heroRecruited', ...state });
     this._emit('prisoner.heroRecruited', state);
     this.onHeroStateChanged?.(state);
@@ -941,25 +1663,32 @@ export class PrisonerSystem {
       : (known?.originFactionId || info.factionId || null);
     if (this.executeHeroEffects) {
       const result = this.executeHeroEffects({
-        heroId: id, factionId: victimFaction, armyId: location.armyId, day
+        heroId: id, factionId: victimFaction, armyId: location.armyId,
+        cityId: location.cityId || null, day
       });
       if (result?.ok === false) return result;
     }
     this._removeHeroFromLocation(location, id);
     const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    this._clearCommander(id, known?.originArmyId || known?.armyId, 'executed', currentDay);
     const state = {
       heroId: id, status: 'executed', factionId: victimFaction, armyId: null,
-      originFactionId: victimFaction, day: currentDay, at: this.now()
+      originFactionId: victimFaction,
+      originArmyId: known?.originArmyId || known?.armyId || null,
+      day: currentDay, at: this.now()
     };
-    this.heroStates.set(id, state);
+    this._setHeroState(state);
     this._appendLedger({ type: 'heroExecuted', ...state });
     this._emit('prisoner.heroExecuted', state);
     this.onHeroStateChanged?.(state);
     return { ok: true, ...state };
   }
 
-  /** 释放武将战俘：成功后改为 released 状态；外部表现端口可选。 */
-  releaseHero({ heroId = null, day = null } = {}) {
+  /**
+   * 释放武将战俘：普通释放为 released，敌方赎金成交为 ransomed。
+   * 外部表现端口可选；调用方必须先完成赎金付款/收款才能传 ransomed。
+   */
+  releaseHero({ heroId = null, day = null, status = 'released', amount = null } = {}) {
     const id = String(heroId || '');
     const location = this._findHeroLocation(id);
     if (!location) return { ok: false, code: 'heroNotPrisoner', heroId: id };
@@ -968,19 +1697,26 @@ export class PrisonerSystem {
     const result = this.releaseHeroPort?.({
       heroId: id,
       factionId: known?.originFactionId || null,
-      armyId: location.armyId
+      armyId: location.armyId,
+      cityId: location.cityId || null
     });
     if (result?.ok === false) return result;
     this._removeHeroFromLocation(location, id);
     const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    const outcomeStatus = status === 'ransomed' ? 'ransomed' : 'released';
     const state = {
-      heroId: id, status: 'released', factionId: known?.originFactionId || null,
+      heroId: id, status: outcomeStatus, factionId: known?.originFactionId || null,
       armyId: null, originFactionId: known?.originFactionId || null,
+      ...(amount == null ? {} : { amount: Math.max(0, Number(amount) || 0) }),
       day: currentDay, at: this.now()
     };
-    this.heroStates.set(id, state);
-    this._appendLedger({ type: 'heroReleased', ...state });
-    this._emit('prisoner.heroReleased', state);
+    const ledgerType = outcomeStatus === 'ransomed' ? 'heroRansomed' : 'heroReleased';
+    const eventName = outcomeStatus === 'ransomed'
+      ? 'prisoner.heroRansomed'
+      : 'prisoner.heroReleased';
+    this._setHeroState(state);
+    this._appendLedger({ type: ledgerType, ...state });
+    this._emit(eventName, state);
     this.onHeroStateChanged?.(state);
     return { ok: true, ...state };
   }
@@ -989,6 +1725,12 @@ export class PrisonerSystem {
   transferCityPrisons({ cityId = null, toFactionId = null } = {}) {
     if (cityId == null || toFactionId == null) return { ok: false, code: 'cityOrFactionRequired' };
     const changed = [];
+    const city = this._cityPrison(cityId);
+    if (city && String(city.ownerFactionId || '') !== String(toFactionId)) {
+      city.ownerFactionId = String(toFactionId);
+      city.updatedDay = this.getDay();
+      changed.push({ cityId: String(cityId), count: city.count, heroes: city.heroes.length });
+    }
     for (const [armyId, pool] of this.pools.entries()) {
       if (pool.prisonCityId == null || String(pool.prisonCityId) !== String(cityId)) continue;
       if (pool.prisonFactionId != null && String(pool.prisonFactionId) === String(toFactionId)) continue;
@@ -1005,13 +1747,69 @@ export class PrisonerSystem {
     return { ok: true, changed };
   }
 
+  /** 玩家城市监狱：每 30 日只自动招降普通士兵，武将必须由玩家主动处置；永不自动出售。 */
+  settlePlayerPrison(cityId, { armyId = null, playerFactionId = null, day = null } = {}) {
+    const prison = this._cityPrison(cityId);
+    if (!prison || prison.count <= 0) return { ok: true, skipped: true, code: 'noPrisoners' };
+    if (playerFactionId != null && prison.ownerFactionId != null
+      && String(prison.ownerFactionId) !== String(playerFactionId)) {
+      return { ok: true, skipped: true, code: 'notPlayerPrison' };
+    }
+    const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
+    if (prison.nextPrisonRecruitDay != null && currentDay < prison.nextPrisonRecruitDay) {
+      return { ok: true, skipped: true, nextDay: prison.nextPrisonRecruitDay };
+    }
+    if (!armyId) return { ok: false, code: 'recruitArmyRequired', nextDay: prison.nextPrisonRecruitDay };
+    const recruit = this._recruitFromPool({
+      pool: prison, armyId, day: currentDay, force: true,
+      sourceType: 'cityPrison', cityId: prison.cityId
+    });
+    // 领兵满/资源不足：保持关押，不逃跑、不出售、不推进下一轮。
+    if (recruit?.ok === false) return { ...recruit, cityId: prison.cityId, remaining: prison.count };
+    prison.prisonRound = Math.max(0, Math.floor(num(prison.prisonRound, 0))) + 1;
+    prison.lastSettledDay = currentDay;
+    prison.nextPrisonRecruitDay = currentDay
+      + Math.max(1, Math.floor(num(this.config.ai.prisonRecruitIntervalDays, 30)));
+    prison.updatedDay = currentDay;
+    this._appendLedger({
+      type: 'playerPrisonSettled', cityId: prison.cityId, armyId: String(armyId),
+      day: currentDay, recruited: recruit.recruited || 0,
+      escaped: recruit.escaped || 0, remaining: prison.count, at: this.now()
+    });
+    return {
+      ok: true, cityId: prison.cityId, round: prison.prisonRound,
+      recruit, sold: 0, heroesUntouched: [...prison.heroes], remaining: prison.count,
+      nextDay: prison.nextPrisonRecruitDay
+    };
+  }
+
+  /** 所有城市监狱的日切入口；玩家监狱与 AI 分账，玩家不会自动出售。 */
+  settleAllPrisons({ day = null, playerFactionId = null, resolvePlayerArmy = null } = {}) {
+    const results = [];
+    for (const [cityId, prison] of this.cityPrisons.entries()) {
+      const isPlayer = playerFactionId != null
+        && String(prison.ownerFactionId) === String(playerFactionId);
+      if (isPlayer) {
+        const armyId = typeof resolvePlayerArmy === 'function'
+          ? resolvePlayerArmy({ cityId, prison })
+          : null;
+        results.push(this.settlePlayerPrison(cityId, { armyId, playerFactionId, day }));
+      } else {
+        // AI 仍按来源军团键走旧月度逻辑；城市池以 cityId 作为账主键。
+        results.push(this.settlePrisonDay(cityId, { day, isCityPool: true }));
+      }
+    }
+    return { ok: true, results };
+  }
+
   /**
    * AI 监狱月度处理：每 30 日招降一轮，连续 maxRounds 轮后剩余全部出售。
    * 城市易主时由调用方更新 prisonFactionId；本方法只按绝对游戏日判定。
    */
-  settlePrisonDay(armyId, { day = null } = {}) {
-    const pool = this._pool(armyId);
-    if (!pool?.prisonCityId || pool.count <= 0) return { ok: true, skipped: true };
+  settlePrisonDay(armyId, { day = null, isCityPool = false } = {}) {
+    const pool = isCityPool ? this._cityPrison(armyId) : this._pool(armyId);
+    if (!pool?.prisonCityId && !isCityPool) return { ok: true, skipped: true };
+    if (!pool || pool.count <= 0) return { ok: true, skipped: true };
     const currentDay = day != null ? Math.floor(num(day, this.getDay())) : this.getDay();
     if (pool.nextPrisonRecruitDay != null && currentDay < pool.nextPrisonRecruitDay) {
       return { ok: true, skipped: true, nextDay: pool.nextPrisonRecruitDay };
@@ -1019,7 +1817,16 @@ export class PrisonerSystem {
     pool.prisonRound = Math.max(0, Math.floor(num(pool.prisonRound, 0))) + 1;
     let recruit = null;
     if (pool.prisonRound <= this.config.ai.maxPrisonRecruitRounds) {
-      recruit = this.recruitOvernight({ armyId, day: currentDay, force: true });
+      if (isCityPool && !pool.recruitArmyId) {
+        recruit = { ok: true, skipped: true, code: 'recruitArmyMissing' };
+      } else {
+        recruit = isCityPool
+          ? this._recruitFromPool({
+            pool, armyId: pool.recruitArmyId, day: currentDay,
+            force: true, sourceType: 'cityPrison', cityId: armyId
+          })
+          : this.recruitOvernight({ armyId, day: currentDay, force: true });
+      }
     }
     let sold = 0;
     if (pool.prisonRound >= this.config.ai.maxPrisonRecruitRounds && pool.count > 0) {
@@ -1027,17 +1834,18 @@ export class PrisonerSystem {
       const unitPrice = Math.max(0, Math.floor(num(this.config.ai.sellPricePerPrisoner, 20)));
       if (this.sellPrisoners) {
         const result = this.sellPrisoners({
-          armyId, cityId: pool.prisonCityId, count: sold, unitPrice,
-          totalCoin: sold * unitPrice, day: currentDay
+          armyId, cityId: isCityPool ? armyId : pool.prisonCityId,
+          count: sold, unitPrice, totalCoin: sold * unitPrice, day: currentDay
         });
         if (result?.ok === false) return { ...result, skipped: false };
       }
       pool.count = 0;
+      const cityId = isCityPool ? armyId : pool.prisonCityId;
       this._appendLedger({
-        type: 'sold', armyId: String(armyId), cityId: pool.prisonCityId,
+        type: 'sold', armyId: String(armyId), cityId,
         count: sold, unitPrice, totalCoin: sold * unitPrice, day: currentDay, at: this.now()
       });
-      this._emit('prisoner.sold', { armyId, cityId: pool.prisonCityId, count: sold, totalCoin: sold * unitPrice });
+      this._emit('prisoner.sold', { armyId, cityId, count: sold, totalCoin: sold * unitPrice });
     }
     pool.nextPrisonRecruitDay = currentDay + Math.max(1, Math.floor(num(this.config.ai.prisonRecruitIntervalDays, 30)));
     pool.updatedDay = currentDay;
@@ -1059,10 +1867,17 @@ export class PrisonerSystem {
     return {
       schemaVersion: 1,
       pools: [...this.pools.entries()].map(([armyId, pool]) => [armyId, clone(pool)]),
+      cityPrisons: [...this.cityPrisons.entries()].map(([cityId, prison]) => [cityId, clone(prison)]),
       sources: [...this.sources.entries()].map(([key, source]) => [key, clone(source)]),
       escorts: [...this.escorts.values()].map(clone),
       escortSequence: this.escortSequence,
       heroStates: [...this.heroStates.entries()].map(([heroId, state]) => [heroId, clone(state)]),
+      handbookEncounters: [...this.handbookEncounters.entries()]
+        .map(([heroId, state]) => [heroId, clone(state)]),
+      heroLoadouts: [...this.heroLoadouts.entries()]
+        .map(([heroId, loadout]) => [heroId, clone(loadout)]),
+      heroBattleOutcomes: [...this.heroBattleOutcomes.entries()]
+        .map(([key, state]) => [key, clone(state)]),
       ledger: clone(this.ledger)
     };
   }
@@ -1070,6 +1885,7 @@ export class PrisonerSystem {
   restore(snapshot) {
     if (!snapshot || typeof snapshot !== 'object') return { ok: false, code: 'invalidSnapshot' };
     this.pools.clear();
+    this.cityPrisons.clear();
     this.sources.clear();
     this.ledger = [];
     const pools = Array.isArray(snapshot.pools)
@@ -1077,17 +1893,48 @@ export class PrisonerSystem {
       : Object.entries(snapshot.pools || {});
     for (const [armyId, pool] of pools) {
       if (armyId == null || !pool) continue;
-      this.pools.set(String(armyId), {
+      const normalized = {
         count: Math.max(0, Math.floor(num(pool.count, 0))),
         heroes: Array.isArray(pool.heroes) ? clone(pool.heroes) : [],
         lastRecruitDay: pool.lastRecruitDay ?? null,
         updatedDay: pool.updatedDay ?? null,
-        prisonCityId: pool.prisonCityId != null ? String(pool.prisonCityId) : null,
-        prisonFactionId: pool.prisonFactionId ?? null,
-        prisonRound: Math.max(0, Math.floor(num(pool.prisonRound, 0))),
-        nextPrisonRecruitDay: pool.nextPrisonRecruitDay ?? null,
+        prisonCityId: null,
+        prisonFactionId: null,
+        prisonRound: 0,
+        nextPrisonRecruitDay: null,
         originFactionId: pool.originFactionId ?? null
-      });
+      };
+      // 旧档：城市监狱仍挂原 armyId。恢复时合并进 cityPrisons，原军团池清空，
+      // 防止城市池与随军池双份计数或继续吃军粮。
+      if (pool.prisonCityId != null) {
+        const prison = this._cityPrison(pool.prisonCityId, { create: true });
+        prison.count += normalized.count;
+        prison.heroes = [...new Set([...prison.heroes, ...normalized.heroes])];
+        prison.ownerFactionId = pool.prisonFactionId ?? prison.ownerFactionId ?? null;
+        prison.originFactionId = pool.originFactionId ?? prison.originFactionId ?? null;
+        prison.prisonRound = Math.max(prison.prisonRound, Math.max(0, Math.floor(num(pool.prisonRound, 0))));
+        prison.nextPrisonRecruitDay = pool.nextPrisonRecruitDay ?? prison.nextPrisonRecruitDay;
+        prison.updatedDay = pool.updatedDay ?? prison.updatedDay ?? null;
+        normalized.count = 0;
+        normalized.heroes = [];
+      }
+      this.pools.set(String(armyId), normalized);
+    }
+    const cityPrisons = Array.isArray(snapshot.cityPrisons)
+      ? snapshot.cityPrisons
+      : Object.entries(snapshot.cityPrisons || {});
+    for (const [cityId, prison] of cityPrisons) {
+      if (cityId == null || !prison) continue;
+      const target = this._cityPrison(cityId, { create: true });
+      target.count = Math.max(0, Math.floor(num(prison.count, target.count)));
+      target.heroes = Array.isArray(prison.heroes) ? clone(prison.heroes) : [...target.heroes];
+      target.ownerFactionId = prison.ownerFactionId ?? target.ownerFactionId ?? null;
+      target.originFactionId = prison.originFactionId ?? target.originFactionId ?? null;
+      target.prisonRound = Math.max(0, Math.floor(num(prison.prisonRound, target.prisonRound)));
+      target.nextPrisonRecruitDay = prison.nextPrisonRecruitDay ?? target.nextPrisonRecruitDay ?? null;
+      target.lastSettledDay = prison.lastSettledDay ?? null;
+      target.recruitArmyId = prison.recruitArmyId ?? null;
+      target.updatedDay = prison.updatedDay ?? null;
     }
     this.escorts.clear();
     this.escortSequence = Math.max(0, Math.floor(num(snapshot.escortSequence, 0)));
@@ -1101,7 +1948,32 @@ export class PrisonerSystem {
       : Object.entries(snapshot.heroStates || {});
     for (const [heroId, state] of heroStates) {
       if (heroId == null || !state) continue;
-      this.heroStates.set(String(heroId), clone(state));
+      // 旧档可能只以 Map 键保存 heroId；补回状态字段，后续图鉴同步/事件才不会丢弃。
+      this.heroStates.set(String(heroId), { ...clone(state), heroId: String(heroId) });
+    }
+    this.heroLoadouts.clear();
+    const loadouts = Array.isArray(snapshot.heroLoadouts)
+      ? snapshot.heroLoadouts
+      : Object.entries(snapshot.heroLoadouts || {});
+    for (const [heroId, loadout] of loadouts) {
+      if (heroId != null && loadout) this.heroLoadouts.set(String(heroId), clone(loadout));
+    }
+    this.handbookEncounters.clear();
+    const encounters = Array.isArray(snapshot.handbookEncounters)
+      ? snapshot.handbookEncounters
+      : Object.entries(snapshot.handbookEncounters || {});
+    for (const [heroId, state] of encounters) {
+      if (heroId != null && state) this.handbookEncounters.set(String(heroId), clone(state));
+    }
+    for (const [heroId, state] of this.heroStates.entries()) {
+      if (!this.handbookEncounters.has(heroId)) this._syncHandbookFromHeroState(state);
+    }
+    this.heroBattleOutcomes.clear();
+    const outcomes = Array.isArray(snapshot.heroBattleOutcomes)
+      ? snapshot.heroBattleOutcomes
+      : Object.entries(snapshot.heroBattleOutcomes || {});
+    for (const [key, state] of outcomes) {
+      if (key && state) this.heroBattleOutcomes.set(String(key), clone(state));
     }
     const sources = Array.isArray(snapshot.sources)
       ? snapshot.sources

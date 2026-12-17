@@ -74,6 +74,67 @@ export function mergeHeroCharacterDefinition(enemyDefinition, hero = null) {
   };
 }
 
+/**
+ * 用存档中的完整装备表替换英雄当前装备，并按前后加成差量更新 live 面板。
+ *
+ * `EquipmentComponent.loadEquipment` 只遍历存档里出现的槽位（合并语义），
+ * 因此整表恢复前必须先清空全部槽位，否则已卸下的初始武器会在读档后复活。
+ * 英雄工厂已把初始装备加成计入攻击/防御/生命，禁止再次全量叠加。
+ *
+ * @param {Object} entity - 含 equipment/stats 组件的实体
+ * @param {Object} equipmentData - 各槽位完整物品或 definitionId 快照
+ * @param {Object} [options]
+ * @param {Object|null} [options.equipmentSystem] - 提供 updateEntityStats 的装备系统
+ * @param {Function|null} [options.resolveItemDefinition] - definitionId 解析器
+ * @returns {{ok:boolean, code?:string}}
+ */
+export function restoreHeroEquipment(entity, equipmentData, {
+  equipmentSystem = null,
+  resolveItemDefinition = null
+} = {}) {
+  if (!entity || typeof entity.getComponent !== 'function') {
+    return { ok: false, code: 'entityRequired' };
+  }
+  if (!equipmentData || typeof equipmentData !== 'object') {
+    return { ok: false, code: 'equipmentDataRequired' };
+  }
+  let equipment = entity.getComponent('equipment') || null;
+  if (!equipment) {
+    equipment = new EquipmentComponent({ equipment: {} });
+    entity.addComponent?.(equipment);
+  }
+  if (typeof resolveItemDefinition === 'function') {
+    equipment.setDefinitionResolver?.(definitionId => resolveItemDefinition(definitionId));
+  }
+  const previousBonus = typeof equipment.getBonusStats === 'function'
+    ? equipment.getBonusStats()
+    : null;
+  if (previousBonus && typeof equipmentSystem?.updateEntityStats !== 'function') {
+    // 不允许只换装备不结算属性：否则面板与实际装备永久不一致。
+    return { ok: false, code: 'equipmentSystemUpdateRequired' };
+  }
+  const previousSlots = { ...(equipment.slots || {}) };
+  for (const slotType of Object.keys(equipment.slots || {})) {
+    equipment.slots[slotType] = null;
+  }
+  try {
+    equipment.loadEquipment?.(equipmentData);
+  } catch (error) {
+    // 定义缺失等错误不能留下半张装备表；恢复原槽位与加成后把明确错误交给调用方。
+    for (const [slotType, item] of Object.entries(previousSlots)) {
+      equipment.slots[slotType] = item;
+    }
+    equipment.recalculateBonusStats?.();
+    return {
+      ok: false,
+      code: 'equipmentLoadFailed',
+      message: error?.message || String(error)
+    };
+  }
+  if (previousBonus) equipmentSystem.updateEntityStats(entity, previousBonus);
+  return { ok: true };
+}
+
 /** 英雄战略兵种 → 场景近战/远程分类；骑兵等尚无场景分类时返回空串。 */
 export function resolveHeroUnitClass(hero, unitTypeRegistry = null) {
   const unitType = hero?.unitId && unitTypeRegistry?.get?.(hero.unitId);
@@ -173,6 +234,7 @@ export function applyHeroCharacterComponents(entity, hero = null, options = {}) 
 
 export default {
   mergeHeroCharacterDefinition,
+  restoreHeroEquipment,
   resolveHeroUnitClass,
   resolveHeroForEnemyDefinition,
   applyHeroCharacterComponents

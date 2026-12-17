@@ -51,6 +51,7 @@
  */
 import { SquadMemberComponent } from '../../../src/ecs/components/SquadMemberComponent.js';
 import { EquipmentComponent } from '../../../src/ecs/components/EquipmentComponent.js';
+import { restoreHeroEquipment } from '../../../src/systems/HeroCharacterFactory.js';
 
 /** 首碗旁白（2026-11-29 裁定：发放步骤不再逐步教学，单次交互以旁白交代全程）。 */
 const FIRST_BOWL_NARRATION = '张角从信众手里接过黄纸符箓，撕下一角凑到灶火点着，投进锅里搅匀——舀起一碗热气腾腾的符水，双手递给排在最前的孩子。孩子先低头把碗沿那角焦纸捞出来，搁在碗边，才捧起来喝。';
@@ -593,27 +594,40 @@ export class S02RitualFlow {
     // 将领不再有随身背包（2026-12-12 用户裁定）：旧流程创建的随身背包并入队伍背包后移除
     this.scene.teamBagFlow?.absorbLegacyInventory?.(entity);
     if (entity._generalLoadoutRestored === true) return;
-    entity._generalLoadoutRestored = true;
     const savedGenerals = Array.isArray(scene._savedGeneralsState) ? scene._savedGeneralsState : null;
     const savedSelf = savedGenerals?.find(entry => entry?.entityId === entity.id) || null;
-    if (!savedSelf) return;
+    const heroId = entity.heroId || entity.recruitedHeroId || null;
+    const heroLoadout = heroId && typeof scene.prisonerSystem?.getHeroLoadout === 'function'
+      ? scene.prisonerSystem.getHeroLoadout(heroId)
+      : null;
     const resolveDef = id => scene.gameLoader?.definitionRepository?.get('items', id)
       || scene.gameLoader?.definitionRepository?.get('equipment', id);
     // 旧档将领随身包里的物品与账本并入队伍背包（物品保留，可能因此进入超额状态）
-    const legacyItems = Array.isArray(savedSelf.inventory) ? savedSelf.inventory : [];
-    if (legacyItems.length > 0 || savedSelf.ledger) {
+    const legacyItems = Array.isArray(savedSelf?.inventory) ? savedSelf.inventory : [];
+    if (legacyItems.length > 0 || savedSelf?.ledger) {
       this.scene.teamBagFlow?.mergeLegacyState?.({
         items: legacyItems,
         ledger: savedSelf.ledger,
         resolveDefinition: resolveDef
       });
     }
-    const equipment = entity.getComponent('equipment');
-    if (equipment && savedSelf.equipment && typeof savedSelf.equipment === 'object'
-      && Object.keys(savedSelf.equipment).length > 0) {
-      equipment.setDefinitionResolver?.(resolveDef);
-      equipment.loadEquipment?.(savedSelf.equipment);
+    // 非 S02 场景招降武将的长期快照优先；旧档 generals 段仅作 S02 来源。
+    const savedEquipment = heroLoadout?.equipment || savedSelf?.equipment || null;
+    if (savedEquipment && typeof savedEquipment === 'object'
+      && Object.keys(savedEquipment).length > 0) {
+      const restored = restoreHeroEquipment(entity, savedEquipment, {
+        equipmentSystem: scene.equipmentSystem || null,
+        resolveItemDefinition: resolveDef
+      });
+      if (restored?.ok !== true) {
+        console.warn(`[S02RitualFlow] 将领装备恢复失败 ${entity.id}: ${restored?.code || 'unknown'}`);
+      }
     }
+    const combat = entity.getComponent?.('combat') || null;
+    if (Array.isArray(heroLoadout?.skillLoadout) && combat) {
+      combat.skillLoadout = [...heroLoadout.skillLoadout];
+    }
+    entity._generalLoadoutRestored = true;
   }
 
   /** 周期补扫（每秒）：读档后信众/武将/已转化孩童/黄巾小信众实体晚于本流程就绪，

@@ -109,7 +109,11 @@ function initializeGameLoader() {
           'unit.encounterResolved',
           // 围城制（2026-12-03）：攻城阶段开始/每日战报/收尾/介入请求均对触发器开放
           'army.siegeStarted', 'army.siegeReport', 'army.siegeEnded',
-          'army.siegeIntervened', 'army.siegeInterveneRequested'
+          'army.siegeIntervened', 'army.siegeInterveneRequested',
+          // 武将状态（被俘/招降/赎回/释放/营救/处斩/战死/逃脱）与盗匪老巢事件
+          'prisoner.heroStateChanged', 'prisoner.heroCaptured', 'prisoner.heroRecruited',
+          'prisoner.heroRansomed', 'prisoner.heroReleased', 'prisoner.heroExecuted',
+          'banditLair.cleared', 'banditLair.rebuilt', 'banditLair.reward'
         ]
       },
       onShowTip: text => this._showScreenTip(text || ''),

@@ -1,6 +1,13 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- * @project YiJian18-Engine - 跨平台2D/3D ECS游戏引擎
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import { InputEventType } from '../input/InputEvent.js';
@@ -18,6 +25,7 @@ export class SceneNpcInteractionFlow {
     getDialogueSystem = () => null,
     getShopSystem = () => null,
     onInteract = () => {},
+    onBeforeInteract = null,
     showIdleText = () => {},
     now = () => globalThis.performance?.now?.() ?? Date.now(),
     idleThrottleMs = 2000
@@ -27,6 +35,7 @@ export class SceneNpcInteractionFlow {
     this.getDialogueSystem = getDialogueSystem;
     this.getShopSystem = getShopSystem;
     this.onInteract = onInteract;
+    this.onBeforeInteract = typeof onBeforeInteract === 'function' ? onBeforeInteract : null;
     this.showIdleText = showIdleText;
     this.now = now;
     this.idleThrottleMs = idleThrottleMs;
@@ -84,6 +93,10 @@ export class SceneNpcInteractionFlow {
   }
 
   _interact(npc, npcComponent, dialogueSystem) {
+    if (this.onBeforeInteract?.(npc, npcComponent) === true) {
+      this.onInteract(npcComponent.npcId, npc, npcComponent);
+      return true;
+    }
     const dialogueId = npcComponent.dialogueId;
     const dialogueDone = !!(dialogueId && dialogueSystem?.hasCompleted?.(dialogueId));
     const canTalk = !!(dialogueId && dialogueSystem?.startDialogue

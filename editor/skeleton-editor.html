@@ -22,6 +22,9 @@
         button.primary { background: #4CAF50; color: #000; font-weight: bold; }
         button.danger { background: #8a3a3a; }
         button:disabled { opacity: 0.5; cursor: default; }
+        /* 锁定选中（会话态）：激活时绿色高亮（区别于部件锁的红色） */
+        #se-lock-selection.active { background: #2a4a3e; border: 1px solid #4CAF50; color: #7ed08a; }
+        #se-lock-selection.active .se-lock-icon { filter: hue-rotate(80deg) saturate(1.5) brightness(1.1); }
         input, select { background: #1a2440; color: #e0e0e0; border: 1px solid #3a4a7e; border-radius: 3px; padding: 3px 6px; font-size: 12px; }
         input[type="number"] { width: 64px; }
         label { font-size: 12px; color: #9aa5c0; }
@@ -79,9 +82,9 @@
         .se-bind-joint:hover { background: #1a2440; }
         .se-bind-joint.picked { color: #8fd0a8; }
         .se-bind-joint.pending { background: #2a4a3e; outline: 1px solid #4CAF50; }
-        /* 槽位列表拖拽排序：插入位置指示线（inset 阴影不挤占布局） */
-        .se-slot-item.drop-above { box-shadow: inset 0 2px 0 #4CAF50; }
-        .se-slot-item.drop-below { box-shadow: inset 0 -2px 0 #4CAF50; }
+        /* 槽位列表 / 骨骼树挂图子行 拖拽排序：插入位置指示线（inset 阴影不挤占布局） */
+        .se-slot-item.drop-above, .se-bone-slot-row.drop-above { box-shadow: inset 0 2px 0 #4CAF50; }
+        .se-slot-item.drop-below, .se-bone-slot-row.drop-below { box-shadow: inset 0 -2px 0 #4CAF50; }
 
         .se-inspector .row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
         .se-inspector .row label { min-width: 52px; }
@@ -151,6 +154,7 @@
             <button id="se-fit" title="适配视图：缩放平移到设计盒居中">⤢</button>
             <button id="se-select" title="选择模式：点选/拖动骨骼与挂件（默认；Esc 从抓手返回）">↖</button>
             <button id="se-pan" title="抓手平移：开启后左键拖动画布平移">🖐️</button>
+            <button id="se-lock-selection" title="锁定选中：画布左键/右键不再切换选中对象，画布右键固定操作当前选中；再点一次解除（绿色=已锁定）"><span class="se-lock-icon">🔒</span> 锁定选中</button>
         </div>
         <div class="spacer"></div>
         <span id="se-dirty" style="font-size:12px;color:#ff9a3c;display:none;">● 未保存</span>

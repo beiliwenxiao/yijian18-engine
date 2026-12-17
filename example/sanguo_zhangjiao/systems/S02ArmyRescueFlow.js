@@ -298,7 +298,13 @@ export class S02ArmyRescueCoordinator {
     const handbookPanel = new HeroHandbookPanel({
       x: Math.max(80, scene.logicalWidth - 680),
       y: 150,
-      getEntries: () => projectHeroHandbook(scene.gameLoader?.getRegistry?.('heroes') || []),
+      getEntries: () => {
+        const prisoners = scene.prisonerSystem || null;
+        return projectHeroHandbook(scene.gameLoader?.getRegistry?.('heroes') || [], {
+          heroStates: prisoners?.heroStates || null,
+          encounters: prisoners?.handbookEncounters || null
+        });
+      },
       getRankLabel: rankId => scene.gameLoader?.getRegistry?.('ranks')?.get?.(rankId)?.title || rankId,
       getSkillName: skillId => scene.gameLoader?.getRegistry?.('skills')?.get?.(skillId)?.name || skillId,
       getAssetManager: () => scene.assetManager || null,
@@ -349,8 +355,21 @@ export class S02ArmyRescueCoordinator {
         const armyId = this._playerArmyId();
         const prisoners = scene.prisonerSystem;
         if (!armyId || !prisoners) return null;
-        const pool = prisoners.getPool?.(armyId) || null;
-        const heroIds = prisoners.listHeroPrisoners?.(armyId) || [];
+        const visited = scene.resolveVisitedPrisonCity?.({ maxDistance: 320 }) || null;
+        const cityRefs = visited?.ok === true
+          ? [visited.cityId, ...(Array.isArray(visited.refs) ? visited.refs : [])]
+            .filter(Boolean).map(String)
+          : [];
+        const cityPrison = cityRefs.length > 0
+          ? (prisoners.consolidateCityPrisons?.({
+            cityIds: cityRefs, canonicalCityId: visited.cityId || cityRefs[0]
+          }) || prisoners.listCityPrisons?.()
+            .find(entry => cityRefs.includes(String(entry.cityId))) || null)
+          : null;
+        const pool = cityPrison || prisoners.getPool?.(armyId) || null;
+        const heroIds = cityPrison
+          ? (cityPrison.heroes || [])
+          : (prisoners.listHeroPrisoners?.(armyId) || []);
         const heroes = heroIds.map(heroId => {
           const info = prisoners.getHeroInfo?.({ heroId }) || {};
           const quote = prisoners.getHeroRansom?.(heroId);
@@ -366,9 +385,17 @@ export class S02ArmyRescueCoordinator {
         });
         return {
           armyId,
-          count: prisoners.getPrisoners?.(armyId) || 0,
+          cityId: cityPrison?.cityId || null,
+          atCity: Boolean(cityPrison),
+          visitedCity: visited?.ok === true,
+          targetArmies: (scene.armyOrderSystem?.listUnits?.() || [])
+            .filter(unit => unit.kind === 'army' && unit.prisonerEscort !== true
+              && String(unit.factionId) === 'yellow_turban')
+            .map(unit => ({ armyId: unit.id, manpower: unit.manpower })),
+          count: cityPrison ? cityPrison.count : (prisoners.getPrisoners?.(armyId) || 0),
           capacity: Math.max(8, Math.floor((scene.companionSquadSystem?.getCommandCap?.() || 0) / 10)),
-          prisonCityId: pool?.prisonCityId || null,
+          prisonCityId: cityPrison?.cityId || pool?.prisonCityId || null,
+          nextPrisonRecruitDay: cityPrison?.nextPrisonRecruitDay || null,
           heroes
         };
       },
@@ -379,7 +406,11 @@ export class S02ArmyRescueCoordinator {
           execute: 'prisoner.execute',
           heroRecruit: 'prisoner.heroRecruit',
           heroRelease: 'prisoner.heroRelease',
-          heroExecute: 'prisoner.heroExecute'
+          heroExecute: 'prisoner.heroExecute',
+          heroRansomAccept: 'prisoner.heroRansomAccept',
+          extract: 'prisoner.extractFromCity',
+          cityRelease: 'prisoner.cityRelease',
+          cityExecute: 'prisoner.cityExecute'
         };
         const type = typeMap[action];
         if (!type || !scene.executePrisonerAction) return;
@@ -393,6 +424,8 @@ export class S02ArmyRescueCoordinator {
               heroInTransit: '武将正在押送途中，抵达后才能处置。',
               insufficientPrisoners: '俘虏数量不足。',
               noPrisoners: '没有可押送的俘虏。',
+              mustVisitPrisonCity: '必须亲自抵达该城市监狱后才能办理。',
+              targetArmyRequired: '请选择提回后的目标军团。',
               legionFull: '领兵上限已满，无法继续招降。'
             };
             scene._showScreenTip?.(messages[result.code] || `操作未完成：${result.code || '未知原因'}`,
@@ -803,6 +836,8 @@ export class S02ArmyRescueCoordinator {
       registries: scene.gameLoader?.registries || null,
       entityStore: scene.entityStore || null,
       armyCommandSystem: scene.armyCommandFlow?.system || null,
+      armyOrderSystem: scene.armyOrderSystem || null,
+      resolveCommanderState: scene.resolveArmyCommanderState || null,
       companionSquadSystem: scene.companionSquadSystem || null,
       playerName: scene.playerEntity?.name || null
     });

@@ -13,10 +13,9 @@
 /**
  * EntityInspectPanel.js
  * 实体信息弹窗（点选物体后的认识世界工具）：
- *   - 位置 UI 编辑器可编辑（PC UI / Android UI 页签「属性弹窗」entity-inspect 条目，
- *     矩形底边=堆叠锚点）；无条目时回退运行时默认：水平居中、底边贴底部控制栏上方；
- *     拾取弹窗（ItemGainedPopup）/交互选择窗可见时底边自动让位到其顶边上方
- *     （垂直堆叠，同屏不遮挡）；换选时内容逐帧刷新（生命值等动态属性保持最新）；
+ *   - 位置 UI 编辑器可编辑（PC UI / Android UI 页签「属性弹窗」entity-inspect 条目）；
+ *     无条目时回退运行时默认：水平居中、屏幕中上部（顶边 92px），不遮挡战斗；
+ *     换选时内容逐帧刷新（生命值等动态属性保持最新）；
  *   - 条目化渲染：名称 / 类型徽章 / 属性行 / 描述——没有对应信息则不渲染该条目；
  *   - 非模态 UIElement：不阻断世界输入，关闭走点空地 / ESC / RS / 换选 / 选中消失。
  *
@@ -46,7 +45,7 @@ const VALUE_COLOR = '#e8ecf1';
 const DESC_COLOR = '#b9c2cc';
 
 export class EntityInspectPanel extends UIElement {
-  constructor({ canvasWidth = 0, anchorBottom = 0, inspect = null, getAnchorBottomOverride = null, setLayoutRectProvider = null } = {}) {
+  constructor({ canvasWidth = 0, inspect = null, setLayoutRectProvider = null } = {}) {
     super({
       x: Math.round((canvasWidth - PANEL_WIDTH) / 2),
       y: 0,
@@ -58,16 +57,9 @@ export class EntityInspectPanel extends UIElement {
     /** @type {Object|null} 当前展示的实体（属性逐帧经 inspect 刷新） */
     this.entity = null;
     this._inspect = typeof inspect === 'function' ? inspect : null;
-    // 底部锚点：render 时底边对齐 anchorBottom 上方、向上生长；getAnchorBottomOverride
-    // 返回动态让位锚点（拾取弹窗/交互选择窗可见时 = 其顶边 y，信息弹窗叠于其上不遮挡）
-    this.anchorBottom = anchorBottom;
-    this._getAnchorBottomOverride = typeof getAnchorBottomOverride === 'function'
-      ? getAnchorBottomOverride
-      : null;
     // UI 编辑器槽位提供器（PC UI / Android UI 页签 entity-inspect 条目）：
     // 返回像素矩形 {x,y,width,height}（UILayoutLoader.getRect 产物）或 null（无条目 → 运行时默认）
     this._rectProvider = typeof setLayoutRectProvider === 'function' ? setLayoutRectProvider : null;
-    this.anchorGap = 8;
     /** 面板高度随内容自适应；render 时回写，供 containsPoint 命中使用 */
     this._layoutHeight = 10;
   }
@@ -108,19 +100,16 @@ export class EntityInspectPanel extends UIElement {
       + (descLines.length > 0 ? descLines.length * DESC_LINE_H + 4 : 0);
     this._layoutHeight = height;
     this.height = height;
-    // 槽位底边：UI 编辑器 entity-inspect 条目优先（矩形底边 = 堆叠锚点，位置宽高策划可编辑）；
-    // 无条目时用运行时默认槽位（正中偏下、底边贴底部控制栏上方）
-    let slotBottom = this.anchorBottom;
+    // 固定到屏幕中上部信息区：默认顶边 92px，避免遮挡战斗与底部操作。
+    // UI 编辑器若明确提供 entity-inspect 矩形，则使用其 x/width/y 作为策划覆盖。
     const editorRect = this._rectProvider?.() || null;
     if (editorRect) {
       this.x = Math.round(Number(editorRect.x) || 0);
       this.width = Math.max(MIN_PANEL_WIDTH, Math.round(Number(editorRect.width)) || PANEL_WIDTH);
-      slotBottom = Math.round(Number(editorRect.y) + Number(editorRect.height));
     }
-    // 堆叠让位：拾取弹窗/交互选择窗可见时底边抬到其顶边上方（取槽位底边与弹窗顶边较小者）
-    const occupiedTop = this._getAnchorBottomOverride?.();
-    const bottom = Number.isFinite(occupiedTop) ? Math.min(slotBottom, occupiedTop) : slotBottom;
-    this.y = Math.round(bottom - this.anchorGap - height);
+    this.y = editorRect && Number.isFinite(Number(editorRect.y))
+      ? Math.max(8, Math.round(Number(editorRect.y)))
+      : 92;
 
     const x = this.x;
     const y = this.y;

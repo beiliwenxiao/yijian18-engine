@@ -309,7 +309,9 @@ export function projectArmyInfo(armyId, {
   entityStore = null,
   armyCommandSystem = null,
   companionSquadSystem = null,
-  playerName = null
+  playerName = null,
+  armyOrderSystem = null,
+  resolveCommanderState = null
 } = {}) {
   const system = armyCommandSystem;
   const def = registries?.armies?.get?.(armyId);
@@ -323,6 +325,26 @@ export function projectArmyInfo(armyId, {
   const totalCapacity = Math.max(0, Number(squad?.getCommandCap?.()) || 0) || capacity;
   // 兵种名册（详情面板模式）：按兵种归组的军团存活计数（模板来源不限）
   const enemies = registries?.enemies || null;
+  const strategicState = armyOrderSystem?.getUnit?.(armyId) || null;
+  const commanderState = strategicState && typeof resolveCommanderState === 'function'
+    ? resolveCommanderState({ unit: strategicState, side: 'panel' })
+    : null;
+  const runtimeHeroId = strategicState?.commanderHeroId || commanderState?.heroId || null;
+  const runtimeHero = (runtimeHeroId ? registries?.heroes?.get?.(runtimeHeroId) : null)
+    || commanderState?.hero
+    || null;
+  let commanderText = runtimeHero?.name
+    || (runtimeHeroId ? String(runtimeHeroId) : resolveCommanderText(def, {
+      heroes: registries?.heroes || null,
+      npcs: registries?.npcs || null,
+      enemies: registries?.enemies || null,
+      fallbackPlayer: playerName || '玩家亲自统领'
+    }));
+  if (commanderState?.hasCommander === false) {
+    commanderText = '空缺（攻防×0.8 · 士气-30）';
+  } else if (commanderState?.playerControlled === true && !strategicState?.commanderHeroId) {
+    commanderText = `${commanderText}（亲自接管）`;
+  }
   const unitRows = companionSquadSystem
     ? [...countLegionUnitsByType(entityStore, armyId).entries()]
       .map(([ref, count]) => ({
@@ -334,12 +356,8 @@ export function projectArmyInfo(armyId, {
     : units;
   return {
     name: def.name || armyId,
-    commanderText: resolveCommanderText(def, {
-      heroes: registries?.heroes || null,
-      npcs: registries?.npcs || null,
-      enemies: registries?.enemies || null,
-      fallbackPlayer: playerName || '玩家亲自统领'
-    }),
+    commanderText,
+    commanderState,
     units: unitRows,
     alive: troops,
     capacity: totalCapacity,

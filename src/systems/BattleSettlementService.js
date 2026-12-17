@@ -272,7 +272,9 @@ export class BattleSettlementService {
     army = null,
     armyId = null,
     initialManpower = null,
-    day = null
+    day = null,
+    troopsAlreadyApplied = false,
+    appliedTroopLosses = 0
   } = {}) {
     const battleKey = battleId != null ? String(battleId) : '';
     if (!battleKey) return { ok: false, code: 'battleIdRequired' };
@@ -315,14 +317,19 @@ export class BattleSettlementService {
     const floor = Math.floor(floorBase * clamp(num(this.config.battleLedger.manpowerFloorRatio, 0.3), 0, 1));
     const eventConfig = this.config.battleLedger[event] || {};
     const troopRatio = ratioInRange(eventConfig.troopLossRatio, () => this._rand(battleKey, 'troopLoss'));
-    let lostTroops = Math.round(manpower * troopRatio);
+    const alreadyLost = Math.max(0, Math.floor(num(appliedTroopLosses, 0)));
+    let lostTroops = troopsAlreadyApplied === true ? 0 : Math.round(manpower * troopRatio);
     let floorReached = false;
-    if (manpower - lostTroops < floor) {
-      lostTroops = Math.max(0, manpower - floor);
-      floorReached = manpower <= floor;
+    if (troopsAlreadyApplied !== true) {
+      if (manpower - lostTroops < floor) {
+        lostTroops = Math.max(0, manpower - floor);
+        floorReached = manpower <= floor;
+      }
+      if (manpower - lostTroops <= 0 && floor > 0) lostTroops = Math.max(0, manpower - floor);
     }
-    if (manpower - lostTroops <= 0 && floor > 0) lostTroops = Math.max(0, manpower - floor);
-    const remainingManpower = Math.max(floor, manpower - lostTroops);
+    const remainingManpower = troopsAlreadyApplied === true
+      ? manpower
+      : Math.max(floor, manpower - lostTroops);
     target.manpower = remainingManpower;
     if (target.roster && typeof target.roster === 'object' && !Array.isArray(target.roster.unitIds)) {
       const rosterTotal = sumRoster(target.roster);
@@ -414,6 +421,7 @@ export class BattleSettlementService {
       moraleApplied: moralePenalty,
       moraleBefore: previousMorale,
       lostTroops,
+      appliedTroopLosses: alreadyLost,
       lostSupply: { ...lostSupply },
       scattered: scatteredCount,
       cacheId: cache?.cacheId || null,
@@ -432,6 +440,7 @@ export class BattleSettlementService {
       morale,
       moralePenalty,
       lostTroops,
+      appliedTroopLosses: alreadyLost,
       lostSupply: { ...lostSupply },
       scattered: scatteredCount,
       floorReached,
@@ -447,6 +456,7 @@ export class BattleSettlementService {
       morale,
       moralePenalty,
       lostTroops,
+      appliedTroopLosses: alreadyLost,
       remainingManpower,
       lostSupply,
       scattered: scatteredCount,
@@ -505,7 +515,8 @@ export class BattleSettlementService {
     enemyLosses = 0,
     politics = null,
     day = null,
-    defeatedFactionId = null
+    defeatedFactionId = null,
+    captivesSettled = false
   } = {}) {
     const battleKey = battleId != null ? String(battleId) : '';
     if (!battleKey) return { ok: false, code: 'battleIdRequired' };
@@ -534,7 +545,9 @@ export class BattleSettlementService {
       : Math.max(0, Number(this.getPolitics?.()) || 0);
     const conversion = resolveCaptiveConversion({ enemyLosses: losses, politics: politicsValue });
     const currentDay = day != null ? num(day, this.getDay()) : this.getDay();
-    if (conversion.captives > 0) {
+    // 战略遭遇已由调用方按胜方各自的政治直接入账时，只提交胜利/洗刷账。
+    // 不能再走一次 addCaptives；captives 仍记录本次战果的理论值供战报展示。
+    if (conversion.captives > 0 && captivesSettled !== true) {
       if (!this.addCaptives) return { ok: false, code: 'captiveSinkUnavailable', battleId: battleKey };
       try {
         const delivered = this.addCaptives({

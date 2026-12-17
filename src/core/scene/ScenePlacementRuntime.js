@@ -152,6 +152,7 @@ export class ScenePlacementRuntime {
       onEntityImageError: config.onEntityImageError,
       onNpcImageError: config.onNpcImageError,
       shouldSpawn: ({ placement }) => this.shouldSpawn(placement),
+      onHeroSpawned: detail => this.onHeroSpawned?.(detail),
       onSpawn: detail => this._handleSpawn(detail),
       getConditionRoot: key => this.getConditionRoot(key),
       isSpawnPointBlocked: this._spawnPointBlocked,

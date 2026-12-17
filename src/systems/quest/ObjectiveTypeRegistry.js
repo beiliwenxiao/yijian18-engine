@@ -111,6 +111,17 @@ const DEFAULT_OBJECTIVE_TYPES = Object.freeze([
     defaultCount: 1
   }),
   Object.freeze({
+    type: 'hero.state',
+    label: '武将状态改变',
+    description: '指定武将发生被俘/招降/赎回/释放/营救/处斩/战死/逃脱等状态事件；可在额外事件参数中限定 status',
+    matcherType: 'prisoner.heroStateChanged',
+    identityFields: Object.freeze([
+      Object.freeze({ name: 'heroId', label: '武将', source: 'heroes', required: true })
+    ]),
+    progressBy: null,
+    defaultCount: 1
+  }),
+  Object.freeze({
     type: 'interact.entity',
     label: '与目标交互',
     description: '与指定目标对象交互后完成（E 键/点击空间绑定）；配置目标数量可表达累计交互（如招募 N 次）',

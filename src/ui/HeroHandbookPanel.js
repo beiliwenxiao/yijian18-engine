@@ -251,9 +251,20 @@ export class HeroHandbookPanel extends UIElement {
     ctx.fillStyle = MUTED;
     const rank = this.getRankLabel?.(selected.rankId) || selected.rankId || '无官职';
     ctx.fillText(`${selected.role} · ${rank} · Lv.${selected.level}`, detailX + 126, contentY + 45);
+    const collectionLabels = [];
+    if (selected.collection?.recruited) collectionLabels.push('已招降');
+    if (selected.collection?.captured) collectionLabels.push('曾俘获');
+    if (selected.collection?.ransomed) collectionLabels.push('已赎回');
+    if (selected.collection?.released) collectionLabels.push('已释放');
+    if (selected.collection?.rescued) collectionLabels.push('已营救');
+    if (selected.collection?.executed) collectionLabels.push('已处斩/阵亡');
     ctx.fillStyle = selected.protected ? '#8fd6a1' : '#d6dbe8';
-    ctx.fillText(selected.protected ? '剧情保护武将：不可被俘/处斩' : '可被俘获、赎买或招降',
-      detailX + 126, contentY + 70);
+    const statusText = !selected.encountered
+      ? '未遭遇：详细六维隐藏'
+      : (collectionLabels.length > 0
+        ? collectionLabels.join(' · ')
+        : (selected.protected ? '剧情保护武将：不可被俘/处斩' : '可被俘获、赎买或招降'));
+    ctx.fillText(statusText, detailX + 126, contentY + 70);
 
     const statX = detailX + 126;
     const statY = contentY + 100;
@@ -265,7 +276,7 @@ export class HeroHandbookPanel extends UIElement {
       ctx.fillStyle = MUTED;
       ctx.fillText(label, x, y);
       ctx.fillStyle = VALUE;
-      ctx.fillText(String(selected.stats?.[key] ?? 0), x + 42, y);
+      ctx.fillText(selected.statsVisible ? String(selected.stats?.[key] ?? 0) : '？', x + 42, y);
     });
 
     const skillY = contentY + 176;
@@ -275,7 +286,9 @@ export class HeroHandbookPanel extends UIElement {
     ctx.font = '12px Microsoft YaHei, Arial';
     ctx.fillStyle = VALUE;
     const skills = (selected.skillIds || []).map(id => this.getSkillName?.(id) || id);
-    ctx.fillText(skills.length ? skills.join(' · ') : '无固定技能', detailX, skillY + 26);
+    ctx.fillText(!selected.encountered
+      ? '遭遇后解锁技能情报'
+      : (skills.length ? skills.join(' · ') : '无固定技能'), detailX, skillY + 26);
 
     ctx.fillStyle = MUTED;
     ctx.font = '11px Microsoft YaHei, Arial';

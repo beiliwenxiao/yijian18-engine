@@ -4877,13 +4877,13 @@
       "skillIds": [
         "cleave"
       ],
-      "imageId": "s03.unit.yellowTurbanSoldier",
-      "avatar": "s03.unit.yellowTurbanSoldier",
-      "dialogueAvatar": "s03.unit.yellowTurbanSoldier",
-      "portraitImage": "s03.unit.yellowTurbanSoldier",
-      "detailImage": "s03.unit.yellowTurbanSoldier",
+      "imageId": "s02.character.liaoHua",
+      "avatar": "s02.character.liaoHua",
+      "dialogueAvatar": "s02.character.liaoHua",
+      "portraitImage": "s02.character.liaoHua",
+      "detailImage": "s02.character.liaoHua",
       "sprite": {
-        "height": 56,
+        "height": 60,
         "isStatic": true,
         "width": 44
       },
@@ -4928,13 +4928,13 @@
       "skillIds": [
         "cleave"
       ],
-      "imageId": "s03.unit.yellowTurbanSoldier",
-      "avatar": "s03.unit.yellowTurbanSoldier",
-      "dialogueAvatar": "s03.unit.yellowTurbanSoldier",
-      "portraitImage": "s03.unit.yellowTurbanSoldier",
-      "detailImage": "s03.unit.yellowTurbanSoldier",
+      "imageId": "s02.character.peiYuanShao",
+      "avatar": "s02.character.peiYuanShao",
+      "dialogueAvatar": "s02.character.peiYuanShao",
+      "portraitImage": "s02.character.peiYuanShao",
+      "detailImage": "s02.character.peiYuanShao",
       "sprite": {
-        "height": 56,
+        "height": 60,
         "isStatic": true,
         "width": 44
       },
@@ -5077,13 +5077,13 @@
       "skillIds": [
         "cleave"
       ],
-      "imageId": "s03.unit.yellowTurbanSoldier",
-      "avatar": "s03.unit.yellowTurbanSoldier",
-      "dialogueAvatar": "s03.unit.yellowTurbanSoldier",
-      "portraitImage": "s03.unit.yellowTurbanSoldier",
-      "detailImage": "s03.unit.yellowTurbanSoldier",
+      "imageId": "s03.character.boCai",
+      "avatar": "s03.character.boCai",
+      "dialogueAvatar": "s03.character.boCai",
+      "portraitImage": "s03.character.boCai",
+      "detailImage": "s03.character.boCai",
       "sprite": {
-        "height": 74,
+        "height": 76,
         "isStatic": true,
         "width": 56
       },
@@ -5579,13 +5579,13 @@
       "skillIds": [
         "cleave"
       ],
-      "imageId": "s03.unit.hanSoldier",
-      "avatar": "s03.unit.hanSoldier",
-      "dialogueAvatar": "s03.unit.hanSoldier",
-      "portraitImage": "s03.unit.hanSoldier",
-      "detailImage": "s03.unit.hanSoldier",
+      "imageId": "s03.character.fuXie",
+      "avatar": "s03.character.fuXie",
+      "dialogueAvatar": "s03.character.fuXie",
+      "portraitImage": "s03.character.fuXie",
+      "detailImage": "s03.character.fuXie",
       "sprite": {
-        "height": 86,
+        "height": 82,
         "isStatic": true,
         "width": 60
       },
@@ -5630,13 +5630,13 @@
       "skillIds": [
         "cleave"
       ],
-      "imageId": "s03.unit.hanSoldier",
-      "avatar": "s03.unit.hanSoldier",
-      "dialogueAvatar": "s03.unit.hanSoldier",
-      "portraitImage": "s03.unit.hanSoldier",
-      "detailImage": "s03.unit.hanSoldier",
+      "imageId": "s13.character.sunXia",
+      "avatar": "s13.character.sunXia",
+      "dialogueAvatar": "s13.character.sunXia",
+      "portraitImage": "s13.character.sunXia",
+      "detailImage": "s13.character.sunXia",
       "sprite": {
-        "height": 88,
+        "height": 85,
         "isStatic": true,
         "width": 62
       },
@@ -5907,11 +5907,11 @@
         "protected": false
       },
       "initialEquipment": {},
-      "imageId": "s09.character.woundedSoldier",
-      "avatar": "s09.character.woundedSoldier",
-      "dialogueAvatar": "s09.character.woundedSoldier",
-      "portraitImage": "s09.character.woundedSoldier",
-      "detailImage": "s09.character.woundedSoldier",
+      "imageId": "s02.character.scavengerChief",
+      "avatar": "s02.character.scavengerChief",
+      "dialogueAvatar": "s02.character.scavengerChief",
+      "portraitImage": "s02.character.scavengerChief",
+      "detailImage": "s02.character.scavengerChief",
       "sprite": {
         "height": 60,
         "isStatic": true,
@@ -5923,6 +5923,96 @@
         "defense": 3,
         "speed": 85
       }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.bandit.heifeng",
+      "name": "裴黑子",
+      "unitId": "unit.spear",
+      "classId": "warrior",
+      "factionId": "bandit",
+      "level": 3,
+      "rankId": "rank.wuzhang",
+      "stats": {
+        "strength": 58,
+        "agility": 45,
+        "constitution": 57,
+        "leadership": 42,
+        "intelligence": 31,
+        "politics": 22
+      },
+      "skillIds": ["cleave"],
+      "tags": [],
+      "handbook": { "group": "bandit", "role": "黑风寨头领", "order": 24 },
+      "capturePolicy": { "baseChance": 0.45, "protected": false },
+      "initialEquipment": { "mainhand": "iron_sword", "armor": "leather_armor" },
+      "imageId": "s02.character.scavengerChief",
+      "avatar": "s02.character.scavengerChief",
+      "dialogueAvatar": "s02.character.scavengerChief",
+      "portraitImage": "s02.character.scavengerChief",
+      "detailImage": "s02.character.scavengerChief",
+      "sprite": { "height": 60, "isStatic": true, "width": 44 },
+      "combatStats": { "maxHp": 110, "attack": 8, "defense": 4, "speed": 84 }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.bandit.duanliang",
+      "name": "梁横",
+      "unitId": "unit.shield",
+      "classId": "commander",
+      "factionId": "bandit",
+      "level": 4,
+      "rankId": "rank.quzhang",
+      "stats": {
+        "strength": 64,
+        "agility": 43,
+        "constitution": 66,
+        "leadership": 51,
+        "intelligence": 38,
+        "politics": 26
+      },
+      "skillIds": ["cleave"],
+      "tags": [],
+      "handbook": { "group": "bandit", "role": "断梁营头领", "order": 25 },
+      "capturePolicy": { "baseChance": 0.4, "protected": false },
+      "initialEquipment": { "mainhand": "iron_sword", "armor": "leather_armor" },
+      "imageId": "s02.character.scavengerChief",
+      "avatar": "s02.character.scavengerChief",
+      "dialogueAvatar": "s02.character.scavengerChief",
+      "portraitImage": "s02.character.scavengerChief",
+      "detailImage": "s02.character.scavengerChief",
+      "sprite": { "height": 60, "isStatic": true, "width": 44 },
+      "combatStats": { "maxHp": 140, "attack": 10, "defense": 5, "speed": 76 }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "hero.bandit.chisha",
+      "name": "沙虎",
+      "unitId": "unit.light_cav",
+      "classId": "commander",
+      "factionId": "bandit",
+      "level": 5,
+      "rankId": "rank.sizhen",
+      "stats": {
+        "strength": 72,
+        "agility": 61,
+        "constitution": 70,
+        "leadership": 58,
+        "intelligence": 42,
+        "politics": 29
+      },
+      "skillIds": ["cleave"],
+      "tags": [],
+      "handbook": { "group": "bandit", "role": "赤沙坞渠帅", "order": 26 },
+      "capturePolicy": { "baseChance": 0.35, "protected": false },
+      "initialEquipment": { "mainhand": "weapon.s07.pursuit_spear", "armor": "equipment.s11.breakthrough_armor" },
+      "imageId": "s02.character.scavengerChief",
+      "avatar": "s02.character.scavengerChief",
+      "dialogueAvatar": "s02.character.scavengerChief",
+      "portraitImage": "s02.character.scavengerChief",
+      "detailImage": "s02.character.scavengerChief",
+      "sprite": { "height": 62, "isStatic": true, "width": 46 },
+      "combatStats": { "maxHp": 170, "attack": 12, "defense": 6, "speed": 82 }
     }
   ],
   "ranks": [

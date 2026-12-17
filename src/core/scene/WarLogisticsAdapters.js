@@ -43,7 +43,9 @@ export function toLogisticsArmy(unit) {
     factionId: unit.factionId ?? unit.faction ?? null,
     control: unit.control ?? (unit.ai === true ? 'ai' : null),
     ai: unit.ai === true,
-    supply: clone(unit.supply) || {}
+    supply: clone(unit.supply) || {},
+    streak: clone(unit.streak) || undefined,
+    fledRecord: clone(unit.fledRecord) || undefined
   };
 }
 
@@ -89,6 +91,8 @@ export function createArmyLogisticsAdapter({ listUnits = null, getUnit = null, w
       };
       const initial = toNumber(army.initialManpower, unit.initialManpower);
       if (initial !== undefined) patch.initialManpower = Math.max(patch.manpower, Math.floor(initial));
+      if (army.streak !== undefined) patch.streak = clone(army.streak);
+      if (army.fledRecord !== undefined) patch.fledRecord = clone(army.fledRecord);
       if (typeof writeUnit === 'function') writeUnit(armyId, patch);
       else Object.assign(unit, patch);
       return true;

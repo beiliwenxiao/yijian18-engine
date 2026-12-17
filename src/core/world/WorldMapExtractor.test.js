@@ -217,10 +217,12 @@ describe('WorldMapExtractor 与示例项目人工层对照（验收口径）', (
   const extraNodes = auto.nodes.filter(node => !autoToManual.has(node.id));
   const missingNodes = manual.nodes.filter(node => !matchedManualIds.has(node.id));
 
-  it('节点差 ≤3（自动多出 s11/s12 两座城；人工独有颍川桥与广宗粮道 granary/field——提取器不支持该 kind）', () => {
+  it('人工层独有节点白名单：桥/粮道与新增盗匪老巢尚无场景提取来源', () => {
     expect(extraNodes.map(node => node.id).sort()).toEqual(['city.s11', 'city.s12']);
-    expect(missingNodes.map(node => node.id)).toEqual(['granary.guangzong', 'field.guangzong', 'bridge.yingchuan']);
-    expect(Math.max(extraNodes.length, missingNodes.length)).toBeLessThanOrEqual(3);
+    expect(missingNodes.map(node => node.id)).toEqual([
+      'granary.guangzong', 'field.guangzong', 'bridge.yingchuan',
+      'bandit.lair.yingchuan', 'bandit.lair.guangzong', 'bandit.lair.wancheng'
+    ]);
   });
 
   it('路线类边端点匹配 ≥80%（granary/field/bridge 为提取器不支持的场景粮道节点，不计入口径）', () => {

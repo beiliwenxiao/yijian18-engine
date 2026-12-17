@@ -8,6 +8,7 @@ import {
   foldLegacyAttributeValues,
   deriveBackpackSlots
 } from '../src/systems/resolvers/AttributeMath.js';
+import { SelectedCharacterStore } from '../example/sanguo_zhangjiao/data/SelectedCharacterStore.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
@@ -40,6 +41,7 @@ function loadCaptureSaveState() {
     'LEGACY_ATTRIBUTE_FOLD',
     'foldLegacyAttributeValues',
     'deriveBackpackSlots',
+    'SelectedCharacterStore',
     `return class ObservedCaptureSaveState {\n${methodSource}\n}`
   );
   const Observed = factory(
@@ -48,7 +50,8 @@ function loadCaptureSaveState() {
     SIX_ATTRIBUTE_KEYS,
     LEGACY_ATTRIBUTE_FOLD,
     foldLegacyAttributeValues,
-    deriveBackpackSlots
+    deriveBackpackSlots,
+    SelectedCharacterStore
   );
   return (fakeThis, args) => Reflect.apply(Observed.prototype.captureSaveState, fakeThis, args);
 }

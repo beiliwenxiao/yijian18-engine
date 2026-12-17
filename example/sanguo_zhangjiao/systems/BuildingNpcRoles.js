@@ -306,8 +306,48 @@ export function createRankRole() {
   };
 }
 
+/** 监狱官：复用 BuildingNpcFlow 对话入口，确认后打开现有军团面板的俘虏页。 */
+export function createPrisonRole() {
+  return {
+    id: 'prison',
+    dialogueId: 'dialogue.bnp.prison',
+    name: '监狱官',
+    title: '城市监狱',
+    sceneId: null,
+    fallbackDialogue: {
+      title: '城市监狱',
+      startNode: 'start',
+      nodes: {
+        start: { speaker: '监狱官', text: '' },
+        done: { speaker: '监狱官', text: '' },
+        cancel: { speaker: '监狱官', text: '监狱官合上了名册。' }
+      }
+    },
+    buildView(ctx) {
+      const cityId = ctx.prisonCityId || null;
+      const count = Math.max(0, toInt(ctx.prisonCount));
+      return {
+        canConfirm: true,
+        cityId,
+        intro: cityId
+          ? `监狱官翻开名册：“本城在押 ${count} 名普通俘虏，武将 ${toInt(ctx.prisonHeroCount)} 名。每月普通士兵可自动招降一次，武将由你亲自处置。”`
+          : '监狱官摇头：“这里没有你能提领的城市监狱。请亲自到驻军城市后再来。”',
+        confirmText: '查看俘虏与武将',
+        donePlaceholder: '监狱官打开牢门旁的名册，俘虏处置页已经展开。'
+      };
+    },
+    async execute(ctx) {
+      if (!ctx.prisonCityId) {
+        return { ok: false, message: '必须亲自抵达设有监狱的城市，才能查看和提回俘虏。' };
+      }
+      ctx.openPrisonPanel?.({ cityId: ctx.prisonCityId });
+      return { ok: true, message: '俘虏名册已展开：可提回随军、释放、处决，或接受敌方赎金。' };
+    }
+  };
+}
+
 export function createBuildingNpcRoles() {
-  return [createRecruitRole(), createMusterRole(), createRankRole()];
+  return [createRecruitRole(), createMusterRole(), createRankRole(), createPrisonRole()];
 }
 
 export default createBuildingNpcRoles;

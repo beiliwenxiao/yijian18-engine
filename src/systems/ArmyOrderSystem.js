@@ -31,7 +31,7 @@
 import { BattleMode } from './BattleSystem.js';
 
 /** armyStates 的单位类别（spec §3）。 */
-export const ARMY_UNIT_KINDS = Object.freeze(['army', 'city', 'pass', 'camp']);
+export const ARMY_UNIT_KINDS = Object.freeze(['army', 'city', 'pass', 'camp', 'banditLair']);
 
 /** 五条战略指令（顺序即 UI 指令环顺序）。 */
 export const ARMY_ORDER_TYPES = Object.freeze(['attack', 'defend', 'transport', 'move', 'camp', 'siege']);
@@ -248,6 +248,31 @@ export class ArmyOrderSystem {
     return { ok: true, unitId: id };
   }
 
+  /**
+   * 只清运行时军事指挥引用；不修改战役 JSON、任务目标或英雄剧情状态。
+   * armyId 省略时清理所有仍由该英雄担任主将的军团。
+   */
+  clearCommander({ heroId = null, armyId = null, reason = null, day = null } = {}) {
+    const id = heroId != null ? String(heroId) : '';
+    if (!id) return { ok: false, code: 'heroIdRequired' };
+    const targetId = armyId != null ? String(armyId) : null;
+    const cleared = [];
+    for (const state of this.states.values()) {
+      if (targetId && String(state.id) !== targetId) continue;
+      if (state.commanderHeroId == null || String(state.commanderHeroId) !== id) continue;
+      state.commanderHeroId = null;
+      state.commanderCleared = true;
+      if (state.deployment && typeof state.deployment === 'object') {
+        state.deployment.commanderHeroId = null;
+      }
+      cleared.push({ armyId: state.id, reason: reason || null, day: day ?? null });
+      this._emit('army.commanderCleared', {
+        unitId: state.id, heroId: id, reason: reason || null, day: day ?? null
+      });
+    }
+    return { ok: true, heroId: id, cleared };
+  }
+
   getUnit(unitId) {
     return this.states.get(String(unitId || '')) || null;
   }
@@ -267,6 +292,8 @@ export class ArmyOrderSystem {
       position: normalizePoint(input.position) || { x: 0, y: 0 },
       roster: normalizeRoster(input.roster),
       commanderHeroId: input.commanderHeroId != null ? String(input.commanderHeroId) : null,
+      // 运行时清空过主将后，场景实体聚合不得每帧按军团定义把旧主将写回。
+      commanderCleared: input.commanderCleared === true,
       formationId: input.formationId != null ? String(input.formationId) : null,
       deployment: {
         committed: deployment.committed === true,
@@ -288,6 +315,10 @@ export class ArmyOrderSystem {
       // P3 押送队：以轻量军团单位挂在大地图（可被敌对军团遭遇），不参与军团日结/指令。
       prisonerEscort: input.prisonerEscort === true,
       escortOwnerArmyId: input.escortOwnerArmyId != null ? String(input.escortOwnerArmyId) : null,
+      // 盗匪老巢守军/出征队：lairId 关联长期账；banditRaid 标记有劫掠粮行为。
+      banditLairId: input.banditLairId != null ? String(input.banditLairId) : null,
+      banditRaid: input.banditRaid === true,
+      raidTargetNodeId: input.raidTargetNodeId != null ? String(input.raidTargetNodeId) : null,
       // 总兵力（后勤/战略统一口径）：旧档缺省 undefined（序列化时不落键），
       // 由首次账本登记按 roster 初始化；不能在这里默认成 roster 数量——
       // 玩家军团的后备 reserve 只存在于 CompanionSquadSystem。
@@ -366,7 +397,13 @@ export class ArmyOrderSystem {
     if (input.roster && typeof input.roster === 'object') state.roster = normalizeRoster(input.roster);
     if (input.factionId != null) state.factionId = String(input.factionId);
     if (input.sceneId != null) state.sceneId = String(input.sceneId);
-    if (input.commanderHeroId != null) state.commanderHeroId = String(input.commanderHeroId);
+    if (input.commanderHeroId != null) {
+      state.commanderHeroId = String(input.commanderHeroId);
+      state.commanderCleared = false;
+    }
+    if (input.commanderCleared === true && state.commanderHeroId == null) {
+      state.commanderCleared = true;
+    }
     if (input.formationId != null) state.formationId = String(input.formationId);
     if (input.morale != null) state.morale = clampMorale(input.morale);
     if (input.manpower != null) state.manpower = Math.max(0, Math.floor(Number(input.manpower) || 0));
@@ -924,6 +961,7 @@ export class ArmyOrderSystem {
         position: state.position,
         roster: state.roster,
         commanderHeroId: state.commanderHeroId,
+        commanderCleared: state.commanderCleared === true,
         formationId: state.formationId,
         deployment: state.deployment,
         order: state.order,
@@ -936,6 +974,9 @@ export class ArmyOrderSystem {
         prisonerSpeedMultiplier: state.prisonerSpeedMultiplier,
         prisonerEscort: state.prisonerEscort === true,
         escortOwnerArmyId: state.escortOwnerArmyId || null,
+        banditLairId: state.banditLairId || null,
+        banditRaid: state.banditRaid === true,
+        raidTargetNodeId: state.raidTargetNodeId || null,
         supply: state.supply,
         battleDeployment: state.battleDeployment,
         battleOrder: state.battleOrder

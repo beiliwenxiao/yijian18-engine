@@ -27,7 +27,7 @@ describe('ObjectiveTypeRegistry 目标类型注册目录', () => {
     const types = getObjectiveTypes();
     expect(types.map(item => item.type)).toEqual([
       'gather.item', 'kill.enemy', 'commit.fact', 'craft.item',
-      'supply.requisition', 'supply.escort', 'interact.entity', 'custom.event'
+      'supply.requisition', 'supply.escort', 'hero.state', 'interact.entity', 'custom.event'
     ]);
     expect(getObjectiveTypeDescriptor('gather.item').progressBy).toBe('accepted');
     expect(getObjectiveTypeDescriptor('kill.enemy').progressBy).toBeNull();

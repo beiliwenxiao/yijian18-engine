@@ -96,7 +96,8 @@ const NODE_KIND_GLYPHS = Object.freeze({
   junction: '岔',
   camp: '营',
   granary: '仓',
-  field: '田'
+  field: '田',
+  banditLair: '匪'
 });
 
 /** 军团详情浮层尺寸与摘要缓存 TTL（getArmySummary 逐帧惰性拉取防重算）。 */
@@ -2088,7 +2089,9 @@ export class WorldMapPanel extends UIElement {
     ctx.font = 'bold 20px system-ui, "Microsoft YaHei", sans-serif';
     ctx.fillText('遭遇敌军', cardX + 20, cardY + 30);
 
-    const kindLabel = encounter.kind === 'city' ? '攻城' : (encounter.kind === 'pass' ? '关隘' : '野战');
+    const kindLabel = encounter.kind === 'city'
+      ? '攻城'
+      : (encounter.kind === 'pass' ? '关隘' : (encounter.kind === 'banditLair' ? '剿匪' : '野战'));
     const node = (this._logicNodes || []).find(entry => entry && entry.id === encounter.nodeId);
     const targetName = node?.name ? ` · ${node.name}` : '';
     ctx.fillStyle = '#c9bfa8';

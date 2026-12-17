@@ -1443,6 +1443,9 @@ export class QuestWizardEditor {
       const name = text(command.name);
       add(command.id, name ? `${name}（${command.id}）` : command.id);
     });
+    else if (source === 'heroes') list(this.project?.library?.heroes).forEach(hero => {
+      if (hero?.id) add(hero.id, hero.name ? `${hero.name}（${hero.id}）` : hero.id);
+    });
     else if (source === 'enemyRoles') [['firstWolf', '教学狼'], ['chaseWolf', '追逐狼']].forEach(([value, label]) => add(value, label));
     add(current, current ? `${current}（当前值）` : '');
     return this._optionList(values, current, '-- 不限定 --');

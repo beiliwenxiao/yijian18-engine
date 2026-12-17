@@ -1,9 +1,22 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 import { describe, it, expect } from 'vitest';
 import {
   HERO_DEPLOY_SLOTS,
   resolveCommanderSlot,
   resolveHeroAura,
   aggregateHeroAuras,
+  resolveArmyCommanderState,
   buildCommanderEntry
 } from './HeroAuraResolver.js';
 import { BattlefieldRuntimeSystem } from './BattlefieldRuntimeSystem.js';
@@ -42,6 +55,29 @@ describe('HeroAuraResolver 光环', () => {
     expect(aggregated.attack).toBeCloseTo(1.32, 5);
     expect(aggregated.defense).toBeCloseTo(0.95, 5);
     expect(aggregated.activeHeroes).toEqual(['hero.zhangjiao', 'hero.a']);
+  });
+
+  it('无主将攻防×0.8、士气派生-30；接管即主将并恢复光环', () => {
+    const missing = resolveArmyCommanderState({ commanderHeroId: null, morale: 80 });
+    expect(missing).toMatchObject({
+      hasCommander: false, attack: 0.8, defense: 0.8,
+      moralePenalty: 30, moraleCap: 100, morale: 50, reason: 'commanderMissing'
+    });
+    const assigned = resolveArmyCommanderState({
+      commanderHeroId: hero.id, hero, morale: 80
+    });
+    expect(assigned).toMatchObject({
+      hasCommander: true, attack: 1, defense: 1, morale: 80,
+      aura: { active: true, attack: 1.1, defense: 0.95 }
+    });
+    const takeover = resolveArmyCommanderState({
+      commanderHeroId: null, hero, playerControlled: true, morale: 80
+    });
+    expect(takeover).toMatchObject({
+      hasCommander: true, playerControlled: true, heroId: hero.id,
+      attack: 1, defense: 1, morale: 80
+    });
+    expect(resolveArmyCommanderState({ commanderHeroId: null, morale: 10 }).morale).toBe(0);
   });
 
   it('buildCommanderEntry 输出可入场的条目', () => {

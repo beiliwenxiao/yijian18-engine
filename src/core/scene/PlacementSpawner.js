@@ -610,6 +610,7 @@ export class PlacementSpawner {
       });
       if (!entity) return null;
       if (linkedHero) {
+        this.onHeroSpawned?.({ heroId: linkedHero.id, entity, placementId: placement.id || null });
         applyHeroCharacterComponents(entity, linkedHero, {
           resolveItemDefinition: id => registryGet(registries, 'item', id)
             || registryGet(registries, 'equipment', id)

@@ -66,9 +66,12 @@ import { evaluateSupplyLane } from '../../systems/ArmyProject.js';
 import { CityAdministrationService } from '../../systems/CityAdministrationService.js';
 import { BattleSettlementService } from '../../systems/BattleSettlementService.js';
 import { PrisonerSystem } from '../../systems/PrisonerSystem.js';
+import { BanditLairSystem } from '../../systems/BanditLairSystem.js';
 import { HeroControlService } from '../../systems/HeroControlService.js';
+import { resolveArmyCommanderState } from '../../systems/HeroAuraResolver.js';
 import {
   mergeHeroCharacterDefinition,
+  restoreHeroEquipment,
   resolveHeroUnitClass,
   applyHeroCharacterComponents
 } from '../../systems/HeroCharacterFactory.js';
@@ -1124,6 +1127,7 @@ export class SceneGameplaySystemAssembler {
     let armyOrderSystem = null;
     let armyOrderFlow = null;
     let encounterResolver = null;
+    let banditLairSystem = null;
     if (armyOrderConfig) {
       // 4A：独立世界逻辑路径层（唯一通行判定 + 派生投影 + Dijkstra）
       const worldLogic = armyOrderConfig.worldLogic
@@ -1152,6 +1156,79 @@ export class SceneGameplaySystemAssembler {
       const unitTypeRegistry = scene.gameLoader?.registries?.unitTypes;
       const heroRegistry = scene.gameLoader?.registries?.heroes;
       const formationRegistry = scene.gameLoader?.registries?.formations;
+      const resolveStrategicCommander = ({ unit, playerControlled: forcedPlayerControlled = null }) => {
+        const commanderHeroId = unit?.commanderHeroId
+          ?? unit?.deployment?.commanderHeroId
+          ?? null;
+        const controlledEntityId = scene.heroControl?.controlledGeneralId || null;
+        const controlledEntity = controlledEntityId
+          ? scene.entityStore?.getById?.(controlledEntityId)
+            || (scene.entityStore?.all || []).find(entity => String(entity?.id) === String(controlledEntityId))
+            || null
+          : null;
+        const protagonistControlled = scene.playerEntity?.isProtagonistBody === true
+          || scene.playerEntity === scene.context?.player?.entity;
+        const controlledHeroId = scene.playerEntity?.heroId
+          || scene.playerEntity?.recruitedHeroId
+          || scene.playerEntity?.getComponent?.('heroIdentity')?.heroId
+          || controlledEntity?.heroId
+          || controlledEntity?.recruitedHeroId
+          || (protagonistControlled ? 'hero.player' : null);
+        const squadArmyId = scene.playerEntity?.getComponent?.('squadMember')?.armyId
+          || scene.playerArmyId
+          || null;
+        const playerControlled = typeof forcedPlayerControlled === 'boolean'
+          ? forcedPlayerControlled && controlledHeroId != null
+          : String(unit?.id) === String(squadArmyId) && controlledHeroId != null;
+        const heroId = playerControlled
+          ? controlledHeroId
+          : (commanderHeroId || null);
+        const registeredHero = heroId ? heroRegistry?.get?.(heroId) || null : null;
+        const hero = registeredHero || (playerControlled && protagonistControlled && heroId === 'hero.player'
+          ? { id: 'hero.player', name: scene.playerEntity?.name || '玩家' }
+          : null);
+        return {
+          ...resolveArmyCommanderState({
+            commanderHeroId,
+            hero,
+            playerControlled,
+            morale: unit?.morale ?? null,
+            penalty: config.armyOrder?.commanderPenalty || config.prisoners?.commanderPenalty || null
+          }),
+          hero
+        };
+      };
+      scene.resolveArmyCommanderState = resolveStrategicCommander;
+      scene.combatSystem?.setArmyCommanderModifierProvider?.(entity => {
+        const memberArmyId = entity?.getComponent?.('squadMember')?.armyId
+          || entity?.armyId
+          || null;
+        if (memberArmyId) {
+          const unit = armyOrderSystem?.getUnit?.(memberArmyId);
+          if (unit) {
+            const commander = resolveStrategicCommander({ unit, side: 'realtime' });
+            return {
+              attack: commander.combatAttack ?? 1,
+              defense: commander.combatDefense ?? 1
+            };
+          }
+        }
+        const battlefield = scene.sceneBattleRuntime?.battlefieldRuntime
+          || scene.battleSession?.runtime?.battlefieldRuntime
+          || null;
+        if (!battlefield?.active
+          || !Array.isArray(entity?.tags)
+          || !entity.tags.includes('battleParticipant')) return null;
+        const factionId = entity?.factionId || null;
+        const commander = factionId ? battlefield?.commanders?.[factionId] : null;
+        if (!commander) return null;
+        const aura = factionId ? battlefield?.auras?.[factionId] || null : null;
+        const penalty = commander.commanderPenalty || {};
+        return {
+          attack: Number(penalty.attack ?? 1) * Number(aura?.attack ?? 1),
+          defense: Number(penalty.defense ?? 1) * Number(aura?.defense ?? 1)
+        };
+      });
       encounterResolver = worldRouteLayer
         ? new EncounterResolver({
           combat: worldLogic?.combat || null,
@@ -1160,6 +1237,7 @@ export class SceneGameplaySystemAssembler {
           resolveUnitType: unitTypeId => unitTypeRegistry?.get?.(unitTypeId) || null,
           resolveHero: heroId => heroRegistry?.get?.(heroId) || null,
           resolveFormation: formationId => formationRegistry?.get?.(formationId) || null,
+          resolveCommanderState: resolveStrategicCommander,
           getCityState: cityId => (scene.gameLoader?.blackboard?.get?.('cityStates') || [])
             .find(city => city && String(city.id) === String(cityId)) || null,
           now: armyOrderConfig.now
@@ -1220,6 +1298,28 @@ export class SceneGameplaySystemAssembler {
         onEvent: armyOrderConfig.onEvent,
         routePlanner
       });
+      const banditLairConfig = config.banditLairs || scene.gameLoader?.project?.banditLairs || {};
+      const lairDefinitions = Array.isArray(banditLairConfig.definitions)
+        ? banditLairConfig.definitions
+        : (worldLogic?.nodes || []).filter(node => node?.kind === 'banditLair').map(node => ({
+          id: node.id,
+          name: node.name || '盗匪老巢',
+          position: node.position,
+          ...(node.banditLair && typeof node.banditLair === 'object' ? node.banditLair : {})
+        }));
+      banditLairSystem = new BanditLairSystem({
+        definitions: lairDefinitions,
+        config: banditLairConfig,
+        getDay: armyOrderConfig.getDay,
+        now: armyOrderConfig.now,
+        onEvent: (event, payload) => {
+          armyOrderSystem?._emit?.(event, payload);
+          scene.publishApplicationEvent?.(event, payload);
+        }
+      });
+      scene.banditLairSystem = banditLairSystem;
+      scene.settleBanditLairs = () => this._settleBanditLairsIfNeeded();
+      this._spawnBanditLairGarrisons(banditLairSystem, armyOrderSystem, worldRouteLayer);
       armyOrderFlow = new SceneArmyOrderFlow(scene, {
         system: armyOrderSystem,
         marchExecutor: worldMarchExecutor,
@@ -1228,7 +1328,12 @@ export class SceneGameplaySystemAssembler {
         // M3 战胜俘获：battleSettlementService 在后面的 logistics 段创建，回调执行时才读取。
         onBattleOutcome: payload => {
           const settlement = scene.battleSettlementService;
-          if (!settlement?.settleVictory) return { ok: false, code: 'battleSettlementUnavailable' };
+          if (!settlement) return { ok: false, code: 'battleSettlementUnavailable' };
+          if (payload?.outcome === 'defeat' || payload?.event === 'defeat' || payload?.event === 'fled') {
+            if (!settlement.settleBattle) return { ok: false, code: 'battleSettlementUnavailable' };
+            return settlement.settleBattle({ ...payload, event: payload.event || payload.outcome });
+          }
+          if (!settlement.settleVictory) return { ok: false, code: 'battleSettlementUnavailable' };
           return settlement.settleVictory(payload);
         },
         // P1：战略遭遇/围城俘虏直接入胜方军团池，政治由 PrisonerSystem 按 armyId 读取。
@@ -1260,21 +1365,39 @@ export class SceneGameplaySystemAssembler {
           if (result?.ok === true) scene.syncWarLogisticsState?.();
           return result;
         },
-        // P4：战后败方主将被俘（保护名单由 PrisonerSystem 拒绝）。
-        onHeroCapture: ({ battleId, resultId, winnerArmyId, winnerFactionId, loserArmyId, loserFactionId, day }) => {
+        onBanditLairCleared: payload => this._onBanditLairCleared(payload),
+        onBanditRaidResolved: payload => this._onBanditRaidResolved(payload),
+        // D6：败方主将只 roll 一次“战死 → 逃脱 → 被俘”；守方胜 allowCapture=false。
+        onHeroCapture: ({
+          battleId, resultId, winnerArmyId, winnerFactionId,
+          loserArmyId, loserFactionId, allowCapture = true,
+          hpRatio = null, day, heroId: requestedHeroId = null
+        }) => {
           const prisoners = scene.prisonerSystem;
-          if (!prisoners?.captureHero) return { ok: false, code: 'prisonerSystemUnavailable' };
+          if (!prisoners?.resolveHeroBattleOutcome) {
+            return { ok: false, code: 'prisonerSystemUnavailable' };
+          }
           const loserState = armyOrderSystem?.getUnit?.(loserArmyId) || null;
-          const heroId = loserState?.commanderHeroId || null;
+          const heroId = requestedHeroId || loserState?.commanderHeroId || null;
           if (!heroId) return { ok: true, skipped: true, code: 'loserCommanderMissing' };
-          const result = prisoners.captureHero({
+          const captorHeroId = armyOrderSystem?.getUnit?.(winnerArmyId)?.commanderHeroId || null;
+          const captorHero = captorHeroId
+            ? scene.gameLoader?.getRegistry?.('heroes')?.get?.(captorHeroId)
+            : null;
+          const result = prisoners.resolveHeroBattleOutcome({
             heroId,
             captorArmyId: winnerArmyId,
             captorFactionId: winnerFactionId,
+            loserArmyId,
             originFactionId: loserFactionId,
-            battleId, resultId, day
+            battleId, resultId, day,
+            isCommander: true,
+            allowCapture: allowCapture !== false,
+            // 战略战没有逐实体 HP：士气/溃败由调用方折算，缺省按已经倒地处理。
+            hpRatio: hpRatio ?? (Number(loserState?.morale ?? 0) / 100),
+            captorLevel: Number(captorHero?.level ?? scene.playerEntity?.getComponent?.('stats')?.level ?? 1)
           });
-          if (result?.ok === true && result.idempotent !== true
+          if (result?.ok === true && result.outcome === 'captured' && result.idempotent !== true
             && String(winnerArmyId) !== String(scene.playerArmyId)) {
             prisoners.settleAiAfterBattle?.(winnerArmyId, { day });
           }
@@ -1411,6 +1534,23 @@ export class SceneGameplaySystemAssembler {
         for (const army of foodLedgerSystem.armies.values()) {
           armyLogisticsAdapter.writeArmy(army.id, army);
         }
+      };
+      // 战斗直接修改 armyStates 后，先把运行时兵力/士气/streak 提交回粮草账，
+      // 再执行“账本 → armyStates”的投影，避免旧副本覆盖战斗结果。
+      scene.commitArmyStateToFoodLedger = armyId => {
+        const unit = armyId ? armyOrderSystem?.getUnit?.(armyId) : null;
+        if (!unit || !foodLedgerSystem?.armies?.has?.(String(armyId))) return false;
+        foodLedgerSystem.registerArmy({
+          ...foodLedgerSystem.armies.get(String(armyId)),
+          manpower: unit.manpower,
+          initialManpower: unit.initialManpower,
+          morale: unit.morale,
+          supply: unit.supply,
+          streak: unit.streak,
+          fledRecord: unit.fledRecord,
+          commanderHeroId: unit.commanderHeroId
+        });
+        return true;
       };
       // 军营粮草容器：配置声明的军营先入库，再同步进容器注册表（易失，不参与旧档校验）。
       // 军营种子既可写在装配段（logistics.camps），也可写在项目军需配置里（logistics.config.camps）。
@@ -1624,15 +1764,22 @@ export class SceneGameplaySystemAssembler {
         },
         rescuePrisoners: ({ armyId, count, heroIds = [], escortId = null }) => {
           const amount = Math.max(0, Math.floor(Number(count) || 0));
-          if (!amount || !armyId) return { ok: false, code: 'rescueInvalid' };
-          if (!armyOrderFlow?.reinforceArmy) return { ok: false, code: 'armyReinforcementUnavailable' };
-          const reinforced = armyOrderFlow.reinforceArmy(armyId, amount, { reason: 'rescuedPrisoners' });
-          if (reinforced?.ok !== true) return { ok: false, code: reinforced?.code || 'rescueRejected' };
+          const rescuedHeroIds = Array.isArray(heroIds) ? heroIds.map(String) : [];
+          if (!armyId || (amount === 0 && rescuedHeroIds.length === 0)) {
+            return { ok: false, code: 'rescueInvalid' };
+          }
+          let added = 0;
+          if (amount > 0) {
+            if (!armyOrderFlow?.reinforceArmy) return { ok: false, code: 'armyReinforcementUnavailable' };
+            const reinforced = armyOrderFlow.reinforceArmy(armyId, amount, { reason: 'rescuedPrisoners' });
+            if (reinforced?.ok !== true) return { ok: false, code: reinforced?.code || 'rescueRejected' };
+            added = Math.max(0, Number(reinforced.added) || 0);
+          }
           if (String(armyId) === String(scene.playerArmyId)) scene.companionSquadFlow?.requestPersist?.();
           scene.publishApplicationEvent?.('prisoner.rescued', {
-            armyId, rescued: reinforced.added, heroIds, escortId
+            armyId, rescued: added, heroIds: rescuedHeroIds, escortId
           });
-          return { ok: true, rescued: reinforced.added, added: reinforced.added, heroIds };
+          return { ok: true, rescued: added, added, heroIds: rescuedHeroIds };
         },
         spawnBandits: ({ position, count, escortId = null }) => {
           const spawned = this._spawnBanditSquad({ anchor: position, count, prefix: `escort.${escortId || 'field'}` });
@@ -1652,6 +1799,7 @@ export class SceneGameplaySystemAssembler {
             command: Number(stats.leadership ?? stats.command) || 0,
             politics: Number(stats.politics) || 0,
             protected: hero.capturePolicy?.protected === true,
+            capturePolicy: hero.capturePolicy || null,
             rankValue: Math.max(0, Number(rank?.value) || 0)
           };
         },
@@ -1680,6 +1828,82 @@ export class SceneGameplaySystemAssembler {
           });
           commitCities();
           return { ok: true, payerFactionId, amount: cost, cityId: city.id };
+        },
+        clearArmyCommander: ({ heroId, armyId, reason, day }) => {
+          const cleared = armyOrderSystem?.clearCommander?.({ heroId, armyId, reason, day })
+            || { ok: true, cleared: [] };
+          if (foodLedgerSystem?.armies instanceof Map) {
+            const ids = cleared.cleared?.length
+              ? cleared.cleared.map(entry => entry.armyId)
+              : (armyId != null ? [String(armyId)] : []);
+            for (const id of ids) {
+              const army = foodLedgerSystem.armies.get(id);
+              if (!army || String(army.commanderHeroId || '') !== String(heroId)) continue;
+              foodLedgerSystem.registerArmy({ ...army, commanderHeroId: null });
+            }
+          }
+          armyOrderFlow?.requestPersist?.();
+          scene.syncFoodLedgerArmies?.();
+          scene.publishApplicationEvent?.('army.commanderCleared', {
+            heroId, armyId: armyId || null, reason, cleared: cleared.cleared || []
+          });
+          return cleared;
+        },
+        returnEscapedHero: ({ heroId, factionId, originArmyId = null, day = null }) => {
+          const units = armyOrderSystem?.listUnits?.() || [];
+          const candidates = units.filter(unit => unit
+            && unit.kind === 'army'
+            && unit.prisonerEscort !== true
+            && (factionId == null || String(unit.factionId) === String(factionId)));
+          if (candidates.length === 0) return { ok: false, code: 'factionArmyUnavailable' };
+          const origin = candidates.find(unit => String(unit.id) === String(originArmyId)) || null;
+          const originPosition = origin?.position || null;
+          const distanceToOrigin = unit => {
+            if (!originPosition) return 0;
+            const dx = (Number(unit.position?.x) || 0) - (Number(originPosition.x) || 0);
+            const dy = (Number(unit.position?.y) || 0) - (Number(originPosition.y) || 0);
+            return dx * dx + dy * dy;
+          };
+          const nearest = candidates
+            .filter(unit => unit.commanderHeroId == null)
+            .sort((a, b) => distanceToOrigin(a) - distanceToOrigin(b))[0]
+            || candidates.slice().sort((a, b) => distanceToOrigin(a) - distanceToOrigin(b))[0]
+            || null;
+          // 原军团已有新主将时，escaped 状态仍记录其去向，但不夺取现任指挥权。
+          if (nearest.commanderHeroId == null && nearest.commanderCleared === true) {
+            armyOrderSystem.registerUnit({ id: nearest.id, commanderHeroId: heroId });
+            const army = foodLedgerSystem?.armies?.get?.(nearest.id);
+            if (army) foodLedgerSystem.registerArmy({ ...army, commanderHeroId: heroId });
+          }
+          const nodeIds = nearest.route?.nodeIds || [];
+          return {
+            ok: true,
+            armyId: nearest.id,
+            nodeId: nodeIds.length > 0 ? nodeIds[nodeIds.length - 1] : null,
+            day
+          };
+        },
+        receiveRansom: ({ payeeFactionId, amount }) => {
+          if (String(payeeFactionId) !== playerFactionId) {
+            const city = cityAdministrationService?.listCities?.({ factionId: payeeFactionId })?.[0] || null;
+            if (!city) return { ok: false, code: 'ransomPayeeCityMissing' };
+            cityAdministrationService.setCity?.({
+              ...city,
+              resources: {
+                ...(city.resources || {}),
+                coin: Math.max(0, Number(city.resources?.coin) || 0) + amount
+              }
+            });
+            commitCities();
+            return { ok: true, amount, cityId: city.id };
+          }
+          const inventory = scene.playerEntity?.getComponent?.('inventory');
+          if (!inventory || typeof inventory.addLedger !== 'function') {
+            return { ok: false, code: 'inventoryUnavailable' };
+          }
+          const added = inventory.addLedger('currency.copper', amount);
+          if (added === false) return { ok: false, code: 'ransomReceiveFailed' };
+          return { ok: true, amount };
         },
         enlistHero: ({ heroId, factionId, armyId }) => {
           const state = armyId ? armyOrderSystem?.getUnit?.(armyId) : null;
@@ -1712,6 +1936,26 @@ export class SceneGameplaySystemAssembler {
           return { ok: true };
         },
         onHeroStateChanged: state => {
+          const status = state?.status || null;
+          const shouldLeaveField = ['captured', 'killed', 'executed', 'recovering', 'released', 'ransomed', 'rescued']
+            .includes(status);
+          if (shouldLeaveField && state?.heroId) {
+            const entities = scene.entityStore?.all || [];
+            for (const entity of entities) {
+              const heroId = entity.heroId || entity.leaderHeroId || entity.recruitedHeroId || null;
+              if (heroId !== state.heroId || entity === scene.playerEntity) continue;
+              entity.heroBattleOutcome = status;
+              if (status === 'captured' || status === 'recovering'
+                || status === 'released' || status === 'ransomed') {
+                entity.heroRetiredFromField = true;
+                scene.aiSystem?.deactivateAI?.(entity, entity.aiType || null);
+                scene.armyCommandFlow?.system?.unregisterUnit?.(entity);
+                // 走既有移除/尸体与放置状态链，避免只隐藏却仍被名册、索敌和胜负统计当作存活。
+                if (typeof scene.entityStore?.remove === 'function') scene.entityStore.remove(entity);
+                else scene.entityStore?.removeMany?.([entity]);
+              }
+            }
+          }
           scene.publishApplicationEvent?.('prisoner.heroStateChanged', state);
           scene.syncWarLogisticsState?.();
         },
@@ -1740,6 +1984,34 @@ export class SceneGameplaySystemAssembler {
           return { ok: true, spawned: spawned.spawned, code: spawned.code || null };
         },
         getCityFaction: ({ cityId }) => cityAdministrationService?.getCity?.(cityId)?.factionId || null,
+        resolveReleaseCity: ({ armyId = null, position = null, battleId = null, resultId = null, maxHops = 5 } = {}) => {
+          const layer = worldRouteLayer || scene.worldRouteLayer || null;
+          const anchor = position || armyOrderSystem?.getUnit?.(armyId)?.position || null;
+          if (!layer?.nodes || !anchor) return { ok: false, code: 'releaseFieldFallback' };
+          const from = layer.findNearestNode?.(anchor, { maxDistance: 320 })?.nodeId || null;
+          const candidates = [];
+          for (const node of layer.nodes.values()) {
+            if (!['city', 'pass', 'fortress'].includes(String(node.kind))) continue;
+            if (from) {
+              const path = layer.shortestPath?.(from, node.id) || null;
+              if (path?.ok !== true) continue;
+              const hops = Array.isArray(path.edgeIds) ? path.edgeIds.length : maxHops + 1;
+              if (hops > Math.max(0, Number(maxHops) || 5)) continue;
+            }
+            const cityId = node.ref?.id || node.id;
+            candidates.push({ cityId, nodeId: node.id, distance: 0 });
+          }
+          if (candidates.length === 0) return { ok: false, code: 'noReleaseCity' };
+          // 以战斗来源和城市排序做确定性选择；同来源重复调用结果一致。
+          const seedText = `${battleId || armyId || 'release'}|${resultId || ''}`;
+          let hash = 2166136261;
+          for (let i = 0; i < seedText.length; i += 1) {
+            hash ^= seedText.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+          }
+          const index = Math.abs(hash >>> 0) % candidates.length;
+          return { ok: true, ...candidates[index], candidates: candidates.length };
+        },
         resolvePrisonCity: ({ armyId }) => {
           const army = armyOrderSystem?.getUnit?.(armyId) || null;
           if (!army) return null;
@@ -1811,6 +2083,38 @@ export class SceneGameplaySystemAssembler {
     if (reputationSystem) scene.reputationSystem = reputationSystem;
     if (battleSettlementService) scene.battleSettlementService = battleSettlementService;
     if (prisonerSystem) scene.prisonerSystem = prisonerSystem;
+
+    // D11/D12：玩家必须本人抵达城市监狱，禁止远程查看/提取。坐标与世界节点同源；
+    // cityStates.id 与 node.ref.id 两种键都归一到实际监狱使用的城市 id。
+    scene.resolveVisitedPrisonCity = ({ cityId = null, maxDistance = 320 } = {}) => {
+      const layer = worldRouteLayer || scene.worldRouteLayer || null;
+      const position = scene.playerEntity?.getComponent?.('transform')?.position
+        || armyOrderSystem?.getUnit?.(scene.playerArmyId)?.position
+        || null;
+      if (!layer?.findNearestNode || !position) {
+        return { ok: false, code: 'playerPositionUnavailable' };
+      }
+      const nearest = layer.findNearestNode(position, {
+        maxDistance: Math.max(0, Number(maxDistance) || 320),
+        kinds: ['city', 'pass', 'fortress']
+      });
+      if (!nearest) return { ok: false, code: 'mustVisitPrisonCity' };
+      const node = nearest.node || {};
+      const refs = [nearest.nodeId, node.ref?.id, node.ref?.cityId]
+        .filter(Boolean).map(String);
+      if (cityId != null && !refs.includes(String(cityId))) {
+        return { ok: false, code: 'mustVisitPrisonCity', nearestCityId: refs[0] || null };
+      }
+      const cityState = cityAdministrationService?.listCities?.()
+        ?.find(city => refs.includes(String(city.id))) || null;
+      return {
+        ok: true,
+        cityId: cityState?.id || refs[1] || refs[0],
+        nodeId: refs[0],
+        refs,
+        distance: nearest.distance
+      };
+    };
     if (battleEntryService) scene.battleEntryService = battleEntryService;
 
     this._registerWarLogisticsCommands({
@@ -2212,15 +2516,33 @@ export class SceneGameplaySystemAssembler {
     if (armyOrderSystem && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
       scene.sceneRuntime.registerSnapshotProvider('gameplay.armyStrategic', {
         required: false,
-        snapshot: () => ({ schemaVersion: 1, armyStates: armyOrderSystem.serialize() }),
+        snapshot: () => ({
+          schemaVersion: 1,
+          armyStates: armyOrderSystem.serialize(),
+          banditLairs: banditLairSystem?.serialize?.() || null
+        }),
         validate: data => (data === undefined || data === null || typeof data === 'object'
           ? { ok: true }
           : { ok: false, code: 'invalidArmyStrategic' }),
         restore: data => {
           const board = scene.gameLoader?.blackboard;
-          if (board?.get?.('armyStates')) return { ok: true, skipped: true };
-          const snapshot = data?.armyStates;
-          return snapshot ? armyOrderSystem.restore(snapshot) : { ok: true };
+          let armyResult = { ok: true, skipped: true };
+          if (!board?.get?.('armyStates')) {
+            const snapshot = data?.armyStates;
+            if (snapshot) armyResult = armyOrderSystem.restore(snapshot);
+          }
+          if (data?.banditLairs && banditLairSystem?.restore) {
+            const banditResult = banditLairSystem.restore(data.banditLairs);
+            const settled = banditLairSystem.settleDay({ day: banditLairSystem.getDay() });
+            for (const rebuilt of settled.rebuilt || []) {
+              armyOrderSystem.disbandUnit?.(rebuilt.lairId);
+            }
+            this._spawnBanditLairGarrisons(banditLairSystem, armyOrderSystem, worldRouteLayer);
+            this._banditLairDay = banditLairSystem.getDay();
+            worldRouteLayer?.invalidate?.('banditLairRestored');
+            if (banditResult?.ok === false) return banditResult;
+          }
+          return armyResult;
         }
       });
     }
@@ -2535,6 +2857,10 @@ export class SceneGameplaySystemAssembler {
     if (node.kind === 'pass') {
       const passState = scene.armyOrderSystem?.getUnit?.(String(nodeId));
       if (passState?.factionId != null) return String(passState.factionId);
+    }
+    if (node.kind === 'banditLair' && scene.banditLairSystem?.isActive) {
+      const day = scene.banditLairSystem.getDay?.() ?? undefined;
+      if (!scene.banditLairSystem.isActive(String(nodeId), day)) return null;
     }
     return node.ownerFactionId != null ? String(node.ownerFactionId) : null;
   }
@@ -2974,12 +3300,42 @@ export class SceneGameplaySystemAssembler {
     register('battle.entry.leave', payload => {
       const missing = guard(battleEntryService, 'battleEntryUnavailable');
       if (missing) return missing;
-      return battleEntryService.leaveBattle({
+      const left = battleEntryService.leaveBattle({
         battleId: payload.battleId ?? null,
         reason: payload.reason ?? 'battleEnded',
         confirmed: payload.confirmed === true,
         playerOnsite: payload.playerOnsite === true
       });
+      if (left?.ok !== true || left.effects?.settlementEvent !== 'fled') return left;
+      if (!battleSettlementService?.settleBattle) {
+        return { ...left, settlement: { ok: false, code: 'battleSettlementUnavailable' } };
+      }
+      const session = left.session || {};
+      const definition = scene.sceneBattleRuntime?.getDefinition?.(left.battleId)
+        || scene.battleSession?.runtime?.getDefinition?.(left.battleId)
+        || null;
+      const playerFactionId = definition?.playerInterventionFactionId
+        || scene.prisonerSystem?.config?.playerFactionId
+        || 'yellow_turban';
+      const createParams = definition?.createParams || {};
+      const playerArmyDefinition = [createParams.attackerArmy, createParams.defenderArmy]
+        .find(entry => entry && String(entry.factionId) === String(playerFactionId)) || null;
+      const armyId = session.armyId || playerArmyDefinition?.id || scene.playerArmyId || null;
+      const army = armyId ? armyOrderSystem?.getUnit?.(armyId) : null;
+      const settlement = battleSettlementService.settleBattle({
+        battleId: left.battleId,
+        event: 'fled',
+        army: army || undefined,
+        armyId,
+        initialManpower: army?.initialManpower ?? null,
+        day: defaultGetDay()
+      });
+      if (settlement?.ok === true) {
+        scene.commitArmyStateToFoodLedger?.(armyId);
+        scene.syncFoodLedgerArmies?.();
+        sync();
+      }
+      return { ...left, settlement };
     });
     register('battle.settle', payload => {
       const missing = guard(battleSettlementService, 'battleSettlementUnavailable');
@@ -3071,14 +3427,106 @@ export class SceneGameplaySystemAssembler {
       if (result?.ok === true) sync();
       return result;
     });
+    register('prisoner.cityInspect', payload => {
+      const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
+      if (missing) return missing;
+      const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload?.cityId ?? null });
+      if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      const cityId = payload?.cityId || visited.cityId;
+      const prison = prisonerSystem.getCityPrison?.(cityId)
+        || prisonerSystem.listCityPrisons?.().find(entry => visited.refs.includes(String(entry.cityId)))
+        || null;
+      const heroIds = prison?.heroes || [];
+      return {
+        ok: true,
+        cityId: prison?.cityId || cityId,
+        prison,
+        heroes: heroIds.map(heroId => {
+          const info = prisonerSystem.getHeroInfo?.({ heroId }) || {};
+          const quote = prisonerSystem.getHeroRansom?.(heroId);
+          return {
+            heroId, name: info.name || heroId,
+            ransom: quote?.amount ?? null,
+            protected: info.protected === true,
+            state: prisonerSystem.getHeroState?.(heroId) || null
+          };
+        }),
+        targetArmies: (armyOrderSystem?.listUnits?.() || [])
+          .filter(unit => unit.kind === 'army' && unit.prisonerEscort !== true
+            && String(unit.factionId) === String(prisonerSystem.config?.playerFactionId || 'yellow_turban'))
+          .map(unit => ({ armyId: unit.id, morale: unit.morale, manpower: unit.manpower }))
+      };
+    });
+    registerPrisonerAction('prisoner.cityRelease', payload => {
+      const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
+      if (missing) return missing;
+      const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload?.cityId ?? null });
+      if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      const result = prisonerSystem.releaseFromCity?.({ ...payload, cityId: payload.cityId || visited.cityId });
+      if (result?.ok === true) sync();
+      return result;
+    });
+    registerPrisonerAction('prisoner.cityExecute', payload => {
+      const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
+      if (missing) return missing;
+      const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload?.cityId ?? null });
+      if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      const result = prisonerSystem.executeFromCity?.({ ...payload, cityId: payload.cityId || visited.cityId });
+      if (result?.ok === true) sync();
+      return result;
+    });
+    registerPrisonerAction('prisoner.extractFromCity', payload => {
+      const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
+      if (missing) return missing;
+      const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload?.cityId ?? null });
+      if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      const armyId = payload?.armyId || scene.playerArmyId
+        || scene.companionSquadSystem?.getArmyId?.() || null;
+      const cityId = payload?.cityId || visited.cityId;
+      const result = prisonerSystem.extractFromCity({ ...payload, cityId, armyId });
+      if (result?.ok === true) {
+        scene.companionSquadFlow?.requestPersist?.();
+        sync();
+      }
+      return result;
+    });
+    register('prisoner.settleAllPrisons', payload => {
+      const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
+      if (missing) return missing;
+      return prisonerSystem.settleAllPrisons({
+        ...(payload || {}),
+        playerFactionId: prisonerSystem.config?.playerFactionId || 'yellow_turban',
+        resolvePlayerArmy: () => scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || null
+      });
+    });
     register('prisoner.heroRansomQuote', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
       return prisonerSystem.getHeroRansom(payload?.heroId ?? null);
     });
+    register('prisoner.heroRansomOffer', payload => {
+      const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
+      if (missing) return missing;
+      return prisonerSystem.offerHeroRansom(payload || {});
+    });
+    registerPrisonerAction('prisoner.heroRansomAccept', payload => {
+      const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
+      if (missing) return missing;
+      if (payload?.cityId != null) {
+        const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload.cityId });
+        if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      }
+      const result = prisonerSystem.acceptHeroRansom(payload || {});
+      if (result?.ok === true) sync();
+      return result;
+    });
     register('prisoner.heroRansom', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
+      if (payload?.cityId != null) {
+        const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload.cityId });
+        if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      }
       const result = prisonerSystem.ransomHero(payload || {});
       if (result?.ok) sync();
       return result;
@@ -3086,13 +3534,23 @@ export class SceneGameplaySystemAssembler {
     registerPrisonerAction('prisoner.heroRecruit', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
-      const result = prisonerSystem.recruitHero(payload || {});
+      if (payload?.cityId != null) {
+        const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload.cityId });
+        if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      }
+      const armyId = payload?.armyId || scene.playerArmyId
+        || scene.companionSquadSystem?.getArmyId?.() || null;
+      const result = prisonerSystem.recruitHero({ ...(payload || {}), armyId });
       if (result?.ok) sync();
       return result;
     });
     registerPrisonerAction('prisoner.heroExecute', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
+      if (payload?.cityId != null) {
+        const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload.cityId });
+        if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      }
       const result = prisonerSystem.executeHero(payload || {});
       if (result?.ok) sync();
       return result;
@@ -3100,6 +3558,10 @@ export class SceneGameplaySystemAssembler {
     registerPrisonerAction('prisoner.heroRelease', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
+      if (payload?.cityId != null) {
+        const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload.cityId });
+        if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
+      }
       const result = prisonerSystem.releaseHero(payload || {});
       if (result?.ok) sync();
       return result;
@@ -3208,12 +3670,20 @@ export class SceneGameplaySystemAssembler {
   _syncWarLogisticsState(services = {}) {
     const blackboard = this.scene.gameLoader?.blackboard;
     if (!blackboard) return false;
-    return writeWarLogistics(blackboard, createWarLogisticsSnapshot({
+    const prisoners = services.prisoners || this.scene.prisonerSystem || null;
+    const written = writeWarLogistics(blackboard, createWarLogisticsSnapshot({
       foodLedger: services.foodLedger || null,
       cityAdmin: services.cityAdmin || null,
       battleSettlement: services.battleSettlement || null,
-      reputation: services.reputation || null
+      reputation: services.reputation || null,
+      prisoners
     }));
+    if (prisoners?.heroStates) {
+      const heroStates = Object.fromEntries(prisoners.heroStates.entries());
+      blackboard.set?.('heroStates', heroStates);
+      this.scene.publishApplicationEvent?.('hero.statesChanged', { heroStates });
+    }
+    return written;
   }
 
   /**
@@ -3241,6 +3711,24 @@ export class SceneGameplaySystemAssembler {
     scene.sceneRuntime.registerSnapshotProvider('gameplay.warLogistics', {
       required: false,
       snapshot: () => {
+        // 保存当前场景已生成降将的装备/技能；切场景时旧实体销毁前也由场景收集一次。
+        if (prisonerSystem?.saveHeroLoadout) {
+          for (const entity of scene.entityStore?.all || []) {
+            const heroId = entity?.recruitedHeroId || null;
+            if (!heroId) continue;
+            const equipment = entity.getComponent?.('equipment');
+            const combat = entity.getComponent?.('combat');
+            if (!equipment) continue;
+            prisonerSystem.saveHeroLoadout(heroId, {
+              equipment: typeof equipment.exportEquipment === 'function'
+                ? equipment.exportEquipment()
+                : (typeof equipment.exportRuntimeState === 'function'
+                  ? equipment.exportRuntimeState()
+                  : { ...(equipment.slots || {}) }),
+              skillLoadout: Array.isArray(combat?.skillLoadout) ? [...combat.skillLoadout] : undefined
+            });
+          }
+        }
         const snapshot = createWarLogisticsSnapshot(all);
         // 与 game 快照同点采集：先镜像，保证 checkpoint.warState 始终是最新值。
         writeWarLogistics(scene.gameLoader?.blackboard, snapshot);
@@ -3265,6 +3753,249 @@ export class SceneGameplaySystemAssembler {
    * 定义/工厂缺失时返回 null（领域层保留待补位并记账，不抛错）。
    * @private
    */
+  /** 注册/恢复老巢守军；重建时若已被战损清零则补满，剿灭期不注册。 */
+  _spawnBanditLairGarrisons(system, armyOrderSystem, layer) {
+    if (!system || !armyOrderSystem) return;
+    const day = system.getDay();
+    for (const definition of system.listDefinitions()) {
+      const lairId = String(definition.id);
+      if (!system.isActive(lairId, day)) continue;
+      const existing = armyOrderSystem.getUnit?.(lairId);
+      const manpower = Math.max(1, Math.floor(Number(definition.garrisonManpower) || 80));
+      if (existing) {
+        existing.factionId = definition.factionId || system.config.factionId;
+        existing.banditLairId = lairId;
+        existing.kind = 'banditLair';
+        continue;
+      }
+      const node = layer?.getNode?.(lairId) || null;
+      armyOrderSystem.registerUnit({
+        id: lairId,
+        kind: 'banditLair',
+        factionId: definition.factionId || system.config.factionId,
+        position: definition.position || node?.position || { x: 0, y: 0 },
+        roster: { count: manpower },
+        manpower,
+        initialManpower: manpower,
+        morale: Math.max(20, Math.floor(Number(definition.morale) || 70)),
+        commanderHeroId: definition.leaderHeroId || null,
+        banditLairId: lairId
+      });
+    }
+  }
+
+  /** 日切：老巢重建补守军，并按间隔向最近的玩家/运输军团派出劫掠队。 */
+  _settleBanditLairsIfNeeded() {
+    const system = this.scene.banditLairSystem;
+    const armyOrderSystem = this.scene.armyOrderSystem;
+    if (!system || !armyOrderSystem) return;
+    const day = system.getDay();
+    if (this._banditLairDay == null) {
+      this._banditLairDay = day;
+      return;
+    }
+    if (day <= this._banditLairDay) return;
+    this._banditLairDay = day;
+    const settled = system.settleDay({ day });
+    if (settled.rebuilt.length > 0) {
+      for (const rebuilt of settled.rebuilt) armyOrderSystem.disbandUnit?.(rebuilt.lairId);
+      this._spawnBanditLairGarrisons(system, armyOrderSystem, this.scene.worldRouteLayer);
+      this.scene.worldRouteLayer?.invalidate?.('banditLairRebuilt');
+    }
+    for (const definition of system.listDefinitions()) {
+      const lairId = definition.id;
+      if (!system.isActive(lairId, day)) continue;
+      const activeRaids = armyOrderSystem.listUnits().filter(unit =>
+        unit?.banditRaid === true && unit?.banditLairId === lairId
+        && unit.order?.state === 'executing' && !this._isArmyDefeated(unit)).length;
+      if (system.canSpawnRaid(lairId, { day, activeRaids }).ok !== true) continue;
+      const target = this._selectBanditRaidTarget(definition);
+      if (!target?.nodeId) continue;
+      const created = system.createRaid({
+        lairId,
+        targetNodeId: target.nodeId,
+        targetPosition: target.position,
+        day
+      });
+      if (created?.ok !== true) continue;
+      const raid = created.raid;
+      const registered = armyOrderSystem.registerUnit({
+        id: raid.raidId,
+        kind: 'army',
+        factionId: definition.factionId || system.config.factionId,
+        position: definition.position || target.position || { x: 0, y: 0 },
+        roster: { count: raid.manpower },
+        manpower: raid.manpower,
+        initialManpower: raid.manpower,
+        morale: 70,
+        banditLairId: lairId,
+        banditRaid: true,
+        raidTargetNodeId: target.nodeId || null
+      });
+      if (registered?.ok === false) continue;
+      const orderTarget = target.nodeId ? { nodeId: target.nodeId } : { position: target.position };
+      const issued = armyOrderSystem.issueOrder({
+        unitId: raid.raidId,
+        order: 'attack',
+        target: orderTarget,
+        issuedDay: day
+      });
+      if (issued?.ok !== true) {
+        // 无路径/无目标时不保留一股永远不动的“劫掠队”，并允许次日重新选择。
+        armyOrderSystem.disbandUnit?.(raid.raidId);
+        system.resolveRaidDefeated?.({ armyId: raid.raidId, day, escaped: true });
+      }
+    }
+    this.scene.syncWarLogisticsState?.();
+  }
+
+  _isArmyDefeated(unit) {
+    return unit?.manpower != null && Number(unit.manpower) <= 0;
+  }
+
+  /** 选择最近的非盗匪军团；优先运输中/玩家直属，避免老巢互相攻击。 */
+  _selectBanditRaidTarget(definition) {
+    const system = this.scene.armyOrderSystem;
+    const origin = definition.position || this.scene.worldRouteLayer?.getNode?.(definition.id)?.position;
+    if (!system || !origin) return null;
+    const playerArmyId = this.scene.playerArmyId || null;
+    const candidates = system.listUnits().filter(unit => {
+      if (!unit || this._isArmyDefeated(unit)) return false;
+      if (['bandit', 'banditLair'].includes(String(unit.factionId))) return false;
+      if (unit.kind === 'city' || unit.kind === 'pass' || unit.kind === 'banditLair') return false;
+      return unit.position && Number.isFinite(Number(unit.position.x));
+    }).map(unit => ({
+      unit,
+      distance: Math.hypot(Number(unit.position.x) - Number(origin.x), Number(unit.position.y) - Number(origin.y))
+        * (String(unit.id) === String(playerArmyId) || unit.order?.type === 'transport' ? 0.8 : 1)
+    })).sort((a, b) => a.distance - b.distance);
+    const nearest = candidates[0]?.unit || null;
+    if (!nearest) return null;
+    const node = this.scene.worldRouteLayer?.findNearestNode?.(nearest.position, { maxDistance: 320 })?.nodeId || null;
+    if (!node) return null;
+    // 路径层只接受逻辑节点目标；第一期不支持对移动中军团做无节点追击。
+    const path = this.scene.worldRouteLayer?.shortestPath?.(definition.id, node) || null;
+    if (path?.ok === false) return null;
+    return { unitId: nearest.id, nodeId: node, position: { ...nearest.position } };
+  }
+
+  /** 劫掠成功：从败方军团粮账扣粮，实际抢到的数量计入老巢宝藏。 */
+  _onBanditRaidResolved({ raidId, lairId, winnerArmyId, loserArmyId, outcome, day } = {}) {
+    const system = this.scene.banditLairSystem;
+    const armyOrderSystem = this.scene.armyOrderSystem;
+    if (!system || !raidId) return { ok: false, code: 'raidUnavailable' };
+    if (outcome === 'defeated') {
+      const result = system.resolveRaidDefeated({ armyId: raidId, day });
+      const prisoners = this.scene.prisonerSystem;
+      const rescued = prisoners?.rescuePool?.({
+        armyId: raidId, winnerArmyId, day
+      });
+      if (lairId && (rescued?.ok !== true || Number(rescued.remaining) > 0)) {
+        prisoners?.mergePrisonPools?.({ fromArmyId: raidId, toArmyId: lairId });
+      }
+      armyOrderSystem?.disbandUnit?.(raidId);
+      this.scene.syncWarLogisticsState?.();
+      return { ...result, rescued };
+    }
+    const ledger = this.scene.foodLedgerSystem;
+    const target = loserArmyId ? ledger?.getArmy?.(loserArmyId) : null;
+    const availableFood = Math.max(0, Number(target?.supply?.food) || 0);
+    const settled = system.resolveRaidSuccess({ armyId: raidId, availableFood, day });
+    if (settled?.ok === true && settled.stolenFood > 0 && target) {
+      const consumed = ledger.consume({
+        armyId: loserArmyId,
+        entries: { 'resource.food': settled.stolenFood },
+        operationId: `banditRaid:${raidId}:${day}`
+      });
+      if (consumed?.ok === false) {
+        console.warn('[BanditLair] 劫掠军粮扣除失败', { raidId, loserArmyId, consumed });
+      }
+      this.scene.commitArmyStateToFoodLedger?.(loserArmyId);
+      this.scene.syncFoodLedgerArmies?.();
+    }
+    // 劫掠成功：被俘人员随队回老巢，不能因劫掠队解散而变成无主池。
+    this.scene.prisonerSystem?.mergePrisonPools?.({ fromArmyId: raidId, toArmyId: lairId });
+    armyOrderSystem?.disbandUnit?.(raidId);
+    this.scene.syncWarLogisticsState?.();
+    return settled;
+  }
+
+  /** 剿灭：清掉守军/在外劫掠队，发一次性宝藏，7 日后由日切重建。 */
+  _onBanditLairCleared({ lairId, armyId, day } = {}) {
+    const system = this.scene.banditLairSystem;
+    if (!system || !lairId) return { ok: false, code: 'lairUnavailable' };
+    if (!system.definitions?.has?.(String(lairId))) {
+      return { ok: true, skipped: true, code: 'notBanditLair', lairId };
+    }
+    const result = system.clearLair({ lairId, armyId, day });
+    if (result?.ok !== true || result.idempotent === true) return result;
+    const armyOrderSystem = this.scene.armyOrderSystem;
+    const rescued = this.scene.prisonerSystem?.rescuePool?.({
+      armyId: lairId, winnerArmyId: armyId, day
+    });
+    if (rescued?.ok === false) {
+      console.warn('[BanditLair] 老巢俘虏营救未完成，保留俘虏池', { lairId, rescued });
+    }
+    for (const unit of armyOrderSystem?.listUnits?.() || []) {
+      if (unit?.banditLairId === lairId) armyOrderSystem.disbandUnit?.(unit.id);
+    }
+    const reward = result.reward || {};
+    const isPlayerWinner = String(armyId) === String(this.scene.playerArmyId);
+    const inventory = isPlayerWinner
+      ? this.scene.teamBagFlow?.bag?.()
+        || this.scene.playerEntity?.getComponent?.('inventory')
+        || this._resolveInventory(armyId)
+      : null;
+    const unresolvedItems = [];
+    const overflowItems = [];
+    const grantedFood = Math.max(0, Number(reward.food) || 0)
+      + Math.max(0, Number(reward.recoveredStolenFood) || 0);
+    if (inventory) {
+      if (reward.copper > 0) inventory.addLedger('currency.copper', reward.copper);
+      if (grantedFood > 0) inventory.addLedger('resource.food', grantedFood);
+      for (const entry of reward.items || []) {
+        const quantity = Math.max(1, Number(entry.quantity) || 1);
+        const definition = this.scene.gameLoader?.definitionRepository?.get?.('items', entry.itemId)
+          || this.scene.itemRuntimeFactory?.resolveDefinition?.(entry.itemId)
+          || null;
+        if (!definition) {
+          unresolvedItems.push({ itemId: entry.itemId, quantity, code: 'definitionMissing' });
+          continue;
+        }
+        // 资源/货币走无格账本；装备与可堆叠实物走背包。
+        if (String(entry.itemId).startsWith('resource.') || String(entry.itemId).startsWith('currency.')) {
+          inventory.addLedger(entry.itemId, quantity);
+          continue;
+        }
+        const added = typeof inventory.addItem === 'function'
+          ? inventory.addItem({ ...definition }, quantity)
+          : 0;
+        if (added < quantity) overflowItems.push({ itemId: entry.itemId, quantity: quantity - added });
+      }
+    } else {
+      // AI 军方剿灭：宝藏折入该军团粮账/城市资源由既有后勤后续处理；禁止凭空发玩家背包。
+      const ledgerArmy = this.scene.foodLedgerSystem?.getArmy?.(armyId);
+      if (ledgerArmy && grantedFood > 0) {
+        this.scene.foodLedgerSystem.registerArmy({
+          ...ledgerArmy,
+          supply: { ...(ledgerArmy.supply || {}), food: Number(ledgerArmy.supply?.food || 0) + grantedFood }
+        });
+      }
+    }
+    this.scene.worldRouteLayer?.invalidate?.('banditLairCleared');
+    this.scene.publishApplicationEvent?.('banditLair.reward', {
+      lairId, armyId, day, reward: { ...reward, grantedFood }, deliveredToPlayer: Boolean(inventory),
+      unresolvedItems, overflowItems
+    });
+    if (unresolvedItems.length > 0 || overflowItems.length > 0) {
+      console.warn('[BanditLair] 部分剿灭奖励未入包，请处理背包/物品定义', {
+        lairId, unresolvedItems, overflowItems
+      });
+    }
+    this.scene.syncWarLogisticsState?.();
+    return result;
+  }
+
   /**
    * 生成一小队敌视所有阵营的盗匪（野外释放俘虏 / 押送队被击溃四散共用）。
    * 无实体工厂（大地图纯数据/无场景）时返回 spawned:0 与明确 code。
@@ -3360,13 +4091,31 @@ export class SceneGameplaySystemAssembler {
         || null,
       skillRegistry: scene.gameLoader?.skillRegistry || scene.gameLoader?.getRegistry?.('skills') || null
     });
+    const savedLoadout = scene.prisonerSystem?.getHeroLoadout?.(id) || null;
     entity.faction = 'ally';
     entity.factionId = null;
+    entity.heroId = id;
     entity.placementId = pid;
     entity.recruitedHeroId = id;
     entity.name = hero.name || entity.name || '降将';
     if (!entity.getComponent?.('equipment')) {
       entity.addComponent?.(new EquipmentComponent({ equipment: {} }));
+    }
+    if (savedLoadout?.equipment) {
+      const restored = restoreHeroEquipment(entity, savedLoadout.equipment, {
+        equipmentSystem: scene.equipmentSystem || null,
+        resolveItemDefinition: itemId => scene.itemRuntimeFactory?.resolveDefinition?.(itemId)
+          || scene.gameLoader?.definitionRepository?.get?.('items', itemId)
+          || scene.gameLoader?.definitionRepository?.get?.('equipment', itemId)
+          || null
+      });
+      if (restored?.ok !== true) {
+        console.warn(`[Prisoner] 降将装备恢复失败 ${id}: ${restored?.code || 'unknown'}`);
+      }
+    }
+    const combat = entity.getComponent?.('combat') || null;
+    if (Array.isArray(savedLoadout?.skillLoadout) && combat) {
+      combat.skillLoadout = [...savedLoadout.skillLoadout];
     }
     entity.addComponent?.(new SquadMemberComponent({
       armyId: scene.playerArmyId || companionSystem?.getArmyId?.() || 'army.default',

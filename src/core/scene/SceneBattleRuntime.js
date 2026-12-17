@@ -432,7 +432,8 @@ export class SceneBattleRuntime {
       await this.hooks.beforeBattlefieldStart?.({ sceneId, definition: clone(definition), runtime: this });
       const started = this.battlefieldRuntime.start({
         entities: this.getEntities(), playerEntity: this.getPlayer(),
-        playerFactionId: definition.playerInterventionFactionId || 'yellow_turban'
+        playerFactionId: definition.playerInterventionFactionId || 'yellow_turban',
+        commanders: this.hooks.resolveCommanders?.({ definition }) || null
       });
       if (!started?.ok) throw new Error(started?.code || 'battlefieldStartRejected');
       // 会战击杀改由冻结战果统一结算，暂停 ARPG 脱战击杀转化（停战时恢复）。

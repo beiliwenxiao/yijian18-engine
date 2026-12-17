@@ -1060,6 +1060,51 @@
           "x": 16770,
           "y": 6240
         }
+      },
+      {
+        "id": "bandit.lair.yingchuan",
+        "kind": "banditLair",
+        "name": "黑风寨",
+        "ownerFactionId": "bandit",
+        "position": { "x": 15020, "y": 9360 },
+        "banditLair": {
+          "garrisonManpower": 60,
+          "raidManpower": 24,
+          "raidIntervalDays": 3,
+          "treasureCopper": 450,
+          "treasureFood": 80,
+          "leaderHeroId": "hero.bandit.heifeng"
+        }
+      },
+      {
+        "id": "bandit.lair.guangzong",
+        "kind": "banditLair",
+        "name": "断梁营",
+        "ownerFactionId": "bandit",
+        "position": { "x": 14860, "y": 4080 },
+        "banditLair": {
+          "garrisonManpower": 80,
+          "raidManpower": 32,
+          "raidIntervalDays": 3,
+          "treasureCopper": 600,
+          "treasureFood": 120,
+          "leaderHeroId": "hero.bandit.duanliang"
+        }
+      },
+      {
+        "id": "bandit.lair.wancheng",
+        "kind": "banditLair",
+        "name": "赤沙坞",
+        "ownerFactionId": "bandit",
+        "position": { "x": 17920, "y": 9720 },
+        "banditLair": {
+          "garrisonManpower": 100,
+          "raidManpower": 40,
+          "raidIntervalDays": 4,
+          "treasureCopper": 800,
+          "treasureFood": 160,
+          "leaderHeroId": "hero.bandit.chisha"
+        }
       }
     ],
     "edges": [
@@ -1170,6 +1215,48 @@
         "mode": "ferry",
         "to": "city.s07",
         "weight": 1280
+      },
+      {
+        "from": "city.s03",
+        "id": "edge.s03_heifeng",
+        "mode": "mountainPath",
+        "to": "bandit.lair.yingchuan",
+        "weight": 1280
+      },
+      {
+        "from": "bandit.lair.yingchuan",
+        "id": "edge.heifeng_s03",
+        "mode": "mountainPath",
+        "to": "city.s03",
+        "weight": 1280
+      },
+      {
+        "from": "field.guangzong",
+        "id": "edge.guangzong_duanliang",
+        "mode": "road",
+        "to": "bandit.lair.guangzong",
+        "weight": 960
+      },
+      {
+        "from": "bandit.lair.guangzong",
+        "id": "edge.duanliang_guangzong",
+        "mode": "road",
+        "to": "field.guangzong",
+        "weight": 960
+      },
+      {
+        "from": "city.s05",
+        "id": "edge.s05_chisha",
+        "mode": "road",
+        "to": "bandit.lair.wancheng",
+        "weight": 1440
+      },
+      {
+        "from": "bandit.lair.wancheng",
+        "id": "edge.chisha_s05",
+        "mode": "road",
+        "to": "city.s05",
+        "weight": 1440
       }
     ],
     "combat": {

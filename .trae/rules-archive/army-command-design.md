@@ -1,3 +1,15 @@
+<!--
+  Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+
+  @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+  @author    刘枭 (beiliwenxiao)
+  @email     beiliwenxiao@qq.com
+  @date      2026-01-14
+  @blog      https://blog.csdn.net/beiliwenxiao
+  @repo      https://github.com/beiliwenxiao/yijian18-engine
+             https://gitee.com/coderaaa/yijian18-engine
+-->
+
 # 军团指挥系统设计（Army Command System）
 
 > 状态：设计稿（待评审） · 2026-09-25
@@ -262,6 +274,7 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 | **不允许超上限** | 无留营：生成阶段逐兵校验统兵余量，满员士兵不生成并提示一次；征兵满员置灰；施粥发放满员不启动（不感化村民、不扣粮草）；满员/村民池空的拒绝走触发器良性结果码（`notReady` / `notApplicable`），不记触发失败、不刷红 DebugPanel | `SceneArmyCommandFlow.getLegionAdmission/admitSoldier`（已用 = max(名册人数, 军团存活实体) + 本批已许可）；`PlacementSpawner.admitSoldier` 钩子（army/soldier 两类 placement）；`S02RitualFlow._legionHasRoom/_enlistBeliever` |
 | **指挥 = 全员一档** | 指挥条（F / LS / 图标「指挥」）= 五档 + 兵力 + 将领层，无组页签；全员同档 | `CompanionListPanel` + `SceneCompanionSquadFlow`（`applyStanceToArmy(军团 id)`）；手柄维持现状（LS 开关、1-5 不变，无按组切换） |
 | **兵种自动站位** | 阵型槽位按「阵型朝向上的投影」自后向前排：远程靠后、近战靠前，同类按阵型序号；朝向 = 行军方向（行军中）或主将面向 | `ArmyCommandSystem._formationPoints/_formationFacing`；兵种 = enemy 定义 `unitClass`（'melee'/'ranged'）显式声明，缺省按攻击距离推断（≥80 远程，见 `resolveUnitClass`） |
+| **操控者免军令 / 变阵不挤主将** | `_commanderProvider` 的当前实体即玩家操控者：姿态机、整军姿态、行军、建造、开战/脱战预设与担架招募全部跳过，名册同步也不得覆盖其 `commandState`；切回 AI 后才恢复受命。变阵以当前武将位置为**一次性阵心**（无武将回退军质心），未选跟随的 hold 不会每帧随武将移动；阵位与武将保留 56px 安全圈。当前玩家与己方 `squadMember` 的碰撞由士兵承担全部分离位移，敌人仍保持双向推挤 | `ArmyCommandSystem._isPlayerControlled/_reformFormation/_updateUnitStance`、`SceneCompanionSquadFlow.syncRoster`、`SceneFramePipeline` → `CollisionSystem.update({ isImmovable, shouldYieldToImmovable })` |
 | **将领层** | 军团指挥条的头像格列将领（本期张角一人，结构按将领列表预留）；点击 = 现有亲卫选中链路（`BackpackPanel.selectCompanion` → 背包左区显示该将领装备/属性），在将领之间切换选中；附身切换照旧 | `scene.getLegionGenerals`（`S02ArmyRescueFlow._generals`）→ `ScenePanelLayout` 提供者 → `CompanionListPanel` |
 | **两个 UI 面** | 指挥条（指挥条面板）+ 军团面板（将领区 / 兵力 / 兵种名册 / 状态 / 战略指令 进攻·防守·运输置灰·移动·扎营 / 征兵；G / 图标「军团」 / 徽章点击） | `LegionPanel`（合并原 ArmyListPanel + ArmyDetailPanel，两旧面板已删）；`S02ArmyRescueFlow._installStatusBadges` |
 | **大地图 / 粮草账本同键** | 玩家军团 = 单一 unit（id = 军团 id）；粮草账本玩家军条目、营地归属同用军团 id | `SceneArmyOrderFlow._resolveArmyId/syncArmies`；`WarSupplyLedger.resolvePlayerArmyId`（受控军团优先）；`S02ArmyRescueFlow._ensurePlayerArmy/_registerFieldCamp` |
@@ -346,6 +359,51 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
   且属于玩家军团的记录补生读档/回场实体；无 hero 定义返回 `heroDefinitionMissing`，不伪造实体。
   杀俘/处斩「恐惧」经 `_applyTerrorToNearbyArmies`
   同时降低施刑军团附近（缺省 300）敌方军团士气，与城市民心惩罚同源。
+- **武将战役结局唯一且分层（D5/D6/Q1）**：`resolveHeroBattleOutcome` 先读
+  `heroBattleOutcomes[battleId|resultId|heroId]`，同来源重放不得重新 roll；
+  剧情 `capturePolicy.protected/mustDie/mustEscape/mustCapture` 优先，随后按
+  战死 → 逃脱 → 被俘各判一次。普通将/主将基础被俘率 0.35/0.20，残血最多 +0.25、
+  官职每 20 +0.02（上限 +0.10）、等级差最多 -0.10，最终夹到 [0.05,0.80]；
+  实时战读实体 HP，战略战用败方士气/溃败折算，共用 `resolveHeroCaptureChance`。
+  **守方胜不发普通或武将俘虏**，只允许攻方败方战死/逃脱；逃脱进入 `recovering`，
+  缺省 3 个游戏日后尝试归队，不自动夺回已有新主将的军团指挥权。
+- **围城武将判定（D6）**：`SceneArmyOrderFlow._settleSiegeHeroOutcomes` 只处理攻方与守城方
+  当前 `commanderHeroId`，复用 `onHeroCapture` 的战死→逃脱→被俘链。`battleId` 固定为
+  `siege.<攻方>.<节点>.<startDay>`，日常 `resultId` 带日期、收尾带 final；
+  `siege.heroOutcomes[heroId]` 记录非 protected 结局，后续日期/城破不得重复 roll。
+  日常消耗与 `siegeTimeout` 不允许被俘；城破允许守方被俘，守方胜允许攻方被俘。
+  保护标签不写终结账，由原剧情继续控制。
+- **主将清理只改军事运行时（D8/Q3）**：被俘、招降、处斩、战死和逃脱经
+  `ArmyOrderSystem.clearCommander` 清 `armyStates.commanderHeroId` 与部署投影，
+  并同步粮草军团账；**不改战役 JSON、任务目标或剧情角色存亡**。
+  `commanderCleared=true` 随运行时状态保存，防止 `SceneArmyOrderFlow.syncArmies`
+  每帧按旧 definition 把主将补回；只有明确任命新主将才清除该标记。
+- **胜败账不得重复扣兵/发俘**：战略遭遇的实体与 `manpower` 战损已由
+  `_applyCasualties` 扣除，再调 `settleBattle` 时必须传
+  `troopsAlreadyApplied:true` 与 `appliedTroopLosses`；否则会再随机减一次兵。
+  战略流已直接调 `onCaptives` 时，`settleVictory` 必须传 `captivesSettled:true`，
+  只写胜利/清连败/洗刷账，禁止经 `addCaptives` 再发一批普通俘虏。
+  `toLogisticsArmy` 必须携带并回写 `streak/fledRecord`，否则副本结算会丢连败与逃亡污点。
+- **无主将严重惩罚（D9/Q2 最终值）**：统一走 `resolveArmyCommanderState`。无主将时
+  光环不生效，攻击/防御各 **×0.8**，派生士气 `max(0, 原士气-30)`，上限仍为 **100**；
+  这是战斗/面板读取的派生值，**不要每帧或每日重复扣减真实 `morale`**，任命或接管后自动恢复。
+  战略 `EncounterResolver`（含围城日回合）与实时 `CombatSystem` 普攻/技能都必须消费；
+  指挥乘区独立于阵型、克制、士气与光环，不能塞进有单层 `[0.6,1.6]` 钳制的光环层。
+  玩家当前主控英雄所属军团按“接管即主将”，使用当前英雄光环；无主将不锁军令。
+  面板主将名优先读运行时 `commanderHeroId`，不得继续只显示战役 definition 中的旧主将。
+- **城市监狱独立成池（D10~D13/Q4~Q7）**：入狱后写 `cityPrisons[cityId]`，同一城市的普通俘虏与武将合并，
+  不再把 `prisonCityId` 当作原 `armyId` 池的标记；旧档恢复时把这类池迁移到城市池并清空原池，避免双份计数。
+  玩家监狱每 30 游戏日只自动招普通士兵，满编/缺资源不推进 nextDay、不逃跑、不出售；武将只能手动处置。
+  AI 城市池保留三轮后出售，但招募/出售必须使用 `isCityPool` 分支，禁止把 cityId 当 armyId 调 `recruitOvernight`。
+- **探监必须本人抵达**：命令层通过 `resolveVisitedPrisonCity` 校验玩家位置与城市节点/`ref.id`，
+  `cityInspect/extractFromCity/cityRelease/cityExecute/heroRecruit/heroRelease/heroExecute/heroRansomAccept`
+  都不能因远程携带 cityId 绕过；提回目标必须是显式玩家军团，恢复随军粮耗与移速。
+  同一城市的 nodeId / `ref.id` / cityState.id 只在调用方显式给出这组别名时由
+  `consolidateCityPrisons` 合并，禁止按名称或前缀猜城市；无任何已存在池时返回 null，不凭空建空池。
+  监狱官大地图标记只在本人抵达时出现，远程点选仍走同一抵达校验。
+- **赎金方向不可混用**：`ransomHero` = 玩家/原势力付款赎回己方武将；`acceptHeroRansom` = 玩家接受敌方报价，
+  敌方付款、玩家通过 `receiveRansom` 收款后才释放。释放城市按路网边数 ≤5 的候选做确定性选择，
+  无候选时野外流散/盗匪，不用直线距离或直接消失。
 
 ### 15.2 武将角色化、通用切控与图鉴（2026-12-17）
 
@@ -369,9 +427,24 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 - **图鉴与保护同源**：`projectHeroHandbook` 读 heroes 注册表，`handbook.group/role/order/visible`
   控制展示；是否可俘/可斩读 `capturePolicy.protected`，不要再在 Demo 装配层维护
   protectedHeroes/protectedFactions 硬编码名单。狼王等非人形 Boss 不建 hero 角色定义。
+  未遭遇仍显示名称/势力/官职/立绘，但 `stats=null`、技能为空；`recovering` 只表示逃脱后
+  归队恢复，**不得据此点亮“曾俘获”**。收集标记只追加事实，普通释放/营救/赎金分别记录，
+  赎金成交最终状态必须是 `ransomed`，不能先走 `released` 覆盖。
 - **招降补生**：hero 自身即可生成，敌人蓝图只是可选的 AI/表现覆盖；统一 placementId
   `S02-hero-recruit-<heroId>`（历史前缀沿用，不代表只能在 S02），按 heroId 去重；
   读档/换场景在 AFTER_SCENE 补生，目标未生成时恢复切控要重试，不能首帧失败后永久放弃。
+- **英雄装备/技能长期快照与整表恢复**：快照只收集带 `recruitedHeroId` 的已生成降将，
+  存 `PrisonerSystem.heroLoadouts[heroId]`，随 `warState.logistics.prisoners` 落盘；
+  不得继续只依赖 S02 `_savedGeneralsState`。读档统一走 `restoreHeroEquipment`：
+  `loadEquipment` 是**按槽合并**而非整表替换，恢复前必须清空旧槽，否则已卸下的初始武器
+  会复活；英雄工厂已把初始装备加成计入 live 面板，必须用恢复前 `getBonusStats()` 快照调
+  `EquipmentSystem.updateEntityStats(entity, previousBonus)` 做差量，禁止再次全量叠加。
+  缺 `equipmentSystem.updateEntityStats` 时拒绝恢复，不允许只换装备不结算属性。
+- **武将状态对剧情只提供事实，不改写原任务**：任务目标用 `hero.state`
+  （matcher=`prisoner.heroStateChanged`，`target=heroId`，`extraPayload.status` 可选），
+  触发器可直接消费 `prisoner.hero*` 与 `banditLair.*`。按 Q3 不自动改战役 JSON 或既有任务目标；
+  被俘/招降后的军事引用清理与剧情存亡判断是两层。实体离场注销军团单位必须传实体给
+  `ArmyCommandSystem.unregisterUnit(entity)`，不能调用不存在的 `armyOrderFlow.system.unregisterUnit`。
 
 ## 16. 大地图围城制：按日回合 + 文字战报（2026-12-03 裁定，已实施）
 

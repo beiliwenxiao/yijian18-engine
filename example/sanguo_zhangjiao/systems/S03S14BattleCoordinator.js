@@ -272,6 +272,7 @@ export class S03S14BattleCoordinator {
         this.scene.s10ConstructionCoordinator.applyBattleEffects(definition, sceneId);
         return true;
       },
+      resolveCommanders: ({ definition }) => this._resolveBattleCommanders(definition),
       onSelectFailure: ({ sceneId }) => {
         if (sceneId === 'S13' && this.runtime?.getSessionState?.().state !== BattleState.RESOLVED) {
           this.scene.s11s14SceneCoordinator.rollbackS13Settlement();
@@ -511,43 +512,151 @@ export class S03S14BattleCoordinator {
   _settleVictoryCaptives({ result, flow } = {}) {
     const settlement = this.scene.battleSettlementService;
     if (!settlement?.settleVictory || !result?.battleId) return null;
-    if (this.runtime?.getSessionState?.().mode === BattleMode.OBSERVE) return null;
+    const session = this.runtime?.getSessionState?.() || {};
+    const identity = this.scene.battleEntryService?.getIdentity?.(result.battleId) || null;
+    const participated = session.mode !== BattleMode.OBSERVE && identity !== 'observe';
+    if (!participated) return null;
     const definition = this.getDefinition(result.battleId) || {};
     const playerFactionId = definition.playerInterventionFactionId
       || flow?.playerFactionId
       || 'yellow_turban';
-    if (String(result.winnerFactionId) !== String(playerFactionId)) return null;
     const create = definition.createParams || {};
-    const armies = [create.attackerArmy, create.defenderArmy].filter(Boolean);
-    const loser = armies.find(army => String(army?.factionId) !== String(playerFactionId));
+    const attacker = create.attackerArmy || null;
+    const defender = create.defenderArmy || null;
+    const playerIsAttacker = String(attacker?.factionId) === String(playerFactionId);
+    const playerWon = String(result.winnerFactionId) === String(playerFactionId);
+    const winnerIsAttacker = playerWon
+      ? playerIsAttacker
+      : String(result.winnerFactionId) === String(attacker?.factionId);
+    const ledgerArmy = this._resolvePlayerArmy();
+    const captorArmyId = this.scene.playerArmyId
+      || this.scene.companionSquadSystem?.getArmyId?.()
+      || ledgerArmy?.id
+      || null;
+    const playerArmy = (captorArmyId
+      ? this.scene.armyOrderSystem?.getUnit?.(captorArmyId)
+      : null) || ledgerArmy;
+    const winner = playerWon
+      ? (playerIsAttacker ? attacker : defender)
+      : (winnerIsAttacker ? attacker : defender);
+    const loser = playerWon
+      ? (playerIsAttacker ? defender : attacker)
+      : (playerIsAttacker ? attacker : defender);
     if (!loser?.id) return { ok: false, code: 'defeatedArmyMissing', battleId: result.battleId };
     const casualties = result.casualties && typeof result.casualties === 'object'
       ? result.casualties
       : {};
-    const enemyLosses = Math.max(0, Math.floor(Number(casualties[loser.id]) || 0));
-    const captorArmyId = this._resolvePlayerArmy()?.id || this.scene.playerArmyId || null;
+    const loserLosses = Math.max(0, Math.floor(Number(casualties[loser.id]) || 0));
+    // D5：守方胜不发俘虏。玩家守方获胜仍清连败/洗刷，但 enemyLosses=0；
+    // 玩家无论攻方还是守方，战败都走 defeat 账，不能调用 settleVictory 伪装成胜利。
+    if (!playerWon) {
+      if (!settlement.settleBattle) return { ok: false, code: 'battleSettlementUnavailable' };
+      const defeat = settlement.settleBattle({
+        battleId: result.battleId,
+        resultId: result.resultId || null,
+        event: 'defeat',
+        army: playerArmy || undefined,
+        armyId: captorArmyId,
+        initialManpower: playerArmy?.initialManpower ?? null,
+        day: this.scene.simulationClock?.day ?? undefined
+      });
+      if (defeat?.ok === false) return defeat;
+      const heroOutcome = this._resolveRealtimeHeroOutcome({
+        result, winner, loser, winnerFactionId: result.winnerFactionId,
+        captorArmyId, allowCapture: winnerIsAttacker
+      });
+      if (heroOutcome?.ok === false) return heroOutcome;
+      this.scene.commitArmyStateToFoodLedger?.(captorArmyId);
+      this.scene.syncFoodLedgerArmies?.();
+      return defeat;
+    }
     const outcome = settlement.settleVictory({
       battleId: result.battleId,
       resultId: result.resultId || null,
+      army: playerArmy || undefined,
       armyId: captorArmyId,
-      enemyLosses,
+      // 只有攻方胜才能把败方战损转为俘虏；守方胜的胜利账保留，但不产俘虏。
+      enemyLosses: winnerIsAttacker ? loserLosses : 0,
       defeatedFactionId: loser.factionId || null
     });
-    // P4：败方主将若不在剧情保护名单，被俘入玩家战俘账（来源幂等由 captureHero 保证）。
-    if (outcome?.ok !== false) {
-      const heroId = loser.commanderHeroId || null;
-      if (heroId && captorArmyId) {
-        this.scene.prisonerSystem?.captureHero?.({
-          heroId,
-          captorArmyId,
-          captorFactionId: playerFactionId,
-          originFactionId: loser.factionId || null,
-          battleId: result.battleId,
-          resultId: result.resultId || null
-        });
-      }
-    }
+    if (outcome?.ok === false) return outcome;
+    const heroOutcome = this._resolveRealtimeHeroOutcome({
+      result, winner, loser, winnerFactionId: result.winnerFactionId,
+      captorArmyId, allowCapture: winnerIsAttacker
+    });
+    if (heroOutcome?.ok === false) return heroOutcome;
+    this.scene.commitArmyStateToFoodLedger?.(captorArmyId);
+    this.scene.syncFoodLedgerArmies?.();
     return outcome;
+  }
+
+  _resolveBattleCommanders(definition) {
+    const armies = [definition?.createParams?.attackerArmy, definition?.createParams?.defenderArmy]
+      .filter(Boolean);
+    const playerFactionId = definition?.playerInterventionFactionId || 'yellow_turban';
+    const result = {};
+    for (const army of armies) {
+      const playerArmyId = this.scene.playerArmyId
+        || this.scene.companionSquadSystem?.getArmyId?.()
+        || null;
+      const runtimePlayerArmy = String(army.factionId) === String(playerFactionId) && playerArmyId
+        ? this.scene.armyOrderSystem?.getUnit?.(playerArmyId)
+        : null;
+      const strategic = this.scene.armyOrderSystem?.getUnit?.(army.id)
+        || runtimePlayerArmy
+        || null;
+      const state = this.scene.resolveArmyCommanderState?.({
+        unit: strategic || army,
+        side: 'battlefield',
+        playerControlled: String(army.factionId) === String(playerFactionId)
+      }) || null;
+      const heroId = state?.heroId || army.commanderHeroId || null;
+      const hero = heroId
+        ? this.scene.gameLoader?.getRegistry?.('heroes')?.get?.(heroId) || null
+        : null;
+      result[army.factionId] = {
+        factionId: army.factionId,
+        armyId: army.id,
+        heroId,
+        name: hero?.name || army.commander?.name || null,
+        aura: state?.hasCommander === false ? null : (hero?.aura || null),
+        onField: true,
+        commanderPenalty: state?.hasCommander === false
+          ? { attack: state.attack, defense: state.defense, moralePenalty: state.moralePenalty }
+          : null
+      };
+    }
+    return result;
+  }
+
+  _resolveRealtimeHeroOutcome({
+    result, winner, loser, winnerFactionId, captorArmyId, allowCapture
+  } = {}) {
+    const prisoners = this.scene.prisonerSystem;
+    if (!prisoners?.resolveHeroBattleOutcome || !loser?.commanderHeroId) return null;
+    const heroId = loser.commanderHeroId;
+    const entities = this.scene.entityStore?.all || [];
+    const heroEntity = entities.find(entity => (
+      entity?.heroId === heroId || entity?.leaderHeroId === heroId
+    )) || null;
+    const stats = heroEntity?.getComponent?.('stats') || null;
+    const hpRatio = stats && Number(stats.maxHp) > 0
+      ? Math.max(0, Math.min(1, Number(stats.hp ?? 0) / Number(stats.maxHp)))
+      : 0;
+    const captorStats = this.scene.playerEntity?.getComponent?.('stats') || null;
+    return prisoners.resolveHeroBattleOutcome({
+      heroId,
+      captorArmyId: winner?.id || captorArmyId,
+      captorFactionId: winnerFactionId || winner?.factionId || null,
+      loserArmyId: loser.id || null,
+      originFactionId: loser.factionId || null,
+      battleId: result.battleId,
+      resultId: result.resultId || null,
+      isCommander: true,
+      hpRatio,
+      captorLevel: Number(captorStats?.level ?? winner?.commanderLevel ?? 1),
+      allowCapture: allowCapture !== false
+    });
   }
 
   async _settleUnavailableRescue({ result }) {

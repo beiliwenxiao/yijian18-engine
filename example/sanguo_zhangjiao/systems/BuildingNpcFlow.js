@@ -113,7 +113,33 @@ export class BuildingNpcFlow {
     const index = this._worldIndex();
     const story = this.storyState();
     const markers = [];
+    const visitedPrison = roleId => (roleId === 'prison'
+      ? (this.scene.resolveVisitedPrisonCity?.({ maxDistance: 320 }) || null)
+      : null);
     for (const role of this.roles.values()) {
+      if (role.id === 'prison') {
+        // 监狱官不是固定场景 NPC：玩家抵达哪座城，就显示该城的可交互监狱标记。
+        const visited = visitedPrison(role.id);
+        if (visited?.ok === true) {
+          const node = this.scene.worldRouteLayer?.getNode?.(visited.nodeId) || null;
+          if (node?.position) {
+            markers.push({
+              id: `npc:prison:${visited.cityId}`,
+              npcId: role.id,
+              cityId: visited.cityId,
+              nodeId: visited.nodeId,
+              kind: 'npc',
+              name: role.name || '监狱官',
+              title: `${role.title || '城市监狱'} · 亲自抵达`,
+              sceneId: this.scene.currentSceneId || null,
+              unlocked: true,
+              x: Number(node.position.x) || 0,
+              y: Number(node.position.y) || 0
+            });
+          }
+        }
+        continue;
+      }
       if (!role.mapPosition && !role.mapPositions) continue;
       const unlockedInfo = story?.buildingNpcUnlocked?.[role.id];
       const unlocked = Boolean(unlockedInfo);
@@ -151,7 +177,7 @@ export class BuildingNpcFlow {
       scene._showScreenTip?.('这里没有可交谈的人。', { title: '交互' });
       return { ok: false, code: 'unknownBuildingNpc', npcId };
     }
-    if (source === 'map' && !this.isUnlocked(role.id)) {
+    if (source === 'map' && role.id !== 'prison' && !this.isUnlocked(role.id)) {
       scene._showScreenTip?.(
         `${role.name || role.id}还没在大地图上露面。先到 ${role.sceneId || '实地'} 找到本人，谈过一次后这里才能直接点选。`,
         { title: '尚未结识' }
@@ -159,7 +185,11 @@ export class BuildingNpcFlow {
       return { ok: false, code: 'npcNotUnlocked', npcId: role.id };
     }
     const system = scene.dialogueSystem || null;
-    const dialogue = system?.dialogues?.get?.(role.dialogueId) || null;
+    let dialogue = system?.dialogues?.get?.(role.dialogueId) || null;
+    if ((!dialogue?.nodes?.get) && role.fallbackDialogue && system?.registerDialogue) {
+      system.registerDialogue(role.dialogueId, role.fallbackDialogue);
+      dialogue = system.dialogues?.get?.(role.dialogueId) || null;
+    }
     if (!dialogue?.nodes?.get) {
       scene._showScreenTip?.(`${role.name || role.id}的对话数据缺失，暂时无法交谈。`, { title: '对话' });
       return { ok: false, code: 'buildingNpcDialogueMissing', dialogueId: role.dialogueId };
@@ -423,6 +453,26 @@ export class BuildingNpcFlow {
       .reduce((sum, entry) => sum + Math.max(0, toInt(entry?.count)), 0);
     // 编制人数以实兵为准（story 计数只做镜像；读档/重进不翻倍）
     const count = this.liveCompanionCount();
+    const visitedPrison = role.id === 'prison'
+      ? (this.scene.resolveVisitedPrisonCity?.({ maxDistance: 320 }) || null)
+      : null;
+    const prisonRefs = visitedPrison?.ok === true
+      ? [visitedPrison.cityId, ...(Array.isArray(visitedPrison.refs) ? visitedPrison.refs : [])]
+        .filter(Boolean).map(String)
+      : [];
+    let prison = null;
+    if (prisonRefs.length > 0) {
+      if (typeof this.scene.prisonerSystem?.consolidateCityPrisons === 'function') {
+        prison = this.scene.prisonerSystem.consolidateCityPrisons({
+          cityIds: prisonRefs,
+          canonicalCityId: visitedPrison.cityId || prisonRefs[0]
+        });
+      } else {
+        prison = this.scene.prisonerSystem?.listCityPrisons?.()
+          .find(entry => prisonRefs.includes(String(entry.cityId))) || null;
+      }
+    }
+    const resolvedPrisonCityId = prison?.cityId || prisonRefs[0] || null;
     const npcId = role.id;
     const seq = () => ++this._seq;
     const operationId = kind => `bnp:${npcId}:${kind}:${seq()}`;
@@ -448,6 +498,17 @@ export class BuildingNpcFlow {
       cap: this.resolveCapacity(),
       commandCap: this.resolveCommandCap(),
       scattered,
+      prisonCityId: resolvedPrisonCityId,
+      prisonCount: prison?.count || 0,
+      prisonHeroCount: prison?.heroes?.length || 0,
+      openPrisonPanel: () => {
+        const panel = this.scene.context?.ui?.legionPanel || null;
+        if (!panel) return false;
+        panel._tab = 'prisoners';
+        panel.visible = true;
+        panel._applyOpenPosition?.();
+        return true;
+      },
       config: this._costConfig(),
       liveCount: () => this.liveCompanionCount(),
       resolveCommandCap: rankValue => this.resolveCommandCap(rankValue),

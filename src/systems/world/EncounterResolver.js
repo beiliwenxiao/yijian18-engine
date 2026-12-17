@@ -31,7 +31,7 @@ import { createSiege, siegeRound, describeSiege } from './SiegeState.js';
 export const ENCOUNTER_CHOICES = Object.freeze(['ambush', 'detour', 'fight', 'retreat']);
 
 /** 遭遇目标类别。 */
-export const ENCOUNTER_KINDS = Object.freeze(['field', 'city', 'pass']);
+export const ENCOUNTER_KINDS = Object.freeze(['field', 'city', 'pass', 'banditLair']);
 
 /** combat 缺省值（spec §7.2 全量；内容可覆盖，缺键回退这里）。 */
 export const DEFAULT_COMBAT = Object.freeze({
@@ -156,6 +156,7 @@ export class EncounterResolver {
     resolveUnitType = null,
     resolveHero = null,
     resolveFormation = null,
+    resolveCommanderState = null,
     getCityState = null,
     now = null
   } = {}) {
@@ -165,6 +166,7 @@ export class EncounterResolver {
     this.resolveUnitType = typeof resolveUnitType === 'function' ? resolveUnitType : null;
     this.resolveHero = typeof resolveHero === 'function' ? resolveHero : null;
     this.resolveFormation = typeof resolveFormation === 'function' ? resolveFormation : null;
+    this.resolveCommanderState = typeof resolveCommanderState === 'function' ? resolveCommanderState : null;
     this.getCityState = typeof getCityState === 'function' ? getCityState : null;
     this.now = typeof now === 'function' ? now : (() => Date.now());
     this._sequence = 0;
@@ -200,15 +202,19 @@ export class EncounterResolver {
     if (nextNodeId && layer) {
       const node = layer.getNode(nextNodeId);
       const owner = layer.getOwner(nextNodeId);
-      if (node && (node.kind === 'city' || node.kind === 'pass') && owner && String(owner) !== factionId) {
+      if (node && ['city', 'pass', 'banditLair'].includes(node.kind)
+        && owner && String(owner) !== factionId) {
         const nodeRadius = Math.max(1, num(this.combat.engageRadius, 120));
         const nodeDistance = distanceOf(pointOf(state.position), pointOf(node.position));
         if (!Number.isFinite(nodeDistance) || nodeDistance <= nodeRadius) {
           if (this._cooldownMatches(cooldown, { edgeId: currentEdgeId, nodeId: nextNodeId })) return null;
           return this._buildEncounter({
             state, order, layer, units, day,
-            kind: node.kind,
+            kind: node.kind === 'banditLair' ? 'banditLair' : node.kind,
             nodeId: nextNodeId,
+            defender: node.kind === 'banditLair'
+              ? units.find(unit => unit?.id === nextNodeId) || null
+              : null,
             edgeId: currentEdgeId
           });
         }
@@ -313,8 +319,8 @@ export class EncounterResolver {
       // 攻城/关隘不再四选：开围城（2026-12-03 裁定），fight 字段仅供旧调用兜底
       ambush: kind === 'field' && this._canAmbush({ state, defender, layer, edgeId }),
       detour: kind === 'field' && this._detourRoute({ state, order, layer, edgeId }) != null,
-      fight: kind === 'field',
-      retreat: kind === 'field'
+      fight: kind === 'field' || kind === 'banditLair',
+      retreat: kind === 'field' || kind === 'banditLair'
     };
     return {
       id: `encounter.${state.id}.${edgeId || nodeId || defender?.id || 'field'}.${++this._sequence}`,
@@ -461,7 +467,7 @@ export class EncounterResolver {
       defenderUnit: encounter.defenderUnitId
         ? (Array.isArray(units) ? units.find(unit => String(unit.id) === String(encounter.defenderUnitId)) : null)
         : null,
-      defenderNodeId: encounter.kind === 'field' ? null : encounter.nodeId,
+      defenderNodeId: ['field', 'banditLair'].includes(encounter.kind) ? null : encounter.nodeId,
       layer,
       units,
       context: {
@@ -480,7 +486,7 @@ export class EncounterResolver {
     if (!won) {
       const retreatRoute = this._routeTo(state, layer, retreatTo);
       routeRequest = retreatTo ? { retreatTo, ...(retreatRoute || {}) } : null;
-    } else if (encounter.kind !== 'field') {
+    } else if (encounter.kind === 'city' || encounter.kind === 'pass') {
       const node = encounter.nodeId && layer?.getNode ? layer.getNode(encounter.nodeId) : null;
       const cityId = node?.ref?.id != null ? String(node.ref.id) : null;
       captured = { nodeId: encounter.nodeId, kind: encounter.kind, cityId };
@@ -618,14 +624,18 @@ export class EncounterResolver {
         : num(this.combat.unitStrengthScale, 10) * (1 + num(this.combat.militiaWeight, 0.2)))
     ), 0);
 
-    const attackerCommand = this._commandFactor(attackerSide.unit);
-    const defenderCommand = this._commandFactor(defenderSide.unit);
+    const attackerCommander = this._commanderState(attackerSide.unit, 'attack');
+    const defenderCommander = this._commanderState(defenderSide.unit, 'defense');
+    const attackerCommand = this._commandFactor(attackerSide.unit, attackerCommander);
+    const defenderCommand = this._commandFactor(defenderSide.unit, defenderCommander);
     const attackerFormation = this._formationFactor(attackerSide.unit, 'attack');
     const defenderFormation = this._formationFactor(defenderSide.unit, 'defense');
     const strategyFactor = this._strategyFactor(attackerSide.unit, defenderSide.unit);
-    const attackerMorale = this._moraleFactor(attackerSide.unit?.morale ?? 70);
+    const attackerMorale = this._moraleFactor(
+      attackerCommander.morale ?? attackerSide.unit?.morale ?? 70
+    );
     const defenderMorale = this._moraleFactor(
-      defenderSide.unit?.morale ?? defenderSide.cityState?.morale ?? 60
+      defenderCommander.morale ?? defenderSide.unit?.morale ?? defenderSide.cityState?.morale ?? 60
     );
     const terrainAttack = this._terrainFactor(context.edgeMode, 'attacker', attackerSide.node, defenderSide.node);
     const terrainDefend = this._terrainFactor(context.edgeMode, 'defender', attackerSide.node, defenderSide.node);
@@ -639,6 +649,7 @@ export class EncounterResolver {
 
     const attackerForce = attackValue
       * attackerCommand
+      * attackerCommander.attack
       * attackerFormation
       * strategyFactor
       * attackerMorale
@@ -648,6 +659,7 @@ export class EncounterResolver {
       * identity;
     const defenderForce = defenseValue
       * defenderCommand
+      * defenderCommander.defense
       * defenderFormation
       * defenderMorale
       * (1 + fortification)
@@ -835,12 +847,31 @@ export class EncounterResolver {
     return total > 0 ? weighted / total : 1;
   }
 
-  _commandFactor(unit) {
+  _commanderState(unit, side) {
+    if (!unit || !this.resolveCommanderState) {
+      return { attack: 1, defense: 1, morale: null, hasCommander: true };
+    }
+    const resolved = this.resolveCommanderState({ unit, side }) || {};
+    return {
+      attack: num(resolved.combatAttack, num(resolved.attack, 1)),
+      defense: num(resolved.combatDefense, num(resolved.defense, 1)),
+      morale: resolved.morale ?? null,
+      hero: resolved.hero || null,
+      hasCommander: resolved.hasCommander !== false
+    };
+  }
+
+  _commandFactor(unit, commander = null) {
     const heroId = unit?.commanderHeroId ?? unit?.deployment?.commanderHeroId ?? null;
-    // D3 改键：heroes[].stats 统御资质 = leadership（旧 command 键退役）
-    const command = heroId && this.resolveHero
-      ? num(this.resolveHero(String(heroId))?.stats?.leadership, 50)
-      : 50;
+    const resolved = Boolean(this.resolveCommanderState);
+    // 未接入指挥状态端口的旧调用保留默认 50；接入后无主将不再享受统御加成。
+    const fallbackCommand = resolved ? 0 : 50;
+    const hero = commander?.hero || (heroId && this.resolveHero
+      ? this.resolveHero(String(heroId))
+      : null);
+    const command = hero
+      ? num(hero.stats?.leadership ?? hero.stats?.command, fallbackCommand)
+      : fallbackCommand;
     return 1 + command / Math.max(1, num(this.combat.heroScale, 100));
   }
 

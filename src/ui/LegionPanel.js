@@ -114,6 +114,7 @@ export class LegionPanel extends UIElement {
     this._tab = 'legion';
     this._tabRects = [];
     this._prisonerButtons = [];
+    this._prisonerTargetArmyIndex = 0;
     /** 头像资产解析：() => AssetManager|null（avatarImageId → getImage 懒解析；未注入走首字回退） */
     this.getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
     /** 开启锚点：() => {x,y,width,height}|null（军团徽章矩形；open 时右缘/顶对齐定位） */
@@ -242,6 +243,11 @@ export class LegionPanel extends UIElement {
     }
     for (const button of this._prisonerButtons) {
       if (button.disabled !== true && this._hit(button, x, y)) {
+        if (button.action === 'cycleTargetArmy') {
+          const total = Math.max(1, Number(button.payload?.armyCount) || 1);
+          this._prisonerTargetArmyIndex = (this._prisonerTargetArmyIndex + 1) % total;
+          return true;
+        }
         this.onPrisonerAction?.(button.action, button.payload || {});
         return true;
       }
@@ -369,24 +375,32 @@ export class LegionPanel extends UIElement {
   /** 俘虏页：普通俘虏数量/位置 + 武将战俘处置。 */
   _renderPrisonerPage(ctx, { prisoners, rowLeft, rowMaxWidth, cursorY }) {
     const armyId = prisoners?.armyId || '';
+    const targetArmies = Array.isArray(prisoners?.targetArmies) && prisoners.targetArmies.length > 0
+      ? prisoners.targetArmies
+      : [{ armyId }];
+    const targetIndex = Math.min(this._prisonerTargetArmyIndex, targetArmies.length - 1);
+    const targetArmyId = targetArmies[targetIndex]?.armyId || armyId;
     const count = Math.max(0, Number(prisoners?.count) || 0);
     const capacity = Math.max(0, Number(prisoners?.capacity) || 0);
     ctx.font = '13px Microsoft YaHei, Arial';
     ctx.fillStyle = LABEL_COLOR;
-    ctx.fillText('随军俘虏', rowLeft, cursorY + ROW_HEIGHT / 2);
+    ctx.fillText(prisoners?.atCity ? '城市监狱' : '随军俘虏', rowLeft, cursorY + ROW_HEIGHT / 2);
     ctx.fillStyle = VALUE_COLOR;
-    ctx.fillText(capacity > 0 ? `${count} / 容量 ${capacity}` : `${count} 人`, rowLeft + 76,
+    ctx.fillText(capacity > 0 && !prisoners?.atCity ? `${count} / 容量 ${capacity}` : `${count} 人`, rowLeft + 76,
       cursorY + ROW_HEIGHT / 2);
     ctx.fillStyle = STATE_COLOR;
     ctx.font = '12px Microsoft YaHei, Arial';
-    ctx.fillText(prisoners?.prisonCityId ? `已关押：${prisoners.prisonCityId}` : '随军团行动（每日消耗军粮）',
+    ctx.fillText(prisoners?.atCity
+      ? `已抵达：${prisoners.cityId}`
+      : (prisoners?.prisonCityId ? `监狱：${prisoners.prisonCityId}` : '随军团行动（每日消耗军粮）'),
       rowLeft + rowMaxWidth * 0.56, cursorY + ROW_HEIGHT / 2);
     cursorY += ROW_HEIGHT;
 
     ctx.fillStyle = MUTED_COLOR;
-    ctx.fillText(prisoners?.prisonCityId
-      ? '城市监狱：每月自动招降一次；需亲自抵达监狱城市后提回。'
-      : '可派护卫押往己方城市；抵达后不再消耗军团军粮，也不能在营地直接招降。',
+    const nextDay = prisoners?.nextPrisonRecruitDay;
+    ctx.fillText(prisoners?.atCity
+      ? `普通士兵每 30 日自动招降${nextDay ? `；下次第 ${nextDay} 日` : ''}；武将需手动处置。`
+      : (prisoners?.visitedCity ? '这座城市尚无在押俘虏；以下为当前随军俘虏。' : '需亲自抵达监狱城市才能提回；随军俘虏每日消耗军粮。'),
     rowLeft, cursorY + ROW_HEIGHT / 2);
     cursorY += ROW_HEIGHT + 4;
 
@@ -404,16 +418,24 @@ export class LegionPanel extends UIElement {
       ctx.fillText(status, rect.x + 8, rect.y + 31);
       if (!hero.protected && !hero.inTransit) {
         const actions = [
-          { action: 'heroRecruit', label: '招降', width: 52 },
-          { action: 'heroRelease', label: '释放', width: 52 },
-          { action: 'heroExecute', label: '处斩', width: 52 }
+          { action: 'heroRecruit', label: '招降', width: 46 },
+          ...(prisoners?.atCity
+            ? [{ action: 'heroRansomAccept', label: `赎${hero.ransom ?? ''}`, width: 68 }]
+            : []),
+          { action: 'heroRelease', label: '释放', width: 46 },
+          { action: 'heroExecute', label: '处斩', width: 46 }
         ];
         let buttonX = rect.x + rect.width - 8;
         for (let index = actions.length - 1; index >= 0; index -= 1) {
           const action = actions[index];
           buttonX -= action.width;
           const button = { x: buttonX, y: rect.y + 6, width: action.width - 5, height: 25,
-            action: action.action, payload: { heroId: hero.heroId, armyId } };
+            action: action.action,
+            payload: {
+              heroId: hero.heroId,
+              armyId: targetArmyId,
+              cityId: prisoners?.cityId || null
+            } };
           this._prisonerButtons.push(button);
           ctx.fillStyle = STANCE_BG_ACTIVE;
           ctx.fillRect(button.x, button.y, button.width, button.height);
@@ -430,17 +452,34 @@ export class LegionPanel extends UIElement {
       cursorY += PRISONER_ROW_HEIGHT;
     }
 
-    const actions = [
-      { key: 'send', label: '押送城市监狱', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) },
-      { key: 'release', label: '野外释放', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) },
-      { key: 'execute', label: '处决俘虏', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) }
-    ];
-    const buttonWidth = Math.floor((rowMaxWidth - 12) / 3);
+    const actions = prisoners?.atCity
+      ? [
+          { key: 'extract', label: `提回→${targetIndex + 1}/${targetArmies.length}`, disabled: count <= 0, action: 'extract' },
+          ...(targetArmies.length > 1
+            ? [{ key: 'cycleTarget', label: '换军团', disabled: false, action: 'cycleTargetArmy' }]
+            : []),
+          { key: 'cityRelease', label: '释放', disabled: count <= 0, action: 'cityRelease' },
+          { key: 'cityExecute', label: '处决', disabled: count <= 0, action: 'cityExecute' }
+        ]
+      : [
+          { key: 'send', label: '押送城市监狱', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) },
+          { key: 'release', label: '释放俘虏', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) },
+          { key: 'execute', label: '处决俘虏', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) }
+        ];
+    const buttonGap = 6;
+    const buttonWidth = Math.floor((rowMaxWidth - buttonGap * (actions.length - 1)) / actions.length);
     actions.forEach((action, index) => {
       const rect = {
-        x: rowLeft + index * (buttonWidth + 6), y: cursorY + 4,
+        x: rowLeft + index * (buttonWidth + buttonGap), y: cursorY + 4,
         width: buttonWidth, height: PRISONER_ACTION_HEIGHT,
-        action: action.key, payload: { armyId, count: 1 }, disabled: action.disabled
+        action: action.action || action.key,
+        payload: {
+          armyId: targetArmyId,
+          cityId: prisoners?.cityId || null,
+          armyCount: targetArmies.length,
+          count: action.key === 'extract' || action.key === 'cityRelease' ? count : 1
+        },
+        disabled: action.disabled
       };
       this._prisonerButtons.push(rect);
       ctx.fillStyle = action.disabled ? STANCE_BG_DISABLED : STANCE_BG_ACTIVE;
