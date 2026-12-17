@@ -42,6 +42,8 @@ const BBOX_FOOT_TOLERANCE = 20;
 const MIN_ELLIPSE_RADIUS = 18;
 /** 椭圆纵向压扁比例（俯视透视） */
 const ELLIPSE_SQUASH = 0.42;
+/** 选中框相对实体脚点向上偏移量（占实体渲染高度的比例） */
+const SELECTION_UP_RATIO = 0.3;
 
 export class SceneEntitySelection {
   constructor({
@@ -293,13 +295,16 @@ export class SceneEntitySelection {
     const py = Number(transform?.y);
     if (!Number.isFinite(px) || !Number.isFinite(py)) return;
     const sprite = entity?.getComponent?.('sprite');
+    const spriteScale = Number(sprite?.scale) || 1;
     const radius = Math.max(
       MIN_ELLIPSE_RADIUS,
-      ((Number(sprite?.width) || 32) * (Number(sprite?.scale) || 1)) / 2 + 8
+      ((Number(sprite?.width) || 32) * spriteScale) / 2 + 8
     ) * scale;
+    // 选中框上移实体高度的 30%，贴合物体主体而非脚底。
+    const offsetY = (Number(sprite?.height) || 48) * spriteScale * SELECTION_UP_RATIO * scale;
     ctx.save();
     ctx.beginPath();
-    ctx.ellipse(px, py, radius, radius * ELLIPSE_SQUASH, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py - offsetY, radius, radius * ELLIPSE_SQUASH, 0, 0, Math.PI * 2);
     ctx.strokeStyle = `rgba(${rgb}, ${alpha})`;
     ctx.lineWidth = 2;
     ctx.stroke();

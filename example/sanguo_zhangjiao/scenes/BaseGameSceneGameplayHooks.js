@@ -75,6 +75,7 @@ export class BaseGameSceneGameplayHooks extends BaseGameSceneBehaviors {
       || Boolean(this.playerSoulRespawn?.pending)
       || Boolean(this.playerDeathCountdown?.pending)
       || this.gatheringSystem?.isActiveFor?.(player) === true
+      || this.waterFlowSystem?.isActiveFor?.(player) === true
       || this._s01s02Coordinator?.isRecipeActionActiveFor?.(player) === true;
   }
 
@@ -90,6 +91,7 @@ export class BaseGameSceneGameplayHooks extends BaseGameSceneBehaviors {
       || this.isPlayerDowned?.() === true
       || Boolean(this.playerSoulRespawn?.pending)
       || Boolean(this.playerDeathCountdown?.pending)
+      || this.waterFlowSystem?.isActiveFor?.(player) === true
       || this._s01s02Coordinator?.isRecipeActionActiveFor?.(player) === true;
   }
 

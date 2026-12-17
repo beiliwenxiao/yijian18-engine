@@ -43,6 +43,7 @@ import { MeleeAttackSystem } from '../../systems/MeleeAttackSystem.js';
 import { ZoneEffectSystem } from '../../systems/ZoneEffectSystem.js';
 import { FlightSystem } from '../../systems/FlightSystem.js';
 import { JumpSystem } from '../../systems/JumpSystem.js';
+import { WaterFlowSystem } from '../../systems/WaterFlowSystem.js';
 import { DodgeSystem } from '../../systems/DodgeSystem.js';
 import { AirAimController } from './AirAimController.js';
 import { LocomotionSystem } from '../../systems/LocomotionSystem.js';
@@ -177,6 +178,22 @@ export class SceneGameplaySystemAssembler {
       now
     });
     scene.jumpSystem = new JumpSystem({ particleSystem: scene.particleSystem });
+    // 落水：过河跳跃落入河道时顺流冲走一段，再由玩家按方向键挣扎游回岸边（只消耗时间/位置）
+    const resolveTerrains = () => (
+      scene._terrains?.length ? scene._terrains : (scene.terrain ? [scene.terrain] : [])
+    );
+    scene.waterFlowSystem = new WaterFlowSystem({
+      resolveWaterShape: (x, y) => scene._terrainCollision?.queryWaterSurfaceAt?.(
+        resolveTerrains(), x, y
+      ) || null,
+      isStandableAt: (x, y) => scene._terrainCollision?.isStandableLocation?.(
+        resolveTerrains(), x, y
+      ) === true,
+      rememberPosition: entity => scene._terrainBinding?.rememberEntityResolvedPosition?.(entity),
+      onSweepStart: () => {
+        scene._showScreenTip?.('你掉进了急流，被水冲走了！按方向键挣扎游向岸边。', { title: '落水' });
+      }
+    });
     // 闪避：向输入方向快速滑出 3 个身位（身位由碰撞体推导；冷却与格挡一致，头顶「闪避」飘字）
     scene.dodgeSystem = new DodgeSystem({
       particleSystem: scene.particleSystem,
@@ -324,7 +341,8 @@ export class SceneGameplaySystemAssembler {
       jumpSystem: scene.jumpSystem,
       pathfindingSystem: scene.pathfindingSystem,
       pathfindingCellSize: 32,
-      isMovementLocked: entity => scene.locomotionSystem?.isBusy?.(entity) === true,
+      isMovementLocked: entity => scene.locomotionSystem?.isBusy?.(entity) === true
+        || scene.waterFlowSystem?.isActiveFor?.(entity) === true,
       // 剧情倒地状态（S02 军团救援，scene.isPlayerDowned）下移动输入被抑制；
       // plotDowned（剧情观战/重伤躺卧：附身期主角躺稻草铺、围剿重伤张角躺担架）
       // 同样抑制——躺姿实体仍挂着玩家绑定时不锁输入就是「躺着移动」（2026-12-01 用户裁定修复）；
@@ -794,6 +812,7 @@ export class SceneGameplaySystemAssembler {
       ['gameplay.enemyWeaponRenderer', scene.enemyWeaponRenderer, 'cleanup'],
       ['gameplay.flight', scene.flightSystem, 'cleanup'],
       ['gameplay.jump', scene.jumpSystem, 'cleanup'],
+      ['gameplay.waterFlow', scene.waterFlowSystem, 'cleanup'],
       ['gameplay.dodge', scene.dodgeSystem, 'cleanup'],
       ['gameplay.locomotion', scene.locomotionSystem, 'cleanup'],
       ['gameplay.combat', scene.combatSystem],
@@ -834,7 +853,8 @@ export class SceneGameplaySystemAssembler {
       corpses: 'corpseRuntime',
       pickup: 'pickupSystem', gathering: 'gatheringSystem', gatheringPuppet: 'gatheringPuppetSystem',
       meditation: 'meditationSystem', zoneEffect: 'zoneEffectSystem', meleeAttack: 'meleeAttackSystem',
-      flight: 'flightSystem', jump: 'jumpSystem', dodge: 'dodgeSystem', locomotion: 'locomotionSystem',
+      flight: 'flightSystem', jump: 'jumpSystem', waterFlow: 'waterFlowSystem',
+      dodge: 'dodgeSystem', locomotion: 'locomotionSystem',
       playerDefeat: 'playerDefeatService', itemLifecycle: 'itemLifecycleService',
       toolRepair: 'toolRepairService',
       inventoryTransactions: 'inventoryTransactions'

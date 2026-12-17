@@ -156,6 +156,8 @@ export class SceneTerrainBinding {
     // 攀爬中的实体跳过地形碰撞（攀爬区间常与树冠碰撞体重叠）
     const climbSystem = scene.locomotionSystem?.climbSystem;
     if (climbSystem) scene._terrainCollision.setClimbSystem?.(climbSystem);
+    // 落水/游泳中的实体由 WaterFlowSystem 驱动，跳过地形碰撞避免被河道推回岸上
+    if (scene.waterFlowSystem) scene._terrainCollision.setWaterFlowSystem?.(scene.waterFlowSystem);
     scene._terrainCollision.resolveTerrains(terrains, scene.entities);
     // 痕迹特效（M2 水滩/沙滩）：地形解算后实体位置为本帧定稿，
     // 喂给带痕迹特效的区域（非 trail 地形为空操作，零成本）
@@ -173,6 +175,7 @@ export class SceneTerrainBinding {
     if (!entity || !this.SceneTerrainCollision) return false;
     if (!scene._terrainCollision) scene._terrainCollision = new this.SceneTerrainCollision({ entityRadius: 12 });
     if (scene.jumpSystem) scene._terrainCollision.setJumpSystem?.(scene.jumpSystem);
+    if (scene.waterFlowSystem) scene._terrainCollision.setWaterFlowSystem?.(scene.waterFlowSystem);
     return scene._terrainCollision.rememberEntityPosition(entity);
   }
 

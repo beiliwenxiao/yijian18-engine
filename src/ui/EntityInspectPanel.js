@@ -13,8 +13,8 @@
 /**
  * EntityInspectPanel.js
  * 实体信息弹窗（点选物体后的认识世界工具）：
- *   - 位置 UI 编辑器可编辑（PC UI / Android UI 页签「属性弹窗」entity-inspect 条目）；
- *     无条目时回退运行时默认：水平居中、屏幕中上部（顶边 92px），不遮挡战斗；
+ *   - 位置 UI 编辑器可编辑（PC UI / Android UI 页签「属性弹窗」entity-inspect 条目的 x/宽度）；
+ *     顶边固定在 E 键交互提示条下方 8px（提示条 top:15px + 单行高 38px + 间距 8px = 61px），不重叠；
  *     换选时内容逐帧刷新（生命值等动态属性保持最新）；
  *   - 条目化渲染：名称 / 类型徽章 / 属性行 / 描述——没有对应信息则不渲染该条目；
  *   - 非模态 UIElement：不阻断世界输入，关闭走点空地 / ESC / RS / 换选 / 选中消失。
@@ -39,7 +39,13 @@ const DESC_LINE_H = 16;
 const MAX_DESC_LINES = 6;
 /** 选中框绿色同系边框 */
 const BORDER_COLOR = 'rgba(60, 196, 106, 0.75)';
-const BG_COLOR = 'rgba(12, 15, 19, 0.92)';
+/** 信息框背景：70% 不透明度 */
+const BG_COLOR = 'rgba(12, 15, 19, 0.7)';
+/** E 键交互提示条（DOM #tips-panel）：top 15px、单行高度 38px；信息框顶边在它下方 8px，避免重叠 */
+const TIPS_PANEL_TOP = 15;
+const TIPS_PANEL_HEIGHT = 38;
+const TIPS_PANEL_GAP = 8;
+const TOP_ALIGN_Y = TIPS_PANEL_TOP + TIPS_PANEL_HEIGHT + TIPS_PANEL_GAP;
 const LABEL_COLOR = '#8a94a3';
 const VALUE_COLOR = '#e8ecf1';
 const DESC_COLOR = '#b9c2cc';
@@ -100,16 +106,14 @@ export class EntityInspectPanel extends UIElement {
       + (descLines.length > 0 ? descLines.length * DESC_LINE_H + 4 : 0);
     this._layoutHeight = height;
     this.height = height;
-    // 固定到屏幕中上部信息区：默认顶边 92px，避免遮挡战斗与底部操作。
-    // UI 编辑器若明确提供 entity-inspect 矩形，则使用其 x/width/y 作为策划覆盖。
+    // 固定到屏幕顶部信息区：顶边低于 E 键提示条 8px，避免与提示条重叠。
+    // UI 编辑器若明确提供 entity-inspect 矩形，则使用其 x/width 作为策划覆盖。
     const editorRect = this._rectProvider?.() || null;
     if (editorRect) {
       this.x = Math.round(Number(editorRect.x) || 0);
       this.width = Math.max(MIN_PANEL_WIDTH, Math.round(Number(editorRect.width)) || PANEL_WIDTH);
     }
-    this.y = editorRect && Number.isFinite(Number(editorRect.y))
-      ? Math.max(8, Math.round(Number(editorRect.y)))
-      : 92;
+    this.y = TOP_ALIGN_Y;
 
     const x = this.x;
     const y = this.y;

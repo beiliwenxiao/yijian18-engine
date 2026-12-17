@@ -76,6 +76,7 @@ export class SceneFramePipeline {
     const meleeAttackSystem = systems.meleeAttack;
     const flightSystem = systems.flight;
     const jumpSystem = systems.jump;
+    const waterFlowSystem = systems.waterFlow;
     const dodgeSystem = systems.dodge;
     const locomotionSystem = systems.locomotion;
     const combatEffects = presentation.combatEffects;
@@ -89,6 +90,7 @@ export class SceneFramePipeline {
     const inputFlow = services.input;
     const hudUpdater = services.hud;
     const runtime = context?.runtime?.sceneRuntime || null;
+    const playerInWater = waterFlowSystem?.isActiveFor?.(player) === true;
     if (!scene.isActive) return;
     if (scene.isPaused) {
       scene.discardPausedInput?.();
@@ -306,7 +308,8 @@ export class SceneFramePipeline {
     const keyboardJumpHeld = scene.inputManager?.isKeyDown?.(scene._layoutJumpKey || 'space') === true;
     const gamepadJumpHeld = scene.inputManager?.isKeyDown?.('jump') === true;
     const touchJumpHeld = scene._jumpHeld === true;
-    const jumpHeldRaw = !worldInputBlocked && (keyboardJumpHeld || touchJumpHeld || gamepadJumpHeld);
+    const jumpHeldRaw = !worldInputBlocked && !playerInWater
+      && (keyboardJumpHeld || touchJumpHeld || gamepadJumpHeld);
     // 「跳离」：受控攀爬中检测跳跃按下沿，按位置分流——
     //   1) 在上部离开区（isAtExit）：脱离攀爬，玩家坐标不变（从出口离开）；
     //   2) 不在离开区 / 无离开区：跳下——跌落到入口区垂直下方，表现类似起跳，飘字「跳下」。
@@ -346,7 +349,7 @@ export class SceneFramePipeline {
     }
     this._climbJumpHeldPrev = jumpHeldRaw;
     if (this._climbDropSuppressCharge && !jumpHeldRaw) this._climbDropSuppressCharge = false;
-    const jumpHeld = !worldInputBlocked && !controlledClimbActive && jumpHeldRaw
+    const jumpHeld = !worldInputBlocked && !playerInWater && !controlledClimbActive && jumpHeldRaw
       && this._climbDropSuppressCharge !== true;
     scene.airAimController?.update?.({
       held: jumpHeld,
@@ -355,6 +358,7 @@ export class SceneFramePipeline {
       moveDirection: worldInputBlocked ? null : (scene.inputManager?.getMoveAxis?.() || null),
       dt: deltaTime,
       blocked: worldInputBlocked
+        || playerInWater
         || scene.playerEntity?.isDead === true
         || scene.dialogueSystem?.isDialogueActive?.() === true
         || scene.meditationSystem?.isActive?.() === true
@@ -363,6 +367,11 @@ export class SceneFramePipeline {
     // 更新跳跃系统（先于普通移动；MovementSystem 会跳过正在跳跃的实体）
     if (jumpSystem && player) {
       jumpSystem.update(deltaTime);
+    }
+
+    // 更新落水冲走/游泳系统：先于普通移动，位置由 WaterFlowSystem 全权驱动
+    if (waterFlowSystem && player) {
+      waterFlowSystem.update(deltaTime, { inputAxis: locomotionAxis });
     }
 
     // 更新轻功飞行系统
@@ -387,7 +396,7 @@ export class SceneFramePipeline {
     let movementResult;
     const playerControlledClimbing = locomotionSystem?.getClimbPresentation?.(player) != null;
     if ((movementInputBlocked || meditationSystem.isActive()
-      || playerMovementLocked || playerControlledClimbing) && player) {
+      || playerMovementLocked || playerControlledClimbing || playerInWater) && player) {
       // 锁定期间复用非玩家实体列表；实体数组或玩家变化时才重建，避免每帧 filter 分配。
       if (scene._meditationEntitySource !== entities ||
           scene._meditationEntityCount !== entities.length ||
@@ -419,6 +428,8 @@ export class SceneFramePipeline {
     // 每帧刚性贴位（±18px，小于碰撞半径和），参与分离会与贴位逻辑打架推挤组合体。
     collisionSystem.update(entities, {
       skipEntity: entity => jumpSystem?.isJumping?.(entity) === true
+        || waterFlowSystem?.isActiveFor?.(entity) === true
+        || (entity === player && playerInWater)
         || entity?.plotDowned === true
         || entity?.getComponent?.('commandState')?.carryState === 'carrying',
       // 当前操控的武将拥有移动优先权：己方军团士兵承担全部分离位移，不能把玩家挤走；

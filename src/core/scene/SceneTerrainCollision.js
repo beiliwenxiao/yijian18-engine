@@ -56,6 +56,8 @@ export class SceneTerrainCollision {
     this.jumpSystem = options.jumpSystem || null;
     /** 攀爬系统（可选）；注入后受控攀爬中的实体跳过地形碰撞（位置由 ClimbSystem 全权驱动）。 */
     this.climbSystem = options.climbSystem || null;
+    /** 落水系统（可选）；落水/游泳中实体跳过地形碰撞（位置由 WaterFlowSystem 接管）。 */
+    this.waterFlowSystem = options.waterFlowSystem || null;
   }
 
   setJumpSystem(jumpSystem) {
@@ -65,6 +67,11 @@ export class SceneTerrainCollision {
 
   setClimbSystem(climbSystem) {
     this.climbSystem = climbSystem || null;
+    return this;
+  }
+
+  setWaterFlowSystem(waterFlowSystem) {
+    this.waterFlowSystem = waterFlowSystem || null;
     return this;
   }
 
@@ -90,7 +97,10 @@ export class SceneTerrainCollision {
       if (!transform) continue;
       // 跳跃（滞空）期间不做地形碰撞（可跳过水池、树、火堆等）；由场景注入 jumpSystem。
       // 受控攀爬同理：攀爬区间常与树冠等碰撞体重叠，位置由 ClimbSystem 全权驱动。
-      if (this.jumpSystem?.isJumping?.(entity) || this.climbSystem?.isClimbing?.(entity)) continue;
+      // 落水/游泳期间同理：位置由 WaterFlowSystem 驱动，不能让河道碰撞再把角色推回岸上。
+      if (this.jumpSystem?.isJumping?.(entity)
+        || this.climbSystem?.isClimbing?.(entity)
+        || this.waterFlowSystem?.isActiveFor?.(entity)) continue;
       const collision = entity.getComponent?.('collision');
       const offsetX = Number(collision?.offsetX) || 0;
       const offsetY = Number(collision?.offsetY) || 0;
@@ -129,13 +139,22 @@ export class SceneTerrainCollision {
       // 不能用 previous（跳跃前的旧位置）——那会把玩家传送回出发点，而不是停在岸边。
       const landing = this.jumpSystem?.getLastLanding?.(entity) || null;
       let landedOnJumpPath = false;
-      if (landing && !isWalkable
-        && this._isPositionInsideAnyShape(spatial, p.x, p.y)) {
-        const backstop = this._findLastWalkableAlongJump(spatial, landing, p);
-        if (backstop) {
-          p.x = backstop.x;
-          p.y = backstop.y;
-          landedOnJumpPath = true;
+      let enteredWater = false;
+      if (landing && !isWalkable) {
+        // 落点在水道（semanticRole='water'）内：进入落水冲走/挣扎游回流程，
+        // 不再沿跳跃路径回退近岸（否则过了中线也会被拉回起跳侧）。
+        const waterShape = this._findWaterShapeAt(spatial, p.x, p.y);
+        if (waterShape && this.waterFlowSystem?.startLanding?.(entity, {
+          x: p.x, y: p.y, shape: waterShape, landing
+        }) === true) {
+          enteredWater = true;
+        } else if (this._isPositionInsideAnyShape(spatial, p.x, p.y)) {
+          const backstop = this._findLastWalkableAlongJump(spatial, landing, p);
+          if (backstop) {
+            p.x = backstop.x;
+            p.y = backstop.y;
+            landedOnJumpPath = true;
+          }
         }
       }
       // 若上一帧位置在可落脚区域内，而当前帧确实落入可碰撞 shape（如跳跃落进河道），
@@ -151,7 +170,7 @@ export class SceneTerrainCollision {
           pushedBackToWalkable = true;
         }
       }
-      if (!pushedBackToWalkable) {
+      if (!pushedBackToWalkable && !enteredWater) {
         // 跳跃落地帧：穿墙判定的起点用「跳跃起点」而不是跳跃前的旧位置——
         // 旧位置在跳跃前的地面上，会让「起跳点→落点」的线段被判为穿墙而弹回出发点。
         const crossFrom = landing
@@ -170,8 +189,10 @@ export class SceneTerrainCollision {
           }
         }
       }
-      // 落地追踪信息只对落地这一帧有效：用毕即清，避免后续帧误用旧跳跃数据。
-      if (landing) this.jumpSystem?.clearLastLanding?.(entity);
+      // 落地追踪信息只对落地这一帧有效：多 terrain 批量解算时等所有 terrain 都读完
+      // 落点信息后再清（resolveTerrains 末尾统一清），否则先遍历到的空/邻 chunk 会提前
+      // 清掉落点，导致含河道的 chunk 看不到 landing 而被穿墙判定弹回起跳点。
+      if (landing && !previousPositions) this.jumpSystem?.clearLastLanding?.(entity);
       if (hasCollisionOffset) {
         transform.position.x = p.x - offsetX;
         transform.position.y = p.y - offsetY;
@@ -205,9 +226,13 @@ export class SceneTerrainCollision {
       this.resolveEntities(terrain, entities, options);
     }
     for (const [entity] of previousPositions) {
-      // 跳跃/攀爬中的实体位置由对应系统全权驱动，不更新已解算位置记忆，
+      // 落点追踪信息所有 terrain 已消费完毕，统一清理（仅落地帧有效）。
+      this.jumpSystem?.clearLastLanding?.(entity);
+      // 跳跃/攀爬/落水中的实体位置由对应系统全权驱动，不更新已解算位置记忆，
       // 这样落地时 previous 保持为起跳点，可正确推回起跳的可落脚区域。
-      if (this.jumpSystem?.isJumping?.(entity) || this.climbSystem?.isClimbing?.(entity)) continue;
+      if (this.jumpSystem?.isJumping?.(entity)
+        || this.climbSystem?.isClimbing?.(entity)
+        || this.waterFlowSystem?.isActiveFor?.(entity)) continue;
       const transform = entity?.getComponent?.('transform');
       if (!transform) continue;
       const collision = entity.getComponent?.('collision');
@@ -280,6 +305,63 @@ export class SceneTerrainCollision {
       if (this._pointInShape(spatial.unboundedShapes[index], x, y)) return true;
     }
     return false;
+  }
+
+  /** 查询世界坐标点所在的水道 shape；不在水道内返回 null。 */
+  queryWaterSurfaceAt(terrains, x, y) {
+    if (!terrains?.length || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return null;
+    for (let index = 0; index < terrains.length; index++) {
+      const terrain = terrains[index];
+      if (!terrain) continue;
+      const trees = terrain.getTreeColliders ? terrain.getTreeColliders() : [];
+      const shapes = terrain._collisionShapes || [];
+      const walkables = terrain._walkableShapes || [];
+      const ponds = terrain.waterPatches || [];
+      const spatial = this._getSpatialIndex(terrain, trees, shapes, walkables, ponds, this.entityRadius);
+      const water = this._findWaterShapeAt(spatial, Number(x), Number(y));
+      if (water) return water;
+    }
+    return null;
+  }
+
+  /**
+   * 点是否可站立：在 walkable 内，或不在任何阻挡 shape（含水道）内。
+   * 供落水挣扎游回岸边判定使用；只读查询。
+   */
+  isStandableLocation(terrains, x, y) {
+    if (!terrains?.length || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return false;
+    let blocked = false;
+    let inWater = false;
+    for (let index = 0; index < terrains.length; index++) {
+      const terrain = terrains[index];
+      if (!terrain) continue;
+      const trees = terrain.getTreeColliders ? terrain.getTreeColliders() : [];
+      const shapes = terrain._collisionShapes || [];
+      const walkables = terrain._walkableShapes || [];
+      const ponds = terrain.waterPatches || [];
+      const spatial = this._getSpatialIndex(terrain, trees, shapes, walkables, ponds, this.entityRadius);
+      const nearbyWalkables = this._querySpatial(spatial.walkables, x, y);
+      for (let i = 0; i < nearbyWalkables.length; i++) {
+        if (this._pointInShape(nearbyWalkables[i], x, y)) return true;
+      }
+      for (let i = 0; i < spatial.unboundedWalkables.length; i++) {
+        if (this._pointInShape(spatial.unboundedWalkables[i], x, y)) return true;
+      }
+      const nearbyShapes = this._querySpatial(spatial.shapes, x, y);
+      for (let i = 0; i < nearbyShapes.length; i++) {
+        const shape = nearbyShapes[i];
+        if (!this._pointInShape(shape, x, y)) continue;
+        if (this._isWaterShape(shape)) inWater = true;
+        else blocked = true;
+      }
+      for (let i = 0; i < spatial.unboundedShapes.length; i++) {
+        const shape = spatial.unboundedShapes[i];
+        if (!this._pointInShape(shape, x, y)) continue;
+        if (this._isWaterShape(shape)) inWater = true;
+        else blocked = true;
+      }
+    }
+    return !blocked && !inWater;
   }
 
   /** 显式使动态碰撞体变更后的 terrain 索引失效。 */
@@ -718,6 +800,24 @@ export class SceneTerrainCollision {
       }
     }
     return best;
+  }
+
+  /** @private 是否水道碰撞 shape（场景 shape 的 semanticRole='water' 或显式 water:true）。 */
+  _isWaterShape(shape) {
+    return Boolean(shape) && (shape.semanticRole === 'water' || shape.water === true);
+  }
+
+  /** @private 在单个 terrain 的空间索引中查找包含该点的水道 shape。 */
+  _findWaterShapeAt(spatial, x, y) {
+    const nearby = this._querySpatial(spatial.shapes, x, y);
+    for (let i = 0; i < nearby.length; i++) {
+      if (this._isWaterShape(nearby[i]) && this._pointInShape(nearby[i], x, y)) return nearby[i];
+    }
+    for (let i = 0; i < spatial.unboundedShapes.length; i++) {
+      const shape = spatial.unboundedShapes[i];
+      if (this._isWaterShape(shape) && this._pointInShape(shape, x, y)) return shape;
+    }
+    return null;
   }
 
   /** @private 判定点是否落在任一可碰撞 shape 内部（不含实体半径外沿）。 */

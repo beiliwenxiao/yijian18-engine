@@ -1371,6 +1371,25 @@ export class BaseGameSceneSetup extends Scene {
         if (prompt) this._hintPresenter?.showHint(prompt, '交互');
         else this._hintPresenter?.hideHint();
       },
+      onInteractChoices: candidates => {
+        const view = this.interactionChoiceView;
+        if (!view || !Array.isArray(candidates) || candidates.length < 2) return false;
+        return view.open({
+          title: '选择交互',
+          description: '此处有多个可用操作，请选择',
+          defaultActionId: candidates[0].bindingId,
+          allowCancel: true,
+          actions: candidates.map(candidate => ({
+            id: candidate.bindingId,
+            // prompt 含 {interact} 等占位符，按当前输入方案格式化（与顶部交互提示同源）
+            label: InputHints.format(candidate.choiceLabel || candidate.prompt || candidate.triggerId),
+            onClick: () => {
+              view.close();
+              return this._sceneTriggerBindings?.executeInteractBinding(candidate.bindingId);
+            }
+          }))
+        });
+      },
       // 路牌驿站（2026-12-07 巫师3式传送）：进入路牌范围=发现（写 storyState 入档）；
       // E 在路牌上且有其他已发现路牌 → 打开传送菜单，否则回落原剧情链（首次随军直达）。
       onTravelDiscover: payload => this._handleTravelDiscover(payload),
