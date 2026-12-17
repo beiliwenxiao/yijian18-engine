@@ -210,7 +210,7 @@
     {
       "id": "shadow",
       "bone": "hips",
-      "z": 2,
+      "z": 3,
       "attachment": {
         "type": "empty"
       }
@@ -218,7 +218,7 @@
     {
       "id": "spearBack",
       "bone": "back",
-      "z": 1,
+      "z": 2,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.weapon-spear",
@@ -241,7 +241,7 @@
     {
       "id": "axeBack",
       "bone": "back",
-      "z": 34,
+      "z": 33,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.weapon-axe",
@@ -264,13 +264,13 @@
     {
       "id": "skirtBack",
       "bone": "hips",
-      "z": 32,
+      "z": 31,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.skirt-back",
         "partId": "part.skirt.back",
-        "x": -0.17,
-        "y": 8.98,
+        "x": -0.2,
+        "y": 8.7,
         "rot": 0,
         "width": 54.4,
         "height": 54.4,
@@ -287,7 +287,7 @@
     {
       "id": "armUR",
       "bone": "upperArmR",
-      "z": 27,
+      "z": 26,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.humanoid.upper-arm",
@@ -311,7 +311,7 @@
     {
       "id": "armFR",
       "bone": "forearmR",
-      "z": 28,
+      "z": 27,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.humanoid.forearm",
@@ -382,7 +382,7 @@
     {
       "id": "torsoSlot",
       "bone": "chest",
-      "z": 26,
+      "z": 25,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.humanoid.chest",
@@ -448,7 +448,7 @@
     {
       "id": "skirtFront",
       "bone": "spine",
-      "z": 25,
+      "z": 24,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.humanoid.waist",
@@ -514,13 +514,13 @@
     {
       "id": "headFront",
       "bone": "head",
-      "z": 5,
+      "z": 6,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.head-front",
         "partId": "part.head.head-front",
         "x": -0.5,
-        "y": -7,
+        "y": -7.2,
         "rot": 0,
         "visible": true,
         "width": 64,
@@ -537,7 +537,7 @@
     {
       "id": "headSide",
       "bone": "head",
-      "z": 6,
+      "z": 7,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.head-side",
@@ -561,7 +561,7 @@
     {
       "id": "headBack",
       "bone": "head",
-      "z": 7,
+      "z": 8,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.head-back",
@@ -584,7 +584,7 @@
     {
       "id": "hairFront",
       "bone": "head",
-      "z": 8,
+      "z": 36,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.hair-heroine-front",
@@ -654,7 +654,7 @@
     {
       "id": "legThighR",
       "bone": "thighR",
-      "z": 31,
+      "z": 30,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.humanoid.thigh",
@@ -678,7 +678,7 @@
     {
       "id": "legThighL",
       "bone": "thighL",
-      "z": 3,
+      "z": 4,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.humanoid.thigh",
@@ -702,7 +702,7 @@
     {
       "id": "legCalfL",
       "bone": "shinL",
-      "z": 4,
+      "z": 5,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.humanoid.shin",
@@ -801,7 +801,7 @@
     {
       "id": "weaponSkinningKnife-waist",
       "bone": "hips",
-      "z": 36,
+      "z": 35,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.weapon-skinningKnife",
@@ -829,7 +829,7 @@
     {
       "id": "weaponWolfFang",
       "bone": "spine",
-      "z": 0,
+      "z": 1,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.weapon-wolfFang",
@@ -907,7 +907,7 @@
     {
       "id": "weaponAxe",
       "bone": "forearmR",
-      "z": 33,
+      "z": 32,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.parts.weapon-axe",
@@ -932,17 +932,17 @@
     {
       "id": "neckSlot",
       "bone": "neck",
-      "z": 24,
+      "z": 0,
       "attachment": {
         "type": "image",
         "assetId": "player-girl-002.humanoid.neck",
         "partId": "part.humanoid.neck",
-        "x": 0,
-        "y": -1,
+        "x": -0.4,
+        "y": 0.4,
         "rot": 0,
         "visible": true,
-        "width": 6,
-        "height": 6,
+        "width": 8,
+        "height": 8,
         "directionOffsets": {
           "side": {
             "x": -1,
@@ -1087,7 +1087,7 @@
     {
       "id": "armorTorso",
       "bone": "chest",
-      "z": 29,
+      "z": 28,
       "attachment": {
         "type": "image",
         "x": 0.6,
@@ -1109,7 +1109,7 @@
     {
       "id": "armorSkirt",
       "bone": "spine",
-      "z": 35,
+      "z": 34,
       "attachment": {
         "type": "image",
         "x": 0.3,
@@ -1208,7 +1208,7 @@
     {
       "id": "armorWristR",
       "bone": "forearmR",
-      "z": 30,
+      "z": 29,
       "attachment": {
         "type": "image",
         "x": -0.1,
