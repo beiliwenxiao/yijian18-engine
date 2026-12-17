@@ -814,9 +814,9 @@
         "visible": true,
         "directionOffsets": {
           "side": {
-            "x": 4.5,
-            "y": 1,
-            "rot": -273.2
+            "x": -9.7,
+            "y": -0.2,
+            "rot": -197.5
           },
           "up": {
             "x": 10,
