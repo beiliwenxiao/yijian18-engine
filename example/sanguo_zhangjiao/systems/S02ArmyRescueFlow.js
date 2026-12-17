@@ -776,27 +776,49 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 主角卧营养伤 → 任务对话开始后半坐（2026-11-29 用户裁定）：
-   * 躺卧期间任一对话激活（任务开场/起事宣言等）即切坐姿（稻草铺上半坐），
-   * 只执行一次；苏醒/解除附身时清标志回到站立链。
+   * 主角是否已「清醒」：S02 开场昏迷（prologue 张角救人）期间应躺卧；
+   * 苏醒对话 dialogue.s02.awakening 开始（或已播完，含读档恢复）后进入半坐。
+   */
+  _isProtagonistAwake() {
+    const dialogueSystem = this.scene.dialogueSystem;
+    if (!dialogueSystem) return false;
+    const current = (typeof dialogueSystem.getCurrentDialogue === 'function'
+      ? dialogueSystem.getCurrentDialogue()
+      : null) || dialogueSystem.currentDialogue || null;
+    if (current?.id === 'dialogue.s02.awakening') return true;
+    if (typeof dialogueSystem.hasCompleted === 'function') {
+      return dialogueSystem.hasCompleted('dialogue.s02.awakening') === true;
+    }
+    // 极简对话替身无 id/完成记录接口时沿用旧口径：对话激活即半坐
+    return typeof dialogueSystem.isDialogueActive === 'function'
+      && dialogueSystem.isDialogueActive() === true;
+  }
+
+  /**
+   * 主角卧营养伤 → 清醒后半坐（稻草铺上半坐）：
+   * 开场昏迷对话期间保持躺卧，dialogue.s02.awakening 开始后切坐姿，
+   * 只执行一次；解除附身/苏醒起立时清标志回到站立链。
    * 半坐走引擎 _posture 硬状态（场景坐/躺按钮同款机制）：优先级高于 walk/idle，
    * 被外部改写时映射器逐帧对账自动拉回，不存在 hold 过期问题。
    * playAnimation('sit') 仍需调用一次——打断 stretcher 循环剪辑的离散 hold
    * （循环 hold 永不过期会提前 return 屏蔽连续链，_posture 不会被应用），
    * 之后 sit hold 480ms 过期由 _posture 钉住坐姿。
-   * 资产缺 sit 剪辑（female-hero 整帧素材无坐姿帧表）时保持躺卧不进半坐。
-   * （2026-11-30 根因修正：此前只 playAnimation('sit')，skeleton.player 的 sit
-   * 是非循环 480ms 剪辑，离散 hold 播完过期后连续链回 idle_down——开场对话后
-   * 主角一直站立的真因；female-hero 缺 sit 是排查时的资产探测误会。）
+   * 资产缺 sit 剪辑时保持躺卧不进半坐。
    */
   _tickProtagonistHalfSit() {
     if (this._protagonistLying !== true || this._protagonistHalfSat === true) return;
-    if (this.scene.dialogueSystem?.isDialogueActive?.() !== true) return;
+    if (this._isProtagonistAwake() !== true) return;
     const protagonist = this._possession?.protagonist || this.scene.playerEntity;
+    const sprite = protagonist?.getComponent?.('sprite');
+    if (sprite) {
+      // 附身期间主角不归玩家操控，残留行走标记会让映射器判「移动自动起身」清掉坐/躺硬状态
+      sprite.isWalking = false;
+      sprite.isStopping = false;
+    }
     const asset = protagonist?.getComponent?.('skeleton')?.skeletonAsset || null;
     if (!asset || !hasClip(asset, 'sit')) return;
     protagonist._posture = 'sit';
-    protagonist?.getComponent?.('sprite')?.playAnimation?.('sit');
+    sprite?.playAnimation?.('sit');
     this._protagonistHalfSat = true;
   }
 
@@ -805,23 +827,28 @@ export class S02ArmyRescueCoordinator {
    * 躺卧（stretcher）或半坐（_posture='sit' 硬状态，映射器自会逐帧对账，
    * 此处只补被外部清掉的标志）。躺卧段任何系统误播 idle/walk 都会把主角
    * 拽回站立——每帧轻查当前剪辑，被连续状态覆盖即拉回躺卧姿态；一次性
-   * 演出剪辑（attack 等离散动作）不打断；行走中不抢（映射器自动起身链接管）。
+   * 演出剪辑（attack 等离散动作）不打断。附身期间主角不可操作，先清掉
+   * 残留的 isWalking/isStopping，避免映射器按「移动自动起身」清掉坐/躺姿态。
    */
   _assertProtagonistLyingPose() {
     if (this._protagonistLying !== true || !this._possession) return;
     const protagonist = this._possession.protagonist || this.scene.playerEntity;
     const sprite = protagonist?.getComponent?.('sprite');
     if (!sprite) return;
+    sprite.isWalking = false;
+    sprite.isStopping = false;
     const asset = protagonist?.getComponent?.('skeleton')?.skeletonAsset || null;
-    let target = this._protagonistHalfSat === true ? 'sit' : 'stretcher';
+    let target = (this._protagonistHalfSat === true || this._isProtagonistAwake() === true) ? 'sit' : 'stretcher';
     if (target === 'sit' && (!asset || !hasClip(asset, 'sit'))) target = 'stretcher';
-    if (target === 'sit' && protagonist._posture !== 'sit' && sprite.isWalking !== true) {
+    if (target === 'sit' && protagonist._posture !== 'sit') {
       protagonist._posture = 'sit';
+    } else if (target !== 'sit' && protagonist._posture === 'sit') {
+      protagonist._posture = '';
     }
     if (!asset || !hasClip(asset, target)) return;
     const current = String(sprite.currentAnimation || '');
-    if (current === target || sprite.isWalking === true) return;
-    if (current && !/^(idle|walk)(_|$)/.test(current)) return;
+    if (current === target) return;
+    if (current && !/^(idle|walk|stand_from_)(_|$)/.test(current)) return;
     sprite.playAnimation?.(target);
   }
 
@@ -2370,8 +2397,14 @@ export class S02ArmyRescueCoordinator {
         protagonistTransform.position.y = 468 + (campOffset.y || 0);
       }
     }
-    protagonist.getComponent?.('sprite')?.playAnimation?.('stretcher');
-    // 躺卧中：任务对话开始后半坐起来（update 轮询）
+    const protagonistSprite = protagonist.getComponent?.('sprite');
+    if (protagonistSprite) {
+      // 附身前玩家可能正处于行走状态，残留标记会让映射器自动起身清掉躺卧姿态
+      protagonistSprite.isWalking = false;
+      protagonistSprite.isStopping = false;
+    }
+    protagonistSprite?.playAnimation?.('stretcher');
+    // 躺卧中：昏迷开场保持躺姿，清醒对话开始后半坐起来（update 轮询）
     this._protagonistLying = true;
     this._protagonistHalfSat = false;
     layout.bindPlayer(zhangjiao, { syncCameraPosition: true, log: false });
