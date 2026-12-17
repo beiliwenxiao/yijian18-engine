@@ -26,6 +26,10 @@ const FACTION_LABELS = Object.freeze({
 /** NPC 头顶攻击倒计时条几何：条高 3px，行距 4px（3 + 1 行间空隙），与血条之间留 1px。 */
 const COUNTDOWN_BAR_HEIGHT = 3;
 const COUNTDOWN_ROW_STEP = 4;
+/** 怒气/体力条：各 3px 高、1px 间距，两条合计让 8px 垂直空间。 */
+const OVERHEAD_RESOURCE_BAR_HEIGHT = 3;
+const OVERHEAD_RESOURCE_ROW_STEP = 4;
+const OVERHEAD_RESOURCE_STACK = OVERHEAD_RESOURCE_ROW_STEP * 2;
 /** 普通单位「被攻击」头顶血条保留窗口（毫秒，2026-12-06 用户裁定）：受击后短暂显示。 */
 const OVERHEAD_DAMAGE_GRACE_MS = 4000;
 
@@ -354,7 +358,6 @@ export class EntityRenderer2D {
       //   扎营可攻击工事（building：营栅/营门/箭塔建筑实体）按普通单位规则显血条。
       const isBoss = entity.isBoss === true;
       const isSelected = this.isEntitySelected(entity) === true;
-      const countdownLayout = isBoss ? this._getAttackCountdownLayout(entity, stats, npc) : null;
       const entityType = entity.type;
       if (entityType === 'prop' || entityType === 'resourceNode') {
         this._renderInteractionPrompt(ctx, npc, x, y);
@@ -362,6 +365,11 @@ export class EntityRenderer2D {
       }
       const isPlayer = entityType === 'player';
       const isGeneral = !isPlayer && !isBoss && this.isGeneralUnit(entity) === true;
+      const countdownLayout = isBoss ? this._getAttackCountdownLayout(entity, stats, npc) : null;
+      // 玩家/将领/Boss 展示怒气与体力；选中的普通单位只显示血条，避免头顶信息过长。
+      const showResourceBars = isPlayer || isGeneral || isBoss;
+      const nameUpOffset = (countdownLayout ? countdownLayout.reserve * COUNTDOWN_ROW_STEP + 1 : 0)
+        + (showResourceBars ? OVERHEAD_RESOURCE_STACK : 0);
       const persistent = isPlayer || isGeneral || isBoss || isSelected;
       if (!persistent) {
         // 普通单位：战斗中或受击窗口内只显血条（名字不显），其余时刻头顶干净
@@ -373,8 +381,7 @@ export class EntityRenderer2D {
       }
       const showName = isBoss || isSelected || isGeneral || entityType === 'npc';
       if (showName) {
-        this._renderName(ctx, entity, npc, x, y, height,
-          countdownLayout ? countdownLayout.reserve * COUNTDOWN_ROW_STEP + 1 : 0);
+        this._renderName(ctx, entity, npc, x, y, height, nameUpOffset);
       }
       this._renderInteractionPrompt(ctx, npc, x, y);
       // 玩家/将领血条常显（2026-12-06 用户裁定）；boss/选中沿用原路径。
@@ -383,7 +390,8 @@ export class EntityRenderer2D {
       const showBar = isPlayer || isGeneral || isBoss || isSelected;
       if (showBar) {
         this._renderHealthBar(ctx, entity, stats, npc, x, y, height, isGeneral);
-        // 攻击倒计时条叠在血条之上（名字已上移让位）
+        if (showResourceBars) this._renderResourceBars(ctx, stats, x, y, height);
+        // 攻击倒计时条叠在资源条之上（名字已上移让位）
         if (countdownLayout) this._drawAttackCountdowns(ctx, countdownLayout, x, y, height);
       }
     }
@@ -1041,6 +1049,33 @@ export class EntityRenderer2D {
     ctx.strokeRect(barX, barY, barWidth, barHeight);
   }
 
+  /** 怒气（橘红）与体力（橙黄）两条；无对应属性时跳过该条。 */
+  _renderResourceBars(ctx, stats, x, y, height) {
+    if (!stats) return;
+    const barWidth = 40;
+    const barX = Math.round(x - barWidth / 2);
+    const healthTop = y - height - 8;
+    const rows = [
+      { value: stats.mp, max: stats.maxMp, color: '#ff5a1f' },
+      { value: stats.stamina, max: stats.maxStamina, color: '#ffc02d' }
+    ];
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index];
+      const max = Math.max(0, Number(row.max) || 0);
+      if (!(max > 0)) continue;
+      const ratio = Math.max(0, Math.min(1, (Number(row.value) || 0) / max));
+      // 血条顶向上：怒气紧邻血条，体力位于怒气上方。
+      const barY = Math.round(healthTop - (index + 1) * OVERHEAD_RESOURCE_ROW_STEP);
+      ctx.fillStyle = 'rgba(20, 16, 12, 0.88)';
+      ctx.fillRect(barX, barY, barWidth, OVERHEAD_RESOURCE_BAR_HEIGHT);
+      ctx.fillStyle = row.color;
+      ctx.fillRect(barX, barY, Math.round(barWidth * ratio), OVERHEAD_RESOURCE_BAR_HEIGHT);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(barX + 0.5, barY + 0.5, barWidth - 1, OVERHEAD_RESOURCE_BAR_HEIGHT - 1);
+    }
+  }
+
   /**
    * 攻击倒计时布局计算（render 主流程先调，行数驱动名字上移；血条显示则倒计时显示）：
    * - 编排 NPC：EnemySkillDirector 发布的 entity.attackActionCountdowns（接敌期间恒存在，
@@ -1079,7 +1114,7 @@ export class EntityRenderer2D {
    */
   _drawAttackCountdowns(ctx, layout, x, y, height) {
     const barWidth = 40;
-    const top = y - height - 9 - COUNTDOWN_BAR_HEIGHT; // 首行底边 = 血条顶（y-height-8）上方 1px
+    const top = y - height - 9 - COUNTDOWN_BAR_HEIGHT - OVERHEAD_RESOURCE_STACK; // 资源条上方 1px
     let row = 0;
     for (const entry of layout.entries) {
       if (!entry) continue;

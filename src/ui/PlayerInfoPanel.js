@@ -1216,37 +1216,13 @@ export class PlayerInfoPanel extends UIElement {
     const canvasWidth = ctx.canvas.width;
     const canvasHeight = ctx.canvas.height;
 
-    // 手柄焦点锚定槽位；否则显示在鼠标右侧
-    const focusSlotRect = this.hoveredEquipSlot ? null : this.equipSlots[this.focusedEquipSlot];
-    const anchorX = focusSlotRect ? focusSlotRect.x + focusSlotRect.width : this.mouseX;
-    const anchorY = focusSlotRect ? focusSlotRect.y : this.mouseY;
-
-    // 默认显示在锚点右侧
-    let tooltipX = anchorX + 15;
-    let tooltipY = anchorY - 20;
-
-    // 如果超出右边界，显示在锚点左侧
-    if (tooltipX + tooltipWidth > canvasWidth) {
-      tooltipX = anchorX - tooltipWidth - 15;
-    }
-    
-    // 如果左侧也超出，显示在面板右侧
-    if (tooltipX < 0) {
-      tooltipX = this.x + this.width + 10;
-      // 如果面板右侧也超出，显示在面板左侧
-      if (tooltipX + tooltipWidth > canvasWidth) {
-        tooltipX = this.x - tooltipWidth - 10;
-      }
-    }
-    
-    // 如果超出下边界，向上调整
-    if (tooltipY + tooltipHeight > canvasHeight) {
-      tooltipY = canvasHeight - tooltipHeight - 10;
-    }
-    
-    // 如果超出上边界，向下调整
-    if (tooltipY < 0) {
-      tooltipY = 10;
+    // 固定到屏幕中上部信息区，不再锚定装备槽或鼠标。
+    const viewWidth = Number(ctx.canvas?.logicalWidth) || canvasWidth;
+    const viewHeight = Number(ctx.canvas?.logicalHeight) || canvasHeight;
+    let tooltipX = Math.round((viewWidth - tooltipWidth) / 2);
+    let tooltipY = 92;
+    if (tooltipY + tooltipHeight > viewHeight - 12) {
+      tooltipY = Math.max(12, viewHeight - tooltipHeight - 12);
     }
     
     // 稀有度颜色

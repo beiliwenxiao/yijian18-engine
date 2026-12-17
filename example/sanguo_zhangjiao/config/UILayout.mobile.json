@@ -492,11 +492,11 @@
       "kind": "panel",
       "anchor": "topleft",
       "x": 480,
-      "y": 300,
+      "y": 92,
       "width": 320,
       "height": 200,
       "xPct": 0.375,
-      "yPct": 0.5,
+      "yPct": 0.12778,
       "wPct": 0.25,
       "hPct": 0.33333
     }

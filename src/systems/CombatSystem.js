@@ -84,6 +84,7 @@ export class CombatSystem {
     // 兵种克制/阵型加成（UnitCombatModifiers）：画像提供器由装配层注入（编组单位 →
     // 兵种声明 + 当前阵型）；克制表可由 config.unitCounterTable 覆盖，缺省 P4b 内置表。
     this._unitCombatProfileProvider = null;
+    this._armyCommanderModifierProvider = null;
     this.unitCounterTable = config.unitCounterTable || DEFAULT_UNIT_COUNTER_TABLE;
 
     // M3 军团回写（2026-12-12）：兵势提供器（军团气势 P，供 AOE 半径派生）与
@@ -1499,12 +1500,29 @@ export class CombatSystem {
     if (classMultiplier !== 1 && damage > 0) {
       damage = Math.max(1, Math.round(damage * classMultiplier));
     }
+    const commanderMultiplier = this._resolveCommanderDamageMultiplier(attacker, target);
+    if (commanderMultiplier !== 1 && damage > 0) {
+      damage = Math.max(1, Math.round(damage * commanderMultiplier));
+    }
     return damage;
   }
 
   /** 注入兵种/阵型画像提供器 (entity) => { unitClass, formation } | null（装配层接线）。 */
   setUnitCombatProfileProvider(provider) {
     this._unitCombatProfileProvider = typeof provider === 'function' ? provider : null;
+  }
+
+  /** 注入军团主将修正提供器：(entity) => { attack, defense }，仅作用于有军团归属的单位。 */
+  setArmyCommanderModifierProvider(provider) {
+    this._armyCommanderModifierProvider = typeof provider === 'function' ? provider : null;
+  }
+
+  _resolveCommanderDamageMultiplier(attacker, target) {
+    if (!this._armyCommanderModifierProvider) return 1;
+    const attackerModifiers = this._armyCommanderModifierProvider(attacker) || null;
+    const targetModifiers = this._armyCommanderModifierProvider(target) || null;
+    return Math.max(0, Number(attackerModifiers?.attack) || 1)
+      * Math.max(0, Number(targetModifiers?.defense) || 1);
   }
 
   /**
@@ -2903,7 +2921,10 @@ export class CombatSystem {
         ? (a, t, el, dmg) => this.elementSystem.calculateElementDamage(casterStats, targetStats, el, dmg)
         : null
     });
-    return result.damage;
+    const commanderMultiplier = this._resolveCommanderDamageMultiplier(caster, target);
+    return result.damage > 0 && commanderMultiplier !== 1
+      ? Math.max(1, Math.round(result.damage * commanderMultiplier))
+      : result.damage;
   }
 
   /**

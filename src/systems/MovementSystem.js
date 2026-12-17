@@ -17,6 +17,14 @@
 
 import { Logger } from '../core/Logger.js';
 import { PathfindingSystem } from './PathfindingSystem.js';
+import { STAMINA_RUN_COST_PER_SECOND } from '../ecs/components/StatsComponent.js';
+
+/** 同向两次起步的最大间隔（秒）。 */
+const SPRINT_DOUBLE_TAP_WINDOW = 0.5;
+/** 体力耗尽后，回复到上限的 20% 才允许再次触发奔跑，避免零点体力反复启停。 */
+const SPRINT_RECOVERY_RATIO = 0.2;
+/** 与状态映射器同向判定一致：约 37° 内视为同一方向。 */
+const SPRINT_DIRECTION_DOT_THRESHOLD = 0.8;
 
 /** 探针日志坐标格式化：保留 2 位小数（消除 489.00000000000006 之类的浮点噪声） */
 const fmtCoord = (n) => Math.round(n * 100) / 100;
@@ -74,7 +82,16 @@ export class MovementSystem {
       Number(config.axisDirectionDotThreshold) || 0.8
     ));
     this._navigationStates = new WeakMap();
-    
+    /** 玩家奔跑输入状态：双击同向起步触发，停步/换向/体力耗尽退出。 */
+    this._sprintState = {
+      lastTapAt: -Infinity,
+      lastDirection: null,
+      wasHeld: false,
+      running: false,
+      exhausted: false
+    };
+    this._elapsedSeconds = 0;
+
     // 地图边界（默认无限大）
     this.mapBounds = config.mapBounds || {
       minX: -Infinity,
@@ -267,6 +284,76 @@ export class MovementSystem {
     movement?.stop?.(); // 清掉残余速度，彻底停止
     if (sprite?.useAnimatedSprite) sprite.setWalking(false);
     if (sprite && sprite.currentAnimation !== 'idle') sprite.playAnimation?.('idle');
+    if (entity === this.playerEntity || entity?.type === 'player') this._setPlayerRunning(entity, false);
+  }
+
+  /** 写回玩家奔跑标记；骨骼映射器与体力恢复共用这一事实。 */
+  _setPlayerRunning(entity, running) {
+    if (!entity) return;
+    const next = running === true;
+    if (entity._isRunning !== next) entity._isRunning = next;
+    if (!next && this._sprintState.running) this._sprintState.running = false;
+  }
+
+  /**
+   * 双击同向起步 → 奔跑；奔跑中持续消耗体力。
+   * 只处理键盘/摇杆轴输入，右键寻路不触发奔跑。
+   * @returns {boolean} 本帧是否允许奔跑
+   */
+  _updatePlayerSprint(playerEntity, stats, vx, vy, magnitude, deltaTime) {
+    const state = this._sprintState;
+    const hasInput = magnitude > 0 && Number.isFinite(vx) && Number.isFinite(vy);
+    if (!hasInput) {
+      state.wasHeld = false;
+      state.running = false;
+      this._setPlayerRunning(playerEntity, false);
+      return false;
+    }
+
+    const length = Math.hypot(vx, vy) || 1;
+    const direction = { x: vx / length, y: vy / length };
+    if (state.running && state.lastDirection
+      && direction.x * state.lastDirection.x + direction.y * state.lastDirection.y
+        < SPRINT_DIRECTION_DOT_THRESHOLD) {
+      state.running = false;
+    }
+
+    const freshPress = !state.wasHeld;
+    const previousDirection = state.lastDirection;
+    if (freshPress) {
+      const sameDirection = previousDirection
+        && direction.x * previousDirection.x + direction.y * previousDirection.y
+          >= SPRINT_DIRECTION_DOT_THRESHOLD;
+      if (sameDirection && this._elapsedSeconds - state.lastTapAt <= SPRINT_DOUBLE_TAP_WINDOW) {
+        state.running = true;
+      }
+      state.lastTapAt = this._elapsedSeconds;
+    }
+    // 松键不清方向：它是下一次「同向双击」的比较基准。
+    state.lastDirection = direction;
+    state.wasHeld = true;
+
+    if (!stats || !(Number(stats.maxStamina) > 0)) {
+      state.running = false;
+      this._setPlayerRunning(playerEntity, false);
+      return false;
+    }
+    if (state.exhausted) {
+      if (stats.stamina >= stats.maxStamina * SPRINT_RECOVERY_RATIO) state.exhausted = false;
+      else state.running = false;
+    }
+    if (state.running) {
+      const cost = Math.max(0, Number(stats.staminaRunCost) || STAMINA_RUN_COST_PER_SECOND)
+        * Math.max(0, Number(deltaTime) || 0);
+      stats.stamina = Math.max(0, Number(stats.stamina) || 0) - cost;
+      if (stats.stamina <= 0) {
+        stats.stamina = 0;
+        state.running = false;
+        state.exhausted = true;
+      }
+    }
+    this._setPlayerRunning(playerEntity, state.running);
+    return state.running;
   }
 
   _advanceContactLock(entity, deltaTime) {
@@ -472,6 +559,13 @@ export class MovementSystem {
    */
   update(deltaTime, entities) {
     const player = this.playerEntity || entities.find(e => e.type === 'player');
+    this._elapsedSeconds += Math.max(0, Number(deltaTime) || 0);
+    // 玩家被模态/采集锁排除在本帧移动列表外时，不会走进 handleKeyboardInput；
+    // 在这里统一退出奔跑，避免残留 _isRunning 导致体力恢复被持续跳过。
+    if (this.playerEntity && Array.isArray(entities) && !entities.includes(this.playerEntity)) {
+      this._sprintState.wasHeld = false;
+      this._setPlayerRunning(this.playerEntity, false);
+    }
     this._advanceContactLock(player, deltaTime);
     this._advanceNavigationState(player, deltaTime);
     for (const entity of entities) {
@@ -530,6 +624,11 @@ export class MovementSystem {
       this._stopEntityMovement(playerEntity);
       return;
     }
+    // 模态/位移能力接管时清空奔跑沿状态，防止关闭面板后旧按键被误认为第二次按下。
+    if (this.isMovementLocked(playerEntity)) {
+      this._sprintState.wasHeld = false;
+      this._setPlayerRunning(playerEntity, false);
+    }
     if (this.isContactMovementLocked(playerEntity)) {
       this._stopEntityMovement(playerEntity);
       this._accumulateBlockedTime(playerEntity, deltaTime);
@@ -574,6 +673,13 @@ export class MovementSystem {
       type: 'move', source: 'axis', direction: { x: vx, y: vy }, magnitude
     });
     const { entity, movement, sprite, routedToVehicle } = target;
+    const sprinting = !routedToVehicle && playerEntity?.type === 'player'
+      && !this.isMovementLocked(playerEntity)
+      && this._updatePlayerSprint(
+        playerEntity,
+        playerEntity.getComponent?.('stats') || null,
+        vx, vy, magnitude, deltaTime
+      );
     if (!movement || movement.enabled === false
       || (!routedToVehicle && this.isMovementLocked(playerEntity))) return;
 
@@ -599,6 +705,7 @@ export class MovementSystem {
         }
       }
       speed = Math.max(0, Number(speed) || 0);
+      if (sprinting) speed *= 3;
       // vx/vy 已按 magnitude 缩放（键盘归一化为 ±1，摇杆含模拟量），
       // 再乘 magnitude 会把摇杆量平方（半程推杆 0.42²≈0.18 倍速），这里只乘一次。
       movement.startKeyboardMovement(vx * speed, vy * speed);
@@ -606,6 +713,9 @@ export class MovementSystem {
       return;
     }
 
+    if (!routedToVehicle && playerEntity?.type === 'player') {
+      this._updatePlayerSprint(playerEntity, null, 0, 0, 0, deltaTime);
+    }
     if (!routedToVehicle) {
       const state = this._getNavigationState(entity);
       if (state?.source === 'axis') {
@@ -683,6 +793,8 @@ export class MovementSystem {
       // 之后按键盘会由 startKeyboardMovement 立即切回，双向可接管。
       probe('keyboard-takeover');
       movement.stop();
+      this._sprintState.wasHeld = false;
+      this._setPlayerRunning(playerEntity, false);
     }
 
     const mouseScreen = this.inputManager.getMousePosition();

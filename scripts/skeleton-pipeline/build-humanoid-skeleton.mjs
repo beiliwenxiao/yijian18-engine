@@ -61,8 +61,9 @@ const C = {
   hairLight: '#644833',
   cloth: '#ddd6c8',
   waist: '#c9a84c',
-  pants: '#4a5a72',
-  pantsDark: '#333e50',
+  // 初始状态未穿长裤：腿部基底直接使用肤色；裤子/裙装由装备槽覆盖。
+  pants: '#e8b48c',
+  pantsDark: '#b57e52',
   boot: '#6a5a4a',
   leather: '#7a5236',      // 护肩/护腕/腰带（皮革）
   leatherDark: '#54371f',
@@ -333,17 +334,17 @@ const OUTLINE_SOFT = '#3a2a1e';  // 次级描边（发丝/布料折痕）
   PARTS['forearm.png'] = c;
 }
 
-/* ---- 大腿 9×26：裤（腰部收窄带 + 股肌体积 + 膝） ---- */
+/* ---- 大腿 9×26：肤色腿部基底（腰部衔接 + 股肌体积 + 膝） ---- */
 {
   const c = limb(9, 26, 8, 5.5, C.pants, C.pantsDark);
-  c.rect(1, 0.2, 7, 2, darken(C.pants, 0.7));    // 裤腰衔接带
+  c.rect(1, 0.2, 7, 2, darken(C.pants, 0.9));    // 腰部肤色衔接带
   vline(c, 2.6, 4, 19, darken(C.pants, 0.88));
   vline(c, 6.2, 5, 17, darken(C.pants, 0.92));
   c.ellipse(4.5, 24.2, 2.4, 1.8, C.pants);
   PARTS['thigh.png'] = c;
 }
 
-/* ---- 小腿 8×21：裤 + 小腿肚高光 + 靴（皮带扣风） ---- */
+/* ---- 小腿 8×21：肤色小腿 + 腿肚高光 + 靴（皮带扣风） ---- */
 {
   const c = limb(8, 21, 5.5, 3.6, C.pants, C.pantsDark);
   c.ellipse(3.2, 5.5, 1.8, 3, lighten(C.pants, 1.1));

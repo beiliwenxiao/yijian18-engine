@@ -539,10 +539,6 @@
           {
             "equals": true,
             "path": "story.s01Survival.wolfSkinned"
-          },
-          {
-            "equals": false,
-            "path": "story.s01Survival.meatCooked"
           }
         ]
       },

@@ -587,8 +587,9 @@ export class InventoryPanel extends UIElement {
     const style = this._getSlotStyle();
     ctx.fillStyle = hovered ? 'rgba(255, 255, 255, 0.2)' : style.background;
     ctx.fillRect(x, y, this.slotSize, this.slotSize);
-    ctx.strokeStyle = selected ? '#ffff00'
-      : (overCapacity ? '#ff5a5a' : (hovered ? '#ffffff' : style.border));
+    // 选中/手柄焦点只用 70% 透明黑色轻压一格，不再用亮黄框抢占战斗注意力。
+    ctx.strokeStyle = selected ? 'rgba(0, 0, 0, 0.3)'
+      : (overCapacity ? '#ff5a5a' : (hovered ? 'rgba(0, 0, 0, 0.3)' : style.border));
     ctx.lineWidth = overCapacity && !selected ? 2 : 1;
     ctx.strokeRect(x, y, this.slotSize, this.slotSize);
   }
@@ -929,8 +930,6 @@ export class InventoryPanel extends UIElement {
     // 提示目标三优先级：长按（触屏）> 鼠标悬停 > 手柄焦点。
     // 手柄焦点即时显示（无悬停延迟），锚定在焦点格子旁——与鼠标悬停信息完全一致。
     let slotIndex = this.hoveredSlot;
-    let anchorX = this.mouseX;
-    let anchorY = this.mouseY;
     let gamepadFocusMode = false;
     if (this.longPressShowTooltip && this.longPressSlot >= 0) {
       slotIndex = this.longPressSlot;
@@ -938,8 +937,6 @@ export class InventoryPanel extends UIElement {
       const pos = this._getFocusedSlotAnchor(this.focusedSlot);
       if (!pos) return;
       slotIndex = this.focusedSlot;
-      anchorX = pos.x + this.slotSize / 2;
-      anchorY = pos.y;
       gamepadFocusMode = true;
     }
     if (slotIndex === -1 || slotIndex == null) return;
@@ -963,32 +960,14 @@ export class InventoryPanel extends UIElement {
     const canvasWidth = canvas ? canvas.width : 800;
     const canvasHeight = canvas ? canvas.height : 600;
 
-    // 默认显示在锚点右侧
-    let tooltipX = anchorX + 15;
-    let tooltipY = anchorY - 20;
-
-    // 如果超出右边界，显示在锚点左侧
-    if (tooltipX + tooltipWidth > canvasWidth) {
-      tooltipX = anchorX - tooltipWidth - 15;
-    }
-    
-    // 如果左侧也超出，显示在背包右侧
-    if (tooltipX < 0) {
-      tooltipX = this.x + this.width + 10;
-      // 如果背包右侧也超出，显示在背包左侧
-      if (tooltipX + tooltipWidth > canvasWidth) {
-        tooltipX = this.x - tooltipWidth - 10;
-      }
-    }
-    
-    // 如果超出下边界，向上调整
-    if (tooltipY + tooltipHeight > canvasHeight) {
-      tooltipY = canvasHeight - tooltipHeight - 10;
-    }
-    
-    // 如果超出上边界，向下调整
-    if (tooltipY < 0) {
-      tooltipY = 10;
+    // 固定到屏幕中上部信息区（与战场信息弹窗同槽位），避免跟随鼠标遮挡战斗。
+    // 使用 Canvas 逻辑尺寸；DOM 背板存在 DPR 时不能直接读 canvas.width。
+    const viewWidth = Number(ctx.canvas?.logicalWidth) || canvasWidth;
+    const viewHeight = Number(ctx.canvas?.logicalHeight) || canvasHeight;
+    let tooltipX = Math.round((viewWidth - tooltipWidth) / 2);
+    let tooltipY = 92;
+    if (tooltipY + tooltipHeight > viewHeight - 12) {
+      tooltipY = Math.max(12, viewHeight - tooltipHeight - 12);
     }
     
     // 提示框背景
@@ -1552,16 +1531,25 @@ export class InventoryPanel extends UIElement {
     if (!slot || !slot.item) { this.itemDetailSlot = -1; return; }
     const item = slot.item;
 
-    // 面板位置：背包面板顶部居中
+    // 面板位置：屏幕中上部信息区（与桌面 tooltip 同一槽位）。
     const isTool = typeof item.toolType === 'string' && item.toolType.length > 0;
-    const pw = 220;
+    const pw = 280;
     // 声明了耐久（maxDurability > 0）的工具才展示耐久行与修复入口；未声明耐久的工具（如破旧斧头/旧剥皮刀）永久可用
     const hasDurability = isTool && Number(item.maxDurability) > 0;
     const isRepairable = hasDurability && item.instanceId
       && Number(item.durability) < Number(item.maxDurability);
-    const ph = isTool ? (hasDurability ? 182 : 168) : 140;
-    const px = this.x + Math.round((this.width - pw) / 2);
-    const py = this.y - ph - 6;
+    const statKeys = ['attack', 'defense', 'maxHp', 'maxMp', 'speed'];
+    const statLineCount = item.stats
+      ? statKeys.filter(key => Number(item.stats[key]) !== 0).length
+      : 0;
+    const effectLineCount = item.effect ? 1 : 0;
+    const toolLineCount = isTool ? 2 + (hasDurability ? 1 : 0) : 0;
+    // 名称 18 + 各信息行 14 + 底部按钮区 44 + 上下留白 20。
+    const ph = 18 + (statLineCount + effectLineCount + toolLineCount) * 14 + 44 + 20;
+    const viewWidth = Number(ctx.canvas?.logicalWidth) || this.x + this.width;
+    const viewHeight = Number(ctx.canvas?.logicalHeight) || this.y + this.height;
+    const px = Math.round((viewWidth - pw) / 2);
+    const py = Math.max(12, Math.min(92, viewHeight - ph - 12));
 
     ctx.save();
     // 背景
@@ -1624,16 +1612,16 @@ export class InventoryPanel extends UIElement {
       const b1 = { label: '锻造修复', action: 'repair', x: px + 12, y: btnY, width: 92, height: btnH };
       const b2 = { label: '丢弃', action: 'drop', x: px + 120, y: btnY, width: 70, height: btnH };
       this.itemDetailButtons.push(b1, b2);
-    } else if (item.type === 'equipment') {
-      const b1 = { label: '装备', action: 'equip', x: px + 20, y: btnY, width: 70, height: btnH };
-      const b2 = { label: '丢弃', action: 'drop', x: px + 120, y: btnY, width: 70, height: btnH };
+    } else if (item.type === 'equipment' || item.type === 'tool') {
+      const b1 = { label: '装备', action: 'equip', x: px + 30, y: btnY, width: 84, height: btnH };
+      const b2 = { label: '丢弃', action: 'drop', x: px + 132, y: btnY, width: 84, height: btnH };
       this.itemDetailButtons.push(b1, b2);
     } else if (item.type === 'consumable' && item.usable) {
-      const b1 = { label: '使用', action: 'use', x: px + 20, y: btnY, width: 70, height: btnH };
-      const b2 = { label: '丢弃', action: 'drop', x: px + 120, y: btnY, width: 70, height: btnH };
+      const b1 = { label: '使用', action: 'use', x: px + 30, y: btnY, width: 84, height: btnH };
+      const b2 = { label: '丢弃', action: 'drop', x: px + 132, y: btnY, width: 84, height: btnH };
       this.itemDetailButtons.push(b1, b2);
     } else {
-      const b1 = { label: '丢弃', action: 'drop', x: px + 70, y: btnY, width: 70, height: btnH };
+      const b1 = { label: '丢弃', action: 'drop', x: px + 98, y: btnY, width: 84, height: btnH };
       this.itemDetailButtons.push(b1);
     }
 

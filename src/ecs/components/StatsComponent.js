@@ -30,6 +30,11 @@ import {
 /** 怒气上限（D2=A：键名 mp/maxMp 语义为怒气——恒 100，不随等级/属性/装备成长，2026-12-12 裁定）。 */
 export const RAGE_MAX = 100;
 
+/** 体力恢复：静止或普通行走时每 5 秒 10 点（每秒 2 点）。 */
+export const STAMINA_REGEN_PER_SECOND = 2;
+/** 奔跑消耗：每秒 10 点；设计值集中在此，便于后续平衡调整。 */
+export const STAMINA_RUN_COST_PER_SECOND = 10;
+
 /**
  * 属性组件
  * 存储角色的各项属性数据
@@ -63,7 +68,7 @@ export class StatsComponent extends Component {
     // 怒气（mp/maxMp 语义，D2=A）：上限恒 100 恒定；战斗外恒 0，开战由 CombatSystem 置 40
     this.baseMaxMp = RAGE_MAX;
     this.baseMaxStamina = stats.maxStamina || 100;
-    this.baseStaminaRegen = stats.staminaRegen ?? 12;
+    this.baseStaminaRegen = stats.staminaRegen ?? STAMINA_REGEN_PER_SECOND;
     this.baseAttack = stats.attack || 10;
     this.baseDefense = stats.defense || 5;
     // 原始移速基座（M4 移速派生：敏捷系数乘在其上，装备 speed 词条走 live 差量）
@@ -78,6 +83,7 @@ export class StatsComponent extends Component {
     this.maxStamina = this.baseMaxStamina;
     this.stamina = stats.stamina !== undefined ? stats.stamina : this.maxStamina;
     this.staminaRegen = Math.max(0, Number(this.baseStaminaRegen) || 0);
+    this.staminaRunCost = Math.max(0, Number(stats.staminaRunCost) || STAMINA_RUN_COST_PER_SECOND);
     this.attack = this.baseAttack;
     this.defense = this.baseDefense;
     this.speed = this.baseSpeed;
@@ -186,6 +192,8 @@ export class StatsComponent extends Component {
   update(deltaTime) {
     const elapsed = Math.max(0, Number(deltaTime) || 0);
     if (elapsed <= 0 || this.stamina >= this.maxStamina || this.staminaRegen <= 0) return;
+    // 奔跑消耗由 MovementSystem 在同一帧稍后结算，奔跑帧不叠加普通恢复。
+    if (this.entity?._isRunning === true) return;
     this.stamina = Math.min(this.maxStamina, this.stamina + this.staminaRegen * elapsed);
   }
 

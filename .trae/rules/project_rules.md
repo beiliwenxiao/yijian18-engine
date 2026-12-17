@@ -139,6 +139,12 @@ inclusion: always
   2. **mapTarget 引导**（指向该区域 id，供小地图/目标箭头标记）。
 - 判定方法：区域相对出生点的方位 + 任务链 mapTarget 序列要对得上；
   路径可达性用 `scripts/probe-s01-wolf-region-reach.mjs`（BFS）验证。
+- **可重复制作不要切到另一条不发布任务事实的命令**：首次与后续制作应共用同一可重复事务
+  （保留业务前置、去掉“仅首次”条件），否则首次 `state.transaction` 通知漏消费后，
+  `commit.fact` 任务目标无法靠再次制作补完成。
+- **玩家操作的 operationId 禁止固定字符串或读档后会归零的纯序号**：失败结果同样进入
+  OperationLedger 并按同 ID 重放。流程协调器使用构造时生成的 `sequenceBootNonce`
+  拼接每次操作（如 `s01:recipe:<nonce>:<recipe>:<seq>`）。
 
 ### 方向形态（正面/侧面/背面/斜前/斜后）
 

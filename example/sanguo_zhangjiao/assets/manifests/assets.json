@@ -6529,7 +6529,52 @@
       "animations": [],
       "targetPhase": "P2",
       "status": "ai-generated",
-      "revision": 3
+      "revision": 4
+    },
+    {
+      "assetId": "ui.avatar.player-male",
+      "imageId": "ui.avatar.player-male",
+      "category": "ui-portrait",
+      "usage": ["avatar", "player", "male"],
+      "sourceFile": "assets/images/player/male-avatar.jpg",
+      "runtime2D": { "path": "assets/images/player/male-avatar.jpg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "ui.avatar.player-male" },
+      "pivot": { "x": 0.5, "y": 0.5 },
+      "bounds": { "width": 1920, "height": 1920 },
+      "status": "ai-generated",
+      "animations": [],
+      "targetPhase": "P2",
+      "revision": 1
+    },
+    {
+      "assetId": "ui.portrait.player-male",
+      "imageId": "ui.portrait.player-male",
+      "category": "ui-portrait",
+      "usage": ["dialogue", "portrait", "player", "male"],
+      "sourceFile": "assets/images/player/male-avatar.jpg",
+      "runtime2D": { "path": "assets/images/player/male-avatar.jpg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "ui.portrait.player-male" },
+      "pivot": { "x": 0.5, "y": 0.5 },
+      "bounds": { "width": 1920, "height": 1920 },
+      "status": "ai-generated",
+      "animations": [],
+      "targetPhase": "P2",
+      "revision": 1
+    },
+    {
+      "assetId": "ui.portrait.player-male-fullbody",
+      "imageId": "ui.portrait.player-male-fullbody",
+      "category": "ui-portrait",
+      "usage": ["portrait", "player", "male"],
+      "sourceFile": "assets/images/player/male-fullbody.jpg",
+      "runtime2D": { "path": "assets/images/player/male-fullbody.jpg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "ui.portrait.player-male-fullbody" },
+      "pivot": { "x": 0.5, "y": 0.5 },
+      "bounds": { "width": 1440, "height": 2560 },
+      "status": "ai-generated",
+      "animations": [],
+      "targetPhase": "P2",
+      "revision": 1
     },
     {
       "assetId": "ui.portrait.player",
@@ -6555,13 +6600,13 @@
         "y": 0.5
       },
       "bounds": {
-        "width": 1680,
-        "height": 2240
+        "width": 1920,
+        "height": 1920
       },
       "animations": [],
       "targetPhase": "P2",
       "status": "ai-generated",
-      "revision": 3
+      "revision": 4
     },
     {
       "assetId": "ui.portrait.player-fullbody",
@@ -6586,13 +6631,13 @@
         "y": 0.5
       },
       "bounds": {
-        "width": 1800,
-        "height": 2500
+        "width": 1440,
+        "height": 2560
       },
       "animations": [],
       "targetPhase": "P2",
       "status": "ai-generated",
-      "revision": 1
+      "revision": 2
     },
     {
       "assetId": "img.s01-s01_right",
@@ -9980,6 +10025,54 @@
         "cellWidth": 256,
         "cellHeight": 256
       }
+    },
+    {
+      "assetId": "player.parts.hair-male-front",
+      "imageId": "player.parts.hair-male-front",
+      "category": "character-part",
+      "usage": ["player-skeleton-part"],
+      "sourceFile": "assets/images/player/parts/hair-male-front.png",
+      "runtime2D": { "path": "assets/images/player/parts/hair-male-front.png", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "player.parts.hair-male-front" },
+      "pivot": { "x": 0.5, "y": 0.5 },
+      "bounds": { "width": 256, "height": 256 },
+      "status": "ai-generated",
+      "animations": [],
+      "targetPhase": "P1",
+      "revision": 1,
+      "grid": { "columns": 1, "rows": 1, "cellWidth": 256, "cellHeight": 256 }
+    },
+    {
+      "assetId": "player.parts.hair-male-side",
+      "imageId": "player.parts.hair-male-side",
+      "category": "character-part",
+      "usage": ["player-skeleton-part"],
+      "sourceFile": "assets/images/player/parts/hair-male-side.png",
+      "runtime2D": { "path": "assets/images/player/parts/hair-male-side.png", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "player.parts.hair-male-side" },
+      "pivot": { "x": 0.5, "y": 0.5 },
+      "bounds": { "width": 256, "height": 256 },
+      "status": "ai-generated",
+      "animations": [],
+      "targetPhase": "P1",
+      "revision": 1,
+      "grid": { "columns": 1, "rows": 1, "cellWidth": 256, "cellHeight": 256 }
+    },
+    {
+      "assetId": "player.parts.hair-male-back",
+      "imageId": "player.parts.hair-male-back",
+      "category": "character-part",
+      "usage": ["player-skeleton-part"],
+      "sourceFile": "assets/images/player/parts/hair-male-back.png",
+      "runtime2D": { "path": "assets/images/player/parts/hair-male-back.png", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "player.parts.hair-male-back" },
+      "pivot": { "x": 0.5, "y": 0.5 },
+      "bounds": { "width": 256, "height": 256 },
+      "status": "ai-generated",
+      "animations": [],
+      "targetPhase": "P1",
+      "revision": 1,
+      "grid": { "columns": 1, "rows": 1, "cellWidth": 256, "cellHeight": 256 }
     },
     {
       "assetId": "player.parts.head-body-front",
@@ -20697,6 +20790,96 @@
       "audio": { "kind": "sfx", "volume": 1.0 },
       "targetPhase": "P1",
       "status": "placeholder",
+      "revision": 1
+    },
+    {
+      "assetId": "s02.character.liaoHua",
+      "imageId": "s02.character.liaoHua",
+      "category": "character-static",
+      "usage": ["S02", "hero", "yellow_turban"],
+      "sourceFile": "assets/images/s02/liao-hua.svg",
+      "runtime2D": { "path": "assets/images/s02/liao-hua.svg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "s02.character.liaoHua" },
+      "pivot": { "x": 0.5, "y": 1 },
+      "bounds": { "width": 60, "height": 82 },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s02.character.peiYuanShao",
+      "imageId": "s02.character.peiYuanShao",
+      "category": "character-static",
+      "usage": ["S02", "hero", "yellow_turban"],
+      "sourceFile": "assets/images/s02/pei-yuan-shao.svg",
+      "runtime2D": { "path": "assets/images/s02/pei-yuan-shao.svg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "s02.character.peiYuanShao" },
+      "pivot": { "x": 0.5, "y": 1 },
+      "bounds": { "width": 60, "height": 82 },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s03.character.boCai",
+      "imageId": "s03.character.boCai",
+      "category": "character-static",
+      "usage": ["S03", "hero", "yellow_turban"],
+      "sourceFile": "assets/images/s03/bo-cai.svg",
+      "runtime2D": { "path": "assets/images/s03/bo-cai.svg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "s03.character.boCai" },
+      "pivot": { "x": 0.5, "y": 1 },
+      "bounds": { "width": 60, "height": 82 },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s03.character.fuXie",
+      "imageId": "s03.character.fuXie",
+      "category": "character-static",
+      "usage": ["S03", "hero", "han_government"],
+      "sourceFile": "assets/images/s03/fu-xie.svg",
+      "runtime2D": { "path": "assets/images/s03/fu-xie.svg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "s03.character.fuXie" },
+      "pivot": { "x": 0.5, "y": 1 },
+      "bounds": { "width": 60, "height": 82 },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s13.character.sunXia",
+      "imageId": "s13.character.sunXia",
+      "category": "character-static",
+      "usage": ["S13", "hero", "han_government"],
+      "sourceFile": "assets/images/s13/sun-xia.svg",
+      "runtime2D": { "path": "assets/images/s13/sun-xia.svg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "s13.character.sunXia" },
+      "pivot": { "x": 0.5, "y": 1 },
+      "bounds": { "width": 60, "height": 82 },
+      "animations": [],
+      "targetPhase": "P3",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s02.character.scavengerChief",
+      "imageId": "s02.character.scavengerChief",
+      "category": "character-static",
+      "usage": ["S02", "hero", "bandit"],
+      "sourceFile": "assets/images/s02/scavenger-chief.svg",
+      "runtime2D": { "path": "assets/images/s02/scavenger-chief.svg", "mode": "image" },
+      "runtime3D": { "mode": "billboard", "sourceAssetId": "s02.character.scavengerChief" },
+      "pivot": { "x": 0.5, "y": 1 },
+      "bounds": { "width": 60, "height": 82 },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
       "revision": 1
     }
   ]

@@ -109,6 +109,8 @@ export class S01S02Coordinator {
     this.productionCollectInFlight = false;
     this.productionRetryElapsed = 0;
     this.pendingAxeDiscovery = false;
+    this.cookingRackRecoveryElapsed = 0;
+    this.cookingRackRecoveryInFlight = false;
     this.initialToolRevealPending = false;
     this.initialToolRevealRetryElapsed = 0;
     this.pendingWolfDiscovery = false;
@@ -1790,11 +1792,29 @@ export class S01S02Coordinator {
     if (Math.hypot(actorPosition.x - workstationPosition.x, actorPosition.y - workstationPosition.y) > RECIPE_ACTION_RANGE) {
       return 'outOfRange';
     }
+    const inventory = session.actor?.getComponent?.('inventory');
+    if (!inventory) return 'inventoryUnavailable';
+    if (session.recipeId === 's01.roastedWolfMeat') {
+      if ((inventory.getItemCount?.('resource.raw_wolf_meat') || 0) < 1) return 'insufficientItems';
+      if (!this._isCampfireLit()) return 'campfireUnlit';
+    } else if (session.recipeId === 's01.roastedRabbitMeat') {
+      if ((inventory.getItemCount?.('resource.raw_rabbit_meat') || 0) < 1) return 'insufficientItems';
+      if (!this._isCampfireLit()) return 'campfireUnlit';
+    } else {
+      const hideRequired = {
+        's01.wolfHideVest': 2,
+        's01.wolfHideBracers': 1,
+        's01.wolfHideSkirt': 2,
+        's01.wolfHideBoots': 2
+      }[session.recipeId];
+      if (hideRequired && (inventory.getItemCount?.('resource.wolf_hide') || 0) < hideRequired) {
+        return 'insufficientItems';
+      }
+    }
     // 成品入库预检：背包满会让制作动画播完后结算失败（材料不消耗、只报"制作结算失败"），
     // 在开始前与制作中逐帧预演入库，提前拦下并给出明确原因。
     const outputItem = this.scene.gameLoader?.getRegistry?.('items')?.get?.(session.action.outputItemId);
-    const inventory = session.actor?.getComponent?.('inventory');
-    const preview = outputItem && inventory
+    const preview = outputItem
       ? this.scene.inventoryTransactions?.previewAdd?.(inventory, outputItem, 1)
       : null;
     return preview && preview.accepted < 1 ? (preview.reason || 'inventoryFull') : null;
@@ -1833,6 +1853,10 @@ export class S01S02Coordinator {
     if (code === 'inventoryFull' || code === 'insufficientCapacity') return '背包已满，无法放入成品，先腾出空间再制作。';
     if (code === 'resourceCapacityFull') return '资源栏已满，无法放入成品，先整理资源再制作。';
     if (code === 'insufficientItems') return '材料不足，无法完成制作。';
+    if (code === 'campfireUnlit') return '篝火尚未点燃，先点燃篝火再烤制。';
+    if (code === 'outOfRange') return '离工位太远，请靠近后再制作。';
+    if (code === 'workstationUnavailable') return '工位尚未生成或已失效，请重新靠近交互。';
+    if (code === 'inventoryUnavailable') return '背包尚未就绪，暂时无法制作。';
     return null;
   }
 
@@ -1845,8 +1869,9 @@ export class S01S02Coordinator {
     session.resolve({ ok: false, code: 'recipeActionInterrupted', reason });
     if (reason === 'damaged') {
       this.scene._showScreenTip('受到攻击，制作已中断，材料没有被消耗。', { title: '制作中断' });
-    } else if (reason === 'inventoryFull' || reason === 'resourceCapacityFull') {
-      this.scene._showScreenTip(this._recipeFailureText(reason), { title: '制作中断' });
+    } else {
+      const friendly = this._recipeFailureText(reason);
+      if (friendly) this.scene._showScreenTip(friendly, { title: '制作中断' });
     }
     return true;
   }
@@ -1868,7 +1893,9 @@ export class S01S02Coordinator {
       workstationId,
       recipeId,
       action,
-      operationId: `s01:recipe:${recipeId}:${++this.sequence}`,
+      // 操作 ID 必须带本次进程 nonce：读档后 sequence 归零，固定序号会重放
+      // 交易账本里同 ID 的旧失败结果，表现为「制作按钮点了没反应」。
+      operationId: `s01:recipe:${this.sequenceBootNonce}:${recipeId}:${++this.sequence}`,
       elapsed: 0,
       duration: action.duration,
       committing: false,
@@ -1894,8 +1921,10 @@ export class S01S02Coordinator {
     const beforeCraft = this._story().s01Survival || {};
     if (session.recipeId === 's01.roastedWolfMeat') {
       const firstCook = beforeCraft.meatCooked !== true;
+      // 首次与重复烤制共用同一可重复事务：每次成功都发布 story.s01.cookMeat
+      // 应用事件，任务目标不会因首次通知丢失而永久卡住。
       const result = await this._submit(
-        firstCook ? 'story.s01.cookMeat' : 'craft.s01.roastedWolfMeat',
+        'story.s01.cookMeat',
         {},
         `${session.operationId}:cook`
       );
@@ -2450,6 +2479,22 @@ export class S01S02Coordinator {
       }
     } else {
       this.initialToolRevealRetryElapsed = 0;
+    }
+    // 烤肉架恢复：剥皮事实已成立但工位缺失（旧档错过一次性 afterWolfSkinned
+    // 或流式重建失败）时，按组幂等补发；实体已存在时 spawnMatching 走 alreadySpawned。
+    if (survival.wolfSkinned === true && this.recipeActionInFlight === null) {
+      this.cookingRackRecoveryElapsed += dt;
+      if (this.cookingRackRecoveryElapsed >= 0.75 && !this.cookingRackRecoveryInFlight) {
+        this.cookingRackRecoveryElapsed = 0;
+        if (this._resolveRecipeWorkstation('S01-prop-cooking-rack') === null) {
+          this.cookingRackRecoveryInFlight = true;
+          void this._spawnWorkstation('S01-cooking-rack')
+            .catch?.(() => ({ ok: false }))
+            .finally?.(() => { this.cookingRackRecoveryInFlight = false; });
+        }
+      }
+    } else {
+      this.cookingRackRecoveryElapsed = 0;
     }
     if (survival.firstWolfSpotted === true && survival.firstWolfKilled !== true) {
       const placements = this.scene.context.services.placements;

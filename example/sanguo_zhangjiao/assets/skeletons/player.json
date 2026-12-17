@@ -659,6 +659,34 @@
       "followMix": 0.25
     },
     {
+      "id": "weaponSkinningKnife-waist",
+      "bone": "hips",
+      "z": 36,
+      "attachment": {
+        "type": "image",
+        "assetId": "player.parts.weapon-skinningKnife",
+        "partId": "part.weapon.skinningKnife",
+        "x": 8.5,
+        "y": -1.5,
+        "rot": -118,
+        "width": 28,
+        "height": 28,
+        "visible": false,
+        "directionOffsets": {
+          "side": {
+            "x": 5.5,
+            "y": 1,
+            "rot": -102
+          },
+          "up": {
+            "x": -7.5,
+            "y": 0,
+            "rot": 112
+          }
+        }
+      }
+    },
+    {
       "id": "weaponWolfFang",
       "bone": "spine",
       "z": 0,
@@ -921,7 +949,7 @@
         "assetId": "player.parts.wolf-hide-vest",
         "width": 37,
         "height": 32,
-        "visible": true
+        "visible": false
       }
     },
     {
@@ -936,7 +964,7 @@
         "assetId": "player.parts.wolf-hide-skirt",
         "width": 51,
         "height": 54,
-        "visible": true
+        "visible": false
       }
     },
     {
@@ -951,7 +979,7 @@
         "assetId": "player.parts.wolf-hide-boots",
         "width": 33,
         "height": 38,
-        "visible": true
+        "visible": false
       }
     },
     {
@@ -966,7 +994,7 @@
         "assetId": "player.parts.wolf-hide-boots",
         "width": 34,
         "height": 41,
-        "visible": true
+        "visible": false
       }
     },
     {
@@ -992,7 +1020,7 @@
         "assetId": "player.parts.wolf-hide-bracers",
         "width": 15,
         "height": 22,
-        "visible": true
+        "visible": false
       }
     },
     {
@@ -1007,7 +1035,7 @@
         "assetId": "player.parts.wolf-hide-bracers",
         "width": 18,
         "height": 25,
-        "visible": true
+        "visible": false
       },
       "follow": "noScale"
     }
