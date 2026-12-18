@@ -247,6 +247,40 @@ export class JumpSystem {
   }
 
   /**
+   * 空中右键跳向点击点（2026-12-18 用户裁定）：方向立即对齐点击方向（blend=1），
+   * 总水平距离收束到「已走 + 点击距离」并与 maxTotalDistance 取小——
+   * 点击在可达范围内时落点即点击处；超出上限时朝该方向跳出最大距离
+   * （落地后由既有右键移动接力走完剩余路程）；点击更近时提前落地收在点击处
+   * （与路径探测的提前收束同语义）。
+   * @param {Object} entity - 跳跃中的实体
+   * @param {{x:number,y:number}} direction - 朝点击点的方向（无需归一化）
+   * @param {number} clickDistance - 实体到点击点的距离（px）
+   * @param {number} [maxTotalDistance] - 总水平距离上限（大跳距离）
+   * @returns {boolean} 是否生效
+   */
+  jumpTowardsPoint(entity, direction, clickDistance, maxTotalDistance = Infinity) {
+    const data = this._active.get(entity);
+    if (!data) return false;
+    const mag = Math.hypot(direction?.x || 0, direction?.y || 0);
+    if (mag < 0.01) return false;
+    const nx = direction.x / mag;
+    const ny = direction.y / mag;
+    // 方向立即对齐（blend=1，右键是精确指向，无惯性保留）
+    this.steerJump(entity, { direction: { x: nx, y: ny }, blend: 1 });
+    // 距离收束：总水平 = min(已走 + 点击距离, 上限)
+    const traveled = data.horizontalProgress * data.distance;
+    const desired = traveled + Math.max(0, Number(clickDistance) || 0);
+    const cap = Number(maxTotalDistance);
+    const total = Number.isFinite(cap) && cap > 0 ? Math.min(desired, cap) : desired;
+    if (total > data.distance) {
+      this.extendJumpTo(entity, total, { peakHeight: this._peakForDistance(total) });
+    } else if (total < data.distance) {
+      this._clampJumpToDistance(data, total);
+    }
+    return true;
+  }
+
+  /**
    * 空中轻推转向（v2.2 设计 §6）：把当前跳跃方向向输入方向做矢量混合——
    * blend ∈ (0,1]：0=不变，1=完全对齐输入方向（行走式响应）。
    * - **距离守恒**：剩余水平总量不变，落点随方向缓慢旋转；

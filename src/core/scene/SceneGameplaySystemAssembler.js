@@ -263,6 +263,11 @@ export class SceneGameplaySystemAssembler {
     scene.airAimController.setSteerCallback(({ actor, direction, blend }) => ({
       steered: scene.jumpSystem?.steerJump?.(actor, { direction, blend }) === true
     }));
+    // 右键跳向点击点（T5，2026-12-18 用户裁定）：滞空中右键 → 朝点击点跳出——
+    // 方向立即对齐 + 总距离收束到「已走+点击距离」（上限=大跳距离）。
+    scene.airAimController.setPointerJumpCallback(({ actor, direction, distance, maxTotal }) => ({
+      jumped: scene.jumpSystem?.jumpTowardsPoint?.(actor, direction, distance, maxTotal) === true
+    }));
 
     scene.combatSystem = new CombatSystem({
       inputManager: scene.inputManager,

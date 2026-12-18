@@ -1086,6 +1086,7 @@
         "visible": false,
         "directionOffsets": {
           "side": {
+            "assetId": "player.parts.wolf-hide-skirt-side",
             "x": -0.7,
             "y": 2.5,
             "rot": 0

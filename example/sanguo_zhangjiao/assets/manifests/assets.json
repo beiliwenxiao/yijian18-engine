@@ -13897,6 +13897,41 @@
       "revision": 1
     },
     {
+      "assetId": "player.parts.wolf-hide-skirt-side",
+      "imageId": "player.parts.wolf-hide-skirt-side",
+      "category": "character-part",
+      "usage": [
+        "equipment-part"
+      ],
+      "sourceFile": "assets/images/player/parts/wolf-hide-skirt-side.png",
+      "runtime2D": {
+        "path": "assets/images/player/parts/wolf-hide-skirt-side.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "player.parts.wolf-hide-skirt-side"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 256,
+        "height": 256
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 256,
+        "cellHeight": 256
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "player.parts.wolf-hide-boots",
       "imageId": "player.parts.wolf-hide-boots",
       "category": "character-part",
@@ -21323,7 +21358,7 @@
       "animations": [],
       "targetPhase": "P1",
       "status": "ai-generated",
-      "revision": 10
+      "revision": 40
     },
     {
       "assetId": "player-girl-002.parts.weapon-spear",

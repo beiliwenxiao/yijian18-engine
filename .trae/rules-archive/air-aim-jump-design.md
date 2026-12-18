@@ -62,7 +62,7 @@
 ON_GROUND --按下跳键--> JUMPING --持续按住≥bigJumpHoldMs--> JUMPING(升级大跳)
                         |--0.5s内再次按下(上升沿)--> JUMPING(二段跳, 限一次)
                         |--方向键/摇杆持续--> JUMPING(轻推转向: 渐进, 距离守恒)
-                        |--右键/触点点击--> JUMPING(单次较强推方向)
+                        |--右键/触点点击--> JUMPING(跳向点击点: 方向对齐+距离收束)
                         +--落地(progress≥1)--> ON_GROUND
 ```
 
@@ -73,7 +73,7 @@ ON_GROUND --按下跳键--> JUMPING --持续按住≥bigJumpHoldMs--> JUMPING(�
 | T3 | JUMPING | 已跳出，输入方向与当前跳跃方向点积 ≥ 0.5（同向）持续累计 ≥ `bigJumpHoldMs`(300) 且本段未升级 | **大跳升级**：`extendJumpTo(120, {duration: 1.0})`——距离拉满+置空 1s；发 `jump.big` |
 | T4 | JUMPING | 滞空中**再次按下跳跃键**（按下沿），本段未用过 | **二段跳/空中换向跳**：`relocateJump(方向, 小跳参数)`——方向取当前输入，无输入沿当前跳跃方向；从空中位置再跳 0.5s，每次腾空限一次；发 `jump.double` |
 | T5 | JUMPING | 已跳出，输入方向与当前方向点积 ≥ 0.5（微调，每帧） | **空中轻推**：`steerJump {direction, blend: strength×dt}`——渐进转向，剩余距离守恒；不发事件 |
-| T6 | JUMPING | 右键/触点**点击**（AIMING 指针通道） | **单次推方向**：`steerJump {direction: 点击方向, blend: pointerBlend}`——比连续输入强一档，仍非瞬时对齐 |
+| T6 | JUMPING | 右键/触点**点击**（2026-12-18 用户裁定） | **跳向点击点**：`jumpTowardsPoint`——方向立即对齐点击点（blend=1）+ 总距离收束到「已走+点击距离」（上限=大跳距离）；点击更近时提前落地收在点击处，超出上限朝该方向跳出最大距离（落地后既有右键移动接力）；不吞点击 |
 | T7 | JUMPING | 落地 progress ≥ 1 | 落地烟尘；`jump.landed`；换向跳加发 `jump.relocate.landed` |
 | T8 | JUMPING | 死亡/对话/冥想/切场景（blocked） | 停止跟踪，跳跃自然落地 |
 
@@ -147,9 +147,9 @@ ON_GROUND --按下跳键--> JUMPING --持续按住≥bigJumpHoldMs--> JUMPING(�
 
 1. **JumpSystem**：新增 `steerJump`（矢量混合原语）。
 2. **AirAimController**：`setSteerCallback`；update 加 dt（blend=strength×dt 积分）；
-   `canSteer`/`steerTowardsPointer`（右键/触点单次推，blend=pointerBlend）。
-3. **SceneGameplaySystemAssembler**：steer 回调接线（→ steerJump）。
-4. **SceneFramePipeline**：update 传 dt。
+   `jumpTowardsPoint`（右键跳向点击点，setPointerJumpCallback 委托 JumpSystem）。
+3. **SceneGameplaySystemAssembler**：steer 回调接线（→ steerJump）+ pointerJump 回调接线（→ jumpTowardsPoint）。
+4. **SceneFramePipeline**：update 传 dt；右键点击沿且玩家跳跃中 → `airAimController.jumpTowardsPoint(点击世界坐标)`。
 5. **BaseGameSceneBehaviors / SceneInputFlow**：恢复 AIMING 指针通道（airSteer，
    右键/触点推方向——与 v2 chargedJump 同优先级不同语义）。
 
@@ -161,6 +161,6 @@ ON_GROUND --按下跳键--> JUMPING --持续按住≥bigJumpHoldMs--> JUMPING(�
 | ② | 二段跳后可再升级大跳 | 能（每段一次） |
 | ③ | 二段跳次数 | 每次落地前限 1 次 |
 | ④ | 轻推强度量化 | strength 1.2/s（0.6s 转一半）——策划可在 airAimConfig 调；低于行走响应（行走=即时） |
-| ⑤ | 右键语义 | 推方向（单次 blend 0.5），非 v2 的"指定落点"——保持惯性，不会瞬移对齐点击点 |
+| ⑤ | 右键语义 | **跳向点击点（2026-12-18 用户裁定，推翻 v2.2 的"单次推方向 blend 0.5"）**——方向立即对齐 + 距离收束到点击处（上限=大跳距离）；实现 `AirAimController.jumpTowardsPoint` → `JumpSystem.jumpTowardsPoint` |
 | ⑥ | 空中刹车 | 不支持——反向死区保持原方向（跳跃无刹车，符合物理直觉） |
 | ⑦ | 跳跃冷却 | 沿用现有，独立配置项待网络版统一定 |

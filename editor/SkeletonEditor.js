@@ -465,6 +465,7 @@ export class SkeletonEditor {
     this._refreshSelectionLockButton();
     $('se-align-ground').addEventListener('click', () => this._alignFeetToGround());
     $('se-reload-data').addEventListener('click', () => this._reloadDocFromDisk());
+    $('se-apply-setup').addEventListener('click', () => this._applySetupToAllClips());
     // 镜像预览：换算层翻转（_worldToScreen/_screenToWorld），绘制/手柄/命中自动跟随
     $('se-mirror-preview').addEventListener('click', () => {
       this._mirrorPreview = !this._mirrorPreview;
@@ -990,6 +991,68 @@ export class SkeletonEditor {
     if (!this._drag || this._drag.historyPushed) return;
     this._drag.historyPushed = true;
     this._pushHistory();
+  }
+
+  /**
+   * 装配应用到所有动作（2026-12-18 用户裁定）：剪辑关键帧钉的是「绝对局部坐标」——
+   * 装配态挪动骨骼静止姿态（rest）后，仍钉在旧坐标的键不会跟着走，动作关节脱节。
+   * 本按钮把全部剪辑中「仍钉在旧装配基线」的键按 rest 差量整体平移（动作形状不变），
+   * 并把基线推进到当前装配（存 meta.restBaseline，跨保存/撤销/重载一致）。
+   * 判定口径（逐轨道）：存在距「新 rest」≤0.45 的 x/y 键 → 已按新装配重打，跳过该轨道；
+   * 键缺 x/y（rot-only）时不平移位置（运行时自动跟随 rest），仅 rest rot 变化时平移 rot。
+   * 首次点击无基线：只记录当前装配为基线，不改关键帧。
+   */
+  _applySetupToAllClips() {
+    if (!this.doc || !Array.isArray(this.doc.bones)) return;
+    const captureBaseline = () => Object.fromEntries(
+      this.doc.bones.map(bone => [bone.id, { x: bone.x ?? 0, y: bone.y ?? 0, rot: bone.rot ?? 0 }])
+    );
+    const baseline = this.doc.meta?.restBaseline || null;
+    if (!baseline || typeof baseline !== 'object') {
+      this.doc.meta = this.doc.meta || {};
+      this.doc.meta.restBaseline = captureBaseline();
+      this._markDirty();
+      this._toast('已记录当前装配为基线——之后挪动骨骼静止姿态，再点本按钮即可同步所有动作');
+      return;
+    }
+    const changes = [];
+    for (const bone of this.doc.bones) {
+      const before = baseline[bone.id];
+      if (!before) continue;
+      const dx = (bone.x ?? 0) - (before.x ?? 0);
+      const dy = (bone.y ?? 0) - (before.y ?? 0);
+      const drot = (bone.rot ?? 0) - (before.rot ?? 0);
+      if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6 && Math.abs(drot) < 1e-6) continue;
+      changes.push({ boneId: bone.id, newX: bone.x ?? 0, newY: bone.y ?? 0, dx, dy, drot });
+    }
+    if (changes.length === 0) { this._toast('装配相对基线无变化，无需应用'); return; }
+    this._pushHistory();
+    const EPSILON = 0.45;
+    let shiftedTracks = 0;
+    let skippedTracks = 0;
+    for (const change of changes) {
+      for (const clip of this.doc.clips || []) {
+        for (const track of clip.tracks || []) {
+          if (track.bone !== change.boneId) continue;
+          const keys = Array.isArray(track.keys) ? track.keys : [];
+          const rekeyed = keys.some(key => key.x !== undefined && key.y !== undefined
+            && Math.abs(key.x - change.newX) <= EPSILON
+            && Math.abs(key.y - change.newY) <= EPSILON);
+          if (rekeyed) { skippedTracks += 1; continue; }
+          for (const key of keys) {
+            if (key.x !== undefined) key.x += change.dx;
+            if (key.y !== undefined) key.y += change.dy;
+            if (change.drot !== 0 && key.rot !== undefined) key.rot += change.drot;
+          }
+          shiftedTracks += 1;
+        }
+      }
+    }
+    this.doc.meta = this.doc.meta || {};
+    this.doc.meta.restBaseline = captureBaseline();
+    this._markDirty();
+    this._afterDocChange();
+    this._toast(`装配已应用到全部动作：平移 ${shiftedTracks} 条轨道（跳过已重打 ${skippedTracks} 条），基线已更新——保存后写入资产`);
   }
 
   _restoreHistory(json) {
@@ -1996,6 +2059,9 @@ export class SkeletonEditor {
   _drawDirectionOffsetGhosts(ctx, slot, attachment, boneWorld, source, drawW, drawH) {
     if (this.previewDirection === 'down') return;
     if (this._hideDirGhosts) return; // 辅助线开关：隐藏正/侧/背幽灵虚线框
+    // 只画选中部件的辅助线（2026-12-18 用户裁定）：全部挂件都画会在侧/背视图叠成一团，
+    // 洋葱皮是跨方向对齐工具——对齐谁就看谁（多选时选中件都画）。
+    if (!this.selectedSlots.has(slot.id)) return;
     const overrides = attachment.directionOffsets;
     if (!overrides) return;
     const GHOSTS = [
@@ -4771,9 +4837,51 @@ export class SkeletonEditor {
       this._staticFrameIndex = null;
       this._renderFramesPanel();
     }
+    // 骨骼动画（动画模式）：方向 = 编辑目标——联动切到该方向的剪辑变体。
+    // 正/侧/背各自独立剪辑、独立调整，互不串扰（此前方向只切预览不切剪辑，
+    // 侧面预览下打的帧会落进正面剪辑 = 正侧面互相关联）；
+    // 缺失的方向变体自动按正面剪辑复制创建（先默认与正面动作一样）。
+    if (this.editMode === 'animate' && this.animMode === 'skeletal') {
+      this._switchToDirectionClip(dir);
+    }
     // 检查器显示当前方向的有效偏移/骨骼静止值（切换方向后需刷新，避免显示上一方向的旧值）
     this._renderInspector();
     this._draw();
+  }
+
+  /**
+   * 动画模式下按预览方向联动剪辑变体（方向 = 编辑目标）：
+   *  - 动作族无任何方向变体（单方向动作，方向由镜像/帧表表达）→ 不动；
+   *  - ${action}_${dir} 已存在 → 直接切换；
+   *  - 正/侧/背缺失 → 自动创建：深拷贝正面剪辑（正面也缺则拷当前剪辑），随后各自独立调整；
+   *  - 斜向缺失 → 保持当前剪辑（运行时按 SKELETON_DIAGONAL_FALLBACK 回退正/背面，不自动建）。
+   * _selectClip 会按剪辑名后缀回向同步预览方向：currentClip 已等于目标时提前返回，防递归。
+   */
+  _switchToDirectionClip(dir) {
+    const action = stripFormSuffix(String(this.currentClip || ''));
+    if (!action) return;
+    const clips = this.doc.clips || [];
+    const hasName = name => clips.some(clip => clip.name === name);
+    const isDirectional = clips.some(clip =>
+      this._directionFromClip(clip.name) && stripFormSuffix(clip.name) === action);
+    if (!isDirectional) return;
+    const exact = `${action}_${dir}`;
+    if (hasName(exact)) {
+      if (this.currentClip !== exact) this._selectClip(exact);
+      return;
+    }
+    if (dir !== 'down' && dir !== 'side' && dir !== 'up') return;
+    const sourceName = hasName(`${action}_down`) ? `${action}_down` : this.currentClip;
+    const source = clips.find(clip => clip.name === sourceName);
+    if (!source) return;
+    this._pushHistory();
+    const clone = JSON.parse(JSON.stringify(source));
+    clone.name = exact;
+    clips.push(clone);
+    this._markDirty();
+    this._toast(`已创建方向变体 ${SkeletonEditor._displayName(exact)}（默认与 ${SkeletonEditor._displayName(sourceName)} 一致，可独立调整）`);
+    this._afterDocChange();
+    this._selectClip(exact);
   }
 
   _refreshDirectionButtons() {
@@ -6086,6 +6194,34 @@ export class SkeletonEditor {
   }
 
   /**
+   * 只显示选中部件（2026-12-18 用户裁定）：隐藏除选中槽位外全部有挂图的槽位预览，
+   * 画布只剩选中件——调动作时不受其他部件遮挡干扰。多选时选中件都保留；
+   * 选中件自身的显隐态（眼睛开关）保持不变。与「显示全部部件」配对恢复。
+   */
+  _isolateSelectedSlots(slotId) {
+    const selected = new Set(this.selectedSlots);
+    if (this.selectedSlot) selected.add(this.selectedSlot);
+    selected.add(slotId);
+    const allIds = (this.doc.slots || [])
+      .filter(slot => slot.attachment && slot.attachment.type !== 'empty')
+      .map(slot => slot.id);
+    this._hiddenSlots = new Set(allIds.filter(id => !selected.has(id)));
+    this._renderBoneTree();
+    this._renderSlotList();
+    this._renderInspector();
+    this._toast(`只显示选中部件（已隐藏其余 ${this._hiddenSlots.size} 个）——右键「👁 显示全部部件」恢复`);
+  }
+
+  /** 显示全部部件：清空槽位预览隐藏集（与「只显示选中部件」配对）。 */
+  _showAllSlots() {
+    this._hiddenSlots.clear();
+    this._renderBoneTree();
+    this._renderSlotList();
+    this._renderInspector();
+    this._toast('已显示全部部件');
+  }
+
+  /**
    * 槽位右键菜单（画布右键 / 骨骼树部件行右键 / 槽位图层栈右键共用同一套菜单项）：
    * 预览显隐、部件锁（画布不可点选/点击穿透）、锁定选中（画布不换选）、解绑、恢复原始大小、
    * 刷新对象、图层序、图片菜单（绑定/解绑/切件/复制路径/重载）。
@@ -6100,6 +6236,15 @@ export class SkeletonEditor {
     const items = [
       this._buildSlotVisibilityMenuItem(slotId),
       this._buildSlotLockMenuItem(slotId),
+      {
+        label: '🎯 只显示选中部件（其余隐藏）',
+        action: () => this._isolateSelectedSlots(slotId)
+      },
+      {
+        label: '👁 显示全部部件',
+        disabled: this._hiddenSlots.size === 0,
+        action: () => this._showAllSlots()
+      },
       {
         label: selectionLockedHere ? '🔓 解除锁定选中（画布可换选）' : '🔒 锁定选中（画布不换选）',
         action: () => {

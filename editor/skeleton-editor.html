@@ -141,6 +141,7 @@
             <input type="number" id="se-meta-height" min="8" step="1">
             <button id="se-align-ground" title="按静止姿态测量所有可见挂件的最低非透明像素，移动 root 骨骼使其落在地平面（y=0），确立「原点=水平中心+脚底」锚点；Ctrl+Z 可撤销">⌊ 脚底贴地</button>
             <button id="se-reload-data" title="从磁盘重新加载当前骨骼资产（绕过浏览器缓存），丢弃本地未保存修改——外部脚本改动 JSON 后点此立即生效，无需硬刷新页面">⟳ 刷新数据</button>
+            <button id="se-apply-setup" title="装配应用到所有动作：骨骼静止姿态挪位后，把仍钉在旧装配坐标的剪辑关键帧整体平移到新装配——所有动作关节衔接同步修正（动作形状不变）。基线存 meta.restBaseline，可跨保存/撤销重复使用">⤵ 装配→全部动作</button>
             <button id="se-mirror-preview" title="镜像预览：沿角色中轴水平翻转画布，模拟游戏里 sprite.flipX 左向行走渲染——调背挂武器/装备位置时所见即左向所得；再点一次还原">⇋ 镜像</button>
         </div>
         <div class="group">

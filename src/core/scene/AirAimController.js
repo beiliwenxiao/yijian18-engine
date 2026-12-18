@@ -19,7 +19,8 @@
  * - T3 滞空中方向明显改变（与当前跳跃方向夹角超过阈值）→ 空中换向跳（从空中位置向
  *   新方向再跳一段 0.5s，每次腾空限一次）；
  * - T4 方向微调（夹角未超阈值）→ 空中轻推（渐进转向，保持惯性，剩余距离守恒）；
- * - T5 滞空中右键/触点点击 → 朝点击方向单次推（比连续输入更强，仍非瞬时对齐）；
+ * - T5 滞空中右键/触点点击 → 朝点击点跳出（方向立即对齐 + 距离收束到点击处，
+ *   上限=大跳距离；2026-12-18 用户裁定：跳跃中右键应朝右键方向跳过去）；
  * - 落地或死亡/对话/冥想等 blocked → 结束跟踪。
  *
  * 本控制器不持有位移实现，只经回调提交：
@@ -58,6 +59,7 @@ export class AirAimController {
     this._bigJumpFn = null;
     this._redirectFn = null;
     this._steerFn = null;
+    this._pointerJumpFn = null;
   }
 
   /** T1 按下即跳回调：({actor, moveDirection: null, distance: 0, duration}) => {started}——原地跳。 */
@@ -83,6 +85,11 @@ export class AirAimController {
   /** T4/T5 空中轻推回调：({actor, direction, blend}) => {steered}——blend 为矢量混合比。 */
   setSteerCallback(fn) {
     this._steerFn = typeof fn === 'function' ? fn : null;
+  }
+
+  /** T5 右键跳向点击点回调：({actor, direction, distance, maxTotal}) => {jumped}。 */
+  setPointerJumpCallback(fn) {
+    this._pointerJumpFn = typeof fn === 'function' ? fn : null;
   }
 
   /**
@@ -182,6 +189,38 @@ export class AirAimController {
     })?.steered === true;
     if (steered) Logger.log('[AirAim] 空中右键推方向', { x, y });
     return steered;
+  }
+
+  /**
+   * 右键跳向点击点（T5，2026-12-18 用户裁定）：滞空中右键 → 朝点击点跳出。
+   * 方向立即对齐点击点 + 距离收束（已走 + 点击距离，上限=大跳距离）；
+   * 跟踪状态同步（_jumpDir 指向点击方向、置已跳出、大跳累计清零）。
+   * @param {{x:number,y:number}} targetPosition - 点击点世界坐标
+   * @returns {boolean} 是否生效
+   */
+  jumpTowardsPoint(targetPosition) {
+    if (!this.active) return false;
+    const origin = this.actor?.getComponent?.('transform')?.position;
+    const x = Number(targetPosition?.x);
+    const y = Number(targetPosition?.y);
+    if (!origin || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const dx = x - origin.x;
+    const dy = y - origin.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) return false;
+    const direction = { x: dx / dist, y: dy / dist };
+    const result = this._pointerJumpFn?.({
+      actor: this.actor,
+      direction,
+      distance: dist,
+      maxTotal: this.config.bigJump.distance
+    }) || null;
+    if (result?.jumped !== true) return false;
+    this._jumpDir = direction;
+    this._launched = true;
+    this._dirHoldMs = 0;
+    Logger.log('[AirAim] 右键跳向点击点', { x, y, distance: Math.round(dist) });
+    return true;
   }
 
   isCharging() {

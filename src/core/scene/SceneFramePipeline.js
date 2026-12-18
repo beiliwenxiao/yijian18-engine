@@ -255,6 +255,12 @@ export class SceneFramePipeline {
         !inputManager.isMouseClickHandled()) {
       if (services.worldInteraction) services.worldInteraction.showRightClickFeedback();
       else scene._showRightClickFeedback();
+      // 跳跃中右键（T5，2026-12-18 用户裁定）：朝点击点跳出——方向立即对齐点击点 +
+      // 距离收束到点击处（上限=大跳距离）。不吞点击：落地后既有右键移动接力走剩余路程。
+      if (!worldInputBlocked && jumpSystem?.isJumping?.(player) === true) {
+        const clickWorld = inputManager.getMouseWorldPosition?.(camera) || null;
+        if (clickWorld) scene.airAimController?.jumpTowardsPoint?.(clickWorld);
+      }
     }
 
     // 旧的 Ctrl+左键瞬移已改为：按 Ctrl 进入轻功瞄准、左键确认（见 updatePCAimMode）
