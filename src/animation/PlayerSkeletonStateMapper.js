@@ -169,6 +169,18 @@ function updateArmorSlots(skeletonComponent, asset, armorState) {
         skeletonComponent.setSlotOverride(slotId, { visible: false, type: 'empty', assetId: '' });
         continue;
       }
+      // 绘制尺寸口径：骨架槽位附件已显式声明 width/height 时以骨架为准（各骨架部件图尺寸不同：
+      // 如 player-girl-002 胸甲 37×32 / 裙 51×54，而物品 skeletonPart 声明的 64×64 是通用画布口径）。
+      // 覆盖层若写入物品声明宽高会把世界渲染撑成 64×64——立绘每帧剥离宽高后按附件尺寸画所以正确，
+      // 实机却偏大（2026-12-18 修复）；仅当附件未声明尺寸（empty 槽位）才用物品声明宽高兜底。
+      const attachment = slot.attachment || null;
+      const skeletonSized = Number(attachment?.width) > 0 && Number(attachment?.height) > 0;
+      const sizePatch = skeletonSized
+        ? {}
+        : {
+          ...(visual.width > 0 ? { width: visual.width } : {}),
+          ...(visual.height > 0 ? { height: visual.height } : {})
+        };
       // 装备皮接管：{ front, side?, up? } → 三形态部件（斜向未配形态回退正面基准，渲染器既有口径）
       const skin = skins?.[visual.assetId] || null;
       if (skin?.front) {
@@ -178,8 +190,7 @@ function updateArmorSlots(skeletonComponent, asset, armorState) {
           assetId: skin.front,
           x: 0,
           y: 0,
-          ...(visual.width > 0 ? { width: visual.width } : {}),
-          ...(visual.height > 0 ? { height: visual.height } : {}),
+          ...sizePatch,
           ...((skin.side || skin.up) ? {
             directionOffsets: {
               ...(skin.side ? { side: { assetId: skin.side } } : {}),
@@ -194,8 +205,7 @@ function updateArmorSlots(skeletonComponent, asset, armorState) {
         visible: true,
         type: 'image',
         assetId: visual.assetId,
-        ...(visual.width > 0 ? { width: visual.width } : {}),
-        ...(visual.height > 0 ? { height: visual.height } : {}),
+        ...sizePatch,
         ...(visual.directionOffsets ? { directionOffsets: visual.directionOffsets } : {})
       });
       written.add(slotId);

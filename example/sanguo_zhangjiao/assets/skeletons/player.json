@@ -1063,6 +1063,7 @@
         "visible": false,
         "directionOffsets": {
           "side": {
+            "assetId": "player.parts.wolf-hide-vest-side",
             "x": -0.4,
             "y": 0.8,
             "rot": 0

@@ -686,6 +686,24 @@ describe('防具槽位联动（有装备用配置上身，无装备隐藏）', (
     expect(slotAttachment(skeleton, 'helmet').type).toBe('empty');
   });
 
+  it('骨架槽位附件已声明尺寸时以骨架为准（不被物品统一 64×64 声明撑大世界渲染）', () => {
+    const asset = buildArmorSkeleton();
+    const torsoSlot = asset.slots.find(slot => slot.id === 'armorTorso');
+    torsoSlot.attachment = {
+      type: 'image', x: 0.6, y: 0.8, rot: 0,
+      assetId: 'player-girl-002.parts.wolf-hide-vest', width: 37, height: 32, visible: true
+    };
+    const skeleton = buildSkeletonComponent(asset);
+    createPlayerSkeletonStateMapper(buildEntity({ armor: wolfVest }), {})(skeleton);
+    const torso = slotAttachment(skeleton, 'armorTorso');
+    expect(torso.visible).toBe(true);
+    expect(torso.width).toBe(37);
+    expect(torso.height).toBe(32);
+    // 不再写覆盖层宽高（与立绘 stripAllSlotOverrideDimensions 后的附件口径一致）
+    expect(skeleton.getSlotOverride('armorTorso').width).toBeUndefined();
+    expect(skeleton.getSlotOverride('armorTorso').height).toBeUndefined();
+  });
+
   it('装备靴子：左右脚两个槽位共用同一件装备的部件图', () => {
     const skeleton = buildSkeletonComponent(buildArmorSkeleton());
     const hook = createPlayerSkeletonStateMapper(buildEntity({ boots: wolfBoots }), {});
