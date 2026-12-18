@@ -221,11 +221,11 @@
 - [05-formation-terrain.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/05-formation-terrain.md)：其中提到军阵定义通过加入 `STANDARD_REGISTRY_KINDS` 成为可查询的注册表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（20 个，6,110 行）
+### 模块清单（20 个，6,128 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [vite.config.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/vite.config.js) | 73 |  |  | project/ = game.project.json 的 shards 分片目录，与主文件一同随构建拷贝 |
+| [vite.config.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/vite.config.js) | 78 |  |  | project/ = game.project.json 的 shards 分片目录，与主文件一同随构建拷贝 |
 | [CanonicalSnapshot.js](file:///D:/yijian18-engine/src/core/CanonicalSnapshot.js) | 149 | RuntimeConfigSnapshot, CanonicalSnapshot | fromProject, getDefinitions | Canonical project 中具有稳定 ID、可由仓库查询的定义集合 |
 | [ConfigConsumptionRegistry.js](file:///D:/yijian18-engine/src/core/ConfigConsumptionRegistry.js) | 351 | ReadonlyConfigView, ConfigConsumerView, ConfigConsumptionSnapshot, ConfigConsumptionRegistry | get, has, project, entries, projection, empty, getConsumer, hasConsumer … | M0 新增五类内容库（空数组时零条目，不触发覆盖校验） |
 | [DebugTools.js](file:///D:/yijian18-engine/src/core/DebugTools.js) | 552 | DebugTools |  | 调试工具 |
@@ -242,7 +242,7 @@
 | [Registry.js](file:///D:/yijian18-engine/src/core/Registry.js) | 67 | Registry | get, has, all, ids, size, register, registerAll, remove … | 兼容只读 Registry Facade |
 | [RNG.js](file:///D:/yijian18-engine/src/core/RNG.js) | 92 | RNG | next, int, float, chance, pick, serialize, deserialize | 可注入的确定性随机数发生器（§13 约定6） |
 | [Timers.js](file:///D:/yijian18-engine/src/core/Timers.js) | 29 |  |  | Timers.js - 定时器边界基础设施（platformInfra） |
-| [CanonicalSchemas.js](file:///D:/yijian18-engine/src/data/schema/CanonicalSchemas.js) | 1148 |  | validate | 跨内容、存档和集成边界共享的规范业务模型 |
+| [CanonicalSchemas.js](file:///D:/yijian18-engine/src/data/schema/CanonicalSchemas.js) | 1161 |  | validate | 跨内容、存档和集成边界共享的规范业务模型 |
 | [index.js](file:///D:/yijian18-engine/src/data/schema/index.js) | 47 |  |  |  |
 | [main.js](file:///D:/yijian18-engine/src/main.js) | 73 |  |  | 游戏入口点 |
 
@@ -262,5 +262,5 @@
 
 ### 内容数据
 - 工程字段：meta（object{5}）、system（object{5}）、integration（object{1}）
-- 数据文件：game.project.json（schemaVersion: number, meta: object{5}, assetManifest: object{1}, presentation: object{1}, extensions: object{3}, system: object{5}, progression: object{12}, construction: object{4}, supply: object{11}, companionRule: object{9}, armyOrders: object{5}, downedDrop: object{9}, worldLogic: object{6}, battles: array[7]）、project/library.json（items: array[87], equipment: array[0], enemies: array[33], npcs: array[14], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[9], resourceNodes: array[7], recipes: array[9], unitTypes: array[8], formations: array[14], heroes: array[19], ranks: array[22]）
+- 数据文件：game.project.json（schemaVersion: number, meta: object{5}, assetManifest: object{1}, presentation: object{1}, extensions: object{3}, system: object{5}, progression: object{12}, construction: object{4}, supply: object{11}, companionRule: object{9}, armyOrders: object{5}, downedDrop: object{9}, worldLogic: object{6}, battles: array[7]）、project/library.json（items: array[87], equipment: array[0], enemies: array[33], npcs: array[14], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[9], resourceNodes: array[7], recipes: array[9], unitTypes: array[8], formations: array[14], heroes: array[26], ranks: array[22]）
 <!-- AUTO-INVENTORY:END -->

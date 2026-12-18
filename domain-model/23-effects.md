@@ -182,7 +182,7 @@
 - [p23-progression-wiring/spec.md](file:///d:/yijian18-engine/.trae/specs/p23-progression-wiring/spec.md)：提到结算器 `onChange` 的注册位置。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，3,904 行）
+### 模块清单（16 个，3,906 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -197,7 +197,7 @@
 | [ModifierStack.js](file:///D:/yijian18-engine/src/systems/effects/ModifierStack.js) | 172 | ModifierStack | add, isEmpty, resolve, explain | 单个目标数值的修饰栈结算 |
 | [ElementSystem.js](file:///D:/yijian18-engine/src/systems/ElementSystem.js) | 380 | ElementCounterTable, ElementSystem | initializeCounterMatrix, getCounterMultiplier, getElementName, canUpgradeElement, upgradeElement, canSynthesizeElements, synthesizeElements, calculateElementDamage … | 五行元素系统 - 处理元素相克、升级和伤害计算 |
 | [StatusEffectSystem.js](file:///D:/yijian18-engine/src/systems/StatusEffectSystem.js) | 429 | StatusEffectSystem | update, render, addStatusEffect, removeStatusEffect, clearAllStatusEffects, clearStatusEffectsByType, hasStatusEffect, getModifiedStats … | 状态效果系统 - 管理所有实体的状态效果更新和应用 |
-| [UnitCombatModifiers.js](file:///D:/yijian18-engine/src/systems/UnitCombatModifiers.js) | 109 |  |  | UnitCombatModifiers - 兵种克制与阵型加成（纯函数，无状态） |
+| [UnitCombatModifiers.js](file:///D:/yijian18-engine/src/systems/UnitCombatModifiers.js) | 111 |  |  | UnitCombatModifiers - 兵种克制与阵型加成（纯函数，无状态） |
 | [WarEffectAggregator.js](file:///D:/yijian18-engine/src/systems/WarEffectAggregator.js) | 65 |  |  | WarEffectAggregator.js —— 工事/建筑战争效果聚合（M5 · 5C） |
 | [ZoneEffectSystem.js](file:///D:/yijian18-engine/src/systems/ZoneEffectSystem.js) | 294 | ZoneEffectSystem | setZones, resolveTerrainCombat, setCallbacks, update, dispose, serialize | ZoneEffectSystem - Buff 多边形区域效果系统 |
 | [ElementInfoPanel.js](file:///D:/yijian18-engine/src/ui/ElementInfoPanel.js) | 239 | ElementInfoPanel<UIElement> | setPlayerEntity, setTargetEntity, render, renderPlayerElementInfo, renderElementCounterInfo, getElementColor, toggle, show … | 元素信息面板 - 显示角色元素属性和相克关系 |
@@ -206,5 +206,5 @@
 ### 代码依赖（按 import 计数）
 
 - 上游：「引擎内核与注册表」(5)、「UI 框架」(2)、「ECS 内核」(1)、「世界、地形与移动」(1)、「渲染」(1)、「战斗与技能」(1)
-- 下游：「角色成长」(8)、「三国张角剧情场景流程」(4)、「军团与大地图战争」(3)、「战斗与技能」(3)、「场景运行时」(1)、「军需、运输与遭遇」(1)
+- 下游：「角色成长」(8)、「三国张角剧情场景流程」(4)、「军团与大地图战争」(3)、「战斗与技能」(3)、「场景运行时」(1)、「UI 框架」(1)、「军需、运输与遭遇」(1)
 <!-- AUTO-INVENTORY:END -->

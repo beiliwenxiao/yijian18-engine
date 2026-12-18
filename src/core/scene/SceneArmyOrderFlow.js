@@ -837,7 +837,7 @@ export class SceneArmyOrderFlow {
   }
 
   /**
-   * P3 押送队大地图移动：朝目的地城市节点推进，抵达后入狱。
+   * P3 押送队大地图移动：沿路网最短路推进到目的地城市节点，抵达后入狱。
    * 无路网坐标时按游戏日兜底（跨过一日的下一次推进即到达）。
    */
   _advancePrisonerEscorts(deltaTime = 0) {
@@ -852,11 +852,11 @@ export class SceneArmyOrderFlow {
     const step = (speed * Math.max(0, Number(deltaTime) || 0)) / 1000;
     for (const escort of escorts) {
       if (escort.status !== 'marching') continue;
-      const node = escort.destinationCityId
-        ? (layer?.getNode?.(escort.destinationCityId) || layer?.getNode?.(`city.${escort.destinationCityId}`) || null)
-        : null;
-      const target = node?.position || null;
-      if (!target) {
+      const destinationNodeId = this._resolveEscortDestinationNodeId(layer, escort.destinationCityId);
+      const target = destinationNodeId ? layer?.getNode?.(destinationNodeId)?.position || null : null;
+      const targetX = Number(target?.x);
+      const targetY = Number(target?.y);
+      if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) {
         if (day > Number(escort.day || day)) {
           prisonerSystem.moveEscort(escort.escortId, { arrived: true, day });
           this.scene.syncWarLogisticsState?.();
@@ -864,32 +864,62 @@ export class SceneArmyOrderFlow {
         }
         continue;
       }
-      const pos = escort.position || { x: Number(target.x), y: Number(target.y) };
-      const dx = Number(target.x) - Number(pos.x);
-      const dy = Number(target.y) - Number(pos.y);
-      const distance = Math.hypot(dx, dy);
-      if (distance <= arrivalRadius || distance <= step) {
+      const pos = escort.position || { x: targetX, y: targetY };
+      const posX = Number(pos.x);
+      const posY = Number(pos.y);
+      const distanceToTarget = Math.hypot(targetX - posX, targetY - posY);
+      if (distanceToTarget <= arrivalRadius || distanceToTarget <= step) {
         const moved = prisonerSystem.moveEscort(escort.escortId, {
-          position: { x: Number(target.x), y: Number(target.y) },
+          position: { x: targetX, y: targetY },
           arrived: true,
           day
         });
         const state = this.system.getUnit?.(escort.escortId);
-        if (state) state.position = { x: Number(target.x), y: Number(target.y) };
+        if (state) state.position = { x: targetX, y: targetY };
         if (moved) {
           this.scene.syncWarLogisticsState?.();
           this.requestPersist();
         }
         continue;
       }
-      if (step > 0) {
-        const ratio = step / distance;
-        const next = { x: pos.x + dx * ratio, y: pos.y + dy * ratio };
-        prisonerSystem.moveEscort(escort.escortId, { position: next });
-        const state = this.system.getUnit?.(escort.escortId);
-        if (state) state.position = next;
-      }
+      if (step <= 0) continue;
+      // 路网坐标存在时沿最短路的下一节点推进，避免押送队直线穿地形/跨水；无路网退回直线。
+      const waypoint = this._resolveEscortWaypoint(layer, destinationNodeId, posX, posY);
+      const goalX = waypoint?.x ?? targetX;
+      const goalY = waypoint?.y ?? targetY;
+      const dx = goalX - posX;
+      const dy = goalY - posY;
+      const distance = Math.hypot(dx, dy);
+      if (distance <= 0) continue;
+      const ratio = Math.min(1, step / distance);
+      const next = { x: posX + dx * ratio, y: posY + dy * ratio };
+      prisonerSystem.moveEscort(escort.escortId, { position: next });
+      const state = this.system.getUnit?.(escort.escortId);
+      if (state) state.position = next;
     }
+  }
+
+  /** 押送目的地城市 → 路网节点 id（兼容逻辑节点 id 与 city/ref.id 别名）。 */
+  _resolveEscortDestinationNodeId(layer, destinationCityId) {
+    if (!layer || destinationCityId == null || !String(destinationCityId)) return null;
+    const cityId = String(destinationCityId);
+    if (layer.getNode?.(cityId)) return cityId;
+    const resolved = layer.resolveTarget?.({ cityId }) || null;
+    if (resolved) return resolved;
+    return layer.getNode?.(`city.${cityId}`) ? `city.${cityId}` : null;
+  }
+
+  /** 押送队当前位置最近节点 → 终点的最短路，取路径下一节点作为路点；无路网返回 null。 */
+  _resolveEscortWaypoint(layer, destinationNodeId, posX, posY) {
+    if (!layer || !destinationNodeId) return null;
+    const nearest = layer.findNearestNode?.({ x: posX, y: posY }, { maxDistance: 320 }) || null;
+    if (!nearest?.nodeId) return null;
+    const path = layer.shortestPath?.(nearest.nodeId, destinationNodeId) || null;
+    if (path?.ok !== true || !Array.isArray(path.nodeIds) || path.nodeIds.length < 2) return null;
+    const position = layer.getNode?.(path.nodeIds[1])?.position || null;
+    const x = Number(position?.x);
+    const y = Number(position?.y);
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
   }
 
   /** 仅玩家直属军团使用 CompanionSquadSystem 的 reserve/名册账。 */

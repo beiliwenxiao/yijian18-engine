@@ -148,7 +148,7 @@
 - [41-narrative.md](file:///d:/yijian18-engine/domain-model/41-narrative.md)（领域文档）：被创作方，其数据契约与扩展点是本上下文所有下拉候选与校验的来源。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，7,628 行）
+### 模块清单（16 个，7,631 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -156,7 +156,7 @@
 | [quest-editor.html](file:///D:/yijian18-engine/editor/quest-editor.html) | — |  |  | 网页入口页面 |
 | [QuestEditor.js](file:///D:/yijian18-engine/editor/QuestEditor.js) | 242 | QuestEditor | model, fields, sourceUri, canUndo, canRedo, list, select, definition … | QuestDefinition 的薄编辑适配器 |
 | [QuestSceneConditionSync.js](file:///D:/yijian18-engine/editor/QuestSceneConditionSync.js) | 334 |  |  | QuestSceneConditionSync - 任务步骤顺序 ⇄ 场景出生条件（spawnWhen）联动 |
-| [QuestWizardEditor.js](file:///D:/yijian18-engine/editor/QuestWizardEditor.js) | 1516 | QuestWizardEditor | init, save | QuestWizardEditor - 任务中心制任务向导（编辑 project.quests[]，Quest v2 Schema） |
+| [QuestWizardEditor.js](file:///D:/yijian18-engine/editor/QuestWizardEditor.js) | 1519 | QuestWizardEditor | init, save | QuestWizardEditor - 任务中心制任务向导（编辑 project.quests[]，Quest v2 Schema） |
 | [StateTransactionEditor.js](file:///D:/yijian18-engine/editor/StateTransactionEditor.js) | 621 | StateTransactionEditor | init, save | 表单可编辑的字段；出现其它字段（variants/delayed/selector 等高级语义）时锁定表单、仅 JSON 模式 |
 | [storyline-editor.html](file:///D:/yijian18-engine/editor/storyline-editor.html) | — |  |  | 网页入口页面 |
 | [transaction-editor.html](file:///D:/yijian18-engine/editor/transaction-editor.html) | — |  |  | 网页入口页面 |

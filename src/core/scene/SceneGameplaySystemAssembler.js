@@ -1705,8 +1705,22 @@ export class SceneGameplaySystemAssembler {
           };
         },
         checkRecruitCost: ({ armyId, food, coin }) => {
-          // AI 军团的招降消耗走其军团随军粮/军饷抽象，不扣玩家个人背包。
-          if (String(armyId) !== String(scene.playerArmyId)) return { ok: true };
+          // AI 军团的招降消耗走其军团随军粮与所属势力城市铜钱，不扣玩家个人背包。
+          if (String(armyId) !== String(scene.playerArmyId)) {
+            const army = foodLedgerSystem?.getArmy?.(armyId);
+            if (!army) return { ok: false, code: 'aiArmyLedgerMissing' };
+            const availableFood = Math.max(0, Number(army.supply?.food) || 0);
+            if (availableFood < food) return { ok: false, code: 'aiInsufficientFood', food, available: availableFood };
+            if (coin > 0) {
+              const factionId = armyOrderSystem?.getUnit?.(armyId)?.factionId || army.factionId || null;
+              const treasury = factionId
+                ? cityAdministrationService?.listCities?.({ factionId })
+                  ?.find(entry => Math.max(0, Number(entry.resources?.coin) || 0) >= coin) || null
+                : null;
+              if (!treasury) return { ok: false, code: 'aiInsufficientCoin', coin };
+            }
+            return { ok: true };
+          }
           const inventory = scene.playerEntity?.getComponent?.('inventory');
           if (!inventory || typeof inventory.getLedgerCount !== 'function') {
             return { ok: false, code: 'inventoryUnavailable' };
@@ -1719,16 +1733,35 @@ export class SceneGameplaySystemAssembler {
         },
         consumeRecruitCost: ({ armyId, food, coin }) => {
           if (String(armyId) !== String(scene.playerArmyId)) {
-            // AI 招降消耗军团随身粮；军饷暂不模拟（AI 城市财政在出售/产出链后续统一）。
+            // AI 招降：扣军团随身粮 + 所属势力城市铜钱（军饷），任一项不足都不扣粮。
             const army = foodLedgerSystem?.getArmy?.(armyId);
             if (!army) return { ok: false, code: 'aiArmyLedgerMissing' };
             const available = Math.max(0, Number(army.supply?.food) || 0);
             if (available < food) return { ok: false, code: 'aiInsufficientFood', food, available };
+            let treasury = null;
+            if (coin > 0) {
+              const factionId = armyOrderSystem?.getUnit?.(armyId)?.factionId || army.factionId || null;
+              treasury = factionId
+                ? cityAdministrationService?.listCities?.({ factionId })
+                  ?.find(entry => Math.max(0, Number(entry.resources?.coin) || 0) >= coin) || null
+                : null;
+              if (!treasury) return { ok: false, code: 'aiInsufficientCoin', coin };
+            }
             foodLedgerSystem.registerArmy({
               id: armyId,
               supply: { ...army.supply, food: available - food }
             });
-            return { ok: true, food, coin, ai: true };
+            if (treasury) {
+              cityAdministrationService.setCity?.({
+                ...treasury,
+                resources: {
+                  ...(treasury.resources || {}),
+                  coin: Math.max(0, Number(treasury.resources?.coin) || 0) - coin
+                }
+              });
+              commitCities();
+            }
+            return { ok: true, food, coin, ai: true, cityId: treasury?.id || null };
           }
           const inventory = scene.playerEntity?.getComponent?.('inventory');
           if (!inventory || typeof inventory.removeLedger !== 'function') {
@@ -1957,6 +1990,17 @@ export class SceneGameplaySystemAssembler {
         },
         onHeroStateChanged: state => {
           const status = state?.status || null;
+          // 玩家武将失陷：提示既有两条出路（赎金赎回 / 攻回关押城市营救），不新增独立剧情线。
+          if (status === 'captured' && state?.heroId
+            && String(state.originFactionId || '') === playerFactionId) {
+            const info = scene.prisonerSystem?.getHeroInfo?.({ heroId: state.heroId })
+              || scene.gameLoader?.getRegistry?.('heroes')?.get?.(state.heroId)
+              || {};
+            scene._showScreenTip?.(
+              `武将 ${info.name || state.heroId} 被俘。可支付赎金赎回，或攻回关押城市营救。`,
+              { title: '武将失陷' }
+            );
+          }
           const shouldLeaveField = ['captured', 'killed', 'executed', 'recovering', 'released', 'ransomed', 'rescued']
             .includes(status);
           if (shouldLeaveField && state?.heroId) {
@@ -2037,19 +2081,44 @@ export class SceneGameplaySystemAssembler {
           if (!army) return null;
           const cities = cityAdministrationService?.listCities?.({ factionId: army.factionId }) || [];
           if (cities.length === 0) return null;
-          const layer = scene.worldRouteLayer || null;
+          const layer = worldRouteLayer || scene.worldRouteLayer || null;
           const origin = army.position || { x: 0, y: 0 };
+          const originX = Number(origin.x);
+          const originY = Number(origin.y);
+          const nearestFrom = layer?.findNearestNode?.(origin, { maxDistance: 320 })?.nodeId || null;
           let best = null;
           for (const city of cities) {
-            const node = layer?.getNode?.(city.id) || layer?.getNode?.(`city.${city.id}`) || null;
-            const position = node?.position || city.position || { x: 0, y: 0 };
-            const distance = Math.hypot(Number(position.x) - Number(origin.x), Number(position.y) - Number(origin.y));
-            if (!best || (Number.isFinite(distance) && (!Number.isFinite(best.distance) || distance < best.distance))) {
-              best = { cityId: city.id, factionId: city.factionId, distance };
+            const cityId = city.id;
+            const nodeId = layer?.resolveTarget?.({ cityId })
+              || (layer?.getNode?.(cityId) ? cityId : null)
+              || (layer?.getNode?.(`city.${cityId}`) ? `city.${cityId}` : null);
+            const node = nodeId ? layer.getNode(nodeId) : null;
+            let distance = Infinity;
+            // 有路网时按最短路径代价选最近城市；无路网/不可达退回直线距离；
+            // 两者都没有坐标时保持 Infinity，按 listCities 顺序确定性取第一个。
+            const route = nearestFrom && nodeId
+              ? layer.shortestPath?.(nearestFrom, nodeId) || null
+              : null;
+            if (route?.ok === true && Number.isFinite(Number(route.cost))) {
+              distance = Number(route.cost);
+            } else {
+              const position = node?.position || city.position || null;
+              const x = Number(position?.x);
+              const y = Number(position?.y);
+              if (Number.isFinite(x) && Number.isFinite(y)
+                && Number.isFinite(originX) && Number.isFinite(originY)) {
+                distance = Math.hypot(x - originX, y - originY);
+              }
+            }
+            if (!best || distance < best.distance) {
+              best = {
+                cityId,
+                factionId: city.factionId,
+                distance: Number.isFinite(distance) ? distance : null
+              };
             }
           }
-          // 没有路由坐标时 listCities 的顺序仍可作为确定性兜底。
-          return best || { cityId: cities[0].id, factionId: cities[0].factionId, distance: null };
+          return best;
         },
         sellPrisoners: ({ armyId, cityId, count, totalCoin, day }) => {
           // P2：AI 出售给大地主的收入进入城市所属势力账本（当前记城市铜钱产出/事件），
@@ -3327,6 +3396,11 @@ export class SceneGameplaySystemAssembler {
         playerOnsite: payload.playerOnsite === true
       });
       if (left?.ok !== true || left.effects?.settlementEvent !== 'fled') return left;
+      // 观战身份与战果口径一致：旁观者离开/逃亡不写玩家军团的 fled 流水。
+      const identity = left.identity || left.session?.identity || null;
+      if (identity === 'observe') {
+        return { ...left, settlement: { ok: true, skipped: true, code: 'observerNoSettlement' } };
+      }
       if (!battleSettlementService?.settleBattle) {
         return { ...left, settlement: { ok: false, code: 'battleSettlementUnavailable' } };
       }
@@ -3427,8 +3501,15 @@ export class SceneGameplaySystemAssembler {
       const armyId = payload?.armyId || scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.();
       if (!armyId) return { ok: false, code: 'armyIdRequired' };
       const pool = prisonerSystem.getPool?.(armyId) || null;
-      const count = Math.max(0, Math.floor(Number(payload?.count) || pool?.count || 0));
-      if (count <= 0) return { ok: false, code: 'noPrisoners' };
+      const available = Math.max(0, Math.floor(Number(pool?.count) || 0));
+      const poolHeroes = Array.isArray(pool?.heroes) ? pool.heroes.map(String) : [];
+      const requestedCount = payload?.count != null
+        ? Math.max(0, Math.floor(Number(payload.count) || 0))
+        : available;
+      const count = Math.min(available, requestedCount);
+      // 整批押送时随军武将随队入狱；分批押送只移送普通俘虏。
+      const heroIds = count >= available ? poolHeroes : [];
+      if (count <= 0 && heroIds.length === 0) return { ok: false, code: 'noPrisoners' };
       const day = payload?.day != null
         ? Math.floor(Number(payload.day))
         : (Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || 1);
@@ -3441,6 +3522,7 @@ export class SceneGameplaySystemAssembler {
         ownerArmyId: armyId,
         originFactionId: pool?.originFactionId || null,
         count,
+        heroIds,
         destinationCityId,
         day
       });

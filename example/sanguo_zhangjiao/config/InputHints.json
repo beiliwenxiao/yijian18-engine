@@ -50,13 +50,6 @@
       },
       "android": "军团按钮"
     },
-    "quest": {
-      "pc": {
-        "key": "J",
-        "kind": "key"
-      },
-      "android": "任务按钮"
-    },
     "pickup": {
       "pc": {
         "key": "E",
@@ -359,6 +352,13 @@
       },
       "android": "地图按钮",
       "padKey": "m"
+    },
+    "quest": {
+      "pc": {
+        "key": "J",
+        "kind": "key"
+      },
+      "android": "任务按钮"
     }
   }
 }

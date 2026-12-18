@@ -239,7 +239,8 @@
       "layer": "game",
       "summary": "地形碰撞与可落脚、移动寻路、跳跃攀爬飞行、场景交互与选取",
       "paths": [
-        "src/systems/{ClimbSystem,CollisionSystem,DungeonSystem,FlightSystem,JumpSystem,LocomotionSystem,MapSystem,MovementSystem,PathfindingSystem,TimeSystem,WeatherSystem}.js",
+        "src/systems/{ClimbSystem,CollisionSystem,DungeonSystem,FlightSystem,JumpSystem,LocomotionSystem,MapSystem,MovementSystem,PathfindingSystem,TimeSystem,WaterFlowSystem,WeatherSystem}.js",
+        "src/core/scene/WaterSourceResolver.js",
         "src/ecs/components/{CollisionComponent,MovementComponent}.js",
         "src/core/scene/{SceneTerrainBinding,SceneTerrainCollision,SceneSpatialGeometry,SceneAnchorRuntime,SceneClimbTargetResolver,SceneNavigationProjection,ScenePathLibrary,ScenePickedObjectObserver,ScenePlacementRuntime,PlacementSpawner,SceneEntitySelection,SceneObjectProjector,SceneObjectSelector,SceneWorldInteraction,SceneWorldQuery,SceneCampfireService}.js",
         "src/rendering/WorldTerrainRenderer.js",
@@ -281,7 +282,8 @@
         "src/core/scene/{SceneInventoryFlow,SceneContainerInventoryRegistry,SceneItemGainedFlow,SceneWorldItemEventPresenter,SceneCorpseRuntime,SceneDeathDropRuntime}.js",
         "src/rendering/ItemSpriteRenderer.js",
         "src/ui/{BackpackPanel,InventoryPanel,ItemGainedPopup,PickupPrompt,ShopPanel}.js",
-        "example/sanguo_zhangjiao/data/ItemData.json"
+        "example/sanguo_zhangjiao/data/ItemData.json",
+        "example/sanguo_zhangjiao/systems/TeamBagFlow.js"
       ],
       "schemas": ["ITEM_CAPABILITY_SCHEMA", "ITEM_DEFINITION_SCHEMA", "ITEM_STACK_SCHEMA", "ITEM_INSTANCE_STATE_SCHEMA", "GROUND_DROP_PROJECTION_SCHEMA", "DEATH_DROP_PROJECTION_SCHEMA", "INVENTORY_STACK_SCHEMA", "INVENTORY_SCHEMA"],
       "content": { "projectKeys": ["downedDrop"], "library": ["items", "shops"] }
@@ -326,6 +328,7 @@
         "src/systems/{AttributeSystem,ClassSystem,SkillTreeSystem,TalentSystem,ProgressManager}.js",
         "src/ui/progression/**",
         "src/ui/{AttributePanel,SkillTreePanel,TalentPanel}.js",
+        "src/systems/resolvers/AttributeMath.js",
         "example/sanguo_zhangjiao/config/progression-*.json",
         "example/sanguo_zhangjiao/systems/{S09ClassSelectionFlow,SanguoExperienceFlow,SanguoProgressionPresentationCoordinator,SanguoProgressionStatsFlow}.js"
       ],
@@ -356,10 +359,10 @@
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
       "paths": [
-        "src/systems/{ArmyCommandSystem,ArmyOrderSystem,ArmyProject,CityWarSystem,CompanionSquadSystem,UnitSystem}.js",
+        "src/systems/{ArmyCommandSystem,ArmyOrderSystem,ArmyProject,BanditLairSystem,CityWarSystem,CompanionSquadSystem,HeroCharacterFactory,HeroControlService,HeroHandbook,PrisonerSystem,UnitSystem}.js",
         "src/ecs/components/{CommandStateComponent,SquadMemberComponent}.js",
         "src/core/scene/{SceneArmyCommandFlow,SceneArmyOrderFlow,SceneCityWarStateBridge,SceneCompanionSquadFlow}.js",
-        "src/ui/{CompanionListPanel,LegionPanel,UnitInfoPanel,WorldCommandRing}.js"
+        "src/ui/{CompanionListPanel,HeroHandbookPanel,LegionPanel,UnitInfoPanel,WorldCommandRing}.js"
       ],
       "schemas": ["UNIT_SCHEMA", "UNIT_TYPE_SCHEMA", "HERO_SCHEMA", "FORMATION_SCHEMA", "RANK_SCHEMA", "ARMY_SCHEMA", "COMPANION_SQUAD_SCHEMA", "ARMY_STATE_SCHEMA"],
       "content": { "projectKeys": ["armyOrders", "companionRule"], "library": ["heroes", "unitTypes", "formations", "ranks", "armies"] }
@@ -389,7 +392,7 @@
       "paths": [
         "src/systems/{CityAdministrationService,ConstructionSystem}.js",
         "src/ecs/components/BuildingComponent.js",
-        "src/ui/{CampBuildPanel,CityStateSummaryPanel}.js",
+        "src/ui/{CampBuildPanel,CampSitePanel,CityStateSummaryPanel}.js",
         "example/sanguo_zhangjiao/systems/{BuildingNpcFlow,BuildingNpcRoles,CampFenceRing,CampFoundationFlow}.js"
       ],
       "schemas": ["CITY_SCHEMA"],
@@ -410,7 +413,7 @@
         "src/core/scene/{SceneApplicationEventBridge,SceneApplicationEventService,SceneDialogueFlow,SceneTutorialFlow,SceneTriggerActionProvider,SceneTriggerBindingSystem,SpatialTriggerBinding,SceneEventDefinitionRepository,FlowGroupConditionEvaluator,FlowGroupDefinitionRepository,SceneFlowCoordinator,SceneGroupClearObserver}.js",
         "src/ecs/components/ObjectiveComponent.js",
         "src/rendering/TaskMarkerBeacon.js",
-        "src/ui/{DialogueBox,DialogueChoiceBox,EndingPresentationView,EventPanel,IrreversibleChoiceView,QuestPanel,QuestProjectionView,TaskGraphProjectionView,TutorialTooltip}.js",
+        "src/ui/{DialogueBox,DialogueChoiceBox,EndingPresentationView,EventPanel,IrreversibleChoiceView,QuestPanel,QuestProjectionView,TaskGraphProjectionView,TaskJournalPanel,TutorialTooltip}.js",
         "example/sanguo_zhangjiao/conditions/**",
         "example/sanguo_zhangjiao/systems/{EndingFlowCoordinator,EndingInputProjector}.js",
         "example/sanguo_zhangjiao/project/{commands,dialogues,quests,triggers,triggerCatalog,tutorials}.json",

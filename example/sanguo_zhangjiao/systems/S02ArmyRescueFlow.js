@@ -383,6 +383,25 @@ export class S02ArmyRescueCoordinator {
             status: state.status || 'captured'
           };
         });
+        const playerFactionId = String(prisoners.config?.playerFactionId || 'yellow_turban');
+        const escortHeroIds = new Set();
+        for (const escort of prisoners.listEscorts?.() || []) {
+          for (const heroId of escort.heroIds || []) escortHeroIds.add(String(heroId));
+        }
+        const ownCapturedHeroes = [];
+        for (const state of prisoners.heroStates?.values?.() || []) {
+          if (state?.status !== 'captured') continue;
+          if (String(state.originFactionId || '') !== playerFactionId) continue;
+          const info = prisoners.getHeroInfo?.({ heroId: state.heroId }) || {};
+          const quote = prisoners.getHeroRansom?.(state.heroId);
+          ownCapturedHeroes.push({
+            heroId: state.heroId,
+            name: info.name || state.heroId,
+            ransom: quote?.amount ?? null,
+            captorFactionId: state.factionId || null,
+            inTransit: escortHeroIds.has(String(state.heroId))
+          });
+        }
         return {
           armyId,
           cityId: cityPrison?.cityId || null,
@@ -393,10 +412,12 @@ export class S02ArmyRescueCoordinator {
               && String(unit.factionId) === 'yellow_turban')
             .map(unit => ({ armyId: unit.id, manpower: unit.manpower })),
           count: cityPrison ? cityPrison.count : (prisoners.getPrisoners?.(armyId) || 0),
-          capacity: Math.max(8, Math.floor((scene.companionSquadSystem?.getCommandCap?.() || 0) / 10)),
+          capacity: prisoners.getCapacity?.(armyId)
+            ?? Math.max(8, Math.floor((scene.companionSquadSystem?.getCommandCap?.() || 0) / 10)),
           prisonCityId: cityPrison?.cityId || pool?.prisonCityId || null,
           nextPrisonRecruitDay: cityPrison?.nextPrisonRecruitDay || null,
-          heroes
+          heroes,
+          ownCapturedHeroes
         };
       },
       onPrisonerAction: (action, payload) => {
@@ -408,16 +429,14 @@ export class S02ArmyRescueCoordinator {
           heroRelease: 'prisoner.heroRelease',
           heroExecute: 'prisoner.heroExecute',
           heroRansomAccept: 'prisoner.heroRansomAccept',
+          ownHeroRansom: 'prisoner.heroRansom',
           extract: 'prisoner.extractFromCity',
           cityRelease: 'prisoner.cityRelease',
           cityExecute: 'prisoner.cityExecute'
         };
         const type = typeMap[action];
         if (!type || !scene.executePrisonerAction) return;
-        const request = action === 'send'
-          ? { ...payload, count: scene.prisonerSystem?.getPrisoners?.(payload.armyId) || 0 }
-          : payload;
-        Promise.resolve(scene.executePrisonerAction(type, request)).then(result => {
+        Promise.resolve(scene.executePrisonerAction(type, payload)).then(result => {
           if (result?.ok === false) {
             const messages = {
               heroProtected: '该武将受剧情保护，不能处置。',
@@ -426,7 +445,10 @@ export class S02ArmyRescueCoordinator {
               noPrisoners: '没有可押送的俘虏。',
               mustVisitPrisonCity: '必须亲自抵达该城市监狱后才能办理。',
               targetArmyRequired: '请选择提回后的目标军团。',
-              legionFull: '领兵上限已满，无法继续招降。'
+              legionFull: '领兵上限已满，无法继续招降。',
+              insufficientCopper: '铜钱不足，无法支付赎金。可攻回关押城市营救，或筹钱后再来。',
+              heroNotPrisoner: '该武将已不在押。',
+              ransomFundsUnavailable: '对方势力资金不足，无法支付赎金。'
             };
             scene._showScreenTip?.(messages[result.code] || `操作未完成：${result.code || '未知原因'}`,
               { title: '俘虏' });
@@ -435,8 +457,17 @@ export class S02ArmyRescueCoordinator {
       },
       onOpenHandbook: () => {
         if (!handbookPanel.visible) {
-          handbookPanel.x = Math.max(80, Math.min(scene.logicalWidth - 640, armyPanel.x + armyPanel.width + 12));
-          handbookPanel.y = armyPanel.y;
+          // 小屏/移动端钳制：图鉴面板完整落在逻辑画布内，避免开在屏外。
+          const boundsWidth = Number(scene.logicalWidth) || 0;
+          const boundsHeight = Number(scene.logicalHeight) || 0;
+          const desiredX = armyPanel.x + armyPanel.width + 12;
+          const desiredY = armyPanel.y;
+          handbookPanel.x = boundsWidth > 0
+            ? Math.max(8, Math.min(Math.max(8, boundsWidth - handbookPanel.width - 8), desiredX))
+            : Math.max(8, desiredX);
+          handbookPanel.y = boundsHeight > 0
+            ? Math.max(8, Math.min(Math.max(8, boundsHeight - handbookPanel.height - 8), desiredY))
+            : Math.max(8, desiredY);
         }
         handbookPanel.toggle?.();
         armyPanel._handbookOpen = handbookPanel.visible === true;

@@ -12,6 +12,8 @@
 
 import { UIElement } from './UIElement.js';
 import { PanelPositionStore } from '../core/PanelPositionStore.js';
+import { PadButton } from '../core/input/Xbox360Profile.js';
+import { UiNavStickReader } from '../core/input/UiNavStickReader.js';
 
 const GOLD = '#c9a227';
 const LABEL_COLOR = '#f0d080';
@@ -53,6 +55,13 @@ const PANEL_TABS = Object.freeze([
 const TAB_BAR_HEIGHT = 30;
 const PRISONER_ACTION_HEIGHT = 28;
 const PRISONER_ROW_HEIGHT = 42;
+/** 俘虏页批量处置数量：普通俘虏一次释放/处决/押送的数量档位 */
+const PRISONER_BATCH_HEIGHT = 22;
+const PRISONER_BATCH_MODES = Object.freeze([
+  { key: 'one', label: '1 人' },
+  { key: 'ten', label: '10 人' },
+  { key: 'all', label: '全部' }
+]);
 
 /**
  * LegionPanel - 军团面板（模态信息面板，与背包同级；右侧军团信息与军团列表已删除，
@@ -115,6 +124,7 @@ export class LegionPanel extends UIElement {
     this._tabRects = [];
     this._prisonerButtons = [];
     this._prisonerTargetArmyIndex = 0;
+    this._prisonerBatchIndex = 0;
     /** 头像资产解析：() => AssetManager|null（avatarImageId → getImage 懒解析；未注入走首字回退） */
     this.getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
     /** 开启锚点：() => {x,y,width,height}|null（军团徽章矩形；open 时右缘/顶对齐定位） */
@@ -132,16 +142,22 @@ export class LegionPanel extends UIElement {
     this._stanceButtons = [];
     this._recruitButton = null;
     this._detailToggle = null;
+    /** 手柄焦点导航：左摇杆方向边沿移动焦点，A 激活，B/RS 关闭；鼠标点击走原 handleMouseClick。 */
+    this._navReader = new UiNavStickReader();
+    this._focusables = [];
+    this._gamepadFocusIndex = -1;
   }
 
   open() {
     this.visible = true;
+    this._resetGamepadFocus();
     this._applyOpenPosition();
     return true;
   }
 
   close() {
     this.visible = false;
+    this._resetGamepadFocus();
     return true;
   }
 
@@ -248,6 +264,10 @@ export class LegionPanel extends UIElement {
           this._prisonerTargetArmyIndex = (this._prisonerTargetArmyIndex + 1) % total;
           return true;
         }
+        if (button.action === 'cycleBatch') {
+          this._prisonerBatchIndex = (this._prisonerBatchIndex + 1) % PRISONER_BATCH_MODES.length;
+          return true;
+        }
         this.onPrisonerAction?.(button.action, button.payload || {});
         return true;
       }
@@ -280,6 +300,150 @@ export class LegionPanel extends UIElement {
     }
     // 面板内空白点击也消费（防穿透到世界层）
     return true;
+  }
+
+  /**
+   * 模态输入（handleModalInput 转发）：鼠标左键/触屏沿用 handleMouseClick，
+   * 手柄左摇杆移动焦点、A 激活当前焦点、B/RS 关闭面板。
+   */
+  handleInput({ inputManager = null, gamepad = null } = {}) {
+    if (!this.visible) return false;
+    if (inputManager?.isMouseClicked?.() && !inputManager.isMouseClickHandled?.()) {
+      const point = inputManager.getMousePosition?.() || { x: 0, y: 0 };
+      const button = inputManager.getMouseButton?.() === 2 ? 'right' : 'left';
+      if (button !== 'left') return false;
+      const titleBar = this.getTitleBarRect();
+      const inTitleBar = point.x >= titleBar.x && point.x <= titleBar.x + titleBar.width
+        && point.y >= titleBar.y && point.y <= titleBar.y + titleBar.height;
+      if (inTitleBar || !this.containsPoint(point.x, point.y)) return false;
+      const handled = this.handleMouseClick(point.x, point.y, button);
+      if (handled || inputManager.mouse?.isTouch === true) inputManager.markMouseClickHandled?.();
+    }
+    if (gamepad?.isButtonPressed?.(PadButton.B) || gamepad?.isButtonPressed?.(PadButton.RS)) {
+      this.close();
+      return true;
+    }
+    const direction = this._readLeftStickDirection(gamepad);
+    if (direction) this._moveGamepadFocus(direction);
+    if (gamepad?.isButtonPressed?.(PadButton.A) === true) this._activateGamepadFocus();
+    return true;
+  }
+
+  _resetGamepadFocus() {
+    this._navReader.reset();
+    this._gamepadFocusIndex = -1;
+  }
+
+  _readLeftStickDirection(gamepad) {
+    const { x, y } = this._navReader.read(gamepad, { dominant: true });
+    if (x < 0) return 'left';
+    if (x > 0) return 'right';
+    if (y < 0) return 'up';
+    if (y > 0) return 'down';
+    return null;
+  }
+
+  _moveGamepadFocus(direction) {
+    if (!this._focusables?.length) return false;
+    const delta = direction === 'left' || direction === 'up' ? -1 : 1;
+    if (this._gamepadFocusIndex < 0) {
+      this._gamepadFocusIndex = delta > 0 ? 0 : this._focusables.length - 1;
+      return true;
+    }
+    this._gamepadFocusIndex = (this._gamepadFocusIndex + delta + this._focusables.length)
+      % this._focusables.length;
+    return true;
+  }
+
+  _activateGamepadFocus() {
+    const item = this._focusables?.[this._gamepadFocusIndex];
+    if (!item || item.disabled === true) return false;
+    switch (item.kind) {
+      case 'close':
+        this.close();
+        return true;
+      case 'tab':
+        if (item.key === 'handbook') {
+          this.onOpenHandbook?.();
+          return true;
+        }
+        this._tab = item.key;
+        return true;
+      case 'detail':
+        this._expanded = !this._expanded;
+        return true;
+      case 'general':
+        this.onSelectGeneral?.(item.entity);
+        return true;
+      case 'stance':
+        if (item.key !== item.activeKey) this.onStanceSelect?.(item.key);
+        return true;
+      case 'recruit':
+        this.onArmyRecruit?.();
+        return true;
+      case 'prisoner': {
+        if (item.action === 'cycleTargetArmy') {
+          const total = Math.max(1, Number(item.payload?.armyCount) || 1);
+          this._prisonerTargetArmyIndex = (this._prisonerTargetArmyIndex + 1) % total;
+          return true;
+        }
+        if (item.action === 'cycleBatch') {
+          this._prisonerBatchIndex = (this._prisonerBatchIndex + 1) % PRISONER_BATCH_MODES.length;
+          return true;
+        }
+        this.onPrisonerAction?.(item.action, item.payload || {});
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** 渲染末收集本帧可聚焦控件（顺序：页签 → 当前页控件 → 关闭）。 */
+  _collectGamepadFocusables() {
+    const list = [];
+    const push = (kind, rect, extra) => {
+      if (!rect) return;
+      list.push({
+        kind,
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        disabled: rect.disabled === true,
+        ...(extra || {})
+      });
+    };
+    for (const tab of this._tabRects) push('tab', tab, { key: tab.key });
+    if (this._tab === 'legion') {
+      if (this._detailToggle) push('detail', this._detailToggle);
+      if (this._expanded === true) {
+        for (const chip of this._generalChips) push('general', chip, { entity: chip.entity });
+        for (const stance of this._stanceButtons) {
+          push('stance', stance, { key: stance.key, activeKey: stance.activeKey });
+        }
+        if (this._recruitButton) push('recruit', this._recruitButton);
+      }
+    } else if (this._tab === 'prisoners') {
+      for (const button of this._prisonerButtons) {
+        push('prisoner', button, { action: button.action, payload: button.payload });
+      }
+    }
+    push('close', this._closeButtonRect());
+    this._focusables = list;
+    if (list.length === 0) this._gamepadFocusIndex = -1;
+    else if (this._gamepadFocusIndex >= list.length) this._gamepadFocusIndex = list.length - 1;
+  }
+
+  _drawGamepadFocus(ctx) {
+    if (this._gamepadFocusIndex < 0 || this._gamepadFocusIndex >= this._focusables.length) return;
+    const rect = this._focusables[this._gamepadFocusIndex];
+    if (!rect || rect.disabled === true) return;
+    ctx.save();
+    ctx.strokeStyle = '#ffd34d';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rect.x + 1, rect.y + 1, Math.max(0, rect.width - 2), Math.max(0, rect.height - 2));
+    ctx.restore();
   }
 
   /** 头像解析（CompanionListPanel 同款：avatarImageId → AssetManager 懒解析，未就绪回退首字）。 */
@@ -351,10 +515,13 @@ export class LegionPanel extends UIElement {
   _measure({ supplies, info, generals, prisoners }) {
     if (this._tab === 'prisoners') {
       const heroRows = Math.min(6, prisoners?.heroes?.length || 0);
-      return TITLE_HEIGHT + TAB_BAR_HEIGHT + ROW_HEIGHT * 2
+      const ownRows = Math.min(4, prisoners?.ownCapturedHeroes?.length || 0);
+      return TITLE_HEIGHT + TAB_BAR_HEIGHT + ROW_HEIGHT * 2 + PRISONER_BATCH_HEIGHT
         + heroRows * PRISONER_ROW_HEIGHT
         + (prisoners?.heroes?.length ? PRISONER_ACTION_HEIGHT + SECTION_GAP : 0)
-        + PRISONER_ACTION_HEIGHT + PADDING_X * 2;
+        + PRISONER_ACTION_HEIGHT
+        + (ownRows > 0 ? 24 + ownRows * PRISONER_ROW_HEIGHT : 0)
+        + PADDING_X * 2;
     }
     let height = TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP;
     if (supplies) height += ROW_HEIGHT;
@@ -372,7 +539,17 @@ export class LegionPanel extends UIElement {
     return height + PADDING_X;
   }
 
-  /** 俘虏页：普通俘虏数量/位置 + 武将战俘处置。 */
+  /** 当前批量档位对普通俘虏池的实际数量（0 表示无普通俘虏）。 */
+  _prisonerBatchCount(count) {
+    const total = Math.max(0, Math.floor(Number(count) || 0));
+    if (total <= 0) return 0;
+    const mode = PRISONER_BATCH_MODES[Math.min(this._prisonerBatchIndex, PRISONER_BATCH_MODES.length - 1)]?.key;
+    if (mode === 'ten') return Math.min(10, total);
+    if (mode === 'all') return total;
+    return 1;
+  }
+
+  /** 俘虏页：普通俘虏数量/位置 + 批量数量档位 + 武将战俘处置。 */
   _renderPrisonerPage(ctx, { prisoners, rowLeft, rowMaxWidth, cursorY }) {
     const armyId = prisoners?.armyId || '';
     const targetArmies = Array.isArray(prisoners?.targetArmies) && prisoners.targetArmies.length > 0
@@ -402,7 +579,40 @@ export class LegionPanel extends UIElement {
       ? `普通士兵每 30 日自动招降${nextDay ? `；下次第 ${nextDay} 日` : ''}；武将需手动处置。`
       : (prisoners?.visitedCity ? '这座城市尚无在押俘虏；以下为当前随军俘虏。' : '需亲自抵达监狱城市才能提回；随军俘虏每日消耗军粮。'),
     rowLeft, cursorY + ROW_HEIGHT / 2);
-    cursorY += ROW_HEIGHT + 4;
+    cursorY += ROW_HEIGHT + 2;
+
+    const heroIds = Array.isArray(prisoners?.heroes)
+      ? prisoners.heroes.map(hero => hero.heroId).filter(Boolean)
+      : [];
+    const heroCount = heroIds.length;
+    const batchMode = PRISONER_BATCH_MODES[Math.min(this._prisonerBatchIndex, PRISONER_BATCH_MODES.length - 1)];
+    const batchAmount = this._prisonerBatchCount(count);
+    const batchButton = {
+      x: rowLeft + rowMaxWidth - 92,
+      y: cursorY + 1,
+      width: 92,
+      height: PRISONER_BATCH_HEIGHT - 4,
+      action: 'cycleBatch',
+      payload: {},
+      disabled: count <= 0
+    };
+    this._prisonerButtons.push(batchButton);
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = MUTED_COLOR;
+    ctx.fillText(
+      count > 0 ? `批量处置数量：本次 ${batchAmount} / 共 ${count}` : '批量处置数量：无可处置普通俘虏',
+      rowLeft, cursorY + PRISONER_BATCH_HEIGHT / 2
+    );
+    ctx.fillStyle = batchButton.disabled ? STANCE_BG_DISABLED : STANCE_BG;
+    ctx.fillRect(batchButton.x, batchButton.y, batchButton.width, batchButton.height);
+    ctx.strokeStyle = 'rgba(120,140,180,.35)';
+    ctx.strokeRect(batchButton.x + 0.5, batchButton.y + 0.5, batchButton.width - 1, batchButton.height - 1);
+    ctx.fillStyle = batchButton.disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${batchMode.label} ▸`, batchButton.x + batchButton.width / 2,
+      batchButton.y + batchButton.height / 2);
+    ctx.textAlign = 'left';
+    cursorY += PRISONER_BATCH_HEIGHT + 2;
 
     const heroes = Array.isArray(prisoners?.heroes) ? prisoners.heroes.slice(0, 6) : [];
     for (const hero of heroes) {
@@ -452,9 +662,15 @@ export class LegionPanel extends UIElement {
       cursorY += PRISONER_ROW_HEIGHT;
     }
 
-    const actions = prisoners?.atCity
+    const atCity = prisoners?.atCity === true;
+    const actions = atCity
       ? [
-          { key: 'extract', label: `提回→${targetIndex + 1}/${targetArmies.length}`, disabled: count <= 0, action: 'extract' },
+          {
+            key: 'extract',
+            label: `提回全部→${targetIndex + 1}/${targetArmies.length}`,
+            disabled: count <= 0 && heroCount <= 0,
+            action: 'extract'
+          },
           ...(targetArmies.length > 1
             ? [{ key: 'cycleTarget', label: '换军团', disabled: false, action: 'cycleTargetArmy' }]
             : []),
@@ -462,13 +678,14 @@ export class LegionPanel extends UIElement {
           { key: 'cityExecute', label: '处决', disabled: count <= 0, action: 'cityExecute' }
         ]
       : [
-          { key: 'send', label: '押送城市监狱', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) },
+          { key: 'send', label: '押送城市监狱', disabled: (count <= 0 && heroCount <= 0) || Boolean(prisoners?.prisonCityId) },
           { key: 'release', label: '释放俘虏', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) },
           { key: 'execute', label: '处决俘虏', disabled: count <= 0 || Boolean(prisoners?.prisonCityId) }
         ];
     const buttonGap = 6;
     const buttonWidth = Math.floor((rowMaxWidth - buttonGap * (actions.length - 1)) / actions.length);
     actions.forEach((action, index) => {
+      const isExtract = action.key === 'extract';
       const rect = {
         x: rowLeft + index * (buttonWidth + buttonGap), y: cursorY + 4,
         width: buttonWidth, height: PRISONER_ACTION_HEIGHT,
@@ -477,7 +694,8 @@ export class LegionPanel extends UIElement {
           armyId: targetArmyId,
           cityId: prisoners?.cityId || null,
           armyCount: targetArmies.length,
-          count: action.key === 'extract' || action.key === 'cityRelease' ? count : 1
+          count: isExtract ? count : batchAmount,
+          heroIds: isExtract ? heroIds : undefined
         },
         disabled: action.disabled
       };
@@ -492,6 +710,46 @@ export class LegionPanel extends UIElement {
       ctx.fillText(action.label, rect.x + rect.width / 2, rect.y + rect.height / 2);
       ctx.textAlign = 'left';
     });
+    cursorY += PRISONER_ACTION_HEIGHT + 8;
+
+    const ownCaptured = Array.isArray(prisoners?.ownCapturedHeroes)
+      ? prisoners.ownCapturedHeroes.slice(0, 4)
+      : [];
+    if (ownCaptured.length === 0) return;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText('我方被俘武将（可付款赎回）', rowLeft, cursorY);
+    cursorY += 16;
+    for (const hero of ownCaptured) {
+      const rect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: PRISONER_ROW_HEIGHT - 5 };
+      ctx.fillStyle = 'rgba(60,35,35,.55)';
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.font = '13px Microsoft YaHei, Arial';
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(hero.name || hero.heroId, rect.x + 8, rect.y + 14);
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = MUTED_COLOR;
+      ctx.fillText(hero.inTransit ? '押送途中' : `赎金 ${hero.ransom ?? '-'}`, rect.x + 8, rect.y + 31);
+      const button = {
+        x: rect.x + rect.width - 76,
+        y: rect.y + 6,
+        width: 68,
+        height: 25,
+        action: 'ownHeroRansom',
+        payload: { heroId: hero.heroId }
+      };
+      this._prisonerButtons.push(button);
+      ctx.fillStyle = STANCE_BG_ACTIVE;
+      ctx.fillRect(button.x, button.y, button.width, button.height);
+      ctx.strokeStyle = 'rgba(201,162,39,.45)';
+      ctx.strokeRect(button.x + 0.5, button.y + 0.5, button.width - 1, button.height - 1);
+      ctx.fillStyle = STANCE_TEXT_ACTIVE;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(`赎回${hero.ransom ?? ''}`, button.x + button.width / 2, button.y + button.height / 2);
+      ctx.textAlign = 'left';
+      cursorY += PRISONER_ROW_HEIGHT;
+    }
   }
 
   render(ctx) {
@@ -518,6 +776,7 @@ export class LegionPanel extends UIElement {
     this._detailToggle = null;
     this._tabRects = [];
     this._prisonerButtons = [];
+    this._focusables = [];
 
     // 外框 + 标题
     ctx.save();
@@ -580,6 +839,8 @@ export class LegionPanel extends UIElement {
 
     if (this._tab === 'prisoners') {
       this._renderPrisonerPage(ctx, { prisoners, rowLeft, rowMaxWidth, cursorY });
+      this._collectGamepadFocusables();
+      this._drawGamepadFocus(ctx);
       ctx.textBaseline = 'alphabetic';
       return;
     }
@@ -647,6 +908,8 @@ export class LegionPanel extends UIElement {
     cursorY += MERGED_ROW_HEIGHT;
 
     if (!info || this._expanded !== true) {
+      this._collectGamepadFocusables();
+      this._drawGamepadFocus(ctx);
       ctx.textBaseline = 'alphabetic';
       return;
     }
@@ -777,6 +1040,8 @@ export class LegionPanel extends UIElement {
       );
       ctx.textAlign = 'left';
     }
+    this._collectGamepadFocusables();
+    this._drawGamepadFocus(ctx);
     ctx.textBaseline = 'alphabetic';
   }
 }

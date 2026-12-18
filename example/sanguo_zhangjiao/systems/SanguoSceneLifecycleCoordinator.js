@@ -479,6 +479,16 @@ function handleModalInput({ inputManager, gamepad } = {}) {
     this.companionListPanel?.handleInput?.({ inputManager, gamepad });
     return this.backpackPanel.handleInput({ inputManager, gamepad }) === true;
   }
+  // 军团面板与武将图鉴（图鉴为面板内二级浮层，优先处理）：鼠标/触屏与手柄焦点导航。
+  const heroHandbook = this.context?.ui?.heroHandbook || null;
+  if (heroHandbook?.visible) {
+    const handled = heroHandbook.handleInput?.({ inputManager, gamepad });
+    if (handled === true) return true;
+  }
+  const legionPanel = this.context?.ui?.legionPanel || null;
+  if (legionPanel?.visible) {
+    return legionPanel.handleInput?.({ inputManager, gamepad }) === true;
+  }
   return this.s09ClassSelectionCoordinator.handleConfirmationInput({ inputManager, gamepad });
 }
 

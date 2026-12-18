@@ -12,6 +12,8 @@
 
 import { UIElement } from './UIElement.js';
 import { HERO_HANDBOOK_GROUPS } from '../systems/HeroHandbook.js';
+import { PadButton } from '../core/input/Xbox360Profile.js';
+import { UiNavStickReader } from '../core/input/UiNavStickReader.js';
 
 const WIDTH = 620;
 const HEIGHT = 430;
@@ -61,15 +63,21 @@ export class HeroHandbookPanel extends UIElement {
     this._prevPage = null;
     this._nextPage = null;
     this._closeRect = null;
+    /** 手柄焦点导航：左摇杆方向边沿移动焦点，A 激活，B/RS 关闭。 */
+    this._navReader = new UiNavStickReader();
+    this._focusables = [];
+    this._gamepadFocusIndex = -1;
   }
 
   open() {
     this.visible = true;
+    this._resetGamepadFocus();
     return true;
   }
 
   close() {
     this.visible = false;
+    this._resetGamepadFocus();
     this.onClose?.();
     return true;
   }
@@ -115,6 +123,117 @@ export class HeroHandbookPanel extends UIElement {
     return true;
   }
 
+  /** 模态输入（handleModalInput 转发）：鼠标左键/触屏沿用 handleMouseClick，手柄导航同军团面板。 */
+  handleInput({ inputManager = null, gamepad = null } = {}) {
+    if (!this.visible) return false;
+    if (inputManager?.isMouseClicked?.() && !inputManager.isMouseClickHandled?.()) {
+      const point = inputManager.getMousePosition?.() || { x: 0, y: 0 };
+      const button = inputManager.getMouseButton?.() === 2 ? 'right' : 'left';
+      if (button !== 'left') return false;
+      const titleBar = this.getTitleBarRect();
+      const inTitleBar = point.x >= titleBar.x && point.x <= titleBar.x + titleBar.width
+        && point.y >= titleBar.y && point.y <= titleBar.y + titleBar.height;
+      if (inTitleBar || !this.containsPoint(point.x, point.y)) return false;
+      const handled = this.handleMouseClick(point.x, point.y, button);
+      if (handled || inputManager.mouse?.isTouch === true) inputManager.markMouseClickHandled?.();
+    }
+    if (gamepad?.isButtonPressed?.(PadButton.B) || gamepad?.isButtonPressed?.(PadButton.RS)) {
+      this.close();
+      return true;
+    }
+    const direction = this._readLeftStickDirection(gamepad);
+    if (direction) this._moveGamepadFocus(direction);
+    if (gamepad?.isButtonPressed?.(PadButton.A) === true) this._activateGamepadFocus();
+    return true;
+  }
+
+  _resetGamepadFocus() {
+    this._navReader.reset();
+    this._focusables = [];
+    this._gamepadFocusIndex = -1;
+  }
+
+  _readLeftStickDirection(gamepad) {
+    const { x, y } = this._navReader.read(gamepad, { dominant: true });
+    if (x < 0) return 'left';
+    if (x > 0) return 'right';
+    if (y < 0) return 'up';
+    if (y > 0) return 'down';
+    return null;
+  }
+
+  _moveGamepadFocus(direction) {
+    if (!this._focusables?.length) return false;
+    const delta = direction === 'left' || direction === 'up' ? -1 : 1;
+    if (this._gamepadFocusIndex < 0) {
+      this._gamepadFocusIndex = delta > 0 ? 0 : this._focusables.length - 1;
+      return true;
+    }
+    this._gamepadFocusIndex = (this._gamepadFocusIndex + delta + this._focusables.length)
+      % this._focusables.length;
+    return true;
+  }
+
+  _activateGamepadFocus() {
+    const item = this._focusables?.[this._gamepadFocusIndex];
+    if (!item) return false;
+    switch (item.kind) {
+      case 'close':
+        this.close();
+        return true;
+      case 'tab':
+        this.group = item.key;
+        this.page = 0;
+        this.selectedId = null;
+        return true;
+      case 'row':
+        this.selectedId = item.heroId;
+        return true;
+      case 'prev':
+        if (this.page > 0) this.page -= 1;
+        return true;
+      case 'next':
+        if (this._hasNext) this.page += 1;
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  _collectGamepadFocusables() {
+    const list = [];
+    const push = (kind, rect, extra) => {
+      if (!rect) return;
+      list.push({
+        kind,
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        ...(extra || {})
+      });
+    };
+    push('close', this._closeRect);
+    for (const tab of this._tabs) push('tab', tab, { key: tab.key });
+    for (const row of this._rows) push('row', row, { heroId: row.heroId });
+    push('prev', this._prevPage);
+    push('next', this._nextPage);
+    this._focusables = list;
+    if (list.length === 0) this._gamepadFocusIndex = -1;
+    else if (this._gamepadFocusIndex >= list.length) this._gamepadFocusIndex = list.length - 1;
+  }
+
+  _drawGamepadFocus(ctx) {
+    if (this._gamepadFocusIndex < 0 || this._gamepadFocusIndex >= this._focusables.length) return;
+    const rect = this._focusables[this._gamepadFocusIndex];
+    if (!rect) return;
+    ctx.save();
+    ctx.strokeStyle = '#ffd34d';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rect.x + 1, rect.y + 1, Math.max(0, rect.width - 2), Math.max(0, rect.height - 2));
+    ctx.restore();
+  }
+
   _resolveImage(imageId) {
     if (!imageId) return null;
     const image = this.getAssetManager?.()?.getImage?.(imageId);
@@ -158,6 +277,7 @@ export class HeroHandbookPanel extends UIElement {
     this._rows = [];
     this._prevPage = null;
     this._nextPage = null;
+    this._focusables = [];
 
     ctx.save();
     ctx.beginPath();
@@ -241,6 +361,9 @@ export class HeroHandbookPanel extends UIElement {
       ctx.fillStyle = MUTED;
       ctx.font = '13px Microsoft YaHei, Arial';
       ctx.fillText('该分组尚无武将记录。', detailX, contentY + 30);
+      this._collectGamepadFocusables();
+      this._drawGamepadFocus(ctx);
+      ctx.textBaseline = 'alphabetic';
       return;
     }
     this._drawPortrait(ctx, selected, detailX, contentY, 112, 148);
@@ -294,6 +417,8 @@ export class HeroHandbookPanel extends UIElement {
     ctx.font = '11px Microsoft YaHei, Arial';
     ctx.fillText('武将属性取自 heroes 定义；装备与战斗面板在角色数据中维护。',
       detailX, this.y + this.height - 34);
+    this._collectGamepadFocusables();
+    this._drawGamepadFocus(ctx);
     ctx.textBaseline = 'alphabetic';
   }
 }

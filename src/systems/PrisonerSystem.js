@@ -1721,30 +1721,82 @@ export class PrisonerSystem {
     return { ok: true, ...state };
   }
 
-  /** 城市易主：该城监狱中的俘虏归攻城方（只更新归属标记，不迁移池子）。 */
+  /**
+   * 城市易主：该城监狱中的俘虏归攻城方。
+   * 新归属势力被扣押在本城监狱的武将立即获救（status='rescued'），
+   * 避免自己的武将仍被关在自己的城市监狱里；其余俘虏只更新归属标记，不迁移池子。
+   */
   transferCityPrisons({ cityId = null, toFactionId = null } = {}) {
     if (cityId == null || toFactionId == null) return { ok: false, code: 'cityOrFactionRequired' };
     const changed = [];
     const city = this._cityPrison(cityId);
-    if (city && String(city.ownerFactionId || '') !== String(toFactionId)) {
-      city.ownerFactionId = String(toFactionId);
-      city.updatedDay = this.getDay();
+    const targetFaction = String(toFactionId);
+    const currentDay = this.getDay();
+    const freedHeroIds = [];
+    const liberateOwnHeroes = holder => {
+      if (!holder || !Array.isArray(holder.heroes) || holder.heroes.length === 0) return;
+      const freed = [];
+      for (const heroId of holder.heroes) {
+        const state = this.heroStates.get(heroId);
+        if (!state || state.status !== 'captured') continue;
+        if (String(state.originFactionId || '') !== targetFaction) continue;
+        freed.push(heroId);
+        const rescued = {
+          ...state,
+          heroId,
+          status: 'rescued',
+          factionId: state.originFactionId || targetFaction,
+          armyId: null,
+          locationCityId: null,
+          day: currentDay,
+          at: this.now()
+        };
+        this._setHeroState(rescued);
+        this._appendLedger({
+          type: 'heroRescued', ...rescued,
+          cityId: String(cityId), reason: 'cityPrisonLiberated'
+        });
+        this._emit('prisoner.heroRescued', rescued);
+        this.onHeroStateChanged?.(rescued);
+      }
+      if (freed.length > 0) {
+        holder.heroes = holder.heroes.filter(heroId => !freed.includes(heroId));
+        freedHeroIds.push(...freed);
+      }
+    };
+    let cityChanged = false;
+    if (city && String(city.ownerFactionId || '') !== targetFaction) {
+      city.ownerFactionId = targetFaction;
+      city.updatedDay = currentDay;
+      cityChanged = true;
+    }
+    const cityHeroesBefore = city ? (city.heroes || []).length : 0;
+    if (city) liberateOwnHeroes(city);
+    if (city && (cityChanged || (city.heroes || []).length !== cityHeroesBefore)) {
+      city.updatedDay = currentDay;
       changed.push({ cityId: String(cityId), count: city.count, heroes: city.heroes.length });
     }
     for (const [armyId, pool] of this.pools.entries()) {
       if (pool.prisonCityId == null || String(pool.prisonCityId) !== String(cityId)) continue;
-      if (pool.prisonFactionId != null && String(pool.prisonFactionId) === String(toFactionId)) continue;
-      pool.prisonFactionId = String(toFactionId);
-      changed.push({ armyId, count: pool.count });
+      const ownerChanged = pool.prisonFactionId == null || String(pool.prisonFactionId) !== targetFaction;
+      if (ownerChanged) pool.prisonFactionId = targetFaction;
+      const poolHeroesBefore = (pool.heroes || []).length;
+      liberateOwnHeroes(pool);
+      if (ownerChanged || (pool.heroes || []).length !== poolHeroesBefore) {
+        changed.push({ armyId, count: pool.count });
+      }
     }
     if (changed.length > 0) {
       this._appendLedger({
-        type: 'prisonChangedOwner', cityId: String(cityId), toFactionId: String(toFactionId),
-        pools: changed, at: this.now()
+        type: 'prisonChangedOwner', cityId: String(cityId), toFactionId: targetFaction,
+        pools: changed, liberatedHeroIds: [...new Set(freedHeroIds)], at: this.now()
       });
-      this._emit('prisoner.prisonChangedOwner', { cityId, toFactionId, pools: changed });
+      this._emit('prisoner.prisonChangedOwner', {
+        cityId, toFactionId: targetFaction, pools: changed,
+        liberatedHeroIds: [...new Set(freedHeroIds)]
+      });
     }
-    return { ok: true, changed };
+    return { ok: true, changed, liberatedHeroIds: [...new Set(freedHeroIds)] };
   }
 
   /** 玩家城市监狱：每 30 日只自动招降普通士兵，武将必须由玩家主动处置；永不自动出售。 */

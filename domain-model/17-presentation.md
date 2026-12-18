@@ -168,7 +168,7 @@
 - [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：第 7 节表现层；起跳与落地通知由战斗音效协调器消费为跳跃与落地音效。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（26 个，8,104 行）
+### 模块清单（26 个，8,148 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -195,7 +195,7 @@
 | [ZoneFXRenderer.js](file:///D:/yijian18-engine/src/rendering/fx/ZoneFXRenderer.js) | 311 | ZoneFXRenderer | setImageResolver, renderShapes, isInView, sceneHasFX, stampTrailShape, stampTrailAt, dispose | ZoneFXRenderer - 区域视觉特效渲染器（区域"着色器"统一入口） |
 | [GroundMarkerRenderer.js](file:///D:/yijian18-engine/src/rendering/GroundMarkerRenderer.js) | 105 | GroundMarkerRenderer | renderGlowEllipse | GroundMarkerRenderer - 地面发光标记（框架级） |
 | [LightGlowRenderer.js](file:///D:/yijian18-engine/src/rendering/LightGlowRenderer.js) | 239 | LightGlowRenderer | normalize, normalizeCached, normalizeColor, flickerFactor, draw, paintGradientGlow, getGlowSprite | LightGlowRenderer - 物品点光晕渲染器（框架级，纯绘制无状态） |
-| [SkillEffects.js](file:///D:/yijian18-engine/src/rendering/SkillEffects.js) | 1235 | SkillEffects | update, updateProjectile, render, createSkillEffect, createSlashEffect, createHeavySlashEffect, createChargeEffect, createShieldEffect … | 技能特效系统 - 为不同技能创建粒子特效 |
+| [SkillEffects.js](file:///D:/yijian18-engine/src/rendering/SkillEffects.js) | 1279 | SkillEffects | update, updateProjectile, render, createSkillEffect, createSlashEffect, createHeavySlashEffect, createChargeEffect, createShieldEffect … | 技能特效系统 - 为不同技能创建粒子特效 |
 | [PanoramaOverlay.js](file:///D:/yijian18-engine/src/ui/PanoramaOverlay.js) | 402 | PanoramaOverlay | visible, show, hide, update, handleInput, render, dispose | 全景 / 过场播放层（全屏覆盖，独立于场景实体） |
 | [SceneStatusBadgesView.js](file:///D:/yijian18-engine/src/ui/SceneStatusBadgesView.js) | 166 | SceneStatusBadgesView | x, y, width, height, visible, handleMouseClick, render | SceneStatusBadgesView - 小地图侧资源读数与军团徽章（框架级只读 HUD 视图） |
 

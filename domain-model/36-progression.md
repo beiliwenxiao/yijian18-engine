@@ -203,12 +203,12 @@ TriggerCatalog 为 `classSelected` 登记的身份字段是 `classId`，与实�
 - [single-authority-save-document-migration.md](file:///d:/yijian18-engine/.trae/rules-archive/single-authority-save-document-migration.md)：第一章的采集树说明 `campaignContent` 位于权威存档的服务状态之下，成长状态随之保存。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，10,433 行）
+### 模块清单（28 个，10,867 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [S09ClassSelectionFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S09ClassSelectionFlow.js) | 543 | S09ClassSelectionCoordinator<SceneFlowCoordinator> | openEnlistmentDialogue, selectClass, showConfirmation, getConfirmationLayout, updateConfirmationHover, handleConfirmationInput, updateConfirmation, confirmSelection … | 定职前置 |
-| [SanguoExperienceFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoExperienceFlow.js) | 224 | SanguoExperienceFlow<SceneFlowCoordinator> | getAttributePointsState, getAvailableAttributePoints, getAllocatedAttribute, restoreAllocatedAttributes, allocateAttributePoint, handleEnemyKilled | ARPG 击杀经验流 |
+| [SanguoExperienceFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoExperienceFlow.js) | 293 | SanguoExperienceFlow<SceneFlowCoordinator> | getAttributePointsState, getAvailableAttributePoints, getAllocatedAttribute, setMightRatio, getMightRatio, restoreAllocatedAttributes, allocateAttributePoint, handleEnemyKilled | ARPG 击杀经验流 |
 | [SanguoProgressionPresentationCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoProgressionPresentationCoordinator.js) | 105 | SanguoProgressionPresentationCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的成长表现装配 |
 | [SanguoProgressionStatsFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoProgressionStatsFlow.js) | 132 | SanguoProgressionStatsFlow<SceneFlowCoordinator> | installProgressionStatsProjection, projectProgressionStats | 成长效果 → 战斗属性投影层 |
 | [AttributeSystem.js](file:///D:/yijian18-engine/src/systems/AttributeSystem.js) | 494 | AttributeData, AttributeEffectCalculator, AttributeSystem | getAttribute, setAttribute, addAttribute, getAllAttributes, resetAttributes, addAvailablePoints, calculateStrengthEffects, calculateAgilityEffects … | 属性点分配系统 - 管理角色的五大属性点分配和效果计算 |
@@ -225,6 +225,7 @@ TriggerCatalog 为 `classSelected` 登记的身份字段是 `classId`，与实�
 | [ProgressionProfile.js](file:///D:/yijian18-engine/src/systems/progression/ProgressionProfile.js) | 228 | ProgressionProfile | isEnabled, isPrimary, getEnabledModes, getMode, getPointAliases, getUnlockCondition, getTabOrder, validate … | 成长系统的项目级配置 |
 | [ProgressionState.js](file:///D:/yijian18-engine/src/systems/progression/ProgressionState.js) | 158 | ProgressionState | ensureGraph, getRank, setRank, getAllocations, getAllocatedIds, clearGraph, clone, replaceWith … | 角色成长状态 |
 | [ProgressManager.js](file:///D:/yijian18-engine/src/systems/ProgressManager.js) | 337 | ProgressManager |  | 进度管理器 |
+| [AttributeMath.js](file:///D:/yijian18-engine/src/systems/resolvers/AttributeMath.js) | 365 |  |  | AttributeMath - 六项核心属性数学入口（唯一权威公式，纯函数无状态） |
 | [SkillTreeSystem.js](file:///D:/yijian18-engine/src/systems/SkillTreeSystem.js) | 949 | SkillTreeNode, SkillTreeSystem, SkillTree | canLearn, learn, reset, getCurrentEffects, projectCharacterState, initializeSkillTrees, createWarriorSkillTree, createStrategistSkillTree … | 技能树系统 - 管理技能树数据结构、技能点分配和技能解锁 |
 | [TalentSystem.js](file:///D:/yijian18-engine/src/systems/TalentSystem.js) | 995 | TalentNode, TalentTree, TalentSystem | canLearn, learn, reset, getCurrentEffects, getNextLevelEffects, getNode, getAllNodes, getNodesByType … | 天赋系统 - 管理角色天赋的解锁、效果计算和重置 |
 | [AttributePanel.js](file:///D:/yijian18-engine/src/ui/AttributePanel.js) | 465 | AttributePanel | createPanel, createAttributeItems, createAttributeItem, bindEvents, show, hide, updateDisplay, allocateAttribute … | 属性分配面板UI组件 |
@@ -238,7 +239,7 @@ TriggerCatalog 为 `classSelected` 登记的身份字段是 `classId`，与实�
 ### 代码依赖（按 import 计数）
 
 - 上游：「引擎内核与注册表」(9)、「效果与状态」(8)、「任务、触发、教程与对话」(4)、「UI 框架」(3)、「输入与平台适配」(2)、「军团与大地图战争」(1)
-- 下游：「场景运行时」(9)、「三国张角剧情场景流程」(4)、「UI 框架」(3)、「引擎内核与注册表」(2)
+- 下游：「场景运行时」(10)、「战斗与技能」(6)、「三国张角剧情场景流程」(5)、「角色、NPC 与实体生命周期」(3)、「UI 框架」(3)、「引擎内核与注册表」(2)、「军团与大地图战争」(1)、「装备与强化」(1)、「建设与城镇治理」(1)
 
 ### 事件字面量（启发式提取）
 

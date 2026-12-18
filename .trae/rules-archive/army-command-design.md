@@ -332,7 +332,9 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
   不要只改其中一个执行器。断粮 `empty/collapse` 时 `settleStarvation` 独立扣逃跑/死亡，不走士兵逃散公式。
 - **AI 监狱（P2）**：`settleAiAfterBattle` 先招降，再用 `resolvePrisonCity` 找最近同阵营城市；
   `nextPrisonRecruitDay` 按绝对游戏日每 30 日推进，`prisonRound` 满 3 后由 `sellPrisoners` 出售。
-  押送队实体与城市易主时的监狱移交属于 P3，尚未实现。
+  AI 招降成本与玩家同口径经 `checkRecruitCost` 预检、`consumeRecruitCost` 提交：扣军团随身粮
+  与所属势力城市 `resources.coin`（军饷，取首个余额足够城市），不足返回 `aiInsufficientFood` /
+  `aiInsufficientCoin`，预检必须先于 `reinforceArmy`，避免“兵已补入、军饷未扣”。
 - **押送与营救（P3）**：`PrisonerSystem.escorts`（`escort.<armyId>.<seq>`）承载押送队，
   俘虏从军团池转入押送队，抵达城市 `arriveEscort` 入狱（设置 `prisonCityId`）。
   押送队以 `prisonerEscort: true` 的轻量军团单位注册进 `ArmyOrderSystem`（`armyStates`），
@@ -395,6 +397,9 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
   不再把 `prisonCityId` 当作原 `armyId` 池的标记；旧档恢复时把这类池迁移到城市池并清空原池，避免双份计数。
   玩家监狱每 30 游戏日只自动招普通士兵，满编/缺资源不推进 nextDay、不逃跑、不出售；武将只能手动处置。
   AI 城市池保留三轮后出售，但招募/出售必须使用 `isCityPool` 分支，禁止把 cityId 当 armyId 调 `recruitOvernight`。
+  城市易主 `transferCityPrisons` 时，新归属势力被扣押在本城监狱的武将立即转 `status='rescued'`
+  （记 `liberatedHeroIds`，经 `onHeroStateChanged` 发布），不要让自己的武将仍关在自己的城市监狱里；
+  其余俘虏只改归属，不迁移池子。
 - **探监必须本人抵达**：命令层通过 `resolveVisitedPrisonCity` 校验玩家位置与城市节点/`ref.id`，
   `cityInspect/extractFromCity/cityRelease/cityExecute/heroRecruit/heroRelease/heroExecute/heroRansomAccept`
   都不能因远程携带 cityId 绕过；提回目标必须是显式玩家军团，恢复随军粮耗与移速。
@@ -404,6 +409,20 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 - **赎金方向不可混用**：`ransomHero` = 玩家/原势力付款赎回己方武将；`acceptHeroRansom` = 玩家接受敌方报价，
   敌方付款、玩家通过 `receiveRansom` 收款后才释放。释放城市按路网边数 ≤5 的候选做确定性选择，
   无候选时野外流散/盗匪，不用直线距离或直接消失。
+- **俘虏页批量与整批语义**：`LegionPanel` 俘虏页的批量档位（1 / 10 / 全部）只作用于普通俘虏的
+  释放/处决/押送命令；`prisoner.sendToPrison` 分批押送只移送普通俘虏，**整批押送（count >= 池内普通数，
+  含只有武将的池）才把 `pool.heroes` 一起交给押送队**；城市 `extractFromCity` 传显式 `heroIds`
+  数组才能只提武将（count=0），面板「提回全部」同时移走普通与全部武将。
+  玩家自己被他势力俘的武将（`heroStates` 中 `status='captured'` 且 `originFactionId` 为玩家势力）
+  在俘虏页「我方被俘武将」区展示并走 `prisoner.heroRansom`（`ransomHero` 付款赎回，缺铜钱提示
+  `insufficientCopper`）；不要与玩家所俘敌将的 `acceptHeroRansom` 按钮混用。
+- **押送队沿路网移动**：`_advancePrisonerEscorts` 优先按 `findNearestNode → shortestPath → 下一节点`
+  逐路点推进，避免直线穿地形；无路网/无路点坐标才退回直线或跨日兜底。`resolvePrisonCity` 同理：
+  有路网时按最短路径 cost 选最近同阵营城市，不可达退回节点/城市坐标直线距离，均无坐标按
+  `listCities` 顺序确定性取首城（不能造 `{0,0}` 假坐标参与比较）。
+- **观战不写战果账**：除 `settleVictory` 外，`battle.entry.leave` 产生的 `fled` 账同样要求参与者身份
+  （`identity === 'observe'` 直接跳过，返回 `observerNoSettlement`）；与战败/战胜共用“观战非参战者”口径。
+  图鉴面板开启坐标按逻辑画布钳制（8px 边距），小屏不落到屏外。
 
 ### 15.2 武将角色化、通用切控与图鉴（2026-12-17）
 
@@ -445,6 +464,14 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
   触发器可直接消费 `prisoner.hero*` 与 `banditLair.*`。按 Q3 不自动改战役 JSON 或既有任务目标；
   被俘/招降后的军事引用清理与剧情存亡判断是两层。实体离场注销军团单位必须传实体给
   `ArmyCommandSystem.unregisterUnit(entity)`，不能调用不存在的 `armyOrderFlow.system.unregisterUnit`。
+- **军团/图鉴面板手柄与模态输入**：`SanguoSceneLifecycleCoordinator.handleModalInput` 在背包之后
+  依次转发 `heroHandbook`（二级浮层优先）与 `legionPanel`（取自 `context.ui`）；两面板 `handleInput`
+  左键/触屏仍走 `handleMouseClick`（标题栏按下或面板外点击返回 false，让出拖拽/下层），手柄用
+  `UiNavStickReader` 左摇杆边沿移动焦点、A 激活当前焦点、B/RS 关闭；焦点列表由渲染末
+  `_collectGamepadFocusables` 收集并画黄框，未使用手柄时 `_gamepadFocusIndex = -1` 不显示高亮。
+- **AI 关押武将的出路**：AI 城市池的 `heroes` 不参与普通俘虏的月度招降/出售（避免误斩/误放剧情将），
+  出路是玩家在俘虏页付款赎回（`prisoner.heroRansom`）或攻回关押城市（`transferCityPrisons`
+  自动把己方被俘武将转 `rescued`）；玩家武将失陷时由装配器 `onHeroStateChanged` 提示这两条出路。
 
 ## 16. 大地图围城制：按日回合 + 文字战报（2026-12-03 裁定，已实施）
 

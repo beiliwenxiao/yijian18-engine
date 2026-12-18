@@ -144,12 +144,12 @@
 - [14-asset.md](file:///d:/yijian18-engine/domain-model/14-asset.md) 第 6 节：/api/skeleton-asset-transaction 在资产事务族中的位置（图片先行登记的约定）。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（9 个，8,989 行）
+### 模块清单（9 个，9,319 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [skeleton-editor.html](file:///D:/yijian18-engine/editor/skeleton-editor.html) | — |  |  | 网页入口页面 |
-| [SkeletonEditor.js](file:///D:/yijian18-engine/editor/SkeletonEditor.js) | 8074 | SkeletonEditor | selectedBone, selectedSlot, init | SkeletonEditor - 骨骼动画编辑器（独立页面） |
+| [SkeletonEditor.js](file:///D:/yijian18-engine/editor/SkeletonEditor.js) | 8404 | SkeletonEditor | selectedBone, selectedSlot, init | SkeletonEditor - 骨骼动画编辑器（独立页面） |
 | [SkeletonEditorCommandService.js](file:///D:/yijian18-engine/editor/SkeletonEditorCommandService.js) | 121 | SkeletonEditorCommandService | saveSkeleton, fetchManifest, fetchLibrary, fetchSkeletonDocument, savePreset | SkeletonEditorCommandService - 骨骼动画编辑器的浏览器提交服务 |
 | [SkeletonEditorConstraints.js](file:///D:/yijian18-engine/editor/SkeletonEditorConstraints.js) | 154 |  |  | SkeletonEditorConstraints.js - transform 约束（挂件跟随挂件）编辑助手（纯函数） |
 | [SkeletonEditorCurve.js](file:///D:/yijian18-engine/editor/SkeletonEditorCurve.js) | 259 |  |  | SkeletonEditorCurve - 时间轴曲线编辑器纯函数助手（贝塞尔手柄 / 按属性分轨） |

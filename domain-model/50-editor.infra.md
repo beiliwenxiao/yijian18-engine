@@ -149,7 +149,7 @@
 - [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：§3.5 的骨骼方向配置校验告警（SkeletonAssetValidator warnings）经本上下文的 `/api/skeleton-asset-transaction` 保存链路随保存返回。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（38 个，11,738 行）
+### 模块清单（38 个，11,760 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -167,22 +167,22 @@
 | [SchemaFieldEditor.js](file:///D:/yijian18-engine/editor/SchemaFieldEditor.js) | 278 | SchemaFieldEditor | getValue, describe, patch, patchMany, setNull, remove, append, move … | 从运行时 ContentValidator 的同一 schema registry 生成无损字段模型 |
 | [system-editor.html](file:///D:/yijian18-engine/editor/system-editor.html) | — |  |  | 网页入口页面 |
 | [SystemEditor.js](file:///D:/yijian18-engine/editor/SystemEditor.js) | 716 | SystemEditor | init | SystemEditor - 系统编辑器 |
-| [SanguoZhangjiaoContentPolicy.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/config/SanguoZhangjiaoContentPolicy.js) | 100 |  |  | canonical 场景 ID |
+| [SanguoZhangjiaoContentPolicy.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/config/SanguoZhangjiaoContentPolicy.js) | 105 |  |  | canonical 场景 ID |
 | [CanonicalSceneAdapters.js](file:///D:/yijian18-engine/src/core/scene/CanonicalSceneAdapters.js) | 133 | FetchDiskSceneAdapter, LocalStorageSceneCacheAdapter, MemorySceneCacheAdapter | readProject, readSceneOrder, readScene, get, keys, set, delete, markIneligible | 基于 fetch 的只读磁盘适配器；响应正文留给 CanonicalCandidatePipeline 解析 |
 | [CanonicalSceneRepository.js](file:///D:/yijian18-engine/src/core/scene/CanonicalSceneRepository.js) | 415 | CanonicalSceneRepositorySnapshot, CanonicalSceneRepository | has, hasRecord, getScene, getRecord, forget, getProvenance, snapshot, forgetScene … | has 表示 ID 属于当前磁盘 closure，不代表正文已经读取 |
 | [CanonicalSceneValidation.js](file:///D:/yijian18-engine/src/core/scene/CanonicalSceneValidation.js) | 165 | CanonicalSceneValidator | validateProject, validateSceneOrder, validateScene | 为场景仓库提供统一 parse/schema/canonicalize 管线与跨文档约束 |
 | [CandidateRuleValidator.js](file:///D:/yijian18-engine/src/core/validation/CandidateRuleValidator.js) | 782 | CandidateRuleValidator | validateSchema, validateReferences, validateBusinessRules | 完整候选的 schema/reference/business-rule 聚合器 |
 | [CanonicalCandidatePipeline.js](file:///D:/yijian18-engine/src/core/validation/CanonicalCandidatePipeline.js) | 245 | CanonicalCandidatePipeline | createBlankTemplate, processToSnapshot, process | Canonical 候选固定管线 |
 | [ContentOperationResult.js](file:///D:/yijian18-engine/src/core/validation/ContentOperationResult.js) | 108 |  |  |  |
-| [ContentSchemas.js](file:///D:/yijian18-engine/src/core/validation/ContentSchemas.js) | 496 |  | validate | 内容配置 Schema 定义 |
+| [ContentSchemas.js](file:///D:/yijian18-engine/src/core/validation/ContentSchemas.js) | 498 |  | validate | 内容配置 Schema 定义 |
 | [ContentValidator.js](file:///D:/yijian18-engine/src/core/validation/ContentValidator.js) | 571 | ContentValidator | registerSchema, registerSchemas, getSchema, parseJson, validate, validateList, validateVersion, applyDefaults … | 内容配置校验器 |
 | [index.js](file:///D:/yijian18-engine/src/core/validation/index.js) | 65 |  |  | core/validation/index.js |
 | [SharedAtlasCatalogValidator.js](file:///D:/yijian18-engine/src/core/validation/SharedAtlasCatalogValidator.js) | 168 |  |  | Copyright (c) 2026 Liu Xiao (beiliwenxiao) |
 | [ValidationError.js](file:///D:/yijian18-engine/src/core/validation/ValidationError.js) | 169 |  |  | 统一校验错误结构 |
 | [AtomicDiskAdapter.js](file:///D:/yijian18-engine/src/dev/AtomicDiskAdapter.js) | 346 | AtomicDiskAdapter | initialize, commit, commitPrepared | Node/Vite 开发宿主的 canonical 磁盘事务适配器 |
-| [ContentEncodingGuard.js](file:///D:/yijian18-engine/src/dev/ContentEncodingGuard.js) | 63 |  |  | ContentEncodingGuard - 内容文本写入前的乱码防线（2026-11-24） |
+| [ContentEncodingGuard.js](file:///D:/yijian18-engine/src/dev/ContentEncodingGuard.js) | 65 |  |  | ContentEncodingGuard - 内容文本写入前的乱码防线（2026-11-24） |
 | [ContentExtensionGate.js](file:///D:/yijian18-engine/src/dev/ContentExtensionGate.js) | 110 | ContentExtensionGate | captureJavaScriptSnapshot, inspect, verifyRestart | 为 schema/capability/ActionDescriptor 已可表达的内容变更提供 JSON-only 门禁 |
-| [EditorFileApiPlugin.js](file:///D:/yijian18-engine/src/dev/EditorFileApiPlugin.js) | 714 |  |  | 合并后的 canonical project → 主文件内容（剥离分片字段，保留 shards 声明） |
+| [EditorFileApiPlugin.js](file:///D:/yijian18-engine/src/dev/EditorFileApiPlugin.js) | 720 |  |  | 合并后的 canonical project → 主文件内容（剥离分片字段，保留 shards 声明） |
 | [JavaScriptAuditGate.js](file:///D:/yijian18-engine/src/dev/JavaScriptAuditGate.js) | 419 |  |  | 引擎平台基础设施判定 |
 | [LibraryItemImageTransaction.js](file:///D:/yijian18-engine/src/dev/LibraryItemImageTransaction.js) | 219 |  |  | 在同一次磁盘事务中提交 library、Asset Manifest 与可选 PNG 导入 |
 | [SceneAudioAssetTransaction.js](file:///D:/yijian18-engine/src/dev/SceneAudioAssetTransaction.js) | 232 |  |  | 音频登记事务 |
@@ -190,7 +190,7 @@
 | [sharedAtlasTransaction.js](file:///D:/yijian18-engine/src/dev/sharedAtlasTransaction.js) | 435 |  |  | 准备共享图集 catalog + Manifest 的原子 change set；不写磁盘 |
 | [SkeletonAssetTransaction.js](file:///D:/yijian18-engine/src/dev/SkeletonAssetTransaction.js) | 255 |  |  | 骨骼资产「保存即登记」事务 |
 | [SkeletonBindService.js](file:///D:/yijian18-engine/src/dev/SkeletonBindService.js) | 289 |  |  | SkeletonBindService.js —— 骨骼动画编辑器「🧷 绑骨」的服务端内核 |
-| [SkeletonSpineExporter.js](file:///D:/yijian18-engine/src/dev/SkeletonSpineExporter.js) | 428 |  |  | SkeletonSpineExporter.js - 骨骼资产导出为 Spine JSON（3.8 格式）+ 图集描述 |
+| [SkeletonSpineExporter.js](file:///D:/yijian18-engine/src/dev/SkeletonSpineExporter.js) | 435 |  |  | SkeletonSpineExporter.js - 骨骼资产导出为 Spine JSON（3.8 格式）+ 图集描述 |
 
 ### 代码依赖（按 import 计数）
 

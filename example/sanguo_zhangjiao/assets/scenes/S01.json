@@ -89,9 +89,12 @@
           "fillMode": "color",
           "fx": {
             "params": {
-              "foamSkipSides": "top,bottom,left,right",
+              "foamAlpha": 0.05,
+              "foamSize": 6,
+              "foamWidth": 8,
               "shoreFade": true,
-              "trailSize": 12
+              "trailSize": 12,
+              "trailSpacing": 26
             },
             "preset": "waterTrail"
           },

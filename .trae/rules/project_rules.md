@@ -203,9 +203,11 @@ inclusion: always
 - **附件绘制尺寸必须显式声明，不许依赖图片原尺寸隐式回退**：width=0 的附件渲染回退
   图片原尺寸——图片升级（或换图尺寸变化）就会布局爆炸。player.json / player-girl-001.json /
   player-humanoid.json 的全部零尺寸附件已按图片口径回填（102 处）；新增骨架同样规则。
-- **装备覆盖件口径**：Mapper 写入的物品声明宽高是 world 口径，与骨架附件口径一致；
-  立绘渲染每帧 `stripAllSlotOverrideDimensions()` 剥离后沿用附件口径，装备件与身体
-  比例由附件口径统一保证。
+- **装备覆盖件口径**：防具槽位**骨架附件已显式声明 width/height 时以骨架附件为准**，
+  Mapper 不再写入物品 skeletonPart 的声明宽高（物品的 64×64 是通用画布口径，各骨架
+  部件图实际世界尺寸不同：如 player-girl-002 胸甲 37×32 / 裙 51×54）；仅当附件无尺寸
+  （empty 槽位）时才用物品声明宽高兜底。世界渲染与立绘（`stripAllSlotOverrideDimensions()`
+  剥离覆盖宽高后沿附件口径）因此同口径——否则会出现「背包立绘正确、实机装备偏大」的根因。
 - **骨骼实体的立绘兜底禁用精灵/外观层**：`EntityRenderer2D.renderPortrait` 对有
   skeleton 组件的实体，骨架资产与立绘图都未就绪时返回 false（调用方画占位剪影）——
   精灵帧图/外观层是世界拼装语义，直接画进 UI 立绘框必然错位。

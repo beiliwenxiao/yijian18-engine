@@ -224,14 +224,14 @@
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：第一工程原则要求功能与架构的取舍以执行效率为先；「美术资源」一节要求内容定义写稳定的 `imageId`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（7 个，1,810 行）
+### 模块清单（7 个，1,806 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [ResourceIds.js](file:///D:/yijian18-engine/src/data/ResourceIds.js) | 41 |  |  | 资源键常量（单一来源） |
 | [ResourceNodeComponent.js](file:///D:/yijian18-engine/src/ecs/components/ResourceNodeComponent.js) | 162 | ResourceNodeComponent<Component> | updateRefresh, revokeDepletion, serialize, deserialize | 资源节点纯数据组件；采集规则由 GatheringSystem 处理 |
 | [GatheringPuppetSystem.js](file:///D:/yijian18-engine/src/systems/GatheringPuppetSystem.js) | 228 | GatheringPuppetSystem | configure, initializeCharges, canSummon, summon, update, handleDamage, destroyActive, cancelActive … | 采集傀儡领域状态机 |
-| [GatheringSystem.js](file:///D:/yijian18-engine/src/systems/GatheringSystem.js) | 399 | GatheringSystem | setEffectResolver, setSettlementPolicy, isActive, isActiveFor, isOwnedBy, getActivePlayer, getActiveActor, serialize … | 单活动采集会话；库存、节点与工具只在结算点提交 |
+| [GatheringSystem.js](file:///D:/yijian18-engine/src/systems/GatheringSystem.js) | 395 | GatheringSystem | setEffectResolver, setSettlementPolicy, isActive, isActiveFor, isOwnedBy, getActivePlayer, getActiveActor, serialize … | 单活动采集会话；库存、节点与工具只在结算点提交 |
 | [ProductionSystem.js](file:///D:/yijian18-engine/src/systems/ProductionSystem.js) | 656 | ProductionSystem | registerRecipes, getRecipe, getStationRecipes, previewStart, start, update, commitOutput, cancel … | 通用生产领域系统 |
 | [GatheringProgressPresenter.js](file:///D:/yijian18-engine/src/ui/GatheringProgressPresenter.js) | 88 | GatheringProgressPresenter | handleEvent, render, clear, dispose | GatheringProgressPresenter - 世界空间头顶动作进度表现 |
 | [RecipeSelectionView.js](file:///D:/yijian18-engine/src/ui/RecipeSelectionView.js) | 236 | RecipeSelectionView<UIElement> | open, setSnapshot, close, setBusy, handleInput, render | 只投影工作站配方快照并发出选择命令，材料与库存结算由调用方拥有 |
