@@ -52,6 +52,7 @@ const UI_CHROME_HIDDEN_SCREEN_LAYERS = new Set([
   'renderTaskGraph',
   'renderGatheringProgress',
   'renderBottomControlBar',
+  'renderPlayerResourceBars',
   'renderAttackButton',
   'renderBlockButton',
   'renderArmyButton',
@@ -66,6 +67,7 @@ const UI_CHROME_HIDDEN_SCREEN_LAYERS = new Set([
   'renderSitButton',
   'renderLieButton',
   'renderPlayerHud',
+  'renderBossStatusHud',
   'renderMinimap',
   'renderCityStateSummary',
   'renderWarSupply',
@@ -131,6 +133,8 @@ export class SceneRenderPipeline {
       (_scene, ctx) => this.context?.presentation?.gatheringProgress
         ?.render?.(ctx, { width: _scene.logicalWidth, height: _scene.logicalHeight }),
       (_scene, ctx) => this.context?.ui?.bottomControlBar?.render?.(ctx),
+      // 玩家怒气/体力条：紧贴底部按钮条左侧/右侧上方（2026-12-18 用户裁定）
+      (scene, ctx) => scene.playerResourceBars?.render?.(ctx),
       (scene, ctx) => scene.attackButton?.render(ctx),
       (scene, ctx) => scene.blockButton?.render(ctx),
       (scene, ctx) => scene.armyButton?.render(ctx),
@@ -147,6 +151,8 @@ export class SceneRenderPipeline {
       (scene, ctx) => scene.sitButton?.render(ctx),
       (scene, ctx) => scene.lieButton?.render(ctx),
       (_scene, ctx) => this.context?.ui?.playerStatusHUD?.render?.(ctx),
+      // Boss 血条与技能条：与物品信息框同槽位（屏幕顶部居中，宽度接近半屏）
+      (scene, ctx) => scene.bossStatusHud?.render?.(ctx),
       // 常态小地图：在时间/天气、战斗状态徽章之下
       (scene, ctx) => { if (scene.minimap && !scene.minimap.expanded) scene.minimap.render(ctx); },
       (_scene, ctx) => this.context?.ui?.cityStateSummary?.render?.(ctx),
@@ -179,6 +185,7 @@ export class SceneRenderPipeline {
       'renderTaskGraph',
       'renderGatheringProgress',
       'renderBottomControlBar',
+      'renderPlayerResourceBars',
       'renderAttackButton',
       'renderBlockButton',
       'renderArmyButton',
@@ -195,6 +202,7 @@ export class SceneRenderPipeline {
       'renderSitButton',
       'renderLieButton',
       'renderPlayerHud',
+      'renderBossStatusHud',
       'renderMinimap',
       'renderCityStateSummary',
       'renderWarSupply',

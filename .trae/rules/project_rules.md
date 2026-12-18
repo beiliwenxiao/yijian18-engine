@@ -387,6 +387,22 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 
 注：把构建 `target` 提到 `es2020` 可避开该类降级 bug，但会抬高 WebView 版本门槛，**未采纳**。
 
+## 战斗资源条与 Boss 状态 HUD（2026-12-18 用户裁定）
+
+- **怒气条（橘红 #ff5a1f）/ 体力条（橙黄 #ffc02d）不再显示在任何实体头顶**（玩家/将领/NPC/怪物/Boss 一律如此），`EntityRenderer2D` 不画头顶资源条。
+- 玩家的怒气条/体力条由 `src/ui/PlayerResourceBars.js` 渲染：UI 编辑器有独立条目 `rage-bar`（怒气条）/ `stamina-bar`（体力条），**位置、宽高与内容（`text` 显示文字 / `barColor` 条颜色 / `showText` 是否显示数值）均在 UI 布局 JSON 中可编辑**，运行时经 `ScenePanelLayout._resolveResourceBarLayout` 逐帧读取；无布局条目时回退底部按钮条左侧/右侧上方动态锚点（`_resolveBottomBarBounds` 取「底部控制栏可见技能槽包围盒（`BottomControlBar.getButtonsBounds`）+ PC 功能按钮」）。
+- Boss 的**血条与技能条**由 `src/ui/BossStatusHud.js` 渲染在**物品信息框（EntityInspectPanel）同槽位**（屏幕顶部 E 键提示条下方 `INSPECT_PANEL_TOP_Y`，水平居中，属性信息弹窗可见时向下让位），面板宽度 = 逻辑宽 50%（接近半屏）；内容含 BOSS 徽章、名称、等级、大幅血条与技能/普攻条（数据源 `entity.attackActionCountdowns`，回退普攻冷却）。Boss 头顶只保留名字，不再画血条与倒计时条。
+- 显示目标：选中的 Boss 优先，否则取最近的存活 Boss；仅在交战中 / Boss 进入攻击编排 / 玩家进入 `BOSS_HUD_SHOW_RANGE`（720px）时显示。
+- 怒气条/体力条**仅在数值增加或消耗（值变化）时显示**，变化后保留 3 秒（`REVEAL_DURATION_MS`）再隐藏，其余时间隐藏；切换玩家实体重置跟踪基线不闪现（2026-12-18 用户裁定）。
+- 两个 HUD 分别挂在 `SceneRenderPipeline.screenLayers`（`renderPlayerResourceBars` 紧随 `renderBottomControlBar`、`renderBossStatusHud` 紧随 `renderPlayerHud`），`screenLayerNames` 必须同步插入同名占位、`UI_CHROME_HIDDEN_SCREEN_LAYERS` 同步登记（「关闭游戏界面」一并隐藏）。
+
+### 输入键名归一化（InputManager.keyMap 坑）
+
+- `InputManager.isKeyPressed(key)` 的 key 是 `keyMap` **归一化后的虚拟键**，不是原始按键名：
+  `W/↑ → 'up'`、`S/↓ → 'down'`、`A/← → 'left'`、`D/→ → 'right'`、空格 → `'space'`、Escape → `'escape'`、Enter → `'enter'`。
+  写 `'w'` / `'s'` / `'arrowup'` / `'arrowdown'` / `'a'` / `'d'` 永远返回 false（模态菜单上下/左右选择失效的根因）。
+- 模态面板的键盘方向选择一律读 `'up'/'down'/'left'/'right'`（同键自动兼容 WASD 与方向键），再叠加手柄摇杆；不要另写原始键名分支。
+
 ## 版权信息
 
 所有新增或修改的源文件、框架文件、主要入口文件和 Demo 业务文件必须包含以下版权头；已有完整版权头不得重复添加，已有简化版权头应在该文件被修改时统一为完整模板：

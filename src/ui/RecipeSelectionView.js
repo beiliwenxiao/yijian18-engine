@@ -99,11 +99,11 @@ export class RecipeSelectionView extends UIElement {
   handleInput({ inputManager, gamepad, viewWidth = 1280, viewHeight = 720 } = {}) {
     if (!this.visible) return false;
     if (this.busy || !inputManager) return true;
-    // 方向输入：键盘方向键 + 手柄左摇杆（UiNavStickReader，死区内不放行、方向变化沿触发）。
-    // 十字键不参与方向切换。
+    // 方向输入：键盘方向键/W/S + 手柄左摇杆（UiNavStickReader，死区内不放行、方向变化沿触发）。
+    // 键名用 InputManager.keyMap 归一化后的 'up'/'down'（W/↑ → up、S/↓ → down，不能写 'w'/'arrowup'）。
     const stickY = this._navReader.read(gamepad, { horizontal: false, vertical: true }).y;
-    const up = inputManager.isKeyPressed?.('arrowup') === true || stickY < 0;
-    const down = inputManager.isKeyPressed?.('arrowdown') === true || stickY > 0;
+    const up = inputManager.isKeyPressed?.('up') === true || stickY < 0;
+    const down = inputManager.isKeyPressed?.('down') === true || stickY > 0;
     const navigationOffset = up && !down ? -1 : (down && !up ? 1 : 0);
     if (navigationOffset) this._moveSelection(navigationOffset);
     const layout = this._layout(viewWidth, viewHeight);

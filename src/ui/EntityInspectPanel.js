@@ -45,7 +45,8 @@ const BG_COLOR = 'rgba(12, 15, 19, 0.7)';
 const TIPS_PANEL_TOP = 15;
 const TIPS_PANEL_HEIGHT = 38;
 const TIPS_PANEL_GAP = 8;
-const TOP_ALIGN_Y = TIPS_PANEL_TOP + TIPS_PANEL_HEIGHT + TIPS_PANEL_GAP;
+/** 物品信息框顶边 y（E 键提示条下方 8px）；Boss 状态 HUD 同槽位对齐共用。 */
+export const INSPECT_PANEL_TOP_Y = TIPS_PANEL_TOP + TIPS_PANEL_HEIGHT + TIPS_PANEL_GAP;
 const LABEL_COLOR = '#8a94a3';
 const VALUE_COLOR = '#e8ecf1';
 const DESC_COLOR = '#b9c2cc';
@@ -113,7 +114,7 @@ export class EntityInspectPanel extends UIElement {
       this.x = Math.round(Number(editorRect.x) || 0);
       this.width = Math.max(MIN_PANEL_WIDTH, Math.round(Number(editorRect.width)) || PANEL_WIDTH);
     }
-    this.y = TOP_ALIGN_Y;
+    this.y = INSPECT_PANEL_TOP_Y;
 
     const x = this.x;
     const y = this.y;

@@ -178,17 +178,18 @@ export class CargoTransferView extends UIElement {
     if (!this.visible) return false;
     if (this.busy || !inputManager) return true;
 
-    // 方向输入：键盘方向键 + 手柄左摇杆（UiNavStickReader，死区内不放行、方向变化沿触发）。
+    // 方向输入：键盘方向键/WASD + 手柄左摇杆（UiNavStickReader，死区内不放行、方向变化沿触发）。
+    // 键名用 InputManager.keyMap 归一化后的 'up'/'down'/'left'/'right'（WASD/方向键同归一）。
     // 十字键不参与方向切换；同一轴只可能产生一个方向，不存在同帧双执行。
     const stick = this._navReader.read(gamepad);
-    const left = inputManager.isKeyPressed?.('arrowleft') === true || stick.x < 0;
-    const right = inputManager.isKeyPressed?.('arrowright') === true || stick.x > 0;
+    const left = inputManager.isKeyPressed?.('left') === true || stick.x < 0;
+    const right = inputManager.isKeyPressed?.('right') === true || stick.x > 0;
     if (left) this._setDirection('toCargo');
     if (right) this._setDirection('toInventory');
-    if (inputManager.isKeyPressed?.('arrowup') === true || stick.y < 0) {
+    if (inputManager.isKeyPressed?.('up') === true || stick.y < 0) {
       this._moveSelection(-GRID_COLUMNS);
     }
-    if (inputManager.isKeyPressed?.('arrowdown') === true || stick.y > 0) {
+    if (inputManager.isKeyPressed?.('down') === true || stick.y > 0) {
       this._moveSelection(GRID_COLUMNS);
     }
     if (inputManager.isKeyPressed?.('-') || gamepad?.isButtonPressed?.(PadButton.LB)) this._adjustQuantity(-1);

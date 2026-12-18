@@ -23,13 +23,6 @@ const FACTION_LABELS = Object.freeze({
   player_faction: '自建势力'
 });
 
-/** NPC 头顶攻击倒计时条几何：条高 3px，行距 4px（3 + 1 行间空隙），与血条之间留 1px。 */
-const COUNTDOWN_BAR_HEIGHT = 3;
-const COUNTDOWN_ROW_STEP = 4;
-/** 怒气/体力条：各 3px 高、1px 间距，两条合计让 8px 垂直空间。 */
-const OVERHEAD_RESOURCE_BAR_HEIGHT = 3;
-const OVERHEAD_RESOURCE_ROW_STEP = 4;
-const OVERHEAD_RESOURCE_STACK = OVERHEAD_RESOURCE_ROW_STEP * 2;
 /** 普通单位「被攻击」头顶血条保留窗口（毫秒，2026-12-06 用户裁定）：受击后短暂显示。 */
 const OVERHEAD_DAMAGE_GRACE_MS = 4000;
 
@@ -353,7 +346,8 @@ export class EntityRenderer2D {
       // - 玩家与将领（张角/周仓/廖化/裴元绍/黄巾小信众等，将领集由宿主注入）：
       //   名字+血条**常显**（玩家无 NameComponent，名称走 _renderName 的 entity.name 回退）；
       // - 普通单位：名字不再常显；血条只在战斗中或 4 秒内被伤害时显示（走离屏缓存条式位图）；
-      // - boss/选中单位走原路径（倒计时/名字让位/选中高亮语义不变）；
+      // - boss：头顶只保留名字（血条/技能条移交屏幕上方 BossStatusHud，2026-12-18 裁定）；
+      // - 选中单位：名字+血条显示（选中高亮语义不变）；
       // - 道具（prop：锅/桌/车等场景静物）与资源节点不进头顶 UI（2026-12-05 用户裁定）；
       //   扎营可攻击工事（building：营栅/营门/箭塔建筑实体）按普通单位规则显血条。
       const isBoss = entity.isBoss === true;
@@ -365,11 +359,6 @@ export class EntityRenderer2D {
       }
       const isPlayer = entityType === 'player';
       const isGeneral = !isPlayer && !isBoss && this.isGeneralUnit(entity) === true;
-      const countdownLayout = isBoss ? this._getAttackCountdownLayout(entity, stats, npc) : null;
-      // 玩家/将领/Boss 展示怒气与体力；选中的普通单位只显示血条，避免头顶信息过长。
-      const showResourceBars = isPlayer || isGeneral || isBoss;
-      const nameUpOffset = (countdownLayout ? countdownLayout.reserve * COUNTDOWN_ROW_STEP + 1 : 0)
-        + (showResourceBars ? OVERHEAD_RESOURCE_STACK : 0);
       const persistent = isPlayer || isGeneral || isBoss || isSelected;
       if (!persistent) {
         // 普通单位：战斗中或受击窗口内只显血条（名字不显），其余时刻头顶干净
@@ -381,18 +370,17 @@ export class EntityRenderer2D {
       }
       const showName = isBoss || isSelected || isGeneral || entityType === 'npc';
       if (showName) {
-        this._renderName(ctx, entity, npc, x, y, height, nameUpOffset);
+        this._renderName(ctx, entity, npc, x, y, height, 0);
       }
       this._renderInteractionPrompt(ctx, npc, x, y);
-      // 玩家/将领血条常显（2026-12-06 用户裁定）；boss/选中沿用原路径。
+      // 玩家/将领血条常显（2026-12-06 用户裁定）；Boss 血条与技能条改由屏幕上方
+      // BossStatusHud 展示（2026-12-18 用户裁定：更清楚、接近半屏宽），头顶不再画条。
       // 将领传 nearPlayer=true 绕过 _renderHealthBar 的非敌对 faction 过滤
       // （友军将领此前走缓存路径不受该过滤，改原路径后须显式放行）。
-      const showBar = isPlayer || isGeneral || isBoss || isSelected;
+      // 怒气/体力条已全部移出头顶（2026-12-18 用户裁定：玩家改挂底部按钮条上方）。
+      const showBar = !isBoss && (isPlayer || isGeneral || isSelected);
       if (showBar) {
         this._renderHealthBar(ctx, entity, stats, npc, x, y, height, isGeneral);
-        if (showResourceBars) this._renderResourceBars(ctx, stats, x, y, height);
-        // 攻击倒计时条叠在资源条之上（名字已上移让位）
-        if (countdownLayout) this._drawAttackCountdowns(ctx, countdownLayout, x, y, height);
       }
     }
   }
@@ -1047,101 +1035,6 @@ export class EntityRenderer2D {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
     ctx.strokeRect(barX, barY, barWidth, barHeight);
-  }
-
-  /** 怒气（橘红）与体力（橙黄）两条；无对应属性时跳过该条。 */
-  _renderResourceBars(ctx, stats, x, y, height) {
-    if (!stats) return;
-    const barWidth = 40;
-    const barX = Math.round(x - barWidth / 2);
-    const healthTop = y - height - 8;
-    const rows = [
-      { value: stats.mp, max: stats.maxMp, color: '#ff5a1f' },
-      { value: stats.stamina, max: stats.maxStamina, color: '#ffc02d' }
-    ];
-    for (let index = 0; index < rows.length; index++) {
-      const row = rows[index];
-      const max = Math.max(0, Number(row.max) || 0);
-      if (!(max > 0)) continue;
-      const ratio = Math.max(0, Math.min(1, (Number(row.value) || 0) / max));
-      // 血条顶向上：怒气紧邻血条，体力位于怒气上方。
-      const barY = Math.round(healthTop - (index + 1) * OVERHEAD_RESOURCE_ROW_STEP);
-      ctx.fillStyle = 'rgba(20, 16, 12, 0.88)';
-      ctx.fillRect(barX, barY, barWidth, OVERHEAD_RESOURCE_BAR_HEIGHT);
-      ctx.fillStyle = row.color;
-      ctx.fillRect(barX, barY, Math.round(barWidth * ratio), OVERHEAD_RESOURCE_BAR_HEIGHT);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(barX + 0.5, barY + 0.5, barWidth - 1, OVERHEAD_RESOURCE_BAR_HEIGHT - 1);
-    }
-  }
-
-  /**
-   * 攻击倒计时布局计算（render 主流程先调，行数驱动名字上移；血条显示则倒计时显示）：
-   * - 编排 NPC：EnemySkillDirector 发布的 entity.attackActionCountdowns（接敌期间恒存在，
-   *   含已就绪行 remaining=0）→ 预留行数 = 条目数，战斗期间稳定不跳；
-   * - 无编排回退：combat.attackCooldown 普攻冷却，首次攻击后永久预留 1 行
-   *   （避免每次攻击名字上下弹跳），条仅在冷却中绘制。
-   * 返回 null = 不显示（无血条/玩家/无数据）。reserve=预留行数，drawReady=是否绘制就绪满条。
-   */
-  _getAttackCountdownLayout(entity, stats, npc) {
-    if (!stats || stats.maxHp <= 0) return null;
-    // 与 _renderHealthBar 同一显示规则：npc 组件存在且非敌对才隐藏
-    // （野怪等无 npc 组件的敌对实体 npc=null，血条显示则倒计时也显示）
-    if (npc && npc.faction !== 'hostile') return null;
-    if (entity.type === 'player') return null;
-
-    const entries = Array.isArray(entity.attackActionCountdowns) ? entity.attackActionCountdowns : null;
-    if (entries && entries.length > 0) {
-      return { entries, reserve: entries.length, drawReady: true };
-    }
-
-    // 无编排回退：普攻冷却（最后一次攻击后 attackCooldown 内可见）
-    const combat = entity.getComponent?.('combat');
-    if (!combat || !(combat.attackCooldown > 0) || !(combat.lastAttackTime > 0)) return null;
-    const remaining = Math.max(0, (combat.lastAttackTime + combat.attackCooldown - performance.now()) / 1000);
-    return {
-      entries: [{ type: 'basic', remaining, total: combat.attackCooldown / 1000, casting: false }],
-      reserve: 1,
-      drawReady: false
-    };
-  }
-
-  /**
-   * 绘制攻击倒计时条（血条正上方，自下而上堆叠）：
-   * 普攻间隔 = 橙色（与玩家头顶冷却条同色系）；技能冷却 = 蓝色；
-   * 技能前摇（casting）= 红色；冷却中条右端标剩余秒数，就绪行画满条不打秒数。
-   */
-  _drawAttackCountdowns(ctx, layout, x, y, height) {
-    const barWidth = 40;
-    const top = y - height - 9 - COUNTDOWN_BAR_HEIGHT - OVERHEAD_RESOURCE_STACK; // 资源条上方 1px
-    let row = 0;
-    for (const entry of layout.entries) {
-      if (!entry) continue;
-      if (!layout.drawReady && !entry.casting && !(entry.remaining > 0)) continue;
-      this._drawCountdownRow(ctx, entry, x, top - row * COUNTDOWN_ROW_STEP, barWidth);
-      row += 1;
-    }
-  }
-
-  /** 单行倒计时条：黑底 + 按进度填充（向就绪方向增长）+ 右端剩余秒数（就绪满条不打秒数）。 */
-  _drawCountdownRow(ctx, entry, x, barY, barWidth) {
-    const total = entry.total > 0 ? entry.total : 1;
-    const ready = !entry.casting && !(entry.remaining > 0);
-    const progress = ready ? 1 : Math.max(0, Math.min(1, 1 - entry.remaining / total));
-    ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.fillRect(x - barWidth / 2, barY, barWidth, COUNTDOWN_BAR_HEIGHT);
-    ctx.fillStyle = entry.casting ? '#ff5555' : (entry.type === 'basic' ? '#ffaa00' : '#5599ff');
-    ctx.fillRect(x - barWidth / 2, barY, barWidth * progress, COUNTDOWN_BAR_HEIGHT);
-    if (!ready) {
-      ctx.font = '8px Arial';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(`${entry.remaining.toFixed(1)}s`, x + barWidth / 2 + 3, barY + COUNTDOWN_BAR_HEIGHT / 2 + 0.5);
-    }
-    ctx.restore();
   }
 }
 

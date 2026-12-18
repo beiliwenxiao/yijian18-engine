@@ -64,8 +64,9 @@ export class BattleModeView extends UIElement {
     if (!this.visible) return false;
     // 模态框提交期间仍必须吞掉世界输入，避免点击/按键穿透到战斗和移动。
     if (this.busy || !inputManager) return true;
-    const left = inputManager.isKeyPressed?.('arrowleft') || inputManager.isKeyPressed?.('a');
-    const right = inputManager.isKeyPressed?.('arrowright') || inputManager.isKeyPressed?.('d');
+    // 键名用 InputManager.keyMap 归一化后的 'left'/'right'（A/D 与 ←/→ 同归一）
+    const left = inputManager.isKeyPressed?.('left') === true;
+    const right = inputManager.isKeyPressed?.('right') === true;
     if (left) this.selectedMode = BattleMode.OBSERVE;
     if (right) this.selectedMode = BattleMode.INTERVENE;
 

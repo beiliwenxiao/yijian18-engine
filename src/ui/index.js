@@ -48,3 +48,5 @@ export { ChatPanel } from './ChatPanel.js';
 export { DialogueBox } from './DialogueBox.js';
 export { TutorialTooltip } from './TutorialTooltip.js';
 export { GamepadPanel } from './GamepadPanel.js';
+export { PlayerResourceBars } from './PlayerResourceBars.js';
+export { BossStatusHud } from './BossStatusHud.js';

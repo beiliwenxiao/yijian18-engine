@@ -15,8 +15,10 @@ import { UILayoutLoader } from '../../ui/UILayoutLoader.js';
 import { PanelLayoutLoader } from '../../ui/PanelLayoutLoader.js';
 import { ItemIconRenderer } from '../../ui/ItemIconRenderer.js';
 import { InteractionChoiceView } from '../../ui/InteractionChoiceView.js';
-import { EntityInspectPanel } from '../../ui/EntityInspectPanel.js';
+import { EntityInspectPanel, INSPECT_PANEL_TOP_Y } from '../../ui/EntityInspectPanel.js';
 import { BattleInfoPanel } from '../../ui/BattleInfoPanel.js';
+import { PlayerResourceBars } from '../../ui/PlayerResourceBars.js';
+import { BossStatusHud } from '../../ui/BossStatusHud.js';
 import { TaskJournalPanel } from '../../ui/TaskJournalPanel.js';
 import { buildBattleSnapshot } from './BattleInfoAdapter.js';
 import { DialogueChoiceBox } from '../../ui/DialogueChoiceBox.js';
@@ -32,6 +34,9 @@ import {
   querySupplyDays,
   resolveCommanderText
 } from '../../systems/ArmyProject.js';
+
+/** Boss 状态 HUD 显示距离（像素）：玩家靠近到该距离内即显示最近的存活 Boss 状态栏。 */
+const BOSS_HUD_SHOW_RANGE = 720;
 
 /**
  * 内容库主角定义读取（与 DemoPlayerFactory.applyLibraryDefinition 同选择口径）：
@@ -553,6 +558,27 @@ export class ScenePanelLayout {
         if (layoutLoader?.loaded !== true) return null;
         return layoutLoader.getRect('battle-info', scene.logicalWidth, scene.logicalHeight);
       }
+    });
+
+    // 玩家怒气（橘红）/体力（橙黄）条（2026-12-18 用户裁定）：不再上头顶；
+    // UI 编辑器条目 rage-bar / stamina-bar 提供位置、宽高与内容（文字/配色/数值开关），
+    // 无条目时回退底部按钮条左侧/右侧上方动态锚点（_resolveBottomBarBounds）。
+    scene.playerResourceBars = new PlayerResourceBars({
+      getPlayer: () => scene.playerEntity || null,
+      getAnchorBounds: () => this._resolveBottomBarBounds(),
+      getLayout: id => this._resolveResourceBarLayout(id),
+      // 与战斗/冷却计时同基准（仿真时钟优先，保证暂停/变速一致）
+      now: () => scene.simulationClock?.now?.() ?? performance.now()
+    });
+
+    // Boss 血条与技能条（2026-12-18 用户裁定）：与物品信息框（EntityInspectPanel）同槽位
+    // （E 键提示条下方），宽度接近半屏；属性信息弹窗可见时向下让位，避免重叠。
+    scene.bossStatusHud = new BossStatusHud({
+      canvasWidth: scene.logicalWidth,
+      topAnchor: INSPECT_PANEL_TOP_Y,
+      getCanvasWidth: () => scene.logicalWidth,
+      getTopY: () => this._resolveBossHudTopY(),
+      getTarget: () => this._resolveBossHudTarget()
     });
 
     // 手柄面板（Xbox 360）：HUD 常驻指示 + 完整映射图（调试面板的手柄按钮打开）
@@ -1211,6 +1237,111 @@ export class ScenePanelLayout {
       'pc-sit': scene.sitButton,
       'pc-lie': scene.lieButton
     };
+  }
+
+  /**
+   * 玩家资源条（rage-bar / stamina-bar）的 UI 编辑器布局条目：
+   * 位置+宽高取自 UILayoutLoader.getRect，内容字段（text / barColor / showText）取自原条目。
+   * 无布局文件或条目缺失返回 null（调用方回退动态锚点与默认内容）。
+   */
+  _resolveResourceBarLayout(id) {
+    const scene = this.scene;
+    const loader = scene.uiLayoutLoader;
+    if (loader?.loaded !== true) return null;
+    const rect = loader.getRect(id, scene.logicalWidth, scene.logicalHeight);
+    if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+    const raw = loader.getComponent?.(id) || {};
+    return {
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+      text: typeof raw.text === 'string' ? raw.text : null,
+      barColor: typeof raw.barColor === 'string' ? raw.barColor : '',
+      showText: raw.showText !== false
+    };
+  }
+
+  /**
+   * 底部按钮条 + PC 功能按钮的可见包围盒（玩家怒气/体力条的锚点）：
+   * 左侧上方 = 怒气条、右侧上方 = 体力条。无可锚定控件时返回 null（不绘制）。
+   */
+  _resolveBottomBarBounds() {
+    const scene = this.scene;
+    const bar = scene.bottomControlBar;
+    if (!bar || bar.visible === false) return null;
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    const slotBounds = bar.getButtonsBounds?.() || null;
+    if (slotBounds) {
+      left = Math.min(left, slotBounds.left);
+      right = Math.max(right, slotBounds.right);
+      top = Math.min(top, slotBounds.top);
+    }
+    for (const button of Object.values(this._pcFunctionButtons())) {
+      if (!button || button.visible === false) continue;
+      const bx = Number(button.x);
+      const by = Number(button.y);
+      const bw = Number(button.width);
+      const bh = Number(button.height);
+      if (![bx, by, bw, bh].every(Number.isFinite) || bw <= 0 || bh <= 0) continue;
+      left = Math.min(left, bx);
+      right = Math.max(right, bx + bw);
+      top = Math.min(top, by);
+    }
+    if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
+    return { left, right, top };
+  }
+
+  /** Boss 状态 HUD 顶边：与物品信息框同高；属性信息弹窗可见时叠在其下方，避免重叠。 */
+  _resolveBossHudTopY() {
+    const inspect = this.scene.entityInspectPanel;
+    if (inspect?.visible === true
+      && Number.isFinite(Number(inspect.y)) && Number.isFinite(Number(inspect.height))) {
+      return inspect.y + inspect.height + 8;
+    }
+    return INSPECT_PANEL_TOP_Y;
+  }
+
+  /** Boss 判定口径与 HUD/小地图标记一致（isBoss 或 tags 含 boss）。 */
+  _isBossHudTarget(entity) {
+    return entity?.isBoss === true || (Array.isArray(entity?.tags) && entity.tags.includes('boss'));
+  }
+
+  /**
+   * Boss 状态 HUD 目标：选中的 Boss 优先，否则取最近的存活 Boss；
+   * 仅在交战中 / Boss 已进入攻击编排 / 靠近玩家 / 被选中时显示（避免远处 Boss 常驻）。
+   */
+  _resolveBossHudTarget() {
+    const scene = this.scene;
+    const selected = scene.entitySelection?.selectedEntity || null;
+    if (selected && this._isBossHudTarget(selected)
+      && selected.isDead !== true && selected.isDying !== true) {
+      return selected;
+    }
+    const enemies = scene.entityStore?.enemies || [];
+    const playerPos = scene.playerEntity?.getComponent?.('transform')?.position || null;
+    let best = null;
+    let bestDistance = Infinity;
+    for (const enemy of enemies) {
+      if (!enemy || !this._isBossHudTarget(enemy)) continue;
+      if (enemy.isDead === true || enemy.isDying === true || enemy.plotDowned === true) continue;
+      const stats = enemy.getComponent?.('stats');
+      if (!stats || !(Number(stats.maxHp) > 0)) continue;
+      const position = enemy.getComponent?.('transform')?.position;
+      const distance = playerPos && position
+        && Number.isFinite(Number(position.x)) && Number.isFinite(Number(position.y))
+        ? Math.hypot(position.x - playerPos.x, position.y - playerPos.y) : 0;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = enemy;
+      }
+    }
+    if (!best) return null;
+    const engaged = scene.combatSystem?.isInCombat?.() === true
+      || (Array.isArray(best.attackActionCountdowns) && best.attackActionCountdowns.length > 0);
+    return engaged || bestDistance <= BOSS_HUD_SHOW_RANGE ? best : null;
   }
 
   _applyBottomControlLayout(loader, width, height) {

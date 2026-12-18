@@ -193,6 +193,15 @@ export class UILayoutLoader {
   }
 
   /**
+   * 取布局组件的原始条目（含编辑器写入的内容字段，如 text / barColor / showText）。
+   * @param {string} id
+   * @returns {Object|null}
+   */
+  getComponent(id) {
+    return this._map[id] || null;
+  }
+
+  /**
    * 取组件在给定容器尺寸下的像素矩形，并保留不随容器缩放的文字参数。
    * @param {string} id
    * @param {number} containerW

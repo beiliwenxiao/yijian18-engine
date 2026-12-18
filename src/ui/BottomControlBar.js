@@ -211,6 +211,30 @@ export class BottomControlBar extends UIElement {
   }
 
   /**
+   * 可见按钮/技能槽的绝对包围盒（场景逻辑坐标）。
+   * 供贴在底部按钮条左右上方的 HUD（玩家怒气/体力条）对齐；无可见槽位返回 null。
+   * @returns {{left:number, top:number, right:number, bottom:number}|null}
+   */
+  getButtonsBounds() {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const slot of this.skillSlots) {
+      if (!slot || slot.visible === false) continue;
+      const half = (Number(slot.size) || 0) / 2;
+      const cx = Number(slot.x) || 0;
+      const cy = Number(slot.y) || 0;
+      minX = Math.min(minX, cx - half);
+      minY = Math.min(minY, cy - half);
+      maxX = Math.max(maxX, cx + half);
+      maxY = Math.max(maxY, cy + half);
+    }
+    if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
+    return { left: this.x + minX, top: this.y + minY, right: this.x + maxX, bottom: this.y + maxY };
+  }
+
+  /**
    * 由 OnboardingUiProjection 对底栏原子组件应用表现与点击状态。
    * 键盘/手柄能力准入仍由既有输入和领域系统负责，避免 UI 投影变成业务事实源。
    */

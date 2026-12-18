@@ -82,7 +82,10 @@ const DEFAULT_COMPONENTS = {
       // 对话选项弹窗（与文本框拆分的独立 UI）
       { id: 'dialogue-choices', label: '选项弹窗', x: 430, y: 490, width: 420, height: 120, anchor: 'topleft', kind: 'dialogue' },
       // 实体属性弹窗（点选物体：名称/类型/属性/描述；矩形=默认槽位，底边为堆叠锚点）
-      { id: 'entity-inspect', label: '属性弹窗', x: 480, y: 420, width: 320, height: 200, anchor: 'topleft', kind: 'panel' }
+      { id: 'entity-inspect', label: '属性弹窗', x: 480, y: 420, width: 320, height: 200, anchor: 'topleft', kind: 'panel' },
+      // 玩家怒气/体力条（HUD）：UI 中可编辑位置、大小与内容（显示文字/条颜色/显示数值）
+      { id: 'rage-bar', label: '怒气条', uiType: 'resourcebar', text: '怒气', barColor: '#ff5a1f', showText: true, x: 412, y: 580, width: 186, height: 20, anchor: 'topleft', kind: 'panel' },
+      { id: 'stamina-bar', label: '体力条', uiType: 'resourcebar', text: '体力', barColor: '#ffc02d', showText: true, x: 690, y: 580, width: 186, height: 20, anchor: 'topleft', kind: 'panel' }
     ]
   },
   mobile: {
@@ -133,7 +136,10 @@ const DEFAULT_COMPONENTS = {
       // 对话选项弹窗（与文本框拆分的独立 UI）
       { id: 'dialogue-choices', label: '选项弹窗', x: 430, y: 380, width: 420, height: 110, anchor: 'topleft', kind: 'dialogue' },
       // 实体属性弹窗（矩形=默认槽位，底边为堆叠锚点；Android 与 PC 同 ID）
-      { id: 'entity-inspect', label: '属性弹窗', x: 480, y: 300, width: 320, height: 200, anchor: 'topleft', kind: 'panel' }
+      { id: 'entity-inspect', label: '属性弹窗', x: 480, y: 300, width: 320, height: 200, anchor: 'topleft', kind: 'panel' },
+      // 玩家怒气/体力条（HUD）：位置、大小与内容（显示文字/条颜色/显示数值）均可编辑
+      { id: 'rage-bar', label: '怒气条', uiType: 'resourcebar', text: '怒气', barColor: '#ff5a1f', showText: true, x: 400, y: 470, width: 186, height: 20, anchor: 'topleft', kind: 'panel' },
+      { id: 'stamina-bar', label: '体力条', uiType: 'resourcebar', text: '体力', barColor: '#ffc02d', showText: true, x: 620, y: 470, width: 186, height: 20, anchor: 'topleft', kind: 'panel' }
     ]
   },
   login: {
@@ -189,6 +195,11 @@ const UI_COMPONENT_TYPES = {
     defaults: { width: 140, height: 14 },
     fields: ['label', 'value', 'valueMax', 'barColor', 'showText']
   },
+  resourcebar: {
+    label: '资源条', short: '资源条', badge: '🔶', kind: 'panel',
+    defaults: { width: 186, height: 20 },
+    fields: ['label', 'text', 'barColor', 'showText']
+  },
   skill: {
     label: '技能位', short: '技能', badge: '⚡', kind: 'component',
     defaults: { width: 56, height: 56 },
@@ -213,6 +224,7 @@ const UI_COMPONENT_FIELD_DEFS = {
     type: 'text',
     hint: 'PC 键盘热键（如 R / F / Q / 空格 / Esc / Ctrl / Shift），运行时按此注册并同步按钮提示；留空=该按钮无键盘热键'
   },
+  text: { label: '显示文字', type: 'text', hint: '资源条左侧显示的文字（如 怒气 / 体力）' },
   value: { label: '当前值', type: 'number', min: 0 },
   valueMax: { label: '最大值', type: 'number', min: 1 },
   barColor: { label: '条颜色', type: 'color' },
@@ -1285,8 +1297,13 @@ export class UIEditor {
       }
       if (!component.barColor) component.barColor = nextType === 'healthbar' ? '#e74c3c' : '#3d8bfd';
     }
+    if (nextType === 'resourcebar') {
+      if (typeof component.text !== 'string') component.text = '';
+      if (!component.barColor) component.barColor = '#ff5a1f';
+      if (typeof component.showText !== 'boolean') component.showText = true;
+    }
     const keep = new Set(def.fields);
-    for (const key of ['skillId', 'action', 'value', 'valueMax', 'barColor', 'showText', 'frameColor', 'cooldownMask']) {
+    for (const key of ['skillId', 'action', 'text', 'value', 'valueMax', 'barColor', 'showText', 'frameColor', 'cooldownMask']) {
       if (!keep.has(key)) delete component[key];
     }
     this._commitHistorySnapshot(snapshot);
@@ -1563,6 +1580,9 @@ export class UIEditor {
       .uie-comp.quick-bar { background:rgba(0,0,0,0.45); border-radius:3px; }
       .uie-comp.quick-bar.healthbar { border-color:rgba(231,76,60,0.9); }
       .uie-comp.quick-bar.manabar { border-color:rgba(61,139,253,0.9); }
+      .uie-comp.quick-resourcebar { display:flex; align-items:center; gap:3px; padding:1px 2px; box-sizing:border-box; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.25); color:#fff; overflow:hidden; }
+      .uie-comp.quick-resourcebar .res-preview-text { flex:none; white-space:nowrap; font-weight:bold; color:#fff; text-shadow:0 1px 2px #000; }
+      .uie-comp.quick-resourcebar .res-preview-bar { flex:1; height:62%; border:1px solid rgba(0,0,0,0.85); }
       .uie-comp.login-panel { border:1.5px dashed rgba(231,199,120,0.7); border-radius:12px; background:transparent; color:#f0d997; box-shadow:none; }
       .uie-comp.login-title { border-color:rgba(231,199,120,0.8); background:rgba(25,15,8,0.25); color:#f0d997; font-size:13px; font-weight:bold; }
       .uie-comp.login-subtitle, .uie-comp.login-description { border-color:rgba(255,255,255,0.5); background:rgba(0,0,0,0.2); color:#eee; }
@@ -1772,6 +1792,7 @@ export class UIEditor {
       el.dataset.uiType = uiType;
       if (uiType === 'avatar') el.classList.add('quick-avatar');
       else if (uiType === 'healthbar' || uiType === 'manabar') el.classList.add('quick-bar', uiType);
+      else if (uiType === 'resourcebar') el.classList.add('quick-resourcebar');
       if (this.selectedIds.has(comp.id)) el.classList.add('selected');
       el.style.left = (comp.x * this.scale) + 'px';
       el.style.top = (comp.y * this.scale) + 'px';
@@ -1839,6 +1860,18 @@ export class UIEditor {
           body.appendChild(lines);
         }
         el.appendChild(body);
+      } else if (uiType === 'resourcebar') {
+        // 资源条（怒气/体力）：预览 显示文字 + 配色条，与运行时条目字段同源
+        el.textContent = '';
+        const labelEl = document.createElement('span');
+        labelEl.className = 'res-preview-text';
+        labelEl.textContent = comp.text || '';
+        labelEl.style.fontSize = Math.max(8, Math.round(comp.height * 0.7 * this.scale)) + 'px';
+        const barEl = document.createElement('span');
+        barEl.className = 'res-preview-bar';
+        barEl.style.background = comp.barColor || '#ff5a1f';
+        el.appendChild(labelEl);
+        el.appendChild(barEl);
       } else {
         el.textContent = comp.label;
       }
@@ -2802,9 +2835,10 @@ export class UIEditor {
               : (typeof c.hotkey === 'string' && c.hotkey.trim() ? { hotkey: c.hotkey.trim() } : {})),
             ...(Number.isFinite(c.value) ? { value: c.value } : {}),
             ...(Number.isFinite(c.valueMax) ? { valueMax: c.valueMax } : {}),
+            ...(typeof c.text === 'string' ? { text: c.text } : {}),
             ...(typeof c.barColor === 'string' && c.barColor ? { barColor: c.barColor } : {}),
             ...(typeof c.frameColor === 'string' && c.frameColor ? { frameColor: c.frameColor } : {}),
-            ...(c.showText === true ? { showText: true } : {}),
+            ...(typeof c.showText === 'boolean' ? { showText: c.showText } : {}),
             ...(c.cooldownMask === true ? { cooldownMask: true } : {}),
             xPct: +(c.x / cw).toFixed(5),
             yPct: +(c.y / ch).toFixed(5),
