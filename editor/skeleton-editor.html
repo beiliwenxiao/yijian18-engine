@@ -33,7 +33,7 @@
         .se-header h1 { font-size: 16px; color: #4CAF50; margin-right: 8px; }
         .se-header .group { display: flex; align-items: center; gap: 6px; }
         .se-header .spacer { flex: 1; }
-        #se-toast { font-size: 12px; color: #ffd479; min-width: 220px; text-align: right; }
+        #se-toast { font-size: 12px; color: #ffd479; text-align: left; }
         #se-asset-info { align-items: center; gap: 6px; font-size: 12px; }
         .se-asset-chip { background: #1a2440; border: 1px solid #3a4a7e; border-radius: 3px; padding: 2px 8px; color: #7ec8ff; cursor: pointer; user-select: none; white-space: nowrap; }
         .se-asset-chip:hover { border-color: #7ec8ff; background: #223055; }
@@ -129,7 +129,12 @@
 <body>
     <div id="editor-nav"></div>
     <div class="se-header">
+        
         <h1>🦴 骨骼动画编辑器</h1>
+                    <button class="primary" id="se-save" disabled>💾 保存（骨骼 JSON + Manifest）</button>
+            <span id="se-dirty" style="font-size:12px;color:#ff9a3c;display:none;">● 未保存</span>
+        <span id="se-asset-info" title="当前骨骼资产信息：点击片段即复制，可直接粘贴到 placement / 代码引用"></span>
+        <span id="se-toast"></span>
         <div class="group">
             <label>骨骼资产</label>
             <select id="se-asset-select"><option value="">➕ 新建骨骼…</option></select>
@@ -152,6 +157,7 @@
             <button id="se-apply-setup" title="装配应用到所有动作：骨骼静止姿态挪位后，把仍钉在旧装配坐标的剪辑关键帧整体平移到新装配——所有动作关节衔接同步修正（动作形状不变）。基线存 meta.restBaseline，可跨保存/撤销重复使用">⤵ 装配→全部动作</button>
             <button id="se-mirror-preview" title="镜像预览：沿角色中轴水平翻转画布，模拟游戏里 sprite.flipX 左向行走渲染——调背挂武器/装备位置时所见即左向所得；再点一次还原">⇋ 镜像</button>
         </div>
+
         <div class="group">
             <button id="se-select-all" title="全选所有骨骼与挂件（锁定的跳过）">☐ 全选</button>
             <button id="se-copy" title="复制选中挂件（含绑定与偏移）">📋 复制</button>
@@ -166,10 +172,6 @@
             <button id="se-lock-selection" title="锁定选中：画布左键/右键不再切换选中对象，画布右键固定操作当前选中；再点一次解除（绿色=已锁定）"><span class="se-lock-icon">🔒</span> 锁定选中</button>
         </div>
         <div class="spacer"></div>
-        <span id="se-dirty" style="font-size:12px;color:#ff9a3c;display:none;">● 未保存</span>
-        <button class="primary" id="se-save" disabled>💾 保存（骨骼 JSON + Manifest）</button>
-        <span id="se-asset-info" title="当前骨骼资产信息：点击片段即复制，可直接粘贴到 placement / 代码引用"></span>
-        <span id="se-toast"></span>
     </div>
 
     <div class="se-main">

@@ -101,7 +101,9 @@ export class SkeletonRenderer {
     const anchors = this._anchorsBuffer;
     let anchorCount = 0;
     const sourceCache = this._sourceCache;
-    for (const slot of asset.slots) {
+    // 绘制顺序：有效 z 优先级 = 剪辑级（clip.slotZ，如背面采集把手臂压到身后）
+    // → 形态级（directionOffsets[form].z）→ 全局 slot.z；无覆盖资产直接复用 slots（零开销）
+    for (const slot of asset.getSlotOrder(formKey, skeletonComponent.currentClip || null)) {
       // 附件 = 共享资产 attachment + 实体本地覆盖（头部三态可见性、武器上手/背挂、
       // 背挂换边、方向帧表）。共享资产全局唯一且只读——运行时状态一律走覆盖层，
       // 否则同骨架的多个实体会互相改写对方的可见性/翻转。

@@ -86,6 +86,8 @@ function normalizeDirectionOffsets(raw) {
     if (assetId) entry.assetId = assetId;
     if (num(value.width) > 0) entry.width = num(value.width);
     if (num(value.height) > 0) entry.height = num(value.height);
+    // 形态级 z 序覆盖：正/背/侧各形态可挂不同遮挡层（腰挂刀正面藏裙后、背面亮在裙前）
+    if (Number.isFinite(Number(value.z))) entry.z = Number(value.z);
     // 图集切片形态：同一张图集内按形态换源矩形（女骑士正/侧/背三套部件）
     if (num(value.sw) > 0 && num(value.sh) > 0) {
       entry.sx = num(value.sx);
@@ -272,7 +274,25 @@ export function parseSkeletonAsset(doc) {
     .filter(slot => slot.bone)
     .sort((a, b) => a.z - b.z || a.id.localeCompare(b.id));
 
+  // 方向形态级 z 序覆盖：slot.attachment.directionOffsets[form].z 显式给出时，
+  // 该形态下槽位改挂到 zByForm[form] 层；未给出的形态回退全局 slot.z（逐字段回退语义）。
+  let hasSlotZOverrides = false;
+  for (const slot of slots) {
+    const offsets = slot.attachment?.directionOffsets;
+    if (!offsets) continue;
+    const zByForm = {};
+    for (const [key, offset] of Object.entries(offsets)) {
+      if (Number.isFinite(offset?.z)) zByForm[key] = offset.z;
+    }
+    if (Object.keys(zByForm).length > 0) {
+      slot.zByForm = zByForm;
+      hasSlotZOverrides = true;
+    }
+  }
+
   const clips = new Map();
+  // 动作级 z 覆盖是否存在（任一剪辑声明 slotZ）：getSlotOrder 快速短路用
+  let hasClipZOverrides = false;
   for (const raw of (Array.isArray(doc.clips) ? doc.clips : [])) {
     const name = str(raw?.name);
     if (!name || clips.has(name)) continue;
@@ -312,11 +332,23 @@ export function parseSkeletonAsset(doc) {
         .sort((a, b) => a.t - b.t);
       if (keys.length > 0) tracks.set(boneId, keys);
     }
+    // 动作级 z 覆盖（clip.slotZ = { slotId: z }）：该剪辑播放时对应槽位改挂到此层。
+    // 有效 z 优先级 = 剪辑级 → 形态级（attachment.directionOffsets[form].z）→ 全局 slot.z。
+    // 用途：背面采集等特定动作把手臂/手持件整体压到身体遮挡层之后，正面/侧面动作不动。
+    let slotZ = null;
+    if (raw?.slotZ && typeof raw.slotZ === 'object') {
+      for (const [slotId, z] of Object.entries(raw.slotZ)) {
+        const zNum = Number(z);
+        if (slotId && Number.isFinite(zNum)) (slotZ ||= {})[slotId] = zNum;
+      }
+    }
+    if (slotZ) hasClipZOverrides = true;
     clips.set(name, {
       name,
       durationMs: Math.max(1, num(raw?.durationMs, 1000)),
       loop: raw?.loop !== false,
-      tracks
+      tracks,
+      ...(slotZ ? { slotZ } : {})
     });
   }
 
@@ -333,6 +365,7 @@ export function parseSkeletonAsset(doc) {
     height: num(doc?.meta?.height) || 0
   };
 
+  let slotOrderCache = null;
   return {
     id: str(doc?.skeletonId) || 'skeleton',
     schemaVersion: num(doc?.schemaVersion, 1) || 1,
@@ -341,6 +374,26 @@ export function parseSkeletonAsset(doc) {
     boneOrder,
     hasBoneDirectionOffsets,
     slots,
+    hasSlotZOverrides,
+    // 按形态（+可选剪辑）的槽位绘制顺序（懒构建 + 缓存）：
+    //   有效 z 优先级 = 剪辑级（clip.slotZ[slotId]）→ 形态级（zByForm[formKey]）→ 全局 slot.z。
+    // 无覆盖资产/无剪辑覆盖的形态直接复用 slots 或纯形态缓存（零分配零排序）；
+    // 声明了 slotZ 的剪辑按 `形态|剪辑` 键独立缓存——同一剪辑可在任意形态播放（斜向回退语义）。
+    getSlotOrder(formKey, clipId = null) {
+      if (!hasSlotZOverrides && !hasClipZOverrides) return slots;
+      const clipZ = (clipId ? clips.get(clipId)?.slotZ : null) || null;
+      if (!clipZ && (!formKey || !hasSlotZOverrides)) return slots;
+      slotOrderCache ||= new Map();
+      const cacheKey = clipZ ? `${formKey || ''}|${clipId}` : formKey;
+      let ordered = slotOrderCache.get(cacheKey);
+      if (!ordered) {
+        ordered = [...slots].sort((a, b) =>
+          (clipZ?.[a.id] ?? a.zByForm?.[formKey] ?? a.z) - (clipZ?.[b.id] ?? b.zByForm?.[formKey] ?? b.z)
+          || a.id.localeCompare(b.id));
+        slotOrderCache.set(cacheKey, ordered);
+      }
+      return ordered;
+    },
     // 转身过渡总时长（最大 delay+fade）：组件判定方向过渡何时结束用；全缺省 = 0（无过渡）
     maxTurnMs: slots.reduce((max, slot) => Math.max(max, (slot.turnDelayMs || 0) + (slot.turnFadeMs || 0)), 0),
     clips,

@@ -356,6 +356,18 @@ export function exportSkeletonToSpine(doc, options = {}) {
     });
   }
 
+  // 动作级 z 覆盖（clip.slotZ）：Spine 槽位绘制顺序是全局的，无「按动画改 attachment z」等价物。
+  // 导出后背面采集等动作的「手臂藏身后」遮挡差异会丢失，需在 Spine 端用两个 slot/attachment 互换近似。
+  const slotZClips = clips.filter(clip => clip?.slotZ && typeof clip.slotZ === 'object'
+    && Object.keys(clip.slotZ).length > 0);
+  if (slotZClips.length) {
+    lossy.push({
+      feature: 'clip.slotZ 动作级 z 覆盖（按动画改槽位绘制顺序）',
+      clips: slotZClips.map(clip => `${str(clip?.name)}: ${Object.keys(clip.slotZ).join(',')}`),
+      reason: 'Spine 槽位绘制顺序是全局设置，无法按动画切换 z 序；需在 Spine 端用「手臂 slot 挪到躯干后」的平行槽位近似'
+    });
+  }
+
   // transform 约束（挂件跟随挂件）：Spine 的 transform constraint 作用在骨骼上，
   // 没有「附件跟随附件」等价物 → 只能靠骨骼 transform constraint 或预烘焙近似
   const transformConstraints = (Array.isArray(doc.constraints) ? doc.constraints : [])

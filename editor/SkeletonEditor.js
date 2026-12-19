@@ -2432,7 +2432,12 @@ export class SkeletonEditor {
     const constraintFixes = this._computeConstraintFixes(world);
     // 槽位附件预览（z 顺序；隐藏/锁定的槽位不画；attachment.visible=false 不画——对齐运行时三方向切换语义）
     // 仅骨架模式（displayMode='bones'）：隐藏全部挂件，便于调骨骼动作
-    for (const slot of this.runtime.slots) {
+    // 绘制顺序按当前预览形态 + 当前剪辑的 z 序（clip.slotZ / directionOffsets[form].z
+    // 覆盖时与运行时 SkeletonRenderer.getSlotOrder 同口径——编辑器所见=实机所得）
+    const previewSlots = this.runtime.getSlotOrder
+      ? this.runtime.getSlotOrder(this.previewDirection, this.currentClip)
+      : this.runtime.slots;
+    for (const slot of previewSlots) {
       if (this.displayMode === 'bones') break;
       const attachment = slot.attachment;
       if (!attachment || attachment.type === 'empty') continue;
@@ -7261,7 +7266,24 @@ export class SkeletonEditor {
         <select id="se-slot-bone" style="flex:1;min-width:0;">${boneOptions}</select>
         <button id="se-slot-bone-next" title="换绑到骨骼树中的下一个骨骼（保持部件位置）" style="flex:none;">›</button>
       </div>
-      <div class="row"><label>z 序</label><input type="number" id="se-slot-z" step="1" value="${slot.z}"></div>
+      ${(() => {
+        // z 序方向感知（2026-12-19）：正面编辑全局基准 z；非正面方向编辑该形态的
+        // z 覆盖（directionOffsets[form].z，空值 = 清除覆盖回退全局）——
+        // 「腰挂刀正面藏裙后、背面亮在裙前」这类遮挡反转直接在检查器闭环。
+        const formKey = this.previewDirection;
+        const isBase = formKey === 'down';
+        const offsets = slot.attachment?.directionOffsets;
+        const override = !isBase && offsets?.[formKey] && Number.isFinite(offsets[formKey].z)
+          ? offsets[formKey].z : null;
+        const dirLabel = SKELETON_DIRECTION_LABELS[formKey] || formKey;
+        const shown = isBase ? slot.z : (override ?? slot.z);
+        const badge = isBase
+          ? '<span style="font-size:11px;color:#9aa5c0;">基准</span>'
+          : `<span style="font-size:11px;color:${override != null ? '#4CAF50' : '#9aa5c0'};">${override != null ? `✎ ${dirLabel}覆盖` : `回退基准（写数即存${dirLabel}覆盖）`}</span>`;
+        return `<div class="row"><label title="遮挡层级：数值越大越靠前。非正面方向写值 = 存该形态的 z 覆盖（遮挡可按方向反转）；清空 = 回退正面基准">z 序</label>
+          <input type="number" id="se-slot-z" step="1" value="${shown}" placeholder="${slot.z}">
+          ${badge}</div>`;
+      })()}
       <div class="row"><label title="挂图是否跟随所在骨骼的缩放：默认不跟随，拖骨骼缩放不会让图片变形">跟随缩放</label>
         <select id="se-slot-follow" title="${SLOT_FOLLOW_OPTIONS.find(option => option.value === (slot.follow ?? 'noScale'))?.hint || ''}">
           ${SLOT_FOLLOW_OPTIONS.map(option => `<option value="${option.value}" ${(slot.follow ?? 'noScale') === option.value ? 'selected' : ''}>${option.label}</option>`).join('')}
@@ -7454,7 +7476,30 @@ export class SkeletonEditor {
       this._markDirty();
       this._afterDocChange();
     });
-    $('se-slot-z').addEventListener('change', event => { slot.z = Number(event.target.value) || 0; this._markDirty(); this._afterDocChange(); });
+    $('se-slot-z').addEventListener('change', event => {
+      const raw = event.target.value.trim();
+      const formKey = this.previewDirection;
+      if (formKey === 'down') {
+        // 正面基准：写全局 z
+        slot.z = Number(raw) || 0;
+      } else {
+        // 方向覆盖：写 directionOffsets[form].z；清空 = 删除覆盖回退基准
+        const attachment = slot.attachment;
+        if (!attachment) return;
+        const offsets = attachment.directionOffsets ||= {};
+        const entry = offsets[formKey] ||= { x: attachment.x ?? 0, y: attachment.y ?? 0, rot: attachment.rot ?? 0 };
+        if (raw === '') {
+          delete entry.z;
+          if (Object.keys(entry).length <= 3 && entry.x === (attachment.x ?? 0) && entry.y === (attachment.y ?? 0) && entry.rot === (attachment.rot ?? 0)) {
+            delete offsets[formKey]; // 覆盖与基准完全相同且无其他字段：清理空壳
+          }
+        } else {
+          entry.z = Number(raw) || 0;
+        }
+      }
+      this._markDirty();
+      this._afterDocChange();
+    });
     $('se-slot-follow').addEventListener('change', event => {
       slot.follow = event.target.value;
       // 切到「跟随骨骼缩放」且从未设过形变强度时，默认 25%——极端 squash/stretch

@@ -158,6 +158,23 @@ inclusion: always
 
 - 角色外观按 **7 个形态**组织（左右两侧靠整体 flipX 镜像复用同一套图）：
   `down` 正面基准 / `side` 侧面 / `up` 背面 / `SE` 斜前右 / `SW` 斜前左 / `NE` 斜后右 / `NW` 斜后左。
+- **遮挡可按方向反转（形态级 z 覆盖，2026-12-19）**：`slot.attachment.directionOffsets[form].z`
+  显式给出时该形态按覆盖值参与槽位排序，缺该字段回退全局 `slot.z`。运行时
+  `parseSkeletonAsset` 产出 `getSlotOrder(formKey)`（懒构建按形态缓存，无覆盖资产零开销），
+  `SkeletonRenderer.render` 与骨骼编辑器预览都按它取绘制顺序。典型用途：腰挂刀
+  `down.z=22` 藏在裙子（23/27/30）后、背面/侧面保持 31 亮在裙前——正面背面遮挡相反
+  就这样配；侧面左右位置由 side 形态偏移 x 决定（flipX 镜像自动换边）。编辑器槽位
+  检查器 z 序字段方向感知：正面写基准，非正面写该形态覆盖（清空回退基准）。
+- **遮挡可按动作切换（动作级 z 覆盖，2026-12-19）**：`clip.slotZ = { slotId: z }`——
+  该剪辑播放时对应槽位改挂到此层，覆盖范围**只限本剪辑**。有效 z 优先级 =
+  剪辑级（`clip.slotZ`）→ 形态级（`directionOffsets[form].z`）→ 全局 `slot.z`；
+  `getSlotOrder(formKey, clipId)` 缓存键扩为 `形态|剪辑`（clipId=当前实际剪辑名，
+  已是解析回退后的名字，NW 斜后采集回退 `gather_up` 时覆盖自动生效）。典型用途：
+  背面采集 `gather_up`/`gather_NE` 把 4 条手臂+手持剥皮刀 slotZ 全压 0——手臂伸向
+  远侧被头/腿/裙/躯干盖住，正面/侧面/斜前采集不动。**形态级会误伤同方向其他动作**
+  （攀爬/攻击/挖矿/钓鱼的手臂也要朝远侧），「只在特定动作里被身体挡住」必须用动作级。
+  手持剥皮刀全局 z（girl-002 34 / player 27）亮在裙前、低于前臂一格（手握感）；
+  导出 Spine 时 `clip.slotZ` 记 report.lossy（Spine 无按动画改 z 序等价物）。
 - **共享定义在 `src/animation/SkeletonDirection.js`**：形态键集合、显示名、朝向→形态映射
   （`resolveDirectionKey`）、斜向头部显隐表（`SKELETON_HEAD_SLOT_PLAN`）、斜向剪辑回退表。
   运行时状态映射器与编辑器预览共用同一份，不要各自维护副本。
@@ -194,6 +211,12 @@ inclusion: always
 - **判定坐标系归属要看动画实际表现，不能只看单帧数值**：用
   `scripts/audit-player-skeleton-clips.mjs`（逐剪辑首帧世界坐标对比）与
   `scripts/diff-skeleton-render.mjs`（逐帧像素差）交叉验证。
+- **装配挪骨后剪辑关键帧的旧钉子**（2026-12-19 实锤）：剪辑 x/y 键是绝对局部值，
+  骨骼 rest 挪位后仍钉在旧锚点的键不会跟着走——动画播放时该骨骼连同挂图整体
+  偏离父关节（forearmR/L 曾钉在旧 (0,17)，偏 2.2~4.5px，表现为「骨骼与图片脱节」）。
+  修复路径：编辑器「⤵ 装配→全部动作」按钮（基线存 `meta.restBaseline`，跨保存/撤销
+  一致），或离线脚本按「最近锚点守卫」重对齐（`scripts/rebase-arm-forearm-pins.mjs`
+  范式：只平移距旧锚点更近的键，rot 是姿态值不动）。
 
 ### 立绘骨架资产（2026-11-21 改造：单一骨架 + 大图 + 渲染缩放）
 
