@@ -5,9 +5,9 @@
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
  * @date      2026-01-14
- * @blog      `https://blog.csdn.net/beiliwenxiao`
- * @repo      `https://github.com/beiliwenxiao/yijian18-engine`
- *            `https://gitee.com/coderaaa/yijian18-engine`
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 /**
@@ -213,6 +213,33 @@ describe('DialogueBox', () => {
       expect(source.img).not.toBe(npcImage);
       expect(source.fallbackKey).toBe('zhangjiao');
       expect(source.explicit).toBe(true);
+    });
+
+    it('player 键是默认头像标记而非显式配置（explicit=false，骨骼头像优先）', () => {
+      // demo 对话普遍携带 portrait:'player'，若当显式配置骨骼头像永远不出（2026-12-20 裁定）
+      const box = new DialogueBox({
+        x: 0, y: 0, width: 700, height: 230, visible: false,
+        portraits: { player: 'assets/images/zhujiao-dialogue.jpg' }
+      });
+
+      const source = box._resolvePortraitSource({ portrait: 'player' }, {});
+      expect(source.fallbackKey).toBe('player');
+      expect(source.explicit).toBe(false);
+    });
+
+    it('portrait=player 时头像实体强制取主角（NPC 对话中玩家台词不画 NPC 头）', () => {
+      const npcEntity = { id: 'npc' };
+      const playerEntity = { id: 'player' };
+      const box = new DialogueBox({
+        x: 0, y: 0, width: 700, height: 230, visible: false,
+        getPlayerEntity: () => playerEntity
+      });
+      box.setActiveEntityPortrait(npcEntity);
+
+      expect(box._resolveAvatarEntity({ portrait: 'player' })).toBe(playerEntity);
+      // 其余节点维持原语义：NPC 对话优先交互实体
+      expect(box._resolveAvatarEntity({})).toBe(npcEntity);
+      expect(box._resolveAvatarEntity({ portrait: 'refugee_woman' })).toBe(npcEntity);
     });
 
     it('对话头像未配置时返回空来源（走既有占位兜底）', () => {

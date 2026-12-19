@@ -167,9 +167,12 @@ export class DialogueBox extends UIElement {
   }
 
   /**
-   * 头像来源解析：节点 portrait（路径或 PortraitsConfig key）为唯一显式配置
-   * （explicit=true，骨骼头像让位）。对话级 presentation.portraitImage 与实体
-   * dialogueAvatar 同为「静态默认头像」回退（explicit=false，先试骨骼头像再消费）。
+   * 头像来源解析：节点 portrait（路径或 PortraitsConfig key）为显式配置
+   * （explicit=true，骨骼头像让位）；`player` 键例外——它是「玩家说话」的默认
+   * 头像标记而非显式美术配置（demo 对话普遍携带），实体带骨架组件时骨骼头像
+   * 优先（2026-12-20 用户裁定：对话显示当前玩家实际骨骼动画），静态图降级为
+   * 骨骼失败后的回退。对话级 presentation.portraitImage 与实体 dialogueAvatar
+   * 同为「静态默认头像」回退（explicit=false，先试骨骼头像再消费）。
    * @returns {{img: HTMLImageElement|null, fallbackKey: string|null, explicit: boolean}}
    * @private
    */
@@ -177,7 +180,7 @@ export class DialogueBox extends UIElement {
     const nodePortrait = String(currentNode?.portrait || '').trim();
     if (nodePortrait) {
       if (/[./]/.test(nodePortrait)) return { img: this._getImage(nodePortrait), fallbackKey: null, explicit: true };
-      return { img: this.portraitImages[nodePortrait] || null, fallbackKey: nodePortrait, explicit: true };
+      return { img: this.portraitImages[nodePortrait] || null, fallbackKey: nodePortrait, explicit: nodePortrait !== 'player' };
     }
     const presentationImage = String(presentation?.portraitImage || '').trim();
     if (presentationImage) {
@@ -208,6 +211,18 @@ export class DialogueBox extends UIElement {
     const playerImage = resolve(this._getPlayerEntity?.()?.dialogueAvatarImageId);
     if (playerImage) return { img: playerImage, fallbackKey: null };
     return null;
+  }
+
+  /**
+   * 头像实体解析：节点 portrait='player' 表示玩家台词，强制取主角实体——NPC 对话
+   * 期间 _activeEntity 残留为 NPC，否则玩家台词会画出 NPC 的骨骼头像。
+   * @private
+   */
+  _resolveAvatarEntity(currentNode) {
+    if (String(currentNode?.portrait || '').trim() === 'player') {
+      return this._getPlayerEntity?.() || this._activeEntity || null;
+    }
+    return this._activeEntity || this._getPlayerEntity?.() || null;
   }
 
   /**
@@ -360,7 +375,7 @@ export class DialogueBox extends UIElement {
 
     ctx.save();
     this.renderBackground(ctx);
-    if (metrics.boxType === 'fullBody') this.renderFullBodyArt(ctx, metrics);
+    if (metrics.boxType === 'fullBody') this.renderFullBodyArt(ctx, metrics, currentNode);
     if (metrics.portraitAreaHeight > 0) this.renderPortraitArea(ctx, metrics, currentNode);
     this.renderSpeaker(ctx, currentNode.speaker, metrics);
     this.renderText(ctx, this.dialogueSystem.getDisplayedText(), metrics);
@@ -396,8 +411,9 @@ export class DialogueBox extends UIElement {
     ctx.stroke();
 
     ctx.save();
-    // 头像实体：对话形态优先当前交互实体（NPC 对话时），无则主角（旁白无头像区）
-    const avatarEntity = this._activeEntity || this._getPlayerEntity?.() || null;
+    // 头像实体：节点 portrait='player' 强制主角（NPC 对话中的玩家台词），
+    // 其余对话形态优先当前交互实体（NPC 对话时），无则主角（旁白无头像区）
+    const avatarEntity = this._resolveAvatarEntity(currentNode);
 
     if (metrics.boxType === 'halfBody') {
       // 半身立绘（2026-12-19 用户裁定：骨骼实体优先取半身，contain 底对齐）；
@@ -476,7 +492,7 @@ export class DialogueBox extends UIElement {
    * 演出 fullBodyImage 静态图）：面板布局用 fullBodyArt part 区域，否则画在文本框
    * 右侧、底对齐。 @private
    */
-  renderFullBodyArt(ctx, metrics) {
+  renderFullBodyArt(ctx, metrics, currentNode) {
     const panelRect = this._panelPartRect(this._currentPanelDef(), 'fullBodyArt');
     let region;
     if (panelRect) {
@@ -491,8 +507,9 @@ export class DialogueBox extends UIElement {
         height: artHeight
       };
     }
-    // 骨骼全身优先：说话实体带骨架组件 → 实时全身（取景随装备同步）
-    const avatarEntity = this._activeEntity || this._getPlayerEntity?.() || null;
+    // 骨骼全身优先：说话实体带骨架组件 → 实时全身（取景随装备同步）；
+    // 节点 portrait='player' 强制主角实体（NPC 对话中的玩家台词）
+    const avatarEntity = this._resolveAvatarEntity(currentNode);
     let drewSkeleton = false;
     if (this.renderAvatar && avatarEntity?.getComponent?.('skeleton')?.skeletonId) {
       ctx.save();
