@@ -22,6 +22,9 @@
  *   - 左系朝向由实体 flipX 整体镜像；槽位配置了专属图的左系形态（sideL /
  *     与 SE/NE 异图的 SW/NW）免镜像直接绘制——有配置用配置，无配置才走镜像
  *   - 透明度遵循调用方 ctx.globalAlpha
+ *   - options.collectBounds 可选：逐槽回调 (slotId, minX, minY, maxX, maxY, info) 收集
+ *     实际绘制盒（骨架设计坐标，info 含附件/源矩形/绘制尺寸/角度/翻转），供骨骼头像
+ *     等按槽位包围盒取景并可按源图 alpha 细化；缺省零开销
  */
 
 import { SKELETON_ATTACHMENT_TYPES, resolveAttachmentOffset } from '../animation/SkeletonAsset.js';
@@ -64,7 +67,7 @@ export class SkeletonRenderer {
    * 渲染骨骼实体。
    * @returns {boolean} 是否接管了渲染（资产未加载返回 false，调用方可走兜底）
    */
-  render(ctx, { assetManager = null, skeletonComponent = null, sprite = null, x = 0, y = 0, width = 32, height = 32 }) {
+  render(ctx, { assetManager = null, skeletonComponent = null, sprite = null, x = 0, y = 0, width = 32, height = 32, collectBounds = null }) {
     if (!ctx || !skeletonComponent || !skeletonComponent.skeletonId) return false;
     // 资产缓存优先（热重载后 clearSkeletonAssets → 新 JSON 加载完成即换新）；
     // 缓存 miss（加载中/无 assetManager）时组件旧资产兜底渲染，避免清缓存后闪兜底散件。
@@ -185,9 +188,13 @@ export class SkeletonRenderer {
       // 拖骨骼缩放只改变肢体骨架尺寸，绑定图片保持原大小不变形（Unity 骨骼=变形、贴图独立）。
       // follow='bone' 时挂图跟随骨骼变换，按槽位形变强度 followMix 部分跟随
       // （100% 完全跟随；25% 只变形一点点——极端 squash & stretch 不全额作用到图片）。
+      let slotScaleX = 1;
+      let slotScaleY = 1;
       if (entry.slot.follow === 'bone') {
         const slotScale = followScaleFor('bone', boneWorld, entry.slot.followMix ?? 1);
-        ctx.scale(slotScale.sx, slotScale.sy);
+        slotScaleX = slotScale.sx;
+        slotScaleY = slotScale.sy;
+        ctx.scale(slotScaleX, slotScaleY);
       }
       // 附件水平镜像（背面长矛等视角切换）⊕ 槽位级免镜像：
       // 左系朝向整体镜像时，配置了专属图的形态（sideL / 与 SE/NE 异图的 SW/NW）
@@ -200,6 +207,33 @@ export class SkeletonRenderer {
         -drawW / 2, -drawH / 2, drawW, drawH);
       drewAny = true;
       ctx.restore();
+      // 取景收集（骨骼头像等调用方）：本槽位实际绘制盒的轴对齐包围。
+      // 坐标=骨架设计坐标（未含实体整体镜像与顶层平移缩放）；旋转矩形取
+      // 角点投影包围 = 中心 ± (|cos|·hw + |sin|·hh, |sin|·hw + |cos|·hh)。
+      // 缺省回调为空，热路径只多一次判空。info 供调用方按附件源图 alpha
+      // 细化到「实际可见内容」（声明绘制矩形普遍带透明边，见 EntityRenderer2D）。
+      if (collectBounds) {
+        const halfW = drawW * slotScaleX / 2;
+        const halfH = drawH * slotScaleY / 2;
+        const absCos = Math.abs(Math.cos(entry.angle));
+        const absSin = Math.abs(Math.sin(entry.angle));
+        const extentX = absCos * halfW + absSin * halfH;
+        const extentY = absSin * halfW + absCos * halfH;
+        collectBounds(entry.slot.id, entry.x - extentX, entry.y - extentY, entry.x + extentX, entry.y + extentY, {
+          attachment: entry.attachment,
+          image: source.image,
+          sx: source.sx,
+          sy: source.sy,
+          sw: source.sw,
+          sh: source.sh,
+          drawW: drawW * slotScaleX,
+          drawH: drawH * slotScaleY,
+          x: entry.x,
+          y: entry.y,
+          angle: entry.angle,
+          flipX: attachmentFlip !== (entry.mirrorExempt && entityFlip)
+        });
+      }
     }
     ctx.restore();
     return drewAny || asset.slots.length > 0;

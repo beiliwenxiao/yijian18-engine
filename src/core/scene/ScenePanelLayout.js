@@ -372,7 +372,9 @@ export class ScenePanelLayout {
       avatarImageId: libraryAvatarImageId,
       getLibraryAvatarImageId: avatarSrc ? null
         : () => String(libraryPlayersDefinition(scene, selectedChar)?.avatar || '').trim() || null,
-      getAssetManager: () => scene.assetManager || null
+      getAssetManager: () => scene.assetManager || null,
+      // 骨骼头像（统一入口）：玩家骨架头部实时画进圆框，失败回退静态图链
+      renderAvatar: (ctx, rect, entity, options) => scene.renderCharacterAvatar?.(ctx, rect, entity, options) === true
     });
 
     // 对话框 - 居中显示（移动端缩小宽度）
@@ -392,6 +394,9 @@ export class ScenePanelLayout {
       // 内容库对话头像回退链：NPC 交互实体 dialogueAvatar → 主角 dialogueAvatar
       getAssetManager: () => scene.assetManager || null,
       getPlayerEntity: () => scene.playerEntity || null,
+      // 骨骼头像（统一入口）：节点未显式配 portrait 且实体带骨架组件时，
+      // 对话框/旁白头像画实时骨骼取景（NPC 对话传交互实体），失败回退静态图链
+      renderAvatar: (ctx, rect, entity, options) => scene.renderCharacterAvatar?.(ctx, rect, entity, options) === true,
       onDialogueEnd: () => {
         Logger.log('BaseGameScene: 对话结束');
         scene.dialogueBox?.setActiveEntityPortrait?.(null);

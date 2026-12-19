@@ -363,6 +363,22 @@ export class BaseGameScenePresentation extends BaseGameSceneGameplayHooks {
     return this._ensureEntityRenderer().renderPortrait(ctx, entity, rect);
   }
 
+  /**
+   * 统一骨骼头像（HUD 头像 / 对话框 / 旁白共用，2026-12-19）：把实体（默认玩家）
+   * 骨架动画按取景等级画进目标框；无骨架组件/资产未就绪返回 false，调用方回退
+   * 各自静态图链。
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{x:number,y:number,width:number,height:number}} rect
+   * @param {object} [entity] 默认使用当前玩家实体；NPC 对话时传交互实体
+   * @param {{crop?:string, fit?:string}} [options] crop：'head'|'halfBody'|'fullBody'，
+   *        fit：'cover'|'containBottom'（语义见 EntityRenderer2D.renderAvatar）
+   * @returns {boolean}
+   */
+  renderCharacterAvatar(ctx, rect, entity = this.playerEntity, options = {}) {
+    if (!ctx || !entity || !rect) return false;
+    return this._ensureEntityRenderer().renderAvatar(ctx, entity, rect, options);
+  }
+
   setHintCallbacks(showCallback, hideCallback) {
     return this._hintPresenter?.setCallbacks(showCallback, hideCallback);
   }

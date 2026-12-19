@@ -14,6 +14,7 @@ import { ItemSpriteRenderer } from './ItemSpriteRenderer.js';
 import { SkeletonRenderer } from './SkeletonRenderer.js';
 import { SkeletonComponent } from '../ecs/components/SkeletonComponent.js';
 import { createPlayerSkeletonStateMapper } from '../animation/PlayerSkeletonStateMapper.js';
+import { resolveAttachmentFormKey } from '../animation/SkeletonDirection.js';
 import { SwayFXRenderer } from './fx/SwayFX.js';
 
 /** NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示）。 */
@@ -25,6 +26,20 @@ const FACTION_LABELS = Object.freeze({
 
 /** 普通单位「被攻击」头顶血条保留窗口（毫秒，2026-12-06 用户裁定）：受击后短暂显示。 */
 const OVERHEAD_DAMAGE_GRACE_MS = 4000;
+
+/** 骨骼头像低帧率动画：时间桶长度（毫秒）——桶切换才重渲染离屏快照，命中帧只做一次 blit。 */
+const AVATAR_FRAME_INTERVAL_MS = 120;
+/** 头部槽位 id 匹配（头/发/帽/饰/面部）：头像取景 = 这些槽位绘制矩形的并集，
+ *  不同模型头身比、发型、帽子自适应，无需逐资产配裁剪框。 */
+const AVATAR_HEAD_SLOT_PATTERN = /^(head|hair|helmet|hat|mask|face|ear|horn|crown|beard|bangs|goggle|eye|brow|mouth)/;
+/** 快照取景框像素目标 = 头像框高度的放大系数（各 crop 通用：框高×1.2 ≈ blit 后 ≈1:1）。 */
+const AVATAR_HEAD_PIXEL_FACTOR = 1.2;
+/** 头部取景余量（占头部尺寸比例，每侧）：留出发型/帽子边缘，避免贴边裁切。 */
+const AVATAR_HEAD_MARGIN_RATIO = 0.08;
+/** 脖子以上取景：裁切线 = 颈骨世界 y 再向下余量（设计 px——含下巴、排除肩；设计 y 向上为负）。 */
+const AVATAR_NECK_CUT_MARGIN = 6;
+/** 半身取景：裁切线 = 髋骨世界 y 再向下余量（设计 px——头+躯干到大腿根）。 */
+const AVATAR_HIPS_CUT_MARGIN = 4;
 
 /**
  * 可复用的 Canvas 2D 实体渲染器。
@@ -74,6 +89,12 @@ export class EntityRenderer2D {
     this._promptMeasureCache = new WeakMap();
     /** 立绘骨架实例缓存（entity → { skeleton, sprite, lastFrameAt }），换骨架资产时重建 */
     this._portraitSkeletons = new WeakMap();
+    /** 骨骼头像离屏快照（entity → Map<快照像素高, {canvas, ctx, key, headRect, ...}>） */
+    this._avatarSnapshots = new WeakMap();
+    /** 附件实际可见内容比例框（attachment → {sx,sy,sw,sh,f0x,f1x,f0y,f1y}，终身缓存） */
+    this._avatarOpaqueCache = new WeakMap();
+    /** 附件 alpha 探针画布（首次使用懒建；结果缓存后不再逐帧读取） */
+    this._avatarOpaqueProbe = null;
     /** 立绘骨架资产已预热实体（WeakSet）：世界首帧渲染时触发一次懒加载 */
     this._portraitWarmed = new WeakSet();
   }
@@ -201,6 +222,344 @@ export class EntityRenderer2D {
       width,
       height
     });
+  }
+
+  /**
+   * 统一骨骼头像（HUD 头像 / 对话框 / 旁白共用入口，2026-12-19 用户裁定：骨骼头像优先）：
+   * 把实体骨架动画按取景等级画进目标框。与立绘共用同一份骨架实例缓存
+   * （_getPortraitSkeletonEntry：实体同一骨架资产 + 代理正面待机 + 装备实时同步）；
+   * 取景 = 渲染时收集的头槽（head*、hair*、helmet 等 id 前缀）与内容包围盒，
+   * 不同模型头身比、发型、帽子自适应，无需逐资产配裁剪框。
+   * 性能（第一工程原则）：离屏快照 + 低帧率动画——时间桶（AVATAR_FRAME_INTERVAL_MS）
+   * 切换才重渲染快照（换帽/发型随下一桶 ≤120ms 生效，身体装备不影响取景不触发）；
+   * 命中帧只有一次 drawImage。不做边框——HUD/对话框样式由调用方自理。
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} entity 带骨架组件的实体
+   * @param {{x:number,y:number,width:number,height:number}} rect 目标框
+   * @param {{crop?:string, fit?:string}} [options] crop：'head'（缺省，脖子以上特写，
+   *        HUD/方形头像/旁白，底线钳到颈骨）| 'halfBody'（半身：半身对话窗口，底线钳到
+   *        髋骨）| 'fullBody'（全身：全身对话窗口）。fit：'cover'（缺省，填满裁剪）|
+   *        'containBottom'（contain 底对齐：半身/全身立绘区，保留完整轮廓）。
+   * @returns {boolean} 是否完成绘制（无骨架组件/资产未就绪/头槽无匹配返回 false，
+   *                    调用方走各自静态图链兜底）
+   */
+  renderAvatar(ctx, entity, rect, options = {}) {
+    if (!ctx || !entity || !rect || !(rect.width > 0) || !(rect.height > 0)) return false;
+    const entry = this._getPortraitSkeletonEntry(entity);
+    if (!entry) return false;
+    const crop = options.crop || 'head';
+    const snap = this._getAvatarSnapshot(entity, entry, rect, crop);
+    if (!snap?.cropRect) return false;
+
+    const frame = snap.cropRect;
+    const frameW = frame.maxX - frame.minX;
+    const frameH = frame.maxY - frame.minY;
+    if (!(frameW > 0) || !(frameH > 0)) return false;
+    const k = snap.designToPixel;
+    // 快照像素 = 脚底锚点偏移 + 设计坐标 × k：锚点 x=画布中、y=画布底
+    // （设计 y 向上为负，头中心 ≈ canvasH - 94×k，漏加锚点会取到画布外的空白）
+    ctx.imageSmoothingEnabled = false;
+    if (options.fit === 'containBottom') {
+      // contain + 底对齐（半身/全身立绘区：保留完整轮廓，水平居中、贴底）
+      const s = Math.min(rect.width / frameW, rect.height / frameH);
+      ctx.drawImage(
+        snap.canvas,
+        snap.canvas.width / 2 + frame.minX * k,
+        snap.canvas.height + frame.minY * k,
+        frameW * k, frameH * k,
+        rect.x + (rect.width - frameW * s) / 2,
+        rect.y + rect.height - frameH * s,
+        frameW * s, frameH * s
+      );
+      return true;
+    }
+    // cover 取景：取景框等比放大到填满目标框，溢出部分居中裁掉
+    const destScale = Math.max(rect.width / frameW, rect.height / frameH);
+    const srcW = rect.width / destScale;
+    const srcH = rect.height / destScale;
+    const srcX = snap.canvas.width / 2 + ((frame.minX + frame.maxX) / 2 - srcW / 2) * k;
+    const srcY = snap.canvas.height + ((frame.minY + frame.maxY) / 2 - srcH / 2) * k;
+    ctx.drawImage(
+      snap.canvas,
+      srcX, srcY, srcW * k, srcH * k,
+      rect.x, rect.y, rect.width, rect.height
+    );
+    return true;
+  }
+
+  /**
+   * 骨骼头像快照获取（按实体 + 取景等级 + 像素目标分桶缓存）：时间桶构成失效键——
+   * 桶切换推进低帧率动画并顺带吸收换装；头槽并集为空（非人形骨架）标记
+   * noHead 后不再重试（换骨架资产时随 snap 重建复位）。
+   */
+  _getAvatarSnapshot(entity, entry, rect, crop) {
+    const skeletonId = entry.skeleton.skeletonId;
+    const targetPx = Math.max(16, Math.ceil(rect.height * AVATAR_HEAD_PIXEL_FACTOR));
+    let snapMap = this._avatarSnapshots.get(entity);
+    if (!snapMap) {
+      snapMap = new Map();
+      this._avatarSnapshots.set(entity, snapMap);
+    }
+    const snapKey = `${crop}|${targetPx}`;
+    let snap = snapMap.get(snapKey);
+    if (!snap || snap.skeletonId !== skeletonId) {
+      snap = { canvas: null, ctx: null, key: null, cropRect: null, designToPixel: 1, skeletonId, noHead: false };
+      snapMap.set(snapKey, snap);
+    }
+    if (snap.noHead) return null;
+    const bucket = Math.floor(performance.now() / AVATAR_FRAME_INTERVAL_MS);
+    const key = `${skeletonId}|${crop}|${bucket}`;
+    if (snap.key === key) return snap;
+    return this._rebuildAvatarSnapshot(snap, entry, key, crop, targetPx) ? snap : null;
+  }
+
+  /**
+   * 重渲染头像快照（两遍）：**部件实际内容普遍超出 meta 声明框**（实测 girl-002
+   * 头顶到设计 y=-126.7 而 meta.height=96，脚底锚定按 meta 映射会把头顶裁出画布），
+   * 所以不能按 meta 定画布——先测量渲染（collectBounds 收集全部槽位绘制包围盒，
+   * 设计坐标与画布尺寸/裁剪无关），再按「取景框像素目标 + 内容包围盒」定画布尺寸
+   * 与比例实拍。两遍共用同一次 update 后的姿势，包围盒一致。
+   * 取景框按 crop 裁切：头=头槽并集±余量且底线钳到颈骨（脖子以上）；半身=内容并集
+   * 底线钳到髋骨；全身=内容并集。颈/髋骨缺省时按分支回退（比例线或原包围盒）。
+   * @returns {boolean} 是否成功（资产未就绪/无头槽返回 false，键已清空待重试）
+   */
+  _rebuildAvatarSnapshot(snap, entry, key, crop, targetPx) {
+    const { skeleton, sprite } = entry;
+    // 与 SkeletonRenderer.render 同源解析（资产缓存优先，组件旧资产兜底）：meta 口径一致
+    const asset = this.assetManager?.getSkeletonAsset?.(skeleton.skeletonId)
+      || skeleton.skeletonAsset
+      || null;
+    if (!asset) return false;
+
+    // 剪辑推进（秒）：低帧率——只有桶切换才走到这里，姿势按真实流逝时间推进
+    // （entry 与立绘路径共享，立绘打开时由立绘路径推进，此处接续计时不重不漏）
+    const now = performance.now();
+    const deltaTime = entry.lastFrameAt != null ? Math.min(0.1, (now - entry.lastFrameAt) / 1000) : 0;
+    entry.lastFrameAt = now;
+    skeleton.update(deltaTime);
+    // 剥离 Mapper 写入的物品声明宽高（world 口径）：与立绘同口径，沿附件声明尺寸
+    skeleton.stripAllSlotOverrideDimensions();
+
+    // Pass 1：测量渲染。scratch 画布任意小即可——collectBounds 坐标是骨架设计坐标
+    let headBounds = null;
+    let contentBounds = null;
+    if (!this._avatarMeasureCanvas) {
+      this._avatarMeasureCanvas = document.createElement('canvas');
+      this._avatarMeasureCanvas.width = 8;
+      this._avatarMeasureCanvas.height = 8;
+    }
+    const drew = this.skeletonRenderer.render(this._avatarMeasureCanvas.getContext('2d'), {
+      assetManager: this.assetManager,
+      skeletonComponent: skeleton,
+      sprite,
+      x: 4,
+      y: 8,
+      width: 8,
+      height: 8,
+      collectBounds: (slotId, minX, minY, maxX, maxY, info) => {
+        // 细化到「实际可见内容」：附件声明矩形普遍带透明边（大画布小图形），
+        // 按声明框收集会把取景撑大（人物显小）；细化失败回退声明框
+        const refined = info ? this._refineCollectBounds(minX, minY, maxX, maxY, info) : null;
+        const rx0 = refined ? refined.minX : minX;
+        const ry0 = refined ? refined.minY : minY;
+        const rx1 = refined ? refined.maxX : maxX;
+        const ry1 = refined ? refined.maxY : maxY;
+        if (!contentBounds) {
+          contentBounds = { minX: rx0, minY: ry0, maxX: rx1, maxY: ry1 };
+        } else {
+          if (rx0 < contentBounds.minX) contentBounds.minX = rx0;
+          if (ry0 < contentBounds.minY) contentBounds.minY = ry0;
+          if (rx1 > contentBounds.maxX) contentBounds.maxX = rx1;
+          if (ry1 > contentBounds.maxY) contentBounds.maxY = ry1;
+        }
+        if (!AVATAR_HEAD_SLOT_PATTERN.test(slotId)) return;
+        if (!headBounds) {
+          headBounds = { minX: rx0, minY: ry0, maxX: rx1, maxY: ry1 };
+        } else {
+          if (rx0 < headBounds.minX) headBounds.minX = rx0;
+          if (ry0 < headBounds.minY) headBounds.minY = ry0;
+          if (rx1 > headBounds.maxX) headBounds.maxX = rx1;
+          if (ry1 > headBounds.maxY) headBounds.maxY = ry1;
+        }
+      }
+    });
+
+    if (!drew || !headBounds) {
+      snap.key = null;
+      snap.cropRect = null;
+      // 资产里根本没有头槽（非人形骨架）才永久跳过（约 8 次/秒的渲染纯浪费）；
+      // 有头槽但本轮没收集到（部件图比骨架 JSON 晚就绪/源未解析）→ 清键下桶重试
+      if (drew && !asset.slots.some(slot => AVATAR_HEAD_SLOT_PATTERN.test(slot.id))) {
+        snap.noHead = true;
+      }
+      return false;
+    }
+
+    const headW = headBounds.maxX - headBounds.minX;
+    const headH = headBounds.maxY - headBounds.minY;
+    if (!(headW > 0) || !(headH > 0)) {
+      snap.key = null;
+      snap.cropRect = null;
+      return false;
+    }
+
+    // 取景框（设计坐标，y 向上为负）：按 crop 裁切——裁切线取骨骼世界姿态的颈骨/髋骨，
+    // 模型自适应；骨名缺省按分支回退（比例线或原包围盒）
+    const worldPose = skeleton.getWorldPose(resolveAttachmentFormKey(sprite.direction));
+    const neckY = worldPose?.get('neck')?.y ?? worldPose?.get('head')?.y ?? null;
+    const hipsY = worldPose?.get('hips')?.y ?? null;
+    let cropRect;
+    if (crop === 'halfBody') {
+      const cut = hipsY != null
+        ? Math.min(contentBounds.maxY, hipsY + AVATAR_HIPS_CUT_MARGIN)
+        : contentBounds.minY + (0 - contentBounds.minY) * 0.55;
+      cropRect = { minX: contentBounds.minX, maxX: contentBounds.maxX, minY: contentBounds.minY, maxY: cut };
+    } else if (crop === 'fullBody') {
+      cropRect = { minX: contentBounds.minX, maxX: contentBounds.maxX, minY: contentBounds.minY, maxY: contentBounds.maxY };
+    } else {
+      // 脖子以上：头槽并集 ± 边缘余量，底线钳到颈骨下方（含下巴、排除肩）
+      const mx = headW * AVATAR_HEAD_MARGIN_RATIO;
+      const my = headH * AVATAR_HEAD_MARGIN_RATIO;
+      const bottom = neckY != null ? Math.min(headBounds.maxY, neckY + AVATAR_NECK_CUT_MARGIN) : headBounds.maxY;
+      cropRect = { minX: headBounds.minX - mx, maxX: headBounds.maxX + mx, minY: headBounds.minY - my, maxY: bottom };
+    }
+    const cropH = cropRect.maxY - cropRect.minY;
+    if (!(cropH > 0)) {
+      snap.key = null;
+      snap.cropRect = null;
+      return false;
+    }
+
+    // 快照比例：取景框像素高 ≈ targetPx（blit 后 ≈1:1，动画桶化不糊）
+    const designHeight = asset.meta?.height > 0 ? asset.meta.height : 0;
+    const scale = designHeight > 0 ? targetPx / cropH : 1;
+    // 画布按内容包围盒取景（脚底锚点 x=画布中、y=画布底）：脚底以上的内容高度
+    // = -minY（设计 y 向上为负；实测 girl-002 头顶 -126.7 而 meta.height=96），
+    // 脚底以下取 max(maxY, 0)；底部余量 10 设计 px 吸收 8% 取景边距的外扩。
+    // 16px 步进量化防逐桶抖动。
+    const step = 16;
+    const maxAbsX = Math.max(Math.abs(contentBounds.minX), Math.abs(contentBounds.maxX));
+    const canvasW = Math.max(16, Math.ceil(((maxAbsX * 2 + 4) * scale) / step) * step);
+    const canvasH = Math.max(16, Math.ceil(((Math.max(-contentBounds.minY, contentBounds.maxY) + 10) * scale) / step) * step);
+
+    if (!snap.canvas) {
+      snap.canvas = document.createElement('canvas');
+      snap.ctx = snap.canvas.getContext('2d');
+    }
+    if (snap.canvas.width !== canvasW || snap.canvas.height !== canvasH) {
+      snap.canvas.width = canvasW;
+      snap.canvas.height = canvasH;
+    } else {
+      snap.ctx.clearRect(0, 0, canvasW, canvasH);
+    }
+
+    // Pass 2：实拍。render 的映射 scale = height/designHeight，传 scale*designHeight
+    // 即得目标比例（designHeight 缺省时 render 内部 scale=1，与上面 scale=1 分支一致）
+    this.skeletonRenderer.render(snap.ctx, {
+      assetManager: this.assetManager,
+      skeletonComponent: skeleton,
+      sprite,
+      x: canvasW / 2,
+      y: canvasH,
+      width: canvasW,
+      height: designHeight > 0 ? scale * designHeight : 1
+    });
+
+    snap.key = key;
+    snap.cropRect = cropRect;
+    snap.designToPixel = scale;
+    return true;
+  }
+
+  /**
+   * 附件「实际可见内容」占源矩形的比例框（按附件 WeakMap 终身缓存）：
+   * 附件声明的绘制矩形普遍大于实际像素内容（透明边/大画布小图形）——按声明框
+   * 收集的取景包围盒会把头像取景撑大（人物显小）。一次性读源矩形 alpha 求不透明
+   * 包围盒；探针画布仅附件首次遇到时使用（结果缓存，非逐帧路径）。
+   * 源矩形变化（序列帧换帧等）时自动重算。
+   * @returns {{f0x:number,f1x:number,f0y:number,f1y:number}|null} 全透明返回 null
+   */
+  _getAttachmentOpaqueFractions(attachment, info) {
+    let cached = this._avatarOpaqueCache.get(attachment);
+    if (cached && cached.sx === info.sx && cached.sy === info.sy
+      && cached.sw === info.sw && cached.sh === info.sh) {
+      return cached;
+    }
+    const { image, sx, sy, sw, sh } = info;
+    if (!image || !(sw > 0) || !(sh > 0)) return null;
+    if (!this._avatarOpaqueProbe) this._avatarOpaqueProbe = document.createElement('canvas');
+    const probe = this._avatarOpaqueProbe;
+    if (probe.width < sw || probe.height < sh) {
+      probe.width = sw;
+      probe.height = sh;
+    }
+    const pctx = probe.getContext('2d', { willReadFrequently: true });
+    pctx.clearRect(0, 0, probe.width, probe.height);
+    pctx.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+    const data = pctx.getImageData(0, 0, sw, sh).data;
+    let ox0 = sw;
+    let oy0 = sh;
+    let ox1 = -1;
+    let oy1 = -1;
+    for (let y = 0; y < sh; y++) {
+      const row = y * sw * 4;
+      for (let x = 0; x < sw; x++) {
+        if (data[row + x * 4 + 3] > 8) {
+          if (x < ox0) ox0 = x;
+          if (x > ox1) ox1 = x;
+          if (y < oy0) oy0 = y;
+          if (y > oy1) oy1 = y;
+        }
+      }
+    }
+    if (ox1 < 0) return null;
+    cached = {
+      sx, sy, sw, sh,
+      f0x: ox0 / sw,
+      f1x: (ox1 + 1) / sw,
+      f0y: oy0 / sh,
+      f1y: (oy1 + 1) / sh
+    };
+    this._avatarOpaqueCache.set(attachment, cached);
+    return cached;
+  }
+
+  /**
+   * 把槽位声明框包围盒细化为「实际可见内容」包围盒：源比例框 → 绘制盒局部坐标
+   * （盒以锚点为中心）→ 水平镜像修正 → 旋转回设计坐标取角点包围。
+   * 细化失败（全透明/信息缺失）返回原声明框。
+   */
+  _refineCollectBounds(minX, minY, maxX, maxY, info) {
+    const frac = this._getAttachmentOpaqueFractions(info.attachment, info);
+    if (!frac) return null;
+    const drawW = info.drawW > 0 ? info.drawW : frac.sw;
+    const drawH = info.drawH > 0 ? info.drawH : frac.sh;
+    let lx0 = (frac.f0x - 0.5) * drawW;
+    let lx1 = (frac.f1x - 0.5) * drawW;
+    const ly0 = (frac.f0y - 0.5) * drawH;
+    const ly1 = (frac.f1y - 0.5) * drawH;
+    if (info.flipX) {
+      const t = -lx0;
+      lx0 = -lx1;
+      lx1 = t;
+    }
+    const cos = Math.cos(info.angle);
+    const sin = Math.sin(info.angle);
+    let nMinX = Infinity;
+    let nMinY = Infinity;
+    let nMaxX = -Infinity;
+    let nMaxY = -Infinity;
+    for (const lx of [lx0, lx1]) {
+      for (const ly of [ly0, ly1]) {
+        const x = info.x + lx * cos - ly * sin;
+        const y = info.y + lx * sin + ly * cos;
+        if (x < nMinX) nMinX = x;
+        if (x > nMaxX) nMaxX = x;
+        if (y < nMinY) nMinY = y;
+        if (y > nMaxY) nMaxY = y;
+      }
+    }
+    return { minX: nMinX, minY: nMinY, maxX: nMaxX, maxY: nMaxY };
   }
 
   /** 实体立绘图解析（detailImageId 属性页大图 / portraitImageId 背包立绘）→ AssetManager 懒加载（未就绪返回 null）。 */

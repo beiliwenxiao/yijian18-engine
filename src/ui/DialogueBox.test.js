@@ -162,7 +162,7 @@ describe('DialogueBox', () => {
     });
   });
 
-  describe('内容库对话头像回退链（dialogueAvatar）', () => {
+  describe('内容库对话头像回退链（dialogueAvatar，2026-12-19 骨骼头像优先）', () => {
     function createImage() {
       return { complete: true, naturalWidth: 64, naturalHeight: 64 };
     }
@@ -173,7 +173,7 @@ describe('DialogueBox', () => {
       };
     }
 
-    it('节点 portrait 缺失时回退当前交互实体的 dialogueAvatar', () => {
+    it('无显式配置时来源标记 explicit=false（渲染层先试骨骼头像再回退实体链）', () => {
       const npcImage = createImage();
       const box = new DialogueBox({
         x: 0, y: 0, width: 700, height: 230, visible: false,
@@ -182,11 +182,14 @@ describe('DialogueBox', () => {
       box.setActiveEntityPortrait({ dialogueAvatarImageId: 'ui.dialogue.npc' });
 
       const source = box._resolvePortraitSource({}, {});
-      expect(source.img).toBe(npcImage);
+      expect(source.img).toBeNull();
       expect(source.fallbackKey).toBeNull();
+      expect(source.explicit).toBe(false);
+      // 实体 dialogueAvatar 链挪到回退段：骨骼头像失败后才消费
+      expect(box._resolveEntityPortraitSource().img).toBe(npcImage);
     });
 
-    it('无交互实体时回退主角 dialogueAvatar', () => {
+    it('无交互实体时实体链回退主角 dialogueAvatar', () => {
       const playerImage = createImage();
       const box = new DialogueBox({
         x: 0, y: 0, width: 700, height: 230, visible: false,
@@ -194,11 +197,10 @@ describe('DialogueBox', () => {
         getPlayerEntity: () => ({ dialogueAvatarImageId: 'ui.dialogue.player' })
       });
 
-      const source = box._resolvePortraitSource({}, {});
-      expect(source.img).toBe(playerImage);
+      expect(box._resolveEntityPortraitSource().img).toBe(playerImage);
     });
 
-    it('节点 portrait 优先于实体对话头像', () => {
+    it('节点 portrait 显式配置优先于实体对话头像（骨骼头像让位）', () => {
       const npcImage = createImage();
       const box = new DialogueBox({
         x: 0, y: 0, width: 700, height: 230, visible: false,
@@ -210,6 +212,7 @@ describe('DialogueBox', () => {
       const source = box._resolvePortraitSource({ portrait: 'zhangjiao' }, {});
       expect(source.img).not.toBe(npcImage);
       expect(source.fallbackKey).toBe('zhangjiao');
+      expect(source.explicit).toBe(true);
     });
 
     it('对话头像未配置时返回空来源（走既有占位兜底）', () => {
@@ -223,6 +226,8 @@ describe('DialogueBox', () => {
       const source = box._resolvePortraitSource({}, {});
       expect(source.img).toBeNull();
       expect(source.fallbackKey).toBeNull();
+      expect(source.explicit).toBe(false);
+      expect(box._resolveEntityPortraitSource()).toBeNull();
     });
   });
 });

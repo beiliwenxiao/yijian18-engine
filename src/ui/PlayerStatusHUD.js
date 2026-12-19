@@ -74,6 +74,9 @@ export class PlayerStatusHUD extends UIElement {
       : (typeof options.getLibraryAvatarImageId === 'function' ? options.getLibraryAvatarImageId : null);
     this._getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
     this._avatarResolveTried = false;
+    // 骨骼头像回调（ScenePanelLayout 注入，2026-12-19 统一骨骼头像）：玩家实体带骨架
+    // 组件时头像画实时骨骼头部（低帧率动画 + 换装同步）；返回 false 回退静态图链
+    this.renderAvatar = typeof options.renderAvatar === 'function' ? options.renderAvatar : null;
 
     // 血条/蓝条（几何由 _applyPanelMetrics 按面板尺寸推导）
     this.healthBar = new HealthBar({
@@ -369,8 +372,9 @@ export class PlayerStatusHUD extends UIElement {
   }
 
   /**
-   * 渲染头像（离屏缓存：圆裁剪 + 图片 + 金边，仅图片/尺寸/金边样式变化时重建）。
-   * 部件被删除（_avatarRect 为空）时不渲染。
+   * 渲染头像（骨骼头像优先，2026-12-19：玩家实体带骨架组件时画脖子以上特写并
+   * 占满头像矩形、不做圆圈裁剪；失败回退静态图链——圆裁剪+图片+金边走离屏缓存，
+   * 仅图片/尺寸/金边样式变化时重建）。部件被删除（_avatarRect 为空）时不渲染。
    */
   _renderAvatar(ctx) {
     const rect = this._avatarRect;
@@ -382,6 +386,13 @@ export class PlayerStatusHUD extends UIElement {
     // 圆心取部件矩形中心；描边外扩余量避免金边外半被缓存画布边界裁掉
     const cx = rect.x + rect.width / 2;
     const cy = rect.y + rect.height / 2;
+    // 骨骼头像（脖子以上特写占满头像矩形；2026-12-19 用户裁定：不用圆圈裁剪限制
+    // 头像大小）：快照缓存在渲染器内部（时间桶），命中帧只有一次 blit
+    if (this.renderAvatar && this.player) {
+      if (this.renderAvatar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, this.player) === true) {
+        return;
+      }
+    }
     const ringPad = ringWidth > 0 ? Math.ceil(ringWidth / 2) + 1 : 1;
     const cacheSize = size + ringPad * 2;
     const drawAvatar = (c, ox, oy) => {

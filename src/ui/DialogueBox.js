@@ -97,6 +97,11 @@ export class DialogueBox extends UIElement {
     this._getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
     this._getPlayerEntity = typeof options.getPlayerEntity === 'function' ? options.getPlayerEntity : null;
     this._activeEntity = null;
+    // 骨骼头像回调（ScenePanelLayout 注入，2026-12-19 统一骨骼头像）：节点未显式
+    // 配 portrait 且实体带骨架组件时，头像框画实时骨骼头部（NPC 对话传交互实体，
+    // 旁白固定主角）；返回 false 回退静态图链。优先级：节点显式 portrait > 骨骼头像
+    // > 演出 portraitImage / dialogueAvatar 静态图 > canvas 手绘兜底
+    this.renderAvatar = typeof options.renderAvatar === 'function' ? options.renderAvatar : null;
 
     Logger.log('DialogueBox: 初始化完成');
   }
@@ -162,21 +167,25 @@ export class DialogueBox extends UIElement {
   }
 
   /**
-   * 头像来源解析：节点 portrait（路径或 PortraitsConfig key）优先，
-   * 其次对话级 presentation.portraitImage，
-   * 最后内容库对话头像（当前交互实体 dialogueAvatar → 主角 dialogueAvatar）。
-   * @returns {{img: HTMLImageElement|null, fallbackKey: string|null}}
+   * 头像来源解析：节点 portrait（路径或 PortraitsConfig key）为唯一显式配置
+   * （explicit=true，骨骼头像让位）。对话级 presentation.portraitImage 与实体
+   * dialogueAvatar 同为「静态默认头像」回退（explicit=false，先试骨骼头像再消费）。
+   * @returns {{img: HTMLImageElement|null, fallbackKey: string|null, explicit: boolean}}
    * @private
    */
   _resolvePortraitSource(currentNode, presentation) {
     const nodePortrait = String(currentNode?.portrait || '').trim();
     if (nodePortrait) {
-      if (/[./]/.test(nodePortrait)) return { img: this._getImage(nodePortrait), fallbackKey: null };
-      return { img: this.portraitImages[nodePortrait] || null, fallbackKey: nodePortrait };
+      if (/[./]/.test(nodePortrait)) return { img: this._getImage(nodePortrait), fallbackKey: null, explicit: true };
+      return { img: this.portraitImages[nodePortrait] || null, fallbackKey: nodePortrait, explicit: true };
     }
     const presentationImage = String(presentation?.portraitImage || '').trim();
-    if (presentationImage) return { img: this._getImage(presentationImage), fallbackKey: null };
-    return this._resolveEntityPortraitSource() || { img: null, fallbackKey: null };
+    if (presentationImage) {
+      // 对话级默认静态头像不阻塞骨骼头像（2026-12-19 用户裁定：对话框与背包人物一致）：
+      // 实体带骨架组件时先出实时骨骼头部，失败回退本静态图（renderPortraitArea 回退段）
+      return { img: this._getImage(presentationImage), fallbackKey: null, explicit: false };
+    }
+    return { img: null, fallbackKey: null, explicit: false };
   }
 
   /**
@@ -212,7 +221,8 @@ export class DialogueBox extends UIElement {
 
   /**
    * 当前演出类型的布局度量（纯读取，不修改几何）。
-   * narration 无立绘区；portrait 保持方形头像；halfBody 左侧立绘区随框高自适应。
+   * narration 无头像区（2026-12-20 用户裁定：旁白不显示头像，仅对话形态取景）；
+   * portrait 保持方形头像；halfBody 左侧立绘区随框高自适应。
    * 选项在独立弹窗（DialogueChoiceBox）中，不再占用文本框高度。
    * @private
    */
@@ -362,13 +372,19 @@ export class DialogueBox extends UIElement {
     this.choiceBox?.render?.(ctx);
   }
 
-  /** 左侧立绘区：portrait 保持方形头像，halfBody 绘制底对齐半身立绘。 @private */
+  /**
+   * 左侧立绘区：portrait 画脖子以上方形头像（骨骼头像优先），halfBody 画骨骼半身
+   * （contain 底对齐，骨骼优先、静态回退）；narration 无头像区（2026-12-20 用户裁定）。
+   * 骨骼取景（2026-12-19 统一方案）：显式节点 portrait 未配置且实体带骨架组件时
+   * 优先，取景随装备/发型实时同步；失败回退静态图链。
+   * @private
+   */
   renderPortraitArea(ctx, metrics, currentNode) {
     const region = this._portraitRegion(metrics);
     if (region.width <= 0 || region.height <= 0) return;
     const source = this._resolvePortraitSource(currentNode, metrics.presentation);
-    const img = source.img;
-    const hasImage = img && img.complete && img.naturalWidth > 0;
+    const hasImage = img => img && img.complete && img.naturalWidth > 0;
+    let img = source.img;
 
     // 立绘底框（圆角：底色沿同一路径填充，避免方角从圆角边框外露出）
     ctx.beginPath();
@@ -380,27 +396,66 @@ export class DialogueBox extends UIElement {
     ctx.stroke();
 
     ctx.save();
+    // 头像实体：对话形态优先当前交互实体（NPC 对话时），无则主角（旁白无头像区）
+    const avatarEntity = this._activeEntity || this._getPlayerEntity?.() || null;
+
     if (metrics.boxType === 'halfBody') {
-      // 半身立绘：区域内 contain + 底对齐（无边距裁剪，保留立绘完整轮廓）
-      if (hasImage) {
-        this._drawImageContain(ctx, img, {
-          x: region.x + 4, y: region.y + 4,
-          width: region.width - 8, height: region.height - 8
-        }, true);
-      } else {
-        ctx.fillStyle = '#666';
-        ctx.font = '14px Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('半身像', region.x + region.width / 2, region.y + region.height / 2);
+      // 半身立绘（2026-12-19 用户裁定：骨骼实体优先取半身，contain 底对齐）；
+      // 失败回退静态图链（区域内 contain + 底对齐，保留立绘完整轮廓）
+      let drewSkeleton = false;
+      if (!source.explicit && this.renderAvatar && avatarEntity?.getComponent?.('skeleton')?.skeletonId) {
+        const inner = { x: region.x + 4, y: region.y + 4, width: region.width - 8, height: region.height - 8 };
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(inner.x, inner.y, inner.width, inner.height, 5);
+        ctx.clip();
+        drewSkeleton = this.renderAvatar(ctx, inner, avatarEntity, { crop: 'halfBody', fit: 'containBottom' }) === true;
+        ctx.restore();
+      }
+      if (!drewSkeleton) {
+        if (hasImage(img)) {
+          this._drawImageContain(ctx, img, {
+            x: region.x + 4, y: region.y + 4,
+            width: region.width - 8, height: region.height - 8
+          }, true);
+        } else {
+          ctx.fillStyle = '#666';
+          ctx.font = '14px Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('半身像', region.x + region.width / 2, region.y + region.height / 2);
+        }
       }
       ctx.restore();
       return;
     }
 
-    // 方形头像：居中裁剪（沿用原有视觉）
+    // 骨骼头像优先（仅无显式配置时）：实体带骨架组件 → 实时骨骼头部（低帧率动画，
+    // 换装同步）；小区域 4px 内缩避开底框描边。失败（无骨架/未就绪）走静态图链。
+    let drewSkeleton = false;
+    if (!source.explicit && this.renderAvatar && avatarEntity?.getComponent?.('skeleton')?.skeletonId) {
+      const inner = { x: region.x + 4, y: region.y + 4, width: region.width - 8, height: region.height - 8 };
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(inner.x, inner.y, inner.width, inner.height, 5);
+      ctx.clip();
+      drewSkeleton = this.renderAvatar(ctx, inner, avatarEntity) === true;
+      ctx.restore();
+    }
+
+    if (drewSkeleton) {
+      ctx.restore();
+      return;
+    }
+
+    // 静态回退：无显式配置时先试实体/主角 dialogueAvatar（Manifest 稳定 ID 懒解析），
+    // 再走既有 portraitImages / canvas 手绘兜底（沿用原有视觉）
+    if (!source.explicit && !hasImage(img)) {
+      const entitySource = this._resolveEntityPortraitSource();
+      if (entitySource?.img) img = entitySource.img;
+    }
     ctx.translate(region.x + region.width / 2, region.y + region.height / 2);
-    if (hasImage) {
+    if (hasImage(img)) {
       this.drawPortraitImage(ctx, img);
     } else if (source.fallbackKey === 'zhangjiao') {
       this.drawZhangjiaoPortrait(ctx);
@@ -416,25 +471,44 @@ export class DialogueBox extends UIElement {
     ctx.restore();
   }
 
-  /** 全身立绘：面板布局用 fullBodyArt part 区域，否则画在文本框右侧、底对齐。 @private */
+  /**
+   * 全身立绘（2026-12-19 用户裁定：骨骼实体优先取全身，contain 底对齐；失败回退
+   * 演出 fullBodyImage 静态图）：面板布局用 fullBodyArt part 区域，否则画在文本框
+   * 右侧、底对齐。 @private
+   */
   renderFullBodyArt(ctx, metrics) {
+    const panelRect = this._panelPartRect(this._currentPanelDef(), 'fullBodyArt');
+    let region;
+    if (panelRect) {
+      region = panelRect;
+    } else {
+      const artHeight = Math.max(160, Math.min(460, Math.round(this.height * 1.6)));
+      const artWidth = Math.max(120, Math.min(320, Math.round(artHeight * 0.6)));
+      region = {
+        x: this.x + this.width + 20,
+        y: this.y + this.height - artHeight,
+        width: artWidth,
+        height: artHeight
+      };
+    }
+    // 骨骼全身优先：说话实体带骨架组件 → 实时全身（取景随装备同步）
+    const avatarEntity = this._activeEntity || this._getPlayerEntity?.() || null;
+    let drewSkeleton = false;
+    if (this.renderAvatar && avatarEntity?.getComponent?.('skeleton')?.skeletonId) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(region.x, region.y, region.width, region.height);
+      ctx.clip();
+      drewSkeleton = this.renderAvatar(ctx, region, avatarEntity, { crop: 'fullBody', fit: 'containBottom' }) === true;
+      ctx.restore();
+    }
+    if (drewSkeleton) return;
+
     const src = String(metrics.presentation?.fullBodyImage || '').trim();
     if (!src) return;
     const img = this._getImage(src);
     if (!img || !img.complete || img.naturalWidth <= 0) return;
-    const panelRect = this._panelPartRect(this._currentPanelDef(), 'fullBodyArt');
-    if (panelRect) {
-      this._drawImageContain(ctx, img, panelRect, true);
-      return;
-    }
-    const artHeight = Math.max(160, Math.min(460, Math.round(this.height * 1.6)));
-    const artWidth = Math.max(120, Math.min(320, Math.round(artHeight * 0.6)));
-    this._drawImageContain(ctx, img, {
-      x: this.x + this.width + 20,
-      y: this.y + this.height - artHeight,
-      width: artWidth,
-      height: artHeight
-    }, true);
+    this._drawImageContain(ctx, img, region, true);
   }
 
   renderBackground(ctx) {

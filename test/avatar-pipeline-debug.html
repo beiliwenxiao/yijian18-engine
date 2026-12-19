@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>骨骼头像管线诊断</title>
+<style>
+  body { background: #1e1e1e; color: #ddd; font-family: Consolas, monospace; margin: 16px; }
+  h3 { margin: 8px 0; }
+  #log { white-space: pre-wrap; background: #111; padding: 10px; max-height: 42vh; overflow: auto;
+         font-size: 12px; line-height: 1.5; border: 1px solid #444; }
+  .row { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  canvas { border: 1px solid #555; background: #2a2a2a; image-rendering: pixelated; }
+  .cap { font-size: 12px; color: #9ab; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+<h3>骨骼头像管线诊断（test/avatar-pipeline-debug.html）</h3>
+<div id="log">启动中...</div>
+<div class="row">
+  <div><div class="cap">整身快照（collectBounds 逐槽日志见上方）</div><canvas id="snap" width="200" height="420"></canvas></div>
+  <div><div class="cap">renderAvatar head（脖子以上 160×160）</div><canvas id="avatar" width="180" height="180"></canvas></div>
+  <div><div class="cap">renderAvatar halfBody（半身 contain 底对齐）</div><canvas id="half" width="180" height="240"></canvas></div>
+  <div><div class="cap">renderAvatar fullBody（全身 contain 底对齐）</div><canvas id="full" width="180" height="300"></canvas></div>
+  <div><div class="cap">renderPortrait 立绘参照</div><canvas id="portrait" width="180" height="240"></canvas></div>
+</div>
+<script type="module">
+import { AssetManager } from '/src/core/AssetManager.js';
+import { EntityRenderer2D } from '/src/rendering/EntityRenderer2D.js';
+import { SkeletonRenderer } from '/src/rendering/SkeletonRenderer.js';
+import { SkeletonComponent } from '/src/ecs/components/SkeletonComponent.js';
+import { createPlayerSkeletonStateMapper } from '/src/animation/PlayerSkeletonStateMapper.js';
+
+const logEl = document.getElementById('log');
+const lines = [];
+const log = msg => { lines.push(msg); logEl.textContent = lines.join('\n'); console.log('[avatar-debug]', msg); };
+
+async function boot() {
+  const am = new AssetManager();
+  am.setAssetBasePath('/example/sanguo_zhangjiao/');
+  try {
+    const res = await fetch('/example/sanguo_zhangjiao/assets/manifests/assets.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    am.registerManifest(await res.json());
+    log('✅ manifest 注册成功');
+  } catch (e) {
+    log(`❌ manifest 加载失败：${e.message}`);
+    return;
+  }
+
+  let asset = null;
+  for (let i = 0; i < 150; i++) {
+    asset = am.getSkeletonAsset('skeleton.player');
+    if (asset) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  if (!asset) { log('❌ skeleton.player 15s 未就绪'); return; }
+  log(`✅ 骨架资产就绪 meta=${JSON.stringify(asset.meta)}，槽位数=${asset.slots.length}`);
+
+  // 复刻 _getPortraitSkeletonEntry：stub 实体 + 代理正面待机 + 装备 Mapper
+  const skeleton = new SkeletonComponent({
+    skeletonId: 'skeleton.player',
+    deps: { getAssetManager: () => am }
+  });
+  const sprite = { direction: 'down', isWalking: false, isStopping: false, flipX: false, width: 0, height: 0 };
+  const entityStub = {
+    id: 'avatar-debug',
+    isDead: false, isDying: false, isSoulState: false, _climbing: false, _jumping: false,
+    getComponent: name => (name === 'skeleton' ? skeleton : null)
+  };
+  const proxy = Object.create(entityStub);
+  proxy.getComponent = name => (name === 'sprite' ? sprite : entityStub.getComponent(name));
+  skeleton.stateHook = createPlayerSkeletonStateMapper(proxy, { getAssetManager: () => am });
+
+  // 手动整身渲染 + collectBounds 逐槽收集
+  skeleton.update(0.016);
+  skeleton.stripAllSlotOverrideDimensions();
+  const meta = asset.meta || {};
+  const designH = meta.height > 0 ? meta.height : 96;
+  const designW = meta.width > 0 ? meta.width : designH * 0.6;
+  const H = 400;
+  const scale = H / designH;
+  const W = Math.max(16, Math.round(designW * scale));
+  const snapCanvas = document.getElementById('snap');
+  snapCanvas.width = W; snapCanvas.height = H;
+  const sctx = snapCanvas.getContext('2d');
+  const collected = [];
+  const sr = new SkeletonRenderer();
+  let drew = false;
+  try {
+    drew = sr.render(sctx, {
+      assetManager: am, skeletonComponent: skeleton, sprite,
+      x: W / 2, y: H, width: W, height: H,
+      collectBounds: (slotId, minX, minY, maxX, maxY) =>
+        collected.push(`${slotId}  [${minX.toFixed(1)}, ${minY.toFixed(1)} ~ ${maxX.toFixed(1)}, ${maxY.toFixed(1)}]`)
+    });
+  } catch (e) {
+    log(`❌ 整身渲染抛异常：${e.message}\n${e.stack}`);
+    return;
+  }
+  log(`整身渲染返回=${drew}，collectBounds 收集 ${collected.length} 槽：`);
+  for (const c of collected) log('  · ' + c);
+  const headSlots = asset.slots.filter(s => /^(head|hair|helmet|hat|mask|face|ear|horn|crown|beard|bangs|goggle|eye|brow|mouth)/.test(s.id));
+  log(`资产头槽（模式匹配）${headSlots.length} 个：${headSlots.map(s => s.id).join(', ') || '（无）'}`);
+
+  // 统一入口 renderAvatar：三种取景等级
+  const er = new EntityRenderer2D(am);
+  const actx = document.getElementById('avatar').getContext('2d');
+  let avatarOk = false;
+  try {
+    avatarOk = er.renderAvatar(actx, entityStub, { x: 10, y: 10, width: 160, height: 160 });
+  } catch (e) {
+    log(`❌ renderAvatar 抛异常：${e.message}\n${e.stack}`);
+    return;
+  }
+  log(`renderAvatar(head) 返回=${avatarOk}（连续 60 帧压测…）`);
+  let okCount = 0;
+  for (let i = 0; i < 60; i++) {
+    if (er.renderAvatar(actx, entityStub, { x: 10, y: 10, width: 160, height: 160 })) okCount++;
+    await new Promise(r => requestAnimationFrame(r));
+  }
+  log(`renderAvatar 60 帧成功 ${okCount}/60`);
+
+  const hctx = document.getElementById('half').getContext('2d');
+  let halfOk = false;
+  try {
+    halfOk = er.renderAvatar(hctx, entityStub, { x: 10, y: 10, width: 160, height: 220 }, { crop: 'halfBody', fit: 'containBottom' });
+  } catch (e) {
+    log(`❌ renderAvatar(halfBody) 抛异常：${e.message}`);
+  }
+  log(`renderAvatar(halfBody) 返回=${halfOk}`);
+
+  const fctx = document.getElementById('full').getContext('2d');
+  let fullOk = false;
+  try {
+    fullOk = er.renderAvatar(fctx, entityStub, { x: 10, y: 10, width: 160, height: 280 }, { crop: 'fullBody', fit: 'containBottom' });
+  } catch (e) {
+    log(`❌ renderAvatar(fullBody) 抛异常：${e.message}`);
+  }
+  log(`renderAvatar(fullBody) 返回=${fullOk}`);
+
+  // 立绘参照
+  const pctx = document.getElementById('portrait').getContext('2d');
+  let portraitOk = false;
+  try {
+    portraitOk = er.renderPortrait(pctx, entityStub, { x: 10, y: 10, width: 160, height: 220 });
+  } catch (e) {
+    log(`❌ renderPortrait 抛异常：${e.message}`);
+  }
+  log(`renderPortrait 返回=${portraitOk}`);
+  log('—— 诊断结束 ——');
+}
+
+boot();
+</script>
+</body>
+</html>
