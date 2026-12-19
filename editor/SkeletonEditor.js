@@ -1495,6 +1495,55 @@ export class SkeletonEditor {
     // 轨道骨骼下拉：所有骨骼
     this.el.trackBoneSelect.innerHTML = (this.doc.bones || [])
       .map(bone => `<option value="${bone.id}">${SkeletonEditor._displayName(bone.id)}</option>`).join('');
+    // 左侧剪辑列表：与下拉同一分组/同步口径（选择、增删、方向联动都经本方法刷新）
+    this._renderClipList();
+  }
+
+  /**
+   * 左侧剪辑列表（2026-12-18 用户裁定）：按动作分组的快捷选择菜单——免去逐次下拉。
+   * 与底部剪辑 select 双向联动：点击列表项 = _selectClip（联动方向预览/时间轴/下拉）；
+   * 下拉/方向联动/覆盖条点击切换剪辑时，经 _refreshClipToolbar 走到这里刷新高亮。
+   * 内容签名变化（增删剪辑/换资产）才重建 DOM；其余只更新选中高亮（拖关键帧高频路径零重建）。
+   */
+  _renderClipList() {
+    const container = document.getElementById('se-clip-list');
+    if (!container || !this.doc) return;
+    const clips = this.doc.clips || [];
+    const escape = value => String(value)
+      .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+    const signature = clips.map(clip => clip.name).join('|');
+    if (this._clipListSignature !== signature) {
+      this._clipListSignature = signature;
+      const groups = new Map();
+      for (const clip of clips) {
+        const action = stripFormSuffix(clip.name);
+        if (!groups.has(action)) groups.set(action, []);
+        groups.get(action).push(clip);
+      }
+      const dirOrder = ['down', 'up', 'side', 'SE', 'SW', 'NE', 'NW'];
+      const html = [];
+      for (const [action, list] of groups.entries()) {
+        list.sort((a, b) => {
+          const da = this._directionFromClip(a.name);
+          const db = this._directionFromClip(b.name);
+          return (da ? dirOrder.indexOf(da) : -1) - (db ? dirOrder.indexOf(db) : -1);
+        });
+        const isDirectional = list.some(clip => this._directionFromClip(clip.name));
+        html.push(`<div class="se-clip-group">${escape(SkeletonEditor._displayName(action))}${isDirectional ? '' : '（单方向）'}</div>`);
+        for (const clip of list) {
+          html.push(`<div class="se-clip-item" data-clip="${escape(clip.name)}" title="${escape(clip.name)}">${escape(SkeletonEditor._displayName(clip.name))}</div>`);
+        }
+      }
+      container.innerHTML = html.join('') || '<div class="se-empty">无剪辑</div>';
+      container.querySelectorAll('.se-clip-item').forEach(item => {
+        item.addEventListener('click', () => this._selectClip(item.dataset.clip));
+      });
+      const count = document.getElementById('se-clip-count');
+      if (count) count.textContent = `${clips.length}`;
+    }
+    container.querySelectorAll('.se-clip-item').forEach(item => {
+      item.classList.toggle('selected', item.dataset.clip === this.currentClip);
+    });
   }
 
   /**

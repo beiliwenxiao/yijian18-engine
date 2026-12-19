@@ -40,7 +40,7 @@
         .se-asset-chip-muted { color: #9aa5c0; cursor: default; }
         .se-asset-chip-muted:hover { border-color: #3a4a7e; background: #1a2440; }
 
-        .se-main { flex: 1; display: grid; grid-template-columns: 230px 6px 1fr 6px 280px; grid-template-rows: 1fr 6px 218px; gap: 6px; padding: 6px; min-height: 0; }
+        .se-main { flex: 1; display: grid; grid-template-columns: 230px 6px 190px 6px 1fr 6px 280px; grid-template-rows: 1fr 6px 218px; gap: 6px; padding: 6px; min-height: 0; }
         .se-panel { background: #101830; border: 1px solid #26355c; border-radius: 6px; overflow: auto; padding: 8px; }
         .se-panel h3 { font-size: 13px; color: #7ec8ff; margin: 4px 0 8px; border-bottom: 1px solid #26355c; padding-bottom: 4px; }
         .se-panel.center { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
@@ -56,11 +56,19 @@
 
         #se-left { grid-column: 1; grid-row: 1 / 4; }
         #se-resizer-left { grid-column: 2; grid-row: 1 / 4; }
-        .se-panel.center { grid-column: 3; grid-row: 1; }
-        #se-resizer-right { grid-column: 4; grid-row: 1; }
-        #se-inspector { grid-column: 5; grid-row: 1; }
-        #se-resizer-bottom { grid-column: 3 / 6; grid-row: 2; }
-        .se-panel.bottom { grid-column: 3 / 6; grid-row: 3; }
+        #se-clip-panel { grid-column: 3; grid-row: 1 / 4; }
+        #se-resizer-clip { grid-column: 4; grid-row: 1 / 4; }
+        .se-panel.center { grid-column: 5; grid-row: 1; }
+        #se-resizer-right { grid-column: 6; grid-row: 1; }
+        #se-inspector { grid-column: 7; grid-row: 1; }
+        #se-resizer-bottom { grid-column: 5 / 8; grid-row: 2; }
+        .se-panel.bottom { grid-column: 5 / 8; grid-row: 3; }
+
+        /* 剪辑列表（左侧菜单）：按动作分组的快捷选择，与底部剪辑下拉联动 */
+        .se-clip-group { font-size: 11px; color: #7ec8ff; margin: 8px 0 4px; border-bottom: 1px solid #1a2440; padding-bottom: 2px; }
+        .se-clip-item { display: flex; align-items: center; padding: 3px 6px; border-radius: 4px; cursor: pointer; font-size: 12px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .se-clip-item:hover { background: #1a2440; }
+        .se-clip-item.selected { background: #2a4a3e; outline: 1px solid #4CAF50; }
 
         #se-canvas { flex: 1; min-height: 0; background: #0d1226; cursor: crosshair; display: block; width: 100%; }
 
@@ -217,6 +225,13 @@
 
         <div class="se-resizer vertical" id="se-resizer-left" role="separator" aria-orientation="vertical" title="左右拖动调整左栏宽度；双击恢复默认"></div>
 
+        <div class="se-panel" id="se-clip-panel">
+            <h3>剪辑 <span id="se-clip-count" style="color:#5a6a90;font-size:11px;font-weight:normal;float:right;"></span></h3>
+            <div id="se-clip-list"></div>
+        </div>
+
+        <div class="se-resizer vertical" id="se-resizer-clip" role="separator" aria-orientation="vertical" title="左右拖动调整剪辑栏宽度；双击恢复默认"></div>
+
         <div class="se-panel center">
             <div style="display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid #26355c;font-size:12px;">
                 <label style="color:#9aa5c0;">模式</label>
@@ -351,11 +366,11 @@
             // 布局为 CSS Grid：列 [左栏, 分隔条, 画布, 分隔条, 右栏]，行 [内容, 分隔条, 时间线]。
             // 画布 buffer 由 SkeletonEditor 渲染循环每帧 _sizeCanvas 自动同步，无需手动重绘。
             const main = document.querySelector('.se-main');
-            const RESIZER_DEFAULTS = { left: 230, right: 280, bottom: 218 };
+            const RESIZER_DEFAULTS = { left: 230, clip: 190, right: 280, bottom: 218 };
             const resizerState = { ...RESIZER_DEFAULTS };
             const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
             const applyColumns = () => {
-                main.style.gridTemplateColumns = `${resizerState.left}px 6px 1fr 6px ${resizerState.right}px`;
+                main.style.gridTemplateColumns = `${resizerState.left}px 6px ${resizerState.clip}px 6px 1fr 6px ${resizerState.right}px`;
             };
             const applyRows = () => {
                 main.style.gridTemplateRows = `1fr 6px ${resizerState.bottom}px`;
@@ -400,6 +415,11 @@
                 axis: 'x',
                 apply: applyColumns,
                 clampValue: value => clamp(value, 160, 520)
+            });
+            bindResizer('se-resizer-clip', {
+                axis: 'x',
+                apply: applyColumns,
+                clampValue: value => clamp(value, 120, 420)
             });
             bindResizer('se-resizer-right', {
                 axis: 'x',
