@@ -387,6 +387,13 @@ document.getElementById('login-start').addEventListener('click', () => {
     openNewGameProfile();
 });
 
+// 读取存档（2026-12-20 修复：登录菜单的「读取存档」按钮此前从未接线，点击无反应，
+// 表现为「没有存档」——存档数据本身完好，弹窗内核的 continue 模式一直都在）
+document.getElementById('login-read-save').addEventListener('click', async () => {
+    setLoginMessage('请选择要读取的存档栏位。');
+    await shell.renderSaveSlots('continue');
+});
+
 document.getElementById('login-return-game').addEventListener('click', closeSystemMenu);
 
 newGameProfileConfirm.addEventListener('click', confirmNewGameProfile);

@@ -182,6 +182,78 @@ export class IndexedDBAdapter {
   }
 
   /**
+   * 导出本前缀的全部记录（正文 + 元信息）：跨浏览器/跨环境迁移存档用。
+   * 只读事务；记录原样返回（{key, snapshot, updatedAt} / {key, updatedAt, version,
+   * createdAt, meta, sections}），调用方负责打包为传输信封。
+   */
+  async exportAllRecords() {
+    const database = await this._getDb();
+    const readStore = storeName => new Promise((resolve, reject) => {
+      const request = database.transaction(storeName, 'readonly').objectStore(storeName).getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error || new Error(`读取 ${storeName} 失败`));
+    });
+    const [snapshots, meta] = await Promise.all([
+      readStore(this.storeName),
+      readStore(this.metaStoreName)
+    ]);
+    const prefixPattern = `${this.prefix}:`;
+    return {
+      snapshots: snapshots.filter(record => typeof record?.key === 'string' && record.key.startsWith(prefixPattern)),
+      meta: meta.filter(record => typeof record?.key === 'string' && record.key.startsWith(prefixPattern))
+    };
+  }
+
+  /**
+   * 导入记录（put 覆盖同 key 记录）：跨浏览器/跨环境迁移存档用。
+   * 只接受本前缀的 key（跨 gameId 的记录被静默跳过，防误导入别的游戏的档）；
+   * 目标库不存在时由 _getDb 的升级路径按当前 DB_VERSION 自动建库建表。
+   * 导入后建议由调用方刷新存档列表（继续游戏按钮态等）。
+   */
+  async importRecords({ snapshots = [], meta = [] } = {}) {
+    if (!Array.isArray(snapshots) || !Array.isArray(meta)) {
+      return { ok: false, errors: [{ code: 'importInvalidPayload', message: '导入数据缺少 records 数组' }] };
+    }
+    try {
+      const database = await this._getDb();
+      const prefixPattern = `${this.prefix}:`;
+      return await new Promise(resolve => {
+        const transaction = database.transaction([this.storeName, this.metaStoreName], 'readwrite');
+        const snapshotStore = transaction.objectStore(this.storeName);
+        const metaStore = transaction.objectStore(this.metaStoreName);
+        let imported = 0;
+        for (const record of snapshots) {
+          if (typeof record?.key === 'string' && record.key.startsWith(prefixPattern) && record.snapshot) {
+            snapshotStore.put({ key: record.key, snapshot: record.snapshot, updatedAt: record.updatedAt || 0 });
+            imported++;
+          }
+        }
+        for (const record of meta) {
+          if (typeof record?.key === 'string' && record.key.startsWith(prefixPattern)) {
+            metaStore.put({
+              key: record.key,
+              updatedAt: record.updatedAt || 0,
+              version: record.version,
+              createdAt: record.createdAt,
+              meta: record.meta || {},
+              sections: record.sections || []
+            });
+          }
+        }
+        transaction.oncomplete = () => resolve({ ok: true, errors: [], imported });
+        transaction.onerror = () => resolve({
+          ok: false,
+          imported: 0,
+          errors: [{ code: 'importFailed', message: transaction.error?.message || 'IndexedDB 导入失败' }]
+        });
+        transaction.onabort = transaction.onerror;
+      });
+    } catch (error) {
+      return { ok: false, imported: 0, errors: [{ code: 'importFailed', message: error?.message || String(error) }] };
+    }
+  }
+
+  /**
    * 读取全部存档元信息（轻量）：只读 meta store——正文大档永不解包。
    * 返回记录带 info（version/createdAt/meta/sections），snapshot 恒为 null；
    * SaveGameService 列表消费面只看 info 与 exists。

@@ -752,6 +752,8 @@
         /* 按场景分列（用户裁定）：登录=继续/开始/读取/退出；游戏内=回到游戏/手动存档/读取/退出 */
         #login-manual-save, #login-return-game,
         #login-screen.in-game #login-continue, #login-screen.in-game #login-start { display: none; }
+        /* 存档迁移（导入/导出）仅登录场景提供：游戏进行中迁移会与运行时状态脱节 */
+        #login-screen.in-game #login-export-save, #login-screen.in-game #login-import-save { display: none; }
         #login-screen.in-game #login-manual-save, #login-screen.in-game #login-return-game { display: block; }
         #save-slots { display: none; gap: 9px; min-width: 0; text-align: left; }
         #save-slots.visible { display: grid; }
@@ -900,6 +902,9 @@
                             <button class="login-action" id="login-continue" type="button" disabled>继续游戏</button>
                             <button class="login-action" id="login-start" type="button">开始游戏</button>
                             <button class="login-action" id="login-read-save" type="button">读取存档</button>
+                            <button class="login-action" id="login-export-save" type="button">导出存档</button>
+                            <button class="login-action" id="login-import-save" type="button">导入存档</button>
+                            <input id="login-import-file" type="file" accept=".json,application/json" hidden>
                             <button class="login-action" id="login-manual-save" type="button">手动存档</button>
                             <button class="login-action" id="login-return-game" type="button">回到游戏</button>
                             <button class="login-action" id="login-exit" type="button">退出游戏</button>
@@ -1018,6 +1023,7 @@
         import { SelectedCharacterStore } from './data/SelectedCharacterStore.js';
         import { createSaveStorageCore } from '../../src/platform/save/SaveStorageCore.js';
         import { createSavePickerCore } from '../../src/platform/save/SavePickerCore.js';
+        import { createSaveTransferCore } from '../../src/platform/save/SaveTransferCore.js';
         import { createAutoSaveCore } from '../../src/platform/save/AutoSaveCore.js';
         import { createLoginMenuCore } from '../../src/platform/login/LoginMenuCore.js';
         import { createTouchControlsCore } from '../../src/platform/touch/TouchControlsCore.js';
@@ -1166,6 +1172,8 @@
         // 顺序：saveStorage → savePicker → autoSave → login → touch，保证任何运行期调用前全部 API 已注册。
         Object.assign(shell, createSaveStorageCore(shell));
         Object.assign(shell, createSavePickerCore(shell));
+        // 存档迁移（导入/导出）：依赖 savePicker 的 refreshContinueGameAction，先于 login 装配
+        Object.assign(shell, createSaveTransferCore(shell));
         Object.assign(shell, createAutoSaveCore(shell));
         Object.assign(shell, createLoginMenuCore(shell));
         Object.assign(shell, createTouchControlsCore(shell));

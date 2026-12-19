@@ -241,6 +241,35 @@ inclusion: always
   精灵帧图/外观层是世界拼装语义，直接画进 UI 立绘框必然错位。
 - **世界首帧渲染预热立绘资产**（`_portraitWarmed` WeakSet）：实体骨架 ID 在世界渲染时
   即触发懒加载，打开背包立绘首帧即为骨骼动画，免兜底闪现。
+- **统一骨骼头像（2026-12-19 用户裁定：低帧率动画 + 骨骼头像优先）**：HUD 头像/对话框/
+  旁白头像共用 `EntityRenderer2D.renderAvatar`（场景门面 `renderCharacterAvatar`）。
+  复用立绘骨架实例；头区取景 = `SkeletonRenderer.render` 可选 `collectBounds` 收集的
+  头槽（`AVATAR_HEAD_SLOT_PATTERN`：head/hair/helmet 等 id 前缀）绘制 AABB，不同模型
+  头身比/帽子自适应，不逐资产配裁剪框。性能：离屏快照 + 120ms 时间桶低帧率动画，
+  命中帧一次 drawImage；换帽 ≤1 桶生效，身体装备不触发重渲染；快照按「实体+头部像素
+  目标分桶」缓存，无头槽（非人形）标 noHead 不再重试，部件图未就绪清键下桶重试。
+  优先级：**节点显式 portrait > 骨骼头像 > 对话级 presentation.portraitImage /
+  dialogueAvatar 静态图 > 手绘兜底**（对话级默认静态图不阻塞骨骼头像——demo 所有对话
+  都配了 portraitImage，若当作显式配置骨骼头像永远不出）。取景等级
+  `renderAvatar(options.crop)`：**HUD/方形对话头像 = 'head' 脖子以上**（底线钳到颈骨
+  +6，HUD 不做圆圈裁剪、金边环只在静态兜底路径画）；**halfBody 对话窗口 = 'halfBody'
+  半身**（底线钳到髋骨 +4）；**fullBody 对话窗口 = 'fullBody' 全身**；半身/全身
+  `fit:'containBottom'` contain 底对齐，骨骼优先、静态图回退。裁切线读骨骼世界姿态
+  （`worldPose.get('neck'/'hips')`，骨名缺省按比例线回退）。
+- **骨骼头像快照两遍渲染（2026-12-19 实测坑）**：**部件实际内容普遍超出 meta 声明框**
+  （girl-002 头顶设计 y=-126.7 而 meta.height=96，脚底锚定按 meta 映射会把头顶裁出画布、
+  blit 采到空白——renderAvatar 返回 true 但头像透明）。必须两遍：先测量渲染
+  （collectBounds 收集全部槽位包围盒，设计坐标与画布尺寸/裁剪无关），再按「头部像素
+  目标（rect.height×1.2）÷ 头部包围盒」定比例、按内容包围盒定画布（脚底以上高度 =
+  **-minY** 而非 maxY——脚部附件不落到 y=0）。**blit 源坐标必须加脚底锚点偏移**
+  （x += canvasW/2、y += canvasH，漏加则源矩形为负采到空白；x 曾因头部恰在体轴上
+  碰巧≈0 未暴露）。**反向坑：附件声明绘制矩形也普遍大于实际像素内容**（大画布小
+  图形/透明边——girl-002 头槽声明框 76 宽 vs 实际可见头 ~19 设计宽），按声明框取景
+  人物显小。collectBounds 的 info 带附件源矩形，调用方按源图 alpha 不透明包围盒
+  细化（`_getAttachmentOpaqueFractions` 按附件终身缓存，探针画布仅首次读像素）。
+  **narration 无头像区（2026-12-20 用户裁定：旁白不显示头像，仅对话取景）**；NPC 对话
+  传交互实体（骨骼 NPC 自动受益）。失败（无骨架组件/资产未就绪/无头槽）返回 false，
+  调用方回退各自静态图链。
 
 ### 形态偏移模板（美术摆位依据）
 
@@ -406,6 +435,20 @@ inclusion: always
 
 
 
+
+## 存档迁移（导入/导出）
+
+- 登录菜单提供「导出存档 / 导入存档」按钮（仅 index 登录场景，游戏进行中隐藏）：经
+  `SaveTransferCore`（src/platform/save/）把 `yijian18_saves` 的 snapshots+snapshots_meta
+  全部记录打包为版本化 JSON 信封（type=yijian18-save-transfer）下载；导入时校验信封
+  类型与 gameId、键前缀强校验（跨 gameId 记录静默跳过）、put 覆盖同 key，完成后刷新
+  「继续游戏」按钮态。
+- 底层能力在 `IndexedDBAdapter.exportAllRecords / importRecords`（框架级，供其他入口
+  复用）；localStorage 后端不支持迁移。
+- 用途：存档按「浏览器 profile + 源」隔离（Chrome / Trae 内置预览 / 桌面壳各自独立，
+  互不可见），迁移进度 = Chrome 导出 → 目标环境导入。
+- File 导入带 window.confirm 覆盖确认；传入信封对象的程序化调用（验证/脚本迁移）跳过
+  确认直接执行。
 
 ## 生产包黑屏排查顺序
 
