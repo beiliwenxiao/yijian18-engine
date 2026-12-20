@@ -228,4 +228,41 @@ describe('BuildingNpcFlow', () => {
     expect(markers.find(entry => entry.npcId === 'recruit').unlocked).toBe(false);
     expect(markers.find(entry => entry.npcId === 'muster').x).toBe(940 + 100);
   });
+
+  it('监狱官：未抵达拒绝并提示；抵达后打开军团面板俘虏页', async () => {
+    const { flow, scene, dialogue, tips } = createFixture();
+    let visited = { ok: false, code: 'mustVisitPrisonCity' };
+    const panel = {
+      _tab: 'legion',
+      visible: false,
+      positionApplied: 0,
+      _applyOpenPosition() { this.positionApplied += 1; }
+    };
+    scene.resolveVisitedPrisonCity = () => visited;
+    scene.prisonerSystem = {
+      consolidateCityPrisons: ({ canonicalCityId }) => ({
+        cityId: canonicalCityId, count: 3, heroes: ['hero.a']
+      })
+    };
+    scene.context = { ui: { legionPanel: panel } };
+
+    expect(flow.interact({ npcId: 'prison', source: 'scene' }).ok).toBe(true);
+    const startNode = dialogue.dialogues.get('dialogue.bnp.prison').nodes.get('start');
+    expect(startNode.text).toContain('没有你能提领的城市监狱');
+    const refused = await flow.execute({ npcId: 'prison' });
+    expect(refused).toMatchObject({ ok: true, accepted: false });
+    expect(refused.message).toContain('必须亲自抵达');
+    expect(panel.visible).toBe(false);
+    expect(tips.at(-1)).toContain('必须亲自抵达');
+
+    visited = { ok: true, cityId: 'city.s09', refs: ['city.s09', 'city.s09_guangzong_camp'] };
+    expect(flow.interact({ npcId: 'prison', source: 'scene' }).ok).toBe(true);
+    const visitedNode = dialogue.dialogues.get('dialogue.bnp.prison').nodes.get('start');
+    expect(visitedNode.text).toContain('本城在押 3 名普通俘虏，武将 1 名');
+    const opened = await flow.execute({ npcId: 'prison' });
+    expect(opened).toMatchObject({ ok: true, accepted: true });
+    expect(panel._tab).toBe('prisoners');
+    expect(panel.visible).toBe(true);
+    expect(panel.positionApplied).toBe(1);
+  });
 });

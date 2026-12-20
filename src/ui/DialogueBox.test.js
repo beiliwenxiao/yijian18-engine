@@ -10,6 +10,7 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
+// @vitest-environment jsdom
 /**
  * DialogueBox 单元测试
  */

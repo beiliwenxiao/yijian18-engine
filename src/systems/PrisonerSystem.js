@@ -655,7 +655,7 @@ export class PrisonerSystem {
   }
 
   /** 杀俘：外部声望/民心/恐惧效果成功后才扣俘虏；不扣己方士气。 */
-  execute({ armyId = null, count = 1, reputationPenalty = null, moralePenalty = null, reason = 'execute' } = {}) {
+  execute({ armyId = null, count = 1, reputationPenalty = undefined, moralePenalty = undefined, reason = 'execute' } = {}) {
     const amount = Math.max(1, Math.floor(num(count, 0)));
     if (this.getPrisoners(armyId) < amount) {
       return { ok: false, code: 'insufficientPrisoners', available: this.getPrisoners(armyId) };

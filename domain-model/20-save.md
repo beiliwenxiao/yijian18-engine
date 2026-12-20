@@ -198,13 +198,13 @@
 - [s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md)：M3-0 记录了存档采集点改为读取稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（12 个，3,373 行）
+### 模块清单（13 个，3,616 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [AuthoritySnapshotService.js](file:///D:/yijian18-engine/src/core/command/AuthoritySnapshotService.js) | 191 | AuthoritySnapshotService | registerService, capture, validate, restore, asSnapshotProvider | AuthoritySnapshot 聚合器；通知日志不参与业务状态恢复 |
 | [SceneGameplaySnapshotRuntime.js](file:///D:/yijian18-engine/src/core/scene/SceneGameplaySnapshotRuntime.js) | 239 | SceneGameplaySnapshotRuntime | capture, validate, restoreFoundations, restoreActors | 为场景通用玩法系统提供稳定快照字段、纯校验和分阶段恢复 |
-| [IndexedDBAdapter.js](file:///D:/yijian18-engine/src/core/snapshot/IndexedDBAdapter.js) | 217 | IndexedDBAdapter | init, saveAsync, loadAsync, removeAsync, listAllSlots | IndexedDB 快照存储适配器 |
+| [IndexedDBAdapter.js](file:///D:/yijian18-engine/src/core/snapshot/IndexedDBAdapter.js) | 289 | IndexedDBAdapter | init, saveAsync, loadAsync, removeAsync, exportAllRecords, importRecords, listAllSlots | IndexedDB 快照存储适配器 |
 | [LocalStorageAdapter.js](file:///D:/yijian18-engine/src/core/snapshot/LocalStorageAdapter.js) | 169 | LocalStorageAdapter | readRaw, writeRaw, save, load, has, remove, getInfo | 快照存储适配器 |
 | [SaveGameService.js](file:///D:/yijian18-engine/src/core/snapshot/SaveGameService.js) | 429 | SaveGameService | ready, isUsingIndexedDB, slotId, autoSlotId, setAutoSaveExecutor, requestAutoSave, setCheckpointLoadExecutor, loadCheckpoint … | 多栏位存档服务 |
 | [SddProjection.js](file:///D:/yijian18-engine/src/core/snapshot/SddProjection.js) | 136 |  |  | YiJian18-Engine - SDD v3 projection (legacy snapshot ⇄ single document) |
@@ -214,6 +214,7 @@
 | [AutoSaveCore.js](file:///D:/yijian18-engine/src/platform/save/AutoSaveCore.js) | 322 |  |  | 触发器静止窗口（ms） |
 | [SavePickerCore.js](file:///D:/yijian18-engine/src/platform/save/SavePickerCore.js) | 647 |  |  | 自动档与手动档统一按保存时间挑选，继续游戏始终恢复最近有效进度 |
 | [SaveStorageCore.js](file:///D:/yijian18-engine/src/platform/save/SaveStorageCore.js) | 339 |  |  | 生成不依赖主画布的保底缩略图，保证每个磁盘存档目录始终有图片文件 |
+| [SaveTransferCore.js](file:///D:/yijian18-engine/src/platform/save/SaveTransferCore.js) | 171 |  |  | 存储适配器（仅 IndexedDB 后端支持迁移；localStorage 后端拒绝并提示） |
 
 ### 代码依赖（按 import 计数）
 

@@ -73,7 +73,17 @@ function makeScene(protagonist) {
     gameLoader: {
       blackboard: { get: () => null },
       triggerSystem: { fire: () => {} },
-      skillRegistry: makeSkillRegistry()
+      skillRegistry: makeSkillRegistry(),
+      getRegistry(name) {
+        if (name === 'items') {
+          return {
+            get: id => (id === 'weapon.peachwood_staff'
+              ? { id, subType: 'weapon', stats: { attack: 2 } }
+              : null)
+          };
+        }
+        return { get: () => null };
+      }
     },
     floatingTextManager: { add: () => {} },
     _showScreenTip: () => {}

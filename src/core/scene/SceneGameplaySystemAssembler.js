@@ -2054,7 +2054,7 @@ export class SceneGameplaySystemAssembler {
         },
         getCityFaction: ({ cityId }) => cityAdministrationService?.getCity?.(cityId)?.factionId || null,
         resolveReleaseCity: ({ armyId = null, position = null, battleId = null, resultId = null, maxHops = 5 } = {}) => {
-          const layer = worldRouteLayer || scene.worldRouteLayer || null;
+          const layer = scene.worldRouteLayer || null;
           const anchor = position || armyOrderSystem?.getUnit?.(armyId)?.position || null;
           if (!layer?.nodes || !anchor) return { ok: false, code: 'releaseFieldFallback' };
           const from = layer.findNearestNode?.(anchor, { maxDistance: 320 })?.nodeId || null;
@@ -2086,44 +2086,44 @@ export class SceneGameplaySystemAssembler {
           if (!army) return null;
           const cities = cityAdministrationService?.listCities?.({ factionId: army.factionId }) || [];
           if (cities.length === 0) return null;
-          const layer = worldRouteLayer || scene.worldRouteLayer || null;
+          const layer = scene.worldRouteLayer || null;
           const origin = army.position || { x: 0, y: 0 };
           const originX = Number(origin.x);
           const originY = Number(origin.y);
           const nearestFrom = layer?.findNearestNode?.(origin, { maxDistance: 320 })?.nodeId || null;
-          let best = null;
+          let bestRouted = null;
+          let bestStraight = null;
+          let firstCity = null;
           for (const city of cities) {
             const cityId = city.id;
+            const base = { cityId, factionId: city.factionId };
+            if (!firstCity) firstCity = { ...base, distance: null };
             const nodeId = layer?.resolveTarget?.({ cityId })
               || (layer?.getNode?.(cityId) ? cityId : null)
               || (layer?.getNode?.(`city.${cityId}`) ? `city.${cityId}` : null);
             const node = nodeId ? layer.getNode(nodeId) : null;
-            let distance = Infinity;
-            // 有路网时按最短路径代价选最近城市；无路网/不可达退回直线距离；
-            // 两者都没有坐标时保持 Infinity，按 listCities 顺序确定性取第一个。
+            // 路网可达城市按最短路径代价比较（cost 是权重，不能和直线像素距离混比）；
+            // 全部不可达时才退回有坐标城市的直线距离；均无坐标按 listCities 顺序取首城。
             const route = nearestFrom && nodeId
               ? layer.shortestPath?.(nearestFrom, nodeId) || null
               : null;
             if (route?.ok === true && Number.isFinite(Number(route.cost))) {
-              distance = Number(route.cost);
-            } else {
-              const position = node?.position || city.position || null;
-              const x = Number(position?.x);
-              const y = Number(position?.y);
-              if (Number.isFinite(x) && Number.isFinite(y)
-                && Number.isFinite(originX) && Number.isFinite(originY)) {
-                distance = Math.hypot(x - originX, y - originY);
+              const cost = Number(route.cost);
+              if (!bestRouted || cost < bestRouted.distance) bestRouted = { ...base, distance: cost };
+              continue;
+            }
+            const position = node?.position || city.position || null;
+            const x = Number(position?.x);
+            const y = Number(position?.y);
+            if (Number.isFinite(x) && Number.isFinite(y)
+              && Number.isFinite(originX) && Number.isFinite(originY)) {
+              const distance = Math.hypot(x - originX, y - originY);
+              if (!bestStraight || distance < bestStraight.distance) {
+                bestStraight = { ...base, distance };
               }
             }
-            if (!best || distance < best.distance) {
-              best = {
-                cityId,
-                factionId: city.factionId,
-                distance: Number.isFinite(distance) ? distance : null
-              };
-            }
           }
-          return best;
+          return bestRouted || bestStraight || firstCity;
         },
         sellPrisoners: ({ armyId, cityId, count, totalCoin, day }) => {
           // P2：AI 出售给大地主的收入进入城市所属势力账本（当前记城市铜钱产出/事件），
@@ -2181,7 +2181,7 @@ export class SceneGameplaySystemAssembler {
     // D11/D12：玩家必须本人抵达城市监狱，禁止远程查看/提取。坐标与世界节点同源；
     // cityStates.id 与 node.ref.id 两种键都归一到实际监狱使用的城市 id。
     scene.resolveVisitedPrisonCity = ({ cityId = null, maxDistance = 320 } = {}) => {
-      const layer = worldRouteLayer || scene.worldRouteLayer || null;
+      const layer = scene.worldRouteLayer || null;
       const position = scene.playerEntity?.getComponent?.('transform')?.position
         || armyOrderSystem?.getUnit?.(scene.playerArmyId)?.position
         || null;
@@ -2631,9 +2631,9 @@ export class SceneGameplaySystemAssembler {
             for (const rebuilt of settled.rebuilt || []) {
               armyOrderSystem.disbandUnit?.(rebuilt.lairId);
             }
-            this._spawnBanditLairGarrisons(banditLairSystem, armyOrderSystem, worldRouteLayer);
+            this._spawnBanditLairGarrisons(banditLairSystem, armyOrderSystem, scene.worldRouteLayer);
             this._banditLairDay = banditLairSystem.getDay();
-            worldRouteLayer?.invalidate?.('banditLairRestored');
+            scene.worldRouteLayer?.invalidate?.('banditLairRestored');
             if (banditResult?.ok === false) return banditResult;
           }
           return armyResult;
@@ -3123,6 +3123,7 @@ export class SceneGameplaySystemAssembler {
       if (foodLedgerSystem) scene.syncFoodLedgerArmies?.();
       return this._syncWarLogisticsState(services);
     };
+    const defaultGetDay = () => Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || 1;
     const ensureArmy = armyId => {
       if (!foodLedgerSystem || !armyId) return false;
       if (foodLedgerSystem.getArmy(armyId)) return true;
@@ -3410,8 +3411,11 @@ export class SceneGameplaySystemAssembler {
         return { ...left, settlement: { ok: false, code: 'battleSettlementUnavailable' } };
       }
       const session = left.session || {};
-      const definition = scene.sceneBattleRuntime?.getDefinition?.(left.battleId)
-        || scene.battleSession?.runtime?.getDefinition?.(left.battleId)
+      // leaveBattle 的顶层返回没有 battleId，只有 session.battleId；漏取会导致
+      // settleBattle 恒返回 battleIdRequired，战败/逃亡账落不了地。
+      const battleId = left.battleId || session.battleId || null;
+      const definition = scene.sceneBattleRuntime?.getDefinition?.(battleId)
+        || scene.battleSession?.runtime?.getDefinition?.(battleId)
         || null;
       const playerFactionId = definition?.playerInterventionFactionId
         || scene.prisonerSystem?.config?.playerFactionId
@@ -3420,9 +3424,9 @@ export class SceneGameplaySystemAssembler {
       const playerArmyDefinition = [createParams.attackerArmy, createParams.defenderArmy]
         .find(entry => entry && String(entry.factionId) === String(playerFactionId)) || null;
       const armyId = session.armyId || playerArmyDefinition?.id || scene.playerArmyId || null;
-      const army = armyId ? armyOrderSystem?.getUnit?.(armyId) : null;
+      const army = armyId ? scene.armyOrderSystem?.getUnit?.(armyId) : null;
       const settlement = battleSettlementService.settleBattle({
-        battleId: left.battleId,
+        battleId,
         event: 'fled',
         army: army || undefined,
         armyId,
@@ -3558,7 +3562,7 @@ export class SceneGameplaySystemAssembler {
             state: prisonerSystem.getHeroState?.(heroId) || null
           };
         }),
-        targetArmies: (armyOrderSystem?.listUnits?.() || [])
+        targetArmies: (scene.armyOrderSystem?.listUnits?.() || [])
           .filter(unit => unit.kind === 'army' && unit.prisonerEscort !== true
             && String(unit.factionId) === String(prisonerSystem.config?.playerFactionId || 'yellow_turban'))
           .map(unit => ({ armyId: unit.id, morale: unit.morale, manpower: unit.manpower }))
@@ -4247,6 +4251,7 @@ export class SceneGameplaySystemAssembler {
    * @private
    */
   _applyTerrorToNearbyArmies({ armyId = null, targetFactionId = null, penalty = 0, radius = 300 } = {}) {
+    const armyOrderSystem = this.scene.armyOrderSystem;
     const caster = armyOrderSystem?.getUnit?.(armyId) || null;
     const amount = Math.max(0, Number(penalty) || 0);
     if (!caster || amount <= 0) return { ok: true, affected: [] };

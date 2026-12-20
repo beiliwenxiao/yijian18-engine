@@ -185,7 +185,7 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 - [map-scene-mapping-design.md](file:///d:/yijian18-engine/.trae/documents/map-scene-mapping-design.md)：§5-④ 行军边结算，FoodLedgerSystem.marchCost 的口径来源（路面系数 × 路程折算天数）。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（23 个，8,159 行）
+### 模块清单（23 个，8,160 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -209,7 +209,7 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 | [EncounterResolver.js](file:///D:/yijian18-engine/src/systems/world/EncounterResolver.js) | 992 | EncounterResolver | detect, resolve, beginSiege, resolveSiegeDay, toBattleResult | EncounterResolver - 大地图遭遇探测与公式结算（模块 4 · 4C） |
 | [PassTariffSystem.js](file:///D:/yijian18-engine/src/systems/world/PassTariffSystem.js) | 197 | PassTariffSystem | collect, settle, serialize, restore | PassTariffSystem - 关隘关税（模块 4 · 4C） |
 | [SiegeState.js](file:///D:/yijian18-engine/src/systems/world/SiegeState.js) | 148 |  |  | SiegeState - 大地图围城/对峙阶段（纯函数模块，2026-12-03 用户裁定） |
-| [CargoTransferView.js](file:///D:/yijian18-engine/src/ui/CargoTransferView.js) | 368 | CargoTransferView<UIElement> | open, setSnapshot, close, setBusy, handleInput, render | 只消费库存/容器快照并发出命令；领域事务由场景和注入的库存服务拥有 |
+| [CargoTransferView.js](file:///D:/yijian18-engine/src/ui/CargoTransferView.js) | 369 | CargoTransferView<UIElement> | open, setSnapshot, close, setBusy, handleInput, render | 只消费库存/容器快照并发出命令；领域事务由场景和注入的库存服务拥有 |
 | [RescueObjectiveView.js](file:///D:/yijian18-engine/src/ui/RescueObjectiveView.js) | 93 | RescueObjectiveView<UIElement> | setSnapshot, clear, render | YiJian18-Engine - read-only rescue objective HUD |
 | [SupplyStatusBar.js](file:///D:/yijian18-engine/src/ui/SupplyStatusBar.js) | 127 | SupplyStatusBar<UIElement> | setEntries, getEntries, render | 与 FoodLedgerSystem.SUPPLY_STATES 对齐的展示阈值 |
 

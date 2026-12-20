@@ -226,14 +226,14 @@
 - [equipment-visual-slot-design.md](file:///d:/yijian18-engine/.trae/rules-archive/equipment-visual-slot-design.md)：装备上身的槽位命名约定、物品的 `skeletonPart` 绑定，以及骨架级的装备皮 `meta.armorSkinByAsset`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，4,046 行）
+### 模块清单（16 个，4,145 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [AnimationActionResolver.js](file:///D:/yijian18-engine/src/animation/AnimationActionResolver.js) | 128 |  |  | AnimationActionResolver - 动作×方向统一解析器（骨骼动画与序列帧共用） |
 | [PlayerLpcFrameMapper.js](file:///D:/yijian18-engine/src/animation/PlayerLpcFrameMapper.js) | 189 |  |  | PlayerLpcFrameMapper —— 整帧角色模式的状态映射器（LPC 素材） |
-| [PlayerSkeletonStateMapper.js](file:///D:/yijian18-engine/src/animation/PlayerSkeletonStateMapper.js) | 530 |  |  | PlayerSkeletonStateMapper - 玩家骨骼状态映射器（完整全身骨骼方案） |
-| [SkeletonAsset.js](file:///D:/yijian18-engine/src/animation/SkeletonAsset.js) | 354 |  |  | SkeletonAsset.js - 骨骼动画资产解析 |
+| [PlayerSkeletonStateMapper.js](file:///D:/yijian18-engine/src/animation/PlayerSkeletonStateMapper.js) | 540 |  |  | PlayerSkeletonStateMapper - 玩家骨骼状态映射器（完整全身骨骼方案） |
+| [SkeletonAsset.js](file:///D:/yijian18-engine/src/animation/SkeletonAsset.js) | 407 |  |  | SkeletonAsset.js - 骨骼动画资产解析 |
 | [SkeletonBake.js](file:///D:/yijian18-engine/src/animation/SkeletonBake.js) | 121 |  |  | SkeletonBake.js - 动画曲线预烘焙（运行时查表采样） |
 | [SkeletonConstraint.js](file:///D:/yijian18-engine/src/animation/SkeletonConstraint.js) | 74 |  |  | SkeletonConstraint.js - transform 约束求解（挂件跟随挂件） |
 | [SkeletonCurve.js](file:///D:/yijian18-engine/src/animation/SkeletonCurve.js) | 227 |  |  | SkeletonCurve.js - 动画曲线采样核心（纯函数，与 DOM 解耦） |
@@ -245,10 +245,10 @@
 | [SkeletonAssetValidator.js](file:///D:/yijian18-engine/src/core/validation/SkeletonAssetValidator.js) | 325 |  |  | SkeletonAssetValidator - 骨骼资产 JSON 校验器（不读文件系统） |
 | [SkeletonComponent.js](file:///D:/yijian18-engine/src/ecs/components/SkeletonComponent.js) | 463 | SkeletonComponent<Component> | setSkeletonAsset, playClip, pause, resume, update, getWorldPose, setIkConstraints, getIkConstraints … | SkeletonComponent.js - 骨骼动画组件 |
 | [AnimationManager.js](file:///D:/yijian18-engine/src/rendering/AnimationManager.js) | 349 | Animation, AnimationManager, AnimationStateMachine | initDefaultAnimations, registerAnimationTemplate, getAnimationTemplate, applyAnimationTemplate, createAnimation, update, updateAll, initDefaultTransitions … | 动画管理器 - 管理精灵动画和动画状态机 |
-| [SkeletonRenderer.js](file:///D:/yijian18-engine/src/rendering/SkeletonRenderer.js) | 366 | SkeletonRenderer | clearCaches, render | SkeletonRenderer.js - 骨骼动画 Canvas 2D 渲染器 |
+| [SkeletonRenderer.js](file:///D:/yijian18-engine/src/rendering/SkeletonRenderer.js) | 402 | SkeletonRenderer | clearCaches, render | SkeletonRenderer.js - 骨骼动画 Canvas 2D 渲染器 |
 
 ### 代码依赖（按 import 计数）
 
 - 上游：「装备与强化」(1)、「编辑器基础设施」(1)、「ECS 内核」(1)
-- 下游：「研发工具」(53)、「骨骼编辑器」(10)、「渲染」(4)、「编辑器基础设施」(2)、「ECS 内核」(2)、「三国张角剧情场景流程」(2)、「资源与清单」(1)、「采集与生产锻造」(1)、「世界、地形与移动」(1)
+- 下游：「研发工具」(53)、「骨骼编辑器」(10)、「渲染」(5)、「编辑器基础设施」(2)、「ECS 内核」(2)、「三国张角剧情场景流程」(2)、「资源与清单」(1)、「采集与生产锻造」(1)、「世界、地形与移动」(1)
 <!-- AUTO-INVENTORY:END -->

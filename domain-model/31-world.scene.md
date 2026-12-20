@@ -236,7 +236,7 @@ assets/scenes/<场景id>.json
 air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.strength` 的默认值在文档中是 1.2，在代码中是 1.6；第 3 节表格中的跳出距离 84 与大跳距离 120 是旧数值，代码默认值与第 4 节参数表一致，是 100 与 150；事件 `jump.performed` 在代码中没有发送点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（36 个，16,595 行）
+### 模块清单（36 个，16,629 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -266,7 +266,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 | [CollisionSystem.js](file:///D:/yijian18-engine/src/systems/CollisionSystem.js) | 291 | CollisionSystem | onCollision, update, createPositionBlocker, setCollidableLayers | 碰撞检测系统 - 处理实体之间的碰撞检测和推开 |
 | [DungeonSystem.js](file:///D:/yijian18-engine/src/systems/DungeonSystem.js) | 843 | DungeonReward, DungeonWave, DungeonInstance, DungeonTemplate | calculateRewards, getTotalEnemyCount, start, onEnemyKilled, addWave, startNextWave, update, complete … | 副本系统 - 管理副本创建、进入、奖励和特殊机制 |
 | [FlightSystem.js](file:///D:/yijian18-engine/src/systems/FlightSystem.js) | 481 | FlightSystem | setParticleSystem, setFloatingTextManager, setCamera, isPlayerFlying, startFlight, update, updateChargePhase, updateFlyPhase … | FlightSystem - 轻功飞行系统 |
-| [JumpSystem.js](file:///D:/yijian18-engine/src/systems/JumpSystem.js) | 435 | JumpSystem | setPathProbe, setParticleSystem, startJump, isJumping, getLastLanding, clearLastLanding, setLandCallback, addJumpListener … | 通用跳跃系统 |
+| [JumpSystem.js](file:///D:/yijian18-engine/src/systems/JumpSystem.js) | 469 | JumpSystem | setPathProbe, setParticleSystem, startJump, isJumping, getLastLanding, clearLastLanding, setLandCallback, addJumpListener … | 通用跳跃系统 |
 | [LocomotionSystem.js](file:///D:/yijian18-engine/src/systems/LocomotionSystem.js) | 131 | LocomotionSystem | execute, isBusy, update, getClimbPresentation, isAtControlledClimbExit, finishControlledClimb, cancelClimb, getControlledClimbDetachCooldown … | 位移能力执行层 |
 | [MapSystem.js](file:///D:/yijian18-engine/src/systems/MapSystem.js) | 758 | Portal, GameMap, MapSystem | canUse, checkUnlockCondition, isInRange, unlock, getPortal, getAllPortals, checkPortalTrigger, complete … | 地图系统 - 管理多地图、传送点和地图切换 |
 | [MovementSystem.js](file:///D:/yijian18-engine/src/systems/MovementSystem.js) | 1059 | MovementSystem | setPlayerEntity, setMoveIntentRouter, tryRerouteAfterContact, isContactMovementLocked, setMovementContact, restoreContactLockAnchor, setCollisionMap, setMapData … | 移动系统 - 处理实体的移动逻辑 |

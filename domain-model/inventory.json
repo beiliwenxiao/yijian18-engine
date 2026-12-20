@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-17T21:22:56.955Z",
+  "generatedAt": "2026-12-19T21:17:35.436Z",
   "stats": {
-    "modules": 792,
-    "lines": 310535
+    "modules": 801,
+    "lines": 312914
   },
   "contexts": [
     {
@@ -307,7 +307,7 @@
       "name": "场景运行时",
       "layer": "engine",
       "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
-      "lines": 13887,
+      "lines": 13911,
       "modules": [
         {
           "path": "src/core/LoadedChunk.js",
@@ -443,7 +443,7 @@
         },
         {
           "path": "src/core/scene/SceneFramePipeline.js",
-          "lines": 696,
+          "lines": 702,
           "summary": "SceneFramePipeline - 游戏场景帧更新编排（框架级）",
           "classes": ["SceneFramePipeline"],
           "methods": ["run"],
@@ -467,7 +467,7 @@
         },
         {
           "path": "src/core/scene/SceneGameplaySystemAssembler.js",
-          "lines": 4366,
+          "lines": 4376,
           "summary": "SceneGameplaySystemAssembler - 通用游戏场景系统装配器",
           "classes": ["SceneGameplaySystemAssembler"],
           "methods": ["initialize", "configureAbilities", "configureSharedSystems"],
@@ -491,7 +491,7 @@
         },
         {
           "path": "src/core/scene/SceneRenderPipeline.js",
-          "lines": 1104,
+          "lines": 1112,
           "summary": "物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass）",
           "classes": ["SceneRenderPipeline"],
           "methods": ["render", "renderWorldObjects", "renderTimeWeatherBadge", "renderCombatStateUI"],
@@ -1212,7 +1212,7 @@
       "name": "渲染",
       "layer": "engine",
       "summary": "渲染后端（2D/3D）、相机、精灵与粒子等基础绘制能力",
-      "lines": 9451,
+      "lines": 9703,
       "modules": [
         {
           "path": "src/core/CanvasDisplayScaler.js",
@@ -1468,10 +1468,10 @@
         },
         {
           "path": "src/rendering/EntityRenderer2D.js",
-          "lines": 1149,
+          "lines": 1401,
           "summary": "NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示）",
           "classes": ["EntityRenderer2D"],
-          "methods": ["renderPortrait", "render", "renderEntity", "drawConstructionWorker", "clearCaches"],
+          "methods": ["renderPortrait", "renderAvatar", "render", "renderEntity", "drawConstructionWorker", "clearCaches"],
           "events": {
             "emitted": [],
             "listened": []
@@ -1615,7 +1615,7 @@
         "ecs": 3,
         "engine.kernel": 5,
         "items": 1,
-        "animation": 4,
+        "animation": 5,
         "presentation": 3
       },
       "usedBy": {
@@ -1643,7 +1643,7 @@
       "name": "动画与骨骼",
       "layer": "engine",
       "summary": "骨骼动画、动作×方向抽象、状态映射与序列帧",
-      "lines": 4046,
+      "lines": 4145,
       "modules": [
         {
           "path": "src/animation/AnimationActionResolver.js",
@@ -1671,7 +1671,7 @@
         },
         {
           "path": "src/animation/PlayerSkeletonStateMapper.js",
-          "lines": 530,
+          "lines": 540,
           "summary": "PlayerSkeletonStateMapper - 玩家骨骼状态映射器（完整全身骨骼方案）",
           "classes": [],
           "methods": [],
@@ -1683,7 +1683,7 @@
         },
         {
           "path": "src/animation/SkeletonAsset.js",
-          "lines": 354,
+          "lines": 407,
           "summary": "SkeletonAsset.js - 骨骼动画资产解析",
           "classes": [],
           "methods": [],
@@ -1827,7 +1827,7 @@
         },
         {
           "path": "src/rendering/SkeletonRenderer.js",
-          "lines": 366,
+          "lines": 402,
           "summary": "SkeletonRenderer.js - 骨骼动画 Canvas 2D 渲染器",
           "classes": ["SkeletonRenderer"],
           "methods": ["clearCaches", "render"],
@@ -1847,7 +1847,7 @@
         "asset": 1,
         "editor.infra": 2,
         "ecs": 2,
-        "render": 4,
+        "render": 5,
         "production": 1,
         "world.scene": 1,
         "editor.skeleton": 10,
@@ -2209,7 +2209,7 @@
       "name": "输入与平台适配",
       "layer": "engine",
       "summary": "键鼠、手柄、触屏输入采集，输入动作路由与空中瞄准控制",
-      "lines": 5108,
+      "lines": 5147,
       "modules": [
         {
           "path": "src/core/input/GamepadCombatController.js",
@@ -2333,10 +2333,10 @@
         },
         {
           "path": "src/core/scene/AirAimController.js",
-          "lines": 289,
+          "lines": 328,
           "summary": "AirAimController - 按下即跳控制器（v3",
           "classes": ["AirAimController"],
-          "methods": ["setPressJumpCallback", "setLaunchCallback", "setBigJumpCallback", "setAirRedirectCallback", "setSteerCallback", "update", "canSteer", "steerTowardsPointer", "isCharging", "dispose"],
+          "methods": ["setPressJumpCallback", "setLaunchCallback", "setBigJumpCallback", "setAirRedirectCallback", "setSteerCallback", "setPointerJumpCallback", "update", "canSteer", "steerTowardsPointer", "jumpTowardsPoint", "isCharging", "dispose"],
           "events": {
             "emitted": [],
             "listened": []
@@ -2441,7 +2441,7 @@
       "name": "UI 框架",
       "layer": "engine",
       "summary": "面板系统、布局加载、桌面/移动策略与通用控件",
-      "lines": 14470,
+      "lines": 15204,
       "modules": [
         {
           "path": "editor/panel-editor.html",
@@ -2481,7 +2481,7 @@
         },
         {
           "path": "editor/UIEditor.js",
-          "lines": 3402,
+          "lines": 3436,
           "summary": "UIEditor - 界面 UI 编辑器",
           "classes": ["UIEditor"],
           "methods": ["removeContextMenu", "saveHistory", "undo", "redo", "init", "save"],
@@ -2505,8 +2505,8 @@
         },
         {
           "path": "src/core/scene/ScenePanelLayout.js",
-          "lines": 1454,
-          "summary": "内容库主角定义读取（与 DemoPlayerFactory.applyLibraryDefinition 同选择口径）",
+          "lines": 1590,
+          "summary": "Boss 状态 HUD 显示距离（像素）",
           "classes": ["ScenePanelLayout"],
           "methods": ["dispose", "installItemIconResolver", "composeHud", "bindPlayer", "applyUILayout", "applyPanelLayout", "layoutPCFunctionButtons", "getScreenHudRect", "applyOnboardingUiProjection", "isOnboardingComponentVisible", "onResize", "syncTouchControlsForBackpack", "clearTouchControlsForBackpack", "updatePanelHover"],
           "events": {
@@ -2528,11 +2528,23 @@
           "commands": {}
         },
         {
+          "path": "src/ui/BossStatusHud.js",
+          "lines": 272,
+          "summary": "Boss 血条与技能条 HUD（2026-12-18 用户裁定）",
+          "classes": ["BossStatusHud<UIElement>"],
+          "methods": ["render"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
           "path": "src/ui/BottomControlBar.js",
-          "lines": 1009,
+          "lines": 1033,
           "summary": "底部控制栏 - 显示血量、蓝量和技能槽",
           "classes": ["BottomControlBar<UIElement>"],
-          "methods": ["applySubLayout", "setEntity", "setOnboardingComponentState", "update", "render", "renderBackground", "renderSkillSlots", "renderPotionSlot", "renderSkillIcon", "handleMouseMove", "handleMouseClick", "toggle", "show", "hide"],
+          "methods": ["applySubLayout", "setEntity", "getButtonsBounds", "setOnboardingComponentState", "update", "render", "renderBackground", "renderSkillSlots", "renderPotionSlot", "renderSkillIcon", "handleMouseMove", "handleMouseClick", "toggle", "show", "hide"],
           "events": {
             "emitted": [],
             "listened": []
@@ -2625,7 +2637,7 @@
         },
         {
           "path": "src/ui/index.js",
-          "lines": 51,
+          "lines": 53,
           "summary": "UI模块导出",
           "classes": [],
           "methods": [],
@@ -2677,6 +2689,18 @@
           "summary": "PanelLayoutLoader - 面板布局加载器（框架级）",
           "classes": ["PanelLayoutLoader"],
           "methods": ["load", "getPanel", "getPart", "getPartsByType"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "src/ui/PlayerResourceBars.js",
+          "lines": 257,
+          "summary": "玩家怒气（橘红）/体力（橙黄）HUD 条（2026-12-18 用户裁定）",
+          "classes": ["PlayerResourceBars<UIElement>"],
+          "methods": ["render"],
           "events": {
             "emitted": [],
             "listened": []
@@ -2757,10 +2781,10 @@
         },
         {
           "path": "src/ui/UILayoutLoader.js",
-          "lines": 254,
+          "lines": 263,
           "summary": "贴边自动推断阈值（设计画布像素）",
           "classes": ["UILayoutLoader"],
-          "methods": ["load", "getPct", "getHotkey", "getRect", "applyToDom", "applyToCanvasPanel"],
+          "methods": ["load", "getPct", "getHotkey", "getComponent", "getRect", "applyToDom", "applyToCanvasPanel"],
           "events": {
             "emitted": [],
             "listened": []
@@ -2828,7 +2852,7 @@
       "name": "存档与快照",
       "layer": "engine",
       "summary": "存档服务、快照管理、检查点、存储适配与资源存档范围",
-      "lines": 3373,
+      "lines": 3616,
       "modules": [
         {
           "path": "src/core/command/AuthoritySnapshotService.js",
@@ -2856,10 +2880,10 @@
         },
         {
           "path": "src/core/snapshot/IndexedDBAdapter.js",
-          "lines": 217,
+          "lines": 289,
           "summary": "IndexedDB 快照存储适配器",
           "classes": ["IndexedDBAdapter"],
-          "methods": ["init", "saveAsync", "loadAsync", "removeAsync", "listAllSlots"],
+          "methods": ["init", "saveAsync", "loadAsync", "removeAsync", "exportAllRecords", "importRecords", "listAllSlots"],
           "events": {
             "emitted": [],
             "listened": []
@@ -2973,6 +2997,18 @@
             "listened": []
           },
           "commands": {}
+        },
+        {
+          "path": "src/platform/save/SaveTransferCore.js",
+          "lines": 171,
+          "summary": "存储适配器（仅 IndexedDB 后端支持迁移；localStorage 后端拒绝并提示）",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
         }
       ],
       "deps": {
@@ -2996,7 +3032,7 @@
       "name": "联机、同步与社交",
       "layer": "engine",
       "summary": "WebSocket 传输、玩家同步，以及好友、公会、队伍、聊天、PVP、声望",
-      "lines": 9006,
+      "lines": 9013,
       "modules": [
         {
           "path": "src/network/index.js",
@@ -3048,7 +3084,7 @@
         },
         {
           "path": "src/platform/login/LoginMenuCore.js",
-          "lines": 710,
+          "lines": 717,
           "summary": "弹窗关闭兜底",
           "classes": [],
           "methods": [],
@@ -3498,7 +3534,7 @@
       "name": "角色、NPC 与实体生命周期",
       "layer": "game",
       "summary": "玩家与 NPC 实体、阵营、属性、死亡倒计时与魂魄复活",
-      "lines": 7900,
+      "lines": 7912,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/data/CharactersConfig.js",
@@ -3778,7 +3814,7 @@
         },
         {
           "path": "src/ui/EntityInspectPanel.js",
-          "lines": 223,
+          "lines": 224,
           "summary": "实体信息弹窗（点选物体后的认识世界工具）",
           "classes": ["EntityInspectPanel<UIElement>"],
           "methods": ["setLayoutRectProvider", "show", "hide", "render"],
@@ -3814,7 +3850,7 @@
         },
         {
           "path": "src/ui/PlayerStatusHUD.js",
-          "lines": 459,
+          "lines": 470,
           "summary": "内置默认面板矩形",
           "classes": ["PlayerStatusHUD<UIElement>"],
           "methods": ["setAvatar", "setLibraryAvatar", "setPlayer", "applyPanelDefinition", "setPanelRect", "setOnboardingComponentState", "layout", "update", "render"],
@@ -3861,7 +3897,7 @@
       "name": "世界、地形与移动",
       "layer": "game",
       "summary": "地形碰撞与可落脚、移动寻路、跳跃攀爬飞行、场景交互与选取",
-      "lines": 16595,
+      "lines": 16629,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/Scene1Terrain.js",
@@ -4177,10 +4213,10 @@
         },
         {
           "path": "src/systems/JumpSystem.js",
-          "lines": 435,
+          "lines": 469,
           "summary": "通用跳跃系统",
           "classes": ["JumpSystem"],
-          "methods": ["setPathProbe", "setParticleSystem", "startJump", "isJumping", "getLastLanding", "clearLastLanding", "setLandCallback", "addJumpListener", "addLandListener", "extendJumpTo", "launchJump", "steerJump", "relocateJump", "update", "cleanup"],
+          "methods": ["setPathProbe", "setParticleSystem", "startJump", "isJumping", "getLastLanding", "clearLastLanding", "setLandCallback", "addJumpListener", "addLandListener", "extendJumpTo", "launchJump", "jumpTowardsPoint", "steerJump", "relocateJump", "update", "cleanup"],
           "events": {
             "emitted": [],
             "listened": []
@@ -5589,7 +5625,7 @@
       "name": "战斗与技能",
       "layer": "game",
       "summary": "技能与能力、近战与战斗结算、会战运行时与战役流程",
-      "lines": 14408,
+      "lines": 14409,
       "modules": [
         {
           "path": "src/core/scene/BattleInfoAdapter.js",
@@ -5953,7 +5989,7 @@
         },
         {
           "path": "src/ui/BattleModeView.js",
-          "lines": 169,
+          "lines": 170,
           "summary": "UI only emits commands; BattleSystem owns the irreversible decision.",
           "classes": ["BattleModeView<UIElement>"],
           "methods": ["open", "close", "setBusy", "handleInput", "render"],
@@ -6340,7 +6376,7 @@
       "name": "军需、运输与遭遇",
       "layer": "game",
       "summary": "军需补给、粮草账本、运输队、载具、关税遭遇与救援",
-      "lines": 8159,
+      "lines": 8160,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/PlayerConvoyFlow.js",
@@ -6584,7 +6620,7 @@
         },
         {
           "path": "src/ui/CargoTransferView.js",
-          "lines": 368,
+          "lines": 369,
           "summary": "只消费库存/容器快照并发出命令；领域事务由场景和注入的库存服务拥有",
           "classes": ["CargoTransferView<UIElement>"],
           "methods": ["open", "setSnapshot", "close", "setBusy", "handleInput", "render"],
@@ -6795,7 +6831,7 @@
       "name": "任务、触发、教程与对话",
       "layer": "game",
       "summary": "任务中心制的编排中枢：任务图、触发器、教程、对话、场景事件与流程组",
-      "lines": 17490,
+      "lines": 17581,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/conditions/ProgressiveTipsConditions.js",
@@ -7387,7 +7423,7 @@
         },
         {
           "path": "src/ui/DialogueBox.js",
-          "lines": 909,
+          "lines": 1000,
           "summary": "对话框组件 (DialogueBox)",
           "classes": ["DialogueBox<UIElement>"],
           "methods": ["setLayoutRects", "applyDialoguePanelLayouts", "setActiveEntityPortrait", "update", "setChoiceBox", "render", "renderPortraitArea", "renderFullBodyArt", "renderBackground", "drawPortraitImage", "drawZhangjiaoPortrait", "drawPlayerPortrait", "renderContinuePrompt", "wrapText", "handleMouseMove", "canSkipDialogue"],
@@ -7541,7 +7577,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 21900,
+      "lines": 21916,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7581,7 +7617,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScenePresentation.js",
-          "lines": 453,
+          "lines": 469,
           "summary": "场景表现与兼容转发层；不拥有领域状态或生命周期 owner",
           "classes": ["BaseGameScenePresentation<BaseGameSceneGameplayHooks>"],
           "methods": ["startTransition", "isTransitioning", "transitionPhase", "resetTransition", "updateTransition", "renderTransition", "handleUIClick", "handleTeleport", "handleWeaponThrow", "handleEnemySelection", "handleAutoAttack", "checkDialogueContinue", "updatePanelHover", "applyRuntimeConfig", "getGameState", "configureWorldRuntimeFromLoad"],
@@ -7943,7 +7979,7 @@
       "name": "编辑器基础设施",
       "layer": "editor",
       "summary": "规范文档模型、编辑会话与事务客户端、内容校验、编辑器文件接口",
-      "lines": 11760,
+      "lines": 11772,
       "modules": [
         {
           "path": "editor/CanonicalDocumentModel.js",
@@ -8391,7 +8427,7 @@
         },
         {
           "path": "src/dev/SkeletonSpineExporter.js",
-          "lines": 435,
+          "lines": 447,
           "summary": "SkeletonSpineExporter.js - 骨骼资产导出为 Spine JSON（3.8 格式）+ 图集描述",
           "classes": [],
           "methods": [],
@@ -9006,7 +9042,7 @@
       "name": "骨骼编辑器",
       "layer": "editor",
       "summary": "骨骼、槽位、关键帧、曲线与 IK 的可视化编辑",
-      "lines": 9319,
+      "lines": 9558,
       "modules": [
         {
           "path": "editor/skeleton-editor.html",
@@ -9022,7 +9058,7 @@
         },
         {
           "path": "editor/SkeletonEditor.js",
-          "lines": 8404,
+          "lines": 8643,
           "summary": "SkeletonEditor - 骨骼动画编辑器（独立页面）",
           "classes": ["SkeletonEditor"],
           "methods": ["selectedBone", "selectedSlot", "init"],
@@ -9132,7 +9168,7 @@
       "name": "研发工具",
       "layer": "tooling",
       "summary": "资产生成、内容审计、探针脚本，以及领域模型的提取脚本与查看页",
-      "lines": 25035,
+      "lines": 25610,
       "modules": [
         {
           "path": "domain-model/DomainModelViewer.js",
@@ -9232,8 +9268,8 @@
         },
         {
           "path": "scripts/audit-player-skeleton-clips.mjs",
-          "lines": 59,
-          "summary": "audit-player-skeleton-clips.mjs —— 审计 player.json",
+          "lines": 66,
+          "summary": "audit-player-skeleton-clips.mjs —— 审计骨架资产",
           "classes": [],
           "methods": [],
           "events": {
@@ -9378,6 +9414,18 @@
           "path": "scripts/find-missing-manifest-images.mjs",
           "lines": 30,
           "summary": "找出 manifest 登记了但 git 未追踪的图片 = 必须入库的缺失图",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "scripts/fix-back-view-arm-sides.mjs",
+          "lines": 58,
+          "summary": "背面系剪辑上臂左右锚点互换修复（2026-12-19 用户实锤「行走背后手交叉」）",
           "classes": [],
           "methods": [],
           "events": {
@@ -9759,6 +9807,18 @@
           "commands": {}
         },
         {
+          "path": "scripts/generate-girl-002-forearm-fist.mjs",
+          "lines": 102,
+          "summary": "前臂加手（微微握拳）",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
           "path": "scripts/generate-player-arm-parts.mjs",
           "lines": 74,
           "summary": "生成玩家角色手臂部件图（上臂×2 / 前臂×2）",
@@ -9786,6 +9846,30 @@
           "path": "scripts/generate-skeleton-templates.mjs",
           "lines": 236,
           "summary": "生成 9 个骨架模板（tpl.*）到 assets/skeletons/templates/",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "scripts/generate-wolf-hide-skirt-side.mjs",
+          "lines": 117,
+          "summary": "生成狼皮裙的侧面部件图（player.parts.wolf-hide-skirt-side）",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "scripts/generate-wolf-hide-vest-side.mjs",
+          "lines": 141,
+          "summary": "生成狼皮背心的侧面部件图（player.parts.wolf-hide-vest-side）",
           "classes": [],
           "methods": [],
           "events": {
@@ -10247,6 +10331,30 @@
           "events": {
             "emitted": [],
             "listened": ["pageerror"]
+          },
+          "commands": {}
+        },
+        {
+          "path": "scripts/rebase-arm-forearm-pins.mjs",
+          "lines": 67,
+          "summary": "前臂关键帧旧装配钉子重对齐（2026-12-19）",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "scripts/rebase-girl-002-clip-keys.mjs",
+          "lines": 83,
+          "summary": "关键帧重对齐（关节接头修复）",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
           },
           "commands": {}
         },
@@ -12259,11 +12367,11 @@
       },
       {
         "path": "config/UILayout.desktop.json",
-        "shape": "canvas: object{2}, components: array[34]"
+        "shape": "canvas: object{2}, components: array[36]"
       },
       {
         "path": "config/UILayout.mobile.json",
-        "shape": "canvas: object{2}, components: array[35]"
+        "shape": "canvas: object{2}, components: array[37]"
       },
       {
         "path": "data/Act1Data.json",

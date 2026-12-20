@@ -147,7 +147,7 @@
       "layer": "engine",
       "summary": "面板系统、布局加载、桌面/移动策略与通用控件",
       "paths": [
-        "src/ui/{UISystem,UIElement,UILayoutLoader,PanelLayoutLoader,IconButton,HealthBar,ManaBar,FloatingText,NotificationSystem,HudCanvasCache,HudIconPainter,ItemIconRenderer,SkillIconResolver,BottomControlBar,DebugPanel,GamepadPanel,index}.js",
+        "src/ui/{UISystem,UIElement,UILayoutLoader,PanelLayoutLoader,IconButton,HealthBar,ManaBar,FloatingText,NotificationSystem,HudCanvasCache,HudIconPainter,ItemIconRenderer,SkillIconResolver,BottomControlBar,BossStatusHud,DebugPanel,GamepadPanel,PlayerResourceBars,index}.js",
         "src/ui/strategies/**",
         "src/core/{PanelPositionStore,UIClickHandler}.js",
         "src/core/scene/ScenePanelLayout.js",

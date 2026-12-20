@@ -146,7 +146,7 @@
 - [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：按下即跳的状态机（第 3 节）、时序与距离参数（第 4 节）、轻推原语（第 6 节）、事件输出（第 9 节）。本上下文只负责其中的输入部分，跳跃位移的原语归「世界、地形与移动」。下面三处以代码为准：轻推强度的默认值是 1.6，文档写的是 1.2；起跳时代码没有发出 `jump.performed`，只向教程流程提交通知；跳出后的任何方向输入都会轻推，不限于同向输入。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，5,108 行）
+### 模块清单（16 个，5,147 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -160,7 +160,7 @@
 | [UiNavStickReader.js](file:///D:/yijian18-engine/src/core/input/UiNavStickReader.js) | 81 | UiNavStickReader | reset, read | UI 方向导航统一读取器（手柄侧） |
 | [Xbox360Profile.js](file:///D:/yijian18-engine/src/core/input/Xbox360Profile.js) | 217 |  |  | Xbox 360（以及所有遵循 W3C "standard" 映射的兼容手柄）的按键档案 |
 | [InputManager.js](file:///D:/yijian18-engine/src/core/InputManager.js) | 997 | InputManager |  | 触摸位移超过该值（逻辑像素）视为滑动，取消长按资格 |
-| [AirAimController.js](file:///D:/yijian18-engine/src/core/scene/AirAimController.js) | 289 | AirAimController | setPressJumpCallback, setLaunchCallback, setBigJumpCallback, setAirRedirectCallback, setSteerCallback, update, canSteer, steerTowardsPointer … | AirAimController - 按下即跳控制器（v3 |
+| [AirAimController.js](file:///D:/yijian18-engine/src/core/scene/AirAimController.js) | 328 | AirAimController | setPressJumpCallback, setLaunchCallback, setBigJumpCallback, setAirRedirectCallback, setSteerCallback, setPointerJumpCallback, update, canSteer … | AirAimController - 按下即跳控制器（v3 |
 | [SceneAimController.js](file:///D:/yijian18-engine/src/core/scene/SceneAimController.js) | 172 | SceneAimController | isAiming, enter, cancel, aimAtWorldPoint, aimByDirection, getPreviewIndex, confirm | SceneAimController - 三端统一的方向瞄准（框架级） |
 | [SceneInputBindings.js](file:///D:/yijian18-engine/src/core/scene/SceneInputBindings.js) | 254 | SceneInputBindings | register, applyLayoutHotkeys, loadGamepadConfig | PC 功能按钮 → 布局 JSON（UILayout.desktop.json）`hotkey` 字段的运行时绑定表 |
 | [SkillAimTouchCore.js](file:///D:/yijian18-engine/src/platform/touch/SkillAimTouchCore.js) | 300 |  |  | 触屏技能瞄准核心 |

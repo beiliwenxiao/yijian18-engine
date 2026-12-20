@@ -423,6 +423,12 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
 - **观战不写战果账**：除 `settleVictory` 外，`battle.entry.leave` 产生的 `fled` 账同样要求参与者身份
   （`identity === 'observe'` 直接跳过，返回 `observerNoSettlement`）；与战败/战胜共用“观战非参战者”口径。
   图鉴面板开启坐标按逻辑画布钳制（8px 边距），小屏不落到屏外。
+- **装配器作用域与返回字段坑**：`configureSharedSystems` 里的 `worldRouteLayer` 是 `if (armyOrderConfig)` 块内
+  局部变量，俘虏端口/监狱抵达校验必须读 `scene.worldRouteLayer`；`_registerWarLogisticsCommands` 内的命令处理器
+  必须读 `scene.armyOrderSystem` 并在方法内自备 `defaultGetDay()`（不能引用 `configureSharedSystems` 的局部）。
+  `BattleEntryService.leaveBattle` 顶层只返回 `identity/effects/session`，`battleId` 在 `session.battleId`——
+  `battle.entry.leave` 传给 `settleBattle` 的 battleId 必须 `left.battleId || left.session?.battleId`，否则恒
+  `battleIdRequired`、战败/逃亡账落不了地。
 
 ### 15.2 武将角色化、通用切控与图鉴（2026-12-17）
 

@@ -149,7 +149,7 @@
 - [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：§3.5 的骨骼方向配置校验告警（SkeletonAssetValidator warnings）经本上下文的 `/api/skeleton-asset-transaction` 保存链路随保存返回。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（38 个，11,760 行）
+### 模块清单（38 个，11,772 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -190,7 +190,7 @@
 | [sharedAtlasTransaction.js](file:///D:/yijian18-engine/src/dev/sharedAtlasTransaction.js) | 435 |  |  | 准备共享图集 catalog + Manifest 的原子 change set；不写磁盘 |
 | [SkeletonAssetTransaction.js](file:///D:/yijian18-engine/src/dev/SkeletonAssetTransaction.js) | 255 |  |  | 骨骼资产「保存即登记」事务 |
 | [SkeletonBindService.js](file:///D:/yijian18-engine/src/dev/SkeletonBindService.js) | 289 |  |  | SkeletonBindService.js —— 骨骼动画编辑器「🧷 绑骨」的服务端内核 |
-| [SkeletonSpineExporter.js](file:///D:/yijian18-engine/src/dev/SkeletonSpineExporter.js) | 435 |  |  | SkeletonSpineExporter.js - 骨骼资产导出为 Spine JSON（3.8 格式）+ 图集描述 |
+| [SkeletonSpineExporter.js](file:///D:/yijian18-engine/src/dev/SkeletonSpineExporter.js) | 447 |  |  | SkeletonSpineExporter.js - 骨骼资产导出为 Spine JSON（3.8 格式）+ 图集描述 |
 
 ### 代码依赖（按 import 计数）
 

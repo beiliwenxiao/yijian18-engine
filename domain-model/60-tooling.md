@@ -138,7 +138,7 @@
 - [testing-policy.md](file:///d:/yijian18-engine/.trae/rules/testing-policy.md)：探针与审计脚本禁止主动运行，仅在明确要求时执行。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（125 个，25,035 行）
+### 模块清单（131 个，25,610 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -150,7 +150,7 @@
 | [apply-form-template.mjs](file:///D:/yijian18-engine/scripts/apply-form-template.mjs) | 408 |  |  | apply-form-template.mjs —— 生成 7 形态（down/side/up/SE/SW/NE/NW）的部位挂点模板 |
 | [audit-assets.mjs](file:///D:/yijian18-engine/scripts/audit-assets.mjs) | 60 |  |  | 资产审计 |
 | [audit-form-template.mjs](file:///D:/yijian18-engine/scripts/audit-form-template.mjs) | 133 |  |  | audit-form-template.mjs —— 校验形态模板的解剖合理性（只读） |
-| [audit-player-skeleton-clips.mjs](file:///D:/yijian18-engine/scripts/audit-player-skeleton-clips.mjs) | 59 |  |  | audit-player-skeleton-clips.mjs —— 审计 player.json |
+| [audit-player-skeleton-clips.mjs](file:///D:/yijian18-engine/scripts/audit-player-skeleton-clips.mjs) | 66 |  |  | audit-player-skeleton-clips.mjs —— 审计骨架资产 |
 | [audit-s02-m35.mjs](file:///D:/yijian18-engine/scripts/audit-s02-m35.mjs) | 160 |  |  | S02 M3.5 数据审计 |
 | [audit-trigger-branch-when.mjs](file:///D:/yijian18-engine/scripts/audit-trigger-branch-when.mjs) | 35 |  |  | Temp/scan-branch-when.mjs —— 扫描 triggers.json |
 | [bind-player-leg-slots.mjs](file:///D:/yijian18-engine/scripts/bind-player-leg-slots.mjs) | 53 |  |  | 为 player.json 绑定腿部部件槽位（大腿×2/小腿×2，幂等） |
@@ -163,6 +163,7 @@
 | [export-skeleton-spine.mjs](file:///D:/yijian18-engine/scripts/export-skeleton-spine.mjs) | 158 |  |  | export-skeleton-spine.mjs —— 把骨骼资产导出为 Spine JSON（3.8）+ 图集（PNG + .atlas） |
 | [extract-domain-model.mjs](file:///D:/yijian18-engine/scripts/extract-domain-model.mjs) | 567 |  |  | Copyright (c) 2026 Liu Xiao (beiliwenxiao) |
 | [find-missing-manifest-images.mjs](file:///D:/yijian18-engine/scripts/find-missing-manifest-images.mjs) | 30 |  |  | 找出 manifest 登记了但 git 未追踪的图片 = 必须入库的缺失图 |
+| [fix-back-view-arm-sides.mjs](file:///D:/yijian18-engine/scripts/fix-back-view-arm-sides.mjs) | 58 |  |  | 背面系剪辑上臂左右锚点互换修复（2026-12-19 用户实锤「行走背后手交叉」） |
 | [gen-apple-thicket.mjs](file:///D:/yijian18-engine/scripts/gen-apple-thicket.mjs) | 138 |  |  | 画一个带描边与高光的实心椭圆 |
 | [gen-bed-sleeping.mjs](file:///D:/yijian18-engine/scripts/gen-bed-sleeping.mjs) | 110 |  |  | 程序化生成「被窝」过夜贴图（165×82 |
 | [gen-chibi-skeleton.mjs](file:///D:/yijian18-engine/scripts/gen-chibi-skeleton.mjs) | 348 |  |  | 颜色 |
@@ -194,9 +195,12 @@
 | [generate-anim-presets.mjs](file:///D:/yijian18-engine/scripts/generate-anim-presets.mjs) | 308 |  |  | 生成动作模板（animation presets）到 assets/skeletons/anim-presets/ |
 | [generate-construction-worker.mjs](file:///D:/yijian18-engine/scripts/generate-construction-worker.mjs) | 209 |  |  | 生成「建筑工人作业」4 帧雪碧图（抡锤敲击 |
 | [generate-creature-siege-parts.mjs](file:///D:/yijian18-engine/scripts/generate-creature-siege-parts.mjs) | 579 |  |  | 生成狼/马/骑手/攻城器械（冲车/投石车/井阑）部件图 + 玩家护甲部件图， |
+| [generate-girl-002-forearm-fist.mjs](file:///D:/yijian18-engine/scripts/generate-girl-002-forearm-fist.mjs) | 102 |  |  | 前臂加手（微微握拳） |
 | [generate-player-arm-parts.mjs](file:///D:/yijian18-engine/scripts/generate-player-arm-parts.mjs) | 74 |  |  | 生成玩家角色手臂部件图（上臂×2 / 前臂×2） |
 | [generate-player-leg-parts.mjs](file:///D:/yijian18-engine/scripts/generate-player-leg-parts.mjs) | 78 |  |  | 生成玩家角色腿部部件图（大腿×2 / 小腿×2） |
 | [generate-skeleton-templates.mjs](file:///D:/yijian18-engine/scripts/generate-skeleton-templates.mjs) | 236 |  |  | 生成 9 个骨架模板（tpl.*）到 assets/skeletons/templates/ |
+| [generate-wolf-hide-skirt-side.mjs](file:///D:/yijian18-engine/scripts/generate-wolf-hide-skirt-side.mjs) | 117 |  |  | 生成狼皮裙的侧面部件图（player.parts.wolf-hide-skirt-side） |
+| [generate-wolf-hide-vest-side.mjs](file:///D:/yijian18-engine/scripts/generate-wolf-hide-vest-side.mjs) | 141 |  |  | 生成狼皮背心的侧面部件图（player.parts.wolf-hide-vest-side） |
 | [inspect-player-forms.mjs](file:///D:/yijian18-engine/scripts/inspect-player-forms.mjs) | 190 |  |  | inspect-player-forms.mjs —— 逐形态逐槽位量测 player.json 的实际投影（诊断用，只读） |
 | [inspect-player-parts.mjs](file:///D:/yijian18-engine/scripts/inspect-player-parts.mjs) | 59 |  |  | 打印玩家部件图的内容包围盒与主色（供重绘脚本对齐轮廓/配色） |
 | [inspect-skeleton-consistency.mjs](file:///D:/yijian18-engine/scripts/inspect-skeleton-consistency.mjs) | 150 |  |  | inspect-skeleton-consistency.mjs —— 对比「静息(rest)姿势」与「各剪辑实际姿势」是否同构 |
@@ -235,6 +239,8 @@
 | [probe-s02-mission-chain.mjs](file:///D:/yijian18-engine/scripts/probe-s02-mission-chain.mjs) | 412 |  |  | probe-s02-mission-chain.mjs —— S02 M3.5 系列任务实机走链探针 |
 | [probe-s02-screenshot.mjs](file:///D:/yijian18-engine/scripts/probe-s02-screenshot.mjs) | 63 |  |  | probe-s02-screenshot.mjs —— S02 新场景截图（供人工目检） |
 | [probe-soul-revive-gamepad.mjs](file:///D:/yijian18-engine/scripts/probe-soul-revive-gamepad.mjs) | 153 |  |  | probe-soul-revive-gamepad.mjs —— 灵魂复活弹窗手柄焦点/摇杆切换实机探针 |
+| [rebase-arm-forearm-pins.mjs](file:///D:/yijian18-engine/scripts/rebase-arm-forearm-pins.mjs) | 67 |  |  | 前臂关键帧旧装配钉子重对齐（2026-12-19） |
+| [rebase-girl-002-clip-keys.mjs](file:///D:/yijian18-engine/scripts/rebase-girl-002-clip-keys.mjs) | 83 |  |  | 关键帧重对齐（关节接头修复） |
 | [redraw-player-parts.mjs](file:///D:/yijian18-engine/scripts/redraw-player-parts.mjs) | 271 |  |  | 在现有部件图基础上精绘（保留内容 bbox 与配色体系 → 绑定/挂点数据零改动） |
 | [register-weapon-parts.mjs](file:///D:/yijian18-engine/scripts/register-weapon-parts.mjs) | 67 |  |  | 向 assets.json 登记 4 张程序化生成的武器部件图（插入在 weapon-spear 条目之后，CRLF 兼容） |
 | [render-hud-icons.mjs](file:///D:/yijian18-engine/scripts/render-hud-icons.mjs) | 61 |  |  | 将 HudIconPainter 的全部内置图标渲染为 PNG 图片资产 |

@@ -183,7 +183,7 @@
 - [military-supply-strategy/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/spec.md)：军需—配给—押运—军团体系总纲，模块 5/6 的归属与上下文。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（34 个，14,408 行）
+### 模块清单（34 个，14,409 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -217,7 +217,7 @@
 | [VehicleWeaponSystem.js](file:///D:/yijian18-engine/src/systems/VehicleWeaponSystem.js) | 95 | VehicleWeaponSystem | handleIntent, dispose | 将乘员攻击意图路由为载具武器领域事务 |
 | [BattleHudView.js](file:///D:/yijian18-engine/src/ui/BattleHudView.js) | 88 | BattleHudView<UIElement> | setSnapshot, clear, render | YiJian18-Engine - read-only live battle HUD |
 | [BattleInfoPanel.js](file:///D:/yijian18-engine/src/ui/BattleInfoPanel.js) | 252 | BattleInfoPanel<UIElement> | setVisible, hide, render | 战场信息弹窗（军团战斗时的战场态势总览，2026-12-07 用户裁定） |
-| [BattleModeView.js](file:///D:/yijian18-engine/src/ui/BattleModeView.js) | 169 | BattleModeView<UIElement> | open, close, setBusy, handleInput, render | UI only emits commands; BattleSystem owns the irreversible decision. |
+| [BattleModeView.js](file:///D:/yijian18-engine/src/ui/BattleModeView.js) | 170 | BattleModeView<UIElement> | open, close, setBusy, handleInput, render | UI only emits commands; BattleSystem owns the irreversible decision. |
 | [BattleResultView.js](file:///D:/yijian18-engine/src/ui/BattleResultView.js) | 247 | BattleResultView<UIElement> | open, close, handleInput, render | YiJian18-Engine - read-only battle result modal |
 | [SkillBar.js](file:///D:/yijian18-engine/src/ui/SkillBar.js) | 530 | SkillBar<UIElement> | updateSize, setSkills, update, render, renderSkillSlot, renderSkillIcon, drawSwordIcon, drawFireballIcon … | 技能栏组件 |
 | [SkillWheelOverlay.js](file:///D:/yijian18-engine/src/ui/SkillWheelOverlay.js) | 217 | SkillWheelOverlay<UIElement> | setSkills, open, close, setSelectedIndex, render, handleMouseClick | SkillWheelOverlay - 手柄技能环形轮盘 UI |

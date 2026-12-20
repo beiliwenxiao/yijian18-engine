@@ -217,7 +217,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「任务链与空间触发点的引导一致性」一节——靠踏入区域推进的玩法必须同时有任务步骤与 mapTarget 引导；「领域模型文档」一节是本套文档的维护约定。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（59 个，17,490 行）
+### 模块清单（59 个，17,581 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -270,7 +270,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [TriggerSystem.js](file:///D:/yijian18-engine/src/systems/TriggerSystem.js) | 1675 | TriggerSystem | init, updateContext, isDebugEnabled, configureActionExecution, registerAction, registerActions, register, registerAll … | Legacy action 可以编排已提交命令后的表现，但本身不是 authority handler |
 | [TutorialDefinitionRepository.js](file:///D:/yijian18-engine/src/systems/TutorialDefinitionRepository.js) | 145 | TutorialDefinitionRepository | from, size, get, has, values, all, getFlowGroupDefinitions, getSceneEventDefinitions … | Tutorial definitions 的不可变只读索引 |
 | [TutorialSystem.js](file:///D:/yijian18-engine/src/systems/TutorialSystem.js) | 807 | TutorialSystem | registerTutorial, setDefinitionRepository, replaceDefinitions, getFlowGroupDefinitions, getSceneEventDefinitions, showNext, notify, updateMovement … | 教程系统 |
-| [DialogueBox.js](file:///D:/yijian18-engine/src/ui/DialogueBox.js) | 909 | DialogueBox<UIElement> | setLayoutRects, applyDialoguePanelLayouts, setActiveEntityPortrait, update, setChoiceBox, render, renderPortraitArea, renderFullBodyArt … | 对话框组件 (DialogueBox) |
+| [DialogueBox.js](file:///D:/yijian18-engine/src/ui/DialogueBox.js) | 1000 | DialogueBox<UIElement> | setLayoutRects, applyDialoguePanelLayouts, setActiveEntityPortrait, update, setChoiceBox, render, renderPortraitArea, renderFullBodyArt … | 对话框组件 (DialogueBox) |
 | [DialogueChoiceBox.js](file:///D:/yijian18-engine/src/ui/DialogueChoiceBox.js) | 276 | DialogueChoiceBox | setLayoutRect, hasAudio, playSound, currentChoices, choiceRects, update, render, handleMouseMove … | DialogueChoiceBox - 对话选项弹窗（框架级） |
 | [EndingPresentationView.js](file:///D:/yijian18-engine/src/ui/EndingPresentationView.js) | 594 | EndingPresentationView<UIElement> | open, close, setBusy, showNotice, update, handleInput, render | YiJian18-Engine - read-only ending presentation view |
 | [EventPanel.js](file:///D:/yijian18-engine/src/ui/EventPanel.js) | 458 | EventPanel | init, createContainer, bindEvents, show, hide, toggle, refresh, createEventElement … | 事件通知面板UI组件 |

@@ -201,7 +201,7 @@
 - [battle-ending-controller/spec.md](file:///d:/yijian18-engine/.trae/specs/battle-ending-controller/spec.md)：第 7 节「联网维度」列出目前由客户端本地裁决的状态、已经具备的扩展点，以及现在和联网后各自要遵守的约束，例如控制器改用注入的时钟与随机数、状态进入快照提供者。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，9,006 行）
+### 模块清单（16 个，9,013 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -209,7 +209,7 @@
 | [MockWebSocket.js](file:///D:/yijian18-engine/src/network/MockWebSocket.js) | 351 | MockWebSocket |  | 模拟WebSocket客户端 |
 | [NetworkManager.js](file:///D:/yijian18-engine/src/network/NetworkManager.js) | 429 | NetworkManager | setupMessageHandlers, connect, disconnect, authenticate, startSync, stopSync, updateLocalPlayer, sendPlayerState … | 网络管理器 - 管理游戏网络通信和状态同步 |
 | [WebSocketClient.js](file:///D:/yijian18-engine/src/network/WebSocketClient.js) | 463 | WebSocketClient | connect, disconnect, handleDisconnect, scheduleReconnect, clearReconnectTimer, startHeartbeat, stopHeartbeat, handleMessage … | WebSocket客户端 - 管理与服务器的实时通信 |
-| [LoginMenuCore.js](file:///D:/yijian18-engine/src/platform/login/LoginMenuCore.js) | 710 |  |  | 弹窗关闭兜底 |
+| [LoginMenuCore.js](file:///D:/yijian18-engine/src/platform/login/LoginMenuCore.js) | 717 |  |  | 弹窗关闭兜底 |
 | [LoginScene.js](file:///D:/yijian18-engine/src/scenes/LoginScene.js) | 240 | LoginScene<Scene> |  | 登录场景 |
 | [ChatSystem.js](file:///D:/yijian18-engine/src/systems/ChatSystem.js) | 420 | ChatMessage, ChatSystem | format, getChannelLabel, sendMessage, addMessage, receiveMessage, sendSystemMessage, filterContent, getMessages … | 聊天系统 - 管理游戏内聊天功能 |
 | [FriendSystem.js](file:///D:/yijian18-engine/src/systems/FriendSystem.js) | 657 | Friend, FriendRequest, FriendSystem | isOnline, getStatusText, toJSON, isExpired, isPending, initializeGroups, setCurrentPlayer, addFriend … | FriendSystem - 好友系统 |

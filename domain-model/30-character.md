@@ -200,7 +200,7 @@
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「第一工程原则」要求效率优先；「美术资源」一节要求内容定义写稳定的 `imageId`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，7,900 行）
+### 模块清单（27 个，7,912 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -227,10 +227,10 @@
 | [NPCRecruitmentSystem.js](file:///D:/yijian18-engine/src/systems/NPCRecruitmentSystem.js) | 460 | NPCRecruitmentSystem | registerNPC, registerConditionChecker, checkRecruitmentCondition, makeAvailable, recruitNPC, dismissNPC, getNPC, getRecruitedNPCs … | NPCRecruitmentSystem - NPC招募系统 |
 | [NPCSystem.js](file:///D:/yijian18-engine/src/systems/NPCSystem.js) | 776 | DialogOption, DialogNode, DialogTree, NPC | isAvailable, getAvailableOptions, addNode, getNode, getStartNode, isInRange, interact, endInteraction … | NPC交互系统 - 管理NPC、对话、商店和任务交互 |
 | [PlayerDefeatService.js](file:///D:/yijian18-engine/src/systems/PlayerDefeatService.js) | 124 | PlayerDefeatService | resolve, completeDeferredRespawn, serialize, deserialize | 玩家失败结算 |
-| [EntityInspectPanel.js](file:///D:/yijian18-engine/src/ui/EntityInspectPanel.js) | 223 | EntityInspectPanel<UIElement> | setLayoutRectProvider, show, hide, render | 实体信息弹窗（点选物体后的认识世界工具） |
+| [EntityInspectPanel.js](file:///D:/yijian18-engine/src/ui/EntityInspectPanel.js) | 224 | EntityInspectPanel<UIElement> | setLayoutRectProvider, show, hide, render | 实体信息弹窗（点选物体后的认识世界工具） |
 | [NPCPanel.js](file:///D:/yijian18-engine/src/ui/NPCPanel.js) | 317 | NPCPanel | init, createContainer, bindEvents, show, hide, updateNPCInfo, getTypeLabel, updateDialog … | NPC交互面板UI组件 |
 | [PlayerInfoPanel.js](file:///D:/yijian18-engine/src/ui/PlayerInfoPanel.js) | 1500 | PlayerInfoPanel<UIElement> | applyPanelLayout, setPlayer, setCompanionEntity, setMemorial, setOnAttributeAllocate, setOnAllocateAttributePoint, setAttributePointsProvider, setAttributeAllocatedProvider … | 属性行中文标签 → stats 字段（属性行「+」加点用；M4.5 武力合并 |
-| [PlayerStatusHUD.js](file:///D:/yijian18-engine/src/ui/PlayerStatusHUD.js) | 459 | PlayerStatusHUD<UIElement> | setAvatar, setLibraryAvatar, setPlayer, applyPanelDefinition, setPanelRect, setOnboardingComponentState, layout, update … | 内置默认面板矩形 |
+| [PlayerStatusHUD.js](file:///D:/yijian18-engine/src/ui/PlayerStatusHUD.js) | 470 | PlayerStatusHUD<UIElement> | setAvatar, setLibraryAvatar, setPlayer, applyPanelDefinition, setPanelRect, setOnboardingComponentState, layout, update … | 内置默认面板矩形 |
 
 ### 代码依赖（按 import 计数）
 

@@ -630,6 +630,22 @@ describe('任务包 D 武将长期数据', () => {
   });
 });
 
+describe('PrisonerSystem 杀俘效果', () => {
+  it('未传惩罚值时取配置默认声望/士气，显式传 0 时保持 0', () => {
+    const executed = [];
+    const { system } = makeSystem({
+      executeEffects: payload => { executed.push(payload); return { ok: true }; }
+    });
+    system.admit({ armyId: 'a1', battleId: 'b.exec', count: 2, day: 10 });
+    const defaults = system.execute({ armyId: 'a1', count: 1 });
+    expect(defaults).toMatchObject({ ok: true, reputationPenalty: 8, moralePenalty: 6 });
+    expect(executed[0]).toMatchObject({ armyId: 'a1', reputationPenalty: 8, moralePenalty: 6 });
+    const explicitZero = system.execute({ armyId: 'a1', count: 1, reputationPenalty: 0, moralePenalty: 0 });
+    expect(explicitZero).toMatchObject({ ok: true, reputationPenalty: 0, moralePenalty: 0 });
+    expect(executed[1]).toMatchObject({ reputationPenalty: 0, moralePenalty: 0 });
+  });
+});
+
 describe('PrisonerSystem 快照', () => {
   it('序列化/恢复保留池子、来源幂等键与最近招降日', () => {
     const { system } = makeSystem();
@@ -643,5 +659,77 @@ describe('PrisonerSystem 快照', () => {
     const replay = restored.admit({ armyId: 'a1', battleId: 'b1', resultId: 'r1', count: 5000 });
     expect(replay.idempotent).toBe(true);
     expect(restored.recruitOvernight({ armyId: 'a1', day: 10 }).code).toBe('alreadyRested');
+  });
+});
+
+describe('城市易主释放己方被俘武将', () => {
+  it('城市池内归属新势力的在押武将转 rescued，其余武将保留', () => {
+    const states = [];
+    const { system } = makeHeroSystem({
+      onHeroStateChanged: state => { if (state) states.push(state); }
+    });
+    const city = system._cityPrison('city.1', { create: true });
+    Object.assign(city, {
+      count: 4,
+      heroes: ['hero.generic', 'hero.other'],
+      ownerFactionId: 'han'
+    });
+    system._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'yellow_turban', factionId: 'han', armyId: null, locationCityId: 'city.1'
+    });
+    system._setHeroState({
+      heroId: 'hero.other', status: 'captured',
+      originFactionId: 'han', factionId: 'han', armyId: null, locationCityId: 'city.1'
+    });
+    const transferred = system.transferCityPrisons({ cityId: 'city.1', toFactionId: 'yellow_turban' });
+    expect(transferred.ok).toBe(true);
+    expect(transferred.liberatedHeroIds).toEqual(['hero.generic']);
+    expect(city.ownerFactionId).toBe('yellow_turban');
+    expect(city.heroes).toEqual(['hero.other']);
+    expect(system.getHeroState('hero.generic')).toMatchObject({
+      status: 'rescued', factionId: 'yellow_turban', armyId: null, locationCityId: null
+    });
+    expect(system.getHeroState('hero.other').status).toBe('captured');
+    expect(states.some(state => state.heroId === 'hero.generic' && state.status === 'rescued')).toBe(true);
+    expect(system.ledger.some(entry => entry.type === 'heroRescued' && entry.heroId === 'hero.generic')).toBe(true);
+    expect(system.ledger.some(entry => entry.type === 'prisonChangedOwner'
+      && Array.isArray(entry.liberatedHeroIds) && entry.liberatedHeroIds.includes('hero.generic'))).toBe(true);
+    // 重复结算不重复释放/发事件
+    const before = states.length;
+    const replay = system.transferCityPrisons({ cityId: 'city.1', toFactionId: 'yellow_turban' });
+    expect(replay.liberatedHeroIds).toEqual([]);
+    expect(states.length).toBe(before);
+  });
+
+  it('旧军团监狱池路径同样释放己方武将并保留归属变更流水', () => {
+    const { system } = makeHeroSystem();
+    system.admit({ armyId: 'ai1', battleId: 'b1', count: 3 });
+    const pool = system.pools.get('ai1');
+    pool.prisonCityId = 'city.2';
+    pool.prisonFactionId = 'han';
+    pool.heroes = ['hero.generic'];
+    system._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'yellow_turban', factionId: 'han', armyId: 'ai1'
+    });
+    const transferred = system.transferCityPrisons({ cityId: 'city.2', toFactionId: 'yellow_turban' });
+    expect(transferred.ok).toBe(true);
+    expect(transferred.liberatedHeroIds).toEqual(['hero.generic']);
+    expect(pool.prisonFactionId).toBe('yellow_turban');
+    expect(pool.heroes).toEqual([]);
+    expect(transferred.changed[0]).toMatchObject({ armyId: 'ai1', count: 3 });
+    expect(system.getHeroState('hero.generic').status).toBe('rescued');
+  });
+
+  it('非 captured 状态的武将在城市易主时不被重复释放', () => {
+    const { system } = makeHeroSystem();
+    const city = system._cityPrison('city.3', { create: true });
+    Object.assign(city, { count: 0, heroes: ['hero.generic'], ownerFactionId: 'han' });
+    system._setHeroState({ heroId: 'hero.generic', status: 'ransomed', originFactionId: 'yellow_turban' });
+    const transferred = system.transferCityPrisons({ cityId: 'city.3', toFactionId: 'yellow_turban' });
+    expect(transferred.liberatedHeroIds).toEqual([]);
+    expect(city.heroes).toEqual(['hero.generic']);
+    expect(system.getHeroState('hero.generic').status).toBe('ransomed');
   });
 });
