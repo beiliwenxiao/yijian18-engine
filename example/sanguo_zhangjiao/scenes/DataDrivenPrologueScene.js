@@ -222,7 +222,9 @@ export class DataDrivenPrologueScene extends BaseGameScene {
       getShopSystem: () => this.shopSystem,
       onBeforeInteract: (npcEntity, npcComponent) => {
         const roleId = npcComponent?.bnpRoleId
-          || (npcComponent?.npcId === 'prison' || npcComponent?.dialogueId === 'dialogue.bnp.prison'
+          || (npcComponent?.npcId === 'prison'
+            || npcComponent?.dialogueId === 'dialogue.bnp.prison'
+            || npcComponent?.npcId === 'npc.bnp_prison_officer'
             ? 'prison'
             : null);
         if (!roleId || !this.buildingNpcFlow?.roles?.has?.(roleId)) return false;

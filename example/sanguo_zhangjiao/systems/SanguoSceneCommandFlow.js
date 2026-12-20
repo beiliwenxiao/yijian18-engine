@@ -224,6 +224,42 @@ const commandMethods = {
         return result?.ok === true;
       });
     }
+    // D15 武将赎金月度弹窗（类似随机商人）：快照带 heroRansomOffer 标记；
+    // 支付赎金走 prisoner.heroRansom 事务命令，暂不处理只清本月报价（下月再询问）。
+    const ransomOffer = this.irreversibleChoiceView?.snapshot?.heroRansomOffer || null;
+    if (ransomOffer) {
+      const isCancel = command.type === 'cancel'
+        || (command.type === 'selectChoice' && command.choiceId === 'later');
+      if (isCancel) {
+        this.prisonerSystem?.clearHeroRansomOffer?.(ransomOffer.heroId);
+        this.irreversibleChoiceView?.close?.();
+        return true;
+      }
+      if (command.type !== 'selectChoice' || command.choiceId !== 'ransom') return true;
+      const view = this.irreversibleChoiceView;
+      view?.setBusy?.(true);
+      return Promise.resolve(this.executePrisonerAction?.('prisoner.heroRansom', {
+        heroId: ransomOffer.heroId
+      })).then(result => {
+        if (result?.ok === true) {
+          this.prisonerSystem?.clearHeroRansomOffer?.(ransomOffer.heroId);
+          view?.close?.();
+        } else {
+          view?.setBusy?.(false);
+          const messages = {
+            heroInTransit: '武将正在押送途中，抵达城市监狱后才能支付赎金。',
+            insufficientCopper: '铜钱不足，无法支付赎金。可攻回关押城市营救，或筹钱后再来。',
+            ransomFundsUnavailable: '对方势力资金不足，暂时无法完成赎金交易。',
+            heroNotPrisoner: '该武将已不在押，无需继续支付赎金。',
+            payerFactionRequired: '无法确认赎金支付方势力，暂时不能赎回。'
+          };
+          this._showScreenTip?.(messages[result?.code]
+            || '赎回未完成：铜钱不足或武将状态已变化，可稍后在俘虏页重试。',
+          { title: '武将赎金' });
+        }
+        return result?.ok === true;
+      });
+    }
     if (this.currentSceneId === 'S06') return this.s06SceneCoordinator._handleS06DefenseChoiceCommand(command);
     if (this.currentSceneId === 'S08') return this.s07s08Coordinator._handleS08RetreatChoiceCommand(command);
     if (this.currentSceneId === 'S14') return this.s11s14SceneCoordinator._handleS14FinalDoctrineCommand(command);

@@ -228,6 +228,40 @@ describe('LegionPanel 俘虏页批量与赎回入口', () => {
     panel.handleMouseClick(ransom.x + 2, ransom.y + 2);
     expect(onPrisonerAction).toHaveBeenCalledWith('ownHeroRansom', { heroId: 'hero.player1' });
   });
+  it('我方被俘武将押送途中：赎回按钮置灰，鼠标与手柄均不触发', () => {
+    const { panel, onPrisonerAction } = makePanel({
+      prisoners: {
+        armyId: 'army.player', atCity: false, count: 0, capacity: 100,
+        targetArmies: [{ armyId: 'army.player' }], heroes: [],
+        ownCapturedHeroes: [
+          { heroId: 'hero.moving', name: '途中将', ransom: 1000, inTransit: true },
+          { heroId: 'hero.idle', name: '在押将', ransom: 800, inTransit: false }
+        ]
+      }
+    });
+    const ctx = createFakeCtx();
+    panel.open();
+    panel._tab = 'prisoners';
+    panel.render(ctx);
+    const moving = panel._prisonerButtons.find(entry =>
+      entry.action === 'ownHeroRansom' && entry.payload.heroId === 'hero.moving');
+    const idle = panel._prisonerButtons.find(entry =>
+      entry.action === 'ownHeroRansom' && entry.payload.heroId === 'hero.idle');
+    expect(moving.disabled).toBe(true);
+    expect(idle.disabled).not.toBe(true);
+
+    panel.handleMouseClick(moving.x + 2, moving.y + 2);
+    expect(onPrisonerAction).not.toHaveBeenCalled();
+
+    // 手柄聚焦到禁用项并激活也不得触发
+    panel._gamepadFocusIndex = panel._focusables.findIndex(entry =>
+      entry.kind === 'prisoner' && entry.payload?.heroId === 'hero.moving');
+    panel._activateGamepadFocus();
+    expect(onPrisonerAction).not.toHaveBeenCalled();
+
+    panel.handleMouseClick(idle.x + 2, idle.y + 2);
+    expect(onPrisonerAction).toHaveBeenCalledWith('ownHeroRansom', { heroId: 'hero.idle' });
+  });
 });
 
 describe('LegionPanel 模态与手柄焦点导航', () => {

@@ -98,6 +98,27 @@ describe('PrisonerSystem 来源幂等与容量', () => {
     expect(result).toMatchObject({ ok: false, code: 'cityDown' });
     expect(system.getPrisoners('a1')).toBe(10);
   });
+
+  it('Q7：自动选城接收 battleId/resultId；手动释放按批次 pool 数生成种子', () => {
+    const calls = [];
+    const { system } = makeSystem({
+      resolveReleaseCity: payload => {
+        calls.push(payload);
+        return { ok: true, cityId: 'c1' };
+      }
+    });
+    system.admit({ armyId: 'a1', battleId: 'b1', count: 10 });
+    system.release({ armyId: 'a1', count: 2 });
+    expect(calls[0]).toMatchObject({
+      armyId: 'a1', count: 2, battleId: 'release:a1:10', resultId: 'n:2'
+    });
+
+    system.resolveOverflow({
+      armyId: 'a1', battleId: 'b1', resultId: 'r1',
+      action: 'release', count: 1
+    });
+    expect(calls[1]).toMatchObject({ battleId: 'b1', resultId: 'r1', count: 1 });
+  });
 });
 
 describe('PrisonerSystem 过夜招降', () => {
@@ -145,6 +166,33 @@ describe('PrisonerSystem 过夜招降', () => {
     expect(failed).toMatchObject({ ok: false, code: 'insufficientResources' });
     expect(poor.system.getPrisoners('a1')).toBe(20);
     expect(first.ok).toBe(true);
+  });
+
+  it('增员后扣款失败：回滚已增员且不扣俘虏，避免免费增员', () => {
+    const rollbacks = [];
+    const { system, reinforced } = makeSystem({
+      // 保证招降成功 >0：第一次 rng 用于名额，后续全部 roll 0 → 成功
+      rng: () => 0,
+      reinforceArmy: ({ armyId, count }) => {
+        reinforced.push({ armyId, count });
+        return { ok: true, added: count };
+      },
+      consumeRecruitCost: () => ({ ok: false, code: 'coinDeductionFailed' }),
+      rollbackReinforce: payload => {
+        rollbacks.push(payload);
+        return { ok: true, applied: payload.count };
+      }
+    });
+    system.admit({ armyId: 'a1', battleId: 'b3', count: 20 });
+    const result = system.recruitOvernight({ armyId: 'a1', day: 12 });
+    expect(result).toMatchObject({
+      ok: false, code: 'coinDeductionFailed', reinforcementRolledBack: true
+    });
+    expect(reinforced.length).toBe(1);
+    expect(rollbacks).toEqual([
+      expect.objectContaining({ armyId: 'a1', count: reinforced[0].count })
+    ]);
+    expect(system.getPrisoners('a1')).toBe(20);
   });
 });
 
@@ -237,6 +285,46 @@ describe('P3 押送与营救', () => {
     expect(system.getPrisoners('player')).toBe(0);
     expect(system.getCityPrison('city.1')).toMatchObject({ count: 20 });
     expect(units.size).toBe(0);
+  });
+
+  it('押送单位注册失败：俘虏与武将全部归还，护卫退款；退款失败记台账', () => {
+    const refunds = [];
+    const { system } = makeEscortSystem({
+      registerEscortUnit: () => ({ ok: false, code: 'registerFailed' }),
+      reinforceArmy: payload => {
+        refunds.push(payload);
+        return payload.count > 0 ? { ok: false, code: 'legionFull' } : { ok: true };
+      }
+    });
+    system.admit({ armyId: 'player', battleId: 'b1', count: 20 });
+    system.captureHero({ heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han' });
+    const created = system.createEscort({
+      ownerArmyId: 'player', originFactionId: 'enemy', count: 20,
+      heroIds: ['hero.generic'], destinationCityId: 'city.1', day: 10
+    });
+    expect(created).toMatchObject({ ok: false, code: 'registerFailed' });
+    expect(system.getPrisoners('player')).toBe(20);
+    expect(system.listHeroPrisoners('player')).toEqual(['hero.generic']);
+    expect(system.listEscorts()).toHaveLength(0);
+    expect(refunds[0]).toMatchObject({ armyId: 'player', count: 4, reason: 'escortGuardsRefund' });
+    expect(system.ledger.some(entry =>
+      entry.type === 'escortGuardRefundFailed' && entry.code === 'legionFull'
+    )).toBe(true);
+  });
+
+  it('押送创建成功后的事件回调抛错不回滚押送账，只记通知失败', () => {
+    const { system } = makeEscortSystem({
+      onEvent: event => {
+        if (event === 'prisoner.escortCreated') throw new Error('mockEscortListener');
+      }
+    });
+    system.admit({ armyId: 'player', battleId: 'b1', count: 5 });
+    const created = system.createEscort({
+      ownerArmyId: 'player', count: 5, destinationCityId: 'city.1', day: 10
+    });
+    expect(created.ok).toBe(true);
+    expect(system.listEscorts()).toHaveLength(1);
+    expect(system.ledger.some(entry => entry.type === 'escortCreateNotifyFailed')).toBe(true);
   });
 
   it('押送队被同一阵营击败：俘虏救回胜方，不化盗匪', () => {
@@ -362,6 +450,78 @@ describe('P4 武将战俘、赎金与保护名单', () => {
     expect(system.executeHero({ heroId: 'hero.plot' })).toMatchObject({ ok: false, code: 'heroNotPrisoner' });
   });
 
+  it('劝降：enlist 端口失败时不移除俘虏；场景登场跳过返回 warning 时记账但仍成功', () => {
+    const { system } = makeHeroSystem({
+      enlistHero: () => ({ ok: false, code: 'heroEnlistSpawnFailed', spawnCode: 'heroSpawnFailed' })
+    });
+    system.captureHero({ heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han' });
+    const refused = system.recruitHero({ heroId: 'hero.generic', armyId: 'player', factionId: 'yellow_turban' });
+    expect(refused).toMatchObject({ ok: false, code: 'heroEnlistSpawnFailed' });
+    expect(system.listHeroPrisoners('player')).toEqual(['hero.generic']);
+    expect(system.getHeroState('hero.generic').status).toBe('captured');
+
+    const warning = makeHeroSystem({
+      enlistHero: () => ({ ok: true, spawnCode: 'heroSpawnUnavailable', warning: 'sceneSpawnSkipped' })
+    });
+    warning.system.captureHero({ heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han' });
+    const recruited = warning.system.recruitHero({
+      heroId: 'hero.generic', armyId: 'player', factionId: 'yellow_turban'
+    });
+    expect(recruited.ok).toBe(true);
+    expect(warning.system.ledger.some(entry =>
+      entry.type === 'heroRecruitSpawnSkipped' && entry.code === 'heroSpawnUnavailable'
+    )).toBe(true);
+  });
+
+  it('处斩：押送途中拒绝（与招降/释放同口径），抵达后可处决', () => {
+    const { system } = makeHeroSystem({
+      getArmyContext: ({ armyId }) => ({ factionId: armyId === 'player' ? 'yellow_turban' : 'han', position: { x: 0, y: 0 } }),
+      deductGuards: ({ count }) => ({ ok: true, applied: count }),
+      registerEscortUnit: () => ({ ok: true }),
+      unregisterEscortUnit: () => ({ ok: true })
+    });
+    system.captureHero({ heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han' });
+    const escort = system.createEscort({
+      ownerArmyId: 'player', originFactionId: 'han', count: 0, heroIds: ['hero.generic'],
+      destinationCityId: 'city.1', day: 20
+    });
+    expect(escort.ok).toBe(true);
+    expect(system.executeHero({ heroId: 'hero.generic' }))
+      .toMatchObject({ ok: false, code: 'heroInTransit' });
+    expect(system.arriveEscort(escort.escortId, { day: 22 }).ok).toBe(true);
+    expect(system.executeHero({ heroId: 'hero.generic' })).toMatchObject({
+      ok: true, status: 'executed'
+    });
+  });
+
+  it('处斩：主将清理端口抛错不阻断主提交，只记清理失败台账', () => {
+    const { system } = makeHeroSystem({
+      clearArmyCommander: () => { throw new Error('mockCommanderPortFailure'); }
+    });
+    system.captureHero({
+      heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han', originArmyId: 'army.han'
+    });
+    const result = system.executeHero({ heroId: 'hero.generic' });
+    expect(result).toMatchObject({ ok: true, status: 'executed' });
+    expect(system.getHeroState('hero.generic').status).toBe('executed');
+    expect(system.ledger.some(entry =>
+      entry.type === 'heroCommanderClearFailed' && entry.code === 'commanderClearThrew'
+    )).toBe(true);
+  });
+
+  it('释放：提交成功后通知回调抛错仍返回 ok，并记通知失败台账', () => {
+    const { system } = makeHeroSystem({
+      onEvent: event => {
+        if (event === 'prisoner.heroReleased') throw new Error('mockReleaseListener');
+      }
+    });
+    system.captureHero({ heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han' });
+    const result = system.releaseHero({ heroId: 'hero.generic' });
+    expect(result).toMatchObject({ ok: true, status: 'released' });
+    expect(system.getHeroState('hero.generic').status).toBe('released');
+    expect(system.ledger.some(entry => entry.type === 'heroReleaseNotifyFailed')).toBe(true);
+  });
+
   it('赎金按统御/官职/等级/政治定价；付款失败不移除战俘', () => {
     let fail = true;
     const paid = [];
@@ -383,6 +543,76 @@ describe('P4 武将战俘、赎金与保护名单', () => {
     expect(done).toMatchObject({ ok: true, status: 'ransomed', factionId: 'han', amount: price.amount });
     expect(paid[0]).toMatchObject({ heroId: 'hero.generic', amount: price.amount, payerFactionId: 'han' });
     expect(system.listHeroPrisoners('player')).toEqual([]);
+  });
+
+  it('ransomHero：付款后提交异常 → 恢复俘虏/状态/报价并退款，返回明确失败', () => {
+    const refunds = [];
+    const { system } = makeHeroSystem({
+      payRansom: () => ({ ok: true, cityId: 'city.paidFrom' }),
+      refundRansom: payload => { refunds.push(payload); return { ok: true }; }
+    });
+    system.captureHero({ heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han' });
+    system.heroRansomOffers.set('hero.generic', {
+      heroId: 'hero.generic', cityId: 'city.1', amount: 123, monthKey: 1
+    });
+    const originalSet = system._setHeroState.bind(system);
+    let failOnce = true;
+    system._setHeroState = state => {
+      if (failOnce && state.status === 'ransomed') {
+        failOnce = false;
+        throw new Error('mockCommitFailure');
+      }
+      return originalSet(state);
+    };
+
+    const result = system.ransomHero({ heroId: 'hero.generic', payerFactionId: 'han' });
+    expect(result).toMatchObject({ ok: false, code: 'ransomCommitFailed' });
+    expect(system.listHeroPrisoners('player')).toEqual(['hero.generic']);
+    expect(system.getHeroState('hero.generic').status).toBe('captured');
+    expect(system.listHeroRansomOffers()).toHaveLength(1);
+    expect(refunds).toEqual([expect.objectContaining({
+      direction: 'refundPayer', payerFactionId: 'han', reason: 'ransomCommitFailed',
+      cityId: 'city.paidFrom'
+    })]);
+  });
+
+  it('ransomHero：提交成功后事件回调抛错不回滚交易，仍返回 ok 并记通知失败台账', () => {
+    const { system } = makeHeroSystem({
+      onEvent: event => {
+        if (event === 'prisoner.heroRansomed') throw new Error('mockListenerFailure');
+      }
+    });
+    system.captureHero({ heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han' });
+    const result = system.ransomHero({ heroId: 'hero.generic', payerFactionId: 'han' });
+    expect(result).toMatchObject({ ok: true, status: 'ransomed' });
+    expect(system.getHeroState('hero.generic').status).toBe('ransomed');
+    expect(system.listHeroPrisoners('player')).toEqual([]);
+    expect(system.ledger.some(entry => entry.type === 'heroRansomNotifyFailed')).toBe(true);
+  });
+
+  it('押送途中禁止赎金交易：ransomHero/acceptHeroRansom 均在付款前拒绝', () => {
+    let paid = 0;
+    const { system } = makeHeroSystem({
+      payRansom: () => { paid += 1; return { ok: true }; },
+      getArmyContext: ({ armyId }) => ({ factionId: armyId === 'player' ? 'yellow_turban' : 'han', position: { x: 0, y: 0 } }),
+      deductGuards: ({ count }) => ({ ok: true, applied: count }),
+      registerEscortUnit: () => ({ ok: true }),
+      unregisterEscortUnit: () => ({ ok: true })
+    });
+    system.captureHero({ heroId: 'hero.generic', captorArmyId: 'player', originFactionId: 'han' });
+    const escort = system.createEscort({
+      ownerArmyId: 'player', originFactionId: 'han', count: 0, heroIds: ['hero.generic'],
+      destinationCityId: 'city.1', day: 20
+    });
+    expect(escort.ok).toBe(true);
+    expect(system.ransomHero({ heroId: 'hero.generic', payerFactionId: 'han' }))
+      .toMatchObject({ ok: false, code: 'heroInTransit' });
+    expect(system.acceptHeroRansom({ heroId: 'hero.generic', payerFactionId: 'han' }))
+      .toMatchObject({ ok: false, code: 'heroInTransit' });
+    expect(system.offerHeroRansom({ heroId: 'hero.generic', payerFactionId: 'han' }))
+      .toMatchObject({ ok: false, code: 'heroInTransit' });
+    expect(paid).toBe(0);
+    expect(system.getHeroState('hero.generic').status).toBe('captured');
   });
 
   it('劝降武将调用 enlisting 端口并归入招降方；押送途中不可招降', () => {
@@ -446,6 +676,37 @@ describe('P4 武将战俘、赎金与保护名单', () => {
 });
 
 describe('任务包 C 城市监狱', () => {
+  it('归属未知的旧档监狱：不得按 AI 出售；城市端口补全后按玩家监狱结算', () => {
+    let faction = null;
+    const sold = [];
+    const { system } = makeSystem({
+      getCityFaction: () => faction,
+      sellPrisoners: payload => { sold.push(payload); return { ok: true }; }
+    });
+    const city = system._cityPrison('city.legacy', { create: true });
+    Object.assign(city, {
+      count: 500, prisonRound: 99, nextPrisonRecruitDay: 1,
+      ownerFactionId: null
+    });
+    const unknown = system.settleAllPrisons({ day: 60, playerFactionId: 'yellow_turban' });
+    expect(unknown.results[0]).toMatchObject({
+      ok: true, skipped: true, code: 'prisonOwnerUnknown'
+    });
+    expect(city.count).toBe(500);
+    expect(sold).toHaveLength(0);
+    expect(system.ledger.some(entry => entry.type === 'prisonOwnerUnknown')).toBe(true);
+
+    faction = 'yellow_turban';
+    const resolved = system.settleAllPrisons({
+      day: 90, playerFactionId: 'yellow_turban',
+      resolvePlayerArmy: () => 'army.player'
+    });
+    expect(city.ownerFactionId).toBe('yellow_turban');
+    // 玩家池只招降、永不出售；即使 prisonRound 已超过 AI 上限也不能卖。
+    expect(resolved.results[0]).not.toMatchObject({ code: 'prisonOwnerUnknown' });
+    expect(sold).toHaveLength(0);
+  });
+
   it('多支军团并入同一城市池；提取时进入指定军团，旧军团池不重复计数', () => {
     const { system } = makeSystem();
     system.admit({ armyId: 'a1', battleId: 'b1', count: 3 });
@@ -521,6 +782,41 @@ describe('任务包 C 城市监狱', () => {
     expect(system.acceptHeroRansom({ heroId: 'hero.generic' }))
       .toMatchObject({ ok: false, code: 'heroNotPrisoner' });
     expect(paid).toHaveLength(1);
+  });
+
+  it('接受赎金：收款失败时退还敌方付款，武将仍在押', () => {
+    const refunds = [];
+    const { system } = makeHeroSystem({
+      receiveRansom: () => ({ ok: false, code: 'ransomReceiveFailed' }),
+      refundRansom: payload => { refunds.push(payload); return { ok: true }; }
+    });
+    system.captureHero({
+      heroId: 'hero.generic', captorArmyId: 'player', captorFactionId: 'yellow_turban',
+      originFactionId: 'han'
+    });
+    const result = system.acceptHeroRansom({ heroId: 'hero.generic' });
+    expect(result).toMatchObject({ ok: false, code: 'ransomReceiveFailed' });
+    expect(refunds).toEqual([expect.objectContaining({
+      direction: 'refundPayer', payerFactionId: 'han', reason: 'ransomReceiveFailed'
+    })]);
+    expect(system.getHeroState('hero.generic').status).toBe('captured');
+  });
+
+  it('接受赎金：释放失败时扣回玩家收款并退还敌方，不留下单向账目', () => {
+    const refunds = [];
+    const { system } = makeHeroSystem({
+      receiveRansom: () => ({ ok: true }),
+      releaseHero: () => ({ ok: false, code: 'releaseBlocked' }),
+      refundRansom: payload => { refunds.push(payload); return { ok: true }; }
+    });
+    system.captureHero({
+      heroId: 'hero.generic', captorArmyId: 'player', captorFactionId: 'yellow_turban',
+      originFactionId: 'han'
+    });
+    const result = system.acceptHeroRansom({ heroId: 'hero.generic' });
+    expect(result).toMatchObject({ ok: false, code: 'releaseBlocked' });
+    expect(refunds.map(entry => entry.direction)).toEqual(['clawbackPayee', 'refundPayer']);
+    expect(system.getHeroState('hero.generic').status).toBe('captured');
   });
 
   it('同一城市的节点/ref 显式别名池合并，武将位置与招募日归一', () => {
@@ -646,6 +942,162 @@ describe('PrisonerSystem 杀俘效果', () => {
   });
 });
 
+describe('D15：AI 城市监狱武将月度循环', () => {
+  it('非玩家武将：招降失败后按定价向原属势力赎卖，武将归还原势力', () => {
+    const events = [];
+    const { system, paid } = makeHeroSystem({
+      rng: () => 0.99, // 招降概率 0.61，roll 0.99 必失败 → 走赎卖
+      onEvent: (event, data) => { if (event) events.push({ event, data }); }
+    });
+    const prison = system._cityPrison('city.1', { create: true });
+    Object.assign(prison, {
+      count: 0, heroes: ['hero.generic'], ownerFactionId: 'han', recruitArmyId: 'army.han'
+    });
+    system._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'wu', factionId: 'han', armyId: null
+    });
+    const cycle = system.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    expect(cycle.offers).toHaveLength(0);
+    expect(cycle.results).toEqual([{
+      heroId: 'hero.generic', cityId: 'city.1', outcome: 'ransomed', amount: 5240, day: 35
+    }]);
+    expect(paid).toEqual([expect.objectContaining({ payerFactionId: 'wu', amount: 5240 })]);
+    expect(prison.heroes).toEqual([]);
+    expect(system.getHeroState('hero.generic')).toMatchObject({
+      status: 'ransomed', factionId: 'wu'
+    });
+    expect(events.some(entry => entry.event === 'prisoner.heroRansomed')).toBe(true);
+  });
+
+  it('非玩家武将：招降成功归入监狱主势力军团', () => {
+    const { system, enlisted } = makeHeroSystem({ rng: () => 0.01 }); // roll < 0.61 → 招降
+    const prison = system._cityPrison('city.2', { create: true });
+    Object.assign(prison, {
+      count: 0, heroes: ['hero.generic'], ownerFactionId: 'han', recruitArmyId: 'army.han'
+    });
+    system._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'wu', factionId: 'han', armyId: null
+    });
+    const cycle = system.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    expect(cycle.results[0]).toMatchObject({ outcome: 'recruited' });
+    expect(enlisted).toEqual([expect.objectContaining({ heroId: 'hero.generic', factionId: 'han' })]);
+    expect(prison.heroes).toEqual([]);
+    expect(system.getHeroState('hero.generic')).toMatchObject({
+      status: 'recruited', factionId: 'han', armyId: 'army.han'
+    });
+  });
+
+  it('赎卖付款失败则继续关押，不处斩不出售', () => {
+    const { system } = makeHeroSystem({
+      rng: () => 0.99,
+      payRansom: () => ({ ok: false, code: 'ransomFundsUnavailable' })
+    });
+    const prison = system._cityPrison('city.3', { create: true });
+    Object.assign(prison, {
+      count: 0, heroes: ['hero.generic'], ownerFactionId: 'han', recruitArmyId: 'army.han'
+    });
+    system._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'wu', factionId: 'han', armyId: null
+    });
+    const cycle = system.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    expect(cycle.results[0]).toMatchObject({ outcome: 'held', reason: 'ransomFundsUnavailable' });
+    expect(prison.heroes).toEqual(['hero.generic']);
+    expect(system.getHeroState('hero.generic').status).toBe('captured');
+  });
+
+  it('玩家被俘武将：每月生成一次赎金报价并保持关押；同月幂等，清后下月再报', () => {
+    const events = [];
+    const { system } = makeHeroSystem({
+      rng: () => 0.01,
+      onEvent: (event, data) => { if (event) events.push({ event, data }); }
+    });
+    const prison = system._cityPrison('city.4', { create: true });
+    Object.assign(prison, {
+      count: 0, heroes: ['hero.player'], ownerFactionId: 'han', recruitArmyId: 'army.han'
+    });
+    system._setHeroState({
+      heroId: 'hero.player', status: 'captured',
+      originFactionId: 'yellow_turban', factionId: 'han', armyId: null
+    });
+    const first = system.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    expect(first.offers).toHaveLength(1);
+    expect(first.offers[0]).toMatchObject({
+      heroId: 'hero.player', cityId: 'city.4', amount: 5240, monthKey: 1
+    });
+    expect(events.some(entry => entry.event === 'prisoner.heroRansomOfferPending')).toBe(true);
+    expect(prison.heroes).toEqual(['hero.player']);
+    expect(system.getHeroState('hero.player').status).toBe('captured');
+    expect(system.listHeroRansomOffers()).toHaveLength(1);
+
+    const replay = system.settleCityPrisonHeroes({ day: 40, playerFactionId: 'yellow_turban' });
+    expect(replay.offers).toHaveLength(0);
+
+    expect(system.clearHeroRansomOffer('hero.player')).toBe(true);
+    expect(system.listHeroRansomOffers()).toHaveLength(0);
+    const nextMonth = system.settleCityPrisonHeroes({ day: 65, playerFactionId: 'yellow_turban' });
+    expect(nextMonth.offers).toHaveLength(1);
+    expect(nextMonth.offers[0]).toMatchObject({ heroId: 'hero.player', monthKey: 2 });
+  });
+
+  it('D15 收尾：赎回成功（任意入口）立即清本月报价，防残留已赎回武将弹窗', () => {
+    const { system, paid } = makeHeroSystem({ rng: () => 0.01 });
+    const prison = system._cityPrison('city.5', { create: true });
+    Object.assign(prison, {
+      count: 0, heroes: ['hero.player'], ownerFactionId: 'han', recruitArmyId: 'army.han'
+    });
+    system._setHeroState({
+      heroId: 'hero.player', status: 'captured',
+      originFactionId: 'yellow_turban', factionId: 'han', armyId: null
+    });
+    system.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    expect(system.listHeroRansomOffers()).toHaveLength(1);
+
+    const result = system.ransomHero({ heroId: 'hero.player', day: 36 });
+    expect(result).toMatchObject({ ok: true, heroId: 'hero.player', status: 'ransomed' });
+    expect(paid).toHaveLength(1);
+    expect(system.listHeroRansomOffers()).toHaveLength(0);
+    expect(prison.heroes).toEqual([]);
+  });
+
+  it('玩家自己的监狱不参与 AI 月度循环；快照保留未决报价', () => {
+    const { system } = makeHeroSystem({ rng: () => 0.01 });
+    const playerPrison = system._cityPrison('city.mine', { create: true });
+    Object.assign(playerPrison, {
+      count: 0, heroes: ['hero.generic'], ownerFactionId: 'yellow_turban', recruitArmyId: 'army.player'
+    });
+    system._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'wu', factionId: 'yellow_turban', armyId: null
+    });
+    const cycle = system.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    expect(cycle.offers).toHaveLength(0);
+    expect(cycle.results).toHaveLength(0);
+    expect(playerPrison.heroes).toEqual(['hero.generic']);
+    expect(system.getHeroState('hero.generic').status).toBe('captured');
+
+    const source = makeHeroSystem({ rng: () => 0.99 }).system;
+    const aiPrison = source._cityPrison('city.9', { create: true });
+    Object.assign(aiPrison, {
+      count: 0, heroes: ['hero.generic'], ownerFactionId: 'han', recruitArmyId: 'army.han'
+    });
+    source._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'yellow_turban', factionId: 'han', armyId: null
+    });
+    source.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    const restored = makeHeroSystem({ rng: () => 0.99 }).system;
+    expect(restored.restore(source.serialize())).toMatchObject({ ok: true });
+    expect(restored.listHeroRansomOffers()).toHaveLength(1);
+    expect(restored.listHeroRansomOffers()[0]).toMatchObject({
+      heroId: 'hero.generic', cityId: 'city.9', monthKey: 1
+    });
+    expect(restored._cityPrison('city.9').heroCycleMonthKey).toBe(1);
+  });
+});
+
 describe('PrisonerSystem 快照', () => {
   it('序列化/恢复保留池子、来源幂等键与最近招降日', () => {
     const { system } = makeSystem();
@@ -731,5 +1183,57 @@ describe('城市易主释放己方被俘武将', () => {
     expect(transferred.liberatedHeroIds).toEqual([]);
     expect(city.heroes).toEqual(['hero.generic']);
     expect(system.getHeroState('hero.generic').status).toBe('ransomed');
+  });
+
+  it('换旗清空旧 recruitArmyId；AI 武将月度招降只使用按新势力解析的军团', () => {
+    const resolved = [];
+    const { system, enlisted } = makeHeroSystem({
+      rng: () => 0.01, // 必招降成功
+      resolvePrisonRecruitArmy: payload => {
+        resolved.push(payload);
+        // 模拟装配器：新主 han 只有 army.han，旧玩家军团不可用。
+        return payload.factionId === 'han' ? { armyId: 'army.han' } : null;
+      }
+    });
+    const prison = system._cityPrison('city.4', { create: true });
+    Object.assign(prison, {
+      count: 0, heroes: ['hero.generic'], ownerFactionId: 'yellow_turban',
+      recruitArmyId: 'army.player'
+    });
+    system._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'wu', factionId: 'yellow_turban', armyId: null
+    });
+
+    system.transferCityPrisons({ cityId: 'city.4', toFactionId: 'han' });
+    expect(prison.recruitArmyId).toBeNull();
+
+    const cycle = system.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    expect(cycle.results[0]).toMatchObject({ outcome: 'recruited' });
+    expect(resolved[0]).toMatchObject({
+      cityId: 'city.4', factionId: 'han', preferredArmyId: null
+    });
+    expect(enlisted[0]).toMatchObject({ heroId: 'hero.generic', factionId: 'han' });
+    expect(system.getHeroState('hero.generic')).toMatchObject({ armyId: 'army.han' });
+  });
+
+  it('换旗后无同势力军团：AI 武将不招降也不误补进旧军团，继续关押并尝试赎卖', () => {
+    const { system, enlisted } = makeHeroSystem({
+      rng: () => 0.01,
+      resolvePrisonRecruitArmy: () => null
+    });
+    const prison = system._cityPrison('city.5', { create: true });
+    Object.assign(prison, {
+      count: 0, heroes: ['hero.generic'], ownerFactionId: 'han',
+      recruitArmyId: 'army.player'
+    });
+    system._setHeroState({
+      heroId: 'hero.generic', status: 'captured',
+      originFactionId: 'wu', factionId: 'han', armyId: null
+    });
+    const cycle = system.settleCityPrisonHeroes({ day: 35, playerFactionId: 'yellow_turban' });
+    // roll 虽低，但没有接收军团 → 不走招降；继续走赎卖（赎卖成功则离开监狱）。
+    expect(enlisted).toHaveLength(0);
+    expect(cycle.results[0].outcome).not.toBe('recruited');
   });
 });

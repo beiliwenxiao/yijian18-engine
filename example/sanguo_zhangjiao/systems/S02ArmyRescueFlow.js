@@ -366,6 +366,8 @@ export class S02ArmyRescueCoordinator {
           }) || prisoners.listCityPrisons?.()
             .find(entry => cityRefs.includes(String(entry.cityId))) || null)
           : null;
+        // 无城市监狱（如 S02 营地）：回退随军俘虏池，允许在此释放/处决/押送；
+        // atCity=false 时不提供「提回」，D11 的抵达城市限制仍由城市命令把关。
         const pool = cityPrison || prisoners.getPool?.(armyId) || null;
         const heroIds = cityPrison
           ? (cityPrison.heroes || [])
@@ -440,7 +442,7 @@ export class S02ArmyRescueCoordinator {
           if (result?.ok === false) {
             const messages = {
               heroProtected: '该武将受剧情保护，不能处置。',
-              heroInTransit: '武将正在押送途中，抵达后才能处置。',
+              heroInTransit: '武将正在押送途中，抵达后才能处置或赎回。',
               insufficientPrisoners: '俘虏数量不足。',
               noPrisoners: '没有可押送的俘虏。',
               mustVisitPrisonCity: '必须亲自抵达该城市监狱后才能办理。',

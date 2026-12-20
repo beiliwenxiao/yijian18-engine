@@ -437,11 +437,13 @@ describe('SceneArmyOrderFlow 围城（2026-12-03 攻城制）', () => {
     expect(issued).toMatchObject({ ok: false, code: 'siegeInProgress' });
   });
 
-  it('日切推进：每天一回合战报；守军耗尽 → 城破（captured + BattleResult）', () => {
+  it('日切推进：每天一回合战报；守军耗尽 → 城破（captured + BattleResult + 城市换旗端口）', () => {
     let day = 1;
     const applied = [];
+    const capturedCities = [];
     const { system, flow } = makeFixture({ layer: cityLayer(), getDay: () => day });
     flow.applyBattleResult = result => applied.push(result);
+    flow.onCityCaptured = payload => { capturedCities.push(payload); return { ok: true }; };
     registerArmy(system, { roster: { count: 300 } });
     const events = eventsOf(system);
     flow.update(500);
@@ -461,6 +463,9 @@ describe('SceneArmyOrderFlow 围城（2026-12-03 攻城制）', () => {
     expect(applied).toHaveLength(1);
     expect(applied[0]).toMatchObject({ winnerFactionId: 'yellow_turban', affectedCityId: 'city.x' });
     expect(events.some(entry => entry.event === 'city.captured')).toBe(true);
+    expect(capturedCities).toEqual([expect.objectContaining({
+      cityId: 'city.x', factionId: 'yellow_turban'
+    })]);
     expect(system.getUnit('army.player').siege).toBeNull();
   });
 

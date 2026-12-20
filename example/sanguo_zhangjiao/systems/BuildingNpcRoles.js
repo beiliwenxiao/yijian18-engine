@@ -326,22 +326,31 @@ export function createPrisonRole() {
     buildView(ctx) {
       const cityId = ctx.prisonCityId || null;
       const count = Math.max(0, toInt(ctx.prisonCount));
+      const fieldCount = Math.max(0, toInt(ctx.prisonFieldCount));
+      const fieldHeroCount = Math.max(0, toInt(ctx.prisonFieldHeroCount));
       return {
         canConfirm: true,
         cityId,
         intro: cityId
           ? `监狱官翻开名册：“本城在押 ${count} 名普通俘虏，武将 ${toInt(ctx.prisonHeroCount)} 名。每月普通士兵可自动招降一次，武将由你亲自处置。”`
-          : '监狱官摇头：“这里没有你能提领的城市监狱。请亲自到驻军城市后再来。”',
+          : (fieldCount > 0 || fieldHeroCount > 0
+            ? `监狱官翻着随军名册：“营地现有 ${fieldCount} 名普通俘虏、${fieldHeroCount} 名武将。可先处置随军俘虏；要提回城市监狱里的人，须亲自抵达那座城市。”`
+            : '监狱官摇头：“这里没有你能提领的城市监狱，军中也没有在押俘虏。请亲自到驻军城市后再来。”'),
         confirmText: '查看俘虏与武将',
         donePlaceholder: '监狱官打开牢门旁的名册，俘虏处置页已经展开。'
       };
     },
     async execute(ctx) {
-      if (!ctx.prisonCityId) {
-        return { ok: false, message: '必须亲自抵达设有监狱的城市，才能查看和提回俘虏。' };
+      if (!ctx.prisonCityId && !(ctx.prisonFieldCount > 0 || ctx.prisonFieldHeroCount > 0)) {
+        return { ok: false, message: '必须亲自抵达设有监狱的城市，或军中确有在押俘虏，才能查看和处置。' };
       }
       ctx.openPrisonPanel?.({ cityId: ctx.prisonCityId });
-      return { ok: true, message: '俘虏名册已展开：可提回随军、释放、处决，或接受敌方赎金。' };
+      return {
+        ok: true,
+        message: ctx.prisonCityId
+          ? '俘虏名册已展开：可提回随军、释放、处决，或接受敌方赎金。'
+          : '随军俘虏名册已展开：可释放、处决或押送城市监狱。'
+      };
     }
   };
 }

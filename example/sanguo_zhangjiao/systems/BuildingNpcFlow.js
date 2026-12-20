@@ -473,6 +473,9 @@ export class BuildingNpcFlow {
       }
     }
     const resolvedPrisonCityId = prison?.cityId || prisonRefs[0] || null;
+    const fieldPool = role.id === 'prison'
+      ? (this.scene.prisonerSystem?.getPool?.(armyId) || null)
+      : null;
     const npcId = role.id;
     const seq = () => ++this._seq;
     const operationId = kind => `bnp:${npcId}:${kind}:${seq()}`;
@@ -499,6 +502,9 @@ export class BuildingNpcFlow {
       commandCap: this.resolveCommandCap(),
       scattered,
       prisonCityId: resolvedPrisonCityId,
+      // 营地监狱官（S02）无城市可提领时，允许打开随军俘虏页处理在押俘虏。
+      prisonFieldCount: fieldPool?.count || 0,
+      prisonFieldHeroCount: fieldPool?.heroes?.length || 0,
       prisonCount: prison?.count || 0,
       prisonHeroCount: prison?.heroes?.length || 0,
       openPrisonPanel: () => {

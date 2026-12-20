@@ -265,4 +265,22 @@ describe('BuildingNpcFlow', () => {
     expect(panel.visible).toBe(true);
     expect(panel.positionApplied).toBe(1);
   });
+
+  it('监狱官：营地无城市监狱但有随军俘虏时，可打开随军俘虏页（不提回城市）', async () => {
+    const { flow, scene, dialogue } = createFixture();
+    scene.resolveVisitedPrisonCity = () => ({ ok: false, code: 'mustVisitPrisonCity' });
+    scene.prisonerSystem = {
+      getPool: () => ({ count: 4, heroes: ['hero.field'] })
+    };
+    const panel = { _tab: 'legion', visible: false, _applyOpenPosition() {} };
+    scene.context = { ui: { legionPanel: panel } };
+
+    expect(flow.interact({ npcId: 'prison', source: 'scene' }).ok).toBe(true);
+    const startNode = dialogue.dialogues.get('dialogue.bnp.prison').nodes.get('start');
+    expect(startNode.text).toContain('营地现有 4 名普通俘虏、1 名武将');
+    const opened = await flow.execute({ npcId: 'prison' });
+    expect(opened).toMatchObject({ ok: true, accepted: true });
+    expect(panel._tab).toBe('prisoners');
+    expect(panel.visible).toBe(true);
+  });
 });

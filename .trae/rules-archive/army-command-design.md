@@ -429,6 +429,147 @@ placement(kind:'army', ref:'army.s02.guard', faction?, tags?)
   `BattleEntryService.leaveBattle` 顶层只返回 `identity/effects/session`，`battleId` 在 `session.battleId`——
   `battle.entry.leave` 传给 `settleBattle` 的 battleId 必须 `left.battleId || left.session?.battleId`，否则恒
   `battleIdRequired`、战败/逃亡账落不了地。
+- **遗留项二次裁定（2026-12-20）**：①非玩家控制城市的监狱武将做月度循环——AI 不主动处斩武将，
+  可招降/赎卖/售卖；被俘武将原属玩家势力时每月弹窗询问（交互同随机商人），其余静默记日志；
+  ②AI 出售俘虏收入只加所在城市 `resources.coin`，不做势力金库/按城分配/抽成；③过夜招降只接
+  主动扎营与 S01 剧情过夜，S02 夜战等其他休息点不触发；④押送队出发硬性要求路网节点可达，
+  移除直线推进/跨日到达兜底；⑤城市监狱需补固定监狱建筑与固定监狱官 NPC（场景摆放+对话）；
+  ⑥暂缓：玩家武将失陷专属剧情、剧情任务接入状态事件、老巢一期扩展、连续 G/M 问题、武将美术。
+  ⑦`support` 身份战败/逃亡/被俘的战果账只结算参战支援军团本身，不影响玩家主军
+  （`takeover` 结算主军、`observe` 跳过，见交接文档 Q10/D21）。
+- **2026-12-20 裁定落地要点**：
+  - D18：`prisoner.sendToPrison` 出发前必须经 `scene.armyOrderFlow._resolveEscortDestinationNodeId`
+    解析到路网节点，缺节点返回 `routeNodeRequired`；`_advancePrisonerEscorts` 只沿最短路逐路点推进，
+    无路点/无节点**原地待命**（停摆日志按 escort×游戏日去重，`escortRouteNodeMissing/PathMissing`），
+    不再直线穿地形或跨日兜底到达。
+  - D21：`battle.entry.leave` 对 `support` 身份只结算 `session.armyId`，未记录时跳过返回
+    `supportArmyUnknown`（不回落战役定义军/玩家主军）；`battle.entry.join` 必须透传 `arrived`
+    （support 入场硬校验 `playerOnsite && arrived`，漏传恒 `supportMustArriveInPerson`）。
+  - D15：`PrisonerSystem.settleCityPrisonHeroes` 随 `settleAllPrisons` 日切触发，按 30 日月份桶
+    幂等（`prison.heroCycleMonthKey`，随快照保存）；AI 城市监狱武将不处斩不出售——原属玩家势力的
+    武将只生成月度报价（`heroRansomOffers`，事件 `prisoner.heroRansomOfferPending`），
+    弹窗复用 `irreversibleChoiceView`（快照带 `heroRansomOffer` 标记），命令分支在
+    `SanguoSceneCommandFlow.handleIrreversibleChoice`，支付走 `prisoner.heroRansom`；其余武将
+    静默处理：先按普通招降概率 roll `recruitHero`（入 `prison.recruitArmyId`），失败再
+    `ransomHero` 向原属势力赎卖（`payRansom` 端口扣原势力城市铜钱），付款失败继续关押；
+    `ransomHero` 成功路径内部清 `heroRansomOffers`（任意入口赎回即清报价，弹窗命令分支
+    later/cancel 也清），测试覆盖在 `test/sanguoSceneCommandFlow.heroRansomChoice.test.js`
+    （经 `SanguoSceneCommandCoordinator` + mock scene 驱动，无需导出 `commandMethods`）。
+  - **装配器大 options 对象同 key 覆盖坑**：`PrisonerSystem` 选项末尾的
+    `onEvent: battleSettlementConfig.onEvent` 会覆盖对象前面同名字段——给 PrisonerSystem
+    加事件必须**合并进末尾那个 onEvent**（先透传原回调再处理新事件），另起 `onEvent:` 键会被静默吞掉。
+  - D19：监狱建筑 `building.city.prison`（SVG `s09.environment.cityPrison`）与监狱官
+    `npc.bnp_prison_officer` 已摆进 S02 营地模板层（TPL-S02-camp）与 S10；场景内识别在
+    `DataDrivenPrologueScene.onBeforeInteract` 按 `npcComponent.npcId === 'npc.bnp_prison_officer'`
+    路由到 BuildingNpcFlow prison 角色（大地图动态监狱标记保留作引导）。
+  - **城市场景坐标口径坑（2026-12-20 实查）**：场景实体是局部坐标（S10 约 0~1135），
+    `worldRouteLayer` 节点是世界坐标（16000+），`findNearestNode` 不做坐标转换。因此
+    `resolveVisitedPrisonCity` 不能只靠玩家 transform 吸附世界节点——城市场景内永远判
+    “未抵达”。修法：`worldLogic.nodes[].sceneId`（或 `ref.sceneId`）声明节点对应场景，
+    以及 `cityStates[].sceneId` 作为无世界节点城池的第二绑定源（S11 广宗/S12 下曲阳）；
+    解析时**当前场景绑定优先**，无绑定才退回世界坐标吸附；S03/S04/S05/S07/S09/S10
+    已绑世界节点，S11/S12 绑在城市记录上。
+    同时 `requireOwned` 默认 true：城市 `factionId` 必须等于玩家势力（Q5 城易主后敌城
+    不能提人/处决），城市状态优先于节点 `ownerFactionId`。
+    S02 这类无城市绑定的营地监狱官允许打开**随军俘虏池**（`prisonFieldCount`），
+    但 `atCity=false` 不提供提回；城市命令仍必须通过 visited 校验。
+  - **攻城换旗必须同步城市行政账本（2026-12-20 补）**：`SceneArmyOrderFlow._applyCapture`
+    原本只 `transferCityPrisons` + emit `city.captured`，而 `CityAdministrationService.factionId`
+    没有任何监听者更新（`captureCity` 仅由 `city.capture` 命令调用，战略/围城真实链路不走它），
+    导致税收/招募与 `resolveVisitedPrisonCity` 阵营校验读到旧阵营。现已加
+    `onCityCaptured` 端口：装配器只 `setCity({...city, factionId})` + commit，
+    **不调 `captureCity`**（民心/损毁/资源转移已由围城战损与 CityWarSystem 结算，避免重复惩罚）；
+    同阵营重复回调返回 `unchanged` 不提交。实时攻城/剧情改旗若存在独立链路，也必须走同一同步。
+  - **城市监狱 `recruitArmyId` 必须随换旗失效（2026-12-20）**：押送抵达时该字段被设为
+    `escort.ownerArmyId`（玩家押送即玩家军团），旧实现换旗不清空，AI 夺回城市后月度
+    招降会把士兵/武将补进**旧主军团**。现在 `transferCityPrisons` 换旗即置 null；
+    `resolvePrisonRecruitArmy` 端口按 `factionId` 从 `armyOrderSystem.listUnits()`
+    重新选择（`kind==='army'`、非 `prisonerEscort`，preferred 也要重新校验势力），
+    普通兵 `settlePrisonDay` 与武将 `settleCityPrisonHeroes` 共用
+    `_resolveCityRecruitArmy`；找不到同势力军团时跳过招降（武将继续走赎卖/关押），
+    **绝不回落使用未校验的旧军团 id**。端口缺省（纯领域测试）才沿用旧字段。
+  - **招降事务顺序（2026-12-20 补）**：`_recruitFromPool` 先 `reinforceArmy` 增员、
+    再 `consumeRecruitCost` 扣资源、最后才扣俘虏。因此扣款失败必须经
+    `rollbackReinforce`（装配器 = `withdrawSoldiers`）撤回已增员，并返回
+    `reinforcementRolledBack`；回滚失败写 `prisonRecruitRollbackFailed` 台账。
+    玩家扣款端口在**任何 removeLedger 之前**先一次性校验粮+铜钱余额（旧实现先扣粮
+    再试扣钱，钱不足会留下半提交）；AI 端口本来就是先验两项再扣。
+  - **赎金流程的补偿链（2026-12-20）**：
+    - `acceptHeroRansom` 跨三方（敌方付款 → 玩家/AI 收款 → 释放武将）：收款失败要
+      `refundRansom({direction:'refundPayer'})` 退敌方；释放失败要先
+      `refundRansom({direction:'clawbackPayee'})` 扣回收款、再退敌方。
+    - `ransomHero`（玩家/原属势力付款赎回己方将）：付款后内存提交段
+      （移除位置→写 heroState→清报价→台账）包 try；提交异常必须
+      `_restoreHeroToLocation` 放回原池/押送队、恢复原 heroState 与报价，再
+      `refundPayer` 退款并返回 `ransomCommitFailed`。
+    - **提交成功后的 `_emit/onHeroStateChanged` 异常不回滚交易**：状态已是事实，
+      只记 `heroRansomNotifyFailed` 台账并仍返回 ok，否则调用方会误判失败而重试/退款。
+    - 补偿本身失败写 `heroRansomRefundFailed/ClawbackFailed/Missing` 等台账，禁止静默。
+    - **退款原路返回**：`payRansom` 返回的 `cityId`（AI 可能从任一余额足够的城市扣款）
+      必须随付款结果保存并透传给 `refundPayer`；退款端口优先写该城，不能默认退到
+      该势力第一座城。`clawbackPayee` 同理优先使用收款 `cityId`。
+    - 城市 coin 扣回时用 `balance + delta` 判负，不能先 `Math.max(0,balance)` 再判
+      （否则余额不足会被钳成 0，等于免费销账）。
+  - **剧情/实时/命令改旗必须走 `scene.syncCityFaction`（2026-12-20，12-21 补）**：战略
+    `onCityCaptured`、`city.capture` 命令与 S09 广宗守军覆灭的剧情改旗共用该口
+    （行政换旗 + commit + `transferCityPrisons` + 后勤同步）。默认只改 factionId；
+    `city.capture` 传 `applyCaptureEffects:true` 保留 `captureCity` 的民心/损毁/资源转移，
+    其返回里的 `transferred` 仍是资源表，监狱移交列表读 `prisonTransferred`。
+    **禁止再直写 blackboard `cityStates` 改 factionId 作为“兜底”**：那会造成城头已变色、
+    监狱仍属旧主的半成功状态。S09 同步失败时不提交 `story.s09.guangzongTaken`，保留待结算
+    状态逐帧重试并只提示一次；错误必须抛出/显示，不能掩盖。`enlistHero` 的军事登记失败
+    必须中止招降；`heroSpawnUnavailable/heroDefinitionMissing`（战略场景无实体/无场景蓝图）
+    只记 `heroRecruitSpawnSkipped` 不阻断，`heroSpawnFailed`/抛错则返回失败、保留在押。
+  - **押送创建回滚不能吞掉护卫退款失败（2026-12-20）**：`createEscort` 注册大地图
+    单位失败时归还俘虏/武将并 `reinforceArmy(reason:'escortGuardsRefund')` 退护卫；
+    但该端口受领兵上限约束，可能返回 `legionFull`，旧代码忽略结果等于静默丢兵。
+    现失败写 `escortGuardRefundFailed` 台账（含 count/code）。`escorts.set` 成功后
+    `escortCreated` 事件回调抛错只记 `escortCreateNotifyFailed`，**不回滚**押送账
+    （否则已注册单位 + 重复退款更难收拾）。
+  - **押送途中禁止一切赎金交易（2026-12-21 用户裁定）**：`ransomHero`、
+    `acceptHeroRansom` 与报价入口 `offerHeroRansom` 必须在 `_findHeroLocation` 后、
+    **任何付款之前**检查 `location.escort` 并返回 `heroInTransit`（与
+    `recruitHero/releaseHero/executeHero` 同口径）。UI 我方被俘武将行 `inTransit` 时
+    赎回按钮 `disabled`、文案“押送中”，鼠标与手柄激活都不触发；月度弹窗若仍持旧报价，
+    成交失败要提示“押送途中，抵达后才能赎回”。不要只靠 UI 置灰，命令/弹窗最终都汇到
+    领域守卫。`prisoner.heroRansom` 必须用 `registerPrisonerAction` 同时注册到场景命令表
+    与 UI 直连 `prisonerActions`，否则面板按钮调用会得到 `prisonerCommandUnavailable`。
+  - **玩家俘虏命令的 armyId 必须校验归属（2026-12-20）**：`sendToPrison`、
+    `extractFromCity`、`heroRecruit` 不能信任 payload.armyId——统一走
+    `resolvePlayerArmyForCommand`：已注册军团须 `factionId===playerFactionId`
+    且非 `prisonerEscort`；**显式传入但查不到的 id 一律 `unknownArmy`**
+    （不要用 `scene.playerArmyId` 作例外，否则测试/旧档里 playerArmyId 为空时会被绕过）；
+    未显式传 id、回退当前主军的旧路径保持兼容。
+  - **押送目的地必须归一且属于本方（2026-12-20）**：`prisoner.sendToPrison` 不能只查
+    路网节点——显式 `cityId` 还要经 `worldRouteLayer.resolveTarget({cityId})` 找节点，
+    以 `node.ref.id` / `cityAdministrationService.id` 归一为监狱池唯一键（否则同一城
+    会出现 `city.s10` 与 `city.s10_guangcheng_camp` 两份池）；城市阵营与押送军团
+    `factionId` 不一致时返回 `prisonCityNotOwned`，禁止把俘虏送进敌城。
+    注意命令注册回调位于 `armyOrderConfig` 块外，访问军团系统必须用
+    `scene.armyOrderSystem`，不能直接引用块内 `const/let armyOrderSystem`（ReferenceError）。
+  - **归属未知的城市监狱不得按 AI 出售（2026-12-20）**：旧档/手工建池可能缺
+    `ownerFactionId`，而 `settleAllPrisons` 旧逻辑把“不等于玩家势力”一律当 AI，
+    会走 `prisonRound>=max` 后的自动出售（不可逆，可能卖掉玩家旧档俘虏）。
+    现统一走 `_resolvePrisonOwnerFaction`：字段缺失先用 `getCityFaction` 懒补全；
+    仍未知则 `settleAllPrisons`/`settlePrisonDay(isCityPool)` 返回
+    `prisonOwnerUnknown` 并保持关押（每城记一次台账），武将月度循环也跳过，
+    **禁止把未知归属默认成 AI**。
+  - **武将处置的统一守卫与提交（2026-12-20）**：`recruitHero/releaseHero/executeHero`
+    都必须在付款/外部效果**之前**拒绝 `location.escort`（`heroInTransit`）——UI 置灰只是
+    表现，服务端不能漏（旧 `executeHero` 漏守卫）。`_clearCommander` 是附带清理端口，
+    返回失败或抛错只写 `heroCommanderClearFailed` 台账，**不得阻断**处决/招降主提交；
+    `executeHero/releaseHero` 的内存提交段异常要 `_restoreHeroToLocation` 放回并返回
+    `heroExecuteCommitFailed/heroReleaseCommitFailed`；提交成功后的事件/UI 回调异常
+    只记 `*NotifyFailed`，不回滚、仍返回 ok。
+  - Q7 释放选城（2026-12-20 核对修复）：`resolveReleaseCity` 只接受 `kind==='city'` 且
+    `cityAdministrationService.getCity` 存在的节点——`pass/fortress` 无城市记录，选中会让
+    `releaseToCity` 返回 `unknownCity`、整次释放失败；起点 `findNearestNode` 失败必须直接
+    `releaseFieldFallback`（不能跳过 hop 过滤把全图城市当候选）；候选路径按 `edgeIds.length<=5`。
+    哈希种子为 `battleId|resultId|armyId`，取模改用 32 位高位比例映射（FNV 低位对
+    `battle.i|result.i` 同尾号变化有奇偶抵消，24 个种子曾全部落到索引 0）。
+    `resolveOverflow` 必须把 `battleId/resultId` 透传给 `release`；手动释放无战斗来源时
+    `PrisonerSystem.release` 用释放前 pool 数构造批次种子（`release:<armyId>:<poolCount>`），
+    否则同一军团每次释放都选同一城。
 
 ### 15.2 武将角色化、通用切控与图鉴（2026-12-17）
 

@@ -83,6 +83,7 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     this._unauthorizedHarvestOperations = new Set();
     // 广宗攻城战（粮道三期）：3000 守军状态机挂 AFTER_SCENE 帧钩子；易主在攻占时点翻转（方案 A）
     this._guangzongTaken = false;
+    this._guangzongSyncFailed = false;
     /** 亲自介入：绑定后是否已实际抵达 S09（抵达前不算撤离，修复介入竞态）。 */
     this._interventionArrived = false;
     scene.sceneRuntime?.onFramePhase?.(FramePhase.AFTER_SCENE, () => this._updateGuangzongAssault(), 's09GuangzongAssault');
@@ -172,18 +173,31 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
       raid.lastAlive = alive + spawnCount;
     }
     if (!isPoolExhausted(raid)) return;
-    // 3000 守军尽没：城头易帜（cityStates ref 优先 → 染色/粮道/通行全链翻转）+ 事实提交
+    // 3000 守军尽没：必须先经统一换旗口完成行政归属 + 监狱移交，再提交占领事实。
+    // 不允许直写 blackboard 造成“城头已变色、监狱仍属旧主”的半成功状态；
+    // 失败时保留待结算状态逐帧重试，并只提示一次错误。
+    const synced = typeof scene.syncCityFaction === 'function'
+      ? scene.syncCityFaction({
+        cityId: 'city.s09_guangzong_camp',
+        factionId: 'yellow_turban',
+        byUnitId: this._siegeIntervention?.unitId || null
+      })
+      : { ok: false, code: 'cityFactionSyncUnavailable' };
+    if (synced?.ok !== true) {
+      if (!this._guangzongSyncFailed) {
+        this._guangzongSyncFailed = true;
+        const code = synced?.code || 'cityFactionSyncFailed';
+        console.error('[S09RefugeeFlow] 广宗换旗/监狱移交失败，占领事实暂不提交:', code, synced);
+        scene._showScreenTip?.(
+          `广宗守军已覆灭，但城市归属与监狱移交未完成（${code}）。请检查城市状态；系统会自动重试。`,
+          { title: '广宗占领结算失败' }
+        );
+      }
+      return;
+    }
+    this._guangzongSyncFailed = false;
     this._guangzongTaken = true;
     this._completeSiegeInterventionVictory();
-    const blackboard = scene.gameLoader?.blackboard;
-    const cityStates = blackboard?.get?.('cityStates');
-    const city = Array.isArray(cityStates)
-      ? cityStates.find(entry => entry && String(entry?.id) === 'city.s09_guangzong_camp')
-      : null;
-    if (city && city.factionId !== 'yellow_turban') {
-      city.factionId = 'yellow_turban';
-      blackboard?.set?.('cityStates', cityStates);
-    }
     scene.foodLedgerSystem?.registerCamp?.({
       campId: 'granary.guangzong',
       ownerFactionId: 'yellow_turban'

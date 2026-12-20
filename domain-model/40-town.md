@@ -147,12 +147,12 @@
 - [14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S10 四件套迁营地建造面板、建造入口收敛的后续规划。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（10 个，6,128 行）
+### 模块清单（10 个，6,143 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [BuildingNpcFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcFlow.js) | 549 | BuildingNpcFlow | registerRole, storyState, isUnlocked, unlock, getMapMarkers, interact, execute, resolveCapacity … | BuildingNpcFlow - 建筑前 NPC 交互骨架（场景交互 + 大地图点选共用） |
-| [BuildingNpcRoles.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcRoles.js) | 354 |  |  | BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器 |
+| [BuildingNpcFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcFlow.js) | 555 | BuildingNpcFlow | registerRole, storyState, isUnlocked, unlock, getMapMarkers, interact, execute, resolveCapacity … | BuildingNpcFlow - 建筑前 NPC 交互骨架（场景交互 + 大地图点选共用） |
+| [BuildingNpcRoles.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcRoles.js) | 363 |  |  | BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器 |
 | [CampFenceRing.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js) | 253 |  |  | CampFenceRing - 栅栏环纯函数规划（camp-building-plan.md M2，决策点 2） |
 | [CampFoundationFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 2699 | CampFoundationFlow | registerFieldCamp, handleCampCompleted, startBarracksTentUpgrade, handleCampConstructionTerminal, getCampCenter, isCampReady, getPanelSnapshot, toggleBuildPanel … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
 | [BuildingComponent.js](file:///D:/yijian18-engine/src/ecs/components/BuildingComponent.js) | 100 | BuildingComponent<Component> | takeDamage, isAlive, getHpRatio, serialize, deserialize | 建筑组件 —— 城墙/城门/箭塔/兵营等（§14.3） |
@@ -175,5 +175,5 @@
 
 ### 内容数据
 - 工程字段：construction（object{4}）、buildingNpc（object{3}）
-- 内容库 `buildings`（9 条）：铁匠铺(building.s02.smithy)、军械工坊(building.s02.workshop)、征召处(building.s02.recruitPost)、粮仓(building.s02.granary)、粥棚(building.s02.porridgeShed)、兵营(building.s02.barracks)、营栅(building.s02.wall)、营门(building.s02.gate)、军帐(building.s10.commandTent)
+- 内容库 `buildings`（10 条）：铁匠铺(building.s02.smithy)、军械工坊(building.s02.workshop)、征召处(building.s02.recruitPost)、粮仓(building.s02.granary)、粥棚(building.s02.porridgeShed)、城市监狱(building.city.prison)、兵营(building.s02.barracks)、营栅(building.s02.wall)、营门(building.s02.gate)、军帐(building.s10.commandTent)
 <!-- AUTO-INVENTORY:END -->

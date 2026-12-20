@@ -51,6 +51,7 @@ export class SceneArmyOrderFlow {
     onBanditLairCleared = null,
     onBanditRaidResolved = null,
     onHeroCapture = null,
+    onCityCaptured = null,
     now = null
   } = {}) {
     this.scene = scene;
@@ -65,6 +66,7 @@ export class SceneArmyOrderFlow {
     this.onBanditLairCleared = typeof onBanditLairCleared === 'function' ? onBanditLairCleared : null;
     this.onBanditRaidResolved = typeof onBanditRaidResolved === 'function' ? onBanditRaidResolved : null;
     this.onHeroCapture = typeof onHeroCapture === 'function' ? onHeroCapture : null;
+    this.onCityCaptured = typeof onCityCaptured === 'function' ? onCityCaptured : null;
     this.now = typeof now === 'function' ? now : (() => Date.now());
     /** @type {Map<string, {armyId:string, point:{x:number,y:number}, done:boolean}>} 指令键 → 行军态 */
     this._marches = new Map();
@@ -857,11 +859,9 @@ export class SceneArmyOrderFlow {
       const targetX = Number(target?.x);
       const targetY = Number(target?.y);
       if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) {
-        if (day > Number(escort.day || day)) {
-          prisonerSystem.moveEscort(escort.escortId, { arrived: true, day });
-          this.scene.syncWarLogisticsState?.();
-          this.requestPersist();
-        }
+        // D18：押送目的地必须有路网节点（出发时已硬校验）；运行期解析不到时
+        // 原地待命，不做跨日到达或直线穿地形兜底。
+        this._logEscortStall(escort, 'escortRouteNodeMissing');
         continue;
       }
       const pos = escort.position || { x: targetX, y: targetY };
@@ -883,10 +883,15 @@ export class SceneArmyOrderFlow {
         continue;
       }
       if (step <= 0) continue;
-      // 路网坐标存在时沿最短路的下一节点推进，避免押送队直线穿地形/跨水；无路网退回直线。
+      // D18：押送队只沿路网最短路逐路点推进，避免直线穿地形/跨水；
+      // 解析不到路点（不在任何节点附近/无可达路径）时原地待命。
       const waypoint = this._resolveEscortWaypoint(layer, destinationNodeId, posX, posY);
-      const goalX = waypoint?.x ?? targetX;
-      const goalY = waypoint?.y ?? targetY;
+      if (!waypoint) {
+        this._logEscortStall(escort, 'escortRoutePathMissing');
+        continue;
+      }
+      const goalX = waypoint.x;
+      const goalY = waypoint.y;
       const dx = goalX - posX;
       const dy = goalY - posY;
       const distance = Math.hypot(dx, dy);
@@ -907,6 +912,16 @@ export class SceneArmyOrderFlow {
     const resolved = layer.resolveTarget?.({ cityId }) || null;
     if (resolved) return resolved;
     return layer.getNode?.(`city.${cityId}`) ? `city.${cityId}` : null;
+  }
+
+  /** 押送队停摆日志：同一 escort 每游戏日只记一次，避免逐帧刷屏。 */
+  _logEscortStall(escort, code) {
+    const day = this._day();
+    if (!this._escortStallLogged) this._escortStallLogged = new Map();
+    const previous = this._escortStallLogged.get(String(escort.escortId));
+    if (previous && previous.day === day) return;
+    this._escortStallLogged.set(String(escort.escortId), { code, day });
+    console.warn(`[SceneArmyOrderFlow] 押送队 ${escort.escortId} 停摆：${code}（游戏日 ${day}）`);
   }
 
   /** 押送队当前位置最近节点 → 终点的最短路，取路径下一节点作为路点；无路网返回 null。 */
@@ -1052,11 +1067,33 @@ export class SceneArmyOrderFlow {
       });
       return;
     }
-    // P3：城市易主时，该城监狱中的俘虏归攻城方（更新 prisonFactionId）。
-    const transferred = this.scene.prisonerSystem?.transferCityPrisons?.({
-      cityId: captured.cityId,
-      toFactionId: state.factionId
-    });
+    // 城市行政账本与监狱归属必须经同一换旗口提交：否则 resolveVisitedPrisonCity
+    // 的阵营校验、城市税收/招募会读旧 factionId，监狱却可能已单独易主。
+    // 只同步归属，不重复执行 captureCity 的民心/损毁/资源转移
+    // （这些在围城战损与 CityWarSystem 已结算）。
+    let transferred = null;
+    if (captured.cityId && this.onCityCaptured) {
+      const synced = this.onCityCaptured({
+        cityId: captured.cityId,
+        nodeId,
+        factionId: state.factionId,
+        byUnitId: state.id
+      });
+      if (synced?.ok === false) {
+        this._emit('city.captureSyncFailed', {
+          cityId: captured.cityId, nodeId, code: synced.code || 'cityCaptureSyncFailed'
+        });
+      } else {
+        transferred = { changed: synced?.transferred || [] };
+      }
+    } else if (captured.cityId) {
+      // 独立使用 SceneArmyOrderFlow、未装配城市服务时的回退；
+      // 完整场景有 onCityCaptured，禁止与统一口重复移交。
+      transferred = this.scene.prisonerSystem?.transferCityPrisons?.({
+        cityId: captured.cityId,
+        toFactionId: state.factionId
+      });
+    }
     if (transferred?.changed?.length > 0) {
       this.scene.syncWarLogisticsState?.();
       this._emit('prisoner.prisonTransferred', {

@@ -1214,7 +1214,7 @@
         "assetId": "player-girl-002.parts.wolf-hide-skirt",
         "width": 51,
         "height": 54,
-        "visible": true,
+        "visible": false,
         "directionOffsets": {
           "side": {
             "assetId": "player.parts.wolf-hide-skirt-side",
@@ -8632,6 +8632,26 @@
               "ease": "easeInOut"
             }
           ]
+        },
+        {
+          "bone": "hips",
+          "keys": [
+            {
+              "t": 0,
+              "x": 1,
+              "y": -47.6,
+              "rot": 0
+            },
+            {
+              "t": 384,
+              "x": 1,
+              "y": -47.6,
+              "rot": 0,
+              "scaleX": 1,
+              "scaleY": 1,
+              "ease": "linear"
+            }
+          ]
         }
       ]
     },
@@ -14110,12 +14130,6 @@
               "y": -8
             },
             {
-              "t": 320,
-              "x": -14.449541284403669,
-              "rot": -14,
-              "ease": "easeInOut"
-            },
-            {
               "t": 640,
               "x": -10.9,
               "rot": -14,
@@ -14135,12 +14149,6 @@
               "y": -8
             },
             {
-              "t": 320,
-              "x": 14.678899082568806,
-              "rot": -14,
-              "ease": "easeInOut"
-            },
-            {
               "t": 640,
               "x": 11.5,
               "rot": -14,
@@ -14154,15 +14162,10 @@
           "keys": [
             {
               "t": 0,
-              "x": -7.110091743119265,
+              "x": -5.7,
               "rot": 0,
-              "ease": "linear"
-            },
-            {
-              "t": 320,
-              "x": -7.110091743119265,
-              "rot": 0,
-              "ease": "easeInOut"
+              "ease": "linear",
+              "y": 0
             },
             {
               "t": 640,
@@ -14178,15 +14181,10 @@
           "keys": [
             {
               "t": 0,
-              "x": 7.110091743119265,
+              "x": 3.3,
               "rot": 0,
-              "ease": "linear"
-            },
-            {
-              "t": 320,
-              "x": 7.110091743119265,
-              "rot": 0,
-              "ease": "easeInOut"
+              "ease": "linear",
+              "y": 0
             },
             {
               "t": 640,
@@ -14246,14 +14244,11 @@
               "ease": "linear"
             },
             {
-              "t": 320,
-              "rot": 0,
-              "ease": "easeInOut"
-            },
-            {
               "t": 640,
-              "rot": 0,
-              "ease": "easeInOut"
+              "rot": -79.4,
+              "ease": "easeInOut",
+              "x": -0.1,
+              "y": 18.4
             }
           ]
         },
@@ -14266,13 +14261,8 @@
               "ease": "linear"
             },
             {
-              "t": 320,
-              "rot": 0,
-              "ease": "easeInOut"
-            },
-            {
               "t": 640,
-              "rot": 0,
+              "rot": -76.2,
               "ease": "easeInOut"
             }
           ]
@@ -15325,7 +15315,7 @@
             },
             {
               "t": 480,
-              "rot": 2,
+              "rot": -0.5,
               "ease": "easeInOut"
             }
           ]
@@ -15359,9 +15349,10 @@
             },
             {
               "t": 480,
-              "x": -14.449541284403669,
+              "x": -7.5,
               "rot": 16,
-              "ease": "easeInOut"
+              "ease": "easeInOut",
+              "y": -7.2
             }
           ]
         },
@@ -15377,9 +15368,10 @@
             },
             {
               "t": 480,
-              "x": 14.678899082568806,
-              "rot": 16,
-              "ease": "easeInOut"
+              "x": 11.5,
+              "rot": -2.5,
+              "ease": "easeInOut",
+              "y": -5.9
             }
           ]
         },
@@ -15431,9 +15423,10 @@
             },
             {
               "t": 480,
-              "x": 7.110091743119265,
+              "x": 4.4,
               "rot": -99.4,
-              "ease": "easeInOut"
+              "ease": "easeInOut",
+              "y": 0.6
             }
           ]
         },
@@ -15533,6 +15526,26 @@
               "ease": "easeInOut",
               "x": -0.8,
               "y": 20.7
+            }
+          ]
+        },
+        {
+          "bone": "forearmL",
+          "keys": [
+            {
+              "t": 0,
+              "x": 4.5,
+              "y": 16.9,
+              "rot": -14.3
+            },
+            {
+              "t": 480,
+              "x": 4.4,
+              "y": 16.7,
+              "rot": -48.3,
+              "scaleX": 1,
+              "scaleY": 1,
+              "ease": "linear"
             }
           ]
         }

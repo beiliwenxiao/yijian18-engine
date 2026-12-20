@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-19T21:17:35.436Z",
+  "generatedAt": "2026-12-20T16:55:15.640Z",
   "stats": {
     "modules": 801,
-    "lines": 312914
+    "lines": 313775
   },
   "contexts": [
     {
@@ -307,7 +307,7 @@
       "name": "场景运行时",
       "layer": "engine",
       "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
-      "lines": 13911,
+      "lines": 14240,
       "modules": [
         {
           "path": "src/core/LoadedChunk.js",
@@ -467,7 +467,7 @@
         },
         {
           "path": "src/core/scene/SceneGameplaySystemAssembler.js",
-          "lines": 4376,
+          "lines": 4705,
           "summary": "SceneGameplaySystemAssembler - 通用游戏场景系统装配器",
           "classes": ["SceneGameplaySystemAssembler"],
           "methods": ["initialize", "configureAbilities", "configureSharedSystems"],
@@ -6071,7 +6071,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 14210,
+      "lines": 14673,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -6087,7 +6087,7 @@
         },
         {
           "path": "src/core/scene/SceneArmyOrderFlow.js",
-          "lines": 1789,
+          "lines": 1826,
           "summary": "SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B）",
           "classes": ["SceneArmyOrderFlow"],
           "methods": ["attach", "update", "syncArmies", "requestPersist", "getPendingEncounter", "decideEncounter", "reinforceArmy", "withdrawSoldiers", "interveneSiege", "finishSiegeIntervention", "listSieges", "handleEnterNode", "handleEdgeTraversed"],
@@ -6257,7 +6257,7 @@
         },
         {
           "path": "src/systems/PrisonerSystem.js",
-          "lines": 2042,
+          "lines": 2465,
           "summary": "武将被俘概率（D6）",
           "classes": ["PrisonerSystem"],
           "methods": ["getPrisoners", "getPool", "getCityPrison", "listCityPrisons", "listHeroesAtCity", "consolidateCityPrisons", "releaseFromCity", "executeFromCity", "extractFromCity", "listPools", "getCapacity", "getOverflow", "admit", "getPendingOverflow", "resolveOverflow", "release"],
@@ -6305,7 +6305,7 @@
         },
         {
           "path": "src/ui/LegionPanel.js",
-          "lines": 1050,
+          "lines": 1053,
           "summary": "面板布局常量（设计像素）",
           "classes": ["LegionPanel<UIElement>"],
           "methods": ["open", "close", "toggle", "containsPoint", "handleMouseMove", "handleMouseClick", "handleInput", "render"],
@@ -6684,11 +6684,11 @@
       "name": "建设与城镇治理",
       "layer": "game",
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
-      "lines": 6128,
+      "lines": 6143,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcFlow.js",
-          "lines": 549,
+          "lines": 555,
           "summary": "BuildingNpcFlow - 建筑前 NPC 交互骨架（场景交互 + 大地图点选共用）",
           "classes": ["BuildingNpcFlow"],
           "methods": ["registerRole", "storyState", "isUnlocked", "unlock", "getMapMarkers", "interact", "execute", "resolveCapacity", "liveCompanionCount", "spawnCompanionBatch", "rollbackCompanionBatch"],
@@ -6700,7 +6700,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcRoles.js",
-          "lines": 354,
+          "lines": 363,
           "summary": "BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器",
           "classes": [],
           "methods": [],
@@ -7577,7 +7577,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 21916,
+      "lines": 21970,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7641,7 +7641,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js",
-          "lines": 2182,
+          "lines": 2184,
           "summary": "DataDrivenPrologueScene - 数据驱动 S01–S14 世界场景",
           "classes": ["DataDrivenPrologueScene<BaseGameScene>"],
           "methods": ["getPanoramaOverlay", "setProgressionBootstrap", "renderWorldMapBaseLayer", "notifyOnboardingControlActivated", "enter", "update", "handleBasicAttackIntent", "canPerformBasicAttack", "prepareGatheringSettlement", "onGatheringEvent", "teleportToChunk", "prepareRestoreRegion", "travelToRegion", "getDeathDropPresentation", "resolvePlayerRespawnPosition", "captureSceneSaveState"],
@@ -7665,7 +7665,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 2784,
+          "lines": 2786,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "prepareCampSiteProjection", "enterCampSiteSelection", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward"],
@@ -7785,7 +7785,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S09RefugeeFlow.js",
-          "lines": 535,
+          "lines": 549,
           "summary": "广宗攻城战规模（粮道三期）",
           "classes": ["S09RefugeeCoordinator<SceneFlowCoordinator>"],
           "methods": ["acceptEnlistment", "advanceGameDay", "bindSiegeIntervention", "failSiegeIntervention", "installCitySummaryUI", "installSupplyStatusUI", "updateSupplyStatus", "updateCitySummary", "prepareUnauthorizedHarvestSettlement", "hasUnauthorizedHarvest", "captureUnauthorizedHarvestOperations", "restoreUnauthorizedHarvestOperations"],
@@ -7905,7 +7905,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js",
-          "lines": 240,
+          "lines": 276,
           "summary": "将已通过场景政策的采集原子投影为结局隐藏输入，失败可完整回滚 StoryState",
           "classes": ["SanguoSceneCommandCoordinator<SceneFlowCoordinator>"],
           "methods": ["prepareSceneGatheringSettlement", "prepareGatheringSettlement", "shouldForwardGatheringEvent", "grantGatheringProficiency", "handleGatheringEvent", "resumeGatheringAfterReveal", "handleBasicAttackIntent", "canPerformBasicAttack", "handleIrreversibleChoice"],
@@ -11948,7 +11948,7 @@
       },
       {
         "section": "npcs",
-        "count": 14,
+        "count": 15,
         "entries": [
           ["npc.s02_messenger", "黄巾信使"],
           ["npc.s09_zhangjiao", "张角"],
@@ -11960,6 +11960,7 @@
           ["npc.s09_refugee_dead", "死去的饥民"],
           ["npc.s09_one_armed_refugee", "断臂饥民"],
           ["npc.bnp_recruit_officer", "征召官"],
+          ["npc.bnp_prison_officer", "监狱官"],
           ["npc.s02_worker", "民夫"],
           ["npc.bnp_muster_officer", "收编官"],
           ["npc.bnp_rank_officer", "军府主簿"],
@@ -11990,13 +11991,14 @@
       },
       {
         "section": "buildings",
-        "count": 9,
+        "count": 10,
         "entries": [
           ["building.s02.smithy", "铁匠铺"],
           ["building.s02.workshop", "军械工坊"],
           ["building.s02.recruitPost", "征召处"],
           ["building.s02.granary", "粮仓"],
           ["building.s02.porridgeShed", "粥棚"],
+          ["building.city.prison", "城市监狱"],
           ["building.s02.barracks", "兵营"],
           ["building.s02.wall", "营栅"],
           ["building.s02.gate", "营门"],
@@ -12435,7 +12437,7 @@
       },
       {
         "path": "project/library.json",
-        "shape": "items: array[87], equipment: array[0], enemies: array[33], npcs: array[14], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[9], resourceNodes: array[7], recipes: array[9], unitTypes: array[8], formations: array[14], heroes: array[26], ranks: array[22]"
+        "shape": "items: array[87], equipment: array[0], enemies: array[33], npcs: array[15], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[10], resourceNodes: array[7], recipes: array[9], unitTypes: array[8], formations: array[14], heroes: array[26], ranks: array[22]"
       },
       {
         "path": "project/quests.json",

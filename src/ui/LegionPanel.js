@@ -730,23 +730,26 @@ export class LegionPanel extends UIElement {
       ctx.font = '11px Microsoft YaHei, Arial';
       ctx.fillStyle = MUTED_COLOR;
       ctx.fillText(hero.inTransit ? '押送途中' : `赎金 ${hero.ransom ?? '-'}`, rect.x + 8, rect.y + 31);
+      const inTransit = hero.inTransit === true;
       const button = {
         x: rect.x + rect.width - 76,
         y: rect.y + 6,
         width: 68,
         height: 25,
         action: 'ownHeroRansom',
+        disabled: inTransit,
         payload: { heroId: hero.heroId }
       };
       this._prisonerButtons.push(button);
-      ctx.fillStyle = STANCE_BG_ACTIVE;
+      ctx.fillStyle = inTransit ? STANCE_BG_DISABLED : STANCE_BG_ACTIVE;
       ctx.fillRect(button.x, button.y, button.width, button.height);
       ctx.strokeStyle = 'rgba(201,162,39,.45)';
       ctx.strokeRect(button.x + 0.5, button.y + 0.5, button.width - 1, button.height - 1);
-      ctx.fillStyle = STANCE_TEXT_ACTIVE;
+      ctx.fillStyle = inTransit ? STANCE_TEXT_DISABLED : STANCE_TEXT_ACTIVE;
       ctx.font = '11px Microsoft YaHei, Arial';
       ctx.textAlign = 'center';
-      ctx.fillText(`赎回${hero.ransom ?? ''}`, button.x + button.width / 2, button.y + button.height / 2);
+      ctx.fillText(inTransit ? '押送中' : `赎回${hero.ransom ?? ''}`,
+        button.x + button.width / 2, button.y + button.height / 2);
       ctx.textAlign = 'left';
       cursorY += PRISONER_ROW_HEIGHT;
     }

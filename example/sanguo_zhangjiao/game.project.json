@@ -928,10 +928,11 @@
         "id": "city.s09",
         "kind": "city",
         "name": "广宗",
+        "sceneId": "S09",
         "ownerFactionId": "han_government",
         "position": {
-          "x": 16000,
-          "y": 4680
+          "x": 16820,
+          "y": 3710
         },
         "ref": {
           "id": "city.s09_guangzong_camp"
@@ -941,10 +942,11 @@
         "id": "city.s10",
         "kind": "city",
         "name": "广城溪畔营地",
+        "sceneId": "S10",
         "ownerFactionId": "yellow_turban",
         "position": {
-          "x": 17280,
-          "y": 4680
+          "x": 16830,
+          "y": 6290
         },
         "ref": {
           "id": "city.s10_guangcheng_camp"
@@ -954,10 +956,11 @@
         "id": "city.s03",
         "kind": "city",
         "name": "颍川官军屯城",
+        "sceneId": "S03",
         "ownerFactionId": "han_government",
         "position": {
-          "x": 15780,
-          "y": 8730
+          "x": 15740,
+          "y": 8720
         },
         "ref": {
           "id": "city.s03_yingchuan"
@@ -967,6 +970,7 @@
         "id": "city.s04",
         "kind": "city",
         "name": "长社官军营垒",
+        "sceneId": "S04",
         "ownerFactionId": "han_government",
         "position": {
           "x": 17080,
@@ -982,8 +986,8 @@
         "name": "广宗粮仓",
         "ownerFactionId": "han_government",
         "position": {
-          "x": 16100,
-          "y": 4680
+          "x": 17140,
+          "y": 3550
         }
       },
       {
@@ -992,14 +996,15 @@
         "name": "广宗屯田",
         "ownerFactionId": "han_government",
         "position": {
-          "x": 15600,
-          "y": 4400
+          "x": 15790,
+          "y": 3630
         }
       },
       {
         "id": "city.s05",
         "kind": "city",
         "name": "宛城",
+        "sceneId": "S05",
         "ownerFactionId": "han_government",
         "position": {
           "x": 17030,
@@ -1013,6 +1018,7 @@
         "id": "city.s07",
         "kind": "city",
         "name": "西华",
+        "sceneId": "S07",
         "ownerFactionId": "han_government",
         "position": {
           "x": 20530,
@@ -1027,8 +1033,8 @@
         "kind": "bridge",
         "name": "颍川桥",
         "position": {
-          "x": 16640,
-          "y": 4680
+          "x": 16100,
+          "y": 7070
         }
       },
       {
@@ -1038,8 +1044,8 @@
         "name": "伊阙关",
         "ownerFactionId": "han_government",
         "position": {
-          "x": 15870,
-          "y": 6360
+          "x": 15930,
+          "y": 7630
         },
         "tollRate": 0.05
       },
@@ -1057,8 +1063,8 @@
         "kind": "junction",
         "name": "十字坡",
         "position": {
-          "x": 16770,
-          "y": 6240
+          "x": 16910,
+          "y": 7740
         }
       },
       {
@@ -1093,8 +1099,8 @@
         "name": "断梁营",
         "ownerFactionId": "bandit",
         "position": {
-          "x": 14860,
-          "y": 4080
+          "x": 10690,
+          "y": 3650
         }
       },
       {
@@ -1509,6 +1515,7 @@
         "damageRatio": 0.35,
         "factionId": "yellow_turban",
         "id": "city.s11_guangzong",
+        "sceneId": "S11",
         "morale": 72,
         "name": "广宗",
         "resources": {
@@ -1528,6 +1535,7 @@
         "damageRatio": 0.28,
         "factionId": "yellow_turban",
         "id": "city.s12_xiaquyang",
+        "sceneId": "S12",
         "morale": 55,
         "name": "下曲阳",
         "resources": {

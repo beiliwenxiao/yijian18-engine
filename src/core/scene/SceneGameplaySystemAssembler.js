@@ -1439,6 +1439,12 @@ export class SceneGameplaySystemAssembler {
           }
           return scene.publishApplicationEvent?.('city.battleResult', result) || null;
         },
+        onCityCaptured: ({ cityId, factionId, byUnitId = null }) => {
+          if (typeof scene.syncCityFaction !== 'function') {
+            return { ok: false, code: 'cityFactionSyncUnavailable' };
+          }
+          return scene.syncCityFaction({ cityId, factionId, byUnitId });
+        },
         now: armyOrderConfig.now
       });
       armyOrderFlow.attach();
@@ -1772,6 +1778,19 @@ export class SceneGameplaySystemAssembler {
           if (!inventory || typeof inventory.removeLedger !== 'function') {
             return { ok: false, code: 'inventoryUnavailable' };
           }
+          // 与 AI 路径同口径：先一次性校验两项余额再扣，避免「粮已扣、钱不足」的部分提交。
+          const foodBalance = typeof inventory.getLedgerCount === 'function'
+            ? Math.max(0, Number(inventory.getLedgerCount('resource.food')) || 0)
+            : null;
+          const coinBalance = typeof inventory.getLedgerCount === 'function'
+            ? Math.max(0, Number(inventory.getLedgerCount('currency.copper')) || 0)
+            : null;
+          if (foodBalance != null && foodBalance < food) {
+            return { ok: false, code: 'insufficientResources', food, available: foodBalance };
+          }
+          if (coinBalance != null && coinBalance < coin) {
+            return { ok: false, code: 'insufficientResources', coin, available: coinBalance };
+          }
           if (food > 0 && inventory.removeLedger('resource.food', food) !== true) {
             return { ok: false, code: 'foodDeductionFailed' };
           }
@@ -1783,6 +1802,10 @@ export class SceneGameplaySystemAssembler {
         reinforceArmy: ({ armyId, count, reason }) => {
           if (!armyOrderFlow?.reinforceArmy) return { ok: false, code: 'armyReinforcementUnavailable' };
           return armyOrderFlow.reinforceArmy(armyId, count, { reason });
+        },
+        rollbackReinforce: ({ armyId, count, reason }) => {
+          if (!armyOrderFlow?.withdrawSoldiers) return { ok: false, code: 'armyOrderUnavailable' };
+          return armyOrderFlow.withdrawSoldiers(armyId, count, { reason });
         },
         // ─── P3 押送与营救端口 ───
         getArmyContext: ({ armyId }) => {
@@ -1963,20 +1986,83 @@ export class SceneGameplaySystemAssembler {
           if (added === false) return { ok: false, code: 'ransomReceiveFailed' };
           return { ok: true, amount };
         },
+        refundRansom: ({ direction, payerFactionId = null, payeeFactionId = null, amount = 0, cityId = null }) => {
+          const value = Math.max(0, Math.floor(Number(amount) || 0));
+          const isPlayerFaction = factionId => String(factionId) === playerFactionId;
+          const inventory = scene.playerEntity?.getComponent?.('inventory');
+          const adjustCityCoin = (factionId, delta) => {
+            const cities = cityAdministrationService?.listCities?.({ factionId }) || [];
+            const preferred = cityId
+              ? cities.find(city => String(city.id) === String(cityId)) || null
+              : null;
+            const city = preferred || cities[0] || null;
+            if (!city) return { ok: false, code: 'ransomRefundCityMissing' };
+            const balance = Math.max(0, Number(city.resources?.coin) || 0);
+            const next = balance + delta;
+            if (next < 0) return { ok: false, code: 'ransomClawbackInsufficientCoin' };
+            cityAdministrationService.setCity?.({
+              ...city, resources: { ...(city.resources || {}), coin: next }
+            });
+            commitCities();
+            return { ok: true, cityId: city.id, amount: value };
+          };
+          if (direction === 'clawbackPayee') {
+            if (isPlayerFaction(payeeFactionId)) {
+              if (!inventory || typeof inventory.removeLedger !== 'function') {
+                return { ok: false, code: 'inventoryUnavailable' };
+              }
+              if (inventory.removeLedger('currency.copper', value) !== true) {
+                return { ok: false, code: 'ransomClawbackFailed' };
+              }
+              return { ok: true, amount: value };
+            }
+            return adjustCityCoin(payeeFactionId, -value);
+          }
+          // refundPayer：把敌方付出的赎金原路退回。
+          if (isPlayerFaction(payerFactionId)) {
+            if (!inventory || typeof inventory.addLedger !== 'function') {
+              return { ok: false, code: 'inventoryUnavailable' };
+            }
+            const added = inventory.addLedger('currency.copper', value);
+            return added === false ? { ok: false, code: 'ransomRefundFailed' } : { ok: true, amount: value };
+          }
+          return adjustCityCoin(payerFactionId, value);
+        },
         enlistHero: ({ heroId, factionId, armyId }) => {
-          const state = armyId ? armyOrderSystem?.getUnit?.(armyId) : null;
-          if (state && armyOrderSystem?.registerUnit) {
-            armyOrderSystem.registerUnit({ id: armyId, commanderHeroId: heroId });
+          const state = armyId ? scene.armyOrderSystem?.getUnit?.(armyId) : null;
+          if (state && scene.armyOrderSystem?.registerUnit) {
+            const registered = scene.armyOrderSystem.registerUnit({ id: armyId, commanderHeroId: heroId });
+            // 军事登记是招降的必要条件；失败时 PrisonerSystem 尚未移除俘虏，可安全重试。
+            if (registered?.ok === false) return registered;
           }
           // 场景内登场：英雄定义直接生成可操控降将；无场景实体工厂时返回明确 code。
-          const spawned = typeof scene.spawnRecruitedHero === 'function'
-            ? scene.spawnRecruitedHero({ heroId })
-            : null;
+          let spawned = null;
+          try {
+            spawned = typeof scene.spawnRecruitedHero === 'function'
+              ? scene.spawnRecruitedHero({ heroId })
+              : null;
+          } catch (error) {
+            return {
+              ok: false, code: 'heroEnlistSpawnThrew', heroId,
+              message: String(error?.message || error)
+            };
+          }
+          const spawnCode = spawned?.ok === false ? spawned.code : null;
+          // 战略场景无实体工厂、或缺场景敌人蓝图：军事登记已成功，不阻断招降，
+          // 但把 spawnCode 作为 warning 返回并由 PrisonerSystem 记账，不能静默。
+          const visualOptionalCodes = new Set(['heroSpawnUnavailable', 'heroDefinitionMissing']);
+          if (spawnCode && !visualOptionalCodes.has(spawnCode)) {
+            return { ok: false, code: 'heroEnlistSpawnFailed', heroId, spawnCode };
+          }
           scene.publishApplicationEvent?.('prisoner.heroEnlisted', {
-            heroId, factionId, armyId: armyId || null, spawned: spawned?.spawned === true
+            heroId, factionId, armyId: armyId || null, spawned: spawned?.spawned === true,
+            spawnCode
           });
           scene.syncWarLogisticsState?.();
-          return { ok: true, spawned: spawned?.spawned === true, spawnCode: spawned?.ok === false ? spawned.code : null };
+          return {
+            ok: true, spawned: spawned?.spawned === true, spawnCode,
+            warning: spawnCode ? 'sceneSpawnSkipped' : null
+          };
         },
         executeHeroEffects: ({ heroId, factionId, armyId = null }) => {
           if (factionId && reputationSystem) {
@@ -2053,32 +2139,55 @@ export class SceneGameplaySystemAssembler {
           return { ok: true, spawned: spawned.spawned, code: spawned.code || null };
         },
         getCityFaction: ({ cityId }) => cityAdministrationService?.getCity?.(cityId)?.factionId || null,
+        // AI 城市监狱招降接收军团：必须是当前城主势力的非押送军团。
+        // 换旗后旧 recruitArmyId 已清空；preferred 也要重新校验势力，不能信旧值。
+        resolvePrisonRecruitArmy: ({ factionId, preferredArmyId = null }) => {
+          if (!factionId) return null;
+          const units = armyOrderSystem?.listUnits?.() || [];
+          const isEligible = unit => unit
+            && unit.kind === 'army'
+            && unit.prisonerEscort !== true
+            && String(unit.factionId ?? '') === String(factionId);
+          if (preferredArmyId) {
+            const preferred = units.find(unit => String(unit.id) === String(preferredArmyId));
+            if (isEligible(preferred)) return { armyId: String(preferred.id) };
+          }
+          const fallback = units.find(isEligible) || null;
+          return fallback ? { armyId: String(fallback.id) } : null;
+        },
         resolveReleaseCity: ({ armyId = null, position = null, battleId = null, resultId = null, maxHops = 5 } = {}) => {
           const layer = scene.worldRouteLayer || null;
           const anchor = position || armyOrderSystem?.getUnit?.(armyId)?.position || null;
           if (!layer?.nodes || !anchor) return { ok: false, code: 'releaseFieldFallback' };
           const from = layer.findNearestNode?.(anchor, { maxDistance: 320 })?.nodeId || null;
+          // Q7：5 格按路网最短路边数；找不到起点节点时无法证明距离，直接野外释放，
+          // 不能把全部城市当候选（否则等于直线/全图传送）。
+          if (!from) return { ok: false, code: 'releaseFieldFallback' };
           const candidates = [];
           for (const node of layer.nodes.values()) {
-            if (!['city', 'pass', 'fortress'].includes(String(node.kind))) continue;
-            if (from) {
-              const path = layer.shortestPath?.(from, node.id) || null;
-              if (path?.ok !== true) continue;
-              const hops = Array.isArray(path.edgeIds) ? path.edgeIds.length : maxHops + 1;
-              if (hops > Math.max(0, Number(maxHops) || 5)) continue;
-            }
+            // 释放目标必须是城市服务中真实存在的城市：pass/fortress 等节点没有
+            // cityAdministration 记录，选中后 releaseToCity 会 unknownCity 导致整次释放失败。
+            if (String(node.kind) !== 'city') continue;
             const cityId = node.ref?.id || node.id;
-            candidates.push({ cityId, nodeId: node.id, distance: 0 });
+            if (!cityAdministrationService?.getCity?.(cityId)) continue;
+            const path = layer.shortestPath?.(from, node.id) || null;
+            if (path?.ok !== true) continue;
+            const hops = Array.isArray(path.edgeIds) ? path.edgeIds.length : maxHops + 1;
+            if (hops > Math.max(0, Number(maxHops) || 5)) continue;
+            candidates.push({ cityId, nodeId: node.id, distance: hops });
           }
           if (candidates.length === 0) return { ok: false, code: 'noReleaseCity' };
-          // 以战斗来源和城市排序做确定性选择；同来源重复调用结果一致。
-          const seedText = `${battleId || armyId || 'release'}|${resultId || ''}`;
+          // 以 battleId/resultId/armyId 与城市排序做确定性选择（Q7）；同来源重复调用结果一致。
+          const seedText = `${battleId || 'release'}|${resultId || ''}|${armyId || ''}`;
           let hash = 2166136261;
           for (let i = 0; i < seedText.length; i += 1) {
             hash ^= seedText.charCodeAt(i);
             hash = Math.imul(hash, 16777619);
           }
-          const index = Math.abs(hash >>> 0) % candidates.length;
+          const index = Math.min(
+            candidates.length - 1,
+            Math.floor(((hash >>> 0) / 4294967296) * candidates.length)
+          );
           return { ok: true, ...candidates[index], candidates: candidates.length };
         },
         resolvePrisonCity: ({ armyId }) => {
@@ -2159,7 +2268,12 @@ export class SceneGameplaySystemAssembler {
           });
           return { ok: true };
         },
-        onEvent: battleSettlementConfig.onEvent
+        onEvent: (event, data) => {
+          battleSettlementConfig.onEvent?.(event, data);
+          // D15：AI 监狱月度对玩家被俘武将的赎金询问 → 弹窗（类似随机商人）；
+          // 无弹窗视图的场景降级为屏幕提示。
+          if (event === 'prisoner.heroRansomOfferPending') this._openHeroRansomOfferPopup(data);
+        }
       });
     }
 
@@ -2178,10 +2292,109 @@ export class SceneGameplaySystemAssembler {
     if (battleSettlementService) scene.battleSettlementService = battleSettlementService;
     if (prisonerSystem) scene.prisonerSystem = prisonerSystem;
 
+    /**
+     * 城市换旗唯一同步口：行政账本 + 监狱归属/释放己方武将 + 后勤投影。
+     * 战略围城（onCityCaptured）、city.capture 命令与场景剧情改旗（如 S09 广宗）共用。
+     * 默认只改 factionId，不重复执行 captureCity 的民心/损毁/资源转移；
+     * 显式 applyCaptureEffects=true 时保留 city.capture 命令原有的占领惩罚与资源转移。
+     */
+    scene.syncCityFaction = ({
+      cityId, factionId, byUnitId = null,
+      applyCaptureEffects = false, winnerCityId = null
+    } = {}) => {
+      if (cityId == null || factionId == null) {
+        return { ok: false, code: 'cityOrFactionRequired' };
+      }
+      const nextFaction = String(factionId);
+      const city = cityAdministrationService?.getCity?.(cityId) || null;
+      if (!city) return { ok: false, code: 'unknownCity', cityId };
+      const changed = String(city.factionId ?? '') !== nextFaction;
+      let capture = null;
+      // 占领惩罚/资源转移只在阵营实际变化时执行：若城市已换旗但监狱移交失败，
+      // 调用方重试只补移交，不能再次扣民心/加损毁。
+      if (applyCaptureEffects && changed) {
+        capture = cityAdministrationService.captureCity({
+          cityId, factionId: nextFaction, winnerCityId
+        });
+        if (capture?.ok === false) return capture;
+      } else if (changed) {
+        cityAdministrationService.setCity({ ...city, factionId: nextFaction });
+      }
+      if (changed) {
+        config.cityAdmin?.commitCities?.(cityAdministrationService.listCities());
+      }
+      // 监狱移交必须与行政换旗同一入口，否则旧主 recruitArmyId/归属会残留。
+      const transferred = prisonerSystem?.transferCityPrisons?.({
+        cityId, toFactionId: nextFaction
+      });
+      if (transferred?.ok === false) return transferred;
+      scene.syncWarLogisticsState?.();
+      if (changed || (transferred?.changed?.length || 0) > 0) {
+        scene.publishApplicationEvent?.('city.factionSynced', {
+          cityId, factionId: nextFaction, byUnitId,
+          liberatedHeroIds: transferred?.liberatedHeroIds || []
+        });
+      }
+      return {
+        ok: true, cityId, factionId: nextFaction, unchanged: !changed,
+        transferred: transferred?.changed || [], liberatedHeroIds: transferred?.liberatedHeroIds || [],
+        capture: capture || null
+      };
+    };
+
     // D11/D12：玩家必须本人抵达城市监狱，禁止远程查看/提取。坐标与世界节点同源；
     // cityStates.id 与 node.ref.id 两种键都归一到实际监狱使用的城市 id。
-    scene.resolveVisitedPrisonCity = ({ cityId = null, maxDistance = 320 } = {}) => {
+    scene.resolveVisitedPrisonCity = ({ cityId = null, maxDistance = 320, requireOwned = true } = {}) => {
       const layer = scene.worldRouteLayer || null;
+      const playerFactionId = String(
+        prisonerSystem?.config?.playerFactionId || prisonerConfig?.playerFactionId || 'yellow_turban'
+      );
+      const cityList = () => cityAdministrationService?.listCities?.() || [];
+      const resolveCityState = refs => cityList().find(city => refs.includes(String(city.id))) || null;
+      const buildVisited = (node, nodeId, { distance = 0, source = 'worldPosition' } = {}) => {
+        const refs = [nodeId, node?.ref?.id, node?.ref?.cityId].filter(Boolean).map(String);
+        const cityState = resolveCityState(refs);
+        // Q5：监狱随城易主；只有己方城市允许提回/释放/处决，敌城不能当作自己的监狱使用。
+        const ownerFactionId = cityState?.factionId ?? node?.ownerFactionId ?? null;
+        if (requireOwned && ownerFactionId != null && String(ownerFactionId) !== playerFactionId) {
+          return {
+            ok: false, code: 'prisonCityNotOwned',
+            cityId: cityState?.id || refs[1] || refs[0] || null,
+            factionId: ownerFactionId
+          };
+        }
+        return {
+          ok: true,
+          cityId: cityState?.id || refs[1] || refs[0],
+          nodeId: refs[0],
+          refs,
+          distance,
+          source
+        };
+      };
+      // ① 场景绑定优先：城市场景内实体用局部坐标（如 S10 的 0~1135），
+      // 与世界节点坐标（16000+）不是同一坐标系，不能用 findNearestNode 距离判定。
+      // 绑定来源：worldLogic.nodes[].sceneId（或 ref.sceneId），
+      // 以及 cityStates[].sceneId（无世界节点的城池，如 S11/S12）。
+      const currentSceneId = String(scene.currentSceneId || '').replace(/-C\d{2}$/, '');
+      if (currentSceneId) {
+        for (const city of cityList()) {
+          if (city?.sceneId == null || String(city.sceneId) !== currentSceneId) continue;
+          if (cityId != null && String(city.id) !== String(cityId)) continue;
+          return buildVisited(null, String(city.id), { source: 'cityStateSceneBinding' });
+        }
+        if (layer?.nodes) {
+          for (const node of layer.nodes.values()) {
+            if (!['city', 'pass', 'fortress'].includes(String(node.kind))) continue;
+            const boundSceneId = node.sceneId ?? node.ref?.sceneId ?? null;
+            if (boundSceneId == null || String(boundSceneId) !== currentSceneId) continue;
+            const refs = [node.id, node.ref?.id, node.ref?.cityId].filter(Boolean).map(String);
+            if (cityId != null && !refs.includes(String(cityId))) continue;
+            return buildVisited(node, String(node.id), { source: 'sceneBinding' });
+          }
+        }
+      }
+      // ② 无场景绑定的野外/大地图：沿用世界坐标吸附（玩家与节点同坐标系时才成立）。
       const position = scene.playerEntity?.getComponent?.('transform')?.position
         || armyOrderSystem?.getUnit?.(scene.playerArmyId)?.position
         || null;
@@ -2199,15 +2412,7 @@ export class SceneGameplaySystemAssembler {
       if (cityId != null && !refs.includes(String(cityId))) {
         return { ok: false, code: 'mustVisitPrisonCity', nearestCityId: refs[0] || null };
       }
-      const cityState = cityAdministrationService?.listCities?.()
-        ?.find(city => refs.includes(String(city.id))) || null;
-      return {
-        ok: true,
-        cityId: cityState?.id || refs[1] || refs[0],
-        nodeId: refs[0],
-        refs,
-        distance: nearest.distance
-      };
+      return buildVisited(node, nearest.nodeId, { distance: nearest.distance });
     };
     if (battleEntryService) scene.battleEntryService = battleEntryService;
 
@@ -3138,6 +3343,29 @@ export class SceneGameplaySystemAssembler {
       prisonerActions.set(type, handler);
       register(type, handler);
     };
+    /**
+     * 玩家命令中的 armyId 必须是玩家势力的真实军团：禁止把俘虏提进/招降到 AI 军，
+     * 也禁止用未知 id 绕过名册。战略场景若军团尚未注册，仅允许玩家当前主军 id。
+     */
+    const resolvePlayerArmyForCommand = requestedArmyId => {
+      const armyId = requestedArmyId || scene.playerArmyId
+        || scene.companionSquadSystem?.getArmyId?.() || null;
+      if (!armyId) return { ok: false, code: 'armyIdRequired' };
+      const unit = scene.armyOrderSystem?.getUnit?.(armyId) || null;
+      if (unit) {
+        const playerFaction = String(prisonerSystem?.config?.playerFactionId || 'yellow_turban');
+        if (unit.factionId != null && String(unit.factionId) !== playerFaction) {
+          return { ok: false, code: 'armyNotOwned', armyId, factionId: unit.factionId };
+        }
+        if (unit.prisonerEscort === true) {
+          return { ok: false, code: 'armyIsEscort', armyId };
+        }
+      } else if (requestedArmyId) {
+        // 显式指定的军团必须已注册；未注册 id 不允许进入俘虏事务。
+        return { ok: false, code: 'unknownArmy', armyId };
+      }
+      return { ok: true, armyId: String(armyId) };
+    };
     if (prisonerSystem) {
       // UI 直连与命令注册共用同一处理函数；不访问运行时私有处理器表。
       scene.executePrisonerAction = async (type, payload = {}) => {
@@ -3370,13 +3598,27 @@ export class SceneGameplaySystemAssembler {
     register('city.capture', payload => {
       const missing = guard(cityAdministrationService, 'cityAdminUnavailable');
       if (missing) return missing;
-      const result = cityAdministrationService.captureCity({
+      if (typeof scene.syncCityFaction !== 'function') {
+        return { ok: false, code: 'cityFactionSyncUnavailable' };
+      }
+      // 与战略围城/剧情改旗共用监狱移交口；占领惩罚与资源转移仍按本命令显式执行。
+      const result = scene.syncCityFaction({
         cityId: payload.cityId,
         factionId: payload.factionId ?? null,
-        winnerCityId: payload.winnerCityId ?? null
+        winnerCityId: payload.winnerCityId ?? null,
+        byUnitId: payload.byUnitId ?? null,
+        applyCaptureEffects: true
       });
       if (result?.ok) sync();
-      return result;
+      if (result?.ok !== true) return result;
+      return {
+        ...result,
+        ...(result.capture || {}),
+        // 旧命令的 transferred 是资源转移表；监狱移交列表另用 prisonTransferred 暴露。
+        transferred: result.capture?.transferred || {},
+        prisonTransferred: result.transferred || [],
+        capture: result.capture || null
+      };
     });
 
     // 6：入场身份 / 战果（结算入口由场景战果卡调用）
@@ -3389,7 +3631,9 @@ export class SceneGameplaySystemAssembler {
         identity: payload.identity ?? null,
         mode: payload.mode ?? null,
         entry: payload.entry ?? 'ui',
-        playerOnsite: payload.playerOnsite === true
+        playerOnsite: payload.playerOnsite === true,
+        arrived: payload.arrived === true,
+        commanderHeroId: payload.commanderHeroId ?? null
       });
     });
     register('battle.entry.leave', payload => {
@@ -3423,7 +3667,15 @@ export class SceneGameplaySystemAssembler {
       const createParams = definition?.createParams || {};
       const playerArmyDefinition = [createParams.attackerArmy, createParams.defenderArmy]
         .find(entry => entry && String(entry.factionId) === String(playerFactionId)) || null;
-      const armyId = session.armyId || playerArmyDefinition?.id || scene.playerArmyId || null;
+      // D21：支援（support）身份战果账只结算参战支援部队本身（session.armyId），
+      // 不回落到战役定义军或玩家主军；会话未记录支援军团时跳过结算。
+      let armyId = session.armyId || null;
+      if (!armyId && identity === 'support') {
+        return { ...left, settlement: { ok: true, skipped: true, code: 'supportArmyUnknown' } };
+      }
+      if (!armyId) {
+        armyId = playerArmyDefinition?.id || scene.playerArmyId || null;
+      }
       const army = armyId ? scene.armyOrderSystem?.getUnit?.(armyId) : null;
       const settlement = battleSettlementService.settleBattle({
         battleId,
@@ -3507,8 +3759,9 @@ export class SceneGameplaySystemAssembler {
     registerPrisonerAction('prisoner.sendToPrison', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
-      const armyId = payload?.armyId || scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.();
-      if (!armyId) return { ok: false, code: 'armyIdRequired' };
+      const armyResolution = resolvePlayerArmyForCommand(payload?.armyId);
+      if (armyResolution.ok !== true) return armyResolution;
+      const armyId = armyResolution.armyId;
       const pool = prisonerSystem.getPool?.(armyId) || null;
       const available = Math.max(0, Math.floor(Number(pool?.count) || 0));
       const poolHeroes = Array.isArray(pool?.heroes) ? pool.heroes.map(String) : [];
@@ -3527,6 +3780,39 @@ export class SceneGameplaySystemAssembler {
         destinationCityId = prisonerSystem.resolvePrisonCity?.({ armyId, day })?.cityId || null;
       }
       if (!destinationCityId) return { ok: false, code: 'prisonCityUnavailable' };
+      // 归一节点 id / cityStates.id 两种键：城市服务存在时以其 id 为监狱池唯一键，
+      // 避免同一座城产生两份 cityPrisons；显式指定目标必须属于押送方势力（禁止资敌）。
+      const resolvedNodeId = scene.worldRouteLayer?.resolveTarget?.({ cityId: destinationCityId }) || null;
+      const destinationNode = resolvedNodeId
+        ? scene.worldRouteLayer?.getNode?.(resolvedNodeId) || null
+        : (scene.worldRouteLayer?.getNode?.(destinationCityId) || null);
+      const resolvedCityId = destinationNode?.ref?.id != null ? String(destinationNode.ref.id) : null;
+      const cityState = cityAdministrationService?.getCity?.(destinationCityId)
+        || (resolvedCityId ? cityAdministrationService?.getCity?.(resolvedCityId) : null);
+      const ownerFactionId = scene.armyOrderSystem?.getUnit?.(armyId)?.factionId
+        || prisonerSystem.getArmyContext?.({ armyId })?.factionId
+        || null;
+      if (cityState) {
+        if (ownerFactionId != null && cityState.factionId != null
+          && String(cityState.factionId) !== String(ownerFactionId)) {
+          return {
+            ok: false, code: 'prisonCityNotOwned', cityId: cityState.id,
+            factionId: cityState.factionId, ownerFactionId
+          };
+        }
+        destinationCityId = String(cityState.id);
+      } else if (resolvedCityId) {
+        destinationCityId = resolvedCityId;
+      }
+      // D18：押送目标城市必须能解析出路网节点才允许出发，否则禁止创建押送队
+      // （不允许直线穿地形/跨日兜底到达）。
+      const destinationNodeId = scene.armyOrderFlow?._resolveEscortDestinationNodeId?.(
+        scene.worldRouteLayer,
+        destinationCityId
+      ) || null;
+      if (!destinationNodeId) {
+        return { ok: false, code: 'routeNodeRequired', cityId: destinationCityId };
+      }
       const result = prisonerSystem.createEscort({
         ownerArmyId: armyId,
         originFactionId: pool?.originFactionId || null,
@@ -3591,8 +3877,9 @@ export class SceneGameplaySystemAssembler {
       if (missing) return missing;
       const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload?.cityId ?? null });
       if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
-      const armyId = payload?.armyId || scene.playerArmyId
-        || scene.companionSquadSystem?.getArmyId?.() || null;
+      const armyResolution = resolvePlayerArmyForCommand(payload?.armyId);
+      if (armyResolution.ok !== true) return armyResolution;
+      const armyId = armyResolution.armyId;
       const cityId = payload?.cityId || visited.cityId;
       const result = prisonerSystem.extractFromCity({ ...payload, cityId, armyId });
       if (result?.ok === true) {
@@ -3631,7 +3918,7 @@ export class SceneGameplaySystemAssembler {
       if (result?.ok === true) sync();
       return result;
     });
-    register('prisoner.heroRansom', payload => {
+    registerPrisonerAction('prisoner.heroRansom', payload => {
       const missing = guard(prisonerSystem, 'prisonerSystemUnavailable');
       if (missing) return missing;
       if (payload?.cityId != null) {
@@ -3649,8 +3936,9 @@ export class SceneGameplaySystemAssembler {
         const visited = scene.resolveVisitedPrisonCity?.({ cityId: payload.cityId });
         if (visited?.ok !== true) return visited || { ok: false, code: 'mustVisitPrisonCity' };
       }
-      const armyId = payload?.armyId || scene.playerArmyId
-        || scene.companionSquadSystem?.getArmyId?.() || null;
+      const armyResolution = resolvePlayerArmyForCommand(payload?.armyId);
+      if (armyResolution.ok !== true) return armyResolution;
+      const armyId = armyResolution.armyId;
       const result = prisonerSystem.recruitHero({ ...(payload || {}), armyId });
       if (result?.ok) sync();
       return result;
@@ -4250,6 +4538,47 @@ export class SceneGameplaySystemAssembler {
    * 与城市民心惩罚共用入口；缺省半径 300，可通过 prisonerConfig.terrorRadius 配置。
    * @private
    */
+  /**
+   * D15：AI 监狱月度对玩家被俘武将的赎金询问弹窗（类似随机商人）。
+   * 复用 irreversibleChoiceView；弹窗快照带 heroRansomOffer 标记，命令由
+   * SanguoSceneCommandFlow.handleIrreversibleChoice 分支处理（支付赎金/暂不处理）。
+   * 无弹窗视图的场景降级为屏幕提示，不阻塞月度循环。
+   */
+  _openHeroRansomOfferPopup(offer = {}) {
+    const scene = this.scene;
+    const view = scene.irreversibleChoiceView;
+    const hero = scene.gameLoader?.getRegistry?.('heroes')?.get?.(offer.heroId) || null;
+    const name = hero?.name || offer.heroId || '';
+    if (!view || view.visible) {
+      scene._showScreenTip?.(
+        `${name} 被囚于敌方城市监狱，本月可支付赎金 ${offer.amount} 铜钱赎回（军团面板-俘虏页）。`,
+        { title: '武将赎金' }
+      );
+      return false;
+    }
+    view.open({
+      title: '武将赎金',
+      description: `${name} 被囚于敌方城市监狱。敌方势力开价 ${offer.amount} 铜钱，本月内可赎回。`,
+      warning: '暂不处理则武将继续被关押，下月会再次询问。',
+      allowCancel: true,
+      selectedId: 'ransom',
+      heroRansomOffer: {
+        heroId: offer.heroId || null,
+        amount: offer.amount || 0,
+        cityId: offer.cityId || null
+      },
+      choices: [
+        {
+          id: 'ransom',
+          label: `支付赎金（${offer.amount} 铜钱）`,
+          consequences: ['支付赎金后武将立即归队']
+        },
+        { id: 'later', label: '暂不处理', consequences: ['武将继续被关押', '下月再次询问'] }
+      ]
+    });
+    return true;
+  }
+
   _applyTerrorToNearbyArmies({ armyId = null, targetFactionId = null, penalty = 0, radius = 300 } = {}) {
     const armyOrderSystem = this.scene.armyOrderSystem;
     const caster = armyOrderSystem?.getUnit?.(armyId) || null;

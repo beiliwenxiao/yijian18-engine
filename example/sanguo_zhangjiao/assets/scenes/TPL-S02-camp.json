@@ -396,6 +396,52 @@
             "taskRole": "ambient"
           },
           "group": "S02-camp-staff",
+          "id": "S02-building-city-prison",
+          "kind": "building",
+          "name": "城市监狱",
+          "ref": "building.city.prison",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "tags": [
+            "camp",
+            "building",
+            "prison"
+          ],
+          "type": "ref",
+          "x": 87,
+          "y": 128
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-staff",
+          "id": "S02-npc-prison-officer",
+          "kind": "npc",
+          "name": "监狱官",
+          "ref": "npc.bnp_prison_officer",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s02CampLaid"
+          },
+          "tags": [
+            "camp",
+            "npc",
+            "prison"
+          ],
+          "type": "ref",
+          "x": 118,
+          "y": 168
+        },
+        {
+          "editor": {
+            "taskRole": "ambient"
+          },
+          "group": "S02-camp-staff",
           "id": "S02-npc-recruit-officer",
           "kind": "npc",
           "name": "征召官",

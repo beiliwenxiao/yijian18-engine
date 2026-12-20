@@ -3404,6 +3404,29 @@
       "title": "征召处"
     },
     {
+      "dialogueId": "",
+      "faction": "friendly",
+      "id": "npc.bnp_prison_officer",
+      "idleText": "监狱官在牢门前巡视，钥匙串叮当作响。",
+      "interaction": {
+        "prompt": "{interact}与监狱官交谈（俘虏处置）",
+        "radius": 84,
+        "trigger": "interact"
+      },
+      "name": "监狱官",
+      "npcType": "ally_npc",
+      "portrait": "",
+      "questId": "",
+      "renderStyle": "",
+      "shopId": "",
+      "sprite": {
+        "height": 80,
+        "isStatic": true,
+        "width": 56
+      },
+      "title": "城市监狱"
+    },
+    {
       "faction": "friendly",
       "id": "npc.s02_worker",
       "idleText": "民夫在营里忙碌。",
@@ -3749,6 +3772,19 @@
         "s02",
         "relief",
         "shed"
+      ],
+      "width": 200
+    },
+    {
+      "id": "building.city.prison",
+      "imageId": "s09.environment.cityPrison",
+      "maxHp": 200,
+      "name": "城市监狱",
+      "schemaVersion": 1,
+      "tags": [
+        "prison",
+        "city",
+        "jail"
       ],
       "width": 200
     },

@@ -294,6 +294,46 @@
         },
         {
           "group": "S10-camp-staff",
+          "id": "S10-building-city-prison",
+          "kind": "building",
+          "name": "城市监狱",
+          "ref": "building.city.prison",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s10CampRelocation.completed"
+          },
+          "tags": [
+            "camp",
+            "building",
+            "prison"
+          ],
+          "type": "ref",
+          "x": 170,
+          "y": 300
+        },
+        {
+          "group": "S10-camp-staff",
+          "id": "S10-npc-prison-officer",
+          "kind": "npc",
+          "name": "监狱官",
+          "ref": "npc.bnp_prison_officer",
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "equals": true,
+            "path": "s10CampRelocation.completed"
+          },
+          "tags": [
+            "camp",
+            "npc",
+            "prison"
+          ],
+          "type": "ref",
+          "x": 205,
+          "y": 352
+        },
+        {
+          "group": "S10-camp-staff",
           "id": "S10-npc-recruit-officer",
           "kind": "npc",
           "name": "征召官",

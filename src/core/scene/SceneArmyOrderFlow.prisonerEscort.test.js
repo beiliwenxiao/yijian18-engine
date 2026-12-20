@@ -10,7 +10,7 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ArmyOrderSystem } from '../../systems/ArmyOrderSystem.js';
 import { WorldRouteLayer } from '../world/WorldRouteLayer.js';
 import { SceneArmyOrderFlow } from './SceneArmyOrderFlow.js';
@@ -113,31 +113,35 @@ describe('SceneArmyOrderFlow · 押送队沿路网推进', () => {
     expect(calls.arrived).toHaveLength(1);
   });
 
-  it('无路网坐标时跨日兜底到达，同日重复推进不重复抵达', () => {
-    const { flow, calls, setDay } = makeHarness({ layer: null, day: 5 });
+  it('无路网坐标时原地待命：不跨日到达、不移动（D18）', () => {
+    const { flow, calls, state, setDay } = makeHarness({ layer: null, day: 5 });
     flow._advancePrisonerEscorts(500);
     flow._advancePrisonerEscorts(500);
     expect(calls.arrived).toHaveLength(0);
+    expect(calls.moved).toHaveLength(0);
+    expect(state.position).toEqual({ x: 0, y: 0 });
     setDay(6);
     flow._advancePrisonerEscorts(500);
-    expect(calls.arrived).toHaveLength(1);
-    expect(calls.arrived[0]).toMatchObject({ escortId: 'escort.1', arrived: true, day: 6 });
-    flow._advancePrisonerEscorts(500);
-    expect(calls.arrived).toHaveLength(1);
+    expect(calls.arrived).toHaveLength(0);
+    expect(state.position).toEqual({ x: 0, y: 0 });
   });
 
-  it('路网缺少 shortestPath 时退回朝终点直线推进', () => {
+  it('路网缺少 shortestPath 时原地待命，不退回直线推进（D18）', () => {
     const layer = {
       getNode: id => (id === 'n.c' ? { id: 'n.c', position: { x: 200, y: 100 } } : null),
       resolveTarget: ({ cityId }) => (cityId === 'city.c' ? 'n.c' : null),
       findNearestNode: () => ({ nodeId: 'n.a' })
     };
     const { flow, state, calls } = makeHarness({ layer });
-    flow._advancePrisonerEscorts(500); // step 50
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    flow._advancePrisonerEscorts(500);
     expect(calls.arrived).toHaveLength(0);
-    const distance = Math.hypot(200, 100);
-    expect(state.position.x).toBeCloseTo(50 * (200 / distance), 4);
-    expect(state.position.y).toBeCloseTo(50 * (100 / distance), 4);
+    expect(state.position).toEqual({ x: 0, y: 0 });
+    // 同一押送队同日停摆只记一次日志
+    flow._advancePrisonerEscorts(500);
+    flow._advancePrisonerEscorts(500);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
   });
 
   it('目的地节点 id 别名（getNode(cityId)/city.xxx）均可解析', () => {
