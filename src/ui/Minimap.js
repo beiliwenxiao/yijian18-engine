@@ -65,6 +65,12 @@ export class Minimap extends UIElement {
     super(options);
 
     this.mapScale = options.scale || 0.1;
+    // 离屏缓存重绘节流（ms）：主帧只 blit 缓存，避免每帧重画标记/底图裁剪
+    this._minimapRenderInterval = Math.max(0, Number(options.minimapRenderInterval) || 100);
+    this._renderCache = null;
+    this._renderCacheCtx = null;
+    this._renderSignature = null;
+    this._renderCacheAt = 0;
     this.backgroundColor = options.backgroundColor || 'rgba(20, 15, 10, 0.85)';
     this.borderColor = options.borderColor || '#8B7355';
     this.playerColor = options.playerColor || '#00ff00';
@@ -575,13 +581,100 @@ export class Minimap extends UIElement {
     this._updateViewport();
   }
 
+  /** 离屏缓存重绘节流（ms）：小地图标记/底图变化才重绘，主画面每帧只一次 drawImage。 */
+  _computeRenderSignature() {
+    let hash = 2166136261 >>> 0;
+    const mix = value => {
+      hash ^= (value | 0);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    };
+    const mixFloat = value => mix(Math.round((Number(value) || 0) * 4));
+    mixFloat(this.x); mixFloat(this.y);
+    mixFloat(this.width); mixFloat(this.height);
+    mixFloat(this.alpha ?? 1);
+    mix(this.expanded ? 1 : 0);
+    mix(this._cacheVersion | 0); mix(this._builtVersion | 0);
+    mixFloat(this._sourceX); mixFloat(this._sourceY);
+    mixFloat(this._sourceW); mixFloat(this._sourceH);
+    mixFloat(this._drawW); mixFloat(this._drawH);
+    mixFloat(this._worldMinX); mixFloat(this._worldMinY);
+    mixFloat(this._worldMaxX); mixFloat(this._worldMaxY);
+    if (this.playerPosition) { mixFloat(this.playerPosition.x); mixFloat(this.playerPosition.y); }
+    if (this.viewBounds) {
+      mixFloat(this.viewBounds.left); mixFloat(this.viewBounds.top);
+      mixFloat(this.viewBounds.right); mixFloat(this.viewBounds.bottom);
+    }
+    const markers = this.enemyMarkers;
+    if (markers) {
+      mix(markers.length);
+      for (let index = 0; index < markers.length; index += 1) {
+        const marker = markers[index];
+        mixFloat(marker.x); mixFloat(marker.y);
+        mix(marker.relation === 'self' ? 1 : marker.relation === 'ally' ? 2 : marker.relation === 'neutral' ? 3 : 4);
+        mix(marker.general === true ? 1 : 0);
+      }
+    }
+    const taskMarkers = this.taskMarkers;
+    if (taskMarkers) {
+      mix(taskMarkers.length);
+      for (let index = 0; index < taskMarkers.length; index += 1) {
+        const marker = taskMarkers[index];
+        mixFloat(marker?.x ?? marker?.position?.x); mixFloat(marker?.y ?? marker?.position?.y);
+      }
+    }
+    const npcPositions = this.npcPositions;
+    if (npcPositions) {
+      mix(npcPositions.length);
+      for (let index = 0; index < npcPositions.length; index += 1) {
+        mixFloat(npcPositions[index]?.x); mixFloat(npcPositions[index]?.y);
+      }
+    }
+    return hash;
+  }
+
   /**
-   * 渲染小地图
+   * 渲染小地图（10Hz 离屏缓存 + 每帧单次 blit）：
+   * 小地图的底图裁剪/边框/标记绘制原本逐帧执行（~4.5ms/帧）；改为按
+   * 「玩家/视野/标记位置/底图版本」签名判脏 + 100ms 节流重绘离屏，主帧只 drawImage。
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
     if (!this.visible) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const width = Math.max(1, Math.ceil(this.width));
+    const height = Math.max(1, Math.ceil(this.height));
+    if (!this._renderCache || this._renderCache.width !== width || this._renderCache.height !== height) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      this._renderCache = canvas;
+      this._renderCacheCtx = canvas.getContext('2d');
+      this._renderSignature = null;
+      this._renderCacheAt = 0;
+    }
+    const signature = this._computeRenderSignature();
+    const interval = this._minimapRenderInterval || 100;
+    if (signature !== this._renderSignature || now - this._renderCacheAt >= interval) {
+      const cacheCtx = this._renderCacheCtx;
+      const originX = this.x;
+      const originY = this.y;
+      this.x = 0;
+      this.y = 0;
+      try {
+        cacheCtx.clearRect(0, 0, width, height);
+        this._drawContents(cacheCtx);
+      } finally {
+        this.x = originX;
+        this.y = originY;
+      }
+      this._renderSignature = signature;
+      this._renderCacheAt = now;
+    }
+    ctx.drawImage(this._renderCache, this.x, this.y, width, height);
+  }
 
+  /** 实际绘制内容（离屏缓存 canvas 上，坐标系统一按 x=0/y=0 绘制）。 */
+  _drawContents(ctx) {
     ctx.save();
     if (this.alpha < 1) ctx.globalAlpha = this.alpha;
 

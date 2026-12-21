@@ -31,7 +31,8 @@ import { SDD_SCHEMA_VERSION, projectSnapshotToSdd } from './SddProjection.js';
  */
 export function createRuntimeDocumentProjector(getScene) {
   return snapshot => {
-    const document = projectSnapshotToSdd(snapshot);
+    // 实时双写共享快照引用：投影零深拷贝（原实现对全部大段 JSON 深拷贝耗时 ~500ms）
+    const document = projectSnapshotToSdd(snapshot, { shareReferences: true });
     const scene = typeof getScene === 'function' ? getScene() : null;
     const runtimeQuests = scene?.questSystem?.sdd?.getNode('quests');
     if (runtimeQuests) document.quests = runtimeQuests;

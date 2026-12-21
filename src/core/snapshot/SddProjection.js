@@ -54,7 +54,11 @@ function semanticDeepEquals(left, right) {
  * 旧快照（data.game 形状或完整 snapshot）→ SDD v3 文档。
  * 输入完整 snapshot 时取 data.game；输入 game 段时直接投影。
  */
-export function projectSnapshotToSdd(snapshot) {
+export function projectSnapshotToSdd(snapshot, { shareReferences = false } = {}) {
+  // 实时存档路径（shareReferences=true）：快照刚采集即为只读数据，直接共享引用，
+  // 不再对 player/quests/narrative/eventJournal/clock/scene 做 JSON 深拷贝——
+  // 这是自动存档 497ms 的 sdd 投影耗时根因，同时结构化克隆可对共享引用去重。
+  const copy = shareReferences ? (value => (value ?? null)) : (value => cloneData(value) ?? null);
   const game = snapshot?.data?.game && typeof snapshot.data.game === 'object'
     ? snapshot.data.game
     : (snapshot && typeof snapshot === 'object' ? snapshot : {});
@@ -67,30 +71,30 @@ export function projectSnapshotToSdd(snapshot) {
     campaignId: game.campaignId ?? null,
     gameSchemaVersion: game.schemaVersion ?? null,
     currentSceneId: game.currentSceneId ?? null,
-    player: cloneData(game.player) ?? null,
+    player: copy(game.player),
     ui: {
-      tutorial: cloneData(game.tutorial) ?? null,
-      dialogue: cloneData(game.dialogue) ?? null
+      tutorial: copy(game.tutorial),
+      dialogue: copy(game.dialogue)
     },
-    quests: cloneData(serviceStates.quests) ?? null,
-    narrative: cloneData(serviceStates.campaignContent) ?? null,
-    eventJournal: cloneData(serviceStates.eventJournal) ?? null,
+    quests: copy(serviceStates.quests),
+    narrative: copy(serviceStates.campaignContent),
+    eventJournal: copy(serviceStates.eventJournal),
     clock: {
       snapshotSchemaVersion: authority.snapshotSchemaVersion ?? null,
       definitionRevision: authority.definitionRevision ?? null,
-      stateRevisions: cloneData(authority.stateRevisions) ?? null,
+      stateRevisions: copy(authority.stateRevisions),
       lastEventSequence: authority.lastEventSequence ?? null,
-      logicalClock: cloneData(authority.logicalClock) ?? null,
+      logicalClock: copy(authority.logicalClock),
       // 新增字段仅在权威快照实际提供时写入，保持旧测试/旧形状的往返等价。
       ...(authority.monotonicClock !== undefined
-        ? { monotonicClock: cloneData(authority.monotonicClock) }
+        ? { monotonicClock: shareReferences ? (authority.monotonicClock ?? null) : cloneData(authority.monotonicClock) }
         : {}),
-      rngState: cloneData(authority.rngState) ?? null,
-      operationLedger: cloneData(authority.operationLedger) ?? null
+      rngState: copy(authority.rngState),
+      operationLedger: copy(authority.operationLedger)
     },
     world: {
       currentSceneId: game.currentSceneId ?? null,
-      scene: cloneData(game.scene) ?? null
+      scene: copy(game.scene)
     }
   };
 }

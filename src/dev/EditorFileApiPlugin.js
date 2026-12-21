@@ -47,6 +47,29 @@ function normalizeRelative(value) {
   return String(value || '').replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
+/** 读取原始请求体文本（不做 JSON.parse/转义）：供大存档镜像直传使用。 */
+export function parseRawBody(req, maxBytes = 256 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let totalBytes = 0;
+    let sizeError = null;
+    req.on('data', chunk => {
+      if (sizeError) return;
+      chunks.push(chunk);
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        sizeError = Object.assign(new Error('请求体过大'), { statusCode: 413 });
+        chunks.length = 0;
+      }
+    });
+    req.on('end', () => {
+      if (sizeError) { reject(sizeError); return; }
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', reject);
+  });
+}
+
 export function parseBody(req) {
   // 请求体必须以 Buffer 聚合、最后一次性按 utf8 解码——逐 chunk `body += chunk`
   // 会把跨分包边界的多字节字符（中文 3 字节）拆开解码成 U+FFFD，随机损坏请求
@@ -638,6 +661,44 @@ export function editorFileAPIPlugin({ repoRoot, allowedProjectPaths = [] } = {})
               if (target) notifySceneCommit(path.resolve(root, target));
             }
             return reply(res, 200, result);
+          }
+
+          if (req.method === 'POST' && req.url === '/api/save-file'
+            && req.headers?.['x-save-file-path']) {
+            // 原始文本直传：调用方（存档文件镜像）已持有完整 JSON 字符串，避免再次
+            // JSON.stringify 包裹与转义几十 MB 内容。
+            let rawPath = '';
+            try {
+              rawPath = decodeURIComponent(String(req.headers['x-save-file-path']));
+            } catch (_error) {
+              return reply(res, 400, { error: '无效的 x-save-file-path' });
+            }
+            const filePath = normalizeRelative(rawPath);
+            if (isCanonicalPath(filePath, projects)) {
+              return reply(res, 409, {
+                ok: false,
+                error: 'canonical 项目/场景只能通过 /api/canonical-transaction 提交'
+              });
+            }
+            if (isSharedAtlasAssetPath(filePath, projects)) {
+              return reply(res, 409, {
+                ok: false,
+                error: '共享图集 catalog 与 Asset Manifest 只能通过 /api/asset-transaction 原子提交'
+              });
+            }
+            if (!filePath) return reply(res, 400, { error: '缺少 path' });
+            const rawContent = await parseRawBody(req);
+            if (String(filePath).toLowerCase().endsWith('.json')) {
+              try {
+                assertCleanUtf8Text(rawContent, filePath);
+              } catch (guardError) {
+                return reply(res, 422, { ok: false, error: guardError.message, code: guardError.code, hits: guardError.hits });
+              }
+            }
+            const target = resolveInside(root, filePath);
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, rawContent, 'utf8');
+            return reply(res, 200, { ok: true, path: filePath });
           }
 
           if (req.method === 'POST' && req.url === '/api/save-file') {

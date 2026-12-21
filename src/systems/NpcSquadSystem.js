@@ -216,7 +216,15 @@ export class NpcSquadSystem {
       halfWidth: 0,
       halfHeight: 0,
       offsets: createSlotOffsets(NPC_BIG_SQUAD_SIZE, 5),
-      order: this._bigSeq
+      order: this._bigSeq,
+      // 边缘队判定/探针偏移复用容器（逐帧零分配；成员变化或每 30 帧重算一次）
+      _squadCenterObjs: [],
+      _squadCenterRefs: [],
+      _edgeIndices: null,
+      _edgeOffsets: [],
+      _edgeDirty: true,
+      _edgeCounter: 0,
+      _lastAliveCount: -1
     };
     this._bigSquads.set(id, big);
     return big;
@@ -288,9 +296,8 @@ export class NpcSquadSystem {
     alive.length = 0;
     let sumX = 0;
     let sumY = 0;
-    const squadCenters = [];
-    const squadIndexList = [];
     const squads = big.squads;
+    const centerObjs = big._squadCenterObjs;
     // 队中心显著偏离大队中心的（如追击目标/分兵）不参与大队质心
     for (let index = 0; index < squads.length; index += 1) {
       const squad = squads[index];
@@ -298,20 +305,35 @@ export class NpcSquadSystem {
       alive.push(squad);
       sumX += squad.center.x;
       sumY += squad.center.y;
-      squadCenters.push({ x: squad.center.x, y: squad.center.y });
-      squadIndexList.push(squad);
+      let centerObj = centerObjs[alive.length - 1];
+      if (!centerObj) centerObj = centerObjs[alive.length - 1] = { x: 0, y: 0 };
+      centerObj.x = squad.center.x;
+      centerObj.y = squad.center.y;
     }
     const count = alive.length;
     big.aliveCount = count;
+    if (big._lastAliveCount !== count) {
+      big._lastAliveCount = count;
+      big._edgeDirty = true;
+    }
     big.center.x = count ? sumX / count : big.center.x;
     big.center.y = count ? sumY / count : big.center.y;
-    const edgeIndices = resolveEdgeBlockIndices(squadCenters);
+    // 边缘队（凸包边界）只在成员数变化或每 30 帧重算，避免逐帧排序/集合分配
+    if (big._edgeDirty || !big._edgeIndices || (big._edgeCounter % 30) === 0) {
+      centerObjs.length = count;
+      big._edgeIndices = resolveEdgeBlockIndices(centerObjs);
+      big._edgeDirty = false;
+    }
+    big._edgeCounter += 1;
+    const edgeIndices = big._edgeIndices;
     const cols = Math.max(1, Math.ceil(Math.sqrt(Math.max(1, count))));
     const rows = Math.max(1, Math.ceil(count / cols));
     let maxX = 0;
     let maxY = 0;
+    const edgeOffsets = big._edgeOffsets;
+    edgeOffsets.length = 0;
     for (let index = 0; index < count; index += 1) {
-      const squad = squadIndexList[index];
+      const squad = alive[index];
       const col = index % cols;
       const row = Math.floor(index / cols);
       const offsetX = (col - (cols - 1) / 2) * SQUAD_BLOCK_SPACING_X;
@@ -319,6 +341,7 @@ export class NpcSquadSystem {
       squad.offset.x = offsetX;
       squad.offset.y = offsetY;
       squad.edge = edgeIndices.has(index);
+      if (squad.edge) edgeOffsets.push(squad.offset);
       // 同步该队所有存活成员的边缘标记（寻路探针只取边缘队）
       for (let m = 0; m < squad.aliveCount; m += 1) {
         squad.alive[m].npcSquadEdge = squad.edge;
@@ -330,16 +353,9 @@ export class NpcSquadSystem {
     big.halfHeight = maxY;
   }
 
-  /** 大队边缘队的中心偏移（寻路阻挡探针：只检测最外圈队伍，内部队不检测）。 */
+  /** 大队边缘队的中心偏移（寻路阻挡探针：只检测最外圈队伍，内部队不检测；复用缓存数组零分配）。 */
   edgeSquadOffsets(big) {
-    const offsets = [];
-    if (!big) return offsets;
-    for (let index = 0; index < big.alive.length; index += 1) {
-      const squad = big.alive[index];
-      if (squad.edge !== true) continue;
-      offsets.push({ x: squad.offset.x, y: squad.offset.y });
-    }
-    return offsets;
+    return big?._edgeOffsets || [];
   }
 }
 

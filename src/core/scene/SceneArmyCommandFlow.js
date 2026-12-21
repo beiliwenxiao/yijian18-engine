@@ -125,12 +125,19 @@ export class SceneArmyCommandFlow {
   }
 
   update(deltaTime = 0) {
+    const profile = this.scene?.debugMode === true && this.scene._framePerformanceProfile?.current
+      ? this.scene._framePerformanceProfile.current
+      : null;
+    let phaseAt = profile ? performance.now() : 0;
     this.system.setEnemies(this.scene.enemyEntities || []);
     this._handleCombatEdge();
-    this.system.update(deltaTime);
+    if (profile) { profile.armyCommandFlowPre = performance.now() - phaseAt; phaseAt = performance.now(); }
+    this.system.update(deltaTime, undefined, profile);
+    if (profile) { profile.armyCommandSystemUpdate = performance.now() - phaseAt; phaseAt = performance.now(); }
     this._syncLegionId();
     this._wireAdmission();
     this.syncUnits();
+    if (profile) profile.armyCommandFlowSync = performance.now() - phaseAt;
   }
 
   /**

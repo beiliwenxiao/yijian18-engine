@@ -425,10 +425,13 @@ export class ArmyCommandSystem {
     this.squadNavigation?.reset();
   }
 
-  /** 寻路阻挡签名：地形碰撞集合身份 + 工程物数量（任一变化，寻路缓存失效）。 */
+  /** 寻路阻挡签名：地形碰撞集合身份 + 工程物数量（任一变化，寻路缓存失效）。
+   *  同一帧内缓存：避免 updateStances/plan 等多处调用重复扫描场景碰撞形状列表。 */
   _navigationSignature() {
+    if (this._cachedNavSignature != null) return this._cachedNavSignature;
     const shapesSignature = this._collisionProbe ? this._collisionProbe.signature() : '0';
-    return `${shapesSignature}|${this.constructions.length}`;
+    this._cachedNavSignature = `${shapesSignature}|${this.constructions.length}`;
+    return this._cachedNavSignature;
   }
 
   /** 寻路阻挡查询：地形碰撞多边形（先签名同步）+ 已建成工程物占位。 */
@@ -941,12 +944,21 @@ export class ArmyCommandSystem {
   }
 
   /** 帧更新：搬运编排 + 姿态机 + 命令达成判定 + 建造作业 + 箭塔射击 + 剧情行军。 */
-  update(deltaTime = 0, now = this.now()) {
+  update(deltaTime = 0, now = this.now(), frameProfile = null) {
+    const profile = frameProfile && typeof frameProfile === 'object' ? frameProfile : null;
+    // 每帧重置阻挡签名缓存：同一帧内多处查询只扫描一次碰撞形状列表
+    this._cachedNavSignature = null;
+    let phaseAt = profile ? performance.now() : 0;
     this.updateStances(now, deltaTime);
+    if (profile) { profile.armyCommandStances = performance.now() - phaseAt; phaseAt = performance.now(); }
     this.updateOrderProgress(deltaTime);
+    if (profile) { profile.armyCommandOrderProgress = performance.now() - phaseAt; phaseAt = performance.now(); }
     this.updateConstruction(deltaTime);
+    if (profile) { profile.armyCommandConstruction = performance.now() - phaseAt; phaseAt = performance.now(); }
     this.updateTowers(deltaTime);
+    if (profile) { profile.armyCommandTowers = performance.now() - phaseAt; phaseAt = performance.now(); }
     this.updateMarch();
+    if (profile) profile.armyCommandMarch = performance.now() - phaseAt;
   }
 
   // ─── 剧情行军（scenario army.march：沿路径点行军入画，到点停并回调） ──
@@ -1416,6 +1428,7 @@ export class ArmyCommandSystem {
       });
       // 新工程物=阻挡集合变化，寻路缓存整体失效
       this.squadNavigation.reset();
+      this._cachedNavSignature = null;
       const callback = this.onConstructionComplete;
       this.constructionJob = null;
       try {

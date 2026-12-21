@@ -842,7 +842,7 @@ export class AISystem {
     return true;
   }
 
-  update(deltaTime, entities, combatSystem) {
+  update(deltaTime, entities, combatSystem, frameProfile = null) {
     const list = Array.isArray(entities) ? entities : [];
     this._currentEntities = list;
     this._hostileCacheFrame = new WeakMap();
@@ -854,13 +854,21 @@ export class AISystem {
       byId.set(entity.id, entity);
       if (entity._npcSteerGoalActive === true) entity._npcSteerGoalActive = false;
     }
+    const profile = frameProfile && typeof frameProfile === 'object' ? frameProfile : null;
+    const phaseAt = profile ? performance.now() : 0;
     // NPC 队伍编制（10 人一队 / 10 队一大队）：共享锚点/槽位
     this.npcSquads.sync(list);
+    if (profile) profile.aiSquadSync = performance.now() - phaseAt;
+    const targetAt = profile ? performance.now() : 0;
     // 队伍级索敌：同队 10 人共用一次目标队选择（优先消耗同一队敌人），成员分散到目标队不同成员
     this._assignSquadTargets();
     this._refreshMemberTargets();
-    // 队伍级寻路：每大队共享一条路线（格子缓存复用），成员按队/个人槽位偏移展开
+    if (profile) profile.aiSquadTargets = performance.now() - targetAt;
+    const steerAt = profile ? performance.now() : 0;
+    // 队伍级寻路：每大队共享一条路线（格子缓存复用 + 0.35s 刷新节流），成员按队/个人槽位偏移展开
     this._planSquadSteering();
+    if (profile) profile.aiSquadSteering = performance.now() - steerAt;
+    const controllerAt = profile ? performance.now() : 0;
 
     for (const [entityId, controller] of this.aiControllers) {
       const entity = byId.get(entityId);
@@ -886,6 +894,7 @@ export class AISystem {
       // 敌对列表改为惰性提供器（controller.hostileProvider），不再每帧全量预建
       controller.update(entity, entities, deltaTime, combatSystem, null);
     }
+    if (profile) profile.aiControllers = performance.now() - controllerAt;
   }
 
   /**
@@ -1013,14 +1022,32 @@ export class AISystem {
       const center = big.center;
       let nextX = goal.x;
       let nextY = goal.y;
+      const targetKey = targetSquad.id || `${goal.x},${goal.y}`;
+      // 目标队中心逐帧移动会让「目标格」在格边界抖动 → 不应每帧重算射线路径：
+      // 仅换目标队或 0.35s 节流到期时 resolveRoute，其余帧复用格子缓存/上次共享航点。
+      big._routeClock = (Number(big._routeClock) || 0) + this._lastDeltaTime;
+      const targetChanged = big._routeTargetKey !== targetKey;
+      if (targetChanged) {
+        big._routeTargetKey = targetKey;
+        big._routeClock = 0;
+      }
+      const stale = targetChanged || big._routeClock >= 0.35;
+      if (stale) big._routeClock = 0;
       if (this._collisionProbe) {
         const cached = this.squadNavigation.lookupNextPoint(center, goal, {
           signature,
           radiusCells: 2
         });
+        const canReuse = big._lastNextX != null && big._lastNextY != null;
         if (cached) {
           nextX = cached.x;
           nextY = cached.y;
+          big._lastNextX = nextX;
+          big._lastNextY = nextY;
+        } else if (!stale && canReuse) {
+          // 节流窗口内沿用上次共享航点（避免每帧对移动目标做射线/边缘探测）
+          nextX = big._lastNextX;
+          nextY = big._lastNextY;
         } else {
           const result = this.squadNavigation.resolveRoute({
             start: { x: center.x, y: center.y },
@@ -1034,6 +1061,8 @@ export class AISystem {
             nextX = waypoints[0].x;
             nextY = waypoints[0].y;
           }
+          big._lastNextX = nextX;
+          big._lastNextY = nextY;
         }
       }
       big._nextX = nextX;

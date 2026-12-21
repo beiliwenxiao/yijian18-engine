@@ -675,7 +675,7 @@ export class DataDrivenPrologueScene extends BaseGameScene {
    * 整张底图拉伸铺满 region 世界矩形——视野外/相邻未加载区块也露出对应底色。
    * @param {CanvasRenderingContext2D} ctx 已应用相机变换
    */
-  renderWorldMapBaseLayer(ctx) {
+  renderWorldMapBaseLayer(ctx, viewBounds = null) {
     const base = this._worldMapBaseState;
     if (!base?._loaded || !base._img || !base.bounds) return;
     // 显隐跟随玩家所在场景的图层开关（sceneData.worldMapBase.visible，缺省显示）
@@ -683,12 +683,32 @@ export class DataDrivenPrologueScene extends BaseGameScene {
     const current = terrains.find(t => t?._editorSceneId === this.currentSceneId);
     if (current?._sceneDataRaw?.worldMapBase?.visible === false) return;
     try {
+      const imageWidth = base._img.naturalWidth || base._img.width;
+      const imageHeight = base._img.naturalHeight || base._img.height;
+      const worldBounds = base.bounds;
+      if (viewBounds) {
+        // 只采样视野内的底图区域（整图拉伸铺满 region 每帧都是全屏大图缩放）
+        const left = Math.max(viewBounds.left, worldBounds.left);
+        const top = Math.max(viewBounds.top, worldBounds.top);
+        const right = Math.min(viewBounds.right, worldBounds.left + worldBounds.width);
+        const bottom = Math.min(viewBounds.bottom, worldBounds.top + worldBounds.height);
+        if (right <= left || bottom <= top) return;
+        const u0 = (left - worldBounds.left) / worldBounds.width;
+        const v0 = (top - worldBounds.top) / worldBounds.height;
+        const u1 = (right - worldBounds.left) / worldBounds.width;
+        const v1 = (bottom - worldBounds.top) / worldBounds.height;
+        ctx.drawImage(
+          base._img,
+          u0 * imageWidth, v0 * imageHeight,
+          (u1 - u0) * imageWidth, (v1 - v0) * imageHeight,
+          left, top, right - left, bottom - top
+        );
+        return;
+      }
       ctx.drawImage(
         base._img,
-        0, 0,
-        base._img.naturalWidth || base._img.width,
-        base._img.naturalHeight || base._img.height,
-        base.bounds.left, base.bounds.top, base.bounds.width, base.bounds.height
+        0, 0, imageWidth, imageHeight,
+        worldBounds.left, worldBounds.top, worldBounds.width, worldBounds.height
       );
     } catch (_error) { /* 底图未就绪等异常静默 */ }
   }

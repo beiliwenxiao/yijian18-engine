@@ -83,25 +83,30 @@ async function performAutoSave({ reason = 'unknown', checkpointId = null, checkp
             errors
         };
     }
+    // 文件镜像是开发期调试副本：空闲时后台串行补写，绝不阻塞自动存档完成与主线程帧。
     const mirrorStartedAt = performance.now();
-    const fileResult = await shell.persistSaveFiles(result.autoSlotId, result.snapshot);
-    const mirrorMs = performance.now() - mirrorStartedAt;
-    console.info(`[SavePerf] auto reason=${reason} save=${saveMs.toFixed(1)}ms mirror=${mirrorMs.toFixed(1)}ms total=${(performance.now() - startedAt).toFixed(1)}ms`);
-    const completed = {
+    const mirrorTask = (typeof shell.scheduleSaveMirror === 'function'
+        ? shell.scheduleSaveMirror(result.autoSlotId, result.snapshot)
+        : shell.persistSaveFiles(result.autoSlotId, result.snapshot));
+    Promise.resolve(mirrorTask).then(fileResult => {
+        const mirrorMs = performance.now() - mirrorStartedAt;
+        console.info(`[SavePerf] auto reason=${reason} save=${saveMs.toFixed(1)}ms mirror=${mirrorMs.toFixed(1)}ms total=${(performance.now() - startedAt).toFixed(1)}ms mirrorBackground=true`);
+        if (!fileResult?.ok) {
+            console.warn('自动存档文件镜像失败，但浏览器缓存已成功', {
+                reason, checkpointId, errors: fileResult?.errors || []
+            });
+        }
+    }).catch(error => {
+        console.warn('自动存档文件镜像异常，但浏览器缓存已成功', { reason, checkpointId, error });
+    });
+    showAutoSaveStatus('自动存档保存成功', 'success');
+    return {
         ...result,
-        ok: true, // 文件镜像失败不阻断游戏流程，IndexedDB 已成功保存
+        ok: true,
         saved: true,
-        filePersisted: fileResult.ok,
-        errors: [...result.errors, ...fileResult.errors]
+        mirrorPending: true,
+        errors: [...result.errors]
     };
-    if (fileResult.ok) showAutoSaveStatus('自动存档保存成功', 'success');
-    else {
-        showAutoSaveStatus('自动存档已写入 IndexedDB', 'info');
-        console.warn('自动存档文件镜像失败，但浏览器缓存已成功', {
-            reason, checkpointId, errors: fileResult.errors
-        });
-    }
-    return completed;
 }
 
 function checkpointSaveIdentity(options = {}) {

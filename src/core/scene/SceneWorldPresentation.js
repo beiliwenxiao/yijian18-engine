@@ -24,9 +24,12 @@ export class SceneWorldPresentation {
       : [];
     const terrain = context?.world?.terrain || scene.terrain || null;
     const camera = context?.camera?.instance || scene.camera || null;
+    const frameProfile = scene.debugMode === true && scene._framePerformanceProfile?.current
+      ? scene._framePerformanceProfile.current
+      : null;
+    const bounds = camera?.getViewBounds?.();
 
     if (terrains.length > 0) {
-      const bounds = camera?.getViewBounds?.();
       const activeTerrain = terrain || terrains[0];
       ctx.fillStyle = activeTerrain?.sceneBackgroundColor || '#1f1a14';
       if (bounds) {
@@ -36,12 +39,19 @@ export class SceneWorldPresentation {
         ctx.fillRect(0, 0, scene.logicalWidth, scene.logicalHeight);
       }
       // 大地图派生底色：场景层统一画一次（多 terrain 时各 terrain 自画会互相覆盖地面缓存）
-      scene.renderWorldMapBaseLayer?.(ctx);
-      for (const currentTerrain of terrains) currentTerrain.renderGround?.(ctx, bounds);
+      const baseAt = frameProfile ? performance.now() : 0;
+      scene.renderWorldMapBaseLayer?.(ctx, bounds);
+      if (frameProfile) frameProfile.renderBackgroundWorldBase = performance.now() - baseAt;
+      const groundAt = frameProfile ? performance.now() : 0;
+      for (const currentTerrain of terrains) {
+        // 只绘制与视野相交的 chunk（9 宫格全量遍历时跳过屏外 chunk 的整图 blit）
+        if (!this._isTerrainInView(currentTerrain, bounds)) continue;
+        currentTerrain.renderGround?.(ctx, bounds);
+      }
+      if (frameProfile) frameProfile.renderBackgroundGround = performance.now() - groundAt;
       return;
     }
     if (terrain) {
-      const bounds = camera?.getViewBounds?.();
       ctx.fillStyle = terrain.sceneBackgroundColor || '#1f1a14';
       if (bounds) {
         ctx.fillRect(
@@ -49,7 +59,7 @@ export class SceneWorldPresentation {
       } else {
         ctx.fillRect(0, 0, scene.logicalWidth, scene.logicalHeight);
       }
-      scene.renderWorldMapBaseLayer?.(ctx);
+      scene.renderWorldMapBaseLayer?.(ctx, bounds);
       terrain.renderGround?.(ctx, bounds);
       return;
     }
@@ -60,6 +70,33 @@ export class SceneWorldPresentation {
     }
     ctx.fillStyle = '#2a2a2a';
     ctx.fillRect(0, 0, scene.logicalWidth, scene.logicalHeight);
+  }
+
+  /** chunk 缓存包围盒是否与相机视野相交（无包围信息时保守返回 true）。 */
+  _isTerrainInView(terrain, bounds) {
+    if (!terrain || !bounds) return true;
+    const cache = terrain._combinedGroundCache || terrain._bgImageCache || null;
+    const cacheX = cache === terrain._combinedGroundCache
+      ? terrain._combinedGroundCacheX
+      : terrain._bgImageCacheX;
+    const cacheY = cache === terrain._combinedGroundCache
+      ? terrain._combinedGroundCacheY
+      : terrain._bgImageCacheY;
+    if (cache && Number.isFinite(cacheX) && Number.isFinite(cacheY)) {
+      return cacheX + cache.width >= bounds.left
+        && cacheX <= bounds.right
+        && cacheY + cache.height >= bounds.top
+        && cacheY <= bounds.bottom;
+    }
+    const offset = terrain.worldOffset;
+    if (offset && Number.isFinite(terrain.basinWidth) && Number.isFinite(terrain.basinHeight)
+      && terrain.basinWidth > 0 && terrain.basinHeight > 0) {
+      return offset.x + terrain.basinWidth >= bounds.left
+        && offset.x <= bounds.right
+        && offset.y + terrain.basinHeight >= bounds.top
+        && offset.y <= bounds.bottom;
+    }
+    return true;
   }
 
   renderPickupItems(ctx) {

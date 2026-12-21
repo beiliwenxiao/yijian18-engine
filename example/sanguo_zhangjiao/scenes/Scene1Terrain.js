@@ -1572,7 +1572,7 @@ export class Scene1Terrain {
       // 背景图片与 shape 已烘焙进同一张缓存：每帧一次 blit（原实现两次，
       // 填充普查里相当于每帧多覆盖约 1Mpx 的半透明像素）。
       if (this._bgImageCache) {
-        ctx.drawImage(this._bgImageCache, this._bgImageCacheX, this._bgImageCacheY);
+        this._blitGroundCache(ctx, this._bgImageCache, this._bgImageCacheX, this._bgImageCacheY, viewBounds);
         // 烘焙失败（shape 包围盒超限等）→ 每帧独立补画 shape 层，不触发重建。
         if (this._groundShapesBakeFailed === true) {
           this._renderEditorShapes(ctx);
@@ -1593,7 +1593,7 @@ export class Scene1Terrain {
 
     // 使用合并的地面缓存（椭圆草地 + 背景图 + shape，一张图搞定）
     if (this._combinedGroundCache) {
-      ctx.drawImage(this._combinedGroundCache, this._combinedGroundCacheX, this._combinedGroundCacheY);
+      this._blitGroundCache(ctx, this._combinedGroundCache, this._combinedGroundCacheX, this._combinedGroundCacheY, viewBounds);
       // 烘焙失败（shape 包围盒超限等）→ 每帧独立补画 shape 层，不触发重建循环。
       if (this._groundShapesBakeFailed === true) this._renderEditorShapes(ctx);
       else if (!this._areGroundShapesBaked()) this._invalidateGroundBake({ combined: true });
@@ -1615,6 +1615,29 @@ export class Scene1Terrain {
     // shape 在背景图片之上渲染，可遮挡底层图片
     this._renderEditorShapes(ctx);
     this._renderZoneFX(ctx, viewBounds);
+  }
+
+  /**
+   * 按视野裁剪 blit 地面缓存（原实现每帧整张 chunk 缓存全量 drawImage，4 个 chunk
+   * 叠加时在 DPR2 画布上产生大片无效填充；裁剪后只采样视野内源矩形，像素/输出一致）。
+   */
+  _blitGroundCache(ctx, cache, cacheX, cacheY, viewBounds) {
+    if (!cache) return;
+    if (!viewBounds) {
+      ctx.drawImage(cache, cacheX, cacheY);
+      return;
+    }
+    const left = Math.max(viewBounds.left, cacheX);
+    const top = Math.max(viewBounds.top, cacheY);
+    const right = Math.min(viewBounds.right, cacheX + cache.width);
+    const bottom = Math.min(viewBounds.bottom, cacheY + cache.height);
+    if (right <= left || bottom <= top) return;
+    const sx = Math.max(0, Math.floor(left - cacheX));
+    const sy = Math.max(0, Math.floor(top - cacheY));
+    const sw = Math.min(cache.width - sx, Math.ceil(right - left));
+    const sh = Math.min(cache.height - sy, Math.ceil(bottom - top));
+    if (sw <= 0 || sh <= 0) return;
+    ctx.drawImage(cache, sx, sy, sw, sh, cacheX + sx, cacheY + sy, sw, sh);
   }
 
   /**

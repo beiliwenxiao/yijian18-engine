@@ -501,7 +501,7 @@ export class SceneFramePipeline {
 
     // 更新AI系统（使用节流）
     if (!dialogueActive && scene.performanceOptimizer.shouldUpdate('ai')) {
-      aiSystem.update(deltaTime, entities, combatSystem);
+      aiSystem.update(deltaTime, entities, combatSystem, frameProfile || null);
     }
 
     // 更新战斗系统
