@@ -129,6 +129,7 @@ export class SceneCompanionSquadFlow {
     this._handlePlayerDowned();
     this._handleOutsideClickClear();
     const tick = this.system.tick(deltaTime);
+    this._chargeAutoConverted = tick.chargeConverted === true;
     if (tick.chargeConverted || tick.reinforced.length > 0) this._dirty = true;
     this._forwardStance();
     this._forwardFormation();
@@ -204,7 +205,10 @@ export class SceneCompanionSquadFlow {
       // 新成员档位即入即对齐小队当前档（生成默认 assault 的新亲卫在「防守」档下不再跑位；
       // 防守=原地驻守：钉在入列位置，不随主将移动）
       const command = entity.getComponent?.('commandState');
-      const currentStance = this.system.getStance?.();
+      const rosterStance = this.system.getStance?.();
+      // 骑兵冲锋只作用于骑兵：非骑兵成员不跟随名册的 charge 档位（保持自身档位/默认驻守）
+      const isCavalry = String(member.unitClass || entity.unitClass || '').trim().toLowerCase() === 'cavalry';
+      const currentStance = rosterStance === 'charge' && !isCavalry ? null : rosterStance;
       // 当前操控者的军令状态只保留给切回 AI 时使用，不能被名册档位同步覆盖。
       const playerControlled = entity === this.scene.playerEntity;
       if (command && currentStance && !playerControlled && command.stance !== currentStance) {
@@ -269,12 +273,22 @@ export class SceneCompanionSquadFlow {
     this._dirty = true;
   }
 
-  /** 档位变化 → 姿态机整军应用（跟随/进攻/防守/冲锋/撤退）。 */
+  /** 档位变化 → 姿态机整军应用（跟随将领/全军进攻/原地防守/骑兵冲锋/全军撤退）。 */
   _forwardStance() {
     const stance = this.system.getStance();
+    // 一次性消费「冲锋到时自动收敛」标记（同帧未变化也要清，避免残留误判）
+    const autoConverted = this._chargeAutoConverted === true;
+    this._chargeAutoConverted = false;
     if (stance === this._appliedStance) return;
+    const previous = this._appliedStance;
     this._appliedStance = stance;
-    this._applyStance(stance);
+    // 冲锋 4s 到时自动收敛为进攻：只收敛仍处于 charge 的单位（骑兵），
+    // 不能对全军广播 assault——非骑兵没被冲锋打断，保持原档位（2026-12-21 拍板）。
+    if (autoConverted && previous === 'charge' && stance === 'assault') {
+      this._armySystem()?.convergeChargeToAssault?.(this._legionId());
+    } else {
+      this._applyStance(stance);
+    }
     this._dirty = true;
   }
 

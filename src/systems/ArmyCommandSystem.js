@@ -31,6 +31,13 @@
 import { SquadMemberComponent } from '../ecs/components/SquadMemberComponent.js';
 import { CommandStateComponent, ARMY_STANCES } from '../ecs/components/CommandStateComponent.js';
 import { ARMY_FORMATIONS, ARMY_FORMATION_KEYS } from './UnitCombatModifiers.js';
+import {
+  SquadNavigationCache,
+  CollisionShapeProbe,
+  partitionSquadBlocks,
+  resolveEdgeBlockIndices,
+  SQUAD_BLOCK_SIZE
+} from './SquadNavigationCache.js';
 
 export { ARMY_FORMATIONS };
 
@@ -301,6 +308,7 @@ const ATTACK_RANGE_PADDING = 8;
 export const RANGED_ATTACK_RANGE = 80;
 const UNIT_CLASS_MELEE = 'melee';
 const UNIT_CLASS_RANGED = 'ranged';
+const UNIT_CLASS_CAVALRY = 'cavalry';
 /** 主将面向（MovementComponent.facing）→ 阵型朝向。 */
 const FORMATION_FACING = Object.freeze({
   down: Object.freeze({ x: 0, y: 1 }),
@@ -309,9 +317,10 @@ const FORMATION_FACING = Object.freeze({
   right: Object.freeze({ x: 1, y: 0 })
 });
 
-/** 兵种解析：显式声明优先，其次按攻击距离推断；非法值回退推断。 */
+/** 兵种解析：显式声明优先，其次按攻击距离推断；非法值回退推断。
+ *  cavalry 也是合法声明值（兵种克制表/骑兵冲锋识别按它判定，不能落入推断被抹成 melee）。 */
 export function resolveUnitClass(entity, declared = '') {
-  if (declared === UNIT_CLASS_MELEE || declared === UNIT_CLASS_RANGED) return declared;
+  if (declared === UNIT_CLASS_MELEE || declared === UNIT_CLASS_RANGED || declared === UNIT_CLASS_CAVALRY) return declared;
   const range = Number(entity?.getComponent?.('combat')?.attackRange ?? entity?.attackRange);
   return Number.isFinite(range) && range >= RANGED_ATTACK_RANGE ? UNIT_CLASS_RANGED : UNIT_CLASS_MELEE;
 }
@@ -381,6 +390,40 @@ export class ArmyCommandSystem {
     this._companionStanceProvider = null;
     /** 伏兵受击解除监听（随 setCombatSystem 替换解绑）。 */
     this._damageUnsubscribe = null;
+    /** 队伍寻路缓存：10 人区块 + 射线边缘绕行 + 格子缓存（不采用 A*，不逐 NPC 重算） */
+    this.squadNavigation = new SquadNavigationCache({
+      cellSize: 64,
+      probeStep: 24,
+      maxSteps: 120,
+      maxEntries: 2048
+    });
+    /** 场景地形碰撞形状提供器（SceneArmyCommandFlow.attach 注入；未注入时仅工程物阻挡） */
+    this._collisionShapeProvider = null;
+    this._collisionProbe = null;
+    /** 当前军团移动路线：中心线 + 每人阵型偏移 + 边缘区块探针偏移（orderMove / 行军段设置） */
+    this._armyRoute = null;
+    this._armyRouteNext = null;
+  }
+
+  /** 注入场景地形碰撞形状提供器（地形/栅栏/建筑碰撞多边形）。 */
+  setCollisionShapesProvider(provider) {
+    this._collisionShapeProvider = typeof provider === 'function' ? provider : null;
+    this._collisionProbe = this._collisionShapeProvider
+      ? new CollisionShapeProbe(this._collisionShapeProvider)
+      : null;
+    this.squadNavigation?.reset();
+  }
+
+  /** 寻路阻挡签名：地形碰撞集合身份 + 工程物数量（任一变化，寻路缓存失效）。 */
+  _navigationSignature() {
+    const shapesSignature = this._collisionProbe ? this._collisionProbe.signature() : '0';
+    return `${shapesSignature}|${this.constructions.length}`;
+  }
+
+  /** 寻路阻挡查询：地形碰撞多边形（先签名同步）+ 已建成工程物占位。 */
+  _isNavigationBlocked(x, y) {
+    if (this._collisionProbe?.isBlocked(x, y) === true) return true;
+    return this.isBlockedAt(x, y, 12);
   }
 
   setCombatSystem(combatSystem) {
@@ -470,6 +513,9 @@ export class ArmyCommandSystem {
       })
       .map(unit => unit.entity);
     if (!units.length) return;
+    // 变阵是就地重排，不走整队共享路线（清掉旧移动路线）
+    this._armyRoute = null;
+    this._armyRouteNext = null;
     let sumX = 0;
     let sumY = 0;
     let samples = 0;
@@ -557,7 +603,11 @@ export class ArmyCommandSystem {
     const command = entity.getComponent?.('commandState');
     const transform = entity.getComponent?.('transform');
     if (!command || !transform) return { ok: false, code: 'commandMissing' };
-    const stance = stanceKey || this._companionStanceProvider?.() || command.stance || 'hold';
+    let stance = stanceKey || this._companionStanceProvider?.() || command.stance || 'hold';
+    // 骑兵冲锋只作用于骑兵：非骑兵回切 AI 时不被名册 charge 档位波及
+    if (!stanceKey && stance === 'charge' && !this.isCavalryUnit(entity)) {
+      stance = command.stance || 'hold';
+    }
     command.stance = stance;
     command.goal = null;
     command.carryState = null;
@@ -584,6 +634,15 @@ export class ArmyCommandSystem {
   /** 当前被玩家直接操控的武将不接受军团命令（切将后其 unit 注册仍保留给 AI/名册）。 */
   _isPlayerControlled(entity) {
     return Boolean(entity) && entity === this._getCommander();
+  }
+
+  /** 该实体是否骑兵（编组记录 unitClass，或实体/名册声明为 cavalry）。 */
+  isCavalryUnit(entity) {
+    if (!entity) return false;
+    const unit = entity.id != null ? this.units.get(entity.id) : null;
+    if (unit) return unit.unitClass === UNIT_CLASS_CAVALRY;
+    const declared = entity.getComponent?.('squadMember')?.unitClass || entity.unitClass || '';
+    return String(declared).trim().toLowerCase() === UNIT_CLASS_CAVALRY;
   }
 
   /** 每帧由场景同步敌对实体候选（SceneArmyCommandFlow）。 */
@@ -676,6 +735,38 @@ export class ArmyCommandSystem {
   /** 是否存在可受命的非武将选择。 */
   hasSquadSelection() { return this.getSelectedUnits().length > 0; }
 
+  /**
+   * 玩家军团可受命单位（免选中默认目标，模块 15）：军团名册成员（armyId = _playerArmyId）、
+   * 存活且非当前操控者。轮盘"移动/建造"等命令在未选中单位时直接作用于全军。
+   */
+  getPlayerArmyUnits() {
+    const key = this._playerArmyId;
+    if (!key) return [];
+    const list = [];
+    for (const unit of this.units.values()) {
+      if (unit.armyId !== key) continue;
+      const entity = unit.entity;
+      if (!entity || entity.isDead === true || entity.isDying === true) continue;
+      if (this._isPlayerControlled(entity)) continue;
+      list.push(entity);
+    }
+    return list;
+  }
+
+  /** 玩家军团是否有骑兵（"骑兵冲锋"轮盘项置灰用）。 */
+  hasPlayerArmyCavalry() {
+    const key = this._playerArmyId;
+    if (!key) return false;
+    for (const unit of this.units.values()) {
+      if (unit.armyId !== key) continue;
+      if (unit.unitClass !== UNIT_CLASS_CAVALRY) continue;
+      const entity = unit.entity;
+      if (!entity || entity.isDead === true || entity.isDying === true) continue;
+      return true;
+    }
+    return false;
+  }
+
   /** 选中单位们的公共姿态（一致才返回该姿态，否则 null）。 */
   getSelectedStance() {
     const units = this.getSelectedUnits();
@@ -718,9 +809,12 @@ export class ArmyCommandSystem {
     if (!STANCE_PROFILES[stanceKey]) return { ok: false, code: 'unknownStance' };
     const key = String(armyId || '');
     if (!key) return { ok: false, code: 'unknownArmy' };
+    // 骑兵冲锋只作用于骑兵；非骑兵保持当前档位不打断（步骑协同，2026-12-21 用户拍板）
+    const cavalryOnly = stanceKey === 'charge';
     let count = 0;
     for (const unit of this.units.values()) {
       if (unit.armyId !== key) continue;
+      if (cavalryOnly && unit.unitClass !== UNIT_CLASS_CAVALRY) continue;
       const entity = unit.entity;
       if (!entity || entity.isDead === true) continue;
       // 玩家正在操控的将领不接受军团姿态；其 commandState 可能仍在名册上，也不能被改写。
@@ -739,6 +833,28 @@ export class ArmyCommandSystem {
       count++;
     }
     return { ok: true, count, stance: stanceKey };
+  }
+
+  /**
+   * 冲锋到时自动收敛为进攻：只收敛仍处于 charge 的单位（即骑兵）——
+   * 名册 4s 倒计时把档位从 charge 改回 assault 时，不能对全军广播 assault
+   * （非骑兵未被冲锋打断，保持原档位）。
+   */
+  convergeChargeToAssault(armyId) {
+    const key = String(armyId || '');
+    if (!key) return { ok: false, code: 'unknownArmy' };
+    let count = 0;
+    for (const unit of this.units.values()) {
+      if (unit.armyId !== key) continue;
+      const entity = unit.entity;
+      if (!entity || entity.isDead === true) continue;
+      if (this._isPlayerControlled(entity)) continue;
+      const command = entity.getComponent?.('commandState');
+      if (!command || command.stance !== 'charge') continue;
+      command.stance = 'assault';
+      count++;
+    }
+    return { ok: true, count, stance: 'assault' };
   }
 
   /** 点选单位：命中半径内最近的军团单位（军团名册不可点选；无则 null）。 */
@@ -790,7 +906,9 @@ export class ArmyCommandSystem {
    * @returns {{ok: boolean, code?: string, count?: number}}
    */
   orderMove(worldPos) {
-    const units = this.getSelectedUnits();
+    const selected = this.getSelectedUnits();
+    // 免选中（模块 15）：无选择时默认对玩家军团全体下令
+    const units = selected.length ? selected : this.getPlayerArmyUnits();
     if (!units.length) return { ok: false, code: 'noSelection' };
     const goal = { x: Number(worldPos?.x) || 0, y: Number(worldPos?.y) || 0 };
     const points = this._formationPoints(goal, units);
@@ -806,6 +924,7 @@ export class ArmyCommandSystem {
       unitIds: units.map(entity => entity.id),
       done: false
     };
+    this._planArmyNavigation(units, points, goal);
     return { ok: true, count: units.length };
   }
 
@@ -873,6 +992,7 @@ export class ArmyCommandSystem {
     this.activeOrder = { goal: { ...goal }, unitIds: units.map(entity => entity.id), done: false };
     mission.pending = units.length;
     mission.stallSince = this.now();
+    this._planArmyNavigation(units, points, goal);
   }
 
   /** 行军帧推进：全员抵达当前路点 → 下一段；末段抵达（或单位全灭）→ onMarchComplete。
@@ -936,6 +1056,8 @@ export class ArmyCommandSystem {
       }
     }
     this.marchMission = null;
+    this._armyRoute = null;
+    this._armyRouteNext = null;
     try {
       this.onMarchComplete?.({ armyId: mission?.armyId || '' });
     } catch (error) {
@@ -946,6 +1068,8 @@ export class ArmyCommandSystem {
   /** 取消行军（剧情中断用）：清任务，单位保持当前姿态目标不变。 */
   cancelMarch() {
     this.marchMission = null;
+    this._armyRoute = null;
+    this._armyRouteNext = null;
   }
 
   // ─── 语义化意图指令（M5：点敌=进攻 / 点地=移动驻守 / 点武将=集结回归跟随） ──
@@ -979,6 +1103,9 @@ export class ArmyCommandSystem {
     const units = this.getSelectedUnits()
       .filter(entity => entity.getComponent?.('commandState')?.stance !== 'rescue');
     if (!units.length) return { ok: false, code: 'noSelection' };
+    // 语义化意图不按阵型偏移整队移动：清掉整队共享路线，保持各单位直达目标
+    this._armyRoute = null;
+    this._armyRouteNext = null;
     const goal = { x: Number(worldPos?.x) || 0, y: Number(worldPos?.y) || 0 };
     const rescueBodyTransform = this.rescueTarget?.entity?.getComponent?.('transform') || null;
     const rescueHit = rescueBodyTransform
@@ -1064,7 +1191,11 @@ export class ArmyCommandSystem {
   updateOrderProgress(_deltaTime = 0) {
     const order = this.activeOrder;
     if (!order || order.done) return;
-    if (this._allArrived(order)) order.done = true;
+    if (this._allArrived(order)) {
+      order.done = true;
+      this._armyRoute = null;
+      this._armyRouteNext = null;
+    }
   }
 
   // ─── 战前预设（M5-3）：per 军默认战术姿态，开战自动应用 ──
@@ -1109,7 +1240,12 @@ export class ArmyCommandSystem {
    */
   _combatStanceFor(unit) {
     if (this._isPlayerLegion(unit)) {
-      return this._companionStanceProvider?.() || 'hold';
+      const stance = this._companionStanceProvider?.() || 'hold';
+      // 骑兵冲锋只作用于骑兵：开战预设时，非骑兵不跟随名册的 charge 档位
+      if (stance === 'charge' && !this.isCavalryUnit(unit.entity)) {
+        return unit.entity?.getComponent?.('commandState')?.stance || 'hold';
+      }
+      return stance;
     }
     return this.armyPresets[unit.armyId] || 'hold';
   }
@@ -1261,6 +1397,8 @@ export class ArmyCommandSystem {
         pos: { ...job.pos },
         footprint: job.def.footprint
       });
+      // 新工程物=阻挡集合变化，寻路缓存整体失效
+      this.squadNavigation.reset();
       const callback = this.onConstructionComplete;
       this.constructionJob = null;
       try {
@@ -1381,6 +1519,8 @@ export class ArmyCommandSystem {
   updateStances(now = this.now(), deltaTime = 0) {
     if (!this.units.size) return;
     this._updateRescueMission(deltaTime);
+    // 共享路线每帧只推进一次（格子缓存命中零检测；全场部队按各自阵型偏移平移）
+    this._armyRouteNext = this._armyRoute ? this._advanceArmyRoute(this._armyRoute) : null;
     // 每帧只解析一次当前操控者：百人军团逐单位调用 provider/catch 是不必要的热路径开销。
     const controlled = this._getCommander();
     for (const unit of this.units.values()) {
@@ -1638,7 +1778,7 @@ export class ArmyCommandSystem {
     const job = this.constructionJob;
     if (job && !job.done && job.builders.includes(entity.id)) {
       if (job.phase === 'moving' && command.goal) {
-        this._moveTowards(entity, command.goal, 1.0);
+        this._moveToCommandGoal(entity, command, 1.0);
       } else {
         this._stop(entity);
       }
@@ -1661,7 +1801,7 @@ export class ArmyCommandSystem {
         this._moveAwayFrom(entity, threat.getComponent('transform').position, profile.speedMultiplier);
         return;
       }
-      if (command.goal) { this._moveTowards(entity, command.goal, profile.speedMultiplier); return; }
+      if (command.goal) { this._moveToCommandGoal(entity, command, profile.speedMultiplier); return; }
       this._stop(entity);
       return;
     }
@@ -1701,7 +1841,7 @@ export class ArmyCommandSystem {
         : Infinity;
       if (enemyDist <= attackRange) {
         if (!profile.engageWhileMove) this._stop(entity);
-        else if (command.goal) this._moveTowards(entity, command.goal, profile.speedMultiplier);
+        else if (command.goal) this._moveToCommandGoal(entity, command, profile.speedMultiplier);
         this._performAttackIfReady(entity, target, now);
         return;
       }
@@ -1716,7 +1856,7 @@ export class ArmyCommandSystem {
 
     // 无敌情：执行移动目标或回驻守点
     if (command.goal) {
-      this._moveTowards(entity, command.goal, profile.speedMultiplier);
+      this._moveToCommandGoal(entity, command, profile.speedMultiplier);
       return;
     }
     if (stance === 'assault' || stance === 'advance' || stance === 'charge') {
@@ -1730,7 +1870,7 @@ export class ArmyCommandSystem {
   /** 驻守行为：偏离驻守点则回归，否则停止。 */
   _holdBehaviour(entity, command, transform, movement, profile, now, engageWhileMove = false) {
     if (command.goal) {
-      this._moveTowards(entity, command.goal, profile.speedMultiplier);
+      this._moveToCommandGoal(entity, command, profile.speedMultiplier);
       return;
     }
     if (!command.post) {
@@ -1825,6 +1965,133 @@ export class ArmyCommandSystem {
       return { x: anchor.x + dirX * ESCORT_FOLLOW_MIN_DIST, y: anchor.y + dirY * ESCORT_FOLLOW_MIN_DIST };
     }
     return point;
+  }
+
+  /**
+   * 行军路线规划（10 人区块 + 只探测边缘区块 + 射线边缘绕行 + 格子缓存）：
+   * 以军队质心为路线起点、目标为终点算一条共享中心线；每人只保留自己的阵型偏移。
+   * 只把最外圈区块（边缘区块）相对中心的偏移交给阻挡探测，内部区块不做障碍检测。
+   * 直线可达时 route.waypoints = [goal]，转向目标与旧行为（目标+阵型偏移）完全一致。
+   */
+  _planArmyNavigation(units, points, goal) {
+    this._armyRoute = null;
+    this._armyRouteNext = null;
+    if (!Array.isArray(units) || units.length === 0) return;
+    const gx = Number(goal?.x);
+    const gy = Number(goal?.y);
+    if (!Number.isFinite(gx) || !Number.isFinite(gy)) return;
+    const centerGoal = { x: gx, y: gy };
+    const offsets = new Map();
+    let sumX = 0;
+    let sumY = 0;
+    let samples = 0;
+    for (let index = 0; index < units.length; index += 1) {
+      const entity = units[index];
+      const position = entity?.getComponent?.('transform')?.position;
+      if (position) {
+        sumX += position.x;
+        sumY += position.y;
+        samples += 1;
+      }
+      const point = points?.[index] || centerGoal;
+      offsets.set(entity.id, { x: Number(point.x) - gx, y: Number(point.y) - gy });
+    }
+    if (!samples) return;
+    const start = { x: sumX / samples, y: sumY / samples };
+    // 10 人一队为最小区块；只有凸包边界上的边缘区块参与阻挡探测
+    const blocks = partitionSquadBlocks(units, SQUAD_BLOCK_SIZE);
+    const blockCenters = blocks.map(members => {
+      let bx = 0;
+      let by = 0;
+      for (let index = 0; index < members.length; index += 1) {
+        const offset = offsets.get(members[index]?.id);
+        if (!offset) continue;
+        bx += offset.x;
+        by += offset.y;
+      }
+      const count = Math.max(1, members.length);
+      return { x: bx / count, y: by / count };
+    });
+    const edgeIndices = resolveEdgeBlockIndices(blockCenters);
+    const edgeOffsets = [...edgeIndices].map(index => blockCenters[index]);
+    const signature = this._navigationSignature();
+    const route = this.squadNavigation.resolveRoute({
+      start,
+      goal: centerGoal,
+      isBlocked: (x, y) => this._isNavigationBlocked(x, y),
+      signature,
+      probeOffsets: edgeOffsets
+    });
+    const waypoints = Array.isArray(route?.waypoints) ? route.waypoints : [];
+    if (waypoints.length === 0) return;
+    this._armyRoute = {
+      goal: centerGoal,
+      waypoints,
+      offsets,
+      memberIds: units.map(entity => entity?.id),
+      edgeOffsets
+    };
+  }
+
+  /**
+   * 每帧推进共享路线：质心格子缓存命中直接取统一「下一航点」（无阻挡检测、无重新寻路）；
+   * 未命中（脱离走廊）才以边缘区块偏移补算一次并刷新缓存。
+   */
+  _advanceArmyRoute(route) {
+    if (!route) return null;
+    let sumX = 0;
+    let sumY = 0;
+    let samples = 0;
+    for (let index = 0; index < route.memberIds.length; index += 1) {
+      const unit = this.units.get(route.memberIds[index]);
+      const entity = unit?.entity;
+      if (!entity || entity.isDead === true || entity.isDying === true) continue;
+      const position = entity.getComponent?.('transform')?.position;
+      if (!position) continue;
+      sumX += position.x;
+      sumY += position.y;
+      samples += 1;
+    }
+    if (!samples) return null;
+    const center = { x: sumX / samples, y: sumY / samples };
+    // 已进入终点附近（≤1 格）：直接收敛到终点，不再查缓存/重算
+    if (Math.hypot(route.goal.x - center.x, route.goal.y - center.y)
+      <= this.squadNavigation.cellSize) {
+      return route.goal;
+    }
+    const signature = this._navigationSignature();
+    const cached = this.squadNavigation.lookupNextPoint(center, route.goal, {
+      signature,
+      radiusCells: 2
+    });
+    if (cached) return cached;
+    const result = this.squadNavigation.resolveRoute({
+      start: center,
+      goal: route.goal,
+      isBlocked: (x, y) => this._isNavigationBlocked(x, y),
+      signature,
+      probeOffsets: route.edgeOffsets
+    });
+    const waypoints = Array.isArray(result?.waypoints) ? result.waypoints : [];
+    if (waypoints.length === 0) return null;
+    route.waypoints = waypoints;
+    return waypoints[0] || null;
+  }
+
+  /** 朝命令目标移动：有共享路线时按「路线下一航点 + 本人阵型偏移」平移，否则保持直线逼近。 */
+  _moveToCommandGoal(entity, command, speedMultiplier = 1) {
+    const route = this._armyRoute;
+    if (route && this._armyRouteNext) {
+      const offset = route.offsets.get(entity.id);
+      if (offset) {
+        this._moveTowards(entity, {
+          x: this._armyRouteNext.x + offset.x,
+          y: this._armyRouteNext.y + offset.y
+        }, speedMultiplier);
+        return;
+      }
+    }
+    this._moveTowards(entity, command.goal, speedMultiplier);
   }
 
   _moveTowards(entity, target, speedMultiplier = 1) {

@@ -195,6 +195,15 @@ function updateAfterBase(deltaTime) {
     ? this._framePerformanceProfile.current
     : null;
   let phaseStartedAt = frameProfile ? performance.now() : 0;
+  // 聚合段 updateAfterSceneRuntime 的子步骤探针（同属 debugMode 长帧日志）
+  const afterSceneRuntimeStart = phaseStartedAt;
+  let afterSceneProbeAt = phaseStartedAt;
+  const markAfterScene = key => {
+    if (!frameProfile) return;
+    const now = performance.now();
+    frameProfile[key] = now - afterSceneProbeAt;
+    afterSceneProbeAt = now;
+  };
 
   // 施工进度只会在 S06/S10 推进；S10 工事实体也仅属于 S10。
   // 避免其他场景每帧序列化营建状态、遍历工事并扫描 EntityStore。
@@ -211,8 +220,10 @@ function updateAfterBase(deltaTime) {
   } else if (this.currentSceneId === 'S06' || this.currentSceneId === 'S10') {
     this.s10ConstructionCoordinator._updateConstructionRuntime(deltaTime);
   }
+  markAfterScene('afterSceneSceneCoordinator');
   // 缠斗（军团命令）：战斗中每 5 秒按敌我兵力复评退/追；仅在指令生效时有动作
   this.s02ArmyRescueCoordinator?._tickSkirmish?.();
+  markAfterScene('afterSceneSkirmish');
   // 玩家势力归属（2026-12-10 裁定）：加入=yellow_turban / 自建=player_faction，低速幂等收敛
   this._allegianceFactionAccum = (this._allegianceFactionAccum || 0) + deltaTime;
   if (this._allegianceFactionAccum >= 1) {
@@ -236,15 +247,18 @@ function updateAfterBase(deltaTime) {
     // 将领操控恢复与倒下回退已由引擎 HeroControlService 统一处理
     // （SceneGameplaySystemAssembler 的 AFTER_SCENE 钩子），此处不再重复轮询。
   }
+  markAfterScene('afterSceneAllegiance');
   // 玩家运输车：全场景跟随/自动交货（S02 update 内不再重复推进）
   this.s02ArmyRescueCoordinator?.playerConvoy?.update?.(deltaTime);
+  markAfterScene('afterSceneConvoy');
   // 燃烧 debuff：运输车/栅栏/箭塔等可燃物持续掉血（点燃方负责筛选可燃物）
   tickBurnings(this.entityStore?.all || [], deltaTime, {
     onEntityDestroyed: entity => this.s02ArmyRescueCoordinator?.playerConvoy?.handleBurnedDown?.(entity)
   });
+  markAfterScene('afterSceneBurnings');
   if (frameProfile) {
     const now = performance.now();
-    frameProfile.updateAfterSceneRuntime = now - phaseStartedAt;
+    frameProfile.updateAfterSceneRuntime = now - afterSceneRuntimeStart;
     phaseStartedAt = now;
   }
 
@@ -489,7 +503,13 @@ function handleModalInput({ inputManager, gamepad } = {}) {
   if (legionPanel?.visible) {
     return legionPanel.handleInput?.({ inputManager, gamepad }) === true;
   }
-  return this.s09ClassSelectionCoordinator.handleConfirmationInput({ inputManager, gamepad });
+  // 既有确认入口：原样返回其结果（可能是对象 { handled }，调用方按 wasHandled 判定）
+  const confirmResult = this.s09ClassSelectionCoordinator.handleConfirmationInput({ inputManager, gamepad });
+  if (confirmResult) return confirmResult;
+  // 战场指挥手柄选点态（模块 15）：左摇杆移动光标、A 确认、B 取消；占用期间吞掉世界输入
+  // （返回 true 后 SceneInputFlow 置 _modalConsumed：A 的虚拟键 e 不会触发交互/拾取，世界移动/攻击也被拦截）。
+  // 放在所有真实模态之后：若有面板/对话打开，优先由它们处理（不会被选点态抢走）。
+  return this.armyCommandInput?.handlePlacementModalInput?.({ inputManager, gamepad }) === true;
 }
 
 function disposeEnteredRuntime() {

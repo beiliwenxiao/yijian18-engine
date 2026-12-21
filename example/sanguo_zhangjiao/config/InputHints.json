@@ -40,8 +40,17 @@
         "key": "F",
         "kind": "key"
       },
-      "android": "亲卫队按钮",
+      "android": "指挥按钮（长按：战场指挥）",
       "padKey": "armyCommand"
+    },
+    "armyWheel": {
+      "pc": {
+        "key": "V",
+        "kind": "key"
+      },
+      "android": "长按指挥按钮",
+      "padKey": "armyWheel",
+      "hold": true
     },
     "legion": {
       "pc": {

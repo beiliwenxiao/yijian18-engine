@@ -38,6 +38,7 @@ import {
   PAD_BUTTON_LABELS,
   ATTACK_ACTION,
   ARMY_COMMAND_ACTION,
+  ARMY_WHEEL_ACTION,
   JUMP_ACTION,
   SKILL_RELEASE_ACTION
 } from './Xbox360Profile.js';
@@ -55,7 +56,9 @@ const DEFAULT_ACTIONS = {
   moveTo: { pc: { key: '鼠标右键', kind: 'raw' }, android: '点击地面', padFixed: '左摇杆', padKind: 'raw' },
   aim: { pc: { key: '鼠标', kind: 'raw' }, android: '拖动技能按钮', padFixed: '右摇杆', padKind: 'raw' },
   attack: { pc: { key: '鼠标左键', kind: 'raw' }, android: '攻击按钮', padKey: ATTACK_ACTION },
-  army: { pc: { key: 'F', kind: 'key' }, android: '指挥按钮', padKey: ARMY_COMMAND_ACTION },
+  army: { pc: { key: 'F', kind: 'key' }, android: '指挥按钮（长按：战场指挥）', padKey: ARMY_COMMAND_ACTION },
+  // 战场指挥轮盘（模块 15）：按住触发（hold:true → PC "长按 V 键" / 手柄 "长按手柄 LB 键" / 触屏见 android）
+  armyWheel: { pc: { key: 'V', kind: 'key' }, android: '长按指挥按钮', padKey: ARMY_WHEEL_ACTION, hold: true },
   legion: { pc: { key: 'G', kind: 'key' }, android: '军团按钮' },
   pickup: { pc: { key: 'E', kind: 'key' }, android: '交互按钮', padKey: 'e' },
   interact: { pc: { key: 'E', kind: 'key' }, android: '交互按钮', padKey: 'e' },
@@ -252,6 +255,7 @@ class InputHintsRegistry {
     if (scheme === 'gamepad') {
       if (rawKey === '未绑定') return `（手柄未绑定${def.android || action}）`;
       const kind = def.padKind || 'key';
+      if (def.hold === true && kind !== 'raw') return `长按手柄 ${wrapped} 键`;
       return kind === 'raw' ? `推动${wrapped}` : `按手柄 ${wrapped} 键`;
     }
     if (scheme === 'android') {
@@ -259,6 +263,7 @@ class InputHintsRegistry {
       return /^(点击|拖动|长按|滑动)/.test(rawKey) ? wrapped : `点击${wrapped}`;
     }
     const kind = (def.pc && def.pc.kind) || 'key';
+    if (def.hold === true && kind !== 'raw') return `长按 ${wrapped} 键`;
     return kind === 'raw' ? `点击${wrapped}` : `按 ${wrapped} 键`;
   }
 

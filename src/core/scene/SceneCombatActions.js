@@ -605,9 +605,9 @@ export class SceneCombatActions {
     const gamepadSkills = this.getGamepadSkillOptions(combat);
     controller.skillCount = Math.max(1, gamepadSkills.length);
     if (controller.currentSkillIndex >= controller.skillCount) controller.currentSkillIndex = 0;
-    // 手柄军团指挥态（按住 LB 下达军队命令，§5 三端输入）：肩键让位——RB 不再释放技能/轻功，
-    // LB 不再切换技能；RB 由 SceneArmyCommandFlow 接管为"切换军队命令"，松开 LB 自动恢复。
-    // 直接读 LB 按住状态（与 Flow 同一数据源，时序无关），Flow 标志兜底。
+    // 手柄军团指挥态（按住 LB 开战场指挥轮盘，模块 15）：肩键让位——RB 不再释放技能/轻功，
+    // X 不再切换技能/弹技能轮盘；松开 LB 自动恢复。
+    // 直接读 LB 按住状态（与 SceneArmyCommandInputFlow 同一数据源，时序无关），Flow 标志兜底。
     const shoulderOverride = gamepad.isButtonDown(PadButton.LB)
       || scene.armyCommandFlow?.gamepadCommanding === true;
     controller.update(gamepad, { shoulderOverride });

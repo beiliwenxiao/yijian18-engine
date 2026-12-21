@@ -33,13 +33,13 @@
  * 场景侧（SceneCompanionSquadFlow）负责：实体注册、姿态转发、补位生成、storyState 读写。
  */
 
-/** 随行小队五档（玩家唯一操作；模块 3 §4.2）。 */
+/** 战场指挥五档（玩家唯一操作；模块 15 术语重划：跟随将领/全军进攻/原地防守/骑兵冲锋/全军撤退）。 */
 export const COMPANION_STANCES = Object.freeze([
-  { key: 'escort', label: '跟随' },
-  { key: 'assault', label: '进攻' },
-  { key: 'hold', label: '防守' },
-  { key: 'charge', label: '冲锋' },
-  { key: 'retreat', label: '撤退' }
+  { key: 'escort', label: '跟随将领' },
+  { key: 'assault', label: '全军进攻' },
+  { key: 'hold', label: '原地防守' },
+  { key: 'charge', label: '骑兵冲锋' },
+  { key: 'retreat', label: '全军撤退' }
 ]);
 
 /**

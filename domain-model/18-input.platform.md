@@ -8,7 +8,7 @@
 
 **负责**
 
-- 原始输入采集：把键盘、鼠标、触摸的浏览器事件转成按键状态、指针状态与触点表：[InputManager](file:///d:/yijian18-engine/src/core/InputManager.js)。手柄每帧轮询成按钮与摇杆状态：[GamepadManager](file:///d:/yijian18-engine/src/core/input/GamepadManager.js)。
+- 原始输入采集：把键盘、鼠标、触摸的浏览器事件转成按键状态、指针状态与触点表：[InputManager](file:///d:/yijian18-engine/src/core/InputManager.js)。手柄每帧轮询成按钮与摇杆状态：[GamepadManager](file:///d:/yijian18-engine/src/core/input/GamepadManager.js)。指针状态同时记录本帧的按下沿（`clicked`）与松开沿（`released`），以及「本次按压是否被 UI 消费」的跨帧标记（`pressHandled`），供 release-based 手势使用（右键/键盘 V/手柄 LB/触屏长按的战场指挥轮盘即走此链路，见「军团与大地图战争」）。
 - 输入路由：设备状态转成统一输入事件（InputEvent），按固定优先级分发给处理者，一个事件最多被消费一次：[InputActionRouter](file:///d:/yijian18-engine/src/core/input/InputActionRouter.js)。
 - 输入帧编排：每帧的轮询、模态接管判断、手柄手势、路由分发与帧末清空的先后顺序：[SceneInputFlow](file:///d:/yijian18-engine/src/core/input/SceneInputFlow.js)。
 - 手柄语义手势：把「按住瞄准、松开释放」「长按弹出轮盘」这类多帧操作转成意图：[GamepadCombatController](file:///d:/yijian18-engine/src/core/input/GamepadCombatController.js)。
@@ -46,6 +46,7 @@
 | 布局热键 | UI 编辑器中 PC 按钮组件的 `hotkey` 字段。保存后运行时按它重新注册热键，并把同样的文字写进提示文案 | [LAYOUT_HOTKEY_BINDINGS](file:///d:/yijian18-engine/src/core/scene/SceneInputBindings.js#L13-L40) | `UILayout.desktop.json`，归「UI 框架」 |
 | 输入方案（scheme） | 提示文案使用的设备版本：`pc`、`android`、`gamepad`。移动端固定为触屏，桌面按最后使用的设备切换 | [scheme](file:///d:/yijian18-engine/src/core/input/InputHints.js#L204-L216) | `config/InputHints.json` |
 | 提示动作 | 操作提示中的一个操作名称，例如 `jump`、`pickup`。只用于取文案，不参与输入分发 | [DEFAULT_ACTIONS](file:///d:/yijian18-engine/src/core/input/InputHints.js#L53-L94) | `config/InputHints.json` 的 `actions` |
+| 按住型提示（hold） | 提示动作上的可选布尔标记：`pc.kind` 为 `key` 时生成「长按 X 键」，手柄经 `padKey` 反查绑定后生成「长按手柄 LB 键」，触屏用 `android` 原文（如「长按指挥按钮」） | [phrase](file:///d:/yijian18-engine/src/core/input/InputHints.js#L244-L268) | `config/InputHints.json` |
 | 世界输入阻断 | 本帧输入已被模态界面或物品弹窗接管。此时世界动作不应驱动玩家；已接管的模态可以选择继续允许移动 | [isWorldInputBlocked](file:///d:/yijian18-engine/src/core/input/SceneInputFlow.js#L212-L222) | 运行时对象 |
 | 虚拟摇杆 | 屏幕左下角的触屏热区。手指按下的位置作为中心，位移超过死区后按 45° 扇区换算成方向键组合，再派发合成键盘事件 | [updateDirection](file:///d:/yijian18-engine/src/platform/touch/VirtualJoystickCore.js#L57-L77) | 运行时对象 |
 | 空中瞄准控制器 | 跳跃期间的输入状态机。它跟踪一次腾空，决定何时起跳、跳出、升级大跳、二段跳和轻推，自己不执行位移 | [AirAimController](file:///d:/yijian18-engine/src/core/scene/AirAimController.js#L31-L61) | 运行时对象 |
@@ -78,8 +79,8 @@
 
 | 入口 | 方法 | 说明 |
 |---|---|---|
-| 轮询设备状态（InputManager） | `isKeyDown`、`isKeyPressed`、`isKeyReleased`、`getKeysPressed`、`getMoveAxis`、`isMouseClicked`、`getMouseButton`、`getMousePosition`、`getMouseWorldPosition`、`isTouchDevice` | `isKeyPressed` 只在本帧按下时为真。多数系统直接调用这些方法，不经过路由 |
-| 手势与坐标（InputManager） | `isTouchHoldActive`、`getTouchHoldMs`、`getTouchPoints`、`consumeWheelDelta`、`setPointerTransform`、`setCameraPosition`、`setBackend` | 触屏长按、多指手势、滚轮累计、指针坐标修正、屏幕到世界的坐标换算 |
+| 轮询设备状态（InputManager） | `isKeyDown`、`isKeyPressed`、`isKeyReleased`、`getKeysPressed`、`getMoveAxis`、`isMouseClicked`、`getMouseButton`、`isMouseReleased`、`getMouseReleasedButton`、`isMousePressHandled`、`getMousePosition`、`getMouseWorldPosition`、`isTouchDevice` | `isKeyPressed` 只在本帧按下时为真；`isMouseReleased`/`getMouseReleasedButton` 只在本帧松开时为真；`isMousePressHandled` 跨帧保持到下一次按下。多数系统直接调用这些方法，不经过路由 |
+| 手势与坐标（InputManager） | `isTouchHoldActive`、`getTouchHoldMs`、`getTouchPoints`、`toLogicalPointer`、`consumeWheelDelta`、`setPointerTransform`、`setCameraPosition`、`setBackend` | 触屏长按、多指手势、窗口 client 坐标→逻辑坐标（触屏按钮复用）、滚轮累计、指针坐标修正、屏幕到世界的坐标换算 |
 | 热键与手柄（InputManager） | `registerHotkey`、`unregisterHotkey`、`pollGamepads`、`isGamepadConnected`、`setGamepadEnabled`、`vibrate` | `pollGamepads` 必须在帧首、读取任何按键之前调用 |
 | 事件入队（InputActionRouter） | `enqueue`、`enqueueKey`、`enqueueInteract` | 虚拟按钮与脚本生成事件。交互请求统一经 `enqueueInteract`，与键盘 E 键产生相同的事件 |
 | 注册处理者 | `InputActionRouter.register`，或 `GameSceneRuntime.registerInputHandler` | 两者的参数相同，都返回注销函数 |
@@ -108,7 +109,7 @@
 
 - 定义：本上下文没有规范模型，拥有两份工程配置。两份文件都由场景在运行时用 fetch 读取；文件不存在时沿用代码内置的默认值。
   - `example/sanguo_zhangjiao/config/gamepad.json`：顶层有三个字段。`bindings` 是「按钮索引到动作标记」的表，索引遵循 W3C 标准手柄布局（`PadButton`），空串表示不绑定；`deadzone` 是摇杆死区；`triggerThreshold` 是扳机视为按下的阈值。加载时覆盖到默认绑定之上，没有列出的按钮保持默认。加载时不校验动作标记。
-  - `example/sanguo_zhangjiao/config/InputHints.json`：顶层只有 `actions`，键是提示动作名。每个动作可以带这些字段：`pc`（含 `key` 与 `kind`，`kind` 为 `key` 时生成「按某键」，为 `raw` 时生成「点击某控件」）、`android`（触屏控件名）、`padKey`（用来反查按钮的动作标记）、`padFixed`（固定部件名，如右摇杆）、`padKind`、`padFallback`（手柄上未绑定时显示的文字）。加载时按动作名浅合并到内置默认表之上。
+  - `example/sanguo_zhangjiao/config/InputHints.json`：顶层只有 `actions`，键是提示动作名。每个动作可以带这些字段：`pc`（含 `key` 与 `kind`，`kind` 为 `key` 时生成「按某键」，为 `raw` 时生成「点击某控件」）、`android`（触屏控件名）、`padKey`（用来反查按钮的动作标记）、`padFixed`（固定部件名，如右摇杆）、`padKind`、`padFallback`（手柄上未绑定时显示的文字）、`hold`（布尔：按住型操作，PC 生成「长按 X 键」、手柄生成「长按手柄 LB 键」；如 `armyWheel`）。加载时按动作名浅合并到内置默认表之上。
   - 本上下文读取但不拥有的字段：`UILayout.desktop.json` 中 `pc-*` 组件的 `hotkey`，以及 `UILayout.mobile.json` 的 `components`。两者都归「UI 框架」。
 - 运行时状态：全部是内存状态，不写入存档，模块中没有序列化方法。主要包括：InputManager 的按键表、指针状态、触点表、滚轮累计量与热键表；GamepadManager 的按钮、摇杆与静息偏置；路由的待分发队列；输入帧的模态与弹窗接管标记；空中瞄准控制器的跟踪字段；手柄战斗控制器的意图与当前技能索引；提示文案记录的「最后使用的输入设备」。
 - 创作文档：由编辑器的 UIEditor 编辑，UIEditor 归「UI 框架」上下文。「提示文案」页编辑三套输入方案的文案，保存到 `config/InputHints.json`（[UIEditor](file:///d:/yijian18-engine/editor/UIEditor.js#L703-L736)）。手柄绑定编辑器的可选项来自 `BINDABLE_ACTIONS`，保存时写回 `config/gamepad.json`（[UIEditor](file:///d:/yijian18-engine/editor/UIEditor.js#L2957-L3013)）。PC 热键在 UI 编辑器的「PC UI」页签中修改组件的 `hotkey` 字段。
@@ -138,6 +139,8 @@
 - 界面的方向导航只认左摇杆，十字键不参与方向判定。摇杆读取是边沿触发，首次读取只采集基线，避免弹窗打开的瞬间误触发：[UiNavStickReader](file:///d:/yijian18-engine/src/core/input/UiNavStickReader.js#L13-L77)。
 - 触摸在 InputManager 中等价于鼠标左键。触点按下时必须同时写入按下沿的按钮值，否则指针事件会带着无效的按钮值，被交互与拾取的左键过滤拒绝：[handleTouchStart](file:///d:/yijian18-engine/src/core/InputManager.js#L381-L405)。
 - 指针坐标按画布的逻辑尺寸换算，设备像素比不参与输入语义。页面被旋转或缩放时，通过坐标变换钩子修正：[updateMousePosition](file:///d:/yijian18-engine/src/core/InputManager.js#L354-L376)、[setPointerTransform](file:///d:/yijian18-engine/src/core/InputManager.js#L135-L137)。
+- 鼠标按下沿与松开沿（`clicked`/`clickedButton`、`released`/`releasedButton`）都只在本帧有效，帧末 `update()` 清空；「本次按压被 UI 消费」的 `pressHandled` 跨帧保持到下一次按下（`markMouseClickHandled` 在仍有按键按住时写入），供 release-based 松手判定跳过世界点击：[handleMouseUp](file:///d:/yijian18-engine/src/core/InputManager.js#L330-L345)、[markMouseClickHandled](file:///d:/yijian18-engine/src/core/InputManager.js#L800-L816)。
+- 手柄默认绑定：`X=技能选择`（短按顺切 / 按住弹技能轮盘，**方向选择用左摇杆**——X 由右拇指按住，右摇杆够不到）、`LB=战场指挥轮盘`（`armyWheel` 虚拟键，由 `SceneArmyCommandInputFlow` 读取，不进 `GAMEPAD_SPECIAL_ACTIONS`）、`LS=armyCommand`（指挥条开关）、A 保留交互 `e`；按住 LB 期间 `SceneCombatActions` 传 `shoulderOverride=true`，RB 释放技能与 X 技能选择/轮盘暂停。
 - InputManager 的监听器绑定在 window 与画布上，场景销毁时必须调用 `destroy()`，否则场景重入会累积输入处理器：[initEventListeners](file:///d:/yijian18-engine/src/core/InputManager.js#L151-L194)、[destroy](file:///d:/yijian18-engine/src/core/InputManager.js#L972-L995)。
 - 窗口失焦，或者指针在画布外释放时，必须解除按住状态，避免拖拽状态卡死：[releasePointerState](file:///d:/yijian18-engine/src/core/InputManager.js#L312-L324)。
 
@@ -146,32 +149,32 @@
 - [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：按下即跳的状态机（第 3 节）、时序与距离参数（第 4 节）、轻推原语（第 6 节）、事件输出（第 9 节）。本上下文只负责其中的输入部分，跳跃位移的原语归「世界、地形与移动」。下面三处以代码为准：轻推强度的默认值是 1.6，文档写的是 1.2；起跳时代码没有发出 `jump.performed`，只向教程流程提交通知；跳出后的任何方向输入都会轻推，不限于同向输入。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，5,147 行）
+### 模块清单（16 个，5,288 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [GamepadCombatController.js](file:///D:/yijian18-engine/src/core/input/GamepadCombatController.js) | 533 | GamepadCombatController | update, consumeIntents, hasIntent, getIntent, isWheelOpen, isAttackHolding, isSkillHolding, attackDirection … | GamepadCombatController - 手柄战斗操作控制器 |
+| [GamepadCombatController.js](file:///D:/yijian18-engine/src/core/input/GamepadCombatController.js) | 536 | GamepadCombatController | update, consumeIntents, hasIntent, getIntent, isWheelOpen, isAttackHolding, isSkillHolding, attackDirection … | GamepadCombatController - 手柄战斗操作控制器 |
 | [GamepadManager.js](file:///D:/yijian18-engine/src/core/input/GamepadManager.js) | 496 | GamepadManager | isSupported, isConnected, onConnect, onDisconnect, poll, getButtonHoldDuration, recalibrateSticks, isButtonDown … | GamepadManager - 手柄输入管理器（Gamepad API） |
 | [index.js](file:///D:/yijian18-engine/src/core/input/index.js) | 49 |  |  | core/input/index.js |
 | [InputActionRouter.js](file:///D:/yijian18-engine/src/core/input/InputActionRouter.js) | 374 | InputActionRouter | setCamera, register, clearHandlers, clearAll, enqueue, enqueueInteract, enqueueKey, collect … | 统一输入路由 |
 | [InputEvent.js](file:///D:/yijian18-engine/src/core/input/InputEvent.js) | 144 | InputEvent | isConsumed, consume, isLeftDown, isRightDown, isKey, describe | 统一输入事件 |
-| [InputHints.js](file:///D:/yijian18-engine/src/core/input/InputHints.js) | 321 | InputHintsRegistry | onSchemeChanged, setInputManager, getActions, getDefaultActions, load, merge, setScheme, notifyMouseOrKeyboard … | InputHints - 按输入方案分版本的操作提示文案（框架级） |
+| [InputHints.js](file:///D:/yijian18-engine/src/core/input/InputHints.js) | 326 | InputHintsRegistry | onSchemeChanged, setInputManager, getActions, getDefaultActions, load, merge, setScheme, notifyMouseOrKeyboard … | InputHints - 按输入方案分版本的操作提示文案（框架级） |
 | [SceneInputFlow.js](file:///D:/yijian18-engine/src/core/input/SceneInputFlow.js) | 294 | SceneInputFlow | registerDefaults, beforeFrame, isWorldInputBlocked, isMovementInputBlocked, afterSystems, flush, releaseFrame, dispose | 帧输入编排 |
 | [UiNavStickReader.js](file:///D:/yijian18-engine/src/core/input/UiNavStickReader.js) | 81 | UiNavStickReader | reset, read | UI 方向导航统一读取器（手柄侧） |
-| [Xbox360Profile.js](file:///D:/yijian18-engine/src/core/input/Xbox360Profile.js) | 217 |  |  | Xbox 360（以及所有遵循 W3C "standard" 映射的兼容手柄）的按键档案 |
-| [InputManager.js](file:///D:/yijian18-engine/src/core/InputManager.js) | 997 | InputManager |  | 触摸位移超过该值（逻辑像素）视为滑动，取消长按资格 |
+| [Xbox360Profile.js](file:///D:/yijian18-engine/src/core/input/Xbox360Profile.js) | 221 |  |  | Xbox 360（以及所有遵循 W3C "standard" 映射的兼容手柄）的按键档案 |
+| [InputManager.js](file:///D:/yijian18-engine/src/core/InputManager.js) | 1046 | InputManager |  | 触摸位移超过该值（逻辑像素）视为滑动，取消长按资格 |
 | [AirAimController.js](file:///D:/yijian18-engine/src/core/scene/AirAimController.js) | 328 | AirAimController | setPressJumpCallback, setLaunchCallback, setBigJumpCallback, setAirRedirectCallback, setSteerCallback, setPointerJumpCallback, update, canSteer … | AirAimController - 按下即跳控制器（v3 |
 | [SceneAimController.js](file:///D:/yijian18-engine/src/core/scene/SceneAimController.js) | 172 | SceneAimController | isAiming, enter, cancel, aimAtWorldPoint, aimByDirection, getPreviewIndex, confirm | SceneAimController - 三端统一的方向瞄准（框架级） |
 | [SceneInputBindings.js](file:///D:/yijian18-engine/src/core/scene/SceneInputBindings.js) | 254 | SceneInputBindings | register, applyLayoutHotkeys, loadGamepadConfig | PC 功能按钮 → 布局 JSON（UILayout.desktop.json）`hotkey` 字段的运行时绑定表 |
 | [SkillAimTouchCore.js](file:///D:/yijian18-engine/src/platform/touch/SkillAimTouchCore.js) | 300 |  |  | 触屏技能瞄准核心 |
-| [TouchControlsCore.js](file:///D:/yijian18-engine/src/platform/touch/TouchControlsCore.js) | 411 |  |  | 触控核心 |
+| [TouchControlsCore.js](file:///D:/yijian18-engine/src/platform/touch/TouchControlsCore.js) | 491 |  |  | 触控核心 |
 | [VirtualJoystickCore.js](file:///D:/yijian18-engine/src/platform/touch/VirtualJoystickCore.js) | 176 |  |  | 左下角虚拟摇杆 |
 
 ### 代码依赖（按 import 计数）
 
 - 上游：「引擎内核与注册表」(4)、「渲染」(1)、「角色、NPC 与实体生命周期」(1)、「UI 框架」(1)
-- 下游：「任务、触发、教程与对话」(12)、「三国张角剧情场景流程」(11)、「UI 框架」(10)、「世界、地形与移动」(8)、「战斗与技能」(7)、「物品、背包与掉落」(5)、「场景运行时」(4)、「军团与大地图战争」(4)、「军需、运输与遭遇」(3)、「采集与生产锻造」(3)、「联机、同步与社交」(2)、「角色成长」(2)、「引擎内核与注册表」(1)、「角色、NPC 与实体生命周期」(1)、「表现配置、特效与音频」(1)、「大地图与行军」(1)、「编辑器基础设施」(1)、「任务、触发与教程编排编辑器」(1)
+- 下游：「任务、触发、教程与对话」(12)、「三国张角剧情场景流程」(11)、「UI 框架」(10)、「世界、地形与移动」(8)、「战斗与技能」(7)、「军团与大地图战争」(5)、「物品、背包与掉落」(5)、「场景运行时」(4)、「军需、运输与遭遇」(3)、「采集与生产锻造」(3)、「联机、同步与社交」(2)、「角色成长」(2)、「引擎内核与注册表」(1)、「角色、NPC 与实体生命周期」(1)、「表现配置、特效与音频」(1)、「大地图与行军」(1)、「编辑器基础设施」(1)、「任务、触发与教程编排编辑器」(1)
 
 ### 内容数据
-- 数据文件：config/InputHints.json（actions: object{41}）、config/gamepad.json（bindings: object{17}, deadzone: number, triggerThreshold: number）
+- 数据文件：config/InputHints.json（actions: object{42}）、config/gamepad.json（bindings: object{17}, deadzone: number, triggerThreshold: number）
 <!-- AUTO-INVENTORY:END -->

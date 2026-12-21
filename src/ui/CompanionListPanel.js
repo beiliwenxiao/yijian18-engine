@@ -1137,7 +1137,9 @@ export class CompanionListPanel extends UIElement {
         lockedBg: STANCE_BG_LOCKED,
         lockedBorder: '#2a2a2a',
         lockedText: STANCE_TEXT_LOCKED,
-        fontSize: 11
+        fontSize: 11,
+        // 四字档位名（跟随将领/全军进攻/原地防守/骑兵冲锋/全军撤退）自适应字号，避免溢出按钮
+        autoFit: true
       });
     }
   }

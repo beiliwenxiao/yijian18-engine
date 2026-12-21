@@ -1748,7 +1748,7 @@ export class DataDrivenPrologueScene extends BaseGameScene {
       this._toggleDebugPanel();
     }
 
-    // 轮盘已在帧首处理 LB 输入；冻结剧情与环境更新，但保留调试面板和后续帧的手柄轮询。
+    // 技能轮盘已在帧首处理 X 输入；冻结剧情与环境更新，但保留调试面板和后续帧的手柄轮询。
     if (this.isSkillWheelWorldPaused) {
       this._inputFlow?.flush?.();
       return;

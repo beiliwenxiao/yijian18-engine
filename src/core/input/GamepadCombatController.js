@@ -16,7 +16,8 @@
  * 处理手柄的「按住→瞄准→释放」三段式操作：
  *   RT  普通攻击（右摇杆方向，快按=面向攻击，长按=精确朝向）
  *   RB  释放当前选中技能（右摇杆瞄准）
- *   LB  切换技能（按住弹环形轮盘，右摇杆选择，松开确认）
+ *   X   切换技能（按住弹环形轮盘，左摇杆选择，松开确认——X 占右拇指，不能再用右摇杆）
+ *   LB  战场指挥轮盘（按住弹出，SceneArmyCommandInputFlow 处理；期间本控制器肩键让位）
  *   Y   由 InputManager 作为独立 jump 虚拟键处理（按下即跳）
  *   轻功/投掷 作为轮盘技能，由 RB 释放
  *   LT  格挡（按住期间生效）
@@ -43,7 +44,7 @@ const QUICK_TAP_MS = 150;
 const ATTACK_AIM_EPSILON = 0.001;
 /** Y 按住达到此时长后才进入轻功瞄准；此前松开均视为跳跃 */
 const FLIGHT_AIM_HOLD_MS = 1000;
-/** 环形轮盘弹出延迟（毫秒）：LB 按住超过此时间才弹轮盘，否则为快切 */
+/** 环形轮盘弹出延迟（毫秒）：技能选择键（X）按住超过此时间才弹轮盘，否则为快切 */
 const WHEEL_POPUP_MS = 200;
 
 /**
@@ -105,8 +106,8 @@ export class GamepadCombatController {
    * 每帧更新，读取 GamepadManager 状态产出意图。
    * @param {import('./GamepadManager.js').GamepadManager} gamepad
    * @param {Object} [options]
-   * @param {boolean} [options.shoulderOverride] 肩键让位（手柄军团指挥态，按住 LB 下达军队命令）：
-   *   RB 技能释放与 LB 技能切换/轮盘暂停，瞬态复位；松开 LB 后自动恢复。RT 攻击 / LT 格挡不受影响。
+   * @param {boolean} [options.shoulderOverride] 肩键让位（按住 LB 开战场指挥轮盘期间）：
+   *   RB 技能释放与 X 技能切换/轮盘暂停，瞬态复位；松开 LB 后自动恢复。RT 攻击 / LT 格挡不受影响。
    */
   update(gamepad, options = {}) {
     this.intents = [];
@@ -117,6 +118,7 @@ export class GamepadCombatController {
 
     const shoulderOverride = options.shoulderOverride === true;
     const rightStick = gamepad.rightStick;
+    const leftStick = gamepad.leftStick;
 
     // 更新瞄准方向（右摇杆）；归中时清空，避免 RB 松开沿用上一次摇杆方向。
     this.aimDirection = rightStick.magnitude > 0
@@ -127,12 +129,13 @@ export class GamepadCombatController {
     // ---- RT 攻击 ----
     this._processAttack(gamepad, rightStick);
 
-    // ---- RB 释放技能 / LB 切换技能（军团指挥态时让位给军队命令）----
+    // ---- RB 释放技能 / X 切换技能（战场指挥轮盘按住 LB 时让位）----
     if (shoulderOverride) {
       this._cancelShoulderTransientState();
     } else {
       this._processSkillRelease(gamepad, rightStick);
-      this._processSkillSwitch(gamepad, rightStick);
+      // 技能选择键已从 LB 迁到 X（右手拇指按住）：不能用右摇杆选——改用左摇杆（左手空闲）
+      this._processSkillSwitch(gamepad, leftStick);
     }
 
     // ---- LT 格挡 ----
@@ -332,7 +335,7 @@ export class GamepadCombatController {
     }
   }
 
-  _processSkillSwitch(gamepad, rightStick) {
+  _processSkillSwitch(gamepad, leftStick) {
     const btn = this._getButtonForAction(gamepad, SKILL_SWITCH_ACTION);
     if (btn < 0) return;
 
@@ -354,10 +357,10 @@ export class GamepadCombatController {
       }
     }
 
-    // 轮盘打开期间：右摇杆选择
-    if (this._wheelOpen && rightStick.magnitude > 0.4) {
+    // 轮盘打开期间：左摇杆选择（技能键 X 由右拇指按住，右摇杆够不到；左摇杆由左手操作）
+    if (this._wheelOpen && leftStick.magnitude > 0.4) {
       // 按角度确定选中索引
-      const angle = Math.atan2(rightStick.y, rightStick.x);
+      const angle = Math.atan2(leftStick.y, leftStick.x);
       // 将 -PI~PI 映射到 0~skillCount 的索引
       const normalizedAngle = (angle + Math.PI) / (Math.PI * 2); // 0~1
       this.wheelSelectedIndex = Math.floor(normalizedAngle * this.skillCount) % this.skillCount;

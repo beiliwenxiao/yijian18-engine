@@ -26,7 +26,8 @@
  *   技能    skill3 / skill4 / skill5 / skill6 / skill7
  *   拾取    e        面板  c(属性) / b(背包) / v(装备)
  *   格挡    q        闪避  r（PC）/ dodge（手柄 B）
- *   军队    f（PC）/ armyCommand（手柄 LS）
+ *   军队    f（PC）/ armyCommand（手柄 LS，指挥条开关）
+ *   战场指挥轮盘 armyWheel（手柄 LB 按住，模块 15）
  *   取消    escape
  *
  * authority: 'client'  // 纯输入映射，无游戏逻辑
@@ -89,7 +90,7 @@ export const NONE_ACTION = '';
 
 // ---- 手柄专用动作标记（不映射为虚拟键，由 GamepadCombatController 解释） ----
 export const SKILL_RELEASE_ACTION = 'skillRelease';   // RB：释放当前技能
-export const SKILL_SWITCH_ACTION = 'skillSwitch';     // LB：切换技能（环形轮盘）
+export const SKILL_SWITCH_ACTION = 'skillSwitch';     // X：切换技能（按住弹环形轮盘，左摇杆选）
 export const JUMP_ACTION = 'jump';                    // 可重绑：独立跳跃
 export const FLIGHT_ACTION = 'flight';                // 兼容旧配置；新方案通过技能轮盘施展轻功
 export const THROW_ACTION = 'throw';                  // 兼容旧配置；新方案通过技能轮盘施展投掷
@@ -97,17 +98,19 @@ export const BLOCK_ACTION = 'block';                  // LT 按住：格挡
 export const DODGE_ACTION = 'dodge';                  // B 按下沿：闪避（左摇杆方向/面向）
 export const SETTINGS_ACTION = 'settings';            // 系统设置/标题菜单
 export const ARMY_COMMAND_ACTION = 'armyCommand';     // 亲卫队操作条开关（LS 按下）
+export const ARMY_WHEEL_ACTION = 'armyWheel';         // 战场指挥轮盘（LB 按住；模块 15）
 
 /**
- * 默认绑定：RT攻击 / RB释放所选技能 / LB选择技能 / Y按住蓄力、松开起跳 / LT格挡 / B闪避。
- * 轻功与投掷作为技能轮盘选项，由 LB 选择、RB 瞄准并释放。
+ * 默认绑定：RT攻击 / RB释放所选技能 / X选择技能 / LB战场指挥轮盘 / Y按住蓄力、松开起跳 / LT格挡 / B闪避。
+ * 轻功与投掷作为技能轮盘选项，由 X 选择（按住弹轮盘、左摇杆选，避免右拇指占用后够不到右摇杆）、
+ * RB 瞄准并释放；LB 让给战场指挥轮盘（模块 15 方案 A）。
  */
 export const DEFAULT_BINDINGS = {
   [PadButton.A]: 'e',                   // 拾取/交互/确认对话
   [PadButton.B]: DODGE_ACTION,          // 闪避（按下沿；亲卫队操作条开关在 LS）
-  [PadButton.X]: 'e',                   // 拾取/交互/确认对话（与A一致）
+  [PadButton.X]: SKILL_SWITCH_ACTION,   // 切换技能（短按顺切 / 按住弹轮盘，左摇杆选）
   [PadButton.Y]: JUMP_ACTION,           // 按住蓄力，松开起跳
-  [PadButton.LB]: SKILL_SWITCH_ACTION,  // 切换技能（按住弹环形轮盘）
+  [PadButton.LB]: ARMY_WHEEL_ACTION,    // 战场指挥轮盘（按住弹出，模块 15）
   [PadButton.RB]: SKILL_RELEASE_ACTION, // 释放当前选中技能
   [PadButton.LT]: BLOCK_ACTION,         // 格挡（按住生效）
   [PadButton.RT]: ATTACK_ACTION,        // 普通攻击（按住+右摇杆方向+释放）
@@ -141,6 +144,7 @@ export const BINDABLE_ACTIONS = [
   { value: 'b', label: '背包', group: '面板' },
   { value: SETTINGS_ACTION, label: '系统设置', group: '面板' },
   { value: ARMY_COMMAND_ACTION, label: '军团指挥条开关', group: '面板' },
+  { value: ARMY_WHEEL_ACTION, label: '战场指挥（按住弹轮盘）', group: '战斗' },
   { value: 'escape', label: '取消选中', group: '其它' }
 ];
 
@@ -151,9 +155,9 @@ export const ACTION_LABELS = BINDABLE_ACTIONS.reduce((m, a) => { m[a.value] = a.
 export const BINDING_DESCRIPTIONS = {
   [PadButton.A]: '拾取/交互/确认',
   [PadButton.B]: '闪避（移动方向）',
-  [PadButton.X]: '拾取/交互/确认',
+  [PadButton.X]: '切换技能（环形轮盘，左摇杆选）',
   [PadButton.Y]: '跳跃（按住蓄力，松开起跳）',
-  [PadButton.LB]: '切换技能（环形轮盘）',
+  [PadButton.LB]: '战场指挥轮盘（按住）',
   [PadButton.RB]: '释放技能',
   [PadButton.LT]: '格挡（按住生效）',
   [PadButton.RT]: '攻击（按住瞄准）',

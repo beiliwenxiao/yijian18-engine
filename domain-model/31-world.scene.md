@@ -236,7 +236,7 @@ assets/scenes/<场景id>.json
 air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.strength` 的默认值在文档中是 1.2，在代码中是 1.6；第 3 节表格中的跳出距离 84 与大跳距离 120 是旧数值，代码默认值与第 4 节参数表一致，是 100 与 150；事件 `jump.performed` 在代码中没有发送点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（36 个，16,629 行）
+### 模块清单（36 个，16,631 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -269,7 +269,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 | [JumpSystem.js](file:///D:/yijian18-engine/src/systems/JumpSystem.js) | 469 | JumpSystem | setPathProbe, setParticleSystem, startJump, isJumping, getLastLanding, clearLastLanding, setLandCallback, addJumpListener … | 通用跳跃系统 |
 | [LocomotionSystem.js](file:///D:/yijian18-engine/src/systems/LocomotionSystem.js) | 131 | LocomotionSystem | execute, isBusy, update, getClimbPresentation, isAtControlledClimbExit, finishControlledClimb, cancelClimb, getControlledClimbDetachCooldown … | 位移能力执行层 |
 | [MapSystem.js](file:///D:/yijian18-engine/src/systems/MapSystem.js) | 758 | Portal, GameMap, MapSystem | canUse, checkUnlockCondition, isInRange, unlock, getPortal, getAllPortals, checkPortalTrigger, complete … | 地图系统 - 管理多地图、传送点和地图切换 |
-| [MovementSystem.js](file:///D:/yijian18-engine/src/systems/MovementSystem.js) | 1059 | MovementSystem | setPlayerEntity, setMoveIntentRouter, tryRerouteAfterContact, isContactMovementLocked, setMovementContact, restoreContactLockAnchor, setCollisionMap, setMapData … | 移动系统 - 处理实体的移动逻辑 |
+| [MovementSystem.js](file:///D:/yijian18-engine/src/systems/MovementSystem.js) | 1061 | MovementSystem | setPlayerEntity, setMoveIntentRouter, tryRerouteAfterContact, isContactMovementLocked, setMovementContact, restoreContactLockAnchor, setCollisionMap, setMapData … | 移动系统 - 处理实体的移动逻辑 |
 | [PathfindingSystem.js](file:///D:/yijian18-engine/src/systems/PathfindingSystem.js) | 290 | MinHeap, PathfindingSystem | size, push, pop, findPath | 有界网格 A*；只消费调用方提供的只读阻挡查询 |
 | [TimeSystem.js](file:///D:/yijian18-engine/src/systems/TimeSystem.js) | 290 | TimeSystem | getCurrentPeriod, getProgress, getDarknessOpacity, hasAtmosphereOverlay, getTintColor, getCurrentDay, setCurrentDay, advanceDays … | TimeSystem - 游戏时间系统 |
 | [WaterFlowSystem.js](file:///D:/yijian18-engine/src/systems/WaterFlowSystem.js) | 309 | WaterFlowSystem | isActiveFor, getPhase, startLanding, update, cleanup | WaterFlowSystem - 落水冲走与挣扎上岸（框架级） |

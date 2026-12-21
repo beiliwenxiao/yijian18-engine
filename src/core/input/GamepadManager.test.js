@@ -199,19 +199,26 @@ describe('GamepadManager 摇杆静息校准', () => {
 });
 
 describe('GamepadManager 虚拟键映射', () => {
-  it('默认绑定把 X 映射为拾取键 e、Back 映射为背包 b、Start 映射为系统设置', () => {
+  it('默认绑定：X=技能切换（不注入虚拟键）、LB=战场指挥轮盘、A=拾取 e、Back=背包 b、Start=系统设置', () => {
     const pad = makePad();
     const { nav } = makeNav(pad);
     const gm = new GamepadManager({ nav });
     gm.poll();
 
     pad.buttons[PadButton.X] = { pressed: true, value: 1 };
+    pad.buttons[PadButton.LB] = { pressed: true, value: 1 };
+    pad.buttons[PadButton.A] = { pressed: true, value: 1 };
     pad.buttons[PadButton.BACK] = { pressed: true, value: 1 };
     pad.buttons[PadButton.START] = { pressed: true, value: 1 };
     gm.poll();
 
+    // 模块 15 方案 A：X 接管技能选择（原 LB）、LB 让给战场指挥轮盘（原 X 的交互由 A 保留）
+    expect(gm.bindings[PadButton.X]).toBe('skillSwitch');
+    expect(gm.bindings[PadButton.LB]).toBe('armyWheel');
     const vk = gm.getVirtualKeys();
-    expect(vk.down.has('e')).toBe(true);
+    expect(vk.down.has('skillSwitch')).toBe(false); // 手柄专用动作不注入虚拟键
+    expect(vk.down.has('armyWheel')).toBe(true);
+    expect(vk.down.has('e')).toBe(true);   // 来自 A 的拾取/交互
     expect(vk.pressed.has('e')).toBe(true);
     expect(vk.down.has('b')).toBe(true);
     expect(vk.down.has('settings')).toBe(true);

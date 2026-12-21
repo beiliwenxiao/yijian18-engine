@@ -361,8 +361,8 @@
       "paths": [
         "src/systems/{ArmyCommandSystem,ArmyOrderSystem,ArmyProject,BanditLairSystem,CityWarSystem,CompanionSquadSystem,HeroCharacterFactory,HeroControlService,HeroHandbook,PrisonerSystem,UnitSystem}.js",
         "src/ecs/components/{CommandStateComponent,SquadMemberComponent}.js",
-        "src/core/scene/{SceneArmyCommandFlow,SceneArmyOrderFlow,SceneCityWarStateBridge,SceneCompanionSquadFlow}.js",
-        "src/ui/{CompanionListPanel,HeroHandbookPanel,LegionPanel,UnitInfoPanel,WorldCommandRing}.js"
+        "src/core/scene/{SceneArmyCommandFlow,SceneArmyCommandInputFlow,SceneArmyOrderFlow,SceneCityWarStateBridge,SceneCompanionSquadFlow}.js",
+        "src/ui/{ArmyCommandWheel,CompanionListPanel,HeroHandbookPanel,LegionPanel,UnitInfoPanel,WorldCommandRing}.js"
       ],
       "schemas": ["UNIT_SCHEMA", "UNIT_TYPE_SCHEMA", "HERO_SCHEMA", "FORMATION_SCHEMA", "RANK_SCHEMA", "ARMY_SCHEMA", "COMPANION_SQUAD_SCHEMA", "ARMY_STATE_SCHEMA"],
       "content": { "projectKeys": ["armyOrders", "companionRule"], "library": ["heroes", "unitTypes", "formations", "ranks", "armies"] }

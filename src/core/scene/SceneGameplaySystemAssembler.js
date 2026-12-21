@@ -27,6 +27,7 @@ import { CollisionSystem } from '../../systems/CollisionSystem.js';
 import { PickupSystem } from '../../systems/PickupSystem.js';
 import { InventoryTransactionService } from '../../systems/InventoryTransactionService.js';
 import { SceneArmyCommandFlow } from './SceneArmyCommandFlow.js';
+import { SceneArmyCommandInputFlow } from './SceneArmyCommandInputFlow.js';
 import { GatheringSystem } from '../../systems/GatheringSystem.js';
 import { GatheringPuppetSystem } from '../../systems/GatheringPuppetSystem.js';
 import { AbilitySystem } from '../../systems/ability/AbilitySystem.js';
@@ -361,6 +362,10 @@ export class SceneGameplaySystemAssembler {
     // 军团指挥（M1）：编组选择 + 点地移动 + 命令达成倒计时；设计见 .trae/rules-archive/army-command-design.md
     scene.armyCommandFlow = new SceneArmyCommandFlow(scene);
     scene.armyCommandFlow.attach();
+    // 战场指挥输入流（模块 15 · M15-1）：右键 release-based + 长按轮盘 + 选点态；
+    // 运行时读取 scene.companionSquadSystem / armyCommandFlow，故可先于名册装配创建
+    scene.armyCommandInput = new SceneArmyCommandInputFlow(scene);
+    scene.armyCommandInput.attach();
     // 兵种克制/阵型加成（UnitCombatModifiers）：编组单位画像（兵种声明 + 当前阵型）由
     // ArmyCommandSystem 提供；未编组实体回退 squadMember/entity 显式声明或攻击距离推断
     scene.combatSystem?.setUnitCombatProfileProvider?.(entity => {

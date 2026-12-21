@@ -54,7 +54,10 @@ export class InputManager {
             buttons: new Set(),  // 当前按住的所有按键（支持同时按住左右键）
             clicked: false,
             clickedButton: -1,    // 本次按下沿的按钮；mouseup 先于游戏帧时仍可正确识别右键
+            released: false,
+            releasedButton: -1,   // 本次松开沿的按钮（release-based 手势：右键松开才执行军令，见 M15）
             handled: false,  // 标记点击事件是否已被处理（用于 UI 点击阻止）
+            pressHandled: false, // 本次按住期间是否被 UI 消费过（按住--松开跨帧，handled 帧末会清）
             isTouch: false,  // 最近一次指针按下是否来自触屏（供 InputActionRouter 标记设备）
             dragged: false   // 本次按下后是否移动超过点击阈值（区分点击与拖动）
         };
@@ -277,6 +280,7 @@ export class InputManager {
         this.mouse.clickedButton = event.button;
         this.mouse.buttons.add(event.button);
         this.mouse.clicked = true;
+        this.mouse.pressHandled = false;
         this.mouse.dragged = false;
         this.mouse.downX = this.mouse.x;
         this.mouse.downY = this.mouse.y;
@@ -328,6 +332,8 @@ export class InputManager {
      */
     handleMouseUp(event) {
         this.updateMousePosition(event);
+        this.mouse.released = true;
+        this.mouse.releasedButton = event.button;
         this.mouse.buttons.delete(event.button);
         this.mouse.isDown = this.mouse.buttons.size > 0;
         // button 仍指向剩余按住的按键（若有），否则置为 -1
@@ -521,6 +527,16 @@ export class InputManager {
         this.mouse.y = point.y;
         this.mouse.worldX = this.mouse.x + this.cameraX;
         this.mouse.worldY = this.mouse.y + this.cameraY;
+    }
+
+    /**
+     * 把窗口 client 坐标换算为项目逻辑坐标（DOM 侧触屏控件复用画布同一套缩放/变换）。
+     * @param {number} clientX
+     * @param {number} clientY
+     * @returns {{x:number, y:number}|null}
+     */
+    toLogicalPointer(clientX, clientY) {
+        return this._touchToLogical({ clientX, clientY });
     }
 
     /**
@@ -777,6 +793,23 @@ export class InputManager {
     }
 
     /**
+     * 本帧是否有鼠标按键松开（同帧内可被多个消费者查询，帧末 update() 清除）。
+     * 用于 release-based 手势：右键按住不立刻执行，松开时按按住时长区分短按/长按轮盘。
+     * @returns {boolean}
+     */
+    isMouseReleased() {
+        return this.mouse.released;
+    }
+
+    /**
+     * 本帧松开的鼠标按键（配合 isMouseReleased 使用）
+     * @returns {number} 0=左键, 1=中键, 2=右键, -1=无
+     */
+    getMouseReleasedButton() {
+        return this.mouse.releasedButton;
+    }
+
+    /**
      * 标记鼠标点击已被处理
      * 用于 UI 点击阻止功能，当 UI 处理了点击事件后调用此方法
      * 防止点击事件传播到游戏世界层（如移动系统）
@@ -784,6 +817,17 @@ export class InputManager {
     markMouseClickHandled() {
         this.mouse.handled = true;
         this.mouse.clicked = false;  // 清除点击状态
+        // 按住中的这次按压被 UI 消费：标记持续到松开，供 release-based 松手判定跳过（见 isMousePressHandled）
+        if (this.mouse.buttons.size > 0) this.mouse.pressHandled = true;
+    }
+
+    /**
+     * 本次按住期间是否被 UI 消费过（跨帧有效，直到下次按下）。
+     * 用于 release-based 手势：按下帧被 UI 吞掉时，松开帧不得再当作世界点击。
+     * @returns {boolean}
+     */
+    isMousePressHandled() {
+        return this.mouse.pressHandled === true;
     }
 
     /**
@@ -935,6 +979,8 @@ export class InputManager {
         // 清除鼠标点击状态
         this.mouse.clicked = false;
         this.mouse.clickedButton = -1;
+        this.mouse.released = false;
+        this.mouse.releasedButton = -1;
         this.mouse.handled = false;  // 重置处理标记
 
         // 未被面板消费的滚轮量不跨帧保留
@@ -954,6 +1000,9 @@ export class InputManager {
         this.keysReleased.clear();
         this.mouse.clicked = false;
         this.mouse.clickedButton = -1;
+        this.mouse.released = false;
+        this.mouse.releasedButton = -1;
+        this.mouse.pressHandled = false;
         this.mouse.isDown = false;
         this.mouse.button = -1;
         this.mouse.buttons.clear();

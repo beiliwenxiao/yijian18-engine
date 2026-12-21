@@ -156,7 +156,7 @@
 - [.trae/specs/military-supply-strategy/](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/) 下的 [10-s02-quest-rework.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/10-s02-quest-rework.md)、[11-s02-persecution-uprising.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/11-s02-persecution-uprising.md)、[14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S02 任务链 v2、问罪举事与二段重构的现行裁定；[s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md) M3-0 记录存档采集点改为稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（30 个，22,092 行）
+### 模块清单（30 个，22,133 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -167,7 +167,7 @@
 | [BaseGameSceneSetup.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js) | 1517 | BaseGameSceneSetup<Scene> | configureSceneBattleFlows, getBattleFlowByScene, getBattleFlowById, getBattleFlows, setSceneManager, setSystemMenuCallback, openSystemMenu, setUiChromeHidden … | BaseGameScene - 游戏场景基类 |
 | [DataDrivenPrologueScene.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js) | 2195 | DataDrivenPrologueScene<BaseGameScene> | getPanoramaOverlay, setProgressionBootstrap, renderWorldMapBaseLayer, notifyOnboardingControlActivated, enter, update, handleBasicAttackIntent, canPerformBasicAttack … | DataDrivenPrologueScene - 数据驱动 S01–S14 世界场景 |
 | [S01S02SceneFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S01S02SceneFlow.js) | 2712 | S01S02Coordinator | openShelterChest, handleShelterChestCommand, openStash, closeStash, handleStashCommand, enterShelter, leaveShelter, markBackpackOpened … | 玩家储物箱（2026-12-10 用户裁定） |
-| [S02ArmyRescueFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | 2858 | S02ArmyRescueCoordinator | update, prepareCampSiteProjection, enterCampSiteSelection, buyHorse, recruitSoldier, ritualStep, startRevolt, finishRevolt … | S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4） |
+| [S02ArmyRescueFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | 2879 | S02ArmyRescueCoordinator | update, prepareCampSiteProjection, enterCampSiteSelection, buyHorse, recruitSoldier, ritualStep, startRevolt, finishRevolt … | S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4） |
 | [S02BattleFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02BattleFlow.js) | 538 | S02BattleFlow | startRevolt, finishRevolt, startRaid, resumeRaid, update, defeat | S02BattleFlow - S02 两场战斗的刷兵逻辑（⑨ 起事 / 围剿） |
 | [S02RitualFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S02RitualFlow.js) | 860 | S02RitualFlow | step, servedCount, coinCount, believersCount, update | S02RitualFlow - 荒村符水/铜钱剑交互流程（v3 任务链 ⑤⑥） |
 | [S03S08SceneFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/S03S08SceneFlow.js) | 358 | S03S08Coordinator<SceneFlowCoordinator> | travelToS03, checkS03Exit, startS04BocaiRescue, completeS04BocaiEvacuation, openS04RouteChoice |  |
@@ -188,7 +188,7 @@
 | [SanguoDomainCommandFacade.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoDomainCommandFacade.js) | 179 | SanguoDomainCommandFacade | execute | 《三国张角传》历史编排 Facade |
 | [SanguoGameLoaderCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js) | 783 | SanguoGameLoaderCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的 GameProject 装配协调器 |
 | [SanguoSceneCommandFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js) | 276 | SanguoSceneCommandCoordinator<SceneFlowCoordinator> | prepareSceneGatheringSettlement, prepareGatheringSettlement, shouldForwardGatheringEvent, grantGatheringProficiency, handleGatheringEvent, resumeGatheringAfterReveal, handleBasicAttackIntent, canPerformBasicAttack … | 将已通过场景政策的采集原子投影为结局隐藏输入，失败可完整回滚 StoryState |
-| [SanguoSceneLifecycleCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneLifecycleCoordinator.js) | 657 | SanguoSceneLifecycleCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的场景生命周期领域编排 |
+| [SanguoSceneLifecycleCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneLifecycleCoordinator.js) | 677 | SanguoSceneLifecycleCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的场景生命周期领域编排 |
 | [SanguoSceneStateFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js) | 748 | SanguoSceneStateFlow<SceneFlowCoordinator> | applyAllegianceFaction, isSiegeInvitationAwaiting, handleSiegeInvitationCommand | Demo-owned S01–S14 scene state composition. The coordinator deliberately owns |
 
 ### 代码依赖（按 import 计数）

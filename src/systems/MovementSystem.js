@@ -736,21 +736,23 @@ export class MovementSystem {
    */
   handleClickMovement(entities) {
     if (!this.inputManager) return;
-    if (!this.inputManager.isMouseClicked()) return;
+    const input = this.inputManager;
+    // 右键 release-based（模块 15）：按下不执行（长按计时由 SceneArmyCommandInputFlow 负责），
+    // 松开帧才走下面的右键逻辑（短按语义化 / 玩家点地移动）。左键点击不由这里处理。
+    if (input.isMouseClicked?.() === true && input.getMouseButton?.() === 2) return;
+    const rightReleased = input.isMouseReleased?.() === true && input.getMouseReleasedButton?.() === 2;
+    if (!rightReleased) return;
     // 分段探针：超 8ms 的点击帧在 update 侧输出各子步骤耗时（存 this._clickMoveBreakdown）
     const probeStart = performance.now();
     const probeMark = () => performance.now() - probeStart;
     this._clickMoveBreakdown = null;
     // 早退原因探针（右键丢命令定位）：点击被吞时也给出原因，避免「完全无响应」无从排查。
     const probeBlocked = reason => {
-      const mp = this.inputManager.getMousePosition();
+      const mp = input.getMousePosition();
       Logger.info(`[MoveProbe] click(${fmtCoord(mp.x)},${fmtCoord(mp.y)}) blocked: ${reason}`);
     };
-    if (this.inputManager.getMouseButton() !== 2) {
-      probeBlocked(`button=${this.inputManager.getMouseButton()}`);
-      return;
-    }
-    if (this.inputManager.isMouseClickHandled()) {
+    // 按下帧被 UI 消费过的按压（pressHandled 跨帧保持）→ 松开帧同样不执行世界点击
+    if (input.isMouseClickHandled() || input.isMousePressHandled?.() === true) {
       probeBlocked('handled-by-ui');
       return;
     }

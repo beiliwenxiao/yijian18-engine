@@ -167,6 +167,60 @@ function setupTouchControls() {
         const isThrowBtn = btn.dataset.act === 'throw';
         const isFlightBtn = btn.dataset.act === 'flight';
         const isAimBtn = isAimSkill || isAttackBtn || isThrowBtn || isFlightBtn;
+        // 指挥按钮（军团 hb-army）：短按松手=开关指挥条；按住 ≥250ms=战场指挥轮盘（模块 15，轮心=按下点）
+        // 触屏选点态中再点「指挥」= 取消选点（不开关指挥条）；长按期间滑动超过阈值=取消长按（防误触）
+        const isArmyBtn = btn.dataset.action === 'army';
+        const ARMY_LONG_PRESS_MS = 250;
+        const ARMY_MOVE_CANCEL_PX = 14;
+        let armyTimer = 0;
+        let armyWheelActive = false;
+        let armyPressOrigin = null;
+        let armyPressCanceled = false;
+        const getCurrentScene = () => (shell.sceneManager ? shell.sceneManager.getCurrentScene() : shell.scene);
+        const toLogicalPoint = (clientX, clientY) => {
+            const currentScene = getCurrentScene();
+            const point = currentScene?.inputManager?.toLogicalPointer?.(clientX, clientY);
+            if (point) return point;
+            const logicalW = Number(currentScene?.logicalWidth) || window.innerWidth || 1;
+            const logicalH = Number(currentScene?.logicalHeight) || window.innerHeight || 1;
+            return { x: (clientX / (window.innerWidth || 1)) * logicalW, y: (clientY / (window.innerHeight || 1)) * logicalH };
+        };
+        const clearArmyTimer = () => {
+            if (armyTimer) { clearTimeout(armyTimer); armyTimer = 0; }
+        };
+        const beginArmyPress = (clientX, clientY) => {
+            clearArmyTimer();
+            armyWheelActive = false;
+            armyPressCanceled = false;
+            armyPressOrigin = { clientX, clientY };
+            armyTimer = setTimeout(() => {
+                armyTimer = 0;
+                const flow = getCurrentScene()?.armyCommandInput || null;
+                if (!flow?.touchStart) return;
+                // 先置 true：长按手势已消费（无论打开轮盘、还是取消了触屏选点，松手都不再触发短按开关）
+                armyWheelActive = true;
+                flow.touchStart(toLogicalPoint(clientX, clientY));
+            }, ARMY_LONG_PRESS_MS);
+        };
+        const endArmyPress = () => {
+            clearArmyTimer();
+            armyPressOrigin = null;
+            if (armyPressCanceled) { armyPressCanceled = false; return; }
+            const currentScene = getCurrentScene();
+            const flow = currentScene?.armyCommandInput || null;
+            if (armyWheelActive) {
+                armyWheelActive = false;
+                flow?.touchEnd?.();
+                return;
+            }
+            // 触屏选点态：短按「指挥」= 取消选点（不开关指挥条）
+            if (flow?.cancelTouchPlacement?.() === true) return;
+            // 未达长按阈值：短按语义 = 开关指挥条（原按下即触发，改为松手触发以区分长按）
+            const armyAllowed = currentScene?.canOpenArmyCommand
+                ? currentScene.canOpenArmyCommand()
+                : sceneHasPlayerStronghold(currentScene);
+            if (armyAllowed) currentScene?.toggleArmyCommandHud?.();
+        };
 
         const doPress = (clientX, clientY, touchId) => {
             if (!isOnboardingDomEnabled(btn)) return;
@@ -176,6 +230,10 @@ function setupTouchControls() {
             if (btn.classList.contains('onboarding-highlight')) {
                 const currentScene = shell.sceneManager ? shell.sceneManager.getCurrentScene() : shell.scene;
                 currentScene?.notifyOnboardingControlActivated?.(btn.id);
+            }
+            if (isArmyBtn) {
+                beginArmyPress(clientX, clientY);
+                return;
             }
             if (isAimSkill) {
                 // 进入技能瞄准模式
@@ -222,6 +280,23 @@ function setupTouchControls() {
             e.stopPropagation();
             doPress(e.clientX, e.clientY, -1);
         };
+        const onTouchMove = (e) => {
+            if (!isArmyBtn) return;
+            const t = e.changedTouches?.[0] || e.touches?.[0];
+            if (!t) return;
+            if (armyWheelActive) {
+                e.preventDefault();
+                getCurrentScene()?.armyCommandInput?.touchMove?.(toLogicalPoint(t.clientX, t.clientY));
+                return;
+            }
+            // 长按计时期间手指滑动超过阈值 → 取消这次长按（防误触；松手也不触发短按开关）
+            if (armyTimer && armyPressOrigin
+                && Math.hypot(t.clientX - armyPressOrigin.clientX, t.clientY - armyPressOrigin.clientY) > ARMY_MOVE_CANCEL_PX) {
+                clearArmyTimer();
+                armyPressCanceled = true;
+                btn.classList.remove('pressed');
+            }
+        };
         const release = (e) => {
             e.preventDefault();
             if (isAimBtn && skillAimApi.isSkillAimActive()) {
@@ -229,6 +304,10 @@ function setupTouchControls() {
                 return;
             }
             btn.classList.remove('pressed');
+            if (isArmyBtn) {
+                endArmyPress();
+                return;
+            }
             // 触屏跳跃按钮：松手清除保持标志，帧轮询随即按蓄力时间起跳。
             if (btn.dataset.act === 'jump') {
                 const currentScene = shell.sceneManager ? shell.sceneManager.getCurrentScene() : shell.scene;
@@ -236,6 +315,7 @@ function setupTouchControls() {
             }
         };
         btn.addEventListener('touchstart', onTouch, { passive: false });
+        btn.addEventListener('touchmove', onTouchMove, { passive: false });
         btn.addEventListener('touchend', release, { passive: false });
         btn.addEventListener('touchcancel', release, { passive: false });
         btn.addEventListener('mousedown', onMouse);

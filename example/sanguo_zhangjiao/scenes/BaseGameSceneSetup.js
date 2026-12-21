@@ -126,7 +126,7 @@ export class BaseGameSceneSetup extends Scene {
     super(sceneData.name || 'DataDrivenPrologueScene');
     this.isPaused = false;
     this.simulationClock = new PausableClock();
-    // 独立于系统菜单暂停；技能轮盘仍需在暂停期间持续轮询 LB 松开沿。
+    // 独立于系统菜单暂停；技能轮盘仍需在暂停期间持续轮询 X 松开沿。
     this.isSkillWheelWorldPaused = false;
     this.sceneManager = null;
     

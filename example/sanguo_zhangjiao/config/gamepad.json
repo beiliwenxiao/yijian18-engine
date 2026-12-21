@@ -2,9 +2,9 @@
   "bindings": {
     "0": "e",
     "1": "dodge",
-    "2": "e",
+    "2": "skillSwitch",
     "3": "jump",
-    "4": "skillSwitch",
+    "4": "armyWheel",
     "5": "skillRelease",
     "6": "block",
     "7": "attack",

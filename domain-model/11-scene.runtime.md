@@ -246,7 +246,7 @@ mousedown（帧间投递，InputManager 置 clicked=true）
 - [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md)：第 5 节 M3 规定 `SceneRenderPipeline.renderWorldObjects` 把风态作为第四个参数传给 `terrain.collectDecorations`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（29 个，14,244 行）
+### 模块清单（29 个，14,252 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -263,9 +263,9 @@ mousedown（帧间投递，InputManager 置 clicked=true）
 | [SceneDiagnostics.js](file:///D:/yijian18-engine/src/core/scene/SceneDiagnostics.js) | 652 | SceneDiagnostics | setRuntimeConfig, isDebugEnabled, recordTriggerFailure, recordEventConflict, recordApplicationEventConsumerFailure, getRecords, togglePerformance, startPerformanceMeasurement … | 启动 P6.2 的真实性能采样 |
 | [SceneFramePipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneFramePipeline.js) | 702 | SceneFramePipeline | run | SceneFramePipeline - 游戏场景帧更新编排（框架级） |
 | [SceneGameLoaderBridge.js](file:///D:/yijian18-engine/src/core/scene/SceneGameLoaderBridge.js) | 207 | SceneGameLoaderBridge | initialize, dispose | SceneGameLoaderBridge - 将 GameLoader 的通用依赖与场景生命周期连接起来 |
-| [SceneGameplaySystemAssembler.js](file:///D:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js) | 4705 | SceneGameplaySystemAssembler | initialize, configureAbilities, configureSharedSystems | SceneGameplaySystemAssembler - 通用游戏场景系统装配器 |
+| [SceneGameplaySystemAssembler.js](file:///D:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js) | 4710 | SceneGameplaySystemAssembler | initialize, configureAbilities, configureSharedSystems | SceneGameplaySystemAssembler - 通用游戏场景系统装配器 |
 | [SceneLifecycleCoordinator.js](file:///D:/yijian18-engine/src/core/scene/SceneLifecycleCoordinator.js) | 190 | SceneLifecycleCoordinator | register, get, track, enter, exit | 进入按 (order,sequence)，退出严格逆序；borrowed 只解除投影 |
-| [SceneRenderPipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneRenderPipeline.js) | 1114 | SceneRenderPipeline | render, renderWorldObjects, renderTimeWeatherBadge, renderCombatStateUI | 物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass） |
+| [SceneRenderPipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneRenderPipeline.js) | 1117 | SceneRenderPipeline | render, renderWorldObjects, renderTimeWeatherBadge, renderCombatStateUI | 物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass） |
 | [SceneResourceScope.js](file:///D:/yijian18-engine/src/core/scene/SceneResourceScope.js) | 125 | SceneResourceScope | setTimeout, clearTimeout, listen, guard, trackDisposer, add, track, createToken … | 统一管理场景定时器、监听器、清理函数和异步任务有效期 |
 | [SceneStreamingRuntime.js](file:///D:/yijian18-engine/src/core/scene/SceneStreamingRuntime.js) | 522 | SceneStreamingRuntime | prepare, initialize, getLoadedChunk, prepareLoadedSceneData, dispose | SceneStreamingRuntime owns the generic lifecycle around one WorldStreamingManage… |
 | [SceneSystemContainer.js](file:///D:/yijian18-engine/src/core/scene/SceneSystemContainer.js) | 248 | SceneSystemContainer | register, provide, replace, registerAll, resolve, getRegistration, has, getNames … | 以对象身份为边界的场景生命周期容器 |
@@ -282,8 +282,8 @@ mousedown（帧间投递，InputManager 置 clicked=true）
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「世界、地形与移动」(24)、「任务、触发、教程与对话」(18)、「引擎内核与注册表」(17)、「战斗与技能」(16)、「军需、运输与遭遇」(15)、「军团与大地图战争」(14)、「角色、NPC 与实体生命周期」(13)、「表现配置、特效与音频」(11)、「物品、背包与掉落」(10)、「角色成长」(10)、「命令、事务与事件总线」(9)、「渲染」(9)、「装备与强化」(6)、「联机、同步与社交」(6)、「输入与平台适配」(4)、「UI 框架」(4)、「大地图与行军」(4)、「采集与生产锻造」(4)、「AI 与行为」(3)、「建设与城镇治理」(3)、「存档与快照」(2)、「效果与状态」(1)、「ECS 内核」(1)
-- 下游：「三国张角剧情场景流程」(30)、「军团与大地图战争」(3)、「引擎内核与注册表」(2)、「角色、NPC 与实体生命周期」(1)、「联机、同步与社交」(1)、「军需、运输与遭遇」(1)
+- 上游：「世界、地形与移动」(24)、「任务、触发、教程与对话」(18)、「引擎内核与注册表」(17)、「战斗与技能」(16)、「军团与大地图战争」(15)、「军需、运输与遭遇」(15)、「角色、NPC 与实体生命周期」(13)、「表现配置、特效与音频」(11)、「物品、背包与掉落」(10)、「角色成长」(10)、「命令、事务与事件总线」(9)、「渲染」(9)、「装备与强化」(6)、「联机、同步与社交」(6)、「输入与平台适配」(4)、「UI 框架」(4)、「大地图与行军」(4)、「采集与生产锻造」(4)、「AI 与行为」(3)、「建设与城镇治理」(3)、「存档与快照」(2)、「效果与状态」(1)、「ECS 内核」(1)
+- 下游：「三国张角剧情场景流程」(30)、「军团与大地图战争」(4)、「引擎内核与注册表」(2)、「角色、NPC 与实体生命周期」(1)、「联机、同步与社交」(1)、「军需、运输与遭遇」(1)
 
 ### 事件字面量（启发式提取）
 

@@ -24,10 +24,10 @@
  * - 被切断：路径必穿敌占节点 / 无路可达 / 附近没有己方补给点。
  */
 
-/** 姿态显示名（五档预设之外补充剧情专用键）。 */
+/** 姿态显示名（战场指挥五档与名册 COMPANION_STANCES 同步；另含剧情/AI 专用键）。 */
 export const ARMY_STANCE_LABELS = Object.freeze({
-  escort: '跟随', assault: '全速进攻', hold: '原地防守', advance: '缓慢推进',
-  charge: '冲锋', retreat: '稳步撤退', rescue: '抢救伤员', garrison: '驻防', flee: '快速逃命',
+  escort: '跟随将领', assault: '全军进攻', hold: '原地防守', advance: '缓慢推进',
+  charge: '骑兵冲锋', retreat: '全军撤退', rescue: '抢救伤员', garrison: '驻防', flee: '快速逃命',
   ambush: '埋伏'
 });
 

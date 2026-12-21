@@ -168,6 +168,8 @@ export class SceneRenderPipeline {
       // 扩展中地图：压在时间/天气、战斗状态徽章之上（徽章不遮挡放大的地图）
       (scene, ctx) => { if (scene.minimap?.expanded) scene.minimap.render(ctx); },
       (scene, ctx) => scene.armyCommandFlow?.render(ctx),
+      // 战场指挥轮盘/选点光标（模块 15 · M15-1）：无轮盘且无选点态时零绘制
+      (scene, ctx) => scene.armyCommandInput?.renderWheel?.(ctx),
       // 营地营建叠加层：建造模式 ghost（选址锚点/栅栏环预览/调整高亮），无建造模式时零绘制
       (scene, ctx) => scene.campFoundation?.renderWorldOverlay?.(ctx),
       (scene, ctx) => { if (scene.isTransitioning) scene.renderTransition(ctx); },
@@ -211,6 +213,7 @@ export class SceneRenderPipeline {
       'renderCombatState',
       'renderMinimapExpanded',
       'renderArmyCommandFlow',
+      'renderArmyCommandWheel',
       'renderCampBuildOverlay',
       'renderTransition',
       'renderPerformanceMonitor'
