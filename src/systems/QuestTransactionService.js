@@ -323,6 +323,21 @@ export class QuestTransactionService {
             : 'task.advanced',
         payload: value
       }];
+      // 目标完成事件：条件目标没有专用完成事件，后续编排触发器统一按本事件挂载。
+      for (const change of Array.isArray(value.changes) ? value.changes : []) {
+        if (change?.completed !== true) continue;
+        applicationEvents.push({
+          ...eventBase,
+          type: 'task.objectiveCompleted',
+          payload: {
+            definitionId: change.definitionId || value.definitionId,
+            instanceId: change.instanceId || value.instanceId,
+            nodeId: change.nodeId,
+            eventId: change.eventId || null,
+            completed: true
+          }
+        });
+      }
       for (const instance of completedInstances) {
         applicationEvents.push({
           ...eventBase,

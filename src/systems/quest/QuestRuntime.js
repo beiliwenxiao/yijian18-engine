@@ -10,7 +10,7 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
-import { getObjectiveTypeDescriptor, buildEventMatcher } from './ObjectiveTypeRegistry.js';
+import { getObjectiveTypeDescriptor, buildEventMatcher, STATE_CONDITION_OBJECTIVE_TYPE } from './ObjectiveTypeRegistry.js';
 import { validateTriggerDefinition } from '../TriggerCatalog.js';
 import { validateTaskGraphDefinitions } from '../TaskGraphSystem.js';
 
@@ -38,7 +38,7 @@ const text = value => typeof value === 'string' ? value.trim() : '';
 const isObjectiveStep = step => step?.type === 'objective';
 
 /** 校验 Quest v2 定义；返回 errors 数组（空数组 = 合法）。 */
-export function validateQuestDefinition(quest) {
+export function validateQuestDefinition(quest, project = null) {
   const errors = [];
   const path = 'quests[]';
   if (!isObject(quest)) return [`${path} 必须是对象`];
@@ -71,9 +71,15 @@ export function validateQuestDefinition(quest) {
     }
     if (isObjectiveStep(step)) {
       if (!text(step.objectiveType)) errors.push(`${stepPath}.objectiveType 不能为空`);
-      else if (!getObjectiveTypeDescriptor(step.objectiveType)) errors.push(`${stepPath}.objectiveType 未在目标类型目录登记: ${step.objectiveType}`);
-      if (text(step.objectiveType) && !text(step.target) && !isObject(step.eventMatcher) && step.objectiveType !== 'custom.event') {
+      else if (!getObjectiveTypeDescriptor(step.objectiveType, project)) errors.push(`${stepPath}.objectiveType 未在目标类型目录登记: ${step.objectiveType}`);
+      const isCondition = text(step.objectiveType) === STATE_CONDITION_OBJECTIVE_TYPE;
+      if (isCondition) {
+        if (!isObject(step.when)) errors.push(`${stepPath}.when 不能为空（state.condition 条件表达式）`);
+      } else if (text(step.objectiveType) && !text(step.target) && !isObject(step.eventMatcher) && step.objectiveType !== 'custom.event') {
         errors.push(`${stepPath}.target 不能为空`);
+      }
+      if (step.inPlace !== undefined && typeof step.inPlace !== 'boolean') {
+        errors.push(`${stepPath}.inPlace 必须为布尔值（原地目标不打地图引导）`);
       }
       if (step.requiredCount !== undefined && (!Number.isInteger(step.requiredCount) || step.requiredCount < 1)) {
         errors.push(`${stepPath}.requiredCount 必须为正整数`);
@@ -138,6 +144,10 @@ export function validateQuestDefinition(quest) {
   if (accept !== undefined) {
     if (!isObject(accept)) errors.push(`${path}.accept 必须是对象`);
     else if ((accept.mode || 'auto') === 'auto' && !isObject(accept.when)) errors.push(`${path}.accept.when 不能为空（auto 接取）`);
+    else if (accept.if !== undefined && !isObject(accept.if)) errors.push(`${path}.accept.if 必须是表达式对象`);
+    if (isObject(accept) && accept.tracking !== undefined && typeof accept.tracking !== 'boolean') {
+      errors.push(`${path}.accept.tracking 必须为布尔值`);
+    }
   }
   if (quest.scenes !== undefined && (!Array.isArray(quest.scenes)
     || quest.scenes.some(sceneId => !text(sceneId)))) {
@@ -213,6 +223,10 @@ export function compileQuestTaskGraph(quest, project = null) {
     };
     const matcher = compileObjectiveEventMatcher(step, project);
     if (matcher) node.eventMatcher = matcher;
+    // 条件目标：条件表达式原样带入任务图节点，运行时按状态求值（无专用事件）。
+    if (text(step.objectiveType) === STATE_CONDITION_OBJECTIVE_TYPE && isObject(step.when)) {
+      node.condition = clone(step.when);
+    }
     // 地图引导锚点：策划在步骤上声明 mapTarget / mapTargets 时原样带入任务图节点，
     // 供 SceneHudUpdater 解析世界坐标（小地图任务点 + 任务点粒子信标共用）。
     if (isObject(step.mapTarget)) node.mapTarget = clone(step.mapTarget);
@@ -304,6 +318,8 @@ export function compileObjectiveEventMatcher(step, project = null) {
   if (isObjectiveStep(step) && step.eventMatcher && isObject(step.eventMatcher)) {
     return clone(step.eventMatcher); // 逃生舱：直接提供 eventMatcher 时原样使用
   }
+  // 条件目标没有专用完成事件：由 TaskGraphSystem 在节点激活/事件到达时求值。
+  if (text(step?.objectiveType) === STATE_CONDITION_OBJECTIVE_TYPE) return null;
   const descriptor = getObjectiveTypeDescriptor(step?.objectiveType, project);
   if (!descriptor) return null;
   const identityField = descriptor.identityFields[0];
@@ -328,6 +344,8 @@ export function compileQuestTriggers(quest, project = null) {
       id: `trg_${questId}_accept`,
       name: text(accept.name) || `接取任务：${text(quest.title)}`,
       when: compileAcceptWhen(accept.when),
+      // accept.if：附加状态前置（表达式引擎语义），例如「进入场景 S09」还要「黄巾入营已完成」。
+      ...(isObject(accept.if) ? { if: clone(accept.if) } : {}),
       do: [{
         action: 'task.command',
         params: {
@@ -441,7 +459,14 @@ export function compileQuestTriggers(quest, project = null) {
   //    同时为声明 commitFact 的目标生成事实提交触发器（目标完成同刻提交状态事务，
   //    替代「外部触发器提交事实 + 目标监听事实」旧双件套）。
   for (const group of segmentGroups) {
-    const matcher = group.matcher || compileObjectiveEventMatcher(group.step, project);
+    let matcher = group.matcher || compileObjectiveEventMatcher(group.step, project);
+    // 条件目标没有静态完成事件：用任务图发出的 task.objectiveCompleted 作为后续编排的 when。
+    if (!matcher?.type && text(group.step?.objectiveType) === STATE_CONDITION_OBJECTIVE_TYPE) {
+      matcher = {
+        type: 'task.objectiveCompleted',
+        payload: { definitionId: questId, nodeId: group.nodeId }
+      };
+    }
     if (!matcher?.type) continue;
     if (group.segment.length) {
       triggers.push(withScope({
@@ -591,6 +616,106 @@ export function validateQuestCompilation(compilation, project = null) {
   return errors;
 }
 
+/**
+ * 任务引导审计（非阻断）：给编辑器/内容巡检用的软性提示。
+ *
+ * 检查项：
+ * - objectiveWithoutMapTarget：需要跑图的目标没写 mapTarget/mapTargets（原地目标用 inPlace:true 豁免）；
+ * - selfSatisfiedObjective：目标事实在本任务内被更早的 action 步骤提交（自证式目标）；
+ * - duplicateFactProducer：同一事实在多处 quest/trigger 里被提交；
+ * - sceneEnterOnlyAcceptance：auto 接取只靠 sceneEnter（没有 accept.if 或任务前置）。
+ */
+export function auditQuestGuidance(project = null) {
+  const warnings = [];
+  const stats = { quests: 0, objectives: 0, guided: 0, inPlace: 0 };
+  const quests = Array.isArray(project?.quests) ? project.quests : [];
+  const triggers = Array.isArray(project?.triggers) ? project.triggers : [];
+  const producers = new Map();
+  const addProducer = (factId, source) => {
+    const key = text(factId);
+    if (!key) return;
+    if (!producers.has(key)) producers.set(key, []);
+    producers.get(key).push(source);
+  };
+  const walkActions = (actions, source) => {
+    for (const action of Array.isArray(actions) ? actions : []) {
+      if (!isObject(action)) continue;
+      if (action.action === 'state.transaction' && text(action.params?.definitionId)) {
+        addProducer(action.params.definitionId, source);
+      }
+      if (Array.isArray(action.branch)) {
+        for (const branch of action.branch) walkActions(branch?.do, source);
+      }
+      if (Array.isArray(action.do)) walkActions(action.do, source);
+    }
+  };
+  for (const trigger of triggers) {
+    walkActions(trigger?.do, `trigger:${text(trigger?.id) || '(unnamed)'}`);
+  }
+  const walkQuestSteps = (steps, quest, produced) => {
+    for (const step of Array.isArray(steps) ? steps : []) {
+      if (!isObject(step)) continue;
+      if (isObjectiveStep(step)) {
+        stats.objectives += 1;
+        const hasGuide = isObject(step.mapTarget)
+          || (Array.isArray(step.mapTargets) && step.mapTargets.length > 0);
+        if (hasGuide) stats.guided += 1;
+        else if (step.inPlace === true) stats.inPlace += 1;
+        else {
+          warnings.push({
+            code: 'objectiveWithoutMapTarget',
+            questId: text(quest?.id),
+            stepId: text(step.id),
+            message: `目标「${text(step.title) || text(step.id)}」没有地图引导（补 mapTargets，或标 inPlace:true）`
+          });
+        }
+        const targetFact = text(step.target);
+        if (step.inPlace !== true && text(step.objectiveType) === 'commit.fact' && targetFact && produced.has(targetFact)) {
+          warnings.push({
+            code: 'selfSatisfiedObjective',
+            questId: text(quest?.id),
+            stepId: text(step.id),
+            message: `目标事实 ${targetFact} 在本任务更早的步骤里已提交（自证式目标）`
+          });
+        }
+      }
+      if (step.type === 'action' && step.action === 'state.transaction' && text(step.params?.definitionId)) {
+        produced.add(text(step.params.definitionId));
+        addProducer(step.params.definitionId, `quest:${text(quest?.id)}:${text(step.id)}`);
+      }
+      if (Array.isArray(step.steps)) walkQuestSteps(step.steps, quest, produced);
+      if (Array.isArray(step.options)) {
+        for (const option of step.options) walkQuestSteps(option?.steps, quest, produced);
+      }
+    }
+  };
+  for (const quest of quests) {
+    stats.quests += 1;
+    walkQuestSteps(quest?.steps, quest, new Set());
+    const accept = quest?.accept;
+    const when = accept?.when;
+    if (isObject(accept) && isObject(when) && text(when.type) === 'event'
+      && text(when.event) === 'sceneEnter' && !isObject(accept.if)) {
+      warnings.push({
+        code: 'sceneEnterOnlyAcceptance',
+        questId: text(quest?.id),
+        message: '任务仅靠 sceneEnter 接取（没有 accept.if 前置，进入场景即开始）'
+      });
+    }
+  }
+  for (const [factId, sources] of producers) {
+    if (sources.length > 1) {
+      warnings.push({
+        code: 'duplicateFactProducer',
+        factId,
+        sources,
+        message: `事实 ${factId} 被 ${sources.length} 处提交：${sources.join(' / ')}`
+      });
+    }
+  }
+  return { warnings, stats };
+}
+
 export default {
   validateQuestDefinition,
   compileQuestProject,
@@ -601,5 +726,6 @@ export default {
   compileAcceptWhen,
   compileStepAction,
   compileRewardActions,
-  validateQuestCompilation
+  validateQuestCompilation,
+  auditQuestGuidance
 };

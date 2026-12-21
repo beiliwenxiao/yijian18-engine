@@ -84,7 +84,14 @@ export function validateTaskGraphDefinitions(definitions = []) {
         issue(errors, 'invalidTaskEdges', `${nodePath}.next`, 'next 必须是稳定节点 ID 数组');
       }
       if (node.type === 'objective') {
-        if (!hasText(node.eventMatcher?.type)) issue(errors, 'invalidTaskEventMatcher', `${nodePath}.eventMatcher.type`, '目标节点必须声明事件类型');
+        const hasCondition = node.condition !== undefined;
+        if (hasCondition) {
+          if (!node.condition || typeof node.condition !== 'object' || Array.isArray(node.condition)) {
+            issue(errors, 'invalidTaskCondition', `${nodePath}.condition`, '条件目标的 condition 必须是表达式对象');
+          }
+        } else if (!hasText(node.eventMatcher?.type)) {
+          issue(errors, 'invalidTaskEventMatcher', `${nodePath}.eventMatcher.type`, '目标节点必须声明事件类型或条件表达式');
+        }
         if (node.eventMatcher?.payload !== undefined
           && (!node.eventMatcher.payload || typeof node.eventMatcher.payload !== 'object' || Array.isArray(node.eventMatcher.payload))) {
           issue(errors, 'invalidTaskEventMatcher', `${nodePath}.eventMatcher.payload`, '事件 payload matcher 必须是对象');
@@ -208,9 +215,11 @@ export function validateTaskGraphDefinitions(definitions = []) {
 
 /** EventJournal 的任务消费者；修改只能经 prepare* 草稿提交。 */
 export class TaskGraphSystem {
-  constructor({ definitions = [], eventJournal = null, now = () => 0 } = {}) {
+  constructor({ definitions = [], eventJournal = null, now = () => 0, evaluateCondition = null } = {}) {
     this.eventJournal = eventJournal;
     this.now = now;
+    // 条件目标求值器（装配层注入：表达式引擎 + 黑板上下文）；未注入时条件节点保持 active。
+    this._evaluateCondition = typeof evaluateCondition === 'function' ? evaluateCondition : null;
     this.definitions = new Map();
     this.instances = new Map();
     this.nextInstanceSequence = 0;
@@ -248,6 +257,17 @@ export class TaskGraphSystem {
     return this._prepareMutation(system => system.setTracking(instanceId, tracking, actorId));
   }
 
+  /** 条件目标求值：表达式引擎纯函数求值；无求值器或异常按未满足处理（节点保持 active）。 */
+  _isConditionSatisfied(node) {
+    if (!node?.condition || typeof this._evaluateCondition !== 'function') return false;
+    try {
+      return this._evaluateCondition(node.condition) === true;
+    } catch (error) {
+      console.warn('[TaskGraphSystem] 条件目标求值失败，保持未完成:', error);
+      return false;
+    }
+  }
+
   canConsumeEvent(event, actorId = null) {
     if (!hasText(event?.eventId) || !hasText(event?.type)) return false;
     return [...this.instances.values()].some(instance => {
@@ -255,8 +275,9 @@ export class TaskGraphSystem {
       const definition = this.definitions.get(instance.definitionId);
       return [...(definition?.nodes?.values?.() || [])].some(node => {
         const state = instance.nodeStates[node.id];
-        return node.type === 'objective' && state?.status === 'active'
-          && node.eventMatcher?.type === event.type
+        if (node.type !== 'objective' || state?.status !== 'active') return false;
+        if (node.condition) return this._isConditionSatisfied(node);
+        return node.eventMatcher?.type === event.type
           && shallowMatch(node.eventMatcher?.payload, event.payload);
       });
     });
@@ -284,8 +305,9 @@ export class TaskGraphSystem {
       eventIds: []
     };
     this.instances.set(id, instance);
-    this._stabilize(instance, definition);
-    return { ok: true, changed: true, instance: clone(instance), completed: instance.status === 'completed' };
+    const changes = [];
+    this._stabilize(instance, definition, changes);
+    return { ok: true, changed: true, instance: clone(instance), changes, completed: instance.status === 'completed' };
   }
 
   consumeEvent(event = {}, { actorId = null } = {}) {
@@ -299,13 +321,21 @@ export class TaskGraphSystem {
       for (const [nodeId, node] of definition.nodes) {
         const state = instance.nodeStates[nodeId];
         if (node.type !== 'objective' || state.status !== 'active') continue;
-        if (node.eventMatcher?.type !== event.type || !shallowMatch(node.eventMatcher?.payload, event.payload)) continue;
+        // 条件目标：任意事件到达时重算表达式（状态可能已因该事件变化），成立即完成。
+        if (node.condition) {
+          if (!this._isConditionSatisfied(node)) continue;
+        } else if (node.eventMatcher?.type !== event.type || !shallowMatch(node.eventMatcher?.payload, event.payload)) {
+          continue;
+        }
         const requiredCount = Math.max(1, Math.floor(Number(node.requiredCount) || 1));
         state.eventIds.push(event.eventId);
         instance.eventIds.push(event.eventId);
         // progressBy：按事件 payload 的数量字段累计（如 gathering.completed 的 accepted = 本次入包份数）；
         // 未声明时保持逐事件 +1 的既有语义。旧档快照无 progress 字段时从 0 起算。
-        if (node.progressBy) {
+        if (node.condition) {
+          // 条件成立即完成，不按事件次数累计。
+          state.progress = requiredCount;
+        } else if (node.progressBy) {
           const delta = Math.max(0, Math.floor(Number(event.payload?.[node.progressBy]) || 0));
           state.progress = Math.min(requiredCount, (state.progress || 0) + delta);
         } else {
@@ -319,6 +349,7 @@ export class TaskGraphSystem {
         }
         changed.push({
           instanceId: instance.instanceId,
+          definitionId: instance.definitionId,
           nodeId,
           eventId: event.eventId,
           currentCount,
@@ -327,7 +358,7 @@ export class TaskGraphSystem {
         });
       }
       const beforeStatus = instance.status;
-      this._stabilize(instance, definition);
+      this._stabilize(instance, definition, changed);
       if (beforeStatus !== 'completed' && instance.status === 'completed') completedInstances.push(clone(instance));
     }
     return { ok: true, changed: changed.length > 0, changes: changed, completedInstances };
@@ -343,7 +374,7 @@ export class TaskGraphSystem {
     return { ok: true, changed: true, instance: clone(instance) };
   }
 
-  _stabilize(instance, definition) {
+  _stabilize(instance, definition, changes = null) {
     let changed = true;
     let guard = definition.nodes.size * 4 + 4;
     while (changed && guard-- > 0 && instance.status === 'active') {
@@ -359,6 +390,24 @@ export class TaskGraphSystem {
         } else if (node.type === 'objective') {
           state.status = 'active';
           changed = true;
+          // 条件目标激活即求值：进入该步时条件已成立（如里程碑在上一段已完成）直接完成。
+          if (node.condition && this._isConditionSatisfied(node)) {
+            state.status = 'succeeded';
+            state.progress = Math.max(1, Math.floor(Number(node.requiredCount) || 1));
+            if (changes) {
+              changes.push({
+                instanceId: instance.instanceId,
+                definitionId: instance.definitionId,
+                nodeId,
+                eventId: null,
+                currentCount: state.progress,
+                requiredCount: state.progress,
+                completed: true,
+                source: 'condition'
+              });
+            }
+            this._advance(instance, node);
+          }
         } else if (node.type === 'parallel') {
           state.status = 'active';
           for (const childId of node.children || []) {
@@ -417,7 +466,12 @@ export class TaskGraphSystem {
 
   _prepareMutation(apply) {
     const before = this.snapshot();
-    const shadow = new TaskGraphSystem({ definitions: this.getDefinitions(), eventJournal: this.eventJournal, now: this.now });
+    const shadow = new TaskGraphSystem({
+      definitions: this.getDefinitions(),
+      eventJournal: this.eventJournal,
+      now: this.now,
+      evaluateCondition: this._evaluateCondition
+    });
     const restored = shadow.restore(before);
     if (!restored.ok) return restored;
     const result = apply(shadow);

@@ -168,7 +168,9 @@ export class GameSceneRuntime {
       config.taskGraphSystem || new TaskGraphSystem({
         definitions: config.taskDefinitions || [],
         eventJournal: this.eventJournal,
-        now: () => this.authorityClocks.logical.now()
+        now: () => this.authorityClocks.logical.now(),
+        // 条件目标求值器（场景装配层注入；未注入时条件目标保持未完成）。
+        evaluateCondition: config.evaluateTaskCondition || null
       }),
       Boolean(config.taskGraphSystem),
       770_400

@@ -41,6 +41,7 @@ const CORE_EVENT_PARAMS = Object.freeze({
   // 任务中心制阶段①：任务图高频事件补全（此前仅项目级 triggerCatalog 登记才可见）
   'gathering.completed': eventSchema({ itemId: { type: 'string', title: '物品 ID' }, resourceType: { type: 'string', title: '资源类型' }, nodeId: { type: 'string', title: '资源节点 ID' }, accepted: { type: 'integer', title: '入包份数' } }),
   'state.transaction': eventSchema({ definitionId: { type: 'string', title: '状态事务 ID', minLength: 1 } }),
+  'task.objectiveCompleted': eventSchema({ definitionId: { type: 'string', title: '任务定义 ID' }, instanceId: { type: 'string', title: '任务实例 ID' }, nodeId: { type: 'string', title: '目标节点 ID' } }),
   'enemy.killed': eventSchema({ enemyRole: { type: 'string', title: '敌人角色 ID' }, entityId: { type: 'string', title: '实体 ID' }, corpseReady: { type: 'boolean', title: '尸体已成立' } }),
   'prisoner.heroStateChanged': eventSchema({ heroId: { type: 'string', title: '武将 ID' }, status: { type: 'string', title: '状态', enum: ['captured', 'recruited', 'ransomed', 'released', 'rescued', 'executed', 'killed', 'escaped', 'recovering'] }, armyId: { type: 'string', title: '军团 ID' }, factionId: { type: 'string', title: '势力 ID' } }),
   'banditLair.cleared': eventSchema({ lairId: { type: 'string', title: '老巢 ID' }, armyId: { type: 'string', title: '剿灭军团 ID' }, rebuildDay: { type: 'integer', title: '重建日' } }),
@@ -54,7 +55,7 @@ const CORE_EVENT_IDENTITIES = Object.freeze({
   itemPickup: ['placementId', 'itemId'], interact: ['bindingId', 'target'], questComplete: ['questId'],
   questProgress: ['questId'], chunkEnter: ['sceneId'], sceneComplete: ['sceneId'], equipItem: ['slot', 'item'],
   unequipItem: ['slot', 'item'], classSelected: ['classId'], triggerSucceeded: ['triggerId'], triggerFailed: ['triggerId'],
-  'gathering.completed': ['itemId'], 'state.transaction': ['definitionId'], 'enemy.killed': ['enemyRole'],
+  'gathering.completed': ['itemId'], 'state.transaction': ['definitionId'], 'task.objectiveCompleted': ['definitionId', 'nodeId'], 'enemy.killed': ['enemyRole'],
   'prisoner.heroStateChanged': ['heroId', 'status'],
   'banditLair.cleared': ['lairId'], 'banditLair.rebuilt': ['lairId'],
   'character.levelUp': ['level'], playerSpecialFaint: ['sceneId']
@@ -63,6 +64,7 @@ const CORE_EVENT_IDENTITIES = Object.freeze({
 const EVENT_SOURCES = Object.freeze({
   'gathering.completed': 'GatheringSystem',
   'state.transaction': 'CanonicalStateTransactionService',
+  'task.objectiveCompleted': 'QuestTransactionService',
   'enemy.killed': 'CombatSystem',
   'character.levelUp': 'SanguoExperienceFlow'
 });
@@ -77,7 +79,7 @@ const CORE_EVENTS = [
   ['approach', '靠近', true], ['enter', '进入范围', true], ['leave', '离开范围', true],
   ['stand', '站立'], ['climb', '攀爬'], ['jump', '跳跃'], ['itemTransform', '物品转化'],
   ['sceneComplete', '场景完成'], ['triggerSucceeded', 'Trigger 执行成功'], ['triggerFailed', 'Trigger 执行失败'],
-  ['gathering.completed', '采集完成'], ['state.transaction', '状态事务已提交'], ['enemy.killed', '敌人死亡已提交'], ['character.levelUp', '角色升级'],
+  ['gathering.completed', '采集完成'], ['state.transaction', '状态事务已提交'], ['task.objectiveCompleted', '任务目标完成'], ['enemy.killed', '敌人死亡已提交'], ['character.levelUp', '角色升级'],
   ['prisoner.heroStateChanged', '武将状态改变'], ['banditLair.cleared', '盗匪老巢被剿灭'], ['banditLair.rebuilt', '盗匪老巢重建'],
   ['playerSpecialFaint', '剧情昏迷']
 ].map(([value, label, spatial = false]) => Object.freeze({

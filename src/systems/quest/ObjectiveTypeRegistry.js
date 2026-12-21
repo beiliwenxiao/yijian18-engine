@@ -33,6 +33,10 @@ const text = value => typeof value === 'string' ? value.trim() : '';
 const STABLE_ID = /^[A-Za-z][A-Za-z0-9._-]*$/;
 
 const CUSTOM_EVENT_TYPE = 'custom.event';
+const CONDITION_TYPE = 'state.condition';
+
+/** 条件目标类型：节点用 when 表达式求值，不依赖专用完成事件。 */
+export const STATE_CONDITION_OBJECTIVE_TYPE = CONDITION_TYPE;
 
 /**
  * 引擎内置目标类型（首批 = S01 任务链所用四类）。
@@ -133,6 +137,15 @@ const DEFAULT_OBJECTIVE_TYPES = Object.freeze([
     defaultCount: 1
   }),
   Object.freeze({
+    type: CONDITION_TYPE,
+    label: '状态条件',
+    description: '声明式状态表达式成立时完成（路径比较/计数聚合；节点激活时求值，并在后续事件到达时重算）',
+    matcherType: '',
+    identityFields: Object.freeze([]),
+    progressBy: null,
+    defaultCount: 1
+  }),
+  Object.freeze({
     type: CUSTOM_EVENT_TYPE,
     label: '自定义事件',
     description: '从事件目录自由选择完成事件与身份限定',
@@ -151,8 +164,9 @@ export function validateObjectiveTypeDefinition(raw) {
   if (!text(raw.type)) errors.push(`${path}.type 不能为空`);
   else if (!STABLE_ID.test(raw.type.trim())) errors.push(`${path}.type 只能使用字母开头的字母、数字、点、下划线和短横线`);
   if (!text(raw.label)) errors.push(`${path}.label 不能为空`);
-  if (typeof raw.matcherType !== 'string' || (raw.type !== CUSTOM_EVENT_TYPE && !text(raw.matcherType))) {
-    errors.push(`${path}.matcherType 必须是非空事件类型（custom.event 可为空字符串）`);
+  if (typeof raw.matcherType !== 'string'
+    || (raw.type !== CUSTOM_EVENT_TYPE && raw.type !== CONDITION_TYPE && !text(raw.matcherType))) {
+    errors.push(`${path}.matcherType 必须是非空事件类型（custom.event / state.condition 可为空字符串）`);
   }
   if (raw.identityFields !== undefined) {
     if (!Array.isArray(raw.identityFields)) {
@@ -310,5 +324,6 @@ export default {
   objectiveTypeOptions,
   buildEventMatcher,
   matchObjectiveType,
-  progressFieldFor
+  progressFieldFor,
+  STATE_CONDITION_OBJECTIVE_TYPE
 };

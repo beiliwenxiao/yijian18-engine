@@ -18,7 +18,8 @@ import { getFactOptions } from '../src/systems/quest/FactCatalog.js';
 import {
   compileQuest,
   validateQuestCompilation,
-  validateQuestDefinition
+  validateQuestDefinition,
+  auditQuestGuidance
 } from '../src/systems/quest/QuestRuntime.js';
 import { getTriggerEventDescriptor, getTriggerEvents, validateTriggerActionParams } from '../src/systems/TriggerCatalog.js';
 import {
@@ -119,7 +120,7 @@ export class QuestWizardEditor {
   async save() {
     const errors = [];
     for (const quest of this.quests) {
-      for (const message of validateQuestDefinition(quest)) errors.push(`${quest?.id || '(未命名)'}: ${message}`);
+      for (const message of validateQuestDefinition(quest, this.project)) errors.push(`${quest?.id || '(未命名)'}: ${message}`);
     }
     const compilationErrors = validateQuestCompilation({
       taskGraphs: this.quests.map(quest => compileQuest(quest, this.project).taskGraph),
@@ -139,9 +140,12 @@ export class QuestWizardEditor {
       const result = await this.canonicalSession.save();
       if (result?.ok === true && result.committed === true) {
         const extras = [this._tutorialsDirty && '内嵌教程修改', this._dialoguesDirty && '内嵌对话修改'].filter(Boolean).join('与');
+        const guidance = auditQuestGuidance({ ...this.project, quests: this.quests });
+        if (guidance.warnings.length) console.warn('[QuestWizardEditor] 任务引导提示：', guidance.warnings);
+        const guidanceNote = guidance.warnings.length ? ` · 引导提示 ${guidance.warnings.length} 条` : '';
         const message = result.degraded
           ? '磁盘已提交，但缓存或通知同步降级'
-          : `已保存 ${this.quests.length} 个任务${extras ? `与${extras}` : ''}`;
+          : `已保存 ${this.quests.length} 个任务${extras ? `与${extras}` : ''}${guidanceNote}`;
         this._tutorialsDirty = false;
         this._dialoguesDirty = false;
         this._status(`${result.degraded ? '⚠️' : '✅'} ${message}`, result.degraded ? 'warn' : 'ok');
@@ -300,6 +304,9 @@ export class QuestWizardEditor {
           <div class="qwe-field"><label>接取对话（可选）</label><select data-giver-field="dialogueId">${this._optionList(this._dialogueOptions(), quest.giver?.dialogueId, '-- 不绑定 --')}</select></div>
           <div class="qwe-field full"><small>手动接取指引：为该 NPC 的交互触发器编排「对话 → task.command（task.start，definitionId=${this._escape(quest.id || '')}）」；运行时不会自动接取。</small></div>` : `
           <div class="qwe-field full"><small>接取由 triggers[] 中的现有触发器承担（如场景进入触发 task.start）。切换为「自动」可在下方定义接取条件。</small></div>`}
+          ${acceptMode === 'auto' ? `<div class="qwe-field full"><label>附加前置（accept.if 表达式 JSON，可空）</label>
+            <textarea data-accept-field="if" rows="2">${this._escape(JSON.stringify(quest.accept?.if || {}, null, 2))}</textarea>
+            <small>例：{"op":"flag","name":"story.s02.travel"} —— 与接取事件同时满足才接取（任务前置/章节门）</small></div>` : ''}
         </div>
       </fieldset>
       <div class="qwe-node-toolbar">
@@ -565,11 +572,21 @@ export class QuestWizardEditor {
       const descriptor = getObjectiveTypeDescriptor(step.objectiveType, this.project);
       const typeOptions = objectiveTypeOptions(this.project).map(option => `<option value="${this._escape(option.value)}" ${option.value === step.objectiveType ? 'selected' : ''}>${this._escape(option.label)}</option>`).join('');
       const identityField = descriptor?.identityFields?.[0];
+      const isCondition = text(step.objectiveType) === 'state.condition';
+      const whenText = this._escape(JSON.stringify(step.when || {}, null, 2));
+      const mapTargets = list(step.mapTargets).length ? step.mapTargets : (step.mapTarget ? [step.mapTarget] : []);
+      const mapTargetsText = this._escape(JSON.stringify(mapTargets, null, 2));
       typeFields = `
         <div class="qwe-field"><label>目标类型</label><select data-step-field="objectiveType">${typeOptions}</select></div>
-        <div class="qwe-field"><label>${this._escape(identityField?.label || '目标 ID')}</label><select data-step-field="target">${this._targetOptions(descriptor, step.target)}</select></div>
-        <div class="qwe-field"><label>目标数量</label><select data-step-field="requiredCount">${this._countOptions(Math.max(1, Math.floor(Number(step.requiredCount) || 1)))}</select></div>
-        <div class="qwe-field full"><small>数量累计：${descriptor?.progressBy ? `按「${this._escape(descriptor.progressBy)}」份数累计${step.progressBy === null ? '（本目标已显式关闭）' : ''}` : '按事件次数累计'}${descriptor?.description ? ` · ${this._escape(descriptor.description)}` : ''}</small></div>
+        ${isCondition
+          ? `<div class="qwe-field full"><label>条件表达式（when）</label><textarea data-step-field="when" rows="5">${whenText}</textarea>
+              <small>例：{"op":"atLeast","count":2,"args":[{"op":"flag","name":"story.s02StewardStore"},…]}；成立即完成，不依赖专用事件</small></div>`
+          : `<div class="qwe-field"><label>${this._escape(identityField?.label || '目标 ID')}</label><select data-step-field="target">${this._targetOptions(descriptor, step.target)}</select></div>
+             <div class="qwe-field"><label>目标数量</label><select data-step-field="requiredCount">${this._countOptions(Math.max(1, Math.floor(Number(step.requiredCount) || 1)))}</select></div>
+             <div class="qwe-field full"><small>数量累计：${descriptor?.progressBy ? `按「${this._escape(descriptor.progressBy)}」份数累计${step.progressBy === null ? '（本目标已显式关闭）' : ''}` : '按事件次数累计'}${descriptor?.description ? ` · ${this._escape(descriptor.description)}` : ''}</small></div>`}
+        <div class="qwe-field full"><label>地图引导（mapTargets JSON）</label><textarea data-step-field="mapTargets" rows="3">${mapTargetsText}</textarea>
+          <small>目标需要跑图时填写 sceneId + targetId（放置点/区域/交互绑定）；原地目标勾选下方 inPlace</small></div>
+        <div class="qwe-field qwe-check-row"><label class="qwe-check"><input type="checkbox" data-step-field="inPlace" ${step.inPlace === true ? 'checked' : ''}>原地目标（不打地图引导）</label></div>
         ${links.length ? this._stepLinkHtml(links) : ''}`;
     } else if (type === 'event') {
       // 事件编排：when 事件 → 动作链（编译为独立触发器；不占任务目标节点）
@@ -1174,6 +1191,22 @@ export class QuestWizardEditor {
       this._renderDetail();
       return;
     }
+    if (field === 'if') {
+      const raw = String(value || '').trim();
+      if (!raw || raw === '{}') {
+        if (quest.accept) delete quest.accept.if;
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('shape');
+        quest.accept ||= { mode: 'auto', when: { type: 'fact' } };
+        quest.accept.if = parsed;
+      } catch {
+        this._toast('accept.if 必须是 JSON 表达式对象', 'error');
+      }
+      return;
+    }
     quest.accept ||= { mode: 'auto', when: { type: 'fact' } };
     quest.accept.when ||= { type: 'fact' };
     const when = quest.accept.when;
@@ -1234,6 +1267,45 @@ export class QuestWizardEditor {
         return;
       }
       this._renderDetail();
+      return;
+    }
+    if (field === 'when') {
+      try {
+        const parsed = JSON.parse(control.value || '{}');
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('shape');
+        if (Object.keys(parsed).length === 0) delete step.when;
+        else step.when = parsed;
+        control.classList.remove('invalid');
+      } catch {
+        control.classList.add('invalid');
+        return;
+      }
+      this._renderDetail();
+      return;
+    }
+    if (field === 'mapTargets') {
+      let parsed;
+      try {
+        parsed = JSON.parse(control.value || '[]');
+        if (!Array.isArray(parsed)) throw new Error('shape');
+      } catch {
+        control.classList.add('invalid');
+        return;
+      }
+      if (parsed.length === 0) {
+        delete step.mapTargets;
+        delete step.mapTarget;
+      } else {
+        step.mapTargets = parsed;
+        delete step.mapTarget;
+      }
+      control.classList.remove('invalid');
+      this._renderDetail();
+      return;
+    }
+    if (field === 'inPlace') {
+      if (control.checked) step.inPlace = true;
+      else delete step.inPlace;
       return;
     }
     if (field === 'requiredCount') {

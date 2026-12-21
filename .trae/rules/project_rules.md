@@ -64,6 +64,7 @@ inclusion: always
 ### 领域模型文档（2026-12-09）
 - 领域模型在仓库根目录 `domain-model/`：`00-overview.md` 是总览与上下文地图；每个领域上下文一份 `NN-上下文id.md`（34 个上下文，文末的自动清单段由脚本生成，不要手改）；划分规则在 `contexts.json`。
 - **开发或修改功能前，先读 `00-overview.md` 定位所属上下文，再读对应上下文文档**（领域定义、统一语言、数据契约、领域关联、扩展点），按模型落地，不要凭记忆猜测系统归属。
+- **新增、修改或优化功能时必须核对领域模型是否一致**：逐项对照所属上下文的领域定义、统一语言、数据契约与领域关联；发现实现与模型不一致、或模型本身有歧义/缺口时，**立即停下来向用户说明不一致点、可选处理方案与影响，由用户确认后再动手**——不得自行按代码现状改写模型，也不得凭猜测直接实现。
 - 代码或划分变化后：`node scripts/extract-domain-model.mjs` 检查清单是否过期（退出码 1 表示有差异），`node scripts/extract-domain-model.mjs --write` 更新清单、各文档自动清单段与网页数据；网页浏览入口是 `domain-model/index.html`。
 
 ### 网络通信
@@ -487,6 +488,18 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 3. 常见根因：默认参数里的可选链调用 `a?.b?.(...)` 被 esbuild 按 `target: es2018` 降级成引用作用域外临时变量；改为函数体内取值即可。
 
 注：把构建 `target` 提到 `es2020` 可避开该类降级 bug，但会抬高 WebView 版本门槛，**未采纳**。
+
+## 跨 chunk 传送与逐帧流式更新的互斥（2026-12-21 实锤）
+
+- `ChunkNavigator.prepareTarget` 在导航目标位置调用 `WorldStreamingManager.update` 时，
+  `AFTER_SCENE` 帧钩子会用玩家**旧位置**再调一次 update；目标 chunk 不同 →
+  `_cancelPending()` 取消导航加载，`prepareTarget` 返回 ok:false，表现为
+  `trg_*_travel_*` 的 `targetPrepareFailed`（游走/回程时偶发，不是资源缺失）。
+- 约定：**导航准备期间必须暂停逐帧流式更新**——`DataDrivenPrologueScene._streamingNavigationActive`
+  置位后 `getPosition` 返回 null，导航 prepare 结束再复位；不要在 `prepareTarget` 里裸调 update。
+- `targetPrepareFailed` 的触发器日志必须带底层原因：`CanonicalStateTransactionService`
+  已透传 travel 失败的 `error.message/details`，不要只抛笼统 code，否则无法区分
+  「被取消 / 缺资源 / 区块非法」。
 
 ## 战斗资源条与 Boss 状态 HUD（2026-12-18 用户裁定）
 

@@ -608,7 +608,7 @@ export class CandidateRuleValidator {
       }
       // 任务中心制：带 steps 的条目是 Quest v2 定义，结构校验委托 QuestRuntime 权威校验器
       if (Array.isArray(quest.steps)) {
-        validateQuestDefinition(quest).forEach(message => {
+        validateQuestDefinition(quest, candidate).forEach(message => {
           errors.push(makeError('invalidQuestDefinition', path, message));
         });
         return;

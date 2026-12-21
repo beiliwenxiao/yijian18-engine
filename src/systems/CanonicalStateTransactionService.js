@@ -34,9 +34,10 @@ const setPath = (value, path, next) => {
   return value;
 };
 
-function rejected(command, code, message = code) {
+function rejected(command, code, message = code, details = null) {
   return { ok: false, operationId: command.operationId, status: 'rejected', committed: false,
-    code, stateId: null, stateRevision: null, eventFrom: null, eventTo: null, value: null, error: { message } };
+    code, stateId: null, stateRevision: null, eventFrom: null, eventTo: null, value: null,
+    error: { message, ...(Array.isArray(details) && details.length > 0 ? { details } : {}) } };
 }
 
 /**
@@ -253,9 +254,19 @@ export class CanonicalStateTransactionService {
           : await this.travel(travelPayload, command))
         : null;
       if (travelPayload && !travelResult?.ok) {
+        // 透传底层失败原因：targetPrepareFailed 等场景定位失败必须能看到具体 chunk/资产错误，
+        // 否则触发器日志只剩一个笼统 code，无法定位。
+        const detail = travelResult?.error || null;
+        const detailMessage = typeof detail?.message === 'string'
+          && detail.message && detail.message !== 'scenario command rejected'
+          ? detail.message
+          : '';
         throw Object.assign(
-          new Error(travelResult?.code || 'travelFailed'),
-          { code: travelResult?.code || 'travelFailed' }
+          new Error(detailMessage || travelResult?.code || 'travelFailed'),
+          {
+            code: travelResult?.code || 'travelFailed',
+            ...(Array.isArray(detail?.details) && detail.details.length > 0 ? { details: detail.details } : {})
+          }
         );
       }
       const revision = context.commitStateRevision(context.preparedStateRevision);
@@ -303,7 +314,7 @@ export class CanonicalStateTransactionService {
       if (beforeInventory && inventory?.loadItems) inventory.loadItems(beforeInventory);
       if (inventoryOperation) this.inventoryTransactions?.forgetOperation?.(`${command.operationId}:inventory`);
       blackboard.deserialize?.(beforeBoard);
-      return rejected(command, error.code || 'transactionFailed', error.message);
+      return rejected(command, error.code || 'transactionFailed', error.message, error.details || null);
     }
   }
 }

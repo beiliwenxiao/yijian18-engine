@@ -323,7 +323,11 @@ export class DataDrivenPrologueScene extends BaseGameScene {
         }
         await this.assetManager?.loadAssets?.(assetIds, { mode: '2d', signal, required: true });
       },
-      getPosition: () => this.playerEntity?.getComponent?.('transform')?.position || null,
+      // 跨 chunk 导航准备期间暂停逐帧流式更新：否则下一帧用玩家旧位置调用 update，
+      // 会把导航目标的 pending 加载取消（表现为 targetPrepareFailed）。
+      getPosition: () => (this._streamingNavigationActive === true
+        ? null
+        : (this.playerEntity?.getComponent?.('transform')?.position || null)),
       getCurrentSceneId: () => this.currentSceneId,
       getRuntime: () => this.sceneRuntime,
       onChunkUnload: ({ chunk }) => {
@@ -1569,6 +1573,8 @@ export class DataDrivenPrologueScene extends BaseGameScene {
     this._sceneAnchors = sceneAnchors;
     this.context.services.sceneAnchors = sceneAnchors;
     scope?.track(() => sceneAnchors.dispose());
+    /** 跨 chunk 导航准备中：逐帧流式更新暂停（见 getPosition）。 */
+    this._streamingNavigationActive = false;
     this._chunkNavigator = new ChunkNavigator({
       getWorldIndex: () => this._worldLoadResult?.worldIndex || this._worldLoadSession?._lastResult?.worldIndex || null,
       getChunk: sceneId => this._worldLoadSession?.getChunk(sceneId),
@@ -1579,12 +1585,17 @@ export class DataDrivenPrologueScene extends BaseGameScene {
         if (!this.worldStreamingManager) {
           return { ok: false, errors: [{ code: 'streamingUnavailable', path: 'world', message: '世界流式加载尚未就绪' }] };
         }
-        const result = await this.worldStreamingManager.update(x, y);
-        if (result?.ok === false) return result;
-        this._syncWorldStreamingProjection();
-        const placementResult = await this.context.services.placements?.spawnLoadedChunks();
-        if (placementResult?.ok === false) return placementResult;
-        return { ok: true };
+        this._streamingNavigationActive = true;
+        try {
+          const result = await this.worldStreamingManager.update(x, y);
+          if (result?.ok === false) return result;
+          this._syncWorldStreamingProjection();
+          const placementResult = await this.context.services.placements?.spawnLoadedChunks();
+          if (placementResult?.ok === false) return placementResult;
+          return { ok: true };
+        } finally {
+          this._streamingNavigationActive = false;
+        }
       },
       captureState: () => ({
         ...this._navigationProjection.capture(),

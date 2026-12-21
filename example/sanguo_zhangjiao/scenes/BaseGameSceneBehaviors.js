@@ -65,6 +65,7 @@ import { ScenePanelLayout } from '../../../src/core/scene/ScenePanelLayout.js';
 import { SceneRenderPipeline } from '../../../src/core/scene/SceneRenderPipeline.js';
 import { SceneFramePipeline } from '../../../src/core/scene/SceneFramePipeline.js';
 import { GameSceneRuntime } from '../../../src/core/scene/GameSceneRuntime.js';
+import { ExpressionEngine } from '../../../src/systems/ExpressionEngine.js';
 import { SceneItemGainedFlow } from '../../../src/core/scene/SceneItemGainedFlow.js';
 import { SceneAimPresentation } from '../../../src/core/scene/SceneAimPresentation.js';
 import { SceneGameplaySystemAssembler } from '../../../src/core/scene/SceneGameplaySystemAssembler.js';
@@ -298,7 +299,9 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
   _initializeSceneRuntime() {
     this.sceneRuntime?.dispose();
     this.sceneRuntime = new GameSceneRuntime({
-      onError: (phase, name, error) => console.warn(`BaseGameScene runtime ${phase} [${name}]`, error)
+      onError: (phase, name, error) => console.warn(`BaseGameScene runtime ${phase} [${name}]`, error),
+      // 任务条件目标（state.condition）求值：表达式引擎读 storyState/任务/阵营。
+      evaluateTaskCondition: expression => this._evaluateTaskCondition(expression)
     });
     this.context.services.eventJournal = this.sceneRuntime.eventJournal;
     this.context.services.taskGraph = this.sceneRuntime.taskGraphSystem;
@@ -327,6 +330,26 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
     this.sceneRuntime.provide({ scene: this });
     this.sceneRuntime.enter();
     return this.sceneRuntime;
+  }
+
+  /**
+   * 任务条件目标求值（state.condition）。
+   * 表达式引擎上下文复用同一对象，避免每次求值新建闭包/对象（热路径零分配）。
+   */
+  _evaluateTaskCondition(expression) {
+    if (!expression) return false;
+    const blackboard = this.gameLoader?.blackboard;
+    if (!blackboard) return false;
+    if (!this._taskConditionEngine) this._taskConditionEngine = new ExpressionEngine();
+    if (!this._taskConditionContext) this._taskConditionContext = {};
+    const ctx = this._taskConditionContext;
+    ctx.blackboard = blackboard;
+    ctx.player = this.playerEntity || null;
+    ctx.questSystem = this.questSystem || null;
+    ctx.sceneManager = this.sceneManager || null;
+    ctx.world = this.context?.world || null;
+    this._taskConditionEngine.setContext(ctx);
+    return Boolean(this._taskConditionEngine.eval(expression));
   }
 
   /** 迁移兼容入口；正式 SceneFramePipeline 直接调用 Runtime。 */

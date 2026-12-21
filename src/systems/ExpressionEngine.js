@@ -22,6 +22,7 @@
  *   字面量：       3 / "x" / true
  *   取值：         { "var": "killCount" } / { "flag": "hasSword" }
  *   逻辑：         { "op":"and|or", "args":[...] } / { "op":"not", "arg":... }
+ *   计数：         { "op":"atLeast", "count":2, "args":[...] }（args 中成立项数 ≥ count）
  *   比较：         { "op":"==|!=|>|>=|<|<=", "left":..., "right":... }
  *   变量/开关：    { "op":"var", "name":"x" } / { "op":"flag", "name":"x" }
  *   任务状态：     { "op":"questState", "quest":"q1", "state":"completed" }
@@ -66,6 +67,11 @@ export class ExpressionEngine {
       case 'and': return (expr.args || []).every(a => this._truthy(this.eval(a)));
       case 'or':  return (expr.args || []).some(a => this._truthy(this.eval(a)));
       case 'not': return !this._truthy(this.eval(expr.arg));
+      // 计数聚合：用于「四项达两项」这类门槛，避免内容层手写六种与组合。
+      case 'atLeast': {
+        const required = Math.max(1, Math.floor(Number(expr.count) || 1));
+        return (expr.args || []).filter(a => this._truthy(this.eval(a))).length >= required;
+      }
 
       case '==': return this.eval(expr.left) === this.eval(expr.right);
       case '!=': return this.eval(expr.left) !== this.eval(expr.right);
