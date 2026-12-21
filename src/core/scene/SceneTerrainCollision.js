@@ -91,7 +91,11 @@ export class SceneTerrainCollision {
     const walkables = terrain._walkableShapes || [];
     const ponds = terrain.waterPatches || [];
 
-    for (const entity of entities) {
+    // 队伍碰撞聚合（NPC 10 人一队=每队只解算 1 次地形碰撞；10 队一大队=9 点粗检无阻挡整片跳过）
+    const aggregate = this._partitionSquadCollision(terrain, entities, defaultRadius);
+    const resolveTargets = aggregate ? aggregate.targets : entities;
+
+    for (const entity of resolveTargets) {
       if (entity.isDead || entity.isDying) continue;
       const transform = entity.getComponent && entity.getComponent('transform');
       if (!transform) continue;
@@ -199,6 +203,122 @@ export class SceneTerrainCollision {
       }
       if (!previousPositions) this._rememberResolvedPosition(entity, p);
     }
+    // 同队其余成员跟随队长本帧位移（刚性方块碰撞），不再逐人做碰撞解算
+    if (aggregate && aggregate.followers.length > 0) {
+      for (let index = 0; index < aggregate.followers.length; index += 1) {
+        const follower = aggregate.followers[index];
+        const transform = follower.entity.getComponent?.('transform');
+        if (!transform) continue;
+        const deltaX = follower.leaderTransform.position.x - follower.leaderBefore.x;
+        const deltaY = follower.leaderTransform.position.y - follower.leaderBefore.y;
+        if (deltaX !== 0 || deltaY !== 0) {
+          transform.position.x += deltaX;
+          transform.position.y += deltaY;
+        }
+        if (!previousPositions) {
+          const collision = follower.entity.getComponent?.('collision');
+          this._rememberResolvedPosition(follower.entity, {
+            x: transform.position.x + (Number(collision?.offsetX) || 0),
+            y: transform.position.y + (Number(collision?.offsetY) || 0)
+          });
+        }
+      }
+    }
+  }
+
+  /** 实体是否处于需逐人解算的特殊状态（跳跃/攀爬/落水/落地帧）。 */
+  _needsSoloTerrainResolve(entity) {
+    return this.jumpSystem?.isJumping?.(entity) === true
+      || this.climbSystem?.isClimbing?.(entity) === true
+      || this.waterFlowSystem?.isActiveFor?.(entity) === true
+      || Boolean(this.jumpSystem?.getLastLanding?.(entity));
+  }
+
+  /** 大队包围圈 9 点（中心+边中点+四角）快速粗检：全自由返回 true（整大队本 chunk 零碰撞）。 */
+  _isBigSquadAreaFree(terrain, big, radius) {
+    const cx = big.center.x;
+    const cy = big.center.y;
+    const hw = Math.max(0, Number(big.halfWidth) || 0);
+    const hh = Math.max(0, Number(big.halfHeight) || 0);
+    if (hw <= 0 && hh <= 0) {
+      return !this.isPositionBlocked(terrain, cx, cy, { entityRadius: radius });
+    }
+    for (let ix = -1; ix <= 1; ix += 1) {
+      for (let iy = -1; iy <= 1; iy += 1) {
+        if (this.isPositionBlocked(terrain, cx + ix * hw, cy + iy * hh, { entityRadius: radius })) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 队伍碰撞聚合分组：
+   * - 无 npcSquadId 的实体（玩家/普通 NPC）→ 原样逐人解算；
+   * - 大队 9 点粗检自由 → 整大队成员本 terrain 跳过解算；
+   * - 同队 10 人：只把队长放进解算列表（1 次/队），其余成员记入 followers 跟随队长位移。
+   */
+  _partitionSquadCollision(terrain, entities, defaultRadius) {
+    let hasSquad = false;
+    for (let index = 0; index < entities.length; index += 1) {
+      if (entities[index]?.npcSquadId) {
+        hasSquad = true;
+        break;
+      }
+    }
+    if (!hasSquad) return null;
+    const bigFree = new Set();
+    const bigBlocked = new Set();
+    for (let index = 0; index < entities.length; index += 1) {
+      const big = entities[index]?.npcSquadBig;
+      if (!big || bigFree.has(big) || bigBlocked.has(big)) continue;
+      if (this._isBigSquadAreaFree(terrain, big, defaultRadius)) bigFree.add(big);
+      else bigBlocked.add(big);
+    }
+    const targets = [];
+    const leaders = new Map();
+    const followers = [];
+    for (let index = 0; index < entities.length; index += 1) {
+      const entity = entities[index];
+      if (!entity) continue;
+      const squadId = entity.npcSquadId;
+      const big = entity.npcSquadBig;
+      if (!squadId || !big) {
+        targets.push(entity);
+        continue;
+      }
+      if (bigFree.has(big)) continue;
+      if (this._needsSoloTerrainResolve(entity)) {
+        targets.push(entity);
+        continue;
+      }
+      if (entity.npcSquadLeader === true) leaders.set(squadId, entity);
+    }
+    for (let index = 0; index < entities.length; index += 1) {
+      const entity = entities[index];
+      if (!entity) continue;
+      const squadId = entity.npcSquadId;
+      const big = entity.npcSquadBig;
+      if (!squadId || !big || bigFree.has(big) || this._needsSoloTerrainResolve(entity)) continue;
+      if (entity.npcSquadLeader === true) {
+        targets.push(entity);
+        continue;
+      }
+      const leader = leaders.get(squadId);
+      const leaderTransform = leader?.getComponent?.('transform');
+      const transform = entity.getComponent?.('transform');
+      if (!leader || leader === entity || !leaderTransform || !transform) {
+        targets.push(entity);
+        continue;
+      }
+      followers.push({
+        entity,
+        leaderTransform,
+        leaderBefore: { x: leaderTransform.position.x, y: leaderTransform.position.y }
+      });
+    }
+    return { targets, followers };
   }
 
   /**

@@ -44,7 +44,7 @@ import {
   isInsideCampRadius,
   MIN_VERTEX_SPACING
 } from './CampFenceRing.js';
-import { PathfindingSystem } from '../../../src/systems/PathfindingSystem.js';
+import { SquadNavigationCache, CollisionShapeProbe } from '../../../src/systems/SquadNavigationCache.js';
 import { WaterSourceResolver } from '../../../src/core/scene/WaterSourceResolver.js';
 import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
 
@@ -153,8 +153,17 @@ export class CampFoundationFlow {
     this._campStorageViewActive = false;
     // M6：民夫走路寻路（flow 内位置积分——createNPC 无 movement 组件，瞬移演出清偿）
     this._workerWalks = new Map();
-    // M7：碰撞寻路（A* 走营门/城门）+ 战争避难态 + 营地仓库
-    this._pathfinding = new PathfindingSystem({ cellSize: 16, maxVisited: 4096 });
+    // M7：队伍寻路（10 人区块 + 射线边缘绕行 + 格子缓存，替代逐人 A*）+ 战争避难态 + 营地仓库
+    this._squadNavigation = new SquadNavigationCache({
+      cellSize: 24,
+      probeStep: 18,
+      maxSteps: 120,
+      maxEntries: 2048
+    });
+    // 阻挡查询器：碰撞形状扁平化 + 包围盒快拒 + 形状集合签名（缓存失效依据）
+    this._collisionProbe = new CollisionShapeProbe(
+      () => this.scene._terrainBinding?.getCollisionShapes?.() || []
+    );
     this._warState = null;
     this._wartimeSheltered = false;
     this._campStashRegistered = false;
@@ -1376,18 +1385,36 @@ export class CampFoundationFlow {
    * 建造模式世界输入在 handleWorldInput（AFTER_SCENE 帧钩子驱动，输入清帧前）。
    */
   update(deltaTime = 0) {
+    // debugMode 长帧日志子段探针（与 updateBeforeBase 同款：只在帧画像采样帧记账）
+    const profile = this.scene.debugMode === true && this.scene._framePerformanceProfile?.current
+      ? this.scene._framePerformanceProfile.current
+      : null;
+    let probeAt = profile ? performance.now() : 0;
+    const mark = key => {
+      if (!profile) return;
+      const now = performance.now();
+      profile[key] = now - probeAt;
+      probeAt = now;
+    };
     this.reconcileCampBuild();
+    mark('campReconcileBuild');
     // M3：摧毁工事推进（缺口/弹员/停射）+ 最近可交互工事计算（建造模式中暂停交互）
     this._processDestroyedDefenses();
+    mark('campDestroyedDefenses');
     this._campInteractTarget = this.buildMode ? null : this._findCampInteractTarget();
+    mark('campInteractTarget');
     // M7：战争态沿检测（开战→民夫全员避难；战息→自动复产）
     this._processWarState();
+    mark('campWarState');
     // M4：营地工位自动生产（就绪工单收集 + 空岗派民夫自动开工）
     this._updateCampProduction();
+    mark('campProduction');
     // M5：脚夫运输循环（矿点→营地）+ 后勤容量对账
     this._logisticsClock += Math.max(0, Number(deltaTime) || 0);
     this._updateWorkerWalks(deltaTime);
+    mark('campWorkerWalks');
     this._updateCampLogistics();
+    mark('campLogistics');
   }
 
   /**
@@ -2163,9 +2190,9 @@ export class CampFoundationFlow {
   }
 
   /**
-   * 民夫走向目标（M7 碰撞寻路）：A* 网格寻路（terrain 碰撞多边形含栅栏段动态碰撞为
-   * 阻挡）——走可达路径自然过营门/城门门洞；被隔断且无门洞时**原地等待重试**（每 2s
-   * 重寻路，门开/缺口出现即恢复），不穿墙；开阔地（无阻挡）A* 直线短路直达。
+   * 民夫走向目标（M7 碰撞寻路）：射线 + 边缘绕行（terrain 碰撞多边形含栅栏段动态碰撞为
+   * 阻挡）——走可达路径自然过营门/城门门洞；被隔断且无门洞时**原地等待**（仅当
+   * 阻挡形状集合变化时重寻路，门开/缺口出现即恢复），不穿墙；开阔地（无阻挡）直线短路直达。
    */
   _walkWorkerTo(entity, target, { speed = 70, onArrive = null } = {}) {
     if (!entity || !target) return;
@@ -2180,7 +2207,7 @@ export class CampFoundationFlow {
     }
     const waypoints = this._findWalkPath(from, target);
     if (waypoints.length === 0) {
-      // 不可达：等待重试（不穿墙）
+      // 不可达：等待环境变化（营门开关/缺口/栅栏重建/切 chunk）再重寻路，不穿墙
       this._workerWalks.set(entity.id, {
         entity,
         waypoints: [],
@@ -2188,6 +2215,7 @@ export class CampFoundationFlow {
         speed,
         onArrive,
         retryAt: this._logisticsClock + 2,
+        retrySignature: this._walkNavSignature(),
         retryTarget: { x: Number(target.x), y: Number(target.y) }
       });
       return;
@@ -2195,24 +2223,35 @@ export class CampFoundationFlow {
     this._workerWalks.set(entity.id, { entity, waypoints, index: 0, speed, onArrive });
   }
 
-  /** A* 寻路（阻挡=terrain 碰撞多边形，含 placement 动态碰撞与栅栏段）。 */
-  _findWalkPath(from, target) {
-    const shapes = this.scene._terrainBinding?.getCollisionShapes?.() || [];
-    const isBlocked = (x, y) => shapes.some(shape => this._pointInPolygon(x, y, shape?.points || []));
-    return this._pathfinding.findPath({
-      start: from,
-      goal: { x: Number(target.x), y: Number(target.y) },
-      isBlocked,
-      cellSize: 16,
-      maxVisited: 4096
-    });
+  /** 当前阻挡集合签名（形状对象身份有序指纹）：营门开关/缺口/栅栏重建/建筑摧毁/
+   * 流式切 chunk 都会改变碰撞形状集合，签名随之变化；寻路缓存随之失效。 */
+  _walkNavSignature() {
+    return this._collisionProbe.signature();
   }
 
-  /** 走路推进（update 每帧）：航点逐段行走；等待态到点重寻路。 */
+  /**
+   * 队伍寻路（射线 + 边缘绕行 + 格子缓存，替代 A*）：
+   * 10 人一队为最小区块，同目标格的后续民夫经格子缓存复用同一走向；阻挡=terrain 碰撞
+   * 多边形（含 placement 动态碰撞与栅栏段），阻挡集合变化即缓存失效。
+   */
+  _findWalkPath(from, target) {
+    const signature = this._collisionProbe.signature();
+    const probe = this._collisionProbe;
+    const result = this._squadNavigation.resolveRoute({
+      start: { x: Number(from?.x), y: Number(from?.y) },
+      goal: { x: Number(target?.x), y: Number(target?.y) },
+      isBlocked: (x, y) => probe.isBlocked(x, y),
+      signature
+    });
+    return Array.isArray(result?.waypoints) ? result.waypoints : [];
+  }
+
+  /** 走路推进（update 每帧）：航点逐段行走；等待态仅在阻挡环境变化时重寻路。 */
   _updateWorkerWalks(deltaTime = 0) {
     if (this._workerWalks.size === 0) return;
     const clock = this._logisticsClock;
     const step = Math.max(0, Number(deltaTime) || 0);
+    let navSignature = null;
     for (const walk of [...this._workerWalks.values()]) {
       const transform = walk.entity?.getComponent?.('transform');
       if (!transform?.position) {
@@ -2220,15 +2259,21 @@ export class CampFoundationFlow {
         continue;
       }
       if (!walk.waypoints || walk.waypoints.length === 0) {
-        // 不可达等待态：到点重寻路（营门开启/缺口出现即恢复行进）
-        if (clock >= walk.retryAt) {
-          const waypoints = this._findWalkPath(transform.position, walk.retryTarget);
-          if (waypoints.length > 0) {
-            walk.waypoints = waypoints;
-            walk.index = 0;
-          } else {
-            walk.retryAt = clock + 2;
-          }
+        // 不可达等待态：仅当阻挡集合变化（营门开启/缺口出现/栅栏重建/切 chunk）才重寻路；
+        // 环境未变时绕行结果确定失败，重复寻路只会制造长帧。
+        if (clock < walk.retryAt) continue;
+        if (navSignature === null) navSignature = this._walkNavSignature();
+        if (walk.retrySignature === navSignature) {
+          walk.retryAt = clock + 2;
+          continue;
+        }
+        const waypoints = this._findWalkPath(transform.position, walk.retryTarget);
+        if (waypoints.length > 0) {
+          walk.waypoints = waypoints;
+          walk.index = 0;
+        } else {
+          walk.retrySignature = navSignature;
+          walk.retryAt = clock + 2;
         }
         continue;
       }

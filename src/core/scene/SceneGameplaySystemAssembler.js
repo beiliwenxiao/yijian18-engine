@@ -28,6 +28,7 @@ import { PickupSystem } from '../../systems/PickupSystem.js';
 import { InventoryTransactionService } from '../../systems/InventoryTransactionService.js';
 import { SceneArmyCommandFlow } from './SceneArmyCommandFlow.js';
 import { SceneArmyCommandInputFlow } from './SceneArmyCommandInputFlow.js';
+import { NpcSquadSystem } from '../../systems/NpcSquadSystem.js';
 import { GatheringSystem } from '../../systems/GatheringSystem.js';
 import { GatheringPuppetSystem } from '../../systems/GatheringPuppetSystem.js';
 import { AbilitySystem } from '../../systems/ability/AbilitySystem.js';
@@ -360,6 +361,8 @@ export class SceneGameplaySystemAssembler {
       combatLock: () => scene.combatSystem?.isInCombat?.() === true
     });
     // 军团指挥（M1）：编组选择 + 点地移动 + 命令达成倒计时；设计见 .trae/rules-archive/army-command-design.md
+    // NPC 队伍编制（10 人一队 / 10 队一大队）：AI、军团、碰撞/地形共用同一份
+    scene.npcSquadSystem = new NpcSquadSystem();
     scene.armyCommandFlow = new SceneArmyCommandFlow(scene);
     scene.armyCommandFlow.attach();
     // 战场指挥输入流（模块 15 · M15-1）：右键 release-based + 长按轮盘 + 选点态；
@@ -381,7 +384,9 @@ export class SceneGameplaySystemAssembler {
     // P16：远程攻击前扣箭矢（武器声明 ammo 才生效；旧武器/旧怪零变化）
     scene.ammoService = new AmmoService({ inventoryTransactions: scene.inventoryTransactions });
     if (scene.combatSystem) scene.combatSystem.ammoService = scene.ammoService;
-    scene.aiSystem = new AISystem();
+    scene.aiSystem = new AISystem({ npcSquadSystem: scene.npcSquadSystem });
+    scene.aiSystem.setCollisionShapesProvider?.(() => scene._terrainBinding?.getCollisionShapes?.() || []);
+    scene.armyCommandFlow?.system?.setNpcSquadSystem?.(scene.npcSquadSystem);
     scene.collisionSystem = new CollisionSystem();
     scene.corpseRuntime = new SceneCorpseRuntime({
       entityStore: scene.entityStore,

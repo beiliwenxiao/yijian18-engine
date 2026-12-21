@@ -47,8 +47,9 @@ export const ARMY_SELECTION_SLOTS = Object.freeze([
   { key: 'all', label: '全军' }
 ]);
 
-const FORMATION_SPACING_X = 44;
-const FORMATION_SPACING_Y = 28;   // 2.5D y 压缩
+// 站位间距 ≈ 2 个身位（用户 2026-12-22 裁定：比旧 44×28 更疏，NPC 之间留出站位范围）
+const FORMATION_SPACING_X = 64;
+const FORMATION_SPACING_Y = 44;   // 2.5D y 压缩
 const ARRIVE_RADIUS = 26;
 /** 变阵时为当前武将预留的个人安全圈：阵位不得落入圈内，避免士兵顶着玩家集结。 */
 const COMMANDER_FORMATION_CLEARANCE = 56;
@@ -403,6 +404,16 @@ export class ArmyCommandSystem {
     /** 当前军团移动路线：中心线 + 每人阵型偏移 + 边缘区块探针偏移（orderMove / 行军段设置） */
     this._armyRoute = null;
     this._armyRouteNext = null;
+    /** 共享 NPC 队伍编制（场景级：与 AISystem 共用，提供 10 人队/大队槽位与敌人队伍归属） */
+    this._npcSquads = null;
+    /** 每帧缓存：同行小队聚焦的敌人队伍 / 跟随阵位（避免逐单位重复扫描） */
+    this._squadTargetCache = null;
+    this._escortPointCache = null;
+  }
+
+  /** 注入共享 NPC 队伍编制（SceneGameplaySystemAssembler 装配）。 */
+  setNpcSquadSystem(npcSquads) {
+    this._npcSquads = npcSquads || null;
   }
 
   /** 注入场景地形碰撞形状提供器（地形/栅栏/建筑碰撞多边形）。 */
@@ -922,6 +933,7 @@ export class ArmyCommandSystem {
     this.activeOrder = {
       goal,
       unitIds: units.map(entity => entity.id),
+      goals: new Map(units.map((entity, index) => [entity.id, points[index] || goal])),
       done: false
     };
     this._planArmyNavigation(units, points, goal);
@@ -989,7 +1001,12 @@ export class ArmyCommandSystem {
       const point = points[index] || goal;
       command.goal = { x: point.x, y: point.y };
     });
-    this.activeOrder = { goal: { ...goal }, unitIds: units.map(entity => entity.id), done: false };
+    this.activeOrder = {
+      goal: { ...goal },
+      unitIds: units.map(entity => entity.id),
+      goals: new Map(units.map((entity, index) => [entity.id, points[index] || goal])),
+      done: false
+    };
     mission.pending = units.length;
     mission.stallSince = this.now();
     this._planArmyNavigation(units, points, goal);
@@ -1519,6 +1536,9 @@ export class ArmyCommandSystem {
   updateStances(now = this.now(), deltaTime = 0) {
     if (!this.units.size) return;
     this._updateRescueMission(deltaTime);
+    // 每帧重置缓存：跟随阵位（整队一次阵型计算）与队伍级索敌（每 10 人一队一次）
+    this._escortPointCache = null;
+    this._squadTargetCache = new Map();
     // 共享路线每帧只推进一次（格子缓存命中零检测；全场部队按各自阵型偏移平移）
     this._armyRouteNext = this._armyRoute ? this._advanceArmyRoute(this._armyRoute) : null;
     // 每帧只解析一次当前操控者：百人军团逐单位调用 provider/catch 是不必要的热路径开销。
@@ -1818,7 +1838,7 @@ export class ArmyCommandSystem {
       return;
     }
 
-    const target = this._nearestEnemy(transform.position, profile.aggroRadius);
+    const target = this._nearestEnemyForUnit(entity, transform.position, profile.aggroRadius);
 
     // 原地防守：敌超出驻守点脱离半径 → 无视威胁，回到驻守点
     if (stance === 'hold' && target && command.post) {
@@ -1847,7 +1867,8 @@ export class ArmyCommandSystem {
       }
       // 警戒范围内但未接敌：assault/advance/charge 主动追击
       if (stance === 'assault' || stance === 'advance' || stance === 'charge') {
-        const chaseGoal = targetTransform.position;
+        // 同队 10 人按各自槽位偏移围向目标（间距约 2 身位），不挤到同一个点
+        const chaseGoal = this._chaseGoalFor(entity, targetTransform.position);
         this._moveTowards(entity, chaseGoal, profile.speedMultiplier);
         return;
       }
@@ -1916,7 +1937,7 @@ export class ArmyCommandSystem {
       return;
     }
     const anchor = commanderTransform.position;
-    const target = this._nearestEnemy(transform.position, profile.aggroRadius);
+    const target = this._nearestEnemyForUnit(entity, transform.position, profile.aggroRadius);
     if (target) {
       const enemyTransform = target.getComponent?.('transform');
       const attackRange = (entity.getComponent?.('combat')?.attackRange || 40) + ATTACK_RANGE_PADDING;
@@ -1943,18 +1964,27 @@ export class ArmyCommandSystem {
   }
 
   /** 个人跟随点：武将位置周围按 escort 单位注册序展开的阵型偏移，
-   *  并保持最小跟随距离（用户裁定：士兵跟随武将时隔 2-3 个身位，不贴身）。 */
+   *  并保持最小跟随距离（用户裁定：士兵跟随武将时隔 2-3 个身位，不贴身）。
+   *  整队阵位每帧只算一次（_escortPointCache），避免 100 人 × 每帧重排 O(N²)。 */
   _escortFollowPoint(entity) {
     const commander = this._getCommander();
     const anchor = commander?.getComponent?.('transform')?.position || { x: 0, y: 0 };
-    const escortList = [...this.units.values()]
-      .filter(unit => unit.entity !== commander
-        && unit.entity?.getComponent?.('commandState')?.stance === 'escort'
-        && unit.entity.isDead !== true && unit.entity.isDying !== true)
-      .map(unit => unit.entity);
-    const index = Math.max(0, escortList.indexOf(entity));
-    const points = this._formationPoints(anchor, escortList);
-    const point = points[index] || anchor;
+    let cache = this._escortPointCache;
+    if (!cache || cache.anchor.x !== anchor.x || cache.anchor.y !== anchor.y) {
+      const escortList = [...this.units.values()]
+        .filter(unit => unit.entity !== commander
+          && unit.entity?.getComponent?.('commandState')?.stance === 'escort'
+          && unit.entity.isDead !== true && unit.entity.isDying !== true)
+        .map(unit => unit.entity);
+      const points = this._formationPoints(anchor, escortList);
+      const map = new Map();
+      for (let index = 0; index < escortList.length; index += 1) {
+        map.set(escortList[index].id, points[index] || anchor);
+      }
+      cache = { anchor: { x: anchor.x, y: anchor.y }, map };
+      this._escortPointCache = cache;
+    }
+    const point = cache.map.get(entity.id) || anchor;
     const dx = point.x - anchor.x;
     const dy = point.y - anchor.y;
     const dist = Math.hypot(dx, dy);
@@ -1965,6 +1995,63 @@ export class ArmyCommandSystem {
       return { x: anchor.x + dirX * ESCORT_FOLLOW_MIN_DIST, y: anchor.y + dirY * ESCORT_FOLLOW_MIN_DIST };
     }
     return point;
+  }
+
+  /** 友军追击点：目标点 + 本人槽位偏移（同队 10 人围向目标时保持约 2 身位间距；远程外扩）。 */
+  _chaseGoalFor(entity, targetPosition) {
+    const slot = entity?.npcSlotOffset;
+    if (!slot || (slot.x === 0 && slot.y === 0)) return targetPosition;
+    const scale = this._isRangedUnit(entity) ? 1.6 : 1;
+    return {
+      x: targetPosition.x + slot.x * scale,
+      y: targetPosition.y + slot.y * scale
+    };
+  }
+
+  _isRangedUnit(entity) {
+    const unit = entity?.id != null ? this.units.get(entity.id) : null;
+    if (unit?.unitClass === UNIT_CLASS_RANGED) return true;
+    return Number(entity?.getComponent?.('combat')?.attackRange) >= 100;
+  }
+
+  /**
+   * 队伍级索敌（每帧每队一次）：先按旧口径找最近敌人，若其属于某支 NPC 队伍，则整队 10 人
+   * 改为从该敌对队伍里各取最近成员（优先消耗同一队敌人；分散围打不堆在一点）。
+   * 无队伍/无敌对队伍时回退逐单位最近索敌。
+   */
+  _nearestEnemyForUnit(entity, position, maxRadius) {
+    if (maxRadius <= 0) return null;
+    const squad = entity?.npcSquad || null;
+    if (!squad || !this._squadTargetCache) {
+      return this._nearestEnemy(position, maxRadius);
+    }
+    const cacheKey = `${squad.id}|${Math.round(maxRadius)}`;
+    let focus = this._squadTargetCache.get(cacheKey);
+    if (focus === undefined) {
+      const nearest = this._nearestEnemy(squad.center || position, maxRadius);
+      focus = nearest?.npcSquad && nearest.npcSquad.aliveCount > 0 ? nearest.npcSquad : null;
+      this._squadTargetCache.set(cacheKey, focus);
+    }
+    if (!focus) return this._nearestEnemy(position, maxRadius);
+    // 从聚焦敌对队伍的存活成员里取离自己最近的一个（≤10 人，代价远低于全量扫描）
+    let best = null;
+    let bestDist = Infinity;
+    const alive = focus.alive;
+    for (let index = 0; index < alive.length; index += 1) {
+      const candidate = alive[index];
+      if (!candidate || candidate.isDead || candidate.isDying) continue;
+      if (candidate.aiActive === false) continue;
+      if (candidate.faction === 'ally' || candidate.faction === 'friendly') continue;
+      if (candidate.getComponent?.('commandState')?.stance === 'ambush') continue;
+      const transform = candidate.getComponent?.('transform');
+      if (!transform) continue;
+      const dist = Math.hypot(transform.position.x - position.x, transform.position.y - position.y);
+      if (dist <= maxRadius && dist < bestDist) {
+        best = candidate;
+        bestDist = dist;
+      }
+    }
+    return best || this._nearestEnemy(position, maxRadius);
   }
 
   /**
@@ -2160,7 +2247,9 @@ export class ArmyCommandSystem {
       const unit = this.units.get(id);
       const transform = unit?.entity.getComponent?.('transform');
       if (!transform) continue;
-      if (Math.hypot(transform.position.x - order.goal.x, transform.position.y - order.goal.y) > ARRIVE_RADIUS) {
+      // 按本人阵型目标点判定到位（间距加宽后阵位不再落在 ARRIVE_RADIUS 内的中心圆里）
+      const target = order.goals?.get(id) || order.goal;
+      if (Math.hypot(transform.position.x - target.x, transform.position.y - target.y) > ARRIVE_RADIUS) {
         return false;
       }
     }

@@ -183,6 +183,11 @@ export class CollisionSystem {
 
   _resolvePair(a, ta, offsetAX, offsetAY, radiusAX, radiusAY, ellipseA,
     b, tb, offsetBX, offsetBY, radiusBX, radiusBY, ellipseB) {
+    // 同队 10 人 / 同大队 100 人视为同一碰撞块：块内成员靠槽位间距站位，不再两两做碰撞解算
+    const squadId = a?.npcSquadId;
+    if (squadId && squadId === b?.npcSquadId) return;
+    const bigId = a?.npcBigSquadId;
+    if (bigId && bigId === b?.npcBigSquadId) return;
     const dx = (ta.position.x + offsetAX) - (tb.position.x + offsetBX);
     const dy = (ta.position.y + offsetAY) - (tb.position.y + offsetBY);
     if (!ellipseA && !ellipseB) {

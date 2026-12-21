@@ -22,6 +22,8 @@
 import { Logger } from '../core/Logger.js';
 import { isHostileTarget } from '../core/FactionRules.js';
 import { EnemySkillDirector } from './EnemySkillDirector.js';
+import { NpcSquadSystem } from './NpcSquadSystem.js';
+import { SquadNavigationCache, CollisionShapeProbe } from './SquadNavigationCache.js';
 
 /** 跨客户端以稳定实体 ID 推导游荡相位，避免 Math.random 破坏回放与服务端权威。 */
 function stableEntityHash(entityId) {
@@ -44,6 +46,8 @@ class AIController {
     // 由 AISystem 注入（createAIController）；存在攻击编排（aiProfile.attackActions）的实体
     // 其普攻/技能触发让位 EnemySkillDirector，控制器只负责索敌与走位。
     this.skillDirector = null;
+    // 惰性敌对列表提供器（按需构建，不再每帧为全部实体预计算 O(N²) 敌对缓存）
+    this.hostileProvider = null;
   }
 
   /** 实体的攻击触发是否已委托给 EnemySkillDirector。 */
@@ -100,7 +104,10 @@ class AIController {
     const transform = entity.getComponent('transform');
     if (!transform) return null;
 
-    const enemies = hostileCache || allEntities.filter(candidate => isHostileTarget(entity, candidate));
+    const enemies = hostileCache
+      || (this.hostileProvider
+        ? this.hostileProvider(entity, allEntities)
+        : allEntities.filter(candidate => isHostileTarget(entity, candidate)));
 
     let nearestEnemy = null;
     let nearestDistance = detectionRange;
@@ -133,7 +140,34 @@ class AIController {
    */
   moveTowardsTarget(entity, target) {
     const targetPosition = target?.getComponent?.('transform')?.position;
-    if (targetPosition) this.moveTowardsPosition(entity, targetPosition);
+    if (!targetPosition) return;
+    // 队伍共享路线下一航点（AISystem 按 10 队=1 大队规划一次后下发），无路线时退回目标点
+    if (entity?._npcSteerGoalActive === true && entity._npcSteerGoal) {
+      this.moveTowardsPosition(entity, entity._npcSteerGoal);
+      return;
+    }
+    // 站位间距：同队 10 人各自带 5×2 槽位偏移，围向目标时不挤到同一个点
+    const slot = entity?.npcSlotOffset;
+    if (slot && (slot.x !== 0 || slot.y !== 0)) {
+      const ranged = this._isRangedNpc(entity);
+      const scale = ranged ? 1.6 : 1;
+      this.moveTowardsPosition(entity, {
+        x: targetPosition.x + slot.x * scale,
+        y: targetPosition.y + slot.y * scale
+      });
+      return;
+    }
+    this.moveTowardsPosition(entity, targetPosition);
+  }
+
+  _isRangedNpc(entity) {
+    if (!entity) return false;
+    const attackRange = Number(entity.getComponent?.('combat')?.attackRange) || 0;
+    if (attackRange >= 100) return true;
+    const unitClass = String(
+      entity.getComponent?.('squadMember')?.unitClass || entity.unitClass || ''
+    ).trim().toLowerCase();
+    return unitClass === 'ranged';
   }
 
   /** 将实体移动到明确坐标，供追击与确定性待机徘徊复用。 */
@@ -432,8 +466,11 @@ class DefensiveAI extends AIController {
       return;
     }
 
-    // 查找最近的敌人（使用预计算的敌对列表消除重复 filter）
-    const nearestEnemy = this.findNearestEnemy(entity, allEntities, 300, hostileCache);
+    // 优先沿用同队分配的目标（同队 10 人集中消耗同一支敌对队伍）；目标失效才重新索敌
+    const assigned = entity._npcAssignedTarget;
+    const nearestEnemy = assigned && !this.isTargetDead(assigned)
+      ? assigned
+      : this.findNearestEnemy(entity, allEntities, 300, hostileCache);
 
     if (nearestEnemy) {
       this.clearIdleWander();
@@ -595,7 +632,10 @@ class SupportAI extends AIController {
     const transform = entity.getComponent('transform');
     if (!transform) return null;
 
-    const enemies = hostileCache || allEntities.filter(candidate => isHostileTarget(entity, candidate));
+    const enemies = hostileCache
+      || (this.hostileProvider
+        ? this.hostileProvider(entity, allEntities)
+        : allEntities.filter(candidate => isHostileTarget(entity, candidate)));
 
     let weakestEnemy = null;
     let lowestHpPercent = 1.0;
@@ -632,13 +672,70 @@ class SupportAI extends AIController {
  * 管理所有AI控制的实体
  */
 export class AISystem {
-  constructor() {
+  constructor(options = {}) {
     this.aiControllers = new Map();
     this.inactiveAI = new Map();
     this.lureTargets = new Map();
     // 敌人攻击编排调度器：按 aiProfile.attackActions 逐帧调度普攻与技能（含前摇 telegraph）
     this.skillDirector = new EnemySkillDirector();
+    // NPC 队伍编制（10 人一队 / 10 队一大队）：与军团/地形碰撞共用的场景级实例
+    this.npcSquads = options.npcSquadSystem || new NpcSquadSystem();
+    // 队伍级寻路缓存：每大队只算一次，成员按槽位偏移跟随
+    this.squadNavigation = new SquadNavigationCache({
+      cellSize: 64,
+      probeStep: 24,
+      maxSteps: 120,
+      maxEntries: 2048
+    });
+    this._collisionShapeProvider = null;
+    this._collisionProbe = null;
+    this._currentEntities = [];
+    this._hostileCacheFrame = new WeakMap();
+    this._lastDeltaTime = 0;
     Logger.log('AISystem: Initialized');
+  }
+
+  /** 注入共享 NPC 队伍编制实例（与 ArmyCommandSystem 同一份）。 */
+  setNpcSquadSystem(npcSquads) {
+    if (!npcSquads) return;
+    this.npcSquads = npcSquads;
+  }
+
+  /** 注入场景碰撞形状提供器（队伍寻路阻挡源）。 */
+  setCollisionShapesProvider(provider) {
+    this._collisionShapeProvider = typeof provider === 'function' ? provider : null;
+    this._collisionProbe = this._collisionShapeProvider
+      ? new CollisionShapeProbe(this._collisionShapeProvider)
+      : null;
+    this.squadNavigation?.reset();
+  }
+
+  _navigationSignature() {
+    return this._collisionProbe ? this._collisionProbe.signature() : '0';
+  }
+
+  _isNavigationBlocked(x, y) {
+    return this._collisionProbe ? this._collisionProbe.isBlocked(x, y) : false;
+  }
+
+  /** 惰性敌对列表（每帧首次请求时构建并缓存，替代每帧为全部实体预建 O(N²) 缓存）。 */
+  _getHostiles(entity, fallbackEntities = null) {
+    if (!entity) return [];
+    const cached = this._hostileCacheFrame.get(entity);
+    if (cached) return cached;
+    const list = [];
+    const entities = this._currentEntities.length
+      ? this._currentEntities
+      : (Array.isArray(fallbackEntities) ? fallbackEntities : []);
+    for (let index = 0; index < entities.length; index += 1) {
+      const candidate = entities[index];
+      if (!candidate || candidate === entity
+        || candidate.isDead || candidate.isDying || candidate.isSoulState) continue;
+      if (candidate.getComponent?.('commandState')?.stance === 'ambush') continue;
+      if (isHostileTarget(entity, candidate)) list.push(candidate);
+    }
+    this._hostileCacheFrame.set(entity, list);
+    return list;
   }
 
   registerAI(entity, aiType = 'aggressive') {
@@ -666,6 +763,7 @@ export class AISystem {
       }
     })();
     controller.skillDirector = this.skillDirector;
+    controller.hostileProvider = (entity, allEntities) => this._getHostiles(entity, allEntities);
     return controller;
   }
 
@@ -745,12 +843,24 @@ export class AISystem {
   }
 
   update(deltaTime, entities, combatSystem) {
+    const list = Array.isArray(entities) ? entities : [];
+    this._currentEntities = list;
+    this._hostileCacheFrame = new WeakMap();
+    this._lastDeltaTime = Math.max(0, Number(deltaTime) || 0);
     // 建立实体索引避免每只 AI 全量线性查找（多狼追逐时显著降耗）
     const byId = new Map();
-    for (const entity of entities || []) byId.set(entity.id, entity);
-
-    // 预计算：按阵营分组，避免每只 AI 重复 filter 全量实体
-    const hostileCache = this._buildHostileCache(entities);
+    for (const entity of list) {
+      if (!entity || entity.id == null) continue;
+      byId.set(entity.id, entity);
+      if (entity._npcSteerGoalActive === true) entity._npcSteerGoalActive = false;
+    }
+    // NPC 队伍编制（10 人一队 / 10 队一大队）：共享锚点/槽位
+    this.npcSquads.sync(list);
+    // 队伍级索敌：同队 10 人共用一次目标队选择（优先消耗同一队敌人），成员分散到目标队不同成员
+    this._assignSquadTargets();
+    this._refreshMemberTargets();
+    // 队伍级寻路：每大队共享一条路线（格子缓存复用），成员按队/个人槽位偏移展开
+    this._planSquadSteering();
 
     for (const [entityId, controller] of this.aiControllers) {
       const entity = byId.get(entityId);
@@ -773,9 +883,201 @@ export class AISystem {
           || !isHostileTarget(entity, combat.target))) combat.clearTarget?.();
       // 攻击编排调度（makeDecision 前）：有 attackActions 的实体普攻/技能由 Director 触发
       this.skillDirector.update(entity, entities, combatSystem);
-      // 传入预计算的敌对列表，消除每只 AI 的 O(N) filter
-      controller.update(entity, entities, deltaTime, combatSystem, hostileCache.get(entity));
+      // 敌对列表改为惰性提供器（controller.hostileProvider），不再每帧全量预建
+      controller.update(entity, entities, deltaTime, combatSystem, null);
     }
+  }
+
+  /**
+   * 队伍级索敌（每 0.3s 每队一次）：以队伍代表实体求敌对列表，按「最近敌对队伍」聚焦，
+   * 整队 10 人优先攻击同一支敌对队伍（消耗完再换队）；无队伍目标时保留控制器原索敌。
+   */
+  _assignSquadTargets() {
+    const squads = this.npcSquads.squads();
+    const interval = 0.3;
+    for (let si = 0; si < squads.length; si += 1) {
+      const squad = squads[si];
+      if (!squad.aliveCount) {
+        squad.focusTargetSquad = null;
+        continue;
+      }
+      let hasAi = false;
+      for (let index = 0; index < squad.aliveCount; index += 1) {
+        if (this.aiControllers.has(squad.alive[index].id)) {
+          hasAi = true;
+          break;
+        }
+      }
+      if (!hasAi) {
+        squad.focusTargetSquad = null;
+        continue;
+      }
+      if (squad.focusTargetSquad && !(squad.focusTargetSquad.aliveCount > 0)) {
+        squad.focusTargetSquad = null;
+      }
+      squad._targetClock = (Number(squad._targetClock) || 0) + this._lastDeltaTime;
+      if (squad.focusTargetSquad || squad._targetClock < interval) continue;
+      squad._targetClock = 0;
+      squad.focusTargetSquad = this._selectFocusSquad(squad);
+    }
+  }
+
+  _selectFocusSquad(squad) {
+    const rep = squad.alive[0];
+    if (!rep) return null;
+    const hostiles = this._getHostiles(rep);
+    if (!hostiles.length) return null;
+    let detection = 400;
+    for (let index = 0; index < squad.aliveCount; index += 1) {
+      const entity = squad.alive[index];
+      if (!this.aiControllers.has(entity.id)) continue;
+      const range = Number(entity.aiProfile?.detectionRange);
+      if (Number.isFinite(range) && range > detection) detection = range;
+    }
+    const cx = squad.center.x;
+    const cy = squad.center.y;
+    let bestSquad = null;
+    let bestSquadDistance = Infinity;
+    let bestLooseDistance = Infinity;
+    for (let index = 0; index < hostiles.length; index += 1) {
+      const hostile = hostiles[index];
+      const position = hostile.getComponent?.('transform')?.position;
+      if (!position) continue;
+      const dx = position.x - cx;
+      const dy = position.y - cy;
+      const distance = Math.sqrt(dx * dx + dy * dy) * (hostile.campGate === true ? 0.5 : 1);
+      if (distance > detection) continue;
+      const hostileSquad = hostile.npcSquad;
+      if (hostileSquad && hostileSquad.aliveCount > 0) {
+        if (distance < bestSquadDistance) {
+          bestSquadDistance = distance;
+          bestSquad = hostileSquad;
+        }
+      } else if (distance < bestLooseDistance) {
+        bestLooseDistance = distance;
+      }
+    }
+    return bestSquad && bestSquadDistance <= bestLooseDistance ? bestSquad : null;
+  }
+
+  /** 同队成员把目标锁在聚焦目标队的存活成员上（按槽位轮转分散，加速消耗该队）。 */
+  _refreshMemberTargets() {
+    const squads = this.npcSquads.squads();
+    for (let si = 0; si < squads.length; si += 1) {
+      const squad = squads[si];
+      const targetSquad = squad.focusTargetSquad;
+      if (!targetSquad) continue;
+      const alive = targetSquad.alive;
+      if (!targetSquad.aliveCount || alive.length === 0) {
+        squad.focusTargetSquad = null;
+        squad._targetClock = 999;
+        continue;
+      }
+      for (let index = 0; index < squad.aliveCount; index += 1) {
+        const entity = squad.alive[index];
+        if (!this.aiControllers.has(entity.id)) continue;
+        const combat = entity.getComponent?.('combat');
+        if (!combat) continue;
+        let current = entity._npcAssignedTarget;
+        if (current && current.isDead !== true && current.isDying !== true
+          && current.npcSquad === targetSquad) continue;
+        const pickIndex = (Math.max(0, Number(entity.npcSquadSlot) || 0) + squad.order)
+          % alive.length;
+        let chosen = null;
+        for (let offset = 0; offset < alive.length; offset += 1) {
+          const candidate = alive[(pickIndex + offset) % alive.length];
+          if (!candidate || candidate.isDead === true || candidate.isDying === true) continue;
+          if (candidate.getComponent?.('commandState')?.stance === 'ambush') continue;
+          chosen = candidate;
+          break;
+        }
+        entity._npcAssignedTarget = chosen;
+        if (chosen) combat.setTarget?.(chosen);
+      }
+    }
+  }
+
+  /** 大队共享寻路（每大队只算一次；格子缓存命中直接复用）+ 队/成员槽位偏移下发。 */
+  _planSquadSteering() {
+    const squads = this.npcSquads.squads();
+    const bigFocus = new Map();
+    for (let index = 0; index < squads.length; index += 1) {
+      const squad = squads[index];
+      if (!squad.aliveCount || !squad.big || !squad.focusTargetSquad) continue;
+      if (!bigFocus.has(squad.big)) bigFocus.set(squad.big, squad.focusTargetSquad);
+    }
+    if (bigFocus.size === 0) return;
+    const signature = this._collisionProbe ? this._navigationSignature() : '';
+    for (const [big, targetSquad] of bigFocus) {
+      const goal = targetSquad.center;
+      const center = big.center;
+      let nextX = goal.x;
+      let nextY = goal.y;
+      if (this._collisionProbe) {
+        const cached = this.squadNavigation.lookupNextPoint(center, goal, {
+          signature,
+          radiusCells: 2
+        });
+        if (cached) {
+          nextX = cached.x;
+          nextY = cached.y;
+        } else {
+          const result = this.squadNavigation.resolveRoute({
+            start: { x: center.x, y: center.y },
+            goal: { x: goal.x, y: goal.y },
+            isBlocked: (x, y) => this._isNavigationBlocked(x, y),
+            signature,
+            probeOffsets: this.npcSquads.edgeSquadOffsets(big)
+          });
+          const waypoints = result?.waypoints || [];
+          if (waypoints.length > 0) {
+            nextX = waypoints[0].x;
+            nextY = waypoints[0].y;
+          }
+        }
+      }
+      big._nextX = nextX;
+      big._nextY = nextY;
+      for (let s = 0; s < big.aliveCount; s += 1) {
+        const squad = big.alive[s];
+        const squadTarget = squad.focusTargetSquad;
+        if (!squadTarget) continue;
+        const squadGoal = squadTarget.center;
+        const closeRange = Math.hypot(squad.center.x - squadGoal.x, squad.center.y - squadGoal.y)
+          <= (squad.ranged ? 300 : 180);
+        for (let m = 0; m < squad.aliveCount; m += 1) {
+          const entity = squad.alive[m];
+          if (!this.aiControllers.has(entity.id)) continue;
+          if (!entity._npcAssignedTarget) continue;
+          const position = entity.getComponent?.('transform')?.position;
+          if (!position) continue;
+          const slot = entity.npcSlotOffset || { x: 0, y: 0 };
+          const ranged = squad.ranged || this._isRangedNpc(entity);
+          const scale = ranged ? 1.6 : 1;
+          const steer = entity._npcSteerGoal || (entity._npcSteerGoal = { x: 0, y: 0 });
+          if (closeRange) {
+            const targetPosition = entity._npcAssignedTarget.getComponent?.('transform')?.position
+              || squadGoal;
+            steer.x = targetPosition.x + slot.x * scale;
+            steer.y = targetPosition.y + slot.y * scale;
+          } else {
+            steer.x = nextX + squad.offset.x + slot.x * scale;
+            steer.y = nextY + squad.offset.y + slot.y * scale;
+          }
+          entity._npcSteerGoalActive = true;
+        }
+      }
+    }
+  }
+
+  _isRangedNpc(entity) {
+    if (!entity) return false;
+    const attackRange = Number(entity.getComponent?.('combat')?.attackRange) || 0;
+    if (attackRange >= 100) return true;
+    const unitClass = String(
+      entity.getComponent?.('squadMember')?.unitClass || entity.unitClass || ''
+    ).trim().toLowerCase();
+    return unitClass === 'ranged';
   }
 
   /**

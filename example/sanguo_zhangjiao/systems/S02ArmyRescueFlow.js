@@ -604,24 +604,45 @@ export class S02ArmyRescueCoordinator {
 
   /** 每帧 tick（SanguoSceneLifecycleCoordinator 的 S02 分支调用）：推进施粥采集/巡查倒计时、围剿补员与斩将判定、待选目标指令。 */
   update(deltaTime) {
+    // debugMode 长帧日志子段探针（updateAfterSceneRuntime 聚合热点拆到具体子系统）
+    const profile = this.scene.debugMode === true && this.scene._framePerformanceProfile?.current
+      ? this.scene._framePerformanceProfile.current
+      : null;
+    let probeAt = profile ? performance.now() : 0;
+    const mark = key => {
+      if (!profile) return;
+      const now = performance.now();
+      profile[key] = now - probeAt;
+      probeAt = now;
+    };
     this._ensureCampWorldInputHook();
     this.ritual.update(deltaTime);
+    mark('s02Ritual');
     this.battle.update(deltaTime);
+    mark('s02Battle');
     this._projectStewardOnce();
     if (this._stewardProjectionTicks > 0) {
       this._stewardProjectionTicks -= 1;
       this._projectStewardMilestones();
     }
+    mark('s02Steward');
     this._tickProtagonistHalfSit();
     this._assertProtagonistLyingPose();
+    mark('s02Posture');
     this._updateCampConstructionRuntime(deltaTime);
+    mark('s02CampConstruction');
     // M2 营建：首帧实体对账 + 工事/生产/后勤推进（世界输入在 AFTER_SCENE 钩子）
     this.campFoundation.update(deltaTime);
+    mark('s02CampFoundation');
     this._reconcileCampWalls();
     this._reconcileCampSiteOffset();
+    mark('s02Reconcile');
     this.teamBag.update(deltaTime);
+    mark('s02TeamBag');
     this._recoverFallenGenerals();
+    mark('s02RecoverGenerals');
     this._ensureRecruitedHeroEntities();
+    mark('s02RecruitHeroes');
   }
 
   /**
