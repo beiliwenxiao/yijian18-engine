@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { editorFileAPIPlugin } from './src/dev/EditorFileApiPlugin.js';
+import { versionHtmlPlugin } from './src/dev/VersionHtmlPlugin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CANONICAL_PROJECT = 'example/sanguo_zhangjiao/game.project.json';
@@ -29,7 +30,7 @@ export default defineConfig({
       ]
     }
   },
-  plugins: [editorFileAPIPlugin({
+  plugins: [versionHtmlPlugin({ repoRoot: __dirname }), editorFileAPIPlugin({
     repoRoot: __dirname,
     allowedProjectPaths: [CANONICAL_PROJECT]
   })],

@@ -44,7 +44,7 @@
 
 
 
-## ✨ v0.0.5 更新亮点
+## ✨ v0.0.6 更新亮点
 
 - **骨骼动画升级**：动作×方向抽象（动作主键 + 方向次键），支持骨骼剪辑与整帧序列双实现；新增骨骼编辑器，可视化装配、方向覆盖提示与批量方向图导入。
 - **装备上身视觉**：武器手持/背挂/腰挂、防具槽位、装备部件图与一键对位脚本，换装下一帧自动生效。
@@ -59,13 +59,13 @@
 ### 快速启动
 
 1. 克隆项目
-当前可用版本是v0.0.5
+当前可用版本是v0.0.6
    ```bash
-   git clone -b v0.0.5 --single-branch --depth 1 https://gitee.com/coderaaa/yijian18-engine.git
+   git clone -b v0.0.6 --single-branch --depth 1 https://gitee.com/coderaaa/yijian18-engine.git
 
    或 
    
-   git clone -b v0.0.5 --single-branch --depth 1 https://github.com/beiliwenxiao/yijian18-engine.git
+   git clone -b v0.0.6 --single-branch --depth 1 https://github.com/beiliwenxiao/yijian18-engine.git
 
    cd yijian18-engine
    ```
@@ -508,5 +508,5 @@ npm test             # 运行单元测试（Vitest）
 ---
 
 项目状态: 活跃开发中
-当前版本: 0.0.5
+当前版本: 0.0.6
 开源范围: 引擎代码与示例数据；示例游戏的美术资源、音乐资源不在开源范围内

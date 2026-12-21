@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs';
 import { editorFileAPIPlugin } from '../../src/dev/EditorFileApiPlugin.js';
+import { versionHtmlPlugin } from '../../src/dev/VersionHtmlPlugin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../');
@@ -55,6 +56,7 @@ export default defineConfig({
   root: __dirname,
   base: './',
   plugins: [
+    versionHtmlPlugin({ repoRoot }),
     copyRuntimeDirsPlugin(outDir),
     editorFileAPIPlugin({ repoRoot, allowedProjectPaths: [CANONICAL_PROJECT] })
   ],
