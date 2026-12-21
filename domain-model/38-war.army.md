@@ -171,7 +171,7 @@
 - 骑兵冲锋（`charge`）只作用于 `unitClass === 'cavalry'` 单位（`resolveUnitClass` 保留 `cavalry` 声明，不再被攻击距离推断抹成 melee）；非骑兵保持原档位不打断。名册 4s 自动收敛 `charge→assault` 只收敛仍处于 `charge` 的单位（`convergeChargeToAssault`），不得对全军广播 `assault`；无骑兵时轮盘该项置灰。
 - 战场指挥轮盘选「移动/建造」后免选中：`orderMove` / `getPlayerArmyUnits` 在无选中时默认对玩家军团全体下令；`startConstruction` 显式传 `getPlayerArmyUnits()`。手柄选点（左摇杆移动光标、A 确认、B 取消）经 `SanguoSceneLifecycleCoordinator.handleModalInput` 末尾的 `handlePlacementModalInput` 占用输入（`_modalConsumed=true`），A 的虚拟键 `e` 不会触发世界交互。
 - 军团军令分层（模块 15）：一级只留 4 项（出征/驻守/运输/扎营）；造车/购马/造箭塔/征兵/训练骑兵归营地政令（营地内整备）；`ARMY_STRATEGIC_COMMANDS` 与 `ARMY_EXPEDITION_COMMANDS` 是军团面板与大地图指令环共用清单。
-- 强攻 vs 围城：`assault` 抵达敌城/关后 `_beginAssault` 创建 `mode='assault'` 单回合 siege 并延后 `ASSAULT_RESOLVE_GRACE_MS` 给介入弹窗窗口，无介入则 `_resolvePendingAssaults` 用 `resolve(fight)` 单回合定胜负；`siege` 保持按日围城并施 `encircle` 分散阵型。攻/围己方据点统一转 move（发 `army.siegeConverted` 带 convertedFrom）。
+- 强攻 vs 围城：`assault` 抵达敌城/关后 `_beginAssault` 创建 `mode='assault'` 单回合 siege 并把订单置 `state='assaultPending'`（跳过战略刻执行，避免 route 清零后被行军执行器判失败清单）并延后 `ASSAULT_RESOLVE_GRACE_MS` 给介入弹窗窗口，无介入则 `_resolvePendingAssaults` 用 `resolve(fight)` 单回合定胜负；`siege` 保持按日围城并施 `encircle` 分散阵型。攻/围己方据点统一转 move（发 `army.siegeConverted` 带 convertedFrom）。
 - 劫掠（raid）只对 `village` 节点生效（`EncounterResolver.detect` 仅 raid 军令触发 village 遭遇），抵达即结算：loot×lootRatio 入账（粮/饷走账本，木/铁走背包 batchAdd）、声望 `reputationDelta`、`warState.villageRaids[nodeId].untilDay` 冷却。
 - 训练骑兵连锁同步：完成时同时改实体 `unitClass`、`squadMember.unitClass`、`ArmyCommandSystem.units` 缓存，并调用 `SceneArmyOrderFlow.syncPlayerRosterComposition` 把后勤名册拆成 `{soldier, cavalry}`（骑兵 2.4 倍日耗）；仅近战实体可训练（`resolveUnitClass==='melee'`），队列持久化在 `storyState.cavalryTraining.queue`。
 - 营地营建实例 site 的基础名取 `definitionId` 后缀（`construction.camp.arrow_tower` → `site.camp.arrow_tower:n`），不能直接用 `buildable.key`（camelCase 与 `construction.sites` 白名单不匹配会 `invalidSite`）。
@@ -191,13 +191,13 @@
 - [32-world.map.md](file:///d:/yijian18-engine/domain-model/32-world.map.md) 与 [23-effects.md](file:///d:/yijian18-engine/domain-model/23-effects.md)：相邻上下文文档——路线层/行军执行器与现行克制表/阵型加成表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（24 个，16,780 行）
+### 模块清单（24 个，16,782 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [SceneArmyCommandFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneArmyCommandFlow.js) | 397 | SceneArmyCommandFlow | attach, update, render, syncUnits, getLegionAdmission, countAliveLegion, admitSoldier | SceneArmyCommandFlow - 武装单位行为内核装配流（军团体系 |
 | [SceneArmyCommandInputFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneArmyCommandInputFlow.js) | 950 | SceneArmyCommandInputFlow | attach, active, armyMode, update, toggleArmyMode, enterArmyMode, exitArmyMode, handleArmyModeModalInput … | SceneArmyCommandInputFlow - 战场指挥输入流（模块 15 · M15-1） |
-| [SceneArmyOrderFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 2162 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, reinforceArmy, withdrawSoldiers … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
+| [SceneArmyOrderFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 2164 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, reinforceArmy, withdrawSoldiers … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
 | [SceneCityWarStateBridge.js](file:///d:/yijian18-engine/src/core/scene/SceneCityWarStateBridge.js) | 138 | SceneCityWarStateBridge | read, project, commit, restore, syncResourceNodes | Bridges CityWarSystem drafts to a scene Blackboard and live resource-node projec… |
 | [SceneCompanionSquadFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneCompanionSquadFlow.js) | 387 | SceneCompanionSquadFlow | attach, attachHud, onResize, toggleHud, notifyPanelClosed, update, syncRoster, requestPersist | SceneCompanionSquadFlow - 军团名册场景装配流（原随行小队；一张名册合并后即玩家军团） |
 | [CommandStateComponent.js](file:///d:/yijian18-engine/src/ecs/components/CommandStateComponent.js) | 57 | CommandStateComponent<Component> |  | 攻击命令姿态（互斥；语义见 .trae/rules-archive/army-command-design.md §2.2） |

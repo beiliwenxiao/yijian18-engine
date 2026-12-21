@@ -235,7 +235,7 @@
 | [采集与生产锻造](file:///d:/yijian18-engine/domain-model/35-production.md)（`production`） | 游戏玩法层 | 7 | 1,806 | input.platform(3)、ecs(1)、engine.kernel(1)、animation(1)、equipment(1)、ui.framework(1) |
 | [角色成长](file:///d:/yijian18-engine/domain-model/36-progression.md)（`progression`） | 游戏玩法层 | 28 | 10,867 | engine.kernel(9)、effects(8)、narrative(4)、ui.framework(3)、input.platform(2)、war.army(1) |
 | [战斗与技能](file:///d:/yijian18-engine/domain-model/37-combat.md)（`combat`） | 游戏玩法层 | 34 | 14,409 | ui.framework(9)、engine.kernel(8)、input.platform(7)、progression(6)、war.army(3)、effects(3) |
-| [军团与大地图战争](file:///d:/yijian18-engine/domain-model/38-war.army.md)（`war.army`） | 游戏玩法层 | 24 | 16,780 | input.platform(5)、scene.runtime(4)、effects(4)、ui.framework(4)、ecs(2)、combat(2) |
+| [军团与大地图战争](file:///d:/yijian18-engine/domain-model/38-war.army.md)（`war.army`） | 游戏玩法层 | 24 | 16,782 | input.platform(5)、scene.runtime(4)、effects(4)、ui.framework(4)、ecs(2)、combat(2) |
 | [军需、运输与遭遇](file:///d:/yijian18-engine/domain-model/39-logistics.md)（`logistics`） | 游戏玩法层 | 23 | 8,262 | ui.framework(3)、input.platform(3)、ecs(2)、war.army(2)、items(1)、ai(1) |
 | [建设与城镇治理](file:///d:/yijian18-engine/domain-model/40-town.md)（`town`） | 游戏玩法层 | 10 | 6,529 | ui.framework(3)、input.platform(2)、ecs(1)、war.army(1)、progression(1)、world.scene(1) |
 | [任务、触发、教程与对话](file:///d:/yijian18-engine/domain-model/41-narrative.md)（`narrative`） | 游戏玩法层 | 59 | 18,038 | engine.kernel(13)、input.platform(12)、ui.framework(8)、command.transaction(6)、world.scene(3)、ecs(1) |
@@ -248,7 +248,7 @@
 | [骨骼编辑器](file:///d:/yijian18-engine/domain-model/55-editor.skeleton.md)（`editor.skeleton`） | 编辑器层 | 9 | 9,558 | animation(10) |
 | [研发工具](file:///d:/yijian18-engine/domain-model/60-tooling.md)（`tooling`） | 研发工具 | 132 | 25,714 | animation(53)、editor.infra(3)、narrative(2) |
 
-- 共 34 个上下文、808 个模块、319,831 行（不含测试）。
+- 共 34 个上下文、808 个模块、319,833 行（不含测试）。
 - 未归属模块：`src/systems/CollisionPolygonProbe.js`、`src/systems/NpcSquadSystem.js`、`src/systems/SquadNavigationCache.js`。
 - 未归属规范模型：无。
 <!-- AUTO-INVENTORY:END -->

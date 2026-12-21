@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T20:03:19.034Z",
+  "generatedAt": "2026-12-21T20:14:44.645Z",
   "stats": {
     "modules": 808,
-    "lines": 319831
+    "lines": 319833
   },
   "contexts": [
     {
@@ -6073,7 +6073,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 16780,
+      "lines": 16782,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -6101,7 +6101,7 @@
         },
         {
           "path": "src/core/scene/SceneArmyOrderFlow.js",
-          "lines": 2162,
+          "lines": 2164,
           "summary": "SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B）",
           "classes": ["SceneArmyOrderFlow"],
           "methods": ["attach", "update", "syncArmies", "requestPersist", "getPendingEncounter", "decideEncounter", "reinforceArmy", "withdrawSoldiers", "syncPlayerRosterComposition", "interveneSiege", "finishSiegeIntervention", "listSieges", "handleEnterNode", "handleEdgeTraversed"],

@@ -1271,6 +1271,8 @@ export class SceneArmyOrderFlow {
     state.siege = siege;
     state.order.pendingEncounter = null;
     state.order.encounterResolvedAt = now;
+    // 暂停该订单的战略刻执行（避免下一 tick 行军执行器因 route 已清而判失败、把订单清掉）
+    state.order.state = 'assaultPending';
     state.route = null;
     this._applyAssaultFormation(state, siege);
     this._emit('army.siegeStarted', {

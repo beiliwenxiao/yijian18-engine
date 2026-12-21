@@ -1,23 +1,10 @@
 {
   "id": "TPL-S02-camp",
-  "name": "S02 营地模板",
-  "sceneType": "camp",
-  "width": 1280,
-  "height": 720,
-  "meta": {
-    "hostScene": "S02",
-    "campAnchor": {
-      "x": 624,
-      "y": 404
-    },
-    "visualDescription": "S02 扎营营地模板：原点=营地中心（旧固定营心锚 624,404）。营寨建筑/装饰/人员四组 placements 随选址营心整体平移实例化；栅栏由所选外形/半径程序化成圈（D4-A），固定营栅已废弃。"
-  },
   "layers": [
     {
       "id": "layer_camp_buildings",
-      "name": "营寨建筑",
-      "visible": true,
       "locked": false,
+      "name": "营寨建筑",
       "objects": [
         {
           "editor": {
@@ -34,8 +21,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 67,
-          "y": -129
+          "x": 547.6627814155232,
+          "y": 210.0130796901041
         },
         {
           "editor": {
@@ -52,8 +39,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": -153,
-          "y": -120
+          "x": 380.92406832694,
+          "y": 218.1282275730101
         },
         {
           "editor": {
@@ -71,8 +58,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 247,
-          "y": -129
+          "x": 762.5009283051072,
+          "y": 215.1113450885798
         },
         {
           "editor": {
@@ -89,8 +76,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 406,
-          "y": -129
+          "x": 948.9113582566397,
+          "y": 262.06512573426915
         },
         {
           "editor": {
@@ -107,8 +94,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 267,
-          "y": 121
+          "x": 851.4119040269784,
+          "y": 525.1627273285034
         },
         {
           "editor": {
@@ -125,8 +112,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": -84,
-          "y": -52
+          "x": 422.1541084079017,
+          "y": 302.3078758855312
         },
         {
           "collision": {
@@ -258,8 +245,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 54,
-          "y": 221
+          "x": 586.020321264421,
+          "y": 568.5009777653945
         },
         {
           "group": "S02-camp-buildings",
@@ -273,8 +260,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 430,
-          "y": 160
+          "x": 1008.618603205829,
+          "y": 455.08070412339066
         },
         {
           "editor": {
@@ -291,8 +278,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": -79,
-          "y": 82
+          "x": 530.8980477633962,
+          "y": 390.0662101891596
         },
         {
           "editor": {
@@ -309,8 +296,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": -4,
-          "y": 26
+          "x": 479.12289914837294,
+          "y": 337.00447062726147
         },
         {
           "editor": {
@@ -327,16 +314,16 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 44,
-          "y": 104
+          "x": 636.3083577486939,
+          "y": 422.16704320396246
         }
-      ]
+      ],
+      "visible": true
     },
     {
       "id": "layer_camp_decor",
-      "name": "营地装饰",
-      "visible": true,
       "locked": false,
+      "name": "营地装饰",
       "objects": [
         {
           "group": "S02-camp-decor",
@@ -350,8 +337,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": -53,
-          "y": 52
+          "x": 651.2800235085797,
+          "y": 381.92174109378806
         },
         {
           "group": "S02-camp-decor",
@@ -365,8 +352,8 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": 32,
-          "y": 60
+          "x": 823.7315659973435,
+          "y": 328.32756607365627
         },
         {
           "group": "S02-camp-decor",
@@ -380,16 +367,16 @@
             "path": "s02CampLaid"
           },
           "type": "ref",
-          "x": -130,
-          "y": 10
+          "x": 645.0335040937133,
+          "y": 303.35249313398896
         }
-      ]
+      ],
+      "visible": true
     },
     {
       "id": "layer_camp_staff",
-      "name": "营地人员",
-      "visible": true,
       "locked": false,
+      "name": "营地人员",
       "objects": [
         {
           "editor": {
@@ -411,8 +398,8 @@
             "prison"
           ],
           "type": "ref",
-          "x": 87,
-          "y": 128
+          "x": 338.63238663947124,
+          "y": 522.884356166621
         },
         {
           "editor": {
@@ -434,8 +421,8 @@
             "prison"
           ],
           "type": "ref",
-          "x": 118,
-          "y": 168
+          "x": 445.85738017252913,
+          "y": 448.9836289905131
         },
         {
           "editor": {
@@ -457,8 +444,8 @@
             "recruit"
           ],
           "type": "ref",
-          "x": 187,
-          "y": -51
+          "x": 675.066784688584,
+          "y": 254.11035536898694
         },
         {
           "editor": {
@@ -480,16 +467,16 @@
             "muster"
           ],
           "type": "ref",
-          "x": 267,
-          "y": 207
+          "x": 746.2680489504622,
+          "y": 452.2437035619296
         }
-      ]
+      ],
+      "visible": true
     },
     {
       "id": "layer_camp_tent",
-      "name": "军营营帐",
-      "visible": true,
       "locked": false,
+      "name": "军营营帐",
       "objects": [
         {
           "group": "S02-camp-tent",
@@ -503,10 +490,23 @@
             "path": "s02BarracksTentBuilt"
           },
           "type": "ref",
-          "x": -130,
-          "y": 10
+          "x": 353.1326792961468,
+          "y": 355.5605201302417
         }
-      ]
+      ],
+      "visible": true
     }
-  ]
+  ],
+  "height": 720,
+  "meta": {
+    "campAnchor": {
+      "x": 624,
+      "y": 404
+    },
+    "hostScene": "S02",
+    "visualDescription": "S02 扎营营地模板：原点=营地中心（旧固定营心锚 624,404）。营寨建筑/装饰/人员四组 placements 随选址营心整体平移实例化；栅栏由所选外形/半径程序化成圈（D4-A），固定营栅已废弃。"
+  },
+  "name": "S02 营地模板",
+  "sceneType": "camp",
+  "width": 1280
 }

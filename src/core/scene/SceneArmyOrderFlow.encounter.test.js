@@ -525,3 +525,99 @@ describe('SceneArmyOrderFlow 围城（2026-12-03 攻城制）', () => {
     expect(system.getUnit('army.player').siege.intervened).toBe(false);
   });
 });
+
+describe('SceneArmyOrderFlow 模块15：强攻与劫掠', () => {
+  const assaultLayer = () => makeLayer({
+    nodes: [
+      makeNode('a'),
+      makeNode('b', { kind: 'city', ownerFactionId: 'enemy', level: 1, ref: { id: 'city.x' } }),
+      makeNode('c')
+    ],
+    edges: [makeEdge('e1', 'a', 'b'), makeEdge('e2', 'b', 'c')]
+  });
+
+  it('攻城军令撞敌城：挂 assault 单回合 siege；宽限后自动结算并清订单', () => {
+    let time = 1000;
+    const { system, flow } = makeFixture({ layer: assaultLayer(), now: () => time });
+    flow.applyBattleResult = vi.fn();
+    flow.onCityCaptured = () => ({ ok: true });
+    registerArmy(system, {
+      order: { type: 'assault', state: 'executing', target: { nodeId: 'b' } },
+      route: { nodeIds: ['a', 'b', 'c'], edgeIds: ['e1', 'e2'], index: 1, totalDistance: 200 },
+      roster: { count: 300 }
+    });
+    const events = eventsOf(system);
+
+    flow.update(500);
+    const state = system.getUnit('army.player');
+    expect(state.siege).toMatchObject({ mode: 'assault', formation: 'assault', durationDays: 1 });
+    expect(state.order.pendingEncounter).toBeNull();
+    expect(events.find(entry => entry.event === 'army.siegeStarted')?.payload)
+      .toMatchObject({ mode: 'assault', formation: 'assault' });
+
+    // 宽限内不结算（留给战役邀请/亲自介入弹窗）
+    flow.update(500);
+    expect(system.getUnit('army.player').siege).not.toBeNull();
+
+    // 宽限后单回合强攻结算：清 siege、发 army.siegeEnded、清 assault 订单
+    time += 2000;
+    flow.update(500);
+    expect(system.getUnit('army.player').siege).toBeNull();
+    expect(events.some(entry => entry.event === 'army.siegeEnded' && entry.payload.mode === 'assault')).toBe(true);
+    expect(system.getUnit('army.player').order).toBeNull();
+  });
+
+  it('劫掠军令抵达村镇：即时产出入账、声望扣减、冷却期内不重复产出', () => {
+    let day = 1;
+    const layer = makeLayer({
+      nodes: [
+        makeNode('a'),
+        makeNode('v', {
+          kind: 'village', ownerFactionId: 'han_government',
+          loot: { food: 90, copper: 80, wood: 24, iron: 6 }
+        })
+      ],
+      edges: [makeEdge('e1', 'a', 'v')]
+    });
+    const { system, flow, scene, board } = makeFixture({ layer, getDay: () => day });
+    const ledgerGains = [];
+    const itemGains = [];
+    scene.playerEntity = {
+      getComponent: type => (type === 'inventory' ? {
+        addLedger: (itemId, quantity) => ledgerGains.push({ itemId, quantity }),
+        addItem: (definition, quantity) => { itemGains.push({ id: definition.id, quantity }); return true; }
+      } : null)
+    };
+    scene.reputationSystem = { adjust: vi.fn() };
+    scene._showScreenTip = vi.fn();
+    const raidOrder = () => ({
+      order: { type: 'raid', state: 'executing', target: { nodeId: 'v' } },
+      route: { nodeIds: ['a', 'v'], edgeIds: ['e1'], index: 1, totalDistance: 100 }
+    });
+    registerArmy(system, raidOrder());
+    const events = eventsOf(system);
+
+    flow.update(500);
+    expect(events.some(entry => entry.event === 'army.raidResolved')).toBe(true);
+    expect(ledgerGains).toEqual(expect.arrayContaining([
+      { itemId: 'resource.food', quantity: 45 },
+      { itemId: 'currency.copper', quantity: 40 }
+    ]));
+    expect(itemGains).toEqual(expect.arrayContaining([
+      { id: 'resource.wood', quantity: 12 },
+      { id: 'resource.iron', quantity: 3 }
+    ]));
+    expect(scene.reputationSystem.adjust).toHaveBeenCalledWith(expect.objectContaining({ delta: -5 }));
+    expect(board.get('warState')?.villageRaids?.v).toEqual({ lastDay: 1, untilDay: 4 });
+    expect(system.getUnit('army.player').order).toBeNull();
+
+    // 冷却期内再次下令：不产出、不发第二次 raidResolved
+    day = 2;
+    const before = ledgerGains.length + itemGains.length;
+    const state = system.getUnit('army.player');
+    Object.assign(state, raidOrder());
+    flow.update(500);
+    expect(ledgerGains.length + itemGains.length).toBe(before);
+    expect(events.filter(entry => entry.event === 'army.raidResolved')).toHaveLength(1);
+  });
+});
