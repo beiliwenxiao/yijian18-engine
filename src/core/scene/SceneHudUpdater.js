@@ -160,6 +160,13 @@ export class SceneHudUpdater {
       if (placementPosition) return placementPosition;
     }
 
+    // 空间触发绑定的几何锚点（含目标偏移，营地选址等整组平移随交互区一起移动）：
+    // 绑定目标可能指向已平移的区域对象/zone，直接读投影对象会拿到未偏移的静态坐标。
+    const bindingAnchor = services.triggerBindings?.resolveBindingAnchor?.(target.targetId) || null;
+    if (bindingAnchor && Number.isFinite(bindingAnchor.x) && Number.isFinite(bindingAnchor.y)) {
+      return bindingAnchor;
+    }
+
     const projectedObject = services.worldQuery?.findProjectedObject?.(target.sceneId, target.targetId) || null;
     if (projectedObject) {
       const geometry = resolveSceneSpatialGeometry(projectedObject);

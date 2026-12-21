@@ -164,7 +164,8 @@ export class S02ArmyRescueCoordinator {
       // M2 营建（camp-building-plan.md：锚点吸附选址 + 栅栏环）：
       // 单体建筑清单（弓箭坊/营房/粮仓/箭塔；铁匠铺由剧情播种，不进营建菜单）；
       // 栅栏三材质（土垒暂复用木栅栏图，专属图待补），一次成圈 + 调整模式。
-      campRadius: 260,
+      // 营地大小（2026-12-22 用户裁定扩大 3 倍）：原 260 → 780（选址档 540/660/780）。
+      campRadius: 780,
       buildables: [
         { key: 'bowyery', definitionId: 'construction.camp.bowyery', name: '弓箭坊',
           buildingType: 'generic', width: 128, height: 96, footprint: { w: 96, h: 60 },
@@ -812,26 +813,49 @@ export class S02ArmyRescueCoordinator {
   /** 营寨内容组：随选定营心整组平移（组级偏移覆盖显式/触发器/流式三条生成路径）。 */
   static CAMP_OFFSET_GROUPS = ['S02-camp-buildings', 'S02-camp-decor', 'S02-camp-staff', 'S02-camp-tent'];
 
+  /**
+   * 营地交互区目标 id（区域对象，绑定 targetMode=id）：随选定营心整体平移——
+   * 铁匠铺/军械工坊/征召处/粮仓/营门启程区/扎营令旗区。经 SceneTriggerBindingSystem
+   * 目标几何偏移（setTargetOffsets）叠加，与 placements 组级偏移共用同一 delta，
+   * 交互命中框/提示/任务标记同源跟随（相对布局与旧营址一致）。
+   */
+  static CAMP_ZONE_TARGETS = [
+    'S02-zone-camp-forge',
+    'S02-zone-camp-workshop',
+    'S02-zone-camp-recruit',
+    'S02-zone-camp-granary',
+    'S02-zone-camp-depart',
+    'S02-zone-camp-banner'
+  ];
+
   /** 营寨 authored 锚（场景局部坐标）＝旧版 army.camp 固定扎营点——delta 以此为基准保持相对布局。 */
   static CAMP_CONTENT_ANCHOR = { x: 624, y: 404 };
 
   /**
    * 注册/重放营地选址偏移：delta = 选定营心(世界) − (authored 锚 + 块偏移)。
    * 幂等覆盖式注册；无 site 时清除偏移（同实例换档读档的回退语义）。
-   * 营寨内容本体在 TPL-S02-camp.json 模板场景（M3），投影/生成落点由组级偏移统一平移。
+   * 营寨内容本体在 TPL-S02-camp.json 模板场景（M3），投影/生成落点由组级偏移统一平移；
+   * 营地交互区（zone）经 SceneTriggerBindingSystem.setTargetOffsets 同 delta 平移。
+   * @param {{world:{x:number,y:number}}|null} [siteOverride] - 显式营址（选址确认当下即注册，
+   *   不等 storyState.s02Camp.site 落库——后者在施工完成 handleCampCompleted 才写入，
+   *   期间 _runBatches 已按旧偏移在原锚点立起建筑 → 栅栏圈与建筑群分裂）。
    */
-  _applyCampSiteOffset() {
-    const runtime = this.scene.context?.services?.placements;
-    if (!runtime?.setGroupOffset) return;
-    const site = this._story()?.s02Camp?.site;
+  _applyCampSiteOffset(siteOverride = null) {
+    const scene = this.scene;
+    const runtime = scene.context?.services?.placements;
+    const triggerBindings = scene.context?.services?.triggerBindings || scene._sceneTriggerBindings || null;
+    const site = siteOverride || this._story()?.s02Camp?.site;
     const hasSite = site && Number.isFinite(Number(site.world?.x)) && Number.isFinite(Number(site.world?.y));
     if (!hasSite) {
-      for (const group of S02ArmyRescueCoordinator.CAMP_OFFSET_GROUPS) {
-        runtime.setGroupOffset(group, null);
+      if (runtime?.setGroupOffset) {
+        for (const group of S02ArmyRescueCoordinator.CAMP_OFFSET_GROUPS) {
+          runtime.setGroupOffset(group, null);
+        }
       }
+      triggerBindings?.setTargetOffsets?.(null);
       return;
     }
-    const offset = this.scene._worldLoadResult?.worldIndex?.getOffset?.(this.scene.currentSceneId) || { x: 0, y: 0 };
+    const offset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
     const anchorWorld = {
       x: S02ArmyRescueCoordinator.CAMP_CONTENT_ANCHOR.x + (offset.x || 0),
       y: S02ArmyRescueCoordinator.CAMP_CONTENT_ANCHOR.y + (offset.y || 0)
@@ -840,8 +864,19 @@ export class S02ArmyRescueCoordinator {
       x: Number(site.world.x) - anchorWorld.x,
       y: Number(site.world.y) - anchorWorld.y
     };
-    for (const group of S02ArmyRescueCoordinator.CAMP_OFFSET_GROUPS) {
-      runtime.setGroupOffset(group, delta);
+    if (runtime?.setGroupOffset) {
+      for (const group of S02ArmyRescueCoordinator.CAMP_OFFSET_GROUPS) {
+        runtime.setGroupOffset(group, delta);
+      }
+    }
+    // 交互区随营心平移：zone 几何是世界系（含块偏移），delta 由世界坐标相减得出、
+    // 块偏移在两侧相消，故与 placements 组级偏移共用同一数值即可保持相对布局。
+    if (triggerBindings?.setTargetOffsets) {
+      const offsets = {};
+      for (const targetId of S02ArmyRescueCoordinator.CAMP_ZONE_TARGETS) {
+        offsets[targetId] = delta;
+      }
+      triggerBindings.setTargetOffsets(offsets);
     }
   }
 
@@ -1102,8 +1137,10 @@ export class S02ArmyRescueCoordinator {
     const local = this._worldToSceneLocal(result.world);
     const campResult = this.campArmy(local);
     if (campResult?.ok === true) {
-      // 选址偏移先于施工落成注册（batch/触发器/流式 spawn 按 placement.group 统一平移）
-      this._applyCampSiteOffset();
+      // 选址偏移先于施工落成注册（batch/触发器/流式 spawn 按 placement.group 统一平移）：
+      // 显式传选定营址——storyState.s02Camp.site 要等施工完成 handleCampCompleted 才落库，
+      // 旧调用读到空 site 会把偏移清空，建筑群按原锚点立起，与选址栅栏圈分裂成两块。
+      this._applyCampSiteOffset({ world: { x: result.world.x, y: result.world.y } });
       scene._showScreenTip?.('全军开拔，前往选定营址：立栅、布哨、埋锅。', { title: '扎营' });
     } else if (campResult?.code === 'noUnits') {
       scene._showScreenTip?.('扎营失败：军团当前无可调度的兵马。', { title: '军团' });
@@ -2161,6 +2198,9 @@ export class S02ArmyRescueCoordinator {
       // 营地落成编排（M1 泛化）：粮账登记 → 分批立起营寨建筑（含 S01 同款三件套）→
       // fire armyCampLaid 剧情事件。装饰生成/事实提交/围剿预警由触发器数据接管。
       this.campFoundation.handleCampCompleted(builtPos);
+      // 落成后 storyState.s02Camp.site 已写入，按持久化营址再对齐一次组级偏移
+      // （幂等；与 _confirmCampSite 的显式注册同值，防中途重载后偏移丢失）。
+      this._applyCampSiteOffset();
       return;
     };
     return { ok: true, count: units.length, pos };
@@ -2179,8 +2219,12 @@ export class S02ArmyRescueCoordinator {
     const scene = this.scene;
     const campId = this._campSupplyCampId || 'camp.s02.field';
     // 粮草营地升级为 2 级（幂等）：登记编排归 CampFoundationFlow（M1 泛化）；
-    // 缺省营心兜底沿旧值（举事升级可先于扎营发生）。
-    if (!this._campSupplyPosition) this._campSupplyPosition = { x: 560, y: 400 };
+    // 缺省营心兜底沿旧值（举事升级可先于扎营发生）——局部 (560,400) 按块偏移转世界坐标，
+    // 与粮账 camp.position 世界系同口径（registerFieldCamp 同步写粮账营地标）。
+    if (!this._campSupplyPosition) {
+      const offset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
+      this._campSupplyPosition = { x: 560 + (offset.x || 0), y: 400 + (offset.y || 0) };
+    }
     this.campFoundation.registerFieldCamp(this._campSupplyPosition, { level: 2 });
     const construction = scene.constructionSystem;
     const seeded = construction?.seedStructures?.([

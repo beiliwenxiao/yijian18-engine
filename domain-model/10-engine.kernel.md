@@ -221,11 +221,11 @@
 - [05-formation-terrain.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/05-formation-terrain.md)：其中提到军阵定义通过加入 `STANDARD_REGISTRY_KINDS` 成为可查询的注册表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（20 个，6,146 行）
+### 模块清单（20 个，6,148 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [vite.config.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/vite.config.js) | 78 |  |  | project/ = game.project.json 的 shards 分片目录，与主文件一同随构建拷贝 |
+| [vite.config.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/vite.config.js) | 80 |  |  | project/ = game.project.json 的 shards 分片目录，与主文件一同随构建拷贝 |
 | [CanonicalSnapshot.js](file:///D:/yijian18-engine/src/core/CanonicalSnapshot.js) | 149 | RuntimeConfigSnapshot, CanonicalSnapshot | fromProject, getDefinitions | Canonical project 中具有稳定 ID、可由仓库查询的定义集合 |
 | [ConfigConsumptionRegistry.js](file:///D:/yijian18-engine/src/core/ConfigConsumptionRegistry.js) | 351 | ReadonlyConfigView, ConfigConsumerView, ConfigConsumptionSnapshot, ConfigConsumptionRegistry | get, has, project, entries, projection, empty, getConsumer, hasConsumer … | M0 新增五类内容库（空数组时零条目，不触发覆盖校验） |
 | [DebugTools.js](file:///D:/yijian18-engine/src/core/DebugTools.js) | 552 | DebugTools |  | 调试工具 |
@@ -248,7 +248,7 @@
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「编辑器基础设施」(10)、「任务、触发、教程与对话」(10)、「命令、事务与事件总线」(4)、「物品、背包与掉落」(3)、「资源与清单」(2)、「场景运行时」(2)、「联机、同步与社交」(2)、「渲染」(2)、「角色成长」(2)、「输入与平台适配」(1)、「角色、NPC 与实体生命周期」(1)、「战斗与技能」(1)、「存档与快照」(1)、「采集与生产锻造」(1)、「大地图与行军」(1)
+- 上游：「编辑器基础设施」(11)、「任务、触发、教程与对话」(10)、「命令、事务与事件总线」(4)、「物品、背包与掉落」(3)、「资源与清单」(2)、「场景运行时」(2)、「联机、同步与社交」(2)、「渲染」(2)、「角色成长」(2)、「输入与平台适配」(1)、「角色、NPC 与实体生命周期」(1)、「战斗与技能」(1)、「存档与快照」(1)、「采集与生产锻造」(1)、「大地图与行军」(1)
 - 下游：「场景运行时」(17)、「任务、触发、教程与对话」(13)、「世界、地形与移动」(11)、「编辑器基础设施」(10)、「角色成长」(9)、「三国张角剧情场景流程」(9)、「战斗与技能」(8)、「联机、同步与社交」(7)、「角色、NPC 与实体生命周期」(7)、「效果与状态」(5)、「命令、事务与事件总线」(5)、「渲染」(5)、「输入与平台适配」(4)、「UI 框架」(4)、「装备与强化」(4)、「表现配置、特效与音频」(3)、「物品、背包与掉落」(3)、「资源与清单」(2)、「军团与大地图战争」(2)、「场景编辑器」(2)、「ECS 内核」(1)、「AI 与行为」(1)、「采集与生产锻造」(1)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）

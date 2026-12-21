@@ -236,7 +236,7 @@ assets/scenes/<场景id>.json
 air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.strength` 的默认值在文档中是 1.2，在代码中是 1.6；第 3 节表格中的跳出距离 84 与大跳距离 120 是旧数值，代码默认值与第 4 节参数表一致，是 100 与 150；事件 `jump.performed` 在代码中没有发送点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（36 个，16,631 行）
+### 模块清单（36 个，16,756 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -255,7 +255,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 | [ScenePlacementRuntime.js](file:///D:/yijian18-engine/src/core/scene/ScenePlacementRuntime.js) | 1387 | ScenePlacementRuntime | setGroupOffset, getGroupOffset, setProjection, getPlacements, findLivePlacementValue, inspectPlacement, getPendingStateSnapshot, restorePendingStateSnapshot … | 生成与 canonical 放置定义绑定的稳定签名 |
 | [SceneSpatialGeometry.js](file:///D:/yijian18-engine/src/core/scene/SceneSpatialGeometry.js) | 54 |  |  | 将 ECS 实体投影为“脚点锚点 + 真实精灵边界”的通用空间目标 |
 | [SceneTerrainBinding.js](file:///D:/yijian18-engine/src/core/scene/SceneTerrainBinding.js) | 256 | SceneTerrainBinding | setEffectZoneRenderer, setEffectZones, clearEffectZoneRenderer, collectBuffZones, renderBuffZones, collectScenePaths, getCollisionShapes, checkTerrainCollision … | 逐索引比较两个 terrain 引用列表是否不同（模块级函数，热路径零闭包分配） |
-| [SceneTerrainCollision.js](file:///D:/yijian18-engine/src/core/scene/SceneTerrainCollision.js) | 1089 | SceneTerrainCollision | setJumpSystem, setClimbSystem, setWaterFlowSystem, resolveEntities, resolveTerrains, isPositionBlocked, queryWaterSurfaceAt, isStandableLocation … | SceneTerrainCollision - 地形碰撞与区域收集（框架级） |
+| [SceneTerrainCollision.js](file:///D:/yijian18-engine/src/core/scene/SceneTerrainCollision.js) | 1209 | SceneTerrainCollision | setJumpSystem, setClimbSystem, setWaterFlowSystem, resolveEntities, resolveTerrains, isPositionBlocked, queryWaterSurfaceAt, isStandableLocation … | SceneTerrainCollision - 地形碰撞与区域收集（框架级） |
 | [SceneWorldInteraction.js](file:///D:/yijian18-engine/src/core/scene/SceneWorldInteraction.js) | 350 | SceneWorldInteraction | handleUIClick, handleMinimapDrag, handleGatheringCancel, handlePickupInput, handlePickupClick, tryCanonicalInteract, tryRangePickup, shouldYieldToNearPickup … | 统一处理 UI/世界点击、点击拾取、兼容轻功入口与右键反馈 |
 | [SceneWorldQuery.js](file:///D:/yijian18-engine/src/core/scene/SceneWorldQuery.js) | 51 | SceneWorldQuery | findProjectedObject | Read-only scene-world query facade. Projected scene objects are always consumed |
 | [WaterSourceResolver.js](file:///D:/yijian18-engine/src/core/scene/WaterSourceResolver.js) | 215 | WaterSourceResolver | fromScene, collectWaterSources, distanceTo, nearestSource | WaterSourceResolver - 水源解析 |
@@ -263,7 +263,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 | [MovementComponent.js](file:///D:/yijian18-engine/src/ecs/components/MovementComponent.js) | 224 | MovementComponent<Component> | setSpeed, setVelocity, setPath, clearPath, moveToNextPathPoint, hasReachedTarget, calculateVelocityToTarget, updateDirection … | 移动组件 - 管理实体的移动相关数据 |
 | [WorldTerrainRenderer.js](file:///D:/yijian18-engine/src/rendering/WorldTerrainRenderer.js) | 206 | WorldTerrainRenderer | setTerrainData, setResolver, queryVisible, render, addShape, clear | WorldTerrainRenderer - 全局地形渲染器 |
 | [ClimbSystem.js](file:///D:/yijian18-engine/src/systems/ClimbSystem.js) | 501 | ClimbSystem | startClimb, startControlledClimb, isClimbing, isControlledClimb, isAtControlledExit, getControlledClimbPresentation, finishControlledClimb, update … | 通用攀爬执行器 |
-| [CollisionSystem.js](file:///D:/yijian18-engine/src/systems/CollisionSystem.js) | 291 | CollisionSystem | onCollision, update, createPositionBlocker, setCollidableLayers | 碰撞检测系统 - 处理实体之间的碰撞检测和推开 |
+| [CollisionSystem.js](file:///D:/yijian18-engine/src/systems/CollisionSystem.js) | 296 | CollisionSystem | onCollision, update, createPositionBlocker, setCollidableLayers | 碰撞检测系统 - 处理实体之间的碰撞检测和推开 |
 | [DungeonSystem.js](file:///D:/yijian18-engine/src/systems/DungeonSystem.js) | 843 | DungeonReward, DungeonWave, DungeonInstance, DungeonTemplate | calculateRewards, getTotalEnemyCount, start, onEnemyKilled, addWave, startNextWave, update, complete … | 副本系统 - 管理副本创建、进入、奖励和特殊机制 |
 | [FlightSystem.js](file:///D:/yijian18-engine/src/systems/FlightSystem.js) | 481 | FlightSystem | setParticleSystem, setFloatingTextManager, setCamera, isPlayerFlying, startFlight, update, updateChargePhase, updateFlyPhase … | FlightSystem - 轻功飞行系统 |
 | [JumpSystem.js](file:///D:/yijian18-engine/src/systems/JumpSystem.js) | 469 | JumpSystem | setPathProbe, setParticleSystem, startJump, isJumping, getLastLanding, clearLastLanding, setLandCallback, addJumpListener … | 通用跳跃系统 |
@@ -280,7 +280,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 ### 代码依赖（按 import 计数）
 
 - 上游：「引擎内核与注册表」(11)、「输入与平台适配」(8)、「表现配置、特效与音频」(4)、「军团与大地图战争」(3)、「ECS 内核」(3)、「渲染」(3)、「角色、NPC 与实体生命周期」(2)、「UI 框架」(2)、「编辑器基础设施」(1)、「动画与骨骼」(1)、「资源与清单」(1)、「任务、触发、教程与对话」(1)
-- 下游：「场景运行时」(24)、「三国张角剧情场景流程」(17)、「大地图与行军」(7)、「场景编辑器」(5)、「任务、触发、教程与对话」(3)、「UI 框架」(2)、「ECS 内核」(2)、「角色、NPC 与实体生命周期」(2)、「建设与城镇治理」(2)、「资源与清单」(1)、「表现配置、特效与音频」(1)、「效果与状态」(1)
+- 下游：「场景运行时」(24)、「三国张角剧情场景流程」(17)、「大地图与行军」(7)、「场景编辑器」(5)、「任务、触发、教程与对话」(3)、「UI 框架」(2)、「ECS 内核」(2)、「角色、NPC 与实体生命周期」(2)、「资源与清单」(1)、「表现配置、特效与音频」(1)、「效果与状态」(1)、「建设与城镇治理」(1)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）
 

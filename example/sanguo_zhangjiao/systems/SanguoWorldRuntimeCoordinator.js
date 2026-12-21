@@ -111,12 +111,21 @@ export class SanguoWorldRuntimeCoordinator extends SceneFlowCoordinator {
       return base;
     }
     const projector = new SceneObjectProjector();
+    // 模板坐标原点 = 营地中心（meta.campAnchor 标宿主锚点）：投影偏移 = 宿主块偏移 +
+    // 模板锚，模板 placements 才落回宿主场景的营寨区（原锚 624,404）；营地选址的组级
+    // 偏移以同一锚为基准整体平移（_applyCampSiteOffset）。漏加锚点时模板按 (0,0)
+    // 展开，相对营心偏移 (-624,-404)，与选址栅栏圈分裂成两块。
+    const anchor = template.meta?.campAnchor || { x: 0, y: 0 };
+    const projectionOffset = {
+      x: (hostChunk.origin?.x || 0) + (Number(anchor.x) || 0),
+      y: (hostChunk.origin?.y || 0) + (Number(anchor.y) || 0)
+    };
     const merged = [];
     for (const layer of template.layers || []) {
       if (!layer || layer.visible === false) continue;
       for (const object of layer.objects || []) {
         if (!object || (object.type !== 'ref' && object.type !== 'spawn')) continue;
-        merged.push(projector.project({ ...object, sceneId: hostChunk.sceneId }, hostChunk.origin || { x: 0, y: 0 }));
+        merged.push(projector.project({ ...object, sceneId: hostChunk.sceneId }, projectionOffset));
       }
     }
     return [...base, ...merged];

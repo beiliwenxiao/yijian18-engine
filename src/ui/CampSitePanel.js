@@ -227,9 +227,9 @@ export class CampSitePanel extends UIElement {
     ctx.fillText('尺寸', rowLeft, cursorY);
     let chipX = rowLeft + 42;
     for (const size of [
-      { radius: 180, label: '小' },
-      { radius: 220, label: '中' },
-      { radius: 260, label: '大' }
+      { radius: 540, label: '小' },
+      { radius: 660, label: '中' },
+      { radius: 780, label: '大' }
     ]) {
       const rect = { x: chipX, y: cursorY - 11, width: 44, height: 22 };
       this._sizeChips.push({ ...rect, radius: size.radius });

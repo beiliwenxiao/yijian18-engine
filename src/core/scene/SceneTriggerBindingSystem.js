@@ -72,6 +72,13 @@ export class SceneTriggerBindingSystem {
     this._selectors = new Map();
     this._staticSpatialContexts = new Map();
     this._spatialContexts = new Map();
+    /**
+     * 目标几何偏移（targetId → {x,y}）：已投影 sceneObjects 坐标的整组平移量
+     * （营地选址等整组平移场景用）。targetMode=id 的静态目标几何在
+     * binding.anchorOffset 之外再叠加该偏移；见 setTargetOffsets。
+     * @type {Map<string, {x:number, y:number}>}
+     */
+    this._targetOffsets = new Map();
     this._activePromptBindingId = null;
     this._disposed = false;
   }
@@ -131,6 +138,59 @@ export class SceneTriggerBindingSystem {
       this._staticSpatialContexts.set(binding.id, this._createStaticSpatialContext(binding, selector));
     }
     return this;
+  }
+
+  /**
+   * 注册「目标几何偏移」（targetId → {x,y}；世界系平移量，传 null/空对象清除）。
+   * 用于整组平移已投影场景内容（营地选址等）：targetMode=id 的绑定在解析静态目标
+   * 几何时把该偏移叠加到 binding.anchorOffset 上，交互命中框/提示/任务标记随之移动。
+   * 立即重建全部绑定的静态空间快照并复位 inside/提示状态；不影响 _completedBindings。
+   * @param {Object<string, {x:number,y:number}>|null} [offsets]
+   * @returns {SceneTriggerBindingSystem}
+   */
+  setTargetOffsets(offsets = null) {
+    if (this._disposed) return this;
+    this._targetOffsets.clear();
+    if (offsets && typeof offsets === 'object') {
+      for (const [targetId, offset] of Object.entries(offsets)) {
+        if (!offset) continue;
+        const x = Number(offset.x);
+        const y = Number(offset.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        this._targetOffsets.set(String(targetId), { x, y });
+      }
+    }
+    this._spatialContexts.clear();
+    this._setActivePrompt(null);
+    for (const binding of this.bindings) {
+      const selector = this._selectors.get(binding.id) || this._selector(binding);
+      this._staticSpatialContexts.set(binding.id, this._createStaticSpatialContext(binding, selector));
+      this._inside.set(binding.id, false);
+    }
+    return this;
+  }
+
+  /** 目标几何偏移解析：仅 targetMode=id 的 selector 按目标对象 id 查表。 */
+  _targetOffsetFor(selector) {
+    if (!selector || selector.mode !== 'id' || !selector.value) return null;
+    if (this._targetOffsets.size === 0) return null;
+    return this._targetOffsets.get(String(selector.value)) || null;
+  }
+
+  /**
+   * 按 bindingId 解析绑定当前几何锚点（含目标偏移；未命中返回 null）。
+   * 供任务标记等读取「绑定实际指向的位置」——不执行 trigger、不改状态。
+   * @param {string} bindingId
+   * @returns {{x:number, y:number}|null}
+   */
+  resolveBindingAnchor(bindingId) {
+    if (this._disposed) return null;
+    const id = String(bindingId || '').trim();
+    if (!id) return null;
+    const binding = this.bindings.find(entry => entry.id === id);
+    if (!binding) return null;
+    const geometry = this._geometry(binding, this._resolveSpatialCached(binding));
+    return geometry ? { x: geometry.anchor.x, y: geometry.anchor.y } : null;
   }
 
   update() {
@@ -446,6 +506,7 @@ export class SceneTriggerBindingSystem {
     this._selectors.clear();
     this._staticSpatialContexts.clear();
     this._spatialContexts.clear();
+    this._targetOffsets.clear();
   }
 
   dispose() {
@@ -648,10 +709,11 @@ export class SceneTriggerBindingSystem {
 
   _createStaticSpatialContext(binding, selector = this._selector(binding)) {
     const targets = selector.value ? resolveSceneObjects(this.sceneObjects, selector) : EMPTY_TARGETS;
+    const targetOffset = this._targetOffsetFor(selector);
     const geometry = resolveSceneSpatialGeometry(targets[0] || binding, {
       fallback: binding,
-      offsetX: binding.anchorOffsetX,
-      offsetY: binding.anchorOffsetY
+      offsetX: (Number(binding.anchorOffsetX) || 0) + (Number(targetOffset?.x) || 0),
+      offsetY: (Number(binding.anchorOffsetY) || 0) + (Number(targetOffset?.y) || 0)
     });
     return { selector, targets, geometry };
   }
@@ -664,10 +726,11 @@ export class SceneTriggerBindingSystem {
       return this._staticSpatialContexts.get(binding.id)
         || this._createStaticSpatialContext(binding, selector);
     }
+    const targetOffset = this._targetOffsetFor(selector);
     const geometry = resolveSceneSpatialGeometry(dynamicTargets[0], {
       fallback: binding,
-      offsetX: binding.anchorOffsetX,
-      offsetY: binding.anchorOffsetY
+      offsetX: (Number(binding.anchorOffsetX) || 0) + (Number(targetOffset?.x) || 0),
+      offsetY: (Number(binding.anchorOffsetY) || 0) + (Number(targetOffset?.y) || 0)
     });
     return { selector, targets: dynamicTargets, geometry };
   }

@@ -115,6 +115,166 @@
       }
     },
     {
+      "id": "tpl_camp_circle_large",
+      "name": "营地（圆形·大）",
+      "description": "圆形大营标准场景骨架：半径 780（2.5D 纵向压扁 0.6），营栅环示意多边形标出栅栏/布防范围；建筑/装饰/人员分层放置。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1600,
+        "height": 1000,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 780, "y": 480 }, "hostScene": "", "campShape": "circle", "campRadius": 780 },
+        "layers": [
+          {
+            "id": "layer_camp_fence",
+            "name": "营栅环",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-ring-outline", "name": "营栅环示意（圆形 r780）", "type": "shape", "shapeType": "polygon", "points": [[780,12],[1170,75],[1456,246],[1560,480],[1456,714],[1170,885],[780,948],[390,885],[105,714],[0,480],[105,246],[390,75]], "fill": "#c9a227", "fillMode": "color", "opacity": 0.12, "stroke": "#c9a227", "strokeWidth": 3, "walkable": false, "climbable": false, "semanticRole": "campFenceRing" }
+            ]
+          },
+          { "id": "layer_camp_buildings", "name": "营寨建筑", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_decor", "name": "营地装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_tent", "name": "军营营帐", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "tpl_camp_circle_medium",
+      "name": "营地（圆形·中）",
+      "description": "圆形中营标准场景骨架：半径 660（2.5D 纵向压扁 0.6），营栅环示意多边形标出栅栏/布防范围；建筑/装饰/人员分层放置。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1600,
+        "height": 1000,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 780, "y": 480 }, "hostScene": "", "campShape": "circle", "campRadius": 660 },
+        "layers": [
+          {
+            "id": "layer_camp_fence",
+            "name": "营栅环",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-ring-outline", "name": "营栅环示意（圆形 r660）", "type": "shape", "shapeType": "polygon", "points": [[780,84],[1110,137],[1352,282],[1440,480],[1352,678],[1110,823],[780,876],[450,823],[208,678],[120,480],[208,282],[450,137]], "fill": "#c9a227", "fillMode": "color", "opacity": 0.12, "stroke": "#c9a227", "strokeWidth": 3, "walkable": false, "climbable": false, "semanticRole": "campFenceRing" }
+            ]
+          },
+          { "id": "layer_camp_buildings", "name": "营寨建筑", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_decor", "name": "营地装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_tent", "name": "军营营帐", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "tpl_camp_square_medium",
+      "name": "营地（方形·中）",
+      "description": "方形中营标准场景骨架：宽 2r×高 2r×0.6（r660），营栅环示意多边形标出栅栏/布防范围；建筑/装饰/人员分层放置。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1600,
+        "height": 1000,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 780, "y": 480 }, "hostScene": "", "campShape": "square", "campRadius": 660 },
+        "layers": [
+          {
+            "id": "layer_camp_fence",
+            "name": "营栅环",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-ring-outline", "name": "营栅环示意（方形 r660）", "type": "shape", "shapeType": "polygon", "points": [[120,84],[1440,84],[1440,876],[120,876]], "fill": "#c9a227", "fillMode": "color", "opacity": 0.12, "stroke": "#c9a227", "strokeWidth": 3, "walkable": false, "climbable": false, "semanticRole": "campFenceRing" }
+            ]
+          },
+          { "id": "layer_camp_buildings", "name": "营寨建筑", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_decor", "name": "营地装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_tent", "name": "军营营帐", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "tpl_camp_hexagon_medium",
+      "name": "营地（六边形·中）",
+      "description": "六边形中营标准场景骨架：半径 660（2.5D 纵向压扁 0.6），营栅环示意多边形标出栅栏/布防范围；建筑/装饰/人员分层放置。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1600,
+        "height": 1000,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 780, "y": 480 }, "hostScene": "", "campShape": "hexagon", "campRadius": 660 },
+        "layers": [
+          {
+            "id": "layer_camp_fence",
+            "name": "营栅环",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-ring-outline", "name": "营栅环示意（六边形 r660）", "type": "shape", "shapeType": "polygon", "points": [[780,84],[1352,282],[1352,678],[780,876],[208,678],[208,282]], "fill": "#c9a227", "fillMode": "color", "opacity": 0.12, "stroke": "#c9a227", "strokeWidth": 3, "walkable": false, "climbable": false, "semanticRole": "campFenceRing" }
+            ]
+          },
+          { "id": "layer_camp_buildings", "name": "营寨建筑", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_decor", "name": "营地装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_tent", "name": "军营营帐", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "tpl_camp_octagon_large",
+      "name": "营地（八边形·大）",
+      "description": "八边形大营标准场景骨架：半径 780（2.5D 纵向压扁 0.6），营栅环示意多边形标出栅栏/布防范围；建筑/装饰/人员分层放置。",
+      "category": "military",
+      "thumbnail": "",
+      "scene": {
+        "width": 1600,
+        "height": 1000,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 780, "y": 480 }, "hostScene": "", "campShape": "octagon", "campRadius": 780 },
+        "layers": [
+          {
+            "id": "layer_camp_fence",
+            "name": "营栅环",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-ring-outline", "name": "营栅环示意（八边形 r780）", "type": "shape", "shapeType": "polygon", "points": [[780,12],[1332,149],[1560,480],[1332,811],[780,948],[228,811],[0,480],[228,149]], "fill": "#c9a227", "fillMode": "color", "opacity": 0.12, "stroke": "#c9a227", "strokeWidth": 3, "walkable": false, "climbable": false, "semanticRole": "campFenceRing" }
+            ]
+          },
+          { "id": "layer_camp_buildings", "name": "营寨建筑", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_decor", "name": "营地装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_tent", "name": "军营营帐", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
       "id": "tpl_city",
       "name": "城池",
       "description": "城池模板场景骨架：城墙环 + 城门 + 街巷分区 + 市井建筑层，适合州郡/县城级聚居地。",

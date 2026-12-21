@@ -517,6 +517,16 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
   写 `'w'` / `'s'` / `'arrowup'` / `'arrowdown'` / `'a'` / `'d'` 永远返回 false（模态菜单上下/左右选择失效的根因）。
 - 模态面板的键盘方向选择一律读 `'up'/'down'/'left'/'right'`（同键自动兼容 WASD 与方向键），再叠加手柄摇杆；不要另写原始键名分支。
 
+### 营地选址内容落位与 2.5D 栅栏（2026-12-22 用户裁定）
+
+- **模板坐标原点 = 营地中心**：`TPL-S02-camp.json` 的 placements 是相对营心的坐标，`SanguoWorldRuntimeCoordinator.mergeSceneTemplatePlacements` 合并进宿主时必须加 `template.meta.campAnchor`（+ 宿主块偏移）才是宿主局部坐标；漏加锚点会使建筑群相对营心偏移 `(−624,−404)`，与选址栅栏圈**分裂成两块**（实测根因）。
+- **组级偏移注册时机**：`_confirmCampSite` 必须在选点确认当下用显式营址调用 `_applyCampSiteOffset({ world })`——`storyState.s02Camp.site` 要等施工完成 `handleCampCompleted` 才落库，旧调用读到空 site 会清空全部组级偏移，`_runBatches` 把营寨建筑立回原锚点。落成后再按持久化 site 幂等对齐一次。
+- **粮账营地标跟随实际营址**：`registerFieldCamp` 要把世界坐标 `position` 与 `sceneId` 传给 `FoodLedgerSystem.registerCamp`；大地图营地标/押运目标读 `camps.get(id).position`，不同步会永远停在 `game.project.json` 初始锚点（世界系）。`upgradeCamp` 的局部兜底坐标也要按块偏移转世界后再登记。
+- **营地大小**：S02 `campRadius: 780`（原 260 的 3 倍），选址尺寸档 540/660/780（`CampSitePanel`），栅栏成圈半径走 `site.radius`。模板内「必须有的建筑」须全部落在最小档椭圆内（`isInsideCampRadius` 判定：x/r、y/(r·0.6)）。
+- **2.5D 栅栏**：静态件设 `transform.groundAlign = true` → `EntityRenderer2D` 用剪切变换（`transform(cos, sin, 0, 1)`，|cos| 钳到 `GROUND_ALIGN_MIN_COS=0.35` 防侧向塌线）让底边沿地面切线倾斜、立面保持竖直；**整图旋转会让侧向栅栏躺倒**。栅栏图非透明内容只占 0.89 宽，绘制宽按段长×1.15 让相邻段轻叠不露缝（碰撞仍按段长）。
+- **场景编辑器营地模板**：`editor/config/scene-templates.json` 的 `tpl_camp_circle_large/circle_medium/square_medium/hexagon_medium/octagon_large` 提供五种形状/尺寸的标准营地骨架（`meta.campShape/campRadius` + `营栅环` 示意多边形，由 `buildRingVertices` 生成）。
+- **营地交互区随选址平移**：`S02-zone-camp-{forge,workshop,recruit,granary,depart,banner}` 这些区域对象在 S02.json 里是固定坐标，走 `SceneTriggerBindingSystem.setTargetOffsets(targetId → {x,y})` 叠加目标几何偏移（与 placements 组级偏移同 delta；区域几何与 placement 均为世界系、块偏移相消）。偏移后交互命中框/提示/任务标记（`SceneHudUpdater._resolveTaskMarkerPosition` 优先 `resolveBindingAnchor`）一并跟随；无 site 时传 null 清除。不要改 S02.json 的 zone 坐标（旧档/选址前仍按原地交互）。
+
 ## 版权信息
 
 所有新增或修改的源文件、框架文件、主要入口文件和 Demo 业务文件必须包含以下版权头；已有完整版权头不得重复添加，已有简化版权头应在该文件被修改时统一为完整模板：

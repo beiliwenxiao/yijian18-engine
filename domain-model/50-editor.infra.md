@@ -149,7 +149,7 @@
 - [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：§3.5 的骨骼方向配置校验告警（SkeletonAssetValidator warnings）经本上下文的 `/api/skeleton-asset-transaction` 保存链路随保存返回。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（38 个，11,772 行）
+### 模块清单（39 个，11,804 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -191,11 +191,12 @@
 | [SkeletonAssetTransaction.js](file:///D:/yijian18-engine/src/dev/SkeletonAssetTransaction.js) | 255 |  |  | 骨骼资产「保存即登记」事务 |
 | [SkeletonBindService.js](file:///D:/yijian18-engine/src/dev/SkeletonBindService.js) | 289 |  |  | SkeletonBindService.js —— 骨骼动画编辑器「🧷 绑骨」的服务端内核 |
 | [SkeletonSpineExporter.js](file:///D:/yijian18-engine/src/dev/SkeletonSpineExporter.js) | 447 |  |  | SkeletonSpineExporter.js - 骨骼资产导出为 Spine JSON（3.8 格式）+ 图集描述 |
+| [VersionHtmlPlugin.js](file:///D:/yijian18-engine/src/dev/VersionHtmlPlugin.js) | 32 |  |  | 版本号唯一来源 |
 
 ### 代码依赖（按 import 计数）
 
 - 上游：「场景编辑器」(12)、「引擎内核与注册表」(10)、「内容库编辑器」(8)、「大地图与行军」(7)、「UI 框架」(6)、「任务、触发、教程与对话」(3)、「任务、触发与教程编排编辑器」(3)、「对话编辑器」(3)、「资源与清单」(2)、「动画与骨骼」(2)、「物品、背包与掉落」(1)、「表现配置、特效与音频」(1)、「研发工具」(1)、「输入与平台适配」(1)
-- 下游：「引擎内核与注册表」(10)、「场景编辑器」(5)、「大地图与行军」(4)、「研发工具」(3)、「资源与清单」(2)、「表现配置、特效与音频」(2)、「UI 框架」(2)、「任务、触发与教程编排编辑器」(2)、「世界、地形与移动」(1)、「动画与骨骼」(1)、「命令、事务与事件总线」(1)、「物品、背包与掉落」(1)、「内容库编辑器」(1)、「三国张角剧情场景流程」(1)
+- 下游：「引擎内核与注册表」(11)、「场景编辑器」(5)、「大地图与行军」(4)、「研发工具」(3)、「资源与清单」(2)、「表现配置、特效与音频」(2)、「UI 框架」(2)、「任务、触发与教程编排编辑器」(2)、「世界、地形与移动」(1)、「动画与骨骼」(1)、「命令、事务与事件总线」(1)、「物品、背包与掉落」(1)、「内容库编辑器」(1)、「三国张角剧情场景流程」(1)
 
 ### 事件字面量（启发式提取）
 

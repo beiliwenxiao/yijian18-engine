@@ -29,6 +29,8 @@ const OVERHEAD_DAMAGE_GRACE_MS = 4000;
 
 /** 骨骼头像低帧率动画：时间桶长度（毫秒）——桶切换才重渲染离屏快照，命中帧只做一次 blit。 */
 const AVATAR_FRAME_INTERVAL_MS = 120;
+/** 2.5D 地面贴合（transform.groundAlign）最小水平轴系数：环左右极值处防止整段塌成一条线。 */
+const GROUND_ALIGN_MIN_COS = 0.35;
 /** 头部槽位 id 匹配（头/发/帽/饰/面部）：头像取景 = 这些槽位绘制矩形的并集，
  *  不同模型头身比、发型、帽子自适应，无需逐资产配裁剪框。 */
 const AVATAR_HEAD_SLOT_PATTERN = /^(head|hair|helmet|hat|mask|face|ear|horn|crown|beard|bangs|goggle|eye|brow|mouth)/;
@@ -684,11 +686,22 @@ export class EntityRenderer2D {
             this._renderAppearanceLayers(g, sprite, 0, 0);
           });
         } else if (sprite?.isStatic === true
-          && Math.abs(Number(transform.rotation) || 0) > 1e-6) {
+          && (transform.groundAlign === true || Math.abs(Number(transform.rotation) || 0) > 1e-6)) {
           // 静态实体旋转（栅栏段等按方向摆放的建筑件/编辑器旋转放置物）：
           // 底边中点为轴（drawImage 底边对齐，y 即地面线），旋转后仍贴地。
+          // groundAlign=true 走 2.5D 地面贴合：底边沿地面方向倾斜、立面保持竖直
+          // （剪切变换而非整图旋转——整图旋转会让侧向栅栏躺倒）；|cos| 钳到
+          // GROUND_ALIGN_MIN_COS 保底，防止环的左右极值处整段塌成一条线。
+          const angle = Number(transform.rotation) || 0;
           ctx.translate(renderX, renderY);
-          ctx.rotate(Number(transform.rotation));
+          if (transform.groundAlign === true) {
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            const xAxis = (cos >= 0 ? 1 : -1) * Math.max(Math.abs(cos), GROUND_ALIGN_MIN_COS);
+            ctx.transform(xAxis, sin, 0, 1, 0, 0);
+          } else {
+            ctx.rotate(angle);
+          }
           this._renderSprite(ctx, entity, sprite, npc, 0, 0, width, height);
           this._renderAppearanceLayers(ctx, sprite, 0, 0);
         } else {

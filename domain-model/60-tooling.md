@@ -138,7 +138,7 @@
 - [testing-policy.md](file:///d:/yijian18-engine/.trae/rules/testing-policy.md)：探针与审计脚本禁止主动运行，仅在明确要求时执行。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（131 个，25,610 行）
+### 模块清单（132 个，25,713 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -268,6 +268,7 @@
 | [smoke-3d-m2m3.mjs](file:///D:/yijian18-engine/scripts/smoke-3d-m2m3.mjs) | 403 |  |  | M2/M3 实机冒烟 |
 | [split-game-project-shards.mjs](file:///D:/yijian18-engine/scripts/split-game-project-shards.mjs) | 80 |  |  | Copyright (c) 2026 Liu Xiao (beiliwenxiao) |
 | [standardize-skeleton-actions.mjs](file:///D:/yijian18-engine/scripts/standardize-skeleton-actions.mjs) | 163 |  |  | 过滤轨道 |
+| [sync-version.mjs](file:///D:/yijian18-engine/scripts/sync-version.mjs) | 103 |  |  | Copyright (c) 2026 Liu Xiao (beiliwenxiao) |
 | [tmp-parts-montage.mjs](file:///D:/yijian18-engine/scripts/tmp-parts-montage.mjs) | 60 |  |  | 临时调试 |
 | [tmp-probe-front-arm.mjs](file:///D:/yijian18-engine/scripts/tmp-probe-front-arm.mjs) | 126 |  |  | 临时探针 |
 | [tune-armor-slot-offsets.mjs](file:///D:/yijian18-engine/scripts/tune-armor-slot-offsets.mjs) | 157 |  |  | alpha 内容包围盒 + 图片尺寸 |

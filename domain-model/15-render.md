@@ -205,7 +205,7 @@
 - [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 17 节中「头顶元素门控」「头顶 UI 收敛」两行记录了实体绘制器头顶名字与血条的显示规则。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（33 个，9,703 行）
+### 模块清单（33 个，9,716 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -230,7 +230,7 @@
 | [Transform3DAdapter.js](file:///D:/yijian18-engine/src/rendering/backends/Transform3DAdapter.js) | 59 |  |  | TransformComponent → three.js 坐标适配器 |
 | [Camera.js](file:///D:/yijian18-engine/src/rendering/Camera.js) | 246 | Camera | beginSmoothFollow, setPosition, move, setBounds, clampToBounds, setTarget, update, worldToScreen … | 相机类 - 管理游戏视野和坐标转换 |
 | [EnemyWeaponRenderer.js](file:///D:/yijian18-engine/src/rendering/EnemyWeaponRenderer.js) | 428 | EnemyWeaponRenderer | getWeaponConfig, startAttack, update, render, renderIdleWeapon, renderBiteAnimation, drawJaw, renderSlashAnimation … | 敌人武器渲染器 - 负责渲染敌人的攻击动画 |
-| [EntityRenderer2D.js](file:///D:/yijian18-engine/src/rendering/EntityRenderer2D.js) | 1401 | EntityRenderer2D | renderPortrait, renderAvatar, render, renderEntity, drawConstructionWorker, clearCaches | NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示） |
+| [EntityRenderer2D.js](file:///D:/yijian18-engine/src/rendering/EntityRenderer2D.js) | 1414 | EntityRenderer2D | renderPortrait, renderAvatar, render, renderEntity, drawConstructionWorker, clearCaches | NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示） |
 | [index.js](file:///D:/yijian18-engine/src/rendering/index.js) | 28 |  |  | Rendering module exports |
 | [IsometricRenderer.js](file:///D:/yijian18-engine/src/rendering/IsometricRenderer.js) | 407 | IsometricRenderer | getCamera, update, applyCameraTransform, gridToScreen, screenToGrid, calculateDepth, sortByDepth, cullEntities … | 统一渲染系统 - 整合等距视角和原有渲染功能 |
 | [NpcRenderStyles.js](file:///D:/yijian18-engine/src/rendering/NpcRenderStyles.js) | 800 |  |  | NPC 内置代码立绘渲染样式库 |

@@ -174,7 +174,7 @@
 - [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 16 节围城制（浮层与亲自介入）、第 17 节三层地图（大地图/中地图/场景）操作入口统一与移动命令十字选点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（20 个，13,000 行）
+### 模块清单（20 个，13,009 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -183,7 +183,7 @@
 | [WorldMapEditor.js](file:///D:/yijian18-engine/editor/WorldMapEditor.js) | 2655 | WorldMapEditor | setProjectContext, init, loadFromProject, save | WorldMapEditor - 大地图块编辑器 Tab（P6.3 全量美术与发布整理） |
 | [WorldMapRoadLayer.js](file:///D:/yijian18-engine/editor/WorldMapRoadLayer.js) | 231 | WorldMapRoadLayer | setVisible, isVisible, setMode, getMode, render, destroy | WorldMapRoadLayer - 世界地图编辑器的「路网」图层（只画、不改数据） |
 | [SanguoSceneNavigationFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneNavigationFlow.js) | 36 | SanguoSceneNavigationCoordinator<SceneFlowCoordinator> | projectEntryRuntime | Demo navigation projection adapter. It contains historical scene entry rules onl… |
-| [SanguoWorldRuntimeCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoWorldRuntimeCoordinator.js) | 887 | SanguoWorldRuntimeCoordinator<SceneFlowCoordinator> | loadCampTemplate, mergeSceneTemplatePlacements, refreshCampTemplateProjection | 《三国张角传》的流式动态状态与跨 Region 编排 |
+| [SanguoWorldRuntimeCoordinator.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoWorldRuntimeCoordinator.js) | 896 | SanguoWorldRuntimeCoordinator<SceneFlowCoordinator> | loadCampTemplate, mergeSceneTemplatePlacements, refreshCampTemplateProjection | 《三国张角传》的流式动态状态与跨 Region 编排 |
 | [ProjectWorldIndex.js](file:///D:/yijian18-engine/src/core/ProjectWorldIndex.js) | 520 | ProjectWorldIndexValidationError<TypeError>, ProjectWorldIndex | fromRegion, build, regions, getRegion, getCell, getGlobalCells, getAdjacentSceneAnchors, findScene … | 从完整项目与 canonical 场景尺寸派生世界地图 |
 | [WorldMapLoadSession.js](file:///D:/yijian18-engine/src/core/scene/WorldMapLoadSession.js) | 469 | WorldMapLoadSession | load, getSceneData, forgetScene, replaceSceneData, loadSceneData, getChunk, findSceneObject, findSpawn … | 加载项目世界地图，并缓存项目及每个场景的唯一加载 Promise |
 | [MapSceneReconciler.js](file:///D:/yijian18-engine/src/core/world/MapSceneReconciler.js) | 282 |  |  | MapSceneReconciler - 大地图标记 × 场景锚点保存对账（map-scene-mapping-design.md §2.2 / §5-②） |

@@ -182,17 +182,22 @@ export class CampFoundationFlow {
     const ledger = scene.foodLedgerSystem;
     if (!ledger?.registerCamp) return null;
     const campId = this.campId || this.defaultCampId;
+    const hasPos = pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y));
     const result = ledger.registerCamp({
       campId,
       level,
       stock: null,
       // V3：营归玩家（ownerArmyId 优先，不靠 faction 判定）——归属军团 = companionRule.armyId
       ownerArmyId: this._getPlayerArmyId?.() || null,
-      ownerFactionId: 'player'
+      ownerFactionId: 'player',
+      // 营地落点（世界坐标）同步进粮账：大地图营地标与押运目标跟随实际选址营心，
+      // 不再钉死在 game.project.json 的初始锚点。
+      position: hasPos ? { x: Number(pos.x), y: Number(pos.y) } : null,
+      sceneId: scene.currentSceneId || null
     });
     this.campId = campId;
-    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
-      this.position = { x: pos.x, y: pos.y };
+    if (hasPos) {
+      this.position = { x: Number(pos.x), y: Number(pos.y) };
     }
     // 营地 id/坐标回写宿主（S02 军粮转运等读 _campSupplyCampId 的既有消费方零改动）
     this._onCampRegistered?.(campId, this.position);
@@ -269,7 +274,7 @@ export class CampFoundationFlow {
       ? { x: site.world.x, y: site.world.y }
       : this.getCampCenter();
     const shape = CampFoundationFlow.CAMP_SITE_SHAPES.includes(site?.shape) ? site.shape : 'circle';
-    const radius = Math.max(140, Math.min(this.campRadius, Number(site?.radius) || 220));
+    const radius = Math.max(140, Math.min(this.campRadius, Number(site?.radius) || 660));
     const styleKey = this.fenceConfig?.styles?.wood ? 'wood' : Object.keys(this.fenceConfig?.styles || {})[0];
     if (!styleKey) return { ok: false, code: 'fenceStyleUnavailable' };
     const vertices = buildRingVertices({ shape, center, radius });
@@ -766,7 +771,7 @@ export class CampFoundationFlow {
   startCampSiteSelection({ source = 'command' } = {}) {
     if (this.buildMode) return { ok: false, code: 'buildModeBusy' };
     if (this.isCampReady() === true) return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
-    this.buildMode = { kind: 'camp-site', shape: 'circle', radius: Math.min(220, this.campRadius), pinned: null, source };
+    this.buildMode = { kind: 'camp-site', shape: 'circle', radius: Math.min(660, this.campRadius), pinned: null, source };
     return { ok: true };
   }
 
@@ -1290,11 +1295,17 @@ export class CampFoundationFlow {
       team: 'friendly',
       colliderRadius: 0,
       imageId: pieceKind === 'gate' ? (this.fenceConfig?.gateImageId || style.imageId) : style.imageId,
-      width: Math.max(24, Math.round(segment.length)),
+      // 2.5D 栅栏视觉衔接：栅栏图非透明内容只占约 0.89 宽，按段长×1.15 绘制让相邻段
+      // 边缘轻叠、环上不露缝（碰撞多边形仍按段长，不受视觉展宽影响）。
+      width: Math.max(24, Math.round(segment.length * (pieceKind === 'gate' ? 1 : 1.15))),
       height: pieceKind === 'gate' ? Math.max(48, Math.round(style.height * 1.1)) : style.height
     });
     if (!entity) return null;
-    entity.getComponent?.('transform')?.setRotation?.(segment.angle);
+    const transform = entity.getComponent?.('transform');
+    transform?.setRotation?.(segment.angle);
+    // 2.5D 地面贴合：底边沿环切线倾斜、立面保持竖直（EntityRenderer2D groundAlign 剪切，
+    // 整图旋转会让侧向栅栏躺倒）；rotation 仍保存方向角供拾取/工具共用。
+    if (transform) transform.groundAlign = true;
     entity.tags = ['campFence', 'friendly'];
     // M3 防御工事标记：敌方索敌目标池（FactionRules.campDefense 规则）+ 营门加权破口
     entity.campDefense = true;

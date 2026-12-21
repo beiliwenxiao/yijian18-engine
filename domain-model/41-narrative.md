@@ -217,7 +217,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「任务链与空间触发点的引导一致性」一节——靠踏入区域推进的玩法必须同时有任务步骤与 mapTarget 引导；「领域模型文档」一节是本套文档的维护约定。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（59 个，17,859 行）
+### 模块清单（59 个，18,038 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -244,7 +244,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [SceneFlowCoordinator.js](file:///D:/yijian18-engine/src/core/scene/SceneFlowCoordinator.js) | 62 | SceneFlowCoordinator | invoke | Explicitly hosts a group of scene-flow functions without mutating a Scene protot… |
 | [SceneGroupClearObserver.js](file:///D:/yijian18-engine/src/core/scene/SceneGroupClearObserver.js) | 30 | SceneGroupClearObserver |  | Finds enemy groups that transitioned to fully cleared state. |
 | [SceneTriggerActionProvider.js](file:///D:/yijian18-engine/src/core/scene/SceneTriggerActionProvider.js) | 77 |  |  | 注册可复用的场景动作；具体场景通过回调注入状态所有者 |
-| [SceneTriggerBindingSystem.js](file:///D:/yijian18-engine/src/core/scene/SceneTriggerBindingSystem.js) | 707 | SceneTriggerBindingSystem | setTriggerSystem, setEventJournal, setBindings, update, listInteractCandidates, executeInteractBinding, handleInteract, hasActivePrompt … | 传送点/目标点语义 |
+| [SceneTriggerBindingSystem.js](file:///D:/yijian18-engine/src/core/scene/SceneTriggerBindingSystem.js) | 770 | SceneTriggerBindingSystem | setTriggerSystem, setEventJournal, setBindings, setTargetOffsets, resolveBindingAnchor, update, listInteractCandidates, executeInteractBinding … | 传送点/目标点语义 |
 | [SceneTutorialFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneTutorialFlow.js) | 146 | SceneTutorialFlow | bindPresentation, show, complete, notify, isCurrent, isCompleted, resetMovementOrigin, updateMovement … | TutorialSystem 的场景薄适配器 |
 | [SpatialTriggerBinding.js](file:///D:/yijian18-engine/src/core/scene/SpatialTriggerBinding.js) | 71 |  |  | 将场景 trigger 对象投影为不含行为目标副本和运行态的空间 binding |
 | [ObjectiveComponent.js](file:///D:/yijian18-engine/src/ecs/components/ObjectiveComponent.js) | 89 | ObjectiveComponent<Component> | markCompleted, isCompleted, tickSurvive, serialize, deserialize | 战场目标物组件 —— 标记胜负目标（§14.2 / §14.3） |
@@ -253,10 +253,10 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [DialogueSystem.js](file:///D:/yijian18-engine/src/systems/DialogueSystem.js) | 850 | DialogueSystem | registerDialogue, startDialogue, goToNode, selectChoice, continue, canSkipDialogue, skipDialogue, endDialogue … | 对话系统 |
 | [EndingSystem.js](file:///D:/yijian18-engine/src/systems/EndingSystem.js) | 614 | EndingSystem | freezeEndingInput, selectEnding, validateInput, resolveEnding, serialize, deserialize | Resolves one ending from a JSON-safe input projection. Runtime ownership, |
 | [EventSystem.js](file:///D:/yijian18-engine/src/systems/EventSystem.js) | 870 | EventReward, WorldEvent, EventTemplate, EventSystem | calculate, start, update, addProgress, complete, expire, getRemainingTime, getProgressPercent … | 动态事件系统 - 管理世界事件、随机事件和事件奖励 |
-| [ExpressionEngine.js](file:///D:/yijian18-engine/src/systems/ExpressionEngine.js) | 167 | ExpressionEngine | setContext, eval | ExpressionEngine - 数据化条件/取值求值器（B2 DSL） |
+| [ExpressionEngine.js](file:///D:/yijian18-engine/src/systems/ExpressionEngine.js) | 266 | ExpressionEngine | setContext, eval | ExpressionEngine - 数据化条件/取值求值器（B2 DSL） |
 | [FactCatalog.js](file:///D:/yijian18-engine/src/systems/quest/FactCatalog.js) | 117 |  |  | FactCatalog - 事实目录（任务中心制底座，解决事实表述六轨并行） |
 | [ObjectiveTypeRegistry.js](file:///D:/yijian18-engine/src/systems/quest/ObjectiveTypeRegistry.js) | 330 |  |  | ObjectiveTypeRegistry - 任务目标类型注册目录（任务中心制阶段①底座） |
-| [QuestRuntime.js](file:///D:/yijian18-engine/src/systems/quest/QuestRuntime.js) | 732 |  |  | QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语） |
+| [QuestRuntime.js](file:///D:/yijian18-engine/src/systems/quest/QuestRuntime.js) | 749 |  |  | QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语） |
 | [QuestRuntimeState.js](file:///D:/yijian18-engine/src/systems/QuestRuntimeState.js) | 108 | QuestRuntimeState | toJSON, create, validate | 任务定义之外唯一可持久化的运行态值对象 |
 | [QuestSystem.js](file:///D:/yijian18-engine/src/systems/QuestSystem.js) | 96 | QuestObjective, QuestReward, Quest, QuestSystem<QuestTransactionService> | registerQuest, update | 任务定义分类；运行态由 QuestRuntimeState / QuestTransactionService 独占 |
 | [QuestTransactionService.js](file:///D:/yijian18-engine/src/systems/QuestTransactionService.js) | 709 | QuestTransactionService | setDefinitionRepository, setCommandGateway, setTaskGraphSystem, prepareDefinitions, on, off, submit, acceptQuest … | QuestRuntimeState 的唯一写入者 |

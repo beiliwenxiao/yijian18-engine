@@ -168,7 +168,7 @@
 - [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：第 7 节表现层；起跳与落地通知由战斗音效协调器消费为跳跃与落地音效。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（26 个，8,148 行）
+### 模块清单（26 个，8,155 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -180,7 +180,7 @@
 | [SceneAimPresentation.js](file:///D:/yijian18-engine/src/core/scene/SceneAimPresentation.js) | 121 | SceneAimPresentation | set, clear, render | SceneAimPresentation - 统一技能、轻功和投掷的瞄准预览状态 |
 | [SceneBgmDirector.js](file:///D:/yijian18-engine/src/core/scene/SceneBgmDirector.js) | 106 | SceneBgmDirector |  | SceneBgmDirector - 数据驱动的场景背景音乐编排器 |
 | [SceneHintPresenter.js](file:///D:/yijian18-engine/src/core/scene/SceneHintPresenter.js) | 293 | SceneHintPresenter | showScreen, hideScreen, setCallbacks, showHint, hideHint, clearForRestore, dispose | 统一拥有场景屏幕提示与回调提示 |
-| [SceneHudUpdater.js](file:///D:/yijian18-engine/src/core/scene/SceneHudUpdater.js) | 330 | SceneHudUpdater | updateCooldowns, updateDialogue, updatePanels, updateMinimap, update | 小地图圆点阵营关系（2026-12-03 用户裁定 |
+| [SceneHudUpdater.js](file:///D:/yijian18-engine/src/core/scene/SceneHudUpdater.js) | 337 | SceneHudUpdater | updateCooldowns, updateDialogue, updatePanels, updateMinimap, update | 小地图圆点阵营关系（2026-12-03 用户裁定 |
 | [SceneWorldPresentation.js](file:///D:/yijian18-engine/src/core/scene/SceneWorldPresentation.js) | 144 | SceneWorldPresentation | renderBackground, renderPickupItems, renderFlightShadow | 通用世界背景、掉落物和战斗空间表现 |
 | [WorldActionPresentation.js](file:///D:/yijian18-engine/src/core/scene/WorldActionPresentation.js) | 193 | WorldActionPresentation | handleEvent, update, getSortY, render, dispose | 短时世界动作的纯表现层 |
 | [PresentationProfileSchemas.js](file:///D:/yijian18-engine/src/data/schema/PresentationProfileSchemas.js) | 133 |  | validate | window |

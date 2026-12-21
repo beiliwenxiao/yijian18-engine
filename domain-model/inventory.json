@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T16:34:07.770Z",
+  "generatedAt": "2026-12-21T18:09:29.480Z",
   "stats": {
-    "modules": 803,
-    "lines": 315582
+    "modules": 808,
+    "lines": 317502
   },
   "contexts": [
     {
@@ -11,11 +11,11 @@
       "name": "引擎内核与注册表",
       "layer": "engine",
       "summary": "引擎启动、工程文档加载、通用工具与内容定义注册表",
-      "lines": 6146,
+      "lines": 6148,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/vite.config.js",
-          "lines": 78,
+          "lines": 80,
           "summary": "project/ = game.project.json 的 shards 分片目录，与主文件一同随构建拷贝",
           "classes": [],
           "methods": [],
@@ -255,7 +255,7 @@
         }
       ],
       "deps": {
-        "editor.infra": 10,
+        "editor.infra": 11,
         "items": 3,
         "narrative": 10,
         "asset": 2,
@@ -307,7 +307,7 @@
       "name": "场景运行时",
       "layer": "engine",
       "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
-      "lines": 14252,
+      "lines": 14257,
       "modules": [
         {
           "path": "src/core/LoadedChunk.js",
@@ -467,7 +467,7 @@
         },
         {
           "path": "src/core/scene/SceneGameplaySystemAssembler.js",
-          "lines": 4710,
+          "lines": 4715,
           "summary": "SceneGameplaySystemAssembler - 通用游戏场景系统装配器",
           "classes": ["SceneGameplaySystemAssembler"],
           "methods": ["initialize", "configureAbilities", "configureSharedSystems"],
@@ -1213,7 +1213,7 @@
       "name": "渲染",
       "layer": "engine",
       "summary": "渲染后端（2D/3D）、相机、精灵与粒子等基础绘制能力",
-      "lines": 9703,
+      "lines": 9716,
       "modules": [
         {
           "path": "src/core/CanvasDisplayScaler.js",
@@ -1469,7 +1469,7 @@
         },
         {
           "path": "src/rendering/EntityRenderer2D.js",
-          "lines": 1401,
+          "lines": 1414,
           "summary": "NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示）",
           "classes": ["EntityRenderer2D"],
           "methods": ["renderPortrait", "renderAvatar", "render", "renderEntity", "drawConstructionWorker", "clearCaches"],
@@ -1866,7 +1866,7 @@
       "name": "表现配置、特效与音频",
       "layer": "engine",
       "summary": "表现档案（PresentationProfile）、场景特效、提示呈现与音频",
-      "lines": 8148,
+      "lines": 8155,
       "modules": [
         {
           "path": "src/core/AudioManager.js",
@@ -1966,7 +1966,7 @@
         },
         {
           "path": "src/core/scene/SceneHudUpdater.js",
-          "lines": 330,
+          "lines": 337,
           "summary": "小地图圆点阵营关系（2026-12-03 用户裁定",
           "classes": ["SceneHudUpdater"],
           "methods": ["updateCooldowns", "updateDialogue", "updatePanels", "updateMinimap", "update"],
@@ -3251,7 +3251,7 @@
       "name": "AI 与行为",
       "layer": "engine",
       "summary": "AI 系统、黑板与拾取行为",
-      "lines": 1121,
+      "lines": 1423,
       "modules": [
         {
           "path": "src/ecs/components/ControllerComponent.js",
@@ -3279,7 +3279,7 @@
         },
         {
           "path": "src/systems/AISystem.js",
-          "lines": 862,
+          "lines": 1164,
           "summary": "AI系统 - 管理敌人的AI行为",
           "classes": ["AIController", "AggressiveAI<AIController>", "DefensiveAI<AIController>", "SupportAI<AIController>", "AISystem"],
           "methods": ["attacksDelegatedToDirector", "update", "makeDecision", "findNearestEnemy", "moveTowardsTarget", "moveTowardsPosition", "clearIdleWander", "distanceFromSpawnAnchor", "stepReturnHome", "stepPatrol", "clearPatrolState", "wanderNear", "stopMovement", "isInRange", "isTargetDead", "retreatFrom"],
@@ -3898,7 +3898,7 @@
       "name": "世界、地形与移动",
       "layer": "game",
       "summary": "地形碰撞与可落脚、移动寻路、跳跃攀爬飞行、场景交互与选取",
-      "lines": 16631,
+      "lines": 16756,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/Scene1Terrain.js",
@@ -4082,7 +4082,7 @@
         },
         {
           "path": "src/core/scene/SceneTerrainCollision.js",
-          "lines": 1089,
+          "lines": 1209,
           "summary": "SceneTerrainCollision - 地形碰撞与区域收集（框架级）",
           "classes": ["SceneTerrainCollision"],
           "methods": ["setJumpSystem", "setClimbSystem", "setWaterFlowSystem", "resolveEntities", "resolveTerrains", "isPositionBlocked", "queryWaterSurfaceAt", "isStandableLocation", "invalidate", "scanEntityJumpPath", "rememberEntityPosition", "resolvePond", "resolveTree", "resolveShape", "collectBuffZones", "renderBuffZones"],
@@ -4178,7 +4178,7 @@
         },
         {
           "path": "src/systems/CollisionSystem.js",
-          "lines": 291,
+          "lines": 296,
           "summary": "碰撞检测系统 - 处理实体之间的碰撞检测和推开",
           "classes": ["CollisionSystem"],
           "methods": ["onCollision", "update", "createPositionBlocker", "setCollidableLayers"],
@@ -4359,7 +4359,7 @@
         "editor.scene": 5,
         "character": 2,
         "game.story": 17,
-        "town": 2
+        "town": 1
       },
       "events": {
         "emitted": [],
@@ -4372,7 +4372,7 @@
       "name": "大地图与行军",
       "layer": "game",
       "summary": "世界地图单元格、地图与场景映射、路线与行军执行",
-      "lines": 13000,
+      "lines": 13009,
       "modules": [
         {
           "path": "editor/world-map-editor.html",
@@ -4436,7 +4436,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoWorldRuntimeCoordinator.js",
-          "lines": 887,
+          "lines": 896,
           "summary": "《三国张角传》的流式动态状态与跨 Region 编排",
           "classes": ["SanguoWorldRuntimeCoordinator<SceneFlowCoordinator>"],
           "methods": ["loadCampTemplate", "mergeSceneTemplatePlacements", "refreshCampTemplateProjection"],
@@ -6072,11 +6072,11 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 15610,
+      "lines": 15889,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
-          "lines": 388,
+          "lines": 390,
           "summary": "SceneArmyCommandFlow - 武装单位行为内核装配流（军团体系",
           "classes": ["SceneArmyCommandFlow"],
           "methods": ["attach", "update", "render", "syncUnits", "getLegionAdmission", "countAliveLegion", "admitSoldier"],
@@ -6160,10 +6160,10 @@
         },
         {
           "path": "src/systems/ArmyCommandSystem.js",
-          "lines": 2046,
+          "lines": 2323,
           "summary": "ArmyCommandSystem - 军团指挥系统",
           "classes": ["ArmyCommandSystem"],
-          "methods": ["square", "wedge", "crane", "echelon", "line", "fishscale", "three_lanes", "circle", "setCombatSystem", "releaseAmbush", "setPlayerArmyId", "getPlayerArmyId", "setFormation", "getFormation", "getCombatProfile", "setCompanionStanceProvider"],
+          "methods": ["square", "wedge", "crane", "echelon", "line", "fishscale", "three_lanes", "circle", "setNpcSquadSystem", "setCollisionShapesProvider", "setCombatSystem", "releaseAmbush", "setPlayerArmyId", "getPlayerArmyId", "setFormation", "getFormation"],
           "events": {
             "emitted": [],
             "listened": []
@@ -6710,7 +6710,7 @@
       "name": "建设与城镇治理",
       "layer": "game",
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
-      "lines": 6285,
+      "lines": 6207,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcFlow.js",
@@ -6750,7 +6750,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/CampFoundationFlow.js",
-          "lines": 2841,
+          "lines": 2763,
           "summary": "CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2）",
           "classes": ["CampFoundationFlow"],
           "methods": ["registerFieldCamp", "handleCampCompleted", "startBarracksTentUpgrade", "handleCampConstructionTerminal", "getCampCenter", "isCampReady", "getPanelSnapshot", "toggleBuildPanel", "startBuildPlacement", "startFencePlacement", "setFenceDraft", "enterFenceAdjust", "confirmBuildMode", "cancelBuildMode", "startCampSiteSelection", "setCampSiteDraft"],
@@ -6838,7 +6838,7 @@
         "ui.framework": 3,
         "war.army": 1,
         "progression": 1,
-        "world.scene": 2,
+        "world.scene": 1,
         "items": 1
       },
       "usedBy": {
@@ -6857,7 +6857,7 @@
       "name": "任务、触发、教程与对话",
       "layer": "game",
       "summary": "任务中心制的编排中枢：任务图、触发器、教程、对话、场景事件与流程组",
-      "lines": 17859,
+      "lines": 18038,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/conditions/ProgressiveTipsConditions.js",
@@ -7137,10 +7137,10 @@
         },
         {
           "path": "src/core/scene/SceneTriggerBindingSystem.js",
-          "lines": 707,
+          "lines": 770,
           "summary": "传送点/目标点语义",
           "classes": ["SceneTriggerBindingSystem"],
-          "methods": ["setTriggerSystem", "setEventJournal", "setBindings", "update", "listInteractCandidates", "executeInteractBinding", "handleInteract", "hasActivePrompt", "getGroundMarkerAnchors", "getDebugHotspotSnapshot", "clear", "dispose", "resetBinding"],
+          "methods": ["setTriggerSystem", "setEventJournal", "setBindings", "setTargetOffsets", "resolveBindingAnchor", "update", "listInteractCandidates", "executeInteractBinding", "handleInteract", "hasActivePrompt", "getGroundMarkerAnchors", "getDebugHotspotSnapshot", "clear", "dispose", "resetBinding"],
           "events": {
             "emitted": [],
             "listened": []
@@ -7245,7 +7245,7 @@
         },
         {
           "path": "src/systems/ExpressionEngine.js",
-          "lines": 167,
+          "lines": 266,
           "summary": "ExpressionEngine - 数据化条件/取值求值器（B2 DSL）",
           "classes": ["ExpressionEngine"],
           "methods": ["setContext", "eval"],
@@ -7281,7 +7281,7 @@
         },
         {
           "path": "src/systems/quest/QuestRuntime.js",
-          "lines": 732,
+          "lines": 749,
           "summary": "QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语）",
           "classes": [],
           "methods": [],
@@ -7603,7 +7603,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 22133,
+      "lines": 22189,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7655,7 +7655,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js",
-          "lines": 1517,
+          "lines": 1529,
           "summary": "BaseGameScene - 游戏场景基类",
           "classes": ["BaseGameSceneSetup<Scene>"],
           "methods": ["configureSceneBattleFlows", "getBattleFlowByScene", "getBattleFlowById", "getBattleFlows", "setSceneManager", "setSystemMenuCallback", "openSystemMenu", "setUiChromeHidden", "canOpenArmyCommand", "toggleArmyCommandHud", "toggleWorldMap", "setSaveGameService", "deleteAllSaves", "fireSceneEnterTriggers", "reconcileTaskFacts", "requestAutoSave"],
@@ -7691,7 +7691,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 2879,
+          "lines": 2923,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "prepareCampSiteProjection", "enterCampSiteSelection", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward"],
@@ -8005,7 +8005,7 @@
       "name": "编辑器基础设施",
       "layer": "editor",
       "summary": "规范文档模型、编辑会话与事务客户端、内容校验、编辑器文件接口",
-      "lines": 11772,
+      "lines": 11804,
       "modules": [
         {
           "path": "editor/CanonicalDocumentModel.js",
@@ -8462,6 +8462,18 @@
             "listened": []
           },
           "commands": {}
+        },
+        {
+          "path": "src/dev/VersionHtmlPlugin.js",
+          "lines": 32,
+          "summary": "版本号唯一来源",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
         }
       ],
       "deps": {
@@ -8481,7 +8493,7 @@
         "input.platform": 1
       },
       "usedBy": {
-        "engine.kernel": 10,
+        "engine.kernel": 11,
         "world.scene": 1,
         "animation": 1,
         "asset": 2,
@@ -9194,7 +9206,7 @@
       "name": "研发工具",
       "layer": "tooling",
       "summary": "资产生成、内容审计、探针脚本，以及领域模型的提取脚本与查看页",
-      "lines": 25610,
+      "lines": 25713,
       "modules": [
         {
           "path": "domain-model/DomainModelViewer.js",
@@ -10700,6 +10712,18 @@
           "path": "scripts/standardize-skeleton-actions.mjs",
           "lines": 163,
           "summary": "过滤轨道",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "scripts/sync-version.mjs",
+          "lines": 103,
+          "summary": "Copyright (c) 2026 Liu Xiao (beiliwenxiao)",
           "classes": [],
           "methods": [],
           "events": {
@@ -12491,7 +12515,7 @@
       }
     ]
   },
-  "unassigned": [],
+  "unassigned": ["src/systems/CollisionPolygonProbe.js", "src/systems/NpcSquadSystem.js", "src/systems/SquadNavigationCache.js"],
   "unassignedSchemas": [],
   "warnings": []
 }
