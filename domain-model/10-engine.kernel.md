@@ -221,7 +221,7 @@
 - [05-formation-terrain.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/05-formation-terrain.md)：其中提到军阵定义通过加入 `STANDARD_REGISTRY_KINDS` 成为可查询的注册表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（20 个，6,128 行）
+### 模块清单（20 个，6,146 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -229,7 +229,7 @@
 | [CanonicalSnapshot.js](file:///D:/yijian18-engine/src/core/CanonicalSnapshot.js) | 149 | RuntimeConfigSnapshot, CanonicalSnapshot | fromProject, getDefinitions | Canonical project 中具有稳定 ID、可由仓库查询的定义集合 |
 | [ConfigConsumptionRegistry.js](file:///D:/yijian18-engine/src/core/ConfigConsumptionRegistry.js) | 351 | ReadonlyConfigView, ConfigConsumerView, ConfigConsumptionSnapshot, ConfigConsumptionRegistry | get, has, project, entries, projection, empty, getConsumer, hasConsumer … | M0 新增五类内容库（空数组时零条目，不触发覆盖校验） |
 | [DebugTools.js](file:///D:/yijian18-engine/src/core/DebugTools.js) | 552 | DebugTools |  | 调试工具 |
-| [DefinitionRepository.js](file:///D:/yijian18-engine/src/core/DefinitionRepository.js) | 465 | DefinitionRepositoryValidationError<Error>, DefinitionRevisionLock, DefinitionRepository | get, has, warnings, empty, fromSnapshot, all, ids, kinds … | 递归收集触发步骤（branch[] 分支容器是一等步骤类型 |
+| [DefinitionRepository.js](file:///D:/yijian18-engine/src/core/DefinitionRepository.js) | 483 | DefinitionRepositoryValidationError<Error>, DefinitionRevisionLock, DefinitionRepository | get, has, warnings, empty, fromSnapshot, all, ids, kinds … | 递归收集触发步骤（branch[] 分支容器是一等步骤类型 |
 | [ErrorHandler.js](file:///D:/yijian18-engine/src/core/ErrorHandler.js) | 369 | ErrorHandler |  | 错误处理器 |
 | [GameEngine.js](file:///D:/yijian18-engine/src/core/GameEngine.js) | 348 | GameEngine |  | 游戏引擎核心类 |
 | [GameLoader.js](file:///D:/yijian18-engine/src/core/GameLoader.js) | 830 | GameLoader | questTaskDefinitions, assembleProgression, validateProjectCandidate, createValidationError, getValidationReport, getRegistry, getConfigConsumer, getConfigConsumptionStatus … | GameLoader - 数据驱动游戏装配器（P4） |

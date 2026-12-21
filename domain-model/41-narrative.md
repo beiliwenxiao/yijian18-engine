@@ -217,7 +217,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「任务链与空间触发点的引导一致性」一节——靠踏入区域推进的玩法必须同时有任务步骤与 mapTarget 引导；「领域模型文档」一节是本套文档的维护约定。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（59 个，17,581 行）
+### 模块清单（59 个，17,859 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -253,24 +253,24 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [DialogueSystem.js](file:///D:/yijian18-engine/src/systems/DialogueSystem.js) | 850 | DialogueSystem | registerDialogue, startDialogue, goToNode, selectChoice, continue, canSkipDialogue, skipDialogue, endDialogue … | 对话系统 |
 | [EndingSystem.js](file:///D:/yijian18-engine/src/systems/EndingSystem.js) | 614 | EndingSystem | freezeEndingInput, selectEnding, validateInput, resolveEnding, serialize, deserialize | Resolves one ending from a JSON-safe input projection. Runtime ownership, |
 | [EventSystem.js](file:///D:/yijian18-engine/src/systems/EventSystem.js) | 870 | EventReward, WorldEvent, EventTemplate, EventSystem | calculate, start, update, addProgress, complete, expire, getRemainingTime, getProgressPercent … | 动态事件系统 - 管理世界事件、随机事件和事件奖励 |
-| [ExpressionEngine.js](file:///D:/yijian18-engine/src/systems/ExpressionEngine.js) | 161 | ExpressionEngine | setContext, eval | ExpressionEngine - 数据化条件/取值求值器（B2 DSL） |
+| [ExpressionEngine.js](file:///D:/yijian18-engine/src/systems/ExpressionEngine.js) | 167 | ExpressionEngine | setContext, eval | ExpressionEngine - 数据化条件/取值求值器（B2 DSL） |
 | [FactCatalog.js](file:///D:/yijian18-engine/src/systems/quest/FactCatalog.js) | 117 |  |  | FactCatalog - 事实目录（任务中心制底座，解决事实表述六轨并行） |
-| [ObjectiveTypeRegistry.js](file:///D:/yijian18-engine/src/systems/quest/ObjectiveTypeRegistry.js) | 315 |  |  | ObjectiveTypeRegistry - 任务目标类型注册目录（任务中心制阶段①底座） |
-| [QuestRuntime.js](file:///D:/yijian18-engine/src/systems/quest/QuestRuntime.js) | 606 |  |  | QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语） |
+| [ObjectiveTypeRegistry.js](file:///D:/yijian18-engine/src/systems/quest/ObjectiveTypeRegistry.js) | 330 |  |  | ObjectiveTypeRegistry - 任务目标类型注册目录（任务中心制阶段①底座） |
+| [QuestRuntime.js](file:///D:/yijian18-engine/src/systems/quest/QuestRuntime.js) | 732 |  |  | QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语） |
 | [QuestRuntimeState.js](file:///D:/yijian18-engine/src/systems/QuestRuntimeState.js) | 108 | QuestRuntimeState | toJSON, create, validate | 任务定义之外唯一可持久化的运行态值对象 |
 | [QuestSystem.js](file:///D:/yijian18-engine/src/systems/QuestSystem.js) | 96 | QuestObjective, QuestReward, Quest, QuestSystem<QuestTransactionService> | registerQuest, update | 任务定义分类；运行态由 QuestRuntimeState / QuestTransactionService 独占 |
-| [QuestTransactionService.js](file:///D:/yijian18-engine/src/systems/QuestTransactionService.js) | 694 | QuestTransactionService | setDefinitionRepository, setCommandGateway, setTaskGraphSystem, prepareDefinitions, on, off, submit, acceptQuest … | QuestRuntimeState 的唯一写入者 |
+| [QuestTransactionService.js](file:///D:/yijian18-engine/src/systems/QuestTransactionService.js) | 709 | QuestTransactionService | setDefinitionRepository, setCommandGateway, setTaskGraphSystem, prepareDefinitions, on, off, submit, acceptQuest … | QuestRuntimeState 的唯一写入者 |
 | [QuestResolver.js](file:///D:/yijian18-engine/src/systems/resolvers/QuestResolver.js) | 154 |  | initialRuntime, isComplete, progressPercent, advance, abandon, setTracking, turnIn, canRepeat … | 唯一任务纯解析器 |
 | [ScenarioCommandService.js](file:///D:/yijian18-engine/src/systems/ScenarioCommandService.js) | 194 | ScenarioCommandService | execute, navigate, requestCheckpoint | Scenario 标准命令的薄领域端口 |
 | [ScenarioExecutionLedger.js](file:///D:/yijian18-engine/src/systems/ScenarioExecutionLedger.js) | 174 | ScenarioExecutionLedger | registerIdle, begin, advance, finish, get, all, snapshot, validateSnapshot … | Trigger 编排技术账本 |
-| [TaskGraphSystem.js](file:///D:/yijian18-engine/src/systems/TaskGraphSystem.js) | 646 | TaskGraphSystem | prepareDefinitions, hasDefinition, getDefinition, getDefinitions, prepareStart, prepareConsumeEvent, prepareTracking, canConsumeEvent … | TaskGraph 定义唯一校验器；运行时、ContentValidator 与编辑器应复用 |
+| [TaskGraphSystem.js](file:///D:/yijian18-engine/src/systems/TaskGraphSystem.js) | 700 | TaskGraphSystem | prepareDefinitions, hasDefinition, getDefinition, getDefinitions, prepareStart, prepareConsumeEvent, prepareTracking, canConsumeEvent … | TaskGraph 定义唯一校验器；运行时、ContentValidator 与编辑器应复用 |
 | [TriggerActions.js](file:///D:/yijian18-engine/src/systems/TriggerActions.js) | 351 |  |  | TriggerActions - 触发器默认动作注册表 |
-| [TriggerCatalog.js](file:///D:/yijian18-engine/src/systems/TriggerCatalog.js) | 422 |  |  | 任务中心制阶段① |
+| [TriggerCatalog.js](file:///D:/yijian18-engine/src/systems/TriggerCatalog.js) | 424 |  |  | 任务中心制阶段① |
 | [TriggerFailureEnvelope.js](file:///D:/yijian18-engine/src/systems/TriggerFailureEnvelope.js) | 122 | TriggerExecutionError<Error> |  |  |
 | [TriggerSystem.js](file:///D:/yijian18-engine/src/systems/TriggerSystem.js) | 1675 | TriggerSystem | init, updateContext, isDebugEnabled, configureActionExecution, registerAction, registerActions, register, registerAll … | Legacy action 可以编排已提交命令后的表现，但本身不是 authority handler |
 | [TutorialDefinitionRepository.js](file:///D:/yijian18-engine/src/systems/TutorialDefinitionRepository.js) | 145 | TutorialDefinitionRepository | from, size, get, has, values, all, getFlowGroupDefinitions, getSceneEventDefinitions … | Tutorial definitions 的不可变只读索引 |
 | [TutorialSystem.js](file:///D:/yijian18-engine/src/systems/TutorialSystem.js) | 807 | TutorialSystem | registerTutorial, setDefinitionRepository, replaceDefinitions, getFlowGroupDefinitions, getSceneEventDefinitions, showNext, notify, updateMovement … | 教程系统 |
-| [DialogueBox.js](file:///D:/yijian18-engine/src/ui/DialogueBox.js) | 1000 | DialogueBox<UIElement> | setLayoutRects, applyDialoguePanelLayouts, setActiveEntityPortrait, update, setChoiceBox, render, renderPortraitArea, renderFullBodyArt … | 对话框组件 (DialogueBox) |
+| [DialogueBox.js](file:///D:/yijian18-engine/src/ui/DialogueBox.js) | 1060 | DialogueBox<UIElement> | setLayoutRects, applyDialoguePanelLayouts, setActiveEntityPortrait, update, setChoiceBox, render, renderPortraitArea, renderFullBodyArt … | 对话框组件 (DialogueBox) |
 | [DialogueChoiceBox.js](file:///D:/yijian18-engine/src/ui/DialogueChoiceBox.js) | 276 | DialogueChoiceBox | setLayoutRect, hasAudio, playSound, currentChoices, choiceRects, update, render, handleMouseMove … | DialogueChoiceBox - 对话选项弹窗（框架级） |
 | [EndingPresentationView.js](file:///D:/yijian18-engine/src/ui/EndingPresentationView.js) | 594 | EndingPresentationView<UIElement> | open, close, setBusy, showNotice, update, handleInput, render | YiJian18-Engine - read-only ending presentation view |
 | [EventPanel.js](file:///D:/yijian18-engine/src/ui/EventPanel.js) | 458 | EventPanel | init, createContainer, bindEvents, show, hide, toggle, refresh, createEventElement … | 事件通知面板UI组件 |
@@ -284,7 +284,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 ### 代码依赖（按 import 计数）
 
 - 上游：「引擎内核与注册表」(13)、「输入与平台适配」(12)、「UI 框架」(8)、「命令、事务与事件总线」(6)、「世界、地形与移动」(3)、「ECS 内核」(1)、「渲染」(1)、「存档与快照」(1)
-- 下游：「三国张角剧情场景流程」(37)、「场景运行时」(18)、「任务、触发与教程编排编辑器」(11)、「引擎内核与注册表」(10)、「UI 框架」(9)、「角色成长」(4)、「大地图与行军」(3)、「编辑器基础设施」(3)、「场景编辑器」(3)、「ECS 内核」(2)、「研发工具」(2)、「世界、地形与移动」(1)
+- 下游：「三国张角剧情场景流程」(38)、「场景运行时」(18)、「任务、触发与教程编排编辑器」(11)、「引擎内核与注册表」(10)、「UI 框架」(9)、「角色成长」(4)、「大地图与行军」(3)、「编辑器基础设施」(3)、「场景编辑器」(3)、「ECS 内核」(2)、「研发工具」(2)、「世界、地形与移动」(1)
 
 ### 事件字面量（启发式提取）
 
@@ -327,6 +327,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | `triggerFailed` | Trigger 执行失败 |  |  | `triggerId` | `triggerId`、`code` |
 | `gathering.completed` | 采集完成 |  | GatheringSystem | `itemId` | `itemId`、`resourceType`、`nodeId`、`accepted` |
 | `state.transaction` | 状态事务已提交 |  | CanonicalStateTransactionService | `definitionId` | `definitionId` |
+| `task.objectiveCompleted` | 任务目标完成 |  | QuestTransactionService | `definitionId`、`nodeId` | `definitionId`、`instanceId`、`nodeId` |
 | `enemy.killed` | 敌人死亡已提交 |  | CombatSystem | `enemyRole` | `enemyRole`、`entityId`、`corpseReady` |
 | `character.levelUp` | 角色升级 |  | SanguoExperienceFlow | `level` | `level`、`levelsGained`、`gainedPoints`、`pool` |
 | `prisoner.heroStateChanged` | 武将状态改变 |  |  | `heroId`、`status` | `heroId`、`status`、`armyId`、`factionId` |
@@ -375,6 +376,6 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | `scenario.command` | 场景编排命令 | `actorRef`、`operationId`、`expectedStateRevision`、`scenarioId`、`operation` | — |
 
 ### 内容数据
-- 工程字段：taskGraphs（array[0]）、flowGroups（array[0]）、sceneEvents（array[0]）、quests（array[18]）、dialogues（array[58]）、triggers（array[149]）、triggerCatalog（object{2}）、tutorials（array[12]）、commands（array[136]）、variables（object{7}）
-- 数据文件：project/commands.json（array[136]）、project/dialogues.json（array[58]）、project/quests.json（array[18]）、project/triggers.json（array[149]）、project/triggerCatalog.json（actions: array[40], events: array[5]）、project/tutorials.json（array[12]）、config/endings.json（schemaVersion: number, id: string, sceneId: string, priority: array[8], snapshot: object{3}, resourceDivergence: object{6}, reviewTemplates: array[11], endings: array[8], formatMaps: object{5}）、data/DialogueData.json（act1: object{10}, act2: object{5}, act3: object{4}, act4: object{7}, act5: object{15}, act6: object{6}）
+- 工程字段：taskGraphs（array[0]）、flowGroups（array[0]）、sceneEvents（array[0]）、quests（array[18]）、dialogues（array[59]）、triggers（array[149]）、triggerCatalog（object{2}）、tutorials（array[12]）、commands（array[136]）、variables（object{7}）
+- 数据文件：project/commands.json（array[136]）、project/dialogues.json（array[59]）、project/quests.json（array[18]）、project/triggers.json（array[149]）、project/triggerCatalog.json（actions: array[40], events: array[5]）、project/tutorials.json（array[12]）、config/endings.json（schemaVersion: number, id: string, sceneId: string, priority: array[8], snapshot: object{3}, resourceDivergence: object{6}, reviewTemplates: array[11], endings: array[8], formatMaps: object{5}）、data/DialogueData.json（act1: object{10}, act2: object{5}, act3: object{4}, act4: object{7}, act5: object{15}, act6: object{6}）
 <!-- AUTO-INVENTORY:END -->

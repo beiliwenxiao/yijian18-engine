@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-20T16:55:15.640Z",
+  "generatedAt": "2026-12-21T13:06:22.459Z",
   "stats": {
     "modules": 801,
-    "lines": 313775
+    "lines": 314281
   },
   "contexts": [
     {
@@ -11,7 +11,7 @@
       "name": "引擎内核与注册表",
       "layer": "engine",
       "summary": "引擎启动、工程文档加载、通用工具与内容定义注册表",
-      "lines": 6128,
+      "lines": 6146,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/vite.config.js",
@@ -63,7 +63,7 @@
         },
         {
           "path": "src/core/DefinitionRepository.js",
-          "lines": 465,
+          "lines": 483,
           "summary": "递归收集触发步骤（branch[] 分支容器是一等步骤类型",
           "classes": ["DefinitionRepositoryValidationError<Error>", "DefinitionRevisionLock", "DefinitionRepository"],
           "methods": ["get", "has", "warnings", "empty", "fromSnapshot", "all", "ids", "kinds", "size", "lockRevision"],
@@ -307,7 +307,7 @@
       "name": "场景运行时",
       "layer": "engine",
       "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
-      "lines": 14240,
+      "lines": 14244,
       "modules": [
         {
           "path": "src/core/LoadedChunk.js",
@@ -359,7 +359,7 @@
         },
         {
           "path": "src/core/scene/GameSceneRuntime.js",
-          "lines": 589,
+          "lines": 591,
           "summary": "场景有状态能力的唯一生命周期 owner",
           "classes": ["GameSceneRuntime"],
           "methods": ["setInput", "provide", "registerSystem", "registerCommandHandler", "applyRegistrationPlan", "get", "registerInputHandler", "registerSnapshotProvider", "attachWorldStreaming", "onUpdate", "addDisposer", "enter", "onFramePhase", "beginFrame", "currentFrameToken", "runFramePhase"],
@@ -491,7 +491,7 @@
         },
         {
           "path": "src/core/scene/SceneRenderPipeline.js",
-          "lines": 1112,
+          "lines": 1114,
           "summary": "物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass）",
           "classes": ["SceneRenderPipeline"],
           "methods": ["render", "renderWorldObjects", "renderTimeWeatherBadge", "renderCombatStateUI"],
@@ -688,7 +688,7 @@
         "war.army": 3,
         "character": 1,
         "network.social": 1,
-        "game.story": 29
+        "game.story": 30
       },
       "events": {
         "emitted": ["attackPerformed", "climbPerformed", "dialogueEnd"],
@@ -820,7 +820,7 @@
       "name": "命令、事务与事件总线",
       "layer": "engine",
       "summary": "写侧主干：命令网关、权威端口、操作账本、事务提交后通知与外部集成边界",
-      "lines": 3714,
+      "lines": 3725,
       "modules": [
         {
           "path": "src/core/command/AuthorityClocks.js",
@@ -1064,7 +1064,7 @@
         },
         {
           "path": "src/systems/CanonicalStateTransactionService.js",
-          "lines": 312,
+          "lines": 323,
           "summary": "Interprets immutable canonical command definitions. The vocabulary is intentiona…",
           "classes": ["CanonicalStateTransactionService"],
           "methods": ["execute"],
@@ -2441,7 +2441,7 @@
       "name": "UI 框架",
       "layer": "engine",
       "summary": "面板系统、布局加载、桌面/移动策略与通用控件",
-      "lines": 15204,
+      "lines": 15207,
       "modules": [
         {
           "path": "editor/panel-editor.html",
@@ -2505,7 +2505,7 @@
         },
         {
           "path": "src/core/scene/ScenePanelLayout.js",
-          "lines": 1590,
+          "lines": 1593,
           "summary": "Boss 状态 HUD 显示距离（像素）",
           "classes": ["ScenePanelLayout"],
           "methods": ["dispose", "installItemIconResolver", "composeHud", "bindPlayer", "applyUILayout", "applyPanelLayout", "layoutPCFunctionButtons", "getScreenHudRect", "applyOnboardingUiProjection", "isOnboardingComponentVisible", "onResize", "syncTouchControlsForBackpack", "clearTouchControlsForBackpack", "updatePanelHover"],
@@ -6684,7 +6684,7 @@
       "name": "建设与城镇治理",
       "layer": "game",
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
-      "lines": 6143,
+      "lines": 6151,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcFlow.js",
@@ -6724,7 +6724,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/CampFoundationFlow.js",
-          "lines": 2699,
+          "lines": 2707,
           "summary": "CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2）",
           "classes": ["CampFoundationFlow"],
           "methods": ["registerFieldCamp", "handleCampCompleted", "startBarracksTentUpgrade", "handleCampConstructionTerminal", "getCampCenter", "isCampReady", "getPanelSnapshot", "toggleBuildPanel", "startBuildPlacement", "startFencePlacement", "setFenceDraft", "enterFenceAdjust", "confirmBuildMode", "cancelBuildMode", "startCampSiteSelection", "setCampSiteDraft"],
@@ -6831,7 +6831,7 @@
       "name": "任务、触发、教程与对话",
       "layer": "game",
       "summary": "任务中心制的编排中枢：任务图、触发器、教程、对话、场景事件与流程组",
-      "lines": 17581,
+      "lines": 17859,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/conditions/ProgressiveTipsConditions.js",
@@ -7219,7 +7219,7 @@
         },
         {
           "path": "src/systems/ExpressionEngine.js",
-          "lines": 161,
+          "lines": 167,
           "summary": "ExpressionEngine - 数据化条件/取值求值器（B2 DSL）",
           "classes": ["ExpressionEngine"],
           "methods": ["setContext", "eval"],
@@ -7243,7 +7243,7 @@
         },
         {
           "path": "src/systems/quest/ObjectiveTypeRegistry.js",
-          "lines": 315,
+          "lines": 330,
           "summary": "ObjectiveTypeRegistry - 任务目标类型注册目录（任务中心制阶段①底座）",
           "classes": [],
           "methods": [],
@@ -7255,7 +7255,7 @@
         },
         {
           "path": "src/systems/quest/QuestRuntime.js",
-          "lines": 606,
+          "lines": 732,
           "summary": "QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语）",
           "classes": [],
           "methods": [],
@@ -7291,7 +7291,7 @@
         },
         {
           "path": "src/systems/QuestTransactionService.js",
-          "lines": 694,
+          "lines": 709,
           "summary": "QuestRuntimeState 的唯一写入者",
           "classes": ["QuestTransactionService"],
           "methods": ["setDefinitionRepository", "setCommandGateway", "setTaskGraphSystem", "prepareDefinitions", "on", "off", "submit", "acceptQuest", "advanceQuest", "abandonQuest", "turnInQuest", "setTracking", "toggleTracking", "startTaskGraph", "consumeTaskEvent", "setTaskTracking"],
@@ -7339,7 +7339,7 @@
         },
         {
           "path": "src/systems/TaskGraphSystem.js",
-          "lines": 646,
+          "lines": 700,
           "summary": "TaskGraph 定义唯一校验器；运行时、ContentValidator 与编辑器应复用",
           "classes": ["TaskGraphSystem"],
           "methods": ["prepareDefinitions", "hasDefinition", "getDefinition", "getDefinitions", "prepareStart", "prepareConsumeEvent", "prepareTracking", "canConsumeEvent", "start", "consumeEvent", "setTracking", "getInstance", "getProjection", "snapshot", "validate", "restore"],
@@ -7363,7 +7363,7 @@
         },
         {
           "path": "src/systems/TriggerCatalog.js",
-          "lines": 422,
+          "lines": 424,
           "summary": "任务中心制阶段①",
           "classes": [],
           "methods": [],
@@ -7423,7 +7423,7 @@
         },
         {
           "path": "src/ui/DialogueBox.js",
-          "lines": 1000,
+          "lines": 1060,
           "summary": "对话框组件 (DialogueBox)",
           "classes": ["DialogueBox<UIElement>"],
           "methods": ["setLayoutRects", "applyDialoguePanelLayouts", "setActiveEntityPortrait", "update", "setChoiceBox", "render", "renderPortraitArea", "renderFullBodyArt", "renderBackground", "drawPortraitImage", "drawZhangjiaoPortrait", "drawPlayerPortrait", "renderContinuePrompt", "wrapText", "handleMouseMove", "canSkipDialogue"],
@@ -7561,7 +7561,7 @@
         "ecs": 2,
         "editor.quest": 11,
         "editor.scene": 3,
-        "game.story": 37,
+        "game.story": 38,
         "progression": 4,
         "world.scene": 1,
         "tooling": 2
@@ -7577,7 +7577,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 21970,
+      "lines": 22082,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7593,7 +7593,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameSceneBehaviors.js",
-          "lines": 862,
+          "lines": 885,
           "summary": "BaseGameScene - 游戏场景基类",
           "classes": ["BaseGameSceneBehaviors<BaseGameSceneSetup>"],
           "methods": ["initializeUIPanels", "onItemUsed", "submitItemIntent", "publishApplicationEvent", "getItemLifecycleProjection", "seedItemLifecycleProjection", "onItemGained", "onEquipmentChanged", "onSkillClicked", "handleModalInput", "checkSkillUsable", "useSkillByIndex", "useSkillByDirection", "setSkillAimPreview", "clearSkillAimPreview", "enterPCAimMode"],
@@ -7617,7 +7617,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScenePresentation.js",
-          "lines": 469,
+          "lines": 483,
           "summary": "场景表现与兼容转发层；不拥有领域状态或生命周期 owner",
           "classes": ["BaseGameScenePresentation<BaseGameSceneGameplayHooks>"],
           "methods": ["startTransition", "isTransitioning", "transitionPhase", "resetTransition", "updateTransition", "renderTransition", "handleUIClick", "handleTeleport", "handleWeaponThrow", "handleEnemySelection", "handleAutoAttack", "checkDialogueContinue", "updatePanelHover", "applyRuntimeConfig", "getGameState", "configureWorldRuntimeFromLoad"],
@@ -7641,7 +7641,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js",
-          "lines": 2184,
+          "lines": 2195,
           "summary": "DataDrivenPrologueScene - 数据驱动 S01–S14 世界场景",
           "classes": ["DataDrivenPrologueScene<BaseGameScene>"],
           "methods": ["getPanoramaOverlay", "setProgressionBootstrap", "renderWorldMapBaseLayer", "notifyOnboardingControlActivated", "enter", "update", "handleBasicAttackIntent", "canPerformBasicAttack", "prepareGatheringSettlement", "onGatheringEvent", "teleportToChunk", "prepareRestoreRegion", "travelToRegion", "getDeathDropPresentation", "resolvePlayerRespawnPosition", "captureSceneSaveState"],
@@ -7653,7 +7653,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S01S02SceneFlow.js",
-          "lines": 2710,
+          "lines": 2712,
           "summary": "玩家储物箱（2026-12-10 用户裁定）",
           "classes": ["S01S02Coordinator"],
           "methods": ["openShelterChest", "handleShelterChestCommand", "openStash", "closeStash", "handleStashCommand", "enterShelter", "leaveShelter", "markBackpackOpened", "projectRestoredAtmosphere", "projectRestoredProgress", "reconcileS02RestoredState", "captureFirstWolfEntities", "resolve", "handleResolved", "openBerryGathering", "onBerriesGatheredCommitted"],
@@ -7665,7 +7665,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 2786,
+          "lines": 2848,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "prepareCampSiteProjection", "enterCampSiteSelection", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward"],
@@ -7944,11 +7944,11 @@
         "presentation": 15,
         "items": 17,
         "engine.kernel": 9,
-        "scene.runtime": 29,
+        "scene.runtime": 30,
         "ecs": 4,
         "input.platform": 11,
         "ui.framework": 18,
-        "narrative": 37,
+        "narrative": 38,
         "render": 10,
         "character": 18,
         "world.map": 7,
@@ -8722,7 +8722,7 @@
       "name": "任务、触发与教程编排编辑器",
       "layer": "editor",
       "summary": "任务向导、触发器与剧情编排、教程面板、行为与状态事务编辑",
-      "lines": 7631,
+      "lines": 7703,
       "modules": [
         {
           "path": "editor/BehaviorEditor.js",
@@ -8774,7 +8774,7 @@
         },
         {
           "path": "editor/QuestWizardEditor.js",
-          "lines": 1519,
+          "lines": 1591,
           "summary": "QuestWizardEditor - 任务中心制任务向导（编辑 project.quests[]，Quest v2 Schema）",
           "classes": ["QuestWizardEditor"],
           "methods": ["init", "save"],
@@ -11110,6 +11110,14 @@
         "params": ["definitionId"]
       },
       {
+        "type": "task.objectiveCompleted",
+        "label": "任务目标完成",
+        "spatial": false,
+        "source": "QuestTransactionService",
+        "identityFields": ["definitionId", "nodeId"],
+        "params": ["definitionId", "instanceId", "nodeId"]
+      },
+      {
         "type": "enemy.killed",
         "label": "敌人死亡已提交",
         "spatial": false,
@@ -11801,7 +11809,7 @@
       "logistics": "object{19}",
       "shards": "object{7}",
       "commands": "array[136]",
-      "dialogues": "array[58]",
+      "dialogues": "array[59]",
       "library": "object{22}",
       "quests": "array[18]",
       "triggerCatalog": "object{2}",
@@ -12433,7 +12441,7 @@
       },
       {
         "path": "project/dialogues.json",
-        "shape": "array[58]"
+        "shape": "array[59]"
       },
       {
         "path": "project/library.json",

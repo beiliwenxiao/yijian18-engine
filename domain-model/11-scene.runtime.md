@@ -46,6 +46,24 @@
 4. 战斗与玩法：敌人选中、AI、战斗、打坐、区域效果、装备、教程与对话、触发器计时、特效与粒子。
 5. 收尾：对话输入、HUD 面板、死亡实体清理、小地图，然后是 `afterScene` 阶段，最后清空本帧输入。
 
+输入边沿的生命周期（时序契约）：浏览器把按下事件投递在帧与帧之间，鼠标点击沿（`mouse.clicked` / `isMouseClicked()`）只在帧管线 `run` 的内部可见，帧尾的清帧把它清掉。每帧内与点击沿相关的固定顺序：
+
+```
+mousedown（帧间投递，InputManager 置 clicked=true）
+  → beforeFrame：SceneInputFlow.beforeFrame → 输入动作路由器派发事件
+    （E 键交互、拾取、采集取消、NPC 交互在这一层按优先级消费）
+  → systems 阶段：移动（右键点击移动）、战斗选中、实体更新
+  → UI 点击派发（worldInteraction.handleUIClick）：可见面板经 UIClickHandler
+    消费点击并 markMouseClickHandled（clicked=false）
+  → afterScene 帧钩子（onFramePhase(FramePhase.AFTER_SCENE)）：
+    清帧前最后一个能读到点击沿的挂点（流式更新、尸体衰减、营地建造世界输入都挂这里）
+  → inputFlow.flush() → runtime.flushInput() → inputManager.update()：
+    清掉 clicked / clickedButton / handled，本帧点击沿消失
+  → （帧管线 run 返回后）任何更新都读不到本帧的点击沿
+```
+
+因此读点击沿的更新代码只有两个合法位置：帧管线内部（系统阶段、UI 派发之后的场景阶段），或 `onFramePhase(FramePhase.AFTER_SCENE)` 钩子。示例游戏的场景基类把每帧拆成三层：`updateBeforeBase`（清帧前，点击沿存活）→ `super.update`（即 `SceneFramePipeline.run`，末尾清帧）→ `updateAfterBase`（清帧后，点击沿恒为 false）。`updateAfterBase` 层直接读 `mouse.clicked` 的代码永远收不到点击——2026-12-21 实锤：S02 扎营选址的左键钉住营心/右键取消因此失效，修复是把世界点击处理拆成 `CampFoundationFlow.handleWorldInput` 挂 AFTER_SCENE 钩子（[S02ArmyRescueFlow._ensureCampWorldInputHook](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js#L629-L644)）。
+
 ```
 跨格切换（WorldStreamingManager.update）
   准备：并行准备九宫格中尚未加载的逻辑场景，并采集离中心超过 2 格的已加载区块的状态
@@ -206,6 +224,7 @@
 - 系统、渲染与释放钩子抛错时由 `onError` 上报，不向外抛出，不影响同一帧的其它系统。[SceneSystemContainer.js](file:///d:/yijian18-engine/src/core/scene/SceneSystemContainer.js#L175-L187)
 - 帧管线只调用运行时的阶段入口，场景上的同名字段只是兼容投影，不参与生命周期调度。[SceneFramePipeline.js](file:///d:/yijian18-engine/src/core/scene/SceneFramePipeline.js#L103)
 - 输入清帧固定在正常帧的末尾；转场提前返回的路径只释放输入帧。[SceneFramePipeline.js](file:///d:/yijian18-engine/src/core/scene/SceneFramePipeline.js#L613-L618)
+- 读鼠标点击沿（`mouse.clicked` / `isMouseClicked()`）的更新代码必须在清帧之前执行：帧管线内部，或 `onFramePhase(FramePhase.AFTER_SCENE)` 钩子（清帧前最后一个挂点）。`inputFlow.flush()` 之后的更新（示例场景 `updateAfterBase` 层）读到的点击沿恒为 false，这类输入必须改为 AFTER_SCENE 钩子驱动，不得放在 `updateAfterBase` 直读。[SceneFramePipeline.js](file:///d:/yijian18-engine/src/core/scene/SceneFramePipeline.js#L637-L640)、[SceneInputFlow.flush](file:///d:/yijian18-engine/src/core/input/SceneInputFlow.js#L234-L239)、[GameSceneRuntime.flushInput](file:///d:/yijian18-engine/src/core/scene/GameSceneRuntime.js#L532-L538)
 - 转场进行到显示文字或切换场景的阶段时暂停世界逻辑，避免在切换瞬间读到未初始化完成的状态。[SceneTransitionFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneTransitionFlow.js#L64-L71)
 - 世界就绪门未就绪时，渲染管线只绘制加载背景，不进入相机投影。[SceneRenderPipeline.js](file:///d:/yijian18-engine/src/core/scene/SceneRenderPipeline.js#L288-L298)
 - 一个逻辑场景只能保存一份状态；区块的 worldOffset 只能应用一次，身份、尺寸与 footprint 必须与世界索引一致，否则抛错。[WorldStreamingManager.js](file:///d:/yijian18-engine/src/core/WorldStreamingManager.js#L805)、[#L439-L468](file:///d:/yijian18-engine/src/core/WorldStreamingManager.js#L439-L468)
@@ -227,7 +246,7 @@
 - [scene-visual-fx-design.md](file:///d:/yijian18-engine/.trae/rules-archive/scene-visual-fx-design.md)：第 5 节 M3 规定 `SceneRenderPipeline.renderWorldObjects` 把风态作为第四个参数传给 `terrain.collectDecorations`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（29 个，14,240 行）
+### 模块清单（29 个，14,244 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -235,7 +254,7 @@
 | [Scene.js](file:///D:/yijian18-engine/src/core/Scene.js) | 141 | Scene |  | 场景基类 |
 | [ChunkNavigator.js](file:///D:/yijian18-engine/src/core/scene/ChunkNavigator.js) | 212 | ChunkNavigator | teleport | 大地图区块传送器；所有状态访问和副作用均由构造参数注入 |
 | [GameSceneContext.js](file:///D:/yijian18-engine/src/core/scene/GameSceneContext.js) | 163 | GameSceneContext | applyRuntimeConfig, setCanvasRuntime, resetTransient | 场景运行状态的显式分组上下文 |
-| [GameSceneRuntime.js](file:///D:/yijian18-engine/src/core/scene/GameSceneRuntime.js) | 589 | GameSceneRuntime | setInput, provide, registerSystem, registerCommandHandler, applyRegistrationPlan, get, registerInputHandler, registerSnapshotProvider … | 场景有状态能力的唯一生命周期 owner |
+| [GameSceneRuntime.js](file:///D:/yijian18-engine/src/core/scene/GameSceneRuntime.js) | 591 | GameSceneRuntime | setInput, provide, registerSystem, registerCommandHandler, applyRegistrationPlan, get, registerInputHandler, registerSnapshotProvider … | 场景有状态能力的唯一生命周期 owner |
 | [index.js](file:///D:/yijian18-engine/src/core/scene/index.js) | 69 |  |  | core/scene/index.js |
 | [PausableClock.js](file:///D:/yijian18-engine/src/core/scene/PausableClock.js) | 52 | PausableClock | now, nowSeconds, pause, resume, isPaused | 单调、可暂停的场景模拟时钟 |
 | [RegionCoordinator.js](file:///D:/yijian18-engine/src/core/scene/RegionCoordinator.js) | 130 | RegionCoordinator | switchTo | 跨 Region 两阶段协调器 |
@@ -246,7 +265,7 @@
 | [SceneGameLoaderBridge.js](file:///D:/yijian18-engine/src/core/scene/SceneGameLoaderBridge.js) | 207 | SceneGameLoaderBridge | initialize, dispose | SceneGameLoaderBridge - 将 GameLoader 的通用依赖与场景生命周期连接起来 |
 | [SceneGameplaySystemAssembler.js](file:///D:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js) | 4705 | SceneGameplaySystemAssembler | initialize, configureAbilities, configureSharedSystems | SceneGameplaySystemAssembler - 通用游戏场景系统装配器 |
 | [SceneLifecycleCoordinator.js](file:///D:/yijian18-engine/src/core/scene/SceneLifecycleCoordinator.js) | 190 | SceneLifecycleCoordinator | register, get, track, enter, exit | 进入按 (order,sequence)，退出严格逆序；borrowed 只解除投影 |
-| [SceneRenderPipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneRenderPipeline.js) | 1112 | SceneRenderPipeline | render, renderWorldObjects, renderTimeWeatherBadge, renderCombatStateUI | 物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass） |
+| [SceneRenderPipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneRenderPipeline.js) | 1114 | SceneRenderPipeline | render, renderWorldObjects, renderTimeWeatherBadge, renderCombatStateUI | 物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass） |
 | [SceneResourceScope.js](file:///D:/yijian18-engine/src/core/scene/SceneResourceScope.js) | 125 | SceneResourceScope | setTimeout, clearTimeout, listen, guard, trackDisposer, add, track, createToken … | 统一管理场景定时器、监听器、清理函数和异步任务有效期 |
 | [SceneStreamingRuntime.js](file:///D:/yijian18-engine/src/core/scene/SceneStreamingRuntime.js) | 522 | SceneStreamingRuntime | prepare, initialize, getLoadedChunk, prepareLoadedSceneData, dispose | SceneStreamingRuntime owns the generic lifecycle around one WorldStreamingManage… |
 | [SceneSystemContainer.js](file:///D:/yijian18-engine/src/core/scene/SceneSystemContainer.js) | 248 | SceneSystemContainer | register, provide, replace, registerAll, resolve, getRegistration, has, getNames … | 以对象身份为边界的场景生命周期容器 |
@@ -264,7 +283,7 @@
 ### 代码依赖（按 import 计数）
 
 - 上游：「世界、地形与移动」(24)、「任务、触发、教程与对话」(18)、「引擎内核与注册表」(17)、「战斗与技能」(16)、「军需、运输与遭遇」(15)、「军团与大地图战争」(14)、「角色、NPC 与实体生命周期」(13)、「表现配置、特效与音频」(11)、「物品、背包与掉落」(10)、「角色成长」(10)、「命令、事务与事件总线」(9)、「渲染」(9)、「装备与强化」(6)、「联机、同步与社交」(6)、「输入与平台适配」(4)、「UI 框架」(4)、「大地图与行军」(4)、「采集与生产锻造」(4)、「AI 与行为」(3)、「建设与城镇治理」(3)、「存档与快照」(2)、「效果与状态」(1)、「ECS 内核」(1)
-- 下游：「三国张角剧情场景流程」(29)、「军团与大地图战争」(3)、「引擎内核与注册表」(2)、「角色、NPC 与实体生命周期」(1)、「联机、同步与社交」(1)
+- 下游：「三国张角剧情场景流程」(30)、「军团与大地图战争」(3)、「引擎内核与注册表」(2)、「角色、NPC 与实体生命周期」(1)、「联机、同步与社交」(1)
 
 ### 事件字面量（启发式提取）
 
