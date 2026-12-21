@@ -23,6 +23,7 @@ import { CommandStateComponent } from '../../../src/ecs/components/CommandStateC
 import { resolveConvoyCargoLoss, CART_CARGO_SLOTS } from '../../../src/systems/ConvoyCargoLoss.js';
 import { resolveCartHaul, CART_MAX_MEN, CART_MAX_HORSES } from '../../../src/systems/ArmyProject.js';
 import { ignite, isBurning } from '../../../src/systems/BurningStatus.js';
+import { FramePhase } from '../../../src/core/scene/GameSceneRuntime.js';
 
 const CART_DEFINITION_ID = 'vehicle.player.supplyCart';
 const CART_ENTITY_PREFIX = 'vehicle.player.supplyCart';
@@ -62,6 +63,8 @@ export class PlayerConvoyFlow {
     this._deliverAccum = 0;
     this._forageSettledDay = null;
     this._forageShortStreak = 0;
+    /** 已挂世界输入钩子的 runtime 实例（重入重建 runtime 后按实例变化补挂） */
+    this._worldInputHookRuntime = null;
     this._hookDamageListener();
   }
 
@@ -69,6 +72,23 @@ export class PlayerConvoyFlow {
     const combat = this.scene.combatSystem || null;
     if (!combat?.addDamageListener) return;
     this._unsubscribeDamage = combat.addDamageListener(event => this._onDamage(event));
+  }
+
+  /**
+   * 世界输入钩子（AFTER_SCENE 相位：小地图刷新后、inputFlow.flush 清帧前）。
+   * update 由 SanguoSceneLifecycleCoordinator 的 updateAfterBase 每帧全场景调用，
+   * 该时机在清帧之后——左键点车的点击沿永远收不到。按 runtime 实例懒注册
+   * （本类创建于场景构造器，早于 enter() 建 sceneRuntime；重入重建后自动补挂）。
+   */
+  _ensureWorldInputHook() {
+    const runtime = this.scene.sceneRuntime;
+    if (!runtime || this._worldInputHookRuntime === runtime) return;
+    this._worldInputHookRuntime = runtime;
+    runtime.onFramePhase(
+      FramePhase.AFTER_SCENE,
+      () => this.handleWorldInput(),
+      'playerConvoyWorldInput'
+    );
   }
 
   /**
@@ -364,6 +384,7 @@ export class PlayerConvoyFlow {
 
   /** 每帧：跟随/移动推进、拉车工牵引、到仓自动交货、靠近自动弹货舱、草料消耗。 */
   update(deltaTime = 0) {
+    this._ensureWorldInputHook();
     if (!this._unsubscribeDamage) this._hookDamageListener();
     const scene = this.scene;
     const currentSceneId = scene.currentSceneId || scene.sceneId || null;
@@ -456,19 +477,26 @@ export class PlayerConvoyFlow {
         this.openCargo();
       }
     }
+  }
 
-    // 左键点击车辆 = 打开货舱（显式操作，不受自动弹舱冷却限制；面板打开时点击由
-    // CargoTransferView.handleInput 先消费，不会双触发）。
+  /**
+   * 世界输入（左键点击车辆打开货舱），由 AFTER_SCENE 帧钩子驱动（输入清帧前）。
+   * update 的旧时机在 updateAfterBase（inputFlow.flush 清帧之后），mouse.clicked
+   * 恒为 false，左键点车从未生效。面板打开时点击由 CargoTransferView.handleInput
+   * 在模态层先消费，本方法不会双触发。
+   */
+  handleWorldInput() {
+    const scene = this.scene;
+    if (this.carts.size === 0) return;
     const input = scene.inputManager;
-    if (input?.isMouseClicked?.() && input.getMouseButton?.() === 0
-      && scene.cargoTransferView && scene.cargoTransferView.visible !== true) {
-      const world = input.getMouseWorldPosition?.();
-      const clicked = this.pickAt(world, 56);
-      const nowMs = scene.simulationClock?.now?.() || performance.now();
-      if (clicked && nowMs - (Number(this._lastClickAt) || 0) > 400) {
-        this._lastClickAt = nowMs;
-        this.openCargo();
-      }
+    if (!input?.isMouseClicked?.() || input.getMouseButton?.() !== 0) return;
+    if (!scene.cargoTransferView || scene.cargoTransferView.visible === true) return;
+    const world = input.getMouseWorldPosition?.();
+    const clicked = this.pickAt(world, 56);
+    const nowMs = scene.simulationClock?.now?.() || performance.now();
+    if (clicked && nowMs - (Number(this._lastClickAt) || 0) > 400) {
+      this._lastClickAt = nowMs;
+      this.openCargo();
     }
   }
 

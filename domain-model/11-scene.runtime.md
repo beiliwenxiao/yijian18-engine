@@ -62,7 +62,7 @@ mousedown（帧间投递，InputManager 置 clicked=true）
   → （帧管线 run 返回后）任何更新都读不到本帧的点击沿
 ```
 
-因此读点击沿的更新代码只有两个合法位置：帧管线内部（系统阶段、UI 派发之后的场景阶段），或 `onFramePhase(FramePhase.AFTER_SCENE)` 钩子。示例游戏的场景基类把每帧拆成三层：`updateBeforeBase`（清帧前，点击沿存活）→ `super.update`（即 `SceneFramePipeline.run`，末尾清帧）→ `updateAfterBase`（清帧后，点击沿恒为 false）。`updateAfterBase` 层直接读 `mouse.clicked` 的代码永远收不到点击——2026-12-21 实锤：S02 扎营选址的左键钉住营心/右键取消因此失效，修复是把世界点击处理拆成 `CampFoundationFlow.handleWorldInput` 挂 AFTER_SCENE 钩子（[S02ArmyRescueFlow._ensureCampWorldInputHook](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js#L629-L644)）。
+因此读点击沿的更新代码只有两个合法位置：帧管线内部（系统阶段、UI 派发之后的场景阶段），或 `onFramePhase(FramePhase.AFTER_SCENE)` 钩子。示例游戏的场景基类把每帧拆成三层：`updateBeforeBase`（清帧前，点击沿存活）→ `super.update`（即 `SceneFramePipeline.run`，末尾清帧）→ `updateAfterBase`（清帧后，点击沿恒为 false）。`updateAfterBase` 层直接读 `mouse.clicked` 的代码永远收不到点击——2026-12-21 实锤并修复的三处：S02 扎营选址的左键钉住营心/右键取消（世界点击拆成 `CampFoundationFlow.handleWorldInput`）、军团待选指令的右键点地面确认（`_handlePendingCommand` 移出 update）、运输车左键点车开货舱（拆成 `PlayerConvoyFlow.handleWorldInput`），统一挂 AFTER_SCENE 钩子；钩子按 runtime 实例懒注册（[S02ArmyRescueFlow._ensureCampWorldInputHook](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js#L635-L652)、[PlayerConvoyFlow._ensureWorldInputHook](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/PlayerConvoyFlow.js#L74-L89)），因为协调器创建于场景构造器、早于 `enter()` 建 sceneRuntime，构造期注册会静默失效。模态输入层（`handleModalInput`，SceneInputFlow 的 `onModalInput` 出口）在 beforeFrame 执行，点击沿存活，不受此约束。
 
 ```
 跨格切换（WorldStreamingManager.update）
@@ -283,7 +283,7 @@ mousedown（帧间投递，InputManager 置 clicked=true）
 ### 代码依赖（按 import 计数）
 
 - 上游：「世界、地形与移动」(24)、「任务、触发、教程与对话」(18)、「引擎内核与注册表」(17)、「战斗与技能」(16)、「军需、运输与遭遇」(15)、「军团与大地图战争」(14)、「角色、NPC 与实体生命周期」(13)、「表现配置、特效与音频」(11)、「物品、背包与掉落」(10)、「角色成长」(10)、「命令、事务与事件总线」(9)、「渲染」(9)、「装备与强化」(6)、「联机、同步与社交」(6)、「输入与平台适配」(4)、「UI 框架」(4)、「大地图与行军」(4)、「采集与生产锻造」(4)、「AI 与行为」(3)、「建设与城镇治理」(3)、「存档与快照」(2)、「效果与状态」(1)、「ECS 内核」(1)
-- 下游：「三国张角剧情场景流程」(30)、「军团与大地图战争」(3)、「引擎内核与注册表」(2)、「角色、NPC 与实体生命周期」(1)、「联机、同步与社交」(1)
+- 下游：「三国张角剧情场景流程」(30)、「军团与大地图战争」(3)、「引擎内核与注册表」(2)、「角色、NPC 与实体生命周期」(1)、「联机、同步与社交」(1)、「军需、运输与遭遇」(1)
 
 ### 事件字面量（启发式提取）
 

@@ -185,11 +185,11 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 - [map-scene-mapping-design.md](file:///d:/yijian18-engine/.trae/documents/map-scene-mapping-design.md)：§5-④ 行军边结算，FoodLedgerSystem.marchCost 的口径来源（路面系数 × 路程折算天数）。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（23 个，8,160 行）
+### 模块清单（23 个，8,188 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [PlayerConvoyFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/PlayerConvoyFlow.js) | 781 | PlayerConvoyFlow | spawnCart, spawnHorse, settleForageDay, setMode, orderCartMove, pickAt, igniteCart, handleBurnedDown … | 战马（购马入口生成；闲置无骑手时计入牵引计数） |
+| [PlayerConvoyFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/PlayerConvoyFlow.js) | 809 | PlayerConvoyFlow | spawnCart, spawnHorse, settleForageDay, setMode, orderCartMove, pickAt, igniteCart, handleBurnedDown … | 战马（购马入口生成；闲置无骑手时计入牵引计数） |
 | [WarSupplyLedger.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/WarSupplyLedger.js) | 82 |  |  | B4 战争物资账 |
 | [CampStockContainerAdapter.js](file:///D:/yijian18-engine/src/core/scene/CampStockContainerAdapter.js) | 235 | CampStockContainerAdapter | getCamp, exportItems, loadItems, nextOperationId, buildSnapshot, transfer, transferWithInventory | CampStockContainerAdapter - 军营粮草容器（M9 9B）与 CargoTransferView 的接线适配器 |
 | [SceneVehicleRuntime.js](file:///D:/yijian18-engine/src/core/scene/SceneVehicleRuntime.js) | 347 | SceneVehicleRuntime | disposeScene, disposeAll, resolveInventoryOwnerId, validate, restore, dispose | canonical 场景载具的实体、命名空间快照与原子恢复运行时 |
@@ -215,7 +215,7 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「UI 框架」(3)、「输入与平台适配」(3)、「ECS 内核」(2)、「军团与大地图战争」(2)、「物品、背包与掉落」(1)、「AI 与行为」(1)、「角色、NPC 与实体生命周期」(1)、「战斗与技能」(1)、「效果与状态」(1)
+- 上游：「UI 框架」(3)、「输入与平台适配」(3)、「ECS 内核」(2)、「军团与大地图战争」(2)、「物品、背包与掉落」(1)、「AI 与行为」(1)、「角色、NPC 与实体生命周期」(1)、「战斗与技能」(1)、「效果与状态」(1)、「场景运行时」(1)
 - 下游：「场景运行时」(15)、「三国张角剧情场景流程」(12)、「ECS 内核」(5)、「军团与大地图战争」(1)、「UI 框架」(1)
 
 ### 内容数据

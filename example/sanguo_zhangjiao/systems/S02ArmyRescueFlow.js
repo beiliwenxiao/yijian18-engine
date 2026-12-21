@@ -53,6 +53,7 @@ import { SquadMemberComponent } from '../../../src/systems/ArmyCommandSystem.js'
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 import { PlayerConvoyFlow } from './PlayerConvoyFlow.js';
 import { TeamBagFlow } from './TeamBagFlow.js';
+import { FramePhase } from '../../../src/core/scene/GameSceneRuntime.js';
 
 /** 稻草铺放置点 id（主角卧营养伤的位置：铺稻草睡在上面，任务对话开始后半坐）。 */
 const STRAW_BED_PLACEMENT = 'S02-straw-bed';
@@ -97,7 +98,10 @@ export class S02ArmyRescueCoordinator {
     this._openingGiftSeq = 0;
     this._outfitSeq = 0;
     this._stewardPending = new Set();
-    this._stewardAccumulator = 0;
+    /** 营地交接后一次性补算经营里程碑（不再逐帧/逐 0.5 秒轮询）。 */
+    this._stewardProjected = false;
+    this._stewardProjectionTicks = 0;
+    this._stewardshipReadyPending = false;
     this._departNotified = false;
     // v3 任务链：符水/铜钱剑交互与两场战斗（⑨ 起事 / 围剿）子系统
     this.ritual = new S02RitualFlow(scene);
@@ -122,7 +126,8 @@ export class S02ArmyRescueCoordinator {
     this._campWallsReconciled = false;
     /** 营地选址偏移重放标记（读档后按 s02Camp.site 重注册组级偏移，见 _reconcileCampSiteOffset） */
     this._campSiteOffsetReconciled = false;
-    /** 营地落地/升级通用编排（camp-building-plan.md M1：三件套立起/粮账登记/营帐升级） */
+    /** 已挂世界输入钩子的 runtime 实例（重入重建 runtime 后按实例变化补挂，见 _ensureCampWorldInputHook） */
+    this._campWorldInputRuntime = null;    /** 营地落地/升级通用编排（camp-building-plan.md M1：三件套立起/粮账登记/营帐升级） */
     this.campFoundation = new CampFoundationFlow({
       scene,
       defaultCampId: 'camp.s02.field',
@@ -230,6 +235,9 @@ export class S02ArmyRescueCoordinator {
         };
       }
     });
+    // 渲染管线 renderCampBuildOverlay 层经 scene.campFoundation 取实例画建造 ghost
+    // （选址虚线营寨/栅栏环预览/E 键工事提示）；漏挂时虚线框永不渲染（提示照发但无图）。
+    scene.campFoundation = this.campFoundation;
     // 营建面板（军营营帐交互入口）：模态，与军团面板同级；快照/操作直连 CampFoundationFlow。
     // S10 走固定工位模式（营火 / 拒马 / 栅栏 / 箭塔四行）：供数与开工改由 S10ConstructionCoordinator 承担。
     const campBuildPanel = new CampBuildPanel({
@@ -596,20 +604,48 @@ export class S02ArmyRescueCoordinator {
 
   /** 每帧 tick（SanguoSceneLifecycleCoordinator 的 S02 分支调用）：推进施粥采集/巡查倒计时、围剿补员与斩将判定、待选目标指令。 */
   update(deltaTime) {
+    this._ensureCampWorldInputHook();
     this.ritual.update(deltaTime);
     this.battle.update(deltaTime);
-    this._tickSteward(deltaTime);
-    this._handlePendingCommand();
+    this._projectStewardOnce();
+    if (this._stewardProjectionTicks > 0) {
+      this._stewardProjectionTicks -= 1;
+      this._projectStewardMilestones();
+    }
     this._tickProtagonistHalfSit();
     this._assertProtagonistLyingPose();
     this._updateCampConstructionRuntime(deltaTime);
-    // M2 营建：建造模式世界输入（选址确认/栅栏调整）+ 首帧实体对账
+    // M2 营建：首帧实体对账 + 工事/生产/后勤推进（世界输入在 AFTER_SCENE 钩子）
     this.campFoundation.update(deltaTime);
     this._reconcileCampWalls();
     this._reconcileCampSiteOffset();
     this.teamBag.update(deltaTime);
     this._recoverFallenGenerals();
     this._ensureRecruitedHeroEntities();
+  }
+
+  /**
+   * 建造模式世界输入钩子（AFTER_SCENE 相位：小地图刷新后、inputFlow.flush 清帧前）。
+   * updateAfterBase 的旧时机在清帧之后，mouse.clicked 恒为 false——左键钉住营心/
+   * 右键取消等世界点击永远收不到。协调器创建于场景构造器（早于 enter() 建
+   * sceneRuntime），故按 runtime 实例懒注册，重入重建 runtime 后自动补挂。
+   * 军团待选指令的右键确认同为清帧后死点输入，一并挂本相位；运输车左键点车
+   * 是全场景语义，由 PlayerConvoyFlow 自行懒注册（playerConvoyWorldInput）。
+   */
+  _ensureCampWorldInputHook() {
+    const runtime = this.scene.sceneRuntime;
+    if (!runtime || this._campWorldInputRuntime === runtime) return;
+    this._campWorldInputRuntime = runtime;
+    runtime.onFramePhase(
+      FramePhase.AFTER_SCENE,
+      () => this.campFoundation.handleWorldInput(),
+      's02CampFoundationWorldInput'
+    );
+    runtime.onFramePhase(
+      FramePhase.AFTER_SCENE,
+      () => this._handlePendingCommand(),
+      's02ArmyPendingCommand'
+    );
   }
 
   /**
@@ -1008,6 +1044,17 @@ export class S02ArmyRescueCoordinator {
       scene._showScreenTip?.('营地已经立起，无需再扎。', { title: '扎营' });
       return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
     }
+    // 已在营地选址中：重复按令旗/任务标记不应判失败（触发器会记 buildModeBusy 失败日志），
+    // 直接重开面板并提示继续选址。
+    if (this.campFoundation.buildMode?.kind === 'camp-site') {
+      scene.context?.ui?.campSite?.open?.();
+      scene._showScreenTip?.('已在扎营选址中：移动鼠标选定营心，面板确认扎营。', { title: '扎营选址' });
+      return { ok: true, status: 'blocked', code: 'campSiteSelecting' };
+    }
+    if (this.campFoundation.buildMode) {
+      scene._showScreenTip?.('当前有其他建造操作进行中，先完成或取消再扎营。', { title: '扎营' });
+      return { ok: true, status: 'blocked', code: 'buildModeBusy' };
+    }
     const start = this.campFoundation.startCampSiteSelection({ source });
     if (start?.ok !== true) {
       if (start?.code === 'campAlreadyLaid') return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
@@ -1259,7 +1306,12 @@ export class S02ArmyRescueCoordinator {
     this._applySkirmishStance(armyId);
   }
 
-  /** 待选目标指令：右键点地面 → 军团移动驻守 / 箭塔建造（按 pending.key 分流）。 */
+  /**
+   * 待选目标指令：右键点地面 → 军团移动驻守 / 箭塔建造（按 pending.key 分流）。
+   * 由 AFTER_SCENE 帧钩子驱动（输入清帧前）——update 的旧时机在 updateAfterBase
+   * （清帧后），mouse.clicked 恒为 false，右键确认从未生效。UI 消费过的点击
+   * （markMouseClickHandled 置 clicked=false）在此自然跳过。
+   */
   _handlePendingCommand() {
     const pending = this._pendingCommand;
     if (!pending) return;
@@ -1440,6 +1492,8 @@ export class S02ArmyRescueCoordinator {
     });
     if (!entity) return { ok: false, code: 'spawnFailed' };
     scene.armyCommandFlow?.syncUnits?.();
+    this._stewardProjectionTicks = Math.max(this._stewardProjectionTicks, 30);
+    this._projectStewardMilestones();
     return { ok: true, unitId };
   }
 
@@ -1494,6 +1548,7 @@ export class S02ArmyRescueCoordinator {
   recruitYellow() {
     if (this._storyFact('s02RecruitDone') === true) return { ok: true, idempotent: true };
     this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-yellow80', authoritative: true });
+    this._stewardProjectionTicks = Math.max(this._stewardProjectionTicks, 30);
     this.scene._showScreenTip?.('八十名黄巾信众当场入列。', { title: '招兵' });
     return { ok: true, recruited: 80 };
   }
@@ -1513,6 +1568,7 @@ export class S02ArmyRescueCoordinator {
       ? squadCap
       : resolveCommandCap({ command, rankValue: this._guardRankValue() });
     this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-guard', authoritative: true });
+    this._stewardProjectionTicks = Math.max(this._stewardProjectionTicks, 30);
     this.scene._showScreenTip?.(`一次入列（可统兵 ${cap}，由统率与官职决定）。`, { title: '招兵' });
     return { ok: true, cap };
   }
@@ -1553,6 +1609,8 @@ export class S02ArmyRescueCoordinator {
     } else {
       this.scene._showScreenTip?.('背包没有可入仓的粮食或铜钱。', { title: '粮仓' });
     }
+    this._stewardProjectionTicks = Math.max(this._stewardProjectionTicks, 30);
+    this._projectStewardMilestones();
     return { ok: true, food, copper };
   }
 
@@ -1614,23 +1672,41 @@ export class S02ArmyRescueCoordinator {
     const dx = Number(transform.position?.x) - gate.x;
     const dy = Number(transform.position?.y) - gate.y;
     if (dx * dx + dy * dy > 130 * 130) return { ok: false, code: 'notNearGate' };
-    this._submitFact('story.s02.stewardship.ready');
+    this._stewardshipReadyPending = true;
+    Promise.resolve(this._submitFact('story.s02.stewardship.ready'))
+      .then(result => { if (result?.ok === false) this._stewardshipReadyPending = false; })
+      .catch(() => { this._stewardshipReadyPending = false; });
     this.scene._showScreenTip?.('你放下营中事务，命亲卫整队——即刻南下。', { title: '即刻启程' });
     return { ok: true };
   }
 
-  _tickSteward(deltaTime) {
+  /**
+   * 营地交接后只补算一次经营里程碑（建筑完工/招兵/入仓事件会另行触发同一方法）。
+   * 「四项达两项」的门槛已回到任务数据（state.condition），这里只负责把世界态投影成事实。
+   */
+  _projectStewardOnce() {
+    if (this._stewardProjected || this.scene.currentSceneId !== 'S02') return;
+    if (this._storyFact('s02CampHandover') !== 'joined'
+      && this._storyFact('s02CampHandover') !== 'independent') return;
+    this._stewardProjected = true;
+    this._projectStewardMilestones();
+  }
+
+  /** 世界态 → 经营里程碑事实（muster 兵员 / supply 备粮）；重复提交由 markSteward 去重。 */
+  _projectStewardMilestones() {
     const handover = this._storyFact('s02CampHandover');
     if (handover !== 'joined' && handover !== 'independent') return;
-    if (this._storyFact('s02StewardshipReady') === true) return;
-    this._stewardAccumulator += Number(deltaTime) || 0;
-    if (this._stewardAccumulator < 0.5) return;
-    this._stewardAccumulator = 0;
+    if (this._storyFact('s02StewardshipReady') === true || this._stewardshipReadyPending) return;
     // 围剿失败：营地残破，跳过 N1~N4，只留急报与应召
-    if (this._storyFact('s02RaidFailed') === true && !this._departNotified) {
-      this._departNotified = true;
-      this._submitFact('story.s02.stewardship.ready');
-      this.scene._showScreenTip?.('营地残破，仓廪一空。信使来报：广宗告急，即刻南下。', { title: '急报' });
+    if (this._storyFact('s02RaidFailed') === true) {
+      if (!this._departNotified) {
+        this._departNotified = true;
+        this._stewardshipReadyPending = true;
+        Promise.resolve(this._submitFact('story.s02.stewardship.ready'))
+          .then(result => { if (result?.ok === false) this._stewardshipReadyPending = false; })
+          .catch(() => { this._stewardshipReadyPending = false; });
+        this.scene._showScreenTip?.('营地残破，仓廪一空。信使来报：广宗告急，即刻南下。', { title: '急报' });
+      }
       return;
     }
     const units = [...(this.scene.armyCommandFlow?.system?.units?.values?.() || [])];
@@ -1642,12 +1718,6 @@ export class S02ArmyRescueCoordinator {
     if (guards >= 5) this.markSteward('story.s02.steward.muster');
     const camp = this.scene.foodLedgerSystem?.getCamp?.('camp.s02.field');
     if ((Number(camp?.stock?.food) || 0) >= 15) this.markSteward('story.s02.steward.supply');
-    const flags = ['s02StewardStore', 's02StewardCraft', 's02StewardMuster', 's02StewardSupply'];
-    const done = flags.filter(key => this._storyFact(key) === true || this._stewardPending.has(key)).length;
-    if (done >= 2) {
-      this._submitFact('story.s02.stewardship.ready');
-      this.scene._showScreenTip?.('营中事务已上手。一骑快马冲进营门：广宗告急！', { title: '急报' });
-    }
   }
 
   /** 主角昏倒：置位倒地状态（对话锁输入之外的长效操作禁用）并开启剧情保护（敌人停止索敌）。 */
@@ -2319,6 +2389,8 @@ export class S02ArmyRescueCoordinator {
       scene.syncFoodLedgerArmies?.();
       scene.syncWarLogisticsState?.();
       this.markSteward('story.s02.steward.store');
+      this._stewardProjectionTicks = Math.max(this._stewardProjectionTicks, 30);
+      this._projectStewardMilestones();
     }
     const army = ledger?.getArmy?.(context.armyId) || null;
     const failureText = {

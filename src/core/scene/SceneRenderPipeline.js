@@ -225,6 +225,8 @@ export class SceneRenderPipeline {
       Object.assign((_scene, ctx) => this.context?.ui?.taskJournal?.render?.(ctx), { modalName: 'taskJournal' }),
       // 营建面板（军营营帐交互入口：单体建筑选址 + 栅栏环成圈/调整）
       Object.assign((_scene, ctx) => this.context?.ui?.campBuild?.render?.(ctx), { modalName: 'campBuild' }),
+      // 扎营选址面板（外形/尺寸 chips + 营址状态 + 确认扎营/取消；漏登记则面板永不渲染）
+      Object.assign((_scene, ctx) => this.context?.ui?.campSite?.render?.(ctx), { modalName: 'campSite' }),
       // 统一成长面板属于模态 UI，只从显式 SceneContext 读取。
       Object.assign((_scene, ctx) => this.context?.ui?.progression?.render?.(ctx), { modalName: 'progression' }),
       Object.assign((scene, ctx) => scene.notificationSystem?.render(ctx), { modalName: 'notifications' }),

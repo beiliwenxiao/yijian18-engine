@@ -1372,12 +1372,10 @@ export class CampFoundationFlow {
   // ─── 帧驱动：输入处理 + 对账 ─────────────────────────────────────────────
 
   /**
-   * 帧更新（S02 协调器 update 委托）：首帧营建对账 + 建造模式世界输入。
-   * 输入口径：面板自身区域的点击由 UIClickHandler 消费（此处按面板矩形跳过），
-   * 世界左键 = 确认/调整交互，右键 = 调整模式删点/其余模式取消。
+   * 帧更新（S02 协调器 update 委托）：首帧营建对账 + 工事/生产/后勤推进。
+   * 建造模式世界输入在 handleWorldInput（AFTER_SCENE 帧钩子驱动，输入清帧前）。
    */
   update(deltaTime = 0) {
-    const scene = this.scene;
     this.reconcileCampBuild();
     // M3：摧毁工事推进（缺口/弹员/停射）+ 最近可交互工事计算（建造模式中暂停交互）
     this._processDestroyedDefenses();
@@ -1390,6 +1388,16 @@ export class CampFoundationFlow {
     this._logisticsClock += Math.max(0, Number(deltaTime) || 0);
     this._updateWorkerWalks(deltaTime);
     this._updateCampLogistics();
+  }
+
+  /**
+   * 建造模式世界输入（左键确认/钉住营心，右键取消/删点）。
+   * 必须由 AFTER_SCENE 帧钩子驱动（小地图刷新后、inputFlow.flush 清帧前）——
+   * 旧调用点在 updateAfterBase（super.update 之后），mouse.clicked 已被清帧，
+   * 世界点击永远不可见（表现为虚线框在但左键/右键无响应）。
+   */
+  handleWorldInput() {
+    const scene = this.scene;
     const mode = this.buildMode;
     if (!mode) return;
     const input = scene.inputManager;

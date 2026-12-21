@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T13:06:22.459Z",
+  "generatedAt": "2026-12-21T13:23:20.128Z",
   "stats": {
     "modules": 801,
-    "lines": 314281
+    "lines": 314319
   },
   "contexts": [
     {
@@ -688,7 +688,8 @@
         "war.army": 3,
         "character": 1,
         "network.social": 1,
-        "game.story": 30
+        "game.story": 30,
+        "logistics": 1
       },
       "events": {
         "emitted": ["attackPerformed", "climbPerformed", "dialogueEnd"],
@@ -6376,14 +6377,14 @@
       "name": "军需、运输与遭遇",
       "layer": "game",
       "summary": "军需补给、粮草账本、运输队、载具、关税遭遇与救援",
-      "lines": 8160,
+      "lines": 8188,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/PlayerConvoyFlow.js",
-          "lines": 781,
+          "lines": 809,
           "summary": "战马（购马入口生成；闲置无骑手时计入牵引计数）",
           "classes": ["PlayerConvoyFlow"],
-          "methods": ["spawnCart", "spawnHorse", "settleForageDay", "setMode", "orderCartMove", "pickAt", "igniteCart", "handleBurnedDown", "update", "destroyCart", "openCargo", "serialize", "restore", "removeVehicle", "dispose"],
+          "methods": ["spawnCart", "spawnHorse", "settleForageDay", "setMode", "orderCartMove", "pickAt", "igniteCart", "handleBurnedDown", "update", "handleWorldInput", "destroyCart", "openCargo", "serialize", "restore", "removeVehicle", "dispose"],
           "events": {
             "emitted": [],
             "listened": []
@@ -6664,7 +6665,8 @@
         "character": 1,
         "combat": 1,
         "war.army": 2,
-        "effects": 1
+        "effects": 1,
+        "scene.runtime": 1
       },
       "usedBy": {
         "war.army": 1,
@@ -7577,7 +7579,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 22082,
+      "lines": 22092,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7665,7 +7667,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 2848,
+          "lines": 2858,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "prepareCampSiteProjection", "enterCampSiteSelection", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation", "recruitYellow", "recruitGuard", "depositToWarehouse", "markSteward"],
