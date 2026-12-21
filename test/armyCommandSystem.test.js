@@ -625,6 +625,23 @@ describe('ArmyCommandSystem M5 简化改造（预设+偶尔覆盖）', () => {
     expect(system.getSelectionSlot()).toBe('commander');
   });
 
+  it('resolveIntentAt / executeIntentForUnits：纯判定与 orderIntent 一致，可对指定单位免选中下令', () => {
+    const commander = makeBody('commander', { x: 0, y: 0 });
+    system.setCommanderProvider(() => commander);
+    const enemy = makeEnemy('wolf', { x: 400, y: 0 });
+    system.setEnemies([enemy]);
+    expect(system.resolveIntentAt({ x: 395, y: 5 }).intent).toBe('assault');
+    expect(system.resolveIntentAt({ x: 500, y: 300 }).intent).toBe('hold');
+    expect(system.resolveIntentAt({ x: 10, y: 5 }).intent).toBe('regroup');
+
+    // 未调用 setSelection：executeIntentForUnits 直接对传入单位生效（军队模式 A 确认路径）
+    const units = [...system.units.values()].map(unit => unit.entity);
+    const result = system.executeIntentForUnits({ x: 500, y: 300 }, units);
+    expect(result).toMatchObject({ ok: true, intent: 'hold', count: 2 });
+    expect(system.units.get('u1').entity.getComponent('commandState').stance).toBe('hold');
+    expect(system.getSelectionSlot()).toBe('commander'); // 不改选择槽
+  });
+
   it('orderIntent 跳过 rescue 姿态单位（搬运任务优先）', () => {
     const commander = makeBody('commander', { x: 0, y: 0 });
     system.setCommanderProvider(() => commander);

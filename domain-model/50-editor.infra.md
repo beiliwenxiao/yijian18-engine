@@ -149,7 +149,7 @@
 - [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：§3.5 的骨骼方向配置校验告警（SkeletonAssetValidator warnings）经本上下文的 `/api/skeleton-asset-transaction` 保存链路随保存返回。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（39 个，11,804 行）
+### 模块清单（39 个，11,865 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -182,7 +182,7 @@
 | [AtomicDiskAdapter.js](file:///d:/yijian18-engine/src/dev/AtomicDiskAdapter.js) | 346 | AtomicDiskAdapter | initialize, commit, commitPrepared | Node/Vite 开发宿主的 canonical 磁盘事务适配器 |
 | [ContentEncodingGuard.js](file:///d:/yijian18-engine/src/dev/ContentEncodingGuard.js) | 65 |  |  | ContentEncodingGuard - 内容文本写入前的乱码防线（2026-11-24） |
 | [ContentExtensionGate.js](file:///d:/yijian18-engine/src/dev/ContentExtensionGate.js) | 110 | ContentExtensionGate | captureJavaScriptSnapshot, inspect, verifyRestart | 为 schema/capability/ActionDescriptor 已可表达的内容变更提供 JSON-only 门禁 |
-| [EditorFileApiPlugin.js](file:///d:/yijian18-engine/src/dev/EditorFileApiPlugin.js) | 720 |  |  | 合并后的 canonical project → 主文件内容（剥离分片字段，保留 shards 声明） |
+| [EditorFileApiPlugin.js](file:///d:/yijian18-engine/src/dev/EditorFileApiPlugin.js) | 781 |  |  | 读取原始请求体文本（不做 JSON.parse/转义） |
 | [JavaScriptAuditGate.js](file:///d:/yijian18-engine/src/dev/JavaScriptAuditGate.js) | 419 |  |  | 引擎平台基础设施判定 |
 | [LibraryItemImageTransaction.js](file:///d:/yijian18-engine/src/dev/LibraryItemImageTransaction.js) | 219 |  |  | 在同一次磁盘事务中提交 library、Asset Manifest 与可选 PNG 导入 |
 | [SceneAudioAssetTransaction.js](file:///d:/yijian18-engine/src/dev/SceneAudioAssetTransaction.js) | 232 |  |  | 音频登记事务 |

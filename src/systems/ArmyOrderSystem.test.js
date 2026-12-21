@@ -83,12 +83,17 @@ describe('ArmyOrderSystem 战略指令（M3 3B）', () => {
     expect(snapshot.commanderCleared).toBe(false);
   });
 
-  it('六指令：attack/move/siege 需目标、defend/camp 免目标、未知指令拒绝', () => {
-    expect(ARMY_ORDER_TYPES).toEqual(['attack', 'defend', 'transport', 'move', 'camp', 'siege']);
+  it('九指令（模块 15 军令）：行军/攻击/伏兵/攻城/围城/劫掠/驻守/运输/扎营；需目标项缺目标拒绝', () => {
+    expect(ARMY_ORDER_TYPES).toEqual([
+      'move', 'attack', 'ambush', 'assault', 'siege', 'raid', 'defend', 'transport', 'camp'
+    ]);
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'attack' }).code).toBe('targetRequired');
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'attack', target: { x: 100, y: 0 } }).ok)
       .toBe(true);
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'siege' }).code).toBe('targetRequired');
+    expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'assault' }).code).toBe('targetRequired');
+    expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'raid' }).code).toBe('targetRequired');
+    expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'ambush' }).ok).toBe(true);
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'defend' }).ok).toBe(true);
     expect(system.issueOrder({ unitId: 'army.s02.guard', order: 'camp', target: { x: 30, y: 0 } }).ok)
       .toBe(true);

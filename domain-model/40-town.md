@@ -30,7 +30,8 @@
 |---|---|---|---|
 | 营建（construction） | 把材料变成建筑的施工过程：发起、材料托管、工期、完成、取消、维修 | [ConstructionSystem.js](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js#L13-L15) | 工程键 `construction` |
 | 营建定义（definition） | 施工配方：costs/duration/experience/maxDurability/manned/stations 等，注册时归一化校验 | [registerDefinitions](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js#L42-L57) | `construction.definitions[]` |
-| 工位（site） | 施工地点白名单条目：id、definitionId、sceneId；固定工位一地一建筑，营地实例 `site.camp.<key>:<n>` 支持同类多栋 | validateSite 注入（[SanguoGameLoaderCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js#L470-L501)） | `construction.sites[]` |
+| 工位（site） | 施工地点白名单条目：id、definitionId、sceneId；固定工位一地一建筑，营地实例 `site.camp.<definitionId 后缀>:<n>`（如 `site.camp.arrow_tower:1`）支持同类多栋 | validateSite 注入（[SanguoGameLoaderCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js#L470-L501)） | `construction.sites[]` |
+| 营地政令 | 营地面板（CampBuildPanel）政令页：造车/购马/购马具/造箭塔/征兵/训练骑兵/工坊器械占位（M15-7 仅扩展位）；仅营地内可执行；由 `S02ArmyRescueFlow.getDecreeSnapshot / executeDecreeAction` 提供，训练队列 `storyState.cavalryTraining.queue` 入档 | [CampDecreeSnapshot](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js)、[CampBuildPanel](file:///d:/yijian18-engine/src/ui/CampBuildPanel.js) | `storyState.cavalryTraining`、`storyState.s02Camp` |
 | 生产工位（station） | 建成后的岗位：kind ∈ craft/forge/repair，挂配方与工位数，由 ProductionSystem 执行 | [_normalizeStations](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js#L685-L710) | `definitions[].stations[]` |
 | 结构（structure） | 营建账本中「已建成/施工中」条目（siteId/definitionId/durability）；ECS 建筑组件是运行时事实源，经 synchronizeStructure 回写镜像 | [synchronizeStructure](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js#L103-L117) | 存档 `constructionState` |
 | 播种（seed） | 剧情前置建筑直接登记为已建成（铁匠铺/工坊/制皮架），幂等、不扣材料、不建检查点 | [seedStructures](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js#L70-L101) | 运行时 |
@@ -62,6 +63,7 @@
 | `constructionStarted`、`constructionCompleted`、`constructionCancelled`、`constructionRepaired`、`constructionRepairRolledBack` | 回调形态；场景转成 `construction.*` 触发器事件（补 siteId） | [SanguoGameLoaderCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js#L459-L469) |
 | `city.productionSettled`、`city.moraleChanged`、`city.recruitPoolUpdated`、`city.famine`、`city.recruited`、`city.siegeStarted`、`city.siegeLifted`、`city.captured`、`city.transportDispatched` | cityId、day、变化前后值；经 publishApplicationEvent 成为提交后应用事件（示例工程未装配 cityAdmin，当前无消费方） | [_emit](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js#L659-L666) |
 | `armyCampLaid` | {x, y}；营地落成剧情事件（campLaidEvent 可配置），在触发器应用事件白名单中 | [CampFoundationFlow L210-L214](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js#L210-L214) |
+| `army.raidResolved` | 模块 15 劫掠结算（由 SceneArmyOrderFlow 发）：unitId/nodeId/gains/reputationDelta/day；产出资源入账，村镇进入 `warState.villageRaids` 冷却 | [SceneArmyOrderFlow._resolveRaidEncounter](file:///d:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) |
 
 `constructionProgress` 在 update 工期推进中每帧触发，属进度回调，不列。
 
@@ -116,8 +118,8 @@
 新增一种营建建筑（营地营建面板可建）：
 
 1. 在 game.project.json `construction.definitions[]` 加施工定义。`_normalizeDefinition` 校验：costs 非空且每项 itemId/quantity>0、duration ≥0.1、maxDurability ≥1、stations 的 kind ∈ craft/forge/repair 且 id 定义内唯一。
-2. 在 `construction.sites[]` 登记 `site.camp.<key>`（definitionId + sceneId）。validateSite 校验场景与定义匹配，并按场景事实门放行（S02 要求 s02CampLaid）。
-3. 在 S02ArmyRescueFlow 的 `buildables[]` 加条目（key/definitionId/buildingType/width/height/footprint，可选 controllable+towerCombat、stationId、granary）。CampFoundationFlow 直接消费，`site.camp.<key>:<n>` 实例自动支持同类多栋，完工按 storyState 位置生成建筑实体。
+2. 在 `construction.sites[]` 登记 `site.camp.<definitionId 后缀>`（definitionId + sceneId，如 `site.camp.training_ground`）。validateSite 校验场景与定义匹配，并按场景事实门放行（S02 要求 s02CampLaid）。
+3. 在 S02ArmyRescueFlow 的 `buildables[]` 加条目（key/definitionId/buildingType/width/height/footprint，可选 controllable+towerCombat、stationId、granary、viaDecree）。CampFoundationFlow 直接消费，`site.camp.<definitionId 后缀>:<n>` 实例自动支持同类多栋，完工按 storyState 位置生成建筑实体；`viaDecree:true`（如箭塔）入口只在政令页出现。训练场 `trainingGround`（construction.camp.training_ground）是政令训练骑兵的前置建筑。
 4. 需要生产工位时在定义里写 `stations[]` 并注册对应配方；需要驻军容量/粮仓扩容时给条目标 barracks/granary，`_syncCampCapacity` 自动对账。
 
 其它扩展入口：
@@ -147,24 +149,24 @@
 - [14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S10 四件套迁营地建造面板、建造入口收敛的后续规划。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（10 个，6,207 行）
+### 模块清单（10 个，6,529 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [BuildingNpcFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcFlow.js) | 555 | BuildingNpcFlow | registerRole, storyState, isUnlocked, unlock, getMapMarkers, interact, execute, resolveCapacity … | BuildingNpcFlow - 建筑前 NPC 交互骨架（场景交互 + 大地图点选共用） |
 | [BuildingNpcRoles.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcRoles.js) | 363 |  |  | BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器 |
 | [CampFenceRing.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js) | 253 |  |  | CampFenceRing - 栅栏环纯函数规划（camp-building-plan.md M2，决策点 2） |
-| [CampFoundationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 2763 | CampFoundationFlow | registerFieldCamp, handleCampCompleted, startBarracksTentUpgrade, handleCampConstructionTerminal, getCampCenter, isCampReady, getPanelSnapshot, toggleBuildPanel … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
+| [CampFoundationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 2790 | CampFoundationFlow | registerFieldCamp, handleCampCompleted, startBarracksTentUpgrade, handleCampConstructionTerminal, getCampCenter, isCampReady, isPlayerInCamp, countCompletedCampBuildings … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
 | [BuildingComponent.js](file:///d:/yijian18-engine/src/ecs/components/BuildingComponent.js) | 100 | BuildingComponent<Component> | takeDamage, isAlive, getHpRatio, serialize, deserialize | 建筑组件 —— 城墙/城门/箭塔/兵营等（§14.3） |
 | [CityAdministrationService.js](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js) | 670 | CityAdministrationService | setCity, getCity, listCities, registerCamp, removeCamp, settleDay, applyMoraleChange, relief … | CityAdministrationService - 城镇与内政（模块 7 · M7） |
 | [ConstructionSystem.js](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js) | 727 | ConstructionSystem | registerDefinitions, getDefinition, getStructure, getPending, getStructures, seedStructures, synchronizeStructure, prepareRepairDraft … | 通用营建领域系统 |
-| [CampBuildPanel.js](file:///d:/yijian18-engine/src/ui/CampBuildPanel.js) | 384 | CampBuildPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, render | CampBuildPanel - 营建面板（模态，与军团面板同级；军营营帐交互入口） |
+| [CampBuildPanel.js](file:///d:/yijian18-engine/src/ui/CampBuildPanel.js) | 679 | CampBuildPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, handleInput, render | 顶部页签 |
 | [CampSitePanel.js](file:///d:/yijian18-engine/src/ui/CampSitePanel.js) | 281 | CampSitePanel<UIElement> | open, close, containsPoint, handleMouseMove, handleMouseClick, render | CampSitePanel - 扎营选址面板（模态，扎营双入口统一交互的参数/确认端） |
 | [CityStateSummaryPanel.js](file:///d:/yijian18-engine/src/ui/CityStateSummaryPanel.js) | 111 | CityStateSummaryPanel<UIElement> | setSnapshot, render | 只绘制调用方提供的领域快照，不持有也不修改 Blackboard |
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「UI 框架」(3)、「ECS 内核」(1)、「军团与大地图战争」(1)、「角色成长」(1)、「世界、地形与移动」(1)、「物品、背包与掉落」(1)
+- 上游：「UI 框架」(3)、「输入与平台适配」(2)、「ECS 内核」(1)、「军团与大地图战争」(1)、「角色成长」(1)、「世界、地形与移动」(1)、「物品、背包与掉落」(1)
 - 下游：「三国张角剧情场景流程」(8)、「场景运行时」(3)、「ECS 内核」(2)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）

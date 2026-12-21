@@ -193,6 +193,20 @@ export class PlayerConvoyFlow {
   }
 
   /**
+   * 训练骑兵消耗一匹战马（模块 15 · M15-6）：移除实体并注销车辆登记。
+   * @returns {{ok:boolean, horseEntityId?:string, code?:string}}
+   */
+  consumeHorse() {
+    const lastId = [...this.horses.keys()].pop();
+    if (!lastId) return { ok: false, code: 'noHorse' };
+    const entry = this.horses.get(lastId);
+    this.scene.context?.systems?.vehicle?.unregisterVehicle?.(entry?.entity);
+    if (entry?.entity) this.scene.entityStore?.remove?.(entry.entity);
+    this.horses.delete(lastId);
+    return { ok: true, horseEntityId: lastId };
+  }
+
+  /**
    * 战马草料日结（第 7 批遗留补齐）：每匹 2 草料/游戏日，从玩家随身草料扣；
    * 连续 2 日缺草 → 最晚一匹马离队（牵引退化人力）。幂等：_forageSettledDay。
    */

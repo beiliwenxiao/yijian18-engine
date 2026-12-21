@@ -30,8 +30,23 @@ import { createSiege, siegeRound, describeSiege } from './SiegeState.js';
 /** 四选后果（顺序即确认框按钮顺序）。 */
 export const ENCOUNTER_CHOICES = Object.freeze(['ambush', 'detour', 'fight', 'retreat']);
 
-/** 遭遇目标类别。 */
-export const ENCOUNTER_KINDS = Object.freeze(['field', 'city', 'pass', 'banditLair']);
+/** 遭遇目标类别（模块 15：新增 village 劫掠目标）。 */
+export const ENCOUNTER_KINDS = Object.freeze(['field', 'city', 'pass', 'banditLair', 'village']);
+
+/** 劫掠缺省参数（worldLogic.raid 可覆盖）：掠夺比例 / 声望扣减 / 冷却天数。 */
+export const DEFAULT_RAID = Object.freeze({
+  lootRatio: 0.5,
+  reputationDelta: -5,
+  cooldownDays: 3
+});
+
+/** 劫掠资源键 → 物品/账本 id。 */
+const RAID_LOOT_ITEM_IDS = Object.freeze({
+  food: 'resource.food',
+  copper: 'currency.copper',
+  wood: 'resource.wood',
+  iron: 'resource.iron'
+});
 
 /** combat 缺省值（spec §7.2 全量；内容可覆盖，缺键回退这里）。 */
 export const DEFAULT_COMBAT = Object.freeze({
@@ -152,6 +167,7 @@ export class EncounterResolver {
   constructor({
     combat = null,
     siege = null,
+    raid = null,
     rng = null,
     resolveUnitType = null,
     resolveHero = null,
@@ -162,6 +178,7 @@ export class EncounterResolver {
   } = {}) {
     this.combat = mergeCombat(combat);
     this.siege = siege && typeof siege === 'object' ? siege : null;
+    this.raid = { ...DEFAULT_RAID, ...(raid && typeof raid === 'object' ? raid : {}) };
     this.rng = typeof rng === 'function' ? rng : Math.random;
     this.resolveUnitType = typeof resolveUnitType === 'function' ? resolveUnitType : null;
     this.resolveHero = typeof resolveHero === 'function' ? resolveHero : null;
@@ -202,15 +219,22 @@ export class EncounterResolver {
     if (nextNodeId && layer) {
       const node = layer.getNode(nextNodeId);
       const owner = layer.getOwner(nextNodeId);
-      if (node && ['city', 'pass', 'banditLair'].includes(node.kind)
-        && owner && String(owner) !== factionId) {
+      const raidOrder = order.type === 'raid';
+      // 村镇节点只在劫掠军令下触发遭遇（普通行军路过村镇不拦）
+      const nodeKindHit = node && (['city', 'pass', 'banditLair'].includes(node.kind)
+        || (node.kind === 'village' && raidOrder));
+      // 村镇可为中立（无归属），劫掠仍可触发；城池/关隘/匪寨沿用原有「有敌对归属」判定
+      const hostile = owner != null
+        ? String(owner) !== factionId
+        : (node?.kind === 'village' && raidOrder);
+      if (nodeKindHit && hostile) {
         const nodeRadius = Math.max(1, num(this.combat.engageRadius, 120));
         const nodeDistance = distanceOf(pointOf(state.position), pointOf(node.position));
         if (!Number.isFinite(nodeDistance) || nodeDistance <= nodeRadius) {
           if (this._cooldownMatches(cooldown, { edgeId: currentEdgeId, nodeId: nextNodeId })) return null;
           return this._buildEncounter({
             state, order, layer, units, day,
-            kind: node.kind === 'banditLair' ? 'banditLair' : node.kind,
+            kind: node.kind,
             nodeId: nextNodeId,
             defender: node.kind === 'banditLair'
               ? units.find(unit => unit?.id === nextNodeId) || null
@@ -315,12 +339,14 @@ export class EncounterResolver {
     const defenderFactionId = defender?.factionId
       ?? (nodeId && layer?.getOwner ? layer.getOwner(nodeId) : null)
       ?? null;
+    // 强攻（攻城军令）：城池/关隘遭遇走「抵达即单回合结算」——fight 可用，不按日围城
+    const assault = order?.type === 'assault' && (kind === 'city' || kind === 'pass');
     const available = {
-      // 攻城/关隘不再四选：开围城（2026-12-03 裁定），fight 字段仅供旧调用兜底
+      // 常规攻城/关隘不再四选：开围城（2026-12-03 裁定）；强攻时 fight 可用
       ambush: kind === 'field' && this._canAmbush({ state, defender, layer, edgeId }),
       detour: kind === 'field' && this._detourRoute({ state, order, layer, edgeId }) != null,
-      fight: kind === 'field' || kind === 'banditLair',
-      retreat: kind === 'field' || kind === 'banditLair'
+      fight: kind === 'field' || kind === 'banditLair' || assault,
+      retreat: kind === 'field' || kind === 'banditLair' || assault
     };
     return {
       id: `encounter.${state.id}.${edgeId || nodeId || defender?.id || 'field'}.${++this._sequence}`,
@@ -328,6 +354,7 @@ export class EncounterResolver {
       kind,
       edgeId,
       nodeId,
+      assault,
       defenderUnitId: defender?.id != null ? String(defender.id) : null,
       defenderFactionId: defenderFactionId != null ? String(defenderFactionId) : null,
       attackerFactionId: state.factionId != null ? String(state.factionId) : null,
@@ -540,6 +567,39 @@ export class EncounterResolver {
     if (!fromNodeId || fromNodeId === nodeId) return { nodeIds: [fromNodeId], edgeIds: [] };
     const planned = layer.shortestPath(fromNodeId, nodeId);
     return planned.ok ? { nodeIds: planned.nodeIds, edgeIds: planned.edgeIds } : null;
+  }
+
+  // ─── 劫掠结算（模块 15 · M15-5：村镇节点即时产出 + 声望扣减）──────────
+
+  /**
+   * 劫掠结算（纯函数，不改状态）：按目标村镇节点 loot × raid.lootRatio 产出资源。
+   * @param {Object} input - { state, encounter, layer, config }
+   * @returns {{ok:boolean, nodeId?:string, gains?:Array<{itemId:string,quantity:number}>,
+   *   reputationDelta?:number, cooldownDays?:number, code?:string}}
+   */
+  resolveRaid({ state = null, encounter = null, layer = null, config = null } = {}) {
+    const nodeId = encounter?.nodeId != null ? String(encounter.nodeId) : '';
+    const node = nodeId && layer?.getNode ? layer.getNode(nodeId) : null;
+    if (!node || node.kind !== 'village') return { ok: false, code: 'raidTargetInvalid' };
+    const merged = { ...this.raid, ...(config && typeof config === 'object' ? config : {}) };
+    const ratio = clamp01(num(merged.lootRatio, DEFAULT_RAID.lootRatio));
+    const gains = [];
+    for (const [key, raw] of Object.entries(node.loot || {})) {
+      const amount = Math.floor(Math.max(0, num(raw, 0)) * ratio);
+      if (amount <= 0) continue;
+      const itemId = RAID_LOOT_ITEM_IDS[key] || (String(key).includes('.') ? String(key) : null);
+      if (!itemId) continue;
+      gains.push({ itemId, quantity: amount });
+    }
+    return {
+      ok: true,
+      nodeId,
+      gains,
+      reputationDelta: num(merged.reputationDelta, DEFAULT_RAID.reputationDelta),
+      cooldownDays: Math.max(1, Math.floor(num(merged.cooldownDays, DEFAULT_RAID.cooldownDays))),
+      defenderFactionId: layer?.getOwner?.(nodeId) ?? node.ownerFactionId ?? null,
+      day: num(encounter?.day, 1)
+    };
   }
 
   // ─── 围城回合（2026-12-03 裁定：攻城/关隘按日对撞，不进实时战斗）───

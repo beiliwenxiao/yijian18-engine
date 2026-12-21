@@ -249,5 +249,5 @@
 
 ### 内容数据
 - 内容库 `resourceNodes`（7 条）：野果丛(node.wild_berry)、苹果丛(node.apple_thicket)、野狼尸体(node.wolf_carcass)、枯木(node.dry_wood)、野生草药(node.wild_herb)、受损粮仓散粮(node.s09_granary_food)、宛城铁矿(node.s05_iron_ore)
-- 内容库 `recipes`（9 条）：削制木箭(recipe.wood_arrow)、拼装木盾(recipe.wooden_shield)、打制铁斧(recipe.iron_axe)、鞣制皮革(recipe.leather)、熔炼铁锭(recipe.iron_ingot)、打制铁箭头(recipe.iron_arrowhead)、攒制铁箭(recipe.iron_arrow)、制作木弓(recipe.camp_bow)、制造运输车(recipe.craft_convoy)
+- 内容库 `recipes`（10 条）：削制木箭(recipe.wood_arrow)、拼装木盾(recipe.wooden_shield)、打制铁斧(recipe.iron_axe)、鞣制皮革(recipe.leather)、熔炼铁锭(recipe.iron_ingot)、打制铁箭头(recipe.iron_arrowhead)、攒制铁箭(recipe.iron_arrow)、制作木弓(recipe.camp_bow)、制造运输车(recipe.craft_convoy)、制作马具(recipe.harness)
 <!-- AUTO-INVENTORY:END -->

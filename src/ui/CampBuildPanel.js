@@ -7,6 +7,8 @@
  ************************************************************/
 
 import { UIElement } from './UIElement.js';
+import { PadButton } from '../core/input/Xbox360Profile.js';
+import { UiNavStickReader } from '../core/input/UiNavStickReader.js';
 
 const GOLD = '#c9a227';
 const LABEL_COLOR = '#f0d080';
@@ -23,20 +25,29 @@ const PADDING_X = 12;
 const TITLE_HEIGHT = 28;
 const BUTTON_WIDTH = 64;
 const CHIP_WIDTH = 72;
+/** 顶部页签：营建 / 政令（模块 15：政令与营地面板同一个面板） */
+const PANEL_TABS = Object.freeze([
+  { key: 'build', label: '营建' },
+  { key: 'decree', label: '政令' }
+]);
+const TAB_BAR_HEIGHT = 26;
+const TAB_WIDTH = 56;
+/** 政令行高：两行文字（名称/说明+消耗）+ 右侧按钮 */
+const DECREE_ROW_HEIGHT = 38;
+const DECREE_BUTTON_WIDTH = 68;
 
 /**
- * CampBuildPanel - 营建面板（模态，与军团面板同级；军营营帐交互入口）
+ * CampBuildPanel - 营地面板（模态，与军团面板同级；军营营帐交互入口；模块 15 政令与营建同一面板）
  *
- * 分区（自上而下）：
- * - 建筑列表：名称/单栋造价（背包持有量着色）/工期/已建栋数/施工进度 + 「选址」按钮
- *   （点击进入世界锚点吸附选址，左键世界确认）。
- * - 栅栏区：材质三选（木栅栏/拒马/土垒）× 形状二选（圆形/方形）+ 半径步进 +
- *   造价预览 + 「成圈」按钮；已有环时「调整布局」按钮（顶点/门位编辑）。
- * - 建造模式提示条 + 「完成」「取消」按钮（选址/成圈/调整模式各有语义）。
+ * 顶部页签：营建 / 政令。
+ * - 营建页：建筑列表（名称/造价/工期/已建栋数/进度 + 选址按钮）+ 栅栏区（材质/形状/半径/
+ *   成圈/调整）+ 建造模式提示条。数据源 getSnapshot（CampFoundationFlow.getPanelSnapshot）。
+ * - 政令页：资源行 + 政令清单（造车/购马/购马具/造箭塔/征兵/训练骑兵/工坊器械占位）+
+ *   已拥有计数。数据源 getDecreeSnapshot，执行回调 onDecreeAction。
  *
- * 数据经 getSnapshot 逐帧投影（CampFoundationFlow.getPanelSnapshot），
  * 操作经 onStartPlacement/onBuildFence/onSetFenceDraft/onEnterAdjust/
- * onConfirmBuild/onCancelBuild 回调写回。点击契约同 LegionPanel（UIClickHandler）。
+ * onConfirmBuild/onCancelBuild/onDecreeAction 回调写回。点击契约同 LegionPanel（UIClickHandler）；
+ * 手柄焦点导航由 handleInput 承担（左摇杆移动、A 激活、B/RS 关闭）。
  */
 export class CampBuildPanel extends UIElement {
   constructor(options = {}) {
@@ -60,30 +71,45 @@ export class CampBuildPanel extends UIElement {
     this.onEnterAdjust = typeof options.onEnterAdjust === 'function' ? options.onEnterAdjust : null;
     this.onConfirmBuild = typeof options.onConfirmBuild === 'function' ? options.onConfirmBuild : null;
     this.onCancelBuild = typeof options.onCancelBuild === 'function' ? options.onCancelBuild : null;
+    /** 政令页数据源：() => { campReady, inCamp, hint?, resources?, rows:[{key,name,detail,buttonLabel,disabled,reason?}], footer? } | null */
+    this.getDecreeSnapshot = typeof options.getDecreeSnapshot === 'function' ? options.getDecreeSnapshot : null;
+    /** 政令执行回调：(key) => void（造车/购马/购马具/造箭塔/征兵/训练骑兵） */
+    this.onDecreeAction = typeof options.onDecreeAction === 'function' ? options.onDecreeAction : null;
     this._closeHovered = false;
+    /** 当前页签：'build' 营建（默认）/ 'decree' 政令 */
+    this._tab = 'build';
+    this._tabRects = [];
     /** 每帧记录的命中矩形（面板绝对坐标） */
     this._placeButtons = [];
     this._styleChips = [];
     this._shapeChips = [];
     this._radiusButtons = [];
     this._actionButtons = [];
+    this._decreeButtons = [];
     this._lockedStyleKey = null;
     this._lockedShape = 'circle';
     this._lockedRadius = null;
+    /** 手柄焦点导航（左摇杆移动焦点，A 激活，B/RS 关闭） */
+    this._navReader = new UiNavStickReader();
+    this._focusables = [];
+    this._gamepadFocusIndex = -1;
   }
 
   open() {
     this.visible = true;
+    this._resetGamepadFocus();
     return true;
   }
 
   close() {
     this.visible = false;
+    this._resetGamepadFocus();
     return true;
   }
 
   toggle() {
     this.visible = !this.visible;
+    if (this.visible) this._resetGamepadFocus();
     return this.visible;
   }
 
@@ -117,6 +143,22 @@ export class CampBuildPanel extends UIElement {
       this.close();
       return true;
     }
+    for (const tab of this._tabRects) {
+      if (this._hit(tab, x, y)) {
+        this._tab = tab.key;
+        this._resetGamepadFocus();
+        return true;
+      }
+    }
+    if (this._tab === 'decree') {
+      for (const button of this._decreeButtons) {
+        if (this._hit(button, x, y)) {
+          if (button.disabled !== true) this.onDecreeAction?.(button.key);
+          return true;
+        }
+      }
+      return true;
+    }
     for (const entry of this._placeButtons) {
       if (this._hit(entry, x, y)) {
         if (entry.disabled !== true) this.onStartPlacement?.(entry.key);
@@ -145,20 +187,161 @@ export class CampBuildPanel extends UIElement {
     }
     for (const button of this._actionButtons) {
       if (this._hit(button, x, y)) {
-        if (button.action === 'buildFence') {
-          // 成圈带面板本地选中态（材质/形状/半径），未调整过时由 flow 用默认值
-          this.onBuildFence?.(this._activeStyleKey(button.styleKey), {
-            shape: this._lockedShape,
-            radius: this._lockedRadius
-          });
-        } else if (button.action === 'enterAdjust') this.onEnterAdjust?.();
-        else if (button.action === 'confirm') this.onConfirmBuild?.();
-        else if (button.action === 'cancel') this.onCancelBuild?.();
+        this._activateActionButton(button);
         return true;
       }
     }
     // 面板内空白点击也消费（防穿透到世界层）
     return true;
+  }
+
+  _activateActionButton(button) {
+    if (button.action === 'buildFence') {
+      // 成圈带面板本地选中态（材质/形状/半径），未调整过时由 flow 用默认值
+      this.onBuildFence?.(this._activeStyleKey(button.styleKey), {
+        shape: this._lockedShape,
+        radius: this._lockedRadius
+      });
+    } else if (button.action === 'enterAdjust') this.onEnterAdjust?.();
+    else if (button.action === 'confirm') this.onConfirmBuild?.();
+    else if (button.action === 'cancel') this.onCancelBuild?.();
+  }
+
+  /**
+   * 模态输入（handleModalInput 转发）：可见即按模态吞掉世界输入（移动/攻击/交互）；
+   * 面板内左键沿用 handleMouseClick；标题栏左键返回 false 让拖拽走 uiClickHandler；
+   * 面板外左键不消费 mouse（营地选址在 CampFoundationFlow.handleWorldInput 直接读原始点击）；
+   * 手柄摇杆导航 + A 激活 + B/RS 关闭。
+   */
+  handleInput({ inputManager = null, gamepad = null } = {}) {
+    if (!this.visible) return false;
+    if (inputManager?.isMouseClicked?.() && !inputManager.isMouseClickHandled?.()) {
+      const point = inputManager.getMousePosition?.() || { x: 0, y: 0 };
+      const button = inputManager.getMouseButton?.() === 2 ? 'right' : 'left';
+      if (button === 'left' && this.containsPoint(point.x, point.y)) {
+        const titleBar = this.getTitleBarRect();
+        const inTitleBar = point.x >= titleBar.x && point.x <= titleBar.x + titleBar.width
+          && point.y >= titleBar.y && point.y <= titleBar.y + titleBar.height;
+        if (inTitleBar) return false;
+        this.handleMouseClick(point.x, point.y, button);
+        inputManager.markMouseClickHandled?.();
+      }
+    }
+    if (gamepad?.isConnected?.()) {
+      if (gamepad.isButtonPressed?.(PadButton.B) || gamepad.isButtonPressed?.(PadButton.RS)) {
+        this.close();
+      } else {
+        const direction = this._readLeftStickDirection(gamepad);
+        if (direction) this._moveGamepadFocus(direction);
+        if (gamepad.isButtonPressed?.(PadButton.A) === true) this._activateGamepadFocus();
+      }
+    }
+    return true;
+  }
+
+  _resetGamepadFocus() {
+    this._navReader?.reset?.();
+    this._gamepadFocusIndex = -1;
+  }
+
+  _readLeftStickDirection(gamepad) {
+    if (!this._navReader) return null;
+    const { x, y } = this._navReader.read(gamepad, { dominant: true });
+    if (x < 0) return 'left';
+    if (x > 0) return 'right';
+    if (y < 0) return 'up';
+    if (y > 0) return 'down';
+    return null;
+  }
+
+  _moveGamepadFocus(direction) {
+    if (!this._focusables?.length) return false;
+    const delta = direction === 'left' || direction === 'up' ? -1 : 1;
+    if (this._gamepadFocusIndex < 0) {
+      this._gamepadFocusIndex = delta > 0 ? 0 : this._focusables.length - 1;
+      return true;
+    }
+    this._gamepadFocusIndex = (this._gamepadFocusIndex + delta + this._focusables.length)
+      % this._focusables.length;
+    return true;
+  }
+
+  _activateGamepadFocus() {
+    const item = this._focusables?.[this._gamepadFocusIndex];
+    if (!item || item.disabled === true) return false;
+    switch (item.kind) {
+      case 'close':
+        this.close();
+        return true;
+      case 'tab':
+        this._tab = item.key;
+        return true;
+      case 'place':
+        this.onStartPlacement?.(item.key);
+        return true;
+      case 'styleChip':
+        this._lockedStyleKey = item.key;
+        return true;
+      case 'shapeChip':
+        this._lockedShape = item.key;
+        this.onSetFenceDraft?.({ shape: item.key });
+        return true;
+      case 'radius': {
+        const next = Math.max(80, (this._lockedRadius ?? item.radius) + item.delta);
+        this._lockedRadius = next;
+        this.onSetFenceDraft?.({ radius: next });
+        return true;
+      }
+      case 'action':
+        this._activateActionButton(item);
+        return true;
+      case 'decree':
+        this.onDecreeAction?.(item.key);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  _collectGamepadFocusables() {
+    const list = [];
+    const push = (kind, rect, extra) => {
+      if (!rect) return;
+      list.push({
+        kind,
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        disabled: rect.disabled === true,
+        ...(extra || {})
+      });
+    };
+    for (const tab of this._tabRects) push('tab', tab, { key: tab.key });
+    if (this._tab === 'decree') {
+      for (const button of this._decreeButtons) push('decree', button, { key: button.key });
+    } else {
+      for (const entry of this._placeButtons) push('place', entry, { key: entry.key });
+      for (const chip of this._styleChips) push('styleChip', chip, { key: chip.key });
+      for (const chip of this._shapeChips) push('shapeChip', chip, { key: chip.key });
+      for (const button of this._radiusButtons) push('radius', button, { delta: button.delta, radius: button.radius });
+      for (const button of this._actionButtons) push('action', button, button);
+    }
+    push('close', this._closeButtonRect());
+    this._focusables = list;
+    if (list.length === 0) this._gamepadFocusIndex = -1;
+    else if (this._gamepadFocusIndex >= list.length) this._gamepadFocusIndex = list.length - 1;
+  }
+
+  _drawGamepadFocus(ctx) {
+    if (this._gamepadFocusIndex < 0 || this._gamepadFocusIndex >= this._focusables.length) return;
+    const rect = this._focusables[this._gamepadFocusIndex];
+    if (!rect || rect.disabled === true) return;
+    ctx.save();
+    ctx.strokeStyle = '#ffd34d';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rect.x + 1, rect.y + 1, Math.max(0, rect.width - 2), Math.max(0, rect.height - 2));
+    ctx.restore();
   }
 
   /** 成圈使用的材质 key：成圈模式下跟随模式，未进入时用面板选中态。 */
@@ -168,18 +351,31 @@ export class CampBuildPanel extends UIElement {
 
   render(ctx) {
     if (!this.visible || !ctx) return;
-    const snapshot = this.getSnapshot?.() || null;
     this._placeButtons = [];
     this._styleChips = [];
     this._shapeChips = [];
     this._radiusButtons = [];
     this._actionButtons = [];
+    this._decreeButtons = [];
+    this._tabRects = [];
+    this._focusables = [];
+    if (this._tab === 'decree') {
+      this._renderDecreePage(ctx);
+      this._collectGamepadFocusables();
+      this._drawGamepadFocus(ctx);
+      return;
+    }
+    const snapshot = this.getSnapshot?.() || null;
     if (!snapshot?.campReady) {
-      this.height = TITLE_HEIGHT + ROW_HEIGHT + PADDING_X;
+      this.height = TITLE_HEIGHT + TAB_BAR_HEIGHT + ROW_HEIGHT + PADDING_X;
       this._renderFrame(ctx, '营建');
+      this._renderTabs(ctx);
       ctx.font = '13px Microsoft YaHei, Arial';
       ctx.fillStyle = VALUE_COLOR;
-      ctx.fillText(snapshot.notReadyText || '先完成扎营，才能开始营建。', this.x + PADDING_X, this.y + TITLE_HEIGHT + ROW_HEIGHT / 2);
+      ctx.fillText(snapshot?.notReadyText || '先完成扎营，才能开始营建。', this.x + PADDING_X,
+        this.y + TITLE_HEIGHT + TAB_BAR_HEIGHT + ROW_HEIGHT / 2);
+      this._collectGamepadFocusables();
+      this._drawGamepadFocus(ctx);
       return;
     }
 
@@ -193,15 +389,114 @@ export class CampBuildPanel extends UIElement {
     // 模式提示 + 动作按钮
     if (snapshot.buildMode) rows.push({ kind: 'modeHint' });
 
-    this.height = TITLE_HEIGHT + SECTION_GAP + rows.length * ROW_HEIGHT + PADDING_X;
+    this.height = TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + rows.length * ROW_HEIGHT + PADDING_X;
     this._renderFrame(ctx, '营建');
+    this._renderTabs(ctx);
 
-    let cursorY = this.y + TITLE_HEIGHT + SECTION_GAP + ROW_HEIGHT / 2;
+    let cursorY = this.y + TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + ROW_HEIGHT / 2;
     for (const row of rows) {
       if (row.kind === 'building') this._renderBuildingRow(ctx, row.building, cursorY);
       else if (row.kind === 'fenceHeader') this._renderFenceSection(ctx, snapshot, cursorY);
       else if (row.kind === 'modeHint') this._renderModeHint(ctx, snapshot, cursorY);
       cursorY += ROW_HEIGHT;
+    }
+    this._collectGamepadFocusables();
+    this._drawGamepadFocus(ctx);
+  }
+
+  /** 顶部页签栏：营建 / 政令。 */
+  _renderTabs(ctx) {
+    const rowLeft = this.x + PADDING_X;
+    const tabY = this.y + TITLE_HEIGHT + 1;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    for (let index = 0; index < PANEL_TABS.length; index += 1) {
+      const tab = PANEL_TABS[index];
+      const rect = { x: rowLeft + index * (TAB_WIDTH + 5), y: tabY, width: TAB_WIDTH, height: TAB_BAR_HEIGHT - 4 };
+      this._tabRects.push({ ...rect, key: tab.key });
+      const active = this._tab === tab.key;
+      ctx.fillStyle = active ? CHIP_BG_ACTIVE : CHIP_BG;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+      ctx.fill();
+      ctx.strokeStyle = active ? GOLD : 'rgba(120,140,180,.25)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = active ? CHIP_TEXT_ACTIVE : CHIP_TEXT;
+      ctx.textAlign = 'center';
+      ctx.fillText(tab.label, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  /** 政令页（模块 15）：资源行 + 政令清单（造车/购马/造箭塔/征兵/训练骑兵/工坊器械占位）。 */
+  _renderDecreePage(ctx) {
+    const snapshot = this.getDecreeSnapshot?.() || null;
+    const rows = Array.isArray(snapshot?.rows) ? snapshot.rows : [];
+    const hasResources = snapshot?.resources != null;
+    const hasFooter = Boolean(snapshot?.footer);
+    const hint = snapshot?.hint ? 1 : 0;
+    this.height = TITLE_HEIGHT + TAB_BAR_HEIGHT + PADDING_X
+      + (snapshot ? 0 : ROW_HEIGHT)
+      + (hasResources ? ROW_HEIGHT : 0)
+      + (hint ? ROW_HEIGHT : 0)
+      + rows.length * DECREE_ROW_HEIGHT
+      + (hasFooter ? ROW_HEIGHT : 0);
+    this._renderFrame(ctx, this._tab === 'decree' ? '政令' : '营建');
+    this._renderTabs(ctx);
+    const rowLeft = this.x + PADDING_X;
+    const rowMaxWidth = this.width - PADDING_X * 2;
+    let cursorY = this.y + TITLE_HEIGHT + TAB_BAR_HEIGHT + 4;
+
+    if (hasResources) {
+      const r = snapshot.resources || {};
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(
+        `军粮 ${Math.max(0, Math.floor(Number(r.food) || 0))} · 军饷 ${Math.max(0, Math.floor(Number(r.copper) || 0))} · 木材 ${Math.max(0, Math.floor(Number(r.wood) || 0))} · 铁料 ${Math.max(0, Math.floor(Number(r.iron) || 0))}`,
+        rowLeft, cursorY + ROW_HEIGHT / 2, rowMaxWidth
+      );
+      cursorY += ROW_HEIGHT;
+    }
+    if (hint) {
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.fillStyle = BAD_COLOR;
+      ctx.fillText(String(snapshot.hint), rowLeft, cursorY + ROW_HEIGHT / 2, rowMaxWidth);
+      cursorY += ROW_HEIGHT;
+    }
+    if (!snapshot) {
+      ctx.font = '13px Microsoft YaHei, Arial';
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText('政令尚未开放。', rowLeft, cursorY + ROW_HEIGHT / 2);
+      return;
+    }
+    for (const row of rows) {
+      const disabled = row.disabled === true;
+      const buttonRect = {
+        x: rowLeft + rowMaxWidth - DECREE_BUTTON_WIDTH,
+        y: cursorY + (DECREE_ROW_HEIGHT - 24) / 2,
+        width: DECREE_BUTTON_WIDTH,
+        height: 24,
+        disabled,
+        key: row.key
+      };
+      this._decreeButtons.push(buttonRect);
+      ctx.font = '13px Microsoft YaHei, Arial';
+      ctx.fillStyle = disabled ? CHIP_TEXT : LABEL_COLOR;
+      ctx.fillText(String(row.name || row.key), rowLeft + 2, cursorY + 11,
+        rowMaxWidth - DECREE_BUTTON_WIDTH - 8);
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = disabled ? '#7d879d' : VALUE_COLOR;
+      const detail = row.detail || '';
+      const reason = disabled && row.reason ? `  [${row.reason}]` : '';
+      ctx.fillText(`${detail}${reason}`, rowLeft + 2, cursorY + 27,
+        rowMaxWidth - DECREE_BUTTON_WIDTH - 8);
+      this._chip(ctx, buttonRect, String(row.buttonLabel || '执行'), false, disabled);
+      cursorY += DECREE_ROW_HEIGHT;
+    }
+    if (hasFooter) {
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = '#8994aa';
+      ctx.fillText(String(snapshot.footer), rowLeft, cursorY + ROW_HEIGHT / 2, rowMaxWidth);
     }
   }
 

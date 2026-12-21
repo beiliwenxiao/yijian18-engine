@@ -83,12 +83,14 @@ function makePanel(overrides = {}) {
       reserve: 0,
       units: [{ label: '黄巾信众', count: 50 }],
       stances: [
-        { key: 'hold', label: '原地防守', active: true },
+        {
+          key: 'expedition',
+          label: '出征',
+          children: [{ key: 'move', label: '行军' }, { key: 'siege', label: '围城' }]
+        },
+        { key: 'defend', label: '驻守', active: true },
         { key: 'camp', label: '扎营' }
-      ],
-      recruit: true,
-      recruitFull: false,
-      recruitCost: '征兵一人'
+      ]
     }),
     getGenerals: () => [{ entity: { id: 'e1', name: '张角' }, name: '张角', title: '大贤良师', selected: true }],
     getSupplies: () => ({ food: 100, copper: 200 }),
@@ -316,7 +318,7 @@ describe('LegionPanel 模态与手柄焦点导航', () => {
     expect(panel.visible).toBe(false);
   });
 
-  it('展开详情后焦点列表覆盖详情开关、将领、战略指令、征兵与关闭', () => {
+  it('展开详情后焦点列表覆盖详情开关、将领、兵种名册折叠、军团军令与关闭（征兵已迁营地政令）', () => {
     const { panel } = makePanel();
     panel.open();
     panel._expanded = true;
@@ -325,8 +327,28 @@ describe('LegionPanel 模态与手柄焦点导航', () => {
     expect(kinds.filter(kind => kind === 'tab')).toHaveLength(3);
     expect(kinds).toContain('detail');
     expect(kinds).toContain('general');
-    expect(kinds.filter(kind => kind === 'stance')).toHaveLength(2);
-    expect(kinds).toContain('recruit');
+    expect(kinds).toContain('units');
+    expect(kinds.filter(kind => kind === 'stance')).toHaveLength(3);
+    expect(kinds).not.toContain('recruit');
     expect(kinds[kinds.length - 1]).toBe('close');
+  });
+
+  it('出征一级按钮点击展开二级六项，点子项回调 onStanceSelect', () => {
+    const onStanceSelect = vi.fn();
+    const { panel } = makePanel({ options: { onStanceSelect } });
+    panel.open();
+    panel._expanded = true;
+    const ctx = createFakeCtx();
+    panel.render(ctx);
+    const expedition = panel._stanceButtons.find(entry => entry.key === 'expedition');
+    expect(expedition.children).toHaveLength(2);
+    panel.handleMouseClick(expedition.x + 2, expedition.y + 2);
+    panel.render(ctx);
+    expect(panel._openOrderKey).toBe('expedition');
+    expect(panel._orderChildButtons.map(entry => entry.key)).toEqual(['move', 'siege']);
+    const siege = panel._orderChildButtons.find(entry => entry.key === 'siege');
+    panel.handleMouseClick(siege.x + 2, siege.y + 2);
+    expect(onStanceSelect).toHaveBeenCalledWith('siege');
+    expect(panel._openOrderKey).toBe(null);
   });
 });

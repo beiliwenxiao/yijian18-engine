@@ -952,6 +952,10 @@ export class ScenePanelLayout {
     if (target && targetMarker?.kind === 'city' && targetMarker.id) {
       target.cityId = targetMarker.id;
     }
+    // 逻辑节点标记（含村镇/关隘/城池）：带 nodeId 供攻城/围城/劫掠目标解析
+    if (target && targetMarker?.id != null && target.nodeId == null) {
+      target.nodeId = String(targetMarker.id);
+    }
     scene._worldOrderSequence = (Number(scene._worldOrderSequence) || 0) + 1;
     const gateway = scene.sceneRuntime?.commandGateway;
     if (!gateway?.execute) return null;

@@ -356,7 +356,10 @@ export class SceneGameplaySystemAssembler {
       // 坐/躺起身过渡期间同样抑制（stand_from_* 过渡完整播放后才恢复行动）；
       // 跳跃中不抑制（移动输入=空中操舵，见 AirAimController T4）。
       isMoveInputSuppressed: entity => entity === scene.playerEntity
-        && (scene.isPlayerDowned?.() === true || entity.plotDowned === true || isPlayerStandingUp(entity)),
+        && (scene.isPlayerDowned?.() === true || entity.plotDowned === true || isPlayerStandingUp(entity)
+          // 模态/军队模式（M15-2）接管期间玩家不随摇杆/键盘移动
+          || scene.context?.services?.input?.isWorldInputBlocked?.() === true
+          || scene.armyCommandInput?.armyMode === true),
       // 战斗状态不进行移动碰撞停顿/阻挡自动停止，保证战斗手感；战斗结束后恢复。
       combatLock: () => scene.combatSystem?.isInCombat?.() === true
     });
@@ -1268,6 +1271,7 @@ export class SceneGameplaySystemAssembler {
         ? new EncounterResolver({
           combat: worldLogic?.combat || null,
           siege: worldLogic?.siege || null,
+          raid: worldLogic?.raid || null,
           rng: armyOrderConfig.rng,
           resolveUnitType: unitTypeId => unitTypeRegistry?.get?.(unitTypeId) || null,
           resolveHero: heroId => heroRegistry?.get?.(heroId) || null,
@@ -1327,6 +1331,20 @@ export class SceneGameplaySystemAssembler {
           const friendly = ownerFactionId != null && moverFactionId != null
             && String(ownerFactionId) === String(moverFactionId);
           return { ok: true, nodeId, kind, ownerFactionId, friendly };
+        },
+        // 劫掠目标校验（模块 15 · M15-5）：只认村镇节点；己方村镇不可劫掠
+        resolveRaidTarget: target => {
+          const nodeId = worldRouteLayer?.resolveTarget?.(target, { maxSnapDistance: 320 }) || null;
+          const node = nodeId ? worldRouteLayer.getNode(nodeId) : null;
+          if (!node) return { ok: false, code: 'raidTargetInvalid' };
+          if (String(node.kind) !== 'village') return { ok: false, code: 'raidTargetNotVillage' };
+          const ownerFactionId = worldRouteLayer.getOwner?.(nodeId) ?? null;
+          const moverFactionId = armyOrderConfig.factionId || null;
+          if (ownerFactionId != null && moverFactionId != null
+            && String(ownerFactionId) === String(moverFactionId)) {
+            return { ok: false, code: 'raidTargetFriendly' };
+          }
+          return { ok: true, nodeId, kind: 'village', ownerFactionId };
         },
         executors: armyOrderConfig.executors,
         encounterDetector: armyOrderConfig.encounterDetector,

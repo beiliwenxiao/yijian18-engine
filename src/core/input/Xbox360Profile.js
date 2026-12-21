@@ -97,7 +97,7 @@ export const THROW_ACTION = 'throw';                  // 兼容旧配置；新�
 export const BLOCK_ACTION = 'block';                  // LT 按住：格挡
 export const DODGE_ACTION = 'dodge';                  // B 按下沿：闪避（左摇杆方向/面向）
 export const SETTINGS_ACTION = 'settings';            // 系统设置/标题菜单
-export const ARMY_COMMAND_ACTION = 'armyCommand';     // 亲卫队操作条开关（LS 按下）
+export const ARMY_COMMAND_ACTION = 'armyCommand';     // LS 按下（短按：军队模式 / 长按：亲卫队指挥条，由 SceneArmyCommandInputFlow 区分）
 export const ARMY_WHEEL_ACTION = 'armyWheel';         // 战场指挥轮盘（LB 按住；模块 15）
 
 /**
@@ -116,7 +116,7 @@ export const DEFAULT_BINDINGS = {
   [PadButton.RT]: ATTACK_ACTION,        // 普通攻击（按住+右摇杆方向+释放）
   [PadButton.BACK]: 'b',               // 背包（属性+装备+物品）
   [PadButton.START]: SETTINGS_ACTION,   // 系统设置/标题菜单
-  [PadButton.LS]: ARMY_COMMAND_ACTION,  // 亲卫队操作条开关（左摇杆按下）
+  [PadButton.LS]: ARMY_COMMAND_ACTION,  // 左摇杆按下：短按军队模式 / 长按指挥条
   [PadButton.RS]: 'escape',             // 取消选中
   [PadButton.DPAD_UP]: 'skill1',        // 红药水
   [PadButton.DPAD_DOWN]: 'skill2',      // 蓝药水
@@ -143,7 +143,7 @@ export const BINDABLE_ACTIONS = [
   { value: 'skill2', label: '蓝药水', group: '快捷' },
   { value: 'b', label: '背包', group: '面板' },
   { value: SETTINGS_ACTION, label: '系统设置', group: '面板' },
-  { value: ARMY_COMMAND_ACTION, label: '军团指挥条开关', group: '面板' },
+  { value: ARMY_COMMAND_ACTION, label: '军队模式（短按）/指挥条（长按）', group: '面板' },
   { value: ARMY_WHEEL_ACTION, label: '战场指挥（按住弹轮盘）', group: '战斗' },
   { value: 'escape', label: '取消选中', group: '其它' }
 ];

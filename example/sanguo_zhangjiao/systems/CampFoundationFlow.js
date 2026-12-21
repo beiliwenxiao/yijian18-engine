@@ -577,6 +577,26 @@ export class CampFoundationFlow {
     return story[this.campLaidFact] === true;
   }
 
+  /** 玩家是否身处营地范围内（政令页可用性判定：需营地内整备）。 */
+  isPlayerInCamp() {
+    if (this.isCampReady() !== true) return false;
+    const playerPos = this.scene.playerEntity?.getComponent?.('transform')?.position;
+    if (!playerPos) return false;
+    return isInsideCampRadius({ x: playerPos.x, y: playerPos.y }, this.getCampCenter(), this.campRadius) === true;
+  }
+
+  /** 已建成（施工结构存在）的营地建筑计数：key = buildables.key（政令页已拥有计数）。 */
+  countCompletedCampBuildings(key) {
+    const buildings = this._campState()?.buildings || {};
+    const construction = this.scene.constructionSystem;
+    let count = 0;
+    for (const [siteId, info] of Object.entries(buildings)) {
+      if (info?.key !== key) continue;
+      if (construction?.getStructure?.(siteId)) count += 1;
+    }
+    return count;
+  }
+
   /**
    * 营建面板数据快照（逐帧投影；CampBuildPanel 数据源）。
    * 建筑行含材料缺口预览与施工进度；栅栏区含材质/形状/半径与调整态。
@@ -586,7 +606,8 @@ export class CampFoundationFlow {
     const construction = scene.constructionSystem;
     const inventory = scene.playerEntity?.getComponent?.('inventory');
     const campState = this._campState() || {};
-    const buildings = this.buildables.map(buildable => {
+    // viaDecree 的建筑（如营地箭塔）入口已迁至政令页，不在营建页列表重复出现
+    const buildings = this.buildables.filter(buildable => buildable.viaDecree !== true).map(buildable => {
       const definition = construction?.getDefinition?.(buildable.definitionId) || null;
       const instances = Object.keys(campState.buildings || {})
         .filter(siteId => campState.buildings[siteId]?.key === buildable.key);
@@ -961,7 +982,13 @@ export class CampFoundationFlow {
     const instanceCount = Object.keys(campState.buildings || {})
       .filter(siteId => campState.buildings[siteId]?.key === buildable.key)
       .reduce((max, siteId) => Math.max(max, Number(siteId.split(':').pop()) || 0), 0);
-    const siteId = `site.camp.${buildable.key}:${instanceCount + 1}`;
+    // 实例 site 基础名取 definitionId 后缀（construction.camp.arrow_tower → site.camp.arrow_tower），
+    // 与 game.project.json construction.sites 白名单（validateSite）逐字匹配；
+    // 不能直接用 buildable.key（camelCase：arrowTower/trainingGround 与白名单 snake_case 不符会 invalidSite）。
+    const siteBaseKey = String(buildable.definitionId || '').startsWith('construction.camp.')
+      ? String(buildable.definitionId).slice('construction.camp.'.length)
+      : buildable.key;
+    const siteId = `site.camp.${siteBaseKey}:${instanceCount + 1}`;
     const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
     const nextBuildings = {
       ...(campState.buildings || {}),

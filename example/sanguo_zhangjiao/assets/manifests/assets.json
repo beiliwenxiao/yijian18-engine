@@ -5377,6 +5377,38 @@
       "revision": 1
     },
     {
+      "assetId": "inventory.item.horse.harness",
+      "imageId": "inventory.item.horse.harness",
+      "category": "inventory-icon",
+      "usage": [
+        "inventory",
+        "item",
+        "horse",
+        "harness"
+      ],
+      "sourceFile": "assets/images/items/horse-harness.svg",
+      "runtime2D": {
+        "path": "assets/images/items/horse-harness.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "inventory.item.horse.harness"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "inventory.resource.herb",
       "imageId": "inventory.resource.herb",
       "category": "inventory-icon",

@@ -49,7 +49,7 @@ import {
 } from '../../../src/systems/ArmyProject.js';
 
 import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
-import { SquadMemberComponent } from '../../../src/systems/ArmyCommandSystem.js';
+import { SquadMemberComponent, resolveUnitClass } from '../../../src/systems/ArmyCommandSystem.js';
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 import { PlayerConvoyFlow } from './PlayerConvoyFlow.js';
 import { TeamBagFlow } from './TeamBagFlow.js';
@@ -84,6 +84,13 @@ const S02_WOUND_TIERS = {
   severe: { maxHpMul: 0.75, speedMul: 0.85, label: '重伤在身' },
   light: { maxHpMul: 0.9, speedMul: 1, label: '伤势减轻' }
 };
+
+/** 训练骑兵（模块 15 · M15-6）：单兵训练时长（毫秒）/ 每座训练场队列容量 / 购马具军饷价。 */
+const TRAIN_CAVALRY_MS = 12000;
+const TRAIN_QUEUE_CAPACITY_PER_GROUND = 5;
+const HARNESS_PRICE_COPPER = 150;
+/** 马具物品 id（library.json items）。 */
+const HARNESS_ITEM_ID = 'item.horse.harness';
 
 /** 姿态显示名已收敛到 ArmyProject（大地图浮层与场景详情面板共用同一口径）。 */
 
@@ -176,15 +183,19 @@ export class S02ArmyRescueCoordinator {
         { key: 'granary', definitionId: 'construction.camp.granary', name: '粮仓',
           buildingType: 'generic', width: 120, height: 90, footprint: { w: 90, h: 60 },
           granary: true },
+        // 模块 15：箭塔入口迁至政令页（viaDecree → 营建页不列，政令页「造箭塔」触发同一选址流程）
         { key: 'arrowTower', definitionId: 'construction.camp.arrow_tower', name: '箭塔',
           buildingType: 'tower', controllable: true, width: 112, height: 156, footprint: { w: 88, h: 70 },
-          towerCombat: { attackRange: 300, attackDamage: 18, attackInterval: 1.4 } },
+          towerCombat: { attackRange: 300, attackDamage: 18, attackInterval: 1.4 }, viaDecree: true },
         // 2026-12-08 用户裁定：S02 模板补上 S10 四件套里缺的两项（营火、拒马）；
         // 拒马在此是单体建筑，与下方「成圈」栅栏材质里的拒马样式并存
         { key: 'campfire', definitionId: 'construction.camp.campfire', name: '营火',
           buildingType: 'generic', width: 96, height: 80, footprint: { w: 80, h: 48 } },
         { key: 'barricade', definitionId: 'construction.camp.barricade', name: '拒马',
-          buildingType: 'generic', width: 128, height: 72, footprint: { w: 112, h: 42 } }
+          buildingType: 'generic', width: 128, height: 72, footprint: { w: 112, h: 42 } },
+        // 模块 15 · M15-6：训练骑兵前置建筑（营建页选址建造）
+        { key: 'trainingGround', definitionId: 'construction.camp.training_ground', name: '训练场',
+          buildingType: 'generic', width: 128, height: 96, footprint: { w: 100, h: 60 } }
       ],
       // M4 工位视觉映射：虚拟/剧情工位的站位放置物（民夫就位与工位锚点来源）
       stationViews: {
@@ -254,7 +265,9 @@ export class S02ArmyRescueCoordinator {
       onSetFenceDraft: patch => this.campFoundation.setFenceDraft(patch),
       onEnterAdjust: () => this.campFoundation.enterFenceAdjust(),
       onConfirmBuild: () => this.campFoundation.confirmBuildMode(),
-      onCancelBuild: () => this.campFoundation.cancelBuildMode()
+      onCancelBuild: () => this.campFoundation.cancelBuildMode(),
+      getDecreeSnapshot: () => this.getDecreeSnapshot(),
+      onDecreeAction: key => this.executeDecreeAction(key)
     });
     scene.uiClickHandler?.registerElement?.(campBuildPanel);
     if (scene.context?.ui) scene.context.ui.campBuild = campBuildPanel;
@@ -336,20 +349,11 @@ export class S02ArmyRescueCoordinator {
             ? { ...stance, disabled: true }
             : stance)
           : info.stances;
-        // 征兵按钮：战斗完成后可用，消耗粮草10+铜钱1000征一人；满员置灰（不允许超上限）
-        const inCombat = scene.combatSystem?.isInCombat?.() === true;
-        return {
-          ...info,
-          stances,
-          recruit: inCombat !== true,
-          recruitFull: scene.armyCommandFlow?.getLegionAdmission?.().ok !== true,
-          recruitCost: '征兵一人（军粮10 · 军饷1000）'
-        };
+        return { ...info, stances };
       },
       getGenerals: () => this._generals(),
       onSelectGeneral: entity => scene.backpackPanel?.selectCompanion(entity),
       onStanceSelect: key => this._issueArmyCommand(this._playerArmyId(), key),
-      onArmyRecruit: () => this.recruitSoldier(),
       // 头像卡（与将军面板同款）：avatarImageId → AssetManager 懒解析
       getAssetManager: () => scene.assetManager || null,
       // 开启位置：UI 编辑器 legionPanel 条目（拖动缓存 > 布局矩形 > 锚点回退，面板内分级）
@@ -634,6 +638,7 @@ export class S02ArmyRescueCoordinator {
     mark('s02CampConstruction');
     // M2 营建：首帧实体对账 + 工事/生产/后勤推进（世界输入在 AFTER_SCENE 钩子）
     this.campFoundation.update(deltaTime);
+    this._updateCavalryTraining(deltaTime);
     mark('s02CampFoundation');
     this._reconcileCampWalls();
     this._reconcileCampSiteOffset();
@@ -996,79 +1001,66 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 军团战略指令（军团面板五按钮回调，与大地图 armyOrders 同键）：
-   * - 进攻：军团名册切进攻（assault，战略级全图索敌迎敌）
-   * - 防守：军团名册切防守（hold，原地驻守、警戒圈接战）
-   * - 移动：进入选点模式，下一次右键点地面 = 军团移动到该点驻守
-   * - 扎营：军团在当前位置（质心）扎营（复用建造作业链）
-   * - 运输：本期占位（面板置灰，兜底提示）
-   * 一张名册、全员一档：进攻/防守即军团名册档位，由 SceneCompanionSquadFlow 整军应用。
+   * 军团军令（战略层，模块 15：一级 4 项 出征（二级六项）/ 驻守 / 运输 / 扎营）：
+   * - 出征→行军：进入右键选点（军团移动到该点驻守，复用 startMarch）；
+   * - 出征→攻击/攻城/围城/劫掠：打开大地图进入目标点选（下一次点目标即下达 unit.order）；
+   * - 出征→伏兵：就地隐蔽（场景内按树木容量藏兵，复用 _issueAmbush）；
+   * - 驻守：军团名册切 hold（原地驻守、警戒圈接战）；
+   * - 运输：本期占位（面板置灰）；
+   * - 扎营：营地选址（复用 enterCampSiteSelection）。
+   * 造车/购马/造箭塔/征兵/训练骑兵已迁入营地面板政令页（CampBuildPanel）。
    */
   _issueArmyCommand(armyId, key) {
     const scene = this.scene;
     const system = scene.armyCommandFlow?.system || null;
     if (!system || !armyId) return { ok: false };
-    const label = ARMY_STRATEGIC_COMMANDS.find(command => command.key === key)?.label || key;
+    const label = ARMY_STRATEGIC_COMMANDS.reduce((found, command) => {
+      if (found) return found;
+      if (command.key === key) return command.label;
+      const child = Array.isArray(command.children)
+        ? command.children.find(entry => entry.key === key)
+        : null;
+      return child?.label || null;
+    }, null) || key;
     if (key === 'transport') {
-      scene._showScreenTip?.('运输指令需要押运目标，本期暂未开放。', { title: '军团' });
+      scene._showScreenTip?.('运输指令需要押运目标，本期暂未开放。', { title: '军团军令' });
       return { ok: false, code: 'transportUnavailable' };
     }
-    if (key === 'attack' || key === 'defend' || key === 'retreat') {
-      const stance = key === 'attack' ? 'assault' : (key === 'retreat' ? 'retreat' : 'hold');
+    if (key === 'defend') {
       const squad = scene.companionSquadSystem;
       if (squad?.setStance) {
-        const switched = squad.setStance(stance);
+        const switched = squad.setStance('hold');
         if (switched?.ok === false) {
           scene._showScreenTip?.(
             switched.code === 'moraleLocked' ? '士气过低，暂无法下达该指令。' : '军团指令未能下达。',
-            { title: '军团' }
+            { title: '军团军令' }
           );
           return { ok: false, code: switched.code || 'rejected' };
         }
       } else {
-        system.applyStanceToArmy(armyId, stance);
+        system.applyStanceToArmy(armyId, 'hold');
       }
-      // 手动指令会退出缠斗自动决策
       this._skirmishActive = false;
-      scene._showScreenTip?.(`军团指令：${label}`, { title: '军团' });
-      return { ok: true, stance };
+      scene._showScreenTip?.('军团军令：驻守', { title: '军团军令' });
+      return { ok: true, stance: 'hold' };
     }
     if (key === 'ambush') return this._issueAmbush(armyId);
-    if (key === 'craftConvoy') return this._craftConvoy(armyId);
-    if (key === 'buyHorse') return this.buyHorse(armyId);
-    if (key === 'siege') {
-      // 攻城目标必须是大地图城池/关隘：打开大地图选目标，复用 unit.order siege → 围城链。
-      if (typeof scene.worldMapPanel?.open === 'function') {
-        scene.worldMapPanel.open();
-        scene._showScreenTip?.('在大地图上选择敌方城池或关隘，下达「攻城」。', { title: '攻城' });
-        return { ok: true, targetRequired: true };
-      }
-      scene._showScreenTip?.('当前无法打开大地图选择攻城目标。', { title: '攻城' });
-      return { ok: false, code: 'worldMapUnavailable' };
-    }
-    if (key === 'skirmish') {
-      // 缠斗（2026-12-08）：按敌我兵力决定边打边退 / 边打边追；战斗中每 5 秒复评
-      this._skirmishActive = true;
-      this._skirmishNextAt = 0;
-      const decision = this._applySkirmishStance(armyId);
-      scene._showScreenTip?.(
-        decision.mode === 'retreat' ? '缠斗：敌众我寡，全军边打边退。'
-          : decision.mode === 'pursue' ? '缠斗：我众敌寡，全军边打边追。'
-            : '缠斗：兵力相当或敌情不明，保持当前姿态。',
-        { title: '军团' }
-      );
-      return { ok: true, ...decision };
-    }
     if (key === 'move') {
       this._pendingCommand = { key: 'move', armyId };
-      scene._showScreenTip?.('右键点击地面，指定军团移动目标。', { title: '军团' });
+      scene._showScreenTip?.('右键点击地面，指定军团行军目标。', { title: '军团军令' });
       return { ok: true };
     }
-    if (key === 'tower') {
-      // 箭塔（2026-12-04）：待选目标指令——右键点地定建造位，士兵前往施工（同移动选点模式）
-      this._pendingCommand = { key: 'tower', armyId };
-      scene._showScreenTip?.('右键点击地面，指定箭塔建造位置。', { title: '军团' });
-      return { ok: true };
+    if (key === 'attack' || key === 'assault' || key === 'siege' || key === 'raid') {
+      const panel = scene.worldMapPanel;
+      if (panel?.beginTargetOrder) {
+        // 先 open（open 会重置待选状态）再武装目标点选令
+        panel.open?.();
+        panel.beginTargetOrder({ unitId: armyId, order: key, label });
+        scene._showScreenTip?.(`在大地图上选择目标，下达「${label}」。`, { title: '军团军令' });
+        return { ok: true, targetRequired: true };
+      }
+      scene._showScreenTip?.('当前无法打开大地图选择目标。', { title: '军团军令' });
+      return { ok: false, code: 'worldMapUnavailable' };
     }
     if (key === 'camp') {
       // 扎营门控（2026-12-05 用户裁定：第一场战斗后才允许扎营）——面板按钮已置灰，
@@ -1082,6 +1074,503 @@ export class S02ArmyRescueCoordinator {
       return this.enterCampSiteSelection({ source: 'command' });
     }
     return { ok: false, code: 'unknownCommand' };
+  }
+
+  // ─── 营地政令（模块 15 · M15-3：与营建面板同一面板的政令页） ──────────────
+
+  /** 政令页是否可执行：营地已立 + 当前在 S02 营地场景 + 人在营地范围内（需在营地内整备）。 */
+  _decreeAvailability() {
+    const scene = this.scene;
+    if (scene.currentSceneId !== 'S02') {
+      return { ok: false, hint: '需在营地内整备（回军营营帐可下达政令）。' };
+    }
+    if (this.campFoundation.isCampReady() !== true) {
+      return { ok: false, hint: '先完成扎营，才能下达政令。' };
+    }
+    if (this.campFoundation.isPlayerInCamp() !== true) {
+      return { ok: false, hint: '需在营地内整备（回到营地范围内）。' };
+    }
+    return { ok: true, hint: null };
+  }
+
+  /** 政令价格表（资源缺口文案 + 成本说明共用；缺料按实际持有量算差多少）。 */
+  _decreeCostText(entries) {
+    return entries.map(entry => `${entry.label} ${entry.quantity}`).join(' · ');
+  }
+
+  /** 政令资源缺口：返回 [{label, amount}]（amount = 还差多少）。 */
+  _decreeMissing(entries, inventory) {
+    const missing = [];
+    for (const entry of entries) {
+      let have = 0;
+      if (entry.itemId === 'resource.food') have = Number(inventory?.getLedgerCount?.('resource.food')) || 0;
+      else if (entry.itemId === 'currency.copper') have = Number(inventory?.getLedgerCount?.('currency.copper')) || 0;
+      else have = Number(inventory?.getItemCount?.(entry.itemId)) || 0;
+      if (have < entry.quantity) missing.push({ label: entry.label, amount: entry.quantity - have });
+    }
+    return missing;
+  }
+
+  /**
+   * 政令页快照（CampBuildPanel 数据源）：资源行 + 政令行 + 已拥有计数。
+   * 行结构 { key, name, detail, buttonLabel, disabled, reason }；工坊器械（M15-7）仅占位置灰。
+   */
+  getDecreeSnapshot() {
+    const scene = this.scene;
+    if (scene.currentSceneId !== 'S02') {
+      return {
+        campReady: false, inCamp: false, hint: '需在营地内整备（回军营营帐可下达政令）。',
+        resources: null, rows: [], footer: ''
+      };
+    }
+    const inventory = scene.playerEntity?.getComponent?.('inventory');
+    const resources = {
+      food: Math.max(0, Math.floor(Number(inventory?.getLedgerCount?.('resource.food')) || 0)),
+      copper: Math.max(0, Math.floor(Number(inventory?.getLedgerCount?.('currency.copper')) || 0)),
+      wood: Math.max(0, Math.floor(Number(inventory?.getItemCount?.('resource.wood')) || 0)),
+      iron: Math.max(0, Math.floor(Number(inventory?.getItemCount?.('resource.iron')) || 0))
+    };
+    const availability = this._decreeAvailability();
+    const inCamp = availability.ok === true;
+    const inCombat = scene.combatSystem?.isInCombat?.() === true;
+    const rowState = (entries, extraDisabled = false, extraReason = '') => {
+      const missing = this._decreeMissing(entries, inventory);
+      const disabled = !inCamp || missing.length > 0 || extraDisabled;
+      let reason = '';
+      if (!inCamp) reason = '需在营地内整备';
+      else if (missing.length > 0) reason = `差 ${missing.map(m => `${m.label} ${m.amount}`).join('、')}`;
+      else if (extraDisabled) reason = extraReason;
+      return { disabled, reason };
+    };
+    const towerCosts = (scene.constructionSystem?.getDefinition?.('construction.camp.arrow_tower')?.costs || [])
+      .map(entry => ({ ...entry, label: entry.itemId === 'resource.wood' ? '木材' : '铁料' }));
+    const convoyEntries = [
+      { itemId: 'resource.wood', label: '木材', quantity: 60 },
+      { itemId: 'resource.iron', label: '铁料', quantity: 10 }
+    ];
+    const horseEntries = [{ itemId: 'currency.copper', label: '军饷', quantity: 600 }];
+    const recruitEntries = [
+      { itemId: 'resource.food', label: '军粮', quantity: 10 },
+      { itemId: 'currency.copper', label: '军饷', quantity: 1000 }
+    ];
+    const admission = scene.armyCommandFlow?.getLegionAdmission?.();
+    const legionFull = admission != null && admission.ok !== true;
+    const rows = [
+      {
+        key: 'craftConvoy', name: '造车', buttonLabel: '制造',
+        detail: `运输车（跟随军团）· ${this._decreeCostText(convoyEntries)}`,
+        ...rowState(convoyEntries)
+      },
+      {
+        key: 'buyHorse', name: '购马', buttonLabel: '购买',
+        detail: `战马（牵引运输车）· ${this._decreeCostText(horseEntries)}`,
+        ...rowState(horseEntries)
+      },
+      {
+        key: 'buildTower', name: '造箭塔', buttonLabel: '建造',
+        detail: `营地固定防御塔（选址建造）· ${this._decreeCostText(towerCosts)}`,
+        ...rowState(towerCosts)
+      },
+      {
+        key: 'recruit', name: '征兵', buttonLabel: '征募',
+        detail: `黄巾信众 1 名 · ${this._decreeCostText(recruitEntries)}`,
+        ...rowState(recruitEntries, inCombat || legionFull,
+          inCombat ? '战斗中' : '军团已满员')
+      },
+      ...this._decreeTrainingRows(inventory, inCamp),
+      {
+        // M15-7 扩展位（本期不做）：工坊科技树解锁攻城器械，仅记录与占位置灰
+        key: 'siegeWorkshop', name: '工坊器械', buttonLabel: '未开放',
+        detail: '井阑 / 云梯 / 投石车 / 攻城车（需工坊科技树 · 开发中）',
+        disabled: true, reason: '开发中'
+      }
+    ];
+    const carts = [...(this.playerConvoy?.carts?.values?.() || [])]
+      .filter(entry => entry?.destroyed !== true).length;
+    const horses = this.playerConvoy?.horses?.size || 0;
+    const towers = this.campFoundation.countCompletedCampBuildings('arrowTower');
+    const trainingGrounds = this.campFoundation.countCompletedCampBuildings('trainingGround');
+    const harnesses = Math.max(0, Math.floor(Number(inventory?.getItemCount?.(HARNESS_ITEM_ID)) || 0));
+    return {
+      campReady: true,
+      inCamp,
+      hint: availability.hint,
+      resources,
+      rows,
+      footer: `已拥有：运输车 ${carts} · 战马 ${horses} · 马具 ${harnesses} · 箭塔 ${towers} · 训练场 ${trainingGrounds}`
+    };
+  }
+
+  /**
+   * M15-6 政令行：购马具（军饷 150）+ 训练骑兵（1 步兵+1 马匹+1 马具+1 武器→1 骑兵）。
+   * 训练队列按训练场计容量（每座默认 1 批 5 人），逐人完成；行内显示训练进度与剩余时间。
+   */
+  _decreeTrainingRows(inventory, inCamp) {
+    const harnessCount = Math.max(0, Math.floor(Number(inventory?.getItemCount?.(HARNESS_ITEM_ID)) || 0));
+    const harnessEntries = [{ itemId: 'currency.copper', label: '军饷', quantity: HARNESS_PRICE_COPPER }];
+    const harnessMissing = this._decreeMissing(harnessEntries, inventory);
+    let harnessReason = '';
+    if (!inCamp) harnessReason = '需在营地内整备';
+    else if (harnessMissing.length > 0) harnessReason = `差 ${harnessMissing.map(m => `${m.label} ${m.amount}`).join('、')}`;
+    const trainingGrounds = this.campFoundation.countCompletedCampBuildings('trainingGround');
+    const queue = this._cavalryTrainingQueue();
+    const capacity = Math.max(0, trainingGrounds * TRAIN_QUEUE_CAPACITY_PER_GROUND);
+    const queued = queue.length;
+    const laneHeads = [];
+    for (let lane = 0; lane < Math.max(1, trainingGrounds); lane += 1) {
+      const head = queue.find(entry => (
+        (Math.max(0, Number(entry?.lane) || 0) % Math.max(1, trainingGrounds)) === lane
+      ));
+      if (head) laneHeads.push(Math.max(0, Math.ceil(Number(head.remainingMs) || 0)));
+    }
+    const remainingMs = laneHeads.length > 0 ? Math.max(...laneHeads) : 0;
+    const remainingText = `${Math.floor(remainingMs / 60000)}:${String(Math.ceil((remainingMs % 60000) / 1000)).padStart(2, '0')}`;
+    const candidates = this._trainingCandidates();
+    const horses = Number(this.playerConvoy?.horses?.size) || 0;
+    const weapon = this._trainingWeaponEntry();
+    let trainReason = '';
+    if (!inCamp) trainReason = '需在营地内整备';
+    else if (trainingGrounds < 1) trainReason = '需先建成训练场';
+    else if (candidates.length < 1) trainReason = '无可训练的步兵';
+    else if (horses < 1) trainReason = '缺战马';
+    else if (harnessCount < 1) trainReason = '缺马具';
+    else if (!weapon) trainReason = '缺武器';
+    else if (queued >= capacity) trainReason = '训练队列已满';
+    const queueText = trainingGrounds < 1
+      ? '需训练场'
+      : (queued > 0 ? `训练中 ${queued}/${capacity} · 剩余 ${remainingText}` : `队列 ${queued}/${capacity}`);
+    return [
+      {
+        key: 'buyHarness', name: '购马具', buttonLabel: '购买',
+        detail: `马具 1 套（骑兵训练用，现有 ${harnessCount}）· 军饷 ${HARNESS_PRICE_COPPER}`,
+        disabled: !inCamp || harnessMissing.length > 0,
+        reason: harnessReason
+      },
+      {
+        key: 'trainCavalry', name: '训练骑兵', buttonLabel: '训练',
+        detail: `步兵+战马+马具+武器 → 骑兵 · ${queueText}`,
+        disabled: Boolean(trainReason),
+        reason: trainReason
+      }
+    ];
+  }
+
+  /** 政令页按钮执行（CampBuildPanel.onDecreeAction）：预检在快照置灰 + 执行层兜底。 */
+  executeDecreeAction(key) {
+    const scene = this.scene;
+    const availability = this._decreeAvailability();
+    if (availability.ok !== true) {
+      scene._showScreenTip?.(availability.hint || '需在营地内整备。', { title: '政令' });
+      return { ok: false, code: 'notInCamp' };
+    }
+    const armyId = this._playerArmyId();
+    if (key === 'craftConvoy') return this._craftConvoy(armyId);
+    if (key === 'buyHorse') return this.buyHorse(armyId);
+    if (key === 'buildTower') {
+      const result = this.campFoundation.startBuildPlacement('arrowTower');
+      if (result?.ok === true) {
+        scene._showScreenTip?.('左键在营地范围内选择箭塔位置（右键取消）。', { title: '造箭塔' });
+      } else if (result?.code === 'buildModeBusy') {
+        scene._showScreenTip?.('当前有其他建造操作进行中。', { title: '造箭塔' });
+      }
+      return result;
+    }
+    if (key === 'recruit') return this.recruitSoldier();
+    if (key === 'buyHarness') return this.buyHarness();
+    if (key === 'trainCavalry') return this.trainCavalry();
+    if (key === 'siegeWorkshop') {
+      scene._showScreenTip?.('工坊器械尚未开放：需先建成工坊并升级科技树。', { title: '政令' });
+      return { ok: false, code: 'notAvailable' };
+    }
+    return { ok: false, code: 'unknownDecree' };
+  }
+
+  // ─── M15-6：购马具 + 训练骑兵（政令） ─────────────────────────────────────
+
+  /** 政令失败退还战略物资（ledger 加回；失败仅记录告警，不阻断错误提示）。 */
+  _refundLedger(inventory, entries, operationId) {
+    const transactions = this.scene.inventoryTransactions;
+    if (!transactions || !inventory || !Array.isArray(entries) || entries.length === 0) return false;
+    const result = transactions.commit({
+      type: 'ledgerAdd',
+      inventory,
+      entries,
+      operationId
+    });
+    return result?.ok === true;
+  }
+
+  /** 马具购买：军饷 150 换 1 套马具入背包（扣款与入包分两步，入包失败退还军饷）。 */
+  buyHarness() {
+    const scene = this.scene;
+    const inventory = scene.playerEntity?.getComponent?.('inventory');
+    if (!scene.inventoryTransactions || !inventory?.addLedger) {
+      return { ok: false, code: 'inventoryUnavailable' };
+    }
+    const copper = Math.max(0, Math.floor(Number(inventory.getLedgerCount?.('currency.copper')) || 0));
+    if (copper < HARNESS_PRICE_COPPER) {
+      scene._showScreenTip?.(`购马具需要军饷 ${HARNESS_PRICE_COPPER}（现有军饷 ${copper}）。`, { title: '购马具' });
+      return { ok: false, code: 'insufficientResources' };
+    }
+    const operationId = `harness-buy:${Date.now().toString(36)}:${++this._recruitSeq}`;
+    const paid = scene.inventoryTransactions.commit({
+      type: 'ledgerRemove',
+      inventory,
+      entries: [{ itemId: 'currency.copper', quantity: HARNESS_PRICE_COPPER }],
+      operationId
+    });
+    if (paid?.ok !== true) {
+      scene._showScreenTip?.('购马具失败：军饷账本结算未通过。', { title: '购马具' });
+      return { ok: false, code: paid?.code || 'paymentFailed' };
+    }
+    const definition = scene.itemRuntimeFactory?.resolveDefinition?.(HARNESS_ITEM_ID)
+      || scene.gameLoader?.registries?.items?.get?.(HARNESS_ITEM_ID)
+      || { id: HARNESS_ITEM_ID, name: '马具', type: 'material', maxStack: 99 };
+    const added = scene.inventoryTransactions.commit({
+      type: 'batchAdd',
+      inventory,
+      entries: [{ item: definition, quantity: 1 }],
+      operationId: `${operationId}:item`
+    });
+    if (added?.ok !== true) {
+      scene.inventoryTransactions.commit({
+        type: 'ledgerAdd',
+        inventory,
+        entries: [{ itemId: 'currency.copper', quantity: HARNESS_PRICE_COPPER }],
+        operationId: `${operationId}:refund`
+      });
+      scene._showScreenTip?.('购马具失败：背包无法放入马具，军饷已退还。', { title: '购马具' });
+      return { ok: false, code: added?.code || 'addFailed' };
+    }
+    scene._showScreenTip?.(`购得马具 1 套（军饷-${HARNESS_PRICE_COPPER}）。`, { title: '购马具' });
+    return { ok: true, itemId: HARNESS_ITEM_ID };
+  }
+
+  /** 训练队列（storyState.cavalryTraining.queue；跨场景/读档保留进度）。 */
+  _cavalryTrainingQueue() {
+    const training = this._story()?.cavalryTraining;
+    return Array.isArray(training?.queue) ? training.queue : [];
+  }
+
+  _setCavalryTrainingQueue(queue) {
+    const board = this.scene.gameLoader?.blackboard;
+    if (typeof board?.set !== 'function') return;
+    const story = board.get('storyState') || {};
+    board.set('storyState', {
+      ...story,
+      cavalryTraining: { queue: Array.isArray(queue) ? queue : [] }
+    });
+  }
+
+  /** 可训练为骑兵的步兵候选：玩家军团存活近战实体（排除已在本队列预约的）。 */
+  _trainingCandidates() {
+    const scene = this.scene;
+    const armyId = this._playerArmyId();
+    if (!armyId) return [];
+    const reserved = new Set(this._cavalryTrainingQueue().map(entry => String(entry?.soldierUnitId || '')));
+    return (scene.entityStore?.all || []).filter(entity => {
+      if (!entity || entity.isDead === true || entity.isDying === true) return false;
+      if (entity === scene.playerEntity) return false;
+      const member = entity.getComponent?.('squadMember');
+      if (!member || member.armyId !== armyId) return false;
+      if (reserved.has(String(entity.id))) return false;
+      const declared = String(member.unitClass || entity.unitClass || '').trim().toLowerCase();
+      return resolveUnitClass(entity, declared) === 'melee';
+    });
+  }
+
+  /** 训练消耗的武器：背包中第一件武器类物品（subType weapon/bow 或 type weapon）。 */
+  _trainingWeaponEntry() {
+    const inventory = this.scene.playerEntity?.getComponent?.('inventory');
+    const slots = Array.isArray(inventory?.slots) ? inventory.slots : [];
+    for (const stack of slots) {
+      const quantity = Math.floor(Number(stack?.quantity) || 0);
+      const item = stack?.item;
+      if (!item || quantity <= 0) continue;
+      const subType = String(item.subType || '').toLowerCase();
+      const type = String(item.type || '').toLowerCase();
+      if (subType === 'weapon' || subType === 'bow' || type === 'weapon') {
+        return { itemId: String(item.id || ''), quantity };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 训练骑兵（政令）：预检 ≥1 训练场/营地内/步兵/战马/马具/武器/队列空位 →
+   * 原子扣减（马具+武器走 inventoryTransactions，战马实体移除）→ 入队列排队计时；
+   * 逐人完成时把预约步兵改为 unitClass='cavalry' 并同步粮耗。
+   */
+  trainCavalry() {
+    const scene = this.scene;
+    const availability = this._decreeAvailability();
+    if (availability.ok !== true) {
+      scene._showScreenTip?.(availability.hint || '需在营地内整备。', { title: '训练骑兵' });
+      return { ok: false, code: 'notInCamp' };
+    }
+    const trainingGrounds = this.campFoundation.countCompletedCampBuildings('trainingGround');
+    if (trainingGrounds < 1) {
+      scene._showScreenTip?.('训练骑兵需要先建成训练场。', { title: '训练骑兵' });
+      return { ok: false, code: 'trainingGroundRequired' };
+    }
+    const queue = [...this._cavalryTrainingQueue()];
+    const capacity = Math.max(1, trainingGrounds * TRAIN_QUEUE_CAPACITY_PER_GROUND);
+    if (queue.length >= capacity) {
+      scene._showScreenTip?.('训练队列已满，等待现有训练完成。', { title: '训练骑兵' });
+      return { ok: false, code: 'queueFull' };
+    }
+    const candidates = this._trainingCandidates();
+    if (candidates.length < 1) {
+      scene._showScreenTip?.('麾下没有可训练的步兵。', { title: '训练骑兵' });
+      return { ok: false, code: 'noSoldier' };
+    }
+    const horses = Number(this.playerConvoy?.horses?.size) || 0;
+    if (horses < 1) {
+      scene._showScreenTip?.('训练骑兵需要 1 匹战马（可在政令页购马）。', { title: '训练骑兵' });
+      return { ok: false, code: 'noHorse' };
+    }
+    const inventory = scene.playerEntity?.getComponent?.('inventory');
+    const harnessCount = Math.max(0, Math.floor(Number(inventory?.getItemCount?.(HARNESS_ITEM_ID)) || 0));
+    if (harnessCount < 1) {
+      scene._showScreenTip?.('训练骑兵需要 1 套马具（可在政令页购马具，或工坊制作）。', { title: '训练骑兵' });
+      return { ok: false, code: 'noHarness' };
+    }
+    const weapon = this._trainingWeaponEntry();
+    if (!weapon) {
+      scene._showScreenTip?.('训练骑兵需要 1 件武器（背包中备一件武器）。', { title: '训练骑兵' });
+      return { ok: false, code: 'noWeapon' };
+    }
+    const soldier = candidates[0];
+    const operationId = `train-cavalry:${Date.now().toString(36)}:${++this._recruitSeq}`;
+    const deducted = scene.inventoryTransactions?.commit({
+      type: 'batchRemove',
+      inventory,
+      entries: [
+        { itemId: HARNESS_ITEM_ID, quantity: 1 },
+        { itemId: weapon.itemId, quantity: 1 }
+      ],
+      operationId
+    });
+    if (deducted?.ok !== true) {
+      scene._showScreenTip?.('训练骑兵扣料失败：马具或武器不足。', { title: '训练骑兵' });
+      return { ok: false, code: deducted?.code || 'deductFailed' };
+    }
+    const horseConsumed = this.playerConvoy?.consumeHorse?.();
+    if (horseConsumed?.ok !== true) {
+      // 战马不足：退还扣料
+      const harnessDef = scene.itemRuntimeFactory?.resolveDefinition?.(HARNESS_ITEM_ID)
+        || scene.gameLoader?.registries?.items?.get?.(HARNESS_ITEM_ID)
+        || { id: HARNESS_ITEM_ID, name: '马具', type: 'material', maxStack: 99 };
+      const weaponDef = scene.itemRuntimeFactory?.resolveDefinition?.(weapon.itemId)
+        || scene.gameLoader?.registries?.items?.get?.(weapon.itemId)
+        || { id: weapon.itemId, name: weapon.itemId, maxStack: 99 };
+      scene.inventoryTransactions.commit({
+        type: 'batchAdd',
+        inventory,
+        entries: [{ item: harnessDef, quantity: 1 }, { item: weaponDef, quantity: 1 }],
+        operationId: `${operationId}:refund`
+      });
+      scene._showScreenTip?.('训练骑兵失败：战马不足，材料已退还。', { title: '训练骑兵' });
+      return { ok: false, code: 'noHorse' };
+    }
+    // 训练道分配（多训练场并行）：各训练场一条道，选当前排队人数最少的道
+    const grounds = Math.max(1, trainingGrounds);
+    const laneLoads = new Array(grounds).fill(0);
+    for (const queued of queue) {
+      const lane = Math.max(0, Math.min(grounds - 1, Number(queued?.lane) || 0));
+      laneLoads[lane] += 1;
+    }
+    const lane = laneLoads.indexOf(Math.min(...laneLoads));
+    const entry = {
+      id: `${operationId}:${soldier.id}`,
+      soldierUnitId: String(soldier.id),
+      remainingMs: TRAIN_CAVALRY_MS,
+      totalMs: TRAIN_CAVALRY_MS,
+      lane,
+      startedAt: Date.now()
+    };
+    queue.push(entry);
+    this._setCavalryTrainingQueue(queue);
+    const longestLane = Math.max(...laneLoads.map((load, index) => (index === lane ? load + 1 : load)));
+    scene._showScreenTip?.(
+      `训练开始：${soldier.name || '步兵'} 入队（队列 ${queue.length} 人，约 ${Math.ceil((longestLane * TRAIN_CAVALRY_MS) / 1000)} 秒完成）。`,
+      { title: '训练骑兵' }
+    );
+    return { ok: true, queueLength: queue.length, entry };
+  }
+
+  /**
+   * 每帧推进训练队列（S02 协调器 update 调用；deltaTime 秒）：
+   * 每座训练场一条训练道并行，道内逐人完成（队首计时）；无可用步兵时保留进度等待补员。
+   */
+  _updateCavalryTraining(deltaTime = 0) {
+    const queue = this._cavalryTrainingQueue();
+    if (queue.length === 0) {
+      this._trainingLastSec = null;
+      return;
+    }
+    const grounds = Math.max(1, this.campFoundation.countCompletedCampBuildings('trainingGround'));
+    const dtMs = Math.max(0, Number(deltaTime) || 0) * 1000;
+    let changed = false;
+    for (let lane = 0; lane < grounds; lane += 1) {
+      const headIndex = queue.findIndex(entry => (
+        (Math.max(0, Number(entry?.lane) || 0) % grounds) === lane
+      ));
+      if (headIndex < 0) continue;
+      const head = queue[headIndex];
+      head.remainingMs = Math.max(0, Number(head.remainingMs) - dtMs);
+      if (head.remainingMs > 0) continue;
+      // 无可用步兵（阵亡/不在场）时保留队首等待补员，不误加后备、不丢训练进度
+      if (!this._completeCavalryTraining(head)) continue;
+      queue.splice(headIndex, 1);
+      changed = true;
+    }
+    const activeHeads = [];
+    for (let lane = 0; lane < grounds; lane += 1) {
+      const head = queue.find(entry => (Math.max(0, Number(entry?.lane) || 0) % grounds) === lane);
+      if (head) activeHeads.push(Number(head.remainingMs) || 0);
+    }
+    const remainingSec = activeHeads.length > 0 ? Math.ceil(Math.max(...activeHeads) / 1000) : null;
+    if (changed || remainingSec !== this._trainingLastSec) {
+      this._trainingLastSec = remainingSec;
+      this._setCavalryTrainingQueue(queue);
+    }
+  }
+
+  /** 单个士兵训练完成：把预约步兵改为骑兵（unitClass='cavalry'）并同步后勤粮耗口径。 */
+  _completeCavalryTraining(entry) {
+    const scene = this.scene;
+    const armyId = this._playerArmyId();
+    const findEntity = id => (scene.entityStore?.all || []).find(entity => (
+      String(entity?.id || '') === String(id || '')
+      && entity.isDead !== true && entity.isDying !== true
+    ));
+    let entity = findEntity(entry?.soldierUnitId);
+    if (!entity) {
+      // 原预约实体已不在（读档重建/阵亡）：回退同军团任一未预约近战士兵
+      const reserved = new Set(this._cavalryTrainingQueue().map(row => String(row?.soldierUnitId || '')));
+      entity = (scene.entityStore?.all || []).find(candidate => {
+        if (!candidate || candidate.isDead === true || candidate.isDying === true) return false;
+        if (candidate === scene.playerEntity) return false;
+        const member = candidate.getComponent?.('squadMember');
+        if (!member || member.armyId !== armyId) return false;
+        if (reserved.has(String(candidate.id))) return false;
+        const declared = String(member.unitClass || candidate.unitClass || '').trim().toLowerCase();
+        return resolveUnitClass(candidate, declared) === 'melee';
+      }) || null;
+    }
+    if (!entity) return false;
+    entity.unitClass = 'cavalry';
+    const member = entity.getComponent?.('squadMember');
+    if (member) member.unitClass = 'cavalry';
+    // 军令系统单位表 unitClass 缓存同步（兵种克制/骑兵冲锋判定口径）
+    const armySystem = scene.armyCommandFlow?.system || null;
+    const unit = armySystem?.units?.get?.(entity.id);
+    if (unit) unit.unitClass = 'cavalry';
+    scene.armyOrderFlow?.syncPlayerRosterComposition?.();
+    scene.companionSquadFlow?.requestPersist?.();
+    scene._showScreenTip?.(`训练完成：${entity.name || '步兵'} 转为骑兵（骑兵冲锋可用）。`, { title: '训练骑兵' });
+    return true;
   }
 
   /**
@@ -1307,7 +1796,10 @@ export class S02ArmyRescueCoordinator {
         const origin = this._armyCentroid(armyId);
         const spawned = this.playerConvoy?.spawnHorse?.({ position: origin });
         if (spawned?.ok !== true) {
-          scene._showScreenTip?.('购马失败：战马未能生成，请重试。', { title: '购马' });
+          // 扣款已提交但战马未能生成：按政令语义全额退还军饷（避免扣钱不给马）
+          this._refundLedger(inventory, [{ itemId: 'currency.copper', quantity: 600 }],
+            `story.horse.refund:${Date.now().toString(36)}:${this._recruitSeq}`);
+          scene._showScreenTip?.('购马失败：战马未能生成，军饷已退还。', { title: '购马' });
           return;
         }
         scene._showScreenTip?.(
@@ -1365,7 +1857,7 @@ export class S02ArmyRescueCoordinator {
   }
 
   /**
-   * 待选目标指令：右键点地面 → 军团移动驻守 / 箭塔建造（按 pending.key 分流）。
+   * 待选目标指令：右键点地面 → 军团行军驻守（module 15 后仅剩 'move'；箭塔归营地政令选址）。
    * 由 AFTER_SCENE 帧钩子驱动（输入清帧前）——update 的旧时机在 updateAfterBase
    * （清帧后），mouse.clicked 恒为 false，右键确认从未生效。UI 消费过的点击
    * （markMouseClickHandled 置 clicked=false）在此自然跳过。
@@ -1382,33 +1874,7 @@ export class S02ArmyRescueCoordinator {
       : screen;
     input.markMouseClickHandled?.();
     this._pendingCommand = null;
-    if (pending.key === 'tower') this._buildTowerAt(world);
-    else this._orderArmyMove(pending.armyId, world);
-  }
-
-  /**
-   * 箭塔建造：右键选点 → startConstruction('tower')，士兵环绕施工 → 完成回调
-   * registerTower 注册运行态（自动射击）。位置用**世界坐标**——startConstruction 全链
-   * 世界系（AI goal / 工程自绘 worldToScreen / 塔射击索敌），与 campArmy 的局部坐标
-   * 契约不同（campArmy 由触发器喂局部、内部加块偏移；此处右键取点已是世界系）。
-   */
-  _buildTowerAt(worldPos) {
-    const scene = this.scene;
-    const system = scene.armyCommandFlow?.system || null;
-    const pos = { x: Number(worldPos?.x), y: Number(worldPos?.y) };
-    if (!system?.startConstruction || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
-      return { ok: false, code: 'armyCommandUnavailable' };
-    }
-    const result = system.startConstruction('tower', pos, this._armyEntities(this._playerArmyId()));
-    if (result?.ok !== true) {
-      scene._showScreenTip?.(
-        result?.code === 'noSelection' ? '建造失败：军团当前无可调度的兵马。' : '建造未能开始，请稍后再试。',
-        { title: '军团' }
-      );
-      return result || { ok: false };
-    }
-    scene._showScreenTip?.('士兵前往建造箭塔（工期 8 秒，建成后自动射击）。', { title: '军团' });
-    return result;
+    this._orderArmyMove(pending.armyId, world);
   }
 
   /** 军团移动下令：委托 ArmyCommandSystem.startMarch——与大地图 unit.order 移动同一条行军
@@ -1506,6 +1972,13 @@ export class S02ArmyRescueCoordinator {
           scene._showScreenTip?.(spawned.reserved === true
             ? '同屏已满，新兵编入后备（军粮-10，军饷-1000）；有人阵亡时自动补位上场。'
             : '征兵一名黄巾信众入列（军粮-10，军饷-1000）。', { title: '征兵' });
+        } else {
+          // 扣粮饷已提交但士兵未能生成：全额退还（与购马/购马具同款失败退还语义）
+          this._refundLedger(inventory, [
+            { itemId: 'resource.food', quantity: 10 },
+            { itemId: 'currency.copper', quantity: 1000 }
+          ], `story.recruit.refund:${Date.now().toString(36)}:${this._recruitSeq}`);
+          scene._showScreenTip?.('征兵失败：士兵未能生成，军粮与军饷已退还。', { title: '征兵' });
         }
       })
       .catch(() => {

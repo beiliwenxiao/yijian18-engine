@@ -31,7 +31,7 @@
 /** 逻辑节点类别（city 城池 / pass 关隘 / bridge 桥 / ferry 渡口 / junction 岔路 / camp 营寨）。 */
 export const ROUTE_NODE_KINDS = Object.freeze([
   'city', 'pass', 'fortress', 'bridge', 'ferry', 'junction',
-  'camp', 'granary', 'field', 'banditLair'
+  'camp', 'granary', 'field', 'banditLair', 'village'
 ]);
 
 /** 边形态（road 官道 / bridge 桥面 / ferry 渡船 / mountainPath 山径 / waterway 水路）。 */

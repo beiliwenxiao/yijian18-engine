@@ -50,10 +50,12 @@ describe('resolveSkirmishMode', () => {
     assert.equal(resolveSkirmishMode().ratio, null);
   });
 
-  it('指令清单含撤退与缠斗，防守改为 hold（不再是 garrison）', () => {
+  it('军团军令一级 4 项：驻守接 hold；缠斗保留为 AI 自动决策（不进玩家军令清单）', () => {
     const byKey = Object.fromEntries(ARMY_STRATEGIC_COMMANDS.map(command => [command.key, command]));
-    assert.equal(byKey.retreat.stance, 'retreat');
+    assert.deepEqual(Object.keys(byKey), ['expedition', 'defend', 'transport', 'camp']);
     assert.equal(byKey.defend.stance, 'hold');
-    assert.ok(byKey.skirmish);
+    assert.equal(byKey.skirmish, undefined);
+    assert.equal(byKey.retreat, undefined);
+    assert.ok(Array.isArray(byKey.expedition.children));
   });
 });

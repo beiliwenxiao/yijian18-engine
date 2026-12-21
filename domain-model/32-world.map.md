@@ -42,7 +42,7 @@
 | 场景锚点（scene anchor） | 世界网格中定位一个场景的单元；也指场景内永不渲染的定位实体（worldLogic 节点 ref 引用它） | [findScene](file:///d:/yijian18-engine/src/core/ProjectWorldIndex.js#L456) | grid 单元的 sceneId |
 | 预留单元（reserved） | 仅规划展示、禁止运行时加载的格子 | [WorldMapCell.js](file:///d:/yijian18-engine/src/core/WorldMapCell.js#L40-L42) | cell.reserved |
 | 世界逻辑（worldLogic） | 人工修正层：节点/边/全局路/关税/战斗参数，运行时唯一事实源 | [WorldRouteLayer.load](file:///d:/yijian18-engine/src/core/world/WorldRouteLayer.js#L449-L468) | 工程键 worldLogic |
-| 逻辑节点（node） | 城池/关隘/桥/渡口/岔路/营寨/粮仓/粮田；ref 可绑 cityStates 变量或场景锚点 {sceneId, anchorId} | [ROUTE_NODE_KINDS](file:///d:/yijian18-engine/src/core/world/WorldRouteLayer.js#L31-L32) | worldLogic.nodes[] |
+| 逻辑节点（node） | 城池/关隘/桥/渡口/岔路/营寨/粮仓/粮田/村镇（village，模块 15 劫掠目标，带 loot 与 raidCooldownDays）；ref 可绑 cityStates 变量或场景锚点 {sceneId, anchorId} | [ROUTE_NODE_KINDS](file:///d:/yijian18-engine/src/core/world/WorldRouteLayer.js#L31-L32) | worldLogic.nodes[] |
 | 逻辑边（edge） | from/to 加 mode（road/bridge/ferry/mountainPath/waterway）、cost 与通行条件 | [ROUTE_EDGE_MODES](file:///d:/yijian18-engine/src/core/world/WorldRouteLayer.js#L34-L35) | worldLogic.edges[] |
 | 路面类型（roadType） | stone/dirt/mud/mountain；与 mode 正交，驱动大地图示意着色与行军默认参数 | [ROUTE_ROAD_TYPES](file:///d:/yijian18-engine/src/core/world/WorldRouteLayer.js#L37-L52) | edge.roadType |
 | 全局路（road） | 一条路一份数据（起点/终点/默认路面/行军参数/段链顺序）；场景侧 roadSegment 多边形是物理层 | [getRoad](file:///d:/yijian18-engine/src/core/world/WorldRouteLayer.js#L503-L506) | worldLogic.roads[] |
@@ -174,7 +174,7 @@
 - [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 16 节围城制（浮层与亲自介入）、第 17 节三层地图（大地图/中地图/场景）操作入口统一与移动命令十字选点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（20 个，13,009 行）
+### 模块清单（20 个，13,310 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -195,9 +195,9 @@
 | [WorldRouteLayer.js](file:///d:/yijian18-engine/src/core/world/WorldRouteLayer.js) | 880 | WorldRouteLayer | load, getValidation, setMoverFaction, invalidate, revision, getNode, getEdge, getRoad … | WorldRouteLayer - 世界逻辑路径层 + 通行色投影（模块 4 · 4A） |
 | [WorldMapCell.js](file:///d:/yijian18-engine/src/core/WorldMapCell.js) | 122 |  |  | Region 地图类型 |
 | [MapPanel.js](file:///d:/yijian18-engine/src/ui/MapPanel.js) | 581 | MapPanel<UIElement> | calculateMapLayout, show, hide, toggle, handleClick, handleMouseMove, getMapAtPosition, handleTeleport … | 地图面板UI组件 - 显示世界地图和传送点 |
-| [Minimap.js](file:///d:/yijian18-engine/src/ui/Minimap.js) | 1033 | Minimap<UIElement> | setLayoutManaged, setTerrains, setWorldIndex, setWorldMapBackground, setWorldMapProviders, setTerrain, dispose, setPlayerPosition … | 扩展态世界标记 |
+| [Minimap.js](file:///d:/yijian18-engine/src/ui/Minimap.js) | 1126 | Minimap<UIElement> | setLayoutManaged, setTerrains, setWorldIndex, setWorldMapBackground, setWorldMapProviders, setTerrain, dispose, setPlayerPosition … | 扩展态世界标记 |
 | [TravelMenuPanel.js](file:///d:/yijian18-engine/src/ui/TravelMenuPanel.js) | 243 | TravelMenuPanel<UIElement> | open, close, containsPoint, handleInput, render | 路牌驿站传送菜单（2026-12-07 巫师3式传送） |
-| [WorldMapPanel.js](file:///d:/yijian18-engine/src/ui/WorldMapPanel.js) | 2350 | WorldMapPanel<UIElement> | setHandlers, setDataProviders, open, selectMarkerById, close, toggle, refreshLayout, worldToMap … | 面板内边距与标题栏/图例高度 |
+| [WorldMapPanel.js](file:///d:/yijian18-engine/src/ui/WorldMapPanel.js) | 2558 | WorldMapPanel<UIElement> | setHandlers, setDataProviders, open, selectMarkerById, close, toggle, refreshLayout, worldToMap … | 面板内边距与标题栏/图例高度 |
 
 ### 代码依赖（按 import 计数）
 
@@ -212,5 +212,5 @@
 | `gameProjectWorldMap`（GAME_PROJECT_WORLD_MAP_SCHEMA） | `entrySceneId*`(string)、`regions*`(array) |
 
 ### 内容数据
-- 工程字段：worldMap（object{2}）、worldLogic（object{6}）
+- 工程字段：worldMap（object{2}）、worldLogic（object{7}）
 <!-- AUTO-INVENTORY:END -->

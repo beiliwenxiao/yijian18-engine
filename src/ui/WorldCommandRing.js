@@ -53,6 +53,22 @@ export class WorldCommandRing {
   open({ x, y, markerId = null, tabs = [], activeTab = null } = {}) {
     this._center = { x: Number(x) || 0, y: Number(y) || 0 };
     this._markerId = markerId != null ? String(markerId) : null;
+    this._applyTabs(tabs, activeTab);
+    return this;
+  }
+
+  /**
+   * 替换页签集合（二级页切换：出征子项环）——不改变圆心与选中标记。
+   * @param {Array<{key:string,label:string,items:Array<{key:string,label:string,disabled?:boolean}>}>} tabs
+   * @param {string|null} [activeTab]
+   */
+  setTabs(tabs = [], activeTab = null) {
+    if (!this.visible) return this;
+    this._applyTabs(tabs, activeTab);
+    return this;
+  }
+
+  _applyTabs(tabs, activeTab) {
     this._tabs = Array.isArray(tabs)
       ? tabs.filter(tab => tab && tab.key).map(tab => ({
         key: String(tab.key),
@@ -67,7 +83,6 @@ export class WorldCommandRing {
     this._activeTab = activeTab != null && this._tabs.some(tab => tab.key === String(activeTab))
       ? String(activeTab)
       : (this._tabs[0]?.key || null);
-    return this;
   }
 
   close() {

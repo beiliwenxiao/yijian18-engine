@@ -217,11 +217,12 @@ describe('WorldMapExtractor 与示例项目人工层对照（验收口径）', (
   const extraNodes = auto.nodes.filter(node => !autoToManual.has(node.id));
   const missingNodes = manual.nodes.filter(node => !matchedManualIds.has(node.id));
 
-  it('人工层独有节点白名单：桥/粮道与新增盗匪老巢尚无场景提取来源', () => {
+  it('人工层独有节点白名单：桥/粮道/新增盗匪老巢与村镇（劫掠目标）尚无场景提取来源', () => {
     expect(extraNodes.map(node => node.id).sort()).toEqual(['city.s11', 'city.s12']);
     expect(missingNodes.map(node => node.id)).toEqual([
       'granary.guangzong', 'field.guangzong', 'bridge.yingchuan',
-      'bandit.lair.yingchuan', 'bandit.lair.guangzong', 'bandit.lair.wancheng'
+      'bandit.lair.yingchuan', 'bandit.lair.guangzong', 'bandit.lair.wancheng',
+      'village.guangzong_farm'
     ]);
   });
 

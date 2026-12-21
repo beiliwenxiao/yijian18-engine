@@ -12,6 +12,7 @@
 
 import { UIElement } from './UIElement.js';
 import { WorldCommandRing } from './WorldCommandRing.js';
+import { ARMY_STRATEGIC_COMMANDS, ARMY_EXPEDITION_COMMANDS } from '../systems/ArmyProject.js';
 import { SUPPLY_LANE_LABELS } from '../systems/ArmyProject.js';
 import { PadButton } from '../core/input/Xbox360Profile.js';
 import {
@@ -97,7 +98,8 @@ const NODE_KIND_GLYPHS = Object.freeze({
   camp: '营',
   granary: '仓',
   field: '田',
-  banditLair: '匪'
+  banditLair: '匪',
+  village: '村'
 });
 
 /** 军团详情浮层尺寸与摘要缓存 TTL（getArmySummary 逐帧惰性拉取防重算）。 */
@@ -183,6 +185,12 @@ export class WorldMapPanel extends UIElement {
     this._selected = null;
     /** 待选目标的指令（attack 需要第二次点选目标；不落任何通行判定） */
     this._pendingOrder = null;
+    /** 面板外入口指定的目标点选令（G 军团面板「出征→攻击/攻城/围城/劫掠」）：{unitId, order, label}|null */
+    this._awaitTargetOrder = null;
+    /** 拖旗行军（按下军团旗拖动）：{marker, startX, startY, target:{x,y}|null}|null */
+    this._marchDrag = null;
+    /** 左摇杆切军团边沿记忆（0 居中 / ±1 已推） */
+    this._padArmyStickDir = 0;
     /** 移动命令十字选点（2026-12-06）：{ marker, world:{x,y}, scheme, lastMoveAt }；非空 = 选点中 */
     this._crosshair = null;
     /** 地图内提示浮条（指令被拒等）：{ text, until } */
@@ -243,6 +251,9 @@ export class WorldMapPanel extends UIElement {
     this._ring.close();
     this._selected = null;
     this._pendingOrder = null;
+    this._awaitTargetOrder = null;
+    this._marchDrag = null;
+    this._padArmyStickDir = 0;
     this._overlay = null;
     this._zoom = 1;
     this._refreshCities();
@@ -319,6 +330,9 @@ export class WorldMapPanel extends UIElement {
     this._ring.close();
     this._selected = null;
     this._pendingOrder = null;
+    this._awaitTargetOrder = null;
+    this._marchDrag = null;
+    this._padArmyStickDir = 0;
     this._crosshair = null;
     this._mapToast = null;
     return false;
@@ -383,6 +397,26 @@ export class WorldMapPanel extends UIElement {
     const mouse = inputManager?.getMousePosition?.() || { x: 0, y: 0 };
     const down = inputManager?.isMouseButtonDown?.(0) === true;
     const mouseState = inputManager?.mouse;
+
+    // 手柄切军团（模块 15 · M15-4）：LB/RB、十字键左右、或左摇杆左右推（边沿触发）轮流选中军团旗并打开指令环
+    if (gamepad?.isConnected?.() && !this._crosshair && this._encounterRects.length === 0
+      && !this._marchDrag) {
+      const prev = gamepad.isButtonPressed?.(PadButton.LB) === true
+        || gamepad.isButtonPressed?.(PadButton.DPAD_LEFT) === true;
+      const next = gamepad.isButtonPressed?.(PadButton.RB) === true
+        || gamepad.isButtonPressed?.(PadButton.DPAD_RIGHT) === true;
+      if (prev || next) {
+        if (this._cycleArmyMarker(next ? 1 : -1)) return true;
+      }
+      const stickX = Number(gamepad.leftStick?.x) || 0;
+      const stickDir = stickX > 0.6 ? 1 : (stickX < -0.6 ? -1 : 0);
+      if (stickDir !== 0 && this._padArmyStickDir === 0) {
+        this._padArmyStickDir = stickDir;
+        if (this._cycleArmyMarker(stickDir)) return true;
+      } else if (stickDir === 0) {
+        this._padArmyStickDir = 0;
+      }
+    }
 
     // 移动命令十字选点（2026-12-06）：鼠标跟随/右键确认、触屏点选确认、摇杆推 + A 确认。
     // 其余输入（拖拽平移/滚轮缩放）落到下方通用流程，但按住候选不再进标记/指令环。
@@ -529,27 +563,55 @@ export class WorldMapPanel extends UIElement {
       if (!source.moved && (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD)) {
         source.moved = true;
         if (this._press) {
-          // 从标记/按钮上开始拖动 → 转为拖图，松开时不再触发点选。
-          this._drag = {
-            active: true,
-            moved: true,
-            startX: this._press.startX,
-            startY: this._press.startY,
-            scrollX: this._press.scrollX,
-            scrollY: this._press.scrollY
-          };
-          // 速度样本从越过阈值的这一帧重新计时，避免长按后再甩动被稀释。
-          this._dragSamples = [{ t: now, x: this._scrollX, y: this._scrollY }];
+          if (this._press.kind === 'marker' && this._press.payload?.kind === 'army') {
+            // 按下军团旗拖动 = 拖令行军（模块 15）：不转为拖图，松手确认 move
+            this._marchDrag = {
+              marker: this._press.payload,
+              startX: this._press.startX,
+              startY: this._press.startY,
+              target: null
+            };
+          } else {
+            // 从标记/按钮上开始拖动 → 转为拖图，松开时不再触发点选。
+            this._drag = {
+              active: true,
+              moved: true,
+              startX: this._press.startX,
+              startY: this._press.startY,
+              scrollX: this._press.scrollX,
+              scrollY: this._press.scrollY
+            };
+            // 速度样本从越过阈值的这一帧重新计时，避免长按后再甩动被稀释。
+            this._dragSamples = [{ t: now, x: this._scrollX, y: this._scrollY }];
+          }
         }
       }
-      if (source.moved) {
+      if (this._marchDrag) {
+        const world = this._screenToWorld(mouse.x, mouse.y);
+        this._marchDrag.target = world ? this._clampWorld(world) : null;
+      } else if (source.moved) {
         this._scrollX = source.scrollX - dx;
         this._scrollY = source.scrollY - dy;
         this._clampScroll();
         this._recordDragSample(now);
       }
     } else if (!down) {
-      if (this._press && !this._press.moved) {
+      if (this._marchDrag) {
+        const drag = this._marchDrag;
+        this._marchDrag = null;
+        if (drag.target) {
+          this._ring.close();
+          this._selected = null;
+          this._previewDirty = true;
+          const result = this.onCommand?.({
+            marker: drag.marker,
+            tab: 'orders',
+            key: 'move',
+            target: { x: drag.target.x, y: drag.target.y }
+          });
+          this._toastOrderResult(result);
+        }
+      } else if (this._press && !this._press.moved) {
         this._activatePress(this._press);
       } else if (this._drag.moved && !this._pinchedSinceTouchStart) {
         // 松手前 ~120ms 的位移决定惯性初速；与点选互斥（拖动后不再点选）。
@@ -748,10 +810,16 @@ export class WorldMapPanel extends UIElement {
         const marker = this._markerAt(x, y);
         if (marker) this._handleMarkerClick(marker);
         else {
-          this._ring.close();
-          this._selected = null;
-          this._pendingOrder = null;
-          this._overlay = null;
+          const wasExpedition = this._ring.activeTab === 'expedition';
+          this._awaitTargetOrder = null;
+          if (wasExpedition && this._defaultExpeditionOrder()) {
+            this._ring.close();
+          } else {
+            this._ring.close();
+            this._selected = null;
+            this._pendingOrder = null;
+            this._overlay = null;
+          }
         }
       }
     }
@@ -789,6 +857,7 @@ export class WorldMapPanel extends UIElement {
     this._renderMap(ctx);
     this._renderLegend(ctx, panel);
     this._renderCommandRing(ctx);
+    this._renderMarchDrag(ctx);
     // 军团详情浮层（点军团旗打开）盖在指令环之上
     this._renderArmyOverlay(ctx);
     this._renderEncounter(ctx, panel);
@@ -1043,6 +1112,23 @@ export class WorldMapPanel extends UIElement {
       this.onNpcSelect?.(marker);
       return;
     }
+    // 面板外入口（G 军团面板「出征→攻击/攻城/围城/劫掠」）待选目标：点中标记即下达
+    const awaitTarget = this._awaitTargetOrder;
+    if (awaitTarget) {
+      this._awaitTargetOrder = null;
+      this._ring.close();
+      this._selected = null;
+      const issuing = this._armies.find(army => String(army.id) === String(awaitTarget.unitId))
+        || { id: awaitTarget.unitId, kind: 'army', x: marker.x, y: marker.y };
+      this.onCommand?.({
+        marker: issuing,
+        tab: 'orders',
+        key: awaitTarget.order,
+        target: { x: marker.x, y: marker.y, nodeId: marker.id || null },
+        targetMarker: marker
+      });
+      return;
+    }
     const pending = this._pendingOrder;
     if (pending) {
       this._pendingOrder = null;
@@ -1050,7 +1136,7 @@ export class WorldMapPanel extends UIElement {
         marker: pending.marker,
         tab: 'orders',
         key: pending.key,
-        target: { x: marker.x, y: marker.y },
+        target: { x: marker.x, y: marker.y, nodeId: marker.id || null },
         targetMarker: marker
       });
       return;
@@ -1077,25 +1163,20 @@ export class WorldMapPanel extends UIElement {
     this.onSelect?.(marker);
   }
 
+  /**
+   * 指令环页签（模块 15 · 一级 4 军令）：
+   * 指令页 = 出征（二级六项）/ 驻守 / 运输（占位）/ 扎营；部署页 = 前/中/后。
+   * 出征二级页：行军（默认）/ 攻击 / 伏兵 / 攻城 / 围城 / 劫掠。
+   */
   _ringTabs() {
-    const definitions = this._providers.getOrderDefinitions?.();
-    const list = Array.isArray(definitions) && definitions.length > 0
-      ? definitions
-      : [
-        { key: 'attack', label: '进攻' },
-        { key: 'defend', label: '防守' },
-        { key: 'transport', label: '运输' },
-        { key: 'move', label: '移动' },
-        { key: 'camp', label: '扎营' }
-      ];
     return [
       {
         key: 'orders',
-        label: '指令',
-        items: list.map(entry => ({
-          key: String(entry.key),
-          label: entry.label ? String(entry.label) : String(entry.key),
-          disabled: entry.disabled === true
+        label: '军令',
+        items: ARMY_STRATEGIC_COMMANDS.map(command => ({
+          key: command.key,
+          label: command.label,
+          disabled: command.disabled === true
         }))
       },
       {
@@ -1106,37 +1187,129 @@ export class WorldMapPanel extends UIElement {
     ];
   }
 
+  /** 出征二级环页签（默认项=行军，列首位）。 */
+  _expeditionTabs() {
+    return [
+      {
+        key: 'expedition',
+        label: '出征',
+        items: ARMY_EXPEDITION_COMMANDS.map(command => ({
+          key: command.key,
+          label: command.label
+        }))
+      },
+      ...this._ringTabs()
+    ];
+  }
+
+  /** 从军团面板/外部进入目标点选令（下一次点标记即下达）：{unitId, order, label}。 */
+  beginTargetOrder({ unitId = null, order = null, label = '' } = {}) {
+    if (!unitId || !order) return false;
+    this._awaitTargetOrder = { unitId: String(unitId), order: String(order), label: String(label || order) };
+    this._pendingOrder = null;
+    this._crosshair = null;
+    this._selected = null;
+    this._ring.close();
+    this._refreshLogicNodes();
+    this._refreshCities();
+    this._refreshArmies();
+    if (this.visible) this._centerOnPlayer();
+    return true;
+  }
+
+  /** 手柄 LB/RB 切军团：轮换选中军团旗并打开其指令环。 */
+  _cycleArmyMarker(direction = 1) {
+    if (!Array.isArray(this._armies) || this._armies.length === 0) return false;
+    const currentIndex = this._selected?.kind === 'army'
+      ? this._armies.findIndex(army => String(army.id) === String(this._selected.id))
+      : -1;
+    let nextIndex;
+    if (currentIndex < 0) nextIndex = direction > 0 ? 0 : this._armies.length - 1;
+    else nextIndex = (currentIndex + direction + this._armies.length) % this._armies.length;
+    const marker = this._armies[nextIndex];
+    if (!marker) return false;
+    if (this._mapWidth > 0) {
+      const map = this.worldToMap(marker.x, marker.y);
+      this._scrollX = map.x - this._viewport.width / 2;
+      this._scrollY = map.y - this._viewport.height / 2;
+      this._clampScroll();
+    }
+    this._selectMarker(marker);
+    return true;
+  }
+
+  /** 出征二级页「不选子项直接关闭」= 默认行军（十字选点）。 */
+  _defaultExpeditionOrder() {
+    if (this._selected?.kind === 'army') {
+      this._beginMoveCrosshair(this._selected);
+      return true;
+    }
+    return false;
+  }
+
   _handleRingHit(hit) {
     if (hit.kind === 'tab') {
       this._ring.setActiveTab(hit.key);
       return;
     }
     if (hit.kind === 'close') {
+      const defaulted = this._ring.activeTab === 'expedition' && this._defaultExpeditionOrder();
       this._ring.close();
       this._selected = null;
-      return;
+      return defaulted;
     }
     if (hit.kind !== 'item' || hit.disabled) return;
-    // 移动：进入十字选点模式（2026-12-06）——标识跟随鼠标/摇杆到任意位置，
-    // 鼠标右键 / 手柄 A / 触屏点击确认（确认时才走权威链路的通行判定）。
-    if (this._ring.activeTab === 'orders' && hit.key === 'move' && this._selected) {
-      this._beginMoveCrosshair(this._selected);
-      this._ring.close();
+    const tab = this._ring.activeTab;
+    // 一级「出征」：切入二级六项环（行军/攻击/伏兵/攻城/围城/劫掠）
+    if (tab === 'orders' && hit.key === 'expedition') {
+      this._ring.setTabs(this._expeditionTabs(), 'expedition');
       return;
     }
-    // 攻击/攻城：需要目标地点的指令——收起指令环，进入一次点选（下一次点标记即目标）。
-    if (this._ring.activeTab === 'orders' && (hit.key === 'attack' || hit.key === 'siege')
-      && this._selected) {
-      this._pendingOrder = { marker: this._selected, key: hit.key };
+    // 出征二级子项
+    if (tab === 'expedition') {
+      if (hit.key === 'move' && this._selected) {
+        this._beginMoveCrosshair(this._selected);
+        this._ring.close();
+        return;
+      }
+      // 攻击/攻城/围城/劫掠：需要目标地点——收起指令环进入一次点选（下一次点标记即目标）
+      if (['attack', 'assault', 'siege', 'raid'].includes(hit.key) && this._selected) {
+        this._pendingOrder = { marker: this._selected, key: hit.key };
+        this._ring.close();
+        return;
+      }
+      const payload = { marker: this._selected, tab: 'orders', key: hit.key };
       this._ring.close();
+      this._selected = null;
+      this._previewDirty = true;
+      const result = this.onCommand?.(payload);
+      this._toastOrderResult(result);
       return;
     }
-    const payload = { marker: this._selected, tab: this._ring.activeTab, key: hit.key };
+    if (tab !== 'orders') {
+      const payload = { marker: this._selected, tab, key: hit.key };
+      this._ring.close();
+      this._selected = null;
+      this._previewDirty = true;
+      this.onCommand?.(payload);
+      return;
+    }
+    // 一级军令（驻守/扎营等即刻指令；运输占用置灰由 disabled 拦下）
+    const payload = { marker: this._selected, tab: 'orders', key: hit.key };
     // 指令下达后自动收起（选择是瞬态的，不存在滞留指挥模式）。
     this._ring.close();
     this._selected = null;
     this._previewDirty = true;
-    this.onCommand?.(payload);
+    const result = this.onCommand?.(payload);
+    this._toastOrderResult(result);
+  }
+
+  /** 指令下达失败时在地图内浮条提示（成功静默）。 */
+  _toastOrderResult(result) {
+    Promise.resolve(result).then(res => {
+      const failure = this._extractOrderFailure(res);
+      if (failure) this._showMapToast(this._moveOrderErrorText(failure));
+    }).catch(() => this._showMapToast('指令无法执行'));
   }
 
   // ─── 移动命令十字选点（2026-12-06）────────────────────────
@@ -1278,6 +1451,11 @@ export class WorldMapPanel extends UIElement {
     if (code === 'unknownNode') return '距离可通行路线太远，请靠近道路或城池';
     if (code === 'siegeInProgress') return '该军团正在围城，指令暂时锁定';
     if (code === 'BATTLE_ACTIVE') return '已接战，不可更改战略指令';
+    if (code === 'siegeTargetNotSettlement') return '攻城/围城目标必须是敌方城池或关隘';
+    if (code === 'siegeTargetInvalid') return '目标无效：请选择城池或关隘';
+    if (code === 'raidTargetNotVillage') return '劫掠目标必须是敌方或中立村镇';
+    if (code === 'raidTargetFriendly') return '不能劫掠己方村镇';
+    if (code === 'raidTargetInvalid') return '目标无效：请选择村镇';
     if (code === 'targetRequired' || code === 'unknownOrder') return '指令无效';
     return '指令无法执行';
   }
@@ -2033,6 +2211,36 @@ export class WorldMapPanel extends UIElement {
       ctx.fillText(npc.name || '', screen.x + 13, screen.y - 2);
       ctx.textAlign = 'center';
     }
+  }
+
+  /** 拖旗行军预览（模块 15 · M15-4）：从军团旗到目标的虚线 + 落点环。 */
+  _renderMarchDrag(ctx) {
+    const drag = this._marchDrag;
+    if (!drag?.marker || !drag.target) return;
+    const from = this._markerScreen(drag.marker);
+    const map = this.worldToMap(drag.target.x, drag.target.y);
+    const to = this.mapToScreen(map.x, map.y);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(this._viewport.left, this._viewport.top, this._viewport.width, this._viewport.height);
+    ctx.clip();
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = '#ffe08a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(to.x, to.y, 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe08a';
+    ctx.font = 'bold 11px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('拖令行军', to.x, to.y - 14);
+    ctx.restore();
   }
 
   _renderCommandRing(ctx) {

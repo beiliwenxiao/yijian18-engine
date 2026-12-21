@@ -236,11 +236,11 @@ assets/scenes/<场景id>.json
 air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.strength` 的默认值在文档中是 1.2，在代码中是 1.6；第 3 节表格中的跳出距离 84 与大跳距离 120 是旧数值，代码默认值与第 4 节参数表一致，是 100 与 150；事件 `jump.performed` 在代码中没有发送点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（36 个，16,756 行）
+### 模块清单（36 个，16,779 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [Scene1Terrain.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/Scene1Terrain.js) | 2362 | Scene1Terrain | isBlocked, getTreeColliders, getClimbableSurfaces, staticCacheRevision, prepareStaticCaches, releaseStaticCaches, collectDecorations, renderBelowDecorations … | 树影只跟随全局方向光 |
+| [Scene1Terrain.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/Scene1Terrain.js) | 2385 | Scene1Terrain | isBlocked, getTreeColliders, getClimbableSurfaces, staticCacheRevision, prepareStaticCaches, releaseStaticCaches, collectDecorations, renderBelowDecorations … | 树影只跟随全局方向光 |
 | [SanguoPlacementCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoPlacementCoordinator.js) | 82 | SanguoPlacementCoordinator | handleSpawn, checkWaveEvents, removeValues | 《三国张角传》放置点生成后的剧情索引协调器 |
 | [PlacementSpawner.js](file:///d:/yijian18-engine/src/core/scene/PlacementSpawner.js) | 705 | PlacementSpawner | forgetPlacements, rememberPlacements, spawnGroup, spawnMatching, expandArmyPlacement | 单条 placement 的实例数上限 |
 | [SceneAnchorRuntime.js](file:///d:/yijian18-engine/src/core/scene/SceneAnchorRuntime.js) | 155 | SceneAnchorRuntime | syncAnchors, clearScene, getAnchor, getAnchors, getAnchorsByScene, dispose | 场景锚点实体运行时（map-scene-mapping-design.md §5-①） |

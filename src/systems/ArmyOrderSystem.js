@@ -33,8 +33,10 @@ import { BattleMode } from './BattleSystem.js';
 /** armyStates 的单位类别（spec §3）。 */
 export const ARMY_UNIT_KINDS = Object.freeze(['army', 'city', 'pass', 'camp', 'banditLair']);
 
-/** 五条战略指令（顺序即 UI 指令环顺序）。 */
-export const ARMY_ORDER_TYPES = Object.freeze(['attack', 'defend', 'transport', 'move', 'camp', 'siege']);
+/** 战略军令键（模块 15：出征二级 move/attack/ambush/assault/siege/raid + 一级 defend/transport/camp）。 */
+export const ARMY_ORDER_TYPES = Object.freeze([
+  'move', 'attack', 'ambush', 'assault', 'siege', 'raid', 'defend', 'transport', 'camp'
+]);
 
 /** 军团级战术撤军（非五指令；下达即扣 config.tacticalRetreatMorale 士气）。 */
 export const ARMY_TACTICAL_RETREAT = 'retreat';
@@ -67,13 +69,17 @@ export const DEFAULT_ARMY_ORDER_CONFIG = Object.freeze({
   marchSpeed: 120,
   arrivalRadius: 24,
   orders: Object.freeze([
-    Object.freeze({ key: 'attack', label: '进攻', executor: 'march', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'defend', label: '防守', executor: 'defend', requiresTarget: false, persistent: true }),
+    // 出征二级六项（模块 15）：行军为默认项；攻城=抵达即单回合强攻，围城=按日围而不攻
+    Object.freeze({ key: 'move', label: '行军', executor: 'march', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'attack', label: '攻击', executor: 'march', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'ambush', label: '伏兵', executor: 'defend', requiresTarget: false, persistent: true }),
+    Object.freeze({ key: 'assault', label: '攻城', executor: 'march', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'siege', label: '围城', executor: 'march', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'raid', label: '劫掠', executor: 'march', requiresTarget: true, persistent: false }),
+    // 一级军令：驻守 / 运输（占位）/ 扎营
+    Object.freeze({ key: 'defend', label: '驻守', executor: 'defend', requiresTarget: false, persistent: true }),
     Object.freeze({ key: 'transport', label: '运输', executor: 'transport', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'move', label: '移动', executor: 'march', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'camp', label: '扎营', executor: 'camp', requiresTarget: false, persistent: false }),
-    // 攻城（§12.5）：行军到敌方城池/关隘，抵达后由遭遇链开始围城；目标必须是 settlement 节点。
-    Object.freeze({ key: 'siege', label: '攻城', executor: 'march', requiresTarget: true, persistent: false })
+    Object.freeze({ key: 'camp', label: '扎营', executor: 'camp', requiresTarget: false, persistent: false })
   ])
 });
 
@@ -137,6 +143,7 @@ export class ArmyOrderSystem {
    * @param {Object} [config.executors] - { march, defend, transport, camp } 执行器覆盖
    * @param {Function|null} [config.encounterDetector] - (state, order) => encounter|null
    * @param {Function|null} [config.routePlanner] - ({unitId,state,order,target,point}) => route|null|{ok:false,code}
+   * @param {Function|null} [config.resolveRaidTarget] - (target) => {ok:true,nodeId,kind:'village'}|{ok:false,code}（劫掠目标校验）
    * @param {Function|null} [config.onEvent] - (event, payload) => void
    */
   constructor({
@@ -150,6 +157,7 @@ export class ArmyOrderSystem {
     encounterDetector = null,
     routePlanner = null,
     resolveSiegeTarget = null,
+    resolveRaidTarget = null,
     battleIdentityProvider = null,
     onEvent = null
   } = {}) {
@@ -163,8 +171,10 @@ export class ArmyOrderSystem {
     this.resolveTargetPoint = typeof resolveTargetPoint === 'function' ? resolveTargetPoint : null;
     this.encounterDetector = typeof encounterDetector === 'function' ? encounterDetector : null;
     this.routePlanner = typeof routePlanner === 'function' ? routePlanner : null;
-    /** 攻城目标校验：(target) => {ok:true,nodeId,kind,friendly?}|{ok:false,code}；null = 不校验。 */
+    /** 攻城/围城目标校验：(target) => {ok:true,nodeId,kind,friendly?}|{ok:false,code}；null = 不校验。 */
     this.resolveSiegeTarget = typeof resolveSiegeTarget === 'function' ? resolveSiegeTarget : null;
+    /** 劫掠目标校验：(target) => {ok:true,nodeId,kind:'village'}|{ok:false,code}；null = 不校验。 */
+    this.resolveRaidTarget = typeof resolveRaidTarget === 'function' ? resolveRaidTarget : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
 
     /** @type {Map<string, Object>} armyId → 运行态（spec §3 表） */
@@ -443,16 +453,22 @@ export class ArmyOrderSystem {
       }
       const requiresTarget = definition ? definition.requiresTarget : true;
       if (requiresTarget && !target) return { ok: false, code: 'targetRequired', order: type };
-      if (type === 'siege' && this.resolveSiegeTarget) {
+      if ((type === 'siege' || type === 'assault') && this.resolveSiegeTarget) {
         const siegeTarget = this.resolveSiegeTarget(target);
         if (!siegeTarget || siegeTarget.ok !== true) {
           return { ok: false, code: siegeTarget?.code || 'siegeTargetInvalid', order: type };
         }
         if (siegeTarget.friendly === true) {
-          // 2026-12-10 二次裁定：向本方城池/关隘/要塞「攻城」不是反叛，而是行军驻防——
+          // 2026-12-10 二次裁定：向本方城池/关隘/要塞「攻城/围城」不是反叛，而是行军驻防——
           // 自动改写为 move（同一目标节点，executor 同为 march，选路/抵达逻辑零改动）。
+          convertedFrom = type;
           type = 'move';
-          convertedFrom = 'siege';
+        }
+      }
+      if (type === 'raid' && this.resolveRaidTarget) {
+        const raidTarget = this.resolveRaidTarget(target);
+        if (!raidTarget || raidTarget.ok !== true) {
+          return { ok: false, code: raidTarget?.code || 'raidTargetInvalid', order: type };
         }
       }
       const point = this._resolvePoint(target);
@@ -501,10 +517,11 @@ export class ArmyOrderSystem {
         route: clone(route),
         morale: state.morale
       });
-      if (convertedFrom === 'siege') {
-        // 己方据点攻城 → 移动驻防：供场景提示「己方据点无需攻城，已转为行军驻防」。
+      if (convertedFrom) {
+        // 己方据点攻城/围城 → 移动驻防：供场景提示「己方据点无需攻城，已转为行军驻防」。
         this._emit?.('army.siegeConverted', {
           unitId: state.id,
+          convertedFrom,
           target: target && typeof target === 'object' ? clone(target) : null
         });
       }

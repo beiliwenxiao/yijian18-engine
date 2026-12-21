@@ -3,7 +3,6 @@
  * @project YiJian18-Engine - 跨平台2D/3D ECS游戏引擎
  ************************************************************/
 
-import { ARMY_COMMAND_ACTION } from '../input/Xbox360Profile.js';
 import { InputHints } from '../input/InputHints.js';
 
 /**
@@ -22,9 +21,8 @@ const LAYOUT_HOTKEY_BINDINGS = [
   { componentId: 'pc-bag', action: 'bag', hotkeyId: 'toggle_inventory', handler: 'toggleBackpack', cooldown: 300 },
   {
     componentId: 'pc-army', action: 'army', hotkeyId: 'toggle_army_command',
-    handler: 'toggleArmyCommand', cooldown: 300, gate: 'canToggleArmyCommand',
-    // 手柄 LS（armyCommand 虚拟键）与 PC 热键共用同一个开关回调，重注册时保留
-    extraKeys: [ARMY_COMMAND_ACTION]
+    handler: 'toggleArmyCommand', cooldown: 300, gate: 'canToggleArmyCommand'
+    // 手柄 LS 不再直通该热键：SceneArmyCommandInputFlow 区分短按（军队模式）/长按（指挥条）
   },
   {
     // 军团：开关军团列表面板（默认 G；布局 JSON 的 pc-legion.hotkey 可覆盖）
@@ -144,9 +142,10 @@ export class SceneInputBindings {
     // 大地图：PC 热键 M（小地图右上角「M」按钮等效入口）
     this.inputManager.registerHotkey(
       'toggle_world_map', ['m', 'M'], () => this.toggleWorldMap?.(), { cooldown: 250 });
-    // 亲卫队操作条开关：PC 热键 F + 手柄 LS（armyCommand 动作）；无队员时同样可打开（面板空态）
+    // 亲卫队操作条开关：PC 热键 F（手柄 LS 长按由 SceneArmyCommandInputFlow 识别并直接调 toggleArmyCommandHud）；
+    // 无队员时同样可打开（面板空态）
     this.inputManager.registerHotkey(
-      'toggle_army_command', ['f', 'F', ARMY_COMMAND_ACTION],
+      'toggle_army_command', ['f', 'F'],
       () => { if (this.canToggleArmyCommand()) this.toggleArmyCommand?.(); }, { cooldown: 300 });
     // 军团列表面板：PC 热键 G（布局 JSON 的 pc-legion.hotkey 可覆盖）
     this.inputManager.registerHotkey(

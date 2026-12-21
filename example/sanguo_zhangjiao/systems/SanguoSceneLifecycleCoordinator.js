@@ -503,9 +503,18 @@ function handleModalInput({ inputManager, gamepad } = {}) {
   if (legionPanel?.visible) {
     return legionPanel.handleInput?.({ inputManager, gamepad }) === true;
   }
+  // 营地面板（营建 / 政令 页签）：面板内点击与手柄焦点导航；面板外点击返回 false 放行世界选址
+  const campBuildPanel = this.context?.ui?.campBuild || null;
+  if (campBuildPanel?.visible) {
+    return campBuildPanel.handleInput?.({ inputManager, gamepad }) === true;
+  }
   // 既有确认入口：原样返回其结果（可能是对象 { handled }，调用方按 wasHandled 判定）
   const confirmResult = this.s09ClassSelectionCoordinator.handleConfirmationInput({ inputManager, gamepad });
   if (confirmResult) return confirmResult;
+  // 军队模式（模块 15 · M15-2）：手柄军旗光标/右摇杆推势期间吞掉世界输入（武将移动/攻击暂停）
+  if (this.armyCommandInput?.armyMode === true) {
+    return this.armyCommandInput.handleArmyModeModalInput({ inputManager, gamepad }) === true;
+  }
   // 战场指挥手柄选点态（模块 15）：左摇杆移动光标、A 确认、B 取消；占用期间吞掉世界输入
   // （返回 true 后 SceneInputFlow 置 _modalConsumed：A 的虚拟键 e 不会触发交互/拾取，世界移动/攻击也被拦截）。
   // 放在所有真实模态之后：若有面板/对话打开，优先由它们处理（不会被选点态抢走）。

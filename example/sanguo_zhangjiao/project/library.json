@@ -27,6 +27,20 @@
       "subType": "herb"
     },
     {
+      "id": "item.horse.harness",
+      "name": "马具",
+      "description": "战马鞍具整套。训练骑兵所需：步兵 1 名 + 马匹 1 匹 + 马具 1 套 + 武器 1 件 → 骑兵 1 名。",
+      "type": "material",
+      "imageId": "inventory.item.horse.harness",
+      "assetId": "inventory.item.horse.harness",
+      "maxStack": 99,
+      "sprite": {
+        "height": 40,
+        "width": 40
+      },
+      "subType": "harness"
+    },
+    {
       "id": "resource.food",
       "name": "粮食",
       "type": "material",
@@ -4349,6 +4363,39 @@
       },
       "requiredProficiency": {
         "craft": 0
+      },
+      "kind": "craft"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "recipe.harness",
+      "name": "制作马具",
+      "station": "station.workshop.carpenter",
+      "inputs": [
+        {
+          "itemId": "leather",
+          "quantity": 2
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 2
+        }
+      ],
+      "outputs": [
+        {
+          "itemId": "item.horse.harness",
+          "quantity": 1
+        }
+      ],
+      "duration": 16,
+      "experience": {
+        "craft": 4
+      },
+      "requiredProficiency": {
+        "craft": 0
+      },
+      "wage": {
+        "copper": 4
       },
       "kind": "craft"
     }

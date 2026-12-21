@@ -1119,22 +1119,16 @@ export class ArmyCommandSystem {
   }
 
   /**
-   * 语义化意图指令：右键目标决定行为（M5 §11.1-2 + M4 救援）。
-   * - 点倒地搬运目标（rescueTarget）→ 士兵切救援姿态去拖（≥2 贴身自动抬向营地）
-   * - 点敌人 → 全速进攻冲向该敌
-   * - 点武将附近（INTENT_REGROUP_RADIUS）→ 回归跟随（escort 集结）
-   * - 点空地 → 移动到该点并原地驻守
-   * 已处于 rescue 的单位不受影响（搬运任务优先，§11.2）。
-   * 指令成功后自动清除选择回到武将（§11.1-3）。
-   * @returns {{ok:boolean, code?:string, intent?:string, count?:number, duration?:number}}
+   * 解析语义化意图（纯判定，不改状态）：
+   * - 点倒地搬运目标（rescueTarget）→ rescue 抢救
+   * - 点敌人 → assault 突击
+   * - 点武将附近（INTENT_REGROUP_RADIUS）→ regroup 跟随
+   * - 点空地 → hold 移动驻守
+   * orderIntent 执行与悬停意图预览/手柄军旗光标共用这一份判定（模块 15）。
+   * @param {{x:number,y:number}} worldPos
+   * @returns {{intent:string, stance:string, targetPoint:?{x:number,y:number}, target:?Object}}
    */
-  orderIntent(worldPos) {
-    const units = this.getSelectedUnits()
-      .filter(entity => entity.getComponent?.('commandState')?.stance !== 'rescue');
-    if (!units.length) return { ok: false, code: 'noSelection' };
-    // 语义化意图不按阵型偏移整队移动：清掉整队共享路线，保持各单位直达目标
-    this._armyRoute = null;
-    this._armyRouteNext = null;
+  resolveIntentAt(worldPos) {
     const goal = { x: Number(worldPos?.x) || 0, y: Number(worldPos?.y) || 0 };
     const rescueBodyTransform = this.rescueTarget?.entity?.getComponent?.('transform') || null;
     const rescueHit = rescueBodyTransform
@@ -1142,28 +1136,44 @@ export class ArmyCommandSystem {
     const enemy = rescueHit ? null : this.pickEnemyAt(goal);
     const commander = this._getCommander();
     const commanderPos = commander?.getComponent?.('transform')?.position || null;
-    let intent;
-    let stance;
-    let targetPoint;
     if (rescueHit) {
-      intent = 'rescue';
-      stance = 'rescue';
-      targetPoint = { x: rescueBodyTransform.position.x, y: rescueBodyTransform.position.y };
-    } else if (enemy) {
-      intent = 'assault';
-      stance = 'assault';
-      const enemyTransform = enemy.getComponent?.('transform');
-      targetPoint = enemyTransform ? { x: enemyTransform.position.x, y: enemyTransform.position.y } : { ...goal };
-    } else if (commanderPos && Math.hypot(commanderPos.x - goal.x, commanderPos.y - goal.y) <= INTENT_REGROUP_RADIUS) {
-      intent = 'regroup';
-      stance = 'escort';
-      targetPoint = null;
-    } else {
-      intent = 'hold';
-      stance = 'hold';
-      targetPoint = { ...goal };
+      return {
+        intent: 'rescue',
+        stance: 'rescue',
+        targetPoint: { x: rescueBodyTransform.position.x, y: rescueBodyTransform.position.y },
+        target: rescueBodyTransform.position
+      };
     }
-    units.forEach(entity => {
+    if (enemy) {
+      const enemyTransform = enemy.getComponent?.('transform');
+      const targetPoint = enemyTransform
+        ? { x: enemyTransform.position.x, y: enemyTransform.position.y }
+        : { ...goal };
+      return { intent: 'assault', stance: 'assault', targetPoint, target: enemy };
+    }
+    if (commanderPos && Math.hypot(commanderPos.x - goal.x, commanderPos.y - goal.y) <= INTENT_REGROUP_RADIUS) {
+      return { intent: 'regroup', stance: 'escort', targetPoint: null, target: commander };
+    }
+    return { intent: 'hold', stance: 'hold', targetPoint: { ...goal }, target: null };
+  }
+
+  /**
+   * 对指定单位执行语义化意图（不改选择集，供军队模式/免选中入口使用）。
+   * 已处于 rescue 的单位不受影响（搬运任务优先，§11.2）。
+   * @param {{x:number,y:number}} worldPos
+   * @param {Array<Object>} units
+   * @returns {{ok:boolean, code?:string, intent?:string, count?:number}}
+   */
+  executeIntentForUnits(worldPos, units = []) {
+    const actionable = (Array.isArray(units) ? units : [])
+      .filter(entity => entity?.getComponent?.('commandState')?.stance !== 'rescue');
+    if (!actionable.length) return { ok: false, code: 'noSelection' };
+    // 语义化意图不按阵型偏移整队移动：清掉整队共享路线，保持各单位直达目标
+    this._armyRoute = null;
+    this._armyRouteNext = null;
+    const resolution = this.resolveIntentAt(worldPos);
+    const { intent, stance, targetPoint } = resolution;
+    actionable.forEach(entity => {
       const command = entity.getComponent?.('commandState');
       const transform = entity.getComponent?.('transform');
       if (!command || !transform) return;
@@ -1180,13 +1190,22 @@ export class ArmyCommandSystem {
     if (intent !== 'regroup' && intent !== 'rescue') {
       this.activeOrder = {
         goal: { ...targetPoint },
-        unitIds: units.map(entity => entity.id),
+        unitIds: actionable.map(entity => entity.id),
         done: false
       };
     }
-    // 发完指令自动回武将（瞬态选择）
-    this.clearSelection();
-    return { ok: true, intent, count: units.length };
+    return { ok: true, intent, count: actionable.length };
+  }
+
+  /**
+   * 语义化意图指令：右键目标决定行为（M5 §11.1-2 + M4 救援）。
+   * 要点同 resolveIntentAt；指令成功后自动清除选择回到武将（§11.1-3）。
+   * @returns {{ok:boolean, code?:string, intent?:string, count?:number}}
+   */
+  orderIntent(worldPos) {
+    const result = this.executeIntentForUnits(worldPos, this.getSelectedUnits());
+    if (result.ok === true) this.clearSelection();
+    return result;
   }
 
   /** Tab/手柄 循环选择：武将⇄全军（摊平后两层；军队无命令时快速切回武将）。 */

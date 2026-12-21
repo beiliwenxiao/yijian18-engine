@@ -32,21 +32,39 @@ export const ARMY_STANCE_LABELS = Object.freeze({
 });
 
 /**
- * 军团战略指令（与大地图 armyOrders 同键同文案：进攻/防守/运输/移动/扎营）。
- * 场景军团详情面板按钮与大地图指令环共用此清单；transport 本期占位（置灰）。
+ * 出征二级军令（模块 15：军团军令一级「出征」的六个子项）。
+ * 键与 ArmyOrderSystem 同键；行军为默认项（不选子项直接松开 = 行军）。
+ */
+export const ARMY_EXPEDITION_COMMANDS = Object.freeze([
+  { key: 'move', label: '行军' },
+  { key: 'attack', label: '攻击' },
+  { key: 'ambush', label: '伏兵' },
+  { key: 'assault', label: '攻城' },
+  { key: 'siege', label: '围城' },
+  { key: 'raid', label: '劫掠' }
+]);
+
+/**
+ * 语义化意图展示元数据（模块 15 · M15-1/M15-2 共用）：
+ * 悬停意图预览、手柄军队模式军旗光标、触屏轮盘共用同一套图标 + 文案。
+ * key 与 ArmyCommandSystem.orderIntent 的 intent 字段一致。
+ */
+export const ARMY_INTENT_META = Object.freeze({
+  assault: Object.freeze({ glyph: '⚔', label: '突击', color: '#ff7a59' }),
+  hold: Object.freeze({ glyph: '⚑', label: '移动驻守', color: '#5fd38d' }),
+  regroup: Object.freeze({ glyph: '❖', label: '跟随', color: '#6fb7ff' }),
+  rescue: Object.freeze({ glyph: '✚', label: '抢救', color: '#ffd166' })
+});
+
+/**
+ * 军团军令（战略层一级 4 项，模块 15）：出征（二级六项）/ 驻守 / 运输 / 扎营。
+ * 场景军团详情面板与大地图指令环共用此清单；transport 本期占位（置灰）。
+ * 造车/购马/造箭塔/征兵/训练骑兵归营地政令（CampBuildPanel 政令页），不再进军团面板。
  */
 export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
-  { key: 'attack', label: '进攻', stance: 'assault' },
-  { key: 'defend', label: '防守', stance: 'hold' },
-  { key: 'retreat', label: '撤退', stance: 'retreat' },
-  { key: 'skirmish', label: '缠斗' },
-  { key: 'ambush', label: '伏兵', stance: 'ambush' },
-  { key: 'siege', label: '攻城' },
-  { key: 'craftConvoy', label: '造车' },
-  { key: 'buyHorse', label: '购马' },
+  { key: 'expedition', label: '出征', children: ARMY_EXPEDITION_COMMANDS },
+  { key: 'defend', label: '驻守', stance: 'hold' },
   { key: 'transport', label: '运输', disabled: true },
-  { key: 'move', label: '移动' },
-  { key: 'tower', label: '箭塔' },
   { key: 'camp', label: '扎营' }
 ]);
 
@@ -370,7 +388,10 @@ export function projectArmyInfo(armyId, {
       key: command.key,
       label: command.label,
       disabled: command.disabled === true,
-      active: command.stance != null && command.stance === stance
+      active: command.stance != null && command.stance === stance,
+      children: Array.isArray(command.children)
+        ? command.children.map(child => ({ key: child.key, label: child.label }))
+        : undefined
     }))
   };
 }

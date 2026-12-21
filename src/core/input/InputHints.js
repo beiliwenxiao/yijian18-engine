@@ -56,7 +56,7 @@ const DEFAULT_ACTIONS = {
   moveTo: { pc: { key: '鼠标右键', kind: 'raw' }, android: '点击地面', padFixed: '左摇杆', padKind: 'raw' },
   aim: { pc: { key: '鼠标', kind: 'raw' }, android: '拖动技能按钮', padFixed: '右摇杆', padKind: 'raw' },
   attack: { pc: { key: '鼠标左键', kind: 'raw' }, android: '攻击按钮', padKey: ATTACK_ACTION },
-  army: { pc: { key: 'F', kind: 'key' }, android: '指挥按钮（长按：战场指挥）', padKey: ARMY_COMMAND_ACTION },
+  army: { pc: { key: 'F', kind: 'key' }, android: '指挥按钮（长按：战场指挥）', padKey: ARMY_COMMAND_ACTION, padHint: '短按军队模式 / 长按指挥条' },
   // 战场指挥轮盘（模块 15）：按住触发（hold:true → PC "长按 V 键" / 手柄 "长按手柄 LB 键" / 触屏见 android）
   armyWheel: { pc: { key: 'V', kind: 'key' }, android: '长按指挥按钮', padKey: ARMY_WHEEL_ACTION, hold: true },
   legion: { pc: { key: 'G', kind: 'key' }, android: '军团按钮' },

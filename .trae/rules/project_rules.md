@@ -527,6 +527,15 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 - **场景编辑器营地模板**：`editor/config/scene-templates.json` 的 `tpl_camp_circle_large/circle_medium/square_medium/hexagon_medium/octagon_large` 提供五种形状/尺寸的标准营地骨架（`meta.campShape/campRadius` + `营栅环` 示意多边形，由 `buildRingVertices` 生成）。
 - **营地交互区随选址平移**：`S02-zone-camp-{forge,workshop,recruit,granary,depart,banner}` 这些区域对象在 S02.json 里是固定坐标，走 `SceneTriggerBindingSystem.setTargetOffsets(targetId → {x,y})` 叠加目标几何偏移（与 placements 组级偏移同 delta；区域几何与 placement 均为世界系、块偏移相消）。偏移后交互命中框/提示/任务标记（`SceneHudUpdater._resolveTaskMarkerPosition` 优先 `resolveBindingAnchor`）一并跟随；无 site 时传 null 清除。不要改 S02.json 的 zone 坐标（旧档/选址前仍按原地交互）。
 
+## 模块 15 军令/政令与输入约定（2026-12-22）
+
+- **右键长按轮盘松开必须消费**：`SceneArmyCommandInputFlow._updateWheel` 在结算前无条件 `markMouseClickHandled()`（含圆心取消）；轮盘被模态打断 `_cancel()` 无条件标记；否则 `MovementSystem.handleClickMovement` 会把长按松开当短按右键让玩家走一步。
+- **军令/政令三层**：`ARMY_STRATEGIC_COMMANDS` 一级 4 项（出征含二级 move/attack/ambush/assault/siege/raid / 驻守 / 运输 / 扎营）；造车/购马/购马具/造箭塔/征兵/训练骑兵只在营地面板（CampBuildPanel 政令页，营地内可执行）。
+- **强攻/围城/劫掠**：`assault` 抵达敌城/关后 `mode='assault'` 单回合结算（延后宽限给介入弹窗）；`siege` 保持按日围城 + `formation='encircle'` 分散阵型；`raid` 只对 `village` 节点且仅 raid 军令触发，`warState.villageRaids[nodeId].untilDay` 冷却。
+- **营地营建实例 site 基础名取 `definitionId` 后缀**（`construction.camp.arrow_tower` → `site.camp.arrow_tower:n`），不能用 `buildable.key`（camelCase 与 construction.sites 白名单不符会 `invalidSite`，箭塔/训练场均踩此坑）。
+- **训练骑兵**：完成时同步 实体/组件/`ArmyCommandSystem.units` 的 unitClass 与后勤名册 `{soldier, cavalry}`（骑兵 2.4 倍日耗）；仅 `resolveUnitClass==='melee'` 可训练。
+- **语义化意图与军队模式（M15-1/M15-2）**：`resolveIntentAt` 是唯一意图判定（orderIntent/executeIntentForUnits/悬停预览/军旗光标共用）；悬停预览只在 `hasSquadSelection()` 时显示（无选中右键仍是玩家点地移动）。手柄 LS 短按=军队模式、长按=指挥条（`toggle_army_command` 热键不再含 `armyCommand`，由 `SceneArmyCommandInputFlow._trackArmyButton` 区分）；军队模式经场景 `handleModalInput` 调 `handleArmyModeModalInput` 吞世界输入，右摇杆节流 140ms 在质心前方 240px 喂 `orderMove`，松手 `setStance('hold')` 停步。
+
 ## 版权信息
 
 所有新增或修改的源文件、框架文件、主要入口文件和 Demo 业务文件必须包含以下版权头；已有完整版权头不得重复添加，已有简化版权头应在该文件被修改时统一为完整模板：

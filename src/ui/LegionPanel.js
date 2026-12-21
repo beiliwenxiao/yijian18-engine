@@ -33,7 +33,8 @@ const ROW_HEIGHT = 20;
 const UNIT_ROW_HEIGHT = 18;
 const MAX_UNIT_ROWS = 5;
 const STANCE_HEIGHT = 26;
-const RECRUIT_HEIGHT = 30;
+/** 出征二级子项按钮行高（军团军令一级 4 项下的二级六项）。 */
+const ORDER_CHILD_HEIGHT = 22;
 const SECTION_GAP = 8;
 /** 军团单行（旗帜图标 + 军团名 + 存活/上限 + 状态 + 详情开关，2026-12-12 用户裁定合并成一行） */
 const MERGED_ROW_HEIGHT = 26;
@@ -72,13 +73,14 @@ const PRISONER_BATCH_MODES = Object.freeze([
  * - 军团单行：`(旗帜)张角信众队 53/6000 ▪原地防守  展开详情▼`——
  *   旗帜小图标 + 军团名 + 存活/上限 + 状态 + 行尾内联详情开关，一段一行。
  * - 军团详情（展开后）：**将领信息在详情展开里**——将领头像卡网格在最前（视觉与
- *   CompanionListPanel 将军面板同款），随后同屏/后备、兵种名册、战略指令、征兵。
+ *   CompanionListPanel 将军面板同款），随后同屏/后备、兵种名册（折叠）、军团军令一级 4 项
+ *   （出征含二级六项 / 驻守 / 运输 / 扎营）。征兵与造车/购马/造箭塔已迁入营地面板政令页。
  *
  * 开启位置——open 时锚定 getAnchorRect 提供的军团徽章矩形（右侧小地图下方，
  * 布局仍保留该矩形作为锚位）：面板右缘对齐锚点右缘、顶对齐锚点顶。
  *
  * 数据经 getArmyInfo / getGenerals / getSupplies / getArmyBadge 提供者逐帧投影
- * （场景装配注入，框架不感知内容），指令经 onStanceSelect、征兵经 onArmyRecruit 回调写回场景。
+ * （场景装配注入，框架不感知内容），军令经 onStanceSelect 回调写回场景。
  *
  * 点击契约：注册进 UIClickHandler（visible/x/y/width/height/handleMouseClick），
  * 面板可见时消费自身区域内的点击，防止穿透到世界层。
@@ -99,8 +101,8 @@ export class LegionPanel extends UIElement {
     this.backgroundColor = options.backgroundColor || 'rgba(10, 16, 30, 0.92)';
     this.borderColor = options.borderColor || '#c49a52';
     /** 军团信息提供器：() => {name, commanderText, units:[{label,count}], alive, capacity,
-     *  onScreen, screenCap, reserve, stateText, stance, stances:[{key,label,active,disabled}],
-     *  recruit, recruitFull, recruitCost} | null */
+     *  onScreen, screenCap, reserve, stateText, stance,
+     *  stances:[{key,label,active,disabled,children?}]} | null */
     this.getArmyInfo = typeof options.getArmyInfo === 'function' ? options.getArmyInfo : null;
     /** 将领列表提供器：() => [{entity, name, title, selected}] */
     this.getGenerals = typeof options.getGenerals === 'function' ? options.getGenerals : null;
@@ -110,10 +112,8 @@ export class LegionPanel extends UIElement {
     this.getArmyBadge = typeof options.getArmyBadge === 'function' ? options.getArmyBadge : null;
     /** 将领选中回调：(entity) => void（BackpackPanel.selectCompanion 同链路） */
     this.onSelectGeneral = typeof options.onSelectGeneral === 'function' ? options.onSelectGeneral : null;
-    /** 战略指令回调：(commandKey) => void */
+    /** 军团军令回调：(commandKey) => void（一级 4 项与出征二级六项共用） */
     this.onStanceSelect = typeof options.onStanceSelect === 'function' ? options.onStanceSelect : null;
-    /** 征兵回调：() => void */
-    this.onArmyRecruit = typeof options.onArmyRecruit === 'function' ? options.onArmyRecruit : null;
     /** 俘虏页数据：() => {armyId,count,capacity,prisonCityId,heroes:[{heroId,name,status,ransom,protected}]} */
     this.getPrisonerInfo = typeof options.getPrisonerInfo === 'function' ? options.getPrisonerInfo : null;
     /** 俘虏页动作：(action, payload) => void；动作走既有 prisoner.* 命令。 */
@@ -140,7 +140,12 @@ export class LegionPanel extends UIElement {
     /** 每帧记录的命中矩形（面板绝对坐标） */
     this._generalChips = [];
     this._stanceButtons = [];
-    this._recruitButton = null;
+    /** 当前展开二级项的军令 key（如 'expedition' 出征）；null = 未展开 */
+    this._openOrderKey = null;
+    this._orderChildButtons = [];
+    /** 兵种名册折叠开关（模块 15 军团面板瘦身：默认收起） */
+    this._unitsExpanded = false;
+    this._unitsToggle = null;
     this._detailToggle = null;
     /** 手柄焦点导航：左摇杆方向边沿移动焦点，A 激活，B/RS 关闭；鼠标点击走原 handleMouseClick。 */
     this._navReader = new UiNavStickReader();
@@ -284,18 +289,22 @@ export class LegionPanel extends UIElement {
       }
     }
     if (this._expanded) {
+      if (this._hit(this._unitsToggle, x, y)) {
+        this._unitsExpanded = !this._unitsExpanded;
+        return true;
+      }
       for (const stanceButton of this._stanceButtons) {
         if (this._hit(stanceButton, x, y)) {
-          // 置灰指令（如本期占位的运输）不响应点击
-          if (stanceButton.disabled !== true && stanceButton.key !== stanceButton.activeKey) {
-            this.onStanceSelect?.(stanceButton.key);
-          }
+          this._activateOrderButton(stanceButton);
           return true;
         }
       }
-      if (this._recruitButton && this._hit(this._recruitButton, x, y)) {
-        if (this._recruitButton.disabled !== true) this.onArmyRecruit?.();
-        return true;
+      for (const child of this._orderChildButtons) {
+        if (this._hit(child, x, y)) {
+          this._openOrderKey = null;
+          this.onStanceSelect?.(child.key);
+          return true;
+        }
       }
     }
     // 面板内空白点击也消费（防穿透到世界层）
@@ -376,10 +385,14 @@ export class LegionPanel extends UIElement {
         this.onSelectGeneral?.(item.entity);
         return true;
       case 'stance':
-        if (item.key !== item.activeKey) this.onStanceSelect?.(item.key);
+        this._activateOrderButton(item);
         return true;
-      case 'recruit':
-        this.onArmyRecruit?.();
+      case 'orderChild':
+        this._openOrderKey = null;
+        this.onStanceSelect?.(item.key);
+        return true;
+      case 'units':
+        this._unitsExpanded = !this._unitsExpanded;
         return true;
       case 'prisoner': {
         if (item.action === 'cycleTargetArmy') {
@@ -397,6 +410,23 @@ export class LegionPanel extends UIElement {
       default:
         return false;
     }
+  }
+
+  /**
+   * 点击/确认一个军令按钮：带二级子项的（出征）切换子项行，其余触发 onStanceSelect。
+   * 置灰项（运输占位）不响应。
+   */
+  _activateOrderButton(button) {
+    if (!button || button.disabled === true) return false;
+    if (Array.isArray(button.children) && button.children.length > 0) {
+      this._openOrderKey = this._openOrderKey === button.key ? null : button.key;
+      return true;
+    }
+    if (button.key !== button.activeKey) {
+      this._openOrderKey = null;
+      this.onStanceSelect?.(button.key);
+    }
+    return true;
   }
 
   /** 渲染末收集本帧可聚焦控件（顺序：页签 → 当前页控件 → 关闭）。 */
@@ -419,10 +449,17 @@ export class LegionPanel extends UIElement {
       if (this._detailToggle) push('detail', this._detailToggle);
       if (this._expanded === true) {
         for (const chip of this._generalChips) push('general', chip, { entity: chip.entity });
+        if (this._unitsToggle) push('units', this._unitsToggle);
         for (const stance of this._stanceButtons) {
-          push('stance', stance, { key: stance.key, activeKey: stance.activeKey });
+          push('stance', stance, {
+            key: stance.key,
+            activeKey: stance.activeKey,
+            children: stance.children
+          });
         }
-        if (this._recruitButton) push('recruit', this._recruitButton);
+        for (const child of this._orderChildButtons) {
+          push('orderChild', child, { key: child.key });
+        }
       }
     } else if (this._tab === 'prisoners') {
       for (const button of this._prisonerButtons) {
@@ -511,6 +548,14 @@ export class LegionPanel extends UIElement {
     return { cellWidth, rowHeight: CARD_HEIGHT + GENERAL_GAP };
   }
 
+  /** 当前展开的二级军令是否有子项（决定是否预留二级行高度）。 */
+  _hasOpenOrderChildren(info) {
+    if (!this._openOrderKey) return false;
+    return (Array.isArray(info?.stances) ? info.stances : []).some(stance => (
+      stance?.key === this._openOrderKey && Array.isArray(stance.children) && stance.children.length > 0
+    ));
+  }
+
   /** 按内容计算面板高度（点击命中区与绘制一致）。 */
   _measure({ supplies, info, generals, prisoners }) {
     if (this._tab === 'prisoners') {
@@ -532,9 +577,10 @@ export class LegionPanel extends UIElement {
       const unitRows = Math.min(MAX_UNIT_ROWS, Array.isArray(info?.units) ? info.units.length : 0);
       height += SECTION_GAP
         + ROW_HEIGHT                    // 同屏/后备
-        + unitRows * UNIT_ROW_HEIGHT    // 兵种名册
-        + SECTION_GAP + STANCE_HEIGHT;  // 战略指令
-      if (info.recruit === true) height += SECTION_GAP + RECRUIT_HEIGHT;
+        + ROW_HEIGHT                    // 兵种名册折叠行
+        + (this._unitsExpanded === true ? unitRows * UNIT_ROW_HEIGHT : 0)
+        + SECTION_GAP + STANCE_HEIGHT;  // 军团军令（一级 4 项）
+      if (this._hasOpenOrderChildren(info)) height += ORDER_CHILD_HEIGHT + 4;
     }
     return height + PADDING_X;
   }
@@ -775,7 +821,8 @@ export class LegionPanel extends UIElement {
     this.height = this._measure({ supplies, info, generals, prisoners });
     this._generalChips = [];
     this._stanceButtons = [];
-    this._recruitButton = null;
+    this._orderChildButtons = [];
+    this._unitsToggle = null;
     this._detailToggle = null;
     this._tabRects = [];
     this._prisonerButtons = [];
@@ -979,12 +1026,26 @@ export class LegionPanel extends UIElement {
     };
 
     drawRow('同屏：', `${info.onScreen ?? 0}/${info.screenCap || '—'}　后备 ${info.reserve ?? 0}`);
-    for (const unit of Array.isArray(info.units) ? info.units.slice(0, MAX_UNIT_ROWS) : []) {
-      ctx.font = '12px Microsoft YaHei, Arial';
-      ctx.fillStyle = VALUE_COLOR;
-      ctx.fillText(`　· ${unit.label} ×${unit.count}`, rowLeft + 8, cursorY + UNIT_ROW_HEIGHT / 2,
-        rowMaxWidth - 8);
-      cursorY += UNIT_ROW_HEIGHT;
+    // 兵种名册折叠行（模块 15 军团面板瘦身：默认收起，一行摘要，点开/游戏手柄确认展开逐兵种）
+    const units = Array.isArray(info.units) ? info.units : [];
+    const unitsToggle = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: ROW_HEIGHT };
+    this._unitsToggle = unitsToggle;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    const unitsArrow = this._unitsExpanded ? '▾' : '▸';
+    const summary = units.length > 0
+      ? units.slice(0, MAX_UNIT_ROWS).map(unit => `${unit.label}×${unit.count}`).join(' ')
+      : '无';
+    ctx.fillText(`兵种名册 ${unitsArrow} ${summary}`, rowLeft + 8, cursorY + ROW_HEIGHT / 2, rowMaxWidth - 16);
+    cursorY += ROW_HEIGHT;
+    if (this._unitsExpanded) {
+      for (const unit of units.slice(0, MAX_UNIT_ROWS)) {
+        ctx.font = '12px Microsoft YaHei, Arial';
+        ctx.fillStyle = VALUE_COLOR;
+        ctx.fillText(`　· ${unit.label} ×${unit.count}`, rowLeft + 8, cursorY + UNIT_ROW_HEIGHT / 2,
+          rowMaxWidth - 8);
+        cursorY += UNIT_ROW_HEIGHT;
+      }
     }
 
     cursorY += SECTION_GAP;
@@ -997,50 +1058,56 @@ export class LegionPanel extends UIElement {
     stances.forEach((stance, index) => {
       const bx = rowLeft + index * (buttonWidth + gap);
       const disabled = stance.disabled === true;
+      const children = Array.isArray(stance.children) ? stance.children : null;
+      const open = children != null && this._openOrderKey === stance.key;
       this._stanceButtons.push({
         key: stance.key,
         activeKey: stance.active === true ? stance.key : null,
         disabled,
+        children,
         x: bx, y: stanceTop, width: buttonWidth, height: STANCE_HEIGHT
       });
-      ctx.fillStyle = stance.active === true ? STANCE_BG_ACTIVE : (disabled ? STANCE_BG_DISABLED : STANCE_BG);
+      ctx.fillStyle = open || stance.active === true ? STANCE_BG_ACTIVE : (disabled ? STANCE_BG_DISABLED : STANCE_BG);
       ctx.beginPath();
       ctx.roundRect(bx, stanceTop, buttonWidth, STANCE_HEIGHT, 4);
       ctx.fill();
-      if (stance.active === true) {
+      if (open || stance.active === true) {
         ctx.strokeStyle = GOLD;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-      ctx.fillStyle = stance.active === true ? STANCE_TEXT_ACTIVE : (disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT);
-      ctx.fillText(String(stance.label || stance.key), bx + buttonWidth / 2, stanceTop + STANCE_HEIGHT / 2 + 0.5);
+      ctx.fillStyle = open || stance.active === true ? STANCE_TEXT_ACTIVE : (disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT);
+      const labelText = children ? `${stance.label}${open ? '▴' : '▾'}` : String(stance.label || stance.key);
+      ctx.fillText(labelText, bx + buttonWidth / 2, stanceTop + STANCE_HEIGHT / 2 + 0.5, buttonWidth - 4);
     });
     ctx.textAlign = 'left';
 
-    // 征兵（战斗完成后可用；满员置灰——不存在留营、不允许超上限）
-    if (info.recruit === true) {
-      const rect = {
-        x: rowLeft,
-        y: stanceTop + STANCE_HEIGHT + SECTION_GAP,
-        width: rowMaxWidth,
-        height: RECRUIT_HEIGHT,
-        disabled: info.recruitFull === true
-      };
-      this._recruitButton = rect;
-      ctx.fillStyle = rect.disabled ? STANCE_BG_DISABLED : STANCE_BG;
-      ctx.beginPath();
-      ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
-      ctx.fill();
-      ctx.strokeStyle = rect.disabled ? 'rgba(93, 106, 133, 0.6)' : GOLD;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = rect.disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT_ACTIVE;
+    // 出征二级子项行（一级 4 项下展开）：行/攻击/伏兵/攻城/围城/劫掠
+    const openStance = stances.find(stance => this._openOrderKey === stance.key
+      && Array.isArray(stance.children) && stance.children.length > 0);
+    if (openStance) {
+      const childTop = stanceTop + STANCE_HEIGHT + 4;
+      const children = openStance.children;
+      const childGap = 4;
+      const childWidth = (this.width - PADDING_X * 2 - childGap * (children.length - 1))
+        / Math.max(1, children.length);
       ctx.font = '12px Microsoft YaHei, Arial';
       ctx.textAlign = 'center';
-      ctx.fillText(
-        rect.disabled ? '军团已满员（可统兵已到上限）' : String(info.recruitCost || '征兵一人'),
-        rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5
-      );
+      children.forEach((child, index) => {
+        const cx = rowLeft + index * (childWidth + childGap);
+        const rect = { key: child.key, x: cx, y: childTop, width: childWidth, height: ORDER_CHILD_HEIGHT };
+        this._orderChildButtons.push(rect);
+        ctx.fillStyle = STANCE_BG;
+        ctx.beginPath();
+        ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120, 140, 180, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = STANCE_TEXT;
+        ctx.fillText(String(child.label || child.key), rect.x + rect.width / 2,
+          rect.y + rect.height / 2 + 0.5, rect.width - 4);
+      });
       ctx.textAlign = 'left';
     }
     this._collectGamepadFocusables();

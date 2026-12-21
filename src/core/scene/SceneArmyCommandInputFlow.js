@@ -28,12 +28,16 @@ import { FramePhase } from './GameSceneRuntime.js';
 import { ArmyCommandWheel } from '../../ui/ArmyCommandWheel.js';
 import { ARMY_FORMATIONS } from '../../systems/UnitCombatModifiers.js';
 import { ARMY_CONSTRUCTION_DEFS } from '../../systems/ArmyCommandSystem.js';
-import { ARMY_WHEEL_ACTION, PadButton } from '../input/Xbox360Profile.js';
+import { ARMY_INTENT_META } from '../../systems/ArmyProject.js';
+import { ARMY_WHEEL_ACTION, ARMY_COMMAND_ACTION, PadButton } from '../input/Xbox360Profile.js';
 
 /** 右键按住达到该时长（毫秒）即进入轮盘；低于为短按（语义化/玩家移动）。 */
 export const ARMY_COMMAND_LONG_PRESS_MS = 250;
 /** 手柄选点光标移速（逻辑像素/秒，左摇杆推满时）。 */
 const PAD_CURSOR_SPEED = 420;
+/** 军队模式（M15-2）：右摇杆推军势方向时，目标点距军队质心的距离（世界像素）与节流间隔。 */
+const ARMY_MODE_PUSH_DISTANCE = 240;
+const ARMY_MODE_PUSH_INTERVAL_MS = 140;
 
 /** 战场可建造项：箭塔归营地政令（模块 15），战场只留鹿角/挖坑/筑城。 */
 const WHEEL_CONSTRUCTION_KEYS = Object.freeze(['caltrops', 'pit', 'fortify']);
@@ -68,6 +72,18 @@ export class SceneArmyCommandInputFlow {
     /** 手柄选点光标（逻辑屏幕坐标）与上次推进时间 */
     this._padCursor = null;
     this._padCursorAt = 0;
+    /** 军队模式（M15-2）：L3 短按进入，左摇杆移军旗光标、A 确认、右摇杆推军势、B/L3 退出 */
+    this._armyMode = false;
+    this._armyCursor = null;
+    this._armyCursorAt = 0;
+    /** L3 按住记录（短按=军队模式，长按=指挥条） */
+    this._armyButtonPress = null;
+    /** 右摇杆推杆：{ active, lastAt } */
+    this._rightStickMove = null;
+    /** 当前右摇杆方向（{x,y}|null），渲染方向提示用 */
+    this._armyDirection = null;
+    /** 本帧军队模式模态已处理（区分自身模态与外部面板抢占） */
+    this._armyModalThisFrame = false;
     const constructions = ARMY_CONSTRUCTION_DEFS
       .filter(def => WHEEL_CONSTRUCTION_KEYS.includes(def.key))
       .map(def => ({ key: def.key, label: def.label, kind: 'construction' }));
@@ -105,11 +121,34 @@ export class SceneArmyCommandInputFlow {
     return this.wheel.visible === true || this._pendingPlacement != null;
   }
 
+  /** 是否处于军队模式（M15-2）。 */
+  get armyMode() {
+    return this._armyMode === true;
+  }
+
   /** 每帧推进（PRIORITY_INPUT 阶段）。 */
   update() {
     const scene = this.scene;
     const input = scene.inputManager;
     if (!input) return;
+    // 军队模式：输入主要在 handleArmyModeModalInput 中处理；外部模态抢占时退出；
+    // 未接入 handleModalInput 链的场景在 PRIORITY_INPUT 兜底处理（不吞世界输入但功能可用）。
+    if (this._armyMode) {
+      const ownModal = this._armyModalThisFrame === true;
+      this._armyModalThisFrame = false;
+      if (scene.context?.services?.input?.isWorldInputBlocked?.() === true && !ownModal) {
+        this.exitArmyMode({ silent: true });
+        return;
+      }
+      if (!ownModal) {
+        this.handleArmyModeModalInput({
+          inputManager: input,
+          gamepad: input.gamepad,
+          viaModal: false
+        });
+      }
+      return;
+    }
     // 选点态排在最前：手柄选点自身经 handlePlacementModalInput 占用输入（isWorldInputBlocked=true），
     // 不能当作「外部模态」把自己取消掉。
     if (this._pendingPlacement) {
@@ -138,6 +177,7 @@ export class SceneArmyCommandInputFlow {
     this._trackPress(input);
     this._trackGamepadPress(input);
     this._trackKeyboard(input);
+    this._trackArmyButton(input);
   }
 
   _armySystem() {
@@ -145,6 +185,13 @@ export class SceneArmyCommandInputFlow {
   }
 
   _cancel() {
+    // 鼠标轮盘被外部打断（模态等）时，本次右键一律消费掉：
+    // - 仍按住：pressHandled 跨帧保持，随后的松开沿不会落进 MovementSystem 的短按右键；
+    // - 恰在松开帧被打断（按钮已抬起）：本帧 handled 让松开沿同样被吃掉。
+    // 否则玩家会被右击带走一步。
+    if (this._wheelSource === 'mouse') {
+      this.scene?.inputManager?.markMouseClickHandled?.();
+    }
     this._press = null;
     this._padPress = null;
     this._keyPress = null;
@@ -225,8 +272,10 @@ export class SceneArmyCommandInputFlow {
     this.wheel.updatePointer(pointer.x, pointer.y);
     const item = this.wheel.highlighted;
     this._closeWheel();
+    // 本次右键已作为「长按轮盘」手势消费：无论选中项还是中心取消，松开沿都要吃掉，
+    // 否则 MovementSystem 会把松开帧当作短按右键 → 玩家/军团移动。
+    input.markMouseClickHandled?.();
     if (!item) return;
-    input.markMouseClickHandled?.(); // 吃掉本次松开，避免 MovementSystem 当作短按右键
     this._executeItem(item, 'mouse');
   }
 
@@ -303,6 +352,215 @@ export class SceneArmyCommandInputFlow {
     this._closeWheel();
     if (!item) return;
     this._executeItem(item, 'keyboard');
+  }
+
+  // ─── 军队模式（模块 15 · M15-2）：L3 短按进入 / 长按指挥条 ──────────────
+
+  /** 跟踪手柄 L3：短按=切换军队模式，长按（≥阈值）=开关亲卫队指挥条（原 LS 行为保留）。 */
+  _trackArmyButton(input) {
+    if (input.gamepad?.isConnected?.() !== true) { this._armyButtonPress = null; return; }
+    if (input.isKeyPressed?.(ARMY_COMMAND_ACTION) === true) {
+      this._armyButtonPress = { startedAt: nowMs(), longFired: false };
+      return;
+    }
+    if (!this._armyButtonPress) return;
+    const down = input.isKeyDown?.(ARMY_COMMAND_ACTION) === true;
+    const elapsed = nowMs() - this._armyButtonPress.startedAt;
+    if (down) {
+      if (this._armyButtonPress.longFired !== true && elapsed >= ARMY_COMMAND_LONG_PRESS_MS) {
+        this._armyButtonPress.longFired = true;
+        // L3 长按：开关亲卫队指挥条（与 PC F 同回调；不进入军队模式）
+        if (this.scene.canOpenArmyCommand?.() !== false) {
+          this.scene.toggleArmyCommandHud?.();
+        }
+      }
+      return;
+    }
+    const wasLong = this._armyButtonPress.longFired === true;
+    this._armyButtonPress = null;
+    if (!wasLong) this.toggleArmyMode();
+  }
+
+  /** 切换军队模式（进入/退出）。 @returns {boolean} 切换后的军队模式状态 */
+  toggleArmyMode() {
+    if (this._armyMode) return this.exitArmyMode();
+    return this.enterArmyMode();
+  }
+
+  /**
+   * 进入军队模式（手柄）：左摇杆移动军旗光标、A 确认、右摇杆推军势、B/L3 退出。
+   * @returns {boolean} 是否成功进入
+   */
+  enterArmyMode() {
+    if (this._armyMode) return true;
+    const scene = this.scene;
+    const army = this._armySystem();
+    const units = army?.getPlayerArmyUnits?.() || [];
+    if (units.length === 0) {
+      scene._showScreenTip?.('麾下没有可指挥的士兵。', { title: '军队模式' });
+      return false;
+    }
+    if (scene.context?.services?.input?.isWorldInputBlocked?.() === true) return false;
+    this._armyMode = true;
+    this._armyCursor = {
+      x: (Number(scene.logicalWidth) || 1280) / 2,
+      y: (Number(scene.logicalHeight) || 720) / 2
+    };
+    this._armyCursorAt = nowMs();
+    this._rightStickMove = { active: false, lastAt: 0 };
+    this._armyDirection = null;
+    this._armyButtonPress = null;
+    this._armyModalThisFrame = false;
+    scene._showScreenTip?.('军队模式：左摇杆军旗光标 · A 下令 · 右摇杆推军势 · B/L3 退出', { title: '军队模式' });
+    return true;
+  }
+
+  /** 退出军队模式（B / L3 短按 / 外部模态抢占）；推杆中退出视为松手并 hold。 */
+  exitArmyMode({ silent = false } = {}) {
+    if (!this._armyMode) return false;
+    const wasPushing = this._rightStickMove?.active === true;
+    this._armyMode = false;
+    this._armyCursor = null;
+    this._armyDirection = null;
+    this._rightStickMove = null;
+    this._armyButtonPress = null;
+    this._armyModalThisFrame = false;
+    if (wasPushing) this._holdPlayerArmy();
+    if (silent !== true) this.scene._showScreenTip?.('已退出军队模式。', { title: '军队模式' });
+    return false;
+  }
+
+  /**
+   * 军队模式帧输入（由场景 handleModalInput 链在输入路由之前调用）：
+   * 返回 true 置 _modalConsumed → 武将移动/攻击/交互被吞，摇杆专供军旗光标与军势推杆。
+   */
+  handleArmyModeModalInput({ inputManager = null, gamepad = null, viaModal = true } = {}) {
+    if (!this._armyMode) return false;
+    if (viaModal !== false) this._armyModalThisFrame = true;
+    const input = inputManager || this.scene.inputManager;
+    const pad = gamepad || input?.gamepad || this.scene.inputManager?.gamepad;
+    if (!pad?.isConnected?.()) {
+      this.exitArmyMode({ silent: true });
+      return true;
+    }
+    // L3 短按退出 / 长按指挥条（虚拟键 armyCommand 由 GamepadManager 注入）
+    if (input?.isKeyPressed || input?.isKeyDown) this._trackArmyButton(input);
+    if (this._armyMode !== true) return true;
+    if (pad.isButtonPressed?.(PadButton.B) === true) {
+      this.exitArmyMode();
+      return true;
+    }
+    this._updateArmyCursor(pad);
+    this._updateArmyRightStick(pad);
+    if (pad.isButtonPressed?.(PadButton.A) === true) this._confirmArmyCursor();
+    return true;
+  }
+
+  /** 左摇杆推军旗光标（推杆量决定移速）。 */
+  _updateArmyCursor(pad) {
+    const now = nowMs();
+    const dt = Math.min(0.1, Math.max(0, (now - (this._armyCursorAt || now)) / 1000));
+    this._armyCursorAt = now;
+    const stick = pad.leftStick || { x: 0, y: 0, magnitude: 0 };
+    const magnitude = Number(stick.magnitude) || 0;
+    if (magnitude > 0.15 && dt > 0 && this._armyCursor) {
+      const x = Number(stick.x) || 0;
+      const y = Number(stick.y) || 0;
+      const length = Math.hypot(x, y) || 1;
+      const speed = PAD_CURSOR_SPEED * Math.min(1, magnitude);
+      this._armyCursor.x += (x / length) * speed * dt;
+      this._armyCursor.y += (y / length) * speed * dt;
+    }
+    if (!this._armyCursor) return;
+    const width = Number(this.scene.logicalWidth) || 1280;
+    const height = Number(this.scene.logicalHeight) || 720;
+    this._armyCursor.x = Math.min(Math.max(this._armyCursor.x, 8), width - 8);
+    this._armyCursor.y = Math.min(Math.max(this._armyCursor.y, 8), height - 8);
+  }
+
+  /** 右摇杆推军势：推杆期间节流向军队质心前方 240px 喂 orderMove；松手 hold 停在原地。 */
+  _updateArmyRightStick(pad) {
+    if (!this._rightStickMove) this._rightStickMove = { active: false, lastAt: 0 };
+    const right = pad.rightStick || { x: 0, y: 0, magnitude: 0 };
+    const magnitude = Number(right.magnitude) || 0;
+    const now = nowMs();
+    if (magnitude > 0.3) {
+      const x = Number(right.x) || 0;
+      const y = Number(right.y) || 0;
+      if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) return;
+      this._armyDirection = { x, y };
+      this._rightStickMove.active = true;
+      if (now - (this._rightStickMove.lastAt || 0) >= ARMY_MODE_PUSH_INTERVAL_MS) {
+        this._rightStickMove.lastAt = now;
+        const target = this._armyDirectionTarget();
+        if (target) {
+          const result = this._armySystem()?.orderMove?.(target) || null;
+          if (result?.ok !== true && result?.code === 'noSelection') {
+            this.scene._showScreenTip?.('麾下没有可指挥的士兵。', { title: '军队模式' });
+          }
+        }
+      }
+      return;
+    }
+    if (this._rightStickMove.active === true) {
+      // 松手：部队停在该点（hold），不自动回如下 escort；恢复跟随用轮盘「跟随将领」
+      this._rightStickMove.active = false;
+      this._armyDirection = null;
+      this._holdPlayerArmy();
+    }
+  }
+
+  /** 右摇杆方向 → 军队质心前方 ARMY_MODE_PUSH_DISTANCE 的临时目标点。 */
+  _armyDirectionTarget() {
+    if (!this._armyDirection) return null;
+    const units = this._armySystem()?.getPlayerArmyUnits?.() || [];
+    let sx = 0;
+    let sy = 0;
+    let samples = 0;
+    for (const entity of units) {
+      const position = entity?.getComponent?.('transform')?.position;
+      if (!position || !Number.isFinite(Number(position.x)) || !Number.isFinite(Number(position.y))) continue;
+      sx += Number(position.x);
+      sy += Number(position.y);
+      samples += 1;
+    }
+    if (samples === 0) return null;
+    const length = Math.hypot(this._armyDirection.x, this._armyDirection.y) || 1;
+    return {
+      x: sx / samples + (this._armyDirection.x / length) * ARMY_MODE_PUSH_DISTANCE,
+      y: sy / samples + (this._armyDirection.y / length) * ARMY_MODE_PUSH_DISTANCE
+    };
+  }
+
+  /** 军旗光标 A 确认：按语义化意图对玩家军团下令（突击/移动驻守/跟随/抢救，与悬停预览同源）。 */
+  _confirmArmyCursor() {
+    const cursor = this._armyCursor;
+    if (!cursor) return;
+    const worldPos = this._screenToWorld(cursor.x, cursor.y);
+    if (!worldPos) return;
+    const army = this._armySystem();
+    if (!army) return;
+    const units = army.getPlayerArmyUnits?.() || [];
+    const result = army.executeIntentForUnits?.(worldPos, units) || { ok: false, code: 'noSelection' };
+    if (result.ok === true) {
+      const meta = ARMY_INTENT_META[result.intent] || ARMY_INTENT_META.hold;
+      this.scene._showScreenTip?.(`军旗下令：${meta.label}`, { title: '军队模式' });
+    } else if (result.code === 'noSelection') {
+      this.scene._showScreenTip?.('麾下没有可指挥的士兵。', { title: '军队模式' });
+    }
+  }
+
+  /** 玩家军团切 hold（推杆松手/退出军队模式停步用）。 */
+  _holdPlayerArmy() {
+    const scene = this.scene;
+    const squad = scene.companionSquadSystem;
+    if (squad?.setStance) {
+      squad.setStance('hold');
+      return;
+    }
+    const army = this._armySystem();
+    const legionId = scene.playerArmyId || army?.getPlayerArmyId?.() || '';
+    army?.applyStanceToArmy?.(legionId, 'hold');
   }
 
   /** 触屏选点态是否激活（用于「再点指挥按钮取消」的入口判断）。 */
@@ -518,34 +776,172 @@ export class SceneArmyCommandInputFlow {
     return { ok: false, code: 'unknownPlacement' };
   }
 
-  /** 屏幕层渲染：轮盘或选点光标。 */
+  /** 屏幕层渲染：轮盘 / 选点光标 / 军队模式军旗光标 / 悬停意图预览。 */
   renderWheel(ctx) {
     if (!ctx) return;
     if (this.wheel.visible) {
       this.wheel.render(ctx);
       return;
     }
-    if (!this._pendingPlacement) return;
-    // 选点态：光标处目标圈 + 准星（手柄用 _padCursor；触屏点地无悬停光标不画）
-    if (this._placementSource === 'touch') return;
-    const pointer = this._placementSource === 'gamepad' && this._padCursor
-      ? this._padCursor
-      : (this.scene.inputManager?.getMousePosition?.() || { x: 0, y: 0 });
-    const color = this._pendingPlacement.kind === 'construction' ? '#e2b93b' : '#5fd38d';
+    if (this._pendingPlacement) {
+      // 选点态：光标处目标圈 + 准星（手柄用 _padCursor；触屏点地无悬停光标不画）
+      if (this._placementSource === 'touch') return;
+      const pointer = this._placementSource === 'gamepad' && this._padCursor
+        ? this._padCursor
+        : (this.scene.inputManager?.getMousePosition?.() || { x: 0, y: 0 });
+      const color = this._pendingPlacement.kind === 'construction' ? '#e2b93b' : '#5fd38d';
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pointer.x, pointer.y, 16, 0, Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(pointer.x - 22, pointer.y);
+      ctx.lineTo(pointer.x + 22, pointer.y);
+      ctx.moveTo(pointer.x, pointer.y - 22);
+      ctx.lineTo(pointer.x, pointer.y + 22);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (this._armyMode) {
+      this._renderArmyMode(ctx);
+      return;
+    }
+    this._renderIntentPreview(ctx);
+  }
+
+  /** 悬停意图预览（M15-1）：选中编组时在光标旁显示右键短按将执行的意图（图标 + 文字）。 */
+  _renderIntentPreview(ctx) {
+    const scene = this.scene;
+    const input = scene.inputManager;
+    if (!input || input.mouse?.isTouch === true) return;
+    if (scene.context?.services?.input?.isWorldInputBlocked?.() === true) return;
+    const army = this._armySystem();
+    if (!army?.resolveIntentAt || army.hasSquadSelection?.() !== true) return;
+    const pointer = input.getMousePosition?.();
+    if (!pointer) return;
+    const worldPos = this._screenToWorld(pointer.x, pointer.y);
+    if (!worldPos) return;
+    const preview = army.resolveIntentAt(worldPos);
+    const meta = ARMY_INTENT_META[preview.intent] || ARMY_INTENT_META.hold;
+    this._drawIntentChip(ctx, pointer.x + 18, pointer.y - 28, meta);
+  }
+
+  /** 意图标签（图标+文案+主题色）：悬停预览 / 军旗光标共用。 */
+  _drawIntentChip(ctx, x, y, meta) {
+    const width = Number(this.scene.logicalWidth) || 1280;
+    const height = Number(this.scene.logicalHeight) || 720;
     ctx.save();
+    ctx.font = 'bold 12px "Microsoft YaHei", system-ui, sans-serif';
+    const text = `${meta.glyph} ${meta.label}`;
+    const textWidth = typeof ctx.measureText === 'function' ? ctx.measureText(text).width : text.length * 12;
+    const w = Math.max(46, textWidth + 16);
+    const h = 22;
+    const px = Math.min(Math.max(x, 4), Math.max(4, width - w - 4));
+    const py = Math.min(Math.max(y, 4), Math.max(4, height - h - 4));
+    ctx.fillStyle = 'rgba(13, 18, 26, 0.82)';
     ctx.beginPath();
-    ctx.arc(pointer.x, pointer.y, 16, 0, Math.PI * 2);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(pointer.x - 22, pointer.y);
-    ctx.lineTo(pointer.x + 22, pointer.y);
-    ctx.moveTo(pointer.x, pointer.y - 22);
-    ctx.lineTo(pointer.x, pointer.y + 22);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, w, h, 5);
+    else ctx.rect(px, py, w, h);
+    ctx.fill();
+    ctx.strokeStyle = meta.color;
     ctx.lineWidth = 1;
     ctx.stroke();
+    ctx.fillStyle = meta.color;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, px + 8, py + h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /** 军队模式渲染（M15-2）：军旗光标 + 意图标签 + 右摇杆推势箭头 + 操作提示。 */
+  _renderArmyMode(ctx) {
+    const scene = this.scene;
+    const cursor = this._armyCursor;
+    if (!cursor) return;
+    const army = this._armySystem();
+    ctx.save();
+    // 右摇杆推势：军队质心 → 目标点虚线箭头
+    if (this._armyDirection != null) {
+      const target = this._armyDirectionTarget();
+      const camera = scene.camera;
+      const units = army?.getPlayerArmyUnits?.() || [];
+      if (target && camera?.worldToScreen && units.length > 0) {
+        let sx = 0;
+        let sy = 0;
+        let samples = 0;
+        for (const entity of units) {
+          const position = entity?.getComponent?.('transform')?.position;
+          if (!position || !Number.isFinite(Number(position.x)) || !Number.isFinite(Number(position.y))) continue;
+          sx += Number(position.x);
+          sy += Number(position.y);
+          samples += 1;
+        }
+        if (samples > 0) {
+          const from = camera.worldToScreen(sx / samples, sy / samples);
+          const to = camera.worldToScreen(target.x, target.y);
+          if (from && to) {
+            ctx.strokeStyle = '#ffe08a';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(to.x, to.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.arc(to.x, to.y, 6, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    // 军旗光标
+    const flagColor = '#ffd34d';
+    ctx.strokeStyle = flagColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cursor.x, cursor.y, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cursor.x, cursor.y + 12);
+    ctx.lineTo(cursor.x, cursor.y - 16);
+    ctx.stroke();
+    ctx.fillStyle = flagColor;
+    ctx.beginPath();
+    ctx.moveTo(cursor.x, cursor.y - 16);
+    ctx.lineTo(cursor.x + 12, cursor.y - 11);
+    ctx.lineTo(cursor.x, cursor.y - 6);
+    ctx.closePath();
+    ctx.fill();
+    const worldPos = this._screenToWorld(cursor.x, cursor.y);
+    const preview = worldPos && army?.resolveIntentAt ? army.resolveIntentAt(worldPos) : null;
+    const meta = preview ? (ARMY_INTENT_META[preview.intent] || ARMY_INTENT_META.hold) : ARMY_INTENT_META.hold;
+    this._drawIntentChip(ctx, cursor.x + 16, cursor.y + 16, meta);
+    // 底部操作提示
+    const width = Number(scene.logicalWidth) || 1280;
+    const height = Number(scene.logicalHeight) || 720;
+    const hint = '军队模式 · 左摇杆移军旗 · A 下令 · 右摇杆推军势 · B/L3 退出';
+    ctx.font = '12px "Microsoft YaHei", system-ui, sans-serif';
+    const hintWidth = typeof ctx.measureText === 'function' ? ctx.measureText(hint).width : hint.length * 12;
+    const hx = Math.max(8, (width - hintWidth - 20) / 2);
+    const hy = height - 54;
+    ctx.fillStyle = 'rgba(13, 18, 26, 0.78)';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(hx, hy, hintWidth + 20, 24, 6);
+    else ctx.rect(hx, hy, hintWidth + 20, 24);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 211, 77, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#f2e6c8';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(hint, hx + 10, hy + 12.5);
     ctx.restore();
   }
 }

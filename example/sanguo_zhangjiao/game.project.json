@@ -571,6 +571,27 @@
         "costs": [
           {
             "itemId": "resource.wood",
+            "quantity": 20
+          },
+          {
+            "itemId": "resource.iron",
+            "quantity": 6
+          }
+        ],
+        "duration": 90,
+        "experience": 30,
+        "id": "construction.camp.training_ground",
+        "imageId": "s09.environment.yellowTurbanTent",
+        "manned": false,
+        "maxDurability": 200,
+        "name": "训练场",
+        "requiredProficiency": 0,
+        "requiredToolType": null
+      },
+      {
+        "costs": [
+          {
+            "itemId": "resource.wood",
             "quantity": 4
           }
         ],
@@ -622,7 +643,8 @@
             "recipes": [
               "recipe.wood_arrow",
               "recipe.wooden_shield",
-              "recipe.craft_convoy"
+              "recipe.craft_convoy",
+              "recipe.harness"
             ],
             "workerSlots": 1
           }
@@ -751,6 +773,11 @@
         "definitionId": "construction.camp.tannery",
         "id": "site.s02.tannery",
         "sceneId": "S02"
+      },
+      {
+        "definitionId": "construction.camp.training_ground",
+        "id": "site.camp.training_ground",
+        "sceneId": "S02"
       }
     ]
   },
@@ -867,15 +894,50 @@
     "orders": [
       {
         "executor": "march",
+        "key": "move",
+        "label": "行军",
+        "persistent": false,
+        "requiresTarget": true
+      },
+      {
+        "executor": "march",
         "key": "attack",
-        "label": "进攻",
+        "label": "攻击",
+        "persistent": false,
+        "requiresTarget": true
+      },
+      {
+        "executor": "defend",
+        "key": "ambush",
+        "label": "伏兵",
+        "persistent": true,
+        "requiresTarget": false
+      },
+      {
+        "executor": "march",
+        "key": "assault",
+        "label": "攻城",
+        "persistent": false,
+        "requiresTarget": true
+      },
+      {
+        "executor": "march",
+        "key": "siege",
+        "label": "围城",
+        "persistent": false,
+        "requiresTarget": true
+      },
+      {
+        "executor": "march",
+        "key": "raid",
+        "label": "劫掠",
         "persistent": false,
         "requiresTarget": true
       },
       {
         "executor": "defend",
         "key": "defend",
-        "label": "防守",
+        "label": "驻守",
         "persistent": true,
         "requiresTarget": false
       },
@@ -887,25 +949,11 @@
         "requiresTarget": true
       },
       {
-        "executor": "march",
-        "key": "move",
-        "label": "移动",
-        "persistent": false,
-        "requiresTarget": true
-      },
-      {
         "executor": "camp",
         "key": "camp",
         "label": "扎营",
         "persistent": false,
         "requiresTarget": false
-      },
-      {
-        "executor": "march",
-        "key": "siege",
-        "label": "攻城",
-        "persistent": false,
-        "requiresTarget": true
       }
     ],
     "tacticalRetreatMorale": 3,
@@ -928,7 +976,6 @@
         "id": "city.s09",
         "kind": "city",
         "name": "广宗",
-        "sceneId": "S09",
         "ownerFactionId": "han_government",
         "position": {
           "x": 16820,
@@ -936,13 +983,13 @@
         },
         "ref": {
           "id": "city.s09_guangzong_camp"
-        }
+        },
+        "sceneId": "S09"
       },
       {
         "id": "city.s10",
         "kind": "city",
         "name": "广城溪畔营地",
-        "sceneId": "S10",
         "ownerFactionId": "yellow_turban",
         "position": {
           "x": 16830,
@@ -950,13 +997,13 @@
         },
         "ref": {
           "id": "city.s10_guangcheng_camp"
-        }
+        },
+        "sceneId": "S10"
       },
       {
         "id": "city.s03",
         "kind": "city",
         "name": "颍川官军屯城",
-        "sceneId": "S03",
         "ownerFactionId": "han_government",
         "position": {
           "x": 15740,
@@ -964,13 +1011,13 @@
         },
         "ref": {
           "id": "city.s03_yingchuan"
-        }
+        },
+        "sceneId": "S03"
       },
       {
         "id": "city.s04",
         "kind": "city",
         "name": "长社官军营垒",
-        "sceneId": "S04",
         "ownerFactionId": "han_government",
         "position": {
           "x": 17080,
@@ -978,7 +1025,8 @@
         },
         "ref": {
           "id": "city.s04_changshe"
-        }
+        },
+        "sceneId": "S04"
       },
       {
         "id": "granary.guangzong",
@@ -1004,7 +1052,6 @@
         "id": "city.s05",
         "kind": "city",
         "name": "宛城",
-        "sceneId": "S05",
         "ownerFactionId": "han_government",
         "position": {
           "x": 17030,
@@ -1012,13 +1059,13 @@
         },
         "ref": {
           "id": "city.s05_wancheng"
-        }
+        },
+        "sceneId": "S05"
       },
       {
         "id": "city.s07",
         "kind": "city",
         "name": "西华",
-        "sceneId": "S07",
         "ownerFactionId": "han_government",
         "position": {
           "x": 20530,
@@ -1026,7 +1073,8 @@
         },
         "ref": {
           "id": "city.s07_xihua"
-        }
+        },
+        "sceneId": "S07"
       },
       {
         "id": "bridge.yingchuan",
@@ -1119,6 +1167,23 @@
         "position": {
           "x": 17920,
           "y": 9720
+        }
+      },
+      {
+        "id": "village.guangzong_farm",
+        "kind": "village",
+        "name": "广宗东乡",
+        "ownerFactionId": "han_government",
+        "position": {
+          "x": 17480,
+          "y": 8180
+        },
+        "raidCooldownDays": 3,
+        "loot": {
+          "copper": 80,
+          "food": 90,
+          "iron": 6,
+          "wood": 24
         }
       }
     ],
@@ -1272,6 +1337,20 @@
         "mode": "road",
         "to": "city.s05",
         "weight": 1440
+      },
+      {
+        "from": "junction.crossroads",
+        "id": "edge.junction_village",
+        "mode": "road",
+        "to": "village.guangzong_farm",
+        "weight": 640
+      },
+      {
+        "from": "village.guangzong_farm",
+        "id": "edge.village_junction",
+        "mode": "road",
+        "to": "junction.crossroads",
+        "weight": 640
       }
     ],
     "combat": {
@@ -1345,6 +1424,11 @@
     "siege": {
       "cityDays": 30,
       "passDays": 14
+    },
+    "raid": {
+      "cooldownDays": 3,
+      "lootRatio": 0.5,
+      "reputationDelta": -5
     }
   },
   "battles": [
@@ -1515,7 +1599,6 @@
         "damageRatio": 0.35,
         "factionId": "yellow_turban",
         "id": "city.s11_guangzong",
-        "sceneId": "S11",
         "morale": 72,
         "name": "广宗",
         "resources": {
@@ -1524,6 +1607,7 @@
           "iron": 8,
           "wood": 20
         },
+        "sceneId": "S11",
         "schemaVersion": 2
       },
       {
@@ -1535,7 +1619,6 @@
         "damageRatio": 0.28,
         "factionId": "yellow_turban",
         "id": "city.s12_xiaquyang",
-        "sceneId": "S12",
         "morale": 55,
         "name": "下曲阳",
         "resources": {
@@ -1544,6 +1627,7 @@
           "iron": 12,
           "wood": 18
         },
+        "sceneId": "S12",
         "schemaVersion": 2
       }
     ],
