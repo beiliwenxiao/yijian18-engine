@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T18:09:29.480Z",
+  "generatedAt": "2026-12-21T18:21:05.474Z",
   "stats": {
     "modules": 808,
-    "lines": 317502
+    "lines": 317503
   },
   "contexts": [
     {
@@ -9206,7 +9206,7 @@
       "name": "研发工具",
       "layer": "tooling",
       "summary": "资产生成、内容审计、探针脚本，以及领域模型的提取脚本与查看页",
-      "lines": 25713,
+      "lines": 25714,
       "modules": [
         {
           "path": "domain-model/DomainModelViewer.js",
@@ -9438,7 +9438,7 @@
         },
         {
           "path": "scripts/extract-domain-model.mjs",
-          "lines": 567,
+          "lines": 568,
           "summary": "Copyright (c) 2026 Liu Xiao (beiliwenxiao)",
           "classes": [],
           "methods": [],

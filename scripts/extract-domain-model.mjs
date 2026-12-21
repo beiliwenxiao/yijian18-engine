@@ -39,7 +39,8 @@ const NOISE_EVENTS = new Set(['click', 'keydown', 'keyup', 'pointerdown', 'point
   'online', 'offline', 'storage']);
 
 const isTest = rel => /\.(?:test|spec)\.[cm]?js$/.test(rel);
-const fileUrl = rel => pathToFileURL(path.join(ROOT, rel)).href;
+// Windows 盘符大小写会随启动路径变化（D:/ 与 d:/），统一小写，避免自动清单段跨会话反复抖动
+const fileUrl = rel => pathToFileURL(path.join(ROOT, rel)).href.replace(/^file:\/\/\/([A-Z]):/, (m, drive) => `file:///${drive.toLowerCase()}:`);
 const fileLink = rel => `[${path.basename(rel)}](${fileUrl(rel)})`;
 const shape = value => Array.isArray(value) ? `array[${value.length}]`
   : value && typeof value === 'object' ? `object{${Object.keys(value).length}}` : typeof value;

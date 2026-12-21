@@ -213,42 +213,42 @@
 <!-- AUTO-INVENTORY:START -->
 | 上下文 | 层 | 模块数 | 行数 | 上游（代码依赖） |
 |---|---|---:|---:|---|
-| [引擎内核与注册表](file:///D:/yijian18-engine/domain-model/10-engine.kernel.md)（`engine.kernel`） | 引擎平台层 | 20 | 6,148 | editor.infra(11)、narrative(10)、command.transaction(4)、items(3)、asset(2)、scene.runtime(2) |
-| [场景运行时](file:///D:/yijian18-engine/domain-model/11-scene.runtime.md)（`scene.runtime`） | 引擎平台层 | 29 | 14,257 | world.scene(24)、narrative(18)、engine.kernel(17)、combat(16)、war.army(15)、logistics(15) |
-| [ECS 内核](file:///D:/yijian18-engine/domain-model/12-ecs.md)（`ecs`） | 引擎平台层 | 6 | 1,529 | logistics(5)、character(4)、render(4)、combat(2)、world.scene(2)、items(2) |
-| [命令、事务与事件总线](file:///D:/yijian18-engine/domain-model/13-command.transaction.md)（`command.transaction`） | 引擎平台层 | 23 | 3,725 | engine.kernel(5)、save(1)、editor.infra(1) |
-| [资源与清单](file:///D:/yijian18-engine/domain-model/14-asset.md)（`asset`） | 引擎平台层 | 5 | 2,816 | engine.kernel(2)、editor.infra(2)、presentation(1)、animation(1)、world.scene(1) |
-| [渲染](file:///D:/yijian18-engine/domain-model/15-render.md)（`render`） | 引擎平台层 | 33 | 9,716 | engine.kernel(5)、animation(5)、ecs(3)、presentation(3)、items(1) |
-| [动画与骨骼](file:///D:/yijian18-engine/domain-model/16-animation.md)（`animation`） | 引擎平台层 | 16 | 4,145 | equipment(1)、editor.infra(1)、ecs(1) |
-| [表现配置、特效与音频](file:///D:/yijian18-engine/domain-model/17-presentation.md)（`presentation`） | 引擎平台层 | 26 | 8,155 | render(5)、engine.kernel(3)、editor.infra(2)、world.scene(1)、items(1)、input.platform(1) |
-| [输入与平台适配](file:///D:/yijian18-engine/domain-model/18-input.platform.md)（`input.platform`） | 引擎平台层 | 16 | 5,288 | engine.kernel(4)、render(1)、character(1)、ui.framework(1) |
-| [UI 框架](file:///D:/yijian18-engine/domain-model/19-ui.framework.md)（`ui.framework`） | 引擎平台层 | 30 | 15,207 | input.platform(10)、narrative(9)、combat(6)、war.army(5)、engine.kernel(4)、world.map(4) |
-| [存档与快照](file:///D:/yijian18-engine/domain-model/20-save.md)（`save`） | 引擎平台层 | 13 | 3,616 | command.transaction(1) |
-| [联机、同步与社交](file:///D:/yijian18-engine/domain-model/21-network.social.md)（`network.social`） | 引擎平台层 | 16 | 9,013 | engine.kernel(7)、input.platform(2)、asset(1)、ui.framework(1)、scene.runtime(1) |
-| [AI 与行为](file:///D:/yijian18-engine/domain-model/22-ai.md)（`ai`） | 引擎平台层 | 3 | 1,423 | ecs(1)、engine.kernel(1)、character(1)、combat(1) |
-| [效果与状态](file:///D:/yijian18-engine/domain-model/23-effects.md)（`effects`） | 引擎平台层 | 16 | 3,906 | engine.kernel(5)、ui.framework(2)、ecs(1)、world.scene(1)、render(1)、combat(1) |
-| [角色、NPC 与实体生命周期](file:///D:/yijian18-engine/domain-model/30-character.md)（`character`） | 游戏玩法层 | 27 | 7,912 | engine.kernel(7)、ui.framework(7)、ecs(5)、progression(3)、world.scene(2)、input.platform(1) |
-| [世界、地形与移动](file:///D:/yijian18-engine/domain-model/31-world.scene.md)（`world.scene`） | 游戏玩法层 | 36 | 16,756 | engine.kernel(11)、input.platform(8)、presentation(4)、war.army(3)、ecs(3)、render(3) |
-| [大地图与行军](file:///D:/yijian18-engine/domain-model/32-world.map.md)（`world.map`） | 游戏玩法层 | 20 | 13,009 | world.scene(7)、ui.framework(4)、editor.infra(4)、narrative(3)、war.army(2)、editor.scene(2) |
-| [物品、背包与掉落](file:///D:/yijian18-engine/domain-model/33-items.md)（`items`） | 游戏玩法层 | 27 | 11,083 | ui.framework(7)、ecs(5)、input.platform(5)、equipment(4)、engine.kernel(3)、character(2) |
-| [装备与强化](file:///D:/yijian18-engine/domain-model/34-equipment.md)（`equipment`） | 游戏玩法层 | 9 | 3,622 | engine.kernel(4)、ui.framework(3)、ecs(1)、progression(1) |
-| [采集与生产锻造](file:///D:/yijian18-engine/domain-model/35-production.md)（`production`） | 游戏玩法层 | 7 | 1,806 | input.platform(3)、ecs(1)、engine.kernel(1)、animation(1)、equipment(1)、ui.framework(1) |
-| [角色成长](file:///D:/yijian18-engine/domain-model/36-progression.md)（`progression`） | 游戏玩法层 | 28 | 10,867 | engine.kernel(9)、effects(8)、narrative(4)、ui.framework(3)、input.platform(2)、war.army(1) |
-| [战斗与技能](file:///D:/yijian18-engine/domain-model/37-combat.md)（`combat`） | 游戏玩法层 | 34 | 14,409 | ui.framework(9)、engine.kernel(8)、input.platform(7)、progression(6)、war.army(3)、effects(3) |
-| [军团与大地图战争](file:///D:/yijian18-engine/domain-model/38-war.army.md)（`war.army`） | 游戏玩法层 | 24 | 15,889 | input.platform(5)、scene.runtime(4)、effects(4)、ui.framework(4)、ecs(2)、combat(2) |
-| [军需、运输与遭遇](file:///D:/yijian18-engine/domain-model/39-logistics.md)（`logistics`） | 游戏玩法层 | 23 | 8,188 | ui.framework(3)、input.platform(3)、ecs(2)、war.army(2)、items(1)、ai(1) |
-| [建设与城镇治理](file:///D:/yijian18-engine/domain-model/40-town.md)（`town`） | 游戏玩法层 | 10 | 6,207 | ui.framework(3)、ecs(1)、war.army(1)、progression(1)、world.scene(1)、items(1) |
-| [任务、触发、教程与对话](file:///D:/yijian18-engine/domain-model/41-narrative.md)（`narrative`） | 游戏玩法层 | 59 | 18,038 | engine.kernel(13)、input.platform(12)、ui.framework(8)、command.transaction(6)、world.scene(3)、ecs(1) |
-| [三国张角剧情场景流程](file:///D:/yijian18-engine/domain-model/42-game.story.md)（`game.story`） | 游戏玩法层 | 30 | 22,189 | narrative(38)、scene.runtime(30)、combat(22)、ui.framework(18)、character(18)、items(17) |
-| [编辑器基础设施](file:///D:/yijian18-engine/domain-model/50-editor.infra.md)（`editor.infra`） | 编辑器层 | 39 | 11,804 | editor.scene(12)、engine.kernel(10)、editor.library(8)、world.map(7)、ui.framework(6)、narrative(3) |
-| [场景编辑器](file:///D:/yijian18-engine/domain-model/51-editor.scene.md)（`editor.scene`） | 编辑器层 | 13 | 16,861 | editor.infra(5)、presentation(5)、world.scene(5)、narrative(3)、world.map(2)、engine.kernel(2) |
-| [对话编辑器](file:///D:/yijian18-engine/domain-model/52-editor.dialogue.md)（`editor.dialogue`） | 编辑器层 | 3 | 1,223 |  |
-| [任务、触发与教程编排编辑器](file:///D:/yijian18-engine/domain-model/53-editor.quest.md)（`editor.quest`） | 编辑器层 | 16 | 7,703 | narrative(11)、editor.infra(2)、input.platform(1) |
-| [内容库编辑器](file:///D:/yijian18-engine/domain-model/54-editor.library.md)（`editor.library`） | 编辑器层 | 7 | 4,835 | editor.infra(1) |
-| [骨骼编辑器](file:///D:/yijian18-engine/domain-model/55-editor.skeleton.md)（`editor.skeleton`） | 编辑器层 | 9 | 9,558 | animation(10) |
-| [研发工具](file:///D:/yijian18-engine/domain-model/60-tooling.md)（`tooling`） | 研发工具 | 132 | 25,713 | animation(53)、editor.infra(3)、narrative(2) |
+| [引擎内核与注册表](file:///d:/yijian18-engine/domain-model/10-engine.kernel.md)（`engine.kernel`） | 引擎平台层 | 20 | 6,148 | editor.infra(11)、narrative(10)、command.transaction(4)、items(3)、asset(2)、scene.runtime(2) |
+| [场景运行时](file:///d:/yijian18-engine/domain-model/11-scene.runtime.md)（`scene.runtime`） | 引擎平台层 | 29 | 14,257 | world.scene(24)、narrative(18)、engine.kernel(17)、combat(16)、war.army(15)、logistics(15) |
+| [ECS 内核](file:///d:/yijian18-engine/domain-model/12-ecs.md)（`ecs`） | 引擎平台层 | 6 | 1,529 | logistics(5)、character(4)、render(4)、combat(2)、world.scene(2)、items(2) |
+| [命令、事务与事件总线](file:///d:/yijian18-engine/domain-model/13-command.transaction.md)（`command.transaction`） | 引擎平台层 | 23 | 3,725 | engine.kernel(5)、save(1)、editor.infra(1) |
+| [资源与清单](file:///d:/yijian18-engine/domain-model/14-asset.md)（`asset`） | 引擎平台层 | 5 | 2,816 | engine.kernel(2)、editor.infra(2)、presentation(1)、animation(1)、world.scene(1) |
+| [渲染](file:///d:/yijian18-engine/domain-model/15-render.md)（`render`） | 引擎平台层 | 33 | 9,716 | engine.kernel(5)、animation(5)、ecs(3)、presentation(3)、items(1) |
+| [动画与骨骼](file:///d:/yijian18-engine/domain-model/16-animation.md)（`animation`） | 引擎平台层 | 16 | 4,145 | equipment(1)、editor.infra(1)、ecs(1) |
+| [表现配置、特效与音频](file:///d:/yijian18-engine/domain-model/17-presentation.md)（`presentation`） | 引擎平台层 | 26 | 8,155 | render(5)、engine.kernel(3)、editor.infra(2)、world.scene(1)、items(1)、input.platform(1) |
+| [输入与平台适配](file:///d:/yijian18-engine/domain-model/18-input.platform.md)（`input.platform`） | 引擎平台层 | 16 | 5,288 | engine.kernel(4)、render(1)、character(1)、ui.framework(1) |
+| [UI 框架](file:///d:/yijian18-engine/domain-model/19-ui.framework.md)（`ui.framework`） | 引擎平台层 | 30 | 15,207 | input.platform(10)、narrative(9)、combat(6)、war.army(5)、engine.kernel(4)、world.map(4) |
+| [存档与快照](file:///d:/yijian18-engine/domain-model/20-save.md)（`save`） | 引擎平台层 | 13 | 3,616 | command.transaction(1) |
+| [联机、同步与社交](file:///d:/yijian18-engine/domain-model/21-network.social.md)（`network.social`） | 引擎平台层 | 16 | 9,013 | engine.kernel(7)、input.platform(2)、asset(1)、ui.framework(1)、scene.runtime(1) |
+| [AI 与行为](file:///d:/yijian18-engine/domain-model/22-ai.md)（`ai`） | 引擎平台层 | 3 | 1,423 | ecs(1)、engine.kernel(1)、character(1)、combat(1) |
+| [效果与状态](file:///d:/yijian18-engine/domain-model/23-effects.md)（`effects`） | 引擎平台层 | 16 | 3,906 | engine.kernel(5)、ui.framework(2)、ecs(1)、world.scene(1)、render(1)、combat(1) |
+| [角色、NPC 与实体生命周期](file:///d:/yijian18-engine/domain-model/30-character.md)（`character`） | 游戏玩法层 | 27 | 7,912 | engine.kernel(7)、ui.framework(7)、ecs(5)、progression(3)、world.scene(2)、input.platform(1) |
+| [世界、地形与移动](file:///d:/yijian18-engine/domain-model/31-world.scene.md)（`world.scene`） | 游戏玩法层 | 36 | 16,756 | engine.kernel(11)、input.platform(8)、presentation(4)、war.army(3)、ecs(3)、render(3) |
+| [大地图与行军](file:///d:/yijian18-engine/domain-model/32-world.map.md)（`world.map`） | 游戏玩法层 | 20 | 13,009 | world.scene(7)、ui.framework(4)、editor.infra(4)、narrative(3)、war.army(2)、editor.scene(2) |
+| [物品、背包与掉落](file:///d:/yijian18-engine/domain-model/33-items.md)（`items`） | 游戏玩法层 | 27 | 11,083 | ui.framework(7)、ecs(5)、input.platform(5)、equipment(4)、engine.kernel(3)、character(2) |
+| [装备与强化](file:///d:/yijian18-engine/domain-model/34-equipment.md)（`equipment`） | 游戏玩法层 | 9 | 3,622 | engine.kernel(4)、ui.framework(3)、ecs(1)、progression(1) |
+| [采集与生产锻造](file:///d:/yijian18-engine/domain-model/35-production.md)（`production`） | 游戏玩法层 | 7 | 1,806 | input.platform(3)、ecs(1)、engine.kernel(1)、animation(1)、equipment(1)、ui.framework(1) |
+| [角色成长](file:///d:/yijian18-engine/domain-model/36-progression.md)（`progression`） | 游戏玩法层 | 28 | 10,867 | engine.kernel(9)、effects(8)、narrative(4)、ui.framework(3)、input.platform(2)、war.army(1) |
+| [战斗与技能](file:///d:/yijian18-engine/domain-model/37-combat.md)（`combat`） | 游戏玩法层 | 34 | 14,409 | ui.framework(9)、engine.kernel(8)、input.platform(7)、progression(6)、war.army(3)、effects(3) |
+| [军团与大地图战争](file:///d:/yijian18-engine/domain-model/38-war.army.md)（`war.army`） | 游戏玩法层 | 24 | 15,889 | input.platform(5)、scene.runtime(4)、effects(4)、ui.framework(4)、ecs(2)、combat(2) |
+| [军需、运输与遭遇](file:///d:/yijian18-engine/domain-model/39-logistics.md)（`logistics`） | 游戏玩法层 | 23 | 8,188 | ui.framework(3)、input.platform(3)、ecs(2)、war.army(2)、items(1)、ai(1) |
+| [建设与城镇治理](file:///d:/yijian18-engine/domain-model/40-town.md)（`town`） | 游戏玩法层 | 10 | 6,207 | ui.framework(3)、ecs(1)、war.army(1)、progression(1)、world.scene(1)、items(1) |
+| [任务、触发、教程与对话](file:///d:/yijian18-engine/domain-model/41-narrative.md)（`narrative`） | 游戏玩法层 | 59 | 18,038 | engine.kernel(13)、input.platform(12)、ui.framework(8)、command.transaction(6)、world.scene(3)、ecs(1) |
+| [三国张角剧情场景流程](file:///d:/yijian18-engine/domain-model/42-game.story.md)（`game.story`） | 游戏玩法层 | 30 | 22,189 | narrative(38)、scene.runtime(30)、combat(22)、ui.framework(18)、character(18)、items(17) |
+| [编辑器基础设施](file:///d:/yijian18-engine/domain-model/50-editor.infra.md)（`editor.infra`） | 编辑器层 | 39 | 11,804 | editor.scene(12)、engine.kernel(10)、editor.library(8)、world.map(7)、ui.framework(6)、narrative(3) |
+| [场景编辑器](file:///d:/yijian18-engine/domain-model/51-editor.scene.md)（`editor.scene`） | 编辑器层 | 13 | 16,861 | editor.infra(5)、presentation(5)、world.scene(5)、narrative(3)、world.map(2)、engine.kernel(2) |
+| [对话编辑器](file:///d:/yijian18-engine/domain-model/52-editor.dialogue.md)（`editor.dialogue`） | 编辑器层 | 3 | 1,223 |  |
+| [任务、触发与教程编排编辑器](file:///d:/yijian18-engine/domain-model/53-editor.quest.md)（`editor.quest`） | 编辑器层 | 16 | 7,703 | narrative(11)、editor.infra(2)、input.platform(1) |
+| [内容库编辑器](file:///d:/yijian18-engine/domain-model/54-editor.library.md)（`editor.library`） | 编辑器层 | 7 | 4,835 | editor.infra(1) |
+| [骨骼编辑器](file:///d:/yijian18-engine/domain-model/55-editor.skeleton.md)（`editor.skeleton`） | 编辑器层 | 9 | 9,558 | animation(10) |
+| [研发工具](file:///d:/yijian18-engine/domain-model/60-tooling.md)（`tooling`） | 研发工具 | 132 | 25,714 | animation(53)、editor.infra(3)、narrative(2) |
 
-- 共 34 个上下文、808 个模块、317,502 行（不含测试）。
+- 共 34 个上下文、808 个模块、317,503 行（不含测试）。
 - 未归属模块：`src/systems/CollisionPolygonProbe.js`、`src/systems/NpcSquadSystem.js`、`src/systems/SquadNavigationCache.js`。
 - 未归属规范模型：无。
 <!-- AUTO-INVENTORY:END -->

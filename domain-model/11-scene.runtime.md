@@ -250,35 +250,35 @@ mousedown（帧间投递，InputManager 置 clicked=true）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [LoadedChunk.js](file:///D:/yijian18-engine/src/core/LoadedChunk.js) | 402 | LoadedChunk | prepare, prepareSceneData, commitSceneData, replaceSceneData, validatePrepared, commit, rollbackPrepared, discardPrepared … | detached chunk 容器 |
-| [Scene.js](file:///D:/yijian18-engine/src/core/Scene.js) | 141 | Scene |  | 场景基类 |
-| [ChunkNavigator.js](file:///D:/yijian18-engine/src/core/scene/ChunkNavigator.js) | 212 | ChunkNavigator | teleport | 大地图区块传送器；所有状态访问和副作用均由构造参数注入 |
-| [GameSceneContext.js](file:///D:/yijian18-engine/src/core/scene/GameSceneContext.js) | 163 | GameSceneContext | applyRuntimeConfig, setCanvasRuntime, resetTransient | 场景运行状态的显式分组上下文 |
-| [GameSceneRuntime.js](file:///D:/yijian18-engine/src/core/scene/GameSceneRuntime.js) | 591 | GameSceneRuntime | setInput, provide, registerSystem, registerCommandHandler, applyRegistrationPlan, get, registerInputHandler, registerSnapshotProvider … | 场景有状态能力的唯一生命周期 owner |
-| [index.js](file:///D:/yijian18-engine/src/core/scene/index.js) | 69 |  |  | core/scene/index.js |
-| [PausableClock.js](file:///D:/yijian18-engine/src/core/scene/PausableClock.js) | 52 | PausableClock | now, nowSeconds, pause, resume, isPaused | 单调、可暂停的场景模拟时钟 |
-| [RegionCoordinator.js](file:///D:/yijian18-engine/src/core/scene/RegionCoordinator.js) | 130 | RegionCoordinator | switchTo | 跨 Region 两阶段协调器 |
-| [RuntimeDebugWiring.js](file:///D:/yijian18-engine/src/core/scene/RuntimeDebugWiring.js) | 37 |  |  | 将唯一 RuntimeConfig 投影到 Scene、Context、Diagnostics 与 TriggerSystem |
-| [SceneCameraBounds.js](file:///D:/yijian18-engine/src/core/scene/SceneCameraBounds.js) | 44 | SceneCameraBounds | clamp, clampToWorldIndex | Bounds-only camera projection for streamed or single-scene worlds. |
-| [SceneDiagnostics.js](file:///D:/yijian18-engine/src/core/scene/SceneDiagnostics.js) | 652 | SceneDiagnostics | setRuntimeConfig, isDebugEnabled, recordTriggerFailure, recordEventConflict, recordApplicationEventConsumerFailure, getRecords, togglePerformance, startPerformanceMeasurement … | 启动 P6.2 的真实性能采样 |
-| [SceneFramePipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneFramePipeline.js) | 702 | SceneFramePipeline | run | SceneFramePipeline - 游戏场景帧更新编排（框架级） |
-| [SceneGameLoaderBridge.js](file:///D:/yijian18-engine/src/core/scene/SceneGameLoaderBridge.js) | 207 | SceneGameLoaderBridge | initialize, dispose | SceneGameLoaderBridge - 将 GameLoader 的通用依赖与场景生命周期连接起来 |
-| [SceneGameplaySystemAssembler.js](file:///D:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js) | 4715 | SceneGameplaySystemAssembler | initialize, configureAbilities, configureSharedSystems | SceneGameplaySystemAssembler - 通用游戏场景系统装配器 |
-| [SceneLifecycleCoordinator.js](file:///D:/yijian18-engine/src/core/scene/SceneLifecycleCoordinator.js) | 190 | SceneLifecycleCoordinator | register, get, track, enter, exit | 进入按 (order,sequence)，退出严格逆序；borrowed 只解除投影 |
-| [SceneRenderPipeline.js](file:///D:/yijian18-engine/src/core/scene/SceneRenderPipeline.js) | 1117 | SceneRenderPipeline | render, renderWorldObjects, renderTimeWeatherBadge, renderCombatStateUI | 物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass） |
-| [SceneResourceScope.js](file:///D:/yijian18-engine/src/core/scene/SceneResourceScope.js) | 125 | SceneResourceScope | setTimeout, clearTimeout, listen, guard, trackDisposer, add, track, createToken … | 统一管理场景定时器、监听器、清理函数和异步任务有效期 |
-| [SceneStreamingRuntime.js](file:///D:/yijian18-engine/src/core/scene/SceneStreamingRuntime.js) | 522 | SceneStreamingRuntime | prepare, initialize, getLoadedChunk, prepareLoadedSceneData, dispose | SceneStreamingRuntime owns the generic lifecycle around one WorldStreamingManage… |
-| [SceneSystemContainer.js](file:///D:/yijian18-engine/src/core/scene/SceneSystemContainer.js) | 248 | SceneSystemContainer | register, provide, replace, registerAll, resolve, getRegistration, has, getNames … | 以对象身份为边界的场景生命周期容器 |
-| [SceneTransitionFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneTransitionFlow.js) | 125 | SceneTransitionFlow | start, reset, shouldPauseWorld, update, render | SceneTransitionFlow - 场景过渡（框架级） |
-| [WorldReadyGate.js](file:///D:/yijian18-engine/src/core/scene/WorldReadyGate.js) | 160 | WorldReadyGate | ready, status, resolve, reject, wait, dispose | 汇合多个异步世界资源，并将超时计时器托管给场景资源作用域 |
-| [SceneManager.js](file:///D:/yijian18-engine/src/core/SceneManager.js) | 344 | SceneManager |  | 场景管理器 |
-| [WorldStreamingManager.js](file:///D:/yijian18-engine/src/core/WorldStreamingManager.js) | 1033 | WorldStreamingManager | configureRegion, initFromRegion, registerStateProvider, worldToChunk, chunkOrigin, getSceneId, getSceneNamespace, getActiveNineGridCoverage … | Region 内唯一九宫格流式状态权威 |
-| [MockDataService.js](file:///D:/yijian18-engine/src/data/MockDataService.js) | 717 | MockDataService |  | 模拟数据服务 |
-| [GameScene.js](file:///D:/yijian18-engine/src/scenes/GameScene.js) | 787 | GameScene<Scene> | enter, initializeSystems, loadMap, createPlayer, initializePlayerAttributes, onAttributeChanged, applyAttributeEffectsToPlayer, createAttributePanel … | 游戏主场景 |
-| [index.js](file:///D:/yijian18-engine/src/scenes/index.js) | 20 |  |  | Scenes module exports |
-| [index.js](file:///D:/yijian18-engine/src/systems/index.js) | 55 |  |  | Systems Index |
-| [PerformanceOptimizer.js](file:///D:/yijian18-engine/src/systems/PerformanceOptimizer.js) | 608 | SpatialGrid, EntityBatcher, PerformanceOptimizer | getKey, getEntityKeys, insert, remove, query, queryPoint, clear, rebuild … | PerformanceOptimizer - 序章性能优化管理器 |
-| [WorldStreamingManager.js](file:///D:/yijian18-engine/src/systems/WorldStreamingManager.js) | 89 | WorldStreamingManager | init, update, getVisibleEntities, getLoadedChunks, worldToChunk, chunkOrigin, getChunkAt, unloadAll … | 旧 systems 路径的无状态兼容适配器 |
+| [LoadedChunk.js](file:///d:/yijian18-engine/src/core/LoadedChunk.js) | 402 | LoadedChunk | prepare, prepareSceneData, commitSceneData, replaceSceneData, validatePrepared, commit, rollbackPrepared, discardPrepared … | detached chunk 容器 |
+| [Scene.js](file:///d:/yijian18-engine/src/core/Scene.js) | 141 | Scene |  | 场景基类 |
+| [ChunkNavigator.js](file:///d:/yijian18-engine/src/core/scene/ChunkNavigator.js) | 212 | ChunkNavigator | teleport | 大地图区块传送器；所有状态访问和副作用均由构造参数注入 |
+| [GameSceneContext.js](file:///d:/yijian18-engine/src/core/scene/GameSceneContext.js) | 163 | GameSceneContext | applyRuntimeConfig, setCanvasRuntime, resetTransient | 场景运行状态的显式分组上下文 |
+| [GameSceneRuntime.js](file:///d:/yijian18-engine/src/core/scene/GameSceneRuntime.js) | 591 | GameSceneRuntime | setInput, provide, registerSystem, registerCommandHandler, applyRegistrationPlan, get, registerInputHandler, registerSnapshotProvider … | 场景有状态能力的唯一生命周期 owner |
+| [index.js](file:///d:/yijian18-engine/src/core/scene/index.js) | 69 |  |  | core/scene/index.js |
+| [PausableClock.js](file:///d:/yijian18-engine/src/core/scene/PausableClock.js) | 52 | PausableClock | now, nowSeconds, pause, resume, isPaused | 单调、可暂停的场景模拟时钟 |
+| [RegionCoordinator.js](file:///d:/yijian18-engine/src/core/scene/RegionCoordinator.js) | 130 | RegionCoordinator | switchTo | 跨 Region 两阶段协调器 |
+| [RuntimeDebugWiring.js](file:///d:/yijian18-engine/src/core/scene/RuntimeDebugWiring.js) | 37 |  |  | 将唯一 RuntimeConfig 投影到 Scene、Context、Diagnostics 与 TriggerSystem |
+| [SceneCameraBounds.js](file:///d:/yijian18-engine/src/core/scene/SceneCameraBounds.js) | 44 | SceneCameraBounds | clamp, clampToWorldIndex | Bounds-only camera projection for streamed or single-scene worlds. |
+| [SceneDiagnostics.js](file:///d:/yijian18-engine/src/core/scene/SceneDiagnostics.js) | 652 | SceneDiagnostics | setRuntimeConfig, isDebugEnabled, recordTriggerFailure, recordEventConflict, recordApplicationEventConsumerFailure, getRecords, togglePerformance, startPerformanceMeasurement … | 启动 P6.2 的真实性能采样 |
+| [SceneFramePipeline.js](file:///d:/yijian18-engine/src/core/scene/SceneFramePipeline.js) | 702 | SceneFramePipeline | run | SceneFramePipeline - 游戏场景帧更新编排（框架级） |
+| [SceneGameLoaderBridge.js](file:///d:/yijian18-engine/src/core/scene/SceneGameLoaderBridge.js) | 207 | SceneGameLoaderBridge | initialize, dispose | SceneGameLoaderBridge - 将 GameLoader 的通用依赖与场景生命周期连接起来 |
+| [SceneGameplaySystemAssembler.js](file:///d:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js) | 4715 | SceneGameplaySystemAssembler | initialize, configureAbilities, configureSharedSystems | SceneGameplaySystemAssembler - 通用游戏场景系统装配器 |
+| [SceneLifecycleCoordinator.js](file:///d:/yijian18-engine/src/core/scene/SceneLifecycleCoordinator.js) | 190 | SceneLifecycleCoordinator | register, get, track, enter, exit | 进入按 (order,sequence)，退出严格逆序；borrowed 只解除投影 |
+| [SceneRenderPipeline.js](file:///d:/yijian18-engine/src/core/scene/SceneRenderPipeline.js) | 1117 | SceneRenderPipeline | render, renderWorldObjects, renderTimeWeatherBadge, renderCombatStateUI | 物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass） |
+| [SceneResourceScope.js](file:///d:/yijian18-engine/src/core/scene/SceneResourceScope.js) | 125 | SceneResourceScope | setTimeout, clearTimeout, listen, guard, trackDisposer, add, track, createToken … | 统一管理场景定时器、监听器、清理函数和异步任务有效期 |
+| [SceneStreamingRuntime.js](file:///d:/yijian18-engine/src/core/scene/SceneStreamingRuntime.js) | 522 | SceneStreamingRuntime | prepare, initialize, getLoadedChunk, prepareLoadedSceneData, dispose | SceneStreamingRuntime owns the generic lifecycle around one WorldStreamingManage… |
+| [SceneSystemContainer.js](file:///d:/yijian18-engine/src/core/scene/SceneSystemContainer.js) | 248 | SceneSystemContainer | register, provide, replace, registerAll, resolve, getRegistration, has, getNames … | 以对象身份为边界的场景生命周期容器 |
+| [SceneTransitionFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneTransitionFlow.js) | 125 | SceneTransitionFlow | start, reset, shouldPauseWorld, update, render | SceneTransitionFlow - 场景过渡（框架级） |
+| [WorldReadyGate.js](file:///d:/yijian18-engine/src/core/scene/WorldReadyGate.js) | 160 | WorldReadyGate | ready, status, resolve, reject, wait, dispose | 汇合多个异步世界资源，并将超时计时器托管给场景资源作用域 |
+| [SceneManager.js](file:///d:/yijian18-engine/src/core/SceneManager.js) | 344 | SceneManager |  | 场景管理器 |
+| [WorldStreamingManager.js](file:///d:/yijian18-engine/src/core/WorldStreamingManager.js) | 1033 | WorldStreamingManager | configureRegion, initFromRegion, registerStateProvider, worldToChunk, chunkOrigin, getSceneId, getSceneNamespace, getActiveNineGridCoverage … | Region 内唯一九宫格流式状态权威 |
+| [MockDataService.js](file:///d:/yijian18-engine/src/data/MockDataService.js) | 717 | MockDataService |  | 模拟数据服务 |
+| [GameScene.js](file:///d:/yijian18-engine/src/scenes/GameScene.js) | 787 | GameScene<Scene> | enter, initializeSystems, loadMap, createPlayer, initializePlayerAttributes, onAttributeChanged, applyAttributeEffectsToPlayer, createAttributePanel … | 游戏主场景 |
+| [index.js](file:///d:/yijian18-engine/src/scenes/index.js) | 20 |  |  | Scenes module exports |
+| [index.js](file:///d:/yijian18-engine/src/systems/index.js) | 55 |  |  | Systems Index |
+| [PerformanceOptimizer.js](file:///d:/yijian18-engine/src/systems/PerformanceOptimizer.js) | 608 | SpatialGrid, EntityBatcher, PerformanceOptimizer | getKey, getEntityKeys, insert, remove, query, queryPoint, clear, rebuild … | PerformanceOptimizer - 序章性能优化管理器 |
+| [WorldStreamingManager.js](file:///d:/yijian18-engine/src/systems/WorldStreamingManager.js) | 89 | WorldStreamingManager | init, update, getVisibleEntities, getLoadedChunks, worldToChunk, chunkOrigin, getChunkAt, unloadAll … | 旧 systems 路径的无状态兼容适配器 |
 
 ### 代码依赖（按 import 计数）
 

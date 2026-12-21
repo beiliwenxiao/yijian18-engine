@@ -151,16 +151,16 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [BuildingNpcFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcFlow.js) | 555 | BuildingNpcFlow | registerRole, storyState, isUnlocked, unlock, getMapMarkers, interact, execute, resolveCapacity … | BuildingNpcFlow - 建筑前 NPC 交互骨架（场景交互 + 大地图点选共用） |
-| [BuildingNpcRoles.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcRoles.js) | 363 |  |  | BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器 |
-| [CampFenceRing.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js) | 253 |  |  | CampFenceRing - 栅栏环纯函数规划（camp-building-plan.md M2，决策点 2） |
-| [CampFoundationFlow.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 2763 | CampFoundationFlow | registerFieldCamp, handleCampCompleted, startBarracksTentUpgrade, handleCampConstructionTerminal, getCampCenter, isCampReady, getPanelSnapshot, toggleBuildPanel … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
-| [BuildingComponent.js](file:///D:/yijian18-engine/src/ecs/components/BuildingComponent.js) | 100 | BuildingComponent<Component> | takeDamage, isAlive, getHpRatio, serialize, deserialize | 建筑组件 —— 城墙/城门/箭塔/兵营等（§14.3） |
-| [CityAdministrationService.js](file:///D:/yijian18-engine/src/systems/CityAdministrationService.js) | 670 | CityAdministrationService | setCity, getCity, listCities, registerCamp, removeCamp, settleDay, applyMoraleChange, relief … | CityAdministrationService - 城镇与内政（模块 7 · M7） |
-| [ConstructionSystem.js](file:///D:/yijian18-engine/src/systems/ConstructionSystem.js) | 727 | ConstructionSystem | registerDefinitions, getDefinition, getStructure, getPending, getStructures, seedStructures, synchronizeStructure, prepareRepairDraft … | 通用营建领域系统 |
-| [CampBuildPanel.js](file:///D:/yijian18-engine/src/ui/CampBuildPanel.js) | 384 | CampBuildPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, render | CampBuildPanel - 营建面板（模态，与军团面板同级；军营营帐交互入口） |
-| [CampSitePanel.js](file:///D:/yijian18-engine/src/ui/CampSitePanel.js) | 281 | CampSitePanel<UIElement> | open, close, containsPoint, handleMouseMove, handleMouseClick, render | CampSitePanel - 扎营选址面板（模态，扎营双入口统一交互的参数/确认端） |
-| [CityStateSummaryPanel.js](file:///D:/yijian18-engine/src/ui/CityStateSummaryPanel.js) | 111 | CityStateSummaryPanel<UIElement> | setSnapshot, render | 只绘制调用方提供的领域快照，不持有也不修改 Blackboard |
+| [BuildingNpcFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcFlow.js) | 555 | BuildingNpcFlow | registerRole, storyState, isUnlocked, unlock, getMapMarkers, interact, execute, resolveCapacity … | BuildingNpcFlow - 建筑前 NPC 交互骨架（场景交互 + 大地图点选共用） |
+| [BuildingNpcRoles.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcRoles.js) | 363 |  |  | BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器 |
+| [CampFenceRing.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js) | 253 |  |  | CampFenceRing - 栅栏环纯函数规划（camp-building-plan.md M2，决策点 2） |
+| [CampFoundationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 2763 | CampFoundationFlow | registerFieldCamp, handleCampCompleted, startBarracksTentUpgrade, handleCampConstructionTerminal, getCampCenter, isCampReady, getPanelSnapshot, toggleBuildPanel … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
+| [BuildingComponent.js](file:///d:/yijian18-engine/src/ecs/components/BuildingComponent.js) | 100 | BuildingComponent<Component> | takeDamage, isAlive, getHpRatio, serialize, deserialize | 建筑组件 —— 城墙/城门/箭塔/兵营等（§14.3） |
+| [CityAdministrationService.js](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js) | 670 | CityAdministrationService | setCity, getCity, listCities, registerCamp, removeCamp, settleDay, applyMoraleChange, relief … | CityAdministrationService - 城镇与内政（模块 7 · M7） |
+| [ConstructionSystem.js](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js) | 727 | ConstructionSystem | registerDefinitions, getDefinition, getStructure, getPending, getStructures, seedStructures, synchronizeStructure, prepareRepairDraft … | 通用营建领域系统 |
+| [CampBuildPanel.js](file:///d:/yijian18-engine/src/ui/CampBuildPanel.js) | 384 | CampBuildPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, render | CampBuildPanel - 营建面板（模态，与军团面板同级；军营营帐交互入口） |
+| [CampSitePanel.js](file:///d:/yijian18-engine/src/ui/CampSitePanel.js) | 281 | CampSitePanel<UIElement> | open, close, containsPoint, handleMouseMove, handleMouseClick, render | CampSitePanel - 扎营选址面板（模态，扎营双入口统一交互的参数/确认端） |
+| [CityStateSummaryPanel.js](file:///d:/yijian18-engine/src/ui/CityStateSummaryPanel.js) | 111 | CityStateSummaryPanel<UIElement> | setSnapshot, render | 只绘制调用方提供的领域快照，不持有也不修改 Blackboard |
 
 ### 代码依赖（按 import 计数）
 

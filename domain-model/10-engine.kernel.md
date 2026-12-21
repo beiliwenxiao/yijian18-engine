@@ -225,26 +225,26 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [vite.config.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/vite.config.js) | 80 |  |  | project/ = game.project.json 的 shards 分片目录，与主文件一同随构建拷贝 |
-| [CanonicalSnapshot.js](file:///D:/yijian18-engine/src/core/CanonicalSnapshot.js) | 149 | RuntimeConfigSnapshot, CanonicalSnapshot | fromProject, getDefinitions | Canonical project 中具有稳定 ID、可由仓库查询的定义集合 |
-| [ConfigConsumptionRegistry.js](file:///D:/yijian18-engine/src/core/ConfigConsumptionRegistry.js) | 351 | ReadonlyConfigView, ConfigConsumerView, ConfigConsumptionSnapshot, ConfigConsumptionRegistry | get, has, project, entries, projection, empty, getConsumer, hasConsumer … | M0 新增五类内容库（空数组时零条目，不触发覆盖校验） |
-| [DebugTools.js](file:///D:/yijian18-engine/src/core/DebugTools.js) | 552 | DebugTools |  | 调试工具 |
-| [DefinitionRepository.js](file:///D:/yijian18-engine/src/core/DefinitionRepository.js) | 483 | DefinitionRepositoryValidationError<Error>, DefinitionRevisionLock, DefinitionRepository | get, has, warnings, empty, fromSnapshot, all, ids, kinds … | 递归收集触发步骤（branch[] 分支容器是一等步骤类型 |
-| [ErrorHandler.js](file:///D:/yijian18-engine/src/core/ErrorHandler.js) | 369 | ErrorHandler |  | 错误处理器 |
-| [GameEngine.js](file:///D:/yijian18-engine/src/core/GameEngine.js) | 348 | GameEngine |  | 游戏引擎核心类 |
-| [GameLoader.js](file:///D:/yijian18-engine/src/core/GameLoader.js) | 830 | GameLoader | questTaskDefinitions, assembleProgression, validateProjectCandidate, createValidationError, getValidationReport, getRegistry, getConfigConsumer, getConfigConsumptionStatus … | GameLoader - 数据驱动游戏装配器（P4） |
-| [Logger.js](file:///D:/yijian18-engine/src/core/Logger.js) | 589 | Logger |  | 日志级别枚举 |
-| [ObjectPool.js](file:///D:/yijian18-engine/src/core/ObjectPool.js) | 138 | ObjectPool | initialize, acquire, release, releaseAll, clear, getPoolSize, getActiveCount, getTotalCount | ObjectPool - 通用对象池 |
-| [PerformanceMonitor.js](file:///D:/yijian18-engine/src/core/PerformanceMonitor.js) | 430 | PerformanceMonitor | setEnabled, toggle, setDrawCallTracking, shouldTrackDrawCalls, startMeasurement, stopMeasurement, startTimer, endTimer … | PerformanceMonitor - 场景性能监控与 P6.2 实测采样器 |
-| [PlatformBootstrap.js](file:///D:/yijian18-engine/src/core/PlatformBootstrap.js) | 106 |  |  | 平台引导边界 |
-| [PlatformProfile.js](file:///D:/yijian18-engine/src/core/PlatformProfile.js) | 155 |  | platform, isMobile, isDesktop, host, isWeb, isElectron, isCapacitor, isWeapp … | PlatformProfile - 平台判定中心（框架级） |
-| [projectShards.js](file:///D:/yijian18-engine/src/core/projectShards.js) | 99 |  |  | GameProject 分片（shards） |
-| [Registry.js](file:///D:/yijian18-engine/src/core/Registry.js) | 67 | Registry | get, has, all, ids, size, register, registerAll, remove … | 兼容只读 Registry Facade |
-| [RNG.js](file:///D:/yijian18-engine/src/core/RNG.js) | 92 | RNG | next, int, float, chance, pick, serialize, deserialize | 可注入的确定性随机数发生器（§13 约定6） |
-| [Timers.js](file:///D:/yijian18-engine/src/core/Timers.js) | 29 |  |  | Timers.js - 定时器边界基础设施（platformInfra） |
-| [CanonicalSchemas.js](file:///D:/yijian18-engine/src/data/schema/CanonicalSchemas.js) | 1161 |  | validate | 跨内容、存档和集成边界共享的规范业务模型 |
-| [index.js](file:///D:/yijian18-engine/src/data/schema/index.js) | 47 |  |  |  |
-| [main.js](file:///D:/yijian18-engine/src/main.js) | 73 |  |  | 游戏入口点 |
+| [vite.config.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/vite.config.js) | 80 |  |  | project/ = game.project.json 的 shards 分片目录，与主文件一同随构建拷贝 |
+| [CanonicalSnapshot.js](file:///d:/yijian18-engine/src/core/CanonicalSnapshot.js) | 149 | RuntimeConfigSnapshot, CanonicalSnapshot | fromProject, getDefinitions | Canonical project 中具有稳定 ID、可由仓库查询的定义集合 |
+| [ConfigConsumptionRegistry.js](file:///d:/yijian18-engine/src/core/ConfigConsumptionRegistry.js) | 351 | ReadonlyConfigView, ConfigConsumerView, ConfigConsumptionSnapshot, ConfigConsumptionRegistry | get, has, project, entries, projection, empty, getConsumer, hasConsumer … | M0 新增五类内容库（空数组时零条目，不触发覆盖校验） |
+| [DebugTools.js](file:///d:/yijian18-engine/src/core/DebugTools.js) | 552 | DebugTools |  | 调试工具 |
+| [DefinitionRepository.js](file:///d:/yijian18-engine/src/core/DefinitionRepository.js) | 483 | DefinitionRepositoryValidationError<Error>, DefinitionRevisionLock, DefinitionRepository | get, has, warnings, empty, fromSnapshot, all, ids, kinds … | 递归收集触发步骤（branch[] 分支容器是一等步骤类型 |
+| [ErrorHandler.js](file:///d:/yijian18-engine/src/core/ErrorHandler.js) | 369 | ErrorHandler |  | 错误处理器 |
+| [GameEngine.js](file:///d:/yijian18-engine/src/core/GameEngine.js) | 348 | GameEngine |  | 游戏引擎核心类 |
+| [GameLoader.js](file:///d:/yijian18-engine/src/core/GameLoader.js) | 830 | GameLoader | questTaskDefinitions, assembleProgression, validateProjectCandidate, createValidationError, getValidationReport, getRegistry, getConfigConsumer, getConfigConsumptionStatus … | GameLoader - 数据驱动游戏装配器（P4） |
+| [Logger.js](file:///d:/yijian18-engine/src/core/Logger.js) | 589 | Logger |  | 日志级别枚举 |
+| [ObjectPool.js](file:///d:/yijian18-engine/src/core/ObjectPool.js) | 138 | ObjectPool | initialize, acquire, release, releaseAll, clear, getPoolSize, getActiveCount, getTotalCount | ObjectPool - 通用对象池 |
+| [PerformanceMonitor.js](file:///d:/yijian18-engine/src/core/PerformanceMonitor.js) | 430 | PerformanceMonitor | setEnabled, toggle, setDrawCallTracking, shouldTrackDrawCalls, startMeasurement, stopMeasurement, startTimer, endTimer … | PerformanceMonitor - 场景性能监控与 P6.2 实测采样器 |
+| [PlatformBootstrap.js](file:///d:/yijian18-engine/src/core/PlatformBootstrap.js) | 106 |  |  | 平台引导边界 |
+| [PlatformProfile.js](file:///d:/yijian18-engine/src/core/PlatformProfile.js) | 155 |  | platform, isMobile, isDesktop, host, isWeb, isElectron, isCapacitor, isWeapp … | PlatformProfile - 平台判定中心（框架级） |
+| [projectShards.js](file:///d:/yijian18-engine/src/core/projectShards.js) | 99 |  |  | GameProject 分片（shards） |
+| [Registry.js](file:///d:/yijian18-engine/src/core/Registry.js) | 67 | Registry | get, has, all, ids, size, register, registerAll, remove … | 兼容只读 Registry Facade |
+| [RNG.js](file:///d:/yijian18-engine/src/core/RNG.js) | 92 | RNG | next, int, float, chance, pick, serialize, deserialize | 可注入的确定性随机数发生器（§13 约定6） |
+| [Timers.js](file:///d:/yijian18-engine/src/core/Timers.js) | 29 |  |  | Timers.js - 定时器边界基础设施（platformInfra） |
+| [CanonicalSchemas.js](file:///d:/yijian18-engine/src/data/schema/CanonicalSchemas.js) | 1161 |  | validate | 跨内容、存档和集成边界共享的规范业务模型 |
+| [index.js](file:///d:/yijian18-engine/src/data/schema/index.js) | 47 |  |  |  |
+| [main.js](file:///d:/yijian18-engine/src/main.js) | 73 |  |  | 游戏入口点 |
 
 ### 代码依赖（按 import 计数）
 

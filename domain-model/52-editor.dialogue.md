@@ -99,9 +99,9 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [dialogue-editor.html](file:///D:/yijian18-engine/editor/dialogue-editor.html) | — |  |  | 网页入口页面 |
-| [DialogueChainView.js](file:///D:/yijian18-engine/editor/DialogueChainView.js) | 365 | DialogueChainView | render, setFilter | DialogueChainView - 对话链视图（方案 3，2026-11-03 乞讨链断链事故沉淀） |
-| [DialogueGraphEditor.js](file:///D:/yijian18-engine/editor/DialogueGraphEditor.js) | 858 | DialogueGraphEditor | init, save, importLegacy, selectById | DialogueGraphEditor - 对话图编辑器（P3-1） |
+| [dialogue-editor.html](file:///d:/yijian18-engine/editor/dialogue-editor.html) | — |  |  | 网页入口页面 |
+| [DialogueChainView.js](file:///d:/yijian18-engine/editor/DialogueChainView.js) | 365 | DialogueChainView | render, setFilter | DialogueChainView - 对话链视图（方案 3，2026-11-03 乞讨链断链事故沉淀） |
+| [DialogueGraphEditor.js](file:///d:/yijian18-engine/editor/DialogueGraphEditor.js) | 858 | DialogueGraphEditor | init, save, importLegacy, selectById | DialogueGraphEditor - 对话图编辑器（P3-1） |
 
 ### 代码依赖（按 import 计数）
 

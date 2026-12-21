@@ -175,11 +175,11 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [AssetManager.js](file:///D:/yijian18-engine/src/core/AssetManager.js) | 1114 | AssetManager |  | 资源管理器 |
-| [PlaceholderAssets.js](file:///D:/yijian18-engine/src/core/PlaceholderAssets.js) | 1284 | PlaceholderAssets |  | 占位符资源生成器 |
-| [AtlasRegistry.js](file:///D:/yijian18-engine/src/core/scene/AtlasRegistry.js) | 67 | AtlasRegistry | setSources, getAll, getAtlas, getSlice, findAtlasBySliceKey, isShared | 共享图集定义的只读解析投影 |
-| [SceneAssetCollector.js](file:///D:/yijian18-engine/src/core/scene/SceneAssetCollector.js) | 93 |  |  | 收集一个 canonical chunk 真正依赖的稳定图片 ID |
-| [AssetManifestSchemas.js](file:///D:/yijian18-engine/src/data/schema/AssetManifestSchemas.js) | 258 |  | validate | video |
+| [AssetManager.js](file:///d:/yijian18-engine/src/core/AssetManager.js) | 1114 | AssetManager |  | 资源管理器 |
+| [PlaceholderAssets.js](file:///d:/yijian18-engine/src/core/PlaceholderAssets.js) | 1284 | PlaceholderAssets |  | 占位符资源生成器 |
+| [AtlasRegistry.js](file:///d:/yijian18-engine/src/core/scene/AtlasRegistry.js) | 67 | AtlasRegistry | setSources, getAll, getAtlas, getSlice, findAtlasBySliceKey, isShared | 共享图集定义的只读解析投影 |
+| [SceneAssetCollector.js](file:///d:/yijian18-engine/src/core/scene/SceneAssetCollector.js) | 93 |  |  | 收集一个 canonical chunk 真正依赖的稳定图片 ID |
+| [AssetManifestSchemas.js](file:///d:/yijian18-engine/src/data/schema/AssetManifestSchemas.js) | 258 |  | validate | video |
 
 ### 代码依赖（按 import 计数）
 

@@ -187,40 +187,40 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [BattleInfoAdapter.js](file:///D:/yijian18-engine/src/core/scene/BattleInfoAdapter.js) | 133 |  |  | BattleInfoAdapter - 战场信息弹窗数据聚合（纯函数，2026-12-07 用户裁定） |
-| [BattleSessionFacade.js](file:///D:/yijian18-engine/src/core/scene/BattleSessionFacade.js) | 135 | BattleSessionFacade | ready, openByScene, selectMode, update, registerDefinitions, getDefinition, getSessionState, isBattlefieldActive … | ---- 会话流程 ---- |
-| [SceneBattleFlowRegistry.js](file:///D:/yijian18-engine/src/core/scene/SceneBattleFlowRegistry.js) | 107 | SceneBattleFlowRegistry | validate, register, registerMany, getBySceneId, getByBattleId, list, clear | Canonical scene battle-flow metadata registry. |
-| [SceneBattleRuntime.js](file:///D:/yijian18-engine/src/core/scene/SceneBattleRuntime.js) | 768 | SceneBattleRuntime | handleResultCommand, registerDefinitions, getDefinition, getSessionState, isBattlefieldActive, canUseRescue, freezeResult, captureCityWarState … | YiJian18-Engine - reusable scene battle session runtime |
-| [SceneCombatActions.js](file:///D:/yijian18-engine/src/core/scene/SceneCombatActions.js) | 854 | SceneCombatActions | attackByFacing, attackByDirection, jumpByInput, jumpByDirection, flightByFacing, flightByDirection, throwByFacing, throwByDirection … | SceneCombatActions - 场景层战斗交互动作（框架级） |
-| [SceneSkillActions.js](file:///D:/yijian18-engine/src/core/scene/SceneSkillActions.js) | 361 | SceneSkillActions | isAiming, onSkillClicked, checkSkillUsable, useSkillByIndex, useSkillByDirection, setAimPreview, clearAimPreview, enterPCAimMode … | 统一处理技能释放、可用性检查及 PC 瞄准状态 |
-| [CombatComponent.js](file:///D:/yijian18-engine/src/ecs/components/CombatComponent.js) | 223 | CombatComponent<Component> | setTarget, clearTarget, hasTarget, canAttack, attack, getAttackCooldownRemaining, addSkill, canUseSkill … | 战斗组件 - 管理实体的战斗相关数据 |
-| [AbilitySystem.js](file:///D:/yijian18-engine/src/systems/ability/AbilitySystem.js) | 474 | AbilitySystem | setExecutor, isUnlocked, resolveSkillVariant, resolveSkillView, resolveSkillParams, resolveSkillCosts, canUse, use … | 技能执行准入与运行期参数解析 |
-| [index.js](file:///D:/yijian18-engine/src/systems/ability/index.js) | 26 |  |  | ability/index.js |
-| [SkillDefinition.js](file:///D:/yijian18-engine/src/systems/ability/SkillDefinition.js) | 269 | SkillDefinition | isLocomotion, hasVariant, resolveVariant, validate, toJSON, fromLegacy | 技能定义（只读） |
-| [SkillRegistry.js](file:///D:/yijian18-engine/src/systems/ability/SkillRegistry.js) | 116 | SkillRegistry | register, registerAll, registerLegacyAll, get, has, getAll, getByTag, getByCategory … | 技能定义注册表 |
-| [AmmoService.js](file:///D:/yijian18-engine/src/systems/AmmoService.js) | 120 | AmmoService | resolveAmmoWeapon, peek, consume | 箭矢消耗服务（P16） |
-| [BattleEntryService.js](file:///D:/yijian18-engine/src/systems/BattleEntryService.js) | 385 | BattleEntryService | joinBattle, leaveBattle, boundaryCheck, getSession, getIdentity, canIssueBattleOrder, canAdjustDeployment, serialize … | BattleEntryService - 三种入场身份与进退战斗（模块 6 · 6C） |
-| [BattlefieldRuntimeSystem.js](file:///D:/yijian18-engine/src/systems/BattlefieldRuntimeSystem.js) | 467 | BattlefieldRuntimeSystem | reset, start, update, stop, getSnapshot, serialize, validateSerialized, deserialize … | Coordinates a live battle without owning CombatSystem, AISystem or entity state. |
-| [BattlePoolReserve.js](file:///D:/yijian18-engine/src/systems/BattlePoolReserve.js) | 55 |  |  | B6 战场兵力池（总池 / 同屏 / 补员）的唯一算法 |
-| [BattleScale.js](file:///D:/yijian18-engine/src/systems/BattleScale.js) | 39 |  |  | B5 战场规模唯一口径 |
-| [BattleSettlementService.js](file:///D:/yijian18-engine/src/systems/BattleSettlementService.js) | 856 | BattleSettlementService | settleBattle, applyCommanderKilled, settleVictory, applyVictory, redeem, autoRedeemOnVictory, recoverSupply, listSupplyCaches … | BattleSettlementService - 战败 / 逃亡两本账 + 战胜俘获账（模块 6 · 6D / 属性 M3） |
-| [BattleSystem.js](file:///D:/yijian18-engine/src/systems/BattleSystem.js) | 237 | BattleSystem | reset, start, rehydrate, selectMode, reportResult, freezeResult, evaluateOutcome, filterEffectAmount … | BattleSystem owns the irreversible mode choice and the single frozen result. |
-| [CombatSystem.js](file:///D:/yijian18-engine/src/systems/CombatSystem.js) | 4630 | CombatSystem | setEffectAmountFilter, setPlayerEntity, update, cleanupBlockedAttacks, activateBlock, getBlockCooldownRemaining, getBlockCooldownTotal, isBlocking … | 战斗系统 - 处理目标选择、攻击、技能释放等战斗逻辑 |
-| [DodgeSystem.js](file:///D:/yijian18-engine/src/systems/DodgeSystem.js) | 211 | DodgeSystem | setParticleSystem, setFloatingTextManager, resolveBodySize, resolveDodgeDistance, startDodge, isDodging, update, getDodgeCooldownRemaining … | DodgeSystem - 闪避系统 |
-| [EnemySkillDirector.js](file:///D:/yijian18-engine/src/systems/EnemySkillDirector.js) | 449 | EnemySkillDirector | setSkillRegistry, hasAttackActions, update, resetEntity, clear | 敌人攻击编排调度器 - 按 aiProfile.attackActions 逐帧调度普攻与技能 |
-| [FormationResolver.js](file:///D:/yijian18-engine/src/systems/FormationResolver.js) | 398 |  |  | FormationResolver.js —— 军阵解析（模块 5 / 5B） |
-| [HeroAuraResolver.js](file:///D:/yijian18-engine/src/systems/HeroAuraResolver.js) | 183 |  |  | HeroAuraResolver - 主将光环与入场位置（模块 6 · 6C/6D） |
-| [MeleeAttackSystem.js](file:///D:/yijian18-engine/src/systems/MeleeAttackSystem.js) | 894 | MeleeAttackSystem | init, setPlayerEntity, setEntities, update, checkIsRangedWeapon, getAttackDistance, performSectorAttack, isPointInSector … | MeleeAttackSystem - 近战/远程扇形攻击系统 |
-| [CombatResolver.js](file:///D:/yijian18-engine/src/systems/resolvers/CombatResolver.js) | 238 |  | resolveAttack, resolveSkillAttack, snapshot | 战斗结算纯函数（§13 约定1/5/6）—— 权威伤害裁决集中于此，便于将来 Golang 移植/服务器权威 |
-| [SkillArea.js](file:///D:/yijian18-engine/src/systems/SkillArea.js) | 95 |  |  | 技能影响区域（AOE 形状）的归一化与命中判定 |
-| [TerrainCombatResolver.js](file:///D:/yijian18-engine/src/systems/TerrainCombatResolver.js) | 87 |  |  | TerrainCombatResolver.js —— 地势战斗修正（M5 · 5C） |
-| [VehicleWeaponSystem.js](file:///D:/yijian18-engine/src/systems/VehicleWeaponSystem.js) | 95 | VehicleWeaponSystem | handleIntent, dispose | 将乘员攻击意图路由为载具武器领域事务 |
-| [BattleHudView.js](file:///D:/yijian18-engine/src/ui/BattleHudView.js) | 88 | BattleHudView<UIElement> | setSnapshot, clear, render | YiJian18-Engine - read-only live battle HUD |
-| [BattleInfoPanel.js](file:///D:/yijian18-engine/src/ui/BattleInfoPanel.js) | 252 | BattleInfoPanel<UIElement> | setVisible, hide, render | 战场信息弹窗（军团战斗时的战场态势总览，2026-12-07 用户裁定） |
-| [BattleModeView.js](file:///D:/yijian18-engine/src/ui/BattleModeView.js) | 170 | BattleModeView<UIElement> | open, close, setBusy, handleInput, render | UI only emits commands; BattleSystem owns the irreversible decision. |
-| [BattleResultView.js](file:///D:/yijian18-engine/src/ui/BattleResultView.js) | 247 | BattleResultView<UIElement> | open, close, handleInput, render | YiJian18-Engine - read-only battle result modal |
-| [SkillBar.js](file:///D:/yijian18-engine/src/ui/SkillBar.js) | 530 | SkillBar<UIElement> | updateSize, setSkills, update, render, renderSkillSlot, renderSkillIcon, drawSwordIcon, drawFireballIcon … | 技能栏组件 |
-| [SkillWheelOverlay.js](file:///D:/yijian18-engine/src/ui/SkillWheelOverlay.js) | 217 | SkillWheelOverlay<UIElement> | setSkills, open, close, setSelectedIndex, render, handleMouseClick | SkillWheelOverlay - 手柄技能环形轮盘 UI |
+| [BattleInfoAdapter.js](file:///d:/yijian18-engine/src/core/scene/BattleInfoAdapter.js) | 133 |  |  | BattleInfoAdapter - 战场信息弹窗数据聚合（纯函数，2026-12-07 用户裁定） |
+| [BattleSessionFacade.js](file:///d:/yijian18-engine/src/core/scene/BattleSessionFacade.js) | 135 | BattleSessionFacade | ready, openByScene, selectMode, update, registerDefinitions, getDefinition, getSessionState, isBattlefieldActive … | ---- 会话流程 ---- |
+| [SceneBattleFlowRegistry.js](file:///d:/yijian18-engine/src/core/scene/SceneBattleFlowRegistry.js) | 107 | SceneBattleFlowRegistry | validate, register, registerMany, getBySceneId, getByBattleId, list, clear | Canonical scene battle-flow metadata registry. |
+| [SceneBattleRuntime.js](file:///d:/yijian18-engine/src/core/scene/SceneBattleRuntime.js) | 768 | SceneBattleRuntime | handleResultCommand, registerDefinitions, getDefinition, getSessionState, isBattlefieldActive, canUseRescue, freezeResult, captureCityWarState … | YiJian18-Engine - reusable scene battle session runtime |
+| [SceneCombatActions.js](file:///d:/yijian18-engine/src/core/scene/SceneCombatActions.js) | 854 | SceneCombatActions | attackByFacing, attackByDirection, jumpByInput, jumpByDirection, flightByFacing, flightByDirection, throwByFacing, throwByDirection … | SceneCombatActions - 场景层战斗交互动作（框架级） |
+| [SceneSkillActions.js](file:///d:/yijian18-engine/src/core/scene/SceneSkillActions.js) | 361 | SceneSkillActions | isAiming, onSkillClicked, checkSkillUsable, useSkillByIndex, useSkillByDirection, setAimPreview, clearAimPreview, enterPCAimMode … | 统一处理技能释放、可用性检查及 PC 瞄准状态 |
+| [CombatComponent.js](file:///d:/yijian18-engine/src/ecs/components/CombatComponent.js) | 223 | CombatComponent<Component> | setTarget, clearTarget, hasTarget, canAttack, attack, getAttackCooldownRemaining, addSkill, canUseSkill … | 战斗组件 - 管理实体的战斗相关数据 |
+| [AbilitySystem.js](file:///d:/yijian18-engine/src/systems/ability/AbilitySystem.js) | 474 | AbilitySystem | setExecutor, isUnlocked, resolveSkillVariant, resolveSkillView, resolveSkillParams, resolveSkillCosts, canUse, use … | 技能执行准入与运行期参数解析 |
+| [index.js](file:///d:/yijian18-engine/src/systems/ability/index.js) | 26 |  |  | ability/index.js |
+| [SkillDefinition.js](file:///d:/yijian18-engine/src/systems/ability/SkillDefinition.js) | 269 | SkillDefinition | isLocomotion, hasVariant, resolveVariant, validate, toJSON, fromLegacy | 技能定义（只读） |
+| [SkillRegistry.js](file:///d:/yijian18-engine/src/systems/ability/SkillRegistry.js) | 116 | SkillRegistry | register, registerAll, registerLegacyAll, get, has, getAll, getByTag, getByCategory … | 技能定义注册表 |
+| [AmmoService.js](file:///d:/yijian18-engine/src/systems/AmmoService.js) | 120 | AmmoService | resolveAmmoWeapon, peek, consume | 箭矢消耗服务（P16） |
+| [BattleEntryService.js](file:///d:/yijian18-engine/src/systems/BattleEntryService.js) | 385 | BattleEntryService | joinBattle, leaveBattle, boundaryCheck, getSession, getIdentity, canIssueBattleOrder, canAdjustDeployment, serialize … | BattleEntryService - 三种入场身份与进退战斗（模块 6 · 6C） |
+| [BattlefieldRuntimeSystem.js](file:///d:/yijian18-engine/src/systems/BattlefieldRuntimeSystem.js) | 467 | BattlefieldRuntimeSystem | reset, start, update, stop, getSnapshot, serialize, validateSerialized, deserialize … | Coordinates a live battle without owning CombatSystem, AISystem or entity state. |
+| [BattlePoolReserve.js](file:///d:/yijian18-engine/src/systems/BattlePoolReserve.js) | 55 |  |  | B6 战场兵力池（总池 / 同屏 / 补员）的唯一算法 |
+| [BattleScale.js](file:///d:/yijian18-engine/src/systems/BattleScale.js) | 39 |  |  | B5 战场规模唯一口径 |
+| [BattleSettlementService.js](file:///d:/yijian18-engine/src/systems/BattleSettlementService.js) | 856 | BattleSettlementService | settleBattle, applyCommanderKilled, settleVictory, applyVictory, redeem, autoRedeemOnVictory, recoverSupply, listSupplyCaches … | BattleSettlementService - 战败 / 逃亡两本账 + 战胜俘获账（模块 6 · 6D / 属性 M3） |
+| [BattleSystem.js](file:///d:/yijian18-engine/src/systems/BattleSystem.js) | 237 | BattleSystem | reset, start, rehydrate, selectMode, reportResult, freezeResult, evaluateOutcome, filterEffectAmount … | BattleSystem owns the irreversible mode choice and the single frozen result. |
+| [CombatSystem.js](file:///d:/yijian18-engine/src/systems/CombatSystem.js) | 4630 | CombatSystem | setEffectAmountFilter, setPlayerEntity, update, cleanupBlockedAttacks, activateBlock, getBlockCooldownRemaining, getBlockCooldownTotal, isBlocking … | 战斗系统 - 处理目标选择、攻击、技能释放等战斗逻辑 |
+| [DodgeSystem.js](file:///d:/yijian18-engine/src/systems/DodgeSystem.js) | 211 | DodgeSystem | setParticleSystem, setFloatingTextManager, resolveBodySize, resolveDodgeDistance, startDodge, isDodging, update, getDodgeCooldownRemaining … | DodgeSystem - 闪避系统 |
+| [EnemySkillDirector.js](file:///d:/yijian18-engine/src/systems/EnemySkillDirector.js) | 449 | EnemySkillDirector | setSkillRegistry, hasAttackActions, update, resetEntity, clear | 敌人攻击编排调度器 - 按 aiProfile.attackActions 逐帧调度普攻与技能 |
+| [FormationResolver.js](file:///d:/yijian18-engine/src/systems/FormationResolver.js) | 398 |  |  | FormationResolver.js —— 军阵解析（模块 5 / 5B） |
+| [HeroAuraResolver.js](file:///d:/yijian18-engine/src/systems/HeroAuraResolver.js) | 183 |  |  | HeroAuraResolver - 主将光环与入场位置（模块 6 · 6C/6D） |
+| [MeleeAttackSystem.js](file:///d:/yijian18-engine/src/systems/MeleeAttackSystem.js) | 894 | MeleeAttackSystem | init, setPlayerEntity, setEntities, update, checkIsRangedWeapon, getAttackDistance, performSectorAttack, isPointInSector … | MeleeAttackSystem - 近战/远程扇形攻击系统 |
+| [CombatResolver.js](file:///d:/yijian18-engine/src/systems/resolvers/CombatResolver.js) | 238 |  | resolveAttack, resolveSkillAttack, snapshot | 战斗结算纯函数（§13 约定1/5/6）—— 权威伤害裁决集中于此，便于将来 Golang 移植/服务器权威 |
+| [SkillArea.js](file:///d:/yijian18-engine/src/systems/SkillArea.js) | 95 |  |  | 技能影响区域（AOE 形状）的归一化与命中判定 |
+| [TerrainCombatResolver.js](file:///d:/yijian18-engine/src/systems/TerrainCombatResolver.js) | 87 |  |  | TerrainCombatResolver.js —— 地势战斗修正（M5 · 5C） |
+| [VehicleWeaponSystem.js](file:///d:/yijian18-engine/src/systems/VehicleWeaponSystem.js) | 95 | VehicleWeaponSystem | handleIntent, dispose | 将乘员攻击意图路由为载具武器领域事务 |
+| [BattleHudView.js](file:///d:/yijian18-engine/src/ui/BattleHudView.js) | 88 | BattleHudView<UIElement> | setSnapshot, clear, render | YiJian18-Engine - read-only live battle HUD |
+| [BattleInfoPanel.js](file:///d:/yijian18-engine/src/ui/BattleInfoPanel.js) | 252 | BattleInfoPanel<UIElement> | setVisible, hide, render | 战场信息弹窗（军团战斗时的战场态势总览，2026-12-07 用户裁定） |
+| [BattleModeView.js](file:///d:/yijian18-engine/src/ui/BattleModeView.js) | 170 | BattleModeView<UIElement> | open, close, setBusy, handleInput, render | UI only emits commands; BattleSystem owns the irreversible decision. |
+| [BattleResultView.js](file:///d:/yijian18-engine/src/ui/BattleResultView.js) | 247 | BattleResultView<UIElement> | open, close, handleInput, render | YiJian18-Engine - read-only battle result modal |
+| [SkillBar.js](file:///d:/yijian18-engine/src/ui/SkillBar.js) | 530 | SkillBar<UIElement> | updateSize, setSkills, update, render, renderSkillSlot, renderSkillIcon, drawSwordIcon, drawFireballIcon … | 技能栏组件 |
+| [SkillWheelOverlay.js](file:///d:/yijian18-engine/src/ui/SkillWheelOverlay.js) | 217 | SkillWheelOverlay<UIElement> | setSkills, open, close, setSelectedIndex, render, handleMouseClick | SkillWheelOverlay - 手柄技能环形轮盘 UI |
 
 ### 代码依赖（按 import 计数）
 

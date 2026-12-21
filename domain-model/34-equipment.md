@@ -181,15 +181,15 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [SceneEquipmentFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneEquipmentFlow.js) | 217 | SceneEquipmentFlow | resolveSlot, computeComparison, statChangeText, equip, unequip | SceneEquipmentFlow - 装备与物品流程（框架级） |
-| [EquipmentData.js](file:///D:/yijian18-engine/src/data/EquipmentData.js) | 513 | EquipmentData | initEquipmentTemplates, getEquipmentTemplate, getAllEquipmentTemplates, getEquipmentsByType, getEquipmentsByQuality, getEquipmentsByLevel, createEquipment, applyEnhancement … | 装备数据定义和管理 |
-| [EquipmentComponent.js](file:///D:/yijian18-engine/src/ecs/components/EquipmentComponent.js) | 422 | EquipmentComponent<Component> | setDefinitionResolver, equip, unequip, getEquipment, getAllEquipment, isValidEquipmentForSlot, recalculateBonusStats, addEquipmentStats … | 装备组件 - 管理实体的装备系统 |
-| [EnhancementSystem.js](file:///D:/yijian18-engine/src/systems/EnhancementSystem.js) | 440 | EnhancementSystem | calculateSuccessRate, calculateEnhancementCost, calculateDestructionRate, enhanceEquipment, validateMaterials, applyEnhancement, recalculateStats, getEnhancementPreview … | 装备强化系统 - 管理装备强化和品质提升 |
-| [EquipmentRepairService.js](file:///D:/yijian18-engine/src/systems/EquipmentRepairService.js) | 179 | EquipmentRepairService | quote, execute | 铁匠铺装备修复的权威 command handler（P17 / 1B） |
-| [EquipmentSystem.js](file:///D:/yijian18-engine/src/systems/EquipmentSystem.js) | 419 | EquipmentSystem | update, updateEquipmentEffects, equipItem, unequipItem, updateEntityStats, normalizeEquippedLifeTools, calculateTotalEquipmentValue, getTotalEquipmentBonus … | 装备系统 - 管理装备的穿戴、卸下和属性计算 |
-| [ToolRepairService.js](file:///D:/yijian18-engine/src/systems/ToolRepairService.js) | 155 | ToolRepairService | execute | 修复背包中单个耐久工具的权威 command handler |
-| [EnhancementPanel.js](file:///D:/yijian18-engine/src/ui/EnhancementPanel.js) | 566 | EnhancementPanel<UIElement> | setEntity, setSelectedEquipment, update, render, renderBackground, renderTitle, renderEquipmentInfo, renderMaterialSlots … | 装备强化UI组件 |
-| [EquipmentPanel.js](file:///D:/yijian18-engine/src/ui/EquipmentPanel.js) | 711 | EquipmentPanel<UIElement> | setEntity, update, render, renderBackground, renderTitle, renderEquipmentSlots, renderEquipment, renderEquipmentItem … | 装备栏UI组件 - 显示和管理角色装备 |
+| [SceneEquipmentFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneEquipmentFlow.js) | 217 | SceneEquipmentFlow | resolveSlot, computeComparison, statChangeText, equip, unequip | SceneEquipmentFlow - 装备与物品流程（框架级） |
+| [EquipmentData.js](file:///d:/yijian18-engine/src/data/EquipmentData.js) | 513 | EquipmentData | initEquipmentTemplates, getEquipmentTemplate, getAllEquipmentTemplates, getEquipmentsByType, getEquipmentsByQuality, getEquipmentsByLevel, createEquipment, applyEnhancement … | 装备数据定义和管理 |
+| [EquipmentComponent.js](file:///d:/yijian18-engine/src/ecs/components/EquipmentComponent.js) | 422 | EquipmentComponent<Component> | setDefinitionResolver, equip, unequip, getEquipment, getAllEquipment, isValidEquipmentForSlot, recalculateBonusStats, addEquipmentStats … | 装备组件 - 管理实体的装备系统 |
+| [EnhancementSystem.js](file:///d:/yijian18-engine/src/systems/EnhancementSystem.js) | 440 | EnhancementSystem | calculateSuccessRate, calculateEnhancementCost, calculateDestructionRate, enhanceEquipment, validateMaterials, applyEnhancement, recalculateStats, getEnhancementPreview … | 装备强化系统 - 管理装备强化和品质提升 |
+| [EquipmentRepairService.js](file:///d:/yijian18-engine/src/systems/EquipmentRepairService.js) | 179 | EquipmentRepairService | quote, execute | 铁匠铺装备修复的权威 command handler（P17 / 1B） |
+| [EquipmentSystem.js](file:///d:/yijian18-engine/src/systems/EquipmentSystem.js) | 419 | EquipmentSystem | update, updateEquipmentEffects, equipItem, unequipItem, updateEntityStats, normalizeEquippedLifeTools, calculateTotalEquipmentValue, getTotalEquipmentBonus … | 装备系统 - 管理装备的穿戴、卸下和属性计算 |
+| [ToolRepairService.js](file:///d:/yijian18-engine/src/systems/ToolRepairService.js) | 155 | ToolRepairService | execute | 修复背包中单个耐久工具的权威 command handler |
+| [EnhancementPanel.js](file:///d:/yijian18-engine/src/ui/EnhancementPanel.js) | 566 | EnhancementPanel<UIElement> | setEntity, setSelectedEquipment, update, render, renderBackground, renderTitle, renderEquipmentInfo, renderMaterialSlots … | 装备强化UI组件 |
+| [EquipmentPanel.js](file:///d:/yijian18-engine/src/ui/EquipmentPanel.js) | 711 | EquipmentPanel<UIElement> | setEntity, update, render, renderBackground, renderTitle, renderEquipmentSlots, renderEquipment, renderEquipmentItem … | 装备栏UI组件 - 显示和管理角色装备 |
 
 ### 代码依赖（按 import 计数）
 

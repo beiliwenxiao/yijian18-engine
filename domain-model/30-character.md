@@ -204,33 +204,33 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [CharactersConfig.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/data/CharactersConfig.js) | 100 |  |  | CharactersConfig - 可选主角配置 |
-| [PortraitsConfig.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/data/PortraitsConfig.js) | 33 |  |  | PortraitsConfig - 对话头像配置 |
-| [SelectedCharacterStore.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/data/SelectedCharacterStore.js) | 51 |  | get, setById, set, list | SelectedCharacterStore - 当前选中主角的全局存储 |
-| [DemoPlayerFactory.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/entities/DemoPlayerFactory.js) | 261 | DemoPlayerFactory | create, configurePlayer, applyLibraryDefinition, applyClassAppearance | 张角 Demo 玩家内容工厂；底层 ECS 创建仍委托框架 EntityFactory |
-| [HistoricalGeneral.js](file:///D:/yijian18-engine/example/sanguo_zhangjiao/entities/HistoricalGeneral.js) | 770 | HistoricalGeneral<Entity>, HistoricalGeneralFactory | initializeComponents, playIntroduction, createIntroEffect, displayIntroText, useSpecialSkill, getSkillData, onSkillHit, shouldRetreat … | 历史武将系统 - 管理历史武将的登场、战斗和撤退 |
-| [FactionRules.js](file:///D:/yijian18-engine/src/core/FactionRules.js) | 137 |  |  | 阵营敌我规则 - 全引擎统一的敌对判定单一来源 |
-| [EntityInspectAdapter.js](file:///D:/yijian18-engine/src/core/scene/EntityInspectAdapter.js) | 211 | EntityInspectAdapter | inspect | EntityInspectAdapter - 实体信息聚合适配器（点选弹窗数据源） |
-| [PlayerDeathCountdown.js](file:///D:/yijian18-engine/src/core/scene/PlayerDeathCountdown.js) | 130 | PlayerDeathCountdown | start, update, awaitingConfirmation, confirm, dispose | 管理普通死亡的倒计时表现；实际掉落、检查点与复活仍委托既有命令事务 |
-| [PlayerSoulRespawn.js](file:///D:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js) | 223 | PlayerSoulRespawn | start, isPendingFor, awaitingConfirmation, update, confirm, cancelConfirmation, dispose | PlayerSoulRespawn - 普通死亡后的延期复活流程 |
-| [PlayerStronghold.js](file:///D:/yijian18-engine/src/core/scene/PlayerStronghold.js) | 60 |  |  | 有存档上下文时以剧情事实为准 |
-| [SceneEntityState.js](file:///D:/yijian18-engine/src/core/scene/SceneEntityState.js) | 24 | SceneEntityState | isDead | Shared entity-state predicates for scene projections and observers. |
-| [SceneEntityStore.js](file:///D:/yijian18-engine/src/core/scene/SceneEntityStore.js) | 143 | SceneEntityStore | getById, add, addEnemy, reclassifyAsCorpse, addPickup, addEquipmentItem, remove, removeMany … | 场景实体集合的唯一所有者；所有操作均原地修改稳定数组引用 |
-| [SceneNpcInteractionFlow.js](file:///D:/yijian18-engine/src/core/scene/SceneNpcInteractionFlow.js) | 140 | SceneNpcInteractionFlow | updatePresence, handleInput | 通用 NPC 世界交互流 |
-| [ScenePlayerLifecycle.js](file:///D:/yijian18-engine/src/core/scene/ScenePlayerLifecycle.js) | 112 | ScenePlayerLifecycle | createOrInherit, configureCleanup, dispose | 统一拥有玩家创建/继承、绑定和 EntityLifecycleSystem 接线 |
-| [NameComponent.js](file:///D:/yijian18-engine/src/ecs/components/NameComponent.js) | 62 | NameComponent<Component> | setName, setVisible, setColor | 名字组件 - 存储实体的显示名称 |
-| [NpcComponent.js](file:///D:/yijian18-engine/src/ecs/components/NpcComponent.js) | 91 | NpcComponent<Component> | hasInteraction, getIdleText, serialize, deserialize | NPC 组件 - 存储 NPC 的交互/对话/立绘/称号/阵营等配置 |
-| [StatsComponent.js](file:///D:/yijian18-engine/src/ecs/components/StatsComponent.js) | 505 | StatsComponent<Component> | applyMightRatio, recomputeDerivedBaselines, update, takeDamage, heal, consumeMana, restoreMana, applyRestoredHp … | 属性组件 - 管理实体的生命值、怒气和战斗属性 |
-| [CharacterScene.js](file:///D:/yijian18-engine/src/scenes/CharacterScene.js) | 683 | CharacterScene<Scene> |  | 角色选择场景 |
-| [EntityLifecycleSystem.js](file:///D:/yijian18-engine/src/systems/EntityLifecycleSystem.js) | 123 | EntityLifecycleSystem | protect, unprotect, trackList, untrackList, setOnBeforeRemove, collectDeadEntities, removeDeadEntities, cleanup | EntityLifecycleSystem - 实体生命周期管理系统 |
-| [MeditationSystem.js](file:///D:/yijian18-engine/src/systems/MeditationSystem.js) | 182 | MeditationSystem | init, isActive, start, stop, update, checkMovementInterrupt | 冥想/打坐系统 - 管理打坐状态、恢复逻辑、中断检测 |
-| [NPCRecruitmentSystem.js](file:///D:/yijian18-engine/src/systems/NPCRecruitmentSystem.js) | 460 | NPCRecruitmentSystem | registerNPC, registerConditionChecker, checkRecruitmentCondition, makeAvailable, recruitNPC, dismissNPC, getNPC, getRecruitedNPCs … | NPCRecruitmentSystem - NPC招募系统 |
-| [NPCSystem.js](file:///D:/yijian18-engine/src/systems/NPCSystem.js) | 776 | DialogOption, DialogNode, DialogTree, NPC | isAvailable, getAvailableOptions, addNode, getNode, getStartNode, isInRange, interact, endInteraction … | NPC交互系统 - 管理NPC、对话、商店和任务交互 |
-| [PlayerDefeatService.js](file:///D:/yijian18-engine/src/systems/PlayerDefeatService.js) | 124 | PlayerDefeatService | resolve, completeDeferredRespawn, serialize, deserialize | 玩家失败结算 |
-| [EntityInspectPanel.js](file:///D:/yijian18-engine/src/ui/EntityInspectPanel.js) | 224 | EntityInspectPanel<UIElement> | setLayoutRectProvider, show, hide, render | 实体信息弹窗（点选物体后的认识世界工具） |
-| [NPCPanel.js](file:///D:/yijian18-engine/src/ui/NPCPanel.js) | 317 | NPCPanel | init, createContainer, bindEvents, show, hide, updateNPCInfo, getTypeLabel, updateDialog … | NPC交互面板UI组件 |
-| [PlayerInfoPanel.js](file:///D:/yijian18-engine/src/ui/PlayerInfoPanel.js) | 1500 | PlayerInfoPanel<UIElement> | applyPanelLayout, setPlayer, setCompanionEntity, setMemorial, setOnAttributeAllocate, setOnAllocateAttributePoint, setAttributePointsProvider, setAttributeAllocatedProvider … | 属性行中文标签 → stats 字段（属性行「+」加点用；M4.5 武力合并 |
-| [PlayerStatusHUD.js](file:///D:/yijian18-engine/src/ui/PlayerStatusHUD.js) | 470 | PlayerStatusHUD<UIElement> | setAvatar, setLibraryAvatar, setPlayer, applyPanelDefinition, setPanelRect, setOnboardingComponentState, layout, update … | 内置默认面板矩形 |
+| [CharactersConfig.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/data/CharactersConfig.js) | 100 |  |  | CharactersConfig - 可选主角配置 |
+| [PortraitsConfig.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/data/PortraitsConfig.js) | 33 |  |  | PortraitsConfig - 对话头像配置 |
+| [SelectedCharacterStore.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/data/SelectedCharacterStore.js) | 51 |  | get, setById, set, list | SelectedCharacterStore - 当前选中主角的全局存储 |
+| [DemoPlayerFactory.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/entities/DemoPlayerFactory.js) | 261 | DemoPlayerFactory | create, configurePlayer, applyLibraryDefinition, applyClassAppearance | 张角 Demo 玩家内容工厂；底层 ECS 创建仍委托框架 EntityFactory |
+| [HistoricalGeneral.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/entities/HistoricalGeneral.js) | 770 | HistoricalGeneral<Entity>, HistoricalGeneralFactory | initializeComponents, playIntroduction, createIntroEffect, displayIntroText, useSpecialSkill, getSkillData, onSkillHit, shouldRetreat … | 历史武将系统 - 管理历史武将的登场、战斗和撤退 |
+| [FactionRules.js](file:///d:/yijian18-engine/src/core/FactionRules.js) | 137 |  |  | 阵营敌我规则 - 全引擎统一的敌对判定单一来源 |
+| [EntityInspectAdapter.js](file:///d:/yijian18-engine/src/core/scene/EntityInspectAdapter.js) | 211 | EntityInspectAdapter | inspect | EntityInspectAdapter - 实体信息聚合适配器（点选弹窗数据源） |
+| [PlayerDeathCountdown.js](file:///d:/yijian18-engine/src/core/scene/PlayerDeathCountdown.js) | 130 | PlayerDeathCountdown | start, update, awaitingConfirmation, confirm, dispose | 管理普通死亡的倒计时表现；实际掉落、检查点与复活仍委托既有命令事务 |
+| [PlayerSoulRespawn.js](file:///d:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js) | 223 | PlayerSoulRespawn | start, isPendingFor, awaitingConfirmation, update, confirm, cancelConfirmation, dispose | PlayerSoulRespawn - 普通死亡后的延期复活流程 |
+| [PlayerStronghold.js](file:///d:/yijian18-engine/src/core/scene/PlayerStronghold.js) | 60 |  |  | 有存档上下文时以剧情事实为准 |
+| [SceneEntityState.js](file:///d:/yijian18-engine/src/core/scene/SceneEntityState.js) | 24 | SceneEntityState | isDead | Shared entity-state predicates for scene projections and observers. |
+| [SceneEntityStore.js](file:///d:/yijian18-engine/src/core/scene/SceneEntityStore.js) | 143 | SceneEntityStore | getById, add, addEnemy, reclassifyAsCorpse, addPickup, addEquipmentItem, remove, removeMany … | 场景实体集合的唯一所有者；所有操作均原地修改稳定数组引用 |
+| [SceneNpcInteractionFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneNpcInteractionFlow.js) | 140 | SceneNpcInteractionFlow | updatePresence, handleInput | 通用 NPC 世界交互流 |
+| [ScenePlayerLifecycle.js](file:///d:/yijian18-engine/src/core/scene/ScenePlayerLifecycle.js) | 112 | ScenePlayerLifecycle | createOrInherit, configureCleanup, dispose | 统一拥有玩家创建/继承、绑定和 EntityLifecycleSystem 接线 |
+| [NameComponent.js](file:///d:/yijian18-engine/src/ecs/components/NameComponent.js) | 62 | NameComponent<Component> | setName, setVisible, setColor | 名字组件 - 存储实体的显示名称 |
+| [NpcComponent.js](file:///d:/yijian18-engine/src/ecs/components/NpcComponent.js) | 91 | NpcComponent<Component> | hasInteraction, getIdleText, serialize, deserialize | NPC 组件 - 存储 NPC 的交互/对话/立绘/称号/阵营等配置 |
+| [StatsComponent.js](file:///d:/yijian18-engine/src/ecs/components/StatsComponent.js) | 505 | StatsComponent<Component> | applyMightRatio, recomputeDerivedBaselines, update, takeDamage, heal, consumeMana, restoreMana, applyRestoredHp … | 属性组件 - 管理实体的生命值、怒气和战斗属性 |
+| [CharacterScene.js](file:///d:/yijian18-engine/src/scenes/CharacterScene.js) | 683 | CharacterScene<Scene> |  | 角色选择场景 |
+| [EntityLifecycleSystem.js](file:///d:/yijian18-engine/src/systems/EntityLifecycleSystem.js) | 123 | EntityLifecycleSystem | protect, unprotect, trackList, untrackList, setOnBeforeRemove, collectDeadEntities, removeDeadEntities, cleanup | EntityLifecycleSystem - 实体生命周期管理系统 |
+| [MeditationSystem.js](file:///d:/yijian18-engine/src/systems/MeditationSystem.js) | 182 | MeditationSystem | init, isActive, start, stop, update, checkMovementInterrupt | 冥想/打坐系统 - 管理打坐状态、恢复逻辑、中断检测 |
+| [NPCRecruitmentSystem.js](file:///d:/yijian18-engine/src/systems/NPCRecruitmentSystem.js) | 460 | NPCRecruitmentSystem | registerNPC, registerConditionChecker, checkRecruitmentCondition, makeAvailable, recruitNPC, dismissNPC, getNPC, getRecruitedNPCs … | NPCRecruitmentSystem - NPC招募系统 |
+| [NPCSystem.js](file:///d:/yijian18-engine/src/systems/NPCSystem.js) | 776 | DialogOption, DialogNode, DialogTree, NPC | isAvailable, getAvailableOptions, addNode, getNode, getStartNode, isInRange, interact, endInteraction … | NPC交互系统 - 管理NPC、对话、商店和任务交互 |
+| [PlayerDefeatService.js](file:///d:/yijian18-engine/src/systems/PlayerDefeatService.js) | 124 | PlayerDefeatService | resolve, completeDeferredRespawn, serialize, deserialize | 玩家失败结算 |
+| [EntityInspectPanel.js](file:///d:/yijian18-engine/src/ui/EntityInspectPanel.js) | 224 | EntityInspectPanel<UIElement> | setLayoutRectProvider, show, hide, render | 实体信息弹窗（点选物体后的认识世界工具） |
+| [NPCPanel.js](file:///d:/yijian18-engine/src/ui/NPCPanel.js) | 317 | NPCPanel | init, createContainer, bindEvents, show, hide, updateNPCInfo, getTypeLabel, updateDialog … | NPC交互面板UI组件 |
+| [PlayerInfoPanel.js](file:///d:/yijian18-engine/src/ui/PlayerInfoPanel.js) | 1500 | PlayerInfoPanel<UIElement> | applyPanelLayout, setPlayer, setCompanionEntity, setMemorial, setOnAttributeAllocate, setOnAllocateAttributePoint, setAttributePointsProvider, setAttributeAllocatedProvider … | 属性行中文标签 → stats 字段（属性行「+」加点用；M4.5 武力合并 |
+| [PlayerStatusHUD.js](file:///d:/yijian18-engine/src/ui/PlayerStatusHUD.js) | 470 | PlayerStatusHUD<UIElement> | setAvatar, setLibraryAvatar, setPlayer, applyPanelDefinition, setPanelRect, setOnboardingComponentState, layout, update … | 内置默认面板矩形 |
 
 ### 代码依赖（按 import 计数）
 

@@ -205,22 +205,22 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [index.js](file:///D:/yijian18-engine/src/network/index.js) | 18 |  |  | Network模块导出 |
-| [MockWebSocket.js](file:///D:/yijian18-engine/src/network/MockWebSocket.js) | 351 | MockWebSocket |  | 模拟WebSocket客户端 |
-| [NetworkManager.js](file:///D:/yijian18-engine/src/network/NetworkManager.js) | 429 | NetworkManager | setupMessageHandlers, connect, disconnect, authenticate, startSync, stopSync, updateLocalPlayer, sendPlayerState … | 网络管理器 - 管理游戏网络通信和状态同步 |
-| [WebSocketClient.js](file:///D:/yijian18-engine/src/network/WebSocketClient.js) | 463 | WebSocketClient | connect, disconnect, handleDisconnect, scheduleReconnect, clearReconnectTimer, startHeartbeat, stopHeartbeat, handleMessage … | WebSocket客户端 - 管理与服务器的实时通信 |
-| [LoginMenuCore.js](file:///D:/yijian18-engine/src/platform/login/LoginMenuCore.js) | 717 |  |  | 弹窗关闭兜底 |
-| [LoginScene.js](file:///D:/yijian18-engine/src/scenes/LoginScene.js) | 240 | LoginScene<Scene> |  | 登录场景 |
-| [ChatSystem.js](file:///D:/yijian18-engine/src/systems/ChatSystem.js) | 420 | ChatMessage, ChatSystem | format, getChannelLabel, sendMessage, addMessage, receiveMessage, sendSystemMessage, filterContent, getMessages … | 聊天系统 - 管理游戏内聊天功能 |
-| [FriendSystem.js](file:///D:/yijian18-engine/src/systems/FriendSystem.js) | 657 | Friend, FriendRequest, FriendSystem | isOnline, getStatusText, toJSON, isExpired, isPending, initializeGroups, setCurrentPlayer, addFriend … | FriendSystem - 好友系统 |
-| [GuildSystem.js](file:///D:/yijian18-engine/src/systems/GuildSystem.js) | 1460 | GuildMember, GuildApplication, Guild, GuildWarParticipant | getRoleText, toJSON, isExpired, isPending, getExpToNextLevel, addExp, addMember, removeMember … | 公会系统 - 管理公会创建、成员、等级和公会战 |
-| [PlayerSyncSystem.js](file:///D:/yijian18-engine/src/systems/PlayerSyncSystem.js) | 622 | RemotePlayer, PlayerSyncSystem | addPositionHistory, getInterpolatedPosition, update, isTimedOut, initialize, destroy, startCleanup, stopCleanup … | 玩家同步系统 - 管理其他玩家实体的创建、同步和显示 |
-| [PVPSystem.js](file:///D:/yijian18-engine/src/systems/PVPSystem.js) | 625 | PVPPlayerData, ArenaBattle, PVPSystem | getWinRate, getKDRatio, toJSON, start, isTimeout, getRemainingTime, finish, initialize … | PVP系统 - 管理玩家对战功能 |
-| [ReputationSystem.js](file:///D:/yijian18-engine/src/systems/ReputationSystem.js) | 275 | ReputationSystem | enabled, adjust, getValue, getAttitude, quote, getRecruitMultiplier, serialize, restore … | ReputationSystem - 声望与城池态度（模块 6 · 6G，定稿 P25 做到 R3） |
-| [TeamSystem.js](file:///D:/yijian18-engine/src/systems/TeamSystem.js) | 1147 | TeamMember, TeamInvite, Team, TeamSystem | isLeader, isAssistant, toJSON, isExpired, isPending, addMember, removeMember, getMember … | 组队系统 - 管理队伍创建、加入、离开和队伍功能 |
-| [ChatPanel.js](file:///D:/yijian18-engine/src/ui/ChatPanel.js) | 267 | ChatPanel | init, createContainer, bindEvents, renderTabs, renderMessages, refresh, sendMessage, onMessageReceived … | 聊天面板UI组件 |
-| [FriendPanel.js](file:///D:/yijian18-engine/src/ui/FriendPanel.js) | 602 | FriendPanel | init, createContainer, bindEvents, switchTab, render, updateStats, renderFriendList, renderFriendItem … | FriendPanel - 好友面板UI |
-| [PlayerListPanel.js](file:///D:/yijian18-engine/src/ui/PlayerListPanel.js) | 720 | PlayerListPanel | initialize, destroy, createUI, applyStyles, bindEvents, startUpdate, stopUpdate, show … | 玩家列表面板 - 显示附近玩家和在线玩家列表 |
+| [index.js](file:///d:/yijian18-engine/src/network/index.js) | 18 |  |  | Network模块导出 |
+| [MockWebSocket.js](file:///d:/yijian18-engine/src/network/MockWebSocket.js) | 351 | MockWebSocket |  | 模拟WebSocket客户端 |
+| [NetworkManager.js](file:///d:/yijian18-engine/src/network/NetworkManager.js) | 429 | NetworkManager | setupMessageHandlers, connect, disconnect, authenticate, startSync, stopSync, updateLocalPlayer, sendPlayerState … | 网络管理器 - 管理游戏网络通信和状态同步 |
+| [WebSocketClient.js](file:///d:/yijian18-engine/src/network/WebSocketClient.js) | 463 | WebSocketClient | connect, disconnect, handleDisconnect, scheduleReconnect, clearReconnectTimer, startHeartbeat, stopHeartbeat, handleMessage … | WebSocket客户端 - 管理与服务器的实时通信 |
+| [LoginMenuCore.js](file:///d:/yijian18-engine/src/platform/login/LoginMenuCore.js) | 717 |  |  | 弹窗关闭兜底 |
+| [LoginScene.js](file:///d:/yijian18-engine/src/scenes/LoginScene.js) | 240 | LoginScene<Scene> |  | 登录场景 |
+| [ChatSystem.js](file:///d:/yijian18-engine/src/systems/ChatSystem.js) | 420 | ChatMessage, ChatSystem | format, getChannelLabel, sendMessage, addMessage, receiveMessage, sendSystemMessage, filterContent, getMessages … | 聊天系统 - 管理游戏内聊天功能 |
+| [FriendSystem.js](file:///d:/yijian18-engine/src/systems/FriendSystem.js) | 657 | Friend, FriendRequest, FriendSystem | isOnline, getStatusText, toJSON, isExpired, isPending, initializeGroups, setCurrentPlayer, addFriend … | FriendSystem - 好友系统 |
+| [GuildSystem.js](file:///d:/yijian18-engine/src/systems/GuildSystem.js) | 1460 | GuildMember, GuildApplication, Guild, GuildWarParticipant | getRoleText, toJSON, isExpired, isPending, getExpToNextLevel, addExp, addMember, removeMember … | 公会系统 - 管理公会创建、成员、等级和公会战 |
+| [PlayerSyncSystem.js](file:///d:/yijian18-engine/src/systems/PlayerSyncSystem.js) | 622 | RemotePlayer, PlayerSyncSystem | addPositionHistory, getInterpolatedPosition, update, isTimedOut, initialize, destroy, startCleanup, stopCleanup … | 玩家同步系统 - 管理其他玩家实体的创建、同步和显示 |
+| [PVPSystem.js](file:///d:/yijian18-engine/src/systems/PVPSystem.js) | 625 | PVPPlayerData, ArenaBattle, PVPSystem | getWinRate, getKDRatio, toJSON, start, isTimeout, getRemainingTime, finish, initialize … | PVP系统 - 管理玩家对战功能 |
+| [ReputationSystem.js](file:///d:/yijian18-engine/src/systems/ReputationSystem.js) | 275 | ReputationSystem | enabled, adjust, getValue, getAttitude, quote, getRecruitMultiplier, serialize, restore … | ReputationSystem - 声望与城池态度（模块 6 · 6G，定稿 P25 做到 R3） |
+| [TeamSystem.js](file:///d:/yijian18-engine/src/systems/TeamSystem.js) | 1147 | TeamMember, TeamInvite, Team, TeamSystem | isLeader, isAssistant, toJSON, isExpired, isPending, addMember, removeMember, getMember … | 组队系统 - 管理队伍创建、加入、离开和队伍功能 |
+| [ChatPanel.js](file:///d:/yijian18-engine/src/ui/ChatPanel.js) | 267 | ChatPanel | init, createContainer, bindEvents, renderTabs, renderMessages, refresh, sendMessage, onMessageReceived … | 聊天面板UI组件 |
+| [FriendPanel.js](file:///d:/yijian18-engine/src/ui/FriendPanel.js) | 602 | FriendPanel | init, createContainer, bindEvents, switchTab, render, updateStats, renderFriendList, renderFriendItem … | FriendPanel - 好友面板UI |
+| [PlayerListPanel.js](file:///d:/yijian18-engine/src/ui/PlayerListPanel.js) | 720 | PlayerListPanel | initialize, destroy, createUI, applyStyles, bindEvents, startUpdate, stopUpdate, show … | 玩家列表面板 - 显示附近玩家和在线玩家列表 |
 
 ### 代码依赖（按 import 计数）
 

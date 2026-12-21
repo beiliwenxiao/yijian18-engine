@@ -200,29 +200,29 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [AuthorityClocks.js](file:///D:/yijian18-engine/src/core/command/AuthorityClocks.js) | 59 | LogicalClock, MonotonicClock, WallClock, AuthorityClocks | now, tick, snapshot, validate, restore, advance, set | 三种时间语义显式注入；业务代码不读取平台全局时间 |
-| [AuthorityPort.js](file:///D:/yijian18-engine/src/core/command/AuthorityPort.js) | 37 | AuthorityPort, RemoteAuthorityAdapter<AuthorityPort> | execute, dispose | 所有本地与未来远端 authority adapter 必须实现的唯一命令执行端口 |
-| [AuthorityRng.js](file:///D:/yijian18-engine/src/core/command/AuthorityRng.js) | 135 | AuthorityRngTransaction, AuthorityRng | next, int, float, chance, commit, rollback, begin, snapshot … | seed + stream/substream + counter 的事务型确定性随机源 |
-| [CommandContracts.js](file:///D:/yijian18-engine/src/core/command/CommandContracts.js) | 216 | CommandContractError<Error> | ClientIntent, AuthoritativeCommand, CommandResult, Projection | 命令历史（OperationLedger / EventJournal）的持久化瘦身 |
-| [CommandGateway.js](file:///D:/yijian18-engine/src/core/command/CommandGateway.js) | 117 | CommandGateway | execute, dispose | UI、Trigger、Scene 与业务 client 构造权威命令的唯一入口 |
-| [index.js](file:///D:/yijian18-engine/src/core/command/index.js) | 31 |  |  |  |
-| [LocalAuthorityAdapter.js](file:///D:/yijian18-engine/src/core/command/LocalAuthorityAdapter.js) | 382 | LocalAuthorityAdapter<AuthorityPort> | registerHandler, execute, captureSnapshot, restoreSnapshot, dispose | 单机权威执行端口 |
-| [OperationLedger.js](file:///D:/yijian18-engine/src/core/command/OperationLedger.js) | 251 | OperationLedger | claim, finalize, commit, fail, get, getInFlightIds, snapshot, validateSnapshot … | requestId/clientSequence/expectedStateRevision 不属于业务 operation fingerprint |
-| [PostCommitNotificationBus.js](file:///D:/yijian18-engine/src/core/command/PostCommitNotificationBus.js) | 220 | PostCommitNotificationBus | subscribe, prepareAfterCommit, dispatchPrepared, isDispatching, isIdle, waitForIdle, publishAfterCommit, validateSequence … | 仅接受已提交结果；先准备全局事件序号，Authority 封账后再分派监听器 |
-| [ProjectionStore.js](file:///D:/yijian18-engine/src/core/command/ProjectionStore.js) | 165 | ProjectionStore | registerReducer, seed, get, list, apply, observeApplication, snapshot, recover … | 提交后通知驱动的只读查询投影；绝不反向写 service state |
-| [StateRevisionStore.js](file:///D:/yijian18-engine/src/core/command/StateRevisionStore.js) | 102 | StateRevisionStore | current, prepare, release, commit, rollbackCommitted, snapshot, validate, restore | 在 service commit 后分配 state revision；prepare 不修改状态 |
-| [EventJournal.js](file:///D:/yijian18-engine/src/core/events/EventJournal.js) | 576 | EventJournal | create, get, getExecution, getConsumerReceipt, beginConsumer, completeConsumer, interruptConsumer, getConsumerBacklog … | 旧版 fingerprint 是 canonical JSON 原文；仅迁移旧档时按同一原文换算 SHA-256 |
-| [StableDigest.js](file:///D:/yijian18-engine/src/core/StableDigest.js) | 142 |  |  | 生成确定的 canonical JSON，仅作为摘要输入，不应持久化敏感原文 |
-| [BattleClient.js](file:///D:/yijian18-engine/src/integration/BattleClient.js) | 55 | BattleClient | createBattle, intervene, reportBattleResult | JSON-RPC 2.0 战斗契约的唯一客户端入口 |
-| [IdempotencyStore.js](file:///D:/yijian18-engine/src/integration/IdempotencyStore.js) | 102 | IdempotencyStore | lookupRequest, rememberRequest, hasProcessedResponse, markResponseProcessed, hasProcessedResult, markResultProcessed, serialize, deserialize … | 仅保存 JSON-RPC request/response attempt 去重信息 |
-| [index.js](file:///D:/yijian18-engine/src/integration/index.js) | 27 |  |  |  |
-| [JsonRpcProtocol.js](file:///D:/yijian18-engine/src/integration/JsonRpcProtocol.js) | 105 | JsonRpcProtocolError<Error> |  |  |
-| [LocalMockTransport.js](file:///D:/yijian18-engine/src/integration/LocalMockTransport.js) | 278 | LocalMockTransport | request | 确定性本地战斗服务；不直接修改任何游戏领域状态 |
-| [WebSocketJsonRpcTransport.js](file:///D:/yijian18-engine/src/integration/WebSocketJsonRpcTransport.js) | 31 | WebSocketJsonRpcTransport | request | 未来 WebSocket JSON-RPC transport 的接口边界 |
-| [ActionDescriptorRegistry.js](file:///D:/yijian18-engine/src/systems/ActionDescriptorRegistry.js) | 172 | ActionDescriptorRegistry | has, get, require, ids, all, validateParams, validateResult |  |
-| [CanonicalStateTransactionService.js](file:///D:/yijian18-engine/src/systems/CanonicalStateTransactionService.js) | 323 | CanonicalStateTransactionService | execute | Interprets immutable canonical command definitions. The vocabulary is intentiona… |
-| [CommandAdapter.js](file:///D:/yijian18-engine/src/systems/CommandAdapter.js) | 117 | CommandAdapterError<Error>, CommandAdapter | execute | ActionDescriptor 到 ClientIntent 的薄适配器；不持有或调用领域服务 |
-| [DomainCommandService.js](file:///D:/yijian18-engine/src/systems/DomainCommandService.js) | 82 | DomainCommandService | execute | 标准领域命令的通用 Authority handler |
+| [AuthorityClocks.js](file:///d:/yijian18-engine/src/core/command/AuthorityClocks.js) | 59 | LogicalClock, MonotonicClock, WallClock, AuthorityClocks | now, tick, snapshot, validate, restore, advance, set | 三种时间语义显式注入；业务代码不读取平台全局时间 |
+| [AuthorityPort.js](file:///d:/yijian18-engine/src/core/command/AuthorityPort.js) | 37 | AuthorityPort, RemoteAuthorityAdapter<AuthorityPort> | execute, dispose | 所有本地与未来远端 authority adapter 必须实现的唯一命令执行端口 |
+| [AuthorityRng.js](file:///d:/yijian18-engine/src/core/command/AuthorityRng.js) | 135 | AuthorityRngTransaction, AuthorityRng | next, int, float, chance, commit, rollback, begin, snapshot … | seed + stream/substream + counter 的事务型确定性随机源 |
+| [CommandContracts.js](file:///d:/yijian18-engine/src/core/command/CommandContracts.js) | 216 | CommandContractError<Error> | ClientIntent, AuthoritativeCommand, CommandResult, Projection | 命令历史（OperationLedger / EventJournal）的持久化瘦身 |
+| [CommandGateway.js](file:///d:/yijian18-engine/src/core/command/CommandGateway.js) | 117 | CommandGateway | execute, dispose | UI、Trigger、Scene 与业务 client 构造权威命令的唯一入口 |
+| [index.js](file:///d:/yijian18-engine/src/core/command/index.js) | 31 |  |  |  |
+| [LocalAuthorityAdapter.js](file:///d:/yijian18-engine/src/core/command/LocalAuthorityAdapter.js) | 382 | LocalAuthorityAdapter<AuthorityPort> | registerHandler, execute, captureSnapshot, restoreSnapshot, dispose | 单机权威执行端口 |
+| [OperationLedger.js](file:///d:/yijian18-engine/src/core/command/OperationLedger.js) | 251 | OperationLedger | claim, finalize, commit, fail, get, getInFlightIds, snapshot, validateSnapshot … | requestId/clientSequence/expectedStateRevision 不属于业务 operation fingerprint |
+| [PostCommitNotificationBus.js](file:///d:/yijian18-engine/src/core/command/PostCommitNotificationBus.js) | 220 | PostCommitNotificationBus | subscribe, prepareAfterCommit, dispatchPrepared, isDispatching, isIdle, waitForIdle, publishAfterCommit, validateSequence … | 仅接受已提交结果；先准备全局事件序号，Authority 封账后再分派监听器 |
+| [ProjectionStore.js](file:///d:/yijian18-engine/src/core/command/ProjectionStore.js) | 165 | ProjectionStore | registerReducer, seed, get, list, apply, observeApplication, snapshot, recover … | 提交后通知驱动的只读查询投影；绝不反向写 service state |
+| [StateRevisionStore.js](file:///d:/yijian18-engine/src/core/command/StateRevisionStore.js) | 102 | StateRevisionStore | current, prepare, release, commit, rollbackCommitted, snapshot, validate, restore | 在 service commit 后分配 state revision；prepare 不修改状态 |
+| [EventJournal.js](file:///d:/yijian18-engine/src/core/events/EventJournal.js) | 576 | EventJournal | create, get, getExecution, getConsumerReceipt, beginConsumer, completeConsumer, interruptConsumer, getConsumerBacklog … | 旧版 fingerprint 是 canonical JSON 原文；仅迁移旧档时按同一原文换算 SHA-256 |
+| [StableDigest.js](file:///d:/yijian18-engine/src/core/StableDigest.js) | 142 |  |  | 生成确定的 canonical JSON，仅作为摘要输入，不应持久化敏感原文 |
+| [BattleClient.js](file:///d:/yijian18-engine/src/integration/BattleClient.js) | 55 | BattleClient | createBattle, intervene, reportBattleResult | JSON-RPC 2.0 战斗契约的唯一客户端入口 |
+| [IdempotencyStore.js](file:///d:/yijian18-engine/src/integration/IdempotencyStore.js) | 102 | IdempotencyStore | lookupRequest, rememberRequest, hasProcessedResponse, markResponseProcessed, hasProcessedResult, markResultProcessed, serialize, deserialize … | 仅保存 JSON-RPC request/response attempt 去重信息 |
+| [index.js](file:///d:/yijian18-engine/src/integration/index.js) | 27 |  |  |  |
+| [JsonRpcProtocol.js](file:///d:/yijian18-engine/src/integration/JsonRpcProtocol.js) | 105 | JsonRpcProtocolError<Error> |  |  |
+| [LocalMockTransport.js](file:///d:/yijian18-engine/src/integration/LocalMockTransport.js) | 278 | LocalMockTransport | request | 确定性本地战斗服务；不直接修改任何游戏领域状态 |
+| [WebSocketJsonRpcTransport.js](file:///d:/yijian18-engine/src/integration/WebSocketJsonRpcTransport.js) | 31 | WebSocketJsonRpcTransport | request | 未来 WebSocket JSON-RPC transport 的接口边界 |
+| [ActionDescriptorRegistry.js](file:///d:/yijian18-engine/src/systems/ActionDescriptorRegistry.js) | 172 | ActionDescriptorRegistry | has, get, require, ids, all, validateParams, validateResult |  |
+| [CanonicalStateTransactionService.js](file:///d:/yijian18-engine/src/systems/CanonicalStateTransactionService.js) | 323 | CanonicalStateTransactionService | execute | Interprets immutable canonical command definitions. The vocabulary is intentiona… |
+| [CommandAdapter.js](file:///d:/yijian18-engine/src/systems/CommandAdapter.js) | 117 | CommandAdapterError<Error>, CommandAdapter | execute | ActionDescriptor 到 ClientIntent 的薄适配器；不持有或调用领域服务 |
+| [DomainCommandService.js](file:///d:/yijian18-engine/src/systems/DomainCommandService.js) | 82 | DomainCommandService | execute | 标准领域命令的通用 Authority handler |
 
 ### 代码依赖（按 import 计数）
 

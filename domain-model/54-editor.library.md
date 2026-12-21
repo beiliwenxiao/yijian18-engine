@@ -132,13 +132,13 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [ImageSlicer.js](file:///D:/yijian18-engine/editor/ImageSlicer.js) | 1015 | ImageSlicer | loadImage, fitToContainer, zoom, render, renderSlices, renderDrawPreview, addSlice, getSliceAt … | ImageSlicer - 图片分割工具 |
-| [item-reference.html](file:///D:/yijian18-engine/editor/item-reference.html) | — |  |  | 网页入口页面 |
-| [library-editor.html](file:///D:/yijian18-engine/editor/library-editor.html) | — |  |  | 网页入口页面 |
-| [LibraryEditor.js](file:///D:/yijian18-engine/editor/LibraryEditor.js) | 3542 | LibraryEditor | init, save | LibraryEditor - 内容库编辑器（P2-2） |
-| [LibraryItemImageCommandService.js](file:///D:/yijian18-engine/editor/LibraryItemImageCommandService.js) | 108 | LibraryItemImageCommandService | save | 内容库物品图片的唯一浏览器提交服务 |
-| [ManifestImageCatalog.js](file:///D:/yijian18-engine/editor/ManifestImageCatalog.js) | 84 |  |  | 规范化 canonical game.project.json 路径，供编辑器 Manifest 目录共享使用 |
-| [SharedAtlasCommandService.js](file:///D:/yijian18-engine/editor/SharedAtlasCommandService.js) | 86 | SharedAtlasCommandService | save | 当前游戏共享图集 catalog 的唯一浏览器提交服务 |
+| [ImageSlicer.js](file:///d:/yijian18-engine/editor/ImageSlicer.js) | 1015 | ImageSlicer | loadImage, fitToContainer, zoom, render, renderSlices, renderDrawPreview, addSlice, getSliceAt … | ImageSlicer - 图片分割工具 |
+| [item-reference.html](file:///d:/yijian18-engine/editor/item-reference.html) | — |  |  | 网页入口页面 |
+| [library-editor.html](file:///d:/yijian18-engine/editor/library-editor.html) | — |  |  | 网页入口页面 |
+| [LibraryEditor.js](file:///d:/yijian18-engine/editor/LibraryEditor.js) | 3542 | LibraryEditor | init, save | LibraryEditor - 内容库编辑器（P2-2） |
+| [LibraryItemImageCommandService.js](file:///d:/yijian18-engine/editor/LibraryItemImageCommandService.js) | 108 | LibraryItemImageCommandService | save | 内容库物品图片的唯一浏览器提交服务 |
+| [ManifestImageCatalog.js](file:///d:/yijian18-engine/editor/ManifestImageCatalog.js) | 84 |  |  | 规范化 canonical game.project.json 路径，供编辑器 Manifest 目录共享使用 |
+| [SharedAtlasCommandService.js](file:///d:/yijian18-engine/editor/SharedAtlasCommandService.js) | 86 | SharedAtlasCommandService | save | 当前游戏共享图集 catalog 的唯一浏览器提交服务 |
 
 ### 代码依赖（按 import 计数）
 

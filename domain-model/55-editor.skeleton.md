@@ -148,15 +148,15 @@
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
-| [skeleton-editor.html](file:///D:/yijian18-engine/editor/skeleton-editor.html) | — |  |  | 网页入口页面 |
-| [SkeletonEditor.js](file:///D:/yijian18-engine/editor/SkeletonEditor.js) | 8643 | SkeletonEditor | selectedBone, selectedSlot, init | SkeletonEditor - 骨骼动画编辑器（独立页面） |
-| [SkeletonEditorCommandService.js](file:///D:/yijian18-engine/editor/SkeletonEditorCommandService.js) | 121 | SkeletonEditorCommandService | saveSkeleton, fetchManifest, fetchLibrary, fetchSkeletonDocument, savePreset | SkeletonEditorCommandService - 骨骼动画编辑器的浏览器提交服务 |
-| [SkeletonEditorConstraints.js](file:///D:/yijian18-engine/editor/SkeletonEditorConstraints.js) | 154 |  |  | SkeletonEditorConstraints.js - transform 约束（挂件跟随挂件）编辑助手（纯函数） |
-| [SkeletonEditorCurve.js](file:///D:/yijian18-engine/editor/SkeletonEditorCurve.js) | 259 |  |  | SkeletonEditorCurve - 时间轴曲线编辑器纯函数助手（贝塞尔手柄 / 按属性分轨） |
-| [SkeletonEditorGeometry.js](file:///D:/yijian18-engine/editor/SkeletonEditorGeometry.js) | 86 |  |  | SkeletonEditorGeometry.js - 骨骼编辑器画布几何纯函数 |
-| [SkeletonEditorHistory.js](file:///D:/yijian18-engine/editor/SkeletonEditorHistory.js) | 122 | SkeletonEditorHistory | undoDepth, redoDepth, hasPending, push, flush, undo, redo, reset | SkeletonEditorHistory - 骨骼编辑器撤销/重做栈 |
-| [SkeletonEditorIk.js](file:///D:/yijian18-engine/editor/SkeletonEditorIk.js) | 74 |  |  | SkeletonEditorIk.js - 骨骼编辑器 IK 工具的可测内核（无 DOM 依赖） |
-| [SkeletonEditorKeyframes.js](file:///D:/yijian18-engine/editor/SkeletonEditorKeyframes.js) | 99 |  |  | SkeletonEditorKeyframes - 骨骼关键帧的纯逻辑（upsert / 缓动语义） |
+| [skeleton-editor.html](file:///d:/yijian18-engine/editor/skeleton-editor.html) | — |  |  | 网页入口页面 |
+| [SkeletonEditor.js](file:///d:/yijian18-engine/editor/SkeletonEditor.js) | 8643 | SkeletonEditor | selectedBone, selectedSlot, init | SkeletonEditor - 骨骼动画编辑器（独立页面） |
+| [SkeletonEditorCommandService.js](file:///d:/yijian18-engine/editor/SkeletonEditorCommandService.js) | 121 | SkeletonEditorCommandService | saveSkeleton, fetchManifest, fetchLibrary, fetchSkeletonDocument, savePreset | SkeletonEditorCommandService - 骨骼动画编辑器的浏览器提交服务 |
+| [SkeletonEditorConstraints.js](file:///d:/yijian18-engine/editor/SkeletonEditorConstraints.js) | 154 |  |  | SkeletonEditorConstraints.js - transform 约束（挂件跟随挂件）编辑助手（纯函数） |
+| [SkeletonEditorCurve.js](file:///d:/yijian18-engine/editor/SkeletonEditorCurve.js) | 259 |  |  | SkeletonEditorCurve - 时间轴曲线编辑器纯函数助手（贝塞尔手柄 / 按属性分轨） |
+| [SkeletonEditorGeometry.js](file:///d:/yijian18-engine/editor/SkeletonEditorGeometry.js) | 86 |  |  | SkeletonEditorGeometry.js - 骨骼编辑器画布几何纯函数 |
+| [SkeletonEditorHistory.js](file:///d:/yijian18-engine/editor/SkeletonEditorHistory.js) | 122 | SkeletonEditorHistory | undoDepth, redoDepth, hasPending, push, flush, undo, redo, reset | SkeletonEditorHistory - 骨骼编辑器撤销/重做栈 |
+| [SkeletonEditorIk.js](file:///d:/yijian18-engine/editor/SkeletonEditorIk.js) | 74 |  |  | SkeletonEditorIk.js - 骨骼编辑器 IK 工具的可测内核（无 DOM 依赖） |
+| [SkeletonEditorKeyframes.js](file:///d:/yijian18-engine/editor/SkeletonEditorKeyframes.js) | 99 |  |  | SkeletonEditorKeyframes - 骨骼关键帧的纯逻辑（upsert / 缓动语义） |
 
 ### 代码依赖（按 import 计数）
 
