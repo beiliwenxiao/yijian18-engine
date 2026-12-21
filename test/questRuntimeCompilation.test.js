@@ -558,8 +558,17 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     //     choiceDialogues 触发器消失（-3），zhangjiaoVerdict 目标后段新增（+1）= 83
     //   +1（2026-12-04）：围剿开战改由玩家对话号令——新增 raidStartCommand 事件触发器 = 84；
     //     同时 campComplete 不再带 branch（见上方 campComplete 断言）
+    //   +2（2026-12-21）：S02 守营目标改 state.condition——after_stewardship（task.objectiveCompleted）
+    //     与 commit_stewardship（完成时写 story.s02.stewardship.ready）两条触发器 = 86
     const triggers = compileQuestProject(project).triggers;
-    expect(triggers.length).toBe(84);
+    expect(triggers.length).toBe(86);
+    const stewardshipTriggers = triggers.filter(trigger => (
+      trigger.id.endsWith('_after_stewardship') || trigger.id.endsWith('_commit_stewardship')
+    ));
+    expect(stewardshipTriggers).toHaveLength(2);
+    expect(stewardshipTriggers.map(trigger => trigger.when.type)).toEqual([
+      'task.objectiveCompleted', 'task.objectiveCompleted'
+    ]);
     expect(triggers.slice(0, 7).map(trigger => trigger.id)).toEqual([
       'trg_task.s01.survival_intro',
       'trg_task.s01.survival_after_lightCampfire',
@@ -600,7 +609,10 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     expect(triggers.find(trigger => trigger.id === 'trg_task.s02.rescue_accept').when)
       .toEqual({ type: 'task.completed', params: { definitionId: 'task.s02.verdict' } });
     expect(triggers.find(trigger => trigger.id === 'trg_task.s09.guangzongAssault_accept').when)
-      .toEqual({ type: 'sceneEnter', params: { sceneId: 'S09' } });
+      .toEqual({ type: 'state.transaction', params: { definitionId: 'story.s09.enlist' } });
+    // 入营任务：S09 进入事件 + S02 收尾前置（accept.if），避免跨章节误接
+    expect(triggers.find(trigger => trigger.id === 'trg_task.s09.joinYellowTurban_accept').if)
+      .toEqual({ op: 'flag', name: 'story.s02StewardshipReady' });
     // 开场裁决选择移除（张角直接下令救人）：救人事实 + awakening 对话由 zhangjiaoVerdict
     // 目标（dialogueEnd rescueOrder）的目标后段承担——救援对话播完串行提交事实并开播。
     // 2026-12-21 拆分：prologue 只剩第一句（昏倒），救援对话另立 dialogue.s02.rescueOrder，

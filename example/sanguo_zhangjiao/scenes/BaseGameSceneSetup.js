@@ -585,20 +585,21 @@ export class BaseGameSceneSetup extends Scene {
       ...(Array.isArray(project?.taskGraphs) ? project.taskGraphs : []),
       ...(this.gameLoader?.questTaskDefinitions || [])
     ];
-    if (!questSystem?.consumeTaskEvent || taskGraphs.length === 0 || !project?.commands) return;
+    if (!questSystem?.consumeTaskEvent || taskGraphs.length === 0) return;
     // 从任务图收集被监听的状态事务，再到 commands 定义推导其事实字段（第一条 story 写入路径）
     const factPaths = new Map();
-    for (const graph of taskGraphs) {
-      for (const node of graph.nodes || []) {
-        const matcher = node?.eventMatcher;
-        const definitionId = matcher?.type === 'state.transaction' ? matcher.payload?.definitionId : null;
-        if (!definitionId || factPaths.has(definitionId)) continue;
-        const command = project.commands?.find(entry => entry.id === definitionId);
-        const writePath = command?.transaction?.writes?.find(write => write.target === 'story')?.path || null;
-        if (writePath) factPaths.set(definitionId, writePath);
+    if (project?.commands) {
+      for (const graph of taskGraphs) {
+        for (const node of graph.nodes || []) {
+          const matcher = node?.eventMatcher;
+          const definitionId = matcher?.type === 'state.transaction' ? matcher.payload?.definitionId : null;
+          if (!definitionId || factPaths.has(definitionId)) continue;
+          const command = project.commands?.find(entry => entry.id === definitionId);
+          const writePath = command?.transaction?.writes?.find(write => write.target === 'story')?.path || null;
+          if (writePath) factPaths.set(definitionId, writePath);
+        }
       }
     }
-    if (factPaths.size === 0) return;
     const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
     const readFact = path => String(path || '').split('.').filter(Boolean)
       .reduce((value, key) => (value == null ? value : value[key]), story);
@@ -613,6 +614,17 @@ export class BaseGameSceneSetup extends Scene {
       } catch (error) {
         console.warn('[BaseGameScene] 任务事实对账失败', { definitionId, error });
       }
+    }
+    // 条件目标（state.condition）没有 eventMatcher，不会被上面的 factPaths 收集；
+    // 读档恢复实例后必须显式喂一个探针事件，让任务图在节点激活/条件已成立时补完成。
+    try {
+      await questSystem.consumeTaskEvent({
+        eventId: 'reconcile:condition',
+        type: 'state.transaction',
+        payload: { definitionId: 'reconcile.condition' }
+      }, { actorId });
+    } catch (error) {
+      console.warn('[BaseGameScene] 条件目标对账失败', error);
     }
   }
 

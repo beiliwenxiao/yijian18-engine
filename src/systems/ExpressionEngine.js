@@ -29,6 +29,105 @@
  *   持有物品：     { "op":"hasItem", "item":"potion", "count":1 }
  *   距离/区域：    { "op":"distanceTo", "x":.., "y":.. } / { "op":"inRegion", "region":"r1" }
  */
+const COMPARE_OPS = new Set(['==', '!=', '>', '>=', '<', '<=']);
+
+/**
+ * 校验条件/取值表达式结构（编辑器与任务/触发器定义共用）。
+ * 与 ExpressionEngine.eval 支持同一套节点；空对象、未知 op、缺字段都会报错，
+ * 避免内容层写出「运行时静默 false」的死条件。
+ * @param {*} expr
+ * @param {string} [path]
+ * @returns {string[]} 错误列表（空数组=合法）
+ */
+export function validateExpression(expr, path = 'expression') {
+  const errors = [];
+  const walkValue = (node, nodePath) => {
+    // 字面量（true/false/数字/字符串/null）合法
+    if (node == null || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      errors.push(`${nodePath} 不能是数组`);
+      return;
+    }
+    walk(node, nodePath);
+  };
+  const walk = (node, nodePath) => {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) {
+      errors.push(`${nodePath} 必须是表达式对象`);
+      return;
+    }
+    // 紧凑取值：{var:"x"} / {flag:"x"}，可叠加 op + value 做比较
+    if ('var' in node || 'flag' in node) {
+      const keyName = 'var' in node ? 'var' : 'flag';
+      if (typeof node[keyName] !== 'string' || !node[keyName].trim()) {
+        errors.push(`${nodePath}.${keyName} 必须是非空字符串`);
+      }
+      if (node.op !== undefined) {
+        if (!COMPARE_OPS.has(node.op)) errors.push(`${nodePath}.op 不支持: ${node.op}`);
+        if (!('value' in node)) errors.push(`${nodePath}.value 缺失（紧凑比较需提供 value）`);
+      }
+      return;
+    }
+    const op = node.op;
+    if (typeof op !== 'string' || !op.trim()) {
+      errors.push(`${nodePath}.op 不能为空`);
+      return;
+    }
+    switch (op) {
+      case 'and':
+      case 'or':
+        if (!Array.isArray(node.args) || node.args.length === 0) errors.push(`${nodePath}.args 必须是非空数组`);
+        else node.args.forEach((arg, index) => walkValue(arg, `${nodePath}.args[${index}]`));
+        break;
+      case 'not':
+        if (!('arg' in node)) errors.push(`${nodePath}.arg 不能为空`);
+        else walkValue(node.arg, `${nodePath}.arg`);
+        break;
+      case 'atLeast':
+        if (!Number.isInteger(node.count) || node.count < 1) errors.push(`${nodePath}.count 必须是正整数`);
+        if (!Array.isArray(node.args) || node.args.length === 0) errors.push(`${nodePath}.args 必须是非空数组`);
+        else node.args.forEach((arg, index) => walkValue(arg, `${nodePath}.args[${index}]`));
+        break;
+      case '==':
+      case '!=':
+      case '>':
+      case '>=':
+      case '<':
+      case '<=':
+        if (!('left' in node)) errors.push(`${nodePath}.left 不能为空`);
+        else walkValue(node.left, `${nodePath}.left`);
+        if (!('right' in node)) errors.push(`${nodePath}.right 不能为空`);
+        else walkValue(node.right, `${nodePath}.right`);
+        break;
+      case 'var':
+      case 'flag':
+        if (typeof (node.name ?? node.key) !== 'string' || !(node.name ?? node.key).trim()) {
+          errors.push(`${nodePath}.name 必须是非空字符串`);
+        }
+        break;
+      case 'questState':
+        if (typeof node.quest !== 'string' || !node.quest.trim()) errors.push(`${nodePath}.quest 必须是非空字符串`);
+        if (typeof node.state !== 'string' || !node.state.trim()) errors.push(`${nodePath}.state 必须是非空字符串`);
+        break;
+      case 'hasItem':
+        if (typeof node.item !== 'string' || !node.item.trim()) errors.push(`${nodePath}.item 必须是非空字符串`);
+        break;
+      case 'distanceTo':
+        if (!Number.isFinite(Number(node.x)) || !Number.isFinite(Number(node.y))) {
+          errors.push(`${nodePath}.x/y 必须是有限数字`);
+        }
+        break;
+      case 'inRegion':
+        if (typeof node.region !== 'string' || !node.region.trim()) errors.push(`${nodePath}.region 必须是非空字符串`);
+        break;
+      default:
+        errors.push(`${nodePath}.op 未登记: ${op}`);
+    }
+  };
+  if (expr == null) return [`${path} 不能为空`];
+  walk(expr, path);
+  return errors;
+}
+
 export class ExpressionEngine {
   /**
    * @param {Object} ctx - 求值上下文

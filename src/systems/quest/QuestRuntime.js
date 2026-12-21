@@ -11,6 +11,7 @@
  ************************************************************/
 
 import { getObjectiveTypeDescriptor, buildEventMatcher, STATE_CONDITION_OBJECTIVE_TYPE } from './ObjectiveTypeRegistry.js';
+import { validateExpression } from '../ExpressionEngine.js';
 import { validateTriggerDefinition } from '../TriggerCatalog.js';
 import { validateTaskGraphDefinitions } from '../TaskGraphSystem.js';
 
@@ -74,7 +75,20 @@ export function validateQuestDefinition(quest, project = null) {
       else if (!getObjectiveTypeDescriptor(step.objectiveType, project)) errors.push(`${stepPath}.objectiveType 未在目标类型目录登记: ${step.objectiveType}`);
       const isCondition = text(step.objectiveType) === STATE_CONDITION_OBJECTIVE_TYPE;
       if (isCondition) {
-        if (!isObject(step.when)) errors.push(`${stepPath}.when 不能为空（state.condition 条件表达式）`);
+        if (!isObject(step.when)) {
+          errors.push(`${stepPath}.when 不能为空（state.condition 条件表达式）`);
+        } else {
+          errors.push(...validateExpression(step.when, `${stepPath}.when`));
+        }
+        if (step.eventMatcher !== undefined) {
+          errors.push(`${stepPath}.eventMatcher 条件目标不需要事件匹配（由任务图求值）`);
+        }
+        if (step.requiredCount !== undefined && Number(step.requiredCount) > 1) {
+          errors.push(`${stepPath}.requiredCount 条件目标固定为 1（不支持累计）`);
+        }
+        if (step.progressBy !== undefined && step.progressBy !== null) {
+          errors.push(`${stepPath}.progressBy 条件目标不支持进度字段`);
+        }
       } else if (text(step.objectiveType) && !text(step.target) && !isObject(step.eventMatcher) && step.objectiveType !== 'custom.event') {
         errors.push(`${stepPath}.target 不能为空`);
       }
@@ -144,7 +158,10 @@ export function validateQuestDefinition(quest, project = null) {
   if (accept !== undefined) {
     if (!isObject(accept)) errors.push(`${path}.accept 必须是对象`);
     else if ((accept.mode || 'auto') === 'auto' && !isObject(accept.when)) errors.push(`${path}.accept.when 不能为空（auto 接取）`);
-    else if (accept.if !== undefined && !isObject(accept.if)) errors.push(`${path}.accept.if 必须是表达式对象`);
+    if (isObject(accept) && accept.if !== undefined) {
+      if (!isObject(accept.if)) errors.push(`${path}.accept.if 必须是表达式对象`);
+      else errors.push(...validateExpression(accept.if, `${path}.accept.if`));
+    }
     if (isObject(accept) && accept.tracking !== undefined && typeof accept.tracking !== 'boolean') {
       errors.push(`${path}.accept.tracking 必须为布尔值`);
     }
