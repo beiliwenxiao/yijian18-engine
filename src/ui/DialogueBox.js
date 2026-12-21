@@ -19,6 +19,9 @@ import { Logger } from '../core/Logger.js';
 import { UIElement } from './UIElement.js';
 import { InputHints } from '../core/input/InputHints.js';
 
+/** 旁白说话人标记：带立绘形态（portrait/halfBody/fullBody）下该节点按 narration 取景。 */
+const NARRATION_SPEAKER = '旁白';
+
 export class DialogueBox extends UIElement {
   constructor(options = {}) {
     super({
@@ -96,11 +99,16 @@ export class DialogueBox extends UIElement {
     // 内容库对话头像回退链（Manifest 稳定 ID）：当前交互实体 → 主角
     this._getAssetManager = typeof options.getAssetManager === 'function' ? options.getAssetManager : null;
     this._getPlayerEntity = typeof options.getPlayerEntity === 'function' ? options.getPlayerEntity : null;
+    // 节点 portrait 键 → 说话者实体解析（场景注入）：键指向带骨架组件的实体时
+    // （如张角），骨骼头像优先、PortraitsConfig 静态图降级为回退（2026-12-21 用户裁定）
+    this._getEntityByPortraitKey = typeof options.getEntityByPortraitKey === 'function' ? options.getEntityByPortraitKey : null;
     this._activeEntity = null;
     // 骨骼头像回调（ScenePanelLayout 注入，2026-12-19 统一骨骼头像）：节点未显式
-    // 配 portrait 且实体带骨架组件时，头像框画实时骨骼头部（NPC 对话传交互实体，
-    // 旁白固定主角）；返回 false 回退静态图链。优先级：节点显式 portrait > 骨骼头像
-    // > 演出 portraitImage / dialogueAvatar 静态图 > canvas 手绘兜底
+    // 配静态头像且实体带骨架组件时，头像框画实时骨骼头部（NPC 对话传交互实体，
+    // 旁白固定主角）；portrait 键经 _getEntityByPortraitKey 解析到说话者实体时
+    // 同走骨骼优先（2026-12-21）。返回 false 回退静态图链。优先级：节点显式静态
+    // 配置（路径/未解析实体键）> 骨骼头像 > 演出 portraitImage / dialogueAvatar
+    // 静态图 > canvas 手绘兜底
     this.renderAvatar = typeof options.renderAvatar === 'function' ? options.renderAvatar : null;
 
     Logger.log('DialogueBox: 初始化完成');
@@ -121,9 +129,23 @@ export class DialogueBox extends UIElement {
     return this;
   }
 
-  /** 当前形态的面板定义（PanelLayout dialogue-*；未配置返回 null）。 @private */
-  _currentPanelDef() {
+  /**
+   * 节点级有效演出形态：speaker=旁白 的节点在带立绘形态（portrait/halfBody/fullBody）
+   * 下强制按 narration 取景——整宽文本、无头像区、旁白配色（2026-12-21 用户裁定：
+   * 旁白不要头像）；narration 对话整体不变。 @private
+   */
+  _effectiveBoxType() {
     const boxType = this._currentPresentation().boxType;
+    if (boxType !== 'narration'
+      && this.dialogueSystem?.getCurrentNode?.()?.speaker === NARRATION_SPEAKER) {
+      return 'narration';
+    }
+    return boxType;
+  }
+
+  /** 当前节点有效形态的面板定义（PanelLayout dialogue-*；未配置返回 null）。 @private */
+  _currentPanelDef() {
+    const boxType = this._effectiveBoxType();
     return this.dialoguePanelDefs?.[boxType] || null;
   }
 
@@ -167,28 +189,54 @@ export class DialogueBox extends UIElement {
   }
 
   /**
+   * portrait 键 → 说话者实体解析（场景注入 getEntityByPortraitKey，2026-12-21）：
+   * 键指向带骨架组件的实体时（如张角）骨骼头像优先、PortraitsConfig 静态图降级为
+   * 回退；`player` 键由 _resolveAvatarEntity 本地强制主角，不走这里；未注入/未命中/
+   * 实体无骨架返回 null（保持既有显式静态图行为）。路径形态的 portrait 不解析。
+   * @returns {object|null}
+   * @private
+   */
+  _resolveSpeakerEntity(portraitKey) {
+    const key = String(portraitKey || '').trim();
+    if (!key || key === 'player' || /[./]/.test(key)) return null;
+    let entity = null;
+    try {
+      entity = this._getEntityByPortraitKey?.(key) || null;
+    } catch (error) {
+      console.warn('DialogueBox: portrait 说话者实体解析失败', key, error);
+    }
+    return entity?.getComponent?.('skeleton')?.skeletonId ? entity : null;
+  }
+
+  /**
    * 头像来源解析：节点 portrait（路径或 PortraitsConfig key）为显式配置
-   * （explicit=true，骨骼头像让位）；`player` 键例外——它是「玩家说话」的默认
-   * 头像标记而非显式美术配置（demo 对话普遍携带），实体带骨架组件时骨骼头像
-   * 优先（2026-12-20 用户裁定：对话显示当前玩家实际骨骼动画），静态图降级为
-   * 骨骼失败后的回退。对话级 presentation.portraitImage 与实体 dialogueAvatar
-   * 同为「静态默认头像」回退（explicit=false，先试骨骼头像再消费）。
-   * @returns {{img: HTMLImageElement|null, fallbackKey: string|null, explicit: boolean}}
+   * （explicit=true，骨骼头像让位）；两类键例外——它们是「谁在说话」的默认头像
+   * 标记而非显式美术配置，实体带骨架组件时骨骼头像优先、静态图降级为骨骼失败后的
+   * 回退（explicit=false）：
+   * 1. `player`——demo 对话普遍携带，固定取主角实体（2026-12-20 用户裁定）；
+   * 2. 能经 getEntityByPortraitKey 解析到说话者实体的键（如 zhangjiao，
+   *    2026-12-21 用户裁定：张角对话用张角骨骼动画头像）。
+   * 对话级 presentation.portraitImage 与实体 dialogueAvatar 同为「静态默认头像」
+   * 回退（explicit=false，先试骨骼头像再消费）。
+   * @returns {{img: HTMLImageElement|null, fallbackKey: string|null, explicit: boolean, speakerKey: string|null}}
    * @private
    */
   _resolvePortraitSource(currentNode, presentation) {
     const nodePortrait = String(currentNode?.portrait || '').trim();
     if (nodePortrait) {
-      if (/[./]/.test(nodePortrait)) return { img: this._getImage(nodePortrait), fallbackKey: null, explicit: true };
-      return { img: this.portraitImages[nodePortrait] || null, fallbackKey: nodePortrait, explicit: nodePortrait !== 'player' };
+      if (/[./]/.test(nodePortrait)) return { img: this._getImage(nodePortrait), fallbackKey: null, explicit: true, speakerKey: null };
+      if (nodePortrait === 'player' || this._resolveSpeakerEntity(nodePortrait)) {
+        return { img: this.portraitImages[nodePortrait] || null, fallbackKey: nodePortrait, explicit: false, speakerKey: nodePortrait === 'player' ? null : nodePortrait };
+      }
+      return { img: this.portraitImages[nodePortrait] || null, fallbackKey: nodePortrait, explicit: true, speakerKey: null };
     }
     const presentationImage = String(presentation?.portraitImage || '').trim();
     if (presentationImage) {
       // 对话级默认静态头像不阻塞骨骼头像（2026-12-19 用户裁定：对话框与背包人物一致）：
       // 实体带骨架组件时先出实时骨骼头部，失败回退本静态图（renderPortraitArea 回退段）
-      return { img: this._getImage(presentationImage), fallbackKey: null, explicit: false };
+      return { img: this._getImage(presentationImage), fallbackKey: null, explicit: false, speakerKey: null };
     }
-    return { img: null, fallbackKey: null, explicit: false };
+    return { img: null, fallbackKey: null, explicit: false, speakerKey: null };
   }
 
   /**
@@ -215,13 +263,18 @@ export class DialogueBox extends UIElement {
 
   /**
    * 头像实体解析：节点 portrait='player' 表示玩家台词，强制取主角实体——NPC 对话
-   * 期间 _activeEntity 残留为 NPC，否则玩家台词会画出 NPC 的骨骼头像。
+   * 期间 _activeEntity 残留为 NPC，否则玩家台词会画出 NPC 的骨骼头像；
+   * 其余 portrait 键先经 _resolveSpeakerEntity 找说话者实体（如张角，2026-12-21），
+   * 未命中回退交互实体 → 主角（旁白无头像区，不会走到绘制）。
    * @private
    */
   _resolveAvatarEntity(currentNode) {
-    if (String(currentNode?.portrait || '').trim() === 'player') {
+    const nodePortrait = String(currentNode?.portrait || '').trim();
+    if (nodePortrait === 'player') {
       return this._getPlayerEntity?.() || this._activeEntity || null;
     }
+    const speakerEntity = this._resolveSpeakerEntity(nodePortrait);
+    if (speakerEntity) return speakerEntity;
     return this._activeEntity || this._getPlayerEntity?.() || null;
   }
 
@@ -235,14 +288,17 @@ export class DialogueBox extends UIElement {
   }
 
   /**
-   * 当前演出类型的布局度量（纯读取，不修改几何）。
+   * 当前节点有效形态的布局度量（纯读取，不修改几何）。
    * narration 无头像区（2026-12-20 用户裁定：旁白不显示头像，仅对话形态取景）；
+   * 带立绘形态下 speaker=旁白 的节点同样按 narration 取景（2026-12-21 用户裁定）；
    * portrait 保持方形头像；halfBody 左侧立绘区随框高自适应。
    * 选项在独立弹窗（DialogueChoiceBox）中，不再占用文本框高度。
    * @private
    */
   _layoutMetrics() {
-    const { boxType, presentation } = this._currentPresentation();
+    const { presentation } = this._currentPresentation();
+    // 旁白节点按 narration 取景（_effectiveBoxType，2026-12-21 用户裁定）
+    const boxType = this._effectiveBoxType();
     const contentHeight = Math.max(0, this.height - this.padding * 2 - 40);
     let portraitAreaHeight = 0;
     let halfBodyWidth = 0;
@@ -389,9 +445,11 @@ export class DialogueBox extends UIElement {
 
   /**
    * 左侧立绘区：portrait 画脖子以上方形头像（骨骼头像优先），halfBody 画骨骼半身
-   * （contain 底对齐，骨骼优先、静态回退）；narration 无头像区（2026-12-20 用户裁定）。
-   * 骨骼取景（2026-12-19 统一方案）：显式节点 portrait 未配置且实体带骨架组件时
-   * 优先，取景随装备/发型实时同步；失败回退静态图链。
+   * （contain 底对齐，骨骼优先、静态回退）；narration 无头像区（2026-12-20 用户裁定），
+   * 带立绘形态下 speaker=旁白 的节点经 _effectiveBoxType 已按 narration 取景、不进这里。
+   * 骨骼取景（2026-12-19 统一方案）：节点未显式配静态头像（含 portrait 键解析到
+   * 说话者实体，2026-12-21）且实体带骨架组件时优先，取景随装备/发型实时同步；
+   * 失败回退静态图链。
    * @private
    */
   renderPortraitArea(ctx, metrics, currentNode) {
@@ -465,8 +523,10 @@ export class DialogueBox extends UIElement {
     }
 
     // 静态回退：无显式配置时先试实体/主角 dialogueAvatar（Manifest 稳定 ID 懒解析），
-    // 再走既有 portraitImages / canvas 手绘兜底（沿用原有视觉）
-    if (!source.explicit && !hasImage(img)) {
+    // 再走既有 portraitImages / canvas 手绘兜底（沿用原有视觉）。speakerKey 来源
+    // （键解析到说话者实体）不串实体 dialogueAvatar 链——该键自己的静态图/手绘
+    // 兜底才是正确形象，实体链会画出别人的头像（如主角 dialogueAvatar）。
+    if (!source.explicit && !hasImage(img) && !source.speakerKey) {
       const entitySource = this._resolveEntityPortraitSource();
       if (entitySource?.img) img = entitySource.img;
     }

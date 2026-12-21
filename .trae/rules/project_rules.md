@@ -153,6 +153,25 @@ inclusion: always
   `itemId` 匹配（如 `resource.wolf_hide`），不限定 `nodeId`。绑死某个尸体/节点 ID 时，玩家
   剥了同类其他狼尸（如狼群尸体）虽拿到狼皮，任务事实也不提交，任务永久卡在「剥下狼皮」。
   提交时机由触发器 `if`（前置事实已成立 + 本事实未提交）把关，保证任务目标节点已激活。
+- **任务目标必须有引导或显式声明原地**：需要跑图的目标写 `mapTargets`（sceneId + targetId），
+  原地目标（对话/战斗内/过场）标 `inPlace: true`；`auditQuestGuidance` 会列出缺引导、
+  自证式目标、重复事实生产者与仅 `sceneEnter` 接取的任务（编辑器保存时输出非阻断提示）。
+- **达标型目标用 `objectiveType: "state.condition"` + `when` 表达式**（支持 `and/or/not/atLeast`
+  与 `story.` 路径读取）：四项达两项这类门槛写在 quests.json，不要再写 JS 轮询或代码内阈值；
+  任务图在节点激活与事件到达时求值，完成事件统一为 `task.objectiveCompleted`，
+  后续编排触发器由任务编译器自动挂到该事件。
+- **任务接取前置用 `accept.if` 表达式**（与 `accept.when` 同时满足才接取）：章节门/入营门
+  写进任务数据，避免"进场景即接"和"一次接三条"；表达式引擎读 `storyState`/`questState`。
+- **对话中途的状态切换（附身/换将等）用「对话分段 + dialogueEnd 事件步骤接播」表达**
+  （2026-12-21 S02 开场裁定：第一句对话不切张角、播完再切）：把整段对话按切换点拆成
+  两段 dialogue（前段末节点不带 nextNode 自然收尾），切换动作写成 quest 事件步骤
+  `eventMatcher: dialogueEnd(前段)` → `steps: [切换命令, startDialogue(后段)]`；后续
+  objective 的 dialogueEnd 匹配**后段 id**。该事件步骤必须 **`once: false`**——
+  TriggerSystem 的 firedOnce 会随存档持久化，`once: true` 时读档重放（reconcile 重播
+  前段）后再也接不上后段，链路永久卡死；前段只会被 once 的开场步骤或 reconcile 启动，
+  dialogueEnd 不会重复点火，`once: false` 无重入风险。嵌套 `startDialogue` 同时是
+  对话启动来源（DefinitionRepository 收集器已递归 quest 事件步骤嵌套 steps），新拆出的
+  后段对话不会报孤儿告警。
 
 ### 方向形态（正面/侧面/背面/斜前/斜后）
 
@@ -248,9 +267,16 @@ inclusion: always
   头身比/帽子自适应，不逐资产配裁剪框。性能：离屏快照 + 120ms 时间桶低帧率动画，
   命中帧一次 drawImage；换帽 ≤1 桶生效，身体装备不触发重渲染；快照按「实体+头部像素
   目标分桶」缓存，无头槽（非人形）标 noHead 不再重试，部件图未就绪清键下桶重试。
-  优先级：**节点显式 portrait > 骨骼头像 > 对话级 presentation.portraitImage /
-  dialogueAvatar 静态图 > 手绘兜底**（对话级默认静态图不阻塞骨骼头像——demo 所有对话
-  都配了 portraitImage，若当作显式配置骨骼头像永远不出）。取景等级
+  优先级：**节点显式 portrait（路径 / 未解析到实体的键）> 骨骼头像 > 对话级
+  presentation.portraitImage / dialogueAvatar 静态图 > 手绘兜底**（对话级默认静态图
+  不阻塞骨骼头像——demo 所有对话都配了 portraitImage，若当作显式配置骨骼头像永远不出）。
+  **portrait 键可解析到说话者实体时同走骨骼优先（2026-12-21 用户裁定：张角对话用张角
+  骨骼动画头像）**：`DialogueBox` 经 `getEntityByPortraitKey`（ScenePanelLayout 注入
+  `scene.resolveDialoguePortraitEntity`，demo 实现在 BaseGameScenePresentation）把键
+  （如 `zhangjiao`）解析到带骨架组件的实体——与 `player` 键同为「谁在说话」的默认头像
+  标记（explicit=false），PortraitsConfig 静态图降级为骨骼失败后的回退；键未解析到
+  实体（未附身/跨场景未重建）回退显式静态行为，且这种来源**不串实体 dialogueAvatar
+  链**（speakerKey 标记，否则骨骼失败瞬间会画出别人的头像）。取景等级
   `renderAvatar(options.crop)`：**HUD/方形对话头像 = 'head' 脖子以上**（底线钳到颈骨
   +6，HUD 不做圆圈裁剪、金边环只在静态兜底路径画）；**halfBody 对话窗口 = 'halfBody'
   半身**（底线钳到髋骨 +4）；**fullBody 对话窗口 = 'fullBody' 全身**；半身/全身
@@ -267,9 +293,11 @@ inclusion: always
   图形/透明边——girl-002 头槽声明框 76 宽 vs 实际可见头 ~19 设计宽），按声明框取景
   人物显小。collectBounds 的 info 带附件源矩形，调用方按源图 alpha 不透明包围盒
   细化（`_getAttachmentOpaqueFractions` 按附件终身缓存，探针画布仅首次读像素）。
-  **narration 无头像区（2026-12-20 用户裁定：旁白不显示头像，仅对话取景）**；NPC 对话
-  传交互实体（骨骼 NPC 自动受益）。失败（无骨架组件/资产未就绪/无头槽）返回 false，
-  调用方回退各自静态图链。
+  **narration 无头像区（2026-12-20 用户裁定：旁白不显示头像，仅对话取景）；带立绘形态
+  （portrait/halfBody/fullBody）下 speaker=旁白 的节点由 `DialogueBox._effectiveBoxType`
+  强制按 narration 取景（2026-12-21 用户裁定：旁白不要头像）——面板/布局/配色均按
+  narration 口径，无头像区、整宽文本**；NPC 对话传交互实体（骨骼 NPC 自动受益）。
+  失败（无骨架组件/资产未就绪/无头槽）返回 false，调用方回退各自静态图链。
 
 ### 形态偏移模板（美术摆位依据）
 

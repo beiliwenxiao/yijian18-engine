@@ -43,6 +43,19 @@
   {
     "id": "dialogue.s02.prologue",
     "nodes": {
+      "start": {
+        "portrait": "player",
+        "speaker": "你",
+        "text": "视线一阵阵发黑。你从山道上一头栽倒，最后看见的是荒村断墙后几张探头张望的脸。"
+      }
+    },
+    "runtimeStarted": true,
+    "startNode": "start",
+    "title": "荒村救援"
+  },
+  {
+    "id": "dialogue.s02.rescueOrder",
+    "nodes": {
       "collapse": {
         "nextNode": "report",
         "portrait": "player",
@@ -59,17 +72,10 @@
         "portrait": "zhangjiao",
         "speaker": "张角",
         "text": "「救。把他抬到锅边去，先喂口符水吊住命。」"
-      },
-      "start": {
-        "nextNode": "collapse",
-        "portrait": "player",
-        "speaker": "你",
-        "text": "视线一阵阵发黑。你从山道上一头栽倒，最后看见的是荒村断墙后几张探头张望的脸。"
       }
     },
-    "runtimeStarted": true,
-    "startNode": "start",
-    "title": "荒村救援"
+    "startNode": "collapse",
+    "title": "张角下令救人"
   },
   {
     "id": "dialogue.s02.awakening",

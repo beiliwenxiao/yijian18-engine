@@ -379,6 +379,20 @@ export class BaseGameScenePresentation extends BaseGameSceneGameplayHooks {
     return this._ensureEntityRenderer().renderAvatar(ctx, entity, rect, options);
   }
 
+  /**
+   * 对话节点 portrait 键 → 说话者实体解析（DialogueBox 经 getEntityByPortraitKey 调用，
+   * 2026-12-21 用户裁定：张角对话用张角骨骼动画头像）：'zhangjiao' → 附身/留驻营地的
+   * 张角实体（entityStore 按 id 查）；'player' 由 DialogueBox 本地强制主角，不经过这里；
+   * 其余键（huangjin_scout 等手绘头像 NPC）返回 null 走既有显式静态图链。实体不存在
+   * （未附身/未生成/跨场景未重建）返回 null，DialogueBox 按显式静态配置回退，不阻塞对话。
+   * @param {string} portraitKey 对话节点 portrait 键（非路径形态）
+   * @returns {object|null}
+   */
+  resolveDialoguePortraitEntity(portraitKey) {
+    if (String(portraitKey || '').trim() !== 'zhangjiao') return null;
+    return this.entityStore?.getById?.('zhangjiao-possessed') || null;
+  }
+
   setHintCallbacks(showCallback, hideCallback) {
     return this._hintPresenter?.setCallbacks(showCallback, hideCallback);
   }

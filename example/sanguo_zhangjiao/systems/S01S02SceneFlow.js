@@ -515,7 +515,9 @@ export class S01S02Coordinator {
    * S02 读档/回滚后的剧情碎片重放（v3）：附身与围剿恢复由 sceneEnter 触发器
    * （trg_s02_story_possess_restore / trg_s02_raid_restore 等）按剧情事实处理，
    * 此处只补放三类残留——开场救援对话、20 信众随军入列、倒地状态清理。
-   * - 未裁决 → 重放开场对话（对话结束触发器提交救人事实，无玩家选择）
+   * - 未裁决 → 重放开场对话第一句（dialogue.s02.prologue，2026-12-21 拆分）；
+   *   播完由 possessAfterCollapse 事件触发器接棒：切换张角 + 接播救援对话
+   *   （dialogue.s02.rescueOrder），对话结束触发器提交救人事实，无玩家选择。
    * - 已裁决且未起事 → 补放 20 信众（army-column 生成 + 入村行军）
    * - 倒地残留（v2 担架救援已废弃）→ 解除倒地，避免操作硬锁
    */

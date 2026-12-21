@@ -602,9 +602,11 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     expect(triggers.find(trigger => trigger.id === 'trg_task.s09.guangzongAssault_accept').when)
       .toEqual({ type: 'sceneEnter', params: { sceneId: 'S09' } });
     // 开场裁决选择移除（张角直接下令救人）：救人事实 + awakening 对话由 zhangjiaoVerdict
-    // 目标（dialogueEnd prologue）的目标后段承担——prologue 播完串行提交事实并开播。
+    // 目标（dialogueEnd rescueOrder）的目标后段承担——救援对话播完串行提交事实并开播。
+    // 2026-12-21 拆分：prologue 只剩第一句（昏倒），救援对话另立 dialogue.s02.rescueOrder，
+    // 附身切换由 possessAfterCollapse 事件步骤在第一句播完后执行。
     const verdictAfter = triggers.find(trigger => trigger.id === 'trg_task.s02.verdict_after_zhangjiaoVerdict');
-    expect(verdictAfter.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.prologue' } });
+    expect(verdictAfter.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.rescueOrder' } });
     expect(verdictAfter.do.map(action => action.action)).toEqual(['state.transaction', 'state.transaction', 'dialogue.command']);
     expect(verdictAfter.do[0].params).toEqual({ definitionId: 'story.s02.judgement.save' });
     expect(verdictAfter.do[1].params).toEqual({ definitionId: 'story.s02.rescued.byZhangjiao' });
@@ -628,6 +630,7 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     // S02 v3 任务链：符水/问罪/起事/交权 + 分叉/招兵/围剿编排全部由 quest 步骤编译
     const summonsEventIds = [
       'trg_task.s02.verdict_event_spawnInitial',
+      'trg_task.s02.verdict_event_possessAfterCollapse',
       'trg_task.s02.rescue_event_ritualIntroDone',
       'trg_task.s02.rescue_event_accusationDone',
       'trg_task.s02.rescue_event_arrestDone',

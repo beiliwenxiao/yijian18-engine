@@ -436,16 +436,6 @@
             "type": "action"
           },
           {
-            "action": "scenario.command",
-            "id": "possess-zhangjiao",
-            "params": {
-              "operation": "army.possess",
-              "scenarioId": "scenario.command.army.possess"
-            },
-            "title": "army.possess",
-            "type": "action"
-          },
-          {
             "action": "spawnPlacements",
             "id": "spawn-army-column",
             "params": {
@@ -478,7 +468,7 @@
             "type": "action"
           }
         ],
-        "title": "进入荒村：昏倒、张角接手主控",
+        "title": "进入荒村：主角昏倒（第一句对话）",
         "type": "event"
       },
       {
@@ -488,7 +478,41 @@
           },
           "type": "dialogueEnd"
         },
+        "id": "possessAfterCollapse",
+        "once": false,
+        "steps": [
+          {
+            "action": "scenario.command",
+            "id": "possess-zhangjiao",
+            "params": {
+              "operation": "army.possess",
+              "scenarioId": "scenario.command.army.possess"
+            },
+            "title": "army.possess（第一句对话完成后切换张角）",
+            "type": "action"
+          },
+          {
+            "action": "startDialogue",
+            "id": "rescue-order-dialogue",
+            "params": {
+              "id": "dialogue.s02.rescueOrder"
+            },
+            "title": "开始对话",
+            "type": "action"
+          }
+        ],
+        "title": "第一句对话完成后切换张角并接播救援对话",
+        "type": "event"
+      },
+      {
+        "eventMatcher": {
+          "payload": {
+            "id": "dialogue.s02.rescueOrder"
+          },
+          "type": "dialogueEnd"
+        },
         "id": "zhangjiaoVerdict",
+        "inPlace": true,
         "objectiveType": "custom.event",
         "title": "张角下令救人",
         "type": "objective"
@@ -526,6 +550,7 @@
           "type": "dialogueEnd"
         },
         "id": "awakeningDone",
+        "inPlace": true,
         "objectiveType": "custom.event",
         "title": "在营地醒来，听张角交托",
         "type": "objective"
@@ -675,14 +700,20 @@
           }
         ],
         "objectiveType": "custom.event",
-        "title": "递出铜钱剑（七枚铜钱缠剑形）",
+        "title": "递出铜钱剑",
         "type": "objective"
       },
       {
         "id": "accusationReady",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-village-center"
+          }
+        ],
         "objectiveType": "commit.fact",
         "target": "story.s02.accusation.ready",
-        "title": "村外动静：县尉来了",
+        "title": "县尉带兵到了",
         "type": "objective"
       },
       {
@@ -822,9 +853,15 @@
       },
       {
         "id": "revoltVictory",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-revolt-county"
+          }
+        ],
         "objectiveType": "commit.fact",
         "target": "story.s02.revolt.confirmed",
-        "title": "击退县尉（100 兵全灭）",
+        "title": "击退县尉",
         "type": "objective"
       },
       {
@@ -900,9 +937,15 @@
     "steps": [
       {
         "id": "camp",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-camp-banner"
+          }
+        ],
         "objectiveType": "commit.fact",
         "target": "story.s02.camp.laid",
-        "title": "到营旗处选定营址扎营（营缘须近水源；第一波战斗后先立营寨）",
+        "title": "到营旗处扎营",
         "type": "objective"
       },
       {
@@ -1081,9 +1124,19 @@
           }
         ],
         "id": "recruit",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-recruit"
+          },
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-camp-recruit-post"
+          }
+        ],
         "objectiveType": "commit.fact",
         "target": "story.s02.recruit.done",
-        "title": "在招众旗下一次招兵（80 黄巾 / 20 卫兵）",
+        "title": "在招众旗下招兵",
         "type": "objective"
       },
       {
@@ -1114,9 +1167,10 @@
       },
       {
         "id": "prepare",
+        "inPlace": true,
         "objectiveType": "commit.fact",
         "target": "story.s02.prepared",
-        "title": "整备完毕（兵员/装备/补给/姿态）",
+        "title": "听张角交代守营方略",
         "type": "objective"
       },
       {
@@ -1344,9 +1398,15 @@
       },
       {
         "id": "raidVictory",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-raid-legion"
+          }
+        ],
         "objectiveType": "commit.fact",
         "target": "story.s02.raid.resolved",
-        "title": "围剿终局：夜袭撑过、斩傅燮县兵退却，或兵败转移（主线继续）",
+        "title": "守住营地，撑过夜袭",
         "type": "objective"
       },
       {
@@ -1427,9 +1487,10 @@
       },
       {
         "id": "aftermath",
+        "inPlace": true,
         "objectiveType": "commit.fact",
         "target": "story.s02.debrief.done",
-        "title": "战后交代：张角南下、此处立为据点（胜/败两版）",
+        "title": "听张角交代战后去向",
         "type": "objective"
       },
       {
@@ -1451,16 +1512,60 @@
         "type": "action"
       },
       {
-        "eventMatcher": {
-          "payload": {
-            "definitionId": "story.s02.stewardship.ready"
-          },
-          "type": "state.transaction"
-        },
+        "commitFact": "story.s02.stewardship.ready",
         "id": "stewardship",
-        "objectiveType": "custom.event",
-        "title": "留守经营：营仓/工位/招兵/备粮（四项达两项）",
-        "type": "objective"
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-camp-granary"
+          },
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-camp-workshop"
+          },
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-camp-recruit-post"
+          },
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-camp-banner"
+          }
+        ],
+        "objectiveType": "state.condition",
+        "title": "营务上手（任选两项）",
+        "type": "objective",
+        "when": {
+          "args": [
+            {
+              "name": "story.s02StewardshipReady",
+              "op": "flag"
+            },
+            {
+              "args": [
+                {
+                  "name": "story.s02StewardStore",
+                  "op": "flag"
+                },
+                {
+                  "name": "story.s02StewardCraft",
+                  "op": "flag"
+                },
+                {
+                  "name": "story.s02StewardMuster",
+                  "op": "flag"
+                },
+                {
+                  "name": "story.s02StewardSupply",
+                  "op": "flag"
+                }
+              ],
+              "count": 2,
+              "op": "atLeast"
+            }
+          ],
+          "op": "or"
+        }
       },
       {
         "action": "startDialogue",
@@ -1473,6 +1578,12 @@
       },
       {
         "id": "travelToS09",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-travel-s09"
+          }
+        ],
         "objectiveType": "commit.fact",
         "target": "story.s02.travel",
         "title": "随军南下广宗",
@@ -1509,11 +1620,8 @@
     "accept": {
       "mode": "auto",
       "when": {
-        "event": "sceneEnter",
-        "params": {
-          "sceneId": "S09"
-        },
-        "type": "event"
+        "fact": "story.s09.enlist",
+        "type": "fact"
       }
     },
     "category": "main",
@@ -1564,6 +1672,10 @@
   },
   {
     "accept": {
+      "if": {
+        "name": "story.s02StewardshipReady",
+        "op": "flag"
+      },
       "mode": "auto",
       "when": {
         "event": "sceneEnter",
@@ -1674,6 +1786,7 @@
   {
     "accept": {
       "mode": "auto",
+      "tracking": false,
       "when": {
         "event": "sceneEnter",
         "params": {

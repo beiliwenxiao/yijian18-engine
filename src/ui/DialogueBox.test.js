@@ -258,4 +258,100 @@ describe('DialogueBox', () => {
       expect(box._resolveEntityPortraitSource()).toBeNull();
     });
   });
+
+  describe('旁白节点取景（2026-12-21 用户裁定：旁白不要头像）', () => {
+    function createDialogueSystem(boxType, speaker) {
+      return {
+        isDialogueActive: () => true,
+        currentDialogue: { presentation: boxType ? { boxType } : null },
+        getCurrentNode: () => ({ id: 'n1', speaker, text: '……' }),
+        isTyping: () => false,
+        getDisplayedText: () => '……'
+      };
+    }
+
+    it('portrait 对话下 speaker=旁白 的节点按 narration 取景（无头像区、旁白配色）', () => {
+      dialogueBox.dialogueSystem = createDialogueSystem('portrait', '旁白');
+      const metrics = dialogueBox._layoutMetrics();
+      expect(metrics.boxType).toBe('narration');
+      expect(metrics.portraitAreaHeight).toBe(0);
+      expect(metrics.speakerColor).toBe('#9fb3c8');
+      // 头像区域零宽 → renderPortraitArea 不再被调用（render 按 portraitAreaHeight 守卫）
+      expect(dialogueBox._portraitRegion(metrics).width).toBe(100);
+    });
+
+    it('portrait 对话下角色节点保持 portrait 取景', () => {
+      dialogueBox.dialogueSystem = createDialogueSystem('portrait', '张角');
+      const metrics = dialogueBox._layoutMetrics();
+      expect(metrics.boxType).toBe('portrait');
+      expect(metrics.portraitAreaHeight).toBe(100);
+      expect(metrics.speakerColor).toBe(dialogueBox.speakerColor);
+    });
+
+    it('面板定义按有效形态取 narration 面板（旁白节点不落 portrait part）', () => {
+      const portraitPanel = {
+        id: 'dialogue-portrait', width: 700, height: 230,
+        parts: [{ id: 'portrait', type: 'image', x: 20, y: 60, width: 100, height: 100 }]
+      };
+      const narrationPanel = {
+        id: 'dialogue-narration', width: 750, height: 216,
+        parts: [{ id: 'text', type: 'text', x: 20, y: 60, width: 710, height: 120 }]
+      };
+      dialogueBox.applyDialoguePanelLayouts({ portrait: portraitPanel, narration: narrationPanel });
+      dialogueBox.dialogueSystem = createDialogueSystem('portrait', '旁白');
+      expect(dialogueBox._currentPanelDef()).toBe(narrationPanel);
+      dialogueBox.dialogueSystem = createDialogueSystem('portrait', '张角');
+      expect(dialogueBox._currentPanelDef()).toBe(portraitPanel);
+    });
+  });
+
+  describe('portrait 键说话者实体解析（2026-12-21 用户裁定：张角对话用张角骨骼头像）', () => {
+    const zhangjiaoEntity = {
+      id: 'zhangjiao-possessed',
+      getComponent: key => (key === 'skeleton' ? { skeletonId: 'skeleton.zhangjiao' } : null)
+    };
+
+    it('键解析到带骨架实体时 explicit=false（骨骼头像优先、静态图降级回退）', () => {
+      const box = new DialogueBox({
+        x: 0, y: 0, width: 700, height: 230, visible: false,
+        portraits: { zhangjiao: 'assets/images/zhangjiao.png' },
+        getEntityByPortraitKey: key => (key === 'zhangjiao' ? zhangjiaoEntity : null)
+      });
+
+      const source = box._resolvePortraitSource({ portrait: 'zhangjiao' }, {});
+      expect(source.explicit).toBe(false);
+      expect(source.fallbackKey).toBe('zhangjiao');
+      expect(source.speakerKey).toBe('zhangjiao');
+    });
+
+    it('头像实体取解析到的说话者实体（不落到主角）', () => {
+      const playerEntity = { id: 'player' };
+      const box = new DialogueBox({
+        x: 0, y: 0, width: 700, height: 230, visible: false,
+        getPlayerEntity: () => playerEntity,
+        getEntityByPortraitKey: key => (key === 'zhangjiao' ? zhangjiaoEntity : null)
+      });
+
+      expect(box._resolveAvatarEntity({ portrait: 'zhangjiao' })).toBe(zhangjiaoEntity);
+      // 未解析键维持原语义：NPC 对话优先交互实体，无交互实体回退主角
+      expect(box._resolveAvatarEntity({ portrait: 'huangjin_scout' })).toBe(playerEntity);
+    });
+
+    it('键未解析到实体或实体无骨架时保持显式静态配置行为', () => {
+      const noEntityBox = new DialogueBox({
+        x: 0, y: 0, width: 700, height: 230, visible: false,
+        portraits: { zhangjiao: 'assets/images/zhangjiao.png' },
+        getEntityByPortraitKey: () => null
+      });
+      const source = noEntityBox._resolvePortraitSource({ portrait: 'zhangjiao' }, {});
+      expect(source.explicit).toBe(true);
+      expect(source.speakerKey).toBeNull();
+
+      const noSkeletonBox = new DialogueBox({
+        x: 0, y: 0, width: 700, height: 230, visible: false,
+        getEntityByPortraitKey: () => ({ id: 'x', getComponent: () => null })
+      });
+      expect(noSkeletonBox._resolvePortraitSource({ portrait: 'zhangjiao' }, {}).explicit).toBe(true);
+    });
+  });
 });

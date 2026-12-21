@@ -2,14 +2,18 @@
  * S02 开场救援对话链路集成诊断测试。
  *
  * 用真实工程数据（project/dialogues.json、project/quests.json、
- * project/commands.json）复盘 dialogue.s02.prologue 的无选择链路：
- *   start → collapse → report（斥候汇报）→ saveOrder（张角直接下令救人）→ 结束
+ * project/commands.json）复盘 2026-12-21 拆分后的两段链路：
+ *   dialogue.s02.prologue（第一句：主角昏倒，不切换张角）→ 结束
  *   → dialogueEnd(prologue) →
+ *   trg_task.s02.verdict_event_possessAfterCollapse（quest 事件步骤编译触发器）
+ *   → scenario.command(army.possess 切换张角) + startDialogue(dialogue.s02.rescueOrder)
+ *   → collapse → report（斥候汇报）→ saveOrder（张角直接下令救人）→ 结束
+ *   → dialogueEnd(rescueOrder) →
  *   trg_task.s02.verdict_after_zhangjiaoVerdict（quest 目标后段编译触发器）
  *   → state.transaction(救人事实：judgement.save / rescued.byZhangjiao)
  *   → dialogue.command(dialogue.s02.awakening) 自动开播。
- * 2026-11-30：开场「救/不管」玩家选择移除——张角得到斥候汇报后直接回答救人，
- * 救人事实由 verdict 目标（dialogueEnd prologue）的目标后段无条件提交。
+ * 2026-11-30：开场「救/不管」玩家选择移除——张角得到斥候汇报后直接回答救人；
+ * 2026-12-21：附身切换从 sceneEnter 挪到第一句对话完成后（用户裁定）。
  ************************************************************/
 
 import { describe, it, expect } from 'vitest';
@@ -21,6 +25,7 @@ import { CanonicalSnapshot } from '../src/core/CanonicalSnapshot.js';
 import { DefinitionRepository } from '../src/core/DefinitionRepository.js';
 import { Blackboard } from '../src/core/Blackboard.js';
 import { TriggerSystem } from '../src/systems/TriggerSystem.js';
+import { registerDefaultActions } from '../src/systems/TriggerActions.js';
 import { CommandAdapter } from '../src/systems/CommandAdapter.js';
 import { createStandardActionDescriptorRegistry } from '../src/systems/ActionDescriptorRegistry.js';
 import { CanonicalStateTransactionService } from '../src/systems/CanonicalStateTransactionService.js';
@@ -49,6 +54,7 @@ async function buildRescueChain({ storyStateOverrides = {} } = {}) {
   const tutorials = readProjectJson('project/tutorials.json');
 
   const prologue = dialogues.find(dialogue => dialogue?.id === 'dialogue.s02.prologue');
+  const rescueOrder = dialogues.find(dialogue => dialogue?.id === 'dialogue.s02.rescueOrder');
   const verdictQuest = quests.find(quest => quest?.id === 'task.s02.verdict');
   const rescueQuest = quests.find(quest => quest?.id === 'task.s02.rescue');
   const rescueCommands = commands.filter(command => (
@@ -60,19 +66,31 @@ async function buildRescueChain({ storyStateOverrides = {} } = {}) {
   ));
 
   expect(prologue, 'dialogue.s02.prologue 存在').toBeTruthy();
+  expect(rescueOrder, 'dialogue.s02.rescueOrder 存在').toBeTruthy();
   expect(verdictQuest, 'task.s02.verdict 定义存在').toBeTruthy();
   expect(rescueQuest, 'task.s02.rescue 定义存在').toBeTruthy();
   expect(rescueCommands, '两条救人事实事务定义存在').toHaveLength(2);
   expect(choiceTutorials, '两条指挥教程定义存在').toHaveLength(2);
 
-  // 无选择链路：救人事实 + awakening 对话由 zhangjiaoVerdict 目标（dialogueEnd prologue）
-  // 的目标后段编译为单条触发器；旧 choice 选项段 / choiceDialogues 触发器不再产生
+  // 编译产物：possessAfterCollapse 事件触发器（第一句播完 → 附身 + 接播救援对话）
+  // + zhangjiaoVerdict 目标后段（rescueOrder 播完 → 救人事实 + awakening 开播）
   const compiledQuests = compileQuestProject({ quests: [verdictQuest, rescueQuest] });
+  const possessTrigger = compiledQuests.triggers.find(trigger => (
+    trigger?.id === 'trg_task.s02.verdict_event_possessAfterCollapse'
+  ));
+  expect(possessTrigger, '附身接播事件编译触发器存在').toBeTruthy();
+  expect(possessTrigger.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.prologue' } });
+  // once:false——读档重放（reconcile 重播第一句）后必须能再次接播救援对话
+  expect(possessTrigger.once).toBe(false);
+  expect(possessTrigger.do.map(action => action.action)).toEqual(['scenario.command', 'startDialogue']);
+  expect(possessTrigger.do[0].params).toEqual({ operation: 'army.possess', scenarioId: 'scenario.command.army.possess' });
+  expect(possessTrigger.do[1].params).toEqual({ id: 'dialogue.s02.rescueOrder' });
+
   const afterTrigger = compiledQuests.triggers.find(trigger => (
     trigger?.id === 'trg_task.s02.verdict_after_zhangjiaoVerdict'
   ));
   expect(afterTrigger, '救人后段编译触发器存在').toBeTruthy();
-  expect(afterTrigger.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.prologue' } });
+  expect(afterTrigger.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.rescueOrder' } });
   expect(afterTrigger.once).toBe(true);
   expect(afterTrigger.do.map(action => action.action)).toEqual(['state.transaction', 'state.transaction', 'dialogue.command']);
   expect(afterTrigger.do[0].params).toEqual({ definitionId: 'story.s02.judgement.save' });
@@ -86,7 +104,7 @@ async function buildRescueChain({ storyStateOverrides = {} } = {}) {
     battles: [], rescues: [], tutorials: readProjectJson('project/tutorials.json'), library: readProjectJson('project/library.json'),
     endings: [readProjectJson('config/endings.json')],
     dialogues,
-    triggers: [afterTrigger],
+    triggers: [possessTrigger, afterTrigger],
     commands,
     quests: [verdictQuest, rescueQuest],
     // 任务中心制：quests[] 编译出 taskGraph 定义，供 task.command 引用校验
@@ -114,7 +132,7 @@ async function buildRescueChain({ storyStateOverrides = {} } = {}) {
   });
 
   let stateRevisionCursor = 1;
-  // dialogue.command 由 ScenarioCommandService 承担（无头桩：直接驱动 DialogueSystem）
+  // dialogue.command / scenario.command 由 ScenarioCommandService 承担（无头桩：直接驱动 DialogueSystem）
   let dialogueSystemRef = null;
   const gateway = {
     async execute(intent) {
@@ -123,6 +141,10 @@ async function buildRescueChain({ storyStateOverrides = {} } = {}) {
         return started === false
           ? { ok: false, committed: false, code: 'dialogueActive', operationId: intent.operationId }
           : commandResult(intent.operationId);
+      }
+      if (intent.intentType === 'scenario.command') {
+        // army.possess 无头桩：真实切换由场景协调器承担，这里只需放行触发器链
+        return commandResult(intent.operationId);
       }
       const command = {
         commandType: intent.intentType,
@@ -158,11 +180,15 @@ async function buildRescueChain({ storyStateOverrides = {} } = {}) {
     definitionRevision: snapshot.definitionRevision
   });
   triggerSystem.init({ definitionRepository: repository, player: { id: 'player-1' } });
-  triggerSystem.registerAll([afterTrigger]);
+  registerDefaultActions(triggerSystem);
+  triggerSystem.registerAll([possessTrigger, afterTrigger]);
 
   const dialogueSystem = new DialogueSystem();
   dialogueSystemRef = dialogueSystem;
+  // startDialogue 默认动作经 ctx.dialogue 驱动（与 GameLoader.init 注入同源）
+  triggerSystem.updateContext({ dialogue: dialogueSystem });
   dialogueSystem.registerDialogue(prologue.id, prologue);
+  dialogueSystem.registerDialogue(rescueOrder.id, rescueOrder);
   dialogueSystem.registerDialogue('dialogue.s02.awakening', dialogues.find(d => d?.id === 'dialogue.s02.awakening'));
   // 与真实 SceneGameLoaderBridge._bindDialogueEnd 同款：对话结束 → dialogueEnd 事件
   dialogueSystem.onEnd(data => triggerSystem.fire('dialogueEnd', { id: data?.id }));
@@ -170,19 +196,28 @@ async function buildRescueChain({ storyStateOverrides = {} } = {}) {
   return { dialogueSystem, blackboard };
 }
 
-function playToReport(dialogueSystem) {
-  // 关闭打字机：每个 continue 直接推进一个节点（start → collapse → report）
+function playPrologueFirstSentence(dialogueSystem) {
+  // 关闭打字机：startDialogue 直接进首节点；continue 播完第一句即结束对话
   dialogueSystem.enableTypewriter = false;
   dialogueSystem.startDialogue('dialogue.s02.prologue');
+  expect(dialogueSystem.getCurrentNode()?.id).toBe('start');
   dialogueSystem.continue();
-  dialogueSystem.continue();
-  return dialogueSystem.getCurrentNode();
 }
 
 describe('S02 开场救援对话链路（真实工程数据）', () => {
-  it('开场无选择：斥候汇报后张角直接下令救人（report → saveOrder，节点无 choices）', async () => {
+  it('prologue 只剩第一句（昏倒），rescueOrder 链为 collapse → report → saveOrder 且节点无 choices', async () => {
     const { dialogueSystem } = await buildRescueChain();
-    const nodeAtReport = playToReport(dialogueSystem);
+    playPrologueFirstSentence(dialogueSystem);
+    // 第一句播完 → dialogueEnd(prologue) → 附身事件触发器接播救援对话
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(dialogueSystem.getCurrentDialogue?.()?.id ?? dialogueSystem.currentDialogue?.id).toBe('dialogue.s02.rescueOrder');
+
+    const nodeAtCollapse = dialogueSystem.getCurrentNode();
+    expect(nodeAtCollapse?.id).toBe('collapse');
+    expect(nodeAtCollapse?.choices).toEqual([]);
+
+    dialogueSystem.continue();
+    const nodeAtReport = dialogueSystem.getCurrentNode();
     expect(nodeAtReport?.id).toBe('report');
     expect(nodeAtReport?.choices).toEqual([]);
 
@@ -192,9 +227,13 @@ describe('S02 开场救援对话链路（真实工程数据）', () => {
     expect(nodeAfter?.choices).toEqual([]);
   });
 
-  it('对话结束：dialogueEnd(prologue) → 救人事实提交 + awakening 自动开播', async () => {
+  it('第一句播完：dialogueEnd(prologue) → 附身 + rescueOrder 接播；救援对话播完 → 救人事实提交 + awakening 自动开播', async () => {
     const { dialogueSystem, blackboard } = await buildRescueChain();
-    playToReport(dialogueSystem);
+    playPrologueFirstSentence(dialogueSystem);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(dialogueSystem.getCurrentDialogue?.()?.id ?? dialogueSystem.currentDialogue?.id).toBe('dialogue.s02.rescueOrder');
+
+    dialogueSystem.continue(); // → report
     dialogueSystem.continue(); // → saveOrder
     expect(dialogueSystem.getCurrentNode()?.id).toBe('saveOrder');
 
@@ -209,7 +248,11 @@ describe('S02 开场救援对话链路（真实工程数据）', () => {
     const { dialogueSystem, blackboard } = await buildRescueChain({
       storyStateOverrides: { currentSceneId: undefined }
     });
-    playToReport(dialogueSystem);
+    playPrologueFirstSentence(dialogueSystem);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(dialogueSystem.getCurrentDialogue?.()?.id ?? dialogueSystem.currentDialogue?.id).toBe('dialogue.s02.rescueOrder');
+
+    dialogueSystem.continue(); // → report
     dialogueSystem.continue(); // → saveOrder
     dialogueSystem.continue(); // 结束对话 → dialogueEnd → 触发器内事务被拒
 

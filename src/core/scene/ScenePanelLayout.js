@@ -394,6 +394,9 @@ export class ScenePanelLayout {
       // 内容库对话头像回退链：NPC 交互实体 dialogueAvatar → 主角 dialogueAvatar
       getAssetManager: () => scene.assetManager || null,
       getPlayerEntity: () => scene.playerEntity || null,
+      // 节点 portrait 键 → 说话者实体解析（2026-12-21 张角骨骼头像）：demo 场景实现
+      // resolveDialoguePortraitEntity，键指向带骨架实体时骨骼头像优先于静态配置
+      getEntityByPortraitKey: key => scene.resolveDialoguePortraitEntity?.(key) || null,
       // 骨骼头像（统一入口）：节点未显式配 portrait 且实体带骨架组件时，
       // 对话框/旁白头像画实时骨骼取景（NPC 对话传交互实体），失败回退静态图链
       renderAvatar: (ctx, rect, entity, options) => scene.renderCharacterAvatar?.(ctx, rect, entity, options) === true,

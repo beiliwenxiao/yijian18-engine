@@ -151,9 +151,27 @@ function collectDialogueStartSources(indexes) {
   }
   for (const quest of Object.values(indexes.quests || {})) {
     list(quest?.dialogueRefs).forEach((id, index) => mark(id, `quests.${quest.id}.dialogueRefs[${index}]`));
-    list(quest?.steps).forEach((step, index) => {
-      if (step?.type === 'dialogue') mark(step?.dialogueId, `quests.${quest.id}.steps[${index}].dialogueId`);
-    });
+    // 递归走 quest 步骤树：顶层 dialogue 步骤 + 事件步骤嵌套 steps/branch 里的
+    // startDialogue / dialogue.command 动作同样是启动来源（如 S02 possessAfterCollapse
+    // 事件步骤嵌套的 startDialogue 接播救援对话）。
+    const walkQuestSteps = (steps, path) => {
+      list(steps).forEach((step, index) => {
+        const stepPath = `${path}[${index}]`;
+        if (step?.type === 'dialogue') mark(step?.dialogueId, `${stepPath}.dialogueId`);
+        if (step?.action === 'startDialogue') mark(step?.params?.id, `${stepPath}.params.id`);
+        if (step?.action === 'dialogue.command') {
+          const operation = step?.params?.operation;
+          if (!operation || operation === 'start') mark(step?.params?.dialogueId, `${stepPath}.params.dialogueId`);
+        }
+        if (Array.isArray(step?.steps)) walkQuestSteps(step.steps, `${stepPath}.steps`);
+        if (Array.isArray(step?.branch)) {
+          step.branch.forEach((alternative, branchIndex) => {
+            walkQuestSteps(list(alternative?.do), `${stepPath}.branch[${branchIndex}].do`);
+          });
+        }
+      });
+    };
+    walkQuestSteps(quest?.steps, `quests.${quest.id}.steps`);
   }
   for (const scenario of Object.values(indexes.scenarios || {})) {
     list(scenario?.dialogueRefs).forEach((id, index) => mark(id, `scenarios.${scenario.id}.dialogueRefs[${index}]`));
