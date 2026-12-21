@@ -9,6 +9,9 @@ const CANONICAL_PROJECT = 'example/sanguo_zhangjiao/game.project.json';
 export default defineConfig({
   server: {
     port: 3000,
+    // 存档按 origin（协议+域名+端口）隔离：端口被占时静默换 3001 会让玩家
+    // 误以为存档丢失。这里强制失败退出，提示先释放端口而不是换端口启动。
+    strictPort: true,
     open: true,
     watch: {
       // 游戏运行时存档/缩略图不是源码：写入时禁止触发 HMR 或整页重载。

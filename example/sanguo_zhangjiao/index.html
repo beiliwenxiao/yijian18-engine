@@ -628,6 +628,8 @@
         }
         #login-footer p { margin: 0; }
         #login-footer p + p { margin-top: 6px; }
+        /* 存档按浏览器 profile + origin 隔离：底部小字显示当前源，便于自查“存档不见”。 */
+        #login-origin-note { margin-top: 8px !important; font-size: 10px; color: rgba(255,255,255,.45); word-break: break-all; }
         #login-footer a { color: inherit; text-decoration: none; }
         #login-footer a:hover, #login-footer a:focus-visible { color: #e7c778; text-decoration: underline; }
         #login-screen.in-game #login-footer { display: none; }
@@ -936,6 +938,7 @@
                         <a href="https://github.com/beiliwenxiao/yijian18-engine" target="_blank" rel="noopener noreferrer">GitHub</a>
                     </p>
                     <p>当前版本: 0.0.3 | 许可证: MIT</p>
+                    <p id="login-origin-note" aria-label="当前站点源"></p>
                 </footer>
             </section>
             <div id="save-picker-modal" class="hidden" role="presentation" aria-hidden="true">
@@ -1177,6 +1180,13 @@
         Object.assign(shell, createAutoSaveCore(shell));
         Object.assign(shell, createLoginMenuCore(shell));
         Object.assign(shell, createTouchControlsCore(shell));
+
+        // 登录菜单底部显示当前 origin：存档 IndexedDB 按 源+浏览器profile 隔离，
+        // 换端口/换域名打开会“看不到存档”，小字帮助玩家一眼自查是否走对了入口。
+        const loginOriginNote = document.getElementById('login-origin-note');
+        if (loginOriginNote) {
+            loginOriginNote.textContent = `存档所属源：${location.origin || location.href}`;
+        }
 
         /**
          * 系统菜单音频设置接线：音乐/音效开关 + 音量滑杆 ↔ AudioManager。
