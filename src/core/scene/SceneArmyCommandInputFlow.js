@@ -65,6 +65,10 @@ export class SceneArmyCommandInputFlow {
     this._keyboardPointerLock = null;
     /** 轮盘由哪个输入源打开：'mouse' | 'gamepad' | 'keyboard' | 'touch' | null */
     this._wheelSource = null;
+    /** 子轮盘在中心松开退回一级后的待机态（轮盘保持打开，等待下一次选择/关闭） */
+    this._wheelLatched = false;
+    /** 触屏当前指针（供 touchEnd 判定中心释放） */
+    this._touchPointer = null;
     /** 选点态：{ kind:'move'|'construction', commandKey?:string } */
     this._pendingPlacement = null;
     /** 选点来源：'mouse' | 'gamepad' | 'keyboard' | 'touch' */
@@ -201,6 +205,8 @@ export class SceneArmyCommandInputFlow {
     this._padCursor = null;
     if (this.wheel.visible) this.wheel.close();
     this._wheelSource = null;
+    this._wheelLatched = false;
+    this._touchPointer = null;
   }
 
   _cancelPlacement() {
@@ -212,6 +218,8 @@ export class SceneArmyCommandInputFlow {
   _closeWheel() {
     this.wheel.close();
     this._wheelSource = null;
+    this._wheelLatched = false;
+    this._touchPointer = null;
     this._keyboardPointerLock = null;
   }
 
@@ -247,6 +255,8 @@ export class SceneArmyCommandInputFlow {
   /** 打开轮盘（统一入口）：按来源决定圆心放置与置灰项。 */
   _openWheelAt(center, source, pointer = null) {
     this._wheelSource = source;
+    this._wheelLatched = false;
+    this._touchPointer = null;
     this.wheel.open({
       x: center.x,
       y: center.y,
@@ -264,19 +274,45 @@ export class SceneArmyCommandInputFlow {
   /** 轮盘按住/松开的帧推进（鼠标来源）。 */
   _updateWheel(input) {
     const pointer = input.getMousePosition?.() || { x: 0, y: 0 };
+    if (this._wheelLatched) {
+      // 子轮盘中心松开退回一级后的待机态：跟随指针高亮一级项；
+      // 再按右键重新抓取（松开结算）；左键点击高亮项直接执行；Esc 关闭。
+      this.wheel.updatePointer(pointer.x, pointer.y);
+      if (input.isKeyPressed?.('escape') === true) {
+        input.markMouseClickHandled?.();
+        this._closeWheel();
+        return;
+      }
+      if (input.isMouseButtonDown?.(2) === true) {
+        this._wheelLatched = false;
+        input.markMouseClickHandled?.();
+        return;
+      }
+      if (input.isMouseClicked?.() === true && input.getMouseButton?.() === 0) {
+        const item = this.wheel.highlighted;
+        input.markMouseClickHandled?.();
+        this._closeWheel();
+        if (item) this._executeItem(item, 'mouse');
+      }
+      return;
+    }
     if (input.isMouseButtonDown?.(2) === true) {
       this.wheel.updatePointer(pointer.x, pointer.y);
       return;
     }
-    // 松开（或按键丢失）：按当前高亮结算，中心无高亮=取消
+    // 松开（或按键丢失）：子页中心释放=退回一级菜单并保持打开待机；其余按高亮结算/取消关闭
     this.wheel.updatePointer(pointer.x, pointer.y);
-    const item = this.wheel.highlighted;
-    this._closeWheel();
+    const result = this.wheel.release(pointer.x, pointer.y);
     // 本次右键已作为「长按轮盘」手势消费：无论选中项还是中心取消，松开沿都要吃掉，
     // 否则 MovementSystem 会把松开帧当作短按右键 → 玩家/军团移动。
     input.markMouseClickHandled?.();
-    if (!item) return;
-    this._executeItem(item, 'mouse');
+    if (result.action === 'back') {
+      this._wheelLatched = true;
+      return;
+    }
+    this._closeWheel();
+    if (!result.item) return;
+    this._executeItem(result.item, 'mouse');
   }
 
   /** 跟踪手柄 LB 按住：长按开战场指挥轮盘（短按无动作）。 */
@@ -305,11 +341,26 @@ export class SceneArmyCommandInputFlow {
     if (!center || pad?.isConnected?.() !== true) { this._closeWheel(); return; }
     const pointer = this._stickPointer(pad, center);
     this.wheel.updatePointer(pointer.x, pointer.y);
+    if (this._wheelLatched) {
+      // 子轮盘中心松开退回一级后的待机态：A 执行高亮项、B 关闭、再按 LB 重新抓取
+      if (pad.isButtonPressed?.(PadButton.B) === true) { this._closeWheel(); return; }
+      if (input.isKeyDown?.(ARMY_WHEEL_ACTION) === true) { this._wheelLatched = false; return; }
+      if (pad.isButtonPressed?.(PadButton.A) === true) {
+        const item = this.wheel.highlighted;
+        this._closeWheel();
+        if (item) this._executeItem(item, 'gamepad');
+      }
+      return;
+    }
     if (input.isKeyDown?.(ARMY_WHEEL_ACTION) === true) return;
-    const item = this.wheel.highlighted;
+    const result = this.wheel.release(pointer.x, pointer.y);
+    if (result.action === 'back') {
+      this._wheelLatched = true;
+      return;
+    }
     this._closeWheel();
-    if (!item) return;
-    this._executeItem(item, 'gamepad');
+    if (!result.item) return;
+    this._executeItem(result.item, 'gamepad');
   }
 
   /** 跟踪 PC 键盘热键 V 按住：长按开轮盘（鼠标指向选方向，松开 V 执行）。 */
@@ -347,11 +398,30 @@ export class SceneArmyCommandInputFlow {
       this.wheel.updatePointer(pointer.x, pointer.y);
     }
     const down = input.isKeyDown?.('v') === true || input.isKeyDown?.('V') === true;
+    if (this._wheelLatched) {
+      // 子轮盘中心松开退回一级后的待机态：Esc 关闭、Enter/空格/左键执行高亮项、再按 V 重新抓取
+      if (input.isKeyPressed?.('escape') === true) { this._closeWheel(); return; }
+      if (down) { this._wheelLatched = false; return; }
+      const confirm = input.isKeyPressed?.('enter') === true
+        || input.isKeyPressed?.('space') === true
+        || (input.isMouseClicked?.() === true && input.getMouseButton?.() === 0);
+      if (confirm) {
+        const item = this.wheel.highlighted;
+        input.markMouseClickHandled?.();
+        this._closeWheel();
+        if (item) this._executeItem(item, 'keyboard');
+      }
+      return;
+    }
     if (down) return;
-    const item = this.wheel.highlighted;
+    const result = this.wheel.release(pointer.x, pointer.y);
+    if (result.action === 'back') {
+      this._wheelLatched = true;
+      return;
+    }
     this._closeWheel();
-    if (!item) return;
-    this._executeItem(item, 'keyboard');
+    if (!result.item) return;
+    this._executeItem(result.item, 'keyboard');
   }
 
   // ─── 军队模式（模块 15 · M15-2）：L3 短按进入 / 长按指挥条 ──────────────
@@ -587,6 +657,7 @@ export class SceneArmyCommandInputFlow {
     if (!point) return false;
     const center = { x: Number(point.x) || 0, y: Number(point.y) || 0 };
     this._openWheelAt(center, 'touch');
+    this._touchPointer = { x: center.x, y: center.y };
     this.wheel.updatePointer(center.x, center.y);
     return true;
   }
@@ -594,16 +665,24 @@ export class SceneArmyCommandInputFlow {
   /** 触屏拖动：手指相对轮心方向选向。 */
   touchMove(point) {
     if (!this.wheel.visible || this._wheelSource !== 'touch' || !point) return;
-    this.wheel.updatePointer(Number(point.x) || 0, Number(point.y) || 0);
+    this._touchPointer = { x: Number(point.x) || 0, y: Number(point.y) || 0 };
+    this.wheel.updatePointer(this._touchPointer.x, this._touchPointer.y);
   }
 
-  /** 触屏松手：按当前高亮结算（中心=取消）。 */
+  /** 触屏松手：子页中心释放=退回一级菜单（保持打开）；其余按高亮结算（中心=取消关闭）。 */
   touchEnd() {
     if (!this.wheel.visible || this._wheelSource !== 'touch') return;
-    const item = this.wheel.highlighted;
+    const pointer = this._touchPointer || this.wheel.center || { x: 0, y: 0 };
+    this.wheel.updatePointer(pointer.x, pointer.y);
+    const result = this.wheel.release(pointer.x, pointer.y);
+    if (result.action === 'back') {
+      this._wheelLatched = true;
+      this._touchPointer = null;
+      return;
+    }
     this._closeWheel();
-    if (!item) return;
-    this._executeItem(item, 'touch');
+    if (!result.item) return;
+    this._executeItem(result.item, 'touch');
   }
 
   /** 摇杆方向 → 轮盘指针点（圆心 + 半径）：左右摇杆取推得更远的一根（LB 左手食指按，双拇指空闲）。 */

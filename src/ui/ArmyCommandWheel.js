@@ -184,6 +184,7 @@ export class ArmyCommandWheel {
     const dy = (Number(py) || 0) - cy;
     const dist = Math.hypot(dx, dy);
     if (dist < POINTER_DEADZONE) {
+      // 回到中心只取消高亮，不立即切换页面：子轮盘需在中心「释放」才退回上一级（见 release）
       this._highlighted = null;
       return null;
     }
@@ -211,6 +212,33 @@ export class ArmyCommandWheel {
     const item = this._pickItem(this._pageItems, angle, tolerance);
     this._highlighted = item;
     return item;
+  }
+
+  /**
+   * 释放（松开输入）：指针在中心死区且处于子页 → 退回上级一级菜单（不关闭、不高亮）；
+   * 一级页中心 → cancel（由调用方关闭）；其余按当前高亮项 select / cancel。
+   * @param {number} px
+   * @param {number} py
+   * @returns {{action:'back'|'select'|'cancel', item: Object|null}}
+   */
+  release(px, py) {
+    if (!this.visible) return { action: 'cancel', item: null };
+    const dist = Math.hypot((Number(px) || 0) - this._center.x, (Number(py) || 0) - this._center.y);
+    if (dist < POINTER_DEADZONE) {
+      if (this._page !== 'main') {
+        this._page = 'main';
+        this._pageItems = this._itemsForPage('main');
+        this._guardAngle = null;
+        this._armed = true;
+        this._highlighted = null;
+        return { action: 'back', item: null };
+      }
+      this._highlighted = null;
+      return { action: 'cancel', item: null };
+    }
+    return this._highlighted
+      ? { action: 'select', item: this._highlighted }
+      : { action: 'cancel', item: null };
   }
 
   /** 取当前页项用于绘制/执行。 */

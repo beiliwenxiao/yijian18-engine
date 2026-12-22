@@ -87,6 +87,46 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
     expect(wheel.highlighted?.kind).toBe('formation');
   });
 
+  it('子轮盘回到中心未释放仍留在本级；在中心释放才退回上级菜单', () => {
+    const wheel = makeWheel();
+    // 左下 135° = 阵型二级入口
+    const guard = {
+      x: 200 + Math.cos(135 * Math.PI / 180) * 90,
+      y: 200 + Math.sin(135 * Math.PI / 180) * 90
+    };
+    wheel.updatePointer(guard.x, guard.y);
+    expect(wheel.page).toBe('formation');
+
+    // 回到中心但未释放：仍留在阵型子页，仅取消高亮
+    wheel.updatePointer(202, 200);
+    expect(wheel.visible).toBe(true);
+    expect(wheel.page).toBe('formation');
+    expect(wheel.highlighted).toBe(null);
+
+    // 从中心移出仍可选子项（验证没有提前回落一级页）
+    const itemAngle = -90 + (360 * 5) / 7;
+    wheel.updatePointer(
+      200 + Math.cos(itemAngle * Math.PI / 180) * 90,
+      200 + Math.sin(itemAngle * Math.PI / 180) * 90
+    );
+    expect(wheel.highlighted?.key).toBe('circle');
+
+    // 再次回到中心并释放 → 退回上级一级菜单，轮盘保持打开
+    wheel.updatePointer(202, 200);
+    expect(wheel.release(202, 200)).toMatchObject({ action: 'back', item: null });
+    expect(wheel.visible).toBe(true);
+    expect(wheel.page).toBe('main');
+    expect(wheel.highlighted).toBe(null);
+
+    // 回到一级菜单后移出可选一级项「全军进攻」
+    wheel.updatePointer(290, 200);
+    expect(wheel.highlighted?.key).toBe('assault');
+
+    // 一级页中心释放 = cancel（由调用方关闭）
+    wheel.updatePointer(202, 200);
+    expect(wheel.release(202, 200)).toMatchObject({ action: 'cancel', item: null });
+  });
+
   it('置灰项可查询（无骑兵时骑兵冲锋置灰）', () => {
     const wheel = makeWheel();
     wheel.setDisabled(['charge']);
