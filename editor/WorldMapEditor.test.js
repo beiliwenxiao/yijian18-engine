@@ -1,3 +1,15 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { WorldMapEditor } from './WorldMapEditor.js';
@@ -64,30 +76,7 @@ function terrainSelect(r, c, value) {
   return el;
 }
 
-describe('WorldMapEditor 地图格道路/落点写回（4E 数据层）', () => {
-  it('勾选道路格写入 road，取消勾选清理字段', () => {
-    const editor = makeEditor();
-    const toggle = control('input', 'wme-road-toggle', { r: 1, c: 1, checked: true });
-    editor._handleMainlandCellChange({ target: toggle });
-    expect(editor.region.grid[1][1]).toEqual({ terrain: 'forest', road: true });
-
-    const off = control('input', 'wme-road-toggle', { r: 1, c: 1, checked: false });
-    editor.region.grid[1][1] = { terrain: 'forest', road: true };
-    editor._handleMainlandCellChange({ target: off });
-    expect(editor.region.grid[1][1]).toEqual({ terrain: 'forest' });
-    expect(Object.hasOwn(editor.region.grid[1][1], 'road')).toBe(false);
-  });
-
-  it('选择 POI 类型写入 poi，选择「无」清理字段', () => {
-    const editor = makeEditor();
-    editor._handleMainlandCellChange({ target: poiSelect(0, 0, 'pass') });
-    expect(editor.region.grid[0][0]).toEqual({ terrain: 'plain', sceneId: 'S01', poi: 'pass' });
-
-    editor.region.grid[0][0] = { terrain: 'plain', sceneId: 'S01', poi: 'pass' };
-    editor._handleMainlandCellChange({ target: poiSelect(0, 0, '') });
-    expect(editor.region.grid[0][0]).toEqual({ terrain: 'plain', sceneId: 'S01' });
-  });
-
+describe('WorldMapEditor 地图格编辑（路网/落点只读）', () => {
   it('改地形时保留既有的 road/poi 声明', () => {
     const editor = makeEditor();
     editor.region.grid[1][1] = { terrain: 'forest', road: true, poi: 'ferry' };
@@ -115,105 +104,48 @@ describe('WorldMapEditor 地图格道路/落点写回（4E 数据层）', () => 
     expect(editor.region.mapType).toBe('terrainGrid');
   });
 
-  it('非法 POI 值不写入（保持缺省无 POI）', () => {
+  it('浮层只提供地形/场景编辑，路网与落点仅只读展示', () => {
     const editor = makeEditor();
-    editor.region.grid[1][1] = { terrain: 'forest' };
-    editor._handleMainlandCellChange({ target: poiSelect(1, 1, 'bridge') });
-    expect(editor.region.grid[1][1]).toEqual({ terrain: 'forest' });
+    const html = editor._buildCellEditControls(0, 0, editor.region, {
+      terrain: 'plain',
+      road: true,
+      poi: 'ferry',
+      sceneId: 'S01',
+      isCoverage: false
+    });
+    expect(html).toContain('wme-terrain-select');
+    expect(html).toContain('wme-scene-select');
+    expect(html).not.toContain('wme-road-toggle');
+    expect(html).not.toContain('wme-poi-select');
+    expect(html).not.toContain('type="checkbox"');
+    expect(html).toContain('只读');
   });
 
-  it('_restoreCellControl 按旧格还原道路勾选与 POI 下拉', () => {
+  it('旧的道路格/POI 控件不再触发区域写回', () => {
     const editor = makeEditor();
-    const toggle = control('input', 'wme-road-toggle', { checked: false });
-    editor._restoreCellControl(toggle, { terrain: 'plain', road: true }, null);
-    expect(toggle.checked).toBe(true);
+    const before = structuredClone(editor.region.grid[0][0]);
+    editor._handleMainlandCellChange({ target: poiSelect(0, 0, 'pass') });
+    expect(editor.region.grid[0][0]).toEqual(before);
 
-    const select = poiSelect(0, 0, '');
-    editor._restoreCellControl(select, { terrain: 'plain', poi: 'ferry' }, null);
-    expect(select.value).toBe('ferry');
-
-    const cleared = control('input', 'wme-road-toggle', { checked: true });
-    editor._restoreCellControl(cleared, { terrain: 'plain' }, null);
-    expect(cleared.checked).toBe(false);
+    const toggle = control('input', 'wme-road-toggle', { r: 0, c: 0, checked: true });
+    editor._handleMainlandCellChange({ target: toggle });
+    expect(editor.region.grid[0][0]).toEqual(before);
   });
 });
 
-describe('WorldMapEditor 路网图层（roadEdges 录入与抽取器联动）', () => {
-  function wireRoad(editor) {
-    editor.draftWorldMap.regions[0] = editor.region;
-    editor._buildCandidateProject = vi.fn(() => ({ worldMap: structuredClone(editor.draftWorldMap) }));
-    editor.logicEditor = { setAutoLayer: vi.fn() };
-    editor._roadLayer = { render: vi.fn() };
-    editor._showToast = vi.fn();
-    return editor;
-  }
+describe('WorldMapEditor 路网图层只读降级', () => {
+  it('挂载的路网图层为只读，工具栏不提供连线/删除/补全邻接按钮', () => {
+    const editor = makeEditor();
+    const gridEl = document.createElement('div');
+    const layer = editor._syncRoadLayer(gridEl, editor.region, { thumbW: 100, thumbH: 60, labelH: 0, gap: 0 });
+    expect(layer.readOnly).toBe(true);
+    expect(layer.onChange).toBe(null);
 
-  it('自动推导只补正交相邻道路格的缺边，既有手工边原样保留', () => {
-    const editor = wireRoad(makeEditor());
-    editor.region.roadEdges = [[[0, 0], [1, 1]]];
-    editor.region.grid[0][0] = { terrain: 'plain', road: true };
-    editor.region.grid[0][1] = { terrain: 'forest', road: true };
-    editor.region.grid[1][1] = { terrain: 'forest', road: true };
-
-    expect(editor._deriveRoadEdges(editor.region)).toBe(2);
-    expect(editor.region.roadEdges[0]).toEqual([[0, 0], [1, 1]]);
-    expect(editor.region.roadEdges).toHaveLength(3);
-
-    expect(editor._deriveRoadEdges(editor.region)).toBe(0);
-    expect(editor.region.roadEdges).toHaveLength(3);
-  });
-
-  it('连线要求两端都是道路格且正交相邻；对角与重复连接被拒绝', () => {
-    const editor = wireRoad(makeEditor());
-    editor.region.grid[0][0] = { terrain: 'plain', road: true };
-    editor.region.grid[0][1] = { terrain: 'forest', road: true };
-
-    expect(editor._connectRoadCells([0, 0], [1, 1])).toBe(false);
-    expect(editor._connectRoadCells([0, 0], [1, 0])).toBe(false);
-    expect(editor.region.roadEdges).toBeUndefined();
-
-    expect(editor._connectRoadCells([0, 0], [0, 1])).toBe(true);
-    expect(editor.region.roadEdges).toEqual([[[0, 0], [0, 1]]]);
-    expect(editor._connectRoadCells([0, 0], [0, 1])).toBe(false);
-    expect(editor.logicEditor.setAutoLayer).toHaveBeenCalledTimes(1);
-  });
-
-  it('删除按索引落到 roadEdges，并重画图层、重抽自动层', () => {
-    const editor = wireRoad(makeEditor());
-    editor.region.roadEdges = [[[0, 0], [0, 1]], [[0, 1], [1, 1]]];
-
-    expect(editor._deleteRoadEdge(0)).toBe(true);
-    expect(editor.region.roadEdges).toEqual([[[0, 1], [1, 1]]]);
-    expect(editor._roadLayer.render).toHaveBeenCalled();
-    expect(editor.logicEditor.setAutoLayer).toHaveBeenCalledTimes(1);
-
-    expect(editor._deleteRoadEdge(9)).toBe(false);
-    expect(editor.region.roadEdges).toHaveLength(1);
-  });
-
-  it('图层里的边与抽取器同源：关隘—渡口连线进入自动层并标记 ferry', () => {
-    const editor = wireRoad(makeEditor());
-    const region = {
-      id: 'region.test',
-      name: '测试',
-      mapType: 'terrainGrid',
-      chunkWidth: 100,
-      chunkHeight: 100,
-      cols: 2,
-      rows: 1,
-      grid: [[
-        { terrain: 'plain', road: true, poi: 'pass' },
-        { terrain: 'plain', road: true, poi: 'ferry' }
-      ]]
-    };
-    editor.region = region;
-    editor.draftWorldMap = { entrySceneId: null, regions: [region] };
-
-    expect(editor._connectRoadCells([0, 0], [0, 1])).toBe(true);
-    const autoLayer = editor.logicEditor.setAutoLayer.mock.calls[0][0];
-    const edge = autoLayer.edges.find(item => item.mode === 'ferry');
-    expect(edge).toBeTruthy();
-    expect(edge.id).toBe('edge.pass.region.test.r0c0__ferry.region.test.r0c1');
+    const html = editor._buildHTML();
+    expect(html).toContain('wme-road-layer-toggle');
+    expect(html).not.toContain('wme-road-mode');
+    expect(html).not.toContain('wme-road-derive');
+    expect(html).toContain('只读');
   });
 });
 

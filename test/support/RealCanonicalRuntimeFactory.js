@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { CanonicalSnapshot } from '../../src/core/CanonicalSnapshot.js';
 import { DefinitionRepository } from '../../src/core/DefinitionRepository.js';
 import { Blackboard } from '../../src/core/Blackboard.js';
+import { migrateLegacyBlackboardLocations } from '../../src/core/world/WorldLocations.js';
 import { CommandGateway } from '../../src/core/command/CommandGateway.js';
 import { LocalAuthorityAdapter } from '../../src/core/command/LocalAuthorityAdapter.js';
 import { AuthorityClocks } from '../../src/core/command/AuthorityClocks.js';
@@ -144,12 +145,11 @@ function defaultStory(project) {
 
 function restoreRuntimeState(runtime, state = {}) {
   const board = state.blackboard || {};
-  runtime.blackboard.deserialize({
+  runtime.blackboard.deserialize(migrateLegacyBlackboardLocations(runtime.project, {
     ...runtime.blackboard.serialize(),
     ...clone(board),
-    storyState: clone(board.storyState || defaultStory(runtime.project)),
-    cityStates: clone(board.cityStates || runtime.blackboard.get('cityStates') || [])
-  });
+    storyState: clone(board.storyState || defaultStory(runtime.project))
+  }));
   runtime.inventory.loadItems(clone(state.inventory || []));
   if (state.rescue) runtime.rescueSystem.deserialize(clone(state.rescue));
   if (state.coordinator) runtime.rescueCoordinator.deserialize(clone(state.coordinator));
@@ -163,7 +163,7 @@ export async function createRealCanonicalRuntime({ disk, seed = 0, clocks, snaps
   const { project, snapshot: canonicalSnapshot, repository } = buildRepository(disk);
   const authorityClocks = new AuthorityClocks(clockSnapshot(clocks));
   const blackboard = new Blackboard();
-  blackboard.init(project.variables || {});
+  blackboard.init(migrateLegacyBlackboardLocations(project, project.variables || {}));
   const inventory = new InventoryComponent({
     maxSlots: 24,
     definitionResolver: id => item(repository, id)

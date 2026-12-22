@@ -116,7 +116,7 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 |---|---|---|
 | 物品、背包与掉落 `items` | 上游 / 下游 | CargoComponent 继承 InventoryComponent；配给入包、押运装卸、载具货舱转移全部经 InventoryTransactionService 提交并带 operationId |
 | 军团与大地图战争 `war.army` | 上游 / 下游（双向） | war.army 提供军团单位与 armyStates，本上下文的 FoodLedgerSystem 是其后勤账本：装配时经 [createArmyLogisticsAdapter](file:///d:/yijian18-engine/src/core/scene/WarLogisticsAdapters.js#L58-L97) 读初始编制、结算后回写 supply/morale/manpower；SceneArmyOrderFlow 日切调用账本与围城推进 |
-| 建设与城镇治理 `town` | 上游 / 下游 | 城池归属/日结/税收归 town；SupplySystem 经 readCities/commitCities 适配器读写城库，army.raze 的城池粮仓目标按 cityStates 快照写回；MannedStructureAdapter 被 S10 建造流与营地基建流消费 |
+| 建设与城镇治理 `town` | 上游 / 下游 | 城池归属/日结/税收归 town；SupplySystem 经 readCities/commitCities 适配器读写城库，army.raze 的城池粮仓目标按 locationStates 快照写回；MannedStructureAdapter 被 S10 建造流与营地基建流消费 |
 | 大地图与行军 `world.map` | 上游 / 下游 | EncounterResolver 与关税消费 WorldRouteLayer 的节点/边/归属/shortestPath；自动输送的粮道三态（open/threatened/cut）经 [createAutoResupplyAdapter](file:///d:/yijian18-engine/src/core/scene/WarLogisticsAdapters.js#L119-L149) 由路由层判定 |
 | 场景运行时 `scene.runtime` | 宿主 | 装配器创建并登记全部系统（gameplay.supply/convoy/vehicle/vehicleLogistics/mannedStructure 等登记项）、命令处理器与 gameplay.warLogistics 快照提供者；convoyMarch 挂 afterScene 钩子 |
 | 命令、事务与事件总线 `command.transaction` | 事务通道 | supply.*/convoy.*/army.* 场景命令与 rescue.command/vehicle.command 经命令网关提交；领用单与押运另有系统内 operationId 幂等账（与操作账本互补而非重复） |

@@ -76,8 +76,8 @@ export class CanonicalStateTransactionService {
   }
 
   _environment(blackboard, payload, context) {
-    const cityStates = clone(blackboard.get('cityStates') || []);
-    return { payload: clone(payload), story: clone(blackboard.get('storyState') || {}), cityStates,
+    const locationStates = clone(blackboard.get('locationStates') || []);
+    return { payload: clone(payload), story: clone(blackboard.get('storyState') || {}), locationStates,
       blackboard: clone(blackboard.serialize?.() || {}), rng: context.rng, event: null };
   }
 
@@ -128,10 +128,10 @@ export class CanonicalStateTransactionService {
     const value = this._value(write.value, env);
     if (target === 'story') setPath(env.story, path, value);
     else if (target === 'blackboard') setPath(env.blackboard, path, value);
-    else if (target === 'city') {
-      const city = env.cityStates.find(entry => entry?.id === this._value(write.cityId, env));
-      if (!city) throw Object.assign(new Error('canonical city reference is missing'), { code: 'cityMissing' });
-      setPath(city, path, value);
+    else if (target === 'location') {
+      const location = env.locationStates.find(entry => entry?.id === this._value(write.locationId, env));
+      if (!location) throw Object.assign(new Error('canonical location reference is missing'), { code: 'locationMissing' });
+      setPath(location, path, value);
     } else throw Object.assign(new Error(`unsupported state target: ${target}`), { code: 'invalidTransactionTarget' });
   }
 
@@ -236,9 +236,9 @@ export class CanonicalStateTransactionService {
         if (!inventoryOperation.ok) throw Object.assign(new Error(inventoryOperation.code), { code: inventoryOperation.code });
       }
       blackboard.set('storyState', env.story);
-      blackboard.set('cityStates', env.cityStates);
+      blackboard.set('locationStates', env.locationStates);
       for (const [key, value] of Object.entries(env.blackboard)) {
-        if (key !== 'storyState' && key !== 'cityStates') blackboard.set(key, value);
+        if (key !== 'storyState' && key !== 'locationStates') blackboard.set(key, value);
       }
       if (checkpointSpec) {
         const checkpointPayload = this._value(checkpointSpec, env);
@@ -271,7 +271,7 @@ export class CanonicalStateTransactionService {
       }
       const revision = context.commitStateRevision(context.preparedStateRevision);
       if (!revision.ok) throw Object.assign(new Error(revision.code), { code: revision.code });
-      const value = { definitionId: definition.id, inventory: inventoryOperation, travel: travelResult, state: { story: env.story, cityStates: env.cityStates } };
+      const value = { definitionId: definition.id, inventory: inventoryOperation, travel: travelResult, state: { story: env.story, locationStates: env.locationStates } };
       const stateId = context.preparedStateRevision.stateId;
       const result = { ok: true, operationId: command.operationId, status: 'committed', committed: true, code: null,
         stateId, stateRevision: revision.stateRevision, eventFrom: null, eventTo: null, value, error: null };

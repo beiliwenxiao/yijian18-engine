@@ -38,7 +38,7 @@
 | 建筑实体（building entity） | ECS 实体 type `building`，挂 BuildingComponent（hp/destroyed/team/footprint） | [EntityFactory.createBuilding](file:///d:/yijian18-engine/src/ecs/EntityFactory.js#L752-L796) | 内容库 `buildings[]` 或施工生成 |
 | 建筑前 NPC（building NPC） | 由建筑承载的交互 NPC（征召官/收编官/军府主簿）：placement + interact 绑定 + 改写既有对话数据后覆盖注册 | [BuildingNpcFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcFlow.js#L13-L26) | 工程键 `buildingNpc`、dialogues |
 | 营地（camp） | 军团野外据点：粮账营地（campId）+ 营地营建状态 | [registerFieldCamp](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js#L161-L185) | 黑板 `storyState.s02Camp` |
-| 城池（city） | 大地图内政单元，CITY_SCHEMA 形状；营地 ≠ 城池，招募营地登记在粮账/内政两条通道 | [setCity](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js#L273-L289) | 工程 `variables.cityStates` |
+| 城池（city） | 大地图内政单元，静态定义在工程 `worldLocations`（kind=city），运行时动态字段在 blackboard `locationStates`（CITY_SCHEMA 形状 + kind/id）；营地 ≠ 城池，招募营地登记在粮账/内政两条通道 | [setCity](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js#L273-L289) | `worldLocations` + `locationStates` |
 | 栅栏环（fence ring） | 顶点序列（唯一事实源）+ 材质造型 + 门位边集合；段不进存档，由纯函数重新离散化 | [CampFenceRing.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js#L9-L20) | `storyState.s02Camp.fence` |
 | 日结（settleDay） | 按日推进：①产出 ②民心 ③兵源（④可选军团补给），以 settledDay 幂等 | [settleDay](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js#L331-L405) | city.settledDay |
 
@@ -110,7 +110,7 @@
   - BuildingComponent.serialize：buildingType/hp/maxHp/team/destroyed。
   - 营地营建：黑板 storyState.s02Camp（buildings 位置表、fence{style,vertices,gates,breaches,gateOpen}）随剧情状态入档；读档/进场由 reconcileCampBuild 幂等重建实体与动态碰撞。
   - 建筑前 NPC：storyState.buildingNpcUnlocked（解锁事实）与 story.bnp.* 事实；士兵实体不入档，spawn 序号 storyState.bnpSpawnSeq 防翻倍。
-  - CityAdministrationService.serialize：{schemaVersion:1, cities, camps, playerResources}；城池初始数据在工程 `variables.cityStates`，服务未装配时只有黑板一路。
+  - CityAdministrationService.serialize：{schemaVersion:1, cities, camps, playerResources}；城池静态定义在工程 `worldLocations`（kind=city），初始/运行时动态状态在 blackboard `locationStates`（旧档 cityStates 由 GameLoader 迁移），服务未装配时只有黑板一路。
 - 创作文档：无专属编辑器。营建定义与工位白名单在项目 JSON 域编辑；内容库建筑走内容库编辑器的 buildings 类别；引用校验在 CandidateRuleValidator（construction.command 的 definitionId 引用检查）。
 
 ## 7. 扩展点

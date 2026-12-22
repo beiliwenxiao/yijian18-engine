@@ -200,7 +200,7 @@
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「第一工程原则」要求效率优先；「美术资源」一节要求内容定义写稳定的 `imageId`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，7,912 行）
+### 模块清单（27 个，7,915 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -213,7 +213,7 @@
 | [EntityInspectAdapter.js](file:///d:/yijian18-engine/src/core/scene/EntityInspectAdapter.js) | 211 | EntityInspectAdapter | inspect | EntityInspectAdapter - 实体信息聚合适配器（点选弹窗数据源） |
 | [PlayerDeathCountdown.js](file:///d:/yijian18-engine/src/core/scene/PlayerDeathCountdown.js) | 130 | PlayerDeathCountdown | start, update, awaitingConfirmation, confirm, dispose | 管理普通死亡的倒计时表现；实际掉落、检查点与复活仍委托既有命令事务 |
 | [PlayerSoulRespawn.js](file:///d:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js) | 223 | PlayerSoulRespawn | start, isPendingFor, awaitingConfirmation, update, confirm, cancelConfirmation, dispose | PlayerSoulRespawn - 普通死亡后的延期复活流程 |
-| [PlayerStronghold.js](file:///d:/yijian18-engine/src/core/scene/PlayerStronghold.js) | 60 |  |  | 有存档上下文时以剧情事实为准 |
+| [PlayerStronghold.js](file:///d:/yijian18-engine/src/core/scene/PlayerStronghold.js) | 63 |  |  | 有存档上下文时以剧情事实为准 |
 | [SceneEntityState.js](file:///d:/yijian18-engine/src/core/scene/SceneEntityState.js) | 24 | SceneEntityState | isDead | Shared entity-state predicates for scene projections and observers. |
 | [SceneEntityStore.js](file:///d:/yijian18-engine/src/core/scene/SceneEntityStore.js) | 143 | SceneEntityStore | getById, add, addEnemy, reclassifyAsCorpse, addPickup, addEquipmentItem, remove, removeMany … | 场景实体集合的唯一所有者；所有操作均原地修改稳定数组引用 |
 | [SceneNpcInteractionFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneNpcInteractionFlow.js) | 140 | SceneNpcInteractionFlow | updatePresence, handleInput | 通用 NPC 世界交互流 |

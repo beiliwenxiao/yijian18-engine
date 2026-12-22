@@ -50,7 +50,7 @@ const s07s08Methods = {
     if (this.currentSceneId !== 'S07' || !point || this._s07PointBusy) return false;
     const blackboard = this.gameLoader?.blackboard;
     const beforeStory = cloneData(blackboard?.get?.('storyState') || {});
-    const beforeCities = cloneData(blackboard?.get?.('cityStates') || []);
+    const beforeCities = cloneData(blackboard?.get?.('locationStates') || []);
     if (!blackboard || beforeStory.yuzhouRoute?.routeId !== 'xihua') {
       this._showScreenTip('只有已锁定西华路线的队伍才能提交阻滞点。', { title: '路线状态不符' });
       return false;
@@ -94,7 +94,7 @@ const s07s08Methods = {
     for (const [resource, amount] of Object.entries(cost)) resources[resource] -= amount;
     city.resources = resources;
     const cityCheck = this.gameLoader?.contentValidator?.validate?.(
-      city, 'city', `variables.cityStates[${cityIndex}]`
+      city, 'city', `variables.locationStates[${cityIndex}]`
     );
     if (cityCheck && !cityCheck.ok) {
       this._showScreenTip(`${point.label}会产生非法 CityState，提交已拒绝。`, { title: '状态校验失败' });
@@ -115,7 +115,7 @@ const s07s08Methods = {
     };
 
     this._s07PointBusy = true;
-    blackboard.set('cityStates', draftCities);
+    blackboard.set('locationStates', draftCities);
     blackboard.set('storyState', draftStory);
     try {
       const saved = await this.requestAutoSave({
@@ -131,7 +131,7 @@ const s07s08Methods = {
       );
       return true;
     } catch (error) {
-      blackboard.set('cityStates', beforeCities);
+      blackboard.set('locationStates', beforeCities);
       blackboard.set('storyState', beforeStory);
       this._showScreenTip(`阻滞点保存失败：${error?.message || error}，资源与剧情状态已回滚。`, { title: '提交失败' });
       return false;
@@ -214,7 +214,7 @@ const s07s08Methods = {
       const traveled = await this.teleportToChunk({ scene: sceneId, spawnRef, transition });
       return traveled !== false && !traveled?.cancelled;
     }
-    const city = (blackboard.get('cityStates') || []).find(entry => entry?.id === 'city.s07_xihua');
+    const city = (blackboard.get('locationStates') || []).find(entry => entry?.id === 'city.s07_xihua');
     if (!city) return false;
     const routeResult = this._buildS07RouteResult({ story: beforeStory, city, battleResult, battleMode });
     const draftStory = {

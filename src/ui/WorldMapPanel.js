@@ -974,8 +974,10 @@ export class WorldMapPanel extends UIElement {
 
   _cityStates() {
     const states = this._providers.getCityStates?.();
-    if (Array.isArray(states)) return states;
-    return this._providers.getProject?.()?.variables?.cityStates || [];
+    if (Array.isArray(states)) {
+      return states.filter(state => state?.kind === 'city' || String(state?.id || '').startsWith('city.'));
+    }
+    return (this._providers.getProject?.()?.worldLocations || []).filter(entry => entry?.kind === 'city');
   }
 
   /** 城池 id 前缀 city.sNN_* → 场景 SNN 锚点中心（世界坐标）。 */
@@ -1006,13 +1008,13 @@ export class WorldMapPanel extends UIElement {
     const logic = this._providers.getWorldLogic?.();
     const nodes = Array.isArray(logic?.nodes) ? logic.nodes : [];
     if (nodes.length === 0) return;
-    const cityStates = new Map(this._cityStates().map(state => [String(state?.id), state]));
+    const locationStates = new Map(this._cityStates().map(state => [String(state?.id), state]));
     for (const node of nodes) {
       if (!node?.id || !node.position) continue;
       const x = Number(node.position.x);
       const y = Number(node.position.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      const state = node.ref?.id != null ? cityStates.get(String(node.ref.id)) : null;
+      const state = node.ref?.id != null ? locationStates.get(String(node.ref.id)) : null;
       this._logicNodes.push({
         id: String(node.id),
         kind: node.kind || 'junction',

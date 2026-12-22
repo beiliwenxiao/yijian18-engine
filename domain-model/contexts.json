@@ -261,12 +261,12 @@
         "src/core/{WorldMapCell,ProjectWorldIndex}.js",
         "src/core/scene/WorldMapLoadSession.js",
         "src/ui/{MapPanel,Minimap,TravelMenuPanel,WorldMapPanel}.js",
-        "editor/{WorldLogicEditor,WorldMapEditor,WorldMapRoadLayer}.js",
-        "editor/world-map-editor.html",
+        "editor/{WorldLogicEditor,WorldLogicGraphEditor,WorldLogicDocument,WorldLogicSaveService,WorldLogicViewTransform,WorldMapEditor,WorldMapRoadLayer,WorldMapRoadNetwork}.js",
+        "editor/{world-map-editor,world-logic-editor}.html",
         "example/sanguo_zhangjiao/systems/{SanguoWorldRuntimeCoordinator,SanguoSceneNavigationFlow}.js"
       ],
-      "schemas": ["GAME_PROJECT_WORLD_MAP_REGION_SCHEMA", "GAME_PROJECT_WORLD_MAP_SCHEMA", "WORLD_LOGIC_SCHEMA"],
-      "content": { "projectKeys": ["worldMap", "worldLogic"] }
+      "schemas": ["GAME_PROJECT_WORLD_MAP_REGION_SCHEMA", "GAME_PROJECT_WORLD_MAP_SCHEMA", "WORLD_LOGIC_SCHEMA", "WORLD_LOCATION_SCHEMA", "LOCATION_STATE_SCHEMA"],
+      "content": { "projectKeys": ["worldMap", "worldLogic", "worldLocations"] }
     },
     {
       "id": "items",

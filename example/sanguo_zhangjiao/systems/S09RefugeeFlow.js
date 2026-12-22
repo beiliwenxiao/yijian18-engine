@@ -322,7 +322,7 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
   _getS09CityContext() {
     const blackboard = this.scene.gameLoader?.blackboard;
     const storyState = blackboard?.get?.('storyState') || null;
-    const cityStates = blackboard?.get?.('cityStates');
+    const cityStates = blackboard?.get?.('locationStates');
     const city = Array.isArray(cityStates)
       ? cityStates.find(entry => entry?.id === 'city.s09_guangzong_camp') || null
       : null;
@@ -478,13 +478,13 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     const blackboard = scene.gameLoader?.blackboard;
     const permissions = blackboard?.get?.('resourcePermissions') || {};
     if (permissions.S09?.food === true) return null;
-    const cityStates = blackboard?.get?.('cityStates');
+    const cityStates = blackboard?.get?.('locationStates');
     const cityIndex = Array.isArray(cityStates)
       ? cityStates.findIndex(city => city?.id === 'city.s09_guangzong_camp')
       : -1;
     if (cityIndex < 0 || !owner?.id) return { ok: false, code: 'missingS09CityState' };
     const cityValidation = scene.gameLoader?.contentValidator?.validate?.(
-      cityStates[cityIndex], 'city', `variables.cityStates[${cityIndex}]`
+      cityStates[cityIndex], 'city', `variables.locationStates[${cityIndex}]`
     );
     if (cityValidation && !cityValidation.ok) return { ok: false, code: 'invalidS09CityState' };
     const reputationBefore = Number(blackboard.get('reputation'));

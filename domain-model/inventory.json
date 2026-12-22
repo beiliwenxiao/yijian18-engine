@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T20:14:44.645Z",
+  "generatedAt": "2026-12-22T12:55:41.198Z",
   "stats": {
-    "modules": 808,
-    "lines": 319833
+    "modules": 816,
+    "lines": 325449
   },
   "contexts": [
     {
@@ -11,7 +11,7 @@
       "name": "引擎内核与注册表",
       "layer": "engine",
       "summary": "引擎启动、工程文档加载、通用工具与内容定义注册表",
-      "lines": 6148,
+      "lines": 6205,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/vite.config.js",
@@ -99,7 +99,7 @@
         },
         {
           "path": "src/core/GameLoader.js",
-          "lines": 830,
+          "lines": 831,
           "summary": "GameLoader - 数据驱动游戏装配器（P4）",
           "classes": ["GameLoader"],
           "methods": ["questTaskDefinitions", "assembleProgression", "validateProjectCandidate", "createValidationError", "getValidationReport", "getRegistry", "getConfigConsumer", "getConfigConsumptionStatus", "validatePlacementReferences", "load", "assemble", "lockDefinitionRevision", "bridgeEventSources", "dispose", "updateContext", "update"],
@@ -219,7 +219,7 @@
         },
         {
           "path": "src/data/schema/CanonicalSchemas.js",
-          "lines": 1161,
+          "lines": 1215,
           "summary": "跨内容、存档和集成边界共享的规范业务模型",
           "classes": [],
           "methods": ["validate"],
@@ -231,7 +231,7 @@
         },
         {
           "path": "src/data/schema/index.js",
-          "lines": 47,
+          "lines": 49,
           "summary": "",
           "classes": [],
           "methods": [],
@@ -264,12 +264,12 @@
         "network.social": 2,
         "character": 1,
         "render": 2,
+        "world.map": 2,
         "progression": 2,
         "combat": 1,
         "command.transaction": 4,
         "save": 1,
-        "production": 1,
-        "world.map": 1
+        "production": 1
       },
       "usedBy": {
         "asset": 2,
@@ -307,7 +307,7 @@
       "name": "场景运行时",
       "layer": "engine",
       "summary": "场景生命周期、帧管线、系统装配、区块流式加载与场景切换",
-      "lines": 14275,
+      "lines": 14320,
       "modules": [
         {
           "path": "src/core/LoadedChunk.js",
@@ -467,7 +467,7 @@
         },
         {
           "path": "src/core/scene/SceneGameplaySystemAssembler.js",
-          "lines": 4733,
+          "lines": 4778,
           "summary": "SceneGameplaySystemAssembler - 通用游戏场景系统装配器",
           "classes": ["SceneGameplaySystemAssembler"],
           "methods": ["initialize", "configureAbilities", "configureSharedSystems"],
@@ -672,7 +672,7 @@
         "items": 10,
         "ui.framework": 4,
         "war.army": 15,
-        "world.map": 4,
+        "world.map": 5,
         "progression": 10,
         "ai": 3,
         "production": 4,
@@ -2443,7 +2443,7 @@
       "name": "UI 框架",
       "layer": "engine",
       "summary": "面板系统、布局加载、桌面/移动策略与通用控件",
-      "lines": 15211,
+      "lines": 15212,
       "modules": [
         {
           "path": "editor/panel-editor.html",
@@ -2507,7 +2507,7 @@
         },
         {
           "path": "src/core/scene/ScenePanelLayout.js",
-          "lines": 1597,
+          "lines": 1598,
           "summary": "Boss 状态 HUD 显示距离（像素）",
           "classes": ["ScenePanelLayout"],
           "methods": ["dispose", "installItemIconResolver", "composeHud", "bindPlayer", "applyUILayout", "applyPanelLayout", "layoutPCFunctionButtons", "getScreenHudRect", "applyOnboardingUiProjection", "isOnboardingComponentVisible", "onResize", "syncTouchControlsForBackpack", "clearTouchControlsForBackpack", "updatePanelHover"],
@@ -3536,7 +3536,7 @@
       "name": "角色、NPC 与实体生命周期",
       "layer": "game",
       "summary": "玩家与 NPC 实体、阵营、属性、死亡倒计时与魂魄复活",
-      "lines": 7912,
+      "lines": 7915,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/data/CharactersConfig.js",
@@ -3648,7 +3648,7 @@
         },
         {
           "path": "src/core/scene/PlayerStronghold.js",
-          "lines": 60,
+          "lines": 63,
           "summary": "有存档上下文时以剧情事实为准",
           "classes": [],
           "methods": [],
@@ -3899,7 +3899,7 @@
       "name": "世界、地形与移动",
       "layer": "game",
       "summary": "地形碰撞与可落脚、移动寻路、跳跃攀爬飞行、场景交互与选取",
-      "lines": 16779,
+      "lines": 16800,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/Scene1Terrain.js",
@@ -4083,7 +4083,7 @@
         },
         {
           "path": "src/core/scene/SceneTerrainCollision.js",
-          "lines": 1209,
+          "lines": 1230,
           "summary": "SceneTerrainCollision - 地形碰撞与区域收集（框架级）",
           "classes": ["SceneTerrainCollision"],
           "methods": ["setJumpSystem", "setClimbSystem", "setWaterFlowSystem", "resolveEntities", "resolveTerrains", "isPositionBlocked", "queryWaterSurfaceAt", "isStandableLocation", "invalidate", "scanEntityJumpPath", "rememberEntityPosition", "resolvePond", "resolveTree", "resolveShape", "collectBuffZones", "renderBuffZones"],
@@ -4373,8 +4373,20 @@
       "name": "大地图与行军",
       "layer": "game",
       "summary": "世界地图单元格、地图与场景映射、路线与行军执行",
-      "lines": 13310,
+      "lines": 18526,
       "modules": [
+        {
+          "path": "editor/world-logic-editor.html",
+          "lines": 0,
+          "summary": "网页入口页面",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
         {
           "path": "editor/world-map-editor.html",
           "lines": 0,
@@ -4388,11 +4400,59 @@
           "commands": {}
         },
         {
+          "path": "editor/WorldLogicDocument.js",
+          "lines": 748,
+          "summary": "WorldLogicDocument - 世界逻辑路径层的无 DOM 文档/控制器",
+          "classes": ["WorldLogicDocument"],
+          "methods": ["setLogic", "getLogic", "isDirty", "markDirty", "getLayer", "getDiff", "getAutoLayer", "getDiffMessage", "getLastRebuildSummary", "hasAutoLayerProvider", "getNode", "getEdge", "moveNode", "updateNode", "updateEdge", "updateEdgeConditions"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
           "path": "editor/WorldLogicEditor.js",
-          "lines": 1492,
+          "lines": 1214,
           "summary": "WorldLogicEditor - 世界逻辑路径编辑器（模块 4 · 4B）",
           "classes": ["WorldLogicEditor"],
-          "methods": ["setLogic", "getLogic", "isDirty", "getLayer", "getViewMode", "setAutoLayer", "rebuildAutoLayer", "getDiff", "toggleDiff", "adoptDiffEntry", "keepManualDiff", "ignoreDiff", "adoptAllDiff", "jumpToScene", "setViewMode", "setMoverFaction"],
+          "methods": ["layer", "setLogic", "getLogic", "isDirty", "getLayer", "getViewMode", "setAutoLayer", "rebuildAutoLayer", "getDiff", "toggleDiff", "adoptDiffEntry", "keepManualDiff", "ignoreDiff", "adoptAllDiff", "jumpToScene", "setViewMode"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "editor/WorldLogicGraphEditor.js",
+          "lines": 3509,
+          "summary": "WorldLogicGraphEditor - 独立「据点与路径」编辑器页面控制器",
+          "classes": ["WorldLogicGraphEditor"],
+          "methods": ["init", "destroy", "save"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "editor/WorldLogicSaveService.js",
+          "lines": 175,
+          "summary": "WorldLogicSaveService - worldLogic 保存前的场景锚点对账、结构校验与提交",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "editor/WorldLogicViewTransform.js",
+          "lines": 141,
+          "summary": "WorldLogicViewTransform - 世界逻辑层坐标 → 屏幕像素变换的唯一工具",
+          "classes": [],
+          "methods": [],
           "events": {
             "emitted": [],
             "listened": []
@@ -4401,7 +4461,7 @@
         },
         {
           "path": "editor/WorldMapEditor.js",
-          "lines": 2655,
+          "lines": 2456,
           "summary": "WorldMapEditor - 大地图块编辑器 Tab（P6.3 全量美术与发布整理）",
           "classes": ["WorldMapEditor"],
           "methods": ["setProjectContext", "init", "loadFromProject", "save"],
@@ -4413,10 +4473,22 @@
         },
         {
           "path": "editor/WorldMapRoadLayer.js",
-          "lines": 231,
+          "lines": 234,
           "summary": "WorldMapRoadLayer - 世界地图编辑器的「路网」图层（只画、不改数据）",
           "classes": ["WorldMapRoadLayer"],
           "methods": ["setVisible", "isVisible", "setMode", "getMode", "render", "destroy"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "editor/WorldMapRoadNetwork.js",
+          "lines": 163,
+          "summary": "WorldMapRoadNetwork - Region 路网（roadEdges / 格道路标记 / cell.poi）的无 DOM CRUD",
+          "classes": [],
+          "methods": [],
           "events": {
             "emitted": [],
             "listened": []
@@ -4484,6 +4556,18 @@
           "commands": {}
         },
         {
+          "path": "src/core/world/WorldLocations.js",
+          "lines": 761,
+          "summary": "WorldLocations - 世界地点统一模型（B 方案",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
           "path": "src/core/world/WorldLogicDiff.js",
           "lines": 498,
           "summary": "WorldLogicDiff - 自动层 vs 人工修正层的差异模型（模块 4 · 4D）",
@@ -4521,7 +4605,7 @@
         },
         {
           "path": "src/core/world/WorldMapExtractor.js",
-          "lines": 270,
+          "lines": 281,
           "summary": "WorldMapExtractor - 世界地图 → 自动逻辑层抽取（模块 4 · 4E）",
           "classes": [],
           "methods": [],
@@ -4533,7 +4617,7 @@
         },
         {
           "path": "src/core/world/WorldMarchExecutor.js",
-          "lines": 172,
+          "lines": 208,
           "summary": "WorldMarchExecutor - 无实体军团的大地图行军执行器（模块 4 · 4A）",
           "classes": ["WorldMarchExecutor"],
           "methods": ["execute"],
@@ -4545,10 +4629,10 @@
         },
         {
           "path": "src/core/world/WorldRouteLayer.js",
-          "lines": 880,
+          "lines": 1024,
           "summary": "WorldRouteLayer - 世界逻辑路径层 + 通行色投影（模块 4 · 4A）",
           "classes": ["WorldRouteLayer"],
-          "methods": ["load", "getValidation", "setMoverFaction", "invalidate", "revision", "getNode", "getEdge", "getRoad", "getOwner", "getSnapshot", "shortestPath", "findNearestNode", "resolveTarget", "buildCellOverlay", "buildPreview", "buildEdgeLines"],
+          "methods": ["load", "upsertVirtualNode", "removeVirtualNode", "getVirtualNodeIds", "getValidation", "setMoverFaction", "invalidate", "revision", "getNode", "getEdge", "getRoad", "getOwner", "getSnapshot", "shortestPath", "findNearestNode", "resolveTarget"],
           "events": {
             "emitted": [],
             "listened": []
@@ -4605,7 +4689,7 @@
         },
         {
           "path": "src/ui/WorldMapPanel.js",
-          "lines": 2558,
+          "lines": 2560,
           "summary": "面板内边距与标题栏/图例高度",
           "classes": ["WorldMapPanel<UIElement>"],
           "methods": ["setHandlers", "setDataProviders", "open", "selectMarkerById", "close", "toggle", "refreshLayout", "worldToMap", "mapToScreen", "handleInput", "handleMouseClick", "render", "beginTargetOrder"],
@@ -4622,17 +4706,18 @@
         "ui.framework": 4,
         "war.army": 2,
         "input.platform": 1,
+        "editor.infra": 6,
         "editor.scene": 2,
-        "asset": 1,
-        "editor.infra": 4
+        "asset": 1
       },
       "usedBy": {
-        "scene.runtime": 4,
-        "engine.kernel": 1,
+        "engine.kernel": 2,
+        "scene.runtime": 5,
         "ui.framework": 4,
         "editor.infra": 7,
         "editor.scene": 2,
-        "game.story": 7
+        "game.story": 7,
+        "tooling": 1
       },
       "events": {
         "emitted": [],
@@ -6073,7 +6158,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 16782,
+      "lines": 16948,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -6089,7 +6174,7 @@
         },
         {
           "path": "src/core/scene/SceneArmyCommandInputFlow.js",
-          "lines": 950,
+          "lines": 1029,
           "summary": "SceneArmyCommandInputFlow - 战场指挥输入流（模块 15 · M15-1）",
           "classes": ["SceneArmyCommandInputFlow"],
           "methods": ["attach", "active", "armyMode", "update", "toggleArmyMode", "enterArmyMode", "exitArmyMode", "handleArmyModeModalInput", "isTouchPlacementActive", "cancelTouchPlacement", "touchStart", "touchMove", "touchEnd", "handlePlacementModalInput", "renderWheel"],
@@ -6101,7 +6186,7 @@
         },
         {
           "path": "src/core/scene/SceneArmyOrderFlow.js",
-          "lines": 2164,
+          "lines": 2220,
           "summary": "SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B）",
           "classes": ["SceneArmyOrderFlow"],
           "methods": ["attach", "update", "syncArmies", "requestPersist", "getPendingEncounter", "decideEncounter", "reinforceArmy", "withdrawSoldiers", "syncPlayerRosterComposition", "interveneSiege", "finishSiegeIntervention", "listSieges", "handleEnterNode", "handleEdgeTraversed"],
@@ -6173,7 +6258,7 @@
         },
         {
           "path": "src/systems/ArmyOrderSystem.js",
-          "lines": 1058,
+          "lines": 1061,
           "summary": "ArmyOrderSystem - 武装单位战略指令系统（模块 3 · 3B）",
           "classes": ["ArmyOrderSystem"],
           "methods": ["getOrderDefinitions", "registerUnit", "disbandUnit", "clearCommander", "getUnit", "listUnits", "issueOrder", "cancelOrder", "commitDeployment", "applyTempDeployment", "lockDeployment", "releaseDeployment", "isDeployLocked", "setFormation", "issueBattleOrder", "getBattleIdentity"],
@@ -6296,10 +6381,10 @@
         },
         {
           "path": "src/ui/ArmyCommandWheel.js",
-          "lines": 288,
+          "lines": 316,
           "summary": "ArmyCommandWheel - 战场指挥轮盘（模块 15",
           "classes": ["ArmyCommandWheel"],
-          "methods": ["open", "close", "visible", "page", "highlighted", "center", "items", "setDisabled", "isDisabled", "setSources", "updatePointer", "getCurrentItem", "render"],
+          "methods": ["open", "close", "visible", "page", "highlighted", "center", "items", "setDisabled", "isDisabled", "setSources", "updatePointer", "release", "getCurrentItem", "render"],
           "events": {
             "emitted": [],
             "listened": []
@@ -7607,7 +7692,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 22691,
+      "lines": 22700,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7923,7 +8008,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js",
-          "lines": 783,
+          "lines": 792,
           "summary": "《三国张角传》的 GameProject 装配协调器",
           "classes": ["SanguoGameLoaderCoordinator<SceneFlowCoordinator>"],
           "methods": [],
@@ -8009,7 +8094,7 @@
       "name": "编辑器基础设施",
       "layer": "editor",
       "summary": "规范文档模型、编辑会话与事务客户端、内容校验、编辑器文件接口",
-      "lines": 11865,
+      "lines": 11870,
       "modules": [
         {
           "path": "editor/CanonicalDocumentModel.js",
@@ -8109,7 +8194,7 @@
         },
         {
           "path": "editor/EditorShared.js",
-          "lines": 629,
+          "lines": 631,
           "summary": "EditorShared - 编辑器多页面共享模块",
           "classes": ["EditorPageContext"],
           "methods": ["init", "setCurrentGame", "getSceneDocuments", "getPlacementOptions", "getGameId", "getGameName", "withGameParams"],
@@ -8229,7 +8314,7 @@
         },
         {
           "path": "src/core/validation/CandidateRuleValidator.js",
-          "lines": 782,
+          "lines": 785,
           "summary": "完整候选的 schema/reference/business-rule 聚合器",
           "classes": ["CandidateRuleValidator"],
           "methods": ["validateSchema", "validateReferences", "validateBusinessRules"],
@@ -8508,7 +8593,7 @@
         "editor.library": 1,
         "ui.framework": 2,
         "editor.quest": 2,
-        "world.map": 4,
+        "world.map": 6,
         "game.story": 1,
         "tooling": 3
       },
@@ -9210,7 +9295,7 @@
       "name": "研发工具",
       "layer": "tooling",
       "summary": "资产生成、内容审计、探针脚本，以及领域模型的提取脚本与查看页",
-      "lines": 25714,
+      "lines": 25771,
       "modules": [
         {
           "path": "domain-model/DomainModelViewer.js",
@@ -9984,6 +10069,18 @@
           "path": "scripts/migrate-root-bone.mjs",
           "lines": 155,
           "summary": "migrate-root-bone.mjs —— 骨骼结构迁移",
+          "classes": [],
+          "methods": [],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "scripts/migrate-world-locations.mjs",
+          "lines": 57,
+          "summary": "迁移/重生成 worldLocations + locationStates + worldLogic（B 方案）",
           "classes": [],
           "methods": [],
           "events": {
@@ -10799,6 +10896,7 @@
       ],
       "deps": {
         "animation": 53,
+        "world.map": 1,
         "editor.infra": 3,
         "narrative": 2
       },
@@ -11571,7 +11669,7 @@
           ["resourceNodes", "array", true],
           ["fieldStructures", "array", true],
           ["vehicles", "array", true],
-          ["cityStates", "array", true],
+          ["locationStates", "array", true],
           ["warState", "object", true],
           ["progressionState", "object", true],
           ["appliedBattleResultIds", "array", true],
@@ -11683,6 +11781,7 @@
           ["scenarios", "array", false],
           ["capabilityCatalog", "array", false],
           ["strategyCatalog", "array", false],
+          ["worldLocations", "array", false],
           ["variables", "object", true],
           ["worldMap", "object", true],
           ["scenes", "array", true],
@@ -11774,6 +11873,35 @@
         ]
       },
       {
+        "name": "LOCATION_STATE_SCHEMA",
+        "id": "locationState",
+        "fields": [
+          ["id", "string", true],
+          ["kind", "string", false],
+          ["name", "string", false],
+          ["factionId", "string", false],
+          ["sceneId", "string", false],
+          ["nodeId", "string", false],
+          ["schemaVersion", "integer", true],
+          ["buildingLevel", "integer", false],
+          ["resources", "object", false],
+          ["damageRatio", "number", false],
+          ["buildingDamage", "object", false],
+          ["morale", "integer", false],
+          ["damagePausedUntilDay", "integer", false],
+          ["population", "object", false],
+          ["production", "object", false],
+          ["settledDay", "integer", false],
+          ["status", "string", false],
+          ["destroyed", "boolean", false],
+          ["boats", "integer", false],
+          ["breached", "boolean", false],
+          ["active", "boolean", false],
+          ["lootedUntilDay", "integer", false],
+          ["config", "object", false]
+        ]
+      },
+      {
         "name": "POSITION_SCHEMA",
         "id": "position",
         "fields": [
@@ -11831,6 +11959,25 @@
           ["dealMultiplier", "object", false],
           ["damageTakenFrom", "object", false]
         ]
+      },
+      {
+        "name": "WORLD_LOCATION_SCHEMA",
+        "id": "worldLocation",
+        "fields": [
+          ["id", "string", true],
+          ["kind", "string", true],
+          ["name", "string", true],
+          ["mapName", "string", false],
+          ["nodeId", "string", false],
+          ["factionId", "string", false],
+          ["sceneId", "string", false],
+          ["regionId", "string", false],
+          ["cell", "array", false],
+          ["anchor", "string", false],
+          ["position", "object", false],
+          ["ref", "object", false],
+          ["config", "object", false]
+        ]
       }
     ]
   },
@@ -11862,6 +12009,7 @@
       "buildingNpc": "object{3}",
       "logistics": "object{19}",
       "shards": "object{7}",
+      "worldLocations": "array[18]",
       "commands": "array[136]",
       "dialogues": "array[59]",
       "library": "object{22}",

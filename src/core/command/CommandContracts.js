@@ -186,7 +186,7 @@ export function cloneCommandValue(value) {
  * 命令历史（OperationLedger / EventJournal）的持久化瘦身。
  *
  * 只移除两类已确认的重复大对象：state.transaction 结果中与 campaignContent 权威黑板
- * 重复的整份 story/cityStates，以及 world.teleport 返回值里的完整 chunk.sceneData。
+ * 重复的整份 story/locationStates，以及 world.teleport 返回值里的完整 chunk.sceneData。
  * 不做递归遍历，其他命令的 value 原样保留。输入必须是已经克隆的历史记录。
  */
 export function compactCommandHistoryValue(value) {
@@ -195,7 +195,7 @@ export function compactCommandHistoryValue(value) {
   if (typeof value.definitionId === 'string'
     && isObject(value.state)
     && (Object.prototype.hasOwnProperty.call(value.state, 'story')
-      || Object.prototype.hasOwnProperty.call(value.state, 'cityStates'))) {
+      || Object.prototype.hasOwnProperty.call(value.state, 'locationStates'))) {
     delete value.state;
     changed = true;
   }

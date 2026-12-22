@@ -65,6 +65,7 @@ import { ArmyOrderSystem } from '../../systems/ArmyOrderSystem.js';
 import { SceneArmyOrderFlow } from './SceneArmyOrderFlow.js';
 import { WorldRouteLayer } from '../world/WorldRouteLayer.js';
 import { WorldMarchExecutor } from '../world/WorldMarchExecutor.js';
+import { CITY_LOCATION_KIND, findLocationState } from '../world/WorldLocations.js';
 import { EncounterResolver } from '../../systems/world/EncounterResolver.js';
 import { PassTariffSystem } from '../../systems/world/PassTariffSystem.js';
 import { DownedDropService } from '../../systems/DownedDropService.js';
@@ -371,7 +372,6 @@ export class SceneGameplaySystemAssembler {
     // 军团指挥（M1）：编组选择 + 点地移动 + 命令达成倒计时；设计见 .trae/rules-archive/army-command-design.md
     // NPC 队伍编制（军职阶梯自适应方阵 / 百人大队）：AI、军团、碰撞/地形共用同一份
     scene.npcSquadSystem = new NpcSquadSystem();
-    scene.armyCommandFlow = new SceneArmyCommandFlow(scene);
     // 军阵状态 HUD 与减员动画（模块 16 阶段 3）
     scene.formationHud = new FormationHud(scene);
     // 统一战报系统（模块 17）：独立存储，主存档只保留战报引用/按玩家 ID 查询
@@ -404,6 +404,7 @@ export class SceneGameplaySystemAssembler {
       deltaTime => scene.mainBannerSystem?.update?.(deltaTime),
       'mainBanner'
     );
+    scene.armyCommandFlow = new SceneArmyCommandFlow(scene);
     scene.armyCommandFlow.attach();
     // 战场指挥输入流（模块 15 · M15-1）：右键 release-based + 长按轮盘 + 选点态；
     // 运行时读取 scene.companionSquadSystem / armyCommandFlow，故可先于名册装配创建
@@ -1215,6 +1216,10 @@ export class SceneGameplaySystemAssembler {
           getDay: armyOrderConfig.getDay,
           getOwnership: armyOrderConfig.getOwnership
             || (nodeId => this._worldNodeFaction(scene, nodeId)),
+          getLocationState: locationId => findLocationState(
+            scene.gameLoader?.blackboard?.get?.('locationStates'),
+            locationId
+          ),
           moverFactionId: armyOrderConfig.factionId || null
         })
         : null;
@@ -1314,7 +1319,7 @@ export class SceneGameplaySystemAssembler {
           resolveHero: heroId => heroRegistry?.get?.(heroId) || null,
           resolveFormation: formationId => formationRegistry?.get?.(formationId) || null,
           resolveCommanderState: resolveStrategicCommander,
-          getCityState: cityId => (scene.gameLoader?.blackboard?.get?.('cityStates') || [])
+          getCityState: cityId => (scene.gameLoader?.blackboard?.get?.('locationStates') || [])
             .find(city => city && String(city.id) === String(cityId)) || null,
           now: armyOrderConfig.now
         })
@@ -2911,11 +2916,6 @@ export class SceneGameplaySystemAssembler {
       });
     }
 
-    // 生产快照：可选 provider——旧档缺 `gameplay.production` 段不拒档；
-    // 有该段时恢复工单/预扣凭证/工位占用，成品入库仍由场景事务完成（不重复扣料、不重复产出）。
-    if (typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
-      const productionProvider = createProductionSnapshotProvider(productionSystem, {
-        resolveInventory: id => this._resolveInventory(id)
     // 历史战报引用快照（模块 17）：主存档只存战报 id 引用，战报正文在独立 BattleReportStore
     if (scene.battleReportSystem && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
       scene.sceneRuntime.registerSnapshotProvider('gameplay.battleReports', {
@@ -2934,6 +2934,11 @@ export class SceneGameplaySystemAssembler {
       });
     }
 
+    // 生产快照：可选 provider——旧档缺 `gameplay.production` 段不拒档；
+    // 有该段时恢复工单/预扣凭证/工位占用，成品入库仍由场景事务完成（不重复扣料、不重复产出）。
+    if (typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
+      const productionProvider = createProductionSnapshotProvider(productionSystem, {
+        resolveInventory: id => this._resolveInventory(id)
       });
       if (productionProvider) {
         scene.sceneRuntime.registerSnapshotProvider('gameplay.production', productionProvider);
@@ -3195,12 +3200,49 @@ export class SceneGameplaySystemAssembler {
    * @private
    */
   _planWorldRoute(layer, { state, target, point }) {
+    const resolveDestinationPoint = () => {
+      if (point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y))) {
+        return { x: Number(point.x), y: Number(point.y) };
+      }
+      if (target && typeof target === 'object') {
+        const raw = target.position || target;
+        if (Number.isFinite(Number(raw?.x)) && Number.isFinite(Number(raw?.y))) {
+          return { x: Number(raw.x), y: Number(raw.y) };
+        }
+        const nodeId = layer.resolveTarget(target, { maxSnapDistance: 320 });
+        const node = nodeId ? layer.getNode(nodeId) : null;
+        if (node?.position && Number.isFinite(Number(node.position.x)) && Number.isFinite(Number(node.position.y))) {
+          return { x: Number(node.position.x), y: Number(node.position.y) };
+        }
+      }
+      return null;
+    };
+    // 有路优先、无路直达：路径不存在/目标不在路网/被阻断时降级为直线行军，不拒绝军令。
+    const directFallback = reason => {
+      const dest = resolveDestinationPoint();
+      const originPos = state?.position;
+      const hasOrigin = originPos
+        && Number.isFinite(Number(originPos.x))
+        && Number.isFinite(Number(originPos.y));
+      if (!dest || !hasOrigin) return { ok: false, code: reason || 'unknownNode' };
+      const distance = Math.hypot(dest.x - Number(originPos.x), dest.y - Number(originPos.y));
+      return {
+        ok: true,
+        direct: true,
+        fallbackReason: reason || 'noPath',
+        nodeIds: [],
+        edgeIds: [],
+        points: [{ x: Number(originPos.x), y: Number(originPos.y) }, dest],
+        totalDistance: distance,
+        revision: layer.revision
+      };
+    };
     const origin = layer.findNearestNode(state?.position, { maxDistance: 320 });
-    if (!origin) return { ok: false, code: 'unknownNode' };
+    if (!origin) return directFallback('unknownNode');
     const destinationId = layer.resolveTarget(target ?? point ?? null, { maxSnapDistance: 320 });
-    if (!destinationId) return { ok: false, code: 'unknownNode' };
+    if (!destinationId) return directFallback('unknownNode');
     const path = layer.shortestPath(origin.nodeId, destinationId);
-    if (!path?.ok) return { ok: false, code: path?.code || 'noPath' };
+    if (!path?.ok) return directFallback(path?.code || 'noPath');
     const points = path.nodeIds
       .map(nodeId => layer.getNode(nodeId)?.position)
       .filter(Boolean)
@@ -3231,14 +3273,17 @@ export class SceneGameplaySystemAssembler {
     const refId = node.ref?.id != null
       ? String(node.ref.id)
       : (node.kind === 'city' ? String(nodeId) : null);
-    const cityStates = scene.gameLoader?.blackboard?.get?.('cityStates');
-    const city = refId && Array.isArray(cityStates)
-      ? cityStates.find(entry => String(entry?.id) === refId)
+    const locationStates = scene.gameLoader?.blackboard?.get?.('locationStates');
+    const locationId = refId || String(nodeId);
+    const location = Array.isArray(locationStates)
+      ? locationStates.find(entry => String(entry?.id) === locationId)
       : null;
-    if (city?.factionId != null) return String(city.factionId);
+    if (node.kind === CITY_LOCATION_KIND && location?.factionId != null) return String(location.factionId);
+    if (location?.factionId != null && node.kind !== 'pass') return String(location.factionId);
     if (node.kind === 'pass') {
       const passState = scene.armyOrderSystem?.getUnit?.(String(nodeId));
       if (passState?.factionId != null) return String(passState.factionId);
+      if (location?.factionId != null) return String(location.factionId);
     }
     if (node.kind === 'banditLair' && scene.banditLairSystem?.isActive) {
       const day = scene.banditLairSystem.getDay?.() ?? undefined;
@@ -3495,14 +3540,14 @@ export class SceneGameplaySystemAssembler {
       if (missing) return missing;
       let target = payload.target
         || (payload.targetId != null ? foodLedgerSystem.camps.get(String(payload.targetId)) : null);
-      // 城池粮仓（粮道二期 A2）：targetId 未命中军营/粮仓时查城池——cityStates 是城库正式事实源
+      // 城池粮仓（粮道二期 A2）：targetId 未命中军营/粮仓时查地点状态——locationStates 是城库正式事实源
       // （SupplySystem commitCities 同一写通道），快照进 raze 后按剩余量整表写回黑板。
-      let cityStates = null;
+      let locationStates = null;
       let cityState = null;
       if (!target && payload.targetId != null) {
-        cityStates = scene.gameLoader?.blackboard?.get?.('cityStates');
-        cityState = Array.isArray(cityStates)
-          ? cityStates.find(entry => entry && String(entry?.id) === String(payload.targetId))
+        locationStates = scene.gameLoader?.blackboard?.get?.('locationStates');
+        cityState = Array.isArray(locationStates)
+          ? locationStates.find(entry => entry && String(entry?.id) === String(payload.targetId))
           : null;
         if (cityState) {
           target = { kind: 'city', id: cityState.id, stock: { food: Math.max(0, Number(cityState.resources?.food) || 0) } };
@@ -3519,7 +3564,7 @@ export class SceneGameplaySystemAssembler {
       if (result?.ok && cityState) {
         // 快照剩余量写回（raze 直接改传入对象； recovered 抢回部分由触发器按返回值自行编排）
         cityState.resources = { ...(cityState.resources || {}), food: Math.max(0, Number(target.stock.food) || 0) };
-        scene.gameLoader?.blackboard?.set?.('cityStates', cityStates);
+        scene.gameLoader?.blackboard?.set?.('locationStates', locationStates);
       }
       if (result?.ok) sync();
       return result;

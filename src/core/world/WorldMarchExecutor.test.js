@@ -1,10 +1,13 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- *
+ * 
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
- * @date      2026-11-10
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import { describe, it, expect } from 'vitest';
@@ -127,5 +130,58 @@ describe('WorldMarchExecutor', () => {
     const result = executor.execute({ state, order: {}, stepMs: 100 });
     expect(result.status).toBe('completed');
     expect(state.position).toEqual({ x: 300, y: 0 });
+  });
+});
+
+describe('WorldMarchExecutor · 无路直达兜底（direct route）', () => {
+  const directRoute = (overrides = {}) => ({
+    direct: true,
+    fallbackReason: 'noRoute',
+    nodeIds: [],
+    edgeIds: [],
+    points: [{ x: 0, y: 0 }, { x: 300, y: 400 }],
+    index: 1,
+    progress: 0,
+    ...overrides
+  });
+
+  it('沿 points 直线推进，按 totalDistance 计进度并抵达终点', () => {
+    const layer = buildLayer();
+    const executor = new WorldMarchExecutor({ layer, marchSpeed: 100 });
+    const state = buildState(directRoute(), { x: 0, y: 0 });
+    let result = executor.execute({ state, order: {}, stepMs: 1000 });
+    expect(result.status).toBe('executing');
+    // 500px 全程，1 秒走 100px（3-4-5 方向）
+    expect(state.route.totalDistance).toBeCloseTo(500);
+    expect(state.position.x).toBeCloseTo(60);
+    expect(state.position.y).toBeCloseTo(80);
+    expect(result.progress).toBeCloseTo(0.2);
+
+    for (let step = 0; step < 10 && result.status !== 'completed'; step += 1) {
+      result = executor.execute({ state, order: {}, stepMs: 1000 });
+    }
+    expect(result.status).toBe('completed');
+    expect(state.position).toEqual({ x: 300, y: 400 });
+    expect(state.route.progress).toBe(1);
+  });
+
+  it('押送速度倍率生效', () => {
+    const layer = buildLayer();
+    const executor = new WorldMarchExecutor({ layer, marchSpeed: 100 });
+    const state = buildState(directRoute(), { x: 0, y: 0 });
+    state.prisonerSpeedMultiplier = 0.5;
+    const result = executor.execute({ state, order: {}, stepMs: 1000 });
+    expect(result.progress).toBeCloseTo(0.1);
+    expect(state.position.x).toBeCloseTo(30);
+  });
+
+  it('points 不足两个或终点非法 → routeMissing', () => {
+    const layer = buildLayer();
+    const executor = new WorldMarchExecutor({ layer, marchSpeed: 100 });
+    expect(executor.execute({
+      state: { position: { x: 0, y: 0 }, route: directRoute({ points: [{ x: 0, y: 0 }] }) },
+      order: {},
+      stepMs: 500
+    })).toMatchObject({ status: 'failed', code: 'routeMissing' });
   });
 });

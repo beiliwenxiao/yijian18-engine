@@ -292,13 +292,25 @@ function configureSharedClassEffects(gameLoader) {
     published?.catch?.(error => console.warn(`[Sanguo][${reason}] 发布 ${event} 失败:`, error));
   };
   const projectSupply = gameLoader?.project?.supply || null;
+  const readRuntimeCities = () => cloneData(
+    (gameLoader?.blackboard?.get?.('locationStates') || []).filter(
+      entry => entry?.kind === 'city' || String(entry?.id || '').startsWith('city.')
+    )
+  );
+  const commitRuntimeCities = draft => {
+    const current = cloneData(gameLoader?.blackboard?.get?.('locationStates') || []);
+    const patchById = new Map((draft || []).map(entry => [String(entry?.id), cloneData(entry)]));
+    const merged = current.map(entry => patchById.get(String(entry?.id)) || entry);
+    for (const entry of draft || []) {
+      if (!current.some(item => String(item?.id) === String(entry?.id))) merged.push(cloneData(entry));
+    }
+    gameLoader?.blackboard?.set?.('locationStates', merged);
+    return true;
+  };
   const supplySystemConfig = projectSupply ? {
     config: projectSupply,
-    readCities: () => cloneData(gameLoader?.blackboard?.get?.('cityStates') || []),
-    commitCities: draft => {
-      gameLoader?.blackboard?.set?.('cityStates', cloneData(draft));
-      return true;
-    },
+    readCities: readRuntimeCities,
+    commitCities: commitRuntimeCities,
     itemResolver: itemId => cloneData(itemRegistry?.get?.(itemId) || null),
     getDay: () => this.timeSystem?.getCurrentDay?.() || 1,
     createEventId: createSupplyEventId,
@@ -412,11 +424,8 @@ function configureSharedClassEffects(gameLoader) {
   } : null;
   const cityAdminSystemConfig = projectLogistics ? {
     config: gameLoader?.project?.cityAdmin || {},
-    readCities: () => cloneData(gameLoader?.blackboard?.get?.('cityStates') || []),
-    commitCities: draft => {
-      gameLoader?.blackboard?.set?.('cityStates', cloneData(draft));
-      return true;
-    },
+    readCities: readRuntimeCities,
+    commitCities: commitRuntimeCities,
     constructionDefinitions: constructionConfig.definitions || [],
     getDay: () => Number(gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
     onEvent: (event, data) => publishGameplayEvent('cityAdmin', event, data)

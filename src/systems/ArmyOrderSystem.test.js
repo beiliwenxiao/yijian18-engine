@@ -1,9 +1,13 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- *
+ * 
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
- * @date      2026-11-10
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -361,6 +365,45 @@ describe('ArmyOrderSystem · M4 4A 逻辑路径接线', () => {
     expect(result.route).toBeNull();
     expect(system.getUnit('army.s02.guard').route).toBeNull();
     expect(result.order.totalDistance).toBeCloseTo(500);
+  });
+
+  it('planner 返回有路优先失败后的 direct 兜底路线 → 保留 direct/fallbackReason/points', () => {
+    const { system } = makeSystem({
+      routePlanner: () => ({
+        ok: true,
+        direct: true,
+        fallbackReason: 'noRoute',
+        nodeIds: [],
+        edgeIds: [],
+        points: [{ x: 100, y: 0 }, { x: 400, y: 0 }],
+        totalDistance: 300,
+        revision: 4
+      })
+    });
+    registerArmy(system);
+    const result = system.issueOrder({ unitId: 'army.s02.guard', order: 'move', target: { x: 400, y: 0 } });
+    expect(result.ok).toBe(true);
+    expect(result.route).toMatchObject({
+      direct: true,
+      fallbackReason: 'noRoute',
+      points: [{ x: 100, y: 0 }, { x: 400, y: 0 }],
+      totalDistance: 300,
+      travelled: 0,
+      progress: 0,
+      nodeIds: [],
+      status: 'marching'
+    });
+    expect(result.order.totalDistance).toBe(300);
+    expect(system.getUnit('army.s02.guard').route.direct).toBe(true);
+
+    const snapshot = system.serialize();
+    const restored = new ArmyOrderSystem({ now: () => 1000 });
+    expect(restored.restore(snapshot).ok).toBe(true);
+    expect(restored.getUnit('army.s02.guard').route).toMatchObject({
+      direct: true,
+      fallbackReason: 'noRoute',
+      points: [{ x: 100, y: 0 }, { x: 400, y: 0 }]
+    });
   });
 
   it('cancelOrder 清 route；非 march 指令也清掉旧 route', () => {

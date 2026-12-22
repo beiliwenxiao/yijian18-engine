@@ -2263,6 +2263,22 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "craft.production.recipe.harness",
+    "name": "工坊产出：马具 ×1",
+    "transaction": {
+      "inventory": {
+        "addEntries": [
+          {
+            "itemId": "item.horse.harness",
+            "quantity": 1
+          }
+        ],
+        "type": "batchAdd"
+      }
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "craft.production.recipe.leather",
     "name": "制皮架产出：皮革 ×1",
     "transaction": {

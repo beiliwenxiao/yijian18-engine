@@ -1,12 +1,25 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ * 
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { extractWorldLogic } from './WorldMapExtractor.js';
+import { validateWorldLogic } from './WorldRouteLayer.js';
 
 const CHUNK_W = 1280;
 const CHUNK_H = 720;
 
-/** 造一个最小 project：1 个 region + cityStates + roadEdges。 */
-function makeProject({ cells = [], cityStates = [], roadEdges = [], chunkWidth = CHUNK_W, chunkHeight = CHUNK_H } = {}) {
+/** 造一个最小 project：1 个 region + worldLocations（城池）+ roadEdges。 */
+function makeProject({ cells = [], locations = [], roadEdges = [], chunkWidth = CHUNK_W, chunkHeight = CHUNK_H } = {}) {
   return {
     worldMap: {
       regions: [{
@@ -18,7 +31,7 @@ function makeProject({ cells = [], cityStates = [], roadEdges = [], chunkWidth =
         roadEdges
       }]
     },
-    variables: { cityStates }
+    worldLocations: locations.map(item => ({ kind: 'city', ...item }))
   };
 }
 
@@ -31,7 +44,7 @@ describe('WorldMapExtractor 读取顺序（cityStates → city → cell.poi → 
         [plain(), plain()],
         [plain(), plain({ sceneId: 'S09' })]
       ],
-      cityStates: [{ id: 'city.s09_camp', name: '广宗营地', factionId: 'yellow_turban' }]
+      locations: [{ id: 'city.s09_camp', name: '广宗营地', factionId: 'yellow_turban' }]
     });
     const { nodes, edges } = extractWorldLogic(project);
     expect(nodes).toEqual([{
@@ -49,7 +62,7 @@ describe('WorldMapExtractor 读取顺序（cityStates → city → cell.poi → 
   it('城市找不到承载格只记 gap，不猜位置', () => {
     const project = makeProject({
       cells: [[plain()]],
-      cityStates: [{ id: 'city.s99_none', name: '不存在' }]
+      locations: [{ id: 'city.s99_none', name: '不存在' }]
     });
     const { nodes, gaps } = extractWorldLogic(project);
     expect(nodes).toEqual([]);
@@ -72,7 +85,7 @@ describe('WorldMapExtractor 读取顺序（cityStates → city → cell.poi → 
   it('无道路标记不出边：只有 cell.road 而没有 roadEdges 时零边并记 gap', () => {
     const project = makeProject({
       cells: [[plain({ road: true, sceneId: 'S01' }), plain({ road: true, sceneId: 'S02' })]],
-      cityStates: [
+      locations: [
         { id: 'city.s01_camp', name: '甲' },
         { id: 'city.s02_camp', name: '乙' }
       ]
@@ -85,7 +98,7 @@ describe('WorldMapExtractor 读取顺序（cityStates → city → cell.poi → 
   it('roadEdges 两端都能落名才出边，端点无法落名记 gap', () => {
     const project = makeProject({
       cells: [[plain({ sceneId: 'S01' }), plain({ sceneId: 'S02' }), plain()]],
-      cityStates: [
+      locations: [
         { id: 'city.s01_camp', name: '甲' },
         { id: 'city.s02_camp', name: '乙' }
       ],
@@ -106,7 +119,7 @@ describe('WorldMapExtractor 读取顺序（cityStates → city → cell.poi → 
   it('渡口相邻的边标 ferry 并在 conditions 里带上 crossingNodeId', () => {
     const project = makeProject({
       cells: [[plain({ sceneId: 'S01' }), plain({ poi: 'ferry' })]],
-      cityStates: [{ id: 'city.s01_camp', name: '甲' }],
+      locations: [{ id: 'city.s01_camp', name: '甲' }],
       roadEdges: [[[0, 0], [0, 1]]]
     });
     const { edges } = extractWorldLogic(project);
@@ -120,7 +133,7 @@ describe('WorldMapExtractor 读取顺序（cityStates → city → cell.poi → 
         [plain({ sceneId: 'S01', road: true }), plain({ road: true }), plain({ sceneId: 'S02', road: true })],
         [plain(), plain({ sceneId: 'S03', road: true }), plain()]
       ],
-      cityStates: [
+      locations: [
         { id: 'city.s01_camp', name: '甲' },
         { id: 'city.s02_camp', name: '乙' },
         { id: 'city.s03_camp', name: '丙' }
@@ -158,14 +171,12 @@ describe('WorldMapExtractor 读取顺序（cityStates → city → cell.poi → 
           }
         ]
       },
-      variables: {
-        cityStates: [
-          { id: 'city.s01_camp', name: '甲' },
-          { id: 'city.s02_camp', name: '乙' },
-          { id: 'city.s11_camp', name: '丙' },
-          { id: 'city.s12_camp', name: '丁' }
-        ]
-      }
+      worldLocations: [
+        { id: 'city.s01_camp', kind: 'city', name: '甲' },
+        { id: 'city.s02_camp', kind: 'city', name: '乙' },
+        { id: 'city.s11_camp', kind: 'city', name: '丙' },
+        { id: 'city.s12_camp', kind: 'city', name: '丁' }
+      ]
     };
     const { nodes, edges, gaps } = extractWorldLogic(project, { revision: 3 });
     expect(nodes.map(node => node.id).sort()).toEqual(['city.s01', 'city.s02', 'city.s11', 'city.s12']);
@@ -175,86 +186,40 @@ describe('WorldMapExtractor 读取顺序（cityStates → city → cell.poi → 
   });
 });
 
-describe('WorldMapExtractor 与示例项目人工层对照（验收口径）', () => {
+describe('示例工程 worldLocations / worldLogic（B 方案）', () => {
   const project = JSON.parse(fs.readFileSync('example/sanguo_zhangjiao/game.project.json', 'utf8'));
-  const manual = project.worldLogic;
-  const auto = extractWorldLogic(project);
 
-  /**
-   * 自动节点 → 人工节点，三级匹配：
-   * ① 按 id（city 两层同 id）；② 按 (kind + 位置 ≤1px)；
-   * ③ 同 kind 一对一剩余配对——关隘/渡口/岔路两层命名体系不同（自动层格子命名
-   *    pass.mainland.r11c12 vs 人工层策划命名 pass.yique），且人工层位置允许策划
-   *    自由拖拽（唯一事实源），位置可能漂移，故按类别一对一配对（数量对照语义）。
-   * 过渡期口径（map-scene-mapping-design.md §6）：锚点 ref 落地后改为「标记↔场景锚点」校验。
-   */
-  const autoToManual = new Map();
-  const matchedManualIds = new Set();
-  for (const autoNode of auto.nodes) {
-    let manualNode = manual.nodes.find(node => node.id === autoNode.id);
-    if (!manualNode) {
-      manualNode = manual.nodes.find(node => (
-        !matchedManualIds.has(node.id)
-        && node.kind === autoNode.kind
-        && Math.abs(node.position.x - autoNode.position.x) <= 1
-        && Math.abs(node.position.y - autoNode.position.y) <= 1
-      ));
-    }
-    if (!manualNode) continue;
-    autoToManual.set(autoNode.id, manualNode.id);
-    matchedManualIds.add(manualNode.id);
-  }
-  for (const autoNode of auto.nodes) {
-    if (autoToManual.has(autoNode.id)) continue;
-    const manualNode = manual.nodes.find(node => (
-      !matchedManualIds.has(node.id) && node.kind === autoNode.kind
-    ));
-    if (!manualNode) continue;
-    autoToManual.set(autoNode.id, manualNode.id);
-    matchedManualIds.add(manualNode.id);
-  }
-  const manualToAuto = new Map([...autoToManual].map(([autoId, manualId]) => [manualId, autoId]));
-  const extraNodes = auto.nodes.filter(node => !autoToManual.has(node.id));
-  const missingNodes = manual.nodes.filter(node => !matchedManualIds.has(node.id));
-
-  it('人工层独有节点白名单：桥/粮道/新增盗匪老巢与村镇（劫掠目标）尚无场景提取来源', () => {
-    expect(extraNodes.map(node => node.id).sort()).toEqual(['city.s11', 'city.s12']);
-    expect(missingNodes.map(node => node.id)).toEqual([
-      'granary.guangzong', 'field.guangzong', 'bridge.yingchuan',
-      'bandit.lair.yingchuan', 'bandit.lair.guangzong', 'bandit.lair.wancheng',
-      'village.guangzong_farm'
-    ]);
+  it('worldLocations 覆盖 8 城池 + 10 据点，旧 variables.cityStates 已迁移移除', () => {
+    expect(project.variables.cityStates).toBeUndefined();
+    expect(Array.isArray(project.worldLocations)).toBe(true);
+    expect(project.worldLocations.filter(item => item.kind === 'city')).toHaveLength(8);
+    expect(project.worldLocations.filter(item => item.kind !== 'city')).toHaveLength(10);
+    expect(Array.isArray(project.variables.locationStates)).toBe(true);
+    expect(project.variables.locationStates).toHaveLength(project.worldLocations.length);
   });
 
-  it('路线类边端点匹配 ≥80%（granary/field/bridge 为提取器不支持的场景粮道节点，不计入口径）', () => {
-    const routeKinds = new Set(['city', 'pass', 'ferry', 'junction']);
-    const kindOf = id => manual.nodes.find(node => node.id === id)?.kind;
-    const routeEdges = manual.edges.filter(edge => routeKinds.has(kindOf(edge.from)) && routeKinds.has(kindOf(edge.to)));
-    let matchedEndpoints = 0;
-    let matchedEdges = 0;
-    for (const edge of routeEdges) {
-      const from = manualToAuto.has(edge.from);
-      const to = manualToAuto.has(edge.to);
-      matchedEndpoints += (from ? 1 : 0) + (to ? 1 : 0);
-      if (from && to) matchedEdges += 1;
+  it('worldLogic 由城池 + 据点 + 任务场景 + 路网生成且结构合法', () => {
+    const logic = project.worldLogic;
+    const knownFactions = new Set();
+    for (const location of project.worldLocations) {
+      if (location.factionId != null) knownFactions.add(String(location.factionId));
+      if (location.ownerFactionId != null) knownFactions.add(String(location.ownerFactionId));
     }
-    expect(routeEdges.length).toBeGreaterThan(0);
-    expect(matchedEndpoints / (routeEdges.length * 2)).toBeGreaterThanOrEqual(0.8);
-    expect(matchedEdges / routeEdges.length).toBeGreaterThanOrEqual(0.8);
+    for (const node of logic.nodes) {
+      if (node.ownerFactionId != null) knownFactions.add(String(node.ownerFactionId));
+    }
+    const result = validateWorldLogic(logic, { knownFactions });
+    expect(result.errors).toEqual([]);
+    expect(logic.nodes.some(node => node.id === 'city.s11')).toBe(true);
+    expect(logic.nodes.some(node => node.id === 'city.s12')).toBe(true);
+    expect(logic.nodes.some(node => node.id === 'quest.s01')).toBe(true);
+    expect(logic.edges.length).toBeGreaterThan(20);
   });
 
-  it('无凭空多出的关隘/渡口（数量与位置都对得上人工层）', () => {
-    const autoPois = auto.nodes.filter(node => node.kind === 'pass' || node.kind === 'ferry');
-    const manualPois = manual.nodes.filter(node => node.kind === 'pass' || node.kind === 'ferry');
-    expect(autoPois).toHaveLength(manualPois.length);
-    for (const node of autoPois) {
-      expect(autoToManual.get(node.id)).toBeTruthy();
-    }
-  });
-
-  it('全部节点/边标记 source=auto，且自动层不会被当成人工层内容', () => {
+  it('extractWorldLogic（自动层）只从 worldLocations 城池 + cell.poi + roadEdges 推导', () => {
+    const auto = extractWorldLogic(project);
+    expect(auto.nodes.filter(node => node.kind === 'city')).toHaveLength(8);
     expect(auto.nodes.every(node => node.source === 'auto')).toBe(true);
     expect(auto.edges.every(edge => edge.source === 'auto')).toBe(true);
-    expect(auto.gaps).toEqual([]);
   });
 });

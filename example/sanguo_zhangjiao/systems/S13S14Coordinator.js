@@ -165,7 +165,7 @@ export class S13S14Coordinator {
         ? eligibleBattleIds.every(battleId => modes[battleId] === 'observe')
         : undefined);
     const coreCity = state.coreCityState || state.cityState
-      || (state.cityStates || []).find(city => city?.id === 'city.s09_guangzong_camp');
+      || (state.locationStates || []).find(city => city?.id === 'city.s09_guangzong_camp');
     const hidden = state.hiddenInputs || storyState.endingInputs || {};
     const resourceState = state.resourceState || {
       ...(coreCity?.resources || {}),

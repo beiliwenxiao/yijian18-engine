@@ -20,8 +20,9 @@ function loadProject() {
 
 function knownFactionsOf(project) {
   const factions = new Set();
-  for (const city of project?.variables?.cityStates || []) {
-    if (city?.factionId != null) factions.add(String(city.factionId));
+  for (const location of project?.worldLocations || []) {
+    if (location?.factionId != null) factions.add(String(location.factionId));
+    if (location?.ownerFactionId != null) factions.add(String(location.ownerFactionId));
   }
   for (const node of project?.worldLogic?.nodes || []) {
     if (node?.ownerFactionId != null) factions.add(String(node.ownerFactionId));
@@ -107,19 +108,21 @@ describe('M4 内容 · worldLogic 契约', () => {
     }
   });
 
-  it('内容既能被 4A 旧别名（weight / 顶层 crossingNodeId）驱动，也给出敌对关隘状态', () => {
+  it('新生成内容：中立渡口可过、敌对关隘边 hostile 且存在绕行最短路', () => {
     const project = loadProject();
     const layer = new WorldRouteLayer({
       logic: project.worldLogic,
       moverFactionId: 'yellow_turban'
     });
-    // 桥为中立 → 可过；关隘属汉军 → 敌对（边状态 hostile）
-    expect(layer.getSnapshot().edges['edge.bridge_s10']).toMatchObject({ passable: true });
-    expect(layer.getSnapshot().edges['edge.junction_pass']).toMatchObject({
+    // 长社渡中立 → 可过；伊阙关属汉军 → 相关边 hostile
+    expect(layer.getSnapshot().edges['edge.ferry.changshe__bandit.lair.wancheng']).toMatchObject({
+      passable: true
+    });
+    expect(layer.getSnapshot().edges['edge.pass.yique__junction.crossroads']).toMatchObject({
       passable: false,
       status: 'hostile'
     });
-    // 存在绕行路线（经 s04/s05/渡口），最短路按 weight 累加
+    // 绕开敌关仍可达，最短路按 cost 累加
     const path = layer.shortestPath('city.s09', 'city.s07');
     expect(path.ok).toBe(true);
     expect(path.cost).toBeGreaterThan(0);

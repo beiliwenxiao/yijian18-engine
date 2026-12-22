@@ -5,6 +5,9 @@
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
  * @date      2026-11-10
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import {
@@ -14,35 +17,33 @@ import {
   ROUTE_NODE_KINDS,
   ROUTE_ROAD_TYPES,
   ROUTE_STATUS,
-  WorldRouteLayer,
   resolveEdgeConditions,
   resolveEdgeCost,
   resolveEdgeMarch,
-  resolveRouteSource,
-  validateWorldLogic
+  resolveRouteSource
 } from '../src/core/world/WorldRouteLayer.js';
 import {
   DIFF_CATEGORIES,
-  DIFF_CATEGORY_LABELS,
-  adoptAllOfCategory,
-  adoptAuto,
-  buildDiff
+  DIFF_CATEGORY_LABELS
 } from '../src/core/world/WorldLogicDiff.js';
 import {
   WORLD_MAP_DISPLAY_CELL_HEIGHT,
   WORLD_MAP_DISPLAY_CELL_WIDTH
 } from '../src/core/world/WorldMapDisplayMetrics.js';
+import { WorldLogicDocument } from './WorldLogicDocument.js';
+import { createGridLogicViewTransform } from './WorldLogicViewTransform.js';
 
 /**
  * WorldLogicEditor - 世界逻辑路径编辑器（模块 4 · 4B）
  *
- * 边界（2026-11-10 裁定，改动前先读 spec §5.1）：
- * 1. 本轮只做「改已有」：拖节点、改权重/条件/归属、桥渡关隘属性；**不做**新建节点/连线/删除。
- * 2. 通行色与边线颜色**只读** `WorldRouteLayer` 的派生投影（buildCellOverlay / buildEdgeLines），
+ * 本文件只保留 DOM 渲染与交互（三视图外壳、工具栏、属性/校验面板、差异面板、SVG 画布）；
+ * 数据操作（节点/边 CRUD、校验、求路、自动层差异采纳）全部委托给无 DOM 的 WorldLogicDocument。
+ *
+ * 边界（改动前先读 spec §5.1）：
+ * 1. 通行色与边线颜色**只读** `WorldRouteLayer` 的派生投影（buildCellOverlay / buildEdgeLines），
  *    本文件不得出现第二套阵营/关隘/封路判断。
- * 3. 数据结构预留 `source: 'auto'|'manual'` 与 `autoRevision`：原样保留、不参与判定、
+ * 2. 数据结构预留 `source: 'auto'|'manual'` 与 `autoRevision`：原样保留、不参与判定、
  *    不在保存时裁剪（自动抽取方案拍板后，重抽只覆盖 auto 层）。
- * 4. 不新开页面：由 `WorldMapEditor` 内嵌（S2 形态），保存仍走同一个 `CanonicalEditorSession`。
  */
 
 /** 三视图：表现视图 / 逻辑视图 / 叠加只读（spec §4.3）。 */
@@ -62,16 +63,6 @@ export const WORLD_ROUTE_STATUS_STYLES = Object.freeze({
   [ROUTE_STATUS.TERRAIN]: { color: '#555b63', dash: '' },
   [ROUTE_STATUS.INVALID]: { color: '#b06bd6', dash: '2 3' },
   [ROUTE_STATUS.NO_ROUTE]: { color: '#8a8f98', dash: '' }
-});
-
-/** 不可达错误码 → 玩家/策划可读提示（spec §5.2）。 */
-export const ROUTE_ERROR_MESSAGES = Object.freeze({
-  noPath: '不可达：图中没有连通路线',
-  unknownNode: '不可达：节点不存在',
-  passBlocked: '不可达：关隘/桥渡被敌方控制或阵营禁行',
-  blockedByDay: '不可达：剧情封路尚未解封',
-  terrainBlocked: '不可达：地形永久阻隔',
-  hostileBlocked: '不可达：阵营禁行'
 });
 
 const NODE_KIND_LABELS = Object.freeze({
@@ -130,13 +121,6 @@ const VALIDATION_MESSAGES = Object.freeze({
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function clone(value) {
-  if (value == null) return null;
-  return typeof structuredClone === 'function'
-    ? structuredClone(value)
-    : JSON.parse(JSON.stringify(value));
-}
-
 function toNumberOrNull(value) {
   if (value === '' || value == null) return null;
   const number = Number(value);
@@ -166,6 +150,8 @@ export class WorldLogicEditor {
    * @param {string|null} [options.moverFactionId] - 预览用行军方
    * @param {Function|null} [options.getDay] - () => number（编辑器缺省 1）
    * @param {Function|null} [options.onChange] - 草稿变更回调
+   * @param {boolean} [options.readOnly] - 只读叠加模式（大地图页）：去掉编辑控件，只保留视图/通行状态/路线预览
+   * @param {Function|null} [options.openLogicEditor] - 只读模式「打开据点与路径编辑器」入口
    */
   constructor({
     toolbarHost = null,
@@ -179,60 +165,60 @@ export class WorldLogicEditor {
     factions = [],
     moverFactionId = null,
     getDay = null,
-    onChange = null
+    onChange = null,
+    readOnly = false,
+    openLogicEditor = null
   } = {}) {
     this.toolbarHost = toolbarHost;
     this.panelHost = panelHost;
     this.diffHost = diffHost;
-    this.factions = Array.isArray(factions) ? factions.slice() : [];
-    this._getDay = typeof getDay === 'function' ? getDay : () => 1;
-    this.onChange = typeof onChange === 'function' ? onChange : null;
-    this.autoLayerProvider = typeof autoLayerProvider === 'function' ? autoLayerProvider : null;
-    this.sceneResolver = typeof sceneResolver === 'function' ? sceneResolver : null;
     this.openScene = typeof openScene === 'function' ? openScene : null;
+    this.openLogicEditor = typeof openLogicEditor === 'function' ? openLogicEditor : null;
+    this.readOnly = readOnly === true;
+    this.onChange = typeof onChange === 'function' ? onChange : null;
 
-    this.logic = clone(logic) || { nodes: [], edges: [] };
-    this.autoLayer = autoLayer || null;
-    this.diff = null;
-    this.diffIgnores = new Set();
-    this.diffResolved = new Set();
+    this.document = new WorldLogicDocument({
+      logic,
+      autoLayer,
+      autoLayerProvider,
+      factions,
+      moverFactionId,
+      getDay,
+      sceneResolver,
+      onChange: (logicRef, change) => this._handleDocumentChange(logicRef, change)
+    });
+
     this.diffOpen = false;
-    this.diffMessage = '';
-    this.lastRebuildSummary = null;
-    this.layer = null;
     this.viewMode = 'presentation';
     this.selected = { type: null, id: null };
     this.routeResult = null;
     this.region = null;
     this.metrics = null;
+    this._viewTransform = null;
 
-    this._dirty = false;
     this._svg = null;
     this._drag = null;
     this._addMode = null;
     this._edgeFrom = null;
 
-    this._rebuildLayer(moverFactionId);
-    this._rebuildDiff();
     this._renderToolbar();
     this._renderPanel();
     this._bindDiffHost();
     this._renderDiff();
   }
 
+  /** 数据层（WorldRouteLayer 唯一通行判定来源）。 */
+  get layer() {
+    return this.document.getLayer();
+  }
+
   // ================ 公共 API ================
 
   /** 替换草稿（WorldMapEditor 加载/保存后调用）；保留 source/autoRevision 等全部字段。 */
   setLogic(logic, { factions = null, moverFactionId = undefined } = {}) {
-    this.logic = clone(logic) || { nodes: [], edges: [] };
-    if (!Array.isArray(this.logic.nodes)) this.logic.nodes = [];
-    if (!Array.isArray(this.logic.edges)) this.logic.edges = [];
-    if (Array.isArray(factions)) this.factions = factions.slice();
+    this.document.setLogic(logic, { factions, moverFactionId });
     this.selected = { type: null, id: null };
     this.routeResult = null;
-    this._dirty = false;
-    this._rebuildLayer(moverFactionId);
-    this._rebuildDiff();
     this._renderToolbar();
     this._renderPanel();
     this._renderDiff();
@@ -242,15 +228,15 @@ export class WorldLogicEditor {
 
   getLogic() {
     // 存档只写人工层：autoLayer 是独立内存数据，永不并入这里。
-    return clone(this.logic);
+    return this.document.getLogic();
   }
 
   isDirty() {
-    return this._dirty;
+    return this.document.isDirty();
   }
 
   getLayer() {
-    return this.layer;
+    return this.document.getLayer();
   }
 
   getViewMode() {
@@ -261,11 +247,7 @@ export class WorldLogicEditor {
 
   /** 设置自动层（null=未接入抽取器）；重设会清空本次忽略/保留标记。 */
   setAutoLayer(autoLayer) {
-    this.autoLayer = autoLayer || null;
-    this.diffIgnores.clear();
-    this.diffResolved.clear();
-    this.diffMessage = '';
-    this._rebuildDiff();
+    this.document.setAutoLayer(autoLayer);
     this._renderToolbar();
     this._renderDiff();
     return this;
@@ -273,16 +255,11 @@ export class WorldLogicEditor {
 
   /** 重抽自动层：只重建 auto，人工层原样不动；返回新增/消失条目摘要。 */
   rebuildAutoLayer() {
-    if (!this.autoLayerProvider) {
-      this.diffMessage = '自动层抽取器尚未接入（下一批），本轮只支持外部注入 auto 层。';
+    const summary = this.document.rebuildAutoLayer();
+    if (!summary) {
       this._renderDiff();
       return null;
     }
-    const previous = this.autoLayer;
-    const next = this.autoLayerProvider();
-    const summary = this._summarizeRebuild(previous, next);
-    this.setAutoLayer(next);
-    this.lastRebuildSummary = summary;
     this.diffOpen = true;
     this._renderToolbar();
     this._renderDiff();
@@ -290,7 +267,7 @@ export class WorldLogicEditor {
   }
 
   getDiff() {
-    return this.diff;
+    return this.document.getDiff();
   }
 
   toggleDiff(open = !this.diffOpen) {
@@ -302,29 +279,17 @@ export class WorldLogicEditor {
 
   /** 采纳单条差异（写人工层）。返回 {ok, code?}。 */
   adoptDiffEntry(key) {
-    const entry = this._findDiffEntry(key);
-    if (!entry) return { ok: false, code: 'entryMissing' };
-    const result = adoptAuto(this.autoLayer, this.logic, entry);
+    const result = this.document.adoptDiffEntry(key);
     if (!result.ok) {
-      this.diffMessage = this._diffErrorText(result);
       this._renderDiff();
       return result;
     }
-    this.logic = result.logic;
-    this.diffResolved.delete(key);
-    this.diffIgnores.delete(key);
-    this.diffMessage = Array.isArray(result.removedEdgeIds) && result.removedEdgeIds.length > 0
-      ? `已删除 1 个人工条目，并级联删除 ${result.removedEdgeIds.length} 条关联边。`
-      : '';
-    this._touch();
     return result;
   }
 
   /** 保留人工：不改数据，本次对比不再列出该条。 */
   keepManualDiff(key) {
-    if (!this._findDiffEntry(key)) return false;
-    this.diffResolved.add(String(key));
-    this._rebuildDiff();
+    if (!this.document.keepManualDiff(key)) return false;
     this._renderToolbar();
     this._renderDiff();
     return true;
@@ -332,9 +297,7 @@ export class WorldLogicEditor {
 
   /** 忽略此差异：本次对比不再列出（重抽/重开清空）。 */
   ignoreDiff(key) {
-    if (!this._findDiffEntry(key)) return false;
-    this.diffIgnores.add(String(key));
-    this._rebuildDiff();
+    if (!this.document.ignoreDiff(key)) return false;
     this._renderToolbar();
     this._renderDiff();
     return true;
@@ -342,31 +305,14 @@ export class WorldLogicEditor {
 
   /** 单类「全部采纳」——只处理该类别，绝不跨类。 */
   adoptAllDiff(category) {
-    if (!DIFF_CATEGORIES.includes(category) || !this.diff) {
-      return { ok: false, code: 'unknownCategory' };
-    }
-    const entries = this.diff.categories[category];
-    const result = adoptAllOfCategory(this.autoLayer, this.logic, category, entries);
-    this.logic = result.logic;
-    for (const key of result.applied) this.diffResolved.add(key);
-    this.diffMessage = result.skipped.length > 0
-      ? `已采纳 ${result.applied.length} 条，${result.skipped.length} 条因端点缺失被跳过。`
-      : `已采纳 ${result.applied.length} 条。`;
-    this._touch();
-    return result;
+    return this.document.adoptAllDiff(category);
   }
 
   /** 跳到场景里改对象：返回 sceneId（找不到返回 null）。 */
   jumpToScene(key) {
-    const entry = this._findDiffEntry(key);
-    if (!entry) return null;
-    const node = entry.target === 'node'
-      ? (entry.manual || entry.auto)
-      : this._entryEndpointNode(entry);
-    const sceneId = this._resolveSceneId(node);
+    const sceneId = this.document.resolveDiffSceneId(key);
     if (!sceneId) {
-      this.diffMessage = '无法定位场景：该对象没有 sceneId，且坐标不在任何场景格内。';
-      this._renderDiff();
+      if (this.document.findDiffEntry(key)) this._renderDiff();
       return null;
     }
     if (this.openScene) this.openScene(sceneId);
@@ -383,8 +329,7 @@ export class WorldLogicEditor {
   }
 
   setMoverFaction(factionId) {
-    const next = factionId ? String(factionId) : null;
-    this.layer.setMoverFaction(next);
+    this.document.setMoverFaction(factionId);
     this.routeResult = null;
     this._draw();
     this._renderToolbar();
@@ -394,13 +339,16 @@ export class WorldLogicEditor {
   /** 绑定画面 region 与像素度量，绘制只读通行投影 + 节点/边。 */
   render(region, metrics = {}) {
     this.region = region || null;
+    const labelH = Number(metrics.labelH);
+    const gap = Number(metrics.gap);
     this.metrics = {
       gridEl: metrics.gridEl || null,
       thumbW: Number(metrics.thumbW) || WORLD_MAP_DISPLAY_CELL_WIDTH,
       thumbH: Number(metrics.thumbH) || WORLD_MAP_DISPLAY_CELL_HEIGHT,
-      labelH: Number(metrics.labelH) || 20,
-      gap: Number(metrics.gap) || 2
+      labelH: Number.isFinite(labelH) ? labelH : 20,
+      gap: Number.isFinite(gap) ? gap : 2
     };
+    this._viewTransform = createGridLogicViewTransform({ region: this.region, metrics: this.metrics });
     this._draw();
     this._renderPanel();
   }
@@ -423,78 +371,22 @@ export class WorldLogicEditor {
 
   /** 拖拽/数值输入统一走这里：写 nodes[].position（清掉过期 cell 吸附）。 */
   moveNode(nodeId, position) {
-    const node = this.layer.getNode(nodeId);
-    const x = Number(position?.x);
-    const y = Number(position?.y);
-    if (!node || !Number.isFinite(x) || !Number.isFinite(y)) return false;
-    node.position = { x, y };
-    delete node.cell;
-    this._touch();
-    return true;
+    return this.document.moveNode(nodeId, position);
   }
 
   /** 改已有节点（name/kind/ownerFactionId/level/tollRate/ref）。 */
   updateNode(nodeId, patch = {}) {
-    const node = this.layer.getNode(nodeId);
-    if (!node || !patch || typeof patch !== 'object') return false;
-    // ref 锚点引用（map-scene-mapping-design.md §5-②）：sceneId/anchorId 收敛进 ref 子对象；
-    // 两个键都空 = 清掉场景引用（保留旧 ref.id 变量引用不动）
-    if ('anchorSceneId' in patch || 'anchorId' in patch) {
-      const ref = { ...(node.ref || {}) };
-      const sceneId = 'anchorSceneId' in patch ? patch.anchorSceneId : ref.sceneId;
-      const anchorId = 'anchorId' in patch ? patch.anchorId : ref.anchorId;
-      if (sceneId && anchorId) {
-        ref.sceneId = String(sceneId);
-        ref.anchorId = String(anchorId);
-      } else {
-        delete ref.sceneId;
-        delete ref.anchorId;
-      }
-      if (Object.keys(ref).length === 0) delete node.ref;
-      else node.ref = ref;
-      delete patch.anchorSceneId;
-      delete patch.anchorId;
-      if (Object.keys(patch).length === 0) {
-        this._touch();
-        return true;
-      }
-    }
-    Object.assign(node, patch);
-    for (const key of Object.keys(patch)) {
-      if (patch[key] == null) delete node[key];
-    }
-    this._touch();
-    return true;
+    return this.document.updateNode(nodeId, patch);
   }
 
   /** 改已有边（mode/cost/bidirectional/supply）；写 cost 时删除 weight 别名，null 值删除字段保持单源。 */
   updateEdge(edgeId, patch = {}) {
-    const edge = this.layer.getEdge(edgeId);
-    if (!edge || !patch || typeof patch !== 'object') return false;
-    Object.assign(edge, patch);
-    if (Object.hasOwn(patch, 'cost')) delete edge.weight;
-    for (const key of Object.keys(patch)) {
-      if (key !== 'cost' && patch[key] == null) delete edge[key];
-    }
-    this._touch();
-    return true;
+    return this.document.updateEdge(edgeId, patch);
   }
 
   /** 改边通行条件（白名单/过河节点/封路日/地形阻隔）；统一收敛到 edge.conditions。 */
   updateEdgeConditions(edgeId, patch = {}) {
-    const edge = this.layer.getEdge(edgeId);
-    if (!edge || !patch || typeof patch !== 'object') return false;
-    const conditions = { ...resolveEdgeConditions(edge), ...patch };
-    for (const key of Object.keys(conditions)) {
-      if (conditions[key] == null) delete conditions[key];
-    }
-    for (const key of ['crossingNodeId', 'factionIds', 'blockedUntilDay', 'terrainBlocked']) {
-      delete edge[key];
-    }
-    if (Object.keys(conditions).length === 0) delete edge.conditions;
-    else edge.conditions = conditions;
-    this._touch();
-    return true;
+    return this.document.updateEdgeConditions(edgeId, patch);
   }
 
   // ================ 新建与删除（粮道三期编辑器）================
@@ -503,104 +395,31 @@ export class WorldLogicEditor {
    * 新建节点：id 冲突拒绝；kind 必须在 ROUTE_NODE_KINDS；坐标非法拒绝。
    * 画布「+ 节点」模式点击落点自动派生 id/name。
    */
-  addNode({ id = null, kind = null, name = null, position = null, ownerFactionId = null } = {}) {
-    const key = String(id || '').trim();
-    if (!key) return { ok: false, code: 'idRequired' };
-    if (!ROUTE_NODE_KINDS.includes(kind)) return { ok: false, code: 'unknownNodeKind', kind };
-    if ((this.logic.nodes || []).some(node => String(node.id) === key)) {
-      return { ok: false, code: 'duplicateNodeId', id: key };
-    }
-    const x = Number(position?.x);
-    const y = Number(position?.y);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, code: 'nodePositionInvalid' };
-    const node = { id: key, kind, name: String(name || key), position: { x, y } };
-    if (ownerFactionId) node.ownerFactionId = String(ownerFactionId);
-    this.logic.nodes = [...(this.logic.nodes || []), node];
-    this.selected = { type: 'node', id: key };
-    this._touch();
-    return { ok: true, id: key };
+  addNode(spec = {}) {
+    return this.document.addNode(spec);
   }
 
   /** 删除节点：级联清理关联边，返回删除摘要。 */
   removeNode(nodeId) {
-    const key = String(nodeId || '');
-    if (!this.layer.getNode(key)) return { ok: false, code: 'unknownNode', id: key };
-    const removedEdges = (this.logic.edges || [])
-      .filter(edge => String(edge.from) === key || String(edge.to) === key)
-      .map(edge => String(edge.id));
-    this.logic.nodes = (this.logic.nodes || []).filter(node => String(node.id) !== key);
-    this.logic.edges = (this.logic.edges || []).filter(
-      edge => String(edge.from) !== key && String(edge.to) !== key
-    );
-    this.selected = { type: null, id: null };
-    this._touch();
-    return { ok: true, removedEdges };
+    return this.document.removeNode(nodeId);
   }
 
   /**
    * 连线（点选两节点）：权重缺省按两端大地图坐标距离取整；
    * supply=true 标记粮道段（道路的语义子集，供粮道判定/表现层消费）。
    */
-  addEdge({ fromId = null, toId = null, mode = 'road', cost = null, bidirectional = true, supply = false } = {}) {
-    const from = String(fromId || '');
-    const to = String(toId || '');
-    const fromNode = this.layer.getNode(from);
-    const toNode = this.layer.getNode(to);
-    if (!fromNode || !toNode) {
-      return { ok: false, code: 'endpointMissing', missing: [!fromNode ? from : null, !toNode ? to : null].filter(Boolean) };
-    }
-    if (from === to) return { ok: false, code: 'edgeSelfLoop' };
-    if ((this.logic.edges || []).some(edge => String(edge.from) === from && String(edge.to) === to)) {
-      return { ok: false, code: 'duplicateEdgeId' };
-    }
-    const weight = Number.isFinite(Number(cost)) && Number(cost) > 0
-      ? Math.round(Number(cost))
-      : Math.max(1, Math.round(Math.hypot(
-        Number(toNode.position?.x) - Number(fromNode.position?.x),
-        Number(toNode.position?.y) - Number(fromNode.position?.y)
-      )));
-    let id = `edge.${from}.${to}`.replace(/[^A-Za-z0-9.]/g, '_');
-    let sequence = 2;
-    while ((this.logic.edges || []).some(edge => String(edge.id) === id)) {
-      id = `edge.${from}.${to}.${sequence}`.replace(/[^A-Za-z0-9.]/g, '_');
-      sequence += 1;
-    }
-    const edge = { id, from, to, mode, cost: weight };
-    if (bidirectional === false) edge.bidirectional = false;
-    if (supply === true) edge.supply = true;
-    this.logic.edges = [...(this.logic.edges || []), edge];
-    this.selected = { type: 'edge', id };
-    this._touch();
-    return { ok: true, id };
+  addEdge(spec = {}) {
+    return this.document.addEdge(spec);
   }
 
   /** 删除边。 */
   removeEdge(edgeId) {
-    const key = String(edgeId || '');
-    if (!this.layer.getEdge(key)) return { ok: false, code: 'unknownEdge', id: key };
-    this.logic.edges = (this.logic.edges || []).filter(edge => String(edge.id) !== key);
-    this.selected = { type: null, id: null };
-    this._touch();
-    return { ok: true };
+    return this.document.removeEdge(edgeId);
   }
 
   /** 选中目标节点后做一次只读求路；失败时给出 spec 约定的错误码。 */
   previewRoute(fromId, toId) {
-    const from = fromId != null ? String(fromId) : '';
-    const to = toId != null ? String(toId) : '';
-    const result = this.layer.shortestPath(from, to);
-    if (result.ok) {
-      this.routeResult = { ...result, code: null, message: '' };
-    } else {
-      const code = result.code === 'unknownNode' ? 'unknownNode' : this._explainUnreachable(from, to);
-      this.routeResult = {
-        ok: false,
-        code,
-        message: ROUTE_ERROR_MESSAGES[code] || ROUTE_ERROR_MESSAGES.noPath,
-        from,
-        to
-      };
-    }
+    this.routeResult = this.document.previewRoute(fromId, toId);
     this._draw();
     this._renderPanel();
     return this.routeResult;
@@ -614,9 +433,7 @@ export class WorldLogicEditor {
 
   /** 结构校验（编辑器保存前与 M4Content 测试共用同一实现）。 */
   validate() {
-    return validateWorldLogic(this.logic, {
-      knownFactions: this.factions.length > 0 ? new Set(this.factions) : null
-    });
+    return this.document.validate();
   }
 
   destroy() {
@@ -629,102 +446,33 @@ export class WorldLogicEditor {
     this._bound = false;
   }
 
-  // ================ 内部：数据 ================
+  // ================ 内部：文档变更回流 ================
 
-  _rebuildLayer(moverFactionId = undefined) {
-    const mover = moverFactionId === undefined
-      ? this.layer?.moverFactionId ?? null
-      : moverFactionId;
-    this.layer = new WorldRouteLayer({
-      logic: this.logic,
-      getDay: this._getDay,
-      moverFactionId: mover
-    });
-  }
-
-  _touch() {
-    this._dirty = true;
-    this.layer.load(this.logic);
+  /** WorldLogicDocument 写入后的统一回流：选区清理 + 重绘 + 外部 onChange。 */
+  _handleDocumentChange(logic, change = null) {
+    if (change?.type === 'node:added') {
+      this.selected = { type: 'node', id: String(change.nodeId) };
+    } else if (change?.type === 'edge:added') {
+      this.selected = { type: 'edge', id: String(change.edgeId) };
+    } else if (change?.type === 'node:removed' || change?.type === 'edge:removed') {
+      this.selected = { type: null, id: null };
+    }
     if (this.selected.type === 'node' && !this.layer.getNode(this.selected.id)) {
       this.selected = { type: null, id: null };
     }
     if (this.selected.type === 'edge' && !this.layer.getEdge(this.selected.id)) {
       this.selected = { type: null, id: null };
     }
-    this._rebuildDiff();
     this._draw();
     this._renderToolbar();
     this._renderPanel();
     this._renderValidation();
     this._renderDiff();
-    if (this.onChange) this.onChange(this.logic);
-  }
-
-  // ================ 内部：差异（auto vs manual）================
-
-  _rebuildDiff() {
-    this.diff = buildDiff(this.autoLayer, this.logic, {
-      ignoredKeys: [...this.diffIgnores],
-      resolvedKeys: [...this.diffResolved]
-    });
-    return this.diff;
-  }
-
-  _findDiffEntry(key) {
-    if (!this.diff || key === null || key === undefined) return null;
-    for (const category of DIFF_CATEGORIES) {
-      const entry = this.diff.categories[category].find(item => item.key === String(key));
-      if (entry) return entry;
-    }
-    return null;
-  }
-
-  /** 重抽摘要：按 id 比对前后两份自动层（人工层不参与）。 */
-  _summarizeRebuild(previous, next) {
-    const collect = layer => {
-      const map = new Map();
-      for (const node of layer?.nodes || []) map.set(`node:${node.id}`, JSON.stringify(node));
-      for (const edge of layer?.edges || []) map.set(`edge:${edge.id}`, JSON.stringify(edge));
-      return map;
-    };
-    const before = collect(previous);
-    const after = collect(next);
-    return {
-      added: [...after.keys()].filter(key => !before.has(key)),
-      removed: [...before.keys()].filter(key => !after.has(key)),
-      changed: [...after.keys()].filter(key => before.has(key) && before.get(key) !== after.get(key))
-    };
-  }
-
-  _diffErrorText(result) {
-    if (result.code === 'missingEndpoint') {
-      return `无法采纳：端点 ${(result.missing || []).join('、')} 还不在人工层，请先采纳对应节点。`;
-    }
-    if (result.code === 'duplicateId') return '无法采纳：人工层已存在同 id 条目。';
-    return '无法采纳该差异。';
-  }
-
-  _entryEndpointNode(entry) {
-    const edge = entry?.manual || entry?.auto;
-    if (!edge) return null;
-    const from = String(edge.from);
-    return (this.logic.nodes || []).find(item => String(item.id) === from)
-      || (this.autoLayer?.nodes || []).find(item => String(item.id) === from)
-      || null;
-  }
-
-  _resolveSceneId(node) {
-    if (!node) return null;
-    if (node.sceneId) return String(node.sceneId);
-    if (this.sceneResolver) {
-      const resolved = this.sceneResolver(node);
-      if (resolved) return String(resolved);
-    }
-    return null;
+    if (this.onChange) this.onChange(logic);
   }
 
   _bindDiffHost() {
-    if (!this.diffHost || this._diffBound) return;
+    if (this.readOnly || !this.diffHost || this._diffBound) return;
     this._diffBound = true;
     this.diffHost.addEventListener('click', event => {
       const button = event.target?.closest?.('[data-diff-action]');
@@ -753,13 +501,18 @@ export class WorldLogicEditor {
 
   _renderDiff() {
     const host = this.diffHost;
-    if (!host) return;
+    if (!host || this.readOnly) return;
     if (!this.diffOpen) {
       host.innerHTML = '';
       return;
     }
-    const counts = this.diff?.counts || { autoOnly: 0, manualOnly: 0, changed: 0 };
-    const total = this.diff?.total || 0;
+    const diff = this.document.getDiff();
+    const autoLayer = this.document.getAutoLayer();
+    const diffMessage = this.document.getDiffMessage();
+    const lastRebuildSummary = this.document.getLastRebuildSummary();
+    const hasProvider = this.document.hasAutoLayerProvider();
+    const counts = diff?.counts || { autoOnly: 0, manualOnly: 0, changed: 0 };
+    const total = diff?.total || 0;
     const parts = [];
     parts.push('<div style="margin-top:8px;border:1px solid #2c4055;border-radius:6px;'
       + 'background:#101b27;color:#c9dcee;font-size:12px">');
@@ -767,18 +520,18 @@ export class WorldLogicEditor {
       + 'border-bottom:1px solid #24364a">');
     parts.push('<strong style="color:#e8f3ff">自动层 / 人工修正层 差异</strong>');
     parts.push(`<span style="color:#8fb0cc">共 ${total} 条</span>`);
-    if (this.autoLayer) {
-      parts.push(`<span style="color:#7f97ad">自动层 revision ${Number(this.autoLayer.revision) || 0}</span>`);
+    if (autoLayer) {
+      parts.push(`<span style="color:#7f97ad">自动层 revision ${Number(autoLayer.revision) || 0}</span>`);
     }
     parts.push('<span style="flex:1"></span>');
     parts.push(this._diffButton('rebuild', '', '重抽自动层', {
-      disabled: !this.autoLayerProvider,
-      title: this.autoLayerProvider ? '只重建自动层，人工层不动' : '抽取器下一批接入'
+      disabled: !hasProvider,
+      title: hasProvider ? '只重建自动层，人工层不动' : '未注入自动层抽取器'
     }));
     parts.push(this._diffButton('close', '', '收起'));
     parts.push('</div>');
 
-    if (!this.autoLayer) {
+    if (!autoLayer) {
       parts.push('<div style="padding:10px;color:#94a9bd">自动层尚未注入（抽取器下一批接入）。'
         + '差异面板只读取自动层，不会改动人工层。</div>');
       parts.push('</div>');
@@ -786,24 +539,24 @@ export class WorldLogicEditor {
       return;
     }
 
-    if (this.lastRebuildSummary) {
-      const summary = this.lastRebuildSummary;
+    if (lastRebuildSummary) {
+      const summary = lastRebuildSummary;
       const list = (items) => (items.length === 0 ? '无'
         : `${items.length} 条（${items.slice(0, 5).join('、')}${items.length > 5 ? '…' : ''}）`);
       parts.push('<div style="padding:6px 10px;border-bottom:1px solid #24364a;color:#9fc4e2">'
         + `本次重抽：新增 ${list(summary.added)} / 消失 ${list(summary.removed)} / 变化 ${list(summary.changed)}`
         + '（人工层未改动）</div>');
     }
-    if (this.diffMessage) {
+    if (diffMessage) {
       parts.push(`<div style="padding:6px 10px;border-bottom:1px solid #24364a;color:#ffd18a">`
-        + `${escapeHtml(this.diffMessage)}</div>`);
+        + `${escapeHtml(diffMessage)}</div>`);
     }
     if (total === 0) {
       parts.push('<div style="padding:10px;color:#8fd6a4">自动层与人工层一致，无待处理差异。</div>');
     }
 
     for (const category of DIFF_CATEGORIES) {
-      const entries = this.diff?.categories[category] || [];
+      const entries = diff?.categories[category] || [];
       parts.push('<div style="border-top:1px solid #24364a">');
       parts.push('<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;'
         + 'background:#14212f">');
@@ -858,12 +611,25 @@ export class WorldLogicEditor {
     if (!this.toolbarHost) return;
     const faction = this.layer.moverFactionId || '';
     const options = ['<option value="">未指定</option>'].concat(
-      this.factions.map(id => `<option value="${escapeHtml(id)}"${id === faction ? ' selected' : ''}>${escapeHtml(id)}</option>`)
+      this.document.factions.map(id => `<option value="${escapeHtml(id)}"${id === faction ? ' selected' : ''}>${escapeHtml(id)}</option>`)
     ).join('');
     const views = WORLD_LOGIC_VIEW_MODES.map(mode => (
       `<button type="button" class="wle-view" data-view="${mode}"${mode === this.viewMode ? ' data-active="1"' : ''}>${WORLD_LOGIC_VIEW_LABELS[mode]}</button>`
     )).join('');
-    const diffCount = this.autoLayer ? (this.diff?.total || 0) : '—';
+    if (this.readOnly) {
+      this.toolbarHost.innerHTML = `
+        <span class="wle-toolbar" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;color:#d9c28d;">
+          <strong>逻辑路径（只读）</strong>
+          <span class="wle-views">${views}</span>
+          <label>行军方 <select class="wle-mover" style="max-width:150px;">${options}</select></label>
+          <span class="wle-counts" style="color:#9c927c;">节点 ${this.document.logic.nodes.length} / 边 ${this.document.logic.edges.length}</span>
+          <span style="color:#9c927c;font-size:12px;">编辑请前往「据点与路径」编辑器</span>
+          ${this.openLogicEditor ? '<button type="button" class="wle-open-full" style="background:#2e7d32;border:1px solid #4CAF50;border-radius:4px;padding:2px 8px;color:#fff;cursor:pointer;">打开据点与路径编辑器 ↗</button>' : ''}
+        </span>`;
+      this._bindToolbar();
+      return;
+    }
+    const diffCount = this.document.getAutoLayer() ? (this.document.getDiff()?.total || 0) : '—';
     const kindSelectOptions = ROUTE_NODE_KINDS.map(kind => (
       `<option value="${kind}">${NODE_KIND_LABELS[kind] || kind}</option>`
     )).join('');
@@ -878,8 +644,8 @@ export class WorldLogicEditor {
         <button type="button" class="wle-add-edge"${this._addMode === 'edge' ? ' data-active="1"' : ''} title="点击后依次点两个节点连线">+ 连线</button>
         <select class="wle-add-kind" style="max-width:90px;" title="新建节点的类别">${kindSelectOptions}</select>
         ${this.selected.type ? `<button type="button" class="wle-delete" style="color:#e74c3c;">删除${this.selected.type === 'node' ? '节点' : '边'}</button>` : ''}
-        <span class="wle-counts" style="color:#9c927c;">节点 ${this.logic.nodes.length} / 边 ${this.logic.edges.length}</span>
-        <span class="wle-dirty" style="color:#f39c12;">${this._dirty ? '未保存' : ''}</span>
+        <span class="wle-counts" style="color:#9c927c;">节点 ${this.document.logic.nodes.length} / 边 ${this.document.logic.edges.length}</span>
+        <span class="wle-dirty" style="color:#f39c12;">${this.document.isDirty() ? '未保存' : ''}</span>
       </span>`;
     this._bindToolbar();
   }
@@ -889,6 +655,13 @@ export class WorldLogicEditor {
     this.toolbarHost.querySelectorAll('.wle-view').forEach(button => {
       button.onclick = () => this.setViewMode(button.dataset.view);
     });
+    const moverSelect = this.toolbarHost.querySelector('.wle-mover');
+    if (moverSelect) moverSelect.onchange = () => this.setMoverFaction(moverSelect.value);
+    if (this.readOnly) {
+      const openButton = this.toolbarHost.querySelector('.wle-open-full');
+      if (openButton) openButton.onclick = () => this.openLogicEditor?.();
+      return;
+    }
     const diffToggle = this.toolbarHost.querySelector('.wle-diff-toggle');
     if (diffToggle) diffToggle.onclick = () => this.toggleDiff();
     const mover = this.toolbarHost.querySelector('.wle-mover');
@@ -917,7 +690,7 @@ export class WorldLogicEditor {
         if (this.selected.type === 'node') {
           const node = this.layer.getNode(this.selected.id);
           if (!node) return;
-          const linked = (this.logic.edges || [])
+          const linked = (this.document.logic.edges || [])
             .filter(edge => String(edge.from) === String(node.id) || String(edge.to) === String(node.id)).length;
           const confirmText = linked > 0
             ? `确定删除节点「${node.name || node.id}」？将级联删除 ${linked} 条关联边。`
@@ -936,7 +709,33 @@ export class WorldLogicEditor {
 
   _renderPanel() {
     if (!this.panelHost) return;
-    const logic = this.logic;
+    const logic = this.document.logic;
+    if (this.readOnly) {
+      const nodeOptions = ['<option value="">选择节点</option>'].concat(
+        logic.nodes.map(node => (
+          `<option value="${escapeHtml(node.id)}">${escapeHtml(node.name || node.id)}</option>`
+        ))
+      ).join('');
+      this.panelHost.innerHTML = `
+        <div class="wle-panel" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;padding:8px;border:1px solid #2a3a5e;border-radius:4px;margin-top:8px;">
+          <div class="wle-route" style="min-width:300px;flex:1;">
+            <div style="color:#d9c28d;margin-bottom:6px;">路线预览（只读求路）</div>
+            <select class="wle-route-from">${nodeOptions}</select>
+            <span style="color:#9c927c;"> → </span>
+            <select class="wle-route-to">${nodeOptions}</select>
+            <button type="button" class="wle-route-run">预览</button>
+            <button type="button" class="wle-route-clear">清除</button>
+            <div class="wle-route-result" style="margin-top:6px;font-size:12px;">${this._routeResultHtml()}</div>
+            <div class="wle-legend" style="margin-top:8px;font-size:12px;color:#9c927c;display:flex;gap:10px;flex-wrap:wrap;">
+              ${this._legendHtml()}
+            </div>
+          </div>
+          <div class="wle-validation" style="min-width:260px;flex:1;"></div>
+        </div>`;
+      this._bindPanel();
+      this._renderValidation();
+      return;
+    }
     if (!logic.nodes.length && !logic.edges.length) {
       this.panelHost.innerHTML = '<div class="wle-panel" style="padding:8px;border:1px solid #2a3a5e;border-radius:4px;color:#9c927c;">'
         + '当前工程没有 worldLogic。点击上方「+ 节点」并在画布空白处落点即可从零建图（粮道三期编辑器）。</div>';
@@ -1014,7 +813,7 @@ export class WorldLogicEditor {
     if (!node) return '';
     const source = resolveRouteSource(node.source);
     const factionOptions = ['<option value="">中立</option>'].concat(
-      this.factions.map(id => `<option value="${escapeHtml(id)}"${node.ownerFactionId === id ? ' selected' : ''}>${escapeHtml(id)}</option>`)
+      this.document.factions.map(id => `<option value="${escapeHtml(id)}"${node.ownerFactionId === id ? ' selected' : ''}>${escapeHtml(id)}</option>`)
     ).join('');
     const kindOptions = ROUTE_NODE_KINDS.map(kind => (
       `<option value="${kind}"${node.kind === kind ? ' selected' : ''}>${NODE_KIND_LABELS[kind] || kind}</option>`
@@ -1186,7 +985,7 @@ export class WorldLogicEditor {
     }
     if (this._svg) {
       this._svg.style.display = this.viewMode === 'presentation' ? 'none' : 'block';
-      this._svg.style.pointerEvents = this.viewMode === 'logic' ? 'auto' : 'none';
+      this._svg.style.pointerEvents = !this.readOnly && this.viewMode === 'logic' ? 'auto' : 'none';
     }
   }
 
@@ -1288,25 +1087,14 @@ export class WorldLogicEditor {
   }
 
   _worldToPixel(position) {
-    const point = position && Number.isFinite(Number(position.x)) && Number.isFinite(Number(position.y))
-      ? { x: Number(position.x), y: Number(position.y) }
-      : null;
-    if (!point || !this.region || !this.metrics) return null;
-    const { chunkWidth, chunkHeight, cols, rows } = this.region;
-    const { thumbW, thumbH, labelH, gap } = this.metrics;
-    if (!(Number(chunkWidth) > 0) || !(Number(chunkHeight) > 0)) return null;
-    const colF = point.x / Number(chunkWidth);
-    const rowF = point.y / Number(chunkHeight);
-    if (colF < 0 || rowF < 0 || colF >= cols || rowF >= rows) return null;
-    const col = Math.floor(colF);
-    const row = Math.floor(rowF);
-    return {
-      x: col * (thumbW + gap) + (colF - col) * thumbW,
-      y: row * (thumbH + labelH + gap) + (rowF - row) * thumbH
-    };
+    if (!this.region || !this.metrics) return null;
+    const transform = this._viewTransform
+      || createGridLogicViewTransform({ region: this.region, metrics: this.metrics });
+    return transform.worldToPixel(position);
   }
 
   _bindSvg(svg) {
+    if (this.readOnly) return;
     svg.onclick = event => {
       const rect = svg.getBoundingClientRect();
       const pixel = { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -1350,7 +1138,7 @@ export class WorldLogicEditor {
           return;
         }
         const kind = this.toolbarHost?.querySelector('.wle-add-kind')?.value || 'junction';
-        const existing = (this.logic.nodes || []).filter(node => node.kind === kind).length;
+        const existing = (this.document.logic.nodes || []).filter(node => node.kind === kind).length;
         const label = NODE_KIND_LABELS[kind] || kind;
         const result = this.addNode({
           id: `node.${kind}.${existing + 1}`,
@@ -1387,18 +1175,9 @@ export class WorldLogicEditor {
   /** 画布像素 → 世界坐标（_worldToPixel 的逆；落在格子标签/间隙内返回 null）。 */
   _pixelToWorld(pixelX, pixelY) {
     if (!this.region || !this.metrics) return null;
-    const { chunkWidth, chunkHeight, cols, rows } = this.region;
-    const { thumbW, thumbH, labelH, gap } = this.metrics;
-    if (!(Number(thumbW) > 0) || !(Number(thumbH) > 0)) return null;
-    const cellW = thumbW + gap;
-    const cellH = thumbH + labelH + gap;
-    const col = Math.floor(pixelX / cellW);
-    const row = Math.floor(pixelY / cellH);
-    if (col < 0 || row < 0 || col >= cols || row >= rows) return null;
-    const fracX = (pixelX - col * cellW) / thumbW;
-    const fracY = (pixelY - row * cellH) / thumbH;
-    if (fracX < 0 || fracX >= 1 || fracY < 0 || fracY >= 1) return null;
-    return { x: (col + fracX) * Number(chunkWidth), y: (row + fracY) * Number(chunkHeight) };
+    const transform = this._viewTransform
+      || createGridLogicViewTransform({ region: this.region, metrics: this.metrics });
+    return transform.pixelToWorld(pixelX, pixelY);
   }
 
   _bindDrag() {
@@ -1429,63 +1208,6 @@ export class WorldLogicEditor {
     this._drag = null;
   }
 
-  /**
-   * 不可达原因：只读快照 + 结构连通性（忽略通行）推断第一个阻断原因。
-   * 不重新判定通行，只读取 snapshot 里已有的 status/reasons。
-   */
-  _explainUnreachable(fromId, toId) {
-    const structural = this._structuralPath(fromId, toId);
-    if (!structural) return 'noPath';
-    const snapshot = this.layer.getSnapshot();
-    let worst = 'noPath';
-    for (const edgeId of structural) {
-      const entry = snapshot.edges[edgeId];
-      if (!entry || entry.passable) continue;
-      for (const reason of entry.reasons || []) {
-        if (reason === 'terrainBlocked') return 'terrainBlocked';
-        if (reason.startsWith('blockedUntilDay')) worst = 'blockedByDay';
-        else if (reason.startsWith('passBlocked') || reason.startsWith('crossingHeldByEnemy')) worst = 'passBlocked';
-        else if (reason === 'factionNotAllowed') worst = 'hostileBlocked';
-      }
-      if (worst === 'noPath') worst = 'passBlocked';
-    }
-    return worst;
-  }
-
-  /** 忽略通行状态的 BFS（仅用于解释「为什么不可达」，不参与寻路结果）。 */
-  _structuralPath(fromId, toId) {
-    if (!this.layer.nodes.has(fromId) || !this.layer.nodes.has(toId)) return null;
-    const adjacency = new Map();
-    for (const edge of this.layer.edges.values()) {
-      const from = String(edge.from);
-      const to = String(edge.to);
-      if (!adjacency.has(from)) adjacency.set(from, []);
-      if (!adjacency.has(to)) adjacency.set(to, []);
-      adjacency.get(from).push({ to, edgeId: edge.id });
-      if (edge.bidirectional !== false) adjacency.get(to).push({ to: from, edgeId: edge.id });
-    }
-    const queue = [fromId];
-    const previous = new Map([[fromId, null]]);
-    while (queue.length > 0) {
-      const current = queue.shift();
-      if (current === toId) break;
-      for (const step of adjacency.get(current) || []) {
-        if (previous.has(step.to)) continue;
-        previous.set(step.to, { from: current, edgeId: step.edgeId });
-        queue.push(step.to);
-      }
-    }
-    if (!previous.has(toId)) return null;
-    const edgeIds = [];
-    let cursor = toId;
-    while (cursor !== fromId) {
-      const step = previous.get(cursor);
-      if (!step) return null;
-      edgeIds.unshift(step.edgeId);
-      cursor = step.from;
-    }
-    return edgeIds;
-  }
 }
 
 export default WorldLogicEditor;

@@ -173,13 +173,15 @@ export function resolveRouteSource(value) {
  * @param {string|null} [ctx.moverFactionId] - 行军方阵营
  * @param {Map<string,string|null>|null} [ctx.ownership] - nodeId → 控制方阵营（已解析，含运行态）
  * @param {Map<string,Object>|null} [ctx.nodes] - nodeId → 节点定义（查 kind）
+ * @param {Map<string,Object>|null} [ctx.locationStates] - nodeId/locationId → 运行时地点状态
  * @returns {{passable:boolean, status:string, reasons:string[]}}
  */
 export function evaluateEdgePassability(edge, {
   day = 1,
   moverFactionId = null,
   ownership = null,
-  nodes = null
+  nodes = null,
+  locationStates = null
 } = {}) {
   if (!edge || typeof edge !== 'object') {
     return { passable: false, status: ROUTE_STATUS.INVALID, reasons: ['edgeMissing'] };
@@ -215,29 +217,55 @@ export function evaluateEdgePassability(edge, {
     return node?.ownerFactionId != null ? String(node.ownerFactionId) : null;
   };
   const kindOf = nodeId => nodes?.get?.(nodeId)?.kind || null;
+  const stateOf = nodeId => locationStates?.get?.(String(nodeId)) || null;
+  const isBreachedOpen = (kind, state) => kind === 'pass' && state?.breached === true
+    && (state?.breachedByFaction == null || moverFactionId == null
+      || String(state.breachedByFaction) === String(moverFactionId));
+  const siteBlockReason = (kind, state) => {
+    if (!state || typeof state !== 'object') return '';
+    if (state.destroyed === true || state.collapsed === true) return `${kind}Destroyed`;
+    if (kind === 'ferry') {
+      if (state.available === false || state.noBoat === true) return 'ferryNoBoat';
+      if (state.boats != null && Number(state.boats) <= 0) return 'ferryNoBoat';
+    }
+    if (kind === 'bridge' && state.broken === true) return 'bridgeDestroyed';
+    return '';
+  };
 
-  // ④ 过河/过关：必须控制该节点（中立可过，收税见 §8）
+  // ④ 过河/过关：必须控制该节点（中立可过，收税见 §8）；动态据点状态优先（桥毁/渡口无船/关隘破洞）
   if (conditions.crossingNodeId != null) {
     const crossingId = String(conditions.crossingNodeId);
     const kind = kindOf(crossingId);
     if (!kind || !ROUTE_CROSSING_KINDS.includes(kind)) {
       return { passable: false, status: ROUTE_STATUS.INVALID, reasons: [`crossingNodeInvalid:${crossingId}`] };
     }
-    const owner = ownerOf(crossingId);
-    if (owner != null && moverFactionId != null && String(owner) !== String(moverFactionId)) {
+    const state = stateOf(crossingId);
+    const blockReason = siteBlockReason(kind, state);
+    if (blockReason) {
       return {
         passable: false,
-        status: ROUTE_STATUS.HOSTILE,
-        reasons: [`crossingHeldByEnemy:${crossingId}`]
+        status: ROUTE_STATUS.CLOSED,
+        reasons: [`siteBlocked:${crossingId}:${blockReason}`]
       };
+    }
+    if (!isBreachedOpen(kind, state)) {
+      const owner = ownerOf(crossingId);
+      if (owner != null && moverFactionId != null && String(owner) !== String(moverFactionId)) {
+        return {
+          passable: false,
+          status: ROUTE_STATUS.HOSTILE,
+          reasons: [`crossingHeldByEnemy:${crossingId}`]
+        };
+      }
     }
   }
 
-  // ⑤ 端点关隘被敌方控制（以 pass 节点为门户的边）
+  // ⑤ 端点关隘被敌方控制（以 pass 节点为门户的边）；被挖洞（breached）对可行方放行
   for (const endpointId of [edge.from, edge.to]) {
     if (endpointId == null) continue;
     const id = String(endpointId);
     if (kindOf(id) !== 'pass') continue;
+    if (isBreachedOpen('pass', stateOf(id))) continue;
     const owner = ownerOf(id);
     if (owner != null && moverFactionId != null && String(owner) !== String(moverFactionId)) {
       return { passable: false, status: ROUTE_STATUS.HOSTILE, reasons: [`passBlocked:${id}`] };
@@ -411,17 +439,24 @@ export class WorldRouteLayer {
    * @param {Object|null} [options.logic] - game.project.json 的 worldLogic
    * @param {Function} [options.getDay] - () => number
    * @param {Function} [options.getOwnership] - (nodeId) => factionId|null（运行态覆盖，如 armyStates）
+   * @param {Function} [options.getLocationState] - (locationId) => state|null（locationStates 运行时状态）
    * @param {string|null} [options.moverFactionId] - 行军方阵营（缺省 null）
    */
   constructor({
     logic = null,
     getDay = null,
     getOwnership = null,
+    getLocationState = null,
     moverFactionId = null
   } = {}) {
     this._getDay = typeof getDay === 'function' ? getDay : (() => 1);
     this._getOwnership = typeof getOwnership === 'function' ? getOwnership : null;
+    this._getLocationState = typeof getLocationState === 'function' ? getLocationState : null;
     this.moverFactionId = moverFactionId != null ? String(moverFactionId) : null;
+    /** @type {Map<string,Object>} 运行时虚拟节点（临时扎营等） */
+    this._virtualNodeSpecs = new Map();
+    /** @type {Map<string,string>} 虚拟节点 id → 连接边 id */
+    this._virtualEdgeIds = new Map();
 
     /** @type {Map<string, Object>} nodeId → 节点定义 */
     this.nodes = new Map();
@@ -465,9 +500,107 @@ export class WorldRouteLayer {
     for (const edge of Array.isArray(logic?.edges) ? logic.edges : []) {
       if (edge?.id) this.edges.set(String(edge.id), edge);
     }
+    this._virtualEdgeIds.clear();
+    for (const spec of this._virtualNodeSpecs.values()) {
+      this._attachVirtualNode(spec);
+    }
     this._validation = validateWorldLogic(logic);
     this.invalidate('load');
     return this._validation;
+  }
+
+  /**
+   * 新增/更新运行时虚拟节点（不写入 logic，随场景层增删）：
+   * 自动找最近逻辑节点连一条双向 road 边，供自动寻路接入。
+   * @returns {{ok:boolean, id?:string, linkNodeId?:string|null, edgeId?:string|null}}
+   */
+  upsertVirtualNode({ id, kind = 'camp', name = '', position = null, linkNodeId = null, ownerFactionId = null } = {}) {
+    const key = String(id || '').trim();
+    if (!key || !position || !Number.isFinite(Number(position.x)) || !Number.isFinite(Number(position.y))) {
+      return { ok: false, code: 'invalidVirtualNode' };
+    }
+    const existing = this._virtualNodeSpecs.get(key);
+    if (existing) this._detachVirtualNode(key);
+    const spec = {
+      id: key,
+      kind: String(kind || 'camp'),
+      name: String(name || key),
+      position: { x: Number(position.x), y: Number(position.y) },
+      linkNodeId: linkNodeId != null ? String(linkNodeId) : null,
+      ownerFactionId: ownerFactionId != null ? String(ownerFactionId) : null
+    };
+    this._virtualNodeSpecs.set(key, spec);
+    const attached = this._attachVirtualNode(spec);
+    this.invalidate('virtualNode');
+    return { ok: true, id: key, linkNodeId: attached?.linkNodeId || null, edgeId: attached?.edgeId || null };
+  }
+
+  removeVirtualNode(id) {
+    const key = String(id || '');
+    if (!this._virtualNodeSpecs.has(key)) return false;
+    this._detachVirtualNode(key);
+    this._virtualNodeSpecs.delete(key);
+    this.invalidate('virtualNode');
+    return true;
+  }
+
+  getVirtualNodeIds() {
+    return [...this._virtualNodeSpecs.keys()];
+  }
+
+  _attachVirtualNode(spec) {
+    const node = {
+      id: spec.id,
+      kind: spec.kind,
+      name: spec.name,
+      position: { ...spec.position },
+      virtual: true
+    };
+    if (spec.ownerFactionId != null) node.ownerFactionId = spec.ownerFactionId;
+    this.nodes.set(spec.id, node);
+    let linkId = spec.linkNodeId && this.nodes.has(spec.linkNodeId) && spec.linkNodeId !== spec.id ? spec.linkNodeId : null;
+    if (!linkId) {
+      let nearest = null;
+      let nearestStatic = null;
+      for (const other of this.nodes.values()) {
+        if (String(other.id) === spec.id) continue;
+        if (!other.position) continue;
+        const distance = Math.hypot(
+          Number(other.position.x) - spec.position.x,
+          Number(other.position.y) - spec.position.y
+        );
+        const candidate = { id: String(other.id), distance, virtual: other.virtual === true };
+        if (!nearest || distance < nearest.distance) nearest = candidate;
+        if (!candidate.virtual && (!nearestStatic || distance < nearestStatic.distance)) nearestStatic = candidate;
+      }
+      linkId = nearestStatic?.id || nearest?.id || null;
+    }
+    if (!linkId) return null;
+    const target = this.nodes.get(linkId);
+    const edgeId = `edge.virtual.${spec.id}__${linkId}`;
+    const edge = {
+      id: edgeId,
+      from: spec.id,
+      to: linkId,
+      mode: 'road',
+      cost: Math.max(1, Math.round(Math.hypot(
+        Number(target.position.x) - spec.position.x,
+        Number(target.position.y) - spec.position.y
+      ))),
+      virtual: true
+    };
+    this.edges.set(edgeId, edge);
+    this._virtualEdgeIds.set(spec.id, edgeId);
+    return { linkNodeId: linkId, edgeId };
+  }
+
+  _detachVirtualNode(id) {
+    const spec = this._virtualNodeSpecs.get(id);
+    if (!spec) return;
+    this.nodes.delete(id);
+    const edgeId = this._virtualEdgeIds.get(id);
+    if (edgeId) this.edges.delete(edgeId);
+    this._virtualEdgeIds.delete(id);
   }
 
   getValidation() {
@@ -534,8 +667,18 @@ export class WorldRouteLayer {
 
   _recompute(day) {
     const ownership = new Map();
+    const locationStates = new Map();
     for (const node of this.nodes.values()) {
-      ownership.set(String(node.id), this.getOwner(String(node.id)));
+      const nodeId = String(node.id);
+      ownership.set(nodeId, this.getOwner(nodeId));
+      if (this._getLocationState) {
+        const locationId = node.ref?.id != null ? String(node.ref.id) : nodeId;
+        const state = this._getLocationState(locationId, node);
+        if (state) {
+          locationStates.set(nodeId, state);
+          if (locationId !== nodeId) locationStates.set(locationId, state);
+        }
+      }
     }
 
     const edges = {};
@@ -548,7 +691,8 @@ export class WorldRouteLayer {
         day,
         moverFactionId: this.moverFactionId,
         ownership,
-        nodes: this.nodes
+        nodes: this.nodes,
+        locationStates
       });
       edges[edgeId] = { passable: result.passable, status: result.status, reasons: result.reasons };
       if (result.passable) {

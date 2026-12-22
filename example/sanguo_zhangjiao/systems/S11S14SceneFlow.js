@@ -994,7 +994,7 @@ const s13s14Methods = {
   _readS13S14State() {
     const blackboard = this.gameLoader?.blackboard;
     const storyState = clone(blackboard?.get?.('storyState') || {});
-    const cityStates = clone(blackboard?.get?.('cityStates') || []);
+    const cityStates = clone(blackboard?.get?.('locationStates') || []);
     const warState = clone(blackboard?.get?.('warState') || { battles: {}, casualties: {} });
     const coreCityState = cityStates.find(city => city?.id === 'city.s09_guangzong_camp') || cityStates[0] || {
       id: 'city.s09_guangzong_camp', damageRatio: 0, resources: {}
@@ -1039,7 +1039,7 @@ const s13s14Methods = {
       ?? (resourceState.food >= 20 && resourceState.herb >= 8 && retreatCart.available && !retreatCart.destroyed);
     return {
       storyState,
-      cityStates,
+      locationStates: cityStates,
       coreCityState,
       cityState: coreCityState,
       warState,

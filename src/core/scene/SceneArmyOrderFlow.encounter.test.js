@@ -1,3 +1,15 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ * 
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 /**
  * SceneArmyOrderFlow 遭遇四选 / 关隘关税 集成测试（4C）
  * 覆盖：探测暂停 / 幂等确认 / 四选落地 / 不可见自动策略 / 超时撤退 / pass 易主 / 关税日结入城。
@@ -66,8 +78,8 @@ function makeBoard(values = {}) {
   };
 }
 
-function makeFixture({ layer, panel = undefined, cityStates = null, currentSceneId = 'S01', now = () => 1000, getDay = () => 1 } = {}) {
-  const board = makeBoard(cityStates ? { cityStates } : {});
+function makeFixture({ layer, panel = undefined, locationStates = null, currentSceneId = 'S01', now = () => 1000, getDay = () => 1 } = {}) {
+  const board = makeBoard(locationStates ? { locationStates } : {});
   const scene = {
     entityStore: { all: [] },
     gameLoader: { blackboard: board, getRegistry: () => null },
@@ -350,8 +362,8 @@ describe('SceneArmyOrderFlow 关隘关税', () => {
       edges: [makeEdge('e1', 'a', 'p1')]
     });
     let day = 1;
-    const cityStates = [{ id: 'city.x', name: '广宗', factionId: 'enemy', resources: { food: 10, wood: 4 } }];
-    const { system, flow, board } = makeFixture({ layer, cityStates, getDay: () => day });
+    const locationStates = [{ id: 'city.x', kind: 'city', name: '广宗', factionId: 'enemy', resources: { food: 10, wood: 4 } }];
+    const { system, flow, board } = makeFixture({ layer, locationStates, getDay: () => day });
 
     const mover = system.registerUnit({
       id: 'army.player', kind: 'army', factionId: 'yellow_turban',
@@ -384,7 +396,7 @@ describe('SceneArmyOrderFlow 关隘关税', () => {
 
     expect(tariff.serialize().lastSettledDay).toBe(2);
     expect(pass.supply.toll).toBe(0);
-    const settled = board.get('cityStates');
+    const settled = board.get('locationStates');
     expect(settled[0]).toMatchObject({ id: 'city.x', name: '广宗' });
     expect(settled[0].resources).toEqual({ food: 30, wood: 4 });
   });
@@ -617,5 +629,70 @@ describe('SceneArmyOrderFlow 模块15：强攻与劫掠', () => {
     flow.update(500);
     expect(ledgerGains.length + itemGains.length).toBe(before);
     expect(events.filter(entry => entry.event === 'army.raidResolved')).toHaveLength(1);
+  });
+});
+
+describe('SceneArmyOrderFlow 临时扎营虚拟节点接线', () => {
+  it('扎营落成挂接虚拟营地并连最近节点，重复 tick 不重建，改令后移除', () => {
+    const layer = makeLayer({
+      nodes: [
+        makeNode('a', { position: { x: 0, y: 0 } }),
+        makeNode('b', { position: { x: 500, y: 0 } })
+      ],
+      edges: [makeEdge('e1', 'a', 'b')]
+    });
+    layer.upsertVirtualNode = vi.fn(spec => {
+      layer.nodes.set(spec.id, {
+        id: spec.id,
+        kind: spec.kind,
+        position: spec.position,
+        ownerFactionId: spec.ownerFactionId,
+        virtual: true
+      });
+      return { ok: true, id: spec.id, linkNodeId: 'b', edgeId: `edge.virtual.${spec.id}__b` };
+    });
+    layer.removeVirtualNode = vi.fn(id => layer.nodes.delete(String(id)));
+    const startConstruction = vi.fn(() => ({ ok: true, phase: 'moving', count: 1 }));
+    const { system, flow, scene } = makeFixture({ layer });
+    scene.armyCommandFlow = {
+      system: {
+        applyStanceToArmy: vi.fn(),
+        startConstruction
+      }
+    };
+    registerArmy(system, {
+      order: { type: 'camp', state: 'executing', target: { x: 480, y: 0 }, issuedAt: 1000 },
+      route: null
+    });
+
+    flow.update(500);
+    expect(startConstruction).toHaveBeenCalledWith('camp', { x: 480, y: 0 }, []);
+    expect(layer.upsertVirtualNode).toHaveBeenCalledTimes(1);
+    expect(layer.upsertVirtualNode).toHaveBeenCalledWith({
+      id: 'camp.army.player',
+      kind: 'camp',
+      name: 'army.player临时营地',
+      position: { x: 480, y: 0 },
+      ownerFactionId: 'yellow_turban'
+    });
+    // 扎营军令本刻完成（order 已清空），虚拟营地仍保留
+    expect(system.getUnit('army.player').order).toBeNull();
+    expect(layer.nodes.has('camp.army.player')).toBe(true);
+
+    // 后续 tick：已落成营地不重复 upsert
+    flow.update(500);
+    expect(layer.upsertVirtualNode).toHaveBeenCalledTimes(1);
+    expect(layer.nodes.has('camp.army.player')).toBe(true);
+
+    // 改令为移动（非扎营）→ 移除临时营地虚拟节点
+    const moved = system.issueOrder({
+      unitId: 'army.player',
+      order: 'move',
+      target: { x: 2000, y: 0 }
+    });
+    expect(moved.ok).toBe(true);
+    flow.update(500);
+    expect(layer.removeVirtualNode).toHaveBeenCalledWith('camp.army.player');
+    expect(layer.nodes.has('camp.army.player')).toBe(false);
   });
 });

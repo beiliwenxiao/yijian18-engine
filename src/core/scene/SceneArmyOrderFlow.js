@@ -77,6 +77,8 @@ export class SceneArmyOrderFlow {
     this._marches = new Map();
     /** @type {Set<string>} 已下发姿态的指令键（防每帧重复 applyStanceToArmy） */
     this._appliedOrders = new Set();
+    /** @type {Map<string,{x:number,y:number}>} 已挂接的临时营地虚拟节点（armyId → 位置） */
+    this._campVirtualNodes = new Map();
     this._dirty = true;
     this._attached = false;
     this._restored = false;
@@ -221,8 +223,12 @@ export class SceneArmyOrderFlow {
   /** 行军执行中 + route 有效 → 位置与进度由执行器权威（表现层不得覆盖）。 */
   _isRouteAuthoritative(state) {
     return state?.order?.state === 'executing'
-      && Array.isArray(state.route?.nodeIds)
-      && state.route.nodeIds.length >= 2;
+      && (
+        (Array.isArray(state.route?.nodeIds) && state.route.nodeIds.length >= 2)
+        || (state.route?.direct === true
+          && Array.isArray(state.route?.points)
+          && state.route.points.length >= 2)
+      );
   }
 
   /** 标记待入档（命令层改动后调用；下一帧写 blackboard.armyStates）。 */
@@ -317,16 +323,25 @@ export class SceneArmyOrderFlow {
     const point = this.system.resolveOrderPoint(order.target) || { ...state.position };
     const started = armySystem.startConstruction('camp', point, this._armyEntities(state.id));
     if (started?.ok !== true) return { status: 'failed', code: started?.code || 'campUnavailable' };
+    // 军令本刻即完成（state.order 会被清空），虚拟营地必须在执行成功时落地并记住
+    this._upsertCampVirtualNode(state, point);
     return { status: 'completed', progress: 1 };
   }
 
   /** 指令首次推进时下发对应姿态：defend→garrison、camp→hold、transport→escort、ambush→ambush、attack/assault→assault。 */
   _applyOrderStances() {
     const armySystem = this._armySystem();
-    if (!armySystem?.applyStanceToArmy) return;
+    // 军团已被移除/解散 → 清理其临时营地虚拟节点
+    for (const armyId of [...this._campVirtualNodes.keys()]) {
+      if (this.system.getUnit?.(armyId)) continue;
+      this._routeLayer()?.removeVirtualNode?.(`camp.${armyId}`);
+      this._campVirtualNodes.delete(armyId);
+    }
     for (const state of this.system.listUnits()) {
       const order = state.order;
+      this._syncCampVirtualNode(state);
       if (!order) continue;
+      if (!armySystem?.applyStanceToArmy) continue;
       const key = `${state.id}:${order.issuedAt}:${order.type}`;
       if (this._appliedOrders.has(key)) continue;
       this._appliedOrders.add(key);
@@ -339,21 +354,6 @@ export class SceneArmyOrderFlow {
     }
   }
 
-  // ─── 接线与入档 ───────────────────────────────────────────
-
-  _wireMarchComplete() {
-    const armySystem = this._armySystem();
-    if (!armySystem) return;
-    const previous = armySystem.onMarchComplete;
-    armySystem.onMarchComplete = payload => {
-      const armyId = payload?.armyId;
-      for (const march of this._marches.values()) {
-        if (armyId && march.armyId !== armyId) continue;
-        march.done = true;
-      }
-      if (typeof previous === 'function') previous(payload);
-    };
-  }
   /**
    * 临时扎营：在 WorldRouteLayer 动态挂一个虚拟营地节点并自动连最近逻辑节点；
    * 扎营落成后保留，改其他军令或军团消失后移除。不写回 game.project.json。
@@ -394,6 +394,21 @@ export class SceneArmyOrderFlow {
     this._campVirtualNodes.set(state.id, position);
   }
 
+  // ─── 接线与入档 ───────────────────────────────────────────
+
+  _wireMarchComplete() {
+    const armySystem = this._armySystem();
+    if (!armySystem) return;
+    const previous = armySystem.onMarchComplete;
+    armySystem.onMarchComplete = payload => {
+      const armyId = payload?.armyId;
+      for (const march of this._marches.values()) {
+        if (armyId && march.armyId !== armyId) continue;
+        march.done = true;
+      }
+      if (typeof previous === 'function') previous(payload);
+    };
+  }
 
   _armySystem() {
     return this.scene.armyCommandFlow?.system || null;
@@ -519,6 +534,7 @@ export class SceneArmyOrderFlow {
         const defender = this.system.getUnit(encounter.defenderUnitId);
         if (defender) this._applyCasualties(defender, outcome.battle.casualties?.defender);
       }
+      this._recordFieldBattleReport(state, encounter, outcome);
       this._settleStrategicBattleOutcome(state, encounter, outcome);
       // P3 押送队被击败：攻方获胜即视为押送队溃散，按原属阵营决定救回或四散。
       if (outcome.battle.winner === 'attacker' && encounter.defenderUnitId) {
@@ -534,7 +550,6 @@ export class SceneArmyOrderFlow {
       }
       // D5/D6：只有攻方胜才产生普通/武将俘虏；守方胜只给败方攻方记战败，
       // 并允许其主将战死/逃脱，禁止被俘。每个 encounter 只走这一个统一出口。
-      this._recordFieldBattleReport(state, encounter, outcome);
       const winnerIsAttacker = outcome.battle.winner === 'attacker';
       const winnerUnitId = winnerIsAttacker ? state.id : encounter.defenderUnitId;
       const loserUnitId = winnerIsAttacker ? encounter.defenderUnitId : state.id;
@@ -620,6 +635,10 @@ export class SceneArmyOrderFlow {
    */
   _settleStrategicBattleOutcome(state, encounter, outcome) {
     if (!outcome?.battle) return null;
+    // 30 回合打平（模块 17）：双方各按损耗收兵，不判胜负、不发俘虏、不触发 defeat 账
+    if (outcome.battle.winner === 'draw' || outcome.battle.draw === true) {
+      return { ok: true, skipped: true, code: 'battleDraw' };
+    }
     // 每支军团各自携带俘虏：玩家军与 AI 军都按自己的 armyId 入账；
     // 只有本场景玩家直属军团的战果走 onBattleOutcome（胜负/逃亡两本账）。
     const playerArmyId = this.scene.playerArmyId || '';
@@ -635,10 +654,6 @@ export class SceneArmyOrderFlow {
     const battleId = encounter?.id != null ? `encounter.${encounter.id}` : null;
     if (!battleId) return null;
     const resultId = outcome.battleResult?.resultId || battleId;
-    // 30 回合打平（模块 17）：双方各按损耗收兵，不判胜负、不发俘虏、不触发 defeat 账
-    if (outcome.battle.winner === 'draw' || outcome.battle.draw === true) {
-      return { ok: true, skipped: true, code: 'battleDraw' };
-    }
     const attackerWon = outcome.battle.winner === 'attacker';
     const playerWinner = attackerWon
       ? (isPlayerArmy ? state : null)
@@ -1252,6 +1267,7 @@ export class SceneArmyOrderFlow {
           entry.state.route = null;
           // 围而不攻：部队分散到城池四周多方向驻扎（环形散布轻量版）
           this._applySiegeFormation(entry.state, result.siege);
+          this._ensureSiegeReport(entry.state, result.siege, day);
           this._emit('army.siegeStarted', {
             unitId: entry.state.id,
             nodeId: result.siege.nodeId,
@@ -1267,7 +1283,6 @@ export class SceneArmyOrderFlow {
           this.decideEncounter({
             unitId: entry.state.id,
             encounterId: entry.encounter.id,
-          this._ensureSiegeReport(entry.state, result.siege, day);
             choice: 'retreat',
             reason: 'siegeStartFailed'
           });
@@ -1316,6 +1331,7 @@ export class SceneArmyOrderFlow {
     const siege = created.siege;
     siege.mode = 'assault';
     siege.durationDays = 1;
+    siege.maxTurns = MAX_STRATEGIC_ROUNDS;
     siege.formation = 'assault';
     siege.assaultAt = this.now();
     siege.encounter = { ...encounter, assault: true };
@@ -1326,12 +1342,12 @@ export class SceneArmyOrderFlow {
     state.order.state = 'assaultPending';
     state.route = null;
     this._applyAssaultFormation(state, siege);
+    this._ensureSiegeReport(state, siege, day);
     this._emit('army.siegeStarted', {
       unitId: state.id, nodeId: siege.nodeId, kind: siege.kind,
       day: siege.startDay, durationDays: 1, mode: 'assault', formation: 'assault'
     });
     this.requestPersist();
-    siege.maxTurns = MAX_STRATEGIC_ROUNDS;
   }
 
   /**
@@ -1342,7 +1358,6 @@ export class SceneArmyOrderFlow {
   _resolvePendingAssaults() {
     for (const state of this.system?.listUnits?.() || []) {
       const siege = state?.siege;
-    this._ensureSiegeReport(state, siege, day);
       if (!siege || siege.mode !== 'assault' || siege.intervened === true) continue;
       if (!state.order) { state.siege = null; continue; }
       if (this.scene.irreversibleChoiceView?.visible === true) continue;
@@ -1377,21 +1392,6 @@ export class SceneArmyOrderFlow {
         : outcome?.ok === true && outcome.battle?.winner === 'draw' ? 'draw' : 'defender';
       if (outcome?.ok === true) {
         this._applyEncounterOutcome(state, encounter, { ...outcome, choice: 'fight', reason: 'assault' });
-      }
-      // 单回合强攻已定胜负：未触发败退路线时清掉 assault 订单（避免下一战略刻 march 空目标失败）
-      if (state.order?.type === 'assault' && !outcome?.routeRequest) {
-        state.order = null;
-        state.route = null;
-      }
-      this._emit('army.siegeEnded', {
-        unitId: state.id, nodeId: siege.nodeId, kind: siege.kind, day: this._day(),
-        winner, reason: 'assault', mode: 'assault', report: []
-      });
-      this.scene._showScreenTip?.(
-        winner === 'attacker' ? '攻城得手：据点已破。' : '攻城受挫：军势受挫，退回整军。',
-        { title: '攻城' }
-      );
-      this.requestPersist();
         const reports = this._battleReports();
         const sid = this._siegeReportSessionId(state, siege);
         if (reports && sid && reports.hasSession(sid)) {
@@ -1416,6 +1416,21 @@ export class SceneArmyOrderFlow {
           siege.defenderLosses = Math.max(Number(siege.defenderLosses) || 0, Number(battle?.casualties?.defender) || 0);
           this._finalizeSiegeReport(state, siege, { winner, reason: 'assault', day: this._day() });
         }
+      }
+      // 单回合强攻已定胜负：未触发败退路线时清掉 assault 订单（避免下一战略刻 march 空目标失败）
+      if (state.order?.type === 'assault' && !outcome?.routeRequest) {
+        state.order = null;
+        state.route = null;
+      }
+      this._emit('army.siegeEnded', {
+        unitId: state.id, nodeId: siege.nodeId, kind: siege.kind, day: this._day(),
+        winner, reason: 'assault', mode: 'assault', report: []
+      });
+      this.scene._showScreenTip?.(
+        winner === 'attacker' ? '攻城得手：据点已破。' : '攻城受挫：军势受挫，退回整军。',
+        { title: '攻城' }
+      );
+      this.requestPersist();
     }
   }
 
@@ -1900,21 +1915,6 @@ export class SceneArmyOrderFlow {
    */
   _advanceSiegeDay(state, siege, day) {
     if (siege.intervened === true) return;
-    const round = this.encounterResolver.resolveSiegeDay({
-      state,
-      siege,
-      layer: this._routeLayer(),
-      units: this.system.listUnits(),
-      day
-    });
-    if (round.ok !== true) return;
-    // 围城每日损耗必须落到军团总兵力；siegeRound 已把累计值写入 siege。
-    const attackerLoss = Math.max(0, Number(round.round?.attackerLoss) || 0);
-    const defenderLoss = Math.max(0, Number(round.round?.defenderLoss) || 0);
-    if (attackerLoss > 0) this._applyCasualties(state, attackerLoss);
-    if (defenderLoss > 0) {
-      const defender = this.system.getUnit?.(siege.nodeId);
-      if (defender) this._applyCasualties(defender, defenderLoss);
     this._ensureSiegeReport(state, siege, day);
     // 后勤检查：无粮道/缺军粮/缺军饷 → 无法持续围城（当日即中止撤围）
     const supply = this._evaluateSiegeSupply(state, siege);
@@ -1943,10 +1943,26 @@ export class SceneArmyOrderFlow {
       this._finishSiege(state, siege, { winner: 'defender', day, reason: 'supplyBroken' });
       return;
     }
+    const round = this.encounterResolver.resolveSiegeDay({
+      state,
+      siege,
+      layer: this._routeLayer(),
+      units: this.system.listUnits(),
+      day
+    });
+    if (round.ok !== true) return;
+    // 围城每日损耗必须落到军团总兵力；siegeRound 已把累计值写入 siege。
+    const attackerLoss = Math.max(0, Number(round.round?.attackerLoss) || 0);
+    const defenderLoss = Math.max(0, Number(round.round?.defenderLoss) || 0);
+    if (attackerLoss > 0) this._applyCasualties(state, attackerLoss);
+    if (defenderLoss > 0) {
+      const defender = this.system.getUnit?.(siege.nodeId);
+      if (defender) this._applyCasualties(defender, defenderLoss);
     }
     if (round.round?.decided !== true) {
       this._settleSiegeHeroOutcomes(state, siege, { day, phase: 'daily', winner: null });
     }
+    this._recordSiegeReportRound(state, siege, round.round, day);
     this._emit('army.siegeReport', {
       unitId: state.id,
       nodeId: siege.nodeId,
@@ -1965,7 +1981,6 @@ export class SceneArmyOrderFlow {
     });
     if (round.round.decided) {
       this._finishSiege(state, siege, { winner: 'attacker', day, reason: 'garrisonExhausted' });
-    this._recordSiegeReportRound(state, siege, round.round, day);
     }
   }
 
@@ -2089,6 +2104,7 @@ export class SceneArmyOrderFlow {
         }
       }
       this._applyCapture(state, encounter, { nodeId: siege.nodeId, kind: siege.kind, cityId });
+      this._finalizeSiegeReport(state, siege, { winner, reason, day });
       this._emit('army.siegeEnded', {
         unitId: state.id, nodeId: siege.nodeId, kind: siege.kind, day,
         winner, reason, report: [...(siege.report || [])]
@@ -2116,6 +2132,7 @@ export class SceneArmyOrderFlow {
     const retreatTo = this.encounterResolver._retreatNodeId(state, layer, previousNodeId);
     const retreatRoute = this.encounterResolver._routeTo(state, layer, retreatTo);
     if (retreatTo) this._applyRouteRequest(state, { retreatTo, ...(retreatRoute || {}) });
+    this._finalizeSiegeReport(state, siege, { winner, reason, day });
     this._emit('army.siegeEnded', {
       unitId: state.id, nodeId: siege.nodeId, kind: siege.kind, day,
       winner, reason, report: [...(siege.report || [])]
@@ -2167,6 +2184,16 @@ export class SceneArmyOrderFlow {
       }
       const dayNumber = Math.max(1, day - siege.startDay + 1);
       siege.report.push(`第 ${dayNumber} 日：主将亲自督战，攻方损 ${casualties.attacker || 0}，守方损 ${casualties.defender || 0}。`);
+      const reports = this._battleReports();
+      const sid = this._siegeReportSessionId(state, siege);
+      if (reports && sid && reports.hasSession(sid)) {
+        reports.addRound(sid, {
+          round: Math.max(1, Number(siege.rounds) || dayNumber),
+          text: `第 ${dayNumber} 日：主将亲自督战，攻方损 ${casualties.attacker || 0}，守方损 ${casualties.defender || 0}。`,
+          metrics: { ...casualties }
+        });
+        reports.addMilestone(sid, { milestone: 'intervention', text: '主将亲自督战' });
+      }
     }
     if (victory) {
       this._finishSiege(state, siege, { winner: 'attacker', day, reason: 'intervention' });
@@ -2279,21 +2306,22 @@ export class SceneArmyOrderFlow {
 
   _applyTariffTransfers(transfers) {
     const board = this._blackboard();
-    const cities = board?.get?.('cityStates');
-    if (!Array.isArray(cities)) return;
-    const draft = cities.map(city => ({
-      ...city,
-      resources: { ...(city?.resources || {}) }
+    const locations = board?.get?.('locationStates');
+    if (!Array.isArray(locations)) return;
+    const draft = locations.map(entry => ({
+      ...entry,
+      resources: entry?.resources && typeof entry.resources === 'object' ? { ...entry.resources } : entry?.resources
     }));
     let changed = false;
     for (const transfer of transfers) {
-      const city = draft.find(entry => entry && String(entry.id) === String(transfer.cityId));
-      if (!city) continue;
-      const current = Number(city.resources[transfer.resource]) || 0;
-      city.resources[transfer.resource] = current + Math.max(0, Number(transfer.amount) || 0);
+      const location = draft.find(entry => entry && String(entry.id) === String(transfer.cityId));
+      if (!location) continue;
+      if (!location.resources || typeof location.resources !== 'object') continue;
+      const current = Number(location.resources[transfer.resource]) || 0;
+      location.resources[transfer.resource] = current + Math.max(0, Number(transfer.amount) || 0);
       changed = true;
     }
-    if (changed) board.set('cityStates', draft);
+    if (changed) board.set('locationStates', draft);
   }
 
   // ─── 粮尽士气惩罚（粮道一期）──────────────────────────────

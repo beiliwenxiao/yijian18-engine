@@ -373,12 +373,13 @@ export class ArmyOrderSystem {
   _normalizeRoute(route) {
     if (!route || typeof route !== 'object') return null;
     const nodeIds = Array.isArray(route.nodeIds) ? route.nodeIds.filter(id => id != null).map(String) : [];
-    if (nodeIds.length < 2) return null;
     const edgeIds = Array.isArray(route.edgeIds) ? route.edgeIds.filter(id => id != null).map(String) : [];
     const points = Array.isArray(route.points)
       ? route.points.map(entry => normalizePoint(entry)).filter(Boolean)
       : [];
-    const maxIndex = nodeIds.length - 1;
+    const direct = route.direct === true && points.length >= 2;
+    if (!direct && nodeIds.length < 2) return null;
+    const maxIndex = Math.max(1, nodeIds.length - 1);
     const rawIndex = Number(route.index);
     const index = Number.isFinite(rawIndex)
       ? Math.min(maxIndex, Math.max(1, Math.floor(rawIndex)))
@@ -389,6 +390,8 @@ export class ArmyOrderSystem {
       nodeIds,
       edgeIds,
       points,
+      direct,
+      fallbackReason: route.fallbackReason != null ? String(route.fallbackReason) : null,
       index,
       totalDistance: Number.isFinite(totalDistance) && totalDistance > 0 ? totalDistance : null,
       travelled: Number.isFinite(travelled) && travelled > 0 ? travelled : 0,

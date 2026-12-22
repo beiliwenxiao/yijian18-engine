@@ -37,7 +37,7 @@ function repository() {
   return DefinitionRepository.fromSnapshot(CanonicalSnapshot.fromProject({ schemaVersion: 1, scenes: [], dialogues: [], quests: [], triggers: [], tutorials: [], rescues: [], battles: [], endings: [], scenarios: [],
     commands: [{ id: 'story.donate', commandType: 'state.transaction', transaction: {
       when: { all: [{ path: 'story.currentSceneId', equals: 'S09' }, { inventory: { itemId: 'resource.food', quantity: 20 } }] },
-      writes: [{ target: 'city', cityId: 'city.one', path: 'morale', value: { $add: [{ $get: 'cityStates.0.morale' }, 5] } },
+      writes: [{ target: 'location', locationId: 'city.one', path: 'morale', value: { $add: [{ $get: 'locationStates.0.morale' }, 5] } },
         { target: 'story', path: 'donated', value: true }],
       inventory: { type: 'batchRemove', entries: [{ itemId: 'resource.food', quantity: 20 }] },
       checkpoint: { checkpointId: 'checkpoint.donate', sceneId: 'S09' }
@@ -45,7 +45,7 @@ function repository() {
   }, { revision: 7 }));
 }
 function setup(checkpoint = vi.fn(async () => ({ ok: true }))) {
-  const board = new Board({ storyState: { currentSceneId: 'S09', donated: false }, cityStates: [{ id: 'city.one', morale: 35 }] });
+  const board = new Board({ storyState: { currentSceneId: 'S09', donated: false }, locationStates: [{ id: 'city.one', morale: 35 }] });
   const inventory = new Inventory([{ id: 'resource.food', quantity: 20 }]);
   const service = new CanonicalStateTransactionService({ definitionRepository: repository(), getBlackboard: () => board,
     getInventory: () => inventory, inventoryTransactions: new InventoryTransactionService(), getItem: id => ({ id, type: 'resource', maxStack: 99 }), checkpoint });
@@ -61,7 +61,7 @@ describe('CanonicalStateTransactionService', () => {
     expect(result.eventFrom).toBeGreaterThanOrEqual(1);
     expect(result.eventTo).toBeGreaterThanOrEqual(result.eventFrom);
     expect(runtime.inventory.getItemCount('resource.food')).toBe(0);
-    expect(runtime.board.get('cityStates')[0].morale).toBe(40);
+    expect(runtime.board.get('locationStates')[0].morale).toBe(40);
     expect(runtime.board.get('storyState').donated).toBe(true);
     // checkpoint 钩子现行契约：第二参数携带命令上下文
     expect(runtime.checkpoint).toHaveBeenCalledWith(
@@ -78,7 +78,7 @@ describe('CanonicalStateTransactionService', () => {
     const result = await runtime.gateway.execute({ intentType: 'state.transaction', actorRef: 'player', operationId: 'op-fail', payload: { definitionId: 'story.donate' } });
     expect(result).toMatchObject({ ok: false, committed: false, code: 'diskFailed' });
     expect(runtime.inventory.getItemCount('resource.food')).toBe(20);
-    expect(runtime.board.get('cityStates')[0].morale).toBe(35);
+    expect(runtime.board.get('locationStates')[0].morale).toBe(35);
     expect(runtime.board.get('storyState').donated).toBe(false);
   });
 });

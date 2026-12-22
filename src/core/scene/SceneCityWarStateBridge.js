@@ -38,7 +38,7 @@ export class SceneCityWarStateBridge {
     const savedNodes = blackboard?.get?.('warResourceNodeStates');
     return cloneValue({
       storyState: blackboard?.get?.('storyState') || {},
-      cityStates: blackboard?.get?.('cityStates') || [],
+      locationStates: blackboard?.get?.('locationStates') || [],
       warState: blackboard?.get?.('warState') || { battles: {}, casualties: {} },
       appliedBattleResultIds: blackboard?.get?.('appliedBattleResultIds') || [],
       resourceNodes: Array.isArray(savedNodes) && savedNodes.length ? savedNodes : configuredNodes
@@ -127,7 +127,7 @@ export class SceneCityWarStateBridge {
     if (!blackboard) throw new Error('cityWarBlackboardUnavailable');
     const resourceNodes = cloneValue(state.resourceNodes || []);
     blackboard.set('storyState', cloneValue(state.storyState || {}));
-    blackboard.set('cityStates', cloneValue(state.cityStates || []));
+    blackboard.set('locationStates', cloneValue(state.locationStates || []));
     blackboard.set('warState', cloneValue(state.warState || { battles: {}, casualties: {} }));
     blackboard.set('appliedBattleResultIds', cloneValue(state.appliedBattleResultIds || []));
     blackboard.set('warResourceNodeStates', resourceNodes);

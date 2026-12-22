@@ -20,7 +20,8 @@
  * 交互只上报意图，不改 region：
  * - connect 模式：先点 A 格再点 B 格 → onChange({type:'connect', a, b})
  * - delete 模式：点已有连线 → onChange({type:'delete', index})
- * 数据写入、自动补边、存盘与差异面板刷新都由 WorldMapEditor 负责。
+ * - readOnly: true 时只画不响应任何点击（大地图页降级为只读路网叠加）。
+ * 数据写入、自动补边、存盘由「据点与路径」编辑器（WorldMapRoadNetwork）负责。
  */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -33,10 +34,12 @@ export class WorldMapRoadLayer {
    * @param {Object} options
    * @param {HTMLElement} options.gridEl - `.wme-grid`（与逻辑层共用同一坐标基准）
    * @param {Function|null} [options.onChange] - 路网意图回调
+   * @param {boolean} [options.readOnly] - 只读显示（不响应点击）
    */
-  constructor({ gridEl, onChange = null } = {}) {
+  constructor({ gridEl, onChange = null, readOnly = false } = {}) {
     this.gridEl = gridEl || null;
     this.onChange = typeof onChange === 'function' ? onChange : null;
+    this.readOnly = readOnly === true;
     this.region = null;
     this.metrics = null;
     this.visible = false;
@@ -154,7 +157,7 @@ export class WorldMapRoadLayer {
       const to = this._cellRect(Number(pair[1]?.[0]), Number(pair[1]?.[1]));
       if (!from || !to) return;
       parts.push(`<line class="wmr-edge" x1="${from.cx}" y1="${from.cy}" x2="${to.cx}" y2="${to.cy}" stroke="#e0b45c" stroke-width="4" stroke-linecap="round" />`);
-      parts.push(`<line class="wmr-edge-hit" data-road-edge-index="${index}" x1="${from.cx}" y1="${from.cy}" x2="${to.cx}" y2="${to.cy}" stroke="transparent" stroke-width="16" pointer-events="${this.mode === 'delete' ? 'stroke' : 'none'}" style="cursor:pointer;" />`);
+      parts.push(`<line class="wmr-edge-hit" data-road-edge-index="${index}" x1="${from.cx}" y1="${from.cy}" x2="${to.cx}" y2="${to.cy}" stroke="transparent" stroke-width="16" pointer-events="${!this.readOnly && this.mode === 'delete' ? 'stroke' : 'none'}" style="cursor:pointer;" />`);
     });
     parts.push('</g>');
 
@@ -191,7 +194,7 @@ export class WorldMapRoadLayer {
   // ─── 交互 ──────────────────────────────────────────────
 
   _handleSvgClick(event) {
-    if (!this.visible || this.mode !== 'delete') return;
+    if (this.readOnly || !this.visible || this.mode !== 'delete') return;
     const hit = event.target?.closest?.('[data-road-edge-index]');
     if (!hit) return;
     event.preventDefault();
@@ -203,7 +206,7 @@ export class WorldMapRoadLayer {
   }
 
   _handleGridClick(event) {
-    if (!this.visible || this.mode !== 'connect') return;
+    if (this.readOnly || !this.visible || this.mode !== 'connect') return;
     if (event.target?.closest?.(INTERACTIVE_SELECTOR)) return;
     const cell = event.target?.closest?.('.wme-cell');
     if (!cell) return;

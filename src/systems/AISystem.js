@@ -21,6 +21,7 @@
 
 import { Logger } from '../core/Logger.js';
 import { isHostileTarget } from '../core/FactionRules.js';
+import { isRearTargetLocked } from './FormationTargetRules.js';
 import { EnemySkillDirector } from './EnemySkillDirector.js';
 import { NpcSquadSystem } from './NpcSquadSystem.js';
 import { SquadNavigationCache, CollisionShapeProbe } from './SquadNavigationCache.js';
@@ -141,12 +142,12 @@ class AIController {
   moveTowardsTarget(entity, target) {
     const targetPosition = target?.getComponent?.('transform')?.position;
     if (!targetPosition) return;
-    // 队伍共享路线下一航点（AISystem 按 10 队=1 大队规划一次后下发），无路线时退回目标点
+    // 队伍共享路线下一航点（AISystem 按百人大队规划一次后下发），无路线时退回目标点
     if (entity?._npcSteerGoalActive === true && entity._npcSteerGoal) {
       this.moveTowardsPosition(entity, entity._npcSteerGoal);
       return;
     }
-    // 站位间距：同队 10 人各自带 5×2 槽位偏移，围向目标时不挤到同一个点
+    // 站位间距：同队方阵各自带预计算槽位偏移（10=3×3+1 / 16=4×4 / 25=5×5），围向目标时不挤到同一个点
     const slot = entity?.npcSlotOffset;
     if (slot && (slot.x !== 0 || slot.y !== 0)) {
       const ranged = this._isRangedNpc(entity);
@@ -678,7 +679,7 @@ export class AISystem {
     this.lureTargets = new Map();
     // 敌人攻击编排调度器：按 aiProfile.attackActions 逐帧调度普攻与技能（含前摇 telegraph）
     this.skillDirector = new EnemySkillDirector();
-    // NPC 队伍编制（10 人一队 / 10 队一大队）：与军团/地形碰撞共用的场景级实例
+    // NPC 队伍编制（军职阶梯自适应方阵 / 百人大队）：与军团/地形碰撞共用的场景级实例
     this.npcSquads = options.npcSquadSystem || new NpcSquadSystem();
     // 队伍级寻路缓存：每大队只算一次，成员按槽位偏移跟随
     this.squadNavigation = new SquadNavigationCache({
@@ -732,7 +733,10 @@ export class AISystem {
       if (!candidate || candidate === entity
         || candidate.isDead || candidate.isDying || candidate.isSoulState) continue;
       if (candidate.getComponent?.('commandState')?.stance === 'ambush') continue;
-      if (isHostileTarget(entity, candidate)) list.push(candidate);
+      if (!isHostileTarget(entity, candidate)) continue;
+      // 模块 17：未阵破时不可选中后排（远程/后勤/主将大旗）
+      if (isRearTargetLocked(entity, candidate, this.npcSquads)) continue;
+      list.push(candidate);
     }
     this._hostileCacheFrame.set(entity, list);
     return list;
@@ -856,7 +860,7 @@ export class AISystem {
     }
     const profile = frameProfile && typeof frameProfile === 'object' ? frameProfile : null;
     const phaseAt = profile ? performance.now() : 0;
-    // NPC 队伍编制（10 人一队 / 10 队一大队）：共享锚点/槽位
+    // NPC 队伍编制（军职阶梯自适应方阵 / 百人大队）：共享锚点/槽位
     this.npcSquads.sync(list);
     if (profile) profile.aiSquadSync = performance.now() - phaseAt;
     const targetAt = profile ? performance.now() : 0;
@@ -891,8 +895,18 @@ export class AISystem {
           || !isHostileTarget(entity, combat.target))) combat.clearTarget?.();
       // 攻击编排调度（makeDecision 前）：有 attackActions 的实体普攻/技能由 Director 触发
       this.skillDirector.update(entity, entities, combatSystem);
+      // 模块 17：旗手阵亡后的锁定队伍——拒绝新令：锁定逃跑者跳过 AI（由 MainBannerSystem 推离战场），
+      // 锁定留守者仍可还击但禁止移动（controller 后清零速度）。
+      const lockedSquad = entity.npcSquad;
+      if (lockedSquad?.commandLocked === true && lockedSquad.routMode === 'flee') {
+        entity.getComponent?.('combat')?.clearTarget?.();
+        continue;
+      }
       // 敌对列表改为惰性提供器（controller.hostileProvider），不再每帧全量预建
       controller.update(entity, entities, deltaTime, combatSystem, null);
+      if (lockedSquad?.commandLocked === true && lockedSquad.routMode === 'hold') {
+        entity.getComponent?.('movement')?.stop?.();
+      }
     }
     if (profile) profile.aiControllers = performance.now() - controllerAt;
   }
@@ -997,6 +1011,7 @@ export class AISystem {
           const candidate = alive[(pickIndex + offset) % alive.length];
           if (!candidate || candidate.isDead === true || candidate.isDying === true) continue;
           if (candidate.getComponent?.('commandState')?.stance === 'ambush') continue;
+          if (isRearTargetLocked(entity, candidate, this.npcSquads)) continue;
           chosen = candidate;
           break;
         }

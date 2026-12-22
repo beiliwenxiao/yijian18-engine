@@ -534,6 +534,7 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 - **强攻/围城/劫掠**：`assault` 抵达敌城/关后 `mode='assault'` 单回合结算（延后宽限给介入弹窗）；`siege` 保持按日围城 + `formation='encircle'` 分散阵型；`raid` 只对 `village` 节点且仅 raid 军令触发，`warState.villageRaids[nodeId].untilDay` 冷却。
 - **营地营建实例 site 基础名取 `definitionId` 后缀**（`construction.camp.arrow_tower` → `site.camp.arrow_tower:n`），不能用 `buildable.key`（camelCase 与 construction.sites 白名单不符会 `invalidSite`，箭塔/训练场均踩此坑）。
 - **训练骑兵**：完成时同步 实体/组件/`ArmyCommandSystem.units` 的 unitClass 与后勤名册 `{soldier, cavalry}`（骑兵 2.4 倍日耗）；仅 `resolveUnitClass==='melee'` 可训练。
+- **轮盘二级页返回**：`ArmyCommandWheel` 子页（阵型/建造）指针回到中心死区只取消高亮、仍留在本级；**在中心释放**才经 `release` 退回一级页 `main` 并保持打开（`_wheelLatched` 待机：可继续选一级项，或左键/A/Enter 确认、再按原触发键抓取、Esc/B 关闭）；一级页中心释放才是取消关闭。
 - **语义化意图与军队模式（M15-1/M15-2）**：`resolveIntentAt` 是唯一意图判定（orderIntent/executeIntentForUnits/悬停预览/军旗光标共用）；悬停预览只在 `hasSquadSelection()` 时显示（无选中右键仍是玩家点地移动）。手柄 LS 短按=军队模式、长按=指挥条（`toggle_army_command` 热键不再含 `armyCommand`，由 `SceneArmyCommandInputFlow._trackArmyButton` 区分）；军队模式经场景 `handleModalInput` 调 `handleArmyModeModalInput` 吞世界输入，右摇杆节流 140ms 在质心前方 240px 喂 `orderMove`，松手 `setStance('hold')` 停步。
 
 ## 版权信息
@@ -560,3 +561,20 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 - JSON、纯数据配置和其他不允许注释的格式不得插入非法注释；保持其合法语法，并由文件所属模块或相邻可注释入口承载版权信息，不得为版权头破坏配置解析。
 - 版权头必须位于源文件最前方（带 BOM 的文件保留 BOM 后紧接版权头）；不得删除、缩写或改写版权归属、作者、邮箱、日期、博客和仓库地址。
 - 新建文件和每次修改文件时都要检查版权头；本规则适用于引擎 `src/`、编辑器、Demo 入口/场景/系统以及其他项目源代码，`desktop/` 打包产物不参与功能修改，但新增或修改时仍不得产生无版权头源文件。
+
+## 大地图编辑器与「据点与路径」编辑器分工（2026-12-22 定稿）
+
+- **`world-map-editor.html`（WorldMapEditor）只负责 worldMap**：Region 网格/地形/场景 anchor/底图/结构编辑与保存对账；逻辑路径（WorldLogicEditor `readOnly:true`）与路网（WorldMapRoadLayer `readOnly:true`）在本页只读叠加，只保留三视图、行军方、通行状态着色与路线预览；不再提供节点拖拽/连线/删除、差异采纳、路网连线/删除/补全邻接，也不再提供 `cell.road` / `cell.poi` 编辑控件（浮层只读展示并提示去新编辑器修改）。保存仍同批提交 worldMap + worldLogic，并复用 `prepareWorldLogicSave`。
+- **`world-logic-editor.html`（WorldLogicGraphEditor）是 worldLogic 与路网的唯一写入口**：节点/边/全局路（`worldLogic.roads[]`）CRUD、分区字段（`combat/tariff/trace/siege/raid` JSON）、`worldMap.regions[].roadEdges` / `cell.road` / `cell.poi` 路网工具、校验/路线/自动层差异抽屉、撤销重做与快捷键。
+- **无 DOM 核心分工**：`WorldLogicDocument`（节点/边/全局路/分区/求路/差异/校验）、`WorldMapRoadNetwork`（路网 CRUD）、`WorldLogicSaveService`（场景锚点对账/校验/提交，`worldMap` 可选同批）、`WorldLogicViewTransform`（网格态/平面态坐标变换）。编辑器不得另写通行判定/快照，也不得从旧页绕过这些模块写数据。
+- 路网工具语义沿用旧约定：开启道路格自动补相邻道路边、关闭不自动删边；「补全邻接」只补缺不覆盖；`cell.poi` 仅 pass/ferry；sceneGrid 区域不可编辑路网/落点。
+- 交互约定：Ctrl/⌘ + 点击列表或画布据点进入多选，右侧出现批量改类别/阵营与批量删除（`WorldLogicDocument.updateNodes/removeNodes` 单次 `_touch` 一条历史）；拖拽/放置按住 Shift 吸附 1/8 块网格；画布标签按屏幕矩形做避让（选中优先，随缩放放大自然展开）。
+
+### 地点统一模型（B 方案，2026-12-22 用户裁定）
+
+- **静态/运行时两层**：`game.project.json.worldLocations` 统一配置城池（kind=city，nodeId 如 `city.s09`、id 保留 `city.s09_guangzong_camp`）与据点（粮仓/屯田/贼寨/村落/关隘/渡口/桥/岔路/营寨），字段含 sceneId 或 regionId+cell、anchor、factionId、config（业务参数如 banditLair/loot/tollRate）；运行时状态统一进 blackboard `locationStates` 数组（按 location.id 对应，经 `mergeLocationStates` 合并静态字段，进存档）。**每条 `locationStates` 必须带 `schemaVersion`（`LOCATION_STATE_SCHEMA` 必填，新据点默认 1、旧城池保留 1/2）**；`defaultLocationState` 与迁移统一补 1，漏写会让 `game.project.json` 校验失败。旧 `variables.cityStates` 已移除；旧存档由 `migrateLegacyBlackboardLocations` 迁移。
+- **拓扑生成**：`buildWorldLogicFromLocations`（`src/core/world/WorldLocations.js`）按「城池 + 据点清单 + 任务 mapTargets/scenes + region.roadEdges」重建 `worldLogic.nodes/edges`；路网端点缺节点自动推导岔路，孤立地点/孤立连通块按最近距离自动补边保证自动寻路可达；节点不存运行时状态。离线重建用 `node scripts/migrate-world-locations.mjs`。
+- **动态据点状态**：`locationStates` 字段如桥 `destroyed/broken`、渡口 `boats`（0/available:false/noBoat 即无船）、关隘 `breached` + `breachedByFaction`、贼寨 `active`、村落 `lootedUntilDay`；`WorldRouteLayer.evaluateEdgePassability` 经 `getLocationState` 读取，阻断记 `siteBlocked:<nodeId>:<reason>`，关隘破洞对可行方免控制方限制。运行时写入状态后需 `worldRouteLayer.invalidate()` 刷新快照。
+- **临时扎营**：`SceneArmyOrderFlow._syncCampVirtualNode` 用 `WorldRouteLayer.upsertVirtualNode` 挂 `camp.<armyId>` 虚拟节点并自动连最近静态逻辑节点，改其他军令或军团消失后移除；不写回工程数据。**虚拟节点必须在 `_executeCamp` 成功时创建并记录**（`_campVirtualNodes`）：camp 军令在 `_executeCamp` 本刻即 completed、`state.order` 被清空（`tick` 早于 `_applyOrderStances`），若只在 `state.order.type==='camp'` 时创建会被立即移除。
+- **寻路语义（有路优先、无路直达）**：`_planWorldRoute` 优先走 `WorldRouteLayer.shortestPath`；起点/终点不在路网或路径不可达时返回 `direct:true` 的直线兜底路线（`WorldMarchExecutor._executeDirect` 推进），不再拒绝军令；路网只作自动寻路引导，不是唯一通行限制。
+- **新编辑器体验**：画布支持 Region `backgroundImage`（整图/切图目录，与游戏内大地图同源）底图开关；左侧「城池 / 据点」页签管理 worldLocations 静态列表与 locationStates 初始状态，支持按城池+据点+任务场景重新生成路径；勾选「路网」默认切到「道路格」工具（可切换连线/删边/关隘/渡口/清落点/补全邻接）并显示编辑提示。

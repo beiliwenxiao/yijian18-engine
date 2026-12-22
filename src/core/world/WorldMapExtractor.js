@@ -87,14 +87,16 @@ function indexRegion(region, index) {
   };
 }
 
-/** 城市节点：只认 cityStates，按 id 场景 token 找承载格（跨 region 查找）。 */
+/** 城市节点：只认 worldLocations（kind=city），按 sceneId / id 场景 token 找承载格（跨 region 查找）。 */
 function buildCityNodes(project, regionViews, nodeIdByCell, gaps) {
   const nodes = [];
-  const cityStates = Array.isArray(project?.variables?.cityStates) ? project.variables.cityStates : [];
-  for (const city of cityStates) {
-    const cityId = city?.id;
-    if (!cityId) continue;
-    const token = sceneTokenFromCityId(cityId);
+  const locations = Array.isArray(project?.worldLocations) ? project.worldLocations : [];
+  for (const location of locations) {
+    if (!location?.id || location.kind !== 'city') continue;
+    const cityId = String(location.id);
+    const token = location.sceneId
+      ? String(location.sceneId).toLowerCase()
+      : sceneTokenFromCityId(cityId);
     let entry = null;
     if (token) {
       const sceneId = token.toUpperCase();
@@ -105,19 +107,28 @@ function buildCityNodes(project, regionViews, nodeIdByCell, gaps) {
         }
       }
     }
+    if (!entry && Array.isArray(location.cell) && location.cell.length === 2) {
+      for (const view of regionViews) {
+        const cell = view.byKey.get(`${Number(location.cell[0])},${Number(location.cell[1])}`);
+        if (cell) {
+          entry = cell;
+          break;
+        }
+      }
+    }
     if (!entry) {
-      gaps.push({ code: 'cityWithoutCell', cityId, message: 'cityStates 里的城市找不到承载场景格' });
+      gaps.push({ code: 'cityWithoutCell', cityId, message: 'worldLocations 里的城池找不到承载场景格' });
       continue;
     }
     const node = {
-      id: `city.${token}`,
-      name: city.name || cityId,
+      id: location.nodeId || `city.${token}`,
+      name: location.mapName || location.name || cityId,
       kind: 'city',
       ref: { id: cityId },
       position: { ...entry.center },
       source: 'auto'
     };
-    const factionId = city.factionId ?? city.ownerFactionId;
+    const factionId = location.factionId ?? location.ownerFactionId;
     if (factionId) node.ownerFactionId = factionId;
     nodes.push(node);
     nodeIdByCell.set(entry.key, node.id);

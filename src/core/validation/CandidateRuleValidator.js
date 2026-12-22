@@ -163,8 +163,11 @@ export class CandidateRuleValidator {
       });
     }
 
-    list(candidate?.variables?.cityStates).forEach((city, index) => {
-      errors.push(...this.contentValidator.validate(city, 'city', `variables.cityStates[${index}]`).errors);
+    list(candidate?.worldLocations).forEach((location, index) => {
+      errors.push(...this.contentValidator.validate(location, 'worldLocation', `worldLocations[${index}]`).errors);
+    });
+    list(candidate?.variables?.locationStates).forEach((state, index) => {
+      errors.push(...this.contentValidator.validate(state, 'locationState', `variables.locationStates[${index}]`).errors);
     });
     return errors;
   }

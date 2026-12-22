@@ -141,7 +141,7 @@ describe('首狼出现事务的数据契约（真实 game.project.json）', () =
     .filter(object => object.group === 'S01-first-wolf');
 
   function createTransactionService(storyState) {
-    const store = { storyState, cityStates: [] };
+    const store = { storyState, locationStates: [] };
     const blackboard = {
       get: key => store[key],
       set: (key, value) => { store[key] = value; },

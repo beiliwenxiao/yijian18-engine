@@ -33,7 +33,7 @@ export class CityWarSystem {
     }
 
     const draft = clone(state);
-    const cities = new Map(draft.cityStates.map(city => [city.id, city]));
+    const cities = new Map(draft.locationStates.map(city => [city.id, city]));
     const transfer = result.resourceTransfer;
     const source = cities.get(transfer.fromCityId);
     const destination = cities.get(transfer.toCityId);
@@ -45,7 +45,7 @@ export class CityWarSystem {
         return {
           ok: false,
           code: 'insufficientCityResource',
-          path: `cityStates.${source.id}.resources.${resource}`,
+          path: `locationStates.${source.id}.resources.${resource}`,
           expected: amount,
           actual: available
         };
@@ -158,7 +158,7 @@ export class CityWarSystem {
   }
 
   _validateInput(state, result) {
-    if (!state || !Array.isArray(state.cityStates) || !Array.isArray(state.resourceNodes)) {
+    if (!state || !Array.isArray(state.locationStates) || !Array.isArray(state.resourceNodes)) {
       return { ok: false, code: 'invalidRuntimeState' };
     }
     const loaded = this.validator?.loadCandidate
@@ -166,14 +166,14 @@ export class CityWarSystem {
       : { committed: result && typeof result.resultId === 'string', value: result, errors: [] };
     if (!loaded.committed) return { ok: false, code: 'invalidBattleResult', errors: loaded.errors || [] };
 
-    const cityIds = new Set(state.cityStates.map(city => city.id));
+    const cityIds = new Set(state.locationStates.map(city => city.id));
     const requiredCities = [
       result.affectedCityId,
       result.resourceTransfer?.fromCityId,
       result.resourceTransfer?.toCityId
     ];
     const missing = requiredCities.find(cityId => !cityIds.has(cityId));
-    if (missing) return { ok: false, code: 'cityMissing', path: `cityStates.${missing}` };
+    if (missing) return { ok: false, code: 'cityMissing', path: `locationStates.${missing}` };
     return { ok: true };
   }
 

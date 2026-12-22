@@ -58,7 +58,7 @@ const s06Methods = {
     const attempt = Math.max(0, Math.floor(Number(story.s06Construction?.attempt) || 0)) + 1;
     const operationId = `construction:S06:fieldBarricade:${attempt}`;
     const rollback = this.s10ConstructionCoordinator._captureConstructionRollback();
-    const cityDamageRatio = Number((blackboard.get('cityStates') || [])
+    const cityDamageRatio = Number((blackboard.get('locationStates') || [])
       .find(city => city?.id === 'city.s05_wancheng')?.damageRatio) || 0;
     const started = this.constructionSystem.start({
       characterId: this.playerEntity.id,
@@ -128,7 +128,7 @@ const s06Methods = {
       this._showScreenTip(`宛城决策已锁定为“${label}”，不能重复扣除资源或改变城损。`, { title: '决策已完成' });
       return true;
     }
-    const city = (blackboard?.get?.('cityStates') || []).find(entry => entry?.id === 'city.s05_wancheng');
+    const city = (blackboard?.get?.('locationStates') || []).find(entry => entry?.id === 'city.s05_wancheng');
     if (!city) {
       this._showScreenTip('宛城 CityState 缺失，不能评估防线。', { title: '城市状态错误' });
       return false;
@@ -166,7 +166,7 @@ const s06Methods = {
       || !['hold', 'withdraw'].includes(choiceId)) return false;
     const blackboard = this.gameLoader?.blackboard;
     const beforeStory = cloneData(blackboard?.get?.('storyState') || {});
-    const beforeCities = cloneData(blackboard?.get?.('cityStates') || []);
+    const beforeCities = cloneData(blackboard?.get?.('locationStates') || []);
     if (beforeStory.s06Decision?.committed === true) return this.openS06DefenseChoice();
     const cityIndex = beforeCities.findIndex(entry => entry?.id === 'city.s05_wancheng');
     if (!blackboard || cityIndex < 0) return false;
@@ -186,7 +186,7 @@ const s06Methods = {
       city.morale = Math.min(100, Math.max(0, Number(city.morale) - 10));
     }
     city.resources = resources;
-    const cityCheck = this.gameLoader?.contentValidator?.validate?.(city, 'city', `variables.cityStates[${cityIndex}]`);
+    const cityCheck = this.gameLoader?.contentValidator?.validate?.(city, 'city', `variables.locationStates[${cityIndex}]`);
     if (cityCheck && !cityCheck.ok) {
       this._showScreenTip('宛城决策会产生非法 CityState，提交已拒绝。', { title: '状态校验失败' });
       return false;
@@ -219,7 +219,7 @@ const s06Methods = {
 
     this._s06DecisionBusy = true;
     this.irreversibleChoiceView?.setBusy?.(true);
-    blackboard.set('cityStates', draftCities);
+    blackboard.set('locationStates', draftCities);
     blackboard.set('storyState', draftStory);
     try {
       const saved = await this.requestAutoSave({
@@ -235,7 +235,7 @@ const s06Methods = {
       );
       return true;
     } catch (error) {
-      blackboard.set('cityStates', beforeCities);
+      blackboard.set('locationStates', beforeCities);
       blackboard.set('storyState', beforeStory);
       this._showScreenTip(`宛城决策保存失败：${error?.message || error}，城市与剧情状态已回滚。`, { title: '提交失败' });
       return false;

@@ -1,16 +1,20 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- *
+ * 
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
- * @date      2026-11-10
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { WorldLogicEditor } from './WorldLogicEditor.js';
 import { WorldMapEditor } from './WorldMapEditor.js';
+import { commitWorldLogicSave } from './WorldLogicSaveService.js';
 
 const REGION = Object.freeze({
   id: 'region.test',
@@ -48,6 +52,46 @@ function makeEditor(logic = makeLogic()) {
   editor.render(REGION, { gridEl, thumbW: 256, thumbH: 144, labelH: 20, gap: 2 });
   return { editor, toolbarHost, panelHost, gridEl };
 }
+
+describe('WorldLogicEditor · 只读叠加模式（大地图页降级）', () => {
+  it('只读模式无编辑控件、无差异面板，保留视图切换/路线预览/打开完整编辑器入口', () => {
+    const toolbarHost = document.createElement('div');
+    const panelHost = document.createElement('div');
+    const diffHost = document.createElement('div');
+    const gridEl = document.createElement('div');
+    const openLogicEditor = vi.fn();
+    const editor = new WorldLogicEditor({
+      toolbarHost,
+      panelHost,
+      diffHost,
+      logic: makeLogic(),
+      factions: ['han_government', 'yellow_turban'],
+      moverFactionId: 'yellow_turban',
+      readOnly: true,
+      openLogicEditor
+    });
+    editor.render(REGION, { gridEl, thumbW: 256, thumbH: 144, labelH: 20, gap: 2 });
+
+    expect(toolbarHost.textContent).toContain('只读');
+    expect(toolbarHost.querySelector('.wle-add-node')).toBe(null);
+    expect(toolbarHost.querySelector('.wle-delete')).toBe(null);
+    expect(toolbarHost.querySelector('.wle-diff-toggle')).toBe(null);
+    expect(panelHost.querySelector('.wle-route-run')).toBeTruthy();
+    expect(panelHost.querySelector('[data-scope="node"]')).toBe(null);
+    expect(panelHost.querySelector('.wle-node-pick')).toBe(null);
+    expect(diffHost.innerHTML).toBe('');
+
+    toolbarHost.querySelector('.wle-open-full').click();
+    expect(openLogicEditor).toHaveBeenCalledTimes(1);
+    expect(diffHost.querySelector('[data-diff-action]')).toBe(null);
+
+    editor.setViewMode('logic');
+    const svg = gridEl.querySelector('.wle-overlay');
+    expect(svg.style.pointerEvents).toBe('none');
+    expect(editor.selectEdge('e.ab')).toBe(true); // 数据层 API 仍可只读查询
+    expect(panelHost.querySelector('[data-scope="edge"]')).toBe(null);
+  });
+});
 
 describe('WorldLogicEditor · 三视图外壳', () => {
   it('默认表现视图隐藏投影；逻辑视图显示且接管指针；叠加只读显示但不接管', () => {
@@ -149,7 +193,8 @@ describe('WorldMapEditor · 逻辑草稿保存接线', () => {
   function makeProject({ withLogic = true } = {}) {
     const project = {
       scenes: [],
-      variables: { cityStates: [{ id: 'city.x', factionId: 'han_government' }] },
+      variables: {},
+      worldLocations: [{ id: 'city.x', kind: 'city', name: '甲', factionId: 'han_government', sceneId: 'S01' }],
       worldMap: {
         entrySceneId: null,
         regions: [{
@@ -364,5 +409,102 @@ describe('WorldLogicEditor · 差异面板（auto vs manual）', () => {
     const logic = editor.getLogic();
     expect(logic.nodes.some(node => node.id === 'ferry.c')).toBe(false);
     expect(logic.edges.some(edge => edge.id === 'auto.e1')).toBe(false);
+  });
+});
+
+describe('WorldLogicSaveService · 地点与逻辑同批保存', () => {
+  const makeLogic = () => ({
+    nodes: [{ id: 'city.s01', kind: 'city', name: '甲城', position: { x: 100, y: 100 } }],
+    edges: []
+  });
+  const makeSession = () => {
+    const patches = [];
+    let saveCount = 0;
+    return {
+      patches,
+      getSaveCount: () => saveCount,
+      session: {
+        patch: (path, value) => patches.push({ path, value }),
+        save: async () => {
+          saveCount += 1;
+          return { ok: true, committed: true };
+        }
+      }
+    };
+  };
+
+  it('按 worldLocations → variables → worldMap → worldLogic 顺序 patch 后提交', async () => {
+    const { session, patches, getSaveCount } = makeSession();
+    const worldLocations = [
+      { id: 'city.s01_camp', kind: 'city', name: '甲城营地', sceneId: 'S01', factionId: 'han_government' }
+    ];
+    const variables = { locationStates: [{ id: 'city.s01_camp', resources: { coin: 5 } }] };
+    const result = await commitWorldLogicSave({
+      canonicalSession: session,
+      logic: makeLogic(),
+      worldMap: { regions: [] },
+      worldLocations,
+      variables
+    });
+    expect(result).toMatchObject({ ok: true, committed: true });
+    expect(getSaveCount()).toBe(1);
+    expect(patches.map(item => item.path)).toEqual([
+      'worldLocations',
+      'variables',
+      'worldMap',
+      'worldLogic'
+    ]);
+    expect(patches[0].value).toEqual(worldLocations);
+    expect(patches[1].value).toEqual(variables);
+    // patch 入参是克隆，不与草稿共享引用
+    expect(patches[0].value).not.toBe(worldLocations);
+  });
+
+  it('未传 worldLocations / worldMap 时不产生对应 patch', async () => {
+    const { session, patches } = makeSession();
+    const result = await commitWorldLogicSave({ canonicalSession: session, logic: makeLogic() });
+    expect(result.ok).toBe(true);
+    expect(patches.map(item => item.path)).toEqual(['worldLogic']);
+  });
+
+  it('worldLocations 校验失败 → rejected 且不 patch 不 save', async () => {
+    const { session, patches, getSaveCount } = makeSession();
+    const result = await commitWorldLogicSave({
+      canonicalSession: session,
+      logic: makeLogic(),
+      worldLocations: [
+        { id: 'city.dup', kind: 'city', name: '甲' },
+        { id: 'city.dup', kind: 'city', name: '乙' }
+      ]
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      committed: false,
+      status: 'rejected',
+      code: 'invalidWorldLocations'
+    });
+    expect(result.errors.map(error => error.code)).toContain('duplicateLocationId');
+    expect(patches).toEqual([]);
+    expect(getSaveCount()).toBe(0);
+  });
+
+  it('worldLogic 校验失败 → rejected 且不 patch 不 save', async () => {
+    const { session, patches, getSaveCount } = makeSession();
+    const result = await commitWorldLogicSave({
+      canonicalSession: session,
+      logic: {
+        nodes: [{ id: 'n.a', kind: 'city', position: { x: 0, y: 0 } }],
+        edges: [{ id: 'e.bad', from: 'n.a', to: 'n.a', mode: 'road', cost: 1 }]
+      },
+      worldLocations: []
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      committed: false,
+      status: 'rejected',
+      code: 'invalidWorldLogic'
+    });
+    expect(patches).toEqual([]);
+    expect(getSaveCount()).toBe(0);
   });
 });

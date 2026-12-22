@@ -149,7 +149,7 @@
 - [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：§3.5 的骨骼方向配置校验告警（SkeletonAssetValidator warnings）经本上下文的 `/api/skeleton-asset-transaction` 保存链路随保存返回。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（39 个，11,865 行）
+### 模块清单（39 个，11,870 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -161,7 +161,7 @@
 | [EditorInteraction.js](file:///d:/yijian18-engine/editor/EditorInteraction.js) | 326 | GameEditor<EditorInteractionScene> |  | 仅协调 DOM 交互和编辑器模块；canonical 持久化始终委托 command service |
 | [EditorInteractionBase.js](file:///d:/yijian18-engine/editor/EditorInteractionBase.js) | 419 | EditorInteractionBase |  | 在任何项目异步加载前同步推进共享图集活动上下文，封闭 A→B→A 迟到回调窗口 |
 | [EditorInteractionScene.js](file:///d:/yijian18-engine/editor/EditorInteractionScene.js) | 949 | EditorInteractionScene<EditorInteractionBase> |  | 场景列表变化后同步已打开的事件/触发器控件 |
-| [EditorShared.js](file:///d:/yijian18-engine/editor/EditorShared.js) | 629 | EditorPageContext | init, setCurrentGame, getSceneDocuments, getPlacementOptions, getGameId, getGameName, withGameParams | EditorShared - 编辑器多页面共享模块 |
+| [EditorShared.js](file:///d:/yijian18-engine/editor/EditorShared.js) | 631 | EditorPageContext | init, setCurrentGame, getSceneDocuments, getPlacementOptions, getGameId, getGameName, withGameParams | EditorShared - 编辑器多页面共享模块 |
 | [game-list.html](file:///d:/yijian18-engine/editor/game-list.html) | — |  |  | 网页入口页面 |
 | [index.html](file:///d:/yijian18-engine/editor/index.html) | — |  |  | 网页入口页面 |
 | [SchemaFieldEditor.js](file:///d:/yijian18-engine/editor/SchemaFieldEditor.js) | 278 | SchemaFieldEditor | getValue, describe, patch, patchMany, setNull, remove, append, move … | 从运行时 ContentValidator 的同一 schema registry 生成无损字段模型 |
@@ -171,7 +171,7 @@
 | [CanonicalSceneAdapters.js](file:///d:/yijian18-engine/src/core/scene/CanonicalSceneAdapters.js) | 133 | FetchDiskSceneAdapter, LocalStorageSceneCacheAdapter, MemorySceneCacheAdapter | readProject, readSceneOrder, readScene, get, keys, set, delete, markIneligible | 基于 fetch 的只读磁盘适配器；响应正文留给 CanonicalCandidatePipeline 解析 |
 | [CanonicalSceneRepository.js](file:///d:/yijian18-engine/src/core/scene/CanonicalSceneRepository.js) | 415 | CanonicalSceneRepositorySnapshot, CanonicalSceneRepository | has, hasRecord, getScene, getRecord, forget, getProvenance, snapshot, forgetScene … | has 表示 ID 属于当前磁盘 closure，不代表正文已经读取 |
 | [CanonicalSceneValidation.js](file:///d:/yijian18-engine/src/core/scene/CanonicalSceneValidation.js) | 165 | CanonicalSceneValidator | validateProject, validateSceneOrder, validateScene | 为场景仓库提供统一 parse/schema/canonicalize 管线与跨文档约束 |
-| [CandidateRuleValidator.js](file:///d:/yijian18-engine/src/core/validation/CandidateRuleValidator.js) | 782 | CandidateRuleValidator | validateSchema, validateReferences, validateBusinessRules | 完整候选的 schema/reference/business-rule 聚合器 |
+| [CandidateRuleValidator.js](file:///d:/yijian18-engine/src/core/validation/CandidateRuleValidator.js) | 785 | CandidateRuleValidator | validateSchema, validateReferences, validateBusinessRules | 完整候选的 schema/reference/business-rule 聚合器 |
 | [CanonicalCandidatePipeline.js](file:///d:/yijian18-engine/src/core/validation/CanonicalCandidatePipeline.js) | 245 | CanonicalCandidatePipeline | createBlankTemplate, processToSnapshot, process | Canonical 候选固定管线 |
 | [ContentOperationResult.js](file:///d:/yijian18-engine/src/core/validation/ContentOperationResult.js) | 108 |  |  |  |
 | [ContentSchemas.js](file:///d:/yijian18-engine/src/core/validation/ContentSchemas.js) | 498 |  | validate | 内容配置 Schema 定义 |
@@ -196,7 +196,7 @@
 ### 代码依赖（按 import 计数）
 
 - 上游：「场景编辑器」(12)、「引擎内核与注册表」(10)、「内容库编辑器」(8)、「大地图与行军」(7)、「UI 框架」(6)、「任务、触发、教程与对话」(3)、「任务、触发与教程编排编辑器」(3)、「对话编辑器」(3)、「资源与清单」(2)、「动画与骨骼」(2)、「物品、背包与掉落」(1)、「表现配置、特效与音频」(1)、「研发工具」(1)、「输入与平台适配」(1)
-- 下游：「引擎内核与注册表」(11)、「场景编辑器」(5)、「大地图与行军」(4)、「研发工具」(3)、「资源与清单」(2)、「表现配置、特效与音频」(2)、「UI 框架」(2)、「任务、触发与教程编排编辑器」(2)、「世界、地形与移动」(1)、「动画与骨骼」(1)、「命令、事务与事件总线」(1)、「物品、背包与掉落」(1)、「内容库编辑器」(1)、「三国张角剧情场景流程」(1)
+- 下游：「引擎内核与注册表」(11)、「大地图与行军」(6)、「场景编辑器」(5)、「研发工具」(3)、「资源与清单」(2)、「表现配置、特效与音频」(2)、「UI 框架」(2)、「任务、触发与教程编排编辑器」(2)、「世界、地形与移动」(1)、「动画与骨骼」(1)、「命令、事务与事件总线」(1)、「物品、背包与掉落」(1)、「内容库编辑器」(1)、「三国张角剧情场景流程」(1)
 
 ### 事件字面量（启发式提取）
 

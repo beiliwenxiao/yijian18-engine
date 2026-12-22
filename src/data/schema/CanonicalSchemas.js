@@ -586,6 +586,57 @@ export const CITY_SCHEMA = {
   }
 };
 
+/** B 方案静态地点定义（城池 + 各类据点，worldLocations[]）。 */
+export const WORLD_LOCATION_SCHEMA = {
+  id: 'worldLocation',
+  fields: {
+    id: idField(),
+    kind: { type: FieldType.STRING, required: true, minLength: 1 },
+    name: { type: FieldType.STRING, required: true, minLength: 1 },
+    mapName: { type: FieldType.STRING },
+    nodeId: { type: FieldType.STRING },
+    factionId: { type: FieldType.STRING },
+    sceneId: { type: FieldType.STRING },
+    regionId: { type: FieldType.STRING },
+    cell: { type: FieldType.ARRAY },
+    anchor: { type: FieldType.STRING },
+    position: { type: FieldType.OBJECT },
+    ref: { type: FieldType.OBJECT },
+    config: { type: FieldType.OBJECT }
+  }
+};
+
+/** B 方案运行时地点状态（locationStates[]：城池动态字段 + 据点动态状态）。 */
+export const LOCATION_STATE_SCHEMA = {
+  id: 'locationState',
+  allowUnknown: true,
+  fields: {
+    id: idField(),
+    kind: { type: FieldType.STRING },
+    name: { type: FieldType.STRING },
+    factionId: { type: FieldType.STRING },
+    sceneId: { type: FieldType.STRING },
+    nodeId: { type: FieldType.STRING },
+    schemaVersion: versionField(),
+    buildingLevel: nonNegativeInteger(),
+    resources: { type: FieldType.OBJECT },
+    damageRatio: ratioField(),
+    buildingDamage: { type: FieldType.OBJECT },
+    morale: nonNegativeInteger(),
+    damagePausedUntilDay: nonNegativeInteger(),
+    population: { type: FieldType.OBJECT },
+    production: { type: FieldType.OBJECT },
+    settledDay: nonNegativeInteger(),
+    status: { type: FieldType.STRING },
+    destroyed: { type: FieldType.BOOLEAN },
+    boats: nonNegativeInteger(),
+    breached: { type: FieldType.BOOLEAN },
+    active: { type: FieldType.BOOLEAN },
+    lootedUntilDay: nonNegativeInteger(),
+    config: { type: FieldType.OBJECT }
+  }
+};
+
 export const BATTLE_RESOURCE_TRANSFER_SCHEMA = {
   id: 'battleResourceTransfer',
   allowUnknown: false,
@@ -712,7 +763,7 @@ export const CHECKPOINT_SCHEMA = {
     resourceNodes: { type: FieldType.ARRAY, required: true, itemSchema: 'resourceNode' },
     fieldStructures: { type: FieldType.ARRAY, required: true },
     vehicles: { type: FieldType.ARRAY, required: true },
-    cityStates: { type: FieldType.ARRAY, required: true, itemSchema: 'city' },
+    locationStates: { type: FieldType.ARRAY, required: true, itemSchema: 'locationState' },
     warState: { type: FieldType.OBJECT, required: true },
     progressionState: { type: FieldType.OBJECT, required: true },
     appliedBattleResultIds: { type: FieldType.ARRAY, required: true, itemType: FieldType.STRING },
@@ -1082,6 +1133,7 @@ export const GAME_PROJECT_SCHEMA = {
     scenarios: { type: FieldType.ARRAY },
     capabilityCatalog: { type: FieldType.ARRAY },
     strategyCatalog: { type: FieldType.ARRAY },
+    worldLocations: { type: FieldType.ARRAY, itemSchema: 'worldLocation' },
     variables: { type: FieldType.OBJECT, required: true },
     worldMap: { type: FieldType.OBJECT, required: true, schema: 'gameProjectWorldMap' },
     scenes: { type: FieldType.ARRAY, required: true },
@@ -1126,6 +1178,8 @@ export const CANONICAL_SCHEMAS = [
   INVENTORY_STACK_SCHEMA,
   INVENTORY_SCHEMA,
   CITY_SCHEMA,
+  WORLD_LOCATION_SCHEMA,
+  LOCATION_STATE_SCHEMA,
   BATTLE_RESOURCE_TRANSFER_SCHEMA,
   BATTLE_RESULT_SCHEMA,
   TOOL_STATE_SCHEMA,

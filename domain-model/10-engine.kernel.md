@@ -221,7 +221,7 @@
 - [05-formation-terrain.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/05-formation-terrain.md)：其中提到军阵定义通过加入 `STANDARD_REGISTRY_KINDS` 成为可查询的注册表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（20 个，6,148 行）
+### 模块清单（20 个，6,205 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -232,7 +232,7 @@
 | [DefinitionRepository.js](file:///d:/yijian18-engine/src/core/DefinitionRepository.js) | 483 | DefinitionRepositoryValidationError<Error>, DefinitionRevisionLock, DefinitionRepository | get, has, warnings, empty, fromSnapshot, all, ids, kinds … | 递归收集触发步骤（branch[] 分支容器是一等步骤类型 |
 | [ErrorHandler.js](file:///d:/yijian18-engine/src/core/ErrorHandler.js) | 369 | ErrorHandler |  | 错误处理器 |
 | [GameEngine.js](file:///d:/yijian18-engine/src/core/GameEngine.js) | 348 | GameEngine |  | 游戏引擎核心类 |
-| [GameLoader.js](file:///d:/yijian18-engine/src/core/GameLoader.js) | 830 | GameLoader | questTaskDefinitions, assembleProgression, validateProjectCandidate, createValidationError, getValidationReport, getRegistry, getConfigConsumer, getConfigConsumptionStatus … | GameLoader - 数据驱动游戏装配器（P4） |
+| [GameLoader.js](file:///d:/yijian18-engine/src/core/GameLoader.js) | 831 | GameLoader | questTaskDefinitions, assembleProgression, validateProjectCandidate, createValidationError, getValidationReport, getRegistry, getConfigConsumer, getConfigConsumptionStatus … | GameLoader - 数据驱动游戏装配器（P4） |
 | [Logger.js](file:///d:/yijian18-engine/src/core/Logger.js) | 589 | Logger |  | 日志级别枚举 |
 | [ObjectPool.js](file:///d:/yijian18-engine/src/core/ObjectPool.js) | 138 | ObjectPool | initialize, acquire, release, releaseAll, clear, getPoolSize, getActiveCount, getTotalCount | ObjectPool - 通用对象池 |
 | [PerformanceMonitor.js](file:///d:/yijian18-engine/src/core/PerformanceMonitor.js) | 430 | PerformanceMonitor | setEnabled, toggle, setDrawCallTracking, shouldTrackDrawCalls, startMeasurement, stopMeasurement, startTimer, endTimer … | PerformanceMonitor - 场景性能监控与 P6.2 实测采样器 |
@@ -242,13 +242,13 @@
 | [Registry.js](file:///d:/yijian18-engine/src/core/Registry.js) | 67 | Registry | get, has, all, ids, size, register, registerAll, remove … | 兼容只读 Registry Facade |
 | [RNG.js](file:///d:/yijian18-engine/src/core/RNG.js) | 92 | RNG | next, int, float, chance, pick, serialize, deserialize | 可注入的确定性随机数发生器（§13 约定6） |
 | [Timers.js](file:///d:/yijian18-engine/src/core/Timers.js) | 29 |  |  | Timers.js - 定时器边界基础设施（platformInfra） |
-| [CanonicalSchemas.js](file:///d:/yijian18-engine/src/data/schema/CanonicalSchemas.js) | 1161 |  | validate | 跨内容、存档和集成边界共享的规范业务模型 |
-| [index.js](file:///d:/yijian18-engine/src/data/schema/index.js) | 47 |  |  |  |
+| [CanonicalSchemas.js](file:///d:/yijian18-engine/src/data/schema/CanonicalSchemas.js) | 1215 |  | validate | 跨内容、存档和集成边界共享的规范业务模型 |
+| [index.js](file:///d:/yijian18-engine/src/data/schema/index.js) | 49 |  |  |  |
 | [main.js](file:///d:/yijian18-engine/src/main.js) | 73 |  |  | 游戏入口点 |
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「编辑器基础设施」(11)、「任务、触发、教程与对话」(10)、「命令、事务与事件总线」(4)、「物品、背包与掉落」(3)、「资源与清单」(2)、「场景运行时」(2)、「联机、同步与社交」(2)、「渲染」(2)、「角色成长」(2)、「输入与平台适配」(1)、「角色、NPC 与实体生命周期」(1)、「战斗与技能」(1)、「存档与快照」(1)、「采集与生产锻造」(1)、「大地图与行军」(1)
+- 上游：「编辑器基础设施」(11)、「任务、触发、教程与对话」(10)、「命令、事务与事件总线」(4)、「物品、背包与掉落」(3)、「资源与清单」(2)、「场景运行时」(2)、「联机、同步与社交」(2)、「渲染」(2)、「大地图与行军」(2)、「角色成长」(2)、「输入与平台适配」(1)、「角色、NPC 与实体生命周期」(1)、「战斗与技能」(1)、「存档与快照」(1)、「采集与生产锻造」(1)
 - 下游：「场景运行时」(17)、「任务、触发、教程与对话」(13)、「世界、地形与移动」(11)、「编辑器基础设施」(10)、「角色成长」(9)、「三国张角剧情场景流程」(9)、「战斗与技能」(8)、「联机、同步与社交」(7)、「角色、NPC 与实体生命周期」(7)、「效果与状态」(5)、「命令、事务与事件总线」(5)、「渲染」(5)、「输入与平台适配」(4)、「UI 框架」(4)、「装备与强化」(4)、「表现配置、特效与音频」(3)、「物品、背包与掉落」(3)、「资源与清单」(2)、「军团与大地图战争」(2)、「场景编辑器」(2)、「ECS 内核」(1)、「AI 与行为」(1)、「采集与生产锻造」(1)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）
@@ -258,7 +258,7 @@
 | `gameProjectMeta`（GAME_PROJECT_META_SCHEMA） | `id*`(string)、`name*`(string)、`version*`(integer)、`schema*`(integer)、`campaignId*`(string) |
 | `gameProjectIntegration`（GAME_PROJECT_INTEGRATION_SCHEMA） | `battle*`(object) |
 | `gameProjectLibrary`（GAME_PROJECT_LIBRARY_SCHEMA） | `items`(array)、`equipment`(array)、`enemies`(array)、`npcs`(array)、`shops`(array)、`classes`(array)、`skills`(array)、`vehicles`(array)、`buildings`(array)、`resourceNodes`(array)、`recipes`(array)、`unitTypes`(array)、`formations`(array)、`heroes`(array)、`ranks`(array)、`convoys`(array) |
-| `gameProject`（GAME_PROJECT_SCHEMA） | `schemaVersion*`(integer)、`meta*`(object)、`assetManifest*`(object)、`presentation*`(object)、`extensions`(object)、`consumptionRequirements`(object)、`system`(object)、`progression`(object)、`construction`(object)、`supply`(object)、`companionRule`(object)、`armyOrders`(object)、`downedDrop`(object)、`worldLogic`(object)、`battles`(array)、`rescues`(array)、`scenarios`(array)、`capabilityCatalog`(array)、`strategyCatalog`(array)、`variables*`(object)、`worldMap*`(object)、`scenes*`(array)、`dialogues*`(array)、`quests*`(array)、`taskGraphs`(array)、`flowGroups`(array)、`sceneEvents`(array)、`triggerCatalog`(object)、`triggers*`(array)、`tutorials*`(array)、`library*`(object)、`integration*`(object) |
+| `gameProject`（GAME_PROJECT_SCHEMA） | `schemaVersion*`(integer)、`meta*`(object)、`assetManifest*`(object)、`presentation*`(object)、`extensions`(object)、`consumptionRequirements`(object)、`system`(object)、`progression`(object)、`construction`(object)、`supply`(object)、`companionRule`(object)、`armyOrders`(object)、`downedDrop`(object)、`worldLogic`(object)、`battles`(array)、`rescues`(array)、`scenarios`(array)、`capabilityCatalog`(array)、`strategyCatalog`(array)、`worldLocations`(array)、`variables*`(object)、`worldMap*`(object)、`scenes*`(array)、`dialogues*`(array)、`quests*`(array)、`taskGraphs`(array)、`flowGroups`(array)、`sceneEvents`(array)、`triggerCatalog`(object)、`triggers*`(array)、`tutorials*`(array)、`library*`(object)、`integration*`(object) |
 
 ### 内容数据
 - 工程字段：meta（object{5}）、system（object{5}）、integration（object{1}）

@@ -1,10 +1,13 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- *
+ * 
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
- * @date      2026-11-10
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import { describe, it, expect } from 'vitest';
@@ -392,5 +395,193 @@ describe('WorldRouteLayer · 4B 来源标记与内容别名', () => {
     const codes = result.warnings.map(warning => warning.code);
     expect(codes).toContain('unknownRouteSource');
     expect(codes).toContain('invalidAutoRevision');
+  });
+});
+
+describe('WorldRouteLayer · 运行时地点状态（locationStates）', () => {
+  const makeStatefulLayer = (states, { nodes = NODES(), getLocationState = null } = {}) => {
+    const map = states instanceof Map ? states : new Map(Object.entries(states || {}));
+    return new WorldRouteLayer({
+      logic: { schemaVersion: 1, nodes, edges: EDGES() },
+      moverFactionId: 'yellow_turban',
+      getLocationState: getLocationState || (locationId => map.get(locationId) || null)
+    });
+  };
+
+  it('桥被摧毁 / 断裂 → CLOSED，原因带 siteBlocked', () => {
+    const destroyed = makeStatefulLayer({ 'node.b': { destroyed: true } });
+    const snapshot = destroyed.getSnapshot();
+    expect(snapshot.edges['edge.bridge_in']).toMatchObject({
+      passable: false,
+      status: ROUTE_STATUS.CLOSED,
+      reasons: ['siteBlocked:node.b:bridgeDestroyed']
+    });
+    expect(snapshot.edges['edge.bridge_out'].reasons[0]).toBe('siteBlocked:node.b:bridgeDestroyed');
+    expect(destroyed.shortestPath('node.a', 'node.b').code).toBe('noPath');
+
+    const broken = makeStatefulLayer({ 'node.b': { broken: true } });
+    expect(broken.getSnapshot().edges['edge.bridge_in'].status).toBe(ROUTE_STATUS.CLOSED);
+  });
+
+  it('渡口无船（boats=0 / available=false / noBoat=true）→ CLOSED(ferryNoBoat)', () => {
+    for (const state of [{ boats: 0 }, { available: false }, { noBoat: true }]) {
+      const layer = makeStatefulLayer({ 'node.e': state });
+      const edge = layer.getSnapshot().edges['edge.ferry1'];
+      expect(edge).toMatchObject({ passable: false, status: ROUTE_STATUS.CLOSED });
+      expect(edge.reasons).toEqual(['siteBlocked:node.e:ferryNoBoat']);
+      expect(layer.getSnapshot().edges['edge.ferry2'].status).toBe(ROUTE_STATUS.CLOSED);
+    }
+  });
+
+  it('关隘被挖洞：对所有方放行；限定破洞方时只对该方放行', () => {
+    const open = makeStatefulLayer({ 'node.f': { breached: true } });
+    expect(open.getSnapshot().edges['edge.pass']).toMatchObject({
+      passable: true,
+      status: ROUTE_STATUS.PASSABLE
+    });
+
+    const byMover = makeStatefulLayer({ 'node.f': { breached: true, breachedByFaction: 'yellow_turban' } });
+    expect(byMover.getSnapshot().edges['edge.pass'].passable).toBe(true);
+
+    const byEnemy = makeStatefulLayer({
+      'node.f': { breached: true, breachedByFaction: 'han_government' }
+    });
+    expect(byEnemy.getSnapshot().edges['edge.pass']).toMatchObject({
+      passable: false,
+      status: ROUTE_STATUS.HOSTILE,
+      reasons: ['passBlocked:node.f']
+    });
+  });
+
+  it('getLocationState 按节点 ref.id（地点 id）查询并映射回节点', () => {
+    const nodes = NODES().map(node => (
+      node.id === 'node.f' ? { ...node, ref: { id: 'pass.yique' } } : node
+    ));
+    const queried = [];
+    const layer = makeStatefulLayer({}, {
+      nodes,
+      getLocationState: locationId => {
+        queried.push(locationId);
+        return locationId === 'pass.yique' ? { breached: true } : null;
+      }
+    });
+    const snapshot = layer.getSnapshot();
+    expect(queried).toContain('pass.yique');
+    expect(snapshot.edges['edge.pass'].passable).toBe(true);
+  });
+
+  it('状态变更后 invalidate 重算快照（revision 递增）', () => {
+    const states = new Map();
+    const layer = makeStatefulLayer(states);
+    const before = layer.getSnapshot();
+    expect(before.edges['edge.bridge_in'].passable).toBe(true);
+
+    states.set('node.b', { destroyed: true });
+    layer.invalidate('bridgeDestroyed');
+    const after = layer.getSnapshot();
+    expect(after.revision).toBe(before.revision + 1);
+    expect(after.edges['edge.bridge_in'].status).toBe(ROUTE_STATUS.CLOSED);
+  });
+});
+
+describe('WorldRouteLayer · 运行时虚拟节点（临时扎营）', () => {
+  const staticLogic = () => ({
+    schemaVersion: 1,
+    nodes: [
+      { id: 'n.a', kind: 'city', name: '甲城', position: { x: 0, y: 0 } },
+      { id: 'n.b', kind: 'city', name: '乙城', position: { x: 1000, y: 0 } }
+    ],
+    edges: [{ id: 'e.ab', from: 'n.a', to: 'n.b', mode: 'road', cost: 10 }]
+  });
+
+  it('upsertVirtualNode 自动连接最近静态节点并接入最短路，不写回 logic', () => {
+    const logic = staticLogic();
+    const layer = new WorldRouteLayer({ logic, moverFactionId: 'yellow_turban' });
+    const result = layer.upsertVirtualNode({
+      id: 'camp.army1',
+      kind: 'camp',
+      name: '临时营地',
+      position: { x: 100, y: 0 },
+      ownerFactionId: 'yellow_turban'
+    });
+    expect(result).toEqual({
+      ok: true,
+      id: 'camp.army1',
+      linkNodeId: 'n.a',
+      edgeId: 'edge.virtual.camp.army1__n.a'
+    });
+    expect(layer.getVirtualNodeIds()).toEqual(['camp.army1']);
+    expect(layer.getNode('camp.army1')).toMatchObject({
+      kind: 'camp', name: '临时营地', virtual: true, ownerFactionId: 'yellow_turban'
+    });
+    expect(layer.getEdge('edge.virtual.camp.army1__n.a')).toMatchObject({
+      from: 'camp.army1', to: 'n.a', mode: 'road', cost: 100, virtual: true
+    });
+    const path = layer.shortestPath('n.b', 'camp.army1');
+    expect(path).toMatchObject({
+      ok: true,
+      nodeIds: ['n.b', 'n.a', 'camp.army1'],
+      cost: 110
+    });
+    // 虚拟节点只在层内，不污染工程 logic
+    expect(logic.nodes).toHaveLength(2);
+    expect(logic.edges).toHaveLength(1);
+  });
+
+  it('重复 upsert 更新位置并替换旧连接边；可指定 linkNodeId', () => {
+    const layer = new WorldRouteLayer({ logic: staticLogic() });
+    layer.upsertVirtualNode({ id: 'camp.army1', position: { x: 100, y: 0 } });
+    const updated = layer.upsertVirtualNode({
+      id: 'camp.army1',
+      position: { x: 900, y: 0 },
+      linkNodeId: 'n.b'
+    });
+    expect(updated).toMatchObject({
+      ok: true,
+      linkNodeId: 'n.b',
+      edgeId: 'edge.virtual.camp.army1__n.b'
+    });
+    expect(layer.getEdge('edge.virtual.camp.army1__n.a')).toBeNull();
+    expect(layer.getNode('camp.army1').position).toEqual({ x: 900, y: 0 });
+    expect(layer.shortestPath('n.a', 'camp.army1')).toMatchObject({
+      ok: true,
+      nodeIds: ['n.a', 'n.b', 'camp.army1'],
+      cost: 110
+    });
+    expect(layer.getVirtualNodeIds()).toEqual(['camp.army1']);
+  });
+
+  it('removeVirtualNode 清掉节点与连接边；未知 id 返回 false', () => {
+    const layer = new WorldRouteLayer({ logic: staticLogic() });
+    const { edgeId } = layer.upsertVirtualNode({ id: 'camp.army1', position: { x: 100, y: 0 } });
+    expect(layer.removeVirtualNode('camp.army1')).toBe(true);
+    expect(layer.removeVirtualNode('camp.army1')).toBe(false);
+    expect(layer.getVirtualNodeIds()).toEqual([]);
+    expect(layer.getNode('camp.army1')).toBeNull();
+    expect(layer.getEdge(edgeId)).toBeNull();
+    expect(layer.shortestPath('n.b', 'camp.army1')).toMatchObject({ ok: false, code: 'unknownNode' });
+  });
+
+  it('load 后重新挂接已登记的虚拟节点', () => {
+    const layer = new WorldRouteLayer({ logic: staticLogic() });
+    layer.upsertVirtualNode({ id: 'camp.army1', position: { x: 100, y: 0 } });
+    layer.load(staticLogic());
+    expect(layer.getNode('camp.army1')).toMatchObject({ kind: 'camp', virtual: true });
+    expect(layer.getEdge('edge.virtual.camp.army1__n.a')).toMatchObject({ virtual: true });
+    expect(layer.shortestPath('n.b', 'camp.army1').ok).toBe(true);
+  });
+
+  it('非法参数拒绝；多个虚拟节点优先连接最近静态节点而非彼此', () => {
+    const layer = new WorldRouteLayer({ logic: staticLogic() });
+    expect(layer.upsertVirtualNode({ id: 'bad', position: null })).toEqual({
+      ok: false,
+      code: 'invalidVirtualNode'
+    });
+    expect(layer.upsertVirtualNode({ position: { x: 0, y: 0 } }).ok).toBe(false);
+
+    const first = layer.upsertVirtualNode({ id: 'camp.a', position: { x: 600, y: 0 } });
+    const second = layer.upsertVirtualNode({ id: 'camp.b', position: { x: 620, y: 0 } });
+    expect(first.linkNodeId).toBe('n.b');
+    expect(second.linkNodeId).toBe('n.b');
   });
 });

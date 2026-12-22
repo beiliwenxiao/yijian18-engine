@@ -26,15 +26,13 @@ import {
   isWorldMapPoi,
   isWorldMapRoadCell,
   isWorldMapTerrain,
-  WORLD_MAP_POI_TYPES,
   WORLD_MAP_REGION_TYPES,
   WORLD_MAP_TERRAINS
 } from '../src/core/WorldMapCell.js';
 import { WorldLogicEditor } from './WorldLogicEditor.js';
 import { WorldMapRoadLayer } from './WorldMapRoadLayer.js';
-import { resolveEdgeConditions, validateWorldLogic } from '../src/core/world/WorldRouteLayer.js';
-import { collectSceneAnchors, computeReconciliation } from '../src/core/world/MapSceneReconciler.js';
-import { extractWorldLogic } from '../src/core/world/WorldMapExtractor.js';
+import { prepareWorldLogicSave } from './WorldLogicSaveService.js';
+import { resolveEdgeConditions } from '../src/core/world/WorldRouteLayer.js';
 import { computeWorldMapDisplayMetrics } from '../src/core/world/WorldMapDisplayMetrics.js';
 import {
   WorldMapBackgroundImageCache,
@@ -109,9 +107,6 @@ export class WorldMapEditor {
     this.logicEditor = null;
     this._roadLayer = null;
     this._roadLayerVisible = false;
-    this._roadLayerMode = 'connect';
-    this._autoLayer = null;
-    this._autoRevision = 0;
     this.selectedRegionId = null;
     this._draftIndex = null;
     this._renderGeneration = 0;
@@ -177,7 +172,6 @@ export class WorldMapEditor {
       this.worldIndex = null;
       this.draftWorldMap = { entrySceneId: null, regions: [] };
       this.draftWorldLogic = null;
-      this._autoLayer = null;
       this.logicEditor?.setLogic({ nodes: [], edges: [] }, { factions: [] });
       this.selectedRegionId = null;
       this._draftIndex = null;
@@ -213,8 +207,8 @@ export class WorldMapEditor {
       toolbarHost: this._el.querySelector('.wme-logic-toolbar'),
       panelHost: this._el.querySelector('.wme-logic-panel'),
       diffHost: this._el.querySelector('.wme-logic-diff'),
-      autoLayer: this._provideAutoLayer(),
-      autoLayerProvider: null,
+      readOnly: true,
+      openLogicEditor: () => this._openLogicEditor(),
       sceneResolver: node => this._resolveNodeScene(node),
       openScene: sceneId => this._openSceneEditor(sceneId),
       getDay: () => 1
@@ -261,7 +255,6 @@ export class WorldMapEditor {
       ? previousSelectedRegionId
       : (regionIds.has(entryRegionId) ? entryRegionId : draftWorldMap.regions[0]?.id);
     this._commitDraftState({ draftWorldMap, worldIndex: draftIndex, selectedRegionId });
-    this._refreshAutoLayer();
     this._syncLogicEditor();
     this._populateRegionSelect();
     this._syncRegionControls();
@@ -274,26 +267,10 @@ export class WorldMapEditor {
       ? structuredClone(this.project.worldLogic)
       : null;
     if (!this.logicEditor) return;
-    this.logicEditor.setAutoLayer(this._provideAutoLayer());
     this.logicEditor.setLogic(this.draftWorldLogic || { nodes: [], edges: [] }, {
       factions: this._collectFactions(),
       moverFactionId: this._defaultMoverFaction()
     });
-  }
-
-  /**
-   * 自动层（run-time 不读）：由地图抽取器从当前 project 生成，编辑器只做对比。
-   * 每次重新载入工程递增 revision，差异面板据此失效缓存。
-   */
-  _provideAutoLayer() {
-    return this._autoLayer || null;
-  }
-
-  /** 按当前 project 重抽自动层（4E：cityStates → city → cell.poi → 关隘/渡口 → roadEdges → 边）。 */
-  _refreshAutoLayer() {
-    this._autoRevision = (this._autoRevision || 0) + 1;
-    this._autoLayer = extractWorldLogic(this.project, { revision: this._autoRevision });
-    return this._autoLayer;
   }
 
   /** 节点 → 场景：cityState 前缀 → 场景 id；否则按坐标找最近场景格。 */
@@ -333,6 +310,14 @@ export class WorldMapEditor {
     return true;
   }
 
+  /** 打开独立「据点与路径」编辑器（新标签页）：逻辑/路网唯一写入口。 */
+  _openLogicEditor() {
+    if (typeof window === 'undefined' || typeof window.open !== 'function') return false;
+    const url = `world-logic-editor.html?gameId=${encodeURIComponent(this.gameId)}`;
+    window.open(url, '_blank', 'noopener');
+    return true;
+  }
+
   /** 阵营候选项（节点归属 + 边白名单 + 城池运行态），只用于下拉，不参与判定。 */
   _collectFactions() {
     const factions = new Set();
@@ -342,7 +327,9 @@ export class WorldMapEditor {
       const conditions = resolveEdgeConditions(edge);
       for (const id of conditions.factionIds || []) add(id);
     }
-    for (const city of this.project?.variables?.cityStates || []) add(city.factionId);
+    for (const location of this.project?.worldLocations || []) {
+      add(location.factionId ?? location.ownerFactionId);
+    }
     return [...factions].sort();
   }
 
@@ -575,42 +562,33 @@ export class WorldMapEditor {
     // 避免给旧工程凭空写入空 worldLogic。
     let logicSnapshot = null;
     if (this.logicEditor && (this.project.worldLogic || this.logicEditor.isDirty())) {
-      logicSnapshot = this.logicEditor.getLogic();
       const knownFactions = new Set(this._collectFactions());
-      for (const node of logicSnapshot.nodes || []) {
+      const logicDraft = this.logicEditor.getLogic();
+      for (const node of logicDraft.nodes || []) {
         if (node?.ownerFactionId != null) knownFactions.add(String(node.ownerFactionId));
       }
       // 场景锚点保存对账（map-scene-mapping-design.md §2.2 / §5-②）：
       // 场景侧锚点动了大地图没动 → 静默回写节点坐标；两侧都动 → 冲突提示逐条后议；
       // 大地图动了场景没动（anchorWrites）→ 需写场景文件，交由场景保存链处理。
       const anchorIndex = this._draftIndex || this._worldIndex || null;
-      const anchors = collectSceneAnchors(this._sceneDataById, anchorIndex);
-      if (anchors.length > 0) {
-        const reconciliation = computeReconciliation({
-          nodes: logicSnapshot.nodes,
-          anchors,
-          baselines: logicSnapshot.syncBaselines || null
-        });
-        for (const write of reconciliation.nodeWrites) {
-          const node = (logicSnapshot.nodes || []).find(entry => String(entry.id) === write.nodeId);
-          if (node) node.position = { ...write.to };
-        }
-        logicSnapshot.syncBaselines = reconciliation.baselines;
-        if (reconciliation.conflicts.length > 0) {
-          this._showToast(`场景锚点对账：${reconciliation.conflicts.length} 处两侧都被改动，需在冲突清单中逐条裁决`, 'warn');
-        }
-        if (reconciliation.anchorWrites.length > 0) {
-          this._showToast(`场景锚点对账：${reconciliation.anchorWrites.length} 处节点被拖动，打开对应场景保存后才会写回锚点`, 'warn');
-        }
-      }
-      const logicResult = validateWorldLogic(logicSnapshot, {
+      const prepared = prepareWorldLogicSave({
+        logic: logicDraft,
+        worldIndex: anchorIndex,
+        sceneDataById: this._sceneDataById,
         knownFactions: knownFactions.size > 0 ? knownFactions : null
       });
-      if (!logicResult.ok) {
-        const message = logicResult.errors[0]?.message || '结构非法';
-        this._showToast(`逻辑路径校验失败: ${message}`, 'error');
-        return { ok: false, committed: false, status: 'rejected', errors: logicResult.errors };
+      if (prepared.conflicts.length > 0) {
+        this._showToast(`场景锚点对账：${prepared.conflicts.length} 处两侧都被改动，需在冲突清单中逐条裁决`, 'warn');
       }
+      if (prepared.anchorWrites.length > 0) {
+        this._showToast(`场景锚点对账：${prepared.anchorWrites.length} 处节点被拖动，打开对应场景保存后才会写回锚点`, 'warn');
+      }
+      if (!prepared.ok) {
+        const message = prepared.errors[0]?.message || '结构非法';
+        this._showToast(`逻辑路径校验失败: ${message}`, 'error');
+        return { ok: false, committed: false, status: 'rejected', errors: prepared.errors };
+      }
+      logicSnapshot = prepared.logic;
     }
 
     try {
@@ -783,12 +761,7 @@ export class WorldMapEditor {
         <label style="display:flex;align-items:center;gap:4px;" title="显示/隐藏图块之间的网格线（默认显示）">
           <input type="checkbox" class="wme-grid-toggle" checked /> 网格
         </label>
-        <span class="wme-road-actions" style="display:none;gap:4px;align-items:center;">
-          <button type="button" class="wme-road-mode" data-mode="connect">连线</button>
-          <button type="button" class="wme-road-mode" data-mode="delete">删除</button>
-          <button type="button" class="wme-road-derive" title="给所有正交相邻的道路格补缺失的边，不改动既有边">补全邻接</button>
-          <span class="wme-road-hint" style="color:#9c927c;font-size:12px;"></span>
-        </span>
+        <span class="wme-road-hint" style="color:#9c927c;font-size:12px;">路网与逻辑路径在本页只读，编辑请前往「据点与路径」编辑器</span>
         <span class="wme-logic-toolbar" style="display:contents;"></span>
         </div>
         <div class="wme-logic-panel" style="min-width:0;"></div>
@@ -885,22 +858,6 @@ export class WorldMapEditor {
       this._syncRoadLayerControls();
       this._roadLayer?.setVisible(this._roadLayerVisible);
       if (this._roadLayerVisible) this._refreshRoadLayer();
-    };
-    this._el.querySelectorAll('.wme-road-mode').forEach(button => {
-      button.onclick = () => {
-        this._roadLayerMode = button.dataset.mode === 'delete' ? 'delete' : 'connect';
-        this._syncRoadLayerControls();
-        this._roadLayer?.setMode(this._roadLayerMode);
-      };
-    });
-    this._el.querySelector('.wme-road-derive').onclick = () => {
-      const added = this._deriveRoadEdges(this.region);
-      if (added > 0) {
-        this._commitRoadChange(`已补全 ${added} 条邻接道路`);
-      } else {
-        this._refreshRoadLayer();
-        this._showToast('没有需要补的邻接道路', 'warn');
-      }
     };
   }
 
@@ -1473,21 +1430,15 @@ export class WorldMapEditor {
     }
     const terrainOptions = (this._mainlandTerrainOptions || '')
       .replace(`value="${this._escapeHtml(terrain)}"`, `value="${this._escapeHtml(terrain)}" selected`);
+    const roadText = road ? '道路格' : '非道路格';
+    const poiText = poi === 'pass' ? '关隘' : (poi === 'ferry' ? '渡口' : '无落点');
     return `<label style="${labelStyle}">地形
         <select class="wme-terrain-select" data-r="${row}" data-c="${col}" style="${selectStyle}">${terrainOptions}</select>
       </label>
-      <label style="font-size:11px;color:#ddd;display:flex;align-items:center;gap:6px;margin-top:5px;">道路格
-        <input type="checkbox" class="wme-road-toggle" data-r="${row}" data-c="${col}"${road ? ' checked' : ''}>
-      </label>
-      <label style="${labelStyle};margin-top:5px;">POI 类型
-        <select class="wme-poi-select" data-r="${row}" data-c="${col}" style="${selectStyle}">
-          <option value=""${poi ? '' : ' selected'}>无</option>
-          ${WORLD_MAP_POI_TYPES.map(type => `<option value="${type}"${poi === type ? ' selected' : ''}>${type === 'pass' ? '关隘' : '渡口'}</option>`).join('')}
-        </select>
-      </label>
       <label style="${labelStyle};margin-top:5px;">场景 anchor
         <select class="wme-scene-select" data-r="${row}" data-c="${col}" style="${selectStyle}">${sceneOptions}</select>
-      </label>`;
+      </label>
+      <div style="font-size:10px;color:#9c927c;margin-top:6px;line-height:1.5;">路网：${roadText} · 落点：${poiText}（只读，在「据点与路径」编辑器修改）</div>`;
   }
 
   /** 当前格的场景下拉（含未登记/预留场景的补选项）。 */
@@ -1563,7 +1514,7 @@ export class WorldMapEditor {
   }
 
   _handleMainlandCellChange(event) {
-    const target = event.target.closest?.('.wme-terrain-select, .wme-scene-select, .wme-road-toggle, .wme-poi-select');
+    const target = event.target.closest?.('.wme-terrain-select, .wme-scene-select');
     if (!target || !this._draftIndex) return;
     const row = Number(target.dataset.r);
     const col = Number(target.dataset.c);
@@ -1579,12 +1530,9 @@ export class WorldMapEditor {
     const selectedSceneId = target.classList.contains('wme-scene-select')
       ? (target.value || null)
       : previousSceneId;
-    const road = target.classList.contains('wme-road-toggle')
-      ? target.checked === true
-      : isWorldMapRoadCell(previous);
-    const poi = target.classList.contains('wme-poi-select')
-      ? (target.value || null)
-      : getWorldMapCellPoi(previous);
+    // 路网（道路格/POI）在大地图页只读：改地形/场景 anchor 时原样保留既有声明。
+    const road = isWorldMapRoadCell(previous);
+    const poi = getWorldMapCellPoi(previous);
     const candidateRegion = structuredClone(this.region);
 
     // 同一 sceneID 允许搬移：先把旧格 anchor 清空（原地重设不清），
@@ -1666,13 +1614,6 @@ export class WorldMapEditor {
     this._paintMainlandMinimapCells(affected, nextIndex);
     this._requestMainlandViewportSync();
 
-    // 勾选「道路」后只给该格补正交邻接边；取消勾选不删任何既有边。
-    if (target.classList.contains('wme-road-toggle')) {
-      const added = road ? this._deriveRoadEdgesForCell(this.region, row, col) : 0;
-      this._refreshAutoLayerFromDraft();
-      this._refreshRoadLayer();
-      if (added > 0) this._showToast(`已补 ${added} 条邻接连线`);
-    }
     // 悬停浮层仍停在该格时，同步刷新文字与控件状态。
     this._refreshCellInfoPanel(row, col);
     if (target.classList.contains('wme-scene-select') && selectedSceneId) {
@@ -1713,14 +1654,6 @@ export class WorldMapEditor {
   }
 
   _restoreCellControl(target, previous, previousSceneId) {
-    if (target.classList.contains('wme-road-toggle')) {
-      target.checked = isWorldMapRoadCell(previous);
-      return;
-    }
-    if (target.classList.contains('wme-poi-select')) {
-      target.value = getWorldMapCellPoi(previous) || '';
-      return;
-    }
     target.value = target.classList.contains('wme-terrain-select')
       ? this._cellTerrain(previous)
       : (previousSceneId || '');
@@ -1728,16 +1661,15 @@ export class WorldMapEditor {
 
   // ================ 路网图层（roadEdges / poi 显示与录入）================
 
-  /** 每次主网格重建后重挂图层；只画不改数据，交互经 onChange 回到编辑器。 */
+  /** 每次主网格重建后重挂只读路网图层（不再响应连线/删除点击）。 */
   _syncRoadLayer(gridEl, region, metrics = {}) {
     if (!gridEl || !region) return null;
     this._roadLayer?.destroy();
     this._roadLayer = new WorldMapRoadLayer({
       gridEl,
-      onChange: change => this._handleRoadLayerChange(change)
+      readOnly: true
     });
     this._roadLayer.setVisible(this._roadLayerVisible);
-    this._roadLayer.setMode(this._roadLayerMode);
     this._roadLayer.render(region, { ...metrics, gap: 2 });
     this._syncRoadLayerControls();
     return this._roadLayer;
@@ -1774,142 +1706,11 @@ export class WorldMapEditor {
     this._syncGridVisible();
     const toggle = this._el.querySelector('.wme-road-layer-toggle');
     if (toggle) toggle.checked = this._roadLayerVisible === true;
-    const actions = this._el.querySelector('.wme-road-actions');
-    if (actions) actions.style.display = this._roadLayerVisible ? 'flex' : 'none';
-    this._el.querySelectorAll('.wme-road-mode').forEach(button => {
-      const active = button.dataset.mode === this._roadLayerMode;
-      button.style.background = active ? '#6b5a33' : '';
-      button.style.color = active ? '#f6e7a8' : '';
-    });
   }
 
   _refreshRoadLayer() {
     if (!this._roadLayer || !this.region) return;
     this._roadLayer.render(this.region, { ...(this._mainlandMetrics || {}), gap: 2 });
-  }
-
-  _handleRoadLayerChange(change) {
-    if (!change) return false;
-    if (change.type === 'connect') return this._connectRoadCells(change.a, change.b);
-    if (change.type === 'delete') return this._deleteRoadEdge(change.index);
-    return false;
-  }
-
-  /** 两格正交相邻且都勾了「道路」才补边；对角不算连通。 */
-  _connectRoadCells(a, b) {
-    const region = this.region;
-    if (!region || !Array.isArray(a) || !Array.isArray(b)) return false;
-    const [rowA, colA] = a.map(Number);
-    const [rowB, colB] = b.map(Number);
-    if (![rowA, colA, rowB, colB].every(Number.isInteger)) return false;
-    if (Math.abs(rowA - rowB) + Math.abs(colA - colB) !== 1) {
-      this._showToast('只支持正交相邻格连线，对角不算连通', 'warn');
-      return false;
-    }
-    if (!isWorldMapRoadCell(region.grid?.[rowA]?.[colA])
-      || !isWorldMapRoadCell(region.grid?.[rowB]?.[colB])) {
-      this._showToast('两端都必须是「道路」格才能连线', 'warn');
-      return false;
-    }
-    const edges = this._roadEdgesOf(region);
-    if (this._hasRoadEdge(edges, [rowA, colA], [rowB, colB])) {
-      this._showToast('这两格之间已有道路', 'warn');
-      return false;
-    }
-    region.roadEdges = [...edges, [[rowA, colA], [rowB, colB]]];
-    this._commitRoadChange('已添加道路连线');
-    return true;
-  }
-
-  _deleteRoadEdge(index) {
-    const region = this.region;
-    const edges = Array.isArray(region?.roadEdges) ? region.roadEdges : null;
-    if (!edges || !Number.isInteger(index) || index < 0 || index >= edges.length) return false;
-    const next = edges.slice();
-    next.splice(index, 1);
-    region.roadEdges = next;
-    this._commitRoadChange('已删除道路连线');
-    return true;
-  }
-
-  /** 勾选道路格后：只给该格补正交邻接边，既有边一条不动。 */
-  _deriveRoadEdgesForCell(region, row, col) {
-    if (!region) return 0;
-    return this._appendMissingRoadEdges(region, [
-      [row, col],
-      [row - 1, col],
-      [row + 1, col],
-      [row, col - 1],
-      [row, col + 1]
-    ]);
-  }
-
-  /** 全图补缺：只补正交相邻两条道路格之间缺失的边；不覆盖、不删除既有边。 */
-  _deriveRoadEdges(region = this.region) {
-    if (!region) return 0;
-    const targets = [];
-    const rows = Math.floor(Number(region.rows) || 0);
-    const cols = Math.floor(Number(region.cols) || 0);
-    for (let row = 0; row < rows; row += 1) {
-      for (let col = 0; col < cols; col += 1) targets.push([row, col]);
-    }
-    return this._appendMissingRoadEdges(region, targets);
-  }
-
-  _appendMissingRoadEdges(region, cells) {
-    const edges = this._roadEdgesOf(region);
-    const additions = [];
-    for (const [row, col] of cells) {
-      if (!isWorldMapRoadCell(region.grid?.[row]?.[col])) continue;
-      for (const [nextRow, nextCol] of [[row + 1, col], [row, col + 1]]) {
-        if (!isWorldMapRoadCell(region.grid?.[nextRow]?.[nextCol])) continue;
-        if (this._hasRoadEdge(edges, [row, col], [nextRow, nextCol])) continue;
-        if (this._hasRoadEdge(additions, [row, col], [nextRow, nextCol])) continue;
-        additions.push([[row, col], [nextRow, nextCol]]);
-      }
-    }
-    if (additions.length === 0) return 0;
-    region.roadEdges = [...edges, ...additions];
-    return additions.length;
-  }
-
-  _roadEdgesOf(region) {
-    return Array.isArray(region?.roadEdges) ? region.roadEdges.slice() : [];
-  }
-
-  _hasRoadEdge(edges, a, b) {
-    return (edges || []).some(pair => {
-      if (!Array.isArray(pair) || pair.length !== 2) return false;
-      return (this._sameCell(pair[0], a) && this._sameCell(pair[1], b))
-        || (this._sameCell(pair[0], b) && this._sameCell(pair[1], a));
-    });
-  }
-
-  _sameCell(left, right) {
-    return Number(left?.[0]) === Number(right?.[0])
-      && Number(left?.[1]) === Number(right?.[1]);
-  }
-
-  /**
-   * 路网改动后从草稿重抽自动层（与抽取器读同一份 roadEdges/poi），
-   * 差异面板据此立即反映增删；再重画图层。
-   */
-  _refreshAutoLayerFromDraft() {
-    this._autoRevision = (this._autoRevision || 0) + 1;
-    try {
-      this._autoLayer = extractWorldLogic(this._buildCandidateProject(this.draftWorldMap), {
-        revision: this._autoRevision
-      });
-      this.logicEditor?.setAutoLayer(this._autoLayer);
-    } catch (error) {
-      this._showToast(`路网重抽失败: ${error.message}`, 'error');
-    }
-  }
-
-  _commitRoadChange(message) {
-    this._refreshAutoLayerFromDraft();
-    this._refreshRoadLayer();
-    this._showToast(message);
   }
 
   _collectMainlandFootprintKeys(worldIndex, sceneId, target) {

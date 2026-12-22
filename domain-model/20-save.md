@@ -226,5 +226,5 @@
 | 模型 | 字段 |
 |---|---|
 | `checkpointPlayer`（CHECKPOINT_PLAYER_SCHEMA） | `entityId*`(string)、`position*`(object)、`classId*`(string)、`health*`(integer)、`maxHealth*`(integer)、`inventory*`(object)、`tools*`(array) |
-| `checkpoint`（CHECKPOINT_SCHEMA） | `schemaVersion*`(integer)、`checkpointId*`(string)、`campaignId*`(string)、`createdAt*`(integer)、`currentSceneId*`(string)、`player*`(object)、`storyState*`(object)、`sceneDynamicState*`(object)、`resourceNodes*`(array)、`fieldStructures*`(array)、`vehicles*`(array)、`cityStates*`(array)、`warState*`(object)、`progressionState*`(object)、`appliedBattleResultIds*`(array)、`endingState*`(object) |
+| `checkpoint`（CHECKPOINT_SCHEMA） | `schemaVersion*`(integer)、`checkpointId*`(string)、`campaignId*`(string)、`createdAt*`(integer)、`currentSceneId*`(string)、`player*`(object)、`storyState*`(object)、`sceneDynamicState*`(object)、`resourceNodes*`(array)、`fieldStructures*`(array)、`vehicles*`(array)、`locationStates*`(array)、`warState*`(object)、`progressionState*`(object)、`appliedBattleResultIds*`(array)、`endingState*`(object) |
 <!-- AUTO-INVENTORY:END -->

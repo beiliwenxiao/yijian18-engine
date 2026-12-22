@@ -1,3 +1,15 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ * 
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,15 +35,19 @@ const project = await loadProjectWithShards();
 const compiledTaskGraphs = compileQuestProject(project).taskGraphs;
 
 describe('ObjectiveTypeRegistry 目标类型注册目录', () => {
-  it('内置目录登记：gather.item / kill.enemy / commit.fact / craft.item / supply.* / interact.entity / custom.event', () => {
+  it('内置目录登记：gather.item / kill.enemy / commit.fact / craft.item / supply.* / interact.entity / state.condition / custom.event', () => {
     const types = getObjectiveTypes();
     expect(types.map(item => item.type)).toEqual([
       'gather.item', 'kill.enemy', 'commit.fact', 'craft.item',
-      'supply.requisition', 'supply.escort', 'hero.state', 'interact.entity', 'custom.event'
+      'supply.requisition', 'supply.escort', 'hero.state', 'interact.entity',
+      'state.condition', 'custom.event'
     ]);
     expect(getObjectiveTypeDescriptor('gather.item').progressBy).toBe('accepted');
     expect(getObjectiveTypeDescriptor('kill.enemy').progressBy).toBeNull();
     expect(getObjectiveTypeDescriptor('kill.enemy').factHint).toBeInstanceOf(RegExp);
+    expect(getObjectiveTypeDescriptor('state.condition')).toMatchObject({
+      matcherType: '', progressBy: null, defaultCount: 1
+    });
     expect(getObjectiveTypeDescriptor('craft.item')).toMatchObject({
       matcherType: 'production.completed', progressBy: 'quantity'
     });

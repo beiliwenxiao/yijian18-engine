@@ -1,3 +1,15 @@
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { WorldMapRoadLayer } from './WorldMapRoadLayer.js';
@@ -71,6 +83,24 @@ describe('WorldMapRoadLayer 路网图层', () => {
     const layer = new WorldMapRoadLayer({ gridEl: grid, onChange });
     layer.render(REGION, METRICS);
     grid.querySelectorAll('.wme-cell')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('只读模式只画不响应删除/连线的点击，命中线不吃指针事件', () => {
+    const grid = makeGrid(2, 2);
+    const onChange = vi.fn();
+    const layer = new WorldMapRoadLayer({ gridEl: grid, onChange, readOnly: true });
+    expect(layer.readOnly).toBe(true);
+    layer.setVisible(true).setMode('delete').render(REGION, METRICS);
+    const hit = grid.querySelector('[data-road-edge-index="0"]');
+    expect(hit.getAttribute('pointer-events')).toBe('none');
+    hit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onChange).not.toHaveBeenCalled();
+
+    layer.setMode('connect').render(REGION, METRICS);
+    const cells = grid.querySelectorAll('.wme-cell');
+    cells[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    cells[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(onChange).not.toHaveBeenCalled();
   });
 });

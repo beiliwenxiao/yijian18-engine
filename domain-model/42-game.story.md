@@ -156,7 +156,7 @@
 - [.trae/specs/military-supply-strategy/](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/) 下的 [10-s02-quest-rework.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/10-s02-quest-rework.md)、[11-s02-persecution-uprising.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/11-s02-persecution-uprising.md)、[14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S02 任务链 v2、问罪举事与二段重构的现行裁定；[s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md) M3-0 记录存档采集点改为稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（30 个，22,691 行）
+### 模块清单（30 个，22,700 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -186,7 +186,7 @@
 | [S13S14Coordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S13S14Coordinator.js) | 303 | S13S14Coordinator | resolvePostS12Target, commitS13Choice, normalizeEndingSnapshot, createEndingSnapshot, resolveResourceDivergence, commitResourceDivergence, selectConfiguredEnding, commitEnding | Demo 历史编排器；所有持久化、战果事务、检查点和演出均通过依赖注入 |
 | [SanguoCombatSfxCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoCombatSfxCoordinator.js) | 167 | SanguoCombatSfxCoordinator | dispose | SanguoCombatSfxCoordinator - 战斗/技能/移动音效反馈协调器 |
 | [SanguoDomainCommandFacade.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoDomainCommandFacade.js) | 179 | SanguoDomainCommandFacade | execute | 《三国张角传》历史编排 Facade |
-| [SanguoGameLoaderCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js) | 783 | SanguoGameLoaderCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的 GameProject 装配协调器 |
+| [SanguoGameLoaderCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js) | 792 | SanguoGameLoaderCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的 GameProject 装配协调器 |
 | [SanguoSceneCommandFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js) | 276 | SanguoSceneCommandCoordinator<SceneFlowCoordinator> | prepareSceneGatheringSettlement, prepareGatheringSettlement, shouldForwardGatheringEvent, grantGatheringProficiency, handleGatheringEvent, resumeGatheringAfterReveal, handleBasicAttackIntent, canPerformBasicAttack … | 将已通过场景政策的采集原子投影为结局隐藏输入，失败可完整回滚 StoryState |
 | [SanguoSceneLifecycleCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneLifecycleCoordinator.js) | 686 | SanguoSceneLifecycleCoordinator<SceneFlowCoordinator> |  | 《三国张角传》的场景生命周期领域编排 |
 | [SanguoSceneStateFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneStateFlow.js) | 748 | SanguoSceneStateFlow<SceneFlowCoordinator> | applyAllegianceFaction, isSiegeInvitationAwaiting, handleSiegeInvitationCommand | Demo-owned S01–S14 scene state composition. The coordinator deliberately owns |

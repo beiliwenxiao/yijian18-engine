@@ -69,11 +69,13 @@ export class WorldMarchExecutor {
    */
   execute({ state, order, stepMs = 0 } = {}) {
     const route = state?.route;
-    if (!route || !Array.isArray(route.nodeIds) || route.nodeIds.length < 2) {
+    const isDirect = route?.direct === true && Array.isArray(route.points) && route.points.length >= 2;
+    if (!isDirect && (!route || !Array.isArray(route.nodeIds) || route.nodeIds.length < 2)) {
       return { status: 'failed', code: 'routeMissing' };
     }
     const ms = Number(stepMs);
     if (!Number.isFinite(ms) || ms <= 0) return { status: 'executing', progress: clamp01(route.progress) };
+    if (isDirect) return this._executeDirect({ state, route, ms });
 
     if (!Number.isFinite(Number(route.index)) || Number(route.index) < 1) route.index = 1;
     if (!Number.isFinite(Number(route.travelled))) route.travelled = 0;
@@ -152,6 +154,40 @@ export class WorldMarchExecutor {
     state.position = { x: currentX + dx * ratio, y: currentY + dy * ratio };
     route.travelled += travel;
     route.progress = clamp01(route.travelled / route.totalDistance);
+    return { status: 'executing', position: { ...state.position }, progress: route.progress };
+  }
+
+  /** 无路网/不可达时的直达兜底：朝最终目标点直线行军。 */
+  _executeDirect({ state, route, ms }) {
+    const dest = route.points[route.points.length - 1];
+    if (!dest || !Number.isFinite(Number(dest.x)) || !Number.isFinite(Number(dest.y))) {
+      return { status: 'failed', code: 'routeMissing' };
+    }
+    const curX = Number(state.position?.x) || 0;
+    const curY = Number(state.position?.y) || 0;
+    const dx = Number(dest.x) - curX;
+    const dy = Number(dest.y) - curY;
+    const distance = Math.hypot(dx, dy);
+    if (!Number.isFinite(Number(route.totalDistance)) || Number(route.totalDistance) <= 0) {
+      route.totalDistance = distance;
+    }
+    if (!Number.isFinite(Number(route.travelled)) || Number(route.travelled) < 0) route.travelled = 0;
+    const prisonerFactor = Number.isFinite(Number(state.prisonerSpeedMultiplier))
+      ? Math.max(0.1, Math.min(1, Number(state.prisonerSpeedMultiplier)))
+      : 1;
+    const travel = ((this.marchSpeed * prisonerFactor) * ms) / 1000;
+    if (distance <= this.arrivalRadius || distance <= travel) {
+      state.position = { x: Number(dest.x), y: Number(dest.y) };
+      route.travelled = Number(route.totalDistance) || route.travelled + distance;
+      route.progress = 1;
+      return { status: 'completed', position: { ...state.position }, progress: 1 };
+    }
+    const ratio = travel / distance;
+    state.position = { x: curX + dx * ratio, y: curY + dy * ratio };
+    route.travelled += travel;
+    route.progress = clamp01(
+      Number(route.totalDistance) > 0 ? route.travelled / Number(route.totalDistance) : 0
+    );
     return { status: 'executing', position: { ...state.position }, progress: route.progress };
   }
 

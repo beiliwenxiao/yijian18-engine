@@ -138,7 +138,7 @@
 - [testing-policy.md](file:///d:/yijian18-engine/.trae/rules/testing-policy.md)：探针与审计脚本禁止主动运行，仅在明确要求时执行。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（132 个，25,714 行）
+### 模块清单（133 个，25,771 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -207,6 +207,7 @@
 | [inspect-skeleton-frames.mjs](file:///d:/yijian18-engine/scripts/inspect-skeleton-frames.mjs) | 143 |  |  | inspect-skeleton-frames.mjs —— 渲染 player.json 的若干动画帧与形态对照图（只读） |
 | [inspect-skeleton-proportions.mjs](file:///d:/yijian18-engine/scripts/inspect-skeleton-proportions.mjs) | 218 |  |  | inspect-skeleton-proportions.mjs —— player.json 骨架投影实测（真人比例对照） |
 | [migrate-root-bone.mjs](file:///d:/yijian18-engine/scripts/migrate-root-bone.mjs) | 155 |  |  | migrate-root-bone.mjs —— 骨骼结构迁移 |
+| [migrate-world-locations.mjs](file:///d:/yijian18-engine/scripts/migrate-world-locations.mjs) | 57 |  |  | 迁移/重生成 worldLocations + locationStates + worldLogic（B 方案） |
 | [migrateRuntimeImages.mjs](file:///d:/yijian18-engine/scripts/migrateRuntimeImages.mjs) | 225 |  |  | 缺少或损坏的 PNG 必须重新生成 |
 | [normalize-player-skeleton-space.mjs](file:///d:/yijian18-engine/scripts/normalize-player-skeleton-space.mjs) | 182 |  |  | normalize-player-skeleton-space.mjs —— player.json 局部坐标归一化（一次性迁移脚本） |
 | [preview-idle.mjs](file:///d:/yijian18-engine/scripts/preview-idle.mjs) | 73 |  |  | 临时 |
@@ -277,7 +278,7 @@
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「动画与骨骼」(53)、「编辑器基础设施」(3)、「任务、触发、教程与对话」(2)
+- 上游：「动画与骨骼」(53)、「编辑器基础设施」(3)、「任务、触发、教程与对话」(2)、「大地图与行军」(1)
 - 下游：「编辑器基础设施」(1)
 
 ### 事件字面量（启发式提取）

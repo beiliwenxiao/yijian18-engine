@@ -40,6 +40,7 @@ export const EDITOR_PAGES = Object.freeze({
   'item-reference': 'item-reference.html',
   'dialogue-editor': 'dialogue-editor.html',
   'world-map-editor': 'world-map-editor.html',
+  'world-logic-editor': 'world-logic-editor.html',
   'panel-editor': 'panel-editor.html',
   'system-editor': 'system-editor.html',
   'skeleton-editor': 'skeleton-editor.html',
@@ -55,7 +56,8 @@ const NAV_GROUPS = Object.freeze([
   ]},
    { label: '场景世界', items: [
     { id: 'scene-workflow', label: '🗺️ 场景', file: 'scene-workflow.html' },
-    { id: 'world-map-editor', label: '🌍 大地图', file: 'world-map-editor.html' }
+    { id: 'world-map-editor', label: '🌍 大地图', file: 'world-map-editor.html' },
+    { id: 'world-logic-editor', label: '🧭 据点与路径', file: 'world-logic-editor.html' }
   ]},
   { label: '剧情创作', items: [
     { id: 'quest-editor', label: '📋 任务', file: 'quest-editor.html' },

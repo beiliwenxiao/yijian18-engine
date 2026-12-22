@@ -12,6 +12,7 @@
 
 import { Blackboard } from './Blackboard.js';
 import { mergeShardedProject } from './projectShards.js';
+import { migrateLegacyBlackboardLocations } from './world/WorldLocations.js';
 import { ProgressionGraphSystem } from '../systems/progression/ProgressionGraphSystem.js';
 import { ProgressionProfile } from '../systems/progression/ProgressionProfile.js';
 import { SkillRegistry } from '../systems/ability/SkillRegistry.js';
@@ -475,7 +476,7 @@ export class GameLoader {
     // ★ FlowGroup 兼容归一化：内存补齐 flowGroups/flowGroupId（不修改源 JSON）
     const project = normalizeProjectForRuntime(snapshot.project);
     const blackboard = new Blackboard();
-    blackboard.init(project.variables || {});
+    blackboard.init(migrateLegacyBlackboardLocations(project, project.variables || {}));
     const registries = createStandardRegistries(repository);
     const battleIntegration = this._createBattleIntegration(project, deps);
     // 主仓库 flowGroups；sceneEventDefinitionRepository 保持同引用别名，兼容读取旧代码
@@ -765,7 +766,7 @@ export class GameLoader {
     const validation = this.validateSerialized(data, characterId);
     if (!validation.ok) return validation;
 
-    this.blackboard.deserialize(data.blackboard);
+    this.blackboard.deserialize(migrateLegacyBlackboardLocations(this.project, data.blackboard || {}));
     if (restoreTriggers) {
       const triggerResult = this.triggerSystem.deserialize(data.triggers);
       if (!triggerResult.ok) return triggerResult;

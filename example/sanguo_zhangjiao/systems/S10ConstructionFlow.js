@@ -202,7 +202,7 @@ const s10ConstructionMethods = {
     const rollback = this._captureConstructionRollback();
     const attempt = Math.max(0, Math.floor(Number(story.s10Construction?.attempts?.[siteKey]) || 0)) + 1;
     const operationId = `construction:S10:${siteKey}:${attempt}`;
-    const cityStates = blackboard.get('cityStates') || [];
+    const cityStates = blackboard.get('locationStates') || [];
     const cityDamageRatio = Number(cityStates.find(city => city?.id === 'city.s09_guangzong_camp')?.damageRatio) || 0;
     const result = this.constructionSystem.start({
       characterId: this.playerEntity.id,
