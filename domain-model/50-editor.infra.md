@@ -149,7 +149,7 @@
 - [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：§3.5 的骨骼方向配置校验告警（SkeletonAssetValidator warnings）经本上下文的 `/api/skeleton-asset-transaction` 保存链路随保存返回。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（39 个，11,870 行）
+### 模块清单（39 个，12,026 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -157,7 +157,7 @@
 | [CanonicalDocumentService.js](file:///d:/yijian18-engine/editor/CanonicalDocumentService.js) | 66 | CanonicalDocumentService | openProject, getProject, requireProject, patch, patchMany, undo, redo, commit … | 由编辑器组合根创建；按项目 URI 保证同一时刻只有一个 CanonicalDocumentModel |
 | [CanonicalEditorSession.js](file:///d:/yijian18-engine/editor/CanonicalEditorSession.js) | 92 | CanonicalEditorSession | model, getValue, describe, patch, patchMany, replace, remove, undo … | 配置/场景编辑器共享绑定 |
 | [CanonicalTransactionClient.js](file:///d:/yijian18-engine/editor/CanonicalTransactionClient.js) | 61 |  |  | 项目内 canonical 资源目录 |
-| [EditorDataManager.js](file:///d:/yijian18-engine/editor/EditorDataManager.js) | 917 | EditorDataManager | init, getAllGames, getBuiltinGames, getCustomGames, loadCustomGames, saveCustomGames, createGame, updateGame … | EditorDataManager - 游戏编辑器数据管理器 |
+| [EditorDataManager.js](file:///d:/yijian18-engine/editor/EditorDataManager.js) | 1073 | EditorDataManager | init, getAllGames, getBuiltinGames, getCustomGames, loadCustomGames, saveCustomGames, createGame, updateGame … | EditorDataManager - 游戏编辑器数据管理器 |
 | [EditorInteraction.js](file:///d:/yijian18-engine/editor/EditorInteraction.js) | 326 | GameEditor<EditorInteractionScene> |  | 仅协调 DOM 交互和编辑器模块；canonical 持久化始终委托 command service |
 | [EditorInteractionBase.js](file:///d:/yijian18-engine/editor/EditorInteractionBase.js) | 419 | EditorInteractionBase |  | 在任何项目异步加载前同步推进共享图集活动上下文，封闭 A→B→A 迟到回调窗口 |
 | [EditorInteractionScene.js](file:///d:/yijian18-engine/editor/EditorInteractionScene.js) | 949 | EditorInteractionScene<EditorInteractionBase> |  | 场景列表变化后同步已打开的事件/触发器控件 |
@@ -195,7 +195,7 @@
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「场景编辑器」(12)、「引擎内核与注册表」(10)、「内容库编辑器」(8)、「大地图与行军」(7)、「UI 框架」(6)、「任务、触发、教程与对话」(3)、「任务、触发与教程编排编辑器」(3)、「对话编辑器」(3)、「资源与清单」(2)、「动画与骨骼」(2)、「物品、背包与掉落」(1)、「表现配置、特效与音频」(1)、「研发工具」(1)、「输入与平台适配」(1)
+- 上游：「场景编辑器」(12)、「引擎内核与注册表」(10)、「内容库编辑器」(8)、「大地图与行军」(7)、「UI 框架」(6)、「任务、触发、教程与对话」(3)、「任务、触发与教程编排编辑器」(3)、「对话编辑器」(3)、「资源与清单」(2)、「动画与骨骼」(2)、「物品、背包与掉落」(1)、「表现配置、特效与音频」(1)、「研发工具」(1)、「建设与城镇治理」(1)、「输入与平台适配」(1)
 - 下游：「引擎内核与注册表」(11)、「大地图与行军」(6)、「场景编辑器」(5)、「研发工具」(3)、「资源与清单」(2)、「表现配置、特效与音频」(2)、「UI 框架」(2)、「任务、触发与教程编排编辑器」(2)、「世界、地形与移动」(1)、「动画与骨骼」(1)、「命令、事务与事件总线」(1)、「物品、背包与掉落」(1)、「内容库编辑器」(1)、「三国张角剧情场景流程」(1)
 
 ### 事件字面量（启发式提取）

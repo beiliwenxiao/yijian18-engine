@@ -358,6 +358,11 @@ const s10ConstructionMethods = {
         : 'checkpoint.S10.constructionTerminal'
     };
     blackboard.set('storyState', nextStory);
+    if (allCompleted) {
+      // 固定工位四件套完成后，营地等价达到 L2 蓝图（不重复扣升级资源：材料已在工事施工中消耗）。
+      // 先落等级再存档，确保本检查点一并持久化营地等级与容量。
+      this.s02ArmyRescueCoordinator?.campFoundation?.applyCampLevelByBlueprint?.('camp.s10.creek', 2, { silent: true });
+    }
 
     try {
       const saved = await this.requestAutoSave({
@@ -711,12 +716,14 @@ const s10ConstructionMethods = {
         disabledReason: built ? '已建成' : (missing ? '材料不足' : '')
       };
     });
+    const campFoundation = this.s02ArmyRescueCoordinator?.campFoundation || null;
     return {
       campReady: story.s10CampRelocation?.completed === true,
       notReadyText: '先沿溪迁至新址，才能开始营建。',
       buildMode: null,
       buildings,
-      fence: null
+      fence: null,
+      campUpgrade: campFoundation?.getCampUpgradeSnapshot?.({ campId: 'camp.s10.creek' }) || null
     };
   },
 

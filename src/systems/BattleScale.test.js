@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_BATTLE_SCALE, normalizeBattleScale, resolveBattleScale } from './BattleScale.js';
 
 describe('B5 · 战场规模 scale 归一', () => {
-  it('默认 1000 池 / 同屏 100，缺省与非法值都回落默认', () => {
+  it('默认 2000 池 / 同屏 2000，缺省与非法值都回落默认', () => {
     expect(normalizeBattleScale()).toEqual(DEFAULT_BATTLE_SCALE);
     expect(normalizeBattleScale({})).toEqual(DEFAULT_BATTLE_SCALE);
     expect(normalizeBattleScale({ pool: 0, screen: -1 })).toEqual(DEFAULT_BATTLE_SCALE);
@@ -26,7 +26,7 @@ describe('B5 · 战场规模 scale 归一', () => {
     expect(resolveBattleScale({ scale: { pool: 600, screen: 100 } })).toEqual({ pool: 600, screen: 100 });
     expect(resolveBattleScale({ createParams: { scale: { pool: 400, screen: 50 } } })).toEqual({ pool: 400, screen: 50 });
     expect(resolveBattleScale({ scale: { pool: 600 }, createParams: { scale: { pool: 400, screen: 50 } } }))
-      .toEqual({ pool: 600, screen: 100 });
+      .toEqual({ pool: 600, screen: 600 });
     expect(resolveBattleScale(null)).toEqual(DEFAULT_BATTLE_SCALE);
   });
 });

@@ -1161,6 +1161,47 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.camp.level2",
+    "name": "荒村：营地由行军营地升为军营（L2 蓝图：军营营帐/铁匠铺/军械工坊/征召处/粮仓/兵营/储物箱/官署人员）",
+    "transaction": {
+      "when": {
+        "notEquals": true,
+        "path": "story.s02CampL2"
+      },
+      "writes": [
+        {
+          "path": "s02CampL2",
+          "target": "story",
+          "value": true
+        },
+        {
+          "path": "s02BarracksTentBuilt",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.camp.level3",
+    "name": "荒村：营地由军营升为大营（L3 蓝图：中军帅帐/额外粮仓/营房）",
+    "transaction": {
+      "when": {
+        "notEquals": true,
+        "path": "story.s02CampL3"
+      },
+      "writes": [
+        {
+          "path": "s02CampL3",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.barracksTentBuilt",
     "name": "荒村：小庇护所升级为军营营帐（camp-building-plan.md M1——营帐施工完成事实，驱动庇护所退场与军营营帐立起；施工系统全局共享，跨场景旅行窗口完成时也允许提交，故不设场景门）",
     "transaction": {

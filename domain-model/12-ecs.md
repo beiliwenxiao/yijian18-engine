@@ -110,14 +110,14 @@
 - [animation-action-direction-abstraction.md](file:///d:/yijian18-engine/.trae/rules-archive/animation-action-direction-abstraction.md)：第 3.4 节定义了 `setAnimationModeForEntity` 的切换语义，第 1 节说明了触发入口 `sprite.playAnimation(动作)`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（6 个，1,529 行）
+### 模块清单（6 个，1,531 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [Component.js](file:///d:/yijian18-engine/src/ecs/Component.js) | 51 | Component | init, update, destroy | 组件基类 - ECS架构的基础接口 |
 | [TransformComponent.js](file:///d:/yijian18-engine/src/ecs/components/TransformComponent.js) | 190 | TransformComponent<Component> | setPosition, setWorldPosition3D, translate, setElevation, setFloor, setRotation, rotate, setScale … | 变换组件 - 管理实体的位置、旋转和缩放 |
 | [Entity.js](file:///d:/yijian18-engine/src/ecs/Entity.js) | 108 | Entity | addComponent, getComponent, hasComponent, removeComponent, update, destroy | 实体类 - ECS架构的核心，管理组件集合 |
-| [EntityFactory.js](file:///d:/yijian18-engine/src/ecs/EntityFactory.js) | 895 | EntityFactory | setManifestReader, setAnimationDeps, attachSkeletonForEntity, setSkeletonForEntity, setAnimationModeForEntity, setItemRuntimeFactory, generateId, createPlayer … | 实体工厂 - 根据模板数据创建实体 |
+| [EntityFactory.js](file:///d:/yijian18-engine/src/ecs/EntityFactory.js) | 897 | EntityFactory | setManifestReader, setAnimationDeps, attachSkeletonForEntity, setSkeletonForEntity, setAnimationModeForEntity, setItemRuntimeFactory, generateId, createPlayer … | 实体工厂 - 根据模板数据创建实体 |
 | [example.js](file:///d:/yijian18-engine/src/ecs/example.js) | 245 |  |  | ECS系统使用示例 |
 | [index.js](file:///d:/yijian18-engine/src/ecs/index.js) | 40 |  |  | ECS模块导出 |
 

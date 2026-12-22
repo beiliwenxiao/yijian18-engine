@@ -198,7 +198,7 @@
 - [s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md)：M3-0 记录了存档采集点改为读取稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（13 个，3,667 行）
+### 模块清单（14 个，3,894 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -212,6 +212,7 @@
 | [SddStore.js](file:///d:/yijian18-engine/src/core/snapshot/SddStore.js) | 203 | SddStore | revision, document, getNode, patchNode, subscribe, validate, toJSON, fromJSON | YiJian18-Engine - Single authoritative Save Data Document store |
 | [SnapshotManager.js](file:///d:/yijian18-engine/src/core/snapshot/SnapshotManager.js) | 389 | SnapshotManager | register, unregister, getKeys, capture, validate, migrate, restore, save … | 原子检查点 |
 | [AutoSaveCore.js](file:///d:/yijian18-engine/src/platform/save/AutoSaveCore.js) | 327 |  |  | 触发器静止窗口（ms） |
+| [BattleReportStore.js](file:///d:/yijian18-engine/src/platform/save/BattleReportStore.js) | 227 | BattleReportStore | saveReport, getReport, listReports, deleteReport, clearForTests | BattleReportStore - 独立战报存储（模块 17） |
 | [SavePickerCore.js](file:///d:/yijian18-engine/src/platform/save/SavePickerCore.js) | 647 |  |  | 自动档与手动档统一按保存时间挑选，继续游戏始终恢复最近有效进度 |
 | [SaveStorageCore.js](file:///d:/yijian18-engine/src/platform/save/SaveStorageCore.js) | 380 |  |  | 生成不依赖主画布的保底缩略图，保证每个磁盘存档目录始终有图片文件 |
 | [SaveTransferCore.js](file:///d:/yijian18-engine/src/platform/save/SaveTransferCore.js) | 171 |  |  | 存储适配器（仅 IndexedDB 后端支持迁移；localStorage 后端拒绝并提示） |
@@ -219,7 +220,7 @@
 ### 代码依赖（按 import 计数）
 
 - 上游：「命令、事务与事件总线」(1)
-- 下游：「场景运行时」(2)、「三国张角剧情场景流程」(2)、「命令、事务与事件总线」(1)、「引擎内核与注册表」(1)、「任务、触发、教程与对话」(1)
+- 下游：「场景运行时」(3)、「三国张角剧情场景流程」(2)、「命令、事务与事件总线」(1)、「引擎内核与注册表」(1)、「任务、触发、教程与对话」(1)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）
 

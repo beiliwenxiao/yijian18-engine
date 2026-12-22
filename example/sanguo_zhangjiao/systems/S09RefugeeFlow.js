@@ -22,10 +22,10 @@ export const CITY_SCENE_ID = 'S09';
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
 /**
- * 广宗攻城战规模（粮道三期）：守城官兵 3000（总池）/ 同屏 100（性能护栏），
+ * 广宗攻城战规模（粮道三期）：守城官兵 3000（总池）/ 同屏上限 2000，
  * 与 S02 围剿、S13 精山共用同一套 pool/screen 归一与 BattlePoolReserve 补员算法。
  */
-const ASSAULT_SCALE = normalizeBattleScale({ pool: 3000, screen: 100 });
+const ASSAULT_SCALE = normalizeBattleScale({ pool: 3000, screen: 2000 });
 const ASSAULT = {
   total: ASSAULT_SCALE.pool,
   screenCap: ASSAULT_SCALE.screen,
@@ -121,7 +121,7 @@ export class S09RefugeeCoordinator extends SceneFlowCoordinator {
     return result;
   }
 
-  /** 攻城状态机（3000 守军 / 同屏 100 / 补员）：起义爆发后自动开始，全歼守军 → 广宗易主。
+  /** 攻城状态机（3000 守军 / 同屏上限 2000 / 补员）：起义爆发后自动开始，全歼守军 → 广宗易主。
    *  帧钩子全场景运行，但守军逻辑只在 S09 推进（守军不得乱行动）：
    *  - S09 内：重绑介入、标记抵达、阵亡/灵魂态判介入失败、推进补员与结算；
    *  - 非 S09：仅在「已抵达后离开」时按撤离判介入失败，其余一律跳过。 */

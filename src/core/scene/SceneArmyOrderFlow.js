@@ -296,10 +296,23 @@ export class SceneArmyOrderFlow {
 
   /** 运输执行器：押运队装车 → 出发（载具生成/落点校验已在 ConvoySystem 内闭合）。 */
   _executeTransport({ state, order }) {
-    const convoySystem = this.scene.convoySystem;
-    if (!convoySystem) return { status: 'failed', code: 'transportUnavailable' };
+    const scene = this.scene;
+    const convoySystem = scene.convoySystem;
     const target = order.target && typeof order.target === 'object' ? order.target : {};
     const convoyId = target.convoyId || target.id || null;
+    // 营地资源运输接入：无 convoyId 但给出目标营地时，走营地账本手动单趟运输（扣运费）。
+    if (!convoyId && (target.campId || target.targetCampId)) {
+      const foundation = scene.s02ArmyRescueCoordinator?.campFoundation || scene.campFoundation || null;
+      if (!foundation?.requestCampManualTransport) return { status: 'failed', code: 'transportUnavailable' };
+      const result = foundation.requestCampManualTransport({
+        sourceCampId: target.sourceCampId || null,
+        targetCampId: target.campId || target.targetCampId,
+        entries: target.entries || null
+      });
+      if (result?.ok !== true) return { status: 'failed', code: result?.code || 'campTransportFailed' };
+      return { status: 'completed', progress: 1, campTransport: result };
+    }
+    if (!convoySystem) return { status: 'failed', code: 'transportUnavailable' };
     if (!convoyId) return { status: 'failed', code: 'transportTargetRequired' };
     const operationBase = `${state.id}:${order.issuedAt}`;
     const loaded = convoySystem.load({

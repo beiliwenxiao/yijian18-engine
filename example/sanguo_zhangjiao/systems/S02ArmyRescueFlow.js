@@ -245,6 +245,41 @@ export class S02ArmyRescueCoordinator {
           x: S02ArmyRescueCoordinator.CAMP_CONTENT_ANCHOR.x + (offset.x || 0),
           y: S02ArmyRescueCoordinator.CAMP_CONTENT_ANCHOR.y + (offset.y || 0)
         };
+      },
+      // 建筑蓝图营地等级（2026-12-23 规格）：蓝图来自 game.project.buildingBlueprints；S02 战后
+      // 营地交接自动执行 L1→L2（资源从营地仓扣，缺口由剧情补给兜底，不阻断流程）。
+      blueprints: () => scene.gameLoader?.project?.buildingBlueprints || null,
+      // S02 建筑/装饰/营帐布局由建筑蓝图实例驱动（蓝图单一来源）；剧情专属物仍由模板叠加。
+      blueprintContentMode: 'blueprint',
+      storyLevelUpgrade: {
+        factKey: 's02CampHandover',
+        values: ['joined', 'independent'],
+        toLevel: 2,
+        campId: 'camp.s02.field'
+      },
+      levelContent: {
+        2: {
+          facts: ['story.s02.camp.level2'],
+          verifyFact: 's02CampL2',
+          tombstones: ['S02-camp-shelter'],
+          groups: ['S02-camp-buildings', 'S02-camp-staff', 'S02-camp-decor', 'S02-camp-tent'],
+          performanceMs: 2400
+        },
+        3: {
+          facts: ['story.s02.camp.level3'],
+          verifyFact: 's02CampL3',
+          groups: ['S02-camp-buildings'],
+          performanceMs: 2400
+        }
+      },
+      campUpgradeConfig: {
+        transportFeeBase: 20,
+        transportFeePerUnit: 2,
+        emergencyMoraleThreshold: 50,
+        performanceMs: 2400,
+        transportAmbushChance: 0.06,
+        transportAmbushLossRatio: 0.25,
+        ...(scene.gameLoader?.project?.logistics?.campUpgrade || {})
       }
     });
     // 渲染管线 renderCampBuildOverlay 层经 scene.campFoundation 取实例画建造 ghost
@@ -266,6 +301,10 @@ export class S02ArmyRescueCoordinator {
       onEnterAdjust: () => this.campFoundation.enterFenceAdjust(),
       onConfirmBuild: () => this.campFoundation.confirmBuildMode(),
       onCancelBuild: () => this.campFoundation.cancelBuildMode(),
+      onUpgradeCamp: () => this.campFoundation.requestCampUpgrade({ campId: this._activeCampPanelCampId() }),
+      onDispatchCampTransport: () => this.campFoundation.requestCampUpgradeTransport({ campId: this._activeCampPanelCampId() }),
+      onEmergencyCampTransfer: () => this.campFoundation.requestCampUpgradeEmergencyRemote({ campId: this._activeCampPanelCampId() }),
+      onAutoCampTransport: () => this.campFoundation.setupCampUpgradeAutoRoute({ campId: this._activeCampPanelCampId() }),
       getDecreeSnapshot: () => this.getDecreeSnapshot(),
       onDecreeAction: key => this.executeDecreeAction(key)
     });
@@ -470,6 +509,8 @@ export class S02ArmyRescueCoordinator {
           }
         });
       },
+      getCampInfo: () => this.getCampManagementSnapshot(),
+      onCampAction: (action, payload) => this.executeCampManagementAction(action, payload),
       onOpenHandbook: () => {
         if (!handbookPanel.visible) {
           // 小屏/移动端钳制：图鉴面板完整落在逻辑画布内，避免开在屏外。
@@ -1023,7 +1064,15 @@ export class S02ArmyRescueCoordinator {
       return child?.label || null;
     }, null) || key;
     if (key === 'transport') {
-      scene._showScreenTip?.('运输指令需要押运目标，本期暂未开放。', { title: '军团军令' });
+      // 运输军令接入营地运输调度：打开军团面板「营地」页，可在任意场景使用
+      // 一键调度 / 自动运输路线 / 紧急调拨，把资源调往目标营地（蓝图升级缺口）。
+      const panel = scene.context?.ui?.legionPanel;
+      if (panel?.openTab) {
+        panel.openTab('camps');
+        scene._showScreenTip?.('营地运输调度：选择营地使用升级 / 一键调度 / 自动运输 / 紧急调拨。', { title: '军团军令' });
+        return { ok: true, tab: 'camps', transport: 'campSchedule' };
+      }
+      scene._showScreenTip?.('运输调度面板不可用。', { title: '军团军令' });
       return { ok: false, code: 'transportUnavailable' };
     }
     if (key === 'defend') {
@@ -1228,8 +1277,10 @@ export class S02ArmyRescueCoordinator {
     const candidates = this._trainingCandidates();
     const horses = Number(this.playerConvoy?.horses?.size) || 0;
     const weapon = this._trainingWeaponEntry();
+    const cavalryAllowed = this.campFoundation?.isBlueprintCavalryTrainingAllowed?.() ?? true;
     let trainReason = '';
     if (!inCamp) trainReason = '需在营地内整备';
+    else if (!cavalryAllowed) trainReason = '需大营蓝图开放骑兵训练';
     else if (trainingGrounds < 1) trainReason = '需先建成训练场';
     else if (candidates.length < 1) trainReason = '无可训练的步兵';
     else if (horses < 1) trainReason = '缺战马';
@@ -1409,6 +1460,10 @@ export class S02ArmyRescueCoordinator {
       return { ok: false, code: 'notInCamp' };
     }
     const trainingGrounds = this.campFoundation.countCompletedCampBuildings('trainingGround');
+    if ((this.campFoundation?.isBlueprintCavalryTrainingAllowed?.() ?? true) !== true) {
+      scene._showScreenTip?.('当前营地蓝图未开放骑兵训练（需大营 L3）。', { title: '训练骑兵' });
+      return { ok: false, code: 'blueprintCavalryLocked' };
+    }
     if (trainingGrounds < 1) {
       scene._showScreenTip?.('训练骑兵需要先建成训练场。', { title: '训练骑兵' });
       return { ok: false, code: 'trainingGroundRequired' };
@@ -2048,7 +2103,7 @@ export class S02ArmyRescueCoordinator {
     return this.battle.finishRevolt();
   }
 
-  /** 围剿开战：总池 1000 / 同屏 100 / 占位补员。 */
+  /** 围剿开战：总池 1000 / 同屏上限 2000 / 占位补员。 */
   startRaid(params = {}) {
     return this.battle.startRaid(params);
   }
@@ -2688,6 +2743,67 @@ export class S02ArmyRescueCoordinator {
    * 军营建筑实体（铁匠铺/工坊/征召处/粮仓/兵营/营栅/营门）由任务步骤
    * spawnPlacements(S02-camp-buildings) 生成，避免建筑外观与工位数据双写。
    */
+  /** 当前营建面板所绑定的营地 id（S10 固定工位面板 → camp.s10.creek；否则 S02 主营地）。 */
+  _activeCampPanelCampId() {
+    if (this._isS10CampPanelScene()) return 'camp.s10.creek';
+    return this.campFoundation?.campId || 'camp.s02.field';
+  }
+
+  /** 跨场景营地管理快照（军团面板「营地」页）：所有玩家营地等级/缺口/升级状态。 */
+  getCampManagementSnapshot() {
+    const scene = this.scene;
+    const ledger = scene.foodLedgerSystem;
+    const foundation = this.campFoundation;
+    if (!ledger?.listCamps || !foundation) return { camps: [] };
+    const campNames = { 'camp.s02.field': '荒村营地', 'camp.s10.creek': '溪畔营地' };
+    const currentSceneId = scene.currentSceneId || null;
+    const camps = [];
+    for (const camp of ledger.listCamps({ ownerFactionId: 'player' })) {
+      if (!camp?.campId) continue;
+      const snapshot = foundation.getCampUpgradeSnapshot({ campId: camp.campId });
+      if (!snapshot) continue;
+      const levelBlueprint = foundation.getCampBlueprint(snapshot.level);
+      camps.push({
+        ...snapshot,
+        campId: camp.campId,
+        name: campNames[camp.campId] || camp.campId,
+        current: Boolean(camp.sceneId && currentSceneId && camp.sceneId === currentSceneId),
+        blueprintName: levelBlueprint?.name || `L${snapshot.level}`
+      });
+    }
+    camps.sort((a, b) => (Number(b.current) - Number(a.current)) || a.campId.localeCompare(b.campId));
+    return { camps };
+  }
+
+  /** 军团面板「营地」页动作：升级 / 一键调度运输 / 紧急远程调拨（跨场景按 campId 操作）。 */
+  executeCampManagementAction(action, payload = {}) {
+    const scene = this.scene;
+    const foundation = this.campFoundation;
+    const campId = payload?.campId || foundation?.campId || 'camp.s02.field';
+    if (!foundation) return Promise.resolve({ ok: false, code: 'campFoundationUnavailable' });
+    let result;
+    if (action === 'upgrade') result = foundation.requestCampUpgrade({ campId });
+    else if (action === 'dispatch') result = foundation.requestCampUpgradeTransport({ campId });
+    else if (action === 'manual') result = foundation.requestCampManualTransportForUpgrade({ campId });
+    else if (action === 'autoRoute') result = foundation.setupCampUpgradeAutoRoute({ campId });
+    else if (action === 'emergency') result = foundation.requestCampUpgradeEmergencyRemote({ campId });
+    else return Promise.resolve({ ok: false, code: 'unknownCampAction' });
+    return Promise.resolve(result).then(outcome => {
+      if (outcome?.ok === false) {
+        const messages = {
+          campUpgradeResourcesMissing: '营地仓库资源不足，可使用「单趟」「一键调度」或「紧急调拨」。',
+          campUpgradeRequirementUnmet: '营地升级前置条件未满足。',
+          maxCampLevel: '营地已达最高等级。',
+          campUpgradeBusy: '营地升级处理中，请稍候。',
+          noTransportSource: '没有其他营地持有本次升级缺口资源。',
+          noTransportSourceStock: '源营地没有本次升级缺口资源。'
+        };
+        scene._showScreenTip?.(messages[outcome.code] || `营地操作未完成：${outcome.code || '未知原因'}`, { title: '营地' });
+      }
+      return outcome;
+    });
+  }
+
   upgradeCamp() {
     const scene = this.scene;
     const campId = this._campSupplyCampId || 'camp.s02.field';

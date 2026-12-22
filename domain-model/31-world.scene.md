@@ -236,7 +236,7 @@ assets/scenes/<场景id>.json
 air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.strength` 的默认值在文档中是 1.2，在代码中是 1.6；第 3 节表格中的跳出距离 84 与大跳距离 120 是旧数值，代码默认值与第 4 节参数表一致，是 100 与 150；事件 `jump.performed` 在代码中没有发送点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（36 个，16,800 行）
+### 模块清单（36 个，16,873 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -252,7 +252,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 | [SceneObjectSelector.js](file:///d:/yijian18-engine/src/core/scene/SceneObjectSelector.js) | 51 |  |  |  |
 | [ScenePathLibrary.js](file:///d:/yijian18-engine/src/core/scene/ScenePathLibrary.js) | 67 | ScenePathLibrary | collectPaths | ScenePathLibrary - 场景剧情路径库（场景顶层 paths 的运行时收集器） |
 | [ScenePickedObjectObserver.js](file:///d:/yijian18-engine/src/core/scene/ScenePickedObjectObserver.js) | 40 | ScenePickedObjectObserver | scan | Scans compatible scene object lists for objects already marked as picked. |
-| [ScenePlacementRuntime.js](file:///d:/yijian18-engine/src/core/scene/ScenePlacementRuntime.js) | 1387 | ScenePlacementRuntime | setGroupOffset, getGroupOffset, setProjection, getPlacements, findLivePlacementValue, inspectPlacement, getPendingStateSnapshot, restorePendingStateSnapshot … | 生成与 canonical 放置定义绑定的稳定签名 |
+| [ScenePlacementRuntime.js](file:///d:/yijian18-engine/src/core/scene/ScenePlacementRuntime.js) | 1460 | ScenePlacementRuntime | setGroupOffset, getGroupOffset, setProjection, upsertProjectionPlacements, removeProjectionPlacements, getPlacements, findLivePlacementValue, inspectPlacement … | 生成与 canonical 放置定义绑定的稳定签名 |
 | [SceneSpatialGeometry.js](file:///d:/yijian18-engine/src/core/scene/SceneSpatialGeometry.js) | 54 |  |  | 将 ECS 实体投影为“脚点锚点 + 真实精灵边界”的通用空间目标 |
 | [SceneTerrainBinding.js](file:///d:/yijian18-engine/src/core/scene/SceneTerrainBinding.js) | 256 | SceneTerrainBinding | setEffectZoneRenderer, setEffectZones, clearEffectZoneRenderer, collectBuffZones, renderBuffZones, collectScenePaths, getCollisionShapes, checkTerrainCollision … | 逐索引比较两个 terrain 引用列表是否不同（模块级函数，热路径零闭包分配） |
 | [SceneTerrainCollision.js](file:///d:/yijian18-engine/src/core/scene/SceneTerrainCollision.js) | 1230 | SceneTerrainCollision | setJumpSystem, setClimbSystem, setWaterFlowSystem, resolveEntities, resolveTerrains, isPositionBlocked, queryWaterSurfaceAt, isStandableLocation … | SceneTerrainCollision - 地形碰撞与区域收集（框架级） |

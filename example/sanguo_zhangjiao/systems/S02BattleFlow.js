@@ -16,8 +16,8 @@
  * 两场机制刻意不复用：
  * - ⑨ 起事：县尉 100 兵由 placement（count:100）整组一次性入场，无补员池、无 BOSS；
  *   全灭由触发器 waveCleared 结算，本类只负责激活/收尾。
- * - 围剿（2026-12-11 两阶段重构）：守城号令后天黑，500 县兵夜袭（pool 500/同屏 100/
- *   死 1 补 1，无 BOSS）；夜袭全灭后天亮，傅燮携 1000 县兵压境（pool 1000/同屏 100，
+ * - 围剿（2026-12-11 两阶段重构）：守城号令后天黑，500 县兵夜袭（pool 500/同屏上限 2000/
+ *   死 1 补 1，无 BOSS）；夜袭全灭后天亮，傅燮携 1000 县兵压境（pool 1000/同屏上限 2000，
  *   傅燮+8 护兵开场登场）；**斩傅燮=胜**（池尽不判胜——傅燮死战不退），余部退却。
  *
  * 补员使用 EntityFactory 直接重建（与 SceneGameplaySystemAssembler 友军补位同源），
@@ -27,13 +27,13 @@
 import { normalizeBattleScale } from '../../../src/systems/BattleScale.js';
 import { isPoolExhausted, planRefill, recordPoolDeaths } from '../../../src/systems/BattlePoolReserve.js';
 
-/** 围剿规模：走全局 scale 语义（pool/screen），S02 自实现按 1000 池 / 同屏 100（决战段）。 */
-const RAID_SCALE = normalizeBattleScale({ pool: 1000, screen: 100 });
+/** 围剿规模：走全局 scale 语义（pool/screen），S02 自实现按 1000 池 / 同屏上限 2000（决战段）。 */
+const RAID_SCALE = normalizeBattleScale({ pool: 1000, screen: 2000 });
 
 /** 夜袭段（第一阶段）：县尉残部引官军夜袭，500 兵无 BOSS。 */
 const RAID_NIGHT = {
   total: 500,
-  screenCap: Math.min(RAID_SCALE.screen, 100),
+  screenCap: Math.min(RAID_SCALE.screen, 500),
   soldierId: 'enemy.s02_lu_mainforce',
   faction: 'han_government',
   entries: [{ x: 60, y: 300 }, { x: 60, y: 480 }]

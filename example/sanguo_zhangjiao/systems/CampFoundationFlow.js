@@ -47,6 +47,7 @@ import {
 import { SquadNavigationCache, CollisionShapeProbe } from '../../../src/systems/SquadNavigationCache.js';
 import { WaterSourceResolver } from '../../../src/core/scene/WaterSourceResolver.js';
 import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
+import { createBlueprintRegistry, resolveBlueprintCosts, evaluateBlueprintRequires } from '../../../src/core/blueprint/BuildingBlueprints.js';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
@@ -92,7 +93,13 @@ export class CampFoundationFlow {
     fence = null,
     stationViews = null,
     logistics = null,
-    resolveCampCenterFallback = null
+    resolveCampCenterFallback = null,
+    blueprints = null,
+    storyLevelUpgrade = null,
+    levelContent = null,
+    campUpgradeConfig = null,
+    blueprintContentMode = null,
+    campTransportRng = null
   } = {}) {
     if (!scene) throw new TypeError('CampFoundationFlow requires scene');
     this.scene = scene;
@@ -168,6 +175,926 @@ export class CampFoundationFlow {
     this._wartimeSheltered = false;
     this._campStashRegistered = false;
     this._stashFullTipShown = false;
+    // 建筑蓝图与营地等级升级（2026-12-23 规格）
+    this._blueprintSource = blueprints || null;
+    this._blueprintSourceCache = null;
+    this._blueprintRegistry = null;
+    this.storyLevelUpgrade = storyLevelUpgrade && typeof storyLevelUpgrade === 'object' ? storyLevelUpgrade : null;
+    this._levelContent = levelContent && typeof levelContent === 'object' ? levelContent : {};
+    // 营地内容驱动模式：'template' = 场景模板事实门（S02）；'blueprint' = 运行时按建筑蓝图实例化。
+    // 'auto'（缺省）：配置了模板等级内容/剧情升级则沿用模板，否则按蓝图实例化。
+    const hasTemplateContent = Boolean(storyLevelUpgrade) || Object.keys(this._levelContent).length > 0;
+    this._blueprintContentMode = blueprintContentMode === 'blueprint' || blueprintContentMode === 'template'
+      ? blueprintContentMode
+      : (hasTemplateContent ? 'template' : 'blueprint');
+    this.campUpgradeConfig = {
+      transportFeeBase: 20,
+      transportFeePerUnit: 2,
+      emergencyMoraleThreshold: 50,
+      performanceMs: 2400,
+      emergencyPromptCooldownMs: 60000,
+      // 跨场景运输风险（不是免费瞬移）：押运途中按概率遇袭并按比例损失货物
+      transportAmbushChance: 0.06,
+      transportAmbushLossRatio: 0.25,
+      ...(campUpgradeConfig && typeof campUpgradeConfig === 'object' ? campUpgradeConfig : {})
+    };
+    this._campTransportRng = typeof campTransportRng === 'function' ? campTransportRng : (() => Math.random());
+    this._campUpgradeBusy = false;
+    this._campUpgradeSequence = 0;
+    this._blueprintInstanceReconciled = false;
+    this._blueprintEffectsGateInstalled = false;
+    this._campUpgradePerformingUntil = 0;
+    this._storyUpgradeAttempted = false;
+    this._lastEmergencyPromptAt = 0;
+    this._autoTransportRoutes = [];
+    this._autoTransportRoutesLoaded = false;
+    this._autoTransportClock = 0;
+    this._transportSequence = 0;
+    // 读档/重进后流程序号归零：运输账本幂等键必须拼 boot nonce，避免撞旧账本
+    this._transportNonce = `${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 8)}`;
+    this._lastTransportAmbushTipAt = 0;
+  }
+
+  // ─── 建筑蓝图 / 营地等级升级（L1/L2/L3） ─────────────────────────────────
+
+  /** 解析建筑蓝图来源并缓存只读注册表（不修改源数据）。 */
+  _getBlueprintRegistry() {
+    let source = typeof this._blueprintSource === 'function' ? this._blueprintSource() : this._blueprintSource;
+    if (!source) {
+      const project = this.scene.gameLoader?.project || null;
+      source = project?.buildingBlueprints || project?.blueprints || null;
+    }
+    if (!source) return null;
+    if (this._blueprintSourceCache === source && this._blueprintRegistry) return this._blueprintRegistry;
+    this._blueprintSourceCache = source;
+    this._blueprintRegistry = createBlueprintRegistry(source);
+    return this._blueprintRegistry;
+  }
+
+  /** 按等级取营地蓝图（缺 Blueprint 数据时返回 null，调用方回退旧数值公式）。 */
+  getCampBlueprint(level = 1) {
+    const registry = this._getBlueprintRegistry();
+    return registry ? registry.getByTypeLevel('camp', level) : null;
+  }
+
+  /** 读取某营地当前等级（粮账为唯一持久事实源；缺省 1）。 */
+  getCampLevel(campId = null) {
+    const ledger = this.scene.foodLedgerSystem;
+    const id = campId || this.campId;
+    if (!ledger || !id) return 1;
+    return Math.max(1, Math.floor(Number(ledger.getCamp?.(id)?.level) || 1));
+  }
+
+  /** 当前营地实例 id（缺省用本流绑定 campId）。 */
+  _resolveCampId(campId = null) {
+    return String(campId || this.campId || this.defaultCampId || '');
+  }
+
+  /** 营地仓库/粮账资源持有量（资源键与蓝图 cost.key 同源）。 */
+  _campResourceHave(camp, key) {
+    const stock = camp?.stock && typeof camp.stock === 'object' ? camp.stock : {};
+    return Math.max(0, Math.floor(Number(stock[key]) || 0));
+  }
+
+  /** 升级消耗与缺口（按蓝图 requiredResources 逐项对照营地仓）。 */
+  _campUpgradeCostState(camp, blueprint) {
+    const costs = resolveBlueprintCosts(blueprint?.requiredResources).map(entry => {
+      const have = this._campResourceHave(camp, entry.key);
+      return { ...entry, have, missing: Math.max(0, entry.quantity - have) };
+    });
+    const missingTotal = costs.reduce((sum, entry) => sum + entry.missing, 0);
+    return { costs, missingTotal };
+  }
+
+  /** 紧急调拨资格：军团断粮/濒饿或士气低于阈值（缺省 50）。 */
+  isCampUpgradeEmergencyEligible(campId = null) {
+    const ledger = this.scene.foodLedgerSystem;
+    const id = this._resolveCampId(campId);
+    const camp = ledger?.getCamp?.(id) || null;
+    const armyId = camp?.ownerArmyId || this._getPlayerArmyId?.() || null;
+    const army = armyId && ledger?.getArmy ? ledger.getArmy(armyId) : null;
+    if (!army) return false;
+    const state = String(army.supply?.state || '');
+    const starved = army.supply?.starved === true || state === 'empty' || state === 'collapse';
+    const morale = Number(army.morale);
+    const lowMorale = Number.isFinite(morale) && morale < Number(this.campUpgradeConfig.emergencyMoraleThreshold);
+    return starved || lowMorale;
+  }
+
+  /** 远程调拨/一键调度的运费（铜钱）：基础 + 每缺 1 单位加价。 */
+  computeCampTransportFee(missingTotal = 0) {
+    const base = Math.max(0, Math.floor(Number(this.campUpgradeConfig.transportFeeBase) || 0));
+    const perUnit = Math.max(0, Number(this.campUpgradeConfig.transportFeePerUnit) || 0);
+    return Math.max(0, Math.ceil(base + Math.max(0, Number(missingTotal) || 0) * perUnit));
+  }
+
+  /**
+   * 扣运费（铜钱）：优先玩家背包 currency.copper，其次营地仓 copper，最后可用粮草抵扣。
+   * 紧急调拨不因费用不足阻断升级（尽量扣，返回实际扣缴）。
+   */
+  _chargeCampTransportFee(fee, campId, operationId = null) {
+    let remaining = Math.max(0, Math.floor(Number(fee) || 0));
+    if (remaining <= 0) return { ok: true, paid: 0, source: 'none' };
+    const ledger = this.scene.foodLedgerSystem;
+    if (operationId && ledger?.appliedOperations?.has?.(operationId)) {
+      return { ok: true, paid: 0, source: 'idempotent', idempotent: true };
+    }
+    let paid = 0;
+    const inventory = this.scene.playerEntity?.getComponent?.('inventory');
+    if (inventory?.removeItem) {
+      const removed = Math.max(0, Math.floor(Number(inventory.removeItem('currency.copper', remaining)) || 0));
+      paid += removed;
+      remaining -= removed;
+    }
+    const id = this._resolveCampId(campId);
+    if (remaining > 0 && ledger?.takeFromCamp) {
+      const camp = ledger.getCamp?.(id);
+      const copper = Math.max(0, Math.floor(Number(camp?.stock?.copper) || 0));
+      if (copper > 0) {
+        const take = Math.min(copper, remaining);
+        const taken = ledger.takeFromCamp({
+          campId: id,
+          entries: { copper: take },
+          operationId: operationId ? `${operationId}:copper` : null
+        });
+        if (taken?.ok === true) {
+          paid += take;
+          remaining -= take;
+        }
+      }
+    }
+    if (remaining > 0 && ledger?.takeFromCamp) {
+      const camp = ledger.getCamp?.(id);
+      const food = Math.max(0, Math.floor(Number(camp?.stock?.food) || 0));
+      if (food > 0) {
+        const take = Math.min(food, remaining);
+        const taken = ledger.takeFromCamp({
+          campId: id,
+          entries: { food: take },
+          operationId: operationId ? `${operationId}:food` : null
+        });
+        if (taken?.ok === true) {
+          paid += take;
+          remaining -= take;
+        }
+      }
+    }
+    return { ok: true, paid, shortfall: remaining, source: paid > 0 ? 'deducted' : 'none' };
+  }
+
+  /**
+   * 某营地升级快照（CampBuildPanel 升级行数据源）。
+   * @param {{campId?:string}} [options]
+   */
+  getCampUpgradeSnapshot({ campId = null } = {}) {
+    const ledger = this.scene.foodLedgerSystem;
+    const id = this._resolveCampId(campId);
+    if (!ledger?.getCamp || !id) return null;
+    const camp = ledger.getCamp(id);
+    if (!camp) return null;
+    const level = Math.max(1, Math.floor(Number(camp.level) || 1));
+    const registry = this._getBlueprintRegistry();
+    const next = registry ? registry.getNext('camp', level) : null;
+    const maxLevel = registry ? registry.getMaxLevel('camp') : level;
+    const { costs, missingTotal } = next
+      ? this._campUpgradeCostState(camp, next)
+      : { costs: [], missingTotal: 0 };
+    const story = this.scene.gameLoader?.blackboard?.get?.('storyState') || {};
+    const requirements = next ? evaluateBlueprintRequires(next.requires, story) : [];
+    const requirementsMet = requirements.every(entry => entry.met === true);
+    const requirementErrors = requirements.filter(entry => entry.met !== true);
+    const fee = missingTotal > 0 ? this.computeCampTransportFee(missingTotal) : 0;
+    const emergencyEligible = missingTotal > 0 && this.isCampUpgradeEmergencyEligible(id);
+    // 自动循环运输路线可用性：存在其他玩家营地持有本次缺口资源（跨营地自动补运）
+    let autoRouteSourceId = null;
+    if (next && missingTotal > 0 && Array.isArray(ledger.listCamps)) {
+      const others = ledger.listCamps({ ownerFactionId: 'player' }).filter(other => other?.campId && other.campId !== id);
+      for (const other of others) {
+        const hasMissing = costs.some(entry => entry.missing > 0 && (Number(other.stock?.[entry.key]) || 0) > 0);
+        if (hasMissing) {
+          autoRouteSourceId = other.campId;
+          break;
+        }
+      }
+    }
+    const performingUntil = Number(this._campUpgradePerformingUntil) || 0;
+    return {
+      campId: id,
+      campReady: this.isCampReady(),
+      level,
+      maxLevel,
+      nextLevel: next?.level ?? null,
+      nextName: next?.name || null,
+      nextBlueprintId: next?.id || null,
+      costs,
+      missingTotal,
+      requirements,
+      requirementsMet,
+      requirementErrors,
+      canUpgrade: Boolean(next) && missingTotal === 0 && requirementsMet && this._campUpgradeBusy !== true,
+      canDispatch: Boolean(next) && missingTotal > 0 && requirementsMet && this._campUpgradeBusy !== true,
+      emergencyEligible,
+      autoRouteAvailable: Boolean(autoRouteSourceId),
+      autoRouteSourceId,
+      transportFee: fee,
+      canEmergencyTransfer: emergencyEligible && this._campUpgradeBusy !== true,
+      canAutoRoute: Boolean(autoRouteSourceId) && this._campUpgradeBusy !== true,
+      manualTransportAvailable: Boolean(autoRouteSourceId),
+      canManualTransport: Boolean(autoRouteSourceId) && requirementsMet && this._campUpgradeBusy !== true,
+      performing: performingUntil > Date.now(),
+      busy: this._campUpgradeBusy === true,
+      hint: !next
+        ? '营地已达最高等级'
+        : (!requirementsMet
+          ? `前置条件未满足：${requirementErrors.map(entry => `${entry.path}${entry.op === 'equals' ? '=' : entry.op}${Array.isArray(entry.value) ? entry.value.join('/') : entry.value}`).join('；')}`
+          : (missingTotal > 0
+            ? `仓库缺口：${costs.filter(entry => entry.missing > 0).map(entry => `${entry.itemId.replace(/^resource\./, '').replace(/^currency\./, '')} ${entry.missing}`).join('、')}`
+            : (this._campUpgradeBusy ? '升级处理中…' : null)))
+    };
+  }
+
+  /**
+   * 请求营地升级到下一等级（一键确认）。
+   * 资源从营地本地仓库/粮账扣除；缺资源时可选择一键调度运输或紧急远程直调（扣运费）。
+   * 跨场景可调用（campId 指向任意玩家营地；蓝图与粮账为全局持久事实）。
+   * @param {{campId?:string, storyAuto?:boolean, emergencyRemote?:boolean, dispatchTransport?:boolean, silent?:boolean}} [options]
+   */
+  async requestCampUpgrade({
+    campId = null,
+    storyAuto = false,
+    emergencyRemote = false,
+    dispatchTransport = false,
+    silent = false
+  } = {}) {
+    const scene = this.scene;
+    const ledger = scene.foodLedgerSystem;
+    const id = this._resolveCampId(campId);
+    if (!ledger?.getCamp || !id) return { ok: false, code: 'campUnavailable' };
+    if (this._campUpgradeBusy === true) return { ok: false, code: 'campUpgradeBusy' };
+    const camp = ledger.getCamp(id);
+    if (!camp) return { ok: false, code: 'unknownCamp' };
+    const level = Math.max(1, Math.floor(Number(camp.level) || 1));
+    const registry = this._getBlueprintRegistry();
+    const next = registry ? registry.getNext('camp', level) : null;
+    if (!next) {
+      if (!silent) scene._showScreenTip?.('营地已达最高等级。', { title: '营地等级' });
+      return { ok: false, code: 'maxCampLevel', level };
+    }
+    const { costs, missingTotal } = this._campUpgradeCostState(camp, next);
+    const requirements = evaluateBlueprintRequires(next.requires, scene.gameLoader?.blackboard?.get?.('storyState') || {});
+    const unmetRequirements = requirements.filter(entry => entry.met !== true);
+    if (unmetRequirements.length > 0 && storyAuto !== true) {
+      if (!silent) {
+        scene._showScreenTip?.(
+          `升级前置条件未满足：${unmetRequirements.map(entry => entry.path).join('、')}`,
+          { title: '营地升级' }
+        );
+      }
+      return { ok: false, code: 'campUpgradeRequirementUnmet', level, nextLevel: next.level, requirements: unmetRequirements };
+    }
+    const emergencyEligible = this.isCampUpgradeEmergencyEligible(id);
+    const useRemote = emergencyRemote === true || (emergencyEligible && (storyAuto === true || dispatchTransport === true));
+    const useDispatch = dispatchTransport === true && !useRemote;
+    if (missingTotal > 0 && !useRemote && !useDispatch && !storyAuto) {
+      if (!silent) {
+        scene._showScreenTip?.(
+          `升级营地需要：${costs.filter(entry => entry.missing > 0).map(entry => `${entry.itemId.replace(/^resource\./, '')}×${entry.missing}`).join('、')}。可一键调度运输${emergencyEligible ? '或紧急远程调拨' : ''}。`,
+          { title: '营地仓库不足' }
+        );
+      }
+      return { ok: false, code: 'campUpgradeResourcesMissing', level, nextLevel: next.level, costs, missingTotal };
+    }
+    this._campUpgradeBusy = true;
+    const upgradeOperationId = `camp-upgrade-cost:${id}:${level}->${next.level}`;
+    const feeOperationId = `camp-upgrade-fee:${id}:${level}->${next.level}`;
+    try {
+      let paidFee = 0;
+      let remoteFilled = 0;
+      const deductEntries = {};
+      if (missingTotal > 0 && (useRemote || useDispatch)) {
+        if (useRemote) {
+          const fee = this.computeCampTransportFee(missingTotal);
+          const charged = this._chargeCampTransportFee(fee, id, feeOperationId);
+          paidFee = charged.paid;
+          remoteFilled = missingTotal;
+        } else {
+          // 一键调度运输：按缺口生成运输/采购单，直接扣运费并把缺口补入（不要求逐趟手搬）。
+          const fee = this.computeCampTransportFee(missingTotal);
+          const charged = this._chargeCampTransportFee(fee, id, feeOperationId);
+          paidFee = charged.paid;
+          remoteFilled = missingTotal;
+        }
+        // 本地已有部分照常扣除；缺口部分由调拨补足。
+        for (const entry of costs) {
+          const take = Math.min(entry.have, entry.quantity);
+          if (take > 0) deductEntries[entry.key] = (deductEntries[entry.key] || 0) + take;
+        }
+      } else if (missingTotal > 0 && storyAuto) {
+        // 剧情自动升级：本地有多少扣多少，缺口由剧情补给兜底（不阻断剧情节奏）。
+        for (const entry of costs) {
+          const take = Math.min(entry.have, entry.quantity);
+          if (take > 0) deductEntries[entry.key] = (deductEntries[entry.key] || 0) + take;
+        }
+      } else {
+        for (const entry of costs) {
+          deductEntries[entry.key] = (deductEntries[entry.key] || 0) + entry.quantity;
+        }
+      }
+      if (Object.keys(deductEntries).length > 0) {
+        // 升级扣费使用确定性 operationId（campId + 等级跃迁）：崩溃/重进重试时不重复扣资源。
+        const taken = ledger.takeFromCamp({ campId: id, entries: deductEntries, operationId: upgradeOperationId });
+        if (taken?.ok !== true) {
+          // 资源在并发中变化：回退（运费已扣仍提示，不静默吞账）
+          if (paidFee > 0) ledger.addCampStock({ campId: id, entries: { copper: paidFee }, operationId: `${upgradeOperationId}:feeRefund` });
+          return { ok: false, code: taken?.code || 'campUpgradeDeductFailed', detail: taken };
+        }
+      }
+      // 远程/调度补足的部分直接由调拨覆盖本次消耗，不再入仓转一圈；本地部分已在上面扣除。
+      // 等级落地（粮账为持久事实源）
+      const baseCapacity = next.capacity?.food != null ? Math.floor(Number(next.capacity.food)) : null;
+      ledger.registerCamp({
+        campId: id,
+        level: next.level,
+        stock: null,
+        ownerArmyId: camp.ownerArmyId != null ? camp.ownerArmyId : (this._getPlayerArmyId?.() || null),
+        ownerFactionId: camp.ownerFactionId || 'player',
+        extraCapacity: camp.extraCapacity != null ? camp.extraCapacity : null,
+        garrisonCapacity: null,
+        baseCapacity
+      });
+      this._syncCampCapacityFor(id, { level: next.level });
+      // 蓝图内容落地：事实/退场/分组生成（S02 由 levelContent 配置驱动）
+      // S02 模板等级内容只作用于 S02 主营地（固定 defaultCampId，不随跨场景升级漂移）；
+      // 跨场景升级其他营地（如 S10）不触发 S02 事实门，只做蓝图实例/等级/容量结算。
+      const templateCampId = this.defaultCampId || 'camp.s02.field';
+      const content = id === templateCampId ? (this._levelContent?.[String(next.level)] || null) : null;
+      if (content) {
+        await this._applyLevelContent(id, next.level, content, { storyAuto, silent });
+      }
+      if (this._blueprintContentMode === 'blueprint') {
+        await this._syncCampBlueprintInstance(id, next.level, { silent }).catch(error => {
+          console.warn('[CampFoundationFlow] 营地蓝图实例升级失败', error);
+        });
+        this._syncCampCapacityFor(id, { level: next.level });
+      }
+      if (id === templateCampId) this._applyBlueprintFenceDefaults(next.level);
+      // 跨场景升级其他营地不改变本流绑定的主营地（S02 营建面板/升级行继续按主营地取数）
+      if (!this.campId || id === templateCampId) this.campId = id;
+      if (!silent) {
+        const suffix = paidFee > 0 ? `（${useRemote ? '紧急远程调拨' : '一键调度运输'}运费 ${paidFee} 铜钱）` : '';
+        scene._showScreenTip?.(`营地升级为「${next.name}」，等级 L${next.level}。${suffix}`, { title: '营地升级' });
+      }
+      try { scene.gameLoader?.triggerSystem?.fire?.('camp.levelUp', { campId: id, level: next.level }); } catch (error) { /* 忽略 */ }
+      void this._requestCheckpoint('checkpoint.camp.upgraded').catch(error => {
+        console.warn('[CampFoundationFlow] 升级检查点失败（重进场景按等级/事实对账）', error);
+      });
+      return { ok: true, campId: id, previousLevel: level, level: next.level, blueprintId: next.id, paidFee, remoteFilled };
+    } finally {
+      this._campUpgradeBusy = false;
+    }
+  }
+
+  /** 一键调度运输升级缺口：扣运费并补足缺口后立刻完成升级。 */
+  requestCampUpgradeTransport({ campId = null } = {}) {
+    return this.requestCampUpgrade({ campId, dispatchTransport: true });
+  }
+
+  /** 紧急远程直接调拨：扣运费并补足缺口升级（军队濒饿/士气<50 时可用）。 */
+  requestCampUpgradeEmergencyRemote({ campId = null } = {}) {
+    return this.requestCampUpgrade({ campId, emergencyRemote: true });
+  }
+
+  /** 为下一等级升级缺口设置自动循环运输路线（其他玩家营地 → 目标营地，缺货自动补运）。 */
+  setupCampUpgradeAutoRoute({ campId = null, sourceCampId = null } = {}) {
+    const scene = this.scene;
+    const snapshot = this.getCampUpgradeSnapshot({ campId });
+    if (!snapshot) return { ok: false, code: 'campUnavailable' };
+    if (!snapshot.nextLevel) return { ok: false, code: 'maxCampLevel' };
+    if (snapshot.missingTotal <= 0) {
+      scene._showScreenTip?.('当前营地仓库已满足升级资源，无需调度运输。', { title: '自动运输' });
+      return { ok: false, code: 'noMissingResources' };
+    }
+    const source = sourceCampId || snapshot.autoRouteSourceId;
+    if (!source) {
+      scene._showScreenTip?.('没有其他营地持有本次升级缺口资源，无法设置自动运输路线。', { title: '自动运输' });
+      return { ok: false, code: 'noTransportSource' };
+    }
+    const entries = {};
+    for (const entry of snapshot.costs || []) {
+      if (entry.missing > 0) entries[entry.key] = (entries[entry.key] || 0) + entry.missing;
+    }
+    if (Object.keys(entries).length === 0) return { ok: false, code: 'noMissingResources' };
+    const result = this.registerAutoTransportRoute({
+      sourceCampId: source,
+      targetCampId: snapshot.campId,
+      entries
+    });
+    if (result?.ok === true) {
+      scene._showScreenTip?.(
+        `已设置自动运输路线：${source} → ${snapshot.campId}，缺口资源将自动往返补运（扣运费）。`,
+        { title: '自动运输' }
+      );
+    }
+    return result;
+  }
+
+  /** 蓝图等级内容落地：提交事实、退场替换件、按等级差分批 spawn（2~4 秒演出）。 */
+  async _applyLevelContent(campId, level, content, { silent = false } = {}) {
+    const scene = this.scene;
+    const placements = scene.context?.services?.placements;
+    const performanceMs = Math.max(0, Math.floor(Number(content.performanceMs ?? this.campUpgradeConfig.performanceMs) || 0));
+    if (performanceMs > 0) this._campUpgradePerformingUntil = Date.now() + performanceMs;
+    for (const tombstone of Array.isArray(content.tombstones) ? content.tombstones : []) {
+      const id = typeof tombstone === 'string' ? tombstone : tombstone?.id;
+      if (!id) continue;
+      try {
+        await Promise.resolve(placements?.tombstonePlacement?.(id, {
+          reason: tombstone?.reason || `campLevel${level}`
+        }));
+      } catch (error) {
+        console.warn('[CampFoundationFlow] 升级退场失败', id, error);
+      }
+    }
+    for (const fact of Array.isArray(content.facts) ? content.facts : (content.fact ? [content.fact] : [])) {
+      if (!fact) continue;
+      try {
+        const result = await this._submitFact(fact);
+        if (result?.ok === false && result?.code !== 'preconditionFailed') {
+          console.warn('[CampFoundationFlow] 升级事实提交失败', fact, result?.code);
+        }
+      } catch (error) {
+        console.warn('[CampFoundationFlow] 升级事实提交异常', fact, error);
+      }
+    }
+    const groups = Array.isArray(content.groups) ? content.groups : [];
+    const staggerMs = groups.length > 1 ? Math.min(220, Math.floor(performanceMs / Math.max(1, groups.length))) : 0;
+    for (let index = 0; index < groups.length; index += 1) {
+      const group = groups[index];
+      const spawn = () => Promise.resolve(placements?.spawn?.({ group })).catch(error => {
+        console.warn('[CampFoundationFlow] 升级分组生成失败', group, error);
+      });
+      if (staggerMs > 0 && scene.resourceScope?.setTimeout) {
+        scene.resourceScope.setTimeout(() => { void spawn(); }, index * staggerMs);
+      } else {
+        await spawn();
+      }
+    }
+    // 内容生成后按新等级重算容量（粮仓/营房存活数计入）
+    const syncCapacity = () => this._syncCampCapacityFor(campId, { level });
+    const syncDelay = Math.max(0, (groups.length - 1) * staggerMs + 120);
+    if (syncDelay > 0 && scene.resourceScope?.setTimeout) {
+      scene.resourceScope.setTimeout(syncCapacity, syncDelay);
+    } else {
+      syncCapacity();
+    }
+    if (!silent) scene.gameLoader?.triggerSystem?.fire?.('camp.levelContent', { campId, level });
+  }
+
+  /** 取运行时蓝图实例化服务（由 SanguoWorldRuntimeCoordinator 注入）。 */
+  _getBlueprintRuntimeService() {
+    const scene = this.scene;
+    return scene.sanguoWorldRuntimeCoordinator?.blueprintRuntimeService
+      || scene.blueprintRuntimeService
+      || null;
+  }
+
+  /**
+   * 营地蓝图内容同步（§2.2）：blueprint 模式下按当前等级实例化/升级到场景；
+   * template 模式（S02 等）仍由模板事实门驱动，不重复生成。
+   */
+  async _syncCampBlueprintInstance(campId, level, { silent = false } = {}) {
+    if (this._blueprintContentMode !== 'blueprint') {
+      return { ok: true, skipped: true, reason: 'templateMode' };
+    }
+    const service = this._getBlueprintRuntimeService();
+    if (!service) return { ok: false, code: 'blueprintRuntimeUnavailable' };
+    const id = this._resolveCampId(campId);
+    if (!id) return { ok: false, code: 'campUnavailable' };
+    const instanceId = `camp:${id}`;
+    const ledger = this.scene.foodLedgerSystem;
+    const camp = ledger?.getCamp?.(id) || null;
+    const existing = service.getInstance(instanceId);
+    const templateCampId = this.defaultCampId || 'camp.s02.field';
+    const currentSceneId = this.scene.currentSceneId || null;
+    // 实例所属场景 = 营地所属场景（跨场景升级 S02/S10 营地时不得把实例搬去当前场景）。
+    const targetSceneId = existing?.sceneId || camp?.sceneId || currentSceneId || null;
+    const site = id === templateCampId ? (this._campState()?.site || null) : null;
+    const hasSiteWorld = site?.world && Number.isFinite(Number(site.world.x)) && Number.isFinite(Number(site.world.y));
+    const hasCampPosition = camp?.position && Number.isFinite(Number(camp.position.x)) && Number.isFinite(Number(camp.position.y));
+    let center = null;
+    if (hasSiteWorld) center = { x: Number(site.world.x), y: Number(site.world.y) };
+    else if (hasCampPosition) center = { x: Number(camp.position.x), y: Number(camp.position.y) };
+    else if (existing?.center && Number.isFinite(Number(existing.center.x)) && Number.isFinite(Number(existing.center.y))) {
+      center = { x: Number(existing.center.x), y: Number(existing.center.y) };
+    } else if (!targetSceneId || targetSceneId === currentSceneId) {
+      center = this.getCampCenter();
+    }
+    if (existing) {
+      return service.upgradeInstance({
+        instanceId,
+        toLevel: level,
+        center,
+        sceneId: targetSceneId,
+        spawn: true
+      });
+    }
+    if (!center) return { ok: false, code: 'campCenterUnavailable' };
+    return service.instantiate({
+      blueprintType: 'camp',
+      level,
+      instanceId,
+      sceneId: targetSceneId,
+      center,
+      spawn: true
+    });
+  }
+
+  /**
+   * 按蓝图等级直接设定某营地等级（固定工位等已付材料后的结算入口；不扣资源）。
+   * 用于 S10 四件套工事完成后营地等价 L2 蓝图。
+   */
+  applyCampLevelByBlueprint(campId, level, { silent = false } = {}) {
+    const ledger = this.scene.foodLedgerSystem;
+    const id = this._resolveCampId(campId);
+    if (!ledger?.getCamp || !id) return { ok: false, code: 'campUnavailable' };
+    const camp = ledger.getCamp(id);
+    if (!camp) return { ok: false, code: 'unknownCamp' };
+    const targetLevel = Math.max(1, Math.floor(Number(level) || 1));
+    const blueprint = this.getCampBlueprint(targetLevel);
+    ledger.registerCamp({
+      campId: id,
+      level: targetLevel,
+      stock: null,
+      ownerArmyId: camp.ownerArmyId != null ? camp.ownerArmyId : (this._getPlayerArmyId?.() || null),
+      ownerFactionId: camp.ownerFactionId || 'player',
+      extraCapacity: null,
+      garrisonCapacity: null,
+      baseCapacity: blueprint?.capacity?.food != null ? Math.floor(Number(blueprint.capacity.food)) : null
+    });
+    this._syncCampCapacityFor(id, { level: targetLevel });
+    if (!silent) {
+      this.scene._showScreenTip?.(`营地按蓝图达到「${blueprint?.name || `L${targetLevel}`}」（L${targetLevel}）。`, { title: '营地等级' });
+    }
+    return { ok: true, campId: id, level: targetLevel, blueprintId: blueprint?.id || null };
+  }
+
+  /** 营地等级事实初始化（读档/进场景时补齐老档缺失的 s02CampL2/L3 字段，模板 false 门依赖）。 */
+  _ensureCampLevelFlags() {
+    if (this._campLevelFlagsInitialized === true) return;
+    const scene = this.scene;
+    const blackboard = scene.gameLoader?.blackboard;
+    const story = blackboard?.get?.('storyState') || null;
+    if (!blackboard || !story) return;
+    if (story.s02CampLaid !== true) return;
+    this._campLevelFlagsInitialized = true;
+    if (story.s02CampL2 !== undefined && story.s02CampL3 !== undefined) return;
+    blackboard.set('storyState', {
+      ...story,
+      s02CampL2: story.s02CampL2 === true,
+      s02CampL3: story.s02CampL3 === true
+    });
+  }
+
+  /** 蓝图模式营地实例对账：读档/旧档缺失 blueprintInstances 时按粮账等级补实例化（幂等一次）。 */
+  _reconcileBlueprintCampInstance() {
+    if (this._blueprintContentMode !== 'blueprint' || this._blueprintInstanceReconciled === true) return;
+    const scene = this.scene;
+    const service = this._getBlueprintRuntimeService();
+    if (!service) return;
+    const id = this._resolveCampId(null);
+    const camp = scene.foodLedgerSystem?.getCamp?.(id);
+    if (!camp || this.isCampReady() !== true) return;
+    const currentSceneId = scene.currentSceneId || null;
+    if (camp.sceneId && currentSceneId && camp.sceneId !== currentSceneId) return;
+    this._blueprintInstanceReconciled = true;
+    if (service.getInstance(`camp:${id}`)) return;
+    void this._syncCampBlueprintInstance(id, Math.max(1, Math.floor(Number(camp.level) || 1))).catch(error => {
+      console.warn('[CampFoundationFlow] 营地蓝图实例对账失败', error);
+    });
+  }
+
+  /** 剧情自动升级对账（S02 战后营地交接 → L2；幂等）。 */
+  _reconcileStoryLevelUpgrade() {
+    const cfg = this.storyLevelUpgrade;
+    if (!cfg || this._campUpgradeBusy === true) return;
+    const story = this.scene.gameLoader?.blackboard?.get?.('storyState') || {};
+    const values = Array.isArray(cfg.values) ? cfg.values : [cfg.value ?? true];
+    const matched = values.includes(story[cfg.factKey]);
+    if (!matched) return;
+    const campId = cfg.campId || this._resolveCampId(null);
+    const ledger = this.scene.foodLedgerSystem;
+    if (!ledger?.getCamp?.(campId)) return;
+    const currentLevel = this.getCampLevel(campId);
+    const targetLevel = Math.max(1, Math.floor(Number(cfg.toLevel) || 2));
+    const content = this._levelContent?.[String(targetLevel)] || null;
+    const verifyFact = content?.verifyFact ? story[content.verifyFact] === true : true;
+    // 旧“庇护所→营帐”单独施工链可能已把粮账等级推到 2 但未执行 L2 模板内容；
+    // 交接对账需同时核对等级与等级事实，缺内容时仅补内容（不重复扣费/不跳到 L3）。
+    if (currentLevel >= targetLevel) {
+      if (verifyFact || !content) {
+        this._storyUpgradeAttempted = true;
+        return;
+      }
+      if (this._storyUpgradeAttempted === true) return;
+      this._storyUpgradeAttempted = true;
+      void this._applyLevelContent(campId, targetLevel, content, { silent: false }).then(() => {
+        this._syncCampCapacityFor(campId, { level: targetLevel });
+      }).catch(error => {
+        this._storyUpgradeAttempted = false;
+        console.warn('[CampFoundationFlow] 剧情等级内容补落失败', error);
+      });
+      return;
+    }
+    if (this._storyUpgradeAttempted === true) return;
+    this._storyUpgradeAttempted = true;
+    void Promise.resolve(this.requestCampUpgrade({
+      campId,
+      storyAuto: true,
+      silent: false
+    })).then(result => {
+      if (result?.ok !== true) this._storyUpgradeAttempted = false;
+    }).catch(() => { this._storyUpgradeAttempted = false; });
+  }
+
+  /** 紧急升级弹窗提示：军团濒饿或士气 < 50 且升级有缺口时自动打开营地面板。 */
+  _checkEmergencyUpgradePrompt() {
+    const now = Date.now();
+    const cooldown = Math.max(0, Number(this.campUpgradeConfig.emergencyPromptCooldownMs) || 60000);
+    if (now - this._lastEmergencyPromptAt < cooldown) return;
+    const ledger = this.scene.foodLedgerSystem;
+    if (!ledger?.getCamp) return;
+    const campId = this._resolveCampId(null);
+    const camp = ledger.getCamp(campId);
+    if (!camp) return;
+    const snapshot = this.getCampUpgradeSnapshot({ campId });
+    if (!snapshot?.emergencyEligible) return;
+    this._lastEmergencyPromptAt = now;
+    const panel = this.scene.context?.ui?.campBuild;
+    if (panel?.open && panel.visible !== true) {
+      panel.open();
+      this.scene._showScreenTip?.(
+        `军情紧急：军团粮草/士气告急，可远程直接调拨营地升级物资（运费 ${snapshot.transportFee} 铜钱）。`,
+        { title: '紧急调拨' }
+      );
+    }
+  }
+
+  /** 自动循环运输路线登记（轻 SLG 的自动运输档位：无路由时可配置源营地→目标营地）。 */
+  registerAutoTransportRoute(route = {}) {
+    const targetCampId = String(route.targetCampId || route.campId || this.campId || '').trim();
+    const sourceCampId = String(route.sourceCampId || '').trim();
+    if (!targetCampId || !sourceCampId || sourceCampId === targetCampId) {
+      return { ok: false, code: 'invalidTransportRoute' };
+    }
+    const entries = route.entries && typeof route.entries === 'object'
+      ? Object.fromEntries(Object.entries(route.entries)
+        .map(([key, amount]) => [key, Math.max(0, Math.floor(Number(amount) || 0))])
+        .filter(([, amount]) => amount > 0))
+      : null;
+    if (!entries || Object.keys(entries).length === 0) return { ok: false, code: 'entriesRequired' };
+    this._loadAutoTransportRoutes();
+    const existing = this._autoTransportRoutes.find(item => item.targetCampId === targetCampId && item.sourceCampId === sourceCampId);
+    if (existing) Object.assign(existing, { entries, enabled: route.enabled !== false });
+    else this._autoTransportRoutes.push({ sourceCampId, targetCampId, entries, enabled: route.enabled !== false });
+    this._persistAutoTransportRoutes();
+    return { ok: true, route: { sourceCampId, targetCampId, entries } };
+  }
+
+  _loadAutoTransportRoutes() {
+    if (this._autoTransportRoutesLoaded === true) return;
+    this._autoTransportRoutesLoaded = true;
+    const story = this.scene.gameLoader?.blackboard?.get?.('storyState') || {};
+    if (Array.isArray(story.campTransportRoutes)) {
+      this._autoTransportRoutes = story.campTransportRoutes.map(route => ({
+        sourceCampId: String(route.sourceCampId || ''),
+        targetCampId: String(route.targetCampId || ''),
+        entries: { ...(route.entries || {}) },
+        enabled: route.enabled !== false
+      })).filter(route => route.sourceCampId && route.targetCampId);
+    }
+  }
+
+  _persistAutoTransportRoutes() {
+    const blackboard = this.scene.gameLoader?.blackboard;
+    if (!blackboard?.set) return;
+    const story = blackboard.get('storyState') || {};
+    blackboard.set('storyState', {
+      ...story,
+      campTransportRoutes: this._autoTransportRoutes.map(route => ({
+        sourceCampId: route.sourceCampId,
+        targetCampId: route.targetCampId,
+        entries: { ...(route.entries || {}) },
+        enabled: route.enabled !== false
+      }))
+    });
+  }
+
+  /** 运输操作幂等键（含 boot nonce，读档重进不撞旧账本）。 */
+  _transportOperationId(kind, detail = '') {
+    this._transportSequence += 1;
+    return `camp-transport:${kind}:${detail}:${this._transportNonce}:${this._transportSequence}`;
+  }
+
+  /**
+   * 跨场景运输遇袭判定（运费之外的风险成本）：按配置概率损失部分货物
+   * （每堆至少保留 1 件；数量为 1 的堆不掉）。返回实际送达/损失清单。
+   */
+  _resolveTransportAmbush(entries = {}) {
+    const normalized = {};
+    for (const [key, amount] of Object.entries(entries && typeof entries === 'object' ? entries : {})) {
+      const qty = Math.max(0, Math.floor(Number(amount) || 0));
+      if (qty > 0) normalized[key] = qty;
+    }
+    const chance = Math.max(0, Math.min(1, Number(this.campUpgradeConfig.transportAmbushChance) || 0));
+    const empty = { ambushed: false, entries: normalized, lost: {}, lostTotal: 0 };
+    if (Object.keys(normalized).length === 0 || chance <= 0) return empty;
+    const roll = Math.max(0, Math.min(1, Number(this._campTransportRng()) || 0));
+    if (roll >= chance) return empty;
+    const ratio = Math.max(0, Math.min(1, Number(this.campUpgradeConfig.transportAmbushLossRatio) || 0));
+    const delivered = {};
+    const lost = {};
+    let lostTotal = 0;
+    for (const [key, qty] of Object.entries(normalized)) {
+      const loss = Math.min(qty - 1, Math.max(0, Math.floor(qty * ratio)));
+      if (loss > 0) {
+        lost[key] = loss;
+        lostTotal += loss;
+      }
+      const remain = qty - loss;
+      if (remain > 0) delivered[key] = remain;
+    }
+    return { ambushed: true, entries: delivered, lost, lostTotal };
+  }
+
+  _notifyTransportAmbush({ sourceCampId, targetCampId, lost = {} } = {}) {
+    const desc = Object.entries(lost).map(([key, qty]) => `${key}×${qty}`).join('、');
+    if (!desc) return;
+    this.scene.gameLoader?.triggerSystem?.fire?.('camp.transportAmbushed', {
+      sourceCampId, targetCampId, lost: { ...lost }
+    });
+    const now = Date.now();
+    if (now - this._lastTransportAmbushTipAt < 4000) return;
+    this._lastTransportAmbushTipAt = now;
+    this.scene._showScreenTip?.(
+      `运输队途中遇袭：货物损失 ${desc}（已送达剩余部分，运费照扣）。`,
+      { title: '粮道遇袭' }
+    );
+  }
+
+  /** 手动单趟运输（源营地→目标营地，扣运费；遇袭按概率损耗；成功即到账，便于跨场景战略调度）。 */
+  requestCampManualTransport({ sourceCampId = null, targetCampId = null, entries = null } = {}) {
+    const ledger = this.scene.foodLedgerSystem;
+    const from = String(sourceCampId || '').trim();
+    const to = String(targetCampId || this._resolveCampId(null) || '').trim();
+    if (!ledger?.takeFromCamp || !ledger?.addCampStock) return { ok: false, code: 'campLedgerUnavailable' };
+    if (!from || !to || from === to) return { ok: false, code: 'invalidTransportRoute' };
+    const normalized = {};
+    for (const [key, amount] of Object.entries(entries && typeof entries === 'object' ? entries : {})) {
+      const qty = Math.max(0, Math.floor(Number(amount) || 0));
+      if (qty > 0) normalized[key] = qty;
+    }
+    if (Object.keys(normalized).length === 0) return { ok: false, code: 'entriesRequired' };
+    if (!ledger.getCamp?.(from) || !ledger.getCamp?.(to)) return { ok: false, code: 'unknownCamp' };
+    const total = Object.values(normalized).reduce((sum, value) => sum + value, 0);
+    const fee = this.computeCampTransportFee(total);
+    const taken = ledger.takeFromCamp({
+      campId: from,
+      entries: normalized,
+      operationId: this._transportOperationId('manual-take', `${from}->${to}`)
+    });
+    if (taken?.ok !== true) return { ok: false, code: taken?.code || 'insufficientCampStock' };
+    const ambush = this._resolveTransportAmbush(normalized);
+    const hasDelivered = Object.keys(ambush.entries).length > 0;
+    const added = hasDelivered
+      ? ledger.addCampStock({
+        campId: to,
+        entries: ambush.entries,
+        operationId: this._transportOperationId('manual-add', `${from}->${to}`)
+      })
+      : { ok: true };
+    if (added?.ok !== true) {
+      ledger.addCampStock({
+        campId: from,
+        entries: normalized,
+        operationId: this._transportOperationId('manual-refund', `${from}->${to}`)
+      });
+      return { ok: false, code: added?.code || 'campCapacityExceeded' };
+    }
+    const charged = fee > 0 ? this._chargeCampTransportFee(fee, to) : { paid: 0 };
+    if (ambush.ambushed) this._notifyTransportAmbush({ sourceCampId: from, targetCampId: to, lost: ambush.lost });
+    return {
+      ok: true,
+      sourceCampId: from,
+      targetCampId: to,
+      entries: normalized,
+      delivered: ambush.entries,
+      lost: ambush.lost,
+      ambushed: ambush.ambushed,
+      fee: charged.paid || 0
+    };
+  }
+
+  /**
+   * 手动单趟运输补齐升级缺口（升级面板「单趟运输」档位）：
+   * 从源营地现有库存按缺口逐项装车（有多少运多少），运费/遇袭走同一运输通道；
+   * 不自动升级——补满后由玩家点击「升级」。
+   */
+  requestCampManualTransportForUpgrade({ campId = null, sourceCampId = null } = {}) {
+    const scene = this.scene;
+    const snapshot = this.getCampUpgradeSnapshot({ campId });
+    if (!snapshot) return { ok: false, code: 'campUnavailable' };
+    if (!snapshot.nextLevel) return { ok: false, code: 'maxCampLevel' };
+    if (snapshot.missingTotal <= 0) {
+      scene._showScreenTip?.('当前营地仓库已满足升级资源，可直接升级。', { title: '单趟运输' });
+      return { ok: false, code: 'noMissingResources' };
+    }
+    const source = sourceCampId || snapshot.autoRouteSourceId;
+    if (!source) {
+      scene._showScreenTip?.('没有其他营地持有本次升级缺口资源。', { title: '单趟运输' });
+      return { ok: false, code: 'noTransportSource' };
+    }
+    const sourceCamp = scene.foodLedgerSystem?.getCamp?.(source);
+    if (!sourceCamp) return { ok: false, code: 'unknownCamp' };
+    const entries = {};
+    for (const entry of snapshot.costs || []) {
+      if (!(entry.missing > 0)) continue;
+      const have = Math.max(0, Math.floor(Number(sourceCamp.stock?.[entry.key]) || 0));
+      const take = Math.min(entry.missing, have);
+      if (take > 0) entries[entry.key] = take;
+    }
+    if (Object.keys(entries).length === 0) {
+      scene._showScreenTip?.('源营地没有本次升级缺口资源。', { title: '单趟运输' });
+      return { ok: false, code: 'noTransportSourceStock' };
+    }
+    const result = this.requestCampManualTransport({
+      sourceCampId: source,
+      targetCampId: snapshot.campId,
+      entries
+    });
+    if (result?.ok === true) {
+      const lostDesc = result.ambushed
+        ? `，途中遇袭损失 ${Object.entries(result.lost || {}).map(([key, qty]) => `${key}×${qty}`).join('、')}`
+        : '';
+      scene._showScreenTip?.(
+        `已从 ${source} 单趟运输至 ${snapshot.campId}：${Object.entries(entries).map(([key, qty]) => `${key}×${qty}`).join('、')}${lostDesc}（运费 ${result.fee || 0} 铜钱）。`,
+        { title: '单趟运输' }
+      );
+    }
+    return result;
+  }
+
+  /** 自动循环运输推进（节流 1s；源营地→目标营地转移，扣运费，遇袭风险；缺货静默等待）。 */
+  _processAutoTransportRoutes(deltaTime = 0) {
+    this._loadAutoTransportRoutes();
+    if (!Array.isArray(this._autoTransportRoutes) || this._autoTransportRoutes.length === 0) return;
+    this._autoTransportClock += Math.max(0, Number(deltaTime) || 0);
+    if (this._autoTransportClock < 1000) return;
+    this._autoTransportClock = 0;
+    const ledger = this.scene.foodLedgerSystem;
+    if (!ledger?.takeFromCamp || !ledger?.addCampStock) return;
+    for (const route of this._autoTransportRoutes) {
+      if (route.enabled === false) continue;
+      const source = ledger.getCamp?.(route.sourceCampId);
+      const target = ledger.getCamp?.(route.targetCampId);
+      if (!source || !target) continue;
+      const entries = {};
+      for (const [key, want] of Object.entries(route.entries || {})) {
+        const have = Math.max(0, Math.floor(Number(source.stock?.[key]) || 0));
+        const take = Math.min(have, Math.max(0, Math.floor(Number(want) || 0)));
+        if (take > 0) entries[key] = take;
+      }
+      if (Object.keys(entries).length === 0) continue;
+      const total = Object.values(entries).reduce((sum, value) => sum + value, 0);
+      const fee = this.computeCampTransportFee(total);
+      const taken = ledger.takeFromCamp({
+        campId: route.sourceCampId,
+        entries,
+        operationId: this._transportOperationId('auto-take', `${route.sourceCampId}->${route.targetCampId}`)
+      });
+      if (taken?.ok !== true) continue;
+      const ambush = this._resolveTransportAmbush(entries);
+      const hasDelivered = Object.keys(ambush.entries).length > 0;
+      const added = hasDelivered
+        ? ledger.addCampStock({
+          campId: route.targetCampId,
+          entries: ambush.entries,
+          operationId: this._transportOperationId('auto-add', `${route.sourceCampId}->${route.targetCampId}`)
+        })
+        : { ok: true };
+      if (added?.ok !== true) {
+        // 目标仓满：退回源营地（避免吞货）
+        ledger.addCampStock({
+          campId: route.sourceCampId,
+          entries,
+          operationId: this._transportOperationId('auto-refund', `${route.sourceCampId}->${route.targetCampId}`)
+        });
+        continue;
+      }
+      if (fee > 0) this._chargeCampTransportFee(fee, route.targetCampId);
+      if (ambush.ambushed) {
+        this._notifyTransportAmbush({ sourceCampId: route.sourceCampId, targetCampId: route.targetCampId, lost: ambush.lost });
+      }
+    }
   }
 
   // ─── M1：营地落地 ────────────────────────────────────────────────────────
@@ -183,6 +1110,7 @@ export class CampFoundationFlow {
     if (!ledger?.registerCamp) return null;
     const campId = this.campId || this.defaultCampId;
     const hasPos = pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y));
+    const blueprint = this.getCampBlueprint(level);
     const result = ledger.registerCamp({
       campId,
       level,
@@ -190,6 +1118,8 @@ export class CampFoundationFlow {
       // V3：营归玩家（ownerArmyId 优先，不靠 faction 判定）——归属军团 = companionRule.armyId
       ownerArmyId: this._getPlayerArmyId?.() || null,
       ownerFactionId: 'player',
+      // 建筑蓝图声明的基础粮草上限（缺省回退旧线性公式）
+      baseCapacity: blueprint?.capacity?.food != null ? Math.floor(Number(blueprint.capacity.food)) : null,
       // 营地落点（世界坐标）同步进粮账：大地图营地标与押运目标跟随实际选址营心，
       // 不再钉死在 game.project.json 的初始锚点。
       position: hasPos ? { x: Number(pos.x), y: Number(pos.y) } : null,
@@ -221,6 +1151,14 @@ export class CampFoundationFlow {
     if (this._campSiteChoice) {
       this._setCampState({ site: cloneData(this._campSiteChoice) });
     }
+    // 营地等级事实初始化（模板 spawnWhen 的 false 门需要显式字段存在）
+    try {
+      const blackboard = scene.gameLoader?.blackboard;
+      const story = blackboard?.get?.('storyState') || null;
+      if (blackboard && story && story.s02CampL2 === undefined) {
+        blackboard.set('storyState', { ...story, s02CampL2: false, s02CampL3: false });
+      }
+    } catch (error) { /* 忽略 */ }
     // M4：制皮架子工位随扎营播种（结构仅数据；视觉为 S02-camp-tanning-rack placement，
     // 工位解析走 structures→stations 既有约定，与 upgradeCamp 播种铁匠铺同款）
     try {
@@ -253,6 +1191,11 @@ export class CampFoundationFlow {
       scene._showScreenTip?.('军粮或军饷不足，今夜无法招降俘虏。', { title: '俘虏' });
     }
     this._runBatches();
+    if (this._blueprintContentMode === 'blueprint') {
+      void this._syncCampBlueprintInstance(this.campId, 1).catch(error => {
+        console.warn('[CampFoundationFlow] 营地蓝图实例化失败', error);
+      });
+    }
     try {
       scene.gameLoader?.triggerSystem?.fire?.(this.campLaidEvent, { x: builtPos?.x, y: builtPos?.y });
     } catch (error) {
@@ -275,13 +1218,17 @@ export class CampFoundationFlow {
       : this.getCampCenter();
     const shape = CampFoundationFlow.CAMP_SITE_SHAPES.includes(site?.shape) ? site.shape : 'circle';
     const radius = Math.max(140, Math.min(this.campRadius, Number(site?.radius) || 660));
-    const styleKey = this.fenceConfig?.styles?.wood ? 'wood' : Object.keys(this.fenceConfig?.styles || {})[0];
+    const fenceDefaults = this._getBlueprintFenceDefaults(this.getCampLevel());
+    const preferredStyle = fenceDefaults?.style && this.fenceConfig?.styles?.[fenceDefaults.style]
+      ? fenceDefaults.style
+      : null;
+    const styleKey = preferredStyle || (this.fenceConfig?.styles?.wood ? 'wood' : Object.keys(this.fenceConfig?.styles || {})[0]);
     if (!styleKey) return { ok: false, code: 'fenceStyleUnavailable' };
     const vertices = buildRingVertices({ shape, center, radius });
     const fenceState = {
       style: styleKey,
       vertices: vertices.map(entry => [entry[0], entry[1]]),
-      gates: [this._defaultGateEdge(vertices)]
+      gates: this._defaultGateEdges(vertices, fenceDefaults?.gateCount || 1)
     };
     this._clearFenceEntities();
     this._spawnFenceEntities(fenceState);
@@ -356,6 +1303,12 @@ export class CampFoundationFlow {
     const scene = this.scene;
     const config = this.tentUpgrade;
     if (!config) return { ok: false, code: 'tentUpgradeUnavailable' };
+    // 蓝图内容模式：S02 营地 L1→L2 由战后「营地交接」一键升级（蓝图增量替换）推进，
+    // 旧「小庇护所单独施工升营帐」会绕过蓝图差分并留下无实体营帐事实，入口统一关闭。
+    if (this._blueprintContentMode === 'blueprint') {
+      scene._showScreenTip?.('军营升级由战后营地交接统一推进，无需单独搭建营帐。', { title: '营地升级' });
+      return { ok: true, status: 'blocked', code: 'campUpgradeByBlueprint' };
+    }
     const construction = scene.constructionSystem;
     if (!construction) return { ok: false, code: 'constructionUnavailable' };
     const blackboard = scene.gameLoader?.blackboard;
@@ -526,8 +1479,10 @@ export class CampFoundationFlow {
     ).catch(error => {
       console.warn('[CampFoundationFlow] 军营营帐生成失败（事实已提交，读档可对账）', error);
     });
-    this.registerFieldCamp(this.position, { level: 2 });
-    scene._showScreenTip?.('军营营帐立起：庇护所升格为帅帐，营地粮草容量随之提升。', {
+    // 营地等级统一由建筑蓝图升级链（S02：战后营地交接）推进；旧营帐施工不再直接把
+    // 粮账等级跳到 L2，仅完成营帐外观/事实切换，避免与 L2 模板内容门控错位。
+    this._syncCampCapacityFor(this.campId || this.defaultCampId, {});
+    scene._showScreenTip?.('军营营帐立起：庇护所升格为帅帐。', {
       title: '营帐落成'
     });
     await this._requestCheckpoint('checkpoint.s02.barracksTentBuilt');
@@ -562,9 +1517,13 @@ export class CampFoundationFlow {
     });
   }
 
-  /** 营地中心（世界坐标）：粮账登记位置优先 → 宿主回退（读档）→ 玩家脚下兜底。 */
+  /** 营地中心（世界坐标）：粮账登记位置优先 → 选址营心（读档）→ 宿主回退 → 玩家脚下兜底。 */
   getCampCenter() {
     if (this.position) return this.position;
+    const siteWorld = this._campState()?.site?.world;
+    if (siteWorld && Number.isFinite(Number(siteWorld.x)) && Number.isFinite(Number(siteWorld.y))) {
+      return { x: Number(siteWorld.x), y: Number(siteWorld.y) };
+    }
     const fallback = this._resolveCampCenterFallback?.();
     if (fallback && Number.isFinite(fallback.x) && Number.isFinite(fallback.y)) return { ...fallback };
     const transform = this.scene.playerEntity?.getComponent?.('transform');
@@ -594,6 +1553,22 @@ export class CampFoundationFlow {
       if (info?.key !== key) continue;
       if (construction?.getStructure?.(siteId)) count += 1;
     }
+    // 蓝图实例内容（如 L3 大营的训练场/箭塔）同样计入已拥有建筑：
+    // 按 blueprintObjectKey 归一化匹配 buildable.key（camp-training-ground ↔ trainingGround），
+    // 营帐对象（camp-barracks-tent）不计入 barracks。
+    const normalizedKey = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!normalizedKey) return count;
+    try {
+      const instanceId = `camp:${this.campId || this.defaultCampId || 'camp.s02.field'}`;
+      const runtimePlacements = this.scene.context?.services?.placements?.getPlacements?.() || [];
+      for (const placement of runtimePlacements) {
+        if (placement?.blueprintInstanceId !== instanceId) continue;
+        const objectKey = String(placement.blueprintObjectKey || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!objectKey || !objectKey.includes(normalizedKey)) continue;
+        if (normalizedKey === 'barracks' && objectKey.includes('tent')) continue;
+        count += 1;
+      }
+    } catch (error) { /* 运行时 placements 不可用时仅按营建账本计数 */ }
     return count;
   }
 
@@ -641,7 +1616,8 @@ export class CampFoundationFlow {
         hint: this._buildModeHint()
       } : null,
       buildings,
-      fence
+      fence,
+      campUpgrade: this.getCampUpgradeSnapshot({ campId: this.campId })
     };
   }
 
@@ -792,14 +1768,25 @@ export class CampFoundationFlow {
   startCampSiteSelection({ source = 'command' } = {}) {
     if (this.buildMode) return { ok: false, code: 'buildModeBusy' };
     if (this.isCampReady() === true) return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
-    this.buildMode = { kind: 'camp-site', shape: 'circle', radius: Math.min(660, this.campRadius), pinned: null, source };
+    const allowedShapes = this.getAllowedCampSiteShapes(1);
+    const defaultShape = allowedShapes.includes('circle') ? 'circle' : allowedShapes[0];
+    this.buildMode = { kind: 'camp-site', shape: defaultShape, radius: Math.min(660, this.campRadius), pinned: null, source };
     return { ok: true };
+  }
+
+  /** 蓝图 effects.siteShapes：当前可用营地外形（缺省/全非法时回退全部标准外形）。 */
+  getAllowedCampSiteShapes(level = null) {
+    const effects = this._blueprintEffects(level != null ? level : Math.max(1, this.getCampLevel()));
+    const allowed = Array.isArray(effects?.siteShapes)
+      ? effects.siteShapes.filter(shape => CampFoundationFlow.CAMP_SITE_SHAPES.includes(shape))
+      : [];
+    return allowed.length > 0 ? allowed : [...CampFoundationFlow.CAMP_SITE_SHAPES];
   }
 
   /** 调整选址草稿（面板外形/尺寸 chips 回调；仅选址模式生效）。 */
   setCampSiteDraft({ shape, radius } = {}) {
     if (this.buildMode?.kind !== 'camp-site') return { ok: false, code: 'notSelecting' };
-    if (CampFoundationFlow.CAMP_SITE_SHAPES.includes(shape)) this.buildMode.shape = shape;
+    if (this.getAllowedCampSiteShapes().includes(shape)) this.buildMode.shape = shape;
     if (Number.isFinite(Number(radius))) {
       this.buildMode.radius = Math.max(140, Math.min(this.campRadius, Number(radius)));
     }
@@ -911,6 +1898,7 @@ export class CampFoundationFlow {
       : { ok: false, reason: '将鼠标移入场景以预览营址', waterPoint: null };
     return {
       shape: mode.shape,
+      allowedShapes: this.getAllowedCampSiteShapes(1),
       radius: mode.radius,
       pinned: mode.pinned != null,
       valid: validity.ok === true,
@@ -1113,6 +2101,89 @@ export class CampFoundationFlow {
     });
   }
 
+  // ─── 蓝图 effects 运行时消费 ────────────────────────────────────────────────
+
+  _blueprintEffects(level = null) {
+    const targetLevel = Math.max(1, Math.floor(Number(level != null ? level : this.getCampLevel()) || 1));
+    const effects = this.getCampBlueprint(targetLevel)?.effects;
+    return effects && typeof effects === 'object' ? effects : null;
+  }
+
+  /** 营地蓝图是否解锁某工位（只在营地已就绪且该工位属于营地蓝图工位集合时生效）。 */
+  isBlueprintStationUnlocked(stationId, level = null) {
+    if (!stationId) return true;
+    if (this.isCampReady() !== true) return true;
+    const registry = this._getBlueprintRegistry();
+    if (!registry) return true;
+    const campBlueprints = registry.listByType('camp');
+    const universe = new Set();
+    for (const blueprint of campBlueprints) {
+      const list = blueprint?.effects?.unlockedStations;
+      if (Array.isArray(list)) for (const id of list) universe.add(String(id));
+    }
+    if (!universe.has(String(stationId))) return true;
+    const effects = this._blueprintEffects(level);
+    if (!effects || !Array.isArray(effects.unlockedStations)) return false;
+    return effects.unlockedStations.includes(String(stationId));
+  }
+
+  /** 营地蓝图是否开放骑兵训练（无蓝图数据时回退旧行为允许）。 */
+  isBlueprintCavalryTrainingAllowed(level = null) {
+    if (this.isCampReady() !== true) return true;
+    const effects = this._blueprintEffects(level);
+    if (!effects) return true;
+    return effects.cavalryTraining === true;
+  }
+
+  /** 营地蓝图是否解锁自动运输/脚夫后勤（无蓝图数据时回退旧行为允许）。 */
+  isBlueprintLogisticsAllowed(level = null) {
+    if (this.isCampReady() !== true) return true;
+    const effects = this._blueprintEffects(level);
+    if (!effects) return true;
+    return effects.unlocksLogistics === true;
+  }
+
+  /** 安装 productionSystem.resolveStation 蓝图工位门（惰性一次；不影响非营地工位）。 */
+  _ensureBlueprintEffectsGate() {
+    if (this._blueprintEffectsGateInstalled === true) return;
+    const production = this.scene.productionSystem;
+    if (!production || typeof production.resolveStation !== 'function') return;
+    if (production.__campBlueprintStationGate === true) {
+      this._blueprintEffectsGateInstalled = true;
+      return;
+    }
+    const previous = production.resolveStation;
+    production.resolveStation = (stationId, options) => {
+      if (this.isBlueprintStationUnlocked(stationId) !== true) {
+        return { ok: false, code: 'blueprintStationLocked', stationId };
+      }
+      return previous.call(production, stationId, options);
+    };
+    production.__campBlueprintStationGate = true;
+    this._blueprintEffectsGateInstalled = true;
+  }
+
+  /** 当前等级蓝图声明的默认人员/岗位配置（供岗位分配与 UI/后续系统读取）。 */
+  getCampBlueprintStaff(level = 1) {
+    const blueprint = this.getCampBlueprint(Math.max(1, Math.floor(Number(level) || 1)));
+    return Array.isArray(blueprint?.staff) ? blueprint.staff.map(entry => ({ ...entry })) : [];
+  }
+
+  /** 当前等级蓝图某岗位人数上限（蓝图未定义 staff 时返回 null=不限制旧行为）。 */
+  getCampBlueprintStaffCount(role, level = null) {
+    const blueprint = this.getCampBlueprint(Math.max(1, Math.floor(Number(level != null ? level : this.getCampLevel()) || 1)));
+    if (!blueprint || !Array.isArray(blueprint.staff) || blueprint.staff.length === 0) return null;
+    const entry = blueprint.staff.find(item => item.role === role);
+    return entry ? Math.max(0, Math.floor(Number(entry.count) || 0)) : 0;
+  }
+
+  /** 取当前等级蓝图的默认栅栏/营门配置（缺省 null）。 */
+  _getBlueprintFenceDefaults(level = 1) {
+    const blueprint = this.getCampBlueprint(Math.max(1, Math.floor(Number(level) || 1)));
+    const defaults = blueprint?.fenceDefaults;
+    return defaults && typeof defaults === 'object' ? defaults : null;
+  }
+
   /** 成圈默认门位边：取边中点最靠南（y 最大）的一条——朝向既有营门/入口方向。 */
   _defaultGateEdge(vertices) {
     if (!Array.isArray(vertices) || vertices.length < 2) return 0;
@@ -1128,6 +2199,37 @@ export class CampFoundationFlow {
       }
     }
     return best;
+  }
+
+  /** 多营门默认门位：南门为基准，按边数均匀分布（受 fenceConfig.gateLimit 限制）。 */
+  _defaultGateEdges(vertices, count = 1) {
+    if (!Array.isArray(vertices) || vertices.length < 2) return [0];
+    const gateLimit = Math.max(1, Number(this.fenceConfig?.gateLimit) || 2);
+    const total = Math.max(1, Math.min(gateLimit, vertices.length, Math.floor(Number(count) || 1)));
+    const base = this._defaultGateEdge(vertices);
+    const gates = new Set([base]);
+    let step = 1;
+    while (gates.size < total && step < vertices.length) {
+      gates.add((base + Math.round((vertices.length * step) / total)) % vertices.length);
+      step += 1;
+    }
+    return [...gates];
+  }
+
+  /** 升级后按蓝图默认栅栏材质切换外观（保留玩家调整过的顶点与门位，不重围栅栏圈）。 */
+  _applyBlueprintFenceDefaults(level = 1) {
+    const fence = this._campState()?.fence;
+    if (!fence || fence.built !== true) return { ok: false, skipped: true };
+    const defaults = this._getBlueprintFenceDefaults(level);
+    const styleKey = defaults?.style;
+    if (!styleKey || !this.fenceConfig?.styles?.[styleKey] || fence.style === styleKey) {
+      return { ok: true, changed: false };
+    }
+    const nextFence = { ...fence, style: styleKey };
+    this._clearFenceEntities();
+    this._spawnFenceEntities(nextFence);
+    this._setCampState({ fence: cloneData(nextFence) });
+    return { ok: true, changed: true, style: styleKey };
   }
 
   /** 成圈确认（栅栏环一次成圈，不走 ConstructionSystem——材料直接扣，段即时立起）。 */
@@ -1453,6 +2555,14 @@ export class CampFoundationFlow {
     mark('campWorkerWalks');
     this._updateCampLogistics();
     mark('campLogistics');
+    // 建筑蓝图营地等级：剧情自动升级（S02 营地交接 L1→L2）+ 自动循环运输 + 紧急调拨提示
+    this._ensureCampLevelFlags();
+    this._ensureBlueprintEffectsGate();
+    this._reconcileBlueprintCampInstance();
+    this._reconcileStoryLevelUpgrade();
+    this._processAutoTransportRoutes(deltaTime);
+    this._checkEmergencyUpgradePrompt();
+    mark('campLevel');
   }
 
   /**
@@ -2205,11 +3315,17 @@ export class CampFoundationFlow {
     const workers = [];
     for (const entity of scene.entityStore?.all || []) {
       if (entity?.type !== 'npc') continue;
-      if (!String(entity?.placementId || '').startsWith('S02-npc-worker')) continue;
+      const placementId = String(entity?.placementId || '');
+      const isTemplateWorker = placementId.startsWith('S02-npc-worker');
+      const isBlueprintWorker = placementId.startsWith('bp:') && /worker/i.test(placementId);
+      if (!isTemplateWorker && !isBlueprintWorker) continue;
       if (assigned.has(entity.id)) continue;
       if (this._workerWalks.has(entity.id)) continue;
       workers.push(entity);
     }
+    // 蓝图 staff 岗位配置：民夫岗位数按当前等级蓝图限制（未配置 staff 时沿用旧行为）
+    const workerLimit = this.getCampBlueprintStaffCount('worker');
+    if (workerLimit != null) return workers.slice(0, workerLimit);
     return workers;
   }
 
@@ -2603,29 +3719,91 @@ export class CampFoundationFlow {
    * 征召/日结消费方后续接线；统兵上限唯一口径仍在 CompanionSquadSystem 不动）。
    */
   _syncCampCapacity() {
+    return this._syncCampCapacityFor(this.campId, {});
+  }
+
+  /**
+   * 后勤容量对账（支持任意 campId + 显式 level 覆盖；蓝图声明基础粮草/驻军上限）。
+   * 粮仓/营房仍按存活数量叠加（模板固定营房 + 手动营建建筑都计入）。
+   */
+  _syncCampCapacityFor(campId = null, { level: explicitLevel = null } = {}) {
     const scene = this.scene;
     const ledger = scene.foodLedgerSystem;
-    if (!ledger?.registerCamp || !this.campId) return;
+    const id = this._resolveCampId(campId);
+    if (!ledger?.registerCamp || !id) return;
+    const existing = ledger.getCamp?.(id) || null;
+    if (!existing) return;
+    const level = Math.max(1, Math.floor(Number(explicitLevel || existing.level) || 1));
     const logistics = this.logisticsConfig || {};
     const granaryBonus = Math.max(0, Math.floor(Number(logistics.granaryCapacityBonus) || 500));
     const perBarracks = Math.max(0, Math.floor(Number(logistics.garrisonPerBarracks) || 100));
-    const campState = this._campState() || {};
-    let granaryCount = this._placementAlive('S02-building-granary') ? 1 : 0;
-    let barracksCount = 0;
+    const templateCampId = this.defaultCampId || 'camp.s02.field';
+    const isTemplateCamp = id === templateCampId;
+    const campState = isTemplateCamp ? (this._campState() || {}) : {};
+    // 固定 S02 placement 只属于 S02 主营地；跨场景升级其他营地时不能借当前场景实体计数。
+    const fixedGranaryIds = isTemplateCamp ? ['S02-building-granary', 'S02-building-granary-l3'] : [];
+    const fixedBarracksIds = isTemplateCamp ? ['S02-building-barracks', 'S02-building-barracks-2', 'S02-building-barracks-l3-2', 'S02-building-barracks-l3-3'] : [];
+    // 同一放置点会被固定 ID 与蓝图实例两条路径同时看见（S02 蓝图稳定 placementId 与
+    // 固定 ID 同名），按 placementId 去重，避免粮仓/营房容量双计。
+    const countedIds = new Set();
+    const tally = (placementId, alive) => {
+      if (!alive || !placementId || countedIds.has(placementId)) return 0;
+      countedIds.add(placementId);
+      return 1;
+    };
+    let granaryCount = fixedGranaryIds.reduce((sum, placementId) => sum + tally(placementId, this._placementAlive(placementId)), 0);
+    let barracksCount = fixedBarracksIds.reduce((sum, placementId) => sum + tally(placementId, this._placementAlive(placementId)), 0);
     for (const info of Object.values(campState.buildings || {})) {
       if (info?.destroyed === true) continue;
       if (info?.key === 'granary') granaryCount += 1;
       if (info?.key === 'barracks') barracksCount += 1;
     }
-    const level = ledger.getCamp?.(this.campId)?.level || 1;
+    // 蓝图实例化内容（§2.2）：按 blueprintObjectKey 统计粮仓/营房（营帐不计入营房）。
+    // 跨场景（实例不在当前场景投影里）回退读蓝图定义本身计数，保证升级当下容量即正确。
+    try {
+      const instanceId = `camp:${id}`;
+      const runtimePlacements = scene.context?.services?.placements?.getPlacements?.() || [];
+      let sawRuntimePlacement = false;
+      for (const placement of runtimePlacements) {
+        if (placement?.blueprintInstanceId !== instanceId) continue;
+        sawRuntimePlacement = true;
+        const objectKey = String(placement.blueprintObjectKey || '');
+        const placementId = placement?.id ? String(placement.id) : null;
+        if (/granary/i.test(objectKey)) granaryCount += tally(placementId, true);
+        else if (/barracks/i.test(objectKey) && !/tent/i.test(objectKey)) barracksCount += tally(placementId, true);
+      }
+      if (!sawRuntimePlacement && granaryCount === 0 && barracksCount === 0) {
+        const instance = this._getBlueprintRuntimeService()?.getInstance?.(instanceId);
+        const registry = this._getBlueprintRegistry();
+        const capacityBlueprint = instance
+          ? registry?.get?.(instance.blueprintId)
+          : this.getCampBlueprint(level);
+        for (const layer of capacityBlueprint?.scene?.layers || []) {
+          if (!layer || layer.hidden === true || layer.visible === false) continue;
+          for (const object of layer.objects || []) {
+            if (!object || (object.type !== 'ref' && object.type !== 'spawn')) continue;
+            const key = `${object.key || object.id || ''}`;
+            if (/granary/i.test(key)) granaryCount += 1;
+            else if (/barracks/i.test(key) && !/tent/i.test(key)) barracksCount += 1;
+          }
+        }
+      }
+    } catch (error) { /* 运行时 placements 不可用时回退静态计数 */ }
+    const blueprint = this.getCampBlueprint(level);
+    const baseCapacity = blueprint?.capacity?.food != null ? Math.floor(Number(blueprint.capacity.food)) : null;
+    const baseGarrison = blueprint?.capacity?.garrison != null
+      ? Math.max(0, Math.floor(Number(blueprint.capacity.garrison)))
+      : 0;
+    const tentBonus = blueprint ? (level >= 2 ? perBarracks : 0) : (level >= 2 ? perBarracks : 0);
     ledger.registerCamp({
-      campId: this.campId,
+      campId: id,
       level,
       stock: null,
-      ownerArmyId: this._getPlayerArmyId?.() || null,
-      ownerFactionId: 'player',
+      ownerArmyId: existing.ownerArmyId != null ? existing.ownerArmyId : (this._getPlayerArmyId?.() || null),
+      ownerFactionId: existing.ownerFactionId || 'player',
       extraCapacity: granaryCount * granaryBonus,
-      garrisonCapacity: barracksCount * perBarracks + (level >= 2 ? perBarracks : 0)
+      garrisonCapacity: baseGarrison + barracksCount * perBarracks + tentBonus,
+      baseCapacity
     });
     scene.syncCampContainers?.();
   }
@@ -2637,6 +3815,8 @@ export class CampFoundationFlow {
    */
   _updateCampLogistics() {
     const scene = this.scene;
+    // 蓝图 effects.unlocksLogistics：未解锁自动运输时脚夫停运
+    if (this.isBlueprintLogisticsAllowed() !== true) return;
     // M7：战争避难期脚夫停运（矿线战后自动重启）
     if (this._wartimeSheltered === true) return;
     const minePoint = this.logisticsConfig?.minePoint;

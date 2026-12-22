@@ -864,7 +864,7 @@
   },
   "companionRule": {
     "armyId": "army.s02.column",
-    "capacityMax": 100,
+    "capacityMax": 2000,
     "chargeDurationMs": 4000,
     "heroId": "hero.zhangjiao",
     "heroIdWhen": {
@@ -886,7 +886,7 @@
       "victoryBonus": 5
     },
     "reinforceDelayMs": 8000,
-    "screenCap": 100
+    "screenCap": 2000
   },
   "armyOrders": {
     "arrivalRadius": 24,
@@ -3570,6 +3570,19 @@
       "max": 2000,
       "perLevel": 250
     },
+    "campUpkeep": {
+      "foodPerLevel": 10,
+      "foodPerGarrison100": 5
+    },
+    "campUpgrade": {
+      "transportFeeBase": 20,
+      "transportFeePerUnit": 2,
+      "emergencyMoraleThreshold": 50,
+      "performanceMs": 2400,
+      "emergencyPromptCooldownMs": 60000,
+      "transportAmbushChance": 0.06,
+      "transportAmbushLossRatio": 0.25
+    },
     "camps": [
       {
         "campId": "camp.s02.field",
@@ -3577,7 +3590,7 @@
           "x": 10918,
           "y": 4988
         },
-        "level": 2,
+        "level": 1,
         "ownerArmyId": "army.s02.column",
         "ownerFactionId": "player",
         "position": {
@@ -3671,6 +3684,9 @@
     "regroupWindowDays": 30,
     "storageSpoilPerDay": 0.003,
     "supplyYieldScale": 1
+  },
+  "buildingBlueprints": {
+    "$ref": "config/building-blueprints.json"
   },
   "shards": {
     "commands": "project/commands.json",

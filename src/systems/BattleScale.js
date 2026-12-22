@@ -20,7 +20,7 @@
  * 归一后统一为 pool / screen，避免「总池 / 同屏」在多处各说一套。
  */
 
-export const DEFAULT_BATTLE_SCALE = Object.freeze({ pool: 1000, screen: 100 });
+export const DEFAULT_BATTLE_SCALE = Object.freeze({ pool: 2000, screen: 2000 });
 
 /** 把任意写法的规模归一成 `{ pool, screen }`，非法值回落到默认值。 */
 export function normalizeBattleScale(scale = null, fallback = DEFAULT_BATTLE_SCALE) {
@@ -32,7 +32,7 @@ export function normalizeBattleScale(scale = null, fallback = DEFAULT_BATTLE_SCA
   return Object.freeze({ pool, screen: Math.min(screen, pool) });
 }
 
-/** 从战斗定义（顶层或 createParams）解析规模；缺省走默认 1000 / 100。 */
+/** 从战斗定义（顶层或 createParams）解析规模；缺省走默认 2000 / 2000。 */
 export function resolveBattleScale(definition = null) {
   return normalizeBattleScale(definition?.scale || definition?.createParams?.scale || null);
 }

@@ -391,12 +391,14 @@
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
       "paths": [
         "src/systems/{CityAdministrationService,ConstructionSystem}.js",
+        "src/core/blueprint/**",
         "src/ecs/components/BuildingComponent.js",
         "src/ui/{CampBuildPanel,CampSitePanel,CityStateSummaryPanel}.js",
-        "example/sanguo_zhangjiao/systems/{BuildingNpcFlow,BuildingNpcRoles,CampFenceRing,CampFoundationFlow}.js"
+        "example/sanguo_zhangjiao/systems/{BuildingNpcFlow,BuildingNpcRoles,CampFenceRing,CampFoundationFlow}.js",
+        "example/sanguo_zhangjiao/config/building-blueprints.json"
       ],
       "schemas": ["CITY_SCHEMA"],
-      "content": { "projectKeys": ["construction", "buildingNpc"], "library": ["buildings"] }
+      "content": { "projectKeys": ["construction", "buildingNpc", "buildingBlueprints"], "library": ["buildings"] }
     },
     {
       "id": "narrative",

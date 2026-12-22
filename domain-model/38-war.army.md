@@ -192,13 +192,13 @@
 - [32-world.map.md](file:///d:/yijian18-engine/domain-model/32-world.map.md) 与 [23-effects.md](file:///d:/yijian18-engine/domain-model/23-effects.md)：相邻上下文文档——路线层/行军执行器与现行克制表/阵型加成表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（24 个，16,948 行）
+### 模块清单（24 个，17,467 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [SceneArmyCommandFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneArmyCommandFlow.js) | 397 | SceneArmyCommandFlow | attach, update, render, syncUnits, getLegionAdmission, countAliveLegion, admitSoldier | SceneArmyCommandFlow - 武装单位行为内核装配流（军团体系 |
 | [SceneArmyCommandInputFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneArmyCommandInputFlow.js) | 1029 | SceneArmyCommandInputFlow | attach, active, armyMode, update, toggleArmyMode, enterArmyMode, exitArmyMode, handleArmyModeModalInput … | SceneArmyCommandInputFlow - 战场指挥输入流（模块 15 · M15-1） |
-| [SceneArmyOrderFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 2220 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, reinforceArmy, withdrawSoldiers … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
+| [SceneArmyOrderFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneArmyOrderFlow.js) | 2595 | SceneArmyOrderFlow | attach, update, syncArmies, requestPersist, getPendingEncounter, decideEncounter, reinforceArmy, withdrawSoldiers … | SceneArmyOrderFlow - 武装单位战略指令场景装配流（模块 3 · 3B） |
 | [SceneCityWarStateBridge.js](file:///d:/yijian18-engine/src/core/scene/SceneCityWarStateBridge.js) | 138 | SceneCityWarStateBridge | read, project, commit, restore, syncResourceNodes | Bridges CityWarSystem drafts to a scene Blackboard and live resource-node projec… |
 | [SceneCompanionSquadFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneCompanionSquadFlow.js) | 387 | SceneCompanionSquadFlow | attach, attachHud, onResize, toggleHud, notifyPanelClosed, update, syncRoster, requestPersist | SceneCompanionSquadFlow - 军团名册场景装配流（原随行小队；一张名册合并后即玩家军团） |
 | [CommandStateComponent.js](file:///d:/yijian18-engine/src/ecs/components/CommandStateComponent.js) | 57 | CommandStateComponent<Component> |  | 攻击命令姿态（互斥；语义见 .trae/rules-archive/army-command-design.md §2.2） |
@@ -208,7 +208,7 @@
 | [ArmyProject.js](file:///d:/yijian18-engine/src/systems/ArmyProject.js) | 494 |  |  | ArmyProject - 军团信息共享投影（纯函数模块） |
 | [BanditLairSystem.js](file:///d:/yijian18-engine/src/systems/BanditLairSystem.js) | 325 | BanditLairSystem | registerDefinition, listDefinitions, getDefinition, getState, listStates, settleDay, canSpawnRaid, createRaid … | 盗匪老巢长期账 |
 | [CityWarSystem.js](file:///d:/yijian18-engine/src/systems/CityWarSystem.js) | 194 | CityWarSystem | prepareDraft, applyBattleResult, serialize, deserialize | Applies one canonical BattleResult in the fixed order |
-| [CompanionSquadSystem.js](file:///d:/yijian18-engine/src/systems/CompanionSquadSystem.js) | 745 | CompanionSquadSystem | getCommandCap, getCapacity, getTroopPressure, getMemberCount, getReserve, getTroops, addReserve, applyStrategicLosses … | CompanionSquadSystem - 军团名册（原随行小队；一张名册合并后即玩家军团的人数/档位/士气领域） |
+| [CompanionSquadSystem.js](file:///d:/yijian18-engine/src/systems/CompanionSquadSystem.js) | 746 | CompanionSquadSystem | getCommandCap, getCapacity, getTroopPressure, getMemberCount, getReserve, getTroops, addReserve, applyStrategicLosses … | CompanionSquadSystem - 军团名册（原随行小队；一张名册合并后即玩家军团的人数/档位/士气领域） |
 | [HeroCharacterFactory.js](file:///d:/yijian18-engine/src/systems/HeroCharacterFactory.js) | 242 |  |  | 把 hero.* 的角色表现/战斗字段合并到 enemies 定义 |
 | [HeroControlService.js](file:///d:/yijian18-engine/src/systems/HeroControlService.js) | 167 | HeroControlService | getProtagonist, switchTo, restoreControlled, fallbackToProtagonistIfDowned | 通用武将切控服务 |
 | [HeroHandbook.js](file:///d:/yijian18-engine/src/systems/HeroHandbook.js) | 107 |  |  | 势力/分组归一；未声明 handbook.group 时按 factionId 推断 |
@@ -217,7 +217,7 @@
 | [ArmyCommandWheel.js](file:///d:/yijian18-engine/src/ui/ArmyCommandWheel.js) | 316 | ArmyCommandWheel | open, close, visible, page, highlighted, center, items, setDisabled … | ArmyCommandWheel - 战场指挥轮盘（模块 15 |
 | [CompanionListPanel.js](file:///d:/yijian18-engine/src/ui/CompanionListPanel.js) | 1684 | CompanionListPanel<UIElement> | applyPanelDefinition, containsPoint, getTitleBarRect, isInteractiveAt, followPanel, update, render, handleMouseMove … | 阵型条 UI 档位 |
 | [HeroHandbookPanel.js](file:///d:/yijian18-engine/src/ui/HeroHandbookPanel.js) | 427 | HeroHandbookPanel<UIElement> | open, close, containsPoint, handleMouseMove, handleMouseClick, handleInput, render | 武将图鉴 |
-| [LegionPanel.js](file:///d:/yijian18-engine/src/ui/LegionPanel.js) | 1120 | LegionPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, handleInput, render | 面板布局常量（设计像素） |
+| [LegionPanel.js](file:///d:/yijian18-engine/src/ui/LegionPanel.js) | 1263 | LegionPanel<UIElement> | open, close, toggle, openTab, containsPoint, handleMouseMove, handleMouseClick, handleInput … | 面板布局常量（设计像素） |
 | [UnitInfoPanel.js](file:///d:/yijian18-engine/src/ui/UnitInfoPanel.js) | 307 | UnitInfoPanel | show, hide, toggle, render, getCategoryName, getCounteringUnits, handleKeyInput, handleMouseClick … | 兵种信息面板 - 显示兵种相克信息和升级选项 |
 | [WorldCommandRing.js](file:///d:/yijian18-engine/src/ui/WorldCommandRing.js) | 250 | WorldCommandRing | open, setTabs, close, visible, markerId, activeTab, setActiveTab, layout … | WorldCommandRing - 大地图指令环（模块 4 · 4A） |
 

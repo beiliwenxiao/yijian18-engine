@@ -19,6 +19,7 @@ import { SceneCampfireService } from '../../../src/core/scene/SceneCampfireServi
 import { getPlacementSignature } from '../../../src/core/scene/ScenePlacementRuntime.js';
 import { WeatherSystem } from '../../../src/systems/WeatherSystem.js';
 import { TimeSystem } from '../../../src/systems/TimeSystem.js';
+import { BlueprintRuntimeService } from '../../../src/core/blueprint/BlueprintRuntimeService.js';
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
@@ -62,6 +63,17 @@ export class SanguoWorldRuntimeCoordinator extends SceneFlowCoordinator {
     /** 场景营地模板缓存（sceneId → 模板场景 JSON）与预取 promise。 */
     this._campTemplates = new Map();
     this._campTemplatePromises = new Map();
+    /**
+     * §2.2 运行时建筑蓝图实例化服务：活动蓝图实例随投影合并进入场景，
+     * 升级走差分替换（保留未变 live 实体），锚点被占自动挪位。
+     */
+    this.blueprintRuntimeService = new BlueprintRuntimeService({
+      getScene: () => this.scene || null,
+      getBlueprints: () => this.scene?.gameLoader?.project?.buildingBlueprints || null,
+      getPlacementRuntime: () => this.context?.services?.placements || this.scene?.context?.services?.placements || null,
+      getBlackboard: () => this.scene?.gameLoader?.blackboard || null,
+      getCurrentSceneId: () => this.scene?.currentSceneId || this.scene?.getCurrentSceneId?.() || null
+    });
   }
 
   // ─── 场景营地模板（2026-12-11 M3：模板场景实例化，D5a-A/D5b-A） ──────────
@@ -100,35 +112,50 @@ export class SanguoWorldRuntimeCoordinator extends SceneFlowCoordinator {
    * sceneId 标宿主，spawnWhen 事实门/组级偏移（选址营心）/流式 rebuild 全部照常生效。
    * 模板未就绪时返回原列表；promise resolve 后经 refreshCampTemplateProjection 重投影。
    */
+  /** 把当前投影涉及的场景的活动蓝图实例 placements 并入投影（§2.2 运行时按蓝图实例化）。 */
+  _mergeBlueprintInstancePlacements(placements, chunks = []) {
+    const service = this.blueprintRuntimeService;
+    if (!service) return placements;
+    const sceneIds = [...new Set((chunks || []).map(chunk => chunk?.sceneId).filter(Boolean))];
+    let merged = placements;
+    for (const sceneId of sceneIds) {
+      merged = service.mergeInstancePlacementsForScene(sceneId, merged);
+    }
+    return merged;
+  }
+
   mergeSceneTemplatePlacements(chunks) {
     const base = chunks.flatMap(chunk => chunk.placements || []);
     const hostChunk = chunks.find(chunk => SanguoWorldRuntimeCoordinator.SCENE_CAMP_TEMPLATES[chunk?.sceneId]);
-    if (!hostChunk) return base;
+    if (!hostChunk) return this._mergeBlueprintInstancePlacements(base, chunks);
     const template = this._campTemplates.get(hostChunk.sceneId) || null;
     if (!template) {
       const promise = this.loadCampTemplate(hostChunk.sceneId);
       if (promise) promise.then(data => { if (data) this.refreshCampTemplateProjection(); });
-      return base;
+      return this._mergeBlueprintInstancePlacements(base, chunks);
     }
     const projector = new SceneObjectProjector();
-    // 模板坐标原点 = 营地中心（meta.campAnchor 标宿主锚点）：投影偏移 = 宿主块偏移 +
-    // 模板锚，模板 placements 才落回宿主场景的营寨区（原锚 624,404）；营地选址的组级
-    // 偏移以同一锚为基准整体平移（_applyCampSiteOffset）。漏加锚点时模板按 (0,0)
-    // 展开，相对营心偏移 (-624,-404)，与选址栅栏圈分裂成两块。
-    const anchor = template.meta?.campAnchor || { x: 0, y: 0 };
+    // 模板 placements 已按宿主场景局部坐标系（营心 = meta.campAnchor 624,404）导出，
+    // 投影只加宿主块偏移；选址平移由 _applyCampSiteOffset 的组级偏移以
+    // (site.world − (campAnchor + 块偏移)) 统一叠加（净落点 = 相对营心坐标 + site.world），
+    // 与建筑蓝图实例（蓝图坐标 − 蓝图锚点 + site.world）同口径。重复加 campAnchor 会把
+    // 模板剩余剧情物整体推离营心 (+624,+404)，与蓝图建筑/交互区错位。
     const projectionOffset = {
-      x: (hostChunk.origin?.x || 0) + (Number(anchor.x) || 0),
-      y: (hostChunk.origin?.y || 0) + (Number(anchor.y) || 0)
+      x: hostChunk.origin?.x || 0,
+      y: hostChunk.origin?.y || 0
     };
     const merged = [];
+    // 建筑蓝图声明了稳定 placementId 的对象由蓝图实例提供（单一来源）；模板中同名对象跳过。
+    const declaredPlacementIds = this.blueprintRuntimeService?.getDeclaredPlacementIds?.() || new Set();
     for (const layer of template.layers || []) {
       if (!layer || layer.visible === false) continue;
       for (const object of layer.objects || []) {
         if (!object || (object.type !== 'ref' && object.type !== 'spawn')) continue;
+        if (object.id && declaredPlacementIds.has(String(object.id))) continue;
         merged.push(projector.project({ ...object, sceneId: hostChunk.sceneId }, projectionOffset));
       }
     }
-    return [...base, ...merged];
+    return this._mergeBlueprintInstancePlacements([...base, ...merged], chunks);
   }
 
   /** 模板就绪后的重投影兜底（复用最近一次投影 chunks；已 spawn 实体不受影响）。 */

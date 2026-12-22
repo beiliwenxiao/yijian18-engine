@@ -40,7 +40,7 @@ describe('M3 3A · 随行小队规则', () => {
     expect(rule).toBeTruthy();
     expect(typeof rule.heroId).toBe('string');
     expect(typeof rule.initialRankId).toBe('string');
-    expect(rule.capacityMax).toBe(100);
+    expect(rule.capacityMax).toBe(2000);
     expect(rule.reinforceDelayMs).toBeGreaterThan(0);
     expect(rule.chargeDurationMs).toBeGreaterThan(0);
     for (const key of ['initial', 'deathPenalty', 'deathCapPerBattle', 'victoryBonus',

@@ -143,6 +143,18 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 'player.wound.treat', () => scene.s02ArmyRescueCoordinator.treatWound()],
       // 营建面板（M2：军营营帐交互入口 → 锚点选址/栅栏环）
       ['scenario.command', 'camp.openBuild', () => scene.s02ArmyRescueCoordinator.toggleCampBuildPanel()],
+      // 建筑蓝图营地升级（跨场景可按 campId 操作；升级/一键调度运输/紧急远程调拨/自动循环路线）
+      ['scenario.command', 'camp.upgrade', p => scene.campFoundation?.requestCampUpgrade(p?.campId ? { campId: p.campId } : {})],
+      ['scenario.command', 'camp.upgrade.dispatch', p => scene.campFoundation?.requestCampUpgradeTransport(p?.campId ? { campId: p.campId } : {})],
+      ['scenario.command', 'camp.upgrade.emergency', p => scene.campFoundation?.requestCampUpgradeEmergencyRemote(p?.campId ? { campId: p.campId } : {})],
+      ['scenario.command', 'camp.upgrade.autoRoute', p => scene.campFoundation?.setupCampUpgradeAutoRoute(p || {})],
+      ['scenario.command', 'camp.transport.route', p => scene.campFoundation?.registerAutoTransportRoute(p || {})],
+      ['scenario.command', 'camp.transport.manual', p => scene.campFoundation?.requestCampManualTransport(p || {})],
+      ['scenario.command', 'camp.transport.manualUpgrade', p => scene.campFoundation?.requestCampManualTransportForUpgrade(p || {})],
+      // §2.2 运行时建筑蓝图实例化（营地/城池/要塞/关隘/桥等通用入口）
+      ['scenario.command', 'blueprint.instantiate', p => (scene.sanguoWorldRuntimeCoordinator?.blueprintRuntimeService || scene.blueprintRuntimeService)?.instantiate(p || {})],
+      ['scenario.command', 'blueprint.upgrade', p => (scene.sanguoWorldRuntimeCoordinator?.blueprintRuntimeService || scene.blueprintRuntimeService)?.upgradeInstance(p || {})],
+      ['scenario.command', 'blueprint.remove', p => (scene.sanguoWorldRuntimeCoordinator?.blueprintRuntimeService || scene.blueprintRuntimeService)?.removeInstance(p || {})],
       // 营地工位配方选择（M4：制皮架/铁匠铺交互 → openRecipeSelection）
       ['scenario.command', 's02.openStation', p => scene._s01s02Coordinator.openRecipeSelection(p?.stationId)],
       // 粮仓存取（M5：军团粮草↔军营存粮转运 UI）

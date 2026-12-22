@@ -237,6 +237,79 @@ export class ScenePlacementRuntime {
     return this.placements;
   }
 
+  /**
+   * 运行时增量并入/替换投影 placement（建筑蓝图实例化、升级差分落位用）。
+   * - 同一 id 且定义未变：跳过（保留 live 实体与 tombstone）
+   * - 同 id 定义变化：销毁 live、忘记生成登记、替换投影定义并清除 tombstone 等待重生成
+   * - 新 id：追加投影定义并清除可能残留的旧 tombstone
+   * 调用方随后用 spawn({ placementIds: [...] }) 生成返回的 changedIds。
+   */
+  upsertProjectionPlacements(placements = [], { replaceIds = [] } = {}) {
+    if (this.disposed) return { ok: false, code: 'placementRuntimeUnavailable', addedIds: [], replacedIds: [], changedIds: [] };
+    const incoming = Array.isArray(placements) ? placements.filter(item => item && item.id) : [];
+    this.placements = Array.isArray(this.placements) ? this.placements : [];
+    const indexById = new Map();
+    this.placements.forEach((item, index) => {
+      if (item?.id) indexById.set(String(item.id), index);
+    });
+    const addedIds = [];
+    const replacedIds = [];
+    const changedIds = [];
+    const forcedReplace = new Set((Array.isArray(replaceIds) ? replaceIds : []).map(String));
+    for (const placement of incoming) {
+      const id = String(placement.id);
+      const existingIndex = indexById.get(id);
+      if (existingIndex == null) {
+        this.placements.push(placement);
+        indexById.set(id, this.placements.length - 1);
+        addedIds.push(id);
+        changedIds.push(id);
+        this.pendingPlacementStates?.delete?.(id);
+        continue;
+      }
+      const existing = this.placements[existingIndex];
+      const sameDefinition = forcedReplace.has(id) !== true && JSON.stringify(existing) === JSON.stringify(placement);
+      if (sameDefinition) continue;
+      const live = this.findLivePlacementValue(id);
+      if (live) {
+        try { this._destroyValues([live]); } catch (error) { /* 实体已销毁时忽略 */ }
+      }
+      this.spawner?.forgetPlacements?.([id]);
+      this.pendingPlacementStates?.delete?.(id);
+      this.placements[existingIndex] = placement;
+      replacedIds.push(id);
+      changedIds.push(id);
+    }
+    this._collisionShapesCache = null;
+    return { ok: true, addedIds, replacedIds, changedIds };
+  }
+
+  /**
+   * 运行时移除投影 placement（蓝图升级退场 / 移除此蓝图实例）：
+   * 销毁 live 实体、忘记生成登记、移除投影定义与相关 pending 状态。
+   */
+  removeProjectionPlacements(placementIds = []) {
+    if (this.disposed) return { ok: false, code: 'placementRuntimeUnavailable', removedIds: [] };
+    const ids = new Set((Array.isArray(placementIds) ? placementIds : [placementIds]).map(String).filter(Boolean));
+    if (ids.size === 0) return { ok: true, removedIds: [] };
+    const removedIds = [];
+    this.placements = (this.placements || []).filter(placement => {
+      if (!placement?.id || !ids.has(String(placement.id))) return true;
+      removedIds.push(String(placement.id));
+      return false;
+    });
+    for (const id of ids) {
+      const live = this.findLivePlacementValue(id);
+      if (live) {
+        try { this._destroyValues([live]); } catch (error) { /* 实体已销毁时忽略 */ }
+      }
+      this.spawner?.forgetPlacements?.([id]);
+      this.pendingPlacementStates?.delete?.(id);
+    }
+    this._collisionShapesCache = null;
+    return { ok: true, removedIds };
+  }
+
   getPlacements() {
     return this.placements;
   }

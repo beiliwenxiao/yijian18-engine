@@ -1,0 +1,356 @@
+{
+  "schemaVersion": 1,
+  "blueprints": [
+    {
+      "id": "blueprint.camp.l1",
+      "name": "行军营地",
+      "blueprintType": "camp",
+      "level": 1,
+      "description": "扎营即成的起步营地：火堆、制皮木支架、小庇护所与木栅栏圈。可过夜、休整、避战。",
+      "requiredResources": [],
+      "capacity": { "food": 500, "garrison": 50 },
+      "effects": {
+        "siteShapes": ["circle", "square", "hexagon", "octagon"],
+        "unlockedStations": ["station.tannery"]
+      },
+      "fenceDefaults": { "style": "wood", "gateCount": 1 },
+      "staff": [
+        { "role": "worker", "count": 2 }
+      ],
+      "requires": [],
+      "scene": {
+        "width": 1600,
+        "height": 1000,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 780, "y": 480 }, "campShape": "circle", "campRadius": 780, "hostScene": "S02" },
+        "layers": [
+          {
+            "id": "layer_camp_buildings",
+            "name": "营寨建筑",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-gate", "placementId": "S02-camp-gate", "name": "营门", "type": "ref", "kind": "building", "ref": "building.s02.gate", "group": "camp-buildings", "x": 742, "y": 644 }
+            ]
+          },
+          {
+            "id": "layer_camp_decor",
+            "name": "营地装饰",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-fire", "placementId": "S02-camp-fire", "name": "营地火堆", "type": "ref", "kind": "item", "ref": "story.s01.campfire", "group": "camp-decor", "x": 807, "y": 458 },
+              { "id": "camp-tanning-rack", "placementId": "S02-camp-tanning-rack", "name": "制皮木支架", "type": "ref", "kind": "item", "ref": "story.s01.tanning_rack", "group": "camp-decor", "x": 980, "y": 404 },
+              { "id": "camp-shelter", "placementId": "S02-camp-shelter", "name": "小庇护所", "type": "ref", "kind": "item", "ref": "story.s01.small_shelter", "group": "camp-decor", "x": 801, "y": 379 }
+            ]
+          },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_camp_tent", "name": "军营营帐", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "blueprint.camp.l2",
+      "name": "军营",
+      "blueprintType": "camp",
+      "level": 2,
+      "description": "标准军团驻地：军营营帐、铁匠铺、军械工坊、征召处、粮仓、弓箭坊、营房、箭塔与营栅营门。",
+      "requiredResources": [
+        { "itemId": "resource.wood", "quantity": 10 },
+        { "itemId": "resource.iron", "quantity": 8 },
+        { "itemId": "resource.food", "quantity": 40 }
+      ],
+      "capacity": { "food": 750, "garrison": 0 },
+      "effects": {
+        "unlockedStations": ["station.tannery", "station.forge.anvil", "station.workshop.carpenter", "station.camp.bowyery"],
+        "unlocksLogistics": true
+      },
+      "fenceDefaults": { "style": "wood", "gateCount": 1 },
+      "staff": [
+        { "role": "worker", "count": 3 },
+        { "role": "guard", "count": 1 }
+      ],
+      "requires": [],
+      "scene": {
+        "width": 1600,
+        "height": 1000,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 780, "y": 480 }, "campShape": "circle", "campRadius": 780, "hostScene": "S02" },
+        "layers": [
+          {
+            "id": "layer_camp_buildings",
+            "name": "营寨建筑",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-smithy", "placementId": "S02-building-smithy", "name": "铁匠铺", "type": "ref", "kind": "building", "ref": "building.s02.smithy", "group": "camp-buildings", "x": 704, "y": 286 },
+              { "id": "camp-workshop", "placementId": "S02-building-workshop", "name": "军械工坊", "type": "ref", "kind": "building", "ref": "building.s02.workshop", "group": "camp-buildings", "x": 537, "y": 294 },
+              { "id": "camp-bowyery", "placementId": "S02-building-bowyery", "name": "弓箭坊", "type": "ref", "kind": "building", "ref": "building.s02.bowyery", "group": "camp-buildings", "x": 374, "y": 358 },
+              { "id": "camp-recruit-post", "placementId": "S02-building-recruit-post", "name": "征召处", "type": "ref", "kind": "building", "ref": "building.s02.recruitPost", "group": "camp-buildings", "x": 919, "y": 291 },
+              { "id": "camp-granary", "placementId": "S02-building-granary", "name": "粮仓", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "camp-buildings", "x": 1105, "y": 338 },
+              { "id": "camp-barracks", "placementId": "S02-building-barracks", "name": "兵营", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 1008, "y": 601 },
+              { "id": "camp-barracks-2", "placementId": "S02-building-barracks-2", "name": "兵营·二", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 1120, "y": 560 },
+              { "id": "camp-arrow-tower-1", "placementId": "S02-building-arrow-tower-1", "name": "箭塔·一", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 620, "y": 682 },
+              { "id": "camp-arrow-tower-2", "placementId": "S02-building-arrow-tower-2", "name": "箭塔·二", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 884, "y": 682 },
+              { "id": "camp-gate", "placementId": "S02-camp-gate", "name": "营门", "type": "ref", "kind": "building", "ref": "building.s02.gate", "group": "camp-buildings", "x": 742, "y": 644 }
+            ]
+          },
+          {
+            "id": "layer_camp_decor",
+            "name": "营地装饰",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-fire", "placementId": "S02-camp-fire", "name": "营地火堆", "type": "ref", "kind": "item", "ref": "story.s01.campfire", "group": "camp-decor", "x": 807, "y": 458 },
+              { "id": "camp-tanning-rack", "placementId": "S02-camp-tanning-rack", "name": "制皮木支架", "type": "ref", "kind": "item", "ref": "story.s01.tanning_rack", "group": "camp-decor", "x": 980, "y": 404 }
+            ]
+          },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          {
+            "id": "layer_camp_tent",
+            "name": "军营营帐",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-barracks-tent", "placementId": "S02-camp-barracks-tent", "name": "军营营帐", "type": "ref", "kind": "item", "ref": "construction.camp.barracks_tent", "group": "camp-tent", "x": 509, "y": 432 }
+            ]
+          },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "blueprint.camp.l3",
+      "name": "大营",
+      "blueprintType": "camp",
+      "level": 3,
+      "description": "战役之间的战略支点：中军帅帐、训练场、两座粮仓、更多营房与防御工事。",
+      "requiredResources": [
+        { "itemId": "resource.wood", "quantity": 300 },
+        { "itemId": "resource.iron", "quantity": 150 },
+        { "itemId": "resource.food", "quantity": 300 }
+      ],
+      "capacity": { "food": 1000, "garrison": 0 },
+      "effects": {
+        "unlockedStations": ["station.tannery", "station.forge.anvil", "station.workshop.carpenter", "station.camp.bowyery"],
+        "unlocksLogistics": true,
+        "cavalryTraining": true
+      },
+      "fenceDefaults": { "style": "wall", "gateCount": 1 },
+      "staff": [
+        { "role": "worker", "count": 5 },
+        { "role": "porter", "count": 2 },
+        { "role": "guard", "count": 2 }
+      ],
+      "requires": [],
+      "scene": {
+        "width": 1600,
+        "height": 1000,
+        "backgroundColor": "#3d4a2a",
+        "type": "terrain",
+        "sceneType": "camp",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "meta": { "campAnchor": { "x": 780, "y": 480 }, "campShape": "circle", "campRadius": 780, "hostScene": "S02" },
+        "layers": [
+          {
+            "id": "layer_camp_buildings",
+            "name": "营寨建筑",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-smithy", "placementId": "S02-building-smithy", "name": "铁匠铺", "type": "ref", "kind": "building", "ref": "building.s02.smithy", "group": "camp-buildings", "x": 704, "y": 286 },
+              { "id": "camp-workshop", "placementId": "S02-building-workshop", "name": "军械工坊", "type": "ref", "kind": "building", "ref": "building.s02.workshop", "group": "camp-buildings", "x": 537, "y": 294 },
+              { "id": "camp-bowyery", "placementId": "S02-building-bowyery", "name": "弓箭坊", "type": "ref", "kind": "building", "ref": "building.s02.bowyery", "group": "camp-buildings", "x": 374, "y": 358 },
+              { "id": "camp-recruit-post", "placementId": "S02-building-recruit-post", "name": "征召处", "type": "ref", "kind": "building", "ref": "building.s02.recruitPost", "group": "camp-buildings", "x": 919, "y": 291 },
+              { "id": "camp-granary", "placementId": "S02-building-granary", "name": "粮仓", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "camp-buildings", "x": 1105, "y": 338 },
+              { "id": "camp-granary-2", "placementId": "S02-building-granary-l3", "name": "粮仓·二", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "camp-buildings", "x": 1190, "y": 392 },
+              { "id": "camp-barracks", "placementId": "S02-building-barracks", "name": "兵营", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 1008, "y": 601 },
+              { "id": "camp-barracks-2", "placementId": "S02-building-barracks-2", "name": "兵营·二", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 1120, "y": 560 },
+              { "id": "camp-barracks-3", "placementId": "S02-building-barracks-l3-2", "name": "兵营·三", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 880, "y": 660 },
+              { "id": "camp-barracks-4", "placementId": "S02-building-barracks-l3-3", "name": "兵营·四", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 760, "y": 760 },
+              { "id": "camp-arrow-tower-1", "placementId": "S02-building-arrow-tower-1", "name": "箭塔·一", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 620, "y": 682 },
+              { "id": "camp-arrow-tower-2", "placementId": "S02-building-arrow-tower-2", "name": "箭塔·二", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 884, "y": 682 },
+              { "id": "camp-arrow-tower-3", "placementId": "S02-building-arrow-tower-l3-3", "name": "箭塔·三", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 420, "y": 520 },
+              { "id": "camp-arrow-tower-4", "placementId": "S02-building-arrow-tower-l3-4", "name": "箭塔·四", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 1090, "y": 500 },
+              { "id": "camp-training-ground", "placementId": "S02-building-training-ground", "name": "训练场", "type": "ref", "kind": "building", "ref": "building.s02.trainingGround", "group": "camp-buildings", "x": 420, "y": 560 },
+              { "id": "camp-wall-1", "placementId": "S02-building-wall-l3-1", "name": "土垒·一", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "camp-buildings", "x": 380, "y": 640 },
+              { "id": "camp-wall-2", "placementId": "S02-building-wall-l3-2", "name": "土垒·二", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "camp-buildings", "x": 1160, "y": 580 },
+              { "id": "camp-gate", "placementId": "S02-camp-gate", "name": "营门", "type": "ref", "kind": "building", "ref": "building.s02.gate", "group": "camp-buildings", "x": 742, "y": 644 }
+            ]
+          },
+          {
+            "id": "layer_camp_decor",
+            "name": "营地装饰",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-fire", "placementId": "S02-camp-fire", "name": "营地火堆", "type": "ref", "kind": "item", "ref": "story.s01.campfire", "group": "camp-decor", "x": 807, "y": 458 },
+              { "id": "camp-tanning-rack", "placementId": "S02-camp-tanning-rack", "name": "制皮木支架", "type": "ref", "kind": "item", "ref": "story.s01.tanning_rack", "group": "camp-decor", "x": 980, "y": 404 }
+            ]
+          },
+          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          {
+            "id": "layer_camp_tent",
+            "name": "军营营帐",
+            "visible": true,
+            "locked": false,
+            "objects": [
+              { "id": "camp-barracks-tent", "placementId": "S02-camp-barracks-tent", "name": "中军帅帐", "type": "ref", "kind": "item", "ref": "construction.camp.barracks_tent", "group": "camp-tent", "x": 509, "y": 432 }
+            ]
+          },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "blueprint.city.l1",
+      "name": "城池",
+      "blueprintType": "city",
+      "level": 1,
+      "description": "城池蓝图：城墙环 + 城门 + 街巷分区 + 市井建筑层，适合州郡/县城级聚居地。",
+      "requiredResources": [
+        { "itemId": "resource.wood", "quantity": 200 },
+        { "itemId": "resource.iron", "quantity": 100 },
+        { "itemId": "resource.food", "quantity": 300 }
+      ],
+      "capacity": { "food": 1500, "garrison": 500 },
+      "effects": {},
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#4a4438",
+        "type": "terrain",
+        "sceneType": "city",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "layers": [
+          { "id": "layer_bg", "name": "背景层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_fill", "name": "街巷地面", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_deco", "name": "市井装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_placement", "name": "建筑与人员", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "blueprint.fortress.l1",
+      "name": "要塞",
+      "blueprintType": "fortress",
+      "level": 1,
+      "description": "要塞蓝图：高墙 + 箭塔 + 隘口 + 驻军区，适合军事据点/堡寨级关卡。",
+      "requiredResources": [
+        { "itemId": "resource.wood", "quantity": 150 },
+        { "itemId": "resource.iron", "quantity": 120 },
+        { "itemId": "resource.food", "quantity": 200 }
+      ],
+      "capacity": { "food": 1000, "garrison": 300 },
+      "effects": {},
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#3a3a30",
+        "type": "terrain",
+        "sceneType": "fortress",
+        "terrain": { "type": "battlefield", "tileSize": 64 },
+        "layers": [
+          { "id": "layer_bg", "name": "背景层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_fill", "name": "驻军地面", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_deco", "name": "工事装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_placement", "name": "工事与驻军", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "blueprint.pass.l1",
+      "name": "关隘",
+      "blueprintType": "pass",
+      "level": 1,
+      "description": "关隘蓝图：两山夹峙 + 关楼 + 关门 + 盘查区，适合隘口/渡口级通道节点。",
+      "requiredResources": [
+        { "itemId": "resource.wood", "quantity": 100 },
+        { "itemId": "resource.iron", "quantity": 80 },
+        { "itemId": "resource.food", "quantity": 100 }
+      ],
+      "capacity": { "food": 600, "garrison": 200 },
+      "effects": {},
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#31402e",
+        "type": "terrain",
+        "sceneType": "pass",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "layers": [
+          { "id": "layer_bg", "name": "山体背景", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_fill", "name": "关道", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_deco", "name": "隘口装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_placement", "name": "关楼与守军", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "blueprint.bridge.l1",
+      "name": "桥",
+      "blueprintType": "bridge",
+      "level": 1,
+      "description": "桥梁蓝图：跨河/跨沟的连接建筑，承载通行与路线连通。",
+      "requiredResources": [
+        { "itemId": "resource.wood", "quantity": 40 },
+        { "itemId": "resource.iron", "quantity": 10 }
+      ],
+      "capacity": {},
+      "effects": { "passable": true },
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#283b3a",
+        "type": "terrain",
+        "sceneType": "bridge",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "layers": [
+          { "id": "layer_bg", "name": "背景层", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_fill", "name": "河道", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_deco", "name": "桥体装饰", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_placement", "name": "桥体", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    },
+    {
+      "id": "blueprint.building.arrow_tower",
+      "name": "箭塔",
+      "blueprintType": "building",
+      "level": 1,
+      "description": "单体防御建筑蓝图：可驻守弓箭手，也可由玩家亲自上塔。",
+      "requiredResources": [
+        { "itemId": "resource.wood", "quantity": 40 },
+        { "itemId": "resource.iron", "quantity": 10 }
+      ],
+      "capacity": {},
+      "effects": { "towerCombat": { "attackRange": 300, "attackDamage": 18, "attackInterval": 1.4 } },
+      "scene": {
+        "width": 1280,
+        "height": 720,
+        "backgroundColor": "#31402e",
+        "type": "terrain",
+        "sceneType": "building",
+        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "layers": [
+          { "id": "layer_placement", "name": "建筑主体", "visible": true, "locked": false, "objects": [] },
+          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+        ]
+      }
+    }
+  ]
+}

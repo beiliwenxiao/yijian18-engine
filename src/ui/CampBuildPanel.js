@@ -75,6 +75,11 @@ export class CampBuildPanel extends UIElement {
     this.getDecreeSnapshot = typeof options.getDecreeSnapshot === 'function' ? options.getDecreeSnapshot : null;
     /** 政令执行回调：(key) => void（造车/购马/购马具/造箭塔/征兵/训练骑兵） */
     this.onDecreeAction = typeof options.onDecreeAction === 'function' ? options.onDecreeAction : null;
+    /** 建筑蓝图营地升级回调：升级 / 一键调度运输 / 紧急远程调拨 */
+    this.onUpgradeCamp = typeof options.onUpgradeCamp === 'function' ? options.onUpgradeCamp : null;
+    this.onDispatchCampTransport = typeof options.onDispatchCampTransport === 'function' ? options.onDispatchCampTransport : null;
+    this.onEmergencyCampTransfer = typeof options.onEmergencyCampTransfer === 'function' ? options.onEmergencyCampTransfer : null;
+    this.onAutoCampTransport = typeof options.onAutoCampTransport === 'function' ? options.onAutoCampTransport : null;
     this._closeHovered = false;
     /** 当前页签：'build' 营建（默认）/ 'decree' 政令 */
     this._tab = 'build';
@@ -86,6 +91,7 @@ export class CampBuildPanel extends UIElement {
     this._radiusButtons = [];
     this._actionButtons = [];
     this._decreeButtons = [];
+    this._campUpgradeButtons = [];
     this._lockedStyleKey = null;
     this._lockedShape = 'circle';
     this._lockedRadius = null;
@@ -159,6 +165,12 @@ export class CampBuildPanel extends UIElement {
       }
       return true;
     }
+    for (const button of this._campUpgradeButtons) {
+      if (this._hit(button, x, y)) {
+        if (button.disabled !== true) this._activateCampUpgradeButton(button);
+        return true;
+      }
+    }
     for (const entry of this._placeButtons) {
       if (this._hit(entry, x, y)) {
         if (entry.disabled !== true) this.onStartPlacement?.(entry.key);
@@ -193,6 +205,13 @@ export class CampBuildPanel extends UIElement {
     }
     // 面板内空白点击也消费（防穿透到世界层）
     return true;
+  }
+
+  _activateCampUpgradeButton(button) {
+    if (button.action === 'upgrade') this.onUpgradeCamp?.();
+    else if (button.action === 'dispatch') this.onDispatchCampTransport?.();
+    else if (button.action === 'emergency') this.onEmergencyCampTransfer?.();
+    else if (button.action === 'auto') this.onAutoCampTransport?.();
   }
 
   _activateActionButton(button) {
@@ -298,6 +317,9 @@ export class CampBuildPanel extends UIElement {
       case 'decree':
         this.onDecreeAction?.(item.key);
         return true;
+      case 'campUpgrade':
+        this._activateCampUpgradeButton(item);
+        return true;
       default:
         return false;
     }
@@ -326,6 +348,7 @@ export class CampBuildPanel extends UIElement {
       for (const chip of this._shapeChips) push('shapeChip', chip, { key: chip.key });
       for (const button of this._radiusButtons) push('radius', button, { delta: button.delta, radius: button.radius });
       for (const button of this._actionButtons) push('action', button, button);
+      for (const button of this._campUpgradeButtons) push('campUpgrade', button, button);
     }
     push('close', this._closeButtonRect());
     this._focusables = list;
@@ -357,6 +380,7 @@ export class CampBuildPanel extends UIElement {
     this._radiusButtons = [];
     this._actionButtons = [];
     this._decreeButtons = [];
+    this._campUpgradeButtons = [];
     this._tabRects = [];
     this._focusables = [];
     if (this._tab === 'decree') {
@@ -380,6 +404,8 @@ export class CampBuildPanel extends UIElement {
     }
 
     const rows = [];
+    // 营地等级 / 蓝图升级行（建筑蓝图）
+    if (snapshot.campUpgrade) rows.push({ kind: 'campLevel', campUpgrade: snapshot.campUpgrade });
     // 建筑行
     for (const building of snapshot.buildings || []) {
       rows.push({ kind: 'building', building });
@@ -398,6 +424,7 @@ export class CampBuildPanel extends UIElement {
       if (row.kind === 'building') this._renderBuildingRow(ctx, row.building, cursorY);
       else if (row.kind === 'fenceHeader') this._renderFenceSection(ctx, snapshot, cursorY);
       else if (row.kind === 'modeHint') this._renderModeHint(ctx, snapshot, cursorY);
+      else if (row.kind === 'campLevel') this._renderCampLevelRow(ctx, row.campUpgrade, cursorY);
       cursorY += ROW_HEIGHT;
     }
     this._collectGamepadFocusables();
@@ -547,6 +574,54 @@ export class CampBuildPanel extends UIElement {
     ctx.fillStyle = disabled ? '#5d6a85' : (active ? CHIP_TEXT_ACTIVE : CHIP_TEXT);
     ctx.fillText(text, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
     ctx.textAlign = 'left';
+  }
+
+  /** 营地等级 / 建筑蓝图升级行：等级、缺口预览、升级与调度按钮。 */
+  _renderCampLevelRow(ctx, cu, cursorY) {
+    const rowLeft = this.x + PADDING_X;
+    const rowMax = this.x + this.width - PADDING_X;
+    const label = cu.nextLevel
+      ? `营地 Lv.${cu.level}/${cu.maxLevel} → L${cu.nextLevel} ${cu.nextName || ''}`
+      : `营地 Lv.${cu.level}/${cu.maxLevel}（已满级）`;
+    ctx.font = '13px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText(cu.performing ? `${label} · 演武升级中…` : label, rowLeft, cursorY, 190);
+
+    // 缺口/造价预览
+    if (cu.nextLevel) {
+      ctx.font = '12px Microsoft YaHei, Arial';
+      let costX = rowLeft + 196;
+      for (const entry of cu.costs || []) {
+        const key = String(entry.itemId || entry.key || '').replace(/^resource\./, '').replace(/^currency\./, '');
+        const text = `${key} ${entry.have}/${entry.quantity}`;
+        ctx.fillStyle = entry.missing > 0 ? BAD_COLOR : OK_COLOR;
+        ctx.fillText(text, costX, cursorY);
+        costX += ctx.measureText(text).width + 8;
+      }
+    }
+
+    if (!cu.nextLevel) return;
+    const buttons = [];
+    if (cu.missingTotal === 0) {
+      buttons.push({ label: '升级', action: 'upgrade', disabled: cu.canUpgrade !== true });
+    } else {
+      buttons.push({ label: '一键调度', action: 'dispatch', disabled: cu.canDispatch !== true });
+      if (cu.autoRouteAvailable === true) {
+        buttons.push({ label: '自动运输', action: 'auto', disabled: cu.canAutoRoute !== true });
+      }
+      if (cu.emergencyEligible) {
+        buttons.push({ label: '紧急调拨', action: 'emergency', disabled: cu.canEmergencyTransfer !== true });
+      }
+    }
+    let buttonX = rowMax;
+    for (let index = buttons.length - 1; index >= 0; index -= 1) {
+      const item = buttons[index];
+      const width = item.label.length >= 4 ? 64 : 48;
+      const rect = { x: buttonX - width, y: cursorY - 11, width, height: 22, disabled: item.disabled, action: item.action };
+      this._campUpgradeButtons.push(rect);
+      this._chip(ctx, rect, item.label, item.action === 'emergency', item.disabled === true);
+      buttonX = rect.x - 6;
+    }
   }
 
   _renderBuildingRow(ctx, building, cursorY) {

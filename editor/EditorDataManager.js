@@ -22,11 +22,14 @@
  */
 
 import { getWorldMapCellSceneId } from '../src/core/WorldMapCell.js';
+import { normalizeBlueprintConfig, normalizeBlueprint, validateBlueprintDefinition, BLUEPRINT_TYPES } from '../src/core/blueprint/BuildingBlueprints.js';
 
 // 运行时配置缓存
 let _builtinGamesConfig = null;
 let _scenePresetsConfig = null;
 let _sceneTemplatesConfig = null;
+/** 建筑蓝图配置缓存（gameId → { schemaVersion, blueprints }）；按需从游戏 config 文件加载。 */
+const _buildingBlueprintsByGame = new Map();
 
 /**
  * 加载内置游戏配置
@@ -529,6 +532,159 @@ export class EditorDataManager {
     return changed;
   }
   
+  // ─── 建筑蓝图（Building Blueprints，独立资产类型） ─────────────────────────
+
+  /** 建筑蓝图文件路径（按游戏区分，运行时与编辑器共用同一份 config）。 */
+  buildingBlueprintsPath(gameId) {
+    return `example/${gameId || 'sanguo_zhangjiao'}/config/building-blueprints.json`;
+  }
+
+  /** 从游戏目录加载建筑蓝图配置（幂等；文件缺失时回退空配置）。 */
+  async loadBuildingBlueprints(gameId) {
+    const key = gameId || 'sanguo_zhangjiao';
+    if (_buildingBlueprintsByGame.has(key)) return _buildingBlueprintsByGame.get(key);
+    let config = { schemaVersion: 1, blueprints: [] };
+    try {
+      const res = await fetch('/api/read-file?path=' + encodeURIComponent(this.buildingBlueprintsPath(key)));
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ok === true && data.content) {
+          config = normalizeBlueprintConfig(JSON.parse(data.content));
+        }
+      }
+    } catch (error) {
+      console.warn('[EditorDataManager] 建筑蓝图加载失败，使用空配置:', error);
+    }
+    _buildingBlueprintsByGame.set(key, config);
+    return config;
+  }
+
+  getBuildingBlueprintsConfig(gameId) {
+    return _buildingBlueprintsByGame.get(gameId || 'sanguo_zhangjiao') || { schemaVersion: 1, blueprints: [] };
+  }
+
+  getBuildingBlueprints(gameId) {
+    return this.getBuildingBlueprintsConfig(gameId).blueprints || [];
+  }
+
+  getBuildingBlueprint(gameId, blueprintId) {
+    return this.getBuildingBlueprints(gameId).find(entry => entry && entry.id === blueprintId) || null;
+  }
+
+  replaceBuildingBlueprintsConfig(gameId, config) {
+    _buildingBlueprintsByGame.set(gameId || 'sanguo_zhangjiao', normalizeBlueprintConfig(config));
+    return this.getBuildingBlueprintsConfig(gameId);
+  }
+
+  /**
+   * 更新（或新增）建筑蓝图：写场景内容 + 元信息（名称/蓝图类型/等级/需要资源/容量效果）。
+   */
+  upsertBuildingBlueprint(gameId, blueprintId, sceneData = null, meta = {}) {
+    const config = this.getBuildingBlueprintsConfig(gameId);
+    config.blueprints = config.blueprints || [];
+    let entry = config.blueprints.find(item => item && item.id === blueprintId);
+    if (!entry) {
+      entry = {
+        id: blueprintId,
+        name: meta.name || blueprintId,
+        blueprintType: meta.blueprintType || 'camp',
+        level: Math.max(1, Math.floor(Number(meta.level) || 1)),
+        description: meta.description || '',
+        requiredResources: [],
+        capacity: {},
+        effects: {},
+        fenceDefaults: null,
+        staff: [],
+        requires: [],
+        scene: null
+      };
+      config.blueprints.push(entry);
+    }
+    for (const key of ['name', 'description', 'blueprintType', 'level', 'requiredResources', 'capacity', 'effects', 'fenceDefaults', 'staff', 'requires', 'meta']) {
+      if (meta[key] !== undefined) entry[key] = structuredClone(meta[key]);
+    }
+    if (meta.blueprintType !== undefined && !BLUEPRINT_TYPES.includes(entry.blueprintType)) entry.blueprintType = 'building';
+    if (meta.level !== undefined) entry.level = Math.max(1, Math.floor(Number(entry.level) || 1));
+    if (sceneData && typeof sceneData === 'object') {
+      const scene = structuredClone(sceneData);
+      delete scene.id;
+      delete scene.createdAt;
+      delete scene.updatedAt;
+      delete scene.templateId;
+      entry.scene = scene;
+    }
+    if (meta.sceneMeta && typeof meta.sceneMeta === 'object') {
+      if (!entry.scene || typeof entry.scene !== 'object') entry.scene = { layers: [] };
+      entry.scene.meta = { ...(entry.scene.meta && typeof entry.scene.meta === 'object' ? entry.scene.meta : {}), ...structuredClone(meta.sceneMeta) };
+    }
+    const normalized = normalizeBlueprint(entry, blueprintId);
+    Object.assign(entry, normalized);
+    return config;
+  }
+
+  /** 校验建筑蓝图属性（编辑器弹窗保存前调用；itemIds 可选用于校验物品库存在性）。 */
+  validateBuildingBlueprint(gameId, meta, { currentId = null, itemIds = null } = {}) {
+    const existing = this.getBuildingBlueprints(gameId);
+    const payload = {
+      ...(currentId ? (this.getBuildingBlueprint(gameId, currentId) || {}) : {}),
+      ...(meta || {})
+    };
+    if (!payload.scene || typeof payload.scene !== 'object') {
+      payload.scene = { meta: { campAnchor: { x: 640, y: 360 } }, layers: [] };
+    } else if (!payload.scene.meta) {
+      payload.scene = { ...payload.scene, meta: { campAnchor: { x: 640, y: 360 } } };
+    }
+    return validateBlueprintDefinition(payload, { existing, currentId: currentId || meta?.id || null, itemIds });
+  }
+
+  deleteBuildingBlueprint(gameId, blueprintId) {
+    const config = this.getBuildingBlueprintsConfig(gameId);
+    config.blueprints = (config.blueprints || []).filter(item => item && item.id !== blueprintId);
+    return config;
+  }
+
+  /**
+   * 新建建筑蓝图：以 opts.baseBlueprintId 或空白骨架为初始场景内容。
+   */
+  createBuildingBlueprint(gameId, opts = {}) {
+    const config = this.getBuildingBlueprintsConfig(gameId);
+    config.blueprints = config.blueprints || [];
+    const base = opts.baseBlueprintId
+      ? config.blueprints.find(item => item?.id === opts.baseBlueprintId)
+      : null;
+    const scene = base?.scene ? structuredClone(base.scene) : {
+      width: 1280,
+      height: 720,
+      backgroundColor: '#2a3a1a',
+      type: 'terrain',
+      meta: { campAnchor: { x: 640, y: 360 } },
+      layers: [
+        { id: 'layer_placement', name: '建筑与人员', visible: true, locked: false, objects: [] },
+        { id: 'layer_logic', name: '逻辑对象', visible: true, locked: false, objects: [] }
+      ]
+    };
+    if (opts.sceneMeta && typeof opts.sceneMeta === 'object') {
+      scene.meta = { ...(scene.meta && typeof scene.meta === 'object' ? scene.meta : {}), ...structuredClone(opts.sceneMeta) };
+    }
+    const id = opts.id || `blueprint.${opts.blueprintType || 'camp'}.${Date.now().toString(36)}`;
+    const entry = normalizeBlueprint({
+      id,
+      name: opts.name || '新蓝图',
+      blueprintType: opts.blueprintType || 'camp',
+      level: opts.level || 1,
+      description: opts.description || '',
+      requiredResources: opts.requiredResources || [],
+      capacity: opts.capacity || {},
+      effects: opts.effects || {},
+      fenceDefaults: opts.fenceDefaults || null,
+      staff: opts.staff || [],
+      requires: opts.requires || [],
+      scene
+    }, id);
+    config.blueprints.push(entry);
+    return { blueprint: entry, config };
+  }
+
   /**
    * 获取所有场景模板（含默认模板 id）
    * @returns {{ defaultTemplateId:string, templates:Array }}

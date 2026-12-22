@@ -207,12 +207,16 @@ export class CampSitePanel extends UIElement {
     ctx.fillStyle = LABEL_COLOR;
     ctx.fillText('外形', rowLeft, cursorY);
     let chipX = rowLeft + 42;
-    for (const shape of [
+    const shapeDefinitions = [
       { key: 'circle', label: '圆形' },
       { key: 'square', label: '方形' },
       { key: 'hexagon', label: '六边形' },
       { key: 'octagon', label: '八边形' }
-    ]) {
+    ];
+    const allowed = Array.isArray(snapshot.allowedShapes) && snapshot.allowedShapes.length > 0
+      ? shapeDefinitions.filter(shape => snapshot.allowedShapes.includes(shape.key))
+      : shapeDefinitions;
+    for (const shape of allowed) {
       const rect = { x: chipX, y: cursorY - 11, width: 56, height: 22 };
       this._shapeChips.push({ ...rect, key: shape.key });
       this._chip(ctx, rect, shape.label, snapshot.shape === shape.key);

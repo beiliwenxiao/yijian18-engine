@@ -58,6 +58,32 @@
         .editor-panel { flex: 1; overflow: hidden; display: none; }
         .editor-panel.active { display: flex; flex-direction: column; }
         .panel-container { flex: 1; overflow: hidden; min-height: 0; }
+        /* 建筑蓝图属性条 */
+        .blueprint-attrs-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #14243f; border-bottom: 1px solid #2a3a5e; font-size: 12px; color: #cfe3ff; flex-shrink: 0; overflow-x: auto; white-space: nowrap; }
+        .blueprint-attrs-bar .bp-badge { padding: 2px 8px; border-radius: 10px; background: #1f4e79; color: #8fd6ff; font-weight: bold; }
+        .blueprint-attrs-bar .bp-meta-label { color: #7f95b8; }
+        .blueprint-attrs-bar .bp-meta-value { color: #f0d080; }
+        .blueprint-attrs-bar button { padding: 4px 10px; background: #3a4a7e; border: none; border-radius: 4px; color: #fff; cursor: pointer; font-size: 12px; }
+        .blueprint-attrs-bar button:hover { background: #4a5a9e; }
+        .blueprint-attrs-bar .bp-spacer { flex: 1; }
+        /* 建筑蓝图属性弹窗 */
+        .bp-modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 9800; display: none; align-items: center; justify-content: center; }
+        .bp-modal-mask.visible { display: flex; }
+        .bp-modal { width: 560px; max-width: calc(100vw - 32px); max-height: calc(100vh - 48px); overflow-y: auto; background: #16213e; border: 1px solid #3a5a9e; border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,.55); padding: 16px 18px; }
+        .bp-modal h3 { font-size: 15px; color: #8fd6ff; margin-bottom: 12px; }
+        .bp-modal-row { display: flex; gap: 10px; margin-bottom: 10px; }
+        .bp-modal-field { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9fb4d4; }
+        .bp-modal-field input, .bp-modal-field select, .bp-modal-field textarea { background: #0f1930; border: 1px solid #2a3a5e; border-radius: 4px; color: #eef4ff; padding: 6px 8px; font-size: 13px; font-family: inherit; }
+        .bp-modal-field textarea { resize: vertical; min-height: 52px; }
+        .bp-resource-row { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; }
+        .bp-resource-row input { background: #0f1930; border: 1px solid #2a3a5e; border-radius: 4px; color: #eef4ff; padding: 5px 8px; font-size: 12px; }
+        .bp-resource-row input.bp-resource-id { flex: 1; }
+        .bp-resource-row input.bp-resource-qty { width: 90px; }
+        .bp-resource-row button, .bp-modal-actions button { padding: 5px 10px; background: #3a4a7e; border: none; border-radius: 4px; color: #fff; cursor: pointer; font-size: 12px; }
+        .bp-resource-row button:hover, .bp-modal-actions button:hover { background: #4a5a9e; }
+        .bp-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+        .bp-modal-actions .bp-primary { background: #2e7d32; }
+        .bp-modal-actions .bp-primary:hover { background: #388e3c; }
     </style>
 </head>
 <body>
@@ -75,6 +101,7 @@
                             <option value="normal">普通场景</option>
                             <option value="worldChunk">大地图块</option>
                             <option value="template">场景模板</option>
+                            <option value="blueprint">建筑蓝图</option>
                         </select>
                         <select id="scene-filter-worldmap" style="display: none;"></select>
                     </div>
@@ -83,6 +110,7 @@
                 <div class="scene-sidebar-footer">
                     <button id="new-scene-btn">+ 新建场景</button>
                     <button id="new-template-btn" title="新建场景模板">+ 模板</button>
+                    <button id="new-blueprint-btn" title="新建建筑蓝图">+ 蓝图</button>
                 </div>
             </div>
 
@@ -97,6 +125,7 @@
                 </div>
 
                 <div class="editor-panel active" id="scene-panel">
+                    <div id="blueprint-attrs-bar" class="blueprint-attrs-bar" style="display:none;"></div>
                     <div class="panel-container" id="scene-editor-container"></div>
                 </div>
 
@@ -107,6 +136,111 @@
                 <div class="editor-panel" id="behavior-panel">
                     <div class="panel-container" id="behavior-editor-container"></div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 建筑蓝图属性编辑弹窗 -->
+    <div id="bp-meta-modal" class="bp-modal-mask">
+        <div class="bp-modal">
+            <h3 id="bp-meta-title">建筑蓝图属性</h3>
+            <div class="bp-modal-row">
+                <label class="bp-modal-field">蓝图 ID
+                    <input id="bp-meta-id" type="text" placeholder="blueprint.camp.l4" />
+                </label>
+                <label class="bp-modal-field">名称
+                    <input id="bp-meta-name" type="text" placeholder="大营" />
+                </label>
+            </div>
+            <div class="bp-modal-row">
+                <label class="bp-modal-field">蓝图类型
+                    <select id="bp-meta-type">
+                        <option value="camp">营地</option>
+                        <option value="city">城池</option>
+                        <option value="fortress">要塞</option>
+                        <option value="pass">关隘</option>
+                        <option value="bridge">桥</option>
+                        <option value="building">建筑</option>
+                    </select>
+                </label>
+                <label class="bp-modal-field">等级
+                    <input id="bp-meta-level" type="number" min="1" step="1" value="1" />
+                </label>
+            </div>
+            <div class="bp-modal-row">
+                <label class="bp-modal-field">描述
+                    <textarea id="bp-meta-desc" placeholder="蓝图用途说明"></textarea>
+                </label>
+            </div>
+            <div class="bp-modal-row">
+                <label class="bp-modal-field">基础粮草上限
+                    <input id="bp-meta-food" type="number" min="0" step="1" placeholder="留空=按等级公式" />
+                </label>
+                <label class="bp-modal-field">基础驻军上限
+                    <input id="bp-meta-garrison" type="number" min="0" step="1" placeholder="留空=0" />
+                </label>
+            </div>
+            <div class="bp-modal-row">
+                <label class="bp-modal-field">可用外形（逗号分隔，如 circle,square）
+                    <input id="bp-meta-shapes" type="text" placeholder="circle,square,hexagon,octagon" />
+                </label>
+                <label class="bp-modal-field">解锁工位（逗号分隔）
+                    <input id="bp-meta-stations" type="text" placeholder="station.tannery,station.forge.anvil" />
+                </label>
+            </div>
+            <div class="bp-modal-row" style="align-items:center;">
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#9fb4d4;cursor:pointer;">
+                    <input id="bp-meta-logistics" type="checkbox" /> 解锁后勤自动运输
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#9fb4d4;cursor:pointer;">
+                    <input id="bp-meta-cavalry" type="checkbox" /> 开放骑兵训练
+                </label>
+            </div>
+            <div class="bp-modal-row">
+                <label class="bp-modal-field">内容原点（锚点）X
+                    <input id="bp-meta-anchor-x" type="number" step="1" placeholder="营地中心 X" />
+                </label>
+                <label class="bp-modal-field">内容原点（锚点）Y
+                    <input id="bp-meta-anchor-y" type="number" step="1" placeholder="营地中心 Y" />
+                </label>
+            </div>
+            <div class="bp-modal-row">
+                <label class="bp-modal-field">默认半径
+                    <input id="bp-meta-radius" type="number" min="0" step="1" placeholder="营地默认落位半径" />
+                </label>
+                <label class="bp-modal-field">默认外形
+                    <input id="bp-meta-default-shape" type="text" placeholder="circle / square / hexagon / octagon" />
+                </label>
+            </div>
+            <div class="bp-modal-row">
+                <label class="bp-modal-field">默认栅栏材质
+                    <input id="bp-meta-fence-style" type="text" placeholder="wood / barricade / wall" />
+                </label>
+                <label class="bp-modal-field">默认营门数量
+                    <input id="bp-meta-gate-count" type="number" min="1" step="1" placeholder="1" />
+                </label>
+            </div>
+            <div class="bp-modal-field" style="margin-bottom:4px;">人员 / 岗位（角色 + 数量）</div>
+            <div id="bp-meta-staff-rows"></div>
+            <button id="bp-meta-add-staff" type="button" style="padding:4px 10px;background:#3a4a7e;border:none;border-radius:4px;color:#fff;cursor:pointer;font-size:12px;margin-bottom:10px;">+ 添加人员</button>
+            <div class="bp-modal-field" style="margin-bottom:4px;">前置条件（字段路径 + 操作 + 值；可空）</div>
+            <div id="bp-meta-requires-rows"></div>
+            <button id="bp-meta-add-require" type="button" style="padding:4px 10px;background:#3a4a7e;border:none;border-radius:4px;color:#fff;cursor:pointer;font-size:12px;margin-bottom:10px;">+ 添加前置条件</button>
+            <div class="bp-modal-field" style="margin-bottom:4px;">需要资源</div>
+            <datalist id="bp-resource-options">
+                <option value="resource.wood"></option>
+                <option value="resource.iron"></option>
+                <option value="resource.food"></option>
+                <option value="resource.herb"></option>
+                <option value="resource.leather"></option>
+                <option value="resource.iron_ingot"></option>
+                <option value="currency.copper"></option>
+            </datalist>
+            <div id="bp-meta-resources"></div>
+            <button id="bp-meta-add-resource" type="button" style="padding:4px 10px;background:#3a4a7e;border:none;border-radius:4px;color:#fff;cursor:pointer;font-size:12px;">+ 添加资源</button>
+            <div class="bp-modal-actions">
+                <button id="bp-meta-cancel" type="button">取消</button>
+                <button id="bp-meta-save" class="bp-primary" type="button">保存</button>
             </div>
         </div>
     </div>
@@ -146,6 +280,9 @@
 
             // 当前正在编辑的模板 id（编辑模板而非游戏场景时为非空）
             let editingTemplateId = null;
+            // 当前正在编辑的建筑蓝图 id（独立资产类型：类型/等级/需要资源 + 布局内容）
+            let editingBlueprintId = null;
+            await ctx.dataManager.loadBuildingBlueprints(gameId);
 
             // 渲染场景列表
             function renderSceneList() {
@@ -158,6 +295,12 @@
                 if (filter === 'template') {
                     list.innerHTML = buildTemplateSectionHtml();
                     bindTemplateItems();
+                    return;
+                }
+                // 「建筑蓝图」筛选：列表只显示建筑蓝图分组
+                if (filter === 'blueprint') {
+                    list.innerHTML = buildBlueprintSectionHtml();
+                    bindBlueprintItems();
                     return;
                 }
 
@@ -181,31 +324,37 @@
                     </div>
                 `).join('') || '<div style="padding: 20px; text-align: center; color: #666;">暂无场景</div>';
 
-                // 末尾始终附上「场景模板」分组，方便直接查看/编辑模板
-                list.innerHTML = listHtml + buildTemplateSectionHtml();
+                // 末尾始终附上「场景模板」「建筑蓝图」分组，方便直接查看/编辑
+                list.innerHTML = listHtml + buildTemplateSectionHtml() + buildBlueprintSectionHtml();
 
-                list.querySelectorAll('.scene-item:not(.template-item)').forEach(item => {
+                list.querySelectorAll('.scene-item:not(.template-item):not(.blueprint-item)').forEach(item => {
                     item.addEventListener('click', async () => {
                         const sid = item.dataset.id;
                         const previousSceneId = ctx.currentSceneId;
                         const previousTemplateId = editingTemplateId;
+                        const previousBlueprintId = editingBlueprintId;
                         const previousUrl = window.location.href;
                         editingTemplateId = null;
+                        editingBlueprintId = null;
                         ctx.currentSceneId = sid;
                         // 更新 URL 但不刷新页面
                         const url = new URL(window.location);
                         url.searchParams.set('sceneId', sid);
+                        url.searchParams.delete('blueprint');
                         window.history.replaceState({}, '', url);
                         const loaded = await loadSceneEditor(sid);
                         if (loaded === false) {
                             ctx.currentSceneId = previousSceneId;
                             editingTemplateId = previousTemplateId;
+                            editingBlueprintId = previousBlueprintId;
                             window.history.replaceState({}, '', previousUrl);
                         }
                         renderSceneList();
+                        renderBlueprintAttrsBar();
                     });
                 });
                 bindTemplateItems();
+                bindBlueprintItems();
             }
 
             // 用当前筛选出的 worldChunk 场景填充「大地图」子筛选下拉
@@ -255,6 +404,659 @@
                     e.stopPropagation();
                     await createNewTemplate();
                 });
+            }
+
+            // ─── 建筑蓝图（独立资产类型） ────────────────────────────────────────
+            const BLUEPRINT_TYPE_LABELS = { camp: '营地', city: '城池', fortress: '要塞', pass: '关隘', bridge: '桥', building: '建筑' };
+
+            /** 蓝图校验提示（编辑器提示用，不阻断保存）：等级链断档/同等级重复/缺布局/缺营地锚点。 */
+            function blueprintWarnings(bp, allBlueprints) {
+                const warnings = [];
+                const sameType = (allBlueprints || []).filter(entry => entry && entry.blueprintType === bp.blueprintType);
+                const sameLevelCount = sameType.filter(entry => Math.floor(Number(entry.level) || 1) === Math.floor(Number(bp.level) || 1)).length;
+                if (sameLevelCount > 1) warnings.push(`同类型同等级存在 ${sameLevelCount} 条蓝图`);
+                const levels = [...new Set(sameType.map(entry => Math.max(1, Math.floor(Number(entry.level) || 1))))].sort((a, b) => a - b);
+                const expected = levels.length > 0 ? levels[levels.length - 1] : 1;
+                const missing = [];
+                for (let level = 1; level <= expected; level += 1) {
+                    if (!levels.includes(level)) missing.push(level);
+                }
+                if (missing.length > 0) warnings.push(`等级链缺 L${missing.join('/L')}`);
+                const layers = bp.scene?.layers;
+                if (!Array.isArray(layers)) warnings.push('缺少布局内容（scene.layers）');
+                if (bp.blueprintType === 'camp' && !bp.scene?.meta?.campAnchor) {
+                    warnings.push('营地蓝图缺少 meta.campAnchor（原点=营地中心）');
+                }
+                return warnings;
+            }
+
+            function buildBlueprintSectionHtml() {
+                const blueprints = ctx.dataManager.getBuildingBlueprints(gameId);
+                const typeOrder = Object.keys(BLUEPRINT_TYPE_LABELS);
+                const groups = typeOrder.map(type => {
+                    const list = blueprints
+                        .filter(bp => bp && bp.blueprintType === type)
+                        .sort((a, b) => Math.max(1, Number(a.level) || 1) - Math.max(1, Number(b.level) || 1));
+                    if (list.length === 0) return '';
+                    const items = list.map(bp => {
+                        const warnings = blueprintWarnings(bp, blueprints);
+                        const warnHtml = warnings.length > 0
+                            ? `<span title="${warnings.join('；')}" style="color:#ffb74d;margin-left:4px;">⚠</span>`
+                            : '';
+                        return `
+                    <div class="scene-item blueprint-item ${editingBlueprintId === bp.id ? 'active' : ''}" data-bp-id="${bp.id}" title="${bp.description || ''}">
+                        <span class="scene-name">🏗 ${bp.name} <span class="scene-id">${BLUEPRINT_TYPE_LABELS[bp.blueprintType] || bp.blueprintType} L${bp.level}</span>${warnHtml}</span>
+                        <div class="scene-actions">
+                            <button data-bp-action="meta" title="编辑属性">属性</button>
+                            <button data-bp-action="copy" title="复制为新的建筑蓝图">复制</button>
+                            <button data-bp-action="edit">编辑</button>
+                            <button data-bp-action="delete">×</button>
+                        </div>
+                    </div>`;
+                    }).join('');
+                    return `
+                        <div class="bp-type-group" data-bp-type="${type}">
+                            <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 8px 2px;color:#7fb3d5;font-size:11px;font-weight:bold;letter-spacing:1px;">
+                                <span>${BLUEPRINT_TYPE_LABELS[type]}蓝图</span>
+                                <span style="color:#6f86a8;font-weight:normal;">${list.length} 个</span>
+                            </div>
+                            ${items}
+                        </div>`;
+                }).filter(Boolean).join('');
+                return `
+                    <div class="scene-template-section" style="margin-top:10px;border-top:1px solid #3a3a3a;padding-top:6px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 8px;color:#4fc3f7;font-size:12px;font-weight:bold;">
+                            <span>建筑蓝图</span>
+                            <button id="inline-add-blueprint" title="新建建筑蓝图" style="padding:0 6px;background:none;border:none;color:#4fc3f7;cursor:pointer;font-size:14px;">＋</button>
+                        </div>
+                        ${groups || '<div style="padding:8px;color:#666;font-size:12px;text-align:center;">暂无建筑蓝图</div>'}
+                    </div>`;
+            }
+
+            function bindBlueprintItems() {
+                document.querySelectorAll('#scene-list .blueprint-item').forEach(item => {
+                    item.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        const action = e.target.dataset.bpAction;
+                        const id = item.dataset.bpId;
+                        if (action === 'delete') await deleteBuildingBlueprint(id);
+                        else if (action === 'meta') await editBuildingBlueprintMeta(id);
+                        else if (action === 'copy') await copyBuildingBlueprint(id);
+                        else editBuildingBlueprint(id);
+                    });
+                });
+                const addBtn = document.getElementById('inline-add-blueprint');
+                if (addBtn) addBtn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    await createNewBuildingBlueprint();
+                });
+            }
+
+            /** 顶栏属性条：编辑建筑蓝图时展示名称/类型/等级/资源/容量，并提供属性编辑入口。 */
+            function renderBlueprintAttrsBar() {
+                const bar = document.getElementById('blueprint-attrs-bar');
+                if (!bar) return;
+                const bp = editingBlueprintId
+                    ? ctx.dataManager.getBuildingBlueprint(gameId, editingBlueprintId)
+                    : null;
+                if (!bp) {
+                    bar.style.display = 'none';
+                    bar.innerHTML = '';
+                    return;
+                }
+                bar.style.display = 'flex';
+                bar.innerHTML = '';
+                const add = (tag, className, text) => {
+                    const el = document.createElement(tag);
+                    if (className) el.className = className;
+                    if (text !== undefined) el.textContent = text;
+                    bar.appendChild(el);
+                    return el;
+                };
+                add('span', 'bp-badge', '建筑蓝图');
+                add('span', null, `ID：${bp.id}`);
+                add('span', 'bp-meta-value', `名称：${bp.name}`);
+                add('span', 'bp-meta-label', '类型/等级：');
+                add('span', 'bp-meta-value', `${BLUEPRINT_TYPE_LABELS[bp.blueprintType] || bp.blueprintType} · L${bp.level}`);
+                const resText = (bp.requiredResources || [])
+                    .map(entry => `${String(entry.itemId).replace(/^resource\./, '').replace(/^currency\./, '')}×${entry.quantity}`)
+                    .join('、') || '无';
+                add('span', 'bp-meta-label', '需要资源：');
+                add('span', 'bp-meta-value', resText);
+                const cap = bp.capacity || {};
+                const capParts = [];
+                if (cap.food != null) capParts.push(`粮草上限 ${cap.food}`);
+                if (cap.garrison != null) capParts.push(`驻军上限 ${cap.garrison}`);
+                if (capParts.length > 0) {
+                    add('span', 'bp-meta-label', '容量：');
+                    add('span', 'bp-meta-value', capParts.join(' / '));
+                }
+                const effects = bp.effects && typeof bp.effects === 'object' ? bp.effects : {};
+                const effectParts = [];
+                if (Array.isArray(effects.siteShapes)) effectParts.push(`外形 ${effects.siteShapes.length} 种`);
+                if (Array.isArray(effects.unlockedStations)) effectParts.push(`工位 ${effects.unlockedStations.length} 个`);
+                if (effects.unlocksLogistics === true) effectParts.push('自动运输');
+                if (effects.cavalryTraining === true) effectParts.push('骑兵训练');
+                if (effectParts.length > 0) {
+                    add('span', 'bp-meta-label', '效果：');
+                    add('span', 'bp-meta-value', effectParts.join(' / '));
+                }
+                if (bp.fenceDefaults && (bp.fenceDefaults.style || bp.fenceDefaults.gateCount != null)) {
+                    const parts = [];
+                    if (bp.fenceDefaults.style) parts.push(bp.fenceDefaults.style);
+                    if (bp.fenceDefaults.gateCount != null) parts.push(`${bp.fenceDefaults.gateCount} 门`);
+                    add('span', 'bp-meta-label', '栅栏：');
+                    add('span', 'bp-meta-value', parts.join(' / '));
+                }
+                if (Array.isArray(bp.staff) && bp.staff.length > 0) {
+                    add('span', 'bp-meta-label', '人员：');
+                    add('span', 'bp-meta-value', bp.staff.map(entry => `${entry.role}×${entry.count}`).join('、'));
+                }
+                if (Array.isArray(bp.requires) && bp.requires.length > 0) {
+                    add('span', 'bp-meta-label', '前置：');
+                    add('span', 'bp-meta-value', bp.requires.map(entry => `${entry.path}${entry.op === 'equals' ? '=' : entry.op}${Array.isArray(entry.value) ? entry.value.join('/') : entry.value}`).join('；'));
+                }
+                const layers = Array.isArray(bp.scene?.layers) ? bp.scene.layers : [];
+                const objectCount = layers.reduce((sum, layer) => sum + (Array.isArray(layer?.objects) ? layer.objects.length : 0), 0);
+                add('span', 'bp-meta-label', '布局：');
+                add('span', 'bp-meta-value', `${layers.length} 层 / ${objectCount} 个对象`);
+                const all = ctx.dataManager.getBuildingBlueprints(gameId);
+                const warnings = blueprintWarnings(bp, all);
+                if (warnings.length > 0) {
+                    const warn = add('span', 'bp-meta-value', `⚠ ${warnings.join('；')}`);
+                    warn.style.color = '#ffb74d';
+                    warn.title = warnings.join('；');
+                }
+                add('span', 'bp-spacer', '');
+                const siblings = all
+                    .filter(entry => entry && entry.blueprintType === bp.blueprintType)
+                    .sort((a, b) => Math.max(1, Number(a.level) || 1) - Math.max(1, Number(b.level) || 1));
+                const index = siblings.findIndex(entry => entry.id === bp.id);
+                const prevBp = index > 0 ? siblings[index - 1] : null;
+                const nextBp = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
+                if (prevBp) {
+                    const prevBtn = add('button', null, `← L${prevBp.level}`);
+                    prevBtn.title = `切换到同级链上一蓝图：${prevBp.name}`;
+                    prevBtn.addEventListener('click', () => editBuildingBlueprint(prevBp.id));
+                }
+                if (nextBp) {
+                    const nextBtn = add('button', null, `L${nextBp.level} →`);
+                    nextBtn.title = `切换到同级链下一蓝图：${nextBp.name}`;
+                    nextBtn.addEventListener('click', () => editBuildingBlueprint(nextBp.id));
+                }
+                const editBtn = add('button', null, '编辑属性');
+                editBtn.addEventListener('click', () => { void editBuildingBlueprintMeta(bp.id); });
+                const copyBtn = add('button', null, '复制');
+                copyBtn.addEventListener('click', () => { void copyBuildingBlueprint(bp.id); });
+            }
+
+            function appendBlueprintResourceRow(container, itemId = '', quantity = '') {
+                const row = document.createElement('div');
+                row.className = 'bp-resource-row';
+                const idInput = document.createElement('input');
+                idInput.type = 'text';
+                idInput.className = 'bp-resource-id';
+                idInput.setAttribute('list', 'bp-resource-options');
+                idInput.placeholder = '资源 ID，如 resource.wood';
+                idInput.value = itemId;
+                const qtyInput = document.createElement('input');
+                qtyInput.type = 'number';
+                qtyInput.min = '1';
+                qtyInput.step = '1';
+                qtyInput.className = 'bp-resource-qty';
+                qtyInput.placeholder = '数量';
+                qtyInput.value = quantity === '' ? '' : String(quantity);
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.textContent = '删除';
+                removeBtn.addEventListener('click', () => row.remove());
+                row.append(idInput, qtyInput, removeBtn);
+                container.appendChild(row);
+                return row;
+            }
+
+            function appendBlueprintStaffRow(container, role = '', count = '') {
+                const row = document.createElement('div');
+                row.className = 'bp-resource-row bp-staff-row';
+                const roleInput = document.createElement('input');
+                roleInput.type = 'text';
+                roleInput.className = 'bp-staff-role';
+                roleInput.placeholder = '角色，如 worker / porter / guard';
+                roleInput.value = role;
+                const countInput = document.createElement('input');
+                countInput.type = 'number';
+                countInput.min = '1';
+                countInput.step = '1';
+                countInput.className = 'bp-resource-qty bp-staff-count';
+                countInput.placeholder = '人数';
+                countInput.value = count === '' ? '' : String(count);
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.textContent = '删除';
+                removeBtn.addEventListener('click', () => row.remove());
+                row.append(roleInput, countInput, removeBtn);
+                container.appendChild(row);
+                return row;
+            }
+
+            function appendBlueprintRequireRow(container, condition = {}) {
+                const row = document.createElement('div');
+                row.className = 'bp-resource-row bp-require-row';
+                const pathInput = document.createElement('input');
+                pathInput.type = 'text';
+                pathInput.className = 'bp-require-path';
+                pathInput.placeholder = '字段，如 s02CampHandover';
+                pathInput.value = condition.path || '';
+                const opSelect = document.createElement('select');
+                opSelect.className = 'bp-require-op';
+                for (const [value, label] of [['equals', '='], ['notEquals', '≠'], ['in', 'in'], ['gte', '≥'], ['lte', '≤'], ['exists', '存在']]) {
+                    const option = document.createElement('option');
+                    option.value = value;
+                    option.textContent = label;
+                    opSelect.appendChild(option);
+                }
+                opSelect.value = ['equals', 'notEquals', 'in', 'gte', 'lte', 'exists'].includes(condition.op) ? condition.op : 'equals';
+                opSelect.style.background = '#0f1930';
+                opSelect.style.border = '1px solid #2a3a5e';
+                opSelect.style.borderRadius = '4px';
+                opSelect.style.color = '#eef4ff';
+                opSelect.style.padding = '5px 6px';
+                opSelect.style.fontSize = '12px';
+                const valueInput = document.createElement('input');
+                valueInput.type = 'text';
+                valueInput.className = 'bp-require-value';
+                valueInput.style.flex = '1';
+                valueInput.style.background = '#0f1930';
+                valueInput.style.border = '1px solid #2a3a5e';
+                valueInput.style.borderRadius = '4px';
+                valueInput.style.color = '#eef4ff';
+                valueInput.style.padding = '5px 8px';
+                valueInput.style.fontSize = '12px';
+                valueInput.placeholder = '值（in 用逗号分隔，exists 用 true/false）';
+                valueInput.value = Array.isArray(condition.value) ? condition.value.join(',') : (condition.value === undefined || condition.value === null ? '' : String(condition.value));
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.textContent = '删除';
+                removeBtn.addEventListener('click', () => row.remove());
+                row.append(pathInput, opSelect, valueInput, removeBtn);
+                container.appendChild(row);
+                return row;
+            }
+
+            /**
+             * 建筑蓝图属性弹窗（名称/类型/等级/描述/容量/需要资源/默认栅栏/人员/前置条件）。
+             * @returns {Promise<Object|null>} 取消返回 null
+             */
+            function openBlueprintMetaDialog(initial = {}, { creating = false } = {}) {
+                return new Promise(resolve => {
+                    const mask = document.getElementById('bp-meta-modal');
+                    const titleEl = document.getElementById('bp-meta-title');
+                    const idInput = document.getElementById('bp-meta-id');
+                    const nameInput = document.getElementById('bp-meta-name');
+                    const typeSelect = document.getElementById('bp-meta-type');
+                    const levelInput = document.getElementById('bp-meta-level');
+                    const descInput = document.getElementById('bp-meta-desc');
+                    const foodInput = document.getElementById('bp-meta-food');
+                    const garrisonInput = document.getElementById('bp-meta-garrison');
+                    const shapesInput = document.getElementById('bp-meta-shapes');
+                    const stationsInput = document.getElementById('bp-meta-stations');
+                    const logisticsInput = document.getElementById('bp-meta-logistics');
+                    const cavalryInput = document.getElementById('bp-meta-cavalry');
+                    const anchorXInput = document.getElementById('bp-meta-anchor-x');
+                    const anchorYInput = document.getElementById('bp-meta-anchor-y');
+                    const radiusInput = document.getElementById('bp-meta-radius');
+                    const defaultShapeInput = document.getElementById('bp-meta-default-shape');
+                    const fenceStyleInput = document.getElementById('bp-meta-fence-style');
+                    const gateCountInput = document.getElementById('bp-meta-gate-count');
+                    const staffBox = document.getElementById('bp-meta-staff-rows');
+                    const addStaffBtn = document.getElementById('bp-meta-add-staff');
+                    const requiresBox = document.getElementById('bp-meta-requires-rows');
+                    const addRequireBtn = document.getElementById('bp-meta-add-require');
+                    const resourcesBox = document.getElementById('bp-meta-resources');
+                    const addBtn = document.getElementById('bp-meta-add-resource');
+                    const saveBtn = document.getElementById('bp-meta-save');
+                    const cancelBtn = document.getElementById('bp-meta-cancel');
+                    if (!mask || !nameInput || !saveBtn || !cancelBtn) { resolve(null); return; }
+                    titleEl.textContent = creating ? '新建建筑蓝图' : '编辑建筑蓝图属性';
+                    idInput.value = initial.id || '';
+                    idInput.disabled = !creating;
+                    nameInput.value = initial.name || '';
+                    typeSelect.value = Object.keys(BLUEPRINT_TYPE_LABELS).includes(initial.blueprintType)
+                        ? initial.blueprintType : 'camp';
+                    levelInput.value = String(Math.max(1, Math.floor(Number(initial.level) || 1)));
+                    descInput.value = initial.description || '';
+                    const cap = initial.capacity && typeof initial.capacity === 'object' ? initial.capacity : {};
+                    const initialEffects = initial.effects && typeof initial.effects === 'object' ? initial.effects : {};
+                    foodInput.value = cap.food != null ? String(cap.food) : '';
+                    garrisonInput.value = cap.garrison != null ? String(cap.garrison) : '';
+                    if (shapesInput) shapesInput.value = Array.isArray(initialEffects.siteShapes) ? initialEffects.siteShapes.join(',') : '';
+                    if (stationsInput) stationsInput.value = Array.isArray(initialEffects.unlockedStations) ? initialEffects.unlockedStations.join(',') : '';
+                    if (logisticsInput) logisticsInput.checked = initialEffects.unlocksLogistics === true;
+                    if (cavalryInput) cavalryInput.checked = initialEffects.cavalryTraining === true;
+                    const initialSceneMeta = initial.scene && typeof initial.scene === 'object' && initial.scene.meta && typeof initial.scene.meta === 'object'
+                        ? initial.scene.meta : {};
+                    const initialAnchor = initialSceneMeta.campAnchor && typeof initialSceneMeta.campAnchor === 'object'
+                        ? initialSceneMeta.campAnchor : null;
+                    if (anchorXInput) anchorXInput.value = initialAnchor && Number.isFinite(Number(initialAnchor.x)) ? String(initialAnchor.x) : '';
+                    if (anchorYInput) anchorYInput.value = initialAnchor && Number.isFinite(Number(initialAnchor.y)) ? String(initialAnchor.y) : '';
+                    if (radiusInput) radiusInput.value = initialSceneMeta.campRadius != null && Number.isFinite(Number(initialSceneMeta.campRadius)) ? String(initialSceneMeta.campRadius) : '';
+                    if (defaultShapeInput) defaultShapeInput.value = typeof initialSceneMeta.campShape === 'string' ? initialSceneMeta.campShape : '';
+                    const initialFence = initial.fenceDefaults && typeof initial.fenceDefaults === 'object' ? initial.fenceDefaults : {};
+                    if (fenceStyleInput) fenceStyleInput.value = initialFence.style || '';
+                    if (gateCountInput) gateCountInput.value = initialFence.gateCount != null ? String(initialFence.gateCount) : '';
+                    if (staffBox) {
+                        staffBox.innerHTML = '';
+                        for (const entry of Array.isArray(initial.staff) ? initial.staff : []) {
+                            appendBlueprintStaffRow(staffBox, entry.role || '', entry.count ?? '');
+                        }
+                        if (staffBox.children.length === 0) appendBlueprintStaffRow(staffBox, '', '');
+                    }
+                    if (requiresBox) {
+                        requiresBox.innerHTML = '';
+                        for (const condition of Array.isArray(initial.requires) ? initial.requires : []) {
+                            appendBlueprintRequireRow(requiresBox, condition);
+                        }
+                    }
+                    resourcesBox.innerHTML = '';
+                    for (const entry of Array.isArray(initial.requiredResources) ? initial.requiredResources : []) {
+                        appendBlueprintResourceRow(resourcesBox, entry.itemId || '', entry.quantity ?? '');
+                    }
+                    if (resourcesBox.children.length === 0) appendBlueprintResourceRow(resourcesBox, '', '');
+                    const finish = value => {
+                        mask.classList.remove('visible');
+                        mask.onclick = null;
+                        resolve(value);
+                    };
+                    cancelBtn.onclick = () => finish(null);
+                    mask.onclick = event => { if (event.target === mask) finish(null); };
+                    addBtn.onclick = () => appendBlueprintResourceRow(resourcesBox, '', '');
+                    if (addStaffBtn) addStaffBtn.onclick = () => appendBlueprintStaffRow(staffBox, '', '');
+                    if (addRequireBtn) addRequireBtn.onclick = () => appendBlueprintRequireRow(requiresBox, {});
+                    saveBtn.onclick = () => {
+                        const id = String(idInput.value || '').trim();
+                        if (!id) { alert('请输入蓝图 ID'); return; }
+                        if (!/^[A-Za-z0-9_.-]+$/.test(id)) { alert('蓝图 ID 只能包含字母、数字、下划线、点与短横线'); return; }
+                        const existingById = ctx.dataManager.getBuildingBlueprint(gameId, id);
+                        if (creating && existingById) {
+                            alert('已存在相同 ID 的建筑蓝图');
+                            return;
+                        }
+                        const name = String(nameInput.value || '').trim();
+                        if (!name) { alert('请输入蓝图名称'); return; }
+                        const blueprintType = typeSelect.value;
+                        const level = Math.max(1, Math.floor(Number(levelInput.value) || 1));
+                        const conflict = ctx.dataManager.getBuildingBlueprints(gameId).find(entry => (
+                            entry && entry.id !== id && entry.blueprintType === blueprintType && entry.level === level
+                        ));
+                        if (conflict) {
+                            alert(`同类型同等级已存在建筑蓝图：「${conflict.name}」（${conflict.id}）。不能创建同等级变体，请调整类型或等级。`);
+                            return;
+                        }
+                        const requiredResources = [];
+                        const seenItemIds = new Set();
+                        for (const row of resourcesBox.querySelectorAll('.bp-resource-row')) {
+                            const itemId = String(row.querySelector('.bp-resource-id')?.value || '').trim();
+                            const qty = Math.max(0, Math.floor(Number(row.querySelector('.bp-resource-qty')?.value) || 0));
+                            if (!itemId && qty <= 0) continue;
+                            if (!itemId) { alert('需要资源的物品 ID 不能为空'); return; }
+                            if (qty <= 0) { alert(`资源 ${itemId} 的数量必须大于 0`); return; }
+                            if (seenItemIds.has(itemId)) { alert(`需要资源中存在重复物品：${itemId}`); return; }
+                            seenItemIds.add(itemId);
+                            requiredResources.push({ itemId, quantity: qty });
+                        }
+                        const capacity = { ...cap };
+                        const foodRaw = String(foodInput.value || '').trim();
+                        const garrisonRaw = String(garrisonInput.value || '').trim();
+                        if (foodRaw === '') delete capacity.food;
+                        else capacity.food = Math.max(0, Math.floor(Number(foodRaw) || 0));
+                        if (garrisonRaw === '') delete capacity.garrison;
+                        else capacity.garrison = Math.max(0, Math.floor(Number(garrisonRaw) || 0));
+                        const effects = { ...initialEffects };
+                        const parseList = value => String(value || '').split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
+                        const shapes = parseList(shapesInput?.value);
+                        const stations = parseList(stationsInput?.value);
+                        if (shapes.length > 0) effects.siteShapes = [...new Set(shapes)];
+                        else delete effects.siteShapes;
+                        if (stations.length > 0) effects.unlockedStations = [...new Set(stations)];
+                        else delete effects.unlockedStations;
+                        if (logisticsInput?.checked === true) effects.unlocksLogistics = true;
+                        else delete effects.unlocksLogistics;
+                        if (cavalryInput?.checked === true) effects.cavalryTraining = true;
+                        else delete effects.cavalryTraining;
+                        const sceneMeta = {};
+                        const anchorX = anchorXInput?.value?.trim() === '' ? null : Number(anchorXInput.value);
+                        const anchorY = anchorYInput?.value?.trim() === '' ? null : Number(anchorYInput.value);
+                        if (anchorX != null && anchorY != null && Number.isFinite(anchorX) && Number.isFinite(anchorY)) {
+                            sceneMeta.campAnchor = { x: anchorX, y: anchorY };
+                        }
+                        const radiusRaw = radiusInput?.value?.trim() || '';
+                        if (radiusRaw !== '' && Number.isFinite(Number(radiusRaw))) {
+                            sceneMeta.campRadius = Math.max(0, Number(radiusRaw));
+                        }
+                        const shapeRaw = String(defaultShapeInput?.value || '').trim();
+                        if (shapeRaw !== '') sceneMeta.campShape = shapeRaw;
+                        const fenceStyle = String(fenceStyleInput?.value || '').trim();
+                        const gateCountRaw = String(gateCountInput?.value || '').trim();
+                        const fenceDefaults = {};
+                        if (fenceStyle !== '') fenceDefaults.style = fenceStyle;
+                        if (gateCountRaw !== '' && Number.isFinite(Number(gateCountRaw))) {
+                            fenceDefaults.gateCount = Math.max(1, Math.floor(Number(gateCountRaw)));
+                        }
+                        const staff = [];
+                        for (const row of (staffBox?.querySelectorAll('.bp-staff-row') || [])) {
+                            const role = String(row.querySelector('.bp-staff-role')?.value || '').trim();
+                            const count = Math.max(0, Math.floor(Number(row.querySelector('.bp-staff-count')?.value) || 0));
+                            if (!role && count <= 0) continue;
+                            if (!role || count <= 0) { alert('人员/岗位需要填写角色且人数大于 0'); return; }
+                            staff.push({ role, count });
+                        }
+                        const requires = [];
+                        for (const row of (requiresBox?.querySelectorAll('.bp-require-row') || [])) {
+                            const path = String(row.querySelector('.bp-require-path')?.value || '').trim();
+                            const op = String(row.querySelector('.bp-require-op')?.value || 'equals');
+                            const rawValue = String(row.querySelector('.bp-require-value')?.value || '').trim();
+                            if (!path) continue;
+                            let value = rawValue;
+                            if (op === 'in') value = rawValue.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
+                            else if (op === 'exists') value = rawValue !== 'false';
+                            else if (rawValue !== '' && Number.isFinite(Number(rawValue))) value = Number(rawValue);
+                            requires.push({ path, op, value });
+                        }
+                        const result = {
+                            id,
+                            name,
+                            blueprintType,
+                            level,
+                            description: String(descInput.value || ''),
+                            requiredResources,
+                            capacity,
+                            effects,
+                            fenceDefaults: Object.keys(fenceDefaults).length > 0 ? fenceDefaults : null,
+                            staff,
+                            requires,
+                            sceneMeta
+                        };
+                        // 需要资源引用校验：取当前工程的物品库 ID 集合（含 resource.* / currency.*）
+                        let itemIds = null;
+                        try {
+                            const projectPath = ctx._canonicalProjectPath?.();
+                            const project = projectPath
+                                ? ctx.documentService?.requireProject?.(projectPath)?.getCandidate?.()?.project
+                                : null;
+                            const items = project?.library?.items;
+                            if (Array.isArray(items)) {
+                                itemIds = new Set(items.map(item => item?.id).filter(Boolean));
+                            }
+                        } catch (error) {
+                            itemIds = null;
+                        }
+                        const validation = ctx.dataManager.validateBuildingBlueprint(gameId, result, {
+                            currentId: creating ? null : id,
+                            itemIds
+                        });
+                        if (validation?.ok !== true) {
+                            alert('建筑蓝图校验未通过：\n' + (validation?.errors || ['未知错误']).join('\n'));
+                            return;
+                        }
+                        finish(result);
+                    };
+                    mask.classList.add('visible');
+                    nameInput.focus();
+                });
+            }
+
+            async function saveBlueprintsToFile() {
+                try {
+                    const cfg = structuredClone(ctx.dataManager.getBuildingBlueprintsConfig(gameId));
+                    const response = await fetch('/api/save-file', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            path: ctx.dataManager.buildingBlueprintsPath(gameId),
+                            content: JSON.stringify(cfg, null, 2)
+                        })
+                    });
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok || result?.ok !== true) {
+                        const message = result.error || `建筑蓝图保存 HTTP ${response.status}`;
+                        return { ok: false, committed: false, status: 'failed', code: 'blueprintFileSaveFailed', error: message };
+                    }
+                    return { ok: true, committed: true, status: 'committed', degraded: false, path: result.path };
+                } catch (error) {
+                    return { ok: false, committed: false, status: 'failed', code: 'blueprintFileSaveFailed', error: error.message };
+                }
+            }
+
+            async function editBuildingBlueprintMeta(blueprintId) {
+                const bp = ctx.dataManager.getBuildingBlueprint(gameId, blueprintId);
+                if (!bp) return;
+                const meta = await openBlueprintMetaDialog(bp, { creating: false });
+                if (!meta) return;
+                const snapshot = structuredClone(ctx.dataManager.getBuildingBlueprintsConfig(gameId));
+                try {
+                    ctx.dataManager.upsertBuildingBlueprint(gameId, blueprintId, null, meta);
+                    const result = await saveBlueprintsToFile();
+                    if (result?.ok !== true || result.committed !== true) {
+                        ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                        showSceneEditorToast('保存蓝图属性失败：' + persistenceError(result, '文件未提交'), 'error');
+                        return;
+                    }
+                    if (editingBlueprintId === blueprintId) renderBlueprintAttrsBar();
+                    renderSceneList();
+                } catch (error) {
+                    ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                    showSceneEditorToast('保存蓝图属性失败：' + error.message, 'error');
+                }
+            }
+
+            function editBuildingBlueprint(blueprintId) {
+                const bp = ctx.dataManager.getBuildingBlueprint(gameId, blueprintId);
+                if (!bp) return;
+                editingBlueprintId = blueprintId;
+                editingTemplateId = null;
+                ctx.currentSceneId = null;
+                const editor = getSceneEditor();
+                editor.loadScene(structuredClone(bp.scene || {
+                    width: 1280, height: 720, backgroundColor: '#2a3a1a', type: 'terrain', layers: []
+                }));
+                editor.ui?.showToast?.(`正在编辑建筑蓝图「${bp.name}」（${BLUEPRINT_TYPE_LABELS[bp.blueprintType] || bp.blueprintType} L${bp.level}），保存将写回建筑蓝图`);
+                const url = new URL(window.location);
+                url.searchParams.set('blueprint', blueprintId);
+                url.searchParams.delete('sceneId');
+                window.history.replaceState({}, '', url);
+                renderSceneList();
+                renderBlueprintAttrsBar();
+                window.dispatchEvent(new Event('resize'));
+            }
+
+            async function createNewBuildingBlueprint() {
+                const meta = await openBlueprintMetaDialog({
+                    id: `blueprint.${'camp'}.${Date.now().toString(36)}`,
+                    name: '新建筑蓝图',
+                    blueprintType: 'camp',
+                    level: 1,
+                    description: '',
+                    requiredResources: [],
+                    capacity: {}
+                }, { creating: true });
+                if (!meta) return;
+                const snapshot = structuredClone(ctx.dataManager.getBuildingBlueprintsConfig(gameId));
+                try {
+                    const { blueprint } = ctx.dataManager.createBuildingBlueprint(gameId, meta);
+                    const result = await saveBlueprintsToFile();
+                    if (result?.ok !== true || result.committed !== true) {
+                        ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                        showSceneEditorToast('新建建筑蓝图失败：' + persistenceError(result, '文件未提交'), 'error');
+                        return;
+                    }
+                    editBuildingBlueprint(blueprint.id);
+                } catch (error) {
+                    ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                    showSceneEditorToast('新建建筑蓝图失败：' + error.message, 'error');
+                }
+            }
+
+            /** 复制现有建筑蓝图为新蓝图（复用其布局内容，弹窗中可改 ID/名称/类型/等级/属性）。 */
+            async function copyBuildingBlueprint(sourceId) {
+                const src = ctx.dataManager.getBuildingBlueprint(gameId, sourceId);
+                if (!src) return;
+                let copyId = `${src.id}.copy`;
+                let suffix = 2;
+                while (ctx.dataManager.getBuildingBlueprint(gameId, copyId)) {
+                    copyId = `${src.id}.copy${suffix}`;
+                    suffix += 1;
+                }
+                const sameTypeLevels = ctx.dataManager.getBuildingBlueprints(gameId)
+                    .filter(entry => entry && entry.blueprintType === src.blueprintType)
+                    .map(entry => Math.max(1, Math.floor(Number(entry.level) || 1)));
+                const nextLevel = (sameTypeLevels.length > 0 ? Math.max(...sameTypeLevels) : 0) + 1;
+                const meta = await openBlueprintMetaDialog({
+                    ...src,
+                    id: copyId,
+                    name: `${src.name}·副本`,
+                    level: nextLevel,
+                    scene: undefined
+                }, { creating: true });
+                if (!meta) return;
+                const snapshot = structuredClone(ctx.dataManager.getBuildingBlueprintsConfig(gameId));
+                try {
+                    const { blueprint } = ctx.dataManager.createBuildingBlueprint(gameId, {
+                        ...meta,
+                        baseBlueprintId: src.id
+                    });
+                    const result = await saveBlueprintsToFile();
+                    if (result?.ok !== true || result.committed !== true) {
+                        ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                        showSceneEditorToast('复制建筑蓝图失败：' + persistenceError(result, '文件未提交'), 'error');
+                        return;
+                    }
+                    editBuildingBlueprint(blueprint.id);
+                } catch (error) {
+                    ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                    showSceneEditorToast('复制建筑蓝图失败：' + error.message, 'error');
+                }
+            }
+
+            async function deleteBuildingBlueprint(blueprintId) {
+                const bp = ctx.dataManager.getBuildingBlueprint(gameId, blueprintId);
+                if (!bp) return;
+                if (!confirm(`确定删除建筑蓝图「${bp.name}」？`)) return;
+                const snapshot = structuredClone(ctx.dataManager.getBuildingBlueprintsConfig(gameId));
+                try {
+                    if (editingBlueprintId === blueprintId) editingBlueprintId = null;
+                    ctx.dataManager.deleteBuildingBlueprint(gameId, blueprintId);
+                    const result = await saveBlueprintsToFile();
+                    if (result?.ok !== true || result.committed !== true) {
+                        ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                        showSceneEditorToast('删除建筑蓝图失败：' + persistenceError(result, '文件未提交'), 'error');
+                        return;
+                    }
+                    renderSceneList();
+                    renderBlueprintAttrsBar();
+                } catch (error) {
+                    ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                    showSceneEditorToast('删除建筑蓝图失败：' + error.message, 'error');
+                }
             }
 
             // 把模板配置写回 editor/config/scene-templates.json。模板不是游戏 canonical 文件，继续走 save-file。
@@ -360,13 +1162,18 @@
                 const tpl = ctx.dataManager.getSceneTemplate(templateId);
                 if (!tpl) return;
                 editingTemplateId = templateId;
+                editingBlueprintId = null;
                 ctx.currentSceneId = null;
                 const editor = getSceneEditor();
                 editor.loadScene(structuredClone(tpl.scene || {}));
                 if (editor.ui && editor.ui.showToast) {
                     editor.ui.showToast('正在编辑模板「' + tpl.name + '」，保存将写回模板');
                 }
+                const url = new URL(window.location);
+                url.searchParams.delete('blueprint');
+                window.history.replaceState({}, '', url);
                 renderSceneList();
+                renderBlueprintAttrsBar();
                 window.dispatchEvent(new Event('resize'));
             }
 
@@ -376,6 +1183,32 @@
 
         // 场景正文 name 与 `_scene_order.json` 列表条目必须在同一事务中更新。
         async function handleSceneMetaChange(meta) {
+            if (editingBlueprintId) {
+                if (meta.name === undefined) return { ok: false, committed: false, status: 'rejected', code: 'unsupportedBlueprintMetaChange' };
+                const blueprintId = editingBlueprintId;
+                const snapshot = structuredClone(ctx.dataManager.getBuildingBlueprintsConfig(gameId));
+                const previous = structuredClone(ctx.dataManager.getBuildingBlueprint(gameId, blueprintId));
+                try {
+                    ctx.dataManager.upsertBuildingBlueprint(gameId, blueprintId, null, { name: meta.name });
+                    const result = await saveBlueprintsToFile();
+                    if (result?.ok !== true || result.committed !== true) {
+                        throw Object.assign(new Error(persistenceError(result, '蓝图名称文件未提交')), { result });
+                    }
+                    renderSceneList();
+                    renderBlueprintAttrsBar();
+                    return result;
+                } catch (error) {
+                    ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                    const previousName = previous?.scene?.name ?? previous?.name ?? '';
+                    if (sceneEditor?.sceneData) sceneEditor.sceneData.name = previousName;
+                    const input = document.getElementById('editor-scene-name');
+                    if (input) input.value = previousName;
+                    renderSceneList();
+                    const result = error.result || { ok: false, committed: false, status: 'failed', code: 'blueprintNameSaveFailed', error };
+                    showSceneEditorToast('蓝图名称保存失败：' + persistenceError(result, error.message), 'error');
+                    return result;
+                }
+            }
             if (editingTemplateId) {
                 if (meta.name === undefined) return { ok: false, committed: false, status: 'rejected', code: 'unsupportedTemplateMetaChange' };
                 const templateId = editingTemplateId;
@@ -565,6 +1398,28 @@
                     presentationProfile: ctx._presentationProfile,
                     onSceneMetaChange: handleSceneMetaChange,
                     onSceneChange: async (data) => {
+                        // 建筑蓝图编辑态：写回游戏的 building-blueprints.json（布局内容保留蓝图属性）。
+                        if (editingBlueprintId) {
+                            const blueprintId = editingBlueprintId;
+                            const snapshot = structuredClone(ctx.dataManager.getBuildingBlueprintsConfig(gameId));
+                            try {
+                                ctx.dataManager.upsertBuildingBlueprint(gameId, blueprintId, data);
+                                const result = await saveBlueprintsToFile();
+                                if (result?.ok !== true || result.committed !== true) {
+                                    throw Object.assign(
+                                        new Error(persistenceError(result, '保存建筑蓝图失败')),
+                                        { result }
+                                    );
+                                }
+                                return {
+                                    ...result,
+                                    successMessage: `建筑蓝图「${ctx.dataManager.getBuildingBlueprint(gameId, blueprintId)?.name || blueprintId}」已保存`
+                                };
+                            } catch (error) {
+                                ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
+                                throw error;
+                            }
+                        }
                         // 模板编辑态：写回非 canonical 的 scene-templates.json。
                         if (editingTemplateId) {
                             const templateId = editingTemplateId;
@@ -1017,13 +1872,22 @@
         }
 
         // 初始化
+        const initialBlueprintId = new URLSearchParams(window.location.search).get('blueprint');
         renderSceneList();
         await loadInitialScene();
+        if (initialBlueprintId && ctx.dataManager.getBuildingBlueprint(gameId, initialBlueprintId)) {
+            editBuildingBlueprint(initialBlueprintId);
+        }
+        renderBlueprintAttrsBar();
         selectPlacementFromUrl(placementId, sceneId);
 
         // 场景模板筛选
         document.getElementById('new-template-btn').addEventListener('click', async () => {
             await createNewTemplate();
+        });
+        // 建筑蓝图新建
+        document.getElementById('new-blueprint-btn').addEventListener('click', async () => {
+            await createNewBuildingBlueprint();
         });
 
         })().catch(error => {

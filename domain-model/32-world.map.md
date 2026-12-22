@@ -175,7 +175,7 @@
 - [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 16 节围城制（浮层与亲自介入）、第 17 节三层地图（大地图/中地图/场景）操作入口统一与移动命令十字选点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，18,526 行）
+### 模块清单（27 个，18,559 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -190,7 +190,7 @@
 | [WorldMapRoadLayer.js](file:///d:/yijian18-engine/editor/WorldMapRoadLayer.js) | 234 | WorldMapRoadLayer | setVisible, isVisible, setMode, getMode, render, destroy | WorldMapRoadLayer - 世界地图编辑器的「路网」图层（只画、不改数据） |
 | [WorldMapRoadNetwork.js](file:///d:/yijian18-engine/editor/WorldMapRoadNetwork.js) | 163 |  |  | WorldMapRoadNetwork - Region 路网（roadEdges / 格道路标记 / cell.poi）的无 DOM CRUD |
 | [SanguoSceneNavigationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneNavigationFlow.js) | 36 | SanguoSceneNavigationCoordinator<SceneFlowCoordinator> | projectEntryRuntime | Demo navigation projection adapter. It contains historical scene entry rules onl… |
-| [SanguoWorldRuntimeCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoWorldRuntimeCoordinator.js) | 896 | SanguoWorldRuntimeCoordinator<SceneFlowCoordinator> | loadCampTemplate, mergeSceneTemplatePlacements, refreshCampTemplateProjection | 《三国张角传》的流式动态状态与跨 Region 编排 |
+| [SanguoWorldRuntimeCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoWorldRuntimeCoordinator.js) | 923 | SanguoWorldRuntimeCoordinator<SceneFlowCoordinator> | loadCampTemplate, mergeSceneTemplatePlacements, refreshCampTemplateProjection | 《三国张角传》的流式动态状态与跨 Region 编排 |
 | [ProjectWorldIndex.js](file:///d:/yijian18-engine/src/core/ProjectWorldIndex.js) | 520 | ProjectWorldIndexValidationError<TypeError>, ProjectWorldIndex | fromRegion, build, regions, getRegion, getCell, getGlobalCells, getAdjacentSceneAnchors, findScene … | 从完整项目与 canonical 场景尺寸派生世界地图 |
 | [WorldMapLoadSession.js](file:///d:/yijian18-engine/src/core/scene/WorldMapLoadSession.js) | 469 | WorldMapLoadSession | load, getSceneData, forgetScene, replaceSceneData, loadSceneData, getChunk, findSceneObject, findSpawn … | 加载项目世界地图，并缓存项目及每个场景的唯一加载 Promise |
 | [MapSceneReconciler.js](file:///d:/yijian18-engine/src/core/world/MapSceneReconciler.js) | 282 |  |  | MapSceneReconciler - 大地图标记 × 场景锚点保存对账（map-scene-mapping-design.md §2.2 / §5-②） |
@@ -205,11 +205,11 @@
 | [MapPanel.js](file:///d:/yijian18-engine/src/ui/MapPanel.js) | 581 | MapPanel<UIElement> | calculateMapLayout, show, hide, toggle, handleClick, handleMouseMove, getMapAtPosition, handleTeleport … | 地图面板UI组件 - 显示世界地图和传送点 |
 | [Minimap.js](file:///d:/yijian18-engine/src/ui/Minimap.js) | 1126 | Minimap<UIElement> | setLayoutManaged, setTerrains, setWorldIndex, setWorldMapBackground, setWorldMapProviders, setTerrain, dispose, setPlayerPosition … | 扩展态世界标记 |
 | [TravelMenuPanel.js](file:///d:/yijian18-engine/src/ui/TravelMenuPanel.js) | 243 | TravelMenuPanel<UIElement> | open, close, containsPoint, handleInput, render | 路牌驿站传送菜单（2026-12-07 巫师3式传送） |
-| [WorldMapPanel.js](file:///d:/yijian18-engine/src/ui/WorldMapPanel.js) | 2560 | WorldMapPanel<UIElement> | setHandlers, setDataProviders, open, selectMarkerById, close, toggle, refreshLayout, worldToMap … | 面板内边距与标题栏/图例高度 |
+| [WorldMapPanel.js](file:///d:/yijian18-engine/src/ui/WorldMapPanel.js) | 2566 | WorldMapPanel<UIElement> | setHandlers, setDataProviders, open, selectMarkerById, close, toggle, refreshLayout, worldToMap … | 面板内边距与标题栏/图例高度 |
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「世界、地形与移动」(7)、「编辑器基础设施」(6)、「UI 框架」(4)、「任务、触发、教程与对话」(3)、「军团与大地图战争」(2)、「场景编辑器」(2)、「输入与平台适配」(1)、「资源与清单」(1)
+- 上游：「世界、地形与移动」(7)、「编辑器基础设施」(6)、「UI 框架」(4)、「任务、触发、教程与对话」(3)、「军团与大地图战争」(2)、「场景编辑器」(2)、「输入与平台适配」(1)、「资源与清单」(1)、「建设与城镇治理」(1)
 - 下游：「编辑器基础设施」(7)、「三国张角剧情场景流程」(7)、「场景运行时」(5)、「UI 框架」(4)、「引擎内核与注册表」(2)、「场景编辑器」(2)、「研发工具」(1)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）

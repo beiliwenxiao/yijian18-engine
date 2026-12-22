@@ -40,7 +40,7 @@
 | 额度（quota） | 按 rank 查表、经城池建筑等级与民心修正的每日可领量，按「角色×城池×日」记账 | [_quotaFor](file:///d:/yijian18-engine/src/systems/SupplySystem.js#L470-L491) | 运行时 quotas Map |
 | 粮草账本（FoodLedger） | 每军团一条 supply（food/cap/state/emptyDays/settledDay/starved）+ morale/manpower，是军团后勤的单一事实源 | [registerArmy](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L182-L214) | warState.logistics.foodLedger |
 | 补给四档（SUPPLY_STATES） | normal/tight/empty/collapse；断粮前 startDay（3 日）只掉士气，之后逐日逃散 | [settleDay](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L300-L420) | 同上 |
-| 军营仓（camp） | 据点/营地的库存容器：stock + capacity（500 起每级 250 封顶 2000），可绑定 ownerArmyId/settlementId | [registerCamp](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L783-L827) | logistics.camps 种子 + 账本 |
+| 军营仓（camp） | 据点/营地的库存容器：stock + capacity（蓝图 `baseCapacity` + 粮仓 `extraCapacity`；缺省 500 起每级 250 封顶 2000），可绑定 ownerArmyId/settlementId；含 `garrisonCapacity` 与逐日维护 `settleCampUpkeep`（只扣玩家营地驻军粮草，幂等 upkeepSettledDay，缺粮发 `camp.upkeepShort`） | [registerCamp](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L838-L891)、[settleCampUpkeep](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L453-L475) | logistics.camps 种子 + 账本 |
 | 粮田（field） | 产出源非容器：dailyYield 经归属判定进 targetCampId 仓，可被烧田封锁 razeDays 天 | [settleFields](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L712-L752) | logistics.fields |
 | 散兵池（scatteredPool） | 逃散兵员的回招账，regroupWindowDays（30 日）内可收编；供建筑 NPC 收编取走 | [regroup、takeScattered](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L452-L511) | 同上 |
 | 押运队（Convoy） | 逻辑车队：模板 convoy + 载具货舱 + 护卫，状态 STAGING→LOADING→MARCHING→DELIVERED/LOST/DESTROYED | [ConvoySystem.js](file:///d:/yijian18-engine/src/systems/ConvoySystem.js#L12-L23) | 押运 Map（serialize 预留） |
@@ -83,6 +83,7 @@
 | `army.supplyLow`、`army.supplyEmpty`、`army.desertion`、`army.regrouped` | armyId、emptyDays、lost、returned | [FoodLedgerSystem.js](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L300-L511) |
 | `army.supplyRazed`、`army.foraged`、`army.marchCost` | razed/recovered、gained/moraleCost/alerted、foodCost/casualties | [raze、forage、marchCost](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L525-L656) |
 | `army.fieldRazed`、`army.fieldHarvest` | fieldId、burntUntilDay、yielded | [razeField、settleFields](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L691-L752) |
+| `camp.upkeepShort`、`camp.transportAmbushed` | 营地维护缺粮（campId/day/due/paid/short）、运输遇袭损耗（sourceCampId/targetCampId/lost） | [settleCampUpkeep](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L453-L475)、[CampFoundationFlow](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) |
 | `logistics.consumed` | campId、armyId、entries、fromCamp、fromArmy | [consume](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L1006-L1031) |
 
 ### 触发器事件
@@ -185,7 +186,7 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 - [map-scene-mapping-design.md](file:///d:/yijian18-engine/.trae/documents/map-scene-mapping-design.md)：§5-④ 行军边结算，FoodLedgerSystem.marchCost 的口径来源（路面系数 × 路程折算天数）。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（23 个，8,262 行）
+### 模块清单（23 个，8,657 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -200,15 +201,15 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 | [VehicleComponent.js](file:///d:/yijian18-engine/src/ecs/components/VehicleComponent.js) | 221 | VehicleComponent<Component> | findFreeSeat, getSeat, occupySeat, releaseSeat, hasDriver, getRiders, takeDamage, serialize … | 载具组件 —— 战马/战车/八床弩等（§14.3） |
 | [ConvoyCargoLoss.js](file:///d:/yijian18-engine/src/systems/ConvoyCargoLoss.js) | 67 |  |  | 运输车货物损失（2026-12-08 用户裁定） |
 | [ConvoySystem.js](file:///d:/yijian18-engine/src/systems/ConvoySystem.js) | 959 | ConvoySystem | assemble, bindCargo, load, loadCargoDirect, dispatch, setOrder, resolveAmbush, recover … | 通用押运领域系统 |
-| [FoodLedgerSystem.js](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js) | 1174 | FoodLedgerSystem | registerArmy, getArmy, bindArmySettlement, getArmySettlement, queryDays, canIssueStrategicOrder, settleDay, catchUp … | FoodLedgerSystem - 粮草与后勤经济（模块 9 · M9） |
+| [FoodLedgerSystem.js](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js) | 1227 | FoodLedgerSystem | registerArmy, getArmy, bindArmySettlement, getArmySettlement, queryDays, canIssueStrategicOrder, settleDay, settleCampUpkeep … | FoodLedgerSystem - 粮草与后勤经济（模块 9 · M9） |
 | [MannedStructureAdapter.js](file:///d:/yijian18-engine/src/systems/MannedStructureAdapter.js) | 182 | MannedStructureAdapter | registerStructure, unregisterStructure, isMannedStructure, getSeats, mount, dismount, routeIntent, syncStructure … | 有人建筑到 VehicleSystem 的薄适配层 |
 | [RescueSystem.js](file:///d:/yijian18-engine/src/systems/RescueSystem.js) | 297 | RescueSystem | reset, start, completeStage, fail, serialize, validateSerialized, deserialize | 通用救援状态机 |
 | [SupplySystem.js](file:///d:/yijian18-engine/src/systems/SupplySystem.js) | 631 | SupplySystem | open, requisition, cancel, transitionOrder, getOrder, listOrders, captureRuntime, restoreRuntime … | 通用军需配给领域系统 |
 | [VehicleLogisticsSystem.js](file:///d:/yijian18-engine/src/systems/VehicleLogisticsSystem.js) | 577 | VehicleLogisticsSystem | transfer, transferBatch, recordHorseTravel, refeedHorse, destroyCargoVehicle, emitCargoVehicleDestroyed, burnLadder, assembleCatapult … | 载具运输、耗粮、摧毁与攻城资源的原子领域服务 |
 | [VehicleSystem.js](file:///d:/yijian18-engine/src/systems/VehicleSystem.js) | 243 | VehicleSystem | registerVehicle, unregisterVehicle, mount, dismount, update, onVehicleDestroyed, routeIntent | 载具系统（§14.5）—— 只管驾乘关系与 intent 路由，不重写移动/战斗 |
-| [EncounterResolver.js](file:///d:/yijian18-engine/src/systems/world/EncounterResolver.js) | 1052 | EncounterResolver | detect, resolve, resolveRaid, beginSiege, resolveSiegeDay, toBattleResult | EncounterResolver - 大地图遭遇探测与公式结算（模块 4 · 4C） |
+| [EncounterResolver.js](file:///d:/yijian18-engine/src/systems/world/EncounterResolver.js) | 1213 | EncounterResolver | detect, resolve, resolveRaid, beginSiege, resolveSiegeDay, toBattleResult | EncounterResolver - 大地图遭遇探测与公式结算（模块 4 · 4C） |
 | [PassTariffSystem.js](file:///d:/yijian18-engine/src/systems/world/PassTariffSystem.js) | 197 | PassTariffSystem | collect, settle, serialize, restore | PassTariffSystem - 关隘关税（模块 4 · 4C） |
-| [SiegeState.js](file:///d:/yijian18-engine/src/systems/world/SiegeState.js) | 148 |  |  | SiegeState - 大地图围城/对峙阶段（纯函数模块，2026-12-03 用户裁定） |
+| [SiegeState.js](file:///d:/yijian18-engine/src/systems/world/SiegeState.js) | 329 |  |  | SiegeState - 大地图围城/对峙阶段（纯函数模块，2026-12-03 用户裁定） |
 | [CargoTransferView.js](file:///d:/yijian18-engine/src/ui/CargoTransferView.js) | 369 | CargoTransferView<UIElement> | open, setSnapshot, close, setBusy, handleInput, render | 只消费库存/容器快照并发出命令；领域事务由场景和注入的库存服务拥有 |
 | [RescueObjectiveView.js](file:///d:/yijian18-engine/src/ui/RescueObjectiveView.js) | 93 | RescueObjectiveView<UIElement> | setSnapshot, clear, render | YiJian18-Engine - read-only rescue objective HUD |
 | [SupplyStatusBar.js](file:///d:/yijian18-engine/src/ui/SupplyStatusBar.js) | 127 | SupplyStatusBar<UIElement> | setEntries, getEntries, render | 与 FoodLedgerSystem.SUPPLY_STATES 对齐的展示阈值 |
@@ -219,7 +220,7 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 - 下游：「场景运行时」(15)、「三国张角剧情场景流程」(12)、「ECS 内核」(5)、「军团与大地图战争」(1)、「UI 框架」(1)
 
 ### 内容数据
-- 工程字段：supply（object{11}）、logistics（object{19}）、rescues（array[4]）
+- 工程字段：supply（object{11}）、logistics（object{21}）、rescues（array[4]）
 - 内容库 `vehicles`（6 条）：随军运输车(vehicle.player.supplyCart)、广宗突围战马(vehicle.s11.breakoutHorse)、战马(vehicle.player.warHorse)、下曲阳攻城云梯(vehicle.s12.siegeLadder)、最后的伤员马车(vehicle.s14.lastCart)、缺少主梁的投石车(vehicle.s14.catapult)
 - 内容库 `convoys`（1 条）：轻车押运队(convoy.light_cart)
 <!-- AUTO-INVENTORY:END -->

@@ -161,10 +161,19 @@ const s10StoryMethods = {
     if (ledger?.registerCamp) {
       const armyId = this.scene.s02ArmyRescueCoordinator?._playerArmyId?.()
         || this.scene.playerArmyId || 'army.player.escort';
+      const storyNow = this.gameLoader?.blackboard?.get?.('storyState') || {};
+      const completedLevel = storyNow.s10Construction?.completed === true ? 2 : 1;
+      // 营心世界坐标（S10 溪畔迁营：营火/拒马/栅栏/箭塔围合区域中心；块偏移换算）
+      const sceneOffset = this.scene?._worldLoadResult?.worldIndex?.getOffset?.('S10') || { x: 0, y: 0 };
       ledger.registerCamp({
-        campId: 'camp.s10.creek', level: 1, stock: null,
-        ownerArmyId: armyId, ownerFactionId: 'player'
+        campId: 'camp.s10.creek', level: completedLevel, stock: null,
+        ownerArmyId: armyId, ownerFactionId: 'player',
+        position: { x: 520 + (Number(sceneOffset.x) || 0), y: 220 + (Number(sceneOffset.y) || 0) },
+        sceneId: 'S10'
       });
+      if (completedLevel >= 2) {
+        this.scene?.s02ArmyRescueCoordinator?.campFoundation?.applyCampLevelByBlueprint?.('camp.s10.creek', 2, { silent: true });
+      }
       // S10 新营是独立据点（营地）：军团与它一对一绑定；S02 旧营的库存不自动搬迁或共享。
       // nodeId = 大地图逻辑节点（据点自有 id，供军令引用，不与场景 id 混用）。
       ledger.bindArmySettlement?.(armyId, {

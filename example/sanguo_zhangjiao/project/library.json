@@ -3747,6 +3747,63 @@
     },
     {
       "buildingType": "generic",
+      "footprint": {
+        "depth": 26,
+        "width": 100
+      },
+      "height": 104,
+      "id": "building.s02.bowyery",
+      "imageId": "s09.environment.yellowTurbanTent",
+      "maxHp": 150,
+      "name": "弓箭坊",
+      "schemaVersion": 1,
+      "tags": [
+        "s02",
+        "camp",
+        "station"
+      ],
+      "width": 152
+    },
+    {
+      "buildingType": "tower",
+      "footprint": {
+        "depth": 28,
+        "width": 64
+      },
+      "height": 128,
+      "id": "building.s02.arrowTower",
+      "imageId": "s10.construction.arrowTower",
+      "maxHp": 180,
+      "name": "箭塔",
+      "schemaVersion": 1,
+      "tags": [
+        "s02",
+        "camp",
+        "tower"
+      ],
+      "width": 88
+    },
+    {
+      "buildingType": "generic",
+      "footprint": {
+        "depth": 34,
+        "width": 140
+      },
+      "height": 110,
+      "id": "building.s02.trainingGround",
+      "imageId": "s09.environment.yellowTurbanTent",
+      "maxHp": 200,
+      "name": "训练场",
+      "schemaVersion": 1,
+      "tags": [
+        "s02",
+        "camp",
+        "training"
+      ],
+      "width": 210
+    },
+    {
+      "buildingType": "generic",
       "height": 104,
       "id": "building.s02.recruitPost",
       "imageId": "s09.environment.porridgeShelter",

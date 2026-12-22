@@ -11,6 +11,7 @@
 - 营建领域系统：定义归一化与校验、材料托管、施工进度、维修事务、剧情建筑播种（seed）、结构耐久镜像同步。
 - 建筑组件与建筑实体：BuildingComponent（血量/摧毁状态），EntityFactory.createBuilding 的建筑分支。
 - 营地营建编排：扎营落成批次、营帐升级链、营建面板数据、锚点选址、栅栏环成圈与调整、工事交互（营门/箭塔/修理/缺口）、营地仓库与后勤容量对账。
+- 建筑蓝图（building blueprint）：场景编辑器独立资产类型（营地 L1/L2/L3、城池、要塞、关隘、桥、建筑），按类型+等级线性成长链；`BuildingBlueprints` 负责归一化/校验/前置条件/只读注册表，`BlueprintRuntimeService` 负责按实例中心投影 placement、升级差分（保留未变 live 实体/移除消失项/新增落位）、实例持久化（`storyState.blueprintInstances`）；`CampFoundationFlow` 消费蓝图成本/容量/effects/栅栏/人员并驱动营地升级与跨场景调度。
 - 建筑前 NPC（BuildingNpcFlow / BuildingNpcRoles）：征召官补员、收编官收散兵、军府主簿擢升三项业务。
 - 城池内政服务与 CITY_SCHEMA 数据契约；营建面板（CampBuildPanel）与城况摘要（CityStateSummaryPanel）两个界面。
 
@@ -41,6 +42,9 @@
 | 城池（city） | 大地图内政单元，静态定义在工程 `worldLocations`（kind=city），运行时动态字段在 blackboard `locationStates`（CITY_SCHEMA 形状 + kind/id）；营地 ≠ 城池，招募营地登记在粮账/内政两条通道 | [setCity](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js#L273-L289) | `worldLocations` + `locationStates` |
 | 栅栏环（fence ring） | 顶点序列（唯一事实源）+ 材质造型 + 门位边集合；段不进存档，由纯函数重新离散化 | [CampFenceRing.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js#L9-L20) | `storyState.s02Camp.fence` |
 | 日结（settleDay） | 按日推进：①产出 ②民心 ③兵源（④可选军团补给），以 settledDay 幂等 | [settleDay](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js#L331-L405) | city.settledDay |
+| 建筑蓝图（building blueprint） | 场景编辑器独立资产类型：`id/name/blueprintType/level/requiredResources/capacity/effects/fenceDefaults/staff/requires/scene(布局+meta.campAnchor)`；同类型同等级唯一、按等级线性成长链（L4 仅预留） | [BuildingBlueprints.js](file:///d:/yijian18-engine/src/core/blueprint/BuildingBlueprints.js) | `config/building-blueprints.json`（经 `game.project.json.buildingBlueprints.$ref` 注入） |
+| 蓝图实例（blueprint instance） | 运行时按实例中心实例化的蓝图布局：`storyState.blueprintInstances` 保存 `instanceId/blueprintId/level/sceneId/center/positionDeltas`；升级按 placement 签名差分，锚点被占螺旋挪位；`scene.meta.hostScene` 声明稳定 placementId 仅宿主场景使用，其他场景用 `bp:<instanceId>:<key>` | [BlueprintRuntimeService.js](file:///d:/yijian18-engine/src/core/blueprint/BlueprintRuntimeService.js) | `storyState.blueprintInstances` |
+| 营地升级（camp upgrade） | 营地等级 L1→L2→L3（L4 预留）：从营地仓扣蓝图成本，缺口可单趟/一键调度/自动循环/紧急远程调拨（扣运费，运输有遇袭风险）；升级先落粮账等级与容量，再套用蓝图实例差分与模板等级事实门；扣费/运费幂等 | [requestCampUpgrade](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 粮账 camp.level/capacity + `storyState.blueprintInstances` + `storyState.campTransportRoutes` |
 
 ## 3. 实体、值对象与聚合
 
@@ -50,6 +54,7 @@
 | 施工中（pending） | ConstructionSystem 内部条目 | 开工即托管材料，取消/中断全额退款；工具按 instanceId 独占预约，完成时耐久 −1、归零按 toolBroken 取消退款；紧急施工（城损 >0.5）工期与成品耐久减半 | [_complete](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js#L416-L463)、[_refundAndClose](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js#L471-L506) |
 | 城池 | CityAdministrationService.cities 条目 | 状态机 NORMAL/UNDER_SIEGE/OCCUPIED；日结以 settledDay 幂等；招募三路径先全量校验再一次性原子扣减；围城禁止输送出城 | [recruit](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js#L449-L515)、[orderTransport](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js#L530-L548) |
 | 营地营建状态 | storyState.s02Camp（黑板节点） | fence 顶点序列是唯一事实源（顶点 ≥3、相邻间距 ≥24px、环始终闭合）；buildings 以 siteId 记位；损毁记 breaches/gateOpen 供读档对账重建 | [_setCampState](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js#L470-L479)、[validateVertices](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js#L61-L70) |
+| 建筑蓝图注册表与实例 | BuildingBlueprintRegistry / BlueprintRuntimeService | 同一 `blueprintType+level` 唯一；升级差分不重建未变 live 实体；实例所属 `sceneId/center` 不随跨场景操作漂移；蓝图 placementId 稳定仅限宿主场景 | [BuildingBlueprints.js](file:///d:/yijian18-engine/src/core/blueprint/BuildingBlueprints.js)、[BlueprintRuntimeService.js](file:///d:/yijian18-engine/src/core/blueprint/BlueprintRuntimeService.js) | `config/building-blueprints.json`、`storyState.blueprintInstances` |
 | 建筑实体 | Entity + BuildingComponent | takeDamage 是纯状态改动，演出与触发由外部结算；摧毁后 destroyed=true 不再承受伤害 | [takeDamage](file:///d:/yijian18-engine/src/ecs/components/BuildingComponent.js#L65-L70) |
 | 建筑前 NPC 会话 | BuildingNpcFlow._active | 执行顺序 preview→spawn→扣减（takeScattered/consume）→submit 事实；任一步失败整体回滚（实体退回、散兵放回、粮草退款），失败只写话术不改状态 | [BuildingNpcRoles 各 execute](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcRoles.js#L82-L126) |
 
@@ -81,6 +86,7 @@
 | 施工（ConstructionSystem） | start、update、cancel、retryRefund、repair、seedStructures、synchronizeStructure | 场景 ticker 逐帧调 update 推进工期（[S01S02SceneFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S01S02SceneFlow.js#L2444)），终态委托 handleCampConstructionTerminal |
 | 城镇内政（CityAdministrationService） | settleDay、recruit、relief、applyMoraleChange、orderAttack、orderTransport、transfer、beginSiege、liftSiege、captureCity | 状态自带于服务，由调用方写回黑板 |
 | 营地营建（CampFoundationFlow） | toggleBuildPanel、startBuildPlacement、startFencePlacement、enterFenceAdjust、confirmBuildMode、cancelBuildMode、handleInteract、reconcileCampBuild | 营建面板回调与世界输入的唯一入口 |
+| 建筑蓝图/营地升级（CampFoundationFlow / BlueprintRuntimeService） | getCampUpgradeSnapshot、requestCampUpgrade、requestCampUpgradeTransport、requestCampUpgradeEmergencyRemote、requestCampManualTransportForUpgrade、setupCampUpgradeAutoRoute、applyCampLevelByBlueprint、instantiate、upgradeInstance、removeInstance | 营地升级、跨场景调度、蓝图实例化/差分/移除；命令路由 `camp.upgrade*`、`camp.transport.*`、`blueprint.instantiate/upgrade/remove` |
 
 ## 5. 领域关联
 
@@ -149,25 +155,27 @@
 - [14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S10 四件套迁营地建造面板、建造入口收敛的后续规划。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（10 个，6,529 行）
+### 模块清单（12 个，8,728 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [BuildingNpcFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcFlow.js) | 555 | BuildingNpcFlow | registerRole, storyState, isUnlocked, unlock, getMapMarkers, interact, execute, resolveCapacity … | BuildingNpcFlow - 建筑前 NPC 交互骨架（场景交互 + 大地图点选共用） |
 | [BuildingNpcRoles.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcRoles.js) | 363 |  |  | BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器 |
 | [CampFenceRing.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js) | 253 |  |  | CampFenceRing - 栅栏环纯函数规划（camp-building-plan.md M2，决策点 2） |
-| [CampFoundationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 2790 | CampFoundationFlow | registerFieldCamp, handleCampCompleted, startBarracksTentUpgrade, handleCampConstructionTerminal, getCampCenter, isCampReady, isPlayerInCamp, countCompletedCampBuildings … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
+| [CampFoundationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 3970 | CampFoundationFlow | getCampBlueprint, getCampLevel, isCampUpgradeEmergencyEligible, computeCampTransportFee, getCampUpgradeSnapshot, requestCampUpgrade, requestCampUpgradeTransport, requestCampUpgradeEmergencyRemote … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
+| [BlueprintRuntimeService.js](file:///d:/yijian18-engine/src/core/blueprint/BlueprintRuntimeService.js) | 580 | BlueprintRuntimeService | getDeclaredPlacementIds, getInstances, getInstance, instantiate, upgradeInstance, removeInstance, mergeInstancePlacementsForScene | BlueprintRuntimeService |
+| [BuildingBlueprints.js](file:///d:/yijian18-engine/src/core/blueprint/BuildingBlueprints.js) | 360 | BuildingBlueprintRegistry | list, get, listByType, getByTypeLevel, getNext, getMaxLevel | 建筑蓝图（Building Blueprint）数据模型与只读查询内核 |
 | [BuildingComponent.js](file:///d:/yijian18-engine/src/ecs/components/BuildingComponent.js) | 100 | BuildingComponent<Component> | takeDamage, isAlive, getHpRatio, serialize, deserialize | 建筑组件 —— 城墙/城门/箭塔/兵营等（§14.3） |
 | [CityAdministrationService.js](file:///d:/yijian18-engine/src/systems/CityAdministrationService.js) | 670 | CityAdministrationService | setCity, getCity, listCities, registerCamp, removeCamp, settleDay, applyMoraleChange, relief … | CityAdministrationService - 城镇与内政（模块 7 · M7） |
 | [ConstructionSystem.js](file:///d:/yijian18-engine/src/systems/ConstructionSystem.js) | 727 | ConstructionSystem | registerDefinitions, getDefinition, getStructure, getPending, getStructures, seedStructures, synchronizeStructure, prepareRepairDraft … | 通用营建领域系统 |
-| [CampBuildPanel.js](file:///d:/yijian18-engine/src/ui/CampBuildPanel.js) | 679 | CampBuildPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, handleInput, render | 顶部页签 |
-| [CampSitePanel.js](file:///d:/yijian18-engine/src/ui/CampSitePanel.js) | 281 | CampSitePanel<UIElement> | open, close, containsPoint, handleMouseMove, handleMouseClick, render | CampSitePanel - 扎营选址面板（模态，扎营双入口统一交互的参数/确认端） |
+| [CampBuildPanel.js](file:///d:/yijian18-engine/src/ui/CampBuildPanel.js) | 754 | CampBuildPanel<UIElement> | open, close, toggle, containsPoint, handleMouseMove, handleMouseClick, handleInput, render | 顶部页签 |
+| [CampSitePanel.js](file:///d:/yijian18-engine/src/ui/CampSitePanel.js) | 285 | CampSitePanel<UIElement> | open, close, containsPoint, handleMouseMove, handleMouseClick, render | CampSitePanel - 扎营选址面板（模态，扎营双入口统一交互的参数/确认端） |
 | [CityStateSummaryPanel.js](file:///d:/yijian18-engine/src/ui/CityStateSummaryPanel.js) | 111 | CityStateSummaryPanel<UIElement> | setSnapshot, render | 只绘制调用方提供的领域快照，不持有也不修改 Blackboard |
 
 ### 代码依赖（按 import 计数）
 
 - 上游：「UI 框架」(3)、「输入与平台适配」(2)、「ECS 内核」(1)、「军团与大地图战争」(1)、「角色成长」(1)、「世界、地形与移动」(1)、「物品、背包与掉落」(1)
-- 下游：「三国张角剧情场景流程」(8)、「场景运行时」(3)、「ECS 内核」(2)
+- 下游：「三国张角剧情场景流程」(8)、「场景运行时」(3)、「ECS 内核」(2)、「编辑器基础设施」(1)、「大地图与行军」(1)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）
 
@@ -176,6 +184,7 @@
 | `city`（CITY_SCHEMA） | `schemaVersion*`(integer)、`id*`(string)、`name*`(string)、`factionId*`(string)、`buildingLevel*`(integer)、`resources*`(object)、`damageRatio*`(number)、`buildingDamage`(object)、`morale`(integer)、`damagePausedUntilDay`(integer)、`population`(object)、`production`(object)、`settledDay`(integer)、`status`(string) |
 
 ### 内容数据
-- 工程字段：construction（object{4}）、buildingNpc（object{3}）
-- 内容库 `buildings`（10 条）：铁匠铺(building.s02.smithy)、军械工坊(building.s02.workshop)、征召处(building.s02.recruitPost)、粮仓(building.s02.granary)、粥棚(building.s02.porridgeShed)、城市监狱(building.city.prison)、兵营(building.s02.barracks)、营栅(building.s02.wall)、营门(building.s02.gate)、军帐(building.s10.commandTent)
+- 工程字段：construction（object{4}）、buildingNpc（object{3}）、buildingBlueprints（object{1}）
+- 数据文件：config/building-blueprints.json（schemaVersion: number, blueprints: array[8]）
+- 内容库 `buildings`（13 条）：铁匠铺(building.s02.smithy)、军械工坊(building.s02.workshop)、弓箭坊(building.s02.bowyery)、箭塔(building.s02.arrowTower)、训练场(building.s02.trainingGround)、征召处(building.s02.recruitPost)、粮仓(building.s02.granary)、粥棚(building.s02.porridgeShed)、城市监狱(building.city.prison)、兵营(building.s02.barracks)、营栅(building.s02.wall)、营门(building.s02.gate)、军帐(building.s10.commandTent)
 <!-- AUTO-INVENTORY:END -->

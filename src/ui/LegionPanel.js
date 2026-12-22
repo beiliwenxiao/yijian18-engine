@@ -51,8 +51,10 @@ const DETAIL_TOGGLE_MIN_WIDTH = 96;
 const PANEL_TABS = Object.freeze([
   { key: 'legion', label: '军团' },
   { key: 'prisoners', label: '俘虏' },
+  { key: 'camps', label: '营地' },
   { key: 'handbook', label: '图鉴' }
 ]);
+const CAMP_ROW_HEIGHT = 46;
 const TAB_BAR_HEIGHT = 30;
 const PRISONER_ACTION_HEIGHT = 28;
 const PRISONER_ROW_HEIGHT = 42;
@@ -118,6 +120,11 @@ export class LegionPanel extends UIElement {
     this.getPrisonerInfo = typeof options.getPrisonerInfo === 'function' ? options.getPrisonerInfo : null;
     /** 俘虏页动作：(action, payload) => void；动作走既有 prisoner.* 命令。 */
     this.onPrisonerAction = typeof options.onPrisonerAction === 'function' ? options.onPrisonerAction : null;
+    /** 营地页数据：() => {camps:[{campId,name,level,maxLevel,nextName,costs,missingTotal,hint,canUpgrade,canDispatch,emergencyEligible,canEmergencyTransfer,performing,current}]} */
+    this.getCampInfo = typeof options.getCampInfo === 'function' ? options.getCampInfo : null;
+    /** 营地页动作：(action, payload) => void；action = upgrade | dispatch | manual | autoRoute | emergency。 */
+    this.onCampAction = typeof options.onCampAction === 'function' ? options.onCampAction : null;
+    this._campButtons = [];
     /** 图鉴页：() => HeroHandbookPanel；由场景装配，避免本面板复制图鉴逻辑。 */
     this.onOpenHandbook = typeof options.onOpenHandbook === 'function' ? options.onOpenHandbook : null;
     this._tab = 'legion';
@@ -170,6 +177,15 @@ export class LegionPanel extends UIElement {
     this.visible = !this.visible;
     if (this.visible) this._applyOpenPosition();
     return this.visible;
+  }
+
+  /** 打开面板并切到指定页签（如 'camps'：军团军令「运输」进入营地运输调度）。 */
+  openTab(tabKey = null) {
+    if (tabKey && !PANEL_TABS.some(tab => tab.key === tabKey)) return false;
+    if (this.visible !== true) this.open();
+    if (tabKey) this._tab = tabKey;
+    this._resetGamepadFocus();
+    return true;
   }
 
   /**
@@ -259,6 +275,12 @@ export class LegionPanel extends UIElement {
           return true;
         }
         this._tab = tab.key;
+        return true;
+      }
+    }
+    for (const button of this._campButtons) {
+      if (button.disabled !== true && this._hit(button, x, y)) {
+        this.onCampAction?.(button.action, button.payload || {});
         return true;
       }
     }
@@ -394,6 +416,9 @@ export class LegionPanel extends UIElement {
       case 'units':
         this._unitsExpanded = !this._unitsExpanded;
         return true;
+      case 'camp':
+        this.onCampAction?.(item.action, item.payload || {});
+        return true;
       case 'prisoner': {
         if (item.action === 'cycleTargetArmy') {
           const total = Math.max(1, Number(item.payload?.armyCount) || 1);
@@ -464,6 +489,10 @@ export class LegionPanel extends UIElement {
     } else if (this._tab === 'prisoners') {
       for (const button of this._prisonerButtons) {
         push('prisoner', button, { action: button.action, payload: button.payload });
+      }
+    } else if (this._tab === 'camps') {
+      for (const button of this._campButtons) {
+        push('camp', button, { action: button.action, payload: button.payload });
       }
     }
     push('close', this._closeButtonRect());
@@ -557,7 +586,12 @@ export class LegionPanel extends UIElement {
   }
 
   /** 按内容计算面板高度（点击命中区与绘制一致）。 */
-  _measure({ supplies, info, generals, prisoners }) {
+  _measure({ supplies, info, generals, prisoners, camps }) {
+    if (this._tab === 'camps') {
+      const list = Array.isArray(camps?.camps) ? camps.camps : [];
+      const rows = Math.max(1, Math.min(8, list.length));
+      return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + rows * CAMP_ROW_HEIGHT + PADDING_X * 2;
+    }
     if (this._tab === 'prisoners') {
       const heroRows = Math.min(6, prisoners?.heroes?.length || 0);
       const ownRows = Math.min(4, prisoners?.ownCapturedHeroes?.length || 0);
@@ -801,6 +835,105 @@ export class LegionPanel extends UIElement {
     }
   }
 
+  /** 营地页：跨场景营地等级/缺口/升级与调度入口（数据来自 campFoundation 升级快照）。 */
+  _renderCampsPage(ctx, campsData, { rowLeft, rowMaxWidth, cursorY }) {
+    this._campButtons = [];
+    const list = Array.isArray(campsData?.camps) ? campsData.camps : [];
+    ctx.textBaseline = 'middle';
+    if (list.length === 0) {
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.fillStyle = MUTED_COLOR;
+      ctx.fillText('暂无营地：扎营后可在任意场景通过本页管理营地等级。', rowLeft, cursorY + CAMP_ROW_HEIGHT / 2);
+      return;
+    }
+    cursorY += SECTION_GAP;
+    for (const camp of list.slice(0, 8)) {
+      const rowRect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: CAMP_ROW_HEIGHT - 4 };
+      if (camp.current === true) {
+        ctx.fillStyle = 'rgba(74, 58, 29, 0.35)';
+        ctx.beginPath();
+        ctx.roundRect(rowRect.x, rowRect.y, rowRect.width, rowRect.height, 4);
+        ctx.fill();
+      }
+      const title = `${camp.name || camp.campId}${camp.current ? '（当前）' : ''}`;
+      ctx.font = 'bold 12px Microsoft YaHei, Arial';
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.fillText(title, rowLeft + 4, cursorY + 11, rowMaxWidth * 0.58);
+      const levelText = camp.nextLevel
+        ? `Lv.${camp.level}/${camp.maxLevel} → L${camp.nextLevel} ${camp.nextName || ''}`
+        : `Lv.${camp.level}/${camp.maxLevel}（已满级）`;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = camp.performing ? STANCE_TEXT_ACTIVE : VALUE_COLOR;
+      ctx.fillText(camp.performing ? `${levelText} · 升级演出中…` : levelText, rowLeft + 4, cursorY + 27, rowMaxWidth - 150);
+
+      // 第二行：缺口/提示
+      let detailText = '';
+      let detailColor = MUTED_COLOR;
+      if (Array.isArray(camp.costs) && camp.costs.length > 0 && camp.missingTotal > 0) {
+        detailText = camp.costs
+          .filter(entry => entry.missing > 0)
+          .map(entry => `${String(entry.itemId || entry.key).replace(/^resource\./, '').replace(/^currency\./, '')} ${entry.have}/${entry.quantity}`)
+          .join('  ');
+        detailColor = '#e08a5a';
+      } else if (camp.hint) {
+        detailText = camp.hint;
+        detailColor = camp.requirementsMet === false ? '#e08a5a' : MUTED_COLOR;
+      }
+      if (detailText) {
+        ctx.font = '10px Microsoft YaHei, Arial';
+        ctx.fillStyle = detailColor;
+        ctx.fillText(detailText, rowLeft + 4, cursorY + 37, rowMaxWidth - 150);
+      }
+
+      // 右侧按钮
+      const buttons = [];
+      if (camp.nextLevel) {
+        if (Number(camp.missingTotal) === 0) {
+          buttons.push({ label: '升级', action: 'upgrade', disabled: camp.canUpgrade !== true });
+        } else {
+          buttons.push({ label: '一键调度', action: 'dispatch', disabled: camp.canDispatch !== true });
+          if (camp.manualTransportAvailable === true || camp.autoRouteAvailable === true) {
+            buttons.push({ label: '单趟', action: 'manual', disabled: camp.canManualTransport === false });
+          }
+          if (camp.autoRouteAvailable === true) {
+            buttons.push({ label: '自动运输', action: 'autoRoute', disabled: camp.canAutoRoute !== true });
+          }
+          if (camp.emergencyEligible === true) {
+            buttons.push({ label: '紧急调拨', action: 'emergency', disabled: camp.canEmergencyTransfer !== true });
+          }
+        }
+      }
+      let buttonX = rowLeft + rowMaxWidth - 4;
+      for (let index = buttons.length - 1; index >= 0; index -= 1) {
+        const item = buttons[index];
+        const width = item.label.length >= 4 ? 56 : 40;
+        const rect = {
+          x: buttonX - width,
+          y: cursorY + 12,
+          width,
+          height: 22,
+          disabled: item.disabled === true
+        };
+        buttonX = rect.x - 4;
+        const button = { ...rect, action: item.action, payload: { campId: camp.campId } };
+        this._campButtons.push(button);
+        ctx.fillStyle = item.disabled ? STANCE_BG_DISABLED : (item.action === 'emergency' ? 'rgba(120, 58, 29, 0.85)' : STANCE_BG);
+        ctx.beginPath();
+        ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+        ctx.fill();
+        ctx.strokeStyle = item.disabled ? 'rgba(102, 112, 134, 0.35)' : 'rgba(201,162,39,.55)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.font = '10px Microsoft YaHei, Arial';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = item.disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT_ACTIVE;
+        ctx.fillText(item.label, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+        ctx.textAlign = 'left';
+      }
+      cursorY += CAMP_ROW_HEIGHT;
+    }
+  }
+
   render(ctx) {
     if (!this.visible || !ctx) return;
     let info = null;
@@ -808,17 +941,19 @@ export class LegionPanel extends UIElement {
     let supplies = null;
     let badge = null;
     let prisoners = null;
+    let camps = null;
     try {
       info = this.getArmyInfo?.() || null;
       generals = this.getGenerals?.() || [];
       supplies = this.getSupplies?.() || null;
       badge = this.getArmyBadge?.() || null;
       prisoners = this.getPrisonerInfo?.() || null;
+      camps = this.getCampInfo?.() || null;
     } catch (error) {
       info = null;
     }
     generals = Array.isArray(generals) ? generals : [];
-    this.height = this._measure({ supplies, info, generals, prisoners });
+    this.height = this._measure({ supplies, info, generals, prisoners, camps });
     this._generalChips = [];
     this._stanceButtons = [];
     this._orderChildButtons = [];
@@ -826,6 +961,7 @@ export class LegionPanel extends UIElement {
     this._detailToggle = null;
     this._tabRects = [];
     this._prisonerButtons = [];
+    this._campButtons = [];
     this._focusables = [];
 
     // 外框 + 标题
@@ -843,7 +979,7 @@ export class LegionPanel extends UIElement {
     ctx.textAlign = 'left';
     ctx.font = 'bold 15px Microsoft YaHei, Arial';
     ctx.fillStyle = LABEL_COLOR;
-    ctx.fillText(this._tab === 'prisoners' ? '俘虏' : '军团', this.x + PADDING_X, this.y + TITLE_HEIGHT / 2);
+    ctx.fillText(this._tab === 'prisoners' ? '俘虏' : (this._tab === 'camps' ? '营地' : '军团'), this.x + PADDING_X, this.y + TITLE_HEIGHT / 2);
 
     // 关闭按钮（红底 ✕，hover 高亮）
     const closeRect = this._closeButtonRect();
@@ -889,6 +1025,13 @@ export class LegionPanel extends UIElement {
 
     if (this._tab === 'prisoners') {
       this._renderPrisonerPage(ctx, { prisoners, rowLeft, rowMaxWidth, cursorY });
+      this._collectGamepadFocusables();
+      this._drawGamepadFocus(ctx);
+      ctx.textBaseline = 'alphabetic';
+      return;
+    }
+    if (this._tab === 'camps') {
+      this._renderCampsPage(ctx, camps, { rowLeft, rowMaxWidth, cursorY });
       this._collectGamepadFocusables();
       this._drawGamepadFocus(ctx);
       ctx.textBaseline = 'alphabetic';

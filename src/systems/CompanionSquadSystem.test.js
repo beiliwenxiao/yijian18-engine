@@ -31,7 +31,7 @@ describe('M3 3A · CompanionSquadSystem 兵力池', () => {
   it('可统兵 = (统率 + 官职值) × 50，封顶 10000；同屏上限缺省取 capacityMax', () => {
     const { system } = createSystem({ getCommand: () => 88, getRankValue: () => 0 });
     expect(system.getCommandCap()).toBe(4400);
-    expect(system.getCapacity()).toBe(100);
+    expect(system.getCapacity()).toBe(2000);
     const maxed = createSystem({ getCommand: () => 100, getRankValue: () => 100 });
     expect(maxed.system.getCommandCap()).toBe(10000);
     const clamped = createSystem({

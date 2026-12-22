@@ -132,7 +132,8 @@ export class CompanionSquadSystem {
     spawnMember = null,
     onEvent = null
   } = {}) {
-    const capacityMax = clampNumber(Math.floor(Number(rule.capacityMax) || 100), 1, 100);
+    // 同屏小兵上限 2000（引擎同屏实体预算）；capacityMax 为同屏名册技术上限
+    const capacityMax = clampNumber(Math.floor(Number(rule.capacityMax) || 2000), 1, 2000);
     this.rule = {
       reinforceDelayMs: Math.max(0, Math.floor(Number(rule.reinforceDelayMs) || 8000)),
       chargeDurationMs: Math.max(0, Math.floor(Number(rule.chargeDurationMs) || 4000)),

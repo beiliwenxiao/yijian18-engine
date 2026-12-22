@@ -57,6 +57,8 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   supplyYieldScale: 1,
   /** 军营梯度损耗（通缩阀门④）：存量超 threshold 部分按 extraRate 追加损耗，防终局囤积 */
   campSpoil: Object.freeze({ baseRate: 0.003, threshold: 500, extraRate: 0.004 }),
+  /** 营地日常维护（只扣驻军粮草，不扣工钱/设施维护费）：按等级与驻军容量（每 100 人）计 */
+  campUpkeep: Object.freeze({ foodPerLevel: 10, foodPerGarrison100: 5 }),
   unitTypeCategory: Object.freeze({})
 });
 
@@ -90,6 +92,7 @@ function mergeConfig(raw) {
     forage: { ...DEFAULT_LOGISTICS_CONFIG.forage, ...(source.forage || {}) },
     field: { ...DEFAULT_LOGISTICS_CONFIG.field, ...(source.field || {}) },
     campSpoil: { ...DEFAULT_LOGISTICS_CONFIG.campSpoil, ...(source.campSpoil || {}) },
+    campUpkeep: { ...DEFAULT_LOGISTICS_CONFIG.campUpkeep, ...(source.campUpkeep || {}) },
     unitTypeCategory: { ...(source.unitTypeCategory || {}) }
   };
 }
@@ -320,6 +323,8 @@ export class FoodLedgerSystem {
     if (this.supplyBalance.day !== currentDay) {
       this.supplyBalance = { day: currentDay, produced: 0, consumed: 0, spoiled: 0 };
     }
+    // 营地日维护（只扣驻军粮草）：逐仓幂等，先于军团日结执行；缺粮时只扣到 0 并记事件，不额外惩罚。
+    const campUpkeep = this.settleCampUpkeep({ day: currentDay });
     const targets = armyId != null
       ? [this.armies.get(String(armyId))].filter(Boolean)
       : [...this.armies.values()];
@@ -437,7 +442,36 @@ export class FoodLedgerSystem {
       });
     }
     for (const entry of events) this._emit(entry.event, entry);
-    return { ok: true, day: currentDay, armies: results, events };
+    return { ok: true, day: currentDay, armies: results, events, campUpkeep };
+  }
+
+  /**
+   * 营地日维护（只扣驻军粮草，不扣铜钱/工位工钱/设施维护费）。
+   * 每座玩家营地逐日幂等（camp.upkeepSettledDay）；缺粮时扣到 0 并发出 camp.upkeepShort。
+   * @param {{day?:number}} [input]
+   */
+  settleCampUpkeep({ day = null } = {}) {
+    const currentDay = Math.max(1, Math.floor(day != null ? num(day, this.getDay()) : this.getDay()));
+    const cfg = this.config.campUpkeep || {};
+    const foodPerLevel = Math.max(0, num(cfg.foodPerLevel, 10));
+    const foodPerGarrison100 = Math.max(0, num(cfg.foodPerGarrison100, 5));
+    const results = [];
+    for (const camp of this.camps.values()) {
+      if (camp.upkeepSettledDay != null && Math.floor(num(camp.upkeepSettledDay, 0)) >= currentDay) continue;
+      if (camp.ownerFactionId !== 'player' && camp.ownerArmyId == null) continue;
+      camp.upkeepSettledDay = currentDay;
+      const level = Math.max(1, Math.floor(num(camp.level, 1)));
+      const garrison = Math.max(0, Math.floor(num(camp.garrisonCapacity, 0)));
+      const due = Math.max(level * foodPerLevel, Math.floor(garrison / 100) * foodPerGarrison100);
+      if (due <= 0) continue;
+      const before = Math.max(0, Math.floor(num(camp.stock?.food, 0)));
+      const paid = Math.min(before, due);
+      const short = due - paid;
+      if (paid > 0) camp.stock.food = before - paid;
+      results.push({ campId: camp.campId, day: currentDay, due, paid, short, stockAfter: before - paid });
+      if (short > 0) this._emit('camp.upkeepShort', { campId: camp.campId, day: currentDay, due, paid, short });
+    }
+    return { ok: true, day: currentDay, camps: results };
   }
 
   /** 一次补算多天（读档兜底，最多 maxCatchUpDays 天）。 */
@@ -801,7 +835,7 @@ export class FoodLedgerSystem {
 
   // ─── 9B：军营容器（最小集） ─────────────────────────────
 
-  registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null, position = null, sceneId = null, entryPosition = null, extraCapacity = null, garrisonCapacity = null, settlementId = null } = {}) {
+  registerCamp({ campId = null, level = 1, stock = null, ownerArmyId = null, ownerFactionId = null, position = null, sceneId = null, entryPosition = null, extraCapacity = null, garrisonCapacity = null, settlementId = null, baseCapacity = null } = {}) {
     const id = campId != null ? String(campId) : null;
     if (!id) return { ok: false, code: 'campIdRequired' };
     const existing = this.camps.get(id) || {};
@@ -810,9 +844,16 @@ export class FoodLedgerSystem {
     // 统兵上限唯一口径仍在 CompanionSquadSystem，不在此改动）。
     const resolvedExtraCapacity = Math.max(0, Math.floor(num(extraCapacity, num(existing.extraCapacity, 0))));
     const resolvedGarrisonCapacity = Math.max(0, Math.floor(num(garrisonCapacity, num(existing.garrisonCapacity, 0))));
+    // 建筑蓝图：等级蓝图可直接声明基础粮草上限（baseCapacity）；缺省沿用旧线性公式。
+    const resolvedBaseCapacity = baseCapacity != null && Number.isFinite(Number(baseCapacity))
+      ? Math.max(0, Math.floor(Number(baseCapacity)))
+      : (existing.baseCapacity != null ? existing.baseCapacity : null);
+    const computedBase = resolvedBaseCapacity != null
+      ? resolvedBaseCapacity
+      : num(this.config.campStorage.base, 500) + (Math.max(1, Math.floor(num(level, 1))) - 1) * num(this.config.campStorage.perLevel, 250);
     const capacity = Math.min(
       num(this.config.campStorage.max, 2000),
-      num(this.config.campStorage.base, 500) + (Math.max(1, Math.floor(num(level, 1))) - 1) * num(this.config.campStorage.perLevel, 250) + resolvedExtraCapacity
+      computedBase + resolvedExtraCapacity
     );
     const mergedStock = { ...(existing.stock || {}) };
     for (const [resource, amount] of Object.entries(stock && typeof stock === 'object' ? stock : {})) {
@@ -828,6 +869,7 @@ export class FoodLedgerSystem {
       campId: id,
       level: Math.max(1, Math.floor(num(level, 1))),
       capacity,
+      baseCapacity: resolvedBaseCapacity,
       extraCapacity: resolvedExtraCapacity,
       garrisonCapacity: resolvedGarrisonCapacity,
       stock: mergedStock,
@@ -842,7 +884,8 @@ export class FoodLedgerSystem {
       entryPosition: Number.isFinite(entryX) && Number.isFinite(entryY)
         ? { x: entryX, y: entryY }
         : (existing.entryPosition || null),
-      spoiledDay: existing.spoiledDay ?? null
+      spoiledDay: existing.spoiledDay ?? null,
+      upkeepSettledDay: existing.upkeepSettledDay ?? null
     });
     return { ok: true, camp: clone(this.camps.get(id)) };
   }
@@ -850,6 +893,12 @@ export class FoodLedgerSystem {
   // M6 清偿：营地库存直接入账统一走 addCampStock（粮道二期 A 已有同语义实现：
   // 来源划扣由调用方负责、幂等 operationId、容量约束）——M5 曾在此重复实现
   // grantCampStock，已删除；调用方（营地脚夫运输）改用 addCampStock。
+
+  /** 列出全部营地条目（可按阵营过滤）；供跨场景营地管理/军团面板使用。 */
+  listCamps({ ownerFactionId = null } = {}) {
+    const list = [...this.camps.values()];
+    return ownerFactionId ? list.filter(camp => camp.ownerFactionId === ownerFactionId) : list;
+  }
 
   getCamp(campId) {
     return clone(this.camps.get(String(campId || '')) || null);
@@ -1100,6 +1149,9 @@ export class FoodLedgerSystem {
           campId: String(camp.campId),
           level: Math.max(1, Math.floor(num(camp.level, 1))),
           capacity: Math.max(0, num(camp.capacity, this.config.campStorage.base)),
+          baseCapacity: camp.baseCapacity != null ? Math.max(0, Math.floor(num(camp.baseCapacity, 0))) : null,
+          extraCapacity: Math.max(0, Math.floor(num(camp.extraCapacity, 0))),
+          garrisonCapacity: Math.max(0, Math.floor(num(camp.garrisonCapacity, 0))),
           stock: { ...(camp.stock || {}) },
           ownerArmyId: camp.ownerArmyId != null ? String(camp.ownerArmyId) : null,
           ownerFactionId: camp.ownerFactionId != null ? String(camp.ownerFactionId) : null,
@@ -1111,7 +1163,8 @@ export class FoodLedgerSystem {
           entryPosition: Number.isFinite(entryX) && Number.isFinite(entryY)
             ? { x: entryX, y: entryY }
             : null,
-          spoiledDay: camp.spoiledDay != null ? Math.floor(num(camp.spoiledDay, 0)) : null
+          spoiledDay: camp.spoiledDay != null ? Math.floor(num(camp.spoiledDay, 0)) : null,
+          upkeepSettledDay: camp.upkeepSettledDay != null ? Math.floor(num(camp.upkeepSettledDay, 0)) : null
         });
       }
     }
