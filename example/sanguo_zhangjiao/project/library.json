@@ -2965,6 +2965,7 @@
       "attackRange": 64,
       "experience": 55,
       "factionId": "han_government",
+      "formationCharge": true,
       "heroId": "hero.s11.han_commander",
       "id": "enemy.s11_siege_commander",
       "imageId": "s03.unit.hanSoldier",

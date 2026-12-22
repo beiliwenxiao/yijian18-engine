@@ -10,7 +10,13 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
-import { createSiege, siegeRound, describeSiege } from './SiegeState.js';
+import {
+  createSiege,
+  siegeRound,
+  describeSiege,
+  consumeBesiegedCitySupply,
+  MAX_STRATEGIC_ROUNDS
+} from './SiegeState.js';
 
 /**
  * EncounterResolver - 大地图遭遇探测与公式结算（模块 4 · 4C）
@@ -418,7 +424,16 @@ export class EncounterResolver {
    * @param {Object} input - { encounter, choice, layer, state, units, day }
    * @returns {Object} outcome
    */
-  resolve({ encounter = null, choice = null, layer = null, state = null, units = [], day = 1 } = {}) {
+  resolve({
+    encounter = null,
+    choice = null,
+    layer = null,
+    state = null,
+    units = [],
+    day = 1,
+    multiRound = false,
+    maxRounds = MAX_STRATEGIC_ROUNDS
+  } = {}) {
     if (!encounter) return { ok: false, code: 'encounterRequired' };
     if (!ENCOUNTER_CHOICES.includes(choice)) return { ok: false, code: 'unknownChoice', choice };
     if (state && encounter.unitId && String(state.id) !== String(encounter.unitId)) {
@@ -489,21 +504,34 @@ export class EncounterResolver {
     }
 
     const ambush = choice === 'ambush';
-    const battle = this._battle({
-      attacker: state,
-      defenderUnit: encounter.defenderUnitId
-        ? (Array.isArray(units) ? units.find(unit => String(unit.id) === String(encounter.defenderUnitId)) : null)
-        : null,
-      defenderNodeId: ['field', 'banditLair'].includes(encounter.kind) ? null : encounter.nodeId,
-      layer,
-      units,
-      context: {
-        kind: encounter.kind,
-        edgeId: encounter.edgeId,
-        edgeMode: encounter.edgeId && layer?.getEdge ? layer.getEdge(encounter.edgeId)?.mode ?? null : null,
-        ambush
-      }
-    });
+    const battleContext = {
+      kind: encounter.kind,
+      edgeId: encounter.edgeId,
+      edgeMode: encounter.edgeId && layer?.getEdge ? layer.getEdge(encounter.edgeId)?.mode ?? null : null,
+      ambush
+    };
+    const defenderUnit = encounter.defenderUnitId
+      ? (Array.isArray(units) ? units.find(unit => String(unit.id) === String(encounter.defenderUnitId)) : null)
+      : null;
+    const defenderNodeId = ['field', 'banditLair'].includes(encounter.kind) ? null : encounter.nodeId;
+    const battle = multiRound === true
+      ? this._resolveMultiRoundBattle({
+        attacker: state,
+        defenderUnit,
+        defenderNodeId,
+        layer,
+        units,
+        context: battleContext,
+        maxRounds
+      })
+      : this._battle({
+        attacker: state,
+        defenderUnit,
+        defenderNodeId,
+        layer,
+        units,
+        context: battleContext
+      });
 
     const won = battle.winner === 'attacker';
     let routeRequest = null;
@@ -543,6 +571,112 @@ export class EncounterResolver {
     const index = Number.isInteger(route.index) ? route.index : 0;
     const previous = route.nodeIds[Math.max(0, index - 1)];
     return previous != null ? String(previous) : null;
+  }
+
+  /**
+   * 强攻 / 野外遭遇多回合结算（模块 17）：最多 30 回合，未分胜负判平局。
+   * 每回合按当前余兵重算 _battle，按 roundLossFactor 折算本回合伤亡；
+   * 一方余兵跌破 routThreshold（默认 35%）即分胜负；打满 maxRounds 返回 winner='draw'。
+   */
+  _resolveMultiRoundBattle({
+    attacker = null,
+    defenderUnit = null,
+    defenderNodeId = null,
+    layer = null,
+    units = [],
+    context = {},
+    maxRounds = MAX_STRATEGIC_ROUNDS
+  } = {}) {
+    const roundCap = Math.max(1, Math.min(MAX_STRATEGIC_ROUNDS, Math.floor(Number(maxRounds) || MAX_STRATEGIC_ROUNDS)));
+    const attackerSide0 = this._unitSide(attacker, units);
+    const defenderSide0 = defenderUnit
+      ? this._unitSide(defenderUnit, units)
+      : this._nodeSide(defenderNodeId, layer, units);
+    const attackerStart = Math.max(1, Number(attackerSide0.total) || 1);
+    const defenderStart = Math.max(1, Number(defenderSide0.total) || 1);
+    let attackerRemain = attackerStart;
+    let defenderRemain = defenderStart;
+    const cumulative = { attacker: 0, defender: 0 };
+    const rounds = [];
+    const baseUnits = Array.isArray(units) ? units : [];
+    const roundLossFactor = Math.max(0.05, Math.min(1, Number(this.combat.multiRoundLossFactor) || 0.3));
+    const routThreshold = Math.max(0.05, Math.min(0.9, Number(this.combat.multiRoundRoutRatio) || 0.35));
+    let lastBattle = null;
+    let winner = 'draw';
+    for (let round = 1; round <= roundCap; round += 1) {
+      const attackerClone = attacker ? { ...attacker, manpower: attackerRemain } : attacker;
+      const defenderClone = defenderUnit ? { ...defenderUnit, manpower: defenderRemain } : null;
+      let roundUnits = baseUnits;
+      if (!defenderClone && defenderNodeId != null) {
+        const synthetic = {
+          id: String(defenderNodeId),
+          kind: 'army',
+          factionId: defenderUnit?.factionId || null,
+          roster: { count: defenderRemain },
+          manpower: defenderRemain
+        };
+        roundUnits = [...baseUnits.filter(unit => String(unit?.id) !== String(defenderNodeId)), synthetic];
+      }
+      const battle = this._battle({
+        attacker: attackerClone,
+        defenderUnit: defenderClone,
+        defenderNodeId: defenderClone ? null : defenderNodeId,
+        layer,
+        units: roundUnits,
+        context: { ...context, ambush: round === 1 && context?.ambush === true }
+      });
+      lastBattle = battle;
+      const rawAttackerLoss = Number(battle.casualties?.attacker || 0);
+      const rawDefenderLoss = Number(battle.casualties?.defender || 0);
+      const attackerLoss = rawAttackerLoss > 0 && attackerRemain > 0
+        ? Math.min(attackerRemain, Math.max(1, Math.round(rawAttackerLoss * roundLossFactor)))
+        : 0;
+      const defenderLoss = rawDefenderLoss > 0 && defenderRemain > 0
+        ? Math.min(defenderRemain, Math.max(1, Math.round(rawDefenderLoss * roundLossFactor)))
+        : 0;
+      attackerRemain = Math.max(0, attackerRemain - attackerLoss);
+      defenderRemain = Math.max(0, defenderRemain - defenderLoss);
+      cumulative.attacker += attackerLoss;
+      cumulative.defender += defenderLoss;
+      rounds.push({
+        round,
+        winner: battle.winner,
+        score: battle.score,
+        attackerLoss,
+        defenderLoss,
+        attackerRemain,
+        defenderRemain,
+        attackerForce: battle.attackerForce,
+        defenderForce: battle.defenderForce
+      });
+      const attackerBroken = attackerStart > 0 && attackerRemain / attackerStart <= routThreshold;
+      const defenderBroken = defenderStart > 0 && defenderRemain / defenderStart <= routThreshold;
+      if (attackerBroken || defenderBroken) {
+        if (defenderBroken && !attackerBroken) winner = 'attacker';
+        else if (attackerBroken && !defenderBroken) winner = 'defender';
+        else winner = defenderRemain / defenderStart <= attackerRemain / attackerStart ? 'attacker' : 'defender';
+        break;
+      }
+    }
+    const base = lastBattle || this._battle({
+      attacker,
+      defenderUnit,
+      defenderNodeId: defenderUnit ? null : defenderNodeId,
+      layer,
+      units,
+      context
+    });
+    return {
+      ...base,
+      winner,
+      draw: winner === 'draw',
+      rout: winner !== 'draw' && routThreshold >= 0.35,
+      attackerTotal: attackerStart,
+      defenderTotal: defenderStart,
+      casualties: cumulative,
+      rounds,
+      maxRounds: roundCap
+    };
   }
 
   _retreatNodeId(state, layer, previousNodeId) {
@@ -621,10 +755,11 @@ export class EncounterResolver {
       day,
       attackerFactionId: state.factionId,
       defenderFactionId: encounter.defenderFactionId,
-      config: config || this.siege
+      config: config || this.siege,
+      level: Math.max(1, Number(encounter.nodeLevel || 1))
     });
     if (!siege) return { ok: false, code: 'siegeCreateFailed' };
-    siege.report.push(`第 1 日：兵临${siege.kind === 'pass' ? '关下' : '城下'}，围城开始（限期 ${siege.durationDays} 日）。`);
+    siege.report.push(`第 1 日：兵临${siege.kind === 'pass' ? '关下' : '城下'}，围城开始。`);
     // 就地写回：幂等判定依赖 state.siege（调用方无需再赋值）
     state.siege = siege;
     return { ok: true, siege };
@@ -655,14 +790,40 @@ export class EncounterResolver {
     const baseDefenderTotal = Math.max(0, Number(battle.defenderTotal) || 0);
     const defenderTotal = Math.max(0, baseDefenderTotal - Math.max(0, Math.floor(siege.defenderLosses || 0)));
     const depletionRatio = baseDefenderTotal > 0 ? defenderTotal / baseDefenderTotal : 0;
+    const supplyBefore = siege.defenderSupply || null;
+    const citySupplyFactor = supplyBefore?.depleted
+      ? Math.max(0.45, 1 - 0.08 * Math.max(1, Number(supplyBefore.depletedDays) || 1))
+      : 1;
+    // 城破/城门失守后守方失去城墙屏障收益，战力衰减；先登立足也会削弱守城优势
+    const breachFactor = siege.gates?.captured ? 0.72
+      : siege.walls?.breached ? 0.85
+        : siege.landing?.established ? 0.92 : 1;
     const round = siegeRound(siege, {
       day,
       attackerForce: battle.attackerForce,
-      defenderForce: battle.defenderForce * depletionRatio,
+      defenderForce: battle.defenderForce * depletionRatio * breachFactor * citySupplyFactor,
       attackerTotal,
       defenderTotal,
       rng: this.rng
     });
+    // 被围城池每日消耗守军粮饷（粮尽后进一步削弱守军）
+    const citySupply = consumeBesiegedCitySupply(siege, { defenderTotal });
+    if (citySupply.ok && citySupply.depleted) {
+      if (citySupply.depletedDays === 1 || citySupply.depletedDays % 3 === 0) {
+        const text = citySupply.depletedDays === 1
+          ? '城中粮饷告罄：守军士气动摇，逃散渐起。'
+          : `城中断粮第 ${citySupply.depletedDays} 日：守军愈发虚弱。`;
+        const event = { day: Math.floor(Number(day) || 0), round: siege.rounds, type: 'citySupplyDepleted', text, metrics: { ...citySupply } };
+        if (!Array.isArray(siege.events)) siege.events = [];
+        siege.events.push(event);
+        if (Array.isArray(siege.report) && siege.report.length < 60) {
+          siege.report.push({ day: Math.floor(Number(day) || 0), attackerLoss: 0, defenderLoss: 0, defenderTotal, text, kind: 'milestone', milestone: 'citySupplyDepleted' });
+        }
+        if (!Array.isArray(round.events)) round.events = [];
+        round.events.push(event);
+      }
+    }
+    round.citySupply = citySupply;
     return { ok: true, round, summary: describeSiege(siege, day) };
   }
 

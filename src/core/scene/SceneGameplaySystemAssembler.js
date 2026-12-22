@@ -29,6 +29,11 @@ import { InventoryTransactionService } from '../../systems/InventoryTransactionS
 import { SceneArmyCommandFlow } from './SceneArmyCommandFlow.js';
 import { SceneArmyCommandInputFlow } from './SceneArmyCommandInputFlow.js';
 import { NpcSquadSystem } from '../../systems/NpcSquadSystem.js';
+import { FormationCombatSystem } from '../../systems/FormationCombatSystem.js';
+import { FormationHud } from '../../ui/FormationHud.js';
+import { BattleReportSystem } from '../../systems/BattleReportSystem.js';
+import { BattleReportStore } from '../../platform/save/BattleReportStore.js';
+import { MainBannerSystem } from '../../systems/MainBannerSystem.js';
 import { GatheringSystem } from '../../systems/GatheringSystem.js';
 import { GatheringPuppetSystem } from '../../systems/GatheringPuppetSystem.js';
 import { AbilitySystem } from '../../systems/ability/AbilitySystem.js';
@@ -364,9 +369,41 @@ export class SceneGameplaySystemAssembler {
       combatLock: () => scene.combatSystem?.isInCombat?.() === true
     });
     // 军团指挥（M1）：编组选择 + 点地移动 + 命令达成倒计时；设计见 .trae/rules-archive/army-command-design.md
-    // NPC 队伍编制（10 人一队 / 10 队一大队）：AI、军团、碰撞/地形共用同一份
+    // NPC 队伍编制（军职阶梯自适应方阵 / 百人大队）：AI、军团、碰撞/地形共用同一份
     scene.npcSquadSystem = new NpcSquadSystem();
     scene.armyCommandFlow = new SceneArmyCommandFlow(scene);
+    // 军阵状态 HUD 与减员动画（模块 16 阶段 3）
+    scene.formationHud = new FormationHud(scene);
+    // 统一战报系统（模块 17）：独立存储，主存档只保留战报引用/按玩家 ID 查询
+    const battleGameId = String(scene.gameLoader?.project?.id || scene.gameLoader?.gameId || 'sanguo_zhangjiao');
+    const battlePlayerId = String(
+      scene.gameLoader?.playerId
+      || scene.gameLoader?.blackboard?.get?.('playerId')
+      || scene.playerId
+      || 'player'
+    );
+    scene.battleReportSystem = new BattleReportSystem({
+      store: new BattleReportStore(),
+      gameId: battleGameId,
+      playerId: battlePlayerId
+    });
+    // 军阵池化战斗（模块 16 阶段 2）：共享 HP 池平摊 + Boss/将领方平摊 → 减员事件驱动 HUD 动画
+    scene.formationCombat = new FormationCombatSystem({
+      combatSystem: scene.combatSystem,
+      npcSquadSystem: scene.npcSquadSystem,
+      hud: scene.formationHud,
+      battleReportSystem: scene.battleReportSystem
+    });
+    scene.combatSystem?.setFormationCombatSystem?.(scene.formationCombat);
+    scene.combatSystem.battleReportSystem = scene.battleReportSystem;
+    scene.combatSystem.battleScene = scene;
+    // 主将大旗系统（模块 17）：无攻击力慢速单位 + 指挥范围显示 + 旗手阵亡队伍行为
+    scene.mainBannerSystem = new MainBannerSystem(scene);
+    scene.sceneRuntime?.onFramePhase?.(
+      FramePhase.AFTER_SCENE,
+      deltaTime => scene.mainBannerSystem?.update?.(deltaTime),
+      'mainBanner'
+    );
     scene.armyCommandFlow.attach();
     // 战场指挥输入流（模块 15 · M15-1）：右键 release-based + 长按轮盘 + 选点态；
     // 运行时读取 scene.companionSquadSystem / armyCommandFlow，故可先于名册装配创建
@@ -2879,6 +2916,24 @@ export class SceneGameplaySystemAssembler {
     if (typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
       const productionProvider = createProductionSnapshotProvider(productionSystem, {
         resolveInventory: id => this._resolveInventory(id)
+    // 历史战报引用快照（模块 17）：主存档只存战报 id 引用，战报正文在独立 BattleReportStore
+    if (scene.battleReportSystem && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
+      scene.sceneRuntime.registerSnapshotProvider('gameplay.battleReports', {
+        required: false,
+        snapshot: () => ({
+          schemaVersion: 1,
+          refs: scene.battleReportSystem.getReportRefs()
+        }),
+        validate: data => (data === undefined || data === null || typeof data === 'object'
+          ? { ok: true }
+          : { ok: false, code: 'invalidBattleReports' }),
+        restore: data => {
+          scene.battleReportSystem.restoreReportRefs(Array.isArray(data?.refs) ? data.refs : []);
+          return { ok: true };
+        }
+      });
+    }
+
       });
       if (productionProvider) {
         scene.sceneRuntime.registerSnapshotProvider('gameplay.production', productionProvider);

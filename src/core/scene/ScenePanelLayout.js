@@ -20,6 +20,7 @@ import { BattleInfoPanel } from '../../ui/BattleInfoPanel.js';
 import { PlayerResourceBars } from '../../ui/PlayerResourceBars.js';
 import { BossStatusHud } from '../../ui/BossStatusHud.js';
 import { TaskJournalPanel } from '../../ui/TaskJournalPanel.js';
+import { BattleReportPanel } from '../../ui/BattleReportPanel.js';
 import { buildBattleSnapshot } from './BattleInfoAdapter.js';
 import { DialogueChoiceBox } from '../../ui/DialogueChoiceBox.js';
 import { CompanionListPanel } from '../../ui/CompanionListPanel.js';
@@ -622,6 +623,16 @@ export class ScenePanelLayout {
     Object.assign(scene.context.ui, { taskJournal: scene.taskJournalPanel });
     scene.uiClickHandler.registerElement(scene.taskJournalPanel);
 
+    // 历史战报：独立战报存储的只读列表/详情（模块 17）
+    scene.battleReportPanel = new BattleReportPanel({
+      getReports: () => scene.battleReportSystem?.listReports?.() || [],
+      getReport: id => scene.battleReportSystem?.getReport?.(id) || null,
+      getBounds: () => ({ width: scene.logicalWidth, height: scene.logicalHeight })
+    });
+    scene.toggleBattleReport = () => scene.battleReportPanel?.toggle?.() === true;
+    Object.assign(scene.context.ui, { battleReport: scene.battleReportPanel });
+    scene.uiClickHandler.registerElement(scene.battleReportPanel);
+
     // 注册 UI 元素到 UIClickHandler
     scene.uiClickHandler.registerElement(scene.skillWheelOverlay);
     scene.uiClickHandler.registerElement(scene.interactionChoiceView);
@@ -677,7 +688,8 @@ export class ScenePanelLayout {
       getRegionId: () => scene._worldRegion?.id || scene.context?.world?.region?.id || null,
       getPlayer: () => scene.playerEntity?.getComponent?.('transform')?.position || null,
       getSceneId: () => scene.currentSceneId || null,
-      getCityStates: () => scene.gameLoader?.blackboard?.get?.('cityStates') || [],
+      getCityStates: () => (scene.gameLoader?.blackboard?.get?.('locationStates') || [])
+        .filter(entry => entry?.kind === 'city' || String(entry?.id || '').startsWith('city.')),
       getProject: () => scene.gameLoader?.project || null,
       // 4A：逻辑路径层（唯一通行判定 + 派生投影）与军团状态
       getArmyStates: () => scene.armyOrderSystem?.listUnits?.() || [],
@@ -708,7 +720,7 @@ export class ScenePanelLayout {
         const node = Array.isArray(logic?.nodes) ? logic.nodes.find(entry => String(entry?.id) === key) : null;
         const refId = node?.ref?.id != null ? String(node.ref.id) : null;
         const city = refId
-          ? (scene.gameLoader?.blackboard?.get?.('cityStates') || []).find(entry => String(entry?.id) === refId)
+          ? (scene.gameLoader?.blackboard?.get?.('locationStates') || []).find(entry => String(entry?.id) === refId)
           : null;
         if (city?.resources?.food != null) {
           return { food: Math.floor(Number(city.resources.food) || 0), capacity: null };

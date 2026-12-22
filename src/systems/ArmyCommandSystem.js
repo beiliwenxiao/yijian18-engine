@@ -391,7 +391,7 @@ export class ArmyCommandSystem {
     this._companionStanceProvider = null;
     /** 伏兵受击解除监听（随 setCombatSystem 替换解绑）。 */
     this._damageUnsubscribe = null;
-    /** 队伍寻路缓存：10 人区块 + 射线边缘绕行 + 格子缓存（不采用 A*，不逐 NPC 重算） */
+    /** 队伍寻路缓存：方阵区块 + 射线边缘绕行 + 格子缓存（不采用 A*，不逐 NPC 重算） */
     this.squadNavigation = new SquadNavigationCache({
       cellSize: 64,
       probeStep: 24,
@@ -1568,7 +1568,7 @@ export class ArmyCommandSystem {
   updateStances(now = this.now(), deltaTime = 0) {
     if (!this.units.size) return;
     this._updateRescueMission(deltaTime);
-    // 每帧重置缓存：跟随阵位（整队一次阵型计算）与队伍级索敌（每 10 人一队一次）
+    // 每帧重置缓存：跟随阵位（整队一次阵型计算）与队伍级索敌（每方阵队一次）
     this._escortPointCache = null;
     this._squadTargetCache = new Map();
     // 共享路线每帧只推进一次（格子缓存命中零检测；全场部队按各自阵型偏移平移）
@@ -2087,7 +2087,7 @@ export class ArmyCommandSystem {
   }
 
   /**
-   * 行军路线规划（10 人区块 + 只探测边缘区块 + 射线边缘绕行 + 格子缓存）：
+   * 行军路线规划（方阵区块 + 只探测边缘区块 + 射线边缘绕行 + 格子缓存）：
    * 以军队质心为路线起点、目标为终点算一条共享中心线；每人只保留自己的阵型偏移。
    * 只把最外圈区块（边缘区块）相对中心的偏移交给阻挡探测，内部区块不做障碍检测。
    * 直线可达时 route.waypoints = [goal]，转向目标与旧行为（目标+阵型偏移）完全一致。
@@ -2117,7 +2117,7 @@ export class ArmyCommandSystem {
     }
     if (!samples) return;
     const start = { x: sumX / samples, y: sumY / samples };
-    // 10 人一队为最小区块；只有凸包边界上的边缘区块参与阻挡探测
+    // 方阵队（上限 25 人）为最小区块；只有凸包边界上的边缘区块参与阻挡探测
     const blocks = partitionSquadBlocks(units, SQUAD_BLOCK_SIZE);
     const blockCenters = blocks.map(members => {
       let bx = 0;

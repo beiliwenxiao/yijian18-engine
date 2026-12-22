@@ -1745,14 +1745,20 @@ export class WorldMapPanel extends UIElement {
       `${summary?.stanceLabel || '——'} · 士气 ${Number.isFinite(morale) ? Math.round(morale) : '—'}`,
       Number.isFinite(morale) && morale <= 30 ? '#e28b7c' : '#d6dbe8');
 
-    // 围城状态（2026-12-03 攻城制）：进度 + 最新战报 + 亲自介入按钮
+    // 围城状态（模块 17：无回合限制 + 城墙/城门/先登/粮道状态）
     if (army.siege) {
       const startDay = Math.max(1, Number(army.siege.startDay) || 1);
-      const duration = Math.max(1, Number(army.siege.durationDays) || 1);
       const currentDay = Math.max(1, Number(summary?.day) || startDay);
-      const elapsed = Math.min(duration, Math.max(0, currentDay - startDay));
-      drawRow('围城：', `${elapsed}/${duration} 日${army.siege.intervened === true ? '（介入中）' : ''}`,
-        army.siege.intervened === true ? '#e8c766' : '#e2a85c');
+      const elapsed = Math.max(0, currentDay - startDay);
+      const phaseLabels = {
+        approach: '兵临城下', wall: '拆城墙', wallBreached: '城墙已破',
+        firstLanding: '先登攻墙', gate: '攻城门', city: '城内巷战'
+      };
+      const phase = phaseLabels[army.siege.phase] || '围城';
+      const supply = army.siege.supply || null;
+      const supplyFlag = supply && supply.aborted ? ' · 后勤断绝' : (supply?.hasRoute === false ? ' · 粮道断' : '');
+      drawRow('围城：', `第 ${elapsed + 1} 日 · ${phase}${supplyFlag}${army.siege.intervened === true ? '（介入中）' : ''}`,
+        army.siege.intervened === true ? '#e8c766' : (supply?.aborted ? '#e28b7c' : '#e2a85c'));
       const report = Array.isArray(army.siege.report) ? army.siege.report : [];
       const lastLine = report[report.length - 1];
       if (lastLine) drawRow('战报：', typeof lastLine === 'string' ? lastLine : (lastLine.text || ''), '#c9bfa8');

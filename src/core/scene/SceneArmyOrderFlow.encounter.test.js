@@ -469,22 +469,20 @@ describe('SceneArmyOrderFlow 围城（2026-12-03 攻城制）', () => {
     expect(system.getUnit('army.player').siege).toBeNull();
   });
 
-  it('限期到未破城：撤围（士气 -10、回退上一节点、army.siegeEnded winner=defender）', () => {
+  it('围城无回合限制（模块 17）：超过 30 日未破城仍持续围城，不因到期自动撤围', () => {
     let day = 1;
-    const { system, flow } = makeFixture({ layer: cityLayer(40), getDay: () => day });
+    const { system, flow } = makeFixture({ layer: cityLayer(400), getDay: () => day });
     registerArmy(system, { roster: { count: 2 } });
     const events = eventsOf(system);
     flow.update(500);
 
     for (day = 2; day <= 31; day += 1) {
       flow.update(0);
-      if (!system.getUnit('army.player').siege) break;
     }
-    const ended = events.find(entry => entry.event === 'army.siegeEnded');
-    expect(ended?.payload).toMatchObject({ winner: 'defender', reason: 'siegeTimeout' });
+    expect(events.some(entry => entry.event === 'army.siegeEnded' && entry.payload.reason === 'siegeTimeout')).toBe(false);
     const state = system.getUnit('army.player');
-    expect(state.siege).toBeNull();
-    expect(state.morale).toBeLessThan(70);
+    expect(state.siege).not.toBeNull();
+    expect(state.siege.phase).toBeTruthy();
   });
 
   it('亲自介入：intervened 暂停日切；finishSiegeIntervention 胜 → 城破，败 → 恢复', () => {

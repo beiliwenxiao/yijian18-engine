@@ -81,7 +81,7 @@ export class SceneArmyCommandFlow {
     };
     // 随行小队档位提供器：剧情行军抵达后 companion 单位按小队当前档位恢复（默认防守）
     this.system.setCompanionStanceProvider?.(() => scene.companionSquadSystem?.getStance?.() || 'hold');
-    // 战场寻路阻挡源：场景碰撞多边形（地形/栅栏/建筑）+ 工程物；10 人区块 + 射线边缘绕行 + 缓存
+    // 战场寻路阻挡源：场景碰撞多边形（地形/栅栏/建筑）+ 工程物；方阵区块 + 射线边缘绕行 + 缓存
     this.system.setCollisionShapesProvider?.(() => scene._terrainBinding?.getCollisionShapes?.() || []);
     this._syncLegionId();
     this._wireAdmission();

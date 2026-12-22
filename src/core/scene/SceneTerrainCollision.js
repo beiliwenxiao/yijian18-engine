@@ -91,7 +91,7 @@ export class SceneTerrainCollision {
     const walkables = terrain._walkableShapes || [];
     const ponds = terrain.waterPatches || [];
 
-    // 队伍碰撞聚合（NPC 10 人一队=每队只解算 1 次地形碰撞；10 队一大队=9 点粗检无阻挡整片跳过）
+    // 队伍碰撞聚合（NPC 方阵队=队长+四角锚点解算，其余成员随锚点位移；百人大队=9 点粗检无阻挡整片跳过）
     const aggregate = this._partitionSquadCollision(terrain, entities, defaultRadius);
     const resolveTargets = aggregate ? aggregate.targets : entities;
 
@@ -203,14 +203,29 @@ export class SceneTerrainCollision {
       }
       if (!previousPositions) this._rememberResolvedPosition(entity, p);
     }
-    // 同队其余成员跟随队长本帧位移（刚性方块碰撞），不再逐人做碰撞解算
+    // 同队其余成员跟随本队锚点本帧平均位移（刚性方块碰撞），不再逐人做碰撞解算
     if (aggregate && aggregate.followers.length > 0) {
       for (let index = 0; index < aggregate.followers.length; index += 1) {
         const follower = aggregate.followers[index];
         const transform = follower.entity.getComponent?.('transform');
         if (!transform) continue;
-        const deltaX = follower.leaderTransform.position.x - follower.leaderBefore.x;
-        const deltaY = follower.leaderTransform.position.y - follower.leaderBefore.y;
+        const group = follower.anchors;
+        if (!group.computed) {
+          let totalX = 0;
+          let totalY = 0;
+          let samples = 0;
+          for (let anchorIndex = 0; anchorIndex < group.list.length; anchorIndex += 1) {
+            const anchor = group.list[anchorIndex];
+            totalX += anchor.transform.position.x - anchor.before.x;
+            totalY += anchor.transform.position.y - anchor.before.y;
+            samples += 1;
+          }
+          group.deltaX = samples > 0 ? totalX / samples : 0;
+          group.deltaY = samples > 0 ? totalY / samples : 0;
+          group.computed = true;
+        }
+        const deltaX = group.deltaX;
+        const deltaY = group.deltaY;
         if (deltaX !== 0 || deltaY !== 0) {
           transform.position.x += deltaX;
           transform.position.y += deltaY;
@@ -257,7 +272,8 @@ export class SceneTerrainCollision {
    * 队伍碰撞聚合分组：
    * - 无 npcSquadId 的实体（玩家/普通 NPC）→ 原样逐人解算；
    * - 大队 9 点粗检自由 → 整大队成员本 terrain 跳过解算；
-   * - 同队 10 人：只把队长放进解算列表（1 次/队），其余成员记入 followers 跟随队长位移。
+   * - 同队方阵（10=3×3+1 / 16=4×4 / 25=5×5）：只解算队长 + 四角边界代表（最多 5 锚点），
+   *   其余成员跟随本队锚点平均位移；方阵越大越需要四角采样，防边缘成员穿障。
    */
   _partitionSquadCollision(terrain, entities, defaultRadius) {
     let hasSquad = false;
@@ -277,8 +293,9 @@ export class SceneTerrainCollision {
       else bigBlocked.add(big);
     }
     const targets = [];
-    const leaders = new Map();
+    const anchorGroups = new Map();
     const followers = [];
+    const isAnchor = entity => entity?.npcSquadLeader === true || entity?.npcSquadCorner === true;
     for (let index = 0; index < entities.length; index += 1) {
       const entity = entities[index];
       if (!entity) continue;
@@ -293,7 +310,20 @@ export class SceneTerrainCollision {
         targets.push(entity);
         continue;
       }
-      if (entity.npcSquadLeader === true) leaders.set(squadId, entity);
+      if (!isAnchor(entity)) continue;
+      let group = anchorGroups.get(squadId);
+      if (!group) {
+        group = { list: [], computed: false, deltaX: 0, deltaY: 0 };
+        anchorGroups.set(squadId, group);
+      }
+      const transform = entity.getComponent?.('transform');
+      if (transform) {
+        group.list.push({
+          transform,
+          before: { x: transform.position.x, y: transform.position.y }
+        });
+      }
+      targets.push(entity);
     }
     for (let index = 0; index < entities.length; index += 1) {
       const entity = entities[index];
@@ -301,22 +331,13 @@ export class SceneTerrainCollision {
       const squadId = entity.npcSquadId;
       const big = entity.npcSquadBig;
       if (!squadId || !big || bigFree.has(big) || this._needsSoloTerrainResolve(entity)) continue;
-      if (entity.npcSquadLeader === true) {
+      if (isAnchor(entity)) continue;
+      const group = anchorGroups.get(squadId);
+      if (!group || group.list.length === 0 || !entity.getComponent?.('transform')) {
         targets.push(entity);
         continue;
       }
-      const leader = leaders.get(squadId);
-      const leaderTransform = leader?.getComponent?.('transform');
-      const transform = entity.getComponent?.('transform');
-      if (!leader || leader === entity || !leaderTransform || !transform) {
-        targets.push(entity);
-        continue;
-      }
-      followers.push({
-        entity,
-        leaderTransform,
-        leaderBefore: { x: leaderTransform.position.x, y: leaderTransform.position.y }
-      });
+      followers.push({ entity, anchors: group });
     }
     return { targets, followers };
   }

@@ -81,6 +81,7 @@ export class SceneInputBindings {
     toggleWorldMap,
     toggleArmyCommand,
     toggleArmyList,
+    toggleBattleReport,
     canToggleArmyCommand,
     performDodge,
     performAttack,
@@ -109,6 +110,8 @@ export class SceneInputBindings {
     this.toggleArmyList = typeof toggleArmyList === 'function' ? toggleArmyList : null;
     /** 任务总览开关（任务按钮/J 热键）。 */
     this.toggleTaskJournal = typeof toggleTaskJournal === 'function' ? toggleTaskJournal : null;
+    /** 历史战报开关（K 热键；独立战报存储只读面板，模块 17）。 */
+    this.toggleBattleReport = typeof toggleBattleReport === 'function' ? toggleBattleReport : null;
     /** 军团层入口门控（无己方城/营地时返回 false）；缺省放行。 */
     this.canToggleArmyCommand = typeof canToggleArmyCommand === 'function' ? canToggleArmyCommand : () => true;
     this.performDodge = performDodge;
@@ -152,6 +155,9 @@ export class SceneInputBindings {
       'toggle_legion_panel', ['g', 'G'], () => this.toggleArmyList?.(), { cooldown: 300 });
     this.inputManager.registerHotkey(
       'toggle_quest_journal', ['j', 'J'], () => this.toggleTaskJournal?.(), { cooldown: 300 });
+    // 历史战报面板：PC 热键 K（只读独立战报存储）
+    this.inputManager.registerHotkey(
+      'toggle_battle_report', ['k', 'K'], () => this.toggleBattleReport?.(), { cooldown: 300 });
     // 闪避：PC 热键 R，闪向鼠标方向 3 个身位（手柄 B/触屏按钮走各自输入链）
     this.inputManager.registerHotkey(
       'perform_dodge', ['r', 'R'], () => this.performDodge?.(), { cooldown: 300 });

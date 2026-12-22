@@ -1433,6 +1433,10 @@ export class BaseGameSceneSetup extends Scene {
           this.taskJournalPanel.close();
           return;
         }
+        if (this.battleReportPanel?.visible) {
+          this.battleReportPanel.close();
+          return;
+        }
         if (this._entitySelection?.handleCancelKey?.() === true) return;
         if (this.worldMapPanel?.visible) {
           this.worldMapPanel.close();
@@ -1447,6 +1451,8 @@ export class BaseGameSceneSetup extends Scene {
       toggleArmyList: () => this.toggleArmyList?.(),
       // 任务总览（任务按钮/J 热键；ScenePanelLayout 统一装配）
       toggleTaskJournal: () => this.toggleTaskJournal?.(),
+      // 历史战报（K 热键；只读独立战报存储）
+      toggleBattleReport: () => this.toggleBattleReport?.(),
       performDodge: () => this.dodgeByPointer?.(),
       // 布局 JSON 热键字段驱动的按钮动作（UI 编辑器「PC UI」属性栏可改键）
       performAttack: () => this.attackByFacing?.(),

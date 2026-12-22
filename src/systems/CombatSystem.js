@@ -18,6 +18,7 @@
 import { Logger } from '../core/Logger.js';
 import { ElementSystem } from './ElementSystem.js';
 import { UnitSystem } from './UnitSystem.js';
+import { isRearTargetLocked } from './FormationTargetRules.js';
 import { CombatResolver } from './resolvers/CombatResolver.js';
 import { RNG } from '../core/RNG.js';
 import { setTimeoutFn } from '../core/Timers.js';
@@ -1032,6 +1033,12 @@ export class CombatSystem {
 
     if (!combat) return;
 
+    // 模块 17：未阵破时不可直接攻击敌方后排（远程/后勤/主将大旗）
+    if (isRearTargetLocked(attacker, target, this.formationCombat?.npcSquadSystem || null)) return;
+
+    // 军阵池化战斗（模块 16）：军阵成员按有效池聚合出伤/平摊，不再逐兵单体结算
+    if (this.formationCombat?.tryFormationAttack?.(attacker, target, currentTime)) return;
+
     // 扑击冲刺进行中（预警已结束、本体还在位移）：等落地后再结算（update 每帧推进）
     const pendingDash = this.attackDashes.get(attacker.id);
     if (pendingDash && !pendingDash.landed) return;
@@ -1507,6 +1514,11 @@ export class CombatSystem {
     return damage;
   }
 
+  /** 注入军阵池化战斗系统（模块 16；模块 15/测试未注入时按原逐兵战斗路径运行）。 */
+  setFormationCombatSystem(formationCombat) {
+    this.formationCombat = formationCombat || null;
+  }
+
   /** 注入兵种/阵型画像提供器 (entity) => { unitClass, formation } | null（装配层接线）。 */
   setUnitCombatProfileProvider(provider) {
     this._unitCombatProfileProvider = typeof provider === 'function' ? provider : null;
@@ -1619,7 +1631,21 @@ export class CombatSystem {
 
     const sourceEntity = context.sourceEntity
       || (target !== this.playerEntity ? this.playerEntity : null);
+    // 模块 17：未阵破时后端目标锁定（技能/伤害同样拦截；formationBypass 的池内结算除外）
+    if (sourceEntity && sourceEntity !== target && context?.formationBypass !== true
+      && isRearTargetLocked(sourceEntity, target, this.formationCombat?.npcSquadSystem || null)) {
+      return null;
+    }
     const requestedDamage = this._filterEffectAmount('damage', sourceEntity, target, damage);
+    // 军阵池化承伤（模块 16）：普通军阵成员命中转共享 HP 池平摊 + 阈值减员；
+    // Boss/将领/玩家为单体直算不被拦截（军阵打 Boss 方成员平摊在出伤侧处理）。
+    if (this.formationCombat && context?.formationBypass !== true) {
+      const intercepted = this.formationCombat.interceptDamage(target, requestedDamage, damageType, {
+        ...context,
+        sourceEntity
+      });
+      if (intercepted) return intercepted;
+    }
     const hpBefore = Number(stats.hp) || 0;
     const wasDead = hpBefore <= 0;
     stats.takeDamage(requestedDamage);
@@ -1705,7 +1731,9 @@ export class CombatSystem {
           catch (error) { console.warn('CombatSystem: 受伤监听器执行失败', error); }
         }
       }
-      if (transform) this.showDamageNumber(transform.position, appliedDamage, damageType);
+      if (transform && context.suppressDamageNumber !== true) {
+        this.showDamageNumber(transform.position, appliedDamage, damageType);
+      }
       const sprite = target.getComponent('sprite');
       if (sprite && appliedDamage > 0) this.playHitEffect(target);
       if (!wasDead && isDead && context.deferDeathEffects !== true) {
@@ -3083,6 +3111,20 @@ export class CombatSystem {
 
       // 通知击杀（数据驱动 kill 事件源 / 任务计数）
       this._notifyKill(entity);
+      // 模块 17：Boss/将领阵亡 → 即时战报「斩将」里程碑
+      if (entity.isBoss === true || entity.isGeneral === true
+        || (Array.isArray(entity.tags) && entity.tags.includes('boss'))) {
+        const reports = this.battleReportSystem || null;
+        const scene = this.battleScene || null;
+        if (reports?.noteRealtimeEvent) {
+          const sceneId = String(scene?.currentSceneId || scene?.sceneId || 'scene');
+          reports.noteRealtimeEvent(sceneId, {
+            milestone: 'commanderSlain',
+            text: `斩将：${entity.name || entity.id} 阵亡。`,
+            metrics: { entityId: entity.id, name: entity.name || null }
+          });
+        }
+      }
 
       // 敌人死亡，生成掉落物
       this.spawnLoot(entity);

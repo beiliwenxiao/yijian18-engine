@@ -17,11 +17,11 @@
  *   动态碰撞体增减产生新形状对象即自动失效；isBlocked 先做包围盒拒绝再射线法判定。
  * - signature() 产出形状集合身份签名：碰撞集合变化（营门/缺口/栅栏/切 chunk）时变化，
  *   供寻路缓存整体失效。
- * - 10 人区块工具：partitionSquadBlocks（最小区块）、resolveEdgeBlockIndices（凸包边界=边缘区块）。
+ * - 方阵区块工具：partitionSquadBlocks（最小区块，默认队级上限 25）、resolveEdgeBlockIndices（凸包边界=边缘区块）。
  */
 
-/** 军队寻路最小区块：10 人一队（用户 2026-12-22 裁定）。 */
-export const SQUAD_BLOCK_SIZE = 10;
+/** 军队寻路最小区块：队级方阵 25 人上限（方案一：10人=3×3+1，16=4×4，25=5×5）。 */
+export const SQUAD_BLOCK_SIZE = 25;
 
 /** 扁平顶点数组 [x0,y0,x1,y1...] 的射线法点内判定（无分配、无逐点 Number 转换）。 */
 export function pointInPolygonFlat(coords, x, y) {
@@ -41,7 +41,7 @@ export function pointInPolygonFlat(coords, x, y) {
 }
 
 /**
- * 按给定条目顺序划分 10 人一队的寻路区块。
+ * 按给定条目顺序划分寻路区块（默认队级 25 人上限）。
  * @param {Array<Object>} entries - 任意成员条目（单位实体等）
  * @param {number} [size=SQUAD_BLOCK_SIZE]
  * @returns {Array<Array<Object>>}

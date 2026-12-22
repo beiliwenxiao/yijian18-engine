@@ -78,6 +78,8 @@ const UI_CHROME_HIDDEN_SCREEN_LAYERS = new Set([
   'renderArmyCommandFlow',
   'renderCampBuildOverlay',
   'renderCombatUi',
+  'renderFormationHud',
+  'renderMainBannerHud',
   'renderPerformanceMonitor'
 ]);
 
@@ -126,6 +128,10 @@ export class SceneRenderPipeline {
       (scene, ctx) => scene.tutorialSystem?.render(ctx),
       (_scene, ctx) => this.context?.ui?.dialogueBox?.render?.(ctx),
       (_scene, ctx) => this.context?.systems?.combat?.render?.(ctx),
+      // 军阵状态徽章 + 减员动画（模块 16 阶段 3）：按有效编制层级展示数量/共享 HP 池
+      (scene, ctx) => scene.formationHud?.render?.(ctx),
+      // 主将大旗指挥范围圈（模块 17）：只显示发号司令范围，不限制主将移动
+      (scene, ctx) => scene.mainBannerSystem?.render?.(ctx),
       (_scene, ctx) => {
         const rect = this.context?.ui?.layout?.getScreenHudRect?.('taskTracker') || null;
         if (rect) this.context?.ui?.taskGraph?.render?.(ctx, rect);
@@ -184,6 +190,8 @@ export class SceneRenderPipeline {
       'renderTutorial',
       'renderDialogue',
       'renderCombatUi',
+      'renderFormationHud',
+      'renderMainBannerHud',
       'renderTaskGraph',
       'renderGatheringProgress',
       'renderBottomControlBar',
@@ -226,6 +234,8 @@ export class SceneRenderPipeline {
       Object.assign((_scene, ctx) => this.context?.ui?.legionPanel?.render?.(ctx), { modalName: 'legionPanel' }),
       // 任务总览（只读 TaskGraph；与左上角任务追踪同源）
       Object.assign((_scene, ctx) => this.context?.ui?.taskJournal?.render?.(ctx), { modalName: 'taskJournal' }),
+      // 历史战报（独立战报存储只读列表/详情；模块 17）
+      Object.assign((_scene, ctx) => this.context?.ui?.battleReport?.render?.(ctx), { modalName: 'battleReport' }),
       // 营建面板（军营营帐交互入口：单体建筑选址 + 栅栏环成圈/调整）
       Object.assign((_scene, ctx) => this.context?.ui?.campBuild?.render?.(ctx), { modalName: 'campBuild' }),
       // 扎营选址面板（外形/尺寸 chips + 营址状态 + 确认扎营/取消；漏登记则面板永不渲染）
