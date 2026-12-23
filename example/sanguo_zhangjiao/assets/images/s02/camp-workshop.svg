@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 158 106" width="158" height="106">
+  <!-- 军械工坊（斜45° 3/4 视角）：敞口木构棚 + 工作台与兵器架，门开在右下墙面 -->
+  <defs>
+    <linearGradient id="workWoodL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a97c4f"/>
+      <stop offset="1" stop-color="#855531"/>
+    </linearGradient>
+    <linearGradient id="workWoodR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c29463"/>
+      <stop offset="1" stop-color="#97663b"/>
+    </linearGradient>
+    <linearGradient id="workRoof" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7a4a2b"/>
+      <stop offset="1" stop-color="#5a3a20"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="79" cy="100" rx="68" ry="5" fill="#000000" opacity="0.17"/>
+  <!-- 左墙 -->
+  <polygon points="16,56 74,84 74,100 16,72" fill="url(#workWoodL)" stroke="#4a2f1a" stroke-width="3"/>
+  <!-- 右墙 -->
+  <polygon points="74,84 142,52 142,68 74,100" fill="url(#workWoodR)" stroke="#4a2f1a" stroke-width="3"/>
+  <!-- 右墙门 -->
+  <polygon points="96,74 116,64 116,84 96,94" fill="#5c3a1e" stroke="#3c2716" stroke-width="2.5"/>
+  <!-- 左墙工作台 -->
+  <polygon points="28,70 54,82 54,90 28,78" fill="#d0a771" stroke="#4a2f1a" stroke-width="2"/>
+  <line x1="34" y1="78" x2="34" y2="90" stroke="#4a2f1a" stroke-width="2"/>
+  <line x1="48" y1="85" x2="48" y2="97" stroke="#4a2f1a" stroke-width="2"/>
+  <!-- 右墙兵器架（并列长矛） -->
+  <g stroke="#4a2f1a" stroke-width="2">
+    <line x1="116" y1="60" x2="116" y2="80"/>
+    <line x1="124" y1="56" x2="124" y2="76"/>
+    <line x1="132" y1="52" x2="132" y2="72"/>
+  </g>
+  <g fill="#b8b8a8" stroke="#56564c" stroke-width="1.2">
+    <polygon points="114,56 118,58 116,50"/>
+    <polygon points="122,52 126,54 124,46"/>
+    <polygon points="130,48 134,50 132,42"/>
+  </g>
+  <!-- 菱形坡顶 -->
+  <polygon points="10,52 74,86 148,48 84,16" fill="url(#workRoof)" stroke="#3c2716" stroke-width="3"/>
+  <polygon points="10,52 74,86 84,16" fill="#5f3c22" opacity="0.45"/>
+  <polyline points="32,46 84,21 128,43" fill="none" stroke="#3c2716" stroke-width="1.8"/>
+</svg>

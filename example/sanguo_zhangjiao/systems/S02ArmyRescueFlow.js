@@ -36,6 +36,12 @@ import {
 } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
 import { CampFoundationFlow } from './CampFoundationFlow.js';
+import {
+  DEFAULT_FENCE_STYLES,
+  DEFAULT_FENCE_GATE_IMAGE_ID,
+  DEFAULT_FENCE_GATE_LIMIT
+} from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
+import { resolveSceneSpatialGeometry } from '../../../src/core/scene/SceneSpatialGeometry.js';
 import { CampBuildPanel } from '../../../src/ui/CampBuildPanel.js';
 import { CampSitePanel } from '../../../src/ui/CampSitePanel.js';
 import { LegionPanel } from '../../../src/ui/LegionPanel.js';
@@ -144,6 +150,8 @@ export class S02ArmyRescueCoordinator {
         this._campSupplyCampId = campId;
         if (pos) this._campSupplyPosition = pos;
       },
+      // 栅栏成圈/调整/破口修补/读档对账后重对齐启程交互区（锚定环上实际主门位置）
+      onFenceUpdated: () => this._applyCampSiteOffset(),
       campLaidEvent: 'armyCampLaid',
       campLaidTip: { text: '营地扎立完成：篝火燃起，全军就地驻守。', title: '扎营' },
       batches: [
@@ -170,7 +178,7 @@ export class S02ArmyRescueCoordinator {
       },
       // M2 营建（camp-building-plan.md：锚点吸附选址 + 栅栏环）：
       // 单体建筑清单（弓箭坊/营房/粮仓/箭塔；铁匠铺由剧情播种，不进营建菜单）；
-      // 栅栏三材质（土垒暂复用木栅栏图，专属图待补），一次成圈 + 调整模式。
+      // 栅栏五材质（木栅栏/拒马/土垒/石垒/城墙；视觉参数共享框架 DEFAULT_FENCE_STYLES，要塞/城池/关隘蓝图同源复用），一次成圈 + 调整模式。
       // 营地大小（2026-12-22 用户裁定扩大 3 倍）：原 260 → 780（选址档 540/660/780）。
       campRadius: 780,
       buildables: [
@@ -218,20 +226,24 @@ export class S02ArmyRescueCoordinator {
         }
       },
       fence: {
+        // 视觉参数（名称/贴图/宽高/段长/厚度）共享框架层 DEFAULT_FENCE_STYLES（与蓝图编辑器真贴图预览同源）
         styles: {
-          wood: { name: '木栅栏', imageId: 's10.construction.simpleWall', width: 150, height: 100,
-            segmentLength: 110, maxHp: 120, thickness: 12,
+          wood: { ...DEFAULT_FENCE_STYLES.wood, maxHp: 120,
             costs: [{ itemId: 'resource.wood', quantity: 24 }] },
-          barricade: { name: '拒马', imageId: 's10.construction.barricade', width: 128, height: 84,
-            segmentLength: 96, maxHp: 180, thickness: 14,
+          barricade: { ...DEFAULT_FENCE_STYLES.barricade, maxHp: 180,
             costs: [{ itemId: 'resource.wood', quantity: 18 }, { itemId: 'resource.iron', quantity: 4 }] },
-          wall: { name: '土垒', imageId: 's10.construction.simpleWall', width: 150, height: 100,
-            segmentLength: 130, maxHp: 300, thickness: 20,
-            costs: [{ itemId: 'resource.wood', quantity: 10 }, { itemId: 'resource.iron', quantity: 8 }] }
+          wall: { ...DEFAULT_FENCE_STYLES.wall, maxHp: 300,
+            costs: [{ itemId: 'resource.wood', quantity: 10 }, { itemId: 'resource.iron', quantity: 8 }] },
+          stone: { ...DEFAULT_FENCE_STYLES.stone, maxHp: 420,
+            costs: [{ itemId: 'resource.wood', quantity: 12 }, { itemId: 'resource.iron', quantity: 16 }] },
+          cityWall: { ...DEFAULT_FENCE_STYLES.cityWall, maxHp: 600,
+            costs: [{ itemId: 'resource.wood', quantity: 14 }, { itemId: 'resource.iron', quantity: 24 }] },
+          cityWallSmall: { ...DEFAULT_FENCE_STYLES.cityWallSmall, maxHp: 480,
+            costs: [{ itemId: 'resource.wood', quantity: 12 }, { itemId: 'resource.iron', quantity: 18 }] }
         },
         defaultRadius: 220,
-        gateLimit: 2,
-        gateImageId: 's12.structure.yamenGate',
+        gateLimit: DEFAULT_FENCE_GATE_LIMIT,
+        gateImageId: DEFAULT_FENCE_GATE_IMAGE_ID,
         repairCosts: {
           damaged: [{ itemId: 'resource.wood', quantity: 2 }],
           destroyed: [{ itemId: 'resource.wood', quantity: 6 }]
@@ -878,6 +890,13 @@ export class S02ArmyRescueCoordinator {
   static CAMP_CONTENT_ANCHOR = { x: 624, y: 404 };
 
   /**
+   * 启程区 S02-zone-camp-depart 未偏移中心（场景局部坐标：S02.json region x=400.87,y=526.85,w=110,h=70
+   * 的中心 (455.87, 561.85)，已按斜 45° 菱形营地布局旋转并收拢；仅作 sceneObjects 尚未投影时的回退，
+   * 主路径直接读已投影 sceneObjects 几何中心）。
+   */
+  static CAMP_DEPART_ZONE_LOCAL_CENTER = { x: 455.87, y: 561.85 };
+
+  /**
    * 注册/重放营地选址偏移：delta = 选定营心(世界) − (authored 锚 + 块偏移)。
    * 幂等覆盖式注册；无 site 时清除偏移（同实例换档读档的回退语义）。
    * 营寨内容本体在 TPL-S02-camp.json 模板场景（M3），投影/生成落点由组级偏移统一平移；
@@ -917,10 +936,21 @@ export class S02ArmyRescueCoordinator {
     }
     // 交互区随营心平移：zone 几何是世界系（含块偏移），delta 由世界坐标相减得出、
     // 块偏移在两侧相消，故与 placements 组级偏移共用同一数值即可保持相对布局。
+    // 例外（2026-12-23 统一营门口径）：启程区 S02-zone-camp-depart 在栅栏成圈后直接锚定
+    // 环上实际主门中点（getPrimaryGateWorldPosition），不再只按营心 delta 平移——提示点、
+    // 交互命中框与 departNow 距离判定落在同一营门上。栅栏未建成时仍按 delta 兜底。
     if (triggerBindings?.setTargetOffsets) {
       const offsets = {};
       for (const targetId of S02ArmyRescueCoordinator.CAMP_ZONE_TARGETS) {
         offsets[targetId] = delta;
+      }
+      const gatePos = this.campFoundation?.getPrimaryGateWorldPosition?.() || null;
+      if (gatePos && Number.isFinite(gatePos.x) && Number.isFinite(gatePos.y)) {
+        const baseAnchor = this._campDepartZoneBaseAnchorWorld(triggerBindings, offset);
+        offsets['S02-zone-camp-depart'] = {
+          x: gatePos.x - baseAnchor.x,
+          y: gatePos.y - baseAnchor.y
+        };
       }
       triggerBindings.setTargetOffsets(offsets);
     }
@@ -944,6 +974,22 @@ export class S02ArmyRescueCoordinator {
     if (!site?.world) return;
     this._campSiteOffsetReconciled = true;
     this._applyCampSiteOffset();
+  }
+
+  /** 启程区未叠加目标偏移前的基础锚点（世界系）：优先读 triggerBindings 已投影 sceneObjects 几何中心。 */
+  _campDepartZoneBaseAnchorWorld(triggerBindings, worldOffset = { x: 0, y: 0 }) {
+    const zone = (Array.isArray(triggerBindings?.sceneObjects) ? triggerBindings.sceneObjects : [])
+      .find(entry => entry?.id === 'S02-zone-camp-depart');
+    if (zone) {
+      const geometry = resolveSceneSpatialGeometry(zone);
+      if (geometry?.anchor && Number.isFinite(geometry.anchor.x) && Number.isFinite(geometry.anchor.y)) {
+        return { x: geometry.anchor.x, y: geometry.anchor.y };
+      }
+    }
+    return {
+      x: S02ArmyRescueCoordinator.CAMP_DEPART_ZONE_LOCAL_CENTER.x + (Number(worldOffset?.x) || 0),
+      y: S02ArmyRescueCoordinator.CAMP_DEPART_ZONE_LOCAL_CENTER.y + (Number(worldOffset?.y) || 0)
+    };
   }
 
   /**
@@ -1658,12 +1704,13 @@ export class S02ArmyRescueCoordinator {
     const start = this.campFoundation.startCampSiteSelection({ source });
     if (start?.ok !== true) {
       if (start?.code === 'campAlreadyLaid') return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
+      if (start?.code === 'campShapesUnavailable') return start;
       scene._showScreenTip?.('当前有其他建造操作进行中。', { title: '扎营' });
       return start;
     }
     scene.context?.ui?.campSite?.open?.();
     scene._showScreenTip?.(
-      '选定营址：虚线营寨随鼠标移动，营缘要靠近水源——村中水井或村南小溪。左键钉住营心，选好外形与尺寸后面板确认。',
+      '选定营址：虚线外框随鼠标移动，营缘要靠近水源——村中水井或村南小溪。左键钉住营心，选好营型与尺寸（可开关贴合地形）后面板确认。',
       { title: '扎营选址' }
     );
     return { ok: true };
@@ -2252,9 +2299,13 @@ export class S02ArmyRescueCoordinator {
     if (this._storyFact('s02StewardshipReady') === true) return { ok: true, idempotent: true };
     const transform = this.scene.playerEntity?.getComponent?.('transform');
     if (!transform) return { ok: false, code: 'playerUnavailable' };
-    const offset = this.scene._worldLoadResult?.worldIndex?.getOffset?.(this.scene.currentSceneId) || { x: 0, y: 0 };
-    // 营门 = 营地建筑 camp-gate（蓝图稳定 placementId，场景局部坐标，南墙门洞），与场景交互绑定同位
-    const gate = { x: 600 + (offset.x || 0), y: 528 + (offset.y || 0) };
+    // 营门统一口径（2026-12-23）：蓝图不再摆放内圈 camp-gate，营门只由环上门位边生成；
+    // 位置直接取栅栏环主门中点（与启程交互区 S02-zone-camp-depart 偏移锚点同源）。
+    const gate = this.campFoundation?.getPrimaryGateWorldPosition?.() || null;
+    if (!gate) {
+      this.scene._showScreenTip?.('栅栏营门尚未立起，暂时无法从营门启程。', { title: '即刻启程' });
+      return { ok: false, code: 'gateNotBuilt' };
+    }
     const dx = Number(transform.position?.x) - gate.x;
     const dy = Number(transform.position?.y) - gate.y;
     if (dx * dx + dy * dy > 130 * 130) return { ok: false, code: 'notNearGate' };

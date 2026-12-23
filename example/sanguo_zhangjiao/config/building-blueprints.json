@@ -8,14 +8,448 @@
       "level": 1,
       "description": "扎营即成的起步营地：火堆、制皮木支架、小庇护所与木栅栏圈。可过夜、休整、避战。",
       "requiredResources": [],
-      "capacity": { "food": 500, "garrison": 50 },
-      "effects": {
-        "siteShapes": ["circle", "square", "hexagon", "octagon"],
-        "unlockedStations": ["station.tannery"]
+      "capacity": {
+        "food": 500,
+        "garrison": 50
       },
-      "fenceDefaults": { "style": "wood", "gateCount": 1 },
+      "effects": {
+        "unlockedStations": [
+          "station.tannery"
+        ]
+      },
+      "fenceDefaults": {
+        "style": "wood",
+        "gateCount": 1,
+        "shapes": [
+          {
+            "id": "circle",
+            "label": "圆营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.5445,
+                  -0.3267
+                ],
+                [
+                  0.6925,
+                  -0.1882
+                ],
+                [
+                  0.735,
+                  -0.021
+                ],
+                [
+                  0.6657,
+                  0.1494
+                ],
+                [
+                  0.495,
+                  0.297
+                ],
+                [
+                  0.2489,
+                  0.3994
+                ],
+                [
+                  -0.035,
+                  0.441
+                ],
+                [
+                  -0.3136,
+                  0.4155
+                ],
+                [
+                  -0.5445,
+                  0.3267
+                ],
+                [
+                  -0.6925,
+                  0.1882
+                ],
+                [
+                  -0.735,
+                  0.021
+                ],
+                [
+                  -0.6657,
+                  -0.1494
+                ],
+                [
+                  -0.495,
+                  -0.297
+                ],
+                [
+                  -0.2489,
+                  -0.3994
+                ],
+                [
+                  0.035,
+                  -0.441
+                ],
+                [
+                  0.3136,
+                  -0.4155
+                ]
+              ],
+              "gates": [
+                7
+              ]
+            },
+            "preset": "circle"
+          },
+          {
+            "id": "square",
+            "label": "方营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.1452,
+                  -0.5861
+                ],
+                [
+                  0.9768,
+                  -0.0871
+                ],
+                [
+                  -0.1452,
+                  0.5861
+                ],
+                [
+                  -0.9768,
+                  0.0871
+                ]
+              ],
+              "gates": [
+                2
+              ]
+            },
+            "preset": "square"
+          },
+          {
+            "id": "octagon",
+            "label": "八边营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.3663,
+                  -0.5524
+                ],
+                [
+                  0.9207,
+                  -0.2198
+                ],
+                [
+                  0.8976,
+                  0.103
+                ],
+                [
+                  0.1716,
+                  0.5385
+                ],
+                [
+                  -0.3663,
+                  0.5524
+                ],
+                [
+                  -0.9207,
+                  0.2198
+                ],
+                [
+                  -0.8976,
+                  -0.103
+                ],
+                [
+                  -0.1716,
+                  -0.5385
+                ]
+              ],
+              "gates": [
+                4
+              ]
+            },
+            "preset": "octagon"
+          },
+          {
+            "id": "straight",
+            "label": "直营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  -0.2046,
+                  -0.5781
+                ],
+                [
+                  0.9636,
+                  0.1228
+                ],
+                [
+                  0.2046,
+                  0.5781
+                ],
+                [
+                  -0.9636,
+                  -0.1228
+                ]
+              ],
+              "gates": [
+                1,
+                2
+              ]
+            },
+            "preset": "straight"
+          },
+          {
+            "id": "hexagon",
+            "label": "六角营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.6435,
+                  -0.3861
+                ],
+                [
+                  0.7161,
+                  0.0436
+                ],
+                [
+                  0.0726,
+                  0.4296
+                ],
+                [
+                  -0.6435,
+                  0.3861
+                ],
+                [
+                  -0.7161,
+                  -0.0436
+                ],
+                [
+                  -0.0726,
+                  -0.4296
+                ]
+              ],
+              "gates": [
+                2
+              ]
+            },
+            "preset": "hexagon"
+          },
+          {
+            "id": "sixflower",
+            "label": "六花营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.7095,
+                  -0.4257
+                ],
+                [
+                  0.6293,
+                  -0.1385
+                ],
+                [
+                  0.8477,
+                  0.0829
+                ],
+                [
+                  0.3985,
+                  0.2391
+                ],
+                [
+                  0.1382,
+                  0.5086
+                ],
+                [
+                  -0.2308,
+                  0.3776
+                ],
+                [
+                  -0.7095,
+                  0.4257
+                ],
+                [
+                  -0.6293,
+                  0.1385
+                ],
+                [
+                  -0.8477,
+                  -0.0829
+                ],
+                [
+                  -0.3985,
+                  -0.2391
+                ],
+                [
+                  -0.1382,
+                  -0.5086
+                ],
+                [
+                  0.2308,
+                  -0.3776
+                ]
+              ],
+              "gates": [
+                5
+              ]
+            },
+            "preset": "sixflower"
+          },
+          {
+            "id": "yanyue",
+            "label": "偃月营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  -0.7128,
+                  -0.2495
+                ],
+                [
+                  -0.2824,
+                  -0.417
+                ],
+                [
+                  0.1838,
+                  -0.4488
+                ],
+                [
+                  0.561,
+                  -0.3366
+                ],
+                [
+                  0.7481,
+                  -0.1103
+                ],
+                [
+                  0.6949,
+                  0.1695
+                ],
+                [
+                  0.4158,
+                  0.4277
+                ],
+                [
+                  0.3283,
+                  0.2663
+                ],
+                [
+                  0.2095,
+                  0.1059
+                ],
+                [
+                  -0.1765,
+                  -0.1257
+                ],
+                [
+                  -0.4438,
+                  -0.197
+                ]
+              ],
+              "gates": [
+                8
+              ]
+            },
+            "preset": "yanyue"
+          },
+          {
+            "id": "square_fort",
+            "label": "重垒方营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.1254,
+                  -0.7167
+                ],
+                [
+                  0.3531,
+                  -0.5801
+                ],
+                [
+                  0.2046,
+                  -0.491
+                ],
+                [
+                  0.8184,
+                  -0.1228
+                ],
+                [
+                  0.9669,
+                  -0.2118
+                ],
+                [
+                  1.1945,
+                  -0.0752
+                ],
+                [
+                  0.9141,
+                  0.0931
+                ],
+                [
+                  0.8052,
+                  0.0277
+                ],
+                [
+                  0.0462,
+                  0.4831
+                ],
+                [
+                  0.1551,
+                  0.5484
+                ],
+                [
+                  -0.1254,
+                  0.7167
+                ],
+                [
+                  -0.3531,
+                  0.5801
+                ],
+                [
+                  -0.2046,
+                  0.491
+                ],
+                [
+                  -0.8184,
+                  0.1228
+                ],
+                [
+                  -0.9669,
+                  0.2118
+                ],
+                [
+                  -1.1945,
+                  0.0752
+                ],
+                [
+                  -0.9141,
+                  -0.0931
+                ],
+                [
+                  -0.8052,
+                  -0.0277
+                ],
+                [
+                  -0.0462,
+                  -0.4831
+                ],
+                [
+                  -0.1551,
+                  -0.5484
+                ]
+              ],
+              "gates": [
+                7,
+                12
+              ]
+            },
+            "preset": "square_fort"
+          }
+        ]
+      },
       "staff": [
-        { "role": "worker", "count": 2 }
+        {
+          "role": "worker",
+          "count": 2
+        }
       ],
       "requires": [],
       "scene": {
@@ -24,17 +458,24 @@
         "backgroundColor": "#3d4a2a",
         "type": "terrain",
         "sceneType": "camp",
-        "terrain": { "type": "outdoor", "tileSize": 64 },
-        "meta": { "campAnchor": { "x": 780, "y": 480 }, "campShape": "circle", "campRadius": 780 },
+        "terrain": {
+          "type": "outdoor",
+          "tileSize": 64
+        },
+        "meta": {
+          "campAnchor": {
+            "x": 780,
+            "y": 480
+          },
+          "campRadius": 780
+        },
         "layers": [
           {
             "id": "layer_camp_buildings",
             "name": "营寨建筑",
             "visible": true,
             "locked": false,
-            "objects": [
-              { "id": "camp-gate", "placementId": "camp-gate", "name": "营门", "type": "ref", "kind": "building", "ref": "building.s02.gate", "group": "camp-buildings", "x": 742, "y": 644 }
-            ]
+            "objects": []
           },
           {
             "id": "layer_camp_decor",
@@ -42,15 +483,70 @@
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "camp-fire", "placementId": "camp-fire", "name": "营地火堆", "type": "ref", "kind": "item", "ref": "story.s01.campfire", "group": "camp-decor", "x": 807, "y": 458 },
-              { "id": "camp-tanning-rack", "placementId": "camp-tanning-rack", "name": "制皮木支架", "type": "ref", "kind": "item", "ref": "story.s01.tanning_rack", "group": "camp-decor", "x": 980, "y": 404 },
-              { "id": "camp-shelter", "placementId": "camp-shelter", "name": "小庇护所", "type": "ref", "kind": "item", "ref": "story.s01.small_shelter", "group": "camp-decor", "x": 801, "y": 379 }
+              {
+                "id": "camp-fire",
+                "placementId": "camp-fire",
+                "name": "营地火堆",
+                "type": "ref",
+                "kind": "item",
+                "ref": "story.s01.campfire",
+                "group": "camp-decor",
+                "x": 802.9351951951952,
+                "y": 479.0716016016016
+              },
+              {
+                "id": "camp-tanning-rack",
+                "placementId": "camp-tanning-rack",
+                "name": "制皮木支架",
+                "type": "ref",
+                "kind": "item",
+                "ref": "story.s01.tanning_rack",
+                "group": "camp-decor",
+                "x": 946.314024024024,
+                "y": 502.3632032032032
+              },
+              {
+                "id": "camp-shelter",
+                "placementId": "camp-shelter",
+                "name": "小庇护所",
+                "type": "ref",
+                "kind": "item",
+                "ref": "story.s01.small_shelter",
+                "group": "camp-decor",
+                "x": 798.4811311311312,
+                "y": 403.4031631631632
+              }
             ]
           },
-          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_camp_tent", "name": "军营营帐", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+          {
+            "id": "layer_camp_staff",
+            "name": "营地人员",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_camp_tent",
+            "name": "军营营帐",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_logic",
+            "name": "逻辑对象",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          }
         ]
+      },
+      "meta": {
+        "campAnchor": {
+          "x": 780,
+          "y": 480
+        },
+        "campRadius": 780
       }
     },
     {
@@ -60,19 +556,469 @@
       "level": 2,
       "description": "标准军团驻地：军营营帐、铁匠铺、军械工坊、征召处、粮仓、弓箭坊、营房、箭塔与营栅营门。",
       "requiredResources": [
-        { "itemId": "resource.wood", "quantity": 10 },
-        { "itemId": "resource.iron", "quantity": 8 },
-        { "itemId": "resource.food", "quantity": 40 }
+        {
+          "itemId": "resource.wood",
+          "quantity": 10
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 8
+        },
+        {
+          "itemId": "resource.food",
+          "quantity": 40
+        }
       ],
-      "capacity": { "food": 750, "garrison": 0 },
+      "capacity": {
+        "food": 750,
+        "garrison": 0
+      },
       "effects": {
-        "unlockedStations": ["station.tannery", "station.forge.anvil", "station.workshop.carpenter", "station.camp.bowyery"],
+        "unlockedStations": [
+          "station.tannery",
+          "station.forge.anvil",
+          "station.workshop.carpenter",
+          "station.camp.bowyery"
+        ],
         "unlocksLogistics": true
       },
-      "fenceDefaults": { "style": "wood", "gateCount": 1 },
+      "fenceDefaults": {
+        "style": "wood",
+        "gateCount": 1,
+        "shapes": [
+          {
+            "id": "square",
+            "label": "方营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.1452,
+                  -0.5861
+                ],
+                [
+                  0.9768,
+                  -0.0871
+                ],
+                [
+                  -0.1452,
+                  0.5861
+                ],
+                [
+                  -0.9768,
+                  0.0871
+                ]
+              ],
+              "gates": [
+                2
+              ]
+            },
+            "preset": "square"
+          },
+          {
+            "id": "straight",
+            "label": "直营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  -0.2046,
+                  -0.5781
+                ],
+                [
+                  0.9636,
+                  0.1228
+                ],
+                [
+                  0.2046,
+                  0.5781
+                ],
+                [
+                  -0.9636,
+                  -0.1228
+                ]
+              ],
+              "gates": [
+                1,
+                2
+              ]
+            },
+            "preset": "straight"
+          },
+          {
+            "id": "sixflower",
+            "label": "六花营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.7095,
+                  -0.4257
+                ],
+                [
+                  0.6293,
+                  -0.1385
+                ],
+                [
+                  0.8477,
+                  0.0829
+                ],
+                [
+                  0.3985,
+                  0.2391
+                ],
+                [
+                  0.1382,
+                  0.5086
+                ],
+                [
+                  -0.2308,
+                  0.3776
+                ],
+                [
+                  -0.7095,
+                  0.4257
+                ],
+                [
+                  -0.6293,
+                  0.1385
+                ],
+                [
+                  -0.8477,
+                  -0.0829
+                ],
+                [
+                  -0.3985,
+                  -0.2391
+                ],
+                [
+                  -0.1382,
+                  -0.5086
+                ],
+                [
+                  0.2308,
+                  -0.3776
+                ]
+              ],
+              "gates": [
+                5
+              ]
+            },
+            "preset": "sixflower"
+          },
+          {
+            "id": "circle",
+            "label": "圆营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.5445,
+                  -0.3267
+                ],
+                [
+                  0.6925,
+                  -0.1882
+                ],
+                [
+                  0.735,
+                  -0.021
+                ],
+                [
+                  0.6657,
+                  0.1494
+                ],
+                [
+                  0.495,
+                  0.297
+                ],
+                [
+                  0.2489,
+                  0.3994
+                ],
+                [
+                  -0.035,
+                  0.441
+                ],
+                [
+                  -0.3136,
+                  0.4155
+                ],
+                [
+                  -0.5445,
+                  0.3267
+                ],
+                [
+                  -0.6925,
+                  0.1882
+                ],
+                [
+                  -0.735,
+                  0.021
+                ],
+                [
+                  -0.6657,
+                  -0.1494
+                ],
+                [
+                  -0.495,
+                  -0.297
+                ],
+                [
+                  -0.2489,
+                  -0.3994
+                ],
+                [
+                  0.035,
+                  -0.441
+                ],
+                [
+                  0.3136,
+                  -0.4155
+                ]
+              ],
+              "gates": [
+                7
+              ]
+            },
+            "preset": "circle"
+          },
+          {
+            "id": "hexagon",
+            "label": "六角营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.6435,
+                  -0.3861
+                ],
+                [
+                  0.7161,
+                  0.0436
+                ],
+                [
+                  0.0726,
+                  0.4296
+                ],
+                [
+                  -0.6435,
+                  0.3861
+                ],
+                [
+                  -0.7161,
+                  -0.0436
+                ],
+                [
+                  -0.0726,
+                  -0.4296
+                ]
+              ],
+              "gates": [
+                2
+              ]
+            },
+            "preset": "hexagon"
+          },
+          {
+            "id": "octagon",
+            "label": "八边营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.3663,
+                  -0.5524
+                ],
+                [
+                  0.9207,
+                  -0.2198
+                ],
+                [
+                  0.8976,
+                  0.103
+                ],
+                [
+                  0.1716,
+                  0.5385
+                ],
+                [
+                  -0.3663,
+                  0.5524
+                ],
+                [
+                  -0.9207,
+                  0.2198
+                ],
+                [
+                  -0.8976,
+                  -0.103
+                ],
+                [
+                  -0.1716,
+                  -0.5385
+                ]
+              ],
+              "gates": [
+                4
+              ]
+            },
+            "preset": "octagon"
+          },
+          {
+            "id": "yanyue",
+            "label": "偃月营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  -0.7128,
+                  -0.2495
+                ],
+                [
+                  -0.2824,
+                  -0.417
+                ],
+                [
+                  0.1838,
+                  -0.4488
+                ],
+                [
+                  0.561,
+                  -0.3366
+                ],
+                [
+                  0.7481,
+                  -0.1103
+                ],
+                [
+                  0.6949,
+                  0.1695
+                ],
+                [
+                  0.4158,
+                  0.4277
+                ],
+                [
+                  0.3283,
+                  0.2663
+                ],
+                [
+                  0.2095,
+                  0.1059
+                ],
+                [
+                  -0.1765,
+                  -0.1257
+                ],
+                [
+                  -0.4438,
+                  -0.197
+                ]
+              ],
+              "gates": [
+                8
+              ]
+            },
+            "preset": "yanyue"
+          },
+          {
+            "id": "square_fort",
+            "label": "重垒方营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.1254,
+                  -0.7167
+                ],
+                [
+                  0.3531,
+                  -0.5801
+                ],
+                [
+                  0.2046,
+                  -0.491
+                ],
+                [
+                  0.8184,
+                  -0.1228
+                ],
+                [
+                  0.9669,
+                  -0.2118
+                ],
+                [
+                  1.1945,
+                  -0.0752
+                ],
+                [
+                  0.9141,
+                  0.0931
+                ],
+                [
+                  0.8052,
+                  0.0277
+                ],
+                [
+                  0.0462,
+                  0.4831
+                ],
+                [
+                  0.1551,
+                  0.5484
+                ],
+                [
+                  -0.1254,
+                  0.7167
+                ],
+                [
+                  -0.3531,
+                  0.5801
+                ],
+                [
+                  -0.2046,
+                  0.491
+                ],
+                [
+                  -0.8184,
+                  0.1228
+                ],
+                [
+                  -0.9669,
+                  0.2118
+                ],
+                [
+                  -1.1945,
+                  0.0752
+                ],
+                [
+                  -0.9141,
+                  -0.0931
+                ],
+                [
+                  -0.8052,
+                  -0.0277
+                ],
+                [
+                  -0.0462,
+                  -0.4831
+                ],
+                [
+                  -0.1551,
+                  -0.5484
+                ]
+              ],
+              "gates": [
+                7,
+                12
+              ]
+            },
+            "preset": "square_fort"
+          }
+        ]
+      },
       "staff": [
-        { "role": "worker", "count": 3 },
-        { "role": "guard", "count": 1 }
+        {
+          "role": "worker",
+          "count": 3
+        },
+        {
+          "role": "guard",
+          "count": 1
+        }
       ],
       "requires": [],
       "scene": {
@@ -81,8 +1027,17 @@
         "backgroundColor": "#3d4a2a",
         "type": "terrain",
         "sceneType": "camp",
-        "terrain": { "type": "outdoor", "tileSize": 64 },
-        "meta": { "campAnchor": { "x": 780, "y": 480 }, "campShape": "circle", "campRadius": 780 },
+        "terrain": {
+          "type": "outdoor",
+          "tileSize": 64
+        },
+        "meta": {
+          "campAnchor": {
+            "x": 780,
+            "y": 480
+          },
+          "campRadius": 780
+        },
         "layers": [
           {
             "id": "layer_camp_buildings",
@@ -90,16 +1045,105 @@
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "camp-smithy", "placementId": "camp-smithy", "name": "铁匠铺", "type": "ref", "kind": "building", "ref": "building.s02.smithy", "group": "camp-buildings", "x": 704, "y": 286 },
-              { "id": "camp-workshop", "placementId": "camp-workshop", "name": "军械工坊", "type": "ref", "kind": "building", "ref": "building.s02.workshop", "group": "camp-buildings", "x": 537, "y": 294 },
-              { "id": "camp-bowyery", "placementId": "camp-bowyery", "name": "弓箭坊", "type": "ref", "kind": "building", "ref": "building.s02.bowyery", "group": "camp-buildings", "x": 374, "y": 358 },
-              { "id": "camp-recruit-post", "placementId": "camp-recruit-post", "name": "征召处", "type": "ref", "kind": "building", "ref": "building.s02.recruitPost", "group": "camp-buildings", "x": 919, "y": 291 },
-              { "id": "camp-granary", "placementId": "camp-granary", "name": "粮仓", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "camp-buildings", "x": 1105, "y": 338 },
-              { "id": "camp-barracks", "placementId": "camp-barracks", "name": "兵营", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 1008, "y": 601 },
-              { "id": "camp-barracks-2", "placementId": "camp-barracks-2", "name": "兵营·二", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 1120, "y": 560 },
-              { "id": "camp-arrow-tower-1", "placementId": "camp-arrow-tower-1", "name": "箭塔·一", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 620, "y": 682 },
-              { "id": "camp-arrow-tower-2", "placementId": "camp-arrow-tower-2", "name": "箭塔·二", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 884, "y": 682 },
-              { "id": "camp-gate", "placementId": "camp-gate", "name": "营门", "type": "ref", "kind": "building", "ref": "building.s02.gate", "group": "camp-buildings", "x": 742, "y": 644 }
+              {
+                "id": "camp-smithy",
+                "placementId": "camp-smithy",
+                "name": "铁匠铺",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.smithy",
+                "group": "camp-buildings",
+                "x": 977.4196896896897,
+                "y": 316.37074074074076
+              },
+              {
+                "id": "camp-workshop",
+                "placementId": "camp-workshop",
+                "name": "军械工坊",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.workshop",
+                "group": "camp-buildings",
+                "x": 828.4092192192193,
+                "y": 239.38390390390396
+              },
+              {
+                "id": "camp-bowyery",
+                "placementId": "camp-bowyery",
+                "name": "弓箭坊",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.bowyery",
+                "group": "camp-buildings",
+                "x": 691.73,
+                "y": 320.75
+              },
+              {
+                "id": "camp-recruit-post",
+                "placementId": "camp-recruit-post",
+                "name": "征召处",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.recruitPost",
+                "group": "camp-buildings",
+                "x": 1126.6989489489488,
+                "y": 384.36035035035036
+              },
+              {
+                "id": "camp-granary",
+                "placementId": "camp-granary",
+                "name": "粮仓",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.granary",
+                "group": "camp-buildings",
+                "x": 1252.0774274274277,
+                "y": 469.44636636636636
+              },
+              {
+                "id": "camp-barracks",
+                "placementId": "camp-barracks",
+                "name": "兵营",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.barracks",
+                "group": "camp-buildings",
+                "x": 448.7272572572573,
+                "y": 499.407107107107
+              },
+              {
+                "id": "camp-barracks-2",
+                "placementId": "camp-barracks-2",
+                "name": "兵营·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.barracks",
+                "group": "camp-buildings",
+                "x": 756.3062862862863,
+                "y": 685.3816816816817
+              },
+              {
+                "id": "camp-arrow-tower-1",
+                "placementId": "camp-arrow-tower-1",
+                "name": "箭塔·一",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "camp-buildings",
+                "x": 272.4406206206206,
+                "y": 625.8584384384385
+              },
+              {
+                "id": "camp-arrow-tower-2",
+                "placementId": "camp-arrow-tower-2",
+                "name": "箭塔·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "camp-buildings",
+                "x": 534.1142942942944,
+                "y": 797.7673073073073
+              }
             ]
           },
           {
@@ -108,22 +1152,71 @@
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "camp-fire", "placementId": "camp-fire", "name": "营地火堆", "type": "ref", "kind": "item", "ref": "story.s01.campfire", "group": "camp-decor", "x": 807, "y": 458 },
-              { "id": "camp-tanning-rack", "placementId": "camp-tanning-rack", "name": "制皮木支架", "type": "ref", "kind": "item", "ref": "story.s01.tanning_rack", "group": "camp-decor", "x": 980, "y": 404 }
+              {
+                "id": "camp-fire",
+                "placementId": "camp-fire",
+                "name": "营地火堆",
+                "type": "ref",
+                "kind": "item",
+                "ref": "story.s01.campfire",
+                "group": "camp-decor",
+                "x": 807.74,
+                "y": 477.47
+              },
+              {
+                "id": "camp-tanning-rack",
+                "placementId": "camp-tanning-rack",
+                "name": "制皮木支架",
+                "type": "ref",
+                "kind": "item",
+                "ref": "story.s01.tanning_rack",
+                "group": "camp-decor",
+                "x": 938.306016016016,
+                "y": 451.111951951952
+              }
             ]
           },
-          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          {
+            "id": "layer_camp_staff",
+            "name": "营地人员",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
           {
             "id": "layer_camp_tent",
             "name": "军营营帐",
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "camp-barracks-tent", "placementId": "camp-barracks-tent", "name": "军营营帐", "type": "ref", "kind": "item", "ref": "construction.camp.barracks_tent", "group": "camp-tent", "x": 509, "y": 432 }
+              {
+                "id": "camp-barracks-tent",
+                "placementId": "camp-barracks-tent",
+                "name": "军营营帐",
+                "type": "ref",
+                "kind": "item",
+                "ref": "construction.camp.barracks_tent",
+                "group": "camp-tent",
+                "x": 661.5747647647646,
+                "y": 450.7324624624624
+              }
             ]
           },
-          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+          {
+            "id": "layer_logic",
+            "name": "逻辑对象",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          }
         ]
+      },
+      "meta": {
+        "campAnchor": {
+          "x": 780,
+          "y": 480
+        },
+        "campRadius": 780
       }
     },
     {
@@ -133,21 +1226,473 @@
       "level": 3,
       "description": "战役之间的战略支点：中军帅帐、训练场、两座粮仓、更多营房与防御工事。",
       "requiredResources": [
-        { "itemId": "resource.wood", "quantity": 300 },
-        { "itemId": "resource.iron", "quantity": 150 },
-        { "itemId": "resource.food", "quantity": 300 }
+        {
+          "itemId": "resource.wood",
+          "quantity": 300
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 150
+        },
+        {
+          "itemId": "resource.food",
+          "quantity": 300
+        }
       ],
-      "capacity": { "food": 1000, "garrison": 0 },
+      "capacity": {
+        "food": 1000,
+        "garrison": 0
+      },
       "effects": {
-        "unlockedStations": ["station.tannery", "station.forge.anvil", "station.workshop.carpenter", "station.camp.bowyery"],
+        "unlockedStations": [
+          "station.tannery",
+          "station.forge.anvil",
+          "station.workshop.carpenter",
+          "station.camp.bowyery"
+        ],
         "unlocksLogistics": true,
         "cavalryTraining": true
       },
-      "fenceDefaults": { "style": "wall", "gateCount": 1 },
+      "fenceDefaults": {
+        "style": "wall",
+        "gateCount": 1,
+        "shapes": [
+          {
+            "id": "square_fort",
+            "label": "重垒方营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.1254,
+                  -0.7167
+                ],
+                [
+                  0.3531,
+                  -0.5801
+                ],
+                [
+                  0.2046,
+                  -0.491
+                ],
+                [
+                  0.8184,
+                  -0.1228
+                ],
+                [
+                  0.9669,
+                  -0.2118
+                ],
+                [
+                  1.1945,
+                  -0.0752
+                ],
+                [
+                  0.9141,
+                  0.0931
+                ],
+                [
+                  0.8052,
+                  0.0277
+                ],
+                [
+                  0.0462,
+                  0.4831
+                ],
+                [
+                  0.1551,
+                  0.5484
+                ],
+                [
+                  -0.1254,
+                  0.7167
+                ],
+                [
+                  -0.3531,
+                  0.5801
+                ],
+                [
+                  -0.2046,
+                  0.491
+                ],
+                [
+                  -0.8184,
+                  0.1228
+                ],
+                [
+                  -0.9669,
+                  0.2118
+                ],
+                [
+                  -1.1945,
+                  0.0752
+                ],
+                [
+                  -0.9141,
+                  -0.0931
+                ],
+                [
+                  -0.8052,
+                  -0.0277
+                ],
+                [
+                  -0.0462,
+                  -0.4831
+                ],
+                [
+                  -0.1551,
+                  -0.5484
+                ]
+              ],
+              "gates": [
+                12
+              ]
+            },
+            "preset": "square_fort"
+          },
+          {
+            "id": "octagon",
+            "label": "八门营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.3663,
+                  -0.5524
+                ],
+                [
+                  0.9207,
+                  -0.2198
+                ],
+                [
+                  0.8976,
+                  0.103
+                ],
+                [
+                  0.1716,
+                  0.5385
+                ],
+                [
+                  -0.3663,
+                  0.5524
+                ],
+                [
+                  -0.9207,
+                  0.2198
+                ],
+                [
+                  -0.8976,
+                  -0.103
+                ],
+                [
+                  -0.1716,
+                  -0.5385
+                ]
+              ],
+              "gates": [
+                4
+              ]
+            },
+            "preset": "octagon"
+          },
+          {
+            "id": "yanyue",
+            "label": "偃月营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  -0.7128,
+                  -0.2495
+                ],
+                [
+                  -0.2824,
+                  -0.417
+                ],
+                [
+                  0.1838,
+                  -0.4488
+                ],
+                [
+                  0.561,
+                  -0.3366
+                ],
+                [
+                  0.7481,
+                  -0.1103
+                ],
+                [
+                  0.6949,
+                  0.1695
+                ],
+                [
+                  0.4158,
+                  0.4277
+                ],
+                [
+                  0.3283,
+                  0.2663
+                ],
+                [
+                  0.2095,
+                  0.1059
+                ],
+                [
+                  -0.1765,
+                  -0.1257
+                ],
+                [
+                  -0.4438,
+                  -0.197
+                ]
+              ],
+              "gates": [
+                8
+              ]
+            },
+            "preset": "yanyue"
+          },
+          {
+            "id": "circle",
+            "label": "圆营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.5445,
+                  -0.3267
+                ],
+                [
+                  0.6925,
+                  -0.1882
+                ],
+                [
+                  0.735,
+                  -0.021
+                ],
+                [
+                  0.6657,
+                  0.1494
+                ],
+                [
+                  0.495,
+                  0.297
+                ],
+                [
+                  0.2489,
+                  0.3994
+                ],
+                [
+                  -0.035,
+                  0.441
+                ],
+                [
+                  -0.3136,
+                  0.4155
+                ],
+                [
+                  -0.5445,
+                  0.3267
+                ],
+                [
+                  -0.6925,
+                  0.1882
+                ],
+                [
+                  -0.735,
+                  0.021
+                ],
+                [
+                  -0.6657,
+                  -0.1494
+                ],
+                [
+                  -0.495,
+                  -0.297
+                ],
+                [
+                  -0.2489,
+                  -0.3994
+                ],
+                [
+                  0.035,
+                  -0.441
+                ],
+                [
+                  0.3136,
+                  -0.4155
+                ]
+              ],
+              "gates": [
+                7
+              ]
+            },
+            "preset": "circle"
+          },
+          {
+            "id": "square",
+            "label": "方营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.1452,
+                  -0.5861
+                ],
+                [
+                  0.9768,
+                  -0.0871
+                ],
+                [
+                  -0.1452,
+                  0.5861
+                ],
+                [
+                  -0.9768,
+                  0.0871
+                ]
+              ],
+              "gates": [
+                2
+              ]
+            },
+            "preset": "square"
+          },
+          {
+            "id": "straight",
+            "label": "直营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  -0.2046,
+                  -0.5781
+                ],
+                [
+                  0.9636,
+                  0.1228
+                ],
+                [
+                  0.2046,
+                  0.5781
+                ],
+                [
+                  -0.9636,
+                  -0.1228
+                ]
+              ],
+              "gates": [
+                1,
+                2
+              ]
+            },
+            "preset": "straight"
+          },
+          {
+            "id": "hexagon",
+            "label": "六角营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.6435,
+                  -0.3861
+                ],
+                [
+                  0.7161,
+                  0.0436
+                ],
+                [
+                  0.0726,
+                  0.4296
+                ],
+                [
+                  -0.6435,
+                  0.3861
+                ],
+                [
+                  -0.7161,
+                  -0.0436
+                ],
+                [
+                  -0.0726,
+                  -0.4296
+                ]
+              ],
+              "gates": [
+                2
+              ]
+            },
+            "preset": "hexagon"
+          },
+          {
+            "id": "sixflower",
+            "label": "六花营",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.7095,
+                  -0.4257
+                ],
+                [
+                  0.6293,
+                  -0.1385
+                ],
+                [
+                  0.8477,
+                  0.0829
+                ],
+                [
+                  0.3985,
+                  0.2391
+                ],
+                [
+                  0.1382,
+                  0.5086
+                ],
+                [
+                  -0.2308,
+                  0.3776
+                ],
+                [
+                  -0.7095,
+                  0.4257
+                ],
+                [
+                  -0.6293,
+                  0.1385
+                ],
+                [
+                  -0.8477,
+                  -0.0829
+                ],
+                [
+                  -0.3985,
+                  -0.2391
+                ],
+                [
+                  -0.1382,
+                  -0.5086
+                ],
+                [
+                  0.2308,
+                  -0.3776
+                ]
+              ],
+              "gates": [
+                5
+              ]
+            },
+            "preset": "sixflower"
+          }
+        ]
+      },
       "staff": [
-        { "role": "worker", "count": 5 },
-        { "role": "porter", "count": 2 },
-        { "role": "guard", "count": 2 }
+        {
+          "role": "worker",
+          "count": 5
+        },
+        {
+          "role": "porter",
+          "count": 2
+        },
+        {
+          "role": "guard",
+          "count": 2
+        }
       ],
       "requires": [],
       "scene": {
@@ -156,8 +1701,17 @@
         "backgroundColor": "#3d4a2a",
         "type": "terrain",
         "sceneType": "camp",
-        "terrain": { "type": "outdoor", "tileSize": 64 },
-        "meta": { "campAnchor": { "x": 780, "y": 480 }, "campShape": "circle", "campRadius": 780 },
+        "terrain": {
+          "type": "outdoor",
+          "tileSize": 64
+        },
+        "meta": {
+          "campAnchor": {
+            "x": 780,
+            "y": 480
+          },
+          "campRadius": 780
+        },
         "layers": [
           {
             "id": "layer_camp_buildings",
@@ -165,24 +1719,193 @@
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "camp-smithy", "placementId": "camp-smithy", "name": "铁匠铺", "type": "ref", "kind": "building", "ref": "building.s02.smithy", "group": "camp-buildings", "x": 704, "y": 286 },
-              { "id": "camp-workshop", "placementId": "camp-workshop", "name": "军械工坊", "type": "ref", "kind": "building", "ref": "building.s02.workshop", "group": "camp-buildings", "x": 537, "y": 294 },
-              { "id": "camp-bowyery", "placementId": "camp-bowyery", "name": "弓箭坊", "type": "ref", "kind": "building", "ref": "building.s02.bowyery", "group": "camp-buildings", "x": 374, "y": 358 },
-              { "id": "camp-recruit-post", "placementId": "camp-recruit-post", "name": "征召处", "type": "ref", "kind": "building", "ref": "building.s02.recruitPost", "group": "camp-buildings", "x": 919, "y": 291 },
-              { "id": "camp-granary", "placementId": "camp-granary", "name": "粮仓", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "camp-buildings", "x": 1105, "y": 338 },
-              { "id": "camp-granary-2", "placementId": "camp-granary-2", "name": "粮仓·二", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "camp-buildings", "x": 1190, "y": 392 },
-              { "id": "camp-barracks", "placementId": "camp-barracks", "name": "兵营", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 1008, "y": 601 },
-              { "id": "camp-barracks-2", "placementId": "camp-barracks-2", "name": "兵营·二", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 1120, "y": 560 },
-              { "id": "camp-barracks-3", "placementId": "camp-barracks-3", "name": "兵营·三", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 880, "y": 660 },
-              { "id": "camp-barracks-4", "placementId": "camp-barracks-4", "name": "兵营·四", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "camp-buildings", "x": 760, "y": 760 },
-              { "id": "camp-arrow-tower-1", "placementId": "camp-arrow-tower-1", "name": "箭塔·一", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 620, "y": 682 },
-              { "id": "camp-arrow-tower-2", "placementId": "camp-arrow-tower-2", "name": "箭塔·二", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 884, "y": 682 },
-              { "id": "camp-arrow-tower-3", "placementId": "camp-arrow-tower-3", "name": "箭塔·三", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 420, "y": 520 },
-              { "id": "camp-arrow-tower-4", "placementId": "camp-arrow-tower-4", "name": "箭塔·四", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "camp-buildings", "x": 1090, "y": 500 },
-              { "id": "camp-training-ground", "placementId": "camp-training-ground", "name": "训练场", "type": "ref", "kind": "building", "ref": "building.s02.trainingGround", "group": "camp-buildings", "x": 420, "y": 560 },
-              { "id": "camp-wall-1", "placementId": "camp-wall-1", "name": "土垒·一", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "camp-buildings", "x": 380, "y": 640 },
-              { "id": "camp-wall-2", "placementId": "camp-wall-2", "name": "土垒·二", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "camp-buildings", "x": 1160, "y": 580 },
-              { "id": "camp-gate", "placementId": "camp-gate", "name": "营门", "type": "ref", "kind": "building", "ref": "building.s02.gate", "group": "camp-buildings", "x": 742, "y": 644 }
+              {
+                "id": "camp-smithy",
+                "placementId": "camp-smithy",
+                "name": "铁匠铺",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.smithy",
+                "group": "camp-buildings",
+                "x": 887.73,
+                "y": 375.63
+              },
+              {
+                "id": "camp-workshop",
+                "placementId": "camp-workshop",
+                "name": "军械工坊",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.workshop",
+                "group": "camp-buildings",
+                "x": 809.19,
+                "y": 335.48
+              },
+              {
+                "id": "camp-bowyery",
+                "placementId": "camp-bowyery",
+                "name": "弓箭坊",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.bowyery",
+                "group": "camp-buildings",
+                "x": 691.73,
+                "y": 320.75
+              },
+              {
+                "id": "camp-recruit-post",
+                "placementId": "camp-recruit-post",
+                "name": "征召处",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.recruitPost",
+                "group": "camp-buildings",
+                "x": 977.75,
+                "y": 434.01
+              },
+              {
+                "id": "camp-granary",
+                "placementId": "camp-granary",
+                "name": "粮仓",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.granary",
+                "group": "camp-buildings",
+                "x": 1024.65,
+                "y": 503.08
+              },
+              {
+                "id": "camp-granary-2",
+                "placementId": "camp-granary-2",
+                "name": "粮仓·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.granary",
+                "group": "camp-buildings",
+                "x": 1022.47,
+                "y": 548.82
+              },
+              {
+                "id": "camp-barracks",
+                "placementId": "camp-barracks",
+                "name": "兵营",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.barracks",
+                "group": "camp-buildings",
+                "x": 791.47,
+                "y": 592.3
+              },
+              {
+                "id": "camp-barracks-2",
+                "placementId": "camp-barracks-2",
+                "name": "兵营·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.barracks",
+                "group": "camp-buildings",
+                "x": 870.02,
+                "y": 603.7
+              },
+              {
+                "id": "camp-barracks-3",
+                "placementId": "camp-barracks-3",
+                "name": "兵营·三",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.barracks",
+                "group": "camp-buildings",
+                "x": 692.89,
+                "y": 584.54
+              },
+              {
+                "id": "camp-barracks-4",
+                "placementId": "camp-barracks-4",
+                "name": "兵营·四",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.barracks",
+                "group": "camp-buildings",
+                "x": 568.02,
+                "y": 596.74
+              },
+              {
+                "id": "camp-arrow-tower-1",
+                "placementId": "camp-arrow-tower-1",
+                "name": "箭塔·一",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "camp-buildings",
+                "x": 563.67,
+                "y": 526.18
+              },
+              {
+                "id": "camp-arrow-tower-2",
+                "placementId": "camp-arrow-tower-2",
+                "name": "箭塔·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "camp-buildings",
+                "x": 678.66,
+                "y": 595.16
+              },
+              {
+                "id": "camp-arrow-tower-3",
+                "placementId": "camp-arrow-tower-3",
+                "name": "箭塔·三",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "camp-buildings",
+                "x": 594.15,
+                "y": 403.34
+              },
+              {
+                "id": "camp-arrow-tower-4",
+                "placementId": "camp-arrow-tower-4",
+                "name": "箭塔·四",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "camp-buildings",
+                "x": 900.52,
+                "y": 569.72
+              },
+              {
+                "id": "camp-training-ground",
+                "placementId": "camp-training-ground",
+                "name": "训练场",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.trainingGround",
+                "group": "camp-buildings",
+                "x": 565.12,
+                "y": 420.76
+              },
+              {
+                "id": "camp-wall-1",
+                "placementId": "camp-wall-1",
+                "name": "土垒·一",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.wall",
+                "group": "camp-buildings",
+                "x": 489.62,
+                "y": 445.16
+              },
+              {
+                "id": "camp-wall-2",
+                "placementId": "camp-wall-2",
+                "name": "土垒·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.wall",
+                "group": "camp-buildings",
+                "x": 872.93,
+                "y": 622.87
+              }
             ]
           },
           {
@@ -191,22 +1914,71 @@
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "camp-fire", "placementId": "camp-fire", "name": "营地火堆", "type": "ref", "kind": "item", "ref": "story.s01.campfire", "group": "camp-decor", "x": 807, "y": 458 },
-              { "id": "camp-tanning-rack", "placementId": "camp-tanning-rack", "name": "制皮木支架", "type": "ref", "kind": "item", "ref": "story.s01.tanning_rack", "group": "camp-decor", "x": 980, "y": 404 }
+              {
+                "id": "camp-fire",
+                "placementId": "camp-fire",
+                "name": "营地火堆",
+                "type": "ref",
+                "kind": "item",
+                "ref": "story.s01.campfire",
+                "group": "camp-decor",
+                "x": 807.74,
+                "y": 477.47
+              },
+              {
+                "id": "camp-tanning-rack",
+                "placementId": "camp-tanning-rack",
+                "name": "制皮木支架",
+                "type": "ref",
+                "kind": "item",
+                "ref": "story.s01.tanning_rack",
+                "group": "camp-decor",
+                "x": 922.29,
+                "y": 499.16
+              }
             ]
           },
-          { "id": "layer_camp_staff", "name": "营地人员", "visible": true, "locked": false, "objects": [] },
+          {
+            "id": "layer_camp_staff",
+            "name": "营地人员",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
           {
             "id": "layer_camp_tent",
             "name": "军营营帐",
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "camp-barracks-tent", "placementId": "camp-barracks-tent", "name": "中军帅帐", "type": "ref", "kind": "item", "ref": "construction.camp.barracks_tent", "group": "camp-tent", "x": 509, "y": 432 }
+              {
+                "id": "camp-barracks-tent",
+                "placementId": "camp-barracks-tent",
+                "name": "中军帅帐",
+                "type": "ref",
+                "kind": "item",
+                "ref": "construction.camp.barracks_tent",
+                "group": "camp-tent",
+                "x": 696.81,
+                "y": 388.27
+              }
             ]
           },
-          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+          {
+            "id": "layer_logic",
+            "name": "逻辑对象",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          }
         ]
+      },
+      "meta": {
+        "campAnchor": {
+          "x": 780,
+          "y": 480
+        },
+        "campRadius": 780
       }
     },
     {
@@ -214,59 +1986,259 @@
       "name": "城池",
       "blueprintType": "city",
       "level": 1,
-      "description": "城池蓝图：城墙环 + 城门 + 街巷分区 + 市井建筑层，适合州郡/县城级聚居地。",
+      "description": "城池蓝图：斜 45° 菱形城墙环 + 左下城门楼 + 街巷分区 + 市井建筑层，适合州郡/县城级聚居地。",
       "requiredResources": [
-        { "itemId": "resource.wood", "quantity": 200 },
-        { "itemId": "resource.iron", "quantity": 100 },
-        { "itemId": "resource.food", "quantity": 300 }
+        {
+          "itemId": "resource.wood",
+          "quantity": 200
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 100
+        },
+        {
+          "itemId": "resource.food",
+          "quantity": 300
+        }
       ],
-      "capacity": { "food": 1500, "garrison": 500 },
+      "capacity": {
+        "food": 1500,
+        "garrison": 500
+      },
       "effects": {},
+      "fenceDefaults": {
+        "style": "cityWallSmall",
+        "gateCount": 1,
+        "shapes": [
+          {
+            "id": "city_wall",
+            "label": "城垣",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.1452,
+                  -0.5861
+                ],
+                [
+                  0.9768,
+                  -0.0871
+                ],
+                [
+                  -0.1452,
+                  0.5861
+                ],
+                [
+                  -0.9768,
+                  0.0871
+                ]
+              ],
+              "gates": [
+                2
+              ]
+            },
+            "preset": "square"
+          }
+        ]
+      },
+      "staff": [],
+      "requires": [],
       "scene": {
         "width": 1280,
         "height": 720,
         "backgroundColor": "#4a4438",
         "type": "terrain",
         "sceneType": "city",
-        "terrain": { "type": "outdoor", "tileSize": 64 },
-        "meta": { "anchor": { "x": 640, "y": 370 } },
+        "terrain": {
+          "type": "outdoor",
+          "tileSize": 64
+        },
+        "meta": {
+          "anchor": {
+            "x": 640,
+            "y": 370
+          },
+          "campAnchor": {
+            "x": 640,
+            "y": 370
+          },
+          "campRadius": 420
+        },
         "layers": [
-          { "id": "layer_bg", "name": "背景层", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_fill", "name": "街巷地面", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_deco", "name": "市井装饰", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          {
+            "id": "layer_bg",
+            "name": "背景层",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_fill",
+            "name": "街巷地面",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_deco",
+            "name": "市井装饰",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_entity",
+            "name": "实体层",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
           {
             "id": "layer_placement",
             "name": "建筑与人员",
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "city-gate-tower", "name": "城门楼", "type": "ref", "kind": "building", "ref": "building.city.gateTower", "group": "city-walls", "x": 640, "y": 570 },
-              { "id": "city-wall-n1", "name": "北城墙·一", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "city-walls", "x": 440, "y": 180 },
-              { "id": "city-wall-n2", "name": "北城墙·二", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "city-walls", "x": 600, "y": 180 },
-              { "id": "city-wall-n3", "name": "北城墙·三", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "city-walls", "x": 760, "y": 180 },
-              { "id": "city-wall-n4", "name": "北城墙·四", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "city-walls", "x": 920, "y": 180 },
-              { "id": "city-wall-s1", "name": "南城墙·一", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "city-walls", "x": 480, "y": 570 },
-              { "id": "city-wall-s2", "name": "南城墙·二", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "city-walls", "x": 800, "y": 570 },
-              { "id": "city-wall-w1", "name": "西城墙·一", "type": "ref", "kind": "building", "ref": "building.city.wallSide", "group": "city-walls", "x": 360, "y": 280 },
-              { "id": "city-wall-w2", "name": "西城墙·二", "type": "ref", "kind": "building", "ref": "building.city.wallSide", "group": "city-walls", "x": 360, "y": 420 },
-              { "id": "city-wall-e1", "name": "东城墙·一", "type": "ref", "kind": "building", "ref": "building.city.wallSide", "group": "city-walls", "x": 920, "y": 280 },
-              { "id": "city-wall-e2", "name": "东城墙·二", "type": "ref", "kind": "building", "ref": "building.city.wallSide", "group": "city-walls", "x": 920, "y": 420 },
-              { "id": "city-tower-nw", "name": "角楼·西北", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "city-walls", "x": 360, "y": 190 },
-              { "id": "city-tower-ne", "name": "角楼·东北", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "city-walls", "x": 920, "y": 190 },
-              { "id": "city-tower-sw", "name": "角楼·西南", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "city-walls", "x": 360, "y": 570 },
-              { "id": "city-tower-se", "name": "角楼·东南", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "city-walls", "x": 920, "y": 570 },
-              { "id": "city-house-1", "name": "民居·一", "type": "ref", "kind": "building", "ref": "building.city.house", "group": "city-market", "x": 540, "y": 330 },
-              { "id": "city-house-2", "name": "民居·二", "type": "ref", "kind": "building", "ref": "building.city.house", "group": "city-market", "x": 680, "y": 330 },
-              { "id": "city-house-3", "name": "民居·三", "type": "ref", "kind": "building", "ref": "building.city.house", "group": "city-market", "x": 540, "y": 470 },
-              { "id": "city-house-4", "name": "民居·四", "type": "ref", "kind": "building", "ref": "building.city.house", "group": "city-market", "x": 680, "y": 470 },
-              { "id": "city-office", "name": "官署", "type": "ref", "kind": "building", "ref": "building.city.prison", "group": "city-market", "x": 830, "y": 350 },
-              { "id": "city-granary", "name": "城中粮仓", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "city-market", "x": 830, "y": 480 },
-              { "id": "city-workshop", "name": "手工坊", "type": "ref", "kind": "building", "ref": "building.s02.workshop", "group": "city-market", "x": 420, "y": 480 }
+              {
+                "id": "city-gate-tower",
+                "name": "城门楼",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.gateTower",
+                "group": "city-walls",
+                "x": 404.38,
+                "y": 511.37
+              },
+              {
+                "id": "city-tower-nw",
+                "name": "角楼·西北",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "city-walls",
+                "x": 700.98,
+                "y": 123.84
+              },
+              {
+                "id": "city-tower-ne",
+                "name": "角楼·东北",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "city-walls",
+                "x": 1050.26,
+                "y": 333.42
+              },
+              {
+                "id": "city-tower-sw",
+                "name": "角楼·西南",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "city-walls",
+                "x": 229.74,
+                "y": 406.58
+              },
+              {
+                "id": "city-tower-se",
+                "name": "角楼·东南",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "city-walls",
+                "x": 579.02,
+                "y": 616.16
+              },
+              {
+                "id": "city-house-1",
+                "name": "民居·一",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.house",
+                "group": "city-market",
+                "x": 618.79,
+                "y": 306.36
+              },
+              {
+                "id": "city-house-2",
+                "name": "民居·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.house",
+                "group": "city-market",
+                "x": 707.88,
+                "y": 359.82
+              },
+              {
+                "id": "city-house-3",
+                "name": "民居·三",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.house",
+                "group": "city-market",
+                "x": 470.29,
+                "y": 395.46
+              },
+              {
+                "id": "city-house-4",
+                "name": "民居·四",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.house",
+                "group": "city-market",
+                "x": 559.39,
+                "y": 448.91
+              },
+              {
+                "id": "city-office",
+                "name": "官署",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.prison",
+                "group": "city-market",
+                "x": 782.13,
+                "y": 429.82
+              },
+              {
+                "id": "city-granary",
+                "name": "城中粮仓",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.granary",
+                "group": "city-market",
+                "x": 644.24,
+                "y": 512.55
+              },
+              {
+                "id": "city-workshop",
+                "name": "手工坊",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.workshop",
+                "group": "city-market",
+                "x": 383.32,
+                "y": 356
+              }
             ]
           },
-          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+          {
+            "id": "layer_logic",
+            "name": "逻辑对象",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          }
         ]
+      },
+      "meta": {
+        "anchor": {
+          "x": 640,
+          "y": 370
+        },
+        "campAnchor": {
+          "x": 640,
+          "y": 370
+        },
+        "campRadius": 420
       }
     },
     {
@@ -274,56 +2246,239 @@
       "name": "要塞",
       "blueprintType": "fortress",
       "level": 1,
-      "description": "要塞蓝图：高墙 + 箭塔 + 隘口 + 驻军区，适合军事据点/堡寨级关卡。",
+      "description": "要塞蓝图：参考汉代陶制小要塞——斜 45° 菱形坞壁城墙、四角角楼、左下门楼，中军主厅与厢房、军仓、军械坊环抱中央校场，适合军事据点/堡寨级关卡。",
       "requiredResources": [
-        { "itemId": "resource.wood", "quantity": 150 },
-        { "itemId": "resource.iron", "quantity": 120 },
-        { "itemId": "resource.food", "quantity": 200 }
+        {
+          "itemId": "resource.wood",
+          "quantity": 150
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 120
+        },
+        {
+          "itemId": "resource.food",
+          "quantity": 200
+        }
       ],
-      "capacity": { "food": 1000, "garrison": 300 },
+      "capacity": {
+        "food": 1000,
+        "garrison": 300
+      },
       "effects": {},
+      "fenceDefaults": {
+        "style": "cityWallSmall",
+        "gateCount": 1,
+        "shapes": [
+          {
+            "id": "city_wall",
+            "label": "堡墙",
+            "ringTemplate": {
+              "vertices": [
+                [
+                  0.1452,
+                  -0.5861
+                ],
+                [
+                  0.9768,
+                  -0.0871
+                ],
+                [
+                  -0.1452,
+                  0.5861
+                ],
+                [
+                  -0.9768,
+                  0.0871
+                ]
+              ],
+              "gates": [
+                2
+              ]
+            },
+            "preset": "square"
+          }
+        ]
+      },
+      "staff": [],
+      "requires": [],
       "scene": {
         "width": 1280,
         "height": 720,
         "backgroundColor": "#3a3a30",
         "type": "terrain",
         "sceneType": "fortress",
-        "terrain": { "type": "battlefield", "tileSize": 64 },
-        "meta": { "anchor": { "x": 640, "y": 360 } },
+        "terrain": {
+          "type": "battlefield",
+          "tileSize": 64
+        },
+        "meta": {
+          "anchor": {
+            "x": 640,
+            "y": 360
+          },
+          "campAnchor": {
+            "x": 640,
+            "y": 360
+          },
+          "campRadius": 400
+        },
         "layers": [
-          { "id": "layer_bg", "name": "背景层", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_fill", "name": "驻军地面", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_deco", "name": "工事装饰", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          {
+            "id": "layer_bg",
+            "name": "背景层",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_fill",
+            "name": "驻军地面",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_deco",
+            "name": "工事装饰",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_entity",
+            "name": "实体层",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
           {
             "id": "layer_placement",
             "name": "工事与驻军",
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "fortress-gate-tower", "name": "塞门楼", "type": "ref", "kind": "building", "ref": "building.city.gateTower", "group": "fortress-walls", "x": 640, "y": 540 },
-              { "id": "fortress-wall-n1", "name": "塞墙·北一", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "fortress-walls", "x": 480, "y": 180 },
-              { "id": "fortress-wall-n2", "name": "塞墙·北二", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "fortress-walls", "x": 640, "y": 180 },
-              { "id": "fortress-wall-n3", "name": "塞墙·北三", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "fortress-walls", "x": 800, "y": 180 },
-              { "id": "fortress-wall-s1", "name": "塞墙·南一", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "fortress-walls", "x": 480, "y": 540 },
-              { "id": "fortress-wall-s2", "name": "塞墙·南二", "type": "ref", "kind": "building", "ref": "building.city.wall", "group": "fortress-walls", "x": 800, "y": 540 },
-              { "id": "fortress-wall-w1", "name": "塞墙·西一", "type": "ref", "kind": "building", "ref": "building.city.wallSide", "group": "fortress-walls", "x": 396, "y": 270 },
-              { "id": "fortress-wall-w2", "name": "塞墙·西二", "type": "ref", "kind": "building", "ref": "building.city.wallSide", "group": "fortress-walls", "x": 396, "y": 400 },
-              { "id": "fortress-wall-e1", "name": "塞墙·东一", "type": "ref", "kind": "building", "ref": "building.city.wallSide", "group": "fortress-walls", "x": 884, "y": 270 },
-              { "id": "fortress-wall-e2", "name": "塞墙·东二", "type": "ref", "kind": "building", "ref": "building.city.wallSide", "group": "fortress-walls", "x": 884, "y": 400 },
-              { "id": "fortress-tower-nw", "name": "塞角楼·西北", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "fortress-walls", "x": 396, "y": 190 },
-              { "id": "fortress-tower-ne", "name": "塞角楼·东北", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "fortress-walls", "x": 884, "y": 190 },
-              { "id": "fortress-tower-sw", "name": "塞角楼·西南", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "fortress-walls", "x": 396, "y": 540 },
-              { "id": "fortress-tower-se", "name": "塞角楼·东南", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "fortress-walls", "x": 884, "y": 540 },
-              { "id": "fortress-barracks-1", "name": "驻军营房·一", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "fortress-garrison", "x": 560, "y": 330 },
-              { "id": "fortress-barracks-2", "name": "驻军营房·二", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "fortress-garrison", "x": 760, "y": 330 },
-              { "id": "fortress-command-tent", "name": "指挥帐", "type": "ref", "kind": "building", "ref": "building.s10.commandTent", "group": "fortress-garrison", "x": 660, "y": 430 },
-              { "id": "fortress-granary", "name": "军仓", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "fortress-garrison", "x": 480, "y": 430 },
-              { "id": "fortress-bowyery", "name": "军械坊", "type": "ref", "kind": "building", "ref": "building.s02.bowyery", "group": "fortress-garrison", "x": 820, "y": 430 }
+              {
+                "id": "fortress-gate-tower",
+                "name": "塞门楼",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.gateTower",
+                "group": "fortress-walls",
+                "x": 415.6,
+                "y": 494.64
+              },
+              {
+                "id": "fortress-tower-nw",
+                "name": "塞角楼·西北",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "fortress-walls",
+                "x": 698.08,
+                "y": 125.56
+              },
+              {
+                "id": "fortress-tower-ne",
+                "name": "塞角楼·东北",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "fortress-walls",
+                "x": 1030.72,
+                "y": 325.16
+              },
+              {
+                "id": "fortress-tower-sw",
+                "name": "塞角楼·西南",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "fortress-walls",
+                "x": 249.28,
+                "y": 394.84
+              },
+              {
+                "id": "fortress-tower-se",
+                "name": "塞角楼·东南",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "fortress-walls",
+                "x": 581.92,
+                "y": 594.44
+              },
+              {
+                "id": "fortress-command-hall",
+                "name": "中军主厅",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.house",
+                "group": "fortress-garrison",
+                "x": 693.03,
+                "y": 328.18
+              },
+              {
+                "id": "fortress-barracks-1",
+                "name": "驻军营房·西",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.house",
+                "group": "fortress-garrison",
+                "x": 460.75,
+                "y": 360.64
+              },
+              {
+                "id": "fortress-barracks-2",
+                "name": "驻军营房·东",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.city.house",
+                "group": "fortress-garrison",
+                "x": 638.94,
+                "y": 467.55
+              },
+              {
+                "id": "fortress-granary",
+                "name": "军仓",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.granary",
+                "group": "fortress-garrison",
+                "x": 612,
+                "y": 266.83
+              },
+              {
+                "id": "fortress-bowyery",
+                "name": "军械坊",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.bowyery",
+                "group": "fortress-garrison",
+                "x": 795.28,
+                "y": 376.8
+              }
             ]
           },
-          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+          {
+            "id": "layer_logic",
+            "name": "逻辑对象",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          }
         ]
+      },
+      "meta": {
+        "anchor": {
+          "x": 640,
+          "y": 360
+        },
+        "campAnchor": {
+          "x": 640,
+          "y": 360
+        },
+        "campRadius": 400
       }
     },
     {
@@ -331,47 +2486,199 @@
       "name": "关隘",
       "blueprintType": "pass",
       "level": 1,
-      "description": "关隘蓝图：两山夹峙 + 关楼 + 关门 + 盘查区，适合隘口/渡口级通道节点。",
+      "description": "关隘蓝图：两山夹峙 + 斜 45° 关楼 + 左下关门 + 盘查区，适合隘口/渡口级通道节点。",
       "requiredResources": [
-        { "itemId": "resource.wood", "quantity": 100 },
-        { "itemId": "resource.iron", "quantity": 80 },
-        { "itemId": "resource.food", "quantity": 100 }
+        {
+          "itemId": "resource.wood",
+          "quantity": 100
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 80
+        },
+        {
+          "itemId": "resource.food",
+          "quantity": 100
+        }
       ],
-      "capacity": { "food": 600, "garrison": 200 },
+      "capacity": {
+        "food": 600,
+        "garrison": 200
+      },
       "effects": {},
+      "fenceDefaults": {
+        "style": "cityWall",
+        "gateCount": 1
+      },
+      "staff": [],
+      "requires": [],
       "scene": {
         "width": 1280,
         "height": 720,
         "backgroundColor": "#31402e",
         "type": "terrain",
         "sceneType": "pass",
-        "terrain": { "type": "outdoor", "tileSize": 64 },
-        "meta": { "anchor": { "x": 640, "y": 390 } },
+        "terrain": {
+          "type": "outdoor",
+          "tileSize": 64
+        },
+        "meta": {
+          "anchor": {
+            "x": 640,
+            "y": 390
+          }
+        },
         "layers": [
-          { "id": "layer_bg", "name": "山体背景", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_fill", "name": "关道", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_deco", "name": "隘口装饰", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_entity", "name": "实体层", "visible": true, "locked": false, "objects": [] },
+          {
+            "id": "layer_bg",
+            "name": "山体背景",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_fill",
+            "name": "关道",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_deco",
+            "name": "隘口装饰",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_entity",
+            "name": "实体层",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
           {
             "id": "layer_placement",
             "name": "关楼与守军",
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "pass-tower", "name": "关楼", "type": "ref", "kind": "building", "ref": "building.pass.tower", "group": "pass-structures", "x": 640, "y": 330 },
-              { "id": "pass-gate", "name": "关门", "type": "ref", "kind": "building", "ref": "building.s02.gate", "group": "pass-structures", "x": 640, "y": 480 },
-              { "id": "pass-watch-tower-1", "name": "哨塔·一", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "pass-structures", "x": 470, "y": 260 },
-              { "id": "pass-watch-tower-2", "name": "哨塔·二", "type": "ref", "kind": "building", "ref": "building.s02.arrowTower", "group": "pass-structures", "x": 810, "y": 260 },
-              { "id": "pass-barrier-1", "name": "盘查栅栏·一", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "pass-barriers", "x": 500, "y": 480 },
-              { "id": "pass-barrier-2", "name": "盘查栅栏·二", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "pass-barriers", "x": 780, "y": 480 },
-              { "id": "pass-barrier-3", "name": "盘查栅栏·三", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "pass-barriers", "x": 560, "y": 570 },
-              { "id": "pass-barrier-4", "name": "盘查栅栏·四", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "pass-barriers", "x": 720, "y": 570 },
-              { "id": "pass-barracks", "name": "守关营房", "type": "ref", "kind": "building", "ref": "building.s02.barracks", "group": "pass-garrison", "x": 480, "y": 380 },
-              { "id": "pass-granary", "name": "关仓", "type": "ref", "kind": "building", "ref": "building.s02.granary", "group": "pass-garrison", "x": 800, "y": 380 }
+              {
+                "id": "pass-tower",
+                "name": "关楼",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.pass.tower",
+                "group": "pass-structures",
+                "x": 703.64,
+                "y": 351.82
+              },
+              {
+                "id": "pass-gate",
+                "name": "关门",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.gate",
+                "group": "pass-structures",
+                "x": 544.54,
+                "y": 447.28
+              },
+              {
+                "id": "pass-watch-tower-1",
+                "name": "哨塔·一",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "pass-structures",
+                "x": 669.7,
+                "y": 242.36
+              },
+              {
+                "id": "pass-watch-tower-2",
+                "name": "哨塔·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.arrowTower",
+                "group": "pass-structures",
+                "x": 886.07,
+                "y": 372.18
+              },
+              {
+                "id": "pass-barrier-1",
+                "name": "盘查栅栏·一",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.wall",
+                "group": "pass-barriers",
+                "x": 455.45,
+                "y": 393.82
+              },
+              {
+                "id": "pass-barrier-2",
+                "name": "盘查栅栏·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.wall",
+                "group": "pass-barriers",
+                "x": 633.64,
+                "y": 500.73
+              },
+              {
+                "id": "pass-barrier-3",
+                "name": "盘查栅栏·三",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.wall",
+                "group": "pass-barriers",
+                "x": 398.17,
+                "y": 474
+              },
+              {
+                "id": "pass-barrier-4",
+                "name": "盘查栅栏·四",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.wall",
+                "group": "pass-barriers",
+                "x": 499.99,
+                "y": 535.1
+              },
+              {
+                "id": "pass-barracks",
+                "name": "守关营房",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.barracks",
+                "group": "pass-garrison",
+                "x": 548.78,
+                "y": 322.54
+              },
+              {
+                "id": "pass-granary",
+                "name": "关仓",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.granary",
+                "group": "pass-garrison",
+                "x": 752.43,
+                "y": 444.73
+              }
             ]
           },
-          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+          {
+            "id": "layer_logic",
+            "name": "逻辑对象",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          }
         ]
+      },
+      "meta": {
+        "anchor": {
+          "x": 640,
+          "y": 390
+        }
       }
     },
     {
@@ -381,39 +2688,145 @@
       "level": 1,
       "description": "桥梁蓝图：跨河/跨沟的连接建筑，承载通行与路线连通。",
       "requiredResources": [
-        { "itemId": "resource.wood", "quantity": 40 },
-        { "itemId": "resource.iron", "quantity": 10 }
+        {
+          "itemId": "resource.wood",
+          "quantity": 40
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 10
+        }
       ],
-      "capacity": {},
-      "effects": { "passable": true },
+      "capacity": {
+        "food": null,
+        "garrison": null
+      },
+      "effects": {
+        "passable": true
+      },
+      "fenceDefaults": null,
+      "staff": [],
+      "requires": [],
       "scene": {
         "width": 1280,
         "height": 720,
         "backgroundColor": "#283b3a",
         "type": "terrain",
         "sceneType": "bridge",
-        "terrain": { "type": "outdoor", "tileSize": 64 },
-        "meta": { "anchor": { "x": 670, "y": 390 } },
+        "terrain": {
+          "type": "outdoor",
+          "tileSize": 64
+        },
+        "meta": {
+          "anchor": {
+            "x": 670,
+            "y": 390
+          }
+        },
         "layers": [
-          { "id": "layer_bg", "name": "背景层", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_fill", "name": "河道", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_deco", "name": "桥体装饰", "visible": true, "locked": false, "objects": [] },
+          {
+            "id": "layer_bg",
+            "name": "背景层",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_fill",
+            "name": "河道",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_deco",
+            "name": "桥体装饰",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
           {
             "id": "layer_placement",
             "name": "桥体",
             "visible": true,
             "locked": false,
             "objects": [
-              { "id": "bridge-deck-1", "name": "桥面·一", "type": "ref", "kind": "building", "ref": "building.bridge.deck", "group": "bridge-deck", "x": 475, "y": 390 },
-              { "id": "bridge-deck-2", "name": "桥面·二", "type": "ref", "kind": "building", "ref": "building.bridge.deck", "group": "bridge-deck", "x": 605, "y": 390 },
-              { "id": "bridge-deck-3", "name": "桥面·三", "type": "ref", "kind": "building", "ref": "building.bridge.deck", "group": "bridge-deck", "x": 735, "y": 390 },
-              { "id": "bridge-deck-4", "name": "桥面·四", "type": "ref", "kind": "building", "ref": "building.bridge.deck", "group": "bridge-deck", "x": 865, "y": 390 },
-              { "id": "bridge-head-west", "name": "桥头栅栏·西", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "bridge-heads", "x": 390, "y": 390 },
-              { "id": "bridge-head-east", "name": "桥头栅栏·东", "type": "ref", "kind": "building", "ref": "building.s02.wall", "group": "bridge-heads", "x": 920, "y": 390 }
+              {
+                "id": "bridge-deck-1",
+                "name": "桥面·一",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.bridge.deck",
+                "group": "bridge-deck",
+                "x": 475,
+                "y": 390
+              },
+              {
+                "id": "bridge-deck-2",
+                "name": "桥面·二",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.bridge.deck",
+                "group": "bridge-deck",
+                "x": 605,
+                "y": 390
+              },
+              {
+                "id": "bridge-deck-3",
+                "name": "桥面·三",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.bridge.deck",
+                "group": "bridge-deck",
+                "x": 735,
+                "y": 390
+              },
+              {
+                "id": "bridge-deck-4",
+                "name": "桥面·四",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.bridge.deck",
+                "group": "bridge-deck",
+                "x": 865,
+                "y": 390
+              },
+              {
+                "id": "bridge-head-west",
+                "name": "桥头栅栏·西",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.wall",
+                "group": "bridge-heads",
+                "x": 390,
+                "y": 390
+              },
+              {
+                "id": "bridge-head-east",
+                "name": "桥头栅栏·东",
+                "type": "ref",
+                "kind": "building",
+                "ref": "building.s02.wall",
+                "group": "bridge-heads",
+                "x": 920,
+                "y": 390
+              }
             ]
           },
-          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+          {
+            "id": "layer_logic",
+            "name": "逻辑对象",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          }
         ]
+      },
+      "meta": {
+        "anchor": {
+          "x": 670,
+          "y": 390
+        }
       }
     },
     {
@@ -423,23 +2836,57 @@
       "level": 1,
       "description": "单体防御建筑蓝图：可驻守弓箭手，也可由玩家亲自上塔。",
       "requiredResources": [
-        { "itemId": "resource.wood", "quantity": 40 },
-        { "itemId": "resource.iron", "quantity": 10 }
+        {
+          "itemId": "resource.wood",
+          "quantity": 40
+        },
+        {
+          "itemId": "resource.iron",
+          "quantity": 10
+        }
       ],
-      "capacity": {},
-      "effects": { "towerCombat": { "attackRange": 300, "attackDamage": 18, "attackInterval": 1.4 } },
+      "capacity": {
+        "food": null,
+        "garrison": null
+      },
+      "effects": {
+        "towerCombat": {
+          "attackRange": 300,
+          "attackDamage": 18,
+          "attackInterval": 1.4
+        }
+      },
+      "fenceDefaults": null,
+      "staff": [],
+      "requires": [],
       "scene": {
         "width": 1280,
         "height": 720,
         "backgroundColor": "#31402e",
         "type": "terrain",
         "sceneType": "building",
-        "terrain": { "type": "outdoor", "tileSize": 64 },
+        "terrain": {
+          "type": "outdoor",
+          "tileSize": 64
+        },
         "layers": [
-          { "id": "layer_placement", "name": "建筑主体", "visible": true, "locked": false, "objects": [] },
-          { "id": "layer_logic", "name": "逻辑对象", "visible": true, "locked": false, "objects": [] }
+          {
+            "id": "layer_placement",
+            "name": "建筑主体",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          },
+          {
+            "id": "layer_logic",
+            "name": "逻辑对象",
+            "visible": true,
+            "locked": false,
+            "objects": []
+          }
         ]
-      }
+      },
+      "meta": {}
     }
   ]
 }

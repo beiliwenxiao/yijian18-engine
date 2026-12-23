@@ -5,9 +5,9 @@
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
  * @date      2026-01-14
- * @blog      `https://blog.csdn.net/beiliwenxiao`
- * @repo      `https://github.com/beiliwenxiao/yijian18-engine`
- *            `https://gitee.com/coderaaa/yijian18-engine`
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 import { ItemSpriteRenderer } from './ItemSpriteRenderer.js';
@@ -16,6 +16,8 @@ import { SkeletonComponent } from '../ecs/components/SkeletonComponent.js';
 import { createPlayerSkeletonStateMapper } from '../animation/PlayerSkeletonStateMapper.js';
 import { resolveAttachmentFormKey } from '../animation/SkeletonDirection.js';
 import { SwayFXRenderer } from './fx/SwayFX.js';
+import { GROUND_ALIGN_MIN_COS } from '../core/blueprint/BlueprintFenceGeometry.js';
+import { drawFenceSpriteThickness, drawIsoBuildingSprite, resolveFenceExtrudeLean } from '../core/blueprint/FenceSpriteDraw.js';
 
 /** NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示）。 */
 const FACTION_LABELS = Object.freeze({
@@ -29,8 +31,6 @@ const OVERHEAD_DAMAGE_GRACE_MS = 4000;
 
 /** 骨骼头像低帧率动画：时间桶长度（毫秒）——桶切换才重渲染离屏快照，命中帧只做一次 blit。 */
 const AVATAR_FRAME_INTERVAL_MS = 120;
-/** 2.5D 地面贴合（transform.groundAlign）最小水平轴系数：环左右极值处防止整段塌成一条线。 */
-const GROUND_ALIGN_MIN_COS = 0.35;
 /** 头部槽位 id 匹配（头/发/帽/饰/面部）：头像取景 = 这些槽位绘制矩形的并集，
  *  不同模型头身比、发型、帽子自适应，无需逐资产配裁剪框。 */
 const AVATAR_HEAD_SLOT_PATTERN = /^(head|hair|helmet|hat|mask|face|ear|horn|crown|beard|bangs|goggle|eye|brow|mouth)/;
@@ -699,6 +699,16 @@ export class EntityRenderer2D {
             const sin = Math.sin(angle);
             const xAxis = (cos >= 0 ? 1 : -1) * Math.max(Math.abs(cos), GROUND_ALIGN_MIN_COS);
             ctx.transform(xAxis, sin, 0, 1, 0, 0);
+            // 2.5D 厚度（2026-12-23）：栅栏单张平面贴图像纸片——先向下挤出一层暗色剪影侧厚再画正贴图
+            // （与蓝图编辑器预览共用 FenceSpriteDraw，预览=落成表现；非静态/贴图未就绪自动跳过）。
+            const fenceImage = sprite?.isStatic ? this._getReadyImage(sprite.spriteSheet) : null;
+            if (fenceImage) {
+              drawFenceSpriteThickness(ctx, fenceImage, {
+                width,
+                height,
+                leanRatio: resolveFenceExtrudeLean(angle, xAxis)
+              });
+            }
           } else {
             ctx.rotate(angle);
           }
@@ -1024,7 +1034,13 @@ export class EntityRenderer2D {
     const image = sprite?.spriteSheet ? this._getReadyImage(sprite.spriteSheet) : null;
 
     if (sprite?.isStatic && image) {
-      ctx.drawImage(image, x - width / 2, y - height, width, height);
+      const groundAligned = entity.getComponent?.('transform')?.groundAlign === true;
+      if (entity.type === 'building' && !groundAligned) {
+        // 2.5D 体积：建筑先挤出右下暗侧+顶部亮边再画正贴图（与编辑器 ref 预览同一函数）
+        drawIsoBuildingSprite(ctx, image, { x: x - width / 2, y: y - height, width, height });
+      } else {
+        ctx.drawImage(image, x - width / 2, y - height, width, height);
+      }
       rendered = true;
     }
 

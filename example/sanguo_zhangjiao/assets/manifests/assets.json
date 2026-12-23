@@ -3110,6 +3110,70 @@
       "revision": 1
     },
     {
+      "assetId": "s10.construction.earthRampart",
+      "imageId": "s10.construction.earthRampart",
+      "category": "construction-structure",
+      "usage": [
+        "S02",
+        "construction",
+        "fence",
+        "earth-wall"
+      ],
+      "sourceFile": "assets/images/s10/earth-rampart.svg",
+      "runtime2D": {
+        "path": "assets/images/s10/earth-rampart.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s10.construction.earthRampart"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 150,
+        "height": 100
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s10.construction.stoneRampart",
+      "imageId": "s10.construction.stoneRampart",
+      "category": "construction-structure",
+      "usage": [
+        "S02",
+        "construction",
+        "fence",
+        "stone-wall"
+      ],
+      "sourceFile": "assets/images/s10/stone-rampart.svg",
+      "runtime2D": {
+        "path": "assets/images/s10/stone-rampart.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s10.construction.stoneRampart"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 150,
+        "height": 100
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "city.structure.wall",
       "imageId": "city.structure.wall",
       "category": "city-structure",
@@ -3165,8 +3229,8 @@
         "y": 1
       },
       "bounds": {
-        "width": 64,
-        "height": 128
+        "width": 140,
+        "height": 96
       },
       "animations": [],
       "targetPhase": "P4",
@@ -22615,6 +22679,346 @@
       "targetPhase": "P1",
       "status": "ai-generated",
       "revision": 1
+    },
+    {
+      "assetId": "s02.structure.campSmithy",
+      "imageId": "s02.structure.campSmithy",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-smithy.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-smithy.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campSmithy"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 180,
+        "height": 120
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "铁匠铺"
+    },
+    {
+      "assetId": "s02.structure.campWorkshop",
+      "imageId": "s02.structure.campWorkshop",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-workshop.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-workshop.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campWorkshop"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 158,
+        "height": 106
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "军械工坊"
+    },
+    {
+      "assetId": "s02.structure.campBowyery",
+      "imageId": "s02.structure.campBowyery",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-bowyery.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-bowyery.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campBowyery"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 152,
+        "height": 104
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "弓箭坊"
+    },
+    {
+      "assetId": "s02.structure.campRecruitPost",
+      "imageId": "s02.structure.campRecruitPost",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-recruit-post.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-recruit-post.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campRecruitPost"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 150,
+        "height": 104
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "征召处"
+    },
+    {
+      "assetId": "s02.structure.campGranary",
+      "imageId": "s02.structure.campGranary",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-granary.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-granary.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campGranary"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 132,
+        "height": 116
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "粮仓"
+    },
+    {
+      "assetId": "s02.structure.campBarracks",
+      "imageId": "s02.structure.campBarracks",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-barracks.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-barracks.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campBarracks"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 196,
+        "height": 132
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "兵营"
+    },
+    {
+      "assetId": "s02.structure.campTrainingGround",
+      "imageId": "s02.structure.campTrainingGround",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-training-ground.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-training-ground.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campTrainingGround"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 210,
+        "height": 110
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "训练场"
+    },
+    {
+      "assetId": "s02.structure.campArrowTower",
+      "imageId": "s02.structure.campArrowTower",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-arrow-tower.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-arrow-tower.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campArrowTower"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 88,
+        "height": 128
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "箭塔"
+    },
+    {
+      "assetId": "s02.structure.campWall",
+      "imageId": "s02.structure.campWall",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-wall.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-wall.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campWall"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 120,
+        "height": 80
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "营栅"
+    },
+    {
+      "assetId": "s02.structure.campGate",
+      "imageId": "s02.structure.campGate",
+      "category": "s02-camp-structure",
+      "usage": [
+        "blueprint",
+        "camp",
+        "s02",
+        "iso45",
+        "building"
+      ],
+      "sourceFile": "assets/images/s02/camp-gate.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/camp-gate.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.structure.campGate"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 150,
+        "height": 92
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "营门"
     }
   ]
 }

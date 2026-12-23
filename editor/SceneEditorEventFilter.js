@@ -642,6 +642,14 @@ export class SceneEditorEventFilter {
     if (typeof document === 'undefined') return; // 单测/非 DOM 环境：状态计算已在上游完成
     const bar = document.getElementById('editor-scene-event-filter');
     if (!bar) return;
+    // 非场景文档（建筑蓝图布局/场景模板骨架，sceneData 无 id）：没有事件概念，整条流程条隐藏——
+    // 否则投影回退会把全工程教程（如 S01 教学1~7）当 chips 显示在蓝图编辑器里。
+    const isSceneDocument = Boolean(text(this.editor.sceneData?.id));
+    bar.style.display = isSceneDocument ? '' : 'none';
+    if (!isSceneDocument) {
+      bar.replaceChildren();
+      return;
+    }
     const previousScroll = bar.querySelector('.scene-event-filter-scroll');
     if (previousScroll) this._scrollLeft = previousScroll.scrollLeft;
     bar.replaceChildren();

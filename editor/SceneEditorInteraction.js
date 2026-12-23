@@ -588,6 +588,9 @@ export class SceneEditorInteraction {
       return;
     }
 
+    // 宿主自定义画布交互扩展点（如蓝图栅栏环手柄编辑）：返回 true 表示已消费本次事件
+    if (editor.canvasInteraction?.handleMouseDown?.(e, pos) === true) return;
+
     if (editor.interaction.mode === 'select') {
       // 场景剧情路径编辑态：顶点拖拽优先路由到路径顶点（照巡逻路线编辑同约定）
       const editingScenePath = this._getEditingScenePath();
@@ -742,6 +745,8 @@ export class SceneEditorInteraction {
   handleMouseMove(e) {
     const editor = this.editor;
 
+    if (editor.canvasInteraction?.handleMouseMove?.(e, this.screenToScene(e.offsetX, e.offsetY)) === true) return;
+
     // 更新光标样式
     if (!editor.interaction.isDragging && editor.interaction.mode === 'select' && editor.selectedObjects.length > 0) {
       const pos = this.screenToScene(e.offsetX, e.offsetY);
@@ -883,6 +888,8 @@ export class SceneEditorInteraction {
    */
   handleMouseUp(e) {
     const editor = this.editor;
+
+    if (editor.canvasInteraction?.handleMouseUp?.(e, this.screenToScene(e.offsetX, e.offsetY)) === true) return;
 
     // 连线完成：查找松开位置的目标对象
     if (editor.interaction.isLinking) {
@@ -1476,6 +1483,8 @@ export class SceneEditorInteraction {
       else if (e.key === 'v' || e.key === 'V') { e.preventDefault(); this._pasteSelection(); }
       return;
     }
+
+    if (editor.canvasInteraction?.handleKeyDown?.(e) === true) return;
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (editor.selectedObjects.length > 0) editor.ui.deleteSelectedObjects();

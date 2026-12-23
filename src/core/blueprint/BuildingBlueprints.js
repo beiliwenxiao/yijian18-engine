@@ -18,6 +18,15 @@
  * 运行时不直接修改蓝图定义，只按类型 + 等级读取并据此结算升级。
  */
 
+import {
+  MIN_SITE_RADIUS,
+  MIN_VERTEX_SPACING,
+  DEFAULT_FENCE_GATE_LIMIT,
+  resolveRingTemplateVertices,
+  resolveRingTemplateGates,
+  validateVertices
+} from './BlueprintFenceGeometry.js';
+
 export const BLUEPRINT_TYPES = Object.freeze(['camp', 'city', 'fortress', 'pass', 'bridge', 'building']);
 
 export const BLUEPRINT_TYPE_LABELS = Object.freeze({
@@ -110,17 +119,49 @@ export function resolveBlueprintCosts(requiredResources) {
   }));
 }
 
-/** 归一化默认栅栏/营门配置（style 素材键、gateCount 营门数）。 */
+/**
+ * 归一化单个营型（fenceDefaults.shapes[]）：
+ * id/label/preset/ringTemplate/style/gateCount；style/gateCount 缺省继承 fenceDefaults 顶层。
+ */
+function normalizeFenceShape(raw, index = 0) {
+  if (!isObject(raw)) return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const preset = typeof raw.preset === 'string' && raw.preset.trim() ? raw.preset.trim() : null;
+  const label = typeof raw.label === 'string' && raw.label.trim()
+    ? raw.label.trim()
+    : (typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : (id || `shape${index + 1}`));
+  const shape = {
+    id,
+    label,
+    ringTemplate: isObject(raw.ringTemplate) ? clone(raw.ringTemplate) : null
+  };
+  if (preset) shape.preset = preset;
+  const style = typeof raw.style === 'string' && raw.style.trim() ? raw.style.trim() : null;
+  if (style) shape.style = style;
+  const gateCount = raw.gateCount != null && Number.isFinite(Number(raw.gateCount))
+    ? Math.max(1, Math.floor(Number(raw.gateCount)))
+    : null;
+  if (gateCount != null) shape.gateCount = gateCount;
+  return shape;
+}
+
+/** 归一化默认栅栏/营门配置（style 素材键、gateCount 营门数、shapes 营型列表）。 */
 export function normalizeFenceDefaults(raw) {
   if (!isObject(raw)) return null;
   const style = typeof raw.style === 'string' && raw.style.trim() ? raw.style.trim() : null;
   const gateCount = raw.gateCount != null ? Math.max(1, positiveInt(raw.gateCount, 1)) : null;
-  if (!style && gateCount == null) return null;
-  return {
-    ...sourceWithoutKeys(raw, ['style', 'gateCount']),
+  const hasShapes = Array.isArray(raw.shapes);
+  const shapes = hasShapes
+    ? raw.shapes.map((entry, index) => normalizeFenceShape(entry, index)).filter(Boolean)
+    : null;
+  if (!style && gateCount == null && (!shapes || shapes.length === 0)) return null;
+  const output = {
+    ...sourceWithoutKeys(raw, ['style', 'gateCount', 'shapes', 'ringTemplate']),
     style,
     gateCount
   };
+  if (shapes) output.shapes = shapes;
+  return output;
 }
 
 function sourceWithoutKeys(source, keys) {
@@ -314,10 +355,52 @@ export function validateBlueprintDefinition(raw, { existing = [], itemIds = null
   if (blueprint.capacity.food != null && !(Number(blueprint.capacity.food) >= 0)) errors.push('基础粮草上限不能为负数');
   if (blueprint.capacity.garrison != null && !(Number(blueprint.capacity.garrison) >= 0)) errors.push('基础驻军上限不能为负数');
   const effects = blueprint.effects || {};
-  if (effects.siteShapes != null && !Array.isArray(effects.siteShapes)) errors.push('effects.siteShapes 必须为数组');
   if (effects.unlockedStations != null && !Array.isArray(effects.unlockedStations)) errors.push('effects.unlockedStations 必须为数组');
   if (blueprint.fenceDefaults?.style && typeof blueprint.fenceDefaults.style !== 'string') errors.push('默认栅栏材质必须为字符串');
   if (blueprint.fenceDefaults?.gateCount != null && !(Number(blueprint.fenceDefaults.gateCount) >= 1)) errors.push('默认营门数量必须 >=1');
+  const rawFence = isObject(raw?.fenceDefaults) ? raw.fenceDefaults : null;
+  if (rawFence?.style != null && typeof rawFence.style !== 'string') errors.push('默认栅栏材质必须为字符串');
+  if (rawFence?.gateCount != null && !(Number(rawFence.gateCount) >= 1)) errors.push('默认营门数量必须 >=1');
+  if (Array.isArray(rawFence?.shapes)) {
+    const rawShapes = rawFence.shapes;
+    if (rawShapes.length === 0) errors.push('营地蓝图至少需要定义 1 个营型（fenceDefaults.shapes）');
+    const seenShapeIds = new Set();
+    rawShapes.forEach((entry, index) => {
+      if (!isObject(entry)) {
+        errors.push(`第 ${index + 1} 个营型必须为对象`);
+        return;
+      }
+      const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+      const label = typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : '';
+      const shapeName = label || id || `#${index + 1}`;
+      if (!id) errors.push(`第 ${index + 1} 个营型缺少 id`);
+      else if (seenShapeIds.has(id)) errors.push(`营型 id 重复：${id}`);
+      else seenShapeIds.add(id);
+      if (!label) errors.push(`营型「${shapeName}」缺少显示名 label`);
+      if (entry.preset != null && typeof entry.preset !== 'string') errors.push(`营型「${shapeName}」preset 必须为字符串`);
+      if (entry.style != null && typeof entry.style !== 'string') errors.push(`营型「${shapeName}」材质必须为字符串`);
+      if (entry.gateCount != null && !(Number(entry.gateCount) >= 1)) errors.push(`营型「${shapeName}」门数必须 >=1`);
+      const template = entry.ringTemplate;
+      if (!isObject(template)) {
+        errors.push(`营型「${shapeName}」缺少 ringTemplate`);
+        return;
+      }
+      const vertices = resolveRingTemplateVertices(template, { center: { x: 0, y: 0 }, radius: MIN_SITE_RADIUS });
+      if (!vertices || validateVertices(vertices) !== null) {
+        errors.push(`营型「${shapeName}」环模板无效（顶点不足或缩放到最小选址半径后间距 < ${MIN_VERTEX_SPACING}px）`);
+        return;
+      }
+      const rawGates = template.gates;
+      const sanitizedGates = resolveRingTemplateGates(template, vertices.length, {
+        gateLimit: DEFAULT_FENCE_GATE_LIMIT
+      });
+      if (!Array.isArray(rawGates) || rawGates.length === 0) {
+        errors.push(`营型「${shapeName}」缺少有效门位 gates`);
+      } else if (sanitizedGates.length !== rawGates.length || sanitizedGates.length === 0) {
+        errors.push(`营型「${shapeName}」门位 gates 存在越界/重复或超过 ${DEFAULT_FENCE_GATE_LIMIT} 门上限`);
+      }
+    });
+  }
   for (const entry of blueprint.staff) {
     if (!entry.role) errors.push('人员/岗位缺少角色名');
     if (!(entry.count > 0)) errors.push(`人员/岗位 ${entry.role || '?'} 人数必须大于 0`);

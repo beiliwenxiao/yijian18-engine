@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 104" width="152" height="104">
+  <!-- 弓箭坊（斜45° 3/4 视角）：斜顶木棚 + 弓架与箭靶，棚口朝右下 -->
+  <defs>
+    <linearGradient id="bowWoodL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a97c4f"/>
+      <stop offset="1" stop-color="#835430"/>
+    </linearGradient>
+    <linearGradient id="bowWoodR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c29463"/>
+      <stop offset="1" stop-color="#98673c"/>
+    </linearGradient>
+    <linearGradient id="bowRoof" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8a6b3e"/>
+      <stop offset="1" stop-color="#60482a"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="76" cy="98" rx="66" ry="5" fill="#000000" opacity="0.17"/>
+  <!-- 左墙 -->
+  <polygon points="14,58 70,86 70,98 14,70" fill="url(#bowWoodL)" stroke="#4a2f1a" stroke-width="3"/>
+  <!-- 右墙（部分敞口） -->
+  <polygon points="70,86 136,54 136,66 70,98" fill="url(#bowWoodR)" stroke="#4a2f1a" stroke-width="3"/>
+  <!-- 右墙开口 -->
+  <polygon points="88,78 112,66 112,84 88,96" fill="#4a2f1a" opacity="0.85"/>
+  <!-- 左墙弓架（三张弓） -->
+  <g fill="none" stroke="#3c2716" stroke-width="2.5">
+    <path d="M26 72 Q34 62 42 76"/>
+    <path d="M38 78 Q46 68 54 82"/>
+    <path d="M50 84 Q58 74 66 88"/>
+  </g>
+  <g stroke="#d8d8c8" stroke-width="1">
+    <line x1="26" y1="72" x2="42" y2="76"/>
+    <line x1="38" y1="78" x2="54" y2="82"/>
+    <line x1="50" y1="84" x2="66" y2="88"/>
+  </g>
+  <!-- 右侧箭靶 -->
+  <polygon points="122,70 138,62 138,78 122,86" fill="#e6dcc0" stroke="#4a2f1a" stroke-width="2"/>
+  <polygon points="126,72 134,68 134,76 126,80" fill="#b03a2e"/>
+  <!-- 菱形斜顶 -->
+  <polygon points="8,54 70,88 142,50 80,16" fill="url(#bowRoof)" stroke="#3c2c17" stroke-width="3"/>
+  <polygon points="8,54 70,88 80,16" fill="#6a5230" opacity="0.5"/>
+  <polyline points="30,48 80,21 122,44" fill="none" stroke="#3c2c17" stroke-width="1.8"/>
+</svg>

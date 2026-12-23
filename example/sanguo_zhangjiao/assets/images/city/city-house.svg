@@ -1,35 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 88" width="120" height="88">
-  <!-- 市井民居：夯土墙 + 陶瓦坡顶 + 木窗，配色对齐城邦土木系 -->
+  <!-- 市井民居（斜45° 3/4 视角）：双面夯土墙 + 菱形陶瓦坡顶，门开在右下墙面 -->
   <defs>
-    <linearGradient id="houseWall" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="houseWallL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a37e52"/>
+      <stop offset="1" stop-color="#8a6640"/>
+    </linearGradient>
+    <linearGradient id="houseWallR" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#c2a173"/>
       <stop offset="1" stop-color="#a37e52"/>
     </linearGradient>
-    <linearGradient id="houseRoof" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#6d6d60"/>
+    <linearGradient id="houseRoof" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#74746a"/>
       <stop offset="1" stop-color="#4f4f44"/>
     </linearGradient>
   </defs>
-  <ellipse cx="60" cy="84" rx="52" ry="4" fill="#000000" opacity="0.15"/>
-  <!-- 院墙 -->
-  <rect x="6" y="56" width="26" height="28" fill="url(#houseWall)" stroke="#5c4527" stroke-width="2"/>
-  <rect x="88" y="52" width="26" height="32" fill="url(#houseWall)" stroke="#5c4527" stroke-width="2"/>
-  <!-- 主屋 -->
-  <rect x="30" y="42" width="60" height="42" fill="url(#houseWall)" stroke="#5c4527" stroke-width="3"/>
-  <rect x="50" y="58" width="20" height="26" fill="#5c4527" stroke="#3c2c17" stroke-width="2"/>
-  <g stroke="#3c2c17" stroke-width="2">
-    <line x1="57" y1="58" x2="57" y2="84"/>
-    <line x1="63" y1="58" x2="63" y2="84"/>
-  </g>
-  <rect x="36" y="50" width="12" height="12" fill="#2b1c10" stroke="#5c4527" stroke-width="2"/>
-  <g stroke="#5c4527" stroke-width="2">
-    <line x1="42" y1="50" x2="42" y2="62"/>
-    <line x1="36" y1="56" x2="48" y2="56"/>
-  </g>
-  <!-- 陶瓦坡顶 -->
-  <polygon points="24,42 96,42 60,16" fill="url(#houseRoof)" stroke="#3a3a32" stroke-width="3"/>
-  <g stroke="#3a3a32" stroke-width="2">
-    <line x1="42" y1="34" x2="78" y2="34"/>
-    <line x1="52" y1="26" x2="68" y2="26"/>
-  </g>
+  <ellipse cx="60" cy="83" rx="50" ry="5" fill="#000000" opacity="0.16"/>
+  <!-- 左墙（朝左下） -->
+  <polygon points="13,47 58,69 58,84 13,62" fill="url(#houseWallL)" stroke="#5c4527" stroke-width="2"/>
+  <!-- 右墙（朝右下） -->
+  <polygon points="58,69 107,43 107,58 58,84" fill="url(#houseWallR)" stroke="#5c4527" stroke-width="2"/>
+  <!-- 右下墙面木门 -->
+  <polygon points="79,58 93,51 93,68 79,75" fill="#5c4527" stroke="#3c2c17" stroke-width="2"/>
+  <line x1="86" y1="54" x2="86" y2="72" stroke="#3c2c17" stroke-width="1.5"/>
+  <!-- 左下墙面小窗 -->
+  <polygon points="25,57 40,64 40,73 25,66" fill="#2b1c10" stroke="#5c4527" stroke-width="1.5"/>
+  <!-- 菱形陶瓦坡顶 -->
+  <polygon points="7,45 58,70 113,41 62,13" fill="url(#houseRoof)" stroke="#3a3a32" stroke-width="3"/>
+  <polygon points="7,45 58,70 62,13" fill="#5d5d52" opacity="0.55"/>
+  <polyline points="22,42 62,17 98,38" fill="none" stroke="#3a3a32" stroke-width="1.8"/>
+  <line x1="58" y1="70" x2="62" y2="13" stroke="#3a3a32" stroke-width="2"/>
 </svg>

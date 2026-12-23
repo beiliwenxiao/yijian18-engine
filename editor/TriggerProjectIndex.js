@@ -70,6 +70,9 @@ export class TriggerProjectIndex {
    *   - bindings：入参记录 + 解析出的 .trigger
    *   - triggers：该场景绑定实际引用（去重、按定义序）的 Trigger 定义
    *   - tutorials：该场景 editorScope 涵盖的教程定义（用于侧栏布局）
+   *
+   * sceneId 为空 = 非场景文档（建筑蓝图布局等，无事件概念）：不投影任何教程——
+   * 否则蓝图编辑器会把全工程教程（如 S01 教学1~7）当 chips 显示出来。
    */
   getSceneProjection(sceneId, records = []) {
     const targetSceneId = text(sceneId);
@@ -86,12 +89,13 @@ export class TriggerProjectIndex {
       triggers.push(trigger);
     }
     triggers.sort((left, right) => this.compareTriggers(left, right));
-    const tutorials = this.tutorials
-      .filter(tutorial => !targetSceneId
-        || asList(tutorial?.scope?.sceneIds).includes(targetSceneId))
-      .slice()
-      .sort((left, right) => (this._tutorialIndexes.get(left?.id) ?? Number.MAX_SAFE_INTEGER)
-        - (this._tutorialIndexes.get(right?.id) ?? Number.MAX_SAFE_INTEGER));
+    const tutorials = !targetSceneId
+      ? []
+      : this.tutorials
+        .filter(tutorial => asList(tutorial?.scope?.sceneIds).includes(targetSceneId))
+        .slice()
+        .sort((left, right) => (this._tutorialIndexes.get(left?.id) ?? Number.MAX_SAFE_INTEGER)
+          - (this._tutorialIndexes.get(right?.id) ?? Number.MAX_SAFE_INTEGER));
     return { bindings, triggers, tutorials };
   }
 

@@ -1228,40 +1228,6 @@
       "worldProp": true
     },
     {
-      "id": "construction.s10.barricade",
-      "name": "已建拒马",
-      "type": "story",
-      "imageId": "s10.construction.barricade",
-      "height": 84,
-      "maxStack": 1,
-      "showName": false,
-      "sprite": {
-        "height": 84,
-        "isStatic": true,
-        "width": 128
-      },
-      "subType": "worldProp",
-      "width": 128,
-      "worldProp": true
-    },
-    {
-      "id": "construction.s10.simple_wall",
-      "name": "已建简易壁垒",
-      "type": "story",
-      "imageId": "s10.construction.simpleWall",
-      "height": 100,
-      "maxStack": 1,
-      "showName": false,
-      "sprite": {
-        "height": 100,
-        "isStatic": true,
-        "width": 150
-      },
-      "subType": "worldProp",
-      "width": 150,
-      "worldProp": true
-    },
-    {
       "id": "construction.s10.arrow_tower",
       "name": "已建箭楼",
       "type": "story",
@@ -3715,7 +3681,7 @@
       },
       "height": 120,
       "id": "building.s02.smithy",
-      "imageId": "s09.environment.yellowTurbanTent",
+      "imageId": "s02.structure.campSmithy",
       "maxHp": 180,
       "name": "铁匠铺",
       "schemaVersion": 1,
@@ -3734,7 +3700,7 @@
       },
       "height": 106,
       "id": "building.s02.workshop",
-      "imageId": "s09.environment.yellowTurbanTent",
+      "imageId": "s02.structure.campWorkshop",
       "maxHp": 160,
       "name": "军械工坊",
       "schemaVersion": 1,
@@ -3753,7 +3719,7 @@
       },
       "height": 104,
       "id": "building.s02.bowyery",
-      "imageId": "s09.environment.yellowTurbanTent",
+      "imageId": "s02.structure.campBowyery",
       "maxHp": 150,
       "name": "弓箭坊",
       "schemaVersion": 1,
@@ -3772,7 +3738,7 @@
       },
       "height": 128,
       "id": "building.s02.arrowTower",
-      "imageId": "s10.construction.arrowTower",
+      "imageId": "s02.structure.campArrowTower",
       "maxHp": 180,
       "name": "箭塔",
       "schemaVersion": 1,
@@ -3791,7 +3757,7 @@
       },
       "height": 110,
       "id": "building.s02.trainingGround",
-      "imageId": "s09.environment.yellowTurbanTent",
+      "imageId": "s02.structure.campTrainingGround",
       "maxHp": 200,
       "name": "训练场",
       "schemaVersion": 1,
@@ -3806,7 +3772,7 @@
       "buildingType": "generic",
       "height": 104,
       "id": "building.s02.recruitPost",
-      "imageId": "s09.environment.porridgeShelter",
+      "imageId": "s02.structure.campRecruitPost",
       "maxHp": 120,
       "name": "征召处",
       "schemaVersion": 1,
@@ -3821,7 +3787,7 @@
       "buildingType": "generic",
       "height": 116,
       "id": "building.s02.granary",
-      "imageId": "s09.environment.damagedGranary",
+      "imageId": "s02.structure.campGranary",
       "maxHp": 200,
       "name": "粮仓",
       "schemaVersion": 1,
@@ -3868,7 +3834,7 @@
       },
       "height": 132,
       "id": "building.s02.barracks",
-      "imageId": "s09.environment.yellowTurbanTent",
+      "imageId": "s02.structure.campBarracks",
       "maxHp": 220,
       "name": "兵营",
       "schemaVersion": 1,
@@ -3884,7 +3850,7 @@
       "buildingType": "wall",
       "height": 80,
       "id": "building.s02.wall",
-      "imageId": "s10.construction.simpleWall",
+      "imageId": "s02.structure.campWall",
       "maxHp": 120,
       "name": "营栅",
       "schemaVersion": 1,
@@ -3899,7 +3865,7 @@
       "buildingType": "gate",
       "height": 92,
       "id": "building.s02.gate",
-      "imageId": "s12.structure.yamenGate",
+      "imageId": "s02.structure.campGate",
       "maxHp": 220,
       "name": "营门",
       "schemaVersion": 1,
@@ -3907,6 +3873,38 @@
         "s02",
         "camp",
         "gate"
+      ],
+      "width": 150
+    },
+    {
+      "buildingType": "generic",
+      "height": 84,
+      "id": "construction.s10.barricade",
+      "imageId": "s10.construction.barricade",
+      "maxHp": 180,
+      "name": "拒马",
+      "schemaVersion": 1,
+      "tags": [
+        "s10",
+        "construction",
+        "fence",
+        "barricade"
+      ],
+      "width": 128
+    },
+    {
+      "buildingType": "wall",
+      "height": 100,
+      "id": "construction.s10.simple_wall",
+      "imageId": "s10.construction.simpleWall",
+      "maxHp": 300,
+      "name": "栅栏",
+      "schemaVersion": 1,
+      "tags": [
+        "s10",
+        "construction",
+        "fence",
+        "wall"
       ],
       "width": 150
     },
@@ -3953,13 +3951,13 @@
       "buildingType": "wall",
       "footprint": {
         "depth": 50,
-        "width": 56
+        "width": 104
       },
-      "height": 128,
+      "height": 96,
       "id": "building.city.wallSide",
       "imageId": "city.structure.wallSide",
       "maxHp": 400,
-      "name": "城墙段·纵",
+      "name": "城墙段·斜",
       "schemaVersion": 1,
       "tags": [
         "blueprint",
@@ -3967,7 +3965,7 @@
         "fortress",
         "wall-side"
       ],
-      "width": 64
+      "width": 140
     },
     {
       "buildingType": "gate",

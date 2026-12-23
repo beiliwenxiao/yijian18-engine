@@ -33,6 +33,8 @@ const SECTOR_FILL = 'rgba(26, 47, 85, 0.92)';
 const SECTOR_HOVER_FILL = 'rgba(74, 58, 29, 0.96)';
 const SECTOR_DISABLED_FILL = 'rgba(30, 34, 46, 0.88)';
 const SECTOR_BORDER = 'rgba(58, 74, 126, 0.95)';
+const ACTIVE_BORDER = '#5fd38d';
+const ACTIVE_TEXT = '#8ff0b3';
 const PLATE_FILL = 'rgba(10, 14, 26, 0.72)';
 const POINTER_DEADZONE = 22;
 /** 进入二级环后需偏离进入方向超过该角度才可高亮，避免刚切入就误选一个项。 */
@@ -74,6 +76,8 @@ export class ArmyCommandWheel {
     this._disabled = new Set();
     this._guardAngle = null;
     this._armed = true;
+    /** 当前生效阵型 key（阵型页以绿色实线框标出） */
+    this._currentFormation = null;
     /** @type {Array<Object>} 当前页的项（按渲染顺序） */
     this._pageItems = [];
   }
@@ -118,6 +122,13 @@ export class ArmyCommandWheel {
 
   /** 本页可选项（供调用方查看/测试）。 */
   get items() { return this._pageItems; }
+
+  /** 设置当前生效阵型（打开轮盘时由调用方注入；阵型页高亮其中一项）。 */
+  setCurrentFormation(key) {
+    const value = String(key || '').trim();
+    this._currentFormation = value || null;
+    return this;
+  }
 
   /** 置灰项 key 集合（如无骑兵时的 charge）。 */
   setDisabled(keys = []) {
@@ -253,7 +264,9 @@ export class ArmyCommandWheel {
     const items = this._pageItems;
     const count = Math.max(1, items.length);
     const half = Math.PI / count;
-    const title = PAGE_TITLES[this._page] || '';
+    const activeKey = this._page === 'formation' ? this._currentFormation : null;
+    const activeLabel = activeKey ? (items.find(item => item.key === activeKey)?.label || '') : '';
+    const title = activeLabel ? `阵型·${activeLabel}` : (PAGE_TITLES[this._page] || '');
     const highlight = this._highlighted;
 
     ctx.save();
@@ -269,6 +282,7 @@ export class ArmyCommandWheel {
       const start = center - half;
       const end = center + half;
       const hovered = highlight && highlight.key === item.key;
+      const active = activeKey != null && item.key === activeKey;
       const disabled = this.isDisabled(item.key);
       ctx.beginPath();
       ctx.arc(cx, cy, r1, start, end);
@@ -276,8 +290,8 @@ export class ArmyCommandWheel {
       ctx.closePath();
       ctx.fillStyle = disabled ? SECTOR_DISABLED_FILL : (hovered ? SECTOR_HOVER_FILL : SECTOR_FILL);
       ctx.fill();
-      ctx.lineWidth = hovered ? 2 : 1;
-      ctx.strokeStyle = hovered ? GOLD_LIGHT : SECTOR_BORDER;
+      ctx.lineWidth = active ? 2.5 : (hovered ? 2 : 1);
+      ctx.strokeStyle = active ? ACTIVE_BORDER : (hovered ? GOLD_LIGHT : SECTOR_BORDER);
       ctx.stroke();
     }
 
@@ -291,8 +305,9 @@ export class ArmyCommandWheel {
       const tx = cx + Math.cos(center) * midRadius;
       const ty = cy + Math.sin(center) * midRadius;
       const hovered = highlight && highlight.key === item.key;
+      const active = activeKey != null && item.key === activeKey;
       const disabled = this.isDisabled(item.key);
-      ctx.fillStyle = disabled ? TEXT_DISABLED : (hovered ? GOLD_LIGHT : TEXT);
+      ctx.fillStyle = active ? ACTIVE_TEXT : (disabled ? TEXT_DISABLED : (hovered ? GOLD_LIGHT : TEXT));
       ctx.fillText(item.label, tx, ty + 0.5);
     }
 

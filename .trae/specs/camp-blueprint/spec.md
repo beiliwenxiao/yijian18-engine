@@ -21,7 +21,7 @@
 - 营地等级先做 **L1 / L2 / L3 三级**，L4（要塞化）仅预留，不实现。**L4 禁止创建（2026-12-23 用户裁定）**：编辑器等级输入钳到 L3 并提示「L4 仅预留，禁止创建」，不提供创建入口；`validateBlueprintDefinition`（`BLUEPRINT_TYPE_MAX_LEVELS.camp = 3`）对超限蓝图直接报错。
 - 升级节奏：**一键确认 + 几秒演出**（约 2~4 秒），不做计时等待，演出可跳过、不阻塞行动。**演出播放位置 = 营地中心（2026-12-23 用户裁定）**：`CampFoundationFlow.getCampUpgradePerformance()` 提供锚点（S02 选址世界坐标 → 粮账营地坐标 → 营心回退）与进度，`renderWorldOverlay` 在演出窗口按锚点播放图片（`campUpgradeConfig.performanceImage` 可换美术图）或内置金环扩散+尘土升腾动画。
 - 默认**全自动**：升级时按蓝图锚点自动落位/替换建筑，玩家手动仅做微调。
-- **不允许**同一等级多种蓝图变体（轻 SLG 边界，保持线性等级）。
+- **不允许**同一等级多条蓝图条目（轻 SLG 边界，保持线性等级）；同一等级单条营地蓝图内允许通过 `fenceDefaults.shapes` 定义多种营型形状（2026-12-24 方案，见第 10 节，待实现）。
 
 ### 1.3 剧情与场景衔接
 
@@ -64,7 +64,36 @@
 
 ### 2.2 运行时用法
 
+> 2026-12-24 方案调整（已确认、待实现，详见第 10 节）：营地栅栏形状改由蓝图 `fenceDefaults.shapes`
+> 定义（同等级多种形状内嵌同一条蓝图），玩家选址时在底部显示所选形状/尺寸的虚线外框；本节下述
+> `effects.siteShapes` / 固定三选 / 顶层 `ringTemplate` 为现行实现，待第 10 节落地后替换。
+
 - 创建营地：按落位点 + 选址外形/半径实例化当前等级蓝图，剧情附加内容留在宿主场景层。
+- **扎营选址交互（2026-12-23 用户裁定）**：营型模板三选（圆形营/方形营/八边营，chips 带形状小图标，
+  模板清单由 `CampFenceRing.CAMP_SITE_TEMPLATES` 按蓝图 `effects.siteShapes` 过滤派生）+ 尺寸三档
+  （小/中/大）；**六边形不再开放**（`buildRingVertices` 的 hexagon 几何保留）。选址 ghost 升级为
+  **栅栏环段级预览**：按蓝图 `fenceDefaults` 的材质段长与门数画段位刻度+门位蓝标
+  （`_campSiteRingPlan` 与 `_buildCampSiteFence` 同一解析，预览=落成表现），半透明填充保留绿/红
+  合法性，半径读数附门数。门数/材质仍由蓝图 `fenceDefaults` 派生（蓝图为先）。
+  - **归一化环模板（2026-12-23 方案 B 裁定）**：蓝图 `fenceDefaults.ringTemplate`（结构
+    `{ vertices: [[u, v]...], gates: [edgeIndex...] }`，`u=(x-anchor.x)/baseRadius`、
+    `v=(y-anchor.y)/baseRadius` 同除 `baseRadius` 保持 2.5D 纵横比）存在且有效时，选址 ghost 与初次成圈
+    共用同一份模板顶点：按 `(siteCenter.x + u*siteRadius, siteCenter.y + v*siteRadius)` 等比展开，
+    门位取 `ringTemplate.gates`（合法边下标，1..gateLimit），不再按 `campShape` 重生成正多边形；
+    无 `ringTemplate` 时照旧 `buildRingVertices(site.shape)` + `defaultGateEdges(gateCount)`。
+    模板展开后若顶点数 `<3`、间距 `<MIN_VERTEX_SPACING` 或坐标非有限，初次成圈显式返回
+    `{ ok:false, code:'fenceTemplateInvalid' }` 并提示报错（不静默换形状掩盖配置错误）。
+  - **`fence.built` 事实源根修（2026-12-23）**：三处写入 `fence` 状态的路径（`_buildCampSiteFence` 初次成圈、
+    `_buildFenceRing` 营建成圈、`_applyFenceAdjustment` 调整确认）统一写 `built: true`，否则开关门/破口修理/
+    面板「重成圈」与读档 `reconcileCampBuild` 按 `fence.vertices` 恢复全部失效。旧档迁移：`reconcileCampBuild`
+    遇到已持久化合法 `vertices`+`gates` 但缺 `built` 的存档时补写 `built: true` 并按原顶点生成实体（不重置玩家环）。成圈后
+    `storyState.s02Camp.fence.vertices` 仍是唯一事实源，升降级不重置玩家已调整环（`ringTemplate` 只在初次成圈消费）。
+  - **营地营门统一口径（2026-12-23 裁定「移除并统一营门口径」）**：L1/L2/L3 营地蓝图布局移除内圈 `camp-gate`
+    放置物，营门只由栅栏环门位边程序化生成（`camp-fence-gate-e<edgeIndex>`）。主营门位置唯一解析入口为
+    `CampFoundationFlow.getPrimaryGateWorldPosition()`（由 `fence.vertices` + `fence.gates` 边中点计算，
+    排除 `fence.breaches` 中已破口营门，取最靠南 y 最大者；未建成/无门返回 `null`）。S02「即刻启程」交互区
+    `S02-zone-camp-depart` 的目标偏移锚定到该主门坐标（其余交互区仍按营心 `delta` 平移），`departNow()`
+    距离判定（半径 130px）也读取同一主门坐标，不再使用写死的 `(600, 528)`；无可用主门返回 `{ ok:false, code:'gateNotBuilt' }`。
 - 升级：选择同类型下一等级蓝图做**增量/替换**——旧建筑退场或被替换项替换，新建筑按蓝图锚点落位，其余已有建筑与玩家手动调整保留。
 - 升降级不重置已调整的栅栏环与建筑位置；锚点被占时自动挪到最近空闲合法点。
 - 同一套蓝图定义可服务多个营地实例（跨场景实例独立持有等级与状态）。
@@ -72,10 +101,44 @@
 
 ### 2.3 编辑器
 
+> 2026-12-24 方案调整（已确认、待实现，详见第 10 节）：蓝图编辑器栅栏编辑由单环升级为多营型（形状）管理，
+> 每个营型独立编辑环模板，保存到 `fenceDefaults.shapes`。
+
 - 场景编辑器新增「建筑蓝图」文档类型与入口；现有营地相关模板条目迁入该类型（`editor/config/scene-templates.json` 只保留通用场景模板 blank/outdoor/indoor/battlefield）。
 - 蓝图编辑器与场景摆放共用图层/放置物能力；蓝图坐标原点固定为营地中心（`meta.campAnchor` 语义）。
 - 编辑器需能编辑：名称、蓝图类型、等级、需要资源、内容布局、容量/效果字段。
 - 已实现项：左侧按类型分组的蓝图列表（等级、校验告警、属性/复制/删除）、属性弹窗（ID/名称/类型/等级/描述/基础粮草与驻军/可用外形/解锁工位/解锁后勤/骑兵训练/锚点/默认半径/默认外形/默认栅栏材质/默认营门数/人员岗位/前置条件/需要资源）、保存前校验（同类型同等级唯一、资源 id 对照工程物品库、营地锚点必填、等级链断档警告）、顶部蓝图属性条（属性/布局统计/告警/等级链前后切换/复制）、`?blueprint=<id>` 深链定位、蓝图内容布局直接写回 `config/building-blueprints.json`。
+- **栅栏真贴图预览与环编辑（2026-12-23 用户裁定方案 B「真贴图+环编辑」，取代原纯金线示意层）**：
+  - 挂载与边界：只在 `editBuildingBlueprint` 挂载（`SceneEditor.canvasOverlays` 绘制回调 +
+    `editor.canvasInteraction` 交互处理器两个通用扩展点，后者在 `SceneEditorInteraction` 的
+    mousedown/move/up/keydown 中优先询问，返回 `true` 才消费事件）；模板/普通场景编辑清空两者。
+    仅 `blueprintType === 'camp'` 或已配置 `fenceDefaults` 的蓝图启用栅栏环（避免给带 campAnchor 的非营地蓝图强加栅栏）。
+  - 真贴图绘制：按材质视觉参数（`resolveFenceVisualSpec`，视觉常量 `DEFAULT_FENCE_STYLES` /
+    `DEFAULT_FENCE_GATE_IMAGE_ID` 与运行时 `S02ArmyRescueFlow` fence 配置同源，运行时直接 spread 这些常量）
+    调 `planRingSegments` 离散化，墙段用 `style.imageId`、门件用 `gateImageId`，严格复用运行时
+    `EntityRenderer2D` 的 `groundAlign` 剪切公式（`GROUND_ALIGN_MIN_COS` 同常量、底边中点对齐、
+    `xAxis=(cos>=0?1:-1)*max(|cos|,0.35)`、`drawImage(img,-w/2,-h,w,h)`，墙段宽 `max(24,round(len*1.15))`、
+    门宽 `max(24,round(len))`、门高 `max(48,round(h*1.1))`）。贴图经 `editor.assets.getManifestImageEntry`
+    异步加载后写入 `editor.loadedImages` 并触发重绘，未就绪帧只画极细加载虚线，加载完即真贴图。
+  - **2.5D 厚度（2026-12-23）**：平面贴图单层竖立像纸片——运行时 `EntityRenderer2D` 的 `groundAlign` 分支与
+    编辑器预览统一调用框架层 `src/core/blueprint/FenceSpriteDraw.js`：按贴图 alpha 剪影向下挤出约 8.5% 贴图高度
+    的暗色侧厚（底边基线不动，镂空处/底边露出暗色厚度面），剪影按贴图对象缓存为离屏画布（每张只生成一次，
+    逐帧多一次 drawImage）；正贴图绘制顺序与视觉不变。无 DOM 或贴图未就绪时跳过挤出，退回平面绘制。
+  - 编辑方式：顶栏「编辑栅栏手柄」开关（默认开）控制是否接管环手柄交互，非编辑态只画真贴图不影响摆放建筑。
+    编辑态下（交互规则与游戏内栅栏调整模式一致）：拖拽顶点移动；点边中点附近切换该边门位（1..`gateLimit`=2 门，
+    至少保留 1 门，满额提示先取消一门）；点边非中点处在点击位置插入顶点；选中顶点按 `Delete/Backspace` 删点
+    （至少保留 3 顶点，删点/插点同步重排 `gates` 边下标防止门位串边）；顶栏提供材质下拉（即时换贴图与段长）与
+    「重置标准环」按钮（按 `meta.campShape/campRadius/campAnchor` + `gateCount` 重建）。
+    顶点最小间距按画布 `minGap = MIN_VERTEX_SPACING * max(1, campRadius/540)` 约束，保证模板缩放到最小玩家选址半径
+    `540` 后仍满足运行时 24px 间距。
+  - 草稿与持久化：画布工作草稿存 `sceneData.meta.campFenceRing = { vertices, gates }`（局部坐标，围绕
+    `meta.campAnchor`），随编辑器 `sceneData` 进撤销/重做快照（修改前 `saveHistory()`；草稿读取一律走
+    当前 `editor.sceneData` 不缓存引用，兼容 undo/redo 整体替换 `sceneData`）。保存（`onSceneChange`）时深拷贝
+    `sceneData`，从草稿经 `serializeFenceRingTemplate` 生成归一化 `fenceDefaults.ringTemplate`，并删除落盘副本的
+    `meta.campFenceRing` 临时键（画布内草稿保留，可继续编辑），连同材质 `style` 与 `gateCount=gates.length`
+    一并 `upsertBuildingBlueprint` 写回 `config/building-blueprints.json`。属性弹窗保存时保留已有
+    `ringTemplate`；若弹窗修改了 `gateCount` 则按当前环顶点重算 `ringTemplate.gates = defaultGateEdges(...)`，
+    若修改了 `campAnchor/campRadius/campShape` 且正在编辑该蓝图则同步重建画布草稿。
 
 ---
 
@@ -94,7 +157,7 @@
 - 容量：粮草 500；驻军 50（小庇护所）。
 - 不开放铁匠铺/粮仓/征召处/营房。
 - 资源门槛：无（沿用扎营指令现有消耗）。
-- 蓝图效果：可用外形圆/方/六/八边形；解锁 `station.tannery` 制皮工位；默认木栅栏×1 门；人员 worker×2。
+- 蓝图效果：营型模板三选（圆/方/八边形，六边形不开放）；解锁 `station.tannery` 制皮工位；默认木栅栏×1 门；人员 worker×2。
 
 ### 3.2 L2 军营（标准营）
 
@@ -270,3 +333,192 @@
   `manual` 动作；`game.project.json` 增补 `logistics.campUpgrade` 数值；命令路由增补 `camp.upgrade.autoRoute` /
   `camp.transport.manualUpgrade`。
 - 编辑器增强：蓝图属性弹窗保存前用当前工程 `library.items` 校验需要资源 id 存在性；蓝图复制/等级链切换/属性条/深链保持可用。
+
+---
+
+## 10. 营地栅栏形状归入建筑蓝图（2026-12-24 方案已确认，待实现）
+
+> 状态：已于 2026-12-24 实现。以下记录已落地契约与决策；第 2.2/2.3 节上述固定三选/顶层 `ringTemplate`
+> 描述为 2026-12-23 历史实现，以本节为准。
+
+### 10.1 背景与现行问题
+
+- 现行选址面板的「圆/方/八边」三选来自 `CampFenceRing.CAMP_SITE_TEMPLATES` 硬编码，蓝图只用
+  `effects.siteShapes` 做过滤——形状不在蓝图里，运行时另存一套。
+- `CampFoundationFlow._campSiteVertices` 只要蓝图有 `fenceDefaults.ringTemplate` 就优先展开它，
+  忽略玩家所选 `shape`：L1/L2 三个 chip 实际显示同一圆环；L3 未配 `ringTemplate` 又临时按
+  `buildRingVertices` 生成正多边形，蓝图与落成形状口径不一致。
+- 校验规定同类型同等级只能有一条蓝图（`validateBlueprintDefinition`），因此「同等级多形状」必须
+  内嵌在同一条蓝图里，不能拆成多条蓝图。
+
+### 10.2 已确认决策
+
+1. **每级默认形状按历史营制配置（2026-12-24 修订：每级蓝图固定包含全部 8 种标准营型）**：
+   - 标准营型全集：圆营、方营、直营、六角营、八边营、六花营、偃月营、重垒方营。
+   - 三条营地蓝图（L1/L2/L3）的 `fenceDefaults.shapes` 均配置全部 8 种营型，各等级原有主推营型排在前列（作为默认选中项）：L1 圆营/方营/八边营在前，L2 方营/直营/六花营在前，L3 重垒方营/八门营（`octagon`）/偃月营在前。
+   - 编辑器读取蓝图时对缺失的标准预设自动按 `campAnchor/campRadius` 补齐展示（`FENCE_SHAPE_PRESET_LIST` 全量），保存时一并写回 `fenceDefaults.shapes`；不提供新增/复制/重命名/删除营型入口。
+   - 名称只是显示名，实际轮廓全部由 `ringTemplate` 显式顶点决定，编辑器可拖点改成任意形状。
+2. **选址预览保留段级预览**：地面显示当前形状/尺寸的**虚线外框**为主，保留低透明度填充、
+   弱化段刻度与蓝色门位标记（推荐方案）。
+3. **形状只做外观、段数、门位差异**：第一阶段不带驻防/耗材等数值加成，避免引入数值平衡。
+   2026-12-24 修订（方案 B 差异化）：8 种预设轮廓重画为可辨形状（16 边近圆 / 近正方 / 窄长条 /
+   尖角六边 / 大倒角八角 / 外凸六瓣 / 内凹新月 / 四角角台重垒方营），并按预设增加门样式增强：
+   `FENCE_PRESET_DEFAULT_GATES`（直营、重垒方营各 2 门，其余单门）与
+   `resolveFencePresetGateVisual`（门宽 `segmentLength×gateLengthFactor`、门高 `style.height×1.1×gateHeightScale`）；
+   门件宽度仍以 `planRingSegments` 在门位边居中放置并拆分剩余边段（防止整条长边拉成巨门），
+   栅栏状态与选址规划持久化 `preset` 供预览/落成/缺口修补共用。
+   2026-12-24 斜 45° 2.5D 追加：预设原始轴向轮廓经 `projectIso45` 统一旋成菱形并整体缩 0.70（`ISO45_PRESET_SHRINK`），单门默认朝左下、
+   双门默认朝左下+右下；营地蓝图布局、S02 营地交互区与 `TPL-S02-camp` 绕 anchored 锚点按 `T*0.88` 旋转后再同步收 0.70（总缩放 0.88×0.70）；
+   要塞/城池改为营地式程序化城垣环（`cityWallSmall` 材质 + square 菱形环，campRadius fortress 400 / city 420，墙段由 fence overlay 绘制，角楼/门楼对齐环顶点/左下门边），pass 按 `T*0.9` 旋转；
+   建筑素材统一为斜 45° 3/4 视角（city/pass/prison 原位重绘，营地建筑使用 `s02.structure.camp*` 新资产）。
+   贴图体积厚度（2026-12-24 用户裁定去白线）：`FenceSpriteDraw` 只挤出暗色侧壁（栅栏 12% 并按边法线倾斜、建筑右下 9%），
+   不再绘制亮色顶边；剔除低 alpha 阴影，原轮廓扣空；编辑器 ref 建筑与运行时 building 实体共用。
+   栅栏选中信息（2026-12-24）：蓝图编辑选择模式下点击栅栏墙体/营门选中环，右侧「选中对象」显示墙段数+营门数=总块数、
+   每块血量（材质 `maxHp`）、总血量（块数×每块血量）、段长/厚度/营门尺寸与「近战先拆栅栏」提示，编辑实时刷新。
+4. **尺寸档沿用**：玩家仍可选 540 / 660 / 780 三档，蓝图模板随选址半径等比缩放。
+
+### 10.3 蓝图数据契约
+
+`fenceDefaults` 从「单环模板」升级为「默认值 + 形状列表」：
+
+```json
+"fenceDefaults": {
+  "style": "wood",
+  "gateCount": 1,
+  "shapes": [
+    {
+      "id": "circle",
+      "label": "圆营",
+      "preset": "circle",
+      "ringTemplate": { "vertices": [[u, v], ...], "gates": [5] },
+      "style": "wood",
+      "gateCount": 1
+    }
+  ]
+}
+```
+
+- `ringTemplate`：沿用归一化约定（`u=(x-anchor.x)/baseRadius`、`v=(y-anchor.y)/baseRadius`，含 2.5D
+  纵压缩），按选址半径等比展开。
+- `id`：蓝图内唯一，写入选址结果 `site.shapeId`；`label`：面板/编辑器显示名。
+- `style` / `gateCount`：形状可选覆盖，缺省继承 `fenceDefaults` 顶层默认值。
+- `preset`：仅编辑器「重置标准环」/生成初始模板用的预设类型，不参与运行时逻辑。
+- **移除 `effects.siteShapes`**：可用形状直接由 `fenceDefaults.shapes` 定义，不再保留过滤链。
+- **移除顶层 `fenceDefaults.ringTemplate`**：所有形状归入 `shapes`，避免双事实源。
+- `meta.campShape` 不再作为运行时形状来源；`meta.campRadius` 保留为蓝图基准半径/归一化尺度。
+
+### 10.4 运行时选址与虚线外框
+
+- 面板：`getCampSiteSnapshot` 的 `templates` 改由当前蓝图 `fenceDefaults.shapes` 派生（`id/label/轮廓`），
+  `CampSitePanel` 不再写死三种/依赖 `FALLBACK_TEMPLATES`；每个 chip 的小图标直接用该形状
+  `ringTemplate` 归一化顶点缩小绘制；形状数超过 3 时自动换行/排布。
+- 选择状态与持久化：`buildMode.shapeId`、`_campSiteChoice.shapeId`、`campState.site.shapeId`；
+  旧档 `site.shape`（circle/square/octagon）映射到同名 `shapeId`，找不到则回退至当前蓝图首个形状；
+  已建成营地的 `fence.vertices/gates` 仍为唯一事实源，不因迁移重围栅栏。
+- 环解析：`_campSiteVertices` / `_resolveInitialRing` / `_campSiteRingPlan` 统一按所选 shape 的
+  `ringTemplate` + `gates` 展开；无对应 shape 或展开非法时显式返回 `fenceTemplateInvalid`
+  （不静默换形状）。`_applyBlueprintFenceDefaults` 升级时仍只切换外观材质、不重置已有栅栏顶点。
+- 选址 ghost（`_drawCampSiteGhost`）：
+  - 按所选形状模板 + 当前尺寸半径画闭合**虚线外框**（`setLineDash([10,6])`、`lineWidth=2`）；
+    合法绿色、非法红色；内部保留低透明度填充；
+  - 虚线外框压在最上层，保留蓝色门位标记；现有金色栅栏段刻度弱化为辅助；中心十字/钉住标记/
+    最近水源虚线保持；
+  - 文字标注：`{形状名} · 半径 {radius} · {gateCount} 门`（钉住时前缀「已钉住 ·」）。
+- 升级不重置已建成栅栏（沿用现行约定）；新等级的形状集合只影响之后的新扎营/未成圈选址。
+
+### 10.5 蓝图编辑器
+
+- 顶栏增加营型选择器（列出 `fenceDefaults.shapes` 全部营型，当前编辑形状高亮）；不提供新增/复制/
+  重命名/删除营型入口，营型集合固定由蓝图 `fenceDefaults.shapes` 决定（营型不足时直接改蓝图数据）。
+- 画布草稿由 `meta.campFenceRing` 改为 `meta.campFenceShapes = { activeShapeId, shapes: [...] }`
+  （仍随 `sceneData` 进撤销/重做，修改前 `saveHistory()`，读取取最新 `sceneData` 不缓存引用）；
+  每个形状独立拖动顶点/插删点/切门位，沿用现有环编辑几何；「重置标准环」作用于当前形状。
+- 保存时对每个形状经 `serializeFenceRingTemplate` 归一化写回 `fenceDefaults.shapes`，落盘副本删除
+  `meta.campFenceShapes`；`style/gateCount` 为蓝图默认值，形状可单独覆盖。
+- 属性弹窗移除「可用外形（`effects.siteShapes`）」输入，展示营型列表摘要；`gateCount` 改动时按当前
+  选中形状环顶点重算其 `ringTemplate.gates`。
+
+### 10.6 数据迁移与影响面
+
+- `config/building-blueprints.json`：
+  - L1/L2/L3 三条营地的 `fenceDefaults.shapes` 均配置全部 8 种标准营型（各自原有主推营型保持前列），并删除 `effects.siteShapes` 与顶层 `ringTemplate`。
+- `src/core/blueprint/BuildingBlueprints.js`：`normalizeFenceDefaults`/校验支持 `shapes`（至少 1 个、
+  形状 id 唯一、`ringTemplate` 合法、`gates` 在范围内且不超 `gateLimit`、`style/gateCount` 类型校验），
+  移除 `effects.siteShapes` 校验。
+- `src/core/blueprint/BlueprintFenceGeometry.js`：补充标准形状预设生成/归一化辅助，供编辑器与迁移共用。
+- `CampFoundationFlow.js`、`CampSitePanel.js`、`CampFenceRing.js`（运行时形状选择移除
+  `CAMP_SITE_TEMPLATES` 依赖）、`editor/BlueprintFencePreview.js`、`editor/scene-workflow.html` 按上述改造。
+- 规则文档 `.trae/rules/project_rules.md` 的营地栅栏段在实现完成后同步更新。
+
+### 10.7 历史参考（设计依据摘要）
+
+- 汉代野战营垒以堑壕/围墙为主体，山地缺土则木栅或车垒，形状依地形不固定；卫青漠北曾扎圆形营；
+  《六韬》载营垒设施有天罗、武落、行马（鹿角/拒马）、蒺藜；居延/肩水金关等边塞坞院为矩形夯土、
+  设门道与楼橹。
+- 《武经总要》《武编》等总结营盘形状：方营、直营、锐营、三角营、圆营、六花营（六出之花、中军居中）、
+  偃月营（半圆）等，按面积换算边长/直径/圆周——作为游戏营型模板库与默认形状命名依据。
+
+---
+
+## 11. 营地地形自适应营形（方案 B，2026-12-24 已确认，待实现）
+
+> 状态：已于 2026-12-24 与第 10 节同批实现（蓝图多形状 + 虚线外框 + 贴合地形）。
+
+### 11.1 已确认决策
+
+1. **采用方案 B（蓝图模板 + 地形自适应裁切）**：以当前等级蓝图 `fenceDefaults.shapes` 所选形状为底稿，
+   按实际地形障碍做径向裁切/贴合，不生成脱离蓝图的随机形状。
+2. **「贴合地形」开关**：选址面板增加开关，**默认开启**；关闭时严格按蓝图模板形状落圈。开关状态进入
+   `buildMode` 与选址快照，玩家可随时切换预览，不影响已建成营地。
+3. **尺寸自动降档**：开启贴地形时按玩家所选尺寸档优先尝试，放不下则自动尝试更小一档（780→660→540）；
+   **必须显式提示**（面板状态行 + 选址标签显示「地形受限，已自动降为…」，不得静默降档）；
+   最小档仍放不下则判非法并给出具体原因。
+4. **暂不允许整体旋转**：模板朝向固定，不引入旋转参数；营地建筑布局与主门朝向语义不变，只做径向收缩/裁切。
+5. **地形阻挡口径**：复用 `SceneTerrainCollision` 的阻挡语义——阻挡 shape + 水体 + 树木 + 水池
+   （与 `isPositionBlocked` 同口径，并叠加水体多边形判定），并保留现有「营缘需在水源 `waterNearRadius` 内」
+   约束；蓝图放置物按布局规则落在最小档椭圆内，栅栏环本身受地形可建边界与放置物包含硬约束约束
+   （不额外强制 `isInsideCampRadius` 椭圆，以便 L2/L3 放大的营型可包住全部布局）。
+
+### 11.2 实现契约
+
+- **纯几何内核放框架层**：`src/core/blueprint/BlueprintFenceGeometry.js` 新增地形贴合解析函数
+  （输入归一化模板、营心、所选半径、蓝图放置物占位、可建点谓词/朝外净空；输出
+  `{ vertices, gates, appliedRadius, downgraded, reason }`），不依赖 Demo 场景；Demo `CampFoundationFlow`
+  用 `scene._terrainCollision`（阻挡/水体/树/水池）+ `WaterSourceResolver` 适配谓词注入。
+- **采样与贴合**：
+  - 以营心为原点做极坐标射线采样（`TERRAIN_FIT_ANGLE_COUNT=36` 条；径向步进
+    `TERRAIN_FIT_RADIAL_STEP=24px`），求每条射线上可落栅栏的最大半径 `r(θ)`；
+  - 预留栅栏厚度与安全边距（`TERRAIN_FIT_MARGIN`），沿用 2.5D `Y_SCALE=0.6` 口径；
+  - 将所选形状模板的归一化顶点按方向收缩到地形允许半径内；简化/合并顶点为合法简单多边形
+    （顶点数 ≥3、相邻间距 ≥ `MIN_VERTEX_SPACING`、不自交）；采用从中心径向裁切保证星形简单多边形。
+- **硬约束**（不满足则判非法，不静默换形状/挪建筑）：
+  - **必须包住蓝图放置物**：蓝图布局内需落位的放置物锚点 + 占地外扩 + 安全边距必须全部位于最终环内；
+    若地形收缩切到放置物，该尺寸档不可用，降档后仍不可用则提示「此处地形不足以容纳营地建筑/布局」；
+  - **门位**：保持形状声明的门数；优先保留原模板门位方向对应的合法边，被地形/水体挡住或门外无通行空间时
+    改选其他可用边；无合法门位则无效；
+  - **水源与边界**：拟合后的环缘顶点/边中点仍需满足 `waterNearRadius`；不得越过地形可建边界（障碍/水/树/水池）；
+  - **中心可建**：营心必须可站立；最小尺寸仍不足则提示原因。
+- **尺寸降档语义**：
+  - 固定三档 `780 / 660 / 540`；从玩家所选档位向下逐档尝试（选 660 只试 660→540，选 540 不再降档）；
+  - `buildMode.radius` 记录玩家所选档（preferred），`buildMode.appliedRadius` 记录地形贴合实际生效半径；
+    快照与标签同时可读；确认扎营时 `site.radius` 写入实际生效半径，并保留 `requestedRadius` 供 UI 说明；
+  - 提示示例：「地形受限，尺寸已自动由 780 降为 660（可关闭贴合地形改用原尺寸）」。
+- **预览=落成**：
+  - 开启贴地形时 `_drawCampSiteGhost` 虚线外框直接画拟合后的 `vertices/gates`（可叠加原模板淡色虚影对比）；
+  - `confirmCampSite` 将最终 `vertices/gates/appliedRadius/shapeId/terrainFit` 一并写入 `_campSiteChoice` 与 `site`；
+  - `_buildCampSiteFence` 优先直接消费 `site.vertices/gates`，不在建圈时二次拟合（避免预览与落成偏差）；
+    关闭贴地形时按第 10 节纯模板路径处理。
+- **性能与缓存**：
+  - 仅在营地选址模式计算；按「营心 + shapeId + 所选档 + 地形版本/场景引用」缓存并节流鼠标移动，
+    不逐帧全量采样；只依据当前已加载地形 chunk（流式场景限制），不额外开辟全图采样。
+- **范围限制**：蓝图编辑器不感知运行时地形，仍只保存标准形状模板；地形贴合结果只属于营地实例数据，
+  不写回蓝图配置。
+
+### 11.3 影响面
+
+- `src/core/blueprint/BlueprintFenceGeometry.js`：新增地形贴合纯函数（射线采样、模板径向收缩、简化、门位重选）。
+- `CampFoundationFlow.js`：地形谓词适配/采样缓存/降档与提示/开关状态/预览与确认持久化；
+  `_buildCampSiteFence` 消费选址最终顶点。
+- `CampSitePanel.js`：增加「贴合地形」开关 chip 与降档提示状态行。
+- `CampFenceRing.js`：几何内核只读复用，无需改动碰撞/渲染。
+- 规则文档 `.trae/rules/project_rules.md` 营地栅栏段在实现完成后同步补充地形贴合口径。

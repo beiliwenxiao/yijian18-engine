@@ -1,49 +1,58 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 150" width="170" height="150">
-  <!-- 城门楼：石砌城门 + 门楼两层 + 坡顶，配色对齐关防灰石系 -->
+  <!-- 城门楼（斜45° 3/4 视角）：菱形石台 + 门洞开在左下墙面 + 两层门楼 + 坡顶 -->
   <defs>
-    <linearGradient id="gateTowerBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#aeae9f"/>
-      <stop offset="1" stop-color="#8b8b7d"/>
+    <linearGradient id="gateStoneL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9a99a"/>
+      <stop offset="1" stop-color="#7f7f72"/>
     </linearGradient>
-    <linearGradient id="gateTowerRoof" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="gateStoneR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c0c0b0"/>
+      <stop offset="1" stop-color="#98988a"/>
+    </linearGradient>
+    <linearGradient id="gateWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a97c4f"/>
+      <stop offset="1" stop-color="#8a5a33"/>
+    </linearGradient>
+    <linearGradient id="gateRoof" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#7a4a2b"/>
       <stop offset="1" stop-color="#5d3d22"/>
     </linearGradient>
   </defs>
-  <ellipse cx="85" cy="146" rx="78" ry="4" fill="#000000" opacity="0.15"/>
-  <!-- 城门基座 -->
-  <rect x="5" y="76" width="160" height="70" fill="url(#gateTowerBody)" stroke="#56564c" stroke-width="3"/>
+  <ellipse cx="85" cy="144" rx="76" ry="5" fill="#000000" opacity="0.17"/>
+  <!-- 石台（菱形顶面 + 左/右墙面） -->
+  <polygon points="10,88 84,124 160,86 88,50" fill="#c6c6b6" stroke="#56564c" stroke-width="3"/>
+  <polygon points="10,88 84,124 84,144 10,112" fill="url(#gateStoneL)" stroke="#56564c" stroke-width="3"/>
+  <polygon points="84,124 160,86 160,106 84,144" fill="url(#gateStoneR)" stroke="#56564c" stroke-width="3"/>
+  <!-- 左墙面城门洞（朝左下） -->
+  <polygon points="38,106 64,119 64,143 38,128" fill="#33332c" stroke="#56564c" stroke-width="3"/>
+  <polygon points="48,114 56,118 56,141 48,136" fill="#26261f"/>
+  <!-- 右墙砖缝 -->
   <g stroke="#87877a" stroke-width="1.5">
-    <line x1="5" y1="96" x2="165" y2="96"/>
-    <line x1="5" y1="118" x2="165" y2="118"/>
-    <line x1="35" y1="76" x2="35" y2="96"/>
-    <line x1="135" y1="76" x2="135" y2="96"/>
-    <line x1="25" y1="96" x2="25" y2="118"/>
-    <line x1="145" y1="96" x2="145" y2="118"/>
-    <line x1="45" y1="118" x2="45" y2="146"/>
-    <line x1="125" y1="118" x2="125" y2="146"/>
+    <line x1="96" y1="132" x2="152" y2="102"/>
+    <line x1="96" y1="112" x2="152" y2="86"/>
+    <line x1="116" y1="122" x2="116" y2="140"/>
+    <line x1="136" y1="112" x2="136" y2="130"/>
   </g>
-  <!-- 门洞 -->
-  <path d="M65 146 L65 108 Q85 92 105 108 L105 146 Z" fill="#3a3a34" stroke="#56564c" stroke-width="3"/>
-  <rect x="80" y="112" width="10" height="34" fill="#2a2a26"/>
-  <!-- 基座垛口 -->
+  <!-- 石台垛口（沿后缘两条边） -->
   <g fill="#8f8f80" stroke="#56564c" stroke-width="2">
-    <rect x="5" y="66" width="16" height="12"/>
-    <rect x="33" y="66" width="16" height="12"/>
-    <rect x="61" y="66" width="16" height="12"/>
-    <rect x="89" y="66" width="16" height="12"/>
-    <rect x="117" y="66" width="16" height="12"/>
-    <rect x="145" y="66" width="16" height="12"/>
+    <polygon points="20,84 32,78 32,68 20,74"/>
+    <polygon points="42,73 54,67 54,57 42,63"/>
+    <polygon points="66,61 78,55 78,45 66,51"/>
+    <polygon points="92,51 104,57 104,47 92,41"/>
+    <polygon points="118,64 130,70 130,60 118,54"/>
+    <polygon points="140,77 152,83 152,73 140,67"/>
   </g>
-  <!-- 门楼两层 -->
-  <rect x="45" y="34" width="80" height="34" fill="url(#gateTowerBody)" stroke="#56564c" stroke-width="3"/>
-  <g fill="#2b2b26" stroke="#56564c" stroke-width="2">
-    <rect x="56" y="42" width="14" height="16"/>
-    <rect x="100" y="42" width="14" height="16"/>
-  </g>
-  <rect x="58" y="10" width="54" height="26" fill="url(#gateTowerBody)" stroke="#56564c" stroke-width="3"/>
-  <rect x="72" y="16" width="26" height="14" fill="#2b2b26" stroke="#56564c" stroke-width="2"/>
+  <!-- 门楼（木构两层，菱形体） -->
+  <polygon points="62,48 86,60 86,82 62,70" fill="url(#gateWood)" stroke="#4a2f1a" stroke-width="3"/>
+  <polygon points="86,60 112,46 112,68 86,82" fill="#bd8e5c" stroke="#4a2f1a" stroke-width="3"/>
+  <polygon points="72,58 82,63 82,74 72,69" fill="#2b1c10" stroke="#4a2f1a" stroke-width="1.5"/>
+  <polygon points="94,58 104,53 104,64 94,69" fill="#2b1c10" stroke="#4a2f1a" stroke-width="1.5"/>
+  <!-- 上层小楼 -->
+  <polygon points="72,30 88,38 88,52 72,44" fill="url(#gateWood)" stroke="#4a2f1a" stroke-width="2.5"/>
+  <polygon points="88,38 104,30 104,44 88,52" fill="#bd8e5c" stroke="#4a2f1a" stroke-width="2.5"/>
   <!-- 坡顶 -->
-  <polygon points="46,26 124,26 85,2" fill="url(#gateTowerRoof)" stroke="#3c2716" stroke-width="3"/>
-  <path d="M77 6 L85 2 L93 6 L93 16 L85 12 L77 16 Z" fill="#d8b23a" stroke="#8a6d1d" stroke-width="2"/>
+  <polygon points="56,32 88,48 118,30 88,12" fill="url(#gateRoof)" stroke="#3c2716" stroke-width="3"/>
+  <polygon points="56,32 88,48 88,12" fill="#6a3f24" opacity="0.5"/>
+  <!-- 金色脊饰 -->
+  <polygon points="82,17 88,13 94,17 94,25 88,21 82,25" fill="#d8b23a" stroke="#8a6d1d" stroke-width="1.5"/>
 </svg>

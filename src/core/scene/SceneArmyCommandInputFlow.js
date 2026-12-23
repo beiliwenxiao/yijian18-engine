@@ -264,6 +264,9 @@ export class SceneArmyCommandInputFlow {
       height: this.scene.logicalHeight || 0
     });
     const army = this._armySystem();
+    const currentFormation = this.scene.companionSquadSystem?.getFormation?.()
+      || army?.getFormation?.() || null;
+    this.wheel.setCurrentFormation(currentFormation);
     const disabled = [];
     // 无骑兵时「骑兵冲锋」置灰
     if (army?.hasPlayerArmyCavalry && army.hasPlayerArmyCavalry() !== true) disabled.push('charge');

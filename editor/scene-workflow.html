@@ -59,13 +59,18 @@
         .editor-panel.active { display: flex; flex-direction: column; }
         .panel-container { flex: 1; overflow: hidden; min-height: 0; }
         /* 建筑蓝图属性条 */
-        .blueprint-attrs-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #14243f; border-bottom: 1px solid #2a3a5e; font-size: 12px; color: #cfe3ff; flex-shrink: 0; overflow-x: auto; white-space: nowrap; }
+        .blueprint-attrs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; background: #14243f; border-bottom: 1px solid #2a3a5e; font-size: 12px; color: #cfe3ff; flex-shrink: 0; white-space: normal; overflow: visible; }
         .blueprint-attrs-bar .bp-badge { padding: 2px 8px; border-radius: 10px; background: #1f4e79; color: #8fd6ff; font-weight: bold; }
         .blueprint-attrs-bar .bp-meta-label { color: #7f95b8; }
         .blueprint-attrs-bar .bp-meta-value { color: #f0d080; }
+        .blueprint-attrs-bar .bp-pair { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; }
+        .blueprint-attrs-bar .bp-pair .bp-meta-value { overflow-wrap: anywhere; }
+        .blueprint-attrs-bar .bp-controls { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 100%; min-width: 0; }
+        .blueprint-attrs-bar .bp-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
         .blueprint-attrs-bar button { padding: 4px 10px; background: #3a4a7e; border: none; border-radius: 4px; color: #fff; cursor: pointer; font-size: 12px; }
         .blueprint-attrs-bar button:hover { background: #4a5a9e; }
-        .blueprint-attrs-bar .bp-spacer { flex: 1; }
+        .blueprint-attrs-bar button.active { background: #2b6cb0; box-shadow: inset 0 0 0 1px #8fd6ff; }
+        .blueprint-attrs-bar select { background: #1f2d4d; color: #e6f0ff; border: 1px solid #3a4a7e; border-radius: 4px; padding: 3px 6px; font-size: 12px; }
         /* 建筑蓝图属性弹窗 */
         .bp-modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 9800; display: none; align-items: center; justify-content: center; }
         .bp-modal-mask.visible { display: flex; }
@@ -75,6 +80,7 @@
         .bp-modal-field { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9fb4d4; }
         .bp-modal-field input, .bp-modal-field select, .bp-modal-field textarea { background: #0f1930; border: 1px solid #2a3a5e; border-radius: 4px; color: #eef4ff; padding: 6px 8px; font-size: 13px; font-family: inherit; }
         .bp-modal-field textarea { resize: vertical; min-height: 52px; }
+        .bp-meta-summary { background: #0f1930; border: 1px solid #2a3a5e; border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #cfe3ff; line-height: 1.7; margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
         .bp-resource-row { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; }
         .bp-resource-row input { background: #0f1930; border: 1px solid #2a3a5e; border-radius: 4px; color: #eef4ff; padding: 5px 8px; font-size: 12px; }
         .bp-resource-row input.bp-resource-id { flex: 1; }
@@ -181,9 +187,6 @@
                 </label>
             </div>
             <div class="bp-modal-row">
-                <label class="bp-modal-field">可用外形（逗号分隔，如 circle,square）
-                    <input id="bp-meta-shapes" type="text" placeholder="circle,square,hexagon,octagon" />
-                </label>
                 <label class="bp-modal-field">解锁工位（逗号分隔）
                     <input id="bp-meta-stations" type="text" placeholder="station.tannery,station.forge.anvil" />
                 </label>
@@ -208,13 +211,10 @@
                 <label class="bp-modal-field">默认半径
                     <input id="bp-meta-radius" type="number" min="0" step="1" placeholder="营地默认落位半径" />
                 </label>
-                <label class="bp-modal-field">默认外形
-                    <input id="bp-meta-default-shape" type="text" placeholder="circle / square / hexagon / octagon" />
-                </label>
             </div>
             <div class="bp-modal-row">
                 <label class="bp-modal-field">默认栅栏材质
-                    <input id="bp-meta-fence-style" type="text" placeholder="wood / barricade / wall" />
+                    <input id="bp-meta-fence-style" type="text" placeholder="wood / barricade / wall / stone / cityWall" />
                 </label>
                 <label class="bp-modal-field">默认营门数量
                     <input id="bp-meta-gate-count" type="number" min="1" step="1" placeholder="1" />
@@ -238,6 +238,10 @@
             </datalist>
             <div id="bp-meta-resources"></div>
             <button id="bp-meta-add-resource" type="button" style="padding:4px 10px;background:#3a4a7e;border:none;border-radius:4px;color:#fff;cursor:pointer;font-size:12px;">+ 添加资源</button>
+            <div class="bp-modal-field" style="margin:10px 0 4px;">营型（fenceDefaults.shapes；在画布顶栏切换营型并编辑顶点与门位）</div>
+            <div id="bp-meta-shapes-summary" class="bp-meta-summary"></div>
+            <div class="bp-modal-field" style="margin-bottom:4px;">布局与校验提示</div>
+            <div id="bp-meta-layout-summary" class="bp-meta-summary"></div>
             <div class="bp-modal-actions">
                 <button id="bp-meta-cancel" type="button">取消</button>
                 <button id="bp-meta-save" class="bp-primary" type="button">保存</button>
@@ -257,6 +261,13 @@
         import { ProjectWorldIndex } from '../src/core/ProjectWorldIndex.js';
         import { TriggerEditor } from './TriggerEditor.js';
         import { BehaviorEditor } from './BehaviorEditor.js';
+        import { createBlueprintFenceEditor, supportsBlueprintFence, getBlueprintFenceStyleOptions } from './BlueprintFencePreview.js';
+        import {
+            serializeFenceRingTemplate,
+            resolveRingTemplateVertices,
+            defaultGateEdges,
+            DEFAULT_FENCE_GATE_LIMIT
+        } from '../src/core/blueprint/BlueprintFenceGeometry.js';
 
         (async () => {
             renderEditorNav('scene-workflow');
@@ -282,6 +293,14 @@
             let editingTemplateId = null;
             // 当前正在编辑的建筑蓝图 id（独立资产类型：类型/等级/需要资源 + 布局内容）
             let editingBlueprintId = null;
+            // 蓝图栅栏真贴图预览与环编辑控制器（只在编辑建筑蓝图时挂载 overlay 与 canvasInteraction）
+            const blueprintFenceEditor = createBlueprintFenceEditor({
+                getBlueprint: () => (
+                    editingBlueprintId ? (ctx.dataManager.getBuildingBlueprint(gameId, editingBlueprintId) || null) : null
+                ),
+                getEditor: () => sceneEditor,
+                onChange: () => renderBlueprintAttrsBar()
+            });
             await ctx.dataManager.loadBuildingBlueprints(gameId);
 
             // 渲染场景列表
@@ -512,68 +531,114 @@
                 }
                 bar.style.display = 'flex';
                 bar.innerHTML = '';
-                const add = (tag, className, text) => {
+                const make = (parent, tag, className, text) => {
                     const el = document.createElement(tag);
                     if (className) el.className = className;
                     if (text !== undefined) el.textContent = text;
-                    bar.appendChild(el);
+                    parent.appendChild(el);
                     return el;
                 };
+                const add = (tag, className, text) => make(bar, tag, className, text);
+                const addPair = (label, value, valueClass = 'bp-meta-value') => {
+                    const pair = make(bar, 'span', 'bp-pair');
+                    if (label) make(pair, 'span', 'bp-meta-label', label);
+                    return make(pair, 'span', valueClass, value);
+                };
                 add('span', 'bp-badge', '建筑蓝图');
-                add('span', null, `ID：${bp.id}`);
-                add('span', 'bp-meta-value', `名称：${bp.name}`);
-                add('span', 'bp-meta-label', '类型/等级：');
-                add('span', 'bp-meta-value', `${BLUEPRINT_TYPE_LABELS[bp.blueprintType] || bp.blueprintType} · L${bp.level}`);
+                addPair('ID：', bp.id, null);
+                addPair('名称：', bp.name);
+                addPair('类型/等级：', `${BLUEPRINT_TYPE_LABELS[bp.blueprintType] || bp.blueprintType} · L${bp.level}`);
                 const resText = (bp.requiredResources || [])
                     .map(entry => `${String(entry.itemId).replace(/^resource\./, '').replace(/^currency\./, '')}×${entry.quantity}`)
                     .join('、') || '无';
-                add('span', 'bp-meta-label', '需要资源：');
-                add('span', 'bp-meta-value', resText);
+                addPair('需要资源：', resText);
                 const cap = bp.capacity || {};
                 const capParts = [];
                 if (cap.food != null) capParts.push(`粮草上限 ${cap.food}`);
                 if (cap.garrison != null) capParts.push(`驻军上限 ${cap.garrison}`);
                 if (capParts.length > 0) {
-                    add('span', 'bp-meta-label', '容量：');
-                    add('span', 'bp-meta-value', capParts.join(' / '));
+                    addPair('容量：', capParts.join(' / '));
                 }
                 const effects = bp.effects && typeof bp.effects === 'object' ? bp.effects : {};
+                const blueprintShapes = Array.isArray(bp.fenceDefaults?.shapes) ? bp.fenceDefaults.shapes : [];
                 const effectParts = [];
-                if (Array.isArray(effects.siteShapes)) effectParts.push(`外形 ${effects.siteShapes.length} 种`);
+                if (blueprintShapes.length > 0) effectParts.push(`营型 ${blueprintShapes.length} 种`);
                 if (Array.isArray(effects.unlockedStations)) effectParts.push(`工位 ${effects.unlockedStations.length} 个`);
                 if (effects.unlocksLogistics === true) effectParts.push('自动运输');
                 if (effects.cavalryTraining === true) effectParts.push('骑兵训练');
                 if (effectParts.length > 0) {
-                    add('span', 'bp-meta-label', '效果：');
-                    add('span', 'bp-meta-value', effectParts.join(' / '));
+                    addPair('效果：', effectParts.join(' / '));
                 }
-                if (bp.fenceDefaults && (bp.fenceDefaults.style || bp.fenceDefaults.gateCount != null)) {
+                if (supportsBlueprintFence(bp)) {
+                    const draftShapes = blueprintFenceEditor.getShapes();
+                    const activeShape = blueprintFenceEditor.getActiveShape();
+                    const currentStyle = blueprintFenceEditor.getStyle() || bp.fenceDefaults?.style || 'wood';
+                    const currentGates = activeShape?.gates?.length ?? (bp.fenceDefaults?.gateCount ?? 1);
                     const parts = [];
-                    if (bp.fenceDefaults.style) parts.push(bp.fenceDefaults.style);
-                    if (bp.fenceDefaults.gateCount != null) parts.push(`${bp.fenceDefaults.gateCount} 门`);
-                    add('span', 'bp-meta-label', '栅栏：');
-                    add('span', 'bp-meta-value', parts.join(' / '));
+                    parts.push(`${draftShapes.length} 营型`);
+                    if (activeShape) parts.push(`当前：${activeShape.label}`);
+                    parts.push(currentStyle);
+                    parts.push(`${currentGates} 门`);
+                    if (blueprintShapes.some(shape => shape?.ringTemplate)) parts.push('蓝图环模板');
+                    addPair('栅栏：', parts.join(' / '));
+                    const controls = add('span', 'bp-controls');
+
+                    // 营型选择（仅切换蓝图 fenceDefaults.shapes 已有营型；每个营型独立编辑顶点/门位，保存写回蓝图）
+                    if (draftShapes.length > 0) {
+                        make(controls, 'span', 'bp-meta-label', '当前营型：');
+                        const shapeSelect = make(controls, 'select');
+                        shapeSelect.title = '切换当前编辑的营型（同等级多形状共存于蓝图 fenceDefaults.shapes）';
+                        for (const shape of draftShapes) {
+                            const option = document.createElement('option');
+                            option.value = shape.id;
+                            option.textContent = `${shape.label}（${shape.gates}门）`;
+                            if (shape.id === blueprintFenceEditor.getActiveShapeId()) option.selected = true;
+                            shapeSelect.appendChild(option);
+                        }
+                        shapeSelect.addEventListener('change', () => blueprintFenceEditor.setActiveShape(shapeSelect.value));
+                    }
+
+                    const styleSelect = make(controls, 'select');
+                    styleSelect.title = '栅栏材质（画布即时换真贴图与段长，点保存后写入 fenceDefaults.style）';
+                    for (const opt of getBlueprintFenceStyleOptions()) {
+                        const option = document.createElement('option');
+                        option.value = opt.key;
+                        option.textContent = opt.label;
+                        if (opt.key === currentStyle) option.selected = true;
+                        styleSelect.appendChild(option);
+                    }
+                    styleSelect.addEventListener('change', () => blueprintFenceEditor.setStyle(styleSelect.value));
+
+                    const handleBtn = make(controls, 'button', blueprintFenceEditor.isEditMode() ? 'active' : null,
+                        blueprintFenceEditor.isEditMode() ? '栅栏手柄：开' : '栅栏手柄：关');
+                    handleBtn.title = '开启后（切到选择模式 V）可拖拽顶点、点边中点切门位、点边插点、选中顶点按 Delete 删点';
+                    handleBtn.addEventListener('click', () => blueprintFenceEditor.setEditMode(!blueprintFenceEditor.isEditMode()));
+
+                    const delVertexBtn = make(controls, 'button', null, '删选中顶点');
+                    delVertexBtn.title = '删除当前选中的栅栏顶点（快捷键 Delete；至少保留 3 个顶点）';
+                    delVertexBtn.addEventListener('click', () => blueprintFenceEditor.deleteSelectedVertex());
+
+                    const resetRingBtn = make(controls, 'button', null, '重置标准环');
+                    resetRingBtn.title = '按当前营型 preset/campRadius 与当前门数重建标准环草稿（可撤销）';
+                    resetRingBtn.addEventListener('click', () => blueprintFenceEditor.resetStandardRing());
                 }
                 if (Array.isArray(bp.staff) && bp.staff.length > 0) {
-                    add('span', 'bp-meta-label', '人员：');
-                    add('span', 'bp-meta-value', bp.staff.map(entry => `${entry.role}×${entry.count}`).join('、'));
+                    addPair('人员：', bp.staff.map(entry => `${entry.role}×${entry.count}`).join('、'));
                 }
                 if (Array.isArray(bp.requires) && bp.requires.length > 0) {
-                    add('span', 'bp-meta-label', '前置：');
-                    add('span', 'bp-meta-value', bp.requires.map(entry => `${entry.path}${entry.op === 'equals' ? '=' : entry.op}${Array.isArray(entry.value) ? entry.value.join('/') : entry.value}`).join('；'));
+                    addPair('前置：', bp.requires.map(entry => `${entry.path}${entry.op === 'equals' ? '=' : entry.op}${Array.isArray(entry.value) ? entry.value.join('/') : entry.value}`).join('；'));
                 }
                 const layers = Array.isArray(bp.scene?.layers) ? bp.scene.layers : [];
                 const objectCount = layers.reduce((sum, layer) => sum + (Array.isArray(layer?.objects) ? layer.objects.length : 0), 0);
-                add('span', 'bp-meta-label', '布局：');
-                add('span', 'bp-meta-value', `${layers.length} 层 / ${objectCount} 个对象`);
+                addPair('布局：', `${layers.length} 层 / ${objectCount} 个对象`);
                 const all = ctx.dataManager.getBuildingBlueprints(gameId);
                 const warnings = blueprintWarnings(bp, all);
                 if (warnings.length > 0) {
-                    const warn = add('span', 'bp-meta-value', `⚠ ${warnings.join('；')}`);
+                    const warn = addPair('提示：', `⚠ ${warnings.join('；')}`, 'bp-meta-value');
                     warn.style.color = '#ffb74d';
                     warn.title = warnings.join('；');
                 }
-                add('span', 'bp-spacer', '');
+                const actions = add('span', 'bp-actions');
                 const siblings = all
                     .filter(entry => entry && entry.blueprintType === bp.blueprintType)
                     .sort((a, b) => Math.max(1, Number(a.level) || 1) - Math.max(1, Number(b.level) || 1));
@@ -581,18 +646,18 @@
                 const prevBp = index > 0 ? siblings[index - 1] : null;
                 const nextBp = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
                 if (prevBp) {
-                    const prevBtn = add('button', null, `← L${prevBp.level}`);
+                    const prevBtn = make(actions, 'button', null, `← L${prevBp.level}`);
                     prevBtn.title = `切换到同级链上一蓝图：${prevBp.name}`;
                     prevBtn.addEventListener('click', () => editBuildingBlueprint(prevBp.id));
                 }
                 if (nextBp) {
-                    const nextBtn = add('button', null, `L${nextBp.level} →`);
+                    const nextBtn = make(actions, 'button', null, `L${nextBp.level} →`);
                     nextBtn.title = `切换到同级链下一蓝图：${nextBp.name}`;
                     nextBtn.addEventListener('click', () => editBuildingBlueprint(nextBp.id));
                 }
-                const editBtn = add('button', null, '编辑属性');
+                const editBtn = make(actions, 'button', null, '编辑属性');
                 editBtn.addEventListener('click', () => { void editBuildingBlueprintMeta(bp.id); });
-                const copyBtn = add('button', null, '复制');
+                const copyBtn = make(actions, 'button', null, '复制');
                 copyBtn.addEventListener('click', () => { void copyBuildingBlueprint(bp.id); });
             }
 
@@ -704,16 +769,16 @@
                     const descInput = document.getElementById('bp-meta-desc');
                     const foodInput = document.getElementById('bp-meta-food');
                     const garrisonInput = document.getElementById('bp-meta-garrison');
-                    const shapesInput = document.getElementById('bp-meta-shapes');
                     const stationsInput = document.getElementById('bp-meta-stations');
                     const logisticsInput = document.getElementById('bp-meta-logistics');
                     const cavalryInput = document.getElementById('bp-meta-cavalry');
                     const anchorXInput = document.getElementById('bp-meta-anchor-x');
                     const anchorYInput = document.getElementById('bp-meta-anchor-y');
                     const radiusInput = document.getElementById('bp-meta-radius');
-                    const defaultShapeInput = document.getElementById('bp-meta-default-shape');
                     const fenceStyleInput = document.getElementById('bp-meta-fence-style');
                     const gateCountInput = document.getElementById('bp-meta-gate-count');
+                    const shapesSummaryEl = document.getElementById('bp-meta-shapes-summary');
+                    const layoutSummaryEl = document.getElementById('bp-meta-layout-summary');
                     const staffBox = document.getElementById('bp-meta-staff-rows');
                     const addStaffBtn = document.getElementById('bp-meta-add-staff');
                     const requiresBox = document.getElementById('bp-meta-requires-rows');
@@ -748,7 +813,6 @@
                     const initialEffects = initial.effects && typeof initial.effects === 'object' ? initial.effects : {};
                     foodInput.value = cap.food != null ? String(cap.food) : '';
                     garrisonInput.value = cap.garrison != null ? String(cap.garrison) : '';
-                    if (shapesInput) shapesInput.value = Array.isArray(initialEffects.siteShapes) ? initialEffects.siteShapes.join(',') : '';
                     if (stationsInput) stationsInput.value = Array.isArray(initialEffects.unlockedStations) ? initialEffects.unlockedStations.join(',') : '';
                     if (logisticsInput) logisticsInput.checked = initialEffects.unlocksLogistics === true;
                     if (cavalryInput) cavalryInput.checked = initialEffects.cavalryTraining === true;
@@ -759,10 +823,36 @@
                     if (anchorXInput) anchorXInput.value = initialAnchor && Number.isFinite(Number(initialAnchor.x)) ? String(initialAnchor.x) : '';
                     if (anchorYInput) anchorYInput.value = initialAnchor && Number.isFinite(Number(initialAnchor.y)) ? String(initialAnchor.y) : '';
                     if (radiusInput) radiusInput.value = initialSceneMeta.campRadius != null && Number.isFinite(Number(initialSceneMeta.campRadius)) ? String(initialSceneMeta.campRadius) : '';
-                    if (defaultShapeInput) defaultShapeInput.value = typeof initialSceneMeta.campShape === 'string' ? initialSceneMeta.campShape : '';
                     const initialFence = initial.fenceDefaults && typeof initial.fenceDefaults === 'object' ? initial.fenceDefaults : {};
                     if (fenceStyleInput) fenceStyleInput.value = initialFence.style || '';
                     if (gateCountInput) gateCountInput.value = initialFence.gateCount != null ? String(initialFence.gateCount) : '';
+                    // 只读摘要：营型（fenceDefaults.shapes）与布局/校验提示，与画布顶栏信息互补且不丢失任何蓝图信息
+                    if (shapesSummaryEl) {
+                        const initialShapes = Array.isArray(initialFence.shapes) ? initialFence.shapes : [];
+                        shapesSummaryEl.textContent = initialShapes.length > 0
+                            ? initialShapes.map((shape, index) => {
+                                const label = String(shape?.label || shape?.id || '未命名');
+                                const bits = [`id: ${shape?.id || '?'}`];
+                                if (shape?.preset) bits.push(`预设: ${shape.preset}`);
+                                if (shape?.style) bits.push(`材质: ${shape.style}`);
+                                if (shape?.gateCount != null) bits.push(`门数: ${shape.gateCount}`);
+                                const vertexCount = Array.isArray(shape?.ringTemplate?.vertices) ? shape.ringTemplate.vertices.length : 0;
+                                const gateCount = Array.isArray(shape?.ringTemplate?.gates) ? shape.ringTemplate.gates.length : 0;
+                                bits.push(`${vertexCount} 顶点 / ${gateCount} 门`);
+                                return `${index + 1}. ${label}（${bits.join('，')}）`;
+                            }).join('\n')
+                            : '未定义营型（请在蓝图 fenceDefaults.shapes 中配置营型）。';
+                    }
+                    if (layoutSummaryEl) {
+                        const layers = Array.isArray(initial.scene?.layers) ? initial.scene.layers : [];
+                        const objectCount = layers.reduce((sum, layer) => sum + (Array.isArray(layer?.objects) ? layer.objects.length : 0), 0);
+                        const lines = [`布局：${layers.length} 层 / ${objectCount} 个对象`];
+                        if (!creating && initial.id) {
+                            const warnings = blueprintWarnings(initial, ctx.dataManager.getBuildingBlueprints(gameId));
+                            lines.push(warnings.length > 0 ? `提示：${warnings.join('；')}` : '校验：无警告');
+                        }
+                        layoutSummaryEl.textContent = lines.join('\n');
+                    }
                     if (staffBox) {
                         staffBox.innerHTML = '';
                         for (const entry of Array.isArray(initial.staff) ? initial.staff : []) {
@@ -837,10 +927,8 @@
                         else capacity.garrison = Math.max(0, Math.floor(Number(garrisonRaw) || 0));
                         const effects = { ...initialEffects };
                         const parseList = value => String(value || '').split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
-                        const shapes = parseList(shapesInput?.value);
+                        delete effects.siteShapes;
                         const stations = parseList(stationsInput?.value);
-                        if (shapes.length > 0) effects.siteShapes = [...new Set(shapes)];
-                        else delete effects.siteShapes;
                         if (stations.length > 0) effects.unlockedStations = [...new Set(stations)];
                         else delete effects.unlockedStations;
                         if (logisticsInput?.checked === true) effects.unlocksLogistics = true;
@@ -857,14 +945,32 @@
                         if (radiusRaw !== '' && Number.isFinite(Number(radiusRaw))) {
                             sceneMeta.campRadius = Math.max(0, Number(radiusRaw));
                         }
-                        const shapeRaw = String(defaultShapeInput?.value || '').trim();
-                        if (shapeRaw !== '') sceneMeta.campShape = shapeRaw;
                         const fenceStyle = String(fenceStyleInput?.value || '').trim();
                         const gateCountRaw = String(gateCountInput?.value || '').trim();
                         const fenceDefaults = {};
                         if (fenceStyle !== '') fenceDefaults.style = fenceStyle;
                         if (gateCountRaw !== '' && Number.isFinite(Number(gateCountRaw))) {
                             fenceDefaults.gateCount = Math.max(1, Math.floor(Number(gateCountRaw)));
+                        }
+                        // 保留已保存的多营型 shapes（属性弹窗不改画布草稿；画布保存路径由 BlueprintFencePreview 统一写回）；
+                        // 若弹窗修改了默认门数 gateCount，按各营型展开顶点重算门位 gates，防止门数与门位不一致。
+                        const initialFenceForShapes = initial?.fenceDefaults || null;
+                        if (Array.isArray(initialFenceForShapes?.shapes)) {
+                            const shapes = structuredClone(initialFenceForShapes.shapes);
+                            const prevGateCount = initialFenceForShapes.gateCount != null ? Number(initialFenceForShapes.gateCount) : null;
+                            const nextGateCount = fenceDefaults.gateCount != null ? fenceDefaults.gateCount : prevGateCount;
+                            if (nextGateCount != null && nextGateCount !== prevGateCount) {
+                                const effAnchor = sceneMeta.campAnchor || initial.scene?.meta?.campAnchor || { x: 0, y: 0 };
+                                const effRadius = Number(sceneMeta.campRadius ?? initial.scene?.meta?.campRadius) || 780;
+                                for (const shape of shapes) {
+                                    if (!shape?.ringTemplate || typeof shape.ringTemplate !== 'object') continue;
+                                    const ringVerts = resolveRingTemplateVertices(shape.ringTemplate, { center: effAnchor, radius: effRadius }) || [];
+                                    if (ringVerts.length >= 3) {
+                                        shape.ringTemplate.gates = defaultGateEdges(ringVerts, nextGateCount, { gateLimit: DEFAULT_FENCE_GATE_LIMIT });
+                                    }
+                                }
+                            }
+                            fenceDefaults.shapes = shapes;
                         }
                         const staff = [];
                         for (const row of (staffBox?.querySelectorAll('.bp-staff-row') || [])) {
@@ -965,7 +1071,15 @@
                         showSceneEditorToast('保存蓝图属性失败：' + persistenceError(result, '文件未提交'), 'error');
                         return;
                     }
-                    if (editingBlueprintId === blueprintId) renderBlueprintAttrsBar();
+                    if (editingBlueprintId === blueprintId) {
+                        const prevGateCount = bp.fenceDefaults?.gateCount != null ? Number(bp.fenceDefaults.gateCount) : null;
+                        const nextGateCount = meta?.fenceDefaults?.gateCount != null ? Number(meta.fenceDefaults.gateCount) : null;
+                        blueprintFenceEditor.reloadDraftFromBlueprint(
+                            ctx.dataManager.getBuildingBlueprint(gameId, blueprintId),
+                            { gateCount: nextGateCount != null && nextGateCount !== prevGateCount ? nextGateCount : null }
+                        );
+                        renderBlueprintAttrsBar();
+                    }
                     renderSceneList();
                 } catch (error) {
                     ctx.dataManager.replaceBuildingBlueprintsConfig(gameId, snapshot);
@@ -980,9 +1094,13 @@
                 editingTemplateId = null;
                 ctx.currentSceneId = null;
                 const editor = getSceneEditor();
-                editor.loadScene(structuredClone(bp.scene || {
+                editor.canvasOverlays = [blueprintFenceEditor.overlay];
+                editor.canvasInteraction = blueprintFenceEditor;
+                const sceneToLoad = structuredClone(bp.scene || {
                     width: 1280, height: 720, backgroundColor: '#2a3a1a', type: 'terrain', layers: []
-                }));
+                });
+                blueprintFenceEditor.prepareDraft(bp, sceneToLoad);
+                editor.loadScene(sceneToLoad);
                 editor.ui?.showToast?.(`正在编辑建筑蓝图「${bp.name}」（${BLUEPRINT_TYPE_LABELS[bp.blueprintType] || bp.blueprintType} L${bp.level}），保存将写回建筑蓝图`);
                 const url = new URL(window.location);
                 url.searchParams.set('blueprint', blueprintId);
@@ -1194,6 +1312,8 @@
                 editingBlueprintId = null;
                 ctx.currentSceneId = null;
                 const editor = getSceneEditor();
+                editor.canvasOverlays = [];
+                editor.canvasInteraction = null;
                 editor.loadScene(structuredClone(tpl.scene || {}));
                 if (editor.ui && editor.ui.showToast) {
                     editor.ui.showToast('正在编辑模板「' + tpl.name + '」，保存将写回模板');
@@ -1432,7 +1552,56 @@
                             const blueprintId = editingBlueprintId;
                             const snapshot = structuredClone(ctx.dataManager.getBuildingBlueprintsConfig(gameId));
                             try {
-                                ctx.dataManager.upsertBuildingBlueprint(gameId, blueprintId, data);
+                                // 深拷贝落盘数据：临时草稿 meta.campFenceShapes 不入库，但画布内草稿保留供继续编辑。
+                                const sceneToSave = structuredClone(data);
+                                const draftShapes = blueprintFenceEditor.getDraftShapes();
+                                const anchor = sceneToSave.meta?.campAnchor || null;
+                                const baseRadius = Number(sceneToSave.meta?.campRadius) || 0;
+                                const currentBp = ctx.dataManager.getBuildingBlueprint(gameId, blueprintId);
+                                const metaPatch = {};
+                                if (supportsBlueprintFence(currentBp)
+                                    && draftShapes.length > 0
+                                    && anchor && Number.isFinite(Number(anchor.x)) && Number.isFinite(Number(anchor.y)) && baseRadius > 0) {
+                                    const shapes = draftShapes.map(draft => {
+                                        const ringTemplate = serializeFenceRingTemplate(draft.vertices, draft.gates, {
+                                            anchor: { x: Number(anchor.x), y: Number(anchor.y) },
+                                            radius: baseRadius
+                                        });
+                                        if (!ringTemplate) {
+                                            throw new Error(`营型「${draft.label || draft.id}」环草稿无效（顶点间距过近或坐标非法），未保存——请调整顶点后再保存`);
+                                        }
+                                        const shape = {
+                                            id: draft.id,
+                                            label: draft.label || draft.id,
+                                            ringTemplate
+                                        };
+                                        if (draft.preset) shape.preset = draft.preset;
+                                        if (draft.style) shape.style = draft.style;
+                                        if (draft.gateCount != null) shape.gateCount = draft.gateCount;
+                                        return shape;
+                                    });
+                                    const activeDraft = draftShapes.find(entry => entry.id === blueprintFenceEditor.getActiveShapeId()) || draftShapes[0];
+                                    const fenceBase = currentBp?.fenceDefaults && typeof currentBp.fenceDefaults === 'object'
+                                        ? structuredClone(currentBp.fenceDefaults)
+                                        : {};
+                                    delete fenceBase.ringTemplate;
+                                    delete fenceBase.shapes;
+                                    const prevGateCount = currentBp?.fenceDefaults?.gateCount != null
+                                        ? Math.max(1, Math.floor(Number(currentBp.fenceDefaults.gateCount)))
+                                        : null;
+                                    const gateCount = prevGateCount || Math.max(1, activeDraft?.gates?.length || 1);
+                                    metaPatch.fenceDefaults = {
+                                        ...fenceBase,
+                                        style: blueprintFenceEditor.getStyle() || currentBp?.fenceDefaults?.style || 'wood',
+                                        gateCount,
+                                        shapes
+                                    };
+                                }
+                                if (sceneToSave.meta && typeof sceneToSave.meta === 'object') {
+                                    delete sceneToSave.meta.campFenceRing;
+                                    delete sceneToSave.meta.campFenceShapes;
+                                }
+                                ctx.dataManager.upsertBuildingBlueprint(gameId, blueprintId, sceneToSave, metaPatch);
                                 const result = await saveBlueprintsToFile();
                                 if (result?.ok !== true || result.committed !== true) {
                                     throw Object.assign(
@@ -1440,6 +1609,7 @@
                                         { result }
                                     );
                                 }
+                                if (editingBlueprintId === blueprintId) renderBlueprintAttrsBar();
                                 return {
                                     ...result,
                                     successMessage: `建筑蓝图「${ctx.dataManager.getBuildingBlueprint(gameId, blueprintId)?.name || blueprintId}」已保存`
@@ -1690,6 +1860,8 @@
             try {
                 editingTemplateId = null;
                 editor = getSceneEditor();
+                editor.canvasOverlays = [];
+                editor.canvasInteraction = null;
                 editor.loadScene(loadedDocument.sceneData);
                 editor.refreshTriggerReferences?.();
             } catch (error) {

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120" width="180" height="120">
+  <!-- 铁匠铺（斜45° 3/4 视角）：双面木石工棚 + 石砌炉台与烟囱，门开在右下墙面 -->
+  <defs>
+    <linearGradient id="smithyStoneL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9a99a"/>
+      <stop offset="1" stop-color="#7c7c6f"/>
+    </linearGradient>
+    <linearGradient id="smithyWoodL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a97c4f"/>
+      <stop offset="1" stop-color="#8a5a33"/>
+    </linearGradient>
+    <linearGradient id="smithyWoodR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c29463"/>
+      <stop offset="1" stop-color="#9c6b3f"/>
+    </linearGradient>
+    <linearGradient id="smithyRoof" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6d6d60"/>
+      <stop offset="1" stop-color="#4f4f44"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="90" cy="114" rx="76" ry="6" fill="#000000" opacity="0.17"/>
+  <!-- 左墙木构 -->
+  <polygon points="20,62 90,96 90,114 20,80" fill="url(#smithyWoodL)" stroke="#4a2f1a" stroke-width="3"/>
+  <!-- 右墙木构 -->
+  <polygon points="90,96 160,60 160,78 90,114" fill="url(#smithyWoodR)" stroke="#4a2f1a" stroke-width="3"/>
+  <!-- 右墙门（朝右下） -->
+  <polygon points="112,82 136,69 136,94 112,107" fill="#5c3a1e" stroke="#3c2716" stroke-width="2.5"/>
+  <line x1="124" y1="75" x2="124" y2="101" stroke="#3c2716" stroke-width="1.8"/>
+  <!-- 左墙石砌炉台 -->
+  <polygon points="34,80 62,94 62,112 34,98" fill="url(#smithyStoneL)" stroke="#56564c" stroke-width="2.5"/>
+  <!-- 炉火 -->
+  <polygon points="42,90 54,96 54,102 42,96" fill="#f08a2c" stroke="#a8501a" stroke-width="1.5"/>
+  <!-- 烟囱 -->
+  <polygon points="34,62 48,69 48,42 34,36" fill="#9a9a8b" stroke="#56564c" stroke-width="2.5"/>
+  <polygon points="48,69 60,63 60,37 48,42" fill="#b4b4a4" stroke="#56564c" stroke-width="2.5"/>
+  <!-- 铁砧 -->
+  <polygon points="132,88 146,82 150,86 136,92" fill="#3a3a3a" stroke="#1f1f1f" stroke-width="1.5"/>
+  <!-- 菱形坡顶 -->
+  <polygon points="14,58 90,98 166,56 94,20" fill="url(#smithyRoof)" stroke="#3a3a32" stroke-width="3"/>
+  <polygon points="14,58 90,98 94,20" fill="#5b5b50" opacity="0.5"/>
+  <polyline points="36,52 94,26 144,50" fill="none" stroke="#3a3a32" stroke-width="1.8"/>
+</svg>

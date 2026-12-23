@@ -364,7 +364,7 @@
         {
           "id": "S06-built-barricade",
           "type": "ref",
-          "kind": "item",
+          "kind": "building",
           "ref": "construction.s10.barricade",
           "group": "S06-built-barricade",
           "spawnWhen": {

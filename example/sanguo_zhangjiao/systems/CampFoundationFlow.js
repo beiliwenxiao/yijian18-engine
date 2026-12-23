@@ -1,9 +1,13 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- *
+ * 
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 /**
@@ -42,10 +46,22 @@ import {
   removeVertex,
   segmentColliderPolygon,
   isInsideCampRadius,
+  defaultGateEdges,
+  validateVertices,
   MIN_VERTEX_SPACING
 } from './CampFenceRing.js';
+import {
+  DEFAULT_FENCE_GATE_LIMIT,
+  CAMP_SITE_RADIUS_TIERS,
+  TERRAIN_FIT_MARGIN,
+  resolveRingTemplateVertices,
+  resolveRingTemplateGates,
+  resolveTerrainFittedRing,
+  resolveFencePresetGateVisual
+} from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
 import { SquadNavigationCache, CollisionShapeProbe } from '../../../src/systems/SquadNavigationCache.js';
 import { WaterSourceResolver } from '../../../src/core/scene/WaterSourceResolver.js';
+import { SceneTerrainCollision } from '../../../src/core/scene/SceneTerrainCollision.js';
 import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
 import { createBlueprintRegistry, resolveBlueprintCosts, evaluateBlueprintRequires } from '../../../src/core/blueprint/BuildingBlueprints.js';
 
@@ -85,6 +101,7 @@ export class CampFoundationFlow {
    * @param {Object} [options.fence] - 栅栏配置：
    *        {styles:{[key]:{name,imageId,width,height,segmentLength,maxHp,thickness,costs:[{itemId,quantity}]}},
    *         defaultRadius, gateLimit, colliderThickness}
+   * @param {Function} [options.onFenceUpdated] - 栅栏状态变更通知（供宿主同步门位交互区等外部投影）
    */
   constructor({
     scene,
@@ -109,7 +126,8 @@ export class CampFoundationFlow {
     levelContent = null,
     campUpgradeConfig = null,
     blueprintContentMode = null,
-    campTransportRng = null
+    campTransportRng = null,
+    onFenceUpdated = null
   } = {}) {
     if (!scene) throw new TypeError('CampFoundationFlow requires scene');
     this.scene = scene;
@@ -128,6 +146,12 @@ export class CampFoundationFlow {
     this.waterNearRadius = Math.max(40, Number(waterNearRadius) || 120);
     /** 扎营选址结果（confirmCampSite 落定；handleCampCompleted 时并入 campState.site 供 M3 消费）。 */
     this._campSiteChoice = null;
+    /** 扎营选址规划缓存（key=营心|营型|所选档|贴合开关；切换模式/草稿时清空）。 */
+    this._campSitePlanCache = new Map();
+    /** 蓝图放置物相对营心占位点缓存（蓝图对象 → [[dx,dy]...]，含锚点与占地外扩）。 */
+    this._campRequiredSpecCache = new WeakMap();
+    /** 蓝图营型清单缓存（蓝图对象 → 面板 chips 数据）。 */
+    this._campSiteTemplatesCache = new WeakMap();
     /** 营心回退提供器（宿主注入）：position 运行态丢失（读档）时兜底——程序化栅栏/对账用。 */
     this._resolveCampCenterFallback = typeof resolveCampCenterFallback === 'function' ? resolveCampCenterFallback : null;
     this.buildables = Array.isArray(buildables)
@@ -209,6 +233,7 @@ export class CampFoundationFlow {
       ...(campUpgradeConfig && typeof campUpgradeConfig === 'object' ? campUpgradeConfig : {})
     };
     this._campTransportRng = typeof campTransportRng === 'function' ? campTransportRng : (() => Math.random());
+    this._onFenceUpdated = typeof onFenceUpdated === 'function' ? onFenceUpdated : null;
     this._campUpgradeBusy = false;
     this._campUpgradeSequence = 0;
     this._blueprintInstanceReconciled = false;
@@ -1360,23 +1385,56 @@ export class CampFoundationFlow {
     const center = (site?.world && Number.isFinite(site.world.x) && Number.isFinite(site.world.y))
       ? { x: site.world.x, y: site.world.y }
       : this.getCampCenter();
-    const shape = CampFoundationFlow.CAMP_SITE_SHAPES.includes(site?.shape) ? site.shape : 'circle';
     const radius = Math.max(140, Math.min(this.campRadius, Number(site?.radius) || 660));
-    const fenceDefaults = this._getBlueprintFenceDefaults(this.getCampLevel());
-    const preferredStyle = fenceDefaults?.style && this.fenceConfig?.styles?.[fenceDefaults.style]
-      ? fenceDefaults.style
-      : null;
-    const styleKey = preferredStyle || (this.fenceConfig?.styles?.wood ? 'wood' : Object.keys(this.fenceConfig?.styles || {})[0]);
+    const level = Math.max(1, this.getCampLevel());
+    const shapeId = this._resolveLegacySiteShapeId(level, site);
+    const shape = this._resolveBlueprintFenceShape(level, shapeId);
+    const styleKey = this._resolveBlueprintFenceStyleKey(level, shape);
     if (!styleKey) return { ok: false, code: 'fenceStyleUnavailable' };
-    const vertices = buildRingVertices({ shape, center, radius });
+    let ring;
+    // 选址已产出最终环顶点（贴合地形/预览=落成）：直接消费，不在建圈时二次计算；
+    // 旧档/无 vertices 的 site 走蓝图营型模板展开路径。
+    const persistedVertices = Array.isArray(site?.vertices) ? site.vertices : null;
+    if (persistedVertices && persistedVertices.length >= 3 && validateVertices(persistedVertices) === null) {
+      const gateLimit = Math.max(1, Number(this.fenceConfig?.gateLimit) || DEFAULT_FENCE_GATE_LIMIT);
+      const rawGates = Array.isArray(site?.gates) ? site.gates : [];
+      const gates = rawGates
+        .map(Number)
+        .filter((edge, index) => Number.isInteger(edge) && edge >= 0 && edge < persistedVertices.length && rawGates.indexOf(edge) === index)
+        .slice(0, gateLimit);
+      ring = {
+        ok: true,
+        vertices: persistedVertices.map(entry => [Number(entry[0]), Number(entry[1])]),
+        gates: gates.length > 0
+          ? gates
+          : this._defaultGateEdges(
+            persistedVertices,
+            Math.max(1, Number(shape?.gateCount || this._getBlueprintFenceDefaults(level)?.gateCount || 1))
+          )
+      };
+    } else {
+      ring = this._resolveInitialRing(level, { shapeId, center, radius });
+    }
+    if (!ring.ok) {
+      console.error('[CampFoundationFlow] 蓝图营型无法展开为合法栅栏环', { level, center, radius, shapeId });
+      this.scene._showScreenTip?.(
+        ring.error || '蓝图营型环模板无效（顶点过少或间距过近），栅栏未生成——请检查蓝图 fenceDefaults.shapes。',
+        { title: '栅栏模板错误' }
+      );
+      return { ok: false, code: ring.code, error: ring.error };
+    }
+    const vertices = ring.vertices;
     const fenceState = {
+      built: true,
       style: styleKey,
+      preset: shape?.preset || shapeId || null,
       vertices: vertices.map(entry => [entry[0], entry[1]]),
-      gates: this._defaultGateEdges(vertices, fenceDefaults?.gateCount || 1)
+      gates: ring.gates
     };
     this._clearFenceEntities();
     this._spawnFenceEntities(fenceState);
     this._setCampState({ fence: cloneData(fenceState) });
+    this._notifyFenceUpdated();
     void this._submitFact('story.s02.camp.walls').catch(error => {
       console.warn('[CampFoundationFlow] walls 事实提交失败', error?.message || error);
     });
@@ -1387,7 +1445,7 @@ export class CampFoundationFlow {
       `营栅成圈：${this._fenceEntityCount()} 段栅栏与营门已经立起（圈上留有营门）。`,
       { title: '扎营' }
     );
-    return { ok: true, center, shape, radius };
+    return { ok: true, center, shapeId, radius };
   }
 
   /** 立起批次：批内 退场→事实→spawn 顺序执行；批次间按 delayMs 演出间隔错开。 */  _runBatches() {
@@ -1868,6 +1926,7 @@ export class CampFoundationFlow {
     this.buildMode = {
       kind: 'fence-adjust',
       styleKey: fence.style,
+      preset: fence.preset || this._campState()?.site?.shapeId || null,
       vertices: fence.vertices.map(entry => [...entry]),
       gateEdges: [...(fence.gates || [])],
       selectedVertex: -1
@@ -1901,40 +1960,103 @@ export class CampFoundationFlow {
 
   // ─── 营地选址模式（2026-12-11：扎营双入口统一——令旗交互 / 军团指令 camp 按钮） ───
 
-  /** 扎营选址外形选项（与面板 chips 同序）。 */
-  static CAMP_SITE_SHAPES = ['circle', 'square', 'hexagon', 'octagon'];
-
   /**
-   * 进入营地选址模式：外形三选（圆/方/正六/正八）+ 尺寸档位 → 虚线半透明 ghost
-   * 随指针移动 → 左键钉住 → 面板「确认扎营」→ 宿主转局部走 campArmy。
+   * 进入营地选址模式（2026-12-24 蓝图营型）：营型清单来自当前蓝图 fenceDefaults.shapes，
+   * 默认「贴合地形」开、尺寸档默认中（660）；左键钉住 → 确认扎营。
    * 扎营前置（s02RevoltConfirmed 门控）由宿主把守，这里只挡重复模式与已立营地。
    */
   startCampSiteSelection({ source = 'command' } = {}) {
     if (this.buildMode) return { ok: false, code: 'buildModeBusy' };
     if (this.isCampReady() === true) return { ok: true, status: 'blocked', code: 'campAlreadyLaid' };
-    const allowedShapes = this.getAllowedCampSiteShapes(1);
-    const defaultShape = allowedShapes.includes('circle') ? 'circle' : allowedShapes[0];
-    this.buildMode = { kind: 'camp-site', shape: defaultShape, radius: Math.min(660, this.campRadius), pinned: null, source };
+    const shapes = this.getCampSiteTemplates(Math.max(1, this.getCampLevel()));
+    if (shapes.length === 0) {
+      this.scene._showScreenTip?.('当前营地蓝图未定义营型（fenceDefaults.shapes），无法选址。', { title: '选址不可用' });
+      return { ok: false, code: 'campShapesUnavailable' };
+    }
+    this._campSitePlanCache.clear();
+    this.buildMode = {
+      kind: 'camp-site',
+      shapeId: shapes[0].id,
+      radius: Math.min(660, this.campRadius),
+      terrainFit: true,
+      pinned: null,
+      source
+    };
     return { ok: true };
   }
 
-  /** 蓝图 effects.siteShapes：当前可用营地外形（缺省/全非法时回退全部标准外形）。 */
-  getAllowedCampSiteShapes(level = null) {
-    const effects = this._blueprintEffects(level != null ? level : Math.max(1, this.getCampLevel()));
-    const allowed = Array.isArray(effects?.siteShapes)
-      ? effects.siteShapes.filter(shape => CampFoundationFlow.CAMP_SITE_SHAPES.includes(shape))
-      : [];
-    return allowed.length > 0 ? allowed : [...CampFoundationFlow.CAMP_SITE_SHAPES];
+  /** 当前等级蓝图的营型列表（fenceDefaults.shapes，规范化后）。 */
+  _getBlueprintFenceShapes(level = null) {
+    const defaults = this._getBlueprintFenceDefaults(level != null ? level : Math.max(1, this.getCampLevel()));
+    const shapes = Array.isArray(defaults?.shapes) ? defaults.shapes : [];
+    return shapes.filter(shape => (
+      shape && typeof shape.id === 'string' && shape.id
+      && shape.ringTemplate && typeof shape.ringTemplate === 'object'
+    ));
   }
 
-  /** 调整选址草稿（面板外形/尺寸 chips 回调；仅选址模式生效）。 */
-  setCampSiteDraft({ shape, radius } = {}) {
-    if (this.buildMode?.kind !== 'camp-site') return { ok: false, code: 'notSelecting' };
-    if (this.getAllowedCampSiteShapes().includes(shape)) this.buildMode.shape = shape;
-    if (Number.isFinite(Number(radius))) {
-      this.buildMode.radius = Math.max(140, Math.min(this.campRadius, Number(radius)));
+  /** 按 id 查找蓝图营型；显式指定 id 找不到返回 null（由调用方显式报错，不静默换形状）。 */
+  _resolveBlueprintFenceShape(level, shapeId) {
+    const shapes = this._getBlueprintFenceShapes(level);
+    if (shapes.length === 0) return null;
+    if (shapeId) return shapes.find(shape => shape.id === shapeId) || null;
+    return shapes[0];
+  }
+
+  /** 旧档 site.shape → 蓝图营型 id（找不到同名/同预设时回退首个营型；已建成栅栏顶点不受影响）。 */
+  _resolveLegacySiteShapeId(level, site) {
+    const shapes = this._getBlueprintFenceShapes(level);
+    if (shapes.length === 0) return null;
+    const raw = typeof site?.shapeId === 'string' && site.shapeId
+      ? site.shapeId
+      : (typeof site?.shape === 'string' ? site.shape : '');
+    const matched = raw
+      ? shapes.find(shape => shape.id === raw || shape.preset === raw)
+      : null;
+    return matched?.id || shapes[0].id;
+  }
+
+  /** 营型模板清单（面板 chips 数据源；含归一化轮廓顶点供小图标绘制；按蓝图对象缓存）。 */
+  getCampSiteTemplates(level = null) {
+    const resolvedLevel = level != null ? level : Math.max(1, this.getCampLevel());
+    const blueprint = this.getCampBlueprint(resolvedLevel);
+    if (blueprint && this._campSiteTemplatesCache.has(blueprint)) {
+      return this._campSiteTemplatesCache.get(blueprint);
     }
-    this.buildMode._validity = null;
+    const templates = this._getBlueprintFenceShapes(resolvedLevel).map(shape => ({
+      id: shape.id,
+      label: shape.label || shape.id,
+      vertices: Array.isArray(shape.ringTemplate?.vertices)
+        ? shape.ringTemplate.vertices
+          .filter(entry => Array.isArray(entry) && Number.isFinite(Number(entry[0])) && Number.isFinite(Number(entry[1])))
+          .map(entry => [Number(entry[0]), Number(entry[1])])
+        : []
+    }));
+    if (blueprint) this._campSiteTemplatesCache.set(blueprint, templates);
+    return templates;
+  }
+
+  /** 蓝图 fenceDefaults.style（或营型覆盖 style）解析为可用栅栏材质键。 */
+  _resolveBlueprintFenceStyleKey(level = 1, shape = null) {
+    const fenceDefaults = this._getBlueprintFenceDefaults(level);
+    const candidate = shape?.style || fenceDefaults?.style;
+    const preferredStyle = candidate && this.fenceConfig?.styles?.[candidate] ? candidate : null;
+    return preferredStyle || (this.fenceConfig?.styles?.wood ? 'wood' : Object.keys(this.fenceConfig?.styles || {})[0]);
+  }
+
+  /** 调整选址草稿（面板营型/尺寸/贴合地形回调；仅选址模式生效）。 */
+  setCampSiteDraft({ shapeId, radius, terrainFit } = {}) {
+    if (this.buildMode?.kind !== 'camp-site') return { ok: false, code: 'notSelecting' };
+    const mode = this.buildMode;
+    if (typeof shapeId === 'string' && shapeId) {
+      const shapes = this._getBlueprintFenceShapes(Math.max(1, this.getCampLevel()));
+      if (shapes.some(shape => shape.id === shapeId)) mode.shapeId = shapeId;
+    }
+    if (Number.isFinite(Number(radius))) {
+      mode.radius = Math.max(140, Math.min(this.campRadius, Number(radius)));
+    }
+    if (typeof terrainFit === 'boolean') mode.terrainFit = terrainFit;
+    this._campSitePlanCache.clear();
     return { ok: true };
   }
 
@@ -1949,86 +2071,309 @@ export class CampFoundationFlow {
   }
 
   _campSiteVertices(center) {
-    return buildRingVertices({
-      shape: this.buildMode.shape,
-      center,
-      radius: this.buildMode.radius
-    });
+    return this._resolveCampSitePlan(center)?.vertices || [];
+  }
+
+  /** 地形自适应采样上下文：复用 SceneTerrainCollision 站立/阻挡判定（含树木/水池）+ 水体多边形。 */
+  _getCampTerrainContext() {
+    const scene = this.scene;
+    const terrainList = scene._terrains instanceof Map
+      ? [...scene._terrains.values()]
+      : (Array.isArray(scene._terrains) ? [...scene._terrains] : []);
+    if (scene.terrain && !terrainList.includes(scene.terrain)) terrainList.push(scene.terrain);
+    let collision = scene._terrainCollision;
+    if (!collision) {
+      collision = new SceneTerrainCollision({ entityRadius: 12 });
+      scene._terrainCollision = collision;
+    }
+    const waterSources = WaterSourceResolver.collectWaterSources(terrainList);
+    const sampleBuildable = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+      for (let index = 0; index < waterSources.length; index += 1) {
+        if (this._pointInPolygon(x, y, waterSources[index].points)) return false;
+      }
+      for (let index = 0; index < terrainList.length; index += 1) {
+        if (collision.isPositionBlocked(terrainList[index], x, y, { entityRadius: 0 })) return false;
+      }
+      return true;
+    };
+    return { terrains: terrainList, waterSources, sampleBuildable };
+  }
+
+  /** 蓝图放置物的占位外扩（半宽 + 向上高度；底部中心锚点口径，缺注册表时保守兜底）。 */
+  _resolveBlueprintObjectExtent(obj) {
+    const kind = obj?.kind || 'item';
+    const registryKey = kind === 'building' ? 'buildings' : (kind === 'item' ? 'items' : null);
+    let definition = null;
+    try {
+      const registry = registryKey ? this.scene.gameLoader?.getRegistry?.(registryKey) : null;
+      definition = registry?.get?.(obj?.ref) ?? registry?.[obj?.ref] ?? null;
+    } catch (error) {
+      definition = null;
+    }
+    const positive = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0);
+    const footprintWidth = positive(definition?.footprint?.width);
+    const width = Math.max(positive(definition?.width), positive(definition?.sprite?.width));
+    const height = Math.max(
+      positive(definition?.height),
+      positive(definition?.sprite?.height),
+      positive(definition?.footprint?.depth)
+    );
+    return {
+      halfWidth: (footprintWidth > 0 ? footprintWidth : (width > 0 ? width : 64)) / 2,
+      top: height > 0 ? height : 64
+    };
+  }
+
+  /** 蓝图布局所有需落位放置物的相对占位点（相对营心，按蓝图对象缓存）：锚点 + 占地外扩四角/顶边。 */
+  _getCampSiteRequiredSpecs(blueprint) {
+    if (!blueprint || typeof blueprint !== 'object') return [];
+    if (this._campRequiredSpecCache.has(blueprint)) return this._campRequiredSpecCache.get(blueprint);
+    const anchor = blueprint.scene?.meta?.campAnchor || blueprint.meta?.campAnchor || null;
+    const ax = Number(anchor?.x);
+    const ay = Number(anchor?.y);
+    const specs = [];
+    if (Number.isFinite(ax) && Number.isFinite(ay)) {
+      const layers = Array.isArray(blueprint.scene?.layers) ? blueprint.scene.layers : [];
+      for (const layer of layers) {
+        for (const obj of (Array.isArray(layer?.objects) ? layer.objects : [])) {
+          if (!obj || !Number.isFinite(Number(obj.x)) || !Number.isFinite(Number(obj.y))) continue;
+          if (obj.type && obj.type !== 'ref') continue;
+          if (!obj.type && !obj.placementId) continue;
+          const dx = Number(obj.x) - ax;
+          const dy = Number(obj.y) - ay;
+          const extent = this._resolveBlueprintObjectExtent(obj);
+          specs.push(
+            [dx, dy],
+            [dx - extent.halfWidth, dy],
+            [dx + extent.halfWidth, dy],
+            [dx - extent.halfWidth, dy - extent.top],
+            [dx + extent.halfWidth, dy - extent.top],
+            [dx, dy - extent.top]
+          );
+        }
+      }
+    }
+    this._campRequiredSpecCache.set(blueprint, specs);
+    return specs;
+  }
+
+  _getCampSiteRequiredPoints(level, center) {
+    const blueprint = this.getCampBlueprint(level);
+    const specs = this._getCampSiteRequiredSpecs(blueprint);
+    return specs.map(([dx, dy]) => ({ x: center.x + dx, y: center.y + dy }));
+  }
+
+  /** 选址合法性的水源距离 + 阻挡校验（terrainFit 用可建谓词，否则沿用碰撞多边形采样）。 */
+  _applyCampSiteValidity(plan, vertices, sampleBuildable = null) {
+    const samples = [];
+    for (let index = 0; index < vertices.length; index += 1) {
+      const [ax, ay] = vertices[index];
+      const [bx, by] = vertices[(index + 1) % vertices.length];
+      samples.push([ax, ay], [(ax + bx) / 2, (ay + by) / 2]);
+    }
+    const sources = WaterSourceResolver.fromScene(this.scene);
+    if (sources.length === 0) {
+      plan.ok = false;
+      plan.code = 'noWaterSource';
+      plan.reason = '场景内没有可用水源';
+      return plan;
+    }
+    let nearestWater = null;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const [sx, sy] of samples) {
+      const near = WaterSourceResolver.nearestSource(sources, sx, sy);
+      if (near && near.distance < nearestDistance) {
+        nearestDistance = near.distance;
+        nearestWater = near;
+      }
+    }
+    plan.waterPoint = nearestWater?.point || null;
+    plan.waterDistance = nearestDistance;
+    if (nearestDistance > this.waterNearRadius) {
+      plan.ok = false;
+      plan.code = 'waterTooFar';
+      plan.reason = `离水源太远：营缘需在水源 ${this.waterNearRadius}px 内（当前 ${Math.round(nearestDistance)}px）`;
+      return plan;
+    }
+    let blocked = false;
+    if (typeof sampleBuildable === 'function') {
+      blocked = samples.some(([sx, sy]) => !sampleBuildable(sx, sy));
+    } else {
+      const shapes = this.scene._terrainBinding?.getCollisionShapes?.() || [];
+      blocked = shapes.some(shape => samples.some(([sx, sy]) => this._pointInPolygon(sx, sy, shape?.points || [])));
+    }
+    if (blocked) {
+      plan.ok = false;
+      plan.code = 'terrainBlocked';
+      plan.reason = '营地压住了障碍物，换个位置';
+      return plan;
+    }
+    plan.ok = true;
+    plan.code = null;
+    plan.reason = null;
+    return plan;
   }
 
   /**
-   * 选址合法性（结果按营心缓存）：①营缘近水源——外形顶点/边中点到最近水源
-   * （semanticRole water shape，世界系）≤ waterNearRadius；②覆盖区采样（顶点/边中点）
-   * 不落入阻挡碰撞多边形。reason 直接用于面板状态行与 tip。
+   * 选址规划解析（ghost 预览 / 面板快照 / 确认共用同一份结果，预览=落成）：
+   * - 关闭贴合地形：严格按所选蓝图营型 ringTemplate 等比展开；
+   * - 开启贴合地形：按地形采样径向裁切，尺寸放不下时自动降档（780→660→540）并标记 downgraded。
    */
-  _validateCampSite(center) {
+  _resolveCampSitePlan(center) {
     const mode = this.buildMode;
-    const cached = mode?._validity;
-    if (cached && cached.centerX === center.x && cached.centerY === center.y) return cached;
-    let validity;
-    const sources = WaterSourceResolver.fromScene(this.scene);
-    if (sources.length === 0) {
-      validity = { ok: false, reason: '场景内没有可用水源', waterPoint: null };
-    } else {
-      const vertices = this._campSiteVertices(center);
-      const samples = [];
-      for (let index = 0; index < vertices.length; index += 1) {
-        const [ax, ay] = vertices[index];
-        const [bx, by] = vertices[(index + 1) % vertices.length];
-        samples.push([ax, ay], [(ax + bx) / 2, (ay + by) / 2]);
-      }
-      let nearestWater = null;
-      let nearestDistance = Number.POSITIVE_INFINITY;
-      for (const [sx, sy] of samples) {
-        const near = WaterSourceResolver.nearestSource(sources, sx, sy);
-        if (near && near.distance < nearestDistance) {
-          nearestDistance = near.distance;
-          nearestWater = near;
-        }
-      }
-      if (nearestDistance > this.waterNearRadius) {
-        validity = {
-          ok: false,
-          reason: `离水源太远：营缘需在水源 ${this.waterNearRadius}px 内（当前 ${Math.round(nearestDistance)}px）`,
-          waterPoint: nearestWater?.point || null,
-          waterDistance: nearestDistance
-        };
-      } else {
-        const shapes = this.scene._terrainBinding?.getCollisionShapes?.() || [];
-        const blockedShape = shapes.find(shape => samples.some(([sx, sy]) => this._pointInPolygon(sx, sy, shape?.points || [])));
-        validity = blockedShape
-          ? { ok: false, reason: '营地压住了障碍物，换个位置', waterPoint: nearestWater?.point || null, waterDistance: nearestDistance }
-          : { ok: true, reason: null, waterPoint: nearestWater?.point || null, waterDistance: nearestDistance };
-      }
+    if (mode?.kind !== 'camp-site' || !center) {
+      return { ok: false, code: 'notSelecting', reason: '未在选址模式', vertices: [], gates: [], requestedRadius: 0, appliedRadius: 0, downgraded: false, terrainFit: false, shapeId: null, shape: null, shapeLabel: '', templateVertices: [], styleKey: 'wood', waterPoint: null, waterDistance: null };
     }
-    if (mode) mode._validity = { ...validity, centerX: center.x, centerY: center.y };
-    return validity;
+    const level = Math.max(1, this.getCampLevel());
+    const cacheKey = `${center.x},${center.y}|${mode.shapeId}|${mode.radius}|${mode.terrainFit === true ? 1 : 0}|${level}`;
+    if (this._campSitePlanCache.has(cacheKey)) return this._campSitePlanCache.get(cacheKey);
+    const defaults = this._getBlueprintFenceDefaults(level);
+    const shape = this._resolveBlueprintFenceShape(level, mode.shapeId);
+    const requestedRadius = Math.max(140, Math.min(this.campRadius, Number(mode.radius) || 660));
+    const plan = {
+      ok: false,
+      code: null,
+      reason: null,
+      centerX: center.x,
+      centerY: center.y,
+      shapeId: shape?.id || mode.shapeId || null,
+      shape,
+      preset: shape?.preset || shape?.id || null,
+      shapeLabel: shape?.label || shape?.id || String(mode.shapeId || ''),
+      terrainFit: mode.terrainFit === true,
+      requestedRadius,
+      appliedRadius: requestedRadius,
+      downgraded: false,
+      vertices: [],
+      gates: [],
+      templateVertices: [],
+      styleKey: this._resolveBlueprintFenceStyleKey(level, shape),
+      waterPoint: null,
+      waterDistance: null
+    };
+    const remember = () => {
+      if (this._campSitePlanCache.size > 256) this._campSitePlanCache.clear();
+      this._campSitePlanCache.set(cacheKey, plan);
+      return plan;
+    };
+    if (!shape || !shape.ringTemplate) {
+      plan.code = 'campShapesUnavailable';
+      plan.reason = '当前等级蓝图未定义可用营型（fenceDefaults.shapes）';
+      return remember();
+    }
+    const gateLimit = Math.max(1, Number(this.fenceConfig?.gateLimit) || DEFAULT_FENCE_GATE_LIMIT);
+    const gateCount = Math.max(1, Number(shape.gateCount || defaults?.gateCount || 1));
+    const template = shape.ringTemplate;
+    const templateVertices = resolveRingTemplateVertices(template, { center, radius: requestedRadius });
+    if (!templateVertices || validateVertices(templateVertices) !== null) {
+      plan.code = 'fenceTemplateInvalid';
+      plan.reason = '蓝图营型环模板无效（顶点过少或间距过近）';
+      return remember();
+    }
+    plan.templateVertices = templateVertices;
+    let vertices = null;
+    let gates = null;
+    let appliedRadius = requestedRadius;
+    let sampleBuildable = null;
+    if (plan.terrainFit) {
+      const terrain = this._getCampTerrainContext();
+      sampleBuildable = terrain.sampleBuildable;
+      const candidates = [requestedRadius];
+      for (const tier of CAMP_SITE_RADIUS_TIERS) {
+        if (tier < requestedRadius - 1e-6 && tier <= this.campRadius && !candidates.includes(tier)) candidates.push(tier);
+      }
+      candidates.sort((a, b) => b - a);
+      const requiredPoints = this._getCampSiteRequiredPoints(level, center);
+      let lastFailure = null;
+      for (const candidateRadius of candidates) {
+        const fit = resolveTerrainFittedRing({
+          template,
+          center,
+          radius: candidateRadius,
+          requiredPoints,
+          gateCount,
+          gateLimit,
+          sampleBuildable,
+          margin: TERRAIN_FIT_MARGIN,
+          minSpacing: MIN_VERTEX_SPACING
+        });
+        if (fit.ok) {
+          vertices = fit.vertices;
+          gates = fit.gates;
+          appliedRadius = candidateRadius;
+          lastFailure = null;
+          break;
+        }
+        lastFailure = fit;
+      }
+      if (!vertices) {
+        plan.code = lastFailure?.code || 'terrainFitFailed';
+        plan.reason = lastFailure?.reason || '当前地形无法容纳所选营型';
+        return remember();
+      }
+    } else {
+      const templateGates = resolveRingTemplateGates(template, templateVertices.length, { gateLimit });
+      vertices = templateVertices;
+      gates = templateGates.length > 0 ? templateGates : this._defaultGateEdges(templateVertices, gateCount);
+    }
+    plan.vertices = vertices;
+    plan.gates = gates;
+    plan.appliedRadius = appliedRadius;
+    plan.downgraded = appliedRadius < requestedRadius - 1e-6;
+    this._applyCampSiteValidity(plan, vertices, sampleBuildable);
+    return remember();
+  }
+
+  /** 选址合法性（ghost 钉住/确认共用）：返回完整规划（含 vertices/gates/降档信息与合法性）。 */
+  _validateCampSite(center) {
+    return this._resolveCampSitePlan(center);
   }
 
   /**
    * 确认扎营选址（面板「确认扎营」回调）：营心取钉住点（未钉住随指针）；
-   * 校验通过返回落点（世界坐标）与外形/半径——宿主转局部坐标走 campArmy，
-   * 营寨内容平移与程序化栅栏由 M3 按 campState.site 消费。
+   * 校验通过返回落点（世界坐标）与最终环顶点/门位/生效半径——宿主转局部坐标走 campArmy，
+   * 营寨内容平移与程序化栅栏由 M3 按 campState.site 消费（顶点即最终事实，建圈不再重算）。
    */
   confirmCampSite() {
     const mode = this.buildMode;
     if (mode?.kind !== 'camp-site') return { ok: false, code: 'notSelecting' };
     const center = this.getCampSiteCenter();
     if (!center) return { ok: true, status: 'blocked', code: 'pointerUnavailable' };
-    const validity = this._validateCampSite(center);
-    if (validity.ok !== true) {
-      this.scene._showScreenTip?.(validity.reason, { title: '营址不当' });
-      return { ok: true, status: 'blocked', code: 'invalidSite', reason: validity.reason };
+    const plan = this._resolveCampSitePlan(center);
+    if (plan.ok !== true) {
+      this.scene._showScreenTip?.(plan.reason, { title: '营址不当' });
+      return { ok: true, status: 'blocked', code: 'invalidSite', reason: plan.reason };
     }
     this.buildMode = null;
-    this._campSiteChoice = { world: { ...center }, shape: mode.shape, radius: mode.radius, source: mode.source };
-    return { ok: true, world: { ...center }, shape: mode.shape, radius: mode.radius, source: mode.source };
+    this._campSiteChoice = {
+      world: { ...center },
+      shapeId: plan.shapeId,
+      radius: plan.appliedRadius,
+      requestedRadius: plan.requestedRadius,
+      terrainFit: plan.terrainFit === true,
+      vertices: plan.vertices.map(entry => [entry[0], entry[1]]),
+      gates: [...plan.gates],
+      source: mode.source
+    };
+    return {
+      ok: true,
+      world: { ...center },
+      shapeId: plan.shapeId,
+      radius: plan.appliedRadius,
+      requestedRadius: plan.requestedRadius,
+      terrainFit: plan.terrainFit === true,
+      vertices: plan.vertices.map(entry => [entry[0], entry[1]]),
+      gates: [...plan.gates],
+      source: mode.source
+    };
   }
 
   /** 取消选址模式（面板「取消」/世界右键/关闭面板）。 */
   cancelCampSite() {
     if (this.buildMode?.kind !== 'camp-site') return { ok: false, code: 'notSelecting' };
     this.buildMode = null;
+    this._campSitePlanCache.clear();
     return { ok: true };
   }
 
@@ -2037,17 +2382,23 @@ export class CampFoundationFlow {
     const mode = this.buildMode;
     if (mode?.kind !== 'camp-site') return null;
     const center = this.getCampSiteCenter();
-    const validity = center
-      ? this._validateCampSite(center)
-      : { ok: false, reason: '将鼠标移入场景以预览营址', waterPoint: null };
+    const plan = center ? this._resolveCampSitePlan(center) : null;
+    const downgradeText = plan?.downgraded
+      ? `地形受限，尺寸已自动由 ${plan.requestedRadius} 降为 ${plan.appliedRadius}（可关闭贴合地形改用原尺寸）`
+      : '';
     return {
-      shape: mode.shape,
-      allowedShapes: this.getAllowedCampSiteShapes(1),
+      shapeId: mode.shapeId,
+      templates: this.getCampSiteTemplates(Math.max(1, this.getCampLevel())),
       radius: mode.radius,
+      requestedRadius: mode.radius,
+      appliedRadius: plan?.appliedRadius ?? mode.radius,
+      downgraded: plan?.downgraded === true,
+      terrainFit: mode.terrainFit !== false,
       pinned: mode.pinned != null,
-      valid: validity.ok === true,
-      reason: validity.reason,
-      waterDistance: validity.waterDistance,
+      valid: plan ? plan.ok === true : false,
+      reason: plan ? plan.reason : '将鼠标移入场景以预览营址',
+      downgradeText,
+      waterDistance: plan?.waterDistance,
       hint: mode.pinned
         ? '营心已钉住（左键解除）。确认后全军开拔扎营。'
         : '移动鼠标预览营址；左键世界钉住营心，右键取消。营缘要靠近水源（水井/溪流）。'
@@ -2328,36 +2679,76 @@ export class CampFoundationFlow {
     return defaults && typeof defaults === 'object' ? defaults : null;
   }
 
-  /** 成圈默认门位边：取边中点最靠南（y 最大）的一条——朝向既有营门/入口方向。 */
+  /** 成圈默认门位边（框架内核 BlueprintFenceGeometry，南门基准）：朝向既有营门/入口方向。 */
   _defaultGateEdge(vertices) {
-    if (!Array.isArray(vertices) || vertices.length < 2) return 0;
-    let best = 0;
-    let bestY = -Infinity;
-    for (let edgeIndex = 0; edgeIndex < vertices.length; edgeIndex += 1) {
-      const [ax, ay] = vertices[edgeIndex];
-      const [bx, by] = vertices[(edgeIndex + 1) % vertices.length];
-      const midY = (ay + by) / 2;
-      if (midY > bestY) {
-        bestY = midY;
-        best = edgeIndex;
-      }
-    }
-    return best;
+    return defaultGateEdges(vertices, 1)[0];
   }
 
   /** 多营门默认门位：南门为基准，按边数均匀分布（受 fenceConfig.gateLimit 限制）。 */
   _defaultGateEdges(vertices, count = 1) {
-    if (!Array.isArray(vertices) || vertices.length < 2) return [0];
-    const gateLimit = Math.max(1, Number(this.fenceConfig?.gateLimit) || 2);
-    const total = Math.max(1, Math.min(gateLimit, vertices.length, Math.floor(Number(count) || 1)));
-    const base = this._defaultGateEdge(vertices);
-    const gates = new Set([base]);
-    let step = 1;
-    while (gates.size < total && step < vertices.length) {
-      gates.add((base + Math.round((vertices.length * step) / total)) % vertices.length);
-      step += 1;
+    return defaultGateEdges(vertices, count, { gateLimit: Math.max(1, Number(this.fenceConfig?.gateLimit) || 2) });
+  }
+
+  _notifyFenceUpdated() {
+    try {
+      this._onFenceUpdated?.();
+    } catch (error) {
+      console.warn('[CampFoundationFlow] onFenceUpdated 回调失败', error);
     }
-    return [...gates];
+  }
+
+  /**
+   * 初次成圈环解析（旧档无选址最终顶点 / 关闭贴合地形回退路径）：
+   * 按蓝图 `fenceDefaults.shapes` 中选中营型的 ringTemplate 等比展开顶点与门位；
+   * 营型缺失或展开非法显式返回 fenceTemplateInvalid（不静默换形状掩盖配置错误）。
+   */
+  _resolveInitialRing(level, { shapeId = null, center, radius } = {}) {
+    const defaults = this._getBlueprintFenceDefaults(level);
+    const gateLimit = Math.max(1, Number(this.fenceConfig?.gateLimit) || DEFAULT_FENCE_GATE_LIMIT);
+    const shape = this._resolveBlueprintFenceShape(level, shapeId || this._resolveLegacySiteShapeId(level, null));
+    const ringTemplate = shape?.ringTemplate && typeof shape.ringTemplate === 'object' ? shape.ringTemplate : null;
+    if (!ringTemplate) {
+      return { ok: false, code: 'fenceTemplateInvalid', error: '蓝图没有可用的营型环模板（fenceDefaults.shapes）' };
+    }
+    const vertices = resolveRingTemplateVertices(ringTemplate, { center, radius });
+    if (!vertices || validateVertices(vertices) !== null) {
+      return { ok: false, code: 'fenceTemplateInvalid', error: '营型环模板展开后顶点不足或间距小于 MIN_VERTEX_SPACING' };
+    }
+    const templateGates = resolveRingTemplateGates(ringTemplate, vertices.length, { gateLimit });
+    const gateCount = Math.max(1, Number(shape.gateCount || defaults?.gateCount || 1));
+    const gates = templateGates.length > 0 ? templateGates : this._defaultGateEdges(vertices, gateCount);
+    return { ok: true, vertices, gates };
+  }
+
+  /**
+   * 主营门世界坐标（营地「即刻启程」交互与距离判定唯一口径）：
+   * 由 fence.vertices + fence.gates 边中点直接计算（不依赖实体是否已生成），排除 breaches 中
+   * 已破口的营门（全破时退回全部营门），取最靠南（y 最大）的一处。未建成/无有效门返回 null。
+   */
+  getPrimaryGateWorldPosition() {
+    const fence = this._campState()?.fence;
+    const vertices = Array.isArray(fence?.vertices) ? fence.vertices : null;
+    if (!fence || !vertices || vertices.length < 3 || !Array.isArray(fence.gates) || fence.gates.length === 0) {
+      return null;
+    }
+    const breaches = new Set(Array.isArray(fence.breaches) ? fence.breaches : []);
+    const candidates = [];
+    for (const raw of fence.gates) {
+      const edgeIndex = Number(raw);
+      if (!Number.isInteger(edgeIndex) || edgeIndex < 0 || edgeIndex >= vertices.length) continue;
+      const a = vertices[edgeIndex];
+      const b = vertices[(edgeIndex + 1) % vertices.length];
+      if (!Array.isArray(a) || !Array.isArray(b)) continue;
+      const x = (Number(a[0]) + Number(b[0])) / 2;
+      const y = (Number(a[1]) + Number(b[1])) / 2;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      candidates.push({ edgeIndex, x, y, breached: breaches.has(`camp-fence-gate-e${edgeIndex}`) });
+    }
+    if (candidates.length === 0) return null;
+    const intact = candidates.filter(entry => !entry.breached);
+    const pool = intact.length > 0 ? intact : candidates;
+    const primary = pool.reduce((best, entry) => (entry.y > best.y ? entry : best), pool[0]);
+    return { x: primary.x, y: primary.y, edgeIndex: primary.edgeIndex };
   }
 
   /** 升级后按蓝图默认栅栏材质切换外观（保留玩家调整过的顶点与门位，不重围栅栏圈）。 */
@@ -2373,6 +2764,7 @@ export class CampFoundationFlow {
     this._clearFenceEntities();
     this._spawnFenceEntities(nextFence);
     this._setCampState({ fence: cloneData(nextFence) });
+    this._notifyFenceUpdated();
     return { ok: true, changed: true, style: styleKey };
   }
 
@@ -2392,7 +2784,9 @@ export class CampFoundationFlow {
       return { ok: true, status: 'blocked', code: 'materialsRequired' };
     }
     const fenceState = {
+      built: true,
       style: styleKey,
+      preset: shape,
       vertices: vertices.map(entry => [entry[0], entry[1]]),
       gates
     };
@@ -2402,6 +2796,7 @@ export class CampFoundationFlow {
       fence: cloneData(fenceState),
       lastCheckpointId: 'checkpoint.camp.fenceBuilt'
     });
+    this._notifyFenceUpdated();
     scene._showScreenTip?.(
       `${style.name}成圈：${this._fenceEntityCount()} 段栅栏与营门已经立起（圈上留有营门）。`,
       { title: '栅栏成圈' }
@@ -2436,7 +2831,9 @@ export class CampFoundationFlow {
     const mode = this.buildMode;
     if (mode?.kind !== 'fence-adjust') return { ok: false, code: 'notAdjusting' };
     const fenceState = {
+      built: true,
       style: mode.styleKey,
+      preset: mode.preset || null,
       vertices: mode.vertices.map(entry => [entry[0], entry[1]]),
       gates: [...(mode.gateEdges || [])]
     };
@@ -2446,6 +2843,7 @@ export class CampFoundationFlow {
       fence: cloneData(fenceState),
       lastCheckpointId: 'checkpoint.camp.fenceAdjusted'
     });
+    this._notifyFenceUpdated();
     scene._showScreenTip?.('栅栏布局已调整并立起。', { title: '栅栏调整' });
     void this._requestCheckpoint('checkpoint.camp.fenceAdjusted').catch(error => {
       console.warn('[CampFoundationFlow] 栅栏调整检查点失败', error);
@@ -2524,10 +2922,12 @@ export class CampFoundationFlow {
     const scene = this.scene;
     const style = this.fenceConfig?.styles?.[fenceState?.style];
     if (!style) return;
+    const gateVisual = resolveFencePresetGateVisual(fenceState?.preset);
     const plan = planRingSegments({
       vertices: fenceState.vertices || [],
       segmentLength: style.segmentLength,
-      gateEdges: fenceState.gates || []
+      gateEdges: fenceState.gates || [],
+      gateLength: style.segmentLength * gateVisual.gateLengthFactor
     });
     if (plan.error) {
       console.warn('[CampFoundationFlow] 栅栏环规划失败', plan.error);
@@ -2546,7 +2946,7 @@ export class CampFoundationFlow {
     for (const gate of plan.gates) {
       const segId = `camp-fence-gate-e${gate.edgeIndex}`;
       if (breachSet.has(segId)) continue;
-      const entity = this._spawnFenceSegmentEntity(segId, gate, style, 'gate');
+      const entity = this._spawnFenceSegmentEntity(segId, gate, style, 'gate', gateVisual);
       if (entity && openSet.has(segId)) this._setGateOpen(entity, segId, true);
     }
     // 角柱件暂不生成（无专属小图，段端点搭接已视觉连续）；plan.vertexPosts 保留供后续补图使用
@@ -2557,8 +2957,11 @@ export class CampFoundationFlow {
     return this._fenceEntities.length;
   }
 
-  _spawnFenceSegmentEntity(id, segment, style, pieceKind) {
+  _spawnFenceSegmentEntity(id, segment, style, pieceKind, gateVisual = null) {
     const scene = this.scene;
+    const gateHeightScale = pieceKind === 'gate'
+      ? Math.max(0.5, Number(gateVisual?.gateHeightScale) || 1)
+      : 1;
     const entity = scene.entityFactory?.createBuilding?.({
       id,
       name: pieceKind === 'gate' ? '营门' : style.name,
@@ -2571,7 +2974,7 @@ export class CampFoundationFlow {
       // 2.5D 栅栏视觉衔接：栅栏图非透明内容只占约 0.89 宽，按段长×1.15 绘制让相邻段
       // 边缘轻叠、环上不露缝（碰撞多边形仍按段长，不受视觉展宽影响）。
       width: Math.max(24, Math.round(segment.length * (pieceKind === 'gate' ? 1 : 1.15))),
-      height: pieceKind === 'gate' ? Math.max(48, Math.round(style.height * 1.1)) : style.height
+      height: pieceKind === 'gate' ? Math.max(48, Math.round(style.height * 1.1 * gateHeightScale)) : style.height
     });
     if (!entity) return null;
     const transform = entity.getComponent?.('transform');
@@ -2626,7 +3029,16 @@ export class CampFoundationFlow {
     const scene = this.scene;
     if (scene.currentSceneId !== 'S02') return;
     this._campBuildReconciled = true;
-    const fence = this._campState()?.fence;
+    let fence = this._campState()?.fence;
+    // 旧档迁移（2026-12-23 built:true 根修）：此前成圈代码漏写 built，但存档里已有合法顶点+门位——
+    // 按既有顶点恢复 built:true 与实体，避免读档把玩家调整过的环覆盖成默认圆环。
+    if (fence && fence.built !== true
+      && Array.isArray(fence.vertices) && fence.vertices.length >= 3
+      && validateVertices(fence.vertices) === null
+      && Array.isArray(fence.gates) && fence.gates.length > 0) {
+      fence = { ...cloneData(fence), built: true };
+      this._setCampState({ fence });
+    }
     if (fence?.built === true) {
       this._spawnFenceEntities(fence, { breaches: fence.breaches, gateOpen: fence.gateOpen });
     } else if (this.isCampReady() === true) {
@@ -2634,6 +3046,7 @@ export class CampFoundationFlow {
       // 状态缺失时按选址/锚位程序化补圈（幂等，walls 事实随圈提交）
       this._buildCampSiteFence();
     }
+    this._notifyFenceUpdated();
     this._ensureCampBuildEntities();
     // M3：驻守箭塔恢复自动射击（弓箭手乘员为运行时实体不入档，射击运行态按 garrison 事实重建）
     const buildings = this._campState()?.buildings || {};
@@ -2814,9 +3227,12 @@ export class CampFoundationFlow {
       this._drawGhostBuilding(ctx, camera, point, buildable, valid);
     } else if (mode.kind === 'fence-place') {
       const vertices = this._fenceDraftVertices();
+      const placeSegmentLength = this.fenceConfig?.styles?.[mode.styleKey]?.segmentLength || 96;
+      const placeVisual = resolveFencePresetGateVisual(mode.shape);
       const plan = planRingSegments({
-        vertices, segmentLength: this.fenceConfig?.styles?.[mode.styleKey]?.segmentLength || 96,
-        gateEdges: [this._defaultGateEdge(vertices)]
+        vertices, segmentLength: placeSegmentLength,
+        gateEdges: [this._defaultGateEdge(vertices)],
+        gateLength: placeSegmentLength * placeVisual.gateLengthFactor
       });
       this._drawCampRadius(ctx, camera, center);
       this._drawRingDraft(ctx, camera, plan, { draft: true, selectedVertex: -1 });
@@ -2827,10 +3243,13 @@ export class CampFoundationFlow {
         this._drawCampSiteGhost(ctx, camera, siteCenter, mode, validity);
       }
     } else if (mode.kind === 'fence-adjust') {
+      const adjustSegmentLength = this.fenceConfig?.styles?.[mode.styleKey]?.segmentLength || 96;
+      const adjustVisual = resolveFencePresetGateVisual(mode.preset);
       const plan = planRingSegments({
         vertices: mode.vertices,
-        segmentLength: this.fenceConfig?.styles?.[mode.styleKey]?.segmentLength || 96,
-        gateEdges: mode.gateEdges
+        segmentLength: adjustSegmentLength,
+        gateEdges: mode.gateEdges,
+        gateLength: adjustSegmentLength * adjustVisual.gateLengthFactor
       });
       this._drawRingDraft(ctx, camera, plan, {
         draft: false,
@@ -2843,38 +3262,100 @@ export class CampFoundationFlow {
   }
 
   /**
-   * 扎营选址 ghost：虚线外形轮廓 + 半透明填充（绿=合法/红=非法，2026-12-11 需求），
-   * 中心十字与钉住标记、最近水源指示虚线与水点标记、半径读数。
+   * 选址预览的栅栏环规划：按计划样式段长离散化 + 计划最终门位（与成圈消费同一 vertices/gates）。
    */
-  _drawCampSiteGhost(ctx, camera, center, mode, validity) {
-    const valid = validity?.ok === true;
-    const outline = valid ? 'rgba(143, 214, 161, 0.95)' : 'rgba(232, 70, 58, 0.95)';
-    const fill = valid ? 'rgba(143, 214, 161, 0.14)' : 'rgba(232, 70, 58, 0.12)';
+  _campSiteRingPlan(plan) {
+    const vertices = Array.isArray(plan?.vertices) ? plan.vertices : [];
+    const style = this.fenceConfig?.styles?.[plan?.styleKey]
+      || this.fenceConfig?.styles?.[this._resolveBlueprintFenceStyleKey(this.getCampLevel())];
+    const siteSegmentLength = style?.segmentLength || 96;
+    const siteVisual = resolveFencePresetGateVisual(plan?.preset);
+    return planRingSegments({
+      vertices,
+      segmentLength: siteSegmentLength,
+      gateEdges: Array.isArray(plan?.gates) ? plan.gates : [],
+      gateLength: siteSegmentLength * siteVisual.gateLengthFactor
+    });
+  }
+
+  /**
+   * 扎营选址 ghost（2026-12-24 蓝图营型 + 地形贴合）：
+   * 地面虚线外框（当前营型/尺寸最终环，绿=合法/红=非法）为主，叠加半透明填充、
+   * 弱化栅栏段刻度与蓝色门位；地形贴合时叠加原模板淡色虚影对比；保留水源指示与降档/门数标注。
+   */
+  _drawCampSiteGhost(ctx, camera, center, mode, plan) {
+    const valid = plan?.ok === true;
+    const fill = valid ? 'rgba(143, 214, 161, 0.12)' : 'rgba(232, 70, 58, 0.12)';
     const toScreen = point => camera.worldToScreen(point.x, point.y);
-    const vertices = this._campSiteVertices(center);
+    const vertices = Array.isArray(plan?.vertices) ? plan.vertices : [];
+    const hasRing = vertices.length >= 3;
+    const ringPlan = hasRing ? this._campSiteRingPlan(plan) : null;
     ctx.save();
-    // 半透明填充 + 虚线轮廓（世界多边形逐顶点投影）
-    ctx.beginPath();
-    let firstScreen = null;
-    for (let index = 0; index < vertices.length; index += 1) {
-      const screen = toScreen({ x: vertices[index][0], y: vertices[index][1] });
-      if (!screen) continue;
-      if (!firstScreen) firstScreen = screen;
-      if (index === 0) ctx.moveTo(screen.x, screen.y);
-      else ctx.lineTo(screen.x, screen.y);
-    }
-    if (firstScreen) {
+
+    const traceRing = (ring, strokeStyle, lineWidth, dash) => {
+      ctx.beginPath();
+      let first = null;
+      for (let index = 0; index < ring.length; index += 1) {
+        const screen = toScreen({ x: ring[index][0], y: ring[index][1] });
+        if (!screen) continue;
+        if (!first) first = screen;
+        if (index === 0) ctx.moveTo(screen.x, screen.y);
+        else ctx.lineTo(screen.x, screen.y);
+      }
+      if (!first) return null;
       ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([10, 6]);
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth || 2;
+      if (Array.isArray(dash) && dash.length > 0) ctx.setLineDash(dash);
+      else ctx.setLineDash([]);
       ctx.stroke();
       ctx.setLineDash([]);
+      return first;
+    };
+
+    if (hasRing) {
+      // 地形贴合时叠加原模板淡色虚影（对比裁切前后）
+      const templateVertices = Array.isArray(plan?.templateVertices) ? plan.templateVertices : [];
+      const ringDiffers = templateVertices.length >= 3 && (
+        templateVertices.length !== vertices.length
+        || templateVertices.some((entry, index) => (
+          Math.abs(Number(entry[0]) - Number(vertices[index][0])) > 0.5
+          || Math.abs(Number(entry[1]) - Number(vertices[index][1])) > 0.5
+        ))
+      );
+      if (plan?.terrainFit && ringDiffers) {
+        traceRing(templateVertices, 'rgba(240, 208, 128, 0.26)', 1.2, [5, 5]);
+      }
+      // 半透明填充（合法性着色）
+      ctx.beginPath();
+      let firstScreen = null;
+      for (let index = 0; index < vertices.length; index += 1) {
+        const screen = toScreen({ x: vertices[index][0], y: vertices[index][1] });
+        if (!screen) continue;
+        if (!firstScreen) firstScreen = screen;
+        if (index === 0) ctx.moveTo(screen.x, screen.y);
+        else ctx.lineTo(screen.x, screen.y);
+      }
+      if (firstScreen) {
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      // 弱化段刻度 + 门位蓝标
+      if (ringPlan?.error == null && ringPlan?.segments?.length) {
+        this._drawRingDraft(ctx, camera, ringPlan, { draft: true, subtle: true });
+      }
+      // 地面虚线外框（主）：压在最上层，保证形状/尺寸一眼可读
+      traceRing(
+        vertices,
+        valid ? 'rgba(143, 214, 161, 0.95)' : 'rgba(232, 70, 58, 0.95)',
+        2,
+        [10, 6]
+      );
     }
+
     // 水源指示虚线（营心 → 最近水点）+ 水点标记
-    const waterPoint = validity?.waterPoint;
+    const waterPoint = plan?.waterPoint;
     if (waterPoint) {
       const centerScreen = toScreen(center);
       const waterScreen = toScreen(waterPoint);
@@ -2892,7 +3373,7 @@ export class CampFoundationFlow {
         ctx.stroke();
       }
     }
-    // 中心十字 + 钉住标记 + 半径读数
+    // 中心十字 + 钉住标记 + 形状/尺寸/门数标注（降档显式提示）
     const centerScreen = toScreen(center);
     if (centerScreen) {
       ctx.strokeStyle = valid ? 'rgba(240, 208, 128, 0.95)' : 'rgba(232, 70, 58, 0.9)';
@@ -2912,8 +3393,16 @@ export class CampFoundationFlow {
       ctx.font = '12px Microsoft YaHei, Arial';
       ctx.fillStyle = valid ? 'rgba(240, 208, 128, 0.95)' : 'rgba(232, 70, 58, 0.95)';
       ctx.textAlign = 'center';
-      const label = mode.pinned ? `已钉住 · 半径 ${mode.radius}` : `半径 ${mode.radius}`;
-      ctx.fillText(label, centerScreen.x, centerScreen.y - mode.radius * 0.6 - 12);
+      const gateCount = ringPlan?.error == null && Array.isArray(ringPlan?.gates) ? ringPlan.gates.length : 0;
+      const appliedRadius = plan?.appliedRadius ?? mode.radius;
+      const parts = [];
+      if (plan?.shapeLabel) parts.push(plan.shapeLabel);
+      parts.push(`半径 ${appliedRadius}`);
+      if (gateCount > 0) parts.push(`${gateCount} 门`);
+      if (plan?.downgraded) parts.push(`地形受限已降档（原 ${plan.requestedRadius}）`);
+      else if (plan?.terrainFit) parts.push('贴合地形');
+      const label = `${mode.pinned ? '已钉住 · ' : ''}${parts.join(' · ')}`;
+      ctx.fillText(label, centerScreen.x, centerScreen.y - appliedRadius * 0.6 - 12);
       ctx.textAlign = 'left';
     }
     ctx.restore();
@@ -2950,10 +3439,11 @@ export class CampFoundationFlow {
     ctx.stroke();
   }
 
-  _drawRingDraft(ctx, camera, plan, { draft, vertices, selectedVertex, gateEdges }) {
+  _drawRingDraft(ctx, camera, plan, { draft, vertices, selectedVertex, gateEdges, subtle }) {
     const toScreen = point => camera.worldToScreen(point.x, point.y);
-    // 段刻度线（连续视觉预览）
-    ctx.lineWidth = 4;
+    const soft = subtle === true;
+    // 段刻度线（连续视觉预览；选址 ghost 下弱化为辅助）
+    ctx.lineWidth = soft ? 2.5 : 4;
     ctx.lineCap = 'round';
     for (const segment of plan.segments) {
       const [ax, ay] = [
@@ -2967,7 +3457,9 @@ export class CampFoundationFlow {
       const start = toScreen({ x: ax, y: ay });
       const end = toScreen({ x: bx, y: by });
       if (!start || !end) continue;
-      ctx.strokeStyle = draft ? 'rgba(201, 162, 39, 0.75)' : 'rgba(240, 208, 128, 0.9)';
+      ctx.strokeStyle = draft
+        ? (soft ? 'rgba(201, 162, 39, 0.4)' : 'rgba(201, 162, 39, 0.75)')
+        : 'rgba(240, 208, 128, 0.9)';
       ctx.beginPath();
       ctx.moveTo(start.x, start.y);
       ctx.lineTo(end.x, end.y);
@@ -2976,8 +3468,8 @@ export class CampFoundationFlow {
     for (const gate of plan.gates) {
       const screen = toScreen(gate);
       if (!screen) continue;
-      ctx.strokeStyle = 'rgba(143, 199, 255, 0.95)';
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = soft ? 'rgba(143, 199, 255, 0.85)' : 'rgba(143, 199, 255, 0.95)';
+      ctx.lineWidth = soft ? 3.5 : 5;
       const half = gate.length / 2;
       const start = toScreen({ x: gate.x - Math.cos(gate.angle) * half, y: gate.y - Math.sin(gate.angle) * half });
       const end = toScreen({ x: gate.x + Math.cos(gate.angle) * half, y: gate.y + Math.sin(gate.angle) * half });
@@ -2992,9 +3484,9 @@ export class CampFoundationFlow {
     for (const post of plan.vertexPosts) {
       const screen = toScreen(post);
       if (!screen) continue;
-      ctx.fillStyle = 'rgba(240, 208, 128, 0.9)';
+      ctx.fillStyle = soft ? 'rgba(240, 208, 128, 0.45)' : 'rgba(240, 208, 128, 0.9)';
       ctx.beginPath();
-      ctx.arc(screen.x, screen.y, 3.5, 0, Math.PI * 2);
+      ctx.arc(screen.x, screen.y, soft ? 2.5 : 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
     if (draft !== true) {
@@ -3338,10 +3830,12 @@ export class CampFoundationFlow {
     if (!style) return [];
     const breaches = Array.isArray(fenceState.breaches) ? fenceState.breaches : [];
     if (breaches.length === 0) return [];
+    const breachGateVisual = resolveFencePresetGateVisual(fenceState?.preset);
     const plan = planRingSegments({
       vertices: fenceState.vertices || [],
       segmentLength: style.segmentLength,
-      gateEdges: fenceState.gates || []
+      gateEdges: fenceState.gates || [],
+      gateLength: style.segmentLength * breachGateVisual.gateLengthFactor
     });
     const byId = new Map();
     for (const segment of plan.segments) {
@@ -3389,7 +3883,10 @@ export class CampFoundationFlow {
       return true;
     }
     const pieceKind = String(breach.segId).startsWith('camp-fence-gate-') ? 'gate' : 'wall';
-    const entity = this._spawnFenceSegmentEntity(breach.segId, breach, style, pieceKind);
+    const entity = this._spawnFenceSegmentEntity(
+      breach.segId, breach, style, pieceKind,
+      pieceKind === 'gate' ? resolveFencePresetGateVisual(fenceState?.preset) : null
+    );
     if (entity) {
       const breaches = new Set(Array.isArray(fenceState.breaches) ? fenceState.breaches : []);
       breaches.delete(breach.segId);

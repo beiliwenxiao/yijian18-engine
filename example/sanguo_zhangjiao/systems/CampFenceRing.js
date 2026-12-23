@@ -1,85 +1,59 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- *
+ * 
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
  * @author    刘枭 (beiliwenxiao)
  * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
 /**
  * CampFenceRing - 栅栏环纯函数规划（camp-building-plan.md M2，决策点 2）
  *
+ * 环几何内核（buildRingVertices/validateVertices/planRingSegments/默认门位）已上移框架层
+ * src/core/blueprint/BlueprintFenceGeometry.js（单一来源，2026-12-23 编辑器蓝图栅栏预览层
+ * 接入）——本模块 re-export 保持既有引用不变，另保留顶点编辑/拾取/碰撞多边形等
+ * 调整模式专用函数（营型模板自 2026-12-24 起由建筑蓝图 fenceDefaults.shapes 定义）。
+ *
  * 数据模型（单一事实源）：栅栏环 = 顶点序列（闭合折线，世界坐标）+ 材质造型 + 门位边集合。
  * - 段不进存档：边按标准段长离散化生成段（位置/朝向/长度），顶点处放角柱；
  *   「调整模式」编辑顶点而非单段，重排后环始终闭合连续（决策点：视觉连续）。
  * - 门位边：该边不生成栅栏段而生成营门（决策点：栅栏环上要有营寨的门，每环限 1~2 门）。
- * - 形状三选：circle（半径采样顶点）/ square（四角）/ polygon（自由顶点，调整模式产出）。
  * - 2.5D：世界 y 轴按 0.6 压缩（引擎黄金角散布/复活圈同款透视比）。
- *
- * 全部为纯函数：输入顶点/参数，输出新数据或规划结果，不持有运行时状态。
  */
 
-/** 圆形采样顶点数（顶点越密，近似弧线越平滑；段长离散化在边上二次切分）。 */
-export const CIRCLE_VERTEX_COUNT = 12;
-/** 环顶点数下限（低于 3 无法闭合）。 */
-export const MIN_VERTEX_COUNT = 3;
-/** 相邻顶点最小间距（px）：低于此值的移动/加点被拒绝，防止段退化重叠。 */
-export const MIN_VERTEX_SPACING = 24;
-/** 2.5D 纵向透视压缩比（与黄金角散布/复活圈同源）。 */
-export const Y_SCALE = 0.6;
+import {
+  CIRCLE_VERTEX_COUNT,
+  MIN_VERTEX_COUNT,
+  MIN_VERTEX_SPACING,
+  Y_SCALE,
+  buildRingVertices,
+  validateVertices,
+  planRingSegments,
+  defaultGateEdge,
+  defaultGateEdges
+} from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
+
+export {
+  CIRCLE_VERTEX_COUNT,
+  MIN_VERTEX_COUNT,
+  MIN_VERTEX_SPACING,
+  Y_SCALE,
+  buildRingVertices,
+  validateVertices,
+  planRingSegments,
+  defaultGateEdge,
+  defaultGateEdges
+};
+
+// 营型（圆/方/八边/直营/六花/偃月等）自 2026-12-24 起由各等级建筑蓝图 fenceDefaults.shapes
+// 定义并下发给选址面板；本模块只保留栅栏环几何/顶点编辑/碰撞多边形等通用内核与 buildRingVertices
+// 预设几何（旧档/编辑模板按需调用），不再硬编码运行时营型清单。
 
 const distance = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
-
-/**
- * 形状 → 顶点序列（闭合折线，世界坐标）。
- * @param {{shape:'circle'|'square'|'hexagon'|'octagon', center:{x,y}, radius:number}} spec
- * @returns {Array<[number, number]>} 顶点数组（最后一个顶点不重复首顶点，环由遍历闭合）
- */
-export function buildRingVertices({ shape = 'circle', center = { x: 0, y: 0 }, radius = 200 } = {}) {
-  const cx = Number(center?.x) || 0;
-  const cy = Number(center?.y) || 0;
-  const r = Math.max(60, Number(radius) || 200);
-  const vertices = [];
-  if (shape === 'square') {
-    // 方形营寨：宽 2r，高 2r×0.6（2.5D 纵向压缩），四角顶点
-    vertices.push([cx - r, cy - r * Y_SCALE], [cx + r, cy - r * Y_SCALE],
-      [cx + r, cy + r * Y_SCALE], [cx - r, cy + r * Y_SCALE]);
-    return vertices;
-  }
-  if (shape === 'hexagon' || shape === 'octagon') {
-    // 正多边形营寨（2026-12-11 营地选址）：从正北起顺时针采样，2.5D 纵向压缩与圆/方同源
-    const sides = shape === 'hexagon' ? 6 : 8;
-    for (let index = 0; index < sides; index += 1) {
-      const angle = -Math.PI / 2 + (Math.PI * 2 * index) / sides;
-      vertices.push([
-        Math.round((cx + Math.cos(angle) * r) * 100) / 100,
-        Math.round((cy + Math.sin(angle) * r * Y_SCALE) * 100) / 100
-      ]);
-    }
-    return vertices;
-  }
-  // 圆形（椭圆近似）：从正北起顺时针采样
-  for (let index = 0; index < CIRCLE_VERTEX_COUNT; index += 1) {
-    const angle = -Math.PI / 2 + (Math.PI * 2 * index) / CIRCLE_VERTEX_COUNT;
-    vertices.push([
-      Math.round((cx + Math.cos(angle) * r) * 100) / 100,
-      Math.round((cy + Math.sin(angle) * r * Y_SCALE) * 100) / 100
-    ]);
-  }
-  return vertices;
-}
-
-/** 顶点数/间距守卫：返回 null（合法）或拒绝原因码。 */
-export function validateVertices(vertices = []) {
-  if (!Array.isArray(vertices) || vertices.length < MIN_VERTEX_COUNT) return 'tooFewVertices';
-  for (let index = 0; index < vertices.length; index += 1) {
-    const [ax, ay] = vertices[index];
-    const [bx, by] = vertices[(index + 1) % vertices.length];
-    if (![ax, ay, bx, by].every(Number.isFinite)) return 'invalidVertex';
-    if (distance(ax, ay, bx, by) < MIN_VERTEX_SPACING) return 'vertexTooClose';
-  }
-  return null;
-}
 
 /**
  * 顶点编辑操作（返回新顶点数组；非法时返回 null）。
@@ -114,58 +88,6 @@ export function removeVertex(vertices, index) {
   if (vertices.length - 1 < MIN_VERTEX_COUNT) return null;
   const next = vertices.filter((_, entryIndex) => entryIndex !== index).map(entry => [...entry]);
   return validateVertices(next) === null ? next : null;
-}
-
-/**
- * 环 → 段规划：边按段长离散化；门位边整条产出一个门件。
- * @param {Object} spec
- * @param {Array<[number, number]>} spec.vertices - 闭合折线顶点（世界坐标）
- * @param {number} spec.segmentLength - 标准段长（材质造型决定）
- * @param {number[]} [spec.gateEdges] - 门位边下标集合
- * @returns {{segments:Array, gates:Array, vertexPosts:Array, error:string|null}}
- *   segments: {x,y,angle,length}（中点/朝向/长度，angle 为边方向弧度）
- *   gates:    {edgeIndex,x,y,angle,length}
- *   vertexPosts: {x,y}（角柱，跳过与门位边相邻的角，避免与门件重叠）
- */
-export function planRingSegments({ vertices = [], segmentLength = 96, gateEdges = [] } = {}) {
-  const error = validateVertices(vertices);
-  if (error) return { segments: [], gates: [], vertexPosts: [], error };
-  const length = Math.max(48, Number(segmentLength) || 96);
-  const gateSet = new Set((Array.isArray(gateEdges) ? gateEdges : [])
-    .map(edge => Math.floor(Number(edge)))
-    .filter(edge => Number.isInteger(edge) && edge >= 0 && edge < vertices.length));
-  const segments = [];
-  const gates = [];
-  const gateVertexIndexes = new Set();
-  for (let edgeIndex = 0; edgeIndex < vertices.length; edgeIndex += 1) {
-    const [ax, ay] = vertices[edgeIndex];
-    const [bx, by] = vertices[(edgeIndex + 1) % vertices.length];
-    const edgeLength = distance(ax, ay, bx, by);
-    const angle = Math.atan2(by - ay, bx - ax);
-    if (gateSet.has(edgeIndex)) {
-      gates.push({ edgeIndex, x: (ax + bx) / 2, y: (ay + by) / 2, angle, length: edgeLength });
-      gateVertexIndexes.add(edgeIndex);
-      gateVertexIndexes.add((edgeIndex + 1) % vertices.length);
-      continue;
-    }
-    const count = Math.max(1, Math.ceil(edgeLength / length));
-    for (let piece = 0; piece < count; piece += 1) {
-      const t0 = piece / count;
-      const t1 = (piece + 1) / count;
-      segments.push({
-        edgeIndex,
-        pieceIndex: piece,
-        x: ax + (bx - ax) * (t0 + t1) / 2,
-        y: ay + (by - ay) * (t0 + t1) / 2,
-        angle,
-        length: edgeLength * (t1 - t0)
-      });
-    }
-  }
-  const vertexPosts = vertices
-    .map((entry, index) => ({ x: entry[0], y: entry[1], index }))
-    .filter(entry => !gateVertexIndexes.has(entry.index));
-  return { segments, gates, vertexPosts, error: null };
 }
 
 /**
@@ -241,10 +163,12 @@ export default {
   Y_SCALE,
   buildRingVertices,
   validateVertices,
+  planRingSegments,
+  defaultGateEdge,
+  defaultGateEdges,
   moveVertex,
   addVertexOnEdge,
   removeVertex,
-  planRingSegments,
   pickVertex,
   pickEdge,
   segmentColliderPolygon,

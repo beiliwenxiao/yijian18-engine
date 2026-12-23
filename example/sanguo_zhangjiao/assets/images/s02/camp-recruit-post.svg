@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 104" width="150" height="104">
+  <!-- 征召处（斜45° 3/4 视角）：招兵木亭 + 黄巾旗幡，门开在右下墙面 -->
+  <defs>
+    <linearGradient id="recruitWallL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b68b5c"/>
+      <stop offset="1" stop-color="#8c6139"/>
+    </linearGradient>
+    <linearGradient id="recruitWallR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d0a674"/>
+      <stop offset="1" stop-color="#a67a4a"/>
+    </linearGradient>
+    <linearGradient id="recruitRoof" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7a4a2b"/>
+      <stop offset="1" stop-color="#5d3d22"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="75" cy="98" rx="64" ry="5" fill="#000000" opacity="0.17"/>
+  <!-- 左墙 -->
+  <polygon points="18,58 72,84 72,98 18,72" fill="url(#recruitWallL)" stroke="#4a2f1a" stroke-width="3"/>
+  <!-- 右墙 -->
+  <polygon points="72,84 132,54 132,68 72,98" fill="url(#recruitWallR)" stroke="#4a2f1a" stroke-width="3"/>
+  <!-- 右墙登记窗口 -->
+  <polygon points="90,76 112,65 112,80 90,91" fill="#2b1c10" stroke="#4a2f1a" stroke-width="2"/>
+  <!-- 左墙门 -->
+  <polygon points="34,72 54,82 54,96 34,86" fill="#5c3a1e" stroke="#3c2716" stroke-width="2.5"/>
+  <!-- 旗杆与黄巾旗 -->
+  <line x1="124" y1="60" x2="124" y2="18" stroke="#3c2716" stroke-width="2.5"/>
+  <polygon points="124,20 146,26 124,34" fill="#d8b23a" stroke="#8a6d1d" stroke-width="2"/>
+  <polygon points="124,34 140,38 124,44" fill="#b03a2e" stroke="#7a241c" stroke-width="1.5"/>
+  <!-- 菱形坡顶 -->
+  <polygon points="10,54 72,86 140,50 80,16" fill="url(#recruitRoof)" stroke="#3c2716" stroke-width="3"/>
+  <polygon points="10,54 72,86 80,16" fill="#5f3c22" opacity="0.45"/>
+  <polyline points="30,48 80,21 122,44" fill="none" stroke="#3c2716" stroke-width="1.8"/>
+</svg>

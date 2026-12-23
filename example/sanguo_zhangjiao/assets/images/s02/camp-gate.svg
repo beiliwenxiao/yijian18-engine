@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 92" width="150" height="92">
+  <!-- 营门（斜45° 3/4 视角）：双柱木门楼 + 菱形门楣坡顶，门洞朝左下 -->
+  <defs>
+    <linearGradient id="campGateWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b68b5c"/>
+      <stop offset="1" stop-color="#845632"/>
+    </linearGradient>
+    <linearGradient id="campGateRoof" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7a4a2b"/>
+      <stop offset="1" stop-color="#57391f"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="75" cy="88" rx="66" ry="4" fill="#000000" opacity="0.16"/>
+  <!-- 左门柱 -->
+  <polygon points="20,32 34,38 34,84 20,78" fill="url(#campGateWood)" stroke="#4a2f1a" stroke-width="3"/>
+  <polygon points="34,38 42,34 42,80 34,84" fill="#6f4726" stroke="#4a2f1a" stroke-width="2.5"/>
+  <!-- 右门柱 -->
+  <polygon points="108,32 122,26 122,72 108,78" fill="url(#campGateWood)" stroke="#4a2f1a" stroke-width="3"/>
+  <polygon points="100,36 108,32 108,78 100,82" fill="#6f4726" stroke="#4a2f1a" stroke-width="2.5"/>
+  <!-- 门洞阴影与半开门扇（朝左下） -->
+  <polygon points="42,42 100,40 100,82 42,86" fill="#2b1c10" opacity="0.55"/>
+  <polygon points="44,46 58,42 58,82 44,86" fill="#8a5a33" stroke="#3c2716" stroke-width="2"/>
+  <!-- 门楣横梁 -->
+  <polygon points="14,32 108,30 134,26 46,22" fill="#9c6b3f" stroke="#4a2f1a" stroke-width="2.5"/>
+  <!-- 菱形门楼顶 -->
+  <polygon points="8,30 76,46 142,24 82,2" fill="url(#campGateRoof)" stroke="#3c2716" stroke-width="3"/>
+  <polygon points="8,30 76,46 82,2" fill="#5f3c22" opacity="0.45"/>
+  <polyline points="28,24 82,8 122,20" fill="none" stroke="#3c2716" stroke-width="1.8"/>
+  <!-- 顶脊黄巾布条 -->
+  <polygon points="76,10 82,6 88,10 88,20 82,16 76,20" fill="#d8b23a" stroke="#8a6d1d" stroke-width="1.5"/>
+</svg>

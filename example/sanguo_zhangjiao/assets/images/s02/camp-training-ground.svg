@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 110" width="210" height="110">
+  <!-- 训练场（斜45° 3/4 视角）：菱形夯土校场 + 木栅围栏 + 草人靶与兵器架 -->
+  <defs>
+    <linearGradient id="trainGround" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b89a6c"/>
+      <stop offset="1" stop-color="#8d7048"/>
+    </linearGradient>
+  </defs>
+  <!-- 校场菱形地面 -->
+  <polygon points="12,60 105,104 198,58 106,14" fill="url(#trainGround)" stroke="#5c4527" stroke-width="3"/>
+  <polygon points="42,60 105,88 166,58 106,32" fill="#c8ab7a" opacity="0.5"/>
+  <!-- 围栏木桩（左后与右后边） -->
+  <g stroke="#6b4526" stroke-width="4" stroke-linecap="round">
+    <line x1="32" y1="49" x2="32" y2="64"/>
+    <line x1="56" y1="39" x2="56" y2="54"/>
+    <line x1="82" y1="29" x2="82" y2="44"/>
+    <line x1="132" y1="30" x2="132" y2="45"/>
+    <line x1="158" y1="40" x2="158" y2="55"/>
+    <line x1="180" y1="49" x2="180" y2="64"/>
+  </g>
+  <!-- 草人靶·左 -->
+  <line x1="72" y1="46" x2="72" y2="78" stroke="#4a2f1a" stroke-width="3"/>
+  <line x1="62" y1="56" x2="82" y2="56" stroke="#4a2f1a" stroke-width="3"/>
+  <ellipse cx="72" cy="62" rx="9" ry="9" fill="#d8b23a" stroke="#8a6d1d" stroke-width="2"/>
+  <!-- 草人靶·右 -->
+  <line x1="136" y1="50" x2="136" y2="82" stroke="#4a2f1a" stroke-width="3"/>
+  <line x1="126" y1="60" x2="146" y2="60" stroke="#4a2f1a" stroke-width="3"/>
+  <ellipse cx="136" cy="66" rx="9" ry="9" fill="#d8b23a" stroke="#8a6d1d" stroke-width="2"/>
+  <!-- 兵器架（前方） -->
+  <g stroke="#4a2f1a" stroke-width="2.5">
+    <line x1="98" y1="84" x2="98" y2="102"/>
+    <line x1="108" y1="90" x2="108" y2="106"/>
+    <line x1="118" y1="90" x2="118" y2="104"/>
+    <line x1="128" y1="84" x2="128" y2="100"/>
+    <line x1="96" y1="94" x2="130" y2="90"/>
+  </g>
+  <g stroke="#c8c8b8" stroke-width="2">
+    <line x1="98" y1="84" x2="98" y2="98"/>
+    <line x1="118" y1="88" x2="118" y2="102"/>
+  </g>
+</svg>

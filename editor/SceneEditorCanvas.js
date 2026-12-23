@@ -13,6 +13,7 @@
 import { ShapeRenderer } from '../src/rendering/ShapeRenderer.js';
 import { ZoneFXRenderer } from '../src/rendering/fx/ZoneFXRenderer.js';
 import { SwayFXRenderer } from '../src/rendering/fx/SwayFX.js';
+import { drawIsoBuildingSprite } from '../src/core/blueprint/FenceSpriteDraw.js';
 import { TERRAIN_COMBAT_PRESETS, terrainCombatSummary } from './SceneEditorUI.js';
 import { computeWorldMapCellCropRect } from '../src/core/world/WorldMapBackground.js';
 
@@ -138,6 +139,17 @@ export class SceneEditorCanvas {
 
     // 场景剧情路径：虚线折线 + 起终点标注 + 终点方向箭头（编辑态画顶点手柄）
     this._renderScenePaths(ctx, data);
+
+    // 通用画布覆盖层扩展点（世界坐标系内，对象之上网格之下）：宿主注入的纯预览绘制回调
+    // （如蓝图编辑器的栅栏示意环 BlueprintFencePreview）；不进场景数据、不参与命中检测。
+    const canvasOverlays = Array.isArray(editor.canvasOverlays) ? editor.canvasOverlays : [];
+    for (const overlay of canvasOverlays) {
+      try {
+        overlay?.(ctx, editor);
+      } catch (error) {
+        console.warn('[SceneEditorCanvas] 画布覆盖层绘制失败', error);
+      }
+    }
 
     // 绘制网格和辅助方框（在所有图层之上）
     if (editor.options.showGrid) this._renderGrid(ctx, sceneX, sceneY, sceneW, sceneH);
@@ -650,6 +662,9 @@ export class SceneEditorCanvas {
         // 与游戏运行时 EntityRenderer2D 共用同一渲染实现，所见即运行时所得
         if (visual.definition?.sway?.preset) {
           this._renderRefSwayPreview(ctx, obj, visual);
+        } else if (obj.kind === 'building') {
+          // 据点建筑统一加 2.5D 体积厚度（与运行时 EntityRenderer2D 共用 drawIsoBuildingSprite）
+          drawIsoBuildingSprite(ctx, visual.image, { x, y, width, height });
         } else {
           ctx.drawImage(visual.image, x, y, width, height);
         }

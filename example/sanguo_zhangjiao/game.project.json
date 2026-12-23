@@ -976,133 +976,133 @@
         "id": "city.s09",
         "kind": "city",
         "name": "广宗",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 16000,
           "y": 4680
         },
-        "ownerFactionId": "han_government",
-        "sceneId": "S09",
         "ref": {
           "id": "city.s09_guangzong_camp"
-        }
+        },
+        "sceneId": "S09"
       },
       {
         "id": "city.s03",
         "kind": "city",
         "name": "颍川官军屯城",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 16000,
           "y": 11160
         },
-        "ownerFactionId": "han_government",
-        "sceneId": "S03",
         "ref": {
           "id": "city.s03_yingchuan"
-        }
+        },
+        "sceneId": "S03"
       },
       {
         "id": "city.s04",
         "kind": "city",
         "name": "长社官军营垒",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 17280,
           "y": 11160
         },
-        "ownerFactionId": "han_government",
-        "sceneId": "S04",
         "ref": {
           "id": "city.s04_changshe"
-        }
+        },
+        "sceneId": "S04"
       },
       {
         "id": "city.s05",
         "kind": "city",
         "name": "宛城",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 17280,
           "y": 11880
         },
-        "ownerFactionId": "han_government",
-        "sceneId": "S05",
         "ref": {
           "id": "city.s05_wancheng"
-        }
+        },
+        "sceneId": "S05"
       },
       {
         "id": "city.s07",
         "kind": "city",
         "name": "西华",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 19840,
           "y": 12600
         },
-        "ownerFactionId": "han_government",
-        "sceneId": "S07",
         "ref": {
           "id": "city.s07_xihua"
-        }
+        },
+        "sceneId": "S07"
       },
       {
         "id": "city.s10",
         "kind": "city",
         "name": "广城溪畔营地",
+        "ownerFactionId": "yellow_turban",
         "position": {
           "x": 17280,
           "y": 4680
         },
-        "ownerFactionId": "yellow_turban",
-        "sceneId": "S10",
         "ref": {
           "id": "city.s10_guangcheng_camp"
-        }
+        },
+        "sceneId": "S10"
       },
       {
         "id": "city.s11",
         "kind": "city",
         "name": "广宗",
+        "ownerFactionId": "yellow_turban",
         "position": {
           "x": 18560,
           "y": 5400
         },
-        "ownerFactionId": "yellow_turban",
-        "sceneId": "S11",
         "ref": {
           "id": "city.s11_guangzong"
-        }
+        },
+        "sceneId": "S11"
       },
       {
         "id": "city.s12",
         "kind": "city",
         "name": "下曲阳",
+        "ownerFactionId": "yellow_turban",
         "position": {
           "x": 19840,
           "y": 6120
         },
-        "ownerFactionId": "yellow_turban",
-        "sceneId": "S12",
         "ref": {
           "id": "city.s12_xiaquyang"
-        }
+        },
+        "sceneId": "S12"
       },
       {
         "id": "granary.guangzong",
         "kind": "granary",
         "name": "广宗粮仓",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 17280,
           "y": 3240
-        },
-        "ownerFactionId": "han_government"
+        }
       },
       {
         "id": "field.guangzong",
         "kind": "field",
         "name": "广宗屯田",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 16000,
           "y": 3960
-        },
-        "ownerFactionId": "han_government"
+        }
       },
       {
         "id": "bridge.yingchuan",
@@ -1114,16 +1114,16 @@
         }
       },
       {
-        "level": 1,
-        "tollRate": 0.05,
         "id": "pass.yique",
         "kind": "pass",
+        "level": 1,
         "name": "伊阙关",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 16000,
           "y": 7200
         },
-        "ownerFactionId": "han_government"
+        "tollRate": 0.05
       },
       {
         "id": "ferry.changshe",
@@ -1155,11 +1155,11 @@
         "id": "bandit.lair.yingchuan",
         "kind": "banditLair",
         "name": "黑风寨",
+        "ownerFactionId": "bandit",
         "position": {
           "x": 14720,
           "y": 9720
-        },
-        "ownerFactionId": "bandit"
+        }
       },
       {
         "banditLair": {
@@ -1173,11 +1173,11 @@
         "id": "bandit.lair.guangzong",
         "kind": "banditLair",
         "name": "断梁营",
+        "ownerFactionId": "bandit",
         "position": {
           "x": 10880,
           "y": 3960
-        },
-        "ownerFactionId": "bandit"
+        }
       },
       {
         "banditLair": {
@@ -1191,28 +1191,28 @@
         "id": "bandit.lair.wancheng",
         "kind": "banditLair",
         "name": "赤沙坞",
+        "ownerFactionId": "bandit",
         "position": {
           "x": 18560,
           "y": 9720
-        },
-        "ownerFactionId": "bandit"
+        }
       },
       {
-        "raidCooldownDays": 3,
+        "id": "village.guangzong_farm",
+        "kind": "village",
         "loot": {
           "copper": 80,
           "food": 90,
           "iron": 6,
           "wood": 24
         },
-        "id": "village.guangzong_farm",
-        "kind": "village",
         "name": "广宗东乡",
+        "ownerFactionId": "han_government",
         "position": {
           "x": 17280,
           "y": 8280
         },
-        "ownerFactionId": "han_government"
+        "raidCooldownDays": 3
       },
       {
         "id": "junction.mainland.r11c12",
@@ -1240,8 +1240,8 @@
           "x": 9600,
           "y": 5400
         },
-        "sceneId": "S01",
-        "questSite": true
+        "questSite": true,
+        "sceneId": "S01"
       },
       {
         "id": "quest.s02",
@@ -1251,8 +1251,8 @@
           "x": 10880,
           "y": 4680
         },
-        "sceneId": "S02",
-        "questSite": true
+        "questSite": true,
+        "sceneId": "S02"
       },
       {
         "id": "quest.s06",
@@ -1262,8 +1262,8 @@
           "x": 18560,
           "y": 11880
         },
-        "sceneId": "S06",
-        "questSite": true
+        "questSite": true,
+        "sceneId": "S06"
       },
       {
         "id": "quest.s08",
@@ -1273,8 +1273,8 @@
           "x": 21120,
           "y": 12600
         },
-        "sceneId": "S08",
-        "questSite": true
+        "questSite": true,
+        "sceneId": "S08"
       },
       {
         "id": "quest.s13",
@@ -1284,8 +1284,8 @@
           "x": 14720,
           "y": 13320
         },
-        "sceneId": "S13",
-        "questSite": true
+        "questSite": true,
+        "sceneId": "S13"
       },
       {
         "id": "quest.s14",
@@ -1295,222 +1295,222 @@
           "x": 16000,
           "y": 13320
         },
-        "sceneId": "S14",
-        "questSite": true
+        "questSite": true,
+        "sceneId": "S14"
       }
     ],
     "edges": [
       {
+        "cost": 1280,
+        "from": "city.s09",
         "id": "edge.city.s09__city.s10",
-        "from": "city.s09",
-        "to": "city.s10",
         "mode": "road",
-        "cost": 1280
+        "to": "city.s10"
       },
       {
+        "cost": 3303,
+        "from": "city.s09",
         "id": "edge.city.s09__junction.mainland.r11c12",
-        "from": "city.s09",
-        "to": "junction.mainland.r11c12",
         "mode": "road",
-        "cost": 3303
+        "to": "junction.mainland.r11c12"
       },
       {
-        "id": "edge.junction.mainland.r11c12__city.s03",
+        "cost": 3303,
         "from": "junction.mainland.r11c12",
-        "to": "city.s03",
+        "id": "edge.junction.mainland.r11c12__city.s03",
         "mode": "road",
-        "cost": 3303
+        "to": "city.s03"
       },
       {
-        "id": "edge.city.s10__village.guangzong_farm",
+        "cost": 3600,
         "from": "city.s10",
-        "to": "village.guangzong_farm",
+        "id": "edge.city.s10__village.guangzong_farm",
         "mode": "road",
-        "cost": 3600
+        "to": "village.guangzong_farm"
       },
       {
+        "cost": 1953,
+        "from": "village.guangzong_farm",
         "id": "edge.village.guangzong_farm__junction.mainland.r11c12",
-        "from": "village.guangzong_farm",
-        "to": "junction.mainland.r11c12",
         "mode": "road",
-        "cost": 1953
+        "to": "junction.mainland.r11c12"
       },
       {
+        "cost": 2880,
+        "from": "village.guangzong_farm",
         "id": "edge.village.guangzong_farm__city.s04",
-        "from": "village.guangzong_farm",
-        "to": "city.s04",
         "mode": "road",
-        "cost": 2880
+        "to": "city.s04"
       },
       {
-        "id": "edge.city.s03__city.s04",
+        "cost": 1280,
         "from": "city.s03",
-        "to": "city.s04",
+        "id": "edge.city.s03__city.s04",
         "mode": "road",
-        "cost": 1280
+        "to": "city.s04"
       },
       {
-        "id": "edge.city.s04__city.s05",
+        "cost": 720,
         "from": "city.s04",
-        "to": "city.s05",
+        "id": "edge.city.s04__city.s05",
         "mode": "road",
-        "cost": 720
+        "to": "city.s05"
       },
       {
-        "id": "edge.city.s05__junction.mainland.r17c14",
+        "cost": 734,
         "from": "city.s05",
-        "to": "junction.mainland.r17c14",
+        "id": "edge.city.s05__junction.mainland.r17c14",
         "mode": "road",
-        "cost": 734
+        "to": "junction.mainland.r17c14"
       },
       {
-        "id": "edge.junction.mainland.r17c14__city.s07",
+        "cost": 1953,
         "from": "junction.mainland.r17c14",
-        "to": "city.s07",
+        "id": "edge.junction.mainland.r17c14__city.s07",
         "mode": "road",
-        "cost": 1953
+        "to": "city.s07"
       },
       {
-        "id": "edge.bridge.yingchuan__pass.yique",
-        "from": "bridge.yingchuan",
-        "to": "pass.yique",
-        "mode": "bridge",
-        "cost": 360,
+        "autoAttached": true,
         "conditions": {
           "crossingNodeId": "bridge.yingchuan"
         },
-        "autoAttached": true
+        "cost": 360,
+        "from": "bridge.yingchuan",
+        "id": "edge.bridge.yingchuan__pass.yique",
+        "mode": "bridge",
+        "to": "pass.yique"
       },
       {
-        "id": "edge.pass.yique__junction.crossroads",
-        "from": "pass.yique",
-        "to": "junction.crossroads",
-        "mode": "road",
+        "autoAttached": true,
         "cost": 640,
-        "autoAttached": true
+        "from": "pass.yique",
+        "id": "edge.pass.yique__junction.crossroads",
+        "mode": "road",
+        "to": "junction.crossroads"
       },
       {
-        "id": "edge.city.s09__field.guangzong",
+        "autoAttached": true,
+        "cost": 720,
         "from": "city.s09",
-        "to": "field.guangzong",
+        "id": "edge.city.s09__field.guangzong",
         "mode": "road",
-        "cost": 720,
-        "autoAttached": true
+        "to": "field.guangzong"
       },
       {
-        "id": "edge.bandit.lair.guangzong__quest.s02",
+        "autoAttached": true,
+        "cost": 720,
         "from": "bandit.lair.guangzong",
-        "to": "quest.s02",
+        "id": "edge.bandit.lair.guangzong__quest.s02",
         "mode": "road",
-        "cost": 720,
-        "autoAttached": true
+        "to": "quest.s02"
       },
       {
-        "id": "edge.junction.mainland.r17c14__quest.s06",
-        "from": "junction.mainland.r17c14",
-        "to": "quest.s06",
-        "mode": "road",
+        "autoAttached": true,
         "cost": 734,
-        "autoAttached": true
+        "from": "junction.mainland.r17c14",
+        "id": "edge.junction.mainland.r17c14__quest.s06",
+        "mode": "road",
+        "to": "quest.s06"
       },
       {
-        "id": "edge.junction.mainland.r11c12__pass.yique",
-        "from": "junction.mainland.r11c12",
-        "to": "pass.yique",
-        "mode": "road",
+        "autoAttached": true,
         "cost": 963,
-        "autoAttached": true
+        "from": "junction.mainland.r11c12",
+        "id": "edge.junction.mainland.r11c12__pass.yique",
+        "mode": "road",
+        "to": "pass.yique"
       },
       {
-        "id": "edge.city.s07__quest.s08",
+        "autoAttached": true,
+        "cost": 1280,
         "from": "city.s07",
-        "to": "quest.s08",
+        "id": "edge.city.s07__quest.s08",
         "mode": "road",
-        "cost": 1280,
-        "autoAttached": true
+        "to": "quest.s08"
       },
       {
-        "id": "edge.quest.s13__quest.s14",
+        "autoAttached": true,
+        "cost": 1280,
         "from": "quest.s13",
-        "to": "quest.s14",
+        "id": "edge.quest.s13__quest.s14",
         "mode": "road",
-        "cost": 1280,
-        "autoAttached": true
+        "to": "quest.s14"
       },
       {
-        "id": "edge.ferry.changshe__bandit.lair.wancheng",
-        "from": "ferry.changshe",
-        "to": "bandit.lair.wancheng",
-        "mode": "ferry",
-        "cost": 1330,
+        "autoAttached": true,
         "conditions": {
           "crossingNodeId": "ferry.changshe"
         },
-        "autoAttached": true
+        "cost": 1330,
+        "from": "ferry.changshe",
+        "id": "edge.ferry.changshe__bandit.lair.wancheng",
+        "mode": "ferry",
+        "to": "bandit.lair.wancheng"
       },
       {
-        "id": "edge.city.s10__granary.guangzong",
-        "from": "city.s10",
-        "to": "granary.guangzong",
-        "mode": "road",
+        "autoAttached": true,
         "cost": 1440,
-        "autoAttached": true
-      },
-      {
-        "id": "edge.city.s10__city.s11",
         "from": "city.s10",
-        "to": "city.s11",
+        "id": "edge.city.s10__granary.guangzong",
         "mode": "road",
-        "cost": 1469,
-        "autoAttached": true
+        "to": "granary.guangzong"
       },
       {
-        "id": "edge.city.s11__city.s12",
+        "autoAttached": true,
+        "cost": 1469,
+        "from": "city.s10",
+        "id": "edge.city.s10__city.s11",
+        "mode": "road",
+        "to": "city.s11"
+      },
+      {
+        "autoAttached": true,
+        "cost": 1469,
         "from": "city.s11",
-        "to": "city.s12",
+        "id": "edge.city.s11__city.s12",
         "mode": "road",
-        "cost": 1469,
-        "autoAttached": true
+        "to": "city.s12"
       },
       {
-        "id": "edge.quest.s02__quest.s01",
+        "autoAttached": true,
+        "cost": 1469,
         "from": "quest.s02",
-        "to": "quest.s01",
+        "id": "edge.quest.s02__quest.s01",
         "mode": "road",
-        "cost": 1469,
-        "autoAttached": true
+        "to": "quest.s01"
       },
       {
-        "id": "edge.junction.mainland.r11c12__bandit.lair.yingchuan",
-        "from": "junction.mainland.r11c12",
-        "to": "bandit.lair.yingchuan",
-        "mode": "road",
+        "autoAttached": true,
         "cost": 1910,
-        "autoAttached": true
+        "from": "junction.mainland.r11c12",
+        "id": "edge.junction.mainland.r11c12__bandit.lair.yingchuan",
+        "mode": "road",
+        "to": "bandit.lair.yingchuan"
       },
       {
-        "id": "edge.village.guangzong_farm__bandit.lair.wancheng",
+        "autoAttached": true,
+        "cost": 1927,
         "from": "village.guangzong_farm",
-        "to": "bandit.lair.wancheng",
+        "id": "edge.village.guangzong_farm__bandit.lair.wancheng",
         "mode": "road",
-        "cost": 1927,
-        "autoAttached": true
+        "to": "bandit.lair.wancheng"
       },
       {
-        "id": "edge.city.s05__quest.s14",
+        "autoAttached": true,
+        "cost": 1927,
         "from": "city.s05",
-        "to": "quest.s14",
+        "id": "edge.city.s05__quest.s14",
         "mode": "road",
-        "cost": 1927,
-        "autoAttached": true
+        "to": "quest.s14"
       },
       {
-        "id": "edge.city.s09__quest.s02",
-        "from": "city.s09",
-        "to": "quest.s02",
-        "mode": "road",
+        "autoAttached": true,
         "cost": 5120,
-        "autoAttached": true
+        "from": "city.s09",
+        "id": "edge.city.s09__quest.s02",
+        "mode": "road",
+        "to": "quest.s02"
       }
     ],
     "combat": {
@@ -1581,14 +1581,14 @@
     "trace": {
       "enabled": false
     },
-    "siege": {
-      "cityDays": 30,
-      "passDays": 14
-    },
     "raid": {
       "cooldownDays": 3,
       "lootRatio": 0.5,
       "reputationDelta": -5
+    },
+    "siege": {
+      "cityDays": 30,
+      "passDays": 14
     }
   },
   "battles": [
@@ -1639,8 +1639,434 @@
       "id": "rescue.s12.zhangBao"
     }
   ],
+  "worldLocations": [
+    {
+      "id": "city.s09_guangzong_camp",
+      "kind": "city",
+      "name": "广宗粥棚营地",
+      "mapName": "广宗",
+      "nodeId": "city.s09",
+      "factionId": "han_government",
+      "sceneId": "S09",
+      "ref": {
+        "id": "city.s09_guangzong_camp"
+      }
+    },
+    {
+      "id": "city.s03_yingchuan",
+      "kind": "city",
+      "name": "颍川官军屯城",
+      "nodeId": "city.s03",
+      "factionId": "han_government",
+      "sceneId": "S03",
+      "ref": {
+        "id": "city.s03_yingchuan"
+      }
+    },
+    {
+      "id": "city.s04_changshe",
+      "kind": "city",
+      "name": "长社官军营垒",
+      "nodeId": "city.s04",
+      "factionId": "han_government",
+      "sceneId": "S04",
+      "ref": {
+        "id": "city.s04_changshe"
+      }
+    },
+    {
+      "id": "city.s05_wancheng",
+      "kind": "city",
+      "name": "宛城",
+      "nodeId": "city.s05",
+      "factionId": "han_government",
+      "sceneId": "S05",
+      "ref": {
+        "id": "city.s05_wancheng"
+      }
+    },
+    {
+      "id": "city.s07_xihua",
+      "kind": "city",
+      "name": "西华",
+      "nodeId": "city.s07",
+      "factionId": "han_government",
+      "sceneId": "S07",
+      "ref": {
+        "id": "city.s07_xihua"
+      }
+    },
+    {
+      "id": "city.s10_guangcheng_camp",
+      "kind": "city",
+      "name": "广城溪畔营地",
+      "nodeId": "city.s10",
+      "factionId": "yellow_turban",
+      "sceneId": "S10",
+      "ref": {
+        "id": "city.s10_guangcheng_camp"
+      }
+    },
+    {
+      "id": "city.s11_guangzong",
+      "kind": "city",
+      "name": "广宗",
+      "nodeId": "city.s11",
+      "factionId": "yellow_turban",
+      "sceneId": "S11"
+    },
+    {
+      "id": "city.s12_xiaquyang",
+      "kind": "city",
+      "name": "下曲阳",
+      "nodeId": "city.s12",
+      "factionId": "yellow_turban",
+      "sceneId": "S12"
+    },
+    {
+      "id": "granary.guangzong",
+      "kind": "granary",
+      "name": "广宗粮仓",
+      "factionId": "han_government",
+      "regionId": "mainland",
+      "cell": [
+        4,
+        13
+      ],
+      "anchor": "center"
+    },
+    {
+      "id": "field.guangzong",
+      "kind": "field",
+      "name": "广宗屯田",
+      "factionId": "han_government",
+      "regionId": "mainland",
+      "cell": [
+        5,
+        12
+      ],
+      "anchor": "center"
+    },
+    {
+      "id": "bridge.yingchuan",
+      "kind": "bridge",
+      "name": "颍川桥",
+      "regionId": "mainland",
+      "cell": [
+        9,
+        12
+      ],
+      "anchor": "center"
+    },
+    {
+      "id": "pass.yique",
+      "kind": "pass",
+      "name": "伊阙关",
+      "factionId": "han_government",
+      "regionId": "mainland",
+      "cell": [
+        10,
+        12
+      ],
+      "anchor": "topCenter",
+      "config": {
+        "level": 1,
+        "tollRate": 0.05
+      }
+    },
+    {
+      "id": "ferry.changshe",
+      "kind": "ferry",
+      "name": "长社渡",
+      "regionId": "mainland",
+      "cell": [
+        13,
+        15
+      ],
+      "anchor": "topCenter"
+    },
+    {
+      "id": "junction.crossroads",
+      "kind": "junction",
+      "name": "十字坡",
+      "regionId": "mainland",
+      "cell": [
+        10,
+        13
+      ],
+      "anchor": "topLeft"
+    },
+    {
+      "id": "bandit.lair.yingchuan",
+      "kind": "banditLair",
+      "name": "黑风寨",
+      "factionId": "bandit",
+      "regionId": "mainland",
+      "cell": [
+        13,
+        11
+      ],
+      "anchor": "center",
+      "config": {
+        "banditLair": {
+          "garrisonManpower": 60,
+          "leaderHeroId": "hero.bandit.heifeng",
+          "raidIntervalDays": 3,
+          "raidManpower": 24,
+          "treasureCopper": 450,
+          "treasureFood": 80
+        }
+      }
+    },
+    {
+      "id": "bandit.lair.guangzong",
+      "kind": "banditLair",
+      "name": "断梁营",
+      "factionId": "bandit",
+      "regionId": "mainland",
+      "cell": [
+        5,
+        8
+      ],
+      "anchor": "center",
+      "config": {
+        "banditLair": {
+          "garrisonManpower": 80,
+          "leaderHeroId": "hero.bandit.duanliang",
+          "raidIntervalDays": 3,
+          "raidManpower": 32,
+          "treasureCopper": 600,
+          "treasureFood": 120
+        }
+      }
+    },
+    {
+      "id": "bandit.lair.wancheng",
+      "kind": "banditLair",
+      "name": "赤沙坞",
+      "factionId": "bandit",
+      "regionId": "mainland",
+      "cell": [
+        13,
+        14
+      ],
+      "anchor": "center",
+      "config": {
+        "banditLair": {
+          "garrisonManpower": 100,
+          "leaderHeroId": "hero.bandit.chisha",
+          "raidIntervalDays": 4,
+          "raidManpower": 40,
+          "treasureCopper": 800,
+          "treasureFood": 160
+        }
+      }
+    },
+    {
+      "id": "village.guangzong_farm",
+      "kind": "village",
+      "name": "广宗东乡",
+      "factionId": "han_government",
+      "regionId": "mainland",
+      "cell": [
+        11,
+        13
+      ],
+      "anchor": "center",
+      "config": {
+        "loot": {
+          "copper": 80,
+          "food": 90,
+          "iron": 6,
+          "wood": 24
+        },
+        "raidCooldownDays": 3
+      }
+    }
+  ],
   "variables": {
     "appliedBattleResultIds": [],
+    "locationStates": [
+      {
+        "buildingDamage": {
+          "granary.s09": 0.6
+        },
+        "buildingLevel": 1,
+        "damagePausedUntilDay": 0,
+        "damageRatio": 0.45,
+        "id": "city.s09_guangzong_camp",
+        "morale": 35,
+        "resources": {
+          "food": 60,
+          "herb": 10,
+          "iron": 0,
+          "wood": 20
+        },
+        "schemaVersion": 1
+      },
+      {
+        "buildingDamage": {},
+        "buildingLevel": 2,
+        "damagePausedUntilDay": 0,
+        "damageRatio": 0,
+        "id": "city.s03_yingchuan",
+        "morale": 40,
+        "resources": {
+          "food": 80,
+          "herb": 30,
+          "iron": 40,
+          "wood": 50
+        },
+        "schemaVersion": 2
+      },
+      {
+        "buildingDamage": {
+          "palisade.s04": 0.45
+        },
+        "buildingLevel": 2,
+        "damagePausedUntilDay": 0,
+        "damageRatio": 0.3,
+        "id": "city.s04_changshe",
+        "morale": 48,
+        "resources": {
+          "food": 45,
+          "herb": 16,
+          "iron": 18,
+          "wood": 20
+        },
+        "schemaVersion": 2
+      },
+      {
+        "buildingDamage": {},
+        "buildingLevel": 2,
+        "damagePausedUntilDay": 0,
+        "damageRatio": 0.18,
+        "id": "city.s05_wancheng",
+        "morale": 52,
+        "resources": {
+          "food": 55,
+          "herb": 12,
+          "iron": 48,
+          "wood": 24
+        },
+        "schemaVersion": 2
+      },
+      {
+        "buildingDamage": {
+          "palisade.s07": 0.2
+        },
+        "buildingLevel": 1,
+        "damagePausedUntilDay": 0,
+        "damageRatio": 0.12,
+        "id": "city.s07_xihua",
+        "morale": 58,
+        "resources": {
+          "food": 38,
+          "herb": 9,
+          "iron": 16,
+          "wood": 22
+        },
+        "schemaVersion": 2
+      },
+      {
+        "buildingDamage": {},
+        "buildingLevel": 1,
+        "damagePausedUntilDay": 0,
+        "damageRatio": 0.22,
+        "id": "city.s10_guangcheng_camp",
+        "morale": 54,
+        "resources": {
+          "food": 42,
+          "herb": 16,
+          "iron": 14,
+          "wood": 46
+        },
+        "schemaVersion": 2
+      },
+      {
+        "buildingDamage": {
+          "gate.s11.west": 0.3
+        },
+        "buildingLevel": 2,
+        "damagePausedUntilDay": 0,
+        "damageRatio": 0.35,
+        "id": "city.s11_guangzong",
+        "morale": 72,
+        "resources": {
+          "food": 48,
+          "herb": 14,
+          "iron": 8,
+          "wood": 20
+        },
+        "schemaVersion": 2
+      },
+      {
+        "buildingDamage": {
+          "gate.s12.yamen": 0
+        },
+        "buildingLevel": 2,
+        "damagePausedUntilDay": 0,
+        "damageRatio": 0.28,
+        "id": "city.s12_xiaquyang",
+        "morale": 55,
+        "resources": {
+          "food": 32,
+          "herb": 10,
+          "iron": 12,
+          "wood": 18
+        },
+        "schemaVersion": 2
+      },
+      {
+        "destroyed": false,
+        "id": "granary.guangzong",
+        "schemaVersion": 1
+      },
+      {
+        "destroyed": false,
+        "id": "field.guangzong",
+        "schemaVersion": 1
+      },
+      {
+        "destroyed": false,
+        "id": "bridge.yingchuan",
+        "schemaVersion": 1
+      },
+      {
+        "breached": false,
+        "id": "pass.yique",
+        "schemaVersion": 1
+      },
+      {
+        "boats": 1,
+        "id": "ferry.changshe",
+        "schemaVersion": 1
+      },
+      {
+        "id": "junction.crossroads",
+        "schemaVersion": 1
+      },
+      {
+        "active": true,
+        "id": "bandit.lair.yingchuan",
+        "schemaVersion": 1
+      },
+      {
+        "active": true,
+        "id": "bandit.lair.guangzong",
+        "schemaVersion": 1
+      },
+      {
+        "active": true,
+        "id": "bandit.lair.wancheng",
+        "schemaVersion": 1
+      },
+      {
+        "id": "village.guangzong_farm",
+        "lootedUntilDay": 0,
+        "schemaVersion": 1
+      }
+    ],
     "reputation": 50,
     "resourcePermissions": {
       "S09": {
@@ -1705,188 +2131,7 @@
     "warState": {
       "battles": {},
       "casualties": {}
-    },
-    "locationStates": [
-      {
-        "id": "city.s09_guangzong_camp",
-        "schemaVersion": 1,
-        "buildingLevel": 1,
-        "resources": {
-          "food": 60,
-          "herb": 10,
-          "iron": 0,
-          "wood": 20
-        },
-        "damageRatio": 0.45,
-        "buildingDamage": {
-          "granary.s09": 0.6
-        },
-        "morale": 35,
-        "damagePausedUntilDay": 0
-      },
-      {
-        "id": "city.s03_yingchuan",
-        "schemaVersion": 2,
-        "buildingLevel": 2,
-        "resources": {
-          "food": 80,
-          "herb": 30,
-          "iron": 40,
-          "wood": 50
-        },
-        "damageRatio": 0,
-        "buildingDamage": {},
-        "morale": 40,
-        "damagePausedUntilDay": 0
-      },
-      {
-        "id": "city.s04_changshe",
-        "schemaVersion": 2,
-        "buildingLevel": 2,
-        "resources": {
-          "food": 45,
-          "herb": 16,
-          "iron": 18,
-          "wood": 20
-        },
-        "damageRatio": 0.3,
-        "buildingDamage": {
-          "palisade.s04": 0.45
-        },
-        "morale": 48,
-        "damagePausedUntilDay": 0
-      },
-      {
-        "id": "city.s05_wancheng",
-        "schemaVersion": 2,
-        "buildingLevel": 2,
-        "resources": {
-          "food": 55,
-          "herb": 12,
-          "iron": 48,
-          "wood": 24
-        },
-        "damageRatio": 0.18,
-        "buildingDamage": {},
-        "morale": 52,
-        "damagePausedUntilDay": 0
-      },
-      {
-        "id": "city.s07_xihua",
-        "schemaVersion": 2,
-        "buildingLevel": 1,
-        "resources": {
-          "food": 38,
-          "herb": 9,
-          "iron": 16,
-          "wood": 22
-        },
-        "damageRatio": 0.12,
-        "buildingDamage": {
-          "palisade.s07": 0.2
-        },
-        "morale": 58,
-        "damagePausedUntilDay": 0
-      },
-      {
-        "id": "city.s10_guangcheng_camp",
-        "schemaVersion": 2,
-        "buildingLevel": 1,
-        "resources": {
-          "food": 42,
-          "herb": 16,
-          "iron": 14,
-          "wood": 46
-        },
-        "damageRatio": 0.22,
-        "buildingDamage": {},
-        "morale": 54,
-        "damagePausedUntilDay": 0
-      },
-      {
-        "id": "city.s11_guangzong",
-        "schemaVersion": 2,
-        "buildingLevel": 2,
-        "resources": {
-          "food": 48,
-          "herb": 14,
-          "iron": 8,
-          "wood": 20
-        },
-        "damageRatio": 0.35,
-        "buildingDamage": {
-          "gate.s11.west": 0.3
-        },
-        "morale": 72,
-        "damagePausedUntilDay": 0
-      },
-      {
-        "id": "city.s12_xiaquyang",
-        "schemaVersion": 2,
-        "buildingLevel": 2,
-        "resources": {
-          "food": 32,
-          "herb": 10,
-          "iron": 12,
-          "wood": 18
-        },
-        "damageRatio": 0.28,
-        "buildingDamage": {
-          "gate.s12.yamen": 0
-        },
-        "morale": 55,
-        "damagePausedUntilDay": 0
-      },
-      {
-        "id": "granary.guangzong",
-        "schemaVersion": 1,
-        "destroyed": false
-      },
-      {
-        "id": "field.guangzong",
-        "schemaVersion": 1,
-        "destroyed": false
-      },
-      {
-        "id": "bridge.yingchuan",
-        "schemaVersion": 1,
-        "destroyed": false
-      },
-      {
-        "id": "pass.yique",
-        "schemaVersion": 1,
-        "breached": false
-      },
-      {
-        "id": "ferry.changshe",
-        "schemaVersion": 1,
-        "boats": 1
-      },
-      {
-        "id": "junction.crossroads",
-        "schemaVersion": 1
-      },
-      {
-        "id": "bandit.lair.yingchuan",
-        "schemaVersion": 1,
-        "active": true
-      },
-      {
-        "id": "bandit.lair.guangzong",
-        "schemaVersion": 1,
-        "active": true
-      },
-      {
-        "id": "bandit.lair.wancheng",
-        "schemaVersion": 1,
-        "active": true
-      },
-      {
-        "id": "village.guangzong_farm",
-        "schemaVersion": 1,
-        "lootedUntilDay": 0
-      }
-    ]
+    }
   },
   "worldMap": {
     "entrySceneId": "S01",
@@ -3545,6 +3790,9 @@
       }
     }
   },
+  "buildingBlueprints": {
+    "$ref": "config/building-blueprints.json"
+  },
   "buildingNpc": {
     "muster": {
       "foodPerHead": 1
@@ -3570,18 +3818,18 @@
       "max": 2000,
       "perLevel": 250
     },
-    "campUpkeep": {
-      "foodPerLevel": 10,
-      "foodPerGarrison100": 5
-    },
     "campUpgrade": {
-      "transportFeeBase": 20,
-      "transportFeePerUnit": 2,
       "emergencyMoraleThreshold": 50,
-      "performanceMs": 2400,
       "emergencyPromptCooldownMs": 60000,
+      "performanceMs": 2400,
       "transportAmbushChance": 0.06,
-      "transportAmbushLossRatio": 0.25
+      "transportAmbushLossRatio": 0.25,
+      "transportFeeBase": 20,
+      "transportFeePerUnit": 2
+    },
+    "campUpkeep": {
+      "foodPerGarrison100": 5,
+      "foodPerLevel": 10
     },
     "camps": [
       {
@@ -3685,9 +3933,6 @@
     "storageSpoilPerDay": 0.003,
     "supplyYieldScale": 1
   },
-  "buildingBlueprints": {
-    "$ref": "config/building-blueprints.json"
-  },
   "shards": {
     "commands": "project/commands.json",
     "dialogues": "project/dialogues.json",
@@ -3696,250 +3941,5 @@
     "triggerCatalog": "project/triggerCatalog.json",
     "triggers": "project/triggers.json",
     "tutorials": "project/tutorials.json"
-  },
-  "worldLocations": [
-    {
-      "id": "city.s09_guangzong_camp",
-      "kind": "city",
-      "name": "广宗粥棚营地",
-      "factionId": "han_government",
-      "nodeId": "city.s09",
-      "mapName": "广宗",
-      "sceneId": "S09",
-      "ref": {
-        "id": "city.s09_guangzong_camp"
-      }
-    },
-    {
-      "id": "city.s03_yingchuan",
-      "kind": "city",
-      "name": "颍川官军屯城",
-      "factionId": "han_government",
-      "nodeId": "city.s03",
-      "sceneId": "S03",
-      "ref": {
-        "id": "city.s03_yingchuan"
-      }
-    },
-    {
-      "id": "city.s04_changshe",
-      "kind": "city",
-      "name": "长社官军营垒",
-      "factionId": "han_government",
-      "nodeId": "city.s04",
-      "sceneId": "S04",
-      "ref": {
-        "id": "city.s04_changshe"
-      }
-    },
-    {
-      "id": "city.s05_wancheng",
-      "kind": "city",
-      "name": "宛城",
-      "factionId": "han_government",
-      "nodeId": "city.s05",
-      "sceneId": "S05",
-      "ref": {
-        "id": "city.s05_wancheng"
-      }
-    },
-    {
-      "id": "city.s07_xihua",
-      "kind": "city",
-      "name": "西华",
-      "factionId": "han_government",
-      "nodeId": "city.s07",
-      "sceneId": "S07",
-      "ref": {
-        "id": "city.s07_xihua"
-      }
-    },
-    {
-      "id": "city.s10_guangcheng_camp",
-      "kind": "city",
-      "name": "广城溪畔营地",
-      "factionId": "yellow_turban",
-      "nodeId": "city.s10",
-      "sceneId": "S10",
-      "ref": {
-        "id": "city.s10_guangcheng_camp"
-      }
-    },
-    {
-      "id": "city.s11_guangzong",
-      "kind": "city",
-      "name": "广宗",
-      "factionId": "yellow_turban",
-      "nodeId": "city.s11",
-      "sceneId": "S11"
-    },
-    {
-      "id": "city.s12_xiaquyang",
-      "kind": "city",
-      "name": "下曲阳",
-      "factionId": "yellow_turban",
-      "nodeId": "city.s12",
-      "sceneId": "S12"
-    },
-    {
-      "id": "granary.guangzong",
-      "kind": "granary",
-      "name": "广宗粮仓",
-      "cell": [
-        4,
-        13
-      ],
-      "regionId": "mainland",
-      "anchor": "center",
-      "factionId": "han_government"
-    },
-    {
-      "id": "field.guangzong",
-      "kind": "field",
-      "name": "广宗屯田",
-      "cell": [
-        5,
-        12
-      ],
-      "regionId": "mainland",
-      "anchor": "center",
-      "factionId": "han_government"
-    },
-    {
-      "id": "bridge.yingchuan",
-      "kind": "bridge",
-      "name": "颍川桥",
-      "cell": [
-        9,
-        12
-      ],
-      "regionId": "mainland",
-      "anchor": "center"
-    },
-    {
-      "id": "pass.yique",
-      "kind": "pass",
-      "name": "伊阙关",
-      "cell": [
-        10,
-        12
-      ],
-      "regionId": "mainland",
-      "anchor": "topCenter",
-      "factionId": "han_government",
-      "config": {
-        "level": 1,
-        "tollRate": 0.05
-      }
-    },
-    {
-      "id": "ferry.changshe",
-      "kind": "ferry",
-      "name": "长社渡",
-      "cell": [
-        13,
-        15
-      ],
-      "regionId": "mainland",
-      "anchor": "topCenter"
-    },
-    {
-      "id": "junction.crossroads",
-      "kind": "junction",
-      "name": "十字坡",
-      "cell": [
-        10,
-        13
-      ],
-      "regionId": "mainland",
-      "anchor": "topLeft"
-    },
-    {
-      "id": "bandit.lair.yingchuan",
-      "kind": "banditLair",
-      "name": "黑风寨",
-      "cell": [
-        13,
-        11
-      ],
-      "regionId": "mainland",
-      "anchor": "center",
-      "factionId": "bandit",
-      "config": {
-        "banditLair": {
-          "garrisonManpower": 60,
-          "leaderHeroId": "hero.bandit.heifeng",
-          "raidIntervalDays": 3,
-          "raidManpower": 24,
-          "treasureCopper": 450,
-          "treasureFood": 80
-        }
-      }
-    },
-    {
-      "id": "bandit.lair.guangzong",
-      "kind": "banditLair",
-      "name": "断梁营",
-      "cell": [
-        5,
-        8
-      ],
-      "regionId": "mainland",
-      "anchor": "center",
-      "factionId": "bandit",
-      "config": {
-        "banditLair": {
-          "garrisonManpower": 80,
-          "leaderHeroId": "hero.bandit.duanliang",
-          "raidIntervalDays": 3,
-          "raidManpower": 32,
-          "treasureCopper": 600,
-          "treasureFood": 120
-        }
-      }
-    },
-    {
-      "id": "bandit.lair.wancheng",
-      "kind": "banditLair",
-      "name": "赤沙坞",
-      "cell": [
-        13,
-        14
-      ],
-      "regionId": "mainland",
-      "anchor": "center",
-      "factionId": "bandit",
-      "config": {
-        "banditLair": {
-          "garrisonManpower": 100,
-          "leaderHeroId": "hero.bandit.chisha",
-          "raidIntervalDays": 4,
-          "raidManpower": 40,
-          "treasureCopper": 800,
-          "treasureFood": 160
-        }
-      }
-    },
-    {
-      "id": "village.guangzong_farm",
-      "kind": "village",
-      "name": "广宗东乡",
-      "cell": [
-        11,
-        13
-      ],
-      "regionId": "mainland",
-      "anchor": "center",
-      "factionId": "han_government",
-      "config": {
-        "raidCooldownDays": 3,
-        "loot": {
-          "copper": 80,
-          "food": 90,
-          "iron": 6,
-          "wood": 24
-        }
-      }
-    }
-  ]
+  }
 }

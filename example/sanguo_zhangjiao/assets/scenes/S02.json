@@ -64,28 +64,28 @@
           "opacity": 0.5,
           "points": [
             [
-              758,
-              430
+              681,
+              -64
             ],
             [
-              770,
-              412
+              693,
+              -82
             ],
             [
-              808,
-              410
+              731,
+              -84
             ],
             [
-              822,
-              428
+              745,
+              -66
             ],
             [
-              810,
-              448
+              733,
+              -46
             ],
             [
-              772,
-              450
+              695,
+              -44
             ]
           ],
           "semanticRole": "water",
@@ -224,8 +224,8 @@
           "regionId": "S02-camp-banner",
           "type": "region",
           "width": 120,
-          "x": 624,
-          "y": 404
+          "x": 546.57,
+          "y": 385.82
         },
         {
           "height": 70,
@@ -234,8 +234,8 @@
           "regionId": "S02-camp-depart",
           "type": "region",
           "width": 110,
-          "x": 678,
-          "y": 666
+          "x": 400.87,
+          "y": 526.85
         },
         {
           "height": 140,
@@ -244,8 +244,8 @@
           "regionId": "S02-camp-forge",
           "type": "region",
           "width": 360,
-          "x": 345,
-          "y": 60
+          "x": 599.8,
+          "y": 188.78
         },
         {
           "height": 90,
@@ -254,8 +254,8 @@
           "regionId": "S02-camp-workshop",
           "type": "region",
           "width": 150,
-          "x": 471,
-          "y": 225
+          "x": 612.3,
+          "y": 280.25
         },
         {
           "height": 120,
@@ -264,8 +264,8 @@
           "regionId": "S02-camp-recruit",
           "type": "region",
           "width": 165,
-          "x": 764,
-          "y": 91
+          "x": 822.08,
+          "y": 291.94
         },
         {
           "height": 128,
@@ -274,8 +274,8 @@
           "regionId": "S02-camp-granary",
           "type": "region",
           "width": 140,
-          "x": 937,
-          "y": 69
+          "x": 917.56,
+          "y": 322.06
         }
       ],
       "visible": true
@@ -360,8 +360,8 @@
             "capacity-pressure"
           ],
           "type": "ref",
-          "x": 784,
-          "y": 447
+          "x": 365.7193905774809,
+          "y": 380.14367308410556
         },
         {
           "group": "S02-initial",

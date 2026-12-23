@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80">
+  <!-- 营栅（斜45° 3/4 视角）：木桩排栅 + 横梁与可见顶面 -->
+  <defs>
+    <linearGradient id="campWallWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b68b5c"/>
+      <stop offset="1" stop-color="#845632"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="60" cy="76" rx="54" ry="4" fill="#000000" opacity="0.15"/>
+  <!-- 顶面 -->
+  <polygon points="8,32 104,32 96,20 16,20" fill="#c9a474" stroke="#4a2f1a" stroke-width="2"/>
+  <!-- 木桩排栅 -->
+  <g fill="url(#campWallWood)" stroke="#4a2f1a" stroke-width="2.5">
+    <polygon points="10,32 22,32 22,74 10,70"/>
+    <polygon points="24,32 36,32 36,76 24,74"/>
+    <polygon points="38,32 50,32 50,78 38,76"/>
+    <polygon points="52,32 64,32 64,78 52,78"/>
+    <polygon points="66,32 78,32 78,76 66,78"/>
+    <polygon points="80,32 92,32 92,74 80,76"/>
+  </g>
+  <!-- 木桩尖头 -->
+  <g fill="#caa476" stroke="#4a2f1a" stroke-width="2">
+    <polygon points="10,32 16,22 22,32"/>
+    <polygon points="24,32 30,22 36,32"/>
+    <polygon points="38,32 44,22 50,32"/>
+    <polygon points="52,32 58,22 64,32"/>
+    <polygon points="66,32 72,22 78,32"/>
+    <polygon points="80,32 86,22 92,32"/>
+  </g>
+  <!-- 横梁 -->
+  <polygon points="8,48 104,48 104,54 8,54" fill="#8a5a33" stroke="#4a2f1a" stroke-width="1.5"/>
+  <polygon points="8,64 104,64 104,70 8,70" fill="#8a5a33" stroke="#4a2f1a" stroke-width="1.5"/>
+  <!-- 右侧厚度 -->
+  <polygon points="92,32 104,38 104,62 92,74" fill="#6f4726" stroke="#4a2f1a" stroke-width="2"/>
+</svg>

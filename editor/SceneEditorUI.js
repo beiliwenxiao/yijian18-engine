@@ -1018,6 +1018,40 @@ export class SceneEditorUI {
   }
 
   /**
+   * 栅栏环选中信息面板（蓝图编辑态点击栅栏墙段/营门时显示）：
+   * 明确列出组成块数（墙段 + 营门）、每块血量、总血量，说明近战需先击破栅栏才能攻入营地。
+   */
+  _buildFenceSelectionProperties(info) {
+    const escape = value => String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const row = (label, value, color = '') => (
+      `<div class="property-row"><label>${label}</label>`
+      + `<input value="${escape(value)}" disabled${color ? ` style="color:${color};"` : ''}></div>`
+    );
+    const gatePart = info.gateCount > 0 ? ` + ${info.gateCount} 座营门` : '';
+    const pieces = info.pieceCount > 0
+      ? `${info.wallCount} 段栅栏${gatePart}（共 ${info.pieceCount} 块）`
+      : '—';
+    let html = '';
+    html += row('类型:', '栅栏环（蓝图生成）');
+    if (info.blueprintName) html += row('所属蓝图:', info.blueprintName);
+    html += row('营型:', `${info.shapeLabel || '—'}${info.presetLabel && info.presetLabel !== info.shapeLabel ? `（${info.presetLabel}）` : ''}`);
+    html += row('材质:', info.styleName || '—');
+    html += row('组成:', pieces, '#FFD700');
+    html += row('每块血量:', info.pieceHp > 0 ? `${info.pieceHp}` : '—', '#8fdc8f');
+    html += row('总血量:', info.pieceHp > 0 ? `${info.totalHp}` : '—', '#8fdc8f');
+    html += row('段长 / 厚度:', `${info.segmentLength}px / ${info.thickness}px`);
+    html += row('营门尺寸:', `${info.gateWidth}×${info.gateHeight}px`);
+    html += '<div class="no-selection" style="margin-top:6px;line-height:1.55;">'
+      + '战斗中近战需先击破对应栅栏段或营门，才能攻入营地；块数与血量随营型/材质/顶点编辑实时更新。'
+      + '</div>';
+    return html;
+  }
+
+  /**
    * 更新选中对象属性面板
    */
   updateObjectProperties() {
@@ -1043,7 +1077,16 @@ export class SceneEditorUI {
       editor.layers.updateLayerList();
     }
 
+    if (editor.selectedObjects.length > 0 && editor.fenceSelection) editor.fenceSelection = null;
+
     if (editor.selectedObjects.length === 0) {
+      const fenceInfo = editor.fenceSelection?.kind === 'blueprintFence'
+        ? editor.canvasInteraction?.getFenceSelectionInfo?.()
+        : null;
+      if (fenceInfo) {
+        panel.innerHTML = this._buildFenceSelectionProperties(fenceInfo);
+        return;
+      }
       panel.innerHTML = '<div class="no-selection">未选中任何对象</div>';
       return;
     }

@@ -79,11 +79,32 @@ const NAV_GROUPS = Object.freeze([
 const NAV_ITEMS = Object.freeze(NAV_GROUPS.flatMap(group => group.items));
 
 /**
+ * 全编辑器统一深色滚动条（::-webkit-scrollbar）。
+ * 根因约定：滚动条伪元素样式只作用于「滚动条所属文档」，宿主页面的样式
+ * 管不到 iframe 内部（「物体写法」弹窗 iframe 内嵌 item-reference.html 时
+ * 跳过 renderEditorNav），所以除导航注入外，EditorPageContext.init 也注入一次。
+ */
+export function injectEditorScrollbarStyles() {
+  if (document.getElementById('editor-scrollbar-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'editor-scrollbar-styles';
+  style.textContent = `
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #101a30; }
+    ::-webkit-scrollbar-thumb { background: #2f406e; border-radius: 5px; border: 2px solid #101a30; }
+    ::-webkit-scrollbar-thumb:hover { background: #42598f; }
+    ::-webkit-scrollbar-corner { background: #101a30; }
+  `;
+  document.head.appendChild(style);
+}
+
+/**
  * 渲染统一导航栏到指定容器
  * @param {string} currentPageId - 当前页面 ID（用于高亮）
  * @param {string} containerId - 容器元素 ID（默认 'editor-nav'）
  */
 export function renderEditorNav(currentPageId, containerId = 'editor-nav') {
+  injectEditorScrollbarStyles();
   const container = document.getElementById(containerId);
   if (!container) return;
 
@@ -405,6 +426,7 @@ export class EditorPageContext {
 
   /** 初始化并恢复 URL 参数中的游戏/场景状态 */
   async init() {
+    injectEditorScrollbarStyles();
     const { loadBuiltinGamesConfig, loadScenePresetsConfig, loadSceneTemplatesConfig } =
       await import('./EditorDataManager.js');
     const { loadEditorDefaults } = await import('./SceneEditor.js');
