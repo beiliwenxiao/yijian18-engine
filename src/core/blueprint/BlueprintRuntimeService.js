@@ -23,6 +23,9 @@
  * 该服务只负责“蓝图内容 → 运行时 placement”，不直接处理粮账/剧情/升级按钮。
  */
 
+import { SceneObjectProjector } from '../scene/SceneObjectProjector.js';
+import { createBlueprintRegistry } from './BuildingBlueprints.js';
+
 const PLACEMENT_META_KEYS = new Set([
   'id', 'sceneId', 'group', 'blueprintInstanceId', 'blueprintId', 'blueprintType', 'blueprintLevel', 'blueprintObjectKey',
   '_localX', '_localY', '_worldOffset', '_worldOffsetApplied'
@@ -217,21 +220,24 @@ export class BlueprintRuntimeService {
     const center = isFinitePos(instance.center) ? instance.center : { x: 0, y: 0 };
     const offset = { x: Number(center.x) - anchor.x, y: Number(center.y) - anchor.y };
     const deltas = instance.positionDeltas && typeof instance.positionDeltas === 'object' ? instance.positionDeltas : {};
+    // 对比叠加（§2.2）：任务/固定工位已建成的对象记入实例 skipObjectKeys，不再由蓝图生成
+    // （升级差分同样按 skip 过滤，不会把跳过对象当成「被移除项」或重复补建）。
+    const skipKeys = Array.isArray(instance.skipObjectKeys) && instance.skipObjectKeys.length > 0
+      ? new Set(instance.skipObjectKeys)
+      : null;
     const occupiedList = Array.isArray(occupied) ? occupied : [];
     const placements = [];
     for (const { object, objectKey } of this._blueprintObjects(blueprint)) {
+      const key = String(objectKey);
+      if (skipKeys?.has(key)) continue;
       const projection = this._projector.project({ ...object }, offset);
       delete projection.spawnWhen;
       delete projection.spawnMode;
-      const key = String(objectKey);
-      // 兼容剧情/触发器引用的稳定 placementId（如 S02-building-smithy）；未声明时用实例前缀 id。
-      // 蓝图声明了 hostScene 时仅宿主场景实例使用稳定 ID，避免同一蓝图跨场景实例化时撞 ID。
-      const declaredId = typeof object.placementId === 'string' && object.placementId.trim()
+      // 稳定 placementId（如 camp-smithy）供剧情/触发器/工位引用；placement id 按场景作用域
+      // 隔离，同一蓝图在不同场景实例化可复用同一稳定 ID，不会跨场景撞 ID。
+      const placementId = typeof object.placementId === 'string' && object.placementId.trim()
         ? object.placementId.trim()
-        : null;
-      const hostScene = blueprint?.scene?.meta?.hostScene || blueprint?.meta?.hostScene || null;
-      const useDeclaredId = Boolean(declaredId) && (!hostScene || instance.sceneId === hostScene);
-      const placementId = useDeclaredId ? declaredId : `bp:${instance.instanceId}:${key}`;
+        : `bp:${instance.instanceId}:${key}`;
       projection.id = placementId;
       projection.sceneId = sceneId;
       projection.group = `bp:${instance.instanceId}:${object.group || 'default'}`;
@@ -346,7 +352,8 @@ export class BlueprintRuntimeService {
 
   /**
    * 实例化蓝图到指定场景中心（默认当前场景/当前营地中心）。
-   * @param {{blueprintId?:string, blueprintType?:string, level?:number, instanceId?:string, sceneId?:string, center:{x:number,y:number}, spawn?:boolean, replace?:boolean}} [options]
+   * @param {{blueprintId?:string, blueprintType?:string, level?:number, instanceId?:string, sceneId?:string, center:{x:number,y:number}, spawn?:boolean, replace?:boolean, skipObjectKeys?:string[]}} [options]
+   *        skipObjectKeys：对比叠加——任务/固定工位已建成的蓝图对象键，实例化时跳过生成并持久化。
    */
   async instantiate({
     blueprintId = null,
@@ -356,7 +363,8 @@ export class BlueprintRuntimeService {
     sceneId = null,
     center = null,
     spawn = true,
-    replace = false
+    replace = false,
+    skipObjectKeys = null
   } = {}) {
     const blueprint = this._resolveBlueprint({ blueprintId, blueprintType, level });
     if (!blueprint) return { ok: false, code: 'blueprintNotFound' };
@@ -377,6 +385,9 @@ export class BlueprintRuntimeService {
         .map(placement => placement.id);
       if (existingRuntimeIds.length > 0) this._placementRuntime()?.removeProjectionPlacements?.(existingRuntimeIds);
     }
+    const normalizedSkipKeys = Array.isArray(skipObjectKeys)
+      ? [...new Set(skipObjectKeys.filter(key => typeof key === 'string' && key.trim()).map(key => key.trim()))]
+      : [];
     const instance = {
       instanceId: resolvedInstanceId,
       blueprintId: blueprint.id,
@@ -384,7 +395,8 @@ export class BlueprintRuntimeService {
       level: blueprint.level,
       sceneId: targetSceneId,
       center: { x: Number(center.x), y: Number(center.y) },
-      positionDeltas: {}
+      positionDeltas: {},
+      ...(normalizedSkipKeys.length > 0 ? { skipObjectKeys: normalizedSkipKeys } : {})
     };
     const occupied = this._occupiedPositionsForScene(targetSceneId, resolvedInstanceId);
     const placements = this._computePlacements(instance, blueprint, { resolveRelocation: true, occupied });
@@ -418,7 +430,8 @@ export class BlueprintRuntimeService {
     blueprintId = null,
     spawn = true,
     center = null,
-    sceneId = null
+    sceneId = null,
+    skipObjectKeys = null
   } = {}) {
     if (!instanceId) return { ok: false, code: 'instanceIdRequired' };
     const instances = this._loadInstances();
@@ -439,6 +452,14 @@ export class BlueprintRuntimeService {
     if (!oldBlueprint) return { ok: false, code: 'currentBlueprintNotFound', instanceId };
     if (center && isFinitePos(center)) instance.center = { x: Number(center.x), y: Number(center.y) };
     if (sceneId) instance.sceneId = sceneId;
+    // 对比叠加：调用方补报的「任务/工位已建成」对象键并入实例 skip（幂等），差分前生效。
+    if (Array.isArray(skipObjectKeys) && skipObjectKeys.length > 0) {
+      const merged = new Set(Array.isArray(instance.skipObjectKeys) ? instance.skipObjectKeys : []);
+      for (const key of skipObjectKeys) {
+        if (typeof key === 'string' && key.trim()) merged.add(key.trim());
+      }
+      instance.skipObjectKeys = [...merged];
+    }
     const targetSceneId = instance.sceneId || this._currentSceneId();
     const oldPlacements = this._computePlacements(instance, oldBlueprint);
     const oldById = new Map(oldPlacements.map(placement => [String(placement.id), placement]));

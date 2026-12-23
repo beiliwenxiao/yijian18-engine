@@ -156,7 +156,7 @@
 - [.trae/specs/military-supply-strategy/](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/) 下的 [10-s02-quest-rework.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/10-s02-quest-rework.md)、[11-s02-persecution-uprising.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/11-s02-persecution-uprising.md)、[14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S02 任务链 v2、问罪举事与二段重构的现行裁定；[s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md) M3-0 记录存档采集点改为稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（30 个，22,850 行）
+### 模块清单（30 个，22,858 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -178,8 +178,8 @@
 | [S07S08SceneFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S07S08SceneFlow.js) | 419 | S07S08Coordinator<SceneFlowCoordinator> | commitS07DelayPoint, checkS07Exit, openS08RetreatChoice, completeS08Recall | 西华战略资源键 → 玩家可读名称（提示文案不直接显示内部键） |
 | [S09AudioDirector.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S09AudioDirector.js) | 87 | S09AudioDirector | syncScene, enter, playFeedback, leave, dispose | S09 音频编排器 |
 | [S09RefugeeFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S09RefugeeFlow.js) | 549 | S09RefugeeCoordinator<SceneFlowCoordinator> | acceptEnlistment, advanceGameDay, bindSiegeIntervention, failSiegeIntervention, installCitySummaryUI, installSupplyStatusUI, updateSupplyStatus, updateCitySummary … | 广宗攻城战规模（粮道三期） |
-| [S10ConstructionFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S10ConstructionFlow.js) | 891 | S10ConstructionCoordinator<SceneFlowCoordinator> | startS10Construction, cancelS10Construction, repairS10Structure, mountS10ArrowTower, leaveS10ArrowTower, interactS10Structure, getCampPanelSnapshot, startFromCampPanel … | S10 拒马在战役场景里的实体障碍（2026-12-08 用户裁定 |
-| [S10StoryFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S10StoryFlow.js) | 194 | S10StoryCoordinator<SceneFlowCoordinator> | commitS10ZhangJiaoDeath, acknowledgeS10TemporaryCamp, completeS10CampRelocation | B3 根据地 |
+| [S10ConstructionFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S10ConstructionFlow.js) | 895 | S10ConstructionCoordinator<SceneFlowCoordinator> | startS10Construction, cancelS10Construction, repairS10Structure, mountS10ArrowTower, leaveS10ArrowTower, interactS10Structure, getCampPanelSnapshot, startFromCampPanel … | S10 拒马在战役场景里的实体障碍（2026-12-08 用户裁定 |
+| [S10StoryFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S10StoryFlow.js) | 198 | S10StoryCoordinator<SceneFlowCoordinator> | commitS10ZhangJiaoDeath, acknowledgeS10TemporaryCamp, completeS10CampRelocation | B3 根据地 |
 | [S11S12Coordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S11S12Coordinator.js) | 515 | S11S12Coordinator | reset, getState, serialize, validateSerialized, deserialize, startS11Rescue, advanceBeaconStage, completeS11GuardRally … | S11/S12 历史内容编排器 |
 | [S11S14SceneFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S11S14SceneFlow.js) | 1550 | S11S14SceneCoordinator<SceneFlowCoordinator> | executeRescueCommand, interactS11Horse, mountS11Horse, leaveS11Horse, useS12LadderEntry, burnS12Ladder, startS11Rescue, advanceRescueBeacon … | S11–S14 历史场景编排器 |
 | [S13BattlePoolFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S13BattlePoolFlow.js) | 191 | S13BattlePoolFlow | start, update | B6 S13 精山兵力池 |

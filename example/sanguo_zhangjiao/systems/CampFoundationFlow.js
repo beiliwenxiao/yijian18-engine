@@ -51,6 +51,16 @@ import { createBlueprintRegistry, resolveBlueprintCosts, evaluateBlueprintRequir
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
+/**
+ * 固定工位/任务建成建筑 ↔ 蓝图对象去重映射（对比叠加）：
+ * 任务流程已经把这类建筑建出来的，蓝图布局套用时跳过同名对象，不重复生成；
+ * 键 = 任务/工位建筑键（S10 四件套 siteKey），值 = 蓝图对象键（blueprintObjectKey）。
+ */
+const TASK_BUILT_BLUEPRINT_SKIP_KEYS = Object.freeze({
+  campfire: ['camp-fire'],
+  arrowTower: ['camp-arrow-tower-1']
+});
+
 export class CampFoundationFlow {
   /**
    * @param {Object} options
@@ -204,6 +214,8 @@ export class CampFoundationFlow {
     this._blueprintInstanceReconciled = false;
     this._blueprintEffectsGateInstalled = false;
     this._campUpgradePerformingUntil = 0;
+    /** 升级演出状态：{campId, level, center, durationMs, startedAt}（播放锚点 = 营地中心）。 */
+    this._campUpgradePerformance = null;
     this._storyUpgradeAttempted = false;
     this._lastEmergencyPromptAt = 0;
     this._autoTransportRoutes = [];
@@ -530,6 +542,9 @@ export class CampFoundationFlow {
       const content = id === templateCampId ? (this._levelContent?.[String(next.level)] || null) : null;
       if (content) {
         await this._applyLevelContent(id, next.level, content, { storyAuto, silent });
+      } else {
+        // 蓝图纯实例路径（跨场景/无模板内容）：演出窗口同样按营地中心锚点播放
+        this._beginUpgradePerformance(id, next.level);
       }
       if (this._blueprintContentMode === 'blueprint') {
         await this._syncCampBlueprintInstance(id, next.level, { silent }).catch(error => {
@@ -603,7 +618,7 @@ export class CampFoundationFlow {
     const scene = this.scene;
     const placements = scene.context?.services?.placements;
     const performanceMs = Math.max(0, Math.floor(Number(content.performanceMs ?? this.campUpgradeConfig.performanceMs) || 0));
-    if (performanceMs > 0) this._campUpgradePerformingUntil = Date.now() + performanceMs;
+    if (performanceMs > 0) this._beginUpgradePerformance(campId, level, performanceMs);
     for (const tombstone of Array.isArray(content.tombstones) ? content.tombstones : []) {
       const id = typeof tombstone === 'string' ? tombstone : tombstone?.id;
       if (!id) continue;
@@ -650,6 +665,108 @@ export class CampFoundationFlow {
     if (!silent) scene.gameLoader?.triggerSystem?.fire?.('camp.levelContent', { campId, level });
   }
 
+  // ─── 升级演出（播放位置 = 营地中心；可配 performanceImage 图片，缺省内置动效） ───
+
+  /** 演出锚点解析：S02 选址世界坐标 → 粮账营地坐标 → 营心回退（与蓝图实例中心同口径）。 */
+  _resolveCampPerformanceCenter(campId = null) {
+    const id = this._resolveCampId(campId);
+    const camp = this.scene.foodLedgerSystem?.getCamp?.(id) || null;
+    const site = id === (this.defaultCampId || 'camp.s02.field') ? (this._campState()?.site || null) : null;
+    if (site?.world && Number.isFinite(Number(site.world.x)) && Number.isFinite(Number(site.world.y))) {
+      return { x: Number(site.world.x), y: Number(site.world.y) };
+    }
+    if (camp?.position && Number.isFinite(Number(camp.position.x)) && Number.isFinite(Number(camp.position.y))) {
+      return { x: Number(camp.position.x), y: Number(camp.position.y) };
+    }
+    const fallback = this.getCampCenter();
+    return fallback && Number.isFinite(Number(fallback.x)) && Number.isFinite(Number(fallback.y))
+      ? { x: Number(fallback.x), y: Number(fallback.y) }
+      : null;
+  }
+
+  /**
+   * 开启升级演出窗口：记录播放锚点（营地中心）与时长。
+   * @param {string} campId - 营地 id
+   * @param {number} level - 目标等级（演出展示用）
+   * @param {number} [performanceMs] - 演出时长，缺省读 campUpgradeConfig.performanceMs
+   */
+  _beginUpgradePerformance(campId, level, performanceMs = null) {
+    const ms = Math.max(0, Math.floor(Number(performanceMs ?? this.campUpgradeConfig.performanceMs) || 0));
+    if (ms <= 0) return null;
+    this._campUpgradePerformingUntil = Date.now() + ms;
+    this._campUpgradePerformance = {
+      campId: this._resolveCampId(campId),
+      level: Math.max(1, Math.floor(Number(level) || 1)),
+      center: this._resolveCampPerformanceCenter(campId),
+      durationMs: ms,
+      startedAt: Date.now()
+    };
+    return this._campUpgradePerformance;
+  }
+
+  /**
+   * 升级演出状态（公开读取）：
+   * @returns {{active:boolean, campId?:string, level?:number, center?:{x,y}, progress?:number, imageId?:string|null}}
+   *          progress 0→1；imageId 来自 campUpgradeConfig.performanceImage（可换美术图）。
+   */
+  getCampUpgradePerformance() {
+    const until = Number(this._campUpgradePerformingUntil) || 0;
+    const now = Date.now();
+    if (until <= now) return { active: false };
+    const info = this._campUpgradePerformance || null;
+    const durationMs = Math.max(1, Number(info?.durationMs) || 1);
+    const elapsed = Math.min(durationMs, Math.max(0, now - (Number(info?.startedAt) || (now - durationMs))));
+    return {
+      active: true,
+      campId: info?.campId || null,
+      level: info?.level || null,
+      center: info?.center || this._resolveCampPerformanceCenter(info?.campId),
+      progress: Math.min(1, Math.max(0, elapsed / durationMs)),
+      imageId: this.campUpgradeConfig.performanceImage || null
+    };
+  }
+
+  /**
+   * 绘制升级演出（renderWorldOverlay 调用；锚点 = 营地中心，2.5D 地面椭圆环）：
+   * 配置 performanceImage 时按图片播放（放大淡出），缺省播放内置金环扩散 + 尘土升腾动画。
+   * 纯 canvas 原语（无逐帧渐变/shadowBlur），开销与可见元素数线性。
+   */
+  _drawUpgradePerformance(ctx, camera, performance) {
+    const center = performance?.center;
+    if (!center) return;
+    const screen = camera.worldToScreen?.(center.x, center.y);
+    if (!screen) return;
+    const progress = Math.min(1, Math.max(0, Number(performance?.progress) || 0));
+    const imageId = performance?.imageId;
+    const image = imageId ? this.scene.assetManager?.getImage?.(imageId) : null;
+    if (image) {
+      const size = 96 + 64 * progress;
+      ctx.globalAlpha = Math.max(0, 1 - progress * 0.9);
+      ctx.drawImage(image, screen.x - size / 2, screen.y - size * 0.75, size, size);
+      ctx.globalAlpha = 1;
+      return;
+    }
+    for (let ring = 0; ring < 2; ring += 1) {
+      const phase = Math.min(1, Math.max(0, progress * 1.4 - ring * 0.35));
+      if (phase <= 0 || phase >= 1) continue;
+      const radius = 18 + 90 * phase;
+      ctx.strokeStyle = `rgba(240, 208, 128, ${((1 - phase) * 0.85).toFixed(3)})`;
+      ctx.lineWidth = 3 - 1.5 * phase;
+      ctx.beginPath();
+      ctx.ellipse(screen.x, screen.y, radius, radius * 0.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let puff = 0; puff < 5; puff += 1) {
+      const phase = (progress * 1.6 + puff * 0.23) % 1;
+      const px = screen.x + Math.sin(puff * 2.4 + progress * 6) * (14 + 26 * phase);
+      const py = screen.y - 10 - 64 * phase;
+      ctx.fillStyle = `rgba(214, 196, 156, ${((1 - phase) * 0.55).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 3 + 4 * phase, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   /** 取运行时蓝图实例化服务（由 SanguoWorldRuntimeCoordinator 注入）。 */
   _getBlueprintRuntimeService() {
     const scene = this.scene;
@@ -662,7 +779,7 @@ export class CampFoundationFlow {
    * 营地蓝图内容同步（§2.2）：blueprint 模式下按当前等级实例化/升级到场景；
    * template 模式（S02 等）仍由模板事实门驱动，不重复生成。
    */
-  async _syncCampBlueprintInstance(campId, level, { silent = false } = {}) {
+  async _syncCampBlueprintInstance(campId, level, { silent = false, skipObjectKeys = null } = {}) {
     if (this._blueprintContentMode !== 'blueprint') {
       return { ok: true, skipped: true, reason: 'templateMode' };
     }
@@ -695,7 +812,8 @@ export class CampFoundationFlow {
         toLevel: level,
         center,
         sceneId: targetSceneId,
-        spawn: true
+        spawn: true,
+        skipObjectKeys
       });
     }
     if (!center) return { ok: false, code: 'campCenterUnavailable' };
@@ -705,15 +823,30 @@ export class CampFoundationFlow {
       instanceId,
       sceneId: targetSceneId,
       center,
-      spawn: true
+      spawn: true,
+      skipObjectKeys
     });
   }
 
+  /** 任务建成键 → 蓝图 skipObjectKeys（无映射命中返回 null，不产生空 skip）。 */
+  _resolveBlueprintSkipKeys(taskBuiltKeys = null) {
+    if (!Array.isArray(taskBuiltKeys) || taskBuiltKeys.length === 0) return null;
+    const skip = new Set();
+    for (const key of taskBuiltKeys) {
+      for (const objectKey of TASK_BUILT_BLUEPRINT_SKIP_KEYS[key] || []) skip.add(objectKey);
+    }
+    return skip.size > 0 ? [...skip] : null;
+  }
+
   /**
-   * 按蓝图等级直接设定某营地等级（固定工位等已付材料后的结算入口；不扣资源）。
-   * 用于 S10 四件套工事完成后营地等价 L2 蓝图。
+   * 按蓝图等级直接设定某营地等级并套用对应蓝图布局（固定工位等已付材料后的结算入口；不扣资源）。
+   * 用于 S10 四件套工事完成后营地直接套用 L2 蓝图布局（对比叠加：任务已建成的对象不重复生成）。
+   * @param {string} campId - 营地 id（跨场景可用）
+   * @param {number} level - 目标蓝图等级
+   * @param {{silent?:boolean, taskBuiltKeys?:string[]}} [options]
+   *        taskBuiltKeys：任务/固定工位已建成的建筑键（campfire/arrowTower 等），映射为蓝图 skip 对象。
    */
-  applyCampLevelByBlueprint(campId, level, { silent = false } = {}) {
+  applyCampLevelByBlueprint(campId, level, { silent = false, taskBuiltKeys = null } = {}) {
     const ledger = this.scene.foodLedgerSystem;
     const id = this._resolveCampId(campId);
     if (!ledger?.getCamp || !id) return { ok: false, code: 'campUnavailable' };
@@ -732,6 +865,17 @@ export class CampFoundationFlow {
       baseCapacity: blueprint?.capacity?.food != null ? Math.floor(Number(blueprint.capacity.food)) : null
     });
     this._syncCampCapacityFor(id, { level: targetLevel });
+    // 直接套用对应等级蓝图布局（对比叠加）：任务/固定工位已建成的对象记入实例 skip，
+    // 其余蓝图对象全部落位；跨场景（实例不在当前场景）由服务 deferred，读档对账补齐。
+    if (this._blueprintContentMode === 'blueprint') {
+      const skipObjectKeys = this._resolveBlueprintSkipKeys(taskBuiltKeys);
+      this._beginUpgradePerformance(id, targetLevel);
+      void this._syncCampBlueprintInstance(id, targetLevel, { silent, skipObjectKeys }).then(() => {
+        this._syncCampCapacityFor(id, { level: targetLevel });
+      }).catch(error => {
+        console.warn('[CampFoundationFlow] 营地蓝图布局套用失败', error);
+      });
+    }
     if (!silent) {
       this.scene._showScreenTip?.(`营地按蓝图达到「${blueprint?.name || `L${targetLevel}`}」（L${targetLevel}）。`, { title: '营地等级' });
     }
@@ -1159,7 +1303,7 @@ export class CampFoundationFlow {
         blackboard.set('storyState', { ...story, s02CampL2: false, s02CampL3: false });
       }
     } catch (error) { /* 忽略 */ }
-    // M4：制皮架子工位随扎营播种（结构仅数据；视觉为 S02-camp-tanning-rack placement，
+    // M4：制皮架子工位随扎营播种（结构仅数据；视觉为 camp-tanning-rack placement，
     // 工位解析走 structures→stations 既有约定，与 upgradeCamp 播种铁匠铺同款）
     try {
       scene.constructionSystem?.seedStructures?.([
@@ -2650,6 +2794,9 @@ export class CampFoundationFlow {
     const camera = scene.camera;
     if (!camera?.worldToScreen) return;
     ctx.save();
+    // 升级演出：演出窗口内按营地中心锚点播放图片/动画（与建造模式 ghost 叠加渲染）
+    const upgradePerformance = this.getCampUpgradePerformance();
+    if (upgradePerformance?.active === true) this._drawUpgradePerformance(ctx, camera, upgradePerformance);
     // M3：建造模式外的工事交互提示（E 开门/上塔/修理…）
     if (!mode) {
       if (this._campInteractTarget) this._drawInteractPrompt(ctx, camera, this._campInteractTarget);
@@ -3741,8 +3888,10 @@ export class CampFoundationFlow {
     const isTemplateCamp = id === templateCampId;
     const campState = isTemplateCamp ? (this._campState() || {}) : {};
     // 固定 S02 placement 只属于 S02 主营地；跨场景升级其他营地时不能借当前场景实体计数。
-    const fixedGranaryIds = isTemplateCamp ? ['S02-building-granary', 'S02-building-granary-l3'] : [];
-    const fixedBarracksIds = isTemplateCamp ? ['S02-building-barracks', 'S02-building-barracks-2', 'S02-building-barracks-l3-2', 'S02-building-barracks-l3-3'] : [];
+    // 蓝图稳定 placementId（场景无关命名，如 camp-granary/camp-barracks）；跨场景升级
+    // 其他营地时不能借当前场景实体计数，仅 S02 主营地走固定 ID 计数。
+    const fixedGranaryIds = isTemplateCamp ? ['camp-granary', 'camp-granary-2'] : [];
+    const fixedBarracksIds = isTemplateCamp ? ['camp-barracks', 'camp-barracks-2', 'camp-barracks-3', 'camp-barracks-4'] : [];
     // 同一放置点会被固定 ID 与蓝图实例两条路径同时看见（S02 蓝图稳定 placementId 与
     // 固定 ID 同名），按 placementId 去重，避免粮仓/营房容量双计。
     const countedIds = new Set();

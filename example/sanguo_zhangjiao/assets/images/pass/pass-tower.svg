@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 170" width="190" height="170">
+  <!-- 关楼：两山夹峙间的多层关防城楼，石台 + 木楼 + 帅旗，配色对齐关防灰石系 -->
+  <defs>
+    <linearGradient id="passTowerStone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9a99a"/>
+      <stop offset="1" stop-color="#85857a"/>
+    </linearGradient>
+    <linearGradient id="passTowerWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a97c4f"/>
+      <stop offset="1" stop-color="#8a5a33"/>
+    </linearGradient>
+    <linearGradient id="passTowerRoof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a4a2b"/>
+      <stop offset="1" stop-color="#5d3d22"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="95" cy="166" rx="86" ry="4" fill="#000000" opacity="0.15"/>
+  <!-- 石砌关台 -->
+  <rect x="15" y="92" width="160" height="74" fill="url(#passTowerStone)" stroke="#56564c" stroke-width="3"/>
+  <g stroke="#82826f" stroke-width="1.5">
+    <line x1="15" y1="112" x2="175" y2="112"/>
+    <line x1="15" y1="134" x2="175" y2="134"/>
+    <line x1="50" y1="92" x2="50" y2="112"/>
+    <line x1="140" y1="92" x2="140" y2="112"/>
+    <line x1="40" y1="112" x2="40" y2="134"/>
+    <line x1="150" y1="112" x2="150" y2="134"/>
+    <line x1="60" y1="134" x2="60" y2="166"/>
+    <line x1="130" y1="134" x2="130" y2="166"/>
+  </g>
+  <!-- 关门洞 -->
+  <path d="M72 166 L72 120 Q95 102 118 120 L118 166 Z" fill="#38382f" stroke="#56564c" stroke-width="3"/>
+  <rect x="89" y="116" width="12" height="50" fill="#26261f"/>
+  <!-- 关台垛口 -->
+  <g fill="#8f8f80" stroke="#56564c" stroke-width="2">
+    <rect x="15" y="82" width="16" height="12"/>
+    <rect x="43" y="82" width="16" height="12"/>
+    <rect x="71" y="82" width="16" height="12"/>
+    <rect x="99" y="82" width="16" height="12"/>
+    <rect x="127" y="82" width="16" height="12"/>
+    <rect x="155" y="82" width="16" height="12"/>
+  </g>
+  <!-- 木楼两层 -->
+  <rect x="52" y="44" width="86" height="40" fill="url(#passTowerWood)" stroke="#4a2f1a" stroke-width="3"/>
+  <g fill="#2b1c10" stroke="#4a2f1a" stroke-width="2">
+    <rect x="64" y="52" width="16" height="20"/>
+    <rect x="110" y="52" width="16" height="20"/>
+  </g>
+  <rect x="64" y="14" width="62" height="32" fill="url(#passTowerWood)" stroke="#4a2f1a" stroke-width="3"/>
+  <rect x="80" y="22" width="30" height="16" fill="#2b1c10" stroke="#4a2f1a" stroke-width="2"/>
+  <!-- 双层坡顶 -->
+  <polygon points="44,44 146,44 95,18" fill="url(#passTowerRoof)" stroke="#3c2716" stroke-width="3"/>
+  <polygon points="56,16 134,16 95,0" fill="url(#passTowerRoof)" stroke="#3c2716" stroke-width="3"/>
+  <!-- 帅旗 -->
+  <path d="M95 2 L119 8 L95 14 Z" fill="#d8b23a" stroke="#8a6d1d" stroke-width="2"/>
+</svg>

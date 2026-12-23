@@ -162,7 +162,7 @@ export class S02ArmyRescueCoordinator {
       tentUpgrade: {
         siteId: 'site.s02.barracks_tent',
         definitionId: 'construction.barracks_tent_upgrade',
-        shelterPlacementId: 'S02-camp-shelter',
+        shelterPlacementId: 'camp-shelter',
         tentGroup: 'S02-camp-tent',
         tentFact: 'story.s02.barracksTentBuilt',
         campLaidFact: 's02CampLaid',
@@ -199,16 +199,16 @@ export class S02ArmyRescueCoordinator {
       ],
       // M4 工位视觉映射：虚拟/剧情工位的站位放置物（民夫就位与工位锚点来源）
       stationViews: {
-        'site.s02.forge': 'S02-building-smithy',
-        'site.s02.workshop': 'S02-building-workshop',
-        'site.s02.tannery': 'S02-camp-tanning-rack'
+        'site.s02.forge': 'camp-smithy',
+        'site.s02.workshop': 'camp-workshop',
+        'site.s02.tannery': 'camp-tanning-rack'
       },
       // M5 后勤：粮仓扩容/营房驻军容量参数 + 脚夫矿线（矿点→营地，决策 6 运输环节）
       // M7：战争避难点（火堆 placement——民夫开战回火堆边躲避）
       logistics: {
         granaryCapacityBonus: 500,
         garrisonPerBarracks: 100,
-        shelterPoint: { placementId: 'S02-camp-fire' },
+        shelterPoint: { placementId: 'camp-fire' },
         minePoint: {
           placementId: 'S02-camp-mine-point',
           resource: 'iron',
@@ -261,7 +261,7 @@ export class S02ArmyRescueCoordinator {
         2: {
           facts: ['story.s02.camp.level2'],
           verifyFact: 's02CampL2',
-          tombstones: ['S02-camp-shelter'],
+          tombstones: ['camp-shelter'],
           groups: ['S02-camp-buildings', 'S02-camp-staff', 'S02-camp-decor', 'S02-camp-tent'],
           performanceMs: 2400
         },
@@ -2253,7 +2253,7 @@ export class S02ArmyRescueCoordinator {
     const transform = this.scene.playerEntity?.getComponent?.('transform');
     if (!transform) return { ok: false, code: 'playerUnavailable' };
     const offset = this.scene._worldLoadResult?.worldIndex?.getOffset?.(this.scene.currentSceneId) || { x: 0, y: 0 };
-    // 营门 = 营地建筑 S02-camp-gate（场景局部坐标，南墙门洞），与场景交互绑定同位
+    // 营门 = 营地建筑 camp-gate（蓝图稳定 placementId，场景局部坐标，南墙门洞），与场景交互绑定同位
     const gate = { x: 600 + (offset.x || 0), y: 528 + (offset.y || 0) };
     const dx = Number(transform.position?.x) - gate.x;
     const dy = Number(transform.position?.y) - gate.y;

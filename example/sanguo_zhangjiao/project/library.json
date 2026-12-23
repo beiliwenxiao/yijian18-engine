@@ -3928,6 +3928,125 @@
         "command"
       ],
       "width": 170
+    },
+    {
+      "buildingType": "wall",
+      "footprint": {
+        "depth": 36,
+        "width": 150
+      },
+      "height": 96,
+      "id": "building.city.wall",
+      "imageId": "city.structure.wall",
+      "maxHp": 400,
+      "name": "城墙段",
+      "schemaVersion": 1,
+      "tags": [
+        "blueprint",
+        "city",
+        "fortress",
+        "wall"
+      ],
+      "width": 160
+    },
+    {
+      "buildingType": "wall",
+      "footprint": {
+        "depth": 50,
+        "width": 56
+      },
+      "height": 128,
+      "id": "building.city.wallSide",
+      "imageId": "city.structure.wallSide",
+      "maxHp": 400,
+      "name": "城墙段·纵",
+      "schemaVersion": 1,
+      "tags": [
+        "blueprint",
+        "city",
+        "fortress",
+        "wall-side"
+      ],
+      "width": 64
+    },
+    {
+      "buildingType": "gate",
+      "footprint": {
+        "depth": 44,
+        "width": 150
+      },
+      "height": 150,
+      "id": "building.city.gateTower",
+      "imageId": "city.structure.gateTower",
+      "maxHp": 500,
+      "name": "城门楼",
+      "schemaVersion": 1,
+      "tags": [
+        "blueprint",
+        "city",
+        "fortress",
+        "gate-tower"
+      ],
+      "width": 170
+    },
+    {
+      "buildingType": "generic",
+      "footprint": {
+        "depth": 44,
+        "width": 100
+      },
+      "height": 88,
+      "id": "building.city.house",
+      "imageId": "city.structure.house",
+      "maxHp": 160,
+      "name": "市井民居",
+      "schemaVersion": 1,
+      "tags": [
+        "blueprint",
+        "city",
+        "house",
+        "market"
+      ],
+      "width": 120
+    },
+    {
+      "buildingType": "tower",
+      "footprint": {
+        "depth": 48,
+        "width": 170
+      },
+      "height": 170,
+      "id": "building.pass.tower",
+      "imageId": "pass.structure.tower",
+      "maxHp": 450,
+      "name": "关楼",
+      "schemaVersion": 1,
+      "tags": [
+        "blueprint",
+        "pass",
+        "gate-tower",
+        "checkpoint"
+      ],
+      "width": 190
+    },
+    {
+      "buildingType": "generic",
+      "footprint": {
+        "depth": 36,
+        "width": 140
+      },
+      "height": 64,
+      "id": "building.bridge.deck",
+      "imageId": "bridge.structure.deck",
+      "maxHp": 300,
+      "name": "桥面段",
+      "schemaVersion": 1,
+      "tags": [
+        "blueprint",
+        "bridge",
+        "passable"
+      ],
+      "width": 150
     }
   ],
   "resourceNodes": [

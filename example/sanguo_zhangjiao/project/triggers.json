@@ -1092,7 +1092,7 @@
     "once": false,
     "when": {
       "params": {
-        "target": "S02-camp-fire"
+        "target": "camp-fire"
       },
       "type": "interact"
     }
@@ -1115,7 +1115,7 @@
     "once": false,
     "when": {
       "params": {
-        "target": "S02-camp-shelter"
+        "target": "camp-shelter"
       },
       "type": "interact"
     }
@@ -1138,7 +1138,7 @@
     "once": false,
     "when": {
       "params": {
-        "target": "S02-camp-tanning-rack"
+        "target": "camp-tanning-rack"
       },
       "type": "interact"
     }
@@ -1161,7 +1161,7 @@
     "once": false,
     "when": {
       "params": {
-        "target": "S02-building-smithy"
+        "target": "camp-smithy"
       },
       "type": "interact"
     }
@@ -1183,7 +1183,7 @@
     "once": false,
     "when": {
       "params": {
-        "target": "S02-building-granary"
+        "target": "camp-granary"
       },
       "type": "interact"
     }
@@ -1205,7 +1205,7 @@
     "once": false,
     "when": {
       "params": {
-        "target": "S02-camp-barracks-tent"
+        "target": "camp-barracks-tent"
       },
       "type": "interact"
     }

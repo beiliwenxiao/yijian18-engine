@@ -359,9 +359,13 @@ const s10ConstructionMethods = {
     };
     blackboard.set('storyState', nextStory);
     if (allCompleted) {
-      // 固定工位四件套完成后，营地等价达到 L2 蓝图（不重复扣升级资源：材料已在工事施工中消耗）。
-      // 先落等级再存档，确保本检查点一并持久化营地等级与容量。
-      this.s02ArmyRescueCoordinator?.campFoundation?.applyCampLevelByBlueprint?.('camp.s10.creek', 2, { silent: true });
+      // 固定工位四件套完成后，营地直接套用 L2 蓝图布局（不重复扣升级资源：材料已在工事施工中消耗）。
+      // 对比叠加：任务已建成的营火/箭塔映射为蓝图 skip 对象，不重复生成（拒马/栅栏无蓝图对应物）。
+      // 先落等级再存档，确保本检查点一并持久化营地等级、容量与蓝图实例。
+      this.s02ArmyRescueCoordinator?.campFoundation?.applyCampLevelByBlueprint?.('camp.s10.creek', 2, {
+        silent: true,
+        taskBuiltKeys: ['campfire', 'barricade', 'simpleWall', 'arrowTower']
+      });
     }
 
     try {

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" width="160" height="96">
+  <!-- 石砌城墙段（横向）：垛口 + 砖缝墙身，配色对齐关防灰石系 -->
+  <defs>
+    <linearGradient id="cityWallBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#aeae9f"/>
+      <stop offset="1" stop-color="#8f8f80"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="80" cy="92" rx="74" ry="4" fill="#000000" opacity="0.15"/>
+  <g fill="#8f8f80" stroke="#56564c" stroke-width="2">
+    <rect x="4" y="16" width="18" height="14"/>
+    <rect x="34" y="16" width="18" height="14"/>
+    <rect x="64" y="16" width="18" height="14"/>
+    <rect x="94" y="16" width="18" height="14"/>
+    <rect x="124" y="16" width="18" height="14"/>
+  </g>
+  <rect x="0" y="28" width="160" height="56" fill="url(#cityWallBody)" stroke="#56564c" stroke-width="3"/>
+  <g stroke="#87877a" stroke-width="1.5">
+    <line x1="0" y1="44" x2="160" y2="44"/>
+    <line x1="0" y1="62" x2="160" y2="62"/>
+    <line x1="30" y1="28" x2="30" y2="44"/>
+    <line x1="70" y1="28" x2="70" y2="44"/>
+    <line x1="110" y1="28" x2="110" y2="44"/>
+    <line x1="50" y1="44" x2="50" y2="62"/>
+    <line x1="90" y1="44" x2="90" y2="62"/>
+    <line x1="130" y1="44" x2="130" y2="62"/>
+    <line x1="30" y1="62" x2="30" y2="84"/>
+    <line x1="70" y1="62" x2="70" y2="84"/>
+    <line x1="110" y1="62" x2="110" y2="84"/>
+  </g>
+  <rect x="0" y="84" width="160" height="8" fill="#848476" stroke="#56564c" stroke-width="2"/>
+</svg>

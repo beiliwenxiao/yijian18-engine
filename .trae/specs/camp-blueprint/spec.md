@@ -18,8 +18,8 @@
 
 ### 1.2 营地等级与升级
 
-- 营地等级先做 **L1 / L2 / L3 三级**，L4（要塞化）仅预留，不实现。
-- 升级节奏：**一键确认 + 几秒演出**（约 2~4 秒），不做计时等待，演出可跳过、不阻塞行动。
+- 营地等级先做 **L1 / L2 / L3 三级**，L4（要塞化）仅预留，不实现。**L4 禁止创建（2026-12-23 用户裁定）**：编辑器等级输入钳到 L3 并提示「L4 仅预留，禁止创建」，不提供创建入口；`validateBlueprintDefinition`（`BLUEPRINT_TYPE_MAX_LEVELS.camp = 3`）对超限蓝图直接报错。
+- 升级节奏：**一键确认 + 几秒演出**（约 2~4 秒），不做计时等待，演出可跳过、不阻塞行动。**演出播放位置 = 营地中心（2026-12-23 用户裁定）**：`CampFoundationFlow.getCampUpgradePerformance()` 提供锚点（S02 选址世界坐标 → 粮账营地坐标 → 营心回退）与进度，`renderWorldOverlay` 在演出窗口按锚点播放图片（`campUpgradeConfig.performanceImage` 可换美术图）或内置金环扩散+尘土升腾动画。
 - 默认**全自动**：升级时按蓝图锚点自动落位/替换建筑，玩家手动仅做微调。
 - **不允许**同一等级多种蓝图变体（轻 SLG 边界，保持线性等级）。
 
@@ -68,7 +68,7 @@
 - 升级：选择同类型下一等级蓝图做**增量/替换**——旧建筑退场或被替换项替换，新建筑按蓝图锚点落位，其余已有建筑与玩家手动调整保留。
 - 升降级不重置已调整的栅栏环与建筑位置；锚点被占时自动挪到最近空闲合法点。
 - 同一套蓝图定义可服务多个营地实例（跨场景实例独立持有等级与状态）。
-- 实现口径（`BlueprintRuntimeService`）：实例状态存 `storyState.blueprintInstances`（`instanceId/blueprintId/level/sceneId/center/positionDeltas`）；坐标 = 蓝图对象坐标 +（实例中心 − 蓝图锚点）+ 偏移；差分按忽略蓝图元数据的 placement 签名判断保留/替换/移除/新增；**实例所属场景固定为营地所属场景**，跨场景升级只更新持久化与当前场景投影（不在当前场景时 deferred，回到场景按投影重建）；蓝图 `scene.meta.hostScene` 声明的稳定 `placementId`（S02-*）只在宿主场景使用，其他场景实例改用 `bp:<instanceId>:<key>` 防冲突。S02 建筑/装饰/营帐布局由 `blueprint.camp.l1/l2/l3` 单一来源提供，`TPL-S02-camp.json` 只保留剧情专属物（储物箱/采矿点/民夫/监狱与官署 NPC）；模板合并时按 `getDeclaredPlacementIds()` 跳过蓝图已声明同名对象。
+- 实现口径（`BlueprintRuntimeService`）：实例状态存 `storyState.blueprintInstances`（`instanceId/blueprintId/level/sceneId/center/positionDeltas/skipObjectKeys`）；坐标 = 蓝图对象坐标 +（实例中心 − 蓝图锚点）+ 偏移；差分按忽略蓝图元数据的 placement 签名判断保留/替换/移除/新增；**实例所属场景固定为营地所属场景**，跨场景升级只更新持久化与当前场景投影（不在当前场景时 deferred，回到场景按投影重建）。**营地蓝图通用（2026-12-23 用户裁定）**：稳定 `placementId` 为场景无关命名（`camp-*`，= 蓝图对象 id），任意野外场景实例化复用同一稳定 ID（placement id 按场景作用域隔离），`hostScene` 限制已删除；任务/固定工位已建成的建筑经实例 `skipObjectKeys` **对比叠加**跳过生成，升级差分按 skip 过滤。S02 建筑/装饰/营帐布局由 `blueprint.camp.l1/l2/l3` 单一来源提供，`TPL-S02-camp.json` 只保留剧情专属物（储物箱/采矿点/民夫/监狱与官署 NPC）；模板合并时按 `getDeclaredPlacementIds()` 跳过蓝图已声明同名对象。
 
 ### 2.3 编辑器
 
@@ -136,14 +136,14 @@
 3. 战后「营地交接」→ 触发 **L1 → L2** 一键升级（演出 2~4 秒，素材可用张角给的粮草/铜钱与战利品覆盖门槛）。
 4. 「营务上手（任选两项）」交互点全部就位（粮仓/军械工坊/征召处/招众旗）。
 5. S02 剧情专属物保留在场景层，不进入通用营地蓝图；S02 营地内容作为 L2 标准蓝图的参考来源。
-6. 实现口径（蓝图单一来源）：扎营落成时 `CampFoundationFlow.handleCampCompleted` 按 `blueprint.camp.l1` 实例化 L1（`S02-camp-shelter/S02-camp-fire/S02-camp-tanning-rack/S02-camp-gate`），营址取选址 `site.world`；战后 `storyLevelUpgrade` 对账 `s02CampHandover ∈ {joined, independent}` → `requestCampUpgrade(storyAuto)` → 提交 `story.s02.camp.level2`（写 `s02CampL2/s02BarracksTentBuilt`）并升级蓝图实例到 L2（移除庇护所、新增军营营帐/铁匠铺/军械工坊/弓箭坊/征召处/粮仓/营房×2/箭塔×2等）；L3 由营地面板/军团面板或命令 `story.s02.camp.level3` + 升级触发。`TPL-S02-camp.json` 只保留剧情专属物（储物箱/采矿点/民夫/监狱与官署 NPC），合并投影时跳过蓝图声明过的 `S02-*` ID；模板坐标已是宿主局部（营心 624,404），合并只加块偏移、选址平移走组级偏移。旧「小庇护所单独施工升营帐」入口在蓝图模式下关闭，避免绕过蓝图差分。
+6. 实现口径（蓝图单一来源）：扎营落成时 `CampFoundationFlow.handleCampCompleted` 按 `blueprint.camp.l1` 实例化 L1（`camp-shelter/camp-fire/camp-tanning-rack/camp-gate`），营址取选址 `site.world`；战后 `storyLevelUpgrade` 对账 `s02CampHandover ∈ {joined, independent}` → `requestCampUpgrade(storyAuto)` → 提交 `story.s02.camp.level2`（写 `s02CampL2/s02BarracksTentBuilt`）并升级蓝图实例到 L2（移除庇护所、新增军营营帐/铁匠铺/军械工坊/弓箭坊/征召处/粮仓/营房×2/箭塔×2等）；L3 由营地面板/军团面板或命令 `story.s02.camp.level3` + 升级触发。`TPL-S02-camp.json` 只保留剧情专属物（储物箱/采矿点/民夫/监狱与官署 NPC），合并投影时跳过蓝图声明过的稳定 ID；模板坐标已是宿主局部（营心 624,404），合并只加块偏移、选址平移走组级偏移。旧「小庇护所单独施工升营帐」入口在蓝图模式下关闭，避免绕过蓝图差分。
 
 ### 5.2 S10 临时扎营
 
 - 保持固定工位逐项修筑（营火/拒马/栅栏/箭塔）。
-- 四项完成后等价于 **L2 蓝图**（等级/容量/工位按 L2 结算）。
-- 不改为自动落位；任务步骤（点燃营火/修筑拒马/垒砌栅栏/修筑箭塔/完成营地迁移）保持原样。
-- 实现口径：`S10ConstructionFlow` 四件套完工结算调用 `CampFoundationFlow.applyCampLevelByBlueprint('camp.s10.creek', 2)` 更新粮账等级/蓝图容量（不自动实例化 L2 布局）；`S10StoryFlow` 迁移登记时已完成施工直接登记 L2；S10 后续 L2→L3 走统一 `requestCampUpgrade`（蓝图实例在非 S02 场景使用 `bp:` 前缀 ID，不污染 S02 稳定 ID）。
+- 四项完成后直接套用 **L2 蓝图布局（2026-12-23 用户裁定）**：等级/容量/工位按 L2 结算，同时实例化 L2 蓝图布局；任务已建成的营火/箭塔经 `skipObjectKeys` 对比叠加跳过（拒马/栅栏无蓝图对应物），其余蓝图对象全部落位。
+- 任务步骤（点燃营火/修筑拒马/垒砌栅栏/修筑箭塔/完成营地迁移）保持原样。
+- 实现口径：`S10ConstructionFlow` 四件套完工结算调用 `CampFoundationFlow.applyCampLevelByBlueprint('camp.s10.creek', 2, { taskBuiltKeys: [...] })` 落等级并同步蓝图实例（skip 对象持久化进实例）；`S10StoryFlow` 迁移登记时已完成施工同样直接套用 L2 布局；S10 后续 L2→L3 走统一 `requestCampUpgrade`（蓝图稳定 placementId 场景无关，各场景实例复用不冲突）。
 
 ---
 
@@ -256,7 +256,7 @@
   `camp.upgrade.emergency` / `camp.transport.route` / `camp.transport.manual` 已接入 `SanguoDomainCommandFacade`。
 - §2.2 运行时按蓝图实例化：新增 `src/core/blueprint/BlueprintRuntimeService.js`（蓝图内容投影为运行时 placement、
   实例状态持久化到 `storyState.blueprintInstances`、升级差分保留未变 live 实体/移除消失项/新增项落位、
-  锚点被占螺旋搜索最近空闲点并持久化偏移、`hostScene` 稳定 ID 作用域与跨场景 defer）；`ScenePlacementRuntime`
+  锚点被占螺旋搜索最近空闲点并持久化偏移、场景无关稳定 ID 与 `skipObjectKeys` 对比叠加、跨场景 defer）；`ScenePlacementRuntime`
   增加 `upsertProjectionPlacements` / `removeProjectionPlacements`；`SanguoWorldRuntimeCoordinator.mergeSceneTemplatePlacements`
   合并活动蓝图实例并按 `getDeclaredPlacementIds()` 跳过模板同名对象（模板坐标仅加块偏移，选址组级偏移统一平移）；
   命令路由 `blueprint.instantiate` / `blueprint.upgrade` / `blueprint.remove`。

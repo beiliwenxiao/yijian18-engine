@@ -29,6 +29,20 @@ export const BLUEPRINT_TYPE_LABELS = Object.freeze({
   building: '建筑'
 });
 
+/**
+ * 各蓝图类型的等级上限（超出即禁止创建）：
+ * 营地 L1 行军营地 / L2 军营 / L3 大营；L4（要塞化）仅预留、不实现，编辑器不提供创建入口。
+ */
+export const BLUEPRINT_TYPE_MAX_LEVELS = Object.freeze({
+  camp: 3
+});
+
+/** 取某蓝图类型的等级上限；未声明的类型不设上限（返回 null）。 */
+export function getBlueprintTypeMaxLevel(blueprintType) {
+  const max = BLUEPRINT_TYPE_MAX_LEVELS[blueprintType];
+  return Number.isFinite(Number(max)) && Number(max) >= 1 ? Math.floor(Number(max)) : null;
+}
+
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -273,11 +287,25 @@ export function validateBlueprintDefinition(raw, { existing = [], itemIds = null
   if (!blueprint.name) errors.push('蓝图名称不能为空');
   if (!BLUEPRINT_TYPES.includes(blueprint.blueprintType)) errors.push(`未知蓝图类型：${blueprint.blueprintType}`);
   if (!Number.isFinite(Number(blueprint.level)) || Number(blueprint.level) < 1) errors.push('蓝图等级必须为 >=1 的整数');
+  const typeMaxLevel = getBlueprintTypeMaxLevel(blueprint.blueprintType);
+  if (typeMaxLevel != null && blueprint.level > typeMaxLevel) {
+    errors.push(`${BLUEPRINT_TYPE_LABELS[blueprint.blueprintType] || blueprint.blueprintType}蓝图最高 L${typeMaxLevel}（L${typeMaxLevel + 1} 仅预留，禁止创建）`);
+  }
   const others = (Array.isArray(existing) ? existing : []).filter(entry => entry && entry.id !== (currentId || blueprint.id));
   if (others.some(entry => entry.id === blueprint.id)) errors.push(`蓝图 ID 已存在：${blueprint.id}`);
   const sameLevel = others.find(entry => entry.blueprintType === blueprint.blueprintType && Math.max(1, Math.floor(Number(entry.level) || 1)) === blueprint.level);
   if (sameLevel) errors.push(`同类型同等级已存在蓝图：「${sameLevel.name}」（${sameLevel.id}）`);
   const itemSet = itemIds instanceof Set ? itemIds : (Array.isArray(itemIds) ? new Set(itemIds) : null);
+  // 原始资源条目先行校验（归一化会静默丢弃非法条目——quantity<=0/缺 id 不能被吞掉）
+  const rawResources = Array.isArray(raw?.requiredResources) ? raw.requiredResources : (Array.isArray(raw?.costs) ? raw.costs : []);
+  for (const entry of rawResources) {
+    const itemId = typeof entry?.itemId === 'string' && entry.itemId.trim()
+      ? entry.itemId.trim()
+      : (typeof entry?.resource === 'string' && entry.resource.trim() ? entry.resource.trim() : '');
+    const quantity = Math.floor(Number(entry?.quantity ?? entry?.amount ?? entry?.count));
+    if (!itemId) errors.push('需要资源缺少物品 ID');
+    if (!Number.isFinite(quantity) || quantity <= 0) errors.push(`需要资源 ${itemId || '?'} 数量必须大于 0`);
+  }
   for (const entry of blueprint.requiredResources) {
     if (!entry.itemId) errors.push('需要资源缺少物品 ID');
     if (entry.quantity <= 0) errors.push(`需要资源 ${entry.itemId} 数量必须大于 0`);

@@ -172,7 +172,11 @@ const s10StoryMethods = {
         sceneId: 'S10'
       });
       if (completedLevel >= 2) {
-        this.scene?.s02ArmyRescueCoordinator?.campFoundation?.applyCampLevelByBlueprint?.('camp.s10.creek', 2, { silent: true });
+        // 施工已完成直接登记 L2：同时套用 L2 蓝图布局（对比叠加，任务建成的营火/箭塔不重复生成）。
+        this.scene?.s02ArmyRescueCoordinator?.campFoundation?.applyCampLevelByBlueprint?.('camp.s10.creek', 2, {
+          silent: true,
+          taskBuiltKeys: ['campfire', 'barricade', 'simpleWall', 'arrowTower']
+        });
       }
       // S10 新营是独立据点（营地）：军团与它一对一绑定；S02 旧营的库存不自动搬迁或共享。
       // nodeId = 大地图逻辑节点（据点自有 id，供军令引用，不与场景 id 混用）。

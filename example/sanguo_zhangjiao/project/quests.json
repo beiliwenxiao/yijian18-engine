@@ -1119,7 +1119,7 @@
         "gates": [
           {
             "bindingId": "S02-binding-recruit",
-            "placementId": "S02-building-recruit-post",
+            "placementId": "camp-recruit-post",
             "sceneId": "S02"
           }
         ],

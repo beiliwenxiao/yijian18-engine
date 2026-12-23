@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-22T20:24:57.034Z",
+  "generatedAt": "2026-12-23T05:21:42.443Z",
   "stats": {
     "modules": 826,
-    "lines": 332303
+    "lines": 332509
   },
   "contexts": [
     {
@@ -4361,6 +4361,7 @@
         "narrative": 1
       },
       "usedBy": {
+        "town": 2,
         "scene.runtime": 24,
         "asset": 1,
         "presentation": 1,
@@ -4371,8 +4372,7 @@
         "effects": 1,
         "editor.scene": 5,
         "character": 2,
-        "game.story": 17,
-        "town": 1
+        "game.story": 17
       },
       "events": {
         "emitted": [],
@@ -6811,7 +6811,7 @@
       "name": "建设与城镇治理",
       "layer": "game",
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
-      "lines": 8728,
+      "lines": 8926,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcFlow.js",
@@ -6851,10 +6851,10 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/CampFoundationFlow.js",
-          "lines": 3970,
+          "lines": 4119,
           "summary": "CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2）",
           "classes": ["CampFoundationFlow"],
-          "methods": ["getCampBlueprint", "getCampLevel", "isCampUpgradeEmergencyEligible", "computeCampTransportFee", "getCampUpgradeSnapshot", "requestCampUpgrade", "requestCampUpgradeTransport", "requestCampUpgradeEmergencyRemote", "setupCampUpgradeAutoRoute", "applyCampLevelByBlueprint", "registerAutoTransportRoute", "requestCampManualTransport", "requestCampManualTransportForUpgrade", "registerFieldCamp", "handleCampCompleted", "startBarracksTentUpgrade"],
+          "methods": ["getCampBlueprint", "getCampLevel", "isCampUpgradeEmergencyEligible", "computeCampTransportFee", "getCampUpgradeSnapshot", "requestCampUpgrade", "requestCampUpgradeTransport", "requestCampUpgradeEmergencyRemote", "setupCampUpgradeAutoRoute", "getCampUpgradePerformance", "applyCampLevelByBlueprint", "registerAutoTransportRoute", "requestCampManualTransport", "requestCampManualTransportForUpgrade", "registerFieldCamp", "handleCampCompleted"],
           "events": {
             "emitted": [],
             "listened": []
@@ -6863,7 +6863,7 @@
         },
         {
           "path": "src/core/blueprint/BlueprintRuntimeService.js",
-          "lines": 580,
+          "lines": 601,
           "summary": "BlueprintRuntimeService",
           "classes": ["BlueprintRuntimeService"],
           "methods": ["getDeclaredPlacementIds", "getInstances", "getInstance", "instantiate", "upgradeInstance", "removeInstance", "mergeInstancePlacementsForScene"],
@@ -6875,7 +6875,7 @@
         },
         {
           "path": "src/core/blueprint/BuildingBlueprints.js",
-          "lines": 360,
+          "lines": 388,
           "summary": "建筑蓝图（Building Blueprint）数据模型与只读查询内核",
           "classes": ["BuildingBlueprintRegistry"],
           "methods": ["list", "get", "listByType", "getByTypeLevel", "getNext", "getMaxLevel"],
@@ -6959,12 +6959,12 @@
         }
       ],
       "deps": {
+        "world.scene": 2,
         "ecs": 1,
         "ui.framework": 3,
         "input.platform": 2,
         "war.army": 1,
         "progression": 1,
-        "world.scene": 1,
         "items": 1
       },
       "usedBy": {
@@ -7731,7 +7731,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 22850,
+      "lines": 22858,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7951,7 +7951,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S10ConstructionFlow.js",
-          "lines": 891,
+          "lines": 895,
           "summary": "S10 拒马在战役场景里的实体障碍（2026-12-08 用户裁定",
           "classes": ["S10ConstructionCoordinator<SceneFlowCoordinator>"],
           "methods": ["startS10Construction", "cancelS10Construction", "repairS10Structure", "mountS10ArrowTower", "leaveS10ArrowTower", "interactS10Structure", "getCampPanelSnapshot", "startFromCampPanel", "interactS10Site", "checkS10Exit", "projectBattleDefinition", "applyBattleEffects"],
@@ -7963,7 +7963,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S10StoryFlow.js",
-          "lines": 194,
+          "lines": 198,
           "summary": "B3 根据地",
           "classes": ["S10StoryCoordinator<SceneFlowCoordinator>"],
           "methods": ["commitS10ZhangJiaoDeath", "acknowledgeS10TemporaryCamp", "completeS10CampRelocation"],
@@ -12243,7 +12243,7 @@
       },
       {
         "section": "buildings",
-        "count": 13,
+        "count": 19,
         "entries": [
           ["building.s02.smithy", "铁匠铺"],
           ["building.s02.workshop", "军械工坊"],
@@ -12257,7 +12257,13 @@
           ["building.s02.barracks", "兵营"],
           ["building.s02.wall", "营栅"],
           ["building.s02.gate", "营门"],
-          ["building.s10.commandTent", "军帐"]
+          ["building.s10.commandTent", "军帐"],
+          ["building.city.wall", "城墙段"],
+          ["building.city.wallSide", "城墙段·纵"],
+          ["building.city.gateTower", "城门楼"],
+          ["building.city.house", "市井民居"],
+          ["building.pass.tower", "关楼"],
+          ["building.bridge.deck", "桥面段"]
         ]
       },
       {
@@ -12697,7 +12703,7 @@
       },
       {
         "path": "project/library.json",
-        "shape": "items: array[88], equipment: array[0], enemies: array[33], npcs: array[15], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[13], resourceNodes: array[7], recipes: array[10], unitTypes: array[8], formations: array[14], heroes: array[26], ranks: array[22]"
+        "shape": "items: array[88], equipment: array[0], enemies: array[33], npcs: array[15], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[19], resourceNodes: array[7], recipes: array[10], unitTypes: array[8], formations: array[14], heroes: array[26], ranks: array[22]"
       },
       {
         "path": "project/quests.json",

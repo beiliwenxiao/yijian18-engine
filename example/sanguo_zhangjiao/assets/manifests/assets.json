@@ -3110,6 +3110,197 @@
       "revision": 1
     },
     {
+      "assetId": "city.structure.wall",
+      "imageId": "city.structure.wall",
+      "category": "city-structure",
+      "usage": [
+        "blueprint",
+        "city",
+        "fortress",
+        "wall"
+      ],
+      "sourceFile": "assets/images/city/city-wall.svg",
+      "runtime2D": {
+        "path": "assets/images/city/city-wall.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "city.structure.wall"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 160,
+        "height": 96
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "city.structure.wallSide",
+      "imageId": "city.structure.wallSide",
+      "category": "city-structure",
+      "usage": [
+        "blueprint",
+        "city",
+        "fortress",
+        "wall-side"
+      ],
+      "sourceFile": "assets/images/city/city-wall-side.svg",
+      "runtime2D": {
+        "path": "assets/images/city/city-wall-side.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "city.structure.wallSide"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 64,
+        "height": 128
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "city.structure.gateTower",
+      "imageId": "city.structure.gateTower",
+      "category": "city-structure",
+      "usage": [
+        "blueprint",
+        "city",
+        "fortress",
+        "gate-tower"
+      ],
+      "sourceFile": "assets/images/city/city-gate-tower.svg",
+      "runtime2D": {
+        "path": "assets/images/city/city-gate-tower.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "city.structure.gateTower"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 170,
+        "height": 150
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "city.structure.house",
+      "imageId": "city.structure.house",
+      "category": "city-structure",
+      "usage": [
+        "blueprint",
+        "city",
+        "house",
+        "market"
+      ],
+      "sourceFile": "assets/images/city/city-house.svg",
+      "runtime2D": {
+        "path": "assets/images/city/city-house.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "city.structure.house"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 120,
+        "height": 88
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "pass.structure.tower",
+      "imageId": "pass.structure.tower",
+      "category": "city-structure",
+      "usage": [
+        "blueprint",
+        "pass",
+        "gate-tower",
+        "checkpoint"
+      ],
+      "sourceFile": "assets/images/pass/pass-tower.svg",
+      "runtime2D": {
+        "path": "assets/images/pass/pass-tower.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "pass.structure.tower"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 190,
+        "height": 170
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "bridge.structure.deck",
+      "imageId": "bridge.structure.deck",
+      "category": "city-structure",
+      "usage": [
+        "blueprint",
+        "bridge",
+        "passable"
+      ],
+      "sourceFile": "assets/images/bridge/bridge-deck.svg",
+      "runtime2D": {
+        "path": "assets/images/bridge/bridge-deck.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "bridge.structure.deck"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 150,
+        "height": 64
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "s10.construction.arrowTower",
       "imageId": "s10.construction.arrowTower",
       "category": "construction-structure",

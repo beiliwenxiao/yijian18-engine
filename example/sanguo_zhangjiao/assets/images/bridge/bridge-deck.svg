@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 64" width="150" height="64">
+  <!-- 木桥面段：厚木板 + 两侧栏杆 + 桩基，2.5D 俯视微透视，配色对齐营地木色系 -->
+  <defs>
+    <linearGradient id="bridgeDeck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b98a55"/>
+      <stop offset="1" stop-color="#96683b"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="75" cy="60" rx="70" ry="3.5" fill="#000000" opacity="0.12"/>
+  <!-- 桥面板 -->
+  <rect x="0" y="14" width="150" height="34" fill="url(#bridgeDeck)" stroke="#5c3d20" stroke-width="3"/>
+  <g stroke="#7d5530" stroke-width="2">
+    <line x1="20" y1="14" x2="20" y2="48"/>
+    <line x1="44" y1="14" x2="44" y2="48"/>
+    <line x1="68" y1="14" x2="68" y2="48"/>
+    <line x1="92" y1="14" x2="92" y2="48"/>
+    <line x1="116" y1="14" x2="116" y2="48"/>
+    <line x1="138" y1="14" x2="138" y2="48"/>
+  </g>
+  <!-- 两侧栏杆 -->
+  <g stroke="#5c3d20" stroke-width="3" stroke-linecap="round">
+    <line x1="0" y1="12" x2="150" y2="12"/>
+    <line x1="0" y1="50" x2="150" y2="50"/>
+    <line x1="10" y1="4" x2="10" y2="12"/>
+    <line x1="40" y1="4" x2="40" y2="12"/>
+    <line x1="70" y1="4" x2="70" y2="12"/>
+    <line x1="100" y1="4" x2="100" y2="12"/>
+    <line x1="130" y1="4" x2="130" y2="12"/>
+    <line x1="10" y1="50" x2="10" y2="58"/>
+    <line x1="40" y1="50" x2="40" y2="58"/>
+    <line x1="70" y1="50" x2="70" y2="58"/>
+    <line x1="100" y1="50" x2="100" y2="58"/>
+    <line x1="130" y1="50" x2="130" y2="58"/>
+  </g>
+  <!-- 水下桩基 -->
+  <rect x="14" y="48" width="12" height="10" fill="#5c3d20" stroke="#3c2716" stroke-width="2"/>
+  <rect x="68" y="48" width="12" height="10" fill="#5c3d20" stroke="#3c2716" stroke-width="2"/>
+  <rect x="122" y="48" width="12" height="10" fill="#5c3d20" stroke="#3c2716" stroke-width="2"/>
+</svg>

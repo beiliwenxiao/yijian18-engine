@@ -408,6 +408,12 @@
 
             // ─── 建筑蓝图（独立资产类型） ────────────────────────────────────────
             const BLUEPRINT_TYPE_LABELS = { camp: '营地', city: '城池', fortress: '要塞', pass: '关隘', bridge: '桥', building: '建筑' };
+            /** 各类型等级上限（与 src/core/blueprint/BuildingBlueprints.js BLUEPRINT_TYPE_MAX_LEVELS 同口径）：营地最高 L3，L4 仅预留禁止创建。 */
+            const BLUEPRINT_TYPE_MAX_LEVELS = { camp: 3 };
+            const getEditorBlueprintTypeMaxLevel = type => {
+                const max = BLUEPRINT_TYPE_MAX_LEVELS[type];
+                return Number.isFinite(Number(max)) && Number(max) >= 1 ? Math.floor(Number(max)) : null;
+            };
 
             /** 蓝图校验提示（编辑器提示用，不阻断保存）：等级链断档/同等级重复/缺布局/缺营地锚点。 */
             function blueprintWarnings(bp, allBlueprints) {
@@ -724,6 +730,19 @@
                     typeSelect.value = Object.keys(BLUEPRINT_TYPE_LABELS).includes(initial.blueprintType)
                         ? initial.blueprintType : 'camp';
                     levelInput.value = String(Math.max(1, Math.floor(Number(initial.level) || 1)));
+                    // 等级上限（L4 禁止创建）：按类型钳制输入上限并提示，类型切换时同步更新
+                    const applyTypeLevelMax = () => {
+                        const typeMax = getEditorBlueprintTypeMaxLevel(typeSelect.value);
+                        if (typeMax != null) {
+                            levelInput.max = String(typeMax);
+                            levelInput.title = `${BLUEPRINT_TYPE_LABELS[typeSelect.value] || typeSelect.value}蓝图最高 L${typeMax}（L${typeMax + 1} 仅预留，禁止创建）`;
+                        } else {
+                            levelInput.removeAttribute('max');
+                            levelInput.title = '';
+                        }
+                    };
+                    applyTypeLevelMax();
+                    typeSelect.onchange = applyTypeLevelMax;
                     descInput.value = initial.description || '';
                     const cap = initial.capacity && typeof initial.capacity === 'object' ? initial.capacity : {};
                     const initialEffects = initial.effects && typeof initial.effects === 'object' ? initial.effects : {};
@@ -785,6 +804,11 @@
                         if (!name) { alert('请输入蓝图名称'); return; }
                         const blueprintType = typeSelect.value;
                         const level = Math.max(1, Math.floor(Number(levelInput.value) || 1));
+                        const typeMaxLevel = getEditorBlueprintTypeMaxLevel(blueprintType);
+                        if (typeMaxLevel != null && level > typeMaxLevel) {
+                            alert(`${BLUEPRINT_TYPE_LABELS[blueprintType] || blueprintType}蓝图最高 L${typeMaxLevel}（L${typeMaxLevel + 1} 仅预留，禁止创建）`);
+                            return;
+                        }
                         const conflict = ctx.dataManager.getBuildingBlueprints(gameId).find(entry => (
                             entry && entry.id !== id && entry.blueprintType === blueprintType && entry.level === level
                         ));
@@ -1009,7 +1033,12 @@
                 const sameTypeLevels = ctx.dataManager.getBuildingBlueprints(gameId)
                     .filter(entry => entry && entry.blueprintType === src.blueprintType)
                     .map(entry => Math.max(1, Math.floor(Number(entry.level) || 1)));
-                const nextLevel = (sameTypeLevels.length > 0 ? Math.max(...sameTypeLevels) : 0) + 1;
+                // 建议下一等级 = 现有最高 + 1，但不超过类型等级上限（L4 仅预留禁止创建）
+                const typeMax = getEditorBlueprintTypeMaxLevel(src.blueprintType);
+                const nextLevel = Math.min(
+                    (sameTypeLevels.length > 0 ? Math.max(...sameTypeLevels) : 0) + 1,
+                    typeMax != null ? typeMax : Number.MAX_SAFE_INTEGER
+                );
                 const meta = await openBlueprintMetaDialog({
                     ...src,
                     id: copyId,
