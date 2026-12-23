@@ -23019,6 +23019,39 @@
       "status": "ai-generated",
       "revision": 1,
       "displayName": "营门"
+    },
+    {
+      "assetId": "war.main-banner.carriage",
+      "imageId": "war.main-banner.carriage",
+      "category": "main-banner",
+      "usage": [
+        "war",
+        "army",
+        "main-banner",
+        "carriage"
+      ],
+      "sourceFile": "assets/images/war/main-banner-carriage.svg",
+      "runtime2D": {
+        "path": "assets/images/war/main-banner-carriage.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "war.main-banner.carriage"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 256,
+        "height": 232
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "主将大旗（双马拉车）"
     }
   ]
 }

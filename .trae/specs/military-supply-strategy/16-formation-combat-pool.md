@@ -134,7 +134,8 @@
 
 1. **阶段 1 军制树与池化数据**（已落地）：`NpcSquadSystem` 扩展 曲(500)/部(1000) 节点与 `memberCount/center`；新增 `src/systems/FormationPool.js`（有效满编池解析、池成员扁平缓存、同兵种分池、共享 HP 池汇总与存活人数推导纯函数）+ `FormationPool.test.js`。
 2. **阶段 2 伤害分流**（已落地）：`CombatSystem` 入口统一拦截伤害 → `FormationCombatSystem`；出伤侧按有效池每攻击间隔结算一次（不逐兵 `performAttack`）；Boss/将领与军阵互打按第 3 节矩阵；共享 HP 池阈值减员（前排/外圈先倒）+ 合并飘字；`FormationCombatSystem.test.js` 覆盖军阵互打/Boss 方平摊/互打直算/减员优先级。
-3. **阶段 3 前端 UI 展示军阵状态与减员动画**（已落地）：`FormationHud`（有效编制层级徽章：部/曲/百人/5×5/4×4/什 + 存活/容量 + 共享 HP 池血条，敌红/友绿，120ms 节流扫描缓存读数）；`FormationCombatSystem` 减员事件 → 阵亡成员位置扩散环 + 聚合飘字「阵亡 -N」淡出动画；`SceneRenderPipeline` 新增 `renderFormationHud` 屏幕层（随「关闭游戏界面」隐藏）。
+3. **阶段 3 前端 UI 展示军阵状态与减员动画**（已落地）：`FormationHud`（有效编制层级徽章以中文队伍名标注：伍 ≤9 / 什 3×3+1 / 队 4×4·5×5·百人大队100 / 曲 500 / 部 1000 + 存活/容量 + 共享 HP 池血条，底板宽度随文字自适应，敌红/友绿，120ms 节流扫描缓存读数；有将领的队伍与主将绑定的最近己方队伍在队伍名前冠将领名，如「张梁队 25/25」「张角部 1000/1000」）；`FormationCombatSystem` 减员事件 → 阵亡成员位置扩散环 + 聚合飘字「阵亡 -N」淡出动画；`SceneRenderPipeline` 新增 `renderFormationHud` 屏幕层（随「关闭游戏界面」隐藏）。
+   - **将领/主将头顶血条门控**：自身血条先按队伍血条显示——`FormationHud.getGeneralOverheadInfo(entity)` 返回 `hideOwnBar=true` 时 `EntityRenderer2D` 隐藏将领/主将头顶名字与血条（队伍存活 ≥9 即能组成 3×3，或处于满编百人/曲/部池）；队伍无法组成 3×3（存活 <9，该队伍池血条也不画）或主将附近无己方队伍时 `hideOwnBar=false`，改显自身血条并标注「人名+编制」（如「张角伍」「张梁什」）。
 4. **阶段 4 碰撞队形化 + 满编渲染缓存**：`CollisionSystem`/`SceneTerrainCollision` 块级碰撞与锚点地形解算；新增 `FormationRenderCache`（块/百人/曲/部合成 + 同模板共享 + LRU）；成员代理不单独绘制/影子，军阵作为单队列项一次 blit。
 5. **阶段 5 压测与验收**：2 部 vs 2 部（2000 人）压力场景；帧画像核对 update/render/缓存重建次数；验收线 2000 人 60fps、3000 人 ≥45fps、无逐兵战斗结算残留。
 

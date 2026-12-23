@@ -73,6 +73,12 @@ export class EntityRenderer2D {
     // 将领判定回调（2026-12-06 用户裁定：头顶名字+血条常显只保留玩家与将领）。
     // 数据源由宿主注入（场景将领层 getLegionGenerals）；缺省无将领 = 全部按普通单位门控。
     this.isGeneralUnit = typeof options.isGeneralUnit === 'function' ? options.isGeneralUnit : () => false;
+    // 军阵/队伍血条优先（模块 16/17）：将领/主将头顶血条门控与编制标注。
+    // 返回 { hideOwnBar, teamLabel }：队伍可组成 3×3 时隐藏自身血条（由队伍血条显示「人名+队伍」），
+    // 无法组成 3×3（或无绑定队伍）时显示自身血条并标注编制名；返回 null 按普通单位规则。
+    this.getFormationOverheadInfo = typeof options.getFormationOverheadInfo === 'function'
+      ? options.getFormationOverheadInfo
+      : () => null;
     // 敌对判定回调（2026-12-06 用户裁定：敌对势力血条恒红）。数据源由宿主注入
     // （FactionRules.isHostileFaction——纯阵营关系，不含休眠/剧情等索敌状态守卫）；
     // 缺省永不敌对 = 血条维持血量渐变。
@@ -741,6 +747,15 @@ export class EntityRenderer2D {
       }
       const isPlayer = entityType === 'player';
       const isGeneral = !isPlayer && !isBoss && this.isGeneralUnit(entity) === true;
+      // 军阵/队伍血条优先：主将与将领所在队伍可组成 3×3（队伍血条已显示）时隐藏自身头顶血条；
+      // 队伍无法组成 3×3（或没有队伍）时保留自身血条并附编制名（如「张角伍」）。Boss 仍走顶部 BossStatusHud。
+      const formationOverhead = (isPlayer || isGeneral)
+        ? (this.getFormationOverheadInfo(entity) || null)
+        : null;
+      if (formationOverhead?.hideOwnBar === true) {
+        this._renderInteractionPrompt(ctx, npc, x, y);
+        return;
+      }
       const persistent = isPlayer || isGeneral || isBoss || isSelected;
       if (!persistent) {
         // 普通单位：战斗中或受击窗口内只显血条（名字不显），其余时刻头顶干净
@@ -750,9 +765,13 @@ export class EntityRenderer2D {
         if (showOrdinaryBar) this._renderOverheadCache(ctx, entity, x, y, height, false);
         return;
       }
-      const showName = isBoss || isSelected || isGeneral || entityType === 'npc';
+      const showName = isBoss || isSelected || isGeneral || entityType === 'npc' || isPlayer;
       if (showName) {
-        this._renderName(ctx, entity, npc, x, y, height, 0);
+        const nameComponent = entity.getComponent?.('name');
+        const baseName = String(nameComponent?.name || entity.name || '').trim();
+        const teamLabel = String(formationOverhead?.teamLabel || '').trim();
+        const displayName = baseName && teamLabel ? `${baseName}${teamLabel}` : null;
+        this._renderName(ctx, entity, npc, x, y, height, 0, displayName);
       }
       this._renderInteractionPrompt(ctx, npc, x, y);
       // 玩家/将领血条常显（2026-12-06 用户裁定）；Boss 血条与技能条改由屏幕上方
@@ -1222,12 +1241,13 @@ export class EntityRenderer2D {
     ctx.restore();
   }
 
-  _renderName(ctx, entity, npc, x, y, height, upOffset = 0) {
+  _renderName(ctx, entity, npc, x, y, height, upOffset = 0, displayText = null) {
     const name = entity.getComponent?.('name');
     // 名称回退链与头顶缓存路径同源：NameComponent.name → entity.name——玩家实体
     // （createPlayer）没有 NameComponent，只有 entity.name（角色配置名/张角），
     // 2026-12-06 用户裁定：玩家与将领头顶名称+血条都要常显，玩家走本回退显示。
-    const text = String(name?.name || entity?.name || '').trim();
+    // displayText：将领/主将「人名+编制名」（如 张角伍），由军阵血条门控注入。
+    const text = String(displayText != null ? displayText : (name?.name || entity?.name || '')).trim();
     if (!text) return;
     // 显式隐藏（组件 visible=false）仍然生效：回退只服务「没有名字组件」的实体
     if (name && name.visible === false) return;

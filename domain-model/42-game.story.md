@@ -156,18 +156,18 @@
 - [.trae/specs/military-supply-strategy/](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/) 下的 [10-s02-quest-rework.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/10-s02-quest-rework.md)、[11-s02-persecution-uprising.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/11-s02-persecution-uprising.md)、[14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S02 任务链 v2、问罪举事与二段重构的现行裁定；[s02-m3-camp-raid-possession/tasks.md](file:///d:/yijian18-engine/.trae/specs/s02-m3-camp-raid-possession/tasks.md) M3-0 记录存档采集点改为稳定主角引用的结论。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（30 个，22,858 行）
+### 模块清单（30 个，22,912 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [BaseGameScene.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameScene.js) | 80 | BaseGameScene<BaseGameScenePresentation> | update, render, exit, eventTargetFlash, flashEventTarget | 场景薄组合根 |
 | [BaseGameSceneBehaviors.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneBehaviors.js) | 885 | BaseGameSceneBehaviors<BaseGameSceneSetup> | initializeUIPanels, onItemUsed, submitItemIntent, publishApplicationEvent, getItemLifecycleProjection, seedItemLifecycleProjection, onItemGained, onEquipmentChanged … | BaseGameScene - 游戏场景基类 |
 | [BaseGameSceneGameplayHooks.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneGameplayHooks.js) | 304 | BaseGameSceneGameplayHooks<BaseGameSceneBehaviors> | removeDeadEntities, handlePickupClick, enqueueInteract, resolvePlayerDefeatResolution, resolvePlayerRespawnPosition, onPlayerDefeatResolved, isPlayerActionLocked, isPlayerMovementLocked … | 通用场景玩法兼容钩子 |
-| [BaseGameScenePresentation.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameScenePresentation.js) | 483 | BaseGameScenePresentation<BaseGameSceneGameplayHooks> | startTransition, isTransitioning, transitionPhase, resetTransition, updateTransition, renderTransition, handleUIClick, handleTeleport … | 场景表现与兼容转发层；不拥有领域状态或生命周期 owner |
+| [BaseGameScenePresentation.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameScenePresentation.js) | 486 | BaseGameScenePresentation<BaseGameSceneGameplayHooks> | startTransition, isTransitioning, transitionPhase, resetTransition, updateTransition, renderTransition, handleUIClick, handleTeleport … | 场景表现与兼容转发层；不拥有领域状态或生命周期 owner |
 | [BaseGameSceneSetup.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js) | 1535 | BaseGameSceneSetup<Scene> | configureSceneBattleFlows, getBattleFlowByScene, getBattleFlowById, getBattleFlows, setSceneManager, setSystemMenuCallback, openSystemMenu, setUiChromeHidden … | BaseGameScene - 游戏场景基类 |
 | [DataDrivenPrologueScene.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js) | 2215 | DataDrivenPrologueScene<BaseGameScene> | getPanoramaOverlay, setProgressionBootstrap, renderWorldMapBaseLayer, notifyOnboardingControlActivated, enter, update, handleBasicAttackIntent, canPerformBasicAttack … | DataDrivenPrologueScene - 数据驱动 S01–S14 世界场景 |
 | [S01S02SceneFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S01S02SceneFlow.js) | 2712 | S01S02Coordinator | openShelterChest, handleShelterChestCommand, openStash, closeStash, handleStashCommand, enterShelter, leaveShelter, markBackpackOpened … | 玩家储物箱（2026-12-10 用户裁定） |
-| [S02ArmyRescueFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | 3512 | S02ArmyRescueCoordinator | update, prepareCampSiteProjection, getDecreeSnapshot, executeDecreeAction, buyHarness, trainCavalry, enterCampSiteSelection, buyHorse … | S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4） |
+| [S02ArmyRescueFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js) | 3563 | S02ArmyRescueCoordinator | update, prepareCampSiteProjection, getDecreeSnapshot, executeDecreeAction, buyHarness, trainCavalry, enterCampSiteSelection, buyHorse … | S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4） |
 | [S02BattleFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02BattleFlow.js) | 538 | S02BattleFlow | startRevolt, finishRevolt, startRaid, resumeRaid, update, defeat | S02BattleFlow - S02 两场战斗的刷兵逻辑（⑨ 起事 / 围剿） |
 | [S02RitualFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S02RitualFlow.js) | 860 | S02RitualFlow | step, servedCount, coinCount, believersCount, update | S02RitualFlow - 荒村符水/铜钱剑交互流程（v3 任务链 ⑤⑥） |
 | [S03S08SceneFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/S03S08SceneFlow.js) | 358 | S03S08Coordinator<SceneFlowCoordinator> | travelToS03, checkS03Exit, startS04BocaiRescue, completeS04BocaiEvacuation, openS04RouteChoice |  |
@@ -193,7 +193,7 @@
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「任务、触发、教程与对话」(38)、「场景运行时」(30)、「战斗与技能」(22)、「UI 框架」(18)、「角色、NPC 与实体生命周期」(18)、「物品、背包与掉落」(17)、「世界、地形与移动」(17)、「表现配置、特效与音频」(15)、「军需、运输与遭遇」(12)、「输入与平台适配」(11)、「渲染」(10)、「军团与大地图战争」(10)、「引擎内核与注册表」(9)、「建设与城镇治理」(8)、「大地图与行军」(7)、「角色成长」(5)、「ECS 内核」(4)、「效果与状态」(4)、「装备与强化」(3)、「命令、事务与事件总线」(3)、「存档与快照」(2)、「动画与骨骼」(2)、「资源与清单」(2)、「采集与生产锻造」(1)、「编辑器基础设施」(1)
+- 上游：「任务、触发、教程与对话」(38)、「场景运行时」(30)、「战斗与技能」(22)、「UI 框架」(18)、「角色、NPC 与实体生命周期」(18)、「世界、地形与移动」(18)、「物品、背包与掉落」(17)、「表现配置、特效与音频」(15)、「军需、运输与遭遇」(12)、「输入与平台适配」(11)、「渲染」(10)、「军团与大地图战争」(10)、「引擎内核与注册表」(9)、「建设与城镇治理」(9)、「大地图与行军」(7)、「角色成长」(5)、「ECS 内核」(4)、「效果与状态」(4)、「装备与强化」(3)、「命令、事务与事件总线」(3)、「存档与快照」(2)、「动画与骨骼」(2)、「资源与清单」(2)、「采集与生产锻造」(1)、「编辑器基础设施」(1)
 - 下游：无
 
 ### 事件字面量（启发式提取）

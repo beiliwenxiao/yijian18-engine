@@ -18,14 +18,16 @@
  * - 按住 ≥ ARMY_COMMAND_LONG_PRESS_MS：打开战场指挥轮盘（ArmyCommandWheel），
  *   鼠标方向选命令，松开执行；命令后自动回武将（瞬态原则，不写持久选择态）；
  * - 松开 < 长按阈值：短按交给 MovementSystem 的原右键逻辑（玩家点地移动/有选中时语义化意图）；
- * - 轮盘选「移动 / 建造」：进入一次性选点态，左键确认目标点、右键取消。
+ * - 轮盘选「移动 / 建造」：进入一次性选点态，左键确认目标点、右键取消；
+ * - 右键点中主将大旗：选中大旗并打开「主将大旗」轮盘（上 跟随主将 / 下 停在原地；默认跟随主将）。
+ *   快速点选（在中心松开）时轮盘保持打开待机，可继续点选操作项，Esc / 点中心 / 点环外关闭。
  *
  * 挂载阶段：FramePhase.PRIORITY_INPUT（在 SceneInputFlow 输入路由之后、SYSTEMS 之前）——
  * 这里看到的 isMouseClickHandled 已反映 UI 是否吞掉点击；标记 handled 也在 MovementSystem 之前生效。
  */
 
 import { FramePhase } from './GameSceneRuntime.js';
-import { ArmyCommandWheel } from '../../ui/ArmyCommandWheel.js';
+import { ArmyCommandWheel, ARMY_WHEEL_DEADZONE } from '../../ui/ArmyCommandWheel.js';
 import { ARMY_FORMATIONS } from '../../systems/UnitCombatModifiers.js';
 import { ARMY_CONSTRUCTION_DEFS } from '../../systems/ArmyCommandSystem.js';
 import { ARMY_INTENT_META } from '../../systems/ArmyProject.js';
@@ -67,6 +69,11 @@ export class SceneArmyCommandInputFlow {
     this._wheelSource = null;
     /** 子轮盘在中心松开退回一级后的待机态（轮盘保持打开，等待下一次选择/关闭） */
     this._wheelLatched = false;
+    /**
+     * 大旗轮盘指针锁（{x,y}|null）：右键点在旗上时轮盘圆心可能被屏幕边缘钳制，
+     * 指针未离开按下点 16px 前不按方向高亮（避免「点一下就误选唯一方向项」）。
+     */
+    this._bannerPointerLock = null;
     /** 触屏当前指针（供 touchEnd 判定中心释放） */
     this._touchPointer = null;
     /** 选点态：{ kind:'move'|'construction', commandKey?:string } */
@@ -178,6 +185,14 @@ export class SceneArmyCommandInputFlow {
       else this._updateWheel(input);
       return;
     }
+    // 左键点世界/其他实体时取消主将大旗选中（点中大旗本身除外）
+    if (input.isMouseClicked?.() === true && input.getMouseButton?.() === 0
+      && input.isMouseClickHandled?.() !== true) {
+      const pointer = input.getMousePosition?.() || { x: 0, y: 0 };
+      if (!this._pickMainBannerAtScreen(Number(pointer.x) || 0, Number(pointer.y) || 0)) {
+        scene.mainBannerSystem?.clearBannerSelection?.();
+      }
+    }
     this._trackPress(input);
     this._trackGamepadPress(input);
     this._trackKeyboard(input);
@@ -206,7 +221,9 @@ export class SceneArmyCommandInputFlow {
     if (this.wheel.visible) this.wheel.close();
     this._wheelSource = null;
     this._wheelLatched = false;
+    this._bannerPointerLock = null;
     this._touchPointer = null;
+    this.scene?.mainBannerSystem?.clearBannerSelection?.();
   }
 
   _cancelPlacement() {
@@ -219,8 +236,26 @@ export class SceneArmyCommandInputFlow {
     this.wheel.close();
     this._wheelSource = null;
     this._wheelLatched = false;
+    this._bannerPointerLock = null;
     this._touchPointer = null;
     this._keyboardPointerLock = null;
+  }
+
+  /** 大旗轮盘指针锁：未离开按下点 16px 前强制清高亮（轮心可能被屏幕边缘钳制）。 */
+  _applyBannerPointerLock(pointer) {
+    const lock = this._bannerPointerLock;
+    if (!lock) {
+      this.wheel.updatePointer(pointer.x, pointer.y);
+      return false;
+    }
+    if (Math.hypot(pointer.x - lock.x, pointer.y - lock.y) >= 16) {
+      this._bannerPointerLock = null;
+      this.wheel.updatePointer(pointer.x, pointer.y);
+      return false;
+    }
+    const center = this.wheel.center;
+    if (center) this.wheel.updatePointer(center.x, center.y);
+    return true;
   }
 
   /** 跟踪右键按住：按下记录、按住到阈值开轮盘、松开清记录（短按交给 MovementSystem）。 */
@@ -230,7 +265,20 @@ export class SceneArmyCommandInputFlow {
     const clickedRight = input.isMouseClicked?.() === true && input.getMouseButton?.() === 2;
     if (clickedRight && input.isMouseClickHandled?.() !== true) {
       const pos = input.getMousePosition?.() || { x: mouse.x || 0, y: mouse.y || 0 };
-      this._press = { startedAt: nowMs(), x: Number(pos.x) || 0, y: Number(pos.y) || 0 };
+      const px = Number(pos.x) || 0;
+      const py = Number(pos.y) || 0;
+      // 右键点中主将大旗：选中大旗并打开「主将大旗」轮盘（跟随主将 / 停在原地）
+      const banner = this._pickMainBannerAtScreen(px, py);
+      if (banner) {
+        this.scene.mainBannerSystem?.selectBanner?.(banner.armyId);
+        input.markMouseClickHandled?.();
+        this._bannerPointerLock = { x: px, y: py };
+        this._openWheelAt({ x: px, y: py }, 'mouse', null, { page: 'banner', bannerArmyId: banner.armyId });
+        return;
+      }
+      // 点在别处：取消大旗选中，并照旧记录长按候选（短按由 MovementSystem 处理）
+      this.scene.mainBannerSystem?.clearBannerSelection?.();
+      this._press = { startedAt: nowMs(), x: px, y: py };
       return;
     }
     if (!this._press) return;
@@ -252,17 +300,34 @@ export class SceneArmyCommandInputFlow {
     this._openWheelAt({ x: press?.x ?? pointer.x, y: press?.y ?? pointer.y }, 'mouse', pointer);
   }
 
-  /** 打开轮盘（统一入口）：按来源决定圆心放置与置灰项。 */
-  _openWheelAt(center, source, pointer = null) {
+  /**
+   * 打开轮盘（统一入口）：按来源决定圆心放置、初始页与置灰项。
+   * @param {{x:number,y:number}} center
+   * @param {string} source 'mouse'|'gamepad'|'keyboard'|'touch'
+   * @param {{x:number,y:number}|null} [pointer]
+   * @param {{page?:string, bannerArmyId?:string}} [options]
+   */
+  _openWheelAt(center, source, pointer = null, options = {}) {
+    const page = options.page === 'banner' ? 'banner' : 'main';
     this._wheelSource = source;
     this._wheelLatched = false;
+    this._bannerPointerLock = null;
     this._touchPointer = null;
     this.wheel.open({
       x: center.x,
       y: center.y,
       width: this.scene.logicalWidth || 0,
-      height: this.scene.logicalHeight || 0
+      height: this.scene.logicalHeight || 0,
+      page
     });
+    if (page === 'banner') {
+      const bannerSystem = this.scene.mainBannerSystem;
+      const armyId = options.bannerArmyId || bannerSystem?.getSelectedArmyId?.() || '';
+      this.wheel.setBannerMode(bannerSystem?.getBannerMode?.(armyId) || 'follow');
+      this.wheel.setDisabled([]);
+      if (pointer) this.wheel.updatePointer(pointer.x, pointer.y);
+      return;
+    }
     const army = this._armySystem();
     const currentFormation = this.scene.companionSquadSystem?.getFormation?.()
       || army?.getFormation?.() || null;
@@ -277,10 +342,12 @@ export class SceneArmyCommandInputFlow {
   /** 轮盘按住/松开的帧推进（鼠标来源）。 */
   _updateWheel(input) {
     const pointer = input.getMousePosition?.() || { x: 0, y: 0 };
+    const bannerPage = this.wheel.page === 'banner';
     if (this._wheelLatched) {
       // 子轮盘中心松开退回一级后的待机态：跟随指针高亮一级项；
       // 再按右键重新抓取（松开结算）；左键点击高亮项直接执行；Esc 关闭。
-      this.wheel.updatePointer(pointer.x, pointer.y);
+      if (bannerPage) this._applyBannerPointerLock(pointer);
+      else this.wheel.updatePointer(pointer.x, pointer.y);
       if (input.isKeyPressed?.('escape') === true) {
         input.markMouseClickHandled?.();
         this._closeWheel();
@@ -300,7 +367,17 @@ export class SceneArmyCommandInputFlow {
       return;
     }
     if (input.isMouseButtonDown?.(2) === true) {
-      this.wheel.updatePointer(pointer.x, pointer.y);
+      if (bannerPage) this._applyBannerPointerLock(pointer);
+      else this.wheel.updatePointer(pointer.x, pointer.y);
+      return;
+    }
+    // 主将大旗：指针自按下起未离开按下点（右键快速点选大旗）→ 保持轮盘待机，不做方向选择
+    const lock = this._bannerPointerLock;
+    if (bannerPage && lock && Math.hypot(pointer.x - lock.x, pointer.y - lock.y) < 16) {
+      input.markMouseClickHandled?.();
+      const center = this.wheel.center;
+      if (center) this.wheel.updatePointer(center.x, center.y);
+      this._wheelLatched = true;
       return;
     }
     // 松开（或按键丢失）：子页中心释放=退回一级菜单并保持打开待机；其余按高亮结算/取消关闭
@@ -312,6 +389,15 @@ export class SceneArmyCommandInputFlow {
     if (result.action === 'back') {
       this._wheelLatched = true;
       return;
+    }
+    // 主将大旗轮盘在中心松开（右键快速选中大旗）：保持打开待机，等玩家点选操作项
+    if (bannerPage && result.action === 'cancel' && this.wheel.center) {
+      const dist = Math.hypot(pointer.x - this.wheel.center.x, pointer.y - this.wheel.center.y);
+      if (dist < ARMY_WHEEL_DEADZONE) {
+        this._bannerPointerLock = { x: pointer.x, y: pointer.y };
+        this._wheelLatched = true;
+        return;
+      }
     }
     this._closeWheel();
     if (!result.item) return;
@@ -708,7 +794,33 @@ export class SceneArmyCommandInputFlow {
     if (item.kind === 'formation') return this._applyFormation(item.key);
     if (item.kind === 'move') return this._beginPlacement({ kind: 'move' }, source);
     if (item.kind === 'construction') return this._beginPlacement({ kind: 'construction', commandKey: item.key }, source);
+    if (item.kind === 'banner') return this._applyBannerMode(item.mode);
     return null;
+  }
+
+  /** 主将大旗操作：切换选中大旗的模式（follow 跟随主将 / hold 停在原地）。 */
+  _applyBannerMode(mode) {
+    const scene = this.scene;
+    const bannerSystem = scene.mainBannerSystem;
+    const armyId = bannerSystem?.getSelectedArmyId?.() || null;
+    const result = bannerSystem?.setBannerMode?.(armyId, mode)
+      || { ok: false, code: 'bannerUnavailable' };
+    if (result.ok === true) {
+      const label = result.mode === 'hold' ? '停在原地' : '跟随主将';
+      scene._showScreenTip?.(`主将大旗：${label}`, { title: '主将大旗' });
+    } else if (result.code === 'bannerNotFound') {
+      scene._showScreenTip?.('主将大旗已不在场。', { title: '主将大旗' });
+    }
+    return result;
+  }
+
+  /** 屏幕坐标命中主将大旗（经相机转世界坐标后按包围盒判定）。 */
+  _pickMainBannerAtScreen(px, py) {
+    const bannerSystem = this.scene.mainBannerSystem;
+    if (!bannerSystem?.pickBannerAt) return null;
+    const world = this._screenToWorld(px, py);
+    if (!world) return null;
+    return bannerSystem.pickBannerAt(world.x, world.y);
   }
 
   /** 战场指挥五档：走名册档位（指挥条同步高亮），由 SceneCompanionSquadFlow 转发到姿态机。 */

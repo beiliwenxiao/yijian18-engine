@@ -542,6 +542,14 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 - **轮盘二级页返回**：`ArmyCommandWheel` 子页（阵型/建造）指针回到中心死区只取消高亮、仍留在本级；**在中心释放**才经 `release` 退回一级页 `main` 并保持打开（`_wheelLatched` 待机：可继续选一级项，或左键/A/Enter 确认、再按原触发键抓取、Esc/B 关闭）；一级页中心释放才是取消关闭。
 - **语义化意图与军队模式（M15-1/M15-2）**：`resolveIntentAt` 是唯一意图判定（orderIntent/executeIntentForUnits/悬停预览/军旗光标共用）；悬停预览只在 `hasSquadSelection()` 时显示（无选中右键仍是玩家点地移动）。手柄 LS 短按=军队模式、长按=指挥条（`toggle_army_command` 热键不再含 `armyCommand`，由 `SceneArmyCommandInputFlow._trackArmyButton` 区分）；军队模式经场景 `handleModalInput` 调 `handleArmyModeModalInput` 吞世界输入，右摇杆节流 140ms 在质心前方 240px 喂 `orderMove`，松手 `setStance('hold')` 停步。
 
+## 主将大旗与军阵 HUD 约定（2026-12-24 用户裁定）
+
+- **军阵血条队伍名**：`FormationHud` 血条前用中文队伍名（`FORMATION_TIER_LABELS`：3×3→伍、3×3+1→什、4×4/5×5→队、百人大队→队（不得再写百人队）、曲、部）；底板宽度按 `measureText(label)` 自适应（不得写死 68/88）。
+- **将领/主将队伍血条（2026-12-24 裁定）**：有将领的队伍（`squad.commander` 或存活成员里有将领层 `getLegionGenerals` / isBoss / isGeneral / tags boss）队伍名前冠将领名（`张梁队 25/25`、`张角部 1000/1000`）。玩家主将（type player，不在 NPC 军阵编制）绑定 `MAIN_GENERAL_TEAM_RANGE`（600px）内最近的己方队伍（优先无将领的普通己方队伍），其队伍血条冠主将名。**自身血条门控** `FormationHud.getGeneralOverheadInfo(entity)` → EntityRenderer2D 的 `getFormationOverheadInfo`（BaseGameScenePresentation 注入）：主将/将领所在队伍有已显示队伍血条（满编高层池或存活 ≥ `FORMATION_TEAM_MIN_3X3`=9）时 `hideOwnBar=true` 隐藏自身名字+血条；队伍无法组成 3×3（<9 人，该队伍池徽章也不画）或没有绑定队伍时 `hideOwnBar=false`，自身血条显示并标「人名+编制」（如 `张角伍`、`张梁什`）。Boss 仍只走顶部 BossStatusHud，不恢复头顶血条。
+- **主将大旗美术**：`war.main-banner.carriage`（`assets/images/war/main-banner-carriage.svg`，256×232，双马拉木车 + 车上约三人高大旗）为 `MainBannerSystem` 默认图；该实体运行时创建，不经 PlacementSpawner 预载，必须经 `_ensureBannerImageLoaded` 按 Manifest 懒加载；不要覆盖共用的 `s09.flag.warrior`。
+- **主将大旗模式（每军）**：默认 `mode='follow'`（跟随主将：玩家军团=玩家实体 `playerEntity`，其它军团=组内将领/Boss，缺省回退军队质心；锚点=主将背离最近敌军方向的后方 `max(72, spread+44)`，远距用 `followCatchUpSpeed` 追赶）；`hold` 停在原地不移动。模式与选中态都是运行时状态，不入档。
+- **右键选中并操作**：`SceneArmyCommandInputFlow` 在右键按下时用 `MainBannerSystem.pickBannerAt(world)`（精灵包围盒）命中大旗 → `selectBanner` + 消费本次按压 + 打开 `ArmyCommandWheel` 的 `banner` 页（独立根页，2 项：上 跟随主将 / 下 停在原地；中心释放返回 cancel 且保持页面，由流进入 `_wheelLatched` 待机；环外指针不高亮）。**大旗按下点指针锁 `_bannerPointerLock`**：未离开按下点 16px 前强制清高亮（轮盘圆心在屏幕边缘会被 `pad=radius+10` 钳制，不锁会一松开就按方向误选）；`_applyBannerMode` 读 `getSelectedArmyId()` 调 `setBannerMode`。左键点别处 / 右键点别处 / 大旗阵亡即清除选中。
+
 ## 版权信息
 
 所有新增或修改的源文件、框架文件、主要入口文件和 Demo 业务文件必须包含以下版权头；已有完整版权头不得重复添加，已有简化版权头应在该文件被修改时统一为完整模板：

@@ -189,6 +189,122 @@ describe('SceneArmyCommandInputFlow 右键长按轮盘', () => {
   });
 });
 
+describe('SceneArmyCommandInputFlow 主将大旗右键选中与操作', () => {
+  function makeBannerScene() {
+    const { input, state } = createInput();
+    const scene = createScene(input);
+    scene.camera = { screenToWorld: (x, y) => ({ x, y }) };
+    const banner = { armyId: 'army-player' };
+    const bannerSystem = {
+      selectedArmyId: null,
+      mode: 'follow',
+      pickBannerAt: vi.fn((x, y) => (x >= 0 && x <= 200 && y >= 0 && y <= 200 ? banner : null)),
+      selectBanner: vi.fn(armyId => {
+        bannerSystem.selectedArmyId = armyId;
+        return banner;
+      }),
+      getSelectedArmyId: () => bannerSystem.selectedArmyId,
+      getBannerMode: () => bannerSystem.mode,
+      setBannerMode: vi.fn((armyId, mode) => {
+        bannerSystem.mode = mode;
+        return { ok: true, armyId, mode };
+      }),
+      clearBannerSelection: vi.fn(() => {
+        bannerSystem.selectedArmyId = null;
+      })
+    };
+    scene.mainBannerSystem = bannerSystem;
+    return { input, state, scene, bannerSystem };
+  }
+
+  it('右键点中大旗：选中并打开大旗轮盘；快速松开保持待机，移向「停在原地」左键确认', () => {
+    const { state, scene, bannerSystem } = makeBannerScene();
+    const flow = new SceneArmyCommandInputFlow(scene);
+    state.x = 100;
+    state.y = 100;
+
+    // 右键按下（落在主将大旗上）
+    state.clicked = true;
+    state.clickedButton = 2;
+    state.buttons.add(2);
+    flow.update();
+    expect(bannerSystem.selectBanner).toHaveBeenCalledWith('army-player');
+    expect(flow.wheel.visible).toBe(true);
+    expect(flow.wheel.page).toBe('banner');
+    expect(state.handled).toBe(true); // 本次按压已消费，不会落成玩家点地移动
+
+    // 原地松开（快速点选大旗）→ 轮盘保持打开待机，不误选方向项
+    state.handled = false;
+    state.clicked = false;
+    state.buttons.delete(2);
+    state.released = true;
+    state.releasedButton = 2;
+    flow.update();
+    expect(flow.wheel.visible).toBe(true);
+    expect(flow._wheelLatched).toBe(true);
+    expect(flow.wheel.highlighted).toBe(null);
+    expect(bannerSystem.setBannerMode).not.toHaveBeenCalled();
+    expect(state.handled).toBe(true);
+
+    // 指针移向下方「停在原地」→ 高亮；左键确认 → 切换模式并关闭轮盘
+    state.handled = false;
+    state.released = false;
+    state.x = 100;
+    state.y = 180;
+    flow.update();
+    expect(flow.wheel.highlighted?.mode).toBe('hold');
+    state.clicked = true;
+    state.clickedButton = 0;
+    state.buttons.add(0);
+    flow.update();
+    expect(bannerSystem.setBannerMode).toHaveBeenCalledWith('army-player', 'hold');
+    expect(flow.wheel.visible).toBe(false);
+  });
+
+  it('右键按住大旗并拖向下松开：直接切换为「停在原地」', () => {
+    const { state, scene, bannerSystem } = makeBannerScene();
+    const flow = new SceneArmyCommandInputFlow(scene);
+    state.x = 100;
+    state.y = 100;
+    state.clicked = true;
+    state.clickedButton = 2;
+    state.buttons.add(2);
+    flow.update();
+    expect(flow.wheel.page).toBe('banner');
+
+    // 按住拖动到下方（离开按下点 >16px → 解锁高亮）
+    state.clicked = false;
+    state.handled = false;
+    state.x = 100;
+    state.y = 180;
+    flow.update();
+    expect(flow.wheel.highlighted?.mode).toBe('hold');
+
+    // 松开右键 → 执行高亮项
+    state.buttons.delete(2);
+    state.released = true;
+    state.releasedButton = 2;
+    flow.update();
+    expect(bannerSystem.setBannerMode).toHaveBeenCalledWith('army-player', 'hold');
+    expect(flow.wheel.visible).toBe(false);
+    expect(state.handled).toBe(true);
+  });
+
+  it('右键点在别处：取消大旗选中并照旧进入长按候选（不开大旗轮盘）', () => {
+    const { state, scene, bannerSystem } = makeBannerScene();
+    const flow = new SceneArmyCommandInputFlow(scene);
+    state.x = 400;
+    state.y = 400;
+    state.clicked = true;
+    state.clickedButton = 2;
+    state.buttons.add(2);
+    flow.update();
+    expect(bannerSystem.clearBannerSelection).toHaveBeenCalled();
+    expect(flow.wheel.visible).toBe(false);
+    expect(flow._press).not.toBe(null);
+  });
+});
+
 function createPad() {
   const pressed = new Set();
   return {

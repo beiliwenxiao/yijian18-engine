@@ -20,6 +20,7 @@
  *   上 跟随将领 / 右 全军进攻 / 下 移动（选点）/ 左 全军撤退
  *   右上 骑兵冲锋 / 右下 原地防守 / 左下 阵型（二级）/ 左上 建造（二级）
  * 二级：阵型（七阵型环）、建造（鹿角/挖坑/筑城——箭塔归营地政令，不在战场建）。
+ * 主将大旗页（banner，独立根页）：上 跟随主将 / 下 停在原地（默认跟随主将，右键大旗呼出）。
  */
 
 const TAU = Math.PI * 2;
@@ -36,9 +37,13 @@ const SECTOR_BORDER = 'rgba(58, 74, 126, 0.95)';
 const ACTIVE_BORDER = '#5fd38d';
 const ACTIVE_TEXT = '#8ff0b3';
 const PLATE_FILL = 'rgba(10, 14, 26, 0.72)';
-const POINTER_DEADZONE = 22;
+/** 指针中心死区半径（逻辑像素）：回到死区只清高亮；子页在中心释放才退回上一级。 */
+export const ARMY_WHEEL_DEADZONE = 22;
+const POINTER_DEADZONE = ARMY_WHEEL_DEADZONE;
 /** 进入二级环后需偏离进入方向超过该角度才可高亮，避免刚切入就误选一个项。 */
 const SUBMENU_GUARD_DEG = 22;
+/** 主将大旗页指针超出环外该距离即视为取消指向（点环外空白关闭，不误触方向项）。 */
+const BANNER_PAGE_SLOP = 28;
 
 /** 一级 8 向指令（angle 为 canvas 角度：0=右，90=下，-90=上）。 */
 export const ARMY_WHEEL_MAIN_ITEMS = Object.freeze([
@@ -52,7 +57,13 @@ export const ARMY_WHEEL_MAIN_ITEMS = Object.freeze([
   Object.freeze({ key: 'construction', label: '建造', angle: -135, kind: 'submenu', page: 'construction' })
 ]);
 
-const PAGE_TITLES = Object.freeze({ main: '战场指挥', formation: '阵型', construction: '建造' });
+/** 主将大旗 2 向操作：上 跟随主将（默认）/ 下 停在原地。 */
+export const ARMY_WHEEL_BANNER_ITEMS = Object.freeze([
+  Object.freeze({ key: 'follow', label: '跟随主将', angle: -90, kind: 'banner', mode: 'follow' }),
+  Object.freeze({ key: 'hold', label: '停在原地', angle: 90, kind: 'banner', mode: 'hold' })
+]);
+
+const PAGE_TITLES = Object.freeze({ main: '战场指挥', formation: '阵型', construction: '建造', banner: '主将大旗' });
 
 function angleDiff(a, b) {
   let diff = (a - b) % 360;
@@ -78,26 +89,28 @@ export class ArmyCommandWheel {
     this._armed = true;
     /** 当前生效阵型 key（阵型页以绿色实线框标出） */
     this._currentFormation = null;
+    /** 当前主将大旗模式（banner 页以绿色实线框标出：follow / hold） */
+    this._currentBannerMode = null;
     /** @type {Array<Object>} 当前页的项（按渲染顺序） */
     this._pageItems = [];
   }
 
   /**
-   * 打开轮盘（重置到一级页）。
-   * @param {{x:number, y:number, width?:number, height?:number}} options - 屏幕坐标 + 可选逻辑画布尺寸（做边缘钳制）
+   * 打开轮盘（默认重置到一级页；可指定打开页：formation/construction/banner）。
+   * @param {{x:number, y:number, width?:number, height?:number, page?:string}} options - 屏幕坐标 + 可选逻辑画布尺寸（做边缘钳制）+ 初始页
    */
-  open({ x = 0, y = 0, width = 0, height = 0 } = {}) {
+  open({ x = 0, y = 0, width = 0, height = 0, page = 'main' } = {}) {
     const pad = this.radius + 10;
     let cx = Number(x) || 0;
     let cy = Number(y) || 0;
     if (width >= pad * 2) cx = Math.min(Math.max(cx, pad), width - pad);
     if (height >= pad * 2) cy = Math.min(Math.max(cy, pad), height - pad);
     this._center = { x: cx, y: cy };
-    this._page = 'main';
+    this._page = page === 'formation' || page === 'construction' || page === 'banner' ? page : 'main';
     this._highlighted = null;
     this._guardAngle = null;
     this._armed = true;
-    this._pageItems = this._itemsForPage('main');
+    this._pageItems = this._itemsForPage(this._page);
     return this;
   }
 
@@ -130,6 +143,13 @@ export class ArmyCommandWheel {
     return this;
   }
 
+  /** 设置当前主将大旗模式（打开大旗轮盘时由调用方注入；banner 页高亮其中一项）。 */
+  setBannerMode(mode) {
+    const value = String(mode || '').trim();
+    this._currentBannerMode = value === 'follow' || value === 'hold' ? value : null;
+    return this;
+  }
+
   /** 置灰项 key 集合（如无骑兵时的 charge）。 */
   setDisabled(keys = []) {
     this._disabled = new Set((Array.isArray(keys) ? keys : []).map(key => String(key)));
@@ -158,6 +178,9 @@ export class ArmyCommandWheel {
     }
     if (page === 'construction') {
       return this._ringItems(this._constructionSource || []);
+    }
+    if (page === 'banner') {
+      return this._ringItems(ARMY_WHEEL_BANNER_ITEMS.map(item => ({ ...item })));
     }
     return ARMY_WHEEL_MAIN_ITEMS.map(item => ({ ...item }));
   }
@@ -214,6 +237,11 @@ export class ArmyCommandWheel {
       this._highlighted = item;
       return item;
     }
+    // 主将大旗页：指针移出环外视为取消指向（点击环外空白只关闭菜单，不误选唯一方向项）
+    if (this._page === 'banner' && dist > this.radius + BANNER_PAGE_SLOP) {
+      this._highlighted = null;
+      return null;
+    }
     if (this._armed !== true) {
       if (Math.abs(angleDiff(angle, this._guardAngle)) > SUBMENU_GUARD_DEG) this._armed = true;
       else { this._highlighted = null; return null; }
@@ -226,8 +254,8 @@ export class ArmyCommandWheel {
   }
 
   /**
-   * 释放（松开输入）：指针在中心死区且处于子页 → 退回上级一级菜单（不关闭、不高亮）；
-   * 一级页中心 → cancel（由调用方关闭）；其余按当前高亮项 select / cancel。
+   * 释放（松开输入）：指针在中心死区且处于二级子页（阵型/建造）→ 退回上级一级菜单（不关闭、不高亮）；
+   * 一级页/大旗页中心 → cancel（由调用方关闭或保持待机）；其余按当前高亮项 select / cancel。
    * @param {number} px
    * @param {number} py
    * @returns {{action:'back'|'select'|'cancel', item: Object|null}}
@@ -236,7 +264,7 @@ export class ArmyCommandWheel {
     if (!this.visible) return { action: 'cancel', item: null };
     const dist = Math.hypot((Number(px) || 0) - this._center.x, (Number(py) || 0) - this._center.y);
     if (dist < POINTER_DEADZONE) {
-      if (this._page !== 'main') {
+      if (this._page === 'formation' || this._page === 'construction') {
         this._page = 'main';
         this._pageItems = this._itemsForPage('main');
         this._guardAngle = null;
@@ -264,8 +292,12 @@ export class ArmyCommandWheel {
     const items = this._pageItems;
     const count = Math.max(1, items.length);
     const half = Math.PI / count;
-    const activeKey = this._page === 'formation' ? this._currentFormation : null;
-    const activeLabel = activeKey ? (items.find(item => item.key === activeKey)?.label || '') : '';
+    const activeKey = this._page === 'formation'
+      ? this._currentFormation
+      : (this._page === 'banner' ? this._currentBannerMode : null);
+    const activeLabel = this._page === 'formation' && activeKey
+      ? (items.find(item => item.key === activeKey)?.label || '')
+      : '';
     const title = activeLabel ? `阵型·${activeLabel}` : (PAGE_TITLES[this._page] || '');
     const highlight = this._highlighted;
 

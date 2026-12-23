@@ -148,7 +148,7 @@
 - [41-narrative.md](file:///d:/yijian18-engine/domain-model/41-narrative.md)（领域文档）：被创作方，其数据契约与扩展点是本上下文所有下拉候选与校验的来源。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，7,703 行）
+### 模块清单（16 个，7,707 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -163,7 +163,7 @@
 | [TriggerEditor.js](file:///d:/yijian18-engine/editor/TriggerEditor.js) | 2174 | TriggerEditor | init, save, getTriggers, getTriggerById, selectById, refresh, refreshSceneList | TriggerEditor - 事件（触发器）编辑器 |
 | [TriggerFlowAnalyzer.js](file:///d:/yijian18-engine/editor/TriggerFlowAnalyzer.js) | 189 |  |  |  |
 | [TriggerInteractionPanel.js](file:///d:/yijian18-engine/editor/TriggerInteractionPanel.js) | 428 | TriggerInteractionPanel | render, injectStyles | TriggerInteractionPanel - 交互注册表视图（TriggerEditor 的「交互」页签） |
-| [TriggerProjectIndex.js](file:///d:/yijian18-engine/editor/TriggerProjectIndex.js) | 114 | TriggerProjectIndex | getTrigger, getTutorial, compareTriggers, getBindingsForTrigger, getSceneProjection | TriggerProjectIndex - 纯 Trigger 视角的只读编辑器投影 |
+| [TriggerProjectIndex.js](file:///d:/yijian18-engine/editor/TriggerProjectIndex.js) | 118 | TriggerProjectIndex | getTrigger, getTutorial, compareTriggers, getBindingsForTrigger, getSceneProjection | TriggerProjectIndex - 纯 Trigger 视角的只读编辑器投影 |
 | [TriggerStorylinePanel.js](file:///d:/yijian18-engine/editor/TriggerStorylinePanel.js) | 810 | TriggerStorylinePanel | render, revealTrigger, openButtonHelp, injectStyles | TriggerStorylinePanel - 剧情线总览（Trigger 链视图） |
 | [TriggerTracePanel.js](file:///d:/yijian18-engine/editor/TriggerTracePanel.js) | 300 | TriggerTracePanel | pushTrace, pushTraces, clear, latestResultByTrigger, toggle, show, hide | TriggerTracePanel - Trigger 执行轨迹面板 |
 | [tutorial-editor.html](file:///d:/yijian18-engine/editor/tutorial-editor.html) | — |  |  | 网页入口页面 |

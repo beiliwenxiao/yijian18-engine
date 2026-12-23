@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T05:21:42.443Z",
+  "generatedAt": "2026-12-23T20:34:08.165Z",
   "stats": {
-    "modules": 826,
-    "lines": 332509
+    "modules": 829,
+    "lines": 336260
   },
   "contexts": [
     {
@@ -1213,7 +1213,7 @@
       "name": "渲染",
       "layer": "engine",
       "summary": "渲染后端（2D/3D）、相机、精灵与粒子等基础绘制能力",
-      "lines": 9716,
+      "lines": 9752,
       "modules": [
         {
           "path": "src/core/CanvasDisplayScaler.js",
@@ -1469,7 +1469,7 @@
         },
         {
           "path": "src/rendering/EntityRenderer2D.js",
-          "lines": 1414,
+          "lines": 1450,
           "summary": "NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示）",
           "classes": ["EntityRenderer2D"],
           "methods": ["renderPortrait", "renderAvatar", "render", "renderEntity", "drawConstructionWorker", "clearCaches"],
@@ -1617,7 +1617,8 @@
         "engine.kernel": 5,
         "items": 1,
         "animation": 5,
-        "presentation": 3
+        "presentation": 3,
+        "town": 2
       },
       "usedBy": {
         "engine.kernel": 2,
@@ -4361,7 +4362,7 @@
         "narrative": 1
       },
       "usedBy": {
-        "town": 2,
+        "town": 3,
         "scene.runtime": 24,
         "asset": 1,
         "presentation": 1,
@@ -4372,7 +4373,7 @@
         "effects": 1,
         "editor.scene": 5,
         "character": 2,
-        "game.story": 17
+        "game.story": 18
       },
       "events": {
         "emitted": [],
@@ -6171,7 +6172,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 17467,
+      "lines": 17629,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -6187,7 +6188,7 @@
         },
         {
           "path": "src/core/scene/SceneArmyCommandInputFlow.js",
-          "lines": 1029,
+          "lines": 1144,
           "summary": "SceneArmyCommandInputFlow - 战场指挥输入流（模块 15 · M15-1）",
           "classes": ["SceneArmyCommandInputFlow"],
           "methods": ["attach", "active", "armyMode", "update", "toggleArmyMode", "enterArmyMode", "exitArmyMode", "handleArmyModeModalInput", "isTouchPlacementActive", "cancelTouchPlacement", "touchStart", "touchMove", "touchEnd", "handlePlacementModalInput", "renderWheel"],
@@ -6394,10 +6395,10 @@
         },
         {
           "path": "src/ui/ArmyCommandWheel.js",
-          "lines": 316,
+          "lines": 363,
           "summary": "ArmyCommandWheel - 战场指挥轮盘（模块 15",
           "classes": ["ArmyCommandWheel"],
-          "methods": ["open", "close", "visible", "page", "highlighted", "center", "items", "setDisabled", "isDisabled", "setSources", "updatePointer", "release", "getCurrentItem", "render"],
+          "methods": ["open", "close", "visible", "page", "highlighted", "center", "items", "setCurrentFormation", "setBannerMode", "setDisabled", "isDisabled", "setSources", "updatePointer", "release", "getCurrentItem", "render"],
           "events": {
             "emitted": [],
             "listened": []
@@ -6811,7 +6812,7 @@
       "name": "建设与城镇治理",
       "layer": "game",
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
-      "lines": 8926,
+      "lines": 10833,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcFlow.js",
@@ -6839,7 +6840,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/CampFenceRing.js",
-          "lines": 253,
+          "lines": 177,
           "summary": "CampFenceRing - 栅栏环纯函数规划（camp-building-plan.md M2，决策点 2）",
           "classes": [],
           "methods": [],
@@ -6851,10 +6852,22 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/CampFoundationFlow.js",
-          "lines": 4119,
+          "lines": 4628,
           "summary": "CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2）",
           "classes": ["CampFoundationFlow"],
           "methods": ["getCampBlueprint", "getCampLevel", "isCampUpgradeEmergencyEligible", "computeCampTransportFee", "getCampUpgradeSnapshot", "requestCampUpgrade", "requestCampUpgradeTransport", "requestCampUpgradeEmergencyRemote", "setupCampUpgradeAutoRoute", "getCampUpgradePerformance", "applyCampLevelByBlueprint", "registerAutoTransportRoute", "requestCampManualTransport", "requestCampManualTransportForUpgrade", "registerFieldCamp", "handleCampCompleted"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "src/core/blueprint/BlueprintFenceGeometry.js",
+          "lines": 946,
+          "summary": "BlueprintFenceGeometry - 营地栅栏环纯几何（框架层单一来源）",
+          "classes": [],
+          "methods": [],
           "events": {
             "emitted": [],
             "listened": []
@@ -6875,10 +6888,22 @@
         },
         {
           "path": "src/core/blueprint/BuildingBlueprints.js",
-          "lines": 388,
+          "lines": 471,
           "summary": "建筑蓝图（Building Blueprint）数据模型与只读查询内核",
           "classes": ["BuildingBlueprintRegistry"],
           "methods": ["list", "get", "listByType", "getByTypeLevel", "getNext", "getMaxLevel"],
+          "events": {
+            "emitted": [],
+            "listened": []
+          },
+          "commands": {}
+        },
+        {
+          "path": "src/core/blueprint/FenceSpriteDraw.js",
+          "lines": 301,
+          "summary": "FenceSpriteDraw - 2.5D 贴图体积厚度绘制（运行时 EntityRenderer2D、蓝图编辑器预览共用）",
+          "classes": [],
+          "methods": [],
           "events": {
             "emitted": [],
             "listened": []
@@ -6935,7 +6960,7 @@
         },
         {
           "path": "src/ui/CampSitePanel.js",
-          "lines": 285,
+          "lines": 429,
           "summary": "CampSitePanel - 扎营选址面板（模态，扎营双入口统一交互的参数/确认端）",
           "classes": ["CampSitePanel<UIElement>"],
           "methods": ["open", "close", "containsPoint", "handleMouseMove", "handleMouseClick", "render"],
@@ -6959,7 +6984,7 @@
         }
       ],
       "deps": {
-        "world.scene": 2,
+        "world.scene": 3,
         "ecs": 1,
         "ui.framework": 3,
         "input.platform": 2,
@@ -6970,8 +6995,10 @@
       "usedBy": {
         "scene.runtime": 3,
         "ecs": 2,
+        "render": 2,
         "editor.infra": 1,
-        "game.story": 8,
+        "editor.scene": 1,
+        "game.story": 9,
         "world.map": 1
       },
       "events": {
@@ -7731,7 +7758,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 22858,
+      "lines": 22912,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7771,7 +7798,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScenePresentation.js",
-          "lines": 483,
+          "lines": 486,
           "summary": "场景表现与兼容转发层；不拥有领域状态或生命周期 owner",
           "classes": ["BaseGameScenePresentation<BaseGameSceneGameplayHooks>"],
           "methods": ["startTransition", "isTransitioning", "transitionPhase", "resetTransition", "updateTransition", "renderTransition", "handleUIClick", "handleTeleport", "handleWeaponThrow", "handleEnemySelection", "handleAutoAttack", "checkDialogueContinue", "updatePanelHover", "applyRuntimeConfig", "getGameState", "configureWorldRuntimeFromLoad"],
@@ -7819,7 +7846,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 3512,
+          "lines": 3563,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "prepareCampSiteProjection", "getDecreeSnapshot", "executeDecreeAction", "buyHarness", "trainCavalry", "enterCampSiteSelection", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation"],
@@ -8107,7 +8134,7 @@
         "character": 18,
         "world.map": 7,
         "combat": 22,
-        "world.scene": 17,
+        "world.scene": 18,
         "equipment": 3,
         "save": 2,
         "effects": 4,
@@ -8118,7 +8145,7 @@
         "war.army": 10,
         "command.transaction": 3,
         "production": 1,
-        "town": 8,
+        "town": 9,
         "editor.infra": 1
       },
       "usedBy": {},
@@ -8133,7 +8160,7 @@
       "name": "编辑器基础设施",
       "layer": "editor",
       "summary": "规范文档模型、编辑会话与事务客户端、内容校验、编辑器文件接口",
-      "lines": 12026,
+      "lines": 12048,
       "modules": [
         {
           "path": "editor/CanonicalDocumentModel.js",
@@ -8233,7 +8260,7 @@
         },
         {
           "path": "editor/EditorShared.js",
-          "lines": 631,
+          "lines": 653,
           "summary": "EditorShared - 编辑器多页面共享模块",
           "classes": ["EditorPageContext"],
           "methods": ["init", "setCurrentGame", "getSceneDocuments", "getPlacementOptions", "getGameId", "getGameName", "withGameParams"],
@@ -8648,7 +8675,7 @@
       "name": "场景编辑器",
       "layer": "editor",
       "summary": "场景地形、图层、放置物与事件筛选的可视化编辑及场景数据导入导出",
-      "lines": 16861,
+      "lines": 16936,
       "modules": [
         {
           "path": "editor/AudioAssetPanel.js",
@@ -8736,7 +8763,7 @@
         },
         {
           "path": "editor/SceneEditorCanvas.js",
-          "lines": 1977,
+          "lines": 1992,
           "summary": "fx 预览共用渲染器实例（编辑器画布与游戏共用 ZoneFXPresets，所见即运行时所得）",
           "classes": ["SceneEditorCanvas"],
           "methods": ["render"],
@@ -8748,7 +8775,7 @@
         },
         {
           "path": "editor/SceneEditorEventFilter.js",
-          "lines": 927,
+          "lines": 935,
           "summary": "纯背景层（地面/底图）",
           "classes": ["SceneEditorEventFilter"],
           "methods": ["reset", "rebuild", "getState", "getEvents", "isFiltering", "isObjectVisible", "filterObjects", "isObjectDimmed", "setAllEventsVisible", "setEventVisible", "selectAll", "selectTrigger", "toggleTriggerFocus", "selectQuest", "toggleQuestFocus", "setFocusLevel"],
@@ -8772,7 +8799,7 @@
         },
         {
           "path": "editor/SceneEditorInteraction.js",
-          "lines": 1896,
+          "lines": 1905,
           "summary": "SceneEditorInteraction - 场景编辑器交互模块",
           "classes": ["SceneEditorInteraction"],
           "methods": ["getLinkTargetKeys", "getPreferredLinkTargetKey", "matchesLinkTarget", "screenToScene", "getObjectAt", "getSkillRangeWorldPoints", "getRangeHandleAt", "getPolygonWorldPoints", "setPolygonWorldPoints", "getVertexAt", "getResizeHandleAt", "handleMouseDown", "handleMouseMove", "handleMouseUp", "handleContextMenu", "removeContextMenu"],
@@ -8796,7 +8823,7 @@
         },
         {
           "path": "editor/SceneEditorUI.js",
-          "lines": 3916,
+          "lines": 3959,
           "summary": "支持「数量」批量刷出的 placement 类型",
           "classes": ["SceneEditorUI"],
           "methods": ["initUI", "refreshWorldMapLocation", "refreshBattleFlowFields", "refreshSceneAudioFields", "auditionSceneBgm", "updateScenePathsPanel", "addScenePath", "deleteScenePath", "fitToContainer", "setMode", "zoom", "addObject", "deleteSelectedObjects", "updateObjectCount", "updateObjectProperties", "showContentDefinitionEditor"],
@@ -8818,6 +8845,7 @@
         "world.scene": 5,
         "editor.library": 2,
         "render": 2,
+        "town": 1,
         "editor.quest": 1
       },
       "usedBy": {
@@ -8889,7 +8917,7 @@
       "name": "任务、触发与教程编排编辑器",
       "layer": "editor",
       "summary": "任务向导、触发器与剧情编排、教程面板、行为与状态事务编辑",
-      "lines": 7703,
+      "lines": 7707,
       "modules": [
         {
           "path": "editor/BehaviorEditor.js",
@@ -9025,7 +9053,7 @@
         },
         {
           "path": "editor/TriggerProjectIndex.js",
-          "lines": 114,
+          "lines": 118,
           "summary": "TriggerProjectIndex - 纯 Trigger 视角的只读编辑器投影",
           "classes": ["TriggerProjectIndex"],
           "methods": ["getTrigger", "getTutorial", "compareTriggers", "getBindingsForTrigger", "getSceneProjection"],
@@ -12038,6 +12066,7 @@
       "worldLogic": "object{7}",
       "battles": "array[7]",
       "rescues": "array[4]",
+      "worldLocations": "array[18]",
       "variables": "object{7}",
       "worldMap": "object{2}",
       "scenes": "array[20]",
@@ -12046,11 +12075,10 @@
       "sceneEvents": "array[0]",
       "integration": "object{1}",
       "audio": "object{1}",
+      "buildingBlueprints": "object{1}",
       "buildingNpc": "object{3}",
       "logistics": "object{21}",
-      "buildingBlueprints": "object{1}",
       "shards": "object{7}",
-      "worldLocations": "array[18]",
       "commands": "array[139]",
       "dialogues": "array[59]",
       "library": "object{22}",
@@ -12062,7 +12090,7 @@
     "library": [
       {
         "section": "items",
-        "count": 88,
+        "count": 86,
         "entries": [
           ["resource.wood", "木材"],
           ["resource.herb", "草药"],
@@ -12115,8 +12143,6 @@
           ["tool.worn_shovel", "开裂的旧铲"],
           ["tool.shovel", "营建铁铲"],
           ["construction.s10.campfire", "已建营地火堆"],
-          ["construction.s10.barricade", "已建拒马"],
-          ["construction.s10.simple_wall", "已建简易壁垒"],
           ["construction.s10.arrow_tower", "已建箭楼"],
           ["iron_sword", "黄巾铁剑"],
           ["weapon.wolf_fang", "狼牙"],
@@ -12243,7 +12269,7 @@
       },
       {
         "section": "buildings",
-        "count": 19,
+        "count": 21,
         "entries": [
           ["building.s02.smithy", "铁匠铺"],
           ["building.s02.workshop", "军械工坊"],
@@ -12257,9 +12283,11 @@
           ["building.s02.barracks", "兵营"],
           ["building.s02.wall", "营栅"],
           ["building.s02.gate", "营门"],
+          ["construction.s10.barricade", "拒马"],
+          ["construction.s10.simple_wall", "栅栏"],
           ["building.s10.commandTent", "军帐"],
           ["building.city.wall", "城墙段"],
-          ["building.city.wallSide", "城墙段·纵"],
+          ["building.city.wallSide", "城墙段·斜"],
           ["building.city.gateTower", "城门楼"],
           ["building.city.house", "市井民居"],
           ["building.pass.tower", "关楼"],
@@ -12703,7 +12731,7 @@
       },
       {
         "path": "project/library.json",
-        "shape": "items: array[88], equipment: array[0], enemies: array[33], npcs: array[15], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[19], resourceNodes: array[7], recipes: array[10], unitTypes: array[8], formations: array[14], heroes: array[26], ranks: array[22]"
+        "shape": "items: array[86], equipment: array[0], enemies: array[33], npcs: array[15], shops: array[0], classes: array[0], vehicles: array[6], buildings: array[21], resourceNodes: array[7], recipes: array[10], unitTypes: array[8], formations: array[14], heroes: array[26], ranks: array[22]"
       },
       {
         "path": "project/quests.json",
@@ -12723,7 +12751,7 @@
       }
     ]
   },
-  "unassigned": ["src/systems/BattleReportSystem.js", "src/systems/CollisionPolygonProbe.js", "src/systems/FormationCombatSystem.js", "src/systems/FormationPool.js", "src/systems/FormationTargetRules.js", "src/systems/MainBannerSystem.js", "src/systems/NpcSquadSystem.js", "src/systems/SquadNavigationCache.js", "src/ui/BattleReportPanel.js", "src/ui/FormationHud.js"],
+  "unassigned": ["editor/BlueprintFencePreview.js", "src/systems/BattleReportSystem.js", "src/systems/CollisionPolygonProbe.js", "src/systems/FormationCombatSystem.js", "src/systems/FormationPool.js", "src/systems/FormationTargetRules.js", "src/systems/MainBannerSystem.js", "src/systems/NpcSquadSystem.js", "src/systems/SquadNavigationCache.js", "src/ui/BattleReportPanel.js", "src/ui/FormationHud.js"],
   "unassignedSchemas": [],
   "warnings": []
 }

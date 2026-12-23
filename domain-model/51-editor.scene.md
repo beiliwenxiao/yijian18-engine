@@ -185,7 +185,7 @@ sceneData 即创作文档。画布与游戏共用同一份数据与渲染实现�
 
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（13 个，16,861 行）
+### 模块清单（13 个，16,936 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -196,15 +196,15 @@ sceneData 即创作文档。画布与游戏共用同一份数据与渲染实现�
 | [SceneDataLoader.js](file:///d:/yijian18-engine/editor/SceneDataLoader.js) | 656 | SceneDataLoader | getGlobalAtlases, loadScene1Terrain, getPresetScenes, loadScene, createEmptyScene, loadAct1Scene, loadAct2Scene, loadAct3Scene … | SceneDataLoader - 场景数据加载器 |
 | [SceneEditor.js](file:///d:/yijian18-engine/editor/SceneEditor.js) | 947 | SceneEditor | getProjectDefinitions, getProjectQuests, getProjectTriggers, getProjectTutorials, getProjectTrigger, getTriggerSummary, refreshTriggerReferences, getBattleDefinitions … | SceneEditor - 场景编辑器主入口 |
 | [SceneEditorAssets.js](file:///d:/yijian18-engine/editor/SceneEditorAssets.js) | 4186 | SceneEditorAssets | syncSceneImageAssetsToManifest, getItemTypeOptions, getManifestImageOptions, getManifestImageEntry, isContentDefinitionIdAvailable, discardContentDefinition, resolvePlacementVisual, loadPlacementVisualImages … | 资源路径归一化 |
-| [SceneEditorCanvas.js](file:///d:/yijian18-engine/editor/SceneEditorCanvas.js) | 1977 | SceneEditorCanvas | render | fx 预览共用渲染器实例（编辑器画布与游戏共用 ZoneFXPresets，所见即运行时所得） |
-| [SceneEditorEventFilter.js](file:///d:/yijian18-engine/editor/SceneEditorEventFilter.js) | 927 | SceneEditorEventFilter | reset, rebuild, getState, getEvents, isFiltering, isObjectVisible, filterObjects, isObjectDimmed … | 纯背景层（地面/底图） |
+| [SceneEditorCanvas.js](file:///d:/yijian18-engine/editor/SceneEditorCanvas.js) | 1992 | SceneEditorCanvas | render | fx 预览共用渲染器实例（编辑器画布与游戏共用 ZoneFXPresets，所见即运行时所得） |
+| [SceneEditorEventFilter.js](file:///d:/yijian18-engine/editor/SceneEditorEventFilter.js) | 935 | SceneEditorEventFilter | reset, rebuild, getState, getEvents, isFiltering, isObjectVisible, filterObjects, isObjectDimmed … | 纯背景层（地面/底图） |
 | [SceneEditorHistory.js](file:///d:/yijian18-engine/editor/SceneEditorHistory.js) | 197 | SceneEditorHistory | setMaxSize, saveHistory, undo, redo, reset, save, exportJSON, importJSON … | SceneEditorHistory - 场景编辑器撤销/重做/导入导出模块 |
-| [SceneEditorInteraction.js](file:///d:/yijian18-engine/editor/SceneEditorInteraction.js) | 1896 | SceneEditorInteraction | getLinkTargetKeys, getPreferredLinkTargetKey, matchesLinkTarget, screenToScene, getObjectAt, getSkillRangeWorldPoints, getRangeHandleAt, getPolygonWorldPoints … | SceneEditorInteraction - 场景编辑器交互模块 |
+| [SceneEditorInteraction.js](file:///d:/yijian18-engine/editor/SceneEditorInteraction.js) | 1905 | SceneEditorInteraction | getLinkTargetKeys, getPreferredLinkTargetKey, matchesLinkTarget, screenToScene, getObjectAt, getSkillRangeWorldPoints, getRangeHandleAt, getPolygonWorldPoints … | SceneEditorInteraction - 场景编辑器交互模块 |
 | [SceneEditorLayers.js](file:///d:/yijian18-engine/editor/SceneEditorLayers.js) | 726 | SceneEditorLayers | getObjectLayer, getObjectEditorState, isObjectEditorVisible, isObjectEditorLocked, isObjectVisible, isObjectVisibleFor, isObjectEditable, isObjectEditableFor … | SceneEditorLayers - 场景编辑器图层管理模块 |
-| [SceneEditorUI.js](file:///d:/yijian18-engine/editor/SceneEditorUI.js) | 3916 | SceneEditorUI | initUI, refreshWorldMapLocation, refreshBattleFlowFields, refreshSceneAudioFields, auditionSceneBgm, updateScenePathsPanel, addScenePath, deleteScenePath … | 支持「数量」批量刷出的 placement 类型 |
+| [SceneEditorUI.js](file:///d:/yijian18-engine/editor/SceneEditorUI.js) | 3959 | SceneEditorUI | initUI, refreshWorldMapLocation, refreshBattleFlowFields, refreshSceneAudioFields, auditionSceneBgm, updateScenePathsPanel, addScenePath, deleteScenePath … | 支持「数量」批量刷出的 placement 类型 |
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「编辑器基础设施」(5)、「表现配置、特效与音频」(5)、「世界、地形与移动」(5)、「任务、触发、教程与对话」(3)、「大地图与行军」(2)、「引擎内核与注册表」(2)、「战斗与技能」(2)、「内容库编辑器」(2)、「渲染」(2)、「资源与清单」(1)、「任务、触发与教程编排编辑器」(1)
+- 上游：「编辑器基础设施」(5)、「表现配置、特效与音频」(5)、「世界、地形与移动」(5)、「任务、触发、教程与对话」(3)、「大地图与行军」(2)、「引擎内核与注册表」(2)、「战斗与技能」(2)、「内容库编辑器」(2)、「渲染」(2)、「资源与清单」(1)、「建设与城镇治理」(1)、「任务、触发与教程编排编辑器」(1)
 - 下游：「编辑器基础设施」(12)、「大地图与行军」(2)
 <!-- AUTO-INVENTORY:END -->

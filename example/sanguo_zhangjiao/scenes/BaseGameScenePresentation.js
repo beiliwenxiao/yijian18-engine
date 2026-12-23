@@ -336,6 +336,9 @@ export class BaseGameScenePresentation extends BaseGameSceneGameplayHooks {
           }
           return cache.set.has(entity);
         },
+        // 军阵/队伍血条优先（模块 16/17）：将领/主将自身头顶血条门控 + 编制标注；
+        // 数据由 FormationHud 10Hz 扫描缓存（绑定最近己方队伍 / 有将领的队伍）给出。
+        getFormationOverheadInfo: entity => this.formationHud?.getGeneralOverheadInfo?.(entity) || null,
         // 敌对判定（2026-12-06 用户裁定：敌对势力血条恒红）：FactionRules 纯阵营关系
         // （isHostileFaction，不含休眠/剧情等索敌守卫——休眠县兵仍是敌对势力），
         // 以当前操控实体（附身切换跟随）为参照方
