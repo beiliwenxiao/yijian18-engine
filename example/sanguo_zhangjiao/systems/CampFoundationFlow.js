@@ -54,6 +54,7 @@ import {
   DEFAULT_FENCE_GATE_LIMIT,
   CAMP_SITE_RADIUS_TIERS,
   TERRAIN_FIT_MARGIN,
+  Y_SCALE,
   resolveRingTemplateVertices,
   resolveRingTemplateGates,
   resolveTerrainFittedRing,
@@ -2100,7 +2101,11 @@ export class CampFoundationFlow {
     return { terrains: terrainList, waterSources, sampleBuildable };
   }
 
-  /** 蓝图放置物的占位外扩（半宽 + 向上高度；底部中心锚点口径，缺注册表时保守兜底）。 */
+  /**
+   * 蓝图放置物的地面占地外扩（半宽 + 半纵深；底部中心锚点口径）：
+   * 只按地面 footprint 判定是否落在栅栏环内——建筑精灵的立面高度朝屏幕上方延伸，
+   * 后排建筑立面天然会高出/盖过北侧栅栏，不能把屏幕高度当作必须落在环内的占位。
+   */
   _resolveBlueprintObjectExtent(obj) {
     const kind = obj?.kind || 'item';
     const registryKey = kind === 'building' ? 'buildings' : (kind === 'item' ? 'items' : null);
@@ -2112,20 +2117,16 @@ export class CampFoundationFlow {
       definition = null;
     }
     const positive = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0);
-    const footprintWidth = positive(definition?.footprint?.width);
+    const footprintWidth = positive(definition?.footprint?.width) || positive(definition?.footprint?.w);
     const width = Math.max(positive(definition?.width), positive(definition?.sprite?.width));
-    const height = Math.max(
-      positive(definition?.height),
-      positive(definition?.sprite?.height),
-      positive(definition?.footprint?.depth)
-    );
+    const footprintDepth = positive(definition?.footprint?.depth) || positive(definition?.footprint?.h);
     return {
       halfWidth: (footprintWidth > 0 ? footprintWidth : (width > 0 ? width : 64)) / 2,
-      top: height > 0 ? height : 64
+      halfDepth: (footprintDepth > 0 ? footprintDepth : 32) / 2
     };
   }
 
-  /** 蓝图布局所有需落位放置物的相对占位点（相对营心，按蓝图对象缓存）：锚点 + 占地外扩四角/顶边。 */
+  /** 蓝图布局所有需落位放置物的相对占位点（相对营心，按蓝图对象缓存）：锚点 + 地面占地外扩九点。 */
   _getCampSiteRequiredSpecs(blueprint) {
     if (!blueprint || typeof blueprint !== 'object') return [];
     if (this._campRequiredSpecCache.has(blueprint)) return this._campRequiredSpecCache.get(blueprint);
@@ -2143,13 +2144,18 @@ export class CampFoundationFlow {
           const dx = Number(obj.x) - ax;
           const dy = Number(obj.y) - ay;
           const extent = this._resolveBlueprintObjectExtent(obj);
+          const hw = extent.halfWidth;
+          const hh = extent.halfDepth * Y_SCALE;
           specs.push(
             [dx, dy],
-            [dx - extent.halfWidth, dy],
-            [dx + extent.halfWidth, dy],
-            [dx - extent.halfWidth, dy - extent.top],
-            [dx + extent.halfWidth, dy - extent.top],
-            [dx, dy - extent.top]
+            [dx - hw, dy],
+            [dx + hw, dy],
+            [dx, dy - hh],
+            [dx, dy + hh],
+            [dx - hw, dy - hh],
+            [dx + hw, dy - hh],
+            [dx - hw, dy + hh],
+            [dx + hw, dy + hh]
           );
         }
       }
@@ -2286,6 +2292,7 @@ export class CampFoundationFlow {
       candidates.sort((a, b) => b - a);
       const requiredPoints = this._getCampSiteRequiredPoints(level, center);
       let lastFailure = null;
+      let previewVertices = null;
       for (const candidateRadius of candidates) {
         const fit = resolveTerrainFittedRing({
           template,
@@ -2306,10 +2313,15 @@ export class CampFoundationFlow {
           break;
         }
         lastFailure = fit;
+        if (!previewVertices && Array.isArray(fit.vertices) && fit.vertices.length >= 3) {
+          previewVertices = fit.vertices;
+        }
       }
       if (!vertices) {
         plan.code = lastFailure?.code || 'terrainFitFailed';
         plan.reason = lastFailure?.reason || '当前地形无法容纳所选营型';
+        // 判非法时仍保留拟合环（没有则回退模板环）用于 ghost 虚线预览，方便玩家看到范围调整位置。
+        plan.vertices = previewVertices || templateVertices;
         return remember();
       }
     } else {

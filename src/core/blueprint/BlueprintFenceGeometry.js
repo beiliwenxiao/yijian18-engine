@@ -31,7 +31,7 @@ export const MIN_VERTEX_COUNT = 3;
 export const MIN_VERTEX_SPACING = 24;
 /** 2.5D 纵向透视压缩比（与黄金角散布/复活圈同源）。 */
 export const Y_SCALE = 0.6;
-/** 斜 45° 营型归一化轮廓整体收缩系数（2026-12-24：菱形横展过宽，收 30% 让栅栏范围回到原轴向环宽度）。 */
+/** 斜 45° 营型归一化轮廓整体收缩系数（2026-12-24：菱形横展过宽，收 30% 让栅栏范围比原轴向环略小；继续缩小会让固定尺寸建筑超出环导致无法扎营）。 */
 export const ISO45_PRESET_SHRINK = 0.7;
 /** 2.5D 地面贴合（transform.groundAlign）最小水平轴系数（EntityRenderer2D 与编辑器预览共用单一来源）。 */
 export const GROUND_ALIGN_MIN_COS = 0.35;
@@ -577,10 +577,11 @@ function rawFencePresetVertices(key) {
   }
   if (key === 'sixflower') return sixFlowerNormalizedVertices(1.15, 0.86, 0.7);
   if (key === 'yanyue') {
-    // 新月形：北侧外弧凸起，南侧内弧凹入（门位于凹弧正中边 idx8）
+    // 新月形：北侧外弧凸起，南侧内弧凹入（门位于凹弧正中边 idx8）；
+    // 内弧必须落在营心外南侧，不能穿过营心，否则营心与南侧建筑会落在环外导致无法扎营。
     return [
       [-1.14, 0.18], [-0.9873, -0.25], [-0.57, -0.5648], [0, -0.68], [0.57, -0.5648], [0.9873, -0.25],
-      [1.14, 0.18], [0.78, 0.07], [0.39, -0.02], [-0.39, -0.02], [-0.78, 0.07]
+      [1.14, 0.18], [0.86, 0.78], [0.44, 0.66], [-0.44, 0.66], [-0.86, 0.78]
     ];
   }
   if (key === 'square_fort') {
@@ -897,7 +898,8 @@ export function resolveTerrainFittedRing({
     const py = finiteNumber(Array.isArray(rawPoint) ? rawPoint[1] : rawPoint?.y);
     if (px === null || py === null) continue;
     if (!isPointInRing(px, py, vertices) || distanceToRingEdges(px, py, vertices) < requiredClearance) {
-      return fail('placementsOutside', '此处地形不足以容纳营地建筑/布局');
+      // 附带已拟合环，供选址 ghost 在判非法时仍画出范围虚线（否则面板报错但画面看不到环）。
+      return { ok: false, code: 'placementsOutside', reason: '此处地形不足以容纳营地建筑/布局', vertices };
     }
   }
 
@@ -932,12 +934,12 @@ export function resolveTerrainFittedRing({
       if (!best || delta < best.delta) best = { ...candidate, delta };
     }
     if (!best) {
-      return fail('gateInvalid', '地形受限导致找不到可通行的营门位置');
+      return { ok: false, code: 'gateInvalid', reason: '地形受限导致找不到可通行的营门位置', vertices };
     }
     gates.push(best.edgeIndex);
   }
   if (gates.length === 0) {
-    return fail('gateInvalid', '地形受限导致找不到可通行的营门位置');
+    return { ok: false, code: 'gateInvalid', reason: '地形受限导致找不到可通行的营门位置', vertices };
   }
   return { ok: true, vertices, gates: [...new Set(gates)].sort((a, b) => a - b) };
 }
