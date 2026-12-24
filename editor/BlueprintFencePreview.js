@@ -439,6 +439,84 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     ctx.restore();
   };
 
+  /**
+   * 绘制单段栅栏/营门真贴图（统一 Y-sort 队列与 overlay 门徽共用）：
+   * groundAlign 剪切变换与展宽和运行时 EntityRenderer2D 完全一致；贴图未就绪画虚线段占位。
+   */
+  const drawFenceItem = (ctx, editor, item, spec, gateVisual, w, h) => {
+    const vpScale = editor.viewport?.scale || 1;
+    const imageId = item.isGate ? spec.gateImageId : spec.imageId;
+    const img = getImage(editor, imageId);
+    if (img) {
+      const cos = Math.cos(item.angle);
+      const sin = Math.sin(item.angle);
+      const xAxis = (cos >= 0 ? 1 : -1) * Math.max(Math.abs(cos), GROUND_ALIGN_MIN_COS);
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.transform(xAxis, sin, 0, 1, 0, 0);
+      drawFenceSprite(ctx, img, {
+        width: w,
+        height: h,
+        leanRatio: resolveFenceExtrudeLean(item.angle, xAxis)
+      });
+      ctx.restore();
+      return;
+    }
+    const state = IMAGE_CACHE.get(imageId)?.status;
+    const half = item.length / 2;
+    const dx = Math.cos(item.angle) * half;
+    const dy = Math.sin(item.angle) * half;
+    ctx.save();
+    ctx.strokeStyle = state === 'error' ? 'rgba(255, 107, 107, 0.9)' : 'rgba(240, 208, 128, 0.45)';
+    ctx.lineWidth = 2 / vpScale;
+    ctx.setLineDash([6 / vpScale, 4 / vpScale]);
+    ctx.beginPath();
+    ctx.moveTo(item.x - dx, item.y - dy);
+    ctx.lineTo(item.x + dx, item.y + dy);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  /**
+   * 收集栅栏段/门渲染项（统一 Y-sort 队列，方案 A）：
+   * 基线 y = 段底边（与布局对象脚底 obj.y 同口径），绘制闭包复用 overlay 真贴图实现。
+   * SceneEditorCanvas 把这些项与贴环布局对象合并按 y 升序绘制——编辑器预览遮挡 = 运行时落成表现。
+   * @returns {{items:Array<{y:number,isGate:boolean,draw:Function}>, bounds:{minX,minY,maxX,maxY}}|null}
+   */
+  const collectRenderItems = (editor) => {
+    if (!editor || !supportsBlueprintFence(currentBlueprint()) || !editor.sceneData) return null;
+    const data = readRing(editor);
+    if (!data) return null;
+    const { spec, gateVisual, plan } = resolvePlanFor(editor, data);
+    if (plan.error) return null;
+    const items = [];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const merged = [
+      ...plan.segments.map(segment => ({ ...segment, isGate: false })),
+      ...plan.gates.map(gate => ({ ...gate, isGate: true }))
+    ];
+    for (const item of merged) {
+      const w = Math.max(24, Math.round(item.length * (item.isGate ? 1 : 1.15)));
+      const h = item.isGate
+        ? Math.max(48, Math.round(spec.height * 1.1 * gateVisual.gateHeightScale))
+        : spec.height;
+      minX = Math.min(minX, item.x - w / 2);
+      maxX = Math.max(maxX, item.x + w / 2);
+      minY = Math.min(minY, item.y - h);
+      maxY = Math.max(maxY, item.y);
+      items.push({
+        y: item.y,
+        isGate: item.isGate,
+        draw: (ctx) => drawFenceItem(ctx, editor, item, spec, gateVisual, w, h)
+      });
+    }
+    if (items.length === 0) return null;
+    return { items, bounds: { minX, minY, maxX, maxY } };
+  };
+
   const overlay = (ctx, editorArg) => {
     const editor = currentEditor(editorArg);
     const bp = currentBlueprint();
@@ -470,48 +548,11 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
       return;
     }
 
-    // 墙段与门件合并按 y 升序绘制（画家算法：南段后画压住北段），变换与 EntityRenderer2D 完全一致
-    const items = [
-      ...plan.segments.map(segment => ({ ...segment, isGate: false })),
-      ...plan.gates.map(gate => ({ ...gate, isGate: true }))
-    ].sort((a, b) => (a.y - b.y) || (Number(a.isGate) - Number(b.isGate)));
-
-    for (const item of items) {
-      const imageId = item.isGate ? spec.gateImageId : spec.imageId;
-      const img = getImage(editor, imageId);
-      const w = Math.max(24, Math.round(item.length * (item.isGate ? 1 : 1.15)));
-      const h = item.isGate ? Math.max(48, Math.round(spec.height * 1.1 * gateVisual.gateHeightScale)) : spec.height;
-      if (img) {
-        const cos = Math.cos(item.angle);
-        const sin = Math.sin(item.angle);
-        const xAxis = (cos >= 0 ? 1 : -1) * Math.max(Math.abs(cos), GROUND_ALIGN_MIN_COS);
-        ctx.save();
-        ctx.translate(item.x, item.y);
-        ctx.transform(xAxis, sin, 0, 1, 0, 0);
-        drawFenceSprite(ctx, img, {
-          width: w,
-          height: h,
-          leanRatio: resolveFenceExtrudeLean(item.angle, xAxis)
-        });
-        ctx.restore();
-      } else {
-        const state = IMAGE_CACHE.get(imageId)?.status;
-        const half = item.length / 2;
-        const dx = Math.cos(item.angle) * half;
-        const dy = Math.sin(item.angle) * half;
-        ctx.save();
-        ctx.strokeStyle = state === 'error' ? 'rgba(255, 107, 107, 0.9)' : 'rgba(240, 208, 128, 0.45)';
-        ctx.lineWidth = 2 / vpScale;
-        ctx.setLineDash([6 / vpScale, 4 / vpScale]);
-        ctx.beginPath();
-        ctx.moveTo(item.x - dx, item.y - dy);
-        ctx.lineTo(item.x + dx, item.y + dy);
-        ctx.stroke();
-        ctx.restore();
-      }
-      if (item.isGate) {
-        drawGateBadge(ctx, item, item.y - h, vpScale);
-      }
+    // 墙段与门件真贴图已由 SceneEditorCanvas 统一 Y-sort 队列绘制（getRenderItems，
+    // 与贴环布局对象按 y 交错遮挡，预览 = 运行时落成表现）；overlay 只补编辑 UI。
+    for (const gate of plan.gates) {
+      const h = Math.max(48, Math.round(spec.height * 1.1 * gateVisual.gateHeightScale));
+      drawGateBadge(ctx, gate, gate.y - h, vpScale);
     }
 
     // 选中栅栏环高亮（右侧「选中对象」显示组成块数/每块血量/总血量）
@@ -578,6 +619,18 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     ctx.restore();
   };
 
+  /**
+   * 光标下是否命中可编辑的布局放置物（ref，如贴环的城门楼/角楼/营房）：
+   * 贴环建筑优先于栅栏环的边/墙体带命中——点击建筑本身不会被栅栏抢走选中
+   * （显式顶点手柄仍最高优先：拖顶点是栅栏编辑的直接操作）。
+   */
+  const layoutObjectAt = (editor, pos) => {
+    const interaction = editor?.interactionModule;
+    if (!interaction || typeof interaction.getObjectAt !== 'function' || !pos) return null;
+    const hit = interaction.getObjectAt(pos.x, pos.y);
+    return hit && hit.type === 'ref' ? hit : null;
+  };
+
   const handleMouseDown = (e, pos) => {
     const editor = currentEditor();
     if (!editor || e?.button !== 0 || !pos) return false;
@@ -588,8 +641,13 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     if (!data) return false;
     const handlesActive = isHandleActive(editor);
     if (!handlesActive) {
-      // 栅栏手柄关闭时：点击栅栏墙体/营门仍可选中栅栏环查看右侧信息
+      // 栅栏手柄关闭时：点击栅栏墙体/营门仍可选中栅栏环查看右侧信息；
+      // 点在贴环布局对象（建筑/角楼）上时让位，交回常规对象选择命中。
       if (hitFenceBand(editor, data, pos)) {
+        if (layoutObjectAt(editor, pos)) {
+          if (editor.fenceSelection?.kind === 'blueprintFence') clearFenceRingSelection(editor);
+          return false;
+        }
         selectFenceRing(editor);
         return true;
       }
@@ -615,6 +673,15 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
       }
       editor.render?.();
       return true;
+    }
+
+    // 布局对象优先于栅栏边/墙体带：点击城门楼/角楼等贴环建筑时不被栅栏抢走选中
+    if (layoutObjectAt(editor, pos)) {
+      if (selectedVertex !== -1) {
+        selectedVertex = -1;
+        editor.render?.();
+      }
+      return false;
     }
 
     const edgeIndex = pickRingEdge(vertices, pos.x, pos.y, 10 / vpScale);
@@ -704,7 +771,8 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
         const vpScale = editor.viewport?.scale || 1;
         if (data) {
           const vi = pickRingVertex(data.vertices, pos.x, pos.y, 11 / vpScale);
-          const ei = vi < 0 ? pickRingEdge(data.vertices, pos.x, pos.y, 10 / vpScale) : -1;
+          const onObject = vi < 0 && Boolean(layoutObjectAt(editor, pos));
+          const ei = vi < 0 && !onObject ? pickRingEdge(data.vertices, pos.x, pos.y, 10 / vpScale) : -1;
           canvas.style.cursor = vi >= 0 ? 'grab' : (ei >= 0 ? 'pointer' : '');
         }
       }
@@ -713,7 +781,7 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     if (editor?.interaction?.mode === 'select' && !editor.interaction?.isLinking && supportsBlueprintFence(currentBlueprint())) {
       const data = readRing(editor);
       if (data && hitFenceBand(editor, data, pos)) {
-        if (canvas?.style) canvas.style.cursor = 'pointer';
+        if (canvas?.style) canvas.style.cursor = layoutObjectAt(editor, pos) ? '' : 'pointer';
         return false;
       }
     }
@@ -757,6 +825,11 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
 
   const controller = {
     overlay,
+    /**
+     * 栅栏段/门统一渲染项（方案 A）：SceneEditorCanvas 每帧调用，与贴环布局对象
+     * 合并按 y 升序绘制（画家算法），编辑器预览遮挡与运行时 worldDepth Y-sort 同口径。
+     */
+    getRenderItems: editor => collectRenderItems(editor),
     handleMouseDown,
     handleMouseMove,
     handleMouseUp,

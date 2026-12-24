@@ -1096,6 +1096,8 @@
                 const editor = getSceneEditor();
                 editor.canvasOverlays = [blueprintFenceEditor.overlay];
                 editor.canvasInteraction = blueprintFenceEditor;
+                // 栅栏段统一渲染项（方案 A）：画布把贴环布局对象与栅栏段合并 Y-sort，预览=落成表现
+                editor.getFenceRenderItems = () => blueprintFenceEditor.getRenderItems(editor);
                 const sceneToLoad = structuredClone(bp.scene || {
                     width: 1280, height: 720, backgroundColor: '#2a3a1a', type: 'terrain', layers: []
                 });
@@ -1314,6 +1316,7 @@
                 const editor = getSceneEditor();
                 editor.canvasOverlays = [];
                 editor.canvasInteraction = null;
+                editor.getFenceRenderItems = null;
                 editor.loadScene(structuredClone(tpl.scene || {}));
                 if (editor.ui && editor.ui.showToast) {
                     editor.ui.showToast('正在编辑模板「' + tpl.name + '」，保存将写回模板');
@@ -1862,6 +1865,7 @@
                 editor = getSceneEditor();
                 editor.canvasOverlays = [];
                 editor.canvasInteraction = null;
+                editor.getFenceRenderItems = null;
                 editor.loadScene(loadedDocument.sceneData);
                 editor.refreshTriggerReferences?.();
             } catch (error) {

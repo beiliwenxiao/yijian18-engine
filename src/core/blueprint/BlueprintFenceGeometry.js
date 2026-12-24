@@ -138,11 +138,11 @@ export const DEFAULT_FENCE_STYLES = Object.freeze({
     width: 150, height: 100, segmentLength: 124, thickness: 26, maxHp: 420
   }),
   cityWall: Object.freeze({
-    name: '城墙', imageId: 'city.structure.wall',
+    name: '城墙', imageId: 'city.structure.wall', gateImageId: 'city.structure.gateArch',
     width: 160, height: 96, segmentLength: 140, thickness: 28, maxHp: 600
   }),
   cityWallSmall: Object.freeze({
-    name: '城墙·小', imageId: 'city.structure.wall',
+    name: '城墙·小', imageId: 'city.structure.wall', gateImageId: 'city.structure.gateArch',
     width: 120, height: 72, segmentLength: 112, thickness: 22, maxHp: 480
   })
 });
@@ -350,6 +350,7 @@ export function defaultGateEdges(vertices, count = 1, { gateLimit = 2 } = {}) {
 /**
  * 解析栅栏材质视觉参数（编辑器真贴图预览与运行时配置共用同一解析顺序）：
  * 优先 styles[styleKey]（运行时 fenceConfig.styles），再回退 DEFAULT_FENCE_STYLES[styleKey]，最后 wood。
+ * 门贴图优先级：显式 gateImageId 参数 → 材质自身 gateImageId（城墙材质=城门门洞）→ 默认营门贴图。
  */
 export function resolveFenceVisualSpec(styleKey, styles = null, {
   gateImageId = '',
@@ -360,6 +361,9 @@ export function resolveFenceVisualSpec(styleKey, styles = null, {
   const hasRuntime = Boolean(runtimeStyle && typeof runtimeStyle === 'object' && runtimeStyle.imageId);
   const matched = hasRuntime ? runtimeStyle : DEFAULT_FENCE_STYLES[requested];
   const base = matched || DEFAULT_FENCE_STYLES.wood;
+  const styleGateImageId = typeof base.gateImageId === 'string' && base.gateImageId.trim()
+    ? base.gateImageId.trim()
+    : '';
   return {
     styleKey: matched ? requested : 'wood',
     name: base.name || DEFAULT_FENCE_STYLES.wood.name,
@@ -369,7 +373,7 @@ export function resolveFenceVisualSpec(styleKey, styles = null, {
     segmentLength: Math.max(48, Number(base.segmentLength) || DEFAULT_FENCE_STYLES.wood.segmentLength),
     thickness: Number(base.thickness) || DEFAULT_FENCE_STYLES.wood.thickness,
     maxHp: Number(base.maxHp) > 0 ? Number(base.maxHp) : (Number(DEFAULT_FENCE_STYLES.wood.maxHp) || 0),
-    gateImageId: gateImageId || DEFAULT_FENCE_GATE_IMAGE_ID,
+    gateImageId: gateImageId || styleGateImageId || DEFAULT_FENCE_GATE_IMAGE_ID,
     gateLimit: Math.max(1, Math.floor(Number(gateLimit) || DEFAULT_FENCE_GATE_LIMIT))
   };
 }

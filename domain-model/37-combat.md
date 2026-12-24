@@ -183,14 +183,14 @@
 - [military-supply-strategy/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/spec.md)：军需—配给—押运—军团体系总纲，模块 5/6 的归属与上下文。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（34 个，14,451 行）
+### 模块清单（34 个，14,464 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [BattleInfoAdapter.js](file:///d:/yijian18-engine/src/core/scene/BattleInfoAdapter.js) | 133 |  |  | BattleInfoAdapter - 战场信息弹窗数据聚合（纯函数，2026-12-07 用户裁定） |
 | [BattleSessionFacade.js](file:///d:/yijian18-engine/src/core/scene/BattleSessionFacade.js) | 135 | BattleSessionFacade | ready, openByScene, selectMode, update, registerDefinitions, getDefinition, getSessionState, isBattlefieldActive … | ---- 会话流程 ---- |
 | [SceneBattleFlowRegistry.js](file:///d:/yijian18-engine/src/core/scene/SceneBattleFlowRegistry.js) | 107 | SceneBattleFlowRegistry | validate, register, registerMany, getBySceneId, getByBattleId, list, clear | Canonical scene battle-flow metadata registry. |
-| [SceneBattleRuntime.js](file:///d:/yijian18-engine/src/core/scene/SceneBattleRuntime.js) | 768 | SceneBattleRuntime | handleResultCommand, registerDefinitions, getDefinition, getSessionState, isBattlefieldActive, canUseRescue, freezeResult, captureCityWarState … | YiJian18-Engine - reusable scene battle session runtime |
+| [SceneBattleRuntime.js](file:///d:/yijian18-engine/src/core/scene/SceneBattleRuntime.js) | 781 | SceneBattleRuntime | handleResultCommand, registerDefinitions, getDefinition, getSessionState, isBattlefieldActive, canUseRescue, freezeResult, captureCityWarState … | YiJian18-Engine - reusable scene battle session runtime |
 | [SceneCombatActions.js](file:///d:/yijian18-engine/src/core/scene/SceneCombatActions.js) | 854 | SceneCombatActions | attackByFacing, attackByDirection, jumpByInput, jumpByDirection, flightByFacing, flightByDirection, throwByFacing, throwByDirection … | SceneCombatActions - 场景层战斗交互动作（框架级） |
 | [SceneSkillActions.js](file:///d:/yijian18-engine/src/core/scene/SceneSkillActions.js) | 361 | SceneSkillActions | isAiming, onSkillClicked, checkSkillUsable, useSkillByIndex, useSkillByDirection, setAimPreview, clearAimPreview, enterPCAimMode … | 统一处理技能释放、可用性检查及 PC 瞄准状态 |
 | [CombatComponent.js](file:///d:/yijian18-engine/src/ecs/components/CombatComponent.js) | 223 | CombatComponent<Component> | setTarget, clearTarget, hasTarget, canAttack, attack, getAttackCooldownRemaining, addSkill, canUseSkill … | 战斗组件 - 管理实体的战斗相关数据 |

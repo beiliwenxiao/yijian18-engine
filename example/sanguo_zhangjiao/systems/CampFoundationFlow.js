@@ -2982,7 +2982,10 @@ export class CampFoundationFlow {
       maxHp: style.maxHp,
       team: 'friendly',
       colliderRadius: 0,
-      imageId: pieceKind === 'gate' ? (this.fenceConfig?.gateImageId || style.imageId) : style.imageId,
+      // 门贴图：材质自身 gateImageId（城墙材质=城门门洞）→ 营地栅栏配置 gateImageId → 材质段贴图
+      imageId: pieceKind === 'gate'
+        ? (style.gateImageId || this.fenceConfig?.gateImageId || style.imageId)
+        : style.imageId,
       // 2.5D 栅栏视觉衔接：栅栏图非透明内容只占约 0.89 宽，按段长×1.15 绘制让相邻段
       // 边缘轻叠、环上不露缝（碰撞多边形仍按段长，不受视觉展宽影响）。
       width: Math.max(24, Math.round(segment.length * (pieceKind === 'gate' ? 1 : 1.15))),
@@ -2997,7 +3000,12 @@ export class CampFoundationFlow {
     entity.tags = ['campFence', 'friendly'];
     // M3 防御工事标记：敌方索敌目标池（FactionRules.campDefense 规则）+ 营门加权破口
     entity.campDefense = true;
-    if (pieceKind === 'gate') entity.campGate = true;
+    if (pieceKind === 'gate') {
+      entity.campGate = true;
+      // 营门与城门楼同脚底 y 时门楼应压住门洞（编辑器同口径：同 y 栅栏先画、对象后画）：
+      // 门件排序基线微提前，让同点位的门楼/建筑实体后绘制盖在门洞之上。
+      entity.sortYOffset = -0.5;
+    }
     scene.entityStore?.add?.(entity);
     // 阻挡：terrain 动态碰撞多边形（与 placement 碰撞同通道；jumpBlock 拦跳跃翻越）
     const points = segmentColliderPolygon(segment, style.thickness || 10);

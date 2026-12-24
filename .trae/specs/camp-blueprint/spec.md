@@ -120,6 +120,12 @@
     `xAxis=(cos>=0?1:-1)*max(|cos|,0.35)`、`drawImage(img,-w/2,-h,w,h)`，墙段宽 `max(24,round(len*1.15))`、
     门宽 `max(24,round(len))`、门高 `max(48,round(h*1.1))`）。贴图经 `editor.assets.getManifestImageEntry`
     异步加载后写入 `editor.loadedImages` 并触发重绘，未就绪帧只画极细加载虚线，加载完即真贴图。
+  - **门贴图与层叠/命中（2026-12-24 修正）**：门贴图按材质解析——`resolveFenceVisualSpec` 优先显式 `gateImageId`，
+    其次材质自身 `gateImageId`（`cityWall`/`cityWallSmall` 用 `city.structure.gateArch` 石砌城门门洞，与城墙同色系；
+    其余材质回退 `DEFAULT_FENCE_GATE_IMAGE_ID`），运行时 `_spawnFenceSegmentEntity` 同顺序（`style.gateImageId` →
+    `fenceConfig.gateImageId` → `style.imageId`）。贴环布局对象（ref）与栅栏段/门合并按 y 升序绘制，同 y 时栅栏先画、
+    对象后画（城门楼压住城门门洞；运行时门件实体 `sortYOffset = -0.5` 同口径）。点击命中：贴环 ref 放置物优先于栅栏
+    边/墙体带命中（显式顶点手柄仍最高优先），点角楼/门楼不再被栅栏环抢走选中。
   - **2.5D 厚度（2026-12-23）**：平面贴图单层竖立像纸片——运行时 `EntityRenderer2D` 的 `groundAlign` 分支与
     编辑器预览统一调用框架层 `src/core/blueprint/FenceSpriteDraw.js`：按贴图 alpha 剪影向下挤出约 8.5% 贴图高度
     的暗色侧厚（底边基线不动，镂空处/底边露出暗色厚度面），剪影按贴图对象缓存为离屏画布（每张只生成一次，

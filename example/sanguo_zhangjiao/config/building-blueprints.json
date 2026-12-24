@@ -2288,8 +2288,8 @@
                   0.5861
                 ],
                 [
-                  -0.9768,
-                  0.0871
+                  -0.9994,
+                  0.0464
                 ]
               ],
               "gates": [
@@ -2365,8 +2365,8 @@
                 "kind": "building",
                 "ref": "building.city.gateTower",
                 "group": "fortress-walls",
-                "x": 415.6,
-                "y": 494.64
+                "x": 446.1231563086529,
+                "y": 470.7913110939069
               },
               {
                 "id": "fortress-tower-nw",
@@ -2376,7 +2376,7 @@
                 "ref": "building.s02.arrowTower",
                 "group": "fortress-walls",
                 "x": 698.08,
-                "y": 125.56
+                "y": 175.77803094771554
               },
               {
                 "id": "fortress-tower-ne",
@@ -2385,8 +2385,8 @@
                 "kind": "building",
                 "ref": "building.s02.arrowTower",
                 "group": "fortress-walls",
-                "x": 1030.72,
-                "y": 325.16
+                "x": 948.6563884512942,
+                "y": 327.60966004623003
               },
               {
                 "id": "fortress-tower-sw",
@@ -2395,8 +2395,8 @@
                 "kind": "building",
                 "ref": "building.s02.arrowTower",
                 "group": "fortress-walls",
-                "x": 249.28,
-                "y": 394.84
+                "x": 317.9887386331725,
+                "y": 387.6075011965081
               },
               {
                 "id": "fortress-tower-se",
@@ -2405,8 +2405,8 @@
                 "kind": "building",
                 "ref": "building.s02.arrowTower",
                 "group": "fortress-walls",
-                "x": 581.92,
-                "y": 594.44
+                "x": 588.4292489231426,
+                "y": 559.0007558628901
               },
               {
                 "id": "fortress-command-hall",

@@ -107,6 +107,14 @@ export class SceneEditorCanvas {
     // === 按图层顺序渲染，地形效果穿插在对应图层位置 ===
     const data = editor.sceneData;
     const hasTerrain = !!data.terrain;
+    // 栅栏环统一渲染项（BlueprintFencePreview.getRenderItems，方案 A）：贴环布局对象
+    // 与栅栏段合并按 y 升序绘制（画家算法，基线同为脚底/段底边），编辑器预览遮挡
+    // 与运行时 worldDepth Y-sort 同口径——预览 = 落成表现。
+    const fenceRender = typeof editor.getFenceRenderItems === 'function'
+      ? editor.getFenceRenderItems()
+      : null;
+    const fenceIntersectObjects = [];
+    const fenceBounds = fenceRender?.bounds || null;
 
     for (let i = 0; i < data.layers.length; i++) {
       const layer = data.layers[i];
@@ -121,12 +129,51 @@ export class SceneEditorCanvas {
       // 渲染该图层的当前视图对象（聚焦压暗模式下闭包外对象低透明度）
       for (const obj of layer.objects) {
         if (!editor.layers.isObjectVisible(layer, obj)) continue;
+        // 贴环 ref 对象延迟进统一 Y-sort 队列（与栅栏段交错遮挡）；其余对象照原图层序绘制
+        if (fenceBounds && obj.type === 'ref' && this._refIntersectsFence(obj, fenceBounds)) {
+          fenceIntersectObjects.push({
+            y: Number(obj.y) || 0,
+            dimmed: editor.eventFilter?.isObjectDimmed(obj) === true,
+            obj
+          });
+          continue;
+        }
         if (editor.eventFilter?.isObjectDimmed(obj)) {
           ctx.globalAlpha = 0.16;
           this._renderObject(ctx, obj);
           ctx.globalAlpha = 1;
         } else {
           this._renderObject(ctx, obj);
+        }
+      }
+    }
+
+    // 贴环 ref 对象 × 栅栏段统一 Y-sort：同 y 时栅栏先画、对象后画压上
+    // （门楼/角楼与城门门洞/墙段同脚底 y 时建筑盖住门洞：城门楼在城台门洞之上）
+    if (fenceRender || fenceIntersectObjects.length > 0) {
+      const depthQueue = [
+        ...fenceIntersectObjects.map(entry => ({ y: entry.y, kind: 'object', entry })),
+        ...(Array.isArray(fenceRender?.items)
+          ? fenceRender.items.map(item => ({ y: Number(item.y) || 0, kind: 'fence', item }))
+          : [])
+      ].sort((a, b) => (a.y - b.y)
+        || ((a.kind === 'fence' ? 0 : 1) - (b.kind === 'fence' ? 0 : 1)));
+      for (const queueItem of depthQueue) {
+        if (queueItem.kind === 'object') {
+          const { dimmed, obj } = queueItem.entry;
+          if (dimmed) {
+            ctx.globalAlpha = 0.16;
+            this._renderObject(ctx, obj);
+            ctx.globalAlpha = 1;
+          } else {
+            this._renderObject(ctx, obj);
+          }
+        } else {
+          try {
+            queueItem.item.draw(ctx);
+          } catch (error) {
+            console.warn('[SceneEditorCanvas] 栅栏渲染项绘制失败', error);
+          }
         }
       }
     }
@@ -162,6 +209,22 @@ export class SceneEditorCanvas {
     this._renderSelection();
     // 场景含 fx shape 时维持受限预览循环（~30fps），驱动水面等逐帧动画
     this._ensureFxPreviewLoop();
+  }
+
+  /**
+   * ref 布局对象是否与栅栏环包围盒相交（相交者进统一 Y-sort 队列与栅栏段交错遮挡）。
+   * 包围盒优先用 placement visual bounds（真贴图矩形），缺失时按脚点 ± 小包围盒退化。
+   * @private
+   */
+  _refIntersectsFence(obj, bounds) {
+    if (!bounds || !obj) return false;
+    const visual = this.editor.assets?.resolvePlacementVisual?.(obj);
+    const b = visual?.bounds;
+    const x = Number.isFinite(Number(b?.x)) ? Number(b.x) : Number(obj.x) - 20;
+    const y = Number.isFinite(Number(b?.y)) ? Number(b.y) : Number(obj.y) - 40;
+    const w = Number.isFinite(Number(b?.width)) ? Number(b.width) : 40;
+    const h = Number.isFinite(Number(b?.height)) ? Number(b.height) : 40;
+    return !(x > bounds.maxX || x + w < bounds.minX || y > bounds.maxY || y + h < bounds.minY);
   }
 
   /**

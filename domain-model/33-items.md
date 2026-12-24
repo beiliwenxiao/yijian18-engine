@@ -244,7 +244,7 @@ SceneWorldItemEventPresenter 接收应用事件，对 `worldItem.revealed`、`it
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「美术资源」一节要求稳定 ID 贯穿拾取、奖励、装备和存档的整条链路。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，11,083 行）
+### 模块清单（27 个，11,084 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -261,7 +261,7 @@ SceneWorldItemEventPresenter 接收应用事件，对 `worldItem.revealed`、`it
 | [ItemProjectionComponent.js](file:///d:/yijian18-engine/src/ecs/components/ItemProjectionComponent.js) | 47 | ItemProjectionComponent<Component> | serialize | 可从 ItemDefinition + ItemRuntimeState 重建的 ECS 高频投影，不拥有定义或业务事务 |
 | [ItemSpriteRenderer.js](file:///d:/yijian18-engine/src/rendering/ItemSpriteRenderer.js) | 394 | ItemSpriteRenderer | draw, drawCopperCoin, drawLeftoverFood, drawRaggedClothes, drawWoodenSword, drawWoodenBow, drawWoodenArrow, drawPotion | ItemSpriteRenderer - 世界地面物品的手绘精灵（框架级，纯绘制无状态） |
 | [DownedDropService.js](file:///d:/yijian18-engine/src/systems/DownedDropService.js) | 327 | DownedDropService | dropAll, recover, expire | DownedDropService - 玩家倒地掉落（M3 3D） |
-| [InventoryTransactionService.js](file:///d:/yijian18-engine/src/systems/InventoryTransactionService.js) | 627 | InventoryTransactionService | configureEffects, previewAdd, previewRemove, previewTransfer, maxStackOf, previewAddToSlot, previewMoveToSlot, previewBatchAdd … | 对 InventoryComponent 提供预检、原子提交与 operationId 幂等 |
+| [InventoryTransactionService.js](file:///d:/yijian18-engine/src/systems/InventoryTransactionService.js) | 628 | InventoryTransactionService | configureEffects, previewAdd, previewRemove, previewTransfer, maxStackOf, previewAddToSlot, previewMoveToSlot, previewBatchAdd … | 对 InventoryComponent 提供预检、原子提交与 operationId 幂等 |
 | [ItemLifecycleService.js](file:///d:/yijian18-engine/src/systems/ItemLifecycleService.js) | 1217 | ItemLifecycleService | execute, seedProjection | pickup/use/drop/equip/unequip/transfer/death-drop 的唯一普通 command handler |
 | [CapabilityStrategyRegistry.js](file:///d:/yijian18-engine/src/systems/items/CapabilityStrategyRegistry.js) | 227 | CapabilityStrategyRegistry | register, seal, get, has, entries, find, validateDefinition, project |  |
 | [ItemRuntimeFactory.js](file:///d:/yijian18-engine/src/systems/items/ItemRuntimeFactory.js) | 173 | ItemRuntimeFactory | resolveDefinition, validateRuntimeState, validateRuntimeStates, projectPresentation, createGroundDropProjection, validateDeathDropProjection, createDeathDropProjection | Definition + minimal runtime state 到 ECS/表现的唯一正式物品 Factory |

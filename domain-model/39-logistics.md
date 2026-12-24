@@ -186,7 +186,7 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 - [map-scene-mapping-design.md](file:///d:/yijian18-engine/.trae/documents/map-scene-mapping-design.md)：§5-④ 行军边结算，FoodLedgerSystem.marchCost 的口径来源（路面系数 × 路程折算天数）。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（23 个，8,657 行）
+### 模块清单（23 个，8,670 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -206,7 +206,7 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 | [RescueSystem.js](file:///d:/yijian18-engine/src/systems/RescueSystem.js) | 297 | RescueSystem | reset, start, completeStage, fail, serialize, validateSerialized, deserialize | 通用救援状态机 |
 | [SupplySystem.js](file:///d:/yijian18-engine/src/systems/SupplySystem.js) | 631 | SupplySystem | open, requisition, cancel, transitionOrder, getOrder, listOrders, captureRuntime, restoreRuntime … | 通用军需配给领域系统 |
 | [VehicleLogisticsSystem.js](file:///d:/yijian18-engine/src/systems/VehicleLogisticsSystem.js) | 577 | VehicleLogisticsSystem | transfer, transferBatch, recordHorseTravel, refeedHorse, destroyCargoVehicle, emitCargoVehicleDestroyed, burnLadder, assembleCatapult … | 载具运输、耗粮、摧毁与攻城资源的原子领域服务 |
-| [VehicleSystem.js](file:///d:/yijian18-engine/src/systems/VehicleSystem.js) | 243 | VehicleSystem | registerVehicle, unregisterVehicle, mount, dismount, update, onVehicleDestroyed, routeIntent | 载具系统（§14.5）—— 只管驾乘关系与 intent 路由，不重写移动/战斗 |
+| [VehicleSystem.js](file:///d:/yijian18-engine/src/systems/VehicleSystem.js) | 256 | VehicleSystem | registerVehicle, unregisterVehicle, mount, dismount, releaseRider, update, onVehicleDestroyed, routeIntent | 载具系统（§14.5）—— 只管驾乘关系与 intent 路由，不重写移动/战斗 |
 | [EncounterResolver.js](file:///d:/yijian18-engine/src/systems/world/EncounterResolver.js) | 1213 | EncounterResolver | detect, resolve, resolveRaid, beginSiege, resolveSiegeDay, toBattleResult | EncounterResolver - 大地图遭遇探测与公式结算（模块 4 · 4C） |
 | [PassTariffSystem.js](file:///d:/yijian18-engine/src/systems/world/PassTariffSystem.js) | 197 | PassTariffSystem | collect, settle, serialize, restore | PassTariffSystem - 关隘关税（模块 4 · 4C） |
 | [SiegeState.js](file:///d:/yijian18-engine/src/systems/world/SiegeState.js) | 329 |  |  | SiegeState - 大地图围城/对峙阶段（纯函数模块，2026-12-03 用户裁定） |

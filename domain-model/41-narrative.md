@@ -217,7 +217,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「任务链与空间触发点的引导一致性」一节——靠踏入区域推进的玩法必须同时有任务步骤与 mapTarget 引导；「领域模型文档」一节是本套文档的维护约定。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（59 个，18,038 行）
+### 模块清单（59 个，18,041 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -256,7 +256,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [ExpressionEngine.js](file:///d:/yijian18-engine/src/systems/ExpressionEngine.js) | 266 | ExpressionEngine | setContext, eval | ExpressionEngine - 数据化条件/取值求值器（B2 DSL） |
 | [FactCatalog.js](file:///d:/yijian18-engine/src/systems/quest/FactCatalog.js) | 117 |  |  | FactCatalog - 事实目录（任务中心制底座，解决事实表述六轨并行） |
 | [ObjectiveTypeRegistry.js](file:///d:/yijian18-engine/src/systems/quest/ObjectiveTypeRegistry.js) | 330 |  |  | ObjectiveTypeRegistry - 任务目标类型注册目录（任务中心制阶段①底座） |
-| [QuestRuntime.js](file:///d:/yijian18-engine/src/systems/quest/QuestRuntime.js) | 749 |  |  | QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语） |
+| [QuestRuntime.js](file:///d:/yijian18-engine/src/systems/quest/QuestRuntime.js) | 752 |  |  | QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语） |
 | [QuestRuntimeState.js](file:///d:/yijian18-engine/src/systems/QuestRuntimeState.js) | 108 | QuestRuntimeState | toJSON, create, validate | 任务定义之外唯一可持久化的运行态值对象 |
 | [QuestSystem.js](file:///d:/yijian18-engine/src/systems/QuestSystem.js) | 96 | QuestObjective, QuestReward, Quest, QuestSystem<QuestTransactionService> | registerQuest, update | 任务定义分类；运行态由 QuestRuntimeState / QuestTransactionService 独占 |
 | [QuestTransactionService.js](file:///d:/yijian18-engine/src/systems/QuestTransactionService.js) | 709 | QuestTransactionService | setDefinitionRepository, setCommandGateway, setTaskGraphSystem, prepareDefinitions, on, off, submit, acceptQuest … | QuestRuntimeState 的唯一写入者 |

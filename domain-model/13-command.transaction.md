@@ -196,7 +196,7 @@
 - [03-army-squads.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/03-army-squads.md)：第 7.1 节说明军团命令如何经场景命令服务与 SanguoDomainCommandFacade 落到领域处理。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（23 个，3,725 行）
+### 模块清单（23 个，3,726 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -220,7 +220,7 @@
 | [LocalMockTransport.js](file:///d:/yijian18-engine/src/integration/LocalMockTransport.js) | 278 | LocalMockTransport | request | 确定性本地战斗服务；不直接修改任何游戏领域状态 |
 | [WebSocketJsonRpcTransport.js](file:///d:/yijian18-engine/src/integration/WebSocketJsonRpcTransport.js) | 31 | WebSocketJsonRpcTransport | request | 未来 WebSocket JSON-RPC transport 的接口边界 |
 | [ActionDescriptorRegistry.js](file:///d:/yijian18-engine/src/systems/ActionDescriptorRegistry.js) | 172 | ActionDescriptorRegistry | has, get, require, ids, all, validateParams, validateResult |  |
-| [CanonicalStateTransactionService.js](file:///d:/yijian18-engine/src/systems/CanonicalStateTransactionService.js) | 323 | CanonicalStateTransactionService | execute | Interprets immutable canonical command definitions. The vocabulary is intentiona… |
+| [CanonicalStateTransactionService.js](file:///d:/yijian18-engine/src/systems/CanonicalStateTransactionService.js) | 324 | CanonicalStateTransactionService | execute | Interprets immutable canonical command definitions. The vocabulary is intentiona… |
 | [CommandAdapter.js](file:///d:/yijian18-engine/src/systems/CommandAdapter.js) | 117 | CommandAdapterError<Error>, CommandAdapter | execute | ActionDescriptor 到 ClientIntent 的薄适配器；不持有或调用领域服务 |
 | [DomainCommandService.js](file:///d:/yijian18-engine/src/systems/DomainCommandService.js) | 82 | DomainCommandService | execute | 标准领域命令的通用 Authority handler |
 

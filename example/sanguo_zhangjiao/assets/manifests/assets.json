@@ -3270,6 +3270,38 @@
       "revision": 1
     },
     {
+      "assetId": "city.structure.gateArch",
+      "imageId": "city.structure.gateArch",
+      "category": "city-structure",
+      "usage": [
+        "blueprint",
+        "city",
+        "fortress",
+        "gate-arch"
+      ],
+      "sourceFile": "assets/images/city/city-gate-arch.svg",
+      "runtime2D": {
+        "path": "assets/images/city/city-gate-arch.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "city.structure.gateArch"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 200,
+        "height": 88
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "city.structure.house",
       "imageId": "city.structure.house",
       "category": "city-structure",

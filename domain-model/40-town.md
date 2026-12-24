@@ -155,15 +155,15 @@
 - [14-s02plus-realignment.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/14-s02plus-realignment.md)：S10 四件套迁营地建造面板、建造入口收敛的后续规划。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（14 个，10,833 行）
+### 模块清单（14 个，10,845 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
 | [BuildingNpcFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcFlow.js) | 555 | BuildingNpcFlow | registerRole, storyState, isUnlocked, unlock, getMapMarkers, interact, execute, resolveCapacity … | BuildingNpcFlow - 建筑前 NPC 交互骨架（场景交互 + 大地图点选共用） |
 | [BuildingNpcRoles.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/BuildingNpcRoles.js) | 363 |  |  | BuildingNpcRoles - 建筑前 NPC 的三项业务视图与执行器 |
 | [CampFenceRing.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFenceRing.js) | 177 |  |  | CampFenceRing - 栅栏环纯函数规划（camp-building-plan.md M2，决策点 2） |
-| [CampFoundationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 4628 | CampFoundationFlow | getCampBlueprint, getCampLevel, isCampUpgradeEmergencyEligible, computeCampTransportFee, getCampUpgradeSnapshot, requestCampUpgrade, requestCampUpgradeTransport, requestCampUpgradeEmergencyRemote … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
-| [BlueprintFenceGeometry.js](file:///d:/yijian18-engine/src/core/blueprint/BlueprintFenceGeometry.js) | 946 |  |  | BlueprintFenceGeometry - 营地栅栏环纯几何（框架层单一来源） |
+| [CampFoundationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/CampFoundationFlow.js) | 4636 | CampFoundationFlow | getCampBlueprint, getCampLevel, isCampUpgradeEmergencyEligible, computeCampTransportFee, getCampUpgradeSnapshot, requestCampUpgrade, requestCampUpgradeTransport, requestCampUpgradeEmergencyRemote … | CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2） |
+| [BlueprintFenceGeometry.js](file:///d:/yijian18-engine/src/core/blueprint/BlueprintFenceGeometry.js) | 950 |  |  | BlueprintFenceGeometry - 营地栅栏环纯几何（框架层单一来源） |
 | [BlueprintRuntimeService.js](file:///d:/yijian18-engine/src/core/blueprint/BlueprintRuntimeService.js) | 601 | BlueprintRuntimeService | getDeclaredPlacementIds, getInstances, getInstance, instantiate, upgradeInstance, removeInstance, mergeInstancePlacementsForScene | BlueprintRuntimeService |
 | [BuildingBlueprints.js](file:///d:/yijian18-engine/src/core/blueprint/BuildingBlueprints.js) | 471 | BuildingBlueprintRegistry | list, get, listByType, getByTypeLevel, getNext, getMaxLevel | 建筑蓝图（Building Blueprint）数据模型与只读查询内核 |
 | [FenceSpriteDraw.js](file:///d:/yijian18-engine/src/core/blueprint/FenceSpriteDraw.js) | 301 |  |  | FenceSpriteDraw - 2.5D 贴图体积厚度绘制（运行时 EntityRenderer2D、蓝图编辑器预览共用） |

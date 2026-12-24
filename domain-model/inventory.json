@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T20:34:08.165Z",
+  "generatedAt": "2026-12-24T13:55:28.890Z",
   "stats": {
     "modules": 829,
-    "lines": 336260
+    "lines": 336514
   },
   "contexts": [
     {
@@ -821,7 +821,7 @@
       "name": "命令、事务与事件总线",
       "layer": "engine",
       "summary": "写侧主干：命令网关、权威端口、操作账本、事务提交后通知与外部集成边界",
-      "lines": 3725,
+      "lines": 3726,
       "modules": [
         {
           "path": "src/core/command/AuthorityClocks.js",
@@ -1065,7 +1065,7 @@
         },
         {
           "path": "src/systems/CanonicalStateTransactionService.js",
-          "lines": 323,
+          "lines": 324,
           "summary": "Interprets immutable canonical command definitions. The vocabulary is intentiona…",
           "classes": ["CanonicalStateTransactionService"],
           "methods": ["execute"],
@@ -3912,7 +3912,7 @@
       "name": "世界、地形与移动",
       "layer": "game",
       "summary": "地形碰撞与可落脚、移动寻路、跳跃攀爬飞行、场景交互与选取",
-      "lines": 16873,
+      "lines": 16875,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/Scene1Terrain.js",
@@ -3940,7 +3940,7 @@
         },
         {
           "path": "src/core/scene/PlacementSpawner.js",
-          "lines": 705,
+          "lines": 707,
           "summary": "单条 placement 的实例数上限",
           "classes": ["PlacementSpawner"],
           "methods": ["forgetPlacements", "rememberPlacements", "spawnGroup", "spawnMatching", "expandArmyPlacement"],
@@ -4386,7 +4386,7 @@
       "name": "大地图与行军",
       "layer": "game",
       "summary": "世界地图单元格、地图与场景映射、路线与行军执行",
-      "lines": 18559,
+      "lines": 18567,
       "modules": [
         {
           "path": "editor/world-logic-editor.html",
@@ -4522,7 +4522,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoWorldRuntimeCoordinator.js",
-          "lines": 923,
+          "lines": 931,
           "summary": "《三国张角传》的流式动态状态与跨 Region 编排",
           "classes": ["SanguoWorldRuntimeCoordinator<SceneFlowCoordinator>"],
           "methods": ["loadCampTemplate", "mergeSceneTemplatePlacements", "refreshCampTemplateProjection"],
@@ -4744,7 +4744,7 @@
       "name": "物品、背包与掉落",
       "layer": "game",
       "summary": "物品定义与运行时状态、背包事务、掉落拾取与商店",
-      "lines": 11083,
+      "lines": 11084,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/TeamBagFlow.js",
@@ -4904,7 +4904,7 @@
         },
         {
           "path": "src/systems/InventoryTransactionService.js",
-          "lines": 627,
+          "lines": 628,
           "summary": "对 InventoryComponent 提供预检、原子提交与 operationId 幂等",
           "classes": ["InventoryTransactionService"],
           "methods": ["configureEffects", "previewAdd", "previewRemove", "previewTransfer", "maxStackOf", "previewAddToSlot", "previewMoveToSlot", "previewBatchAdd", "forgetOperation", "commit"],
@@ -5726,7 +5726,7 @@
       "name": "战斗与技能",
       "layer": "game",
       "summary": "技能与能力、近战与战斗结算、会战运行时与战役流程",
-      "lines": 14451,
+      "lines": 14464,
       "modules": [
         {
           "path": "src/core/scene/BattleInfoAdapter.js",
@@ -5766,7 +5766,7 @@
         },
         {
           "path": "src/core/scene/SceneBattleRuntime.js",
-          "lines": 768,
+          "lines": 781,
           "summary": "YiJian18-Engine - reusable scene battle session runtime",
           "classes": ["SceneBattleRuntime"],
           "methods": ["handleResultCommand", "registerDefinitions", "getDefinition", "getSessionState", "isBattlefieldActive", "canUseRescue", "freezeResult", "captureCityWarState", "restoreCityWarState", "applyBattleResult", "activateBattle", "openByScene", "handleModeCommand", "update", "hasPendingSettlement", "getPendingSettlement"],
@@ -6503,7 +6503,7 @@
       "name": "军需、运输与遭遇",
       "layer": "game",
       "summary": "军需补给、粮草账本、运输队、载具、关税遭遇与救援",
-      "lines": 8657,
+      "lines": 8670,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/PlayerConvoyFlow.js",
@@ -6699,10 +6699,10 @@
         },
         {
           "path": "src/systems/VehicleSystem.js",
-          "lines": 243,
+          "lines": 256,
           "summary": "载具系统（§14.5）—— 只管驾乘关系与 intent 路由，不重写移动/战斗",
           "classes": ["VehicleSystem"],
-          "methods": ["registerVehicle", "unregisterVehicle", "mount", "dismount", "update", "onVehicleDestroyed", "routeIntent"],
+          "methods": ["registerVehicle", "unregisterVehicle", "mount", "dismount", "releaseRider", "update", "onVehicleDestroyed", "routeIntent"],
           "events": {
             "emitted": [],
             "listened": []
@@ -6812,7 +6812,7 @@
       "name": "建设与城镇治理",
       "layer": "game",
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
-      "lines": 10833,
+      "lines": 10845,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcFlow.js",
@@ -6852,7 +6852,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/CampFoundationFlow.js",
-          "lines": 4628,
+          "lines": 4636,
           "summary": "CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2）",
           "classes": ["CampFoundationFlow"],
           "methods": ["getCampBlueprint", "getCampLevel", "isCampUpgradeEmergencyEligible", "computeCampTransportFee", "getCampUpgradeSnapshot", "requestCampUpgrade", "requestCampUpgradeTransport", "requestCampUpgradeEmergencyRemote", "setupCampUpgradeAutoRoute", "getCampUpgradePerformance", "applyCampLevelByBlueprint", "registerAutoTransportRoute", "requestCampManualTransport", "requestCampManualTransportForUpgrade", "registerFieldCamp", "handleCampCompleted"],
@@ -6864,7 +6864,7 @@
         },
         {
           "path": "src/core/blueprint/BlueprintFenceGeometry.js",
-          "lines": 946,
+          "lines": 950,
           "summary": "BlueprintFenceGeometry - 营地栅栏环纯几何（框架层单一来源）",
           "classes": [],
           "methods": [],
@@ -7012,7 +7012,7 @@
       "name": "任务、触发、教程与对话",
       "layer": "game",
       "summary": "任务中心制的编排中枢：任务图、触发器、教程、对话、场景事件与流程组",
-      "lines": 18038,
+      "lines": 18041,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/conditions/ProgressiveTipsConditions.js",
@@ -7436,7 +7436,7 @@
         },
         {
           "path": "src/systems/quest/QuestRuntime.js",
-          "lines": 749,
+          "lines": 752,
           "summary": "QuestRuntime - 任务中心制编译器（Quest v2 → 现有运行时原语）",
           "classes": [],
           "methods": [],
@@ -7758,7 +7758,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 22912,
+      "lines": 22970,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7810,7 +7810,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameSceneSetup.js",
-          "lines": 1535,
+          "lines": 1563,
           "summary": "BaseGameScene - 游戏场景基类",
           "classes": ["BaseGameSceneSetup<Scene>"],
           "methods": ["configureSceneBattleFlows", "getBattleFlowByScene", "getBattleFlowById", "getBattleFlows", "setSceneManager", "setSystemMenuCallback", "openSystemMenu", "setUiChromeHidden", "canOpenArmyCommand", "toggleArmyCommandHud", "toggleWorldMap", "setSaveGameService", "deleteAllSaves", "fireSceneEnterTriggers", "reconcileTaskFacts", "requestAutoSave"],
@@ -7822,7 +7822,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js",
-          "lines": 2215,
+          "lines": 2220,
           "summary": "DataDrivenPrologueScene - 数据驱动 S01–S14 世界场景",
           "classes": ["DataDrivenPrologueScene<BaseGameScene>"],
           "methods": ["getPanoramaOverlay", "setProgressionBootstrap", "renderWorldMapBaseLayer", "notifyOnboardingControlActivated", "enter", "update", "handleBasicAttackIntent", "canPerformBasicAttack", "prepareGatheringSettlement", "onGatheringEvent", "teleportToChunk", "prepareRestoreRegion", "travelToRegion", "getDeathDropPresentation", "resolvePlayerRespawnPosition", "captureSceneSaveState"],
@@ -7882,8 +7882,8 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S03S08SceneFlow.js",
-          "lines": 358,
-          "summary": "",
+          "lines": 362,
+          "summary": "逐帧护送判定（_updateS04BocaiEvacuation）会在目标进入撤离圈时先完成救援；",
           "classes": ["S03S08Coordinator<SceneFlowCoordinator>"],
           "methods": ["travelToS03", "checkS03Exit", "startS04BocaiRescue", "completeS04BocaiEvacuation", "openS04RouteChoice"],
           "events": {
@@ -7894,7 +7894,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S03S14BattleCoordinator.js",
-          "lines": 807,
+          "lines": 810,
           "summary": "无 battleId→armyId 映射时回落到玩家（黄巾、非 AI）军团",
           "classes": ["S03S14BattleCoordinator"],
           "methods": ["initialize", "settle", "open", "selectMode", "update", "getDefinition", "getRescueDefinition", "hasRescueDefinition", "getSessionState", "isBattlefieldActive", "canUseRescue", "freezeBattleResult", "captureCityWarState", "restoreCityWarState", "applyBattleResult", "isInputLayerVisible"],
@@ -7930,8 +7930,8 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S06SceneFlow.js",
-          "lines": 348,
-          "summary": "",
+          "lines": 351,
+          "summary": "完工或旧铲损毁已结算",
           "classes": ["S06SceneCoordinator<SceneFlowCoordinator>"],
           "methods": ["startS06FieldConstruction", "openS06DefenseChoice", "completeS06Recall"],
           "events": {
@@ -7978,7 +7978,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S10ConstructionFlow.js",
-          "lines": 895,
+          "lines": 896,
           "summary": "S10 拒马在战役场景里的实体障碍（2026-12-08 用户裁定",
           "classes": ["S10ConstructionCoordinator<SceneFlowCoordinator>"],
           "methods": ["startS10Construction", "cancelS10Construction", "repairS10Structure", "mountS10ArrowTower", "leaveS10ArrowTower", "interactS10Structure", "getCampPanelSnapshot", "startFromCampPanel", "interactS10Site", "checkS10Exit", "projectBattleDefinition", "applyBattleEffects"],
@@ -8014,7 +8014,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S11S14SceneFlow.js",
-          "lines": 1550,
+          "lines": 1558,
           "summary": "S11–S14 历史场景编排器",
           "classes": ["S11S14SceneCoordinator<SceneFlowCoordinator>"],
           "methods": ["executeRescueCommand", "interactS11Horse", "mountS11Horse", "leaveS11Horse", "useS12LadderEntry", "burnS12Ladder", "startS11Rescue", "advanceRescueBeacon", "completeS11GuardRally", "reportS11AssassinWaveDefeated", "completeS11WestGateBreakout", "checkS11Exit", "startS12Rescue", "completeS12SecretPassage", "completeS12Evacuation", "advancePostRescueRoute"],
@@ -8074,7 +8074,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/SanguoGameLoaderCoordinator.js",
-          "lines": 792,
+          "lines": 798,
           "summary": "《三国张角传》的 GameProject 装配协调器",
           "classes": ["SanguoGameLoaderCoordinator<SceneFlowCoordinator>"],
           "methods": [],
@@ -8675,7 +8675,7 @@
       "name": "场景编辑器",
       "layer": "editor",
       "summary": "场景地形、图层、放置物与事件筛选的可视化编辑及场景数据导入导出",
-      "lines": 16936,
+      "lines": 16999,
       "modules": [
         {
           "path": "editor/AudioAssetPanel.js",
@@ -8763,7 +8763,7 @@
         },
         {
           "path": "editor/SceneEditorCanvas.js",
-          "lines": 1992,
+          "lines": 2055,
           "summary": "fx 预览共用渲染器实例（编辑器画布与游戏共用 ZoneFXPresets，所见即运行时所得）",
           "classes": ["SceneEditorCanvas"],
           "methods": ["render"],
