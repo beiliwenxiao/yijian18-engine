@@ -261,7 +261,7 @@
         import { ProjectWorldIndex } from '../src/core/ProjectWorldIndex.js';
         import { TriggerEditor } from './TriggerEditor.js';
         import { BehaviorEditor } from './BehaviorEditor.js';
-        import { createBlueprintFenceEditor, supportsBlueprintFence, getBlueprintFenceStyleOptions } from './BlueprintFencePreview.js';
+        import { createBlueprintFenceEditor, supportsBlueprintFence } from './BlueprintFencePreview.js';
         import {
             serializeFenceRingTemplate,
             resolveRingTemplateVertices,
@@ -299,7 +299,16 @@
                     editingBlueprintId ? (ctx.dataManager.getBuildingBlueprint(gameId, editingBlueprintId) || null) : null
                 ),
                 getEditor: () => sceneEditor,
-                onChange: () => renderBlueprintAttrsBar()
+                onChange: () => renderBlueprintAttrsBar(),
+                // 栅栏材质来自工程内容库 fenceStyles（「内容 → 栅栏材质」编辑同源，换美术只改内容库）
+                getFenceStyles: () => {
+                    try {
+                        const model = ctx.documentService.requireProject(ctx._canonicalProjectPath());
+                        return model.getCandidate().project?.library?.fenceStyles || null;
+                    } catch (error) {
+                        return sceneEditor?.assets?._contentLib?.fenceStyles || null;
+                    }
+                }
             });
             await ctx.dataManager.loadBuildingBlueprints(gameId);
 
@@ -434,8 +443,55 @@
                 return Number.isFinite(Number(max)) && Number(max) >= 1 ? Math.floor(Number(max)) : null;
             };
 
-            /** 蓝图校验提示（编辑器提示用，不阻断保存）：等级链断档/同等级重复/缺布局/缺营地锚点。 */
-            function blueprintWarnings(bp, allBlueprints) {
+            /** 当前工程内容库 ID 集合（建筑/物品），用于校验蓝图对象引用是否都在内容库中。 */
+            function getContentLibraryIds() {
+                try {
+                    const projectPath = ctx._canonicalProjectPath?.();
+                    const project = projectPath
+                        ? ctx.documentService?.requireProject?.(projectPath)?.getCandidate?.()?.project
+                        : null;
+                    const library = project?.library || null;
+                    if (!library) return { buildingIds: null, itemIds: null };
+                    return {
+                        buildingIds: Array.isArray(library.buildings)
+                            ? new Set(library.buildings.map(entry => entry?.id).filter(Boolean))
+                            : null,
+                        itemIds: Array.isArray(library.items)
+                            ? new Set(library.items.map(entry => entry?.id).filter(Boolean))
+                            : null
+                    };
+                } catch (error) {
+                    return { buildingIds: null, itemIds: null };
+                }
+            }
+
+            /** 蓝图布局里 type=ref 的对象是否都能在内容库找到（kind=building → 建筑库；kind=item → 物品库）。 */
+            function findBlueprintMissingRefs(bpOrScene, { buildingIds = null, itemIds = null } = {}) {
+                const missing = [];
+                const layers = bpOrScene?.scene?.layers || bpOrScene?.layers || [];
+                if (!Array.isArray(layers)) return missing;
+                const seen = new Set();
+                for (const layer of layers) {
+                    const objects = Array.isArray(layer?.objects) ? layer.objects : [];
+                    for (const object of objects) {
+                        if (!object || object.type !== 'ref') continue;
+                        const ref = typeof object.ref === 'string' ? object.ref.trim() : '';
+                        if (!ref) continue;
+                        const kind = object.kind === 'building' ? 'building' : (object.kind === 'item' ? 'item' : null);
+                        if (!kind) continue;
+                        const ids = kind === 'building' ? buildingIds : itemIds;
+                        if (!ids || ids.has(ref)) continue;
+                        const label = `${kind === 'building' ? '建筑' : '物品'} ${ref}`;
+                        if (seen.has(label)) continue;
+                        seen.add(label);
+                        missing.push(label);
+                    }
+                }
+                return missing;
+            }
+
+            /** 蓝图校验提示（编辑器提示用，不阻断保存）：等级链断档/同等级重复/缺布局/缺营地锚点/引用不在内容库。 */
+            function blueprintWarnings(bp, allBlueprints, libraryIds = null) {
                 const warnings = [];
                 const sameType = (allBlueprints || []).filter(entry => entry && entry.blueprintType === bp.blueprintType);
                 const sameLevelCount = sameType.filter(entry => Math.floor(Number(entry.level) || 1) === Math.floor(Number(bp.level) || 1)).length;
@@ -452,11 +508,16 @@
                 if (bp.blueprintType === 'camp' && !bp.scene?.meta?.campAnchor) {
                     warnings.push('营地蓝图缺少 meta.campAnchor（原点=营地中心）');
                 }
+                if (libraryIds) {
+                    const missingRefs = findBlueprintMissingRefs(bp, libraryIds);
+                    if (missingRefs.length > 0) warnings.push(`蓝图引用的内容不在内容库：${missingRefs.join('、')}`);
+                }
                 return warnings;
             }
 
             function buildBlueprintSectionHtml() {
                 const blueprints = ctx.dataManager.getBuildingBlueprints(gameId);
+                const libraryIds = getContentLibraryIds();
                 const typeOrder = Object.keys(BLUEPRINT_TYPE_LABELS);
                 const groups = typeOrder.map(type => {
                     const list = blueprints
@@ -464,7 +525,7 @@
                         .sort((a, b) => Math.max(1, Number(a.level) || 1) - Math.max(1, Number(b.level) || 1));
                     if (list.length === 0) return '';
                     const items = list.map(bp => {
-                        const warnings = blueprintWarnings(bp, blueprints);
+                        const warnings = blueprintWarnings(bp, blueprints, libraryIds);
                         const warnHtml = warnings.length > 0
                             ? `<span title="${warnings.join('；')}" style="color:#ffb74d;margin-left:4px;">⚠</span>`
                             : '';
@@ -599,12 +660,25 @@
                     }
 
                     const styleSelect = make(controls, 'select');
-                    styleSelect.title = '栅栏材质（画布即时换真贴图与段长，点保存后写入 fenceDefaults.style）';
-                    for (const opt of getBlueprintFenceStyleOptions()) {
+                    styleSelect.title = '栅栏材质（内容库 fenceStyles，画布即时换真贴图与段长，点保存后写入 fenceDefaults.style）';
+                    const styleOptions = blueprintFenceEditor.getStyleOptions();
+                    let styleOptionMatched = false;
+                    for (const opt of styleOptions) {
                         const option = document.createElement('option');
                         option.value = opt.key;
                         option.textContent = opt.label;
-                        if (opt.key === currentStyle) option.selected = true;
+                        if (opt.key === currentStyle) {
+                            option.selected = true;
+                            styleOptionMatched = true;
+                        }
+                        styleSelect.appendChild(option);
+                    }
+                    if (!styleOptionMatched && currentStyle) {
+                        // 蓝图引用的材质 id 不在内容库/内置表里：保留当前值展示，方便在内容库补回或换材质
+                        const option = document.createElement('option');
+                        option.value = currentStyle;
+                        option.textContent = `${currentStyle}（缺失）`;
+                        option.selected = true;
                         styleSelect.appendChild(option);
                     }
                     styleSelect.addEventListener('change', () => blueprintFenceEditor.setStyle(styleSelect.value));
@@ -613,6 +687,11 @@
                         blueprintFenceEditor.isEditMode() ? '栅栏手柄：开' : '栅栏手柄：关');
                     handleBtn.title = '开启后（切到选择模式 V）可拖拽顶点、点边中点切门位、点边插点、选中顶点按 Delete 删点';
                     handleBtn.addEventListener('click', () => blueprintFenceEditor.setEditMode(!blueprintFenceEditor.isEditMode()));
+
+                    const gatePreviewBtn = make(controls, 'button', blueprintFenceEditor.getGatePreviewOpen() ? 'active' : null,
+                        blueprintFenceEditor.getGatePreviewOpen() ? '营门预览：开' : '营门预览：关');
+                    gatePreviewBtn.title = '切换画布营门的打开/关闭贴图预览（仅预览，不改蓝图门位；运行时可 E 键开关营门）';
+                    gatePreviewBtn.addEventListener('click', () => blueprintFenceEditor.setGatePreviewOpen(!blueprintFenceEditor.getGatePreviewOpen()));
 
                     const delVertexBtn = make(controls, 'button', null, '删选中顶点');
                     delVertexBtn.title = '删除当前选中的栅栏顶点（快捷键 Delete；至少保留 3 个顶点）';
@@ -632,7 +711,7 @@
                 const objectCount = layers.reduce((sum, layer) => sum + (Array.isArray(layer?.objects) ? layer.objects.length : 0), 0);
                 addPair('布局：', `${layers.length} 层 / ${objectCount} 个对象`);
                 const all = ctx.dataManager.getBuildingBlueprints(gameId);
-                const warnings = blueprintWarnings(bp, all);
+                const warnings = blueprintWarnings(bp, all, getContentLibraryIds());
                 if (warnings.length > 0) {
                     const warn = addPair('提示：', `⚠ ${warnings.join('；')}`, 'bp-meta-value');
                     warn.style.color = '#ffb74d';
@@ -848,7 +927,7 @@
                         const objectCount = layers.reduce((sum, layer) => sum + (Array.isArray(layer?.objects) ? layer.objects.length : 0), 0);
                         const lines = [`布局：${layers.length} 层 / ${objectCount} 个对象`];
                         if (!creating && initial.id) {
-                            const warnings = blueprintWarnings(initial, ctx.dataManager.getBuildingBlueprints(gameId));
+                            const warnings = blueprintWarnings(initial, ctx.dataManager.getBuildingBlueprints(gameId), getContentLibraryIds());
                             lines.push(warnings.length > 0 ? `提示：${warnings.join('；')}` : '校验：无警告');
                         }
                         layoutSummaryEl.textContent = lines.join('\n');
@@ -1006,23 +1085,12 @@
                             requires,
                             sceneMeta
                         };
-                        // 需要资源引用校验：取当前工程的物品库 ID 集合（含 resource.* / currency.*）
-                        let itemIds = null;
-                        try {
-                            const projectPath = ctx._canonicalProjectPath?.();
-                            const project = projectPath
-                                ? ctx.documentService?.requireProject?.(projectPath)?.getCandidate?.()?.project
-                                : null;
-                            const items = project?.library?.items;
-                            if (Array.isArray(items)) {
-                                itemIds = new Set(items.map(item => item?.id).filter(Boolean));
-                            }
-                        } catch (error) {
-                            itemIds = null;
-                        }
+                        // 内容库引用校验：需要资源对照物品库，布局对象 ref 对照建筑库/物品库
+                        const { buildingIds, itemIds } = getContentLibraryIds();
                         const validation = ctx.dataManager.validateBuildingBlueprint(gameId, result, {
                             currentId: creating ? null : id,
-                            itemIds
+                            itemIds,
+                            buildingIds
                         });
                         if (validation?.ok !== true) {
                             alert('建筑蓝图校验未通过：\n' + (validation?.errors || ['未知错误']).join('\n'));
@@ -1557,6 +1625,11 @@
                             try {
                                 // 深拷贝落盘数据：临时草稿 meta.campFenceShapes 不入库，但画布内草稿保留供继续编辑。
                                 const sceneToSave = structuredClone(data);
+                                // 蓝图里的建筑/物品引用必须都在内容库中（缺定义不允许落盘）
+                                const missingRefs = findBlueprintMissingRefs(sceneToSave, getContentLibraryIds());
+                                if (missingRefs.length > 0) {
+                                    throw new Error(`蓝图引用的内容不在内容库中：${missingRefs.join('、')}，未保存——请先在内容库补充定义或从布局移除这些对象`);
+                                }
                                 const draftShapes = blueprintFenceEditor.getDraftShapes();
                                 const anchor = sceneToSave.meta?.campAnchor || null;
                                 const baseRadius = Number(sceneToSave.meta?.campRadius) || 0;

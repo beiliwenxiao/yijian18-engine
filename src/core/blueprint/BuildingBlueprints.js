@@ -312,10 +312,15 @@ export function evaluateBlueprintRequires(requires, conditionRoot = {}) {
 /**
  * 建筑蓝图资产校验（编辑器保存前 / 运行时加载期可复用）。
  * @param {Object} raw 蓝图定义（可未归一化）
- * @param {{existing?:Array<Object>, itemIds?:Set<string>|Array<string>|null, currentId?:string|null}} [options]
+ * @param {{existing?:Array<Object>, itemIds?:Set<string>|Array<string>|null, buildingIds?:Set<string>|Array<string>|null, currentId?:string|null}} [options]
  * @returns {{ok:boolean, errors:string[], warnings:string[], blueprint:Object|null}}
  */
-export function validateBlueprintDefinition(raw, { existing = [], itemIds = null, currentId = null } = {}) {
+export function validateBlueprintDefinition(raw, {
+  existing = [],
+  itemIds = null,
+  buildingIds = null,
+  currentId = null
+} = {}) {
   const errors = [];
   const warnings = [];
   let blueprint = null;
@@ -337,6 +342,7 @@ export function validateBlueprintDefinition(raw, { existing = [], itemIds = null
   const sameLevel = others.find(entry => entry.blueprintType === blueprint.blueprintType && Math.max(1, Math.floor(Number(entry.level) || 1)) === blueprint.level);
   if (sameLevel) errors.push(`同类型同等级已存在蓝图：「${sameLevel.name}」（${sameLevel.id}）`);
   const itemSet = itemIds instanceof Set ? itemIds : (Array.isArray(itemIds) ? new Set(itemIds) : null);
+  const buildingSet = buildingIds instanceof Set ? buildingIds : (Array.isArray(buildingIds) ? new Set(buildingIds) : null);
   // 原始资源条目先行校验（归一化会静默丢弃非法条目——quantity<=0/缺 id 不能被吞掉）
   const rawResources = Array.isArray(raw?.requiredResources) ? raw.requiredResources : (Array.isArray(raw?.costs) ? raw.costs : []);
   for (const entry of rawResources) {
@@ -351,6 +357,26 @@ export function validateBlueprintDefinition(raw, { existing = [], itemIds = null
     if (!entry.itemId) errors.push('需要资源缺少物品 ID');
     if (entry.quantity <= 0) errors.push(`需要资源 ${entry.itemId} 数量必须大于 0`);
     if (itemSet && itemSet.size > 0 && !itemSet.has(entry.itemId)) errors.push(`需要资源不存在于物品库：${entry.itemId}`);
+  }
+  // 蓝图布局对象引用校验：布局里的建筑/物品 ref 必须都在内容库中（蓝图的建筑都要在内容库有定义）
+  if (itemSet || buildingSet) {
+    const missingBuildings = new Set();
+    const missingItems = new Set();
+    for (const layer of blueprint.scene?.layers || []) {
+      const objects = Array.isArray(layer?.objects) ? layer.objects : [];
+      for (const object of objects) {
+        if (!object || object.type !== 'ref') continue;
+        const ref = typeof object.ref === 'string' ? object.ref.trim() : '';
+        if (!ref) continue;
+        if (object.kind === 'building') {
+          if (buildingSet && !buildingSet.has(ref)) missingBuildings.add(ref);
+        } else if (object.kind === 'item') {
+          if (itemSet && !itemSet.has(ref)) missingItems.add(ref);
+        }
+      }
+    }
+    for (const ref of missingBuildings) errors.push(`蓝图引用的建筑不存在于内容库：${ref}`);
+    for (const ref of missingItems) errors.push(`蓝图引用的物品不存在于内容库：${ref}`);
   }
   if (blueprint.capacity.food != null && !(Number(blueprint.capacity.food) >= 0)) errors.push('基础粮草上限不能为负数');
   if (blueprint.capacity.garrison != null && !(Number(blueprint.capacity.garrison) >= 0)) errors.push('基础驻军上限不能为负数');

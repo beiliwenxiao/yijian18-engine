@@ -58,7 +58,8 @@ import {
   resolveRingTemplateVertices,
   resolveRingTemplateGates,
   resolveTerrainFittedRing,
-  resolveFencePresetGateVisual
+  resolveFencePresetGateVisual,
+  mergeFenceStyles
 } from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
 import { SquadNavigationCache, CollisionShapeProbe } from '../../../src/systems/SquadNavigationCache.js';
 import { WaterSourceResolver } from '../../../src/core/scene/WaterSourceResolver.js';
@@ -159,6 +160,10 @@ export class CampFoundationFlow {
       ? buildables.filter(entry => entry?.key && entry?.definitionId)
       : [];
     this.fenceConfig = fence && typeof fence === 'object' ? fence : null;
+    // 栅栏材质表解析缓存（内置默认 ← 工程内容库 fenceStyles ← fenceConfig.styles 数值覆盖）
+    this._fenceStylesCache = null;
+    this._fenceStylesLibraryRef = undefined;
+    this._fenceStylesConfigRef = undefined;
     // M4 工位视觉映射：siteId → 工位放置物 placementId（虚拟工位/剧情建筑的站位来源）
     this.stationViews = stationViews && typeof stationViews === 'object' ? stationViews : {};
     // M5 后勤：粮仓扩容/营房驻军容量参数 + 脚夫运输路线（矿点→营地）
@@ -1824,13 +1829,32 @@ export class CampFoundationFlow {
     };
   }
 
+  /**
+   * 解析当前生效的栅栏材质表（编辑器预览/内容库/运行时同源，2026-12-25 栅栏材质资产化）：
+   * 内置 DEFAULT_FENCE_STYLES ← 工程内容库 `library.fenceStyles`（换美术/尺寸/血量只改内容库）
+   * ← 本流 fenceConfig.styles（场景数值覆盖：costs 等）。内容库/配置引用变化时重建缓存。
+   */
+  _resolveFenceStyles() {
+    const libraryStyles = this.scene.gameLoader?.project?.library?.fenceStyles || null;
+    const runtimeStyles = this.fenceConfig?.styles || null;
+    if (this._fenceStylesCache
+      && this._fenceStylesLibraryRef === libraryStyles
+      && this._fenceStylesConfigRef === runtimeStyles) {
+      return this._fenceStylesCache;
+    }
+    this._fenceStylesLibraryRef = libraryStyles;
+    this._fenceStylesConfigRef = runtimeStyles;
+    this._fenceStylesCache = mergeFenceStyles(libraryStyles, runtimeStyles);
+    return this._fenceStylesCache;
+  }
+
   _fenceSnapshot(campState) {
     const config = this.fenceConfig;
     if (!config) return null;
     const built = campState.fence?.built === true;
     const adjusting = this.buildMode?.kind === 'fence-adjust';
     const inventory = this.scene.playerEntity?.getComponent?.('inventory');
-    const styles = Object.entries(config.styles || {}).map(([key, style]) => {
+    const styles = Object.entries(this._resolveFenceStyles()).map(([key, style]) => {
       const costs = Array.isArray(style.costs) ? style.costs.map(entry => ({
         itemId: entry.itemId,
         quantity: entry.quantity,
@@ -1895,7 +1919,7 @@ export class CampFoundationFlow {
   /** 进入栅栏成圈模式（面板「成圈」回调；材质由 styleKey 指定）。 */
   startFencePlacement(styleKey, { shape = 'circle', radius = null } = {}) {
     if (this.buildMode) return { ok: false, code: 'buildModeBusy' };
-    if (!this.fenceConfig?.styles?.[styleKey]) return { ok: false, code: 'styleUnknown' };
+    if (!this._resolveFenceStyles()?.[styleKey]) return { ok: false, code: 'styleUnknown' };
     this.buildMode = {
       kind: 'fence-place',
       styleKey,
@@ -2041,8 +2065,9 @@ export class CampFoundationFlow {
   _resolveBlueprintFenceStyleKey(level = 1, shape = null) {
     const fenceDefaults = this._getBlueprintFenceDefaults(level);
     const candidate = shape?.style || fenceDefaults?.style;
-    const preferredStyle = candidate && this.fenceConfig?.styles?.[candidate] ? candidate : null;
-    return preferredStyle || (this.fenceConfig?.styles?.wood ? 'wood' : Object.keys(this.fenceConfig?.styles || {})[0]);
+    const styles = this._resolveFenceStyles();
+    const preferredStyle = candidate && styles?.[candidate] ? candidate : null;
+    return preferredStyle || (styles?.wood ? 'wood' : Object.keys(styles || {})[0]);
   }
 
   /** 调整选址草稿（面板营型/尺寸/贴合地形回调；仅选址模式生效）。 */
@@ -2769,7 +2794,7 @@ export class CampFoundationFlow {
     if (!fence || fence.built !== true) return { ok: false, skipped: true };
     const defaults = this._getBlueprintFenceDefaults(level);
     const styleKey = defaults?.style;
-    if (!styleKey || !this.fenceConfig?.styles?.[styleKey] || fence.style === styleKey) {
+    if (!styleKey || !this._resolveFenceStyles()?.[styleKey] || fence.style === styleKey) {
       return { ok: true, changed: false };
     }
     const nextFence = { ...fence, style: styleKey };
@@ -2783,7 +2808,7 @@ export class CampFoundationFlow {
   /** 成圈确认（栅栏环一次成圈，不走 ConstructionSystem——材料直接扣，段即时立起）。 */
   _buildFenceRing(styleKey, shape, radius) {
     const scene = this.scene;
-    const style = this.fenceConfig?.styles?.[styleKey];
+    const style = this._resolveFenceStyles()?.[styleKey];
     if (!style) return { ok: false, code: 'styleUnknown' };
     const vertices = buildRingVertices({ shape, center: this.getCampCenter(), radius });
     const gates = [this._defaultGateEdge(vertices)];
@@ -2819,22 +2844,86 @@ export class CampFoundationFlow {
     return { ok: true };
   }
 
+  /** 成本条目分类：currency.*（铜钱等）走战略物资账本，其余材料走背包物品。 */
+  _isLedgerCostEntry(entry) {
+    return String(entry?.itemId || '').startsWith('currency.');
+  }
+
+  /** 栅栏修复成本：配置优先（S02ArmyRescueFlow.fence.repairCosts），缺省兜底含铜钱+木材。 */
+  _fenceRepairCosts(kind) {
+    const configured = this.fenceConfig?.repairCosts?.[kind];
+    if (Array.isArray(configured) && configured.length > 0) return configured;
+    return kind === 'destroyed'
+      ? [{ itemId: 'resource.wood', quantity: 6 }, { itemId: 'currency.copper', quantity: 30 }]
+      : [{ itemId: 'resource.wood', quantity: 2 }, { itemId: 'currency.copper', quantity: 10 }];
+  }
+
+  /** 修复成本短标签（交互提示与缺料提示共用）：木×2·铜钱×10。 */
+  _fenceRepairCostLabel(costs) {
+    const labels = { 'resource.wood': '木', 'resource.iron': '铁', 'currency.copper': '铜钱' };
+    return (Array.isArray(costs) ? costs : [])
+      .map(entry => `${labels[entry.itemId] || entry.itemId}×${Math.max(0, Math.floor(Number(entry.quantity) || 0))}`)
+      .join('·');
+  }
+
+  /** 战后才可修复栅栏：夜袭/战斗进行中不提供修理交互，避免边打边无限补墙。 */
+  _canRepairFence() {
+    if (this._isWarTime() === true) return false;
+    return this.scene.combatSystem?.isInCombat?.() !== true;
+  }
+
   _chargeMaterials(costs, purpose) {
     const scene = this.scene;
     const inventory = scene.playerEntity?.getComponent?.('inventory');
     const transactions = scene.inventoryTransactions;
     if (!inventory || !transactions) return { ok: false, code: 'inventoryUnavailable' };
-    const operationId = `camp:fence:${purpose}:${++this._fenceOpSequence}`;
-    return transactions.commit({
-      type: 'batchRemove',
-      inventory,
-      entries: (Array.isArray(costs) ? costs : []).map(entry => ({
-        itemId: entry.itemId,
-        quantity: entry.quantity
-      })),
-      allowPartial: false,
-      operationId
-    });
+    const list = (Array.isArray(costs) ? costs : [])
+      .filter(entry => entry?.itemId && Math.floor(Number(entry.quantity) || 0) > 0)
+      .map(entry => ({ itemId: entry.itemId, quantity: Math.floor(Number(entry.quantity) || 0) }));
+    if (list.length === 0) return { ok: true, code: null, accepted: 0, entries: [] };
+    // 预检：账本战略物资（铜钱等）与背包材料分别计数，缺料直接返回缺哪项/缺多少
+    for (const entry of list) {
+      const have = this._isLedgerCostEntry(entry)
+        ? Number(inventory.getLedgerCount?.(entry.itemId)) || 0
+        : Number(inventory.getItemCount?.(entry.itemId)) || 0;
+      if (have < entry.quantity) {
+        return { ok: false, code: 'insufficientItems', itemId: entry.itemId, quantity: entry.quantity, missing: entry.quantity - have };
+      }
+    }
+    const baseOperationId = `camp:fence:${purpose}:${++this._fenceOpSequence}`;
+    const ledgerEntries = list.filter(entry => this._isLedgerCostEntry(entry));
+    const itemEntries = list.filter(entry => !this._isLedgerCostEntry(entry));
+    if (ledgerEntries.length > 0) {
+      const ledgerResult = transactions.commit({
+        type: 'ledgerRemove',
+        inventory,
+        entries: ledgerEntries,
+        operationId: `${baseOperationId}:ledger`
+      });
+      if (ledgerResult?.ok !== true) return ledgerResult;
+    }
+    if (itemEntries.length > 0) {
+      const itemsResult = transactions.commit({
+        type: 'batchRemove',
+        inventory,
+        entries: itemEntries,
+        allowPartial: false,
+        operationId: `${baseOperationId}:items`
+      });
+      if (itemsResult?.ok !== true) {
+        // 背包材料扣除失败：退回已扣的账本物资，保证整笔成本原子性
+        if (ledgerEntries.length > 0) {
+          transactions.commit({
+            type: 'ledgerAdd',
+            inventory,
+            entries: ledgerEntries,
+            operationId: `${baseOperationId}:refund`
+          });
+        }
+        return itemsResult;
+      }
+    }
+    return { ok: true, code: null, accepted: list.length, entries: list };
   }
 
   /** 栅栏调整确认：校验草稿顶点 → 重建段实体与碰撞 → storyState → 检查点。 */
@@ -2932,7 +3021,7 @@ export class CampFoundationFlow {
   /** 栅栏段/营门实体与动态碰撞（外观连续：段按边方向旋转绘制，端点落在折线上）。 */
   _spawnFenceEntities(fenceState, { breaches = [], gateOpen = [] } = {}) {
     const scene = this.scene;
-    const style = this.fenceConfig?.styles?.[fenceState?.style];
+    const style = this._resolveFenceStyles()?.[fenceState?.style];
     if (!style) return;
     const gateVisual = resolveFencePresetGateVisual(fenceState?.preset);
     const plan = planRingSegments({
@@ -2974,6 +3063,11 @@ export class CampFoundationFlow {
     const gateHeightScale = pieceKind === 'gate'
       ? Math.max(0.5, Number(gateVisual?.gateHeightScale) || 1)
       : 1;
+    // 门两态贴图（材质 gateImageId/gateOpenImageId，内容库 fenceStyles 可编辑）：
+    // 关门态优先级：材质 gateImageId（城墙材质=城门门洞）→ 营地栅栏配置 gateImageId → 材质段贴图；
+    // 开门态：材质 gateOpenImageId → 营地栅栏配置 gateOpenImageId（缺省时 _setGateOpen 回退旋门表意）。
+    const gateClosedImageId = style.gateImageId || this.fenceConfig?.gateImageId || style.imageId;
+    const gateOpenImageId = style.gateOpenImageId || this.fenceConfig?.gateOpenImageId || '';
     const entity = scene.entityFactory?.createBuilding?.({
       id,
       name: pieceKind === 'gate' ? '营门' : style.name,
@@ -2982,10 +3076,7 @@ export class CampFoundationFlow {
       maxHp: style.maxHp,
       team: 'friendly',
       colliderRadius: 0,
-      // 门贴图：材质自身 gateImageId（城墙材质=城门门洞）→ 营地栅栏配置 gateImageId → 材质段贴图
-      imageId: pieceKind === 'gate'
-        ? (style.gateImageId || this.fenceConfig?.gateImageId || style.imageId)
-        : style.imageId,
+      imageId: pieceKind === 'gate' ? gateClosedImageId : style.imageId,
       // 2.5D 栅栏视觉衔接：栅栏图非透明内容只占约 0.89 宽，按段长×1.15 绘制让相邻段
       // 边缘轻叠、环上不露缝（碰撞多边形仍按段长，不受视觉展宽影响）。
       width: Math.max(24, Math.round(segment.length * (pieceKind === 'gate' ? 1 : 1.15))),
@@ -3002,20 +3093,34 @@ export class CampFoundationFlow {
     entity.campDefense = true;
     if (pieceKind === 'gate') {
       entity.campGate = true;
+      entity.campGateClosedImageId = gateClosedImageId;
+      entity.campGateOpenImageId = gateOpenImageId;
+      // 开门贴图预热：E 键开门直接切图，不停留贴图懒加载空帧（AssetManager 按 Manifest 按需加载）
+      if (gateOpenImageId && gateOpenImageId !== gateClosedImageId) {
+        scene.assetManager?.getImage?.(gateOpenImageId);
+      }
       // 营门与城门楼同脚底 y 时门楼应压住门洞（编辑器同口径：同 y 栅栏先画、对象后画）：
       // 门件排序基线微提前，让同点位的门楼/建筑实体后绘制盖在门洞之上。
       entity.sortYOffset = -0.5;
     }
     scene.entityStore?.add?.(entity);
-    // 阻挡：terrain 动态碰撞多边形（与 placement 碰撞同通道；jumpBlock 拦跳跃翻越）
+    // 阻挡：terrain 动态碰撞多边形（与 placement 碰撞同通道；jumpBlock 拦跳跃翻越）。
+    // setDynamicCollider 接收场景局部坐标并统一叠加 terrain.worldOffset——段顶点是
+    // 世界坐标（site.world 起算），必须先减去当前块偏移，否则跨块场景碰撞体会整体
+    // 平移到偏移量之外，表现为栅栏无阻挡。
     const points = segmentColliderPolygon(segment, style.thickness || 10);
+    const terrains = scene._terrains?.length ? scene._terrains : (scene.terrain ? [scene.terrain] : []);
+    const terrain = terrains.find(candidate => !scene.currentSceneId || candidate?._editorSceneId === scene.currentSceneId) || terrains[0] || null;
+    const offsetX = Number(terrain?.worldOffset?.x) || 0;
+    const offsetY = Number(terrain?.worldOffset?.y) || 0;
+    const localPoints = points.map(([x, y]) => [x - offsetX, y - offsetY]);
     try {
       scene._terrainBinding?.setDynamicCollider?.({
         id,
         sceneId: scene.currentSceneId,
         mode: 'block',
         jumpBlock: true,
-        shape: { id, type: 'shape', shapeType: 'polygon', jumpBlock: true, points }
+        shape: { id, type: 'shape', shapeType: 'polygon', jumpBlock: true, points: localPoints }
       });
     } catch (error) {
       console.warn('[CampFoundationFlow] 栅栏碰撞注册失败', id, error);
@@ -3247,7 +3352,7 @@ export class CampFoundationFlow {
       this._drawGhostBuilding(ctx, camera, point, buildable, valid);
     } else if (mode.kind === 'fence-place') {
       const vertices = this._fenceDraftVertices();
-      const placeSegmentLength = this.fenceConfig?.styles?.[mode.styleKey]?.segmentLength || 96;
+      const placeSegmentLength = this._resolveFenceStyles()?.[mode.styleKey]?.segmentLength || 96;
       const placeVisual = resolveFencePresetGateVisual(mode.shape);
       const plan = planRingSegments({
         vertices, segmentLength: placeSegmentLength,
@@ -3263,7 +3368,7 @@ export class CampFoundationFlow {
         this._drawCampSiteGhost(ctx, camera, siteCenter, mode, validity);
       }
     } else if (mode.kind === 'fence-adjust') {
-      const adjustSegmentLength = this.fenceConfig?.styles?.[mode.styleKey]?.segmentLength || 96;
+      const adjustSegmentLength = this._resolveFenceStyles()?.[mode.styleKey]?.segmentLength || 96;
       const adjustVisual = resolveFencePresetGateVisual(mode.preset);
       const plan = planRingSegments({
         vertices: mode.vertices,
@@ -3286,8 +3391,9 @@ export class CampFoundationFlow {
    */
   _campSiteRingPlan(plan) {
     const vertices = Array.isArray(plan?.vertices) ? plan.vertices : [];
-    const style = this.fenceConfig?.styles?.[plan?.styleKey]
-      || this.fenceConfig?.styles?.[this._resolveBlueprintFenceStyleKey(this.getCampLevel())];
+    const styles = this._resolveFenceStyles();
+    const style = styles?.[plan?.styleKey]
+      || styles?.[this._resolveBlueprintFenceStyleKey(this.getCampLevel())];
     const siteSegmentLength = style?.segmentLength || 96;
     const siteVisual = resolveFencePresetGateVisual(plan?.preset);
     return planRingSegments({
@@ -3683,16 +3789,20 @@ export class CampFoundationFlow {
       const position = entity.getComponent?.('transform')?.position;
       consider(entity, position, 'openStorage', 'E 存取物资', {});
     }
-    // 栅栏修理（受损段）与缺口修补（摧毁段按记录几何寻址）
-    for (const entry of this._fenceEntities) {
-      const building = entry.entity?.getComponent?.('building');
-      if (entry.entity?.campGate === true || building?.destroyed === true) continue;
-      if (!(Number(building?.hp) < Number(building?.maxHp))) continue;
-      const position = entry.entity.getComponent?.('transform')?.position;
-      consider(entry.entity, position, 'repairSegment', 'E 修理(木×2)', { segId: entry.segId });
-    }
-    for (const breach of this._fenceBreachGeometries()) {
-      consider(null, breach, 'repairBreach', 'E 修补缺口(木×6)', { breach });
+    // 栅栏修理（受损段）与缺口修补（摧毁段按记录几何寻址）：仅战斗结束后可修，消耗铜钱+材料
+    if (this._canRepairFence()) {
+      const damagedLabel = `E 修理(${this._fenceRepairCostLabel(this._fenceRepairCosts('damaged'))})`;
+      for (const entry of this._fenceEntities) {
+        const building = entry.entity?.getComponent?.('building');
+        if (building?.destroyed === true) continue;
+        if (!(Number(building?.hp) < Number(building?.maxHp))) continue;
+        const position = entry.entity.getComponent?.('transform')?.position;
+        consider(entry.entity, position, 'repairSegment', damagedLabel, { segId: entry.segId });
+      }
+      const destroyedLabel = `E 修补缺口(${this._fenceRepairCostLabel(this._fenceRepairCosts('destroyed'))})`;
+      for (const breach of this._fenceBreachGeometries()) {
+        consider(null, breach, 'repairBreach', destroyedLabel, { breach });
+      }
     }
     return best;
   }
@@ -3726,21 +3836,36 @@ export class CampFoundationFlow {
     return new Set(Array.isArray(fenceState?.gateOpen) ? fenceState.gateOpen : []);
   }
 
-  /** 营门开/关：开门=碰撞关闭+门扇旋开演出（无开门专属图，旋门表意）；关门还原。 */
+  /**
+   * 营门开/关：开门=关闭碰撞 + 切换开门贴图（材质 gateImageId ↔ gateOpenImageId），关门还原关门贴图；
+   * 无独立开门贴图（缺省/与关门图相同）时保留旋门+半透明表意兜底。
+   */
   _setGateOpen(entity, segId, open) {
     const scene = this.scene;
     const transform = entity?.getComponent?.('transform');
-    if (transform) {
+    const sprite = entity?.getComponent?.('sprite');
+    const closedImageId = typeof entity?.campGateClosedImageId === 'string' ? entity.campGateClosedImageId : '';
+    const openImageId = typeof entity?.campGateOpenImageId === 'string' ? entity.campGateOpenImageId : '';
+    const hasOpenImage = Boolean(sprite && closedImageId && openImageId && openImageId !== closedImageId);
+    if (hasOpenImage) {
+      const targetImageId = open === true ? openImageId : closedImageId;
+      if (sprite.spriteSheet !== targetImageId) sprite.spriteSheet = targetImageId;
+      sprite.alpha = 1;
+      // 若此前走过旋门兜底，还原方向角并清掉兜底标记
+      if (Number.isFinite(entity._campGateClosedRotation)) {
+        transform?.setRotation?.(entity._campGateClosedRotation);
+        delete entity._campGateClosedRotation;
+      }
+    } else if (transform) {
       if (open === true) {
         if (!Number.isFinite(entity._campGateClosedRotation)) {
           entity._campGateClosedRotation = transform.rotation;
         }
         transform.setRotation(entity._campGateClosedRotation + Math.PI * 0.39);
-        const sprite = entity.getComponent?.('sprite');
         if (sprite) sprite.alpha = 0.75;
       } else if (Number.isFinite(entity._campGateClosedRotation)) {
         transform.setRotation(entity._campGateClosedRotation);
-        const sprite = entity.getComponent?.('sprite');
+        delete entity._campGateClosedRotation;
         if (sprite) sprite.alpha = 1;
       }
     }
@@ -3846,7 +3971,7 @@ export class CampFoundationFlow {
   _fenceBreachGeometries() {
     const fenceState = this._campState()?.fence;
     if (fenceState?.built !== true) return [];
-    const style = this.fenceConfig?.styles?.[fenceState.style];
+    const style = this._resolveFenceStyles()?.[fenceState.style];
     if (!style) return [];
     const breaches = Array.isArray(fenceState.breaches) ? fenceState.breaches : [];
     if (breaches.length === 0) return [];
@@ -3874,14 +3999,20 @@ export class CampFoundationFlow {
 
   _repairSegment(segId) {
     const scene = this.scene;
+    if (!this._canRepairFence()) {
+      scene._showScreenTip?.('战斗结束后才能修复栅栏。', { title: '栅栏修理' });
+      return true;
+    }
     const entry = this._fenceEntities.find(item => item.segId === segId);
     const building = entry?.entity?.getComponent?.('building');
     if (!entry || !building) return false;
-    const costs = this.fenceConfig?.repairCosts?.damaged
-      || [{ itemId: 'resource.wood', quantity: 2 }];
+    const costs = this._fenceRepairCosts('damaged');
     const charge = this._chargeMaterials(costs, `repair:${segId}`);
     if (charge?.ok !== true) {
-      scene._showScreenTip?.('材料不足，无法修理。', { title: '栅栏修理' });
+      const costLabel = this._fenceRepairCostLabel(costs);
+      const missingName = { 'resource.wood': '木材', 'resource.iron': '铁料', 'currency.copper': '铜钱' }[charge?.itemId] || charge?.itemId || '';
+      const missingText = missingName && charge?.missing ? `，差 ${missingName}×${charge.missing}` : '';
+      scene._showScreenTip?.(`资源不足，无法修理（需要 ${costLabel}${missingText}）。`, { title: '栅栏修理' });
       return true;
     }
     building.hp = building.maxHp;
@@ -3892,14 +4023,20 @@ export class CampFoundationFlow {
 
   _repairBreach(breach) {
     const scene = this.scene;
+    if (!this._canRepairFence()) {
+      scene._showScreenTip?.('战斗结束后才能修复栅栏。', { title: '缺口修补' });
+      return true;
+    }
     const fenceState = this._campState()?.fence;
-    const style = this.fenceConfig?.styles?.[fenceState?.style];
+    const style = this._resolveFenceStyles()?.[fenceState?.style];
     if (!fenceState || !style) return false;
-    const costs = this.fenceConfig?.repairCosts?.destroyed
-      || [{ itemId: 'resource.wood', quantity: 6 }];
+    const costs = this._fenceRepairCosts('destroyed');
     const charge = this._chargeMaterials(costs, `rebuild:${breach.segId}`);
     if (charge?.ok !== true) {
-      scene._showScreenTip?.('材料不足，无法修补缺口。', { title: '缺口修补' });
+      const costLabel = this._fenceRepairCostLabel(costs);
+      const missingName = { 'resource.wood': '木材', 'resource.iron': '铁料', 'currency.copper': '铜钱' }[charge?.itemId] || charge?.itemId || '';
+      const missingText = missingName && charge?.missing ? `，差 ${missingName}×${charge.missing}` : '';
+      scene._showScreenTip?.(`资源不足，无法修补缺口（需要 ${costLabel}${missingText}）。`, { title: '缺口修补' });
       return true;
     }
     const pieceKind = String(breach.segId).startsWith('camp-fence-gate-') ? 'gate' : 'wall';

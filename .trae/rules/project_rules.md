@@ -532,6 +532,12 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 - **营地营门统一由环生成，不再摆内圈 `camp-gate`**：L1/L2/L3 营地蓝图布局不声明 `camp-gate` 放置物，营门只由环上 gate 边程序化生成（`camp-fence-gate-e<edgeIndex>`）。主营门世界坐标统一走 `CampFoundationFlow.getPrimaryGateWorldPosition()`（边中点、排除 breaches、取最靠南；未建成返回 null）；S02 启程区 `S02-zone-camp-depart` 的 targetOffsets 与 `departNow()` 130px 距离判定都锚定该坐标（经 `onFenceUpdated` 回调同步），不要再写死 `(600, 528)`。
 - **营地交互区随选址平移**：`S02-zone-camp-{forge,workshop,recruit,granary,depart,banner}` 这些区域对象在 S02.json 里是固定坐标，走 `SceneTriggerBindingSystem.setTargetOffsets(targetId → {x,y})` 叠加目标几何偏移（与 placements 组级偏移同 delta；区域几何与 placement 均为世界系、块偏移相消）。偏移后交互命中框/提示/任务标记（`SceneHudUpdater._resolveTaskMarkerPosition` 优先 `resolveBindingAnchor`）一并跟随；无 site 时传 null 清除。不要改 S02.json 的 zone 坐标（旧档/选址前仍按原地交互）。
 
+### 营门开/关两态与蓝图建筑内容库校验（2026-12-25）
+
+- **营门两态贴图**：内容库 `fenceStyles` 每条材质有 `imageId`（墙段）/`gateImageId`（营门关）/`gateOpenImageId`（营门开），关/开贴图同画布（默认营门 `s12.structure.yamenGate`/`yamenGateOpen` 180×110；城墙材质 `city.structure.gateArch`/`gateArchOpen` 200×88）。解析走 `mergeFenceStyles` ← `resolveFenceVisualSpec` 同源；`mergeFenceStyles` 在条目覆盖了 `gateImageId` 却未给 `gateOpenImageId` 时会清掉旧开门图（避免关/开贴图错配）。运行时 `CampFoundationFlow._spawnFenceSegmentEntity` 记录门实体 `campGateClosedImageId/campGateOpenImageId` 并预热开门图，`_setGateOpen` 直接切 `sprite.spriteSheet`；缺独立开门图才退回旋门+半透明兜底。编辑器顶栏「营门预览：开/关」仅预览不落盘。
+- **蓝图建筑必须在内容库中**：蓝图布局所有 `type:'ref'` 对象的 `kind:'building'` 必须在 `library.buildings`、`kind:'item'` 必须在 `library.items`；`validateBlueprintDefinition(raw, { buildingIds, itemIds })` 对缺失引用报错，编辑器属性弹窗、顶栏/列表告警与蓝图保存落盘前共用该校验并阻断保存。新增蓝图建筑/物品或新增蓝图必须先有内容库定义，不允许裸 ref。
+- **营地营型细长轮廓与双朝向门（2026-12-25）**：直营按屏幕轮廓定义为细长六边梭形（±1.15×±0.35，两端收尖、上下平行直墙），偃月营为细长新月（双角上翘、底弧外凸、内凹弧在营心上方；14 点，圆/方等仍走轴向 raw+`projectIso45`）；两者用 `screenOutlineRaw`（`unprojectIso45` 反推 raw）突破 iso45 后轴向矩形 bbox 纵横比被 `Y_SCALE` 锁死的问题。所有营地标准营型默认 2 门（左下 135° + 右下 45° 方向最近边，`FENCE_PRESET_GATE_COUNTS` 全 2）；L1/L2/L3 营地蓝图 `fenceDefaults.gateCount=2` 且 8 个营型 `ringTemplate.gates` 全量同步双门；城池/要塞 `city_wall` 城垣保持单门，编辑器重置标准环/补齐营型按当前门数截断预设双门。改营型轮廓必须复核 540 最小档 L1/L2/L3 建筑占地净空（≥6px）。
+
 ## 模块 15 军令/政令与输入约定（2026-12-22）
 
 - **右键长按轮盘松开必须消费**：`SceneArmyCommandInputFlow._updateWheel` 在结算前无条件 `markMouseClickHandled()`（含圆心取消）；轮盘被模态打断 `_cancel()` 无条件标记；否则 `MovementSystem.handleClickMovement` 会把长按松开当短按右键让玩家走一步。

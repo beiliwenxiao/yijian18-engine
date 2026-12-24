@@ -27,7 +27,7 @@ import {
   getFencePresetDefaultGates,
   resolveFencePresetGateVisual,
   FENCE_SHAPE_PRESET_LIST,
-  DEFAULT_FENCE_STYLES,
+  mergeFenceStyles,
   moveRingVertex,
   insertRingVertex,
   removeRingVertex,
@@ -60,16 +60,15 @@ import { drawFenceSprite, resolveFenceExtrudeLean } from '../src/core/blueprint/
 /** Manifest 贴图缓存（跨蓝图切换复用已解码 Image；模块级，键为 imageId）。 */
 const IMAGE_CACHE = new Map();
 
-/** 栅栏材质选项（与框架 DEFAULT_FENCE_STYLES 同源：木栅栏/拒马/土垒/石垒/城墙）。 */
-const STYLE_OPTIONS = Object.entries(DEFAULT_FENCE_STYLES)
-  .map(([key, style]) => ({ key, label: style?.name || key }));
-
 /**
- * 供材质下拉/外部展示材质选项（与 DEFAULT_FENCE_STYLES 键一致）。
+ * 供材质下拉/外部展示材质选项（工程内容库 fenceStyles 优先，内置 DEFAULT_FENCE_STYLES 兜底；
+ * 换美术资源 / 新增材质只在内容库「栅栏材质」里编辑）。
+ * @param {Array<{id:string, name?:string}>|Object<string,{name?:string}>|null} [styles] - 内容库 fenceStyles 数组或材质表
  * @returns {Array<{key:string, label:string}>}
  */
-export function getBlueprintFenceStyleOptions() {
-  return STYLE_OPTIONS.map(entry => ({ ...entry }));
+export function getBlueprintFenceStyleOptions(styles = null) {
+  const merged = mergeFenceStyles(styles);
+  return Object.entries(merged).map(([key, style]) => ({ key, label: style?.name || key }));
 }
 
 /** 蓝图是否启用栅栏环预览/编辑：营地蓝图默认启用，其他类型需已配置 fenceDefaults 才启用。 */
@@ -199,7 +198,7 @@ export function buildInitialFenceDraft(bp, sceneData, { gateLimit = DEFAULT_FENC
       if (vertices.length < MIN_VERTEX_COUNT || validateVertices(vertices) !== null) continue;
       const presetGates = getFencePresetDefaultGates(preset.id)
         .filter(edge => Number.isInteger(edge) && edge >= 0 && edge < vertices.length)
-        .slice(0, gateLimit);
+        .slice(0, Math.min(gateLimit, fallbackGateCount));
       shapes.push({
         id: preset.id,
         label: getFencePresetLabel(preset.id),
@@ -228,16 +227,31 @@ export function buildInitialFenceDraft(bp, sceneData, { gateLimit = DEFAULT_FENC
  * @param {() => Object} deps.getEditor - 当前 SceneEditor 实例获取器（undo/redo 后 sceneData 会换引用）
  * @param {() => void} [deps.onChange] - 草稿/编辑态/营型切换变化回调（宿主刷新顶栏属性条）
  */
-export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange } = {}) {
+export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange, getFenceStyles } = {}) {
   let editMode = true;
   let styleDraft = null;
   let selectedVertex = -1;
   let drag = null;
+  /** 营门预览开/关（仅编辑器画布预览态，不写入蓝图；运行时由 E 键开关门切换 gateImageId/gateOpenImageId）。 */
+  let gatePreviewOpen = false;
 
   const currentEditor = (fallback = null) => (
     (typeof getEditor === 'function' && getEditor()) || fallback || null
   );
   const currentBlueprint = () => (typeof getBlueprint === 'function' ? getBlueprint() : null) || null;
+  /**
+   * 当前工程栅栏材质来源：宿主注入 getFenceStyles（内容库 fenceStyles 数组/表）优先，
+   * 缺省读编辑器内容库缓存（SceneEditorAssets._contentLib.fenceStyles），最后内置默认兜底。
+   */
+  const resolveStyleLibrary = (editor = null) => {
+    if (typeof getFenceStyles === 'function') {
+      const styles = getFenceStyles();
+      if (styles && typeof styles === 'object') return styles;
+    }
+    const ed = editor || currentEditor();
+    return ed?.assets?._contentLib?.fenceStyles || null;
+  };
+  const resolveSpecFor = (styleKey, editor = null) => resolveFenceVisualSpec(styleKey, resolveStyleLibrary(editor));
   const notifyChange = () => {
     if (typeof onChange === 'function') onChange();
     const ed = currentEditor();
@@ -263,8 +277,9 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     return { draft, shapes, active };
   };
 
-  const activeGateLimit = (shape = null) => resolveFenceVisualSpec(
-    shape?.style || styleDraft || currentBlueprint()?.fenceDefaults?.style || 'wood'
+  const activeGateLimit = (shape = null, editor = currentEditor()) => resolveSpecFor(
+    shape?.style || styleDraft || currentBlueprint()?.fenceDefaults?.style || 'wood',
+    editor
   ).gateLimit;
 
   const readRing = (editor) => {
@@ -293,7 +308,7 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
   const resolvePlanFor = (editor, data) => {
     const bp = currentBlueprint();
     const shape = data.shape;
-    const spec = resolveFenceVisualSpec(shape.style || styleDraft || bp?.fenceDefaults?.style || 'wood');
+    const spec = resolveSpecFor(shape.style || styleDraft || bp?.fenceDefaults?.style || 'wood', editor);
     const gateLimit = spec.gateLimit;
     const gateVisual = resolveFencePresetGateVisual(shape.preset || shape.id);
     const validGates = data.gates
@@ -397,7 +412,7 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     && !editor?.interaction?.isLinking
   );
 
-  const drawGateBadge = (ctx, gate, topY, vpScale) => {
+  const drawGateBadge = (ctx, gate, topY, vpScale, open = false) => {
     const w = 22 / vpScale;
     const h = 15 / vpScale;
     ctx.save();
@@ -412,7 +427,7 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     ctx.font = `${10 / vpScale}px Microsoft YaHei, Arial`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('门', gate.x, topY - h / 2 - 6 / vpScale + 0.5 / vpScale);
+    ctx.fillText(open ? '开' : '关', gate.x, topY - h / 2 - 6 / vpScale + 0.5 / vpScale);
     ctx.restore();
   };
 
@@ -445,7 +460,9 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
    */
   const drawFenceItem = (ctx, editor, item, spec, gateVisual, w, h) => {
     const vpScale = editor.viewport?.scale || 1;
-    const imageId = item.isGate ? spec.gateImageId : spec.imageId;
+    const imageId = item.isGate
+      ? ((gatePreviewOpen && spec.gateOpenImageId) ? spec.gateOpenImageId : spec.gateImageId)
+      : spec.imageId;
     const img = getImage(editor, imageId);
     if (img) {
       const cos = Math.cos(item.angle);
@@ -529,7 +546,7 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     if (!data) return;
     const { vertices, gates, shape, shapes } = data;
 
-    const spec = resolveFenceVisualSpec(shape.style || styleDraft || bp.fenceDefaults?.style || 'wood');
+    const spec = resolveSpecFor(shape.style || styleDraft || bp.fenceDefaults?.style || 'wood', editor);
     const gateLimit = spec.gateLimit;
     const gateVisual = resolveFencePresetGateVisual(shape.preset || shape.id);
     const validGates = gates.filter(edge => Number.isInteger(edge) && edge >= 0 && edge < vertices.length).slice(0, gateLimit);
@@ -552,7 +569,7 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     // 与贴环布局对象按 y 交错遮挡，预览 = 运行时落成表现）；overlay 只补编辑 UI。
     for (const gate of plan.gates) {
       const h = Math.max(48, Math.round(spec.height * 1.1 * gateVisual.gateHeightScale));
-      drawGateBadge(ctx, gate, gate.y - h, vpScale);
+      drawGateBadge(ctx, gate, gate.y - h, vpScale, gatePreviewOpen);
     }
 
     // 选中栅栏环高亮（右侧「选中对象」显示组成块数/每块血量/总血量）
@@ -830,6 +847,8 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
      * 合并按 y 升序绘制（画家算法），编辑器预览遮挡与运行时 worldDepth Y-sort 同口径。
      */
     getRenderItems: editor => collectRenderItems(editor),
+    /** 材质下拉选项：内容库 fenceStyles（叠加内置默认）实时生成，换图/新增材质无需改代码。 */
+    getStyleOptions: () => getBlueprintFenceStyleOptions(resolveStyleLibrary(currentEditor())),
     handleMouseDown,
     handleMouseMove,
     handleMouseUp,
@@ -847,6 +866,16 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
     setStyle(styleKey) {
       if (typeof styleKey !== 'string' || !styleKey.trim()) return;
       styleDraft = styleKey.trim();
+      currentEditor()?.render?.();
+      notifyChange();
+    },
+
+    /** 营门预览开/关（画布按材质 gateImageId / gateOpenImageId 切换，仅预览不落盘）。 */
+    getGatePreviewOpen: () => gatePreviewOpen,
+    setGatePreviewOpen(flag) {
+      const next = flag === true;
+      if (gatePreviewOpen === next) return;
+      gatePreviewOpen = next;
       currentEditor()?.render?.();
       notifyChange();
     },
@@ -894,6 +923,9 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
         presetLabel: getFencePresetLabel(shape.preset || shape.id),
         styleName: spec.name || spec.styleKey,
         styleKey: spec.styleKey,
+        imageId: spec.imageId || '',
+        gateImageId: spec.gateImageId || '',
+        gateOpenImageId: spec.gateOpenImageId || '',
         wallCount,
         gateCount,
         pieceCount,
@@ -945,6 +977,7 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
       styleDraft = bp?.fenceDefaults?.style || 'wood';
       selectedVertex = -1;
       drag = null;
+      gatePreviewOpen = false;
       const currentEd = currentEditor();
       if (currentEd?.fenceSelection) currentEd.fenceSelection = null;
       delete sceneData.meta.campFenceRing;
@@ -1010,12 +1043,13 @@ export function createBlueprintFenceEditor({ getBlueprint, getEditor, onChange }
         return { ok: false, code: 'presetUnknown' };
       }
       const gateLimit = activeGateLimit(shape);
-      const presetGates = getFencePresetDefaultGates(preset)
-        .filter(edge => Number.isInteger(edge) && edge >= 0 && edge < vertices.length)
-        .slice(0, gateLimit);
       const gateCount = Math.max(1, Math.floor(Number(
         data.gates.length || shape.gateCount || currentBlueprint()?.fenceDefaults?.gateCount || 1
       )));
+      // 预设双门（左下+右下）按当前环门数截断：营地（2 门）取双朝向，城垣（1 门）保持单门
+      const presetGates = getFencePresetDefaultGates(preset)
+        .filter(edge => Number.isInteger(edge) && edge >= 0 && edge < vertices.length)
+        .slice(0, Math.min(gateLimit, gateCount));
       const gates = presetGates.length > 0
         ? [...new Set(presetGates)].sort((a, b) => a - b)
         : defaultGateEdges(vertices, gateCount, { gateLimit });

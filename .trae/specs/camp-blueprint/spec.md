@@ -126,6 +126,10 @@
     `fenceConfig.gateImageId` → `style.imageId`）。贴环布局对象（ref）与栅栏段/门合并按 y 升序绘制，同 y 时栅栏先画、
     对象后画（城门楼压住城门门洞；运行时门件实体 `sortYOffset = -0.5` 同口径）。点击命中：贴环 ref 放置物优先于栅栏
     边/墙体带命中（显式顶点手柄仍最高优先），点角楼/门楼不再被栅栏环抢走选中。
+  - **栅栏材质资产化（2026-12-25）**：栅栏材质迁入工程内容库 `library.fenceStyles`（`id/name/imageId/gateImageId/gateOpenImageId/width/height/segmentLength/thickness/maxHp`，初始 6 套与内置默认一致）；内容库新增「栅栏材质」分类（场景编辑器「资源库·内容」Tab 与独立「内容库」页 `LibraryEditor` 双入口：墙段+营门关/开三缩略图、三个 Manifest 静态贴图选择器+72px 预览与尺寸/段长/厚度/血量字段、保存前校验图片已登记与数值为正；场景 Tab 不可拖入场景、点击弹窗编辑，内容库页为结构化详情面板），换美术直接改内容库即可。解析统一走 `mergeFenceStyles(libraryStyles, runtimeOverrides)`：内置 `DEFAULT_FENCE_STYLES` ← 内容库 `fenceStyles` ← 运行时 `fenceConfig.styles`（S02 只保留 `costs` 覆盖，不再 spread 视觉常量）；编辑器顶栏材质下拉由内容库实时生成（可新增自定义材质 id），运行时 `CampFoundationFlow._resolveFenceStyles()` 与编辑器 `resolveFenceVisualSpec` 同源。
+  - **营型细长轮廓与双朝向门（2026-12-25）**：直营改为屏幕轮廓定义的细长六边梭形（归一化 ±1.15 × ±0.35，两端收尖、上下平行直墙，宽高比 3.29）；偃月营改为细长新月（14 点：双角上翘、底弧外凸、内凹弧在营心上方不切营心，宽高比 2.58；两门分列左下/右下外弧段边 2、5）；两者经 `screenOutlineRaw`（`unprojectIso45` 反推）定义 raw 坐标，绕过 ground 轴向矩形在斜 45° 投影后 bbox 纵横比被 `Y_SCALE` 锁死的问题。两类新轮廓在 540 最小档对 L1/L2/L3 蓝图建筑占地净空 ≥16px（直营 25.9px、偃月营 16.2px）。全部 8 种营地标准预设默认双门（左下 135° + 右下 45°），`FENCE_PRESET_GATE_COUNTS` 全 2；L1/L2/L3 蓝图 `fenceDefaults.gateCount=2`、24 个营型 `ringTemplate.gates` 同步双门；编辑器「重置标准环」/补齐缺失营型按当前环门数截断预设双门（城垣单门不受影响）。
+  - **营门开/关两态（2026-12-25）**：每个材质配关门 `gateImageId` 与开门 `gateOpenImageId`（默认营门 `s12.structure.yamenGate`/`s12.structure.yamenGateOpen` 180×110；城墙材质城门门洞 `city.structure.gateArch`/`city.structure.gateArchOpen` 200×88，关/开同画布）。运行时 `_spawnFenceSegmentEntity` 记录 `campGateClosedImageId/campGateOpenImageId` 并预热开门贴图（免首次开门空帧），`_setGateOpen` 切换 `sprite.spriteSheet`（无独立开门图时保留旋门+半透明兜底），碰撞开关不变、`fence.gateOpen` 持久化与读档还原沿用；蓝图编辑器顶栏「营门预览：关/开」切换画布预览贴图与门徽（关/开），仅预览不落盘，新载入蓝图重置为关门态。
+  - **蓝图建筑内容库校验（2026-12-25）**：蓝图布局中所有 `type:'ref'` 对象（`kind:'building'` 对照 `library.buildings`、`kind:'item'` 对照 `library.items`）必须存在于内容库；`validateBlueprintDefinition(raw, { existing, itemIds, buildingIds, currentId })` 对缺失引用报错，编辑器属性弹窗校验、顶栏/列表告警与蓝图保存（`onSceneChange` 落盘前）共用同一校验并阻断保存。当前全部蓝图引用（15 建筑 + 4 物品）均已核对在内容库中。
   - **2.5D 厚度（2026-12-23）**：平面贴图单层竖立像纸片——运行时 `EntityRenderer2D` 的 `groundAlign` 分支与
     编辑器预览统一调用框架层 `src/core/blueprint/FenceSpriteDraw.js`：按贴图 alpha 剪影向下挤出约 8.5% 贴图高度
     的暗色侧厚（底边基线不动，镂空处/底边露出暗色厚度面），剪影按贴图对象缓存为离屏画布（每张只生成一次，
@@ -369,12 +373,12 @@
 3. **形状只做外观、段数、门位差异**：第一阶段不带驻防/耗材等数值加成，避免引入数值平衡。
    2026-12-24 修订（方案 B 差异化）：8 种预设轮廓重画为可辨形状（16 边近圆 / 近正方 / 窄长条 /
    尖角六边 / 大倒角八角 / 外凸六瓣 / 内凹新月 / 四角角台重垒方营），并按预设增加门样式增强：
-   `FENCE_PRESET_DEFAULT_GATES`（直营、重垒方营各 2 门，其余单门）与
+   `FENCE_PRESET_DEFAULT_GATES`（2026-12-25 用户裁定「所有营地都要有左下和右下两个朝向」：全部标准营型统一 2 门，分别落在左下 135° 与右下 45° 方向最近边；L1/L2/L3 营地蓝图 `fenceDefaults.gateCount=2` 且 8 个营型 `ringTemplate.gates` 同步为双门；城池/要塞 `city_wall` 城垣保持单门）与
    `resolveFencePresetGateVisual`（门宽 `segmentLength×gateLengthFactor`、门高 `style.height×1.1×gateHeightScale`）；
    门件宽度仍以 `planRingSegments` 在门位边居中放置并拆分剩余边段（防止整条长边拉成巨门），
    栅栏状态与选址规划持久化 `preset` 供预览/落成/缺口修补共用。
-   2026-12-24 斜 45° 2.5D 追加：预设原始轴向轮廓经 `projectIso45` 统一旋成菱形并整体缩 0.70（`ISO45_PRESET_SHRINK`），单门默认朝左下、
-   双门默认朝左下+右下；营地蓝图布局、S02 营地交互区与 `TPL-S02-camp` 绕 anchored 锚点按 `T*0.88` 旋转后再同步收 0.70（总缩放 0.88×0.70）；
+   2026-12-24 斜 45° 2.5D 追加：预设原始轴向轮廓经 `projectIso45` 统一旋成菱形并整体缩 0.70（`ISO45_PRESET_SHRINK`），
+   门位默认朝左下+右下；营地蓝图布局、S02 营地交互区与 `TPL-S02-camp` 绕 anchored 锚点按 `T*0.88` 旋转后再同步收 0.70（总缩放 0.88×0.70）；
    营地 L1/L2/L3 布局统一按该变换落盘（L2 曾漏变换导致 660/540 档必报无法扎营），偃月营内弧须位于营心外南侧（不得穿过营心），
    边界建筑按 540 档最小净空微调；地形贴合对放置物的占位校验只按地面 footprint（半宽 + 半深×`Y_SCALE`，缺 footprint 时宽 64/深 32），不按精灵屏幕高度；
    要塞/城池改为营地式程序化城垣环（`cityWallSmall` 材质 + square 菱形环，campRadius fortress 400 / city 420，墙段由 fence overlay 绘制，角楼/门楼对齐环顶点/左下门边），pass 按 `T*0.9` 旋转；

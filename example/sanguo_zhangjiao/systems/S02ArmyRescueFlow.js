@@ -35,10 +35,11 @@ import {
   S02_BEGGAR_GENERAL_TITLE
 } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
+import { celebrateRecruitedFollowers } from './SanguoUnitCelebration.js';
 import { CampFoundationFlow } from './CampFoundationFlow.js';
 import {
-  DEFAULT_FENCE_STYLES,
   DEFAULT_FENCE_GATE_IMAGE_ID,
+  DEFAULT_FENCE_GATE_OPEN_IMAGE_ID,
   DEFAULT_FENCE_GATE_LIMIT
 } from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
 import { resolveSceneSpatialGeometry } from '../../../src/core/scene/SceneSpatialGeometry.js';
@@ -178,7 +179,7 @@ export class S02ArmyRescueCoordinator {
       },
       // M2 营建（camp-building-plan.md：锚点吸附选址 + 栅栏环）：
       // 单体建筑清单（弓箭坊/营房/粮仓/箭塔；铁匠铺由剧情播种，不进营建菜单）；
-      // 栅栏五材质（木栅栏/拒马/土垒/石垒/城墙；视觉参数共享框架 DEFAULT_FENCE_STYLES，要塞/城池/关隘蓝图同源复用），一次成圈 + 调整模式。
+      // 栅栏六材质（木栅栏/拒马/土垒/石垒/城墙/城墙·小；视觉与血量来自工程内容库 library.fenceStyles，本文件只配建造成本），一次成圈 + 调整模式。
       // 营地大小（2026-12-22 用户裁定扩大 3 倍）：原 260 → 780（选址档 540/660/780）。
       campRadius: 780,
       buildables: [
@@ -226,27 +227,25 @@ export class S02ArmyRescueCoordinator {
         }
       },
       fence: {
-        // 视觉参数（名称/贴图/宽高/段长/厚度）共享框架层 DEFAULT_FENCE_STYLES（与蓝图编辑器真贴图预览同源）
+        // 栅栏材质资产化（2026-12-25）：视觉参数（名称/贴图/门贴图/宽高/段长/厚度/血量）
+        // 全部来自工程内容库 library.fenceStyles（内容库「栅栏材质」可编辑换美术），
+        // 这里只保留 S02 场景的建造成本覆盖（maxHp 等数值由内容库/内置默认提供）。
         styles: {
-          wood: { ...DEFAULT_FENCE_STYLES.wood, maxHp: 120,
-            costs: [{ itemId: 'resource.wood', quantity: 24 }] },
-          barricade: { ...DEFAULT_FENCE_STYLES.barricade, maxHp: 180,
-            costs: [{ itemId: 'resource.wood', quantity: 18 }, { itemId: 'resource.iron', quantity: 4 }] },
-          wall: { ...DEFAULT_FENCE_STYLES.wall, maxHp: 300,
-            costs: [{ itemId: 'resource.wood', quantity: 10 }, { itemId: 'resource.iron', quantity: 8 }] },
-          stone: { ...DEFAULT_FENCE_STYLES.stone, maxHp: 420,
-            costs: [{ itemId: 'resource.wood', quantity: 12 }, { itemId: 'resource.iron', quantity: 16 }] },
-          cityWall: { ...DEFAULT_FENCE_STYLES.cityWall, maxHp: 600,
-            costs: [{ itemId: 'resource.wood', quantity: 14 }, { itemId: 'resource.iron', quantity: 24 }] },
-          cityWallSmall: { ...DEFAULT_FENCE_STYLES.cityWallSmall, maxHp: 480,
-            costs: [{ itemId: 'resource.wood', quantity: 12 }, { itemId: 'resource.iron', quantity: 18 }] }
+          wood: { costs: [{ itemId: 'resource.wood', quantity: 24 }] },
+          barricade: { costs: [{ itemId: 'resource.wood', quantity: 18 }, { itemId: 'resource.iron', quantity: 4 }] },
+          wall: { costs: [{ itemId: 'resource.wood', quantity: 10 }, { itemId: 'resource.iron', quantity: 8 }] },
+          stone: { costs: [{ itemId: 'resource.wood', quantity: 12 }, { itemId: 'resource.iron', quantity: 16 }] },
+          cityWall: { costs: [{ itemId: 'resource.wood', quantity: 14 }, { itemId: 'resource.iron', quantity: 24 }] },
+          cityWallSmall: { costs: [{ itemId: 'resource.wood', quantity: 12 }, { itemId: 'resource.iron', quantity: 18 }] }
         },
         defaultRadius: 220,
         gateLimit: DEFAULT_FENCE_GATE_LIMIT,
         gateImageId: DEFAULT_FENCE_GATE_IMAGE_ID,
+        gateOpenImageId: DEFAULT_FENCE_GATE_OPEN_IMAGE_ID,
+        // 战后修复栅栏：材料 + 铜钱（铜钱走战略物资账本 currency.copper，材料走背包物品）
         repairCosts: {
-          damaged: [{ itemId: 'resource.wood', quantity: 2 }],
-          destroyed: [{ itemId: 'resource.wood', quantity: 6 }]
+          damaged: [{ itemId: 'resource.wood', quantity: 2 }, { itemId: 'currency.copper', quantity: 10 }],
+          destroyed: [{ itemId: 'resource.wood', quantity: 6 }, { itemId: 'currency.copper', quantity: 30 }]
         }
       },
       // 营心回退（M3 程序化栅栏/读档对账）：campFoundation.position 运行态丢失时
@@ -2180,7 +2179,19 @@ export class S02ArmyRescueCoordinator {
    */
   recruitYellow() {
     if (this._storyFact('s02RecruitDone') === true) return { ok: true, idempotent: true };
-    this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-yellow80', authoritative: true });
+    const spawn = this.scene.context?.services?.placements?.spawn?.({ group: 'S02-army-yellow80', authoritative: true });
+    // 入列的黄巾信众：挥拳 + 头顶「苍天已死、黄天当立」（与触发器的 spawnPlacements 竞态时按放置点前缀兜底）
+    Promise.resolve(spawn)
+      .then(result => {
+        if (result?.ok !== true) return;
+        const spawned = Array.isArray(result.entities) ? result.entities : [];
+        const entities = spawned.length > 0
+          ? spawned
+          : (this.scene.entityStore?.all || []).filter(entity =>
+            String(entity?.placementId || '').startsWith('S02-army-yellow80-'));
+        celebrateRecruitedFollowers(this.scene, entities);
+      })
+      .catch(() => {});
     this._stewardProjectionTicks = Math.max(this._stewardProjectionTicks, 30);
     this.scene._showScreenTip?.('八十名黄巾信众当场入列。', { title: '招兵' });
     return { ok: true, recruited: 80 };

@@ -622,8 +622,8 @@ export class EditorDataManager {
     return config;
   }
 
-  /** 校验建筑蓝图属性（编辑器弹窗保存前调用；itemIds 可选用于校验物品库存在性）。 */
-  validateBuildingBlueprint(gameId, meta, { currentId = null, itemIds = null } = {}) {
+  /** 校验建筑蓝图属性（编辑器弹窗保存前调用；itemIds/buildingIds 可选用于校验物品库/建筑库存在性）。 */
+  validateBuildingBlueprint(gameId, meta, { currentId = null, itemIds = null, buildingIds = null } = {}) {
     const existing = this.getBuildingBlueprints(gameId);
     const payload = {
       ...(currentId ? (this.getBuildingBlueprint(gameId, currentId) || {}) : {}),
@@ -634,7 +634,12 @@ export class EditorDataManager {
     } else if (!payload.scene.meta) {
       payload.scene = { ...payload.scene, meta: { campAnchor: { x: 640, y: 360 } } };
     }
-    return validateBlueprintDefinition(payload, { existing, currentId: currentId || meta?.id || null, itemIds });
+    return validateBlueprintDefinition(payload, {
+      existing,
+      currentId: currentId || meta?.id || null,
+      itemIds,
+      buildingIds
+    });
   }
 
   deleteBuildingBlueprint(gameId, blueprintId) {

@@ -398,7 +398,7 @@
         "example/sanguo_zhangjiao/config/building-blueprints.json"
       ],
       "schemas": ["CITY_SCHEMA"],
-      "content": { "projectKeys": ["construction", "buildingNpc", "buildingBlueprints"], "library": ["buildings"] }
+      "content": { "projectKeys": ["construction", "buildingNpc", "buildingBlueprints"], "library": ["buildings", "fenceStyles"] }
     },
     {
       "id": "narrative",

@@ -35,8 +35,10 @@ export const Y_SCALE = 0.6;
 export const ISO45_PRESET_SHRINK = 0.7;
 /** 2.5D 地面贴合（transform.groundAlign）最小水平轴系数（EntityRenderer2D 与编辑器预览共用单一来源）。 */
 export const GROUND_ALIGN_MIN_COS = 0.35;
-/** 默认营门贴图 id（与运行时 fenceConfig.gateImageId 同口径）。 */
+/** 默认营门关门贴图 id（与运行时 fenceConfig.gateImageId 同口径）。 */
 export const DEFAULT_FENCE_GATE_IMAGE_ID = 's12.structure.yamenGate';
+/** 默认营门开门贴图 id（与默认关门贴图同画布 180×110）。 */
+export const DEFAULT_FENCE_GATE_OPEN_IMAGE_ID = 's12.structure.yamenGateOpen';
 /** 默认每环营门数上限（与运行时 fenceConfig.gateLimit 同口径）。 */
 export const DEFAULT_FENCE_GATE_LIMIT = 2;
 /** 玩家选址最小半径（CampSitePanel 尺寸档 540/660/780 最小档），用于蓝图环模板最小间距换算。 */
@@ -117,35 +119,105 @@ export function unprojectIso45(x, y) {
 }
 
 /**
- * 默认栅栏材质视觉参数（S02 fence.styles 同源：宿主直接 spread 这些字段再补 maxHp/costs；
- * 编辑器预览用纯视觉字段，不引用战斗/经济数值，也不反向依赖 demo 配置）。
+ * 内置栅栏材质默认参数（工程内容库 `library.fenceStyles` 缺省/测试环境兜底）。
+ * 栅栏材质已资产化到内容库（2026-12-25）：编辑器内容库「栅栏材质」可增删改贴图/尺寸/血量，
+ * 解析时按 DEFAULT_FENCE_STYLES ← 内容库 fenceStyles ← 运行时覆盖（costs 等）合并，见 mergeFenceStyles。
+ * 编辑器预览用纯视觉字段，不引用战斗/经济数值，也不反向依赖 demo 配置。
  */
 export const DEFAULT_FENCE_STYLES = Object.freeze({
   wood: Object.freeze({
     name: '木栅栏', imageId: 's10.construction.simpleWall',
+    gateImageId: 's12.structure.yamenGate', gateOpenImageId: 's12.structure.yamenGateOpen',
     width: 150, height: 100, segmentLength: 110, thickness: 12, maxHp: 120
   }),
   barricade: Object.freeze({
     name: '拒马', imageId: 's10.construction.barricade',
+    gateImageId: 's12.structure.yamenGate', gateOpenImageId: 's12.structure.yamenGateOpen',
     width: 128, height: 84, segmentLength: 96, thickness: 14, maxHp: 180
   }),
   wall: Object.freeze({
     name: '土垒', imageId: 's10.construction.earthRampart',
+    gateImageId: 's12.structure.yamenGate', gateOpenImageId: 's12.structure.yamenGateOpen',
     width: 150, height: 100, segmentLength: 130, thickness: 20, maxHp: 300
   }),
   stone: Object.freeze({
     name: '石垒', imageId: 's10.construction.stoneRampart',
+    gateImageId: 's12.structure.yamenGate', gateOpenImageId: 's12.structure.yamenGateOpen',
     width: 150, height: 100, segmentLength: 124, thickness: 26, maxHp: 420
   }),
   cityWall: Object.freeze({
-    name: '城墙', imageId: 'city.structure.wall', gateImageId: 'city.structure.gateArch',
+    name: '城墙', imageId: 'city.structure.wall',
+    gateImageId: 'city.structure.gateArch', gateOpenImageId: 'city.structure.gateArchOpen',
     width: 160, height: 96, segmentLength: 140, thickness: 28, maxHp: 600
   }),
   cityWallSmall: Object.freeze({
-    name: '城墙·小', imageId: 'city.structure.wall', gateImageId: 'city.structure.gateArch',
+    name: '城墙·小', imageId: 'city.structure.wall',
+    gateImageId: 'city.structure.gateArch', gateOpenImageId: 'city.structure.gateArchOpen',
     width: 120, height: 72, segmentLength: 112, thickness: 22, maxHp: 480
   })
 });
+
+/** 栅栏材质可合并字段（内容库 fenceStyles / 运行时覆盖写入这些字段；其余附加字段如 costs 原样保留）。 */
+const FENCE_STYLE_MERGE_FIELDS = ['name', 'imageId', 'gateImageId', 'gateOpenImageId', 'width', 'height', 'segmentLength', 'thickness', 'maxHp'];
+
+/** 规范化栅栏材质清单为 [id, definition] 列表：兼容内容库数组（含 id 字段）与运行时/预览对象表。 */
+function normalizeFenceStyleEntries(styles) {
+  if (!styles) return [];
+  if (Array.isArray(styles)) {
+    return styles
+      .filter(entry => entry && typeof entry === 'object' && typeof entry.id === 'string' && entry.id.trim())
+      .map(entry => [entry.id.trim(), entry]);
+  }
+  if (typeof styles === 'object') {
+    return Object.entries(styles).filter(([id, entry]) => (
+      typeof id === 'string' && id.trim() && entry && typeof entry === 'object'
+    ));
+  }
+  return [];
+}
+
+/**
+ * 合并栅栏材质定义（编辑器预览 / 内容库 / 运行时共用单一来源）：
+ * 内置 DEFAULT_FENCE_STYLES ← 工程内容库 `library.fenceStyles` ← 运行时覆盖（fenceConfig.styles，如 costs/数值）。
+ * 只合并已定义字段：运行时覆盖未写贴图字段时不会清空内容库的 imageId / gateImageId / gateOpenImageId；
+ * 内容库新增的自定义材质 id 可直接被蓝图 fenceDefaults.style / 运行时配置引用。
+ * @param {Array<{id:string}>|Object<string,Object>|null} libraryStyles - 内容库 fenceStyles
+ * @param {Object<string,Object>|null} runtimeOverrides - 运行时 fenceConfig.styles（数值/消耗覆盖）
+ * @returns {Object<string,Object>} 合并后的材质表
+ */
+export function mergeFenceStyles(libraryStyles = null, runtimeOverrides = null) {
+  const merged = {};
+  for (const [id, style] of Object.entries(DEFAULT_FENCE_STYLES)) merged[id] = { ...style };
+  const apply = (source) => {
+    for (const [rawId, entry] of normalizeFenceStyleEntries(source)) {
+      const id = rawId.trim();
+      const next = { ...(merged[id] || {}) };
+      for (const field of FENCE_STYLE_MERGE_FIELDS) {
+        const value = entry[field];
+        if (value === undefined || value === null || value === '') continue;
+        if (typeof value === 'string') {
+          if (value.trim()) next[field] = value.trim();
+          continue;
+        }
+        const num = Number(value);
+        if (Number.isFinite(num) && num > 0) next[field] = num;
+      }
+      // 保留附加字段（costs 等运行时/内容字段）
+      for (const key of Object.keys(entry)) {
+        if (key === 'id' || FENCE_STYLE_MERGE_FIELDS.includes(key)) continue;
+        next[key] = entry[key];
+      }
+      // 关门贴图被覆盖却未给开门贴图：不沿用旧开门图，避免关/开贴图错配（解析回退关门图）
+      const hasGate = typeof entry.gateImageId === 'string' && entry.gateImageId.trim();
+      const hasGateOpen = typeof entry.gateOpenImageId === 'string' && entry.gateOpenImageId.trim();
+      if (hasGate && !hasGateOpen) delete next.gateOpenImageId;
+      merged[id] = next;
+    }
+  };
+  apply(libraryStyles);
+  apply(runtimeOverrides);
+  return merged;
+}
 
 const distance = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
 const finiteNumber = (value) => (
@@ -349,21 +421,30 @@ export function defaultGateEdges(vertices, count = 1, { gateLimit = 2 } = {}) {
 
 /**
  * 解析栅栏材质视觉参数（编辑器真贴图预览与运行时配置共用同一解析顺序）：
- * 优先 styles[styleKey]（运行时 fenceConfig.styles），再回退 DEFAULT_FENCE_STYLES[styleKey]，最后 wood。
- * 门贴图优先级：显式 gateImageId 参数 → 材质自身 gateImageId（城墙材质=城门门洞）→ 默认营门贴图。
+ * 以 mergeFenceStyles(styles) 合并（内置默认 ← 内容库 fenceStyles ← 运行时覆盖），取 styles[styleKey]；
+ * 未命中回退 wood。调用方可直接传工程内容库 `library.fenceStyles` 数组或合并后的对象表。
+ * 门贴图优先级：显式 gateImageId 参数 → 材质自身 gateImageId（城墙材质=城门门洞）→ 默认营门贴图；
+ * 开门贴图（gateOpenImageId）同理：显式参数 → 材质自身 / 默认开门图 → 回退关门图（运行时保留旋门兜底）。
  */
 export function resolveFenceVisualSpec(styleKey, styles = null, {
   gateImageId = '',
+  gateOpenImageId = '',
   gateLimit = DEFAULT_FENCE_GATE_LIMIT
 } = {}) {
   const requested = typeof styleKey === 'string' && styleKey.trim() ? styleKey.trim() : 'wood';
-  const runtimeStyle = styles && typeof styles === 'object' ? styles[requested] : null;
-  const hasRuntime = Boolean(runtimeStyle && typeof runtimeStyle === 'object' && runtimeStyle.imageId);
-  const matched = hasRuntime ? runtimeStyle : DEFAULT_FENCE_STYLES[requested];
-  const base = matched || DEFAULT_FENCE_STYLES.wood;
+  const mergedStyles = mergeFenceStyles(styles);
+  const matched = mergedStyles[requested] || null;
+  const base = matched || mergedStyles.wood || DEFAULT_FENCE_STYLES.wood;
   const styleGateImageId = typeof base.gateImageId === 'string' && base.gateImageId.trim()
     ? base.gateImageId.trim()
     : '';
+  const styleGateOpenImageId = typeof base.gateOpenImageId === 'string' && base.gateOpenImageId.trim()
+    ? base.gateOpenImageId.trim()
+    : '';
+  const resolvedGateImageId = gateImageId || styleGateImageId || DEFAULT_FENCE_GATE_IMAGE_ID;
+  const resolvedGateOpenImageId = gateOpenImageId
+    || (gateImageId ? '' : styleGateOpenImageId)
+    || resolvedGateImageId;
   return {
     styleKey: matched ? requested : 'wood',
     name: base.name || DEFAULT_FENCE_STYLES.wood.name,
@@ -373,7 +454,8 @@ export function resolveFenceVisualSpec(styleKey, styles = null, {
     segmentLength: Math.max(48, Number(base.segmentLength) || DEFAULT_FENCE_STYLES.wood.segmentLength),
     thickness: Number(base.thickness) || DEFAULT_FENCE_STYLES.wood.thickness,
     maxHp: Number(base.maxHp) > 0 ? Number(base.maxHp) : (Number(DEFAULT_FENCE_STYLES.wood.maxHp) || 0),
-    gateImageId: gateImageId || styleGateImageId || DEFAULT_FENCE_GATE_IMAGE_ID,
+    gateImageId: resolvedGateImageId,
+    gateOpenImageId: resolvedGateOpenImageId,
     gateLimit: Math.max(1, Math.floor(Number(gateLimit) || DEFAULT_FENCE_GATE_LIMIT))
   };
 }
@@ -564,13 +646,29 @@ function sixFlowerNormalizedVertices(rx, ry, innerScale = 0.93) {
   return vertices;
 }
 
+/**
+ * 屏幕归一化轮廓 → 原始轴向坐标（projectIso45 的逆推）：
+ * 使 buildNormalizedFencePresetVertices 输出精确的目标屏幕轮廓（已含 ISO45_PRESET_SHRINK）。
+ * 直营/偃月营按屏幕形态直接设计（细长梭形 / 新月），避免 ground 轴向矩形在斜 45° 投影后被 bbox 纵横比锁死。
+ */
+function screenOutlineRaw(normalizedScreenPoints) {
+  return normalizedScreenPoints.map(([x, y]) => {
+    const raw = unprojectIso45(x / ISO45_PRESET_SHRINK, y / ISO45_PRESET_SHRINK);
+    return [round4(raw.x), round4(raw.y)];
+  });
+}
+
 /** 预设原始（屏幕轴向、未斜切）轮廓：先在轴向坐标系里定义，再统一经 projectIso45 旋成菱形。 */
 function rawFencePresetVertices(key) {
   if (key === 'square') {
     return [[-0.84, -0.68], [0.84, -0.68], [0.84, 0.68], [-0.84, 0.68]];
   }
   if (key === 'straight') {
-    return [[-1.18, -0.46], [1.18, -0.46], [1.18, 0.46], [-1.18, 0.46]];
+    // 直营（细长六边梭形，2026-12-25 拉长收窄）：两端收尖、上下为平行直墙；
+    // 中段宽度仍覆盖 540 最小档的蓝图建筑占地（L2/L3 净空 ≥25px）。
+    return screenOutlineRaw([
+      [-1.15, 0], [-0.5, -0.35], [0.5, -0.35], [1.15, 0], [0.5, 0.35], [-0.5, 0.35]
+    ]);
   }
   if (key === 'hexagon') return ellipseNormalizedVertices(0.92, 0.78, 6);
   if (key === 'octagon') {
@@ -581,12 +679,13 @@ function rawFencePresetVertices(key) {
   }
   if (key === 'sixflower') return sixFlowerNormalizedVertices(1.15, 0.86, 0.7);
   if (key === 'yanyue') {
-    // 新月形：北侧外弧凸起，南侧内弧凹入（门位于凹弧正中边 idx8）；
-    // 内弧必须落在营心外南侧，不能穿过营心，否则营心与南侧建筑会落在环外导致无法扎营。
-    return [
-      [-1.14, 0.18], [-0.9873, -0.25], [-0.57, -0.5648], [0, -0.68], [0.57, -0.5648], [0.9873, -0.25],
-      [1.14, 0.18], [0.86, 0.78], [0.44, 0.66], [-0.44, 0.66], [-0.86, 0.78]
-    ];
+    // 偃月营（细长新月，2026-12-25）：双角上翘、底弧外凸呈月牙；内凹弧位于营心上方，
+    // 营心与蓝图建筑（540 最小档净空 ≥16px）仍落在环内；两门分列左下/右下外弧段（边 2、5）。
+    return screenOutlineRaw([
+      [-1.15, -0.52], [-1.04, -0.08], [-0.74, 0.2], [-0.34, 0.34], [0.04, 0.37],
+      [0.4, 0.32], [0.72, 0.18], [1.02, -0.06], [1.15, -0.52],
+      [0.9, -0.42], [0.46, -0.345], [0, -0.33], [-0.46, -0.345], [-0.9, -0.42]
+    ]);
   }
   if (key === 'square_fort') {
     // 重垒方营：方体四角外凸角台 + 墙段内收台阶（角台在四角外伸）
@@ -603,7 +702,7 @@ function rawFencePresetVertices(key) {
 /**
  * 预设 → 归一化环顶点（未知预设回退 circle，不返回空）。
  * 2026-12-24 轮廓差异化 + 斜 45° 2.5D：原始轮廓经 projectIso45 旋成菱形，
- * 圆营 16 边 / 方营菱形 / 直营窄菱 / 六角营 / 八边营 / 六花营 / 偃月营 / 重垒方营四角角台。
+ * 圆营 16 边 / 方营菱形 / 直营细长六边梭 / 六角营 / 八边营 / 六花营 / 偃月营细长新月 / 重垒方营四角角台。
  */
 export function buildNormalizedFencePresetVertices(preset) {
   const key = typeof preset === 'string' && preset.trim() ? preset.trim() : 'circle';
@@ -613,19 +712,19 @@ export function buildNormalizedFencePresetVertices(preset) {
   });
 }
 
-/** 各预设默认门数（直营/重垒方营为双门，其余单门；与蓝图 gateCount 默认同口径）。 */
+/** 各预设默认门数（2026-12-25 用户裁定：所有营地都要有左下、右下两个朝向 → 标准营型统一双门）。 */
 const FENCE_PRESET_GATE_COUNTS = Object.freeze({
-  circle: 1,
-  square: 1,
+  circle: 2,
+  square: 2,
   straight: 2,
-  hexagon: 1,
-  octagon: 1,
-  sixflower: 1,
-  yanyue: 1,
+  hexagon: 2,
+  octagon: 2,
+  sixflower: 2,
+  yanyue: 2,
   square_fort: 2
 });
 
-/** 斜 45° 菱形默认门位方向（屏幕角度）：单门朝左下；双门分列左下、右下。 */
+/** 斜 45° 菱形默认门位方向（屏幕角度）：单门朝左下；双门分列左下、右下（所有营地标准预设均为双门）。 */
 const ISO45_SINGLE_GATE_TARGET = 135;
 const ISO45_DOUBLE_GATE_TARGETS = Object.freeze([135, 45]);
 

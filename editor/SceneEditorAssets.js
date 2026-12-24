@@ -2294,7 +2294,10 @@ export class SceneEditorAssets {
       { key: 'resourceNodes', label: '资源节点', kind: 'resourceNode' },
       { key: 'shops', label: '商店', kind: 'shop' },
       { key: 'vehicles', label: '载具', kind: 'vehicle' },
-      { key: 'buildings', label: '建筑', kind: 'building' }
+      { key: 'buildings', label: '建筑', kind: 'building' },
+      // 栅栏材质资产（不可拖入场景，只作蓝图栅栏环/运行时材质来源：换美术改这里的
+      // imageId/gateImageId（关门）/gateOpenImageId（开门））
+      { key: 'fenceStyles', label: '栅栏材质', kind: null, nonPlaceable: true }
     ];
   }
 
@@ -2330,6 +2333,35 @@ export class SceneEditorAssets {
       list.innerHTML = '<div style="padding:10px;color:#666;text-align:center;font-size:11px;">该分类暂无定义<br>点「+ 新增定义」</div>';
       return;
     }
+    // 栅栏材质资产（内容库 fenceStyles）：墙段 + 营门（关/开）三缩略图，不可拖入场景，点击编辑定义
+    if (catKey === 'fenceStyles') {
+      const thumbnail = (resource, label) => {
+        if (resource?.url) {
+          return `<div title="${escapeHtml(label)}：${escapeHtml(resource.imageId)}" style="width:30px;height:30px;border:1px solid #50c88c;border-radius:4px;background:rgba(80,200,140,0.15);overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none;"><img src="${escapeHtml(resource.url)}" alt="${escapeHtml(label)}" style="width:100%;height:100%;object-fit:contain;"></div>`;
+        }
+        return `<div title="${escapeHtml(label)} 缺图：${escapeHtml(resource?.imageId || '未设置')}" style="width:30px;height:30px;border:1px solid #d86b6b;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#ff9a9a;flex:none;">缺图</div>`;
+      };
+      list.innerHTML = entries.map(definition => {
+        const wall = this._resolveManifestVisualImage(definition.imageId);
+        const gate = this._resolveManifestVisualImage(definition.gateImageId);
+        const gateOpen = this._resolveManifestVisualImage(definition.gateOpenImageId);
+        const meta = `尺寸 ${Number(definition.width) || 0}×${Number(definition.height) || 0} · 段长 ${Number(definition.segmentLength) || 0} · 血量 ${Number(definition.maxHp) || 0}`;
+        return `
+      <div class="asset-item content-item" draggable="false"
+           data-cat="fenceStyles" data-ref="${escapeHtml(definition.id)}"
+           title="点击编辑栅栏材质定义（墙段/营门关·开贴图、尺寸、段长、血量）">
+        <div style="display:flex;gap:4px;align-items:center;flex:none;">
+          ${thumbnail(wall, '墙段')}
+          ${thumbnail(gate, '营门（关）')}
+          ${thumbnail(gateOpen, '营门（开）')}
+        </div>
+        <span style="width:100%;word-break:break-all;">${escapeHtml(definition.name || definition.id)} <small style="color:#8aa;">${escapeHtml(definition.id)}</small></span>
+        <small style="display:block;width:100%;color:#b9c7e6;font-size:9px;line-height:1.3;">${escapeHtml(meta)}</small>
+      </div>`;
+      }).join('');
+      this._bindContentClickHandlers(list, catKey);
+      return;
+    }
     list.innerHTML = entries.map(definition => {
       const visual = this.resolvePlacementVisual({ type: 'ref', kind: cat.kind, ref: definition.id, x: 0, y: 0 });
       const preview = visual?.url
@@ -2349,6 +2381,11 @@ export class SceneEditorAssets {
     }).join('');
     this._bindAssetDrag(list);
     // 点击条目 → 在右侧属性面板编辑该定义
+    this._bindContentClickHandlers(list, catKey);
+  }
+
+  /** 内容库条目点击 → 打开定义编辑弹窗（fenceStyles 等不可拖拽分类共用）。 */
+  _bindContentClickHandlers(list, catKey) {
     list.querySelectorAll('.content-item').forEach(element => {
       element.addEventListener('click', () => {
         const ref = element.dataset.ref;
@@ -2371,6 +2408,17 @@ export class SceneEditorAssets {
     if (catKey === 'items') {
       tpl.type = 'material';
       tpl.imageId = '';
+    }
+    if (catKey === 'fenceStyles') {
+      // 栅栏材质草稿默认值（墙段/营门关·开贴图在编辑弹窗里从 Manifest 选择）
+      tpl.imageId = '';
+      tpl.gateImageId = '';
+      tpl.gateOpenImageId = '';
+      tpl.width = 150;
+      tpl.height = 100;
+      tpl.segmentLength = 110;
+      tpl.thickness = 12;
+      tpl.maxHp = 120;
     }
     this._contentLib[catKey].push(tpl);
     this.updateContentList();

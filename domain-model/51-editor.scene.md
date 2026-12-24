@@ -185,7 +185,7 @@ sceneData 即创作文档。画布与游戏共用同一份数据与渲染实现�
 
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（13 个，16,999 行）
+### 模块清单（13 个，17,202 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -195,13 +195,13 @@ sceneData 即创作文档。画布与游戏共用同一份数据与渲染实现�
 | [SceneDataExporter.js](file:///d:/yijian18-engine/editor/SceneDataExporter.js) | 373 | SceneDataExporter | exportPrologueScene, exportToJSON, downloadScene | SceneDataExporter - 场景数据导出工具 |
 | [SceneDataLoader.js](file:///d:/yijian18-engine/editor/SceneDataLoader.js) | 656 | SceneDataLoader | getGlobalAtlases, loadScene1Terrain, getPresetScenes, loadScene, createEmptyScene, loadAct1Scene, loadAct2Scene, loadAct3Scene … | SceneDataLoader - 场景数据加载器 |
 | [SceneEditor.js](file:///d:/yijian18-engine/editor/SceneEditor.js) | 947 | SceneEditor | getProjectDefinitions, getProjectQuests, getProjectTriggers, getProjectTutorials, getProjectTrigger, getTriggerSummary, refreshTriggerReferences, getBattleDefinitions … | SceneEditor - 场景编辑器主入口 |
-| [SceneEditorAssets.js](file:///d:/yijian18-engine/editor/SceneEditorAssets.js) | 4186 | SceneEditorAssets | syncSceneImageAssetsToManifest, getItemTypeOptions, getManifestImageOptions, getManifestImageEntry, isContentDefinitionIdAvailable, discardContentDefinition, resolvePlacementVisual, loadPlacementVisualImages … | 资源路径归一化 |
+| [SceneEditorAssets.js](file:///d:/yijian18-engine/editor/SceneEditorAssets.js) | 4234 | SceneEditorAssets | syncSceneImageAssetsToManifest, getItemTypeOptions, getManifestImageOptions, getManifestImageEntry, isContentDefinitionIdAvailable, discardContentDefinition, resolvePlacementVisual, loadPlacementVisualImages … | 资源路径归一化 |
 | [SceneEditorCanvas.js](file:///d:/yijian18-engine/editor/SceneEditorCanvas.js) | 2055 | SceneEditorCanvas | render | fx 预览共用渲染器实例（编辑器画布与游戏共用 ZoneFXPresets，所见即运行时所得） |
 | [SceneEditorEventFilter.js](file:///d:/yijian18-engine/editor/SceneEditorEventFilter.js) | 935 | SceneEditorEventFilter | reset, rebuild, getState, getEvents, isFiltering, isObjectVisible, filterObjects, isObjectDimmed … | 纯背景层（地面/底图） |
 | [SceneEditorHistory.js](file:///d:/yijian18-engine/editor/SceneEditorHistory.js) | 197 | SceneEditorHistory | setMaxSize, saveHistory, undo, redo, reset, save, exportJSON, importJSON … | SceneEditorHistory - 场景编辑器撤销/重做/导入导出模块 |
 | [SceneEditorInteraction.js](file:///d:/yijian18-engine/editor/SceneEditorInteraction.js) | 1905 | SceneEditorInteraction | getLinkTargetKeys, getPreferredLinkTargetKey, matchesLinkTarget, screenToScene, getObjectAt, getSkillRangeWorldPoints, getRangeHandleAt, getPolygonWorldPoints … | SceneEditorInteraction - 场景编辑器交互模块 |
 | [SceneEditorLayers.js](file:///d:/yijian18-engine/editor/SceneEditorLayers.js) | 726 | SceneEditorLayers | getObjectLayer, getObjectEditorState, isObjectEditorVisible, isObjectEditorLocked, isObjectVisible, isObjectVisibleFor, isObjectEditable, isObjectEditableFor … | SceneEditorLayers - 场景编辑器图层管理模块 |
-| [SceneEditorUI.js](file:///d:/yijian18-engine/editor/SceneEditorUI.js) | 3959 | SceneEditorUI | initUI, refreshWorldMapLocation, refreshBattleFlowFields, refreshSceneAudioFields, auditionSceneBgm, updateScenePathsPanel, addScenePath, deleteScenePath … | 支持「数量」批量刷出的 placement 类型 |
+| [SceneEditorUI.js](file:///d:/yijian18-engine/editor/SceneEditorUI.js) | 4114 | SceneEditorUI | initUI, refreshWorldMapLocation, refreshBattleFlowFields, refreshSceneAudioFields, auditionSceneBgm, updateScenePathsPanel, addScenePath, deleteScenePath … | 支持「数量」批量刷出的 placement 类型 |
 
 ### 代码依赖（按 import 计数）
 

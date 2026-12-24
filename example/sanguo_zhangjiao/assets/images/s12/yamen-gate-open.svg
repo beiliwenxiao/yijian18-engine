@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 110" width="180" height="110">
+  <!-- 营门（开门态）：与 yamen-gate.png 同画布 (180×110) 同屋顶/门框/配色，双扇红门向内敞开露出暗门洞 -->
+  <defs>
+    <linearGradient id="yamenPassageOpen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#120e0c"/>
+      <stop offset="1" stop-color="#2a1f19"/>
+    </linearGradient>
+    <linearGradient id="yamenLeafLeft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a3a36"/>
+      <stop offset="1" stop-color="#632627"/>
+    </linearGradient>
+    <linearGradient id="yamenLeafRight" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#8a3a36"/>
+      <stop offset="1" stop-color="#632627"/>
+    </linearGradient>
+  </defs>
+  <!-- 地面投影 -->
+  <ellipse cx="90" cy="102" rx="72" ry="7" fill="#161311" opacity="0.45"/>
+  <!-- 屋顶（深木瓦，双向坡 + 瓦缝） -->
+  <polygon points="14,0 166,0 178,28 2,28" fill="#211D1A"/>
+  <polygon points="18,6 162,6 170,22 10,22" fill="#3B3430"/>
+  <g stroke="#2A2522" stroke-width="1.4" opacity="0.8">
+    <line x1="34" y1="6" x2="26" y2="22"/>
+    <line x1="52" y1="6" x2="46" y2="22"/>
+    <line x1="70" y1="6" x2="66" y2="22"/>
+    <line x1="88" y1="6" x2="86" y2="22"/>
+    <line x1="106" y1="6" x2="106" y2="22"/>
+    <line x1="124" y1="6" x2="126" y2="22"/>
+    <line x1="142" y1="6" x2="148" y2="22"/>
+  </g>
+  <line x1="2" y1="25.5" x2="178" y2="25.5" stroke="#151311" stroke-width="1.5"/>
+  <!-- 门框墙身：外侧暗边 + 浅门套（与关门态同色） -->
+  <rect x="8" y="28" width="164" height="70" fill="#6F6048"/>
+  <rect x="8" y="28" width="5" height="70" fill="#2E251F"/>
+  <rect x="167" y="28" width="5" height="70" fill="#2E251F"/>
+  <rect x="8" y="28" width="164" height="3" fill="#2E251F"/>
+  <!-- 门洞（敞开）：暗通道 + 地面 -->
+  <rect x="24" y="37" width="132" height="61" fill="url(#yamenPassageOpen)"/>
+  <rect x="24" y="36" width="132" height="4" fill="#3C231F"/>
+  <path d="M52 98 L128 98 L112 80 L68 80 Z" fill="#3a2c23" opacity="0.9"/>
+  <!-- 内侧门壁 -->
+  <rect x="24" y="37" width="5" height="61" fill="#2A211B"/>
+  <rect x="151" y="37" width="5" height="61" fill="#2A211B"/>
+  <!-- 向内敞开的两扇红门（合页在门框两侧，自由边朝门洞中心收拢呈透视梯形） -->
+  <path d="M24 98 L24 37 L54 45 L54 92 Z" fill="url(#yamenLeafLeft)" stroke="#3C231F" stroke-width="1.5"/>
+  <path d="M156 98 L156 37 L126 45 L126 92 Z" fill="url(#yamenLeafRight)" stroke="#3C231F" stroke-width="1.5"/>
+  <!-- 门扇木条 -->
+  <g stroke="#4A1F1F" stroke-width="1" opacity="0.7">
+    <line x1="34.5" y1="39.8" x2="34.5" y2="95.9"/>
+    <line x1="44" y1="42.1" x2="44" y2="94.1"/>
+    <line x1="145.5" y1="39.8" x2="145.5" y2="95.9"/>
+    <line x1="136" y1="42.1" x2="136" y2="94.1"/>
+  </g>
+  <!-- 横向金带（随门扇透视递减） -->
+  <polygon points="24,64 54,65.8 54,72 24,72" fill="#C49B4B"/>
+  <polygon points="156,64 126,65.8 126,72 156,72" fill="#C49B4B"/>
+  <!-- 圆形门环（金，随门扇内收） -->
+  <ellipse cx="45" cy="68.2" rx="3.4" ry="4.6" fill="#D8AA32" stroke="#8d6a1e" stroke-width="0.8"/>
+  <ellipse cx="135" cy="68.2" rx="3.4" ry="4.6" fill="#D8AA32" stroke="#8d6a1e" stroke-width="0.8"/>
+  <!-- 门槛 -->
+  <rect x="22" y="97" width="136" height="3" fill="#3C231F"/>
+</svg>

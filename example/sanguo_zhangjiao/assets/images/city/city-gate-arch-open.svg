@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 88" width="200" height="88">
+  <!-- 石砌城门门洞段（开门态）：城墙同款垛口墙身 + 拱形门洞 + 向内敞开的两扇木门（与 city-gate-arch.svg 同画布同色系） -->
+  <defs>
+    <linearGradient id="isoGateBodyOpen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b0b0a1"/>
+      <stop offset="1" stop-color="#8a8a7b"/>
+    </linearGradient>
+    <linearGradient id="gatePassageOpen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141412"/>
+      <stop offset="1" stop-color="#302b24"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="100" cy="84" rx="92" ry="4" fill="#000000" opacity="0.15"/>
+  <!-- 顶面（斜视角可见厚度） -->
+  <polygon points="10,38 190,38 176,24 24,24" fill="#b9b9aa" stroke="#56564c" stroke-width="2"/>
+  <!-- 垛口 -->
+  <g fill="#8f8f80" stroke="#56564c" stroke-width="2">
+    <polygon points="28,24 46,24 46,13 28,13"/>
+    <polygon points="58,24 76,24 76,13 58,13"/>
+    <polygon points="90,24 108,24 108,13 90,13"/>
+    <polygon points="122,24 140,24 140,13 122,13"/>
+    <polygon points="154,24 172,24 172,13 154,13"/>
+  </g>
+  <!-- 正面墙身 -->
+  <polygon points="10,38 190,38 190,80 10,80" fill="url(#isoGateBodyOpen)" stroke="#56564c" stroke-width="3"/>
+  <!-- 右侧厚度 -->
+  <polygon points="190,38 198,43 198,84 190,80" fill="#7c7c6f" stroke="#56564c" stroke-width="2"/>
+  <!-- 砖缝（左右墙段，门洞两侧） -->
+  <g stroke="#87877a" stroke-width="1.5">
+    <line x1="10" y1="54" x2="78" y2="54"/>
+    <line x1="122" y1="54" x2="190" y2="54"/>
+    <line x1="10" y1="68" x2="80" y2="68"/>
+    <line x1="120" y1="68" x2="190" y2="68"/>
+    <line x1="34" y1="38" x2="34" y2="54"/>
+    <line x1="62" y1="38" x2="62" y2="54"/>
+    <line x1="142" y1="38" x2="142" y2="54"/>
+    <line x1="168" y1="38" x2="168" y2="54"/>
+    <line x1="26" y1="54" x2="26" y2="68"/>
+    <line x1="54" y1="54" x2="54" y2="68"/>
+    <line x1="150" y1="54" x2="150" y2="68"/>
+    <line x1="176" y1="54" x2="176" y2="68"/>
+    <line x1="36" y1="68" x2="36" y2="80"/>
+    <line x1="64" y1="68" x2="64" y2="80"/>
+    <line x1="140" y1="68" x2="140" y2="80"/>
+    <line x1="166" y1="68" x2="166" y2="80"/>
+  </g>
+  <!-- 底条石 -->
+  <polygon points="10,78 190,78 190,84 10,84" fill="#848476" stroke="#56564c" stroke-width="2"/>
+  <!-- 拱形石门框 -->
+  <path d="M78 82 L78 55 A22 22 0 0 1 122 55 L122 82 Z" fill="#c2c2b2" stroke="#56564c" stroke-width="2.5"/>
+  <!-- 门洞（敞开）：暗部通道 + 地面 -->
+  <path d="M83 82 L83 55 A17 17 0 0 1 117 55 L117 82 Z" fill="url(#gatePassageOpen)" stroke="#56564c" stroke-width="2"/>
+  <path d="M86 82 L88.5 72 L111.5 72 L114 82 Z" fill="#4a4238" opacity="0.85"/>
+  <!-- 向内敞开的两扇木门（贴在内侧门框，近大远小） -->
+  <path d="M84 81 L84 55.5 L91.5 60.5 L91.5 81 Z" fill="#6b4326" stroke="#3c2413" stroke-width="1.3"/>
+  <path d="M116 81 L116 55.5 L108.5 60.5 L108.5 81 Z" fill="#60391f" stroke="#3c2413" stroke-width="1.3"/>
+  <!-- 门扇背面木条与门钉 -->
+  <g stroke="#3c2413" stroke-width="1">
+    <line x1="86" y1="60" x2="86" y2="81"/>
+    <line x1="89" y1="62.5" x2="89" y2="81"/>
+    <line x1="114" y1="60" x2="114" y2="81"/>
+    <line x1="111" y1="62.5" x2="111" y2="81"/>
+  </g>
+  <g fill="#b58f3f" stroke="#5f4718" stroke-width="0.6">
+    <circle cx="87.5" cy="66" r="1.2"/>
+    <circle cx="87.5" cy="75" r="1.2"/>
+    <circle cx="112.5" cy="66" r="1.2"/>
+    <circle cx="112.5" cy="75" r="1.2"/>
+  </g>
+  <!-- 门槛 -->
+  <rect x="76" y="79" width="48" height="5" fill="#7f7f72" stroke="#56564c" stroke-width="1.5"/>
+</svg>

@@ -109,4 +109,49 @@ describe('BuildingBlueprints 数据模型', () => {
     expect(ok.ok).toBe(true);
     expect(ok.warnings).toEqual([]);
   });
+
+  it('蓝图校验：布局 ref 必须都在内容库中（建筑库/物品库）', () => {
+    const scene = {
+      meta: { campAnchor: { x: 0, y: 0 } },
+      layers: [
+        {
+          id: 'layer_placement',
+          objects: [
+            { type: 'ref', kind: 'building', id: 'o1', ref: 'building.s02.smithy', x: 0, y: 0 },
+            { type: 'ref', kind: 'building', id: 'o2', ref: 'building.s02.missing', x: 10, y: 0 },
+            { type: 'ref', kind: 'item', id: 'o3', ref: 'story.s01.campfire', x: 20, y: 0 },
+            { type: 'ref', kind: 'item', id: 'o4', ref: 'item.missing', x: 30, y: 0 }
+          ]
+        }
+      ]
+    };
+    const invalid = validateBlueprintDefinition(campBlueprint({ id: 'bp.refs', scene }), {
+      existing: [],
+      currentId: 'bp.refs',
+      buildingIds: new Set(['building.s02.smithy']),
+      itemIds: new Set(['story.s01.campfire'])
+    });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.errors).toContain('蓝图引用的建筑不存在于内容库：building.s02.missing');
+    expect(invalid.errors).toContain('蓝图引用的物品不存在于内容库：item.missing');
+
+    const ok = validateBlueprintDefinition(campBlueprint({
+      id: 'bp.refs',
+      scene: {
+        meta: { campAnchor: { x: 0, y: 0 } },
+        layers: [
+          {
+            id: 'layer_placement',
+            objects: [{ type: 'ref', kind: 'building', id: 'o1', ref: 'building.s02.smithy', x: 0, y: 0 }]
+          }
+        ]
+      }
+    }), {
+      existing: [],
+      currentId: 'bp.refs',
+      buildingIds: new Set(['building.s02.smithy']),
+      itemIds: new Set(['resource.wood'])
+    });
+    expect(ok.ok).toBe(true);
+  });
 });

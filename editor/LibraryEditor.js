@@ -23,7 +23,7 @@ import { replaceCanonicalFile } from './CanonicalTransactionClient.js';
  *
  * 读写 GameProject（example/<game>/game.project.json）的 library.{类}。
  * 库存“定义(definition)”，场景 objects 引用库 id → 运行时实例化（§1 库与实例分离）。
- * 覆盖：NPC / 敌人 / 物品 / 装备 / 商店 / 职业 / 技能 / 载具 / 建筑。
+ * 覆盖：NPC / 敌人 / 物品 / 装备 / 商店 / 职业 / 技能 / 载具 / 建筑 / 栅栏材质。
  *
  * 每条定义 = 通用字段(id/name) + 该类专属字段(JSON)。保存前 JSON 实时校验。
  * 通过 Vite dev server 的受限 canonical transaction endpoint 读写（保留其它字段）。
@@ -110,7 +110,13 @@ const CATEGORIES = [
     seats: [{ id: 'drv', role: 'driver', offset: [0, 0] }]
   }},
   { key: 'buildings', label: '建筑', tpl: {
-    name: '新建筑', buildingType: 'gate', maxHp: 1000, colliderRadius: 40, controllable: false, onDestroyed: []
+    name: '新建筑', buildingType: 'gate', imageId: '', width: 128, height: 96,
+    maxHp: 1000, colliderRadius: 40, controllable: false, onDestroyed: []
+  }},
+  // 栅栏材质（蓝图栅栏环 / 运行时栅栏与营门贴图来源：墙段 imageId、营门关闭 gateImageId、营门打开 gateOpenImageId）
+  { key: 'fenceStyles', label: '栅栏材质', tpl: {
+    name: '新栅栏材质', imageId: '', gateImageId: '', gateOpenImageId: '',
+    width: 150, height: 100, segmentLength: 110, thickness: 12, maxHp: 120
   }},
   // ==== 角色养成全局定义 ====
   { key: 'players', label: '玩家', tpl: {
@@ -151,6 +157,8 @@ const CATEGORIES = [
 const LIST_THUMB_ICONS = Object.freeze({
   resourceNodes: '⛏️',
   vehicles: '🐎',
+  buildings: '🏠',
+  heroes: '⚔️',
   combatSkills: '✨'
 });
 
@@ -207,6 +215,9 @@ function ensureNpcTypes(library) {
 // 通用主键字段（不进 JSON 专属区，单独用输入框编辑）
 const COMMON_FIELDS = ['id', 'name'];
 const ITEM_MANAGED_FIELDS = ['id', 'name', 'type', 'imageId', 'assetId'];
+const HERO_MANAGED_FIELDS = ['id', 'name', 'imageId', 'sprite', 'avatar', 'dialogueAvatar', 'portraitImage', 'detailImage'];
+const FENCE_STYLE_MANAGED_FIELDS = ['id', 'name', 'imageId', 'gateImageId', 'gateOpenImageId', 'width', 'height', 'segmentLength', 'thickness', 'maxHp'];
+const FENCE_STYLE_STATIC_IMAGE_RE = /\.(svg|png|jpe?g|webp|gif)$/i;
 const STABLE_ID_PATTERN = /^[A-Za-z][A-Za-z0-9._-]*$/;
 const ITEM_TYPE_LABELS = Object.freeze({
   material: '材料',
@@ -765,9 +776,19 @@ export class LibraryEditor {
   /** 列表行 HTML：合并分类与有图分类显示缩略图 + 类型徽标；无图回退分类小图标。
    *  物品分类下，校验存在问题的条目名称后标红 ⚠（悬停看具体问题；不阻塞保存）。 */
   _listItemHtml(e) {
+    if (this.activeCategory === 'fenceStyles') {
+      const thumb = (label, imageId) => {
+        const option = this._manifestImageOption(imageId);
+        return option?.url
+          ? `<span title="${escapeHtml(label)}：${escapeHtml(imageId)}" style="width:30px;height:30px;border:1px solid #50c88c;border-radius:4px;background:rgba(80,200,140,0.15);overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none;"><img src="${escapeHtml(option.url)}" alt="${escapeHtml(label)}" style="width:100%;height:100%;object-fit:contain;"></span>`
+          : `<span title="${escapeHtml(label)} 缺图：${escapeHtml(imageId || '未设置')}" style="width:30px;height:30px;border:1px solid #d86b6b;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#ff9a9a;flex:none;">缺图</span>`;
+      };
+      const meta = `尺寸 ${Number(e.width) || 0}×${Number(e.height) || 0} · 段长 ${Number(e.segmentLength) || 0} · 血量 ${Number(e.maxHp) || 0}`;
+      return `<div style="display:flex;gap:4px;align-items:center;margin-bottom:4px;">${thumb('墙段', e.imageId)}${thumb('营门（关）', e.gateImageId)}${thumb('营门（开）', e.gateOpenImageId)}</div><div class="li-name">${escapeHtml(e.name || '(未命名)')}</div><div class="li-id">${escapeHtml(e.id || '')}</div><div class="li-meta">${escapeHtml(meta)}</div>`;
+    }
     const section = this._sectionOf(e);
     const thumbIcon = LIST_THUMB_ICONS[this.activeCategory] || '';
-    const showsThumb = ['items', 'npcs', 'resourceNodes', 'vehicles', 'combatSkills'].includes(this.activeCategory)
+    const showsThumb = ['items', 'npcs', 'resourceNodes', 'vehicles', 'buildings', 'heroes', 'combatSkills'].includes(this.activeCategory)
       || ['items', 'equipment', 'npcs', 'enemies'].includes(section);
     const metaParts = [];
     if (this.activeCategory === 'npcs') {
@@ -832,6 +853,18 @@ export class LibraryEditor {
     }
     if (cat === 'vehicles') {
       this._renderVehicleDetail(panel, e);
+      return;
+    }
+    if (cat === 'fenceStyles') {
+      this._renderFenceStyleDetail(panel, e);
+      return;
+    }
+    if (cat === 'buildings') {
+      this._renderBuildingDetail(panel, e);
+      return;
+    }
+    if (cat === 'heroes') {
+      this._renderHeroDetail(panel, e);
       return;
     }
 
@@ -1679,6 +1712,128 @@ export class LibraryEditor {
    * 图片引用编辑区 HTML（物品/NPC/资源节点/载具/技能详情共用）：
    * Manifest 稳定 ID 选择 + 路径映射修改 + 预览。DOM id 与 _updateItemImagePreview 对齐。
    */
+  /** 栅栏材质可选图片：只接受静态贴图资源（过滤音频/骨骼等非贴图 Manifest 条目）。 */
+  _fenceImageOptions() {
+    return this._manifestImageOptions.filter(option => (
+      option.path && option.url && option.mode !== 'skeleton'
+      && FENCE_STYLE_STATIC_IMAGE_RE.test(option.path)
+    ));
+  }
+
+  /**
+   * 栅栏材质结构化面板：墙段 imageId + 营门关闭 gateImageId + 营门打开 gateOpenImageId 三个
+   * Manifest 图片选择器（带预览）+ 渲染宽高/段长/厚度/单块血量数值 + 其余专属属性 JSON。
+   */
+  _renderFenceStyleDetail(panel, e) {
+    const imageOptions = this._fenceImageOptions();
+    const rest = {};
+    for (const key of Object.keys(e)) {
+      if (!FENCE_STYLE_MANAGED_FIELDS.includes(key)) rest[key] = e[key];
+    }
+    const imageRows = [
+      ['墙段', 'imageId', 'l-fence-image-id', 'l-fence-image-preview', 'l-fence-image-empty'],
+      ['营门（关闭）', 'gateImageId', 'l-fence-gate-image-id', 'l-fence-gate-image-preview', 'l-fence-gate-image-empty'],
+      ['营门（打开）', 'gateOpenImageId', 'l-fence-gate-open-image-id', 'l-fence-gate-open-image-preview', 'l-fence-gate-open-image-empty']
+    ];
+    const imageRowsHtml = imageRows.map(([label, field, hiddenId, previewId, emptyId]) => {
+      const value = String(e[field] || '').trim();
+      const display = this._imageDisplay(value);
+      return `
+      <div class="row">
+        <label>${escapeHtml(label)}图片资源 ID（${escapeHtml(field)}，稳定 ID；点缩略图可弹窗看原图）</label>
+        ${this._imagePickerHtml(hiddenId, value, imageOptions)}
+        <div style="display:flex;gap:10px;align-items:center;margin-top:4px;">
+          <div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;">
+            <img id="${previewId}" alt="${escapeHtml(label)}贴图预览" src="${escapeHtml(display.url)}" style="display:${display.url ? 'block' : 'none'};width:100%;height:100%;object-fit:contain;">
+            <span id="${emptyId}" style="display:${display.url ? 'none' : ''};padding:6px;text-align:center;color:#ff9a9a;font-size:10px;">${value ? '缺图' : '未选择'}</span>
+          </div>
+          <small id="${previewId}-status" style="color:#9ab;font-size:11px;line-height:1.45;">${escapeHtml(display.url ? `稳定 ID：${value} · ${display.path}` : (value ? `缺图：${value} 未登记 Manifest 或路径不可用` : '请选择 Manifest 静态图片资源（只保存稳定 imageId）'))}</small>
+        </div>
+      </div>`;
+    }).join('');
+    const numberField = (id, label, value) => `
+      <div style="flex:1;min-width:130px;">
+        <label>${escapeHtml(label)}</label>
+        <input type="number" id="${id}" min="1" step="1" value="${escapeHtml(value ?? '')}" style="width:100%;">
+      </div>`;
+    panel.innerHTML = `
+      <div class="row"><label>ID（库主键，蓝图/栅栏环按材质 id 引用）</label><input type="text" id="l-id" value="${escapeHtml(e.id || '')}"></div>
+      <div class="row"><label>名称 name</label><input type="text" id="l-name" value="${escapeHtml(e.name || '')}"></div>
+      ${imageRowsHtml}
+      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${numberField('l-fence-width', '渲染宽 width', e.width ?? 150)}
+        ${numberField('l-fence-height', '渲染高 height', e.height ?? 100)}
+        ${numberField('l-fence-segment-length', '段长 segmentLength', e.segmentLength ?? 110)}
+        ${numberField('l-fence-thickness', '厚度 thickness', e.thickness ?? 12)}
+        ${numberField('l-fence-max-hp', '单块血量 maxHp', e.maxHp ?? 120)}
+      </div>
+      <div class="row"><label>专属属性（JSON）</label><textarea id="l-props">${escapeHtml(this._json(rest, 2))}</textarea></div>
+    `;
+    this._bindImagePickers(panel);
+    for (const [, , hiddenId] of imageRows) {
+      panel.querySelector(`#${hiddenId}`)?.addEventListener('change', () => this._updateFenceStylePreviews(panel));
+    }
+    this._bindJsonValidation(panel.querySelector('#l-props'));
+    this._updateFenceStylePreviews(panel);
+  }
+
+  /** 按三个图片选择器当前值刷新墙段/营门关/营门开预览与状态文本。 */
+  _updateFenceStylePreviews(panel) {
+    const rows = [
+      ['l-fence-image-id', 'l-fence-image-preview', 'l-fence-image-empty'],
+      ['l-fence-gate-image-id', 'l-fence-gate-image-preview', 'l-fence-gate-image-empty'],
+      ['l-fence-gate-open-image-id', 'l-fence-gate-open-image-preview', 'l-fence-gate-open-image-empty']
+    ];
+    for (const [inputId, previewId, emptyId] of rows) {
+      const value = String(panel.querySelector(`#${inputId}`)?.value || '').trim();
+      const display = this._imageDisplay(value);
+      const img = panel.querySelector(`#${previewId}`);
+      const empty = panel.querySelector(`#${emptyId}`);
+      const status = panel.querySelector(`#${previewId}-status`);
+      if (img) {
+        if (display.url) {
+          img.src = display.url;
+          img.style.display = 'block';
+        } else {
+          img.removeAttribute('src');
+          img.style.display = 'none';
+        }
+      }
+      if (empty) {
+        empty.style.display = display.url ? 'none' : '';
+        empty.textContent = value ? '缺图' : '未选择';
+      }
+      if (status) {
+        status.textContent = display.url
+          ? `稳定 ID：${value} · ${display.path}`
+          : (value ? `缺图：${value} 未登记 Manifest 或路径不可用` : '请选择 Manifest 静态图片资源（只保存稳定 imageId）');
+      }
+    }
+  }
+
+  _commitFenceStyleDetail(panel, e) {
+    const rest = this._parseJson(panel.querySelector('#l-props')?.value, {});
+    for (const key of FENCE_STYLE_MANAGED_FIELDS) delete rest[key];
+    for (const key of Object.keys(e)) {
+      if (!FENCE_STYLE_MANAGED_FIELDS.includes(key)) delete e[key];
+    }
+    Object.assign(e, rest);
+    e.imageId = String(panel.querySelector('#l-fence-image-id')?.value || '').trim();
+    e.gateImageId = String(panel.querySelector('#l-fence-gate-image-id')?.value || '').trim();
+    e.gateOpenImageId = String(panel.querySelector('#l-fence-gate-open-image-id')?.value || '').trim();
+    const numbers = [
+      ['width', '#l-fence-width'],
+      ['height', '#l-fence-height'],
+      ['segmentLength', '#l-fence-segment-length'],
+      ['thickness', '#l-fence-thickness'],
+      ['maxHp', '#l-fence-max-hp']
+    ];
+    for (const [key, selector] of numbers) {
+      const value = Math.round(Number(panel.querySelector(selector)?.value));
+      if (Number.isFinite(value) && value > 0) e[key] = value;
+    }
+  }
+
   _imageSectionHtml(imageId) {
     const imageOptions = this._manifestImageOptions;
     const display = this._imageDisplay(imageId);
@@ -2019,6 +2174,70 @@ export class LibraryEditor {
     this._bindJsonValidation(panel.querySelector('#l-props'));
   }
 
+  /**
+   * 建筑结构化面板：与载具同形（图片引用 + 显示宽高顶层 width/height + 专属 JSON）。
+   * 运行时契约（EntityFactory.createBuilding）：图片读顶层 imageId/assetId，尺寸读顶层 width/height。
+   */
+  _renderBuildingDetail(panel, e) {
+    const imageId = String(e.imageId || '').trim();
+    const rest = {};
+    for (const key of Object.keys(e)) {
+      if (!['id', 'name', 'imageId', 'width', 'height'].includes(key)) rest[key] = e[key];
+    }
+    panel.innerHTML = `
+      <div class="row"><label>ID（库主键，场景对象用它引用）</label><input type="text" id="l-id" value="${escapeHtml(e.id || '')}"></div>
+      <div class="row"><label>名称 name</label><input type="text" id="l-name" value="${escapeHtml(e.name || '')}"></div>
+      <div class="row"><label style="font-weight:bold;">图片（Manifest 稳定 ID）</label></div>
+      ${this._imageSectionHtml(imageId)}
+      <div class="row" style="display:flex;gap:8px;">
+        <div style="flex:1;"><label>显示宽 width</label><input type="number" id="l-veh-w" value="${escapeHtml(e.width ?? 64)}" min="1" style="width:100%;"></div>
+        <div style="flex:1;"><label>显示高 height</label><input type="number" id="l-veh-h" value="${escapeHtml(e.height ?? 64)}" min="1" style="width:100%;"></div>
+      </div>
+      <div class="row"><label>专属属性（JSON）</label><textarea id="l-props">${escapeHtml(this._json(rest, 2))}</textarea></div>
+    `;
+    this._bindImageSection(panel);
+    this._bindJsonValidation(panel.querySelector('#l-props'));
+  }
+
+  /**
+   * 武将结构化面板（与 NPC 同形）：图片引用 + 贴图宽高 sprite{w,h} + 头像/立绘四图 + 其余属性 JSON。
+   * 运行时契约（HeroCharacterFactory / 实体化）：图片读 imageId/avatar/dialogueAvatar/portraitImage/detailImage。
+   */
+  _renderHeroDetail(panel, e) {
+    const imageId = String(e.imageId || '').trim();
+    const display = this._imageDisplay(imageId);
+    const sprite = e.sprite || {};
+    const rest = {};
+    for (const key of Object.keys(e)) {
+      if (!HERO_MANAGED_FIELDS.includes(key)) rest[key] = e[key];
+    }
+    panel.innerHTML = `
+      <div class="row"><label>ID（库主键，场景对象用它引用）</label><input type="text" id="l-id" value="${escapeHtml(e.id || '')}"></div>
+      <div class="row"><label>名称 name</label><input type="text" id="l-name" value="${escapeHtml(e.name || '')}"></div>
+      <div class="row"><label style="font-weight:bold;">图片（Manifest 稳定 ID，点缩略图可弹窗查看原图）</label></div>
+      <div class="row"><label>图片资源 ID</label>${this._imagePickerHtml('l-image-id', imageId, this._manifestImageOptions)}</div>
+      <div class="row"><label>图片路径（Manifest 映射）</label><input type="text" id="l-image-path" value="${escapeHtml(display.path)}" placeholder="assets/images/...png"></div>
+      <div class="row" style="display:flex;gap:10px;align-items:flex-start;">
+        <div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="l-image-preview" alt="图片预览" src="${escapeHtml(display.url)}" style="display:${display.url ? 'block' : 'none'};width:100%;height:100%;object-fit:contain;"><span id="l-image-empty" style="display:${display.url ? 'none' : ''};padding:6px;text-align:center;color:#ff9a9a;font-size:11px;">未选择图片</span></div>
+        <div style="display:flex;gap:8px;align-items:flex-end;">
+          <div><label>贴图宽 sprite.width</label><input type="number" id="l-sprite-w" value="${escapeHtml(sprite.width || 64)}" min="1" style="width:70px;"></div>
+          <div><label>贴图高 sprite.height</label><input type="number" id="l-sprite-h" value="${escapeHtml(sprite.height || 64)}" min="1" style="width:70px;"></div>
+        </div>
+      </div>
+      <div class="row"><label>图片尺寸</label><input type="text" id="l-image-dim" readonly value="读取中…" style="flex:1;color:#88ccff;"><button type="button" id="l-image-refresh" title="源图片文件被外部修改后，穿透缓存重新加载并显示最新尺寸">🔄 刷新图片</button></div>
+      <hr style="border-color:#2a3a5e;margin:10px 0;">
+      <div class="row"><label style="font-weight:bold;">头像与立绘</label><small style="color:#9ab;margin-left:8px;">头像=HUD面板/亲卫列表 · 对话头像=对话框 · 立绘=背包展示 · 属性页大图=属性展示页</small></div>
+      ${this._avatarImageRowHtml('头像 avatar（HUD 面板 / 亲卫列表）', 'l-avatar-id', e.avatar, this._manifestImageOptions)}
+      ${this._avatarImageRowHtml('对话头像 dialogueAvatar（对话框左侧头像）', 'l-dialogue-avatar-id', e.dialogueAvatar, this._manifestImageOptions)}
+      ${this._avatarImageRowHtml('背包立绘 portraitImage（背包左侧立绘区）', 'l-portrait-img-id', e.portraitImage, this._manifestImageOptions)}
+      ${this._avatarImageRowHtml('属性页大图 detailImage（属性展示页）', 'l-detail-img-id', e.detailImage, this._manifestImageOptions)}
+      <hr style="border-color:#2a3a5e;margin:10px 0;">
+      <div class="row"><label>其余武将属性（JSON：unitId/classId/factionId/level/rankId/stats/combatStats/skillIds/initialEquipment/handbook 等）</label><textarea id="l-props">${escapeHtml(this._json(rest, 2))}</textarea></div>
+    `;
+    this._bindImageSection(panel);
+    this._bindJsonValidation(panel.querySelector('#l-props'));
+  }
+
   /** 资源节点/载具通用提交：专属 JSON 合并 + 图片引用 + 尺寸字段（sizeMode 'sprite'=sprite{w,h}，'top'=顶层 width/height）。 */
   _commitPlacedEntryDetail(panel, e, sizeMode) {
     const rest = this._parseJson(panel.querySelector('#l-props')?.value, {});
@@ -2040,6 +2259,35 @@ export class LibraryEditor {
       const height = parseInt(panel.querySelector('#l-veh-h')?.value, 10);
       if (width > 0) e.width = width; else delete e.width;
       if (height > 0) e.height = height; else delete e.height;
+    }
+  }
+
+  /** 武将结构化面板提交：图片/贴图宽高 + 头像/立绘四图 + 其余属性 JSON 合并。 */
+  _commitHeroDetail(panel, e) {
+    const rest = this._parseJson(panel.querySelector('#l-props')?.value, {});
+    for (const key of Object.keys(e)) {
+      if (!HERO_MANAGED_FIELDS.includes(key)) delete e[key];
+    }
+    Object.assign(e, rest);
+    const imageId = String(panel.querySelector('#l-image-id')?.value || '').trim();
+    if (imageId) {
+      e.imageId = imageId;
+      this._queueImagePathUpdate(panel);
+    } else {
+      delete e.imageId;
+    }
+    const spriteW = parseInt(panel.querySelector('#l-sprite-w')?.value, 10) || e.sprite?.width || 64;
+    const spriteH = parseInt(panel.querySelector('#l-sprite-h')?.value, 10) || e.sprite?.height || 64;
+    e.sprite = { ...(e.sprite || {}), width: spriteW, height: spriteH, isStatic: e.sprite?.isStatic !== false };
+    const optionalKeys = [
+      ['avatar', '#l-avatar-id'],
+      ['dialogueAvatar', '#l-dialogue-avatar-id'],
+      ['portraitImage', '#l-portrait-img-id'],
+      ['detailImage', '#l-detail-img-id']
+    ];
+    for (const [key, selector] of optionalKeys) {
+      const value = String(panel.querySelector(selector)?.value || '').trim();
+      if (value) e[key] = value; else delete e[key];
     }
   }
 
@@ -3050,6 +3298,51 @@ export class LibraryEditor {
         }
       }
     }
+    if (this.activeCategory === 'fenceStyles') {
+      const panel = this.container.querySelector('#lib-detail');
+      const id = String(panel?.querySelector('#l-id')?.value || '').trim();
+      const list = this.library?.fenceStyles || [];
+      if (!STABLE_ID_PATTERN.test(id) || id.startsWith('draft.') || list.filter(entry => String(entry?.id || '').trim() === id).length > 1) {
+        this._status('❌ 栅栏材质 ID 必须为未重复的稳定 ID', 'err');
+        this._toast('保存失败：栅栏材质 ID 无效或重复', 'error');
+        return true;
+      }
+      if (!String(panel?.querySelector('#l-name')?.value || '').trim()) {
+        this._status('❌ 栅栏材质名称不能为空', 'err');
+        this._toast('保存失败：栅栏材质名称不能为空', 'error');
+        return true;
+      }
+      const options = this._fenceImageOptions();
+      const imageChecks = [
+        ['#l-fence-image-id', '墙段图片'],
+        ['#l-fence-gate-image-id', '营门（关闭）图片'],
+        ['#l-fence-gate-open-image-id', '营门（打开）图片']
+      ];
+      for (const [selector, label] of imageChecks) {
+        const value = String(panel?.querySelector(selector)?.value || '').trim();
+        if (!options.some(option => option.imageId === value)) {
+          this._status(`❌ 栅栏材质必须选择有效的 Manifest ${label}`, 'err');
+          this._toast(`保存失败：${label}未选择或未登记 Manifest`, 'error');
+          return true;
+        }
+      }
+      const numberChecks = [
+        ['#l-fence-width', '渲染宽 width'],
+        ['#l-fence-height', '渲染高 height'],
+        ['#l-fence-segment-length', '段长 segmentLength'],
+        ['#l-fence-thickness', '厚度 thickness'],
+        ['#l-fence-max-hp', '单块血量 maxHp']
+      ];
+      for (const [selector, label] of numberChecks) {
+        const value = Number(panel?.querySelector(selector)?.value);
+        if (!Number.isFinite(value) || value <= 0) {
+          this._status(`❌ ${label} 必须为正数`, 'err');
+          this._toast(`保存失败：${label} 必须为正数`, 'error');
+          return true;
+        }
+      }
+      return false;
+    }
     if (this.activeCategory !== 'items') return false;
     const panel = this.container.querySelector('#lib-detail');
     const id = String(panel?.querySelector('#l-id')?.value || '').trim();
@@ -3196,6 +3489,18 @@ export class LibraryEditor {
     }
     if (cat === 'vehicles') {
       this._commitPlacedEntryDetail(panel, e, 'top');
+      return;
+    }
+    if (cat === 'fenceStyles') {
+      this._commitFenceStyleDetail(panel, e);
+      return;
+    }
+    if (cat === 'buildings') {
+      this._commitPlacedEntryDetail(panel, e, 'top');
+      return;
+    }
+    if (cat === 'heroes') {
+      this._commitHeroDetail(panel, e);
       return;
     }
 

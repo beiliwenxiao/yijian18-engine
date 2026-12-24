@@ -3200,6 +3200,7 @@
       "faction": "friendly",
       "id": "npc.s02_messenger",
       "idleText": "信使正在等待你的守城号令。",
+      "imageId": "s02.character.messenger",
       "interaction": {
         "prompt": "{interact}下达守城号令",
         "radius": 84,
@@ -3366,6 +3367,7 @@
       "faction": "friendly",
       "id": "npc.bnp_recruit_officer",
       "idleText": "征召官正在核对名册。",
+      "imageId": "s02.character.recruitOfficer",
       "interaction": {
         "prompt": "{interact}与征召官交谈（补员）",
         "radius": 84,
@@ -3389,6 +3391,7 @@
       "faction": "friendly",
       "id": "npc.bnp_prison_officer",
       "idleText": "监狱官在牢门前巡视，钥匙串叮当作响。",
+      "imageId": "s02.character.prisonOfficer",
       "interaction": {
         "prompt": "{interact}与监狱官交谈（俘虏处置）",
         "radius": 84,
@@ -3411,6 +3414,7 @@
       "faction": "friendly",
       "id": "npc.s02_worker",
       "idleText": "民夫在营里忙碌。",
+      "imageId": "s02.character.worker",
       "name": "民夫",
       "npcType": "ally_npc",
       "portrait": "",
@@ -3429,6 +3433,7 @@
       "faction": "friendly",
       "id": "npc.bnp_muster_officer",
       "idleText": "收编官望着营外，清点散兵。",
+      "imageId": "s02.character.musterOfficer",
       "interaction": {
         "prompt": "{interact}与收编官交谈（收编）",
         "radius": 84,
@@ -3452,6 +3457,7 @@
       "faction": "friendly",
       "id": "npc.bnp_rank_officer",
       "idleText": "军府主簿在灯下誊写官牒。",
+      "imageId": "s02.character.rankOfficer",
       "interaction": {
         "prompt": "{interact}与军府主簿交谈（官勋）",
         "radius": 84,
@@ -6568,6 +6574,80 @@
           "ref": "enemy.s02_militia"
         }
       ]
+    }
+  ],
+  "fenceStyles": [
+    {
+      "id": "wood",
+      "name": "木栅栏",
+      "imageId": "s10.construction.simpleWall",
+      "gateImageId": "s12.structure.yamenGate",
+      "gateOpenImageId": "s12.structure.yamenGateOpen",
+      "width": 150,
+      "height": 100,
+      "segmentLength": 110,
+      "thickness": 12,
+      "maxHp": 120
+    },
+    {
+      "id": "barricade",
+      "name": "拒马",
+      "imageId": "s10.construction.barricade",
+      "gateImageId": "s12.structure.yamenGate",
+      "gateOpenImageId": "s12.structure.yamenGateOpen",
+      "width": 128,
+      "height": 84,
+      "segmentLength": 96,
+      "thickness": 14,
+      "maxHp": 180
+    },
+    {
+      "id": "wall",
+      "name": "土垒",
+      "imageId": "s10.construction.earthRampart",
+      "gateImageId": "s12.structure.yamenGate",
+      "gateOpenImageId": "s12.structure.yamenGateOpen",
+      "width": 150,
+      "height": 100,
+      "segmentLength": 130,
+      "thickness": 20,
+      "maxHp": 300
+    },
+    {
+      "id": "stone",
+      "name": "石垒",
+      "imageId": "s10.construction.stoneRampart",
+      "gateImageId": "s12.structure.yamenGate",
+      "gateOpenImageId": "s12.structure.yamenGateOpen",
+      "width": 150,
+      "height": 100,
+      "segmentLength": 124,
+      "thickness": 26,
+      "maxHp": 420
+    },
+    {
+      "id": "cityWall",
+      "name": "城墙",
+      "imageId": "city.structure.wall",
+      "gateImageId": "city.structure.gateArch",
+      "gateOpenImageId": "city.structure.gateArchOpen",
+      "width": 160,
+      "height": 96,
+      "segmentLength": 140,
+      "thickness": 28,
+      "maxHp": 600
+    },
+    {
+      "id": "cityWallSmall",
+      "name": "城墙·小",
+      "imageId": "city.structure.wall",
+      "gateImageId": "city.structure.gateArch",
+      "gateOpenImageId": "city.structure.gateArchOpen",
+      "width": 120,
+      "height": 72,
+      "segmentLength": 112,
+      "thickness": 22,
+      "maxHp": 480
     }
   ],
   "combatSkills": [],

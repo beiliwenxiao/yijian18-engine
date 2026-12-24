@@ -3302,6 +3302,38 @@
       "revision": 1
     },
     {
+      "assetId": "city.structure.gateArchOpen",
+      "imageId": "city.structure.gateArchOpen",
+      "category": "city-structure",
+      "usage": [
+        "blueprint",
+        "city",
+        "fortress",
+        "gate-arch-open"
+      ],
+      "sourceFile": "assets/images/city/city-gate-arch-open.svg",
+      "runtime2D": {
+        "path": "assets/images/city/city-gate-arch-open.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "city.structure.gateArchOpen"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 200,
+        "height": 88
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "city.structure.house",
       "imageId": "city.structure.house",
       "category": "city-structure",
@@ -5056,6 +5088,37 @@
       "runtime3D": {
         "mode": "billboard",
         "sourceAssetId": "s12.structure.yamenGate"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 180,
+        "height": 110
+      },
+      "animations": [],
+      "targetPhase": "P4",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
+      "assetId": "s12.structure.yamenGateOpen",
+      "imageId": "s12.structure.yamenGateOpen",
+      "category": "city-structure",
+      "usage": [
+        "S12",
+        "gate-defense",
+        "gate-open"
+      ],
+      "sourceFile": "assets/images/s12/yamen-gate-open.svg",
+      "runtime2D": {
+        "path": "assets/images/s12/yamen-gate-open.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s12.structure.yamenGateOpen"
       },
       "pivot": {
         "x": 0.5,
@@ -23084,6 +23147,202 @@
       "status": "ai-generated",
       "revision": 1,
       "displayName": "主将大旗（双马拉车）"
+    },
+    {
+      "assetId": "s02.character.messenger",
+      "imageId": "s02.character.messenger",
+      "category": "character-static",
+      "usage": [
+        "S02",
+        "npc",
+        "messenger"
+      ],
+      "sourceFile": "assets/images/s02/huangjin-messenger.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/huangjin-messenger.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.character.messenger"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 64,
+        "height": 64
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "黄巾信使"
+    },
+    {
+      "assetId": "s02.character.worker",
+      "imageId": "s02.character.worker",
+      "category": "character-static",
+      "usage": [
+        "S02",
+        "npc",
+        "worker"
+      ],
+      "sourceFile": "assets/images/s02/worker.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/worker.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.character.worker"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 48,
+        "height": 64
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "民夫"
+    },
+    {
+      "assetId": "s02.character.recruitOfficer",
+      "imageId": "s02.character.recruitOfficer",
+      "category": "character-static",
+      "usage": [
+        "S02",
+        "npc",
+        "officer",
+        "recruit"
+      ],
+      "sourceFile": "assets/images/s02/recruit-officer.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/recruit-officer.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.character.recruitOfficer"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 56,
+        "height": 80
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "征召官"
+    },
+    {
+      "assetId": "s02.character.prisonOfficer",
+      "imageId": "s02.character.prisonOfficer",
+      "category": "character-static",
+      "usage": [
+        "S02",
+        "npc",
+        "officer",
+        "prison"
+      ],
+      "sourceFile": "assets/images/s02/prison-officer.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/prison-officer.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.character.prisonOfficer"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 56,
+        "height": 80
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "监狱官"
+    },
+    {
+      "assetId": "s02.character.musterOfficer",
+      "imageId": "s02.character.musterOfficer",
+      "category": "character-static",
+      "usage": [
+        "S02",
+        "npc",
+        "officer",
+        "muster"
+      ],
+      "sourceFile": "assets/images/s02/muster-officer.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/muster-officer.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.character.musterOfficer"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 56,
+        "height": 80
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "收编官"
+    },
+    {
+      "assetId": "s02.character.rankOfficer",
+      "imageId": "s02.character.rankOfficer",
+      "category": "character-static",
+      "usage": [
+        "S02",
+        "npc",
+        "officer",
+        "rank"
+      ],
+      "sourceFile": "assets/images/s02/rank-officer.svg",
+      "runtime2D": {
+        "path": "assets/images/s02/rank-officer.svg",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.character.rankOfficer"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 56,
+        "height": 80
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1,
+      "displayName": "军府主簿"
     }
   ]
 }

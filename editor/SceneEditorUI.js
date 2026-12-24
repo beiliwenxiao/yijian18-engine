@@ -1040,6 +1040,10 @@ export class SceneEditorUI {
     if (info.blueprintName) html += row('所属蓝图:', info.blueprintName);
     html += row('营型:', `${info.shapeLabel || '—'}${info.presetLabel && info.presetLabel !== info.shapeLabel ? `（${info.presetLabel}）` : ''}`);
     html += row('材质:', info.styleName || '—');
+    if (info.styleKey) html += row('材质 ID:', info.styleKey);
+    if (info.imageId) html += row('墙段贴图:', info.imageId);
+    if (info.gateImageId) html += row('营门贴图(关):', info.gateImageId);
+    if (info.gateOpenImageId) html += row('营门贴图(开):', info.gateOpenImageId);
     html += row('组成:', pieces, '#FFD700');
     html += row('每块血量:', info.pieceHp > 0 ? `${info.pieceHp}` : '—', '#8fdc8f');
     html += row('总血量:', info.pieceHp > 0 ? `${info.totalHp}` : '—', '#8fdc8f');
@@ -2570,9 +2574,12 @@ export class SceneEditorUI {
     }
 
     const isItem = catKey === 'items';
+    const isFenceStyle = catKey === 'fenceStyles';
     const managedKeys = new Set(isItem
       ? ['id', 'name', 'type', 'imageId', 'assetId']
-      : ['id', 'name']);
+      : (isFenceStyle
+        ? ['id', 'name', 'imageId', 'gateImageId', 'gateOpenImageId', 'width', 'height', 'segmentLength', 'thickness', 'maxHp']
+        : ['id', 'name']));
     const rest = {};
     for (const key of Object.keys(def)) {
       if (!managedKeys.has(key)) rest[key] = def[key];
@@ -2594,12 +2601,44 @@ export class SceneEditorUI {
         <div style="width:72px;height:72px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="cde-image-preview" alt="物品图片预览" style="display:none;width:100%;height:100%;object-fit:contain;"><span id="cde-image-empty" style="padding:6px;text-align:center;color:#ff9a9a;font-size:11px;">未选择图片资源</span></div>
         <small id="cde-image-status" style="color:#9ab;font-size:11px;line-height:1.45;">物品只保存稳定 imageId/assetId；路径由 Manifest 派生。</small>
       </div>` : '';
+    const fenceFieldStyle = 'width:100%;box-sizing:border-box;background:#0a1020;color:#fff;border:1px solid #2a3a5e;border-radius:3px;padding:6px;';
+    const fenceSelectStyle = 'width:100%;box-sizing:border-box;background:#0a1020;color:#fff;border:1px solid #2a3a5e;border-radius:3px;padding:6px;';
+    const fenceNumberField = (id, label, value) => `
+      <div><label style="font-size:11px;color:#9ab;">${label}</label>
+        <input id="${id}" type="number" min="1" step="1" value="${escapeHtml(String(value ?? ''))}" style="${fenceFieldStyle}"></div>`;
+    const fenceControls = isFenceStyle ? `
+      <div style="margin-bottom:8px;"><label style="font-size:12px;color:#9ab;">墙段图片资源 ID（imageId）</label>
+        <select id="cde-fence-image-id" disabled style="${fenceSelectStyle}"><option>正在读取 Manifest…</option></select></div>
+      <div style="margin-bottom:8px;display:flex;gap:10px;align-items:center;">
+        <div style="width:60px;height:60px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="cde-fence-image-preview" alt="墙段贴图预览" style="display:none;width:100%;height:100%;object-fit:contain;"><span id="cde-fence-image-empty" style="padding:4px;text-align:center;color:#ff9a9a;font-size:10px;">未选择</span></div>
+        <small id="cde-fence-image-status" style="color:#9ab;font-size:11px;line-height:1.45;">墙段贴图（只保存稳定 imageId，路径由 Manifest 派生）。</small>
+      </div>
+      <div style="margin-bottom:8px;"><label style="font-size:12px;color:#9ab;">营门（关闭）图片资源 ID（gateImageId）</label>
+        <select id="cde-fence-gate-image-id" disabled style="${fenceSelectStyle}"><option>正在读取 Manifest…</option></select></div>
+      <div style="margin-bottom:8px;display:flex;gap:10px;align-items:center;">
+        <div style="width:60px;height:60px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="cde-fence-gate-image-preview" alt="营门关闭贴图预览" style="display:none;width:100%;height:100%;object-fit:contain;"><span id="cde-fence-gate-image-empty" style="padding:4px;text-align:center;color:#ff9a9a;font-size:10px;">未选择</span></div>
+        <small id="cde-fence-gate-image-status" style="color:#9ab;font-size:11px;line-height:1.45;">营门关闭贴图（只保存稳定 gateImageId，路径由 Manifest 派生）。</small>
+      </div>
+      <div style="margin-bottom:8px;"><label style="font-size:12px;color:#9ab;">营门（打开）图片资源 ID（gateOpenImageId）</label>
+        <select id="cde-fence-gate-open-image-id" disabled style="${fenceSelectStyle}"><option>正在读取 Manifest…</option></select></div>
+      <div style="margin-bottom:8px;display:flex;gap:10px;align-items:center;">
+        <div style="width:60px;height:60px;border:1px solid #2a3a5e;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080d1a;flex:none;"><img id="cde-fence-gate-open-image-preview" alt="营门打开贴图预览" style="display:none;width:100%;height:100%;object-fit:contain;"><span id="cde-fence-gate-open-image-empty" style="padding:4px;text-align:center;color:#ff9a9a;font-size:10px;">未选择</span></div>
+        <small id="cde-fence-gate-open-image-status" style="color:#9ab;font-size:11px;line-height:1.45;">营门打开贴图（只保存稳定 gateOpenImageId，路径由 Manifest 派生；与关闭贴图同画布尺寸）。</small>
+      </div>
+      <div style="margin-bottom:8px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+        ${fenceNumberField('cde-fence-width', '渲染宽 width', def.width ?? 150)}
+        ${fenceNumberField('cde-fence-height', '渲染高 height', def.height ?? 100)}
+        ${fenceNumberField('cde-fence-segment-length', '段长 segmentLength', def.segmentLength ?? 110)}
+        ${fenceNumberField('cde-fence-thickness', '厚度 thickness', def.thickness ?? 12)}
+        ${fenceNumberField('cde-fence-max-hp', '单块血量 maxHp', def.maxHp ?? 120)}
+      </div>` : '';
     modal.innerHTML = `
       <div style="font-weight:bold;margin-bottom:10px;color:#7cf;">编辑定义（${escapeHtml(catKey)}）</div>
       ${idControl}
       <div style="margin-bottom:8px;"><label style="font-size:12px;color:#9ab;">名称</label>
         <input id="cde-name" type="text" value="${escapeHtml(def.name || '')}" style="width:100%;box-sizing:border-box;background:#0a1020;color:#fff;border:1px solid #2a3a5e;border-radius:3px;padding:6px;"></div>
       ${itemControls}
+      ${fenceControls}
       <div style="margin-bottom:8px;"><label style="font-size:12px;color:#9ab;">专属属性(JSON)</label>
         <textarea id="cde-props" style="width:100%;box-sizing:border-box;min-height:180px;background:#0a1020;color:#fff;border:1px solid #2a3a5e;border-radius:3px;padding:6px;font-family:monospace;font-size:12px;">${escapeHtml(JSON.stringify(rest, null, 2))}</textarea></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -2619,6 +2658,18 @@ export class SceneEditorUI {
     const imagePreview = modal.querySelector('#cde-image-preview');
     const imageEmpty = modal.querySelector('#cde-image-empty');
     const imageStatus = modal.querySelector('#cde-image-status');
+    const fenceImageSelect = modal.querySelector('#cde-fence-image-id');
+    const fenceImagePreview = modal.querySelector('#cde-fence-image-preview');
+    const fenceImageEmpty = modal.querySelector('#cde-fence-image-empty');
+    const fenceImageStatus = modal.querySelector('#cde-fence-image-status');
+    const fenceGateImageSelect = modal.querySelector('#cde-fence-gate-image-id');
+    const fenceGateImagePreview = modal.querySelector('#cde-fence-gate-image-preview');
+    const fenceGateImageEmpty = modal.querySelector('#cde-fence-gate-image-empty');
+    const fenceGateImageStatus = modal.querySelector('#cde-fence-gate-image-status');
+    const fenceGateOpenImageSelect = modal.querySelector('#cde-fence-gate-open-image-id');
+    const fenceGateOpenImagePreview = modal.querySelector('#cde-fence-gate-open-image-preview');
+    const fenceGateOpenImageEmpty = modal.querySelector('#cde-fence-gate-open-image-empty');
+    const fenceGateOpenImageStatus = modal.querySelector('#cde-fence-gate-open-image-status');
     let imageOptions = [];
 
     if (isItem && typeSelect) {
@@ -2674,6 +2725,71 @@ export class SceneEditorUI {
         });
     }
 
+    const updateFenceThumb = (select, preview, empty, status, label) => {
+      if (!select || !preview || !empty || !status) return;
+      const selected = imageOptions.find(option => option.imageId === select.value) || null;
+      if (selected?.url) {
+        preview.src = selected.url;
+        preview.style.display = 'block';
+        empty.style.display = 'none';
+        status.textContent = `${label}：${selected.imageId}${selected.path ? ` · ${selected.path}` : ''}`;
+      } else {
+        preview.removeAttribute('src');
+        preview.style.display = 'none';
+        empty.style.display = '';
+        status.textContent = selected
+          ? `${label}资源缺少可预览路径。`
+          : `请选择${label}的 Manifest 图片资源（只保存稳定 imageId）。`;
+      }
+    };
+    const updateFencePreviews = () => {
+      updateFenceThumb(fenceImageSelect, fenceImagePreview, fenceImageEmpty, fenceImageStatus, '墙段');
+      updateFenceThumb(fenceGateImageSelect, fenceGateImagePreview, fenceGateImageEmpty, fenceGateImageStatus, '营门关闭');
+      updateFenceThumb(fenceGateOpenImageSelect, fenceGateOpenImagePreview, fenceGateOpenImageEmpty, fenceGateOpenImageStatus, '营门打开');
+    };
+    const fillFenceImageSelect = (select, selectedId) => {
+      if (!select) return;
+      select.innerHTML = `<option value="">选择 Manifest 图片资源</option>${imageOptions
+        .map(option => `<option value="${escapeHtml(option.imageId)}">${option.mode === 'skeleton' ? '[骨骼] ' : ''}${escapeHtml(option.imageId)} · ${escapeHtml(option.path)}</option>`)
+        .join('')}`;
+      select.disabled = imageOptions.length === 0;
+      if (imageOptions.some(option => option.imageId === selectedId)) select.value = selectedId;
+    };
+
+    if (isFenceStyle && fenceImageSelect && fenceGateImageSelect && fenceGateOpenImageSelect) {
+      const requestedWallImage = String(def.imageId || '').trim();
+      const requestedGateImage = String(def.gateImageId || '').trim();
+      const requestedGateOpenImage = String(def.gateOpenImageId || '').trim();
+      fenceImageSelect.addEventListener('change', updateFencePreviews);
+      fenceGateImageSelect.addEventListener('change', updateFencePreviews);
+      fenceGateOpenImageSelect.addEventListener('change', updateFencePreviews);
+      void this.editor.assets.getManifestImageOptions()
+        .then(options => {
+          if (modal.dataset.contentDefinitionGeneration !== modalGeneration) return;
+          // 栅栏材质只接受静态贴图资源（过滤音频/骨骼等非贴图 Manifest 条目）
+          imageOptions = options.filter(option => (
+            option.path && option.url && option.mode !== 'skeleton'
+            && /\.(svg|png|jpe?g|webp|gif)$/i.test(option.path)
+          ));
+          fillFenceImageSelect(fenceImageSelect, requestedWallImage);
+          fillFenceImageSelect(fenceGateImageSelect, requestedGateImage);
+          fillFenceImageSelect(fenceGateOpenImageSelect, requestedGateOpenImage);
+          updateFencePreviews();
+        })
+        .catch(error => {
+          if (modal.dataset.contentDefinitionGeneration !== modalGeneration) return;
+          fenceImageSelect.innerHTML = '<option value="">Manifest 读取失败</option>';
+          fenceGateImageSelect.innerHTML = '<option value="">Manifest 读取失败</option>';
+          fenceGateOpenImageSelect.innerHTML = '<option value="">Manifest 读取失败</option>';
+          fenceImageSelect.disabled = true;
+          fenceGateImageSelect.disabled = true;
+          fenceGateOpenImageSelect.disabled = true;
+          fenceImageStatus.textContent = `图片资源读取失败：${error.message}`;
+          fenceGateImageStatus.textContent = `图片资源读取失败：${error.message}`;
+          fenceGateOpenImageStatus.textContent = `图片资源读取失败：${error.message}`;
+        });
+    }
+
     modal.querySelector('#cde-cancel').onclick = () => {
       if (isNew) this.editor.assets.discardContentDefinition?.(catKey, def);
       modal.style.display = 'none';
@@ -2719,6 +2835,40 @@ export class SceneEditorUI {
           return;
         }
       }
+      let nextFence = null;
+      if (isFenceStyle) {
+        const nextWallImage = String(fenceImageSelect?.value || '').trim();
+        const nextGateImage = String(fenceGateImageSelect?.value || '').trim();
+        const nextGateOpenImage = String(fenceGateOpenImageSelect?.value || '').trim();
+        if (!imageOptions.some(option => option.imageId === nextWallImage)) {
+          this.showToast('请选择有效的墙段 Manifest 图片资源', 'error');
+          return;
+        }
+        if (!imageOptions.some(option => option.imageId === nextGateImage)) {
+          this.showToast('请选择有效的营门（关闭）Manifest 图片资源', 'error');
+          return;
+        }
+        if (!imageOptions.some(option => option.imageId === nextGateOpenImage)) {
+          this.showToast('请选择有效的营门（打开）Manifest 图片资源', 'error');
+          return;
+        }
+        const numberFields = [
+          ['width', '#cde-fence-width', '渲染宽 width'],
+          ['height', '#cde-fence-height', '渲染高 height'],
+          ['segmentLength', '#cde-fence-segment-length', '段长 segmentLength'],
+          ['thickness', '#cde-fence-thickness', '厚度 thickness'],
+          ['maxHp', '#cde-fence-max-hp', '单块血量 maxHp']
+        ];
+        nextFence = { imageId: nextWallImage, gateImageId: nextGateImage, gateOpenImageId: nextGateOpenImage };
+        for (const [key, selector, label] of numberFields) {
+          const raw = Number(modal.querySelector(selector)?.value);
+          if (!Number.isFinite(raw) || raw <= 0) {
+            this.showToast(`${label} 必须为正数`, 'error');
+            return;
+          }
+          nextFence[key] = Math.round(raw);
+        }
+      }
 
       for (const key of Object.keys(def)) {
         if (!managedKeys.has(key)) delete def[key];
@@ -2740,9 +2890,14 @@ export class SceneEditorUI {
         def.imageId = nextImage;
         def.assetId = nextImage;
       }
+      if (isFenceStyle && nextFence) {
+        Object.assign(def, nextFence);
+      }
       modal.style.display = 'none';
       this.editor.assets.updateContentList?.();
       void this.editor.assets.refreshPlacementVisuals?.();
+      // 栅栏材质改动后立即重绘画布（栅栏环预览贴图/段长同源刷新）
+      if (isFenceStyle) this.editor.render?.();
       /* 火堆内容定义保存链路排障日志：
       console.info('[SceneEditorUI][ContentDefinitionApply] canonical-save-request', {
         id: def.id,

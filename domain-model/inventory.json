@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-24T13:55:28.890Z",
+  "generatedAt": "2026-12-24T19:18:50.034Z",
   "stats": {
     "modules": 829,
-    "lines": 336514
+    "lines": 337119
   },
   "contexts": [
     {
@@ -6812,7 +6812,7 @@
       "name": "建设与城镇治理",
       "layer": "game",
       "summary": "营建施工、建筑 NPC、营地设施与城镇治理",
-      "lines": 10845,
+      "lines": 11019,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/systems/BuildingNpcFlow.js",
@@ -6852,7 +6852,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/CampFoundationFlow.js",
-          "lines": 4636,
+          "lines": 4685,
           "summary": "CampFoundationFlow - 营地落地/营建通用编排（camp-building-plan.md M1/M2）",
           "classes": ["CampFoundationFlow"],
           "methods": ["getCampBlueprint", "getCampLevel", "isCampUpgradeEmergencyEligible", "computeCampTransportFee", "getCampUpgradeSnapshot", "requestCampUpgrade", "requestCampUpgradeTransport", "requestCampUpgradeEmergencyRemote", "setupCampUpgradeAutoRoute", "getCampUpgradePerformance", "applyCampLevelByBlueprint", "registerAutoTransportRoute", "requestCampManualTransport", "requestCampManualTransportForUpgrade", "registerFieldCamp", "handleCampCompleted"],
@@ -6864,7 +6864,7 @@
         },
         {
           "path": "src/core/blueprint/BlueprintFenceGeometry.js",
-          "lines": 950,
+          "lines": 1049,
           "summary": "BlueprintFenceGeometry - 营地栅栏环纯几何（框架层单一来源）",
           "classes": [],
           "methods": [],
@@ -6888,7 +6888,7 @@
         },
         {
           "path": "src/core/blueprint/BuildingBlueprints.js",
-          "lines": 471,
+          "lines": 497,
           "summary": "建筑蓝图（Building Blueprint）数据模型与只读查询内核",
           "classes": ["BuildingBlueprintRegistry"],
           "methods": ["list", "get", "listByType", "getByTypeLevel", "getNext", "getMaxLevel"],
@@ -7758,7 +7758,7 @@
       "name": "三国张角剧情场景流程",
       "layer": "game",
       "summary": "示例游戏的场景基类、S01–S14 各场景的编排代码，以及游戏侧的装配、命令路由、音频编排等接线代码",
-      "lines": 22970,
+      "lines": 22967,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/BaseGameScene.js",
@@ -7846,7 +7846,7 @@
         },
         {
           "path": "example/sanguo_zhangjiao/systems/S02ArmyRescueFlow.js",
-          "lines": 3563,
+          "lines": 3560,
           "summary": "S02ArmyRescueCoordinator - S02 废弃营地「山道救援」流程协调器（M4）",
           "classes": ["S02ArmyRescueCoordinator"],
           "methods": ["update", "prepareCampSiteProjection", "getDecreeSnapshot", "executeDecreeAction", "buyHarness", "trainCavalry", "enterCampSiteSelection", "buyHorse", "recruitSoldier", "ritualStep", "startRevolt", "finishRevolt", "startRaid", "resumeRaid", "defeatRaid", "startAccusation"],
@@ -8160,7 +8160,7 @@
       "name": "编辑器基础设施",
       "layer": "editor",
       "summary": "规范文档模型、编辑会话与事务客户端、内容校验、编辑器文件接口",
-      "lines": 12048,
+      "lines": 12053,
       "modules": [
         {
           "path": "editor/CanonicalDocumentModel.js",
@@ -8212,7 +8212,7 @@
         },
         {
           "path": "editor/EditorDataManager.js",
-          "lines": 1073,
+          "lines": 1078,
           "summary": "EditorDataManager - 游戏编辑器数据管理器",
           "classes": ["EditorDataManager"],
           "methods": ["init", "getAllGames", "getBuiltinGames", "getCustomGames", "loadCustomGames", "saveCustomGames", "createGame", "updateGame", "deleteGame", "setCurrentGame", "getCurrentGame", "getGameScenes", "initScenesFromFile", "loadScenesData", "saveScenesData", "cleanupDuplicateScenes"],
@@ -8675,7 +8675,7 @@
       "name": "场景编辑器",
       "layer": "editor",
       "summary": "场景地形、图层、放置物与事件筛选的可视化编辑及场景数据导入导出",
-      "lines": 16999,
+      "lines": 17202,
       "modules": [
         {
           "path": "editor/AudioAssetPanel.js",
@@ -8751,7 +8751,7 @@
         },
         {
           "path": "editor/SceneEditorAssets.js",
-          "lines": 4186,
+          "lines": 4234,
           "summary": "资源路径归一化",
           "classes": ["SceneEditorAssets"],
           "methods": ["syncSceneImageAssetsToManifest", "getItemTypeOptions", "getManifestImageOptions", "getManifestImageEntry", "isContentDefinitionIdAvailable", "discardContentDefinition", "resolvePlacementVisual", "loadPlacementVisualImages", "refreshPlacementVisuals", "invalidateContentLibrary", "reloadObjectsImages", "refreshAtlasImage", "setupAssetDragDrop", "addImageAsset", "updateAssetLibrary", "runAssetAudit"],
@@ -8823,7 +8823,7 @@
         },
         {
           "path": "editor/SceneEditorUI.js",
-          "lines": 3959,
+          "lines": 4114,
           "summary": "支持「数量」批量刷出的 placement 类型",
           "classes": ["SceneEditorUI"],
           "methods": ["initUI", "refreshWorldMapLocation", "refreshBattleFlowFields", "refreshSceneAudioFields", "auditionSceneBgm", "updateScenePathsPanel", "addScenePath", "deleteScenePath", "fitToContainer", "setMode", "zoom", "addObject", "deleteSelectedObjects", "updateObjectCount", "updateObjectProperties", "showContentDefinitionEditor"],
@@ -9132,7 +9132,7 @@
       "name": "内容库编辑器",
       "layer": "editor",
       "summary": "内容库（物品、NPC 等）、图片清单、共享图集与切图",
-      "lines": 4835,
+      "lines": 5027,
       "modules": [
         {
           "path": "editor/ImageSlicer.js",
@@ -9172,7 +9172,7 @@
         },
         {
           "path": "editor/LibraryEditor.js",
-          "lines": 3542,
+          "lines": 3734,
           "summary": "LibraryEditor - 内容库编辑器（P2-2）",
           "classes": ["LibraryEditor"],
           "methods": ["init", "save"],
@@ -12081,7 +12081,7 @@
       "shards": "object{7}",
       "commands": "array[139]",
       "dialogues": "array[59]",
-      "library": "object{22}",
+      "library": "object{23}",
       "quests": "array[18]",
       "triggerCatalog": "object{2}",
       "triggers": "array[149]",
@@ -12432,6 +12432,18 @@
           ["army.s02.recruits", "荒村新募信众"],
           ["army.s02.yellow80", "荒村黄巾八十"],
           ["army.player.escort", "玩家部队"]
+        ]
+      },
+      {
+        "section": "fenceStyles",
+        "count": 6,
+        "entries": [
+          ["wood", "木栅栏"],
+          ["barricade", "拒马"],
+          ["wall", "土垒"],
+          ["stone", "石垒"],
+          ["cityWall", "城墙"],
+          ["cityWallSmall", "城墙·小"]
         ]
       },
       {
