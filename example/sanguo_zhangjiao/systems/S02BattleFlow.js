@@ -26,6 +26,7 @@
 
 import { normalizeBattleScale } from '../../../src/systems/BattleScale.js';
 import { isPoolExhausted, planRefill, recordPoolDeaths } from '../../../src/systems/BattlePoolReserve.js';
+import { celebrateBattleVictory } from './SanguoUnitCelebration.js';
 
 /** 围剿规模：走全局 scale 语义（pool/screen），S02 自实现按 1000 池 / 同屏上限 2000（决战段）。 */
 const RAID_SCALE = normalizeBattleScale({ pool: 1000, screen: 2000 });
@@ -62,6 +63,8 @@ export class S02BattleFlow {
     this._victoryFired = false;
     /** 本会话内 ⑨ 起事是否已开打（startRevolt 置位）：开打前问罪对话期间县兵/县尉保持休眠。 */
     this._revoltStarted = false;
+    /** ⑨ 起事胜利欢呼是否已演出（finishRevolt 幂等重入防重复飘字）。 */
+    this._revoltVictoryCelebrated = false;
   }
 
   _story() {
@@ -140,6 +143,11 @@ export class S02BattleFlow {
     const runtime = this.scene.context?.services?.placements;
     runtime?.despawn?.({ group: 'S02-revolt-leader' });
     runtime?.despawn?.({ group: 'S02-revolt-county' });
+    // ⑨ 起事胜利：场上己方存活士兵握拳挥舞 + 头顶「胜利！胜利！」
+    if (this._revoltVictoryCelebrated !== true) {
+      this._revoltVictoryCelebrated = true;
+      celebrateBattleVictory(this.scene);
+    }
     // 广宗易主已迁移到 S09 攻城战胜利时点（S09RefugeeCoordinator._updateGuangzongAssault）——
     // 荒村起事只是起义爆发，广宗要打下来才归黄巾（方案 A，2026-11-30）
     return { ok: true };
@@ -509,6 +517,8 @@ export class S02BattleFlow {
     this._victoryFired = true;
     if (this.raid) this.raid.active = false;
     this._clearRaidField();
+    // 围剿胜利：场上己方存活士兵握拳挥舞 + 头顶「胜利！胜利！」
+    celebrateBattleVictory(this.scene);
     // 退却口径（2026-12-11 两阶段）：斩傅燮 → 县兵失去主将，丢盔弃甲退出荒村
     this._tip(`${reason}——县兵失去主将，丢盔弃甲，退出了荒村。`, '县兵退却');
     // 统一「围剿结束」事实：胜/败都会提交，任务链 raidVictory 目标与 raidCleanup 环节据此收敛。

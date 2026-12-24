@@ -52,6 +52,7 @@
 import { SquadMemberComponent } from '../../../src/ecs/components/SquadMemberComponent.js';
 import { EquipmentComponent } from '../../../src/ecs/components/EquipmentComponent.js';
 import { restoreHeroEquipment } from '../../../src/systems/HeroCharacterFactory.js';
+import { celebrateRecruitedFollowers } from './SanguoUnitCelebration.js';
 
 /** 首碗旁白（2026-11-29 裁定：发放步骤不再逐步教学，单次交互以旁白交代全程）。 */
 const FIRST_BOWL_NARRATION = '张角从信众手里接过黄纸符箓，撕下一角凑到灶火点着，投进锅里搅匀——舀起一碗热气腾腾的符水，双手递给排在最前的孩子。孩子先低头把碗沿那角焦纸捞出来，搁在碗边，才捧起来喝。';
@@ -450,6 +451,7 @@ export class S02RitualFlow {
           for (const entity of (Array.isArray(result?.entities) ? result.entities : [])) {
             this._enlistBeliever(entity);
           }
+          this._celebrateRecruits(result?.entities);
           this._tip(`${hero.name}（${hero.title}）率众来投，入列黄巾信众。`, '武将来投');
           this.scene.dialogueSystem?.startDialogue?.(hero.dialogueId, { sceneId: 'S02' });
         })
@@ -485,6 +487,7 @@ export class S02RitualFlow {
         const spawned = (Array.isArray(result?.entities) ? result.entities : []).find(Boolean) || null;
         if (!spawned) return { ok: false, code: 'yellowChildSpawnFailed' };
         this._enlistBeliever(spawned);
+        this._celebrateRecruits(spawned);
         this._tip('孩子喝完符水，把碗捧还给你——张角取下一块黄巾，亲手系在他的额头上。荒村第一个信众入列。', '旁白');
         return { ok: true };
       })
@@ -509,8 +512,19 @@ export class S02RitualFlow {
         if (result?.ok !== true) return;
         const entities = Array.isArray(result?.entities) ? result.entities : [];
         for (const entity of entities) this._enlistBeliever(entity);
+        this._celebrateRecruits(entities);
       })
       .catch(() => {});
+  }
+
+  /** 新入列信众的演出：挥拳 + 头顶喊「苍天已死、黄天当立」（仅仍在场的实体）。 */
+  _celebrateRecruits(entities) {
+    const list = (Array.isArray(entities) ? entities : [entities]).filter(Boolean);
+    const store = this.scene.entityStore;
+    const present = typeof store?.getById === 'function'
+      ? list.filter(entity => store.getById(entity.id) === entity)
+      : list;
+    if (present.length > 0) celebrateRecruitedFollowers(this.scene, present);
   }
 
   // ─── 新募信众入编军团（armyId = companionRule.armyId；军团徽章数字随募兵变动）──────

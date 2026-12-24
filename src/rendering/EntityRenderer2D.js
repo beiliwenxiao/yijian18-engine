@@ -12,6 +12,7 @@
 
 import { ItemSpriteRenderer } from './ItemSpriteRenderer.js';
 import { SkeletonRenderer } from './SkeletonRenderer.js';
+import { resolveUnitGesture, resolveUnitGesturePose, renderUnitGesture } from './UnitGesture.js';
 import { SkeletonComponent } from '../ecs/components/SkeletonComponent.js';
 import { createPlayerSkeletonStateMapper } from '../animation/PlayerSkeletonStateMapper.js';
 import { resolveAttachmentFormKey } from '../animation/SkeletonDirection.js';
@@ -628,6 +629,9 @@ export class EntityRenderer2D {
     const width = sprite?.width || 32;
     const height = sprite?.height || 32;
     const isCorpse = entity.isCorpse === true;
+    // 静态立绘单位短时动作（挥拳/握拳欢呼，UnitGesture）：无 unitGesture 的实体零开销
+    const unitGesture = !isCorpse ? resolveUnitGesture(entity) : null;
+    const unitGesturePose = unitGesture ? resolveUnitGesturePose(unitGesture, height) : null;
 
     const corpsePresentation = isCorpse && entity.corpseDefinition?.presentation
       ? entity.corpseDefinition.presentation
@@ -678,6 +682,12 @@ export class EntityRenderer2D {
         if (sprite?.alpha !== undefined) ctx.globalAlpha *= sprite.alpha;
         // 灵魂状态（死亡待复活）：半透明渲染
         if (entity.isSoulState === true) ctx.globalAlpha *= 0.45;
+        // 单位短时动作：脚底锚定的弹跳/侧移/摇摆（与精灵同受变换）
+        if (unitGesturePose) {
+          ctx.translate(renderX + unitGesturePose.shiftX, renderY - unitGesturePose.hop);
+          if (unitGesturePose.tilt) ctx.rotate(unitGesturePose.tilt);
+          ctx.translate(-renderX, -renderY);
+        }
         // 物体摆动（M3 SwayFX）：entity.sway 声明时用脚底锚定 skew 包裹精灵与外观层
         // （骨骼实体同款包裹 = 顶部偏移等效，脚底不动、头部偏移最大）；drawFn 传
         // 局部坐标 (0,0)，绘制落在 x∈[-w/2,w/2]、y∈[-h,0]。
@@ -726,6 +736,23 @@ export class EntityRenderer2D {
         }
         ctx.restore();
       }
+    }
+
+    // 举拳手臂叠加层（独立 save/restore，避免与旋转贴图分支的局部变换叠加）；
+    // 变换与精灵同步（弹跳/侧移/摇摆），绘制在身体之上。
+    if (unitGesture && unitGesturePose && sprite && sprite.visible !== false) {
+      ctx.save();
+      ctx.translate(renderX + unitGesturePose.shiftX, renderY - unitGesturePose.hop);
+      if (unitGesturePose.tilt) ctx.rotate(unitGesturePose.tilt);
+      ctx.translate(-renderX, -renderY);
+      renderUnitGesture(ctx, unitGesture, {
+        x: renderX,
+        y: renderY,
+        width,
+        height,
+        entityId: entity.id ?? entity.name ?? ''
+      });
+      ctx.restore();
     }
 
     this._renderResourceAmount(ctx, entity.getComponent?.('resourceNode'), x, y, height);
