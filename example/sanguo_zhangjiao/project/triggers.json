@@ -3720,11 +3720,11 @@
       }
     ],
     "id": "trg_s02_recruit_yellow",
-    "name": "加入线：招众旗下招募（施粥信众已满 80 则直接完成，不再出兵）",
+    "name": "加入线：招兵旗下招募（施粥信众已满 80 则直接完成，不再出兵）",
     "once": false,
     "when": {
       "params": {
-        "target": "S02-zone-recruit"
+        "target": "S02-recruit-banner"
       },
       "type": "interact"
     }
@@ -3884,11 +3884,11 @@
       }
     ],
     "id": "trg_s02_recruit_guard",
-    "name": "不加入线：招众旗下招兵（施粥信众已满 20 则直接完成，不再出兵）",
+    "name": "不加入线：招兵旗下招兵（施粥信众已满 20 则直接完成，不再出兵）",
     "once": false,
     "when": {
       "params": {
-        "target": "S02-zone-recruit"
+        "target": "S02-recruit-banner"
       },
       "type": "interact"
     }
@@ -4180,7 +4180,9 @@
     "name": "S02 征召处：与征召官交谈（招募补员）",
     "once": false,
     "when": {
-      "params": {},
+      "params": {
+        "target": "S02-npc-recruit-officer"
+      },
       "type": "interact"
     }
   },

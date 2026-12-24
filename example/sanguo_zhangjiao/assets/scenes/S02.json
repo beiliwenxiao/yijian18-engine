@@ -208,16 +208,6 @@
           "y": 396
         },
         {
-          "height": 150,
-          "id": "S02-zone-recruit",
-          "name": "招兵区",
-          "regionId": "S02-recruit",
-          "type": "region",
-          "width": 180,
-          "x": 917,
-          "y": 232
-        },
-        {
           "height": 120,
           "id": "S02-zone-camp-banner",
           "name": "扎营令旗区",
@@ -1459,11 +1449,11 @@
           "event": "interact",
           "height": 150,
           "id": "S02-binding-recruit",
-          "name": "招众旗：招募亲卫（不加入线）",
+          "name": "招兵旗：招募兵员（不加入线）",
           "pointerRadius": 60,
-          "prompt": "{interact}布道招募：招募亲卫",
+          "prompt": "{interact}招兵旗：招募兵员",
           "radius": 110,
-          "target": "S02-zone-recruit",
+          "target": "S02-recruit-banner",
           "targetMode": "id",
           "triggerId": "trg_s02_recruit_guard",
           "type": "trigger",
@@ -1489,11 +1479,11 @@
           "event": "interact",
           "height": 150,
           "id": "S02-binding-recruit-yellow",
-          "name": "招众旗：再招八十名黄巾（加入线）",
+          "name": "招兵旗：招募信众（加入线）",
           "pointerRadius": 60,
-          "prompt": "{interact}布道招募：再招八十名黄巾",
+          "prompt": "{interact}招兵旗：招募信众",
           "radius": 110,
-          "target": "S02-zone-recruit",
+          "target": "S02-recruit-banner",
           "targetMode": "id",
           "triggerId": "trg_s02_recruit_yellow",
           "type": "trigger",
@@ -1527,58 +1517,6 @@
           "target": "S02-porridge-table",
           "targetMode": "id",
           "triggerId": "trg_s02_ritual_serve",
-          "type": "trigger"
-        },
-        {
-          "activeWhen": {
-            "all": [
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02CampLaid"
-              },
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02AllegianceJoined"
-              }
-            ]
-          },
-          "event": "interact",
-          "id": "S02-binding-banner-recruit-joined",
-          "name": "招兵旗：招募信众（加入线）",
-          "pointerRadius": 96,
-          "prompt": "{interact}招募信众",
-          "radius": 96,
-          "target": "S02-recruit-banner",
-          "targetMode": "id",
-          "triggerId": "trg_s02_recruit_yellow",
-          "type": "trigger"
-        },
-        {
-          "activeWhen": {
-            "all": [
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02CampLaid"
-              },
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02AllegianceIndependent"
-              }
-            ]
-          },
-          "event": "interact",
-          "id": "S02-binding-banner-recruit-independent",
-          "name": "招兵旗：招募兵员（不加入线）",
-          "pointerRadius": 96,
-          "prompt": "{interact}招募兵员",
-          "radius": 96,
-          "target": "S02-recruit-banner",
-          "targetMode": "id",
-          "triggerId": "trg_s02_recruit_guard",
           "type": "trigger"
         },
         {
@@ -1661,7 +1599,7 @@
           "activeWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02CampLaid"
+            "path": "s02CampL2"
           },
           "event": "interact",
           "height": 80,
@@ -1682,7 +1620,7 @@
           "activeWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02CampLaid"
+            "path": "s02CampL2"
           },
           "event": "interact",
           "height": 80,
@@ -1720,9 +1658,20 @@
         },
         {
           "activeWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02ControlReturned"
+            "all": [
+              {
+                "blackboardKey": "storyState",
+                "equals": true,
+                "path": "s02ControlReturned"
+              },
+              {
+                "not": {
+                  "blackboardKey": "storyState",
+                  "equals": true,
+                  "path": "s02CampLaid"
+                }
+              }
+            ]
           },
           "event": "interact",
           "height": 120,
@@ -1796,7 +1745,7 @@
     "primaryRoute": [
       "S02-spawn-player",
       "S02-zone-porridge",
-      "S02-zone-recruit",
+      "S02-recruit-banner",
       "S02-zone-camp-rescue"
     ]
   },

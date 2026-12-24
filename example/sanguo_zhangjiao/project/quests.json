@@ -1136,7 +1136,7 @@
         ],
         "objectiveType": "commit.fact",
         "target": "story.s02.recruit.done",
-        "title": "在招众旗下招兵",
+        "title": "在招兵旗下招兵",
         "type": "objective"
       },
       {
@@ -1526,10 +1526,6 @@
           {
             "sceneId": "S02",
             "targetId": "S02-binding-camp-recruit-post"
-          },
-          {
-            "sceneId": "S02",
-            "targetId": "S02-binding-camp-banner"
           }
         ],
         "objectiveType": "state.condition",

@@ -367,10 +367,15 @@ class AIController {
    */
   isTargetDead(target) {
     if (!target) return true;
-    const stats = target.getComponent('stats');
-    return !stats || stats.hp <= 0 || target.isDead || target.isDying || target.isSoulState
-      // 剧情倒地目标失效，防止 AI 在索敌前已锁定、随后持续攻击倒地者。
-      || target.plotDowned === true;
+    if (target.isDead || target.isDying || target.isSoulState) return true;
+    // 剧情倒地目标失效，防止 AI 在索敌前已锁定、随后持续攻击倒地者。
+    if (target.plotDowned === true) return true;
+    // 工事目标（营栅/营门/箭塔等建筑实体）没有 stats 组件，血量走 BuildingComponent：
+    // 不能按「无 stats 即死亡」跳过，否则栅栏永远不在攻击目标池中（栅栏可受攻击失效根因）。
+    const building = target.getComponent?.('building');
+    if (building) return building.destroyed === true || !(Number(building.hp) > 0);
+    const stats = target.getComponent?.('stats');
+    return !stats || stats.hp <= 0;
   }
 }
 
