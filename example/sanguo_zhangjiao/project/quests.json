@@ -3324,6 +3324,7 @@
         },
         "id": "operateCatapult",
         "objectiveType": "custom.event",
+        "optional": true,
         "title": "驾驭投石机",
         "type": "objective"
       },

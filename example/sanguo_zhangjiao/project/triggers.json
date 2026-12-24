@@ -1646,18 +1646,18 @@
         "stepId": "after-rescue-dialogue"
       },
       {
-        "action": "scenario.command",
-        "params": {
-          "operation": "exit.s05",
-          "scenarioId": "scenario.command.exit.s05"
-        }
-      },
-      {
         "action": "state.transaction",
         "params": {
           "definitionId": "reward.s05.mineGift"
         },
         "stepId": "reward-s05-mine-gift"
+      },
+      {
+        "action": "scenario.command",
+        "params": {
+          "operation": "exit.s05",
+          "scenarioId": "scenario.command.exit.s05"
+        }
       }
     ],
     "id": "trg_s05_exit_s06",
@@ -2247,18 +2247,18 @@
         "stepId": "farewell-dialogue"
       },
       {
-        "action": "scenario.command",
-        "params": {
-          "operation": "exit.s10",
-          "scenarioId": "scenario.command.exit.s10"
-        }
-      },
-      {
         "action": "state.transaction",
         "params": {
           "definitionId": "reward.s10.campGift"
         },
         "stepId": "reward-s10-camp-gift"
+      },
+      {
+        "action": "scenario.command",
+        "params": {
+          "operation": "exit.s10",
+          "scenarioId": "scenario.command.exit.s10"
+        }
       }
     ],
     "id": "trg_s10_exit_s11",
@@ -2461,19 +2461,19 @@
         "stepId": "after-rescue-dialogue"
       },
       {
+        "action": "state.transaction",
+        "params": {
+          "definitionId": "reward.s11.zhangliangGift"
+        },
+        "stepId": "reward-s11-zhangliang-gift"
+      },
+      {
         "action": "scenario.command",
         "params": {
           "operation": "exit.s11",
           "scenarioId": "scenario.command.exit.s11",
           "sceneId": "S12"
         }
-      },
-      {
-        "action": "state.transaction",
-        "params": {
-          "definitionId": "reward.s11.zhangliangGift"
-        },
-        "stepId": "reward-s11-zhangliang-gift"
       }
     ],
     "id": "trg_s11_exit_s12",
@@ -2629,6 +2629,13 @@
         "stepId": "gift-taiping-scripture"
       },
       {
+        "action": "state.transaction",
+        "params": {
+          "definitionId": "reward.s12.zhangbaoGift"
+        },
+        "stepId": "reward-s12-zhangbao-gift"
+      },
+      {
         "action": "scenario.command",
         "params": {
           "eligibleSceneId": "S13",
@@ -2636,13 +2643,6 @@
           "operation": "exit.s12",
           "scenarioId": "scenario.command.exit.s12"
         }
-      },
-      {
-        "action": "state.transaction",
-        "params": {
-          "definitionId": "reward.s12.zhangbaoGift"
-        },
-        "stepId": "reward-s12-zhangbao-gift"
       }
     ],
     "id": "trg_s12_exit_final_route",
@@ -2685,19 +2685,19 @@
         "stepId": "after-boss-dialogue"
       },
       {
+        "action": "state.transaction",
+        "params": {
+          "definitionId": "reward.s13.bossGift"
+        },
+        "stepId": "reward-s13-boss-gift"
+      },
+      {
         "action": "scenario.command",
         "params": {
           "operation": "exit.s13",
           "scenarioId": "scenario.command.exit.s13",
           "sceneId": "S14"
         }
-      },
-      {
-        "action": "state.transaction",
-        "params": {
-          "definitionId": "reward.s13.bossGift"
-        },
-        "stepId": "reward-s13-boss-gift"
       }
     ],
     "id": "trg_s13_exit_s14",

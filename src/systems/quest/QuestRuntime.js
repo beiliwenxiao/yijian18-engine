@@ -268,7 +268,8 @@ export function compileQuestTaskGraph(quest, project = null) {
       if (isObjectiveStep(step)) {
         const node = addNode(buildObjectiveNode(step, prefix ? `${prefix}.${text(step.id)}` : text(step.id)));
         if (step.optional === true) {
-          // 旁支目标：挂在当前链尾旁，但主线继续往下走；完成后直接收束到 complete
+          // 旁支目标：挂在当前链尾旁，可独立完成但不阻塞主线推进，
+          // 也不得作为任务完成条件（完成只由主线链尾到达 complete 决定）。
           if (prevTails) prevTails.forEach(tailId => link(tailId, node.id));
           else heads.push(node.id);
           optionalIds.push(node.id);
@@ -316,7 +317,9 @@ export function compileQuestTaskGraph(quest, project = null) {
     next: chain.heads.length > 1 ? [...chain.heads] : [chain.heads[0] || completeId]
   });
   chain.tails.forEach(tailId => link(tailId, completeId));
-  optionalIds.forEach(optionalId => link(optionalId, completeId));
+  // 仅当任务没有任何必做目标（全是 optional）时才用旁支目标兜底完成，
+  // 否则旁支完成会提前收束整个任务、主线目标失去引导。
+  if (chain.tails.length === 0) optionalIds.forEach(optionalId => link(optionalId, completeId));
   nodes.push({ id: completeId, type: 'complete' });
   return {
     id: questId,

@@ -119,7 +119,11 @@ const s03s08Methods = {
   },
 
   completeS04BocaiEvacuation() {
-    if (this.currentSceneId !== 'S04' || this.rescueSystem?.status !== RescueStatus.ACTIVE) return false;
+    if (this.currentSceneId !== 'S04') return false;
+    // 逐帧护送判定（_updateS04BocaiEvacuation）会在目标进入撤离圈时先完成救援；
+    // 撤离区 enter 触发器随后再调本方法时按幂等成功处理，否则任务目标 bocaiEvacuation 永不推进。
+    if (this.rescueSystem?.status === RescueStatus.SUCCEEDED) return true;
+    if (this.rescueSystem?.status !== RescueStatus.ACTIVE) return false;
     const definition = this.s03s14BattleCoordinator?.getRescueDefinition?.(S04_BOCAI_RESCUE_ID);
     const target = (this.entities || []).find(entity => entity?.id === definition?.targetEntityId);
     const evacuation = this._worldLoadSession?.findSpawn?.('S04', definition?.evacuationRef);

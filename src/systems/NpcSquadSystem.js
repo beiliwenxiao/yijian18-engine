@@ -295,9 +295,15 @@ export class NpcSquadSystem {
     return member?.armyId || entity?.factionId || entity?.faction || 'neutral';
   }
 
+  /** 实体归属场景：世界流式会同时加载相邻 chunk，编制池必须按场景隔离，避免误伤其他场景同阵营单位。 */
+  _sceneKey(entity) {
+    return entity?.sceneId || entity?.vehicleSceneId || '';
+  }
+
   _groupKey(entity) {
     const template = entity.templateId || entity.contentId || entity.placementId || entity.type || '';
-    return `${this._factionKey(entity)}|${template}`;
+    // 段位约定：faction|scene|template；sideKey 仍取 split('|')[0]（纯阵营）。
+    return `${this._factionKey(entity)}|${this._sceneKey(entity)}|${template}`;
   }
 
   /** 新实体编组：Boss/将领专属成池；普通成员优先补入同阵营将领的开放成员池。 */
@@ -346,9 +352,11 @@ export class NpcSquadSystem {
   _findOpenCommanderSquad(entity) {
     const factionKey = this._factionKey(entity);
     const factionId = entity?.factionId || entity?.faction || null;
+    const sceneKey = this._sceneKey(entity);
     for (const candidate of this._squads.values()) {
       const commanderFaction = candidate.commanderFaction;
       if (commanderFaction !== factionKey && (!factionId || commanderFaction !== factionId)) continue;
+      if (this._sceneKey(candidate.commander) !== sceneKey) continue;
       if (!this._hasActiveCommander(candidate)) continue;
       if (candidate.members.length >= NPC_SQUAD_SIZE) continue;
       if ((candidate.big?.memberCount || 0) >= NPC_BIG_SQUAD_SIZE) continue;

@@ -615,6 +615,32 @@ export class BaseGameSceneSetup extends Scene {
         console.warn('[BaseGameScene] 任务事实对账失败', { definitionId, error });
       }
     }
+    // triggerSucceeded 型目标对账：跨场景/先于目标激活完成的触发器（如出征传送触发器在切场景
+    // 动作完成后才发 triggerSucceeded）事件可能落在旧任务图/已锁节点上，这里按触发器执行账本
+    // 的最新成功记录补喂合成事件（eventId 固定幂等）。
+    const triggerIdSet = new Set();
+    for (const graph of taskGraphs) {
+      for (const node of graph.nodes || []) {
+        const matcher = node?.eventMatcher;
+        if (matcher?.type === 'triggerSucceeded' && matcher.payload?.triggerId) {
+          triggerIdSet.add(matcher.payload.triggerId);
+        }
+      }
+    }
+    const triggerSystem = this.gameLoader?.triggerSystem;
+    for (const triggerId of triggerIdSet) {
+      const execution = triggerSystem?.getExecution?.(triggerId) || null;
+      if (execution?.status !== 'succeeded') continue;
+      try {
+        await questSystem.consumeTaskEvent({
+          eventId: `reconcile:triggerSucceeded:${triggerId}`,
+          type: 'triggerSucceeded',
+          payload: { triggerId, status: 'succeeded', actionIndex: execution.actionIndex ?? 0, code: null }
+        }, { actorId });
+      } catch (error) {
+        console.warn('[BaseGameScene] 触发器目标对账失败', { triggerId, error });
+      }
+    }
     // 条件目标（state.condition）没有 eventMatcher，不会被上面的 factPaths 收集；
     // 读档恢复实例后必须显式喂一个探针事件，让任务图在节点激活/条件已成立时补完成。
     try {
@@ -1312,10 +1338,12 @@ export class BaseGameSceneSetup extends Scene {
       presenter: worldItemEvents,
       onContentEvent: async event => {
         const contentResult = await this.onApplicationEvent?.(event);
-        if (contentResult?.ok === false) return contentResult;
+        // 任务事件消费不受内容触发器失败影响：内容侧触发器被拒/抛错时若跳过 consumeTaskEvent，
+        // 已落账事实永远喂不到任务图（目标永久卡 active，且幂等事务不会重发）。
         const taskResult = await this.questSystem.consumeTaskEvent(event, {
           actorId: this._questActorId()
         });
+        if (contentResult?.ok === false) return contentResult;
         if (taskResult?.ok === false) return taskResult;
         return { ok: true, content: contentResult || null, task: taskResult || null };
       },

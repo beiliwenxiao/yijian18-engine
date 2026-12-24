@@ -1633,6 +1633,11 @@ export class DataDrivenPrologueScene extends BaseGameScene {
         this._navigationProjection.restore(snapshot);
       },
       onSceneEnter: async ({ sceneId, x, y }) => {
+        // 传送/切场景前解除骑乘（不落回旧载具旁）：否则 VehicleSystem.update 会把玩家钉回
+        // 上一场景的载具/有人建筑席位，世界流式投影会据此把场景切回旧场景。
+        if (this.playerEntity?.hasComponent?.('rider')) {
+          this.vehicleSystem?.releaseRider?.(this.playerEntity, { relocate: false });
+        }
         this._navigationProjection.apply({ sceneId, projectStory: false });
         const placementResult = await this.context.services.placements?.spawnLoadedChunks();
         if (placementResult?.ok === false) {

@@ -388,7 +388,8 @@ export class InventoryTransactionService {
 
   _commitBatchAdd({ inventory, entries = [], allowPartial = false, internal = false } = {}) {
     const preview = this.previewBatchAdd(inventory, entries, { internal });
-    if (preview.accepted === 0 || (!allowPartial && preview.remainder > 0)) {
+    // allowPartial：尽力放入、放不下的丢弃，容量不足（含满到 0 件）不算失败；条目本身非法仍然失败。
+    if (!preview.valid || (!allowPartial && (preview.accepted === 0 || preview.remainder > 0))) {
       return { ok: false, code: preview.reason || 'insufficientCapacity', ...preview };
     }
     const before = snapshotInventory(inventory);

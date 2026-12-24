@@ -362,9 +362,22 @@ export class SceneBattleRuntime {
         const identity = this.hooks.resolveIdentity?.({
           sceneId, flow: clone(flow), definition: clone(definition), runtime: this
         }) || 'observe';
-        return await this.selectMode(
-          identity === 'observe' ? BattleMode.OBSERVE : BattleMode.INTERVENE, sceneId
-        );
+        const preferredMode = identity === 'observe' ? BattleMode.OBSERVE : BattleMode.INTERVENE;
+        const selected = await this.selectMode(preferredMode, sceneId);
+        if (selected) return true;
+        // 自动化身份选定的介入模式可能因资源/前置条件不满足而启动失败（如终局战役消耗不足）。
+        // 此时退回不消耗资源的观战收束，避免会话停在 awaitingMode 且无模式选择 UI 可用的软锁。
+        if (preferredMode === BattleMode.INTERVENE && !this.battleSystem.mode) {
+          const fallback = await this.selectMode(BattleMode.OBSERVE, sceneId);
+          if (fallback) {
+            this.showTip(
+              flow.fallbackModeMessage || '介入条件未满足，已改为观战收束。',
+              { title: '转为观战' }
+            );
+            return true;
+          }
+        }
+        return false;
       }
       this.modeView.open({
         ...clone(definition.modeView || {}),

@@ -717,6 +717,10 @@ function syncWorldStreamingProjection() {
 
 async function enterStreamedScene(sceneId) {
   if (!sceneId || sceneId === this.currentSceneId) return true;
+  // 跨块/切换场景前解除骑乘（不落回旧载具旁），避免乘员被钉在旧 chunk 的载具席位上。
+  if (this.playerEntity?.hasComponent?.('rider')) {
+    this.vehicleSystem?.releaseRider?.(this.playerEntity, { relocate: false });
+  }
   const navigationSnapshot = this._navigationProjection?.capture?.();
   this._navigationProjection?.apply({ sceneId, projectStory: false });
   const placementResult = await this.context.services.placements?.spawnLoadedChunks();
@@ -819,6 +823,10 @@ async function commitRegionTarget({ request, result, shadowSession, draft, valid
       path: 'region.streaming',
       message: '目标大区缺少已校验的流式加载草稿'
     }] };
+  }
+  // 大区切换前解除骑乘（不落回旧载具旁），避免玩家被旧大区载具席位钉住。
+  if (this.playerEntity?.hasComponent?.('rider')) {
+    this.vehicleSystem?.releaseRider?.(this.playerEntity, { relocate: false });
   }
   const oldRegionId = this._worldLoadResult?.region?.id;
   const oldSceneState = draft?.saveState?.scene;

@@ -462,7 +462,8 @@ const s10ConstructionMethods = {
       const vehicle = entity?.getComponent?.('vehicle');
       for (const riderId of vehicle?.getRiders?.() || []) {
         const rider = this.entityStore?.all?.find?.(candidate => candidate?.id === riderId);
-        if (rider) this.vehicleSystem?.dismount?.(rider);
+        // 卸载/重建结构属于场景清理：只释放席位，不把乘员挪回旧场景结构旁
+        if (rider) this.vehicleSystem?.releaseRider?.(rider, { relocate: false });
       }
       if (this.mannedStructureAdapter?.isMannedStructure?.(entity)) {
         this.mannedStructureAdapter.unregisterStructure(entity);
@@ -536,7 +537,7 @@ const s10ConstructionMethods = {
         if (!seat?.riderId) continue;
         const rider = this.entityStore?.all?.find?.(candidate => candidate?.id === seat.riderId);
         if (!rider) return { ok: false, code: 's10StructureRiderMissing', riderId: seat.riderId };
-        if (rider.hasComponent?.('rider')) this.vehicleSystem?.dismount?.(rider);
+        if (rider.hasComponent?.('rider')) this.vehicleSystem?.releaseRider?.(rider, { relocate: false });
         if (!this.mannedStructureAdapter?.mount?.(rider, entity, seatId)) {
           return { ok: false, code: 's10StructureRiderRestoreFailed', riderId: seat.riderId };
         }

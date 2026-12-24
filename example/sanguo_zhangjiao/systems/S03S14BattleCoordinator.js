@@ -109,7 +109,11 @@ export class S03S14BattleCoordinator {
       combatSystem: this.scene.combatSystem,
       aiSystem: this.scene.aiSystem,
       viewWidth: this.scene.logicalWidth,
-      getEntities: () => this.scene.entityStore.all,
+      // 世界流式会同时保留相邻 chunk（如 S12）的实体：会战只能消费当前场景实体，
+      // 否则相邻场景的同阵营 battleParticipant 会被卷入本场会战并被激活 AI 互相攻击。
+      getEntities: () => (this.scene.entityStore?.all || []).filter(entity => (
+        !entity?.sceneId || entity.sceneId === this.scene.currentSceneId
+      )),
       getPlayer: () => this.scene.playerEntity,
       getCurrentSceneId: () => this.scene.currentSceneId,
       getFlowByScene: sceneId => this.scene.getBattleFlowByScene(sceneId),
@@ -295,9 +299,8 @@ export class S03S14BattleCoordinator {
           const group = observed && result.battleId === S13_BATTLE_ID ? `${duelGroup}-escaped` : duelGroup;
           gameLoader.triggerSystem?.fire?.('waveCleared', { group });
         }
-        if (result.battleId === S13_BATTLE_ID && this.scene.currentSceneId === 'S13') {
-          await this.scene.s11s14SceneCoordinator.checkS13Exit();
-        }
+        // S13 结算后不自动切场景：剧情与任务要求从东北撤离旗（trg_s13_exit_s14）确认战果并进入 S14，
+        // 自动 checkS13Exit 会绕过撤离对白、奖励与 headToFinale 目标。
       }
     };
   }

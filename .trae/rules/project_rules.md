@@ -591,3 +591,10 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 - **临时扎营**：`SceneArmyOrderFlow._syncCampVirtualNode` 用 `WorldRouteLayer.upsertVirtualNode` 挂 `camp.<armyId>` 虚拟节点并自动连最近静态逻辑节点，改其他军令或军团消失后移除；不写回工程数据。**虚拟节点必须在 `_executeCamp` 成功时创建并记录**（`_campVirtualNodes`）：camp 军令在 `_executeCamp` 本刻即 completed、`state.order` 被清空（`tick` 早于 `_applyOrderStances`），若只在 `state.order.type==='camp'` 时创建会被立即移除。
 - **寻路语义（有路优先、无路直达）**：`_planWorldRoute` 优先走 `WorldRouteLayer.shortestPath`；起点/终点不在路网或路径不可达时返回 `direct:true` 的直线兜底路线（`WorldMarchExecutor._executeDirect` 推进），不再拒绝军令；路网只作自动寻路引导，不是唯一通行限制。
 - **新编辑器体验**：画布支持 Region `backgroundImage`（整图/切图目录，与游戏内大地图同源）底图开关；左侧「城池 / 据点」页签管理 worldLocations 静态列表与 locationStates 初始状态，支持按城池+据点+任务场景重新生成路径；勾选「路网」默认切到「道路格」工具（可切换连线/删边/关隘/渡口/清落点/补全邻接）并显示编辑提示。
+
+## 世界流式场景归属与战斗/军阵分池约定（2026-12-24 实锤）
+
+- **放置实体必须带归属场景 `entity.sceneId`**：`PlacementSpawner` 生成实体时写入 `instance.sceneId`。世界九宫格流式会同时保留相邻 chunk 的实体（例如 S11 场景内可同时存在 S11 与 S12 实体），任何「只应消费当前场景」的系统不得直接使用 `entityStore.all`，必须按 `!entity.sceneId || entity.sceneId === currentSceneId` 过滤（`S03S14BattleCoordinator.getEntities` 已按此过滤）。
+- **会战参战实体按当前场景收口**：`BattlefieldRuntimeSystem.start` 的 `battleParticipant` 候选必须来自当前场景；否则相邻场景同阵营参战单位会被激活 `battleFormation` AI 并攻击当前场景单位（曾表现为 S12 汉军击杀 S11 张梁救援卫兵）。
+- **军阵编制池按场景隔离**：`NpcSquadSystem._groupKey` 为 `faction|scene|template`（`split('|')[0]` 仍是纯阵营 sideKey，后排锁定/阵破判定口径不变）；`_findOpenCommanderSquad` 同时要求同场景，避免跨场景同模板敌人共用共享 HP 池而在击杀时互相波及（S11 刺客 vs S12 汉军）。
+- **奖励类事务 `allowPartial`**：`state.transaction.inventory.allowPartial: true` 表示奖励入包「尽力放入、放不下的丢弃」，容量不足（含满到 0 件）不判事务失败；奖励事务统一显式写该字段，避免奖励容量满反过来阻断主线剧情/离场触发器。

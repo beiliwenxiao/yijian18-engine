@@ -772,9 +772,12 @@ const s13s14Methods = {
       quantity: Math.max(0, Math.floor(Number(quantity) || 0))
     })).filter(entry => entry.quantity > 0);
     const costEntries = Object.fromEntries(entries.map(entry => [entry.itemId, entry.quantity]));
-    const preview = previewWarMaterials(ledger, costEntries);
-    if (!preview.ok) {
-      return { ok: false, code: 'resourceMissing', missing: preview.missing || null, detail: preview.code };
+    // 零消耗选项（如精山「观战」）没有账本条目，不能走 previewWarMaterials（空条目会被判 entriesRequired）
+    if (entries.length > 0) {
+      const preview = previewWarMaterials(ledger, costEntries);
+      if (!preview.ok) {
+        return { ok: false, code: 'resourceMissing', missing: preview.missing || null, detail: preview.code };
+      }
     }
     const operationId = `cost:${S13_BATTLE_ID}:${mode}`;
     this._s13PendingSettlement = {
@@ -800,22 +803,27 @@ const s13s14Methods = {
       return { ok: false, code: 's13SettlementRuntimeUnavailable' };
     }
     const costEntries = Object.fromEntries((pending.entries || []).map(entry => [entry.itemId, entry.quantity]));
-    const preview = previewWarMaterials(ledger, costEntries);
-    if (!preview.ok) {
-      return { ok: false, code: 'resourceMissing', missing: preview.missing || null, detail: preview.code };
+    const hasCost = (pending.entries || []).length > 0;
+    if (hasCost) {
+      const preview = previewWarMaterials(ledger, costEntries);
+      if (!preview.ok) {
+        return { ok: false, code: 'resourceMissing', missing: preview.missing || null, detail: preview.code };
+      }
     }
 
     const ledgerBefore = snapshotWarLedger(ledger);
     const cityWarBefore = clone(this.cityWarStateBridge.read());
     const cityWarLedgerBefore = battleCoordinator.captureCityWarState();
     const rollback = async () => {
-      restoreWarLedger(ledger, ledgerBefore);
+      if (hasCost) restoreWarLedger(ledger, ledgerBefore);
       this.cityWarStateBridge.restore(clone(cityWarBefore));
       battleCoordinator.restoreCityWarState(cityWarLedgerBefore);
       return true;
     };
-    const spent = spendWarMaterials(ledger, { costs: costEntries, operationId: pending.operationId });
-    if (!spent.ok) return spent;
+    if (hasCost) {
+      const spent = spendWarMaterials(ledger, { costs: costEntries, operationId: pending.operationId });
+      if (!spent.ok) return spent;
+    }
     const settled = await battleCoordinator.applyBattleResult({
       result: battleResult,
       operationId: `settle:${battleResult.resultId}`,

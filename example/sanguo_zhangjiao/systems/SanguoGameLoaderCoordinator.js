@@ -91,10 +91,16 @@ function initializeGameLoader() {
           const gateway = this.sceneRuntime?.commandGateway;
           if (!gateway) return Promise.resolve({ ok: false, code: 'commandGatewayUnavailable' });
           const payload = event.payload || {};
+          // application event 走独立 operationId：单动作触发器的动作命令已占用 trigger 的
+          // request.operationId，复用同一 id 会被操作账本判为 payload 冲突而整条丢弃
+          // （triggerSucceeded/triggerFailed 丢失 → triggerSucceeded 型任务目标永不推进）。
+          const operationId = event.operationId
+            ? `${event.operationId}:ae:${event.type || 'event'}`
+            : null;
           return gateway.execute({
             intentType: 'scene.applicationEvent',
             actorRef: payload.actorRef || this.playerEntity?.id || 'system',
-            operationId: event.operationId || null,
+            operationId,
             payload: {
               eventType: event.type,
               payload,

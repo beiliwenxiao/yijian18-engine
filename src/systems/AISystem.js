@@ -359,6 +359,19 @@ class AIController {
 
     return distance <= range;
   }
+
+  /**
+   * 检查目标是否死亡/失效（各 AI 子类共用）
+   * @param {Entity} target - 目标
+   * @returns {boolean}
+   */
+  isTargetDead(target) {
+    if (!target) return true;
+    const stats = target.getComponent('stats');
+    return !stats || stats.hp <= 0 || target.isDead || target.isDying || target.isSoulState
+      // 剧情倒地目标失效，防止 AI 在索敌前已锁定、随后持续攻击倒地者。
+      || target.plotDowned === true;
+  }
 }
 
 /**
@@ -427,19 +440,6 @@ class AggressiveAI extends AIController {
     if (this.stepReturnHome(entity)) return;
     if (this.stepPatrol(entity)) return;
     this.wanderNear(entity);
-  }
-
-  /**
-   * 检查目标是否死亡
-   * @param {Entity} target - 目标
-   * @returns {boolean}
-   */
-  isTargetDead(target) {
-    if (!target) return true;
-    const stats = target.getComponent('stats');
-    return !stats || stats.hp <= 0 || target.isDead || target.isDying || target.isSoulState
-      // 剧情倒地目标失效，防止 AI 在索敌前已锁定、随后持续攻击倒地者。
-      || target.plotDowned === true;
   }
 }
 

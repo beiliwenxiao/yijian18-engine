@@ -20,7 +20,7 @@
     "logicalTime": 390,
     "affectedCityId": "city.s12_xiaquyang",
     "resourceSourceCityId": "city.s12_xiaquyang",
-    "resourceDestinationCityId": "city.s12_xiaquyang",
+    "resourceDestinationCityId": "city.s10_guangcheng_camp",
     "resourceNodeIds": []
   },
   "outcomePriority": [

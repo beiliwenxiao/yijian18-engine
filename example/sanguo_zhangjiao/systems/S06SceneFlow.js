@@ -25,13 +25,16 @@ const s06Methods = {
     if (this.currentSceneId !== 'S06' || !this.constructionSystem || this._constructionCheckpointBusy) return false;
     const blackboard = this.gameLoader?.blackboard;
     const story = cloneData(blackboard?.get?.('storyState') || {});
-    if (!blackboard || story.s06Decision?.committed === true) {
+    if (!blackboard) return false;
+    // 完工或旧铲损毁已结算：任务目标 fieldWorks 在守撤决策之后才激活，重复触达按幂等成功返回；
+    // 否则「先施工（目标未激活）→ 再守撤决策（施工被锁）」的合法顺序会让 fieldWorks 永不推进。
+    if (story.s06Construction?.toolBreakExperienced === true || story.s06Construction?.completed === true) {
+      this._showScreenTip('临时工事已经结算完毕，无需再次施工。', { title: '临时工事已结算' });
+      return true;
+    }
+    if (story.s06Decision?.committed === true) {
       this._showScreenTip('守撤决策已经锁定，不能再开始临时工事。', { title: '施工已关闭' });
       return false;
-    }
-    if (story.s06Construction?.toolBreakExperienced === true) {
-      this._showScreenTip('旧铲损毁和材料退回已经结算，请到军令旗决定守撤。', { title: '临时工事已作废' });
-      return true;
     }
     const pending = this.constructionSystem.getPending(S06_FIELD_CONSTRUCTION_SITE_ID);
     if (pending?.status === 'refundPending') {

@@ -224,8 +224,9 @@ export class CanonicalStateTransactionService {
               ? { item: { ...this.getItem(entry.itemId), ...(entry.item || {}) }, quantity: entry.quantity }
               : { itemId: entry.itemId, quantity: entry.quantity };
           });
+          // allowPartial 由内容侧显式声明（奖励类事务：容量不足时尽量放入、放不下的丢弃，不阻断剧情事务）。
           inventoryOperation = this.inventoryTransactions.commit({ type: inventorySpec.type, inventory, entries,
-            allowPartial: false, operationId: `${command.operationId}:inventory` });
+            allowPartial: inventorySpec.allowPartial === true, operationId: `${command.operationId}:inventory` });
           if (inventorySpec.type === 'batchAdd' && inventoryOperation.ok && inventoryOperation.idempotent !== true) {
             addedItems = (inventoryOperation.entries || []).map(entry => ({
               item: clone(entry.item),

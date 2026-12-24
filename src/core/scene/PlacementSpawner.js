@@ -541,6 +541,8 @@ export class PlacementSpawner {
           continue;
         }
         if (!entity.placementId && instance.id) entity.placementId = instance.id;
+        // 实体归属场景：世界流式会同时加载相邻 chunk，战斗/交互等按场景过滤时依赖该字段。
+        if (instance.sceneId) entity.sceneId = instance.sceneId;
         // 阴影配置（库定义/场景 overrides 的 shadow 块，mergeOverrides 已合成）：
         // { ground: true, long: true }——ground=false 无任何阴影，long=false 无点光长影
         if (data.shadow && typeof data.shadow === 'object') {

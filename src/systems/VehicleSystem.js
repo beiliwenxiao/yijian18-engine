@@ -114,6 +114,19 @@ export class VehicleSystem {
    * @returns {boolean}
    */
   dismount(rider) {
+    return this.releaseRider(rider, { relocate: true });
+  }
+
+  /**
+   * 释放乘员席位并恢复自身控制/移动。
+   * relocate=false 用于载具/建筑销毁或 chunk 卸载：只解除骑乘关系，不把乘员放回载具旁
+   * （否则玩家已切到其他场景/区块时会被旧场景载具的落地坐标拽回并触发场景回切）。
+   * @param {Entity} rider - 乘员实体
+   * @param {Object} [options]
+   * @param {boolean} [options.relocate=true] - 是否把乘员放到载具旁
+   * @returns {boolean}
+   */
+  releaseRider(rider, { relocate = true } = {}) {
     if (!rider) return false;
     const rc = rider.getComponent('rider');
     if (!rc) return false;
@@ -137,8 +150,8 @@ export class VehicleSystem {
     const rm = rider.getComponent('movement');
     if (rm) rm.enabled = true;
 
-    // 落地到载具旁
-    this._placeBeside(rider, vehicle);
+    // 落地到载具旁（卸载/销毁路径不搬动乘员位置）
+    if (relocate) this._placeBeside(rider, vehicle);
 
     rider.removeComponent('rider');
     this.onEvent('dismount', { riderId: rider.id, vehicleId: rc.vehicleId });
