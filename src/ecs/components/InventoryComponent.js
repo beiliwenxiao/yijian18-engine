@@ -602,7 +602,7 @@ export class InventoryComponent extends Component {
       const definitionId = slot.item.definitionId || slot.item.id;
       if (!slot.item.instanceId) return { definitionId, quantity: slot.quantity };
       const mutable = {};
-      for (const key of ['durability', 'binding', 'charges', 'container', 'customName']) {
+      for (const key of ['durability', 'binding', 'charges', 'container', 'customName', 'bannerTier']) {
         if (slot.item[key] !== undefined) mutable[key] = structuredClone(slot.item[key]);
       }
       return { definitionId, instanceId: slot.item.instanceId, mutable };

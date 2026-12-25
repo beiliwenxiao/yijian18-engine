@@ -22,12 +22,13 @@ import { isRearTargetLocked } from './FormationTargetRules.js';
 import { CombatResolver } from './resolvers/CombatResolver.js';
 import { RNG } from '../core/RNG.js';
 import { setTimeoutFn } from '../core/Timers.js';
-import { isHostileTarget } from '../core/FactionRules.js';
+import { isHostileTarget, isHostileFaction } from '../core/FactionRules.js';
 import { resolveSkillArea, isPointInSkillArea } from './SkillArea.js';
 import { resolveAoeRadiusScale, resolveBlockReduction } from './resolvers/AttributeMath.js';
 import { ignite } from './BurningStatus.js';
 import { resolveCounterMultiplier, resolveFormationCombat, DEFAULT_UNIT_COUNTER_TABLE } from './UnitCombatModifiers.js';
 import { resolveUnitClass } from './ArmyCommandSystem.js';
+import { classifyMeritKill } from './MilitaryMeritSystem.js';
 
 // 表现层随机：爆炸/碎片/飘血粒子（非玩法结算，非权威；结算随机走 combatRng）
 const fxRng = new RNG();
@@ -1814,6 +1815,10 @@ export class CombatSystem {
   triggerDeathEffect(target) {
     const transform = target.getComponent('transform');
     if (!transform) return;
+
+    // 模块 18：先记军功击杀/斩将（此时尚未置 isDying，敌对判定有效）
+    this._noteMeritKill(target);
+    this._noteCommanderSlain(target);
     
     // 立即标记为正在死亡，停止AI行为
     target.isDying = true;
@@ -3090,6 +3095,9 @@ export class CombatSystem {
       if (dash.targetRef === entity) this.attackDashes.delete(attackerId);
     }
 
+    // 模块 18：军功击杀计数（必须在 isDying 置位前判定敌对关系；只记敌方战斗单位，不去重逐击杀）
+    this._noteMeritKill(entity);
+
     // 标记为正在死亡
     entity.isDying = true;
     
@@ -3126,20 +3134,8 @@ export class CombatSystem {
 
       // 通知击杀（数据驱动 kill 事件源 / 任务计数）
       this._notifyKill(entity);
-      // 模块 17：Boss/将领阵亡 → 即时战报「斩将」里程碑
-      if (entity.isBoss === true || entity.isGeneral === true
-        || (Array.isArray(entity.tags) && entity.tags.includes('boss'))) {
-        const reports = this.battleReportSystem || null;
-        const scene = this.battleScene || null;
-        if (reports?.noteRealtimeEvent) {
-          const sceneId = String(scene?.currentSceneId || scene?.sceneId || 'scene');
-          reports.noteRealtimeEvent(sceneId, {
-            milestone: 'commanderSlain',
-            text: `斩将：${entity.name || entity.id} 阵亡。`,
-            metrics: { entityId: entity.id, name: entity.name || null }
-          });
-        }
-      }
+      // 模块 17/18：Boss/将领阵亡 → 即时战报「斩将」里程碑（带档位供军功结算）
+      this._noteCommanderSlain(entity);
 
       // 敌人死亡，生成掉落物
       this.spawnLoot(entity);
@@ -4667,6 +4663,60 @@ export class CombatSystem {
    */
   setOnKillCallback(callback) {
     this.onKillCallback = callback;
+  }
+
+  /**
+   * 模块 18：军功击杀计数（只在 handleDeath 调用一次；敌方战斗单位才计，友军/中立/召唤/主将大旗不计）。
+   * 不逐击发军功，只累计到即时战报会话，战斗结束统一结算。
+   * @param {Entity} entity
+   * @private
+   */
+  _noteMeritKill(entity) {
+    if (!entity || entity.type === 'player' || entity.isMainBanner === true) return;
+    if (entity._meritKillNoted === true) return;
+    const player = this.playerEntity || this.battleScene?.playerEntity || null;
+    if (!player || player === entity) return;
+    if (!isHostileFaction(player, entity)) return;
+    if (entity.meritExcluded === true) return;
+    const tags = Array.isArray(entity.tags) ? entity.tags : [];
+    if (entity.isSummon === true || entity.isSummoned === true
+      || tags.includes('summon') || tags.includes('summoned') || tags.includes('illusion')) return;
+    const hasCombat = Boolean(entity.getComponent?.('combat') || entity.getComponent?.('stats'));
+    if (!hasCombat) return;
+    const reports = this.battleReportSystem || null;
+    if (typeof reports?.noteRealtimeKill !== 'function') return;
+    const scene = this.battleScene || null;
+    const sceneId = String(scene?.currentSceneId || scene?.sceneId || 'scene');
+    const info = classifyMeritKill(entity);
+    if (info.isCommander) return; // 斩将由 commanderSlain 里程碑单独计分
+    entity._meritKillNoted = true;
+    reports.noteRealtimeKill(sceneId, { entityId: entity.id, tier: info.tier });
+  }
+
+  /**
+   * 模块 17/18：Boss/将领阵亡 → 即时战报「斩将」里程碑（带档位供军功结算，按实体防重）。
+   * @param {Entity} entity
+   * @private
+   */
+  _noteCommanderSlain(entity) {
+    if (!entity || entity.type === 'player') return;
+    if (entity._commanderSlainNoted === true) return;
+    const killInfo = classifyMeritKill(entity);
+    if (!killInfo.isCommander) return;
+    entity._commanderSlainNoted = true;
+    const reports = this.battleReportSystem || null;
+    const scene = this.battleScene || null;
+    if (!reports?.noteRealtimeEvent) return;
+    const sceneId = String(scene?.currentSceneId || scene?.sceneId || 'scene');
+    reports.noteRealtimeEvent(sceneId, {
+      milestone: 'commanderSlain',
+      text: `斩将：${entity.name || entity.id} 阵亡。`,
+      metrics: {
+        entityId: entity.id,
+        name: entity.name || null,
+        tier: killInfo.commanderTier || 'general'
+      }
+    });
   }
 
   /**

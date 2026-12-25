@@ -76,7 +76,7 @@ export class EntityRenderer2D {
     this.isGeneralUnit = typeof options.isGeneralUnit === 'function' ? options.isGeneralUnit : () => false;
     // 军阵/队伍血条优先（模块 16/17）：将领/主将头顶血条门控与编制标注。
     // 返回 { hideOwnBar, teamLabel }：队伍可组成 3×3 时隐藏自身血条（由队伍血条显示「人名+队伍」），
-    // 无法组成 3×3（或无绑定队伍）时显示自身血条并标注编制名；返回 null 按普通单位规则。
+    // 无法组成 3×3（或无绑定队伍）时显示自身血条（头顶名称只显示人名，不拼接编制名）；返回 null 按普通单位规则。
     this.getFormationOverheadInfo = typeof options.getFormationOverheadInfo === 'function'
       ? options.getFormationOverheadInfo
       : () => null;
@@ -775,7 +775,8 @@ export class EntityRenderer2D {
       const isPlayer = entityType === 'player';
       const isGeneral = !isPlayer && !isBoss && this.isGeneralUnit(entity) === true;
       // 军阵/队伍血条优先：主将与将领所在队伍可组成 3×3（队伍血条已显示）时隐藏自身头顶血条；
-      // 队伍无法组成 3×3（或没有队伍）时保留自身血条并附编制名（如「张角伍」）。Boss 仍走顶部 BossStatusHud。
+      // 队伍无法组成 3×3（或没有队伍）时保留自身血条。Boss 仍走顶部 BossStatusHud。
+      // 自身头顶名称只显示人名，不再拼接编制后缀（如「女骑士伍」→「女骑士」）。
       const formationOverhead = (isPlayer || isGeneral)
         ? (this.getFormationOverheadInfo(entity) || null)
         : null;
@@ -794,11 +795,7 @@ export class EntityRenderer2D {
       }
       const showName = isBoss || isSelected || isGeneral || entityType === 'npc' || isPlayer;
       if (showName) {
-        const nameComponent = entity.getComponent?.('name');
-        const baseName = String(nameComponent?.name || entity.name || '').trim();
-        const teamLabel = String(formationOverhead?.teamLabel || '').trim();
-        const displayName = baseName && teamLabel ? `${baseName}${teamLabel}` : null;
-        this._renderName(ctx, entity, npc, x, y, height, 0, displayName);
+        this._renderName(ctx, entity, npc, x, y, height, 0, null);
       }
       this._renderInteractionPrompt(ctx, npc, x, y);
       // 玩家/将领血条常显（2026-12-06 用户裁定）；Boss 血条与技能条改由屏幕上方
@@ -1273,7 +1270,7 @@ export class EntityRenderer2D {
     // 名称回退链与头顶缓存路径同源：NameComponent.name → entity.name——玩家实体
     // （createPlayer）没有 NameComponent，只有 entity.name（角色配置名/张角），
     // 2026-12-06 用户裁定：玩家与将领头顶名称+血条都要常显，玩家走本回退显示。
-    // displayText：将领/主将「人名+编制名」（如 张角伍），由军阵血条门控注入。
+    // displayText：可选覆盖文本（外部显式传入时才覆盖，不再拼接编制后缀）。
     const text = String(displayText != null ? displayText : (name?.name || entity?.name || '')).trim();
     if (!text) return;
     // 显式隐藏（组件 visible=false）仍然生效：回退只服务「没有名字组件」的实体

@@ -341,11 +341,13 @@ export class BattleReportPanel extends UIElement {
       const place = report.location?.name || report.location?.nodeId || report.location?.sceneId || '战场';
       ctx.fillStyle = TITLE_COLOR;
       ctx.font = 'bold 14px Microsoft YaHei, Arial';
-      ctx.fillText(fitText(ctx, `【${typeLabel}】${report.summary || place}`, width - 200), x + 10, y + 17);
+      ctx.fillText(fitText(ctx, `【${typeLabel}】${report.summary || place}`, width - 290), x + 10, y + 17);
       ctx.fillStyle = TEXT_COLOR;
       ctx.font = '12px Microsoft YaHei, Arial';
       ctx.textAlign = 'right';
-      ctx.fillText(`${outcome} · ${duration}`, x + width - 10, y + 17);
+      const meritTotal = report.merit ? Math.max(0, Math.floor(Number(report.merit.total) || 0)) : null;
+      const headerRight = meritTotal != null ? `${outcome} · ${duration} · 军功 +${meritTotal}` : `${outcome} · ${duration}`;
+      ctx.fillText(headerRight, x + width - 10, y + 17);
       ctx.textAlign = 'left';
       ctx.fillStyle = MUTED_COLOR;
       const tags = Array.isArray(report.tags) && report.tags.length > 0
@@ -382,11 +384,13 @@ export class BattleReportPanel extends UIElement {
       const y = top + 38 + index * 36;
       ctx.textAlign = 'left';
       const roundLabel = entry.round != null ? `第${entry.round}回合` : formatBattleDuration((Number(entry.tSec) || 0) * 1000);
-      ctx.fillStyle = entry.kind === 'milestone' ? '#ffb347' : MUTED_COLOR;
+      const isMeritEntry = entry.kind === 'merit';
+      const isHighlight = entry.kind === 'milestone' || isMeritEntry;
+      ctx.fillStyle = isMeritEntry ? '#ffd66b' : (entry.kind === 'milestone' ? '#ffb347' : MUTED_COLOR);
       ctx.font = '12px Microsoft YaHei, Arial';
-      ctx.fillText(roundLabel, PADDING, y + 8);
-      ctx.fillStyle = entry.kind === 'milestone' ? '#ffe0a3' : TEXT_COLOR;
-      ctx.font = entry.kind === 'milestone' ? 'bold 13px Microsoft YaHei, Arial' : '13px Microsoft YaHei, Arial';
+      ctx.fillText(isMeritEntry ? '军功' : roundLabel, PADDING, y + 8);
+      ctx.fillStyle = isMeritEntry ? '#ffe7a3' : (entry.kind === 'milestone' ? '#ffe0a3' : TEXT_COLOR);
+      ctx.font = isHighlight ? 'bold 13px Microsoft YaHei, Arial' : '13px Microsoft YaHei, Arial';
       const milestoneLabel = entry.milestone ? `${BATTLE_REPORT_MILESTONES[entry.milestone] || entry.milestone}：` : '';
       ctx.fillText(fitText(ctx, `${milestoneLabel}${entry.text || ''}`, this.width - PADDING * 2 - 78), PADDING + 68, y + 8);
       ctx.strokeStyle = 'rgba(196, 154, 82, 0.18)';

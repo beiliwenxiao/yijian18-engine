@@ -71,6 +71,7 @@ import { PassTariffSystem } from '../../systems/world/PassTariffSystem.js';
 import { DownedDropService } from '../../systems/DownedDropService.js';
 import { LootPickupBehavior } from '../../systems/ai/LootPickupBehavior.js';
 import { FoodLedgerSystem } from '../../systems/FoodLedgerSystem.js';
+import { MilitaryMeritSystem, formatMeritSettlementText } from '../../systems/MilitaryMeritSystem.js';
 import { evaluateSupplyLane } from '../../systems/ArmyProject.js';
 import { CityAdministrationService } from '../../systems/CityAdministrationService.js';
 import { BattleSettlementService } from '../../systems/BattleSettlementService.js';
@@ -2411,6 +2412,75 @@ export class SceneGameplaySystemAssembler {
       })
       : null;
 
+    // 模块 18：军功账本（单一账本，与军粮/军饷同级；随 warState.logistics 存档）。
+    // 配置读取优先级：显式 militaryMerit 块 → logistics 内嵌 militaryMerit。
+    const militaryMeritConfig = config.militaryMerit
+      || config.logistics?.militaryMerit
+      || config.logistics?.config?.militaryMerit
+      || {};
+    const militaryMeritSystem = new MilitaryMeritSystem({
+      config: militaryMeritConfig.config || militaryMeritConfig,
+      now: militaryMeritConfig.now || clockNow,
+      getDay: militaryMeritConfig.getDay || defaultGetDay,
+      getCampLevel: campId => Number(foodLedgerSystem?.getCamp?.(campId)?.level) || 1,
+      onEvent: militaryMeritConfig.onEvent
+    });
+    if (militaryMeritSystem) scene.militaryMeritSystem = militaryMeritSystem;
+
+    // 战报收尾统一结算军功：战报 finalize 前挂载明细（幂等按 battleId 去重）。
+    if (scene.battleReportSystem?.setFinalizedListener) {
+      scene.battleReportSystem.setFinalizedListener(report => {
+        if (!report || !militaryMeritSystem) return;
+        const playerArmyId = scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || null;
+        const playerFactionIds = ['player', 'player_faction', 'yellow_turban', 'ally'];
+        const result = militaryMeritSystem.settleBattleFromReport(report, {
+          playerArmyId,
+          playerFactionIds
+        });
+        if (result?.ok !== true || !result.settlement) return;
+        const settlement = result.settlement;
+        report.merit = settlement;
+        const pushMeritEntry = (text, metrics) => {
+          report.entries.push({
+            order: report.entries.length,
+            kind: 'merit',
+            tSec: 0,
+            text,
+            metrics
+          });
+        };
+        const breakdown = Array.isArray(settlement.breakdown) ? settlement.breakdown : [];
+        if (breakdown.length === 0) {
+          pushMeritEntry('本场无可结算战功', { meritTotal: 0 });
+        } else {
+          for (const item of breakdown) {
+            pushMeritEntry(
+              `${item.label} ×${item.count}（单次 ${item.unitMerit}）：军功 +${item.subtotal}`,
+              { meritKey: item.key, count: item.count, unitMerit: item.unitMerit, subtotal: item.subtotal }
+            );
+          }
+          const modifierParts = [];
+          if (Math.abs(Number(settlement.scale) - 1) > 1e-6) modifierParts.push(`规模×${settlement.scale}`);
+          if (Number(settlement.defeatScale) > 0 && Number(settlement.defeatScale) < 1) {
+            modifierParts.push(`败退×${settlement.defeatScale}`);
+          }
+          const modifierText = modifierParts.length > 0 ? `（${modifierParts.join('，')}）` : '';
+          pushMeritEntry(`军功结算合计 +${settlement.total}${modifierText}`, { meritTotal: settlement.total });
+        }
+        const sides = Array.isArray(report.sides) ? report.sides : [];
+        const involvesPlayer = report.type === 'realtime.battle' || sides.some(side => side && (
+          String(side.id) === 'ally'
+          || (playerArmyId && (String(side.armyId || '') === String(playerArmyId)
+            || String(side.id || '') === String(playerArmyId)))
+          || (side.factionId != null && playerFactionIds.includes(String(side.factionId)))
+        ));
+        if (involvesPlayer && settlement.total > 0 && typeof scene._showScreenTip === 'function') {
+          scene._showScreenTip(formatMeritSettlementText(settlement), { title: '军功结算' });
+        }
+        scene.syncWarLogisticsState?.();
+      });
+    }
+
     if (foodLedgerSystem) scene.foodLedgerSystem = foodLedgerSystem;
     if (cityAdministrationService) scene.cityAdministrationService = cityAdministrationService;
     if (reputationSystem) scene.reputationSystem = reputationSystem;
@@ -2543,6 +2613,7 @@ export class SceneGameplaySystemAssembler {
 
     this._registerWarLogisticsCommands({
       foodLedgerSystem,
+      militaryMeritSystem,
       cityAdministrationService,
       battleSettlementService,
       battleEntryService,
@@ -2550,8 +2621,9 @@ export class SceneGameplaySystemAssembler {
       prisonerSystem,
       convoySystem
     });
-    if (foodLedgerSystem && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
+    if ((foodLedgerSystem || militaryMeritSystem) && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
       this._registerWarLogisticsSnapshot(foodLedgerSystem, {
+        militaryMeritSystem,
         cityAdministrationService,
         battleSettlementService,
         reputationSystem,
@@ -2842,6 +2914,25 @@ export class SceneGameplaySystemAssembler {
           }
         }]
         : []),
+      ...(militaryMeritSystem
+        ? [{
+          name: 'gameplay.militaryMerit',
+          instance: militaryMeritSystem,
+          options: {
+            order: 518,
+            updateHook: false,
+            disposeHook: () => {
+              militaryMeritSystem.onEvent = () => {};
+              militaryMeritSystem.settlements?.clear?.();
+              militaryMeritSystem.appliedOperations?.clear?.();
+              militaryMeritSystem.settledBattleIds = [];
+              militaryMeritSystem.ledgerEntries = [];
+              if (scene.battleReportSystem?.onFinalized) scene.battleReportSystem.onFinalized = null;
+            },
+            ownership: 'OWNED'
+          }
+        }]
+        : []),
       ...(cityAdministrationService
         ? [{
           name: 'gameplay.cityAdmin',
@@ -2920,7 +3011,7 @@ export class SceneGameplaySystemAssembler {
       supply: 'supplySystem', convoy: 'convoySystem', companionSquad: 'companionSquadSystem',
       armyOrder: 'armyOrderSystem',
       downedDrop: 'downedDropService', lootPickup: 'lootPickupBehavior',
-      logistics: 'foodLedgerSystem', cityAdmin: 'cityAdministrationService',
+      logistics: 'foodLedgerSystem', militaryMerit: 'militaryMeritSystem', cityAdmin: 'cityAdministrationService',
       battleSettlement: 'battleSettlementService', reputation: 'reputationSystem',
       battleEntry: 'battleEntryService',
       vehicle: 'vehicleSystem', vehicleLogistics: 'vehicleLogisticsSystem',
@@ -3489,6 +3580,7 @@ export class SceneGameplaySystemAssembler {
    */
   _registerWarLogisticsCommands({
     foodLedgerSystem = null,
+    militaryMeritSystem = null,
     cityAdministrationService = null,
     battleSettlementService = null,
     battleEntryService = null,
@@ -3499,6 +3591,7 @@ export class SceneGameplaySystemAssembler {
     const scene = this.scene;
     const services = {
       foodLedger: foodLedgerSystem,
+      militaryMerit: militaryMeritSystem,
       cityAdmin: cityAdministrationService,
       battleSettlement: battleSettlementService,
       reputation: reputationSystem,
@@ -4180,6 +4273,284 @@ export class SceneGameplaySystemAssembler {
       if (result?.ok) sync();
       return result;
     });
+
+    // ─── 模块 18：军功商店 / 兑换 / 战旗上交 ──────────────
+    let meritCommandSeq = 0;
+    const meritHandlers = new Map();
+    const registerMeritCommand = (type, handler) => {
+      meritHandlers.set(type, handler);
+      register(type, handler);
+    };
+    scene.executeMilitaryMeritCommand = (type, payload = {}) => {
+      const handler = meritHandlers.get(String(type || ''));
+      if (!handler) return Promise.resolve({ ok: false, code: 'meritCommandUnavailable', type });
+      try {
+        return Promise.resolve(handler(payload || {}));
+      } catch (error) {
+        return Promise.resolve({ ok: false, code: 'meritCommandFailed', message: String(error?.message || error) });
+      }
+    };
+    const nextMeritOperationId = (prefix, provided) => {
+      if (provided != null && String(provided).trim() !== '') return String(provided);
+      meritCommandSeq += 1;
+      const nonce = String(scene.sceneRuntime?.bootNonce || scene.bootNonce || Date.now().toString(36));
+      return `${prefix}:${nonce}:${meritCommandSeq}`;
+    };
+    const resolveMeritInventory = () => (
+      scene.playerEntity?.getComponent?.('inventory')
+      || scene.context?.player?.entity?.getComponent?.('inventory')
+      || null
+    );
+    const resolveTrophySlot = (inventory, requestedIndex = null) => {
+      const slots = Array.isArray(inventory?.slots) ? inventory.slots : [];
+      const isTrophyItem = item => Boolean(item) && (
+        String(item.definitionId || item.id || '') === 'item.main_banner_trophy'
+        || item.militaryMerit === true
+        || (Array.isArray(item.tags) && item.tags.includes('militaryMerit'))
+      );
+      let slotIndex = Number.isInteger(requestedIndex) ? Number(requestedIndex) : -1;
+      if (slotIndex < 0 || !slots[slotIndex] || !isTrophyItem(slots[slotIndex].item)) {
+        slotIndex = slots.findIndex(stack => isTrophyItem(stack?.item));
+      }
+      if (slotIndex < 0) return null;
+      return { slotIndex, item: slots[slotIndex].item || {} };
+    };
+    registerMeritCommand('merit.shopView', payload => {
+      const missing = guard(militaryMeritSystem, 'meritUnavailable');
+      if (missing) return missing;
+      return {
+        ok: true,
+        view: militaryMeritSystem.getShopView({
+          campId: payload.campId ?? null,
+          campLevel: payload.campLevel ?? null
+        })
+      };
+    });
+    registerMeritCommand('merit.purchase', payload => {
+      const missing = guard(militaryMeritSystem, 'meritUnavailable');
+      if (missing) return missing;
+      const inventory = resolveMeritInventory();
+      if (!inventory) return { ok: false, code: 'inventoryUnavailable' };
+      const result = militaryMeritSystem.purchase({
+        entryId: payload.entryId ?? null,
+        source: payload.source ?? null,
+        quantity: payload.quantity ?? 1,
+        buyMax: payload.buyMax === true,
+        campId: payload.campId ?? null,
+        campLevel: payload.campLevel ?? null,
+        operationId: nextMeritOperationId('merit-buy', payload.operationId),
+        applyGrants: ({ entry, quantity, source, campId }) => this._applyMeritGrants({
+          entry,
+          quantity,
+          source,
+          campId,
+          inventory,
+          foodLedgerSystem,
+          scene
+        })
+      });
+      if (result?.ok) sync();
+      return result;
+    });
+    registerMeritCommand('merit.exchange', payload => {
+      const missing = guard(militaryMeritSystem, 'meritUnavailable');
+      if (missing) return missing;
+      const inventory = resolveMeritInventory();
+      if (!inventory) return { ok: false, code: 'inventoryUnavailable' };
+      const result = militaryMeritSystem.exchangeMerit({
+        target: payload.target || 'copper',
+        merit: payload.merit ?? payload.amount ?? 0,
+        operationId: nextMeritOperationId('merit-exchange', payload.operationId),
+        applyGrant: ({ target, amount }) => {
+          const option = militaryMeritSystem.getExchangeOptions().find(entry => entry.key === target);
+          const itemId = option?.itemId || (target === 'copper' ? 'currency.copper' : 'currency.army_pay');
+          if (typeof inventory.addLedger !== 'function') return { ok: false, code: 'inventoryUnavailable' };
+          inventory.addLedger(itemId, Math.max(0, Math.floor(Number(amount) || 0)));
+          return { ok: true, itemId };
+        }
+      });
+      if (result?.ok) sync();
+      return result;
+    });
+    registerMeritCommand('merit.turnInTrophy', payload => {
+      const missing = guard(militaryMeritSystem, 'meritUnavailable');
+      if (missing) return missing;
+      const inventory = resolveMeritInventory();
+      if (!inventory) return { ok: false, code: 'inventoryUnavailable' };
+      const resolved = resolveTrophySlot(inventory, payload.slotIndex);
+      if (!resolved) return { ok: false, code: 'trophyNotFound' };
+      const { slotIndex, item } = resolved;
+      const instanceId = item.instanceId || `slot:${slotIndex}`;
+      const result = militaryMeritSystem.turnInTrophy({
+        itemInstanceId: instanceId,
+        tier: payload.tier ?? item.bannerTier ?? null,
+        customName: item.customName || item.name || null,
+        operationId: nextMeritOperationId('merit-trophy', payload.operationId || `merit-turnin:${instanceId}`),
+        day: payload.day ?? defaultGetDay(),
+        applyRemove: () => {
+          if (typeof inventory.removeFromSlot !== 'function') return false;
+          return Boolean(inventory.removeFromSlot(slotIndex, 1));
+        }
+      });
+      if (result?.ok && result.idempotent !== true) sync();
+      return result;
+    });
+    registerMeritCommand('merit.sellTrophy', payload => {
+      const missing = guard(militaryMeritSystem, 'meritUnavailable');
+      if (missing) return missing;
+      const inventory = resolveMeritInventory();
+      if (!inventory) return { ok: false, code: 'inventoryUnavailable' };
+      const resolved = resolveTrophySlot(inventory, payload.slotIndex);
+      if (!resolved) return { ok: false, code: 'trophyNotFound' };
+      const { slotIndex, item } = resolved;
+      const instanceId = item.instanceId || `slot:${slotIndex}`;
+      const result = militaryMeritSystem.sellTrophy({
+        itemInstanceId: instanceId,
+        tier: payload.tier ?? item.bannerTier ?? null,
+        customName: item.customName || item.name || null,
+        operationId: nextMeritOperationId('merit-sell-trophy', payload.operationId || `merit-sell-trophy:${instanceId}`),
+        day: payload.day ?? defaultGetDay(),
+        applySell: ({ value }) => {
+          if (typeof inventory.removeFromSlot !== 'function' || typeof inventory.addLedger !== 'function') {
+            return { ok: false, code: 'inventoryUnavailable' };
+          }
+          const removed = inventory.removeFromSlot(slotIndex, 1);
+          if (!removed) return { ok: false, code: 'trophyRemoveFailed' };
+          inventory.addLedger('currency.copper', Math.max(0, Math.floor(Number(value) || 0)));
+          return { ok: true };
+        }
+      });
+      if (result?.ok && result.idempotent !== true) sync();
+      return result;
+    });
+  }
+
+  /**
+   * 军功商品发放（模块 18）：在军功扣减前执行；任一失败回滚已发资源并返回错误。
+   * 支持 grants: item（入背包/账本）、resource（入背包账本或营地仓）、soldier（宿主征兵钩子）。
+   * @private
+   */
+  _applyMeritGrants({ entry = null, quantity = 1, campId = null, inventory = null, foodLedgerSystem = null, scene = null } = {}) {
+    const grants = Array.isArray(entry?.grants) ? entry.grants : [];
+    const rollbacks = [];
+    const runRollbacks = () => {
+      for (let index = rollbacks.length - 1; index >= 0; index -= 1) {
+        try { rollbacks[index](); } catch (_error) { /* 回滚尽力而为 */ }
+      }
+    };
+    for (const grant of grants) {
+      if (!grant || typeof grant !== 'object') return { ok: false, code: 'grantInvalid' };
+      const type = String(grant.type || 'item');
+      const perUnit = Math.max(1, Math.floor(Number(grant.quantity ?? grant.count ?? 1) || 1));
+      const amount = perUnit * Math.max(1, Math.floor(Number(quantity) || 1));
+      if (type === 'resource' || type === 'ledger') {
+        const resource = String(grant.resource || grant.itemId || '');
+        if (!resource) return { ok: false, code: 'grantInvalid' };
+        const deliverTo = String(grant.deliverTo || '');
+        if (deliverTo === 'camp') {
+          const targetCampId = grant.campId || campId || entry?.campId || scene?.campFoundation?.campId || null;
+          if (!targetCampId || !foodLedgerSystem?.addCampStock) {
+            runRollbacks();
+            return { ok: false, code: 'campRequired' };
+          }
+          const key = resource.replace(/^resource\./, '');
+          const added = foodLedgerSystem.addCampStock({
+            campId: targetCampId,
+            entries: { [key]: amount },
+            operationId: `merit-grant:${String(entry?.entryId ?? entry?.id ?? 'entry')}:${key}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`
+          });
+          if (added?.ok !== true) {
+            runRollbacks();
+            return { ok: false, code: added?.code || 'campGrantFailed' };
+          }
+          rollbacks.push(() => foodLedgerSystem.takeFromCamp?.({
+            campId: targetCampId,
+            entries: { [key]: amount },
+            operationId: `merit-grant-rollback:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`
+          }));
+          continue;
+        }
+        const itemId = resource.startsWith('resource.') || resource.startsWith('currency.')
+          ? resource
+          : `resource.${resource}`;
+        if (typeof inventory.addLedger !== 'function') {
+          runRollbacks();
+          return { ok: false, code: 'inventoryUnavailable' };
+        }
+        inventory.addLedger(itemId, amount);
+        rollbacks.push(() => inventory.removeLedger?.(itemId, amount));
+        continue;
+      }
+      if (type === 'item') {
+        const definitionId = String(grant.itemId || grant.definitionId || '');
+        if (!definitionId) {
+          runRollbacks();
+          return { ok: false, code: 'grantInvalid' };
+        }
+        const definition = scene?.gameLoader?.definitionRepository?.get?.('items', definitionId)
+          || scene?.itemRuntimeFactory?.resolveDefinition?.(definitionId)
+          || null;
+        if (!definition) {
+          runRollbacks();
+          return { ok: false, code: 'grantDefinitionMissing', itemId: definitionId };
+        }
+        if (String(definitionId).startsWith('resource.') || String(definitionId).startsWith('currency.') || definition.type === 'currency') {
+          if (typeof inventory.addLedger !== 'function') {
+            runRollbacks();
+            return { ok: false, code: 'inventoryUnavailable' };
+          }
+          inventory.addLedger(definitionId, amount);
+          rollbacks.push(() => inventory.removeLedger?.(definitionId, amount));
+          continue;
+        }
+        if (typeof inventory.addItem !== 'function') {
+          runRollbacks();
+          return { ok: false, code: 'inventoryUnavailable' };
+        }
+        const added = inventory.addItem({ ...definition }, amount, { limitByCapacity: true });
+        if (added < amount) {
+          if (added > 0) inventory.removeItem?.(definition.id || definitionId, added);
+          runRollbacks();
+          return { ok: false, code: 'inventoryFull' };
+        }
+        const itemKey = definition.id || definitionId;
+        rollbacks.push(() => inventory.removeItem?.(itemKey, amount));
+        continue;
+      }
+      if (type === 'soldier') {
+        const grantSoldier = scene?.militaryMeritGrantSoldier;
+        if (typeof grantSoldier !== 'function') {
+          runRollbacks();
+          return { ok: false, code: 'soldierGrantUnavailable' };
+        }
+        for (let index = 0; index < amount; index += 1) {
+          const spawned = grantSoldier({ entry, index });
+          if (spawned?.ok !== true) {
+            runRollbacks();
+            return { ok: false, code: spawned?.code || 'soldierGrantFailed' };
+          }
+        }
+        continue;
+      }
+      if (type === 'horse') {
+        const grantHorse = scene?.militaryMeritGrantHorse;
+        if (typeof grantHorse !== 'function') {
+          runRollbacks();
+          return { ok: false, code: 'horseGrantUnavailable' };
+        }
+        for (let index = 0; index < amount; index += 1) {
+          const spawned = grantHorse({ entry, index, campId });
+          if (spawned?.ok !== true) {
+            runRollbacks();
+            return { ok: false, code: spawned?.code || 'horseGrantFailed' };
+          }
+        }
+        continue;
+      }
+      runRollbacks();
+      return { ok: false, code: 'grantUnsupported', grantType: type };
+    }
+    return { ok: true };
   }
 
   /**
@@ -4255,6 +4626,7 @@ export class SceneGameplaySystemAssembler {
     const prisoners = services.prisoners || this.scene.prisonerSystem || null;
     const written = writeWarLogistics(blackboard, createWarLogisticsSnapshot({
       foodLedger: services.foodLedger || null,
+      militaryMerit: services.militaryMerit || this.scene.militaryMeritSystem || null,
       cityAdmin: services.cityAdmin || null,
       battleSettlement: services.battleSettlement || null,
       reputation: services.reputation || null,
@@ -4277,6 +4649,7 @@ export class SceneGameplaySystemAssembler {
     const scene = this.scene;
     const all = {
       foodLedger: foodLedgerSystem,
+      militaryMerit: services.militaryMeritSystem || this.scene.militaryMeritSystem || null,
       cityAdmin: services.cityAdministrationService || null,
       battleSettlement: services.battleSettlementService || null,
       reputation: services.reputationSystem || null,
@@ -4294,6 +4667,7 @@ export class SceneGameplaySystemAssembler {
       required: false,
       snapshot: () => {
         // 保存当前场景已生成降将的装备/技能；切场景时旧实体销毁前也由场景收集一次。
+        const prisonerSystem = all.prisoners;
         if (prisonerSystem?.saveHeroLoadout) {
           for (const entity of scene.entityStore?.all || []) {
             const heroId = entity?.recruitedHeroId || null;

@@ -295,7 +295,7 @@ export class FormationHud {
   /**
    * 将领/主将自身头顶血条门控（EntityRenderer2D 每帧查询）：
    * - hideOwnBar=true：所在队伍已有队伍血条（≥3×3 或满编高层池）→ 隐藏自身血条，由队伍血条显示「人名+队伍」；
-   * - hideOwnBar=false：队伍无法组成 3×3（或没有队伍）→ 显示自身血条，teamLabel 为当前编制名（伍/什/队等）。
+   * - hideOwnBar=false：队伍无法组成 3×3（或没有队伍）→ 显示自身血条（头顶名称只显示人名，不拼接编制名）。
    * @returns {{hideOwnBar:boolean, teamLabel:string}|null} null = 非将领实体（按普通单位规则）
    */
   getGeneralOverheadInfo(entity) {

@@ -58,6 +58,7 @@ import {
 import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
 import { SquadMemberComponent, resolveUnitClass } from '../../../src/systems/ArmyCommandSystem.js';
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
+import { resolveTrophyTier } from '../../../src/systems/MilitaryMeritSystem.js';
 import { PlayerConvoyFlow } from './PlayerConvoyFlow.js';
 import { TeamBagFlow } from './TeamBagFlow.js';
 import { FramePhase } from '../../../src/core/scene/GameSceneRuntime.js';
@@ -358,7 +359,8 @@ export class S02ArmyRescueCoordinator {
       if (!inventory?.getLedgerCount) return null;
       return {
         food: inventory.getLedgerCount('resource.food') || 0,
-        copper: inventory.getLedgerCount('currency.copper') || 0
+        copper: inventory.getLedgerCount('currency.copper') || 0,
+        merit: Math.max(0, Math.floor(Number(scene.militaryMeritSystem?.getAmount?.()) || 0))
       };
     };
     this._armyBadge = () => {
@@ -522,6 +524,8 @@ export class S02ArmyRescueCoordinator {
       },
       getCampInfo: () => this.getCampManagementSnapshot(),
       onCampAction: (action, payload) => this.executeCampManagementAction(action, payload),
+      getMeritInfo: () => this.getMilitaryMeritSnapshot(),
+      onMeritAction: (action, payload) => this.executeMilitaryMeritAction(action, payload),
       onOpenHandbook: () => {
         if (!handbookPanel.visible) {
           // 小屏/移动端钳制：图鉴面板完整落在逻辑画布内，避免开在屏外。
@@ -544,6 +548,24 @@ export class S02ArmyRescueCoordinator {
     armyPanel.y = 172;
     Object.assign(scene.context.ui, { legionPanel: armyPanel });
     scene.uiClickHandler?.registerElement?.(armyPanel);
+    // 模块 18：军功兑换精锐兵源（复用既有征兵生成链路，只负责生成，不扣粮饷）
+    scene.militaryMeritGrantSoldier = () => {
+      if (scene.currentSceneId !== 'S02') return { ok: false, code: 'sceneUnsupported' };
+      if (scene.armyCommandFlow?.getLegionAdmission?.().ok !== true) {
+        return { ok: false, code: 'legionFull' };
+      }
+      const spawned = this._spawnRecruit();
+      return spawned?.ok === true ? spawned : { ok: false, code: spawned?.code || 'spawnFailed' };
+    };
+    // 模块 18：军功兑换战马（复用既有购马生成链路，只负责生成，不扣军饷）
+    scene.militaryMeritGrantHorse = ({ index = 0 } = {}) => {
+      if (scene.currentSceneId !== 'S02') return { ok: false, code: 'sceneUnsupported' };
+      const armyId = this._playerArmyId();
+      const base = this._armyCentroid(armyId) || scene.playerEntity?.getComponent?.('transform')?.position || null;
+      const origin = base ? { x: base.x + (index % 5) * 28, y: base.y + 24 } : null;
+      const spawned = this.playerConvoy?.spawnHorse?.({ position: origin });
+      return spawned?.ok === true ? spawned : { ok: false, code: spawned?.code || 'horseSpawnFailed' };
+    };
     scene.toggleArmyList = () => {
       armyPanel.toggle();
       // 军团操作弹出中地图（2026-12-05 用户裁定：打开面板时自动展开，方便操作）
@@ -2863,6 +2885,94 @@ export class S02ArmyRescueCoordinator {
         scene._showScreenTip?.(messages[outcome.code] || `营地操作未完成：${outcome.code || '未知原因'}`, { title: '营地' });
       }
       return outcome;
+    });
+  }
+
+  /** 军团面板「军功」页数据：余额 + 个人无限货架 + 军队营地批次限量 + 兑换 + 可上交战旗。 */
+  getMilitaryMeritSnapshot() {
+    const scene = this.scene;
+    const system = scene.militaryMeritSystem || null;
+    if (!system) return null;
+    const campId = this.campFoundation?.campId || scene.campFoundation?.campId || 'camp.s02.field';
+    const campLevel = Math.max(1, Math.floor(Number(scene.foodLedgerSystem?.getCamp?.(campId)?.level) || 1));
+    const view = system.getShopView({ campId, campLevel });
+    const inventory = scene.playerEntity?.getComponent?.('inventory') || null;
+    const slots = Array.isArray(inventory?.slots) ? inventory.slots : [];
+    const trophies = [];
+    for (let slotIndex = 0; slotIndex < slots.length; slotIndex += 1) {
+      const item = slots[slotIndex]?.item || null;
+      if (!item) continue;
+      const isTrophy = String(item.definitionId || item.id || '') === 'item.main_banner_trophy'
+        || item.militaryMerit === true
+        || (Array.isArray(item.tags) && item.tags.includes('militaryMerit'));
+      if (!isTrophy) continue;
+      const tier = resolveTrophyTier({ tier: item.bannerTier, customName: item.customName || item.name });
+      trophies.push({
+        slotIndex,
+        name: item.customName || item.name || '主将大旗',
+        tier,
+        merit: Math.max(0, Math.floor(Number(system.config.trophyTurnIn?.[tier]) || 0)),
+        sellPrice: Math.max(0, Math.floor(Number(system.config.trophySell?.[tier]) || 0))
+      });
+    }
+    return { ...view, campId, campLevel, trophies };
+  }
+
+  /** 军团面板「军功」页动作：购买（个人/军需）/ 兑换铜钱军饷 / 战旗上交。 */
+  executeMilitaryMeritAction(action, payload = {}) {
+    const scene = this.scene;
+    const execute = scene.executeMilitaryMeritCommand;
+    if (typeof execute !== 'function') return Promise.resolve({ ok: false, code: 'meritCommandUnavailable' });
+    let request;
+    if (action === 'buyPersonal' || action === 'buyPersonalMax' || action === 'buyArmy') {
+      const campId = payload.campId ?? this.campFoundation?.campId ?? 'camp.s02.field';
+      request = execute('merit.purchase', {
+        entryId: payload.entryId,
+        source: payload.source,
+        quantity: 1,
+        buyMax: action === 'buyPersonalMax' || payload.buyMax === true,
+        campId
+      });
+    } else if (action === 'exchange') {
+      request = execute('merit.exchange', {
+        target: payload.target || 'copper',
+        merit: Math.max(1, Math.floor(Number(payload.merit) || 10))
+      });
+    } else if (action === 'turnInTrophy') {
+      request = execute('merit.turnInTrophy', { slotIndex: payload.slotIndex });
+    } else if (action === 'sellTrophy') {
+      request = execute('merit.sellTrophy', { slotIndex: payload.slotIndex });
+    } else {
+      return Promise.resolve({ ok: false, code: 'unknownMeritAction' });
+    }
+    return Promise.resolve(request).then(result => {
+      if (result?.ok === false) {
+        const messages = {
+          insufficientMerit: '军功不足，无法购买或兑换。',
+          campLevelLocked: '营地等级不足，尚未解锁该军备。',
+          batchLimitExceeded: '该军备本批次已售罄，等待下一批次补充。',
+          inventoryFull: '背包已满，无法领取军功商品。',
+          trophyNotFound: '背包中没有可上交或出售的主将大旗。',
+          legionFull: '军团已满员，无法兑换兵源。',
+          horseGrantUnavailable: '当前场景无法发放战马。',
+          horseSpawnFailed: '战马未能生成，购买未扣军功。',
+          exchangeNotAllowed: '军功仅可单向兑换铜钱/军饷，不可反向兑换。',
+          grantDefinitionMissing: '商品物品定义缺失，购买未扣军功。'
+        };
+        scene._showScreenTip?.(messages[result.code] || `军功操作未完成：${result.code || '未知原因'}`, { title: '军功' });
+        return result;
+      }
+      if (action === 'turnInTrophy' && result?.ok === true) {
+        scene._showScreenTip?.(`献旗赏功：军功 +${result.merit || 0}（当前军功 ${result.balance ?? '?'}）。`, { title: '军功' });
+      } else if (action === 'sellTrophy' && result?.ok === true) {
+        scene._showScreenTip?.(`出售战旗：铜钱 +${result.copper || 0}。`, { title: '军功' });
+      } else if (action === 'exchange' && result?.ok === true) {
+        const label = result.target === 'armyPay' ? '军饷' : '铜钱';
+        scene._showScreenTip?.(`军功 -${result.merit || 0}，兑换${label} +${result.gained || 0}。`, { title: '军功' });
+      } else if (result?.ok === true) {
+        scene._showScreenTip?.(`军功购买成功：${result.entry?.name || result.entryId} ×${result.quantity || 1}（军功 -${result.cost || 0}）。`, { title: '军功' });
+      }
+      return result;
     });
   }
 

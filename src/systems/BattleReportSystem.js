@@ -89,6 +89,22 @@ function asStringList(value) {
   return out;
 }
 
+function createEmptyMeritMetrics() {
+  return {
+    kills: { normal: 0, elite: 0, champion: 0 },
+    firstLanding: 0,
+    formationBroken: 0,
+    largestFormationBroken: 0,
+    commanderSlain: { general: 0, famous: 0, lord: 0 },
+    bannerCaptured: { general: 0, famous: 0, lord: 0 }
+  };
+}
+
+function normalizeMeritTier(tier, fallback = 'general') {
+  const key = String(tier || '').trim();
+  return key === 'general' || key === 'famous' || key === 'lord' ? key : fallback;
+}
+
 /** 现实时长格式：mm:ss 或 h:mm:ss。 */
 export function formatBattleDuration(durationMs) {
   const total = Math.max(0, Math.floor(Number(durationMs) || 0) / 1000);
@@ -156,6 +172,8 @@ export class BattleReportSystem {
     this.bootNonce = String(bootNonce || '').trim() || null;
     this.periodMs = Math.max(1000, Math.floor(Number(periodMs) || 60000));
     this.onSaved = typeof onSaved === 'function' ? onSaved : null;
+    /** 战报 finalize 后回调（模块 18：军功结算挂载点，在落库前执行以便战报带上军功明细） */
+    this.onFinalized = null;
     this._sessions = new Map();
     this._seq = 0;
     this._reportRefs = [];
@@ -197,7 +215,8 @@ export class BattleReportSystem {
       lastPeriodAt: start,
       entries: [],
       milestones: [],
-      outcome: null
+      outcome: null,
+      merit: createEmptyMeritMetrics()
     };
     session.entries.push({
       order: 0,
@@ -249,9 +268,32 @@ export class BattleReportSystem {
       ...(entry.milestone ? { milestone: String(entry.milestone) } : {}),
       ...(entry.metrics && typeof entry.metrics === 'object' ? { metrics: clone(entry.metrics) } : {})
     };
-    if (entry.milestone) this._recordMilestone(session, entry.milestone);
+    if (entry.milestone) this._recordMilestone(session, entry.milestone, entry.metrics || null);
     session.entries.push(item);
     return item;
+  }
+
+  /** 设置战报收尾回调（军功结算：在落库前把结算明细挂到战报上）。 */
+  setFinalizedListener(listener) {
+    this.onFinalized = typeof listener === 'function' ? listener : null;
+  }
+
+  /**
+   * 记录即时战斗有效击杀（军功结算数据源）：将领不计入普通击杀（由 commanderSlain 里程碑计斩将）。
+   * @param {string} sceneId
+   * @param {{entityId?:string, tier?:'normal'|'elite'|'champion'|'commander', enemy?:boolean}} [info]
+   */
+  noteRealtimeKill(sceneId, info = {}) {
+    const tier = String(info?.tier || 'normal');
+    if (tier === 'commander') return null;
+    // 只有真正的敌对战斗单位击杀计入军功（显式排除标记）
+    if (info?.enemy === false) return null;
+    const session = this.ensureRealtimeSession({ sceneId });
+    if (!session) return null;
+    const merit = session.merit || (session.merit = createEmptyMeritMetrics());
+    const key = tier === 'elite' || tier === 'champion' ? tier : 'normal';
+    merit.kills[key] = Math.max(0, Number(merit.kills[key]) || 0) + 1;
+    return session.id;
   }
 
   addRound(sessionId, { round = null, day = null, text = '', metrics = null } = {}) {
@@ -341,6 +383,7 @@ export class BattleReportSystem {
       outcome: String(outcome || 'draw'),
       summary: String(summary || '').trim() || this._defaultSummary(session, outcome),
       milestones: [...session.milestones],
+      meritMetrics: clone(session.merit || createEmptyMeritMetrics()),
       entries: [...session.entries, {
         order: session.entries.length,
         kind: 'end',
@@ -350,6 +393,15 @@ export class BattleReportSystem {
       }]
     };
     this._sessions.delete(sessionId);
+    // 模块 18：战斗收尾统一结算军功（幂等由账本按 battleId 去重）；回调必须在落库前执行，
+    // 以便 report.merit 明细随战报一起保存/回看。回调异常隔离，不阻断战报归档。
+    if (typeof this.onFinalized === 'function') {
+      try {
+        this.onFinalized(report);
+      } catch (error) {
+        // 消费方错误隔离
+      }
+    }
     this._reportRefs.push(report.id);
     if (this._reportRefs.length > 256) this._reportRefs.splice(0, this._reportRefs.length - 256);
     if (this.store?.saveReport) {
@@ -532,11 +584,40 @@ export class BattleReportSystem {
     }));
   }
 
-  _recordMilestone(session, milestone) {
+  _recordMilestone(session, milestone, metrics = null) {
     if (!milestone) return;
     if (!session.milestones.includes(milestone)) session.milestones.push(milestone);
     const tag = MILESTONE_TAGS[milestone];
     if (tag && !session.tags.includes(tag)) session.tags.push(tag);
+    this._bumpMeritMetric(session, milestone, metrics);
+  }
+
+  /** 里程碑计数 → 军功结算 metrics（多次阵破/斩将/夺旗按次数累计，不被去重吞掉）。 */
+  _bumpMeritMetric(session, milestone, metrics = null) {
+    const merit = session.merit || (session.merit = createEmptyMeritMetrics());
+    switch (milestone) {
+      case 'firstLanding':
+        merit.firstLanding = Math.max(0, Number(merit.firstLanding) || 0) + 1;
+        break;
+      case 'formationBroken':
+        merit.formationBroken = Math.max(0, Number(merit.formationBroken) || 0) + 1;
+        break;
+      case 'largestFormationBroken':
+        merit.largestFormationBroken = Math.max(0, Number(merit.largestFormationBroken) || 0) + 1;
+        break;
+      case 'commanderSlain': {
+        const tier = normalizeMeritTier(metrics?.tier || metrics?.commanderTier, 'general');
+        merit.commanderSlain[tier] = Math.max(0, Number(merit.commanderSlain[tier]) || 0) + 1;
+        break;
+      }
+      case 'bannerCaptured': {
+        const tier = normalizeMeritTier(metrics?.tier || metrics?.bannerTier, 'general');
+        merit.bannerCaptured[tier] = Math.max(0, Number(merit.bannerCaptured[tier]) || 0) + 1;
+        break;
+      }
+      default:
+        break;
+    }
   }
 
   _normalizeText(text) {

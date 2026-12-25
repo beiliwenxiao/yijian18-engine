@@ -52,9 +52,11 @@ const PANEL_TABS = Object.freeze([
   { key: 'legion', label: '军团' },
   { key: 'prisoners', label: '俘虏' },
   { key: 'camps', label: '营地' },
+  { key: 'merit', label: '军功' },
   { key: 'handbook', label: '图鉴' }
 ]);
 const CAMP_ROW_HEIGHT = 46;
+const MERIT_ROW_HEIGHT = 30;
 const TAB_BAR_HEIGHT = 30;
 const PRISONER_ACTION_HEIGHT = 28;
 const PRISONER_ROW_HEIGHT = 42;
@@ -125,6 +127,13 @@ export class LegionPanel extends UIElement {
     /** 营地页动作：(action, payload) => void；action = upgrade | dispatch | manual | autoRoute | emergency。 */
     this.onCampAction = typeof options.onCampAction === 'function' ? options.onCampAction : null;
     this._campButtons = [];
+    /** 军功页数据：() => {amount, campId, campLevel, personal:[...], army:[...], exchange:[...], trophies:[...]} */
+    this.getMeritInfo = typeof options.getMeritInfo === 'function' ? options.getMeritInfo : null;
+    /** 军功页动作：(action, payload) => void；action = buyPersonal | buyPersonalMax | buyArmy | exchange | turnInTrophy。 */
+    this.onMeritAction = typeof options.onMeritAction === 'function' ? options.onMeritAction : null;
+    this._meritButtons = [];
+    this._meritPersonalPage = 0;
+    this._meritArmyPage = 0;
     /** 图鉴页：() => HeroHandbookPanel；由场景装配，避免本面板复制图鉴逻辑。 */
     this.onOpenHandbook = typeof options.onOpenHandbook === 'function' ? options.onOpenHandbook : null;
     this._tab = 'legion';
@@ -304,6 +313,16 @@ export class LegionPanel extends UIElement {
         return true;
       }
     }
+    for (const button of this._meritButtons) {
+      if (button.disabled !== true && this._hit(button, x, y)) {
+        if (button.action === 'meritPage') {
+          this._shiftMeritPage(button.payload?.kind, button.payload?.delta);
+        } else {
+          this.onMeritAction?.(button.action, button.payload || {});
+        }
+        return true;
+      }
+    }
     for (const button of this._prisonerButtons) {
       if (button.disabled !== true && this._hit(button, x, y)) {
         if (button.action === 'cycleTargetArmy') {
@@ -439,6 +458,13 @@ export class LegionPanel extends UIElement {
       case 'camp':
         this.onCampAction?.(item.action, item.payload || {});
         return true;
+      case 'merit':
+        if (item.action === 'meritPage') {
+          this._shiftMeritPage(item.payload?.kind, item.payload?.delta);
+          return true;
+        }
+        this.onMeritAction?.(item.action, item.payload || {});
+        return true;
       case 'prisoner': {
         if (item.action === 'cycleTargetArmy') {
           const total = Math.max(1, Number(item.payload?.armyCount) || 1);
@@ -513,6 +539,10 @@ export class LegionPanel extends UIElement {
     } else if (this._tab === 'camps') {
       for (const button of this._campButtons) {
         push('camp', button, { action: button.action, payload: button.payload });
+      }
+    } else if (this._tab === 'merit') {
+      for (const button of this._meritButtons) {
+        push('merit', button, { action: button.action, payload: button.payload });
       }
     }
     push('close', this._closeButtonRect());
@@ -606,9 +636,19 @@ export class LegionPanel extends UIElement {
   }
 
   /** 按内容计算面板高度（点击命中区与绘制一致）。 */
-  _measure({ supplies, info, generals, prisoners, camps }) {
+  _measure({ supplies, info, generals, prisoners, camps, merit = null }) {
     // 窄面板（大地图抽屉 276 宽）下俘虏/营地行改为「文字一行 + 按钮一行」避免重叠
     const narrow = this.width < 320;
+    if (this._tab === 'merit') {
+      const personal = Math.min(5, Array.isArray(merit?.personal) ? merit.personal.length : 0);
+      const army = Math.min(4, Array.isArray(merit?.army) ? merit.army.length : 0);
+      const trophies = Math.min(3, Array.isArray(merit?.trophies) ? merit.trophies.length : 0);
+      const exchange = Array.isArray(merit?.exchange) ? merit.exchange.length : 0;
+      return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + ROW_HEIGHT * 2
+        + personal * MERIT_ROW_HEIGHT + army * MERIT_ROW_HEIGHT
+        + exchange * MERIT_ROW_HEIGHT + trophies * MERIT_ROW_HEIGHT
+        + 4 * ROW_HEIGHT + PADDING_X * 2;
+    }
     if (this._tab === 'camps') {
       const list = Array.isArray(camps?.camps) ? camps.camps : [];
       const rows = Math.max(1, Math.min(8, list.length));
@@ -965,6 +1005,175 @@ export class LegionPanel extends UIElement {
     }
   }
 
+  _shiftMeritPage(kind, delta) {
+    const step = Math.max(1, Math.floor(Number(delta) || 0));
+    if (kind === 'army') this._meritArmyPage = Math.max(0, this._meritArmyPage + step);
+    else this._meritPersonalPage = Math.max(0, this._meritPersonalPage + step);
+  }
+
+  /** 军功页：余额 + ①个人物品（无限货架）②军队与营地军备（批次限量）③兑换铜钱/军饷 + 战旗上交。 */
+  _renderMeritPage(ctx, merit, { rowLeft, rowMaxWidth, cursorY }) {
+    const amount = Math.max(0, Math.floor(Number(merit?.amount) || 0));
+    const campLevel = Math.max(1, Math.floor(Number(merit?.campLevel) || 1));
+    cursorY += SECTION_GAP;
+    ctx.textBaseline = 'middle';
+
+    const drawButton = (x, y, width, height, label, enabled, action, payload) => {
+      const rect = { x, y, width, height, action, payload: payload || {}, disabled: enabled !== true };
+      this._meritButtons.push(rect);
+      ctx.fillStyle = enabled ? STANCE_BG_ACTIVE : STANCE_BG_DISABLED;
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.strokeStyle = enabled ? 'rgba(201,162,39,.5)' : 'rgba(102,112,134,.35)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = enabled ? STANCE_TEXT_ACTIVE : STANCE_TEXT_DISABLED;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+      ctx.textAlign = 'left';
+    };
+
+    // 余额
+    ctx.font = '13px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText('军功余额', rowLeft, cursorY + ROW_HEIGHT / 2);
+    ctx.fillStyle = '#ffd66b';
+    ctx.font = 'bold 14px Microsoft YaHei, Arial';
+    ctx.fillText(`${amount}`, rowLeft + 62, cursorY + ROW_HEIGHT / 2);
+    cursorY += ROW_HEIGHT;
+
+    // ① 个人物品（无限货架）
+    const personalAll = Array.isArray(merit?.personal) ? merit.personal : [];
+    const personalPages = Math.max(1, Math.ceil(personalAll.length / 5));
+    const personalPage = Math.min(this._meritPersonalPage, personalPages - 1);
+    this._meritPersonalPage = personalPage;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText(`个人物品（不限购 · 军功够可连续买满） ${personalPage + 1}/${personalPages}`, rowLeft, cursorY + ROW_HEIGHT / 2);
+    if (personalPages > 1) {
+      drawButton(rowLeft + rowMaxWidth - 92, cursorY + 4, 44, 20, '上一页', personalPage > 0, 'meritPage', { kind: 'personal', delta: -1 });
+      drawButton(rowLeft + rowMaxWidth - 44, cursorY + 4, 44, 20, '下一页', personalPage + 1 < personalPages, 'meritPage', { kind: 'personal', delta: 1 });
+    }
+    cursorY += ROW_HEIGHT;
+    const personal = personalAll.slice(personalPage * 5, personalPage * 5 + 5);
+    if (personal.length === 0) {
+      ctx.fillStyle = MUTED_COLOR;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillText('暂无上架的个人物品。', rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2);
+      cursorY += MERIT_ROW_HEIGHT;
+    }
+    for (const entry of personal) {
+      const price = Math.max(0, Math.floor(Number(entry.price) || 0));
+      const canBuy = price > 0 && amount >= price;
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.fillStyle = canBuy ? VALUE_COLOR : MUTED_COLOR;
+      ctx.fillText(`${entry.name || entry.entryId}`, rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2, rowMaxWidth - 170);
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.fillText(`军功 ${price}`, rowLeft + rowMaxWidth - 164, cursorY + MERIT_ROW_HEIGHT / 2);
+      drawButton(rowLeft + rowMaxWidth - 86, cursorY + 4, 40, 22, '购买', canBuy, 'buyPersonal', {
+        entryId: entry.entryId, source: 'personal', buyMax: false
+      });
+      drawButton(rowLeft + rowMaxWidth - 42, cursorY + 4, 42, 22, '买满', canBuy, 'buyPersonalMax', {
+        entryId: entry.entryId, source: 'personal', buyMax: true
+      });
+      cursorY += MERIT_ROW_HEIGHT;
+    }
+
+    // ② 军队与营地军备（营地等级解锁 + 批次限量）
+    const armyAll = Array.isArray(merit?.army) ? merit.army : [];
+    const armyPages = Math.max(1, Math.ceil(armyAll.length / 4));
+    const armyPage = Math.min(this._meritArmyPage, armyPages - 1);
+    this._meritArmyPage = armyPage;
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillText(`军队与营地军备（营地 Lv.${campLevel} · 批次限量） ${armyPage + 1}/${armyPages}`, rowLeft, cursorY + ROW_HEIGHT / 2);
+    if (armyPages > 1) {
+      drawButton(rowLeft + rowMaxWidth - 92, cursorY + 4, 44, 20, '上一页', armyPage > 0, 'meritPage', { kind: 'army', delta: -1 });
+      drawButton(rowLeft + rowMaxWidth - 44, cursorY + 4, 44, 20, '下一页', armyPage + 1 < armyPages, 'meritPage', { kind: 'army', delta: 1 });
+    }
+    cursorY += ROW_HEIGHT;
+    const army = armyAll.slice(armyPage * 4, armyPage * 4 + 4);
+    if (army.length === 0) {
+      ctx.fillStyle = MUTED_COLOR;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillText('暂无军队/营地军备上架。', rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2);
+      cursorY += MERIT_ROW_HEIGHT;
+    }
+    for (const entry of army) {
+      const price = Math.max(0, Math.floor(Number(entry.price) || 0));
+      const locked = entry.locked === true;
+      const remaining = Number(entry.remaining);
+      const soldOut = Number.isFinite(remaining) && remaining === 0;
+      const canBuy = !locked && !soldOut && price > 0 && amount >= price;
+      const status = locked
+        ? `需营地 Lv.${entry.unlockCampLevel}`
+        : (soldOut ? '本批次已售罄' : (Number.isFinite(remaining) ? `余 ${remaining}` : '不限量'));
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.fillStyle = canBuy ? VALUE_COLOR : MUTED_COLOR;
+      ctx.fillText(`${entry.name || entry.entryId}`, rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2, rowMaxWidth - 196);
+      ctx.fillStyle = canBuy ? LABEL_COLOR : MUTED_COLOR;
+      ctx.fillText(`军功 ${price} · ${status}`, rowLeft + rowMaxWidth - 190, cursorY + MERIT_ROW_HEIGHT / 2, 104);
+      drawButton(rowLeft + rowMaxWidth - 82, cursorY + 4, 82, 22, locked ? '未解锁' : (soldOut ? '已售罄' : '购买'), canBuy, 'buyArmy', {
+        entryId: entry.entryId, source: 'army', buyMax: false, campId: merit.campId ?? null
+      });
+      cursorY += MERIT_ROW_HEIGHT;
+    }
+
+    // ③ 兑换铜钱 / 军饷（单向）
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillText('兑换铜钱 / 军饷（单向，不可逆）', rowLeft, cursorY + ROW_HEIGHT / 2);
+    cursorY += ROW_HEIGHT;
+    const exchange = Array.isArray(merit?.exchange) ? merit.exchange : [];
+    if (exchange.length === 0) {
+      ctx.fillStyle = MUTED_COLOR;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillText('暂未开放兑换。', rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2);
+      cursorY += MERIT_ROW_HEIGHT;
+    }
+    for (const option of exchange) {
+      const rate = Math.max(0, Math.floor(Number(option.rate) || 0));
+      const canExchange = rate > 0 && amount >= 10;
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(`${option.label || option.key}：1 军功 = ${rate}${option.label || ''}`, rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2, rowMaxWidth - 104);
+      drawButton(rowLeft + rowMaxWidth - 96, cursorY + 4, 96, 22, '兑 10 军功', canExchange, 'exchange', {
+        target: option.key, merit: 10
+      });
+      cursorY += MERIT_ROW_HEIGHT;
+    }
+
+    // ④ 战旗实物处置（上交得军功 / 出售得铜钱，两条路径独立记账）
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillText('战旗处置（上交得军功 · 出售得铜钱）', rowLeft, cursorY + ROW_HEIGHT / 2);
+    cursorY += ROW_HEIGHT;
+    const trophies = Array.isArray(merit?.trophies) ? merit.trophies.slice(0, 3) : [];
+    if (trophies.length === 0) {
+      ctx.fillStyle = MUTED_COLOR;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillText('背包中没有「XXX的主将大旗」可处置。', rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2);
+      return;
+    }
+    for (const trophy of trophies) {
+      const meritValue = Math.max(0, Math.floor(Number(trophy.merit) || 0));
+      const sellValue = Math.max(0, Math.floor(Number(trophy.sellPrice) || 0));
+      ctx.font = '12px Microsoft YaHei, Arial';
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(String(trophy.name || '主将大旗'), rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2, rowMaxWidth - 196);
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillText(`军功+${meritValue} / 铜钱+${sellValue}`, rowLeft + rowMaxWidth - 190, cursorY + MERIT_ROW_HEIGHT / 2, 100);
+      drawButton(rowLeft + rowMaxWidth - 88, cursorY + 4, 42, 22, '出售', sellValue > 0, 'sellTrophy', {
+        slotIndex: trophy.slotIndex
+      });
+      drawButton(rowLeft + rowMaxWidth - 44, cursorY + 4, 44, 22, '上交', meritValue > 0, 'turnInTrophy', {
+        slotIndex: trophy.slotIndex
+      });
+      cursorY += MERIT_ROW_HEIGHT;
+    }
+  }
+
   render(ctx, hostView = null) {
     if (!ctx) return;
     const hosted = hostView != null && typeof hostView === 'object';
@@ -982,6 +1191,7 @@ export class LegionPanel extends UIElement {
     let badge = null;
     let prisoners = null;
     let camps = null;
+    let merit = null;
     try {
       info = this.getArmyInfo?.() || null;
       generals = this.getGenerals?.() || [];
@@ -989,11 +1199,12 @@ export class LegionPanel extends UIElement {
       badge = this.getArmyBadge?.() || null;
       prisoners = this.getPrisonerInfo?.() || null;
       camps = this.getCampInfo?.() || null;
+      merit = this._tab === 'merit' ? (this.getMeritInfo?.() || null) : null;
     } catch (error) {
       info = null;
     }
     generals = Array.isArray(generals) ? generals : [];
-    const measuredHeight = this._measure({ supplies, info, generals, prisoners, camps });
+    const measuredHeight = this._measure({ supplies, info, generals, prisoners, camps, merit });
     if (hosted) {
       const contentHeight = Math.max(0, measuredHeight - TITLE_HEIGHT);
       const viewHeight = Math.max(1, this.height - TITLE_HEIGHT);
@@ -1012,6 +1223,7 @@ export class LegionPanel extends UIElement {
     this._tabRects = [];
     this._prisonerButtons = [];
     this._campButtons = [];
+    this._meritButtons = [];
     this._focusables = [];
 
     // 外框 + 标题
@@ -1029,7 +1241,11 @@ export class LegionPanel extends UIElement {
     ctx.textAlign = 'left';
     ctx.font = 'bold 15px Microsoft YaHei, Arial';
     ctx.fillStyle = LABEL_COLOR;
-    ctx.fillText(this._tab === 'prisoners' ? '俘虏' : (this._tab === 'camps' ? '营地' : '军团'), this.x + PADDING_X, this.y + TITLE_HEIGHT / 2);
+    const pageTitle = this._tab === 'prisoners' ? '俘虏'
+      : this._tab === 'camps' ? '营地'
+        : this._tab === 'merit' ? '军功'
+          : '军团';
+    ctx.fillText(pageTitle, this.x + PADDING_X, this.y + TITLE_HEIGHT / 2);
 
     // 关闭按钮（红底 ✕，hover 高亮）
     const closeRect = this._closeButtonRect();
@@ -1102,22 +1318,35 @@ export class LegionPanel extends UIElement {
       ctx.textBaseline = 'alphabetic';
       return;
     }
+    if (this._tab === 'merit') {
+      this._renderMeritPage(ctx, merit || {}, { rowLeft, rowMaxWidth, cursorY });
+      this._collectGamepadFocusables();
+      this._drawGamepadFocus(ctx);
+      ctx.textBaseline = 'alphabetic';
+      return;
+    }
     cursorY += SECTION_GAP;
 
-    // 资源行：军粮/军饷
+    // 资源行：军粮/军饷/军功（单一账本同轴读数）
     if (supplies) {
       const food = Math.max(0, Math.floor(Number(supplies.food) || 0));
       const copper = Math.max(0, Math.floor(Number(supplies.copper) || 0));
-      ctx.font = '13px Microsoft YaHei, Arial';
+      const meritAmount = Math.max(0, Math.floor(Number(supplies.merit) || 0));
+      ctx.font = '12px Microsoft YaHei, Arial';
       ctx.fillStyle = LABEL_COLOR;
       ctx.fillText('军粮', rowLeft, cursorY + ROW_HEIGHT / 2);
       ctx.fillStyle = VALUE_COLOR;
-      ctx.fillText(`${food}`, rowLeft + 34, cursorY + ROW_HEIGHT / 2);
-      const half = rowLeft + rowMaxWidth * 0.5;
+      ctx.fillText(`${food}`, rowLeft + 30, cursorY + ROW_HEIGHT / 2);
+      const second = rowLeft + rowMaxWidth * 0.34;
       ctx.fillStyle = LABEL_COLOR;
-      ctx.fillText('军饷', half, cursorY + ROW_HEIGHT / 2);
+      ctx.fillText('军饷', second, cursorY + ROW_HEIGHT / 2);
       ctx.fillStyle = VALUE_COLOR;
-      ctx.fillText(`${copper}`, half + 34, cursorY + ROW_HEIGHT / 2);
+      ctx.fillText(`${copper}`, second + 30, cursorY + ROW_HEIGHT / 2);
+      const third = rowLeft + rowMaxWidth * 0.67;
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.fillText('军功', third, cursorY + ROW_HEIGHT / 2);
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(`${meritAmount}`, third + 30, cursorY + ROW_HEIGHT / 2);
       cursorY += ROW_HEIGHT;
     }
 

@@ -31,7 +31,7 @@ const clone = value => value == null ? value : (typeof structuredClone === 'func
 const quantityOf = value => Math.max(0, Math.floor(Number(value) || 0));
 const mutableStateOf = item => {
   const mutable = {};
-  for (const key of ['durability', 'binding', 'charges', 'container', 'customName']) {
+  for (const key of ['durability', 'binding', 'charges', 'container', 'customName', 'bannerTier']) {
     if (item?.[key] !== undefined) mutable[key] = clone(item[key]);
   }
   return mutable;

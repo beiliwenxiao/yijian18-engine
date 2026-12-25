@@ -475,6 +475,13 @@ function configureSharedClassEffects(gameLoader) {
     config: gameLoader?.project?.battleIntervene || {},
     onEvent: (event, data) => publishGameplayEvent('battleEntry', event, data)
   } : null;
+  // 模块 18 军功体系：单一账本，配置集中在 project.militaryMerit。
+  const projectMilitaryMerit = gameLoader?.project?.militaryMerit || null;
+  const militaryMeritSystemConfig = projectMilitaryMerit ? {
+    config: projectMilitaryMerit,
+    getDay: () => Number(gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
+    onEvent: (event, data) => publishGameplayEvent('militaryMerit', event, data)
+  } : null;
   const reputationSystemConfig = projectLogistics ? {
     config: gameLoader?.project?.reputation || {},
     onEvent: (event, data) => publishGameplayEvent('reputation', event, data),
@@ -565,6 +572,7 @@ function configureSharedClassEffects(gameLoader) {
     companion: companionSystemConfig,
     armyOrder: armyOrderSystemConfig,
     logistics: logisticsSystemConfig,
+    militaryMerit: militaryMeritSystemConfig,
     cityAdmin: cityAdminSystemConfig,
     battleSettlement: battleSettlementSystemConfig,
     battleEntry: battleEntrySystemConfig,

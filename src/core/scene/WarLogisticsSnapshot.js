@@ -24,6 +24,7 @@ const clone = value => (value === undefined ? undefined : JSON.parse(JSON.string
 /** 采集四本账的当前状态；任一服务缺失记 null。 */
 export function createWarLogisticsSnapshot({
   foodLedger = null,
+  militaryMerit = null,
   cityAdmin = null,
   battleSettlement = null,
   reputation = null,
@@ -32,6 +33,7 @@ export function createWarLogisticsSnapshot({
   return {
     schemaVersion: WAR_LOGISTICS_SCHEMA_VERSION,
     foodLedger: foodLedger?.serialize?.() ?? null,
+    militaryMerit: militaryMerit?.serialize?.() ?? null,
     cityAdmin: cityAdmin?.serialize?.() ?? null,
     battleSettlement: battleSettlement?.serialize?.() ?? null,
     reputation: reputation?.serialize?.() ?? null,
@@ -53,6 +55,10 @@ export function applyWarLogisticsSnapshot(snapshot, services = {}) {
     ['reputation', services.reputation],
     ['prisoners', services.prisoners]
   ];
+  // 模块 18：军功为可选账本段（旧档缺段/未装配服务时不改变既有跳过清单口径）
+  if (services.militaryMerit || data.militaryMerit != null) {
+    pairs.push(['militaryMerit', services.militaryMerit]);
+  }
   const applied = [];
   const skipped = [];
   for (const [key, service] of pairs) {

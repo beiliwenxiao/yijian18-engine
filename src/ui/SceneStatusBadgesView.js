@@ -84,20 +84,26 @@ export class SceneStatusBadgesView {
     if (!supplies || !this._validRect(rect)) return false;
     const food = Math.max(0, Math.floor(Number(supplies.food) || 0));
     const copper = Math.max(0, Math.floor(Number(supplies.copper) || 0));
+    const merit = Math.max(0, Math.floor(Number(supplies.merit) || 0));
     this._panel(ctx, rect, (c, ox, oy, w, h, fontSize) => {
       const baselineY = oy + h / 2;
       c.textBaseline = 'middle';
       c.font = `${fontSize}px Microsoft YaHei, Arial`;
       c.textAlign = 'left';
-      const half = ox + w * 0.52;
+      const second = ox + w * 0.36;
+      const third = ox + w * 0.70;
       c.fillStyle = BADGE_STYLE.label;
       c.fillText('军粮', ox + 10, baselineY);
       c.fillStyle = BADGE_STYLE.value;
-      c.fillText(`${food}`, ox + 10 + fontSize * 2.4, baselineY);
+      c.fillText(`${food}`, ox + 10 + fontSize * 1.9, baselineY);
       c.fillStyle = BADGE_STYLE.label;
-      c.fillText('军饷', half, baselineY);
+      c.fillText('军饷', second, baselineY);
       c.fillStyle = BADGE_STYLE.value;
-      c.fillText(`${copper}`, half + fontSize * 2.4, baselineY);
+      c.fillText(`${copper}`, second + fontSize * 1.9, baselineY);
+      c.fillStyle = BADGE_STYLE.label;
+      c.fillText('军功', third, baselineY);
+      c.fillStyle = BADGE_STYLE.value;
+      c.fillText(`${merit}`, third + fontSize * 1.9, baselineY);
     });
     return true;
   }

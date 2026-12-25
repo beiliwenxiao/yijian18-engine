@@ -3804,6 +3804,99 @@
       "foodPerHead": 1
     }
   },
+  "militaryMerit": {
+    "kill": {
+      "normal": 1,
+      "elite": 2,
+      "champion": 5,
+      "commanderExcluded": true
+    },
+    "firstLanding": {
+      "min": 10,
+      "max": 30,
+      "default": 20
+    },
+    "formationBroken": {
+      "perFormation": 5,
+      "maxFormationBonus": 10
+    },
+    "commanderSlain": {
+      "general": 15,
+      "famous": 35,
+      "lord": 80
+    },
+    "bannerCaptured": {
+      "general": 10,
+      "famous": 25,
+      "lord": 60
+    },
+    "battleScale": {
+      "min": 0.8,
+      "max": 1.5,
+      "default": 1.0
+    },
+    "defeatMeritScale": 0.5,
+    "trophyTurnIn": {
+      "general": 10,
+      "famous": 25,
+      "lord": 60
+    },
+    "trophySell": {
+      "general": 300,
+      "famous": 750,
+      "lord": 1800
+    },
+    "exchange": {
+      "copperPerMerit": 50,
+      "armyPayPerMerit": 50,
+      "bidirectional": false,
+      "copperItemId": "currency.copper",
+      "armyPayItemId": "currency.copper"
+    },
+    "personalShop": {
+      "unlimited": true,
+      "limitPerItem": -1,
+      "restock": false,
+      "items": [
+        { "entryId": "p.red_potion", "name": "红瓶·伤药", "price": 10, "grants": [{ "type": "item", "itemId": "consumable.red_potion", "quantity": 1 }] },
+        { "entryId": "p.blue_potion", "name": "怒气药剂", "price": 10, "grants": [{ "type": "item", "itemId": "consumable.blue_potion", "quantity": 1 }] },
+        { "entryId": "p.leather_vest", "name": "轻便皮背心", "price": 35, "grants": [{ "type": "item", "itemId": "leather_vest", "quantity": 1 }] },
+        { "entryId": "p.wooden_shield", "name": "木盾", "price": 30, "grants": [{ "type": "item", "itemId": "wooden_shield", "quantity": 1 }] },
+        { "entryId": "p.iron_sword", "name": "黄巾铁剑", "price": 40, "grants": [{ "type": "item", "itemId": "iron_sword", "quantity": 1 }] },
+        { "entryId": "p.leather_armor", "name": "黄巾皮甲", "price": 40, "grants": [{ "type": "item", "itemId": "leather_armor", "quantity": 1 }] },
+        { "entryId": "p.short_bow", "name": "短弓", "price": 45, "grants": [{ "type": "item", "itemId": "short_bow", "quantity": 1 }] },
+        { "entryId": "p.wolf_fang", "name": "狼牙", "price": 80, "grants": [{ "type": "item", "itemId": "weapon.wolf_fang", "quantity": 1 }] },
+        { "entryId": "p.taiping_robe", "name": "太平道袍", "price": 85, "grants": [{ "type": "item", "itemId": "equipment.s02.taiping_robe", "quantity": 1 }] },
+        { "entryId": "p.taiping_crown", "name": "黄天道冠", "price": 85, "grants": [{ "type": "item", "itemId": "equipment.s02.taiping_crown", "quantity": 1 }] },
+        { "entryId": "p.ring_blade", "name": "北军环首刀", "price": 90, "grants": [{ "type": "item", "itemId": "weapon.s03.han_ring_blade", "quantity": 1 }] },
+        { "entryId": "p.fire_armor", "name": "火燎皮甲", "price": 100, "grants": [{ "type": "item", "itemId": "equipment.s04.fire_hardened_armor", "quantity": 1 }] },
+        { "entryId": "p.pursuit_spear", "name": "追风长枪", "price": 110, "grants": [{ "type": "item", "itemId": "weapon.s07.pursuit_spear", "quantity": 1 }] },
+        { "entryId": "p.prefect_iron_armor", "name": "官制铁铠", "price": 160, "grants": [{ "type": "item", "itemId": "equipment.s05.prefect_iron_armor", "quantity": 1 }] },
+        { "entryId": "p.talisman_staff", "name": "大贤良师的符杖", "price": 260, "grants": [{ "type": "item", "itemId": "weapon.s10.talisman_staff", "quantity": 1 }] },
+        { "entryId": "p.breakthrough_armor", "name": "陷阵铁铠", "price": 300, "grants": [{ "type": "item", "itemId": "equipment.s11.breakthrough_armor", "quantity": 1 }] },
+        { "entryId": "p.sunxia_shield", "name": "孙夏的将盾", "price": 320, "grants": [{ "type": "item", "itemId": "equipment.s13.sunxia_shield", "quantity": 1 }] },
+        { "entryId": "p.taiping_scripture", "name": "《太平经》残卷", "price": 350, "grants": [{ "type": "item", "itemId": "equipment.s12.taiping_scripture", "quantity": 1 }] }
+      ]
+    },
+    "armyShop": {
+      "limitedByCampLevel": true,
+      "batchLimited": true,
+      "batchResetDays": 30,
+      "items": [
+        { "entryId": "a.food_pack", "name": "军粮补给包", "price": 20, "unlockCampLevel": 1, "batchLimit": 5, "grants": [{ "type": "resource", "resource": "food", "quantity": 50, "deliverTo": "camp" }] },
+        { "entryId": "a.forage_pack", "name": "草料补给包", "price": 15, "unlockCampLevel": 1, "batchLimit": 5, "grants": [{ "type": "resource", "resource": "forage", "quantity": 40, "deliverTo": "camp" }] },
+        { "entryId": "a.wood_pack", "name": "木料补给包", "price": 20, "unlockCampLevel": 1, "batchLimit": 5, "grants": [{ "type": "resource", "resource": "wood", "quantity": 30, "deliverTo": "camp" }] },
+        { "entryId": "a.iron_pack", "name": "铁料补给包", "price": 20, "unlockCampLevel": 1, "batchLimit": 5, "grants": [{ "type": "resource", "resource": "iron", "quantity": 20, "deliverTo": "camp" }] },
+        { "entryId": "a.horse", "name": "战马（1 匹）", "price": 40, "unlockCampLevel": 1, "batchLimit": 3, "grants": [{ "type": "horse", "quantity": 1 }] },
+        { "entryId": "a.harness_pack", "name": "马具五套", "price": 120, "unlockCampLevel": 1, "batchLimit": 2, "grants": [{ "type": "item", "itemId": "item.horse.harness", "quantity": 5 }] },
+        { "entryId": "a.gear_pack", "name": "精良军械包（五套）", "price": 90, "unlockCampLevel": 1, "batchLimit": 3, "grants": [{ "type": "item", "itemId": "iron_sword", "quantity": 5 }] },
+        { "entryId": "a.arrow_pack", "name": "铁箭补给（50 支）", "price": 20, "unlockCampLevel": 1, "batchLimit": 5, "grants": [{ "type": "item", "itemId": "iron_arrow", "quantity": 50 }] },
+        { "entryId": "a.potion_pack", "name": "行军伤药包", "price": 30, "unlockCampLevel": 2, "batchLimit": 3, "grants": [{ "type": "item", "itemId": "consumable.red_potion", "quantity": 3 }, { "type": "item", "itemId": "consumable.blue_potion", "quantity": 2 }] },
+        { "entryId": "a.bow_pack", "name": "守城木弓（3 张）", "price": 40, "unlockCampLevel": 2, "batchLimit": 2, "grants": [{ "type": "item", "itemId": "camp_bow", "quantity": 3 }] },
+        { "entryId": "a.elite_soldier", "name": "精锐兵源", "price": 20, "unlockCampLevel": 2, "batchLimit": 5, "grants": [{ "type": "soldier", "quantity": 1 }] }
+      ]
+    }
+  },
   "logistics": {
     "aiSupplyEfficiency": 1,
     "armyBaseUpkeep": 0,

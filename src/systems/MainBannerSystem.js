@@ -34,6 +34,7 @@
 import { isCommanderEntity } from './NpcSquadSystem.js';
 import { MovementComponent } from '../ecs/components/MovementComponent.js';
 import { ISO45_CAMP_ELLIPSE } from '../core/blueprint/BlueprintFenceGeometry.js';
+import { classifyMeritKill } from './MilitaryMeritSystem.js';
 
 /** 主将大旗阵亡后必定掉落的战利品（可作为军功上交 / 商店出售 / 卖给他人）。 */
 export const MAIN_BANNER_TROPHY_ITEM_ID = 'item.main_banner_trophy';
@@ -537,19 +538,31 @@ export class MainBannerSystem {
     }
   }
 
-  /** 对方达成「夺旗」奖励（战报里程碑 + 场景回调）。 */
+  /** 对方达成「夺旗」奖励（战报里程碑 + 场景回调；模块 18 带档位供军功结算）。 */
   _onBannerCaptured(banner) {
     const scene = this.scene;
     const armyId = banner?.armyId || null;
     const commander = banner?.commanderRef || null;
+    const tier = this._resolveBannerTier(commander);
     scene?.battleReportSystem?.noteRealtimeEvent(scene?.currentSceneId || scene?.sceneId || 'scene', {
       milestone: 'bannerCaptured',
       text: `夺旗：${armyId || '军团'}主将阵亡，主将大旗倒地（${commander?.name || commander?.id || '主将'}）。`,
-      metrics: { armyId, commanderId: commander?.id || null, bannerId: banner?.entity?.id || null },
+      metrics: { armyId, commanderId: commander?.id || null, bannerId: banner?.entity?.id || null, tier },
       gameDay: Number(scene?.gameDay) || null
     });
     if (banner?.entity) banner.entity.bannerCaptured = true;
     try { this.onBannerCaptured?.({ armyId, banner: banner || null }); } catch (error) { /* best-effort */ }
+  }
+
+  /** 大旗档位（普通 general / 名将 famous / 主将·君主 lord）：用于夺旗与献旗赏功的军功档位。 */
+  _resolveBannerTier(commander) {
+    if (!commander) return 'general';
+    const tags = Array.isArray(commander.tags) ? commander.tags : [];
+    if (commander.isLord === true || tags.includes('lord') || tags.includes('king')) return 'lord';
+    if (commander.isFamous === true || tags.includes('famous')) return 'famous';
+    const info = classifyMeritKill(commander);
+    if (info.commanderTier === 'lord' || info.commanderTier === 'famous') return info.commanderTier;
+    return 'general';
   }
 
   _resolveBannerCommanderName(banner) {
@@ -573,6 +586,7 @@ export class MainBannerSystem {
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return null;
     const commanderName = this._resolveBannerCommanderName(banner);
     const itemName = `${commanderName}的主将大旗`;
+    const bannerTier = this._resolveBannerTier(banner.commanderRef || null);
     this._trophySequence = (Number(this._trophySequence) || 0) + 1;
     const suffix = `${banner.armyId || 'army'}:${this._trophySequence}`;
     const entityId = `banner-trophy-${suffix}`;
@@ -583,7 +597,7 @@ export class MainBannerSystem {
         runtimeState: {
           definitionId: MAIN_BANNER_TROPHY_ITEM_ID,
           instanceId: `instance:${entityId}`,
-          mutable: { customName: itemName }
+          mutable: { customName: itemName, bannerTier }
         },
         transform: { x: pos.x, y: pos.y },
         presentation: { name: itemName }
