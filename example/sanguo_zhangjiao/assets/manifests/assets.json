@@ -23116,37 +23116,37 @@
       "displayName": "营门"
     },
     {
-      "assetId": "war.main-banner.carriage",
-      "imageId": "war.main-banner.carriage",
+      "assetId": "war.main-banner.soldier",
+      "imageId": "war.main-banner.soldier",
       "category": "main-banner",
       "usage": [
         "war",
         "army",
         "main-banner",
-        "carriage"
+        "soldier"
       ],
-      "sourceFile": "assets/images/war/main-banner-carriage.svg",
+      "sourceFile": "assets/images/war/main-banner-soldier.svg",
       "runtime2D": {
-        "path": "assets/images/war/main-banner-carriage.svg",
+        "path": "assets/images/war/main-banner-soldier.svg",
         "mode": "image"
       },
       "runtime3D": {
         "mode": "billboard",
-        "sourceAssetId": "war.main-banner.carriage"
+        "sourceAssetId": "war.main-banner.soldier"
       },
       "pivot": {
         "x": 0.5,
         "y": 1
       },
       "bounds": {
-        "width": 256,
+        "width": 160,
         "height": 232
       },
       "animations": [],
       "targetPhase": "P2",
       "status": "ai-generated",
       "revision": 1,
-      "displayName": "主将大旗（双马拉车）"
+      "displayName": "主将大旗（小兵扛旗）"
     },
     {
       "assetId": "s02.character.messenger",

@@ -165,7 +165,7 @@ describe('MainBannerSystem 主将大旗', () => {
     system.update(0.1);
     const banner = system.getBanner('army-player');
     const pos = banner.entity.getComponent('transform').position;
-    // 新主将大旗精灵（双马拉车 + 大旗）：旗面区域（底边上方 100px）可命中
+    // 新主将大旗精灵（小兵扛旗）：旗面区域（底边上方 100px）可命中
     expect(system.pickBannerAt(pos.x, pos.y - 100)?.armyId).toBe('army-player');
     expect(system.pickBannerAt(pos.x + 500, pos.y)).toBeNull();
     expect(system.pickBannerAt(pos.x, pos.y + 40)).toBeNull();

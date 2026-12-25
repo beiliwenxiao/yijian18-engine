@@ -1,0 +1,76 @@
+<!--
+/************************************************************
+ * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      https://blog.csdn.net/beiliwenxiao
+ * @repo      https://github.com/beiliwenxiao/yijian18-engine
+ *            https://gitee.com/coderaaa/yijian18-engine
+ ************************************************************/
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 232" width="160" height="232">
+  <!-- 主将大旗（小兵扛旗）：一名黄巾小兵双手扶杆，杆顶立红底金边大旗 -->
+  <defs>
+    <linearGradient id="mbFlagRed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c23a30"/>
+      <stop offset="1" stop-color="#7f1f19"/>
+    </linearGradient>
+    <linearGradient id="mbTunic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e0b94a"/>
+      <stop offset="1" stop-color="#a9771f"/>
+    </linearGradient>
+    <linearGradient id="mbTurban" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0cf52"/>
+      <stop offset="1" stop-color="#c99a22"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 地面投影 -->
+  <ellipse cx="76" cy="226" rx="44" ry="7" fill="#000000" opacity="0.2"/>
+
+  <!-- 旗杆 -->
+  <rect x="89.5" y="8" width="5" height="216" rx="2" fill="#6b4526" stroke="#2f1d10" stroke-width="1.5"/>
+  <path d="M92 14 C78 20 72 34 73 48 C80 38 86 30 92 26 Z" fill="#b43228" stroke="#7c1f19" stroke-width="1.2"/>
+  <circle cx="92" cy="8" r="5.5" fill="#e2b93b" stroke="#8a6d1d" stroke-width="1.5"/>
+
+  <!-- 旗面（红底金边，燕尾） -->
+  <path d="M96 18 L152 18 L141 68 L152 118 L96 118 Z" fill="url(#mbFlagRed)" stroke="#e2b93b" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M101 24 L144 24 L134 68 L144 112 L101 112 Z" fill="none" stroke="#f0d27a" stroke-width="1.6" opacity="0.85"/>
+  <!-- 旗面金徽：环 + 菱形 -->
+  <circle cx="118" cy="68" r="16" fill="none" stroke="#f0d27a" stroke-width="2.8"/>
+  <path d="M118 53 L131 68 L118 83 L105 68 Z" fill="#f0d27a" opacity="0.92"/>
+  <path d="M118 61 L124 68 L118 75 L112 68 Z" fill="#9e2b22"/>
+  <circle cx="118" cy="68" r="2.8" fill="#f0d27a"/>
+
+  <!-- 扛旗小兵 -->
+  <rect x="55" y="153" width="10" height="8" fill="#d8b184" stroke="#33230f" stroke-width="1.6"/>
+  <!-- 靴 -->
+  <path d="M48 205 L59 205 L58 223 Q53 226 47 223 Z" fill="#4a3520" stroke="#241a0d" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M62 205 L73 205 L74 223 Q68 226 63 223 Z" fill="#4a3520" stroke="#241a0d" stroke-width="2" stroke-linejoin="round"/>
+  <!-- 战袍 -->
+  <path d="M46 160 Q60 152 74 160 L80 207 Q60 214 40 207 Z" fill="url(#mbTunic)" stroke="#2f2312" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M60 156 L74 160 L80 207 Q70 211 60 212 Z" fill="#5c3a12" opacity="0.16"/>
+  <path d="M53 159 L60 169 L67 159" fill="none" stroke="#2f2312" stroke-width="2" stroke-linejoin="round"/>
+  <!-- 红腰带与结带 -->
+  <path d="M41 188 Q60 194 79 188 L80 197 Q60 203 40 197 Z" fill="#b43228" stroke="#6f1b16" stroke-width="1.6"/>
+  <path d="M42 192 L32 198 L35 206 L43 199 Z" fill="#b43228" stroke="#6f1b16" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- 双臂扶杆 -->
+  <path d="M71 163 L88 164 L89 173 L70 173 Z" fill="url(#mbTunic)" stroke="#2f2312" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M67 176 L88 186 L87 195 L65 185 Z" fill="url(#mbTunic)" stroke="#2f2312" stroke-width="2" stroke-linejoin="round"/>
+  <!-- 头与黄巾 -->
+  <circle cx="60" cy="141" r="17" fill="#eac79c" stroke="#33230f" stroke-width="2.4"/>
+  <path d="M42.5 137 Q43 120 60 118 Q77 120 77.5 137 Q60 129 42.5 137 Z" fill="url(#mbTurban)" stroke="#2f2312" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M42.5 137 Q60 129 77.5 137 L77.5 142 Q60 134 42.5 142 Z" fill="#f0d27a" stroke="#2f2312" stroke-width="1.6"/>
+  <path d="M43 135 C34 136 28 142 28 149 C34 145 39 143 44 143 Z" fill="#e2b93b" stroke="#2f2312" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- 眉眼与嘴 -->
+  <circle cx="54" cy="147" r="2" fill="#2a1c0e"/>
+  <circle cx="66" cy="147" r="2" fill="#2a1c0e"/>
+  <path d="M51 142 L57 143.4 M69 142 L63 143.4" stroke="#2a1c0e" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M57 154 Q60 156.5 63 154" fill="none" stroke="#6b3a2a" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- 双手压在旗杆上 -->
+  <circle cx="91" cy="169" r="4.5" fill="#eac79c" stroke="#33230f" stroke-width="1.8"/>
+  <circle cx="91" cy="191" r="4.5" fill="#eac79c" stroke="#33230f" stroke-width="1.8"/>
+</svg>

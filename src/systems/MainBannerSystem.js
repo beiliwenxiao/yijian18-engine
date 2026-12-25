@@ -14,7 +14,7 @@
  * MainBannerSystem - 主将大旗 + 旗手阵亡后队伍行为 + 即时战报节拍（模块 17）
  *
  * 主将大旗：
- * - 每支军队 1 个（双马拉车 + 车上大旗），无攻击力、可缓慢移动，默认处于军阵后方；
+ * - 每支军队 1 个（小兵扛旗），无攻击力、可缓慢移动，默认处于军阵后方；
  * - 不受 AI 乱跑/击退，由军阵锚点牵引；
  * - 两种模式（默认跟随主将）：`follow` 跟随主将（玩家军团=玩家实体，其它军团=组内将领/Boss，
  *   缺省回退军队质心）并在军阵后方落位；`hold` 停在原地不再移动；
@@ -37,8 +37,8 @@ const DEFAULT_CONFIG = Object.freeze({
   /** 远离锚点时用追赶速度（否则默认跟随慢速会被主将甩开）。 */
   followCatchUpSpeed: 140,
   followCatchUpDistance: 260,
-  bannerImageId: 'war.main-banner.carriage',
-  bannerWidth: 256,
+  bannerImageId: 'war.main-banner.soldier',
+  bannerWidth: 160,
   bannerHeight: 232,
   commandRadius: 420,
   fleeSpeed: 86,
