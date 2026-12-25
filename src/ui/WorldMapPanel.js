@@ -12,6 +12,7 @@
 
 import { UIElement } from './UIElement.js';
 import { WorldCommandRing } from './WorldCommandRing.js';
+import { HudIconPainter } from './HudIconPainter.js';
 import { ARMY_STRATEGIC_COMMANDS, ARMY_EXPEDITION_COMMANDS } from '../systems/ArmyProject.js';
 import { SUPPLY_LANE_LABELS } from '../systems/ArmyProject.js';
 import { PadButton } from '../core/input/Xbox360Profile.js';
@@ -34,16 +35,16 @@ const HEADER_H = 54;
 const BOTTOM_BAR_H = 66;
 const BAR_BUTTON_SIZE = 50;
 const BAR_BUTTON_GAP = 10;
-/** 底部功能栏按钮定义（顺序即绘制顺序；disabled=P1 置灰「建设中」，不可点不响应）。 */
+/** 底部功能栏按钮定义（顺序即绘制顺序；icon = HudIconPainter 矢量图标名，与 ARPG IconButton 同一套；disabled=P1 置灰「建设中」，不可点不响应）。 */
 const BAR_ITEMS = Object.freeze([
-  { key: 'army', label: '军团', glyph: '旗' },
-  { key: 'site', label: '据点', glyph: '城' },
-  { key: 'tech', label: '科技', glyph: '研', disabled: true },
-  { key: 'commerce', label: '商业', glyph: '钱', disabled: true },
-  { key: 'affairs', label: '政务', glyph: '政', disabled: true },
-  { key: 'military', label: '军务', glyph: '剑' },
-  { key: 'personnel', label: '人事', glyph: '人' },
-  { key: 'system', label: '系统', glyph: '齿' }
+  { key: 'army', label: '军团', icon: 'army' },
+  { key: 'site', label: '据点', icon: 'city' },
+  { key: 'tech', label: '科技', icon: 'tech', disabled: true },
+  { key: 'commerce', label: '商业', icon: 'coin', disabled: true },
+  { key: 'affairs', label: '政务', icon: 'scroll', disabled: true },
+  { key: 'military', label: '军务', icon: 'attack' },
+  { key: 'personnel', label: '人事', icon: 'person' },
+  { key: 'system', label: '系统', icon: 'settings' }
 ]);
 /** 右侧抽屉（覆盖式浮层）：宽 276，不与地图争宽度；打开时鹰眼小地图左移避让。 */
 const DRAWER_W = 276;
@@ -217,8 +218,8 @@ export class WorldMapPanel extends UIElement {
 
     // 缩放：1 = 与编辑器一致的 128×72/格；上限 4，下限由视口「整图适配」决定。
     this._zoom = 1;
-    // 格间网格线默认显示，工具栏「格」按钮切换。
-    this._showGrid = true;
+    // 格间网格线默认关闭（打开大地图不带格子），顶栏「格」按钮可按需切换。
+    this._showGrid = false;
     this._baseCellWidth = WORLD_MAP_DISPLAY_CELL_WIDTH;
     this._baseCellHeight = WORLD_MAP_DISPLAY_CELL_HEIGHT;
     this._baseMapWidth = 0;
@@ -361,6 +362,9 @@ export class WorldMapPanel extends UIElement {
     this._pendingBatchOrder = null;
     this._deployMenuOpen = false;
     this._selectionRects = [];
+    // 每次打开默认不带格子；静态缓存签名不含网格开关，重置签名确保重建
+    this._showGrid = false;
+    this._staticSignature = '';
     this._refreshCities();
     this._refreshLogicNodes();
     this._refreshArmies();
@@ -3150,49 +3154,51 @@ export class WorldMapPanel extends UIElement {
     const rects = this._barButtonRects();
     for (const rect of rects) {
       const active = this._activeDrawer === rect.key;
-      this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
-      if (rect.disabled) ctx.fillStyle = 'rgba(40, 38, 34, 0.78)';
-      else if (active) ctx.fillStyle = 'rgba(70, 58, 40, 0.95)';
-      else ctx.fillStyle = 'rgba(40, 40, 40, 0.88)';
-      ctx.fill();
-      ctx.strokeStyle = rect.disabled ? 'rgba(120, 112, 100, 0.55)' : (active ? '#f0d9a8' : '#8f8f8f');
+      // 与 ARPG IconButton 同一套外观：直角方钮、暗底 rgba(40,40,40,0.85)、2px #888 边、HudIconPainter 矢量图标 + 底部 Arial 标签
+      ctx.fillStyle = rect.disabled ? 'rgba(40, 40, 40, 0.55)'
+        : (active ? 'rgba(80, 68, 46, 0.95)' : 'rgba(40, 40, 40, 0.85)');
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = rect.disabled ? 'rgba(120, 120, 120, 0.6)' : (active ? '#ffd479' : '#888');
       ctx.lineWidth = 2;
-      this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
-      ctx.stroke();
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+
+      const cx = rect.x + rect.w / 2;
+      const cy = rect.y + rect.h / 2;
+      // 图标定位/尺寸与 IconButton._renderStaticChrome 一致（cy - h*0.12, 边长 h*0.62）
+      ctx.save();
+      if (rect.disabled) ctx.globalAlpha = 0.35;
+      HudIconPainter.draw(ctx, rect.icon, cx, cy - rect.h * 0.12, Math.floor(rect.h * 0.62));
+      ctx.restore();
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `bold ${rect.disabled ? 15 : 17}px system-ui, "Microsoft YaHei", sans-serif`;
-      ctx.fillStyle = rect.disabled ? 'rgba(190, 182, 165, 0.45)' : '#f0d9a8';
-      ctx.fillText(rect.glyph, rect.x + rect.w / 2, rect.y + (rect.disabled ? 30 : 20));
-      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = rect.disabled ? 'rgba(190, 182, 165, 0.45)' : (active ? '#fff4d6' : '#dddddd');
-      ctx.fillText(rect.label, rect.x + rect.w / 2, rect.y + (rect.disabled ? 44 : 39));
+      ctx.font = `${Math.floor(rect.h * 0.22)}px Arial`;
+      ctx.fillStyle = rect.disabled ? 'rgba(221, 221, 221, 0.4)' : '#dddddd';
+      ctx.fillText(rect.label, cx, cy + rect.h * 0.3);
 
       if (rect.disabled) {
         // 顶部「建设中」条（P1 置灰不可点、不响应）
-        this._roundRect(ctx, rect.x + 1, rect.y + 1, rect.w - 2, 13, 5);
         ctx.fillStyle = 'rgba(96, 52, 36, 0.95)';
-        ctx.fill();
+        ctx.fillRect(rect.x + 1, rect.y + 1, rect.w - 2, 13);
         ctx.fillStyle = '#f0c9a8';
         ctx.font = 'bold 8.5px system-ui, "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('建设中', rect.x + rect.w / 2, rect.y + 7.5);
+        ctx.fillText('建设中', cx, rect.y + 7.5);
       } else {
         const badge = this._barBadge(rect.key);
         if (badge > 0) {
-          const bx = rect.x + rect.w - 4;
-          const by = rect.y + 5;
+          const bx = rect.x + rect.w - 5;
+          const by = rect.y + 6;
           ctx.beginPath();
-          ctx.arc(bx, by, 8, 0, Math.PI * 2);
+          ctx.arc(bx, by, 7, 0, Math.PI * 2);
           ctx.fillStyle = rect.key === 'army' ? '#e8c25a' : '#c9442f';
           ctx.fill();
           ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
           ctx.lineWidth = 1;
           ctx.stroke();
           ctx.fillStyle = rect.key === 'army' ? '#1c1710' : '#fff3e0';
-          ctx.font = 'bold 10px system-ui, sans-serif';
+          ctx.font = 'bold 9px system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(badge > 9 ? '9+' : String(badge), bx, by + 0.5);

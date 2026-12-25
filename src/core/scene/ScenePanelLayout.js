@@ -449,7 +449,7 @@ export class ScenePanelLayout {
       });
       scene.questButton = new IconButton({
         x: 1114, y: 640, width: 50, height: 50,
-        icon: '任', label: '任务', hintAction: 'quest',
+        icon: 'quest', label: '任务', hintAction: 'quest',
         onClick: () => { scene.toggleTaskJournal?.(); }
       });
       scene.settingsButton = new IconButton({

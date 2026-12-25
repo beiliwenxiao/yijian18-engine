@@ -193,7 +193,7 @@ function sword(ctx, s, t, dir, lw) {
   ctx.stroke();
 }
 
-/* ---------- 十六个图标 ---------- */
+/* ---------- 功能 / 技能图标 ---------- */
 
 const PAINTERS = {
   /** 背包：皮制行囊（皮革渐变 + 盖面缝线 + 鎏金方扣） */
@@ -332,6 +332,272 @@ const PAINTERS = {
     ctx.arc(0, 0, 0.046 * s, 0, Math.PI * 2);
     ctx.fillStyle = C('#241a10');
     ctx.fill();
+  },
+
+  /** 任务：羊皮卷轴（卷边木轴 + 墨字行 + 朱红印章） */
+  quest(ctx, s, t, lw) {
+    const C = hex => shade(hex, t);
+    // 纸面
+    roundRectPath(ctx, -0.22 * s, -0.26 * s, 0.44 * s, 0.52 * s, 0.035 * s);
+    ctx.fillStyle = linGrad(ctx, -0.22 * s, -0.26 * s, 0.22 * s, 0.26 * s,
+      [[0, C('#f2e2b8')], [0.55, C('#d9c48e')], [1, C('#b79a63')]]);
+    ctx.fill();
+    ctx.strokeStyle = OUT_DARK;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    // 上/下卷边（深色木轴）
+    for (const yy of [-0.28 * s, 0.28 * s]) {
+      roundRectPath(ctx, -0.30 * s, yy - 0.045 * s, 0.60 * s, 0.09 * s, 0.045 * s);
+      ctx.fillStyle = linGrad(ctx, 0, yy - 0.045 * s, 0, yy + 0.045 * s,
+        [[0, C('#a87a42')], [0.5, C('#86592b')], [1, C('#5c3a19')]]);
+      ctx.fill();
+      ctx.strokeStyle = OUT_DARK;
+      ctx.lineWidth = lw * 0.85;
+      ctx.stroke();
+    }
+    // 墨字行（三条，不等长）
+    ctx.strokeStyle = C('#5a4326');
+    ctx.lineWidth = lw * 0.75;
+    ctx.lineCap = 'round';
+    for (const [y, x2] of [[-0.12, 0.14], [-0.01, 0.15], [0.10, 0.06]]) {
+      ctx.beginPath();
+      ctx.moveTo(-0.13 * s, y * s);
+      ctx.lineTo(x2 * s, y * s);
+      ctx.stroke();
+    }
+    // 朱红印章（右下）
+    ctx.beginPath();
+    ctx.arc(0.11 * s, 0.16 * s, 0.055 * s, 0, Math.PI * 2);
+    ctx.fillStyle = linGrad(ctx, 0.06 * s, 0.11 * s, 0.16 * s, 0.21 * s,
+      [[0, C('#d6543a')], [1, C('#9c2a1a')]]);
+    ctx.fill();
+    ctx.strokeStyle = '#5c1b10';
+    ctx.lineWidth = lw * 0.6;
+    ctx.stroke();
+  },
+
+  /** 据点：城楼（雉堞女墙 + 城门拱洞 + 鎏金门边） */
+  city(ctx, s, t, lw) {
+    const C = hex => shade(hex, t);
+    const stone = linGrad(ctx, -0.3 * s, -0.12 * s, 0.3 * s, 0.34 * s,
+      [[0, C('#cfc6b4')], [0.55, C('#9c9484')], [1, C('#655f54')]]);
+    // 城墙主体
+    ctx.beginPath();
+    ctx.moveTo(-0.32 * s, 0.32 * s);
+    ctx.lineTo(-0.32 * s, -0.04 * s);
+    ctx.lineTo(0.32 * s, -0.04 * s);
+    ctx.lineTo(0.32 * s, 0.32 * s);
+    ctx.closePath();
+    ctx.fillStyle = stone;
+    ctx.fill();
+    ctx.strokeStyle = OUT_STEEL;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    // 雉堞（4 个垛口）
+    for (let i = 0; i < 4; i++) {
+      const bx = (-0.32 + i * 0.17) * s;
+      ctx.fillStyle = stone;
+      ctx.fillRect(bx, -0.17 * s, 0.12 * s, 0.14 * s);
+      ctx.strokeStyle = OUT_STEEL;
+      ctx.lineWidth = lw * 0.85;
+      ctx.strokeRect(bx, -0.17 * s, 0.12 * s, 0.14 * s);
+    }
+    // 城门拱洞
+    ctx.beginPath();
+    ctx.moveTo(-0.11 * s, 0.32 * s);
+    ctx.lineTo(-0.11 * s, 0.12 * s);
+    ctx.arc(0, 0.12 * s, 0.11 * s, Math.PI, 0, true);
+    ctx.lineTo(0.11 * s, 0.32 * s);
+    ctx.closePath();
+    ctx.fillStyle = linGrad(ctx, 0, 0.04 * s, 0, 0.32 * s,
+      [[0, C('#4a3520')], [1, C('#241a10')]]);
+    ctx.fill();
+    ctx.strokeStyle = C('#c9a227');
+    ctx.lineWidth = lw * 0.75;
+    ctx.stroke();
+    glossArc(ctx, 0, -0.02 * s, 0.26 * s, Math.PI * 1.08, Math.PI * 1.52, lw * 0.7, t, 0.35);
+  },
+
+  /** 科技：炼金烧瓶（玻璃瓶颈 + 锥形瓶身 + 药液气泡） */
+  tech(ctx, s, t, lw) {
+    const C = hex => shade(hex, t);
+    // 瓶颈
+    roundRectPath(ctx, -0.09 * s, -0.34 * s, 0.18 * s, 0.22 * s, 0.035 * s);
+    ctx.fillStyle = linGrad(ctx, -0.09 * s, 0, 0.09 * s, 0, [[0, C('#e6f2f6')], [1, C('#a9c3cc')]]);
+    ctx.fill();
+    ctx.strokeStyle = OUT_DARK;
+    ctx.lineWidth = lw * 0.9;
+    ctx.stroke();
+    // 瓶口翻边
+    roundRectPath(ctx, -0.14 * s, -0.39 * s, 0.28 * s, 0.08 * s, 0.03 * s);
+    ctx.fillStyle = linGrad(ctx, 0, -0.39 * s, 0, -0.31 * s, [[0, C('#b5834a')], [1, C('#7a5426')]]);
+    ctx.fill();
+    ctx.strokeStyle = OUT_WARM;
+    ctx.lineWidth = lw * 0.8;
+    ctx.stroke();
+    // 锥形瓶身路径
+    const body = () => {
+      ctx.beginPath();
+      ctx.moveTo(-0.09 * s, -0.14 * s);
+      ctx.lineTo(-0.30 * s, 0.26 * s);
+      ctx.quadraticCurveTo(-0.34 * s, 0.36 * s, -0.22 * s, 0.36 * s);
+      ctx.lineTo(0.22 * s, 0.36 * s);
+      ctx.quadraticCurveTo(0.34 * s, 0.36 * s, 0.30 * s, 0.26 * s);
+      ctx.lineTo(0.09 * s, -0.14 * s);
+      ctx.closePath();
+    };
+    body();
+    ctx.fillStyle = linGrad(ctx, -0.28 * s, -0.1 * s, 0.28 * s, 0.34 * s,
+      [[0, C('#dff2f6')], [0.5, C('#9bc7d4')], [1, C('#5f8f9e')]]);
+    ctx.fill();
+    ctx.strokeStyle = OUT_STEEL;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    // 瓶内药液（青绿）
+    ctx.save();
+    body();
+    ctx.clip();
+    ctx.fillStyle = linGrad(ctx, 0, 0.08 * s, 0, 0.36 * s,
+      [[0, C('#7fe08a')], [1, C('#2f8f5a')]]);
+    ctx.fillRect(-0.34 * s, 0.08 * s, 0.68 * s, 0.30 * s);
+    ctx.restore();
+    // 气泡
+    for (const [bx, by, br] of [[-0.08, 0.22, 0.035], [0.08, 0.28, 0.026], [0.01, 0.17, 0.022]]) {
+      ctx.beginPath();
+      ctx.arc(bx * s, by * s, br * s, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.fill();
+    }
+    // 玻璃高光
+    ctx.beginPath();
+    ctx.moveTo(-0.21 * s, 0.16 * s);
+    ctx.lineTo(-0.10 * s, -0.05 * s);
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = lw * 0.8;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  },
+
+  /** 商业：方孔铜钱（黄铜外圆 + 内廓方孔 + 高光） */
+  coin(ctx, s, t, lw) {
+    const C = hex => shade(hex, t);
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.34 * s, 0, Math.PI * 2);
+    ctx.fillStyle = linGrad(ctx, -0.28 * s, -0.28 * s, 0.28 * s, 0.28 * s,
+      [[0, C('#f6d884')], [0.45, C('#dcae3e')], [1, C('#8a651c')]]);
+    ctx.fill();
+    ctx.strokeStyle = '#4a3410';
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    // 内圈
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.26 * s, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(74,52,16,0.55)';
+    ctx.lineWidth = lw * 0.7;
+    ctx.stroke();
+    // 方孔
+    ctx.fillStyle = C('#2a1f12');
+    ctx.fillRect(-0.105 * s, -0.105 * s, 0.21 * s, 0.21 * s);
+    ctx.strokeStyle = '#4a3410';
+    ctx.lineWidth = lw * 0.9;
+    ctx.strokeRect(-0.105 * s, -0.105 * s, 0.21 * s, 0.21 * s);
+    // 左右纹点
+    for (const dx of [-0.18, 0.18]) {
+      ctx.beginPath();
+      ctx.arc(dx * s, -0.10 * s, 0.025 * s, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(74,52,16,0.55)';
+      ctx.fill();
+    }
+    glossArc(ctx, 0, 0, 0.30 * s, Math.PI * 1.05, Math.PI * 1.55, lw * 0.8, t, 0.5);
+  },
+
+  /** 政务：竹简（四枚竹片 + 两道编绳 + 朱印） */
+  scroll(ctx, s, t, lw) {
+    const C = hex => shade(hex, t);
+    const slatW = 0.125 * s;
+    const gap = 0.022 * s;
+    const totalW = slatW * 4 + gap * 3;
+    const startX = -totalW / 2;
+    for (let i = 0; i < 4; i++) {
+      const x = startX + i * (slatW + gap);
+      roundRectPath(ctx, x, -0.32 * s, slatW, 0.64 * s, 0.028 * s);
+      ctx.fillStyle = linGrad(ctx, x, 0, x + slatW, 0,
+        [[0, C('#e2c88e')], [0.5, C('#c9a86a')], [1, C('#9a7a44')]]);
+      ctx.fill();
+      ctx.strokeStyle = OUT_WARM;
+      ctx.lineWidth = lw * 0.8;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(70,48,22,0.65)';
+      ctx.lineWidth = lw * 0.55;
+      ctx.lineCap = 'round';
+      for (let j = 0; j < 2; j++) {
+        const my = (-0.16 + j * 0.16 + (i % 2) * 0.03) * s;
+        ctx.beginPath();
+        ctx.moveTo(x + slatW * 0.3, my);
+        ctx.lineTo(x + slatW * 0.7, my);
+        ctx.stroke();
+      }
+    }
+    // 两道编绳
+    ctx.strokeStyle = C('#8a3a26');
+    ctx.lineWidth = lw * 1.1;
+    for (const yy of [-0.18 * s, 0.12 * s]) {
+      ctx.beginPath();
+      ctx.moveTo(startX - 0.03 * s, yy);
+      ctx.lineTo(startX + totalW + 0.03 * s, yy);
+      ctx.stroke();
+    }
+    // 朱红印章（右下）
+    ctx.beginPath();
+    ctx.arc(startX + totalW - 0.08 * s, 0.24 * s, 0.05 * s, 0, Math.PI * 2);
+    ctx.fillStyle = linGrad(ctx, 0, 0.19 * s, 0, 0.29 * s, [[0, C('#d6543a')], [1, C('#9c2a1a')]]);
+    ctx.fill();
+  },
+
+  /** 人事：将领半身像（头部 + 肩甲 + 金饰） */
+  person(ctx, s, t, lw) {
+    const C = hex => shade(hex, t);
+    // 肩/躯干
+    ctx.beginPath();
+    ctx.moveTo(-0.30 * s, 0.34 * s);
+    ctx.quadraticCurveTo(-0.30 * s, 0.06 * s, 0, 0.04 * s);
+    ctx.quadraticCurveTo(0.30 * s, 0.06 * s, 0.30 * s, 0.34 * s);
+    ctx.closePath();
+    ctx.fillStyle = linGrad(ctx, -0.26 * s, 0.04 * s, 0.26 * s, 0.36 * s,
+      [[0, C('#c9a15a')], [0.55, C('#9a7538')], [1, C('#5f4520')]]);
+    ctx.fill();
+    ctx.strokeStyle = OUT_WARM;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    // 头
+    ctx.beginPath();
+    ctx.arc(0, -0.13 * s, 0.15 * s, 0, Math.PI * 2);
+    ctx.fillStyle = linGrad(ctx, -0.12 * s, -0.27 * s, 0.12 * s, 0.01 * s,
+      [[0, C('#f6d6a6')], [1, C('#c08a52')]]);
+    ctx.fill();
+    ctx.strokeStyle = OUT_WARM;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    // 盔顶金饰
+    ctx.beginPath();
+    ctx.arc(0, -0.27 * s, 0.055 * s, 0, Math.PI * 2);
+    ctx.fillStyle = linGrad(ctx, -0.04 * s, -0.31 * s, 0.04 * s, -0.22 * s,
+      [[0, C('#ecc76e')], [1, C('#8a651c')]]);
+    ctx.fill();
+    ctx.strokeStyle = OUT_WARM;
+    ctx.lineWidth = lw * 0.7;
+    ctx.stroke();
+    // 领口金边
+    ctx.strokeStyle = 'rgba(236,199,110,0.85)';
+    ctx.lineWidth = lw * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-0.10 * s, 0.08 * s);
+    ctx.lineTo(0, 0.15 * s);
+    ctx.lineTo(0.10 * s, 0.08 * s);
+    ctx.stroke();
   },
 
   /** 跳跃：鎏金箭簇（渐变箭身 + 中脊高光 + 底部动效弧） */
