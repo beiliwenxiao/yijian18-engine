@@ -141,14 +141,17 @@
 
 ### 3.8 物品右键选中与两段信息（2026-12-26 用户裁定）
 
-- **触发**：PC 右键（`PointerButton.RIGHT`）点中物品（`pickupItems`/`equipmentItems` 成员或 `loot`/`item` 类实体，命中沿用 `pickEntityAt` 的 Tier 0 40px 圆）。`SceneInputFlow` 的 `scene-entity-select` 观察者约束放宽为 `[LEFT, RIGHT]`；右键命中物品时由 `SceneEntitySelection._handleItemRightClick` 返回 `true` 消费事件（`InputActionRouter._syncLegacyHandled` → `InputManager.markMouseClickHandled`），因此**不会弹出军队控制轮盘**（`SceneArmyCommandInputFlow` 读不到未消费的右键按压，不会开始长按计时）、不会落移动指令/右键移动、不触发拾取。
-- **选中**：首次右键选中物品 → `selectedEntity=物品`、`itemDetailVisible=false`，**不调用 `onSelect`**（不立刻弹 EntityInspectPanel），只在物品上方（屏幕空间浮层，锚定物品贴图顶边）显示**物品名称条**（深底圆角 + 绿色描边 + 指向三角）。
-- **再次右键已选中的物品**：切换 `itemDetailVisible`（展开/收起），在物品上方弹出/收起**具体信息卡**（`EntityInspectAdapter.inspect` 聚合的名称/类型徽章/属性行/描述；缺项不渲染；发 `entity.itemInspect { entity, expanded }` 事件）。全程不调用 `onSelect`。
-- **战斗状态不能选中物品**：`scene.combatSystem.isInCombat() === true` 时右键点物品返回 `false` 不消费不选中（右键按常规流程处理）；`select()` 对物品同样拦截；已选中物品进入战斗后 `update()` 自动取消选中；手柄悬停预选也不落在物品上。
-- **选中物品的存活判定**：`_isEntityPresent` 查 `pickupItems`/`equipmentItems`/`entityStore.all` 列表成员资格与 `picked` 标记（物品不在 `entityStore._byId` 索引里）；被拾取/移出列表即取消选中。
-- **左键**：保持观察者语义（`handleInput` 返回 `false` 不消费，拾取/对话等照常）；左键点物品同样走「仅名称、不弹属性面板」分支。
-- **非物品**（NPC/敌人/资源点/静物等）：左键点选与选中即弹 `EntityInspectPanel` 的既有语义不变；右键不影响它们。
-- **绘制**：`SceneEntitySelection.renderScreen`（屏幕空间、modalLayers 顶层）先画物品名称条/具体信息卡，再画手柄准星；`SceneWorldPresentation._renderPickupList` 对已选中物品跳过原有白字名称，避免双层重名。
+- **触发**：PC 右键（`PointerButton.RIGHT`）点中物品（`pickupItems`/`equipmentItems` 成员或 `loot`/`item` 类实体，命中沿用 `pickEntityAt` 的 Tier 0 40px 圆）。`SceneInputFlow` 的 `scene-entity-select` 观察者约束放宽为 `[LEFT, RIGHT]`；右键命中物品时由 `SceneEntitySelection._handleRightClickTarget` 返回 `true` 消费事件（`InputActionRouter._syncLegacyHandled` → `InputManager.markMouseClickHandled`，`clicked=false`、`pressHandled=true`），因此**不会弹出军队控制轮盘**（`SceneArmyCommandInputFlow` 读不到未消费的右键按压，不会开始长按计时）、不会落移动指令、**不会播放右键移动圆圈动画**（`SceneFramePipeline` 的右键反馈门控 `!isMouseClickHandled()` 不成立）、不触发拾取。
+- **首次选中（任意目标统一两段式）**：`select()` 对物品/NPC/小兵/Boss/建筑等一律**不调用 `onSelect`**（不立刻弹 EntityInspectPanel），只显示目标上方（屏幕空间浮层，锚定贴图顶边）的紧凑浮层：
+  - 普通目标（物品、无 stats 的 NPC、资源点、静物等）：**名称条**（深底圆角 + 绿色描边 + 指向三角）；
+  - **战斗单位**（带 `stats` 且 `maxHp > 0`、`hp` 有效：小兵/敌人/Boss/可攻击建筑等）：**名称 + 血条**（`_renderNameHealthChip`；血条按 `stats.hp/maxHp` 实时绘制，敌对按 `FactionRules.isHostileFaction` 判红 `#e05252`、友方/己方绿 `#4cc76b`）；`entity.selected` 事件附加 `combatUnit: true`、`item: true`（物品）。
+- **在已选中的任意目标上再次右键**：消费本次右键（取消右键移动圆圈动画与移动功能；`_handleRightClickTarget` 命中 `selectedEntity === hit` → 返回 `true`），切换 `_detailVisible` 展开/收起**具体信息卡**（`EntityInspectAdapter.inspect` 聚合的名称/类型徽章/属性行/描述；缺项不渲染；发 `entity.inspectToggle { entity, expanded }` 事件）。`EntityInspectAdapter` 对 NPC/敌对NPC 也在称号/交互行前合并 `statsAttrs`（等级/生命/攻击/防御，有值才显示）。**已选中的营门除外**（`hit.campGate === true` 返回 `false` 不消费，保留 `SceneArmyCommandInputFlow` 的右键开门/关门轮盘）。
+- **右键未选中的非物品**：返回 `false` 不消费不选中（照常右键移动/长按指挥轮盘）。
+- **战斗状态不能选中物品**：`scene.combatSystem.isInCombat() === true` 时右键点物品返回 `false` 不消费不选中（右键按常规流程处理）；`select()` 对物品同样拦截；已选中物品进入战斗后 `update()` 自动取消选中；手柄悬停预选也不落在物品上。战斗中非物品（NPC/小兵/Boss/建筑）仍可选中与查看血条/详情。
+- **选中目标存活判定**：`_isEntityPresent` 对物品查 `pickupItems`/`equipmentItems`/`entityStore.all` 列表成员资格与 `picked` 标记（物品不进 `entityStore._byId`），对其余实体查 `entityStore.getById(id) === entity`；被拾取/移出列表/死亡移除即取消选中。
+- **左键**：保持观察者语义（`handleInput` 返回 `false` 不消费，拾取/对话等照常）；左键点物品或非物品选中均走同一「紧凑浮层（名称/血条），不立刻弹属性面板」分支；空地点左键取消选中。
+- **边界**：`armyCommandInput.active`（轮盘/选点）或 `armyMode`、攻击瞄准（`_aimController.isAiming`/`gamepadCombat.isAiming`）、对话/世界输入被模态阻断时 `_handleRightClickTarget` 返回 `false` 不抢右键（右键可取消选点/瞄准）。
+- **绘制**：`SceneEntitySelection.renderScreen`（屏幕空间、modalLayers 顶层）先画选中目标浮层（名称条/名称+血条/具体信息卡），再画手柄准星；`SceneWorldPresentation._renderPickupList` 对已选中物品跳过原有白字名称，避免双层重名。
 
 ## 4. 决策点（已拍板，2026-12-06）
 

@@ -200,7 +200,7 @@
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「第一工程原则」要求效率优先；「美术资源」一节要求内容定义写稳定的 `imageId`。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，7,915 行）
+### 模块清单（27 个，7,918 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -210,7 +210,7 @@
 | [DemoPlayerFactory.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/entities/DemoPlayerFactory.js) | 261 | DemoPlayerFactory | create, configurePlayer, applyLibraryDefinition, applyClassAppearance | 张角 Demo 玩家内容工厂；底层 ECS 创建仍委托框架 EntityFactory |
 | [HistoricalGeneral.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/entities/HistoricalGeneral.js) | 770 | HistoricalGeneral<Entity>, HistoricalGeneralFactory | initializeComponents, playIntroduction, createIntroEffect, displayIntroText, useSpecialSkill, getSkillData, onSkillHit, shouldRetreat … | 历史武将系统 - 管理历史武将的登场、战斗和撤退 |
 | [FactionRules.js](file:///d:/yijian18-engine/src/core/FactionRules.js) | 137 |  |  | 阵营敌我规则 - 全引擎统一的敌对判定单一来源 |
-| [EntityInspectAdapter.js](file:///d:/yijian18-engine/src/core/scene/EntityInspectAdapter.js) | 211 | EntityInspectAdapter | inspect | EntityInspectAdapter - 实体信息聚合适配器（点选弹窗数据源） |
+| [EntityInspectAdapter.js](file:///d:/yijian18-engine/src/core/scene/EntityInspectAdapter.js) | 214 | EntityInspectAdapter | inspect | EntityInspectAdapter - 实体信息聚合适配器（点选弹窗数据源） |
 | [PlayerDeathCountdown.js](file:///d:/yijian18-engine/src/core/scene/PlayerDeathCountdown.js) | 130 | PlayerDeathCountdown | start, update, awaitingConfirmation, confirm, dispose | 管理普通死亡的倒计时表现；实际掉落、检查点与复活仍委托既有命令事务 |
 | [PlayerSoulRespawn.js](file:///d:/yijian18-engine/src/core/scene/PlayerSoulRespawn.js) | 223 | PlayerSoulRespawn | start, isPendingFor, awaitingConfirmation, update, confirm, cancelConfirmation, dispose | PlayerSoulRespawn - 普通死亡后的延期复活流程 |
 | [PlayerStronghold.js](file:///d:/yijian18-engine/src/core/scene/PlayerStronghold.js) | 63 |  |  | 有存档上下文时以剧情事实为准 |
@@ -235,7 +235,7 @@
 ### 代码依赖（按 import 计数）
 
 - 上游：「引擎内核与注册表」(7)、「UI 框架」(7)、「ECS 内核」(5)、「角色成长」(3)、「世界、地形与移动」(2)、「输入与平台适配」(1)、「场景运行时」(1)、「装备与强化」(1)、「渲染」(1)、「战斗与技能」(1)
-- 下游：「三国张角剧情场景流程」(18)、「场景运行时」(13)、「ECS 内核」(4)、「UI 框架」(3)、「世界、地形与移动」(2)、「战斗与技能」(2)、「物品、背包与掉落」(2)、「引擎内核与注册表」(1)、「输入与平台适配」(1)、「AI 与行为」(1)、「军需、运输与遭遇」(1)
+- 下游：「三国张角剧情场景流程」(18)、「场景运行时」(13)、「ECS 内核」(4)、「世界、地形与移动」(3)、「UI 框架」(3)、「战斗与技能」(2)、「物品、背包与掉落」(2)、「引擎内核与注册表」(1)、「输入与平台适配」(1)、「AI 与行为」(1)、「军需、运输与遭遇」(1)
 
 ### 事件字面量（启发式提取）
 

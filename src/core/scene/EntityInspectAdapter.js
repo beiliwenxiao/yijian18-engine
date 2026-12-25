@@ -106,9 +106,9 @@ function classify(entity, { enemies = null } = {}) {
   return type ? '物件' : '物体';
 }
 
-/** 战斗属性行（等级/生命/攻击/防御，有值才显示）。 */
+/** 战斗属性行（等级/生命/攻击/防御，有值才显示；无 StatsComponent 的建筑退 BuildingComponent 生命）。 */
 function statsAttrs(entity) {
-  const stats = statsOf(entity);
+  const stats = statsOf(entity) || entity?.getComponent?.('building') || null;
   if (!stats) return [];
   const attrs = [];
   const level = finiteNumber(stats.level);
@@ -194,8 +194,11 @@ export class EntityInspectAdapter {
     let attrs = [];
     if (entity?.getComponent?.('resourceNode')) attrs = resourceAttrs(entity);
     else if (typeLabel === '物品') attrs = itemAttrs(entity, this.resolveDefinition);
-    else if (typeLabel === 'NPC' || typeLabel === '敌对NPC') attrs = npcAttrs(entity);
-    else attrs = statsAttrs(entity);
+    else {
+      // 战斗/NPC/建筑统一先取战斗属性（等级/生命/攻击/防御有值才显示），NPC 再补称号/交互行
+      attrs = statsAttrs(entity);
+      if (typeLabel === 'NPC' || typeLabel === '敌对NPC') attrs = [...attrs, ...npcAttrs(entity)];
+    }
     const definition = typeLabel === '物品' ? definitionOf(entity, this.resolveDefinition) : null;
     const description = text(
       definition?.description,

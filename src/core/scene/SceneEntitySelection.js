@@ -20,15 +20,19 @@ import { ShadowRenderer } from '../../rendering/ShadowRenderer.js';
  * 选中入口（设计见 .trae/specs/entity-selection-inspect/spec.md）：
  *   ① PC 左键 / 触屏手指点中物体 → 选中（观察者语义：不消费点击，对话/拾取/攻击照常）；
  *   ② **PC 右键点中物品（2026-12-26 用户裁定）**：选中物品并消费本次右键（不弹军队控制轮盘、
- *      不落移动指令/拾取）；不立刻显示属性，只在物品上方显示物品名称；在已选中的物品上再次
- *      右键 → 在物品上方展开/收起具体信息卡；**战斗状态下不能选中物品**；
- *   ③ 手柄右摇杆光标悬停实体 → 白色预选椭圆；按 A 键 → 选中并消费（拦截同帧 'e' 到交互链）；
- *   ④ 点空地 / ESC / RS / 换选 / 选中实体死亡或消失 → 取消选中。
+ *      不落移动指令/拾取）；不立刻显示属性，只在物品上方显示物品名称；**战斗状态下不能选中物品**；
+ *   ③ **在已选中的任意目标上再次右键**：消费本次右键（取消右键移动圆圈动画与移动功能；
+ *      已选中的营门除外——右键保留开门/关门菜单），并在目标上方展开/收起具体信息卡；
+ *   ④ 手柄右摇杆光标悬停实体 → 白色预选椭圆；按 A 键 → 选中并消费（拦截同帧 'e' 到交互链）；
+ *   ⑤ 点空地 / ESC / RS / 换选 / 选中实体死亡或消失 → 取消选中。
  *
- * 表现：选中实体脚下椭圆框（世界空间）；物品名称/具体信息卡（屏幕空间、锚定物品上方）；
- * 手柄光标十字准星（屏幕空间）。非物品实体的信息弹窗由 onSelect/onDeselect 回调接线到
- * EntityInspectPanel；物品选中不调用 onSelect（避免立刻弹属性面板）。
+ * 表现：选中实体脚下椭圆框（世界空间）；目标上方紧凑浮层（屏幕空间）：
+ *   - 名称（所有目标）；
+ *   - 战斗单位（带 stats.hp/maxHp）额外在名称下方显示血条；
+ *   - 再次右键后在目标上方弹出/收起具体信息卡（名称/类型/属性/描述，缺项不渲染）。
+ * 选中不再立即调用 onSelect（不立刻弹 EntityInspectPanel）；手柄光标十字准星（屏幕空间）。
  */
+import { isHostileFaction } from '../FactionRules.js';
 
 /** 选中框：70% 透明黑色（alpha=0.3），只做轻量选中提示，不遮挡战斗。 */
 const SELECTION_COLOR = '0, 0, 0';
@@ -51,8 +55,15 @@ const ITEM_CARD_TEXT = '#e8ecf1';
 const ITEM_CARD_MUTED = '#8a94a3';
 const ITEM_CARD_DESC = '#b9c2cc';
 const ITEM_CARD_ACCENT = '#6fd79b';
-/** 物品浮层距视口边缘的最小留白 */
+/** 物品/目标浮层距视口边缘的最小留白 */
 const ITEM_OVERLAY_MARGIN = 6;
+/** 战斗单位名称+血条浮层尺寸与配色 */
+const HEALTH_CHIP_HEIGHT = 38;
+const HEALTH_BAR_HEIGHT = 7;
+const HEALTH_BAR_BG = 'rgba(255, 255, 255, 0.16)';
+const HEALTH_BAR_FRIENDLY = '#4cc76b';
+const HEALTH_BAR_HOSTILE = '#e05252';
+const HEALTH_BORDER_HOSTILE = 'rgba(224, 82, 82, 0.85)';
 /** 掉落物命中半径：与 SceneWorldInteraction.shouldYieldToNearPickup 同口径 */
 const ITEM_PICK_RADIUS = 40;
 /** 包围盒侧向容差（与 SceneNpcInteractionFlow._isClickedNpc 同口径） */
@@ -85,10 +96,8 @@ export class SceneEntitySelection {
     this.onDeselect = typeof onDeselect === 'function' ? onDeselect : null;
     /** @type {Object|null} 当前选中实体 */
     this.selectedEntity = null;
-    /** 物品选中阶段：false=只在物品上方显示名称（首次右键选中），true=展开具体信息卡（再次右键） */
-    this._itemDetailVisible = false;
-    /** 选中物品的 inspect 快照（名称/类型/属性/描述；选中时聚合一次，供物品上方浮层渲染） */
-    this._selectedItemInfo = null;
+    /** 选中目标信息阶段：false=紧凑浮层（名称 + 战斗单位血条），true=具体信息卡（已选中目标再次右键） */
+    this._detailVisible = false;
     /** @type {Object|null} 手柄光标悬停预选实体 */
     this.hoverEntity = null;
     /** @type {{x:number,y:number}|null} 手柄光标屏幕坐标（准星绘制用） */
@@ -108,7 +117,7 @@ export class SceneEntitySelection {
     // 对话激活时不点选：点击语义归对话推进/选项，选中面板保持不变
     if (scene.dialogueSystem?.isDialogueActive?.()) return false;
     if (event.type === InputEventType.POINTER_DOWN) {
-      if (event.button === PointerButton.RIGHT) return this._handleItemRightClick(event);
+      if (event.button === PointerButton.RIGHT) return this._handleRightClickTarget(event);
       if (event.button !== PointerButton.LEFT) return false;
       const world = this._resolveWorld(event);
       const hit = this.pickEntityAt(world);
@@ -144,23 +153,23 @@ export class SceneEntitySelection {
     const previous = this.selectedEntity;
     if (previous === entity) return;
     this.selectedEntity = entity;
-    this._itemDetailVisible = false;
-    this._selectedItemInfo = isItem ? this.inspect(entity) : null;
+    this._detailVisible = false;
     if (previous) {
       this._fire('entity.deselected', { entity: previous });
       this.onDeselect?.(previous);
     }
-    const info = isItem ? this._selectedItemInfo : this.inspect(entity);
+    const info = this.inspect(entity);
+    const health = this._resolveHealth(entity);
     this._fire('entity.selected', {
       entity,
-      name: info?.name || null,
+      name: info?.name || this._entityName(entity) || null,
       typeLabel: info?.typeLabel || null,
       source,
-      item: isItem || undefined
+      item: isItem || undefined,
+      combatUnit: health != null || undefined
     });
-    // 物品选中不调用 onSelect（不立刻弹属性面板）：只在物品上方显示名称，再次右键才展开具体信息；
-    // 非物品保持既有语义（选中即弹 EntityInspectPanel）。
-    if (!isItem) this.onSelect?.(entity, { source, info, previous });
+    // 选中不立刻弹属性面板（不调用 onSelect）：只在目标上方显示紧凑浮层（名称；战斗单位另显血条），
+    // 在已选中目标上再次右键才展开/收起具体信息卡（2026-12-26 用户裁定）。
   }
 
   /** 取消选中。 */
@@ -168,21 +177,21 @@ export class SceneEntitySelection {
     const previous = this.selectedEntity;
     if (!previous) return;
     this.selectedEntity = null;
-    this._itemDetailVisible = false;
-    this._selectedItemInfo = null;
+    this._detailVisible = false;
     this._fire('entity.deselected', { entity: previous });
     this.onDeselect?.(previous);
   }
 
   /**
-   * 右键点物品（2026-12-26 用户裁定）：
-   * - 首次右键：选中物品并消费本次右键（不掉出军队控制圆盘/不落移动指令/不拾取），
-   *   不立刻显示属性，只在物品上方显示物品名称；
-   * - 在已选中的物品上再次右键：在物品上方展开/收起具体信息卡；
-   * - 战斗状态下不能选中物品（返回 false 不消费，右键按常规流程处理）。
-   * @returns {boolean} 是否命中物品并消费本次右键
+   * 右键点目标（2026-12-26 用户裁定）：
+   * - 点中未选中的物品：选中物品并消费本次右键（不弹军队控制圆盘/不落移动指令/不拾取），
+   *   不立刻显示属性，只在物品上方显示名称；战斗状态下不能选中物品（返回 false 不消费）；
+   * - 在已选中的目标（物品/NPC/小兵/Boss/栅栏等）上再次右键：消费本次右键——
+   *   取消右键移动圆圈动画与移动功能（已选中的营门除外，保留右键开门/关门菜单），
+   *   并在目标上方展开/收起具体信息卡。
+   * @returns {boolean} 是否消费本次右键
    */
-  _handleItemRightClick(event) {
+  _handleRightClickTarget(event) {
     const scene = this.scene;
     const armyInput = scene?.armyCommandInput || null;
     // 轮盘/选点/军队模式/攻击瞄准进行中不抢右键（右键用于取消选点、操作轮盘或取消瞄准）
@@ -191,15 +200,31 @@ export class SceneEntitySelection {
     if (scene?.context?.services?.input?.isWorldInputBlocked?.() === true) return false;
     const world = this._resolveWorld(event);
     const hit = this.pickEntityAt(world);
-    if (!hit || !this._isItemEntity(hit)) return false;
-    if (this._isInCombat()) return false;
-    if (this.selectedEntity === hit) {
-      this._itemDetailVisible = !this._itemDetailVisible;
-      this._fire('entity.itemInspect', { entity: hit, expanded: this._itemDetailVisible });
+    if (!hit) return false;
+    const isItem = this._isItemEntity(hit);
+    if (isItem) {
+      // 战斗状态下不能选中物品（返回 false 不消费，右键按常规流程处理）
+      if (this._isInCombat()) return false;
+      if (this.selectedEntity === hit) {
+        this._toggleDetail(hit);
+        return true;
+      }
+      this.select(hit, { source: event.device || 'pointer' });
       return true;
     }
-    this.select(hit, { source: event.device || 'pointer' });
+    // 非物品：只有右键落在“当前已选中的目标”上才消费（取消移动圆圈动画与移动并展开详细信息）
+    if (this.selectedEntity !== hit) return false;
+    // 已选中的营门保留右键「开门 / 关门」菜单（SceneArmyCommandInputFlow 需要收到未消费的右键）
+    if (hit.campGate === true) return false;
+    this._toggleDetail(hit);
     return true;
+  }
+
+  /** 切换已选中目标的具体信息卡（再次右键展开/收起）。 */
+  _toggleDetail(entity) {
+    this._detailVisible = !this._detailVisible;
+    this._fire('entity.inspectToggle', { entity, expanded: this._detailVisible });
+    return this._detailVisible;
   }
 
   /** 是否处于战斗状态（战斗状态下不能选中物品）。 */
@@ -312,10 +337,10 @@ export class SceneEntitySelection {
     }
   }
 
-  /** 屏幕空间渲染：物品选中浮层（名称/具体信息卡）+ 手柄右摇杆光标十字准星（非攻击瞄准期间）。 */
+  /** 屏幕空间渲染：选中目标浮层（名称/血条/具体信息卡）+ 手柄右摇杆光标十字准星（非攻击瞄准期间）。 */
   renderScreen(ctx) {
     if (!ctx) return;
-    this._renderSelectedItemOverlay(ctx);
+    this._renderSelectedTargetOverlay(ctx);
     if (!this.hoverScreen) return;
     const { x, y } = this.hoverScreen;
     const hovered = this.hoverEntity != null;
@@ -404,29 +429,65 @@ export class SceneEntitySelection {
     return this.inputManager?.getMouseWorldPosition?.() || null;
   }
 
-  /** 物品选中浮层（屏幕空间）：未展开时只在物品上方显示名称条；再次右键后展开具体信息卡。 */
-  _renderSelectedItemOverlay(ctx) {
+  /**
+   * 选中目标浮层（屏幕空间，锚定目标贴图上方）：
+   * - 默认紧凑态：名称条；战斗单位（带 stats.hp/maxHp）改为「名称 + 血条」；
+   * - 已选中目标再次右键（_detailVisible=true）：展开/收起具体信息卡（缺项不渲染）。
+   */
+  _renderSelectedTargetOverlay(ctx) {
     const entity = this.selectedEntity;
-    if (!entity || !this._isItemEntity(entity)) return;
+    if (!entity) return;
     const camera = this.camera || this.scene?.camera || null;
     if (!camera?.worldToScreen) return;
     const worldPos = this._entityWorldPosition(entity);
     if (!worldPos) return;
     const screen = camera.worldToScreen(worldPos.x, worldPos.y);
     if (!screen || !Number.isFinite(screen.x) || !Number.isFinite(screen.y)) return;
-    if (!this._selectedItemInfo) this._selectedItemInfo = this.inspect(entity);
-    const info = this._selectedItemInfo || {};
-    const name = info.name || entity.name || entity.itemData?.name || '';
-    if (!name) return;
+    const info = this.inspect(entity) || {};
+    const name = info.name || this._entityName(entity);
+    const health = this._resolveHealth(entity);
+    if (!name && !health) return;
     const anchorY = screen.y - this._itemTopOffset(entity) - 10;
-    if (this._itemDetailVisible === true) {
-      this._renderItemDetailCard(ctx, screen.x, anchorY, { ...info, name });
+    if (this._detailVisible === true) {
+      this._renderInfoDetailCard(ctx, screen.x, anchorY, { ...info, name: name || '' });
+    } else if (health) {
+      this._renderNameHealthChip(ctx, screen.x, anchorY, name || '', health, entity);
     } else {
-      this._renderItemNameChip(ctx, screen.x, anchorY, name);
+      this._renderItemNameChip(ctx, screen.x, anchorY, name || '');
     }
   }
 
-  /** 物品世界位置（transform 优先，旧拾取物退化为自身 x/y）。 */
+  /** 目标名称回退链（组件名 → entity.name → itemData.name）。 */
+  _entityName(entity) {
+    return entity?.getComponent?.('name')?.name || entity?.name || entity?.itemData?.name || '';
+  }
+
+  /** 战斗单位生命值（stats 优先，建筑退 BuildingComponent 的 hp/maxHp；maxHp>0 且 hp 有效）；否则 null。 */
+  _resolveHealth(entity) {
+    const stats = entity?.getComponent?.('stats');
+    const building = entity?.getComponent?.('building');
+    const maxHp = Number(stats?.maxHp ?? building?.maxHp);
+    const hp = Number(stats?.hp ?? building?.hp);
+    if (!(Number.isFinite(maxHp) && maxHp > 0) || !Number.isFinite(hp)) return null;
+    return { hp: Math.max(0, hp), maxHp };
+  }
+
+  /** 目标是否敌对（血条/边框配色；与头顶血条同源 FactionRules.isHostileFaction）。 */
+  _isHostileTarget(entity) {
+    if (!entity) return false;
+    const player = this.scene?.playerEntity || null;
+    if (player) {
+      try {
+        return isHostileFaction(player, entity) === true;
+      } catch {
+        // 回退字段判定
+      }
+    }
+    const faction = entity.faction || entity.getComponent?.('npc')?.faction || '';
+    return faction === 'enemy' || faction === 'hostile';
+  }
+
+  /** 目标世界位置（transform 优先，旧拾取物退化为自身 x/y）。 */
   _entityWorldPosition(entity) {
     const position = entity?.getComponent?.('transform')?.position || entity;
     const x = Number(position?.x);
@@ -435,7 +496,7 @@ export class SceneEntitySelection {
     return { x, y };
   }
 
-  /** 物品贴图高度：名称条/信息卡悬浮在物品贴图顶边上方（无贴图高度按 24）。 */
+  /** 目标贴图高度：名称条/血条/信息卡悬浮在贴图顶边上方（无贴图高度按 24）。 */
   _itemTopOffset(entity) {
     const sprite = entity?.getComponent?.('sprite');
     const scale = Number(sprite?.scale ?? entity?.sprite?.scale) || 1;
@@ -451,7 +512,7 @@ export class SceneEntitySelection {
     ctx.rect(x, y, width, height);
   }
 
-  /** 物品名称条：深底圆角小条 + 指向物品的小三角（只在物品上方显示名称）。 */
+  /** 目标名称条：深底圆角小条 + 指向目标的小三角（非战斗单位/物品的紧凑浮层）。 */
   _renderItemNameChip(ctx, centerX, bottomY, name) {
     ctx.save();
     ctx.font = ITEM_LABEL_FONT;
@@ -493,8 +554,76 @@ export class SceneEntitySelection {
     ctx.restore();
   }
 
-  /** 物品具体信息卡（再次右键已选中物品时在物品上方弹出；样式同 EntityInspectPanel，缺项不渲染）。 */
-  _renderItemDetailCard(ctx, centerX, bottomY, info) {
+  /**
+   * 战斗单位紧凑浮层：名称 + 血条（2026-12-26 用户裁定：选中战斗单位时头上显示血条）。
+   * 敌对单位血条/描边红色，友方/己方绿色；血条按 stats.hp / stats.maxHp 实时绘制。
+   */
+  _renderNameHealthChip(ctx, centerX, bottomY, name, health, entity) {
+    ctx.save();
+    ctx.font = ITEM_LABEL_FONT;
+    const textWidth = name && typeof ctx.measureText === 'function'
+      ? ctx.measureText(name).width
+      : name.length * 13;
+    const width = Math.max(96, Math.ceil(textWidth) + 24);
+    const height = HEALTH_CHIP_HEIGHT;
+    const viewWidth = Number(this.scene?.logicalWidth) || 0;
+    const viewHeight = Number(this.scene?.logicalHeight) || 0;
+    let x = centerX - width / 2;
+    let y = bottomY - height;
+    if (viewWidth > 0) {
+      x = Math.min(Math.max(x, ITEM_OVERLAY_MARGIN), Math.max(ITEM_OVERLAY_MARGIN, viewWidth - width - ITEM_OVERLAY_MARGIN));
+    }
+    if (viewHeight > 0) {
+      y = Math.min(Math.max(y, ITEM_OVERLAY_MARGIN), Math.max(ITEM_OVERLAY_MARGIN, viewHeight - height - ITEM_OVERLAY_MARGIN));
+    }
+    const hostile = this._isHostileTarget(entity);
+    const tipX = Math.min(Math.max(centerX, x + 10), x + width - 10);
+    // 底板 + 边框
+    ctx.fillStyle = ITEM_CARD_BG;
+    ctx.strokeStyle = hostile ? HEALTH_BORDER_HOSTILE : ITEM_CARD_BORDER;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    this._roundRect(ctx, x, y, width, height, 6);
+    ctx.fill();
+    ctx.stroke();
+    // 指向目标的小三角
+    ctx.beginPath();
+    ctx.moveTo(tipX - 5, y + height - 0.5);
+    ctx.lineTo(tipX, y + height + 5);
+    ctx.lineTo(tipX + 5, y + height - 0.5);
+    ctx.closePath();
+    ctx.fillStyle = ITEM_CARD_BG;
+    ctx.fill();
+    // 名称行
+    if (name) {
+      ctx.font = ITEM_LABEL_FONT;
+      ctx.fillStyle = ITEM_CARD_TEXT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(name, x + width / 2, y + 12);
+    }
+    // 血条
+    const barX = x + 8;
+    const barY = y + height - HEALTH_BAR_HEIGHT - 7;
+    const barWidth = width - 16;
+    const barHeight = HEALTH_BAR_HEIGHT;
+    ctx.fillStyle = HEALTH_BAR_BG;
+    ctx.beginPath();
+    this._roundRect(ctx, barX, barY, barWidth, barHeight, barHeight / 2);
+    ctx.fill();
+    const ratio = Math.max(0, Math.min(1, health.maxHp > 0 ? health.hp / health.maxHp : 0));
+    if (ratio > 0) {
+      const fillWidth = Math.max(2, barWidth * ratio);
+      ctx.fillStyle = hostile ? HEALTH_BAR_HOSTILE : HEALTH_BAR_FRIENDLY;
+      ctx.beginPath();
+      this._roundRect(ctx, barX, barY, fillWidth, barHeight, barHeight / 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** 具体信息卡（已选中目标再次右键时在目标上方弹出；样式同 EntityInspectPanel，缺项不渲染）。 */
+  _renderInfoDetailCard(ctx, centerX, bottomY, info) {
     const attrs = Array.isArray(info?.attrs)
       ? info.attrs.filter(attr => attr?.label && attr?.value != null)
       : [];

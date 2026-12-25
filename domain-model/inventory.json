@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T18:40:23.353Z",
+  "generatedAt": "2026-12-25T19:18:13.108Z",
   "stats": {
     "modules": 830,
-    "lines": 341340
+    "lines": 341486
   },
   "contexts": [
     {
@@ -2444,7 +2444,7 @@
       "name": "UI 框架",
       "layer": "engine",
       "summary": "面板系统、布局加载、桌面/移动策略与通用控件",
-      "lines": 15542,
+      "lines": 15544,
       "modules": [
         {
           "path": "editor/panel-editor.html",
@@ -2508,7 +2508,7 @@
         },
         {
           "path": "src/core/scene/ScenePanelLayout.js",
-          "lines": 1662,
+          "lines": 1664,
           "summary": "Boss 状态 HUD 显示距离（像素）",
           "classes": ["ScenePanelLayout"],
           "methods": ["dispose", "installItemIconResolver", "composeHud", "bindPlayer", "applyUILayout", "applyPanelLayout", "layoutPCFunctionButtons", "getScreenHudRect", "applyOnboardingUiProjection", "isOnboardingComponentVisible", "onResize", "syncTouchControlsForBackpack", "clearTouchControlsForBackpack", "updatePanelHover"],
@@ -3549,7 +3549,7 @@
       "name": "角色、NPC 与实体生命周期",
       "layer": "game",
       "summary": "玩家与 NPC 实体、阵营、属性、死亡倒计时与魂魄复活",
-      "lines": 7915,
+      "lines": 7918,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/data/CharactersConfig.js",
@@ -3625,7 +3625,7 @@
         },
         {
           "path": "src/core/scene/EntityInspectAdapter.js",
-          "lines": 211,
+          "lines": 214,
           "summary": "EntityInspectAdapter - 实体信息聚合适配器（点选弹窗数据源）",
           "classes": ["EntityInspectAdapter"],
           "methods": ["inspect"],
@@ -3891,7 +3891,7 @@
       "usedBy": {
         "engine.kernel": 1,
         "scene.runtime": 13,
-        "world.scene": 2,
+        "world.scene": 3,
         "ui.framework": 3,
         "ecs": 4,
         "input.platform": 1,
@@ -3912,7 +3912,7 @@
       "name": "世界、地形与移动",
       "layer": "game",
       "summary": "地形碰撞与可落脚、移动寻路、跳跃攀爬飞行、场景交互与选取",
-      "lines": 17093,
+      "lines": 17222,
       "modules": [
         {
           "path": "example/sanguo_zhangjiao/scenes/Scene1Terrain.js",
@@ -3988,7 +3988,7 @@
         },
         {
           "path": "src/core/scene/SceneEntitySelection.js",
-          "lines": 673,
+          "lines": 802,
           "summary": "SceneEntitySelection - 实体点选状态机（认识世界的工具）",
           "classes": ["SceneEntitySelection"],
           "methods": ["handleInput", "update", "select", "deselect", "handleCancelKey", "inspect", "pickEntityAt", "renderGround", "renderScreen"],
@@ -4351,7 +4351,7 @@
         "war.army": 3,
         "editor.infra": 1,
         "ecs": 3,
-        "character": 2,
+        "character": 3,
         "input.platform": 8,
         "engine.kernel": 11,
         "presentation": 4,
@@ -4386,7 +4386,7 @@
       "name": "大地图与行军",
       "layer": "game",
       "summary": "世界地图单元格、地图与场景映射、路线与行军执行",
-      "lines": 20400,
+      "lines": 20317,
       "modules": [
         {
           "path": "editor/world-logic-editor.html",
@@ -4690,7 +4690,7 @@
         },
         {
           "path": "src/ui/WorldMapPanel.js",
-          "lines": 4604,
+          "lines": 4521,
           "summary": "面板内边距与标题栏高度",
           "classes": ["WorldMapPanel<UIElement>"],
           "methods": ["setHandlers", "setDataProviders", "open", "selectMarkerById", "close", "toggle", "refreshLayout", "worldToMap", "mapToScreen", "handleInput", "handleMouseClick", "render", "beginTargetOrder"],
@@ -6160,7 +6160,7 @@
       "name": "军团与大地图战争",
       "layer": "game",
       "summary": "兵种、英雄、阵型、军团编制、军令与城战状态",
-      "lines": 17879,
+      "lines": 17974,
       "modules": [
         {
           "path": "src/core/scene/SceneArmyCommandFlow.js",
@@ -6419,10 +6419,10 @@
         },
         {
           "path": "src/ui/LegionPanel.js",
-          "lines": 1263,
+          "lines": 1358,
           "summary": "面板布局常量（设计像素）",
           "classes": ["LegionPanel<UIElement>"],
-          "methods": ["open", "close", "toggle", "openTab", "containsPoint", "handleMouseMove", "handleMouseClick", "handleInput", "render"],
+          "methods": ["renderHosted", "scrollHosted", "resetHostedScroll", "open", "close", "toggle", "openTab", "containsPoint", "handleMouseMove", "handleMouseClick", "handleInput", "render"],
           "events": {
             "emitted": [],
             "listened": []
@@ -12744,7 +12744,7 @@
       },
       {
         "path": "project/triggers.json",
-        "shape": "array[149]"
+        "shape": "array[148]"
       },
       {
         "path": "project/tutorials.json",

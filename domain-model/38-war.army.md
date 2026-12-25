@@ -194,7 +194,7 @@
 - [32-world.map.md](file:///d:/yijian18-engine/domain-model/32-world.map.md) 与 [23-effects.md](file:///d:/yijian18-engine/domain-model/23-effects.md)：相邻上下文文档——路线层/行军执行器与现行克制表/阵型加成表。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（24 个，17,879 行）
+### 模块清单（24 个，17,974 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -219,7 +219,7 @@
 | [ArmyCommandWheel.js](file:///d:/yijian18-engine/src/ui/ArmyCommandWheel.js) | 365 | ArmyCommandWheel | open, close, visible, page, highlighted, center, items, setCurrentFormation … | ArmyCommandWheel - 战场指挥轮盘（模块 15 |
 | [CompanionListPanel.js](file:///d:/yijian18-engine/src/ui/CompanionListPanel.js) | 1684 | CompanionListPanel<UIElement> | applyPanelDefinition, containsPoint, getTitleBarRect, isInteractiveAt, followPanel, update, render, handleMouseMove … | 阵型条 UI 档位 |
 | [HeroHandbookPanel.js](file:///d:/yijian18-engine/src/ui/HeroHandbookPanel.js) | 427 | HeroHandbookPanel<UIElement> | open, close, containsPoint, handleMouseMove, handleMouseClick, handleInput, render | 武将图鉴 |
-| [LegionPanel.js](file:///d:/yijian18-engine/src/ui/LegionPanel.js) | 1263 | LegionPanel<UIElement> | open, close, toggle, openTab, containsPoint, handleMouseMove, handleMouseClick, handleInput … | 面板布局常量（设计像素） |
+| [LegionPanel.js](file:///d:/yijian18-engine/src/ui/LegionPanel.js) | 1358 | LegionPanel<UIElement> | renderHosted, scrollHosted, resetHostedScroll, open, close, toggle, openTab, containsPoint … | 面板布局常量（设计像素） |
 | [UnitInfoPanel.js](file:///d:/yijian18-engine/src/ui/UnitInfoPanel.js) | 307 | UnitInfoPanel | show, hide, toggle, render, getCategoryName, getCounteringUnits, handleKeyInput, handleMouseClick … | 兵种信息面板 - 显示兵种相克信息和升级选项 |
 | [WorldCommandRing.js](file:///d:/yijian18-engine/src/ui/WorldCommandRing.js) | 250 | WorldCommandRing | open, setTabs, close, visible, markerId, activeTab, setActiveTab, layout … | WorldCommandRing - 大地图指令环（模块 4 · 4A） |
 
