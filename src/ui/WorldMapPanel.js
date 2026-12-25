@@ -202,6 +202,8 @@ export class WorldMapPanel extends UIElement {
       // 据点抽屉：补给点存量（粮草/容量）与将领名册（可选，缺失时给空态）
       getSupplyStock: null,
       getLegionGenerals: null,
+      // 军团抽屉：ARPG 层真实军团面板实例（LegionPanel，嵌入渲染/转发交互）
+      getLegionPanel: null,
       // 底图工程路径 → 实际 URL（缺省按原样使用；游戏侧注入 AssetManager 解析）
       resolveAssetUrl: null,
       // 建筑前 NPC：只读 storyState.buildingNpcUnlocked（未解锁由面板置灰）
@@ -311,6 +313,8 @@ export class WorldMapPanel extends UIElement {
     this._deployMenuOpen = false;
     /** 多选条每帧可点区域（含部署子菜单） */
     this._selectionRects = [];
+    /** Shift 修饰键状态（Shift+点军团旗 = 加入/移出多选） */
+    this._shiftHeld = false;
   }
 
   /** 选中/下令回调（宿主转 commands）；null 时只显示。 */
@@ -514,6 +518,7 @@ export class WorldMapPanel extends UIElement {
     const mouse = inputManager?.getMousePosition?.() || { x: 0, y: 0 };
     const down = inputManager?.isMouseButtonDown?.(0) === true;
     const mouseState = inputManager?.mouse;
+    this._shiftHeld = inputManager?.isKeyDown?.('shift') === true;
 
     // 手柄切军团（模块 15 · M15-4）：LB/RB、十字键左右、或左摇杆左右推（边沿触发）轮流选中军团旗并打开指令环
     if (gamepad?.isConnected?.() && !this._crosshair && this._encounterRects.length === 0
@@ -643,8 +648,12 @@ export class WorldMapPanel extends UIElement {
         const drawer = this._drawerRect();
         if (mouse.x >= drawer.x && mouse.x <= drawer.x + drawer.w
           && mouse.y >= drawer.y && mouse.y <= drawer.y + drawer.h) {
-          this._drawerScrollTop = Math.max(0, Math.min(this._drawerMaxScroll,
-            this._drawerScrollTop + Number(wheel.y) * 0.6));
+          if (this._activeDrawer === 'army') {
+            this._hostedLegionPanel()?.scrollHosted?.(Number(wheel.y) * 0.6);
+          } else {
+            this._drawerScrollTop = Math.max(0, Math.min(this._drawerMaxScroll,
+              this._drawerScrollTop + Number(wheel.y) * 0.6));
+          }
           this._wasMouseDown = down;
           return true;
         }
@@ -767,9 +776,15 @@ export class WorldMapPanel extends UIElement {
       if (this._press?.kind === 'minimap' && this._press.payload === 'body') {
         this._panFromMinimap(mouse.x, mouse.y);
       } else if (this._press?.kind === 'drawer' && source.moved) {
-        // 抽屉内按住拖动：只滚动列表，不平移地图、不触发按钮
-        this._drawerScrollTop = Math.max(0, Math.min(this._drawerMaxScroll,
-          this._drawerScrollTop + (source.startY - mouse.y)));
+        // 抽屉内按住拖动：只滚动内容，不平移地图、不触发按钮
+        if (this._press.payload?.type === 'hostedArmy') {
+          const lastY = Number.isFinite(source.lastDrawerY) ? source.lastDrawerY : source.startY;
+          this._hostedLegionPanel()?.scrollHosted?.(lastY - mouse.y);
+          source.lastDrawerY = mouse.y;
+        } else {
+          this._drawerScrollTop = Math.max(0, Math.min(this._drawerMaxScroll,
+            this._drawerScrollTop + (source.startY - mouse.y)));
+        }
       } else if (this._marchDrag) {
         const world = this._screenToWorld(mouse.x, mouse.y);
         this._marchDrag.target = world ? this._clampWorld(world) : null;
@@ -1411,8 +1426,8 @@ export class WorldMapPanel extends UIElement {
     // 军团旗：与城池同款指令环（2026-12-05 用户裁定「点击兵团要能进行军团操作，与城池类似」）；
     // 围城军团保留详情浮层（围城期指令锁定，战报与亲自介入按钮仍在浮层）。
     if (marker?.kind === 'army') {
-      // 已有多选时点击军团旗 = 追加/取消（无多选时保持原样单选开指令环）
-      if (this._selection.size > 0) {
+      // 已有多选或按住 Shift 时点击军团旗 = 追加/取消（无多选时保持原样单选开指令环）
+      if (this._selection.size > 0 || this._shiftHeld) {
         this._toggleArmySelection(marker.id);
         return;
       }
@@ -3011,10 +3026,25 @@ export class WorldMapPanel extends UIElement {
     };
   }
 
+  /** 宿主军团面板（ARPG 层 LegionPanel 实例）；缺失时返回 null 走占位空态。 */
+  _hostedLegionPanel() {
+    try {
+      const panel = this._providers.getLegionPanel?.() || null;
+      return panel && typeof panel.renderHosted === 'function'
+        && typeof panel.handleMouseClick === 'function' ? panel : null;
+    } catch {
+      return null;
+    }
+  }
+
   _drawerHitAt(x, y) {
     if (!this.visible || !this._activeDrawer) return null;
     const rect = this._drawerRect();
     if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) return null;
+    // 军团抽屉：全部交互转发给嵌入的 ARPG 军团面板（命中表由它渲染时维护）
+    if (this._activeDrawer === 'army' && this._hostedLegionPanel()) {
+      return { type: 'hostedArmy', action: null, x, y };
+    }
     for (const item of this._drawerRects) {
       if (x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h) return item;
     }
@@ -3034,14 +3064,44 @@ export class WorldMapPanel extends UIElement {
     this._drawerScrollTop = 0;
     this._drawerMaxScroll = 0;
     this._siteSelectedId = null;
+    if (key === 'army') this._hostedLegionPanel()?.resetHostedScroll?.();
     this._ring.close();
     this._overlay = null;
     this._pendingOrder = null;
     return true;
   }
 
-  /** 抽屉内可点区域动作分发（按钮/行/关闭/快捷面板）。 */
+  /** 抽屉内可点区域动作分发（按钮/行/关闭/快捷面板/嵌入军团面板）。 */
   _handleDrawerHit(hit) {
+    if (hit?.type === 'hostedArmy') {
+      const panel = this._hostedLegionPanel();
+      if (!panel) return;
+      // 嵌入面板自绘标题栏关闭钮：命中时关闭大地图抽屉（不改 ARPG 面板可见态）
+      const closeRect = typeof panel._closeButtonRect === 'function' ? panel._closeButtonRect() : null;
+      if (closeRect
+        && hit.x >= closeRect.x && hit.x <= closeRect.x + closeRect.width
+        && hit.y >= closeRect.y && hit.y <= closeRect.y + closeRect.height) {
+        this._activeDrawer = null;
+        this._drawerRects = [];
+        return;
+      }
+      const prevVisible = panel.visible === true;
+      const handbookBefore = panel._handbookOpen === true;
+      panel.visible = true;
+      try {
+        panel.handleMouseClick(hit.x, hit.y, 'left');
+      } finally {
+        if (panel._handbookOpen === true && handbookBefore !== true) {
+          // 点「图鉴」：ARPG 层图鉴需要可见空间 → 关闭大地图并保持军团面板可见
+          this.close();
+          panel._applyOpenPosition?.();
+          panel.visible = true;
+        } else {
+          panel.visible = prevVisible;
+        }
+      }
+      return;
+    }
     const action = hit?.action;
     if (!action) return;
     if (action === 'close') {
@@ -3063,10 +3123,6 @@ export class WorldMapPanel extends UIElement {
       }
       if (opened === true) this.close();
       else this._showMapToast('该功能暂未开放');
-      return;
-    }
-    if (action === 'armyRow') {
-      this._toggleArmySelection(hit.id);
       return;
     }
     if (action === 'siteRow') {
@@ -3253,7 +3309,7 @@ export class WorldMapPanel extends UIElement {
 
   _drawerMeta(kind) {
     switch (kind) {
-      case 'army': return { title: '我的军团', hint: '点军团行勾选多选 · 再点取消 · 底部条批量下令' };
+      case 'army': return { title: '军团', hint: '再点「军团」或 × 关闭' };
       case 'site': return { title: '我的据点', hint: '点据点切换详情 · 可地图定位' };
       case 'military': return { title: '军务', hint: '点「定位」跳转地图 · 再点「军务」或 × 关闭' };
       case 'personnel': return { title: '人事', hint: '再点「人事」或 × 关闭' };
@@ -3282,6 +3338,16 @@ export class WorldMapPanel extends UIElement {
     const kind = this._activeDrawer;
     if (!kind) return;
     const rect = this._drawerRect();
+    // 军团抽屉（P1 迁移）：保持当前抽屉外框尺寸，内容整体复用 ARPG 层 LegionPanel
+    if (kind === 'army') {
+      const armyPanel = this._hostedLegionPanel();
+      if (armyPanel) {
+        ctx.save();
+        armyPanel.renderHosted(ctx, { x: rect.x, y: rect.y, width: rect.w, height: rect.h });
+        ctx.restore();
+        return;
+      }
+    }
     const meta = this._drawerMeta(kind);
     const status = this._drawerStatusText(kind);
     const scrollTop = Math.max(0, this._drawerScrollTop);
@@ -3358,7 +3424,7 @@ export class WorldMapPanel extends UIElement {
     ctx.clip();
 
     let endY = startY;
-    if (kind === 'army') endY = this._drawArmyDrawerContent(ctx, area, register);
+    if (kind === 'army') endY = this._drawArmyUnavailableContent(ctx, area);
     else if (kind === 'site') endY = this._drawSiteDrawerContent(ctx, area, register);
     else if (kind === 'military') endY = this._drawMilitaryDrawerContent(ctx, area, register);
     else if (kind === 'personnel') endY = this._drawPersonnelDrawerContent(ctx, area, register);
@@ -3411,163 +3477,14 @@ export class WorldMapPanel extends UIElement {
     ctx.fillText(label, x + w / 2, y + h / 2 + 0.5, Math.max(10, w - 8));
   }
 
-  /** 军团抽屉：己方军团列表（主将/兵力/士气/军令/粮道）+ 快捷入口。 */
-  _drawArmyDrawerContent(ctx, area, register) {
-    let y = area.top;
-    const x = area.x;
-    const w = area.w;
-    const armies = this._ownArmies();
-    const totalAlive = armies.reduce((sum, army) => sum + (Number(army.aliveCount) || 0), 0);
-    const moraleValues = armies.map(army => Number(army.morale)).filter(Number.isFinite);
-    const avgMorale = moraleValues.length
-      ? Math.round(moraleValues.reduce((sum, value) => sum + value, 0) / moraleValues.length)
-      : null;
-    const warningCount = armies.filter(army => {
-      const lane = this._armySummaryFor(army.id)?.supplyLane?.status;
-      return lane === 'threatened' || lane === 'cut';
-    }).length;
-    const summaryText = `总兵力 ${totalAlive}`
-      + (avgMorale != null ? ` · 均士气 ${avgMorale}` : '')
-      + (warningCount > 0 ? ` · 粮道告警 ${warningCount}` : '');
+  /** 军团抽屉降级态（场景未装配 ARPG 军团面板时）：只提示不可用，不再展示占位假数据。 */
+  _drawArmyUnavailableContent(ctx, area) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
-    ctx.fillStyle = '#c9bfa8';
-    ctx.fillText(summaryText, x, y + 8, w);
-    y += 24;
-
-    if (armies.length === 0) {
-      ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = 'rgba(203, 185, 143, 0.6)';
-      ctx.fillText('暂无己方军团', x, y + 16, w);
-      y += 44;
-    } else {
-      const rowH = 58;
-      const selectionIds = this._selection ? Array.from(this._selection) : [];
-      armies.forEach((army, index) => {
-        const summary = this._armySummaryFor(army.id);
-        const selectionOrder = selectionIds.indexOf(String(army.id));
-        const selected = selectionOrder >= 0;
-        this._roundRect(ctx, x, y, w, rowH, 6);
-        ctx.fillStyle = selected ? 'rgba(70, 58, 40, 0.95)' : 'rgba(40, 34, 26, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = selected ? '#ffe9b0' : 'rgba(139, 115, 85, 0.65)';
-        ctx.lineWidth = selected ? 1.5 : 1;
-        this._roundRect(ctx, x, y, w, rowH, 6);
-        ctx.stroke();
-
-        // 序号/勾选徽标（多选顺序；未选显示列表序号）
-        const cx = x + 22;
-        const cy = y + rowH / 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
-        ctx.fillStyle = selected ? 'rgba(120, 96, 48, 0.98)' : 'rgba(90, 74, 48, 0.95)';
-        ctx.fill();
-        ctx.strokeStyle = selected ? '#ffe9b0' : '#a98a52';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.fillStyle = selected ? '#fff4d6' : '#f0d9a8';
-        ctx.font = 'bold 11px system-ui, "Microsoft YaHei", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(selected ? String(selectionOrder + 1) : String(index + 1), cx, cy + 0.5);
-
-        // 名称 + 主将（左）
-        const textX = x + 42;
-        const nameMaxW = Math.max(40, w - 42 - 92);
-        const name = String(summary?.name || army.name || army.id);
-        ctx.textAlign = 'left';
-        ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
-        ctx.fillStyle = '#f0d9a8';
-        ctx.fillText(name, textX, y + 16, nameMaxW);
-        const nameW = Math.min(nameMaxW, ctx.measureText(name).width);
-        if (summary?.commanderText) {
-          ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
-          ctx.fillStyle = '#c9bfa8';
-          ctx.fillText(`主将 ${summary.commanderText}`, textX + nameW + 8, y + 17,
-            Math.max(1, w - 42 - 92 - nameW - 8));
-        }
-
-        // 兵力 alive / capacity（右）
-        const capacity = Number(summary?.capacity);
-        const alive = Number(army.aliveCount) || 0;
-        ctx.textAlign = 'right';
-        let rightCursor = x + w - 10;
-        if (Number.isFinite(capacity) && capacity > 0) {
-          ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
-          ctx.fillStyle = 'rgba(203, 185, 143, 0.7)';
-          const capText = `/${Math.round(capacity)}`;
-          ctx.fillText(capText, rightCursor, y + 17);
-          rightCursor -= ctx.measureText(capText).width + 1;
-        }
-        ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
-        ctx.fillStyle = alive > 0 ? '#e9e9e9' : '#e28b7c';
-        ctx.fillText(String(alive), rightCursor, y + 17);
-
-        // 指令行（左）+ 粮道告警后缀
-        const laneStatus = summary?.supplyLane?.status || null;
-        let orderText = this._armyOrderText(army);
-        if (laneStatus === 'cut') orderText += ' · 粮道切断';
-        else if (laneStatus === 'threatened') orderText += ' · 粮道受胁';
-        ctx.textAlign = 'left';
-        ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
-        ctx.fillStyle = laneStatus === 'cut' ? '#e28b7c'
-          : (laneStatus === 'threatened' ? '#e8c766' : (army.order ? '#8fd6a1' : '#a89f8e'));
-        ctx.fillText(orderText, textX, y + 36, Math.max(40, w - 42 - 90));
-
-        // 士气条（右，指令行同高）
-        const moraleValue = Number(army.morale);
-        if (Number.isFinite(moraleValue)) {
-          const morale = Math.max(0, Math.min(100, moraleValue));
-          const barW = 70;
-          const barH = 5;
-          const bx = x + w - 10 - barW;
-          const by = y + 34;
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-          ctx.fillRect(bx, by, barW, barH);
-          ctx.fillStyle = morale >= 60 ? '#6fbf73' : (morale >= 30 ? '#e8c766' : '#d64a3c');
-          ctx.fillRect(bx, by, Math.max(2, barW * morale / 100), barH);
-        }
-
-        // 存粮可支天数（第三行）
-        const rawDays = summary?.supplyDays;
-        if (rawDays != null && Number.isFinite(Number(rawDays))) {
-          ctx.textAlign = 'left';
-          ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
-          ctx.fillStyle = 'rgba(203, 185, 143, 0.65)';
-          ctx.fillText(`存粮可支 ${Math.max(0, Math.round(Number(rawDays) * 10) / 10)} 日`,
-            textX, y + 51, Math.max(40, w - 52));
-        }
-
-        register(x, y, w, rowH, 'armyRow', { id: army.id });
-        y += rowH + 8;
-      });
-    }
-
-    y += 6;
-    ctx.strokeStyle = 'rgba(139, 115, 85, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, y + 0.5);
-    ctx.lineTo(x + w, y + 0.5);
-    ctx.stroke();
-    y += 12;
-
-    const buttons = [
-      { label: '军团面板', kind: 'legion' },
-      { label: '亲卫队', kind: 'companion' },
-      { label: '战报', kind: 'battleReport' }
-    ];
-    const gap = 8;
-    const bw = (w - gap * (buttons.length - 1)) / buttons.length;
-    const bh = 28;
-    buttons.forEach((button, index) => {
-      const bx = x + index * (bw + gap);
-      this._drawDrawerButton(ctx, bx, y, bw, bh, button.label);
-      register(bx, y, bw, bh, 'openPanel', { kind: button.kind });
-    });
-    y += bh + 8;
-    return y;
+    ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(203, 185, 143, 0.6)';
+    ctx.fillText('军团面板暂不可用', area.x, area.top + 16, area.w);
+    return area.top + 40;
   }
 
   /** 据点抽屉：己方据点列表 + 选中详情（等级/民心/耐久/库存/日产出）+ 定位。 */

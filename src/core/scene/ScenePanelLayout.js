@@ -742,6 +742,8 @@ export class ScenePanelLayout {
       getDay: () => Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
       // 建筑前 NPC（首次实地交互解锁；大地图点选复用同一套对话/命令）
       getNpcMarkers: () => scene.buildingNpcFlow?.getMapMarkers?.() || [],
+      // 军团抽屉：复用 ARPG 层真实军团面板实例（嵌入渲染 + 交互转发）
+      getLegionPanel: () => scene.context?.ui?.legionPanel || null,
       // 人事抽屉：将领名册（scene.getLegionGenerals 实体 → 只读名称投影）
       getLegionGenerals: () => {
         try {
