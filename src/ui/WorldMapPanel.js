@@ -27,10 +27,57 @@ import {
   resolveWorldMapBackgroundTilePath
 } from '../core/world/WorldMapBackground.js';
 
-/** 面板内边距与标题栏/图例高度。 */
+/** 面板内边距与标题栏高度。 */
 const PAD = 24;
 const HEADER_H = 54;
-const LEGEND_H = 42;
+/** 底部功能栏（P1 战役层入口）：66px 贴底，左侧 8 个 50×50 方钮，右侧地形图例与提示。 */
+const BOTTOM_BAR_H = 66;
+const BAR_BUTTON_SIZE = 50;
+const BAR_BUTTON_GAP = 10;
+/** 底部功能栏按钮定义（顺序即绘制顺序；disabled=P1 置灰「建设中」，不可点不响应）。 */
+const BAR_ITEMS = Object.freeze([
+  { key: 'army', label: '军团', glyph: '旗' },
+  { key: 'site', label: '据点', glyph: '城' },
+  { key: 'tech', label: '科技', glyph: '研', disabled: true },
+  { key: 'commerce', label: '商业', glyph: '钱', disabled: true },
+  { key: 'affairs', label: '政务', glyph: '政', disabled: true },
+  { key: 'military', label: '军务', glyph: '剑' },
+  { key: 'personnel', label: '人事', glyph: '人' },
+  { key: 'system', label: '系统', glyph: '齿' }
+]);
+/** 右侧抽屉（覆盖式浮层）：宽 276，不与地图争宽度；打开时鹰眼小地图左移避让。 */
+const DRAWER_W = 276;
+const DRAWER_MINIMAP_GAP = 12;
+/** 据点类型中文名（抽屉列表/详情用）。 */
+const NODE_KIND_LABELS = Object.freeze({
+  city: '城池',
+  pass: '关隘',
+  bridge: '桥梁',
+  ferry: '渡口',
+  junction: '岔口',
+  camp: '军营',
+  granary: '粮仓',
+  field: '田地',
+  banditLair: '贼寨',
+  village: '村落'
+});
+/** 围城阶段文案（与军团浮层一致）。 */
+const SIEGE_PHASE_LABELS = Object.freeze({
+  approach: '兵临城下',
+  wall: '拆城墙',
+  wallBreached: '城墙已破',
+  firstLanding: '先登攻墙',
+  gate: '攻城门',
+  city: '城内巷战'
+});
+const RESOURCE_SHORT_LABELS = Object.freeze({ food: '粮', coin: '钱', wood: '木', iron: '铁' });
+/** 多选紧凑条（P1）：默认 C 迷你条 42px，展开为 A 单位卡带 66px；悬浮地图左下、底栏上方。 */
+const SELECTION_BAR_MAX_W = 932;
+const SELECTION_BAR_MINI_H = 42;
+const SELECTION_BAR_EXPANDED_H = 66;
+const SELECTION_BAR_BOTTOM_GAP = 8;
+const MULTI_SELECT_LIMIT = 8;
+const DEPLOY_SLOT_LABELS = Object.freeze({ front: '前', mid: '中', rear: '后' });
 /** 缩放边界：下限随视口取「整图适配」，上限 4 倍（格子 1024×576）。 */
 const MIN_ZOOM_FLOOR = 0.05;
 const MAX_ZOOM = 4;
@@ -107,6 +154,14 @@ const OVERLAY_WIDTH = 320;
 const OVERLAY_HEIGHT = 256;
 const ARMY_SUMMARY_TTL_MS = 250;
 
+/** 鹰眼小地图（SLG 大地图右下，196×120）：与 ARPG 小地图统一外框/视野框/点位规范。 */
+const MINIMAP_WIDTH = 196;
+const MINIMAP_HEIGHT = 120;
+const MINIMAP_MARGIN = 12;
+const MINIMAP_BOTTOM_GAP = 8;
+const MINIMAP_BUTTON_SIZE = 20;
+const MINIMAP_COLLAPSED_SIZE = 32;
+
 const terrainColor = terrain => TERRAIN_COLORS[terrain] || null;
 
 /**
@@ -132,6 +187,7 @@ export class WorldMapPanel extends UIElement {
       getWorldIndex: null,
       getRegionId: null,
       getPlayer: null,
+      getPlayerFactionId: null,
       getSceneId: null,
       getCityStates: null,
       getProject: null,
@@ -142,6 +198,9 @@ export class WorldMapPanel extends UIElement {
       getRoutePreview: null,
       getOrderDefinitions: null,
       getPendingEncounter: null,
+      // 据点抽屉：补给点存量（粮草/容量）与将领名册（可选，缺失时给空态）
+      getSupplyStock: null,
+      getLegionGenerals: null,
       // 底图工程路径 → 实际 URL（缺省按原样使用；游戏侧注入 AssetManager 解析）
       resolveAssetUrl: null,
       // 建筑前 NPC：只读 storyState.buildingNpcUnlocked（未解锁由面板置灰）
@@ -225,14 +284,49 @@ export class WorldMapPanel extends UIElement {
     // 惯性滑动：按松手前 ~120ms 的滚动速度继续，阻尼衰减，撞边界即停。
     this._inertia = { active: false, vx: 0, vy: 0, lastTime: 0 };
     this._dragSamples = [];
+
+    // 鹰眼小地图：折叠态（右下收起为 32×32 小钮）
+    this._minimapCollapsed = false;
+
+    // 底部功能栏 / 右侧抽屉（P1）：一次只开一个抽屉；_drawerRects 每帧记录抽屉内可点区域
+    this._activeDrawer = null;
+    this._drawerRects = [];
+    this._drawerScrollTop = 0;
+    this._drawerMaxScroll = 0;
+    /** 据点抽屉当前选中详情节点 id（null = 默认取首个己方据点） */
+    this._siteSelectedId = null;
+    /** 人事/系统抽屉快捷入口回调：(kind) => boolean（true=已打开对应面板，面板随后关闭大地图） */
+    this.onOpenPanel = null;
+    /** 多选撤退回调：(marker) => result（宿主转 gateway unit.order.cancel） */
+    this.onCancelOrder = null;
+
+    // 多选（P1）：仅军团标记可入多选，纯 UI 瞬态（不持久化、不进存档）
+    this._selection = new Set();
+    /** 多选条形态：false=C 迷你条 42px（默认）；true=A 单位卡带 66px */
+    this._selectionExpanded = false;
+    /** 待选目标的批量军令：{ key, label }|null（下一次点地图标记即下达） */
+    this._pendingBatchOrder = null;
+    /** 部署子弹层开合（前/中/后） */
+    this._deployMenuOpen = false;
+    /** 多选条每帧可点区域（含部署子菜单） */
+    this._selectionRects = [];
   }
 
   /** 选中/下令回调（宿主转 commands）；null 时只显示。 */
-  setHandlers({ onSelect = null, onCommand = null, onEncounterDecide = null, onNpcSelect = null } = {}) {
+  setHandlers({
+    onSelect = null,
+    onCommand = null,
+    onEncounterDecide = null,
+    onNpcSelect = null,
+    onOpenPanel = null,
+    onCancelOrder = null
+  } = {}) {
     this.onSelect = typeof onSelect === 'function' ? onSelect : null;
     this.onCommand = typeof onCommand === 'function' ? onCommand : null;
     this.onEncounterDecide = typeof onEncounterDecide === 'function' ? onEncounterDecide : null;
     this.onNpcSelect = typeof onNpcSelect === 'function' ? onNpcSelect : null;
+    this.onOpenPanel = typeof onOpenPanel === 'function' ? onOpenPanel : null;
+    this.onCancelOrder = typeof onCancelOrder === 'function' ? onCancelOrder : null;
     return this;
   }
 
@@ -256,6 +350,17 @@ export class WorldMapPanel extends UIElement {
     this._padArmyStickDir = 0;
     this._overlay = null;
     this._zoom = 1;
+    this._minimapCollapsed = false;
+    this._activeDrawer = null;
+    this._drawerRects = [];
+    this._drawerScrollTop = 0;
+    this._drawerMaxScroll = 0;
+    this._siteSelectedId = null;
+    this._selection.clear();
+    this._selectionExpanded = false;
+    this._pendingBatchOrder = null;
+    this._deployMenuOpen = false;
+    this._selectionRects = [];
     this._refreshCities();
     this._refreshLogicNodes();
     this._refreshArmies();
@@ -335,6 +440,13 @@ export class WorldMapPanel extends UIElement {
     this._padArmyStickDir = 0;
     this._crosshair = null;
     this._mapToast = null;
+    this._activeDrawer = null;
+    this._drawerRects = [];
+    this._selection.clear();
+    this._selectionExpanded = false;
+    this._pendingBatchOrder = null;
+    this._deployMenuOpen = false;
+    this._selectionRects = [];
     return false;
   }
 
@@ -350,7 +462,8 @@ export class WorldMapPanel extends UIElement {
     const left = panel.x + PAD;
     const top = panel.y + HEADER_H;
     const width = Math.max(1, panel.w - PAD * 2);
-    const height = Math.max(1, panel.h - HEADER_H - LEGEND_H - PAD / 2);
+    // 底部 66px 功能栏独立成区，地图视口止于功能栏上方 2px。
+    const height = Math.max(1, panel.h - HEADER_H - BOTTOM_BAR_H - 2);
     this._viewport = { left, top, width, height };
     this._applyRegionMetrics();
     // 窗口变化后重新落到新的缩放合法区间（极窄屏可能抬高下限，宽屏可能放宽下限）。
@@ -448,6 +561,27 @@ export class WorldMapPanel extends UIElement {
           this._applyButton(button);
           return true;
         }
+        const barHit = this._barHitAt(mouse.x, mouse.y);
+        if (barHit) {
+          if (barHit.type === 'button') this._toggleDrawer(barHit.key);
+          return true;
+        }
+        const drawerHit = this._drawerHitAt(mouse.x, mouse.y);
+        if (drawerHit) {
+          this._handleDrawerHit(drawerHit);
+          return true;
+        }
+        const selectionHit = this._selectionBarHitAt(mouse.x, mouse.y);
+        if (selectionHit) {
+          this._handleSelectionHit(selectionHit);
+          return true;
+        }
+        const minimapHit = this._minimapHitAt(mouse.x, mouse.y);
+        if (minimapHit) {
+          if (minimapHit === 'toggle') this._minimapCollapsed = !this._minimapCollapsed;
+          else if (minimapHit === 'body') this._panFromMinimap(mouse.x, mouse.y);
+          return true;
+        }
         if (mouseState.isTouch === true) {
           const world = this._screenToWorld(mouse.x, mouse.y);
           if (world) {
@@ -498,15 +632,28 @@ export class WorldMapPanel extends UIElement {
     }
     this._prevTouchCount = touchCount;
 
-    // 滚轮缩放：只在视口内生效，锚点跟随鼠标；缩放后格子/标记/边界一起重算。
     const wheel = inputManager?.consumeWheelDelta?.();
-    if (wheel && Number(wheel.y) !== 0 && this._inViewport(mouse.x, mouse.y)) {
-      this._stopInertia();
-      this._dragSamples = [];
-      const factor = Math.exp(-Number(wheel.y) * 0.0015);
-      this._setZoom(this._zoom * factor, { x: mouse.x, y: mouse.y });
-      this._wasMouseDown = down;
-      return true;
+    if (wheel && Number(wheel.y) !== 0) {
+      // 抽屉内滚轮优先滚动抽屉列表，不缩放地图
+      if (this._activeDrawer) {
+        const drawer = this._drawerRect();
+        if (mouse.x >= drawer.x && mouse.x <= drawer.x + drawer.w
+          && mouse.y >= drawer.y && mouse.y <= drawer.y + drawer.h) {
+          this._drawerScrollTop = Math.max(0, Math.min(this._drawerMaxScroll,
+            this._drawerScrollTop + Number(wheel.y) * 0.6));
+          this._wasMouseDown = down;
+          return true;
+        }
+      }
+      // 滚轮缩放：只在视口内生效，锚点跟随鼠标；缩放后格子/标记/边界一起重算。
+      if (this._inViewport(mouse.x, mouse.y) && !this._minimapHitAt(mouse.x, mouse.y)) {
+        this._stopInertia();
+        this._dragSamples = [];
+        const factor = Math.exp(-Number(wheel.y) * 0.0015);
+        this._setZoom(this._zoom * factor, { x: mouse.x, y: mouse.y });
+        this._wasMouseDown = down;
+        return true;
+      }
     }
 
     if (down && !this._wasMouseDown) {
@@ -523,23 +670,48 @@ export class WorldMapPanel extends UIElement {
         if (button) {
           this._press = this._beginPress('button', button, mouse);
         } else {
-          const ringHit = this._ring.hitTest(mouse.x, mouse.y);
-          if (ringHit) {
-            this._press = this._beginPress('ring', ringHit, mouse);
+          const barHit = this._barHitAt(mouse.x, mouse.y);
+          const drawerHit = barHit ? null : this._drawerHitAt(mouse.x, mouse.y);
+          const selectionHit = (barHit || drawerHit) ? null : this._selectionBarHitAt(mouse.x, mouse.y);
+          if (barHit) {
+            this._press = this._beginPress('bar', barHit.type === 'button' ? barHit.key : null, mouse);
+          } else if (drawerHit) {
+            this._press = this._beginPress('drawer', drawerHit, mouse);
+          } else if (selectionHit) {
+            this._press = this._beginPress('selbar', selectionHit, mouse);
+            if (selectionHit.action !== 'deployToggle' && selectionHit.action !== 'deploy') this._deployMenuOpen = false;
+          } else if (this._deployMenuOpen) {
+            // 部署子弹层打开时点外部：收起并消费本次点击
+            this._deployMenuOpen = false;
+            this._press = this._beginPress('bar', null, mouse);
           } else {
-            const marker = this._markerAt(mouse.x, mouse.y);
-            if (marker) {
-              this._press = this._beginPress('marker', marker, mouse);
+            const minimapHit = this._minimapHitAt(mouse.x, mouse.y);
+            if (minimapHit === 'toggle') {
+              this._press = this._beginPress('minimap', 'toggle', mouse);
+            } else if (minimapHit === 'body') {
+              this._press = this._beginPress('minimap', 'body', mouse);
+              // 按下即跳转到对应位置，继续按住拖动则连续平移视野
+              this._panFromMinimap(mouse.x, mouse.y);
             } else {
-              this._press = null;
-              this._drag = {
-                active: true,
-                moved: false,
-                startX: mouse.x,
-                startY: mouse.y,
-                scrollX: this._scrollX,
-                scrollY: this._scrollY
-              };
+              const ringHit = this._ring.hitTest(mouse.x, mouse.y);
+              if (ringHit) {
+                this._press = this._beginPress('ring', ringHit, mouse);
+              } else {
+                const marker = this._markerAt(mouse.x, mouse.y);
+                if (marker) {
+                  this._press = this._beginPress('marker', marker, mouse);
+                } else {
+                  this._press = null;
+                  this._drag = {
+                    active: true,
+                    moved: false,
+                    startX: mouse.x,
+                    startY: mouse.y,
+                    scrollX: this._scrollX,
+                    scrollY: this._scrollY
+                  };
+                }
+              }
             }
           }
         }
@@ -571,8 +743,10 @@ export class WorldMapPanel extends UIElement {
               startY: this._press.startY,
               target: null
             };
-          } else {
+          } else if (this._press.kind !== 'minimap' && this._press.kind !== 'bar'
+            && this._press.kind !== 'drawer' && this._press.kind !== 'selbar') {
             // 从标记/按钮上开始拖动 → 转为拖图，松开时不再触发点选。
+            // 小地图/底栏/抽屉上的拖动不转拖图（小地图自己平移、抽屉滚动列表、底栏无动作）。
             this._drag = {
               active: true,
               moved: true,
@@ -586,10 +760,16 @@ export class WorldMapPanel extends UIElement {
           }
         }
       }
-      if (this._marchDrag) {
+      if (this._press?.kind === 'minimap' && this._press.payload === 'body') {
+        this._panFromMinimap(mouse.x, mouse.y);
+      } else if (this._press?.kind === 'drawer' && source.moved) {
+        // 抽屉内按住拖动：只滚动列表，不平移地图、不触发按钮
+        this._drawerScrollTop = Math.max(0, Math.min(this._drawerMaxScroll,
+          this._drawerScrollTop + (source.startY - mouse.y)));
+      } else if (this._marchDrag) {
         const world = this._screenToWorld(mouse.x, mouse.y);
         this._marchDrag.target = world ? this._clampWorld(world) : null;
-      } else if (source.moved) {
+      } else if (source.moved && this._press?.kind !== 'bar' && this._press?.kind !== 'selbar') {
         this._scrollX = source.scrollX - dx;
         this._scrollY = source.scrollY - dy;
         this._clampScroll();
@@ -766,6 +946,22 @@ export class WorldMapPanel extends UIElement {
       this._handleRingHit(press.payload);
       return;
     }
+    if (press.kind === 'minimap') {
+      if (press.payload === 'toggle') this._minimapCollapsed = !this._minimapCollapsed;
+      return;
+    }
+    if (press.kind === 'bar') {
+      if (press.payload) this._toggleDrawer(press.payload);
+      return;
+    }
+    if (press.kind === 'drawer') {
+      this._handleDrawerHit(press.payload);
+      return;
+    }
+    if (press.kind === 'selbar') {
+      this._handleSelectionHit(press.payload);
+      return;
+    }
     if (press.kind === 'marker') this._handleMarkerClick(press.payload);
   }
 
@@ -783,6 +979,8 @@ export class WorldMapPanel extends UIElement {
       // 格线已烘焙进静态缓存：切换后必须失效重建才能即时生效。
       this._staticSignature = '';
       this._rebuildStaticCache();
+    } else if (button === 'all') {
+      this._fitAllMap();
     }
   }
 
@@ -804,21 +1002,51 @@ export class WorldMapPanel extends UIElement {
     const button = this._buttonAt(x, y);
     if (button) this._applyButton(button);
     else {
-      const ringHit = this._ring.hitTest(x, y);
-      if (ringHit) this._handleRingHit(ringHit);
-      else {
-        const marker = this._markerAt(x, y);
-        if (marker) this._handleMarkerClick(marker);
+      const barHit = this._barHitAt(x, y);
+      const drawerHit = barHit ? null : this._drawerHitAt(x, y);
+      if (barHit) {
+        if (barHit.type === 'button') this._toggleDrawer(barHit.key);
+      } else if (drawerHit) {
+        this._handleDrawerHit(drawerHit);
+      } else {
+        const selectionHit = this._selectionBarHitAt(x, y);
+        if (selectionHit) {
+          this._handleSelectionHit(selectionHit);
+          return true;
+        }
+        if (this._deployMenuOpen) {
+          // 点部署子菜单外部：收起子菜单并消费本次点击
+          this._deployMenuOpen = false;
+          return true;
+        }
+        const minimapHit = this._minimapHitAt(x, y);
+        if (minimapHit === 'toggle') this._minimapCollapsed = !this._minimapCollapsed;
+        else if (minimapHit === 'body') this._panFromMinimap(x, y);
         else {
-          const wasExpedition = this._ring.activeTab === 'expedition';
-          this._awaitTargetOrder = null;
-          if (wasExpedition && this._defaultExpeditionOrder()) {
-            this._ring.close();
-          } else {
-            this._ring.close();
-            this._selected = null;
-            this._pendingOrder = null;
-            this._overlay = null;
+          const ringHit = this._ring.hitTest(x, y);
+          if (ringHit) this._handleRingHit(ringHit);
+          else {
+            const marker = this._markerAt(x, y);
+            if (marker) this._handleMarkerClick(marker);
+            else {
+              const wasExpedition = this._ring.activeTab === 'expedition';
+              this._awaitTargetOrder = null;
+              this._pendingBatchOrder = null;
+              this._deployMenuOpen = false;
+              // 点地图空白：清空多选（纯 UI 瞬态）
+              this._clearSelection();
+              if (wasExpedition && this._defaultExpeditionOrder()) {
+                this._ring.close();
+              } else {
+                this._ring.close();
+                this._selected = null;
+                this._pendingOrder = null;
+                this._overlay = null;
+              }
+              // 点地图空白：收起抽屉（再点按钮/× 亦可关闭）
+              this._activeDrawer = null;
+              this._drawerRects = [];
+            }
           }
         }
       }
@@ -852,14 +1080,21 @@ export class WorldMapPanel extends UIElement {
     ctx.fillText('大地图', panel.x + PAD, panel.y + HEADER_H / 2 + 2);
 
     this._renderButtons(ctx, panel);
+    this._renderZoomBadge(ctx, panel);
     // 军团位置/路线逐帧变化（战略刻），每帧重取；不做任何通行计算。
     this._refreshArmies();
     this._renderMap(ctx);
-    this._renderLegend(ctx, panel);
+    // 鹰眼小地图 + 位置标签（地图视口内浮层；指令环/浮层/弹窗仍在其上）
+    this._renderMinimap(ctx);
+    this._renderLocationBadge(ctx);
+    this._renderSelectionBar(ctx);
     this._renderCommandRing(ctx);
     this._renderMarchDrag(ctx);
     // 军团详情浮层（点军团旗打开）盖在指令环之上
     this._renderArmyOverlay(ctx);
+    // 底部 66px 功能栏 + 右侧覆盖式抽屉（抽屉在小地图/地图之上、模态弹窗之下）
+    this._renderBottomBar(ctx, panel);
+    this._renderDrawer(ctx);
     this._renderEncounter(ctx, panel);
     // 移动命令十字选点 + 提示浮条（2026-12-06；盖在全部地图元素之上）
     this._renderMoveCrosshair(ctx);
@@ -1020,6 +1255,7 @@ export class WorldMapPanel extends UIElement {
         kind: node.kind || 'junction',
         name: node.name || state?.name || String(node.id),
         factionId: state?.factionId || node.ownerFactionId || '',
+        refId: node.ref?.id != null ? String(node.ref.id) : null,
         x,
         y
       });
@@ -1056,6 +1292,18 @@ export class WorldMapPanel extends UIElement {
         siege: state.siege && typeof state.siege === 'object' ? state.siege : null
       });
     }
+    // 多选失效清理：已歼灭/合流的军团自动移出选择集（每次刷新后）
+    if (this._selection && this._selection.size > 0) {
+      const alive = new Set(this._armies.map(army => String(army.id)));
+      for (const id of Array.from(this._selection)) {
+        if (!alive.has(String(id))) this._selection.delete(id);
+      }
+      if (this._selection.size === 0) {
+        this._selectionExpanded = false;
+        this._pendingBatchOrder = null;
+        this._deployMenuOpen = false;
+      }
+    }
   }
 
   /** 建筑前 NPC 标记（解锁事实由数据源给出；面板只负责置灰与命中）。 */
@@ -1087,6 +1335,8 @@ export class WorldMapPanel extends UIElement {
 
   /** 命中标记：军团 > 建筑 NPC > 逻辑节点 > 旧城池推导（16px 命中半径，圆点 10px）。 */
   _markerAt(x, y) {
+    // 鹰眼小地图/右侧抽屉/多选条覆盖区优先归它们处理，避免穿透点中底下标记
+    if (this._minimapHitAt(x, y) || this._drawerHitAt(x, y) || this._selectionBarHitAt(x, y)) return null;
     const legacies = this._logicNodes.length === 0
       ? this._cities.map(city => ({ ...city, kind: 'city' }))
       : [];
@@ -1131,6 +1381,17 @@ export class WorldMapPanel extends UIElement {
       });
       return;
     }
+    // 多选批量军令待选目标：点中标记即向所选军团逐条下达（共享目标允许）
+    const pendingBatch = this._pendingBatchOrder;
+    if (pendingBatch) {
+      this._pendingBatchOrder = null;
+      this._issueBatchCommand(pendingBatch.key, {
+        target: { x: marker.x, y: marker.y, nodeId: marker.id || null },
+        targetMarker: marker,
+        label: pendingBatch.label
+      });
+      return;
+    }
     const pending = this._pendingOrder;
     if (pending) {
       this._pendingOrder = null;
@@ -1146,6 +1407,11 @@ export class WorldMapPanel extends UIElement {
     // 军团旗：与城池同款指令环（2026-12-05 用户裁定「点击兵团要能进行军团操作，与城池类似」）；
     // 围城军团保留详情浮层（围城期指令锁定，战报与亲自介入按钮仍在浮层）。
     if (marker?.kind === 'army') {
+      // 已有多选时点击军团旗 = 追加/取消（无多选时保持原样单选开指令环）
+      if (this._selection.size > 0) {
+        this._toggleArmySelection(marker.id);
+        return;
+      }
       if (marker.siege) {
         this._openArmyOverlay(marker);
         return;
@@ -1458,6 +1724,8 @@ export class WorldMapPanel extends UIElement {
     if (code === 'raidTargetNotVillage') return '劫掠目标必须是敌方或中立村镇';
     if (code === 'raidTargetFriendly') return '不能劫掠己方村镇';
     if (code === 'raidTargetInvalid') return '目标无效：请选择村镇';
+    if (code === 'noOrder') return '该军团当前没有可撤退的指令';
+    if (code === 'unknownUnit') return '军团不存在';
     if (code === 'targetRequired' || code === 'unknownOrder') return '指令无效';
     return '指令无法执行';
   }
@@ -1822,7 +2090,8 @@ export class WorldMapPanel extends UIElement {
       recenter: { x: panel.x + panel.w - PAD - size * 2 - 8, y: top, w: size, h: size, label: '回' },
       zoomIn: { x: panel.x + panel.w - PAD - size * 3 - 16, y: top, w: size, h: size, label: '＋' },
       zoomOut: { x: panel.x + panel.w - PAD - size * 4 - 24, y: top, w: size, h: size, label: '－' },
-      grid: { x: panel.x + panel.w - PAD - size * 5 - 32, y: top, w: size, h: size, label: '格' }
+      grid: { x: panel.x + panel.w - PAD - size * 5 - 32, y: top, w: size, h: size, label: '格' },
+      all: { x: panel.x + panel.w - PAD - size * 6 - 40, y: top, w: size, h: size, label: '全' }
     };
   }
 
@@ -2371,12 +2640,575 @@ export class WorldMapPanel extends UIElement {
     });
   }
 
-  _renderLegend(ctx, panel) {
-    const y = panel.y + panel.h - LEGEND_H / 2 + 4;
-    let x = panel.x + PAD;
+  // ─── 鹰眼小地图 / 缩放定位（P1） ─────────────────────────
+
+  /** 鹰眼小地图矩形（展开 196×120；折叠后 32×32 小钮）；抽屉打开时左移避让。 */
+  _minimapRect() {
+    const view = this._viewport;
+    const drawer = this._activeDrawer ? this._drawerRect() : null;
+    const right = drawer
+      ? drawer.x - DRAWER_MINIMAP_GAP
+      : view.left + view.width - MINIMAP_MARGIN;
+    const w = this._minimapCollapsed ? MINIMAP_COLLAPSED_SIZE : MINIMAP_WIDTH;
+    const h = this._minimapCollapsed ? MINIMAP_COLLAPSED_SIZE : MINIMAP_HEIGHT;
+    const x = Math.max(view.left + 8, right - w);
+    return {
+      x,
+      y: view.top + view.height - MINIMAP_BOTTOM_GAP - h,
+      w,
+      h
+    };
+  }
+
+  /** 小地图右上角折叠/展开钮矩形（折叠时整个小钮即热区）。 */
+  _minimapToggleRect() {
+    const rect = this._minimapRect();
+    if (this._minimapCollapsed) return rect;
+    return {
+      x: rect.x + rect.w - 6 - MINIMAP_BUTTON_SIZE,
+      y: rect.y + 6,
+      w: MINIMAP_BUTTON_SIZE,
+      h: MINIMAP_BUTTON_SIZE
+    };
+  }
+
+  /** 小地图命中：'toggle' 折叠钮 | 'body' 小地图本体 | null。 */
+  _minimapHitAt(x, y) {
+    if (!this.visible) return null;
+    const inside = r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+    const rect = this._minimapRect();
+    if (this._minimapCollapsed) return inside(rect) ? 'toggle' : null;
+    if (inside(this._minimapToggleRect())) return 'toggle';
+    return inside(rect) ? 'body' : null;
+  }
+
+  /** 小地图坐标 → 把大地图视野中心移到对应全图位置（按住拖动时连续调用实现平移）。 */
+  _panFromMinimap(x, y) {
+    if (this._minimapCollapsed || !(this._mapWidth > 0) || !(this._mapHeight > 0)) return;
+    const rect = this._minimapRect();
+    const nx = Math.max(0, Math.min(1, (x - rect.x) / Math.max(1, rect.w)));
+    const ny = Math.max(0, Math.min(1, (y - rect.y) / Math.max(1, rect.h)));
+    this._stopInertia();
+    this._dragSamples = [];
+    this._scrollX = nx * this._mapWidth - this._viewport.width / 2;
+    this._scrollY = ny * this._mapHeight - this._viewport.height / 2;
+    this._clampScroll();
+  }
+
+  /** 当前可视面积占全图比例（0~1，用于「视野 25%」）。 */
+  _visibleAreaRatio() {
+    if (!(this._mapWidth > 0) || !(this._mapHeight > 0)) return 1;
+    const rw = Math.min(1, this._viewport.width / this._mapWidth);
+    const rh = Math.min(1, this._viewport.height / this._mapHeight);
+    return Math.max(0.01, Math.min(1, rw * rh));
+  }
+
+  /** 「全」按钮：缩放到整图适配并居中（一步看全图）。 */
+  _fitAllMap() {
+    this._stopInertia();
+    this._dragSamples = [];
+    const limits = this._zoomLimits();
+    if (Math.abs(this._zoom - limits.min) > 0.0001) this._setZoom(limits.min);
+    this._scrollX = (this._mapWidth - this._viewport.width) / 2;
+    this._scrollY = (this._mapHeight - this._viewport.height) / 2;
+    this._clampScroll();
+  }
+
+  /** 顶栏缩放胶囊：`缩放 100% · 视野 45%`（放在「全」按钮左侧）。 */
+  _renderZoomBadge(ctx, panel) {
+    if (!(this._baseMapWidth > 0)) return;
+    const allRect = this._buttonRects().all;
+    if (!allRect) return;
+    const text = `缩放 ${Math.round(this._zoom * 100)}% · 视野 ${Math.round(this._visibleAreaRatio() * 100)}%`;
+    ctx.save();
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    const padX = 10;
+    const h = 22;
+    const w = Math.ceil(ctx.measureText(text).width + padX * 2);
+    const x = allRect.x - 8 - w;
+    const y = allRect.y + (allRect.h - h) / 2;
+    this._roundRect(ctx, x, y, w, h, h / 2);
+    ctx.fillStyle = 'rgba(60, 50, 38, 0.7)';
+    ctx.fill();
+    ctx.strokeStyle = '#8B7355';
+    ctx.lineWidth = 1;
+    this._roundRect(ctx, x, y, w, h, h / 2);
+    ctx.stroke();
+    ctx.fillStyle = '#f0d9a8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /** 位置标签（视口左上）：最近地标名 + 视野占比。 */
+  _renderLocationBadge(ctx) {
+    if (!(this._baseMapWidth > 0)) return;
+    const view = this._viewport;
+    const centerWorld = this._screenToWorld(view.left + view.width / 2, view.top + view.height / 2);
+    let name = '';
+    if (centerWorld) {
+      let best = null;
+      let bestDist = Infinity;
+      const consider = (list) => {
+        for (const entry of Array.isArray(list) ? list : []) {
+          if (!entry) continue;
+          const ex = Number(entry.x);
+          const ey = Number(entry.y);
+          if (!Number.isFinite(ex) || !Number.isFinite(ey)) continue;
+          const d = (ex - centerWorld.x) ** 2 + (ey - centerWorld.y) ** 2;
+          if (d < bestDist) { bestDist = d; best = entry; }
+        }
+      };
+      consider(this._logicNodes);
+      consider(this._cities);
+      name = best?.name ? String(best.name) : '';
+    }
+    const text = `${name || '当前区域'}周边 · 视野 ${Math.round(this._visibleAreaRatio() * 100)}%`;
+    ctx.save();
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    const dot = 6;
+    const padX = 9;
+    const gap = 6;
+    const h = 22;
+    const w = Math.ceil(padX * 2 + dot + gap + ctx.measureText(text).width);
+    const x = view.left + 12;
+    const y = view.top + 12;
+    this._roundRect(ctx, x, y, w, h, h / 2);
+    ctx.fillStyle = 'rgba(20, 17, 12, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(139, 115, 85, 0.8)';
+    ctx.lineWidth = 1;
+    this._roundRect(ctx, x, y, w, h, h / 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9b0';
+    ctx.beginPath();
+    ctx.arc(x + padX + dot / 2, y + h / 2, dot / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f0d9a8';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText(text, x + padX + dot + gap, y + h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /** 右下鹰眼小地图：全图缩略 + 据点/军团/玩家点位 + 金色视野框 + 折叠钮。 */
+  _renderMinimap(ctx) {
+    if (!(this._baseMapWidth > 0)) return;
+    const rect = this._minimapRect();
+    ctx.save();
+    if (this._minimapCollapsed) {
+      this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 6);
+      ctx.fillStyle = 'rgba(20, 15, 10, 0.90)';
+      ctx.fill();
+      ctx.strokeStyle = '#8B7355';
+      ctx.lineWidth = 2;
+      this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 6);
+      ctx.stroke();
+      ctx.fillStyle = '#f0d9a8';
+      ctx.font = 'bold 14px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('图', rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+      ctx.restore();
+      return;
+    }
+
+    // 背板 + 圆角裁剪
+    ctx.save();
+    this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 6);
+    ctx.fillStyle = 'rgba(20, 15, 10, 0.90)';
+    ctx.fill();
+    ctx.clip();
+
+    // 全图缩略底图（复用静态地图缓存，cover 裁剪）
+    const cache = this._staticCanvas;
+    const cw = cache ? (cache.width || 0) : 0;
+    const ch = cache ? (cache.height || 0) : 0;
+    if (cw > 0 && ch > 0) {
+      const scale = Math.max(rect.w / cw, rect.h / ch);
+      const sw = rect.w / scale;
+      const sh = rect.h / scale;
+      ctx.drawImage(cache, (cw - sw) / 2, (ch - sh) / 2, sw, sh, rect.x, rect.y, rect.w, rect.h);
+    }
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.22)';
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+    // 世界坐标 → 小地图像素
+    const toMini = (wx, wy) => {
+      const map = this.worldToMap(wx, wy);
+      return {
+        x: rect.x + (map.x / Math.max(1, this._mapWidth)) * rect.w,
+        y: rect.y + (map.y / Math.max(1, this._mapHeight)) * rect.h
+      };
+    };
+    const insideRect = p => p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h;
+    const drawSite = (entry) => {
+      if (!entry) return;
+      const wx = Number(entry.x);
+      const wy = Number(entry.y);
+      if (!Number.isFinite(wx) || !Number.isFinite(wy)) return;
+      const p = toMini(wx, wy);
+      if (!insideRect(p)) return;
+      ctx.fillStyle = CITY_FACTION_COLORS[entry.factionId] || CITY_DEFAULT_COLOR;
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(p.x - 2, p.y - 2, 4, 4);
+    };
+    for (const node of this._logicNodes) drawSite(node);
+    for (const city of (this._logicNodes.length === 0 ? this._cities : [])) drawSite(city);
+
+    const playerFaction = this._providers.getPlayerFactionId?.() || null;
+    for (const army of this._armies) {
+      const p = toMini(army.x, army.y);
+      if (!insideRect(p)) continue;
+      const own = playerFaction != null && String(army.factionId || '') === String(playerFaction);
+      const selected = this._selected?.id === army.id;
+      ctx.fillStyle = own ? '#e8c25a' : (CITY_FACTION_COLORS[army.factionId] || '#5b8fc9');
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, selected ? 3 : 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      if (selected) {
+        ctx.strokeStyle = '#ffe9b0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    const player = this._playerWorldPosition();
+    if (player) {
+      const p = toMini(player.x, player.y);
+      if (insideRect(p)) {
+        ctx.fillStyle = '#59d96b';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // 当前视野框：金色 + 10% 填充 + 左上/右下角标
+    if (this._mapWidth > 0 && this._mapHeight > 0) {
+      const rx = rect.x + (this._scrollX / this._mapWidth) * rect.w;
+      const ry = rect.y + (this._scrollY / this._mapHeight) * rect.h;
+      const rw = (this._viewport.width / this._mapWidth) * rect.w;
+      const rh = (this._viewport.height / this._mapHeight) * rect.h;
+      const left = Math.max(rect.x, Math.min(rect.x + rect.w, rx));
+      const top = Math.max(rect.y, Math.min(rect.y + rect.h, ry));
+      const right = Math.max(rect.x, Math.min(rect.x + rect.w, rx + rw));
+      const bottom = Math.max(rect.y, Math.min(rect.y + rect.h, ry + rh));
+      const vw = Math.max(2, right - left);
+      const vh = Math.max(2, bottom - top);
+      ctx.fillStyle = 'rgba(255, 233, 176, 0.10)';
+      ctx.fillRect(left, top, vw, vh);
+      ctx.strokeStyle = '#ffe9b0';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(left + 0.75, top + 0.75, Math.max(1, vw - 1.5), Math.max(1, vh - 1.5));
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(left, top + 7);
+      ctx.lineTo(left, top);
+      ctx.lineTo(left + 7, top);
+      ctx.moveTo(right, bottom - 7);
+      ctx.lineTo(right, bottom);
+      ctx.lineTo(right - 7, bottom);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 外框描边
+    this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 6);
+    ctx.strokeStyle = '#8B7355';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 左上标题「全图」
+    ctx.fillStyle = '#f0d9a8';
+    ctx.font = 'bold 10px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 3;
+    ctx.fillText('全图', rect.x + 8, rect.y + 6);
+    ctx.shadowBlur = 0;
+
+    // 右上折叠钮 ▾
+    const btn = this._minimapToggleRect();
+    this._roundRect(ctx, btn.x, btn.y, btn.w, btn.h, 4);
+    ctx.fillStyle = 'rgba(20, 15, 10, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = '#8B7355';
+    ctx.lineWidth = 1;
+    this._roundRect(ctx, btn.x, btn.y, btn.w, btn.h, 4);
+    ctx.stroke();
+    ctx.fillStyle = '#f0d9a8';
+    ctx.font = 'bold 11px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('▾', btn.x + btn.w / 2, btn.y + btn.h / 2 + 1);
+    ctx.restore();
+  }
+
+  // ─── 底部功能栏 / 右侧抽屉（P1 战役层入口） ─────────────
+
+  _bottomBarRect() {
+    const panel = this._panelRect();
+    return { x: panel.x, y: panel.y + panel.h - BOTTOM_BAR_H, w: panel.w, h: BOTTOM_BAR_H };
+  }
+
+  _barButtonRects() {
+    const bar = this._bottomBarRect();
+    const panel = this._panelRect();
+    const ratio = Math.min(1, panel.h / 720);
+    const size = Math.max(48, Math.round(BAR_BUTTON_SIZE * ratio));
+    const gap = Math.max(8, Math.round(BAR_BUTTON_GAP * ratio));
+    const y = bar.y + Math.max(0, Math.round((bar.h - size) / 2));
+    return BAR_ITEMS.map((item, index) => ({
+      ...item,
+      x: bar.x + PAD + index * (size + gap),
+      y,
+      w: size,
+      h: size
+    }));
+  }
+
+  /** 底栏命中：按钮（禁用返回 bar 吞掉点击，不响应）/ 底栏空白 / null。 */
+  _barHitAt(x, y) {
+    if (!this.visible) return null;
+    for (const rect of this._barButtonRects()) {
+      if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
+        return rect.disabled ? { type: 'bar' } : { type: 'button', key: rect.key };
+      }
+    }
+    const bar = this._bottomBarRect();
+    if (x >= bar.x && x <= bar.x + bar.w && y >= bar.y && y <= bar.y + bar.h) return { type: 'bar' };
+    return null;
+  }
+
+  /** 右侧抽屉矩形（覆盖式浮层，不压缩地图视口）。 */
+  _drawerRect() {
+    const view = this._viewport;
+    const w = Math.min(DRAWER_W, Math.max(220, view.width - PAD * 2));
+    return {
+      x: view.left + view.width - w,
+      y: view.top + 8,
+      w,
+      h: Math.max(180, view.height - 16)
+    };
+  }
+
+  _drawerHitAt(x, y) {
+    if (!this.visible || !this._activeDrawer) return null;
+    const rect = this._drawerRect();
+    if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) return null;
+    for (const item of this._drawerRects) {
+      if (x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h) return item;
+    }
+    return { type: 'body', action: null };
+  }
+
+  _toggleDrawer(key) {
+    const item = BAR_ITEMS.find(entry => entry.key === key);
+    if (!item || item.disabled) return false;
+    if (this._activeDrawer === key) {
+      this._activeDrawer = null;
+      this._drawerRects = [];
+      return false;
+    }
+    this._activeDrawer = key;
+    this._drawerRects = [];
+    this._drawerScrollTop = 0;
+    this._drawerMaxScroll = 0;
+    this._siteSelectedId = null;
+    this._ring.close();
+    this._overlay = null;
+    this._pendingOrder = null;
+    return true;
+  }
+
+  /** 抽屉内可点区域动作分发（按钮/行/关闭/快捷面板）。 */
+  _handleDrawerHit(hit) {
+    const action = hit?.action;
+    if (!action) return;
+    if (action === 'close') {
+      this._activeDrawer = null;
+      this._drawerRects = [];
+      return;
+    }
+    if (action === 'closeMap') {
+      this.close();
+      return;
+    }
+    if (action === 'openPanel') {
+      const kind = hit.kind || '';
+      let opened = null;
+      try {
+        opened = this.onOpenPanel?.(kind);
+      } catch {
+        opened = false;
+      }
+      if (opened === true) this.close();
+      else this._showMapToast('该功能暂未开放');
+      return;
+    }
+    if (action === 'armyRow') {
+      this._toggleArmySelection(hit.id);
+      return;
+    }
+    if (action === 'siteRow') {
+      this._siteSelectedId = String(hit.id || '');
+      return;
+    }
+    if (action === 'locateArmy') {
+      const army = this._armies.find(entry => String(entry.id) === String(hit.id));
+      if (army) this._focusMarker(army, { select: false });
+      return;
+    }
+    if (action === 'locateNode') {
+      const node = this._logicNodes.find(entry => String(entry.id) === String(hit.id))
+        || this._cities.find(entry => String(entry.id) === String(hit.id));
+      if (node) this._focusMarker(node, { select: false });
+      return;
+    }
+    if (action === 'openEncounter') {
+      const encounter = this._providers.getPendingEncounter?.() || null;
+      if (encounter) {
+        const target = this._armies.find(entry => String(entry.id) === String(encounter.unitId))
+          || this._logicNodes.find(entry => String(entry.id) === String(encounter.nodeId))
+          || null;
+        if (target) this._focusMarker(target, { select: false });
+      }
+      this._activeDrawer = null;
+      this._drawerRects = [];
+    }
+  }
+
+  /** 将视口居中到标记；select=true 时打开指令环（军团行）。 */
+  _focusMarker(marker, { select = false } = {}) {
+    if (!marker) return false;
+    if (this._mapWidth > 0 && this._mapHeight > 0) {
+      const map = this.worldToMap(marker.x, marker.y);
+      this._scrollX = map.x - this._viewport.width / 2;
+      this._scrollY = map.y - this._viewport.height / 2;
+      this._clampScroll();
+    }
+    if (select) this._selectMarker(marker);
+    else this._selected = marker;
+    return true;
+  }
+
+  /** 己方军团（玩家势力未知时退回全部；与军团抽屉口径一致）。 */
+  _ownArmies() {
+    const playerFaction = this._providers.getPlayerFactionId?.() || null;
+    if (playerFaction == null) return this._armies.slice();
+    return this._armies.filter(army => String(army.factionId || '') === String(playerFaction));
+  }
+
+  /** 己方据点（worldLogic 优先，缺失时退回城池推导）。 */
+  _ownSites() {
+    const playerFaction = this._providers.getPlayerFactionId?.() || null;
+    const nodes = this._logicNodes.length > 0
+      ? this._logicNodes
+      : this._cities.map(city => ({ ...city, kind: 'city' }));
+    if (playerFaction == null) return nodes.slice();
+    return nodes.filter(node => String(node.factionId || '') === String(playerFaction));
+  }
+
+  _barBadge(key) {
+    if (key === 'army') return this._selection?.size || 0;
+    if (key === 'military') {
+      let count = 0;
+      if (this._providers.getPendingEncounter?.()) count += 1;
+      for (const army of this._ownArmies()) if (army.siege) count += 1;
+      return count;
+    }
+    return 0;
+  }
+
+  _renderBottomBar(ctx, panel) {
+    const bar = this._bottomBarRect();
+    ctx.save();
+    ctx.fillStyle = 'rgba(16, 13, 10, 0.92)';
+    ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+    ctx.strokeStyle = 'rgba(139, 115, 85, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bar.x + PAD, bar.y + 0.5);
+    ctx.lineTo(bar.x + bar.w - PAD, bar.y + 0.5);
+    ctx.stroke();
+
+    const rects = this._barButtonRects();
+    for (const rect of rects) {
+      const active = this._activeDrawer === rect.key;
+      this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
+      if (rect.disabled) ctx.fillStyle = 'rgba(40, 38, 34, 0.78)';
+      else if (active) ctx.fillStyle = 'rgba(70, 58, 40, 0.95)';
+      else ctx.fillStyle = 'rgba(40, 40, 40, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = rect.disabled ? 'rgba(120, 112, 100, 0.55)' : (active ? '#f0d9a8' : '#8f8f8f');
+      ctx.lineWidth = 2;
+      this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `bold ${rect.disabled ? 15 : 17}px system-ui, "Microsoft YaHei", sans-serif`;
+      ctx.fillStyle = rect.disabled ? 'rgba(190, 182, 165, 0.45)' : '#f0d9a8';
+      ctx.fillText(rect.glyph, rect.x + rect.w / 2, rect.y + (rect.disabled ? 30 : 20));
+      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = rect.disabled ? 'rgba(190, 182, 165, 0.45)' : (active ? '#fff4d6' : '#dddddd');
+      ctx.fillText(rect.label, rect.x + rect.w / 2, rect.y + (rect.disabled ? 44 : 39));
+
+      if (rect.disabled) {
+        // 顶部「建设中」条（P1 置灰不可点、不响应）
+        this._roundRect(ctx, rect.x + 1, rect.y + 1, rect.w - 2, 13, 5);
+        ctx.fillStyle = 'rgba(96, 52, 36, 0.95)';
+        ctx.fill();
+        ctx.fillStyle = '#f0c9a8';
+        ctx.font = 'bold 8.5px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('建设中', rect.x + rect.w / 2, rect.y + 7.5);
+      } else {
+        const badge = this._barBadge(rect.key);
+        if (badge > 0) {
+          const bx = rect.x + rect.w - 4;
+          const by = rect.y + 5;
+          ctx.beginPath();
+          ctx.arc(bx, by, 8, 0, Math.PI * 2);
+          ctx.fillStyle = rect.key === 'army' ? '#e8c25a' : '#c9442f';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = rect.key === 'army' ? '#1c1710' : '#fff3e0';
+          ctx.font = 'bold 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badge > 9 ? '9+' : String(badge), bx, by + 0.5);
+        }
+      }
+    }
+    this._renderLegend(ctx, panel, rects);
+    ctx.restore();
+  }
+
+  /** 底栏右侧：地形图例 + 操作提示（空间不足时自动让位不画）。 */
+  _renderLegend(ctx, panel, barButtons = null) {
+    const bar = this._bottomBarRect();
+    const buttons = Array.isArray(barButtons) ? barButtons : this._barButtonRects();
+    const lastButton = buttons[buttons.length - 1] || null;
+    const buttonsEnd = lastButton ? lastButton.x + lastButton.w : panel.x + PAD;
     const items = [
       { color: TERRAIN_COLORS.mountain, label: '山脉' },
       { color: TERRAIN_COLORS.forest, label: '森林' },
@@ -2384,19 +3216,1219 @@ export class WorldMapPanel extends UIElement {
       { color: TERRAIN_COLORS.plain, label: '平原' }
       // 通行状态格子底色已移除：通行关系由编辑器配置的路径边线表达，图例不再列出五态色块
     ];
+    const hint = 'M / ESC 关闭地图 → 回到当前 ARPG 场景 · 拖动查看 · 滚轮/＋－缩放';
+    ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textBaseline = 'middle';
+    let legendW = 0;
+    for (const item of items) legendW += 20 + ctx.measureText(item.label).width + 18;
+    legendW = Math.max(0, legendW - 18);
+    const hintW = ctx.measureText(hint).width;
+    const blockW = Math.max(legendW, hintW);
+    const right = bar.x + bar.w - PAD;
+    const x0 = right - blockW;
+    if (x0 < buttonsEnd + 16) return;
+    let x = x0;
+    const legendY = bar.y + 23;
+    ctx.textAlign = 'left';
     for (const item of items) {
       ctx.fillStyle = item.color;
-      ctx.fillRect(x, y - 6, 14, 12);
+      ctx.fillRect(x, legendY - 6, 14, 12);
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
       ctx.lineWidth = 1;
-      ctx.strokeRect(x, y - 6, 14, 12);
+      ctx.strokeRect(x, legendY - 6, 14, 12);
       ctx.fillStyle = '#cbb98f';
-      ctx.fillText(item.label, x + 20, y);
+      ctx.fillText(item.label, x + 20, legendY);
       x += 20 + ctx.measureText(item.label).width + 18;
     }
-    ctx.fillStyle = 'rgba(203, 185, 143, 0.75)';
+    ctx.fillStyle = 'rgba(203, 185, 143, 0.8)';
     ctx.textAlign = 'right';
-    ctx.fillText('M / ESC 关闭 · 拖动查看 · 滚轮/＋－缩放', panel.x + panel.w - PAD, y);
+    ctx.fillText(hint, right, bar.y + 46);
+  }
+
+  _drawerMeta(kind) {
+    switch (kind) {
+      case 'army': return { title: '我的军团', hint: '点军团行勾选多选 · 再点取消 · 底部条批量下令' };
+      case 'site': return { title: '我的据点', hint: '点据点切换详情 · 可地图定位' };
+      case 'military': return { title: '军务', hint: '点「定位」跳转地图 · 再点「军务」或 × 关闭' };
+      case 'personnel': return { title: '人事', hint: '再点「人事」或 × 关闭' };
+      case 'system': return { title: '系统', hint: '再点「系统」或 × 关闭' };
+      default: return { title: '', hint: '' };
+    }
+  }
+
+  _drawerStatusText(kind) {
+    if (kind === 'army') {
+      const selectedCount = this._selection?.size || 0;
+      return selectedCount > 0 ? `已选 ${selectedCount} 支` : `共 ${this._ownArmies().length} 支`;
+    }
+    if (kind === 'site') return `共 ${this._ownSites().length} 处`;
+    if (kind === 'military') {
+      const pending = this._providers.getPendingEncounter?.() ? 1 : 0;
+      const sieges = this._ownArmies().filter(army => army.siege).length;
+      return `待决 ${pending} · 围城 ${sieges}`;
+    }
+    return '';
+  }
+
+  /** 右侧覆盖式抽屉：标题/关闭钮/可滚内容/滚动条/底提示（内容只读投影）。 */
+  _renderDrawer(ctx) {
+    this._drawerRects = [];
+    const kind = this._activeDrawer;
+    if (!kind) return;
+    const rect = this._drawerRect();
+    const meta = this._drawerMeta(kind);
+    const status = this._drawerStatusText(kind);
+    const scrollTop = Math.max(0, this._drawerScrollTop);
+    ctx.save();
+
+    // 背板 + 阴影 + 金边
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
+    this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+    ctx.fillStyle = 'rgba(24, 20, 15, 0.955)';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = '#8B7355';
+    ctx.lineWidth = 1.5;
+    this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+    ctx.stroke();
+
+    // 标题 + 状态 + 关闭钮
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 15px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#f0d9a8';
+    ctx.fillText(meta.title, rect.x + 14, rect.y + 20);
+    const closeRect = { x: rect.x + rect.w - 14 - 22, y: rect.y + 9, w: 22, h: 22 };
+    if (status) {
+      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#c9bfa8';
+      ctx.textAlign = 'right';
+      ctx.fillText(status, closeRect.x - 8, rect.y + 21, Math.max(40, closeRect.x - 8 - rect.x - 86));
+    }
+    ctx.fillStyle = 'rgba(120, 40, 40, 0.85)';
+    this._roundRect(ctx, closeRect.x, closeRect.y, closeRect.w, closeRect.h, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(196, 154, 82, 0.8)';
+    ctx.lineWidth = 1;
+    this._roundRect(ctx, closeRect.x, closeRect.y, closeRect.w, closeRect.h, 4);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9e9';
+    ctx.font = 'bold 12px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('✕', closeRect.x + closeRect.w / 2, closeRect.y + closeRect.h / 2 + 1);
+    this._drawerRects.push({ type: 'item', ...closeRect, action: 'close' });
+
+    // 标题分隔线
+    ctx.strokeStyle = 'rgba(139, 115, 85, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rect.x + 12, rect.y + 43.5);
+    ctx.lineTo(rect.x + rect.w - 12, rect.y + 43.5);
+    ctx.stroke();
+
+    const clipTop = rect.y + 46;
+    const clipBottom = rect.y + rect.h - 24;
+    const startY = rect.y + 54 - scrollTop;
+    const area = {
+      x: rect.x + 14,
+      w: rect.w - 28 - 6,
+      top: startY,
+      clipTop,
+      clipBottom
+    };
+    const register = (x, y, w, h, action, extra = {}) => {
+      if (y + h < clipTop || y > clipBottom) return;
+      this._drawerRects.push({ type: 'item', x, y, w, h, action, ...extra });
+    };
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x + 1, clipTop, rect.w - 2, Math.max(1, clipBottom - clipTop));
+    ctx.clip();
+
+    let endY = startY;
+    if (kind === 'army') endY = this._drawArmyDrawerContent(ctx, area, register);
+    else if (kind === 'site') endY = this._drawSiteDrawerContent(ctx, area, register);
+    else if (kind === 'military') endY = this._drawMilitaryDrawerContent(ctx, area, register);
+    else if (kind === 'personnel') endY = this._drawPersonnelDrawerContent(ctx, area, register);
+    else if (kind === 'system') endY = this._drawSystemDrawerContent(ctx, area, register);
+    ctx.restore();
+
+    // 滚动高度统计与夹紧（下一帧生效，单帧误差可接受）
+    const contentHeight = Math.max(0, endY - startY);
+    const viewHeight = Math.max(1, clipBottom - clipTop);
+    this._drawerMaxScroll = Math.max(0, contentHeight - viewHeight + 4);
+    if (this._drawerScrollTop > this._drawerMaxScroll) this._drawerScrollTop = this._drawerMaxScroll;
+
+    // 滚动条
+    if (this._drawerMaxScroll > 0) {
+      const trackX = rect.x + rect.w - 8;
+      const trackY = clipTop + 4;
+      const trackH = Math.max(10, viewHeight - 8);
+      const thumbH = Math.max(18, Math.round(trackH * Math.min(1, viewHeight / Math.max(viewHeight, contentHeight))));
+      const thumbY = trackY + Math.round((trackH - thumbH) * Math.min(1, this._drawerScrollTop / this._drawerMaxScroll));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      this._roundRect(ctx, trackX, trackY, 3, trackH, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(240, 217, 168, 0.5)';
+      this._roundRect(ctx, trackX, thumbY, 3, thumbH, 2);
+      ctx.fill();
+    }
+
+    // 底部提示
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(203, 185, 143, 0.7)';
+    ctx.fillText(meta.hint, rect.x + 14, rect.y + rect.h - 13, rect.w - 28);
+    ctx.restore();
+  }
+
+  /** 抽屉内小按钮（暗底金边，与军团浮层按钮同观感）。 */
+  _drawDrawerButton(ctx, x, y, w, h, label, active = false) {
+    this._roundRect(ctx, x, y, w, h, 6);
+    ctx.fillStyle = active ? 'rgba(70, 58, 40, 0.95)' : 'rgba(48, 40, 30, 0.95)';
+    ctx.fill();
+    ctx.strokeStyle = active ? '#ffe9b0' : '#a98a52';
+    ctx.lineWidth = 1.3;
+    this._roundRect(ctx, x, y, w, h, 6);
+    ctx.stroke();
+    ctx.fillStyle = active ? '#fff4d6' : '#f0d9a8';
+    ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + w / 2, y + h / 2 + 0.5, Math.max(10, w - 8));
+  }
+
+  /** 军团抽屉：己方军团列表（主将/兵力/士气/军令/粮道）+ 快捷入口。 */
+  _drawArmyDrawerContent(ctx, area, register) {
+    let y = area.top;
+    const x = area.x;
+    const w = area.w;
+    const armies = this._ownArmies();
+    const totalAlive = armies.reduce((sum, army) => sum + (Number(army.aliveCount) || 0), 0);
+    const moraleValues = armies.map(army => Number(army.morale)).filter(Number.isFinite);
+    const avgMorale = moraleValues.length
+      ? Math.round(moraleValues.reduce((sum, value) => sum + value, 0) / moraleValues.length)
+      : null;
+    const warningCount = armies.filter(army => {
+      const lane = this._armySummaryFor(army.id)?.supplyLane?.status;
+      return lane === 'threatened' || lane === 'cut';
+    }).length;
+    const summaryText = `总兵力 ${totalAlive}`
+      + (avgMorale != null ? ` · 均士气 ${avgMorale}` : '')
+      + (warningCount > 0 ? ` · 粮道告警 ${warningCount}` : '');
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#c9bfa8';
+    ctx.fillText(summaryText, x, y + 8, w);
+    y += 24;
+
+    if (armies.length === 0) {
+      ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(203, 185, 143, 0.6)';
+      ctx.fillText('暂无己方军团', x, y + 16, w);
+      y += 44;
+    } else {
+      const rowH = 58;
+      const selectionIds = this._selection ? Array.from(this._selection) : [];
+      armies.forEach((army, index) => {
+        const summary = this._armySummaryFor(army.id);
+        const selectionOrder = selectionIds.indexOf(String(army.id));
+        const selected = selectionOrder >= 0;
+        this._roundRect(ctx, x, y, w, rowH, 6);
+        ctx.fillStyle = selected ? 'rgba(70, 58, 40, 0.95)' : 'rgba(40, 34, 26, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = selected ? '#ffe9b0' : 'rgba(139, 115, 85, 0.65)';
+        ctx.lineWidth = selected ? 1.5 : 1;
+        this._roundRect(ctx, x, y, w, rowH, 6);
+        ctx.stroke();
+
+        // 序号/勾选徽标（多选顺序；未选显示列表序号）
+        const cx = x + 22;
+        const cy = y + rowH / 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        ctx.fillStyle = selected ? 'rgba(120, 96, 48, 0.98)' : 'rgba(90, 74, 48, 0.95)';
+        ctx.fill();
+        ctx.strokeStyle = selected ? '#ffe9b0' : '#a98a52';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = selected ? '#fff4d6' : '#f0d9a8';
+        ctx.font = 'bold 11px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(selected ? String(selectionOrder + 1) : String(index + 1), cx, cy + 0.5);
+
+        // 名称 + 主将（左）
+        const textX = x + 42;
+        const nameMaxW = Math.max(40, w - 42 - 92);
+        const name = String(summary?.name || army.name || army.id);
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = '#f0d9a8';
+        ctx.fillText(name, textX, y + 16, nameMaxW);
+        const nameW = Math.min(nameMaxW, ctx.measureText(name).width);
+        if (summary?.commanderText) {
+          ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = '#c9bfa8';
+          ctx.fillText(`主将 ${summary.commanderText}`, textX + nameW + 8, y + 17,
+            Math.max(1, w - 42 - 92 - nameW - 8));
+        }
+
+        // 兵力 alive / capacity（右）
+        const capacity = Number(summary?.capacity);
+        const alive = Number(army.aliveCount) || 0;
+        ctx.textAlign = 'right';
+        let rightCursor = x + w - 10;
+        if (Number.isFinite(capacity) && capacity > 0) {
+          ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = 'rgba(203, 185, 143, 0.7)';
+          const capText = `/${Math.round(capacity)}`;
+          ctx.fillText(capText, rightCursor, y + 17);
+          rightCursor -= ctx.measureText(capText).width + 1;
+        }
+        ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = alive > 0 ? '#e9e9e9' : '#e28b7c';
+        ctx.fillText(String(alive), rightCursor, y + 17);
+
+        // 指令行（左）+ 粮道告警后缀
+        const laneStatus = summary?.supplyLane?.status || null;
+        let orderText = this._armyOrderText(army);
+        if (laneStatus === 'cut') orderText += ' · 粮道切断';
+        else if (laneStatus === 'threatened') orderText += ' · 粮道受胁';
+        ctx.textAlign = 'left';
+        ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = laneStatus === 'cut' ? '#e28b7c'
+          : (laneStatus === 'threatened' ? '#e8c766' : (army.order ? '#8fd6a1' : '#a89f8e'));
+        ctx.fillText(orderText, textX, y + 36, Math.max(40, w - 42 - 90));
+
+        // 士气条（右，指令行同高）
+        const moraleValue = Number(army.morale);
+        if (Number.isFinite(moraleValue)) {
+          const morale = Math.max(0, Math.min(100, moraleValue));
+          const barW = 70;
+          const barH = 5;
+          const bx = x + w - 10 - barW;
+          const by = y + 34;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+          ctx.fillRect(bx, by, barW, barH);
+          ctx.fillStyle = morale >= 60 ? '#6fbf73' : (morale >= 30 ? '#e8c766' : '#d64a3c');
+          ctx.fillRect(bx, by, Math.max(2, barW * morale / 100), barH);
+        }
+
+        // 存粮可支天数（第三行）
+        const rawDays = summary?.supplyDays;
+        if (rawDays != null && Number.isFinite(Number(rawDays))) {
+          ctx.textAlign = 'left';
+          ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = 'rgba(203, 185, 143, 0.65)';
+          ctx.fillText(`存粮可支 ${Math.max(0, Math.round(Number(rawDays) * 10) / 10)} 日`,
+            textX, y + 51, Math.max(40, w - 52));
+        }
+
+        register(x, y, w, rowH, 'armyRow', { id: army.id });
+        y += rowH + 8;
+      });
+    }
+
+    y += 6;
+    ctx.strokeStyle = 'rgba(139, 115, 85, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 0.5);
+    ctx.lineTo(x + w, y + 0.5);
+    ctx.stroke();
+    y += 12;
+
+    const buttons = [
+      { label: '军团面板', kind: 'legion' },
+      { label: '亲卫队', kind: 'companion' },
+      { label: '战报', kind: 'battleReport' }
+    ];
+    const gap = 8;
+    const bw = (w - gap * (buttons.length - 1)) / buttons.length;
+    const bh = 28;
+    buttons.forEach((button, index) => {
+      const bx = x + index * (bw + gap);
+      this._drawDrawerButton(ctx, bx, y, bw, bh, button.label);
+      register(bx, y, bw, bh, 'openPanel', { kind: button.kind });
+    });
+    y += bh + 8;
+    return y;
+  }
+
+  /** 据点抽屉：己方据点列表 + 选中详情（等级/民心/耐久/库存/日产出）+ 定位。 */
+  _drawSiteDrawerContent(ctx, area, register) {
+    let y = area.top;
+    const x = area.x;
+    const w = area.w;
+    const sites = this._ownSites();
+    if (sites.length === 0) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(203, 185, 143, 0.6)';
+      ctx.fillText('暂无己方据点', x, y + 16, w);
+      return y + 40;
+    }
+    if (!sites.some(site => String(site.id) === String(this._siteSelectedId))) {
+      this._siteSelectedId = String(sites[0].id);
+    }
+    const getStock = site => {
+      try {
+        return this._providers.getSupplyStock?.(site.id) || null;
+      } catch {
+        return null;
+      }
+    };
+    const stockText = stock => {
+      if (!stock || !Number.isFinite(Number(stock.food))) return '粮 ——';
+      const food = Math.max(0, Math.floor(Number(stock.food)));
+      const cap = Number(stock.capacity);
+      return Number.isFinite(cap) && cap > 0 ? `粮 ${food}/${Math.round(cap)}` : `粮 ${food}`;
+    };
+
+    const rowH = 44;
+    for (const site of sites) {
+      const selected = String(site.id) === String(this._siteSelectedId);
+      this._roundRect(ctx, x, y, w, rowH, 6);
+      ctx.fillStyle = selected ? 'rgba(70, 58, 40, 0.95)' : 'rgba(40, 34, 26, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = selected ? '#ffe9b0' : 'rgba(139, 115, 85, 0.65)';
+      ctx.lineWidth = selected ? 1.5 : 1;
+      this._roundRect(ctx, x, y, w, rowH, 6);
+      ctx.stroke();
+
+      this._roundRect(ctx, x + 8, y + 9, 26, 26, 5);
+      ctx.fillStyle = 'rgba(60, 50, 38, 0.95)';
+      ctx.fill();
+      ctx.strokeStyle = '#a98a52';
+      ctx.lineWidth = 1;
+      this._roundRect(ctx, x + 8, y + 9, 26, 26, 5);
+      ctx.stroke();
+      ctx.fillStyle = '#f0d9a8';
+      ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(NODE_KIND_GLYPHS[site.kind] || '点', x + 21, y + 22.5);
+
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#f0d9a8';
+      ctx.fillText(String(site.name || site.id), x + 42, y + 15, Math.max(40, w - 42 - 80));
+      ctx.font = '10.5px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(203, 185, 143, 0.8)';
+      ctx.fillText(`${NODE_KIND_LABELS[site.kind] || '据点'} · 己方`, x + 42, y + 31, Math.max(40, w - 42 - 80));
+
+      ctx.textAlign = 'right';
+      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#e8c25a';
+      ctx.fillText(stockText(getStock(site)), x + w - 8, y + 22, 74);
+
+      register(x, y, w, rowH, 'siteRow', { id: site.id });
+      y += rowH + 6;
+    }
+
+    y += 4;
+    ctx.strokeStyle = 'rgba(139, 115, 85, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 0.5);
+    ctx.lineTo(x + w, y + 0.5);
+    ctx.stroke();
+    y += 12;
+
+    // 选中据点详情
+    const site = sites.find(entry => String(entry.id) === String(this._siteSelectedId)) || sites[0];
+    const stock = getStock(site);
+    const states = this._cityStates();
+    const state = states.find(entry => site.refId != null && String(entry?.id) === String(site.refId))
+      || states.find(entry => String(entry?.nodeId) === String(site.id))
+      || states.find(entry => String(entry?.id) === String(site.id))
+      || null;
+    const rows = [];
+    rows.push(['类型', NODE_KIND_LABELS[site.kind] || '据点']);
+    rows.push(['归属', '己方']);
+    if (stock && Number.isFinite(Number(stock.food))) {
+      rows.push(['粮草库存', stockText(stock).replace(/^粮 /, '')]);
+    } else if (state?.resources && Number.isFinite(Number(state.resources.food))) {
+      rows.push(['粮草库存', String(Math.max(0, Math.floor(Number(state.resources.food))))]);
+    } else {
+      rows.push(['粮草库存', '——']);
+    }
+    if (state) {
+      if (Number.isFinite(Number(state.buildingLevel))) {
+        rows.push(['治所等级', `Lv.${Math.floor(Number(state.buildingLevel))}`]);
+      }
+      if (Number.isFinite(Number(state.morale))) rows.push(['民心', String(Math.floor(Number(state.morale)))]);
+      if (Number.isFinite(Number(state.damageRatio))) {
+        rows.push(['耐久', `${Math.round((1 - Number(state.damageRatio)) * 100)}%`]);
+      }
+      const res = state.resources && typeof state.resources === 'object' ? state.resources : null;
+      if (res) {
+        if (Number.isFinite(Number(res.coin))) rows.push(['铜钱', String(Math.floor(Number(res.coin)))]);
+        if (Number.isFinite(Number(res.wood))) rows.push(['木材', String(Math.floor(Number(res.wood)))]);
+        if (Number.isFinite(Number(res.iron))) rows.push(['铁料', String(Math.floor(Number(res.iron)))]);
+      }
+      const prod = state.production && typeof state.production === 'object' ? state.production : null;
+      if (prod) {
+        const parts = Object.entries(prod)
+          .filter(([, value]) => Number.isFinite(Number(value)) && Number(value) !== 0)
+          .map(([key, value]) => `${RESOURCE_SHORT_LABELS[key] || key} ${Number(value) >= 0 ? '+' : ''}${Math.round(Number(value))}`);
+        if (parts.length > 0) rows.push(['日产出', parts.join(' · ')]);
+      }
+      if (state.destroyed === true) rows.push(['状态', '已摧毁']);
+      else if (state.breached === true) rows.push(['状态', '关隘已破']);
+      else if (state.active === false) rows.push(['状态', '已剿灭']);
+    }
+    const detailH = 46 + rows.length * 20 + 42;
+    this._roundRect(ctx, x, y, w, detailH, 8);
+    ctx.fillStyle = 'rgba(40, 34, 26, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(139, 115, 85, 0.65)';
+    ctx.lineWidth = 1;
+    this._roundRect(ctx, x, y, w, detailH, 8);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 14px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#f0d9a8';
+    ctx.fillText(String(site.name || site.id), x + 12, y + 20, Math.max(40, w - 96));
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#8fd6a1';
+    ctx.fillText('己方', x + w - 12, y + 20);
+
+    let rowY = y + 45;
+    ctx.textAlign = 'left';
+    for (const [label, value] of rows) {
+      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(240, 217, 168, 0.85)';
+      ctx.fillText(label, x + 12, rowY);
+      ctx.fillStyle = '#d6dbe8';
+      ctx.fillText(String(value), x + 74, rowY, Math.max(20, w - 86));
+      rowY += 20;
+    }
+    const btnW = 84;
+    const btnH = 26;
+    const btnX = x + w - 12 - btnW;
+    const btnY = y + detailH - btnH - 8;
+    this._drawDrawerButton(ctx, btnX, btnY, btnW, btnH, '地图定位');
+    register(btnX, btnY, btnW, btnH, 'locateNode', { id: site.id });
+    y += detailH + 10;
+    return y;
+  }
+
+  /** 军务抽屉：战报入口 / 待决遭遇 / 围城 / 粮道告警（点击定位地图）。 */
+  _drawMilitaryDrawerContent(ctx, area, register) {
+    let y = area.top;
+    const x = area.x;
+    const w = area.w;
+    const armies = this._ownArmies();
+    const encounter = this._providers.getPendingEncounter?.() || null;
+    const sieges = armies.filter(army => army.siege);
+    const supplyAlerts = [];
+    for (const army of armies) {
+      const summary = this._armySummaryFor(army.id);
+      const lane = summary?.supplyLane || null;
+      if (lane?.status === 'threatened' || lane?.status === 'cut') {
+        supplyAlerts.push({ army, summary, lane });
+      }
+    }
+    const drawSection = (title, countText) => {
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#f0d9a8';
+      ctx.textAlign = 'left';
+      ctx.fillText(title, x, y + 8);
+      if (countText) {
+        ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = 'rgba(203, 185, 143, 0.8)';
+        ctx.textAlign = 'right';
+        ctx.fillText(countText, x + w, y + 8);
+      }
+      y += 22;
+    };
+    const drawEmpty = text => {
+      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(203, 185, 143, 0.6)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y + 8, w);
+      y += 26;
+    };
+
+    // 战报
+    drawSection('战报', '历史');
+    const reportBtnH = 30;
+    this._drawDrawerButton(ctx, x, y, w, reportBtnH, '打开历史战报');
+    register(x, y, w, reportBtnH, 'openPanel', { kind: 'battleReport' });
+    y += reportBtnH + 12;
+
+    // 待决遭遇
+    drawSection('待决遭遇', String(encounter ? 1 : 0));
+    if (encounter) {
+      const kindLabel = encounter.kind === 'city' ? '攻城'
+        : (encounter.kind === 'pass' ? '关隘' : (encounter.kind === 'banditLair' ? '剿匪' : '野战'));
+      const node = this._logicNodes.find(entry => String(entry.id) === String(encounter.nodeId));
+      const cardH = 52;
+      this._roundRect(ctx, x, y, w, cardH, 6);
+      ctx.fillStyle = 'rgba(64, 44, 30, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(196, 106, 74, 0.8)';
+      ctx.lineWidth = 1;
+      this._roundRect(ctx, x, y, w, cardH, 6);
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#f0d9a8';
+      ctx.fillText(`${kindLabel}${node?.name ? ` · ${node.name}` : ''}`, x + 10, y + 16, Math.max(30, w - 76));
+      ctx.font = '10.5px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#e2b79a';
+      ctx.fillText(`军团 ${encounter.unitId || '——'} · 等待应对`, x + 10, y + 34, Math.max(30, w - 76));
+      const btnW = 56;
+      const btnH = 24;
+      const btnX = x + w - 8 - btnW;
+      const btnY = y + (cardH - btnH) / 2;
+      this._drawDrawerButton(ctx, btnX, btnY, btnW, btnH, '处理');
+      register(btnX, btnY, btnW, btnH, 'openEncounter');
+      y += cardH + 10;
+    } else {
+      drawEmpty('当前无待决遭遇');
+    }
+    y += 4;
+
+    // 围城
+    drawSection('围城', String(sieges.length));
+    if (sieges.length === 0) drawEmpty('当前无进行中的围城');
+    for (const army of sieges) {
+      const summary = this._armySummaryFor(army.id);
+      const startDay = Math.max(1, Number(army.siege.startDay) || 1);
+      const currentDay = Math.max(1, Number(summary?.day) || startDay);
+      const elapsed = Math.max(0, currentDay - startDay);
+      const phase = SIEGE_PHASE_LABELS[army.siege.phase] || '围城';
+      const rowH = 42;
+      this._roundRect(ctx, x, y, w, rowH, 6);
+      ctx.fillStyle = 'rgba(40, 34, 26, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(139, 115, 85, 0.65)';
+      ctx.lineWidth = 1;
+      this._roundRect(ctx, x, y, w, rowH, 6);
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#f0d9a8';
+      ctx.fillText(String(summary?.name || army.name || army.id), x + 10, y + 14, Math.max(30, w - 66));
+      ctx.font = '10.5px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#e2a85c';
+      ctx.fillText(`第 ${elapsed + 1} 日 · ${phase}`, x + 10, y + 30, Math.max(30, w - 66));
+      const btnW = 48;
+      const btnH = 24;
+      const btnX = x + w - 8 - btnW;
+      const btnY = y + (rowH - btnH) / 2;
+      this._drawDrawerButton(ctx, btnX, btnY, btnW, btnH, '定位');
+      register(btnX, btnY, btnW, btnH, 'locateArmy', { id: army.id });
+      y += rowH + 8;
+    }
+    y += 4;
+
+    // 粮道告警
+    drawSection('粮道告警', String(supplyAlerts.length));
+    if (supplyAlerts.length === 0) drawEmpty('粮道畅通，暂无告警');
+    for (const { army, summary, lane } of supplyAlerts) {
+      const rowH = 46;
+      this._roundRect(ctx, x, y, w, rowH, 6);
+      ctx.fillStyle = 'rgba(56, 38, 28, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = lane.status === 'cut' ? 'rgba(214, 74, 60, 0.8)' : 'rgba(196, 154, 82, 0.7)';
+      ctx.lineWidth = 1;
+      this._roundRect(ctx, x, y, w, rowH, 6);
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#f0d9a8';
+      ctx.fillText(`${summary?.name || army.name || army.id} · ${SUPPLY_LANE_LABELS[lane.status] || lane.status}`,
+        x + 10, y + 15, Math.max(30, w - 66));
+      const rawDays = summary?.supplyDays;
+      const dayText = rawDays != null && Number.isFinite(Number(rawDays))
+        ? `存粮可支 ${Math.max(0, Math.round(Number(rawDays) * 10) / 10)} 日`
+        : '存粮情况未知';
+      ctx.font = '10.5px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = lane.status === 'cut' ? '#e28b7c' : '#e8c766';
+      ctx.fillText(dayText, x + 10, y + 32, Math.max(30, w - 66));
+      const btnW = 48;
+      const btnH = 24;
+      const btnX = x + w - 8 - btnW;
+      const btnY = y + (rowH - btnH) / 2;
+      this._drawDrawerButton(ctx, btnX, btnY, btnW, btnH, '定位');
+      register(btnX, btnY, btnW, btnH, 'locateArmy', { id: army.id });
+      y += rowH + 8;
+    }
+    y += 4;
+    return y;
+  }
+
+  /** 人事抽屉：将领名册 + 快捷入口（军团/亲卫/图鉴/战报）。 */
+  _drawPersonnelDrawerContent(ctx, area, register) {
+    let y = area.top;
+    const x = area.x;
+    const w = area.w;
+    let generals = [];
+    try {
+      const raw = this._providers.getLegionGenerals?.();
+      generals = Array.isArray(raw) ? raw.filter(entry => entry && entry.name) : [];
+    } catch {
+      generals = [];
+    }
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#f0d9a8';
+    ctx.textAlign = 'left';
+    ctx.fillText('将领', x, y + 8);
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(203, 185, 143, 0.8)';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(generals.length), x + w, y + 8);
+    y += 22;
+    if (generals.length === 0) {
+      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(203, 185, 143, 0.6)';
+      ctx.textAlign = 'left';
+      ctx.fillText('暂未获取到将领名册，明细在军团面板查看', x, y + 8, w);
+      y += 28;
+    } else {
+      for (const general of generals) {
+        const rowH = 30;
+        this._roundRect(ctx, x, y, w, rowH, 6);
+        ctx.fillStyle = 'rgba(40, 34, 26, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(139, 115, 85, 0.5)';
+        ctx.lineWidth = 1;
+        this._roundRect(ctx, x, y, w, rowH, 6);
+        ctx.stroke();
+        ctx.fillStyle = '#e8c25a';
+        ctx.beginPath();
+        ctx.arc(x + 14, y + rowH / 2, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = '#f0d9a8';
+        ctx.fillText(String(general.name), x + 26, y + rowH / 2 + 0.5, Math.max(30, w - 76));
+        ctx.font = '10.5px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = 'rgba(203, 185, 143, 0.75)';
+        ctx.textAlign = 'right';
+        ctx.fillText('将领', x + w - 10, y + rowH / 2 + 0.5);
+        y += rowH + 6;
+      }
+    }
+    y += 10;
+    ctx.strokeStyle = 'rgba(139, 115, 85, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 0.5);
+    ctx.lineTo(x + w, y + 0.5);
+    ctx.stroke();
+    y += 12;
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#f0d9a8';
+    ctx.fillText('快捷入口', x, y + 8);
+    y += 22;
+    const entries = [
+      { label: '军团面板（将领 / 名册 / 俘虏）', kind: 'legion' },
+      { label: '亲卫队', kind: 'companion' },
+      { label: '英雄图鉴', kind: 'handbook' },
+      { label: '战报记录', kind: 'battleReport' }
+    ];
+    for (const entry of entries) {
+      const bh = 34;
+      this._drawDrawerButton(ctx, x, y, w, bh, entry.label);
+      register(x, y, w, bh, 'openPanel', { kind: entry.kind });
+      y += bh + 8;
+    }
+    return y;
+  }
+
+  /** 系统抽屉：战报/系统菜单/返回 ARPG 场景。 */
+  _drawSystemDrawerContent(ctx, area, register) {
+    let y = area.top;
+    const x = area.x;
+    const w = area.w;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(203, 185, 143, 0.75)';
+    ctx.fillText('存档 / 设置 / 返回当前 ARPG 场景', x, y + 8, w);
+    y += 24;
+    const entries = [
+      { label: '战报记录', kind: 'battleReport' },
+      { label: '系统菜单（存读档 / 设置）', kind: 'system' }
+    ];
+    for (const entry of entries) {
+      const bh = 38;
+      this._drawDrawerButton(ctx, x, y, w, bh, entry.label);
+      register(x, y, w, bh, 'openPanel', { kind: entry.kind });
+      y += bh + 10;
+    }
+    const bh = 38;
+    this._drawDrawerButton(ctx, x, y, w, bh, '返回 ARPG 场景', true);
+    register(x, y, w, bh, 'closeMap');
+    y += bh + 14;
+    ctx.font = '10.5px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(203, 185, 143, 0.6)';
+    ctx.fillText('按 M / ESC 也可关闭大地图回到当前场景', x, y + 8, w);
+    y += 24;
+    return y;
+  }
+
+  // ─── 多选条与批量下令（P1） ─────────────────────────────
+
+  _toggleArmySelection(armyId) {
+    const id = String(armyId || '');
+    if (!id) return false;
+    if (this._selection.has(id)) {
+      this._selection.delete(id);
+      if (this._selection.size === 0) {
+        this._selectionExpanded = false;
+        this._pendingBatchOrder = null;
+        this._deployMenuOpen = false;
+      }
+      return true;
+    }
+    if (!this._ownArmies().some(army => String(army.id) === id)) {
+      this._showMapToast('只能选择己方军团');
+      return false;
+    }
+    if (this._selection.size >= MULTI_SELECT_LIMIT) {
+      this._showMapToast(`最多同时选择 ${MULTI_SELECT_LIMIT} 支军团`);
+      return false;
+    }
+    this._selection.add(id);
+    this._selected = null;
+    this._ring.close();
+    this._overlay = null;
+    this._pendingOrder = null;
+    this._deployMenuOpen = false;
+    return true;
+  }
+
+  _clearSelection() {
+    if (this._selection.size > 0) this._selection.clear();
+    this._selectionExpanded = false;
+    this._pendingBatchOrder = null;
+    this._deployMenuOpen = false;
+    this._selectionRects = [];
+  }
+
+  /** 按选择顺序返回军团标记（失效 id 自动忽略）。 */
+  _selectedArmyMarkers() {
+    if (!this._selection || this._selection.size === 0) return [];
+    const byId = new Map(this._armies.map(army => [String(army.id), army]));
+    const list = [];
+    for (const id of this._selection) {
+      const army = byId.get(String(id));
+      if (army) list.push(army);
+    }
+    return list;
+  }
+
+  /** 多选条矩形（默认 C 42px / 展开 A 66px；不侵入右侧小地图区域）。 */
+  _selectionBarRect() {
+    const view = this._viewport;
+    const expanded = this._selectionExpanded && this._selection && this._selection.size > 0;
+    const h = expanded ? SELECTION_BAR_EXPANDED_H : SELECTION_BAR_MINI_H;
+    const minimap = this._minimapRect();
+    const maxByMinimap = Math.max(260, minimap.x - 12 - view.left);
+    const w = Math.min(SELECTION_BAR_MAX_W, maxByMinimap);
+    return {
+      x: view.left,
+      y: view.top + view.height - SELECTION_BAR_BOTTOM_GAP - h,
+      w,
+      h
+    };
+  }
+
+  _selectionBarHitAt(x, y) {
+    if (!this.visible || !this._selection || this._selection.size === 0) return null;
+    for (const item of this._selectionRects) {
+      if (x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h) return item;
+    }
+    const rect = this._selectionBarRect();
+    if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
+      return { type: 'body', action: null };
+    }
+    return null;
+  }
+
+  _handleSelectionHit(hit) {
+    const action = hit?.action;
+    if (!action) return;
+    if (action === 'toggleExpand') {
+      this._selectionExpanded = !this._selectionExpanded;
+      this._deployMenuOpen = false;
+      return;
+    }
+    if (action === 'clear') {
+      this._clearSelection();
+      return;
+    }
+    if (action === 'deployToggle') {
+      if (!this._selectedArmyMarkers().some(army => !army.siege)) return;
+      this._deployMenuOpen = !this._deployMenuOpen;
+      return;
+    }
+    if (action === 'deploy') {
+      this._deployMenuOpen = false;
+      const slot = String(hit.slot || '');
+      if (!DEPLOY_SLOT_LABELS[slot]) return;
+      this._issueBatchCommand('deploy', { deploySlot: slot, label: `部署·${DEPLOY_SLOT_LABELS[slot]}` });
+      return;
+    }
+    if (action === 'order') {
+      this._deployMenuOpen = false;
+      const key = String(hit.key || '');
+      if (key === 'move') {
+        if (!this._selectedArmyMarkers().some(army => !army.siege)) {
+          this._showMapToast('所选军团均在围城中，指令锁定');
+          return;
+        }
+        this._pendingBatchOrder = { key: 'move', label: '行军' };
+        this._ring.close();
+        this._overlay = null;
+        this._pendingOrder = null;
+        this._showMapToast('请选择行军目标（点地图标记）');
+        return;
+      }
+      if (key === 'defend') {
+        this._issueBatchCommand('defend', { label: '驻守' });
+        return;
+      }
+      if (key === 'retreat') {
+        this._issueBatchCommand('retreat', { label: '撤退' });
+        return;
+      }
+      return;
+    }
+    if (action === 'selCard') {
+      const army = this._armies.find(entry => String(entry.id) === String(hit.id));
+      if (army) this._focusMarker(army, { select: true });
+    }
+  }
+
+  /** 批量军令：逐条调 onCommand/onCancelOrder（仍走权威网关），结果汇总 toast。 */
+  _issueBatchCommand(key, { target = null, targetMarker = null, label = '', deploySlot = null } = {}) {
+    const selected = this._selectedArmyMarkers();
+    this._pendingBatchOrder = null;
+    this._deployMenuOpen = false;
+    if (selected.length === 0) {
+      this._showMapToast('未选择军团');
+      return;
+    }
+    const skipped = selected.filter(army => army.siege);
+    const actionable = selected.filter(army => !army.siege);
+    const verb = label || (key === 'deploy' && deploySlot
+      ? `部署·${DEPLOY_SLOT_LABELS[deploySlot] || deploySlot}`
+      : key);
+    if (actionable.length === 0) {
+      this._showMapToast(`${verb}：所选军团均在围城中，指令锁定`);
+      return;
+    }
+    const results = actionable.map(army => {
+      try {
+        if (key === 'retreat') {
+          return this.onCancelOrder ? this.onCancelOrder(army) : null;
+        }
+        const payload = {
+          marker: army,
+          tab: deploySlot ? 'deploy' : 'orders',
+          key: deploySlot || key
+        };
+        if (target) payload.target = { ...target };
+        if (targetMarker) payload.targetMarker = targetMarker;
+        return this.onCommand ? this.onCommand(payload) : null;
+      } catch {
+        return { ok: false };
+      }
+    });
+    Promise.all(results.map(result => Promise.resolve(result).catch(() => ({ ok: false })))).then(list => {
+      let okCount = 0;
+      let failCount = 0;
+      let firstFailure = null;
+      for (const res of list) {
+        if (res == null) continue;
+        const failure = this._extractOrderFailure(res);
+        if (failure) {
+          failCount += 1;
+          if (!firstFailure) firstFailure = failure;
+        } else {
+          okCount += 1;
+        }
+      }
+      if (okCount === 0 && failCount === 0) {
+        this._showMapToast(`${verb}指令暂未接入`);
+        return;
+      }
+      const parts = [];
+      if (okCount > 0) parts.push(`已下达 ${okCount} 支`);
+      if (skipped.length > 0) parts.push(`围城跳过 ${skipped.length} 支`);
+      if (failCount > 0) {
+        parts.push(`失败 ${failCount} 支${firstFailure ? `（${this._moveOrderErrorText(firstFailure)}）` : ''}`);
+      }
+      this._showMapToast(`${verb}：${parts.join(' · ')}`);
+    }).catch(() => this._showMapToast(`${verb}指令无法执行`));
+  }
+
+  _drawSelectionButton(ctx, def, active = false) {
+    this._roundRect(ctx, def.x, def.y, def.w, def.h, 5);
+    ctx.fillStyle = def.disabled ? 'rgba(46, 44, 40, 0.8)'
+      : (active ? 'rgba(90, 74, 48, 0.98)' : 'rgba(48, 40, 30, 0.95)');
+    ctx.fill();
+    ctx.strokeStyle = def.disabled ? 'rgba(120, 112, 100, 0.5)' : (active ? '#ffe9b0' : '#a98a52');
+    ctx.lineWidth = 1.2;
+    this._roundRect(ctx, def.x, def.y, def.w, def.h, 5);
+    ctx.stroke();
+    ctx.fillStyle = def.disabled ? 'rgba(190, 182, 165, 0.45)' : '#f0d9a8';
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(def.label, def.x + def.w / 2, def.y + def.h / 2 + 0.5, Math.max(10, def.w - 6));
+  }
+
+  /** 多选紧凑条：C 迷你条（默认 42px）/ A 单位卡带（展开 66px）+ 批量动作按钮。 */
+  _renderSelectionBar(ctx) {
+    this._selectionRects = [];
+    if (!this._selection || this._selection.size === 0) return;
+    const markers = this._selectedArmyMarkers();
+    if (markers.length === 0) return;
+    const rect = this._selectionBarRect();
+    const expanded = this._selectionExpanded;
+    const totalAlive = markers.reduce((sum, army) => sum + (Number(army.aliveCount) || 0), 0);
+    const moraleValues = markers.map(army => Number(army.morale)).filter(Number.isFinite);
+    const avgMorale = moraleValues.length
+      ? Math.round(moraleValues.reduce((sum, value) => sum + value, 0) / moraleValues.length)
+      : null;
+    const warningCount = markers.filter(army => {
+      const lane = this._armySummaryFor(army.id)?.supplyLane?.status;
+      return lane === 'threatened' || lane === 'cut';
+    }).length;
+    const summaryRest = `总兵力 ${totalAlive}`
+      + (avgMorale != null ? ` · 均士气 ${avgMorale}` : '')
+      + (warningCount > 0 ? ` · 粮道告警 ${warningCount}` : '');
+    const actionable = markers.some(army => !army.siege);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 3;
+    this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
+    ctx.fillStyle = 'rgba(24, 20, 15, 0.94)';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = '#8B7355';
+    ctx.lineWidth = 1.5;
+    this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
+    ctx.stroke();
+
+    // 左侧数量徽标
+    const cy = rect.y + rect.h / 2;
+    ctx.beginPath();
+    ctx.arc(rect.x + 23, cy, 13, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(90, 74, 48, 0.95)';
+    ctx.fill();
+    ctx.strokeStyle = '#e8c25a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9b0';
+    ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(markers.length), rect.x + 23, cy + 0.5);
+
+    // 右侧动作按钮（右对齐，绘制顺序：行军/驻守/撤退/部署▾/清空/收起|详情）
+    const btnDefs = [
+      { action: 'toggleExpand', label: expanded ? '收起 ▾' : '详情 ▴', w: 54 },
+      { action: 'clear', label: '清空', w: 42 },
+      { action: 'deployToggle', label: '部署 ▾', w: 54, disabled: !actionable },
+      { action: 'order', key: 'retreat', label: '撤退', w: 42, disabled: !actionable },
+      { action: 'order', key: 'defend', label: '驻守', w: 42, disabled: !actionable },
+      { action: 'order', key: 'move', label: '行军', w: 42, disabled: !actionable }
+    ];
+    const btnH = 26;
+    const btnGap = 6;
+    const btnY = rect.y + (rect.h - btnH) / 2;
+    let cursor = rect.x + rect.w - 10;
+    const buttonRects = [];
+    for (const def of btnDefs) {
+      const bx = cursor - def.w;
+      buttonRects.push({ ...def, x: bx, y: btnY, w: def.w, h: btnH });
+      cursor = bx - btnGap;
+    }
+    buttonRects.reverse();
+    const buttonsStart = buttonRects[0]?.x ?? (rect.x + rect.w);
+    const textX = rect.x + 44;
+
+    if (!expanded) {
+      // C 款迷你条：单行摘要
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#f0d9a8';
+      const lead = `已选 ${markers.length} 支`;
+      ctx.fillText(lead, textX, cy + 0.5);
+      const leadW = ctx.measureText(lead).width;
+      const restMax = Math.max(1, buttonsStart - 10 - (textX + leadW + 10));
+      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#c9bfa8';
+      ctx.fillText(summaryRest, textX + leadW + 10, cy + 1, restMax);
+    } else {
+      // A 款单位卡带：左侧两行摘要 + 军团卡（尽宽显示，超出在右侧军团抽屉查看）
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#f0d9a8';
+      ctx.fillText(`已选 ${markers.length} 支军团`, textX, rect.y + 22, 104);
+      ctx.font = '10.5px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#c9bfa8';
+      ctx.fillText(summaryRest, textX, rect.y + 42, 104);
+
+      const cardsX = rect.x + 154;
+      const gap = 6;
+      const avail = Math.max(0, buttonsStart - 12 - cardsX);
+      const cardH = 50;
+      const cardY = rect.y + 8;
+      const shown = Math.min(markers.length, Math.max(0, Math.floor((avail + gap) / (140 + gap))));
+      if (shown > 0) {
+        const cardW = Math.min(176, Math.floor((avail - gap * (shown - 1)) / shown));
+        for (let i = 0; i < shown; i += 1) {
+          const army = markers[i];
+          const summary = this._armySummaryFor(army.id);
+          const cardX = cardsX + i * (cardW + gap);
+          this._roundRect(ctx, cardX, cardY, cardW, cardH, 6);
+          ctx.fillStyle = 'rgba(44, 37, 28, 0.95)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(169, 138, 82, 0.75)';
+          ctx.lineWidth = 1;
+          this._roundRect(ctx, cardX, cardY, cardW, cardH, 6);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(cardX + 14, cardY + 15, 8, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(120, 96, 48, 0.98)';
+          ctx.fill();
+          ctx.strokeStyle = '#e8c25a';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#ffe9b0';
+          ctx.font = 'bold 9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(i + 1), cardX + 14, cardY + 15.5);
+
+          const alive = Number(army.aliveCount) || 0;
+          const capacity = Number(summary?.capacity);
+          const troopText = Number.isFinite(capacity) && capacity > 0
+            ? `${alive}/${Math.round(capacity)}`
+            : String(alive);
+          ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+          const troopW = ctx.measureText(troopText).width;
+          ctx.textAlign = 'left';
+          ctx.font = 'bold 11.5px system-ui, "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = '#f0d9a8';
+          ctx.fillText(String(summary?.name || army.name || army.id), cardX + 27, cardY + 14,
+            Math.max(20, cardW - 34 - troopW - 4));
+          ctx.textAlign = 'right';
+          ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = 'rgba(232, 232, 232, 0.9)';
+          ctx.fillText(troopText, cardX + cardW - 6, cardY + 14);
+
+          const laneStatus = summary?.supplyLane?.status || null;
+          let orderText = this._armyOrderText(army);
+          if (laneStatus === 'cut') orderText += ' · 粮道断';
+          else if (laneStatus === 'threatened') orderText += ' · 粮道受胁';
+          ctx.textAlign = 'left';
+          ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = laneStatus === 'cut' ? '#e28b7c'
+            : (laneStatus === 'threatened' ? '#e8c766' : (army.order ? '#8fd6a1' : '#a89f8e'));
+          ctx.fillText(orderText, cardX + 27, cardY + 32, Math.max(20, cardW - 34));
+
+          const moraleValue = Number(army.morale);
+          if (Number.isFinite(moraleValue)) {
+            const morale = Math.max(0, Math.min(100, moraleValue));
+            const barW = Math.max(20, cardW - 34);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.fillRect(cardX + 27, cardY + 42, barW, 4);
+            ctx.fillStyle = morale >= 60 ? '#6fbf73' : (morale >= 30 ? '#e8c766' : '#d64a3c');
+            ctx.fillRect(cardX + 27, cardY + 42, Math.max(2, barW * morale / 100), 4);
+          }
+          this._selectionRects.push({
+            type: 'item', x: cardX, y: cardY, w: cardW, h: cardH, action: 'selCard', id: army.id
+          });
+        }
+      }
+    }
+
+    // 动作按钮
+    for (const def of buttonRects) {
+      const active = def.action === 'deployToggle' && this._deployMenuOpen;
+      this._drawSelectionButton(ctx, def, active);
+      if (def.disabled) continue;
+      const entry = { type: 'item', x: def.x, y: def.y, w: def.w, h: def.h, action: def.action };
+      if (def.key) entry.key = def.key;
+      this._selectionRects.push(entry);
+    }
+
+    // 部署子弹层（前/中/后）
+    const deployRect = buttonRects.find(item => item.action === 'deployToggle');
+    if (this._deployMenuOpen && deployRect && actionable) {
+      const itemH = 28;
+      const menuW = 74;
+      const menuX = deployRect.x + deployRect.w - menuW;
+      const menuY = deployRect.y - itemH * 3 - 8;
+      this._roundRect(ctx, menuX, menuY, menuW, itemH * 3 + 8, 6);
+      ctx.fillStyle = 'rgba(24, 20, 15, 0.97)';
+      ctx.fill();
+      ctx.strokeStyle = '#8B7355';
+      ctx.lineWidth = 1.2;
+      this._roundRect(ctx, menuX, menuY, menuW, itemH * 3 + 8, 6);
+      ctx.stroke();
+      for (let i = 0; i < 3; i += 1) {
+        const slot = ['front', 'mid', 'rear'][i];
+        const itemY = menuY + 4 + i * itemH;
+        this._roundRect(ctx, menuX + 4, itemY, menuW - 8, itemH - 2, 4);
+        ctx.fillStyle = 'rgba(48, 40, 30, 0.95)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(169, 138, 82, 0.7)';
+        ctx.lineWidth = 1;
+        this._roundRect(ctx, menuX + 4, itemY, menuW - 8, itemH - 2, 4);
+        ctx.stroke();
+        ctx.fillStyle = '#f0d9a8';
+        ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`部署·${DEPLOY_SLOT_LABELS[slot]}`, menuX + menuW / 2, itemY + (itemH - 2) / 2 + 0.5, menuW - 16);
+        this._selectionRects.push({
+          type: 'item', x: menuX + 4, y: itemY, w: menuW - 8, h: itemH - 2, action: 'deploy', slot
+        });
+      }
+    }
+
+    ctx.restore();
   }
 
   _inViewport(x, y, margin = 0) {

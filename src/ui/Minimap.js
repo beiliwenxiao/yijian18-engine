@@ -71,9 +71,10 @@ export class Minimap extends UIElement {
     this._renderCacheCtx = null;
     this._renderSignature = null;
     this._renderCacheAt = 0;
-    this.backgroundColor = options.backgroundColor || 'rgba(20, 15, 10, 0.85)';
+    // 统一小地图外观规范（与 SLG 鹰眼小地图同源）：深底/金框/绿点白边/金色视野框
+    this.backgroundColor = options.backgroundColor || 'rgba(20, 15, 10, 0.90)';
     this.borderColor = options.borderColor || '#8B7355';
-    this.playerColor = options.playerColor || '#00ff00';
+    this.playerColor = options.playerColor || '#59d96b';
     this.enemyColor = options.enemyColor || '#ff3333';
     // 敌点阵营分色（2026-12-03 用户裁定：己方绿/同盟蓝/敌对红/中立黄）
     this.selfColor = options.selfColor || '#55ff66';
@@ -110,7 +111,7 @@ export class Minimap extends UIElement {
     this.onWorldMarkerClick = typeof options.onWorldMarkerClick === 'function'
       ? options.onWorldMarkerClick
       : null;
-    this.mapButtonSize = options.mapButtonSize || 16;
+    this.mapButtonSize = options.mapButtonSize || 20;
 
     // 地形实例列表
     this._terrains = [];
@@ -680,13 +681,13 @@ export class Minimap extends UIElement {
 
     // 背景
     ctx.fillStyle = this.backgroundColor;
-    this._roundRect(ctx, this.x, this.y, this.width, this.height, 4);
+    this._roundRect(ctx, this.x, this.y, this.width, this.height, 6);
     ctx.fill();
 
     // 边框
     ctx.strokeStyle = this.borderColor;
     ctx.lineWidth = this.borderWidth;
-    this._roundRect(ctx, this.x, this.y, this.width, this.height, 4);
+    this._roundRect(ctx, this.x, this.y, this.width, this.height, 6);
     ctx.stroke();
 
     if (this._mapCache) {
@@ -744,6 +745,17 @@ export class Minimap extends UIElement {
     // 左下角 +/- 缩放按钮
     // (已移除；点击小地图改为定位观察)
 
+    // 左上角小标题「周边」（统一规范：10px 粗体 #f0d9a8 带阴影）
+    ctx.save();
+    ctx.fillStyle = '#f0d9a8';
+    ctx.font = 'bold 10px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 3;
+    ctx.fillText('周边', this.x + 8, this.y + 6);
+    ctx.restore();
+
     // 右上角「M」按钮：打开大地图（点击热区见 handleClick）
     this._renderMapButton(ctx);
     // 左下角扩展/缩回按钮（箭头方向随状态）
@@ -756,12 +768,12 @@ export class Minimap extends UIElement {
   _renderMapButton(ctx) {
     const button = this._mapButtonRect();
     ctx.save();
-    ctx.fillStyle = 'rgba(20, 15, 10, 0.85)';
-    this._roundRect(ctx, button.x, button.y, button.w, button.h, 3);
+    ctx.fillStyle = 'rgba(20, 15, 10, 0.9)';
+    this._roundRect(ctx, button.x, button.y, button.w, button.h, 4);
     ctx.fill();
     ctx.strokeStyle = '#8B7355';
     ctx.lineWidth = 1;
-    this._roundRect(ctx, button.x, button.y, button.w, button.h, 3);
+    this._roundRect(ctx, button.x, button.y, button.w, button.h, 4);
     ctx.stroke();
     ctx.fillStyle = '#f0d9a8';
     ctx.font = 'bold 11px system-ui, sans-serif';
@@ -907,10 +919,29 @@ export class Minimap extends UIElement {
     const top = transform.offsetY + (this.viewBounds.top - this._worldMinY) * transform.scaleY;
     const right = transform.offsetX + (this.viewBounds.right - this._worldMinX) * transform.scaleX;
     const bottom = transform.offsetY + (this.viewBounds.bottom - this._worldMinY) * transform.scaleY;
-    // 定位观察中用金色框（与编辑器大地图小地图一致），平时白色
-    ctx.strokeStyle = this.seekActive ? 'rgba(246, 231, 168, 0.95)' : 'rgba(255, 255, 255, 0.6)';
-    ctx.lineWidth = this.seekActive ? 2 : 1;
-    ctx.strokeRect(left, top, right - left, bottom - top);
+    // 统一视野框规范：金色 #ffe9b0 1.5px + 10% 金填充 + 左上/右下角标；
+    // 定位观察中（seekActive）加粗到 2px 反馈当前观察态。
+    const width = Math.max(2, right - left);
+    const height = Math.max(2, bottom - top);
+    if (!this.seekActive) {
+      ctx.fillStyle = 'rgba(255, 233, 176, 0.10)';
+      ctx.fillRect(left, top, width, height);
+    } else {
+      ctx.fillStyle = 'rgba(255, 233, 176, 0.16)';
+      ctx.fillRect(left, top, width, height);
+    }
+    ctx.strokeStyle = this.seekActive ? 'rgba(255, 233, 176, 0.98)' : '#ffe9b0';
+    ctx.lineWidth = this.seekActive ? 2 : 1.5;
+    ctx.strokeRect(left + 0.75, top + 0.75, Math.max(1, width - 1.5), Math.max(1, height - 1.5));
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(left, top + 7);
+    ctx.lineTo(left, top);
+    ctx.lineTo(left + 7, top);
+    ctx.moveTo(right, bottom - 7);
+    ctx.lineTo(right, bottom);
+    ctx.lineTo(right - 7, bottom);
+    ctx.stroke();
   }
 
   _renderPlayerMarker(ctx) {
@@ -919,15 +950,22 @@ export class Minimap extends UIElement {
     const x = transform.offsetX + (this.playerPosition.x - this._worldMinX) * transform.scaleX;
     const y = transform.offsetY + (this.playerPosition.y - this._worldMinY) * transform.scaleY;
     if (!this._isMarkerVisible(x, y)) return;
+    // 统一玩家点规范：#59d96b + 1.5px 白边 + 绿光晕
+    ctx.save();
+    ctx.shadowColor = 'rgba(89, 217, 107, 0.85)';
+    ctx.shadowBlur = 6;
     ctx.fillStyle = this.playerColor;
     ctx.beginPath();
     ctx.arc(x, y, this.markerSize, 0, Math.PI * 2);
     ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(x, y, this.markerSize, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
   }
 
   /** 阵营关系 → 标记色：self 绿 / ally 蓝 / neutral 黄 / hostile 红。 */
@@ -1106,12 +1144,12 @@ export class Minimap extends UIElement {
   _renderToggleButton(ctx) {
     const button = this._toggleButtonRect();
     ctx.save();
-    ctx.fillStyle = 'rgba(20, 15, 10, 0.85)';
-    this._roundRect(ctx, button.x, button.y, button.w, button.h, 3);
+    ctx.fillStyle = 'rgba(20, 15, 10, 0.9)';
+    this._roundRect(ctx, button.x, button.y, button.w, button.h, 4);
     ctx.fill();
     ctx.strokeStyle = '#8B7355';
     ctx.lineWidth = 1;
-    this._roundRect(ctx, button.x, button.y, button.w, button.h, 3);
+    this._roundRect(ctx, button.x, button.y, button.w, button.h, 4);
     ctx.stroke();
     ctx.fillStyle = '#f0d9a8';
     ctx.font = `bold ${Math.round(button.h * 0.62)}px system-ui, sans-serif`;

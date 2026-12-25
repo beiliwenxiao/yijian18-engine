@@ -687,6 +687,7 @@ export class ScenePanelLayout {
       getWorldIndex: () => scene._worldIndex || scene.context?.world?.worldIndex || null,
       getRegionId: () => scene._worldRegion?.id || scene.context?.world?.region?.id || null,
       getPlayer: () => scene.playerEntity?.getComponent?.('transform')?.position || null,
+      getPlayerFactionId: () => scene.playerEntity?.faction || scene.playerEntity?.factionId || null,
       getSceneId: () => scene.currentSceneId || null,
       getCityStates: () => (scene.gameLoader?.blackboard?.get?.('locationStates') || [])
         .filter(entry => entry?.kind === 'city' || String(entry?.id || '').startsWith('city.')),
@@ -740,7 +741,21 @@ export class ScenePanelLayout {
       // 围城摘要（2026-12-03 攻城制）：当前游戏日供浮层画进度
       getDay: () => Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
       // 建筑前 NPC（首次实地交互解锁；大地图点选复用同一套对话/命令）
-      getNpcMarkers: () => scene.buildingNpcFlow?.getMapMarkers?.() || []
+      getNpcMarkers: () => scene.buildingNpcFlow?.getMapMarkers?.() || [],
+      // 人事抽屉：将领名册（scene.getLegionGenerals 实体 → 只读名称投影）
+      getLegionGenerals: () => {
+        try {
+          return (scene.getLegionGenerals?.() || []).filter(Boolean).map(entity => {
+            const nameComponent = entity.getComponent?.('name');
+            return {
+              id: String(entity.id || ''),
+              name: String(nameComponent?.name || nameComponent?.displayName || entity.name || '将领')
+            };
+          });
+        } catch {
+          return [];
+        }
+      }
     });
     scene.worldMapPanel.setHandlers({
       onSelect: marker => {
@@ -753,7 +768,45 @@ export class ScenePanelLayout {
       // 四选 → SceneArmyOrderFlow.decideEncounter（唯一写 armyStates 的入口）
       onEncounterDecide: payload => scene.armyOrderFlow?.decideEncounter?.(payload),
       // 围城「亲自介入」→ 事件广播（战斗协调器据 unitId/nodeId 创建场景战斗）
-      onSiegeIntervene: payload => scene.publishApplicationEvent?.('army.siegeInterveneRequested', payload) 
+      onSiegeIntervene: payload => scene.publishApplicationEvent?.('army.siegeInterveneRequested', payload),
+      // 大地图抽屉快捷入口 → 复用现有面板/系统菜单（true=已打开，大地图随机关闭）
+      onOpenPanel: kind => {
+        try {
+          if (kind === 'legion' && typeof scene.toggleArmyList === 'function') {
+            scene.toggleArmyList();
+            return true;
+          }
+          if (kind === 'battleReport' && typeof scene.toggleBattleReport === 'function') {
+            scene.toggleBattleReport();
+            return true;
+          }
+          if (kind === 'companion' && typeof scene.toggleArmyCommandHud === 'function') {
+            scene.toggleArmyCommandHud();
+            return true;
+          }
+          if (kind === 'system' && typeof scene.openSystemMenu === 'function') {
+            scene.openSystemMenu();
+            return true;
+          }
+        } catch {
+          return false;
+        }
+        return false;
+      },
+      // 多选「撤退」→ 撤销军团当前战略指令（权威网关 unit.order.cancel）
+      onCancelOrder: marker => {
+        const unitId = marker?.id;
+        if (!unitId) return { ok: false, code: 'unknownUnit' };
+        const gateway = scene.sceneRuntime?.commandGateway;
+        if (!gateway?.execute) return null;
+        scene._worldOrderSequence = (Number(scene._worldOrderSequence) || 0) + 1;
+        return gateway.execute({
+          intentType: 'unit.order.cancel',
+          actorRef: scene.playerEntity?.id || 'world-map',
+          operationId: `world-order-cancel:${scene.currentSceneId || 'map'}:${scene._worldOrderSequence}`,
+          payload: { unitId }
+        });
+      }
     });
 
     // 右侧小地图（以真实地图为基础，缩小到10%）
