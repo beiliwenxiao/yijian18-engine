@@ -205,7 +205,7 @@
 - [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 17 节中「头顶元素门控」「头顶 UI 收敛」两行记录了实体绘制器头顶名字与血条的显示规则。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（33 个，9,752 行）
+### 模块清单（33 个，9,850 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -230,7 +230,7 @@
 | [Transform3DAdapter.js](file:///d:/yijian18-engine/src/rendering/backends/Transform3DAdapter.js) | 59 |  |  | TransformComponent → three.js 坐标适配器 |
 | [Camera.js](file:///d:/yijian18-engine/src/rendering/Camera.js) | 246 | Camera | beginSmoothFollow, setPosition, move, setBounds, clampToBounds, setTarget, update, worldToScreen … | 相机类 - 管理游戏视野和坐标转换 |
 | [EnemyWeaponRenderer.js](file:///d:/yijian18-engine/src/rendering/EnemyWeaponRenderer.js) | 428 | EnemyWeaponRenderer | getWeaponConfig, startAttack, update, render, renderIdleWeapon, renderBiteAnimation, drawJaw, renderSlashAnimation … | 敌人武器渲染器 - 负责渲染敌人的攻击动画 |
-| [EntityRenderer2D.js](file:///d:/yijian18-engine/src/rendering/EntityRenderer2D.js) | 1450 | EntityRenderer2D | renderPortrait, renderAvatar, render, renderEntity, drawConstructionWorker, clearCaches | NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示） |
+| [EntityRenderer2D.js](file:///d:/yijian18-engine/src/rendering/EntityRenderer2D.js) | 1477 | EntityRenderer2D | renderPortrait, renderAvatar, render, renderEntity, drawConstructionWorker, clearCaches | NPC 头顶所属势力显示名（2026-12-10 用户裁定②；映射外 factionId 不显示） |
 | [index.js](file:///d:/yijian18-engine/src/rendering/index.js) | 28 |  |  | Rendering module exports |
 | [IsometricRenderer.js](file:///d:/yijian18-engine/src/rendering/IsometricRenderer.js) | 407 | IsometricRenderer | getCamera, update, applyCameraTransform, gridToScreen, screenToGrid, calculateDepth, sortByDepth, cullEntities … | 统一渲染系统 - 整合等距视角和原有渲染功能 |
 | [NpcRenderStyles.js](file:///d:/yijian18-engine/src/rendering/NpcRenderStyles.js) | 800 |  |  | NPC 内置代码立绘渲染样式库 |
@@ -238,7 +238,7 @@
 | [Particle.js](file:///d:/yijian18-engine/src/rendering/Particle.js) | 210 | Particle | update, render, reset | Particle - 粒子类 |
 | [ParticleSystem.js](file:///d:/yijian18-engine/src/rendering/ParticleSystem.js) | 293 | ParticleSystem | initializePool, getParticleFromPool, returnParticleToPool, emit, emitBurst, createEmitter, updateEmitter, update … | ParticleSystem - 粒子系统 |
 | [RenderSystem.js](file:///d:/yijian18-engine/src/rendering/RenderSystem.js) | 637 | RenderSystem | setDebugMode, setElevationScale, setLayerOrder, setCurrentFloor, getCamera, update, render, clear … | 渲染系统 - 负责渲染所有可见实体 |
-| [ShadowRenderer.js](file:///d:/yijian18-engine/src/rendering/ShadowRenderer.js) | 587 | ShadowRenderer | resolveLighting, computeShadowParams, drawConeShadow, drawShadow, renderEntityShadows | ShadowRenderer.js - 参数化贴地椭圆阴影渲染器（框架级） |
+| [ShadowRenderer.js](file:///d:/yijian18-engine/src/rendering/ShadowRenderer.js) | 658 | ShadowRenderer | resolveLighting, computeShadowParams, drawConeShadow, drawShadow, resolveEntityShadowGround, renderEntityShadows | ShadowRenderer.js - 参数化贴地椭圆阴影渲染器（框架级） |
 | [ShapeRenderer.js](file:///d:/yijian18-engine/src/rendering/ShapeRenderer.js) | 306 | ShapeRenderer | getBBox, buildPath, render | ShapeRenderer - 统一形状渲染器（编辑器 / 游戏共用） |
 | [SpriteRenderer.js](file:///d:/yijian18-engine/src/rendering/SpriteRenderer.js) | 351 | SpriteRenderer | setElevationScale, setDebugMode, render, renderName, renderSprite, renderPlaceholder, renderDebug, batchRender | 精灵渲染器 - 负责渲染精灵图和动画 |
 | [WeaponRenderer.js](file:///d:/yijian18-engine/src/rendering/WeaponRenderer.js) | 1024 | WeaponRenderer | update, autoRecoverWeapon, updateMouseAngle, normalizeAngle, getSwipeDamageMultiplier, isWeaponReady, canAutoAttack, recordAttack … | 武器渲染器 - 负责渲染玩家的主手和副手武器，并处理攻击动画 |
@@ -246,5 +246,5 @@
 ### 代码依赖（按 import 计数）
 
 - 上游：「引擎内核与注册表」(5)、「动画与骨骼」(5)、「ECS 内核」(3)、「表现配置、特效与音频」(3)、「建设与城镇治理」(2)、「物品、背包与掉落」(1)
-- 下游：「三国张角剧情场景流程」(10)、「场景运行时」(9)、「表现配置、特效与音频」(5)、「ECS 内核」(4)、「世界、地形与移动」(3)、「引擎内核与注册表」(2)、「场景编辑器」(2)、「输入与平台适配」(1)、「效果与状态」(1)、「任务、触发、教程与对话」(1)、「物品、背包与掉落」(1)、「角色、NPC 与实体生命周期」(1)
+- 下游：「三国张角剧情场景流程」(10)、「场景运行时」(9)、「表现配置、特效与音频」(5)、「世界、地形与移动」(4)、「ECS 内核」(4)、「引擎内核与注册表」(2)、「场景编辑器」(2)、「输入与平台适配」(1)、「效果与状态」(1)、「任务、触发、教程与对话」(1)、「物品、背包与掉落」(1)、「角色、NPC 与实体生命周期」(1)
 <!-- AUTO-INVENTORY:END -->

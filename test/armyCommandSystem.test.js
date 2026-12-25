@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArmyCommandSystem, ARMY_SELECTION_SLOTS } from '../src/systems/ArmyCommandSystem.js';
 import { SquadMemberComponent } from '../src/ecs/components/SquadMemberComponent.js';
 import { CommandStateComponent, ARMY_STANCES } from '../src/ecs/components/CommandStateComponent.js';
+import { ISO45_CAMP_ELLIPSE } from '../src/core/blueprint/BlueprintFenceGeometry.js';
 
 /** 构造带 transform/movement/combat/squadMember/commandState 的最小模拟实体。 */
 function makeUnit(id, { x = 0, y = 0, armyId = 'army.s02.guard', formationIndex = 0, speed = 90 } = {}) {
@@ -1049,5 +1050,133 @@ describe('ArmyCommandSystem 箭塔（守城工事）', () => {
   it('startConstruction：未知命令拒绝', () => {
     system.setSelection('all');
     expect(system.startConstruction('no.such', { x: 0, y: 0 }).ok).toBe(false);
+  });
+});
+
+describe('ArmyCommandSystem 主将大旗单位（也是小兵：跟随/原地防守同姿态机，不占人数）', () => {
+  let system;
+  let combatSystem;
+
+  /** 主将大旗实体：与小兵同组件（transform/movement/sprite），无 combat（无攻击力）。 */
+  function makeBannerEntity(id, { x = 0, y = 0 } = {}) {
+    const components = new Map([
+      ['transform', { position: { x, y } }],
+      ['movement', { speed: 90, velocity: { x: 0, y: 0 }, setPath() {}, clearPath() {} }],
+      ['sprite', { playAnimation: vi.fn() }]
+    ]);
+    return {
+      id,
+      isDead: false,
+      isMainBanner: true,
+      bannerFallen: false,
+      getComponent: type => components.get(type) || null,
+      addComponent: component => components.set(component.type, component)
+    };
+  }
+
+  beforeEach(() => {
+    system = new ArmyCommandSystem({});
+    combatSystem = { performAttack: vi.fn() };
+    system.setCombatSystem(combatSystem);
+    system.setPlayerArmyId('army.s02.guard');
+    system.setCompanionStanceProvider(() => 'escort');
+  });
+
+  it('registerMainBannerUnit：入列姿态机但军队人数不计；初始姿态跟军团名册', () => {
+    const soldier = makeUnit('u1', { x: 0, y: 0, armyId: 'army.s02.guard' });
+    const banner = makeBannerEntity('banner', { x: 100, y: 0 });
+    system.registerUnit(soldier, { armyId: 'army.s02.guard', formationIndex: 0 });
+    expect(system.registerMainBannerUnit(banner, { armyId: 'army.s02.guard', formationIndex: 9999 })).toBe(true);
+    expect(system.units.get('banner')?.isMainBanner).toBe(true);
+    // 不占军队人数：单位数/存活数只算小兵
+    expect(system.getUnitCount()).toBe(1);
+    expect(system.getAliveUnitCount()).toBe(1);
+    expect(system.hasAliveUnits()).toBe(true);
+    // 初始姿态跟军团名册（escort），阵型序号在队尾
+    const command = banner.getComponent('commandState');
+    expect(command.stance).toBe('escort');
+    expect(command.post).toBeNull();
+    // 玩家军团受命单位包含大旗（整军移动/姿态与其它小兵一致）
+    expect(system.getPlayerArmyUnits().map(entity => entity.id)).toContain('banner');
+
+    // 只有大旗在场时不算「军队仍有存活单位」
+    const solo = new ArmyCommandSystem({});
+    solo.registerMainBannerUnit(makeBannerEntity('only'), { armyId: 'army.solo' });
+    expect(solo.getUnitCount()).toBe(0);
+    expect(solo.getAliveUnitCount()).toBe(0);
+    expect(solo.hasAliveUnits()).toBe(false);
+  });
+
+  it('跟随将领（escort）：大旗按正常小兵移速走向跟随阵位（escort 倍率 1.05，不快跑）', () => {
+    const banner = makeBannerEntity('banner', { x: 0, y: 0 });
+    system.registerMainBannerUnit(banner, { armyId: 'army.s02.guard', formationIndex: 9999 });
+    const commander = makeBody('commander', { x: 300, y: 0 });
+    system.setCommanderProvider(() => commander);
+    system.updateStances();
+    const velocity = banner.getComponent('movement').velocity;
+    const speed = Math.hypot(velocity.x, velocity.y);
+    expect(velocity.x).toBeGreaterThan(0);
+    expect(speed).toBeCloseTo(90 * 1.05, 1); // movement.speed 90 × escort 1.05 = 94.5
+  });
+
+  it('原地防守（hold）：停在驻点不动、不随武将移动；不索敌不攻击', () => {
+    const banner = makeBannerEntity('banner', { x: 0, y: 0 });
+    system.registerMainBannerUnit(banner, { armyId: 'army.s02.guard', formationIndex: 9999 });
+    system.applyStanceToArmy('army.s02.guard', 'hold');
+    const command = banner.getComponent('commandState');
+    expect(command.stance).toBe('hold');
+    expect(command.post).toEqual({ x: 0, y: 0 });
+    const commander = makeBody('commander', { x: 500, y: 0 });
+    system.setCommanderProvider(() => commander);
+    system.setEnemies([makeEnemy('wolf', { x: 30, y: 0 })]);
+    system.updateStances();
+    expect(banner.getComponent('movement').velocity).toEqual({ x: 0, y: 0 });
+    expect(combatSystem.performAttack).not.toHaveBeenCalled();
+  });
+
+  it('全军进攻（assault）：普通小兵照常追敌，大旗无战斗力不追敌不攻击', () => {
+    const soldier = makeUnit('u1', { x: 0, y: 0, armyId: 'army.s02.guard' });
+    const banner = makeBannerEntity('banner', { x: 0, y: 0 });
+    system.registerUnit(soldier, { armyId: 'army.s02.guard' });
+    system.registerMainBannerUnit(banner, { armyId: 'army.s02.guard', formationIndex: 9999 });
+    system.applyStanceToArmy('army.s02.guard', 'assault');
+    system.setEnemies([makeEnemy('wolf', { x: 200, y: 0 })]);
+    system.updateStances();
+    expect(soldier.getComponent('movement').velocity.x).toBeGreaterThan(0);
+    expect(banner.getComponent('movement').velocity).toEqual({ x: 0, y: 0 });
+    expect(combatSystem.performAttack).not.toHaveBeenCalled();
+  });
+
+  it('不参与施工与担架搬运：不占施工名额，不触发担架招募', () => {
+    const soldier = makeUnit('u1', { x: 0, y: 0, armyId: 'army.s02.guard' });
+    const banner = makeBannerEntity('banner', { x: 0, y: 0 });
+    system.registerUnit(soldier, { armyId: 'army.s02.guard' });
+    system.registerMainBannerUnit(banner, { armyId: 'army.s02.guard', formationIndex: 9999 });
+    const build = system.startConstruction('caltrops', { x: 200, y: 0 }, [soldier, banner]);
+    expect(build.ok).toBe(true);
+    expect(build.count).toBe(1); // 只有小兵施工
+    expect(banner.getComponent('commandState').goal).toBeNull();
+
+    const solo = new ArmyCommandSystem({});
+    solo.registerMainBannerUnit(makeBannerEntity('banner2'), { armyId: 'army.solo' });
+    solo.setRescueTarget(makeBody('body', { x: 0, y: 0 }), { goal: { x: 500, y: 0 } });
+    solo._updateRescueMission(0.016);
+    expect(solo.getRescueTarget().carrying).toBe(false);
+  });
+
+  it('指挥笼罩按斜 45° 椭圆判定（与营地同形同半径，非正圆）；无 ellipse 提供器回退正圆', () => {
+    const armyId = 'army.s02.guard';
+    const aura = { armyId, x: 0, y: 0, radius: 1000, ellipse: ISO45_CAMP_ELLIPSE };
+    system.setCommandBannerProvider(() => aura);
+    const at = (id, x, y) => makeUnit(id, { x, y, armyId });
+    // 长半轴 ≈ 0.738R：700 在内、800 在外（旧正圆 1000 会都判在内）
+    expect(system.isInCommandRange(at('in-major', 700, 0))).toBe(true);
+    expect(system.isInCommandRange(at('out-major', 800, 0))).toBe(false);
+    // 短半轴 ≈ 0.438R：420 在内、500 在外
+    expect(system.isInCommandRange(at('in-minor', 0, 420))).toBe(true);
+    expect(system.isInCommandRange(at('out-minor', 0, 500))).toBe(false);
+    // 旧提供器（无 ellipse）仍按正圆距离判定
+    expect(system.isInCommandRange(at('legacy', 700, 0), { x: 0, y: 0, radius: 600 })).toBe(false);
+    expect(system.isInCommandRange(at('legacy-in', 500, 0), { x: 0, y: 0, radius: 600 })).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 # 大地图与行军（world.map）
 
-> 层：游戏玩法层｜世界地图定义与场景映射、世界逻辑路径层与无实体行军执行，含大地图/小地图/路牌传送界面与大地图编辑器
+> 层：游戏玩法层｜世界地图定义与场景映射、世界逻辑路径层与无实体行军执行，含大地图/小地图界面与大地图编辑器
 
 ## 1. 领域定义
 
@@ -13,7 +13,7 @@
 - 无实体行军执行：[WorldMarchExecutor.js](file:///d:/yijian18-engine/src/core/world/WorldMarchExecutor.js#L13-L24) 按 500ms 战略刻推进路线，不选路、不写黑板。
 - 地图×场景映射：保存时对账 [MapSceneReconciler.js](file:///d:/yijian18-engine/src/core/world/MapSceneReconciler.js#L6-L20)、自动逻辑层抽取 [WorldMapExtractor.js](file:///d:/yijian18-engine/src/core/world/WorldMapExtractor.js#L13-L33) 与差异采纳 [WorldLogicDiff.js](file:///d:/yijian18-engine/src/core/world/WorldLogicDiff.js#L10-L19)。
 - 项目世界加载会话（含编辑器保存后的热同步）：[WorldMapLoadSession.js](file:///d:/yijian18-engine/src/core/scene/WorldMapLoadSession.js#L79-L98)。
-- 界面：M 键大地图 [WorldMapPanel.js](file:///d:/yijian18-engine/src/ui/WorldMapPanel.js#L109-L119)、小地图 [Minimap.js](file:///d:/yijian18-engine/src/ui/Minimap.js#L35-L48)、路牌传送菜单 [TravelMenuPanel.js](file:///d:/yijian18-engine/src/ui/TravelMenuPanel.js#L13-L21)；[MapPanel.js](file:///d:/yijian18-engine/src/ui/MapPanel.js#L13-L16) 是绑定 MapSystem 的旧演示面板，运行时无消费者。
+- 界面：M 键大地图 [WorldMapPanel.js](file:///d:/yijian18-engine/src/ui/WorldMapPanel.js#L109-L119)、小地图 [Minimap.js](file:///d:/yijian18-engine/src/ui/Minimap.js#L35-L48)；[MapPanel.js](file:///d:/yijian18-engine/src/ui/MapPanel.js#L13-L16) 是绑定 MapSystem 的旧演示面板，运行时无消费者。
 - 编辑器：[WorldMapEditor.js](file:///d:/yijian18-engine/editor/WorldMapEditor.js)（网格/锚点/底图/保存对账；逻辑与路网只读叠加）、[WorldLogicEditor.js](file:///d:/yijian18-engine/editor/WorldLogicEditor.js)（readOnly 三视图/路线预览，完整编辑态保留供单测）、[WorldMapRoadLayer.js](file:///d:/yijian18-engine/editor/WorldMapRoadLayer.js)（只读路网图层）；独立「据点与路径」编辑器 [WorldLogicGraphEditor.js](file:///d:/yijian18-engine/editor/WorldLogicGraphEditor.js)（worldLogic 与路网唯一写入口），核心模块 [WorldLogicDocument.js](file:///d:/yijian18-engine/editor/WorldLogicDocument.js)、[WorldMapRoadNetwork.js](file:///d:/yijian18-engine/editor/WorldMapRoadNetwork.js)、[WorldLogicSaveService.js](file:///d:/yijian18-engine/editor/WorldLogicSaveService.js)、[WorldLogicViewTransform.js](file:///d:/yijian18-engine/editor/WorldLogicViewTransform.js)；入口 [world-map-editor.html](file:///d:/yijian18-engine/editor/world-map-editor.html) 与 [world-logic-editor.html](file:///d:/yijian18-engine/editor/world-logic-editor.html)。
 - 示例游戏编排：[SanguoWorldRuntimeCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoWorldRuntimeCoordinator.js#L24-L29)（流式动态状态与跨 Region 编排）与 [SanguoSceneNavigationFlow.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoSceneNavigationFlow.js#L27-L34)（进场投影）。
 
@@ -22,7 +22,6 @@
 - 行军指令语义与军团存档：`unit.order`、armyStates 归「军团与大地图战争」；行军粮耗/伤亡的落地结算归对方与「军需、运输与遭遇」的粮草账本。
 - 区块流式加载事务、九宫格策略与场景切换：WorldStreamingManager、RegionCoordinator、ChunkNavigator 归「场景运行时」；本上下文只供给世界索引与大区定义。
 - 场景内部地形、移动、交互与场景数据本身（`scenes` 键、锚点对象与实体创建），归「世界、地形与移动」。
-- 路牌驿站的发现检测与传送执行（travel 绑定与 `world.teleport` 权威链）；TravelMenuPanel 只做目的地列表。
 - 地点运行时状态（locationStates：城池 + 据点动态状态）的推进；本上下文按节点 `ref.id` / 节点 id 只读绑定显示，静态定义来自工程 `worldLocations`。
 
 **上游与下游**
@@ -52,7 +51,6 @@
 | 行军路线（route） | {nodeIds, edgeIds, index, travelled, totalDistance, progress}；由战略刻推进 | [WorldMarchExecutor.execute](file:///d:/yijian18-engine/src/core/world/WorldMarchExecutor.js#L70-L152) | armyStates[].route（归 war.army 存档） |
 | 自动层/人工层 | 抽取器产出的 source:'auto' 条目永不直接生效，只进差异面板待采纳；人工层是唯一事实源 | [DIFF_CATEGORIES](file:///d:/yijian18-engine/src/core/world/WorldLogicDiff.js#L24) | 节点/边的 source 字段 |
 | 同步基线（syncBaselines） | 节点↔场景锚点保存对账的比对基准，随 worldLogic 保存 | [MapSceneReconciler.js](file:///d:/yijian18-engine/src/core/world/MapSceneReconciler.js#L16-L17) | worldLogic.syncBaselines |
-| 路牌驿站（travel checkpoint） | 场景内 travel 绑定命名的传送点；走进范围点亮，菜单只列已发现地标 | [TravelMenuPanel.js](file:///d:/yijian18-engine/src/ui/TravelMenuPanel.js#L13-L21) | storyState.travel.discovered |
 | 底图（backgroundImage） | 整图文件或按格切图目录 tile_rNN_cNN.jpg（1-based 两位补零）；编辑器与游戏共用 | [WorldMapBackground.js](file:///d:/yijian18-engine/src/core/world/WorldMapBackground.js#L13-L27) | region.backgroundImage |
 
 ## 3. 实体、值对象与聚合
@@ -104,7 +102,7 @@
 | 加载会话 | load / getSceneData / forgetScene / replaceSceneData / getChunk / findSpawn | 项目世界加载与编辑器热同步 |
 | 映射对账 | computeReconciliation / reconcileSceneToMap / collectSceneAnchors / resolveConflicts | 保存时对账与冲突裁决 |
 | 自动层 | extractWorldLogic；buildDiff / adoptAuto / adoptAllOfCategory | 抽取与差异采纳 |
-| 界面 | WorldMapPanel 的 open / selectMarkerById / toggle；Minimap.setWorldMapProviders；TravelMenuPanel.open | 数据全部惰性提供器 |
+| 界面 | WorldMapPanel 的 open / selectMarkerById / toggle；Minimap.setWorldMapProviders | 数据全部惰性提供器 |
 | 编辑器 | WorldMapEditor.save；WorldLogicGraphEditor（经 WorldLogicDocument / WorldMapRoadNetwork / WorldLogicSaveService） | 提交、校验、对账与差异（唯一写入口） |
 
 ## 5. 领域关联
@@ -119,7 +117,7 @@
 | narrative | 领域事件 | 跨块进场发布 sceneEnter 由触发器消费；触发器目录登记 world.teleport 供剧情编排传送 |
 | editor.infra | 创作 | WorldMapEditor/WorldLogicGraphEditor 经共享 CanonicalEditorSession 与 WorldLogicSaveService 校验并提交 game.project.json 的 worldMap/worldLogic（新编辑器可同批提交 worldMap 路网字段） |
 | editor.scene | 上游 / 下游 | 场景编辑器提供锚点对象与路段多边形（roadSegment），世界逻辑节点经 ref 引用锚点；WorldMapEditor 复用 SceneEditorCanvas |
-| game.story | 下游 | 示例场景基类经 SanguoWorldRuntimeCoordinator 接入世界加载、跨大区切换与区块动态状态；TravelMenuPanel 由场景接线 |
+| game.story | 下游 | 示例场景基类经 SanguoWorldRuntimeCoordinator 接入世界加载、跨大区切换与区块动态状态 |
 
 ## 6. 数据契约
 
@@ -130,7 +128,6 @@
 - 定义（工程文件）：[game.project.json](file:///d:/yijian18-engine/example/sanguo_zhangjiao/game.project.json#L1509-L1520) 顶层键 worldMap（示例 entrySceneId=S01、mainland 20×20 格）与 [worldLogic](file:///d:/yijian18-engine/example/sanguo_zhangjiao/game.project.json#L922)（示例含 city.s09 广宗、granary.guangzong 等节点）。
 - 运行时状态：
   - 行军路线与军团位置：armyStates[].route/position（随存档，规范模型 armyState，语义归 war.army）。
-  - 路牌驿站发现状态：storyState.travel.discovered（TravelMenuPanel 只读，写入归场景侧命令）。
   - 会话缓存（不入档）：WorldMapLoadSession 的项目/场景/对象投影；WorldRouteLayer 的 revision 快照与派生投影。
   - 底图图片缓存：WorldMapBackgroundImageCache 按 URL 去重加载。
 - 创作文档：WorldMapEditor 的 draftWorldMap 网格草稿（逻辑只读叠加）；WorldLogicGraphEditor 经 WorldLogicDocument 持有人工层草稿与本地撤销/重做快照，自动层差异经 WorldLogicDiff；保存经 CanonicalEditorSession.patch('worldMap'/'worldLogic') 提交，对账基线随 worldLogic.syncBaselines 一起落盘。
@@ -175,7 +172,7 @@
 - [army-command-design.md](file:///d:/yijian18-engine/.trae/rules-archive/army-command-design.md)：第 16 节围城制（浮层与亲自介入）、第 17 节三层地图（大地图/中地图/场景）操作入口统一与移动命令十字选点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（27 个，18,567 行）
+### 模块清单（26 个，20,400 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -203,14 +200,13 @@
 | [WorldRouteLayer.js](file:///d:/yijian18-engine/src/core/world/WorldRouteLayer.js) | 1024 | WorldRouteLayer | load, upsertVirtualNode, removeVirtualNode, getVirtualNodeIds, getValidation, setMoverFaction, invalidate, revision … | WorldRouteLayer - 世界逻辑路径层 + 通行色投影（模块 4 · 4A） |
 | [WorldMapCell.js](file:///d:/yijian18-engine/src/core/WorldMapCell.js) | 122 |  |  | Region 地图类型 |
 | [MapPanel.js](file:///d:/yijian18-engine/src/ui/MapPanel.js) | 581 | MapPanel<UIElement> | calculateMapLayout, show, hide, toggle, handleClick, handleMouseMove, getMapAtPosition, handleTeleport … | 地图面板UI组件 - 显示世界地图和传送点 |
-| [Minimap.js](file:///d:/yijian18-engine/src/ui/Minimap.js) | 1126 | Minimap<UIElement> | setLayoutManaged, setTerrains, setWorldIndex, setWorldMapBackground, setWorldMapProviders, setTerrain, dispose, setPlayerPosition … | 扩展态世界标记 |
-| [TravelMenuPanel.js](file:///d:/yijian18-engine/src/ui/TravelMenuPanel.js) | 243 | TravelMenuPanel<UIElement> | open, close, containsPoint, handleInput, render | 路牌驿站传送菜单（2026-12-07 巫师3式传送） |
-| [WorldMapPanel.js](file:///d:/yijian18-engine/src/ui/WorldMapPanel.js) | 2566 | WorldMapPanel<UIElement> | setHandlers, setDataProviders, open, selectMarkerById, close, toggle, refreshLayout, worldToMap … | 面板内边距与标题栏/图例高度 |
+| [Minimap.js](file:///d:/yijian18-engine/src/ui/Minimap.js) | 1164 | Minimap<UIElement> | setLayoutManaged, setTerrains, setWorldIndex, setWorldMapBackground, setWorldMapProviders, setTerrain, dispose, setPlayerPosition … | 扩展态世界标记 |
+| [WorldMapPanel.js](file:///d:/yijian18-engine/src/ui/WorldMapPanel.js) | 4604 | WorldMapPanel<UIElement> | setHandlers, setDataProviders, open, selectMarkerById, close, toggle, refreshLayout, worldToMap … | 面板内边距与标题栏高度 |
 
 ### 代码依赖（按 import 计数）
 
 - 上游：「世界、地形与移动」(7)、「编辑器基础设施」(6)、「UI 框架」(4)、「任务、触发、教程与对话」(3)、「军团与大地图战争」(2)、「场景编辑器」(2)、「输入与平台适配」(1)、「资源与清单」(1)、「建设与城镇治理」(1)
-- 下游：「编辑器基础设施」(7)、「三国张角剧情场景流程」(7)、「场景运行时」(5)、「UI 框架」(4)、「引擎内核与注册表」(2)、「场景编辑器」(2)、「研发工具」(1)
+- 下游：「编辑器基础设施」(7)、「三国张角剧情场景流程」(6)、「场景运行时」(5)、「UI 框架」(4)、「引擎内核与注册表」(2)、「场景编辑器」(2)、「研发工具」(1)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）
 

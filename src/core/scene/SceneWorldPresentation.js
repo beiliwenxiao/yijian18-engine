@@ -121,6 +121,8 @@ export class SceneWorldPresentation {
         ctx.arc(x, y - 5, 10, 0, Math.PI * 2);
         ctx.fill();
       }
+      // 选中物品的常显名称由实体选中浮层（SceneEntitySelection）在物品上方绘制，避免双层重名
+      if (this.scene.entitySelection?.selectedEntity === item) continue;
       if (!playerPosition
         || (x - playerPosition.x) ** 2 + (y - playerPosition.y) ** 2 > showDistance * showDistance) {
         continue;

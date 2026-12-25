@@ -149,7 +149,7 @@
 - [air-aim-jump-design.md](file:///d:/yijian18-engine/.trae/rules-archive/air-aim-jump-design.md)：按下即跳的状态机（第 3 节）、时序与距离参数（第 4 节）、轻推原语（第 6 节）、事件输出（第 9 节）。本上下文只负责其中的输入部分，跳跃位移的原语归「世界、地形与移动」。下面三处以代码为准：轻推强度的默认值是 1.6，文档写的是 1.2；起跳时代码没有发出 `jump.performed`，只向教程流程提交通知；跳出后的任何方向输入都会轻推，不限于同向输入。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（16 个，5,293 行）
+### 模块清单（16 个，5,300 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -159,7 +159,7 @@
 | [InputActionRouter.js](file:///d:/yijian18-engine/src/core/input/InputActionRouter.js) | 374 | InputActionRouter | setCamera, register, clearHandlers, clearAll, enqueue, enqueueInteract, enqueueKey, collect … | 统一输入路由 |
 | [InputEvent.js](file:///d:/yijian18-engine/src/core/input/InputEvent.js) | 144 | InputEvent | isConsumed, consume, isLeftDown, isRightDown, isKey, describe | 统一输入事件 |
 | [InputHints.js](file:///d:/yijian18-engine/src/core/input/InputHints.js) | 326 | InputHintsRegistry | onSchemeChanged, setInputManager, getActions, getDefaultActions, load, merge, setScheme, notifyMouseOrKeyboard … | InputHints - 按输入方案分版本的操作提示文案（框架级） |
-| [SceneInputFlow.js](file:///d:/yijian18-engine/src/core/input/SceneInputFlow.js) | 294 | SceneInputFlow | registerDefaults, beforeFrame, isWorldInputBlocked, isMovementInputBlocked, afterSystems, flush, releaseFrame, dispose | 帧输入编排 |
+| [SceneInputFlow.js](file:///d:/yijian18-engine/src/core/input/SceneInputFlow.js) | 301 | SceneInputFlow | registerDefaults, beforeFrame, isWorldInputBlocked, isMovementInputBlocked, afterSystems, flush, releaseFrame, dispose | 帧输入编排 |
 | [UiNavStickReader.js](file:///d:/yijian18-engine/src/core/input/UiNavStickReader.js) | 81 | UiNavStickReader | reset, read | UI 方向导航统一读取器（手柄侧） |
 | [Xbox360Profile.js](file:///d:/yijian18-engine/src/core/input/Xbox360Profile.js) | 221 |  |  | Xbox 360（以及所有遵循 W3C "standard" 映射的兼容手柄）的按键档案 |
 | [InputManager.js](file:///d:/yijian18-engine/src/core/InputManager.js) | 1046 | InputManager |  | 触摸位移超过该值（逻辑像素）视为滑动，取消长按资格 |

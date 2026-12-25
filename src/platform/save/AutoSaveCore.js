@@ -318,9 +318,50 @@ async function loadCheckpointAutoSave({ checkpointId } = {}) {
 }
 globalThis.__loadCheckpointAutoSave = loadCheckpointAutoSave;
 
+/** 读取最新一份存档（自动/手动取 createdAt 最新者）：结局「读取最新存档」按钮。 */
+async function loadLatestAutoSave() {
+    await waitForAutoSaveQueueIdle();
+    await shell.saveStorageReady;
+    let candidates = [];
+    try {
+        const autoSlots = await shell.saveGames.getAutoSlotsAsync();
+        for (const slot of autoSlots) {
+            if (slot.exists) candidates.push({ kind: 'auto', index: slot.index, createdAt: Number(slot.info?.createdAt) || 0 });
+        }
+        const manualSlots = typeof shell.saveGames.listExistingSlotsAsync === 'function'
+            ? await shell.saveGames.listExistingSlotsAsync() : [];
+        for (const slot of manualSlots) {
+            if (slot?.exists) candidates.push({ kind: 'manual', index: slot.index, createdAt: Number(slot.info?.createdAt) || 0 });
+        }
+    } catch (error) {
+        console.error('读取最新存档列表失败', error);
+        return { ok: false, code: 'latestSaveListFailed', errors: [{ code: 'latestSaveListFailed', message: error?.message || String(error) }] };
+    }
+    candidates.sort((a, b) => b.createdAt - a.createdAt);
+    const target = candidates[0] || null;
+    if (!target) return { ok: false, code: 'noSaveFound' };
+    const inspected = target.kind === 'auto'
+        ? await shell.saveGames.inspectAutoAsync(target.index)
+        : await shell.saveGames.inspectAsync(target.index);
+    if (!inspected?.ok) return { ...(inspected || {}), ok: false, code: 'latestSaveInspectFailed' };
+    const savedState = inspected.snapshot?.data?.game;
+    const prepared = await shell.scene?.prepareRestoreRegion?.(savedState);
+    if (prepared?.ok === false) {
+        return { ok: false, code: 'latestSaveRegionPrepareFailed', errors: prepared.errors || [] };
+    }
+    const loaded = target.kind === 'auto'
+        ? await shell.saveGames.loadAutoAsync(target.index)
+        : await shell.saveGames.loadAsync(target.index);
+    return loaded?.ok
+        ? { ...loaded, kind: target.kind, slotIndex: target.index }
+        : { ...(loaded || {}), ok: false, code: 'latestSaveRestoreFailed' };
+}
+globalThis.__loadLatestAutoSave = loadLatestAutoSave;
+
     return {
         autoSaveCurrentGame,
         waitForAutoSaveQueueIdle,
-        loadCheckpointAutoSave
+        loadCheckpointAutoSave,
+        loadLatestAutoSave
     };
 }

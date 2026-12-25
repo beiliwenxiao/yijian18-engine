@@ -11,7 +11,7 @@
  ************************************************************/
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const ALLOWED_MUTABLE_FIELDS = Object.freeze(['durability', 'binding', 'charges', 'container']);
+const ALLOWED_MUTABLE_FIELDS = Object.freeze(['durability', 'binding', 'charges', 'container', 'customName']);
 
 function clone(value) {
   if (value === undefined) return undefined;

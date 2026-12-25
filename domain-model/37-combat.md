@@ -183,7 +183,7 @@
 - [military-supply-strategy/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/spec.md)：军需—配给—押运—军团体系总纲，模块 5/6 的归属与上下文。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（34 个，14,464 行）
+### 模块清单（34 个，14,484 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -205,7 +205,7 @@
 | [BattleScale.js](file:///d:/yijian18-engine/src/systems/BattleScale.js) | 39 |  |  | B5 战场规模唯一口径 |
 | [BattleSettlementService.js](file:///d:/yijian18-engine/src/systems/BattleSettlementService.js) | 856 | BattleSettlementService | settleBattle, applyCommanderKilled, settleVictory, applyVictory, redeem, autoRedeemOnVictory, recoverSupply, listSupplyCaches … | BattleSettlementService - 战败 / 逃亡两本账 + 战胜俘获账（模块 6 · 6D / 属性 M3） |
 | [BattleSystem.js](file:///d:/yijian18-engine/src/systems/BattleSystem.js) | 237 | BattleSystem | reset, start, rehydrate, selectMode, reportResult, freezeResult, evaluateOutcome, filterEffectAmount … | BattleSystem owns the irreversible mode choice and the single frozen result. |
-| [CombatSystem.js](file:///d:/yijian18-engine/src/systems/CombatSystem.js) | 4672 | CombatSystem | setEffectAmountFilter, setPlayerEntity, update, cleanupBlockedAttacks, activateBlock, getBlockCooldownRemaining, getBlockCooldownTotal, isBlocking … | 战斗系统 - 处理目标选择、攻击、技能释放等战斗逻辑 |
+| [CombatSystem.js](file:///d:/yijian18-engine/src/systems/CombatSystem.js) | 4692 | CombatSystem | setEffectAmountFilter, setPlayerEntity, update, cleanupBlockedAttacks, activateBlock, getBlockCooldownRemaining, getBlockCooldownTotal, isBlocking … | 战斗系统 - 处理目标选择、攻击、技能释放等战斗逻辑 |
 | [DodgeSystem.js](file:///d:/yijian18-engine/src/systems/DodgeSystem.js) | 211 | DodgeSystem | setParticleSystem, setFloatingTextManager, resolveBodySize, resolveDodgeDistance, startDodge, isDodging, update, getDodgeCooldownRemaining … | DodgeSystem - 闪避系统 |
 | [EnemySkillDirector.js](file:///d:/yijian18-engine/src/systems/EnemySkillDirector.js) | 449 | EnemySkillDirector | setSkillRegistry, hasAttackActions, update, resetEntity, clear | 敌人攻击编排调度器 - 按 aiProfile.attackActions 逐帧调度普攻与技能 |
 | [FormationResolver.js](file:///d:/yijian18-engine/src/systems/FormationResolver.js) | 398 |  |  | FormationResolver.js —— 军阵解析（模块 5 / 5B） |

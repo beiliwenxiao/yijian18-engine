@@ -687,6 +687,13 @@ export class SceneTerrainCollision {
     const EPS = this.pushEpsilon;
 
     if (st === 'polygon' || st === 'path') {
+      // 先判「单帧跨越」：薄栅栏（厚度 12px）在人群分离/大步长/高移速下单帧能从一侧跨到另一侧，
+      // 若先按最近边推出会把实体推到对侧（穿栅栏）；只要线段穿过多边形就退回上一帧已解算位置。
+      if (!skipCrossCheck && previous && this._crossedPolygon(previous, p, s.points)) {
+        p.x = previous.x;
+        p.y = previous.y;
+        return;
+      }
       const contact = this._getPolygonContact(s.points, p.x, p.y);
       if (contact) {
         const distance = contact.distance;
@@ -699,10 +706,6 @@ export class SceneTerrainCollision {
           this._pushOutOfPolygon(p, s.points, supportRadius + EPS, contact);
           return;
         }
-      }
-      if (!skipCrossCheck && this._crossedPolygon(previous, p, s.points)) {
-        p.x = previous.x;
-        p.y = previous.y;
       }
       return;
     }

@@ -20,7 +20,8 @@
  *   上 跟随将领 / 右 全军进攻 / 下 移动（选点）/ 左 全军撤退
  *   右上 骑兵冲锋 / 右下 原地防守 / 左下 阵型（二级）/ 左上 建造（二级）
  * 二级：阵型（七阵型环）、建造（鹿角/挖坑/筑城——箭塔归营地政令，不在战场建）。
- * 主将大旗页（banner，独立根页）：上 跟随主将 / 下 停在原地（默认跟随主将，右键大旗呼出）。
+ * 营门页（gate，独立根页）：上 开门 / 下 关门（选中营门右键呼出）。
+ * 主将大旗无独立右键页（2026-12-26 用户裁定：大旗也是小兵，跟随/原地防守走军团姿态机）。
  */
 
 const TAU = Math.PI * 2;
@@ -42,8 +43,8 @@ export const ARMY_WHEEL_DEADZONE = 22;
 const POINTER_DEADZONE = ARMY_WHEEL_DEADZONE;
 /** 进入二级环后需偏离进入方向超过该角度才可高亮，避免刚切入就误选一个项。 */
 const SUBMENU_GUARD_DEG = 22;
-/** 主将大旗页指针超出环外该距离即视为取消指向（点环外空白关闭，不误触方向项）。 */
-const BANNER_PAGE_SLOP = 28;
+/** 营门页指针超出环外该距离即视为取消指向（点环外空白关闭，不误触方向项）。 */
+const GATE_PAGE_SLOP = 28;
 
 /** 一级 8 向指令（angle 为 canvas 角度：0=右，90=下，-90=上）。 */
 export const ARMY_WHEEL_MAIN_ITEMS = Object.freeze([
@@ -57,13 +58,13 @@ export const ARMY_WHEEL_MAIN_ITEMS = Object.freeze([
   Object.freeze({ key: 'construction', label: '建造', angle: -135, kind: 'submenu', page: 'construction' })
 ]);
 
-/** 主将大旗 2 向操作：上 跟随主将（默认）/ 下 停在原地。 */
-export const ARMY_WHEEL_BANNER_ITEMS = Object.freeze([
-  Object.freeze({ key: 'follow', label: '跟随主将', angle: -90, kind: 'banner', mode: 'follow' }),
-  Object.freeze({ key: 'hold', label: '停在原地', angle: 90, kind: 'banner', mode: 'hold' })
+/** 营门 2 向操作（选中营门右键呼出）：上 开门 / 下 关门。 */
+export const ARMY_WHEEL_GATE_ITEMS = Object.freeze([
+  Object.freeze({ key: 'open', label: '开门', angle: -90, kind: 'gate', mode: 'open' }),
+  Object.freeze({ key: 'close', label: '关门', angle: 90, kind: 'gate', mode: 'close' })
 ]);
 
-const PAGE_TITLES = Object.freeze({ main: '战场指挥', formation: '阵型', construction: '建造', banner: '主将大旗' });
+const PAGE_TITLES = Object.freeze({ main: '战场指挥', formation: '阵型', construction: '建造', gate: '营门' });
 
 function angleDiff(a, b) {
   let diff = (a - b) % 360;
@@ -89,14 +90,14 @@ export class ArmyCommandWheel {
     this._armed = true;
     /** 当前生效阵型 key（阵型页以绿色实线框标出） */
     this._currentFormation = null;
-    /** 当前主将大旗模式（banner 页以绿色实线框标出：follow / hold） */
-    this._currentBannerMode = null;
+    /** 当前选中营门开/关态（gate 页以绿色实线框标出：open / close） */
+    this._currentGateOpen = null;
     /** @type {Array<Object>} 当前页的项（按渲染顺序） */
     this._pageItems = [];
   }
 
   /**
-   * 打开轮盘（默认重置到一级页；可指定打开页：formation/construction/banner）。
+   * 打开轮盘（默认重置到一级页；可指定打开页：formation/construction/gate）。
    * @param {{x:number, y:number, width?:number, height?:number, page?:string}} options - 屏幕坐标 + 可选逻辑画布尺寸（做边缘钳制）+ 初始页
    */
   open({ x = 0, y = 0, width = 0, height = 0, page = 'main' } = {}) {
@@ -106,7 +107,7 @@ export class ArmyCommandWheel {
     if (width >= pad * 2) cx = Math.min(Math.max(cx, pad), width - pad);
     if (height >= pad * 2) cy = Math.min(Math.max(cy, pad), height - pad);
     this._center = { x: cx, y: cy };
-    this._page = page === 'formation' || page === 'construction' || page === 'banner' ? page : 'main';
+    this._page = page === 'formation' || page === 'construction' || page === 'gate' ? page : 'main';
     this._highlighted = null;
     this._guardAngle = null;
     this._armed = true;
@@ -143,10 +144,9 @@ export class ArmyCommandWheel {
     return this;
   }
 
-  /** 设置当前主将大旗模式（打开大旗轮盘时由调用方注入；banner 页高亮其中一项）。 */
-  setBannerMode(mode) {
-    const value = String(mode || '').trim();
-    this._currentBannerMode = value === 'follow' || value === 'hold' ? value : null;
+  /** 设置选中营门当前开/关态（打开营门轮盘时由调用方注入；gate 页高亮当前态）。 */
+  setGateOpen(open) {
+    this._currentGateOpen = open === true ? true : (open === false ? false : null);
     return this;
   }
 
@@ -179,8 +179,8 @@ export class ArmyCommandWheel {
     if (page === 'construction') {
       return this._ringItems(this._constructionSource || []);
     }
-    if (page === 'banner') {
-      return this._ringItems(ARMY_WHEEL_BANNER_ITEMS.map(item => ({ ...item })));
+    if (page === 'gate') {
+      return this._ringItems(ARMY_WHEEL_GATE_ITEMS.map(item => ({ ...item })));
     }
     return ARMY_WHEEL_MAIN_ITEMS.map(item => ({ ...item }));
   }
@@ -237,8 +237,8 @@ export class ArmyCommandWheel {
       this._highlighted = item;
       return item;
     }
-    // 主将大旗页：指针移出环外视为取消指向（点击环外空白只关闭菜单，不误选唯一方向项）
-    if (this._page === 'banner' && dist > this.radius + BANNER_PAGE_SLOP) {
+    // 营门页：指针移出环外视为取消指向（点击环外空白只关闭菜单，不误选方向项）
+    if (this._page === 'gate' && dist > this.radius + GATE_PAGE_SLOP) {
       this._highlighted = null;
       return null;
     }
@@ -255,7 +255,7 @@ export class ArmyCommandWheel {
 
   /**
    * 释放（松开输入）：指针在中心死区且处于二级子页（阵型/建造）→ 退回上级一级菜单（不关闭、不高亮）；
-   * 一级页/大旗页中心 → cancel（由调用方关闭或保持待机）；其余按当前高亮项 select / cancel。
+   * 一级页/营门页中心 → cancel（由调用方关闭或保持待机）；其余按当前高亮项 select / cancel。
    * @param {number} px
    * @param {number} py
    * @returns {{action:'back'|'select'|'cancel', item: Object|null}}
@@ -294,7 +294,9 @@ export class ArmyCommandWheel {
     const half = Math.PI / count;
     const activeKey = this._page === 'formation'
       ? this._currentFormation
-      : (this._page === 'banner' ? this._currentBannerMode : null);
+      : (this._page === 'gate'
+        ? (this._currentGateOpen === true ? 'open' : (this._currentGateOpen === false ? 'close' : null))
+        : null);
     const activeLabel = this._page === 'formation' && activeKey
       ? (items.find(item => item.key === activeKey)?.label || '')
       : '';

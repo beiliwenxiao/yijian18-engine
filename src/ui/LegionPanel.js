@@ -158,6 +158,26 @@ export class LegionPanel extends UIElement {
     this._navReader = new UiNavStickReader();
     this._focusables = [];
     this._gamepadFocusIndex = -1;
+    /** 宿主嵌入渲染（大地图军团抽屉）滚动状态 */
+    this._hostScrollTop = 0;
+    this._hostMaxScroll = 0;
+  }
+
+  /** 宿主嵌入渲染（大地图军团抽屉）：按宿主矩形渲染同一套内容，外框高度固定、内容可滚动。 */
+  renderHosted(ctx, view) {
+    if (!ctx || !view) return;
+    this.render(ctx, view);
+  }
+
+  /** 宿主嵌入滚动（滚轮/拖动）：delta>0 向下滚动内容。 */
+  scrollHosted(delta) {
+    const next = this._hostScrollTop + (Number(delta) || 0);
+    this._hostScrollTop = Math.max(0, Math.min(this._hostMaxScroll, next));
+    return this._hostScrollTop;
+  }
+
+  resetHostedScroll() {
+    this._hostScrollTop = 0;
   }
 
   open() {
@@ -587,16 +607,20 @@ export class LegionPanel extends UIElement {
 
   /** 按内容计算面板高度（点击命中区与绘制一致）。 */
   _measure({ supplies, info, generals, prisoners, camps }) {
+    // 窄面板（大地图抽屉 276 宽）下俘虏/营地行改为「文字一行 + 按钮一行」避免重叠
+    const narrow = this.width < 320;
     if (this._tab === 'camps') {
       const list = Array.isArray(camps?.camps) ? camps.camps : [];
       const rows = Math.max(1, Math.min(8, list.length));
-      return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + rows * CAMP_ROW_HEIGHT + PADDING_X * 2;
+      const rowHeight = narrow ? CAMP_ROW_HEIGHT + 26 : CAMP_ROW_HEIGHT;
+      return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + rows * rowHeight + PADDING_X * 2;
     }
     if (this._tab === 'prisoners') {
       const heroRows = Math.min(6, prisoners?.heroes?.length || 0);
       const ownRows = Math.min(4, prisoners?.ownCapturedHeroes?.length || 0);
+      const heroRowHeight = narrow ? PRISONER_ROW_HEIGHT + 26 : PRISONER_ROW_HEIGHT;
       return TITLE_HEIGHT + TAB_BAR_HEIGHT + ROW_HEIGHT * 2 + PRISONER_BATCH_HEIGHT
-        + heroRows * PRISONER_ROW_HEIGHT
+        + heroRows * heroRowHeight
         + (prisoners?.heroes?.length ? PRISONER_ACTION_HEIGHT + SECTION_GAP : 0)
         + PRISONER_ACTION_HEIGHT
         + (ownRows > 0 ? 24 + ownRows * PRISONER_ROW_HEIGHT : 0)
@@ -681,7 +705,7 @@ export class LegionPanel extends UIElement {
     ctx.fillStyle = MUTED_COLOR;
     ctx.fillText(
       count > 0 ? `批量处置数量：本次 ${batchAmount} / 共 ${count}` : '批量处置数量：无可处置普通俘虏',
-      rowLeft, cursorY + PRISONER_BATCH_HEIGHT / 2
+      rowLeft, cursorY + PRISONER_BATCH_HEIGHT / 2, Math.max(60, rowMaxWidth - 100)
     );
     ctx.fillStyle = batchButton.disabled ? STANCE_BG_DISABLED : STANCE_BG;
     ctx.fillRect(batchButton.x, batchButton.y, batchButton.width, batchButton.height);
@@ -694,14 +718,16 @@ export class LegionPanel extends UIElement {
     ctx.textAlign = 'left';
     cursorY += PRISONER_BATCH_HEIGHT + 2;
 
+    const narrow = this.width < 320;
+    const heroRowHeight = narrow ? PRISONER_ROW_HEIGHT + 26 : PRISONER_ROW_HEIGHT;
     const heroes = Array.isArray(prisoners?.heroes) ? prisoners.heroes.slice(0, 6) : [];
     for (const hero of heroes) {
-      const rect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: PRISONER_ROW_HEIGHT - 5 };
+      const rect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: heroRowHeight - 5 };
       ctx.fillStyle = 'rgba(35,48,85,.62)';
       ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
       ctx.font = '13px Microsoft YaHei, Arial';
       ctx.fillStyle = VALUE_COLOR;
-      ctx.fillText(hero.name || hero.heroId, rect.x + 8, rect.y + 14);
+      ctx.fillText(hero.name || hero.heroId, rect.x + 8, rect.y + 14, rect.width - 16);
       ctx.font = '11px Microsoft YaHei, Arial';
       ctx.fillStyle = hero.protected ? STATE_COLOR : MUTED_COLOR;
       const status = hero.inTransit ? '押送途中' : (hero.protected ? '剧情保护' : `赎金 ${hero.ransom ?? '-'}`);
@@ -716,10 +742,11 @@ export class LegionPanel extends UIElement {
           { action: 'heroExecute', label: '处斩', width: 46 }
         ];
         let buttonX = rect.x + rect.width - 8;
+        const buttonY = narrow ? rect.y + 36 : rect.y + 6;
         for (let index = actions.length - 1; index >= 0; index -= 1) {
           const action = actions[index];
           buttonX -= action.width;
-          const button = { x: buttonX, y: rect.y + 6, width: action.width - 5, height: 25,
+          const button = { x: buttonX, y: buttonY, width: action.width - 5, height: 25,
             action: action.action,
             payload: {
               heroId: hero.heroId,
@@ -739,7 +766,7 @@ export class LegionPanel extends UIElement {
           buttonX -= 6;
         }
       }
-      cursorY += PRISONER_ROW_HEIGHT;
+      cursorY += heroRowHeight;
     }
 
     const atCity = prisoners?.atCity === true;
@@ -847,8 +874,10 @@ export class LegionPanel extends UIElement {
       return;
     }
     cursorY += SECTION_GAP;
+    const narrow = this.width < 320;
+    const rowHeight = narrow ? CAMP_ROW_HEIGHT + 26 : CAMP_ROW_HEIGHT;
     for (const camp of list.slice(0, 8)) {
-      const rowRect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: CAMP_ROW_HEIGHT - 4 };
+      const rowRect = { x: rowLeft, y: cursorY, width: rowMaxWidth, height: rowHeight - 4 };
       if (camp.current === true) {
         ctx.fillStyle = 'rgba(74, 58, 29, 0.35)';
         ctx.beginPath();
@@ -858,13 +887,15 @@ export class LegionPanel extends UIElement {
       const title = `${camp.name || camp.campId}${camp.current ? '（当前）' : ''}`;
       ctx.font = 'bold 12px Microsoft YaHei, Arial';
       ctx.fillStyle = LABEL_COLOR;
-      ctx.fillText(title, rowLeft + 4, cursorY + 11, rowMaxWidth * 0.58);
+      ctx.fillText(title, rowLeft + 4, cursorY + (narrow ? 10 : 11),
+        narrow ? rowMaxWidth - 8 : rowMaxWidth * 0.58);
       const levelText = camp.nextLevel
         ? `Lv.${camp.level}/${camp.maxLevel} → L${camp.nextLevel} ${camp.nextName || ''}`
         : `Lv.${camp.level}/${camp.maxLevel}（已满级）`;
       ctx.font = '11px Microsoft YaHei, Arial';
       ctx.fillStyle = camp.performing ? STANCE_TEXT_ACTIVE : VALUE_COLOR;
-      ctx.fillText(camp.performing ? `${levelText} · 升级演出中…` : levelText, rowLeft + 4, cursorY + 27, rowMaxWidth - 150);
+      ctx.fillText(camp.performing ? `${levelText} · 升级演出中…` : levelText,
+        rowLeft + 4, cursorY + (narrow ? 24 : 27), narrow ? rowMaxWidth - 8 : rowMaxWidth - 150);
 
       // 第二行：缺口/提示
       let detailText = '';
@@ -882,10 +913,10 @@ export class LegionPanel extends UIElement {
       if (detailText) {
         ctx.font = '10px Microsoft YaHei, Arial';
         ctx.fillStyle = detailColor;
-        ctx.fillText(detailText, rowLeft + 4, cursorY + 37, rowMaxWidth - 150);
+        ctx.fillText(detailText, rowLeft + 4, cursorY + 37, narrow ? rowMaxWidth - 8 : rowMaxWidth - 150);
       }
 
-      // 右侧按钮
+      // 右侧按钮（窄面板下移到文字行下方，避免与标题/提示重叠）
       const buttons = [];
       if (camp.nextLevel) {
         if (Number(camp.missingTotal) === 0) {
@@ -909,7 +940,7 @@ export class LegionPanel extends UIElement {
         const width = item.label.length >= 4 ? 56 : 40;
         const rect = {
           x: buttonX - width,
-          y: cursorY + 12,
+          y: cursorY + (narrow ? 44 : 12),
           width,
           height: 22,
           disabled: item.disabled === true
@@ -930,12 +961,21 @@ export class LegionPanel extends UIElement {
         ctx.fillText(item.label, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
         ctx.textAlign = 'left';
       }
-      cursorY += CAMP_ROW_HEIGHT;
+      cursorY += rowHeight;
     }
   }
 
-  render(ctx) {
-    if (!this.visible || !ctx) return;
+  render(ctx, hostView = null) {
+    if (!ctx) return;
+    const hosted = hostView != null && typeof hostView === 'object';
+    if (!hosted && !this.visible) return;
+    // 宿主模式：先用宿主矩形覆盖几何（宽度影响窄屏 _measure），高度固定为宿主高度，内容溢出可滚动
+    if (hosted) {
+      this.x = Number(hostView.x) || this.x;
+      this.y = Number(hostView.y) || this.y;
+      this.width = Math.max(200, Number(hostView.width) || this.width);
+      this.height = Math.max(120, Number(hostView.height) || this.height);
+    }
     let info = null;
     let generals = [];
     let supplies = null;
@@ -953,7 +993,17 @@ export class LegionPanel extends UIElement {
       info = null;
     }
     generals = Array.isArray(generals) ? generals : [];
-    this.height = this._measure({ supplies, info, generals, prisoners, camps });
+    const measuredHeight = this._measure({ supplies, info, generals, prisoners, camps });
+    if (hosted) {
+      const contentHeight = Math.max(0, measuredHeight - TITLE_HEIGHT);
+      const viewHeight = Math.max(1, this.height - TITLE_HEIGHT);
+      this._hostMaxScroll = Math.max(0, contentHeight - viewHeight + 4);
+      this._hostScrollTop = Math.max(0, Math.min(this._hostScrollTop, this._hostMaxScroll));
+    } else {
+      this.height = measuredHeight;
+      this._hostMaxScroll = 0;
+      this._hostScrollTop = 0;
+    }
     this._generalChips = [];
     this._stanceButtons = [];
     this._orderChildButtons = [];
@@ -1001,13 +1051,28 @@ export class LegionPanel extends UIElement {
     let cursorY = this.y + TITLE_HEIGHT;
     ctx.textBaseline = 'middle';
 
-    // 页签栏：军团 / 俘虏 / 图鉴
+    // 宿主模式：标题栏固定，页签与内容区按滚动偏移绘制并裁剪到外框内
+    const hostedBaseY = this.y;
+    const hostedClipTop = hostedBaseY + TITLE_HEIGHT;
+    ctx.save();
+    if (hosted) {
+      ctx.beginPath();
+      ctx.rect(this.x, hostedClipTop, this.width, Math.max(1, this.height - TITLE_HEIGHT));
+      ctx.clip();
+      this.y = hostedBaseY - this._hostScrollTop;
+      cursorY = this.y + TITLE_HEIGHT;
+    }
+    try {
+    // 页签栏：军团 / 俘虏 / 营地 / 图鉴
     const tabY = cursorY + 2;
-    const tabWidth = 62;
+    const tabGap = 5;
+    const tabWidth = Math.min(62, Math.floor(
+      (rowMaxWidth - tabGap * (PANEL_TABS.length - 1)) / PANEL_TABS.length
+    ));
     ctx.font = '12px Microsoft YaHei, Arial';
     for (let index = 0; index < PANEL_TABS.length; index += 1) {
       const tab = PANEL_TABS[index];
-      const rect = { x: rowLeft + index * (tabWidth + 5), y: tabY, width: tabWidth, height: 24 };
+      const rect = { x: rowLeft + index * (tabWidth + tabGap), y: tabY, width: tabWidth, height: 24 };
       this._tabRects.push({ ...rect, key: tab.key });
       const active = this._tab === tab.key || (tab.key === 'handbook' && this._handbookOpen === true);
       ctx.fillStyle = active ? STANCE_BG_ACTIVE : STANCE_BG;
@@ -1256,6 +1321,36 @@ export class LegionPanel extends UIElement {
     this._collectGamepadFocusables();
     this._drawGamepadFocus(ctx);
     ctx.textBaseline = 'alphabetic';
+    } finally {
+      ctx.restore();
+      if (hosted) {
+        this.y = hostedBaseY;
+        this._drawHostedScrollbar(ctx);
+      }
+    }
+  }
+
+  /** 宿主嵌入模式滚动条（内容超出固定外框高度时显示在右缘）。 */
+  _drawHostedScrollbar(ctx) {
+    if (!(this._hostMaxScroll > 0)) return;
+    const trackX = this.x + this.width - 7;
+    const trackY = this.y + TITLE_HEIGHT + 4;
+    const viewHeight = Math.max(1, this.height - TITLE_HEIGHT);
+    const trackH = Math.max(12, viewHeight - 8);
+    const contentHeight = viewHeight + this._hostMaxScroll;
+    const thumbH = Math.max(18, Math.round(trackH * Math.min(1, viewHeight / Math.max(viewHeight, contentHeight))));
+    const thumbY = trackY + Math.round((trackH - thumbH)
+      * Math.min(1, this._hostScrollTop / this._hostMaxScroll));
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.beginPath();
+    ctx.roundRect(trackX, trackY, 4, trackH, 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(240, 217, 168, 0.55)';
+    ctx.beginPath();
+    ctx.roundRect(trackX, thumbY, 4, thumbH, 2);
+    ctx.fill();
+    ctx.restore();
   }
 }
 

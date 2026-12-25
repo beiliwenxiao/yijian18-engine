@@ -50,6 +50,8 @@ export function isRearTargetLocked(attacker, target, npcSquadSystem = null, now 
   const attackerSide = resolveTargetSideKey(attacker);
   const targetSide = resolveTargetSideKey(target);
   if (attackerSide !== 'neutral' && attackerSide === targetSide) return false;
+  // 主将大旗：主将未阵亡（旗帜未倒下）前永久不可被攻击；主将阵亡倒旗后才可被攻击/夺取
+  if (target.isMainBanner === true) return target.bannerFallen !== true;
   // 无编组系统（单测/未装配场景）不做锁定，避免误伤普通远程单位
   if (!npcSquadSystem) return false;
   if (npcSquadSystem.isSideBroken?.(targetSide, now) === true) return false;

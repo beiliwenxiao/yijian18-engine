@@ -230,8 +230,7 @@
       "trg_s09_class_warrior",
       "trg_s09_class_archer",
       "trg_s09_class_strategist",
-      "trg_s09_travel_s03",
-      "trg_s09_travel_camp_fallback"
+      "trg_s09_travel_s03"
     ],
     "S03": [
       "trg_s03_choose_battle_mode",

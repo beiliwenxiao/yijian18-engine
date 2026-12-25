@@ -1839,6 +1839,29 @@
       "rarity": 1,
       "stats": {},
       "subType": "talisman"
+    },
+    {
+      "id": "item.main_banner_trophy",
+      "name": "主将大旗",
+      "description": "主将阵亡或重伤后倒下的军旗。可作为军功上交，也可在商店出售或卖给其他人。",
+      "type": "material",
+      "imageId": "s09.flag.warrior",
+      "maxStack": 1,
+      "sprite": {
+        "height": 48,
+        "width": 40
+      },
+      "rarity": 3,
+      "subType": "trophy",
+      "militaryMerit": true,
+      "sellable": true,
+      "tradeable": true,
+      "tags": [
+        "trophy",
+        "militaryMerit",
+        "sellable",
+        "tradeable"
+      ]
     }
   ],
   "equipment": [],

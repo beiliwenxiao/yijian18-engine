@@ -154,8 +154,10 @@ export class HeroControlService {
     }
     const result = this.switchTo(body);
     if (result.ok === true) {
+      const reason = controlled.isDowned === true || controlled.battleWounded === true
+        ? ' 重伤退出战斗' : ' 已倒下';
       this.scene._showScreenTip?.(
-        `${controlled.name || '将领'} 已倒下，你接管了 ${body.name || '自己'}。`,
+        `${controlled.name || '将领'}${reason}，你接管了 ${body.name || '自己'}。`,
         { title: '将领' }
       );
     }

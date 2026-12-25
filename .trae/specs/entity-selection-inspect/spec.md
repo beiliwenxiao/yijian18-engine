@@ -80,6 +80,7 @@
 - 绘制：椭圆描边（2px 实线）+ 轻微呼吸动画（缩放 0.95~1.05）；绿色 `#3cc46a` 系（与引擎「跌绿」约定一致）。
 - 手柄光标悬停预选：白色细椭圆（透明度 0.5），辅助定位 A 键目标；PC/触屏不做悬停预选。
 - 椭圆横向半径 = max(sprite 宽/2 + 8, 18)，纵向半径 = 横向 × 0.42（俯视透视比例）。
+- 中心对齐（2026-12-26 用户裁定）：① 实体有碰撞心（`collision` 组件）→ 选框中心对准碰撞心（脚点 + `collision.offsetX/offsetY`）；② 无碰撞心 → 对准该实体实际绘制的贴地阴影中心（`ShadowRenderer.resolveEntityShadowGround` 与渲染 pass 同源，含光照/点光源/姿态过渡/`shadowProfile` 的 radius/scale/liftPx/shiftPx 调整；阴影光照引用由 `SceneRenderPipeline._assembleShadowLighting` 挂到 `scene._shadowLightingRuntime`）；③ 无阴影实体（`shadowProfile.ground=false` 或无 sprite）兜底用脚点。
 
 ### 3.5 信息弹窗（EntityInspectPanel）
 
@@ -137,6 +138,17 @@
 - ESC / RS 关闭：RS 绑定 'escape' 虚拟键，与 PC ESC 共用 toggleSettings 热键链——优先级
   **关选中 → 关大地图 → 系统菜单**。
 - 触屏/PC 完全不感知光标。
+
+### 3.8 物品右键选中与两段信息（2026-12-26 用户裁定）
+
+- **触发**：PC 右键（`PointerButton.RIGHT`）点中物品（`pickupItems`/`equipmentItems` 成员或 `loot`/`item` 类实体，命中沿用 `pickEntityAt` 的 Tier 0 40px 圆）。`SceneInputFlow` 的 `scene-entity-select` 观察者约束放宽为 `[LEFT, RIGHT]`；右键命中物品时由 `SceneEntitySelection._handleItemRightClick` 返回 `true` 消费事件（`InputActionRouter._syncLegacyHandled` → `InputManager.markMouseClickHandled`），因此**不会弹出军队控制轮盘**（`SceneArmyCommandInputFlow` 读不到未消费的右键按压，不会开始长按计时）、不会落移动指令/右键移动、不触发拾取。
+- **选中**：首次右键选中物品 → `selectedEntity=物品`、`itemDetailVisible=false`，**不调用 `onSelect`**（不立刻弹 EntityInspectPanel），只在物品上方（屏幕空间浮层，锚定物品贴图顶边）显示**物品名称条**（深底圆角 + 绿色描边 + 指向三角）。
+- **再次右键已选中的物品**：切换 `itemDetailVisible`（展开/收起），在物品上方弹出/收起**具体信息卡**（`EntityInspectAdapter.inspect` 聚合的名称/类型徽章/属性行/描述；缺项不渲染；发 `entity.itemInspect { entity, expanded }` 事件）。全程不调用 `onSelect`。
+- **战斗状态不能选中物品**：`scene.combatSystem.isInCombat() === true` 时右键点物品返回 `false` 不消费不选中（右键按常规流程处理）；`select()` 对物品同样拦截；已选中物品进入战斗后 `update()` 自动取消选中；手柄悬停预选也不落在物品上。
+- **选中物品的存活判定**：`_isEntityPresent` 查 `pickupItems`/`equipmentItems`/`entityStore.all` 列表成员资格与 `picked` 标记（物品不在 `entityStore._byId` 索引里）；被拾取/移出列表即取消选中。
+- **左键**：保持观察者语义（`handleInput` 返回 `false` 不消费，拾取/对话等照常）；左键点物品同样走「仅名称、不弹属性面板」分支。
+- **非物品**（NPC/敌人/资源点/静物等）：左键点选与选中即弹 `EntityInspectPanel` 的既有语义不变；右键不影响它们。
+- **绘制**：`SceneEntitySelection.renderScreen`（屏幕空间、modalLayers 顶层）先画物品名称条/具体信息卡，再画手柄准星；`SceneWorldPresentation._renderPickupList` 对已选中物品跳过原有白字名称，避免双层重名。
 
 ## 4. 决策点（已拍板，2026-12-06）
 

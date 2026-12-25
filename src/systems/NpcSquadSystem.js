@@ -131,6 +131,8 @@ function clearEntitySquadProps(entity) {
 function isCombatNpc(entity) {
   if (!entity || entity.isDead || entity.isDying) return false;
   if (entity.type === 'player') return false;
+  // 主将大旗虽由军团姿态机牵引（挂 commandState），但不占队伍编制/人数，不入 NpcSquad 编制池
+  if (entity.isMainBanner === true) return false;
   if (entity.type === 'enemy' || entity.isBoss === true) return true;
   if (entity.getComponent?.('squadMember') || entity.getComponent?.('commandState')) return true;
   return false;

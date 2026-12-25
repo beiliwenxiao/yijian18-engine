@@ -64,7 +64,7 @@
 | 攀爬（climb） | 附着在攀爬面上的位移。受控攀爬只能由玩家推动，到达真实出口才能正常结束 | [ClimbSystem](file:///d:/yijian18-engine/src/systems/ClimbSystem.js#L86-L200) | 存档中的攀爬状态 |
 | 位移能力 | 跳跃、轻功、攀爬、闪避的统称；同一实体同一时刻只处于一种 | [LocomotionSystem.isBusy](file:///d:/yijian18-engine/src/systems/LocomotionSystem.js#L76-L81) | 运行时对象 |
 | 寻路与碰撞停顿 | 有界网格 `A*`，只消费调用方提供的阻挡查询；玩家在非战斗中撞到障碍后进入短时移动锁，并发起一次绕行 | [findPath](file:///d:/yijian18-engine/src/systems/PathfindingSystem.js#L61-L151)、[tryRerouteAfterContact](file:///d:/yijian18-engine/src/systems/MovementSystem.js#L194-L251) | 运行时对象 |
-| 实体点选 | 左键点中或手柄光标加 A 键选中一个实体并广播事件；左键点选不消费点击 | [SceneEntitySelection.select](file:///d:/yijian18-engine/src/core/scene/SceneEntitySelection.js#L104-L121) | 运行时对象 |
+| 实体点选 | 左键点中物品/实体或手柄光标加 A 键选中；右键点中物品时选中并消费（不弹军队控制圆盘、不立刻弹属性面板，只显示物品名称；已选中物品再次右键在物品上方展开具体信息卡；战斗状态下不能选中物品）。非物品选中即弹 EntityInspectPanel；左键点选不消费点击 | [SceneEntitySelection.select](file:///d:/yijian18-engine/src/core/scene/SceneEntitySelection.js) | 运行时对象 |
 | 剧情路径 | 场景顶层的命名折线，点序即行进序，供触发器按 id 引用 | [collectPaths](file:///d:/yijian18-engine/src/core/scene/ScenePathLibrary.js#L31-L65) | 场景数据的 `paths` |
 | 昼夜与天气 | 八个时间段循环的游戏时钟，以及按类型切换、带过渡的天气表现 | [TimeSystem](file:///d:/yijian18-engine/src/systems/TimeSystem.js#L22-L64)、[WeatherSystem](file:///d:/yijian18-engine/src/systems/WeatherSystem.js#L144-L199) | 存档中的时间与天气状态 |
 
@@ -96,7 +96,8 @@
 | `jump.relocate.landed` | `entity`、`from`、`to`；二段跳或撞墙弹回落地的同一次额外发送 | [SceneGameplaySystemAssembler.js](file:///d:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js#L188-L191) |
 | `jump.big` | `entity`、`distance`；大跳升级成功时 | [SceneGameplaySystemAssembler.js](file:///d:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js#L208-L217) |
 | `jump.double` | `entity`；空中换向跳成功时 | [SceneGameplaySystemAssembler.js](file:///d:/yijian18-engine/src/core/scene/SceneGameplaySystemAssembler.js#L219-L229) |
-| `entity.selected`、`entity.deselected` | 选中时带 `entity`、`name`、`typeLabel`、`source`；取消选中时只带 `entity` | [SceneEntitySelection.js](file:///d:/yijian18-engine/src/core/scene/SceneEntitySelection.js#L104-L130) |
+| `entity.selected`、`entity.deselected` | 选中时带 `entity`、`name`、`typeLabel`、`source`（物品另带 `item: true`）；取消选中时只带 `entity` | [SceneEntitySelection.js](file:///d:/yijian18-engine/src/core/scene/SceneEntitySelection.js) |
+| `entity.itemInspect` | 已选中物品再次右键时带 `entity`、`expanded`（true=展开物品上方具体信息卡，false=收起回仅名称） | [SceneEntitySelection.js](file:///d:/yijian18-engine/src/core/scene/SceneEntitySelection.js) |
 | `waveCleared` | `group`；放置点的敌人组全部死亡时 | [SanguoPlacementCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/SanguoPlacementCoordinator.js#L46-L59) |
 
 跳跃系统自己不发送事件：起跳与落地通过 `addJumpListener`、`addLandListener` 注册的回调通知，落地另有单回调通道 `setLandCallback`。
@@ -117,7 +118,7 @@
 | 移动（MovementSystem） | `update`、`tryRerouteAfterContact`、`setMovementContact`、`setMoveIntentRouter`、`teleport` | 帧更新、绕行、碰撞停顿、把移动输入转发给载具、楼层传送 |
 | 寻路与实体间碰撞 | `PathfindingSystem.findPath`；`CollisionSystem.onCollision`、`createPositionBlocker` | `findPath` 接收起点、终点、可选边界和阻挡查询；`createPositionBlocker` 生成只读的实体阻挡查询 |
 | 世界交互（SceneWorldInteraction） | `handleUIClick`、`handleMinimapDrag`、`handlePickupInput`、`shouldYieldToNearPickup`、`showRightClickFeedback` | 点击分发、小地图输入、拾取后备链路、让位判定、右键落点反馈 |
-| 点选（SceneEntitySelection） | `handleInput`、`update`、`select`、`deselect`、`pickEntityAt` | 输入观察者；命中检测按层级取距离最近者 |
+| 点选（SceneEntitySelection） | `handleInput`、`update`、`select`、`deselect`、`pickEntityAt` | 输入观察者；命中检测按层级取距离最近者；右键物品两段式（名称→具体信息卡），战斗禁选物品 |
 | 查询与路径 | `SceneWorldQuery.resolveClimbTarget`；`ScenePathLibrary.collectPaths`；`SceneAnchorRuntime.syncAnchors` | 解析攀爬目标、收集剧情路径、同步锚点实体 |
 | 时间与天气 | `TimeSystem.update`、`setTimePeriod`、`advanceDays`、`serialize`；`WeatherSystem.setWeather`、`setRegionWeather`、`getWindState`、`serialize` | 供帧更新、触发器动作与存档调用 |
 
@@ -236,7 +237,7 @@ assets/scenes/<场景id>.json
 air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.strength` 的默认值在文档中是 1.2，在代码中是 1.6；第 3 节表格中的跳出距离 84 与大跳距离 120 是旧数值，代码默认值与第 4 节参数表一致，是 100 与 150；事件 `jump.performed` 在代码中没有发送点。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（36 个，16,875 行）
+### 模块清单（36 个，17,093 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -246,7 +247,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 | [SceneAnchorRuntime.js](file:///d:/yijian18-engine/src/core/scene/SceneAnchorRuntime.js) | 155 | SceneAnchorRuntime | syncAnchors, clearScene, getAnchor, getAnchors, getAnchorsByScene, dispose | 场景锚点实体运行时（map-scene-mapping-design.md §5-①） |
 | [SceneCampfireService.js](file:///d:/yijian18-engine/src/core/scene/SceneCampfireService.js) | 1188 | SceneCampfireService | lightCampfire, updateCampfireAnimation, renderAtmosphere, renderCampfireBottom, renderCampfireTop, renderFuelStatus, renderRespawnCountdown, checkCampfireCollision … | 地面组合图层键（flame 是点燃态覆盖层，不参与层级调整） |
 | [SceneClimbTargetResolver.js](file:///d:/yijian18-engine/src/core/scene/SceneClimbTargetResolver.js) | 326 | SceneClimbTargetResolver | resolve | 从已投影的世界对象解析最近攀爬面 |
-| [SceneEntitySelection.js](file:///d:/yijian18-engine/src/core/scene/SceneEntitySelection.js) | 326 | SceneEntitySelection | handleInput, update, select, deselect, handleCancelKey, inspect, pickEntityAt, renderGround … | SceneEntitySelection - 实体点选状态机（认识世界的工具） |
+| [SceneEntitySelection.js](file:///d:/yijian18-engine/src/core/scene/SceneEntitySelection.js) | 673 | SceneEntitySelection | handleInput, update, select, deselect, handleCancelKey, inspect, pickEntityAt, renderGround … | SceneEntitySelection - 实体点选状态机（认识世界的工具） |
 | [SceneNavigationProjection.js](file:///d:/yijian18-engine/src/core/scene/SceneNavigationProjection.js) | 70 | SceneNavigationProjection | capture, apply, restore | 将已验证的导航事实投影到宿主状态 |
 | [SceneObjectProjector.js](file:///d:/yijian18-engine/src/core/scene/SceneObjectProjector.js) | 222 | SceneObjectProjector | project, projectScene, verifyNoSharedReferences | 场景逻辑对象投影 |
 | [SceneObjectSelector.js](file:///d:/yijian18-engine/src/core/scene/SceneObjectSelector.js) | 51 |  |  |  |
@@ -255,7 +256,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 | [ScenePlacementRuntime.js](file:///d:/yijian18-engine/src/core/scene/ScenePlacementRuntime.js) | 1460 | ScenePlacementRuntime | setGroupOffset, getGroupOffset, setProjection, upsertProjectionPlacements, removeProjectionPlacements, getPlacements, findLivePlacementValue, inspectPlacement … | 生成与 canonical 放置定义绑定的稳定签名 |
 | [SceneSpatialGeometry.js](file:///d:/yijian18-engine/src/core/scene/SceneSpatialGeometry.js) | 54 |  |  | 将 ECS 实体投影为“脚点锚点 + 真实精灵边界”的通用空间目标 |
 | [SceneTerrainBinding.js](file:///d:/yijian18-engine/src/core/scene/SceneTerrainBinding.js) | 256 | SceneTerrainBinding | setEffectZoneRenderer, setEffectZones, clearEffectZoneRenderer, collectBuffZones, renderBuffZones, collectScenePaths, getCollisionShapes, checkTerrainCollision … | 逐索引比较两个 terrain 引用列表是否不同（模块级函数，热路径零闭包分配） |
-| [SceneTerrainCollision.js](file:///d:/yijian18-engine/src/core/scene/SceneTerrainCollision.js) | 1230 | SceneTerrainCollision | setJumpSystem, setClimbSystem, setWaterFlowSystem, resolveEntities, resolveTerrains, isPositionBlocked, queryWaterSurfaceAt, isStandableLocation … | SceneTerrainCollision - 地形碰撞与区域收集（框架级） |
+| [SceneTerrainCollision.js](file:///d:/yijian18-engine/src/core/scene/SceneTerrainCollision.js) | 1101 | SceneTerrainCollision | setJumpSystem, setClimbSystem, setWaterFlowSystem, resolveEntities, resolveTerrains, isPositionBlocked, queryWaterSurfaceAt, isStandableLocation … | SceneTerrainCollision - 地形碰撞与区域收集（框架级） |
 | [SceneWorldInteraction.js](file:///d:/yijian18-engine/src/core/scene/SceneWorldInteraction.js) | 350 | SceneWorldInteraction | handleUIClick, handleMinimapDrag, handleGatheringCancel, handlePickupInput, handlePickupClick, tryCanonicalInteract, tryRangePickup, shouldYieldToNearPickup … | 统一处理 UI/世界点击、点击拾取、兼容轻功入口与右键反馈 |
 | [SceneWorldQuery.js](file:///d:/yijian18-engine/src/core/scene/SceneWorldQuery.js) | 51 | SceneWorldQuery | findProjectedObject | Read-only scene-world query facade. Projected scene objects are always consumed |
 | [WaterSourceResolver.js](file:///d:/yijian18-engine/src/core/scene/WaterSourceResolver.js) | 215 | WaterSourceResolver | fromScene, collectWaterSources, distanceTo, nearestSource | WaterSourceResolver - 水源解析 |
@@ -279,7 +280,7 @@ air-aim-jump-design.md 与代码有三处出入，以代码为准：`airSteer.st
 
 ### 代码依赖（按 import 计数）
 
-- 上游：「引擎内核与注册表」(11)、「输入与平台适配」(8)、「表现配置、特效与音频」(4)、「军团与大地图战争」(3)、「ECS 内核」(3)、「渲染」(3)、「角色、NPC 与实体生命周期」(2)、「UI 框架」(2)、「编辑器基础设施」(1)、「动画与骨骼」(1)、「资源与清单」(1)、「任务、触发、教程与对话」(1)
+- 上游：「引擎内核与注册表」(11)、「输入与平台适配」(8)、「表现配置、特效与音频」(4)、「渲染」(4)、「军团与大地图战争」(3)、「ECS 内核」(3)、「角色、NPC 与实体生命周期」(2)、「UI 框架」(2)、「编辑器基础设施」(1)、「动画与骨骼」(1)、「资源与清单」(1)、「任务、触发、教程与对话」(1)
 - 下游：「场景运行时」(24)、「三国张角剧情场景流程」(18)、「大地图与行军」(7)、「场景编辑器」(5)、「建设与城镇治理」(3)、「任务、触发、教程与对话」(3)、「UI 框架」(2)、「ECS 内核」(2)、「角色、NPC 与实体生命周期」(2)、「资源与清单」(1)、「表现配置、特效与音频」(1)、「效果与状态」(1)
 
 ### 规范模型（`src/data/schema`，`*` 为必填）

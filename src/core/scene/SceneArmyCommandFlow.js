@@ -83,6 +83,12 @@ export class SceneArmyCommandFlow {
     this.system.setCompanionStanceProvider?.(() => scene.companionSquadSystem?.getStance?.() || 'hold');
     // 战场寻路阻挡源：场景碰撞多边形（地形/栅栏/建筑）+ 工程物；方阵区块 + 射线边缘绕行 + 缓存
     this.system.setCollisionShapesProvider?.(() => scene._terrainBinding?.getCollisionShapes?.() || []);
+    // 营地栅栏引导：单位与目标被栅栏环隔开时按开放营门绕行（回营/出营不顶栅栏卡死）
+    this.system.setFenceNavigationProvider?.(({ from, to, state }) => (
+      scene.campFoundation?.resolveFenceNavigationRoute?.(from, to, state) || null
+    ));
+    // 主将大旗指挥笼罩：站立大旗指挥范围内的士兵才享受阵型加成 / 执行脱队追击
+    this.system.setCommandBannerProvider?.(entity => scene.mainBannerSystem?.getCommandAuraForEntity?.(entity) || null);
     this._syncLegionId();
     this._wireAdmission();
     this._enableBuildingCollision(scene);

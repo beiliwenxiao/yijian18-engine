@@ -10,7 +10,7 @@
  *            https://gitee.com/coderaaa/yijian18-engine
  ************************************************************/
 
-import { InputEventType, InputHandler } from './InputEvent.js';
+import { InputEventType, InputHandler, PointerButton } from './InputEvent.js';
 
 const NOOP = () => false;
 const DEFAULT_KEYS = ['e', 'space', 'jump', 'skill1', 'skill2', 'skill3', 'skill4'];
@@ -115,10 +115,17 @@ export class SceneInputFlow {
         event
       )
     }));
-    // 实体点选观察者（注册在交互链最前）：点中物体 → 选中+信息弹窗，**永不消费**，
-    // 既有链路（触发器/拾取/对话/攻击）照常；仅手柄 A 悬停选中会消费同一帧 'e'。
+    // 实体点选观察者（注册在交互链最前）：
+    // - 左键点中物体 → 选中（观察者语义永不消费；非物品弹信息面板）；
+    // - 右键点中物品 → 选中/展开具体信息并消费（不弹军队控制轮盘、不落移动指令/拾取）；
+    // - 手柄 A 悬停选中会消费同一帧 'e'。
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-entity-select',
+      constraint: {
+        buttons: [PointerButton.LEFT, PointerButton.RIGHT],
+        forbidCtrl: true,
+        forbidShift: true
+      },
       handle: event => (this.getEntitySelection?.() || this.entitySelection)?.handleInput?.(event) === true
     }));
     this._disposers.push(register(InputHandler.PICKUP, {

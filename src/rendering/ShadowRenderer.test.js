@@ -301,6 +301,54 @@ describe('ShadowRenderer renderEntityShadows', () => {
     expect(air[4]).toBeLessThan(ground[4]);
   });
 
+  it('shadowProfile.bodyWidth/bodyHeight 只按身体体型算阴影（主将大旗不算旗面精灵）', () => {
+    const renderer = new ShadowRenderer({ createCanvas: createFakeCanvasFactory() });
+    const mk = (id, spriteSize, profile) => {
+      const entity = createEntity({ id, type: 'npc', components: new Map([
+        ['sprite', spriteComponent(spriteSize)],
+        ['transform', transformComponent()]
+      ]) });
+      entity.shadowProfile = profile;
+      return entity;
+    };
+    const flagSize = { width: 132, height: 160, scale: 1 };
+    const bodySize = { width: 40, height: 52, scale: 1 };
+    const flagProfile = { bodyWidth: 40, bodyHeight: 52 };
+    const ctxFlag = createFakeCtx();
+    renderer.renderEntityShadows(ctxFlag, [mk('flag', flagSize, flagProfile)], { viewBounds: null, lighting: null });
+    const ctxBody = createFakeCtx();
+    renderer.renderEntityShadows(ctxBody, [mk('body', bodySize, undefined)], { viewBounds: null, lighting: null });
+    const flagDraw = ctxFlag.drawCalls[0];
+    const bodyDraw = ctxBody.drawCalls[0];
+    // 贴地影几何与同体型小兵完全一致（[blob, x, y, width, height]）
+    expect(flagDraw[1]).toBeCloseTo(bodyDraw[1], 5);
+    expect(flagDraw[2]).toBeCloseTo(bodyDraw[2], 5);
+    expect(flagDraw[3]).toBeCloseTo(bodyDraw[3], 5);
+    expect(flagDraw[4]).toBeCloseTo(bodyDraw[4], 5);
+    // 点光长影同样按身体身高（52）而非旗面高度（160）计算
+    const lighting = {
+      directionX: 0, directionY: 0, elevation: 1, strength: 0.32,
+      pointLights: [{ x: 410, y: 500, radius: 200, strength: 1 }]
+    };
+    const ctxFlagLong = createFakeCtx();
+    renderer.renderEntityShadows(ctxFlagLong, [mk('flag', flagSize, flagProfile)], { viewBounds: null, lighting });
+    const ctxBodyLong = createFakeCtx();
+    renderer.renderEntityShadows(ctxBodyLong, [mk('body', bodySize, undefined)], { viewBounds: null, lighting });
+    expect(ctxFlagLong.drawCalls).toHaveLength(2);
+    const flagCone = ctxFlagLong.drawCalls[0];
+    const bodyCone = ctxBodyLong.drawCalls[0];
+    expect(flagCone[3]).toBeCloseTo(bodyCone[3], 5);
+    expect(flagCone[4]).toBeCloseTo(bodyCone[4], 5);
+    expect(flagCone[3]).toBeLessThan(160 * 3.4);
+    // resolveEntityShadowGround（选中框对齐）与渲染同源
+    const groundFlag = renderer.resolveEntityShadowGround(mk('flag', flagSize, flagProfile), { lighting: null, now: 0 });
+    const groundBody = renderer.resolveEntityShadowGround(mk('body', bodySize, undefined), { lighting: null, now: 0 });
+    expect(groundFlag.x).toBeCloseTo(groundBody.x, 5);
+    expect(groundFlag.y).toBeCloseTo(groundBody.y, 5);
+    expect(groundFlag.radiusX).toBeCloseTo(groundBody.radiusX, 5);
+    expect(groundFlag.radiusY).toBeCloseTo(groundBody.radiusY, 5);
+  });
+
   it('点光长影微调随光源方位自动旋转并按椭圆方向半径缩放（标定基准=人物在光源右侧水平站立）', () => {
     const renderer = new ShadowRenderer({ createCanvas: createFakeCanvasFactory() });
     const mk = () => {

@@ -404,11 +404,15 @@ export class ArmyCommandSystem {
     /** 场景地形碰撞形状提供器（SceneArmyCommandFlow.attach 注入；未注入时仅工程物阻挡） */
     this._collisionShapeProvider = null;
     this._collisionProbe = null;
+    /** 营地栅栏门洞引导提供器：({from,to})=>({x,y}|null)；被栅栏环隔断时返回下一步绕行路点 */
+    this._fenceNavigationProvider = null;
     /** 当前军团移动路线：中心线 + 每人阵型偏移 + 边缘区块探针偏移（orderMove / 行军段设置） */
     this._armyRoute = null;
     this._armyRouteNext = null;
     /** 共享 NPC 队伍编制（场景级：与 AISystem 共用，提供 10 人队/大队槽位与敌人队伍归属） */
     this._npcSquads = null;
+    /** 主将大旗指挥范围提供器 (entity) => {x,y,radius,armyId}|null（SceneArmyCommandFlow 注入） */
+    this._commandBannerProvider = null;
     /** 每帧缓存：同行小队聚焦的敌人队伍 / 跟随阵位（避免逐单位重复扫描） */
     this._squadTargetCache = null;
     this._escortPointCache = null;
@@ -419,6 +423,49 @@ export class ArmyCommandSystem {
     this._npcSquads = npcSquads || null;
   }
 
+  /** 注入主将大旗指挥范围提供器（站立大旗才返回范围；无大旗返回 null）。 */
+  setCommandBannerProvider(provider) {
+    this._commandBannerProvider = typeof provider === 'function' ? provider : null;
+  }
+
+  /** 该单位所属军团当前站立大旗的指挥范围；无大旗/已倒旗返回 null。 */
+  _resolveCommandBanner(entity) {
+    if (!this._commandBannerProvider || !entity) return null;
+    try {
+      return this._commandBannerProvider(entity) || null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /**
+   * 单位是否处于所属军团大旗指挥笼罩内（无大旗/未注入提供器视为在范围内）。
+   * aura 带 ellipse（归一化 {a,b,cos,sin}）时按斜 45° 2.5D 椭圆判定（与营地同形、同半径）；
+   * 缺 ellipse 时回退正圆距离（兼容未提供椭圆的旧提供器/单测）。
+   */
+  isInCommandRange(entity, banner = null) {
+    const aura = banner || this._resolveCommandBanner(entity);
+    if (!aura) return true;
+    const pos = entity?.getComponent?.('transform')?.position;
+    if (!pos) return true;
+    const radius = Number(aura.radius) || 0;
+    if (!(radius > 0)) return true;
+    const dx = pos.x - aura.x;
+    const dy = pos.y - aura.y;
+    const ellipse = aura.ellipse;
+    if (ellipse && Number(ellipse.a) > 0 && Number(ellipse.b) > 0) {
+      const cos = Number.isFinite(ellipse.cos) ? ellipse.cos : Math.cos(Number(ellipse.rotation) || 0);
+      const sin = Number.isFinite(ellipse.sin) ? ellipse.sin : Math.sin(Number(ellipse.rotation) || 0);
+      // 投影到椭圆长/短轴局部系再判归一化距离（椭圆旋转仅几度，但一律按完整旋转处理）
+      const u = dx * cos + dy * sin;
+      const v = -dx * sin + dy * cos;
+      const halfA = ellipse.a * radius;
+      const halfB = ellipse.b * radius;
+      return (u * u) / (halfA * halfA) + (v * v) / (halfB * halfB) <= 1;
+    }
+    return Math.hypot(dx, dy) <= radius;
+  }
+
   /** 注入场景地形碰撞形状提供器（地形/栅栏/建筑碰撞多边形）。 */
   setCollisionShapesProvider(provider) {
     this._collisionShapeProvider = typeof provider === 'function' ? provider : null;
@@ -426,6 +473,59 @@ export class ArmyCommandSystem {
       ? new CollisionShapeProbe(this._collisionShapeProvider)
       : null;
     this.squadNavigation?.reset();
+  }
+
+  /** 注入营地栅栏门洞引导提供器：被栅栏环隔开时先绕开放营门，再回目标。 */
+  setFenceNavigationProvider(provider) {
+    this._fenceNavigationProvider = typeof provider === 'function' ? provider : null;
+  }
+
+  /**
+   * 栅栏环隔断时的门洞引导目标：目标被栅栏/关门隔开时按开放营门绕行。
+   * provider 返回完整路点列表（{points, signature}）；实体内缓存当前路点下标，
+   * 到达 18px 内推进下一点；路线为空（已到目标同侧/直线可通）即清缓存回直线目标。
+   */
+  _resolveFenceGuidedTarget(entity, from, target) {
+    const provider = this._fenceNavigationProvider;
+    if (!provider) return target;
+    let state = entity?._fenceRoute || null;
+    let info = null;
+    try {
+      info = provider({ from, to: target, entity, state });
+    } catch (error) {
+      info = null;
+    }
+    if (!info) {
+      if (entity) entity._fenceRoute = null;
+      return target;
+    }
+    if (info.reuse === true && state) {
+      // 栅栏/营门状态未变：复用已缓存路点，仅推进下标（避免每帧重算绕行路线）
+    } else {
+      const points = Array.isArray(info.points) ? info.points : null;
+      if (!points || points.length === 0) {
+        if (entity) entity._fenceRoute = null;
+        return target;
+      }
+      state = { signature: String(info.signature ?? ''), points, index: 0 };
+      if (entity) entity._fenceRoute = state;
+    }
+    while (state.index < state.points.length) {
+      const point = state.points[state.index];
+      if (!point || Math.hypot(from.x - point.x, from.y - point.y) > 18) break;
+      state.index += 1;
+    }
+    if (state.index >= state.points.length) {
+      // 本段路线已走完：清缓存，下一帧按当前所在侧重新判定（通常已回目标同侧 → 直达）
+      if (entity) entity._fenceRoute = null;
+      return target;
+    }
+    const point = state.points[state.index];
+    if (!point || !Number.isFinite(Number(point.x)) || !Number.isFinite(Number(point.y))) {
+      if (entity) entity._fenceRoute = null;
+      return target;
+    }
+    return { x: Number(point.x), y: Number(point.y) };
   }
 
   /** 寻路阻挡签名：地形碰撞集合身份 + 工程物数量（任一变化，寻路缓存失效）。
@@ -591,11 +691,19 @@ export class ArmyCommandSystem {
   /**
    * 实体战斗画像（CombatSystem 兵种克制/阵型加成消费）：
    * 编组单位返回兵种声明 + 当前阵型；未编组实体返回 null（调用方按组件推断兵种）。
+   * 主将大旗指挥笼罩：只有处于站立大旗指挥范围内的单位才享受阵型加成；
+   * 脱离指挥范围（或大旗已倒下）阵型加成回退为方阵基准 1.0。
    */
   getCombatProfile(entity) {
     const unit = entity?.id != null ? this.units.get(entity.id) : null;
     if (!unit) return null;
-    return { unitClass: unit.unitClass || '', formation: this.formation };
+    const banner = this._resolveCommandBanner(entity);
+    const inCommand = this.isInCommandRange(entity, banner);
+    return {
+      unitClass: unit.unitClass || '',
+      formation: inCommand ? this.formation : 'square',
+      inCommand
+    };
   }
 
   /** 是否军团名册单位（armyId 即军团 id）。 */
@@ -685,7 +793,42 @@ export class ArmyCommandSystem {
     return true;
   }
 
-  getUnitCount() { return this.units.size; }
+  /**
+   * 注册主将大旗单位（2026-12-26 用户裁定：大旗也是小兵，只是举着旗）：
+   * 与小兵共用姿态机（跟随将领/原地防守/移动目标/正常移速/占一个队尾阵位），
+   * 但不占军队人数（getUnitCount/getAliveUnitCount 不计）、无战斗力（不索敌不攻击）、
+   * 不参与搬运与建造；注册后按所属军当前档位同步初始姿态（玩家军团=名册五档，其它军=战前预设/缺省 hold）。
+   */
+  registerMainBannerUnit(entity, { armyId = '', formationIndex = 0 } = {}) {
+    if (!entity?.id) return false;
+    const added = this.registerUnit(entity, { armyId, formationIndex, unitClass: UNIT_CLASS_MELEE });
+    const unit = this.units.get(entity.id);
+    if (!unit) return false;
+    unit.isMainBanner = true;
+    if (!added) return true;
+    const command = entity.getComponent?.('commandState');
+    if (command) {
+      const stance = this._combatStanceFor(unit);
+      command.stance = stance;
+      command.goal = null;
+      command.carryState = null;
+      const transform = entity.getComponent?.('transform');
+      command.post = (stance === 'hold' || stance === 'ambush') && transform?.position
+        ? { x: transform.position.x, y: transform.position.y }
+        : null;
+    }
+    return true;
+  }
+
+  /** 军队单位数（不占军队人数：主将大旗不计入）。 */
+  getUnitCount() {
+    let count = 0;
+    for (const unit of this.units.values()) {
+      if (unit.entity?.isMainBanner === true) continue;
+      count++;
+    }
+    return count;
+  }
 
   /** 注销军团单位（剧情性离场/换人迁移用；幂等）。despawn 已入编单位前调用，
    *  避免 units 表残留幽灵条目（消费侧的 isDead 过滤拦不住「已销毁但仍被引用」的实体）。 */
@@ -694,11 +837,12 @@ export class ArmyCommandSystem {
     return this.units.delete(entity.id);
   }
 
-  /** 存活己方单位数（濒死/死亡不计；武将不在 units 内）。 */
+  /** 存活己方单位数（濒死/死亡不计；武将不在 units 内；主将大旗不占军队人数）。 */
   getAliveUnitCount() {
     let count = 0;
     for (const unit of this.units.values()) {
       const entity = unit.entity;
+      if (entity?.isMainBanner === true) continue;
       if (entity && entity.isDead !== true && entity.isDying !== true) count++;
     }
     return count;
@@ -832,6 +976,8 @@ export class ArmyCommandSystem {
     for (const unit of this.units.values()) {
       if (unit.armyId !== key) continue;
       if (cavalryOnly && unit.unitClass !== UNIT_CLASS_CAVALRY) continue;
+      // 主将大旗不进入埋伏（举旗者不隐匿；保持原姿态随军或驻守）
+      if (stanceKey === 'ambush' && (unit.isMainBanner === true || unit.entity?.isMainBanner === true)) continue;
       const entity = unit.entity;
       if (!entity || entity.isDead === true) continue;
       // 玩家正在操控的将领不接受军团姿态；其 commandState 可能仍在名册上，也不能被改写。
@@ -1115,6 +1261,7 @@ export class ArmyCommandSystem {
     for (const enemy of this.enemies) {
       if (!enemy || enemy.isDead || enemy.isDying) continue;
       if (enemy.faction === 'ally' || enemy.faction === 'friendly') continue;
+      if (enemy.isMainBanner === true && enemy.bannerFallen !== true) continue;
       const transform = enemy.getComponent?.('transform');
       if (!transform) continue;
       const dist = Math.hypot(transform.position.x - worldPos.x, transform.position.y - worldPos.y);
@@ -1399,7 +1546,8 @@ export class ArmyCommandSystem {
     const def = ARMY_CONSTRUCTION_DEFS.find(command => command.key === commandKey);
     if (!def) return { ok: false, code: 'unknownCommand' };
     const builders = (units && units.length ? units : this.getSelectedUnits())
-      .filter(entity => entity?.getComponent?.('commandState') && !this._isPlayerControlled(entity));
+      .filter(entity => entity?.getComponent?.('commandState') && !this._isPlayerControlled(entity)
+        && entity.isMainBanner !== true);
     if (!builders.length) return { ok: false, code: 'noSelection' };
     // 士兵环绕建造点分布（建筑半径外）
     const ring = (def.footprint / 2) + 24;
@@ -1614,6 +1762,8 @@ export class ArmyCommandSystem {
         const entity = unit.entity;
         if (!entity || entity.isDead === true || entity.isDying === true) return false;
         if (entity === controlled) return false;
+        // 主将大旗不参与担架搬运（举旗兵不抬担架）
+        if (entity.isMainBanner === true) return false;
         const transform = entity.getComponent?.('transform');
         if (!transform) return false;
         const command = entity.getComponent?.('commandState');
@@ -1800,6 +1950,13 @@ export class ArmyCommandSystem {
     const transform = entity.getComponent?.('transform');
     const movement = entity.getComponent?.('movement');
     if (!command || !transform || !movement) return;
+    // 主将大旗（2026-12-26 用户裁定：也是小兵）：倒旗后原地不动；未倒旗时照常走姿态机
+    // （跟随/原地防守/移动目标/逃跑/正常移速），但不参与战斗——不索敌、不追击、不攻击。
+    if (entity.bannerFallen === true) {
+      this._stop(entity);
+      return;
+    }
+    const nonCombat = entity.isMainBanner === true;
     const stance = command.stance;
     // 伏兵：原地隐藏，不主动索敌；仅当敌军进入近身范围（或本实体受击，见
     // _handleCombatDamage）才解除并在本帧转入 assault 接敌。
@@ -1842,6 +1999,15 @@ export class ArmyCommandSystem {
       return;
     }
 
+    // 主将大旗指挥笼罩：脱离大旗指挥范围的进攻/推进/冲锋单位不再脱队追击，先收拢回旗下
+    if (stance === 'assault' || stance === 'advance' || stance === 'charge') {
+      const commandBanner = this._resolveCommandBanner(entity);
+      if (commandBanner && !this.isInCommandRange(entity, commandBanner)) {
+        this._moveTowards(entity, { x: commandBanner.x, y: commandBanner.y }, profile.speedMultiplier);
+        return;
+      }
+    }
+
     // 到达移动下令点 → 清除 goal（hold/rescue 记为驻守点）
     if (command.goal) {
       const d = Math.hypot(command.goal.x - transform.position.x, command.goal.y - transform.position.y);
@@ -1871,11 +2037,11 @@ export class ArmyCommandSystem {
 
     // 跟随武将（M5 默认态）：阵型偏移锚点=武将位置，敌进警戒范围接战，脱离回归
     if (stance === 'escort') {
-      this._updateEscortBehaviour(entity, command, transform, movement, profile, now);
+      this._updateEscortBehaviour(entity, command, transform, movement, profile, now, nonCombat);
       return;
     }
 
-    const target = this._nearestEnemyForUnit(entity, transform.position, profile.aggroRadius);
+    const target = nonCombat ? null : this._nearestEnemyForUnit(entity, transform.position, profile.aggroRadius);
 
     // 原地防守：敌超出驻守点脱离半径 → 无视威胁，回到驻守点
     if (stance === 'hold' && target && command.post) {
@@ -1966,7 +2132,7 @@ export class ArmyCommandSystem {
    * 跟随武将行为（M5 默认态）：武将位置为阵型锚点，敌入警戒范围且未脱离锚点 leash 时接战，
    * 其余时间回到个人跟随点（武将位置 + 阵型偏移）；无武将时退化为驻守。
    */
-  _updateEscortBehaviour(entity, command, transform, movement, profile, now) {
+  _updateEscortBehaviour(entity, command, transform, movement, profile, now, nonCombat = false) {
     const commander = this._getCommander();
     const commanderTransform = commander?.getComponent?.('transform');
     if (!commanderTransform) {
@@ -1974,7 +2140,7 @@ export class ArmyCommandSystem {
       return;
     }
     const anchor = commanderTransform.position;
-    const target = this._nearestEnemyForUnit(entity, transform.position, profile.aggroRadius);
+    const target = nonCombat ? null : this._nearestEnemyForUnit(entity, transform.position, profile.aggroRadius);
     if (target) {
       const enemyTransform = target.getComponent?.('transform');
       const attackRange = (entity.getComponent?.('combat')?.attackRange || 40) + ATTACK_RANGE_PADDING;
@@ -2277,12 +2443,14 @@ export class ArmyCommandSystem {
     const movement = entity.getComponent?.('movement');
     const transform = entity.getComponent?.('transform');
     if (!movement || !transform) return;
-    const dx = target.x - transform.position.x;
-    const dy = target.y - transform.position.y;
+    // 营地栅栏引导：目标在栅栏环另一侧且直线被挡时，先沿外围绕行到开放营门（门外/门内站位→穿门洞）
+    const guidedTarget = this._resolveFenceGuidedTarget(entity, transform.position, target);
+    const dx = guidedTarget.x - transform.position.x;
+    const dy = guidedTarget.y - transform.position.y;
     const dist = Math.hypot(dx, dy);
     if (dist < 2) { this._stop(entity); return; }
     const speed = (movement.speed || SOLDIER_BASE_SPEED) * speedMultiplier;
-    const direction = this._steerAroundObstacles(entity, transform.position, target);
+    const direction = this._steerAroundObstacles(entity, transform.position, guidedTarget);
     if (!direction) { this._stop(entity); return; }
     movement.velocity = { x: direction.x * speed, y: direction.y * speed };
     entity.getComponent?.('sprite')?.playAnimation?.('walk');
@@ -2321,6 +2489,8 @@ export class ArmyCommandSystem {
       // 姿态机不得在开战前把到场待命的休眠敌人当目标（如 S02 问罪现场的信众 vs 县兵）
       if (enemy.aiActive === false) continue;
       if (enemy.faction === 'ally' || enemy.faction === 'friendly') continue;
+      // 主将未亡的站立大旗不可被攻击，不进入索敌池；倒旗后才可被攻击/夺取
+      if (enemy.isMainBanner === true && enemy.bannerFallen !== true) continue;
       // 埋伏中的敌军不进入军团索敌池（受到 AOE 伤害解除后才会被锁定）
       if (enemy.getComponent?.('commandState')?.stance === 'ambush') continue;
       const transform = enemy.getComponent?.('transform');

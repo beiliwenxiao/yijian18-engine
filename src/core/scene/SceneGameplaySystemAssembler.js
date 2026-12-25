@@ -773,6 +773,37 @@ export class SceneGameplaySystemAssembler {
     if (offToolRepairProjection) scene.sceneRuntime.addDisposer(offToolRepairProjection, 'projection:toolRepair');
 
     scene.combatSystem.setOnKillCallback?.(entity => scene.onEnemyKilled?.(entity));
+    // 主角本体（context.player.entity 不随切控变化；没有时退回 isProtagonistBody 标记）
+    const resolveProtagonistEntity = () => scene.heroControl?.getProtagonist?.()
+      || scene.context?.player?.entity
+      || (scene.playerEntity?.isProtagonistBody === true ? scene.playerEntity : null);
+    /**
+     * 玩家操纵的其他武将血量归零：重伤退出战斗（不判死、不掉落、不触发结束），
+     * 由 HeroControlService 立刻把操控权交回主角并提示「重伤退出战斗」。
+     */
+    const handleControlledGeneralWounded = (entity, deathEvent = null) => {
+      if (!entity) return false;
+      entity.isDowned = true;
+      entity.battleWounded = true;
+      entity.isDead = false;
+      // isDying 保留为 true：抑制 checkDeath 再次触发，同时让索敌/AI 将重伤者视为已退出战斗
+      entity.isDying = true;
+      const movement = entity.getComponent?.('movement');
+      if (movement?.velocity) { movement.velocity.x = 0; movement.velocity.y = 0; }
+      if (entity === scene.playerEntity) {
+        const switched = scene.heroControl?.fallbackToProtagonistIfDowned?.();
+        if (switched?.ok !== true) {
+          scene._showScreenTip?.(`${entity.name || '武将'} 重伤退出战斗。`, { title: '将领' });
+        }
+      }
+      void deathEvent;
+      return true;
+    };
+    scene.combatSystem.setOnControlledGeneralDownedCallback?.(({ entity, deathEvent }) => {
+      const protagonist = resolveProtagonistEntity();
+      if (!entity || (protagonist && entity === protagonist)) return false;
+      return handleControlledGeneralWounded(entity, deathEvent);
+    });
     scene.combatSystem.setOnPlayerDeathCallback?.(({ player, deathEvent }) => {
       const policy = scene.context?.services?.defeatPolicy;
       const resolution = policy?.resolve?.({ player })
@@ -792,6 +823,30 @@ export class SceneGameplaySystemAssembler {
           console.warn('SceneGameplaySystemAssembler: 特殊昏迷结算失败', error);
         });
         return { ok: true, pending: true };
+      }
+      const protagonist = resolveProtagonistEntity();
+      const isProtagonist = player?.isProtagonistBody === true
+        || (protagonist && player === protagonist);
+      if (!isProtagonist) {
+        // 玩家操纵其他武将（或其它玩家形将领）阵亡归零 → 重伤退出战斗，不判死也不结束游戏
+        handleControlledGeneralWounded(player, deathEvent);
+        return { ok: true, pending: true, wounded: true };
+      }
+      // 主角自身死亡 → 立刻结束游戏：达成「死于乱世」结局（结局页显示读取最新存档提示与按钮）。
+      // 保留既有复活体系（灵魂复活/检查点/剧情昏迷）代码，不在正常死亡时自动启动。
+      if (scene.playerDeathEndingTriggered !== true) {
+        let triggered = false;
+        try {
+          triggered = scene.triggerPlayerDeathEnding?.({ player, deathEvent }) === true;
+        } catch (error) {
+          console.warn('SceneGameplaySystemAssembler: 死于乱世结局触发失败', error);
+        }
+        if (triggered) {
+          scene.playerDeathEndingTriggered = true;
+          return { ok: true, pending: true, gameOver: true };
+        }
+      } else {
+        return { ok: true, pending: true, gameOver: true, idempotent: true };
       }
       if (scene.playerSoulRespawn?.pending || scene.playerDeathCountdown?.pending) {
         return { ok: true, pending: true, idempotent: true };

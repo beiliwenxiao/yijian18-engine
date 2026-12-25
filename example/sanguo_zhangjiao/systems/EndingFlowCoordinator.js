@@ -41,6 +41,12 @@ const endingMethods = {
   _ensureEndingPresentationView() {
     if (this.endingPresentationView) return this.endingPresentationView;
     const scene = this.$scene;
+    // 场景已有由 S03S14 初始化并挂在生命周期上的结局视图时直接复用，
+    // 避免另建一个不在渲染/输入链上的孤儿视图（S02 早期结局 / 死于乱世结局依赖此路径）。
+    if (scene?.endingPresentationView) {
+      this.endingPresentationView = scene.endingPresentationView;
+      return this.endingPresentationView;
+    }
     if (typeof scene?.logicalWidth !== 'number') return null;
     if (!this._endingConfig) {
       this._endingConfig = clone(this.gameLoader?.project?.extensions?.endings || null);
@@ -56,6 +62,9 @@ const endingMethods = {
       onCommand: command => { void scene.s11s14SceneCoordinator._handleEndingPresentationCommand(command); }
     });
     this.endingPresentationView = view;
+    // 早期场景（S01/S02 等 S03 之前）没有 S03S14 初始化的场景级视图：
+    // 把本视图挂回场景，生命周期才会驱动 update/render/模态输入。
+    if (scene && !scene.endingPresentationView) scene.endingPresentationView = view;
     return view;
   },
 
@@ -266,6 +275,34 @@ const endingMethods = {
       }
       this.endingPresentationView.close();
       this._showScreenTip('已恢复到结局演出开始前。', { title: '读取成功' });
+      return true;
+    }
+    if (command.type === 'loadLatestSave') {
+      this.endingPresentationView.setBusy?.(true);
+      let loaded = null;
+      try {
+        loaded = await this.requestLatestSaveLoad?.();
+      } catch (error) {
+        console.error('[EndingFlowCoordinator] 读取最新存档异常', error);
+        loaded = { ok: false, message: error?.message || String(error) };
+      } finally {
+        this.endingPresentationView.setBusy?.(false);
+      }
+      if (!loaded?.ok) {
+        const message = loaded?.code === 'noSaveFound'
+          ? '还没有可读取的存档。'
+          : (loaded?.message || loaded?.errors?.[0]?.message || '最新存档读取失败。');
+        notice(message);
+        return false;
+      }
+      // 读档后允许下一次死亡再次触发「死于乱世」结局
+      const scene = this.$scene;
+      if (scene) {
+        scene._deathEndingTriggered = false;
+        scene.playerDeathEndingTriggered = false;
+      }
+      this.endingPresentationView.close();
+      this._showScreenTip('已读取最新存档。', { title: '读取成功' });
       return true;
     }
     if (command.type === 'viewUnlockedEndings') {

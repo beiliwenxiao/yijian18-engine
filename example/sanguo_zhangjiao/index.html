@@ -1110,6 +1110,7 @@
 
         saveGames.setAutoSaveExecutor(options => shell.autoSaveCurrentGame(options));
         saveGames.setCheckpointLoadExecutor(options => shell.loadCheckpointAutoSave(options));
+        saveGames.setLatestSaveLoadExecutor(options => shell.loadLatestAutoSave(options));
         // 获取元素
         const canvas = document.getElementById('gameCanvas');
         // alpha:false（不透明主画布）：帧内每帧都会整屏铺满背景，画布不存在需要

@@ -33,6 +33,8 @@ export const MIN_VERTEX_SPACING = 24;
 export const Y_SCALE = 0.6;
 /** 斜 45° 营型归一化轮廓整体收缩系数（2026-12-24：菱形横展过宽，收 30% 让栅栏范围比原轴向环略小；继续缩小会让固定尺寸建筑超出环导致无法扎营）。 */
 export const ISO45_PRESET_SHRINK = 0.7;
+/** 圆营（circle 预设）原始椭圆纵横比：raw 半宽 1 × 半高 0.66，经 projectIso45 旋成斜 45° 椭圆。 */
+export const ISO45_CAMP_CIRCLE_RY = 0.66;
 /** 2.5D 地面贴合（transform.groundAlign）最小水平轴系数（EntityRenderer2D 与编辑器预览共用单一来源）。 */
 export const GROUND_ALIGN_MIN_COS = 0.35;
 /** 默认营门关门贴图 id（与运行时 fenceConfig.gateImageId 同口径）。 */
@@ -116,6 +118,41 @@ export function unprojectIso45(x, y) {
     x: (px + py / Y_SCALE) * Math.SQRT1_2,
     y: (-px * Y_SCALE + py) * Math.SQRT1_2
   };
+}
+
+/**
+ * 圆营（circle 预设）斜 45° 2.5D 投影后的连续椭圆参数（归一化：乘以营地半径即世界像素）。
+ * 与 buildNormalizedFencePresetVertices('circle') 同源：原始椭圆 (1, ISO45_CAMP_CIRCLE_RY)
+ * 经 projectIso45 线性变换与 ISO45_PRESET_SHRINK 收缩得到的像椭圆：
+ *   a/b = 长/短半轴，rotation = 长轴朝向（弧度），cos/sin = 长轴单位向量。
+ * 主将大旗影响范围（绘制与玩法判定）与营地同形同半径，统一读此常量。
+ */
+export const ISO45_CAMP_ELLIPSE = (() => {
+  const k = ISO45_PRESET_SHRINK * Math.SQRT1_2;
+  // projectIso45 线性矩阵 [[1/√2, -1/(Y_SCALE·√2)], [Y_SCALE/√2, 1/√2]] 作用于 raw 椭圆 diag(1, RY) 再乘收缩系数
+  const m00 = k;
+  const m01 = -k * ISO45_CAMP_CIRCLE_RY / Y_SCALE;
+  const m10 = k * Y_SCALE;
+  const m11 = k * ISO45_CAMP_CIRCLE_RY;
+  // 像椭圆 = M 映射单位圆：半轴 = M Mᵀ 特征值平方根，long 轴方向 = 最大特征值对应特征向量
+  const s00 = m00 * m00 + m01 * m01;
+  const s01 = m00 * m10 + m01 * m11;
+  const s11 = m10 * m10 + m11 * m11;
+  const mid = (s00 + s11) / 2;
+  const spread = Math.hypot((s00 - s11) / 2, s01);
+  const a = Math.sqrt(mid + spread);
+  const b = Math.sqrt(Math.max(1e-9, mid - spread));
+  const rotation = 0.5 * Math.atan2(2 * s01, s00 - s11);
+  return Object.freeze({ a, b, rotation, cos: Math.cos(rotation), sin: Math.sin(rotation) });
+})();
+
+/** 偏移 (dx,dy) 是否落在按 radius 缩放的斜 45° 圆营椭圆内（与营地半径同口径）。 */
+export function isInsideIso45CampEllipse(dx, dy, radius) {
+  const r = Number(radius) || 0;
+  if (!(r > 0)) return false;
+  const u = (dx * ISO45_CAMP_ELLIPSE.cos + dy * ISO45_CAMP_ELLIPSE.sin) / (ISO45_CAMP_ELLIPSE.a * r);
+  const v = (-dx * ISO45_CAMP_ELLIPSE.sin + dy * ISO45_CAMP_ELLIPSE.cos) / (ISO45_CAMP_ELLIPSE.b * r);
+  return u * u + v * v <= 1;
 }
 
 /**
@@ -696,7 +733,7 @@ function rawFencePresetVertices(key) {
       [-1.08, 0.8], [-1.08, 0.46], [-0.86, 0.46], [-0.86, -0.46], [-1.08, -0.46]
     ];
   }
-  return ellipseNormalizedVertices(1, 0.66, 16);
+  return ellipseNormalizedVertices(1, ISO45_CAMP_CIRCLE_RY, 16);
 }
 
 /**

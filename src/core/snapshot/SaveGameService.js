@@ -141,6 +141,19 @@ export class SaveGameService {
       : Promise.resolve({ ok: false, code: 'checkpointLoadUnavailable' });
   }
 
+  /** 注入「读取最新存档」执行器（宿主接 AutoSaveCore.loadLatestAutoSave）。 */
+  setLatestSaveLoadExecutor(executor) {
+    this._latestSaveLoadExecutor = typeof executor === 'function' ? executor : null;
+  }
+
+  /** 读取最新一份存档（不限定 checkpointId；宿主缺省回退最新自动存档）。 */
+  loadLatestSave() {
+    if (this._latestSaveLoadExecutor) return Promise.resolve(this._latestSaveLoadExecutor({}));
+    return this.getLatestAutoSlotAsync().then(slot => (
+      slot ? this.loadAutoAsync(slot.index) : { ok: false, code: 'noSaveFound' }
+    ));
+  }
+
   setStateProvider(provider) {
     this._providerOff?.();
     this._providerOff = null;

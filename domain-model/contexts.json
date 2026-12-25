@@ -260,7 +260,7 @@
         "src/core/world/**",
         "src/core/{WorldMapCell,ProjectWorldIndex}.js",
         "src/core/scene/WorldMapLoadSession.js",
-        "src/ui/{MapPanel,Minimap,TravelMenuPanel,WorldMapPanel}.js",
+        "src/ui/{MapPanel,Minimap,WorldMapPanel}.js",
         "editor/{WorldLogicEditor,WorldLogicGraphEditor,WorldLogicDocument,WorldLogicSaveService,WorldLogicViewTransform,WorldMapEditor,WorldMapRoadLayer,WorldMapRoadNetwork}.js",
         "editor/{world-map-editor,world-logic-editor}.html",
         "example/sanguo_zhangjiao/systems/{SanguoWorldRuntimeCoordinator,SanguoSceneNavigationFlow}.js"

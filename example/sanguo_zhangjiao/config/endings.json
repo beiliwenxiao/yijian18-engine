@@ -225,6 +225,54 @@
       ]
     },
     {
+      "id": "died-in-chaos",
+      "title": "死于乱世",
+      "hidden": true,
+      "condition": {
+        "all": [
+          {
+            "path": "storyState.diedInChaos",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      },
+      "keyArtImageId": "ending.art.dust",
+      "musicId": "music.ending.dust",
+      "prompt": "主将已战死沙场。读取最新存档，可回到倒下之前重新开始。",
+      "actions": [
+        {
+          "type": "loadLatestSave",
+          "label": "读取最新存档"
+        },
+        {
+          "type": "returnTitle",
+          "label": "返回标题"
+        },
+        {
+          "type": "viewUnlockedEndings",
+          "label": "查看已解锁结局"
+        }
+      ],
+      "shots": [
+        {
+          "cameraId": "ending.dust.history",
+          "durationMs": 4800,
+          "subtitle": "刀兵无情。乱世之中，人命如草芥。"
+        },
+        {
+          "cameraId": "ending.dust.empty-camp",
+          "durationMs": 4800,
+          "subtitle": "你倒在了乱世的风尘里，旌旗也随之倒下。"
+        },
+        {
+          "cameraId": "ending.dust.wind",
+          "durationMs": 5200,
+          "subtitle": "死于乱世——没有史书会记下这一夜。"
+        }
+      ]
+    },
+    {
       "id": "scorched-earth",
       "title": "焦土——没有家当，也没有归路",
       "hidden": true,

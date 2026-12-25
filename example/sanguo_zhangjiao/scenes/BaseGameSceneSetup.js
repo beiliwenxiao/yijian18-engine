@@ -48,7 +48,6 @@ import { Minimap } from '../../../src/ui/Minimap.js';
 import { FloatingTextManager } from '../../../src/ui/FloatingText.js';
 import { NotificationSystem } from '../../../src/ui/NotificationSystem.js';
 import { ItemGainedPopup } from '../../../src/ui/ItemGainedPopup.js';
-import { TravelMenuPanel } from '../../../src/ui/TravelMenuPanel.js';
 import { GamepadPanel } from '../../../src/ui/GamepadPanel.js';
 import { PadButton } from '../../../src/core/input/Xbox360Profile.js';
 import { GamepadCombatController } from '../../../src/core/input/GamepadCombatController.js';
@@ -434,100 +433,6 @@ export class BaseGameSceneSetup extends Scene {
     return panel.open();
   }
 
-  // ─── 路牌驿站（2026-12-07 巫师3式传送）─────────────────────────
-  // 传送点插旗帜（马车车站观感）；走进路牌范围=发现（写 storyState.travel.discovered
-  // 入档）；E 在路牌上：有其他已发现路牌 → 打开传送菜单选目的地直达，否则回落原剧情链
-  // （首次随军直达不受影响）——没真实到达过的地方不能传送。
-
-  /** 路牌驿站菜单（懒创建单例；模态输入由生命周期协调器 handleModalInput 转发）。 */
-  _ensureTravelMenuPanel() {
-    if (this.travelMenuPanel) return this.travelMenuPanel;
-    this.travelMenuPanel = new TravelMenuPanel({
-      getCanvasSize: () => ({ width: this.logicalWidth, height: this.logicalHeight })
-    });
-    this.uiClickHandler?.registerElement?.(this.travelMenuPanel);
-    this.resourceScope?.track(() => {
-      this.uiClickHandler?.unregisterElement?.(this.travelMenuPanel);
-      this.travelMenuPanel = null;
-    });
-    return this.travelMenuPanel;
-  }
-
-  /** 进入路牌范围即发现：storyState.travel.discovered 入档（幂等；重复发现不再提示）。 */
-  _handleTravelDiscover({ checkpoint, name, sceneId, toSceneId, anchor } = {}) {
-    const blackboard = this.gameLoader?.blackboard;
-    const checkpointId = String(checkpoint || '');
-    if (!blackboard || !checkpointId) return;
-    const story = blackboard.get('storyState') || {};
-    const travel = story.travel || {};
-    if (travel.discovered?.[checkpointId]) return;
-    blackboard.set('storyState', {
-      ...story,
-      travel: {
-        ...travel,
-        discovered: {
-          ...(travel.discovered || {}),
-          [checkpointId]: {
-            name: String(name || '未知地标'),
-            sceneId: sceneId || null,
-            toSceneId: toSceneId || null,
-            anchor: anchor ? { x: anchor.x, y: anchor.y } : null,
-            discoveredAt: Number(story.day) || null
-          }
-        }
-      }
-    });
-    this._showScreenTip?.(
-      `已发现路牌驿站「${name || '未知地标'}」。此后在路牌处可传送前往其他已发现的地标。`,
-      { title: '路牌驿站' }
-    );
-  }
-
-  /**
-   * E 在路牌上：存在其他已发现路牌 → 打开传送菜单（返回 true 消费本次交互）；
-   * 没有可去的目的地 → 返回 false 回落原剧情链（S02 首次「随军南下广宗」直达不受影响）。
-   */
-  _handleTravelMenuOpen({ checkpoint } = {}) {
-    const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
-    const discovered = story.travel?.discovered || {};
-    const destinations = Object.entries(discovered)
-      .filter(([id]) => id !== String(checkpoint || ''))
-      .map(([id, entry]) => ({
-        checkpoint: id,
-        name: String(entry?.name || '未知地标'),
-        sceneId: String(entry?.sceneId || ''),
-        anchor: entry?.anchor || null
-      }));
-    if (destinations.length === 0) return false;
-    const opened = this._ensureTravelMenuPanel().open({
-      currentCheckpoint: checkpoint,
-      destinations,
-      onTravel: destination => this._travelToCheckpoint(destination)
-    });
-    if (opened) this._hintPresenter?.hideHint?.();
-    return opened;
-  }
-
-  /** 传送前往目的路牌：落点=目的路牌旗帜旁（x/y 为场景局部坐标——spawnRef 命中时
-   *  ChunkNavigator 会忽略 x/y，故此处只传坐标不传出生点）；world.teleport 权威链 + fadeBlack。 */
-  async _travelToCheckpoint(destination = {}) {
-    this.travelMenuPanel?.close();
-    const anchor = destination.anchor || {};
-    const anchorX = Number(anchor.x);
-    const anchorY = Number(anchor.y);
-    const result = await this.teleportToChunk({
-      scene: destination.sceneId,
-      x: Number.isFinite(anchorX) ? anchorX : null,
-      y: Number.isFinite(anchorY) ? anchorY + 34 : null,
-      transition: 'fadeBlack'
-    });
-    if (result === false || result?.cancelled || result?.ok === false) {
-      this._showScreenTip?.(`前往${destination.name || '目的地'}失败。`, { title: '传送失败' });
-      return;
-    }
-    this._showScreenTip?.(`已抵达${destination.name || '目的地'}的路牌驿站。`, { title: '路牌驿站' });
-  }
-
   setSaveGameService(service) {
     this._saveGameService = service || null;
   }
@@ -682,6 +587,41 @@ export class BaseGameSceneSetup extends Scene {
   requestCheckpointLoad(checkpointId) {
     return this._saveGameService?.loadCheckpoint?.(checkpointId)
       || Promise.resolve({ ok: false, code: 'saveGameServiceUnavailable' });
+  }
+
+  requestLatestSaveLoad() {
+    return this._saveGameService?.loadLatestSave?.()
+      || Promise.resolve({ ok: false, code: 'saveGameServiceUnavailable' });
+  }
+
+  /**
+   * 玩家/主将死亡 → 立刻结束游戏，进入「死于乱世」结局（结局页提供「读取最新存档」按钮与提示）。
+   * 幂等：一次死亡只触发一次结局。
+   */
+  triggerPlayerDeathEnding({ player = null, deathEvent = null } = {}) {
+    if (this._deathEndingTriggered === true) return true;
+    this._deathEndingTriggered = true;
+    const coordinator = this.endingFlowCoordinator || this.s11s14SceneCoordinator || null;
+    const payload = {
+      endingId: 'sanguo-zhangjiao-endings-v1',
+      endingKey: 'died-in-chaos',
+      operation: 'commit'
+    };
+    if (typeof coordinator?.executeEndingCommand === 'function') {
+      Promise.resolve(coordinator.executeEndingCommand(payload)).catch(error => {
+        console.warn('[BaseGameScene] 死于乱世结局提交失败', error?.message || error);
+      });
+      return true;
+    }
+    if (typeof coordinator?.commitEndingById === 'function') {
+      Promise.resolve(coordinator.commitEndingById('died-in-chaos')).catch(error => {
+        console.warn('[BaseGameScene] 死于乱世结局提交失败', error?.message || error);
+      });
+      return true;
+    }
+    console.warn('[BaseGameScene] 结局协调器不可用，无法进入「死于乱世」结局');
+    void player; void deathEvent;
+    return false;
   }
 
   /** 采集可序列化的通用游戏状态，供 SnapshotManager 原子存档。 */
@@ -1429,11 +1369,7 @@ export class BaseGameSceneSetup extends Scene {
             }
           }))
         });
-      },
-      // 路牌驿站（2026-12-07 巫师3式传送）：进入路牌范围=发现（写 storyState 入档）；
-      // E 在路牌上且有其他已发现路牌 → 打开传送菜单，否则回落原剧情链（首次随军直达）。
-      onTravelDiscover: payload => this._handleTravelDiscover(payload),
-      onTravelMenuOpen: payload => this._handleTravelMenuOpen(payload)
+      }
     });
 
     Logger.log(`BaseGameScene: 进入场景 ${this.name}`);

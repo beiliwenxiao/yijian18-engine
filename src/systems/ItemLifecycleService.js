@@ -31,7 +31,7 @@ const clone = value => value == null ? value : (typeof structuredClone === 'func
 const quantityOf = value => Math.max(0, Math.floor(Number(value) || 0));
 const mutableStateOf = item => {
   const mutable = {};
-  for (const key of ['durability', 'binding', 'charges', 'container']) {
+  for (const key of ['durability', 'binding', 'charges', 'container', 'customName']) {
     if (item?.[key] !== undefined) mutable[key] = clone(item[key]);
   }
   return mutable;
@@ -347,6 +347,8 @@ export class ItemLifecycleService {
       ...mutableStateOf(projection?.mutable),
       ...(instanceId ? { instanceId } : {})
     };
+    // 动态命名实例（如「张角的主将大旗」）：显示名随实例保留，入档走 mutable.customName。
+    if (runtimeItem.customName) runtimeItem.name = String(runtimeItem.customName);
     // 货币直入个人钱包（2026-12-05 用户裁定：拾取后直接进入背包金钱数值）：
     // currency 类型不占物品栏——stats.gold += 数量，投影扣量/移除复用现有
     // finalize 链（item.picked 事件照发，表现层零改动）。

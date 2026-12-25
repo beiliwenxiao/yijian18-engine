@@ -72,6 +72,9 @@ function postureKey(value) {
  */
 const _postureBlendScratch = { radiusX: 1, radiusY: 1, longWidth: 1, longLength: 1 };
 
+/** 实体阴影体型解析的共享 scratch（逐实体即时消费，避免热路径逐帧分配）。 */
+const _shadowBodyScratch = { width: 0, height: 0 };
+
 function lerpValue(from, to, t) {
   return from + (to - from) * t;
 }
@@ -440,6 +443,115 @@ export class ShadowRenderer {
   }
 
   /**
+   * 解析实体用于阴影计算的体型（世界像素）。
+   * shadowProfile.bodyWidth/bodyHeight 可显式声明「只按身体」的阴影体型（如主将大旗只按扛旗
+   * 小兵计算，不按整张旗面精灵撑大基础影与点光长影）；未配置时回退 sprite.width/height × scale。
+   * 返回共享 scratch（调用方立即消费，不得跨实体缓存）。
+   * @private
+   */
+  _resolveShadowBodySize(sprite, shadowProfile) {
+    const scale = Number(sprite.scale) > 0 ? Number(sprite.scale) : 1;
+    const bodyWidth = Number(shadowProfile?.bodyWidth);
+    const bodyHeight = Number(shadowProfile?.bodyHeight);
+    _shadowBodyScratch.width = bodyWidth > 0 ? bodyWidth : (Number(sprite.width) || 32) * scale;
+    _shadowBodyScratch.height = bodyHeight > 0 ? bodyHeight : (Number(sprite.height) || 48) * scale;
+    return _shadowBodyScratch;
+  }
+
+  /**
+   * 应用实体 shadowProfile 对贴地阴影参数的调整（radius/scale/shiftPx/liftPx）。
+   * renderEntityShadows 与 resolveEntityShadowGround 共用，保证两处几何完全一致。
+   * @private
+   */
+  _applyShadowProfileAdjustments(entity, shadowProfile, params, postureProfile) {
+    // 可调参数（shadowProfile.radius / scale / liftPx / shiftPx）：
+    // radius=贴地影横半径（px，设置后覆盖按精灵尺寸的自动推导，纵半径按椭圆扁率跟随）；
+    // scale=影子大小倍率（默认 1）；liftPx=上移量（像素）；shiftPx=水平平移（正数左移）
+    const shadowScale = Number.isFinite(shadowProfile?.scale) && shadowProfile.scale > 0
+      ? shadowProfile.scale
+      : 1;
+    const customRadius = Number.isFinite(shadowProfile?.radius) && shadowProfile.radius > 0
+      ? shadowProfile.radius
+      : null;
+    if (customRadius != null) {
+      // 指定半径：横半径直接替换，纵半径保持原椭圆扁率。
+      // 自定义半径覆盖的是"贴地基准尺寸"，跳跃缩小系数（params.air）必须乘回，
+      // 否则跳跃时影子尺寸固定不变（只余 alpha 变淡），高度感丢失。
+      // 坐/躺姿态的横向系数同样乘回（角色常配置 radius，姿态改宽不能因自定义半径失效）。
+      const air = Number.isFinite(params.air) ? params.air : 1;
+      const ratio = params.radiusY / params.radiusX;
+      params.radiusX = customRadius * (postureProfile?.radiusX ?? 1) * air;
+      params.radiusY = params.radiusX * ratio;
+    }
+    if (shadowScale !== 1) {
+      params.radiusX *= shadowScale;
+      params.radiusY *= shadowScale;
+    }
+    // 基础影水平位置微调（shadowProfile.shiftPx）：正数左移、负数右移。
+    // 用于校正精灵锚点不在脚底正中导致的阴影中心偏移；只作用于贴地基础影，
+    // 点光源长影的偏移由 longShiftPx / longLiftPx 单独控制。
+    const shiftPx = Number.isFinite(shadowProfile?.shiftPx) ? shadowProfile.shiftPx : 0;
+    if (shiftPx !== 0) params.x -= shiftPx;
+    // 贴地影上移量统一用像素表达（shadowProfile.liftPx）：
+    // 比例会随影高缩放，同数值在不同尺寸物体上位移不同，策划无法直观控制。
+    // 显式 liftPx 对所有实体生效（可用于手动校准角色影子）；未配置时角色贴脚，
+    // 物品/采集点默认上移 1/3 影高（旧数据的比例字段 lift 自动折算成像素）。
+    const isCharacter = CHARACTER_ENTITY_TYPES.includes(entity.type);
+    let liftPx = 0;
+    if (Number.isFinite(shadowProfile?.liftPx)) {
+      liftPx = Math.max(0, shadowProfile.liftPx);
+    } else if (!isCharacter) {
+      if (Number.isFinite(shadowProfile?.lift)) {
+        liftPx = params.radiusY * 2 * clamp(shadowProfile.lift, 0, 1);
+      } else {
+        liftPx = params.radiusY * 2 / 3;
+      }
+    }
+    if (liftPx > 0) params.y -= liftPx;
+  }
+
+  /**
+   * 求实体当前贴地阴影在实际画面中的椭圆几何（与 renderEntityShadows 完全同源：
+   * 含光照/点光源/姿态过渡/shadowProfile 调整）。供点选选中框「对准阴影」等表现复用；
+   * 不绘制、不修改渲染池对象（独立临时对象，仅供单次调用消费）。
+   * @param {Object} entity
+   * @param {{lighting?:Object|null, now?:number}} [options]
+   * @returns {{x:number, y:number, radiusX:number, radiusY:number}|null}
+   */
+  resolveEntityShadowGround(entity, options = {}) {
+    if (!entity || entity.active === false || entity.isSoulState === true) return null;
+    const shadowProfile = entity.shadowProfile || null;
+    if (shadowProfile?.ground === false) return null;
+    const sprite = entity.getComponent?.('sprite');
+    if (!sprite || sprite.visible === false) return null;
+    const position = entity.getComponent?.('transform')?.position;
+    if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y)) return null;
+    const light = options.lighting?.pointLights
+      ? options.lighting
+      : this.resolveLighting(options.lighting);
+    const body = this._resolveShadowBodySize(sprite, shadowProfile);
+    const width = body.width;
+    const height = body.height;
+    const postureNow = Number.isFinite(options.now) ? options.now : performance.now();
+    const postureProfile = resolveEntityPostureShadowProfile(entity, postureNow);
+    const params = { x: 0, y: 0, radiusX: 0, radiusY: 0, alpha: 0, air: 1, longShadow: null };
+    const longShadow = { x: 0, y: 0, angle: 0, length: 0, height: 0, alpha: 0 };
+    this._computeShadowParamsInto(
+      position.x,
+      position.y,
+      width,
+      height,
+      position.elevation || 0,
+      light,
+      params,
+      longShadow,
+      postureProfile
+    );
+    this._applyShadowProfileAdjustments(entity, shadowProfile, params, postureProfile);
+    return { x: params.x, y: params.y, radiusX: params.radiusX, radiusY: params.radiusY };
+  }
+
+  /**
    * 实体阴影批量 pass：所有实体影子在实体绘制前一批画完
    * （只切 globalAlpha、无 fillStyle/渐变创建，成本 ≈ 实体数 × 一次 drawImage）。
    * 覆盖所有带可见 sprite 的实体（角色/NPC/敌人/道具/物品/尸体/采集点等）；
@@ -473,7 +585,8 @@ export class ShadowRenderer {
       // 灵魂状态（半透明鬼魂）不投影；尸体正常投影（含点光长影）
       if (entity.isSoulState === true) continue;
       // 实体阴影配置（场景编辑器/内容定义的 shadow 块）：
-      // ground=false → 整个实体无阴影（如烤肉架等发光/贴地物）
+      // ground=false → 整个实体无阴影（如烤肉架等发光/贴地物）；
+      // bodyWidth/bodyHeight → 只按身体体型计算阴影（如主将大旗不算旗面精灵）
       const shadowProfile = entity.shadowProfile || null;
       if (shadowProfile?.ground === false) continue;
       const sprite = entity.getComponent?.('sprite');
@@ -485,9 +598,9 @@ export class ShadowRenderer {
          position.y < viewBounds.top - pad || position.y > viewBounds.bottom + pad)) {
         continue;
       }
-      const scale = sprite.scale || 1;
-      const width = (sprite.width || 32) * scale;
-      const height = (sprite.height || 48) * scale;
+      const body = this._resolveShadowBodySize(sprite, shadowProfile);
+      const width = body.width;
+      const height = body.height;
       // 坐/躺姿态：贴地椭圆与点光长影的形状系数（站立为 null，零回归）。
       // 进入/起身过渡期间按动画进度平滑插值，避免阴影在动作首帧整块突变。
       const postureProfile = resolveEntityPostureShadowProfile(entity, postureNow);
@@ -495,50 +608,8 @@ export class ShadowRenderer {
         position.x, position.y, width, height, position.elevation || 0, light,
         params, longShadow, postureProfile
       );
-      // 可调参数（shadowProfile.radius / scale / liftPx / shiftPx）：
-      // radius=贴地影横半径（px，设置后覆盖按精灵尺寸的自动推导，纵半径按椭圆扁率跟随）；
-      // scale=影子大小倍率（默认 1）；liftPx=上移量（像素）；shiftPx=水平平移（正数左移）
-      const shadowScale = Number.isFinite(shadowProfile?.scale) && shadowProfile.scale > 0
-        ? shadowProfile.scale
-        : 1;
-      const customRadius = Number.isFinite(shadowProfile?.radius) && shadowProfile.radius > 0
-        ? shadowProfile.radius
-        : null;
-      if (customRadius != null) {
-        // 指定半径：横半径直接替换，纵半径保持原椭圆扁率。
-        // 自定义半径覆盖的是"贴地基准尺寸"，跳跃缩小系数（params.air）必须乘回，
-        // 否则跳跃时影子尺寸固定不变（只余 alpha 变淡），高度感丢失。
-        // 坐/躺姿态的横向系数同样乘回（角色常配置 radius，姿态改宽不能因自定义半径失效）。
-        const air = Number.isFinite(params.air) ? params.air : 1;
-        const ratio = params.radiusY / params.radiusX;
-        params.radiusX = customRadius * (postureProfile?.radiusX ?? 1) * air;
-        params.radiusY = params.radiusX * ratio;
-      }
-      if (shadowScale !== 1) {
-        params.radiusX *= shadowScale;
-        params.radiusY *= shadowScale;
-      }
-      // 基础影水平位置微调（shadowProfile.shiftPx）：正数左移、负数右移。
-      // 用于校正精灵锚点不在脚底正中导致的阴影中心偏移；只作用于贴地基础影，
-      // 点光源长影的偏移由 longShiftPx / longLiftPx 单独控制。
-      const shiftPx = Number.isFinite(shadowProfile?.shiftPx) ? shadowProfile.shiftPx : 0;
-      if (shiftPx !== 0) params.x -= shiftPx;
-      // 贴地影上移量统一用像素表达（shadowProfile.liftPx）：
-      // 比例会随影高缩放，同数值在不同尺寸物体上位移不同，策划无法直观控制。
-      // 显式 liftPx 对所有实体生效（可用于手动校准角色影子）；未配置时角色贴脚，
-      // 物品/采集点默认上移 1/3 影高（旧数据的比例字段 lift 自动折算成像素）。
-      const isCharacter = CHARACTER_ENTITY_TYPES.includes(entity.type);
-      let liftPx = 0;
-      if (Number.isFinite(shadowProfile?.liftPx)) {
-        liftPx = Math.max(0, shadowProfile.liftPx);
-      } else if (!isCharacter) {
-        if (Number.isFinite(shadowProfile?.lift)) {
-          liftPx = params.radiusY * 2 * clamp(shadowProfile.lift, 0, 1);
-        } else {
-          liftPx = params.radiusY * 2 / 3;
-        }
-      }
-      if (liftPx > 0) params.y -= liftPx;
+      // 可调参数（shadowProfile.radius / scale / liftPx / shiftPx）与 resolveEntityShadowGround 同源
+      this._applyShadowProfileAdjustments(entity, shadowProfile, params, postureProfile);
       // 长影在下、贴地影在上：长影为卵形旋转绘制（沿火-人连线发散），成本可忽略。
       // long=false → 该实体不产生点光长影（基础影保留）
       if (params.longShadow && shadowProfile?.long !== false) {

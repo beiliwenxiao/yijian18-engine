@@ -225,6 +225,7 @@ export class CombatSystem {
     // 技能施放监听（音效/表现层订阅）：executeSkill 校验通过后触发
     this._skillCastListeners = new Set();
     this.onPlayerDeathCallback = null;
+    this.onControlledGeneralDownedCallback = null;
     this.onDownedDropCallback = null;
     this.isPlayerInputLocked = typeof config.isPlayerInputLocked === 'function'
       ? config.isPlayerInputLocked
@@ -1628,6 +1629,8 @@ export class CombatSystem {
     }
 
     if (!stats) return null;
+    // 主将大旗：主将未阵亡（未倒旗）前绝对不可被攻击（含无来源伤害/AOE）
+    if (target.isMainBanner === true && target.bannerFallen !== true) return null;
 
     const sourceEntity = context.sourceEntity
       || (target !== this.playerEntity ? this.playerEntity : null);
@@ -3102,6 +3105,18 @@ export class CombatSystem {
       combat.clearTarget();
     }
     
+    // 玩家当前操控的非玩家型武将（招降/友军将领）血量归零：交宿主按「重伤退出战斗」处理，
+    // 不走普通 NPC 死亡（尸体/击杀计数/掉落）。
+    if (entity.type !== 'player' && entity === this.playerEntity
+      && typeof this.onControlledGeneralDownedCallback === 'function') {
+      try {
+        const handled = this.onControlledGeneralDownedCallback({ entity, deathEvent });
+        if (handled === true || handled?.ok === true) return handled;
+      } catch (error) {
+        console.warn('CombatSystem: 受控将领重伤回调执行失败', error);
+      }
+    }
+
     // 如果是玩家死亡
     if (entity.type === 'player') {
       this.handlePlayerDeath(entity, deathEvent);
@@ -4615,6 +4630,11 @@ export class CombatSystem {
   /** 设置玩家死亡的唯一领域结算回调。 */
   setOnPlayerDeathCallback(callback) {
     this.onPlayerDeathCallback = typeof callback === 'function' ? callback : null;
+  }
+
+  /** 设置「玩家操纵的其他武将血量归零」回调（宿主按重伤退出战斗处理，返回 true 拦截普通死亡）。 */
+  setOnControlledGeneralDownedCallback(callback) {
+    this.onControlledGeneralDownedCallback = typeof callback === 'function' ? callback : null;
   }
 
   /**

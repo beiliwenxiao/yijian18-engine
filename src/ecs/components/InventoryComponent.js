@@ -587,6 +587,7 @@ export class InventoryComponent extends Component {
         const item = itemData.instanceId
           ? { ...definition, instanceId: itemData.instanceId, ...(itemData.mutable || {}) }
           : definition;
+        if (item.customName) item.name = String(item.customName);
         this.addItem(item, itemData.instanceId ? 1 : itemData.quantity);
       } else if (itemData.item && itemData.quantity) {
         this.addItem(itemData.item, itemData.quantity);
@@ -601,7 +602,7 @@ export class InventoryComponent extends Component {
       const definitionId = slot.item.definitionId || slot.item.id;
       if (!slot.item.instanceId) return { definitionId, quantity: slot.quantity };
       const mutable = {};
-      for (const key of ['durability', 'binding', 'charges', 'container']) {
+      for (const key of ['durability', 'binding', 'charges', 'container', 'customName']) {
         if (slot.item[key] !== undefined) mutable[key] = structuredClone(slot.item[key]);
       }
       return { definitionId, instanceId: slot.item.instanceId, mutable };

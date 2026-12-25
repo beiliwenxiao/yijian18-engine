@@ -489,4 +489,41 @@ describe('编辑器栅栏统一 Y-sort（方案 A）', () => {
       assert.equal(new Set(gates).size, 2, `${preset.id} 两个营门应落在不同边`);
     }
   });
+
+  it('营地栅栏门洞引导：环外小兵沿外围绕行开放营门进环；同侧或关门返回 null', async () => {
+    const {
+      buildNormalizedFencePresetVertices,
+      planRingSegments,
+      FENCE_PRESET_DEFAULT_GATES
+    } = await import('../src/core/blueprint/BlueprintFenceGeometry.js');
+    const {
+      segmentColliderPolygon,
+      isPointInFenceRing,
+      resolveCampFenceNavigationRoute
+    } = await import('../example/sanguo_zhangjiao/systems/CampFenceRing.js');
+    const vertices = buildNormalizedFencePresetVertices('square').map(([x, y]) => [x * 540, y * 540]);
+    const gateEdge = FENCE_PRESET_DEFAULT_GATES.square[0];
+    const plan = planRingSegments({
+      vertices,
+      segmentLength: 110,
+      gateEdges: [gateEdge],
+      gateLength: 110 * 1.8
+    });
+    const colliders = plan.segments.map(segment => segmentColliderPolygon(segment, 12));
+    const gates = plan.gates.map(gate => ({ segId: 'gate', x: gate.x, y: gate.y, angle: gate.angle }));
+    const from = { x: 0, y: -540 };
+    const to = { x: 0, y: 0 };
+    const route = resolveCampFenceNavigationRoute({ from, to, vertices, gates, colliders });
+    assert.ok(route && route.points.length >= 3, '跨环引导应给出绕行+穿门路点');
+    const last = route.points[route.points.length - 1];
+    assert.equal(isPointInFenceRing(vertices, last.x, last.y), true, '终点站位应在栅栏环内');
+    // 同侧不绕门
+    assert.equal(resolveCampFenceNavigationRoute({
+      from, to: { x: 0, y: -600 }, vertices, gates, colliders
+    }), null);
+    // 无开放营门（全关）不给出引导
+    assert.equal(resolveCampFenceNavigationRoute({
+      from, to, vertices, gates: [], colliders
+    }), null);
+  });
 });

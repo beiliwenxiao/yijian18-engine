@@ -79,13 +79,14 @@ export class ItemRuntimeFactory {
     if (!checked.ok) throw this._validationError(checked.errors);
     const definition = this.resolveDefinition(checked.state.definitionId);
     const projected = this.projectPresentation(definition, presentation);
+    const displayName = checked.state.mutable?.customName || presentation?.name || definition?.name || checked.state.definitionId;
     const entity = new Entity(entityId || `ground-drop-${checked.state.instanceId || checked.state.definitionId}`, 'loot');
     entity.addComponent(new TransformComponent(Number(transform.x) || 0, Number(transform.y) || 0));
     entity.addComponent(new ItemProjectionComponent({
       projectionKind: 'groundDrop', runtimeState: checked.state, pickupState,
       capabilityState: this.capabilityStrategyRegistry.project(definition, checked.state)
     }));
-    this._addPresentation(entity, definition?.name || checked.state.definitionId, projected, presentation);
+    this._addPresentation(entity, displayName, projected, presentation);
     entity.tags = ['loot', 'groundDrop'];
     return entity;
   }

@@ -184,12 +184,12 @@ export class SceneTerrainBinding {
    * 动态工事、ref 世界物件等表现可以与静态场景共用同一碰撞解算器，且 worldOffset 只应用一次。
    * block 与 walkable 互斥；可落脚形状按 SceneTerrainCollision 既有优先级先于阻挡形状判定。
    */
-  setDynamicCollider({ sceneId = null, id, shape = null, shapes = null, enabled = true, mode = 'block' } = {}) {
+  setDynamicCollider({ sceneId = null, terrain: explicitTerrain = null, id, shape = null, shapes = null, enabled = true, mode = 'block' } = {}) {
     if (!id) return false;
     if (mode !== 'block' && mode !== 'walkable') return false;
     const scene = this.scene;
     const terrains = scene._terrains?.length ? scene._terrains : (scene.terrain ? [scene.terrain] : []);
-    const terrain = terrains.find(candidate => !sceneId || candidate?._editorSceneId === sceneId);
+    const terrain = explicitTerrain || terrains.find(candidate => !sceneId || candidate?._editorSceneId === sceneId);
     if (!terrain) return false;
     terrain._collisionShapes = Array.isArray(terrain._collisionShapes) ? terrain._collisionShapes : [];
     terrain._walkableShapes = Array.isArray(terrain._walkableShapes) ? terrain._walkableShapes : [];

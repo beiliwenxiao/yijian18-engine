@@ -217,7 +217,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 - [project_rules.md](file:///d:/yijian18-engine/.trae/rules/project_rules.md)：「任务链与空间触发点的引导一致性」一节——靠踏入区域推进的玩法必须同时有任务步骤与 mapTarget 引导；「领域模型文档」一节是本套文档的维护约定。
 
 <!-- AUTO-INVENTORY:START -->
-### 模块清单（59 个，18,041 行）
+### 模块清单（59 个，18,065 行）
 
 | 模块 | 行数 | 类型 | 公开方法 | 说明 |
 |---|---:|---|---|---|
@@ -230,7 +230,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [TutorialConfig.desktop.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/config/TutorialConfig.desktop.js) | 95 |  |  | TutorialConfig.desktop - 基础教程配置（桌面 / 键鼠版） |
 | [TutorialConfig.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/config/TutorialConfig.js) | 29 |  |  | TutorialConfig - 基础教程配置（平台选择器） |
 | [TutorialConfig.mobile.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/config/TutorialConfig.mobile.js) | 97 |  |  | TutorialConfig.mobile - 基础教程配置（移动 / 触屏版） |
-| [EndingFlowCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/EndingFlowCoordinator.js) | 317 | EndingFlowCoordinator<SceneFlowCoordinator> | executeEndingCommand, commitEndingById, openS14FinalDoctrine, resolveEnding | 懒创建结局演出视图 |
+| [EndingFlowCoordinator.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/EndingFlowCoordinator.js) | 354 | EndingFlowCoordinator<SceneFlowCoordinator> | executeEndingCommand, commitEndingById, openS14FinalDoctrine, resolveEnding | 懒创建结局演出视图 |
 | [EndingInputProjector.js](file:///d:/yijian18-engine/example/sanguo_zhangjiao/systems/EndingInputProjector.js) | 124 |  |  | 投影源必须有值的锚点字段（缺失即视为读取失败，而非合法的空结局输入） |
 | [Blackboard.js](file:///d:/yijian18-engine/src/core/Blackboard.js) | 107 | Blackboard | init, get, set, add, toggle, has, all, onChange … | Blackboard - 全局变量黑板（剧情变量/开关的状态容器） |
 | [ScenarioDefinitionIndex.js](file:///d:/yijian18-engine/src/core/scenario/ScenarioDefinitionIndex.js) | 130 | ScenarioDefinitionIndex | empty, fromSnapshot, get, has, ids, all, getScope, getReferenceClosure … | ScenarioDefinition 的快照派生只读索引；不拥有执行、序列化或 patch 能力 |
@@ -244,7 +244,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [SceneFlowCoordinator.js](file:///d:/yijian18-engine/src/core/scene/SceneFlowCoordinator.js) | 62 | SceneFlowCoordinator | invoke | Explicitly hosts a group of scene-flow functions without mutating a Scene protot… |
 | [SceneGroupClearObserver.js](file:///d:/yijian18-engine/src/core/scene/SceneGroupClearObserver.js) | 30 | SceneGroupClearObserver |  | Finds enemy groups that transitioned to fully cleared state. |
 | [SceneTriggerActionProvider.js](file:///d:/yijian18-engine/src/core/scene/SceneTriggerActionProvider.js) | 77 |  |  | 注册可复用的场景动作；具体场景通过回调注入状态所有者 |
-| [SceneTriggerBindingSystem.js](file:///d:/yijian18-engine/src/core/scene/SceneTriggerBindingSystem.js) | 770 | SceneTriggerBindingSystem | setTriggerSystem, setEventJournal, setBindings, setTargetOffsets, resolveBindingAnchor, update, listInteractCandidates, executeInteractBinding … | 传送点/目标点语义 |
+| [SceneTriggerBindingSystem.js](file:///d:/yijian18-engine/src/core/scene/SceneTriggerBindingSystem.js) | 711 | SceneTriggerBindingSystem | setTriggerSystem, setEventJournal, setBindings, setTargetOffsets, resolveBindingAnchor, update, listInteractCandidates, executeInteractBinding … | 传送点/目标点语义 |
 | [SceneTutorialFlow.js](file:///d:/yijian18-engine/src/core/scene/SceneTutorialFlow.js) | 146 | SceneTutorialFlow | bindPresentation, show, complete, notify, isCurrent, isCompleted, resetMovementOrigin, updateMovement … | TutorialSystem 的场景薄适配器 |
 | [SpatialTriggerBinding.js](file:///d:/yijian18-engine/src/core/scene/SpatialTriggerBinding.js) | 71 |  |  | 将场景 trigger 对象投影为不含行为目标副本和运行态的空间 binding |
 | [ObjectiveComponent.js](file:///d:/yijian18-engine/src/ecs/components/ObjectiveComponent.js) | 89 | ObjectiveComponent<Component> | markCompleted, isCompleted, tickSurvive, serialize, deserialize | 战场目标物组件 —— 标记胜负目标（§14.2 / §14.3） |
@@ -272,7 +272,7 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | [TutorialSystem.js](file:///d:/yijian18-engine/src/systems/TutorialSystem.js) | 807 | TutorialSystem | registerTutorial, setDefinitionRepository, replaceDefinitions, getFlowGroupDefinitions, getSceneEventDefinitions, showNext, notify, updateMovement … | 教程系统 |
 | [DialogueBox.js](file:///d:/yijian18-engine/src/ui/DialogueBox.js) | 1060 | DialogueBox<UIElement> | setLayoutRects, applyDialoguePanelLayouts, setActiveEntityPortrait, update, setChoiceBox, render, renderPortraitArea, renderFullBodyArt … | 对话框组件 (DialogueBox) |
 | [DialogueChoiceBox.js](file:///d:/yijian18-engine/src/ui/DialogueChoiceBox.js) | 276 | DialogueChoiceBox | setLayoutRect, hasAudio, playSound, currentChoices, choiceRects, update, render, handleMouseMove … | DialogueChoiceBox - 对话选项弹窗（框架级） |
-| [EndingPresentationView.js](file:///d:/yijian18-engine/src/ui/EndingPresentationView.js) | 594 | EndingPresentationView<UIElement> | open, close, setBusy, showNotice, update, handleInput, render | YiJian18-Engine - read-only ending presentation view |
+| [EndingPresentationView.js](file:///d:/yijian18-engine/src/ui/EndingPresentationView.js) | 640 | EndingPresentationView<UIElement> | open, close, setBusy, showNotice, update, handleInput, render | YiJian18-Engine - read-only ending presentation view |
 | [EventPanel.js](file:///d:/yijian18-engine/src/ui/EventPanel.js) | 458 | EventPanel | init, createContainer, bindEvents, show, hide, toggle, refresh, createEventElement … | 事件通知面板UI组件 |
 | [IrreversibleChoiceView.js](file:///d:/yijian18-engine/src/ui/IrreversibleChoiceView.js) | 234 | IrreversibleChoiceView<UIElement> | open, close, focusedChoiceId, setBusy, isCompact, allowsWorldMovement, handleInput, moveSelection … | 只消费不可变显示快照并发出命令；领域层拥有不可逆选择 |
 | [QuestPanel.js](file:///d:/yijian18-engine/src/ui/QuestPanel.js) | 108 | QuestPanel | init, createContainer, show, hide, toggle, refresh, renderTabs, renderContent … | 只读任务面板 |
@@ -376,6 +376,6 @@ EndingSystem 经注入的 emit 回调发布 `endingResolved`（结局快照）�
 | `scenario.command` | 场景编排命令 | `actorRef`、`operationId`、`expectedStateRevision`、`scenarioId`、`operation` | — |
 
 ### 内容数据
-- 工程字段：taskGraphs（array[0]）、flowGroups（array[0]）、sceneEvents（array[0]）、quests（array[18]）、dialogues（array[59]）、triggers（array[149]）、triggerCatalog（object{2}）、tutorials（array[12]）、commands（array[139]）、variables（object{7}）
-- 数据文件：project/commands.json（array[139]）、project/dialogues.json（array[59]）、project/quests.json（array[18]）、project/triggers.json（array[149]）、project/triggerCatalog.json（actions: array[40], events: array[5]）、project/tutorials.json（array[12]）、config/endings.json（schemaVersion: number, id: string, sceneId: string, priority: array[8], snapshot: object{3}, resourceDivergence: object{6}, reviewTemplates: array[11], endings: array[8], formatMaps: object{5}）、data/DialogueData.json（act1: object{10}, act2: object{5}, act3: object{4}, act4: object{7}, act5: object{15}, act6: object{6}）
+- 工程字段：taskGraphs（array[0]）、flowGroups（array[0]）、sceneEvents（array[0]）、quests（array[18]）、dialogues（array[59]）、triggers（array[148]）、triggerCatalog（object{2}）、tutorials（array[12]）、commands（array[139]）、variables（object{7}）
+- 数据文件：project/commands.json（array[139]）、project/dialogues.json（array[59]）、project/quests.json（array[18]）、project/triggers.json（array[149]）、project/triggerCatalog.json（actions: array[40], events: array[5]）、project/tutorials.json（array[12]）、config/endings.json（schemaVersion: number, id: string, sceneId: string, priority: array[8], snapshot: object{3}, resourceDivergence: object{6}, reviewTemplates: array[11], endings: array[9], formatMaps: object{5}）、data/DialogueData.json（act1: object{10}, act2: object{5}, act3: object{4}, act4: object{7}, act5: object{15}, act6: object{6}）
 <!-- AUTO-INVENTORY:END -->

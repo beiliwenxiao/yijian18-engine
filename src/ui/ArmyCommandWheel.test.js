@@ -13,8 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ArmyCommandWheel,
-  ARMY_WHEEL_MAIN_ITEMS,
-  ARMY_WHEEL_BANNER_ITEMS
+  ARMY_WHEEL_MAIN_ITEMS
 } from './ArmyCommandWheel.js';
 
 const SEVEN_FORMATIONS = [
@@ -139,33 +138,12 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
   });
 });
 
-describe('ArmyCommandWheel 主将大旗页（banner）', () => {
-  function makeBannerWheel() {
+describe('ArmyCommandWheel 主将大旗无独立右键页', () => {
+  it('不再提供 banner 页：指定 page=banner 回退一级指挥轮盘', () => {
     const wheel = new ArmyCommandWheel();
     wheel.open({ x: 200, y: 200, width: 1280, height: 720, page: 'banner' });
-    return wheel;
-  }
-
-  it('banner 页 2 向：上=跟随主将 / 下=停在原地；中心释放保持本页（cancel）', () => {
-    expect(ARMY_WHEEL_BANNER_ITEMS.map(item => item.mode)).toEqual(['follow', 'hold']);
-    const wheel = makeBannerWheel();
-    expect(wheel.page).toBe('banner');
-    expect(wheel.items.length).toBe(2);
-    wheel.updatePointer(200, 132); // 正上 → 跟随主将
-    expect(wheel.highlighted?.mode).toBe('follow');
-    wheel.updatePointer(200, 268); // 正下 → 停在原地
-    expect(wheel.highlighted?.mode).toBe('hold');
-    // 中心释放：大旗页不是子页，不退回 main，返回 cancel 且页面不变（调用方保持待机）
-    wheel.updatePointer(202, 200);
-    expect(wheel.release(202, 200)).toMatchObject({ action: 'cancel', item: null });
-    expect(wheel.page).toBe('banner');
-  });
-
-  it('banner 页指针移出环外取消高亮（点环外空白不误选方向项）', () => {
-    const wheel = makeBannerWheel();
-    wheel.updatePointer(200, 268);
-    expect(wheel.highlighted?.key).toBe('hold');
-    wheel.updatePointer(200, 420); // 距圆心 220 > radius + slop
-    expect(wheel.highlighted).toBe(null);
+    expect(wheel.page).toBe('main');
+    expect(wheel.items.map(item => item.key)).toEqual(ARMY_WHEEL_MAIN_ITEMS.map(item => item.key));
+    expect(wheel.setBannerMode).toBeUndefined();
   });
 });

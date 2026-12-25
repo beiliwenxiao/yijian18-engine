@@ -55,6 +55,7 @@ export class EndingPresentationView extends UIElement {
     this.snapshot = null;
     this.ending = null;
     this.reviewLines = [];
+    this.actions = ACTIONS;
     this.phase = 'closed';
     this.shotIndex = -1;
     this.elapsed = 0;
@@ -87,6 +88,7 @@ export class EndingPresentationView extends UIElement {
     this.snapshot = deepFreeze(clone(snapshot));
     this.ending = deepFreeze(clone(ending));
     this.reviewLines = deepFreeze(clone(Array.isArray(payload.reviewLines) ? payload.reviewLines : []));
+    this.actions = this._resolveActions(this.ending);
     this.phase = 'title';
     this.shotIndex = -1;
     this.elapsed = 0;
@@ -106,6 +108,7 @@ export class EndingPresentationView extends UIElement {
     this.snapshot = null;
     this.ending = null;
     this.reviewLines = [];
+    this.actions = ACTIONS;
     this.phase = 'closed';
     this.shotIndex = -1;
     this.elapsed = 0;
@@ -121,6 +124,21 @@ export class EndingPresentationView extends UIElement {
 
   setBusy(value) {
     this.busy = value === true;
+  }
+
+  /** 结局自带 actions（如「死于乱世」的「读取最新存档」）优先；缺省用通用三项。 */
+  _resolveActions(ending) {
+    const list = Array.isArray(ending?.actions) ? ending.actions : null;
+    if (!list || list.length === 0) return ACTIONS;
+    const actions = list
+      .filter(item => item && typeof item.type === 'string' && item.type
+        && typeof item.label === 'string' && item.label)
+      .map(item => Object.freeze({ type: item.type, label: item.label }));
+    return actions.length ? Object.freeze(actions) : ACTIONS;
+  }
+
+  _currentActions() {
+    return Array.isArray(this.actions) && this.actions.length ? this.actions : ACTIONS;
   }
 
   /**
@@ -203,6 +221,7 @@ export class EndingPresentationView extends UIElement {
     else if (this.phase === 'shot') this._renderShot(ctx, layout);
     else if (this.phase === 'review') this._renderReview(ctx, layout);
 
+    this._renderPrompt(ctx, layout);
     this._renderHints(ctx, layout);
     this._renderNotice(ctx, layout);
     ctx.restore();
@@ -284,7 +303,9 @@ export class EndingPresentationView extends UIElement {
 
   _confirm() {
     if (this.phase === 'review') {
-      this._emitCommand(ACTIONS[this.selectedAction].type);
+      const actions = this._currentActions();
+      const action = actions[this.selectedAction] || actions[0];
+      if (action) this._emitCommand(action.type);
     } else {
       this._advance();
     }
@@ -327,8 +348,9 @@ export class EndingPresentationView extends UIElement {
       || stickX < 0;
     const next = this._actionPressed(context, 'right') || this._actionPressed(context, 'next')
       || stickX > 0;
-    if (previous) this.selectedAction = (this.selectedAction - 1 + ACTIONS.length) % ACTIONS.length;
-    if (next) this.selectedAction = (this.selectedAction + 1) % ACTIONS.length;
+    const count = this._currentActions().length;
+    if (previous) this.selectedAction = (this.selectedAction - 1 + count) % count;
+    if (next) this.selectedAction = (this.selectedAction + 1) % count;
   }
 
   _handlePointer(inputManager, viewWidth, viewHeight) {
@@ -360,10 +382,11 @@ export class EndingPresentationView extends UIElement {
     const contentWidth = Math.min(960, viewWidth - margin * 2);
     const contentX = (viewWidth - contentWidth) / 2;
     const gap = Math.max(8, Math.min(18, contentWidth * 0.018));
-    const buttonWidth = (contentWidth - gap * 2) / 3;
+    const actions = this._currentActions();
+    const buttonWidth = (contentWidth - gap * (actions.length - 1)) / actions.length;
     const buttonHeight = Math.max(38, Math.min(54, viewHeight * 0.075));
     const buttonY = viewHeight - margin - buttonHeight - 30;
-    const buttons = ACTIONS.map((action, index) => ({
+    const buttons = actions.map((action, index) => ({
       ...action,
       x: contentX + index * (buttonWidth + gap),
       y: buttonY,
@@ -497,7 +520,8 @@ export class EndingPresentationView extends UIElement {
 
     const fontSize = Math.max(13, Math.min(18, layout.viewWidth * 0.014));
     const lineHeight = fontSize * 1.55;
-    const availableHeight = Math.max(0, layout.buttonY - (layout.margin + 96) - 16);
+    const promptReserve = String(this.ending?.prompt || '').trim() ? 52 : 0;
+    const availableHeight = Math.max(0, layout.buttonY - promptReserve - (layout.margin + 96) - 16);
     const maxLines = Math.max(1, Math.floor(availableHeight / lineHeight));
     const lines = this.reviewLines.slice(0, maxLines);
     ctx.fillStyle = '#e7e2d5';
@@ -519,6 +543,28 @@ export class EndingPresentationView extends UIElement {
     if (line.text != null) return String(line.text);
     if (line.label != null && line.value != null) return `${line.label}：${line.value}`;
     return String(line.label || line.value || '');
+  }
+
+  /** 结局附加提示（如「死于乱世」的读取最新存档提示）：常驻在按钮上方。 */
+  _renderPrompt(ctx, layout) {
+    const prompt = String(this.ending?.prompt || '').trim();
+    if (!prompt) return;
+    const fontSize = Math.max(14, Math.min(20, layout.viewWidth * 0.017));
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = '#f1d58a';
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    this._drawWrappedText(
+      ctx,
+      prompt,
+      layout.viewWidth / 2,
+      layout.buttonY - 14,
+      layout.contentWidth,
+      1.45,
+      'bottom'
+    );
+    ctx.restore();
   }
 
   _renderActionButton(ctx, button, index) {
