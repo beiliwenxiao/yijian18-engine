@@ -23,6 +23,57 @@
 /** 军队寻路最小区块：队级方阵 25 人上限（方案一：10人=3×3+1，16=4×4，25=5×5）。 */
 export const SQUAD_BLOCK_SIZE = 25;
 
+/** 局部避障转向：扇面步进 15°、最多 ±180°；前探采样步长必须小于薄栅栏厚度（12px）。 */
+const STEER_FAN_TURN_RAD = Math.PI / 12;
+const STEER_FAN_MAX_TURNS = 12;
+const SEGMENT_SAMPLE_STEP = 8;
+
+/**
+ * 贪心局部避障转向：沿期望方向前探一小段，直线受阻时按 ±15° 扇面找最近可通行方向，
+ * 并保持同一绕行侧（preferredSide）避免贴着栅栏左右抖动。
+ * 供单位移动（军团姿态机 / AI）在直撞栅栏时沿障碍侧滑绕行，不承担全局寻路。
+ * @param {Object} options
+ * @param {{x:number,y:number}} options.from - 当前坐标
+ * @param {{x:number,y:number}} options.to - 目标坐标
+ * @param {number} [options.lookAhead=18] - 前探距离（应大于实体半径）
+ * @param {(x:number,y:number)=>boolean} options.isBlocked - 点阻挡查询
+ * @param {number} [options.preferredSide=1] - 偏好绕行侧（1 / -1）
+ * @returns {{x:number,y:number,side:number}|null} 单位方向向量；四周皆堵返回 null
+ */
+export function resolveSteerDirection({ from, to, lookAhead = 18, isBlocked, preferredSide = 1 } = {}) {
+  const fx = Number(from?.x);
+  const fy = Number(from?.y);
+  const dx = Number(to?.x) - fx;
+  const dy = Number(to?.y) - fy;
+  const distance = Math.hypot(dx, dy);
+  if (!Number.isFinite(fx) || !Number.isFinite(fy) || !(distance > 1e-6)
+    || typeof isBlocked !== 'function') return null;
+  const side = preferredSide === -1 ? -1 : 1;
+  const reach = Math.max(2, Number(lookAhead) || 18);
+  const probe = (dirX, dirY) => {
+    const steps = Math.max(1, Math.ceil(reach / SEGMENT_SAMPLE_STEP));
+    for (let index = 1; index <= steps; index += 1) {
+      const t = (reach * index) / steps;
+      if (isBlocked(fx + dirX * t, fy + dirY * t)) return false;
+    }
+    return true;
+  };
+  const directX = dx / distance;
+  const directY = dy / distance;
+  if (probe(directX, directY)) return { x: directX, y: directY, side };
+  const baseAngle = Math.atan2(dy, dx);
+  for (let turn = 1; turn <= STEER_FAN_MAX_TURNS; turn += 1) {
+    for (let branch = 0; branch < 2; branch += 1) {
+      const branchSide = branch === 0 ? side : -side;
+      const angle = baseAngle + branchSide * turn * STEER_FAN_TURN_RAD;
+      const dirX = Math.cos(angle);
+      const dirY = Math.sin(angle);
+      if (probe(dirX, dirY)) return { x: dirX, y: dirY, side: branchSide };
+    }
+  }
+  return null;
+}
+
 /** 扁平顶点数组 [x0,y0,x1,y1...] 的射线法点内判定（无分配、无逐点 Number 转换）。 */
 export function pointInPolygonFlat(coords, x, y) {
   let inside = false;
@@ -192,6 +243,36 @@ export class CollisionShapeProbe {
     return false;
   }
 
+  /**
+   * 线段阻挡查询（需先 sync/signature）：先按包围盒拒绝形状，再以 ≤8px 步长采样判点内
+   * （步长小于栅栏厚度，防跨薄墙漏检）；起点与终点本身落在多边形内也视为受阻。
+   */
+  isSegmentBlocked(fromX, fromY, toX, toY) {
+    const x1 = Number(fromX);
+    const y1 = Number(fromY);
+    const x2 = Number(toX);
+    const y2 = Number(toY);
+    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) {
+      return false;
+    }
+    const minX = Math.min(x1, x2);
+    const maxX = Math.max(x1, x2);
+    const minY = Math.min(y1, y2);
+    const maxY = Math.max(y1, y2);
+    const distance = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(1, Math.ceil(distance / SEGMENT_SAMPLE_STEP));
+    const entries = this._entries;
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index];
+      if (maxX < entry.minX || minX > entry.maxX || maxY < entry.minY || minY > entry.maxY) continue;
+      for (let step = 0; step <= steps; step += 1) {
+        const t = step / steps;
+        if (pointInPolygonFlat(entry.coords, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return true;
+      }
+    }
+    return false;
+  }
+
   /** 形状 → 扁平顶点数组 + 包围盒（WeakMap 缓存，points 引用变化即重建）。 */
   _geometry(shape) {
     const points = shape?.points;
@@ -233,5 +314,6 @@ export default {
   pointInPolygonFlat,
   partitionSquadBlocks,
   resolveEdgeBlockIndices,
+  resolveSteerDirection,
   CollisionShapeProbe
 };

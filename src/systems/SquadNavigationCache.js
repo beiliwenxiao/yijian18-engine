@@ -27,6 +27,7 @@ import {
   SQUAD_BLOCK_SIZE,
   partitionSquadBlocks,
   resolveEdgeBlockIndices,
+  resolveSteerDirection,
   CollisionShapeProbe
 } from './CollisionPolygonProbe.js';
 
@@ -34,6 +35,7 @@ export {
   SQUAD_BLOCK_SIZE,
   partitionSquadBlocks,
   resolveEdgeBlockIndices,
+  resolveSteerDirection,
   CollisionShapeProbe
 };
 

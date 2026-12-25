@@ -24,7 +24,7 @@ import { isHostileTarget } from '../core/FactionRules.js';
 import { isRearTargetLocked } from './FormationTargetRules.js';
 import { EnemySkillDirector } from './EnemySkillDirector.js';
 import { NpcSquadSystem } from './NpcSquadSystem.js';
-import { SquadNavigationCache, CollisionShapeProbe } from './SquadNavigationCache.js';
+import { SquadNavigationCache, CollisionShapeProbe, resolveSteerDirection } from './SquadNavigationCache.js';
 
 /** 跨客户端以稳定实体 ID 推导游荡相位，避免 Math.random 破坏回放与服务端权威。 */
 function stableEntityHash(entityId) {
@@ -49,6 +49,8 @@ class AIController {
     this.skillDirector = null;
     // 惰性敌对列表提供器（按需构建，不再每帧为全部实体预计算 O(N²) 敌对缓存）
     this.hostileProvider = null;
+    // 局部阻挡查询（AISystem 注入）：直线撞栅栏时扇面绕行，避免小兵顶着障碍原地卡死
+    this.steerProbe = null;
   }
 
   /** 实体的攻击触发是否已委托给 EnemySkillDirector。 */
@@ -182,8 +184,27 @@ class AIController {
     const distance = Math.hypot(dx, dy);
     if (distance <= 0) return;
 
-    movement.velocity.x = (dx / distance) * movement.speed;
-    movement.velocity.y = (dy / distance) * movement.speed;
+    let dirX = dx / distance;
+    let dirY = dy / distance;
+    if (typeof this.steerProbe === 'function') {
+      const steer = resolveSteerDirection({
+        from: transform.position,
+        to: position,
+        lookAhead: 18,
+        isBlocked: this.steerProbe,
+        preferredSide: entity?._npcAvoidSide
+      });
+      if (!steer) {
+        movement.velocity.x = 0;
+        movement.velocity.y = 0;
+        return;
+      }
+      entity._npcAvoidSide = steer.side;
+      dirX = steer.x;
+      dirY = steer.y;
+    }
+    movement.velocity.x = dirX * movement.speed;
+    movement.velocity.y = dirY * movement.speed;
     const sprite = entity.getComponent('sprite');
     if (sprite && sprite.currentAnimation !== 'walk') sprite.playAnimation('walk');
   }
@@ -773,6 +794,7 @@ export class AISystem {
     })();
     controller.skillDirector = this.skillDirector;
     controller.hostileProvider = (entity, allEntities) => this._getHostiles(entity, allEntities);
+    controller.steerProbe = (x, y) => this._isNavigationBlocked(x, y);
     return controller;
   }
 
@@ -856,6 +878,8 @@ export class AISystem {
     this._currentEntities = list;
     this._hostileCacheFrame = new WeakMap();
     this._lastDeltaTime = Math.max(0, Number(deltaTime) || 0);
+    // 每帧同步一次碰撞探针（栅栏新增/拆除当帧生效），供寻路与局部避障共用
+    this._collisionProbe?.sync?.();
     // 建立实体索引避免每只 AI 全量线性查找（多狼追逐时显著降耗）
     const byId = new Map();
     for (const entity of list) {

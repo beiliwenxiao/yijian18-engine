@@ -36,6 +36,7 @@ import {
   CollisionShapeProbe,
   partitionSquadBlocks,
   resolveEdgeBlockIndices,
+  resolveSteerDirection,
   SQUAD_BLOCK_SIZE
 } from './SquadNavigationCache.js';
 
@@ -53,6 +54,8 @@ const FORMATION_SPACING_Y = 44;   // 2.5D y 压缩
 const ARRIVE_RADIUS = 26;
 /** 变阵时为当前武将预留的个人安全圈：阵位不得落入圈内，避免士兵顶着玩家集结。 */
 const COMMANDER_FORMATION_CLEARANCE = 56;
+/** 局部避障前探距离：覆盖实体半径(12)并留余量，贴栅栏前提前侧滑绕行 */
+const STEER_LOOK_AHEAD = 18;
 
 /** 阵型槽位生成器（局部系：d=朝向前向深度、w=侧向偏移；返回 count 个 {d,w}）。 */
 const FORMATION_SHAPES = {
@@ -948,6 +951,8 @@ export class ArmyCommandSystem {
     const profile = frameProfile && typeof frameProfile === 'object' ? frameProfile : null;
     // 每帧重置阻挡签名缓存：同一帧内多处查询只扫描一次碰撞形状列表
     this._cachedNavSignature = null;
+    // 先同步一次碰撞探针（栅栏新增/拆除当帧即可见），本帧后续逐单位阻挡查询直接复用
+    if (this._collisionProbe) this._navigationSignature();
     let phaseAt = profile ? performance.now() : 0;
     this.updateStances(now, deltaTime);
     if (profile) { profile.armyCommandStances = performance.now() - phaseAt; phaseAt = performance.now(); }
@@ -2002,7 +2007,10 @@ export class ArmyCommandSystem {
     const commander = this._getCommander();
     const anchor = commander?.getComponent?.('transform')?.position || { x: 0, y: 0 };
     let cache = this._escortPointCache;
-    if (!cache || cache.anchor.x !== anchor.x || cache.anchor.y !== anchor.y) {
+    // 碰撞集合变化（栅栏建成/拆除）也要重算阵位：否则旧阵位仍在栅栏里，小兵顶着障碍不动
+    const signature = this._navigationSignature();
+    if (!cache || cache.anchor.x !== anchor.x || cache.anchor.y !== anchor.y
+      || cache.signature !== signature) {
       const escortList = [...this.units.values()]
         .filter(unit => unit.entity !== commander
           && unit.entity?.getComponent?.('commandState')?.stance === 'escort'
@@ -2013,7 +2021,7 @@ export class ArmyCommandSystem {
       for (let index = 0; index < escortList.length; index += 1) {
         map.set(escortList[index].id, points[index] || anchor);
       }
-      cache = { anchor: { x: anchor.x, y: anchor.y }, map };
+      cache = { anchor: { x: anchor.x, y: anchor.y }, map, signature };
       this._escortPointCache = cache;
     }
     const point = cache.map.get(entity.id) || anchor;
@@ -2024,7 +2032,10 @@ export class ArmyCommandSystem {
       // 阵型点贴着武将时沿自身方向外推到最小跟随距离；正中者默认落在武将身后
       const dirX = dist > 0.01 ? dx / dist : 0;
       const dirY = dist > 0.01 ? dy / dist : 1;
-      return { x: anchor.x + dirX * ESCORT_FOLLOW_MIN_DIST, y: anchor.y + dirY * ESCORT_FOLLOW_MIN_DIST };
+      return this._resolveFormationPoint({
+        x: anchor.x + dirX * ESCORT_FOLLOW_MIN_DIST,
+        y: anchor.y + dirY * ESCORT_FOLLOW_MIN_DIST
+      }, anchor);
     }
     return point;
   }
@@ -2213,6 +2224,55 @@ export class ArmyCommandSystem {
     this._moveTowards(entity, command.goal, speedMultiplier);
   }
 
+  /**
+   * 阵位落入/越过阻挡（如栅栏）时，沿「锚点→阵位」采样截断到阻挡前的最后可行点：
+   * 小兵不会被分配到栅栏另一侧，也不会把阵位定在碰撞多边形内部顶着障碍不动。
+   * 全程无阻挡时原样返回（零分配）。
+   */
+  _resolveFormationPoint(point, anchor) {
+    if (!point || !anchor) return point;
+    if (!this._collisionProbe) return point;
+    const ax = Number(anchor.x);
+    const ay = Number(anchor.y);
+    const dx = Number(point.x) - ax;
+    const dy = Number(point.y) - ay;
+    if (!Number.isFinite(ax) || !Number.isFinite(ay)) return point;
+    const distance = Math.hypot(dx, dy);
+    if (!(distance > 1e-6)) return point;
+    if (!this._collisionProbe.isSegmentBlocked(ax, ay, point.x, point.y)) return point;
+    // 沿射线按 8px（小于栅栏厚度）步进找阻挡点前最后一个可站立位置
+    const steps = Math.max(1, Math.ceil(distance / 8));
+    let lastX = ax;
+    let lastY = ay;
+    for (let index = 1; index <= steps; index += 1) {
+      const ratio = index / steps;
+      const x = ax + dx * ratio;
+      const y = ay + dy * ratio;
+      if (this._collisionProbe.isBlocked(x, y)) break;
+      lastX = x;
+      lastY = y;
+    }
+    return { x: lastX, y: lastY };
+  }
+
+  /** 局部避障方向：直线可走取原方向，被栅栏等碰撞体挡住时按扇面绕行（保持一侧防抖动）。 */
+  _steerAroundObstacles(entity, from, target) {
+    const dx = target.x - from.x;
+    const dy = target.y - from.y;
+    const distance = Math.hypot(dx, dy);
+    if (!(distance > 1e-6)) return null;
+    if (!this._collisionProbe) return { x: dx / distance, y: dy / distance };
+    const result = resolveSteerDirection({
+      from,
+      to: target,
+      lookAhead: STEER_LOOK_AHEAD,
+      isBlocked: (x, y) => this._isNavigationBlocked(x, y),
+      preferredSide: entity?._navAvoidSide
+    });
+    if (result && entity) entity._navAvoidSide = result.side;
+    return result;
+  }
+
   _moveTowards(entity, target, speedMultiplier = 1) {
     const movement = entity.getComponent?.('movement');
     const transform = entity.getComponent?.('transform');
@@ -2222,7 +2282,9 @@ export class ArmyCommandSystem {
     const dist = Math.hypot(dx, dy);
     if (dist < 2) { this._stop(entity); return; }
     const speed = (movement.speed || SOLDIER_BASE_SPEED) * speedMultiplier;
-    movement.velocity = { x: (dx / dist) * speed, y: (dy / dist) * speed };
+    const direction = this._steerAroundObstacles(entity, transform.position, target);
+    if (!direction) { this._stop(entity); return; }
+    movement.velocity = { x: direction.x * speed, y: direction.y * speed };
     entity.getComponent?.('sprite')?.playAnimation?.('walk');
   }
 
@@ -2234,7 +2296,12 @@ export class ArmyCommandSystem {
     const dy = transform.position.y - threatPos.y;
     const dist = Math.hypot(dx, dy) || 1;
     const speed = (movement.speed || SOLDIER_BASE_SPEED) * speedMultiplier;
-    movement.velocity = { x: (dx / dist) * speed, y: (dy / dist) * speed };
+    const direction = this._steerAroundObstacles(entity, transform.position, {
+      x: transform.position.x + (dx / dist) * STEER_LOOK_AHEAD,
+      y: transform.position.y + (dy / dist) * STEER_LOOK_AHEAD
+    });
+    if (!direction) { this._stop(entity); return; }
+    movement.velocity = { x: direction.x * speed, y: direction.y * speed };
     entity.getComponent?.('sprite')?.playAnimation?.('walk');
   }
 
@@ -2323,9 +2390,14 @@ export class ArmyCommandSystem {
     const count = units.length;
     const shape = FORMATION_SHAPES[this.formation] || FORMATION_SHAPES.square;
     const facing = this._formationFacing(goal, units);
+    // 阵位生成本身可能不在帧更新内（下令/切阵），先同步一次碰撞探针
+    this._collisionProbe?.sync?.();
     const slots = shape(count).map(offset => {
       const rotated = rotateFormationOffset(offset, facing);
-      return { x: goal.x + rotated.x, y: goal.y + rotated.y };
+      return this._resolveFormationPoint({
+        x: goal.x + rotated.x,
+        y: goal.y + rotated.y
+      }, goal);
     });
     // 槽位自后向前排序（投影升序；同深按槽位序）
     const slotOrder = slots
