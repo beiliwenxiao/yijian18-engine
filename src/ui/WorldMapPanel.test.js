@@ -608,15 +608,15 @@ describe('WorldMapPanel 遭遇四选确认框（4C）', () => {  const makeCtx =
     expect(decide).not.toHaveBeenCalled();
   });
 
-  it('网格默认显示，按钮可切换且命中在现有按钮行内', () => {
+  it('网格默认关闭，按钮可切换且命中在现有按钮行内', () => {
     const panel = makePanel();
     panel.open();
-    expect(panel._showGrid).toBe(true);
+    expect(panel._showGrid).toBe(false);
     const rect = panel._buttonRects().grid;
     expect(panel._buttonAt(rect.x + 1, rect.y + 1)).toBe('grid');
     panel._applyButton('grid');
-    expect(panel._showGrid).toBe(false);
-    panel._applyButton('grid');
     expect(panel._showGrid).toBe(true);
+    panel._applyButton('grid');
+    expect(panel._showGrid).toBe(false);
   });
 });

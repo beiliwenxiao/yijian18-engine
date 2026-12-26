@@ -168,14 +168,16 @@ describe('QuestSceneConditionSync 场景出生条件联动', () => {
   it('真实 S02 数据：县兵问罪波（editor.taskRole=ambient）归入 ambient，不计为断链', () => {
     // 2026-11-29 断链提示治理：触发器/剧情驱动的环境物件显式豁免。
     // 2026-12-10 口径更新：task.s02.rescue 重构为「符水·铜钱·问罪」——起事营地建筑
-    // （围墙/功能建筑/营门）改门控 s02CampLaid，已不在本任务事实路径中（不再进计划）；
-    // 计划内 ambient 孤儿只剩门控 s02AccusationReady 的县兵问罪波。
+    // （围墙/功能建筑/营门）改门控 s02CampLaid，已不在本任务事实路径中（不再进计划）。
+    // 县兵波：S02-revolt-county 已被 task.s02.rescue 的 revoltVictory（击退县尉）mapTarget 引用，
+    // 不再属于孤儿；计划内 ambient 孤儿只剩门控 s02AccusationReady 的县兵队长。
     const plan = computeConditionSyncPlan({ quest: s02Quest(), project, sceneDocs: [sceneS02] });
     const broken = plan.orphans.filter(orphan => orphan.kind === 'broken');
     const ambient = plan.orphans.filter(orphan => orphan.kind === 'ambient');
     const ambientIds = ambient.map(orphan => orphan.placementId);
-    expect(ambientIds).toContain('S02-revolt-county');
+    expect(ambientIds).not.toContain('S02-revolt-county');
     expect(ambientIds).toContain('S02-revolt-captain');
+    expect(plan.links.some(link => link.placementId === 'S02-revolt-county' && link.stepId === 'revoltVictory')).toBe(true);
     expect(broken).toHaveLength(0);
   });
 });

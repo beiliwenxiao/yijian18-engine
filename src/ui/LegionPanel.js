@@ -485,7 +485,7 @@ export class LegionPanel extends UIElement {
 
   /**
    * 点击/确认一个军令按钮：带二级子项的（出征）切换子项行，其余触发 onStanceSelect。
-   * 置灰项（运输占位）不响应。
+   * 置灰项（disabled）不响应。
    */
   _activateOrderButton(button) {
     if (!button || button.disabled === true) return false;
@@ -1152,7 +1152,7 @@ export class LegionPanel extends UIElement {
     if (trophies.length === 0) {
       ctx.fillStyle = MUTED_COLOR;
       ctx.font = '11px Microsoft YaHei, Arial';
-      ctx.fillText('背包中没有「XXX的主将大旗」可处置。', rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2);
+      ctx.fillText('背包中没有可处置的主将大旗（战旗）。', rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2);
       return;
     }
     for (const trophy of trophies) {

@@ -430,6 +430,11 @@ export class EntityFactory {
     entity.contentId = enemyData.contentId || enemyData.id || null;
     entity.definitionId = enemyData.contentId || enemyData.id || null;
     entity.templateId = enemyData.templateId;
+    // 内容库 npcType（enemy / enemy_boss / monster / monster_boss）：运行时透传，
+    // 供队伍编制准入判定「军队才有旗帜分组，野兽/小怪单独个体」。
+    entity.npcType = typeof enemyData.npcType === 'string' && enemyData.npcType.trim()
+      ? enemyData.npcType.trim()
+      : null;
     // 将领标记（小地图大号白描边圆点等消费方）：库定义 isBoss 布尔透传
     entity.isBoss = enemyData.isBoss === true;
     // 陷阵特性（将领/亲卫冲阵破阵）：库定义 formationCharge 透传（模块 16）

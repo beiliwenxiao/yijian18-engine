@@ -545,6 +545,7 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 
 - **右键长按轮盘松开必须消费**：`SceneArmyCommandInputFlow._updateWheel` 在结算前无条件 `markMouseClickHandled()`（含圆心取消）；轮盘被模态打断 `_cancel()` 无条件标记；否则 `MovementSystem.handleClickMovement` 会把长按松开当短按右键让玩家走一步。
 - **军令/政令三层**：`ARMY_STRATEGIC_COMMANDS` 一级 4 项（出征含二级 move/attack/ambush/assault/siege/raid / 驻守 / 运输 / 扎营）；造车/购马/购马具/造箭塔/征兵/训练骑兵只在营地面板（CampBuildPanel 政令页，营地内可执行）。
+- **军令目录单一配置**：九条军令（key / 中文名 / 开放 / requiresTarget / executor / persistent / targeting / mapRing / stance / hint）与拒绝码提示表唯一来源在 `src/systems/ArmyCommandCatalog.js`；`ArmyOrderSystem.ARMY_ORDER_TYPES` 与缺省 `armyOrders.orders`、`ArmyProject` 的 `ARMY_STRATEGIC_COMMANDS` / `ARMY_EXPEDITION_COMMANDS`、大地图指令环与多选条（`mapRing:false` 不在环上列出，如运输）、军团面板按钮、`S02ArmyRescueFlow._issueArmyCommand` 的中文名 / 目标点选判定 / 屏显提示全部从目录派生；新增或调整军令只改目录，不要在 UI 或场景硬编码军令清单、中文名、目标分支或失败文案。
 - **强攻/围城/劫掠**：`assault` 抵达敌城/关后 `mode='assault'` 单回合结算（延后宽限给介入弹窗）；`siege` 保持按日围城 + `formation='encircle'` 分散阵型；`raid` 只对 `village` 节点且仅 raid 军令触发，`warState.villageRaids[nodeId].untilDay` 冷却。
 - **营地营建实例 site 基础名取 `definitionId` 后缀**（`construction.camp.arrow_tower` → `site.camp.arrow_tower:n`），不能用 `buildable.key`（camelCase 与 construction.sites 白名单不符会 `invalidSite`，箭塔/训练场均踩此坑）。
 - **训练骑兵**：完成时同步 实体/组件/`ArmyCommandSystem.units` 的 unitClass 与后勤名册 `{soldier, cavalry}`（骑兵 2.4 倍日耗）；仅 `resolveUnitClass==='melee'` 可训练。

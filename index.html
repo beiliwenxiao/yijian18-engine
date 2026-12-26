@@ -335,19 +335,8 @@
     </div>
     
     <script>
-        let currentMode = 'auto';
-        
-        function setMode(mode, btn) {
-            currentMode = mode;
-            
-            // 更新按钮状态
-            document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-        }
-        
         function openDemo() {
             const url = new URL('/example/sanguo_zhangjiao/index.html', window.location.origin);
-            url.searchParams.set('mode', currentMode);
             window.open(url.href, '_blank');
         }
         

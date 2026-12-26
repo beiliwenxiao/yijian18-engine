@@ -53,6 +53,7 @@
 - **骨骼动画与角色**：动作×方向 7 形态、形态级/动作级 z 遮挡、骨骼编辑器剪辑列表与曲线/约束工具、统一骨骼头像（HUD/对话/旁白取景分级）、新默认玩家外观 player-girl-002。
 - **任务叙述与存档**：任务条件目标表达式与接取前置、任务链引导校验、开场对话拆段与对话历史精简、存档导入/导出迁移及存档膨胀/卡顿修复。
 - **界面与跨平台**：怒气/体力条与 Boss 状态 HUD 改版、军团/俘虏/任务面板与移动端触屏入口、菜单方向键输入修复；Canvas 2D / three.js 3D 双渲染后端。
+- **军需与战报（12 月）**：军功体系（战斗结算 / 账本 / 兑换 / 战旗实物）、统一战报与历史战报、军阵池化战斗与旗手 / 主将大旗 / 围城状态机、营地蓝图与 8 种营型（斜 45° 2.5D 栅栏环）、据点与路径独立编辑器与地点统一模型。
 - **版本工程**：版本号唯一来源统一为 `package.json`，HTML 构建期注入、README 由同步脚本维护。
 
 ## 📜 历史版本亮点
@@ -142,18 +143,15 @@ npm run dev
 
 直接在浏览器中打开 `example/sanguo_zhangjiao/index.html`（部分功能可能受限于跨域策略）
 
-### 渲染模式切换
+### 渲染后端说明
 
-Demo 支持双渲染后端，通过 URL 参数切换：
+- **正式示例** `example/sanguo_zhangjiao/index.html`（数据驱动剧情场景）固定使用 **Canvas 2D**，不经过 `GameEngine`，URL 的 `mode` 参数不生效。
+- `?mode=2d|3d|auto` 仅适用于基于 `GameEngine` 的旧引擎演示壳与 3D 实验示例 `example/sanguo_zhangjiao_3d/`（three.js 后端目前为基础示例，`auto` 在 WebGL 可用时优先 3D）。
+- 两条入口栈的边界见 `domain-model/10-engine.kernel.md`。
 
-- `?mode=2d` - Canvas 2D 渲染（默认）
-- `?mode=3d` - three.js 3D 渲染 (目前支持不足)
-- `?mode=auto` - 自动选择（WebGL 可用时优先 3D）
+### 网络层说明
 
-示例：
-```
-http://localhost:3000/example/sanguo_zhangjiao/index.html?mode=3d
-```
+当前 `src/network/` 仅提供 `MockWebSocket` 与客户端接口预留（`GameEngine` 中网络管理器初始化默认跳过），真实 WebSocket 服务端与联机玩法尚未实现；单机流程不依赖网络。
 
 ### 建议开启浏览器硬件加速
 

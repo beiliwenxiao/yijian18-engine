@@ -32,6 +32,12 @@ import { BATTLE_REPORT_TYPES } from '../../systems/BattleReportSystem.js';
 /** 强攻单回合结算前的宽限（毫秒）：给异步战役邀请/亲自介入弹窗留出打开窗口。 */
 const ASSAULT_RESOLVE_GRACE_MS = 1200;
 
+/**
+ * 军团聚合（全场景实体扫描）与指令姿态应用的节流间隔（毫秒）。
+ * 战略刻 500ms、大地图位置刷新 250ms，200ms 聚合一次足够；累加器初值=间隔保证首帧必同步。
+ */
+const ARMY_SYNC_INTERVAL_MS = 200;
+
 export class SceneArmyOrderFlow {
   /**
    * @param {Object} scene - 游戏场景
@@ -88,6 +94,8 @@ export class SceneArmyOrderFlow {
     this._supplyMoraleDay = null;
     /** 围城日切：上次推进的游戏日 */
     this._siegeDay = null;
+    /** 军团聚合节流累加器（初值=间隔：首帧 update 必定同步） */
+    this._syncAccumMs = ARMY_SYNC_INTERVAL_MS;
   }
 
   /** 系统就绪后调用一次：注入执行器、接管行军抵达回调、恢复入档、注册帧更新。 */
@@ -112,11 +120,17 @@ export class SceneArmyOrderFlow {
   /** @param {number} deltaTime - 毫秒 */
   update(deltaTime = 0) {
     if (!this.system) return;
-    this.syncArmies();
+    // 全场景实体聚合与姿态应用按 200ms 节流（热路径零每帧扫描）；战略刻/行军/遭遇仍每帧推进。
+    this._syncAccumMs += deltaTime;
+    const syncDue = this._syncAccumMs >= ARMY_SYNC_INTERVAL_MS;
+    if (syncDue) {
+      this._syncAccumMs = 0;
+      this.syncArmies();
+    }
     this.system.tick(deltaTime);
     this._lastTickAt = this.now();
     this._advancePrisonerEscorts(deltaTime);
-    this._applyOrderStances();
+    if (syncDue) this._applyOrderStances();
     this._processEncounters();
     this._resolvePendingAssaults();
     this._settleSiegesIfNeeded();
@@ -344,13 +358,16 @@ export class SceneArmyOrderFlow {
   /** 指令首次推进时下发对应姿态：defend→garrison、camp→hold、transport→escort、ambush→ambush、attack/assault→assault。 */
   _applyOrderStances() {
     const armySystem = this._armySystem();
-    // 军团已被移除/解散 → 清理其临时营地虚拟节点
-    for (const armyId of [...this._campVirtualNodes.keys()]) {
+    // 军团已被移除/解散 → 清理其临时营地虚拟节点（Map 迭代中删除当前项安全，避免展开拷贝）
+    for (const armyId of this._campVirtualNodes.keys()) {
       if (this.system.getUnit?.(armyId)) continue;
       this._routeLayer()?.removeVirtualNode?.(`camp.${armyId}`);
       this._campVirtualNodes.delete(armyId);
     }
-    for (const state of this.system.listUnits()) {
+    // 直接迭代内部 states.values()，避免 listUnits() 每次拷贝数组
+    const states = this.system.states?.values?.();
+    const units = states || this.system.listUnits?.() || [];
+    for (const state of units) {
       const order = state.order;
       this._syncCampVirtualNode(state);
       if (!order) continue;

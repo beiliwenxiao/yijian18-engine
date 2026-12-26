@@ -112,3 +112,8 @@ example/sanguo_zhangjiao/art-source/
 .trae/verify/
 # 不需要保存设计文档和过程文档
 .trae/documents/
+# 分享打包产物
+.trae-html-share-packages/
+# 一次性探针脚本归档目录：历史已入库文件保留，新增调试探针不再入库
+scripts/archive/probe-s02-debug*.mjs
+scripts/archive/tmp-*.mjs

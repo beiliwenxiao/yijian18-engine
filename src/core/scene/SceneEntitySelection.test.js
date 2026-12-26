@@ -84,8 +84,8 @@ function makeScene() {
     type: 'enemy',
     name: '黄巾渠帅',
     faction: 'enemy',
-    isBoss: true,
-    stats: { level: 10, hp: 250, maxHp: 500, attack: 30, defense: 10 }
+    stats: { level: 10, hp: 250, maxHp: 500, attack: 30, defense: 10 },
+    extra: { isBoss: true }
   });
   const fence = makeEntity('fence-1', 400, 500, {
     type: 'building',
@@ -326,7 +326,7 @@ describe('SceneEntitySelection 物品/目标右键选中与两段式信息（202
     const ctxAlly = makeFakeCtx();
     selection.renderScreen(ctxAlly);
     expect(healthSpy).toHaveBeenCalledWith(
-      expect.any(Number), expect.any(Number), '友军小兵', { hp: 60, maxHp: 120 }, soldier
+      ctxAlly, expect.any(Number), expect.any(Number), '友军小兵', { hp: 60, maxHp: 120 }, soldier
     );
     expect(ctxAlly.texts).toContain('友军小兵');
     expect(ctxAlly.fills).toContain('#4cc76b');
