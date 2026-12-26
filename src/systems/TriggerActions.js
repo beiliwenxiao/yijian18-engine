@@ -19,7 +19,8 @@
  *     player, audioManager, floatingText, triggerSystem }
  *
  * 覆盖：变量/开关、对话、场景/大区、奖励、任务、提示、音频、生成、编排(wait/parallel)、战场。
- * 战场动作(battleWin 等)在 §14 实现 BattleMode 时补充具体逻辑，这里先占位。
+ * battleWin / battleLose 是旧战斗目标兼容契约动作（领域模型与 TriggerCatalog 已登记）：
+ * 当前仅写 blackboard._battleResult，Demo 内容未引用、无消费方；新内容请用 battle.command / 战报。
  */
 
 import { InputHints } from '../core/input/InputHints.js';
@@ -329,7 +330,7 @@ export function registerDefaultActions(triggerSystem) {
       return results.every(result => result !== false && result?.ok !== false);
     },
 
-    // ---- 战场（§14 BattleMode 占位，具体逻辑待实现）----
+    // ---- 旧战斗目标兼容动作（仅写 _battleResult；新内容请用 battle.command / 战报事件）----
     battleWin: (p, ctx) => {
       if (!ctx.blackboard?.set) return false;
       ctx.blackboard.set('_battleResult', { win: true, team: p.team });

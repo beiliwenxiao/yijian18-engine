@@ -1452,19 +1452,22 @@ export class WorldMapPanel extends UIElement {
 
   /**
    * 指令环页签（模块 15 · 一级 4 军令）：
-   * 指令页 = 出征（二级六项）/ 驻守 / 运输（占位）/ 扎营；部署页 = 前/中/后。
+   * 指令页 = 出征（二级六项）/ 驻守 / 扎营；部署页 = 前/中/后。
    * 出征二级页：行军（默认）/ 攻击 / 伏兵 / 攻城 / 围城 / 劫掠。
+   * 运输不在大地图环列出：地图环无目标营地选址 UX，运输入口在军团面板（营地运输调度页）。
    */
   _ringTabs() {
     return [
       {
         key: 'orders',
         label: '军令',
-        items: ARMY_STRATEGIC_COMMANDS.map(command => ({
-          key: command.key,
-          label: command.label,
-          disabled: command.disabled === true
-        }))
+        items: ARMY_STRATEGIC_COMMANDS
+          .filter(command => command.key !== 'transport')
+          .map(command => ({
+            key: command.key,
+            label: command.label,
+            disabled: command.disabled === true
+          }))
       },
       {
         key: 'deploy',
@@ -1581,7 +1584,7 @@ export class WorldMapPanel extends UIElement {
       this.onCommand?.(payload);
       return;
     }
-    // 一级军令（驻守/扎营等即刻指令；运输占用置灰由 disabled 拦下）
+    // 一级军令（驻守/扎营等即刻指令；运输不在大地图环列出，入口在军团面板）
     const payload = { marker: this._selected, tab: 'orders', key: hit.key };
     // 指令下达后自动收起（选择是瞬态的，不存在滞留指挥模式）。
     this._ring.close();

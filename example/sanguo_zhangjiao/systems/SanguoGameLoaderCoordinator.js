@@ -369,7 +369,7 @@ function configureSharedClassEffects(gameLoader) {
     },
     onEvent: (event, data) => publishGameplayEvent('companion', event, data)
   } : null;
-  // 武装单位战略指令（M3 3B）：五指令/500ms 战略刻/部署锁/将令；身份按 BattleMode 推断（M6 support 见 TODO）
+  // 武装单位战略指令（M3 3B + 模块 15）：军令（一级 4 项 / 出征二级 6 项）/500ms 战略刻/部署锁/将令；身份按 BattleMode 推断（M6 v4.4：将令仅 takeover）
   const armyOrdersConfig = gameLoader?.project?.armyOrders || null;
   const armyOrderSystemConfig = armyOrdersConfig ? {
     armyOrders: armyOrdersConfig,

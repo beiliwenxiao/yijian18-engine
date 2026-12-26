@@ -1254,7 +1254,7 @@ export class SceneGameplaySystemAssembler {
       'heroControlFallback'
     );
 
-    // 武装单位战略指令（M3 3B）：armyStates + 五指令 + 500ms 战略刻 + 部署锁 + 将令
+    // 武装单位战略指令（M3 3B + 模块 15）：armyStates + 军令（一级 4 项 / 出征二级 6 项）+ 500ms 战略刻 + 部署锁 + 将令
     const armyOrderConfig = config.armyOrder || null;
     let armyOrderSystem = null;
     let armyOrderFlow = null;
@@ -4331,6 +4331,7 @@ export class SceneGameplaySystemAssembler {
       if (missing) return missing;
       const inventory = resolveMeritInventory();
       if (!inventory) return { ok: false, code: 'inventoryUnavailable' };
+      const purchaseOperationId = nextMeritOperationId('merit-buy', payload.operationId);
       const result = militaryMeritSystem.purchase({
         entryId: payload.entryId ?? null,
         source: payload.source ?? null,
@@ -4338,12 +4339,13 @@ export class SceneGameplaySystemAssembler {
         buyMax: payload.buyMax === true,
         campId: payload.campId ?? null,
         campLevel: payload.campLevel ?? null,
-        operationId: nextMeritOperationId('merit-buy', payload.operationId),
-        applyGrants: ({ entry, quantity, source, campId }) => this._applyMeritGrants({
+        operationId: purchaseOperationId,
+        applyGrants: ({ entry, quantity, source, campId, operationId }) => this._applyMeritGrants({
           entry,
           quantity,
           source,
           campId,
+          operationId: operationId || purchaseOperationId,
           inventory,
           foodLedgerSystem,
           scene
@@ -4363,7 +4365,7 @@ export class SceneGameplaySystemAssembler {
         operationId: nextMeritOperationId('merit-exchange', payload.operationId),
         applyGrant: ({ target, amount }) => {
           const option = militaryMeritSystem.getExchangeOptions().find(entry => entry.key === target);
-          const itemId = option?.itemId || (target === 'copper' ? 'currency.copper' : 'currency.army_pay');
+          const itemId = option?.itemId || 'currency.copper';
           if (typeof inventory.addLedger !== 'function') return { ok: false, code: 'inventoryUnavailable' };
           inventory.addLedger(itemId, Math.max(0, Math.floor(Number(amount) || 0)));
           return { ok: true, itemId };
@@ -4427,10 +4429,12 @@ export class SceneGameplaySystemAssembler {
 
   /**
    * 军功商品发放（模块 18）：在军功扣减前执行；任一失败回滚已发资源并返回错误。
-   * 支持 grants: item（入背包/账本）、resource（入背包账本或营地仓）、soldier（宿主征兵钩子）。
+   * 支持 grants: item（入背包/账本）、resource（入背包账本或营地仓）、soldier / horse（宿主生成钩子）。
+   * 事务口径：先做全量静态预校验（类型/参数/定义/召唤类必须末位），再依次发放；
+   * 营地库存 operationId 由外层操作幂等派生（不再使用 Date.now/随机值）。
    * @private
    */
-  _applyMeritGrants({ entry = null, quantity = 1, campId = null, inventory = null, foodLedgerSystem = null, scene = null } = {}) {
+  _applyMeritGrants({ entry = null, quantity = 1, campId = null, operationId = null, inventory = null, foodLedgerSystem = null, scene = null } = {}) {
     const grants = Array.isArray(entry?.grants) ? entry.grants : [];
     const rollbacks = [];
     const runRollbacks = () => {
@@ -4438,6 +4442,44 @@ export class SceneGameplaySystemAssembler {
         try { rollbacks[index](); } catch (_error) { /* 回滚尽力而为 */ }
       }
     };
+    // ── 静态预校验：任何副作用之前拦下非法 / 不支持 / 缺定义 / 顺序非法的 grant ──
+    for (let index = 0; index < grants.length; index += 1) {
+      const grant = grants[index];
+      if (!grant || typeof grant !== 'object') return { ok: false, code: 'grantInvalid' };
+      const type = String(grant.type || 'item');
+      if (type !== 'resource' && type !== 'ledger' && type !== 'item' && type !== 'soldier' && type !== 'horse') {
+        return { ok: false, code: 'grantUnsupported', grantType: type };
+      }
+      if ((type === 'soldier' || type === 'horse') && index !== grants.length - 1) {
+        // 召唤类副作用不可逆（无通用回收接口）：只允许末位，避免后续 grant 失败留下已生成的兵/马
+        return { ok: false, code: 'grantOrderInvalid', grantType: type };
+      }
+      if (type === 'resource' || type === 'ledger') {
+        if (!String(grant.resource || grant.itemId || '')) return { ok: false, code: 'grantInvalid' };
+        if (String(grant.deliverTo || '') === 'camp') {
+          const targetCampId = grant.campId || campId || entry?.campId || scene?.campFoundation?.campId || null;
+          if (!targetCampId || !foodLedgerSystem?.addCampStock) return { ok: false, code: 'campRequired' };
+        }
+        continue;
+      }
+      if (type === 'item') {
+        const definitionId = String(grant.itemId || grant.definitionId || '');
+        if (!definitionId) return { ok: false, code: 'grantInvalid' };
+        const definition = scene?.gameLoader?.definitionRepository?.get?.('items', definitionId)
+          || scene?.itemRuntimeFactory?.resolveDefinition?.(definitionId)
+          || null;
+        if (!definition) return { ok: false, code: 'grantDefinitionMissing', itemId: definitionId };
+        continue;
+      }
+      if (type === 'soldier' && typeof scene?.militaryMeritGrantSoldier !== 'function') {
+        return { ok: false, code: 'soldierGrantUnavailable' };
+      }
+      if (type === 'horse' && typeof scene?.militaryMeritGrantHorse !== 'function') {
+        return { ok: false, code: 'horseGrantUnavailable' };
+      }
+    }
+    const entryKey = String(entry?.entryId ?? entry?.id ?? 'entry');
+    const opBase = operationId ? String(operationId) : `merit-grant:${entryKey}`;
     for (const grant of grants) {
       if (!grant || typeof grant !== 'object') return { ok: false, code: 'grantInvalid' };
       const type = String(grant.type || 'item');
@@ -4457,7 +4499,7 @@ export class SceneGameplaySystemAssembler {
           const added = foodLedgerSystem.addCampStock({
             campId: targetCampId,
             entries: { [key]: amount },
-            operationId: `merit-grant:${String(entry?.entryId ?? entry?.id ?? 'entry')}:${key}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`
+            operationId: `${opBase}:camp:${key}:add`
           });
           if (added?.ok !== true) {
             runRollbacks();
@@ -4466,7 +4508,7 @@ export class SceneGameplaySystemAssembler {
           rollbacks.push(() => foodLedgerSystem.takeFromCamp?.({
             campId: targetCampId,
             entries: { [key]: amount },
-            operationId: `merit-grant-rollback:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`
+            operationId: `${opBase}:camp:${key}:rollback`
           }));
           continue;
         }

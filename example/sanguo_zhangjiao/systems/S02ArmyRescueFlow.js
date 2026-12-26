@@ -1114,7 +1114,7 @@ export class S02ArmyRescueCoordinator {
    * - 出征→攻击/攻城/围城/劫掠：打开大地图进入目标点选（下一次点目标即下达 unit.order）；
    * - 出征→伏兵：就地隐蔽（场景内按树木容量藏兵，复用 _issueAmbush）；
    * - 驻守：军团名册切 hold（原地驻守、警戒圈接战）；
-   * - 运输：本期占位（面板置灰）；
+   * - 运输：打开军团面板「营地」页做营地运输调度；
    * - 扎营：营地选址（复用 enterCampSiteSelection）。
    * 造车/购马/造箭塔/征兵/训练骑兵已迁入营地面板政令页（CampBuildPanel）。
    */
@@ -1229,7 +1229,8 @@ export class S02ArmyRescueCoordinator {
 
   /**
    * 政令页快照（CampBuildPanel 数据源）：资源行 + 政令行 + 已拥有计数。
-   * 行结构 { key, name, detail, buttonLabel, disabled, reason }；工坊器械（M15-7）仅占位置灰。
+   * 行结构 { key, name, detail, buttonLabel, disabled, reason }。
+   * 工坊器械（M15-7 本期不做）不列入政令行，扩展记录仅保留在规格文档。
    */
   getDecreeSnapshot() {
     const scene = this.scene;
@@ -1293,13 +1294,7 @@ export class S02ArmyRescueCoordinator {
         ...rowState(recruitEntries, inCombat || legionFull,
           inCombat ? '战斗中' : '军团已满员')
       },
-      ...this._decreeTrainingRows(inventory, inCamp),
-      {
-        // M15-7 扩展位（本期不做）：工坊科技树解锁攻城器械，仅记录与占位置灰
-        key: 'siegeWorkshop', name: '工坊器械', buttonLabel: '未开放',
-        detail: '井阑 / 云梯 / 投石车 / 攻城车（需工坊科技树 · 开发中）',
-        disabled: true, reason: '开发中'
-      }
+      ...this._decreeTrainingRows(inventory, inCamp)
     ];
     const carts = [...(this.playerConvoy?.carts?.values?.() || [])]
       .filter(entry => entry?.destroyed !== true).length;
@@ -1396,10 +1391,6 @@ export class S02ArmyRescueCoordinator {
     if (key === 'recruit') return this.recruitSoldier();
     if (key === 'buyHarness') return this.buyHarness();
     if (key === 'trainCavalry') return this.trainCavalry();
-    if (key === 'siegeWorkshop') {
-      scene._showScreenTip?.('工坊器械尚未开放：需先建成工坊并升级科技树。', { title: '政令' });
-      return { ok: false, code: 'notAvailable' };
-    }
     return { ok: false, code: 'unknownDecree' };
   }
 

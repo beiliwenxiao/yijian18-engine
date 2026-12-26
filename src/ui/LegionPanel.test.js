@@ -304,12 +304,17 @@ describe('LegionPanel 模态与手柄焦点导航', () => {
     expect(panel._tab).toBe('prisoners');
 
     panel.render(ctx);
-    // 焦点项：0..2 页签，3 批量档位；右推两次到批量档位后 A 循环
+    // 焦点项：0..4 页签（军团/俘虏/营地/军功/图鉴），5 批量档位；
+    // 当前焦点在索引 1（俘虏页签），右推 4 次到批量档位后 A 循环
     pushStick(panel, gamepad, 0, 0);
     pushStick(panel, gamepad, 1, 0);
     pushStick(panel, gamepad, 0, 0);
     pushStick(panel, gamepad, 1, 0);
-    expect(panel._gamepadFocusIndex).toBe(3);
+    pushStick(panel, gamepad, 0, 0);
+    pushStick(panel, gamepad, 1, 0);
+    pushStick(panel, gamepad, 0, 0);
+    pushStick(panel, gamepad, 1, 0);
+    expect(panel._gamepadFocusIndex).toBe(5);
     const beforeBatch = panel._prisonerBatchIndex;
     pressButton(panel, gamepad, PadButton.A);
     expect(panel._prisonerBatchIndex).toBe((beforeBatch + 1) % 3);
@@ -324,7 +329,7 @@ describe('LegionPanel 模态与手柄焦点导航', () => {
     panel._expanded = true;
     panel.render(createFakeCtx());
     const kinds = panel._focusables.map(item => item.kind);
-    expect(kinds.filter(kind => kind === 'tab')).toHaveLength(3);
+    expect(kinds.filter(kind => kind === 'tab')).toHaveLength(5);
     expect(kinds).toContain('detail');
     expect(kinds).toContain('general');
     expect(kinds).toContain('units');

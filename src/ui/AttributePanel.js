@@ -15,6 +15,10 @@ import { Logger } from '../core/Logger.js';
 /**
  * AttributePanel.js
  * 属性分配面板UI组件
+ *
+ * @legacy 旧 GameEngine（Login/Character/GameScene）与 3D 实验 demo 使用；
+ * 正式示例（example/sanguo_zhangjiao）使用 PlayerInfoPanel + BackpackPanel，未接入本面板。
+ * 新功能不要依赖此类；清理/迁移见 .trae/specs/game-audit-remediation/plan.md 第 14 项。
  */
 
 export class AttributePanel {

@@ -13,6 +13,10 @@
 /**
  * EnhancementPanel.js
  * 装备强化UI组件
+ *
+ * @legacy 旧 GameScene / 3D 实验 demo 使用；正式示例未接入。
+ * 注意：performEnhancement 中玩家金币仍为固定值垫片，仅作历史演示，不要在新流程复用。
+ * 新功能不要依赖此类；清理/迁移见 .trae/specs/game-audit-remediation/plan.md 第 14 项。
  */
 
 import { Logger } from '../core/Logger.js';

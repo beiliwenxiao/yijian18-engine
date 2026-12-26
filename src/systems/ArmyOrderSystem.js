@@ -18,14 +18,16 @@
  * 领域边界（不依赖 Blackboard / 场景实体，全部经注入适配器）：
  * 1. armyStates：四 kind（army 军团 / city 城池 / pass 关隘 / camp 营寨）的纯数据运行态，
  *    字段对齐 spec §3 表（roster / deployment / order / morale / supply）。
- * 2. 五指令：attack（进攻）/ defend（防守）/ transport（运输）/ move（移动）/ camp（扎营），
+ * 2. 军令（模块 15 后共 9 项）：一级 4 项（出征 = 行军 move / 攻击 attack / 伏兵 ambush /
+ *    攻城 assault / 围城 siege / 劫掠 raid；驻守 defend；运输 transport；扎营 camp），
  *    指令定义查 game.project.json 的 armyOrders.orders 表；另有战术撤军 retreat（士气代价）。
  * 3. 战略刻：500ms（config.tickMs）按 deltaMs 累积推进，不复用帧循环语义；
  *    每刻交给执行器（executors）推进，执行器返回 executing / completed / failed。
  * 4. 战前部署：army.deploy.commit 提交默认值（非战斗可改）、army.deploy.temp 本场临时覆盖、
  *    battle.deploy.lock 接战锁——锁后部署类改动一律 DEPLOYMENT_LOCKED。
  * 5. 将令（battleOrder）：只写 battleOrder，不写 order（战略指令跨场持续）；身份门控见
- *    `_resolveBattleIdentity`（当前按 BattleMode 推断，M6 支持 support 身份）。
+ *    `_resolveBattleIdentity`（当前按 BattleMode 推断；M6 v4.4 定稿：将令仅 takeover 受理，
+ *    support / observe 一律无将令，见 m6-implementation/tasks.md §E6）。
  */
 
 import { BattleMode } from './BattleSystem.js';
@@ -51,8 +53,9 @@ export const ARMY_BATTLE_ORDER_STANCES = Object.freeze([
 
 /**
  * 可将令的战斗身份集合。
- * TODO(M6)：落地 support（支援）身份时，把 `'support'` 追加进本集合，
- * 并在 `_resolveBattleIdentity` 增加 `BattleMode.SUPPORT → 'support'` 映射。
+ * M6 v4.4 定稿：仅 takeover 受理将令（support / observe 一律无将令，见
+ * `.trae/specs/military-supply-strategy/m6-implementation/tasks.md` §E6）；
+ * BattleEntryService 的三身份 takeover / support / observe 本身不受影响。
  */
 export const ARMY_BATTLE_ORDERS = Object.freeze(['takeover']);
 
@@ -76,7 +79,7 @@ export const DEFAULT_ARMY_ORDER_CONFIG = Object.freeze({
     Object.freeze({ key: 'assault', label: '攻城', executor: 'march', requiresTarget: true, persistent: false }),
     Object.freeze({ key: 'siege', label: '围城', executor: 'march', requiresTarget: true, persistent: false }),
     Object.freeze({ key: 'raid', label: '劫掠', executor: 'march', requiresTarget: true, persistent: false }),
-    // 一级军令：驻守 / 运输（占位）/ 扎营
+    // 一级军令：驻守 / 运输 / 扎营
     Object.freeze({ key: 'defend', label: '驻守', executor: 'defend', requiresTarget: false, persistent: true }),
     Object.freeze({ key: 'transport', label: '运输', executor: 'transport', requiresTarget: true, persistent: false }),
     Object.freeze({ key: 'camp', label: '扎营', executor: 'camp', requiresTarget: false, persistent: false })

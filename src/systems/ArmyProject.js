@@ -58,13 +58,14 @@ export const ARMY_INTENT_META = Object.freeze({
 
 /**
  * 军团军令（战略层一级 4 项，模块 15）：出征（二级六项）/ 驻守 / 运输 / 扎营。
- * 场景军团详情面板与大地图指令环共用此清单；transport 本期占位（置灰）。
+ * 场景军团详情面板（LegionPanel）与大地图指令环共用此清单；运输走军团面板入口
+ * （打开营地运输调度页），大地图指令环因暂无目标营地选址 UX 不列出该项。
  * 造车/购马/造箭塔/征兵/训练骑兵归营地政令（CampBuildPanel 政令页），不再进军团面板。
  */
 export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
   { key: 'expedition', label: '出征', children: ARMY_EXPEDITION_COMMANDS },
   { key: 'defend', label: '驻守', stance: 'hold' },
-  { key: 'transport', label: '运输', disabled: true },
+  { key: 'transport', label: '运输' },
   { key: 'camp', label: '扎营' }
 ]);
 

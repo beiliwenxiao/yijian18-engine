@@ -15,6 +15,10 @@ import { setTimeoutFn } from '../core/Timers.js';
 /**
  * GuildSystem.js
  * 公会系统 - 管理公会创建、成员、等级和公会战
+ *
+ * @legacy 旧 GameScene / 3D 实验 demo 遗留实现；正式示例未接入。
+ * 注意：奖励结算目前仅记录信息（占位），不在新 Play 流程中使用。
+ * 清理/迁移见 .trae/specs/game-audit-remediation/plan.md 第 14 项。
  */
 
 /**

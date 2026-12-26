@@ -413,8 +413,8 @@ export class ArmyCommandSystem {
     this._npcSquads = null;
     /** 主将大旗指挥范围提供器 (entity) => {x,y,radius,armyId}|null（SceneArmyCommandFlow 注入） */
     this._commandBannerProvider = null;
-    /** 每帧缓存：同行小队聚焦的敌人队伍 / 跟随阵位（避免逐单位重复扫描） */
-    this._squadTargetCache = null;
+    /** 每帧缓存：同行小队聚焦的敌人队伍 / 跟随阵位（避免逐单位重复扫描；Map 复用，每帧 clear） */
+    this._squadTargetCache = new Map();
     this._escortPointCache = null;
   }
 
@@ -1136,17 +1136,18 @@ export class ArmyCommandSystem {
    *  （搬运与施工任务优先）。 */
   _marchUnits(armyId = '') {
     const job = this.constructionJob;
-    return [...this.units.values()]
-      .filter(unit => {
-        if (armyId && unit.armyId !== armyId) return false;
-        const entity = unit.entity;
-        if (!entity || entity.isDead === true || entity.isDying === true) return false;
-        if (this._isPlayerControlled(entity)) return false;
-        if (entity.getComponent?.('commandState')?.carryState === 'carrying') return false;
-        if (job && !job.done && job.builders.includes(entity.id)) return false;
-        return true;
-      })
-      .map(unit => unit.entity);
+    const jobActive = Boolean(job && !job.done);
+    const result = [];
+    for (const unit of this.units.values()) {
+      if (armyId && unit.armyId !== armyId) continue;
+      const entity = unit.entity;
+      if (!entity || entity.isDead === true || entity.isDying === true) continue;
+      if (this._isPlayerControlled(entity)) continue;
+      if (entity.getComponent?.('commandState')?.carryState === 'carrying') continue;
+      if (jobActive && job.builders.includes(entity.id)) continue;
+      result.push(entity);
+    }
+    return result;
   }
 
   /** 应用当前路点：全军阵型偏移目标（hold 姿态，到点驻守）。 */
@@ -1721,9 +1722,10 @@ export class ArmyCommandSystem {
   updateStances(now = this.now(), deltaTime = 0) {
     if (!this.units.size) return;
     this._updateRescueMission(deltaTime);
-    // 每帧重置缓存：跟随阵位（整队一次阵型计算）与队伍级索敌（每方阵队一次）
+    // 每帧重置缓存：跟随阵位（整队一次阵型计算）与队伍级索敌（每方阵队一次；Map 复用防每帧分配）
     this._escortPointCache = null;
-    this._squadTargetCache = new Map();
+    if (this._squadTargetCache) this._squadTargetCache.clear();
+    else this._squadTargetCache = new Map();
     // 共享路线每帧只推进一次（格子缓存命中零检测；全场部队按各自阵型偏移平移）
     this._armyRouteNext = this._armyRoute ? this._advanceArmyRoute(this._armyRoute) : null;
     // 每帧只解析一次当前操控者：百人军团逐单位调用 provider/catch 是不必要的热路径开销。

@@ -42,7 +42,7 @@ const DECREE_BUTTON_WIDTH = 68;
  * 顶部页签：营建 / 政令。
  * - 营建页：建筑列表（名称/造价/工期/已建栋数/进度 + 选址按钮）+ 栅栏区（材质/形状/半径/
  *   成圈/调整）+ 建造模式提示条。数据源 getSnapshot（CampFoundationFlow.getPanelSnapshot）。
- * - 政令页：资源行 + 政令清单（造车/购马/购马具/造箭塔/征兵/训练骑兵/工坊器械占位）+
+ * - 政令页：资源行 + 政令清单（造车/购马/购马具/造箭塔/征兵/训练骑兵）+
  *   已拥有计数。数据源 getDecreeSnapshot，执行回调 onDecreeAction。
  *
  * 操作经 onStartPlacement/onBuildFence/onSetFenceDraft/onEnterAdjust/
@@ -455,7 +455,7 @@ export class CampBuildPanel extends UIElement {
     }
   }
 
-  /** 政令页（模块 15）：资源行 + 政令清单（造车/购马/造箭塔/征兵/训练骑兵/工坊器械占位）。 */
+  /** 政令页（模块 15）：资源行 + 政令清单（造车/购马/造箭塔/征兵/训练骑兵）。 */
   _renderDecreePage(ctx) {
     const snapshot = this.getDecreeSnapshot?.() || null;
     const rows = Array.isArray(snapshot?.rows) ? snapshot.rows : [];
