@@ -1218,9 +1218,9 @@
         "prison",
         "jail"
       ],
-      "sourceFile": "assets/images/s09/city-prison.svg",
+      "sourceFile": "assets/images/s09/city-prison.png",
       "runtime2D": {
-        "path": "assets/images/s09/city-prison.svg",
+        "path": "assets/images/s09/city-prison.png",
         "mode": "image"
       },
       "runtime3D": {

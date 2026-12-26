@@ -1,0 +1,24 @@
+<!--
+  Copyright (c) 2026 Liu Xiao (beiliwenxiao)
+
+  @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+  @author    刘枭 (beiliwenxiao)
+  @email     beiliwenxiao@qq.com
+  @date      2026-01-14
+  @blog      https://blog.csdn.net/beiliwenxiao
+  @repo      https://github.com/beiliwenxiao/yijian18-engine
+             https://gitee.com/coderaaa/yijian18-engine
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="82" viewBox="0 0 60 82">
+  <ellipse cx="30" cy="77" rx="17" ry="3.5" fill="#10131a" opacity=".28"/>
+  <path d="M21 60h8l-1 15h-8zM32 60h8l2 15h-8z" fill="#2d3035"/>
+  <path d="M19 73h10v4H17zM34 73h10l1 4H33z" fill="#1b1d20"/>
+  <path d="M16 36q14-9 28 0l5 29q-19 7-38 0z" fill="#34445a" stroke="#1d2632" stroke-width="1.6"/>
+  <path d="M21 37h18l4 24H18z" fill="#52677c"/><path d="M22 38l8 9 8-9" fill="none" stroke="#c4ccd2" stroke-width="2"/>
+  <path d="M18 40l-8 16 5 3 9-14zM42 40l8 15-5 3-8-14z" fill="#a87550" stroke="#3d2b22" stroke-width="1.2"/>
+  <path d="M17 52h27v5H17z" fill="#2b2622"/><rect x="27" y="52" width="7" height="5" fill="#b7a06b"/>
+  <path d="M45 27h4v44h-4z" fill="#4d3522"/><path d="M41 27h12l-2 15h-8z" fill="#b9c2c7" stroke="#59656d" stroke-width="1.2"/>
+  <circle cx="30" cy="24" r="10" fill="#b27a55"/><path d="M20 22q2-11 10-11 9 0 10 10l-5-2-10 2z" fill="#3b3029"/>
+  <path d="M21 16h18l-2 5H23z" fill="#6d7780" stroke="#343c44" stroke-width="1"/><path d="M28 12h5v5h-5z" fill="#b7a06b"/>
+  <path d="M24 27h4M33 27h4" stroke="#2d211c" stroke-width="1.4"/><path d="M24 31q6 6 12 0l-2 7h-8z" fill="#4a3a30"/>
+</svg>
