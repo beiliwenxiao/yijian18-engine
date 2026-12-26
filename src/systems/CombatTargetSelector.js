@@ -27,9 +27,9 @@ export class CombatTargetSelector {
   }
 
   /**
-  * 处理目标选择
-  * @param {Array<Entity>} entities - 实体列表
-  */
+   * 处理目标选择
+   * @param {Array<Entity>} entities - 实体列表
+   */
   handleTargetSelection(entities) {
     const combat = this.combat;
     if (!combat.inputManager || !combat.playerEntity) return;
@@ -68,14 +68,14 @@ export class CombatTargetSelector {
   }
 
   /**
-  * 查找指定位置的敌人
-  * 命中判定：脚点 30px 容差，或点击落在精灵盒内（脚点向上一个身高、水平 ±半宽，
-  * 外扩 30px 容差）——大体型敌人（狼王等）点身体也能命中。用于左键攻击门控、
-  * 目标选择与武器投掷的统一"点中敌人"语义。
-  * @param {Object} position - 位置 {x, y}
-  * @param {Array<Entity>} entities - 实体列表
-  * @returns {Entity|null}
-  */
+   * 查找指定位置的敌人
+   * 命中判定：脚点 30px 容差，或点击落在精灵盒内（脚点向上一个身高、水平 ±半宽，
+   * 外扩 30px 容差）——大体型敌人（狼王等）点身体也能命中。用于左键攻击门控、
+   * 目标选择与武器投掷的统一"点中敌人"语义。
+   * @param {Object} position - 位置 {x, y}
+   * @param {Array<Entity>} entities - 实体列表
+   * @returns {Entity|null}
+   */
   findEnemyAtPosition(position, entities) {
     const combat = this.combat;
     // 点击检测半径
@@ -124,9 +124,9 @@ export class CombatTargetSelector {
   }
 
   /**
-  * 选中目标
-  * @param {Entity} target - 目标实体
-  */
+   * 选中目标
+   * @param {Entity} target - 目标实体
+   */
   selectTarget(target) {
     const __combat = this.combat;
     // 清除之前的目标
@@ -148,8 +148,8 @@ export class CombatTargetSelector {
   }
 
   /**
-  * 清除目标
-  */
+   * 清除目标
+   */
   clearTarget() {
     const __combat = this.combat;
     if (__combat.selectedTarget) {
@@ -168,18 +168,18 @@ export class CombatTargetSelector {
   }
 
   /**
-  * 获取当前选中的目标
-  * @returns {Entity|null}
-  */
+   * 获取当前选中的目标
+   * @returns {Entity|null}
+   */
   getSelectedTarget() {
     const combat = this.combat;
     return combat.selectedTarget;
   }
 
   /**
-  * 自动选中最近的敌人
-  * @param {Array<Entity>} entities - 实体列表
-  */
+   * 自动选中最近的敌人
+   * @param {Array<Entity>} entities - 实体列表
+   */
   autoSelectNearestEnemy(entities) {
     const combat = this.combat;
     if (!combat.playerEntity) return;
@@ -231,12 +231,12 @@ export class CombatTargetSelector {
   }
 
   /**
-  * 检查是否在攻击范围内
-  * @param {Entity} attacker - 攻击者
-  * @param {Entity} target - 目标
-  * @param {number} range - 攻击范围
-  * @returns {boolean}
-  */
+   * 检查是否在攻击范围内
+   * @param {Entity} attacker - 攻击者
+   * @param {Entity} target - 目标
+   * @param {number} range - 攻击范围
+   * @returns {boolean}
+   */
   isInRange(attacker, target, range) {
     const combat = this.combat;
     const attackerTransform = attacker.getComponent('transform');
@@ -252,10 +252,10 @@ export class CombatTargetSelector {
   }
 
   /**
-  * 检查目标是否死亡
-  * @param {Entity} target - 目标实体
-  * @returns {boolean}
-  */
+   * 检查目标是否死亡
+   * @param {Entity} target - 目标实体
+   * @returns {boolean}
+   */
   isTargetDead(target) {
     const combat = this.combat;
     if (!target) return true;
@@ -264,11 +264,11 @@ export class CombatTargetSelector {
   }
 
   /**
-  * 查找最近的敌人
-  * @param {Entity} unit - 单位
-  * @param {Array<Entity>} enemies - 敌军列表
-  * @returns {Entity|null}
-  */
+   * 查找最近的敌人
+   * @param {Entity} unit - 单位
+   * @param {Array<Entity>} enemies - 敌军列表
+   * @returns {Entity|null}
+   */
   findNearestEnemy(unit, enemies) {
     const combat = this.combat;
     const unitTransform = unit.getComponent('transform');

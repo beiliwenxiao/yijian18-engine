@@ -19,11 +19,9 @@ import { ignite } from './BurningStatus.js';
 import { classifyMeritKill } from './MilitaryMeritSystem.js';
 
 // 怒气增减（M2）：命中 +3 / 击杀 +8 / 受击 +5（上限恒 100）
-// 怒气增减（M2）：命中 +3 / 击杀 +8 / 受击 +5（上限恒 100）
 const RAGE_ON_HIT = 3;
 const RAGE_ON_KILL = 8;
 const RAGE_ON_HURT = 5;
-// 表现层随机（与 CombatSystem 共享同一 RNG 实例；非玩法结算，结算随机走 combatRng）
 // 表现层随机（与 CombatSystem 共享同一 RNG 实例；非玩法结算，结算随机走 combatRng）
 export const fxRng = new RNG();
 
