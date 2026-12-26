@@ -63,6 +63,7 @@ import { CompanionSquadSystem } from '../../systems/CompanionSquadSystem.js';
 import { SceneCompanionSquadFlow } from './SceneCompanionSquadFlow.js';
 import { ArmyOrderSystem } from '../../systems/ArmyOrderSystem.js';
 import { SceneArmyOrderFlow } from './SceneArmyOrderFlow.js';
+import { SceneBanditLairFlow } from './SceneBanditLairFlow.js';
 import { WorldRouteLayer } from '../world/WorldRouteLayer.js';
 import { WorldMarchExecutor } from '../world/WorldMarchExecutor.js';
 import { CITY_LOCATION_KIND, findLocationState } from '../world/WorldLocations.js';
@@ -170,6 +171,10 @@ export class SceneGameplaySystemAssembler {
     this._sceneCommandOffs = new Map();
     // 已生成的招降武将 ID（按场景实体 ID 去重，避免每帧扫 heroStates 全表）。
     this._spawnedRecruitedHeroes = new Set();
+    // 盗匪老巢/劫掠/野外盗匪小队业务流（B3-10 从本装配器拆出）
+    this._banditLairFlow = new SceneBanditLairFlow(scene, {
+      resolveInventory: id => this._resolveInventory(id)
+    });
   }
 
   initialize({ zoneCallbacks = {} } = {}) {
@@ -1469,8 +1474,8 @@ export class SceneGameplaySystemAssembler {
         }
       });
       scene.banditLairSystem = banditLairSystem;
-      scene.settleBanditLairs = () => this._settleBanditLairsIfNeeded();
-      this._spawnBanditLairGarrisons(banditLairSystem, armyOrderSystem, worldRouteLayer);
+      scene.settleBanditLairs = () => this._banditLairFlow.settleIfNeeded();
+      this._banditLairFlow.spawnGarrisons(banditLairSystem, armyOrderSystem, worldRouteLayer);
       armyOrderFlow = new SceneArmyOrderFlow(scene, {
         system: armyOrderSystem,
         marchExecutor: worldMarchExecutor,
@@ -1516,8 +1521,8 @@ export class SceneGameplaySystemAssembler {
           if (result?.ok === true) scene.syncWarLogisticsState?.();
           return result;
         },
-        onBanditLairCleared: payload => this._onBanditLairCleared(payload),
-        onBanditRaidResolved: payload => this._onBanditRaidResolved(payload),
+        onBanditLairCleared: payload => this._banditLairFlow.onLairCleared(payload),
+        onBanditRaidResolved: payload => this._banditLairFlow.onRaidResolved(payload),
         // D6：败方主将只 roll 一次“战死 → 逃脱 → 被俘”；守方胜 allowCapture=false。
         onHeroCapture: ({
           battleId, resultId, winnerArmyId, winnerFactionId,
@@ -1989,7 +1994,7 @@ export class SceneGameplaySystemAssembler {
           return { ok: true, rescued: added, added, heroIds: rescuedHeroIds };
         },
         spawnBandits: ({ position, count, escortId = null }) => {
-          const spawned = this._spawnBanditSquad({ anchor: position, count, prefix: `escort.${escortId || 'field'}` });
+          const spawned = this._banditLairFlow.spawnSquad({ anchor: position, count, prefix: `escort.${escortId || 'field'}` });
           return { ok: true, spawned: spawned.spawned, code: spawned.code || null };
         },
         // ─── P4 武将战俘端口 ───
@@ -2261,7 +2266,7 @@ export class SceneGameplaySystemAssembler {
           const anchor = scene.playerEntity?.getComponent?.('transform')?.position
             || armyOrderSystem?.getUnit?.(armyId)?.position
             || { x: 0, y: 0 };
-          const spawned = this._spawnBanditSquad({ anchor, count, prefix: `field.${armyId}` });
+          const spawned = this._banditLairFlow.spawnSquad({ anchor, count, prefix: `field.${armyId}` });
           return { ok: true, spawned: spawned.spawned, code: spawned.code || null };
         },
         getCityFaction: ({ cityId }) => cityAdministrationService?.getCity?.(cityId)?.factionId || null,
@@ -3052,8 +3057,8 @@ export class SceneGameplaySystemAssembler {
             for (const rebuilt of settled.rebuilt || []) {
               armyOrderSystem.disbandUnit?.(rebuilt.lairId);
             }
-            this._spawnBanditLairGarrisons(banditLairSystem, armyOrderSystem, scene.worldRouteLayer);
-            this._banditLairDay = banditLairSystem.getDay();
+            this._banditLairFlow.spawnGarrisons(banditLairSystem, armyOrderSystem, scene.worldRouteLayer);
+            this._banditLairFlow.markDay(banditLairSystem.getDay());
             scene.worldRouteLayer?.invalidate?.('banditLairRestored');
             if (banditResult?.ok === false) return banditResult;
           }
@@ -4751,284 +4756,6 @@ export class SceneGameplaySystemAssembler {
    * 定义/工厂缺失时返回 null（领域层保留待补位并记账，不抛错）。
    * @private
    */
-  /** 注册/恢复老巢守军；重建时若已被战损清零则补满，剿灭期不注册。 */
-  _spawnBanditLairGarrisons(system, armyOrderSystem, layer) {
-    if (!system || !armyOrderSystem) return;
-    const day = system.getDay();
-    for (const definition of system.listDefinitions()) {
-      const lairId = String(definition.id);
-      if (!system.isActive(lairId, day)) continue;
-      const existing = armyOrderSystem.getUnit?.(lairId);
-      const manpower = Math.max(1, Math.floor(Number(definition.garrisonManpower) || 80));
-      if (existing) {
-        existing.factionId = definition.factionId || system.config.factionId;
-        existing.banditLairId = lairId;
-        existing.kind = 'banditLair';
-        continue;
-      }
-      const node = layer?.getNode?.(lairId) || null;
-      armyOrderSystem.registerUnit({
-        id: lairId,
-        kind: 'banditLair',
-        factionId: definition.factionId || system.config.factionId,
-        position: definition.position || node?.position || { x: 0, y: 0 },
-        roster: { count: manpower },
-        manpower,
-        initialManpower: manpower,
-        morale: Math.max(20, Math.floor(Number(definition.morale) || 70)),
-        commanderHeroId: definition.leaderHeroId || null,
-        banditLairId: lairId
-      });
-    }
-  }
-
-  /** 日切：老巢重建补守军，并按间隔向最近的玩家/运输军团派出劫掠队。 */
-  _settleBanditLairsIfNeeded() {
-    const system = this.scene.banditLairSystem;
-    const armyOrderSystem = this.scene.armyOrderSystem;
-    if (!system || !armyOrderSystem) return;
-    const day = system.getDay();
-    if (this._banditLairDay == null) {
-      this._banditLairDay = day;
-      return;
-    }
-    if (day <= this._banditLairDay) return;
-    this._banditLairDay = day;
-    const settled = system.settleDay({ day });
-    if (settled.rebuilt.length > 0) {
-      for (const rebuilt of settled.rebuilt) armyOrderSystem.disbandUnit?.(rebuilt.lairId);
-      this._spawnBanditLairGarrisons(system, armyOrderSystem, this.scene.worldRouteLayer);
-      this.scene.worldRouteLayer?.invalidate?.('banditLairRebuilt');
-    }
-    for (const definition of system.listDefinitions()) {
-      const lairId = definition.id;
-      if (!system.isActive(lairId, day)) continue;
-      const activeRaids = armyOrderSystem.listUnits().filter(unit =>
-        unit?.banditRaid === true && unit?.banditLairId === lairId
-        && unit.order?.state === 'executing' && !this._isArmyDefeated(unit)).length;
-      if (system.canSpawnRaid(lairId, { day, activeRaids }).ok !== true) continue;
-      const target = this._selectBanditRaidTarget(definition);
-      if (!target?.nodeId) continue;
-      const created = system.createRaid({
-        lairId,
-        targetNodeId: target.nodeId,
-        targetPosition: target.position,
-        day
-      });
-      if (created?.ok !== true) continue;
-      const raid = created.raid;
-      const registered = armyOrderSystem.registerUnit({
-        id: raid.raidId,
-        kind: 'army',
-        factionId: definition.factionId || system.config.factionId,
-        position: definition.position || target.position || { x: 0, y: 0 },
-        roster: { count: raid.manpower },
-        manpower: raid.manpower,
-        initialManpower: raid.manpower,
-        morale: 70,
-        banditLairId: lairId,
-        banditRaid: true,
-        raidTargetNodeId: target.nodeId || null
-      });
-      if (registered?.ok === false) continue;
-      const orderTarget = target.nodeId ? { nodeId: target.nodeId } : { position: target.position };
-      const issued = armyOrderSystem.issueOrder({
-        unitId: raid.raidId,
-        order: 'attack',
-        target: orderTarget,
-        issuedDay: day
-      });
-      if (issued?.ok !== true) {
-        // 无路径/无目标时不保留一股永远不动的“劫掠队”，并允许次日重新选择。
-        armyOrderSystem.disbandUnit?.(raid.raidId);
-        system.resolveRaidDefeated?.({ armyId: raid.raidId, day, escaped: true });
-      }
-    }
-    this.scene.syncWarLogisticsState?.();
-  }
-
-  _isArmyDefeated(unit) {
-    return unit?.manpower != null && Number(unit.manpower) <= 0;
-  }
-
-  /** 选择最近的非盗匪军团；优先运输中/玩家直属，避免老巢互相攻击。 */
-  _selectBanditRaidTarget(definition) {
-    const system = this.scene.armyOrderSystem;
-    const origin = definition.position || this.scene.worldRouteLayer?.getNode?.(definition.id)?.position;
-    if (!system || !origin) return null;
-    const playerArmyId = this.scene.playerArmyId || null;
-    const candidates = system.listUnits().filter(unit => {
-      if (!unit || this._isArmyDefeated(unit)) return false;
-      if (['bandit', 'banditLair'].includes(String(unit.factionId))) return false;
-      if (unit.kind === 'city' || unit.kind === 'pass' || unit.kind === 'banditLair') return false;
-      return unit.position && Number.isFinite(Number(unit.position.x));
-    }).map(unit => ({
-      unit,
-      distance: Math.hypot(Number(unit.position.x) - Number(origin.x), Number(unit.position.y) - Number(origin.y))
-        * (String(unit.id) === String(playerArmyId) || unit.order?.type === 'transport' ? 0.8 : 1)
-    })).sort((a, b) => a.distance - b.distance);
-    const nearest = candidates[0]?.unit || null;
-    if (!nearest) return null;
-    const node = this.scene.worldRouteLayer?.findNearestNode?.(nearest.position, { maxDistance: 320 })?.nodeId || null;
-    if (!node) return null;
-    // 路径层只接受逻辑节点目标；第一期不支持对移动中军团做无节点追击。
-    const path = this.scene.worldRouteLayer?.shortestPath?.(definition.id, node) || null;
-    if (path?.ok === false) return null;
-    return { unitId: nearest.id, nodeId: node, position: { ...nearest.position } };
-  }
-
-  /** 劫掠成功：从败方军团粮账扣粮，实际抢到的数量计入老巢宝藏。 */
-  _onBanditRaidResolved({ raidId, lairId, winnerArmyId, loserArmyId, outcome, day } = {}) {
-    const system = this.scene.banditLairSystem;
-    const armyOrderSystem = this.scene.armyOrderSystem;
-    if (!system || !raidId) return { ok: false, code: 'raidUnavailable' };
-    if (outcome === 'defeated') {
-      const result = system.resolveRaidDefeated({ armyId: raidId, day });
-      const prisoners = this.scene.prisonerSystem;
-      const rescued = prisoners?.rescuePool?.({
-        armyId: raidId, winnerArmyId, day
-      });
-      if (lairId && (rescued?.ok !== true || Number(rescued.remaining) > 0)) {
-        prisoners?.mergePrisonPools?.({ fromArmyId: raidId, toArmyId: lairId });
-      }
-      armyOrderSystem?.disbandUnit?.(raidId);
-      this.scene.syncWarLogisticsState?.();
-      return { ...result, rescued };
-    }
-    const ledger = this.scene.foodLedgerSystem;
-    const target = loserArmyId ? ledger?.getArmy?.(loserArmyId) : null;
-    const availableFood = Math.max(0, Number(target?.supply?.food) || 0);
-    const settled = system.resolveRaidSuccess({ armyId: raidId, availableFood, day });
-    if (settled?.ok === true && settled.stolenFood > 0 && target) {
-      const consumed = ledger.consume({
-        armyId: loserArmyId,
-        entries: { 'resource.food': settled.stolenFood },
-        operationId: `banditRaid:${raidId}:${day}`
-      });
-      if (consumed?.ok === false) {
-        console.warn('[BanditLair] 劫掠军粮扣除失败', { raidId, loserArmyId, consumed });
-      }
-      this.scene.commitArmyStateToFoodLedger?.(loserArmyId);
-      this.scene.syncFoodLedgerArmies?.();
-    }
-    // 劫掠成功：被俘人员随队回老巢，不能因劫掠队解散而变成无主池。
-    this.scene.prisonerSystem?.mergePrisonPools?.({ fromArmyId: raidId, toArmyId: lairId });
-    armyOrderSystem?.disbandUnit?.(raidId);
-    this.scene.syncWarLogisticsState?.();
-    return settled;
-  }
-
-  /** 剿灭：清掉守军/在外劫掠队，发一次性宝藏，7 日后由日切重建。 */
-  _onBanditLairCleared({ lairId, armyId, day } = {}) {
-    const system = this.scene.banditLairSystem;
-    if (!system || !lairId) return { ok: false, code: 'lairUnavailable' };
-    if (!system.definitions?.has?.(String(lairId))) {
-      return { ok: true, skipped: true, code: 'notBanditLair', lairId };
-    }
-    const result = system.clearLair({ lairId, armyId, day });
-    if (result?.ok !== true || result.idempotent === true) return result;
-    const armyOrderSystem = this.scene.armyOrderSystem;
-    const rescued = this.scene.prisonerSystem?.rescuePool?.({
-      armyId: lairId, winnerArmyId: armyId, day
-    });
-    if (rescued?.ok === false) {
-      console.warn('[BanditLair] 老巢俘虏营救未完成，保留俘虏池', { lairId, rescued });
-    }
-    for (const unit of armyOrderSystem?.listUnits?.() || []) {
-      if (unit?.banditLairId === lairId) armyOrderSystem.disbandUnit?.(unit.id);
-    }
-    const reward = result.reward || {};
-    const isPlayerWinner = String(armyId) === String(this.scene.playerArmyId);
-    const inventory = isPlayerWinner
-      ? this.scene.teamBagFlow?.bag?.()
-        || this.scene.playerEntity?.getComponent?.('inventory')
-        || this._resolveInventory(armyId)
-      : null;
-    const unresolvedItems = [];
-    const overflowItems = [];
-    const grantedFood = Math.max(0, Number(reward.food) || 0)
-      + Math.max(0, Number(reward.recoveredStolenFood) || 0);
-    if (inventory) {
-      if (reward.copper > 0) inventory.addLedger('currency.copper', reward.copper);
-      if (grantedFood > 0) inventory.addLedger('resource.food', grantedFood);
-      for (const entry of reward.items || []) {
-        const quantity = Math.max(1, Number(entry.quantity) || 1);
-        const definition = this.scene.gameLoader?.definitionRepository?.get?.('items', entry.itemId)
-          || this.scene.itemRuntimeFactory?.resolveDefinition?.(entry.itemId)
-          || null;
-        if (!definition) {
-          unresolvedItems.push({ itemId: entry.itemId, quantity, code: 'definitionMissing' });
-          continue;
-        }
-        // 资源/货币走无格账本；装备与可堆叠实物走背包。
-        if (String(entry.itemId).startsWith('resource.') || String(entry.itemId).startsWith('currency.')) {
-          inventory.addLedger(entry.itemId, quantity);
-          continue;
-        }
-        const added = typeof inventory.addItem === 'function'
-          ? inventory.addItem({ ...definition }, quantity)
-          : 0;
-        if (added < quantity) overflowItems.push({ itemId: entry.itemId, quantity: quantity - added });
-      }
-    } else {
-      // AI 军方剿灭：宝藏折入该军团粮账/城市资源由既有后勤后续处理；禁止凭空发玩家背包。
-      const ledgerArmy = this.scene.foodLedgerSystem?.getArmy?.(armyId);
-      if (ledgerArmy && grantedFood > 0) {
-        this.scene.foodLedgerSystem.registerArmy({
-          ...ledgerArmy,
-          supply: { ...(ledgerArmy.supply || {}), food: Number(ledgerArmy.supply?.food || 0) + grantedFood }
-        });
-      }
-    }
-    this.scene.worldRouteLayer?.invalidate?.('banditLairCleared');
-    this.scene.publishApplicationEvent?.('banditLair.reward', {
-      lairId, armyId, day, reward: { ...reward, grantedFood }, deliveredToPlayer: Boolean(inventory),
-      unresolvedItems, overflowItems
-    });
-    if (unresolvedItems.length > 0 || overflowItems.length > 0) {
-      console.warn('[BanditLair] 部分剿灭奖励未入包，请处理背包/物品定义', {
-        lairId, unresolvedItems, overflowItems
-      });
-    }
-    this.scene.syncWarLogisticsState?.();
-    return result;
-  }
-
-  /**
-   * 生成一小队敌视所有阵营的盗匪（野外释放俘虏 / 押送队被击溃四散共用）。
-   * 无实体工厂（大地图纯数据/无场景）时返回 spawned:0 与明确 code。
-   * @private
-   */
-  _spawnBanditSquad({ anchor = null, count = 1, prefix = 'bandit' } = {}) {
-    const scene = this.scene;
-    const factory = scene.entityFactory;
-    const definition = scene.gameLoader?.getRegistry?.('enemies')?.get?.('enemy.s01_bandit');
-    if (!factory || typeof factory.createEnemy !== 'function' || !definition) {
-      return { ok: true, spawned: 0, code: 'fieldSpawnUnavailable' };
-    }
-    const origin = anchor || scene.playerEntity?.getComponent?.('transform')?.position || { x: 0, y: 0 };
-    const spawnCount = Math.max(1, Math.min(12, Math.ceil(Math.max(1, Number(count) || 1) / 10)));
-    let spawned = 0;
-    for (let index = 0; index < spawnCount; index += 1) {
-      const unitId = `prisoner.${prefix}.${Date.now()}.${index}`;
-      const entity = factory.createEnemy({
-        ...JSON.parse(JSON.stringify(definition)),
-        id: unitId,
-        contentId: definition.id,
-        templateId: definition.templateId || definition.id,
-        position: { x: origin.x + 40 + index * 18, y: origin.y + 30 + (index % 3) * 16 },
-        faction: 'bandit'
-      });
-      if (!entity) continue;
-      entity.faction = 'bandit';
-      entity.factionId = 'bandit';
-      if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(entity);
-      else scene.entityStore?.add?.(entity);
-      scene.aiSystem?.activateAI?.(entity, definition.aiType || 'aggressive');
-      spawned += 1;
-    }
-    return { ok: true, spawned };
-  }
 
   /** 为招降武将寻找关卡敌人定义；只认显式 heroId/leaderHeroId，禁止按名字猜测。 */
   _resolveHeroEnemyDefinition(heroId) {
