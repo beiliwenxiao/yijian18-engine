@@ -1,4 +1,4 @@
-﻿/************************************************************
+/************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
  *
  * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
@@ -57,13 +57,12 @@ export const DEFAULT_MERIT_CONFIG = Object.freeze({
   // 战旗实物出售（卖给商店/其他人）：换铜钱；价格不得高于「上交军功 → 铜钱」折算价（防套利）
   trophySell: Object.freeze({ general: 300, famous: 750, lord: 1800 }),
   // 兑换（默认仅有军功 → 铜钱/军饷 单向）
-  // 本作 currency.copper 的 ledgerLabel 即「军饷」：铜钱/军饷同账本，合并展示为一个兑换项
   exchange: Object.freeze({
     copperPerMerit: 50,
-    armyPayPerMerit: 50,
+    armyPayPerMerit: 10,
     bidirectional: false,
     copperItemId: 'currency.copper',
-    armyPayItemId: 'currency.copper'
+    armyPayItemId: 'currency.army_pay'
   }),
   // 个人物品：无限货架
   personalShop: Object.freeze({ unlimited: true, limitPerItem: -1, restock: false, items: [] }),
@@ -619,7 +618,7 @@ export class MilitaryMeritSystem {
       ? String(operationId)
       : `merit:trophy:${itemInstanceId || customName || tierKey}`;
     if (this.appliedOperations.has(opKey)) {
-      return { ...clone(this.appliedOperations.get(opKey)), ok: true, idempotent: true };
+      return { ok: true, idempotent: true, ...clone(this.appliedOperations.get(opKey)) };
     }
     const value = Math.max(0, Math.floor(num(this.config.trophyTurnIn?.[tierKey], 0)));
     if (value <= 0) return { ok: false, code: 'trophyValueZero', tier: tierKey };
@@ -700,7 +699,7 @@ export class MilitaryMeritSystem {
       ? String(operationId)
       : `merit:sell-trophy:${itemInstanceId || customName || tierKey}`;
     if (this.appliedOperations.has(opKey)) {
-      return { ...clone(this.appliedOperations.get(opKey)), ok: true, idempotent: true };
+      return { ok: true, idempotent: true, ...clone(this.appliedOperations.get(opKey)) };
     }
     const value = Math.max(0, Math.floor(num(this.config.trophySell?.[tierKey], 0)));
     if (value <= 0) return { ok: false, code: 'trophySellValueZero', tier: tierKey };
@@ -782,13 +781,13 @@ export class MilitaryMeritSystem {
     }
     const rate = targetKey === 'copper'
       ? Math.max(0, num(this.config.exchange.copperPerMerit, 50))
-      : Math.max(0, num(this.config.exchange.armyPayPerMerit, 50));
+      : Math.max(0, num(this.config.exchange.armyPayPerMerit, 10));
     if (rate <= 0) return { ok: false, code: 'exchangeRateMissing', target: targetKey };
     const gained = Math.floor(spend * rate);
     if (gained <= 0) return { ok: false, code: 'exchangeTooSmall', target: targetKey };
     const opKey = operationId != null ? String(operationId) : null;
     if (opKey && this.appliedOperations.has(opKey)) {
-      return { ...clone(this.appliedOperations.get(opKey)), ok: true, idempotent: true };
+      return { ok: true, idempotent: true, ...clone(this.appliedOperations.get(opKey)) };
     }
     if (typeof applyGrant === 'function') {
       let granted;
@@ -890,7 +889,7 @@ export class MilitaryMeritSystem {
    * @param {string|null} [input.campId]
    * @param {number|null} [input.campLevel]
    * @param {string|null} [input.operationId]
-   * @param {Function|null} [input.applyGrants] - ({entry, quantity, source, campId, operationId}) => boolean|{ok:boolean}
+   * @param {Function|null} [input.applyGrants] - ({entry, quantity, source, campId}) => boolean|{ok:boolean}
    */
   purchase({
     entryId = null,
@@ -910,7 +909,7 @@ export class MilitaryMeritSystem {
     if (unitCost <= 0) return { ok: false, code: 'invalidPrice', entryId: entryKey };
     const opKey = operationId != null ? String(operationId) : null;
     if (opKey && this.appliedOperations.has(opKey)) {
-      return { ...clone(this.appliedOperations.get(opKey)), ok: true, idempotent: true };
+      return { ok: true, idempotent: true, ...clone(this.appliedOperations.get(opKey)) };
     }
     this._syncBatchCycle();
     const level = this._resolveCampLevel(campId, campLevel);
@@ -947,7 +946,7 @@ export class MilitaryMeritSystem {
     if (typeof applyGrants === 'function') {
       let granted;
       try {
-        granted = applyGrants({ entry: clone(entry), quantity: qty, source: entrySource, campId, operationId: opKey });
+        granted = applyGrants({ entry: clone(entry), quantity: qty, source: entrySource, campId });
       } catch (error) {
         return { ok: false, code: 'grantFailed', entryId: entryKey, message: String(error?.message || error) };
       }
@@ -1046,8 +1045,8 @@ export class MilitaryMeritSystem {
       {
         key: 'armyPay',
         label: '军饷',
-        rate: Math.max(0, num(cfg.armyPayPerMerit, 50)),
-        itemId: cfg.armyPayItemId || 'currency.copper'
+        rate: Math.max(0, num(cfg.armyPayPerMerit, 10)),
+        itemId: cfg.armyPayItemId || 'currency.army_pay'
       }
     ].filter(option => option.rate > 0);
     // 同一账本物品（如 Demo 的 currency.copper 同时是铜钱/军饷）合并为一个兑换项，避免同账本双价

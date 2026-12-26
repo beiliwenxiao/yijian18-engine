@@ -18,29 +18,25 @@
  * 领域边界（不依赖 Blackboard / 场景实体，全部经注入适配器）：
  * 1. armyStates：四 kind（army 军团 / city 城池 / pass 关隘 / camp 营寨）的纯数据运行态，
  *    字段对齐 spec §3 表（roster / deployment / order / morale / supply）。
- * 2. 军令（模块 15 后共 9 项）：一级 4 项（出征 = 行军 move / 攻击 attack / 伏兵 ambush /
- *    攻城 assault / 围城 siege / 劫掠 raid；驻守 defend；运输 transport；扎营 camp），
+ * 2. 五指令：attack（进攻）/ defend（防守）/ transport（运输）/ move（移动）/ camp（扎营），
  *    指令定义查 game.project.json 的 armyOrders.orders 表；另有战术撤军 retreat（士气代价）。
  * 3. 战略刻：500ms（config.tickMs）按 deltaMs 累积推进，不复用帧循环语义；
  *    每刻交给执行器（executors）推进，执行器返回 executing / completed / failed。
  * 4. 战前部署：army.deploy.commit 提交默认值（非战斗可改）、army.deploy.temp 本场临时覆盖、
  *    battle.deploy.lock 接战锁——锁后部署类改动一律 DEPLOYMENT_LOCKED。
  * 5. 将令（battleOrder）：只写 battleOrder，不写 order（战略指令跨场持续）；身份门控见
- *    `_resolveBattleIdentity`（当前按 BattleMode 推断；M6 v4.4 定稿：将令仅 takeover 受理，
- *    support / observe 一律无将令，见 m6-implementation/tasks.md §E6）。
+ *    `_resolveBattleIdentity`（当前按 BattleMode 推断，M6 支持 support 身份）。
  */
 
 import { BattleMode } from './BattleSystem.js';
-import { ARMY_ORDER_TYPES, buildArmyOrderDefinitions } from './ArmyCommandCatalog.js';
 
 /** armyStates 的单位类别（spec §3）。 */
 export const ARMY_UNIT_KINDS = Object.freeze(['army', 'city', 'pass', 'camp', 'banditLair']);
 
-/**
- * 战略军令键（模块 15：出征二级 move/attack/ambush/assault/siege/raid + 一级 defend/transport/camp）。
- * 单一配置源在 ArmyCommandCatalog，此处重导出保持既有 import 路径。
- */
-export { ARMY_ORDER_TYPES };
+/** 战略军令键（模块 15：出征二级 move/attack/ambush/assault/siege/raid + 一级 defend/transport/camp）。 */
+export const ARMY_ORDER_TYPES = Object.freeze([
+  'move', 'attack', 'ambush', 'assault', 'siege', 'raid', 'defend', 'transport', 'camp'
+]);
 
 /** 军团级战术撤军（非五指令；下达即扣 config.tacticalRetreatMorale 士气）。 */
 export const ARMY_TACTICAL_RETREAT = 'retreat';
@@ -55,9 +51,8 @@ export const ARMY_BATTLE_ORDER_STANCES = Object.freeze([
 
 /**
  * 可将令的战斗身份集合。
- * M6 v4.4 定稿：仅 takeover 受理将令（support / observe 一律无将令，见
- * `.trae/specs/military-supply-strategy/m6-implementation/tasks.md` §E6）；
- * BattleEntryService 的三身份 takeover / support / observe 本身不受影响。
+ * TODO(M6)：落地 support（支援）身份时，把 `'support'` 追加进本集合，
+ * 并在 `_resolveBattleIdentity` 增加 `BattleMode.SUPPORT → 'support'` 映射。
  */
 export const ARMY_BATTLE_ORDERS = Object.freeze(['takeover']);
 
@@ -67,13 +62,25 @@ export const DEPLOYMENT_LOCKED = 'DEPLOYMENT_LOCKED';
 /** 部署三件套的主将/副将可选槽位。 */
 export const DEPLOYMENT_SLOTS = Object.freeze(['front', 'mid', 'rear']);
 
-/** armyOrders 缺省表（game.project.json 未配置时兜底，由军令目录派生，与内容表同构）。 */
+/** armyOrders 缺省表（game.project.json 未配置时兜底，与内容表同构）。 */
 export const DEFAULT_ARMY_ORDER_CONFIG = Object.freeze({
   tickMs: 500,
   tacticalRetreatMorale: 3,
   marchSpeed: 120,
   arrivalRadius: 24,
-  orders: Object.freeze(buildArmyOrderDefinitions())
+  orders: Object.freeze([
+    // 出征二级六项（模块 15）：行军为默认项；攻城=抵达即单回合强攻，围城=按日围而不攻
+    Object.freeze({ key: 'move', label: '行军', executor: 'march', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'attack', label: '攻击', executor: 'march', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'ambush', label: '伏兵', executor: 'defend', requiresTarget: false, persistent: true }),
+    Object.freeze({ key: 'assault', label: '攻城', executor: 'march', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'siege', label: '围城', executor: 'march', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'raid', label: '劫掠', executor: 'march', requiresTarget: true, persistent: false }),
+    // 一级军令：驻守 / 运输（占位）/ 扎营
+    Object.freeze({ key: 'defend', label: '驻守', executor: 'defend', requiresTarget: false, persistent: true }),
+    Object.freeze({ key: 'transport', label: '运输', executor: 'transport', requiresTarget: true, persistent: false }),
+    Object.freeze({ key: 'camp', label: '扎营', executor: 'camp', requiresTarget: false, persistent: false })
+  ])
 });
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));

@@ -22,17 +22,7 @@
  * - 畅通：军团 → 最近己方补给点（城/营）的路径节点全为己方；
  * - 受威胁：路径畅通但邻接敌占节点，或敌军团贴近军团当前位置；
  * - 被切断：路径必穿敌占节点 / 无路可达 / 附近没有己方补给点。
- *
- * 军令清单来源：出征二级六项 / 一级战略四项由军令目录单一配置
- * （src/systems/ArmyCommandCatalog.js）派生，此处保留原导出路径供军团面板与既有调用方引用。
  */
-
-import {
-  ARMY_STRATEGIC_COMMANDS,
-  ARMY_EXPEDITION_COMMANDS
-} from './ArmyCommandCatalog.js';
-
-export { ARMY_STRATEGIC_COMMANDS, ARMY_EXPEDITION_COMMANDS };
 
 /** 姿态显示名（战场指挥五档与名册 COMPANION_STANCES 同步；另含剧情/AI 专用键）。 */
 export const ARMY_STANCE_LABELS = Object.freeze({
@@ -40,6 +30,19 @@ export const ARMY_STANCE_LABELS = Object.freeze({
   charge: '骑兵冲锋', retreat: '全军撤退', rescue: '抢救伤员', garrison: '驻防', flee: '快速逃命',
   ambush: '埋伏'
 });
+
+/**
+ * 出征二级军令（模块 15：军团军令一级「出征」的六个子项）。
+ * 键与 ArmyOrderSystem 同键；行军为默认项（不选子项直接松开 = 行军）。
+ */
+export const ARMY_EXPEDITION_COMMANDS = Object.freeze([
+  { key: 'move', label: '行军' },
+  { key: 'attack', label: '攻击' },
+  { key: 'ambush', label: '伏兵' },
+  { key: 'assault', label: '攻城' },
+  { key: 'siege', label: '围城' },
+  { key: 'raid', label: '劫掠' }
+]);
 
 /**
  * 语义化意图展示元数据（模块 15 · M15-1/M15-2 共用）：
@@ -52,6 +55,18 @@ export const ARMY_INTENT_META = Object.freeze({
   regroup: Object.freeze({ glyph: '❖', label: '跟随', color: '#6fb7ff' }),
   rescue: Object.freeze({ glyph: '✚', label: '抢救', color: '#ffd166' })
 });
+
+/**
+ * 军团军令（战略层一级 4 项，模块 15）：出征（二级六项）/ 驻守 / 运输 / 扎营。
+ * 场景军团详情面板与大地图指令环共用此清单；transport 本期占位（置灰）。
+ * 造车/购马/造箭塔/征兵/训练骑兵归营地政令（CampBuildPanel 政令页），不再进军团面板。
+ */
+export const ARMY_STRATEGIC_COMMANDS = Object.freeze([
+  { key: 'expedition', label: '出征', children: ARMY_EXPEDITION_COMMANDS },
+  { key: 'defend', label: '驻守', stance: 'hold' },
+  { key: 'transport', label: '运输', disabled: true },
+  { key: 'camp', label: '扎营' }
+]);
 
 /**
  * 缠斗兵力分界（2026-12-08 用户裁定）：敌方总兵力 / 我方总兵力。

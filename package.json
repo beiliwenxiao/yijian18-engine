@@ -7,9 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest",
-    "test:all": "vitest run && node --test test/s02ArmyPossession.test.js test/s02WoundDebuff.test.js test/s02ZhangjiaoSkills.test.js",
-    "test:node": "node --test test/s02ArmyPossession.test.js test/s02WoundDebuff.test.js test/s02ZhangjiaoSkills.test.js"
+    "test": "vitest"
   },
   "keywords": [
     "game",

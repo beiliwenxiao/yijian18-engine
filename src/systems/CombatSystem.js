@@ -23,13 +23,12 @@ import { CombatResolver } from './resolvers/CombatResolver.js';
 import { RNG } from '../core/RNG.js';
 import { setTimeoutFn } from '../core/Timers.js';
 import { isHostileTarget, isHostileFaction } from '../core/FactionRules.js';
+import { resolveSkillArea, isPointInSkillArea } from './SkillArea.js';
 import { resolveAoeRadiusScale, resolveBlockReduction } from './resolvers/AttributeMath.js';
 import { ignite } from './BurningStatus.js';
 import { resolveCounterMultiplier, resolveFormationCombat, DEFAULT_UNIT_COUNTER_TABLE } from './UnitCombatModifiers.js';
 import { resolveUnitClass } from './ArmyCommandSystem.js';
 import { classifyMeritKill } from './MilitaryMeritSystem.js';
-import { CombatPresentation } from './CombatPresentation.js';
-import { CombatSkillResolver } from './CombatSkillResolver.js';
 
 // 表现层随机：爆炸/碎片/飘血粒子（非玩法结算，非权威；结算随机走 combatRng）
 const fxRng = new RNG();
@@ -240,11 +239,6 @@ export class CombatSystem {
     // 战斗日志降频：同一 key 每 intervalMs 至多打印一条，避免多狼齐攻时同步 console 卡顿主线程。
     this._logThrottleMap = new Map();
     this._logThrottleInterval = 1000;
-
-    // 表现层（B3-11 从本类抽出的渲染与视觉反馈；字段仍挂在本实例上，方法同名转发）
-    this.presentation = new CombatPresentation(this);
-    // 技能效果求解（B3-11 从本类抽出的技能落地/伤害计算；服务与随机源仍在本实例上）
-    this.skillResolver = new CombatSkillResolver(this);
 
     Logger.log('CombatSystem: Initialized');
   }
@@ -708,6 +702,293 @@ export class CombatSystem {
     // 如果找到了最近的敌人，自动选中
     if (nearestEnemy) {
       this.selectTarget(nearestEnemy);
+    }
+  }
+
+  /**
+   * 渲染战斗系统UI
+   * @param {CanvasRenderingContext2D} ctx - 渲染上下文
+   */
+  render(ctx) {
+    // 渲染大规模战斗态势UI
+    if (this.largeBattle && this.largeBattle.active) {
+      this.renderBattleSituation(ctx);
+    }
+    
+    // 渲染目标高亮 - 已禁用
+    // if (this.selectedTarget) {
+    //   this.renderTargetHighlight(ctx, this.selectedTarget);
+    // }
+    
+    // 渲染目标框架UI - 已禁用（不再需要选中敌人）
+    // if (this.selectedTarget) {
+    //   this.renderTargetFrame(ctx, this.selectedTarget);
+    // }
+    
+    // 渲染伤害数字
+    this.renderDamageNumbers(ctx);
+
+    // Boss 攻击预警（telegraph）不在本 HUD 通道渲染：
+    // 预警框是世界坐标图形，必须在已应用相机变换的世界通道绘制
+    //（SceneRenderPipeline._renderWorldEffects），否则会画到屏幕外不可见。
+  }
+
+  /**
+   * Boss 攻击预警渲染：windup 进行中的敌人脚下画攻击范围 2.5D 虚线框，
+   * 框内泛红色（随前摇进度加深，逼近时红得刺眼）——直观传达「快打了，快出圈」。
+   * 框体尺寸全程固定不收缩：玩家看到多大危险区，结算就是多大危险区。
+   * @param {CanvasRenderingContext2D} ctx
+   */
+  renderAttackTelegraphs(ctx) {
+    if (this.attackTelegraphs.size === 0) return;
+    const now = this.now();
+    for (const [attackerId, telegraph] of this.attackTelegraphs) {
+      const elapsed = now - telegraph.startedAt;
+      // 兜底清理：脱战/AI 停止驱动后残留的过期条目（正常结算由 performAttack 消费，
+      // AI 驱动间隔远小于 2 倍前摇，超时未消费即视为孤儿）
+      if (elapsed >= telegraph.windupMs * 2) {
+        this.attackTelegraphs.delete(attackerId);
+        continue;
+      }
+      if (elapsed >= telegraph.windupMs) continue;
+      const attackerTransform = telegraph.attackerRef?.getComponent?.('transform');
+      const targetTransform = telegraph.targetRef?.getComponent?.('transform');
+      if (!attackerTransform) continue;
+      const remaining = 1 - elapsed / telegraph.windupMs;
+      // 泛红填充：前摇越深红越浓（0.18 → 0.52，含 globalAlpha 合成后约 0.11~0.31），
+      // 逼近结算时红得刺眼，边界与玩家技能指示器区分明显
+      const indicator = {
+        color: '#ff5555',
+        skillName: `${telegraph.name || '攻击'}预警`,
+        dashOffset: -now * 0.06,
+        life: 1,
+        fillColor: `rgba(255, 48, 48, ${(0.18 + 0.34 * (1 - remaining)).toFixed(3)})`
+      };
+      if (telegraph.shape === 'path' && targetTransform) {
+        // 路径形（扑击/冲刺）：从攻击者朝目标方向展开矩形虚线框（全程固定长度）
+        const dx = targetTransform.position.x - attackerTransform.position.x;
+        const dy = targetTransform.position.y - attackerTransform.position.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        const length = Math.max(telegraph.radius, telegraph.pathLength);
+        this.renderPathIndicator(ctx, {
+          type: 'path',
+          startX: attackerTransform.position.x,
+          startY: attackerTransform.position.y,
+          endX: attackerTransform.position.x + (dx / distance) * length,
+          endY: attackerTransform.position.y + (dy / distance) * length,
+          pathWidth: telegraph.pathWidth,
+          ...indicator
+        }, Math.min(1, remaining + 0.3));
+        continue;
+      }
+      if ((telegraph.shape === 'rect' || telegraph.shape === 'polygon') && telegraph.shapeData) {
+        // 矩形/多边形（技能形状编辑）：以攻击者位置为落点中心的轴对齐形状
+        this.renderShapeIndicator(ctx, {
+          type: telegraph.shape,
+          x: attackerTransform.position.x,
+          y: attackerTransform.position.y,
+          shapeData: telegraph.shapeData,
+          radius: telegraph.radius,
+          ...indicator
+        }, Math.min(1, remaining + 0.3));
+        continue;
+      }
+      // 圆形（默认）：攻击范围 2.5D 虚线椭圆（全程固定半径）
+      this.renderCircleIndicator(ctx, {
+        type: 'circle',
+        x: attackerTransform.position.x,
+        y: attackerTransform.position.y,
+        radius: telegraph.radius,
+        ...indicator
+      }, Math.min(1, remaining + 0.3));
+    }
+  }
+
+  /**
+   * 渲染伤害数字
+   * @param {CanvasRenderingContext2D} ctx - 渲染上下文
+   */
+  renderDamageNumbers(ctx) {
+    if (this.damageNumbers.length === 0) return;
+
+    const currentTime = this.now();
+    // 调试日志（每秒只输出一次）
+    if (this._lastDamageNumberLog == null || currentTime - this._lastDamageNumberLog > 1000) {
+      Logger.log(`[renderDamageNumbers] 正在渲染 ${this.damageNumbers.length} 个伤害数字`);
+      this._lastDamageNumberLog = currentTime;
+    }
+
+    ctx.save();
+
+    for (const dn of this.damageNumbers) {
+      // 转换为屏幕坐标
+      const screenPos = this.worldToScreen({ x: dn.x, y: dn.y });
+      const isWeaponCollision = typeof dn.damageType === 'string'
+        && dn.damageType.startsWith('武器碰撞');
+
+      // 调试：武器碰撞可能持续多帧，坐标日志最多每秒输出一次。
+      if (isWeaponCollision
+        && (this._lastWeaponCollisionRenderLog == null
+          || currentTime - this._lastWeaponCollisionRenderLog > 1000)) {
+        Logger.log(`[renderDamageNumbers] 武器碰撞伤害 世界坐标:(${dn.x.toFixed(0)}, ${dn.y.toFixed(0)}) -> 屏幕坐标:(${screenPos.x.toFixed(0)}, ${screenPos.y.toFixed(0)})`);
+        this._lastWeaponCollisionRenderLog = currentTime;
+      }
+
+      // 计算透明度（根据生命周期）
+      const alpha = dn.life / dn.maxLife;
+
+      // 计算缩放（开始时放大，然后缩小）
+      const scale = alpha > 0.8 ? 1.0 + (1.0 - alpha) * 2 : 1.0;
+
+      // 绘制数字
+      ctx.globalAlpha = alpha;
+      // 根据伤害类型选择颜色
+      if (dn.isHeal) {
+        ctx.fillStyle = '#00ff00'; // 治疗为绿色
+      } else if (dn.damage === 0) {
+        ctx.fillStyle = '#aaaaaa'; // 0伤害（格挡/Miss）为灰色
+      } else if (isWeaponCollision) {
+        ctx.fillStyle = '#ff6666'; // 武器碰撞为红色
+      } else {
+        ctx.fillStyle = '#ffff00'; // 普通伤害为黄色
+      }
+      ctx.strokeStyle = '#000000';
+      ctx.font = `bold ${Math.floor(24 * scale)}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+
+      // 构建显示文本：如果有伤害类型，显示"类型 -数值"，否则只显示"-数值"
+      let text;
+      if (dn.isHeal) {
+        text = `+${dn.damage}`;
+      } else if (dn.damage === 0) {
+        // 0伤害显示为格挡或Miss
+        if (dn.damageType && dn.damageType.includes('格挡')) {
+          text = '格挡';
+        } else if (dn.damageType && dn.damageType.includes('碰撞')) {
+          text = '碰撞';
+        } else {
+          text = 'Miss';
+        }
+      } else if (dn.damageType) {
+        text = `${dn.damageType} -${dn.damage}`;
+      } else {
+        text = `-${dn.damage}`;
+      }
+
+      // 描边
+      ctx.strokeText(text, screenPos.x, screenPos.y);
+      // 填充
+      ctx.fillText(text, screenPos.x, screenPos.y);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * 渲染目标高亮
+   * @param {CanvasRenderingContext2D} ctx - 渲染上下文
+   * @param {Entity} target - 目标实体
+   */
+  renderTargetHighlight(ctx, target) {
+    const transform = target.getComponent('transform');
+    if (!transform) return;
+    
+    // 转换为屏幕坐标
+    const screenPos = this.worldToScreen(transform.position);
+    
+    // 绘制高亮圆圈
+    ctx.save();
+    ctx.strokeStyle = this.highlightConfig.color;
+    ctx.lineWidth = this.highlightConfig.lineWidth;
+    ctx.beginPath();
+    ctx.arc(
+      screenPos.x,
+      screenPos.y,
+      this.highlightConfig.radius,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * 渲染目标框架UI
+   * @param {CanvasRenderingContext2D} ctx - 渲染上下文
+   * @param {Entity} target - 目标实体
+   */
+  renderTargetFrame(ctx, target) {
+    const stats = target.getComponent('stats');
+    if (!stats) return;
+    
+    // 目标框架位置（屏幕右上角）
+    const frameX = ctx.canvas.width - 250;
+    const frameY = 20;
+    const frameWidth = 230;
+    const frameHeight = 80;
+    
+    // 绘制背景
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(frameX, frameY, frameWidth, frameHeight);
+    
+    // 绘制边框
+    ctx.strokeStyle = '#ffff00';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(frameX, frameY, frameWidth, frameHeight);
+    
+    // 绘制目标名称
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText(target.name || 'Unknown', frameX + 10, frameY + 25);
+    
+    // 绘制等级
+    ctx.fillStyle = '#aaaaaa';
+    ctx.font = '14px Arial';
+    ctx.fillText(`Lv.${target.level || 1}`, frameX + 10, frameY + 45);
+    
+    // 绘制生命值条
+    const hpBarX = frameX + 10;
+    const hpBarY = frameY + 55;
+    const hpBarWidth = frameWidth - 20;
+    const hpBarHeight = 15;
+    
+    // 生命值条背景
+    ctx.fillStyle = '#333333';
+    ctx.fillRect(hpBarX, hpBarY, hpBarWidth, hpBarHeight);
+    
+    // 生命值条
+    const hpPercent = stats.hp / stats.maxHp;
+    ctx.fillStyle = this.getHealthBarColor(hpPercent);
+    ctx.fillRect(hpBarX, hpBarY, hpBarWidth * hpPercent, hpBarHeight);
+    
+    // 生命值文本
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '12px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `${Math.ceil(stats.hp)} / ${stats.maxHp}`,
+      hpBarX + hpBarWidth / 2,
+      hpBarY + hpBarHeight - 3
+    );
+    
+    ctx.restore();
+  }
+
+  /**
+   * 获取生命值条颜色
+   * @param {number} percent - 生命值百分比
+   * @returns {string}
+   */
+  getHealthBarColor(percent) {
+    if (percent > 0.5) {
+      return '#00ff00'; // 绿色
+    } else if (percent > 0.25) {
+      return '#ffff00'; // 黄色
+    } else {
+      return '#ff0000'; // 红色
     }
   }
 
@@ -1563,6 +1844,208 @@ export class CombatSystem {
   }
   
   /**
+   * 创建爆炸特效
+   * @param {Object} position - 位置 {x, y}
+   */
+  createExplosionEffect(position) {
+    if (!this.skillEffects || !this.skillEffects.particleSystem) return;
+    
+    const particleSystem = this.skillEffects.particleSystem;
+    
+    // 爆炸粒子
+    for (let i = 0; i < 30; i++) {
+      const angle = (i / 30) * Math.PI * 2;
+      const speed = 100 + fxRng.next() * 100;
+      
+      particleSystem.emit({
+        position: { x: position.x, y: position.y },
+        velocity: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+        life: 0.5 + fxRng.next() * 0.3,
+        size: 4 + fxRng.next() * 4,
+        color: fxRng.next() < 0.5 ? '#ff4444' : '#ffaa00',
+        alpha: 1.0,
+        gravity: 200
+      });
+    }
+    
+    // 中心闪光
+    for (let i = 0; i < 10; i++) {
+      particleSystem.emit({
+        position: { x: position.x, y: position.y },
+        velocity: { x: (fxRng.next() - 0.5) * 50, y: (fxRng.next() - 0.5) * 50 },
+        life: 0.3,
+        size: 8 + fxRng.next() * 8,
+        color: '#ffffff',
+        alpha: 1.0
+      });
+    }
+  }
+  
+  /**
+   * 创建切割特效
+   * @param {Object} position - 位置 {x, y}
+   */
+  createSliceEffect(position) {
+    if (!this.skillEffects || !this.skillEffects.particleSystem) return;
+    
+    const particleSystem = this.skillEffects.particleSystem;
+    
+    // 随机切割角度
+    const sliceAngle = fxRng.next() * Math.PI * 2;
+    
+    // 创建2-3块碎片
+    const numPieces = 2 + Math.floor(fxRng.next() * 2); // 2或3块
+    
+    for (let i = 0; i < numPieces; i++) {
+      // 碎片飞出方向（垂直于切割线）
+      const pieceAngle = sliceAngle + (i - numPieces / 2) * 0.5;
+      const speed = 80 + fxRng.next() * 60;
+      
+      // 创建多个粒子组成一块碎片
+      for (let j = 0; j < 8; j++) {
+        const offsetAngle = pieceAngle + (fxRng.next() - 0.5) * 0.3;
+        const offsetSpeed = speed + (fxRng.next() - 0.5) * 40;
+        
+        particleSystem.emit({
+          position: { 
+            x: position.x + (fxRng.next() - 0.5) * 10,
+            y: position.y + (fxRng.next() - 0.5) * 10
+          },
+          velocity: { 
+            x: Math.cos(offsetAngle) * offsetSpeed,
+            y: Math.sin(offsetAngle) * offsetSpeed
+          },
+          life: 0.6 + fxRng.next() * 0.3,
+          size: 5 + fxRng.next() * 5,
+          color: '#ff4444',
+          alpha: 1.0,
+          gravity: 250,
+          rotation: fxRng.next() * Math.PI * 2,
+          rotationSpeed: (fxRng.next() - 0.5) * 10
+        });
+      }
+    }
+    
+    // 血液飞溅效果
+    for (let i = 0; i < 15; i++) {
+      const angle = fxRng.next() * Math.PI * 2;
+      const speed = 60 + fxRng.next() * 80;
+      
+      particleSystem.emit({
+        position: { x: position.x, y: position.y },
+        velocity: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+        life: 0.4 + fxRng.next() * 0.2,
+        size: 2 + fxRng.next() * 3,
+        color: '#aa0000',
+        alpha: 0.8,
+        gravity: 300
+      });
+    }
+  }
+
+  /**
+   * 显示伤害数字
+   * @param {Object} position - 位置 {x, y}
+   * @param {number} damage - 伤害值
+   * @param {string} damageType - 伤害类型（可选）
+   */
+  showDamageNumber(position, damage, damageType = null) {
+    const currentTime = this.now();
+    const shouldLog = this._lastDamageNumberCreateLog == null
+      || currentTime - this._lastDamageNumberCreateLog > 1000;
+    // 调试日志保留，但高频群战时最多每秒输出一组。
+    if (shouldLog) {
+      Logger.log(`[showDamageNumber] 位置: (${position?.x?.toFixed(0)}, ${position?.y?.toFixed(0)}), 伤害: ${damage}, 类型: ${damageType}`);
+      this._lastDamageNumberCreateLog = currentTime;
+    }
+
+    // 武器碰撞的伤害数字显示在更高的位置，避免重叠
+    const isWeaponCollision = typeof damageType === 'string'
+      && damageType.startsWith('武器碰撞');
+    const yOffset = isWeaponCollision ? -50 : -20;
+
+    const damageNumber = {
+      x: position.x,
+      y: position.y + yOffset, // 从实体上方开始
+      damage: damage,
+      damageType: damageType, // 添加伤害类型
+      life: 2.0, // 生命周期（秒）
+      maxLife: 3.0,
+      velocity: { x: (fxRng.next() - 0.5) * 20, y: -50 } // 向上飘动
+    };
+
+    this.damageNumbers.push(damageNumber);
+    if (shouldLog) Logger.log(`[showDamageNumber] damageNumbers数组长度: ${this.damageNumbers.length}`);
+  }
+
+  /**
+   * 更新伤害数字
+   * @param {number} deltaTime - 帧间隔时间（秒）
+   */
+  updateDamageNumbers(deltaTime) {
+    // 更新所有伤害数字
+    for (let i = this.damageNumbers.length - 1; i >= 0; i--) {
+      const dn = this.damageNumbers[i];
+      
+      // 更新位置
+      dn.x += dn.velocity.x * deltaTime;
+      dn.y += dn.velocity.y * deltaTime;
+      
+      // 减速
+      dn.velocity.y += 100 * deltaTime; // 重力效果
+      
+      // 减少生命周期
+      dn.life -= deltaTime;
+      
+      // 移除过期的伤害数字
+      if (dn.life <= 0) {
+        this.damageNumbers.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * 播放受击效果
+   * @param {Entity} target - 目标
+   */
+  playHitEffect(target) {
+    const sprite = target.getComponent('sprite');
+    if (!sprite) return;
+    
+    // 简单的闪烁效果
+    sprite.flash = true;
+    sprite.flashTime = 0.2; // 闪烁持续时间
+    
+    setTimeoutFn(() => {
+      if (sprite) {
+        sprite.flash = false;
+      }
+    }, 200);
+  }
+
+  /**
+   * 播放受击动作（hurt）。
+   * 骨骼实体：由 PlayerSkeletonStateMapper / LPC 映射器读 entity._hurtAt 优先播 hurt 剪辑，
+   *   本方法不直接 playClip（避免与状态映射器的连续状态打架）。
+   * 序列帧实体：标准动作表有 hurt（旧表回退 hit）时直接播放，短暂后回归行走/待机。
+   * @param {Entity} target - 受击实体
+   */
+  _playHurtAnimation(target) {
+    const sprite = target.getComponent?.('sprite');
+    if (!sprite || sprite.isSkeleton === true) return;
+    const animations = sprite.animations;
+    if (!animations || typeof animations.has !== 'function') return;
+    const name = animations.has('hurt') ? 'hurt' : animations.has('hit') ? 'hit' : '';
+    if (!name) return;
+    sprite.playAnimation(name, true);
+    setTimeoutFn(() => {
+      if (sprite.currentAnimation === name) {
+        sprite.playAnimation(sprite.isWalking === true ? 'walk' : 'idle');
+      }
+    }, 220);
+  }
+
+  /**
    * 加载角色技能
    * @param {Entity} entity - 实体
    * @param {Array<string>} skillIds - 技能ID列表
@@ -1971,6 +2454,516 @@ export class CombatSystem {
   }
 
   /**
+   * 应用技能效果（单目标）
+   * @param {Entity} caster - 施法者
+   * @param {Entity} target - 目标
+   * @param {Object} skill - 技能数据
+   * @param {number} currentTime - 当前时间（毫秒）
+   */
+  applySkillEffects(caster, target, skill, currentTime, entities = []) {
+    const sprite = caster.getComponent('sprite');
+    const casterTransform = caster.getComponent('transform');
+    const targetTransform = target ? target.getComponent('transform') : null;
+    
+    // 播放技能动画
+    if (sprite && skill.animation) {
+      sprite.playAnimation(skill.animation);
+      
+      // 技能动画结束后恢复待机动画
+      setTimeoutFn(() => {
+        if (sprite.currentAnimation === skill.animation) {
+          sprite.playAnimation('idle');
+        }
+      }, skill.castTime * 1000 || 500);
+    }
+    
+    // 特殊技能处理：冲锋
+    if (skill.id === 'warrior_charge' && target && targetTransform) {
+      // 冲锋技能：快速移动到目标附近
+      const casterMovement = caster.getComponent('movement');
+      if (casterMovement) {
+        // 计算目标附近的位置（保持攻击范围）
+        const dx = targetTransform.position.x - casterTransform.position.x;
+        const dy = targetTransform.position.y - casterTransform.position.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        
+        if (distance > 0) {
+          // 移动到目标前方（保持40像素距离）
+          const targetDistance = 40;
+          const ratio = (distance - targetDistance) / distance;
+          const chargeX = casterTransform.position.x + dx * ratio;
+          const chargeY = casterTransform.position.y + dy * ratio;
+          
+          // 立即移动到目标位置
+          casterTransform.setPosition(chargeX, chargeY);
+        }
+      }
+      
+      // 创建冲锋特效
+      if (this.skillEffects) {
+        this.skillEffects.createSkillEffect(skill.id, casterTransform.position, targetTransform.position);
+      }
+      
+      // 应用伤害（传入技能名称作为伤害类型）
+      const damage = this.calculateSkillDamage(caster, target, skill);
+      this.applyDamage(target, damage, null, skill.name, {
+        sourceEntity: caster,
+        attackKind: 'skill-melee'
+      });
+      return;
+    }
+    
+    // 特殊技能处理：狼王冲刺撕咬 —— 蓄力预警结束后扑至目标附近，对落点范围结算
+    if (skill.id === 'wolf_dash_bite' && target && targetTransform) {
+      const casterMovement = caster.getComponent('movement');
+      if (casterMovement) {
+        const dx = targetTransform.position.x - casterTransform.position.x;
+        const dy = targetTransform.position.y - casterTransform.position.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance > 0) {
+          // 冲到目标身前保持 40px 距离（与 warrior_charge 同位移模式）
+          const keepDistance = 40;
+          const ratio = Math.max(0, (distance - keepDistance) / distance);
+          casterTransform.setPosition(
+            casterTransform.position.x + dx * ratio,
+            casterTransform.position.y + dy * ratio
+          );
+        }
+      }
+
+      // 冲撞落点特效（从扑击起点到落点）
+      if (this.skillEffects && casterTransform) {
+        this.skillEffects.createSkillEffect(skill.id, casterTransform.position, targetTransform.position);
+      }
+
+      // 落点范围结算（敌我判定按施法者相对计算，radius 即预警圈）；
+      // 冲撞附带击飞：与普攻扑击同源（aiProfile.telegraph.knockbackDistance，
+      // 狼王 100~200px），方向从冲撞者（扑击落定后位置）指向被撞者
+      const telegraphKb = caster.aiProfile?.telegraph?.knockbackDistance || {};
+      this.applyAOEDamage(caster, targetTransform.position, skill, entities || [], {
+        knockback: {
+          min: Number(telegraphKb.min) > 0 ? Number(telegraphKb.min) : 30,
+          max: Number(telegraphKb.max) > 0 ? Number(telegraphKb.max) : 50,
+          fromX: casterTransform.position.x,
+          fromY: casterTransform.position.y
+        }
+      });
+      return;
+    }
+
+    // 创建技能特效
+    if (this.skillEffects && casterTransform) {
+      const targetPos = targetTransform ? targetTransform.position : null;
+      
+      // 对于抛射物技能，延迟应用伤害直到命中
+      if (skill.type === 'physical' || skill.type === 'magic' || skill.type === 'attack') {
+        if (skill.range > 100 && target) {
+          // 远程技能，使用抛射物
+          this.skillEffects.createSkillEffect(
+            skill.id,
+            casterTransform.position,
+            targetPos,
+            () => {
+              // 命中回调（传入技能名称）
+              const damage = this.calculateSkillDamage(caster, target, skill);
+              this.applyDamage(target, damage, null, skill.name, {
+                sourceEntity: caster,
+                attackKind: 'skill-ranged'
+              });
+            }
+          );
+          return; // 伤害将在命中时应用
+        } else {
+          // 近战技能，立即创建特效
+          this.skillEffects.createSkillEffect(skill.id, casterTransform.position, targetPos);
+        }
+      } else {
+        // 非伤害技能
+        this.skillEffects.createSkillEffect(skill.id, casterTransform.position, targetPos);
+      }
+    }
+    
+    // 根据技能类型应用效果（canonical skills 的攻击类别为 'attack'，与旧 'physical'/'magic' 等价处理）
+    if (skill.type === 'physical' || skill.type === 'magic' || skill.type === 'attack') {
+      // 伤害技能（近战或没有特效系统）（传入技能名称）
+      if (target && skill.range <= 100) {
+        const damage = this.calculateSkillDamage(caster, target, skill);
+        this.applyDamage(target, damage, null, skill.name, {
+          sourceEntity: caster,
+          attackKind: 'skill-melee'
+        });
+      }
+    } else if (skill.type === 'heal') {
+      // 治疗技能
+      const healTarget = target || caster; // 如果没有目标，治疗自己
+      this.applyHeal(healTarget, skill, caster);
+    } else if (skill.type === 'buff') {
+      // Buff技能
+      this.applyBuff(caster, skill);
+    }
+    
+    // 应用额外效果
+    if (skill.effects && skill.effects.length > 0) {
+      for (const effect of skill.effects) {
+        this.applyEffect(caster, target, effect);
+      }
+    }
+  }
+
+  /**
+   * 应用AOE技能效果
+   * @param {Entity} caster - 施法者
+   * @param {Object} targetPos - 目标位置 {x, y}
+   * @param {Object} skill - 技能数据
+   * @param {number} currentTime - 当前时间（毫秒）
+   * @param {Array<Entity>} entities - 实体列表
+   */
+  applyAOESkillEffects(caster, targetPos, skill, currentTime, entities) {
+    const sprite = caster.getComponent('sprite');
+    const casterTransform = caster.getComponent('transform');
+    
+    // 播放技能动画
+    if (sprite && skill.animation) {
+      sprite.playAnimation(skill.animation);
+      
+      setTimeoutFn(() => {
+        if (sprite.currentAnimation === skill.animation) {
+          sprite.playAnimation('idle');
+        }
+      }, skill.castTime * 1000 || 500);
+    }
+    
+    // 治疗类技能统一治疗施法者及半径内非敌对实体，不依赖具体技能 ID。
+    if (skill.type === 'heal' || skill.id === 'heal') {
+      const radius = Math.max(0, Number(skill.aoeRadius ?? skill.radius) || 0);
+      const recipients = [caster];
+      for (const entity of entities || []) {
+        // 敌我判定统一走 isHostileTarget：施法者的敌对目标不治疗，
+        // 友军/同阵营（含敌方治疗者治疗同阵营狼群）按施法者相对计算。
+        if (!entity || entity === caster || isHostileTarget(caster, entity)) continue;
+        const transform = entity.getComponent?.('transform');
+        if (!transform || !casterTransform) continue;
+        const distance = Math.hypot(
+          transform.position.x - casterTransform.position.x,
+          transform.position.y - casterTransform.position.y
+        );
+        if (distance <= radius) recipients.push(entity);
+      }
+      for (const recipient of recipients) {
+        if (!recipient.getComponent?.('stats')) continue;
+        this.applyHeal(recipient, { healAmount: Number(skill.healAmount) || 0 }, caster);
+      }
+      if (this.skillEffects && casterTransform) {
+        this.skillEffects.createSkillEffect('strategist_talisman_water', casterTransform.position);
+      }
+      return;
+    }
+    
+    // 特殊处理：寒冰指（路径伤害）
+    if (skill.id === 'ice_finger') {
+      this.applyLinearPathDamage(caster, targetPos, skill, entities);
+      return;
+    }
+    
+    // 特殊处理：火焰掌/烈焰掌（主伤害 + 溅射；烈焰掌为 5 连发强化版）
+    if (skill.id === 'flame_palm' || skill.id === 'inferno_palm') {
+      this.applyFlamePalmDamage(caster, targetPos, skill, entities);
+      return;
+    }
+    
+    // 创建技能特效（抛射物飞向目标位置）
+    if (this.skillEffects && casterTransform) {
+      // 拷贝施法者位置，避免飞行期间玩家移动导致方向变化
+      const castPos = { x: casterTransform.position.x, y: casterTransform.position.y };
+      // 如果有抛射物速度，创建飞行特效
+      if (skill.projectileSpeed && skill.projectileSpeed > 0) {
+        this.skillEffects.createSkillEffect(
+          skill.id,
+          castPos,
+          targetPos,
+          () => {
+            // 命中回调：对范围内所有敌人造成伤害
+            this.applyAOEDamage(caster, targetPos, skill, entities, this._resolveSkillAoeOptions(caster, skill));
+          }
+        );
+      } else {
+        // 立即生效的AOE技能
+        this.skillEffects.createSkillEffect(skill.id, castPos, targetPos);
+        this.applyAOEDamage(caster, targetPos, skill, entities, this._resolveSkillAoeOptions(caster, skill));
+      }
+    } else {
+      // 没有特效系统，直接应用伤害
+      this.applyAOEDamage(caster, targetPos, skill, entities, this._resolveSkillAoeOptions(caster, skill));
+    }
+  }
+
+  /**
+   * 技能 AOE 附加选项（2026-12-15 T4 天崩地裂）：params.knockbackMin/Max 声明时，
+   * 以施法者位置为源点对范围内敌人附加击退飞行（复用狼王冲撞同一机制）。
+   * @param {Entity} caster
+   * @param {Object} skill - 已解析参数的技能定义
+   * @returns {{knockback?:{fromX:number,fromY:number,min:number,max:number}}}
+   */
+  _resolveSkillAoeOptions(caster, skill) {
+    const min = Number(skill.knockbackMin);
+    const max = Number(skill.knockbackMax);
+    if (!(max > 0)) return {};
+    const casterTransform = caster?.getComponent?.('transform');
+    if (!casterTransform) return {};
+    return {
+      knockback: {
+        fromX: casterTransform.position.x,
+        fromY: casterTransform.position.y,
+        min: min > 0 ? min : 30,
+        max
+      }
+    };
+  }
+  
+  /**
+   * 应用直线路径伤害（路径 + 终点）- 用于寒冰指等技能
+   * @param {Entity} caster - 施法者
+   * @param {Object} targetPos - 目标位置
+   * @param {Object} skill - 技能数据
+   * @param {Array<Entity>} entities - 实体列表
+   */
+  applyLinearPathDamage(caster, targetPos, skill, entities) {
+    const casterTransform = caster.getComponent('transform');
+    if (!casterTransform) return;
+    
+    // 创建特效
+    if (this.skillEffects) {
+      this.skillEffects.createSkillEffect(
+        skill.id,
+        casterTransform.position,
+        targetPos,
+        () => {
+          // 终点伤害
+          this.applyAOEDamage(caster, targetPos, {
+            ...skill,
+            damageMin: skill.finalDamageMin,
+            damageMax: skill.finalDamageMax,
+            aoeRadius: 50
+          }, entities);
+        }
+      );
+    }
+    
+    // 路径伤害检测
+    const dx = targetPos.x - casterTransform.position.x;
+    const dy = targetPos.y - casterTransform.position.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    
+    // 防止除以零
+    if (distance < 1) return;
+    
+    const dirX = dx / distance;
+    const dirY = dy / distance;
+    
+    // 检测路径上的敌人（敌我判定按施法者相对计算：玩家施法打敌方，敌方施法打玩家与友军）
+    const pathWidth = 30; // 路径宽度
+    const enemies = entities.filter(e => isHostileTarget(caster, e));
+    
+    for (const enemy of enemies) {
+      const enemyTransform = enemy.getComponent('transform');
+      if (!enemyTransform) continue;
+      
+      // 计算敌人到路径的距离
+      const ex = enemyTransform.position.x - casterTransform.position.x;
+      const ey = enemyTransform.position.y - casterTransform.position.y;
+      
+      // 投影到路径方向
+      const projection = ex * dirX + ey * dirY;
+      
+      // 如果投影在路径范围内
+      if (projection >= 0 && projection <= distance) {
+        // 计算垂直距离
+        const perpX = ex - projection * dirX;
+        const perpY = ey - projection * dirY;
+        const perpDist = Math.sqrt(perpX * perpX + perpY * perpY);
+        
+        // 如果在路径宽度内，造成路径伤害（传入技能名称+路径标记）
+        if (perpDist <= pathWidth) {
+          const pathDamage = this._rngInt(skill.damageMin, skill.damageMax);
+          this.applyDamage(enemy, pathDamage, null, `${skill.name}[路径]`);
+        }
+      }
+    }
+  }
+  
+  /**
+   * 应用火焰掌伤害（主伤害 + 溅射）
+   * @param {Entity} caster - 施法者
+   * @param {Object} targetPos - 目标位置
+   * @param {Object} skill - 技能数据
+   * @param {Array<Entity>} entities - 实体列表
+   */
+  applyFlamePalmDamage(caster, targetPos, skill, entities) {
+    const casterTransform = caster.getComponent('transform');
+    if (!casterTransform) return;
+    
+    // 拷贝施法者位置，避免飞行期间玩家移动导致方向变化
+    const castPos = { x: casterTransform.position.x, y: casterTransform.position.y };
+    
+    // 创建特效
+    if (this.skillEffects) {
+      this.skillEffects.createSkillEffect(
+        skill.id,
+        castPos,
+        targetPos,
+        () => {
+          // 主火焰伤害
+          this.applyAOEDamage(caster, targetPos, skill, entities);
+          
+          // 溅射小火焰伤害（敌我判定按施法者相对计算；溅射半径可由技能定义覆盖）
+          const splashRadius = Number(skill.splashRadius) > 0 ? Number(skill.splashRadius) : 80;
+          const enemies = entities.filter(e => {
+            if (!isHostileTarget(caster, e)) return false;
+
+            const transform = e.getComponent('transform');
+            if (!transform) return false;
+            
+            const dx = transform.position.x - targetPos.x;
+            const dy = transform.position.y - targetPos.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            return distance <= splashRadius;
+          });
+          
+          // 对每个敌人造成溅射伤害（传入技能名称+溅射标记）
+          for (const enemy of enemies) {
+            const splashDamage = this._rngInt(skill.splashDamageMin, skill.splashDamageMax);
+            
+            this.applyDamage(enemy, splashDamage, null, `${skill.name}[溅射]`);
+          }
+        }
+      );
+    }
+  }
+
+  /**
+   * 应用AOE伤害
+   * @param {Entity} caster - 施法者
+   * @param {Object} centerPos - 中心位置 {x, y}
+   * @param {Object} skill - 技能数据
+   * @param {Array<Entity>} entities - 实体列表
+   * @param {Object} [options] - { knockback: { min, max, fromX, fromY } } 冲撞类 AOE 附带击飞
+   */
+  applyAOEDamage(caster, centerPos, skill, entities, options = {}) {
+    // AOE 形状归一化：circle（缺省）/rect/polygon，半径兜底与历史行为一致。
+    // M3 谋略/统御/兵势半径派生（resolveAoeRadiusScale）：零属性 = 基准 1.0×，仅作用 circle。
+    const area = resolveSkillArea(skill, undefined, { radiusScale: this._resolveAoeRadiusScale(caster) });
+
+    // 查找范围内的所有敌人（敌我判定按施法者相对计算：玩家 AOE 打敌方阵营，
+    // 敌方施法者打玩家与友军；友方守卫 faction friendly 对任何人非敌对）
+    const enemies = entities.filter(e => {
+      if (!isHostileTarget(caster, e)) return false;
+
+      const transform = e.getComponent('transform');
+      if (!transform) return false;
+
+      // 按技能形状判定命中（相对落点中心的偏移）
+      return isPointInSkillArea(
+        area,
+        transform.position.x - centerPos.x,
+        transform.position.y - centerPos.y
+      );
+    });
+    
+    Logger.log(`AOE技能 ${skill.name} 命中 ${enemies.length} 个敌人`);
+    
+    // 对每个敌人造成伤害（传入技能名称）；M4 目标衰减：第 n 个目标 ×(1 − 0.06·(n−1)) 下限 0.55
+    const kb = options.knockback || null;
+    let targetIndex = 0;
+    for (const enemy of enemies) {
+      targetIndex += 1;
+      const damage = this.calculateSkillDamage(caster, enemy, skill, { targetIndex });
+      this.applyDamage(enemy, damage, null, skill.name);
+      // 冲撞类 AOE 附带击飞（狼王冲刺撕咬等）：沿冲撞者→目标方向弹飞滑行
+      //（与普攻扑击落地 _pounceTargetOnLanding 同一击飞机制）
+      if (kb && !enemy.isDead && !enemy.isDying) {
+        const enemyTransform = enemy.getComponent('transform');
+        const away = enemyTransform
+          ? Math.hypot(enemyTransform.position.x - kb.fromX, enemyTransform.position.y - kb.fromY)
+          : 0;
+        if (enemyTransform && away > 1) {
+          const kbMin = Number(kb.min) > 0 ? Number(kb.min) : 30;
+          const kbMax = Math.max(kbMin, Number(kb.max) > 0 ? Number(kb.max) : 50);
+          const flightDistance = kbMin + fxRng.next() * (kbMax - kbMin);
+          this.applyKnockbackFlight(
+            enemy,
+            { x: (enemyTransform.position.x - kb.fromX) / away, y: (enemyTransform.position.y - kb.fromY) / away },
+            flightDistance,
+            Math.max(160, Math.round(flightDistance * 1.1))
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * 计算技能伤害
+   * @param {Entity} caster - 施法者
+   * @param {Entity} target - 目标
+   * @param {Object} skill - 技能数据
+   * @returns {number} 伤害值
+   */
+  calculateSkillDamage(caster, target, skill, options = {}) {
+    const casterStats = caster.getComponent('stats');
+    const targetStats = target.getComponent('stats');
+    
+    if (!casterStats || !targetStats) return 0;
+    
+    // 获取修改后的属性（考虑状态效果）
+    let attack = casterStats.attack;
+    let defense = targetStats.defense;
+    
+    if (this.statusEffectSystem) {
+      const modifiedCasterStats = this.statusEffectSystem.getModifiedStats(caster);
+      const modifiedTargetStats = this.statusEffectSystem.getModifiedStats(target);
+      attack = modifiedCasterStats.attack;
+      defense = modifiedTargetStats.defense;
+    }
+    
+    // 委托 CombatResolver.resolveSkillAttack 做权威结算（§13 约定5）
+    // damageMin/damageMax 定值随机、attack×倍率、physical 减防、min 1 等逻辑均在 Resolver 内镜像。
+    const result = CombatResolver.resolveSkillAttack({
+      caster: {
+        attack,
+        element: casterStats.getMainElement(),
+        moraleMultiplier: casterStats.moraleMultiplier || 1,
+        // M4 主伤害公式：20·L(谋略) 项
+        intelligence: casterStats.intelligence || 0
+      },
+      target: {
+        defense,
+        hp: targetStats.hp,
+        moraleMultiplier: targetStats.moraleMultiplier || 1,
+        // M4 看破（D8）：目标侧技能减伤 = 30%·L(目标谋略)
+        intelligence: targetStats.intelligence || 0
+      },
+      skill
+    }, {
+      rng: this.combatRng || null,
+      // M4 军团气势乘区（操控实体施法时注入，AI 施法者按 0）与 AOE 目标衰减序号
+      troopPressure: caster === this.playerEntity
+        ? Math.max(0, Number(this.getTroopPressure?.()) || 0)
+        : 0,
+      targetIndex: options.targetIndex,
+      unitCalc: this.unitSystem
+        ? (a, t, dmg) => this.unitSystem.calculateUnitDamage(casterStats, targetStats, dmg)
+        : null,
+      elementCalc: this.elementSystem
+        ? (a, t, el, dmg) => this.elementSystem.calculateElementDamage(casterStats, targetStats, el, dmg)
+        : null
+    });
+    const commanderMultiplier = this._resolveCommanderDamageMultiplier(caster, target);
+    return result.damage > 0 && commanderMultiplier !== 1
+      ? Math.max(1, Math.round(result.damage * commanderMultiplier))
+      : result.damage;
+  }
+
+  /**
    * 应用治疗
    * @param {Entity} target - 目标
    * @param {Object} skill - 技能数据
@@ -2002,6 +2995,25 @@ export class CombatSystem {
       this.showHealNumber(transform.position, actualHeal);
     }
     return actualHeal;
+  }
+
+  /**
+   * 显示治疗数字
+   * @param {Object} position - 位置 {x, y}
+   * @param {number} amount - 治疗量
+   */
+  showHealNumber(position, amount) {
+    const healNumber = {
+      x: position.x,
+      y: position.y - 20,
+      damage: amount,
+      life: 1.0,
+      maxLife: 1.0,
+      velocity: { x: (fxRng.next() - 0.5) * 20, y: -50 },
+      isHeal: true // 标记为治疗数字
+    };
+    
+    this.damageNumbers.push(healNumber);
   }
 
   /**
@@ -2373,6 +3385,23 @@ export class CombatSystem {
     return Math.max(0, Math.min(1, progress));
   }
 
+  /**
+   * 世界坐标转屏幕坐标
+   * @param {Object} worldPos - 世界坐标 {x, y}
+   * @returns {Object} 屏幕坐标 {x, y}
+   */
+  worldToScreen(worldPos) {
+    if (!this.camera) {
+      return { x: worldPos.x, y: worldPos.y };
+    }
+    
+    const viewBounds = this.camera.getViewBounds();
+    return {
+      x: worldPos.x - viewBounds.left,
+      y: worldPos.y - viewBounds.top
+    };
+  }
+
   // ==================== 大规模战斗系统 ====================
 
   /**
@@ -2716,6 +3745,96 @@ export class CombatSystem {
   }
 
   /**
+   * 渲染战场态势UI
+   * @param {CanvasRenderingContext2D} ctx - 渲染上下文
+   */
+  renderBattleSituation(ctx) {
+    if (!this.largeBattle || !this.largeBattle.active) return;
+
+    const situation = this.getBattleSituation();
+    if (!situation) return;
+
+    // 战场态势面板位置（屏幕左上角）
+    const panelX = 20;
+    const panelY = 20;
+    const panelWidth = 250;
+    const panelHeight = 120;
+
+    ctx.save();
+
+    // 绘制背景
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+
+    // 绘制边框
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+    // 绘制标题
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText('战场态势', panelX + 10, panelY + 25);
+
+    // 绘制单位数量
+    ctx.font = '14px Arial';
+    ctx.fillStyle = '#00ff00';
+    ctx.fillText(`友军: ${situation.aliveAllies}`, panelX + 10, panelY + 50);
+
+    ctx.fillStyle = '#ff0000';
+    ctx.fillText(`敌军: ${situation.aliveEnemies}`, panelX + 130, panelY + 50);
+
+    // 绘制士气条
+    const moraleBarY = panelY + 65;
+    const moraleBarHeight = 15;
+
+    // 友军士气
+    ctx.fillStyle = '#333333';
+    ctx.fillRect(panelX + 10, moraleBarY, 100, moraleBarHeight);
+    ctx.fillStyle = '#00ff00';
+    ctx.fillRect(panelX + 10, moraleBarY, situation.allyMorale, moraleBarHeight);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '12px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('友军士气', panelX + 60, moraleBarY + 12);
+
+    // 敌军士气
+    ctx.fillStyle = '#333333';
+    ctx.fillRect(panelX + 130, moraleBarY, 100, moraleBarHeight);
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(panelX + 130, moraleBarY, situation.enemyMorale, moraleBarHeight);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('敌军士气', panelX + 180, moraleBarY + 12);
+
+    // 绘制战场态势指示器
+    const indicatorY = panelY + 95;
+    const indicatorWidth = 200;
+    const indicatorX = panelX + 25;
+
+    // 背景
+    ctx.fillStyle = '#333333';
+    ctx.fillRect(indicatorX, indicatorY, indicatorWidth, 10);
+
+    // 态势指示器（-1到1映射到0到200）
+    const indicatorPos = indicatorX + (situation.situation + 1) * 100;
+    ctx.fillStyle = situation.situation > 0 ? '#00ff00' : '#ff0000';
+    ctx.beginPath();
+    ctx.arc(indicatorPos, indicatorY + 5, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 中线
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(indicatorX + 100, indicatorY);
+    ctx.lineTo(indicatorX + 100, indicatorY + 10);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
    * 结束大规模战斗
    */
   endLargeScaleBattle() {
@@ -2952,6 +4071,57 @@ export class CombatSystem {
   }
 
   /**
+   * 创建武器碰撞火花特效
+   * @param {number} x - X坐标
+   * @param {number} y - Y坐标
+   */
+  createWeaponClashEffect(x, y) {
+    if (!this.skillEffects || !this.skillEffects.particleSystem) return;
+    
+    this.skillEffects.particleSystem.emitBurst(
+      {
+        position: { x, y },
+        velocity: { x: 0, y: 0 },
+        life: 300,
+        size: 5,
+        color: '#ffff00',
+        gravity: 0
+      },
+      20,
+      {
+        velocityRange: { min: 100, max: 180 },
+        angleRange: { min: 0, max: Math.PI * 2 },
+        sizeRange: { min: 3, max: 7 }
+      }
+    );
+  }
+
+  /**
+   * 创建武器击中特效
+   * @param {Object} position - 位置 {x, y}
+   */
+  createWeaponHitEffect(position) {
+    if (!this.skillEffects || !this.skillEffects.particleSystem) return;
+    
+    this.skillEffects.particleSystem.emitBurst(
+      {
+        position: { ...position },
+        velocity: { x: 0, y: 0 },
+        life: 400,
+        size: 4,
+        color: '#ff8800',
+        gravity: 50
+      },
+      12,
+      {
+        velocityRange: { min: 60, max: 120 },
+        angleRange: { min: 0, max: Math.PI * 2 },
+        sizeRange: { min: 3, max: 6 }
+      }
+    );
+  }
+
+  /**
    * 获取武器尖端位置
    * @param {Object} entityPos - 实体位置 {x, y}
    * @param {number} weaponAngle - 武器角度（弧度）
@@ -2978,6 +4148,263 @@ export class CombatSystem {
     // 应用击退
     transform.position.x += direction.x * strength;
     transform.position.y += direction.y * strength;
+  }
+
+  /**
+   * 添加技能影响范围指示器
+   * @param {Object} casterPos - 施法者位置 {x, y}
+   * @param {Object} targetPos - 技能落点位置 {x, y}
+   * @param {Object} skill - 技能数据
+   */
+  addSkillRangeIndicator(casterPos, targetPos, skill) {
+    const color = this.skillColorMap[skill.effectType] || '#ffff00';
+    
+    // 治疗和打坐不显示范围
+    if (skill.id === 'heal' || skill.id === 'meditation') return;
+    
+    // 寒冰指：线性路径 + 终点圆
+    if (skill.id === 'ice_finger') {
+      this.skillRangeIndicators.push({
+        type: 'path',
+        startX: casterPos.x,
+        startY: casterPos.y,
+        endX: targetPos.x,
+        endY: targetPos.y,
+        pathWidth: 30,
+        endRadius: 50,
+        color: color,
+        life: 2.0,
+        maxLife: 2.0,
+        dashOffset: 0,
+        skillName: skill.name
+      });
+      return;
+    }
+    
+    // 火焰掌：主AOE + 溅射范围
+    if (skill.id === 'flame_palm') {
+      this.skillRangeIndicators.push({
+        type: 'circle',
+        x: targetPos.x,
+        y: targetPos.y,
+        radius: skill.aoeRadius || 150,
+        color: color,
+        life: 2.0,
+        maxLife: 2.0,
+        dashOffset: 0,
+        skillName: skill.name
+      });
+      // 溅射范围（内圈）
+      this.skillRangeIndicators.push({
+        type: 'circle',
+        x: targetPos.x,
+        y: targetPos.y,
+        radius: 80,
+        color: '#ffaa00',
+        life: 2.0,
+        maxLife: 2.0,
+        dashOffset: 0,
+        skillName: '溅射'
+      });
+      return;
+    }
+    
+    // 其他AOE技能：圆形范围
+    const aoeRadius = skill.aoeRadius || 150;
+    this.skillRangeIndicators.push({
+      type: 'circle',
+      x: targetPos.x,
+      y: targetPos.y,
+      radius: aoeRadius,
+      color: color,
+      life: 2.0,
+      maxLife: 2.0,
+      dashOffset: 0,
+      skillName: skill.name
+    });
+  }
+
+  /**
+   * 更新技能范围指示器
+   * @param {number} deltaTime - 帧间隔时间（秒）
+   */
+  updateSkillRangeIndicators(deltaTime) {
+    for (let i = this.skillRangeIndicators.length - 1; i >= 0; i--) {
+      const indicator = this.skillRangeIndicators[i];
+      indicator.life -= deltaTime;
+      // 虚线旋转动画
+      indicator.dashOffset += deltaTime * 20;
+      if (indicator.life <= 0) {
+        this.skillRangeIndicators.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * 渲染技能影响范围指示器（在世界坐标系中调用）
+   * @param {CanvasRenderingContext2D} ctx - 渲染上下文（已应用相机变换）
+   */
+  renderSkillRangeIndicators(ctx) {
+    if (this.skillRangeIndicators.length === 0) return;
+
+    ctx.save();
+    for (const indicator of this.skillRangeIndicators) {
+      // 根据剩余生命计算透明度（最后0.5秒淡出）
+      let alpha = 1.0;
+      if (indicator.life < 0.5) {
+        alpha = indicator.life / 0.5;
+      }
+
+      if (indicator.type === 'path') {
+        // 线性路径指示器（寒冰指）
+        this.renderPathIndicator(ctx, indicator, alpha);
+      } else {
+        // 圆形AOE指示器
+        this.renderCircleIndicator(ctx, indicator, alpha);
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 渲染矩形/多边形范围指示器（技能形状编辑产物；2.5D Y 压扁与圆形指示器同风格）
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Object} indicator - { type:'rect'|'polygon', x, y, shapeData, radius, color, skillName, fillColor, dashOffset }
+   * @param {number} alpha
+   */
+  renderShapeIndicator(ctx, indicator, alpha) {
+    const shapeData = indicator.shapeData || {};
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.6;
+    ctx.strokeStyle = indicator.color;
+    ctx.lineWidth = 5;
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -indicator.dashOffset;
+
+    // 2.5D：Y 方向压扁 0.5 模拟俯视透视（以中心为基准）
+    const flattenY = value => indicator.y + value * 0.5;
+    ctx.beginPath();
+    if (indicator.type === 'rect') {
+      const hw = Math.max(8, Number(shapeData.width) || 0) / 2;
+      const hh = Math.max(8, Number(shapeData.height) || 0) / 2;
+      ctx.moveTo(indicator.x - hw, flattenY(-hh));
+      ctx.lineTo(indicator.x + hw, flattenY(-hh));
+      ctx.lineTo(indicator.x + hw, flattenY(hh));
+      ctx.lineTo(indicator.x - hw, flattenY(hh));
+    } else {
+      const points = Array.isArray(shapeData.points) ? shapeData.points : [];
+      if (points.length < 3) { ctx.restore(); return; }
+      points.forEach(([px, py], index) => {
+        if (index === 0) ctx.moveTo(indicator.x + px, flattenY(py));
+        else ctx.lineTo(indicator.x + px, flattenY(py));
+      });
+    }
+    ctx.closePath();
+    if (indicator.fillColor) {
+      ctx.fillStyle = indicator.fillColor;
+      ctx.fill();
+    }
+    ctx.stroke();
+
+    // 技能名称（顶点外接半径上方）
+    ctx.setLineDash([]);
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.fillStyle = indicator.color;
+    ctx.font = 'bold 12px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(indicator.skillName, indicator.x, indicator.y - (indicator.radius || 40) * 0.5 - 8);
+    ctx.restore();
+  }
+
+  /**
+   * 渲染圆形范围指示器
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Object} indicator
+   * @param {number} alpha
+   */
+  renderCircleIndicator(ctx, indicator, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.6;
+    ctx.strokeStyle = indicator.color;
+    ctx.lineWidth = 5;
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -indicator.dashOffset;
+
+    // 2.5D椭圆（纵向压扁0.5，模拟俯视透视）
+    ctx.beginPath();
+    ctx.ellipse(indicator.x, indicator.y, indicator.radius, indicator.radius * 0.5, 0, 0, Math.PI * 2);
+    // 内部泛色填充（可选）：攻击预警用，玩家技能指示器不传 fillColor 不受影响
+    if (indicator.fillColor) {
+      ctx.fillStyle = indicator.fillColor;
+      ctx.fill();
+    }
+    ctx.stroke();
+
+    // 技能名称
+    ctx.setLineDash([]);
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.fillStyle = indicator.color;
+    ctx.font = 'bold 12px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(indicator.skillName, indicator.x, indicator.y - indicator.radius * 0.5 - 8);
+    ctx.restore();
+  }
+
+  /**
+   * 渲染路径范围指示器（寒冰指）
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Object} indicator
+   * @param {number} alpha
+   */
+  renderPathIndicator(ctx, indicator, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.5;
+    ctx.strokeStyle = indicator.color;
+    ctx.lineWidth = 5;
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -indicator.dashOffset;
+
+    // 计算路径方向
+    const dx = indicator.endX - indicator.startX;
+    const dy = indicator.endY - indicator.startY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 1) { ctx.restore(); return; }
+
+    // 2.5D法线：Y方向压扁0.5模拟俯视透视
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const hw = indicator.pathWidth; // 半宽
+    // 应用2.5D压扁到法线的Y分量
+    const nx25d = nx;
+    const ny25d = ny * 0.5;
+
+    // 绘制路径矩形（2.5D虚线边框）
+    ctx.beginPath();
+    ctx.moveTo(indicator.startX + nx25d * hw, indicator.startY + ny25d * hw);
+    ctx.lineTo(indicator.endX + nx25d * hw, indicator.endY + ny25d * hw);
+    ctx.lineTo(indicator.endX - nx25d * hw, indicator.endY - ny25d * hw);
+    ctx.lineTo(indicator.startX - nx25d * hw, indicator.startY - ny25d * hw);
+    ctx.closePath();
+    // 内部泛色填充（可选）：攻击预警用，玩家技能指示器不传 fillColor 不受影响
+    if (indicator.fillColor) {
+      ctx.fillStyle = indicator.fillColor;
+      ctx.fill();
+    }
+    ctx.stroke();
+
+    // 终点AOE椭圆（2.5D）
+    ctx.beginPath();
+    ctx.ellipse(indicator.endX, indicator.endY, indicator.endRadius, indicator.endRadius * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 技能名称
+    ctx.setLineDash([]);
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.fillStyle = indicator.color;
+    ctx.font = 'bold 12px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(indicator.skillName, indicator.endX, indicator.endY - indicator.endRadius * 0.5 - 8);
+    ctx.restore();
   }
 
   // ==================== 战斗状态管理 ====================
@@ -3310,40 +4737,5 @@ export class CombatSystem {
       }
     }
   }
-
-  // ── 表现层转发（B3-11：实现已抽到 CombatPresentation；保留同名方法兼容外部调用） ──
-
-  // ── 技能效果求解转发（B3-11：实现已抽到 CombatSkillResolver；保留同名方法兼容既有调用方） ──
-  applySkillEffects(caster, target, skill, currentTime, entities = []) { this.skillResolver.applySkillEffects(caster, target, skill, currentTime, entities); }
-  applyAOESkillEffects(caster, targetPos, skill, currentTime, entities) { this.skillResolver.applyAOESkillEffects(caster, targetPos, skill, currentTime, entities); }
-  applyLinearPathDamage(caster, targetPos, skill, entities) { this.skillResolver.applyLinearPathDamage(caster, targetPos, skill, entities); }
-  applyFlamePalmDamage(caster, targetPos, skill, entities) { this.skillResolver.applyFlamePalmDamage(caster, targetPos, skill, entities); }
-  applyAOEDamage(caster, centerPos, skill, entities, options = {}) { this.skillResolver.applyAOEDamage(caster, centerPos, skill, entities, options); }
-  calculateSkillDamage(caster, target, skill, options = {}) { return this.skillResolver.calculateSkillDamage(caster, target, skill, options); }
-
-  render(ctx) { this.presentation.render(ctx); }
-  renderAttackTelegraphs(ctx) { this.presentation.renderAttackTelegraphs(ctx); }
-  renderDamageNumbers(ctx) { this.presentation.renderDamageNumbers(ctx); }
-  renderTargetHighlight(ctx, target) { this.presentation.renderTargetHighlight(ctx, target); }
-  renderTargetFrame(ctx, target) { this.presentation.renderTargetFrame(ctx, target); }
-  getHealthBarColor(percent) { return this.presentation.getHealthBarColor(percent); }
-  createExplosionEffect(position) { this.presentation.createExplosionEffect(position); }
-  createSliceEffect(position) { this.presentation.createSliceEffect(position); }
-  showDamageNumber(position, damage, damageType = null) { this.presentation.showDamageNumber(position, damage, damageType); }
-  updateDamageNumbers(deltaTime) { this.presentation.updateDamageNumbers(deltaTime); }
-  playHitEffect(target) { this.presentation.playHitEffect(target); }
-  _playHurtAnimation(target) { this.presentation.playHurtAnimation(target); }
-  showHealNumber(position, amount) { this.presentation.showHealNumber(position, amount); }
-  worldToScreen(worldPos) { return this.presentation.worldToScreen(worldPos); }
-  renderBattleSituation(ctx) { this.presentation.renderBattleSituation(ctx); }
-  createWeaponClashEffect(x, y) { this.presentation.createWeaponClashEffect(x, y); }
-  createWeaponHitEffect(position) { this.presentation.createWeaponHitEffect(position); }
-  addSkillRangeIndicator(casterPos, targetPos, skill) { this.presentation.addSkillRangeIndicator(casterPos, targetPos, skill); }
-  updateSkillRangeIndicators(deltaTime) { this.presentation.updateSkillRangeIndicators(deltaTime); }
-  renderSkillRangeIndicators(ctx) { this.presentation.renderSkillRangeIndicators(ctx); }
-  renderShapeIndicator(ctx, indicator, alpha) { this.presentation.renderShapeIndicator(ctx, indicator, alpha); }
-  renderCircleIndicator(ctx, indicator, alpha) { this.presentation.renderCircleIndicator(ctx, indicator, alpha); }
-  renderPathIndicator(ctx, indicator, alpha) { this.presentation.renderPathIndicator(ctx, indicator, alpha); }
-
 }
 

@@ -127,53 +127,15 @@ function clearEntitySquadProps(entity) {
   entity.npcSquadSlot = 0;
 }
 
-const BEAST_TEMPLATE_PATTERN = /(wild_wolf|wild_dog|small_game|rabbit|hare|beast|wolf)/i;
-
-function isBeastTemplate(value) {
-  return BEAST_TEMPLATE_PATTERN.test(String(value || ''));
-}
-
-/**
- * 是否非军队个体（野兽/小怪）：不进入队伍编制，不分配旗手/队伍血条。
- * 依据内容库 npcType（EntityFactory 透传）：
- * - monster：明确小怪（野兔、野狼等）→ 单独个体；
- * - monster_boss：野兽类 BOSS（如狼王，template 为野兽模板）→ 单独个体；人形 BOSS 仍按军队将领编组；
- * - 无 npcType 的旧数据：按野兽模板 / 怪物标签兜底。
- */
-function isSolitaryNonArmyNpc(entity) {
-  const npcType = String(entity?.npcType || '').trim().toLowerCase();
-  if (npcType === 'monster') return true;
-  const templateId = entity?.templateId;
-  const definitionId = entity?.definitionId || entity?.contentId;
-  const tags = Array.isArray(entity?.tags) ? entity.tags : [];
-  if (tags.includes('monster') || tags.includes('beast') || tags.includes('wildlife')) return true;
-  if (npcType === 'monster_boss') {
-    return isBeastTemplate(templateId) || isBeastTemplate(definitionId);
-  }
-  if (!npcType) {
-    return isBeastTemplate(templateId) || isBeastTemplate(definitionId);
-  }
-  return false;
-}
-
-/** 是否战斗 NPC（仅军队/军队将领编组；玩家本体、纯平民杂项、野兽小怪不入队）。 */
+/** 是否战斗 NPC（敌人/小兵/将领/Boss；玩家本体与纯平民杂项不入队）。 */
 function isCombatNpc(entity) {
   if (!entity || entity.isDead || entity.isDying) return false;
   if (entity.type === 'player') return false;
   // 主将大旗虽由军团姿态机牵引（挂 commandState），但不占队伍编制/人数，不入 NpcSquad 编制池
   if (entity.isMainBanner === true) return false;
-  // 已挂军团/小队编制的单位必属军队（玩家信众、将领亲卫等）
+  if (entity.type === 'enemy' || entity.isBoss === true) return true;
   if (entity.getComponent?.('squadMember') || entity.getComponent?.('commandState')) return true;
-  if (entity.type !== 'enemy' && entity.isBoss !== true) return false;
-  // 只有军队才有旗帜分组：野兽/小怪单独个体，不编队、不设旗手
-  if (isSolitaryNonArmyNpc(entity)) return false;
-  // 会战参战单位（battleParticipant / battleIntervenor）按军队编组
-  const tags = Array.isArray(entity.tags) ? entity.tags : [];
-  if (tags.includes('battleParticipant') || tags.includes('battleIntervenor')) return true;
-  // 友好/中立剧情 NPC（饥民/乞讨孩童/友方故事人物等）不是军队方阵，不编组
-  const faction = String(entity.faction || '').trim().toLowerCase();
-  if (faction === 'friendly' || faction === 'ally' || faction === 'neutral') return false;
-  return true;
+  return false;
 }
 
 /** Boss/将领判定（与 FormationCombatSystem.isCommanderLike / HUD 将领标记同口径，不含玩家）。 */

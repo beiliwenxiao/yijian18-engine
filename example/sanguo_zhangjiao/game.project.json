@@ -3848,8 +3848,10 @@
     },
     "exchange": {
       "copperPerMerit": 50,
+      "armyPayPerMerit": 50,
       "bidirectional": false,
-      "copperItemId": "currency.copper"
+      "copperItemId": "currency.copper",
+      "armyPayItemId": "currency.copper"
     },
     "personalShop": {
       "unlimited": true,
