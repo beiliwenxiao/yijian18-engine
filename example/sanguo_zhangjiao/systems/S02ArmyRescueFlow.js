@@ -49,11 +49,14 @@ import { LegionPanel } from '../../../src/ui/LegionPanel.js';
 import { HeroHandbookPanel } from '../../../src/ui/HeroHandbookPanel.js';
 import { projectHeroHandbook } from '../../../src/systems/HeroHandbook.js';
 import {
-  ARMY_STRATEGIC_COMMANDS,
   projectArmyInfo,
   resolveSkirmishMode,
   resolveAmbushCapacity
 } from '../../../src/systems/ArmyProject.js';
+import {
+  getArmyCommandDefinition,
+  resolveArmyCommandHint
+} from '../../../src/systems/ArmyCommandCatalog.js';
 
 import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
 import { SquadMemberComponent, resolveUnitClass } from '../../../src/systems/ArmyCommandSystem.js';
@@ -1122,21 +1125,16 @@ export class S02ArmyRescueCoordinator {
     const scene = this.scene;
     const system = scene.armyCommandFlow?.system || null;
     if (!system || !armyId) return { ok: false };
-    const label = ARMY_STRATEGIC_COMMANDS.reduce((found, command) => {
-      if (found) return found;
-      if (command.key === key) return command.label;
-      const child = Array.isArray(command.children)
-        ? command.children.find(entry => entry.key === key)
-        : null;
-      return child?.label || null;
-    }, null) || key;
+    // 中文名 / 目标点选方式 / 屏显提示统一取自军令目录单一配置（ArmyCommandCatalog）
+    const definition = getArmyCommandDefinition(key);
+    const label = definition?.label || key;
     if (key === 'transport') {
       // 运输军令接入营地运输调度：打开军团面板「营地」页，可在任意场景使用
       // 一键调度 / 自动运输路线 / 紧急调拨，把资源调往目标营地（蓝图升级缺口）。
       const panel = scene.context?.ui?.legionPanel;
       if (panel?.openTab) {
         panel.openTab('camps');
-        scene._showScreenTip?.('营地运输调度：选择营地使用升级 / 一键调度 / 自动运输 / 紧急调拨。', { title: '军团军令' });
+        scene._showScreenTip?.(resolveArmyCommandHint('transport'), { title: '军团军令' });
         return { ok: true, tab: 'camps', transport: 'campSchedule' };
       }
       scene._showScreenTip?.('运输调度面板不可用。', { title: '军团军令' });
@@ -1157,22 +1155,22 @@ export class S02ArmyRescueCoordinator {
         system.applyStanceToArmy(armyId, 'hold');
       }
       this._skirmishActive = false;
-      scene._showScreenTip?.('军团军令：驻守', { title: '军团军令' });
+      scene._showScreenTip?.(`军团军令：${label}`, { title: '军团军令' });
       return { ok: true, stance: 'hold' };
     }
     if (key === 'ambush') return this._issueAmbush(armyId);
-    if (key === 'move') {
-      this._pendingCommand = { key: 'move', armyId };
-      scene._showScreenTip?.('右键点击地面，指定军团行军目标。', { title: '军团军令' });
+    if (definition?.targeting === 'crosshair') {
+      this._pendingCommand = { key, armyId };
+      scene._showScreenTip?.(resolveArmyCommandHint(key), { title: '军团军令' });
       return { ok: true };
     }
-    if (key === 'attack' || key === 'assault' || key === 'siege' || key === 'raid') {
+    if (definition?.targeting === 'marker') {
       const panel = scene.worldMapPanel;
       if (panel?.beginTargetOrder) {
         // 先 open（open 会重置待选状态）再武装目标点选令
         panel.open?.();
         panel.beginTargetOrder({ unitId: armyId, order: key, label });
-        scene._showScreenTip?.(`在大地图上选择目标，下达「${label}」。`, { title: '军团军令' });
+        scene._showScreenTip?.(resolveArmyCommandHint(key), { title: '军团军令' });
         return { ok: true, targetRequired: true };
       }
       scene._showScreenTip?.('当前无法打开大地图选择目标。', { title: '军团军令' });

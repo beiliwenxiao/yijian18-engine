@@ -31,14 +31,16 @@
  */
 
 import { BattleMode } from './BattleSystem.js';
+import { ARMY_ORDER_TYPES, buildArmyOrderDefinitions } from './ArmyCommandCatalog.js';
 
 /** armyStates 的单位类别（spec §3）。 */
 export const ARMY_UNIT_KINDS = Object.freeze(['army', 'city', 'pass', 'camp', 'banditLair']);
 
-/** 战略军令键（模块 15：出征二级 move/attack/ambush/assault/siege/raid + 一级 defend/transport/camp）。 */
-export const ARMY_ORDER_TYPES = Object.freeze([
-  'move', 'attack', 'ambush', 'assault', 'siege', 'raid', 'defend', 'transport', 'camp'
-]);
+/**
+ * 战略军令键（模块 15：出征二级 move/attack/ambush/assault/siege/raid + 一级 defend/transport/camp）。
+ * 单一配置源在 ArmyCommandCatalog，此处重导出保持既有 import 路径。
+ */
+export { ARMY_ORDER_TYPES };
 
 /** 军团级战术撤军（非五指令；下达即扣 config.tacticalRetreatMorale 士气）。 */
 export const ARMY_TACTICAL_RETREAT = 'retreat';
@@ -65,25 +67,13 @@ export const DEPLOYMENT_LOCKED = 'DEPLOYMENT_LOCKED';
 /** 部署三件套的主将/副将可选槽位。 */
 export const DEPLOYMENT_SLOTS = Object.freeze(['front', 'mid', 'rear']);
 
-/** armyOrders 缺省表（game.project.json 未配置时兜底，与内容表同构）。 */
+/** armyOrders 缺省表（game.project.json 未配置时兜底，由军令目录派生，与内容表同构）。 */
 export const DEFAULT_ARMY_ORDER_CONFIG = Object.freeze({
   tickMs: 500,
   tacticalRetreatMorale: 3,
   marchSpeed: 120,
   arrivalRadius: 24,
-  orders: Object.freeze([
-    // 出征二级六项（模块 15）：行军为默认项；攻城=抵达即单回合强攻，围城=按日围而不攻
-    Object.freeze({ key: 'move', label: '行军', executor: 'march', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'attack', label: '攻击', executor: 'march', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'ambush', label: '伏兵', executor: 'defend', requiresTarget: false, persistent: true }),
-    Object.freeze({ key: 'assault', label: '攻城', executor: 'march', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'siege', label: '围城', executor: 'march', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'raid', label: '劫掠', executor: 'march', requiresTarget: true, persistent: false }),
-    // 一级军令：驻守 / 运输 / 扎营
-    Object.freeze({ key: 'defend', label: '驻守', executor: 'defend', requiresTarget: false, persistent: true }),
-    Object.freeze({ key: 'transport', label: '运输', executor: 'transport', requiresTarget: true, persistent: false }),
-    Object.freeze({ key: 'camp', label: '扎营', executor: 'camp', requiresTarget: false, persistent: false })
-  ])
+  orders: Object.freeze(buildArmyOrderDefinitions())
 });
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));

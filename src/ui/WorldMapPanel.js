@@ -13,8 +13,29 @@
 import { UIElement } from './UIElement.js';
 import { WorldCommandRing } from './WorldCommandRing.js';
 import { HudIconPainter } from './HudIconPainter.js';
-import { ARMY_STRATEGIC_COMMANDS, ARMY_EXPEDITION_COMMANDS } from '../systems/ArmyProject.js';
 import { SUPPLY_LANE_LABELS } from '../systems/ArmyProject.js';
+import {
+  getArmyCommandDefinition,
+  getArmyCommandLabel,
+  describeArmyOrderFailure
+} from '../systems/ArmyCommandCatalog.js';
+import {
+  buildWorldMapRingTabs,
+  buildWorldMapExpeditionTabs,
+  resolveRingHitAction,
+  buildSelectionBarButtons,
+  buildBatchOrderPayload
+} from './WorldMapCommandController.js';
+import {
+  hitButtonRects,
+  hitBar,
+  hitSelectionBar,
+  hitDrawer,
+  hitMinimap,
+  hitOverlay,
+  hitEncounter,
+  findMarker
+} from './WorldMapHitTest.js';
 import { PadButton } from '../core/input/Xbox360Profile.js';
 import {
   computeWorldMapDisplayMetrics,
@@ -1360,14 +1381,7 @@ export class WorldMapPanel extends UIElement {
       ? this._cities.map(city => ({ ...city, kind: 'city' }))
       : [];
     const candidates = [...this._armies, ...this._npcs, ...this._logicNodes, ...legacies];
-    let best = null;
-    for (const marker of candidates) {
-      const screen = this._markerScreen(marker);
-      const distance = Math.hypot(screen.x - x, screen.y - y);
-      if (distance > MARKER_HIT_RADIUS) continue;
-      if (!best || distance < best.distance) best = { marker, distance };
-    }
-    return best ? best.marker : null;
+    return findMarker(candidates, marker => this._markerScreen(marker), x, y, MARKER_HIT_RADIUS);
   }
 
   /**
@@ -1451,45 +1465,17 @@ export class WorldMapPanel extends UIElement {
   }
 
   /**
-   * 指令环页签（模块 15 · 一级 4 军令）：
+   * 指令环页签（模块 15 · 一级 4 军令，由军令目录派生）：
    * 指令页 = 出征（二级六项）/ 驻守 / 扎营；部署页 = 前/中/后。
-   * 出征二级页：行军（默认）/ 攻击 / 伏兵 / 攻城 / 围城 / 劫掠。
-   * 运输不在大地图环列出：地图环无目标营地选址 UX，运输入口在军团面板（营地运输调度页）。
+   * 运输不在大地图环列出（目录 `mapRing:false`）：地图环无目标营地选址 UX，入口在军团面板（营地运输调度页）。
    */
   _ringTabs() {
-    return [
-      {
-        key: 'orders',
-        label: '军令',
-        items: ARMY_STRATEGIC_COMMANDS
-          .filter(command => command.key !== 'transport')
-          .map(command => ({
-            key: command.key,
-            label: command.label,
-            disabled: command.disabled === true
-          }))
-      },
-      {
-        key: 'deploy',
-        label: '部署',
-        items: [{ key: 'front', label: '前' }, { key: 'mid', label: '中' }, { key: 'rear', label: '后' }]
-      }
-    ];
+    return buildWorldMapRingTabs();
   }
 
-  /** 出征二级环页签（默认项=行军，列首位）。 */
+  /** 出征二级环页签（默认项=行军，列首位；由军令目录派生）。 */
   _expeditionTabs() {
-    return [
-      {
-        key: 'expedition',
-        label: '出征',
-        items: ARMY_EXPEDITION_COMMANDS.map(command => ({
-          key: command.key,
-          label: command.label
-        }))
-      },
-      ...this._ringTabs()
-    ];
+    return buildWorldMapExpeditionTabs();
   }
 
   /** 从军团面板/外部进入目标点选令（下一次点标记即下达）：{unitId, order, label}。 */
@@ -1538,58 +1524,48 @@ export class WorldMapPanel extends UIElement {
   }
 
   _handleRingHit(hit) {
-    if (hit.kind === 'tab') {
-      this._ring.setActiveTab(hit.key);
+    const action = resolveRingHitAction(hit, {
+      activeTab: this._ring.activeTab,
+      hasSelected: Boolean(this._selected)
+    });
+    if (!action) return;
+    if (action.type === 'tab') {
+      this._ring.setActiveTab(action.key);
       return;
     }
-    if (hit.kind === 'close') {
-      const defaulted = this._ring.activeTab === 'expedition' && this._defaultExpeditionOrder();
+    if (action.type === 'close') {
+      const defaulted = action.defaultExpedition && this._defaultExpeditionOrder();
       this._ring.close();
       this._selected = null;
       return defaulted;
     }
-    if (hit.kind !== 'item' || hit.disabled) return;
-    const tab = this._ring.activeTab;
     // 一级「出征」：切入二级六项环（行军/攻击/伏兵/攻城/围城/劫掠）
-    if (tab === 'orders' && hit.key === 'expedition') {
+    if (action.type === 'expeditionTab') {
       this._ring.setTabs(this._expeditionTabs(), 'expedition');
       return;
     }
-    // 出征二级子项
-    if (tab === 'expedition') {
-      if (hit.key === 'move' && this._selected) {
-        this._beginMoveCrosshair(this._selected);
-        this._ring.close();
-        return;
-      }
-      // 攻击/攻城/围城/劫掠：需要目标地点——收起指令环进入一次点选（下一次点标记即目标）
-      if (['attack', 'assault', 'siege', 'raid'].includes(hit.key) && this._selected) {
-        this._pendingOrder = { marker: this._selected, key: hit.key };
-        this._ring.close();
-        return;
-      }
-      const payload = { marker: this._selected, tab: 'orders', key: hit.key };
+    // 行军：进入十字选点（确认才走权威命令链）
+    if (action.type === 'crosshairOrder') {
+      this._beginMoveCrosshair(this._selected);
       this._ring.close();
-      this._selected = null;
-      this._previewDirty = true;
-      const result = this.onCommand?.(payload);
-      this._toastOrderResult(result);
       return;
     }
-    if (tab !== 'orders') {
-      const payload = { marker: this._selected, tab, key: hit.key };
+    // 攻击/攻城/围城/劫掠：需要目标地点——收起指令环进入一次点选（下一次点标记即目标）
+    if (action.type === 'markerTarget') {
+      this._pendingOrder = { marker: this._selected, key: action.key };
       this._ring.close();
-      this._selected = null;
-      this._previewDirty = true;
-      this.onCommand?.(payload);
       return;
     }
-    // 一级军令（驻守/扎营等即刻指令；运输不在大地图环列出，入口在军团面板）
-    const payload = { marker: this._selected, tab: 'orders', key: hit.key };
+    // 一级军令 / 出征无需地图目标的子项 / 部署
+    const payload = { marker: this._selected, tab: action.tab, key: action.key };
     // 指令下达后自动收起（选择是瞬态的，不存在滞留指挥模式）。
     this._ring.close();
     this._selected = null;
     this._previewDirty = true;
+    if (action.tab !== 'orders') {
+      this.onCommand?.(payload);
+      return;
+    }
     const result = this.onCommand?.(payload);
     this._toastOrderResult(result);
   }
@@ -1734,22 +1710,9 @@ export class WorldMapPanel extends UIElement {
     return null;
   }
 
-  /** 拒绝码 → 中文提示（与 ArmyOrderSystem.issueOrder 的 code 对应）。 */
+  /** 拒绝码 → 中文提示（提示表单一来源在 ArmyCommandCatalog，与 ArmyOrderSystem.issueOrder 的 code 对应）。 */
   _moveOrderErrorText(failure) {
-    const code = String(failure?.code || '');
-    if (code === 'noPath' || code === 'routePlannerError') return '该位置无法通行（无可行军路线）';
-    if (code === 'unknownNode') return '距离可通行路线太远，请靠近道路或城池';
-    if (code === 'siegeInProgress') return '该军团正在围城，指令暂时锁定';
-    if (code === 'BATTLE_ACTIVE') return '已接战，不可更改战略指令';
-    if (code === 'siegeTargetNotSettlement') return '攻城/围城目标必须是敌方城池或关隘';
-    if (code === 'siegeTargetInvalid') return '目标无效：请选择城池或关隘';
-    if (code === 'raidTargetNotVillage') return '劫掠目标必须是敌方或中立村镇';
-    if (code === 'raidTargetFriendly') return '不能劫掠己方村镇';
-    if (code === 'raidTargetInvalid') return '目标无效：请选择村镇';
-    if (code === 'noOrder') return '该军团当前没有可撤退的指令';
-    if (code === 'unknownUnit') return '军团不存在';
-    if (code === 'targetRequired' || code === 'unknownOrder') return '指令无效';
-    return '指令无法执行';
+    return describeArmyOrderFailure(failure?.code);
   }
 
   /** 地图内提示浮条（底部居中，自动消退）。 */
@@ -1882,16 +1845,8 @@ export class WorldMapPanel extends UIElement {
 
   /** 浮层命中：返回按钮类型或 'body'（体区点击消费不穿透）；不在浮层内返回 null。 */
   _overlayHitAt(x, y) {
-    const overlay = this._overlay;
-    if (!overlay) return null;
-    const rect = this._overlayRect();
-    if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) return null;
-    for (const button of this._overlayRects) {
-      if (x >= button.x && x <= button.x + button.w && y >= button.y && y <= button.y + button.h) {
-        return { type: button.type, unitId: button.unitId || null };
-      }
-    }
-    return { type: 'body' };
+    if (!this._overlay) return null;
+    return hitOverlay(this._overlayRect(), this._overlayRects, x, y);
   }
 
   _handleOverlayHit(hit) {
@@ -1918,12 +1873,15 @@ export class WorldMapPanel extends UIElement {
     const definition = Array.isArray(definitions)
       ? definitions.find(entry => entry && String(entry.key) === String(order.type))
       : null;
-    const label = definition?.label ? String(definition.label) : String(order.type || '指令');
+    const catalogDefinition = getArmyCommandDefinition(order.type);
+    const label = definition?.label
+      ? String(definition.label)
+      : getArmyCommandLabel(order.type, String(order.type || '指令'));
     let text = label;
     const destination = this._orderDestinationName(order);
     if (destination) text += ` → ${destination}`;
-    const isMarch = String(order.type) === 'move' || String(order.type) === 'attack'
-      || String(definition?.executor || '') === 'march';
+    const executor = String(definition?.executor ?? catalogDefinition?.executor ?? '');
+    const isMarch = String(order.type) === 'move' || String(order.type) === 'attack' || executor === 'march';
     if (order.pendingEncounter) text += ' · 遭遇待决';
     else if (army.siege) text += ' · 围城中';
     else if (order.state === 'executing' && isMarch) {
@@ -2118,11 +2076,7 @@ export class WorldMapPanel extends UIElement {
   }
 
   _buttonAt(x, y) {
-    const rects = this._buttonRects();
-    for (const [name, rect] of Object.entries(rects)) {
-      if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) return name;
-    }
-    return null;
+    return hitButtonRects(this._buttonRects(), x, y);
   }
 
   _renderButtons(ctx, panel) {
@@ -2646,10 +2600,7 @@ export class WorldMapPanel extends UIElement {
   }
 
   _encounterAt(x, y) {
-    for (const rect of this._encounterRects) {
-      if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) return rect;
-    }
-    return null;
+    return hitEncounter(this._encounterRects, x, y);
   }
 
   _handleEncounterHit(choice) {
@@ -2697,11 +2648,7 @@ export class WorldMapPanel extends UIElement {
   /** 小地图命中：'toggle' 折叠钮 | 'body' 小地图本体 | null。 */
   _minimapHitAt(x, y) {
     if (!this.visible) return null;
-    const inside = r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-    const rect = this._minimapRect();
-    if (this._minimapCollapsed) return inside(rect) ? 'toggle' : null;
-    if (inside(this._minimapToggleRect())) return 'toggle';
-    return inside(rect) ? 'body' : null;
+    return hitMinimap(this._minimapRect(), this._minimapToggleRect(), this._minimapCollapsed === true, x, y);
   }
 
   /** 小地图坐标 → 把大地图视野中心移到对应全图位置（按住拖动时连续调用实现平移）。 */
@@ -3007,14 +2954,7 @@ export class WorldMapPanel extends UIElement {
   /** 底栏命中：按钮（禁用返回 bar 吞掉点击，不响应）/ 底栏空白 / null。 */
   _barHitAt(x, y) {
     if (!this.visible) return null;
-    for (const rect of this._barButtonRects()) {
-      if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
-        return rect.disabled ? { type: 'bar' } : { type: 'button', key: rect.key };
-      }
-    }
-    const bar = this._bottomBarRect();
-    if (x >= bar.x && x <= bar.x + bar.w && y >= bar.y && y <= bar.y + bar.h) return { type: 'bar' };
-    return null;
+    return hitBar(this._barButtonRects(), this._bottomBarRect(), x, y);
   }
 
   /** 右侧抽屉矩形（覆盖式浮层，不压缩地图视口）。 */
@@ -3042,16 +2982,9 @@ export class WorldMapPanel extends UIElement {
 
   _drawerHitAt(x, y) {
     if (!this.visible || !this._activeDrawer) return null;
-    const rect = this._drawerRect();
-    if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) return null;
     // 军团抽屉：全部交互转发给嵌入的 ARPG 军团面板（命中表由它渲染时维护）
-    if (this._activeDrawer === 'army' && this._hostedLegionPanel()) {
-      return { type: 'hostedArmy', action: null, x, y };
-    }
-    for (const item of this._drawerRects) {
-      if (x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h) return item;
-    }
-    return { type: 'body', action: null };
+    const hosted = this._activeDrawer === 'army' && Boolean(this._hostedLegionPanel());
+    return hitDrawer(this._drawerRect(), this._drawerRects, x, y, { hosted });
   }
 
   _toggleDrawer(key) {
@@ -3990,14 +3923,7 @@ export class WorldMapPanel extends UIElement {
 
   _selectionBarHitAt(x, y) {
     if (!this.visible || !this._selection || this._selection.size === 0) return null;
-    for (const item of this._selectionRects) {
-      if (x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h) return item;
-    }
-    const rect = this._selectionBarRect();
-    if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
-      return { type: 'body', action: null };
-    }
-    return null;
+    return hitSelectionBar(this._selectionRects, this._selectionBarRect(), x, y);
   }
 
   _handleSelectionHit(hit) {
@@ -4032,7 +3958,7 @@ export class WorldMapPanel extends UIElement {
           this._showMapToast('所选军团均在围城中，指令锁定');
           return;
         }
-        this._pendingBatchOrder = { key: 'move', label: '行军' };
+        this._pendingBatchOrder = { key: 'move', label: getArmyCommandLabel('move') };
         this._ring.close();
         this._overlay = null;
         this._pendingOrder = null;
@@ -4040,11 +3966,11 @@ export class WorldMapPanel extends UIElement {
         return;
       }
       if (key === 'defend') {
-        this._issueBatchCommand('defend', { label: '驻守' });
+        this._issueBatchCommand('defend', { label: getArmyCommandLabel('defend') });
         return;
       }
       if (key === 'retreat') {
-        this._issueBatchCommand('retreat', { label: '撤退' });
+        this._issueBatchCommand('retreat', { label: getArmyCommandLabel('retreat') });
         return;
       }
       return;
@@ -4068,7 +3994,7 @@ export class WorldMapPanel extends UIElement {
     const actionable = selected.filter(army => !army.siege);
     const verb = label || (key === 'deploy' && deploySlot
       ? `部署·${DEPLOY_SLOT_LABELS[deploySlot] || deploySlot}`
-      : key);
+      : getArmyCommandLabel(key, key));
     if (actionable.length === 0) {
       this._showMapToast(`${verb}：所选军团均在围城中，指令锁定`);
       return;
@@ -4078,14 +4004,9 @@ export class WorldMapPanel extends UIElement {
         if (key === 'retreat') {
           return this.onCancelOrder ? this.onCancelOrder(army) : null;
         }
-        const payload = {
-          marker: army,
-          tab: deploySlot ? 'deploy' : 'orders',
-          key: deploySlot || key
-        };
-        if (target) payload.target = { ...target };
-        if (targetMarker) payload.targetMarker = targetMarker;
-        return this.onCommand ? this.onCommand(payload) : null;
+        return this.onCommand
+          ? this.onCommand(buildBatchOrderPayload(army, key, { target, targetMarker, deploySlot }))
+          : null;
       } catch {
         return { ok: false };
       }
@@ -4186,15 +4107,8 @@ export class WorldMapPanel extends UIElement {
     ctx.textBaseline = 'middle';
     ctx.fillText(String(markers.length), rect.x + 23, cy + 0.5);
 
-    // 右侧动作按钮（右对齐，绘制顺序：行军/驻守/撤退/部署▾/清空/收起|详情）
-    const btnDefs = [
-      { action: 'toggleExpand', label: expanded ? '收起 ▾' : '详情 ▴', w: 54 },
-      { action: 'clear', label: '清空', w: 42 },
-      { action: 'deployToggle', label: '部署 ▾', w: 54, disabled: !actionable },
-      { action: 'order', key: 'retreat', label: '撤退', w: 42, disabled: !actionable },
-      { action: 'order', key: 'defend', label: '驻守', w: 42, disabled: !actionable },
-      { action: 'order', key: 'move', label: '行军', w: 42, disabled: !actionable }
-    ];
+    // 右侧动作按钮（右对齐，绘制顺序：行军/驻守/撤退/部署▾/清空/收起|详情；标签由军令目录派生）
+    const btnDefs = buildSelectionBarButtons(expanded, actionable);
     const btnH = 26;
     const btnGap = 6;
     const btnY = rect.y + (rect.h - btnH) / 2;
