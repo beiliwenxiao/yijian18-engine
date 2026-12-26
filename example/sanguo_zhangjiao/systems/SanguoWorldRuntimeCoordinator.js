@@ -873,6 +873,10 @@ async function commitRegionTarget({ request, result, shadowSession, draft, valid
   transform.position.x = spawn.x;
   transform.position.y = spawn.y;
   this.camera?.setPosition?.(spawn.x, spawn.y);
+  // 跨大区传送是位置事实变更：必须同步碰撞解算的「上次已解算位置」记忆（对齐 ChunkNavigator.onSceneEnter）。
+  // 否则防穿越判定会把从旧大区坐标到新出生点的超长位移当作穿墙（_crossedPolygon），把玩家拉回
+  // 旧大区的局部坐标（如室内 S01-C01 坐标），流式中心随之落到空白格卸载全部 chunk，背景回退旧版等距。
+  this._terrainBinding?.rememberEntityResolvedPosition?.(this.playerEntity);
 
   const placementResult = await this.context.services.placements?.spawnLoadedChunks();
   if (placementResult?.ok === false) return placementResult;
