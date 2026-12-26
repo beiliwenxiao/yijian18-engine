@@ -64,12 +64,12 @@
 
 ### B3 结构拆分与治理（按文件族逐个，需单独立项）
 
-- [ ] **10. `SceneGameplaySystemAssembler` 拆分（进行中）** — 首批已拆出 `SceneBanditLairFlow`（守军补员 / 日切劫掠 / 劫掠结算 / 剿灭奖励 / 野外盗匪小队，assembler -278 行，新增 10 例单测全通过）；待拆：merit / convoy / camp logistics 命令与回调（assembler 仍负责 create→inject→dispose）
+- [ ] **10. `SceneGameplaySystemAssembler` 拆分（进行中）** — 已拆出 2 个 Flow：① `SceneBanditLairFlow`（守军补员 / 日切劫掠 / 劫掠结算 / 剿灭奖励 / 野外盗匪小队，assembler -278 行，10 例单测）；② `SceneMilitaryMeritFlow`（merit.* 命令注册 / executeMilitaryMeritCommand / 兑换与战旗 / applyGrants 发放与回滚，assembler -317 行，9 例单测）；待拆：convoy / camp logistics 命令与回调（assembler 仍负责 create→inject→dispose）
 - [ ] **11. `CombatSystem` 4442 行拆分** — 战斗逻辑 / 渲染（飘字、目标框、预警）/ 技能效果求解分离
 - [ ] **12. `WorldMapPanel` 4263 行 + 军令目录单一配置** — Renderer / HitTest / Controller 分层；军令目录（key/名称/开放/目标/执行器/提示）单一来源
 - [ ] **13. Demo 单体拆分** — `CampFoundationFlow`(4762) / `S02ArmyRescueFlow`(3554) / 入口 `index.html`(2361) 分职责拆
 - [x] **14. legacy 清理（标注阶段）** — `AttributePanel` / `EnhancementPanel` / `GuildSystem` 文件头已标 `@legacy`（旧 GameScene / 3D 实验 demo 使用，正式示例未接入）；移入 legacy/ 或删除待单独确认（旧 3D demo 仍引用）
-- [ ] **15. 仓库卫生** — 待用户明确批准（涉及删除/移动跟踪文件）：34 个探针脚本归档到 `scripts/archive/`、`.kiro_old/`（48 个跟踪文件）移除、根目录 `debug-s01-wolf-and-river-jump.md` 移入 `docs/`；`.trae-html-share-packages/` 加入 `.gitignore`
+- [x] **15. 仓库卫生** — 已完成（用户批准）：33 个探针/诊断脚本归档到 `scripts/archive/`、`.kiro_old/`（48 个跟踪文件）移除、根目录 `debug-s01-wolf-and-river-jump.md` 移入 `docs/`、`.trae-html-share-packages/` 加入 `.gitignore`（并忽略归档目录新增 `probe-s02-debug*` / `tmp-*`）
 - [x] **7. 真实 WebSocket** — `README.md` 增「网络层说明」：`src/network/` 仅 MockWebSocket + 客户端接口预留，`GameEngine` 初始化默认跳过，单机流程不依赖网络
 - [x] **8 / 20. 双栈与模式说明** — 已在 B0 文档项处理（README 渲染后端/网络层说明、START_HERE 入口重写、根门户去 `mode=auto`）；引擎入口栈说明以 `domain-model/10-engine.kernel.md` 为准
 
