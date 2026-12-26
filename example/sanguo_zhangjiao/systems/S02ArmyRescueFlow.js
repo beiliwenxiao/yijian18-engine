@@ -26,67 +26,31 @@
  * 搬运完成由 ArmyCommandSystem.onRescueComplete 回调驱动本类触发
  * enterRegion 剧情事件（regionId 归触发器数据所有）。
  */
-import {
-  S02RitualFlow,
-  S02_HERO_RECRUITS,
-  S02_HERO_PLACEMENT_PREFIX,
-  S02_BEGGAR_PLACEMENT_ID,
-  S02_YELLOW_CHILD_PLACEMENT_ID,
-  S02_BEGGAR_GENERAL_TITLE
-} from './S02RitualFlow.js';
+import { S02RitualFlow, S02_HERO_RECRUITS, S02_HERO_PLACEMENT_PREFIX, S02_BEGGAR_PLACEMENT_ID, S02_YELLOW_CHILD_PLACEMENT_ID } from './S02RitualFlow.js';
 import { S02BattleFlow } from './S02BattleFlow.js';
 import { celebrateRecruitedFollowers } from './SanguoUnitCelebration.js';
 import { CampFoundationFlow } from './CampFoundationFlow.js';
-import {
-  DEFAULT_FENCE_GATE_IMAGE_ID,
-  DEFAULT_FENCE_GATE_OPEN_IMAGE_ID,
-  DEFAULT_FENCE_GATE_LIMIT
-} from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
+import { DEFAULT_FENCE_GATE_IMAGE_ID, DEFAULT_FENCE_GATE_OPEN_IMAGE_ID, DEFAULT_FENCE_GATE_LIMIT } from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
 import { resolveSceneSpatialGeometry } from '../../../src/core/scene/SceneSpatialGeometry.js';
 import { CampBuildPanel } from '../../../src/ui/CampBuildPanel.js';
 import { CampSitePanel } from '../../../src/ui/CampSitePanel.js';
 import { LegionPanel } from '../../../src/ui/LegionPanel.js';
 import { HeroHandbookPanel } from '../../../src/ui/HeroHandbookPanel.js';
 import { projectHeroHandbook } from '../../../src/systems/HeroHandbook.js';
-import {
-  projectArmyInfo,
-  resolveSkirmishMode,
-  resolveAmbushCapacity
-} from '../../../src/systems/ArmyProject.js';
-import {
-  getArmyCommandDefinition,
-  resolveArmyCommandHint
-} from '../../../src/systems/ArmyCommandCatalog.js';
-
+import { projectArmyInfo, resolveSkirmishMode, resolveAmbushCapacity } from '../../../src/systems/ArmyProject.js';
+import { getArmyCommandDefinition, resolveArmyCommandHint } from '../../../src/systems/ArmyCommandCatalog.js';
 import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js';
-import { SquadMemberComponent, resolveUnitClass } from '../../../src/systems/ArmyCommandSystem.js';
+import { resolveUnitClass } from '../../../src/systems/ArmyCommandSystem.js';
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 import { resolveTrophyTier } from '../../../src/systems/MilitaryMeritSystem.js';
 import { PlayerConvoyFlow } from './PlayerConvoyFlow.js';
 import { TeamBagFlow } from './TeamBagFlow.js';
 import { FramePhase } from '../../../src/core/scene/GameSceneRuntime.js';
+import { S02ZhangjiaoRetinue } from './S02ZhangjiaoRetinue.js';
+import { S02GeneralRosterFlow } from './S02GeneralRosterFlow.js';
 
-/** 稻草铺放置点 id（主角卧营养伤的位置：铺稻草睡在上面，任务对话开始后半坐）。 */
-const STRAW_BED_PLACEMENT = 'S02-straw-bed';
 /** 旧玩家军在粮草账本里的键（一张名册前；仅用于旧存档迁移，见 _adoptLegacyPlayerArmy）。 */
 const LEGACY_PLAYER_ARMY_ID = 'army.player.escort';
-
-/**
- * 张角的故事（将领页「曾经拥有」选中后的说明，2026-12-08 用户定稿）。
- * shared 两段在两条分支里都成立；deceased 是病逝后的后三段（末尾按游戏任务与结局撰写）。
- */
-const ZHANGJIAO_STORY = Object.freeze({
-  shared: Object.freeze([
-    '大贤良师张角。荒村一难，是你把他从官军手里救了出来。',
-    '他教你起事、招兵、扎营，把统兵的本事一并交到了你手上。此后从颍川打到宛城、西华，一直到广宗城下。'
-  ]),
-  deceased: Object.freeze([
-    '他在广宗城外的大营里病逝，没能亲眼看到自己许给众人的黄天。',
-    '广宗救援、下曲阳救援和最后的决战，此后都要由你替他走完：救不救得出他的两位弟弟张梁、张宝，能带走多少人马和辎重，都由你决定。',
-    '这面旗最终是山里的火种、一闪而过的流星，还是史书里无名的尘埃，也由你决定。'
-  ])
-});
-
 /**
  * 受伤 debuff 分档（M3.6）：只削生存不削输出。
  * M4 行军段赠药（severe→light）/包扎（light→痊愈）逐档恢复；story.s09.treatment 终点痊愈。
@@ -95,15 +59,12 @@ const S02_WOUND_TIERS = {
   severe: { maxHpMul: 0.75, speedMul: 0.85, label: '重伤在身' },
   light: { maxHpMul: 0.9, speedMul: 1, label: '伤势减轻' }
 };
-
 /** 训练骑兵（模块 15 · M15-6）：单兵训练时长（毫秒）/ 每座训练场队列容量 / 购马具军饷价。 */
 const TRAIN_CAVALRY_MS = 12000;
 const TRAIN_QUEUE_CAPACITY_PER_GROUND = 5;
 const HARNESS_PRICE_COPPER = 150;
 /** 马具物品 id（library.json items）。 */
 const HARNESS_ITEM_ID = 'item.horse.harness';
-
-/** 姿态显示名已收敛到 ArmyProject（大地图浮层与场景详情面板共用同一口径）。 */
 
 export class S02ArmyRescueCoordinator {
   constructor(scene) {
@@ -129,6 +90,9 @@ export class S02ArmyRescueCoordinator {
     // 队伍背包（2026-12-12 用户裁定「全队共用一个背包，角色只有装备栏」）：格数随在册将领增减，
     // 操控将领时被操控的将领持有同一个背包实例；场景上的其他流程经 scene.teamBagFlow 读写
     this.teamBag = new TeamBagFlow(scene, { getGenerals: () => this._generals() });
+    // B3-13 拆分子模块：张角随从装配 + 将领名册与附体操控（原方法保留薄委托）
+    this.zhangjiaoRetinue = new S02ZhangjiaoRetinue(this);
+    this.generalRoster = new S02GeneralRosterFlow(this);
     scene.teamBagFlow = this.teamBag;
     scene.playerConvoyFlow = this.playerConvoy;
     /** 军团详情面板当前选中的军团（列表行/徽章点击切换；缺省张角信众队） */
@@ -593,75 +557,7 @@ export class S02ArmyRescueCoordinator {
    *   剩余黄巾众都并入玩家军团，玩家都是自己势力的主将）。
    * 选中态取背包唯一事实源；选中玩家 = 背包左区显示主角装备/属性。
    */
-  _generals() {
-    const story = this._story();
-    const protagonist = this._possession?.protagonist || this.scene.context?.player?.entity || null;
-    const zhangjiao = this._possession?.zhangjiao || this._zhangjiaoEntity || null;
-    const selected = this.scene.backpackPanel?.selectedCompanionEntity ?? null;
-    const generals = [];
-    if (zhangjiao && zhangjiao.isDead !== true && story.zhangJiaoDied !== true
-      && story.s02AllegianceIndependent !== true
-      && story.s02FactionBetrayed !== true
-      && (!this.scene.entityStore || this.scene.entityStore.getById?.(zhangjiao.id))) {
-      generals.push({ entity: zhangjiao, name: '张角', title: '大贤良师', selected: selected === zhangjiao });
-    }
-    // 乞讨孩童（2026-12-06 用户裁定：第一个转化、入将领层——首碗即入教改名黄巾小信众，
-    // 留作将来长大后成为某个名将；已入编（squadMember）且存活才列为将领）
-    if (this.scene.currentSceneId === 'S02') {
-      const child = (this.scene.entityStore?.all || []).find(item =>
-        (item?.placementId === S02_BEGGAR_PLACEMENT_ID
-          || item?.placementId === S02_YELLOW_CHILD_PLACEMENT_ID)
-        && item.getComponent?.('squadMember')
-        && item.isDead !== true && item.isDying !== true);
-      if (child) {
-        generals.push({
-          entity: child,
-          name: child.name || '黄巾小信众',
-          title: S02_BEGGAR_GENERAL_TITLE,
-          selected: selected === child
-        });
-      }
-    }
-    // 知名武将来投（施粥感化阈值转化，2026-12-05 用户裁定）：军团内按放置点前缀扫描
-    if (this.scene.currentSceneId === 'S02') {
-      for (const hero of S02_HERO_RECRUITS) {
-        const entity = (this.scene.entityStore?.all || []).find(item =>
-          item?.placementId === `${S02_HERO_PLACEMENT_PREFIX}${hero.id}`
-          && item.getComponent?.('squadMember')
-          && item.isDead !== true && item.isDying !== true);
-        if (!entity) continue;
-        generals.push({
-          entity,
-          name: entity.name || hero.name,
-          title: hero.title,
-          selected: selected === entity
-        });
-      }
-      // P4 招降武将：凡以 S02-hero-recruit-<heroId> 生成并入列的降将实体（非固定来投名单）
-      for (const entity of this.scene.entityStore?.all || []) {
-        const placementId = entity?.placementId;
-        if (typeof placementId !== 'string' || !placementId.startsWith(S02_HERO_PLACEMENT_PREFIX)) continue;
-        if (!entity.getComponent?.('squadMember') || entity.isDead === true || entity.isDying === true) continue;
-        if (generals.some(entry => entry.entity === entity)) continue;
-        generals.push({
-          entity,
-          name: entity.name || '降将',
-          title: entity.recruitedHeroId ? '降将' : '',
-          selected: selected === entity
-        });
-      }
-    }
-    if (protagonist && protagonist.isDead !== true
-      && (story.s02AllegianceJoined === true || story.s02AllegianceIndependent === true)) {
-      generals.push({
-        entity: protagonist,
-        name: protagonist.name || '主角',
-        title: '',
-        selected: selected === protagonist
-      });
-    }
-    return generals;
-  }
+  _generals(...args) { return this.generalRoster._generals(...args); }
 
   /**
    * 「曾经拥有」：用过但已离开或已故的将领（2026-12-08 用户裁定）。他们是记录而不是实体——
@@ -670,19 +566,7 @@ export class S02ArmyRescueCoordinator {
    * - 不加入黄巾、玩家自立门户（s02AllegianceIndependent）：已离开；若其后病逝，按已故计。
    * 其他将领目前没有「离开 / 阵亡」的剧情事实可读，暂不进此列表。
    */
-  _formerGenerals() {
-    const story = this._story();
-    const deceased = story.zhangJiaoDied === true;
-    if (!deceased && story.s02AllegianceIndependent !== true) return [];
-    return [{
-      key: 'zhangjiao',
-      name: '张角',
-      title: '大贤良师',
-      reason: deceased ? 'deceased' : 'left',
-      story: [...ZHANGJIAO_STORY.shared, ...(deceased ? ZHANGJIAO_STORY.deceased : [])].join('\n'),
-      avatarImageId: 's09.character.zhangjiao'
-    }];
-  }
+  _formerGenerals(...args) { return this.generalRoster._formerGenerals(...args); }
 
   /** 每帧 tick（SanguoSceneLifecycleCoordinator 的 S02 分支调用）：推进施粥采集/巡查倒计时、围剿补员与斩将判定、待选目标指令。 */
   update(deltaTime) {
@@ -756,20 +640,7 @@ export class S02ArmyRescueCoordinator {
    * P4 招降武将读档/回场补生：招降记录在 prisonerSystem.heroStates，场景实体不随放置点恢复，
    * 所以每帧按记录补生（已存在同 placementId 实体则跳过，含已阵亡实体）。
    */
-  _ensureRecruitedHeroEntities() {
-    if (this.scene.currentSceneId !== 'S02') return;
-    const heroStates = this.scene.prisonerSystem?.heroStates;
-    if (!heroStates || typeof this.scene.spawnRecruitedHero !== 'function') return;
-    const store = this.scene.entityStore;
-    for (const [heroId, state] of heroStates.entries()) {
-      if (state?.status !== 'recruited') continue;
-      if (String(state.factionId || '') !== 'yellow_turban') continue;
-      const placementId = `${S02_HERO_PLACEMENT_PREFIX}${heroId}`;
-      const exists = (store?.all || []).some(entity => entity?.placementId === placementId);
-      if (exists) continue;
-      this.scene.spawnRecruitedHero({ heroId, placementId });
-    }
-  }
+  _ensureRecruitedHeroEntities(...args) { return this.generalRoster._ensureRecruitedHeroEntities(...args); }
 
   /**
    * 将领阵亡装备回收（M3-3 D7 → 2026-12-12 用户裁定「全队共用一个背包，角色只有装备栏」）：
@@ -3235,180 +3106,17 @@ export class S02ArmyRescueCoordinator {
    * + 姿态 hold + AI 激活（听军团命令自动作战）；新操控者走 bindPlayer 总绑定并
    * 脱离 AI 指挥。门禁与附身一致：张角受自立门户/病逝限制。
    */
-  switchGeneral(entity) {
-    const scene = this.scene;
-    if (!entity?.id) return { ok: false, code: 'generalMissing' };
-    // 附身与切换是同一状态机（2026-12-10 用户裁定）：附身态下切换=再次附身——
-    // 先解除附身剧情态（主角起身、躺卧/半坐清场），再走统一切换流程。
-    if (this._possession) this.releaseCommander();
-    const current = scene.playerEntity || scene.context?.player?.entity || null;
-    if (entity === current) return { ok: true, idempotent: true };
-    if (entity.isDead === true || entity.isDying === true) return { ok: false, code: 'generalDead' };
-    if (entity.isDowned === true) return { ok: false, code: 'generalDowned' };
-    const story = this._story();
-    const isZhangjiao = entity.id === 'zhangjiao-possessed';
-    if (isZhangjiao && story.s02AllegianceIndependent === true) {
-      scene._showScreenTip?.('你已自立门户，无法再操控张角。', { title: '将领' });
-      return { ok: false, code: 'allegianceIndependent' };
-    }
-    if (isZhangjiao && story.zhangJiaoDied === true) {
-      scene._showScreenTip?.('张角已经病逝，无法再操控。', { title: '将领' });
-      return { ok: false, code: 'zhangJiaoDeceased' };
-    }
-    // 通用切控链由引擎 HeroControlService 提供（所有场景复用）；
-    // S02 只保留上面的张角剧情门禁与附身状态清理。
-    const result = scene.heroControl?.switchTo
-      ? scene.heroControl.switchTo(entity)
-      : { ok: false, code: 'heroControlUnavailable' };
-    if (result.ok === true) this._controlledGeneralId = entity.id;
-    return result;
-  }
+  switchGeneral(...args) { return this.generalRoster.switchGeneral(...args); }
 
   /**
    * 附身张角（army.possess）：玩家操控实体从主角切到大贤良师。
    * bindPlayer 总绑定原语一次切换 playerEntity/相机/战斗/移动/背包/底栏/状态 HUD，
    * 近战系统单独补绑；主角置 plotDowned 观战（碰撞跳过 + AI 索敌免疫，不播倒地动画）。
    */
-  possessCommander() {
-    const scene = this.scene;
-    if (this._possession) return { ok: true, idempotent: true };
-    // 不加入线（玩家自立门户）：黄巾抉择后不再提供张角附身（2026-12-03 用户裁定，
-    // 难度上升）；开场抉择前的附身主线不受影响（抉择前该事实未置位）。
-    if (this._story().s02AllegianceIndependent === true) {
-      scene._showScreenTip?.('你已自立门户，无法再附身操控张角。', { title: '附身' });
-      return { ok: false, code: 'allegianceIndependent' };
-    }
-    // 张角病逝（S10 检查点写入 story.zhangJiaoDied）：附身入口关闭，加入线的附身权到 S10 为止。
-    if (this._story().zhangJiaoDied === true) {
-      scene._showScreenTip?.('张角已经病逝，无法再附身操控。', { title: '附身' });
-      return { ok: false, code: 'zhangJiaoDeceased' };
-    }
-    const protagonist = scene.context?.player?.entity || scene.playerEntity;
-    if (!protagonist) return { ok: false, code: 'playerUnavailable' };
-    const layout = scene.context?.ui?.layout;
-    if (!layout?.bindPlayer) return { ok: false, code: 'panelLayoutUnavailable' };
-    const zhangjiao = this._ensureZhangjiaoEntity(protagonist);
-    if (!zhangjiao) return { ok: false, code: 'zhangjiaoCreateFailed' };
-    // 主角退观战：plotDowned 提供碰撞跳过与 AI 索敌免疫（isTargetDead 过滤 plotDowned）
-    protagonist.plotDowned = true;
-    const movement = protagonist.getComponent?.('movement');
-    if (movement?.velocity) {
-      movement.velocity.x = 0;
-      movement.velocity.y = 0;
-    }
-    // 主角卧营养伤（M3.6 摆位增强 → 2026-11-29 用户裁定：挪到稻草铺上躺卧）：
-    // 躺卧点跟随稻草铺放置点实际坐标（放置投影是世界系直接用），缺省回退常量位
-    // （粥锅西侧 70px，局部系需加场景偏移）。任务对话开始后半坐（见 update 的 _halfSit 轮询）。
-    const campOffset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
-    const strawBed = (scene.context?.services?.placements?.placements || [])
-      .find(entry => entry?.id === STRAW_BED_PLACEMENT);
-    const cauldron = (scene.context?.services?.placements?.placements || [])
-      .find(entry => entry?.id === 'S02-porridge-cauldron');
-    const protagonistTransform = protagonist.getComponent?.('transform');
-    if (protagonistTransform?.position) {
-      if (strawBed && Number.isFinite(Number(strawBed.x)) && Number.isFinite(Number(strawBed.y))) {
-        protagonistTransform.position.x = Number(strawBed.x);
-        protagonistTransform.position.y = Number(strawBed.y) + 4;
-      } else if (cauldron && Number.isFinite(Number(cauldron.x)) && Number.isFinite(Number(cauldron.y))) {
-        protagonistTransform.position.x = Number(cauldron.x) - 70;
-        protagonistTransform.position.y = Number(cauldron.y) + 12;
-      } else {
-        protagonistTransform.position.x = 501 + (campOffset.x || 0);
-        protagonistTransform.position.y = 468 + (campOffset.y || 0);
-      }
-    }
-    const protagonistSprite = protagonist.getComponent?.('sprite');
-    if (protagonistSprite) {
-      // 附身前玩家可能正处于行走状态，残留标记会让映射器自动起身清掉躺卧姿态
-      protagonistSprite.isWalking = false;
-      protagonistSprite.isStopping = false;
-    }
-    protagonistSprite?.playAnimation?.('stretcher');
-    // 躺卧中：昏迷开场保持躺姿，清醒对话开始后半坐起来（update 轮询）
-    this._protagonistLying = true;
-    this._protagonistHalfSat = false;
-    layout.bindPlayer(zhangjiao, { syncCameraPosition: true, log: false });
-    scene.meleeAttackSystem?.setPlayerEntity?.(zhangjiao);
-    this.teamBag.syncHolders();
-    this._possession = { protagonist, zhangjiao };
-    scene._possessionActive = true;
-    const transform = zhangjiao.getComponent?.('transform');
-    scene.floatingTextManager?.add?.({
-      x: transform?.position?.x || 0,
-      y: (transform?.position?.y || 0) - 70,
-      text: '大贤良师 张角',
-      fontSize: 16,
-      duration: 2000,
-      velocity: { x: 0, y: -22 },
-      fadeStart: 1200
-    });
-    scene._showScreenTip?.('你已化身为大贤良师张角，指挥全军迎敌！（WASD 移动 · 军团指挥照常可用）', { title: '附身' });
-    return { ok: true };
-  }
+  possessCommander(...args) { return this.generalRoster.possessCommander(...args); }
 
   /** 解除附身（army.possess.release）：绑定还原主角，张角实体留驻营地。 */
-  releaseCommander() {
-    const scene = this.scene;
-    if (!this._possession) return { ok: true, idempotent: true };
-    const { protagonist, zhangjiao } = this._possession;
-    const layout = scene.context?.ui?.layout;
-    if (protagonist) {
-      protagonist.plotDowned = false;
-      // 恢复操控自动起身（2026-12-04 用户裁定：任务后玩家不应一直躺着）：
-      // force=true 打断 stretcher 循环 hold（躺卧期间 MovementSystem 等系统每帧写
-      // currentAnimation='idle'，非 force 同名请求会被 SpriteComponent 去重守卫吞掉）；
-      // 清半坐硬状态（_posture='sit' 若残留会钉住坐姿）。_postureWakeOnMove 兜底保留：
-      // 万一起身链被外部剪辑覆盖，玩家行走输入仍可打断保持回站立链。
-      protagonist._posture = '';
-      protagonist._postureStandFrom = '';
-      protagonist._postureWakeOnMove = true;
-      protagonist.getComponent?.('sprite')?.playAnimation?.('idle', true);
-      layout?.bindPlayer?.(protagonist, { syncCameraPosition: true, log: false });
-      scene.meleeAttackSystem?.setPlayerEntity?.(protagonist);
-    }
-    // 卧营养伤结束：清躺卧看护标志（看护只服务附身期，恢复操控后姿态交还玩家）
-    this._protagonistLying = false;
-    this._protagonistHalfSat = false;
-    // 张角留驻营地（M4 行军段复用；兵败重开时 _ensureZhangjiaoEntity 幂等重建）
-    if (zhangjiao) {
-      const movement = zhangjiao.getComponent?.('movement');
-      if (movement?.velocity) {
-        movement.velocity.x = 0;
-        movement.velocity.y = 0;
-      }
-      zhangjiao.getComponent?.('sprite')?.playAnimation?.('idle');
-      // 解除附身=收容归营（2026-12-12 用户反馈「张角跑哪里去了」）：此前释放后张角
-      // 无 squad/无命令/无 AI——永远站在附身结束时玩家留下的任何位置（战场边角），
-      // 军团收拢也收不到他。与 _enlistBeliever 同语义：入编军团 + hold 驻守稻草铺旁
-      // （附身躺卧位的营地锚点），无论释放时身在何处都会走回营地站桩、警戒自动接战。
-      const armyId = this._playerArmyId();
-      if (armyId && zhangjiao.isDead !== true && zhangjiao.isDying !== true) {
-        const member = zhangjiao.getComponent?.('squadMember');
-        if (member) member.armyId = armyId;
-        else zhangjiao.addComponent?.(new SquadMemberComponent({ armyId, formationIndex: 89 }));
-        scene.armyCommandFlow?.system?.registerUnit?.(zhangjiao, {
-          armyId, formationIndex: 89, unitClass: zhangjiao.unitClass || ''
-        });
-        scene.aiSystem?.deactivateAI?.(zhangjiao, 'defensive');
-      }
-      const campOffset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
-      const strawBed = (scene.context?.services?.placements?.placements || [])
-        .find(entry => entry?.id === STRAW_BED_PLACEMENT);
-      // 放置投影是世界系直接用；常量位是场景局部系需加偏移（与 possessCommander 同源）
-      const post = strawBed && Number.isFinite(Number(strawBed.x))
-        ? { x: Number(strawBed.x) + 40, y: Number(strawBed.y) + 8 }
-        : { x: 541 + (campOffset.x || 0), y: 476 + (campOffset.y || 0) };
-      const command = zhangjiao.getComponent?.('commandState');
-      if (command) {
-        command.stance = 'hold';
-        command.post = post;
-        command.goal = null;
-      }
-    }
-    this._possession = null;
-    scene._possessionActive = false;
-    return { ok: true };
-  }
+  releaseCommander(...args) { return this.generalRoster.releaseCommander(...args); }
 
   /**
    * 兵败溃退（army.raid.defeat）：官军去而复返前清场——两波敌 placement 写
@@ -3460,112 +3168,7 @@ export class S02ArmyRescueCoordinator {
    * 惰性创建（或复用）附身用张角玩家形实体：静态方向图 + 玩家全套组件，
    * 加入场景实体集后由全系统（渲染/碰撞/AI）正常对待。
    */
-  _ensureZhangjiaoEntity(protagonist) {
-    const scene = this.scene;
-    // 实体级缓存（独立于 _possession）：release 后留驻营地，再附身复用同一实体
-    if (this._zhangjiaoEntity && this._zhangjiaoEntity.isDead !== true && this._zhangjiaoEntity.isDying !== true) {
-      this._syncZhangjiaoSkills(protagonist, this._zhangjiaoEntity);
-      return this._zhangjiaoEntity;
-    }
-    if (!scene.entityFactory?.createPlayer) return null;
-    const anchor = protagonist?.getComponent?.('transform')?.position || { x: 420, y: 330 };
-    // 武将属性单源：hero.zhangjiao 注册表（library heroes[]），缺失回退裁定默认值
-    const heroStats = scene.gameLoader?.getRegistry?.('heroes')?.get?.('hero.zhangjiao')?.stats || null;
-    const zhangjiao = scene.entityFactory.createPlayer({
-      id: 'zhangjiao-possessed',
-      name: '张角',
-      class: 'strategist',
-      spriteSheet: 'skeleton.zhangjiao',
-      spriteConfig: {
-        isStatic: true,
-        width: 96,
-        height: 96
-      },
-      level: 3,
-      position: { x: anchor.x + 48, y: anchor.y + 16 },
-      // ⑨ 起事 = 张角 + 20 信众 vs 县尉 100 兵单波（设计锁定结构）：胜利条件是全灭 100 兵，
-      // 原 120 血/攻 12 的对拼数学下我方 ~17s 被团灭（实测信众 20s 全灭）——大贤良师
-      // level 3 BOSS 级面板对齐可赢线：EHP×2、单体 DPS×1.7，信众增强见 army.s02.column overrides
-      // （2026-12-12 M1：战斗四维维持裁定直填快照，不开 deriveFromAttributes，可赢线不变）
-      // M2 怒气：mp/maxMp 不再配置（上限恒 100、战斗外恒 0，StatsComponent 锁定）
-      stats: {
-        maxHp: 240,
-        hp: 240,
-        attack: 14,
-        defense: 5,
-        speed: 100,
-        // 六项核心属性（2026-12-12 D3 改键）：读英雄注册表（library heroes[].hero.zhangjiao.stats
-        // 新六键资质）保持数据单源；力量66/智力78/统御98 沿用裁定值兜底，其余回退引擎默认
-        attributes: {
-          strength: Number(heroStats?.strength) || 66,
-          agility: Number(heroStats?.agility) || 10,
-          constitution: Number(heroStats?.constitution) || 10,
-          leadership: Number(heroStats?.leadership) || 98,
-          intelligence: Number(heroStats?.intelligence) || 78,
-          politics: Number(heroStats?.politics) || 10
-        }
-      },
-      equipment: {},
-      inventorySlots: 8,
-      inventory: []
-    });
-    if (!zhangjiao) return null;
-    // 椭碰撞规格与主角同源（presentationProfile.actors.player，DemoPlayerFactory.configurePlayer）
-    scene._playerFactory?.configurePlayer?.(scene, zhangjiao);
-    // 自动技能（批次 B 第 4 条，2026-12-12 用户裁定）：被切换为小兵时（activateAI 后）
-    // 由 EnemySkillDirector 按 aiProfile.attackActions 逐帧调度——符水治疗优先、火焰掌
-    // （strategist 经典技能）次之、普攻兜底；操控中（deactivateAI）不触发，剧情待命不受影响。
-    zhangjiao.aiProfile = {
-      ...(zhangjiao.aiProfile || {}),
-      attackActions: [
-        { id: 'zhangjiao_talisman_water', type: 'skill', skillId: 'talisman_water', intervalSeconds: 12 },
-        { id: 'zhangjiao_flame_palm', type: 'skill', skillId: 'flame_palm', intervalSeconds: 5 },
-        { id: 'zhangjiao_basic', type: 'basic', intervalSeconds: 2 }
-      ]
-    };
-    zhangjiao.name = '张角';
-    // 附身时左上角 HUD 头像切张角（PlayerStatusHUD 按 entity.avatarImageId 每帧
-    // 同步 Manifest；交权还原主角绑定时自动切回主角头像）
-    zhangjiao.avatarImageId = 's09.character.zhangjiao';
-    // 职业显示名（用户裁定：张角职业=大贤良师；PlayerInfoPanel classTitle 优先于类型映射）
-    zhangjiao.classTitle = '大贤良师';
-    // 全身装备 + 随身药水（2026-12-01 用户裁定）
-    this._outfitZhangjiao(zhangjiao);
-    // 读档恢复将领个人背包/装备（M2-1）：存档 generals 段暂存于 scene，实体重建后
-    // 按 entityId 回填——覆盖 _outfitZhangjiao 的默认 outfit（存档事实优先）；旧档无段跳过
-    const savedGenerals = Array.isArray(scene._savedGeneralsState) ? scene._savedGeneralsState : null;
-    const savedSelf = savedGenerals?.find(entry => entry?.entityId === zhangjiao.id) || null;
-    if (savedSelf) {
-      const inv = zhangjiao.getComponent?.('inventory');
-      const eq = zhangjiao.getComponent?.('equipment');
-      const resolveDef = id => scene.gameLoader?.definitionRepository?.get('items', id)
-        || scene.gameLoader?.definitionRepository?.get('equipment', id);
-      if (inv) {
-        inv.setDefinitionResolver?.(resolveDef);
-        inv.loadItems(Array.isArray(savedSelf.inventory) ? savedSelf.inventory : []);
-        if (savedSelf.ledger && typeof inv.loadLedger === 'function') inv.loadLedger(savedSelf.ledger);
-      }
-      if (eq) {
-        for (const slot of Object.keys(eq.slots)) eq.slots[slot] = null;
-        eq.setDefinitionResolver?.(resolveDef);
-        eq.loadEquipment(savedSelf.equipment || {});
-      }
-    }
-    // 旧将领档的主手/副手工具先归位，再把随身包并入队伍背包；
-    // 此时实体自己的 inventory 仍存在，退回背包不会丢物品。
-    const generalInventory = zhangjiao.getComponent?.('inventory') || null;
-    const generalEquipment = zhangjiao.getComponent?.('equipment') || null;
-    if (generalEquipment && scene.equipmentSystem?.normalizeEquippedLifeTools) {
-      scene.equipmentSystem.normalizeEquippedLifeTools(zhangjiao, { inventory: generalInventory });
-    }
-    // 张角只有装备栏（2026-12-12 用户裁定「全队共用一个背包」）：创建流程自带的随身背包
-    // （随身药水、旧档随身包物品）并入队伍背包后移除；附身操控时再持有队伍背包实例
-    this.teamBag.absorbLegacyInventory(zhangjiao);
-    scene.context?.entities?.add?.(zhangjiao);
-    this._zhangjiaoEntity = zhangjiao;
-    this._syncZhangjiaoSkills(protagonist, zhangjiao);
-    return zhangjiao;
-  }
+  _ensureZhangjiaoEntity(...args) { return this.zhangjiaoRetinue._ensureZhangjiaoEntity(...args); }
 
   /**
    * 大贤良师全身装备 + 随身药水（2026-12-01 用户裁定）：
@@ -3577,49 +3180,7 @@ export class S02ArmyRescueCoordinator {
    *   （=张角）的背包，张角有药才能在问罪/围剿战中回血回蓝。
    * 仅新建实体时调用（缓存复用路径装备/背包随实体留存）。
    */
-  _outfitZhangjiao(zhangjiao) {
-    const scene = this.scene;
-    const registry = scene.gameLoader?.getRegistry?.('items');
-    const equipmentSlots = [
-      ['mainhand', 'weapon.peachwood_staff'],
-      ['armor', 'equipment.s02.taiping_robe'],
-      ['helmet', 'equipment.s02.taiping_crown'],
-      ['pants', 'equipment.s02.dao_legwraps'],
-      ['boots', 'equipment.s02.cloud_shoes'],
-      ['accessory', 'equipment.s02.taiping_pouch']
-    ];
-    for (const [slot, itemId] of equipmentSlots) {
-      const item = registry?.get?.(itemId);
-      if (!item) {
-        console.warn(`[S02ArmyRescueFlow] 张角装备定义缺失：${itemId}`);
-        continue;
-      }
-      if (scene.equipmentSystem?.equipItem) scene.equipmentSystem.equipItem(zhangjiao, slot, item);
-      else zhangjiao.getComponent?.('equipment')?.equip?.(slot, item);
-    }
-    const inventory = zhangjiao.getComponent?.('inventory');
-    const potions = [
-      { id: 'consumable.red_potion', quantity: 10 },
-      { id: 'consumable.blue_potion', quantity: 10 }
-    ]
-      .map(entry => ({ item: registry?.get?.(entry.id), quantity: entry.quantity }))
-      .filter(entry => entry.item);
-    if (inventory && potions.length === 2) {
-      const result = scene.inventoryTransactions?.commit?.({
-        type: 'batchAdd',
-        inventory,
-        entries: potions,
-        allowPartial: false,
-        operationId: `story:s02:zhangjiao-loadout:${++this._outfitSeq}`
-      });
-      if (!result?.ok) console.warn('[S02ArmyRescueFlow] 张角随身药水入包失败', result);
-    } else {
-      console.warn('[S02ArmyRescueFlow] 张角随身药水装配失败：背包或物品定义缺失', {
-        inventory: Boolean(inventory),
-        defined: potions.length
-      });
-    }
-  }
+  _outfitZhangjiao(...args) { return this.zhangjiaoRetinue._outfitZhangjiao(...args); }
 
   /**
    * 张角技能装配（2026-11-29 用户裁定收敛）：快捷栏只有 3 个技能槽（按键 3/4/5），
@@ -3629,44 +3190,7 @@ export class S02ArmyRescueCoordinator {
    * 直接从技能注册表装配（不依赖主角解锁进度）；排除打坐/疗伤。
    * 新建与缓存复用两条路径都调用。
    */
-  _syncZhangjiaoSkills(protagonist, zhangjiao) {
-    const to = zhangjiao?.getComponent?.('combat');
-    if (!to) return false;
-    // 固有技能标记：进度树重投影（syncUnlockedClassSkills）见到此标记直接跳过，
-    // 否则战斗中击杀升级触发 onChange 会把三只技能当「旧职业遗留」剥掉（2026-12-01 修复）
-    zhangjiao._intrinsicSkillLoadout = true;
-    const registry = this.scene.gameLoader?.skillRegistry || null;
-    const SKILL_ORDER = ['ice_finger', 'flame_palm', 'inferno_palm'];
-    const previousCooldowns = new Map(to.skillCooldowns || []);
-    to.skills = [];
-    to.skillCooldowns = new Map();
-    to.skillLoadout = [];
-    let loaded = 0;
-    for (const skillId of SKILL_ORDER) {
-      const definition = registry?.get?.(skillId) || null;
-      if (!definition) continue;
-      const view = typeof definition.resolveVariant === 'function'
-        ? definition.resolveVariant(null)
-        : definition;
-      to.addSkill({
-        id: view.id,
-        name: view.name,
-        description: view.description,
-        type: view.category,
-        category: view.category,
-        targeting: view.targeting,
-        ...view.params,
-        manaCost: view.costs?.mp || 0,
-        staminaCost: view.costs?.stamina || 0,
-        effectType: view.vfx?.effect || view.id
-      });
-      to.skillLoadout.push(view.id);
-      if (previousCooldowns.has(view.id)) to.skillCooldowns.set(view.id, previousCooldowns.get(view.id));
-      loaded += 1;
-    }
-    zhangjiao.availableSkillIds = SKILL_ORDER.filter(id => registry?.has?.(id));
-    return loaded > 0;
-  }
+  _syncZhangjiaoSkills(...args) { return this.zhangjiaoRetinue._syncZhangjiaoSkills(...args); }
 }
 
 export default S02ArmyRescueCoordinator;
