@@ -64,7 +64,7 @@
 
 ### B3 结构拆分与治理（按文件族逐个，需单独立项）
 
-- [ ] **10. `SceneGameplaySystemAssembler` 拆分（进行中）** — 已拆出 2 个 Flow：① `SceneBanditLairFlow`（守军补员 / 日切劫掠 / 劫掠结算 / 剿灭奖励 / 野外盗匪小队，assembler -278 行，10 例单测）；② `SceneMilitaryMeritFlow`（merit.* 命令注册 / executeMilitaryMeritCommand / 兑换与战旗 / applyGrants 发放与回滚，assembler -317 行，9 例单测）；待拆：convoy / camp logistics 命令与回调（assembler 仍负责 create→inject→dispose）
+- [x] **10. `SceneGameplaySystemAssembler` 拆分（首批完成）** — 已拆出 4 个 Flow（装配器由约 5167 行降至 4398 行，只保留 create→inject→dispose 与既有命令编排）：① `SceneBanditLairFlow`（守军补员 / 日切劫掠 / 劫掠结算 / 剿灭奖励 / 野外盗匪小队，10 例单测）；② `SceneMilitaryMeritFlow`（merit.* 命令 / executeMilitaryMeritCommand / 兑换与战旗 / applyGrants 发放与回滚，9 例单测）；③ `SceneConvoyFlow`（convoy.* 命令 / army.escortConvoy 闭环 / 押运到达检测 / 载具生成与落点校验，5 例单测）；④ `SceneCampLogisticsFlow`（军营易失容器同步与解析 / camp.register / camp.transfer，3 例单测）。残余：configureSharedSystems 内仍内联遭遇/围城/押送等业务回调，后续可按同范式继续拆
 - [ ] **11. `CombatSystem` 4442 行拆分** — 战斗逻辑 / 渲染（飘字、目标框、预警）/ 技能效果求解分离
 - [ ] **12. `WorldMapPanel` 4263 行 + 军令目录单一配置** — Renderer / HitTest / Controller 分层；军令目录（key/名称/开放/目标/执行器/提示）单一来源
 - [ ] **13. Demo 单体拆分** — `CampFoundationFlow`(4762) / `S02ArmyRescueFlow`(3554) / 入口 `index.html`(2361) 分职责拆
@@ -101,6 +101,7 @@
   - `src/ui/WorldMapPanel.test.js`：网格默认已改为关闭，断言改为默认 false 再验证两次切换
   - `src/core/scene/SceneEntitySelection.test.js`：血条 spy 断言补 `ctx` 首参；boss 夹具的 `isBoss` 改放 `extra` 以实际写入实体（原顶层字段被 makeEntity 丢弃导致类型徽章显示「敌人」）
 - **全量复跑通过（2026-12-26）**：`npm run test:all` 退出码 0 —— vitest 273/273 文件、3249/3249 用例全绿（629.31s）；node:test 33/33 通过
+- **B3-10 拆分批次单测（定向复跑）**：`SceneBanditLairFlow` 10/10、`SceneMilitaryMeritFlow` 9/9、`SceneConvoyFlow` 5/5、`SceneCampLogisticsFlow` 3/3；`test/sceneGameplaySystemAssembler.wiring.test.js` 6/6 通过
 
 ---
 
