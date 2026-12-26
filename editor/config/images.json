@@ -9,15 +9,15 @@
       "name": "bg_0_0.png"
     },
     "graybox.naturalTerrain": {
-      "src": "../example/sanguo_zhangjiao/assets/images/graybox/natural-terrain.svg",
+      "src": "../example/sanguo_zhangjiao/assets/images/graybox/natural-terrain.png",
       "name": "自然地形灰盒"
     },
     "graybox.cityGround": {
-      "src": "../example/sanguo_zhangjiao/assets/images/graybox/city-ground.svg",
+      "src": "../example/sanguo_zhangjiao/assets/images/graybox/city-ground.png",
       "name": "城市场地灰盒"
     },
     "graybox.battlefieldUnit": {
-      "src": "../example/sanguo_zhangjiao/assets/images/graybox/battlefield-unit.svg",
+      "src": "../example/sanguo_zhangjiao/assets/images/graybox/battlefield-unit.png",
       "name": "战场单位灰盒"
     }
   }

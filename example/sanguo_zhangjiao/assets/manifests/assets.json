@@ -3119,9 +3119,9 @@
         "fence",
         "earth-wall"
       ],
-      "sourceFile": "assets/images/s10/earth-rampart.svg",
+      "sourceFile": "assets/images/s10/earth-rampart.png",
       "runtime2D": {
-        "path": "assets/images/s10/earth-rampart.svg",
+        "path": "assets/images/s10/earth-rampart.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3151,9 +3151,9 @@
         "fence",
         "stone-wall"
       ],
-      "sourceFile": "assets/images/s10/stone-rampart.svg",
+      "sourceFile": "assets/images/s10/stone-rampart.png",
       "runtime2D": {
-        "path": "assets/images/s10/stone-rampart.svg",
+        "path": "assets/images/s10/stone-rampart.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3183,9 +3183,9 @@
         "fortress",
         "wall"
       ],
-      "sourceFile": "assets/images/city/city-wall.svg",
+      "sourceFile": "assets/images/city/city-wall.png",
       "runtime2D": {
-        "path": "assets/images/city/city-wall.svg",
+        "path": "assets/images/city/city-wall.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3215,9 +3215,9 @@
         "fortress",
         "wall-side"
       ],
-      "sourceFile": "assets/images/city/city-wall-side.svg",
+      "sourceFile": "assets/images/city/city-wall-side.png",
       "runtime2D": {
-        "path": "assets/images/city/city-wall-side.svg",
+        "path": "assets/images/city/city-wall-side.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3247,9 +3247,9 @@
         "fortress",
         "gate-tower"
       ],
-      "sourceFile": "assets/images/city/city-gate-tower.svg",
+      "sourceFile": "assets/images/city/city-gate-tower.png",
       "runtime2D": {
-        "path": "assets/images/city/city-gate-tower.svg",
+        "path": "assets/images/city/city-gate-tower.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3279,9 +3279,9 @@
         "fortress",
         "gate-arch"
       ],
-      "sourceFile": "assets/images/city/city-gate-arch.svg",
+      "sourceFile": "assets/images/city/city-gate-arch.png",
       "runtime2D": {
-        "path": "assets/images/city/city-gate-arch.svg",
+        "path": "assets/images/city/city-gate-arch.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3311,9 +3311,9 @@
         "fortress",
         "gate-arch-open"
       ],
-      "sourceFile": "assets/images/city/city-gate-arch-open.svg",
+      "sourceFile": "assets/images/city/city-gate-arch-open.png",
       "runtime2D": {
-        "path": "assets/images/city/city-gate-arch-open.svg",
+        "path": "assets/images/city/city-gate-arch-open.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3343,9 +3343,9 @@
         "house",
         "market"
       ],
-      "sourceFile": "assets/images/city/city-house.svg",
+      "sourceFile": "assets/images/city/city-house.png",
       "runtime2D": {
-        "path": "assets/images/city/city-house.svg",
+        "path": "assets/images/city/city-house.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3375,9 +3375,9 @@
         "gate-tower",
         "checkpoint"
       ],
-      "sourceFile": "assets/images/pass/pass-tower.svg",
+      "sourceFile": "assets/images/pass/pass-tower.png",
       "runtime2D": {
-        "path": "assets/images/pass/pass-tower.svg",
+        "path": "assets/images/pass/pass-tower.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -3406,9 +3406,9 @@
         "bridge",
         "passable"
       ],
-      "sourceFile": "assets/images/bridge/bridge-deck.svg",
+      "sourceFile": "assets/images/bridge/bridge-deck.png",
       "runtime2D": {
-        "path": "assets/images/bridge/bridge-deck.svg",
+        "path": "assets/images/bridge/bridge-deck.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -5111,9 +5111,9 @@
         "gate-defense",
         "gate-open"
       ],
-      "sourceFile": "assets/images/s12/yamen-gate-open.svg",
+      "sourceFile": "assets/images/s12/yamen-gate-open.png",
       "runtime2D": {
-        "path": "assets/images/s12/yamen-gate-open.svg",
+        "path": "assets/images/s12/yamen-gate-open.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -5736,9 +5736,9 @@
         "horse",
         "harness"
       ],
-      "sourceFile": "assets/images/items/horse-harness.svg",
+      "sourceFile": "assets/images/items/horse-harness.png",
       "runtime2D": {
-        "path": "assets/images/items/horse-harness.svg",
+        "path": "assets/images/items/horse-harness.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -7376,9 +7376,9 @@
       "usage": [
         "skills-ui"
       ],
-      "sourceFile": "assets/images/skills/skill-heaven-split.svg",
+      "sourceFile": "assets/images/skills/skill-heaven-split.png",
       "runtime2D": {
-        "path": "assets/images/skills/skill-heaven-split.svg",
+        "path": "assets/images/skills/skill-heaven-split.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -21630,9 +21630,9 @@
         "hero",
         "yellow_turban"
       ],
-      "sourceFile": "assets/images/s03/bo-cai.svg",
+      "sourceFile": "assets/images/s03/bo-cai.png",
       "runtime2D": {
-        "path": "assets/images/s03/bo-cai.svg",
+        "path": "assets/images/s03/bo-cai.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -21661,9 +21661,9 @@
         "hero",
         "han_government"
       ],
-      "sourceFile": "assets/images/s03/fu-xie.svg",
+      "sourceFile": "assets/images/s03/fu-xie.png",
       "runtime2D": {
-        "path": "assets/images/s03/fu-xie.svg",
+        "path": "assets/images/s03/fu-xie.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -21692,9 +21692,9 @@
         "hero",
         "han_government"
       ],
-      "sourceFile": "assets/images/s13/sun-xia.svg",
+      "sourceFile": "assets/images/s13/sun-xia.png",
       "runtime2D": {
-        "path": "assets/images/s13/sun-xia.svg",
+        "path": "assets/images/s13/sun-xia.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23125,9 +23125,9 @@
         "main-banner",
         "soldier"
       ],
-      "sourceFile": "assets/images/war/main-banner-soldier.svg",
+      "sourceFile": "assets/images/war/main-banner-soldier.png",
       "runtime2D": {
-        "path": "assets/images/war/main-banner-soldier.svg",
+        "path": "assets/images/war/main-banner-soldier.png",
         "mode": "image"
       },
       "runtime3D": {
