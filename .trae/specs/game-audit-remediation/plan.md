@@ -50,7 +50,7 @@
 ### B1 接通 / 清理占位
 
 - [x] **1. 军令「运输」解禁** — 按 D1：`ArmyProject.js` 去掉 `disabled: true`；`WorldMapPanel._ringTabs()` 过滤 `transport`；同步 `WorldMapPanel` / `LegionPanel` / `S02ArmyRescueFlow` / `ArmyOrderSystem` 注释
-- [x] **2. `support` 身份口径** — 按 D3：`ArmyOrderSystem` 头部与 `ARMY_BATTLE_ORDERS` 注释改为 M6 v4.4 定稿口径（仅 takeover 受理将令）；不删旧 TODO(M6) 误导注释
+- [x] **2. `support` 身份口径** — 按 D3：`ArmyOrderSystem` 头部与 `ARMY_BATTLE_ORDERS` 注释改为 M6 v4.4 定稿口径（仅 takeover 受理将令）；旧 TODO(M6) 误导注释已删除（2026-12-27 核对代码确认，修正此前「不删」误记）
 - [x] **3. 工坊器械占位** — 按 D2：`S02ArmyRescueFlow.getDecreeSnapshot()` 移除 `siegeWorkshop` 行与 `executeDecreeAction` 分支；`CampBuildPanel` 注释同步
 - [x] **4. `battleWin` / `battleLose` 空壳** — 按 D4：修正 `TriggerActions.js` 顶部与动作段注释，不改契约与实现
 - [x] **5. spec 遗留待办与验收欠账** — 本方案文档记录遗留项；`m3/m4/m5 tasks.md` 不动历史勾选，本文件作为跟踪锚点
@@ -65,9 +65,9 @@
 ### B3 结构拆分与治理（按文件族逐个，需单独立项）
 
 - [x] **10. `SceneGameplaySystemAssembler` 拆分（首批完成）** — 已拆出 4 个 Flow（装配器由约 5167 行降至 4398 行，只保留 create→inject→dispose 与既有命令编排）：① `SceneBanditLairFlow`（守军补员 / 日切劫掠 / 劫掠结算 / 剿灭奖励 / 野外盗匪小队，10 例单测）；② `SceneMilitaryMeritFlow`（merit.* 命令 / executeMilitaryMeritCommand / 兑换与战旗 / applyGrants 发放与回滚，9 例单测）；③ `SceneConvoyFlow`（convoy.* 命令 / army.escortConvoy 闭环 / 押运到达检测 / 载具生成与落点校验，5 例单测）；④ `SceneCampLogisticsFlow`（军营易失容器同步与解析 / camp.register / camp.transfer，3 例单测）。残余：configureSharedSystems 内仍内联遭遇/围城/押送等业务回调，后续可按同范式继续拆
-- [x] **11. `CombatSystem` 拆分（首批完成）** — 已拆出 2 个模块：① 表现层 `CombatPresentation`（render / 技能范围指示器与形状绘制 / Boss 预警 / 伤害飘字生成与渲染 / 目标高亮与目标框 / 战场态势 / 爆炸·切割·武器特效 / 受击闪烁与动作 / worldToScreen，966 行，7 例单测）；② 技能效果求解 `CombatSkillResolver`（applySkillEffects / applyAOESkillEffects / applyAOEDamage / resolveSkillAoeOptions / applyLinearPathDamage / applyFlamePalmDamage / calculateSkillDamage，556 行，12 例单测）。`CombatSystem` 由 4741 行降至 3349 行，保留同名方法转发兼容既有调用方；剩余主体为普攻/伤害结算/目标选择/死亡处理等核心战斗逻辑
+- [x] **11. `CombatSystem` 拆分（首批完成）** — 已拆出 2 个模块：① 表现层 `CombatPresentation`（render / 技能范围指示器与形状绘制 / Boss 预警 / 伤害飘字生成与渲染 / 目标高亮与目标框 / 战场态势 / 爆炸·切割·武器特效 / 受击闪烁与动作 / worldToScreen，966 行，7 例单测）；② 技能效果求解 `CombatSkillResolver`（applySkillEffects / applyAOESkillEffects / applyAOEDamage / resolveSkillAoeOptions / applyLinearPathDamage / applyFlamePalmDamage / calculateSkillDamage，556 行，12 例单测）。`CombatSystem` 保留同名薄委托兼容既有调用方与外部 spy。③ 伤害落地与死亡结算已抽离（2026-12-27 方向一 C）：新增 `src/systems/CombatDamageResolver.js`（约 600 行，18 个方法：`_applyBuildingDamage` / `applyDamage`（含 finalize/rollback 延迟闭包）/ `triggerDeathEffect` / `checkDeath` / `handleDeath` / `spawnLoot` / `generateLoot` / `_retainCorpse` / `handlePlayerDeath` / `revivePlayer` / `removeDeadEntity` / `getDeadEntities` / `getAliveEntities` / `_noteMeritKill` / `_noteCommanderSlain` / `_notifyKill` 及回调 setter，怒气常量与共享 `fxRng` 由本模块导出），`CombatSystem` 由 3349 行降至约 2850 行；剩余主体为普攻连击/武器碰撞、技能施放、目标选择与大战场/士气逻辑
 - [x] **12. `WorldMapPanel` 4263 行 + 军令目录单一配置（首批完成）** — ① 新增军令目录单一配置 `src/systems/ArmyCommandCatalog.js`（key / 中文名 / 开放 / requiresTarget / executor / persistent / targeting / mapRing / stance / hint + 拒绝码提示表）：`ArmyOrderSystem.ARMY_ORDER_TYPES` 与 `DEFAULT_ARMY_ORDER_CONFIG.orders`、`ArmyProject.ARMY_STRATEGIC_COMMANDS` / `ARMY_EXPEDITION_COMMANDS`、`WorldMapPanel` 指令环页签与多选条按钮标签/失败文案、`S02ArmyRescueFlow._issueArmyCommand` 的中文名/目标点选判定/屏显提示全部由目录派生；大地图不列运输改为目录 `mapRing:false` 标记；配 `ArmyCommandCatalog.test.js`。② 世界地图分层首批：命中判定纯函数层 `src/ui/WorldMapHitTest.js`（顶栏按钮/底栏/多选条/抽屉/小地图/浮层/遭遇/最近标记）与指令环/多选条展示定义+动作解析 `src/ui/WorldMapCommandController.js`（`buildWorldMapRingTabs` / `buildWorldMapExpeditionTabs` / `resolveRingHitAction` / `buildSelectionBarButtons` / `buildBatchOrderPayload`），`WorldMapPanel` 原方法保留薄委托；配 `WorldMapHitTest.test.js`、`WorldMapCommandController.test.js`。③ 绘制层已抽离（2026-12-27 方向一 A）：新增 `src/ui/WorldMapRenderer.js`（承接 `render`、`_renderMap`、`_renderDrawer`、`_renderMinimap`、`_renderBottomBar`、`_renderSelectionBar`、`_renderCommandRing` 等 31 个 canvas 绘制方法及专属绘制常量，共享常量 `PAD`/`HEADER_H`/`DEPLOY_SLOT_LABELS` 由本模块导出），`WorldMapPanel` 仅保留状态/布局/输入/数据逻辑与 31 个同名薄委托（4437 → 约 2330 行）。后续如需继续，可把布局几何/输入流与状态逻辑进一步解耦
-- [ ] **13. Demo 单体拆分** — `CampFoundationFlow`(4762) / `S02ArmyRescueFlow`(3554) / 入口 `index.html`(2361) 分职责拆
+- [ ] **13. Demo 单体拆分** — `CampFoundationFlow`(4966) / `S02ArmyRescueFlow`(3672) / 游戏本体入口 `example/sanguo_zhangjiao/index.html`(2421) 分职责拆（2026-12-27 核对路径：原计划漏写目录前缀，误写成根目录同名门户 `index.html`（仅 359 行））
 - [x] **14. legacy 清理（标注阶段）** — `AttributePanel` / `EnhancementPanel` / `GuildSystem` 文件头已标 `@legacy`（旧 GameScene / 3D 实验 demo 使用，正式示例未接入）；移入 legacy/ 或删除待单独确认（旧 3D demo 仍引用）
 - [x] **15. 仓库卫生** — 已完成（用户批准）：33 个探针/诊断脚本归档到 `scripts/archive/`、`.kiro_old/`（48 个跟踪文件）移除、根目录 `debug-s01-wolf-and-river-jump.md` 移入 `docs/`、`.trae-html-share-packages/` 加入 `.gitignore`（并忽略归档目录新增 `probe-s02-debug*` / `tmp-*`）
 - [x] **7. 真实 WebSocket** — `README.md` 增「网络层说明」：`src/network/` 仅 MockWebSocket + 客户端接口预留，`GameEngine` 初始化默认跳过，单机流程不依赖网络
@@ -85,7 +85,7 @@
 
 ## 三、验收口径（按批）
 
-- **B0**：`npm run build` 产物应包含 16 个编辑器 html（本次不代跑构建，仅静态核对 input 列表一致）；文案/配置项替换处用 Grep 复核无旧串残留；性能改动后 `SceneArmyOrderFlow.update(0)` 首帧仍触发 `syncArmies` + `_persist`（测试语义保持）
+- **B0**：`npm run build` 产物应包含 `rollupOptions.input` 全部 18 个入口 html（`main` + 16 个编辑器相关页 + `domain-model`；本次不代跑构建，仅静态核对 input 列表一致，尚未实际验证打包产物）；文案/配置项替换处用 Grep 复核无旧串残留；性能改动后 `SceneArmyOrderFlow.update(0)` 首帧仍触发 `syncArmies` + `_persist`（测试语义保持）
 - **B1**：`ARMY_STRATEGIC_COMMANDS` 运输无 `disabled`；`WorldMapPanel` 指令环 orders 项不含 transport；政令快照行不含 `siegeWorkshop`
 - **B2**：新增测试文件存在且覆盖上述路径；`_applyMeritGrants` 无 `Date.now()/Math.random()` 生成的 operationId
 - **B3**：逐个文件族拆分，每族独立提交与回归（待排期）

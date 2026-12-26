@@ -22,17 +22,16 @@ import { isRearTargetLocked } from './FormationTargetRules.js';
 import { CombatResolver } from './resolvers/CombatResolver.js';
 import { RNG } from '../core/RNG.js';
 import { setTimeoutFn } from '../core/Timers.js';
-import { isHostileTarget, isHostileFaction } from '../core/FactionRules.js';
+import { isHostileTarget } from '../core/FactionRules.js';
 import { resolveAoeRadiusScale, resolveBlockReduction } from './resolvers/AttributeMath.js';
-import { ignite } from './BurningStatus.js';
 import { resolveCounterMultiplier, resolveFormationCombat, DEFAULT_UNIT_COUNTER_TABLE } from './UnitCombatModifiers.js';
 import { resolveUnitClass } from './ArmyCommandSystem.js';
-import { classifyMeritKill } from './MilitaryMeritSystem.js';
 import { CombatPresentation } from './CombatPresentation.js';
 import { CombatSkillResolver } from './CombatSkillResolver.js';
+import { CombatDamageResolver, fxRng } from './CombatDamageResolver.js';
 
 // 表现层随机：爆炸/碎片/飘血粒子（非玩法结算，非权威；结算随机走 combatRng）
-const fxRng = new RNG();
+
 
 // 8 向朝向 → 单位向量（与 sprite.direction 字符串一致，格挡判定与盾牌半球遮罩共用）
 const FACING_VECTORS = Object.freeze({
@@ -51,9 +50,9 @@ const DEFAULT_FACING = FACING_VECTORS.right;
 // mp/maxMp 字段语义为怒气（D2=A）：上限恒 100（StatsComponent.RAGE_MAX 锁定）、
 // 开战置 40、命中 +3 / 击杀 +8 / 受击 +5、脱战清空、战斗外恒 0、不入档。
 const RAGE_START = 40;
-const RAGE_ON_HIT = 3;
-const RAGE_ON_KILL = 8;
-const RAGE_ON_HURT = 5;
+
+
+
 
 /**
  * 战斗系统
@@ -245,6 +244,9 @@ export class CombatSystem {
     this.presentation = new CombatPresentation(this);
     // 技能效果求解（B3-11 从本类抽出的技能落地/伤害计算；服务与随机源仍在本实例上）
     this.skillResolver = new CombatSkillResolver(this);
+
+    // 伤害落地与死亡结算（B3-11：实现已抽到 CombatDamageResolver；字段与回调仍挂在本实例上）
+    this.damageResolver = new CombatDamageResolver(this);
 
     Logger.log('CombatSystem: Initialized');
   }
@@ -1287,48 +1289,7 @@ export class CombatSystem {
    * 摧毁演出/碰撞摘除/栅栏缺口记账由宿主（CampFoundationFlow）逐帧扫描 destroyed 推进；
    * 这里只负责数值落地与浮动文字表现，返回与 applyDamage 兼容的最小事件形状。
    */
-  _applyBuildingDamage(target, damage, damageType, context = {}) {
-    const building = target.getComponent('building');
-    if (!building || building.destroyed) {
-      return { target, appliedDamage: 0, isDead: true, hpBefore: 0, hpAfter: 0, buildingOnly: true };
-    }
-    const sourceEntity = context.sourceEntity
-      || (target !== this.playerEntity ? this.playerEntity : null);
-    const requestedDamage = Math.max(0, Math.floor(Number(damage) || 0));
-    // 火伤点燃（2026-12-10 裁定 10）：燃烧=持续掉血 debuff——木制建筑（栅栏/箭塔等）
-    // 被火类伤害命中即挂 BurningStatus，由场景每帧 tickBurnings 推进。
-    if (/fire|burn|flame|火/.test(String(damageType || ''))) {
-      ignite(target, {});
-    }
-    const hpBefore = Number(building.hp) || 0;
-    const result = building.takeDamage(requestedDamage);
-    const hpAfter = Number(result.hp) || 0;
-    const appliedDamage = Math.max(0, hpBefore - hpAfter);
-    const transform = target.getComponent?.('transform');
-    if (appliedDamage > 0 && transform?.position && this.floatingTextManager?.addText) {
-      try {
-        this.floatingTextManager.addText(
-          transform.position.x,
-          transform.position.y - 24,
-          `-${appliedDamage}`,
-          '#c9a227'
-        );
-      } catch (error) { /* 表现失败不回滚数值 */ }
-    }
-    return {
-      target,
-      sourceEntity,
-      sourceEntityId: sourceEntity?.id || null,
-      attackKind: context.attackKind || 'building',
-      requestedDamage,
-      appliedDamage,
-      damageType,
-      hpBefore,
-      hpAfter,
-      isDead: building.destroyed === true,
-      buildingOnly: true
-    };
-  }
+  _applyBuildingDamage(...args) { return this.damageResolver._applyBuildingDamage(...args); }
 
   /**
    * 应用伤害
@@ -1338,157 +1299,7 @@ export class CombatSystem {
    * @param {string} damageType - 伤害类型（可选），如"刺击"、"扫击"、"火焰掌"等
    * @param {Object} context - 可选来源上下文 { sourceEntity }
    */
-  applyDamage(target, damage, knockbackDir = null, damageType = null, context = {}) {
-    const stats = target.getComponent('stats');
-    const transform = target.getComponent('transform');
-
-    // 建筑目标（营地防御工事：栅栏/营门/箭塔，无 stats 组件）：
-    // 伤害走 BuildingComponent.takeDamage，不进 P17 耐久/击退/伤亡事件链（M3）。
-    if (!stats && target.getComponent?.('building')) {
-      return this._applyBuildingDamage(target, damage, damageType, context);
-    }
-
-    if (!stats) return null;
-    // 主将大旗：主将未阵亡（未倒旗）前绝对不可被攻击（含无来源伤害/AOE）
-    if (target.isMainBanner === true && target.bannerFallen !== true) return null;
-
-    const sourceEntity = context.sourceEntity
-      || (target !== this.playerEntity ? this.playerEntity : null);
-    // 模块 17：未阵破时后端目标锁定（技能/伤害同样拦截；formationBypass 的池内结算除外）
-    if (sourceEntity && sourceEntity !== target && context?.formationBypass !== true
-      && isRearTargetLocked(sourceEntity, target, this.formationCombat?.npcSquadSystem || null)) {
-      return null;
-    }
-    const requestedDamage = this._filterEffectAmount('damage', sourceEntity, target, damage);
-    // 军阵池化承伤（模块 16）：普通军阵成员命中转共享 HP 池平摊 + 阈值减员；
-    // Boss/将领/玩家为单体直算不被拦截（军阵打 Boss 方成员平摊在出伤侧处理）。
-    if (this.formationCombat && context?.formationBypass !== true) {
-      const intercepted = this.formationCombat.interceptDamage(target, requestedDamage, damageType, {
-        ...context,
-        sourceEntity
-      });
-      if (intercepted) return intercepted;
-    }
-    const hpBefore = Number(stats.hp) || 0;
-    const wasDead = hpBefore <= 0;
-    stats.takeDamage(requestedDamage);
-    const hpAfter = Number(stats.hp) || 0;
-    const appliedDamage = Math.max(0, hpBefore - hpAfter);
-    const isDead = hpAfter <= 0;
-    const damageEvent = {
-      target,
-      sourceEntity,
-      sourceEntityId: sourceEntity?.id || null,
-      attackKind: context.attackKind || 'unknown',
-      requestedDamage,
-      appliedDamage,
-      damageType,
-      hpBefore,
-      hpAfter,
-      isDead
-    };
-    let finalized = false;
-
-    const finalize = () => {
-      if (finalized) return false;
-      finalized = true;
-      // P17：受击扣耐久（先于伤亡/事件结算，属性折损当帧生效）
-      if (appliedDamage > 0) this.equipmentSystem?.consumeDurability?.(target, 'hit');
-      if (appliedDamage > 0) {
-        // 战斗态即时刷新：命中瞬间进战/续战，不依赖 240px 距离判定——
-        // 玩家攻击中立单位（如野兔）的一瞬间进入战斗；追击拉远时命中也续战。
-        if (sourceEntity === this.playerEntity && target.type === 'enemy') {
-          this.combatState.lastCombatTime = this.now() / 1000;
-          if (!this.combatState.inCombat) this.enterCombat();
-          else this.combatState.combatExitTimer = this.combatState.combatExitDelay;
-        }
-        // 玩家被命中：正在交战，刷新脱战倒数（与距离无关）
-        if (target === this.playerEntity) {
-          this.combatState.lastCombatTime = this.now() / 1000;
-          if (!this.combatState.inCombat) this.enterCombat();
-          else this.combatState.combatExitTimer = this.combatState.combatExitDelay;
-        }
-        // M2 怒气（2026-12-12）：进战瞬间交战双方至少置 40（开战怒气）；
-        // 命中 +3 / 受击 +5 / 击杀 +8（打人挨打都涨，逆境回怒），上限恒 100。
-        if (this.combatState.inCombat) {
-          this._seedRage(sourceEntity);
-          this._seedRage(target);
-        }
-        if (sourceEntity && sourceEntity !== target) this._grantRage(sourceEntity, RAGE_ON_HIT);
-        this._grantRage(target, RAGE_ON_HURT);
-        if (isDead && sourceEntity && sourceEntity !== target) {
-          this._grantRage(sourceEntity, RAGE_ON_KILL);
-        }
-        // M3 战果计数：击破敌军（排除友军/中立——与战斗态判定同口径），
-        // 脱战结算时按政治转化率收编为后备兵力
-        if (isDead && target.type === 'enemy'
-          && target.faction !== 'ally' && target.faction !== 'friendly' && target.faction !== 'neutral') {
-          // 会战参战成员（tags 含 battleParticipant，与 BattlefieldRuntimeSystem 筛选同源）
-          // 由冻结战果 casualties 结算；场外遭遇的敌军仍走脱战击杀账。
-          const formationParticipant = Array.isArray(target.tags)
-            && target.tags.includes('battleParticipant');
-          if (!this.captiveConversionSuspended || !formationParticipant) {
-            this._battleEnemyKills += 1;
-          }
-        }
-        // 受击记忆：供 DefensiveAI 等实现「挨打后逃离」反应（毫秒时钟，与 AI 一致）
-        target._lastHurtAt = this.now();
-        const sourceTransform = sourceEntity?.getComponent?.('transform');
-        if (sourceTransform?.position) {
-          target._lastHurtFrom = { x: sourceTransform.position.x, y: sourceTransform.position.y };
-        }
-        // 受击动作（hurt）：骨骼实体写 _hurtAt，状态映射器按 hurt 剪辑时长优先播放
-        // （移动中也不会被 walk 覆盖）；坐/躺被打断自动起身。序列帧实体直接播 hurt/hit。
-        if (!isDead) {
-          target._hurtAt = this.now();
-          target._posture = '';
-          target._postureStandFrom = '';
-          this._playHurtAnimation(target);
-        }
-        if (this.onDamageCallback) {
-          try { this.onDamageCallback(damageEvent); }
-          catch (error) { console.warn('CombatSystem: 受伤回调执行失败', error); }
-        }
-        for (const listener of [...this._damageListeners]) {
-          try { listener(damageEvent); }
-          catch (error) { console.warn('CombatSystem: 受伤监听器执行失败', error); }
-        }
-      }
-      if (transform && context.suppressDamageNumber !== true) {
-        this.showDamageNumber(transform.position, appliedDamage, damageType);
-      }
-      const sprite = target.getComponent('sprite');
-      if (sprite && appliedDamage > 0) this.playHitEffect(target);
-      if (!wasDead && isDead && context.deferDeathEffects !== true) {
-        if (target.playerConvoy === true) {
-          // 玩家运输车由 PlayerConvoyFlow 的伤害监听器结算货损与散落；
-          // 掉落失败时监听器会把耐久恢复为 1，这里不得再把它标记成尸体。
-          if (Number(stats.hp) <= 0) {
-            target.isDying = true;
-            target.isDead = true;
-          }
-        } else if (target.type === 'player') this.handleDeath(target, damageEvent);
-        else {
-          this.spawnLoot(target);
-          this._retainCorpse(target);
-          this.triggerDeathEffect(target);
-        }
-      }
-      return true;
-    };
-
-    const rollback = () => {
-      if (finalized || Number(stats.hp) !== hpAfter) return false;
-      stats.hp = hpBefore;
-      return true;
-    };
-
-    if (context.deferPresentationEffects !== true) finalize();
-    return {
-      ...damageEvent,
-      ...(context.deferPresentationEffects === true ? { finalize, rollback } : {})
-    };
-  }
+  applyDamage(...args) { return this.damageResolver.applyDamage(...args); }
   
   /**
    * 应用击退效果
@@ -1531,36 +1342,7 @@ export class CombatSystem {
    * 触发死亡特效
    * @param {Entity} target - 目标
    */
-  triggerDeathEffect(target) {
-    const transform = target.getComponent('transform');
-    if (!transform) return;
-
-    // 模块 18：先记军功击杀/斩将（此时尚未置 isDying，敌对判定有效）
-    this._noteMeritKill(target);
-    this._noteCommanderSlain(target);
-    
-    // 立即标记为正在死亡，停止AI行为
-    target.isDying = true;
-
-    // 通知击杀（数据驱动 kill 事件源 / 任务计数）
-    this._notifyKill(target);
-
-    // 随机选择死亡特效类型
-    const effectType = fxRng.next() < 0.5 ? 'explode' : 'slice';
-    
-    if (effectType === 'explode') {
-      // 爆炸特效
-      this.createExplosionEffect(transform.position);
-    } else {
-      // 切割特效
-      this.createSliceEffect(transform.position);
-    }
-    
-    // 延迟很短时间后标记为已死亡（让特效播放）
-    setTimeoutFn(() => {
-      target.isDead = true;
-    }, 100);
-  }
+  triggerDeathEffect(...args) { return this.damageResolver.triggerDeathEffect(...args); }
   
   /**
    * 加载角色技能
@@ -2053,112 +1835,19 @@ export class CombatSystem {
    * 检查死亡
    * @param {Array<Entity>} entities - 实体列表
    */
-  checkDeath(entities) {
-    for (const entity of entities) {
-      const stats = entity.getComponent('stats');
-      if (!stats) continue;
-      
-      // 检查是否死亡
-      if (stats.isDead() && !entity.isDying && !entity.isDead) {
-        this.handleDeath(entity);
-      }
-    }
-  }
+  checkDeath(...args) { return this.damageResolver.checkDeath(...args); }
 
   /**
    * 处理死亡
    * @param {Entity} entity - 实体
    */
-  handleDeath(entity, deathEvent = null) {
-    Logger.log(`${entity.name || entity.id} 死亡`);
-
-    // 清理该实体相关联的攻击预警（作为攻击者或作为目标），防长期运行泄漏
-    this.attackTelegraphs.delete(entity.id);
-    for (const [attackerId, telegraph] of this.attackTelegraphs) {
-      if (telegraph.targetRef === entity) this.attackTelegraphs.delete(attackerId);
-    }
-    // 同步清理扑击冲刺（冲刺者死亡或目标死亡都不再结算）
-    this.attackDashes.delete(entity.id);
-    for (const [attackerId, dash] of this.attackDashes) {
-      if (dash.targetRef === entity) this.attackDashes.delete(attackerId);
-    }
-
-    // 模块 18：军功击杀计数（必须在 isDying 置位前判定敌对关系；只记敌方战斗单位，不去重逐击杀）
-    this._noteMeritKill(entity);
-
-    // 标记为正在死亡
-    entity.isDying = true;
-    
-    // 播放死亡动画
-    const sprite = entity.getComponent('sprite');
-    if (sprite) {
-      sprite.playAnimation('death');
-    }
-    
-    // 清除战斗目标
-    const combat = entity.getComponent('combat');
-    if (combat) {
-      combat.clearTarget();
-    }
-    
-    // 玩家当前操控的非玩家型武将（招降/友军将领）血量归零：交宿主按「重伤退出战斗」处理，
-    // 不走普通 NPC 死亡（尸体/击杀计数/掉落）。
-    if (entity.type !== 'player' && entity === this.playerEntity
-      && typeof this.onControlledGeneralDownedCallback === 'function') {
-      try {
-        const handled = this.onControlledGeneralDownedCallback({ entity, deathEvent });
-        if (handled === true || handled?.ok === true) return handled;
-      } catch (error) {
-        console.warn('CombatSystem: 受控将领重伤回调执行失败', error);
-      }
-    }
-
-    // 如果是玩家死亡
-    if (entity.type === 'player') {
-      this.handlePlayerDeath(entity, deathEvent);
-    } else {
-      // 先在实际死亡位置转换尸体，再发布击杀事实；剧情消费者此时可立即访问尸体。
-      const retainedCorpse = this._retainCorpse(entity);
-
-      // 通知击杀（数据驱动 kill 事件源 / 任务计数）
-      this._notifyKill(entity);
-      // 模块 17/18：Boss/将领阵亡 → 即时战报「斩将」里程碑（带档位供军功结算）
-      this._noteCommanderSlain(entity);
-
-      // 敌人死亡，生成掉落物
-      this.spawnLoot(entity);
-      
-      // 未接入尸体运行时的旧场景仍按原行为延迟移除。
-      if (!retainedCorpse) {
-        setTimeoutFn(() => {
-          this.removeDeadEntity(entity);
-        }, 1000); // 等待死亡动画播放完成
-      }
-    }
-  }
+  handleDeath(...args) { return this.damageResolver.handleDeath(...args); }
 
   /**
    * 生成掉落物
    * @param {Entity} entity - 死亡的实体
    */
-  spawnLoot(entity) {
-    const transform = entity.getComponent('transform');
-    if (!transform) {
-      Logger.log('CombatSystem: 实体没有 transform 组件，无法掉落');
-      return;
-    }
-    
-    Logger.log(`CombatSystem: 准备生成掉落物，位置: (${transform.position.x}, ${transform.position.y})`);
-    
-    // 触发掉落事件，让场景处理掉落物生成
-    if (this.onLootDrop) {
-      const lootItems = this.generateLoot(entity);
-      Logger.log(`CombatSystem: 生成了 ${lootItems.length} 个掉落物`, lootItems);
-      this.onLootDrop(transform.position, lootItems);
-    } else {
-      Logger.log('CombatSystem: 掉落回调未设置！');
-    }
-  }
+  spawnLoot(...args) { return this.damageResolver.spawnLoot(...args); }
 
   /**
    * 生成掉落物品列表
@@ -2167,191 +1856,53 @@ export class CombatSystem {
    * @param {Entity} entity - 死亡的实体
    * @returns {Array} 掉落物品列表
    */
-  generateLoot(entity) {
-    if (Array.isArray(entity?.lootTable)) {
-      const loot = [];
-      for (const entry of entity.lootTable) {
-        const chance = Math.min(1, Math.max(0, Number(entry?.chance) || 0));
-        const itemId = entry?.itemId || entry?.id;
-        if (!itemId || !this._rngChance(chance)) continue;
-        const parsedMin = Number(entry?.minQuantity);
-        const min = Math.max(0, Math.floor(Number.isFinite(parsedMin) ? parsedMin : 1));
-        const parsedMax = Number(entry?.maxQuantity);
-        const max = Math.max(min, Math.floor(Number.isFinite(parsedMax) ? parsedMax : min));
-        const quantity = this._rngInt(min, max);
-        if (quantity <= 0) continue;
-        loot.push({
-          itemId,
-          name: entry?.name || itemId,
-          quantity
-        });
-      }
-      return loot;
-    }
-
-    // 旧场景兜底：30% 不掉落；70% 掉落红瓶/蓝瓶
-    const loot = [];
-    if (this._rngChance(0.3)) {
-      return loot;
-    }
-
-    // 70%概率掉落，其中50%红瓶，50%蓝瓶
-    if (this._rngChance(0.5)) {
-      loot.push({
-        type: 'health_potion',
-        name: '生命药水',
-        value: 50
-      });
-    } else {
-      loot.push({
-        type: 'mana_potion',
-        name: '魔法药水',
-        value: 30
-      });
-    }
-
-    // 10%概率额外掉落第二瓶
-    if (this._rngChance(0.1)) {
-      loot.push({
-        type: this._rngChance(0.5) ? 'health_potion' : 'mana_potion',
-        name: this._rngChance(0.5) ? '生命药水' : '魔法药水',
-        value: this._rngChance(0.5) ? 50 : 30
-      });
-    }
-
-    return loot;
-  }
+  generateLoot(...args) { return this.damageResolver.generateLoot(...args); }
 
   /**
    * 设置掉落回调
    * @param {Function} callback - 掉落回调函数
    */
-  setLootDropCallback(callback) {
-    this.onLootDrop = callback;
-  }
+  setLootDropCallback(...args) { return this.damageResolver.setLootDropCallback(...args); }
 
   /**
    * 注入敌人尸体保留器。返回 true 表示已在世界中保留尸体。
    * @param {(entity:Entity)=>boolean} callback
    */
-  setOnCorpseCreateCallback(callback) {
-    this.onCorpseCreateCallback = typeof callback === 'function' ? callback : null;
-  }
+  setOnCorpseCreateCallback(...args) { return this.damageResolver.setOnCorpseCreateCallback(...args); }
 
-  _retainCorpse(entity) {
-    if (!entity || entity.type === 'player' || entity._corpseRetained === true) {
-      return entity?._corpseRetained === true;
-    }
-    if (!this.onCorpseCreateCallback) return false;
-    try {
-      const retained = this.onCorpseCreateCallback(entity) === true;
-      if (retained) entity._corpseRetained = true;
-      return retained;
-    } catch (error) {
-      console.warn('CombatSystem: 尸体保留失败，回退旧清理流程', error);
-      return false;
-    }
-  }
+  _retainCorpse(...args) { return this.damageResolver._retainCorpse(...args); }
 
   /**
    * 处理玩家死亡
    * @param {Entity} player - 玩家实体
    */
-  handlePlayerDeath(player, deathEvent = null) {
-    Logger.log('玩家死亡，进入统一失败结算');
-    this.clearTarget();
-    player.isDead = true;
-    // 倒地旁路结算（掉落等）：独立于死亡结算，异常不阻断后续流程。
-    if (this.onDownedDropCallback) {
-      try {
-        this.onDownedDropCallback({ player, deathEvent });
-      } catch (error) {
-        console.warn('CombatSystem: 玩家倒地钩子执行失败', error);
-      }
-    }
-    if (this.onPlayerDeathCallback) {
-      try {
-        const handled = this.onPlayerDeathCallback({ player, deathEvent });
-        if (handled === true || handled?.ok === true) return handled;
-      } catch (error) {
-        console.warn('CombatSystem: 玩家死亡回调执行失败，使用默认复活', error);
-      }
-    }
-    const deathId = `player-death-fallback-${Date.now()}`;
-    setTimeoutFn(() => this.revivePlayer(player, { hp: 1, mp: 1 }), 10000);
-    return { ok: true, fallback: true, deathId };
-  }
+  handlePlayerDeath(...args) { return this.damageResolver.handlePlayerDeath(...args); }
 
   /**
    * 复活玩家
    * @param {Entity} player - 玩家实体
    */
-  revivePlayer(player, { hp = null, mp = null, hpRatio = null, mpRatio = null } = {}) {
-    const stats = player.getComponent('stats');
-    if (!stats) return;
-
-    Logger.log('玩家复活');
-
-    // 显式绝对值优先，比例用于权威死亡/复活结算，避免 UI 或表现层直接修改属性。
-    stats.fullRestore();
-    if (Number.isFinite(hp)) {
-      stats.hp = Math.max(0, Math.min(stats.maxHp, Math.floor(hp)));
-    } else if (Number.isFinite(hpRatio)) {
-      const ratio = Math.max(0, Math.min(1, hpRatio));
-      stats.hp = Math.max(1, Math.min(stats.maxHp, Math.ceil(stats.maxHp * ratio)));
-    }
-    if (Number.isFinite(mp)) {
-      stats.mp = Math.max(0, Math.min(stats.maxMp, Math.floor(mp)));
-    } else if (Number.isFinite(mpRatio)) {
-      const ratio = Math.max(0, Math.min(1, mpRatio));
-      stats.mp = Math.max(0, Math.min(stats.maxMp, Math.ceil(stats.maxMp * ratio)));
-    }
-
-    // 清除死亡标记
-    player.isDying = false;
-    player.isDead = false;
-
-    // 恢复待机动画
-    const sprite = player.getComponent('sprite');
-    if (sprite) {
-      sprite.playAnimation('idle');
-    }
-  }
+  revivePlayer(...args) { return this.damageResolver.revivePlayer(...args); }
 
   /**
    * 移除死亡实体
    * @param {Entity} entity - 实体
    */
-  removeDeadEntity(entity) {
-    entity.isDead = true;
-    Logger.log(`移除死亡实体: ${entity.name || entity.id}`);
-    
-    // 如果死亡的是当前目标，清除选中
-    if (this.selectedTarget === entity) {
-      this.clearTarget();
-    }
-    
-    // 实际的实体移除应该由场景管理器处理
-    // 这里只是标记为已死亡
-  }
+  removeDeadEntity(...args) { return this.damageResolver.removeDeadEntity(...args); }
 
   /**
    * 获取死亡实体列表
    * @param {Array<Entity>} entities - 实体列表
    * @returns {Array<Entity>} 死亡的实体列表
    */
-  getDeadEntities(entities) {
-    return entities.filter(e => e.isDead === true);
-  }
+  getDeadEntities(...args) { return this.damageResolver.getDeadEntities(...args); }
 
   /**
    * 获取存活实体列表
    * @param {Array<Entity>} entities - 实体列表
    * @returns {Array<Entity>} 存活的实体列表
    */
-  getAliveEntities(entities) {
-    return entities.filter(e => !e.isDead);
-  }
+  getAliveEntities(...args) { return this.damageResolver.getAliveEntities(...args); }
 
   /**
    * 获取攻击冷却进度
@@ -3244,53 +2795,14 @@ export class CombatSystem {
    * @param {Entity} entity
    * @private
    */
-  _noteMeritKill(entity) {
-    if (!entity || entity.type === 'player' || entity.isMainBanner === true) return;
-    if (entity._meritKillNoted === true) return;
-    const player = this.playerEntity || this.battleScene?.playerEntity || null;
-    if (!player || player === entity) return;
-    if (!isHostileFaction(player, entity)) return;
-    if (entity.meritExcluded === true) return;
-    const tags = Array.isArray(entity.tags) ? entity.tags : [];
-    if (entity.isSummon === true || entity.isSummoned === true
-      || tags.includes('summon') || tags.includes('summoned') || tags.includes('illusion')) return;
-    const hasCombat = Boolean(entity.getComponent?.('combat') || entity.getComponent?.('stats'));
-    if (!hasCombat) return;
-    const reports = this.battleReportSystem || null;
-    if (typeof reports?.noteRealtimeKill !== 'function') return;
-    const scene = this.battleScene || null;
-    const sceneId = String(scene?.currentSceneId || scene?.sceneId || 'scene');
-    const info = classifyMeritKill(entity);
-    if (info.isCommander) return; // 斩将由 commanderSlain 里程碑单独计分
-    entity._meritKillNoted = true;
-    reports.noteRealtimeKill(sceneId, { entityId: entity.id, tier: info.tier });
-  }
+  _noteMeritKill(...args) { return this.damageResolver._noteMeritKill(...args); }
 
   /**
    * 模块 17/18：Boss/将领阵亡 → 即时战报「斩将」里程碑（带档位供军功结算，按实体防重）。
    * @param {Entity} entity
    * @private
    */
-  _noteCommanderSlain(entity) {
-    if (!entity || entity.type === 'player') return;
-    if (entity._commanderSlainNoted === true) return;
-    const killInfo = classifyMeritKill(entity);
-    if (!killInfo.isCommander) return;
-    entity._commanderSlainNoted = true;
-    const reports = this.battleReportSystem || null;
-    const scene = this.battleScene || null;
-    if (!reports?.noteRealtimeEvent) return;
-    const sceneId = String(scene?.currentSceneId || scene?.sceneId || 'scene');
-    reports.noteRealtimeEvent(sceneId, {
-      milestone: 'commanderSlain',
-      text: `斩将：${entity.name || entity.id} 阵亡。`,
-      metrics: {
-        entityId: entity.id,
-        name: entity.name || null,
-        tier: killInfo.commanderTier || 'general'
-      }
-    });
-  }
+  _noteCommanderSlain(...args) { return this.damageResolver._noteCommanderSlain(...args); }
 
   /**
    * 通知一次击杀（内部统一入口，用实体标记防重，仅非玩家）
@@ -3298,18 +2810,7 @@ export class CombatSystem {
    * @param {Entity} entity - 死亡实体
    * @private
    */
-  _notifyKill(entity) {
-    if (!entity || entity.type === 'player') return;
-    if (entity._killNotified) return;
-    entity._killNotified = true;
-    if (this.onKillCallback) {
-      try {
-        this.onKillCallback(entity);
-      } catch (e) {
-        console.warn('CombatSystem: onKillCallback 执行出错', e);
-      }
-    }
-  }
+  _notifyKill(...args) { return this.damageResolver._notifyKill(...args); }
 
   // ── 表现层转发（B3-11：实现已抽到 CombatPresentation；保留同名方法兼容外部调用） ──
 
