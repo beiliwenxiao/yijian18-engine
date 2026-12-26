@@ -29,6 +29,7 @@ import { resolveUnitClass } from './ArmyCommandSystem.js';
 import { CombatPresentation } from './CombatPresentation.js';
 import { CombatSkillResolver } from './CombatSkillResolver.js';
 import { CombatDamageResolver, fxRng } from './CombatDamageResolver.js';
+import { CombatTargetSelector } from './CombatTargetSelector.js';
 
 // 表现层随机：爆炸/碎片/飘血粒子（非玩法结算，非权威；结算随机走 combatRng）
 
@@ -249,6 +250,8 @@ export class CombatSystem {
     this.damageResolver = new CombatDamageResolver(this);
 
     Logger.log('CombatSystem: Initialized');
+      // 目标选择与查询（B3-11：实现已抽到 CombatTargetSelector；选中状态仍挂在本实例上）
+    this.targetSelector = new CombatTargetSelector(this);
   }
 
   // ── 战斗结算随机（§13 约定6）──
@@ -519,41 +522,7 @@ export class CombatSystem {
    * 处理目标选择
    * @param {Array<Entity>} entities - 实体列表
    */
-  handleTargetSelection(entities) {
-    if (!this.inputManager || !this.playerEntity) return;
-    
-    // 检测鼠标点击（左键）
-    if (this.inputManager.isMouseClicked() && this.inputManager.getMouseButton() === 0) {
-      const clickPos = this.inputManager.getMouseWorldPosition();
-      
-      // 查找点击位置的敌人
-      const clickedEnemy = this.findEnemyAtPosition(clickPos, entities);
-      
-      if (clickedEnemy) {
-        // 选中敌人
-        this.selectTarget(clickedEnemy);
-        Logger.log(`CombatSystem: Selected target: ${clickedEnemy.name || clickedEnemy.id}`);
-      } else {
-        // 点击空白处，取消选中
-        // 注意：这里不取消选中，因为点击空白处可能是移动指令
-        // 只有在点击到其他敌人或按ESC时才取消选中
-      }
-    }
-    
-    // 按ESC取消选中
-    if (this.inputManager.isKeyPressed('escape')) {
-      this.clearTarget();
-    }
-    
-    // 检查当前目标是否仍然有效
-    if (this.selectedTarget) {
-      const stats = this.selectedTarget.getComponent('stats');
-      if (!stats || stats.hp <= 0) {
-        // 目标已死亡，清除选中
-        this.clearTarget();
-      }
-    }
-  }
+  handleTargetSelection(...args) { return this.targetSelector.handleTargetSelection(...args); }
 
   /**
    * 查找指定位置的敌人
@@ -564,154 +533,30 @@ export class CombatSystem {
    * @param {Array<Entity>} entities - 实体列表
    * @returns {Entity|null}
    */
-  findEnemyAtPosition(position, entities) {
-    // 点击检测半径
-    const clickRadius = 30;
-
-    // 查找所有敌人
-    const enemies = entities.filter(e => e.type === 'enemy'
-      && e.faction !== 'friendly' && e.faction !== 'ally');
-
-    // 查找最近的敌人
-    let closestEnemy = null;
-    let closestDistance = Infinity;
-
-    for (const enemy of enemies) {
-      const transform = enemy.getComponent('transform');
-      if (!transform) {
-        console.warn(`Enemy ${enemy.id} has no transform component`);
-        continue;
-      }
-
-      // 计算距离（transform.position 为脚点）
-      const dx = transform.position.x - position.x;
-      const dy = transform.position.y - position.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-
-      let hit = distance <= clickRadius;
-      if (!hit) {
-        const sprite = enemy.getComponent?.('sprite');
-        const halfWidth = (Number(sprite?.width) || 0) / 2;
-        const height = Number(sprite?.height) || 0;
-        if (halfWidth > 0 && height > 0) {
-          hit = Math.abs(dx) <= halfWidth + clickRadius
-            && dy >= -clickRadius
-            && dy <= height + clickRadius;
-        }
-      }
-
-      // 如果命中且更近
-      if (hit && distance < closestDistance) {
-        closestDistance = distance;
-        closestEnemy = enemy;
-      }
-    }
-
-    return closestEnemy;
-  }
+  findEnemyAtPosition(...args) { return this.targetSelector.findEnemyAtPosition(...args); }
 
   /**
    * 选中目标
    * @param {Entity} target - 目标实体
    */
-  selectTarget(target) {
-    // 清除之前的目标
-    if (this.selectedTarget) {
-      const oldCombat = this.playerEntity.getComponent('combat');
-      if (oldCombat) {
-        oldCombat.clearTarget();
-      }
-    }
-    
-    // 设置新目标
-    this.selectedTarget = target;
-    
-    // 更新玩家的战斗组件
-    const combat = this.playerEntity.getComponent('combat');
-    if (combat) {
-      combat.setTarget(target);
-    }
-  }
+  selectTarget(...args) { return this.targetSelector.selectTarget(...args); }
 
   /**
    * 清除目标
    */
-  clearTarget() {
-    if (this.selectedTarget) {
-      Logger.log('CombatSystem: Target cleared');
-    }
-    
-    this.selectedTarget = null;
-    
-    // 清除玩家的战斗组件目标
-    if (this.playerEntity) {
-      const combat = this.playerEntity.getComponent('combat');
-      if (combat) {
-        combat.clearTarget();
-      }
-    }
-  }
+  clearTarget(...args) { return this.targetSelector.clearTarget(...args); }
 
   /**
    * 获取当前选中的目标
    * @returns {Entity|null}
    */
-  getSelectedTarget() {
-    return this.selectedTarget;
-  }
+  getSelectedTarget(...args) { return this.targetSelector.getSelectedTarget(...args); }
   
   /**
    * 自动选中最近的敌人
    * @param {Array<Entity>} entities - 实体列表
    */
-  autoSelectNearestEnemy(entities) {
-    if (!this.playerEntity) return;
-    
-    // 如果已经有目标
-    if (this.selectedTarget) {
-      const stats = this.selectedTarget.getComponent('stats');
-      // 只有当目标死亡时才清除选中
-      if (!stats || stats.hp <= 0 || this.selectedTarget.isDead) {
-        this.clearTarget();
-      } else {
-        // 目标还活着，保持选中状态
-        return;
-      }
-    }
-    
-    // 没有目标时，自动选中最近的敌人
-    const playerTransform = this.playerEntity.getComponent('transform');
-    if (!playerTransform) return;
-    
-    // 查找最近的敌人
-    const enemies = entities.filter(e => e.type === 'enemy' && !e.isDead
-      && e.faction !== 'friendly' && e.faction !== 'ally');
-    if (enemies.length === 0) return;
-    
-    let nearestEnemy = null;
-    let nearestDistance = 200; // 自动选中范围：200像素
-    
-    for (const enemy of enemies) {
-      const enemyTransform = enemy.getComponent('transform');
-      const enemyStats = enemy.getComponent('stats');
-      
-      if (!enemyTransform || !enemyStats || enemyStats.hp <= 0) continue;
-      
-      const dx = enemyTransform.position.x - playerTransform.position.x;
-      const dy = enemyTransform.position.y - playerTransform.position.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestEnemy = enemy;
-      }
-    }
-    
-    // 如果找到了最近的敌人，自动选中
-    if (nearestEnemy) {
-      this.selectTarget(nearestEnemy);
-    }
-  }
+  autoSelectNearestEnemy(...args) { return this.targetSelector.autoSelectNearestEnemy(...args); }
 
   /**
    * 处理自动攻击 - 已移除自动攻击逻辑
@@ -729,18 +574,7 @@ export class CombatSystem {
    * @param {number} range - 攻击范围
    * @returns {boolean}
    */
-  isInRange(attacker, target, range) {
-    const attackerTransform = attacker.getComponent('transform');
-    const targetTransform = target.getComponent('transform');
-    
-    if (!attackerTransform || !targetTransform) return false;
-    
-    const dx = targetTransform.position.x - attackerTransform.position.x;
-    const dy = targetTransform.position.y - attackerTransform.position.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    
-    return distance <= range;
-  }
+  isInRange(...args) { return this.targetSelector.isInRange(...args); }
 
   /**
    * 执行攻击
@@ -2034,11 +1868,7 @@ export class CombatSystem {
    * @param {Entity} target - 目标实体
    * @returns {boolean}
    */
-  isTargetDead(target) {
-    if (!target) return true;
-    const stats = target.getComponent('stats');
-    return !stats || stats.hp <= 0 || target.isDead;
-  }
+  isTargetDead(...args) { return this.targetSelector.isTargetDead(...args); }
 
   /**
    * 查找最近的敌人
@@ -2046,37 +1876,7 @@ export class CombatSystem {
    * @param {Array<Entity>} enemies - 敌军列表
    * @returns {Entity|null}
    */
-  findNearestEnemy(unit, enemies) {
-    const unitTransform = unit.getComponent('transform');
-    if (!unitTransform) return null;
-
-    let nearestEnemy = null;
-    let nearestDistance = Infinity;
-
-    for (const enemy of enemies) {
-      // 跳过死亡敌人
-      if (enemy.isDead || enemy.isDying) continue;
-      // 伏兵不进入新目标池（伤害合法性仍由 isHostileTarget 处理）
-      if (enemy.getComponent?.('commandState')?.stance === 'ambush') continue;
-
-      const enemyStats = enemy.getComponent('stats');
-      if (!enemyStats || enemyStats.hp <= 0) continue;
-
-      const enemyTransform = enemy.getComponent('transform');
-      if (!enemyTransform) continue;
-
-      const dx = enemyTransform.position.x - unitTransform.position.x;
-      const dy = enemyTransform.position.y - unitTransform.position.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestEnemy = enemy;
-      }
-    }
-
-    return nearestEnemy;
-  }
+  findNearestEnemy(...args) { return this.targetSelector.findNearestEnemy(...args); }
 
   /**
    * 移动到目标
