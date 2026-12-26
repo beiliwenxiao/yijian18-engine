@@ -3942,9 +3942,9 @@
         "consumable",
         "rage"
       ],
-      "sourceFile": "assets/images/s02/rage-potion.svg",
+      "sourceFile": "assets/images/s02/rage-potion.png",
       "runtime2D": {
-        "path": "assets/images/s02/rage-potion.svg",
+        "path": "assets/images/s02/rage-potion.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -21568,9 +21568,9 @@
         "hero",
         "yellow_turban"
       ],
-      "sourceFile": "assets/images/s02/liao-hua.svg",
+      "sourceFile": "assets/images/s02/liao-hua.png",
       "runtime2D": {
-        "path": "assets/images/s02/liao-hua.svg",
+        "path": "assets/images/s02/liao-hua.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -21599,9 +21599,9 @@
         "hero",
         "yellow_turban"
       ],
-      "sourceFile": "assets/images/s02/pei-yuan-shao.svg",
+      "sourceFile": "assets/images/s02/pei-yuan-shao.png",
       "runtime2D": {
-        "path": "assets/images/s02/pei-yuan-shao.svg",
+        "path": "assets/images/s02/pei-yuan-shao.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -21723,9 +21723,9 @@
         "hero",
         "bandit"
       ],
-      "sourceFile": "assets/images/s02/scavenger-chief.svg",
+      "sourceFile": "assets/images/s02/scavenger-chief.png",
       "runtime2D": {
-        "path": "assets/images/s02/scavenger-chief.svg",
+        "path": "assets/images/s02/scavenger-chief.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -22786,9 +22786,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-smithy.svg",
+      "sourceFile": "assets/images/s02/camp-smithy.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-smithy.svg",
+        "path": "assets/images/s02/camp-smithy.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -22820,9 +22820,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-workshop.svg",
+      "sourceFile": "assets/images/s02/camp-workshop.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-workshop.svg",
+        "path": "assets/images/s02/camp-workshop.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -22854,9 +22854,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-bowyery.svg",
+      "sourceFile": "assets/images/s02/camp-bowyery.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-bowyery.svg",
+        "path": "assets/images/s02/camp-bowyery.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -22888,9 +22888,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-recruit-post.svg",
+      "sourceFile": "assets/images/s02/camp-recruit-post.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-recruit-post.svg",
+        "path": "assets/images/s02/camp-recruit-post.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -22922,9 +22922,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-granary.svg",
+      "sourceFile": "assets/images/s02/camp-granary.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-granary.svg",
+        "path": "assets/images/s02/camp-granary.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -22956,9 +22956,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-barracks.svg",
+      "sourceFile": "assets/images/s02/camp-barracks.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-barracks.svg",
+        "path": "assets/images/s02/camp-barracks.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -22990,9 +22990,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-training-ground.svg",
+      "sourceFile": "assets/images/s02/camp-training-ground.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-training-ground.svg",
+        "path": "assets/images/s02/camp-training-ground.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23024,9 +23024,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-arrow-tower.svg",
+      "sourceFile": "assets/images/s02/camp-arrow-tower.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-arrow-tower.svg",
+        "path": "assets/images/s02/camp-arrow-tower.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23058,9 +23058,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-wall.svg",
+      "sourceFile": "assets/images/s02/camp-wall.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-wall.svg",
+        "path": "assets/images/s02/camp-wall.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23092,9 +23092,9 @@
         "iso45",
         "building"
       ],
-      "sourceFile": "assets/images/s02/camp-gate.svg",
+      "sourceFile": "assets/images/s02/camp-gate.png",
       "runtime2D": {
-        "path": "assets/images/s02/camp-gate.svg",
+        "path": "assets/images/s02/camp-gate.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23157,9 +23157,9 @@
         "npc",
         "messenger"
       ],
-      "sourceFile": "assets/images/s02/huangjin-messenger.svg",
+      "sourceFile": "assets/images/s02/huangjin-messenger.png",
       "runtime2D": {
-        "path": "assets/images/s02/huangjin-messenger.svg",
+        "path": "assets/images/s02/huangjin-messenger.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23189,9 +23189,9 @@
         "npc",
         "worker"
       ],
-      "sourceFile": "assets/images/s02/worker.svg",
+      "sourceFile": "assets/images/s02/worker.png",
       "runtime2D": {
-        "path": "assets/images/s02/worker.svg",
+        "path": "assets/images/s02/worker.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23222,9 +23222,9 @@
         "officer",
         "recruit"
       ],
-      "sourceFile": "assets/images/s02/recruit-officer.svg",
+      "sourceFile": "assets/images/s02/recruit-officer.png",
       "runtime2D": {
-        "path": "assets/images/s02/recruit-officer.svg",
+        "path": "assets/images/s02/recruit-officer.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23255,9 +23255,9 @@
         "officer",
         "prison"
       ],
-      "sourceFile": "assets/images/s02/prison-officer.svg",
+      "sourceFile": "assets/images/s02/prison-officer.png",
       "runtime2D": {
-        "path": "assets/images/s02/prison-officer.svg",
+        "path": "assets/images/s02/prison-officer.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23288,9 +23288,9 @@
         "officer",
         "muster"
       ],
-      "sourceFile": "assets/images/s02/muster-officer.svg",
+      "sourceFile": "assets/images/s02/muster-officer.png",
       "runtime2D": {
-        "path": "assets/images/s02/muster-officer.svg",
+        "path": "assets/images/s02/muster-officer.png",
         "mode": "image"
       },
       "runtime3D": {
@@ -23321,9 +23321,9 @@
         "officer",
         "rank"
       ],
-      "sourceFile": "assets/images/s02/rank-officer.svg",
+      "sourceFile": "assets/images/s02/rank-officer.png",
       "runtime2D": {
-        "path": "assets/images/s02/rank-officer.svg",
+        "path": "assets/images/s02/rank-officer.png",
         "mode": "image"
       },
       "runtime3D": {
