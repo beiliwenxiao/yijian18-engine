@@ -65,7 +65,7 @@
 ### B3 结构拆分与治理（按文件族逐个，需单独立项）
 
 - [x] **10. `SceneGameplaySystemAssembler` 拆分（首批完成）** — 已拆出 4 个 Flow（装配器由约 5167 行降至 4398 行，只保留 create→inject→dispose 与既有命令编排）：① `SceneBanditLairFlow`（守军补员 / 日切劫掠 / 劫掠结算 / 剿灭奖励 / 野外盗匪小队，10 例单测）；② `SceneMilitaryMeritFlow`（merit.* 命令 / executeMilitaryMeritCommand / 兑换与战旗 / applyGrants 发放与回滚，9 例单测）；③ `SceneConvoyFlow`（convoy.* 命令 / army.escortConvoy 闭环 / 押运到达检测 / 载具生成与落点校验，5 例单测）；④ `SceneCampLogisticsFlow`（军营易失容器同步与解析 / camp.register / camp.transfer，3 例单测）。残余：configureSharedSystems 内仍内联遭遇/围城/押送等业务回调，后续可按同范式继续拆
-- [ ] **11. `CombatSystem` 拆分（进行中）** — 已拆出表现层 `CombatPresentation`（render / 技能范围指示器与形状绘制 / Boss 预警 / 伤害飘字生成与渲染 / 目标高亮与目标框 / 战场态势 / 爆炸·切割·武器特效 / 受击闪烁与动作 / worldToScreen，约 900 行，7 例单测）；`CombatSystem` 由 4741 行降至 3849 行，保留同名转发兼容外部调用；待拆：技能效果求解（applySkillEffects / applyAOESkillEffects / applyLinearPathDamage / applyFlamePalmDamage / calculateSkillDamage）
+- [x] **11. `CombatSystem` 拆分（首批完成）** — 已拆出 2 个模块：① 表现层 `CombatPresentation`（render / 技能范围指示器与形状绘制 / Boss 预警 / 伤害飘字生成与渲染 / 目标高亮与目标框 / 战场态势 / 爆炸·切割·武器特效 / 受击闪烁与动作 / worldToScreen，966 行，7 例单测）；② 技能效果求解 `CombatSkillResolver`（applySkillEffects / applyAOESkillEffects / applyAOEDamage / resolveSkillAoeOptions / applyLinearPathDamage / applyFlamePalmDamage / calculateSkillDamage，556 行，12 例单测）。`CombatSystem` 由 4741 行降至 3349 行，保留同名方法转发兼容既有调用方；剩余主体为普攻/伤害结算/目标选择/死亡处理等核心战斗逻辑
 - [ ] **12. `WorldMapPanel` 4263 行 + 军令目录单一配置** — Renderer / HitTest / Controller 分层；军令目录（key/名称/开放/目标/执行器/提示）单一来源
 - [ ] **13. Demo 单体拆分** — `CampFoundationFlow`(4762) / `S02ArmyRescueFlow`(3554) / 入口 `index.html`(2361) 分职责拆
 - [x] **14. legacy 清理（标注阶段）** — `AttributePanel` / `EnhancementPanel` / `GuildSystem` 文件头已标 `@legacy`（旧 GameScene / 3D 实验 demo 使用，正式示例未接入）；移入 legacy/ 或删除待单独确认（旧 3D demo 仍引用）
@@ -103,6 +103,7 @@
 - **全量复跑通过（2026-12-26）**：`npm run test:all` 退出码 0 —— vitest 273/273 文件、3249/3249 用例全绿（629.31s）；node:test 33/33 通过
 - **B3-10 拆分批次单测（定向复跑）**：`SceneBanditLairFlow` 10/10、`SceneMilitaryMeritFlow` 9/9、`SceneConvoyFlow` 5/5、`SceneCampLogisticsFlow` 3/3；`test/sceneGameplaySystemAssembler.wiring.test.js` 6/6 通过
 - **B3-11 表现层拆分单测（定向复跑）**：`CombatPresentation` 7/7、`EnemySkillDirector` 22/22、`WolfSkillsCombat` 5/5 通过
+- **B3-11 技能效果求解拆分单测（定向复跑）**：`CombatSkillResolver` 12/12、`EnemySkillDirector` 22/22、`WolfSkillsCombat` 5/5 通过
 
 ---
 
