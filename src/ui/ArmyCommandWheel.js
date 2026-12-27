@@ -64,9 +64,11 @@ export const ARMY_WHEEL_GATE_ITEMS = Object.freeze([
   Object.freeze({ key: 'close', label: '关门', angle: 90, kind: 'gate', mode: 'close' })
 ]);
 
-/** 主将大旗轮盘项（右键主将大旗呼出）：上 招兵。 */
+/** 主将大旗轮盘项（右键主将大旗呼出）：招兵 / 旗帜跟随主将移动 / 旗帜停在原地（仅控大旗自身）。 */
 export const ARMY_WHEEL_BANNER_ITEMS = Object.freeze([
-  Object.freeze({ key: 'recruit', label: '招兵', angle: -90, kind: 'bannerRecruit' })
+  Object.freeze({ key: 'recruit', label: '招兵', kind: 'bannerRecruit' }),
+  Object.freeze({ key: 'follow', label: '旗帜跟随主将移动', kind: 'bannerMoveMode', mode: 'follow' }),
+  Object.freeze({ key: 'stop', label: '旗帜停在原地', kind: 'bannerMoveMode', mode: 'stop' })
 ]);
 
 const PAGE_TITLES = Object.freeze({ main: '战场指挥', formation: '阵型', construction: '建造', gate: '营门', banner: '主将大旗' });
@@ -97,6 +99,8 @@ export class ArmyCommandWheel {
     this._currentFormation = null;
     /** 当前选中营门开/关态（gate 页以绿色实线框标出：open / close） */
     this._currentGateOpen = null;
+    /** 当前主将大旗移动模式（banner 页以绿色实线框标出：follow / stop） */
+    this._currentBannerMode = null;
     /** @type {Array<Object>} 当前页的项（按渲染顺序） */
     this._pageItems = [];
   }
@@ -113,6 +117,7 @@ export class ArmyCommandWheel {
     if (height >= pad * 2) cy = Math.min(Math.max(cy, pad), height - pad);
     this._center = { x: cx, y: cy };
     this._page = page === 'formation' || page === 'construction' || page === 'gate' || page === 'banner' ? page : 'main';
+    this._currentBannerMode = null;
     this._highlighted = null;
     this._guardAngle = null;
     this._armed = true;
@@ -165,6 +170,12 @@ export class ArmyCommandWheel {
     return this._disabled.has(String(key));
   }
 
+  /** 设置主将大旗当前移动模式（banner 页高亮当前生效项）。 */
+  setBannerMoveMode(mode) {
+    this._currentBannerMode = mode === 'stop' ? 'stop' : (mode === 'follow' ? 'follow' : null);
+    return this;
+  }
+
   /** 按角度均匀分布生成扇形项（从正上方起顺时针）。 */
   _ringItems(defs) {
     const count = Math.max(1, defs.length);
@@ -188,7 +199,7 @@ export class ArmyCommandWheel {
       return this._ringItems(ARMY_WHEEL_GATE_ITEMS.map(item => ({ ...item })));
     }
     if (page === 'banner') {
-      return ARMY_WHEEL_BANNER_ITEMS.map(item => ({ ...item }));
+      return this._ringItems(ARMY_WHEEL_BANNER_ITEMS.map(item => ({ ...item })));
     }
     return ARMY_WHEEL_MAIN_ITEMS.map(item => ({ ...item }));
   }
@@ -304,7 +315,7 @@ export class ArmyCommandWheel {
       ? this._currentFormation
       : (this._page === 'gate'
         ? (this._currentGateOpen === true ? 'open' : (this._currentGateOpen === false ? 'close' : null))
-        : null);
+        : (this._page === 'banner' ? this._currentBannerMode : null));
     const activeLabel = this._page === 'formation' && activeKey
       ? (items.find(item => item.key === activeKey)?.label || '')
       : '';
@@ -337,11 +348,10 @@ export class ArmyCommandWheel {
       ctx.stroke();
     }
 
-    // 标签（沿环中线）
+    // 标签（沿环中线；长文案如「旗帜跟随主将移动」两行显示避免超出扇区）
     const midRadius = (r0 + r1) / 2;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 11px system-ui, "Microsoft YaHei", sans-serif';
     for (const item of items) {
       const center = item.angle * DEG;
       const tx = cx + Math.cos(center) * midRadius;
@@ -350,7 +360,16 @@ export class ArmyCommandWheel {
       const active = activeKey != null && item.key === activeKey;
       const disabled = this.isDisabled(item.key);
       ctx.fillStyle = active ? ACTIVE_TEXT : (disabled ? TEXT_DISABLED : (hovered ? GOLD_LIGHT : TEXT));
-      ctx.fillText(item.label, tx, ty + 0.5);
+      const label = String(item.label || '');
+      if (label.length > 6) {
+        ctx.font = 'bold 10px system-ui, "Microsoft YaHei", sans-serif';
+        const halfLen = Math.ceil(label.length / 2);
+        ctx.fillText(label.slice(0, halfLen), tx, ty - 6.5);
+        ctx.fillText(label.slice(halfLen), tx, ty + 6.5);
+      } else {
+        ctx.font = 'bold 11px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.fillText(label, tx, ty + 0.5);
+      }
     }
 
     // 中心：高亮项名（无高亮时显示页标题）

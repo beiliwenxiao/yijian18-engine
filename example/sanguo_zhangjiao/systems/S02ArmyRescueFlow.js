@@ -77,6 +77,14 @@ export class S02ArmyRescueCoordinator {
     this._departNotified = false;
     // v3 任务链：符水/铜钱剑交互与两场战斗（⑨ 起事 / 围剿）子系统
     this.ritual = new S02RitualFlow(scene);
+    // 玩家主将大旗：施粥招将阶段结束（两名来投将领入列）或大旗招兵完成后才立起并播教程
+    scene.canSpawnMainBanner = armyId => {
+      const playerArmyId = String(scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || '');
+      if (!armyId || String(armyId) !== playerArmyId) return true;
+      const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
+      return (story.s02HeroLiaohuaJoined === true && story.s02HeroPeiyuanshaoJoined === true)
+        || story.s02RecruitDone === true;
+    };
     this.battle = new S02BattleFlow(scene);
     /** 玩家随行运输车（道具召唤 / 20 栏货舱 / 受击货损）。 */
     this.playerConvoy = new PlayerConvoyFlow(scene);
@@ -1206,6 +1214,11 @@ export class S02ArmyRescueCoordinator {
     this._stewardProjectionTicks = Math.max(this._stewardProjectionTicks, 30);
     this.scene._showScreenTip?.(`一次入列（可统兵 ${cap}，由统率与官职决定）。`, { title: '招兵' });
     return { ok: true, cap };
+  }
+
+  /** 主将大旗招兵：所有未招募信众一次性全部入列并全员挥拳喊口号（纯副作用，事务由触发器提交）。 */
+  recruitAllFollowers() {
+    return this.ritual.recruitAllFollowers();
   }
 
   // ─── 背包入仓（2026-12-05 用户裁定：背包的钱/粮需入仓库才变为军粮/军饷）──────

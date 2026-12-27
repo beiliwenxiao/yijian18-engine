@@ -21591,6 +21591,37 @@
       "revision": 1
     },
     {
+      "assetId": "s02.character.yellowChild",
+      "imageId": "s02.character.yellowChild",
+      "category": "character-static",
+      "usage": [
+        "S02",
+        "hero",
+        "yellow_turban"
+      ],
+      "sourceFile": "assets/images/s02/yellow-child.png",
+      "runtime2D": {
+        "path": "assets/images/s02/yellow-child.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s02.character.yellowChild"
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "bounds": {
+        "width": 60,
+        "height": 82
+      },
+      "animations": [],
+      "targetPhase": "P2",
+      "status": "ai-generated",
+      "revision": 1
+    },
+    {
       "assetId": "s02.character.peiYuanShao",
       "imageId": "s02.character.peiYuanShao",
       "category": "character-static",

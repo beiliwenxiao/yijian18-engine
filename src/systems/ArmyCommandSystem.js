@@ -1958,6 +1958,26 @@ export class ArmyCommandSystem {
       this._stop(entity);
       return;
     }
+    // 主将大旗独立移动模式（右键大旗圆盘「旗帜跟随主将移动 / 旗帜停在原地」）：
+    // 只写大旗自身 commandState/movement，全军 setStance、行军 goal 等覆盖均不影响。
+    if (entity.isMainBanner === true && command.bannerMode) {
+      movement.clearPath?.();
+      if (command.bannerMode === 'stop') {
+        if (!command.post) command.post = { x: transform.position.x, y: transform.position.y };
+        this._stop(entity);
+        return;
+      }
+      const refCommander = unit.bannerCommanderRef || null;
+      const commander = refCommander && refCommander.isDead !== true && refCommander.isDying !== true
+        ? refCommander : this._getCommander();
+      const anchor = commander?.getComponent?.('transform')?.position || null;
+      if (!anchor) { this._stop(entity); return; }
+      const followPoint = { x: anchor.x, y: anchor.y + ESCORT_FOLLOW_MIN_DIST };
+      const dist = Math.hypot(followPoint.x - transform.position.x, followPoint.y - transform.position.y);
+      if (dist > ARRIVE_RADIUS) this._moveTowards(entity, followPoint, 1.05);
+      else this._stop(entity);
+      return;
+    }
     const nonCombat = entity.isMainBanner === true;
     const stance = command.stance;
     // 伏兵：原地隐藏，不主动索敌；仅当敌军进入近身范围（或本实体受击，见

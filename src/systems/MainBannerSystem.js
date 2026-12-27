@@ -126,10 +126,16 @@ export class MainBannerSystem {
     return this._isBannerStanding(banner) ? banner.entity : null;
   }
 
+  /** 大旗生成门（场景可注入 scene.canSpawnMainBanner(armyId)；缺省恒放行）。 */
+  _canSpawnBannerForArmy(armyId) {
+    const gate = this.scene?.canSpawnMainBanner;
+    return typeof gate !== 'function' ? true : gate(armyId) !== false;
+  }
+
   /** 确保指定军团主将大旗存在（成军时调用；已有站立旗直接返回）。 */
   ensureArmyBanner(armyId, anchorOverride = null) {
     const key = String(armyId || '');
-    if (!key) return null;
+    if (!key || !this._canSpawnBannerForArmy(key)) return null;
     const existing = this._banners.get(key);
     if (this._isBannerStanding(existing)) return existing.entity;
     const group = this._collectArmyGroups().get(key) || {
@@ -198,6 +204,35 @@ export class MainBannerSystem {
       radius: this._resolveCommandRadius(),
       ellipse: ISO45_CAMP_ELLIPSE
     };
+  }
+
+  /** 玩家主将大旗当前移动模式：'follow'（跟随主将）| 'stop'（停在原地）。 */
+  getPlayerBannerMoveMode() {
+    return this.getPlayerBanner()?.bannerMoveMode || 'follow';
+  }
+
+  /** 仅设置玩家主将大旗自身移动模式（不改士兵/军团档位）：mode='follow'|'stop'。 */
+  setPlayerBannerMoveMode(mode) {
+    const normalized = mode === 'stop' ? 'stop' : 'follow';
+    const entity = this.getPlayerBanner();
+    if (!entity) return { ok: false, code: 'bannerUnavailable' };
+    entity.bannerMoveMode = normalized;
+    const command = entity.getComponent?.('commandState');
+    const transform = entity.getComponent?.('transform');
+    if (command) {
+      command.bannerMode = normalized;
+      command.goal = null;
+      command.carryState = null;
+      if (normalized === 'stop' && transform?.position) {
+        command.post = { x: transform.position.x, y: transform.position.y };
+      } else if (normalized === 'follow') {
+        command.post = null;
+      }
+    }
+    const movement = entity.getComponent?.('movement');
+    movement?.clearPath?.();
+    if (normalized === 'stop' && movement) movement.velocity = { x: 0, y: 0 };
+    return { ok: true, mode: normalized };
   }
 
   /** 大旗是否站立可指挥（存在、存活、未倒下）。 */
@@ -418,11 +453,24 @@ export class MainBannerSystem {
       return;
     }
     if (!system?.registerMainBannerUnit) return;
-    if (system.units?.has?.(entity.id) === true) return;
+    const existingUnit = system.units?.get?.(entity.id) || null;
+    if (existingUnit) {
+      if (banner.commanderRef) existingUnit.bannerCommanderRef = banner.commanderRef;
+      return;
+    }
     system.registerMainBannerUnit(entity, {
       armyId: banner.armyId,
       formationIndex: BANNER_FORMATION_INDEX
     });
+    const unit = system.units?.get?.(entity.id);
+    if (unit) {
+      unit.bannerCommanderRef = banner.commanderRef || null;
+      const command = entity.getComponent?.('commandState');
+      if (command && !command.bannerMode) {
+        entity.bannerMoveMode = entity.bannerMoveMode || 'follow';
+        command.bannerMode = entity.bannerMoveMode;
+      }
+    }
   }
 
   /** 从军团指挥系统注销大旗单位（倒旗/阵亡/无兵撤旗），并停住速度。 */
@@ -447,6 +495,13 @@ export class MainBannerSystem {
     // 清理无兵军团的大旗（主将大旗阵亡则必定掉落战利品并报「大旗失守」）
     for (const [armyId, banner] of [...this._banners.entries()]) {
       if (!banner?.entity) {
+        this._banners.delete(armyId);
+        continue;
+      }
+      if (!this._canSpawnBannerForArmy(armyId)) {
+        // 未到大旗出现阶段（如 S02 施粥期）：不立大旗也不报失守，仅静默撤下
+        this._unregisterBannerUnit(banner.entity);
+        scene.entityStore?.remove?.(banner.entity);
         this._banners.delete(armyId);
         continue;
       }
@@ -492,6 +547,7 @@ export class MainBannerSystem {
           this._raiseBanner(banner);
         }
       }
+      if (!banner && !this._canSpawnBannerForArmy(group.armyId)) continue;
       if (!banner) {
         // 初始落位 = 主将背后 3~5 个身位（后续走位交给军团姿态机：跟随/原地防守/移动目标同小兵）
         const centroidX = group.sumX / group.samples;

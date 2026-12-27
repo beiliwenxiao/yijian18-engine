@@ -328,6 +328,9 @@ export class SceneArmyCommandInputFlow {
         this.wheel.setGateOpen(this.scene.campFoundation?.isCampGateOpen?.(entity) === true);
       }
       this.wheel.setDisabled([]);
+      if (page === 'banner') {
+        this.wheel.setBannerMoveMode(this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow');
+      }
       if (pointer) this.wheel.updatePointer(pointer.x, pointer.y);
       return;
     }
@@ -800,7 +803,16 @@ export class SceneArmyCommandInputFlow {
     if (item.kind === 'construction') return this._beginPlacement({ kind: 'construction', commandKey: item.key }, source);
     if (item.kind === 'gate') return this._applyGateCommand(item.mode);
     if (item.kind === 'bannerRecruit') return this._applyBannerRecruit();
+    if (item.kind === 'bannerMoveMode') return this._applyBannerMoveMode(item.mode);
     return null;
+  }
+
+  /** 主将大旗圆盘移动/停驻：只控制大旗本身，不改士兵军团档位。 */
+  _applyBannerMoveMode(mode) {
+    const result = this.scene.mainBannerSystem?.setPlayerBannerMoveMode?.(mode)
+      || { ok: false, code: 'bannerUnavailable' };
+    if (result.ok !== true) this.scene._showScreenTip?.('主将大旗当前不在场。', { title: '主将大旗' });
+    return result;
   }
 
   /** 指针是否命中玩家军团站立的主将大旗（旗面到脚底区域）。 */
@@ -825,14 +837,12 @@ export class SceneArmyCommandInputFlow {
       scene._showScreenTip?.('已经招募到足够的人手。', { title: '招兵' });
       return { ok: true, idempotent: true };
     }
-    const joined = story.s02AllegianceJoined === true;
-    if (!joined && story.s02AllegianceIndependent !== true) {
-      scene._showScreenTip?.('先定下路线后，再在主将大旗下招兵。', { title: '招兵' });
-      return { ok: false, code: 'allegiancePending' };
+    if (story.s02HeroLiaohuaJoined !== true || story.s02HeroPeiyuanshaoJoined !== true) {
+      scene._showScreenTip?.('先继续施粥：第 4 碗、第 8 碗会有将领来投，两名将领到齐后再举旗招兵。', { title: '招兵' });
+      return { ok: false, code: 'heroesPending' };
     }
-    const triggerId = joined ? 'trg_s02_recruit_yellow' : 'trg_s02_recruit_guard';
     const triggers = scene.triggerSystem || scene.gameLoader?.triggerSystem || null;
-    const accepted = triggers?.fireById?.(triggerId, 's02.recruit.atBanner', { source: 'mainBannerWheel' }) === true;
+    const accepted = triggers?.fireById?.('trg_s02_banner_recruit', 's02.recruit.atBanner', { source: 'mainBannerWheel' }) === true;
     if (!accepted) scene._showScreenTip?.('当前无法招兵，请稍后再试。', { title: '招兵' });
     return accepted;
   }

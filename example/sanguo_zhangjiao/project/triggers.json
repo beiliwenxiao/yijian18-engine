@@ -3545,330 +3545,6 @@
     }
   },
   {
-    "cooldown": 1,
-    "do": [
-      {
-        "branch": [
-          {
-            "do": [
-              {
-                "action": "showTip",
-                "params": {
-                  "text": "已经招募到足够的人手。"
-                },
-                "stepId": "recruit-done-tip"
-              }
-            ],
-            "when": {
-              "name": "story.s02RecruitDone",
-              "op": "var"
-            }
-          },
-          {
-            "do": [
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.recruit.yellow"
-                },
-                "stepId": "recruit-yellow-fact"
-              },
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.recruit.done"
-                },
-                "stepId": "recruit-done-fact"
-              },
-              {
-                "action": "showTip",
-                "params": {
-                  "text": "已经招募到足够的人手。"
-                },
-                "stepId": "recruit-enough-tip"
-              },
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "s02.uprising",
-                  "scenarioId": "scenario.command.s02.uprising"
-                },
-                "stepId": "uprising-seed-structures"
-              },
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.uprising"
-                },
-                "stepId": "uprising-fact"
-              }
-            ],
-            "when": {
-              "args": [
-                {
-                  "name": "story.s02AllegianceJoined",
-                  "op": "var"
-                },
-                {
-                  "arg": {
-                    "name": "story.s02RecruitDone",
-                    "op": "var"
-                  },
-                  "op": "not"
-                },
-                {
-                  "left": {
-                    "name": "story.s02Believers",
-                    "op": "var"
-                  },
-                  "op": ">=",
-                  "right": 80
-                }
-              ],
-              "op": "and"
-            }
-          },
-          {
-            "do": [
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.recruit.yellow"
-                },
-                "stepId": "recruit-yellow-fact-spawn"
-              },
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.recruit.done"
-                },
-                "stepId": "recruit-done-fact-spawn"
-              },
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "s02.recruit.yellow",
-                  "scenarioId": "scenario.command.s02.recruit.yellow"
-                },
-                "stepId": "recruit-yellow"
-              },
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "s02.uprising",
-                  "scenarioId": "scenario.command.s02.uprising"
-                },
-                "stepId": "uprising-seed-structures-spawn"
-              },
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.uprising"
-                },
-                "stepId": "uprising-fact-spawn"
-              },
-              {
-                "action": "spawnPlacements",
-                "params": {
-                  "selector": {
-                    "group": "S02-army-yellow80"
-                  }
-                },
-                "stepId": "uprising-army"
-              }
-            ],
-            "when": {
-              "args": [
-                {
-                  "name": "story.s02AllegianceJoined",
-                  "op": "var"
-                },
-                {
-                  "arg": {
-                    "name": "story.s02RecruitDone",
-                    "op": "var"
-                  },
-                  "op": "not"
-                }
-              ],
-              "op": "and"
-            }
-          }
-        ],
-        "stepId": "recruit-yellow-branch"
-      }
-    ],
-    "id": "trg_s02_recruit_yellow",
-    "name": "加入线：主将大旗圆盘招兵（施粥信众已满 80 则直接完成，不再出兵）",
-    "once": false,
-    "when": {
-      "params": {},
-      "type": "s02.recruit.atBanner"
-    }
-  },
-  {
-    "cooldown": 1,
-    "do": [
-      {
-        "branch": [
-          {
-            "do": [
-              {
-                "action": "showTip",
-                "params": {
-                  "text": "已经招募到足够的人手。"
-                },
-                "stepId": "recruit-done-tip"
-              }
-            ],
-            "when": {
-              "name": "story.s02RecruitDone",
-              "op": "var"
-            }
-          },
-          {
-            "do": [
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.recruit.guard"
-                },
-                "stepId": "recruit-guard-fact"
-              },
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.recruit.done"
-                },
-                "stepId": "recruit-done-fact"
-              },
-              {
-                "action": "showTip",
-                "params": {
-                  "text": "已经招募到足够的人手。"
-                },
-                "stepId": "recruit-enough-tip"
-              },
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "s02.uprising",
-                  "scenarioId": "scenario.command.s02.uprising"
-                },
-                "stepId": "uprising-seed-structures"
-              },
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.uprising"
-                },
-                "stepId": "uprising-fact"
-              }
-            ],
-            "when": {
-              "args": [
-                {
-                  "name": "story.s02AllegianceIndependent",
-                  "op": "var"
-                },
-                {
-                  "arg": {
-                    "name": "story.s02RecruitDone",
-                    "op": "var"
-                  },
-                  "op": "not"
-                },
-                {
-                  "left": {
-                    "name": "story.s02Believers",
-                    "op": "var"
-                  },
-                  "op": ">=",
-                  "right": 20
-                }
-              ],
-              "op": "and"
-            }
-          },
-          {
-            "do": [
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.recruit.guard"
-                },
-                "stepId": "recruit-guard-fact-spawn"
-              },
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.recruit.done"
-                },
-                "stepId": "recruit-done-fact-spawn"
-              },
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "s02.recruit.guard",
-                  "scenarioId": "scenario.command.s02.recruit.guard"
-                },
-                "stepId": "recruit-guard"
-              },
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "s02.uprising",
-                  "scenarioId": "scenario.command.s02.uprising"
-                },
-                "stepId": "uprising-seed-structures-spawn"
-              },
-              {
-                "action": "state.transaction",
-                "params": {
-                  "definitionId": "story.s02.uprising"
-                },
-                "stepId": "uprising-fact-spawn"
-              },
-              {
-                "action": "spawnPlacements",
-                "params": {
-                  "selector": {
-                    "group": "S02-army-guard"
-                  }
-                },
-                "stepId": "uprising-army"
-              }
-            ],
-            "when": {
-              "args": [
-                {
-                  "name": "story.s02AllegianceIndependent",
-                  "op": "var"
-                },
-                {
-                  "arg": {
-                    "name": "story.s02RecruitDone",
-                    "op": "var"
-                  },
-                  "op": "not"
-                }
-              ],
-              "op": "and"
-            }
-          }
-        ],
-        "stepId": "recruit-guard-branch"
-      }
-    ],
-    "id": "trg_s02_recruit_guard",
-    "name": "不加入线：主将大旗圆盘招兵（施粥信众已满 20 则直接完成，不再出兵）",
-    "once": false,
-    "when": {
-      "params": {},
-      "type": "s02.recruit.atBanner"
-    }
-  },
-  {
     "do": [
       {
         "action": "tutorial.command",
@@ -4234,6 +3910,86 @@
         "id": "dialogue.bnp.s10.rank"
       },
       "type": "dialogueChoice"
+    }
+  },
+  {
+    "cooldown": 1,
+    "do": [
+      {
+        "branch": [
+          {
+            "do": [
+              {
+                "action": "showTip",
+                "params": {
+                  "text": "已经招募到足够的人手。"
+                },
+                "stepId": "banner-recruit-done-tip"
+              }
+            ],
+            "when": {
+              "name": "story.s02RecruitDone",
+              "op": "var"
+            }
+          },
+          {
+            "do": [
+              {
+                "action": "scenario.command",
+                "params": {
+                  "operation": "s02.recruit.allFollowers",
+                  "scenarioId": "scenario.command.s02.recruit.allFollowers"
+                },
+                "stepId": "banner-recruit-all-followers"
+              },
+              {
+                "action": "scenario.command",
+                "params": {
+                  "operation": "s02.uprising",
+                  "scenarioId": "scenario.command.s02.uprising"
+                },
+                "stepId": "banner-recruit-uprising-cmd"
+              },
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.uprising"
+                },
+                "stepId": "banner-recruit-uprising-fact"
+              },
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.recruit.done"
+                },
+                "stepId": "banner-recruit-done-fact"
+              },
+              {
+                "action": "state.transaction",
+                "params": {
+                  "definitionId": "story.s02.accusation.ready"
+                },
+                "stepId": "banner-recruit-accusation-ready"
+              }
+            ],
+            "when": {
+              "arg": {
+                "name": "story.s02RecruitDone",
+                "op": "var"
+              },
+              "op": "not"
+            }
+          }
+        ],
+        "stepId": "banner-recruit-branch"
+      }
+    ],
+    "id": "trg_s02_banner_recruit",
+    "name": "主将大旗圆盘招兵：未招募信众全数入列欢呼 → 成军立旗 → 接县尉问罪",
+    "once": false,
+    "when": {
+      "params": {},
+      "type": "s02.recruit.atBanner"
     }
   }
 ]

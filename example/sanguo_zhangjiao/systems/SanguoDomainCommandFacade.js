@@ -136,6 +136,7 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 's02.revolt.finish', () => scene.s02ArmyRescueCoordinator.finishRevolt()],
       ['scenario.command', 's02.recruit.yellow', () => scene.s02ArmyRescueCoordinator.recruitYellow()],
       ['scenario.command', 's02.recruit.guard', () => scene.s02ArmyRescueCoordinator.recruitGuard()],
+      ['scenario.command', 's02.recruit.allFollowers', () => scene.s02ArmyRescueCoordinator.recruitAllFollowers()],
       ['scenario.command', 's02.warehouse.deposit', () => scene.s02ArmyRescueCoordinator.depositToWarehouse()],
       ['scenario.command', 's02.raid.start', p => scene.s02ArmyRescueCoordinator.startRaid(p)],
       ['scenario.command', 's02.raid.resume', () => scene.s02ArmyRescueCoordinator.resumeRaid()],

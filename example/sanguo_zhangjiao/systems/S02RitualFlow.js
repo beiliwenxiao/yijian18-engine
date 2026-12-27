@@ -88,7 +88,7 @@ export const S02_HERO_RECRUITS = [
     id: 'liaohua',
     name: '廖化',
     title: '黄巾健将',
-    threshold: 10,
+    threshold: 4,
     factId: 'story.s02.hero.liaohua.joined',
     factKey: 's02HeroLiaohuaJoined',
     group: 'S02-hero-recruit-liaohua',
@@ -98,7 +98,7 @@ export const S02_HERO_RECRUITS = [
     id: 'peiyuanshao',
     name: '裴元绍',
     title: '黄巾头目',
-    threshold: 20,
+    threshold: 8,
     factId: 'story.s02.hero.peiyuanshao.joined',
     factKey: 's02HeroPeiyuanshaoJoined',
     group: 'S02-hero-recruit-peiyuanshao',
@@ -282,6 +282,10 @@ export class S02RitualFlow {
   }
 
   _updateInspection(dt) {
+    if (this._story()?.s02RecruitDone !== true) {
+      this._inspection.active = false;
+      return;
+    }
     const inspection = this._inspection;
     if (!inspection.active) return;
     inspection.remaining -= dt;
@@ -426,23 +430,26 @@ export class S02RitualFlow {
    * 每次动作后按 min 边差额补募（差额 = 1，被感化村民已先行墓碑退场）。
    */
   _afterRitualAction({ recruit }) {
-    this._maybeStartInspection();
     if (recruit === true) {
       this._syncBelievers();
       this._checkHeroRecruits();
       // 孩童首碗缺位（军团当时满员）→ 后续发放自动补招（幂等，fact 已提交则跳过）
       Promise.resolve(this._joinBeggarChild()).catch(() => {});
     }
-    this._checkAccusation();
+    // 县尉问罪改由主将大旗招兵完成后统一接起（施粥期不再因倒计时/村民募完自动引来县尉）
+    if (this._story()?.s02RecruitDone === true) {
+      this._maybeStartInspection();
+      this._checkAccusation();
+    }
   }
 
   // ─── 知名武将来投（施粥感化阈值触发；转化=武将实体入编+对白+入将领层）──────
 
-  /** 感化计数达到阈值 → 该武将来投：提交事实 → 生成实体（幂等）→ 入编 → 对白。 */
+  /** 施粥碗数达到阈值 → 该武将来投：第 1 碗小孩入教，第 4 碗廖化、第 8 碗裴元绍（共两名，间隔 3 碗）。 */
   _checkHeroRecruits() {
     for (const hero of S02_HERO_RECRUITS) {
       if (this._heroJoined[hero.factKey] === true) continue;
-      if (this.believersCount() < hero.threshold) continue;
+      if (this.servedCount() < hero.threshold) continue;
       this._heroJoined[hero.factKey] = true;
       Promise.resolve(this._submit(hero.factId))
         .then(() => this.scene.context?.services?.placements?.spawn?.({ group: hero.group }))
@@ -453,10 +460,24 @@ export class S02RitualFlow {
           }
           this._celebrateRecruits(result?.entities);
           this._tip(`${hero.name}（${hero.title}）率众来投，入列黄巾信众。`, '武将来投');
+          if (this._allHeroesJoined()) {
+            // 两名将领招齐 = 施粥招将阶段结束：立主将大旗（触发主将大旗教程）并接大旗招兵任务
+            this.scene.mainBannerSystem?.ensureArmyBanner?.(this._legionId());
+            this.scene._showScreenTip?.(
+              '两名将领已入列，主将大旗立起！右键主将大旗打开圆盘，点「招兵」聚拢所有信众。',
+              { title: '主将大旗' }
+            );
+          }
           this.scene.dialogueSystem?.startDialogue?.(hero.dialogueId, { sceneId: 'S02' });
         })
         .catch(() => {});
     }
+  }
+
+  _allHeroesJoined() {
+    const story = this._story();
+    return S02_HERO_RECRUITS.every(hero =>
+      this._heroJoined[hero.factKey] === true || story[hero.factKey] === true);
   }
 
   // ─── 乞讨孩童招入教中（2026-12-06 裁定：施粥发剑的特殊情况——首碗递给的就是他，
@@ -527,6 +548,58 @@ export class S02RitualFlow {
     if (present.length > 0) celebrateRecruitedFollowers(this.scene, present);
   }
 
+  /**
+   * 主将大旗招兵副作用（在 scenario.command 状态锁内执行：禁止嵌套 gateway state.transaction！）：
+   * 剩余未招募村民全部转为黄巾信众入列 → 场上己方信众全员挥拳喊口号。
+   * story.s02.recruit.done / s02.uprising / 县尉问罪事实由 trg_s02_banner_recruit 步骤统一提交。
+   */
+  recruitAllFollowers() {
+    const scene = this.scene;
+    const store = scene.entityStore;
+    const placements = scene.context?.services?.placements || null;
+    const legionId = this._legionId();
+    const definition = scene.gameLoader?.getRegistry?.('enemies')?.get?.('enemy.s02_believer') || null;
+    let added = 0;
+    const villagers = (store?.all || []).filter(entity => (
+      typeof entity?.placementId === 'string'
+      && entity.placementId.startsWith(VILLAGER_PLACEMENT_PREFIX)
+      && entity.isDead !== true && entity.isDying !== true
+    ));
+    for (const villager of villagers) {
+      const pos = villager.getComponent?.('transform')?.position;
+      const position = pos ? { x: pos.x, y: pos.y } : { x: 0, y: 0 };
+      const placementId = villager.placementId;
+      const tombstoned = placements?.tombstonePlacement?.(placementId, { reason: 's02BannerRecruit' });
+      if (tombstoned?.ok !== true) continue;
+      if (store?.getById?.(villager.id) === villager) store?.remove?.(villager);
+      if (!definition || typeof scene.entityFactory?.createEnemy !== 'function') continue;
+      const entity = scene.entityFactory.createEnemy({
+        ...JSON.parse(JSON.stringify(definition)),
+        id: `s02-banner-believer-${placementId}`,
+        contentId: definition.id,
+        templateId: definition.templateId || definition.id,
+        position: { x: position.x + ((added % 3) - 1) * 10, y: position.y + (added % 2) * 12 },
+        faction: 'ally'
+      });
+      if (!entity) continue;
+      entity.faction = 'ally';
+      entity.placementId = `S02-believer-recruit-${placementId}`;
+      store?.add?.(entity);
+      this._enlistBeliever(entity);
+      added += 1;
+    }
+    if (added > 0) this._believers = Math.max(this.believersCount(), (Number(this._believers) || 0) + added);
+    // 所有己方存活信众士兵（含此前已入列者）全部挥拳喊「苍天已死、黄天当立」
+    const believers = (store?.all || []).filter(entity => (
+      entity && entity.isDead !== true && entity.isDying !== true && entity.isMainBanner !== true
+      && entity.getComponent?.('squadMember')?.armyId === legionId
+      && !this._isGeneralPlacement(entity.placementId)
+    ));
+    celebrateRecruitedFollowers(scene, believers, { mark: false });
+    this._tip(`主将大旗一挥，${believers.length} 名黄巾信众齐声响应，全军听令！`, '招兵');
+    return { ok: true, added, total: believers.length };
+  }
+
   // ─── 新募信众入编军团（armyId = companionRule.armyId；军团徽章数字随募兵变动）──────
 
   /** 军团 id（companionRule.armyId；一张名册：新募信众与随行士兵同一编制）。 */
@@ -547,6 +620,10 @@ export class S02RitualFlow {
    *  该兵编入军团后备（实体撤下，阵亡后自动补位上场）。 */
   _enlistBeliever(entity) {
     if (!entity || entity.isDead === true || entity.isDying === true) return;
+    if (entity.placementId === YELLOW_CHILD_PLACEMENT_ID) {
+      entity.isGeneral = true;
+      entity.alwaysShowOwnOverhead = true;
+    }
     // 入编即由军团姿态机接管（hold+post 驻守）：禁用敌对 AI——信众是 enemy kind
     // 生成（defensive AI 活跃），AI 徘徊/索敌移动与 hold 拉回双驱动会让信众在
     // 驻点附近不停游走（2026-12-01 用户裁定：防守=原地驻守），与 soldier 生成

@@ -780,7 +780,7 @@ export class EntityRenderer2D {
       const formationOverhead = (isPlayer || isGeneral)
         ? (this.getFormationOverheadInfo(entity) || null)
         : null;
-      if (formationOverhead?.hideOwnBar === true) {
+      if (formationOverhead?.hideOwnBar === true && entity.alwaysShowOwnOverhead !== true) {
         this._renderInteractionPrompt(ctx, npc, x, y);
         return;
       }

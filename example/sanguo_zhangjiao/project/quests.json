@@ -567,7 +567,7 @@
       }
     },
     "category": "main",
-    "description": "张角把施粥的差事交到你手上：烧符投锅、递碗缠钱。官府的四条罪状，随后压了下来。",
+    "description": "张角把施粥的差事交到你手上：首碗符水救下孩童入教，第 4 碗、第 8 碗施粥分别招来廖化、裴元绍；主将大旗立起后用它招尽信众，县尉随即带兵问罪。",
     "id": "task.s02.rescue",
     "rewards": [
       {
@@ -704,6 +704,24 @@
         "type": "objective"
       },
       {
+        "description": "提示：右键点击主将大旗，在圆盘中选择「招兵」。",
+        "id": "bannerRecruit",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "main-banner:army.s02.column"
+          }
+        ],
+        "objectiveType": "state.condition",
+        "target": "story.s02.recruit.done",
+        "title": "在主将大旗下招兵",
+        "type": "objective",
+        "when": {
+          "name": "story.s02RecruitDone",
+          "op": "flag"
+        }
+      },
+      {
         "id": "accusationReady",
         "mapTargets": [
           {
@@ -711,10 +729,14 @@
             "targetId": "S02-village-center"
           }
         ],
-        "objectiveType": "commit.fact",
+        "objectiveType": "state.condition",
         "target": "story.s02.accusation.ready",
         "title": "县尉带兵到了",
-        "type": "objective"
+        "type": "objective",
+        "when": {
+          "name": "story.s02AccusationReady",
+          "op": "flag"
+        }
       },
       {
         "action": "startDialogue",
@@ -1064,65 +1086,6 @@
         ],
         "title": "张角的邀请：加入 / 暂时还不行",
         "type": "choice"
-      },
-      {
-        "eventMatcher": {
-          "params": {
-            "definitionId": "story.s02.allegiance.joined"
-          },
-          "type": "state.transaction"
-        },
-        "id": "recruitYellowIntro",
-        "once": true,
-        "steps": [
-          {
-            "action": "startDialogue",
-            "id": "recruit-yellow-dialogue",
-            "params": {
-              "id": "dialogue.s02.recruitYellow"
-            },
-            "title": "开始对话",
-            "type": "action"
-          }
-        ],
-        "title": "加入线：张角请再招八十人",
-        "type": "event"
-      },
-      {
-        "eventMatcher": {
-          "params": {
-            "definitionId": "story.s02.allegiance.independent"
-          },
-          "type": "state.transaction"
-        },
-        "id": "recruitGuardIntro",
-        "once": true,
-        "steps": [
-          {
-            "action": "startDialogue",
-            "id": "recruit-guard-dialogue",
-            "params": {
-              "id": "dialogue.s02.recruitGuard"
-            },
-            "title": "开始对话",
-            "type": "action"
-          }
-        ],
-        "title": "不加入线：张角请招兵",
-        "type": "event"
-      },
-      {
-        "id": "recruit",
-        "mapTargets": [
-          {
-            "sceneId": "S02",
-            "targetId": "main-banner:army.s02.column"
-          }
-        ],
-        "objectiveType": "commit.fact",
-        "target": "story.s02.recruit.done",
-        "title": "在主将大旗下招兵",
-        "type": "objective"
       },
       {
         "action": "startDialogue",

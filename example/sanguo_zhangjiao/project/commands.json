@@ -1247,7 +1247,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.recruit.done",
-    "name": "荒村：招募信众满 50、七十人入道",
+    "name": "荒村：主将大旗一挥，未招募信众尽数入列",
     "transaction": {
       "writes": [
         {
@@ -1261,7 +1261,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.hero.liaohua.joined",
-    "name": "荒村：廖化来投（施粥感化第 25 人）",
+    "name": "荒村：廖化来投（施粥第 4 碗）",
     "transaction": {
       "writes": [
         {
@@ -1275,7 +1275,7 @@
   {
     "commandType": "state.transaction",
     "id": "story.s02.hero.peiyuanshao.joined",
-    "name": "荒村：裴元绍来投（施粥感化第 40 人）",
+    "name": "荒村：裴元绍来投（施粥第 8 碗）",
     "transaction": {
       "writes": [
         {
