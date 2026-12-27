@@ -1238,6 +1238,11 @@ export class S02ArmyRescueCoordinator {
     return this.ritual.musterWithDevout(payload);
   }
 
+  /** 启动 6 秒招兵/募兵加载条（完成后再结算）。 */
+  startBannerMusterChannel(options = {}) {
+    return this.ritual.startMusterChannel(options);
+  }
+
   getMusterPlan(enemyId, tier) {
     return this.ritual.getMusterPlan(enemyId, tier);
   }

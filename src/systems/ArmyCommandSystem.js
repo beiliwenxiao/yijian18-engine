@@ -2530,8 +2530,40 @@ export class ArmyCommandSystem {
     const speed = (movement.speed || SOLDIER_BASE_SPEED) * speedMultiplier;
     const direction = this._steerAroundObstacles(entity, transform.position, guidedTarget);
     if (!direction) { this._stop(entity); return; }
-    movement.velocity = { x: direction.x * speed, y: direction.y * speed };
+    const safeDir = this._avoidCommanderPersonalSpace(entity, transform.position, direction);
+    movement.velocity = { x: safeDir.x * speed, y: safeDir.y * speed };
     entity.getComponent?.('sprite')?.playAnimation?.('walk');
+  }
+
+  /**
+   * 主将 32px 近身圈滑行避让：己方单位在圈边（32+8px 缓冲）若仍朝主将方向走，剥掉径向向内分量
+   * 改为切向绕行，避免每帧往里顶、碰撞再弹回的抖动；主将大旗不参与此偏移（走专属 64px 跟随点）。
+   */
+  _avoidCommanderPersonalSpace(entity, from, direction) {
+    if (!direction || entity.isMainBanner === true) return direction;
+    if (entity.faction !== 'ally' && entity.faction !== 'friendly' && entity.faction !== 'player') return direction;
+    const commander = this._getCommander();
+    if (!commander || commander === entity) return direction;
+    const ap = commander.getComponent?.('transform')?.position;
+    if (!ap) return direction;
+    const rx = from.x - ap.x;
+    const ry = from.y - ap.y;
+    const dist = Math.hypot(rx, ry);
+    if (dist >= 40 || dist < 1e-4) return direction;
+    const ux = rx / dist;
+    const uy = ry / dist;
+    const dot = direction.x * ux + direction.y * uy;
+    if (dot >= 0) return direction;
+    let tx = direction.x - dot * ux;
+    let ty = direction.y - dot * uy;
+    let len = Math.hypot(tx, ty);
+    if (len < 1e-4) {
+      const side = entity._navAvoidSide === -1 ? -1 : 1;
+      tx = -uy * side;
+      ty = ux * side;
+      len = 1;
+    }
+    return { x: tx / len, y: ty / len };
   }
 
   _moveAwayFrom(entity, threatPos, speedMultiplier = 1) {

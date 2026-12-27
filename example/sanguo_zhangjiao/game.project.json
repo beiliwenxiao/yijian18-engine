@@ -866,6 +866,7 @@
     "devoutResourceKey": "devout_villager",
     "devoutItemId": "resource.devout_villager",
     "devoutChance": 0.5,
+    "durationSeconds": 6,
     "pool": [
       { "enemyId": "enemy.s02_believer", "label": "黄巾信众", "price": 1 }
     ]

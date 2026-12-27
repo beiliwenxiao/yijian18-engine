@@ -432,17 +432,27 @@ export class SceneFramePipeline {
     // 碰撞分离力推走，否则士兵一聚拢就会把主角挤出场景。
     // 搬运中的担架兵（carryState='carrying'，担架载具成员）也跳过：其位置由军团指挥
     // 每帧刚性贴位（±18px，小于碰撞半径和），参与分离会与贴位逻辑打架推挤组合体。
+    const playerSquadArmyId = player?.getComponent?.('squadMember')?.armyId || scene.playerArmyId || '';
+    const isFriendlyToCommander = other => {
+      if (!other || other === player || other.faction === 'enemy' || other.type === 'prop' || other.type === 'resourceNode') return false;
+      if (other.faction === 'ally' || other.faction === 'friendly' || other.faction === 'player') return true;
+      const member = other.getComponent?.('squadMember');
+      return Boolean(playerSquadArmyId && member?.armyId === playerSquadArmyId);
+    };
     collisionSystem.update(entities, {
       skipEntity: entity => jumpSystem?.isJumping?.(entity) === true
         || waterFlowSystem?.isActiveFor?.(entity) === true
         || (entity === player && playerInWater)
         || entity?.plotDowned === true
         || entity?.getComponent?.('commandState')?.carryState === 'carrying',
-      // 当前操控的武将拥有移动优先权：己方军团士兵承担全部分离位移，不能把玩家挤走；
+      // 当前操控的主将拥有移动优先权：己方将领与小兵承担全部分离位移，不能把主将挤走；
       // 敌人仍沿用双向推挤，避免改变战斗碰撞手感。
       isImmovable: entity => entity === player,
-      shouldYieldToImmovable: other => (other?.faction === 'ally' || other?.faction === 'friendly')
-        && other?.getComponent?.('squadMember') != null
+      shouldYieldToImmovable: isFriendlyToCommander,
+      // 主将 32px 近身禁区：己方将领与小兵不得贴身进入，侵入即由小兵/将领承担位移推到圈缘（主将不动）
+      guardAnchor: player,
+      guardRadius: 32,
+      guardFilter: isFriendlyToCommander
     });
     const pushedByEntity = positionChanged(beforeEntityCollision, player);
 

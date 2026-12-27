@@ -904,10 +904,9 @@ export class SceneArmyCommandInputFlow {
   }
 
   _applyMusterTier(item) {
-    const result = this.scene.s02ArmyRescueCoordinator?.musterFollowers?.({
-      enemyId: item.enemyId, tier: item.tier
+    return this.scene.s02ArmyRescueCoordinator?.startBannerMusterChannel?.({
+      kind: 'muster', enemyId: item.enemyId, tier: item.tier
     }) || { ok: false };
-    return result;
   }
 
   _applyStrategicOrder(orderKey) {
@@ -951,13 +950,13 @@ export class SceneArmyCommandInputFlow {
       return { ok: true, idempotent: true };
     }
     if (story.s02HeroLiaohuaJoined !== true || story.s02HeroPeiyuanshaoJoined !== true) {
-      scene._showScreenTip?.('先继续施粥：第 4 碗、第 8 碗会有将领来投，两名将领到齐后再举旗招兵。', { title: '招兵' });
+      scene._showScreenTip?.('先继续施粥：第 4 碗、第 8 碗会有将领来投，廖化、裴元绍到齐后再举旗招兵。', { title: '招兵' });
       return { ok: false, code: 'heroesPending' };
     }
-    const triggers = scene.triggerSystem || scene.gameLoader?.triggerSystem || null;
-    const accepted = triggers?.fireById?.('trg_s02_banner_recruit', 's02.recruit.atBanner', { source: 'mainBannerWheel' }) === true;
-    if (!accepted) scene._showScreenTip?.('当前无法招兵，请稍后再试。', { title: '招兵' });
-    return accepted;
+    const result = scene.s02ArmyRescueCoordinator?.startBannerMusterChannel?.({ kind: 'initial' })
+      || { ok: false };
+    if (result.ok !== true) scene._showScreenTip?.('当前无法招兵，请稍后再试。', { title: '招兵' });
+    return result;
   }
 
   /** 当前被点选中的营门实体（仍在场景栅栏实体表中才有效）。 */

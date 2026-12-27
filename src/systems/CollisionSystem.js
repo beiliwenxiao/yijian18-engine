@@ -105,33 +105,69 @@ export class CollisionSystem {
     }
 
     const count = collidable.length;
-    if (count < 2) return;
-    if (count < this.broadPhaseThreshold) {
-      for (let i = 0; i < count; i++) {
-        for (let j = i + 1; j < count; j++) {
+    if (count >= 2) {
+      if (count < this.broadPhaseThreshold) {
+        for (let i = 0; i < count; i++) {
+          for (let j = i + 1; j < count; j++) {
+            this._resolvePair(collidable[i], transforms[i], offsetX[i], offsetY[i], radiusX[i], radiusY[i], ellipses[i],
+              collidable[j], transforms[j], offsetX[j], offsetY[j], radiusX[j], radiusY[j], ellipses[j]);
+          }
+        }
+      } else {
+        this._buildBroadPhase(transforms, offsetX, offsetY, Math.max(this.broadPhaseCellSize, maxRadius * 2));
+        const pairs = this._pairBuffer;
+        pairs.length = 0;
+        for (const [cellX, column] of this._broadPhaseGrid) {
+          for (const [cellY, bucket] of column) {
+            this._appendBucketPairs(bucket, bucket, count, true);
+            this._appendNeighborPairs(cellX, cellY, bucket, count);
+          }
+        }
+        pairs.sort((a, b) => a - b);
+        for (let index = 0; index < pairs.length; index++) {
+          const key = pairs[index];
+          const i = Math.floor(key / count);
+          const j = key - i * count;
           this._resolvePair(collidable[i], transforms[i], offsetX[i], offsetY[i], radiusX[i], radiusY[i], ellipses[i],
             collidable[j], transforms[j], offsetX[j], offsetY[j], radiusX[j], radiusY[j], ellipses[j]);
         }
       }
-      return;
     }
+    this._enforceGuardRing(collidable, transforms, options, skipEntity);
+  }
 
-    this._buildBroadPhase(transforms, offsetX, offsetY, Math.max(this.broadPhaseCellSize, maxRadius * 2));
-    const pairs = this._pairBuffer;
-    pairs.length = 0;
-    for (const [cellX, column] of this._broadPhaseGrid) {
-      for (const [cellY, bucket] of column) {
-        this._appendBucketPairs(bucket, bucket, count, true);
-        this._appendNeighborPairs(cellX, cellY, bucket, count);
+  /**
+   * 主将近身保护圈（主将中心固定半径，如 32px）：
+   * 己方将领/小兵等符合 guardFilter 的实体一旦进入圈内即被径向推到圈缘（只动小兵/将领自身，主将不动）。
+   * 不走成对分离，故同小队免碰撞组（npcSquadId 相同）也一样生效。
+   */
+  _enforceGuardRing(collidable, transforms, options, skipEntity) {
+    const anchor = options?.guardAnchor || null;
+    const radius = Number(options?.guardRadius);
+    if (!anchor || !Number.isFinite(radius) || radius <= 0) return;
+    const anchorPos = anchor.getComponent?.('transform')?.position || anchor.position || null;
+    if (!anchorPos || !Number.isFinite(anchorPos.x) || !Number.isFinite(anchorPos.y)) return;
+    const guardFilter = typeof options.guardFilter === 'function' ? options.guardFilter : null;
+    const radiusSq = radius * radius;
+    for (let index = 0; index < collidable.length; index++) {
+      const entity = collidable[index];
+      if (entity === anchor) continue;
+      if (skipEntity?.(entity)) continue;
+      if (guardFilter && !guardFilter(entity, anchor)) continue;
+      const pos = transforms[index]?.position;
+      if (!pos) continue;
+      const dx = pos.x - anchorPos.x;
+      const dy = pos.y - anchorPos.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq >= radiusSq) continue;
+      if (distSq < 1e-6) {
+        pos.x = anchorPos.x;
+        pos.y = anchorPos.y + radius;
+      } else {
+        const scale = radius / Math.sqrt(distSq);
+        pos.x = anchorPos.x + dx * scale;
+        pos.y = anchorPos.y + dy * scale;
       }
-    }
-    pairs.sort((a, b) => a - b);
-    for (let index = 0; index < pairs.length; index++) {
-      const key = pairs[index];
-      const i = Math.floor(key / count);
-      const j = key - i * count;
-      this._resolvePair(collidable[i], transforms[i], offsetX[i], offsetY[i], radiusX[i], radiusY[i], ellipses[i],
-        collidable[j], transforms[j], offsetX[j], offsetY[j], radiusX[j], radiusY[j], ellipses[j]);
     }
   }
 

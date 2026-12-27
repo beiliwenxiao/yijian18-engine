@@ -69,6 +69,9 @@ const ACTION_CHANNEL_SECONDS = 1;
 const VILLAGER_PLACEMENT_PREFIX = 'S02-relief-villager-';
 /** 新资源键：虔诚的村民（人口兵源池，存于营地仓 stock，不占粮仓容积）。 */
 const DEVOUT_RESOURCE_KEY = 'devout_villager';
+/** 招兵 6 秒进度条 owner（与小庇护所共用同一 GatheringProgressPresenter 屏幕绿条）。 */
+const MUSTER_PROGRESS_OWNER = 's02-banner-muster';
+const MUSTER_CHANNEL_SECONDS = 6;
 const RECRUIT_CAP = 80;
 /** 县尉巡查倒计时（2026-12-01 二次裁定：30 → 100 秒）。 */
 const INSPECTION_SECONDS = 100;
@@ -244,6 +247,7 @@ export class S02RitualFlow {
   /** 每帧 tick（S02ArmyRescueFlow.update）：采集步推进（含进度条）+ 巡查倒计时 + 入编补扫。 */
   update(deltaTime) {
     const dt = Number(deltaTime) || 0;
+    this._updateMusterChannel(dt);
     const pending = this._pending;
     if (pending) {
       pending.remaining -= dt;
@@ -284,7 +288,8 @@ export class S02RitualFlow {
   }
 
   /**
-   * 让张角走到领取者跟前完成递送动作：落位在领取者身侧、面向对方、播 gather 递物动作，
+   * 张角原地施粥递送动作：在当前位置停步、面向领取者、播 gather 递物动作（不瞬移位置，
+   * 避免按 E 时张角被瞬移到村民旁又被军团驻点拉回而「跳一下位置」）；
    * 进度条挂张角；若玩家是旁边的主角（非张角），玩家原地停步 idle 旁观。
    */
   _performZhangjiaoServe(targetEntity = null) {
@@ -300,19 +305,15 @@ export class S02RitualFlow {
     const ty = Number(targetPos?.y ?? (anchorLocal.y + (offset.y || 0))) || 0;
 
     const transform = actor.getComponent?.('transform');
-    const standX = tx - 44;
-    const standY = ty - 8;
-    if (transform?.position && Math.hypot(transform.position.x - standX, transform.position.y - standY) > 24) {
-      transform.position.x = standX;
-      transform.position.y = standY;
-    }
+    const curX = transform?.position?.x ?? tx - 44;
+    const curY = transform?.position?.y ?? ty - 8;
     const movement = actor.getComponent?.('movement');
     if (movement?.velocity) { movement.velocity.x = 0; movement.velocity.y = 0; }
     const sprite = actor.getComponent?.('sprite');
     if (sprite) {
       sprite.isWalking = false;
       sprite.isStopping = false;
-      sprite.setDirectionFromVelocity?.(tx - (transform?.position?.x ?? standX), ty - (transform?.position?.y ?? standY));
+      sprite.setDirectionFromVelocity?.(tx - curX, ty - curY);
       const skeleton = actor.getComponent?.('skeleton');
       const skelAsset = skeleton?.skeletonAsset || null;
       if (skelAsset?.clips?.has?.('gather')) {
@@ -792,6 +793,79 @@ export class S02RitualFlow {
   }
 
   /** 正式募兵（首招后循环补员）：消耗营地仓「虔诚的村民」池生成选定兵种并挥拳欢呼。 */
+  /** 开始一次 6 秒招兵加载（不预扣材料；进度走完才扣虔诚村民/触发首招事实）。 */
+  startMusterChannel({ kind = 'muster', enemyId = null, tier = 10 } = {}) {
+    if (this._musterChannel) {
+      this._tip('正在招兵中，请稍候。', '招兵');
+      return { ok: false, code: 'musterBusy' };
+    }
+    if (this._pending || this._busy) {
+      this._tip('施粥进行中，稍候再招兵。', '招兵');
+      return { ok: false, code: 'ritualBusy' };
+    }
+    const story = this._story();
+    if (kind === 'initial') {
+      if (story.s02RecruitDone === true) return { ok: true, idempotent: true };
+      if (story.s02HeroLiaohuaJoined !== true || story.s02HeroPeiyuanshaoJoined !== true) {
+        this._tip('廖化、裴元绍到齐后才能举旗招兵。', '招兵');
+        return { ok: false, code: 'heroesPending' };
+      }
+    } else {
+      const plan = this.getMusterPlan(enemyId, tier);
+      if (plan.want <= 0) {
+        this._tip(plan.reason || '当前无法募兵。', '招兵');
+        return { ok: false, code: 'musterUnavailable' };
+      }
+    }
+    const total = Math.max(1, Number(this._recruitConfig().durationSeconds) || MUSTER_CHANNEL_SECONDS);
+    const actor = this.scene.playerEntity || null;
+    this._musterChannel = {
+      kind, enemyId, tier, remaining: total, total, actor,
+      sceneId: this.scene.currentSceneId || 'S02'
+    };
+    this._presenter()?.handleEvent?.('started', { progress: 0 }, actor, MUSTER_PROGRESS_OWNER);
+    this._tip(`${kind === 'initial' ? '举旗聚义' : '募兵'}进行中，预计 ${Math.round(total)} 秒完成。`, '招兵');
+    return { ok: true, started: true, duration: total };
+  }
+
+  _updateMusterChannel(dt) {
+    const ch = this._musterChannel;
+    if (!ch) return;
+    const actor = this.scene.playerEntity;
+    const interrupted = (actor && (actor.isDead === true || actor.isDying === true || actor.isDowned === true))
+      || this.scene.dialogueSystem?.isDialogueActive?.() === true
+      || (this.scene.currentSceneId || 'S02') !== ch.sceneId;
+    if (interrupted) {
+      this._musterChannel = null;
+      this._presenter()?.handleEvent?.('interrupted', { progress: 0 }, ch.actor, MUSTER_PROGRESS_OWNER);
+      if ((this.scene.currentSceneId || 'S02') === ch.sceneId) {
+        this._tip('招兵被打断，未消耗虔诚的村民。', '招兵');
+      }
+      return;
+    }
+    ch.remaining -= Math.max(0, dt);
+    const progress = Math.max(0, Math.min(1, 1 - Math.max(0, ch.remaining) / ch.total));
+    this._presenter()?.handleEvent?.('progress', { progress }, ch.actor, MUSTER_PROGRESS_OWNER);
+    if (ch.remaining > 0) return;
+    this._musterChannel = null;
+    this._presenter()?.handleEvent?.('completed', { progress: 1 }, ch.actor, MUSTER_PROGRESS_OWNER);
+    if (ch.kind === 'initial') {
+      if (this._story().s02RecruitDone === true) return;
+      const triggers = this.scene.triggerSystem || this.scene.gameLoader?.triggerSystem || null;
+      const accepted = triggers?.fireById?.('trg_s02_banner_recruit', 's02.recruit.atBanner', { source: 'musterChannel' }) === true;
+      if (!accepted) this._tip('招兵结算未能执行，请再点一次「招兵」。', '招兵');
+    } else {
+      this.musterWithDevout({ enemyId: ch.enemyId, tier: ch.tier });
+    }
+  }
+
+  cancelMusterChannel() {
+    if (!this._musterChannel) return false;
+    this._musterChannel = null;
+    this._presenter()?.handleEvent?.('interrupted', { progress: 0 }, this.scene.playerEntity, MUSTER_PROGRESS_OWNER);
+    return true;
+  }
+
   musterWithDevout({ enemyId = null, tier = 10 } = {}) {
     const plan = this.getMusterPlan(enemyId, tier);
     if (plan.want <= 0) {

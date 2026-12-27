@@ -135,6 +135,7 @@ export class SceneInputFlow {
     }));
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-gathering-cancel',
+      canHandle: () => !this._isCommandWheelVisible(),
       handle: event => this.worldInteraction?.handleGatheringCancel?.(event) === true
     }));
     // E 键语义终态（2026-12-05 用户裁定）：**E 永远归激活绑定**——横幅「按 E 施粥发剑」
@@ -143,6 +144,7 @@ export class SceneInputFlow {
     // POINTER_DOWN 且点击命中掉落物成立——点击是精确指向，按键是区域提示，语义不冲突）。
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-trigger-interact',
+      canHandle: () => !this._isCommandWheelVisible(),
       handle: event => (this.worldInteraction?.shouldYieldToNearPickup?.(event) === true
         ? false
         : this.triggerBindings?.handleInteract?.(event) === true)
@@ -151,10 +153,12 @@ export class SceneInputFlow {
     // （营门开关/箭塔乘降派驻/栅栏修理——动态生成实体不进触发器绑定表）。
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-camp-interact',
+      canHandle: () => !this._isCommandWheelVisible(),
       handle: event => (this.getCampInteraction?.() || null)?.handleInteract?.(event) === true
     }));
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-input-pickup',
+      canHandle: () => !this._isCommandWheelVisible(),
       handle: event => this._invokeHandled(
         this.worldInteraction,
         ['handlePickupInput', 'handlePickupEvent', 'handlePickupClick', 'pickup'],
@@ -163,6 +167,7 @@ export class SceneInputFlow {
     }));
     this._disposers.push(register(InputHandler.PICKUP, {
       id: 'scene-npc-interact',
+      canHandle: () => !this._isCommandWheelVisible(),
       handle: event => (this.getNpcInteraction?.() || this.npcInteraction)?.handleInput?.(event) === true
     }));
     this._disposers.push(register(InputHandler.SKILL, {
@@ -283,6 +288,11 @@ export class SceneInputFlow {
     });
     if (callbackResult !== false) return callbackResult;
     return this.gamepadCombat?.update?.(this.gamepadManager);
+  }
+
+  /** 战场指挥/主将大旗轮盘是否打开（打开时优先处理轮盘点选，不被背后空间交互绑定抢左键）。 */
+  _isCommandWheelVisible() {
+    return this.worldInteraction?.scene?.armyCommandInput?.wheel?.visible === true;
   }
 
   _isAiming(event) {
