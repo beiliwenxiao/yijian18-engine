@@ -1221,7 +1221,6 @@ export class SceneGameplaySystemAssembler {
     // 通用将领层：任何场景中带 heroId 的存活友军/降将都可查看与切换。
     // 剧情场景（S02）随后用自己的完整名册覆盖本投影。
     scene.getLegionGenerals = () => {
-      const selected = scene.backpackPanel?.selectedCompanionEntity ?? null;
       const generals = [];
       const seen = new Set();
       for (const entity of scene.entityStore?.all || []) {
@@ -1232,22 +1231,11 @@ export class SceneGameplaySystemAssembler {
         if (entity.faction !== 'ally' && entity.recruitedHeroId !== heroId
           && !entity.getComponent?.('squadMember')) continue;
         seen.add(entity);
-        const hero = scene.gameLoader?.getRegistry?.('heroes')?.get?.(heroId) || null;
-        generals.push({
-          entity,
-          name: hero?.name || entity.name || heroId,
-          title: hero?.handbook?.role || '',
-          selected: selected === entity
-        });
+        generals.push(entity);
       }
       const protagonist = scene.context?.player?.entity || null;
       if (protagonist?.isDead !== true && !seen.has(protagonist)) {
-        generals.push({
-          entity: protagonist,
-          name: protagonist.name || '主角',
-          title: '',
-          selected: selected === protagonist
-        });
+        generals.push(protagonist);
       }
       return generals;
     };

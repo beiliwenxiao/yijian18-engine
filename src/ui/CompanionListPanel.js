@@ -1374,7 +1374,9 @@ export class CompanionListPanel extends UIElement {
     }
     // 将领层：当前操控实体（附身张角时即张角）也是将领之一——选中它 = 背包回主将展示
     this._player = this._getPlayer?.() || null;
-    this._companions = entities.filter(entity => entity);
+    this._companions = (Array.isArray(entities) ? entities : [])
+      .map(entry => entry?.entity || entry)
+      .filter(Boolean);
     try {
       this._companionStats = this._getCompanionStats?.() || null;
     } catch (error) {

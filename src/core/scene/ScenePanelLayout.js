@@ -197,7 +197,9 @@ export class ScenePanelLayout {
     // 独立 CompanionListPanel 的数据源（选中 → 背包左区显示该将领装备/属性）
     const getCompanionEntities = () => {
       try {
-        return (scene.getLegionGenerals?.() || []).filter(Boolean);
+        const legionGenerals = scene.context?.ui?.legionPanel?.getGenerals?.();
+        const source = Array.isArray(legionGenerals) ? legionGenerals : (scene.getLegionGenerals?.() || []);
+        return source.map(entry => entry?.entity || entry).filter(Boolean);
       } catch (error) {
         return [];
       }
@@ -282,10 +284,13 @@ export class ScenePanelLayout {
       onSelect: entity => scene.backpackPanel?.selectCompanion(entity),
       // 点击将领格=切换操控该将领（2026-12-10 用户裁定）：返回 true 已切换（面板保持
       // 打开）；门禁失败返回 false 回落查看装备语义
-      onControlGeneral: entity => (
-        scene.s02ArmyRescueCoordinator?.switchGeneral?.(entity)
-        || scene.switchControlledGeneral?.(entity)
-      )?.ok === true,
+      onControlGeneral: entity => {
+        const coordinator = scene.s02ArmyRescueCoordinator;
+        const result = typeof coordinator?.switchGeneral === 'function'
+          ? coordinator.switchGeneral(entity)
+          : scene.switchControlledGeneral?.(entity);
+        return result?.ok === true;
+      },
       // 「曾经拥有」标签（右上角）：用过但已离开 / 已故的将领（记录而非实体）。
       // 选中事实源在 backpackPanel.selectedFormerGeneral，与现任将领的选中互斥。
       getFormerGenerals: () => {
