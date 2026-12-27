@@ -50,7 +50,7 @@ export class DialogueBox extends UIElement {
 
     this.canInteract = true;
 
-    this.backgroundColor = 'rgba(0, 0, 0, 0.85)';
+    this.backgroundColor = 'rgba(0, 0, 0, 0.96)';
     this.borderColor = '#8B7355';
     this.textColor = '#FFFFFF';
     this.speakerColor = '#FFD700';

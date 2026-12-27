@@ -44,7 +44,7 @@ const CLIMB_SORT_BOOST = 96;
 /**
  * 「关闭游戏界面」（系统菜单勾选，2026-12-07）隐藏的屏幕层集合：
  * 默认显示的功能按键/功能框（HUD、按钮组、小地图、徽章、任务追踪、指令环等）。
- * 保留层：大气/光晕/技能与战斗特效/飘字/对话（renderDialogue）/战斗反馈/转场——
+ * 保留层：大气/光晕/技能与战斗特效/飘字/战斗反馈/转场；对话在模态层顶层同样保留——
  * 世界表现与剧情演出不受影响，游戏功能正常。
  */
 const UI_CHROME_HIDDEN_SCREEN_LAYERS = new Set([
@@ -178,9 +178,7 @@ export class SceneRenderPipeline {
       // 营地营建叠加层：建造模式 ghost（选址锚点/栅栏环预览/调整高亮），无建造模式时零绘制
       (scene, ctx) => scene.campFoundation?.renderWorldOverlay?.(ctx),
       (scene, ctx) => { if (scene.isTransitioning) scene.renderTransition(ctx); },
-      (scene, ctx) => { if (scene.performanceMonitor?.enabled) scene.performanceMonitor.render(ctx); },
-      // 对话框置顶：置于所有军队血条（FormationHud）、战斗 UI、指挥覆盖层之后绘制，避免血条压住对话框
-      (_scene, ctx) => this.context?.ui?.dialogueBox?.render?.(ctx)
+      (scene, ctx) => { if (scene.performanceMonitor?.enabled) scene.performanceMonitor.render(ctx); }
     ];
     this.screenLayerNames = config?.screenLayerNames || Object.freeze([
       'renderAtmosphere',
@@ -224,8 +222,7 @@ export class SceneRenderPipeline {
       'renderArmyCommandWheel',
       'renderCampBuildOverlay',
       'renderTransition',
-      'renderPerformanceMonitor',
-      'renderDialogue'
+      'renderPerformanceMonitor'
     ]);
     this.modalLayers = config?.modalLayers || [
       Object.assign((_scene, ctx) => this.context?.ui?.backpack?.render?.(ctx), { modalName: 'backpack' }),
@@ -253,7 +250,10 @@ export class SceneRenderPipeline {
       // 手柄右摇杆光标十字准星（点选观察者的屏幕空间指示）
       Object.assign((scene, ctx) => scene.entitySelection?.renderScreen?.(ctx), { modalName: 'entitySelectCursor' }),
       Object.assign((scene, ctx) => scene.gamepadPanel?.render(ctx), { modalName: 'gamepadPanel' }),
-      Object.assign((scene, ctx) => scene.skillWheelOverlay?.render(ctx), { modalName: 'skillWheel' })
+      Object.assign((scene, ctx) => scene.skillWheelOverlay?.render(ctx), { modalName: 'skillWheel' }),
+      // 对白（含选项框）：置于所有模态层最上方，压过物品信息面板、物品弹窗、选中目标信息卡、
+      // 主将大旗/单位头顶标签等一切 HUD/模态信息；全屏过场/大地图仍在 renderPostPipeline 压在其上。
+      Object.assign((_scene, ctx) => this.context?.ui?.dialogueBox?.render?.(ctx), { modalName: 'dialogueBox' })
     ];
     /** 每帧复用的世界 Y-sort 队列与实体包装项，容量只增不减。 */
     this._worldQueue = [];
@@ -384,7 +384,8 @@ export class SceneRenderPipeline {
     // 仅保留剧情交互选项（interactionChoice）——隐藏它会卡住剧情流程。
     const modalStartedAt = frameProfile ? performance.now() : 0;
     this.modalLayers.forEach((layer, index) => {
-      if (chromeHidden && (layer.modalName || '') !== 'interactionChoice') return;
+      const modalName = layer.modalName || '';
+      if (chromeHidden && modalName !== 'interactionChoice' && modalName !== 'dialogueBox') return;
       const layerStartedAt = frameProfile ? performance.now() : 0;
       layer(scene, ctx);
       if (frameProfile) {
