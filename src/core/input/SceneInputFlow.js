@@ -86,7 +86,12 @@ export class SceneInputFlow {
       id: 'scene-input-modal',
       constraint: null,
       handle: event => {
-        if (this._modalConsumed || this._popupConsumed) return true;
+        if (this._popupConsumed) return true;
+        if (this._modalConsumed) {
+          // 允许移动的面板：右键指针事件留给世界点地移动，不标 handled / pressHandled
+          if (this._modalAllowsMovement && event?.button === PointerButton.RIGHT) return false;
+          return true;
+        }
         return wasHandled(this.onPopupConfirm(event), this.inputManager);
       }
     }));

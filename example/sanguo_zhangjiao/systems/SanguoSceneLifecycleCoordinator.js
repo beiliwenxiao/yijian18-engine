@@ -481,28 +481,33 @@ function handleModalInput({ inputManager, gamepad } = {}) {
   if (this.taskJournalPanel?.visible) {
     // Esc 由 toggleSettings 热键统一关闭（避免同一帧再打开系统菜单）；
     // 点击关闭/翻页由面板处理，标题栏拖拽交给后续 PANEL_UI 层。
-    return this.taskJournalPanel.handleInput?.({ inputManager, gamepad }) === true;
+    // allowMovement：面板打开期间仍允许右键点地（与移动键）控制角色移动。
+    const handled = this.taskJournalPanel.handleInput?.({ inputManager, gamepad }) === true;
+    return { handled, allowMovement: true };
   }
   if (this.backpackPanel?.visible) {
     // 独立亲卫列表面板先处理（滚轮滚动成员列表 + 点击选中亲卫）；
     // 未消费的输入继续交给背包面板（物品菜单/手柄导航/关闭）。
     this.companionListPanel?.handleInput?.({ inputManager, gamepad });
-    return this.backpackPanel.handleInput({ inputManager, gamepad }) === true;
+    const handled = this.backpackPanel.handleInput({ inputManager, gamepad }) === true;
+    return { handled, allowMovement: true };
   }
   // 军团面板与武将图鉴（图鉴为面板内二级浮层，优先处理）：鼠标/触屏与手柄焦点导航。
   const heroHandbook = this.context?.ui?.heroHandbook || null;
   if (heroHandbook?.visible) {
     const handled = heroHandbook.handleInput?.({ inputManager, gamepad });
-    if (handled === true) return true;
+    if (handled === true) return { handled: true, allowMovement: true };
   }
   const legionPanel = this.context?.ui?.legionPanel || null;
   if (legionPanel?.visible) {
-    return legionPanel.handleInput?.({ inputManager, gamepad }) === true;
+    const handled = legionPanel.handleInput?.({ inputManager, gamepad }) === true;
+    return { handled, allowMovement: true };
   }
   // 营地面板（营建 / 政令 页签）：面板内点击与手柄焦点导航；面板外点击返回 false 放行世界选址
   const campBuildPanel = this.context?.ui?.campBuild || null;
   if (campBuildPanel?.visible) {
-    return campBuildPanel.handleInput?.({ inputManager, gamepad }) === true;
+    const handled = campBuildPanel.handleInput?.({ inputManager, gamepad }) === true;
+    return { handled, allowMovement: true };
   }
   // 既有确认入口：原样返回其结果（可能是对象 { handled }，调用方按 wasHandled 判定）
   const confirmResult = this.s09ClassSelectionCoordinator.handleConfirmationInput({ inputManager, gamepad });

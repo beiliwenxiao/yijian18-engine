@@ -43,14 +43,14 @@ export class S02GeneralRosterFlow {
    * 将领层（2026-12-03 用户裁定：玩家列为将领一员）：
    * - 张角：抉择前=唯一将领（S02 开场附身主线，玩家不可选）；加入线=保留（可继续附身）；
    *   不加入线=玩家自立门户，张角不再是玩家方将领（不能直接操作）。
-   * - 玩家：进行到「是否加入黄巾」抉择后入列成为可选将领（两分支均入列——无论选择，
-   *   剩余黄巾众都并入玩家军团，玩家都是自己势力的主将）。
+   * - 玩家：本人始终作为将领入列（不受黄巾抉择分支限制）。
    * 选中态取背包唯一事实源；选中玩家 = 背包左区显示主角装备/属性。
    */
   _generals() {
     const host = this.host;
     const story = host._story();
-    const protagonist = host._possession?.protagonist || host.scene.context?.player?.entity || null;
+    const protagonist = host.scene.heroControl?.getProtagonist?.()
+      || host._possession?.protagonist || host.scene.context?.player?.entity || null;
     const zhangjiao = host._possession?.zhangjiao || host._zhangjiaoEntity || null;
     const selected = host.scene.backpackPanel?.selectedCompanionEntity ?? null;
     const generals = [];
@@ -107,7 +107,7 @@ export class S02GeneralRosterFlow {
       }
     }
     if (protagonist && protagonist.isDead !== true
-      && (story.s02AllegianceJoined === true || story.s02AllegianceIndependent === true)) {
+      && !generals.some(entry => entry.entity === protagonist)) {
       generals.push({
         entity: protagonist,
         name: protagonist.name || '主角',
