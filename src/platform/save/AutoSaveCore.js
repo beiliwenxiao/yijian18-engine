@@ -89,8 +89,10 @@ async function performAutoSave({ reason = 'unknown', checkpointId = null, checkp
         ? shell.scheduleSaveMirror(result.autoSlotId, result.snapshot)
         : shell.persistSaveFiles(result.autoSlotId, result.snapshot));
     Promise.resolve(mirrorTask).then(fileResult => {
-        const mirrorMs = performance.now() - mirrorStartedAt;
-        console.info(`[SavePerf] auto reason=${reason} save=${saveMs.toFixed(1)}ms mirror=${mirrorMs.toFixed(1)}ms total=${(performance.now() - startedAt).toFixed(1)}ms mirrorBackground=true`);
+        const mirrorWallMs = performance.now() - mirrorStartedAt;
+        const mirrorExecMs = Number.isFinite(fileResult?.workerMs) ? `${fileResult.workerMs.toFixed(1)}ms` : 'n/a';
+        // mirrorWall 含空闲排队与合并等待（墙钟，非阻塞时长）；mirrorExec 才是 Worker 内序列化+上传实际耗时
+        console.info(`[SavePerf] auto reason=${reason} save=${saveMs.toFixed(1)}ms mirrorExec=${mirrorExecMs} mirrorWall=${mirrorWallMs.toFixed(1)}ms mirrorInWorker=true`);
         if (!fileResult?.ok) {
             console.warn('自动存档文件镜像失败，但浏览器缓存已成功', {
                 reason, checkpointId, errors: fileResult?.errors || []

@@ -27,6 +27,9 @@
  */
 import { FramePhase } from './GameSceneRuntime.js';
 
+/** 名册全场景扫描节流间隔（毫秒），与 SceneArmyOrderFlow 的 ARMY_SYNC_INTERVAL_MS 同口径。 */
+const ROSTER_SYNC_INTERVAL_MS = 200;
+
 export class SceneCompanionSquadFlow {
   /**
    * @param {Object} scene - 游戏场景
@@ -51,6 +54,8 @@ export class SceneCompanionSquadFlow {
     this._prevHudVisible = false;
     /** @type {Map<string, Object>} 成员蓝图（补位实体被清理后按此重建） */
     this._blueprints = new Map();
+    /** 名册同步节流累加器（初值=间隔：首帧 update 立即同步） */
+    this._rosterSyncAccumMs = ROSTER_SYNC_INTERVAL_MS;
   }
 
   /** 系统就绪后调用一次：注册帧更新与补位回调，并恢复入档名册（面板稍后 attachHud 注入）。 */
@@ -97,6 +102,7 @@ export class SceneCompanionSquadFlow {
     if (!this.hud) return false;
     this.hud.visible = this.hud.visible !== true;
     this._hudUserShown = this.hud.visible === true;
+    if (this.hud.visible) this._layoutPanel();
     return this.hud.visible;
   }
 
@@ -125,7 +131,12 @@ export class SceneCompanionSquadFlow {
   /** @param {number} deltaTime - 毫秒 */
   update(deltaTime = 0) {
     if (!this.system) return;
-    this.syncRoster();
+    // 全场景名册扫描按 200ms 节流（热路径不逐帧扫 131+ 实体）；补位计时/档位转发仍每帧推进
+    this._rosterSyncAccumMs += Math.max(0, Number(deltaTime) || 0);
+    if (this._rosterSyncAccumMs >= ROSTER_SYNC_INTERVAL_MS) {
+      this._rosterSyncAccumMs = 0;
+      this.syncRoster();
+    }
     this._handlePlayerDowned();
     this._handleOutsideClickClear();
     const tick = this.system.tick(deltaTime);
@@ -146,7 +157,7 @@ export class SceneCompanionSquadFlow {
         this.hud.clearSelection?.();
       }
       this._prevHudVisible = this.hud.visible === true;
-      this._layoutPanel();
+      if (this.hud.visible === true) this._layoutPanel();
     }
     if (this._dirty) this._persist();
   }
@@ -175,6 +186,9 @@ export class SceneCompanionSquadFlow {
     const overflow = [];
     const army = this._armySystem();
     const legionId = this._legionId();
+    const rosterIds = new Set(this.system.unitIds);
+    const commandCap = this.system.getCommandCap?.() ?? Infinity;
+    const currentTroops = this.system.getTroops?.() ?? this.system.unitIds.length;
     for (const entity of entities) {
       const member = entity?.getComponent?.('squadMember');
       if (!legionId || !member || member.armyId !== legionId) continue;
@@ -191,7 +205,9 @@ export class SceneCompanionSquadFlow {
           }
         });
       }
-      if (!this.system.unitIds.includes(entity.id)) {
+      if (!rosterIds.has(entity.id)) {
+        // legionFull 实体留在场上但不入册：用本轮一次快照预检跳过，避免逐个重复调 getCommandCap（统御/官职/加点链）
+        if (currentTroops + 1 > commandCap) continue;
         const assigned = this.system.assign([entity.id]);
         if (!assigned.ok) {
           // 同屏已满：绕过入列许可直接出现的士兵编入后备、实体撤下（场上不留散兵）；
@@ -199,6 +215,7 @@ export class SceneCompanionSquadFlow {
           if (assigned.code === 'capacityExceeded') overflow.push(entity);
           continue;
         }
+        rosterIds.add(entity.id);
         this._dirty = true;
       }
       army?.registerUnit?.(entity, member);
@@ -219,9 +236,18 @@ export class SceneCompanionSquadFlow {
           command.goal = null;
         }
       }
-      if (entity.isDead === true) this.system.reportMemberKilled(entity.id);
-      else if (entity.isDying === true || entity.isDowned === true) {
-        this.system.reportMemberDowned(entity.id, { battleId: this._currentBattleId() });
+      const rosterMemberState = this.system.members?.get?.(entity.id)?.state;
+      // 伤亡只落结果：状态迁移时标记 _dirty，下一帧 _persist 写回 storyState.companionSquad
+      if (entity.isDead === true) {
+        if (rosterMemberState !== 'dead') {
+          this.system.reportMemberKilled(entity.id);
+          this._dirty = true;
+        }
+      } else if (entity.isDying === true || entity.isDowned === true) {
+        if (rosterMemberState !== 'downed' && rosterMemberState !== 'dead') {
+          this.system.reportMemberDowned(entity.id, { battleId: this._currentBattleId() });
+          this._dirty = true;
+        }
       }
     }
     let removed = false;

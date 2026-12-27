@@ -367,7 +367,12 @@ function configureSharedClassEffects(gameLoader) {
       const entry = rankId ? gameLoader?.getRegistry?.('ranks')?.get?.(rankId) : null;
       return String(entry?.title || entry?.label || '');
     },
-    onEvent: (event, data) => publishGameplayEvent('companion', event, data)
+    onEvent: (event, data) => {
+      // 伤亡只记录结果（名册状态/后备/士气/补位随 storyState.companionSquad 入档），过程由战报记录；
+      // 不桥接进 scene.applicationEvent 事件账本（无触发器/任务订阅，避免写 ApplicationEvent/CommittedEvent 过程流水）。
+      if (event === 'companion.memberDowned' || event === 'companion.replenishBlocked' || event === 'companion.memberKilled') return;
+      publishGameplayEvent('companion', event, data);
+    }
   } : null;
   // 武装单位战略指令（M3 3B + 模块 15）：军令（一级 4 项 / 出征二级 6 项）/500ms 战略刻/部署锁/将令；身份按 BattleMode 推断（M6 v4.4：将令仅 takeover）
   const armyOrdersConfig = gameLoader?.project?.armyOrders || null;

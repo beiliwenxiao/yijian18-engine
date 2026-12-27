@@ -10,10 +10,10 @@
  *            `https://gitee.com/coderaaa/yijian18-engine`
  ************************************************************/
 
+import { executeSaveMirror } from './SaveMirrorWorker.js';
+
 // 存档持久化核心：缩略图采集/存档元数据/文件镜像/手动保存。抽取自 example/sanguo_zhangjiao/index.html，跨模块状态经 shell 宿主读写。
 export function createSaveStorageCore(shell) {
-const SAVE_FILES_ROOT = 'example/sanguo_zhangjiao/saves';
-const SAVE_SLOT_ID_PATTERN = /^(?:autosave-[1-3]|slot-(?:[1-9]\d?|100))$/;
 let lastRenderedSavePreview = null;
 let savePreviewCaptureInFlight = null;
 let savePreviewCaptureGeneration = 0;
@@ -148,164 +148,101 @@ function currentSaveMeta() {
     };
 }
 
-/** 序列化后的 JSON 字符串级乱码检测：U+FFFD 直接命中；孤立代理项被 JSON.stringify
- *  转义成 \ud800-\udfff（合法代理对保留为原字符），正则一次扫描即可，替代逐节点递归遍历。 */
-function findInvalidUnicodeInJsonString(json) {
-    const replacementIndex = json.indexOf('\uFFFD');
-    if (replacementIndex >= 0) {
-        return {
-            kind: 'U+FFFD',
-            index: replacementIndex,
-            snippet: json.slice(Math.max(0, replacementIndex - 50), replacementIndex + 70)
-        };
-    }
-    const loneSurrogate = /\\ud[89ab][0-9a-f]{2}/i.exec(json);
-    if (loneSurrogate) {
-        return {
-            kind: 'lone-surrogate',
-            index: loneSurrogate.index,
-            snippet: json.slice(Math.max(0, loneSurrogate.index - 50), loneSurrogate.index + 70)
-        };
-    }
-    return null;
-}
+// ─── 文件镜像 Worker 客户端（JSON.stringify / 乱码扫描 / fetch 上传全部在 Worker 线程执行） ───
+let saveMirrorWorker = null;
+let saveMirrorWorkerBroken = false;
+let mirrorMessageId = 0;
+const pendingMirrorMessages = new Map();
 
-function saveFilePath(slotId, fileName) {
-    if (!SAVE_SLOT_ID_PATTERN.test(slotId)) throw new RangeError(`无效存档文件栏位: ${slotId}`);
-    return `${SAVE_FILES_ROOT}/${slotId}/${fileName}`;
-}
-
-async function writeSaveFile(path, content, encoding = 'utf8') {
+function getSaveMirrorWorker() {
+    if (saveMirrorWorkerBroken) return null;
+    if (saveMirrorWorker) return saveMirrorWorker;
+    if (typeof Worker !== 'function') {
+        saveMirrorWorkerBroken = true;
+        return null;
+    }
     try {
-        const response = await fetch('/api/save-file', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path, content, encoding })
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok || !payload.ok) {
-            return {
-                ok: false,
-                // hits：乱码防线（422）返回的 U+FFFD 命中明细——透传到 console 才能定位
-                // 损坏字段（AutoSaveCore 会打印 errors 数组），否则 422 只是黑盒。
-                errors: [{
-                    code: 'fileWriteFailed',
-                    path,
-                    message: payload.error || `文件保存失败 (${response.status})`,
-                    hits: Array.isArray(payload.hits) ? payload.hits : undefined
-                }]
-            };
-        }
-        return { ok: true, errors: [] };
-    } catch (error) {
-        return {
-            ok: false,
-            errors: [{ code: 'fileWriteUnavailable', path, message: String(error?.message || error) }]
+        const worker = new Worker(new URL('./SaveMirrorWorker.js', import.meta.url), { type: 'module' });
+        worker.onmessage = event => {
+            const { id, result } = event.data || {};
+            const pending = pendingMirrorMessages.get(id);
+            if (!pending) return;
+            pendingMirrorMessages.delete(id);
+            pending.resolve(result);
         };
-    }
-}
-
-/** 原始文本直传（x-save-file-path 头）：避免对已序列化的大 JSON 再做一次
- *  JSON.stringify 包裹与转义（原来会把几十 MB 内容翻倍并再耗数秒）。 */
-async function writeSaveFileRaw(path, text) {
-    try {
-        const response = await fetch('/api/save-file', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json; charset=utf-8',
-                'x-save-file-path': encodeURIComponent(path)
-            },
-            body: text
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok || !payload.ok) {
-            return {
-                ok: false,
-                errors: [{
-                    code: 'fileWriteFailed',
-                    path,
-                    message: payload.error || `文件保存失败 (${response.status})`,
-                    hits: Array.isArray(payload.hits) ? payload.hits : undefined
-                }]
-            };
-        }
-        return { ok: true, errors: [] };
-    } catch (error) {
-        return {
-            ok: false,
-            errors: [{ code: 'fileWriteUnavailable', path, message: String(error?.message || error) }]
+        worker.onerror = () => {
+            saveMirrorWorkerBroken = true;
+            saveMirrorWorker = null;
+            try { worker.terminate(); } catch (_error) { /* 忽略终止异常 */ }
+            for (const pending of pendingMirrorMessages.values()) pending.reject(new Error('saveMirrorWorkerError'));
+            pendingMirrorMessages.clear();
         };
+        saveMirrorWorker = worker;
+        return worker;
+    } catch (_error) {
+        saveMirrorWorkerBroken = true;
+        return null;
     }
 }
 
 /** 将完整快照和对应缩略图镜像到 Demo 存档目录；浏览器 IndexedDB 是运行时存档权威。 */
 async function persistSaveFiles(slotId, snapshot) {
-    if (!snapshot) {
-        return { ok: false, errors: [{ code: 'missingSnapshot', path: slotId, message: '没有可写入文件的存档快照' }] };
+    const worker = getSaveMirrorWorker();
+    if (!worker) return executeSaveMirror(slotId, snapshot);
+    try {
+        return await new Promise((resolve, reject) => {
+            const id = ++mirrorMessageId;
+            pendingMirrorMessages.set(id, { resolve, reject });
+            try {
+                worker.postMessage({ id, slotId, snapshot });
+            } catch (error) {
+                pendingMirrorMessages.delete(id);
+                reject(error);
+            }
+        });
+    } catch (_error) {
+        return executeSaveMirror(slotId, snapshot);
     }
-    const preview = snapshot.meta?.preview;
-    const previewMatch = typeof preview === 'string'
-        ? /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(preview)
-        : null;
-    if (!previewMatch) {
-        return { ok: false, errors: [{ code: 'missingPreview', path: slotId, message: '当前画面缩略图不可用，未写入存档文件' }] };
-    }
-
-    const extension = previewMatch[1] === 'jpeg' ? 'jpg' : previewMatch[1];
-    // 只复制 meta 并替换两个浅字段；禁止为删 preview 对整份大档做 JSON 深拷贝。
-    const diskSnapshot = {
-        ...snapshot,
-        meta: { ...snapshot.meta, previewFile: `thumbnail.${extension}` }
-    };
-    delete diskSnapshot.meta.preview;
-    // 镜像文件是开发期调试副本：去掉与 data.game 全量重复的 sdd 投影，减少一半序列化体积；
-    // 读档权威仍是 IndexedDB（且 data.game 本身完整，旧链路可独立恢复）。
-    delete diskSnapshot.sdd;
-    const snapshotPath = saveFilePath(slotId, 'snapshot.json');
-    const thumbnailPath = saveFilePath(slotId, diskSnapshot.meta.previewFile);
-    // 只序列化一次：同一份 JSON 字符串既做乱码检测又直传落盘。
-    const snapshotJson = JSON.stringify(diskSnapshot);
-    const mojibakeHit = findInvalidUnicodeInJsonString(snapshotJson);
-    if (mojibakeHit) {
-        console.error('[SaveEncoding] 存档序列化结果含非法 Unicode，拒绝写入磁盘镜像', mojibakeHit);
-        return {
-            ok: false,
-            errors: [{
-                code: 'mojibakeContentRejected',
-                path: slotId,
-                message: `存档含非法 Unicode（${mojibakeHit.kind}）：字符偏移 ${mojibakeHit.index}，片段：${mojibakeHit.snippet}`,
-                hits: [mojibakeHit]
-            }]
-        };
-    }
-    const thumbnailWrite = await writeSaveFile(thumbnailPath, previewMatch[2], 'base64');
-    if (!thumbnailWrite.ok) return thumbnailWrite;
-    const snapshotWrite = await writeSaveFileRaw(snapshotPath, snapshotJson);
-    if (!snapshotWrite.ok) return snapshotWrite;
-    return { ok: true, errors: [], snapshotPath, thumbnailPath };
 }
 
-/** 后台镜像队列：自动存档只等 IndexedDB；文件镜像在空闲时串行补写，不再阻塞主流程。 */
+/** 后台镜像队列：同槽位尚未开始的排队任务合并为最新快照，避免连续自动存档积压整批大档落盘。 */
 let saveMirrorChain = Promise.resolve();
+const queuedSlotMirrors = new Map();
 function scheduleSaveMirror(slotId, snapshot) {
-    const run = () => new Promise(resolve => {
-        const start = () => {
-            void persistSaveFiles(slotId, snapshot).then(
-                result => resolve(result),
-                error => resolve({
-                    ok: false,
-                    errors: [{ code: 'fileWriteUnavailable', path: slotId, message: String(error?.message || error) }]
-                })
-            );
-        };
-        if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(start, { timeout: 2500 });
-        } else {
-            setTimeout(start, 60);
-        }
+    const queued = queuedSlotMirrors.get(slotId);
+    if (queued) {
+        queued.snapshot = snapshot;
+        return new Promise(resolve => queued.waiters.push(resolve));
+    }
+    return new Promise(resolve => {
+        const job = { snapshot, waiters: [resolve] };
+        queuedSlotMirrors.set(slotId, job);
+        const run = () => new Promise(chainDone => {
+            const start = () => {
+                queuedSlotMirrors.delete(slotId);
+                void persistSaveFiles(slotId, job.snapshot).then(
+                    result => {
+                        for (const waiter of job.waiters) waiter(result);
+                        chainDone();
+                    },
+                    error => {
+                        const failed = {
+                            ok: false,
+                            errors: [{ code: 'fileWriteUnavailable', path: slotId, message: String(error?.message || error) }]
+                        };
+                        for (const waiter of job.waiters) waiter(failed);
+                        chainDone();
+                    }
+                );
+            };
+            if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+                window.requestIdleCallback(start, { timeout: 2500 });
+            } else {
+                setTimeout(start, 60);
+            }
+        });
+        saveMirrorChain = saveMirrorChain.then(run, run);
     });
-    saveMirrorChain = saveMirrorChain.then(run, run);
-    return saveMirrorChain;
 }
 
 async function saveCurrentGame({ silent = false } = {}) {

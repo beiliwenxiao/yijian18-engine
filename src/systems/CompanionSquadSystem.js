@@ -418,7 +418,8 @@ export class CompanionSquadSystem {
 
   /**
    * 成员倒地：-2/人（单场封顶 -10），并从后备补位（扣 1 后备，8s 后上场）。
-   * 阵亡 = 损失 1 兵力；逐帧重复上报不重复扣后备。后备为空上报 replenishBlocked。
+   * 阵亡 = 损失 1 兵力；同一战役内逐帧重复上报幂等（不重复扣后备/士气/发事件，换战役除外）。
+   * 后备为空上报 replenishBlocked。
    * @param {string} unitId
    * @param {{battleId?:string, hpRatio?:number}} [options]
    */
@@ -426,12 +427,15 @@ export class CompanionSquadSystem {
     const id = String(unitId || '');
     if (!id) return { ok: false, code: 'unknownUnit' };
     const member = this.members.get(id) || { state: 'active', hpRatio: 1, downedAt: null };
+    const ledger = this.moraleLedger;
+    if (member.state === 'downed' && (!battleId || ledger.lastBattleId === battleId)) {
+      return { ok: true, idempotent: true, morale: this.morale, locked: this.morale < this.rule.morale.lowThreshold };
+    }
     member.state = 'downed';
     member.hpRatio = clampNumber(Number(hpRatio) || 0, 0, 1);
     member.downedAt = this.now();
     this.members.set(id, member);
 
-    const ledger = this.moraleLedger;
     if (battleId && ledger.lastBattleId !== battleId) {
       ledger.lastBattleId = battleId;
       ledger.lossThisFight = 0;
@@ -453,6 +457,9 @@ export class CompanionSquadSystem {
     const id = String(unitId || '');
     if (!id) return { ok: false, code: 'unknownUnit' };
     const member = this.members.get(id) || { state: 'active', hpRatio: 1, downedAt: null };
+    if (member.state === 'dead') {
+      return { ok: true, idempotent: true, morale: this.morale };
+    }
     member.state = 'dead';
     member.hpRatio = 0;
     this.members.set(id, member);
