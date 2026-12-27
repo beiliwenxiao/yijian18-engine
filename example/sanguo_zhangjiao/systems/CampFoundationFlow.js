@@ -36,18 +36,16 @@
  * S02 为首个接入方。
  */
 
-import { buildRingVertices, planRingSegments, pickVertex, pickEdge, moveVertex, addVertexOnEdge, removeVertex, segmentColliderPolygon, isInsideCampRadius, defaultGateEdges, validateVertices, resolveCampFenceNavigationRoute, MIN_VERTEX_SPACING } from './CampFenceRing.js';
-import { DEFAULT_FENCE_GATE_LIMIT, CAMP_SITE_RADIUS_TIERS, TERRAIN_FIT_MARGIN, Y_SCALE, resolveRingTemplateVertices, resolveRingTemplateGates, resolveTerrainFittedRing, resolveFencePresetGateVisual, mergeFenceStyles } from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
+import { planRingSegments, isInsideCampRadius, validateVertices, MIN_VERTEX_SPACING } from './CampFenceRing.js';
+import { DEFAULT_FENCE_GATE_LIMIT, CAMP_SITE_RADIUS_TIERS, TERRAIN_FIT_MARGIN, Y_SCALE, resolveRingTemplateVertices, resolveRingTemplateGates, resolveTerrainFittedRing, resolveFencePresetGateVisual } from '../../../src/core/blueprint/BlueprintFenceGeometry.js';
 import { SquadNavigationCache, CollisionShapeProbe } from '../../../src/systems/SquadNavigationCache.js';
 import { WaterSourceResolver } from '../../../src/core/scene/WaterSourceResolver.js';
 import { SceneTerrainCollision } from '../../../src/core/scene/SceneTerrainCollision.js';
 import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
 import { CampUpgradeTransportFlow } from './CampUpgradeTransportFlow.js';
+import { CampFenceFortificationFlow, cloneData, FENCE_NAV_ROUTE_BUDGET_PER_FRAME } from './CampFenceFortificationFlow.js';
 
-const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
-/** SC1 式寻路分片预算：每帧最多新算几条栅栏绕行路线（缓存命中不耗预算）。 */
-const FENCE_NAV_ROUTE_BUDGET_PER_FRAME = 2;
 
 
 export class CampFoundationFlow {
@@ -233,6 +231,8 @@ export class CampFoundationFlow {
     this._lastTransportAmbushTipAt = 0;
     // B3-13 子模块：营地升级与粮草运输（状态字段仍在本实例，原方法保留薄委托）
     this.upgradeTransport = new CampUpgradeTransportFlow(this);
+    // B3-13 子模块：栅栏与城门防御工事（状态字段仍在本实例，原方法保留薄委托）
+    this.fenceFortification = new CampFenceFortificationFlow(this);
   }
 
   // ─── 建筑蓝图 / 营地等级升级（L1/L2/L3） ─────────────────────────────────
@@ -524,75 +524,7 @@ export class CampFoundationFlow {
    * → getCampCenter 回退链（读档补圈落回 authored 锚）。幂等：fence.built 后跳过。
    * walls 事实随栅栏提交（固定营栅 placement 已废弃，流式不会再刷 20 段）。
    */
-  _buildCampSiteFence() {
-    const fence = this._campState()?.fence;
-    if (fence?.built === true) return { ok: true, idempotent: true };
-    const site = this._campState()?.site || null;
-    const center = (site?.world && Number.isFinite(site.world.x) && Number.isFinite(site.world.y))
-      ? { x: site.world.x, y: site.world.y }
-      : this.getCampCenter();
-    const radius = Math.max(140, Math.min(this.campRadius, Number(site?.radius) || 660));
-    const level = Math.max(1, this.getCampLevel());
-    const shapeId = this._resolveLegacySiteShapeId(level, site);
-    const shape = this._resolveBlueprintFenceShape(level, shapeId);
-    const styleKey = this._resolveBlueprintFenceStyleKey(level, shape);
-    if (!styleKey) return { ok: false, code: 'fenceStyleUnavailable' };
-    let ring;
-    // 选址已产出最终环顶点（贴合地形/预览=落成）：直接消费，不在建圈时二次计算；
-    // 旧档/无 vertices 的 site 走蓝图营型模板展开路径。
-    const persistedVertices = Array.isArray(site?.vertices) ? site.vertices : null;
-    if (persistedVertices && persistedVertices.length >= 3 && validateVertices(persistedVertices) === null) {
-      const gateLimit = Math.max(1, Number(this.fenceConfig?.gateLimit) || DEFAULT_FENCE_GATE_LIMIT);
-      const rawGates = Array.isArray(site?.gates) ? site.gates : [];
-      const gates = rawGates
-        .map(Number)
-        .filter((edge, index) => Number.isInteger(edge) && edge >= 0 && edge < persistedVertices.length && rawGates.indexOf(edge) === index)
-        .slice(0, gateLimit);
-      ring = {
-        ok: true,
-        vertices: persistedVertices.map(entry => [Number(entry[0]), Number(entry[1])]),
-        gates: gates.length > 0
-          ? gates
-          : this._defaultGateEdges(
-            persistedVertices,
-            Math.max(1, Number(shape?.gateCount || this._getBlueprintFenceDefaults(level)?.gateCount || 1))
-          )
-      };
-    } else {
-      ring = this._resolveInitialRing(level, { shapeId, center, radius });
-    }
-    if (!ring.ok) {
-      console.error('[CampFoundationFlow] 蓝图营型无法展开为合法栅栏环', { level, center, radius, shapeId });
-      this.scene._showScreenTip?.(
-        ring.error || '蓝图营型环模板无效（顶点过少或间距过近），栅栏未生成——请检查蓝图 fenceDefaults.shapes。',
-        { title: '栅栏模板错误' }
-      );
-      return { ok: false, code: ring.code, error: ring.error };
-    }
-    const vertices = ring.vertices;
-    const fenceState = {
-      built: true,
-      style: styleKey,
-      preset: shape?.preset || shapeId || null,
-      vertices: vertices.map(entry => [entry[0], entry[1]]),
-      gates: ring.gates
-    };
-    this._clearFenceEntities();
-    this._spawnFenceEntities(fenceState);
-    this._setCampState({ fence: cloneData(fenceState) });
-    this._notifyFenceUpdated();
-    void this._submitFact('story.s02.camp.walls').catch(error => {
-      console.warn('[CampFoundationFlow] walls 事实提交失败', error?.message || error);
-    });
-    void this._requestCheckpoint('checkpoint.camp.fenceBuilt').catch(error => {
-      console.warn('[CampFoundationFlow] 程序化栅栏检查点失败', error);
-    });
-    this.scene._showScreenTip?.(
-      `营栅成圈：${this._fenceEntityCount()} 段栅栏与营门已经立起（圈上留有营门）。`,
-      { title: '扎营' }
-    );
-    return { ok: true, center, shapeId, radius };
-  }
+  _buildCampSiteFence(...args) { return this.fenceFortification._buildCampSiteFence(...args); }
 
   /** 立起批次：批内 退场→事实→spawn 顺序执行；批次间按 delayMs 演出间隔错开。 */  _runBatches() {
     for (const batch of this.batches) {
@@ -985,53 +917,9 @@ export class CampFoundationFlow {
    * 内置 DEFAULT_FENCE_STYLES ← 工程内容库 `library.fenceStyles`（换美术/尺寸/血量只改内容库）
    * ← 本流 fenceConfig.styles（场景数值覆盖：costs 等）。内容库/配置引用变化时重建缓存。
    */
-  _resolveFenceStyles() {
-    const libraryStyles = this.scene.gameLoader?.project?.library?.fenceStyles || null;
-    const runtimeStyles = this.fenceConfig?.styles || null;
-    if (this._fenceStylesCache
-      && this._fenceStylesLibraryRef === libraryStyles
-      && this._fenceStylesConfigRef === runtimeStyles) {
-      return this._fenceStylesCache;
-    }
-    this._fenceStylesLibraryRef = libraryStyles;
-    this._fenceStylesConfigRef = runtimeStyles;
-    this._fenceStylesCache = mergeFenceStyles(libraryStyles, runtimeStyles);
-    return this._fenceStylesCache;
-  }
+  _resolveFenceStyles(...args) { return this.fenceFortification._resolveFenceStyles(...args); }
 
-  _fenceSnapshot(campState) {
-    const config = this.fenceConfig;
-    if (!config) return null;
-    const built = campState.fence?.built === true;
-    const adjusting = this.buildMode?.kind === 'fence-adjust';
-    const inventory = this.scene.playerEntity?.getComponent?.('inventory');
-    const styles = Object.entries(this._resolveFenceStyles()).map(([key, style]) => {
-      const costs = Array.isArray(style.costs) ? style.costs.map(entry => ({
-        itemId: entry.itemId,
-        quantity: entry.quantity,
-        owned: Math.max(0, Math.floor(Number(inventory?.getItemCount?.(entry.itemId)) || 0))
-      })) : [];
-      const missing = costs.some(entry => entry.owned < entry.quantity);
-      return { key, name: style.name, costs, missing };
-    });
-    const placing = this.buildMode?.kind === 'fence-place';
-    const vertices = built ? (campState.fence.vertices || []) : this._fenceDraftVertices();
-    return {
-      styles,
-      shape: this.buildMode?.kind === 'fence-place' ? this.buildMode.shape : 'circle',
-      radius: this.buildMode?.kind === 'fence-place' ? this.buildMode.radius : Number(config.defaultRadius) || 220,
-      built,
-      placing,
-      adjusting,
-      gateCount: Array.isArray(campState.fence?.gates) ? campState.fence.gates.length : 0,
-      gateLimit: Math.max(1, Number(config.gateLimit) || 2),
-      vertexCount: vertices.length,
-      selectedVertex: adjusting ? this.buildMode.selectedVertex : -1,
-      hint: adjusting
-        ? '左键点顶点选中→再点空地移动；点边上加点；点门位边切换营门；点空白取消选中。'
-        : (placing ? '预览环随营地中心确定，左键世界确认开工，面板「取消」退出。' : null)
-    };
-  }
+  _fenceSnapshot(...args) { return this.fenceFortification._fenceSnapshot(...args); }
 
   _buildModeHint() {
     if (this.buildMode?.kind === 'anchor') {
@@ -1162,22 +1050,10 @@ export class CampFoundationFlow {
   }
 
   /** 当前等级蓝图的营型列表（fenceDefaults.shapes，规范化后）。 */
-  _getBlueprintFenceShapes(level = null) {
-    const defaults = this._getBlueprintFenceDefaults(level != null ? level : Math.max(1, this.getCampLevel()));
-    const shapes = Array.isArray(defaults?.shapes) ? defaults.shapes : [];
-    return shapes.filter(shape => (
-      shape && typeof shape.id === 'string' && shape.id
-      && shape.ringTemplate && typeof shape.ringTemplate === 'object'
-    ));
-  }
+  _getBlueprintFenceShapes(...args) { return this.fenceFortification._getBlueprintFenceShapes(...args); }
 
   /** 按 id 查找蓝图营型；显式指定 id 找不到返回 null（由调用方显式报错，不静默换形状）。 */
-  _resolveBlueprintFenceShape(level, shapeId) {
-    const shapes = this._getBlueprintFenceShapes(level);
-    if (shapes.length === 0) return null;
-    if (shapeId) return shapes.find(shape => shape.id === shapeId) || null;
-    return shapes[0];
-  }
+  _resolveBlueprintFenceShape(...args) { return this.fenceFortification._resolveBlueprintFenceShape(...args); }
 
   /** 旧档 site.shape → 蓝图营型 id（找不到同名/同预设时回退首个营型；已建成栅栏顶点不受影响）。 */
   _resolveLegacySiteShapeId(level, site) {
@@ -1213,13 +1089,7 @@ export class CampFoundationFlow {
   }
 
   /** 蓝图 fenceDefaults.style（或营型覆盖 style）解析为可用栅栏材质键。 */
-  _resolveBlueprintFenceStyleKey(level = 1, shape = null) {
-    const fenceDefaults = this._getBlueprintFenceDefaults(level);
-    const candidate = shape?.style || fenceDefaults?.style;
-    const styles = this._resolveFenceStyles();
-    const preferredStyle = candidate && styles?.[candidate] ? candidate : null;
-    return preferredStyle || (styles?.wood ? 'wood' : Object.keys(styles || {})[0]);
-  }
+  _resolveBlueprintFenceStyleKey(...args) { return this.fenceFortification._resolveBlueprintFenceStyleKey(...args); }
 
   /** 调整选址草稿（面板营型/尺寸/贴合地形回调；仅选址模式生效）。 */
   setCampSiteDraft({ shapeId, radius, terrainFit } = {}) {
@@ -1775,14 +1645,7 @@ export class CampFoundationFlow {
   // ─── M2：栅栏环 ─────────────────────────────────────────────────────────
 
   /** 成圈模式草稿顶点（ghost 预览用；未在成圈模式时返回 null）。 */
-  _fenceDraftVertices() {
-    if (this.buildMode?.kind !== 'fence-place') return [];
-    return buildRingVertices({
-      shape: this.buildMode.shape,
-      center: this.getCampCenter(),
-      radius: this.buildMode.radius
-    });
-  }
+  _fenceDraftVertices(...args) { return this.fenceFortification._fenceDraftVertices(...args); }
 
   // ─── 蓝图 effects 运行时消费 ────────────────────────────────────────────────
 
@@ -1861,139 +1724,35 @@ export class CampFoundationFlow {
   }
 
   /** 取当前等级蓝图的默认栅栏/营门配置（缺省 null）。 */
-  _getBlueprintFenceDefaults(level = 1) {
-    const blueprint = this.getCampBlueprint(Math.max(1, Math.floor(Number(level) || 1)));
-    const defaults = blueprint?.fenceDefaults;
-    return defaults && typeof defaults === 'object' ? defaults : null;
-  }
+  _getBlueprintFenceDefaults(...args) { return this.fenceFortification._getBlueprintFenceDefaults(...args); }
 
   /** 成圈默认门位边（框架内核 BlueprintFenceGeometry，南门基准）：朝向既有营门/入口方向。 */
-  _defaultGateEdge(vertices) {
-    return defaultGateEdges(vertices, 1)[0];
-  }
+  _defaultGateEdge(...args) { return this.fenceFortification._defaultGateEdge(...args); }
 
   /** 多营门默认门位：南门为基准，按边数均匀分布（受 fenceConfig.gateLimit 限制）。 */
-  _defaultGateEdges(vertices, count = 1) {
-    return defaultGateEdges(vertices, count, { gateLimit: Math.max(1, Number(this.fenceConfig?.gateLimit) || 2) });
-  }
+  _defaultGateEdges(...args) { return this.fenceFortification._defaultGateEdges(...args); }
 
-  _notifyFenceUpdated() {
-    try {
-      this._onFenceUpdated?.();
-    } catch (error) {
-      console.warn('[CampFoundationFlow] onFenceUpdated 回调失败', error);
-    }
-  }
+  _notifyFenceUpdated(...args) { return this.fenceFortification._notifyFenceUpdated(...args); }
 
   /**
    * 初次成圈环解析（旧档无选址最终顶点 / 关闭贴合地形回退路径）：
    * 按蓝图 `fenceDefaults.shapes` 中选中营型的 ringTemplate 等比展开顶点与门位；
    * 营型缺失或展开非法显式返回 fenceTemplateInvalid（不静默换形状掩盖配置错误）。
    */
-  _resolveInitialRing(level, { shapeId = null, center, radius } = {}) {
-    const defaults = this._getBlueprintFenceDefaults(level);
-    const gateLimit = Math.max(1, Number(this.fenceConfig?.gateLimit) || DEFAULT_FENCE_GATE_LIMIT);
-    const shape = this._resolveBlueprintFenceShape(level, shapeId || this._resolveLegacySiteShapeId(level, null));
-    const ringTemplate = shape?.ringTemplate && typeof shape.ringTemplate === 'object' ? shape.ringTemplate : null;
-    if (!ringTemplate) {
-      return { ok: false, code: 'fenceTemplateInvalid', error: '蓝图没有可用的营型环模板（fenceDefaults.shapes）' };
-    }
-    const vertices = resolveRingTemplateVertices(ringTemplate, { center, radius });
-    if (!vertices || validateVertices(vertices) !== null) {
-      return { ok: false, code: 'fenceTemplateInvalid', error: '营型环模板展开后顶点不足或间距小于 MIN_VERTEX_SPACING' };
-    }
-    const templateGates = resolveRingTemplateGates(ringTemplate, vertices.length, { gateLimit });
-    const gateCount = Math.max(1, Number(shape.gateCount || defaults?.gateCount || 1));
-    const gates = templateGates.length > 0 ? templateGates : this._defaultGateEdges(vertices, gateCount);
-    return { ok: true, vertices, gates };
-  }
+  _resolveInitialRing(...args) { return this.fenceFortification._resolveInitialRing(...args); }
 
   /**
    * 主营门世界坐标（营地「即刻启程」交互与距离判定唯一口径）：
    * 由 fence.vertices + fence.gates 边中点直接计算（不依赖实体是否已生成），排除 breaches 中
    * 已破口的营门（全破时退回全部营门），取最靠南（y 最大）的一处。未建成/无有效门返回 null。
    */
-  getPrimaryGateWorldPosition() {
-    const fence = this._campState()?.fence;
-    const vertices = Array.isArray(fence?.vertices) ? fence.vertices : null;
-    if (!fence || !vertices || vertices.length < 3 || !Array.isArray(fence.gates) || fence.gates.length === 0) {
-      return null;
-    }
-    const breaches = new Set(Array.isArray(fence.breaches) ? fence.breaches : []);
-    const candidates = [];
-    for (const raw of fence.gates) {
-      const edgeIndex = Number(raw);
-      if (!Number.isInteger(edgeIndex) || edgeIndex < 0 || edgeIndex >= vertices.length) continue;
-      const a = vertices[edgeIndex];
-      const b = vertices[(edgeIndex + 1) % vertices.length];
-      if (!Array.isArray(a) || !Array.isArray(b)) continue;
-      const x = (Number(a[0]) + Number(b[0])) / 2;
-      const y = (Number(a[1]) + Number(b[1])) / 2;
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      candidates.push({ edgeIndex, x, y, breached: breaches.has(`camp-fence-gate-e${edgeIndex}`) });
-    }
-    if (candidates.length === 0) return null;
-    const intact = candidates.filter(entry => !entry.breached);
-    const pool = intact.length > 0 ? intact : candidates;
-    const primary = pool.reduce((best, entry) => (entry.y > best.y ? entry : best), pool[0]);
-    return { x: primary.x, y: primary.y, edgeIndex: primary.edgeIndex };
-  }
+  getPrimaryGateWorldPosition(...args) { return this.fenceFortification.getPrimaryGateWorldPosition(...args); }
 
   /** 升级后按蓝图默认栅栏材质切换外观（保留玩家调整过的顶点与门位，不重围栅栏圈）。 */
-  _applyBlueprintFenceDefaults(level = 1) {
-    const fence = this._campState()?.fence;
-    if (!fence || fence.built !== true) return { ok: false, skipped: true };
-    const defaults = this._getBlueprintFenceDefaults(level);
-    const styleKey = defaults?.style;
-    if (!styleKey || !this._resolveFenceStyles()?.[styleKey] || fence.style === styleKey) {
-      return { ok: true, changed: false };
-    }
-    const nextFence = { ...fence, style: styleKey };
-    this._clearFenceEntities();
-    this._spawnFenceEntities(nextFence);
-    this._setCampState({ fence: cloneData(nextFence) });
-    this._notifyFenceUpdated();
-    return { ok: true, changed: true, style: styleKey };
-  }
+  _applyBlueprintFenceDefaults(...args) { return this.fenceFortification._applyBlueprintFenceDefaults(...args); }
 
   /** 成圈确认（栅栏环一次成圈，不走 ConstructionSystem——材料直接扣，段即时立起）。 */
-  _buildFenceRing(styleKey, shape, radius) {
-    const scene = this.scene;
-    const style = this._resolveFenceStyles()?.[styleKey];
-    if (!style) return { ok: false, code: 'styleUnknown' };
-    const vertices = buildRingVertices({ shape, center: this.getCampCenter(), radius });
-    const gates = [this._defaultGateEdge(vertices)];
-    const chargeResult = this._chargeMaterials(style.costs, 'build');
-    if (chargeResult?.ok !== true) {
-      scene._showScreenTip?.(
-        `材料不足：缺少 ${chargeResult?.itemId || '材料'} × ${chargeResult?.missing || chargeResult?.quantity || '?'}。栅栏未开工。`,
-        { title: '前置不足' }
-      );
-      return { ok: true, status: 'blocked', code: 'materialsRequired' };
-    }
-    const fenceState = {
-      built: true,
-      style: styleKey,
-      preset: shape,
-      vertices: vertices.map(entry => [entry[0], entry[1]]),
-      gates
-    };
-    this._clearFenceEntities();
-    this._spawnFenceEntities(fenceState);
-    this._setCampState({
-      fence: cloneData(fenceState),
-      lastCheckpointId: 'checkpoint.camp.fenceBuilt'
-    });
-    this._notifyFenceUpdated();
-    scene._showScreenTip?.(
-      `${style.name}成圈：${this._fenceEntityCount()} 段栅栏与营门已经立起（圈上留有营门）。`,
-      { title: '栅栏成圈' }
-    );
-    void this._requestCheckpoint('checkpoint.camp.fenceBuilt').catch(error => {
-      console.warn('[CampFoundationFlow] 栅栏成圈检查点失败', error);
-    });
-    return { ok: true };
-  }
+  _buildFenceRing(...args) { return this.fenceFortification._buildFenceRing(...args); }
 
   /** 成本条目分类：currency.*（铜钱等）走战略物资账本，其余材料走背包物品。 */
   _isLedgerCostEntry(entry) {
@@ -2001,27 +1760,13 @@ export class CampFoundationFlow {
   }
 
   /** 栅栏修复成本：配置优先（S02ArmyRescueFlow.fence.repairCosts），缺省兜底含铜钱+木材。 */
-  _fenceRepairCosts(kind) {
-    const configured = this.fenceConfig?.repairCosts?.[kind];
-    if (Array.isArray(configured) && configured.length > 0) return configured;
-    return kind === 'destroyed'
-      ? [{ itemId: 'resource.wood', quantity: 6 }, { itemId: 'currency.copper', quantity: 30 }]
-      : [{ itemId: 'resource.wood', quantity: 2 }, { itemId: 'currency.copper', quantity: 10 }];
-  }
+  _fenceRepairCosts(...args) { return this.fenceFortification._fenceRepairCosts(...args); }
 
   /** 修复成本短标签（交互提示与缺料提示共用）：木×2·铜钱×10。 */
-  _fenceRepairCostLabel(costs) {
-    const labels = { 'resource.wood': '木', 'resource.iron': '铁', 'currency.copper': '铜钱' };
-    return (Array.isArray(costs) ? costs : [])
-      .map(entry => `${labels[entry.itemId] || entry.itemId}×${Math.max(0, Math.floor(Number(entry.quantity) || 0))}`)
-      .join('·');
-  }
+  _fenceRepairCostLabel(...args) { return this.fenceFortification._fenceRepairCostLabel(...args); }
 
   /** 战后才可修复栅栏：夜袭/战斗进行中不提供修理交互，避免边打边无限补墙。 */
-  _canRepairFence() {
-    if (this._isWarTime() === true) return false;
-    return this.scene.combatSystem?.isInCombat?.() !== true;
-  }
+  _canRepairFence(...args) { return this.fenceFortification._canRepairFence(...args); }
 
   _chargeMaterials(costs, purpose) {
     const scene = this.scene;
@@ -2078,285 +1823,35 @@ export class CampFoundationFlow {
   }
 
   /** 栅栏调整确认：校验草稿顶点 → 重建段实体与碰撞 → storyState → 检查点。 */
-  _applyFenceAdjustment() {
-    const scene = this.scene;
-    const mode = this.buildMode;
-    if (mode?.kind !== 'fence-adjust') return { ok: false, code: 'notAdjusting' };
-    const fenceState = {
-      built: true,
-      style: mode.styleKey,
-      preset: mode.preset || null,
-      vertices: mode.vertices.map(entry => [entry[0], entry[1]]),
-      gates: [...(mode.gateEdges || [])]
-    };
-    this._clearFenceEntities();
-    this._spawnFenceEntities(fenceState);
-    this._setCampState({
-      fence: cloneData(fenceState),
-      lastCheckpointId: 'checkpoint.camp.fenceAdjusted'
-    });
-    this._notifyFenceUpdated();
-    scene._showScreenTip?.('栅栏布局已调整并立起。', { title: '栅栏调整' });
-    void this._requestCheckpoint('checkpoint.camp.fenceAdjusted').catch(error => {
-      console.warn('[CampFoundationFlow] 栅栏调整检查点失败', error);
-    });
-    return { ok: true };
-  }
+  _applyFenceAdjustment(...args) { return this.fenceFortification._applyFenceAdjustment(...args); }
 
   /** 调整模式世界左键：顶点拾取/选中移动/边上加点/门位切换。 */
-  _handleFenceAdjustClick(worldX, worldY) {
-    const mode = this.buildMode;
-    if (mode?.kind !== 'fence-adjust') return;
-    const vertices = mode.vertices;
-    const tolerance = 22;
-    const vertexIndex = pickVertex(vertices, worldX, worldY, tolerance);
-    if (vertexIndex >= 0) {
-      // 选中顶点：已选中再次点中同一点视为取消选中
-      mode.selectedVertex = mode.selectedVertex === vertexIndex ? -1 : vertexIndex;
-      return;
-    }
-    if (mode.selectedVertex >= 0) {
-      // 已有选中顶点：移动到点击处（非法位置保持选中，便于重试）
-      const moved = moveVertex(vertices, mode.selectedVertex, worldX, worldY);
-      if (moved) {
-        mode.vertices = moved;
-        mode.selectedVertex = -1;
-        this.scene._showScreenTip?.('顶点已移动，栅栏将沿新折线重排。', { title: '栅栏调整' });
-      } else {
-        this.scene._showScreenTip?.('该位置会使栅栏段过短或重叠，换个更远的位置。', { title: '位置无效' });
-      }
-      return;
-    }
-    const edgeIndex = pickEdge(vertices, worldX, worldY, 16);
-    if (edgeIndex < 0) return;
-    // 边操作：距边中点近的点击切门位，靠近端点的点击加点
-    const [ax, ay] = vertices[edgeIndex];
-    const [bx, by] = vertices[(edgeIndex + 1) % vertices.length];
-    const midX = (ax + bx) / 2;
-    const midY = (ay + by) / 2;
-    const gateLimit = Math.max(1, Number(this.fenceConfig?.gateLimit) || 2);
-    if (Math.hypot(worldX - midX, worldY - midY) <= MIN_VERTEX_SPACING) {
-      const gates = new Set(mode.gateEdges || []);
-      if (gates.has(edgeIndex)) gates.delete(edgeIndex);
-      else if (gates.size >= gateLimit) {
-        this.scene._showScreenTip?.(`每环最多 ${gateLimit} 处营门。`, { title: '栅栏调整' });
-        return;
-      } else gates.add(edgeIndex);
-      mode.gateEdges = [...gates];
-      this.scene._showScreenTip?.(gates.has(edgeIndex) ? '该边已设为营门位。' : '该边已恢复为栅栏段。', {
-        title: '栅栏调整'
-      });
-      return;
-    }
-    const added = addVertexOnEdge(vertices, edgeIndex, worldX, worldY);
-    if (added) {
-      mode.vertices = added;
-      this.scene._showScreenTip?.('已在边上加入新顶点（自由多边形）。', { title: '栅栏调整' });
-    }
-  }
+  _handleFenceAdjustClick(...args) { return this.fenceFortification._handleFenceAdjustClick(...args); }
 
   /** 调整模式世界右键：删除选中顶点（自由多边形剪枝）。 */
-  _handleFenceAdjustRightClick() {
-    const mode = this.buildMode;
-    if (mode?.kind !== 'fence-adjust' || mode.selectedVertex < 0) return;
-    const remaining = removeVertex(mode.vertices, mode.selectedVertex);
-    if (remaining) {
-      mode.vertices = remaining;
-      mode.selectedVertex = -1;
-      this.scene._showScreenTip?.('顶点已删除，环仍闭合。', { title: '栅栏调整' });
-    } else {
-      this.scene._showScreenTip?.('至少保留三个顶点，无法继续删除。', { title: '栅栏调整' });
-    }
-  }
+  _handleFenceAdjustRightClick(...args) { return this.fenceFortification._handleFenceAdjustRightClick(...args); }
 
   /** 栅栏段/营门实体与动态碰撞（外观连续：段按边方向旋转绘制，端点落在折线上）。 */
-  _spawnFenceEntities(fenceState, { breaches = [], gateOpen = [] } = {}) {
-    const scene = this.scene;
-    const style = this._resolveFenceStyles()?.[fenceState?.style];
-    if (!style) return;
-    const gateVisual = resolveFencePresetGateVisual(fenceState?.preset);
-    const plan = planRingSegments({
-      vertices: fenceState.vertices || [],
-      segmentLength: style.segmentLength,
-      gateEdges: fenceState.gates || [],
-      gateLength: style.segmentLength * gateVisual.gateLengthFactor
-    });
-    if (plan.error) {
-      console.warn('[CampFoundationFlow] 栅栏环规划失败', plan.error);
-      return;
-    }
-    const sceneId = scene.currentSceneId;
-    // 缺口/开门态由调用方显式传入：成圈/调整为全新环（无缺口、门全关），
-    // 读档对账传 storyState 记录（缺口不重建、开门态还原）
-    const breachSet = new Set(Array.isArray(breaches) ? breaches : []);
-    const openSet = new Set(Array.isArray(gateOpen) ? gateOpen : []);
-    for (const segment of plan.segments) {
-      const segId = `camp-fence-seg-e${segment.edgeIndex}-p${segment.pieceIndex}`;
-      if (breachSet.has(segId)) continue;
-      this._spawnFenceSegmentEntity(segId, segment, style, 'wall');
-    }
-    for (const gate of plan.gates) {
-      const segId = `camp-fence-gate-e${gate.edgeIndex}`;
-      if (breachSet.has(segId)) continue;
-      const entity = this._spawnFenceSegmentEntity(segId, gate, style, 'gate', gateVisual);
-      if (entity && openSet.has(segId)) this._setGateOpen(entity, segId, true);
-    }
-    // 角柱件暂不生成（无专属小图，段端点搭接已视觉连续）；plan.vertexPosts 保留供后续补图使用
-    void sceneId;
-  }
+  _spawnFenceEntities(...args) { return this.fenceFortification._spawnFenceEntities(...args); }
 
-  _fenceEntityCount() {
-    return this._fenceEntities.length;
-  }
+  _fenceEntityCount(...args) { return this.fenceFortification._fenceEntityCount(...args); }
 
-  _spawnFenceSegmentEntity(id, segment, style, pieceKind, gateVisual = null) {
-    const scene = this.scene;
-    const gateHeightScale = pieceKind === 'gate'
-      ? Math.max(0.5, Number(gateVisual?.gateHeightScale) || 1)
-      : 1;
-    // 门两态贴图（材质 gateImageId/gateOpenImageId，内容库 fenceStyles 可编辑）：
-    // 关门态优先级：材质 gateImageId（城墙材质=城门门洞）→ 营地栅栏配置 gateImageId → 材质段贴图；
-    // 开门态：材质 gateOpenImageId → 营地栅栏配置 gateOpenImageId（缺省时 _setGateOpen 回退旋门表意）。
-    const gateClosedImageId = style.gateImageId || this.fenceConfig?.gateImageId || style.imageId;
-    const gateOpenImageId = style.gateOpenImageId || this.fenceConfig?.gateOpenImageId || '';
-    const entity = scene.entityFactory?.createBuilding?.({
-      id,
-      name: pieceKind === 'gate' ? '营门' : style.name,
-      buildingType: pieceKind === 'gate' ? 'gate' : 'wall',
-      position: { x: segment.x, y: segment.y },
-      maxHp: style.maxHp,
-      team: 'friendly',
-      colliderRadius: 0,
-      imageId: pieceKind === 'gate' ? gateClosedImageId : style.imageId,
-      // 2.5D 栅栏视觉衔接：栅栏图非透明内容只占约 0.89 宽，按段长×1.15 绘制让相邻段
-      // 边缘轻叠、环上不露缝（碰撞多边形仍按段长，不受视觉展宽影响）。
-      width: Math.max(24, Math.round(segment.length * (pieceKind === 'gate' ? 1 : 1.15))),
-      height: pieceKind === 'gate' ? Math.max(48, Math.round(style.height * 1.1 * gateHeightScale)) : style.height
-    });
-    if (!entity) return null;
-    const transform = entity.getComponent?.('transform');
-    transform?.setRotation?.(segment.angle);
-    // 2.5D 地面贴合：底边沿环切线倾斜、立面保持竖直（EntityRenderer2D groundAlign 剪切，
-    // 整图旋转会让侧向栅栏躺倒）；rotation 仍保存方向角供拾取/工具共用。
-    if (transform) transform.groundAlign = true;
-    entity.tags = ['campFence', 'friendly'];
-    // M3 防御工事标记：敌方索敌目标池（FactionRules.campDefense 规则）+ 营门加权破口
-    entity.campDefense = true;
-    if (pieceKind === 'gate') {
-      entity.campGate = true;
-      entity.campGateClosedImageId = gateClosedImageId;
-      entity.campGateOpenImageId = gateOpenImageId;
-      // 开门贴图预热：E 键开门直接切图，不停留贴图懒加载空帧（AssetManager 按 Manifest 按需加载）
-      if (gateOpenImageId && gateOpenImageId !== gateClosedImageId) {
-        scene.assetManager?.getImage?.(gateOpenImageId);
-      }
-      // 营门与城门楼同脚底 y 时门楼应压住门洞（编辑器同口径：同 y 栅栏先画、对象后画）：
-      // 门件排序基线微提前，让同点位的门楼/建筑实体后绘制盖在门洞之上。
-      entity.sortYOffset = -0.5;
-    }
-    scene.entityStore?.add?.(entity);
-    // 阻挡：terrain 动态碰撞多边形（与 placement 碰撞同通道；jumpBlock 拦跳跃翻越）。
-    // 段多边形是世界坐标（site.world 起算）；注册统一走 _applyFenceCollider（按目标地形
-    // worldOffset 转局部再投影一次）。地形未就绪或流式切块重建后，update 的 _syncFenceColliders
-    // 会自动整环补注册——避免一次注册失败后整环永久无碰撞（小兵穿栅栏）。
-    const points = segmentColliderPolygon(segment, style.thickness || 10);
-    const entry = {
-      entity,
-      colliderId: id,
-      segId: id,
-      colliderWorldPoints: points,
-      colliderEnabled: true,
-      segmentCenter: { x: segment.x, y: segment.y },
-      segmentAngle: segment.angle
-    };
-    this._fenceEntities.push(entry);
-    this._fenceNavCache = null;
-    if (this._applyFenceCollider(entry, true)) {
-      this._fenceColliderTerrain = this._resolveFenceTerrain();
-    } else {
-      this._fenceColliderTerrain = null;
-    }
-    return entity;
-  }
+  _spawnFenceSegmentEntity(...args) { return this.fenceFortification._spawnFenceSegmentEntity(...args); }
 
   /** 解析当前可用地形实例（优先当前场景块，否则首个已加载地形——碰撞解算对全部已加载地形生效）。 */
-  _resolveFenceTerrain() {
-    const scene = this.scene;
-    const terrains = scene._terrains?.length ? scene._terrains : (scene.terrain ? [scene.terrain] : []);
-    if (terrains.length === 0) return null;
-    return terrains.find(candidate => !scene.currentSceneId || candidate?._editorSceneId === scene.currentSceneId)
-      || terrains[0] || null;
-  }
+  _resolveFenceTerrain(...args) { return this.fenceFortification._resolveFenceTerrain(...args); }
 
   /** 注册/摘除单段栅栏或营门的动态碰撞（世界坐标 → 目标地形局部坐标；返回是否成功）。 */
-  _applyFenceCollider(entry, enabled = true) {
-    if (!entry?.colliderId || !Array.isArray(entry.colliderWorldPoints)) return false;
-    const scene = this.scene;
-    const terrain = this._resolveFenceTerrain();
-    if (!terrain) return false;
-    const offsetX = Number(terrain.worldOffset?.x) || 0;
-    const offsetY = Number(terrain.worldOffset?.y) || 0;
-    const localPoints = entry.colliderWorldPoints.map(([x, y]) => [x - offsetX, y - offsetY]);
-    try {
-      return scene._terrainBinding?.setDynamicCollider?.({
-        id: entry.colliderId,
-        terrain,
-        sceneId: terrain._editorSceneId || scene.currentSceneId,
-        mode: 'block',
-        jumpBlock: true,
-        enabled,
-        shape: { id: entry.colliderId, type: 'shape', shapeType: 'polygon', jumpBlock: true, points: localPoints }
-      }) === true;
-    } catch (error) {
-      console.warn('[CampFoundationFlow] 栅栏碰撞注册失败', entry.colliderId, error);
-      return false;
-    }
-  }
+  _applyFenceCollider(...args) { return this.fenceFortification._applyFenceCollider(...args); }
 
   /** 整环碰撞补注册（首次注册失败 / 流式切块重建 / 地形实例替换后恢复）。 */
-  _registerAllFenceColliders() {
-    const terrain = this._resolveFenceTerrain();
-    if (!terrain) return false;
-    let allOk = true;
-    for (const entry of this._fenceEntities) {
-      if (this._applyFenceCollider(entry, entry.colliderEnabled !== false) !== true) allOk = false;
-    }
-    this._fenceColliderTerrain = allOk ? terrain : null;
-    return allOk;
-  }
+  _registerAllFenceColliders(...args) { return this.fenceFortification._registerAllFenceColliders(...args); }
 
   /** 每帧轻量校验：栅栏碰撞体是否仍挂在当前地形（地形重建/失效则整环补注册）。 */
-  _syncFenceColliders() {
-    if (this._fenceEntities.length === 0) { this._fenceColliderTerrain = null; return; }
-    const terrain = this._resolveFenceTerrain();
-    if (!terrain) return;
-    let needsSync = this._fenceColliderTerrain !== terrain;
-    if (!needsSync) {
-      const probe = this._fenceEntities.find(entry => entry.colliderEnabled !== false);
-      if (probe) {
-        const marker = `dynamic:${probe.colliderId}`;
-        const shapes = terrain._collisionShapes || [];
-        needsSync = !shapes.some(shape => shape?.__dynamicColliderId === marker);
-      }
-    }
-    if (needsSync) this._registerAllFenceColliders();
-  }
+  _syncFenceColliders(...args) { return this.fenceFortification._syncFenceColliders(...args); }
 
   /** 清空栅栏段/角柱实体并注销动态碰撞（重建/拆环前置）。 */
-  _clearFenceEntities() {
-    const scene = this.scene;
-    for (const entry of this._fenceEntities) {
-      const { entity, colliderId } = entry;
-      if (colliderId) this._applyFenceCollider(entry, false);
-      if (entity) {
-        scene.entityStore?.remove?.(entity);
-        try { entity?.destroy?.(); } catch (error) { /* best-effort lifecycle cleanup */ }
-      }
-    }
-    this._fenceEntities = [];
-    this._fenceColliderTerrain = null;
-    this._fenceNavCache = null;
-  }
+  _clearFenceEntities(...args) { return this.fenceFortification._clearFenceEntities(...args); }
 
   /** 读档/进场对账：栅栏环与营地建筑实体缺失则重建（幂等，S02 帧钩子首帧调用）。 */
   reconcileCampBuild() {
@@ -2852,43 +2347,7 @@ export class CampFoundationFlow {
    * 摧毁工事推进（update 每帧扫描）：栅栏段/营门毁 → 碰撞摘除（防线缺口）+ 缺口记账；
    * 营地建筑毁 → 箭塔停射/弹员、玩家下塔、结构耐久镜像归零、实体退场。变更即检查点。
    */
-  _processDestroyedDefenses() {
-    const scene = this.scene;
-    const fenceState = this._campState()?.fence;
-    let fenceChanged = false;
-    if (fenceState?.built === true) {
-      const breachIds = new Set(Array.isArray(fenceState.breaches) ? fenceState.breaches : []);
-      for (const entry of [...this._fenceEntities]) {
-        const building = entry.entity?.getComponent?.('building');
-        if (building?.destroyed !== true) continue;
-        // 缺口：摘除动态碰撞（敌我可通行）+ 实体退场 + 缺口记账（E 修补可重建）
-        entry.colliderEnabled = false;
-        this._fenceNavCache = null;
-        this._applyFenceCollider(entry, false);
-        scene.entityStore?.remove?.(entry.entity);
-        try { entry.entity?.destroy?.(); } catch (error) { /* best-effort lifecycle cleanup */ }
-        this._fenceEntities = this._fenceEntities.filter(item => item !== entry);
-        breachIds.add(entry.segId);
-        fenceChanged = true;
-      }
-      if (fenceChanged) {
-        this._setCampState({ fence: { ...cloneData(fenceState), breaches: [...breachIds] } });
-        scene._showScreenTip?.('工事被破坏，防线上出现缺口！', { title: '防线告急' });
-      }
-    }
-    let buildingsChanged = false;
-    for (const [siteId, entity] of [...this._campBuildingEntities]) {
-      const building = entity?.getComponent?.('building');
-      if (building?.destroyed !== true) continue;
-      this._destroyCampBuilding(siteId, entity);
-      buildingsChanged = true;
-    }
-    if (fenceChanged || buildingsChanged) {
-      void this._requestCheckpoint('checkpoint.camp.defenseDestroyed').catch(error => {
-        console.warn('[CampFoundationFlow] 工事损毁检查点失败', error);
-      });
-    }
-  }
+  _processDestroyedDefenses(...args) { return this.fenceFortification._processDestroyedDefenses(...args); }
 
   /** 营地建筑摧毁：箭塔停射、乘员弹离（玩家下塔还原射程）、结构镜像归零、实体退场。 */
   _destroyCampBuilding(siteId, entity) {
@@ -3044,124 +2503,24 @@ export class CampFoundationFlow {
   }
 
   /** 开门态集合（storyState.fence.gateOpen 的 Set 投影）。 */
-  _gateOpenSet() {
-    const fenceState = this._campState()?.fence;
-    return new Set(Array.isArray(fenceState?.gateOpen) ? fenceState.gateOpen : []);
-  }
+  _gateOpenSet(...args) { return this.fenceFortification._gateOpenSet(...args); }
 
   /**
    * 营门开/关：开门=关闭碰撞 + 切换开门贴图（材质 gateImageId ↔ gateOpenImageId），关门还原关门贴图；
    * 无独立开门贴图（缺省/与关门图相同）时保留旋门+半透明表意兜底。
    */
-  _setGateOpen(entity, segId, open) {
-    const scene = this.scene;
-    const transform = entity?.getComponent?.('transform');
-    const sprite = entity?.getComponent?.('sprite');
-    const closedImageId = typeof entity?.campGateClosedImageId === 'string' ? entity.campGateClosedImageId : '';
-    const openImageId = typeof entity?.campGateOpenImageId === 'string' ? entity.campGateOpenImageId : '';
-    const hasOpenImage = Boolean(sprite && closedImageId && openImageId && openImageId !== closedImageId);
-    if (hasOpenImage) {
-      const targetImageId = open === true ? openImageId : closedImageId;
-      if (sprite.spriteSheet !== targetImageId) sprite.spriteSheet = targetImageId;
-      sprite.alpha = 1;
-      // 若此前走过旋门兜底，还原方向角并清掉兜底标记
-      if (Number.isFinite(entity._campGateClosedRotation)) {
-        transform?.setRotation?.(entity._campGateClosedRotation);
-        delete entity._campGateClosedRotation;
-      }
-    } else if (transform) {
-      if (open === true) {
-        if (!Number.isFinite(entity._campGateClosedRotation)) {
-          entity._campGateClosedRotation = transform.rotation;
-        }
-        transform.setRotation(entity._campGateClosedRotation + Math.PI * 0.39);
-        if (sprite) sprite.alpha = 0.75;
-      } else if (Number.isFinite(entity._campGateClosedRotation)) {
-        transform.setRotation(entity._campGateClosedRotation);
-        delete entity._campGateClosedRotation;
-        if (sprite) sprite.alpha = 1;
-      }
-    }
-    // 营门碰撞随开门/关门切换：关门必须重新带回完整多边形形状（只传 enabled:true 无 shape 不会恢复碰撞）
-    this._fenceNavCache = null;
-    const entry = this._fenceEntities.find(item => item.entity === entity || item.segId === segId);
-    if (entry) {
-      entry.colliderEnabled = open !== true;
-      if (this._applyFenceCollider(entry, open !== true) !== true) this._fenceColliderTerrain = null;
-    } else {
-      try {
-        scene._terrainBinding?.setDynamicCollider?.({
-          sceneId: scene.currentSceneId, id: segId, enabled: open !== true
-        });
-      } catch (error) { /* best-effort collider toggle */ }
-    }
-  }
+  _setGateOpen(...args) { return this.fenceFortification._setGateOpen(...args); }
 
   /** 选中营门右键菜单入口：把指定门实体设为目标开/关态（幂等；提示与检查点同 E 键交互）。 */
-  setCampGateOpen(entity, open) {
-    const fenceState = this._campState()?.fence;
-    if (fenceState?.built !== true) return { ok: false, code: 'fenceNotBuilt' };
-    const entry = this._findFenceEntryByEntity(entity);
-    if (!entry?.entity || entry.entity.campGate !== true) return { ok: false, code: 'gateNotFound' };
-    const openSet = this._gateOpenSet();
-    const targetOpen = open === true;
-    if (openSet.has(entry.segId) === targetOpen) {
-      this.scene._showScreenTip?.(targetOpen ? '营门已经开启。' : '营门已经关闭。', { title: '营门' });
-      return { ok: true, idempotent: true, open: targetOpen };
-    }
-    this._applyGateOpenChange(entry, openSet, targetOpen);
-    return { ok: true, open: targetOpen };
-  }
+  setCampGateOpen(...args) { return this.fenceFortification.setCampGateOpen(...args); }
 
-  _findFenceEntryByEntity(entity) {
-    if (!entity) return null;
-    return this._fenceEntities.find(entry => (
-      entry.entity === entity || (entity.id != null && entry.segId === entity.id)
-    )) || null;
-  }
+  _findFenceEntryByEntity(...args) { return this.fenceFortification._findFenceEntryByEntity(...args); }
 
   /** 指定营门实体当前是否处于开门态（世界右键菜单/选中状态同步用）。 */
-  isCampGateOpen(entity) {
-    const entry = this._findFenceEntryByEntity(entity);
-    if (!entry) return false;
-    return this._gateOpenSet().has(entry.segId);
-  }
+  isCampGateOpen(...args) { return this.fenceFortification.isCampGateOpen(...args); }
 
   /** 栅栏绕行输入缓存（colliders/gates/vertices/signature）：仅栅栏或营门状态变化时重建。 */
-  _getFenceNavigationCache() {
-    if (this._fenceNavCache) return this._fenceNavCache;
-    const fence = this._campState()?.fence;
-    if (fence?.built !== true || !Array.isArray(fence.vertices) || fence.vertices.length < 3) return null;
-    const colliders = [];
-    const gates = [];
-    for (const entry of this._fenceEntities) {
-      if (Array.isArray(entry.colliderWorldPoints) && entry.colliderEnabled !== false) {
-        colliders.push(entry.colliderWorldPoints);
-      }
-      if (entry.entity?.campGate === true && entry.colliderEnabled === false
-        && entry.segmentCenter && Number.isFinite(entry.segmentAngle)) {
-        gates.push({
-          segId: entry.segId,
-          x: entry.segmentCenter.x,
-          y: entry.segmentCenter.y,
-          angle: entry.segmentAngle
-        });
-      }
-    }
-    if (colliders.length === 0) return null;
-    const cache = {
-      vertices: fence.vertices,
-      colliders,
-      gates,
-      /** 多小兵共享路线缓存（按方向+最近环节点）：同批聚在环外同侧的小兵只有第一个计算路线 */
-      routes: new Map(),
-      /** SC1 式每帧新路线计算预算（缓存命中不扣） */
-      routeBudget: { remaining: FENCE_NAV_ROUTE_BUDGET_PER_FRAME },
-      signature: `${fence.vertices.length}|${gates.map(gate => gate.segId).join(',')}|${colliders.length}`
-    };
-    this._fenceNavCache = cache;
-    return cache;
-  }
+  _getFenceNavigationCache(...args) { return this.fenceFortification._getFenceNavigationCache(...args); }
 
   /**
    * 栅栏绕行路线（小兵跟随/回营/出营用）：单位与目标分处栅栏环内外、直线被已启用栅栏/关门
@@ -3169,55 +2528,11 @@ export class CampFoundationFlow {
    * 同侧或直线可通返回 null。传入 state 且栅栏状态签名未变时返回 { reuse:true }，
    * 调用方继续消费已缓存路点，避免每帧重算整条绕行路线（性能关键）。
    */
-  resolveFenceNavigationRoute(from, to, state = null) {
-    if (!from || !to) return null;
-    const cache = this._getFenceNavigationCache();
-    if (!cache) return null;
-    if (state && state.signature === cache.signature) {
-      return { reuse: true, signature: cache.signature };
-    }
-    const route = resolveCampFenceNavigationRoute({
-      from,
-      to,
-      vertices: cache.vertices,
-      gates: cache.gates,
-      colliders: cache.colliders,
-      routeCache: cache.routes,
-      routeBudget: cache.routeBudget
-    });
-    if (!route || !Array.isArray(route.points) || route.points.length === 0) return null;
-    return {
-      points: route.points,
-      gateSegId: route.gateSegId || null,
-      signature: cache.signature
-    };
-  }
+  resolveFenceNavigationRoute(...args) { return this.fenceFortification.resolveFenceNavigationRoute(...args); }
 
-  _applyGateOpenChange(entry, openSet, opening) {
-    const scene = this.scene;
-    const fenceState = this._campState()?.fence;
-    if (fenceState?.built !== true) return false;
-    if (opening) openSet.add(entry.segId); else openSet.delete(entry.segId);
-    this._setGateOpen(entry.entity, entry.segId, opening);
-    this._setCampState({ fence: { ...cloneData(fenceState), gateOpen: [...openSet] } });
-    scene._showScreenTip?.(
-      opening ? '营门开启：友军可通行（敌军亦可闯入门洞）。' : '营门关闭：门洞重新阻断。',
-      { title: opening ? '开门' : '关门' }
-    );
-    void this._requestCheckpoint('checkpoint.camp.gateToggled').catch(() => {});
-    return true;
-  }
+  _applyGateOpenChange(...args) { return this.fenceFortification._applyGateOpenChange(...args); }
 
-  _toggleGate({ segId, gate }) {
-    const fenceState = this._campState()?.fence;
-    if (fenceState?.built !== true) return false;
-    const entry = gate || this._fenceEntities.find(item => item.segId === segId);
-    if (!entry?.entity) return false;
-    const openSet = this._gateOpenSet();
-    const opening = !openSet.has(segId);
-    this._applyGateOpenChange(entry, openSet, opening);
-    return true;
-  }
+  _toggleGate(...args) { return this.fenceFortification._toggleGate(...args); }
 
   /** 玩家上塔：operator 席位载具化 + 塔顶射程加成（×1.5，下塔还原）。 */
   _mountTower(siteId) {
@@ -3294,91 +2609,11 @@ export class CampFoundationFlow {
   }
 
   /** 缺口几何（当前顶点重新离散化寻址；顶点未调整时与摧毁前一致，调整即修复全部缺口）。 */
-  _fenceBreachGeometries() {
-    const fenceState = this._campState()?.fence;
-    if (fenceState?.built !== true) return [];
-    const style = this._resolveFenceStyles()?.[fenceState.style];
-    if (!style) return [];
-    const breaches = Array.isArray(fenceState.breaches) ? fenceState.breaches : [];
-    if (breaches.length === 0) return [];
-    const breachGateVisual = resolveFencePresetGateVisual(fenceState?.preset);
-    const plan = planRingSegments({
-      vertices: fenceState.vertices || [],
-      segmentLength: style.segmentLength,
-      gateEdges: fenceState.gates || [],
-      gateLength: style.segmentLength * breachGateVisual.gateLengthFactor
-    });
-    const byId = new Map();
-    for (const segment of plan.segments) {
-      byId.set(`camp-fence-seg-e${segment.edgeIndex}-p${segment.pieceIndex}`, segment);
-    }
-    for (const gate of plan.gates) {
-      byId.set(`camp-fence-gate-e${gate.edgeIndex}`, gate);
-    }
-    return breaches
-      .map(segId => {
-        const segment = byId.get(segId);
-        return segment ? { segId, ...segment } : null;
-      })
-      .filter(Boolean);
-  }
+  _fenceBreachGeometries(...args) { return this.fenceFortification._fenceBreachGeometries(...args); }
 
-  _repairSegment(segId) {
-    const scene = this.scene;
-    if (!this._canRepairFence()) {
-      scene._showScreenTip?.('战斗结束后才能修复栅栏。', { title: '栅栏修理' });
-      return true;
-    }
-    const entry = this._fenceEntities.find(item => item.segId === segId);
-    const building = entry?.entity?.getComponent?.('building');
-    if (!entry || !building) return false;
-    const costs = this._fenceRepairCosts('damaged');
-    const charge = this._chargeMaterials(costs, `repair:${segId}`);
-    if (charge?.ok !== true) {
-      const costLabel = this._fenceRepairCostLabel(costs);
-      const missingName = { 'resource.wood': '木材', 'resource.iron': '铁料', 'currency.copper': '铜钱' }[charge?.itemId] || charge?.itemId || '';
-      const missingText = missingName && charge?.missing ? `，差 ${missingName}×${charge.missing}` : '';
-      scene._showScreenTip?.(`资源不足，无法修理（需要 ${costLabel}${missingText}）。`, { title: '栅栏修理' });
-      return true;
-    }
-    building.hp = building.maxHp;
-    scene._showScreenTip?.('工事已修复如新。', { title: '栅栏修理' });
-    void this._requestCheckpoint('checkpoint.camp.fenceRepaired').catch(() => {});
-    return true;
-  }
+  _repairSegment(...args) { return this.fenceFortification._repairSegment(...args); }
 
-  _repairBreach(breach) {
-    const scene = this.scene;
-    if (!this._canRepairFence()) {
-      scene._showScreenTip?.('战斗结束后才能修复栅栏。', { title: '缺口修补' });
-      return true;
-    }
-    const fenceState = this._campState()?.fence;
-    const style = this._resolveFenceStyles()?.[fenceState?.style];
-    if (!fenceState || !style) return false;
-    const costs = this._fenceRepairCosts('destroyed');
-    const charge = this._chargeMaterials(costs, `rebuild:${breach.segId}`);
-    if (charge?.ok !== true) {
-      const costLabel = this._fenceRepairCostLabel(costs);
-      const missingName = { 'resource.wood': '木材', 'resource.iron': '铁料', 'currency.copper': '铜钱' }[charge?.itemId] || charge?.itemId || '';
-      const missingText = missingName && charge?.missing ? `，差 ${missingName}×${charge.missing}` : '';
-      scene._showScreenTip?.(`资源不足，无法修补缺口（需要 ${costLabel}${missingText}）。`, { title: '缺口修补' });
-      return true;
-    }
-    const pieceKind = String(breach.segId).startsWith('camp-fence-gate-') ? 'gate' : 'wall';
-    const entity = this._spawnFenceSegmentEntity(
-      breach.segId, breach, style, pieceKind,
-      pieceKind === 'gate' ? resolveFencePresetGateVisual(fenceState?.preset) : null
-    );
-    if (entity) {
-      const breaches = new Set(Array.isArray(fenceState.breaches) ? fenceState.breaches : []);
-      breaches.delete(breach.segId);
-      this._setCampState({ fence: { ...cloneData(fenceState), breaches: [...breaches] } });
-      scene._showScreenTip?.('缺口已重新垒起，防线恢复完整。', { title: '缺口修补' });
-      void this._requestCheckpoint('checkpoint.camp.breachRepaired').catch(() => {});
-    }
-    return true;
-  }
+  _repairBreach(...args) { return this.fenceFortification._repairBreach(...args); }
 
   /** 交互提示（世界叠加层）：标签贴在工事头顶。 */
   _drawInteractPrompt(ctx, camera, target) {
