@@ -348,5 +348,30 @@
     "priority": 0,
     "beginText": "全军听令——迎敌！",
     "endText": "打得漂亮！"
+  },
+  {
+    "id": "s02.mainBanner.guide",
+    "title": "主将大旗",
+    "category": "s02-rescue",
+    "scope": {
+      "sceneIds": [
+        "S02"
+      ]
+    },
+    "steps": [
+      {
+        "id": "s02.mainBanner.guide.step",
+        "text": "行军打仗，士兵需要看到主将大旗，才知道应该怎样在战场上行动。只要成军，就必须有主将大旗。右键点击主将大旗可打开大旗圆盘，选择「招兵」在主将大旗下招兵。",
+        "highlightTarget": false
+      }
+    ],
+    "completionPolicy": "allSteps",
+    "pauseGame": false,
+    "canSkip": true,
+    "autoTrigger": false,
+    "autoAdvance": false,
+    "priority": 0,
+    "beginText": "主将大旗已立！",
+    "endText": "军旗所指，万众一心。"
   }
 ]

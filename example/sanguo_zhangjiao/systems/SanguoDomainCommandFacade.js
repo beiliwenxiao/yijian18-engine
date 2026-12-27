@@ -117,7 +117,13 @@ export class SanguoDomainCommandFacade {
         return result;
       }],
       // 张角举事：破旧村落升级为军营（粮草容器升级 + 铁匠铺/军械工坊完工态结构播种）
-      ['scenario.command', 's02.uprising', () => scene.s02ArmyRescueCoordinator.upgradeCamp()],
+      ['scenario.command', 's02.uprising', () => {
+        const result = scene.s02ArmyRescueCoordinator.upgradeCamp();
+        // 成军必有主将大旗：s02.uprising 在两条招兵路线均执行
+        const playerArmyId = scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || '';
+        scene.mainBannerSystem?.ensureArmyBanner?.(playerArmyId);
+        return result;
+      }],
       // 征召处：打开军团指挥 HUD（征兵/编组/命令）
       ['scenario.command', 's02.openArmyOrders', () => scene.s02ArmyRescueCoordinator.openArmyOrders()],
       ['scenario.command', 'army.possess', () => scene.s02ArmyRescueCoordinator.possessCommander()],

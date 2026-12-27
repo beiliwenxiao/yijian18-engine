@@ -67,6 +67,9 @@ export class TaskGraphProjectionView {
           progress: node.isObjective && requiredCount > 1 ? `${currentCount}/${requiredCount}` : null,
           completed: currentCount >= requiredCount
         });
+        if (node.description && currentCount < requiredCount) {
+          lines.push({ text: `  ${node.description}`, accent: false, strong: false, progress: null, completed: false });
+        }
       }
     }
     // 计数行（可选钩子）：玩法级实时计数，位于任务行尾

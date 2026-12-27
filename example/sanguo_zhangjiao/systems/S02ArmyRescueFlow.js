@@ -764,7 +764,7 @@ export class S02ArmyRescueCoordinator {
 
   /**
    * 营地交互区目标 id（区域对象，绑定 targetMode=id）：随选定营心整体平移——
-   * 铁匠铺/军械工坊/征召处/粮仓/营门启程区/扎营令旗区。经 SceneTriggerBindingSystem
+   * 铁匠铺/军械工坊/征召处/粮仓/营门启程区。经 SceneTriggerBindingSystem
    * 目标几何偏移（setTargetOffsets）叠加，与 placements 组级偏移共用同一 delta，
    * 交互命中框/提示/任务标记同源跟随（相对布局与旧营址一致）。
    */
@@ -773,8 +773,7 @@ export class S02ArmyRescueCoordinator {
     'S02-zone-camp-workshop',
     'S02-zone-camp-recruit',
     'S02-zone-camp-granary',
-    'S02-zone-camp-depart',
-    'S02-zone-camp-banner'
+    'S02-zone-camp-depart'
   ];
 
   /** 营寨 authored 锚（场景局部坐标）＝旧版 army.camp 固定扎营点——delta 以此为基准保持相对布局。 */

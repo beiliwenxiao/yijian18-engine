@@ -214,8 +214,8 @@ export class SceneEntitySelection {
     }
     // 非物品：只有右键落在“当前已选中的目标”上才消费（取消移动圆圈动画与移动并展开详细信息）
     if (this.selectedEntity !== hit) return false;
-    // 已选中的营门保留右键「开门 / 关门」菜单（SceneArmyCommandInputFlow 需要收到未消费的右键）
-    if (hit.campGate === true) return false;
+    // 已选中的营门/主将大旗保留各自右键轮盘菜单（SceneArmyCommandInputFlow 需要收到未消费的右键）
+    if (hit.campGate === true || hit.isMainBanner === true) return false;
     this._toggleDetail(hit);
     return true;
   }

@@ -118,6 +118,50 @@ export class MainBannerSystem {
     return this._banners.get(String(armyId || '')) || null;
   }
 
+  /** 玩家军团当前站立的主将大旗实体（不存在/已倒旗返回 null）。 */
+  getPlayerBanner() {
+    const scene = this.scene;
+    const armyId = String(scene?.playerArmyId || scene?.companionSquadSystem?.getArmyId?.() || '');
+    const banner = armyId ? this._banners.get(armyId) : null;
+    return this._isBannerStanding(banner) ? banner.entity : null;
+  }
+
+  /** 确保指定军团主将大旗存在（成军时调用；已有站立旗直接返回）。 */
+  ensureArmyBanner(armyId, anchorOverride = null) {
+    const key = String(armyId || '');
+    if (!key) return null;
+    const existing = this._banners.get(key);
+    if (this._isBannerStanding(existing)) return existing.entity;
+    const group = this._collectArmyGroups().get(key) || {
+      armyId: key, entities: [], sumX: 0, sumY: 0, samples: 0,
+      factionId: null, faction: 'ally', name: key,
+      commander: this.scene?.playerEntity || null
+    };
+    const commander = group.commander || this.scene?.playerEntity || null;
+    const pos = commander?.getComponent?.('transform')?.position || anchorOverride || { x: 0, y: 0 };
+    const anchor = anchorOverride
+      || { x: pos.x, y: pos.y + Number(this.config.rearDistanceMin || BANNER_BODY_UNIT * 3) };
+    const entity = this._createBanner(group, anchor);
+    if (!entity) return null;
+    const banner = {
+      armyId: key, entity, factionId: group.factionId || null,
+      commanderRef: commander, fallen: false, captured: false
+    };
+    this._banners.set(key, banner);
+    this._syncBannerRegistration(banner);
+    this._emitPlayerBannerRaised(banner);
+    return entity;
+  }
+
+  _emitPlayerBannerRaised(banner) {
+    const scene = this.scene;
+    if (!scene || !banner?.entity) return;
+    const playerArmyId = String(scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || '');
+    if (!playerArmyId || banner.armyId !== playerArmyId) return;
+    const triggers = scene.triggerSystem || scene.gameLoader?.triggerSystem || null;
+    triggers?.fire?.('mainBannerRaised', { armyId: banner.armyId, target: banner.entity.id });
+  }
+
   /**
    * 主将大旗影响范围基准半径：与营地半径一样大。
    * 场景有营地系统时取营地实际半径（getCampRadius() → campRadius），无营地系统回退 config.commandRadius。
@@ -494,6 +538,7 @@ export class MainBannerSystem {
           captured: false
         };
         this._banners.set(group.armyId, banner);
+        this._emitPlayerBannerRaised(banner);
         if (!commanderAlive && commander) this._fallBanner(banner);
         else this._syncBannerRegistration(banner);
         continue;

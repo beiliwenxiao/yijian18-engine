@@ -1076,6 +1076,31 @@
         "type": "object"
       },
       "value": "unit.encounterResolved"
+    },
+    {
+      "label": "S02 主将大旗圆盘招兵",
+      "paramsSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "source": { "type": "string" }
+        },
+        "type": "object"
+      },
+      "v": "s02.recruit.atBanner",
+      "value": "s02.recruit.atBanner"
+    },
+    {
+      "label": "主将大旗立起（玩家军团）",
+      "paramsSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "armyId": { "type": "string" },
+          "target": { "type": "string" }
+        },
+        "type": "object"
+      },
+      "v": "mainBannerRaised",
+      "value": "mainBannerRaised"
     }
   ]
 }

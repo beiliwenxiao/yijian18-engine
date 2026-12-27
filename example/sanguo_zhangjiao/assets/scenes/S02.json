@@ -208,16 +208,6 @@
           "y": 396
         },
         {
-          "height": 120,
-          "id": "S02-zone-camp-banner",
-          "name": "扎营令旗区",
-          "regionId": "S02-camp-banner",
-          "type": "region",
-          "width": 120,
-          "x": 546.57,
-          "y": 385.82
-        },
-        {
           "height": 70,
           "id": "S02-zone-camp-depart",
           "name": "营门·即刻启程区",
@@ -1339,26 +1329,6 @@
         },
         {
           "group": "S02-relief-site",
-          "id": "S02-recruit-banner",
-          "kind": "item",
-          "name": "招兵旗",
-          "ref": "story.s02.recruit_banner",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02CampLaid"
-          },
-          "tags": [
-            "story",
-            "s02",
-            "recruit"
-          ],
-          "type": "ref",
-          "x": 655,
-          "y": 530
-        },
-        {
-          "group": "S02-relief-site",
           "id": "S02-ritual-cook",
           "kind": "enemy",
           "name": "掌勺信众",
@@ -1424,66 +1394,6 @@
           "width": 120,
           "x": 1282.074565558759,
           "y": 310.73680823367437
-        },
-        {
-          "activeWhen": {
-            "all": [
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02AllegianceIndependent"
-              },
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02CampLaid"
-              }
-            ]
-          },
-          "event": "interact",
-          "height": 150,
-          "id": "S02-binding-recruit",
-          "name": "招兵旗：招募兵员（不加入线）",
-          "pointerRadius": 60,
-          "prompt": "{interact}招兵旗：招募兵员",
-          "radius": 110,
-          "target": "S02-recruit-banner",
-          "targetMode": "id",
-          "triggerId": "trg_s02_recruit_guard",
-          "type": "trigger",
-          "width": 180,
-          "x": 935,
-          "y": 267
-        },
-        {
-          "activeWhen": {
-            "all": [
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02AllegianceJoined"
-              },
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02CampLaid"
-              }
-            ]
-          },
-          "event": "interact",
-          "height": 150,
-          "id": "S02-binding-recruit-yellow",
-          "name": "招兵旗：招募信众（加入线）",
-          "pointerRadius": 60,
-          "prompt": "{interact}招兵旗：招募信众",
-          "radius": 110,
-          "target": "S02-recruit-banner",
-          "targetMode": "id",
-          "triggerId": "trg_s02_recruit_yellow",
-          "type": "trigger",
-          "width": 180,
-          "x": 935,
-          "y": 267
         },
         {
           "activeWhen": {
@@ -1597,27 +1507,6 @@
           },
           "event": "interact",
           "height": 80,
-          "id": "S02-binding-bnp-recruit",
-          "name": "征召官：招募补员",
-          "pointerRadius": 56,
-          "prompt": "{interact}与征召官交谈（补员）",
-          "radius": 96,
-          "target": "S02-npc-recruit-officer",
-          "targetMode": "id",
-          "triggerId": "trg_bnp_s02_recruit_interact",
-          "type": "trigger",
-          "width": 80,
-          "x": 811,
-          "y": 353
-        },
-        {
-          "activeWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02CampL2"
-          },
-          "event": "interact",
-          "height": 80,
           "id": "S02-binding-bnp-muster",
           "name": "收编官：收编卫兵",
           "pointerRadius": 56,
@@ -1649,38 +1538,6 @@
           "width": 120,
           "x": 1030,
           "y": 232
-        },
-        {
-          "activeWhen": {
-            "all": [
-              {
-                "blackboardKey": "storyState",
-                "equals": true,
-                "path": "s02ControlReturned"
-              },
-              {
-                "not": {
-                  "blackboardKey": "storyState",
-                  "equals": true,
-                  "path": "s02CampLaid"
-                }
-              }
-            ]
-          },
-          "event": "interact",
-          "height": 120,
-          "id": "S02-binding-camp-banner",
-          "name": "扎营令旗：全军就地扎营",
-          "pointerRadius": 60,
-          "prompt": "{interact}插下扎营令旗，全军就地扎营",
-          "radius": 110,
-          "target": "S02-zone-camp-banner",
-          "targetMode": "id",
-          "triggerId": "trg_s02_camp_banner",
-          "type": "trigger",
-          "width": 120,
-          "x": 624,
-          "y": 404
         },
         {
           "activeWhen": {
@@ -1739,7 +1596,6 @@
     "primaryRoute": [
       "S02-spawn-player",
       "S02-zone-porridge",
-      "S02-recruit-banner",
       "S02-zone-camp-rescue"
     ]
   },

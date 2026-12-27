@@ -3429,7 +3429,7 @@
       {
         "action": "showTip",
         "params": {
-          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。张角下令：全军就地扎营——到营地中央的令旗处插旗立寨，营缘须靠近水源（村中水井或村南小溪）。"
+          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。张角下令：全军就地扎营——打开军团面板点「扎营」寻找合适的地方立寨，营缘须靠近水源（村中水井或村南小溪）。"
         },
         "stepId": "revolt-win-tip"
       }
@@ -3699,13 +3699,11 @@
       }
     ],
     "id": "trg_s02_recruit_yellow",
-    "name": "加入线：招兵旗下招募（施粥信众已满 80 则直接完成，不再出兵）",
+    "name": "加入线：主将大旗圆盘招兵（施粥信众已满 80 则直接完成，不再出兵）",
     "once": false,
     "when": {
-      "params": {
-        "target": "S02-recruit-banner"
-      },
-      "type": "interact"
+      "params": {},
+      "type": "s02.recruit.atBanner"
     }
   },
   {
@@ -3863,68 +3861,32 @@
       }
     ],
     "id": "trg_s02_recruit_guard",
-    "name": "不加入线：招兵旗下招兵（施粥信众已满 20 则直接完成，不再出兵）",
+    "name": "不加入线：主将大旗圆盘招兵（施粥信众已满 20 则直接完成，不再出兵）",
     "once": false,
     "when": {
-      "params": {
-        "target": "S02-recruit-banner"
-      },
-      "type": "interact"
+      "params": {},
+      "type": "s02.recruit.atBanner"
     }
   },
   {
-    "cooldown": 1,
     "do": [
       {
-        "branch": [
-          {
-            "do": [
-              {
-                "action": "scenario.command",
-                "params": {
-                  "operation": "s02.camp.select",
-                  "scenarioId": "scenario.command.s02.camp.select",
-                  "source": "banner"
-                },
-                "stepId": "camp-banner-select"
-              },
-              {
-                "action": "showTip",
-                "params": {
-                  "text": "选定营址：虚线营寨随鼠标移动，营缘要靠近水源——村中水井或村南小溪。左键钉住营心，选好外形与尺寸后面板确认，全军即开拔扎营。"
-                },
-                "stepId": "camp-banner-tip"
-              }
-            ],
-            "when": {
-              "args": [
-                {
-                  "name": "story.s02ControlReturned",
-                  "op": "var"
-                },
-                {
-                  "arg": {
-                    "name": "story.s02CampLaid",
-                    "op": "var"
-                  },
-                  "op": "not"
-                }
-              ],
-              "op": "and"
-            }
-          }
-        ],
-        "stepId": "camp-banner-branch"
+        "action": "tutorial.command",
+        "params": {
+          "operation": "show",
+          "tutorialId": "s02.mainBanner.guide"
+        },
+        "stepId": "show-main-banner-tutorial"
       }
     ],
-    "id": "trg_s02_camp_banner",
-    "name": "起事后：营旗下交互——进入营地选址（外形/尺寸+水源约束+确认扎营）",
-    "once": false,
+    "id": "trg_s02_main_banner_tutorial",
+    "name": "主将大旗首次立起：播放主将大旗作用教程",
+    "once": true,
     "when": {
       "params": {
-        "target": "S02-zone-camp-banner"
+        "armyId": "army.s02.column"
       },
-      "type": "interact"
+      "type": "mainBannerRaised"
     }
   },
   {

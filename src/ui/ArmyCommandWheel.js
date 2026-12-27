@@ -21,7 +21,7 @@
  *   右上 骑兵冲锋 / 右下 原地防守 / 左下 阵型（二级）/ 左上 建造（二级）
  * 二级：阵型（七阵型环）、建造（鹿角/挖坑/筑城——箭塔归营地政令，不在战场建）。
  * 营门页（gate，独立根页）：上 开门 / 下 关门（选中营门右键呼出）。
- * 主将大旗无独立右键页（2026-12-26 用户裁定：大旗也是小兵，跟随/原地防守走军团姿态机）。
+ * 主将大旗页（banner，独立根页）：上 招兵（右键点击主将大旗呼出）。
  */
 
 const TAU = Math.PI * 2;
@@ -64,7 +64,12 @@ export const ARMY_WHEEL_GATE_ITEMS = Object.freeze([
   Object.freeze({ key: 'close', label: '关门', angle: 90, kind: 'gate', mode: 'close' })
 ]);
 
-const PAGE_TITLES = Object.freeze({ main: '战场指挥', formation: '阵型', construction: '建造', gate: '营门' });
+/** 主将大旗轮盘项（右键主将大旗呼出）：上 招兵。 */
+export const ARMY_WHEEL_BANNER_ITEMS = Object.freeze([
+  Object.freeze({ key: 'recruit', label: '招兵', angle: -90, kind: 'bannerRecruit' })
+]);
+
+const PAGE_TITLES = Object.freeze({ main: '战场指挥', formation: '阵型', construction: '建造', gate: '营门', banner: '主将大旗' });
 
 function angleDiff(a, b) {
   let diff = (a - b) % 360;
@@ -107,7 +112,7 @@ export class ArmyCommandWheel {
     if (width >= pad * 2) cx = Math.min(Math.max(cx, pad), width - pad);
     if (height >= pad * 2) cy = Math.min(Math.max(cy, pad), height - pad);
     this._center = { x: cx, y: cy };
-    this._page = page === 'formation' || page === 'construction' || page === 'gate' ? page : 'main';
+    this._page = page === 'formation' || page === 'construction' || page === 'gate' || page === 'banner' ? page : 'main';
     this._highlighted = null;
     this._guardAngle = null;
     this._armed = true;
@@ -182,6 +187,9 @@ export class ArmyCommandWheel {
     if (page === 'gate') {
       return this._ringItems(ARMY_WHEEL_GATE_ITEMS.map(item => ({ ...item })));
     }
+    if (page === 'banner') {
+      return ARMY_WHEEL_BANNER_ITEMS.map(item => ({ ...item }));
+    }
     return ARMY_WHEEL_MAIN_ITEMS.map(item => ({ ...item }));
   }
 
@@ -237,8 +245,8 @@ export class ArmyCommandWheel {
       this._highlighted = item;
       return item;
     }
-    // 营门页：指针移出环外视为取消指向（点击环外空白只关闭菜单，不误选方向项）
-    if (this._page === 'gate' && dist > this.radius + GATE_PAGE_SLOP) {
+    // 独立根页（营门/主将大旗）：指针移出环外视为取消指向（点击环外空白只关闭菜单，不误选方向项）
+    if ((this._page === 'gate' || this._page === 'banner') && dist > this.radius + GATE_PAGE_SLOP) {
       this._highlighted = null;
       return null;
     }

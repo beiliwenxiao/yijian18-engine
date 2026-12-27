@@ -177,8 +177,18 @@ export class SceneHudUpdater {
     const triggerObject = services.triggerBindings?.sceneObjects?.find?.(candidate => (
       candidate?.sceneId === target.sceneId && candidate?.id === target.targetId
     )) || null;
-    return triggerObject
+    const staticPosition = triggerObject
       ? finitePosition(resolveSceneSpatialGeometry(triggerObject)?.anchor)
+      : null;
+    if (staticPosition) return staticPosition;
+
+    // 运行时实体锚点兜底（如主将大旗 main-banner:<armyId>，非 placement/trigger 静态对象）
+    const entities = services.entityStore?.all || this.getEntities?.() || [];
+    const runtimeEntity = services.entityStore?.getById?.(target.targetId)
+      || entities.find(entry => entry?.id === target.targetId);
+    const entityPosition = runtimeEntity?.getComponent?.('transform')?.position;
+    return Number.isFinite(entityPosition?.x) && Number.isFinite(entityPosition?.y)
+      ? { x: entityPosition.x, y: entityPosition.y }
       : null;
   }
 

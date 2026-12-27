@@ -238,6 +238,7 @@ export function compileQuestTaskGraph(quest, project = null) {
       title: text(step.title) || nodeId,
       next: []
     };
+    if (text(step.description)) node.description = text(step.description);
     const matcher = compileObjectiveEventMatcher(step, project);
     if (matcher) node.eventMatcher = matcher;
     // 条件目标：条件表达式原样带入任务图节点，运行时按状态求值（无专用事件）。

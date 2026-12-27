@@ -535,6 +535,7 @@ export class TaskGraphSystem {
             return Object.freeze({
               nodeId,
               label: node?.label || node?.title || nodeId,
+              description: node?.description || '',
               status: state.status,
               isObjective: node?.type === 'objective',
               currentCount,

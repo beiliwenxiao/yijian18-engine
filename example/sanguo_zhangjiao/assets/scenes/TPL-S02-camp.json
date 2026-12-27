@@ -159,29 +159,6 @@
             "taskRole": "ambient"
           },
           "group": "S02-camp-staff",
-          "id": "S02-npc-recruit-officer",
-          "kind": "npc",
-          "name": "征召官",
-          "ref": "npc.bnp_recruit_officer",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02CampL2"
-          },
-          "tags": [
-            "camp",
-            "npc",
-            "recruit"
-          ],
-          "type": "ref",
-          "x": 755.06,
-          "y": 352.06
-        },
-        {
-          "editor": {
-            "taskRole": "ambient"
-          },
-          "group": "S02-camp-staff",
           "id": "S02-npc-muster-officer",
           "kind": "npc",
           "name": "收编官",

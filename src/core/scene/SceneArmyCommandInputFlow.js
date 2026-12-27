@@ -19,8 +19,7 @@
  *   鼠标方向选命令，松开执行；命令后自动回武将（瞬态原则，不写持久选择态）；
  * - 松开 < 长按阈值：短按交给 MovementSystem 的原右键逻辑（玩家点地移动/有选中时语义化意图）；
  * - 轮盘选「移动 / 建造」：进入一次性选点态，左键确认目标点、右键取消；
- * - 主将大旗不再有单独右键功能（2026-12-26 用户裁定：大旗也是小兵，跟随/原地防守走军团姿态机），
- *   右键点在旗上按普通地面处理；已选中营门时右键打开「营门」轮盘（开门 / 关门）。
+ * - 右键点在主将大旗上打开「主将大旗」轮盘（招兵）；已选中营门时右键打开「营门」轮盘（开门 / 关门）。
  *
  * 挂载阶段：FramePhase.PRIORITY_INPUT（在 SceneInputFlow 输入路由之后、SYSTEMS 之前）——
  * 这里看到的 isMouseClickHandled 已反映 UI 是否吞掉点击；标记 handled 也在 MovementSystem 之前生效。
@@ -262,6 +261,13 @@ export class SceneArmyCommandInputFlow {
       const pos = input.getMousePosition?.() || { x: mouse.x || 0, y: mouse.y || 0 };
       const px = Number(pos.x) || 0;
       const py = Number(pos.y) || 0;
+      // 点在主将大旗上：打开主将大旗轮盘（招兵），不落入玩家/军团移动或长按轮盘计时
+      if (this._hitPlayerMainBanner(px, py)) {
+        input.markMouseClickHandled?.();
+        this._openWheelAt({ x: px, y: py }, 'mouse', null, { page: 'banner' });
+        this._pagePointerLock = { x: px, y: py };
+        return;
+      }
       // 已选中营门：右键打开「营门」轮盘（开门 / 关门），不落玩家/军团移动指令
       const selectedGate = this._selectedCampGate();
       if (selectedGate) {
@@ -302,7 +308,7 @@ export class SceneArmyCommandInputFlow {
    * @param {{page?:string}} [options]
    */
   _openWheelAt(center, source, pointer = null, options = {}) {
-    const page = options.page === 'gate' ? 'gate' : 'main';
+    const page = options.page === 'gate' ? 'gate' : (options.page === 'banner' ? 'banner' : 'main');
     this._wheelSource = source;
     this._wheelLatched = false;
     this._pagePointerLock = null;
@@ -315,10 +321,12 @@ export class SceneArmyCommandInputFlow {
       height: this.scene.logicalHeight || 0,
       page
     });
-    if (page === 'gate') {
-      const entity = options.gateEntity || this._selectedCampGate();
-      this._gateWheelEntity = entity || null;
-      this.wheel.setGateOpen(this.scene.campFoundation?.isCampGateOpen?.(entity) === true);
+    if (page === 'gate' || page === 'banner') {
+      if (page === 'gate') {
+        const entity = options.gateEntity || this._selectedCampGate();
+        this._gateWheelEntity = entity || null;
+        this.wheel.setGateOpen(this.scene.campFoundation?.isCampGateOpen?.(entity) === true);
+      }
       this.wheel.setDisabled([]);
       if (pointer) this.wheel.updatePointer(pointer.x, pointer.y);
       return;
@@ -337,8 +345,8 @@ export class SceneArmyCommandInputFlow {
   /** 轮盘按住/松开的帧推进（鼠标来源）。 */
   _updateWheel(input) {
     const pointer = input.getMousePosition?.() || { x: 0, y: 0 };
-    /** 营门页：右键点选后需停驻待选（不随手势松开直接关闭） */
-    const latchPage = this.wheel.page === 'gate';
+    /** 营门页/主将大旗页：右键点选后需停驻待选（不随手势松开直接关闭） */
+    const latchPage = this.wheel.page === 'gate' || this.wheel.page === 'banner';
     if (this._wheelLatched) {
       // 子轮盘中心松开退回一级后的待机态：跟随指针高亮一级项；
       // 再按右键重新抓取（松开结算）；左键点击高亮项直接执行；Esc 关闭。
@@ -791,7 +799,42 @@ export class SceneArmyCommandInputFlow {
     if (item.kind === 'move') return this._beginPlacement({ kind: 'move' }, source);
     if (item.kind === 'construction') return this._beginPlacement({ kind: 'construction', commandKey: item.key }, source);
     if (item.kind === 'gate') return this._applyGateCommand(item.mode);
+    if (item.kind === 'bannerRecruit') return this._applyBannerRecruit();
     return null;
+  }
+
+  /** 指针是否命中玩家军团站立的主将大旗（旗面到脚底区域）。 */
+  _hitPlayerMainBanner(screenX, screenY) {
+    const entity = this.scene.mainBannerSystem?.getPlayerBanner?.() || null;
+    if (!entity || entity.isDead === true || entity.isDying === true || entity.bannerFallen === true) return false;
+    const world = this._screenToWorld(screenX, screenY);
+    const pos = entity.getComponent?.('transform')?.position;
+    if (!world || !pos) return false;
+    const sprite = entity.getComponent?.('sprite');
+    const width = Number(sprite?.width) || 132;
+    const height = Number(sprite?.height) || 160;
+    return Math.abs(world.x - pos.x) <= width * 0.4
+      && world.y >= pos.y - height && world.y <= pos.y + 12;
+  }
+
+  /** 主将大旗右键圆盘「招兵」：触发对应路线的招募触发器，事实/成军/任务链全部由触发器提交。 */
+  _applyBannerRecruit() {
+    const scene = this.scene;
+    const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
+    if (story.s02RecruitDone === true) {
+      scene._showScreenTip?.('已经招募到足够的人手。', { title: '招兵' });
+      return { ok: true, idempotent: true };
+    }
+    const joined = story.s02AllegianceJoined === true;
+    if (!joined && story.s02AllegianceIndependent !== true) {
+      scene._showScreenTip?.('先定下路线后，再在主将大旗下招兵。', { title: '招兵' });
+      return { ok: false, code: 'allegiancePending' };
+    }
+    const triggerId = joined ? 'trg_s02_recruit_yellow' : 'trg_s02_recruit_guard';
+    const triggers = scene.triggerSystem || scene.gameLoader?.triggerSystem || null;
+    const accepted = triggers?.fireById?.(triggerId, 's02.recruit.atBanner', { source: 'mainBannerWheel' }) === true;
+    if (!accepted) scene._showScreenTip?.('当前无法招兵，请稍后再试。', { title: '招兵' });
+    return accepted;
   }
 
   /** 当前被点选中的营门实体（仍在场景栅栏实体表中才有效）。 */

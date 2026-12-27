@@ -937,15 +937,11 @@
     "steps": [
       {
         "id": "camp",
-        "mapTargets": [
-          {
-            "sceneId": "S02",
-            "targetId": "S02-binding-camp-banner"
-          }
-        ],
+        "inPlace": true,
+        "description": "提示：离水源近。",
         "objectiveType": "commit.fact",
         "target": "story.s02.camp.laid",
-        "title": "到营旗处扎营",
+        "title": "寻找一块合适的地方扎营",
         "type": "objective"
       },
       {
@@ -1116,27 +1112,16 @@
         "type": "event"
       },
       {
-        "gates": [
-          {
-            "bindingId": "S02-binding-recruit",
-            "placementId": "camp-recruit-post",
-            "sceneId": "S02"
-          }
-        ],
         "id": "recruit",
         "mapTargets": [
           {
             "sceneId": "S02",
-            "targetId": "S02-binding-recruit"
-          },
-          {
-            "sceneId": "S02",
-            "targetId": "S02-binding-camp-recruit-post"
+            "targetId": "main-banner:army.s02.column"
           }
         ],
         "objectiveType": "commit.fact",
         "target": "story.s02.recruit.done",
-        "title": "在招兵旗下招兵",
+        "title": "在主将大旗下招兵",
         "type": "objective"
       },
       {
