@@ -27,59 +27,70 @@ const SECTION_GAP = 8;
 const PADDING_X = 12;
 const TITLE_HEIGHT = 28;
 const BUTTON_WIDTH = 76;
-const SHAPE_CHIP_WIDTH = 74;
-const SHAPE_CHIP_GAP = 4;
+const SHAPE_CHIP_WIDTH = 80;
+const SHAPE_CHIP_GAP = 6;
 const SHAPE_CHIPS_PER_ROW = 3;
 
 /**
- * CampSitePanel - 扎营选址面板（模态，扎营双入口统一交互的参数/确认端）
+ * CampSitePanel - 扎营选址多步骤向导弹窗（2026-12-27 交互改版）
  *
- * 分区（自上而下）：
- * - 营型：由当前等级蓝图 `fenceDefaults.shapes` 动态派生（数量/名称/轮廓图标均来自蓝图，
- *   超过 3 个自动换行；不再写死圆/方/八边）。
- * - 尺寸三档：小(540) / 中(660) / 大(780)；地形受限自动降档时显示降档前后尺寸。
- * - 地形：「贴合地形」开关（默认开；关闭时严格按蓝图营型模板落圈）。
- * - 营址状态行：绿「营址合适」/ 红「原因」；自动降档时显式提示「地形受限已降档」。
- * - 动作行：「确认扎营」「取消」。
- * - 操作提示行：左键钉住 / 右键取消 / 水源约束说明。
+ * 两步单窗依次弹出（位置贴近下方扎营按钮，每步完成当前选择即自动切换/关闭）：
+ * - 第 1 步（params）：「营地样式」与「小 / 中 / 大」尺寸在同一弹窗内同时可选（含贴合地形开关）。
+ *   选择时地面实时显示虚影环；玩家在地面左键点击合法位置 → 本步自动消失，进入第 2 步。
+ * - 第 2 步（gate）：十字罗盘式「营门位置」选择（北/南/西/东四个方位按钮，鼠标悬停实时高亮地面门位虚影）。
+ *   点选营门方位后本弹窗立即关闭，并直接走 onConfirm 完成扎营建设；「上一步」可退回第 1 步重选位置。
  *
- * 数据经 getSnapshot 逐帧投影（CampFoundationFlow.getCampSiteSnapshot），
- * 操作经 onSetDraft/onConfirm/onCancel 回调写回。点击契约同 CampBuildPanel（UIClickHandler）。
+ * 点击契约同 CampBuildPanel（UIClickHandler）。兼容保留 open/close/getSnapshot/onSetDraft/onConfirm/onCancel。
  */
 export class CampSitePanel extends UIElement {
   constructor(options = {}) {
     super({
       x: options.x || 320,
       y: options.y || 430,
-      width: options.width || 340,
-      height: options.height || 210,
+      width: options.width || 372,
+      height: options.height || 240,
       visible: false,
       zIndex: options.zIndex || 250,
       draggable: true,
       panelId: 'campSite',
       titleBarHeight: 30
     });
+    this._defaultX = options.x || 320;
+    this._defaultY = options.y || 430;
+    this._defaultWidth = options.width || 372;
     this.backgroundColor = options.backgroundColor || 'rgba(10, 16, 30, 0.92)';
     this.borderColor = options.borderColor || '#c49a52';
     this.getSnapshot = typeof options.getSnapshot === 'function' ? options.getSnapshot : null;
     this.onSetDraft = typeof options.onSetDraft === 'function' ? options.onSetDraft : null;
     this.onConfirm = typeof options.onConfirm === 'function' ? options.onConfirm : null;
     this.onCancel = typeof options.onCancel === 'function' ? options.onCancel : null;
+    this.onPickGate = typeof options.onPickGate === 'function' ? options.onPickGate : null;
     this._closeHovered = false;
     this._shapeChips = [];
     this._sizeChips = [];
     this._terrainChip = null;
     this._terrainFitState = true;
     this._actionButtons = [];
+    this._gateChips = [];
+    this._backChip = null;
+    this._hoverGateDir = null;
+    this._currentStep = 'params';
   }
 
   open() {
     this.visible = true;
+    this._currentStep = 'params';
+    this._hoverGateDir = null;
+    // 贴近下方按钮位置弹出（复位到默认锚点，避免上次拖动后位置偏离）
+    this.x = this._defaultX;
+    this.y = this._defaultY;
+    this.width = this._defaultWidth;
     return true;
   }
 
   close() {
     this.visible = false;
+    this._hoverGateDir = null;
     return true;
   }
 
@@ -104,6 +115,14 @@ export class CampSitePanel extends UIElement {
   handleMouseMove(x, y) {
     if (!this.visible) return;
     this._closeHovered = this._isCloseButtonHit(x, y);
+    if (this._currentStep === 'gate') {
+      const hit = this._gateChips.find(chip => this._hit(chip, x, y));
+      const dir = hit ? hit.direction : null;
+      if (dir !== this._hoverGateDir) {
+        this._hoverGateDir = dir;
+        if (dir) this.onSetDraft?.({ gateDirection: dir });
+      }
+    }
   }
 
   handleMouseClick(x, y, button = 'left') {
@@ -113,6 +132,32 @@ export class CampSitePanel extends UIElement {
       this.onCancel?.();
       return true;
     }
+
+    // 第 2 步：选择营门位置 → 立即关闭本弹窗并直接建设扎营
+    if (this._currentStep === 'gate') {
+      for (const chip of this._gateChips) {
+        if (this._hit(chip, x, y)) {
+          this.visible = false; // 选择后弹窗自动消失（onConfirm 若受阻退回会重新 open）
+          this.onSetDraft?.({ gateDirection: chip.direction });
+          if (this.onPickGate) this.onPickGate(chip.direction);
+          else this.onConfirm?.();
+          return true;
+        }
+      }
+      if (this._hit(this._backChip, x, y)) {
+        this.onSetDraft?.({ backToParams: true });
+        return true;
+      }
+      for (const buttonRect of this._actionButtons) {
+        if (this._hit(buttonRect, x, y)) {
+          if (buttonRect.action === 'cancel') this.onCancel?.();
+          return true;
+        }
+      }
+      return true; // 消费面板内空白，防穿透到地面
+    }
+
+    // 第 1 步：样式与小中大同时可选（点击不关闭弹窗，留在地面点位置）
     for (const chip of this._shapeChips) {
       if (this._hit(chip, x, y)) {
         this.onSetDraft?.({ shapeId: chip.key });
@@ -129,14 +174,12 @@ export class CampSitePanel extends UIElement {
       this.onSetDraft?.({ terrainFit: !this._terrainFitState });
       return true;
     }
-    for (const button of this._actionButtons) {
-      if (this._hit(button, x, y)) {
-        if (button.action === 'confirm') this.onConfirm?.();
-        else if (button.action === 'cancel') this.onCancel?.();
+    for (const buttonRect of this._actionButtons) {
+      if (this._hit(buttonRect, x, y)) {
+        if (buttonRect.action === 'cancel') this.onCancel?.();
         return true;
       }
     }
-    // 面板内空白点击也消费（防穿透到世界层）
     return true;
   }
 
@@ -151,14 +194,25 @@ export class CampSitePanel extends UIElement {
     this._sizeChips = [];
     this._terrainChip = null;
     this._actionButtons = [];
-    const templates = Array.isArray(snapshot.templates) ? snapshot.templates : [];
+    this._gateChips = [];
+    this._backChip = null;
     this._terrainFitState = snapshot.terrainFit !== false;
+    const step = snapshot.step === 'gate' ? 'gate' : 'params';
+    this._currentStep = step;
+
+    if (step === 'gate') {
+      this._renderGateStep(ctx, snapshot);
+      return;
+    }
+
+    const templates = Array.isArray(snapshot.templates) ? snapshot.templates : [];
     const shapeRows = Math.max(1, Math.ceil(templates.length / SHAPE_CHIPS_PER_ROW));
     const cursorBase = this.y + TITLE_HEIGHT + SECTION_GAP + ROW_HEIGHT / 2;
-    // 行数：营型（可多行）+ 尺寸 + 地形开关 + 状态 + 动作 + 提示
+    // 行数：营型（可多行）+ 尺寸 + 地形开关 + 状态 + 提示 + 动作
     const totalRows = shapeRows + 5;
+    this.width = this._defaultWidth;
     this.height = TITLE_HEIGHT + SECTION_GAP + totalRows * ROW_HEIGHT + PADDING_X;
-    this._renderFrame(ctx);
+    this._renderFrame(ctx, '扎营选址 · ① 营地样式与大小');
 
     let cursorY = cursorBase;
     this._renderShapeChips(ctx, snapshot, templates, cursorY);
@@ -169,12 +223,58 @@ export class CampSitePanel extends UIElement {
     cursorY += ROW_HEIGHT;
     this._renderStatus(ctx, snapshot, cursorY);
     cursorY += ROW_HEIGHT;
-    this._renderActions(ctx, cursorY);
-    cursorY += ROW_HEIGHT;
     this._renderHint(ctx, snapshot, cursorY);
+    cursorY += ROW_HEIGHT;
+    this._renderCancelOnly(ctx, cursorY);
   }
 
-  _renderFrame(ctx) {
+  _renderGateStep(ctx, snapshot) {
+    this.width = 324;
+    this.height = 238;
+    this._renderFrame(ctx, '扎营选址 · ② 选择营门位置');
+
+    // 已锁定位置摘要行
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = OK_COLOR;
+    ctx.textAlign = 'left';
+    ctx.fillText('✓ 位置与大小已确定，点选营门方位后直接扎营建设', this.x + PADDING_X, this.y + 48);
+
+    // 十字罗盘按钮：上北、下南、左西、右东，地面同步高亮对应边
+    const cx = this.x + this.width / 2;
+    const cy = this.y + 122;
+    const currentDir = snapshot.gateDirection || 'south';
+    const items = [
+      { direction: 'north', label: '↑ 北门', rect: { x: cx - 46, y: cy - 54, width: 92, height: 26 } },
+      { direction: 'south', label: '↓ 南门', rect: { x: cx - 46, y: cy + 28, width: 92, height: 26 } },
+      { direction: 'west', label: '← 西门', rect: { x: cx - 138, y: cy - 13, width: 84, height: 26 } },
+      { direction: 'east', label: '→ 东门', rect: { x: cx + 54, y: cy - 13, width: 84, height: 26 } }
+    ];
+    for (const item of items) {
+      this._gateChips.push({ ...item.rect, direction: item.direction });
+      this._chip(ctx, item.rect, item.label, currentDir === item.direction);
+    }
+    // 中心说明牌
+    ctx.fillStyle = 'rgba(35, 48, 85, 0.75)';
+    ctx.beginPath();
+    ctx.roundRect(cx - 42, cy - 11, 84, 22, 4);
+    ctx.fill();
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.textAlign = 'center';
+    ctx.fillText('营门朝向', cx, cy + 0.5);
+    ctx.textAlign = 'left';
+
+    // 底部：上一步（退回重选位置）+ 取消
+    const bottomY = this.y + this.height - 24;
+    this._backChip = { x: this.x + PADDING_X, y: bottomY - 11, width: 90, height: 24 };
+    this._chip(ctx, this._backChip, '← 上一步', false);
+    this._actionButtons = [
+      { x: this.x + this.width - PADDING_X - 82, y: bottomY - 11, width: 82, height: 24, action: 'cancel' }
+    ];
+    this._chip(ctx, this._actionButtons[0], '取消选址', false);
+  }
+
+  _renderFrame(ctx, title) {
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(this.x, this.y, this.width, this.height, 6);
@@ -189,7 +289,7 @@ export class CampSitePanel extends UIElement {
     ctx.textAlign = 'left';
     ctx.font = 'bold 15px Microsoft YaHei, Arial';
     ctx.fillStyle = LABEL_COLOR;
-    ctx.fillText('扎营选址', this.x + PADDING_X, this.y + TITLE_HEIGHT / 2);
+    ctx.fillText(title, this.x + PADDING_X, this.y + TITLE_HEIGHT / 2);
 
     const closeRect = this._closeButtonRect();
     ctx.fillStyle = this._closeHovered ? 'rgba(200, 62, 52, 0.95)' : 'rgba(120, 40, 40, 0.85)';
@@ -227,7 +327,7 @@ export class CampSitePanel extends UIElement {
     const rowLeft = this.x + PADDING_X;
     ctx.font = '13px Microsoft YaHei, Arial';
     ctx.fillStyle = LABEL_COLOR;
-    ctx.fillText('营型', rowLeft, cursorY);
+    ctx.fillText('样式', rowLeft, cursorY);
     if (templates.length === 0) {
       ctx.font = '12px Microsoft YaHei, Arial';
       ctx.fillStyle = BAD_COLOR;
@@ -349,24 +449,24 @@ export class CampSitePanel extends UIElement {
     const rowLeft = this.x + PADDING_X;
     ctx.font = '13px Microsoft YaHei, Arial';
     ctx.fillStyle = LABEL_COLOR;
-    ctx.fillText('尺寸', rowLeft, cursorY);
+    ctx.fillText('大小', rowLeft, cursorY);
     let chipX = rowLeft + 42;
     for (const size of [
       { radius: 540, label: '小' },
       { radius: 660, label: '中' },
       { radius: 780, label: '大' }
     ]) {
-      const rect = { x: chipX, y: cursorY - 11, width: 44, height: 22 };
+      const rect = { x: chipX, y: cursorY - 11, width: 48, height: 22 };
       this._sizeChips.push({ ...rect, radius: size.radius });
       this._chip(ctx, rect, size.label, Number(snapshot.radius) === size.radius);
-      chipX += 48;
+      chipX += 56;
     }
     ctx.font = '12px Microsoft YaHei, Arial';
     const applied = Number.isFinite(Number(snapshot.appliedRadius)) ? Number(snapshot.appliedRadius) : snapshot.radius;
     ctx.fillStyle = snapshot.downgraded ? WARN_COLOR : VALUE_COLOR;
     const text = snapshot.downgraded
-      ? `半径 ${applied}（原选 ${snapshot.radius}）`
-      : `半径 ${applied}`;
+      ? `半径 ${applied}（原 ${snapshot.radius}）`
+      : `半径 ${applied}（小540 中660 大780）`;
     ctx.fillText(text, chipX + 6, cursorY);
   }
 
@@ -381,7 +481,7 @@ export class CampSitePanel extends UIElement {
     this._chip(ctx, rect, active ? '贴合地形：开' : '贴合地形：关', active);
     ctx.font = '11px Microsoft YaHei, Arial';
     ctx.fillStyle = VALUE_COLOR;
-    ctx.fillText('按地形裁切轮廓', rect.x + rect.width + 8, cursorY);
+    ctx.fillText('按地形裁切轮廓（默认开）', rect.x + rect.width + 8, cursorY);
   }
 
   _renderStatus(ctx, snapshot, cursorY) {
@@ -391,37 +491,33 @@ export class CampSitePanel extends UIElement {
       ctx.fillStyle = OK_COLOR;
       if (snapshot.downgraded) {
         const applied = Number.isFinite(Number(snapshot.appliedRadius)) ? Number(snapshot.appliedRadius) : snapshot.radius;
-        ctx.fillText(`✓ 营址合适 · 地形受限已降档 ${snapshot.requestedRadius}→${applied}`, rowLeft, cursorY);
+        ctx.fillText(`✓ 当前位置可落营 · 已降档 ${snapshot.requestedRadius}→${applied}（移鼠标看虚影）`, rowLeft, cursorY);
       } else {
         const distanceText = Number.isFinite(snapshot.waterDistance)
-          ? `（最近水源 ${Math.round(snapshot.waterDistance)}px）` : '';
-        ctx.fillText(`✓ 营址合适${distanceText}`, rowLeft, cursorY);
+          ? `（离水源 ${Math.round(snapshot.waterDistance)}px）` : '';
+        ctx.fillText(`✓ 当前位置可落营${distanceText}`, rowLeft, cursorY);
       }
     } else {
       ctx.fillStyle = BAD_COLOR;
-      ctx.fillText(`✗ ${String(snapshot.reason || '此处不宜扎营').slice(0, 30)}`, rowLeft, cursorY);
+      ctx.fillText(`✗ ${String(snapshot.reason || '此处不宜扎营').slice(0, 34)}`, rowLeft, cursorY);
     }
-  }
-
-  _renderActions(ctx, cursorY) {
-    const confirmRect = {
-      x: this.x + this.width - PADDING_X - BUTTON_WIDTH * 2 - 8,
-      y: cursorY - 11,
-      width: BUTTON_WIDTH,
-      height: 22
-    };
-    const cancelRect = { x: confirmRect.x + BUTTON_WIDTH + 8, y: cursorY - 11, width: BUTTON_WIDTH, height: 22 };
-    this._actionButtons.push({ ...confirmRect, action: 'confirm' });
-    this._actionButtons.push({ ...cancelRect, action: 'cancel' });
-    this._chip(ctx, confirmRect, '确认扎营', true);
-    this._chip(ctx, cancelRect, '取消', false);
   }
 
   _renderHint(ctx, snapshot, cursorY) {
     const rowLeft = this.x + PADDING_X;
     ctx.font = '12px Microsoft YaHei, Arial';
     ctx.fillStyle = CHIP_TEXT_ACTIVE;
-    ctx.fillText(String(snapshot.hint || '').slice(0, 38), rowLeft, cursorY);
+    ctx.fillText(String(snapshot.hint || '左键点击地面确定位置，右键取消').slice(0, 42), rowLeft, cursorY);
+  }
+
+  _renderCancelOnly(ctx, cursorY) {
+    const cancelRect = { x: this.x + this.width - PADDING_X - BUTTON_WIDTH, y: cursorY - 11, width: BUTTON_WIDTH, height: 22 };
+    this._actionButtons.push({ ...cancelRect, action: 'cancel' });
+    this._chip(ctx, cancelRect, '取消', false);
+    ctx.font = '11px Microsoft YaHei, Arial';
+    ctx.fillStyle = VALUE_COLOR;
+    ctx.textAlign = 'left';
+    ctx.fillText('虚影合适后，直接到地图左键点一下即可', this.x + PADDING_X, cursorY);
   }
 }
 

@@ -466,7 +466,7 @@ export class S02ArmyCommandFlow {
     // 直接重开面板并提示继续选址。
     if (host.campFoundation.buildMode?.kind === 'camp-site') {
       scene.context?.ui?.campSite?.open?.();
-      scene._showScreenTip?.('已在扎营选址中：移动鼠标选定营心，面板确认扎营。', { title: '扎营选址' });
+      scene._showScreenTip?.('已在扎营选址中：左键点地面确定位置后，再选营门方位即扎营。', { title: '扎营选址' });
       return { ok: true, status: 'blocked', code: 'campSiteSelecting' };
     }
     if (host.campFoundation.buildMode) {
@@ -482,7 +482,7 @@ export class S02ArmyCommandFlow {
     }
     scene.context?.ui?.campSite?.open?.();
     scene._showScreenTip?.(
-      '选定营址：虚线外框随鼠标移动，营缘要靠近水源——村中水井或村南小溪。左键钉住营心，选好营型与尺寸（可开关贴合地形）后面板确认。',
+      '扎营第 1 步：在下方弹窗选营型与小中大（地面虚影实时预览），左键点地面确定位置；随后选择营门方位即直接扎营。',
       { title: '扎营选址' }
     );
     return { ok: true };
@@ -494,7 +494,15 @@ export class S02ArmyCommandFlow {
     const scene = host.scene;
     const result = host.campFoundation.confirmCampSite();
     if (result?.ok !== true || !result.world) {
-      if (result?.status === 'blocked') scene.context?.ui?.campSite?.close?.();
+      if (result?.status === 'blocked') {
+        // 多步骤弹窗兜底：若落地受阻但仍在选址中，退回第 1 个弹窗让玩家重选位置，而不是关掉弹窗卡住流程
+        if (host.campFoundation.buildMode?.kind === 'camp-site') {
+          host.campFoundation.setCampSiteDraft?.({ backToParams: true });
+          scene.context?.ui?.campSite?.open?.();
+        } else {
+          scene.context?.ui?.campSite?.close?.();
+        }
+      }
       return result;
     }
     scene.context?.ui?.campSite?.close?.();
