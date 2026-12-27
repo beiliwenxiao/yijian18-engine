@@ -111,7 +111,7 @@ describe('WorldMapHitTest · findMarker', () => {
       { id: 'outside', x: 0, y: 0 }
     ];
     const screenById = {
-      far: { x: 100, y: 100 },
+      far: { x: 94, y: 100 },
       near: { x: 105, y: 100 },
       outside: { x: 130, y: 100 }
     };

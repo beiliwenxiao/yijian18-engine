@@ -402,7 +402,7 @@ export class EndingPresentationView extends UIElement {
       shot?.imageId,
       shot?.keyArtImageId,
       shot?.cameraImageId,
-      shot?.cameraId,
+      // cameraId 是镜头标识而非图像资源 ID，传给 getImage 会逐帧触发 not found 告警
       this.ending?.keyArtImageId
     ].filter((imageId, index, values) => imageId && values.indexOf(imageId) === index);
     let image = null;
