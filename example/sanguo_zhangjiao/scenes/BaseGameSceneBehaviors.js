@@ -367,11 +367,12 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
   _ritualCounterLine() {
     if (this.currentSceneId !== 'S02') return null;
     const story = this.gameLoader?.blackboard?.get?.('storyState') || {};
-    if (story.s02RitualLearned !== true || story.s02Accused === true) return null;
+    if (story.s02RitualLearned !== true) return null;
+    const devout = Number(this.s02ArmyRescueCoordinator?.getDevoutVillagerCount?.()) || 0;
     const served = Math.max(0, Number(story.s02PorridgeServed) || 0);
-    const coins = Math.max(0, Number(story.s02CoinsGiven) || 0);
-    const believers = Math.max(0, Number(story.s02Believers) || 0);
-    return `施粥 ${served} · 发剑 ${coins} · 已招募黄巾信众 ${believers}`;
+    return story.s02RecruitDone === true
+      ? `虔诚的村民 ${devout}`
+      : `虔诚的村民 ${devout} · 施粥 ${served} 碗`;
   }
 
   /** @private 顶层输入编排：帧首采集、优先消费，正常帧末统一清帧。 */

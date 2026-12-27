@@ -1233,6 +1233,28 @@ export class S02ArmyRescueCoordinator {
     return this.ritual.recruitAllFollowers();
   }
 
+  /** 首招后募兵（消耗虔诚村民池；纯账本+实体操作，可由 UI 直接调用）。 */
+  musterFollowers(payload = {}) {
+    return this.ritual.musterWithDevout(payload);
+  }
+
+  getMusterPlan(enemyId, tier) {
+    return this.ritual.getMusterPlan(enemyId, tier);
+  }
+
+  getMusterPool() {
+    return this.ritual.musterPool();
+  }
+
+  getDevoutVillagerCount() {
+    return this.ritual.devoutVillagerCount();
+  }
+
+  /** 战略军令统一入口（与大旗圆盘、军团面板共用 _issueArmyCommand 实现）。 */
+  issueStrategicOrder(key) {
+    return this._issueArmyCommand(this._playerArmyId(), key);
+  }
+
   // ─── 背包入仓（2026-12-05 用户裁定：背包的钱/粮需入仓库才变为军粮/军饷）──────
 
   /**

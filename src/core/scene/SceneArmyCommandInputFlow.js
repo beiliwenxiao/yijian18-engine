@@ -100,6 +100,8 @@ export class SceneArmyCommandInputFlow {
       .filter(def => WHEEL_CONSTRUCTION_KEYS.includes(def.key))
       .map(def => ({ key: def.key, label: def.label, kind: 'construction' }));
     this.wheel.setSources({ formations: ARMY_FORMATIONS, constructions });
+    /** 募兵档位页当前选中的兵种模板 id（默认黄巾信众） */
+    this._musterEnemyId = 'enemy.s02_believer';
   }
 
   /** 注册帧阶段钩子（幂等）。 */
@@ -175,6 +177,7 @@ export class SceneArmyCommandInputFlow {
       return;
     }
     if (this.wheel.visible) {
+      this._syncBannerSubpage();
       // 非鼠标来源的轮盘打开期间：吞掉鼠标按键（避免右键松开在地面走一步 / 左键点到世界）
       if (this._wheelSource !== 'mouse') {
         if (input.isMouseClicked?.() === true) input.markMouseClickHandled?.();
@@ -330,6 +333,9 @@ export class SceneArmyCommandInputFlow {
       this.wheel.setDisabled([]);
       if (page === 'banner') {
         this.wheel.setBannerMoveMode(this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow');
+        const orders = this._readStrategicOrders();
+        this.wheel.setSources({ strategicOrders: orders });
+        this.wheel.setDisabled(orders.length > 0 ? [] : ['armyOrders']);
       }
       if (pointer) this.wheel.updatePointer(pointer.x, pointer.y);
       return;
@@ -368,8 +374,7 @@ export class SceneArmyCommandInputFlow {
       if (input.isMouseClicked?.() === true && input.getMouseButton?.() === 0) {
         const item = this.wheel.highlighted;
         input.markMouseClickHandled?.();
-        this._closeWheel();
-        if (item) this._executeItem(item, 'mouse');
+        this._executeWheelItem(item, 'mouse');
       }
       return;
     }
@@ -406,9 +411,7 @@ export class SceneArmyCommandInputFlow {
         return;
       }
     }
-    this._closeWheel();
-    if (!result.item) return;
-    this._executeItem(result.item, 'mouse');
+    this._executeWheelItem(result.item, 'mouse');
   }
 
   /** 跟踪手柄 LB 按住：长按开战场指挥轮盘（短按无动作）。 */
@@ -443,8 +446,7 @@ export class SceneArmyCommandInputFlow {
       if (input.isKeyDown?.(ARMY_WHEEL_ACTION) === true) { this._wheelLatched = false; return; }
       if (pad.isButtonPressed?.(PadButton.A) === true) {
         const item = this.wheel.highlighted;
-        this._closeWheel();
-        if (item) this._executeItem(item, 'gamepad');
+        this._executeWheelItem(item, 'gamepad');
       }
       return;
     }
@@ -454,9 +456,7 @@ export class SceneArmyCommandInputFlow {
       this._wheelLatched = true;
       return;
     }
-    this._closeWheel();
-    if (!result.item) return;
-    this._executeItem(result.item, 'gamepad');
+    this._executeWheelItem(result.item, 'gamepad');
   }
 
   /** 跟踪 PC 键盘热键 V 按住：长按开轮盘（鼠标指向选方向，松开 V 执行）。 */
@@ -504,8 +504,7 @@ export class SceneArmyCommandInputFlow {
       if (confirm) {
         const item = this.wheel.highlighted;
         input.markMouseClickHandled?.();
-        this._closeWheel();
-        if (item) this._executeItem(item, 'keyboard');
+        this._executeWheelItem(item, 'keyboard');
       }
       return;
     }
@@ -515,9 +514,7 @@ export class SceneArmyCommandInputFlow {
       this._wheelLatched = true;
       return;
     }
-    this._closeWheel();
-    if (!result.item) return;
-    this._executeItem(result.item, 'keyboard');
+    this._executeWheelItem(result.item, 'keyboard');
   }
 
   // ─── 军队模式（模块 15 · M15-2）：L3 短按进入 / 长按指挥条 ──────────────
@@ -776,9 +773,7 @@ export class SceneArmyCommandInputFlow {
       this._touchPointer = null;
       return;
     }
-    this._closeWheel();
-    if (!result.item) return;
-    this._executeItem(result.item, 'touch');
+    this._executeWheelItem(result.item, 'touch');
   }
 
   /** 摇杆方向 → 轮盘指针点（圆心 + 半径）：左右摇杆取推得更远的一根（LB 左手食指按，双拇指空闲）。 */
@@ -797,6 +792,7 @@ export class SceneArmyCommandInputFlow {
 
   _executeItem(item, source = 'mouse') {
     if (!item) return null;
+    if (item.disabled === true || this.wheel.isDisabled(item.key)) return { ok: false, code: 'disabled' };
     if (item.kind === 'stance') return this._applyStance(item.stance);
     if (item.kind === 'formation') return this._applyFormation(item.key);
     if (item.kind === 'move') return this._beginPlacement({ kind: 'move' }, source);
@@ -804,7 +800,124 @@ export class SceneArmyCommandInputFlow {
     if (item.kind === 'gate') return this._applyGateCommand(item.mode);
     if (item.kind === 'bannerRecruit') return this._applyBannerRecruit();
     if (item.kind === 'bannerMoveMode') return this._applyBannerMoveMode(item.mode);
+    if (item.kind === 'cycleMusterType') return this._cycleMusterType();
+    if (item.kind === 'musterTier') return this._applyMusterTier(item);
+    if (item.kind === 'strategicOrder') return this._applyStrategicOrder(item.orderKey);
     return null;
+  }
+
+  /** 统一轮盘项执行包装：keepOpen 项（循环切兵种等）不关轮盘并就地刷新；置灰项提示且不关闭。 */
+  _executeWheelItem(item, source = 'mouse') {
+    if (!item) return null;
+    if (item.disabled === true || this.wheel.isDisabled(item.key)) {
+      this.scene._showScreenTip?.(item.hint || '该项当前不可用。', { title: '指挥' });
+      return { ok: false, code: 'disabled' };
+    }
+    if (item.kind === 'bannerRecruit') {
+      const story = this.scene.gameLoader?.blackboard?.get?.('storyState') || {};
+      if (story.s02RecruitDone === true) {
+        // 首招完成后点「招兵」：原地打开募兵档位二级页（中心松开退回大旗根页）
+        this.wheel.enterPage('muster', { pushCurrent: true });
+        this._syncBannerSubpage();
+        this._wheelLatched = true;
+        return { ok: true, page: 'muster' };
+      }
+    }
+    if (item.keepOpen === true || item.kind === 'cycleMusterType') {
+      const result = this._executeItem(item, source);
+      this._syncBannerSubpage();
+      return result;
+    }
+    this._closeWheel();
+    return this._executeItem(item, source);
+  }
+
+  _readStrategicOrders() {
+    const info = this.scene.context?.ui?.legionPanel?.getArmyInfo?.() || null;
+    return Array.isArray(info?.stances) ? info.stances : [];
+  }
+
+  /** 旗系轮盘打开期间的页内实时数据同步（战略军令置灰、旗帜模式高亮、募兵档位余量与兵种）。 */
+  _syncBannerSubpage() {
+    const page = this.wheel.page;
+    this.wheel.setBannerMoveMode(this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow');
+    if (page === 'armyOrders' || page === 'armyOrderSub') {
+      this.wheel.setSources({ strategicOrders: this._readStrategicOrders() });
+      this.wheel.refreshPage();
+    } else if (page === 'muster') {
+      this._buildMusterDynamicItems();
+      this.wheel.refreshPage();
+    } else if (page === 'banner') {
+      const orders = this._readStrategicOrders();
+      this.wheel.setSources({ strategicOrders: orders });
+      this.wheel.setDisabled(orders.length > 0 ? [] : ['armyOrders']);
+      this.wheel.refreshPage();
+    }
+  }
+
+  _musterPool() {
+    return this.scene.s02ArmyRescueCoordinator?.getMusterPool?.() || [];
+  }
+
+  _selectedMusterEntry() {
+    const pool = this._musterPool();
+    return pool.find(entry => entry.enemyId === this._musterEnemyId) || pool[0]
+      || { enemyId: 'enemy.s02_believer', label: '黄巾信众', price: 1 };
+  }
+
+  _cycleMusterType() {
+    const pool = this._musterPool();
+    if (pool.length === 0) {
+      this.scene._showScreenTip?.('当前场景暂无可募兵种。', { title: '招兵' });
+      return { ok: false };
+    }
+    const idx = pool.findIndex(entry => entry.enemyId === this._musterEnemyId);
+    this._musterEnemyId = pool[(idx + 1) % pool.length].enemyId;
+    return { ok: true, enemyId: this._musterEnemyId };
+  }
+
+  _buildMusterDynamicItems() {
+    const host = this.scene.s02ArmyRescueCoordinator;
+    const selected = this._selectedMusterEntry();
+    this._musterEnemyId = selected.enemyId;
+    const planOf = tier => host?.getMusterPlan?.(selected.enemyId, tier)
+      || { label: selected.label, want: 0, cost: 0, disabled: true, reason: '当前场景不支持募兵', poolCount: 0 };
+    const p10 = planOf(10);
+    const p50 = planOf(50);
+    const pMax = planOf('max');
+    const tierItem = (key, plan, label) => ({
+      key, label, kind: 'musterTier', tier: plan.tier, enemyId: selected.enemyId,
+      disabled: plan.disabled,
+      hint: plan.disabled ? plan.reason : `招${plan.want}人·耗${plan.cost}虔诚村民`,
+      hintWarn: plan.disabled === true
+    });
+    const items = [
+      Object.assign({ angle: -90 }, tierItem('muster10', p10, `${p10.label}×10`)),
+      Object.assign({ angle: 0 }, tierItem('muster50', p50, `${p50.label}×50`)),
+      Object.assign({ angle: 90 }, tierItem('musterMax', pMax, '补满余量')),
+      {
+        angle: 180, key: 'musterType', label: '换兵种', kind: 'cycleMusterType', keepOpen: true,
+        hint: `${selected.label}（虔诚村民余${p10.poolCount}）`, hintWarn: false
+      }
+    ];
+    this.wheel.setDynamicPage('muster', items);
+  }
+
+  _applyMusterTier(item) {
+    const result = this.scene.s02ArmyRescueCoordinator?.musterFollowers?.({
+      enemyId: item.enemyId, tier: item.tier
+    }) || { ok: false };
+    return result;
+  }
+
+  _applyStrategicOrder(orderKey) {
+    if (!orderKey) return { ok: false };
+    const result = this.scene.s02ArmyRescueCoordinator?.issueStrategicOrder?.(orderKey)
+      || { ok: false, code: 'unavailable' };
+    if (result.ok === false && result.code !== 'campLocked') {
+      // campLocked 等内部已提示过的拒绝不重复刷屏
+    }
+    return result;
   }
 
   /** 主将大旗圆盘移动/停驻：只控制大旗本身，不改士兵军团档位。 */

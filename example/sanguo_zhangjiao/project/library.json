@@ -67,6 +67,19 @@
       "subType": "forage"
     },
     {
+      "id": "resource.devout_villager",
+      "name": "虔诚的村民",
+      "type": "material",
+      "imageId": "inventory.resource.food",
+      "ledgerLabel": "虔诚的村民",
+      "maxStack": 9999,
+      "sprite": {
+        "height": 40,
+        "width": 40
+      },
+      "subType": "manpower"
+    },
+    {
       "id": "vehicle.supplyCart",
       "name": "运输车",
       "description": "随军物资车，有 20 个货舱栏位。可制造、可损毁：制成后即是场景中的实体（人力或马拖动），不进背包。靠近仓库自动交货，走近车辆可装卸货物。",

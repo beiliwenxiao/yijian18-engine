@@ -50,6 +50,8 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   regroupWindowDays: 30,
   maxCatchUpDays: 7,
   campStorage: Object.freeze({ base: 500, perLevel: 250, max: 2000 }),
+  // 人口兵源类特殊资源不占粮仓容积（虔诚村民兵源池，存放在营地仓 stock 随账本持久化）
+  uncappedStockResources: ['devout_villager'],
   raze: Object.freeze({ base: 0.6, night: 0.9, defended: 0.3, defenderWins: 0, recoverRatio: 0.2, requiresFireSource: true }),
   forage: Object.freeze({ yieldRatio: 0.6, moraleCost: 6, renownCost: 3, alertChance: 0.25 }),
   field: Object.freeze({ razeDays: 10 }),
@@ -789,7 +791,7 @@ export class FoodLedgerSystem {
       }
       // 产出进仓：先乘全局产出比（通缩阀门②），再按 campStorage 容量封顶（溢出截断不溢账）
       const yieldBase = Math.max(0, Math.floor(num(field.dailyYield, 0) * this._yieldScale(currentDay)));
-      const total = Object.values(camp.stock).reduce((sum, value) => sum + num(value, 0), 0);
+      const total = this._stockUsedForCapacity(camp.stock);
       const capacity = Math.max(0, num(camp.capacity, 0));
       const yielded = Math.min(yieldBase, Math.max(0, capacity - total));
       if (yielded > 0) {
@@ -921,8 +923,9 @@ export class FoodLedgerSystem {
         return { ok: false, code: 'insufficientSupply', resource, required: value, available: num(army.supply.food, 0) };
       }
     }
-    let total = Object.values(camp.stock).reduce((sum, value) => sum + num(value, 0), 0);
+    let total = this._stockUsedForCapacity(camp.stock);
     for (const [resource, value] of Object.entries(items)) {
+      if (this._isUncappedStockResource(resource)) continue;
       if (total + value > camp.capacity) return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity };
       total += value;
     }
@@ -1017,8 +1020,9 @@ export class FoodLedgerSystem {
     if (operationKey && this.appliedOperations.has(operationKey)) {
       return { ok: true, idempotent: true, operationId: operationKey, entries: items };
     }
-    let total = Object.values(camp.stock).reduce((sum, value) => sum + num(value, 0), 0);
+    let total = this._stockUsedForCapacity(camp.stock);
     for (const [resource, value] of Object.entries(items)) {
+      if (this._isUncappedStockResource(resource)) continue;
       if (total + value > camp.capacity) return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity };
       total += value;
     }
@@ -1197,6 +1201,19 @@ export class FoodLedgerSystem {
       next[resource] = parsed;
     }
     return Object.keys(next).length > 0 ? next : null;
+  }
+
+  _isUncappedStockResource(resource) {
+    return (this.config.uncappedStockResources || []).includes(resource);
+  }
+
+  _stockUsedForCapacity(stock) {
+    let total = 0;
+    for (const [key, value] of Object.entries(stock || {})) {
+      if (this._isUncappedStockResource(key)) continue;
+      total += num(value, 0);
+    }
+    return total;
   }
 
   /** 把 `resource.food` 等物品 ID 归一成营地仓/军团粮的资源键。 */

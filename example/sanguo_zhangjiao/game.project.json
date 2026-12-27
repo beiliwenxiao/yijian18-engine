@@ -862,6 +862,14 @@
       "wood": 2
     }
   },
+  "bannerRecruit": {
+    "devoutResourceKey": "devout_villager",
+    "devoutItemId": "resource.devout_villager",
+    "devoutChance": 0.5,
+    "pool": [
+      { "enemyId": "enemy.s02_believer", "label": "黄巾信众", "price": 1 }
+    ]
+  },
   "companionRule": {
     "armyId": "army.s02.column",
     "capacityMax": 2000,

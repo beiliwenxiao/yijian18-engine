@@ -67,6 +67,8 @@ const RELIEF_TABLE_RADIUS = 120;
 const ACTION_CHANNEL_SECONDS = 1;
 /** 可感化村民放置点前缀（村民池=场景 relief villagers，被感化者写墓碑退场）。 */
 const VILLAGER_PLACEMENT_PREFIX = 'S02-relief-villager-';
+/** 新资源键：虔诚的村民（人口兵源池，存于营地仓 stock，不占粮仓容积）。 */
+const DEVOUT_RESOURCE_KEY = 'devout_villager';
 const RECRUIT_CAP = 80;
 /** 县尉巡查倒计时（2026-12-01 二次裁定：30 → 100 秒）。 */
 const INSPECTION_SECONDS = 100;
@@ -411,7 +413,10 @@ export class S02RitualFlow {
       this._performZhangjiaoServe(this._findBeggarChild());
       const request = this._submit('story.s02.coins.given', { index: 1 });
       Promise.resolve(request)
-        .then(() => this._afterRitualAction({ recruit: false }))
+        .then(() => {
+          this._grantDevoutByChance('firstCoin');
+          return this._afterRitualAction({ recruit: false });
+        })
         .finally(() => { this._busy = false; this._activeServeActor = null; });
       this._tip('第一串铜钱剑递出。七枚铜钱缠作剑形，送的是平安。', '铜钱剑');
       return { ok: true, coins: 1 };
@@ -422,17 +427,10 @@ export class S02RitualFlow {
   /** 单份发放采集步（2026-12-01 二次裁定：点一次发 1 份=1 碗符水+1 串铜钱剑，
    *  感化 1 名村民）：1 秒执行（通用进度条挂张角）；村民池空则发放收队。 */
   _startReliefServe() {
-    // 统兵上限：军团满员时新募信众无处入列——发放不启动（不感化村民、不扣粮草）。
-    if (!this._legionHasRoom()) {
-      this._tip('军团已满员，新募信众无处入列，发放暂缓。', '发放');
-      return { ok: false, code: 'notReady' };
-    }
-    const villager = this._pickConvertibleVillager();
-    if (!villager) {
-      this._tip('村里能感化的村民都入列了，发放到此为止。', '发放');
-      return { ok: false, code: 'notApplicable' };
-    }
-    this._performZhangjiaoServe(villager);
+    // 新口径：施粥发钱周济不再直接产教众士兵，而是按概率产出「虔诚的村民」兵源资源入池。
+    // 村民不再每次被消耗退场，可反复周济感召兵源；到主将大旗处统一招兵成军。
+    const target = this._pickConvertibleVillager();
+    if (target) this._performZhangjiaoServe(target);
     this._pending = { kind: 'relief', remaining: ACTION_CHANNEL_SECONDS };
     this._startProgress();
     this._tip('发放救济中…', '发放');
@@ -479,26 +477,19 @@ export class S02RitualFlow {
   _completePending(kind) {
     this._busy = true;
     if (kind !== 'relief') { this._busy = false; return; }
-    // 引导期间军团可能已满员：落地前再校验一次（满员不扣粮草、不感化）
-    if (!this._legionHasRoom()) {
-      this._busy = false;
-      this._tip('军团已满员，新募信众无处入列，发放暂缓。', '发放');
-      return;
-    }
     const villager = this._pickConvertibleVillager();
-    if (!villager) { this._busy = false; return; }
-    this._performZhangjiaoServe(villager);
+    if (villager) this._performZhangjiaoServe(villager);
     this.bowls = this.servedCount() + 1;
     this.coins = this.coinCount() + 1;
-    const request = Promise.resolve(this._submit('story.s02.porridge.served', { villagerId: villager.placementId }))
-      .then(() => Promise.resolve(this._submit('story.s02.coins.given', { index: this.coins })))
-      .then(() => this._convertVillager(villager));
+    const request = Promise.resolve(this._submit('story.s02.porridge.served', { villagerId: villager?.placementId || 's02-relief-serve' }))
+      .then(() => Promise.resolve(this._submit('story.s02.coins.given', { index: this.coins })));
     Promise.resolve(request)
       .then(() => {
-        this._tip('一碗符水、一串铜钱剑递出，一位村民入列黄巾信众。', '发放');
+        this._tip('一碗符水、一串铜钱剑递出，周济村民。', '发放');
+        this._grantDevoutByChance('serve');
         return this._afterRitualAction({ recruit: true });
       })
-      .finally(() => { this._busy = false; });
+      .finally(() => { this._busy = false; this._activeServeActor = null; });
   }
 
   /**
@@ -509,16 +500,15 @@ export class S02RitualFlow {
    * 每次动作后按 min 边差额补募（差额 = 1，被感化村民已先行墓碑退场）。
    */
   _afterRitualAction({ recruit }) {
+    // 周济不再产教众（不调 _syncBelievers）；只在第 4 / 第 8 碗节点招来廖化 / 裴元绍
     if (recruit === true) {
-      this._syncBelievers();
       this._checkHeroRecruits();
-      // 孩童首碗缺位（军团当时满员）→ 后续发放自动补招（幂等，fact 已提交则跳过）
       Promise.resolve(this._joinBeggarChild()).catch(() => {});
     }
-    // 县尉问罪改由主将大旗招兵完成后统一接起（施粥期不再因倒计时/村民募完自动引来县尉）
-    if (this._story()?.s02RecruitDone === true) {
-      this._maybeStartInspection();
-      this._checkAccusation();
+    // 兜底：若首招事实已提交而县尉问罪事实因故未落账，补交县尉入场（不重复触发）
+    const story = this._story();
+    if (story.s02RecruitDone === true && story.s02AccusationReady !== true) {
+      this._fireAccusation('postRecruitRetry');
     }
   }
 
@@ -540,10 +530,10 @@ export class S02RitualFlow {
           this._celebrateRecruits(result?.entities);
           this._tip(`${hero.name}（${hero.title}）率众来投，入列黄巾信众。`, '武将来投');
           if (this._allHeroesJoined()) {
-            // 两名将领招齐 = 施粥招将阶段结束：立主将大旗（触发主将大旗教程）并接大旗招兵任务
+            // 第 3 位将领（小孩→廖化→裴元绍）到齐：立主将大旗 + 播大旗教程，接大旗招兵任务
             this.scene.mainBannerSystem?.ensureArmyBanner?.(this._legionId());
             this.scene._showScreenTip?.(
-              '两名将领已入列，主将大旗立起！右键主将大旗打开圆盘，点「招兵」聚拢所有信众。',
+              '黄巾小信众、廖化、裴元绍三位将领到齐，主将大旗立起！右键主将大旗点「招兵」，凝聚所有村民成军。',
               { title: '主将大旗' }
             );
           }
@@ -627,56 +617,242 @@ export class S02RitualFlow {
     if (present.length > 0) celebrateRecruitedFollowers(this.scene, present);
   }
 
-  /**
-   * 主将大旗招兵副作用（在 scenario.command 状态锁内执行：禁止嵌套 gateway state.transaction！）：
-   * 剩余未招募村民全部转为黄巾信众入列 → 场上己方信众全员挥拳喊口号。
-   * story.s02.recruit.done / s02.uprising / 县尉问罪事实由 trg_s02_banner_recruit 步骤统一提交。
-   */
-  recruitAllFollowers() {
+  // ─── 虔诚的村民（兵源账本池）与主将大旗招兵/募兵 ─────────────────────────
+
+  _recruitConfig() {
+    return this.scene.gameLoader?.project?.bannerRecruit || {};
+  }
+
+  _devoutLedger() {
+    return this.scene.foodLedgerSystem || null;
+  }
+
+  _devoutCampId() {
+    return this.scene.campFoundation?.campId || 'camp.s02.field';
+  }
+
+  _ensureDevoutLedgerCamp() {
+    const ledger = this._devoutLedger();
+    if (!ledger) return null;
+    const campId = this._devoutCampId();
+    if (!ledger.getCamp?.(campId)) {
+      ledger.registerCamp?.({
+        campId,
+        ownerArmyId: this._legionId(),
+        ownerFactionId: 'player'
+      });
+    }
+    return ledger;
+  }
+
+  /** 当前营地仓「虔诚的村民」存量（纯读）。 */
+  devoutVillagerCount() {
+    const campId = this._devoutCampId();
+    const camp = this._devoutLedger()?.getCamp?.(campId) || null;
+    return Math.max(0, Math.floor(Number(camp?.stock?.[DEVOUT_RESOURCE_KEY]) || 0));
+  }
+
+  _addDevoutStock(amount) {
+    const value = Math.max(0, Math.floor(Number(amount) || 0));
+    if (value <= 0) return { ok: true, added: 0 };
+    const ledger = this._ensureDevoutLedgerCamp();
+    if (!ledger) return { ok: false, code: 'logisticsUnavailable' };
+    return ledger.addCampStock?.({
+      campId: this._devoutCampId(),
+      entries: { [DEVOUT_RESOURCE_KEY]: value },
+      operationId: null
+    }) || { ok: false, code: 'logisticsUnavailable' };
+  }
+
+  /** 营地政令「施粥发钱周济」公开入口：按概率产出虔诚的村民入营地兵源池。 */
+  grantDevoutCharity() {
+    return this._grantDevoutByChance('campDecree');
+  }
+
+  /** 施粥发钱周济产出虔诚村民：按概率生成（概率读 bannerRecruit.devoutChance，缺省 0.5）。 */
+  _grantDevoutByChance(reason = 'serve') {
+    const cfg = this._recruitConfig();
+    const chance = Math.max(0, Math.min(1, Number(cfg.devoutChance ?? 0.5)));
+    if (Math.random() >= chance) {
+      this._tip('施粥发钱周济村民，善心播撒乡间（虔诚的村民随周济感召有概率凝聚）。', '周济');
+      return { ok: true, gained: 0 };
+    }
+    const added = this._addDevoutStock(1);
+    if (added?.ok === true) {
+      this._tip('一碗符水暖人心——一位村民成为虔诚的信徒，虔诚的村民 +1！', '虔诚的村民');
+    } else {
+      this._tip('施粥发钱周济村民。', '周济');
+    }
+    return { gained: added?.ok === true ? 1 : 0, reason };
+  }
+
+  /** 募兵可征余量（受可统兵总上限与同屏上限双重约束）。 */
+  _musterRoom() {
+    const squad = this.scene.companionSquadSystem || null;
+    const legionId = this._legionId();
+    let onScreen = 0;
+    for (const entity of this.scene.entityStore?.all || []) {
+      if (!entity || entity.isDead === true || entity.isDying === true || entity.isMainBanner === true) continue;
+      if (entity.getComponent?.('squadMember')?.armyId === legionId) onScreen += 1;
+    }
+    const troops = Number(squad?.getTroops?.()) || onScreen;
+    const screenCap = Number(squad?.getCapacity?.()) || 0;
+    const commandCap = Number(squad?.getCommandCap?.()) || 0;
+    if (screenCap > 0 && commandCap > 0) {
+      return Math.max(0, Math.min(screenCap - onScreen, commandCap - troops));
+    }
+    if (commandCap > 0) return Math.max(0, commandCap - troops);
+    return Number.MAX_SAFE_INTEGER;
+  }
+
+  _isPoolEntryUnlocked(entry) {
+    if (!entry) return false;
+    const cond = entry.unlockWhen;
+    if (!cond || typeof cond !== 'object') return true;
+    const story = this._story();
+    const key = cond.key || cond.path;
+    if (!key) return true;
+    if (cond.equals !== undefined) return story[key] === cond.equals;
+    if (cond.gte !== undefined) return Number(story[key]) >= Number(cond.gte);
+    return story[key] === true;
+  }
+
+  /** 可募兵种池（配置表 bannerRecruit.pool，含 price 与 unlockWhen；保底黄巾信众）。 */
+  musterPool() {
+    const cfg = this._recruitConfig();
+    const raw = Array.isArray(cfg.pool) ? cfg.pool : [];
+    const list = raw.filter(entry => entry?.enemyId && this._isPoolEntryUnlocked(entry))
+      .map(entry => ({
+        enemyId: String(entry.enemyId),
+        label: String(entry.label || entry.enemyId),
+        price: Math.max(1, Math.floor(Number(entry.price) || 1))
+      }));
+    return list.length > 0
+      ? list
+      : [{ enemyId: 'enemy.s02_believer', label: '黄巾信众', price: 1 }];
+  }
+
+  _resolvePoolEntry(enemyId) {
+    const pool = this.musterPool();
+    return pool.find(item => item.enemyId === enemyId) || pool[0];
+  }
+
+  /** 档位试算（纯读，供轮盘扇区实时文案/置灰与正式招募共用同一口径）。 */
+  getMusterPlan(enemyId = null, tier = 10) {
+    const entry = this._resolvePoolEntry(enemyId);
+    const poolCount = this.devoutVillagerCount();
+    const room = this._musterRoom();
+    const desired = tier === 'max' ? room : Math.max(0, Math.floor(Number(tier) || 0));
+    const maxByPool = Math.floor(poolCount / entry.price);
+    const want = Math.max(0, Math.min(desired, room, maxByPool));
+    const cost = want * entry.price;
+    let reason = '';
+    if (want <= 0) {
+      if (poolCount <= 0) reason = '虔诚的村民不足（施粥发钱周济可感召）';
+      else if (room <= 0) reason = '可统兵余量已满';
+      else reason = '暂不可募';
+    }
+    return {
+      enemyId: entry.enemyId, label: entry.label, price: entry.price,
+      tier, want, cost, poolCount, room, disabled: want <= 0, reason
+    };
+  }
+
+  _spawnMusterSoldiers(enemyId, count) {
     const scene = this.scene;
     const store = scene.entityStore;
-    const placements = scene.context?.services?.placements || null;
-    const legionId = this._legionId();
-    const definition = scene.gameLoader?.getRegistry?.('enemies')?.get?.('enemy.s02_believer') || null;
-    let added = 0;
+    const definition = scene.gameLoader?.getRegistry?.('enemies')?.get?.(enemyId) || null;
+    if (!definition || typeof scene.entityFactory?.createEnemy !== 'function') return [];
+    const bannerPos = scene.mainBannerSystem?.getPlayerBanner?.()?.getComponent?.('transform')?.position || null;
+    const playerPos = scene.playerEntity?.getComponent?.('transform')?.position || null;
+    const origin = bannerPos || playerPos || { x: 0, y: 0 };
+    const seqBase = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+    const created = [];
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / Math.max(1, count);
+      const ring = 48 + Math.floor(i / 12) * 28;
+      const position = { x: origin.x + Math.cos(angle) * ring, y: origin.y + Math.sin(angle) * ring * 0.7 };
+      const entity = scene.entityFactory.createEnemy({
+        ...JSON.parse(JSON.stringify(definition)),
+        id: `s02-muster-${seqBase}-${i + 1}`,
+        contentId: definition.id,
+        templateId: definition.templateId || definition.id,
+        position,
+        faction: 'ally'
+      });
+      if (!entity) continue;
+      entity.faction = 'ally';
+      entity.placementId = `S02-believer-recruit-${seqBase}-${i + 1}`;
+      if (typeof store?.addEnemy === 'function') store.addEnemy(entity);
+      else store?.add?.(entity);
+      this._enlistBeliever(entity);
+      created.push(entity);
+    }
+    return created;
+  }
+
+  /** 正式募兵（首招后循环补员）：消耗营地仓「虔诚的村民」池生成选定兵种并挥拳欢呼。 */
+  musterWithDevout({ enemyId = null, tier = 10 } = {}) {
+    const plan = this.getMusterPlan(enemyId, tier);
+    if (plan.want <= 0) {
+      this._tip(plan.reason || '当前无法募兵。', '募兵');
+      return { ok: false, code: 'musterUnavailable', reason: plan.reason };
+    }
+    const ledger = this._ensureDevoutLedgerCamp();
+    if (!ledger) return { ok: false, code: 'logisticsUnavailable' };
+    const consumed = ledger.consume({
+      campId: this._devoutCampId(),
+      armyId: this._legionId(),
+      entries: { [DEVOUT_RESOURCE_KEY]: plan.cost },
+      operationId: null
+    });
+    if (consumed?.ok !== true) {
+      this._tip('虔诚的村民不足，本次募兵取消。', '募兵');
+      return { ok: false, code: consumed?.code || 'consumeFailed' };
+    }
+    const created = this._spawnMusterSoldiers(plan.enemyId, plan.want);
+    if (created.length < plan.want) {
+      // 部分/全部未入列（如同屏瞬时占满转后备撤下）→ 未落地的兵源退还营地池
+      const refund = (plan.want - created.length) * plan.price;
+      this._addDevoutStock(refund);
+    }
+    if (created.length === 0) {
+      this._tip('新兵列队异常，本次未募成，虔诚的村民已退回。', '募兵');
+      return { ok: false, code: 'spawnFailed' };
+    }
+    celebrateRecruitedFollowers(this.scene, created, { mark: false });
+    this._tip(`募得 ${created.length} 名${plan.label}，消耗虔诚的村民 ${plan.cost}（余 ${this.devoutVillagerCount()}）。`, '募兵');
+    return { ok: true, recruited: created.length, cost: plan.cost, enemyId: plan.enemyId };
+  }
+
+  /**
+   * 首招（第 3 位将领到齐后第一次点大旗「招兵」）：
+   * ① 招募奖励：场上所有普通村民全部化作「虔诚的村民」入账；
+   * ② 默认按「补满余量」消耗虔诚的村民池招成黄巾信众，全员挥拳喊口号；
+   * 成军/任务完成/县尉问罪事实由 trg_s02_banner_recruit 后续步骤提交。
+   */
+  recruitAllFollowers() {
+    const store = this.scene.entityStore;
+    const placements = this.scene.context?.services?.placements || null;
     const villagers = (store?.all || []).filter(entity => (
       typeof entity?.placementId === 'string'
       && entity.placementId.startsWith(VILLAGER_PLACEMENT_PREFIX)
       && entity.isDead !== true && entity.isDying !== true
     ));
+    let converted = 0;
     for (const villager of villagers) {
-      const pos = villager.getComponent?.('transform')?.position;
-      const position = pos ? { x: pos.x, y: pos.y } : { x: 0, y: 0 };
-      const placementId = villager.placementId;
-      const tombstoned = placements?.tombstonePlacement?.(placementId, { reason: 's02BannerRecruit' });
-      if (tombstoned?.ok !== true) continue;
-      if (store?.getById?.(villager.id) === villager) store?.remove?.(villager);
-      if (!definition || typeof scene.entityFactory?.createEnemy !== 'function') continue;
-      const entity = scene.entityFactory.createEnemy({
-        ...JSON.parse(JSON.stringify(definition)),
-        id: `s02-banner-believer-${placementId}`,
-        contentId: definition.id,
-        templateId: definition.templateId || definition.id,
-        position: { x: position.x + ((added % 3) - 1) * 10, y: position.y + (added % 2) * 12 },
-        faction: 'ally'
-      });
-      if (!entity) continue;
-      entity.faction = 'ally';
-      entity.placementId = `S02-believer-recruit-${placementId}`;
-      store?.add?.(entity);
-      this._enlistBeliever(entity);
-      added += 1;
+      const result = placements?.tombstonePlacement?.(villager.placementId, { reason: 's02BannerRecruitReward' });
+      if (result?.ok === true) converted += 1;
     }
-    if (added > 0) this._believers = Math.max(this.believersCount(), (Number(this._believers) || 0) + added);
-    // 所有己方存活信众士兵（含此前已入列者）全部挥拳喊「苍天已死、黄天当立」
-    const believers = (store?.all || []).filter(entity => (
-      entity && entity.isDead !== true && entity.isDying !== true && entity.isMainBanner !== true
-      && entity.getComponent?.('squadMember')?.armyId === legionId
-      && !this._isGeneralPlacement(entity.placementId)
-    ));
-    celebrateRecruitedFollowers(scene, believers, { mark: false });
-    this._tip(`主将大旗一挥，${believers.length} 名黄巾信众齐声响应，全军听令！`, '招兵');
-    return { ok: true, added, total: believers.length };
+    if (converted > 0) {
+      this._addDevoutStock(converted);
+      this.scene._showScreenTip?.(
+        `感召大成——全村 ${converted} 位村民都化作虔诚的村民（虔诚的村民 +${converted}）！立即为全军补满余量！`,
+        { title: '招兵奖励' }
+      );
+    }
+    const result = this.musterWithDevout({ enemyId: 'enemy.s02_believer', tier: 'max' });
+    return { ok: true, convertedToDevout: converted, muster: result };
   }
 
   // ─── 新募信众入编军团（armyId = companionRule.armyId；军团徽章数字随募兵变动）──────

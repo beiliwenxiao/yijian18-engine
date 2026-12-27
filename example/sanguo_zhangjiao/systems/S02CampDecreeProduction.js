@@ -115,6 +115,8 @@ export class S02CampDecreeProduction {
     ];
     const admission = scene.armyCommandFlow?.getLegionAdmission?.();
     const legionFull = admission != null && admission.ok !== true;
+    const charityEntries = [{ itemId: 'resource.food', label: '军粮', quantity: 10 }, { itemId: 'currency.copper', label: '军饷', quantity: 50 }];
+    const devoutPoolCount = Number(scene.s02ArmyRescueCoordinator?.getDevoutVillagerCount?.()) || 0;
     const rows = [
       {
         key: 'craftConvoy', name: '造车', buttonLabel: '制造',
@@ -136,6 +138,11 @@ export class S02CampDecreeProduction {
         detail: `黄巾信众 1 名 · ${host._decreeCostText(recruitEntries)}`,
         ...rowState(recruitEntries, inCombat || legionFull,
           inCombat ? '战斗中' : '军团已满员')
+      },
+      {
+        key: 'devoutRelief', name: '施粥发钱周济', buttonLabel: '周济',
+        detail: `施粥发钱周济村民，概率感召虔诚的村民入兵源池（现有虔诚的村民 ${devoutPoolCount}）· ${host._decreeCostText(charityEntries)}`,
+        ...rowState(charityEntries, inCombat, '战斗中')
       },
       ...host._decreeTrainingRows(inventory, inCamp)
     ];
@@ -236,7 +243,35 @@ export class S02CampDecreeProduction {
     if (key === 'recruit') return host.recruitSoldier();
     if (key === 'buyHarness') return host.buyHarness();
     if (key === 'trainCavalry') return host.trainCavalry();
+    if (key === 'devoutRelief') return this._devoutCharityRelief();
     return { ok: false, code: 'unknownDecree' };
+  }
+
+  /** 施粥发钱周济政令：耗军粮 10 + 军饷 50 做一次周济，按概率感召虔诚的村民入兵源池。 */
+  _devoutCharityRelief() {
+    const host = this.host;
+    const scene = host.scene;
+    const inventory = scene.playerEntity?.getComponent?.('inventory');
+    if (!scene.inventoryTransactions || !inventory?.addLedger) {
+      return { ok: false, code: 'inventoryUnavailable' };
+    }
+    const entries = [{ itemId: 'resource.food', quantity: 10 }, { itemId: 'currency.copper', quantity: 50 }];
+    const food = Math.max(0, Number(inventory.getLedgerCount?.('resource.food')) || 0);
+    const copper = Math.max(0, Number(inventory.getLedgerCount?.('currency.copper')) || 0);
+    if (food < 10 || copper < 50) {
+      scene._showScreenTip?.(`周济需军粮 10、军饷 50（现有军粮 ${food}、军饷 ${copper}）。`, { title: '施粥发钱周济' });
+      return { ok: false, code: 'insufficientResources' };
+    }
+    const operationId = `devout-charity:${Date.now().toString(36)}:${Math.floor(Math.random() * 10000)}`;
+    const paid = scene.inventoryTransactions.commit({
+      type: 'ledgerRemove', inventory, entries, operationId
+    });
+    if (paid?.ok !== true) {
+      scene._showScreenTip?.('周济结算未通过，请稍后再试。', { title: '施粥发钱周济' });
+      return { ok: false, code: paid?.code || 'paymentFailed' };
+    }
+    const result = host.ritual?.grantDevoutCharity?.() || { ok: true, gained: 0 };
+    return { ok: true, gained: result.gained || 0 };
   }
 
   /** 政令失败退还战略物资（ledger 加回；失败仅记录告警，不阻断错误提示）。 */
