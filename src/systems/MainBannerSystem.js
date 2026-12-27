@@ -24,7 +24,7 @@
  * - 主将未阵亡前大旗不可被攻击；主将阵亡后大旗摔倒（侧倒）并可被攻击，同时对方达成「夺旗」；
  *   大旗死亡必定掉落「XXX的主将大旗」；
  * - 指挥笼罩：以站立大旗为圆心的影响范围内的小兵才受旗帜指挥（阵型加成生效、不脱队追击）；
- *   范围与营地半径一样大、形状为斜 45° 2.5D 椭圆（ISO45_CAMP_ELLIPSE，与圆营预设同源），
+ *   范围为营地半径的 2 倍（2026-12-28 扩大一倍）、形状为斜 45° 2.5D 椭圆（ISO45_CAMP_ELLIPSE，与圆营预设同源），
  *   绘制与玩法判定同一椭圆公式（不再用正圆）。
  *
  * 旗手阵亡联动：
@@ -82,8 +82,8 @@ const DEFAULT_CONFIG = Object.freeze({
   /** 初始落位距主将的最小/最大身位距离：3~5 个身位。 */
   rearDistanceMin: BANNER_BODY_UNIT * 3,
   rearDistanceMax: BANNER_BODY_UNIT * 5,
-  /** 影响范围基准半径兜底：有营地系统时动态取营地半径（与营地同大）；无营地时缺省 780（S02 营地半径）。 */
-  commandRadius: 780,
+  /** 影响范围基准半径兜底：有营地系统时动态取营地半径×2（范围扩大一倍）；无营地时缺省 1560。 */
+  commandRadius: 1560,
   fleeSpeed: 86,
   fleeDistance: 1200,
   despawnMargin: 72
@@ -173,13 +173,15 @@ export class MainBannerSystem {
    * 场景有营地系统时取营地实际半径（getCampRadius() → campRadius），无营地系统回退 config.commandRadius。
    */
   _resolveCommandRadius() {
+    // 范围扩大一倍（2026-12-28 用户裁定）：营地半径基准 ×2
     const camp = this.scene?.campFoundation || null;
     const campRadius = Number(
       typeof camp?.getCampRadius === 'function' ? camp.getCampRadius() : camp?.campRadius
     );
-    if (Number.isFinite(campRadius) && campRadius > 0) return campRadius;
+    if (Number.isFinite(campRadius) && campRadius > 0) return campRadius * 2;
     const fallback = Number(this.config.commandRadius);
-    return Math.max(120, Number.isFinite(fallback) && fallback > 0 ? fallback : DEFAULT_CONFIG.commandRadius);
+    const base = Number.isFinite(fallback) && fallback > 0 ? fallback : DEFAULT_CONFIG.commandRadius;
+    return Math.max(120, base);
   }
 
   /**

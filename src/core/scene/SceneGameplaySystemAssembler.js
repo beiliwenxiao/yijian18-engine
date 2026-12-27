@@ -333,25 +333,60 @@ export class SceneGameplaySystemAssembler {
       if (scene.meditationSystem?.isActive()) scene.meditationSystem.stop();
     });
     scene.combatSystem.onPotionUse = (potionType, modifiers) => scene.usePotionFromHotbar(potionType, modifiers);
+    // 战斗掉落贴图懒加载预热（运行时不经 PlacementSpawner 预载，武器/装备 imageId 首次掉落需主动拉取）
+    const dropImageRequested = new Set();
+    const warmCombatDropImage = (sc, definitionId, itemData) => {
+      const stableId = itemData?.imageId || itemData?.assetId || null;
+      const manager = sc?.assetManager || null;
+      if (!stableId || !manager) return;
+      const resolved = manager.resolveManifestAsset?.(stableId, '2d') || null;
+      const key = resolved?.key || stableId;
+      if (dropImageRequested.has(key)) return;
+      const present = typeof manager.hasImage === 'function' ? manager.hasImage(key) : manager.getAsset?.(key, '2d');
+      if (present) { dropImageRequested.add(key); return; }
+      if (!resolved?.url || typeof manager.loadImage !== 'function') return;
+      dropImageRequested.add(key);
+      Promise.resolve(manager.loadImage(key, resolved.url)).catch(() => dropImageRequested.delete(key));
+    };
     scene.combatSystem.setLootDropCallback((position, lootItems) => {
-      for (const item of lootItems || []) {
+      const drops = lootItems || [];
+      const count = drops.length;
+      for (let index = 0; index < count; index += 1) {
+        const item = drops[index];
         const definitionId = item.itemId || item.definitionId || item.id || item.type;
+        // 旧剥皮刀首狼唯一掉落：同群多狼/旧档补偿不重复掉第二把
+        if (definitionId === 'tool.skinning_knife') {
+          if (scene._skinningKnifeDropSpawned === true) continue;
+          scene._skinningKnifeDropSpawned = true;
+        }
         try {
+          // 多件掉落沿斜 45° 方向散开（不叠在同一点），视觉与地面斜放角度一致
+          const spreadIndex = count > 1 ? index - (count - 1) / 2 : 0;
+          const along = spreadIndex * 18;
+          const dropX = position.x + along * 0.7071;
+          const dropY = position.y + along * 0.7071;
+          const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
           const entity = scene.itemRuntimeFactory?.createGroundDropProjection?.({
             entityId: `combat-drop-${definitionId}-${++this._lootSequence}`,
-            runtimeState: { definitionId, quantity: Math.max(1, Math.floor(Number(item.quantity) || 1)) },
-            transform: { x: position.x, y: position.y }
+            runtimeState: { definitionId, quantity },
+            transform: { x: dropX, y: dropY },
+            presentation: {
+              name: item.dropVisual === 'moneyBag' ? '钱袋' : (item.name || definitionId),
+              ...(item.dropVisual ? { dropVisual: item.dropVisual } : {})
+            }
           });
           if (!entity) continue;
+          entity.picked = false;
           scene.entityStore.add(entity);
           scene.entityStore.addEquipmentItem(entity);
+          warmCombatDropImage(scene, definitionId, entity.itemData);
           void scene.publishApplicationEvent?.('item.dropped', {
             entityId: entity.id,
             groundId: entity.id,
             definitionId,
             name: item.name || definitionId,
-            quantity: Math.max(1, Math.floor(Number(item.quantity) || 1)),
-            position: { x: position.x, y: position.y },
+            quantity,
+            position: { x: dropX, y: dropY },
             reason: 'enemyLoot'
           }, { operationId: `combat-drop-revealed:${entity.id}` });
         } catch (error) {

@@ -479,11 +479,13 @@ export class CombatDamageResolver {
         const max = Math.max(min, Math.floor(Number.isFinite(parsedMax) ? parsedMax : min));
         const quantity = combat._rngInt(min, max);
         if (quantity <= 0) continue;
-        loot.push({
+        const lootItem = {
           itemId,
           name: entry?.name || itemId,
           quantity
-        });
+        };
+        if (entry?.dropVisual) lootItem.dropVisual = entry.dropVisual;
+        loot.push(lootItem);
       }
       return loot;
     }

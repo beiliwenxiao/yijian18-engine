@@ -953,6 +953,10 @@ export class ArmyCommandSystem {
         // 跟随武将：清残留目标/驻点，锚点由武将位置每帧驱动
         command.goal = null;
         command.post = null;
+      } else if (stanceKey === 'retreat') {
+        command.post = null;
+        command.goal = this._computeRetreatGoal(this.units.get(entity.id) || { formationIndex: 0 }, entity);
+        command._retreatGoalPoint = command.goal;
       }
     }
     this.clearSelection();
@@ -990,6 +994,13 @@ export class ArmyCommandSystem {
         command.post = transform ? { x: transform.position.x, y: transform.position.y } : null;
         command.goal = null;
       } else if (stanceKey === 'escort') {
+        command.goal = null;
+        command.post = null;
+      } else if (stanceKey === 'retreat') {
+        // 全军撤退：退回大营（大营中心阵型散开点），清掉旧驻守点，边走边打
+        command.post = null;
+        command.goal = this._computeRetreatGoal(unit, entity);
+      } else {
         command.goal = null;
         command.post = null;
       }
@@ -1731,6 +1742,12 @@ export class ArmyCommandSystem {
     // 每帧只解析一次当前操控者：百人军团逐单位调用 provider/catch 是不必要的热路径开销。
     const controlled = this._getCommander();
     for (const unit of this.units.values()) {
+      const e = unit?.entity;
+      if (!e || e.isDead === true || e.isDying === true || e.isCorpse === true) {
+        this._freezeDeadEntity(e);
+        if (e?.id != null) this.units.delete(e.id);
+        continue;
+      }
       this._updateUnitStance(unit, now, controlled);
     }
   }
@@ -1945,13 +1962,21 @@ export class ArmyCommandSystem {
   }
 
   _updateUnitStance(unit, now, controlled = this._getCommander()) {
-    const { entity } = unit;
+    const entity = unit?.entity;
+    if (!entity || entity.isDead === true || entity.isDying === true || entity.isCorpse === true) {
+      this._freezeDeadEntity(entity);
+      return;
+    }
     // 玩家直接操控期间，军团姿态机不得写其速度/目标/攻击；切回 AI 后恢复受命。
     if (entity === controlled) return;
     const command = entity.getComponent?.('commandState');
     const transform = entity.getComponent?.('transform');
     const movement = entity.getComponent?.('movement');
     if (!command || !transform || !movement) return;
+    if (movement.enabled === false) {
+      if (movement.velocity) { movement.velocity.x = 0; movement.velocity.y = 0; }
+      return;
+    }
     // 主将大旗（2026-12-26 用户裁定：也是小兵）：倒旗后原地不动；未倒旗时照常走姿态机
     // （跟随/原地防守/移动目标/逃跑/正常移速），但不参与战斗——不索敌、不追击、不攻击。
     if (entity.bannerFallen === true) {
@@ -1979,7 +2004,19 @@ export class ArmyCommandSystem {
       return;
     }
     const nonCombat = entity.isMainBanner === true;
-    const stance = command.stance;
+    let stance = command.stance;
+    // 跟随主将模式下：大旗指挥范围内的己方士兵统一跟随主将（修正局部命令/旧姿态卡在 hold 的单位）
+    if (stance !== 'escort' && stance !== 'ambush' && stance !== 'rescue' && stance !== 'flee'
+      && !command.carryState && this._isPlayerLegion(unit)
+      && this._companionStanceProvider?.() === 'escort' && !this._isUnitBusyForPreset(unit)) {
+      const aura = this._resolveCommandBanner(entity);
+      if (aura && this.isInCommandRange(entity, aura)) {
+        command.stance = 'escort';
+        command.goal = null;
+        command.post = null;
+        stance = 'escort';
+      }
+    }
     // 伏兵：原地隐藏，不主动索敌；仅当敌军进入近身范围（或本实体受击，见
     // _handleCombatDamage）才解除并在本帧转入 assault 接敌。
     if (stance === 'ambush') {
@@ -2055,6 +2092,25 @@ export class ArmyCommandSystem {
     if (stance === 'rescue') {
       this._updateRescueBehaviour(entity, command, transform, movement, profile, now);
       return;
+    }
+
+    // 全军撤退：目标为大营散开点；到达营区后原地驻守（不回旧前线 post）
+    if (stance === 'retreat') {
+      const campGoal = command._retreatGoalPoint || this._computeRetreatGoal(unit, entity);
+      if (campGoal && Number.isFinite(campGoal.x) && Number.isFinite(campGoal.y)) {
+        const remain = Math.hypot(campGoal.x - transform.position.x, campGoal.y - transform.position.y);
+        if (remain > ARRIVE_RADIUS) {
+          command._retreatGoalPoint = campGoal;
+          command.goal = campGoal;
+          command.post = null;
+        } else {
+          command._retreatGoalPoint = null;
+          command.goal = null;
+          command.post = { x: transform.position.x, y: transform.position.y };
+        }
+      }
+    } else if (command._retreatGoalPoint) {
+      command._retreatGoalPoint = null;
     }
 
     // 跟随武将（M5 默认态）：阵型偏移锚点=武将位置，敌进警戒范围接战，脱离回归
@@ -2499,6 +2555,40 @@ export class ArmyCommandSystem {
     const movement = entity.getComponent?.('movement');
     if (movement) movement.velocity = { x: 0, y: 0 };
     entity.getComponent?.('sprite')?.playAnimation?.('idle');
+  }
+
+  /** 死亡/濒死/尸体冻结：原地清零速度与路径，绝不改写尸体死亡剪辑或重建 velocity 驱动位移。 */
+  _freezeDeadEntity(entity) {
+    if (!entity) return;
+    const movement = entity.getComponent?.('movement');
+    if (!movement) return;
+    if (movement.velocity) {
+      movement.velocity.x = 0;
+      movement.velocity.y = 0;
+    }
+    movement.clearPath?.();
+  }
+
+  /** 注入全军撤退的大营目标提供器：(armyId, entity) => {x,y}|null（世界坐标）。 */
+  setRetreatGoalProvider(provider) {
+    this._retreatGoalProvider = typeof provider === 'function' ? provider : null;
+  }
+
+  /** 计算单位撤退目标点：大营中心 + 按编制序号的阵型散开偏移（避免百人堆叠同一点）。 */
+  _computeRetreatGoal(unit, entity) {
+    let center = null;
+    if (this._retreatGoalProvider) {
+      try { center = this._retreatGoalProvider(unit?.armyId || '', entity) || null; } catch (error) { center = null; }
+    }
+    if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.y)) {
+      const fallbackPos = this._getCommander()?.getComponent?.('transform')?.position || null;
+      if (!fallbackPos || !Number.isFinite(fallbackPos.x) || !Number.isFinite(fallbackPos.y)) return null;
+      center = fallbackPos;
+    }
+    const index = Math.max(0, Math.floor(Number(unit?.formationIndex) || 0));
+    const col = index % 10;
+    const row = Math.floor(index / 10) % 8;
+    return { x: center.x + (col - 4.5) * 56, y: center.y + row * 44 - 80 };
   }
 
   _nearestEnemy(position, maxRadius) {

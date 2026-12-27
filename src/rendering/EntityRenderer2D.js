@@ -768,22 +768,14 @@ export class EntityRenderer2D {
       const isBoss = entity.isBoss === true;
       const isSelected = this.isEntitySelected(entity) === true;
       const entityType = entity.type;
-      if (entityType === 'prop' || entityType === 'resourceNode') {
+      if (entityType === 'prop' || entityType === 'resourceNode' || entityType === 'loot') {
         this._renderInteractionPrompt(ctx, npc, x, y);
         return;
       }
       const isPlayer = entityType === 'player';
       const isGeneral = !isPlayer && !isBoss && this.isGeneralUnit(entity) === true;
-      // 军阵/队伍血条优先：主将与将领所在队伍可组成 3×3（队伍血条已显示）时隐藏自身头顶血条；
-      // 队伍无法组成 3×3（或没有队伍）时保留自身血条。Boss 仍走顶部 BossStatusHud。
-      // 自身头顶名称只显示人名，不再拼接编制后缀（如「女骑士伍」→「女骑士」）。
-      const formationOverhead = (isPlayer || isGeneral)
-        ? (this.getFormationOverheadInfo(entity) || null)
-        : null;
-      if (formationOverhead?.hideOwnBar === true && entity.alwaysShowOwnOverhead !== true) {
-        this._renderInteractionPrompt(ctx, npc, x, y);
-        return;
-      }
+      // 将领的名称和血条要一直显示（2026-12-28 用户裁定）：不再因所属队伍血条而隐藏自身头顶名称/血条；
+      // 队伍无法组成 3×3 与满编统一走自身血条 + 队伍徽章并存。Boss 仍走顶部 BossStatusHud。
       const persistent = isPlayer || isGeneral || isBoss || isSelected;
       if (!persistent) {
         // 普通单位：战斗中或受击窗口内只显血条（名字不显），其余时刻头顶干净
@@ -1221,21 +1213,42 @@ export class EntityRenderer2D {
   }
 
   _renderLootFallback(ctx, entity, x, y) {
+    const projectionState = entity.getComponent?.('itemProjection')?.runtimeState || null;
     const item = entity.itemData || {};
-    const itemId = item.id || item.type || entity.itemId || entity.id;
-    // 内容定义的稳定 imageId/assetId 优先于硬编码手绘画法。
-    const stableId = item.imageId || item.assetId || item.sprite?.imageId || item.sprite?.assetId;
+    const itemId = item.id || entity.itemId || entity.definitionId || projectionState?.definitionId
+      || (item.type !== 'death_drop' ? item.type : '') || entity.id;
+    const dropVisual = item.dropVisual || entity.dropVisual || projectionState?.mutable?.dropVisual || null;
+
+    // 钱袋外观（内部仍是 currency.copper，拾取直接入账铜钱）
+    if (dropVisual === 'moneyBag') {
+      ItemSpriteRenderer.drawMoneyBag(ctx, x, y);
+      return;
+    }
+
+    // 贴地投影 + 斜 45° 摆放效果（兵器/立绘类倾斜 45° 落地，不直立在地面）
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 13, 5, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
+    const stableId = item.imageId || item.assetId || entity.imageId || entity.assetId || projectionState?.imageId || null;
     if (stableId) {
       const key = this.assetManager?.resolveManifestAsset?.(stableId, '2d')?.key || stableId;
       const image = this._getReadyImage(key);
       if (image) {
-        const width = item.sprite?.width || item.width || 32;
-        const height = item.sprite?.height || item.height
-          || Math.round(width * this._imageHeight(image) / this._imageWidth(image));
-        ctx.drawImage(image, x - width / 2, y - height, width, height);
+        const naturalW = this._imageWidth(image) || 32;
+        const naturalH = this._imageHeight(image) || 32;
+        const width = item.width || item.sprite?.width || 32;
+        const height = item.height || item.sprite?.height || Math.round(width * naturalH / naturalW);
+        ctx.translate(x, y - 4);
+        ctx.rotate(-Math.PI / 4);
+        ctx.drawImage(image, -width / 2, -height / 2, width, height);
+        ctx.restore();
         return;
       }
     }
+    ctx.restore();
+
     if (itemId && ItemSpriteRenderer.draw(ctx, itemId, x, y)) return;
 
     ctx.fillStyle = '#ffaa00';

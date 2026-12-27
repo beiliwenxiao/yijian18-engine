@@ -78,12 +78,14 @@ function definitionOf(entity, resolveDefinition) {
   return id ? (resolveDefinition(id) || null) : null;
 }
 
-function classify(entity, { enemies = null } = {}) {
+function classify(entity, { enemies = null, playerArmyId = '' } = {}) {
   const type = String(entity?.type || '');
   if (type === 'loot' || entity?.itemData || tagList(entity).includes('groundDrop')) return '物品';
   if (type === 'npc') {
     const faction = entity?.getComponent?.('npc')?.faction || entity?.faction;
     if (faction === 'hostile') return '敌对NPC';
+    const memberArmyId = String(entity?.getComponent?.('squadMember')?.armyId || entity?.armyId || '');
+    if (playerArmyId && memberArmyId && memberArmyId === String(playerArmyId)) return '我军';
     return 'NPC';
   }
   if (type === 'enemy' || tagList(entity).includes('enemy')) {
@@ -91,7 +93,14 @@ function classify(entity, { enemies = null } = {}) {
     const faction = entity?.faction;
     if (faction === 'enemy') return '敌人';
     if (faction === 'neutral') return '中立生物';
-    if (faction && faction !== 'enemy') return '友军';
+    if (faction && faction !== 'enemy') {
+      // 我军：属于玩家当前军团的编制单位（squadMember.armyId / entity.armyId 命中，或无 armyId 的己方军团兵）
+      const memberArmyId = String(entity?.getComponent?.('squadMember')?.armyId || entity?.armyId || '');
+      const key = String(playerArmyId || '');
+      if (key && memberArmyId === key) return '我军';
+      if (!memberArmyId && (faction === 'ally' || faction === 'friendly') && entity?.factionId === 'player') return '我军';
+      return '友军';
+    }
     return '怪物';
   }
   const resourceNode = entity?.getComponent?.('resourceNode');
@@ -171,9 +180,10 @@ function npcAttrs(entity) {
 }
 
 export class EntityInspectAdapter {
-  constructor({ resolveDefinition = null, getEnemies = null } = {}) {
+  constructor({ resolveDefinition = null, getEnemies = null, getPlayerArmyId = null } = {}) {
     this.resolveDefinition = resolveDefinition;
     this.getEnemies = getEnemies;
+    this.getPlayerArmyId = getPlayerArmyId;
   }
 
   /**
@@ -190,7 +200,8 @@ export class EntityInspectAdapter {
     );
     if (!name) return null;
     const enemies = typeof this.getEnemies === 'function' ? (this.getEnemies() || null) : null;
-    const typeLabel = classify(entity, { enemies });
+    const playerArmyId = typeof this.getPlayerArmyId === 'function' ? (this.getPlayerArmyId() || '') : '';
+    const typeLabel = classify(entity, { enemies, playerArmyId });
     let attrs = [];
     if (entity?.getComponent?.('resourceNode')) attrs = resourceAttrs(entity);
     else if (typeLabel === '物品') attrs = itemAttrs(entity, this.resolveDefinition);

@@ -89,6 +89,12 @@ export class SceneArmyCommandFlow {
     ));
     // 主将大旗指挥笼罩：站立大旗指挥范围内的士兵才享受阵型加成 / 执行脱队追击
     this.system.setCommandBannerProvider?.(entity => scene.mainBannerSystem?.getCommandAuraForEntity?.(entity) || null);
+    // 全军撤退退回大营：优先场景营地营心（S02 campFoundation），未扎营回退玩家当前营地/出生营锚
+    this.system.setRetreatGoalProvider?.(() => (
+      scene.campFoundation?.getRetreatCampPosition?.()
+      || scene.getRetreatCampPosition?.()
+      || null
+    ));
     this._syncLegionId();
     this._wireAdmission();
     this._enableBuildingCollision(scene);
@@ -251,6 +257,10 @@ export class SceneArmyCommandFlow {
     for (const entity of entities) {
       const member = entity?.getComponent?.('squadMember');
       if (!member) continue;
+      if (entity.isDead === true || entity.isDying === true || entity.isCorpse === true) {
+        this.system.unregisterUnit(entity);
+        continue;
+      }
       if (legionId && member.armyId !== legionId && this._isPlayerArmy(armies, member.armyId)) {
         member.armyId = legionId;
       }

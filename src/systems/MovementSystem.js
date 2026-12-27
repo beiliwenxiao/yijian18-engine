@@ -850,6 +850,15 @@ export class MovementSystem {
     const sprite = entity.getComponent('sprite');
     
     if (!transform || !movement) return;
+
+    // 死亡/濒死/尸体或移动禁用实体：原地冻结，不应用外部残留速度（防尸体被姿态机写成奔跑）
+    if (entity.isDead || entity.isDying || entity.isCorpse === true || movement.enabled === false) {
+      if (movement.velocity) {
+        movement.velocity.x = 0;
+        movement.velocity.y = 0;
+      }
+      return false;
+    }
     
     // 远程玩家的移动由网络同步控制，不走本地 MovementSystem
     if (entity.isRemote) return;

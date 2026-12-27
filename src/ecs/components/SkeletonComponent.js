@@ -23,6 +23,7 @@ import { Component } from '../Component.js';
 import { evaluateSkeletonPose, createRestLocalPose, composeWorldTransformsInto } from '../../animation/SkeletonPose.js';
 import { evaluatePoseWithIk } from '../../animation/SkeletonIk.js';
 import { bakeClip, sampleBakedClip } from '../../animation/SkeletonBake.js';
+import { resolveActionClip } from '../../animation/AnimationActionResolver.js';
 
 export class SkeletonComponent extends Component {
   /**
@@ -111,11 +112,15 @@ export class SkeletonComponent extends Component {
   playClip(name, force = false) {
     const asset = this.skeletonAsset;
     if (asset) {
-      const target = asset.clips.has(name) ? name
-        : (this.defaultClipOverride && asset.clips.has(this.defaultClipOverride))
-          ? this.defaultClipOverride
-          : asset.defaultClip;
+      // 显式请求（如 playAnimation('idle')）：裸名缺失时按当前朝向解析方向变体（idle_down 等），
+      // 不回退 defaultClipOverride——后者是资产未加载时暂记的 stretcher/sit，回退会让站立请求播回躺/坐剪辑。
+      const direction = this.entity?.getComponent?.('sprite')?.direction || 'down';
+      const target = (name && asset.clips.has(name) ? name : null)
+        || (name ? resolveActionClip(asset, name, direction)?.clip : null)
+        || asset.defaultClip
+        || null;
       if (!target) return false;
+      this.defaultClipOverride = null;
       if (this.currentClip !== target || force) {
         this.currentClip = target;
         this.clipTime = 0;

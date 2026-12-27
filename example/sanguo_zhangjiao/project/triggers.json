@@ -103,7 +103,7 @@
     "when": {
       "params": {
         "complete": true,
-        "placementId": "S01-pickup-skinning-knife"
+        "itemId": "tool.skinning_knife"
       },
       "type": "itemPickup"
     }

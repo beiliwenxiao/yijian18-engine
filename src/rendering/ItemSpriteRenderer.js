@@ -36,6 +36,9 @@ export class ItemSpriteRenderer {
       case 'wooden_bow': this.drawWoodenBow(ctx, x, y); return true;
       case 'wooden_arrow': this.drawWoodenArrow(ctx, x, y); return true;
       case 'currency.copper': this.drawCopperCoin(ctx, x, y); return true;
+      case 'moneyBag':
+      case 'money_bag':
+      case 'currency.money_bag': this.drawMoneyBag(ctx, x, y); return true;
       case 'health_potion':
       case 'mana_potion': this.drawPotion(ctx, x, y, itemId); return true;
       default: return false;
@@ -48,29 +51,115 @@ export class ItemSpriteRenderer {
    * 单枚铜钱画法同风格。
    */
   static drawCopperCoin(ctx, x, y) {
+    // 斜 45° 贴地椭圆铜币（2.5D 斜视角，不再是正圆叠饼）
     const drawCoin = (cx, cy, r) => {
-      ctx.fillStyle = '#c8a030';
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#d4ac38';
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, r, r * 0.56, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#8a7020';
-      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = '#7c5e18';
+      ctx.lineWidth = 0.9;
       ctx.stroke();
-      const hole = r * 0.36;
+      const hole = r * 0.32;
       ctx.fillStyle = '#3a2a10';
-      ctx.fillRect(cx - hole, cy - hole, hole * 2, hole * 2);
-      ctx.strokeStyle = '#e0c050';
-      ctx.lineWidth = 0.6;
+      ctx.fillRect(-hole, -hole * 0.75, hole * 2, hole * 1.5);
+      ctx.strokeStyle = '#f2d66b';
+      ctx.lineWidth = 0.7;
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.72, -0.9, 0.4);
+      ctx.ellipse(0, 0, r * 0.78, r * 0.38, 0, -2.5, -0.6);
       ctx.stroke();
+      ctx.restore();
     };
     ctx.save();
-    ctx.translate(x, y - 5);
-    drawCoin(-4, 1, 5.5);
-    drawCoin(5, -2, 4.5);
-    drawCoin(1, 5, 3.5);
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 6, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
+    drawCoin(-5, -4, 6.5);
+    drawCoin(5, -7, 5.5);
+    drawCoin(2, -1, 5);
     ctx.restore();
+  }
+
+  /** 钱袋（地面掉落外观）：束口布袋斜 45° 放置 + 袋口麻绳结 + 铜钱纹 + 散落两枚斜放铜钱。 */
+  static drawMoneyBag(ctx, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    // 地面斜 45° 椭圆影
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 18, 7.5, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(-2, -12);
+    ctx.rotate(-Math.PI / 4);
+    ctx.scale(1, 0.86);
+    // 袋身（圆润鼓囊）
+    ctx.fillStyle = '#c8a162';
+    ctx.beginPath();
+    ctx.moveTo(-5, -10);
+    ctx.bezierCurveTo(-17, -6, -18, 10, -9, 13);
+    ctx.bezierCurveTo(-3, 16, 7, 15, 12, 10);
+    ctx.bezierCurveTo(19, 3, 14, -7, 5, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#6f5226';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // 袋身高光与褶皱
+    ctx.fillStyle = 'rgba(255, 235, 190, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(-5, 1, 5, 8, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8f6b32';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-4, -9); ctx.lineTo(-7, -2);
+    ctx.moveTo(4, -9); ctx.lineTo(8, -1);
+    ctx.stroke();
+    // 束口袋颈与翻口
+    ctx.fillStyle = '#b38c4d';
+    ctx.beginPath();
+    ctx.moveTo(-5, -10);
+    ctx.lineTo(-7, -17);
+    ctx.lineTo(0, -15);
+    ctx.lineTo(6, -18);
+    ctx.lineTo(5, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#6f5226';
+    ctx.stroke();
+    // 麻绳结与垂绳
+    ctx.strokeStyle = '#5d3f1a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-6, -10.5); ctx.lineTo(6, -10.5);
+    ctx.stroke();
+    ctx.fillStyle = '#8c632b';
+    ctx.beginPath();
+    ctx.arc(1, -11, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#5d3f1a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(2, -10); ctx.quadraticCurveTo(8, -5, 10, -3);
+    ctx.moveTo(1, -10); ctx.quadraticCurveTo(6, -3, 5, 2);
+    ctx.stroke();
+    // 袋面方孔钱纹
+    ctx.fillStyle = '#9c3324';
+    ctx.beginPath();
+    ctx.arc(-1, 4, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c8a162';
+    ctx.fillRect(-2, 3, 2.4, 2.4);
+    ctx.restore();
+
+    // 袋口旁散落两枚斜 45° 铜钱
+    this.drawCopperCoin(ctx, x + 13, y + 4);
   }
 
   /** 剩饭（中国碗，口大底小，带裂缝与米粒） */

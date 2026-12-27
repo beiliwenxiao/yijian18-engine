@@ -87,6 +87,35 @@ export class ItemRuntimeFactory {
       capabilityState: this.capabilityStrategyRegistry.project(definition, checked.state)
     }));
     this._addPresentation(entity, displayName, projected, presentation);
+    // 地面掉落统一走 _renderLootFallback（itemData.imageId / ItemSpriteRenderer + 45° 贴地斜放），
+    // 清空 sprite 的静态 imageId 防止立绘分支抢先 upright 绘制
+    const groundSprite = entity.getComponent?.('sprite');
+    if (groundSprite) {
+      groundSprite.imageId = '';
+      groundSprite.assetId = '';
+      groundSprite.spriteSheet = null;
+    }
+    const definitionId = checked.state.definitionId;
+    const dropVisual = presentation.dropVisual || checked.state.mutable?.dropVisual || null;
+    entity.itemId = definitionId;
+    entity.definitionId = definitionId;
+    entity.itemData = {
+      id: definitionId,
+      name: displayName,
+      imageId: projected.assetId || definition?.imageId || null,
+      assetId: projected.assetId || definition?.assetId || null,
+      width: projected.width,
+      height: projected.height,
+      sprite: definition?.sprite || null
+    };
+    entity.imageId = entity.itemData.imageId;
+    entity.assetId = entity.itemData.assetId;
+    entity.x = Number(transform.x) || 0;
+    entity.y = Number(transform.y) || 0;
+    if (dropVisual) {
+      entity.dropVisual = dropVisual;
+      entity.itemData.dropVisual = dropVisual;
+    }
     entity.tags = ['loot', 'groundDrop'];
     return entity;
   }

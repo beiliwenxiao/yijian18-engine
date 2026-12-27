@@ -550,7 +550,9 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
     if (!this._inspectAdapter) {
       this._inspectAdapter = new EntityInspectAdapter({
         resolveDefinition: id => this.itemRuntimeFactory?.resolveDefinition?.(id) || null,
-        getEnemies: () => this.entityStore?.enemies || null
+        getEnemies: () => this.entityStore?.enemies || null,
+        getPlayerArmyId: () => this.playerArmyId || this.companionSquadSystem?.getArmyId?.()
+          || this.armyCommandFlow?.system?.getPlayerArmyId?.() || ''
       });
     }
     return this._inspectAdapter;

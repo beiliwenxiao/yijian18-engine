@@ -228,12 +228,12 @@
         "mapTargets": [
           {
             "sceneId": "S01",
-            "targetId": "S01-pickup-skinning-knife"
+            "targetId": "S01-first-wolf"
           }
         ],
         "objectiveType": "commit.fact",
         "target": "story.s01.skinningKnifeFound",
-        "title": "找到剥皮刀",
+        "title": "拾取首狼掉落的剥皮刀",
         "type": "objective"
       },
       {

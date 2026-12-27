@@ -398,7 +398,7 @@ export class FormationHud {
       const pool = this._findDisplayedPoolForSquad(pools, squad);
       if (pool) {
         generalOverhead.set(info.entity, {
-          hideOwnBar: true,
+          hideOwnBar: false,
           teamLabel: FORMATION_TIER_LABELS[pool.tier] || pool.tier || ''
         });
       } else {
@@ -414,7 +414,7 @@ export class FormationHud {
       const teamPool = pools.find(pool => pool.isMainGeneralTeam === true) || null;
       if (teamPool) {
         playerInfo = {
-          hideOwnBar: true,
+          hideOwnBar: false,
           teamLabel: FORMATION_TIER_LABELS[teamPool.tier] || teamPool.tier || ''
         };
       } else {

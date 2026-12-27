@@ -114,6 +114,7 @@ export class S02BattleFlow {
    */
   startRevolt() {
     this._revoltStarted = true;
+    this._applyAllyAssaultDefault();
     if (this._story().s02RevoltConfirmed === true) return { ok: true, idempotent: true };
     this._activateGroup('S02-revolt-county');
     this._activateGroup('S02-revolt-leader');
@@ -127,6 +128,20 @@ export class S02BattleFlow {
    * （读档/回档后沿用场上实体等路径），战斗会盖过对话——起事尚未开打且对话进行中时，
    * 把县兵/县尉按回休眠（姿态机不会把休眠单位当目标，信众随之停手）。
    */
+  /** 对话结束起事时：我方军队默认进入「全军进攻」（名册档位 + 各军预设 + 在场单位姿态同步切 assault）。 */
+  _applyAllyAssaultDefault() {
+    const scene = this.scene;
+    const system = scene.armyCommandFlow?.system || null;
+    scene.companionSquadSystem?.setStance?.('assault');
+    const legionId = scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || system?.getPlayerArmyId?.() || '';
+    for (const armyId of [legionId, 'army.s02.column']) {
+      const key = String(armyId || '');
+      if (!key) continue;
+      system?.setArmyPreset?.(key, 'assault');
+      system?.applyStanceToArmy?.(key, 'assault');
+    }
+  }
+
   _keepAccusationDormant() {
     if (this._revoltStarted === true) return;
     if (this.scene.dialogueSystem?.isDialogueActive?.() !== true) return;

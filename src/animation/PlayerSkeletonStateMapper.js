@@ -40,7 +40,7 @@ const MAPPER_CLIPS = new Set([
   'death', 'soul', 'climb_back',
   'walk_down', 'walk_up', 'walk_side',
   'walk_SE', 'walk_SW', 'walk_NE', 'walk_NW',
-  'idle_down', 'idle_up', 'idle_side',
+  'idle_down', 'idle_up', 'idle_side', 'idle_SE', 'idle_SW', 'idle_NE', 'idle_NW',
   'jump_down', 'jump_side', 'jump_up'
 ]);
 

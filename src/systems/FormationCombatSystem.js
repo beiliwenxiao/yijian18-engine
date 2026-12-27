@@ -116,9 +116,27 @@ export class FormationCombatSystem {
     if (!combat) return false;
     const poolInfo = resolveFormationPool(attacker);
     if (!poolInfo) return false;
-    const poolMembers = getAliveMembers(getFormationPoolMembers(poolInfo));
-    const attackerCount = poolMembers.length;
-    // 整个攻击池每攻击间隔只结算一次（其余成员同帧调用直接吞掉）
+    const allAlive = getAliveMembers(getFormationPoolMembers(poolInfo));
+    // 只统计「实际处于目标攻击距离内」的池成员出伤：此前用全池总人数（含 200~400px 外
+    // 追击他敌/掉队/后排未接战成员）乘以单人伤害一次性打进守方共享 HP 池，前排一人出手
+    // 就会带着全池火力把敌方打掉一片。按各自攻击范围 + 80px 阵位容差筛出真正接战者。
+    const targetPos = target.getComponent?.('transform')?.position || null;
+    let engagedMembers = allAlive;
+    if (targetPos) {
+      const baseRange = Number(combat.attackRange) || 40;
+      engagedMembers = [];
+      for (let index = 0; index < allAlive.length; index += 1) {
+        const member = allAlive[index];
+        const memberPos = member.getComponent?.('transform')?.position;
+        if (!memberPos) continue;
+        const reach = (Number(member.getComponent?.('combat')?.attackRange) || baseRange) + 80;
+        const dx = memberPos.x - targetPos.x;
+        const dy = memberPos.y - targetPos.y;
+        if (dx * dx + dy * dy <= reach * reach) engagedMembers.push(member);
+      }
+    }
+    const attackerCount = engagedMembers.length;
+    // 没有池成员真正够得着目标时不消耗池冷却、不结算池伤害（返回 true 拦截单体穿透）
     if (attackerCount <= 0) return true;
     const poolNode = poolInfo.node;
     const now = Number.isFinite(Number(currentTime)) ? Number(currentTime) : (Number(cs.now?.()) || 0);
@@ -134,7 +152,7 @@ export class FormationCombatSystem {
 
     // 1) 军阵 → Boss/将领：按 Boss/将领方成员池平摊，每人各自过防御/护甲
     if (isCommanderLike(target)) {
-      this._attackCommanderSide(poolMembers, attacker, attackerCount, target, attackType);
+      this._attackCommanderSide(engagedMembers, attacker, attackerCount, target, attackType);
       // 陷阵：冲阵命中 Boss/将领时同时冲击其亲卫阵（阵破后亲卫池散开 → 斩将窗口）
       if (target.npcSquadId && this.isFormationBreaker(attacker)) {
         const targetPoolInfo = resolveFormationPool(target);
@@ -166,7 +184,7 @@ export class FormationCombatSystem {
         if (this.isFormationBreaker(attacker)) {
           this._applyChargeImpact({
             attackerRep: attacker,
-            attackerPoolMembers: poolMembers,
+            attackerPoolMembers: engagedMembers,
             attackerCount,
             targetInfo: targetPoolInfo,
             targetMembers,

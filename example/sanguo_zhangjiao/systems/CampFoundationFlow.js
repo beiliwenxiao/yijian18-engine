@@ -827,6 +827,14 @@ export class CampFoundationFlow {
     return story[this.campLaidFact] === true;
   }
 
+  /** 全军撤退的大营目标点（世界坐标）：营地落成/有营心时返回营心，未扎营返回 null。 */
+  getRetreatCampPosition() {
+    if (!this.position && !this._campState()?.site?.world && !this._campState()?.campId) return null;
+    const center = this.getCampCenter();
+    return center && Number.isFinite(center.x) && Number.isFinite(center.y)
+      ? { x: center.x, y: center.y } : null;
+  }
+
   /** 玩家是否身处营地范围内（政令页可用性判定：需营地内整备）。 */
   isPlayerInCamp() {
     if (this.isCampReady() !== true) return false;

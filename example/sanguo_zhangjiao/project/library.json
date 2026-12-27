@@ -1931,6 +1931,12 @@
       "lootTable": [
         {
           "chance": 1,
+          "itemId": "tool.skinning_knife",
+          "maxQuantity": 1,
+          "minQuantity": 1
+        },
+        {
+          "chance": 1,
           "itemId": "resource.wolf_hide",
           "maxQuantity": 3,
           "minQuantity": 3
@@ -3122,10 +3128,24 @@
       "level": 2,
       "lootTable": [
         {
-          "chance": 0.8,
+          "chance": 0.28,
           "itemId": "currency.copper",
-          "maxQuantity": 15,
+          "maxQuantity": 4,
+          "minQuantity": 2
+        },
+        {
+          "chance": 0.07,
+          "dropVisual": "moneyBag",
+          "itemId": "currency.copper",
+          "name": "钱袋",
+          "maxQuantity": 8,
           "minQuantity": 5
+        },
+        {
+          "chance": 0.045,
+          "itemId": "weapon.s03.han_ring_blade",
+          "maxQuantity": 1,
+          "minQuantity": 1
         }
       ],
       "name": "县兵",
@@ -3168,10 +3188,24 @@
       "level": 3,
       "lootTable": [
         {
-          "chance": 1,
+          "chance": 0.6,
           "itemId": "currency.copper",
-          "maxQuantity": 40,
-          "minQuantity": 20
+          "maxQuantity": 10,
+          "minQuantity": 6
+        },
+        {
+          "chance": 0.5,
+          "dropVisual": "moneyBag",
+          "itemId": "currency.copper",
+          "name": "钱袋",
+          "maxQuantity": 12,
+          "minQuantity": 8
+        },
+        {
+          "chance": 1,
+          "itemId": "weapon.s03.han_ring_blade",
+          "maxQuantity": 1,
+          "minQuantity": 1
         }
       ],
       "name": "县尉",

@@ -261,24 +261,100 @@ export class S02RitualFlow {
     }
   }
 
-  // ─── 通用采集进度条（scene.gatheringProgressPresenter，owner 's02ritual'）─────
+  // ─── 张角施粥发放动作（玩家旁观） + 通用进度条（owner 's02ritual'）─────
+
+  /** 施粥发放执行者：张角本人（不由玩家或旁边的主角代递）；张角不可用时回退当前操控者。 */
+  _serveActor() {
+    const scene = this.scene;
+    const zhangjiao = scene.s02ArmyRescueCoordinator?._zhangjiaoEntity
+      || scene.entityStore?.getById?.('zhangjiao-possessed') || null;
+    if (zhangjiao && zhangjiao.isDead !== true && zhangjiao.isDying !== true) return zhangjiao;
+    return scene.playerEntity || null;
+  }
+
+  /** 找首碗目标孩童实体（放置 id / 派生实例 / 实体 id 兼容）。 */
+  _findBeggarChild() {
+    return (this.scene.entityStore?.all || []).find(entity => {
+      const pid = String(entity?.placementId || '');
+      return entity?.id === S02_BEGGAR_PLACEMENT_ID || pid === S02_BEGGAR_PLACEMENT_ID
+        || pid.startsWith(`${S02_BEGGAR_PLACEMENT_ID}-`);
+    }) || null;
+  }
+
+  /**
+   * 让张角走到领取者跟前完成递送动作：落位在领取者身侧、面向对方、播 gather 递物动作，
+   * 进度条挂张角；若玩家是旁边的主角（非张角），玩家原地停步 idle 旁观。
+   */
+  _performZhangjiaoServe(targetEntity = null) {
+    const scene = this.scene;
+    const actor = this._serveActor();
+    if (!actor) return;
+    this._activeServeActor = actor;
+    const target = targetEntity || this._findBeggarChild();
+    const targetPos = target?.getComponent?.('transform')?.position || null;
+    const anchorLocal = this._tableAnchor(RELIEF_TABLE_PLACEMENT, RELIEF_TABLE_FALLBACK);
+    const offset = this._offset();
+    const tx = Number(targetPos?.x ?? (anchorLocal.x + (offset.x || 0))) || 0;
+    const ty = Number(targetPos?.y ?? (anchorLocal.y + (offset.y || 0))) || 0;
+
+    const transform = actor.getComponent?.('transform');
+    const standX = tx - 44;
+    const standY = ty - 8;
+    if (transform?.position && Math.hypot(transform.position.x - standX, transform.position.y - standY) > 24) {
+      transform.position.x = standX;
+      transform.position.y = standY;
+    }
+    const movement = actor.getComponent?.('movement');
+    if (movement?.velocity) { movement.velocity.x = 0; movement.velocity.y = 0; }
+    const sprite = actor.getComponent?.('sprite');
+    if (sprite) {
+      sprite.isWalking = false;
+      sprite.isStopping = false;
+      sprite.setDirectionFromVelocity?.(tx - (transform?.position?.x ?? standX), ty - (transform?.position?.y ?? standY));
+      const skeleton = actor.getComponent?.('skeleton');
+      const skelAsset = skeleton?.skeletonAsset || null;
+      if (skelAsset?.clips?.has?.('gather')) {
+        sprite.playAnimation?.('gather', true);
+        skeleton.playClip('gather', true);
+      } else if (sprite.animations?.has?.('gather')) {
+        sprite.playAnimation('gather', true);
+      }
+    }
+
+    const player = scene.playerEntity;
+    if (player && player !== actor && player.isDead !== true) {
+      const pMove = player.getComponent?.('movement');
+      if (pMove?.velocity) { pMove.velocity.x = 0; pMove.velocity.y = 0; }
+      const pSprite = player.getComponent?.('sprite');
+      if (pSprite) {
+        pSprite.isWalking = false;
+        pSprite.isStopping = false;
+        pSprite.playAnimation?.('idle', true);
+      }
+    }
+  }
 
   _presenter() {
     return this.scene.gatheringProgressPresenter || null;
   }
 
+  _progressActor() {
+    return this._activeServeActor || this._serveActor() || this.scene.playerEntity;
+  }
+
   _startProgress() {
-    this._presenter()?.handleEvent?.('started', { progress: 0 }, this.scene.playerEntity, PROGRESS_OWNER);
+    this._presenter()?.handleEvent?.('started', { progress: 0 }, this._progressActor(), PROGRESS_OWNER);
   }
 
   _progress(value) {
     this._presenter()?.handleEvent?.('progress', {
       progress: Math.max(0, Math.min(1, Number(value) || 0))
-    }, this.scene.playerEntity, PROGRESS_OWNER);
+    }, this._progressActor(), PROGRESS_OWNER);
   }
 
   _progressDone() {
-    this._presenter()?.handleEvent?.('completed', {}, this.scene.playerEntity, PROGRESS_OWNER);
+    this._presenter()?.handleEvent?.('completed', {}, this._progressActor(), PROGRESS_OWNER);
+    this._activeServeActor = null;
   }
 
   _updateInspection(dt) {
@@ -308,9 +384,10 @@ export class S02RitualFlow {
 
   _advanceBowl() {
     if (this.servedCount() === 0) {
-      // 首碗：单次交互（2026-11-29 裁定：发放步骤以旁白交代，不再六步教学），不新募信众
+      // 首碗：由张角本人递给孩童（玩家只在旁边看），单次交互旁白交代全程
       this.bowls = 1;
       this._busy = true;
+      this._performZhangjiaoServe(this._findBeggarChild());
       const request = this._submit('story.s02.porridge.served', { villagerId: 'S02-relief-child' });
       Promise.resolve(request)
         .then(() => {
@@ -319,7 +396,7 @@ export class S02RitualFlow {
           return Promise.resolve(this._joinBeggarChild()).catch(() => {});
         })
         .then(() => this._afterRitualAction({ recruit: false }))
-        .finally(() => { this._busy = false; });
+        .finally(() => { this._busy = false; this._activeServeActor = null; });
       this._tip(FIRST_BOWL_NARRATION, '旁白');
       return { ok: true, served: 1, villagerId: 'S02-relief-child' };
     }
@@ -328,13 +405,14 @@ export class S02RitualFlow {
 
   _giveCoin() {
     if (this.coinCount() === 0) {
-      // 首串：任务教学（后续对话链在任务侧），不新募信众
+      // 首串：由张角递给孩童（玩家旁观）
       this.coins = 1;
       this._busy = true;
+      this._performZhangjiaoServe(this._findBeggarChild());
       const request = this._submit('story.s02.coins.given', { index: 1 });
       Promise.resolve(request)
         .then(() => this._afterRitualAction({ recruit: false }))
-        .finally(() => { this._busy = false; });
+        .finally(() => { this._busy = false; this._activeServeActor = null; });
       this._tip('第一串铜钱剑递出。七枚铜钱缠作剑形，送的是平安。', '铜钱剑');
       return { ok: true, coins: 1 };
     }
@@ -342,19 +420,19 @@ export class S02RitualFlow {
   }
 
   /** 单份发放采集步（2026-12-01 二次裁定：点一次发 1 份=1 碗符水+1 串铜钱剑，
-   *  感化 1 名村民）：1 秒执行（通用进度条）；村民池空则发放收队。 */
+   *  感化 1 名村民）：1 秒执行（通用进度条挂张角）；村民池空则发放收队。 */
   _startReliefServe() {
     // 统兵上限：军团满员时新募信众无处入列——发放不启动（不感化村民、不扣粮草）。
-    // 拒绝码用触发器良性词表（notReady / notApplicable，见 TriggerSystem 幂等护栏）：
-    // 等同步骤级 if 跳过，不记触发失败、不刷红 DebugPanel——玩家提示由 tip 承担。
     if (!this._legionHasRoom()) {
       this._tip('军团已满员，新募信众无处入列，发放暂缓。', '发放');
       return { ok: false, code: 'notReady' };
     }
-    if (!this._pickConvertibleVillager()) {
+    const villager = this._pickConvertibleVillager();
+    if (!villager) {
       this._tip('村里能感化的村民都入列了，发放到此为止。', '发放');
       return { ok: false, code: 'notApplicable' };
     }
+    this._performZhangjiaoServe(villager);
     this._pending = { kind: 'relief', remaining: ACTION_CHANNEL_SECONDS };
     this._startProgress();
     this._tip('发放救济中…', '发放');
@@ -409,6 +487,7 @@ export class S02RitualFlow {
     }
     const villager = this._pickConvertibleVillager();
     if (!villager) { this._busy = false; return; }
+    this._performZhangjiaoServe(villager);
     this.bowls = this.servedCount() + 1;
     this.coins = this.coinCount() + 1;
     const request = Promise.resolve(this._submit('story.s02.porridge.served', { villagerId: villager.placementId }))

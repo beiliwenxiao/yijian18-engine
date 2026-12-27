@@ -1160,23 +1160,6 @@
           "y": 636.3677867773382
         },
         {
-          "group": "S01-skinning-knife",
-          "id": "S01-pickup-skinning-knife",
-          "kind": "item",
-          "overrides": {
-            "instanceId": "S01-tool-skinning-knife-1"
-          },
-          "ref": "tool.skinning_knife",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s01Survival.firstWolfKilled"
-          },
-          "type": "ref",
-          "x": 503.62954674005005,
-          "y": 617.4090826027533
-        },
-        {
           "count": {
             "blackboardKey": "storyState",
             "path": "s01Survival.firstWolfCount"

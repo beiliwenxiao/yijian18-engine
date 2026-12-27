@@ -12,6 +12,7 @@
 
 import { S02_HERO_RECRUITS, S02_HERO_PLACEMENT_PREFIX, S02_BEGGAR_PLACEMENT_ID, S02_YELLOW_CHILD_PLACEMENT_ID, S02_BEGGAR_GENERAL_TITLE } from './S02RitualFlow.js';
 import { SquadMemberComponent } from '../../../src/systems/ArmyCommandSystem.js';
+import { resolveActionClip } from '../../../src/animation/AnimationActionResolver.js';
 
 const STRAW_BED_PLACEMENT = 'S02-straw-bed';
 const ZHANGJIAO_STORY = Object.freeze({
@@ -197,6 +198,59 @@ export class S02GeneralRosterFlow {
   }
 
   /**
+   * 稻草铺上躺/坐锚点（世界系）：优先取 live 稻草铺实体位置（含组偏移/实际投影），
+   * 其次投影坐标 + 组级偏移，最后按 authored (415,458) + 场景块偏移兜底。
+   * 稻草铺立绘高 40（脚底锚点 y，铺面约在 y-40..y），锚点上移 12px 让躺/坐落在铺面而非下沿。
+   */
+  _resolveStrawBedPosition() {
+    const scene = this.host.scene;
+    const runtime = scene.context?.services?.placements || null;
+    const live = runtime?.findLivePlacementValue?.(STRAW_BED_PLACEMENT) || null;
+    const livePos = live?.getComponent?.('transform')?.position || live;
+    if (livePos && Number.isFinite(Number(livePos.x)) && Number.isFinite(Number(livePos.y))) {
+      return { x: Number(livePos.x), y: Number(livePos.y) - 12 };
+    }
+    const entry = (runtime?.placements || []).find(item => item?.id === STRAW_BED_PLACEMENT);
+    const groupOffset = entry ? runtime?.getGroupOffset?.(entry.group) : null;
+    const campOffset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
+    if (entry && Number.isFinite(Number(entry.x)) && Number.isFinite(Number(entry.y))) {
+      return {
+        x: Number(entry.x) + (Number(groupOffset?.x) || 0),
+        y: Number(entry.y) + (Number(groupOffset?.y) || 0) - 12
+      };
+    }
+    return { x: 415 + (campOffset.x || 0), y: 446 + (campOffset.y || 0) };
+  }
+
+  /** 强制从躺/坐姿态站起：清硬状态与默认剪辑覆盖，切当前朝向 idle 方向剪辑（裸名 idle 不存在时方向变体兜底）。 */
+  _standEntityUp(entity) {
+    if (!entity) return;
+    entity.plotDowned = false;
+    entity._posture = '';
+    entity._postureStandFrom = '';
+    entity._postureStandDurationMs = 0;
+    entity._postureWakeOnMove = false;
+    const movement = entity.getComponent?.('movement');
+    if (movement?.velocity) {
+      movement.velocity.x = 0;
+      movement.velocity.y = 0;
+    }
+    movement?.stop?.();
+    const sprite = entity.getComponent?.('sprite');
+    if (sprite) {
+      sprite.isWalking = false;
+      sprite.isStopping = false;
+    }
+    const skeleton = entity.getComponent?.('skeleton');
+    if (skeleton) skeleton.defaultClipOverride = null;
+    const asset = skeleton?.skeletonAsset || null;
+    const idleClip = (asset && resolveActionClip(asset, 'idle', sprite?.direction || 'down')?.clip)
+      || asset?.defaultClip || 'idle';
+    sprite?.playAnimation?.(idleClip, true);
+    skeleton?.playClip?.(idleClip, true);
+  }
+
+  /**
    * 附身张角（army.possess）：玩家操控实体从主角切到大贤良师。
    * bindPlayer 总绑定原语一次切换 playerEntity/相机/战斗/移动/背包/底栏/状态 HUD，
    * 近战系统单独补绑；主角置 plotDowned 观战（碰撞跳过 + AI 索敌免疫，不播倒地动画）。
@@ -232,31 +286,24 @@ export class S02GeneralRosterFlow {
     // 主角卧营养伤（M3.6 摆位增强 → 2026-11-29 用户裁定：挪到稻草铺上躺卧）：
     // 躺卧点跟随稻草铺放置点实际坐标（放置投影是世界系直接用），缺省回退常量位
     // （粥锅西侧 70px，局部系需加场景偏移）。任务对话开始后半坐（见 update 的 _halfSit 轮询）。
-    const campOffset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
-    const strawBed = (scene.context?.services?.placements?.placements || [])
-      .find(entry => entry?.id === STRAW_BED_PLACEMENT);
-    const cauldron = (scene.context?.services?.placements?.placements || [])
-      .find(entry => entry?.id === 'S02-porridge-cauldron');
+    const restPoint = this._resolveStrawBedPosition();
     const protagonistTransform = protagonist.getComponent?.('transform');
     if (protagonistTransform?.position) {
-      if (strawBed && Number.isFinite(Number(strawBed.x)) && Number.isFinite(Number(strawBed.y))) {
-        protagonistTransform.position.x = Number(strawBed.x);
-        protagonistTransform.position.y = Number(strawBed.y) + 4;
-      } else if (cauldron && Number.isFinite(Number(cauldron.x)) && Number.isFinite(Number(cauldron.y))) {
-        protagonistTransform.position.x = Number(cauldron.x) - 70;
-        protagonistTransform.position.y = Number(cauldron.y) + 12;
-      } else {
-        protagonistTransform.position.x = 501 + (campOffset.x || 0);
-        protagonistTransform.position.y = 468 + (campOffset.y || 0);
-      }
+      protagonistTransform.position.x = restPoint.x;
+      protagonistTransform.position.y = restPoint.y;
     }
     const protagonistSprite = protagonist.getComponent?.('sprite');
+    const protagonistSkeleton = protagonist.getComponent?.('skeleton');
+    if (protagonistSkeleton) protagonistSkeleton.defaultClipOverride = null;
+    protagonist._posture = '';
+    protagonist._postureStandFrom = '';
     if (protagonistSprite) {
       // 附身前玩家可能正处于行走状态，残留标记会让映射器自动起身清掉躺卧姿态
       protagonistSprite.isWalking = false;
       protagonistSprite.isStopping = false;
     }
-    protagonistSprite?.playAnimation?.('stretcher');
+    protagonistSprite?.playAnimation?.('stretcher', true);
+    protagonistSkeleton?.playClip?.('stretcher', true);
     // 躺卧中：昏迷开场保持躺姿，清醒对话开始后半坐起来（update 轮询）
     host._protagonistLying = true;
     host._protagonistHalfSat = false;
@@ -283,26 +330,22 @@ export class S02GeneralRosterFlow {
   releaseCommander() {
     const host = this.host;
     const scene = host.scene;
-    if (!host._possession) return { ok: true, idempotent: true };
-    const { protagonist, zhangjiao } = host._possession;
+    const possession = host._possession || null;
+    const protagonist = possession?.protagonist || scene.context?.player?.entity || scene.playerEntity;
+    const zhangjiao = possession?.zhangjiao || null;
     const layout = scene.context?.ui?.layout;
-    if (protagonist) {
-      protagonist.plotDowned = false;
-      // 恢复操控自动起身（2026-12-04 用户裁定：任务后玩家不应一直躺着）：
-      // force=true 打断 stretcher 循环 hold（躺卧期间 MovementSystem 等系统每帧写
-      // currentAnimation='idle'，非 force 同名请求会被 SpriteComponent 去重守卫吞掉）；
-      // 清半坐硬状态（_posture='sit' 若残留会钉住坐姿）。_postureWakeOnMove 兜底保留：
-      // 万一起身链被外部剪辑覆盖，玩家行走输入仍可打断保持回站立链。
-      protagonist._posture = '';
-      protagonist._postureStandFrom = '';
-      protagonist._postureWakeOnMove = true;
-      protagonist.getComponent?.('sprite')?.playAnimation?.('idle', true);
-      layout?.bindPlayer?.(protagonist, { syncCameraPosition: true, log: false });
-      scene.meleeAttackSystem?.setPlayerEntity?.(protagonist);
-    }
-    // 卧营养伤结束：清躺卧看护标志（看护只服务附身期，恢复操控后姿态交还玩家）
+    scene.playerDowned = false;
+    // 卧营养伤结束：先清看护标志（否则看护会在当帧把主角拉回躺/坐），再绑定与强制起身
     host._protagonistLying = false;
     host._protagonistHalfSat = false;
+    host._possession = null;
+    scene._possessionActive = false;
+    if (protagonist) {
+      this._standEntityUp(protagonist);
+      layout?.bindPlayer?.(protagonist, { syncCameraPosition: true, log: false });
+      scene.meleeAttackSystem?.setPlayerEntity?.(protagonist);
+      this._standEntityUp(protagonist);
+    }
     // 张角留驻营地（M4 行军段复用；兵败重开时 _ensureZhangjiaoEntity 幂等重建）
     if (zhangjiao) {
       const movement = zhangjiao.getComponent?.('movement');
@@ -310,7 +353,7 @@ export class S02GeneralRosterFlow {
         movement.velocity.x = 0;
         movement.velocity.y = 0;
       }
-      zhangjiao.getComponent?.('sprite')?.playAnimation?.('idle');
+      this._standEntityUp(zhangjiao);
       // 解除附身=收容归营（2026-12-12 用户反馈「张角跑哪里去了」）：此前释放后张角
       // 无 squad/无命令/无 AI——永远站在附身结束时玩家留下的任何位置（战场边角），
       // 军团收拢也收不到他。与 _enlistBeliever 同语义：入编军团 + hold 驻守稻草铺旁
@@ -325,13 +368,8 @@ export class S02GeneralRosterFlow {
         });
         scene.aiSystem?.deactivateAI?.(zhangjiao, 'defensive');
       }
-      const campOffset = scene._worldLoadResult?.worldIndex?.getOffset?.(scene.currentSceneId) || { x: 0, y: 0 };
-      const strawBed = (scene.context?.services?.placements?.placements || [])
-        .find(entry => entry?.id === STRAW_BED_PLACEMENT);
-      // 放置投影是世界系直接用；常量位是场景局部系需加偏移（与 possessCommander 同源）
-      const post = strawBed && Number.isFinite(Number(strawBed.x))
-        ? { x: Number(strawBed.x) + 40, y: Number(strawBed.y) + 8 }
-        : { x: 541 + (campOffset.x || 0), y: 476 + (campOffset.y || 0) };
+      const bedPoint = this._resolveStrawBedPosition();
+      const post = { x: bedPoint.x + 40, y: bedPoint.y + 20 };
       const command = zhangjiao.getComponent?.('commandState');
       if (command) {
         command.stance = 'hold';
@@ -339,8 +377,6 @@ export class S02GeneralRosterFlow {
         command.goal = null;
       }
     }
-    host._possession = null;
-    scene._possessionActive = false;
-    return { ok: true };
+    return { ok: true, idempotent: !possession };
   }
 }

@@ -126,7 +126,6 @@ export class SceneRenderPipeline {
       (_scene, ctx) => this.context?.presentation?.floatingTextManager
         ?.render?.(ctx, this.context?.camera?.instance || null),
       (scene, ctx) => scene.tutorialSystem?.render(ctx),
-      (_scene, ctx) => this.context?.ui?.dialogueBox?.render?.(ctx),
       (_scene, ctx) => this.context?.systems?.combat?.render?.(ctx),
       // 军阵状态徽章 + 减员动画（模块 16 阶段 3）：按有效编制层级展示数量/共享 HP 池
       (scene, ctx) => scene.formationHud?.render?.(ctx),
@@ -179,7 +178,9 @@ export class SceneRenderPipeline {
       // 营地营建叠加层：建造模式 ghost（选址锚点/栅栏环预览/调整高亮），无建造模式时零绘制
       (scene, ctx) => scene.campFoundation?.renderWorldOverlay?.(ctx),
       (scene, ctx) => { if (scene.isTransitioning) scene.renderTransition(ctx); },
-      (scene, ctx) => { if (scene.performanceMonitor?.enabled) scene.performanceMonitor.render(ctx); }
+      (scene, ctx) => { if (scene.performanceMonitor?.enabled) scene.performanceMonitor.render(ctx); },
+      // 对话框置顶：置于所有军队血条（FormationHud）、战斗 UI、指挥覆盖层之后绘制，避免血条压住对话框
+      (_scene, ctx) => this.context?.ui?.dialogueBox?.render?.(ctx)
     ];
     this.screenLayerNames = config?.screenLayerNames || Object.freeze([
       'renderAtmosphere',
@@ -188,7 +189,6 @@ export class SceneRenderPipeline {
       'renderCombatEffects',
       'renderFloatingText',
       'renderTutorial',
-      'renderDialogue',
       'renderCombatUi',
       'renderFormationHud',
       'renderMainBannerHud',
@@ -224,7 +224,8 @@ export class SceneRenderPipeline {
       'renderArmyCommandWheel',
       'renderCampBuildOverlay',
       'renderTransition',
-      'renderPerformanceMonitor'
+      'renderPerformanceMonitor',
+      'renderDialogue'
     ]);
     this.modalLayers = config?.modalLayers || [
       Object.assign((_scene, ctx) => this.context?.ui?.backpack?.render?.(ctx), { modalName: 'backpack' }),

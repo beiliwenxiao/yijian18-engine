@@ -950,6 +950,18 @@ export class S02ArmyRescueCoordinator {
     const protagonist = this._possession.protagonist || this.scene.playerEntity;
     const sprite = protagonist?.getComponent?.('sprite');
     if (!sprite) return;
+    // 躺卧/半坐期间钉在稻草铺铺面锚点：防止放置投影未就绪时的兜底坐标、碰撞分离或位置残留把主角留在铺外
+    const anchor = this.generalRoster?._resolveStrawBedPosition?.();
+    const transform = protagonist.getComponent?.('transform');
+    if (anchor && transform?.position) {
+      if (Math.abs(transform.position.x - anchor.x) > 0.5) transform.position.x = anchor.x;
+      if (Math.abs(transform.position.y - anchor.y) > 0.5) transform.position.y = anchor.y;
+      const movement = protagonist.getComponent?.('movement');
+      if (movement?.velocity) {
+        movement.velocity.x = 0;
+        movement.velocity.y = 0;
+      }
+    }
     sprite.isWalking = false;
     sprite.isStopping = false;
     const asset = protagonist?.getComponent?.('skeleton')?.skeletonAsset || null;
@@ -1460,6 +1472,7 @@ export class S02ArmyRescueCoordinator {
     // 苏醒：清躺卧/半坐标志
     this._protagonistLying = false;
     this._protagonistHalfSat = false;
+    this.generalRoster?._standEntityUp?.(scene.playerEntity);
     scene.armyCommandFlow?.system?.clearRescueTarget?.();
     this._active = false;
     // 开场赠礼（2026-12-01 用户裁定）：张角当面送主角红瓶×10 + 蓝瓶×10

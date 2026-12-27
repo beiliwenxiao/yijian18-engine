@@ -408,7 +408,7 @@ export class S01S02Coordinator {
     return false;
   }
 
-  /** 新链序：只投放破旧斧头（剥皮刀改由首狼被击败后在火堆旁经 spawnWhen 自行出现）。 */
+  /** 新链序：只投放破旧斧头（旧剥皮刀改由首狼死亡时随 lootTable 在尸体旁掉落）。 */
   async _revealWornAxe() {
     const survival = this._story().s01Survival || {};
     const axe = survival.axeFound === true || this._heldInstance('S01-tool-axe-1')
@@ -1022,7 +1022,7 @@ export class S01S02Coordinator {
    * 新链序（eatBerry 段）：吃下野果后投放破旧斧头。
    * 提交 story.s01.findAxe（事务 when 挂 berryEaten）→ 权威生成斧头；
    * 生成失败进入退避补偿（每帧恢复在 axeDropped 提交后兜底重试）。
-   * 剥皮刀不再在此投放——首狼被击败后经 spawnWhen(firstWolfKilled) 出现在火堆旁。
+   * 剥皮刀不再在此投放——改由首狼死亡时 lootTable 在尸体旁直接掉落。
    */
   async dropWornAxe() {
     if (this.scene.currentSceneId !== 'S01') return false;

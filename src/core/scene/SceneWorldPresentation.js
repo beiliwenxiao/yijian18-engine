@@ -110,6 +110,9 @@ export class SceneWorldPresentation {
     const showDistance = EntityRenderer2D.LABEL_SHOW_DISTANCE;
     for (const item of items) {
       if (item.picked) continue;
+      // ECS 地面掉落物由 EntityRenderer2D 在世界 Y-sort 队列按 transform 绘制（含 45° 斜放外观），
+      // 避免在此按缺省 item.x/y 二次绘制或画出 NaN 位置兜底块
+      if (item?.type === 'loot' && typeof item.getComponent === 'function') continue;
       const offset = this.getRenderOffset(item) || { x: 0, y: 0 };
       const x = item.x + (Number(offset.x) || 0);
       const y = item.y + (Number(offset.y) || 0);
