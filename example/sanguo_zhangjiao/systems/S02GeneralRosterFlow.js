@@ -226,6 +226,7 @@ export class S02GeneralRosterFlow {
   _standEntityUp(entity) {
     if (!entity) return;
     entity.plotDowned = false;
+    entity.storyImmortal = false;
     entity._posture = '';
     entity._postureStandFrom = '';
     entity._postureStandDurationMs = 0;

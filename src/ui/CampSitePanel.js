@@ -57,7 +57,8 @@ export class CampSitePanel extends UIElement {
     });
     this._defaultX = options.x || 320;
     this._defaultY = options.y || 430;
-    this._defaultWidth = options.width || 372;
+    this._defaultWidth = options.width || 680;
+    this.getViewportSize = typeof options.getViewportSize === 'function' ? options.getViewportSize : null;
     this.backgroundColor = options.backgroundColor || 'rgba(10, 16, 30, 0.92)';
     this.borderColor = options.borderColor || '#c49a52';
     this.getSnapshot = typeof options.getSnapshot === 'function' ? options.getSnapshot : null;
@@ -80,12 +81,20 @@ export class CampSitePanel extends UIElement {
   open() {
     this.visible = true;
     this._currentStep = 'params';
+    this._anchoredStep = '';
     this._hoverGateDir = null;
-    // 贴近下方按钮位置弹出（复位到默认锚点，避免上次拖动后位置偏离）
-    this.x = this._defaultX;
-    this.y = this._defaultY;
     this.width = this._defaultWidth;
+    this._anchorBottom(this.width === 324 ? 108 : 112);
     return true;
+  }
+
+  /** 贴屏幕最底部居中（覆盖底部技能按钮区域），切步骤高度变化时保持贴底。 */
+  _anchorBottom(height) {
+    const view = this.getViewportSize?.() || { width: 1280, height: 720 };
+    const viewW = Number(view.width) || 1280;
+    const viewH = Number(view.height) || 720;
+    this.x = Math.round((viewW - this.width) / 2);
+    this.y = Math.round(viewH - height - 4);
   }
 
   close() {
@@ -205,71 +214,99 @@ export class CampSitePanel extends UIElement {
       return;
     }
 
+    // 宽扁双栏布局：左栏样式 + 大小，右栏地形/状态/取消；整体贴在屏幕最底部覆盖技能按钮区
     const templates = Array.isArray(snapshot.templates) ? snapshot.templates : [];
-    const shapeRows = Math.max(1, Math.ceil(templates.length / SHAPE_CHIPS_PER_ROW));
-    const cursorBase = this.y + TITLE_HEIGHT + SECTION_GAP + ROW_HEIGHT / 2;
-    // 行数：营型（可多行）+ 尺寸 + 地形开关 + 状态 + 提示 + 动作
-    const totalRows = shapeRows + 5;
-    this.width = this._defaultWidth;
-    this.height = TITLE_HEIGHT + SECTION_GAP + totalRows * ROW_HEIGHT + PADDING_X;
-    this._renderFrame(ctx, '扎营选址 · ① 营地样式与大小');
+    const shapeRows = Math.max(1, Math.ceil(templates.length / 3));
+    const panelHeight = shapeRows > 1 ? 118 : 104;
+    this.width = this._defaultWidth || 700;
+    this.height = panelHeight;
+    if (this._anchoredStep !== step || this._anchoredHeight !== panelHeight) {
+      this._anchorBottom(panelHeight);
+      this._anchoredStep = step;
+      this._anchoredHeight = panelHeight;
+    }
+    this._renderFrame(ctx, '扎营选址 · ① 样式与大小（左键点地面落营）');
 
-    let cursorY = cursorBase;
-    this._renderShapeChips(ctx, snapshot, templates, cursorY);
-    cursorY += ROW_HEIGHT * shapeRows;
-    this._renderSizeChips(ctx, snapshot, cursorY);
-    cursorY += ROW_HEIGHT;
-    this._renderTerrainChip(ctx, snapshot, cursorY);
-    cursorY += ROW_HEIGHT;
-    this._renderStatus(ctx, snapshot, cursorY);
-    cursorY += ROW_HEIGHT;
-    this._renderHint(ctx, snapshot, cursorY);
-    cursorY += ROW_HEIGHT;
-    this._renderCancelOnly(ctx, cursorY);
+    const leftX = this.x + PADDING_X;
+    const baseY = this.y + 44;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.textAlign = 'left';
+    ctx.fillText('样式', leftX, baseY);
+    for (let i = 0; i < templates.length; i += 1) {
+      const template = templates[i];
+      const row = Math.floor(i / 3);
+      const col = i % 3;
+      const rect = { x: leftX + 34 + col * 86, y: baseY + row * 25 - 11, width: 80, height: 22 };
+      this._shapeChips.push({ ...rect, key: template.id });
+      this._templateChip(ctx, rect, template, snapshot.shapeId === template.id);
+    }
+
+    const sizeY = baseY + shapeRows * 25;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText('大小', leftX, sizeY);
+    let sizeX = leftX + 34;
+    for (const size of [{ radius: 540, label: '小' }, { radius: 660, label: '中' }, { radius: 780, label: '大' }]) {
+      const rect = { x: sizeX, y: sizeY - 11, width: 40, height: 22 };
+      this._sizeChips.push({ ...rect, radius: size.radius });
+      this._chip(ctx, rect, size.label, Number(snapshot.radius) === size.radius);
+      sizeX += 48;
+    }
+    ctx.font = '11px Microsoft YaHei, Arial';
+    ctx.fillStyle = VALUE_COLOR;
+    ctx.fillText(`半径${snapshot.radius}`, sizeX + 2, sizeY);
+
+    // 右栏：地形开关 / 状态 / 提示与取消
+    const rightX = this.x + 344;
+    ctx.font = '12px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText('地形', rightX, baseY);
+    this._terrainChip = { x: rightX + 34, y: baseY - 11, width: 88, height: 22 };
+    this._chip(ctx, this._terrainChip, snapshot.terrainFit !== false ? '贴合地形：开' : '贴合地形：关', snapshot.terrainFit !== false);
+    ctx.font = '11px Microsoft YaHei, Arial';
+    ctx.fillStyle = snapshot.valid === true ? OK_COLOR : BAD_COLOR;
+    ctx.fillText(String(snapshot.valid === true ? '✓ 当前位置可落营' : `✗ ${String(snapshot.reason || '此处不宜扎营').slice(0, 16)}`), rightX + 130, baseY);
+    ctx.fillStyle = CHIP_TEXT_ACTIVE;
+    ctx.fillText('虚影合适后到地图左键点一下即可', rightX, sizeY);
+    const cancelRect = { x: this.x + this.width - PADDING_X - 70, y: sizeY - 11, width: 70, height: 22 };
+    this._actionButtons.push({ ...cancelRect, action: 'cancel' });
+    this._chip(ctx, cancelRect, '取消', false);
   }
 
   _renderGateStep(ctx, snapshot) {
-    this.width = 324;
-    this.height = 238;
+    this.width = this._defaultWidth || 700;
+    this.height = 104;
+    if (this._anchoredStep !== 'gate' || this._anchoredHeight !== this.height) {
+      this._anchorBottom(this.height);
+      this._anchoredStep = 'gate';
+      this._anchoredHeight = this.height;
+    }
     this._renderFrame(ctx, '扎营选址 · ② 选择营门位置');
 
-    // 已锁定位置摘要行
     ctx.font = '12px Microsoft YaHei, Arial';
     ctx.fillStyle = OK_COLOR;
     ctx.textAlign = 'left';
-    ctx.fillText('✓ 位置与大小已确定，点选营门方位后直接扎营建设', this.x + PADDING_X, this.y + 48);
+    ctx.fillText('✓ 位置与大小已确定，点选营门方位后直接扎营建设', this.x + PADDING_X, this.y + 44);
 
-    // 十字罗盘按钮：上北、下南、左西、右东，地面同步高亮对应边
-    const cx = this.x + this.width / 2;
-    const cy = this.y + 122;
+    // 扁平行布局：四个方位按钮 + 上一步/取消同行排列
+    const rowY = this.y + 74;
     const currentDir = snapshot.gateDirection || 'south';
-    const items = [
-      { direction: 'north', label: '↑ 北门', rect: { x: cx - 46, y: cy - 54, width: 92, height: 26 } },
-      { direction: 'south', label: '↓ 南门', rect: { x: cx - 46, y: cy + 28, width: 92, height: 26 } },
-      { direction: 'west', label: '← 西门', rect: { x: cx - 138, y: cy - 13, width: 84, height: 26 } },
-      { direction: 'east', label: '→ 东门', rect: { x: cx + 54, y: cy - 13, width: 84, height: 26 } }
+    const dirs = [
+      { direction: 'north', label: '↑ 北门' },
+      { direction: 'south', label: '↓ 南门' },
+      { direction: 'west', label: '← 西门' },
+      { direction: 'east', label: '→ 东门' }
     ];
-    for (const item of items) {
-      this._gateChips.push({ ...item.rect, direction: item.direction });
-      this._chip(ctx, item.rect, item.label, currentDir === item.direction);
+    for (let i = 0; i < dirs.length; i += 1) {
+      const rect = { x: this.x + 16 + i * 112, y: rowY - 12, width: 104, height: 24 };
+      this._gateChips.push({ ...rect, direction: dirs[i].direction });
+      this._chip(ctx, rect, dirs[i].label, currentDir === dirs[i].direction);
     }
-    // 中心说明牌
-    ctx.fillStyle = 'rgba(35, 48, 85, 0.75)';
-    ctx.beginPath();
-    ctx.roundRect(cx - 42, cy - 11, 84, 22, 4);
-    ctx.fill();
-    ctx.font = '12px Microsoft YaHei, Arial';
-    ctx.fillStyle = LABEL_COLOR;
-    ctx.textAlign = 'center';
-    ctx.fillText('营门朝向', cx, cy + 0.5);
-    ctx.textAlign = 'left';
-
-    // 底部：上一步（退回重选位置）+ 取消
-    const bottomY = this.y + this.height - 24;
-    this._backChip = { x: this.x + PADDING_X, y: bottomY - 11, width: 90, height: 24 };
+    this._backChip = { x: this.x + this.width - 212, y: rowY - 12, width: 88, height: 24 };
     this._chip(ctx, this._backChip, '← 上一步', false);
     this._actionButtons = [
-      { x: this.x + this.width - PADDING_X - 82, y: bottomY - 11, width: 82, height: 24, action: 'cancel' }
+      { x: this.x + this.width - 110, y: rowY - 12, width: 96, height: 24, action: 'cancel' }
     ];
     this._chip(ctx, this._actionButtons[0], '取消选址', false);
   }

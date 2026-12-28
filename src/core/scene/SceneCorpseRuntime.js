@@ -45,12 +45,13 @@ export class SceneCorpseRuntime {
   }
 
   retain(entity, state = null) {
+    // 玩家本体除外；己方士兵（enemy/npc 类型友方小兵）统一转尸体并进入 10 秒衰减
     if (this.disposed || !entity || entity.type === 'player') return false;
     if (entity.isCorpse === true) {
       this._applyState(entity, state);
       return true;
     }
-    if (entity.type !== 'enemy') return false;
+    if (entity.type !== 'enemy' && entity.type !== 'npc') return false;
 
     const definition = entity.corpseDefinition || {};
     this.aiSystem?.unregisterAI?.(entity);
@@ -91,13 +92,9 @@ export class SceneCorpseRuntime {
     }
     this._initializeHarvestYield(entity, definition, state);
     this._applyState(entity, state);
-    // 尸体自动消失（2026-12-05 用户裁定）：定义声明 corpse.decaySeconds 即死亡转尸体时
-    // 启动衰减（10 秒后 tombstone 下架）。走 startDecay 既有门控——可采集尸体（狼尸等）
-    // 未采完时被 corpseNotDepleted 挡住，保持采集语义；无资源节点的尸体（县兵）直接衰减。
-    // 掉落物（lootTable）是独立实体，尸体下架不影响。
-    if (Number(definition.decaySeconds) > 0) {
-      this.startDecay(entity, { durationSeconds: Number(definition.decaySeconds) });
-    }
+    // 尸体自动消失：定义 corpse.decaySeconds 优先；未声明且非可采集资源的战斗尸体（含己方小兵）缺省 10 秒消失。
+    const decaySeconds = Number(definition.decaySeconds) > 0 ? Number(definition.decaySeconds) : 10;
+    this.startDecay(entity, { durationSeconds: decaySeconds });
     return true;
   }
 
@@ -116,7 +113,8 @@ export class SceneCorpseRuntime {
 
   /** 在已经完成并耗尽尸体资源节点的操作后启动衰减；同 operationId 可安全重放。 */
   startDecay(entity, { durationSeconds, operationId = null } = {}) {
-    if (this.disposed || entity?.isCorpse !== true || !entity?.placementId) {
+    // 动态生成的己方小兵常无 canonical placementId，同样允许 10 秒衰减
+    if (this.disposed || entity?.isCorpse !== true) {
       return { ok: false, code: 'corpseUnavailable' };
     }
     const node = entity.getComponent?.('resourceNode');
@@ -135,7 +133,7 @@ export class SceneCorpseRuntime {
 
   /** 由既有帧管线调用，禁止为尸体创建独立计时器。 */
   update(deltaTime) {
-    if (this.disposed || !this.retirePlacement) return 0;
+    if (this.disposed) return 0;
     const elapsed = Math.max(0, Number(deltaTime) || 0);
     const all = this.entityStore?.all || [];
     // 零分配热路径：按索引遍历（不再每帧拷贝实体数组），衰减字段原地递减；
@@ -154,13 +152,17 @@ export class SceneCorpseRuntime {
     let retired = 0;
     for (const entity of expired) {
       const decay = entity.corpseDecay;
-      const result = this.retirePlacement(entity, {
-        kind: 'corpse',
-        removed: true,
-        decayExpired: true,
-        decayStartedByOperationId: decay?.startedByOperationId || null
-      });
-      if (result?.ok === true) retired += 1;
+      // 先尝试 canonical 墓碑；动态小兵（无 placement 定义、墓碑返回 placementNotFound）直接移除实体兜底
+      const result = entity.placementId && this.retirePlacement
+        ? this.retirePlacement(entity, {
+          kind: 'corpse',
+          removed: true,
+          decayExpired: true,
+          decayStartedByOperationId: decay?.startedByOperationId || null
+        })
+        : null;
+      if (result?.ok !== true) this.entityStore?.remove?.(entity);
+      retired += 1;
     }
     return retired;
   }

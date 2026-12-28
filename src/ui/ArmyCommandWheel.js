@@ -69,12 +69,15 @@ export const ARMY_WHEEL_GATE_ITEMS = Object.freeze([
   Object.freeze({ key: 'close', label: '关门', angle: 90, kind: 'gate', mode: 'close' })
 ]);
 
-/** 主将大旗根页（十字 4 向）：上 招兵 / 右 军团调度 / 下 战场建造 / 左 旗帜控制。 */
+/** 主将大旗根页：招兵 / 打扫战场 / 军团调度 / 战场建造 / 旗帜控制 / 打开寨门 / 关闭寨门。 */
 export const ARMY_WHEEL_BANNER_ITEMS = Object.freeze([
   Object.freeze({ key: 'recruit', label: '招兵', kind: 'bannerRecruit' }),
+  Object.freeze({ key: 'cleanup', label: '打扫战场', kind: 'battlefieldCleanup' }),
   Object.freeze({ key: 'armyOrders', label: '军团调度', kind: 'submenu', page: 'armyOrders' }),
   Object.freeze({ key: 'construction', label: '战场建造', kind: 'submenu', page: 'construction' }),
-  Object.freeze({ key: 'bannerMode', label: '旗帜控制', kind: 'submenu', page: 'bannerMode' })
+  Object.freeze({ key: 'bannerMode', label: '旗帜控制', kind: 'submenu', page: 'bannerMode' }),
+  Object.freeze({ key: 'gateOpen', label: '打开寨门', kind: 'bannerGate', mode: 'open' }),
+  Object.freeze({ key: 'gateClose', label: '关闭寨门', kind: 'bannerGate', mode: 'close' })
 ]);
 
 /** 旗帜控制二级页：两个移动模式项（角度由 flow 覆盖或默认上下）。 */
@@ -86,7 +89,7 @@ export const ARMY_WHEEL_BANNER_MODE_ITEMS = Object.freeze([
 const PAGE_TITLES = Object.freeze({
   main: '战场指挥', formation: '阵型 · 伏兵', construction: '建造', gate: '营门',
   banner: '主将大旗', bannerMode: '旗帜控制', armyOrders: '军团调度',
-  muster: '招兵'
+  muster: '招兵', bannerGatePick: '选择寨门'
 });
 
 function angleDiff(a, b) {
@@ -205,7 +208,7 @@ export class ArmyCommandWheel {
   _isKnownPage(page) {
     return page === 'formation' || page === 'construction' || page === 'gate'
       || page === 'banner' || page === 'bannerMode' || page === 'armyOrders'
-      || page === 'muster' || page === 'main';
+      || page === 'muster' || page === 'bannerGatePick' || page === 'main';
   }
 
   _syncDisabledFromItems() {
@@ -265,6 +268,9 @@ export class ArmyCommandWheel {
     }
     if (page === 'muster') {
       return (this._dynamicPages.muster || []).map(item => ({ ...item }));
+    }
+    if (page === 'bannerGatePick') {
+      return (this._dynamicPages.bannerGatePick || []).map(item => ({ ...item }));
     }
     return ARMY_WHEEL_MAIN_ITEMS.map(item => ({ ...item }));
   }

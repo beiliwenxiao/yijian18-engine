@@ -768,7 +768,25 @@ export class EntityRenderer2D {
       const isBoss = entity.isBoss === true;
       const isSelected = this.isEntitySelected(entity) === true;
       const entityType = entity.type;
-      if (entityType === 'prop' || entityType === 'resourceNode' || entityType === 'loot') {
+      if (entityType === 'loot') {
+        // 地面掉落物常显中文名称（取定义中文名 itemData.name / NameComponent.name），方便辨认战利品
+        const lootLabel = String(entity.itemData?.name || entity.getComponent?.('name')?.name || '').trim();
+        if (lootLabel) {
+          ctx.save();
+          ctx.font = '11px Microsoft YaHei, Arial';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          const lw = ctx.measureText(lootLabel).width + 8;
+          ctx.fillStyle = 'rgba(12, 16, 24, 0.68)';
+          ctx.fillRect(x - lw / 2, y - height - 24, lw, 15);
+          ctx.fillStyle = '#f4e3b2';
+          ctx.fillText(lootLabel, x, y - height - 11);
+          ctx.restore();
+        }
+        this._renderInteractionPrompt(ctx, npc, x, y);
+        return;
+      }
+      if (entityType === 'prop' || entityType === 'resourceNode') {
         this._renderInteractionPrompt(ctx, npc, x, y);
         return;
       }

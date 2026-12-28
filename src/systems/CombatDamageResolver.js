@@ -167,7 +167,18 @@ export class CombatDamageResolver {
     const hpBefore = Number(stats.hp) || 0;
     const wasDead = hpBefore <= 0;
     stats.takeDamage(requestedDamage);
-    const hpAfter = Number(stats.hp) || 0;
+    let hpAfter = Number(stats.hp) || 0;
+    // 剧情「击败而非击杀」目标（如县尉击败后逃跑）：血量见底钳回 1 点并记击败请求，不进死亡/尸体链
+    if (target.defeatInsteadOfDeath === true && hpAfter <= 0) {
+      stats.hp = 1;
+      hpAfter = 1;
+      target._defeatRequested = true;
+    }
+    // 主角本体在非操控将领参战期间防剧情死亡（如 S02 主角协助张角作战）
+    if (target.storyImmortal === true && hpAfter <= 0) {
+      stats.hp = Math.max(1, Math.floor((Number(stats.maxHp) || 100) * 0.15));
+      hpAfter = stats.hp;
+    }
     const appliedDamage = Math.max(0, hpBefore - hpAfter);
     const isDead = hpAfter <= 0;
     const damageEvent = {
@@ -356,6 +367,14 @@ export class CombatDamageResolver {
      */
   handleDeath(entity, deathEvent = null) {
     const __combatHost = this.combat;
+    if (entity?.defeatInsteadOfDeath === true || entity?.storyImmortal === true) {
+      const targetStats = entity.getComponent?.('stats');
+      if (targetStats) targetStats.hp = Math.max(1, Number(targetStats.hp) || 1);
+      entity.isDying = false;
+      entity.isDead = false;
+      if (entity.defeatInsteadOfDeath === true) entity._defeatRequested = true;
+      return;
+    }
     Logger.log(`${entity.name || entity.id} 死亡`);
 
     // 清理该实体相关联的攻击预警（作为攻击者或作为目标），防长期运行泄漏

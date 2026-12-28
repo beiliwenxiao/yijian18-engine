@@ -3369,15 +3369,6 @@
         "action": "despawnPlacements",
         "params": {
           "selector": {
-            "group": "S02-revolt-county"
-          }
-        },
-        "stepId": "revolt-despawn-county"
-      },
-      {
-        "action": "despawnPlacements",
-        "params": {
-          "selector": {
             "id": "S02-grain-cart-1"
           }
         },
@@ -3429,19 +3420,19 @@
       {
         "action": "showTip",
         "params": {
-          "text": "县尉拨马便走，丢下一句「你们等着」。一百官兵横七竖八倒在村口——荒村，被一群饥民守住了。张角下令：全军就地扎营——打开军团面板点「扎营」寻找合适的地方立寨，营缘须靠近水源（村中水井或村南小溪）。"
+          "text": "县尉被击败，丢下兵器，带着残兵败将落荒而逃——荒村守住了。张角下令：全军就地扎营——打开军团面板点「扎营」寻找合适的地方立寨，营缘须靠近水源（村中水井或村南小溪）。"
         },
         "stepId": "revolt-win-tip"
       }
     ],
     "id": "trg_s02_revolt_win",
-    "name": "⑨ 起事：县尉 100 兵全灭——坐实起事、县尉逃走（清理施粥段物件）",
+    "name": "⑨ 起事：击败县尉——县尉掉落装备并率残兵溃逃（清理施粥段物件）",
     "once": true,
     "when": {
       "params": {
         "group": "S02-revolt-county"
       },
-      "type": "waveCleared"
+      "type": "s02.revolt.captainDefeated"
     }
   },
   {

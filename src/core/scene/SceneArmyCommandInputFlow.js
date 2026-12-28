@@ -840,6 +840,9 @@ export class SceneArmyCommandInputFlow {
     if (item.kind === 'construction') return this._beginPlacement({ kind: 'construction', commandKey: item.key }, source);
     if (item.kind === 'gate') return this._applyGateCommand(item.mode);
     if (item.kind === 'bannerRecruit') return this._applyBannerRecruit();
+    if (item.kind === 'battlefieldCleanup') return this._applyBattlefieldCleanup();
+    if (item.kind === 'bannerGate') return this._applyBannerGate(item.mode, null);
+    if (item.kind === 'bannerGateEntity') return this._applyBannerGate(item.mode, item.gateEntity);
     if (item.kind === 'bannerMoveMode') return this._applyBannerMoveMode(item.mode);
     if (item.kind === 'cycleMusterType') return this._cycleMusterType();
     if (item.kind === 'musterTier') return this._applyMusterTier(item);
@@ -870,6 +873,14 @@ export class SceneArmyCommandInputFlow {
         this._wheelLatched = true;
         return { ok: true, page: 'muster' };
       }
+    }
+    if (item.kind === 'bannerGate' && !item.gateEntity && this._collectCampGates().length > 1) {
+      // 多寨门：进入二级寨门选择菜单（单寨门则直接执行开关）
+      this._gatePickMode = item.mode;
+      this.wheel.enterPage('bannerGatePick', { pushCurrent: true });
+      this._syncBannerSubpage();
+      this._wheelLatched = true;
+      return { ok: true, page: 'bannerGatePick' };
     }
     if (item.keepOpen === true || item.kind === 'cycleMusterType') {
       const result = this._executeItem(item, source);
@@ -937,6 +948,8 @@ export class SceneArmyCommandInputFlow {
     this.wheel.setBannerMoveMode(this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow');
     if (page === 'armyOrders') {
       this._buildArmyOrdersDynamicItems();
+    } else if (page === 'bannerGatePick') {
+      this._buildBannerGatePickItems(this._gatePickMode || 'open');
     } else if (page === 'muster') {
       this._buildMusterDynamicItems();
       this.wheel.refreshPage();
@@ -1157,6 +1170,63 @@ export class SceneArmyCommandInputFlow {
   }
 
   /** 营门右键菜单：开门/关门（作用于右键时选中的营门实体）。 */
+  /** 当前营地全部存活寨门（带名称与当前开关状态，供大旗轮盘单门直开/多门二级选择共用）。 */
+  _collectCampGates() {
+    const scene = this.scene;
+    const entries = scene.campFoundation?._fenceEntities || [];
+    const gates = [];
+    const dirLabels = { north: '北门', south: '南门', east: '东门', west: '西门' };
+    for (const entry of entries) {
+      const entity = entry?.entity;
+      if (!entity || entity.campGate !== true || entity.isDead === true || entity.isDying === true) continue;
+      const open = scene.campFoundation?.isCampGateOpen?.(entity) === true;
+      const rawDir = String(entry.direction || entry.gateDirection || '').toLowerCase();
+      const baseLabel = dirLabels[rawDir] || (entry.label ? String(entry.label) : `寨门 ${gates.length + 1}`);
+      gates.push({ entity, label: `${baseLabel}（${open ? '已开' : '已关'}）`, open });
+    }
+    return gates;
+  }
+
+  _buildBannerGatePickItems(mode) {
+    const gates = this._collectCampGates();
+    const count = Math.max(1, gates.length);
+    const items = gates.map((gate, index) => ({
+      key: `gatePick-${gate.entity.id}`,
+      label: gate.label,
+      kind: 'bannerGateEntity',
+      mode: mode === 'close' ? 'close' : 'open',
+      gateEntity: gate.entity,
+      angle: -90 + (360 * index) / count,
+      hint: mode === 'close' ? `关闭${gate.label}` : `打开${gate.label}`
+    }));
+    this.wheel.setDynamicPage('bannerGatePick', items);
+  }
+
+  _applyBannerGate(mode, gateEntity = null) {
+    const gates = this._collectCampGates();
+    const scene = this.scene;
+    if (!gateEntity && gates.length === 0) {
+      scene._showScreenTip?.('当前还没有已建成的寨门。', { title: '寨门' });
+      return { ok: false, code: 'gateNotFound' };
+    }
+    const target = gateEntity || (gates.length === 1 ? gates[0].entity : null);
+    if (!target) return { ok: false, code: 'gateSelectionRequired' };
+    const prevEntity = this._gateWheelEntity;
+    this._gateWheelEntity = target;
+    const result = this._applyGateCommand(mode === 'close' ? 'close' : 'open');
+    this._gateWheelEntity = prevEntity;
+    if (result?.ok === true) {
+      scene._showScreenTip?.(mode === 'close' ? '寨门已关闭。' : '寨门已打开。', { title: '寨门' });
+    }
+    return result;
+  }
+
+  _applyBattlefieldCleanup() {
+    const result = this.scene.armyCommandFlow?.startBattlefieldCleanup?.()
+      || { ok: false, code: 'cleanupUnavailable' };
+    return result;
+  }
+
   _applyGateCommand(mode) {
     const scene = this.scene;
     const entity = this._gateWheelEntity || this._selectedCampGate();

@@ -363,7 +363,9 @@ export class SceneGameplaySystemAssembler {
             runtimeState: { definitionId, quantity },
             transform: { x: dropX, y: dropY },
             presentation: {
-              name: item.dropVisual === 'moneyBag' ? '钱袋' : (item.name || definitionId),
+              // 名称由 ItemRuntimeFactory 取定义中文名（definition.name）；此前传 item.name（lootTable 缺省回退成英文 itemId）
+              // 会把「北军环首刀」覆盖成 weapon.s03.han_ring_blade。只有钱袋这类外观别名才传自定义名。
+              ...(item.dropVisual === 'moneyBag' ? { name: '钱袋' } : {}),
               ...(item.dropVisual ? { dropVisual: item.dropVisual } : {})
             }
           });

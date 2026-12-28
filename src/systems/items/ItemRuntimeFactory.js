@@ -79,6 +79,7 @@ export class ItemRuntimeFactory {
     if (!checked.ok) throw this._validationError(checked.errors);
     const definition = this.resolveDefinition(checked.state.definitionId);
     const projected = this.projectPresentation(definition, presentation);
+    // 名称优先取物品定义中文名（presentation.name 为显式别名，如「钱袋」；兜底才用 definitionId）
     const displayName = checked.state.mutable?.customName || presentation?.name || definition?.name || checked.state.definitionId;
     const entity = new Entity(entityId || `ground-drop-${checked.state.instanceId || checked.state.definitionId}`, 'loot');
     entity.addComponent(new TransformComponent(Number(transform.x) || 0, Number(transform.y) || 0));
@@ -97,6 +98,7 @@ export class ItemRuntimeFactory {
     }
     const definitionId = checked.state.definitionId;
     const dropVisual = presentation.dropVisual || checked.state.mutable?.dropVisual || null;
+    entity.name = displayName;
     entity.itemId = definitionId;
     entity.definitionId = definitionId;
     entity.itemData = {

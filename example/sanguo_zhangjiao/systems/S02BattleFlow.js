@@ -27,6 +27,7 @@
 import { normalizeBattleScale } from '../../../src/systems/BattleScale.js';
 import { isPoolExhausted, planRefill, recordPoolDeaths } from '../../../src/systems/BattlePoolReserve.js';
 import { celebrateBattleVictory } from './SanguoUnitCelebration.js';
+import { SquadMemberComponent } from '../../../src/ecs/components/SquadMemberComponent.js';
 
 /** 围剿规模：走全局 scale 语义（pool/screen），S02 自实现按 1000 池 / 同屏上限 2000（决战段）。 */
 const RAID_SCALE = normalizeBattleScale({ pool: 1000, screen: 2000 });
@@ -115,11 +116,199 @@ export class S02BattleFlow {
   startRevolt() {
     this._revoltStarted = true;
     this._applyAllyAssaultDefault();
+    this._enrollProtagonistInRevolt();
     if (this._story().s02RevoltConfirmed === true) return { ok: true, idempotent: true };
     this._activateGroup('S02-revolt-county');
     this._activateGroup('S02-revolt-leader');
-    this._tip('县尉的一百官兵压了上来。你操控张角，带二十名黄巾死战——这一战没有退路。', '⑨ 起事');
+    this._prepareCaptainDefeatFlee();
+    this._tip('县尉的一百官兵压了上来。你操控张角，主角也随军出战——击败县尉就能打跑他们！', '⑨ 起事');
     return { ok: true };
+  }
+
+  /** 主角本体加入起事战斗：从稻草铺躺卧/半坐看护中解放出来，作为将领入编参战（控制权仍是张角）。 */
+  _enrollProtagonistInRevolt() {
+    const scene = this.scene;
+    const coordinator = scene.s02ArmyRescueCoordinator || null;
+    const possession = coordinator?._possession || null;
+    // 主角本体 = 附身时的 protagonist；无附身记录时取 context.player.entity（前提不是当前操控张角）
+    const protagonist = possession?.protagonist || scene.context?.player?.entity || null;
+    if (!protagonist || protagonist === scene.playerEntity || protagonist.isDead === true) return;
+    // 只关闭躺卧看护与位置钉住，不解除对张角的附身绑定（_possession 保留）
+    coordinator._protagonistLying = false;
+    coordinator._protagonistHalfSat = false;
+    coordinator.generalRoster?._standEntityUp?.(protagonist);
+    protagonist.storyImmortal = true;
+    protagonist.isGeneral = true;
+    protagonist.plotDowned = false;
+    const legionId = scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || 'army.s02.column';
+    if (!protagonist.getComponent?.('squadMember')) {
+      protagonist.addComponent?.(new SquadMemberComponent({ armyId: legionId, formationIndex: 88 }));
+    } else {
+      protagonist.getComponent('squadMember').armyId = legionId;
+    }
+    const system = scene.armyCommandFlow?.system || null;
+    if (system) {
+      system.registerUnit?.(protagonist, { armyId: legionId, formationIndex: 88, unitClass: 'melee' });
+      const unit = system.units?.get?.(protagonist.id);
+      if (unit) unit.armyId = legionId;
+    }
+    const command = protagonist.getComponent?.('commandState');
+    if (command) { command.stance = 'assault'; command.goal = null; command.post = null; }
+    // 由军团姿态机统一驱动移动与普攻，避免 AI 徘徊与军团指令双驱动
+    scene.aiSystem?.deactivateAI?.(protagonist, protagonist.aiType || 'defensive');
+  }
+
+  _prepareCaptainDefeatFlee() {
+    const captain = this._findRevoltCaptain();
+    if (captain && captain.isDead !== true && captain._defeatFleeTriggered !== true) {
+      captain.defeatInsteadOfDeath = true;
+    }
+  }
+
+  _findRevoltCaptain() {
+    const store = this.scene.entityStore;
+    const byId = store?.getById?.('S02-revolt-captain');
+    if (byId && byId.isCorpse !== true) return byId;
+    return (store?.enemies || []).find(entity =>
+      entity?.isDead !== true && entity?.isCorpse !== true
+      && String(entity?.placementId || '') === 'S02-revolt-captain') || null;
+  }
+
+  /** 每帧推进：县尉被击败检测 + 溃逃敌军位移与离场清理。 */
+  _tickRevoltBattle(dt) {
+    if (this._story().s02RevoltConfirmed === true) {
+      // 事实已落账后若仍有未逃跑的残兵（如读档恢复），补一次逃跑驱赶
+      if (!this._routeFinished) this.finishRevolt();
+    } else if (this._revoltStarted) {
+      this._revoltScanAcc = (this._revoltScanAcc || 0) + dt;
+      if (this._revoltScanAcc >= 0.1) {
+        this._revoltScanAcc = 0;
+        const captain = this._findRevoltCaptain();
+        if (captain && captain._defeatFleeTriggered !== true) captain.defeatInsteadOfDeath = true;
+        const captainHp = Number(captain?.getComponent?.('stats')?.hp) || 0;
+        const captainMaxHp = Number(captain?.getComponent?.('stats')?.maxHp) || 130;
+        if (captain && (captain._defeatRequested === true || captainHp <= Math.max(1, captainMaxHp * 0.12))) {
+          this._onCountyCaptainDefeated(captain);
+        } else if (!captain) {
+          // 极端兜底：县尉实体已不在场（旧逻辑被直接移除）也按击退结算，杜绝卡关
+          this._onCountyCaptainDefeated(null);
+        }
+      }
+    }
+    const fleeing = this._fleeingUnits || [];
+    if (!fleeing.length) return;
+    const playerPos = this.scene.playerEntity?.getComponent?.('transform')?.position || { x: 0, y: 0 };
+    for (let index = fleeing.length - 1; index >= 0; index -= 1) {
+      const entry = fleeing[index];
+      const entity = entry.entity;
+      if (!entity || entity.isCorpse === true) { fleeing.splice(index, 1); continue; }
+      entry.age += dt;
+      const transform = entity.getComponent?.('transform');
+      const movement = entity.getComponent?.('movement');
+      if (!transform?.position || !movement) { fleeing.splice(index, 1); continue; }
+      if (movement.enabled === false) movement.enabled = true;
+      const dx = transform.position.x - (entry.awayFromX ?? playerPos.x);
+      const dy = transform.position.y - (entry.awayFromY ?? playerPos.y);
+      const len = Math.hypot(dx, dy) || 1;
+      const dirX = entry.dirX ?? (dx / len);
+      const dirY = entry.dirY ?? (dy / len);
+      const speed = entry.speed || 135;
+      movement.velocity = { x: dirX * speed, y: dirY * speed };
+      entity.getComponent?.('sprite')?.playAnimation?.('walk');
+      const distFromStart = Math.hypot(transform.position.x - entry.startX, transform.position.y - entry.startY);
+      entry.checkAcc = (entry.checkAcc || 0) + dt;
+      if (entry.checkAcc >= 1) {
+        entry.checkAcc = 0;
+        const moved = Number.isFinite(entry.lastX) ? Math.hypot(transform.position.x - entry.lastX, transform.position.y - entry.lastY) : 999;
+        entry.lastX = transform.position.x;
+        entry.lastY = transform.position.y;
+        entry.stuckTicks = moved < 12 ? (entry.stuckTicks || 0) + 1 : 0;
+      }
+      if (distFromStart >= 720 || entry.age >= 15 || (entry.stuckTicks || 0) >= 2) {
+        this._removeFleeingEntity(entity);
+        fleeing.splice(index, 1);
+      }
+    }
+  }
+
+  _startEntityFlee(entity, speedScale = 1.25) {
+    if (!entity || entity._routFleeStarted === true) return;
+    entity._routFleeStarted = true;
+    entity.isDefeatedFleeing = true;
+    entity.noAttack = true;
+    entity.defeatInsteadOfDeath = false;
+    entity.storyImmortal = false;
+    const playerPos = this.scene.playerEntity?.getComponent?.('transform')?.position || { x: 0, y: 0 };
+    const pos = entity.getComponent?.('transform')?.position || { x: 0, y: 0 };
+    // 向远离玩家方向溃逃（略带自身散开，避免叠成一条线）
+    const jitterAngle = ((String(entity.id || '').length % 7) - 3) * 0.18;
+    const baseAngle = Math.atan2(pos.y - playerPos.y, pos.x - playerPos.x) + jitterAngle;
+    this.scene.armyCommandFlow?.system?.unregisterUnit?.(entity);
+    this.scene.aiSystem?.deactivateAI?.(entity, entity.aiType || 'aggressive');
+    entity.aiActive = false;
+    entity.getComponent?.('combat')?.clearTarget?.();
+    const movement = entity.getComponent?.('movement');
+    const baseSpeed = Number(movement?.speed || entity.getComponent?.('stats')?.speed) || 85;
+    if (!this._fleeingUnits) this._fleeingUnits = [];
+    this._fleeingUnits.push({
+      entity,
+      age: 0,
+      startX: pos.x,
+      startY: pos.y,
+      awayFromX: playerPos.x,
+      awayFromY: playerPos.y,
+      dirX: Math.cos(baseAngle),
+      dirY: Math.sin(baseAngle),
+      speed: Math.max(110, baseSpeed * speedScale)
+    });
+  }
+
+  _removeFleeingEntity(entity) {
+    if (!entity) return;
+    const placementId = entity.placementId || entity.id;
+    const runtime = this.scene.context?.services?.placements || null;
+    try {
+      if (placementId) runtime?.despawn?.({ id: placementId });
+    } catch { /* 动态单位无放置定义时直接移除 */ }
+    this.scene.entityStore?.remove?.(entity);
+  }
+
+  _onCountyCaptainDefeated(captain) {
+    if (this._revoltWinTriggered || this._story().s02RevoltConfirmed === true) return;
+    this._revoltWinTriggered = true;
+    if (captain) {
+      captain._defeatFleeTriggered = true;
+      captain._defeatRequested = false;
+      captain.isDead = false;
+      captain.isDying = false;
+      captain.plotDowned = false;
+      const stats = captain.getComponent?.('stats');
+      if (stats) stats.hp = Math.max(1, Math.floor((Number(stats.maxHp) || 100) * 0.15));
+      // 掉落武器装备（lootTable 含必掉环首刀 + 铜钱/钱袋；有佩戴装备一并掉落）
+      const pos = captain.getComponent?.('transform')?.position || { x: 0, y: 0 };
+      const combat = this.scene.combatSystem;
+      const drops = combat?.generateLoot ? combat.generateLoot(captain) : [];
+      if (!drops.some(d => d.itemId === 'weapon.s03.han_ring_blade')) {
+        drops.push({ itemId: 'weapon.s03.han_ring_blade', name: '北军环首刀', quantity: 1 });
+      }
+      const equipment = captain.getComponent?.('equipment');
+      for (const item of Object.values(equipment?.slots || {})) {
+        const itemId = item?.item?.id || item?.item?.definitionId || item?.id || null;
+        if (itemId && !drops.some(d => d.itemId === itemId)) drops.push({ itemId, quantity: 1, name: item?.item?.name || undefined });
+      }
+      if (combat?.onLootDrop && drops.length) combat.onLootDrop(pos, drops);
+      this._startEntityFlee(captain, 1.4);
+    }
+    // 剩余县兵全部溃逃（非全灭，也不原地直接消失）
+    for (const entity of [...(this.scene.entityStore?.all || [])]) {
+      const pid = String(entity?.placementId || '');
+      if (!pid.startsWith('S02-revolt-county') && !pid.startsWith('S02-revolt-leader')) continue;
+      if (entity.isDead === true || entity.isDying === true || entity.isCorpse === true) continue;
+      this._startEntityFlee(entity, 1.3);
+    }
+    // 触发器统一走胜利结算（提交 story.s02.revolt.confirmed、解除附身交回操控权、清理施粥物件）
+    const triggers = this.scene.triggerSystem || this.scene.gameLoader?.triggerSystem || null;
+    triggers?.fire?.('s02.revolt.captainDefeated', { group: 'S02-revolt-county' });
   }
 
   /**
@@ -153,18 +342,20 @@ export class S02BattleFlow {
     }
   }
 
-  /** ⑨ 收尾：县尉兵败逃走（不打死），留作围剿与官军线的引线。 */
+  /** ⑨ 收尾：不立即清场——尚未进入溃逃的县尉/县兵转为逃跑（跑出战场后自行消失），己方欢呼。 */
   finishRevolt() {
-    const runtime = this.scene.context?.services?.placements;
-    runtime?.despawn?.({ group: 'S02-revolt-leader' });
-    runtime?.despawn?.({ group: 'S02-revolt-county' });
+    for (const entity of [...(this.scene.entityStore?.all || [])]) {
+      const pid = String(entity?.placementId || '');
+      if (!pid.startsWith('S02-revolt-county') && !pid.startsWith('S02-revolt-leader')) continue;
+      if (entity.isDead === true || entity.isDying === true || entity.isCorpse === true) continue;
+      this._startEntityFlee(entity, entity.isBoss === true ? 1.4 : 1.3);
+    }
+    this._routeFinished = true;
     // ⑨ 起事胜利：场上己方存活士兵握拳挥舞 + 头顶「胜利！胜利！」
-    if (this._revoltVictoryCelebrated !== true) {
+    if (this._revoltVictoryCelebrated !== true && this._revoltStarted === true) {
       this._revoltVictoryCelebrated = true;
       celebrateBattleVictory(this.scene);
     }
-    // 广宗易主已迁移到 S09 攻城战胜利时点（S09RefugeeCoordinator._updateGuangzongAssault）——
-    // 荒村起事只是起义爆发，广宗要打下来才归黄巾（方案 A，2026-11-30）
     return { ok: true };
   }
 
@@ -302,6 +493,7 @@ export class S02BattleFlow {
   /** 每帧（SceneLifecycle 的 S02 分支）推进补员与斩将判定。 */
   update(deltaTime) {
     this._keepAccusationDormant();
+    this._tickRevoltBattle(Math.max(0, Number(deltaTime) || 0));
     // 自愈（2026-12-10）：开战事实已落但战斗会话未初始化 → 按 story 分支补启动。
     // 旧档曾因开战链的 army.possess 步骤失败中断后续步骤（附身失败=任务卡死），或
     // 加入线改为不自动附身后旧档卡在「s02RaidFight=true 但无会话」——这里幂等拉起。

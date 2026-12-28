@@ -25,6 +25,7 @@
  */
 import { FramePhase } from './GameSceneRuntime.js';
 import { ArmyCommandSystem } from '../../systems/ArmyCommandSystem.js';
+import { ITEM_LIFECYCLE_COMMANDS } from '../../systems/ItemLifecycleService.js';
 
 export class SceneArmyCommandFlow {
   /**
@@ -145,6 +146,7 @@ export class SceneArmyCommandFlow {
     this._handleCombatEdge();
     if (profile) { profile.armyCommandFlowPre = performance.now() - phaseAt; phaseAt = performance.now(); }
     this.system.update(deltaTime, undefined, profile);
+    this._updateBattlefieldCleanup(deltaTime);
     if (profile) { profile.armyCommandSystemUpdate = performance.now() - phaseAt; phaseAt = performance.now(); }
     this._syncLegionId();
     this._wireAdmission();
@@ -273,6 +275,184 @@ export class SceneArmyCommandFlow {
       if (registered && registered.armyId !== member.armyId) registered.armyId = member.armyId;
     }
     this._applyArmyDefaultStances();
+  }
+
+  /** 打扫战场开关（再次点击取消）：小兵自动捡地面物品（走 item.pickup 事务归当前主将所得）并清理普通战斗尸体。 */
+  startBattlefieldCleanup() {
+    if (this._cleanupState) {
+      this._stopBattlefieldCleanup();
+      this.scene._showScreenTip?.('已取消打扫战场。', { title: '打扫战场' });
+      return { ok: true, cancelled: true };
+    }
+    this._cleanupState = {
+      savedStance: new Map(), claims: new Map(), assignments: new Map(),
+      scanAcc: 1, idleTime: 0, seq: 0, boot: Math.random().toString(36).slice(2, 8), remainingTargets: 0
+    };
+    this.scene._showScreenTip?.('打扫战场：小兵自动拾取战利品归入主将行囊，并收殓普通士兵尸体。再次点「打扫战场」可取消。', { title: '打扫战场' });
+    return { ok: true, active: true };
+  }
+
+  _stopBattlefieldCleanup() {
+    const state = this._cleanupState;
+    if (!state) return;
+    for (const unitId of state.assignments.keys()) {
+      const entity = this.scene.entityStore?.getById?.(unitId);
+      const command = entity?.getComponent?.('commandState');
+      if (command) command.goal = null;
+    }
+    for (const [unitId, stance] of state.savedStance.entries()) {
+      const entity = this.scene.entityStore?.getById?.(unitId);
+      const command = entity?.getComponent?.('commandState');
+      if (command && command.stance === 'hold') command.stance = stance || 'hold';
+    }
+    this._cleanupState = null;
+  }
+
+  _releaseCleanupAssignment(unitId, state) {
+    const assignment = state.assignments.get(unitId);
+    if (assignment?.targetId != null && state.claims.get(assignment.targetId) === unitId) {
+      state.claims.delete(assignment.targetId);
+    }
+    state.assignments.delete(unitId);
+    const entity = this.scene.entityStore?.getById?.(unitId);
+    const command = entity?.getComponent?.('commandState');
+    if (command && command.stance === 'hold') command.goal = null;
+  }
+
+  _updateBattlefieldCleanup(deltaTime) {
+    const state = this._cleanupState;
+    if (!state) return;
+    const scene = this.scene;
+    const commander = scene.playerEntity;
+    if (!commander || commander.isDead === true) { this._stopBattlefieldCleanup(); return; }
+    const dt = Math.max(0, Number(deltaTime) || 0);
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    // 1) 逐帧校验已派发单位：目标失效则释放；贴近目标即结算拾取/收尸
+    for (const [unitId, assignment] of [...state.assignments.entries()]) {
+      const unitEntity = scene.entityStore?.getById?.(unitId);
+      const target = assignment.target;
+      const targetPos = target?.getComponent?.('transform')?.position || (target && Number.isFinite(target.x) ? target : null);
+      const unitPos = unitEntity?.getComponent?.('transform')?.position;
+      const targetGone = !target || (assignment.kind === 'item' && target.picked === true)
+        || (assignment.kind === 'corpse' && target.isCorpse !== true);
+      if (!unitEntity || unitEntity.isDead === true || unitEntity.isDying === true || !unitPos || !targetPos || targetGone) {
+        this._releaseCleanupAssignment(unitId, state);
+        continue;
+      }
+      // 清理途中贴向目标时若已进入警戒战斗，由姿态机先接敌；脱战后再继续走向 goal
+      const dist = Math.hypot(targetPos.x - unitPos.x, targetPos.y - unitPos.y);
+      if (dist > 38) {
+        const command = unitEntity.getComponent?.('commandState');
+        if (command && (!command.goal || Math.hypot(command.goal.x - targetPos.x, command.goal.y - targetPos.y) > 8)) {
+          command.goal = { x: targetPos.x, y: targetPos.y };
+        }
+        continue;
+      }
+      this._releaseCleanupAssignment(unitId, state);
+      if (assignment.kind === 'item') {
+        const gateway = scene.sceneRuntime?.commandGateway;
+        if (gateway) {
+          target._cleanupInFlight = true;
+          const quantity = Math.max(1, Math.floor(Number(target.quantity || target.getComponent?.('itemProjection')?.quantity) || 1));
+          Promise.resolve(gateway.execute({
+            intentType: ITEM_LIFECYCLE_COMMANDS.PICKUP,
+            actorRef: commander.id,
+            operationId: `cleanup:${state.boot}:${++state.seq}`,
+            payload: { groundId: target.id, quantity }
+          })).then(result => {
+            target._cleanupInFlight = false;
+            const ok = result?.ok === true || result?.committed === true || result?.status === 'committed';
+            if (!ok) target._cleanupRetryAt = now + 3000;
+          }).catch(() => { target._cleanupInFlight = false; target._cleanupRetryAt = now + 3000; });
+        }
+      } else {
+        const placements = scene.context?.services?.placements || null;
+        let removedByPlacement = false;
+        try {
+          if (target.placementId && placements?.tombstonePlacement) {
+            const res = placements.tombstonePlacement(target.placementId, { reason: 'battlefieldCleanup' });
+            removedByPlacement = res?.ok === true;
+          }
+        } catch { /* 无 canonical 放置时直接移除 */ }
+        if (!removedByPlacement) scene.entityStore?.remove?.(target);
+      }
+    }
+
+    // 2) 0.25 秒扫描补派新目标（最多并发 16 名搬运小兵，避免全军拥挤）
+    state.scanAcc += dt;
+    if (state.scanAcc < 0.25) return;
+    const stepDt = state.scanAcc;
+    state.scanAcc = 0;
+    const legionId = this._legionId();
+    const anchor = commander.getComponent?.('transform')?.position || { x: 0, y: 0 };
+    const maxRangeSq = 1000 * 1000;
+    const inRange = p => p && ((p.x - anchor.x) ** 2 + (p.y - anchor.y) ** 2) <= maxRangeSq;
+    const targets = [];
+    for (const list of [scene.entityStore?.equipmentItems || [], scene.entityStore?.pickups || []]) {
+      for (const item of list) {
+        if (!item || item.picked === true || item._cleanupInFlight === true) continue;
+        if (item._cleanupRetryAt && item._cleanupRetryAt > now) continue;
+        const pos = item.getComponent?.('transform')?.position || (Number.isFinite(item.x) ? item : null);
+        if (!pos || !inRange(pos)) continue;
+        if (!state.claims.has(item.id)) targets.push({ kind: 'item', target: item, pos });
+      }
+    }
+    for (const entity of scene.entityStore?.all || []) {
+      if (entity?.isCorpse !== true || entity._cleanupInFlight === true) continue;
+      const node = entity.getComponent?.('resourceNode');
+      // 有未采完资源节点的可采集尸体（如狼皮任务狼尸）留给玩家剥皮，小兵不碰
+      if (node && node.depleted !== true && Number(node.remaining) > 0) continue;
+      const pos = entity.getComponent?.('transform')?.position;
+      if (!inRange(pos)) continue;
+      if (!state.claims.has(entity.id)) targets.push({ kind: 'corpse', target: entity, pos });
+    }
+    state.remainingTargets = targets.length;
+    const freeUnits = [];
+    for (const unit of this.system.units.values()) {
+      if (!legionId || unit.armyId !== legionId) continue;
+      const entity = unit.entity;
+      if (!entity || entity.isDead === true || entity.isDying === true || entity.isMainBanner === true || entity.isGeneral === true) continue;
+      if (entity === commander || state.assignments.has(entity.id)) continue;
+      const command = entity.getComponent?.('commandState');
+      if (!command || command.carryState) continue;
+      freeUnits.push(entity);
+    }
+    const pairs = Math.min(16, targets.length, freeUnits.length);
+    for (let index = 0; index < pairs; index += 1) {
+      // 贪心最近配对：给当前空闲小兵找最近的未认领目标
+      const worker = freeUnits[index];
+      const workerPos = worker.getComponent?.('transform')?.position || anchor;
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let t = index; t < targets.length; t += 1) {
+        if (state.claims.has(targets[t].target.id)) continue;
+        const tp = targets[t].pos;
+        const d = (tp.x - workerPos.x) ** 2 + (tp.y - workerPos.y) ** 2;
+        if (d < bestDist) { bestDist = d; bestIdx = t; }
+      }
+      const chosen = targets[bestIdx];
+      if (!chosen || state.claims.has(chosen.target.id)) continue;
+      targets[bestIdx] = targets[index];
+      targets[index] = chosen;
+      const command = worker.getComponent('commandState');
+      if (!state.savedStance.has(worker.id)) state.savedStance.set(worker.id, command.stance || 'hold');
+      command.stance = 'hold';
+      command.post = null;
+      command.goal = { x: chosen.pos.x, y: chosen.pos.y };
+      state.claims.set(chosen.target.id, worker.id);
+      state.assignments.set(worker.id, { kind: chosen.kind, target: chosen.target, targetId: chosen.target.id });
+    }
+
+    if (state.assignments.size === 0 && state.remainingTargets === 0) {
+      state.idleTime += stepDt;
+      if (state.idleTime >= 1.5) {
+        this._stopBattlefieldCleanup();
+        scene._showScreenTip?.('战场打扫完毕，捡到的战利品已归入您的行囊。', { title: '打扫战场' });
+      }
+    } else {
+      state.idleTime = 0;
+    }
   }
 
   /** 军团 id（companionRule.armyId；场景 playerArmyId 优先，其次名册系统自带）。 */

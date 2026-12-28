@@ -104,6 +104,10 @@ function blendPostureProfiles(fromProfile, toProfile, t) {
  * @param {number} now - performance.now() 毫秒时钟
  */
 function resolveEntityPostureShadowProfile(entity, now) {
+  // 尸体/濒死实体一律按躺卧形态投影（横宽、纵扁、长影宽短），不再沿用站立椭圆影
+  if (entity?.isCorpse === true || entity?.isDying === true || entity?.isDead === true) {
+    return POSTURE_SHADOW_PROFILES.lie;
+  }
   const standFrom = postureKey(entity?._postureStandFrom);
   if (standFrom) {
     const standDuration = Number(entity._postureStandDurationMs) || 0;
@@ -496,10 +500,15 @@ export class ShadowRenderer {
     // 比例会随影高缩放，同数值在不同尺寸物体上位移不同，策划无法直观控制。
     // 显式 liftPx 对所有实体生效（可用于手动校准角色影子）；未配置时角色贴脚，
     // 物品/采集点默认上移 1/3 影高（旧数据的比例字段 lift 自动折算成像素）。
-    const isCharacter = CHARACTER_ENTITY_TYPES.includes(entity.type);
+    const isCorpse = entity.isCorpse === true || entity.isDying === true || entity.isDead === true;
+    const isCharacter = isCorpse || CHARACTER_ENTITY_TYPES.includes(entity.type);
     let liftPx = 0;
     if (Number.isFinite(shadowProfile?.liftPx)) {
       liftPx = Math.max(0, shadowProfile.liftPx);
+    } else if (isCorpse) {
+      // 尸体横躺在身体中心（原身高一半高度处）：影子上移到躯干下方，配合横宽椭圆贴合侧躺体型
+      const bodyH = Number(entity.getComponent?.('sprite')?.height) || 48;
+      liftPx = bodyH * 0.42;
     } else if (!isCharacter) {
       if (Number.isFinite(shadowProfile?.lift)) {
         liftPx = params.radiusY * 2 * clamp(shadowProfile.lift, 0, 1);

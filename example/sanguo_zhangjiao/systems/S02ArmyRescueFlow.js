@@ -294,8 +294,10 @@ export class S02ArmyRescueCoordinator {
     if (scene.context?.ui) scene.context.ui.campBuild = campBuildPanel;
     // 扎营选址面板（2026-12-11 营地选址）：令旗交互/军团指令 camp 双入口统一参数端
     const campSitePanel = new CampSitePanel({
-      x: 320,
-      y: 430,
+      x: 290,
+      y: 586,
+      width: 700,
+      getViewportSize: () => ({ width: scene.logicalWidth || 1280, height: scene.logicalHeight || 720 }),
       getSnapshot: () => this.campFoundation.getCampSiteSnapshot(),
       onSetDraft: patch => this.campFoundation.setCampSiteDraft(patch),
       onConfirm: () => this._confirmCampSite(),
