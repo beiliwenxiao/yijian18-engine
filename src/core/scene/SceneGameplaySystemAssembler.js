@@ -2971,7 +2971,7 @@ export class SceneGameplaySystemAssembler {
       combat.skillLoadout = [...savedLoadout.skillLoadout];
     }
     entity.addComponent?.(new SquadMemberComponent({
-      armyId: scene.playerArmyId || companionSystem?.getArmyId?.() || 'army.default',
+      armyId: scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || 'army.default',
       formationIndex: 90,
       unitClass: entity.unitClass || ''
     }));
@@ -2979,7 +2979,7 @@ export class SceneGameplaySystemAssembler {
     if (typeof scene.entityStore?.addEnemy === 'function') scene.entityStore.addEnemy(entity);
     else scene.entityStore?.add?.(entity);
     scene.armyCommandFlow?.system?.registerUnit?.(entity, {
-      armyId: scene.playerArmyId || companionSystem?.getArmyId?.() || 'army.default',
+      armyId: scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || 'army.default',
       formationIndex: 90,
       unitClass: entity.unitClass || ''
     });

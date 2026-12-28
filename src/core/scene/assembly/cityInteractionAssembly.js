@@ -60,7 +60,9 @@ export function configureCityInteractionCallbacks(ctx) {
   scene.resolveVisitedPrisonCity = ({ cityId = null, maxDistance = 320, requireOwned = true } = {}) => {
       const layer = scene.worldRouteLayer || null;
       const playerFactionId = String(
-        ctx.prisonerSystem?.config?.playerFactionId || prisonerConfig?.playerFactionId || 'yellow_turban'
+        ctx.prisonerSystem?.config?.playerFactionId
+          || (config?.prisoners || ctx.battleSettlementConfig?.prisoners)?.playerFactionId
+          || 'yellow_turban'
       );
       const cityList = () => ctx.cityAdministrationService?.listCities?.() || [];
       const resolveCityState = refs => cityList().find(city => refs.includes(String(city.id))) || null;
