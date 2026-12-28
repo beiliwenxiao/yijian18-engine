@@ -16,7 +16,6 @@ import { BaseGameScene } from './BaseGameScene.js';
 import { ClassSystem, ClassType, ClassNames } from '../../../src/systems/ClassSystem.js';
 import { SkillTreePanel } from '../../../src/ui/SkillTreePanel.js';
 import { UnitInfoPanel } from '../../../src/ui/UnitInfoPanel.js';
-import { AttributePanel } from '../../../src/ui/AttributePanel.js';
 
 export class Act4Scene extends BaseGameScene {
   constructor() {
@@ -124,9 +123,6 @@ export class Act4Scene extends BaseGameScene {
     this.unitInfoPanel = new UnitInfoPanel();
     this.unitInfoPanel.setPosition(this.logicalWidth - 320, 100);
     
-    // 初始化属性面板（HTML面板）
-    const container = document.body;
-    this.attributePanel = new AttributePanel(container, this.classSystem.attributeSystem);
     
     // 注册UI元素
     this.uiClickHandler.registerElement(this.skillTreePanel);

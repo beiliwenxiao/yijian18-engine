@@ -11,7 +11,6 @@ import { DataDrivenPrologueScene } from './scenes/DataDrivenPrologueScene.js';
         import { SkillTreePanel } from '../../src/ui/SkillTreePanel.js';
         import { NotificationSystem } from '../../src/ui/NotificationSystem.js';
         import { InventoryPanel } from '../../src/ui/InventoryPanel.js';
-        import { AttributePanel } from '../../src/ui/AttributePanel.js';
         import { PlayerInfoPanel } from '../../src/ui/PlayerInfoPanel.js';
         import { ItemIconRenderer } from '../../src/ui/ItemIconRenderer.js';
         import { SaveGameService } from '../../src/core/snapshot/SaveGameService.js';
@@ -41,7 +40,6 @@ import { DataDrivenPrologueScene } from './scenes/DataDrivenPrologueScene.js';
         let skillTreePanel = null;
         let notificationSystem = null;
         let inventoryPanel = null;
-        let attributePanel = null;
         let playerInfoPanel = null;
         
         // 游戏状态
@@ -1182,10 +1180,6 @@ import { DataDrivenPrologueScene } from './scenes/DataDrivenPrologueScene.js';
                         if (skillTreePanel) {
                             skillTreePanel.hide();
                             skillTreePanel = null;
-                        }
-                        if (attributePanel) {
-                            attributePanel.hide();
-                            attributePanel = null;
                         }
                         // 重置全局角色信息面板（因为不同场景可能有不同的玩家实体）
                         if (playerInfoPanel) {

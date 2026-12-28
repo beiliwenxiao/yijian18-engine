@@ -514,18 +514,6 @@
       "contentHash": "f131debc833c6fbfdf199bcdc05b7c4f1877ef5c2b5e390df4519d09bf4e1c69"
     },
     {
-      "file": "src/systems/GuildSystem.js",
-      "codes": [
-        "line-limit-or-invalid-exception"
-      ],
-      "evidence": "历史大文件，拆分列入架构治理计划：拆一个移一个，修改本文件前需重新审批",
-      "lines": 1460,
-      "responsibility": "businessLogic",
-      "owner": "beiliwenxiao",
-      "date": "2026-11-11",
-      "contentHash": "2bb843476109b719cbeeb16f90d28db53c3eacc59b7f952d651f25092c4a3aa7"
-    },
-    {
       "file": "src/systems/TeamSystem.js",
       "codes": [
         "line-limit-or-invalid-exception"

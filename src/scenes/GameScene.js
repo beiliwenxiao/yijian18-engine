@@ -26,7 +26,6 @@ const fxRng = new RNG();
 import { AttributeSystem } from '../systems/AttributeSystem.js';
 import { UISystem } from '../ui/UISystem.js';
 import { PlayerInfoPanel } from '../ui/PlayerInfoPanel.js';
-import { AttributePanel } from '../ui/AttributePanel.js';
 import { getDocumentBody, addDomEventListener } from '../core/PlatformBootstrap.js';
 import { EntityFactory } from '../ecs/EntityFactory.js';
 import { MockDataService } from '../data/MockDataService.js';
@@ -251,8 +250,6 @@ export class GameScene extends Scene {
     // 创建玩家信息面板
     this.createPlayerInfoPanel();
     
-    // 创建属性面板
-    this.createAttributePanel();
     
     Logger.log(`GameScene: Player created - ${this.player.name}`);
   }
@@ -281,7 +278,7 @@ export class GameScene extends Scene {
   }
 
   /**
-   * 属性变化回调（由 AttributePanel.onAttributeChanged 注入触发，替代 document 事件监听）
+   * 属性变化回调（由外部属性变化通知注入触发，替代 document 事件监听）
    * @param {{characterId: string}} detail - 事件明细
    */
   onAttributeChanged(detail) {
@@ -330,24 +327,7 @@ export class GameScene extends Scene {
   /**
    * 创建属性面板
    */
-  createAttributePanel() {
-    if (!this.player || !this.attributeSystem) return;
-
-    // 创建属性面板容器（宿主 DOM 经 platformInfra 引导层获取）
-    const container = getDocumentBody();
-    this.attributePanel = new AttributePanel(container, this.attributeSystem);
-
-    // 绑定快捷键 'C' 打开属性面板
-    addDomEventListener('keydown', (event) => {
-      if (event.key.toLowerCase() === 'c' && !this.attributePanel.isOpen()) {
-        event.preventDefault(); // 防止事件冲突
-        this.attributePanel.show(this.player.id);
-      }
-    });
-    
-    Logger.log('GameScene: Attribute panel created (Press C to open)');
-  }
-
+  
   /**
    * 创建玩家信息面板
    */
@@ -719,11 +699,6 @@ export class GameScene extends Scene {
       this.showPauseMenu();
     }
     
-    // 检查C键打开属性面板
-    if (inputManager.isKeyPressed('c') && this.attributePanel && !this.attributePanel.isOpen()) {
-      this.attributePanel.show(this.player.id);
-      Logger.log('GameScene: Attribute panel opened via input manager');
-    }
     
     // 检查L键模拟升级（测试用）
     if (inputManager.isKeyPressed('l')) {
