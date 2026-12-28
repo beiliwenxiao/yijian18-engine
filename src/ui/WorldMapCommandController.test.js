@@ -27,19 +27,19 @@ import {
 const itemHit = (key, extra = {}) => ({ kind: 'item', key, ...extra });
 
 describe('指令环页签（由军令目录派生）', () => {
-  it('一级页签：军令不含运输（expedition/defend/camp）；部署含前/中/后', () => {
+  it('一级页签：军令只列出出征与驻守（expedition/defend）；部署含前/中/后', () => {
     const tabs = buildWorldMapRingTabs();
     expect(tabs.map(tab => tab.key)).toEqual(['orders', 'deploy']);
-    expect(tabs[0].items.map(item => item.key)).toEqual(['expedition', 'defend', 'camp']);
+    expect(tabs[0].items.map(item => item.key)).toEqual(['expedition', 'defend']);
     expect(tabs[0].items.every(item => item.disabled === false)).toBe(true);
     expect(tabs[1].items.map(item => item.key)).toEqual(['front', 'mid', 'rear']);
   });
 
-  it('出征二级页签：行军列首位 + 六项齐全 + 一级页签在尾部', () => {
+  it('出征二级页签：行军列首位 + 五项齐全（不含伏兵）+ 一级页签在尾部', () => {
     const tabs = buildWorldMapExpeditionTabs();
     expect(tabs.map(tab => tab.key)).toEqual(['expedition', 'orders', 'deploy']);
     expect(tabs[0].items.map(item => item.key))
-      .toEqual(['move', 'attack', 'ambush', 'assault', 'siege', 'raid']);
+      .toEqual(['move', 'attack', 'assault', 'siege', 'raid']);
     expect(tabs[0].items[0]).toMatchObject({ key: 'move', label: '行军', disabled: false });
   });
 });

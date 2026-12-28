@@ -31,6 +31,9 @@ import {
   resolveArmyCommandHint,
   listMapRingStrategicCommands,
   listMapRingExpeditionCommands,
+  getArmyOrderStance,
+  BANNER_ARMY_COMMAND_ITEMS,
+  BATTLE_AMBUSH_ITEM,
   buildArmyOrderDefinitions,
   describeArmyOrderFailure
 } from './ArmyCommandCatalog.js';
@@ -63,7 +66,7 @@ describe('军令目录 · 九项单一配置', () => {
     expect(byKey.siege).toMatchObject({ executor: 'march', requiresTarget: true });
     expect(byKey.raid).toMatchObject({ executor: 'march', requiresTarget: true });
     expect(byKey.defend).toMatchObject({
-      executor: 'defend', requiresTarget: false, persistent: true, stance: 'hold'
+      executor: 'defend', requiresTarget: false, persistent: true, stance: null, orderStance: 'hold'
     });
     expect(byKey.transport).toMatchObject({ executor: 'transport', requiresTarget: true });
     expect(byKey.camp).toMatchObject({ executor: 'camp', requiresTarget: false });
@@ -83,29 +86,41 @@ describe('军令目录 · 九项单一配置', () => {
 });
 
 describe('军令目录 · 面板与大地图投影', () => {
-  it('一级 4 项 / 出征二级 6 项与目录同源', () => {
+  it('军团面板一级 3 项（出征/运输/扎营）/ 出征二级 5 项与目录 legionPanel 同源', () => {
     expect(ARMY_STRATEGIC_GROUPS.map(group => group.key))
       .toEqual(['expedition', 'defend', 'transport', 'camp']);
     expect(ARMY_STRATEGIC_COMMANDS.map(command => command.key))
-      .toEqual(['expedition', 'defend', 'transport', 'camp']);
+      .toEqual(['expedition', 'transport', 'camp']);
     expect(ARMY_EXPEDITION_COMMANDS.map(command => command.key))
-      .toEqual(['move', 'attack', 'ambush', 'assault', 'siege', 'raid']);
+      .toEqual(['move', 'attack', 'assault', 'siege', 'raid']);
     const expedition = ARMY_STRATEGIC_COMMANDS.find(command => command.key === 'expedition');
     expect(expedition.children).toBe(ARMY_EXPEDITION_COMMANDS);
-    const defend = ARMY_STRATEGIC_COMMANDS.find(command => command.key === 'defend');
-    expect(defend.stance).toBe('hold');
+    expect(ARMY_STRATEGIC_COMMANDS.find(command => command.key === 'defend')).toBeUndefined();
     const transport = ARMY_STRATEGIC_COMMANDS.find(command => command.key === 'transport');
     expect('disabled' in transport).toBe(false);
   });
 
-  it('大地图环按目录 mapRing 过滤：运输不在环上列出；出征二级六项全列出', () => {
+  it('大地图环按目录 mapRing 过滤：运输/伏兵/扎营不列出，驻守与出征保留', () => {
     const items = listMapRingStrategicCommands();
-    expect(items.map(item => item.key)).toEqual(['expedition', 'defend', 'camp']);
+    expect(items.map(item => item.key)).toEqual(['expedition', 'defend']);
     expect(items.find(item => item.key === 'transport')).toBeUndefined();
+    expect(items.find(item => item.key === 'camp')).toBeUndefined();
     expect(items.every(item => item.disabled === false)).toBe(true);
     expect(listMapRingExpeditionCommands().map(item => item.key))
-      .toEqual(['move', 'attack', 'ambush', 'assault', 'siege', 'raid']);
+      .toEqual(['move', 'attack', 'assault', 'siege', 'raid']);
     expect(listMapRingExpeditionCommands().every(item => item.disabled === false)).toBe(true);
+  });
+
+  it('领域九键顺序不受 UI 收敛影响，姿态投影与轮盘项常量就位', () => {
+    expect([...ARMY_ORDER_TYPES]).toEqual([
+      'move', 'attack', 'ambush', 'assault', 'siege', 'raid', 'defend', 'transport', 'camp'
+    ]);
+    expect(getArmyOrderStance('attack')).toBe('assault');
+    expect(getArmyOrderStance('defend')).toBe('hold');
+    expect(getArmyOrderStance('move')).toBeNull();
+    expect(BANNER_ARMY_COMMAND_ITEMS.map(item => item.key))
+      .toEqual(['mapArmyRing', 'campSite', 'campTransport', 'cancelArmyOrder']);
+    expect(BATTLE_AMBUSH_ITEM).toMatchObject({ key: 'action:ambush', label: '伏兵', kind: 'ambush' });
   });
 });
 
@@ -129,7 +144,7 @@ describe('军令目录 · 查询 / 提示 / 失败文案', () => {
   });
 
   it('操作提示展开 {label} 占位', () => {
-    expect(resolveArmyCommandHint('move')).toBe('右键点击地面，指定军团行军目标。');
+    expect(resolveArmyCommandHint('move')).toBe('在大地图上移动准星并确认，指定军团行军目的地。');
     expect(resolveArmyCommandHint('attack')).toBe('在大地图上选择目标，下达「攻击」。');
     expect(resolveArmyCommandHint('assault')).toBe('在大地图上选择目标，下达「攻城」。');
     expect(resolveArmyCommandHint('transport')).toContain('营地运输调度');

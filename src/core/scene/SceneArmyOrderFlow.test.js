@@ -229,4 +229,61 @@ describe('SceneArmyOrderFlow · M4 4A 增量', () => {
     expect(blackboard.get('armyStates')['army.a'].position).toEqual({ x: 1, y: 2 });
     expect(blackboard.get('armyStatesMeta').lastTickAt).toBe(12345);
   });
+
+  it('战术接管取消旧战略令并立即停行军，后续清理不覆盖玩家新姿态', () => {
+    const system = new ArmyOrderSystem({ now: () => 1000 });
+    system.registerUnit({ id: 'army.a', kind: 'army', position: { x: 0, y: 0 } });
+    system.issueOrder({ unitId: 'army.a', order: 'move', target: { x: 100, y: 0 } });
+    const armySystem = {
+      marchMission: { armyId: 'army.a', source: 'strategicOrder', done: false },
+      cancelCount: 0,
+      stances: [],
+      cancelMarch() { this.marchMission = null; this.cancelCount += 1; },
+      applyStanceToArmy(id, stance) { this.stances.push([id, stance]); return { ok: true }; }
+    };
+    const published = [];
+    const { scene } = makeScene({ armySystem });
+    scene.playerEntity = { id: 'hero.player' };
+    scene.playerArmyId = 'army.a';
+    scene.publishApplicationEvent = (event, payload) => { published.push({ event, payload }); };
+    const flow = new SceneArmyOrderFlow(scene, { system });
+    system.onEvent = (event, payload) => flow.enqueueDomainEvent(event, payload);
+
+    const result = flow.takeoverByPlayerCommand('army.a', 'wheel');
+    expect(result).toMatchObject({ ok: true, cancelledOrder: true });
+    expect(system.getUnit('army.a').order).toBeNull();
+    expect(system.getUnit('army.a').route).toBeNull();
+    expect(armySystem.marchMission).toBeNull();
+    expect(armySystem.cancelCount).toBe(1);
+
+    // 模拟玩家在接管后立刻切到进攻姿态
+    armySystem.applyStanceToArmy('army.a', 'assault');
+    flow._flushDomainEvents();
+    expect(armySystem.stances).toEqual([['army.a', 'assault']]);
+    expect(published.map(entry => entry.event)).toContain('unit.orderCancelled');
+    expect(published[0].payload.orderType).toBe('move');
+  });
+
+  it('非接管的外部撤军令原地 hold 站定；剧情 source=scenario 行军不被清场取消', () => {
+    const system = new ArmyOrderSystem({ now: () => 1000 });
+    const armySystem = {
+      marchMission: { armyId: 'army.a', source: 'scenario', done: false },
+      cancelCount: 0,
+      stances: [],
+      cancelMarch() { this.marchMission = null; this.cancelCount += 1; },
+      applyStanceToArmy(id, stance) { this.stances.push([id, stance]); return { ok: true }; }
+    };
+    const { scene } = makeScene({ armySystem });
+    const flow = new SceneArmyOrderFlow(scene, { system });
+
+    flow.stopOrderProjection('army.a', { haltOnCancel: false });
+    expect(armySystem.marchMission).not.toBeNull();
+    expect(armySystem.cancelCount).toBe(0);
+
+    flow.enqueueDomainEvent('unit.orderCancelled', {
+      unitId: 'army.a', order: { type: 'move', issuedAt: 5 }, reason: 'cancel'
+    });
+    flow._flushDomainEvents();
+    expect(armySystem.stances).toEqual([['army.a', 'hold']]);
+  });
 });

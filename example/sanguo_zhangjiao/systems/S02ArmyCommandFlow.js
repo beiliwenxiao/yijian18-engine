@@ -48,6 +48,7 @@ export class S02ArmyCommandFlow {
     if (key === 'transport') {
       // 运输军令接入营地运输调度：打开军团面板「营地」页，可在任意场景使用
       // 一键调度 / 自动运输路线 / 紧急调拨，把资源调往目标营地（蓝图升级缺口）。
+      scene.armyCommandInput?._cancelPlacement?.();
       const panel = scene.context?.ui?.legionPanel;
       if (panel?.openTab) {
         panel.openTab('camps');
@@ -76,15 +77,24 @@ export class S02ArmyCommandFlow {
       return { ok: true, stance: 'hold' };
     }
     if (key === 'ambush') return host._issueAmbush(armyId);
-    if (definition?.targeting === 'crosshair') {
-      host._pendingCommand = { key, armyId };
-      scene._showScreenTip?.(resolveArmyCommandHint(key), { title: '军团军令' });
-      return { ok: true };
+    if (key === 'move') {
+      // 战略「行军」统一去大地图十字选点走 unit.order，不再在场景里等右键
+      scene.armyCommandInput?._cancelPlacement?.();
+      const panel = scene.worldMapPanel;
+      if (!panel?.beginMoveOrder) {
+        scene._showScreenTip?.('当前无法打开大地图选择行军目的地。', { title: '军团军令' });
+        return { ok: false, code: 'worldMapUnavailable' };
+      }
+      const result = panel.beginMoveOrder({ unitId: armyId, label });
+      if (result?.ok === false) {
+        scene._showScreenTip?.('未找到该军团在地图上的旗帜，无法行军。', { title: '军团军令' });
+      }
+      return result;
     }
     if (definition?.targeting === 'marker') {
       const panel = scene.worldMapPanel;
       if (panel?.beginTargetOrder) {
-        // 先 open（open 会重置待选状态）再武装目标点选令
+        scene.armyCommandInput?._cancelPlacement?.();
         panel.open?.();
         panel.beginTargetOrder({ unitId: armyId, order: key, label });
         scene._showScreenTip?.(resolveArmyCommandHint(key), { title: '军团军令' });
@@ -102,6 +112,7 @@ export class S02ArmyCommandFlow {
       }
       // 2026-12-11 营地选址：军团指令 camp 按钮不再直接按质心施工，改走选址模式
       // （外形/尺寸 + 虚线 ghost + 水源约束 + 面板确认）——与令旗交互同一入口。
+      scene.armyCommandInput?._cancelPlacement?.();
       return host.enterCampSiteSelection({ source: 'command' });
     }
     return { ok: false, code: 'unknownCommand' };
@@ -129,33 +140,8 @@ export class S02ArmyCommandFlow {
       return { ok: false, code: 'ambushCapacityZero', trees };
     }
     host._skirmishActive = false;
-    const anchor = host._armyCentroid(armyId) || { x: 0, y: 0 };
-    const ordered = entities
-      .map(entity => ({
-        entity,
-        distance: Math.hypot(
-          (entity.getComponent?.('transform')?.position?.x || 0) - anchor.x,
-          (entity.getComponent?.('transform')?.position?.y || 0) - anchor.y
-        )
-      }))
-      .sort((a, b) => a.distance - b.distance)
-      .map(row => row.entity);
-    let hidden = 0;
-    for (const entity of ordered) {
-      const command = entity.getComponent?.('commandState');
-      if (!command) continue;
-      if (hidden < capacity) {
-        const transform = entity.getComponent?.('transform');
-        command.stance = 'ambush';
-        command.post = transform ? { x: transform.position.x, y: transform.position.y } : null;
-        command.goal = null;
-        hidden += 1;
-      } else {
-        command.stance = 'assault';
-        command.goal = null;
-        command.post = null;
-      }
-    }
+    const ambush = system.applyAmbush({ armyId, capacity, entities });
+    const hidden = ambush?.hidden || 0;
     scene._showScreenTip?.(
       `全军伏兵：树木 ${trees} 棵，藏起 ${hidden} 人；其余兵力保持可见、照常接敌。`,
       { title: '伏兵' }
@@ -206,44 +192,6 @@ export class S02ArmyCommandFlow {
     const armyId = host._playerArmyId();
     if (!armyId) return;
     host._applySkirmishStance(armyId);
-  }
-
-  /**
-   * 待选目标指令：右键点地面 → 军团行军驻守（module 15 后仅剩 'move'；箭塔归营地政令选址）。
-   * 由 AFTER_SCENE 帧钩子驱动（输入清帧前）——update 的旧时机在 updateAfterBase
-   * （清帧后），mouse.clicked 恒为 false，右键确认从未生效。UI 消费过的点击
-   * （markMouseClickHandled 置 clicked=false）在此自然跳过。
-   */
-  _handlePendingCommand() {
-    const host = this.host;
-    const pending = host._pendingCommand;
-    if (!pending) return;
-    const scene = host.scene;
-    const input = scene.inputManager;
-    if (!input?.isMouseClicked?.() || input.getMouseButton?.() !== 2 || input.isMouseClickHandled?.()) return;
-    const screen = input.getMousePosition?.();
-    const world = scene.camera?.screenToWorld
-      ? scene.camera.screenToWorld(screen.x, screen.y)
-      : screen;
-    input.markMouseClickHandled?.();
-    host._pendingCommand = null;
-    host._orderArmyMove(pending.armyId, world);
-  }
-
-  /** 军团移动下令：委托 ArmyCommandSystem.startMarch——与大地图 unit.order 移动同一条行军
-   *  原语（阵型偏移目标 + hold 到点驻守；搬运/施工中的单位不脱队）。 */
-  _orderArmyMove(armyId, worldPos) {
-    const host = this.host;
-    const scene = host.scene;
-    const system = scene.armyCommandFlow?.system || null;
-    const goal = { x: Number(worldPos?.x), y: Number(worldPos?.y) };
-    if (!system || !Number.isFinite(goal.x) || !Number.isFinite(goal.y)) {
-      return { ok: false, code: 'noArmy' };
-    }
-    const result = system.startMarch({ armyId, waypoints: [goal] });
-    if (result?.ok !== true) return { ok: false, code: result?.code || 'noArmy' };
-    scene._showScreenTip?.('军团移动：前往指定地点驻守。', { title: '军团' });
-    return { ok: true, count: result.count };
   }
 
   /** 军团实体：squadMember.armyId = 军团 id 命中（一张名册：玩家士兵统一军团 id；存活过滤）。 */
@@ -333,7 +281,7 @@ export class S02ArmyCommandFlow {
     const worldWaypoints = (pathPoints || (Array.isArray(waypoints) ? waypoints : []))
       .filter(point => Number.isFinite(Number(point?.x)) && Number.isFinite(Number(point?.y)))
       .map(point => ({ x: Number(point.x) + (pathPoints ? 0 : (offset.x || 0)), y: Number(point.y) + (pathPoints ? 0 : (offset.y || 0)) }));
-    const result = system.startMarch({ armyId, waypoints: worldWaypoints });
+    const result = system.startMarch({ armyId, waypoints: worldWaypoints, source: 'scenario' });
     // 一张名册：玩家军模板的士兵统一军团 id——按模板 id 找不到单位时落到军团 id
     // （剧情行军目标传模板 id，信众队列队入村，抵达后按名册档位归队）。
     let marchArmyId = armyId;
@@ -343,7 +291,7 @@ export class S02ArmyCommandFlow {
       const owner = scene.gameLoader?.registries?.armies?.get?.(armyId)?.owner;
       if (owner == null || owner === 'player') {
         marchArmyId = legionId;
-        marchResult = system.startMarch({ armyId: marchArmyId, waypoints: worldWaypoints });
+        marchResult = system.startMarch({ armyId: marchArmyId, waypoints: worldWaypoints, source: 'scenario' });
       }
     }
     if (marchResult.ok) {

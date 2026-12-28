@@ -30,6 +30,8 @@ import { ArmyCommandWheel, ARMY_WHEEL_DEADZONE } from '../../ui/ArmyCommandWheel
 import { ARMY_FORMATIONS } from '../../systems/UnitCombatModifiers.js';
 import { ARMY_CONSTRUCTION_DEFS } from '../../systems/ArmyCommandSystem.js';
 import { ARMY_INTENT_META } from '../../systems/ArmyProject.js';
+import { BANNER_ARMY_COMMAND_ITEMS, describeArmyOrderFailure } from '../../systems/ArmyCommandCatalog.js';
+import { resolveCommandRoute } from '../../systems/CommandIntentRouter.js';
 import { ARMY_WHEEL_ACTION, ARMY_COMMAND_ACTION, PadButton } from '../input/Xbox360Profile.js';
 
 /** 右键按住达到该时长（毫秒）即进入轮盘；低于为短按（语义化/玩家移动）。 */
@@ -66,6 +68,8 @@ export class SceneArmyCommandInputFlow {
     this._keyboardPointerLock = null;
     /** 轮盘由哪个输入源打开：'mouse' | 'gamepad' | 'keyboard' | 'touch' | null */
     this._wheelSource = null;
+    /** 战术命令事件序号（供 army.tacticalCommandIssued 幂等 operationId） */
+    this._tacticalEventSeq = 0;
     /** 子轮盘回中心退回后的待机态（轮盘保持打开，等待下一次选择/关闭） */
     this._wheelLatched = false;
     this._wheelCenterReturned = false;
@@ -343,9 +347,8 @@ export class SceneArmyCommandInputFlow {
       this.wheel.setDisabled([]);
       if (page === 'banner') {
         this.wheel.setBannerMoveMode(this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow');
-        const orders = this._readStrategicOrders();
-        this.wheel.setSources({ strategicOrders: orders });
-        this.wheel.setDisabled(orders.length > 0 ? [] : ['armyOrders']);
+        this._buildArmyOrdersDynamicItems();
+        this.wheel.setDisabled([]);
       }
       if (pointer) this.wheel.updatePointer(pointer.x, pointer.y);
       return;
@@ -812,19 +815,27 @@ export class SceneArmyCommandInputFlow {
     if (item.kind === 'stance') return this._applyStance(item.stance);
     if (item.kind === 'formation') return this._applyFormation(item.key);
     if (item.kind === 'move') return this._beginPlacement({ kind: 'move' }, source);
+    if (item.kind === 'ambush') return this._applyTacticalAmbush();
     if (item.kind === 'construction') return this._beginPlacement({ kind: 'construction', commandKey: item.key }, source);
     if (item.kind === 'gate') return this._applyGateCommand(item.mode);
     if (item.kind === 'bannerRecruit') return this._applyBannerRecruit();
     if (item.kind === 'bannerMoveMode') return this._applyBannerMoveMode(item.mode);
     if (item.kind === 'cycleMusterType') return this._cycleMusterType();
     if (item.kind === 'musterTier') return this._applyMusterTier(item);
-    if (item.kind === 'strategicOrder') return this._applyStrategicOrder(item.orderKey);
+    if (item.kind === 'mapArmyRing') return this._executeCommandIntent({ intent: 'army.mapRing', unitId: this._playerArmyId() });
+    if (item.kind === 'campSite') return this._executeCommandIntent({ intent: 'army.campSite' });
+    if (item.kind === 'campTransport') return this._executeCommandIntent({ intent: 'army.transportTab' });
+    if (item.kind === 'cancelArmyOrder') return this._executeCommandIntent({ intent: 'army.cancelOrder', unitId: this._playerArmyId() });
     return null;
   }
 
   /** 统一轮盘项执行包装：keepOpen 项（循环切兵种等）不关轮盘并就地刷新；置灰项提示且不关闭。 */
   _executeWheelItem(item, source = 'mouse') {
-    if (!item) return null;
+    if (!item) {
+      // 根页/普通二级页中心松开取消且无子级可退时关闭轮盘（修中心取消残留轮盘）；旗/门停驻页保持待机
+      if (this.wheel.page !== 'banner' && this.wheel.page !== 'gate') this._closeWheel();
+      return null;
+    }
     if (item.disabled === true || this.wheel.isDisabled(item.key)) {
       this.scene._showScreenTip?.(item.hint || '该项当前不可用。', { title: '指挥' });
       return { ok: false, code: 'disabled' };
@@ -848,25 +859,68 @@ export class SceneArmyCommandInputFlow {
     return this._executeItem(item, source);
   }
 
-  _readStrategicOrders() {
-    const info = this.scene.context?.ui?.legionPanel?.getArmyInfo?.() || null;
-    return Array.isArray(info?.stances) ? info.stances : [];
+  _playerArmyId() {
+    const scene = this.scene;
+    return String(
+      scene.playerArmyId
+      || this._armySystem()?.getPlayerArmyId?.()
+      || scene.s02ArmyRescueCoordinator?._playerArmyId?.()
+      || ''
+    );
   }
 
-  /** 旗系轮盘打开期间的页内实时数据同步（战略军令置灰、旗帜模式高亮、募兵档位余量与兵种）。 */
+  /** 军团调度二级固定 4 项 + 当前门控/置灰（O(1) 状态读取，不走军团面板全量投影）。 */
+  _buildArmyOrdersDynamicItems() {
+    const scene = this.scene;
+    const armyId = this._playerArmyId();
+    const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
+    const campLocked = story.s02RevoltConfirmed !== true;
+    const state = armyId ? (scene.armyOrderSystem?.getUnit?.(armyId) || null) : null;
+    const activeOrder = state?.order || null;
+    const inSiege = Boolean(state?.siege);
+
+    const meta = {
+      mapArmyRing: {
+        disabled: !armyId,
+        hint: armyId ? '打开大地图并选中当前军团下达战略军令。' : '当前没有可指挥的军团。'
+      },
+      campSite: {
+        disabled: campLocked,
+        hint: campLocked ? '尚未起事，还无处安营扎寨。' : '选择营址扎营（已有营地会给出提示）。'
+      },
+      campTransport: {
+        disabled: false,
+        hint: '打开军团面板「营地」页进行运输调度。'
+      },
+      cancelArmyOrder: {
+        disabled: !activeOrder || inSiege,
+        hint: !activeOrder
+          ? '当前没有正在执行的战略军令。'
+          : (inSiege ? '围城中请通过「地图军令」进入围城界面处理。' : '取消当前战略军令并使部队原地驻守。')
+      }
+    };
+    const items = BANNER_ARMY_COMMAND_ITEMS.map(def => ({
+      key: def.key,
+      label: def.label,
+      kind: def.kind,
+      angle: def.angle,
+      disabled: meta[def.key].disabled === true,
+      hint: meta[def.key].hint
+    }));
+    this.wheel.setDynamicPage('armyOrders', items);
+  }
+
+  /** 旗系轮盘打开期间的页内实时数据同步（军团调度置灰、旗帜模式高亮、募兵档位余量与兵种）。 */
   _syncBannerSubpage() {
     const page = this.wheel.page;
     this.wheel.setBannerMoveMode(this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow');
-    if (page === 'armyOrders' || page === 'armyOrderSub') {
-      this.wheel.setSources({ strategicOrders: this._readStrategicOrders() });
-      this.wheel.refreshPage();
+    if (page === 'armyOrders') {
+      this._buildArmyOrdersDynamicItems();
     } else if (page === 'muster') {
       this._buildMusterDynamicItems();
       this.wheel.refreshPage();
     } else if (page === 'banner') {
-      const orders = this._readStrategicOrders();
-      this.wheel.setSources({ strategicOrders: orders });
-      this.wheel.setDisabled(orders.length > 0 ? [] : ['armyOrders']);
+      this._buildArmyOrdersDynamicItems();
       this.wheel.refreshPage();
     }
   }
@@ -925,13 +979,109 @@ export class SceneArmyCommandInputFlow {
     }) || { ok: false };
   }
 
-  _applyStrategicOrder(orderKey) {
-    if (!orderKey) return { ok: false };
-    const result = this.scene.s02ArmyRescueCoordinator?.issueStrategicOrder?.(orderKey)
-      || { ok: false, code: 'unavailable' };
-    if (result.ok === false && result.code !== 'campLocked') {
-      // campLocked 等内部已提示过的拒绝不重复刷屏
+  /** 军团事务与战略/战术意图统一经纯路由器校验与分发（v1 显式域路由）。 */
+  _executeCommandIntent(input) {
+    const scene = this.scene;
+    const route = resolveCommandRoute(input);
+    if (!route.ok) {
+      if (route.message) scene._showScreenTip?.(route.message, { title: '军团调度' });
+      return route;
     }
+    switch (route.executor) {
+      case 'openMapRing': {
+        this._prepareSceneCommandExit();
+        const armyId = route.payload.unitId || this._playerArmyId();
+        const panel = scene.worldMapPanel;
+        if (!panel?.openArmyRing) {
+          scene._showScreenTip?.('当前无法打开大地图。', { title: '军团调度' });
+          return { ok: false, code: 'worldMapUnavailable' };
+        }
+        const result = panel.openArmyRing(armyId);
+        const res = result && typeof result === 'object' ? result : { ok: result !== false };
+        if (res.ok !== true) scene._showScreenTip?.('未找到该军团在地图上的旗帜。', { title: '军团调度' });
+        return res;
+      }
+      case 'campSite': {
+        this._prepareSceneCommandExit();
+        const host = scene.s02ArmyRescueCoordinator;
+        if (!host?.enterCampSiteSelection) {
+          scene._showScreenTip?.('当前场景不支持扎营选址。', { title: '扎营' });
+          return { ok: false, code: 'campUnavailable' };
+        }
+        return host.enterCampSiteSelection({ source: 'banner' });
+      }
+      case 'campTransportTab': {
+        this._prepareSceneCommandExit();
+        const panel = scene.context?.ui?.legionPanel;
+        const opened = panel?.openTab?.(route.payload.tab || 'camps') === true;
+        if (!opened) scene._showScreenTip?.('运输调度面板不可用。', { title: '运输' });
+        return opened ? { ok: true } : { ok: false, code: 'transportUnavailable' };
+      }
+      case 'strategicCancel': {
+        const armyId = route.payload.unitId || this._playerArmyId();
+        if (!armyId) return { ok: false, code: 'noArmy' };
+        scene._worldOrderSequence = (Number(scene._worldOrderSequence) || 0) + 1;
+        const gateway = scene.sceneRuntime?.commandGateway;
+        let result = null;
+        if (gateway?.execute) {
+          result = gateway.execute({
+            intentType: 'unit.order.cancel',
+            actorRef: scene.playerEntity?.id || 'banner-wheel',
+            operationId: `banner-cancel:${scene.currentSceneId || 'scene'}:${scene._worldOrderSequence}:${Date.now()}`,
+            payload: { unitId: armyId }
+          });
+        } else {
+          result = scene.armyOrderSystem?.cancelOrder?.({ unitId: armyId }) || { ok: false, code: 'unavailable' };
+        }
+        if (result?.ok === true) {
+          scene.armyOrderFlow?.stopOrderProjection?.(armyId, { haltOnCancel: true });
+          scene._showScreenTip?.('已取消当前军令。', { title: '军团调度' });
+          return result;
+        }
+        scene._showScreenTip?.(describeArmyOrderFailure(result?.code), { title: '军团调度' });
+        return result || { ok: false, code: 'unavailable' };
+      }
+      default:
+        return { ok: false, code: 'unsupportedExecutor', executor: route.executor };
+    }
+  }
+
+  /** 跳转地图/营地页前取消场景内未完成的移动或建造放置态（幂等）。 */
+  _prepareSceneCommandExit() {
+    this._cancelPlacement();
+  }
+
+  _takeoverBeforeTactical(reason) {
+    const armyId = this._playerArmyId();
+    this.scene.armyOrderFlow?.takeoverByPlayerCommand?.(armyId || null, reason);
+    return armyId;
+  }
+
+  _publishTacticalCommand(payload) {
+    const scene = this.scene;
+    if (typeof scene.publishApplicationEvent !== 'function') return;
+    this._tacticalEventSeq += 1;
+    const operationId = `tactical-cmd:${scene.currentSceneId || 'scene'}:${Date.now()}:${this._tacticalEventSeq}`;
+    try {
+      Promise.resolve(scene.publishApplicationEvent('army.tacticalCommandIssued', {
+        armyId: this._playerArmyId(),
+        ...payload
+      }, { operationId })).catch(() => {});
+    } catch { /* 事件发布异常不影响指令执行 */ }
+  }
+
+  /** 场景战场轮盘「伏兵」：先接管旧战略令，再按树藏兵。 */
+  _applyTacticalAmbush() {
+    const route = resolveCommandRoute({ intent: 'tactical.ambush' });
+    if (!route.ok) return route;
+    this._takeoverBeforeTactical('ambush');
+    const host = this.scene.s02ArmyRescueCoordinator;
+    if (!host?._issueAmbush) {
+      this.scene._showScreenTip?.('当前场景不支持伏兵指令。', { title: '伏兵' });
+      return { ok: false, code: 'ambushUnavailable' };
+    }
+    const result = host._issueAmbush(this._playerArmyId());
+    if (result?.ok === true) this._publishTacticalCommand({ kind: 'ambush' });
     return result;
   }
 
@@ -1005,21 +1155,27 @@ export class SceneArmyCommandInputFlow {
   /** 战场指挥五档：走名册档位（指挥条同步高亮），由 SceneCompanionSquadFlow 转发到姿态机。 */
   _applyStance(stanceKey) {
     const scene = this.scene;
+    const route = resolveCommandRoute({ intent: 'tactical.stance', stance: stanceKey });
+    if (!route.ok) return route;
     const army = this._armySystem();
     if (stanceKey === 'charge' && army && army.hasPlayerArmyCavalry?.() !== true) {
       scene._showScreenTip?.('麾下没有骑兵，无法骑兵冲锋。', { title: '战场指挥' });
       return { ok: false, code: 'noCavalry' };
     }
+    this._takeoverBeforeTactical('wheelStance');
     const squad = scene.companionSquadSystem || null;
     if (squad?.setStance) {
       const result = squad.setStance(stanceKey);
       if (result?.ok !== true && result?.code === 'moraleLocked') {
         scene._showScreenTip?.('士气低落，全军只能原地防守。', { title: '战场指挥' });
       }
+      if (result?.ok === true) this._publishTacticalCommand({ kind: 'stance', stance: route.payload.stance });
       return result;
     }
-    const legionId = scene.playerArmyId || army?.getPlayerArmyId?.() || '';
-    return army?.applyStanceToArmy?.(legionId, stanceKey) || { ok: false, code: 'armyCommandUnavailable' };
+    const legionId = this._playerArmyId();
+    const result = army?.applyStanceToArmy?.(legionId, route.payload.stance) || { ok: false, code: 'armyCommandUnavailable' };
+    if (result?.ok === true) this._publishTacticalCommand({ kind: 'stance', stance: route.payload.stance });
+    return result;
   }
 
   /** 阵型：走名册档位（指挥条阵型按钮同步高亮），由 SceneCompanionSquadFlow 转发 setFormation。 */
@@ -1131,10 +1287,20 @@ export class SceneArmyCommandInputFlow {
     const army = this._armySystem();
     if (!army) return { ok: false, code: 'armyCommandUnavailable' };
     if (placement.kind === 'move') {
-      const result = army.orderMove?.(worldPos) || { ok: false, code: 'orderUnavailable' };
+      const route = resolveCommandRoute({
+        intent: 'tactical.move',
+        target: { domain: 'scenePoint', x: worldPos?.x, y: worldPos?.y }
+      });
+      if (!route.ok) {
+        if (route.message) this.scene._showScreenTip?.(route.message, { title: '战场指挥' });
+        return route;
+      }
+      this._takeoverBeforeTactical('wheelMove');
+      const result = army.orderMove?.(route.payload) || { ok: false, code: 'orderUnavailable' };
       if (result.ok !== true && result.code === 'noSelection') {
         this.scene._showScreenTip?.('麾下没有可指挥的士兵。', { title: '战场指挥' });
       }
+      if (result.ok === true) this._publishTacticalCommand({ kind: 'move' });
       return result;
     }
     if (placement.kind === 'construction') {

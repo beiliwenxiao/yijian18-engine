@@ -18,7 +18,7 @@
  * - 每帧把 deltaTime 交给 500ms 战略刻（system.tick），让指令自动执行；
  * - 注入场景执行器：march → ArmyCommandSystem.startMarch（复用既有行军循环）；
  *   transport → ConvoySystem.load + dispatch；camp → ArmyCommandSystem.startConstruction；
- *   defend → 把整军切到 garrison 姿态（复用姿态机接敌规则）；
+ *   各令场景姿态按 ArmyCommandCatalog.orderStance 查表投影；
  * - 入档：blackboard.armyStates（schema 见 ARMY_STATE_SCHEMA），读档时还原。
  *
  * 与 SceneCompanionSquadFlow 的分工：玩家军团 = 单一 unit（id = 军团 id companionRule.armyId），
@@ -27,6 +27,7 @@
 import { FramePhase } from './GameSceneRuntime.js';
 import { describeSiege, recordSiegeSupplyCheck, MAX_STRATEGIC_ROUNDS } from '../../systems/world/SiegeState.js';
 import { evaluateSupplyLane } from '../../systems/ArmyProject.js';
+import { getArmyOrderStance } from '../../systems/ArmyCommandCatalog.js';
 import { BATTLE_REPORT_TYPES } from '../../systems/BattleReportSystem.js';
 
 /** 强攻单回合结算前的宽限（毫秒）：给异步战役邀请/亲自介入弹窗留出打开窗口。 */
@@ -96,6 +97,11 @@ export class SceneArmyOrderFlow {
     this._siegeDay = null;
     /** 军团聚合节流累加器（初值=间隔：首帧 update 必定同步） */
     this._syncAccumMs = ARMY_SYNC_INTERVAL_MS;
+    /** 领域事件队列（脱离 unit.order 网关同步栈后统一做本地清理与应用事件广播） */
+    this._domainEventQueue = [];
+    /** 战术接管触发的取消：对应 order 键跳过原地 hold（避免下一帧把刚下的新姿态覆盖掉） */
+    this._skipHaltOrderKeys = new Set();
+    this._playerOrderSeq = 0;
   }
 
   /** 系统就绪后调用一次：注入执行器、接管行军抵达回调、恢复入档、注册帧更新。 */
@@ -130,14 +136,124 @@ export class SceneArmyOrderFlow {
     this.system.tick(deltaTime);
     this._lastTickAt = this.now();
     this._advancePrisonerEscorts(deltaTime);
-    if (syncDue) this._applyOrderStances();
+    if (syncDue) {
+      this._applyOrderStances();
+      this._reconcileMarchProjection();
+    }
     this._processEncounters();
     this._resolvePendingAssaults();
     this._settleSiegesIfNeeded();
     this.scene.settleBanditLairs?.();
     this._settleTariffsIfNeeded();
     this._settleSupplyMoraleIfNeeded();
+    this._flushDomainEvents();
     if (this._dirty) this._persist();
+  }
+
+  /** 领域层事件入队（O(1) push，供装配层 onEvent 调用；同帧 update 末尾统一消费）。 */
+  enqueueDomainEvent(event, payload) {
+    if (!event) return;
+    this._domainEventQueue.push({ event: String(event), payload: payload || null });
+  }
+
+  /** 撤销/完成/失败后的表现层行军清理与应用事件发布（队列消费，避免网关重入）。 */
+  _flushDomainEvents() {
+    if (this._domainEventQueue.length === 0) return;
+    const batch = this._domainEventQueue.splice(0, this._domainEventQueue.length);
+    const publisher = this.scene.publishApplicationEvent;
+    for (const { event, payload } of batch) {
+      const unitId = payload?.unitId || payload?.armyId || null;
+      if (event === 'unit.orderCancelled' && unitId) {
+        const key = `${unitId}:${payload?.order?.issuedAt ?? ''}`;
+        const skipHalt = this._skipHaltOrderKeys.has(key) || payload?.reason === 'replaced';
+        if (this._skipHaltOrderKeys.has(key)) this._skipHaltOrderKeys.delete(key);
+        this.stopOrderProjection(unitId, { haltOnCancel: !skipHalt });
+      } else if ((event === 'unit.orderCompleted' || event === 'unit.orderFailed') && unitId) {
+        this.stopOrderProjection(unitId, { haltOnCancel: false });
+      }
+      if (typeof publisher === 'function') {
+        const appPayload = {
+          ...(payload && typeof payload === 'object' ? payload : {}),
+          unitId: unitId ? String(unitId) : null,
+          orderType: payload?.orderType || payload?.order?.type || null
+        };
+        try {
+          Promise.resolve(publisher.call(this.scene, event, appPayload)).catch(() => {});
+        } catch { /* 外部应用事件发布失败不影响战略刻 */ }
+      }
+    }
+  }
+
+  /** 取消军团在场景内的表现层行军（_marches 与 marchMission）；可按需原地 hold 站定。 */
+  stopOrderProjection(armyId, { haltOnCancel = false, keepScenarioMarch = true } = {}) {
+    const id = String(armyId || '');
+    if (!id) return { stopped: false };
+    for (const [key, march] of this._marches) {
+      if (march?.armyId === id || key.startsWith(`${id}:`)) this._marches.delete(key);
+    }
+    const armySystem = this._armySystem();
+    const mission = armySystem?.marchMission;
+    let stopped = false;
+    if (mission
+      && mission.done !== true
+      && (!mission.armyId || mission.armyId === id)
+      && (!keepScenarioMarch || mission.source !== 'scenario')) {
+      armySystem.cancelMarch();
+      stopped = true;
+    }
+    if (haltOnCancel && armySystem?.applyStanceToArmy) {
+      armySystem.applyStanceToArmy(id, 'hold');
+    }
+    this._dirty = true;
+    return { ok: true, stopped };
+  }
+
+  /** 200ms 节流兜底：清掉已不属于当前战略令的行军记录与悬挂战略 marchMission（平时零开销）。 */
+  _reconcileMarchProjection() {
+    const mission = this._armySystem()?.marchMission || null;
+    if (this._marches.size === 0 && !mission) return;
+    for (const [key, march] of this._marches) {
+      const state = this.system?.getUnit?.(march?.armyId);
+      if (!state?.order || (march.issuedAt != null && state.order.issuedAt !== march.issuedAt)) {
+        this._marches.delete(key);
+      }
+    }
+    if (mission && mission.source === 'strategicOrder' && mission.done !== true) {
+      const state = this.system?.getUnit?.(mission.armyId || '');
+      if (!state?.order) this._armySystem()?.cancelMarch?.();
+    }
+  }
+
+  /**
+   * 玩家现场战术接管：取消该军团当前战略令（unit.order.cancel 权威网关）并停掉非剧情场景行军，
+   * 随后由调用方下发新战术命令；取消后的清理不会把新战术姿态覆盖为 hold。
+   */
+  takeoverByPlayerCommand(armyId = null, reason = 'playerTactical') {
+    const id = String(armyId || this.scene.playerArmyId || '');
+    if (!id) return { ok: false, code: 'noArmy' };
+    const state = this.system?.getUnit?.(id) || null;
+    const order = state?.order || null;
+    let cancelledOrder = false;
+    if (order) {
+      const orderKey = `${id}:${order.issuedAt ?? ''}`;
+      this._skipHaltOrderKeys.add(orderKey);
+      const operationId = `player-takeover:${this.scene.currentSceneId || 'scene'}:${id}:${this.now()}:${++this._playerOrderSeq}`;
+      const gateway = this.scene.sceneRuntime?.commandGateway;
+      if (gateway?.execute) {
+        const result = gateway.execute({
+          intentType: 'unit.order.cancel',
+          actorRef: this.scene.playerEntity?.id || 'player-tactical',
+          operationId,
+          payload: { unitId: id }
+        });
+        cancelledOrder = result?.ok === true;
+      } else {
+        cancelledOrder = this.system.cancelOrder({ unitId: id })?.ok === true;
+      }
+      if (!cancelledOrder) this._skipHaltOrderKeys.delete(orderKey);
+    }
+    this.stopOrderProjection(id, { haltOnCancel: false, keepScenarioMarch: true });
+    return { ok: true, cancelledOrder, reason };
   }
 
   /**
@@ -284,8 +400,14 @@ export class SceneArmyOrderFlow {
     if (point && units.length > 0 && armySystem?.startMarch) {
       const key = `${state.id}:${order.issuedAt}`;
       if (!this._marches.has(key)) {
-        const started = armySystem.startMarch({ armyId: state.id, waypoints: [point] });
-        if (started?.ok === true) this._marches.set(key, { armyId: state.id, point, done: false });
+        const started = armySystem.startMarch({
+          armyId: state.id,
+          waypoints: [point],
+          source: 'strategicOrder'
+        });
+        if (started?.ok === true) {
+          this._marches.set(key, { armyId: state.id, point, done: false, issuedAt: order.issuedAt });
+        }
         else if (!hasRoute) return { status: 'failed', code: started?.code || 'marchUnavailable' };
       }
     }
@@ -355,7 +477,7 @@ export class SceneArmyOrderFlow {
     return { status: 'completed', progress: 1 };
   }
 
-  /** 指令首次推进时下发对应姿态：defend→garrison、camp→hold、transport→escort、ambush→ambush、attack/assault→assault。 */
+  /** 指令首次推进时按 ArmyCommandCatalog.orderStance 下发对应场景姿态。 */
   _applyOrderStances() {
     const armySystem = this._armySystem();
     // 军团已被移除/解散 → 清理其临时营地虚拟节点（Map 迭代中删除当前项安全，避免展开拷贝）
@@ -375,11 +497,8 @@ export class SceneArmyOrderFlow {
       const key = `${state.id}:${order.issuedAt}:${order.type}`;
       if (this._appliedOrders.has(key)) continue;
       this._appliedOrders.add(key);
-      if (order.type === 'defend') armySystem.applyStanceToArmy(state.id, 'garrison');
-      else if (order.type === 'camp') armySystem.applyStanceToArmy(state.id, 'hold');
-      else if (order.type === 'transport') armySystem.applyStanceToArmy(state.id, 'escort');
-      else if (order.type === 'ambush') armySystem.applyStanceToArmy(state.id, 'ambush');
-      else if (order.type === 'attack' || order.type === 'assault') armySystem.applyStanceToArmy(state.id, 'assault');
+      const stanceKey = getArmyOrderStance(order.type);
+      if (stanceKey) armySystem.applyStanceToArmy(state.id, stanceKey);
       this._dirty = true;
     }
   }

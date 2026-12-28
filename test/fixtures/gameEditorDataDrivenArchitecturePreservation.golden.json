@@ -194,17 +194,13 @@
     ],
     "S02": [
       "trg_task.s02.summons_event_travelInteract",
-      "trg_s02_recruit_guard",
-      "trg_s02_recruit_yellow",
       "trg_s02_ritual_serve",
       "trg_s02_open_stash",
       "trg_s02_camp_forge",
       "trg_s02_camp_workshop",
       "trg_s02_camp_recruit_post",
-      "trg_bnp_s02_recruit_interact",
       "trg_bnp_s02_muster_interact",
       "trg_s02_camp_granary",
-      "trg_s02_camp_banner",
       "trg_s02_depart_now"
     ],
     "s_5_8": [

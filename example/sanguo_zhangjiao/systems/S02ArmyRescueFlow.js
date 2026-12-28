@@ -101,8 +101,7 @@ export class S02ArmyRescueCoordinator {
     scene.playerConvoyFlow = this.playerConvoy;
     /** 军团详情面板当前选中的军团（列表行/徽章点击切换；缺省张角信众队） */
     this._selectedArmyId = null;
-    /** 战略指令待选目标（{key:'move', armyId}：右键点地面下令移动） */
-    this._pendingCommand = null;
+
     /** 征兵实体序号（unitId 唯一化；实体不入档，防撞 id 即可） */
     this._recruitSeq = 0;
     /** 主角卧营养伤状态：躺卧中（任务对话开始后半坐） */
@@ -633,11 +632,6 @@ export class S02ArmyRescueCoordinator {
       () => this.campFoundation.handleWorldInput(),
       's02CampFoundationWorldInput'
     );
-    runtime.onFramePhase(
-      FramePhase.AFTER_SCENE,
-      () => this._handlePendingCommand(),
-      's02ArmyPendingCommand'
-    );
   }
 
   /**
@@ -1106,18 +1100,6 @@ export class S02ArmyRescueCoordinator {
   /** 缠斗复评（update 每帧调用；仅战斗中且指令仍生效时每 5 秒一次）。 */
   _tickSkirmish(...args) { return this.armyOrderCommands._tickSkirmish(...args); }
 
-  /**
-   * 待选目标指令：右键点地面 → 军团行军驻守（module 15 后仅剩 'move'；箭塔归营地政令选址）。
-   * 由 AFTER_SCENE 帧钩子驱动（输入清帧前）——update 的旧时机在 updateAfterBase
-   * （清帧后），mouse.clicked 恒为 false，右键确认从未生效。UI 消费过的点击
-   * （markMouseClickHandled 置 clicked=false）在此自然跳过。
-   */
-  _handlePendingCommand(...args) { return this.armyOrderCommands._handlePendingCommand(...args); }
-
-  /** 军团移动下令：委托 ArmyCommandSystem.startMarch——与大地图 unit.order 移动同一条行军
-   *  原语（阵型偏移目标 + hold 到点驻守；搬运/施工中的单位不脱队）。 */
-  _orderArmyMove(...args) { return this.armyOrderCommands._orderArmyMove(...args); }
-
   /** 军团实体：squadMember.armyId = 军团 id 命中（一张名册：玩家士兵统一军团 id；存活过滤）。 */
   _armyEntities(...args) { return this.armyOrderCommands._armyEntities(...args); }
 
@@ -1253,11 +1235,6 @@ export class S02ArmyRescueCoordinator {
 
   getDevoutVillagerCount() {
     return this.ritual.devoutVillagerCount();
-  }
-
-  /** 战略军令统一入口（与大旗圆盘、军团面板共用 _issueArmyCommand 实现）。 */
-  issueStrategicOrder(key) {
-    return this._issueArmyCommand(this._playerArmyId(), key);
   }
 
   // ─── 背包入仓（2026-12-05 用户裁定：背包的钱/粮需入仓库才变为军粮/军饷）──────

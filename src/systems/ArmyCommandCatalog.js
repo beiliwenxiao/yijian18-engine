@@ -29,15 +29,17 @@
  * - persistent：执行器是否持续驻留（驻守/伏兵）；
  * - targeting：UI 交互口径——`crosshair` 十字选点（行军）/ `marker` 大地图点标记（攻击/攻城/围城/劫掠）/ `null` 无需地图目标；
  * - open：是否开放（false 时军团面板/大地图环置灰）；
- * - mapRing：大地图指令环是否列出（运输为 false：地图环无目标营地选址 UX，入口在军团面板「营地」运输调度页）；
- * - stance：军团面板按钮的激活姿态（驻守 → hold）；
+ * - mapRing：大地图指令环是否列出（运输、伏兵、扎营为 false：运输在营地调度页，伏兵归场景战术，扎营走场景正式选址）；
+ * - legionPanel：军团面板「军团军令」区是否列出（一级仅出征/运输/扎营）；
+ * - orderStance：战略令下发后投影到场景单位的战术姿态（SceneArmyOrderFlow 查表，null 表示不额外改姿态）；
+ * - stance：军团面板按钮的激活姿态（历史字段，当前一级按钮均不直接设 stance）；
  * - hint：用户可见操作提示模板（支持 `{label}` 占位，经 `resolveArmyCommandHint` 展开）。
  */
 
 const freezeCommand = definition => Object.freeze(definition);
 const freezeList = list => Object.freeze(list.map(entry => freezeCommand(entry)));
 
-/** 九条战略军令（顺序 = `ARMY_ORDER_TYPES` = `armyOrders.orders` 数据表顺序）。 */
+/** 九条战略军令（顺序 = `ARMY_ORDER_TYPES` = `armyOrders.orders` 数据表顺序；领域键与顺序不随 UI 收敛变化）。 */
 export const ARMY_COMMAND_CATALOG = freezeList([
   freezeCommand({
     key: 'move',
@@ -49,8 +51,10 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     targeting: 'crosshair',
     open: true,
     mapRing: true,
+    legionPanel: true,
+    orderStance: null,
     stance: null,
-    hint: '右键点击地面，指定军团行军目标。'
+    hint: '在大地图上移动准星并确认，指定军团行军目的地。'
   }),
   freezeCommand({
     key: 'attack',
@@ -62,6 +66,8 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     targeting: 'marker',
     open: true,
     mapRing: true,
+    legionPanel: true,
+    orderStance: 'assault',
     stance: null,
     hint: '在大地图上选择目标，下达「{label}」。'
   }),
@@ -74,7 +80,9 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     persistent: true,
     targeting: null,
     open: true,
-    mapRing: true,
+    mapRing: false,
+    legionPanel: false,
+    orderStance: 'ambush',
     stance: null,
     hint: '就地隐蔽：按附近树木藏兵（每棵 10 人）。'
   }),
@@ -88,6 +96,8 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     targeting: 'marker',
     open: true,
     mapRing: true,
+    legionPanel: true,
+    orderStance: 'assault',
     stance: null,
     hint: '在大地图上选择目标，下达「{label}」。'
   }),
@@ -101,6 +111,8 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     targeting: 'marker',
     open: true,
     mapRing: true,
+    legionPanel: true,
+    orderStance: null,
     stance: null,
     hint: '在大地图上选择目标，下达「{label}」。'
   }),
@@ -114,6 +126,8 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     targeting: 'marker',
     open: true,
     mapRing: true,
+    legionPanel: true,
+    orderStance: null,
     stance: null,
     hint: '在大地图上选择目标，下达「{label}」。'
   }),
@@ -127,7 +141,9 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     targeting: null,
     open: true,
     mapRing: true,
-    stance: 'hold',
+    legionPanel: false,
+    orderStance: 'hold',
+    stance: null,
     hint: '军团原地驻守，警戒周边。'
   }),
   freezeCommand({
@@ -140,6 +156,8 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     targeting: null,
     open: true,
     mapRing: false,
+    legionPanel: true,
+    orderStance: 'escort',
     stance: null,
     hint: '营地运输调度：选择营地使用升级 / 一键调度 / 自动运输 / 紧急调拨。'
   }),
@@ -152,7 +170,9 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     persistent: false,
     targeting: null,
     open: true,
-    mapRing: true,
+    mapRing: false,
+    legionPanel: true,
+    orderStance: 'hold',
     stance: null,
     hint: '选择营址扎营（起事后开放）。'
   })
@@ -178,18 +198,34 @@ export const ARMY_TACTICAL_COMMANDS = freezeList([
   })
 ]);
 
-/** 一级战略军令分组（军团面板一级 4 项；`mapRing` 决定大地图指令环一级页签是否列出）。 */
+/** 一级战略军令分组（`mapRing` 决定大地图指令环列出与否；`legionPanel` 决定军团面板列出与否）。 */
 export const ARMY_STRATEGIC_GROUPS = Object.freeze([
   Object.freeze({
     key: 'expedition',
     label: '出征',
-    children: Object.freeze(['move', 'attack', 'ambush', 'assault', 'siege', 'raid']),
+    children: Object.freeze(['move', 'attack', 'assault', 'siege', 'raid']),
     mapRing: true
   }),
   Object.freeze({ key: 'defend', commandKey: 'defend', mapRing: true }),
   Object.freeze({ key: 'transport', commandKey: 'transport', mapRing: false }),
-  Object.freeze({ key: 'camp', commandKey: 'camp', mapRing: true })
+  Object.freeze({ key: 'camp', commandKey: 'camp', mapRing: false })
 ]);
+
+/** 玩家可用的战场即时姿态（与模块 15 战术五档一致）。 */
+export const TACTICAL_STANCE_KEYS = Object.freeze(['escort', 'assault', 'hold', 'retreat', 'charge']);
+
+const TACTICAL_STANCE_SET = new Set(TACTICAL_STANCE_KEYS);
+
+/** 主将大旗「军团调度」二级固定 4 项（角度 0=右、90=下、-90=上、180=左）。 */
+export const BANNER_ARMY_COMMAND_ITEMS = Object.freeze([
+  Object.freeze({ key: 'mapArmyRing', label: '地图军令', kind: 'mapArmyRing', angle: -90 }),
+  Object.freeze({ key: 'campSite', label: '扎营', kind: 'campSite', angle: 0 }),
+  Object.freeze({ key: 'campTransport', label: '运输调度', kind: 'campTransport', angle: 90 }),
+  Object.freeze({ key: 'cancelArmyOrder', label: '取消军令', kind: 'cancelArmyOrder', angle: 180 })
+]);
+
+/** 战场轮盘「阵型 · 伏兵」二级页首项（动作项，非阵型 key）。 */
+export const BATTLE_AMBUSH_ITEM = Object.freeze({ key: 'action:ambush', label: '伏兵', kind: 'ambush' });
 
 const COMMAND_BY_KEY = new Map(
   [...ARMY_COMMAND_CATALOG, ...ARMY_TACTICAL_COMMANDS].map(entry => [entry.key, entry])
@@ -198,10 +234,10 @@ const COMMAND_BY_KEY = new Map(
 /** 战略军令键列表（模块 15 九项，顺序与 armyOrders.orders 数据表一致）。 */
 export const ARMY_ORDER_TYPES = Object.freeze(ARMY_COMMAND_CATALOG.map(entry => entry.key));
 
-/** 出征二级军令投影（军团面板子项 / 大地图出征环共用 `{key,label}` 形态）。 */
+/** 出征二级军令投影（军团面板子项 `{key,label}` 形态；大地图出征环另按 mapRing 过滤）。 */
 export const ARMY_EXPEDITION_COMMANDS = Object.freeze(
   ARMY_COMMAND_CATALOG
-    .filter(entry => entry.group === 'expedition')
+    .filter(entry => entry.group === 'expedition' && entry.legionPanel === true)
     .map(entry => Object.freeze({ key: entry.key, label: entry.label }))
 );
 
@@ -216,10 +252,16 @@ function projectStrategicGroup(group) {
   return Object.freeze(entry);
 }
 
-/** 一级战略军令投影（军团面板一级 4 项：出征（含二级）/ 驻守 / 运输 / 扎营）。 */
-export const ARMY_STRATEGIC_COMMANDS = Object.freeze(ARMY_STRATEGIC_GROUPS.map(projectStrategicGroup));
+const ALL_STRATEGIC_PROJECTIONS = Object.freeze(ARMY_STRATEGIC_GROUPS.map(projectStrategicGroup));
 
-const STRATEGIC_BY_KEY = new Map(ARMY_STRATEGIC_COMMANDS.map(entry => [entry.key, entry]));
+/** 一级战略军令投影（军团面板一级 3 项：出征（含 5 二级）/ 运输 / 扎营）。 */
+export const ARMY_STRATEGIC_COMMANDS = Object.freeze(
+  ARMY_STRATEGIC_GROUPS
+    .filter(group => group.key === 'expedition' || COMMAND_BY_KEY.get(group.commandKey)?.legionPanel === true)
+    .map(group => ALL_STRATEGIC_PROJECTIONS.find(item => item.key === group.key))
+);
+
+const STRATEGIC_BY_KEY = new Map(ALL_STRATEGIC_PROJECTIONS.map(entry => [entry.key, entry]));
 
 /** 按 key 查军令目录条目（含战术撤军；未收录返回 null）。 */
 export function getArmyCommandDefinition(key) {
@@ -279,6 +321,11 @@ export function listMapRingExpeditionCommands() {
         disabled: definition?.open !== true
       };
     });
+}
+
+/** 战略令投影到场景单位的战术姿态（未声明返回 null）。 */
+export function getArmyOrderStance(key) {
+  return COMMAND_BY_KEY.get(String(key ?? ''))?.orderStance || null;
 }
 
 /** `armyOrders.orders` 缺省定义（领域层 DEFAULT_ARMY_ORDER_CONFIG 由此派生，与数据表同构）。 */

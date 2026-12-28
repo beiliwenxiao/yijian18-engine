@@ -111,7 +111,10 @@ describe('ItemRuntimeState 与 ItemRuntimeFactory', () => {
       runtimeState: { definitionId: 'wood', quantity: 5 },
       pickupState: 'available'
     });
-    expect(ground.getComponent('sprite').spriteSheet).toBe('item.wood');
+    // 地面掉落统一由 _renderLootFallback 读取 itemData 斜放贴地绘制，静态 sprite 字段清空
+    expect(ground.getComponent('sprite').spriteSheet).toBeNull();
+    expect(ground.getComponent('sprite').imageId).toBe('');
+    expect(ground.itemData).toMatchObject({ id: 'wood', imageId: 'item.wood', assetId: 'item.wood' });
 
     const death = factory.createDeathDropProjection({
       entityId: 'drop-1', deathId: 'death-1', transform: { x: 9, y: 8 },

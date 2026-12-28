@@ -236,13 +236,13 @@ describe('FormationHud 主将/将领队伍绑定与头顶血条门控', () => {
     expect(friendlyPool.isMainGeneralTeam).toBe(true);
     expect(friendlyPool.generalName).toBe('张角');
     expect(friendlyPool.tier).toBe('4x4');
-    expect(hud.getGeneralOverheadInfo(player)).toEqual({ hideOwnBar: true, teamLabel: '队' });
+    expect(hud.getGeneralOverheadInfo(player)).toEqual({ hideOwnBar: false, teamLabel: '队' });
 
-    // 敌军将领队伍同样显示「人名+队伍情况」，并隐藏其自身血条（10 人 = 3×3+1 什）
+    // 敌军将领队伍仍冠队伍编制名，但将领自身血条按常显口径不隐藏（10 人 = 3×3+1 什）
     const enemyPool = hud._pools.find(pool => pool.node === enemySquad);
     expect(enemyPool.generalName).toBe('敌将');
     expect(enemyPool.tier).toBe('3x3+1');
-    expect(hud.getGeneralOverheadInfo(enemyCommander)).toEqual({ hideOwnBar: true, teamLabel: '什' });
+    expect(hud.getGeneralOverheadInfo(enemyCommander)).toEqual({ hideOwnBar: false, teamLabel: '什' });
 
     // 主将绑定队伍血条：张角队 12/16
     const ctx = makeCtx();
@@ -271,7 +271,7 @@ describe('FormationHud 主将/将领队伍绑定与头顶血条门控', () => {
     expect(hud.getGeneralOverheadInfo(player)).toEqual({ hideOwnBar: false, teamLabel: '' });
   });
 
-  it('有将领的队伍：满 5×5 显示「将领名+队」并隐藏将领自身血条；不足 3×3 时改显自身血条', () => {
+  it('有将领的队伍：满 5×5 显示「将领名+队」且将领自身血条常显；不足 3×3 时同样显示自身血条', () => {
     const commander = makeEntity({
       id: 'zhangliang', name: '张梁', isBoss: true, faction: 'enemy', factionId: 'han_government'
     });
@@ -281,7 +281,7 @@ describe('FormationHud 主将/将领队伍绑定与头顶血条门控', () => {
     expect(hud._pools.length).toBe(1);
     expect(hud._pools[0].generalName).toBe('张梁');
     expect(hud._pools[0].tier).toBe('5x5');
-    expect(hud.getGeneralOverheadInfo(commander)).toEqual({ hideOwnBar: true, teamLabel: '队' });
+    expect(hud.getGeneralOverheadInfo(commander)).toEqual({ hideOwnBar: false, teamLabel: '队' });
 
     const weakCommander = makeEntity({
       id: 'bocai', name: '波才', isBoss: true, faction: 'enemy', factionId: 'han_government'
@@ -293,7 +293,7 @@ describe('FormationHud 主将/将领队伍绑定与头顶血条门控', () => {
     expect(weakHud.getGeneralOverheadInfo(weakCommander)).toEqual({ hideOwnBar: false, teamLabel: '伍' });
   });
 
-  it('满编百人大队（现称队）含将领：高层队伍血条冠将领名，隐藏将领自身血条', () => {
+  it('满编百人大队（现称队）含将领：高层队伍血条冠将领名，将领自身血条常显', () => {
     const commander = makeEntity({
       id: 'zhangliang', name: '张梁', isBoss: true, faction: 'enemy', factionId: 'han_government'
     });
@@ -311,7 +311,7 @@ describe('FormationHud 主将/将领队伍绑定与头顶血条门控', () => {
     expect(hud._pools.length).toBe(1);
     expect(hud._pools[0].kind).toBe('big');
     expect(hud._pools[0].generalName).toBe('张梁');
-    expect(hud.getGeneralOverheadInfo(commander)).toEqual({ hideOwnBar: true, teamLabel: '队' });
+    expect(hud.getGeneralOverheadInfo(commander)).toEqual({ hideOwnBar: false, teamLabel: '队' });
 
     const ctx = makeCtx();
     hud._drawPoolBadge(ctx, hud._pools[0], camera, 1280, 720);

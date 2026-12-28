@@ -383,8 +383,10 @@ export class ArmyCommandSystem {
     this.armyPresets = {};
     /** 战斗态中预设是否已应用（战斗结束回 escort 时清位） */
     this.presetsActive = false;
-    /** @type {null|{armyId:string, waypoints:Array<{x,y}>, index:number, done:boolean}} 剧情行军任务（scenario army.march） */
+    /** @type {null|{armyId:string, waypoints:Array<{x,y}>, index:number, done:boolean, source:string}} 行军任务（scenario 为剧情行军，strategicOrder 为战略令表现层行军） */
     this.marchMission = null;
+    /** 玩家右键短按接管旧战略令钩子（由场景装配注入） */
+    this._playerOrderTakeoverHook = null;
     /** 行军抵达终点回调：({armyId}) => void，由场景注入（fire armyMarchArrived 剧情事件） */
     this.onMarchComplete = null;
     /** 玩家军团 id（companionRule.armyId，由 SceneArmyCommandFlow.attach 注入）：
@@ -1131,14 +1133,23 @@ export class ArmyCommandSystem {
    * @param {{armyId?: string, waypoints?: Array<{x:number,y:number}>}} params
    * @returns {{ok: boolean, code?: string, count?: number, segments?: number}}
    */
-  startMarch({ armyId = '', waypoints = [] } = {}) {
+  startMarch({ armyId = '', waypoints = [], source = 'order' } = {}) {
     const points = (Array.isArray(waypoints) ? waypoints : [])
       .map(point => ({ x: Number(point?.x), y: Number(point?.y) }))
       .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
     if (!points.length) return { ok: false, code: 'noWaypoints' };
     const units = this._marchUnits(armyId);
     if (!units.length) return { ok: false, code: 'noUnits' };
-    this.marchMission = { armyId: armyId || '', waypoints: points, index: 0, done: false, pending: null, stallSince: null };
+    const missionSource = source === 'scenario' || source === 'strategicOrder' ? source : 'order';
+    this.marchMission = {
+      armyId: armyId || '',
+      waypoints: points,
+      index: 0,
+      done: false,
+      pending: null,
+      stallSince: null,
+      source: missionSource
+    };
     this._applyMarchWaypoint();
     return { ok: true, count: units.length, segments: points.length };
   }
@@ -1257,11 +1268,61 @@ export class ArmyCommandSystem {
     }
   }
 
-  /** 取消行军（剧情中断用）：清任务，单位保持当前姿态目标不变。 */
+  /** 取消行军（剧情中断/军令撤销用）：清任务，单位保持当前姿态目标不变。 */
   cancelMarch() {
     this.marchMission = null;
     this._armyRoute = null;
     this._armyRouteNext = null;
+  }
+
+  /** 注入玩家右键短按接管钩子（在 orderIntent 真正执行前调用）。 */
+  setPlayerOrderTakeoverHook(fn) {
+    this._playerOrderTakeoverHook = typeof fn === 'function' ? fn : null;
+  }
+
+  /**
+   * 伏兵姿态分配：就近前 capacity 个单位进入埋伏（ambush），超出容量的可见单位保持接敌（assault）。
+   * 纯姿态/驻点写入；树木计数、容量换算、屏显提示由调用方负责。
+   */
+  applyAmbush({ armyId = '', capacity = 0, entities = null } = {}) {
+    const source = Array.isArray(entities)
+      ? entities
+      : this._marchUnits(armyId);
+    const list = source.filter(entity => entity && entity.isDead !== true && entity.isDying !== true);
+    if (!list.length) return { ok: false, code: 'noUnits' };
+    const cap = Math.max(0, Math.floor(Number(capacity) || 0));
+    if (cap <= 0) return { ok: false, code: 'ambushCapacityZero' };
+    let sx = 0;
+    let sy = 0;
+    for (const entity of list) {
+      const pos = entity.getComponent?.('transform')?.position;
+      sx += Number(pos?.x) || 0;
+      sy += Number(pos?.y) || 0;
+    }
+    const anchor = { x: sx / list.length, y: sy / list.length };
+    const ordered = [...list].sort((a, b) => {
+      const pa = a.getComponent?.('transform')?.position || anchor;
+      const pb = b.getComponent?.('transform')?.position || anchor;
+      return Math.hypot(pa.x - anchor.x, pa.y - anchor.y)
+        - Math.hypot(pb.x - anchor.x, pb.y - anchor.y);
+    });
+    let hidden = 0;
+    for (const entity of ordered) {
+      const command = entity.getComponent?.('commandState');
+      if (!command) continue;
+      const pos = entity.getComponent?.('transform')?.position || anchor;
+      if (hidden < cap) {
+        command.stance = 'ambush';
+        command.post = { x: pos.x, y: pos.y };
+        command.goal = null;
+        hidden += 1;
+      } else {
+        command.stance = 'assault';
+        command.goal = null;
+        command.post = null;
+      }
+    }
+    return { ok: true, hidden, visible: ordered.length - hidden, count: ordered.length };
   }
 
   // ─── 语义化意图指令（M5：点敌=进攻 / 点地=移动驻守 / 点武将=集结回归跟随） ──
@@ -1535,6 +1596,7 @@ export class ArmyCommandSystem {
     const worldPos = camera?.screenToWorld
       ? camera.screenToWorld(screen.x, screen.y)
       : (input.getMouseWorldPosition?.() || screen);
+    if (this._playerOrderTakeoverHook) this._playerOrderTakeoverHook();
     const result = this.orderIntent(worldPos);
     if (!result.ok) return false;
     input.markMouseClickHandled?.();

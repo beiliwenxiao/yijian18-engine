@@ -71,7 +71,7 @@ export function buildWorldMapExpeditionTabs() {
  * 指令环命中 → 动作描述（纯函数）：
  * - `{ type:'tab', key }`：切换页签；
  * - `{ type:'close', defaultExpedition }`：关闭（出征页不选子项关闭 = 默认行军，由面板判定是否可执行）；
- * - `{ type:'expeditionTab' }`：一级「出征」→ 切入二级六项环；
+ * - `{ type:'expeditionTab' }`：一级「出征」→ 切入二级军令环（行军/攻击/攻城/围城/劫掠）；
  * - `{ type:'crosshairOrder', key }`：十字选点军令（行军）；
  * - `{ type:'markerTarget', key }`：待选标记目标的军令（攻击/攻城/围城/劫掠，由目录 `targeting:'marker'` 决定）；
  * - `{ type:'command', tab, key }`：直接下发（tab 为 'orders' 或 'deploy'）。

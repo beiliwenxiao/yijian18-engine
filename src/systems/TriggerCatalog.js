@@ -47,7 +47,12 @@ const CORE_EVENT_PARAMS = Object.freeze({
   'banditLair.cleared': eventSchema({ lairId: { type: 'string', title: '老巢 ID' }, armyId: { type: 'string', title: '剿灭军团 ID' }, rebuildDay: { type: 'integer', title: '重建日' } }),
   'banditLair.rebuilt': eventSchema({ lairId: { type: 'string', title: '老巢 ID' }, day: { type: 'integer', title: '重建日' } }),
   'character.levelUp': eventSchema({ level: { type: 'integer', title: '升级后等级' }, levelsGained: { type: 'integer', title: '连升级数' }, gainedPoints: { type: 'integer', title: '获得成长点' }, pool: { type: 'string', title: '成长点池' } }),
-  playerSpecialFaint: eventSchema({ rescueType: { type: 'string', title: '昏迷类型' }, sceneId: { type: 'string', title: '场景 ID' } })
+  playerSpecialFaint: eventSchema({ rescueType: { type: 'string', title: '昏迷类型' }, sceneId: { type: 'string', title: '场景 ID' } }),
+  'unit.orderIssued': eventSchema({ unitId: { type: 'string', title: '军团 ID' }, orderType: { type: 'string', title: '战略令类型' }, issuedDay: { type: 'number', title: '下达游戏日' } }),
+  'unit.orderCompleted': eventSchema({ unitId: { type: 'string', title: '军团 ID' }, orderType: { type: 'string', title: '战略令类型' } }),
+  'unit.orderFailed': eventSchema({ unitId: { type: 'string', title: '军团 ID' }, orderType: { type: 'string', title: '战略令类型' }, code: { type: 'string', title: '失败码' } }),
+  'unit.orderCancelled': eventSchema({ unitId: { type: 'string', title: '军团 ID' }, orderType: { type: 'string', title: '战略令类型' }, reason: { type: 'string', title: '结束原因', enum: ['cancel', 'replaced'] } }),
+  'army.tacticalCommandIssued': eventSchema({ armyId: { type: 'string', title: '军团 ID' }, kind: { type: 'string', title: '战术动作类型', enum: ['stance', 'move', 'ambush'] }, stance: { type: 'string', title: '姿态键' } })
 });
 
 const CORE_EVENT_IDENTITIES = Object.freeze({
@@ -58,7 +63,10 @@ const CORE_EVENT_IDENTITIES = Object.freeze({
   'gathering.completed': ['itemId'], 'state.transaction': ['definitionId'], 'task.objectiveCompleted': ['definitionId', 'nodeId'], 'enemy.killed': ['enemyRole'],
   'prisoner.heroStateChanged': ['heroId', 'status'],
   'banditLair.cleared': ['lairId'], 'banditLair.rebuilt': ['lairId'],
-  'character.levelUp': ['level'], playerSpecialFaint: ['sceneId']
+  'character.levelUp': ['level'], playerSpecialFaint: ['sceneId'],
+  'unit.orderIssued': ['unitId'], 'unit.orderCompleted': ['unitId'],
+  'unit.orderFailed': ['unitId'], 'unit.orderCancelled': ['unitId'],
+  'army.tacticalCommandIssued': ['armyId']
 });
 
 const EVENT_SOURCES = Object.freeze({
@@ -66,7 +74,12 @@ const EVENT_SOURCES = Object.freeze({
   'state.transaction': 'CanonicalStateTransactionService',
   'task.objectiveCompleted': 'QuestTransactionService',
   'enemy.killed': 'CombatSystem',
-  'character.levelUp': 'SanguoExperienceFlow'
+  'character.levelUp': 'SanguoExperienceFlow',
+  'unit.orderIssued': 'ArmyOrderSystem',
+  'unit.orderCompleted': 'ArmyOrderSystem',
+  'unit.orderFailed': 'ArmyOrderSystem',
+  'unit.orderCancelled': 'ArmyOrderSystem',
+  'army.tacticalCommandIssued': 'SceneArmyCommandInputFlow'
 });
 
 const CORE_EVENTS = [
@@ -81,7 +94,10 @@ const CORE_EVENTS = [
   ['sceneComplete', '场景完成'], ['triggerSucceeded', 'Trigger 执行成功'], ['triggerFailed', 'Trigger 执行失败'],
   ['gathering.completed', '采集完成'], ['state.transaction', '状态事务已提交'], ['task.objectiveCompleted', '任务目标完成'], ['enemy.killed', '敌人死亡已提交'], ['character.levelUp', '角色升级'],
   ['prisoner.heroStateChanged', '武将状态改变'], ['banditLair.cleared', '盗匪老巢被剿灭'], ['banditLair.rebuilt', '盗匪老巢重建'],
-  ['playerSpecialFaint', '剧情昏迷']
+  ['playerSpecialFaint', '剧情昏迷'],
+  ['unit.orderIssued', '军团战略令下达'], ['unit.orderCompleted', '军团战略令完成'],
+  ['unit.orderFailed', '军团战略令失败'], ['unit.orderCancelled', '军团战略令取消或覆盖'],
+  ['army.tacticalCommandIssued', '玩家战术指挥生效']
 ].map(([value, label, spatial = false]) => Object.freeze({
   value,
   v: value,

@@ -481,4 +481,31 @@ describe('ArmyOrderSystem · M4 4A 逻辑路径接线', () => {
     expect(emitted).toHaveLength(1);
     expect(emitted[0].payload.unitId).toBe('army.s02.guard');
   });
+
+  it('撤销与覆盖军令各发一次 unit.orderCancelled，operationId 重放不重复发', () => {
+    const { system, events } = makeSystem();
+    registerArmy(system);
+    system.issueOrder({ unitId: 'army.s02.guard', order: 'move', target: { x: 100, y: 0 }, operationId: 'op-first' });
+    events.length = 0;
+    const replaced = system.issueOrder({
+      unitId: 'army.s02.guard', order: 'attack', target: { x: 200, y: 0 }, operationId: 'op-second'
+    });
+    expect(replaced.ok).toBe(true);
+    const cancelledByReplace = events.filter(entry => entry.event === 'unit.orderCancelled');
+    expect(cancelledByReplace).toHaveLength(1);
+    expect(cancelledByReplace[0].payload).toMatchObject({
+      unitId: 'army.s02.guard', orderType: 'move', reason: 'replaced', replacedBy: 'attack'
+    });
+
+    // 同 operationId 重放不重复发事件
+    system.issueOrder({
+      unitId: 'army.s02.guard', order: 'attack', target: { x: 200, y: 0 }, operationId: 'op-second'
+    });
+    expect(events.filter(entry => entry.event === 'unit.orderCancelled')).toHaveLength(1);
+
+    events.length = 0;
+    system.cancelOrder({ unitId: 'army.s02.guard', operationId: 'op-cancel' });
+    expect(events.filter(entry => entry.event === 'unit.orderCancelled')).toHaveLength(1);
+    expect(events[0].payload.reason).toBe('cancel');
+  });
 });

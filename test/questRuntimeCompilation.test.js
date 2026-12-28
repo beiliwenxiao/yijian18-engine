@@ -420,12 +420,13 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     expect(verdictGraph.nodes.filter(node => node.type === 'objective').map(node => node.id))
       .toEqual(['zhangjiaoVerdict', 'awakeningDone']);
     expect(rescueGraph.nodes.filter(node => node.type === 'objective').map(node => node.id))
-      .toEqual(['servePorridge', 'coinSword', 'accusationReady', 'revoltVictory']);
+      .toEqual(['servePorridge', 'coinSword', 'bannerRecruit', 'accusationReady', 'revoltVictory']);
     // summonsUrgent 已移除：它与上一步 stewardship 目标等同一个事件
     //（story.s02.stewardship.ready），objective 只认激活后到来的事件，事实已在上一步落账 → 死目标
     expect(summonsGraph.nodes.filter(node => node.type === 'objective').map(node => node.id)).toEqual([
-      // 2026-12-12 用户裁定：第一波战斗后先扎营，camp 目标位于链首。
-      'camp', 'allegianceChoice.joined', 'allegianceChoice.independent', 'recruit',
+      // 2026-12-12 用户裁定：第一波战斗后先扎营，camp 目标位于链首；
+      // 2026-12-28：旧 recruit 目标移出 summons，由 rescue 链的 bannerRecruit 承接。
+      'camp', 'allegianceChoice.joined', 'allegianceChoice.independent',
       'prepare', 'raidVictory', 'aftermath', 'stewardship', 'travelToS09'
     ]);
     const matcherOf = (graph, id) => graph.nodes.find(node => node.id === id).eventMatcher;
@@ -438,9 +439,9 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     expect(matcherOf(rescueGraph, 'revoltVictory')).toEqual({
       type: 'state.transaction', payload: { definitionId: 'story.s02.revolt.confirmed' }
     });
-    expect(matcherOf(summonsGraph, 'recruit')).toEqual({
-      type: 'state.transaction', payload: { definitionId: 'story.s02.recruit.done' }
-    });
+    const bannerRecruitNode = rescueGraph.nodes.find(node => node.id === 'bannerRecruit');
+    expect(bannerRecruitNode?.condition).toEqual({ name: 'story.s02RecruitDone', op: 'flag' });
+    expect(bannerRecruitNode?.next).toEqual(['accusationReady']);
     // 围剿出路统一：斩将击退 / 主角力竭落败都以 story.s02.raid.resolved 推进（不再只认 repeled）
     expect(matcherOf(summonsGraph, 'raidVictory')).toEqual({
       type: 'state.transaction', payload: { definitionId: 'story.s02.raid.resolved' }
@@ -560,8 +561,10 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     //     同时 campComplete 不再带 branch（见上方 campComplete 断言）
     //   +2（2026-12-21）：S02 守营目标改 state.condition——after_stewardship（task.objectiveCompleted）
     //     与 commit_stewardship（完成时写 story.s02.stewardship.ready）两条触发器 = 86
+    //   -3（2026-12-28）：bf9926e5 去除扎营令旗/征召官触发器，6b7a507c 移除黄巾/官军双线招兵触发器并改为
+    //     主将大旗 bannerRecruit（含任务编译触发器净变）→ 总数 83
     const triggers = compileQuestProject(project).triggers;
-    expect(triggers.length).toBe(86);
+    expect(triggers.length).toBe(83);
     const stewardshipTriggers = triggers.filter(trigger => (
       trigger.id.endsWith('_after_stewardship') || trigger.id.endsWith('_commit_stewardship')
     ));
@@ -649,12 +652,12 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
       'trg_task.s02.summons_event_campComplete',
       'trg_task.s02.rescue_event_revoltStart',
       'trg_task.s02.rescue_event_controlReturn',
-      'trg_task.s02.summons_event_recruitYellowIntro',
-      'trg_task.s02.summons_event_recruitGuardIntro',
+      // 旧 summon 段的 recruitYellowIntro / recruitGuardIntro 已随双线招兵移除，改由大旗招兵承接
     ];
     for (const id of summonsEventIds) {
       expect(triggers.find(trigger => trigger.id === id)).toBeTruthy();
     }
+    expect(project.triggers.some(trigger => trigger.id === 'trg_s02_banner_recruit')).toBe(true);
     // 围剿开战分支与斩将收尾由 branch 结构透传：branch 在 raidStartCommand（2026-12-04 起）
     const raidStartCompiled = triggers.find(trigger => trigger.id === 'trg_task.s02.summons_event_raidStartCommand');
     expect(raidStartCompiled.do.at(-1)?.branch).toBeTruthy();

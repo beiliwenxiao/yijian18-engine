@@ -496,6 +496,17 @@ export class ArmyOrderSystem {
         ? route.totalDistance
         : (point ? Math.hypot(point.x - state.position.x, point.y - state.position.y) : null);
       const replaced = state.order != null;
+      if (replaced) {
+        const previousOrder = clone(state.order);
+        this._emit('unit.orderCancelled', {
+          unitId: state.id,
+          order: previousOrder,
+          orderType: previousOrder?.type || null,
+          route: clone(state.route),
+          reason: 'replaced',
+          replacedBy: type
+        });
+      }
       state.order = {
         type,
         target: target && typeof target === 'object' ? clone(target) : null,
@@ -537,6 +548,13 @@ export class ArmyOrderSystem {
       const cancelledRoute = clone(state.route);
       state.order = null;
       state.route = null;
+      this._emit('unit.orderCancelled', {
+        unitId: state.id,
+        order: cancelled,
+        orderType: cancelled.type || null,
+        route: cancelledRoute,
+        reason: 'cancel'
+      });
       return { ok: true, unitId: state.id, cancelled, cancelledRoute };
     });
   }
@@ -896,7 +914,12 @@ export class ArmyOrderSystem {
     const payload = clone(order);
     state.order = null;
     state.route = null;
-    this._emit('unit.orderCompleted', { unitId: state.id, order: payload, code: extra.code || null });
+    this._emit('unit.orderCompleted', {
+      unitId: state.id,
+      order: payload,
+      orderType: payload.type || null,
+      code: extra.code || null
+    });
   }
 
   _failOrder(state, code, detail = {}) {
@@ -906,7 +929,13 @@ export class ArmyOrderSystem {
     const payload = clone(order);
     state.order = null;
     state.route = null;
-    this._emit('unit.orderFailed', { unitId: state.id, order: payload, code, detail: clone(detail) });
+    this._emit('unit.orderFailed', {
+      unitId: state.id,
+      order: payload,
+      orderType: payload.type || null,
+      code,
+      detail: clone(detail)
+    });
     // 行军途中路径失效（敌占关隘/封路）单独发事件，供面板提示并触发重规划。
     if (code === 'routeBlocked') {
       this._emit('unit.routeBlocked', { unitId: state.id, order: payload, code, detail: clone(detail) });

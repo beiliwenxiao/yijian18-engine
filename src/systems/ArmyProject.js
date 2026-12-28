@@ -23,13 +23,14 @@
  * - 受威胁：路径畅通但邻接敌占节点，或敌军团贴近军团当前位置；
  * - 被切断：路径必穿敌占节点 / 无路可达 / 附近没有己方补给点。
  *
- * 军令清单来源：出征二级六项 / 一级战略四项由军令目录单一配置
+ * 军令清单来源：出征二级五项 / 一级战略三项（出征/运输/扎营）由军令目录单一配置
  * （src/systems/ArmyCommandCatalog.js）派生，此处保留原导出路径供军团面板与既有调用方引用。
  */
 
 import {
   ARMY_STRATEGIC_COMMANDS,
-  ARMY_EXPEDITION_COMMANDS
+  ARMY_EXPEDITION_COMMANDS,
+  getArmyCommandDefinition
 } from './ArmyCommandCatalog.js';
 
 export { ARMY_STRATEGIC_COMMANDS, ARMY_EXPEDITION_COMMANDS };
@@ -188,18 +189,27 @@ export function countArmyRoster(entityStore, armyId) {
 /**
  * 当前状态文本（ArmyCommandSystem 运行态优先级：行军 > 建造 > 军令 > 姿态）。
  */
-export function describeArmyRuntime(armyCommandSystem, armyId, stance, labels = ARMY_STANCE_LABELS) {
-  let stateText = labels[stance] || '待命';
-  const system = armyCommandSystem;
-  if (!system) return stateText;
-  if (system.marchMission?.armyId === armyId && system.marchMission.done !== true) {
-    stateText = '行军中';
-  } else if (system.constructionJob?.phase) {
-    stateText = `建造中 ${Math.ceil(Math.max(0, Number(system.constructionJob.countdown) || 0))}s`;
-  } else if (system.activeOrder && system.activeOrder.done !== true) {
-    stateText = `执行军令 ${Math.ceil(Math.max(0, Number(system.activeOrder.countdown) || 0))}s`;
+export function describeArmyRuntime(armyCommandSystem, armyId, stance, labels = ARMY_STANCE_LABELS, strategicState = null) {
+  // 战略令优先级最高：只要 state.order / siege 仍在，状态栏如实显示「执行军令：xxx」，战术接管取消后立即回退到姿态名
+  if (strategicState?.siege) {
+    return strategicState.siege.mode === 'assault' ? '攻城中' : '围城中';
   }
-  return stateText;
+  if (strategicState?.order) {
+    const label = getArmyCommandDefinition(strategicState.order.type)?.label || '军令';
+    return `执行军令：${label}`;
+  }
+  const system = armyCommandSystem;
+  if (!system) return labels[stance] || '待命';
+  if (system.constructionJob?.phase) {
+    return `建造中 ${Math.ceil(Math.max(0, Number(system.constructionJob.countdown) || 0))}s`;
+  }
+  if (system.marchMission?.armyId === armyId && system.marchMission.done !== true) {
+    return '行军中';
+  }
+  if (system.activeOrder && system.activeOrder.done !== true) {
+    return '移动中';
+  }
+  return labels[stance] || '待命';
 }
 
 /**
@@ -367,7 +377,7 @@ export function projectArmyInfo(armyId, {
     onScreen: alive,
     screenCap: Math.max(0, Number(squad?.getCapacity?.()) || 0),
     reserve,
-    stateText: describeArmyRuntime(system, armyId, stance),
+    stateText: describeArmyRuntime(system, armyId, stance, ARMY_STANCE_LABELS, strategicState),
     stance,
     stances: ARMY_STRATEGIC_COMMANDS.map(command => ({
       key: command.key,

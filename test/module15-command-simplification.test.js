@@ -12,7 +12,7 @@
 
 /**
  * 模块 15 · M15-3 ~ M15-7 核心链单测：
- * - 军团军令一级 4 项 / 出征二级 6 项（ArmyProject）
+ * - 军团面板军令一级 3 项（出征/运输/扎营）/ 出征二级 5 项（ArmyProject）
  * - 强攻遭遇（assault）：可用 fight、不改变普通围城判定
  * - 劫掠（village/raid）：目标校验 + 产出/声望/冷却
  * - 训练骑兵粮耗口径（cavalry 2.4 倍）
@@ -73,11 +73,11 @@ function makeState(overrides = {}) {
 }
 
 describe('模块 15 · 军团军令结构（M15-3）', () => {
-  it('一级 4 项：出征/驻守/运输/扎营；出征二级 6 项含攻城与围城分叉', () => {
+  it('一级 3 项：出征/运输/扎营；出征二级 5 项含攻城与围城分叉（伏兵归场景战术）', () => {
     expect(ARMY_STRATEGIC_COMMANDS.map(command => command.key))
-      .toEqual(['expedition', 'defend', 'transport', 'camp']);
+      .toEqual(['expedition', 'transport', 'camp']);
     expect(ARMY_EXPEDITION_COMMANDS.map(command => command.key))
-      .toEqual(['move', 'attack', 'ambush', 'assault', 'siege', 'raid']);
+      .toEqual(['move', 'attack', 'assault', 'siege', 'raid']);
   });
 });
 

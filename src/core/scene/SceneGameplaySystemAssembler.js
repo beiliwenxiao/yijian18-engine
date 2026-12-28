@@ -1282,7 +1282,10 @@ export class SceneGameplaySystemAssembler {
           },
           executors: ctx.armyOrderConfig.executors,
           encounterDetector: ctx.armyOrderConfig.encounterDetector,
-          onEvent: ctx.armyOrderConfig.onEvent,
+          onEvent: (event, payload) => {
+            ctx.armyOrderConfig.onEvent?.(event, payload);
+            scene.armyOrderFlow?.enqueueDomainEvent?.(event, payload);
+          },
           routePlanner
         });
         const banditLairConfig = config.banditLairs || scene.gameLoader?.project?.banditLairs || {};
@@ -1418,6 +1421,10 @@ export class SceneGameplaySystemAssembler {
         }
         scene.armyOrderSystem = ctx.armyOrderSystem;
         scene.armyOrderFlow = ctx.armyOrderFlow;
+        // 玩家右键短按语义化指令前接管旧战略令（取消旧 unit.order 并停掉非剧情行军）
+        scene.armyCommandFlow?.system?.setPlayerOrderTakeoverHook?.(() => {
+          scene.armyOrderFlow?.takeoverByPlayerCommand?.(scene.playerArmyId || null, 'shortRightClick');
+        });
         // 4C：遭遇解析器唯一实例，挂到场景与 context.services（含无 worldLogic 时的 null），
         // 供任务/面板/外部系统读取，不另造第二个实例。
         scene.encounterResolver = ctx.encounterResolver;

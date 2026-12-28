@@ -1279,19 +1279,26 @@ export class WorldMapPanel extends UIElement {
     // 军团旗：与城池同款指令环（2026-12-05 用户裁定「点击兵团要能进行军团操作，与城池类似」）；
     // 围城军团保留详情浮层（围城期指令锁定，战报与亲自介入按钮仍在浮层）。
     if (marker?.kind === 'army') {
-      // 已有多选或按住 Shift 时点击军团旗 = 追加/取消（无多选时保持原样单选开指令环）
-      if (this._selection.size > 0 || this._shiftHeld) {
-        this._toggleArmySelection(marker.id);
-        return;
-      }
-      if (marker.siege) {
-        this._openArmyOverlay(marker);
-        return;
-      }
-      this._selectMarker(marker);
+      this._activateArmyMarker(marker);
       return;
     }
     this._selectMarker(marker);
+  }
+
+  /** 军团旗激活动作：多选切换 / 围城详情浮层 / 普通指令环（指针点击与外部跳转共用）。 */
+  _activateArmyMarker(marker, { allowMultiSelect = true } = {}) {
+    if (!marker) return false;
+    // 已有多选或按住 Shift 时点击军团旗 = 追加/取消（外部程序化跳转不进入多选）
+    if (allowMultiSelect && (this._selection.size > 0 || this._shiftHeld)) {
+      this._toggleArmySelection(marker.id);
+      return true;
+    }
+    if (marker.siege) {
+      this._openArmyOverlay(marker);
+      return true;
+    }
+    this._selectMarker(marker);
+    return true;
   }
 
   _selectMarker(marker) {
@@ -1304,9 +1311,9 @@ export class WorldMapPanel extends UIElement {
   }
 
   /**
-   * 指令环页签（模块 15 · 一级 4 军令，由军令目录派生）：
-   * 指令页 = 出征（二级六项）/ 驻守 / 扎营；部署页 = 前/中/后。
-   * 运输不在大地图环列出（目录 `mapRing:false`）：地图环无目标营地选址 UX，入口在军团面板（营地运输调度页）。
+   * 指令环页签（由军令目录派生）：
+   * 指令页 = 出征（二级五项）/ 驻守；部署页 = 前/中/后。
+   * 运输、伏兵、扎营不在大地图环列出（目录 `mapRing:false`）：运输在营地调度页，伏兵归场景战术，扎营走场景正式选址。
    */
   _ringTabs() {
     return buildWorldMapRingTabs();
@@ -1317,14 +1324,62 @@ export class WorldMapPanel extends UIElement {
     return buildWorldMapExpeditionTabs();
   }
 
+  /** 外部下令人口（行军/攻击/军团调度）共用前置：保证地图已打开且清掉上一次未完成的点选态。 */
+  _prepareExternalOrder() {
+    if (!this.visible) this.open();
+    this._ring.close();
+    this._selected = null;
+    this._pendingOrder = null;
+    this._awaitTargetOrder = null;
+    this._crosshair = null;
+    this._marchDrag = null;
+    this._overlay = null;
+  }
+
+  /** 地图视口居中到指定军团标记（地图渲染宽度就绪时换算滚动）。 */
+  _focusMarkerOnMap(marker) {
+    if (!marker) return;
+    if (this._mapWidth > 0) {
+      const map = this.worldToMap(marker.x, marker.y);
+      this._scrollX = map.x - this._viewport.width / 2;
+      this._scrollY = map.y - this._viewport.height / 2;
+      this._clampScroll();
+    }
+  }
+
+  /** 外部程序化打开指定军团指令环（围城中自动进入围城覆盖层；供大旗「军团调度 → 地图军令」）。 */
+  openArmyRing(unitId) {
+    this._prepareExternalOrder();
+    this._refreshArmies();
+    const marker = (this._armies || []).find(army => String(army.id) === String(unitId || '')) || null;
+    if (!marker) {
+      if (this.visible) this._centerOnPlayer();
+      return { ok: false, code: 'armyMarkerNotFound' };
+    }
+    this._focusMarkerOnMap(marker);
+    this._activateArmyMarker(marker, { allowMultiSelect: false });
+    return { ok: true, mode: marker.siege ? 'siegeOverlay' : 'ring' };
+  }
+
+  /** 外部直接进入指定军团的移动十字选点（供军团面板「出征 → 行军」，不在场景里等右键）。 */
+  beginMoveOrder({ unitId = null, label = '行军' } = {}) {
+    if (!unitId) return { ok: false, code: 'unitIdRequired' };
+    this._prepareExternalOrder();
+    this._refreshArmies();
+    const marker = (this._armies || []).find(army => String(army.id) === String(unitId)) || null;
+    if (!marker) return { ok: false, code: 'armyMarkerNotFound', label };
+    this._focusMarkerOnMap(marker);
+    this._selected = marker;
+    this._beginMoveCrosshair(marker);
+    this._ring.close();
+    return { ok: true, targetRequired: true };
+  }
+
   /** 从军团面板/外部进入目标点选令（下一次点标记即下达）：{unitId, order, label}。 */
   beginTargetOrder({ unitId = null, order = null, label = '' } = {}) {
     if (!unitId || !order) return false;
+    this._prepareExternalOrder();
     this._awaitTargetOrder = { unitId: String(unitId), order: String(order), label: String(label || order) };
-    this._pendingOrder = null;
-    this._crosshair = null;
-    this._selected = null;
-    this._ring.close();
     this._refreshLogicNodes();
     this._refreshCities();
     this._refreshArmies();
@@ -1343,12 +1398,7 @@ export class WorldMapPanel extends UIElement {
     else nextIndex = (currentIndex + direction + this._armies.length) % this._armies.length;
     const marker = this._armies[nextIndex];
     if (!marker) return false;
-    if (this._mapWidth > 0) {
-      const map = this.worldToMap(marker.x, marker.y);
-      this._scrollX = map.x - this._viewport.width / 2;
-      this._scrollY = map.y - this._viewport.height / 2;
-      this._clampScroll();
-    }
+    this._focusMarkerOnMap(marker);
     this._selectMarker(marker);
     return true;
   }
@@ -1378,7 +1428,7 @@ export class WorldMapPanel extends UIElement {
       this._selected = null;
       return defaulted;
     }
-    // 一级「出征」：切入二级六项环（行军/攻击/伏兵/攻城/围城/劫掠）
+    // 一级「出征」：切入二级军令环（行军/攻击/攻城/围城/劫掠）
     if (action.type === 'expeditionTab') {
       this._ring.setTabs(this._expeditionTabs(), 'expedition');
       return;

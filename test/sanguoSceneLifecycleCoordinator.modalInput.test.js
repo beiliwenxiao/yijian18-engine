@@ -44,7 +44,7 @@ describe('SanguoSceneLifecycleCoordinator.handleModalInput 军团/图鉴转发',
     const inputManager = { id: 'input' };
     const gamepad = { id: 'pad' };
 
-    expect(coordinator.handleModalInput({ inputManager, gamepad })).toBe(true);
+    expect(coordinator.handleModalInput({ inputManager, gamepad })).toEqual({ handled: true, allowMovement: true });
     expect(handbook.handleInput).toHaveBeenCalledWith({ inputManager, gamepad });
     expect(legion.handleInput).not.toHaveBeenCalled();
     expect(calls.map(entry => entry[0])).toEqual(['handbook']);
@@ -56,7 +56,7 @@ describe('SanguoSceneLifecycleCoordinator.handleModalInput 军团/图鉴转发',
     const { coordinator } = makeCoordinator({ handbook, legion });
     const context = { inputManager: {}, gamepad: {} };
 
-    expect(coordinator.handleModalInput(context)).toBe(true);
+    expect(coordinator.handleModalInput(context)).toEqual({ handled: true, allowMovement: true });
     expect(handbook.handleInput).toHaveBeenCalledTimes(1);
     expect(legion.handleInput).toHaveBeenCalledWith(context);
   });
@@ -66,7 +66,7 @@ describe('SanguoSceneLifecycleCoordinator.handleModalInput 军团/图鉴转发',
     const { coordinator, scene } = makeCoordinator({ handbook: null, legion });
     const context = { inputManager: {}, gamepad: {} };
 
-    expect(coordinator.handleModalInput(context)).toBe(false);
+    expect(coordinator.handleModalInput(context)).toEqual({ handled: false, allowMovement: true });
     expect(legion.handleInput).toHaveBeenCalledTimes(1);
     expect(scene.s09ClassSelectionCoordinator.handleConfirmationInput).not.toHaveBeenCalled();
 

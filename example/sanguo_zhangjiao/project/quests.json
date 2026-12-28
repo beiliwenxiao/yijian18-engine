@@ -225,12 +225,10 @@
       },
       {
         "id": "findSkinningKnife",
-        "mapTargets": [
-          {
-            "sceneId": "S01",
-            "targetId": "S01-first-wolf"
-          }
-        ],
+        "mapTarget": {
+          "sceneId": "S01",
+          "targetId": "S01-first-wolf"
+        },
         "objectiveType": "commit.fact",
         "target": "story.s01.skinningKnifeFound",
         "title": "拾取首狼掉落的剥皮刀",

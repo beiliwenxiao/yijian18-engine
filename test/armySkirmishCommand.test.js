@@ -50,10 +50,10 @@ describe('resolveSkirmishMode', () => {
     assert.equal(resolveSkirmishMode().ratio, null);
   });
 
-  it('军团军令一级 4 项：驻守接 hold；缠斗保留为 AI 自动决策（不进玩家军令清单）', () => {
+  it('军团面板军令一级 3 项（出征/运输/扎营）；驻守仅地图环、缠斗保留为 AI 自动决策（不进玩家军令清单）', () => {
     const byKey = Object.fromEntries(ARMY_STRATEGIC_COMMANDS.map(command => [command.key, command]));
-    assert.deepEqual(Object.keys(byKey), ['expedition', 'defend', 'transport', 'camp']);
-    assert.equal(byKey.defend.stance, 'hold');
+    assert.deepEqual(Object.keys(byKey), ['expedition', 'transport', 'camp']);
+    assert.equal(byKey.defend, undefined);
     assert.equal(byKey.skirmish, undefined);
     assert.equal(byKey.retreat, undefined);
     assert.ok(Array.isArray(byKey.expedition.children));

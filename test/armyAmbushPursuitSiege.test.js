@@ -29,13 +29,13 @@ describe('伏兵容量（2026-12-10 裁定：按场景树木计数）', () => {
     expect(resolveAmbushCapacity(2.9)).toBe(20);
   });
 
-  it('军团军令一级 4 项；出征二级含伏兵/攻城/围城/劫掠；造车迁营地政令、无独立追击', () => {
+  it('军团面板军令一级 3 项；出征二级含行军/攻击/攻城/围城/劫掠（伏兵移入战场轮盘）；造车迁营地政令、无独立追击', () => {
     const keys = ARMY_STRATEGIC_COMMANDS.map(command => command.key);
-    expect(keys).toEqual(['expedition', 'defend', 'transport', 'camp']);
+    expect(keys).toEqual(['expedition', 'transport', 'camp']);
     const expedition = ARMY_STRATEGIC_COMMANDS.find(command => command.key === 'expedition');
     const childKeys = (expedition.children || []).map(command => command.key);
-    expect(childKeys).toEqual(['move', 'attack', 'ambush', 'assault', 'siege', 'raid']);
-    expect(childKeys).toContain('ambush');
+    expect(childKeys).toEqual(['move', 'attack', 'assault', 'siege', 'raid']);
+    expect(childKeys).not.toContain('ambush');
     expect(childKeys).toContain('siege');
     expect(keys).not.toContain('craftConvoy');
     expect(childKeys).not.toContain('pursue');

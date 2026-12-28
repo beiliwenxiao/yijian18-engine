@@ -19,9 +19,11 @@
  * 一级 8 向：上 跟随将领 / 右 全军进攻 / 下 移动 / 左 全军撤退 /
  *   右上 骑兵冲锋 / 右下 原地防守 / 左下 阵型（二级）/ 左上 建造（二级）。
  * 营门页（gate）：开门 / 关门。
- * 主将大旗根页（banner，十字 4 向）：上 招兵 / 右 战略军令（二级）/ 下 战场建造（二级）/ 左 旗帜控制（二级）。
+ * 主将大旗根页（banner，十字 4 向）：上 招兵 / 右 军团调度（二级直达 4 项）/ 下 战场建造（二级）/ 左 旗帜控制（二级）。
  * 二级页通过 _pageStack 记录父页，指针/摇杆/触屏进入中心死区即直接退回来源父页（无需松开按键，支持多级逐层退回）。
  */
+
+import { BATTLE_AMBUSH_ITEM } from '../systems/ArmyCommandCatalog.js';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -45,8 +47,8 @@ const SUBMENU_GUARD_DEG = 22;
 /** 独立根页指针超出环外该距离即视为取消指向（点环外空白关闭，不误触方向项）。 */
 const GATE_PAGE_SLOP = 28;
 
-/** 允许页内 submenu 项触发切页的页面（根页/军令一级页）。 */
-const SUBMENU_CAPABLE_PAGES = new Set(['main', 'banner', 'armyOrders']);
+/** 允许页内 submenu 项触发切页的页面（根页）。 */
+const SUBMENU_CAPABLE_PAGES = new Set(['main', 'banner']);
 
 /** 一级 8 向指令（angle 为 canvas 角度：0=右，90=下，-90=上）。 */
 export const ARMY_WHEEL_MAIN_ITEMS = Object.freeze([
@@ -66,10 +68,10 @@ export const ARMY_WHEEL_GATE_ITEMS = Object.freeze([
   Object.freeze({ key: 'close', label: '关门', angle: 90, kind: 'gate', mode: 'close' })
 ]);
 
-/** 主将大旗根页（十字 4 向）：上 招兵 / 右 战略军令 / 下 战场建造 / 左 旗帜控制。 */
+/** 主将大旗根页（十字 4 向）：上 招兵 / 右 军团调度 / 下 战场建造 / 左 旗帜控制。 */
 export const ARMY_WHEEL_BANNER_ITEMS = Object.freeze([
   Object.freeze({ key: 'recruit', label: '招兵', kind: 'bannerRecruit' }),
-  Object.freeze({ key: 'armyOrders', label: '战略军令', kind: 'submenu', page: 'armyOrders' }),
+  Object.freeze({ key: 'armyOrders', label: '军团调度', kind: 'submenu', page: 'armyOrders' }),
   Object.freeze({ key: 'construction', label: '战场建造', kind: 'submenu', page: 'construction' }),
   Object.freeze({ key: 'bannerMode', label: '旗帜控制', kind: 'submenu', page: 'bannerMode' })
 ]);
@@ -81,8 +83,8 @@ export const ARMY_WHEEL_BANNER_MODE_ITEMS = Object.freeze([
 ]);
 
 const PAGE_TITLES = Object.freeze({
-  main: '战场指挥', formation: '阵型', construction: '建造', gate: '营门',
-  banner: '主将大旗', bannerMode: '旗帜控制', armyOrders: '战略军令', armyOrderSub: '出征',
+  main: '战场指挥', formation: '阵型 · 伏兵', construction: '建造', gate: '营门',
+  banner: '主将大旗', bannerMode: '旗帜控制', armyOrders: '军团调度',
   muster: '招兵'
 });
 
@@ -111,9 +113,6 @@ export class ArmyCommandWheel {
     this._currentBannerMode = null;
     this._formationSource = [];
     this._constructionSource = [];
-    this._strategicOrders = [];
-    this._activeOrderParentKey = null;
-    this._activeOrderParentLabel = '';
     this._dynamicPages = {};
     this._pageItems = [];
   }
@@ -126,8 +125,6 @@ export class ArmyCommandWheel {
     if (height >= pad * 2) cy = Math.min(Math.max(cy, pad), height - pad);
     this._center = { x: cx, y: cy };
     this._pageStack = [];
-    this._activeOrderParentKey = null;
-    this._activeOrderParentLabel = '';
     this._page = this._isKnownPage(page) ? page : 'main';
     this._currentBannerMode = null;
     this._highlighted = null;
@@ -144,8 +141,6 @@ export class ArmyCommandWheel {
     this._center = null;
     this._page = 'main';
     this._pageStack = [];
-    this._activeOrderParentKey = null;
-    this._activeOrderParentLabel = '';
     this._highlighted = null;
     this._guardAngle = null;
     this._armed = true;
@@ -187,11 +182,10 @@ export class ArmyCommandWheel {
     return this._disabled.has(String(key));
   }
 
-  /** 注入外部数据源（阵型/建造/战略军令）。 */
-  setSources({ formations = null, constructions = null, strategicOrders = null } = {}) {
+  /** 注入外部数据源（阵型/建造）。 */
+  setSources({ formations = null, constructions = null } = {}) {
     if (Array.isArray(formations)) this._formationSource = formations;
     if (Array.isArray(constructions)) this._constructionSource = constructions;
-    if (Array.isArray(strategicOrders)) this._strategicOrders = strategicOrders;
     if (this.visible) this.refreshPage();
     return this;
   }
@@ -216,7 +210,7 @@ export class ArmyCommandWheel {
   _isKnownPage(page) {
     return page === 'formation' || page === 'construction' || page === 'gate'
       || page === 'banner' || page === 'bannerMode' || page === 'armyOrders'
-      || page === 'armyOrderSub' || page === 'muster' || page === 'main';
+      || page === 'muster' || page === 'main';
   }
 
   _syncDisabledFromItems() {
@@ -229,14 +223,9 @@ export class ArmyCommandWheel {
   }
 
   /** 进入指定页（pushCurrent 记录父页供回到中心退回）。 */
-  enterPage(page, { pushCurrent = false, orderParentKey = null } = {}) {
+  enterPage(page, { pushCurrent = false } = {}) {
     if (!this._isKnownPage(page)) return this;
     if (pushCurrent && this._page !== page) this._pageStack.push(this._page);
-    if (orderParentKey != null) {
-      this._activeOrderParentKey = orderParentKey;
-      const group = this._strategicOrders.find(item => item?.key === orderParentKey);
-      this._activeOrderParentLabel = String(group?.label || PAGE_TITLES.armyOrderSub);
-    }
     this._page = page;
     this._guardAngle = null;
     this._armed = true;
@@ -257,9 +246,12 @@ export class ArmyCommandWheel {
 
   _itemsForPage(page) {
     if (page === 'formation') {
-      return this._ringItems((this._formationSource || [])
-        .filter(item => item && item.key && item.uiHidden !== true)
-        .map(item => ({ key: item.key, label: item.label || item.key, kind: 'formation' })));
+      return this._ringItems([
+        BATTLE_AMBUSH_ITEM,
+        ...(this._formationSource || [])
+          .filter(item => item && item.key && item.uiHidden !== true)
+          .map(item => ({ key: item.key, label: item.label || item.key, kind: 'formation' }))
+      ]);
     }
     if (page === 'construction') {
       return this._ringItems(this._constructionSource || []);
@@ -274,30 +266,7 @@ export class ArmyCommandWheel {
       return ARMY_WHEEL_BANNER_MODE_ITEMS.map(item => ({ ...item }));
     }
     if (page === 'armyOrders') {
-      return this._ringItems(this._strategicOrders
-        .filter(item => item && item.key)
-        .map(item => {
-          const children = Array.isArray(item.children) && item.children.length > 0 ? item.children : null;
-          if (children) {
-            return {
-              key: `orderGroup:${item.key}`, label: item.label || item.key,
-              kind: 'submenu', page: 'armyOrderSub', orderParentKey: item.key,
-              disabled: item.disabled === true
-            };
-          }
-          return {
-            key: `order:${item.key}`, label: item.label || item.key,
-            kind: 'strategicOrder', orderKey: item.key, disabled: item.disabled === true
-          };
-        }));
-    }
-    if (page === 'armyOrderSub') {
-      const group = this._strategicOrders.find(item => item?.key === this._activeOrderParentKey);
-      const children = Array.isArray(group?.children) ? group.children : [];
-      return this._ringItems(children.map(child => ({
-        key: `order:${child.key}`, label: child.label || child.key,
-        kind: 'strategicOrder', orderKey: child.key, disabled: child.disabled === true || group?.disabled === true
-      })));
+      return (this._dynamicPages.armyOrders || []).map(item => ({ ...item }));
     }
     if (page === 'muster') {
       return (this._dynamicPages.muster || []).map(item => ({ ...item }));
@@ -359,7 +328,7 @@ export class ArmyCommandWheel {
     const tolerance = 180 / count;
     const item = this._pickItem(this._pageItems, angle, tolerance);
     if (item?.kind === 'submenu' && SUBMENU_CAPABLE_PAGES.has(this._page)) {
-      this.enterPage(item.page, { pushCurrent: true, orderParentKey: item.orderParentKey });
+      this.enterPage(item.page, { pushCurrent: true });
       this._guardAngle = angle;
       this._armed = false;
       return null;
@@ -405,9 +374,7 @@ export class ArmyCommandWheel {
     const activeLabel = this._page === 'formation' && activeKey
       ? (items.find(item => item.key === activeKey)?.label || '')
       : '';
-    const pageTitle = this._page === 'armyOrderSub' && this._activeOrderParentLabel
-      ? this._activeOrderParentLabel
-      : (PAGE_TITLES[this._page] || '');
+    const pageTitle = PAGE_TITLES[this._page] || '';
     const title = activeLabel ? `阵型·${activeLabel}` : pageTitle;
     const highlight = this._highlighted;
 

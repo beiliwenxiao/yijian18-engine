@@ -79,8 +79,9 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
     };
     wheel.updatePointer(same.x, same.y);
     expect(wheel.highlighted).toBe(null);
-    // 转到第 6 项方向（167.14°）→ 命中 index 5 = 圆阵
-    const itemAngle = -90 + (360 * 5) / 7;
+    // 伏兵占首位后「圆阵」角度取实际 items 中的 angle（共 8 项：1 伏兵 + 7 阵型）
+    expect(wheel.items[0].key).toBe('action:ambush');
+    const itemAngle = wheel.items.find(item => item.key === 'circle').angle;
     const p = {
       x: 200 + Math.cos(itemAngle * Math.PI / 180) * 90,
       y: 200 + Math.sin(itemAngle * Math.PI / 180) * 90
@@ -122,8 +123,8 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
     const wheel = makeWheel();
     wheel.open({ x: 200, y: 200, page: 'banner' });
     wheel.enterPage('armyOrders', { pushCurrent: true });
-    wheel.enterPage('armyOrderSub', { pushCurrent: true });
-    expect(wheel.page).toBe('armyOrderSub');
+    wheel.enterPage('muster', { pushCurrent: true });
+    expect(wheel.page).toBe('muster');
 
     // 第一次进中心：只退一级到 armyOrders，停在中心不继续退
     wheel.updatePointer(200, 200);
@@ -145,12 +146,26 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
   });
 });
 
-describe('ArmyCommandWheel 主将大旗无独立右键页', () => {
-  it('不再提供 banner 页：指定 page=banner 回退一级指挥轮盘', () => {
+describe('ArmyCommandWheel 主将大旗与军团调度页', () => {
+  it('banner 根页为招兵 / 军团调度 / 战场建造 / 旗帜控制', () => {
     const wheel = new ArmyCommandWheel();
     wheel.open({ x: 200, y: 200, width: 1280, height: 720, page: 'banner' });
-    expect(wheel.page).toBe('main');
-    expect(wheel.items.map(item => item.key)).toEqual(ARMY_WHEEL_MAIN_ITEMS.map(item => item.key));
-    expect(wheel.setBannerMode).toBeUndefined();
+    expect(wheel.page).toBe('banner');
+    expect(wheel.items.map(item => item.label)).toEqual(['招兵', '军团调度', '战场建造', '旗帜控制']);
+  });
+
+  it('armyOrders 页渲染动态直达项，formation 页首项为伏兵', () => {
+    const wheel = new ArmyCommandWheel();
+    wheel.open({ x: 200, y: 200, page: 'armyOrders' });
+    wheel.setDynamicPage('armyOrders', [
+      { key: 'mapArmyRing', label: '地图军令', kind: 'mapArmyRing', angle: -90, disabled: false },
+      { key: 'cancelArmyOrder', label: '取消军令', kind: 'cancelArmyOrder', angle: 180, disabled: true }
+    ]);
+    expect(wheel.items.map(item => item.key)).toEqual(['mapArmyRing', 'cancelArmyOrder']);
+    expect(wheel.isDisabled('cancelArmyOrder')).toBe(true);
+
+    wheel.enterPage('formation');
+    expect(wheel.items[0]).toMatchObject({ key: 'action:ambush', kind: 'ambush' });
+    expect(wheel.enterPage('armyOrderSub').page).toBe('formation');
   });
 });
