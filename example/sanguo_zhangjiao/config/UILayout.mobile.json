@@ -404,7 +404,7 @@
     },
     {
       "id": "hb-sit",
-      "label": "坐下",
+      "label": "动作",
       "kind": "button",
       "anchor": "bottomleft",
       "x": 603,
@@ -418,7 +418,7 @@
     },
     {
       "id": "hb-lie",
-      "label": "躺下",
+      "label": "打滚",
       "kind": "button",
       "anchor": "bottomleft",
       "x": 667,

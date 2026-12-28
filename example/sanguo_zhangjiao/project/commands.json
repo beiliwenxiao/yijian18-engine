@@ -1135,6 +1135,63 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.arrowTowers.built",
+    "name": "荒村：战前两座箭塔建成",
+    "transaction": {
+      "when": {
+        "all": [
+          {
+            "equals": "S02",
+            "path": "story.currentSceneId"
+          },
+          {
+            "notEquals": true,
+            "path": "story.s02ArrowTowersBuilt"
+          }
+        ]
+      },
+      "writes": [
+        {
+          "path": "s02ArrowTowersBuilt",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
+    "id": "story.s02.archers.formed",
+    "name": "荒村：十名弓箭手编成",
+    "transaction": {
+      "when": {
+        "all": [
+          {
+            "equals": "S02",
+            "path": "story.currentSceneId"
+          },
+          {
+            "notEquals": true,
+            "path": "story.s02ArchersFormed"
+          }
+        ]
+      },
+      "writes": [
+        {
+          "path": "s02ArchersFormed",
+          "target": "story",
+          "value": true
+        },
+        {
+          "path": "s02ArcherCount",
+          "target": "story",
+          "value": 10
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.camp.walls",
     "name": "荒村：扎营营栅落成（2026-12-01 用户裁定：营寨随扎营逐渐出现——功能建筑随扎营立即立起，20 段营栅在扎营完成 8 秒后由流程补提交本事实成圈）",
     "transaction": {

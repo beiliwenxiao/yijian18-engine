@@ -122,6 +122,7 @@ export class WaterFlowSystem {
       const transform = entity?.getComponent?.('transform');
       if (!transform || entity.isDead === true || entity.isDestroyed === true) {
         this._states.delete(entity);
+        entity._waterSwimming = false;
         this._clearLyingPose(entity);
         continue;
       }
@@ -129,6 +130,7 @@ export class WaterFlowSystem {
         this._updateSweeping(entity, state, transform, dt);
         continue;
       }
+      entity._waterSwimming = false;
       const moveSpeed = this._resolveMoveSpeed(entity);
       // 先处理玩家主动移动：只有玩家控制越过水线并站到可站立点时才上岸站起。
       if (this._updatePlayerSwim(entity, state, transform, dt, inputAxis, moveSpeed)) continue;
@@ -152,7 +154,10 @@ export class WaterFlowSystem {
   }
 
   cleanup() {
-    for (const entity of this._states.keys()) this._clearLyingPose(entity);
+    for (const entity of this._states.keys()) {
+      entity._waterSwimming = false;
+      this._clearLyingPose(entity);
+    }
     this._states.clear();
   }
 
@@ -166,6 +171,17 @@ export class WaterFlowSystem {
     const rawY = Number(inputAxis?.y) || 0;
     const length = Math.hypot(rawX, rawY);
     if (length < this.minAxisMagnitude) return false;
+    // 河流里从躺着起身（按方向挣扎/按 Z 起身）进入爬行姿态；划水推进时播游泳动作
+    entity._waterSwimming = true;
+    if (entity._posture === 'lie') {
+      entity._posture = 'crawl';
+      entity._postureFrom = 'lie';
+      entity._postureStartedAt = performance.now();
+      entity._postureDurationMs = 420;
+    }
+    entity._postureStandFrom = '';
+    const sprite = entity.getComponent?.('sprite');
+    sprite?.setDirectionFromVelocity?.(rawX / length, rawY / length);
     const dirX = rawX / length;
     const dirY = rawY / length;
     const magnitude = Math.min(1, Math.max(0, Number(inputAxis?.magnitude) || length));
@@ -195,7 +211,15 @@ export class WaterFlowSystem {
     transform.position.x = nx;
     transform.position.y = ny;
     this._states.delete(entity);
-    this._clearLyingPose(entity);
+    entity._waterSwimming = false;
+    if (entity._posture === 'crawl') {
+      // 从爬行状态游/爬到岸：上岸后仍保持爬行，按 Z 切到站起
+      entity._postureStandFrom = '';
+      entity._postureFrom = '';
+      entity._postureDurationMs = 0;
+    } else {
+      this._clearLyingPose(entity);
+    }
     if (this._rememberPosition) this._rememberPosition(entity);
     this._onShoreExit?.(entity, { x: nx, y: ny });
     return true;

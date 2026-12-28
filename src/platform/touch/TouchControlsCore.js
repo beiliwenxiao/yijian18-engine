@@ -124,11 +124,13 @@ function setupTouchControls() {
         } else if (btn.dataset.action === 'quest') {
             currentScene.toggleTaskJournal?.();
         } else if (btn.dataset.action === 'sit') {
-            // 坐下/起身姿态：与 PC Z 键、HUD 按钮共用场景入口。
-            currentScene.toggleSitPosture?.();
+            // 动作循环：与 PC Z 键、HUD 动作按钮共用场景入口。
+            if (currentScene.cyclePlayerPosture) currentScene.cyclePlayerPosture();
+            else currentScene.toggleSitPosture?.();
         } else if (btn.dataset.action === 'lie') {
-            // 躺下/起身姿态：与 PC X 键、HUD 按钮共用场景入口。
-            currentScene.toggleLiePosture?.();
+            // 打滚：触屏打滚按钮（替代原躺下按钮）。
+            if (currentScene.performGroundRoll) currentScene.performGroundRoll();
+            else currentScene.toggleLiePosture?.();
         } else if (btn.dataset.action === 'settings') {
             currentScene.openSystemMenu?.();
         } else if (btn.dataset.action === 'char') {

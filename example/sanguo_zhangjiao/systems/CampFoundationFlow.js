@@ -792,6 +792,7 @@ export class CampFoundationFlow {
 
   /** 注册/恢复营地箭塔射击运行态（派驻弓箭手与读档对账共用）。 */
   _registerTowerRuntime(...args) { return this.interactTower._registerTowerRuntime(...args); }
+  autoGarrisonTowers(...args) { return this.interactTower.autoGarrisonTowers(...args); }
 
   // ─── 帧驱动：输入处理 + 对账 ─────────────────────────────────────────────
 

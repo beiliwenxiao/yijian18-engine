@@ -13,6 +13,9 @@
 import { BaseGameSceneBehaviors } from './BaseGameSceneBehaviors.js';
 import { resolveActionClip } from '../../../src/animation/AnimationActionResolver.js';
 
+const PLAYER_TOGGLE_POSTURES = new Set(['crouch', 'crawl', 'sit', 'lie']);
+const POSTURE_DISPLAY_NAMES = Object.freeze({ crouch: '蹲下', crawl: '爬行', sit: '坐下', lie: '躺下' });
+
 /**
  * 通用场景玩法兼容钩子。
  * 保持旧 Scene API，但将采集、死亡与世界交互从组合根分离。
@@ -133,14 +136,69 @@ export class BaseGameSceneGameplayHooks extends BaseGameSceneBehaviors {
   }
 
   /**
-   * 切换玩家坐/躺姿态。
-   * 姿态由 PlayerSkeletonStateMapper / LPC mapper 映射为 sit/lie 剪辑；
-   * 整帧资产缺少坐/躺帧表时自然回退站立（不出现冻结帧）。
-   * @param {'sit'|'lie'} posture
-   * @returns {boolean} 是否接受切换
+   * Z 键循环切换姿态（2026-12-29 需求 26）：
+   *   站立 → 蹲下 → 跪着爬下（爬行）→ 坐下 → 躺着 → 站起。
+   * 河流里从「躺着」起身时不直接站立，而进入「爬行」状态。
+   */
+  cyclePlayerPosture() {
+    if (this.isPlayerActionLocked()) return false;
+    const player = this.playerEntity;
+    if (!player || player.isDead === true || player.isDying === true) return false;
+    const order = ['crouch', 'crawl', 'sit', 'lie'];
+    const current = order.includes(player._posture) ? player._posture : '';
+    if (current === 'lie') {
+      this.standUpFromPosture(player);
+      this._showPostureFloatText(player, player._posture === 'crawl' ? '爬行' : '站起');
+      return true;
+    }
+    const next = current ? order[order.indexOf(current) + 1] : 'crouch';
+    this.togglePlayerPosture(next);
+    this._showPostureFloatText(player, POSTURE_DISPLAY_NAMES[next] || next);
+    return true;
+  }
+
+  _showPostureFloatText(player, text) {
+    if (!player || !text) return;
+    const pos = player.getComponent?.('transform')?.position;
+    if (pos && this.floatingTextManager?.addText) {
+      this.floatingTextManager.addText(pos.x, (Number(pos.y) || 0) - 64, text, '#e8f4c8');
+    }
+  }
+
+  /** 地上打滚：离散非循环剪辑经 mapperHold 播一次后自动回到当前姿态（站/蹲/爬/坐/躺均可打滚）。 */
+  performGroundRoll() {
+    if (this.isPlayerActionLocked()) return false;
+    const player = this.playerEntity;
+    if (!player || player.isDead === true || player.isDying === true) return false;
+    if (this.waterFlowSystem?.getPhase?.(player) === 'sweeping') return false;
+    player._postureStandFrom = '';
+    player.getComponent?.('sprite')?.playAnimation?.('roll', true);
+    this._showPostureFloatText(player, '打滚');
+    return true;
+  }
+
+  /** 玩家当前是否处于河流/水体中（优先落水系统激活态，其次地形水面查询）。 */
+  _isPlayerInRiverWater(player) {
+    if (!player) return false;
+    if (this.waterFlowSystem?.isActiveFor?.(player) === true) return true;
+    const pos = player.getComponent?.('transform')?.position;
+    const queryWater = this._terrainCollision?.queryWaterSurfaceAt;
+    if (!pos || typeof queryWater !== 'function') return false;
+    const terrains = this._terrains instanceof Map
+      ? [...this._terrains.values()]
+      : (Array.isArray(this._terrains) && this._terrains.length
+        ? this._terrains
+        : (this.terrain ? [this.terrain] : []));
+    if (!terrains.length) return false;
+    return Boolean(queryWater.call(this._terrainCollision, terrains, pos.x, pos.y));
+  }
+
+  /**
+   * 切换玩家姿态（蹲/爬/坐/躺）。
+   * 姿态由 PlayerSkeletonStateMapper 映射为对应骨骼剪辑；缺少剪辑的资产回退连续状态。
    */
   togglePlayerPosture(posture) {
-    if (posture !== 'sit' && posture !== 'lie') return false;
+    if (!PLAYER_TOGGLE_POSTURES.has(posture)) return false;
     if (this.isPlayerActionLocked()) return false;
     const player = this.playerEntity;
     if (!player || player.isDead === true || player.isDying === true) return false;
@@ -148,7 +206,6 @@ export class BaseGameSceneGameplayHooks extends BaseGameSceneBehaviors {
       this.standUpFromPosture(player);
       return true;
     }
-    // 切到另一姿态：记录进入过渡（站→坐、坐→躺等），动画与阴影按剪辑时长平滑过渡
     const previous = player._posture || player._postureStandFrom || '';
     player._postureStandFrom = '';
     player._posture = posture;
@@ -158,7 +215,6 @@ export class BaseGameSceneGameplayHooks extends BaseGameSceneBehaviors {
     return true;
   }
 
-  /** 坐/躺剪辑时长（按资产方向变体；缺资产回退默认 480/640ms，供影子/进入过渡使用）。 */
   _resolvePostureDurationMs(player, posture) {
     const asset = player?.getComponent?.('skeleton')?.skeletonAsset || null;
     const sprite = player?.getComponent?.('sprite');
@@ -168,30 +224,35 @@ export class BaseGameSceneGameplayHooks extends BaseGameSceneBehaviors {
   }
 
   /**
-   * 起身：交给状态映射器播放 stand_from_sit / stand_from_lie 系列过渡
-   * （PC/触屏按钮与「移动自动起身」共用同一过渡链路），过渡结束前抑制移动输入。
-   * @param {Object} [player]
-   * @returns {boolean} 是否进入起身过渡
+   * 起身：播 stand_from_sit / stand_from_lie 过渡；河流里躺着起身改为进入爬行姿态。
    */
   standUpFromPosture(player = this.playerEntity) {
     if (!player) return false;
     const posture = player._posture;
-    if (posture !== 'sit' && posture !== 'lie') return false;
+    if (!PLAYER_TOGGLE_POSTURES.has(posture)) return false;
+    if (posture === 'lie' && this._isPlayerInRiverWater(player)) {
+      player._posture = 'crawl';
+      player._postureFrom = 'lie';
+      player._postureStartedAt = performance.now();
+      player._postureDurationMs = this._resolvePostureDurationMs(player, 'crawl');
+      player._postureStandFrom = '';
+      return true;
+    }
     player._posture = '';
-    // 过渡态：映射器按 stand_from_* 剪辑播放并保持到剪辑结束，期间移动输入抑制（站直后才能行动）。
-    // 剪辑名/时长由映射器按资产方向变体解析（stand_from_sit_down 等），这里只登记起始时间与时长。
+    // standFrom 归一为 sit/lie（映射器与场景起身锁只认这两个键，复用现成 stand_from_* 剪辑）
+    const standKind = (posture === 'lie' || posture === 'crawl') ? 'lie' : 'sit';
     const asset = player.getComponent?.('skeleton')?.skeletonAsset || null;
     const sprite = player.getComponent?.('sprite');
-    const action = posture === 'lie' ? 'stand_from_lie' : 'stand_from_sit';
+    const action = standKind === 'lie' ? 'stand_from_lie' : 'stand_from_sit';
     const clip = resolveActionClip(asset, action, sprite?.direction || 'down')?.clip || action;
     const durationMs = Math.max(120,
-      Number(asset?.clips?.get?.(clip)?.durationMs) || (posture === 'lie' ? 640 : 480));
-    player._postureStandFrom = posture;
+      Number(asset?.clips?.get?.(clip)?.durationMs) || (standKind === 'lie' ? 640 : 480));
+    player._postureStandFrom = standKind;
     player._postureStandStartedAt = performance.now();
     player._postureStandDurationMs = durationMs;
     // 兜底清理（映射器未运行/资产缺失时也保证过渡不会永久抑制移动）
     this.resourceScope?.setTimeout?.(() => {
-      if (player._postureStandFrom === posture) player._postureStandFrom = '';
+      if (player._postureStandFrom === standKind) player._postureStandFrom = '';
     }, durationMs + 80);
     return true;
   }

@@ -52,17 +52,19 @@ const CHARACTER_ENTITY_TYPES = Object.freeze(['player', 'npc', 'enemy']);
  */
 const POSTURE_SHADOW_PROFILES = Object.freeze({
   sit: Object.freeze({ radiusX: 0.82, radiusY: 0.9, longWidth: 0.85, longLength: 0.7 }),
-  lie: Object.freeze({ radiusX: 1.6, radiusY: 0.85, longWidth: 2, longLength: 0.6 })
+  lie: Object.freeze({ radiusX: 1.6, radiusY: 0.85, longWidth: 2, longLength: 0.6 }),
+  crouch: Object.freeze({ radiusX: 0.95, radiusY: 0.95, longWidth: 1, longLength: 0.82 }),
+  crawl: Object.freeze({ radiusX: 1.45, radiusY: 0.88, longWidth: 1.6, longLength: 0.65 })
 });
 
 /** 实体姿态 → 影子形状系数（未知/站立返回 null）。 */
 function resolvePostureShadowProfile(posture) {
-  return posture === 'sit' || posture === 'lie' ? POSTURE_SHADOW_PROFILES[posture] : null;
+  return POSTURE_SHADOW_PROFILES[posture] || null;
 }
 
-/** 姿态值归一化：仅认 sit/lie，其余视为站立。 */
+/** 姿态值归一化：认 sit/lie/crouch/crawl，其余视为站立。 */
 function postureKey(value) {
-  return value === 'sit' || value === 'lie' ? value : '';
+  return POSTURE_SHADOW_PROFILES[value] ? value : '';
 }
 
 /**

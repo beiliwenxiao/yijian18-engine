@@ -225,6 +225,7 @@ export class ScenePanelLayout {
       // 八项属性行右侧「+」：加点账本与属性写回由经验流承担（升级发点、统御计入统兵）
       // 2026-12-12 六项合并：属性行改力量/敏捷/体质/统御/谋略/政治，「资质+加点」经账本拆分
       onAllocateAttributePoint: attribute => scene.sanguoExperienceFlow?.allocateAttributePoint?.(attribute),
+      onResetAttributePoints: () => scene.sanguoExperienceFlow?.resetAttributePoints?.(),
       getAvailableAttributePoints: () => scene.sanguoExperienceFlow?.getAvailableAttributePoints?.() ?? 0,
       getAttributeAllocated: attribute => scene.sanguoExperienceFlow?.getAllocatedAttribute?.(attribute) ?? 0,
       // M4.5 武力比例弹窗选择 → 经验流写回 stats.mightRatio 并刷新派生
@@ -499,16 +500,16 @@ export class ScenePanelLayout {
         icon: 'dodge', label: '闪避', hintAction: 'dodge',
         onClick: () => { scene.dodgeByPointer?.(); }
       });
-      // 坐下 / 躺下姿态：再次点击同一按钮起身（PC 热键 Z / X，布局 JSON 可改）
+      // 动作循环按钮（Z：蹲→爬→坐→躺→站）+ 打滚按钮（无键盘热键，触屏/鼠标点按）
       scene.sitButton = new IconButton({
         x: 1058, y: 640, width: 50, height: 50,
-        icon: 'sit', label: '坐下', hintAction: 'sit',
-        onClick: () => { scene.toggleSitPosture?.(); }
+        icon: '姿', label: '动作', hintAction: 'sit',
+        onClick: () => { scene.cyclePlayerPosture?.(); }
       });
       scene.lieButton = new IconButton({
         x: 1114, y: 640, width: 50, height: 50,
-        icon: 'lie', label: '躺下', hintAction: 'lie',
-        onClick: () => { scene.toggleLiePosture?.(); }
+        icon: '滚', label: '打滚',
+        onClick: () => { scene.performGroundRoll?.(); }
       });
     }
 
@@ -1085,6 +1086,20 @@ export class ScenePanelLayout {
         }).filter(Boolean)
       : [];
     const supply = querySupplyDays(scene.foodLedgerSystem, armyId);
+    // 自备粮仓判定（与 FoodLedgerSystem.deliverFromCamp 找仓口径一致）：名下仓或绑定据点仓存在即自建仓补粮，
+    // 该链路不受世界粮道 laneRatio 影响，反制手段为焚仓/截车/烧田（20 文档 §4.2 UI 明示）。
+    const boundSettlement = scene.foodLedgerSystem?.getArmy?.(armyId)?.boundSettlement || state.boundSettlement || null;
+    let hasOwnCamp = false;
+    if (scene.foodLedgerSystem?.camps?.values) {
+      for (const camp of scene.foodLedgerSystem.camps.values()) {
+        if (!camp) continue;
+        const owned = camp.ownerArmyId != null && String(camp.ownerArmyId) === String(armyId);
+        const boundMatch = Boolean(boundSettlement) && (boundSettlement.kind === 'camp'
+          ? String(camp.campId) === String(boundSettlement.id)
+          : (camp.settlementId != null && String(camp.settlementId) === String(boundSettlement.id)));
+        if (owned || boundMatch) { hasOwnCamp = true; break; }
+      }
+    }
     const commanderState = scene.resolveArmyCommanderState?.({ unit: state, side: 'panel' }) || null;
     const runtimeHeroId = state.commanderHeroId || commanderState?.heroId || null;
     const runtimeHero = (runtimeHeroId ? registries?.heroes?.get?.(runtimeHeroId) : null)
@@ -1106,6 +1121,7 @@ export class ScenePanelLayout {
       stanceLabel: rosterInfo.stance ? (ARMY_STANCE_LABELS[rosterInfo.stance] || rosterInfo.stance) : null,
       supplyLane,
       supplyPathNodes,
+      hasOwnCamp,
       supplyDays: supply ? supply.days : null,
       day: Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || null
     };

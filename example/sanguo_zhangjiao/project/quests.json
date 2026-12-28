@@ -1138,6 +1138,63 @@
         "type": "objective"
       },
       {
+        "id": "defense-prep-supplies",
+        "action": "scenario.command",
+        "params": {
+          "operation": "s02.defense.prepSupplies",
+          "scenarioId": "scenario.command.s02.defense.prepSupplies"
+        },
+        "title": "战前物资入仓并打开政令页",
+        "type": "action"
+      },
+      {
+        "id": "buildArrowTowers",
+        "type": "objective",
+        "objectiveType": "commit.fact",
+        "target": "story.s02.arrowTowers.built",
+        "title": "修建 2 座箭塔",
+        "description": "在营地面板「政令」页点「造箭塔」，再左键在营地范围内选 2 个位置（仓库供料、加急施工；也可回军营营帐旁按 E 打开营地面板）。",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-camp-recruit-post"
+          }
+        ]
+      },
+      {
+        "id": "archer-form-open-decree",
+        "action": "scenario.command",
+        "params": {
+          "operation": "s02.defense.openDecree",
+          "scenarioId": "scenario.command.s02.defense.openDecree"
+        },
+        "title": "打开政令页组建弓箭手",
+        "type": "action"
+      },
+      {
+        "id": "archer-form-tip",
+        "action": "showTip",
+        "params": {
+          "text": "两座箭塔已建成！仓库里的 10 套弓、10 支短剑和 1000 支箭已备好——点「组建弓箭手」编成 10 名弓箭手，他们会自动登塔。"
+        },
+        "title": "组建弓箭手提示",
+        "type": "action"
+      },
+      {
+        "id": "formArchers",
+        "type": "objective",
+        "objectiveType": "commit.fact",
+        "target": "story.s02.archers.formed",
+        "title": "用仓库装备编成 10 名弓箭手",
+        "description": "消耗仓库的 10 套弓、10 支短剑和 1000 支箭组成 10 个弓箭手（政令页点「组建弓箭手」；弓箭手兵种已入军团名册，有箭塔时自动登塔）。",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-binding-camp-stash"
+          }
+        ]
+      },
+      {
         "eventMatcher": {
           "params": {
             "choiceId": "begin",

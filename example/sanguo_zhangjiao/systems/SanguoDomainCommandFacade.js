@@ -167,6 +167,9 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 's02.openStation', p => scene._s01s02Coordinator.openRecipeSelection(p?.stationId)],
       // 粮仓存取（M5：军团粮草↔军营存粮转运 UI）
       ['scenario.command', 's02.openCampStorage', () => scene.s02ArmyRescueCoordinator.openCampStorage()],
+      ['scenario.command', 's02.defense.prepSupplies', () => scene.s02ArmyRescueCoordinator.prepareDefenseSupplies()],
+      ['scenario.command', 's02.archers.form', p => scene.s02ArmyRescueCoordinator.formArchersFromWarehouse(p || {})],
+      ['scenario.command', 's02.defense.openDecree', () => scene.s02ArmyRescueCoordinator.openCampDecreePanel()],
       ['construction.command', 'construction.start.s01', p => scene._s01s02Coordinator.startShelterConstruction(p)],
       ['construction.command', 'construction.start.s02', p => scene.s02ArmyRescueCoordinator.startBarracksTentUpgrade(p)],
       ['construction.command', 'construction.start.s06', p => scene.s06SceneCoordinator.startS06FieldConstruction(p)],

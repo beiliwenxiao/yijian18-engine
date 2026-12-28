@@ -430,7 +430,16 @@ export class BaseGameSceneSetup extends Scene {
     if (!panel) return false;
     if (panel.visible) return panel.close();
     if (this.dialogueSystem?.isDialogueActive?.() || this.isPlayerActionLocked?.()) return false;
-    return panel.open();
+    const camera = this.context?.camera?.instance || this.camera;
+    const opened = camera && typeof panel.openAtWorld === 'function'
+      ? panel.openAtWorld(camera.position.x, camera.position.y)
+      : panel.open();
+    if (opened) {
+      this._worldMapWasVisible = true;
+      this._cameraZoomFloorWheelAccum = 0;
+      this.inputManager?.consumeWheelDelta?.();
+    }
+    return opened;
   }
 
   setSaveGameService(service) {
@@ -1409,6 +1418,8 @@ export class BaseGameSceneSetup extends Scene {
         this.openSystemMenu();
       },
       toggleWorldMap: () => this.toggleWorldMap(),
+      toggleCommandCamera: () => this.toggleCommandCamera?.(),
+      canToggleCommandCamera: () => this.canToggleCommandCamera?.() !== false,
       toggleArmyCommand: () => this.toggleArmyCommandHud?.(),
       canToggleArmyCommand: () => this.canOpenArmyCommand(),
       // 军团列表面板（军团按钮/G 热键；未装配军团列表的场景 no-op）
@@ -1421,9 +1432,11 @@ export class BaseGameSceneSetup extends Scene {
       // 布局 JSON 热键字段驱动的按钮动作（UI 编辑器「PC UI」属性栏可改键）
       performAttack: () => this.attackByFacing?.(),
       performJump: () => this.enqueueLocomotionInput?.('jump'),
-      // 坐/躺姿态（PC Z/X，按钮与触屏共用 scene 方法）
+      // 姿态循环（PC Z）与打滚按钮（原 X 躺下入口已取消，按钮改作打滚且无热键）
       toggleSitPosture: () => this.toggleSitPosture?.(),
       toggleLiePosture: () => this.toggleLiePosture?.(),
+      cyclePlayerPosture: () => this.cyclePlayerPosture?.(),
+      performGroundRoll: () => this.performGroundRoll?.(),
       activateBlock: () => this.activateBlock?.(),
       // 轻功/投掷：与旧帧管线一致——模态 UI（对话/弹窗）接管期间不进入瞄准
       enterFlightAim: () => (this._inputFlow?.isWorldInputBlocked?.() === true

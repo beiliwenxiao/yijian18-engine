@@ -565,7 +565,8 @@ export class SceneEntitySelection {
       ? ctx.measureText(name).width
       : name.length * 13;
     const width = Math.max(96, Math.ceil(textWidth) + 24);
-    const height = HEALTH_CHIP_HEIGHT;
+    const barHeight = HEALTH_BAR_HEIGHT * 1.5;
+    const height = HEALTH_CHIP_HEIGHT + (barHeight - HEALTH_BAR_HEIGHT);
     const viewWidth = Number(this.scene?.logicalWidth) || 0;
     const viewHeight = Number(this.scene?.logicalHeight) || 0;
     let x = centerX - width / 2;
@@ -602,11 +603,10 @@ export class SceneEntitySelection {
       ctx.textBaseline = 'middle';
       ctx.fillText(name, x + width / 2, y + 12);
     }
-    // 血条
+    // 血条（高度 1.5 倍、长度不变）
     const barX = x + 8;
-    const barY = y + height - HEALTH_BAR_HEIGHT - 7;
+    const barY = y + height - barHeight - 7;
     const barWidth = width - 16;
-    const barHeight = HEALTH_BAR_HEIGHT;
     ctx.fillStyle = HEALTH_BAR_BG;
     ctx.beginPath();
     this._roundRect(ctx, barX, barY, barWidth, barHeight, barHeight / 2);

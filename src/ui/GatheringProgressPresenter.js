@@ -23,6 +23,8 @@ export class GatheringProgressPresenter {
     this.owner = null;
     this.progress = 0;
     this.visible = false;
+    /** 可选作业插图卡片描述 { width, height, render(ctx, x, y, w, h) }（缺省不绘制，采集等旧调用零变化）。 */
+    this.banner = null;
   }
 
   handleEvent(event, data = {}, actor = null, owner = 'gathering') {
@@ -32,6 +34,7 @@ export class GatheringProgressPresenter {
       this.actor = actor || null;
       this.progress = Math.max(0, Math.min(1, Number(data.progress) || 0));
       this.visible = Boolean(this.actor);
+      this.banner = data?.banner || null;
       return this.visible;
     }
     if (event === 'progress') {
@@ -39,6 +42,7 @@ export class GatheringProgressPresenter {
       this.actor = actor || this.actor;
       this.progress = Math.max(0, Math.min(1, Number(data.progress) || 0));
       this.visible = Boolean(this.actor);
+      this.banner = data?.banner || null;
       return this.visible;
     }
     if ((event === 'completed' || event === 'interrupted') && this.owner === normalizedOwner) {
@@ -58,6 +62,19 @@ export class GatheringProgressPresenter {
     const fillWidth = Math.max(0, (this.width - 2) * this.progress);
 
     ctx.save();
+    const banner = this.banner;
+    if (banner && typeof banner.render === 'function') {
+      const bw = Math.max(80, Number(banner.width) || 240);
+      const bh = Math.max(60, Number(banner.height) || 140);
+      const bx = Math.round(width / 2 - bw / 2);
+      const by = Math.round(top - bh - 14);
+      ctx.fillStyle = 'rgba(12, 10, 8, 0.92)';
+      ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+      ctx.strokeStyle = '#c49a52';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+      banner.render(ctx, bx, by, bw, bh);
+    }
     ctx.fillStyle = 'rgba(12, 10, 8, 0.88)';
     ctx.fillRect(left - 2, top - 2, this.width + 4, this.height + 4);
     ctx.fillStyle = '#362f25';
@@ -78,6 +95,7 @@ export class GatheringProgressPresenter {
     this.owner = null;
     this.progress = 0;
     this.visible = false;
+    this.banner = null;
   }
 
   dispose() {

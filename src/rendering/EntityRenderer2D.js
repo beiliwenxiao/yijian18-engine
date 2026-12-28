@@ -994,23 +994,51 @@ export class EntityRenderer2D {
    * @param {{x:number, y:number, height?:number, scale?:number, startedAtMs:number}} fx
    */
   drawConstructionWorker(ctx, fx) {
+    if (!ctx) return;
     const x = Number(fx?.x);
     const yFeet = Number(fx?.y);
     if (!Number.isFinite(x) || !Number.isFinite(yFeet)) return;
     const frameSize = 48;
-    const scale = Math.max(0.6, Number(fx?.scale) || 1);
+    const scale = Math.max(0.6, Number(fx?.scale) || 1.6);
     const drawH = frameSize * scale;
     const drawW = frameSize * scale;
+    const progress = Math.max(0, Math.min(1, Number(fx?.progress) || 0));
 
     const image = this._getReadyImage('units.worker-build');
     ctx.save();
     ctx.imageSmoothingEnabled = false;
+
+    // 在建庇护所轮廓（半透明显影，随进度渐显）+ 工地木料底座，让施工点一眼可辨
+    const shelterImage = fx?.shelterImageId ? this._getReadyImage(fx.shelterImageId) : null;
+    if (shelterImage) {
+      const ghostW = drawW * 2.1;
+      const ratio = this._imageHeight(shelterImage) / Math.max(1, this._imageWidth(shelterImage));
+      const ghostH = ghostW * (ratio > 0 ? ratio : 1);
+      ctx.save();
+      ctx.globalAlpha = 0.3 + progress * 0.35;
+      ctx.drawImage(shelterImage, x - ghostW * 0.62, yFeet - ghostH - drawH * 0.3, ghostW, ghostH);
+      ctx.restore();
+    }
+    ctx.fillStyle = '#5d3f20';
+    ctx.fillRect(x - drawW * 1.05, yFeet - 5, drawW * 1.6, 5);
+    ctx.fillStyle = '#a67c48';
+    ctx.fillRect(x - drawW * 0.98, yFeet - 9, drawW * 0.62, 4);
+    ctx.fillStyle = '#8a6236';
+    ctx.fillRect(x - drawW * 0.94, yFeet - 13, drawW * 0.56, 4);
+
     if (image) {
-      // 4 帧循环：举锤→下砸→砸实+尘土→回位，180ms/帧（约 1.4s 一轮，与敲击节奏匹配）
+      // 4 帧循环：举锤→下砸→砸实+尘土→回位，180ms/帧（约 0.72s 一轮，与敲击节奏匹配）
       const elapsed = Math.max(0, (performance.now() - Number(fx.startedAtMs) || 0));
       const frame = Math.floor(elapsed / 180) % 4;
       ctx.drawImage(image, frame * frameSize, 0, frameSize, frameSize,
-        x - drawW / 2, yFeet - drawH, drawW, drawH);
+        x - drawW * 0.1, yFeet - drawH, drawW, drawH);
+      if (frame === 2) {
+        // 敲击扬尘（像素方块，零渐变/零 shadowBlur）
+        ctx.fillStyle = 'rgba(222, 198, 146, 0.8)';
+        ctx.fillRect(x - drawW * 0.42, yFeet - drawH * 0.12, 4 * scale, 4 * scale);
+        ctx.fillRect(x - drawW * 0.56, yFeet - drawH * 0.06, 3 * scale, 3 * scale);
+        ctx.fillRect(x - drawW * 0.3, yFeet - drawH * 0.05, 3 * scale, 3 * scale);
+      }
     } else {
       // 图片未就绪的程序化兜底：简化抡锤小人（与死亡骷髅同款纯绘制架构）
       this._renderConstructionWorkerFallback(ctx, x, yFeet, drawW);
@@ -1403,9 +1431,9 @@ export class EntityRenderer2D {
     const color = name?.color || '#ffffff';
     // 敌对标记进缓存键：位图烘焙血条颜色（敌对恒红），阵营翻转时重绘一次
     const hostile = this.isHostileUnit(entity) === true;
-    const key = `${text}|${hp}|${maxHp}|${color}|${showName ? 1 : 0}|${hostile ? 1 : 0}`;
+    const key = `${text}|${hp}|${maxHp}|${color}|${showName ? 1 : 0}|${hostile ? 1 : 0}|h6`;
     const barWidth = 40;
-    const barHeight = 4;
+    const barHeight = 6;
     let cache = this._overheadCache.get(entity);
 
     // 命中：位图直贴（唯一每帧成本 = 一次小 drawImage）
@@ -1420,7 +1448,7 @@ export class EntityRenderer2D {
     const measured = text && showName ? ctx.measureText(text).width : 0;
     ctx.restore();
     const canvasW = Math.ceil(Math.max(showName ? measured + 8 : 0, barWidth + 4));
-    const canvasH = text && showName ? 24 : 8;
+    const canvasH = text && showName ? 26 : 10;
 
     let canvas = cache?.canvas || null;
     let c2d = canvas?.getContext?.('2d') || null;
@@ -1486,9 +1514,9 @@ export class EntityRenderer2D {
     if (!stats || stats.maxHp <= 0 || (npc && npc.faction !== 'hostile' && !nearPlayer)) return;
 
     const barWidth = 40;
-    const barHeight = 4;
+    const barHeight = 6;
     const barX = x - barWidth / 2;
-    const barY = y - height - 8;
+    const barY = y - height - 10;
     const hpRatio = Math.max(0, Math.min(1, stats.hp / stats.maxHp));
 
     ctx.fillStyle = '#333333';

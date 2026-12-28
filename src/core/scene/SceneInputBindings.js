@@ -1,6 +1,13 @@
 /************************************************************
  * Copyright (c) 2026 Liu Xiao (beiliwenxiao)
- * @project YiJian18-Engine - 跨平台2D/3D ECS游戏引擎
+ *
+ * @project   YiJian18-Engine - 跨平台2D/3D ARPG游戏引擎
+ * @author    刘枭 (beiliwenxiao)
+ * @email     beiliwenxiao@qq.com
+ * @date      2026-01-14
+ * @blog      `https://blog.csdn.net/beiliwenxiao`
+ * @repo      `https://github.com/beiliwenxiao/yijian18-engine`
+ *            `https://gitee.com/coderaaa/yijian18-engine`
  ************************************************************/
 
 import { InputHints } from '../input/InputHints.js';
@@ -16,8 +23,8 @@ const LAYOUT_HOTKEY_BINDINGS = [
   { componentId: 'pc-flight', action: 'flight', hotkeyId: 'layout_hotkey_pc_flight', handler: 'enterFlightAim', cooldown: 300 },
   { componentId: 'pc-throw', action: 'throw', hotkeyId: 'layout_hotkey_pc_throw', handler: 'enterThrowAim', cooldown: 300 },
   { componentId: 'pc-dodge', action: 'dodge', hotkeyId: 'perform_dodge', handler: 'performDodge', cooldown: 300 },
-  { componentId: 'pc-sit', action: 'sit', hotkeyId: 'layout_hotkey_pc_sit', handler: 'toggleSitPosture', cooldown: 300 },
-  { componentId: 'pc-lie', action: 'lie', hotkeyId: 'layout_hotkey_pc_lie', handler: 'toggleLiePosture', cooldown: 300 },
+  { componentId: 'pc-sit', action: 'sit', hotkeyId: 'layout_hotkey_pc_sit', handler: 'cyclePlayerPosture', cooldown: 300 },
+  { componentId: 'pc-lie', action: 'roll', hotkeyId: 'layout_hotkey_pc_lie', handler: 'performGroundRoll', cooldown: 300 },
   { componentId: 'pc-bag', action: 'bag', hotkeyId: 'toggle_inventory', handler: 'toggleBackpack', cooldown: 300 },
   {
     componentId: 'pc-army', action: 'army', hotkeyId: 'toggle_army_command',
@@ -79,6 +86,8 @@ export class SceneInputBindings {
     toggleBackpack,
     toggleSettings,
     toggleWorldMap,
+    toggleCommandCamera,
+    canToggleCommandCamera,
     toggleArmyCommand,
     toggleArmyList,
     toggleBattleReport,
@@ -88,6 +97,8 @@ export class SceneInputBindings {
     performJump,
     toggleSitPosture,
     toggleLiePosture,
+    cyclePlayerPosture,
+    performGroundRoll,
     activateBlock,
     enterFlightAim,
     enterThrowAim,
@@ -105,6 +116,8 @@ export class SceneInputBindings {
     this.toggleBackpack = toggleBackpack;
     this.toggleSettings = toggleSettings;
     this.toggleWorldMap = toggleWorldMap;
+    this.toggleCommandCamera = typeof toggleCommandCamera === 'function' ? toggleCommandCamera : null;
+    this.canToggleCommandCamera = typeof canToggleCommandCamera === 'function' ? canToggleCommandCamera : () => true;
     this.toggleArmyCommand = toggleArmyCommand;
     /** 军团列表面板开关（军团按钮/G 热键；场景未装配军团列表时 no-op）。 */
     this.toggleArmyList = typeof toggleArmyList === 'function' ? toggleArmyList : null;
@@ -120,6 +133,12 @@ export class SceneInputBindings {
     /** 坐/躺姿态切换（PC Z/X 与布局热键共用；场景未提供时为空操作）。 */
     this.toggleSitPosture = toggleSitPosture;
     this.toggleLiePosture = toggleLiePosture;
+    this.cyclePlayerPosture = typeof cyclePlayerPosture === 'function'
+      ? cyclePlayerPosture
+      : (typeof toggleSitPosture === 'function' ? toggleSitPosture : null);
+    this.performGroundRoll = typeof performGroundRoll === 'function'
+      ? performGroundRoll
+      : (typeof toggleLiePosture === 'function' ? toggleLiePosture : null);
     this.activateBlock = activateBlock;
     this.enterFlightAim = enterFlightAim;
     this.enterThrowAim = enterThrowAim;
@@ -145,6 +164,10 @@ export class SceneInputBindings {
     // 大地图：PC 热键 M（小地图右上角「M」按钮等效入口）
     this.inputManager.registerHotkey(
       'toggle_world_map', ['m', 'M'], () => this.toggleWorldMap?.(), { cooldown: 250 });
+    // 自由指挥镜头：PC 热键 V（锁定跟随 ↔ 自由平移镜头显式切换）
+    this.inputManager.registerHotkey(
+      'toggle_command_camera', ['v', 'V'],
+      () => { if (this.canToggleCommandCamera()) this.toggleCommandCamera?.(); }, { cooldown: 250 });
     // 亲卫队操作条开关：PC 热键 F（手柄 LS 长按由 SceneArmyCommandInputFlow 识别并直接调 toggleArmyCommandHud）；
     // 无队员时同样可打开（面板空态）
     this.inputManager.registerHotkey(
@@ -170,11 +193,10 @@ export class SceneInputBindings {
       'layout_hotkey_pc_flight', ['ctrl'], () => this.enterFlightAim?.(), { cooldown: 300 });
     this.inputManager.registerHotkey(
       'layout_hotkey_pc_throw', ['shift'], () => this.enterThrowAim?.(), { cooldown: 300 });
-    // 坐/躺姿态：PC 默认 Z / X（布局 JSON 的 pc-sit / pc-lie.hotkey 可覆盖）
+    // 姿态循环：PC 默认 Z（布局 JSON 的 pc-sit.hotkey 可覆盖）；X 键躺下已取消（pc-lie 按钮改作打滚、无默认热键）
+    this.inputManager.unregisterHotkey('layout_hotkey_pc_lie');
     this.inputManager.registerHotkey(
-      'layout_hotkey_pc_sit', ['z'], () => this.toggleSitPosture?.(), { cooldown: 300 });
-    this.inputManager.registerHotkey(
-      'layout_hotkey_pc_lie', ['x'], () => this.toggleLiePosture?.(), { cooldown: 300 });
+      'layout_hotkey_pc_sit', ['z'], () => this.cyclePlayerPosture?.(), { cooldown: 300 });
     this.inputManager.registerHotkey(
       'toggle_performance', ['p', 'P'], () => this.togglePerformance?.(), { cooldown: 300 });
 

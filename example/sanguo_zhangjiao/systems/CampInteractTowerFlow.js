@@ -19,6 +19,8 @@
  * 面板快照投影与建设面板开关、栅栏放置/草稿/调整模式入口、营地半径绘制。
  * 状态字段保留在宿主 CampFoundationFlow，通过 `host` 引用读写并跨模块调回薄委托；原类保留同名薄委托。
  */
+import { CAMP_ARROW_TOWER_SEATS, ensureCampTowerSeats } from './CampLifecycleBlueprintFlow.js';
+
 export class CampInteractTowerFlow {
   /** @param {CampFoundationFlow} host 营地基础 Flow 宿主 */
   constructor(host) {
@@ -182,22 +184,28 @@ export class CampInteractTowerFlow {
     }
   }
 
-  /** 派驻弓箭手：最近远程军团兵登上 archer-1 席（塔毁弹员=兵折）+ 注册自动射击运行态。 */
+  /** 派驻弓箭手：最近远程军团兵登上本塔空闲 archer 席 + 注册自动射击运行态。 */
   _garrisonTower(siteId) {
     const host = this.host;
     const scene = host.scene;
     const entity = host._campBuildingEntities.get(siteId);
     const system = scene.armyCommandFlow?.system;
     if (!entity || !system) return false;
+    this._ensureTowerReady(entity);
+    const vc = entity.getComponent?.('vehicle');
+    const freeSeat = CAMP_ARROW_TOWER_SEATS
+      .filter(seat => seat.id.startsWith('archer-'))
+      .find(seat => vc?.seats?.[seat.id] && !vc.seats[seat.id].riderId);
+    if (!freeSeat) {
+      scene._showScreenTip?.('这座箭塔的弓手席位已满，可再建一座箭塔分流。', { title: '箭塔' });
+      return true;
+    }
     const towerPos = entity.getComponent?.('transform')?.position;
     let bestUnit = null;
     let bestDistance = Infinity;
     for (const unit of system.units.values()) {
       const candidate = unit?.entity;
-      if (!candidate || candidate.isDead === true || candidate.isDying === true) continue;
-      if (candidate.hasComponent?.('rider')) continue;
-      // 弓箭手口径：远程兵种（攻击距离 ≥ 80，resolveUnitClass 同源阈值）
-      if (!(Number(candidate.getComponent?.('combat')?.attackRange) >= 80)) continue;
+      if (!this._isAutoGarrisonCandidate(unit, candidate)) continue;
       const position = candidate.getComponent?.('transform')?.position;
       if (!position || !towerPos) continue;
       const distance = Math.hypot(position.x - towerPos.x, position.y - towerPos.y);
@@ -207,33 +215,172 @@ export class CampInteractTowerFlow {
       scene._showScreenTip?.('军团里没有可派驻的弓箭手（远程兵种）。', { title: '箭塔' });
       return true;
     }
-    const mounted = scene.mannedStructureAdapter?.mount?.(bestUnit, entity, 'archer-1');
+    const mounted = this._mountArcherOnTower(bestUnit, entity, freeSeat.id);
     if (mounted !== true) {
       scene._showScreenTip?.('弓箭手上塔失败。', { title: '箭塔' });
       return true;
     }
-    const campState = host._campState() || {};
-    const info = campState.buildings?.[siteId];
-    if (info) {
-      const buildings = { ...(campState.buildings || {}) };
-      buildings[siteId] = { ...info, garrison: true };
-      host._setCampState({ buildings });
-      host._registerTowerRuntime(siteId, info);
-    }
-    scene._showScreenTip?.('弓箭手登塔驻守：塔将自动警戒射击（塔毁则兵折）。', { title: '箭塔' });
+    this._markTowerGarrisoned(entity);
+    scene._showScreenTip?.('弓箭手登塔驻守：塔将自动警戒射击。', { title: '箭塔' });
     void host._requestCheckpoint('checkpoint.camp.towerGarrisoned').catch(() => {});
     return true;
   }
 
-  /** 注册/恢复营地箭塔射击运行态（派驻弓箭手与读档对账共用）。 */
-  _registerTowerRuntime(siteId, info) {
+  _isAutoGarrisonCandidate(unit, candidate) {
+    if (!candidate || candidate.isDead === true || candidate.isDying === true || candidate.isCorpse === true) return false;
+    if (candidate.plotDowned === true || candidate.isMainBanner === true || candidate.isGeneral === true || candidate.heroId) return false;
+    if (candidate === this.host.scene.playerEntity) return false;
+    if (candidate.hasComponent?.('rider')) return false;
+    const range = Number(candidate.getComponent?.('combat')?.attackRange);
+    return candidate.isArcher === true || unit?.unitClass === 'ranged' || (Number.isFinite(range) && range >= 80);
+  }
+
+  _ensureTowerReady(towerEntity) {
+    const scene = this.host.scene;
+    if (!towerEntity || !scene.mannedStructureAdapter) return;
+    if (!scene.mannedStructureAdapter.isMannedStructure?.(towerEntity)) {
+      scene.mannedStructureAdapter.registerStructure(towerEntity, {
+        vehicleType: 'mannedStructure:campTower',
+        seats: CAMP_ARROW_TOWER_SEATS.map(seat => ({ id: seat.id, role: seat.role, offset: [seat.offset[0], seat.offset[1]] }))
+      });
+    }
+    ensureCampTowerSeats(towerEntity.getComponent?.('vehicle'));
+  }
+
+  _mountArcherOnTower(rider, towerEntity, seatId) {
+    const host = this.host;
+    if (!rider || !towerEntity) return false;
+    const mounted = host.scene.mannedStructureAdapter?.mount?.(rider, towerEntity, seatId);
+    if (mounted !== true) return false;
+    // 站在塔顶前平台、绘制在塔体贴图之上（sortY 抬升），让弓箭手真的「站上箭塔」可见
+    if (rider._campTowerPrevSortOffset === undefined) rider._campTowerPrevSortOffset = Number(rider.sortYOffset) || 0;
+    rider.sortYOffset = 90;
+    rider._mountedTowerEntityId = towerEntity.id;
+    rider.getComponent?.('sprite')?.playAnimation?.('idle');
+    const tracked = host._towerMountedArchers || (host._towerMountedArchers = new Set());
+    tracked.add(rider);
+    return true;
+  }
+
+  _restoreArcherFromTower(rider) {
+    if (!rider) return;
+    if (rider._campTowerPrevSortOffset !== undefined) {
+      rider.sortYOffset = rider._campTowerPrevSortOffset;
+      delete rider._campTowerPrevSortOffset;
+    }
+    delete rider._mountedTowerEntityId;
+    this.host._towerMountedArchers?.delete?.(rider);
+  }
+
+  _markTowerGarrisoned(towerEntity) {
+    const host = this.host;
+    const siteId = towerEntity?.campSiteId || null;
+    const campState = host._campState() || {};
+    const info = siteId ? campState.buildings?.[siteId] : null;
+    const key = siteId || towerEntity?.id || info?.key;
+    if (!key) return;
+    if (info && info.garrison !== true) {
+      const buildings = { ...(campState.buildings || {}) };
+      buildings[siteId] = { ...info, garrison: true };
+      host._setCampState({ buildings });
+    }
+    const pos = towerEntity?.getComponent?.('transform')?.position || info || {};
+    host._registerTowerRuntime(key, info || { key: 'arrowTower' }, { x: pos.x, y: pos.y });
+  }
+
+  /**
+   * 自动上塔：当箭塔存在且附近有空闲弓箭手时自动登塔补满席位；已下塔/阵亡的乘员同步恢复阴影排序与席位。
+   * 由 S02 协调器每 0.5s 节流调用（也可在组兵/完工后即时调用）。
+   */
+  autoGarrisonTowers() {
+    const host = this.host;
+    const scene = host.scene;
+    const system = scene.armyCommandFlow?.system;
+    if (!system || !scene.mannedStructureAdapter) return 0;
+
+    // 清理已不在塔上的追踪乘员（塔毁弹员/手动下塔/切场景），恢复其原 sortYOffset
+    const tracked = host._towerMountedArchers;
+    if (tracked?.size) {
+      for (const rider of tracked) {
+        if (!rider?.getComponent?.('rider') || rider.isDead === true || rider.isDying === true) {
+          this._restoreArcherFromTower(rider);
+        }
+      }
+    }
+
+    const towers = [];
+    for (const entity of scene.entityStore?.all || []) {
+      const building = entity?.getComponent?.('building');
+      if (!building || building.buildingType !== 'tower' || building.destroyed === true) continue;
+      if (Number(building.hp) <= 0 || entity.isDestroyed === true) continue;
+      towers.push(entity);
+    }
+    if (towers.length === 0) return 0;
+
+    const allUnits = [...system.units.values()];
+    const assigned = new Set();
+    let mountedTotal = 0;
+    for (const towerEntity of towers) {
+      this._ensureTowerReady(towerEntity);
+      const vc = towerEntity.getComponent?.('vehicle');
+      if (!vc || vc.destroyed === true) continue;
+      const towerPos = towerEntity.getComponent?.('transform')?.position;
+      if (!towerPos) continue;
+
+      // 席位里已死亡/消失的弓手先释放，避免死尸占位
+      for (const spec of CAMP_ARROW_TOWER_SEATS) {
+        if (!spec.id.startsWith('archer-')) continue;
+        const seat = vc.seats[spec.id];
+        if (!seat?.riderId) continue;
+        const rider = scene.entityStore?.getById?.(seat.riderId) || null;
+        if (!rider || rider.isDead === true || rider.isDying === true) {
+          const riderId = seat.riderId;
+          const released = rider ? scene.vehicleSystem?.releaseRider?.(rider, { relocate: false }) : false;
+          if (!released) vc.releaseSeat?.(riderId);
+          this._restoreArcherFromTower(rider);
+          continue;
+        }
+        assigned.add(rider.id);
+      }
+
+      const seatIds = CAMP_ARROW_TOWER_SEATS.map(spec => spec.id).filter(id => id.startsWith('archer-'));
+      for (const seatId of seatIds) {
+        const seat = vc.seats[seatId];
+        if (!seat || seat.riderId) continue;
+        let bestUnit = null;
+        let bestDist = Math.min(Number(host.campRadius) || 780, 900);
+        for (const unit of allUnits) {
+          const candidate = unit?.entity;
+          if (assigned.has(candidate?.id) || !this._isAutoGarrisonCandidate(unit, candidate)) continue;
+          const pos = candidate.getComponent?.('transform')?.position;
+          if (!pos) continue;
+          const dist = Math.hypot(pos.x - towerPos.x, pos.y - towerPos.y);
+          if (dist <= bestDist) { bestDist = dist; bestUnit = candidate; }
+        }
+        if (!bestUnit) continue;
+        if (this._mountArcherOnTower(bestUnit, towerEntity, seatId)) {
+          assigned.add(bestUnit.id);
+          mountedTotal += 1;
+        }
+      }
+      const hasArcher = seatIds.some(id => Boolean(vc.seats[id]?.riderId));
+      if (hasArcher) this._markTowerGarrisoned(towerEntity);
+    }
+    return mountedTotal;
+  }
+
+  /** 注册/恢复营地箭塔射击运行态（派驻弓箭手与读档对账共用；箭矢从塔顶射出）。 */
+  _registerTowerRuntime(siteId, info, fallbackPos = null) {
     const host = this.host;
     const scene = host.scene;
     if (host._towerRuntimes.has(siteId)) return host._towerRuntimes.get(siteId);
-    const buildable = host.buildables.find(entry => entry.key === info?.key);
+    const buildable = host.buildables.find(entry => entry.key === info?.key)
+      || host.buildables.find(entry => entry.key === 'arrowTower');
     const system = scene.armyCommandFlow?.system;
     if (!buildable?.towerCombat || !system?.registerTower) return null;
-    const tower = system.registerTower({ x: Number(info?.x) || 0, y: Number(info?.y) || 0 }, {
+    const baseX = Number(fallbackPos?.x ?? info?.x) || 0;
+    const baseY = Number(fallbackPos?.y ?? info?.y) || 0;
+    const tower = system.registerTower({ x: baseX, y: baseY - 88 }, {
       key: 'tower',
       attackRange: buildable.towerCombat.attackRange,
       attackDamage: buildable.towerCombat.attackDamage,

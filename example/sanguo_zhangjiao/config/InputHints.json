@@ -142,15 +142,7 @@
         "key": "Z",
         "kind": "key"
       },
-      "android": "坐下按钮",
-      "padFallback": "未绑定"
-    },
-    "lie": {
-      "pc": {
-        "key": "X",
-        "kind": "key"
-      },
-      "android": "躺下按钮",
+      "android": "动作按钮",
       "padFallback": "未绑定"
     },
     "powerJump": {
@@ -368,6 +360,14 @@
         "kind": "key"
       },
       "android": "任务按钮"
+    },
+    "roll": {
+      "pc": {
+        "key": "打滚按钮",
+        "kind": "raw"
+      },
+      "android": "打滚按钮",
+      "padFallback": "未绑定"
     }
   }
 }

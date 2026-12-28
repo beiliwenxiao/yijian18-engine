@@ -82,6 +82,9 @@ export class PlayerInfoPanel extends UIElement {
     // 加点回调/可用点数/已分配点数三提供器此前被丢弃，「+」链路断线）
     this.onAttributeAllocate = options.onAttributeAllocate || null;
     this.onAllocateAttributePoint = options.onAllocateAttributePoint || null;
+    this.onResetAttributePoints = typeof options.onResetAttributePoints === 'function' ? options.onResetAttributePoints : null;
+    this._attrResetRect = null;
+    this._attrResetConfirmUntil = 0;
     this.getAttributePoints = typeof options.getAttributePoints === 'function' ? options.getAttributePoints : null;
     this.getAttributeAllocated = typeof options.getAttributeAllocated === 'function' ? options.getAttributeAllocated : null;
     // M4.5 武力比例：派生区「力量/敏捷」行点击 → 弹窗选比例 → 场景写回 stats.mightRatio
@@ -170,8 +173,16 @@ export class PlayerInfoPanel extends UIElement {
     const playerName = nameComponent?.name || nameComponent?.displayName || this.player.name || '玩家';
     this.equipSlots = {};
     this.attributeButtonRect = null;
-    // 每个属性行右侧的「+」按钮（attribute key → 矩形），仅在有可用属性点时出现
+    this._attrResetRect = null;
+    // 可加点五行的「+」共用同一右缘列：先扫描所有可加点行求最大右缘，避免单行 width 配错导致错位
     this._attributePlusRects = new Map();
+    let attrPlusColumnRight = null;
+    for (const part of layout.parts || []) {
+      if (part.type === 'attr-row' && ATTRIBUTE_ROW_KEYS[part.attrLabel || '']) {
+        const right = this.x + (Number(part.x) || 0) + (Number(part.width) || 0);
+        if (attrPlusColumnRight === null || right > attrPlusColumnRight) attrPlusColumnRight = right;
+      }
+    }
 
     // 子面板在组合背包中使用透明底框，外层 BackpackPanel 统一绘制背景和边框。
     ctx.fillStyle = layout.backgroundColor ?? this.backgroundColor;
@@ -200,6 +211,7 @@ export class PlayerInfoPanel extends UIElement {
             text = text.replace('{class}', this.classNames[this.player.class] || this.player.class || '');
             text = text.replace('{level}', stats.level || 1);
           }
+          text = text.replace(/\{availablePoints\}/g, String(Number(this.getAttributePoints?.()) || 0));
           ctx.fillStyle = part.color || '#ffffff';
           ctx.font = `${part.fontWeight || 'normal'} ${part.fontSize || 14}px Arial`;
           ctx.textAlign = part.align || 'left';
@@ -219,6 +231,25 @@ export class PlayerInfoPanel extends UIElement {
           break;
 
         case 'button': {
+          if (part.id === 'attrResetBtn') {
+            const confirming = this._attrResetConfirmUntil > performance.now();
+            if (this.onResetAttributePoints && !this.memorial) {
+              this._attrResetRect = { x: px, y: py, width: pw, height: ph };
+            }
+            ctx.fillStyle = confirming ? '#7a3328' : (part.bgColor || '#2e3b26');
+            ctx.fillRect(px, py, pw, ph);
+            ctx.strokeStyle = confirming ? '#ffb39b' : (part.borderColor || '#7aa35a');
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px, py, pw, ph);
+            ctx.fillStyle = confirming ? '#ffe2d6' : (part.color || '#d8ffb0');
+            ctx.font = `bold ${part.fontSize || 11}px Microsoft YaHei, Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(confirming ? '确认重置' : (part.text || '重置属性'), px + pw / 2, py + ph / 2);
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            break;
+          }
           ctx.fillStyle = part.bgColor || '#2a5a8f';
           ctx.fillRect(px, py, pw, ph);
           ctx.strokeStyle = part.borderColor || this.borderColor;
@@ -303,23 +334,24 @@ export class PlayerInfoPanel extends UIElement {
           ctx.fillStyle = part.attrColor || '#ffffff';
           // 标签与数值的间距随面板缩放（组合背包会按比例注入 valueOffsetX）
           ctx.fillText(value, px + (part.valueOffsetX ?? 60), py);
-          // 可分配属性点：八项属性行右侧显示「+」，点击加 1 点（仅主角、非纪念页）
+          // 五项核心属性「+」常显并对齐同一右列：有可用点高亮，无点暗色（点击仍给出「没有可分配点数」反馈）
           const available = Number(this.getAttributePoints?.()) || 0;
-          if (attributeKey && available > 0 && this.onAllocateAttributePoint) {
+          if (attributeKey && this.onAllocateAttributePoint && !this.memorial) {
             const plusSize = Math.max(14, Math.round(16 * (part.scale || 1)));
-            const plusX = px + pw - plusSize - 2;
-            const plusY = py - 1;
+            const rightEdge = attrPlusColumnRight ?? (px + pw);
+            const plusX = Math.round(rightEdge - plusSize - 2);
+            const plusY = Math.round(py + Math.max(0, ((Number(ph) || 20) - plusSize) / 2));
             this._attributePlusRects.set(attributeKey, {
               x: plusX, y: plusY, width: plusSize, height: plusSize
             });
-            ctx.fillStyle = '#3a5a2a';
+            ctx.fillStyle = available > 0 ? '#3a5a2a' : '#252b22';
             ctx.beginPath();
             ctx.roundRect(plusX, plusY, plusSize, plusSize, 3);
             ctx.fill();
-            ctx.strokeStyle = '#9be36b';
+            ctx.strokeStyle = available > 0 ? '#9be36b' : '#5f6d56';
             ctx.lineWidth = 1;
             ctx.stroke();
-            ctx.fillStyle = '#d8ffb0';
+            ctx.fillStyle = available > 0 ? '#d8ffb0' : '#87957d';
             ctx.font = `bold ${Math.max(10, plusSize - 5)}px Arial`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -1447,6 +1479,25 @@ export class PlayerInfoPanel extends UIElement {
       });
       if (consumed) return true;
       this._ratioPopupOpen = false;
+    }
+
+    // 重置属性按钮：两段确认（第一次点击变为「确认重置」，3.5 秒内再点确认执行；点其它处取消）
+    if (this._attrResetConfirmUntil > 0 && this._attrResetRect) {
+      const r = this._attrResetRect;
+      const inside = x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+      if (!inside) this._attrResetConfirmUntil = 0;
+    }
+    if (button === 'left' && this._attrResetRect && this.onResetAttributePoints) {
+      const r = this._attrResetRect;
+      if (x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) {
+        if (this._attrResetConfirmUntil > performance.now()) {
+          this._attrResetConfirmUntil = 0;
+          this.onResetAttributePoints();
+        } else {
+          this._attrResetConfirmUntil = performance.now() + 3500;
+        }
+        return true;
+      }
     }
 
     // 「力量/敏捷」比例行点击 → 开合弹窗（M4.5）

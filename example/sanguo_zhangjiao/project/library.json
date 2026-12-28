@@ -1275,6 +1275,23 @@
       "weaponKey": "sword"
     },
     {
+      "id": "short_sword",
+      "name": "短剑",
+      "type": "equipment",
+      "imageId": "inventory.equipment.ironSword",
+      "maxStack": 1,
+      "rarity": 1,
+      "sprite": {
+        "height": 48,
+        "width": 48
+      },
+      "stats": {
+        "attack": 6
+      },
+      "subType": "weapon",
+      "weaponKey": "sword"
+    },
+    {
       "id": "weapon.wolf_fang",
       "name": "狼牙",
       "description": "野狼王的獠牙磨制的匕首，锋利且轻便。攻击间隔慢于1秒时，攻击间隔缩短1.5秒。",
@@ -2699,6 +2716,30 @@
       "templateId": "believer"
     },
     {
+      "aiType": "defensive",
+      "attackRange": 240,
+      "experience": 0,
+      "faction": "ally",
+      "factionId": "yellow_turban",
+      "id": "enemy.s02_archer",
+      "imageId": "s03.unit.yellowTurbanSoldier",
+      "level": 1,
+      "name": "弓箭手",
+      "npcType": "enemy",
+      "sprite": {
+        "height": 52,
+        "isStatic": true,
+        "width": 40
+      },
+      "stats": {
+        "attack": 11,
+        "defense": 3,
+        "maxHp": 48,
+        "speed": 95
+      },
+      "templateId": "s02_archer"
+    },
+    {
       "ai": {
         "attackActions": [
           {
@@ -3601,6 +3642,13 @@
         "onMissingForage": "stop"
       },
       "height": 132,
+      "cargo": {
+        "capacity": 5000,
+        "maxSlots": 20,
+        "stackLimits": {
+          "resource.food": 250
+        }
+      },
       "id": "vehicle.player.supplyCart",
       "imageId": "s14.vehicle.lastRetreatCart",
       "maxHp": 420,

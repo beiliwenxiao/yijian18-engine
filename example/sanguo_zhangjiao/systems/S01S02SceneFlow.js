@@ -1337,12 +1337,99 @@ export class S01S02Coordinator {
   /** 只读投影 ConstructionSystem 的实际施工进度，不拥有施工计时或结算。 */
   _showShelterConstructionProgress(event, pending = null) {
     const progress = event === 'completed' ? 1 : Number(pending?.progress) || 0;
+    const banner = (event === 'completed' || event === 'interrupted')
+      ? null
+      : this._getShelterConstructionBanner(progress);
     return this.scene.context?.presentation?.gatheringProgress?.handleEvent?.(
       event,
-      { progress },
+      { progress, banner },
       this.scene.playerEntity,
       SHELTER_CONSTRUCTION_PROGRESS_OWNER
     ) === true;
+  }
+
+  /** 按需预载施工动图与窝棚图（运行时图片不经 placement 预载，需显式 loadAsset）。 */
+  _ensureShelterConstructionImages() {
+    if (this._shelterImagesRequested) return;
+    const assetManager = this.scene.assetManager;
+    if (typeof assetManager?.loadAsset !== 'function') return;
+    this._shelterImagesRequested = true;
+    Promise.all([
+      Promise.resolve(assetManager.loadAsset('units.worker-build', { mode: '2d', required: false })),
+      Promise.resolve(assetManager.loadAsset('s01.environment.smallShelter', { mode: '2d', required: false }))
+    ]).catch(() => { this._shelterImagesRequested = false; });
+  }
+
+  /** 屏幕中央「建筑作业」插图+动图卡片（描述对象与闭包复用，逐帧零分配）。 */
+  _getShelterConstructionBanner(progress = 0) {
+    this._ensureShelterConstructionImages();
+    if (this._shelterBannerDescriptor) {
+      this._shelterBannerDescriptor.progress = progress;
+      return this._shelterBannerDescriptor;
+    }
+    const scene = this.scene;
+    const drawImage = (ctx, image, x, y, w, h) => {
+      if (!image || !(image.naturalWidth || image.width)) return false;
+      ctx.drawImage(image, x, y, w, h);
+      return true;
+    };
+    const descriptor = {
+      width: 268,
+      height: 152,
+      progress,
+      render: (ctx, bx, by, bw, bh) => {
+        if (!ctx) return;
+        const assetManager = scene.assetManager;
+        const shelterImg = assetManager?.getImage?.('s01.environment.smallShelter') || null;
+        const workerImg = assetManager?.getImage?.('units.worker-build') || null;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = 'bold 14px Microsoft YaHei, Arial';
+        ctx.fillStyle = '#f0d080';
+        ctx.fillText('建筑作业：搭建小庇护所', bx + bw / 2, by + 10);
+
+        const stageTop = by + 32;
+        const stageH = bh - 62;
+        // 左侧窝棚大图 + 右侧抡锤动图（4 帧雪碧图循环）
+        const shelterW = 126;
+        const shelterH = shelterImg
+          ? shelterW * ((shelterImg.naturalHeight || shelterImg.height || 1) / (shelterImg.naturalWidth || shelterImg.width || 1))
+          : 86;
+        if (!drawImage(ctx, shelterImg, bx + 16, stageTop + Math.max(0, stageH - shelterH), shelterW, Math.min(stageH, shelterH))) {
+          ctx.fillStyle = '#6b4a26';
+          ctx.fillRect(bx + 22, stageTop + stageH - 48, shelterW - 12, 48);
+        }
+        const frameSize = 48;
+        const workerSize = 72;
+        const wx = bx + bw - workerSize - 18;
+        const wy = stageTop + stageH - workerSize + 6;
+        if (workerImg && (workerImg.naturalWidth || workerImg.width)) {
+          const frame = Math.floor(performance.now() / 180) % 4;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(workerImg, frame * frameSize, 0, frameSize, frameSize, wx, wy, workerSize, workerSize);
+          ctx.imageSmoothingEnabled = true;
+          if (frame === 2) {
+            ctx.fillStyle = '#e8d49a';
+            ctx.fillRect(wx - 2, wy + workerSize - 16, 5, 5);
+            ctx.fillRect(wx - 10, wy + workerSize - 8, 4, 4);
+          }
+        } else {
+          ctx.fillStyle = '#d8a878';
+          ctx.fillRect(wx + 24, wy + 14, 24, 42);
+          ctx.font = '12px Microsoft YaHei, Arial';
+          ctx.fillStyle = '#e8d49a';
+          ctx.fillText('施工中', wx + workerSize / 2, wy + workerSize - 4);
+        }
+
+        ctx.font = '12px Microsoft YaHei, Arial';
+        ctx.fillStyle = '#d8e6c3';
+        ctx.fillText(`正在搭建临时窝棚… ${Math.round(descriptor.progress * 100)}%`, bx + bw / 2, by + bh - 24);
+        ctx.restore();
+      }
+    };
+    this._shelterBannerDescriptor = descriptor;
+    return descriptor;
   }
 
   _canShowRefuelProgress() {
@@ -2616,20 +2703,27 @@ export class S01S02Coordinator {
    */
   _ensureShelterConstructionFx() {
     const scene = this.scene;
-    if (scene.shelterConstructionFx) return;
+    this._ensureShelterConstructionImages();
+    const pending = scene.constructionSystem?.getPending?.('site.s01.small_shelter');
+    if (scene.shelterConstructionFx) {
+      scene.shelterConstructionFx.progress = Number(pending?.progress) || 0;
+      return;
+    }
     const region = scene.context?.services?.placements?.findLivePlacementValue?.('S01-shelter-site') || null;
     const rx = Number(region?.x);
     const ry = Number(region?.y);
     const rw = Number(region?.width);
     const rh = Number(region?.height);
     // region 中心底部偏右下；取不到 region 时用 S01 施工点标称坐标兜底
-    const x = Number.isFinite(rx) && Number.isFinite(rw) ? rx + rw * 0.72 : 436;
-    const y = Number.isFinite(ry) && Number.isFinite(rh) ? ry + rh * 0.9 : 478;
+    const x = Number.isFinite(rx) && Number.isFinite(rw) ? rx + rw * 0.68 : 436;
+    const y = Number.isFinite(ry) && Number.isFinite(rh) ? ry + rh * 0.92 : 478;
     scene.shelterConstructionFx = {
       x,
       y,
       sortY: y,
-      scale: 1,
+      scale: 1.65,
+      progress: Number(pending?.progress) || 0,
+      shelterImageId: 's01.environment.smallShelter',
       startedAtMs: performance.now(),
       render: ctx => scene.entityRenderer2D?.drawConstructionWorker?.(ctx, scene.shelterConstructionFx)
     };

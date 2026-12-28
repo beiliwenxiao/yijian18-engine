@@ -62,9 +62,9 @@ const DEFAULT_COMPONENTS = {
       { id: 'pc-flight', label: '轻功', x: 778, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Ctrl' },
       { id: 'pc-throw', label: '投掷', x: 834, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Shift' },
       { id: 'pc-dodge', label: '闪避', x: 796, y: 610, width: 40, height: 40, anchor: 'topleft', kind: 'button', hotkey: 'R' },
-      // 坐下 / 躺下姿态（再按一次起身；PC Z/X，属性栏可改键）
-      { id: 'pc-sit', label: '坐下', x: 1058, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Z' },
-      { id: 'pc-lie', label: '躺下', x: 1114, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'X' },
+      // 动作循环（蹲→爬→坐→躺→站，PC Z，属性栏可改键）+ 打滚按钮（无默认热键）
+      { id: 'pc-sit', label: '动作', x: 1058, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'Z' },
+      { id: 'pc-lie', label: '打滚', x: 1114, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: '' },
       // 统一背包入口 + 军队 + 军团 + 系统设置
       { id: 'pc-bag', label: '背包', x: 890, y: 640, width: 50, height: 50, anchor: 'topleft', kind: 'button', hotkey: 'B' },
       // 亲卫队：开关亲卫队面板（合并面板），排在系统设置前面
@@ -125,9 +125,9 @@ const DEFAULT_COMPONENTS = {
       { id: 'hb-settings', label: '系统设置', x: 411, y: 530, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-skill6', label: '回血', x: 475, y: 532, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       { id: 'hb-skill7', label: '打坐', x: 539, y: 531, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      // 坐下 / 躺下姿态（触屏：再点一次起身）
-      { id: 'hb-sit', label: '坐下', x: 1020, y: 470, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
-      { id: 'hb-lie', label: '躺下', x: 1020, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      // 动作循环 + 打滚（触屏点按）
+      { id: 'hb-sit', label: '动作', x: 1020, y: 470, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
+      { id: 'hb-lie', label: '打滚', x: 1020, y: 540, width: 56, height: 56, anchor: 'topleft', kind: 'button' },
       // 对话框四种演出形态（kind 'panel'：外框只拖位置，内部部件在面板体系编辑）
       { id: 'dialogue-narration', label: '旁白对话', x: 190, y: 430, width: 900, height: 140, anchor: 'topleft', kind: 'panel' },
       { id: 'dialogue-portrait', label: '头像对话', x: 390, y: 280, width: 500, height: 170, anchor: 'topleft', kind: 'panel' },

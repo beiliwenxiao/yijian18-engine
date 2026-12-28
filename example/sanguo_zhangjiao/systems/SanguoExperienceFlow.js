@@ -195,6 +195,37 @@ const methods = {
   },
 
   /**
+   * 重置属性（洗点）：清空加点账本并返还全部可分配点数，按比例项回到默认 5:5。
+   * 已应用到当前实体 stats 的增量先精确扣回再走派生重算；未应用过的实体只清账本，不误扣基础资质。
+   * @returns {{ok:boolean, code?:string, available?:number}}
+   */
+  resetAttributePoints() {
+    const stats = this.playerEntity?.getComponent?.('stats');
+    if (!stats || !this.playerEntity) return { ok: false, code: 'playerStatsUnavailable' };
+    const prev = this.getAttributePointsState();
+    const hadAllocated = ATTRIBUTE_KEYS.some(key => (prev.allocated[key] || 0) > 0);
+    if (!hadAllocated) {
+      this._showScreenTip?.('当前没有已分配的属性点。', { title: '重置属性' });
+      return { ok: true, available: prev.available };
+    }
+    if (this.playerEntity._attributePointsApplied === true) {
+      for (const key of ATTRIBUTE_KEYS) {
+        const points = prev.allocated[key] || 0;
+        if (points > 0) stats[key] = Math.max(1, Math.floor(Number(stats[key]) || 0) - points);
+      }
+    }
+    stats.mightRatio = 5;
+    const level = Math.max(1, Math.floor(Number(stats.level) || 1));
+    const next = { available: earnedAttributePoints(level), allocated: {} };
+    for (const key of ATTRIBUTE_KEYS) next.allocated[key] = 0;
+    this._writeAttributePointsState(next);
+    this.playerEntity._attributePointsApplied = true;
+    this._refreshDerivedBaselines(stats);
+    this._showScreenTip?.(`属性已重置，共有 ${next.available} 点属性点可重新分配。`, { title: '重置属性' });
+    return { ok: true, available: next.available };
+  },
+
+  /**
    * 敌人死亡结算经验；由 DataDrivenPrologueScene.onEnemyKilled 转发。
    * @param {Object} entity - 死亡的敌人实体（definitionId 反查 enemies 注册表）
    * @returns {boolean} 是否结算了经验
@@ -268,10 +299,26 @@ const methods = {
       `升级！Lv.${result.level}`,
       '#ffd479'
     );
+    const attrPointsGained = result.levelsGained * ATTRIBUTE_POINTS_PER_LEVEL;
+    const dialogueActive = this.dialogueSystem?.isDialogueActive?.() === true;
     this.notificationSystem?.addNotification?.(
-      `升到 ${result.level} 级，获得 ${gainedPoints} 成长点（属性点按等级折算，面板可投）`,
+      dialogueActive
+        ? `升到 ${result.level} 级，获得 ${gainedPoints} 成长点、${attrPointsGained} 属性点（对话结束后按 B 加点）`
+        : `升到 ${result.level} 级，获得 ${gainedPoints} 成长点、${attrPointsGained} 属性点`,
       'success'
     );
+    // 升级弹出加点选项（2026-12-29 需求 25）：复用组合背包面板的五维属性「+」区与重置按钮；
+    // 剧情对话进行中不压对话输入，改为通知提示对话后按 B 打开。
+    const panel = this.backpackPanel;
+    if (panel && !dialogueActive && !this.endingFlowCoordinator?.isActive?.()) {
+      panel.selectedCompanionEntity = null;
+      panel.selectedFormerGeneral = null;
+      if (typeof panel.show === 'function') panel.show();
+      else panel.visible = true;
+      this._showScreenTip?.('升级获得属性点：点击属性右侧「+」加点，或点「重置属性」洗点（B 关闭面板）。', {
+        title: '升级加点'
+      });
+    }
     this.gameLoader?.triggerSystem?.fire?.('character.levelUp', {
       level: result.level,
       levelsGained: result.levelsGained,

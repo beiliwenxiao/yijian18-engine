@@ -13,6 +13,35 @@
 import { validateVertices } from './CampFenceRing.js';
 import { cloneData, FENCE_NAV_ROUTE_BUDGET_PER_FRAME } from './CampFenceFortificationFlow.js';
 
+/** 营地箭塔席位：operator 留给玩家手动上塔；archer-1..5 供弓箭手自动登塔（塔顶前平台，5 席/塔）。 */
+export const CAMP_ARROW_TOWER_SEATS = Object.freeze([
+  Object.freeze({ id: 'operator', role: 'gunner', offset: Object.freeze([0, -74]) }),
+  Object.freeze({ id: 'archer-1', role: 'gunner', offset: Object.freeze([-30, -82]) }),
+  Object.freeze({ id: 'archer-2', role: 'gunner', offset: Object.freeze([30, -82]) }),
+  Object.freeze({ id: 'archer-3', role: 'gunner', offset: Object.freeze([-15, -88]) }),
+  Object.freeze({ id: 'archer-4', role: 'gunner', offset: Object.freeze([15, -88]) }),
+  Object.freeze({ id: 'archer-5', role: 'gunner', offset: Object.freeze([0, -78]) })
+]);
+
+/** 补齐箭塔缺失的 archer 席位（兼容本会话内已按旧 2 席注册的塔体）。 */
+export function ensureCampTowerSeats(vehicle) {
+  if (!vehicle?.seats) return;
+  for (const spec of CAMP_ARROW_TOWER_SEATS) {
+    const seat = vehicle.seats[spec.id];
+    if (!seat) {
+      vehicle.seats[spec.id] = {
+        id: spec.id,
+        role: spec.role,
+        weapon: null,
+        offset: [spec.offset[0], spec.offset[1]],
+        riderId: null
+      };
+    } else if (!seat.riderId && Array.isArray(spec.offset)) {
+      seat.offset = [spec.offset[0], spec.offset[1]];
+    }
+  }
+}
+
 /**
  * CampLifecycleBlueprintFlow - 营地生命周期对账、落成事实与蓝图编制门槛子模块（B3-13 从 CampFoundationFlow 抽出）。
  *
@@ -328,6 +357,8 @@ export class CampLifecycleBlueprintFlow {
         }
         // M5：粮仓/营房落成 → 容量对账（粮仓+500 存储上限、营房+100 驻军容量）
         host._syncCampCapacity();
+        // 箭塔落成即检查场上弓箭手自动登塔（无需玩家再手动逐塔派驻）
+        host.interactTower?.autoGarrisonTowers?.();
         scene._showScreenTip?.('营建完工，工事已经立起。', { title: '营建完成' });
         await host._requestCheckpoint('checkpoint.camp.buildingBuilt');
         consumed = true;
@@ -471,11 +502,9 @@ export class CampLifecycleBlueprintFlow {
       if (buildable.controllable === true && scene.mannedStructureAdapter) {
         scene.mannedStructureAdapter.registerStructure(entity, {
           vehicleType: 'mannedStructure:campTower',
-          seats: [
-            { id: 'operator', role: 'gunner', offset: [0, -40] },
-            { id: 'archer-1', role: 'gunner', offset: [0, -22] }
-          ]
+          seats: CAMP_ARROW_TOWER_SEATS.map(seat => ({ id: seat.id, role: seat.role, offset: [seat.offset[0], seat.offset[1]] }))
         });
+        ensureCampTowerSeats(entity.getComponent?.('vehicle'));
       }
     }
     return entity;

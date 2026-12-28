@@ -110,6 +110,7 @@ export class BackpackPanel extends UIElement {
       showEquipmentSection: true,
       onAttributeAllocate: options.onAttributeAllocate,
       onAllocateAttributePoint: options.onAllocateAttributePoint,
+      onResetAttributePoints: options.onResetAttributePoints,
       getAttributePoints: options.getAvailableAttributePoints,
       getAttributeAllocated: options.getAttributeAllocated,
       // M4.5 武力比例：派生区「力量/敏捷」行点击 → 场景弹窗选择 → 写回 stats.mightRatio

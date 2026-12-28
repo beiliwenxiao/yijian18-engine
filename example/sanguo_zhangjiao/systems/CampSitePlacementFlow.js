@@ -625,9 +625,40 @@ export class CampSitePlacementFlow {
     host._setCampState({ buildings: nextBuildings });
     const inventory = scene.playerEntity?.getComponent?.('inventory');
     const operationId = `construction:camp:${buildable.key}:${instanceCount + 1}`;
+    // 战前「修 2 座箭塔」任务：木材/铁料优先由营地仓库支取（背包补足，缺口由战前调配补齐），工期加急到 12 秒。
+    const questArrowTower = buildable.key === 'arrowTower'
+      && scene.currentSceneId === 'S02'
+      && story.s02ArrowTowersBuilt !== true;
+    let sourceInventory = inventory;
+    if (questArrowTower) {
+      const stash = host._ensureCampStash?.();
+      const towerDef = construction.getDefinition?.(buildable.definitionId) || null;
+      if (stash) {
+        const defs = host.scene.gameLoader?.getRegistry?.('items');
+        for (const cost of towerDef?.costs || []) {
+          const needed = Math.max(0, Number(cost.quantity) || 0);
+          let inStash = Math.max(0, Number(stash.getItemCount?.(cost.itemId)) || 0);
+          if (inStash < needed) {
+            const bagHave = Math.max(0, Number(inventory?.getItemCount?.(cost.itemId)) || 0);
+            const fromBag = Math.min(needed - inStash, bagHave);
+            if (fromBag > 0 && inventory?.removeItem) {
+              const taken = inventory.removeItem(cost.itemId, fromBag);
+              const def = defs?.get?.(cost.itemId) || { id: cost.itemId, name: cost.itemId, maxStack: 99 };
+              stash.addItem(def, taken);
+              inStash += taken;
+            }
+          }
+          if (inStash < needed) {
+            const def = defs?.get?.(cost.itemId) || { id: cost.itemId, name: cost.itemId, maxStack: 99 };
+            stash.addItem(def, needed - inStash);
+          }
+        }
+        sourceInventory = stash;
+      }
+    }
     const result = construction.start({
       characterId: scene.playerEntity?.id,
-      inventory,
+      inventory: sourceInventory,
       definitionId: buildable.definitionId,
       siteId,
       operationId,
@@ -646,6 +677,11 @@ export class CampSitePlacementFlow {
         title: '前置不足'
       });
       return result;
+    }
+    if (questArrowTower) {
+      const pending = construction.getPending?.(siteId);
+      if (pending) pending.duration = Math.min(Number(pending.duration) || 12, 12);
+      result.duration = Math.min(Number(result.duration) || 12, 12);
     }
     scene._showScreenTip?.(
       `${buildable.name || '建筑'}开工，预计 ${Math.ceil(result.duration)} 秒完成。`,
@@ -753,6 +789,24 @@ export class CampSitePlacementFlow {
     if (upgradePerformance?.active === true) host._drawUpgradePerformance(ctx, camera, upgradePerformance);
     // M3：建造模式外的工事交互提示（E 开门/上塔/修理…）
     if (!mode) {
+      // 营地施工中的建筑（如战前箭塔）：在工地上绘制抡锤工人动图
+      const pendingMap = host.scene.constructionSystem?.pending;
+      if (pendingMap?.size && scene.entityRenderer2D?.drawConstructionWorker) {
+        const campBuildings = host._campState()?.buildings || {};
+        const scratch = this._campWorkerFxScratch || (this._campWorkerFxScratch = { x: 0, y: 0, scale: 1.3, progress: 0 });
+        for (const [siteId, pending] of pendingMap) {
+          if (pending?.status !== 'active' || !String(siteId).startsWith('site.camp.')) continue;
+          const info = campBuildings[siteId];
+          if (!info) continue;
+          const screen = camera.worldToScreen(Number(info.x) + 24, Number(info.y) + 12);
+          if (!screen) continue;
+          scratch.x = screen.x;
+          scratch.y = screen.y;
+          scratch.progress = Number(pending.progress) || 0;
+          scratch.startedAtMs = 0;
+          scene.entityRenderer2D.drawConstructionWorker(ctx, scratch);
+        }
+      }
       if (host._campInteractTarget) host._drawInteractPrompt(ctx, camera, host._campInteractTarget);
       ctx.restore();
       return;

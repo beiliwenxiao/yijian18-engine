@@ -763,6 +763,41 @@
                     "op": "var"
                   },
                   "op": "not"
+                },
+                {
+                  "name": "story.s02ArrowTowersBuilt",
+                  "op": "var"
+                },
+                {
+                  "name": "story.s02ArchersFormed",
+                  "op": "var"
+                }
+              ],
+              "op": "and"
+            }
+          },
+          {
+            "do": [
+              {
+                "action": "showTip",
+                "params": {
+                  "text": "守城工事还没备齐：先在营地面板「政令」页修建 2 座箭塔、用仓库的 10 套弓/10 支短剑/1000 支箭编成 10 名弓箭手，再来下令迎战。"
+                },
+                "stepId": "raid-start-prep-incomplete-tip"
+              }
+            ],
+            "when": {
+              "args": [
+                {
+                  "name": "story.s02CampLaid",
+                  "op": "var"
+                },
+                {
+                  "arg": {
+                    "name": "story.s02RaidFight",
+                    "op": "var"
+                  },
+                  "op": "not"
                 }
               ],
               "op": "and"
@@ -796,7 +831,7 @@
       ]
     },
     "id": "trg_s02_raid_start_command",
-    "name": "守城号令：整备期找黄巾信使对话开战（扎营完成后；开战前可反复对话）",
+    "name": "守城号令：整备期找黄巾信使对话开战（扎营且 2 箭塔+10 弓箭手整备完成后；开战前可反复对话）",
     "once": false,
     "when": {
       "params": {

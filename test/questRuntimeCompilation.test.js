@@ -563,8 +563,10 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     //     与 commit_stewardship（完成时写 story.s02.stewardship.ready）两条触发器 = 86
     //   -3（2026-12-28）：bf9926e5 去除扎营令旗/征召官触发器，6b7a507c 移除黄巾/官军双线招兵触发器并改为
     //     主将大旗 bannerRecruit（含任务编译触发器净变）→ 总数 83
+    //   +2（2026-12-29 需求 24 战前整备）：prepare 目标后物资入仓段 after_prepare（+1）+
+    //     buildArrowTowers 目标后组兵提示段 after_buildArrowTowers（+1）→ 总数 85
     const triggers = compileQuestProject(project).triggers;
-    expect(triggers.length).toBe(83);
+    expect(triggers.length).toBe(85);
     const stewardshipTriggers = triggers.filter(trigger => (
       trigger.id.endsWith('_after_stewardship') || trigger.id.endsWith('_commit_stewardship')
     ));

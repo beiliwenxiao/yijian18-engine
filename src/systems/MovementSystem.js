@@ -29,6 +29,12 @@ const SPRINT_DIRECTION_DOT_THRESHOLD = 0.8;
 /** 探针日志坐标格式化：保留 2 位小数（消除 489.00000000000006 之类的浮点噪声） */
 const fmtCoord = (n) => Math.round(n * 100) / 100;
 
+/** 姿态移动倍率（需求 26）：蹲下/跪着爬下/躺着仍可蠕动移动，速度变慢 70%（剩 30%）。 */
+export function resolvePostureMoveMultiplier(entity) {
+  const posture = entity?._posture;
+  return posture === 'crouch' || posture === 'crawl' || posture === 'lie' ? 0.3 : 1;
+}
+
 /**
  * 移动系统
  * 处理键盘移动、点击移动、碰撞检测和相机跟随
@@ -580,7 +586,7 @@ export class MovementSystem {
     // 这里只负责同步相机位置到 InputManager
     if (this.camera && this.inputManager) {
       const viewBounds = this.camera.getViewBounds();
-      this.inputManager.setCameraPosition(viewBounds.left, viewBounds.top);
+      this.inputManager.setCameraPosition(viewBounds.left, viewBounds.top, this.camera.zoom || 1);
     }
     
     // 处理键盘移动输入
@@ -673,13 +679,19 @@ export class MovementSystem {
       type: 'move', source: 'axis', direction: { x: vx, y: vy }, magnitude
     });
     const { entity, movement, sprite, routedToVehicle } = target;
+    const postureMoveFactor = resolvePostureMoveMultiplier(playerEntity);
     const sprinting = !routedToVehicle && playerEntity?.type === 'player'
+      && postureMoveFactor >= 1
       && !this.isMovementLocked(playerEntity)
       && this._updatePlayerSprint(
         playerEntity,
         playerEntity.getComponent?.('stats') || null,
         vx, vy, magnitude, deltaTime
       );
+    if (postureMoveFactor < 1 && playerEntity?._isRunning) {
+      this._sprintState.running = false;
+      this._setPlayerRunning(playerEntity, false);
+    }
     if (!movement || movement.enabled === false
       || (!routedToVehicle && this.isMovementLocked(playerEntity))) return;
 
@@ -704,7 +716,7 @@ export class MovementSystem {
           if (Number.isFinite(modifiedSpeed)) speed = modifiedSpeed;
         }
       }
-      speed = Math.max(0, Number(speed) || 0);
+      speed = Math.max(0, Number(speed) || 0) * postureMoveFactor;
       if (sprinting) speed *= 3;
       // vx/vy 已按 magnitude 缩放（键盘归一化为 ±1，摇杆含模拟量），
       // 再乘 magnitude 会把摇杆量平方（半程推杆 0.42²≈0.18 倍速），这里只乘一次。
@@ -895,6 +907,8 @@ export class MovementSystem {
           if (Number.isFinite(modifiedSpeed)) currentSpeed = modifiedSpeed;
         }
       }
+      // 键盘速度已在 handleKeyboardInput 乘过姿态系数；这里只补路径移动（点地移动），避免双重减速
+      if (movement.movementType === 'path') currentSpeed *= resolvePostureMoveMultiplier(entity);
       currentSpeed = Math.max(0, Number(currentSpeed) || 0);
 
       // 路径移动模式

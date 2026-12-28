@@ -19,6 +19,25 @@ const HARNESS_PRICE_COPPER = 150;
 /** 马具物品 id（library.json items）。 */
 const HARNESS_ITEM_ID = 'item.horse.harness';
 
+/** 弓箭手编成（2026-12-29 需求 24）：仓库 10 套弓 + 10 支短剑 + 1000 支箭 → 10 名弓箭手（人均 1 弓+1 短剑+100 箭）。 */
+const ARCHER_BOW_ITEM_ID = 'short_bow';
+const ARCHER_SWORD_ITEM_ID = 'short_sword';
+const ARCHER_ARROW_ITEM_ID = 'wooden_arrow';
+const ARCHER_FORM_COUNT = 10;
+const ARCHER_UNIT_DEFINITION_ID = 'enemy.s02_archer';
+const ARCHER_UNIT_CLASS = 'ranged';
+const FACT_ARROW_TOWERS_BUILT = 'story.s02.arrowTowers.built';
+const FACT_ARCHERS_FORMED = 'story.s02.archers.formed';
+const ARCHER_FORM_COSTS = Object.freeze([
+  Object.freeze({ itemId: ARCHER_BOW_ITEM_ID, quantity: 10, label: '弓' }),
+  Object.freeze({ itemId: ARCHER_SWORD_ITEM_ID, quantity: 10, label: '短剑' }),
+  Object.freeze({ itemId: ARCHER_ARROW_ITEM_ID, quantity: 1000, label: '箭' })
+]);
+const TOWER_MATERIAL_STOCK = Object.freeze([
+  Object.freeze({ itemId: 'resource.wood', quantity: 80 }),
+  Object.freeze({ itemId: 'resource.iron', quantity: 20 })
+]);
+
 /**
  * S02CampDecreeProduction - 营地对内政令面板与军备/骑兵/征兵生产子模块（B3-13 从 S02ArmyRescueFlow 抽出）。
  *
@@ -128,11 +147,36 @@ export class S02CampDecreeProduction {
         detail: `战马（牵引运输车）· ${host._decreeCostText(horseEntries)}`,
         ...rowState(horseEntries)
       },
-      {
-        key: 'buildTower', name: '造箭塔', buttonLabel: '建造',
-        detail: `营地固定防御塔（选址建造）· ${host._decreeCostText(towerCosts)}`,
-        ...rowState(towerCosts)
-      },
+      (() => {
+        const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
+        if (story.s02ArrowTowersBuilt !== true) {
+          const built = this._countCompletedArrowTowers();
+          return {
+            key: 'buildTower', name: '造箭塔', buttonLabel: '建造',
+            detail: `战前任务箭塔 ${built}/2（营地左键选址·仓库供料加急）`,
+            disabled: !inCamp,
+            reason: inCamp ? '' : '需在营地内整备'
+          };
+        }
+        return {
+          key: 'buildTower', name: '造箭塔', buttonLabel: '建造',
+          detail: `营地固定防御塔（选址建造）· ${host._decreeCostText(towerCosts)}`,
+          ...rowState(towerCosts)
+        };
+      })(),
+      (() => {
+        const state = this.getArcherFormationState();
+        const detail = state.formed
+          ? `弓箭手已成军（在场 ${state.aliveCount}/${ARCHER_FORM_COUNT}，自动登塔射击）`
+          : `弓10套+短剑10支+箭1000支→10人（仓：弓${state.stashBows}·剑${state.stashSwords}·箭${state.stashArrows}）`;
+        const missingText = state.missing.map(m => `${m.label}${m.amount}`).join('、');
+        return {
+          key: 'formArchers', name: '组建弓箭手', buttonLabel: state.formed ? '已成军' : '组建',
+          detail,
+          disabled: !inCamp || state.formed || state.missing.length > 0,
+          reason: !inCamp ? '需在营地内整备' : (state.formed ? '已编成' : (missingText ? `缺 ${missingText}` : ''))
+        };
+      })(),
       {
         key: 'recruit', name: '征兵', buttonLabel: '征募',
         detail: `黄巾信众 1 名 · ${host._decreeCostText(recruitEntries)}`,
@@ -234,12 +278,14 @@ export class S02CampDecreeProduction {
     if (key === 'buildTower') {
       const result = host.campFoundation.startBuildPlacement('arrowTower');
       if (result?.ok === true) {
+        scene.context?.ui?.campBuild?.close?.();
         scene._showScreenTip?.('左键在营地范围内选择箭塔位置（右键取消）。', { title: '造箭塔' });
       } else if (result?.code === 'buildModeBusy') {
         scene._showScreenTip?.('当前有其他建造操作进行中。', { title: '造箭塔' });
       }
       return result;
     }
+    if (key === 'formArchers') return this.formArchersFromWarehouse();
     if (key === 'recruit') return host.recruitSoldier();
     if (key === 'buyHarness') return host.buyHarness();
     if (key === 'trainCavalry') return host.trainCavalry();
@@ -720,6 +766,300 @@ export class S02CampDecreeProduction {
     host._stewardProjectionTicks = Math.max(host._stewardProjectionTicks, 30);
     host._projectStewardMilestones();
     return { ok: true, unitId };
+  }
+
+  // ─── 战前整备：2 座箭塔 + 仓库装备组建 10 名弓箭手 + 自动上塔（2026-12-29 需求 24） ───
+
+  _story() {
+    return this.host.scene.gameLoader?.blackboard?.get?.('storyState') || {};
+  }
+
+  _writeStoryFlags(patch) {
+    const blackboard = this.host.scene.gameLoader?.blackboard;
+    if (!blackboard?.set) return;
+    blackboard.set('storyState', { ...this._story(), ...patch });
+  }
+
+  _submitStoryFact(definitionId, operationId) {
+    const scene = this.host.scene;
+    const gateway = scene.sceneRuntime?.commandGateway;
+    const actorRef = scene.playerEntity?.id;
+    if (!gateway || !actorRef) return Promise.resolve({ ok: false, code: 'commandGatewayUnavailable' });
+    return Promise.resolve(gateway.execute({
+      intentType: 'state.transaction',
+      actorRef,
+      operationId: operationId || `story:${definitionId}:${Date.now()}`,
+      payload: { definitionId }
+    }));
+  }
+
+  _ensureStash(createIfMissing = false) {
+    const foundation = this.host.campFoundation;
+    if (!foundation) return null;
+    if (!foundation.campId) {
+      if (!createIfMissing) return null;
+      foundation.campId = foundation.defaultCampId || 'camp.s02.field';
+    }
+    return foundation._ensureCampStash?.() || null;
+  }
+
+  _topUpContainer(container, itemId, targetQuantity) {
+    if (!container) return;
+    const have = Math.max(0, Math.floor(Number(container.getItemCount?.(itemId)) || 0));
+    if (have >= targetQuantity) return;
+    const item = this.host.scene.gameLoader?.getRegistry?.('items')?.get?.(itemId)
+      || { id: itemId, name: itemId, maxStack: itemId === ARCHER_ARROW_ITEM_ID ? 99 : 1 };
+    container.addItem?.(item, targetQuantity - have);
+  }
+
+  /** 任务激活时把组兵装备与建塔材料拨入营地仓库（各一次幂等，不重复刷物资）。 */
+  prepareDefenseSupplies() {
+    const host = this.host;
+    const scene = host.scene;
+    if (scene.currentSceneId !== 'S02') return { ok: false, code: 'wrongScene' };
+    const stash = this._ensureStash();
+    const story = this._story();
+    const flags = {};
+    const writeStash = this._ensureStash(true) || stash;
+    if (!story.s02ArcherKitStocked && writeStash) {
+      for (const entry of ARCHER_FORM_COSTS) this._topUpContainer(writeStash, entry.itemId, entry.quantity);
+      flags.s02ArcherKitStocked = true;
+    }
+    if (!story.s02TowerMaterialsStocked && writeStash) {
+      for (const entry of TOWER_MATERIAL_STOCK) this._topUpContainer(writeStash, entry.itemId, entry.quantity);
+      flags.s02TowerMaterialsStocked = true;
+    }
+    if (Object.keys(flags).length) this._writeStoryFlags(flags);
+    this.openCampDecreePanel();
+    scene._showScreenTip?.(
+      '营地仓库已备弓 10 套、短剑 10 支、箭 1000 支及建塔料。点「造箭塔」建 2 座，再点「组建弓箭手」（建成后自动上塔）。',
+      { title: '战前整备' }
+    );
+    return { ok: true, stocked: true };
+  }
+
+  openCampDecreePanel() {
+    const scene = this.host.scene;
+    const panel = scene.context?.ui?.campBuild || null;
+    if (!panel) return { ok: false, code: 'panelUnavailable' };
+    panel._tab = 'decree';
+    if (typeof panel.open === 'function') panel.open();
+    else panel.visible = true;
+    return { ok: true };
+  }
+
+  _countCompletedArrowTowers() {
+    const host = this.host;
+    const buildings = host.campFoundation._campState?.()?.buildings || {};
+    const construction = host.scene.constructionSystem;
+    let count = 0;
+    for (const [siteId, info] of Object.entries(buildings)) {
+      if (info?.key !== 'arrowTower' || info?.destroyed === true) continue;
+      const structure = construction?.getStructure?.(siteId);
+      if (structure && structure.status === 'completed' && Number(structure.durability ?? 1) > 0) count += 1;
+    }
+    return count;
+  }
+
+  _countAliveArchers() {
+    let count = 0;
+    for (const entity of this.host.scene.entityStore?.all || []) {
+      if (entity?.isS02Archer === true && entity.isDead !== true && entity.isDying !== true && entity.isCorpse !== true) count += 1;
+    }
+    return count;
+  }
+
+  getArcherFormationState() {
+    const host = this.host;
+    const inventory = host.scene.playerEntity?.getComponent?.('inventory');
+    const stash = this._ensureStash();
+    const missing = [];
+    const haveOf = id => Math.max(0, Math.floor(Number(stash?.getItemCount?.(id)) || 0))
+      + Math.max(0, Math.floor(Number(inventory?.getItemCount?.(id)) || 0));
+    for (const entry of ARCHER_FORM_COSTS) {
+      const total = haveOf(entry.itemId);
+      if (total < entry.quantity) missing.push({ itemId: entry.itemId, label: entry.label, amount: entry.quantity - total });
+    }
+    return {
+      formed: this._story().s02ArchersFormed === true,
+      aliveCount: this._countAliveArchers(),
+      stashBows: Math.max(0, Math.floor(Number(stash?.getItemCount?.(ARCHER_BOW_ITEM_ID)) || 0)),
+      stashSwords: Math.max(0, Math.floor(Number(stash?.getItemCount?.(ARCHER_SWORD_ITEM_ID)) || 0)),
+      stashArrows: Math.max(0, Math.floor(Number(stash?.getItemCount?.(ARCHER_ARROW_ITEM_ID)) || 0)),
+      missing
+    };
+  }
+
+  /** 消耗仓库（不足从玩家背包补足）10 套弓、10 支短剑、1000 支箭，编成 10 名弓箭手并提交任务事实。 */
+  formArchersFromWarehouse() {
+    const host = this.host;
+    const scene = host.scene;
+    if (host.campFoundation.isCampReady?.() !== true) {
+      scene._showScreenTip?.('先完成扎营，再组建弓箭手。', { title: '组建弓箭手' });
+      return { ok: false, code: 'campNotReady' };
+    }
+    const story = this._story();
+    if (story.s02ArchersFormed === true) {
+      host.campFoundation.autoGarrisonTowers?.();
+      scene._showScreenTip?.('10 名弓箭手已编成；只要有空箭塔和空闲弓箭手，他们就会自动登塔。', { title: '弓箭手' });
+      return { ok: true, status: 'blocked', alreadyFormed: true };
+    }
+    if (this._formingArchers) return { ok: true, status: 'inProgress' };
+    const state = this.getArcherFormationState();
+    if (state.missing.length > 0) {
+      scene._showScreenTip?.(
+        `组兵装备不足（营地仓库优先、背包补足），还缺：${state.missing.map(m => `${m.label} ${m.amount}`).join('、')}。`,
+        { title: '组建弓箭手' }
+      );
+      return { ok: false, code: 'kitInsufficient', missing: state.missing };
+    }
+
+    const stash = this._ensureStash(true);
+    const bag = scene.playerEntity?.getComponent?.('inventory');
+    for (const entry of ARCHER_FORM_COSTS) {
+      const inStash = Math.max(0, Number(stash?.getItemCount?.(entry.itemId)) || 0);
+      const fromStash = Math.min(entry.quantity, inStash);
+      if (fromStash > 0) stash.removeItem?.(entry.itemId, fromStash);
+      const rest = entry.quantity - fromStash;
+      if (rest > 0) bag?.removeItem?.(entry.itemId, rest);
+    }
+
+    const spawned = [];
+    for (let index = 0; index < ARCHER_FORM_COUNT; index += 1) {
+      const entity = this._spawnArcherEntity(index);
+      if (entity) spawned.push(entity);
+    }
+    if (spawned.length === 0) {
+      for (const entry of ARCHER_FORM_COSTS) this._topUpContainer(stash, entry.itemId, entry.quantity);
+      scene._showScreenTip?.('弓箭手生成失败，装备已退回营地仓库。', { title: '组建弓箭手' });
+      return { ok: false, code: 'spawnFailed' };
+    }
+
+    this._formingArchers = true;
+    this._archerSessionReconciled = true;
+    host._stewardProjectionTicks = Math.max(Number(host._stewardProjectionTicks) || 0, 30);
+    scene.armyCommandFlow?.syncUnits?.();
+    host.campFoundation.autoGarrisonTowers?.();
+    this._commitArchersFormedFact(true);
+    return { ok: true, count: spawned.length };
+  }
+
+  _spawnArcherEntity(index) {
+    const host = this.host;
+    const scene = host.scene;
+    const spawn = scene.spawnCompanionMember;
+    if (typeof spawn !== 'function') return null;
+    const store = scene.entityStore;
+    let unitId = '';
+    do {
+      host._recruitSeq = (Number(host._recruitSeq) || 0) + 1;
+      unitId = `army.archer.${host._recruitSeq}`;
+    } while (store?.getById?.(unitId));
+
+    const armyId = host._playerArmyId() || 'army.s02.column';
+    const center = host.campFoundation.getCampCenter?.()
+      || scene.playerEntity?.getComponent?.('transform')?.position || { x: 0, y: 0 };
+    const position = {
+      x: (Number(center.x) || 0) + ((index % 5) - 2) * 36,
+      y: (Number(center.y) || 0) + 110 + Math.floor(index / 5) * 32
+    };
+    const entity = spawn({
+      unitId,
+      blueprint: {
+        definitionId: ARCHER_UNIT_DEFINITION_ID,
+        faction: 'ally',
+        name: '弓箭手',
+        squadMember: { armyId, formationIndex: 200 + index, unitClass: ARCHER_UNIT_CLASS }
+      },
+      position
+    });
+    if (!entity) return null;
+
+    entity.isArcher = true;
+    entity.isS02Archer = true;
+    entity.unitClass = ARCHER_UNIT_CLASS;
+    entity.unitTypeId = 'unit.archer';
+    if (typeof entity.name === 'string') entity.name = '弓箭手';
+    const nameComp = entity.getComponent?.('name');
+    if (nameComp) {
+      if (typeof nameComp.setName === 'function') nameComp.setName('弓箭手');
+      else nameComp.name = '弓箭手';
+      nameComp.color = '#9be36b';
+    }
+    const combat = entity.getComponent?.('combat');
+    if (combat) combat.attackRange = Math.max(200, Number(combat.attackRange) || 240);
+    const command = entity.getComponent?.('commandState');
+    if (command) {
+      command.stance = 'hold';
+      command.post = { x: position.x, y: position.y };
+      command.goal = null;
+    }
+    const system = scene.armyCommandFlow?.system;
+    if (system) {
+      system.registerUnit?.(entity, { armyId, formationIndex: 200 + index, unitClass: ARCHER_UNIT_CLASS });
+      const registered = system.units?.get?.(entity.id);
+      if (registered) {
+        registered.unitClass = ARCHER_UNIT_CLASS;
+        registered.armyId = armyId;
+      }
+    }
+    return entity;
+  }
+
+  _commitArchersFormedFact(showSuccessTip = false) {
+    const host = this.host;
+    const scene = host.scene;
+    this._formingArchers = true;
+    this._archerFactSeq = (Number(this._archerFactSeq) || 0) + 1;
+    this._submitStoryFact(FACT_ARCHERS_FORMED, `story:s02.archers.formed:${this._archerFactSeq}:${Date.now()}`)
+      .then(result => {
+        if (result?.ok !== false || this._story().s02ArchersFormed === true) {
+          this._writeStoryFlags({ s02ArcherCount: ARCHER_FORM_COUNT });
+          this._formingArchers = false;
+          if (showSuccessTip) {
+            scene._showScreenTip?.('10 名弓箭手编成！箭塔存在时，空闲弓箭手会自动登塔警戒射击。', { title: '弓箭手编成' });
+            void host.campFoundation._requestCheckpoint?.('checkpoint.s02.archersFormed')?.catch?.(() => {});
+          }
+        } else {
+          // 保留 _formingArchers=true 作为「兵已扣料已出、只欠事实落账」标记，由 tick 重试提交而不重复扣料
+          this._formingArchers = false;
+          this._archerFactNeedsRetry = true;
+        }
+      })
+      .catch(() => {
+        this._formingArchers = false;
+        this._archerFactNeedsRetry = true;
+      });
+  }
+
+  /** 0.5s 节流推进（由 S02ArmyRescueCoordinator.update 调用）：箭塔数达标提交事实 + 自动上塔 + 读档补生。 */
+  tickDefensePrep() {
+    const host = this.host;
+    const scene = host.scene;
+    if (scene.currentSceneId !== 'S02' || host.campFoundation.isCampReady?.() !== true) return;
+    const story = this._story();
+    if (story.s02ArrowTowersBuilt !== true && this._countCompletedArrowTowers() >= 2 && !this._towerFactSubmitting) {
+      this._towerFactSubmitting = true;
+      this._towerFactSeq = (Number(this._towerFactSeq) || 0) + 1;
+      this._submitStoryFact(FACT_ARROW_TOWERS_BUILT, `story:s02.arrowTowers.built:${this._towerFactSeq}:${Date.now()}`)
+        .catch(() => ({ ok: false }))
+        .finally(() => { this._towerFactSubmitting = false; });
+    }
+
+    if (this._archerFactNeedsRetry && story.s02ArchersFormed !== true && !this._formingArchers) {
+      this._archerFactNeedsRetry = false;
+      this._commitArchersFormedFact(false);
+    }
+
+    if (!this._archerSessionReconciled) {
+      this._archerSessionReconciled = true;
+      if (story.s02ArchersFormed === true) {
+        const missing = Math.max(0, ARCHER_FORM_COUNT - this._countAliveArchers());
+        for (let index = 0; index < missing; index += 1) this._spawnArcherEntity(index + 20);
+        scene.armyCommandFlow?.syncUnits?.();
+      }
+    }
+    host.campFoundation.autoGarrisonTowers?.();
   }
 
   /**

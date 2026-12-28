@@ -275,14 +275,16 @@ export class PlayerStatusHUD extends UIElement {
         name: name?.data || null
       };
       if (hp) {
+        // 血条高度 1.5 倍、长度不变（2026-12-29 需求 27）：向上微抬避免压到下方怒气/蓝条
         this.healthBar.x = hp.x;
-        this.healthBar.y = hp.y;
+        this.healthBar.y = hp.y - hp.height * 0.25;
         this.healthBar.width = hp.width;
-        this.healthBar.height = hp.height;
+        this.healthBar.height = hp.height * 1.5;
       }
       if (mp) {
         this.manaBar.x = mp.x;
-        this.manaBar.y = mp.y;
+        const minManaY = hp ? this.healthBar.y + this.healthBar.height + 3 : mp.y;
+        this.manaBar.y = Math.max(mp.y, minManaY);
         this.manaBar.width = mp.width;
         this.manaBar.height = mp.height;
       }
@@ -303,12 +305,13 @@ export class PlayerStatusHUD extends UIElement {
     this._avatarRect = { x: rect.x + padding, y: rect.y + (rect.height - avatarSize) / 2, width: avatarSize, height: avatarSize };
     this._nameRect = { x: barX, y: rect.y + padding, width: barWidth, height: nameHeight };
     this._partStyle = { avatar: null, name: null };
+    const healthBarHeight = barHeight * 1.5;
     this.healthBar.x = barX;
-    this.healthBar.y = barsTop;
+    this.healthBar.y = barsTop - 1;
     this.healthBar.width = barWidth;
-    this.healthBar.height = barHeight;
+    this.healthBar.height = healthBarHeight;
     this.manaBar.x = barX;
-    this.manaBar.y = barsTop + barHeight + 6;
+    this.manaBar.y = barsTop - 1 + healthBarHeight + 4;
     this.manaBar.width = barWidth;
     this.manaBar.height = barHeight;
     this._hpVisible = true;

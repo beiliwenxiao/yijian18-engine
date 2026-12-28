@@ -216,8 +216,8 @@
           "label": "武力",
           "x": 19,
           "y": 322,
-          "width": 111,
-          "height": 14,
+          "width": 140,
+          "height": 20,
           "attrLabel": "武力",
           "attrColor": "#ff6b6b",
           "labelColor": "#aaaaaa",
@@ -716,6 +716,36 @@
           "color": "#ffe9e9",
           "bgColor": "rgba(120, 40, 40, 0.85)",
           "borderColor": "rgba(196, 154, 82, 0.8)"
+        },
+        {
+          "id": "attrAvailablePoints",
+          "section": "character",
+          "type": "text",
+          "label": "可用属性点",
+          "x": 84,
+          "y": 304,
+          "width": 72,
+          "height": 18,
+          "text": "可加点{availablePoints}",
+          "fontSize": 11,
+          "color": "#9be36b",
+          "align": "left"
+        },
+        {
+          "id": "attrResetBtn",
+          "section": "character",
+          "type": "button",
+          "label": "重置属性",
+          "x": 158,
+          "y": 300,
+          "width": 60,
+          "height": 20,
+          "text": "重置属性",
+          "fontSize": 11,
+          "bgColor": "#2e3b26",
+          "color": "#d8ffb0",
+          "borderColor": "#7aa35a",
+          "align": "center"
         }
       ]
     },

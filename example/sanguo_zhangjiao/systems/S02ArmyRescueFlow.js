@@ -604,6 +604,11 @@ export class S02ArmyRescueCoordinator {
     mark('s02CampConstruction');
     // M2 营建：首帧实体对账 + 工事/生产/后勤推进（世界输入在 AFTER_SCENE 钩子）
     this.campFoundation.update(deltaTime);
+    this._defensePrepClock = (this._defensePrepClock || 0) + Math.max(0, Number(deltaTime) || 0);
+    if (this._defensePrepClock >= 0.5) {
+      this._defensePrepClock = 0;
+      this.decreeProduction.tickDefensePrep();
+    }
     this._updateCavalryTraining(deltaTime);
     mark('s02CampFoundation');
     this._reconcileCampWalls();
@@ -1123,6 +1128,10 @@ export class S02ArmyRescueCoordinator {
    * 生成后立即 syncUnits（注册 + 入列不必等下一帧）。
    */
   _spawnRecruit(...args) { return this.decreeProduction._spawnRecruit(...args); }
+
+  prepareDefenseSupplies(...args) { return this.decreeProduction.prepareDefenseSupplies(...args); }
+  formArchersFromWarehouse(...args) { return this.decreeProduction.formArchersFromWarehouse(...args); }
+  openCampDecreePanel(...args) { return this.decreeProduction.openCampDecreePanel(...args); }
 
   /** 军团 id（companionRule.armyId；场景未装配名册时为空串）。 */
   _playerArmyId() {
@@ -1817,9 +1826,10 @@ export class S02ArmyRescueCoordinator {
           horseGrantUnavailable: '当前场景无法发放战马。',
           horseSpawnFailed: '战马未能生成，购买未扣军功。',
           exchangeNotAllowed: '军功仅可单向兑换铜钱/军饷，不可反向兑换。',
+          exchangeDailyCapReached: result.message || '今日军功兑换已达上限或超出剩余日额度。',
           grantDefinitionMissing: '商品物品定义缺失，购买未扣军功。'
         };
-        scene._showScreenTip?.(messages[result.code] || `军功操作未完成：${result.code || '未知原因'}`, { title: '军功' });
+        scene._showScreenTip?.(messages[result.code] || result.message || `军功操作未完成：${result.code || '未知原因'}`, { title: '军功' });
         return result;
       }
       if (action === 'turnInTrophy' && result?.ok === true) {

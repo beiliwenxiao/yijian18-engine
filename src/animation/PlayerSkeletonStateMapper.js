@@ -43,6 +43,12 @@ const MAPPER_CLIPS = new Set([
   'idle_down', 'idle_up', 'idle_side', 'idle_SE', 'idle_SW', 'idle_NE', 'idle_NW',
   'jump_down', 'jump_side', 'jump_up'
 ]);
+for (const base of ['run', 'swim', 'crouch', 'crouch_walk', 'crawl', 'crawl_walk']) {
+  MAPPER_CLIPS.add(base);
+  for (const form of ['down', 'side', 'up', 'SE', 'SW', 'NE', 'NW']) MAPPER_CLIPS.add(`${base}_${form}`);
+}
+/** 支持 _posture 硬状态的四种玩家姿态（roll 走离散 mapperHold，不进此集合）。 */
+const POSTURE_KEYS = new Set(['sit', 'lie', 'crouch', 'crawl']);
 
 /** 手持位挂点骨骼（右前臂） */
 const WEAPON_HAND_BONE = 'armFR';
@@ -302,22 +308,20 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     const sprite = entity.getComponent?.('sprite');
     if (!sprite) return;
 
-    // 坐/躺姿态（场景坐/躺按钮置位 entity._posture）：移动/跳跃即自动起身。
-    // 移动起身走 stand_from_sit/stand_from_lie 过渡（过渡结束才恢复行走/待机，
-    // 期间场景抑制移动输入）；跳跃起身直接由跳跃剪辑接管，不做起身过渡。
-    if (entity._jumping === true) entity._postureStandFrom = '';
-    if (entity._posture && (entity._jumping === true
-      || (sprite.isWalking === true && sprite.isStopping !== true))) {
-      const posture = entity._posture;
+    // 姿态移动语义（2026-12-29 需求 26）：坐下（sit）行走仍自动起身；蹲下（crouch）/
+    // 跪着爬下（crawl）/躺着（lie）行走为蠕动，保持姿态并减速 70%（MovementSystem 同步）。
+    // 跳跃仍统一脱离姿态，跳跃期间不做起身过渡。
+    if (entity._jumping === true) {
+      entity._postureStandFrom = '';
+      if (entity._posture) entity._posture = '';
+    } else if (entity._posture === 'sit'
+      && sprite.isWalking === true && sprite.isStopping !== true) {
       entity._posture = '';
-      if (entity._jumping !== true) {
-        const action = posture === 'lie' ? 'stand_from_lie' : 'stand_from_sit';
-        const standClip = resolveActionClip(asset, action, sprite.direction || 'down')?.clip || '';
-        entity._postureStandFrom = posture;
-        entity._postureStandStartedAt = performance.now();
-        entity._postureStandDurationMs = Math.max(120,
-          Number(asset.clips.get(standClip)?.durationMs) || (posture === 'lie' ? 640 : 480));
-      }
+      const standClip = resolveActionClip(asset, 'stand_from_sit', sprite.direction || 'down')?.clip || '';
+      entity._postureStandFrom = 'sit';
+      entity._postureStandStartedAt = performance.now();
+      entity._postureStandDurationMs = Math.max(120,
+        Number(asset.clips.get(standClip)?.durationMs) || 480);
     }
 
     // 武器槽位联动：必须先于离散剪辑保持（mapperHold）执行——
@@ -451,8 +455,9 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     //   单一 jump 剪辑无法同时表达正/侧/背三种身体姿态（侧视膝盖会反关节）。
     //   剪辑播完后停在末帧（骨架组件对非循环剪辑钳制 clipTime），落地后回归行走/待机。
     const rawDirection = sprite?.direction || 'down';
-    // 坐/躺姿态（entity._posture）：硬状态，优先于行走/待机；缺坐/躺剪辑的旧资产自然回退连续状态。
-    const posture = entity._posture === 'sit' || entity._posture === 'lie' ? entity._posture : '';
+    // 姿态（entity._posture）：硬状态，优先于行走/待机；缺对应剪辑的旧资产自然回退连续状态。
+    const posture = POSTURE_KEYS.has(entity._posture) ? entity._posture : '';
+    const isMoving = sprite.isWalking === true && sprite.isStopping !== true;
     // 受击（CombatSystem 受击结算写 entity._hurtAt 毫秒时间戳）：按 hurt 剪辑实际时长保持，
     // 移动中也能看到受击动作；剪辑缺失的资产（无 hurt）自然回退连续状态。
     const hurtClip = resolveActionClip(asset, 'hurt', rawDirection)?.clip || '';
@@ -478,6 +483,22 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     const blockClip = entity._blocking === true
       ? resolveActionClip(asset, 'block', rawDirection)?.clip || ''
       : '';
+    // 姿态目标剪辑：游泳推进中播 swim；蹲/爬/躺移动播蠕动（crouch_walk / crawl_walk）；静止播姿态剪辑
+    let postureClip = '';
+    if (posture) {
+      if (entity._waterSwimming === true) {
+        postureClip = resolveActionClip(asset, 'swim', rawDirection)?.clip || '';
+      } else if (isMoving && posture !== 'sit') {
+        const moveAction = posture === 'crouch' ? 'crouch_walk' : 'crawl_walk';
+        postureClip = resolveActionClip(asset, moveAction, rawDirection)?.clip
+          || resolveActionClip(asset, posture, rawDirection)?.clip || '';
+      } else {
+        postureClip = resolveActionClip(asset, posture, rawDirection)?.clip || '';
+      }
+    }
+    const runClip = (!posture && isMoving && entity._isRunning === true)
+      ? (resolveActionClip(asset, 'run', rawDirection)?.clip || '')
+      : '';
     let targetClip;
     if (entity.isDead || entity.isDying) targetClip = resolveActionClip(asset, 'death', rawDirection)?.clip || '';
     else if (entity.isSoulState === true) targetClip = resolveActionClip(asset, 'soul', rawDirection)?.clip || '';
@@ -488,9 +509,10 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     else if (hurtActive) targetClip = hurtClip;
     else if (standClip) targetClip = standClip;
     else if (blockClip) targetClip = blockClip;
-    else if (posture) targetClip = resolveActionClip(asset, posture, rawDirection)?.clip || '';
+    else if (postureClip) targetClip = postureClip;
+    else if (runClip) targetClip = runClip;
     // isStopping（松开方向）立即回待机：骨骼模式下 SpriteComponent 帧归零逻辑不跑
-    else if (sprite.isWalking === true && sprite.isStopping !== true) {
+    else if (isMoving) {
       targetClip = resolveActionClip(asset, 'walk', rawDirection)?.clip || '';
     } else {
       targetClip = resolveActionClip(asset, 'idle', rawDirection)?.clip || '';
@@ -501,10 +523,8 @@ export function createPlayerSkeletonStateMapper(entity, { getAssetManager = null
     }
 
     // 硬状态剪辑对账：外部 playAnimation（walk/idle 等）可能改写实际剪辑，
-    // 受击/起身/坐躺仍有效时把实际剪辑拉回目标（起身按真实流逝时间恢复播放进度）。
-    const stateClip = hurtActive ? hurtClip : (standClip || (posture
-      ? resolveActionClip(asset, posture, rawDirection)?.clip || ''
-      : ''));
+    // 受击/起身/姿态/跑步仍有效时把实际剪辑拉回目标（起身按真实流逝时间恢复播放进度）。
+    const stateClip = hurtActive ? hurtClip : (standClip || postureClip || runClip || '');
     if (stateClip && targetClip === stateClip && skeletonComponent.currentClip !== stateClip) {
       skeletonComponent.playClip(stateClip);
       lastClip = stateClip;
