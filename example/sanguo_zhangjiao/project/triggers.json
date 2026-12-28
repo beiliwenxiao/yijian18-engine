@@ -3982,6 +3982,14 @@
           }
         ],
         "stepId": "banner-recruit-branch"
+      },
+      {
+        "action": "scenario.command",
+        "params": {
+          "operation": "s02.banner.closeHints",
+          "scenarioId": "scenario.command.s02.banner.closeHints"
+        },
+        "stepId": "banner-recruit-close-hints"
       }
     ],
     "id": "trg_s02_banner_recruit",

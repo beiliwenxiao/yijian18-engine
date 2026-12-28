@@ -1260,6 +1260,20 @@
   },
   {
     "commandType": "state.transaction",
+    "id": "story.s02.villagers.pious",
+    "name": "荒村：三将齐聚后再施粥一次，全村村民感召为虔诚的村民",
+    "transaction": {
+      "writes": [
+        {
+          "path": "s02VillagerPiousConverted",
+          "target": "story",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "commandType": "state.transaction",
     "id": "story.s02.hero.liaohua.joined",
     "name": "荒村：廖化来投（施粥第 4 碗）",
     "transaction": {

@@ -84,6 +84,24 @@ export class SceneHintPresenter {
     return true;
   }
 
+  /** 按条件清理屏幕提示与排队项（剔除排队匹配项后再隐藏当前项，避免关闭后又补弹出被清提示）。 */
+  clearScreenHints(predicate = null) {
+    if (this._disposed) return false;
+    const matches = typeof predicate === 'function' ? predicate : (() => true);
+    for (let index = this._screenQueue.length - 1; index >= 0; index -= 1) {
+      if (matches(this._screenQueue[index])) this._screenQueue.splice(index, 1);
+    }
+    const current = this._screenRequest;
+    if (current && matches(current)) {
+      this._clearScreenTimer();
+      this._screenRequest = null;
+      this._screenVisible = false;
+      this._notifyScreenHidden(current);
+      if (!this._presentNextScreen()) this._restoreHintOrHide();
+    }
+    return true;
+  }
+
   setCallbacks(showCallback, hideCallback) {
     this._showCallback = showCallback;
     this._hideCallback = hideCallback;

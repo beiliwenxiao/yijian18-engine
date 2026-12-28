@@ -50,12 +50,20 @@
  * canonical state.transaction，读档后从 storyState 恢复计数与倒计时。
  */
 import { SquadMemberComponent } from '../../../src/ecs/components/SquadMemberComponent.js';
+import { playUnitGesture } from '../../../src/rendering/UnitGesture.js';
 import { EquipmentComponent } from '../../../src/ecs/components/EquipmentComponent.js';
 import { restoreHeroEquipment } from '../../../src/systems/HeroCharacterFactory.js';
 import { celebrateRecruitedFollowers } from './SanguoUnitCelebration.js';
 
 /** 首碗旁白（2026-11-29 裁定：发放步骤不再逐步教学，单次交互以旁白交代全程）。 */
 const FIRST_BOWL_NARRATION = '张角从信众手里接过黄纸符箓，撕下一角凑到灶火点着，投进锅里搅匀——舀起一碗热气腾腾的符水，双手递给排在最前的孩子。孩子先低头把碗沿那角焦纸捞出来，搁在碗边，才捧起来喝。';
+/** 三将齐聚后再施粥一次：全村村民感召为虔诚的村民旁白与欢呼词。 */
+const VILLAGER_PIOUS_FACT_ID = 'story.s02.villagers.pious';
+const VILLAGER_PIOUS_NARRATION = '随着符水和铜钱剑的发放，村民们都成为了虔诚的村民。';
+const VILLAGER_CHEER_LINES = Object.freeze([
+  '感谢主公！', '感谢天师！', '得救了！', '得救了', '苍天有眼啊！', '多谢天师救命！', '跟定天师了！', '终于有活路了！'
+]);
+const VILLAGER_CHEER_SECONDS = 2.8;
 
 /** 发放长桌（粥+剑同桌）锚点：跟随放置点实际坐标，缺省回退常量位（桌后移动发放区）。 */
 const RELIEF_TABLE_PLACEMENT = 'S02-porridge-table';
@@ -136,6 +144,9 @@ export class S02RitualFlow {
     this.coins = 0;
     this.sequence = 0;
     this._busy = false;
+    /** 全村村民转虔诚的村民进行中（防重复触发）与待欢呼后退场的计时列表。 */
+    this._piousConverting = false;
+    this._piousRemovals = [];
     /** 旧档迁移进行中标志（每秒补扫驱动，防重入）。 */
     this._migratingChild = false;
     /** 采集式进行中的一步（{kind:'relief', remaining}）；null=空闲。 */
@@ -247,6 +258,7 @@ export class S02RitualFlow {
   /** 每帧 tick（S02ArmyRescueFlow.update）：采集步推进（含进度条）+ 巡查倒计时 + 入编补扫。 */
   update(deltaTime) {
     const dt = Number(deltaTime) || 0;
+    this._updatePiousRemovals(dt);
     this._updateMusterChannel(dt);
     const pending = this._pending;
     if (pending) {
@@ -448,7 +460,7 @@ export class S02RitualFlow {
     for (const entity of store.all) {
       const placementId = entity?.placementId;
       if (typeof placementId !== 'string' || !placementId.startsWith(VILLAGER_PLACEMENT_PREFIX)) continue;
-      if (entity.isDead === true || entity.isDying === true) continue;
+      if (entity.isDead === true || entity.isDying === true || entity._piousConverting === true) continue;
       const transform = entity.getComponent?.('transform');
       const x = Number(transform?.position?.x);
       const y = Number(transform?.position?.y);
@@ -486,6 +498,9 @@ export class S02RitualFlow {
       .then(() => Promise.resolve(this._submit('story.s02.coins.given', { index: this.coins })));
     Promise.resolve(request)
       .then(() => {
+        // 第 3 位将领（裴元绍）到齐后再发放一次：触发全村虔诚转换旁白 + 虔诚村民入账 + 村民欢呼转换，
+        // 本次不再弹普通周济提示盖掉旁白，随后再接主将大旗任务
+        if (this._tryTriggerVillagersPiousConversion()) return;
         this._tip('一碗符水、一串铜钱剑递出，周济村民。', '发放');
         this._grantDevoutByChance('serve');
         return this._afterRitualAction({ recruit: true });
@@ -530,12 +545,11 @@ export class S02RitualFlow {
           }
           this._celebrateRecruits(result?.entities);
           this._tip(`${hero.name}（${hero.title}）率众来投，入列黄巾信众。`, '武将来投');
-          if (this._allHeroesJoined()) {
-            // 第 3 位将领（小孩→廖化→裴元绍）到齐：立主将大旗 + 播大旗教程，接大旗招兵任务
-            this.scene.mainBannerSystem?.ensureArmyBanner?.(this._legionId());
+          if (this._allHeroesJoined() && this._story().s02VillagerPiousConverted !== true) {
+            // 第 3 位将领到齐不立即立旗：等再施粥一次完成全村虔诚转换后，再接主将大旗任务与教程
             this.scene._showScreenTip?.(
-              '黄巾小信众、廖化、裴元绍三位将领到齐，主将大旗立起！右键主将大旗点「招兵」，凝聚所有村民成军。',
-              { title: '主将大旗' }
+              '小孩、廖化、裴元绍三位将领已到齐！再发放一次符水，把村民们感召为虔诚的村民。',
+              { title: '施粥感召' }
             );
           }
           this.scene.dialogueSystem?.startDialogue?.(hero.dialogueId, { sceneId: 'S02' });
@@ -548,6 +562,101 @@ export class S02RitualFlow {
     const story = this._story();
     return S02_HERO_RECRUITS.every(hero =>
       this._heroJoined[hero.factKey] === true || story[hero.factKey] === true);
+  }
+
+  /** 三将齐聚后再发放一次时触发全村虔诚转换；返回 true 表示本次已由转换分支接管（不再弹普通周济提示）。 */
+  _tryTriggerVillagersPiousConversion() {
+    if (this._piousDone || this._piousConverting) return true;
+    if (this._story().s02VillagerPiousConverted === true) return false;
+    if (!this._allHeroesJoined()) return false;
+    this._piousConverting = true;
+    const villagers = (this.scene.entityStore?.all || []).filter(entity => (
+      typeof entity?.placementId === 'string'
+      && entity.placementId.startsWith(VILLAGER_PLACEMENT_PREFIX)
+      && entity.isDead !== true && entity.isDying !== true
+      && entity._piousConverting !== true
+    ));
+    for (const villager of villagers) villager._piousConverting = true;
+    const finish = () => this._applyVillagersPiousConversion(villagers);
+    Promise.resolve(this._submit(VILLAGER_PIOUS_FACT_ID)).then(finish, finish);
+    return true;
+  }
+
+  _applyVillagersPiousConversion(villagers) {
+    if (this._piousDone) return;
+    this._piousDone = true;
+    this._piousConverting = false;
+    if (villagers.length > 0) this._addDevoutStock(villagers.length);
+    for (let index = 0; index < villagers.length; index += 1) {
+      const villager = villagers[index];
+      if (!villager || villager.isDead === true) continue;
+      playUnitGesture(villager, 'fist', Math.round(VILLAGER_CHEER_SECONDS * 1000));
+      this._shoutVillager(villager, index);
+      this._piousRemovals.push({ entity: villager, remaining: VILLAGER_CHEER_SECONDS, secondShout: false });
+    }
+    // 先立主将大旗（触发主将大旗任务目标与大旗教程），再播旁白让旁白优先展示、教程提示随后接力
+    this.scene.mainBannerSystem?.ensureArmyBanner?.(this._legionId());
+    this.scene._showScreenTip?.(VILLAGER_PIOUS_NARRATION, { title: '旁白', priority: 5 });
+  }
+
+  _shoutVillager(entity, seedOffset = 0) {
+    const manager = this.scene.floatingTextManager || this.scene.context?.presentation?.floatingTextManager;
+    const position = entity?.getComponent?.('transform')?.position;
+    if (!manager?.add || !position) return;
+    const height = Number(entity.getComponent?.('sprite')?.height) || 40;
+    const line = VILLAGER_CHEER_LINES[Math.floor(Math.random() * VILLAGER_CHEER_LINES.length)];
+    manager.add({
+      x: position.x + ((seedOffset % 3) - 1) * 8,
+      y: position.y - height - 12 - (seedOffset % 2) * 10,
+      text: line,
+      color: '#ffe680',
+      fontSize: 14,
+      duration: 2.4,
+      velocity: { x: 0, y: -20 },
+      fadeStart: 1.6
+    });
+  }
+
+  _updatePiousRemovals(dt) {
+    const list = this._piousRemovals;
+    if (!list.length) return;
+    const elapsed = Math.max(0, Number(dt) || 0);
+    for (let index = list.length - 1; index >= 0; index -= 1) {
+      const entry = list[index];
+      entry.remaining -= elapsed;
+      const entity = entry.entity;
+      if (!entry.secondShout && entry.remaining <= 1.5) {
+        entry.secondShout = true;
+        if (entity && entity.isDead !== true) {
+          playUnitGesture(entity, 'fist', 1500);
+          this._shoutVillager(entity, index + 1);
+        }
+      }
+      if (entry.remaining > 0) continue;
+      list.splice(index, 1);
+      if (!entity) continue;
+      const result = this.scene.context?.services?.placements
+        ?.tombstonePlacement?.(entity.placementId, { reason: 's02VillagerPiousConverted' });
+      if (result?.ok !== true) this.scene.entityStore?.remove?.(entity);
+    }
+  }
+
+  /** 大旗招兵后自动关闭大旗教程与其屏幕提示（含教程完成回调弹出的 endText 与排队提示）。 */
+  closeBannerHints() {
+    const scene = this.scene;
+    const ts = scene.tutorialSystem || scene.context?.systems?.tutorial || null;
+    if (ts?.pendingTutorials && Array.isArray(ts.pendingTutorials)) {
+      for (let index = ts.pendingTutorials.length - 1; index >= 0; index -= 1) {
+        const item = ts.pendingTutorials[index];
+        if ((item?.tutorialId || item?.id) === 's02.mainBanner.guide') ts.pendingTutorials.splice(index, 1);
+      }
+    }
+    if (ts?.completeTutorial) ts.completeTutorial('s02.mainBanner.guide');
+    if (ts?.getCurrentTutorial?.()?.id === 's02.mainBanner.guide' && ts?.hideTutorial) ts.hideTutorial();
+    scene._hintPresenter?.clearScreenHints?.(req => req?.owner === 'tutorial' || req?.owner == null);
+    scene._hideScreenTip?.('tutorial');
+    scene._hideScreenTip?.();
+    return { ok: true };
   }
 
   // ─── 乞讨孩童招入教中（2026-12-06 裁定：施粥发剑的特殊情况——首碗递给的就是他，

@@ -565,7 +565,7 @@
       }
     },
     "category": "main",
-    "description": "张角把施粥的差事交到你手上：首碗收孩童，第 4 碗、第 8 碗招来廖化、裴元绍；主将大旗立起后用它招兵——全村化作虔诚的村民、补满余量成军，县尉随即带兵问罪。",
+    "description": "张角把施粥的差事交到你手上：首碗收孩童，第 4 碗、第 8 碗招来廖化、裴元绍；三将齐聚后再施粥一次感召全村村民化作虔诚的村民，此时主将大旗立起，在旗下招兵成军，县尉随即带兵问罪。",
     "id": "task.s02.rescue",
     "rewards": [
       {
@@ -700,6 +700,24 @@
         "objectiveType": "custom.event",
         "title": "递出铜钱剑",
         "type": "objective"
+      },
+      {
+        "description": "第 3 位将领（小孩、廖化、裴元绍）齐了之后，再发放一次符水与铜钱剑，感化全村村民。",
+        "id": "villagersPious",
+        "mapTargets": [
+          {
+            "sceneId": "S02",
+            "targetId": "S02-porridge-table"
+          }
+        ],
+        "objectiveType": "state.condition",
+        "target": "story.s02.villagers.pious",
+        "title": "再施粥一次，感召村民成为虔诚的村民",
+        "type": "objective",
+        "when": {
+          "name": "story.s02VillagerPiousConverted",
+          "op": "flag"
+        }
       },
       {
         "description": "提示：右键点击主将大旗，在圆盘中选择「招兵」。",

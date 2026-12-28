@@ -24,7 +24,8 @@ export const PortraitsConfig = {
   huangjin_messenger: 'assets/images/huangjin-messenger.png',   // 黄巾信使
   huangjin_scout:     'assets/images/huangjin-scout.png',       // 黄巾斥候
   huangjin_soldier:   'assets/images/huangjin-soldier.png',     // 黄巾残兵
-  refugee_woman:      'assets/images/refugee-woman.png',        // 妇人
+  refugee_woman:      'assets/images/refugee-mother-portrait.png', // 孩童母亲（女性正脸头像）
+  refugee_child:      'assets/images/refugee-child-portrait.png',  // 被救的男童（孩童正脸头像）
   one_armed_refugee:  'assets/images/one-armed-refugee.png',    // 断臂饥民
   county_lieutenant:   'assets/images/county-lieutenant.png',     // S02 广宗县尉（问罪官军）
 };

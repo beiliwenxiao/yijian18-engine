@@ -77,13 +77,13 @@ export class S02ArmyRescueCoordinator {
     this._departNotified = false;
     // v3 任务链：符水/铜钱剑交互与两场战斗（⑨ 起事 / 围剿）子系统
     this.ritual = new S02RitualFlow(scene);
-    // 玩家主将大旗：施粥招将阶段结束（两名来投将领入列）或大旗招兵完成后才立起并播教程
+    // 玩家主将大旗：三将齐聚后再施粥一次、全村村民感召为虔诚的村民后才立起并接大旗招兵任务/教程；
+    // 大旗招兵已完成（含读档旧档）也放行立旗。
     scene.canSpawnMainBanner = armyId => {
       const playerArmyId = String(scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || '');
       if (!armyId || String(armyId) !== playerArmyId) return true;
       const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
-      return (story.s02HeroLiaohuaJoined === true && story.s02HeroPeiyuanshaoJoined === true)
-        || story.s02RecruitDone === true;
+      return story.s02VillagerPiousConverted === true || story.s02RecruitDone === true;
     };
     this.battle = new S02BattleFlow(scene);
     /** 玩家随行运输车（道具召唤 / 20 栏货舱 / 受击货损）。 */
