@@ -20,7 +20,7 @@
  *   右上 骑兵冲锋 / 右下 原地防守 / 左下 阵型（二级）/ 左上 建造（二级）。
  * 营门页（gate）：开门 / 关门。
  * 主将大旗根页（banner，十字 4 向）：上 招兵 / 右 战略军令（二级）/ 下 战场建造（二级）/ 左 旗帜控制（二级）。
- * 二级页通过 _pageStack 记录父页，中心松开统一退回来源父页（支持从 main、banner、armyOrders 进入的子页）。
+ * 二级页通过 _pageStack 记录父页，指针/摇杆/触屏进入中心死区即直接退回来源父页（无需松开按键，支持多级逐层退回）。
  */
 
 const TAU = Math.PI * 2;
@@ -37,7 +37,7 @@ const SECTOR_BORDER = 'rgba(58, 74, 126, 0.95)';
 const ACTIVE_BORDER = '#5fd38d';
 const ACTIVE_TEXT = '#8ff0b3';
 const PLATE_FILL = 'rgba(10, 14, 26, 0.72)';
-/** 指针中心死区半径（逻辑像素）：回到死区只清高亮；子页在中心释放才退回上一级。 */
+/** 指针中心死区半径（逻辑像素）：一级页回到死区只清高亮；子页进入死区立即退回上一级。 */
 export const ARMY_WHEEL_DEADZONE = 22;
 const POINTER_DEADZONE = ARMY_WHEEL_DEADZONE;
 /** 进入二级环后需偏离进入方向超过该角度才可高亮，避免刚切入就误选一个项。 */
@@ -104,6 +104,8 @@ export class ArmyCommandWheel {
     this._disabled = new Set();
     this._guardAngle = null;
     this._armed = true;
+    this._centerReturnLatched = false;
+    this.lastCenterBack = false;
     this._currentFormation = null;
     this._currentGateOpen = null;
     this._currentBannerMode = null;
@@ -131,6 +133,8 @@ export class ArmyCommandWheel {
     this._highlighted = null;
     this._guardAngle = null;
     this._armed = true;
+    this._centerReturnLatched = false;
+    this.lastCenterBack = false;
     this._pageItems = this._itemsForPage(this._page);
     this._syncDisabledFromItems();
     return this;
@@ -145,6 +149,8 @@ export class ArmyCommandWheel {
     this._highlighted = null;
     this._guardAngle = null;
     this._armed = true;
+    this._centerReturnLatched = false;
+    this.lastCenterBack = false;
     this._pageItems = [];
     this._disabled = new Set();
     return this;
@@ -222,7 +228,7 @@ export class ArmyCommandWheel {
     this._disabled = new Set(keys);
   }
 
-  /** 进入指定页（pushCurrent 记录父页供中心松开退回）。 */
+  /** 进入指定页（pushCurrent 记录父页供回到中心退回）。 */
   enterPage(page, { pushCurrent = false, orderParentKey = null } = {}) {
     if (!this._isKnownPage(page)) return this;
     if (pushCurrent && this._page !== page) this._pageStack.push(this._page);
@@ -310,6 +316,7 @@ export class ArmyCommandWheel {
   }
 
   updatePointer(px, py) {
+    this.lastCenterBack = false;
     if (!this.visible) return null;
     const cx = this._center.x;
     const cy = this._center.y;
@@ -318,8 +325,16 @@ export class ArmyCommandWheel {
     const dist = Math.hypot(dx, dy);
     if (dist < POINTER_DEADZONE) {
       this._highlighted = null;
+      // 子页进入中心死区立即退回上级；需先离开死区才允许再次触发，避免多级栈被一次清空
+      if (this._pageStack.length > 0 && !this._centerReturnLatched) {
+        const prevPage = this._pageStack.pop();
+        this.enterPage(prevPage);
+        this._centerReturnLatched = true;
+        this.lastCenterBack = true;
+      }
       return null;
     }
+    this._centerReturnLatched = false;
     const angle = Math.atan2(dy, dx) / DEG;
     if (this._page === 'main') {
       const item = this._pickItem(this._pageItems, angle, 22.5);
@@ -360,6 +375,7 @@ export class ArmyCommandWheel {
       if (this._pageStack.length > 0) {
         const prevPage = this._pageStack.pop();
         this.enterPage(prevPage);
+        this._centerReturnLatched = true;
         return { action: 'back', item: null };
       }
       this._highlighted = null;

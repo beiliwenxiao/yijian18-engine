@@ -549,7 +549,7 @@ Android/WebView 壳里出现「DOM UI 正常、画布全黑、不闪退」时，
 - **强攻/围城/劫掠**：`assault` 抵达敌城/关后 `mode='assault'` 单回合结算（延后宽限给介入弹窗）；`siege` 保持按日围城 + `formation='encircle'` 分散阵型；`raid` 只对 `village` 节点且仅 raid 军令触发，`warState.villageRaids[nodeId].untilDay` 冷却。
 - **营地营建实例 site 基础名取 `definitionId` 后缀**（`construction.camp.arrow_tower` → `site.camp.arrow_tower:n`），不能用 `buildable.key`（camelCase 与 construction.sites 白名单不符会 `invalidSite`，箭塔/训练场均踩此坑）。
 - **训练骑兵**：完成时同步 实体/组件/`ArmyCommandSystem.units` 的 unitClass 与后勤名册 `{soldier, cavalry}`（骑兵 2.4 倍日耗）；仅 `resolveUnitClass==='melee'` 可训练。
-- **轮盘二级页返回**：`ArmyCommandWheel` 子页（阵型/建造）指针回到中心死区只取消高亮、仍留在本级；**在中心释放**才经 `release` 退回一级页 `main` 并保持打开（`_wheelLatched` 待机：可继续选一级项，或左键/A/Enter 确认、再按原触发键抓取、Esc/B 关闭）；一级页中心释放才是取消关闭。
+- **轮盘二级页返回（2026-12-28 修订）**：`ArmyCommandWheel` 子页指针/摇杆/触屏进入中心死区即**直接退回上级菜单**（无需松开右键/LB/V/手指），带 `_centerReturnLatched` 防连续跳级（须先离开死区才可再次触发）；退回后若仍在中心松开触发键则进入 `_wheelLatched` 待机（轮盘保持打开：可继续选父级项，或左键/A/Enter 确认、再按原触发键抓取、Esc/B 关闭）；一级页中心移动只清高亮，中心释放才是取消。
 - **语义化意图与军队模式（M15-1/M15-2）**：`resolveIntentAt` 是唯一意图判定（orderIntent/executeIntentForUnits/悬停预览/军旗光标共用）；悬停预览只在 `hasSquadSelection()` 时显示（无选中右键仍是玩家点地移动）。手柄 LS 短按=军队模式、长按=指挥条（`toggle_army_command` 热键不再含 `armyCommand`，由 `SceneArmyCommandInputFlow._trackArmyButton` 区分）；军队模式经场景 `handleModalInput` 调 `handleArmyModeModalInput` 吞世界输入，右摇杆节流 140ms 在质心前方 240px 喂 `orderMove`，松手 `setStance('hold')` 停步。
 
 ## 主将大旗与军阵 HUD 约定（2026-12-24 用户裁定）
