@@ -116,6 +116,17 @@ import { WeaponRenderer } from '../../rendering/WeaponRenderer.js';
 import { EnemyWeaponRenderer } from '../../rendering/EnemyWeaponRenderer.js';
 import { GatheringProgressPresenter } from '../../ui/GatheringProgressPresenter.js';
 import { WorldActionPresentation } from './WorldActionPresentation.js';
+import { configureCoreProgression } from './assembly/coreProgressionAssembly.js';
+import { configureSupplyAndConvoy } from './assembly/supplyConvoyAssembly.js';
+import { configureCompanionAndHeroControl } from './assembly/companionControlAssembly.js';
+import { configureWarLogistics } from './assembly/warLogisticsAssembly.js';
+import { configureCityAndSettlement } from './assembly/citySettlementAssembly.js';
+import { configurePrisonerModule } from './assembly/prisonerAssembly.js';
+import { configureBattleEntryAndMerit } from './assembly/battleEntryMeritAssembly.js';
+import { configureCityInteractionCallbacks } from './assembly/cityInteractionAssembly.js';
+import { configureDownedDropAndVehicles } from './assembly/downedDropVehicleAssembly.js';
+import { buildAssemblyResult } from './assembly/projectionSnapshotAssembly.js';
+import { createProductionSnapshotProvider } from './assembly/productionSnapshotProvider.js';
 
 /**
  * 生产系统场景快照 provider（`gameplay.production`）。
@@ -126,26 +137,7 @@ import { WorldActionPresentation } from './WorldActionPresentation.js';
  *   提交，`commitOutput` 会删掉 pending，因此同一工单不会被重复结算。
  * - 段存在但内容不可用时告警并跳过，避免一条脏数据把整档拒掉。
  */
-export function createProductionSnapshotProvider(productionSystem, { resolveInventory = null } = {}) {
-  if (!productionSystem?.serialize || !productionSystem?.deserialize) return null;
-  return {
-    required: false,
-    snapshot: () => productionSystem.serialize(),
-    validate: data => {
-      if (data == null || typeof data !== 'object') return { ok: true };
-      const check = productionSystem.validateSerialized(data, { resolveInventory });
-      // 段不可用按「降级跳过」处理：宁可丢掉一条工单，也不让整档读不进来。
-      return check?.ok === true ? check : { ok: true, degraded: true };
-    },
-    restore: data => {
-      if (data == null) return { ok: true, skipped: true };
-      const result = productionSystem.deserialize(data, { resolveInventory });
-      if (result?.ok === true) return result;
-      console.warn('[SceneGameplaySystemAssembler] 生产快照恢复失败，已跳过该段', result?.errors);
-      return { ok: true, skipped: true, errors: result?.errors || [] };
-    }
-  };
-}
+export { createProductionSnapshotProvider } from './assembly/productionSnapshotProvider.js';
 
 /**
  * 玩家起身过渡中（坐/躺 → 站立）：短暂抑制移动输入，
@@ -1087,2064 +1079,673 @@ export class SceneGameplaySystemAssembler {
    * 历史条件、checkpoint 和事件命名全部由调用方以回调注入。
    */
   configureSharedSystems(config = {}) {
-    const scene = this.scene;
-    const effectResolver = config.effectResolver || null;
-    if (!effectResolver) return null;
+  const scene = this.scene;
+      const effectResolver = config.effectResolver || null;
+      if (!effectResolver) return null;
 
-    const proficiencyConfig = config.proficiency || {};
-    const proficiencySystem = new ProficiencySystem({
-      ...(proficiencyConfig.config || {}),
-      onEvent: proficiencyConfig.onEvent
-    });
-    const classSystem = new ClassSystem({ effectResolver });
+  const ctx = { scene, config, effectResolver, assembler: this };
 
-    scene.gatheringSystem?.setEffectResolver?.(effectResolver);
-    scene.gatheringSystem?.setSettlementPolicy?.(config.gathering?.settlementPolicy || null);
-    scene.inventoryTransactions?.configureEffects?.({
-      effectResolver,
-      getEntityId: config.inventoryEffects?.getEntityId,
-      baseResourceCapacity: config.inventoryEffects?.baseResourceCapacity
-    });
-    if (scene.itemLifecycleService) scene.itemLifecycleService.effectResolver = effectResolver;
+  configureCoreProgression(ctx);
 
-    const constructionConfig = config.construction || {};
-    const constructionSystem = new ConstructionSystem({
-      inventoryTransactions: scene.inventoryTransactions,
-      proficiencySystem,
-      maxOperations: constructionConfig.maxOperations,
-      itemResolver: constructionConfig.itemResolver,
-      createCheckpoint: constructionConfig.createCheckpoint,
-      createEventId: constructionConfig.createEventId,
-      validateSite: constructionConfig.validateSite,
-      onEvent: constructionConfig.onEvent
-    });
-    const registered = constructionSystem.registerDefinitions(constructionConfig.definitions || []);
-    const requiredProficiency = constructionConfig.requiredProficiencyType || null;
-    if (!registered.ok || (requiredProficiency && !proficiencySystem.getDefinition?.(requiredProficiency))) {
-      throw new Error(`Shared gameplay construction config invalid: ${registered.code || `missingProficiency:${requiredProficiency}`}`);
-    }
+  configureSupplyAndConvoy(ctx);
 
-    const productionConfig = config.production || {};
-    const productionSystem = new ProductionSystem({
-      inventoryTransactions: scene.inventoryTransactions,
-      proficiencySystem,
-      itemResolver: productionConfig.itemResolver,
-      resolveStation: typeof productionConfig.resolveStation === 'function'
-        ? productionConfig.resolveStation
-        : stationId => this._resolveConstructionStation(constructionSystem, stationId),
-      createCheckpoint: productionConfig.createCheckpoint,
-      createEventId: productionConfig.createEventId,
-      onEvent: productionConfig.onEvent,
-      rng: productionConfig.rng,
-      maxOperations: productionConfig.maxOperations
-    });
-    if (Array.isArray(productionConfig.recipes) && productionConfig.recipes.length > 0) {
-      const recipesRegistered = productionSystem.registerRecipes(productionConfig.recipes);
-      if (!recipesRegistered.ok) {
-        throw new Error(`Shared gameplay production config invalid: ${recipesRegistered.code}`);
-      }
-    }
+  configureCompanionAndHeroControl(ctx);
 
-    const supplyConfig = config.supply || null;
-    const convoyConfig = config.convoy || null;
-    let supplySystem = null;
-    let convoySystem = null;
-    if (supplyConfig) {
-      supplySystem = new SupplySystem({
-        readCities: supplyConfig.readCities,
-        commitCities: supplyConfig.commitCities,
-        inventoryTransactions: scene.inventoryTransactions,
-        itemResolver: supplyConfig.itemResolver,
-        getDay: supplyConfig.getDay,
-        config: supplyConfig.config || {},
-        createEventId: supplyConfig.createEventId,
-        onEvent: supplyConfig.onEvent,
-        maxOperations: supplyConfig.maxOperations,
-        maxOrders: supplyConfig.maxOrders
-      });
-    }
-    if (convoyConfig) {
-      convoySystem = new ConvoySystem({
-        inventoryTransactions: scene.inventoryTransactions,
-        itemResolver: convoyConfig.itemResolver,
-        resolveTemplate: convoyConfig.resolveTemplate,
-        resolveOrder: typeof convoyConfig.resolveOrder === 'function'
-          ? convoyConfig.resolveOrder
-          : (orderId => supplySystem ? supplySystem.getOrder(orderId) : null),
-        notifyOrder: typeof convoyConfig.notifyOrder === 'function'
-          ? convoyConfig.notifyOrder
-          : (supplySystem
-            ? (orderId, status, details) => supplySystem.transitionOrder(orderId, status, details)
-            : null),
-        resolveStash: convoyConfig.resolveStash,
-        resolveCargo: typeof convoyConfig.resolveCargo === 'function'
-          ? convoyConfig.resolveCargo
-          : id => this._resolveInventory(id),
-        // 载具物理生成薄适配（M3 3A）：落点校验走场景可通行判定，生成走 EntityFactory
-        resolveSpawnPosition: typeof convoyConfig.resolveSpawnPosition === 'function'
-          ? convoyConfig.resolveSpawnPosition
-          : (candidate, radius) => this._convoyFlow.resolveVehicleSpawnPosition(candidate, radius),
-        spawnVehicleEntity: typeof convoyConfig.spawnVehicleEntity === 'function'
-          ? convoyConfig.spawnVehicleEntity
-          : request => this._convoyFlow.spawnVehicle(request),
-        // 押运卸货入军营（粮道二期 A）：foodLedgerSystem 在后方装配段才创建，惰性闭包规避时序；
-        // 物品 ID（resource.food 等）→ 资源键的归一在场景侧完成，ConvoySystem 不认识资源键。
-        depositCamp: (campId, quantities, operationId) => {
-          const ledger = foodLedgerSystem;
-          if (!ledger) return { ok: false, code: 'logisticsUnavailable' };
-          const entries = {};
-          for (const entry of Array.isArray(quantities) ? quantities : []) {
-            const matched = /^resource\.([a-z_]+)$/i.exec(String(entry?.itemId || ''));
-            if (!matched) continue;
-            const key = matched[1].toLowerCase();
-            entries[key] = (entries[key] || 0) + Math.max(0, Math.floor(Number(entry?.quantity) || 0));
-          }
-          if (Object.keys(entries).length === 0) return { ok: false, code: 'noDepositableResources' };
-          return ledger.addCampStock({ campId, entries, operationId });
-        },
-        onLootDrop: convoyConfig.onLootDrop,
-        onEvent: convoyConfig.onEvent,
-        createEventId: convoyConfig.createEventId,
-        rng: convoyConfig.rng,
-        getDay: convoyConfig.getDay || supplyConfig?.getDay,
-        ambushConfig: convoyConfig.ambushConfig || {},
-        maxOperations: convoyConfig.maxOperations,
-        maxConvoys: convoyConfig.maxConvoys
-      });
-      // 押运到达检测（粮道三期 D）：登记表与逐帧检测由 SceneConvoyFlow 持有
-      scene.sceneRuntime?.onFramePhase?.(FramePhase.AFTER_SCENE, deltaTime => this._convoyFlow.updateMarch(deltaTime), 'convoyMarch');
-    }
-
-    // 随行小队（M3 3A）：容量/士气/五档/补位领域系统 + 场景装配流（HUD、1-5 键、姿态转发、入档）
-    const companionConfig = config.companion || null;
-    let companionSystem = null;
-    let companionFlow = null;
-    if (companionConfig) {
-      companionSystem = new CompanionSquadSystem({
-        rule: companionConfig.rule || {},
-        now: companionConfig.now,
-        getCommand: companionConfig.getCommand,
-        getRankValue: companionConfig.getRankValue,
-        getRankLabel: companionConfig.getRankLabel,
-        onEvent: companionConfig.onEvent
-      });
-      companionFlow = new SceneCompanionSquadFlow(scene, { system: companionSystem });
-      companionFlow.attach();
-      scene.companionSquadSystem = companionSystem;
-      scene.companionSquadFlow = companionFlow;
-      // 军团 id（companionRule.armyId）：玩家士兵 armyId / 粮草账本 / 大地图军团的唯一键
-      scene.playerArmyId = companionSystem.getArmyId();
-      if (!scene.playerArmyId) {
-        console.warn('[SceneGameplaySystemAssembler] companionRule.armyId 未配置：军团名册无法建立');
-      }
-      // 亲卫队面板补挂：UI 面板组装（composeHud）先于本装配流时，attachHud 的可选调用
-      // 会静默跳过（此时 scene.companionSquadFlow 尚未赋值）——面板已存在则在此补上，
-      // 恢复可见性驱动/滚轮/定位同步（正常时序下面板创建晚于此，仍由 composeHud 挂）。
-      if (scene.companionListPanel) companionFlow.attachHud(scene.companionListPanel);
-      // 3A 补位实体重生成：同名实体已被清理时按蓝图重建（EntityFactory 友军管线）
-      scene.spawnCompanionMember = request => this._spawnCompanionMember(request);
-      // P4：招降武将按需生成可操控将领实体（S02 将领层/读档补生共用）
-      scene.spawnRecruitedHero = request => this._spawnRecruitedHero(request);
-    }
-
-    // 通用武将切控（不依赖具体剧情流程）：所有场景统一经 scene.switchControlledGeneral。
-    const heroControl = new HeroControlService({
-      scene,
-      getArmyId: () => scene.playerArmyId || companionSystem?.getArmyId?.() || ''
-    });
-    scene.heroControl = heroControl;
-    scene.switchControlledGeneral = entity => heroControl.switchTo(entity);
-    // 通用将领层：任何场景中带 heroId 的存活友军/降将都可查看与切换。
-    // 剧情场景（S02）随后用自己的完整名册覆盖本投影。
-    scene.getLegionGenerals = () => {
-      const generals = [];
-      const seen = new Set();
-      for (const entity of scene.entityStore?.all || []) {
-        if (!entity || seen.has(entity)) continue;
-        const heroId = entity.heroId || entity.recruitedHeroId || null;
-        if (!heroId || entity.isDead === true || entity.isDying === true) continue;
-        // 只列我方已入队/已招降的武将；战场上的敌方同名 heroId 不得进入将领层。
-        if (entity.faction !== 'ally' && entity.recruitedHeroId !== heroId
-          && !entity.getComponent?.('squadMember')) continue;
-        seen.add(entity);
-        generals.push(entity);
-      }
-      const protagonist = scene.context?.player?.entity || null;
-      if (protagonist?.isDead !== true && !seen.has(protagonist)) {
-        generals.push(protagonist);
-      }
-      return generals;
-    };
-    scene.sceneRuntime?.onFramePhase?.(
-      FramePhase.AFTER_SCENE,
-      () => {
-        const states = scene.prisonerSystem?.heroStates;
-        if (states && typeof scene.spawnRecruitedHero === 'function') {
-          for (const [heroId, state] of states.entries()) {
-            if (state?.status !== 'recruited' || this._spawnedRecruitedHeroes.has(heroId)) continue;
-            if (state.armyId && state.armyId !== scene.playerArmyId) continue;
-            const spawned = scene.spawnRecruitedHero({ heroId });
-            if (spawned?.ok === true) this._spawnedRecruitedHeroes.add(heroId);
-          }
-        }
-        heroControl.restoreControlled(scene.entityStore);
-        heroControl.fallbackToProtagonistIfDowned();
-      },
-      'heroControlFallback'
-    );
-
-    // 武装单位战略指令（M3 3B + 模块 15）：armyStates + 军令（一级 4 项 / 出征二级 6 项）+ 500ms 战略刻 + 部署锁 + 将令
-    const armyOrderConfig = config.armyOrder || null;
-    let armyOrderSystem = null;
-    let armyOrderFlow = null;
-    let encounterResolver = null;
-    let banditLairSystem = null;
-    if (armyOrderConfig) {
-      // 4A：独立世界逻辑路径层（唯一通行判定 + 派生投影 + Dijkstra）
-      const worldLogic = armyOrderConfig.worldLogic
-        || config.worldLogic
-        || scene.gameLoader?.project?.worldLogic
-        || null;
-      const worldRouteLayer = worldLogic
-        ? new WorldRouteLayer({
-          logic: worldLogic,
-          getDay: armyOrderConfig.getDay,
-          getOwnership: armyOrderConfig.getOwnership
-            || (nodeId => this._worldNodeFaction(scene, nodeId)),
-          getLocationState: locationId => findLocationState(
-            scene.gameLoader?.blackboard?.get?.('locationStates'),
-            locationId
-          ),
-          moverFactionId: armyOrderConfig.factionId || null
-        })
-        : null;
-      const worldMarchExecutor = worldRouteLayer
-        ? new WorldMarchExecutor({
-          layer: worldRouteLayer,
-          marchSpeed: armyOrderConfig.worldMarchSpeed
-        })
-        : null;
-      const routePlanner = worldRouteLayer
-        ? ({ state, target, point }) => this._planWorldRoute(worldRouteLayer, { state, target, point })
-        : null;
-      // 4C：遭遇四选（探测/公式）+ 关隘关税（经过计税 / 日结入城）
-      const unitTypeRegistry = scene.gameLoader?.registries?.unitTypes;
-      const heroRegistry = scene.gameLoader?.registries?.heroes;
-      const formationRegistry = scene.gameLoader?.registries?.formations;
-      const resolveStrategicCommander = ({ unit, playerControlled: forcedPlayerControlled = null }) => {
-        const commanderHeroId = unit?.commanderHeroId
-          ?? unit?.deployment?.commanderHeroId
-          ?? null;
-        const controlledEntityId = scene.heroControl?.controlledGeneralId || null;
-        const controlledEntity = controlledEntityId
-          ? scene.entityStore?.getById?.(controlledEntityId)
-            || (scene.entityStore?.all || []).find(entity => String(entity?.id) === String(controlledEntityId))
-            || null
+  ctx.armyOrderConfig = config.armyOrder || null;
+  ctx.armyOrderSystem = null;
+  ctx.armyOrderFlow = null;
+  ctx.encounterResolver = null;
+  ctx.banditLairSystem = null;
+  if (ctx.armyOrderConfig) {
+        // 4A：独立世界逻辑路径层（唯一通行判定 + 派生投影 + Dijkstra）
+        const worldLogic = ctx.armyOrderConfig.worldLogic
+          || config.worldLogic
+          || scene.gameLoader?.project?.worldLogic
+          || null;
+        const worldRouteLayer = worldLogic
+          ? new WorldRouteLayer({
+            logic: worldLogic,
+            getDay: ctx.armyOrderConfig.getDay,
+            getOwnership: ctx.armyOrderConfig.getOwnership
+              || (nodeId => ctx.assembler._worldNodeFaction(scene, nodeId)),
+            getLocationState: locationId => findLocationState(
+              scene.gameLoader?.blackboard?.get?.('locationStates'),
+              locationId
+            ),
+            moverFactionId: ctx.armyOrderConfig.factionId || null
+          })
           : null;
-        const protagonistControlled = scene.playerEntity?.isProtagonistBody === true
-          || scene.playerEntity === scene.context?.player?.entity;
-        const controlledHeroId = scene.playerEntity?.heroId
-          || scene.playerEntity?.recruitedHeroId
-          || scene.playerEntity?.getComponent?.('heroIdentity')?.heroId
-          || controlledEntity?.heroId
-          || controlledEntity?.recruitedHeroId
-          || (protagonistControlled ? 'hero.player' : null);
-        const squadArmyId = scene.playerEntity?.getComponent?.('squadMember')?.armyId
-          || scene.playerArmyId
-          || null;
-        const playerControlled = typeof forcedPlayerControlled === 'boolean'
-          ? forcedPlayerControlled && controlledHeroId != null
-          : String(unit?.id) === String(squadArmyId) && controlledHeroId != null;
-        const heroId = playerControlled
-          ? controlledHeroId
-          : (commanderHeroId || null);
-        const registeredHero = heroId ? heroRegistry?.get?.(heroId) || null : null;
-        const hero = registeredHero || (playerControlled && protagonistControlled && heroId === 'hero.player'
-          ? { id: 'hero.player', name: scene.playerEntity?.name || '玩家' }
-          : null);
-        return {
-          ...resolveArmyCommanderState({
-            commanderHeroId,
-            hero,
-            playerControlled,
-            morale: unit?.morale ?? null,
-            penalty: config.armyOrder?.commanderPenalty || config.prisoners?.commanderPenalty || null
-          }),
-          hero
+        const worldMarchExecutor = worldRouteLayer
+          ? new WorldMarchExecutor({
+            layer: worldRouteLayer,
+            marchSpeed: ctx.armyOrderConfig.worldMarchSpeed
+          })
+          : null;
+        const routePlanner = worldRouteLayer
+          ? ({ state, target, point }) => ctx.assembler._planWorldRoute(worldRouteLayer, { state, target, point })
+          : null;
+        // 4C：遭遇四选（探测/公式）+ 关隘关税（经过计税 / 日结入城）
+        const unitTypeRegistry = scene.gameLoader?.registries?.unitTypes;
+        const heroRegistry = scene.gameLoader?.registries?.heroes;
+        const formationRegistry = scene.gameLoader?.registries?.formations;
+        const resolveStrategicCommander = ({ unit, playerControlled: forcedPlayerControlled = null }) => {
+          const commanderHeroId = unit?.commanderHeroId
+            ?? unit?.deployment?.commanderHeroId
+            ?? null;
+          const controlledEntityId = scene.heroControl?.controlledGeneralId || null;
+          const controlledEntity = controlledEntityId
+            ? scene.entityStore?.getById?.(controlledEntityId)
+              || (scene.entityStore?.all || []).find(entity => String(entity?.id) === String(controlledEntityId))
+              || null
+            : null;
+          const protagonistControlled = scene.playerEntity?.isProtagonistBody === true
+            || scene.playerEntity === scene.context?.player?.entity;
+          const controlledHeroId = scene.playerEntity?.heroId
+            || scene.playerEntity?.recruitedHeroId
+            || scene.playerEntity?.getComponent?.('heroIdentity')?.heroId
+            || controlledEntity?.heroId
+            || controlledEntity?.recruitedHeroId
+            || (protagonistControlled ? 'hero.player' : null);
+          const squadArmyId = scene.playerEntity?.getComponent?.('squadMember')?.armyId
+            || scene.playerArmyId
+            || null;
+          const playerControlled = typeof forcedPlayerControlled === 'boolean'
+            ? forcedPlayerControlled && controlledHeroId != null
+            : String(unit?.id) === String(squadArmyId) && controlledHeroId != null;
+          const heroId = playerControlled
+            ? controlledHeroId
+            : (commanderHeroId || null);
+          const registeredHero = heroId ? heroRegistry?.get?.(heroId) || null : null;
+          const hero = registeredHero || (playerControlled && protagonistControlled && heroId === 'hero.player'
+            ? { id: 'hero.player', name: scene.playerEntity?.name || '玩家' }
+            : null);
+          return {
+            ...resolveArmyCommanderState({
+              commanderHeroId,
+              hero,
+              playerControlled,
+              morale: unit?.morale ?? null,
+              penalty: config.armyOrder?.commanderPenalty || config.prisoners?.commanderPenalty || null
+            }),
+            hero
+          };
         };
-      };
-      scene.resolveArmyCommanderState = resolveStrategicCommander;
-      scene.combatSystem?.setArmyCommanderModifierProvider?.(entity => {
-        const memberArmyId = entity?.getComponent?.('squadMember')?.armyId
-          || entity?.armyId
-          || null;
-        if (memberArmyId) {
-          const unit = armyOrderSystem?.getUnit?.(memberArmyId);
-          if (unit) {
-            const commander = resolveStrategicCommander({ unit, side: 'realtime' });
-            return {
-              attack: commander.combatAttack ?? 1,
-              defense: commander.combatDefense ?? 1
-            };
+        scene.resolveArmyCommanderState = resolveStrategicCommander;
+        scene.combatSystem?.setArmyCommanderModifierProvider?.(entity => {
+          const memberArmyId = entity?.getComponent?.('squadMember')?.armyId
+            || entity?.armyId
+            || null;
+          if (memberArmyId) {
+            const unit = ctx.armyOrderSystem?.getUnit?.(memberArmyId);
+            if (unit) {
+              const commander = resolveStrategicCommander({ unit, side: 'realtime' });
+              return {
+                attack: commander.combatAttack ?? 1,
+                defense: commander.combatDefense ?? 1
+              };
+            }
           }
-        }
-        const battlefield = scene.sceneBattleRuntime?.battlefieldRuntime
-          || scene.battleSession?.runtime?.battlefieldRuntime
-          || null;
-        if (!battlefield?.active
-          || !Array.isArray(entity?.tags)
-          || !entity.tags.includes('battleParticipant')) return null;
-        const factionId = entity?.factionId || null;
-        const commander = factionId ? battlefield?.commanders?.[factionId] : null;
-        if (!commander) return null;
-        const aura = factionId ? battlefield?.auras?.[factionId] || null : null;
-        const penalty = commander.commanderPenalty || {};
-        return {
-          attack: Number(penalty.attack ?? 1) * Number(aura?.attack ?? 1),
-          defense: Number(penalty.defense ?? 1) * Number(aura?.defense ?? 1)
-        };
-      });
-      encounterResolver = worldRouteLayer
-        ? new EncounterResolver({
-          combat: worldLogic?.combat || null,
-          siege: worldLogic?.siege || null,
-          raid: worldLogic?.raid || null,
-          rng: armyOrderConfig.rng,
-          resolveUnitType: unitTypeId => unitTypeRegistry?.get?.(unitTypeId) || null,
-          resolveHero: heroId => heroRegistry?.get?.(heroId) || null,
-          resolveFormation: formationId => formationRegistry?.get?.(formationId) || null,
-          resolveCommanderState: resolveStrategicCommander,
-          getCityState: cityId => (scene.gameLoader?.blackboard?.get?.('locationStates') || [])
-            .find(city => city && String(city.id) === String(cityId)) || null,
-          now: armyOrderConfig.now
-        })
-        : null;
-      const passTariffSystem = new PassTariffSystem({
-        tariff: worldLogic?.tariff || null,
-        listPasses: () => armyOrderSystem.listUnits().filter(unit => unit.kind === 'pass'),
-        getPass: passId => armyOrderSystem.getUnit(passId),
-        updatePassToll: (passId, total) => {
-          const pass = armyOrderSystem.getUnit(passId);
-          if (!pass) return;
-          pass.supply = { ...(pass.supply || {}), toll: Math.max(0, Math.floor(Number(total) || 0)) };
-        },
-        // 归属方最近城池：同阵营逻辑城池节点绑定的 cityStates id
-        resolveCityForPass: (passId, ownerFactionId) => {
-          if (!worldRouteLayer || ownerFactionId == null) return null;
-          const passNode = worldRouteLayer.getNode(passId);
-          if (!passNode) return null;
-          let best = null;
-          for (const node of worldRouteLayer.nodes.values()) {
-            if (!node || node.kind !== 'city') continue;
-            if (String(worldRouteLayer.getOwner(node.id) ?? '') !== String(ownerFactionId)) continue;
-            const distance = Math.hypot(
-              Number(node.position?.x) - Number(passNode.position?.x),
-              Number(node.position?.y) - Number(passNode.position?.y)
-            );
-            if (!best || distance < best.distance) best = { cityId: node.ref?.id || node.id, distance };
+          const battlefield = scene.sceneBattleRuntime?.battlefieldRuntime
+            || scene.battleSession?.runtime?.battlefieldRuntime
+            || null;
+          if (!battlefield?.active
+            || !Array.isArray(entity?.tags)
+            || !entity.tags.includes('battleParticipant')) return null;
+          const factionId = entity?.factionId || null;
+          const commander = factionId ? battlefield?.commanders?.[factionId] : null;
+          if (!commander) return null;
+          const aura = factionId ? battlefield?.auras?.[factionId] || null : null;
+          const penalty = commander.commanderPenalty || {};
+          return {
+            attack: Number(penalty.attack ?? 1) * Number(aura?.attack ?? 1),
+            defense: Number(penalty.defense ?? 1) * Number(aura?.defense ?? 1)
+          };
+        });
+        ctx.encounterResolver = worldRouteLayer
+          ? new EncounterResolver({
+            combat: worldLogic?.combat || null,
+            siege: worldLogic?.siege || null,
+            raid: worldLogic?.raid || null,
+            rng: ctx.armyOrderConfig.rng,
+            resolveUnitType: unitTypeId => unitTypeRegistry?.get?.(unitTypeId) || null,
+            resolveHero: heroId => heroRegistry?.get?.(heroId) || null,
+            resolveFormation: formationId => formationRegistry?.get?.(formationId) || null,
+            resolveCommanderState: resolveStrategicCommander,
+            getCityState: cityId => (scene.gameLoader?.blackboard?.get?.('locationStates') || [])
+              .find(city => city && String(city.id) === String(cityId)) || null,
+            now: ctx.armyOrderConfig.now
+          })
+          : null;
+        const passTariffSystem = new PassTariffSystem({
+          tariff: worldLogic?.tariff || null,
+          listPasses: () => ctx.armyOrderSystem.listUnits().filter(unit => unit.kind === 'pass'),
+          getPass: passId => ctx.armyOrderSystem.getUnit(passId),
+          updatePassToll: (passId, total) => {
+            const pass = ctx.armyOrderSystem.getUnit(passId);
+            if (!pass) return;
+            pass.supply = { ...(pass.supply || {}), toll: Math.max(0, Math.floor(Number(total) || 0)) };
+          },
+          // 归属方最近城池：同阵营逻辑城池节点绑定的 cityStates id
+          resolveCityForPass: (passId, ownerFactionId) => {
+            if (!worldRouteLayer || ownerFactionId == null) return null;
+            const passNode = worldRouteLayer.getNode(passId);
+            if (!passNode) return null;
+            let best = null;
+            for (const node of worldRouteLayer.nodes.values()) {
+              if (!node || node.kind !== 'city') continue;
+              if (String(worldRouteLayer.getOwner(node.id) ?? '') !== String(ownerFactionId)) continue;
+              const distance = Math.hypot(
+                Number(node.position?.x) - Number(passNode.position?.x),
+                Number(node.position?.y) - Number(passNode.position?.y)
+              );
+              if (!best || distance < best.distance) best = { cityId: node.ref?.id || node.id, distance };
+            }
+            return best ? best.cityId : null;
+          },
+          onEvent: (event, payload) => ctx.armyOrderSystem._emit?.(event, payload)
+        });
+        ctx.armyOrderSystem = new ArmyOrderSystem({
+          armyOrders: ctx.armyOrderConfig.armyOrders || ctx.armyOrderConfig.config || {},
+          now: ctx.armyOrderConfig.now,
+          getDay: ctx.armyOrderConfig.getDay,
+          battleAgent: ctx.armyOrderConfig.battleAgent,
+          formationExists: ctx.armyOrderConfig.formationExists,
+          resolveTargetPoint: ctx.armyOrderConfig.resolveTargetPoint,
+          resolveSiegeTarget: target => {
+            const nodeId = worldRouteLayer?.resolveTarget?.(target, { maxSnapDistance: 320 }) || null;
+            const node = nodeId ? worldRouteLayer.getNode(nodeId) : null;
+            if (!node) return { ok: false, code: 'siegeTargetInvalid' };
+            const kind = String(node.kind);
+            if (!['city', 'pass', 'fortress'].includes(kind)) {
+              return { ok: false, code: 'siegeTargetNotSettlement' };
+            }
+            // 本方据点（owner === 行军方阵营）攻城 = 反叛，由 ArmyOrderSystem 做二次确认。
+            const ownerFactionId = worldRouteLayer.getOwner?.(nodeId) ?? null;
+            const moverFactionId = ctx.armyOrderConfig.factionId || null;
+            const friendly = ownerFactionId != null && moverFactionId != null
+              && String(ownerFactionId) === String(moverFactionId);
+            return { ok: true, nodeId, kind, ownerFactionId, friendly };
+          },
+          // 劫掠目标校验（模块 15 · M15-5）：只认村镇节点；己方村镇不可劫掠
+          resolveRaidTarget: target => {
+            const nodeId = worldRouteLayer?.resolveTarget?.(target, { maxSnapDistance: 320 }) || null;
+            const node = nodeId ? worldRouteLayer.getNode(nodeId) : null;
+            if (!node) return { ok: false, code: 'raidTargetInvalid' };
+            if (String(node.kind) !== 'village') return { ok: false, code: 'raidTargetNotVillage' };
+            const ownerFactionId = worldRouteLayer.getOwner?.(nodeId) ?? null;
+            const moverFactionId = ctx.armyOrderConfig.factionId || null;
+            if (ownerFactionId != null && moverFactionId != null
+              && String(ownerFactionId) === String(moverFactionId)) {
+              return { ok: false, code: 'raidTargetFriendly' };
+            }
+            return { ok: true, nodeId, kind: 'village', ownerFactionId };
+          },
+          executors: ctx.armyOrderConfig.executors,
+          encounterDetector: ctx.armyOrderConfig.encounterDetector,
+          onEvent: ctx.armyOrderConfig.onEvent,
+          routePlanner
+        });
+        const banditLairConfig = config.banditLairs || scene.gameLoader?.project?.banditLairs || {};
+        const lairDefinitions = Array.isArray(banditLairConfig.definitions)
+          ? banditLairConfig.definitions
+          : (worldLogic?.nodes || []).filter(node => node?.kind === 'banditLair').map(node => ({
+            id: node.id,
+            name: node.name || '盗匪老巢',
+            position: node.position,
+            ...(node.banditLair && typeof node.banditLair === 'object' ? node.banditLair : {})
+          }));
+        ctx.banditLairSystem = new BanditLairSystem({
+          definitions: lairDefinitions,
+          config: banditLairConfig,
+          getDay: ctx.armyOrderConfig.getDay,
+          now: ctx.armyOrderConfig.now,
+          onEvent: (event, payload) => {
+            ctx.armyOrderSystem?._emit?.(event, payload);
+            scene.publishApplicationEvent?.(event, payload);
           }
-          return best ? best.cityId : null;
-        },
-        onEvent: (event, payload) => armyOrderSystem._emit?.(event, payload)
-      });
-      armyOrderSystem = new ArmyOrderSystem({
-        armyOrders: armyOrderConfig.armyOrders || armyOrderConfig.config || {},
-        now: armyOrderConfig.now,
-        getDay: armyOrderConfig.getDay,
-        battleAgent: armyOrderConfig.battleAgent,
-        formationExists: armyOrderConfig.formationExists,
-        resolveTargetPoint: armyOrderConfig.resolveTargetPoint,
-        resolveSiegeTarget: target => {
-          const nodeId = worldRouteLayer?.resolveTarget?.(target, { maxSnapDistance: 320 }) || null;
-          const node = nodeId ? worldRouteLayer.getNode(nodeId) : null;
-          if (!node) return { ok: false, code: 'siegeTargetInvalid' };
-          const kind = String(node.kind);
-          if (!['city', 'pass', 'fortress'].includes(kind)) {
-            return { ok: false, code: 'siegeTargetNotSettlement' };
-          }
-          // 本方据点（owner === 行军方阵营）攻城 = 反叛，由 ArmyOrderSystem 做二次确认。
-          const ownerFactionId = worldRouteLayer.getOwner?.(nodeId) ?? null;
-          const moverFactionId = armyOrderConfig.factionId || null;
-          const friendly = ownerFactionId != null && moverFactionId != null
-            && String(ownerFactionId) === String(moverFactionId);
-          return { ok: true, nodeId, kind, ownerFactionId, friendly };
-        },
-        // 劫掠目标校验（模块 15 · M15-5）：只认村镇节点；己方村镇不可劫掠
-        resolveRaidTarget: target => {
-          const nodeId = worldRouteLayer?.resolveTarget?.(target, { maxSnapDistance: 320 }) || null;
-          const node = nodeId ? worldRouteLayer.getNode(nodeId) : null;
-          if (!node) return { ok: false, code: 'raidTargetInvalid' };
-          if (String(node.kind) !== 'village') return { ok: false, code: 'raidTargetNotVillage' };
-          const ownerFactionId = worldRouteLayer.getOwner?.(nodeId) ?? null;
-          const moverFactionId = armyOrderConfig.factionId || null;
-          if (ownerFactionId != null && moverFactionId != null
-            && String(ownerFactionId) === String(moverFactionId)) {
-            return { ok: false, code: 'raidTargetFriendly' };
-          }
-          return { ok: true, nodeId, kind: 'village', ownerFactionId };
-        },
-        executors: armyOrderConfig.executors,
-        encounterDetector: armyOrderConfig.encounterDetector,
-        onEvent: armyOrderConfig.onEvent,
-        routePlanner
-      });
-      const banditLairConfig = config.banditLairs || scene.gameLoader?.project?.banditLairs || {};
-      const lairDefinitions = Array.isArray(banditLairConfig.definitions)
-        ? banditLairConfig.definitions
-        : (worldLogic?.nodes || []).filter(node => node?.kind === 'banditLair').map(node => ({
-          id: node.id,
-          name: node.name || '盗匪老巢',
-          position: node.position,
-          ...(node.banditLair && typeof node.banditLair === 'object' ? node.banditLair : {})
-        }));
-      banditLairSystem = new BanditLairSystem({
-        definitions: lairDefinitions,
-        config: banditLairConfig,
-        getDay: armyOrderConfig.getDay,
-        now: armyOrderConfig.now,
-        onEvent: (event, payload) => {
-          armyOrderSystem?._emit?.(event, payload);
-          scene.publishApplicationEvent?.(event, payload);
-        }
-      });
-      scene.banditLairSystem = banditLairSystem;
-      scene.settleBanditLairs = () => this._banditLairFlow.settleIfNeeded();
-      this._banditLairFlow.spawnGarrisons(banditLairSystem, armyOrderSystem, worldRouteLayer);
-      armyOrderFlow = new SceneArmyOrderFlow(scene, {
-        system: armyOrderSystem,
-        marchExecutor: worldMarchExecutor,
-        encounterResolver,
-        passTariffSystem,
-        // M3 战胜俘获：battleSettlementService 在后面的 logistics 段创建，回调执行时才读取。
-        onBattleOutcome: payload => {
-          const settlement = scene.battleSettlementService;
-          if (!settlement) return { ok: false, code: 'battleSettlementUnavailable' };
-          if (payload?.outcome === 'defeat' || payload?.event === 'defeat' || payload?.event === 'fled') {
-            if (!settlement.settleBattle) return { ok: false, code: 'battleSettlementUnavailable' };
-            return settlement.settleBattle({ ...payload, event: payload.event || payload.outcome });
-          }
-          if (!settlement.settleVictory) return { ok: false, code: 'battleSettlementUnavailable' };
-          return settlement.settleVictory(payload);
-        },
-        // P1：战略遭遇/围城俘虏直接入胜方军团池，政治由 PrisonerSystem 按 armyId 读取。
-        onCaptives: ({ winnerArmyId, battleId, resultId, enemyLosses, day, loserFactionId = null }) => {
-          const prisoners = scene.prisonerSystem;
-          if (!prisoners?.admit) return { ok: false, code: 'prisonerSystemUnavailable' };
-          const attrs = prisoners.getAttributes?.({ armyId: winnerArmyId }) || {};
-          const politics = Math.max(0, Number(attrs.politics) || 0);
-          const { captives, rate } = resolveCaptiveConversion({ enemyLosses, politics });
-          if (captives <= 0) return { ok: true, captives: 0 };
-          const result = prisoners.admit({
-            armyId: winnerArmyId, battleId, resultId, count: captives, day,
-            originFactionId: loserFactionId,
-            meta: { enemyLosses, politics, rate, source: 'strategicBattle', loserFactionId }
-          });
-          if (result?.ok === true) {
-            if (winnerArmyId !== scene.playerArmyId) {
+        });
+        scene.banditLairSystem = ctx.banditLairSystem;
+        scene.settleBanditLairs = () => ctx.assembler._banditLairFlow.settleIfNeeded();
+        ctx.assembler._banditLairFlow.spawnGarrisons(ctx.banditLairSystem, ctx.armyOrderSystem, worldRouteLayer);
+        ctx.armyOrderFlow = new SceneArmyOrderFlow(scene, {
+          system: ctx.armyOrderSystem,
+          marchExecutor: worldMarchExecutor,
+          encounterResolver: ctx.encounterResolver,
+          passTariffSystem,
+          // M3 战胜俘获：battleSettlementService 在后面的 logistics 段创建，回调执行时才读取。
+          onBattleOutcome: payload => {
+            const settlement = scene.battleSettlementService;
+            if (!settlement) return { ok: false, code: 'battleSettlementUnavailable' };
+            if (payload?.outcome === 'defeat' || payload?.event === 'defeat' || payload?.event === 'fled') {
+              if (!settlement.settleBattle) return { ok: false, code: 'battleSettlementUnavailable' };
+              return settlement.settleBattle({ ...payload, event: payload.event || payload.outcome });
+            }
+            if (!settlement.settleVictory) return { ok: false, code: 'battleSettlementUnavailable' };
+            return settlement.settleVictory(payload);
+          },
+          // P1：战略遭遇/围城俘虏直接入胜方军团池，政治由 PrisonerSystem 按 armyId 读取。
+          onCaptives: ({ winnerArmyId, battleId, resultId, enemyLosses, day, loserFactionId = null }) => {
+            const prisoners = scene.prisonerSystem;
+            if (!prisoners?.admit) return { ok: false, code: 'prisonerSystemUnavailable' };
+            const attrs = prisoners.getAttributes?.({ armyId: winnerArmyId }) || {};
+            const politics = Math.max(0, Number(attrs.politics) || 0);
+            const { captives, rate } = resolveCaptiveConversion({ enemyLosses, politics });
+            if (captives <= 0) return { ok: true, captives: 0 };
+            const result = prisoners.admit({
+              armyId: winnerArmyId, battleId, resultId, count: captives, day,
+              originFactionId: loserFactionId,
+              meta: { enemyLosses, politics, rate, source: 'strategicBattle', loserFactionId }
+            });
+            if (result?.ok === true) {
+              if (winnerArmyId !== scene.playerArmyId) {
+                prisoners.settleAiAfterBattle?.(winnerArmyId, { day });
+              }
+              scene.syncWarLogisticsState?.();
+            }
+            return result;
+          },
+          // P3：押送队被击败 → 按俘虏原属阵营决定救回胜方或四散为盗匪。
+          onEscortDefeated: ({ escortId, winnerArmyId, winnerFactionId, day }) => {
+            const prisoners = scene.prisonerSystem;
+            if (!prisoners?.defeatEscort) return { ok: false, code: 'prisonerSystemUnavailable' };
+            const result = prisoners.defeatEscort(escortId, { winnerArmyId, winnerFactionId, day });
+            if (result?.ok === true) scene.syncWarLogisticsState?.();
+            return result;
+          },
+          onBanditLairCleared: payload => ctx.assembler._banditLairFlow.onLairCleared(payload),
+          onBanditRaidResolved: payload => ctx.assembler._banditLairFlow.onRaidResolved(payload),
+          // D6：败方主将只 roll 一次“战死 → 逃脱 → 被俘”；守方胜 allowCapture=false。
+          onHeroCapture: ({
+            battleId, resultId, winnerArmyId, winnerFactionId,
+            loserArmyId, loserFactionId, allowCapture = true,
+            hpRatio = null, day, heroId: requestedHeroId = null
+          }) => {
+            const prisoners = scene.prisonerSystem;
+            if (!prisoners?.resolveHeroBattleOutcome) {
+              return { ok: false, code: 'prisonerSystemUnavailable' };
+            }
+            const loserState = ctx.armyOrderSystem?.getUnit?.(loserArmyId) || null;
+            const heroId = requestedHeroId || loserState?.commanderHeroId || null;
+            if (!heroId) return { ok: true, skipped: true, code: 'loserCommanderMissing' };
+            const captorHeroId = ctx.armyOrderSystem?.getUnit?.(winnerArmyId)?.commanderHeroId || null;
+            const captorHero = captorHeroId
+              ? scene.gameLoader?.getRegistry?.('heroes')?.get?.(captorHeroId)
+              : null;
+            const result = prisoners.resolveHeroBattleOutcome({
+              heroId,
+              captorArmyId: winnerArmyId,
+              captorFactionId: winnerFactionId,
+              loserArmyId,
+              originFactionId: loserFactionId,
+              battleId, resultId, day,
+              isCommander: true,
+              allowCapture: allowCapture !== false,
+              // 战略战没有逐实体 HP：士气/溃败由调用方折算，缺省按已经倒地处理。
+              hpRatio: hpRatio ?? (Number(loserState?.morale ?? 0) / 100),
+              captorLevel: Number(captorHero?.level ?? scene.playerEntity?.getComponent?.('stats')?.level ?? 1)
+            });
+            if (result?.ok === true && result.outcome === 'captured' && result.idempotent !== true
+              && String(winnerArmyId) !== String(scene.playerArmyId)) {
               prisoners.settleAiAfterBattle?.(winnerArmyId, { day });
             }
-            scene.syncWarLogisticsState?.();
-          }
-          return result;
-        },
-        // P3：押送队被击败 → 按俘虏原属阵营决定救回胜方或四散为盗匪。
-        onEscortDefeated: ({ escortId, winnerArmyId, winnerFactionId, day }) => {
-          const prisoners = scene.prisonerSystem;
-          if (!prisoners?.defeatEscort) return { ok: false, code: 'prisonerSystemUnavailable' };
-          const result = prisoners.defeatEscort(escortId, { winnerArmyId, winnerFactionId, day });
-          if (result?.ok === true) scene.syncWarLogisticsState?.();
-          return result;
-        },
-        onBanditLairCleared: payload => this._banditLairFlow.onLairCleared(payload),
-        onBanditRaidResolved: payload => this._banditLairFlow.onRaidResolved(payload),
-        // D6：败方主将只 roll 一次“战死 → 逃脱 → 被俘”；守方胜 allowCapture=false。
-        onHeroCapture: ({
-          battleId, resultId, winnerArmyId, winnerFactionId,
-          loserArmyId, loserFactionId, allowCapture = true,
-          hpRatio = null, day, heroId: requestedHeroId = null
-        }) => {
-          const prisoners = scene.prisonerSystem;
-          if (!prisoners?.resolveHeroBattleOutcome) {
-            return { ok: false, code: 'prisonerSystemUnavailable' };
-          }
-          const loserState = armyOrderSystem?.getUnit?.(loserArmyId) || null;
-          const heroId = requestedHeroId || loserState?.commanderHeroId || null;
-          if (!heroId) return { ok: true, skipped: true, code: 'loserCommanderMissing' };
-          const captorHeroId = armyOrderSystem?.getUnit?.(winnerArmyId)?.commanderHeroId || null;
-          const captorHero = captorHeroId
-            ? scene.gameLoader?.getRegistry?.('heroes')?.get?.(captorHeroId)
-            : null;
-          const result = prisoners.resolveHeroBattleOutcome({
-            heroId,
-            captorArmyId: winnerArmyId,
-            captorFactionId: winnerFactionId,
-            loserArmyId,
-            originFactionId: loserFactionId,
-            battleId, resultId, day,
-            isCommander: true,
-            allowCapture: allowCapture !== false,
-            // 战略战没有逐实体 HP：士气/溃败由调用方折算，缺省按已经倒地处理。
-            hpRatio: hpRatio ?? (Number(loserState?.morale ?? 0) / 100),
-            captorLevel: Number(captorHero?.level ?? scene.playerEntity?.getComponent?.('stats')?.level ?? 1)
-          });
-          if (result?.ok === true && result.outcome === 'captured' && result.idempotent !== true
-            && String(winnerArmyId) !== String(scene.playerArmyId)) {
-            prisoners.settleAiAfterBattle?.(winnerArmyId, { day });
-          }
-          if (result?.ok === true) scene.syncWarLogisticsState?.();
-          return result;
-        },
-        applyBattleResult: result => {
-          const cityWar = scene.cityWarSystem
-            || scene.battleSession?.runtime?.cityWarSystem
-            || scene.sceneBattleRuntime?.cityWarSystem
-            || null;
-          if (cityWar?.applyBattleResult) {
-            return cityWar.applyBattleResult({ result, operationId: result?.resultId });
-          }
-          return scene.publishApplicationEvent?.('city.battleResult', result) || null;
-        },
-        onCityCaptured: ({ cityId, factionId, byUnitId = null }) => {
-          if (typeof scene.syncCityFaction !== 'function') {
-            return { ok: false, code: 'cityFactionSyncUnavailable' };
-          }
-          return scene.syncCityFaction({ cityId, factionId, byUnitId });
-        },
-        now: armyOrderConfig.now
-      });
-      armyOrderFlow.attach();
-      // WorldMarchExecutor 进入节点回调 → 关隘计税（经过即计，日结入城）；
-      // 走完一条边 → 行军边结算（路面类型×路程 → FoodLedger 粮耗/伤亡，§5-④）
-      if (worldMarchExecutor) {
-        worldMarchExecutor.onEnterNode = payload => armyOrderFlow.handleEnterNode?.(payload);
-        worldMarchExecutor.onEdgeTraversed = payload => armyOrderFlow.handleEdgeTraversed?.(payload);
-      }
-      scene.armyOrderSystem = armyOrderSystem;
-      scene.armyOrderFlow = armyOrderFlow;
-      // 4C：遭遇解析器唯一实例，挂到场景与 context.services（含无 worldLogic 时的 null），
-      // 供任务/面板/外部系统读取，不另造第二个实例。
-      scene.encounterResolver = encounterResolver;
-      if (scene.context?.services) scene.context.services.encounterResolver = encounterResolver;
-      if (worldRouteLayer) {
-        scene.worldRouteLayer = worldRouteLayer;
-        scene.worldMarchExecutor = worldMarchExecutor;
-        this._registerWorldRouteCommands(worldRouteLayer);
-      }
-    }
-
-    // ─── 军需体系接线（M6/M7/M9）───────────────────────────────────────────
-    // 粮草账本 / 城镇内政 / 战果结算 / 声望 / 入场身份：领域服务保持纯领域，
-    // 这里只负责生命周期、读档适配与命令注册（order 513~517）。
-    const defaultGetDay = () => Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || 1;
-    const clockNow = () => scene.simulationClock?.now?.() ?? performance.now();
-    const warAdapters = createCityWarAdapters({
-      readCities: config.cityAdmin?.readCities,
-      commitCities: config.cityAdmin?.commitCities,
-      readArmy: config.battleSettlement?.readArmy,
-      writeArmy: config.battleSettlement?.writeArmy,
-      readWarState: config.warState?.read,
-      writeWarState: config.warState?.write
-    });
-    const armyLogisticsAdapter = createArmyLogisticsAdapter({
-      listUnits: () => (armyOrderSystem ? armyOrderSystem.listUnits() : []),
-      getUnit: armyId => armyOrderSystem?.getUnit?.(armyId) || null,
-      writeUnit: (armyId, patch) => {
-        const unit = armyOrderSystem?.getUnit?.(armyId);
-        if (unit) Object.assign(unit, patch);
-      }
-    });
-    this._armyLogisticsAdapter = armyLogisticsAdapter;
-
-    const logisticsConfig = config.logistics || null;
-    let foodLedgerSystem = null;
-    if (logisticsConfig) {
-      let autoResupply = typeof logisticsConfig.autoResupply === 'function'
-        ? logisticsConfig.autoResupply
-        : null;
-      if (!autoResupply && logisticsConfig.autoResupply !== false) {
-        // 宿主可能把 project.logistics 整块包进 config 传入（SanguoGameLoaderCoordinator），
-        // 因此开关类字段做顶层 + config 双读，避免只在 config 里时被当成缺省。
-        const aiEfficiency = logisticsConfig.aiSupplyEfficiency ?? logisticsConfig.config?.aiSupplyEfficiency;
-        const autoResupplyFromCamp = (logisticsConfig.autoResupplyFromCamp
-          ?? logisticsConfig.config?.autoResupplyFromCamp) === true;
-        autoResupply = createAutoResupplyAdapter({
-          resolveArmy: armyId => foodLedgerSystem?.getArmy?.(armyId) || null,
-          isAiArmy: logisticsConfig.isAiArmy,
-          aiSupplyEfficiency: aiEfficiency,
-          // 粮道三态系数（粮道二期 A）：数据不足（无路由层/军团未注册）时 evaluateSupplyLane
-          // 返回 null → 不乘系数，行为与旧版一致；释放后 scene.worldRouteLayer 为 null 同样降级。
-          resolveLane: armyId => {
-            const unit = armyOrderSystem?.getUnit?.(armyId);
-            if (!unit) return null;
-            return evaluateSupplyLane({
-              position: unit.position,
-              factionId: unit.factionId,
-              routeLayer: scene.worldRouteLayer || null,
-              armyStates: armyOrderSystem?.listUnits?.() || []
-            })?.status ?? null;
+            if (result?.ok === true) scene.syncWarLogisticsState?.();
+            return result;
           },
-          // 军营划扣（可选开关 autoResupplyFromCamp）：军营 → 随身粮；
-          // 无名下军营返回 null → 适配器回退旧行为，防 AI 军团集体饿死。
-          // 补给扣缴顺序（2026-12-10）：据点纯划扣（credit:false，日结统一入账一次）后的
-          // 缺口，仅玩家军团继续按 运输车货舱 → 玩家背包 缴入（scene.supplyFromConvoyAndPack）。
-          supplyFromCamp: autoResupplyFromCamp
-            ? (armyId, want) => {
-                const wantAmount = Math.max(0, Math.floor(Number(want) || 0));
-                if (wantAmount <= 0) return 0;
-                const result = foodLedgerSystem?.deliverFromCamp?.({ armyId, amount: wantAmount, credit: false });
-                const fromCamp = result?.ok === true && result.noCamp !== true
-                  ? Math.max(0, Math.floor(Number(result.delivered) || 0))
-                  : null;
-                const shortfall = fromCamp == null ? wantAmount : wantAmount - fromCamp;
-                const fromScene = shortfall > 0 && typeof scene.supplyFromConvoyAndPack === 'function'
-                  ? scene.supplyFromConvoyAndPack(armyId, shortfall)
-                  : null;
-                if (fromCamp == null) {
-                  return fromScene == null ? null : Math.max(0, Math.floor(Number(fromScene) || 0));
+          applyBattleResult: result => {
+            const cityWar = scene.cityWarSystem
+              || scene.battleSession?.runtime?.cityWarSystem
+              || scene.sceneBattleRuntime?.cityWarSystem
+              || null;
+            if (cityWar?.applyBattleResult) {
+              return cityWar.applyBattleResult({ result, operationId: result?.resultId });
+            }
+            return scene.publishApplicationEvent?.('city.battleResult', result) || null;
+          },
+          onCityCaptured: ({ cityId, factionId, byUnitId = null }) => {
+            if (typeof scene.syncCityFaction !== 'function') {
+              return { ok: false, code: 'cityFactionSyncUnavailable' };
+            }
+            return scene.syncCityFaction({ cityId, factionId, byUnitId });
+          },
+          now: ctx.armyOrderConfig.now
+        });
+        ctx.armyOrderFlow.attach();
+        // WorldMarchExecutor 进入节点回调 → 关隘计税（经过即计，日结入城）；
+        // 走完一条边 → 行军边结算（路面类型×路程 → FoodLedger 粮耗/伤亡，§5-④）
+        if (worldMarchExecutor) {
+          worldMarchExecutor.onEnterNode = payload => ctx.armyOrderFlow.handleEnterNode?.(payload);
+          worldMarchExecutor.onEdgeTraversed = payload => ctx.armyOrderFlow.handleEdgeTraversed?.(payload);
+        }
+        scene.armyOrderSystem = ctx.armyOrderSystem;
+        scene.armyOrderFlow = ctx.armyOrderFlow;
+        // 4C：遭遇解析器唯一实例，挂到场景与 context.services（含无 worldLogic 时的 null），
+        // 供任务/面板/外部系统读取，不另造第二个实例。
+        scene.encounterResolver = ctx.encounterResolver;
+        if (scene.context?.services) scene.context.services.encounterResolver = ctx.encounterResolver;
+        if (worldRouteLayer) {
+          scene.worldRouteLayer = worldRouteLayer;
+          scene.worldMarchExecutor = worldMarchExecutor;
+          ctx.assembler._registerWorldRouteCommands(worldRouteLayer);
+        }
+      }
+
+  configureWarLogistics(ctx);
+
+  configureCityAndSettlement(ctx);
+
+  configurePrisonerModule(ctx);
+
+  configureBattleEntryAndMerit(ctx);
+
+  configureCityInteractionCallbacks(ctx);
+
+  configureDownedDropAndVehicles(ctx);
+
+  ctx.sharedSystems = Object.freeze({
+        classSystem: ctx.classSystem,
+        proficiencySystem: ctx.proficiencySystem,
+        constructionSystem: ctx.constructionSystem,
+        productionSystem: ctx.productionSystem,
+        supplySystem: ctx.supplySystem,
+        convoySystem: ctx.convoySystem,
+        companionSquadSystem: ctx.companionSystem,
+        armyOrderSystem: ctx.armyOrderSystem,
+        vehicleSystem: ctx.vehicleSystem,
+        vehicleLogisticsSystem: ctx.vehicleLogisticsSystem,
+        mannedStructureAdapter: ctx.mannedStructureAdapter
+      });
+  ctx.facade = Object.freeze({ getSystems: () => ctx.sharedSystems });
+  if (ctx.supplySystem) ctx.assembler._registerSupplyCommands(ctx.supplySystem);
+  if (ctx.convoySystem) ctx.assembler._convoyFlow.registerCommands(ctx.convoySystem);
+  if (ctx.companionSystem) ctx.assembler._registerCompanionCommands(ctx.companionSystem);
+  if (ctx.armyOrderSystem) ctx.assembler._registerArmyOrderCommands(ctx.armyOrderSystem);
+  ctx.abilityPlan = ctx.assembler.configureAbilities({
+        skillRegistry: config.skillRegistry,
+        effectResolver
+      });
+  ctx.registrations = [
+        { name: 'gameplay.classes', instance: ctx.classSystem, options: { order: 500, updateHook: false, disposeHook: false, ownership: 'OWNED' } },
+        { name: 'gameplay.proficiency', instance: ctx.proficiencySystem, options: { order: 501, updateHook: false, disposeHook: false, ownership: 'OWNED' } },
+        { name: 'gameplay.construction', instance: ctx.constructionSystem, options: { order: 502, updateHook: false, disposeHook: false, ownership: 'OWNED' } },
+        {
+          name: 'gameplay.production',
+          instance: ctx.productionSystem,
+          options: {
+            order: 506,
+            updateHook: deltaTime => ctx.productionSystem.update(deltaTime),
+            disposeHook: () => {
+              ctx.productionSystem.pending?.clear?.();
+              ctx.productionSystem.onEvent = () => {};
+            },
+            ownership: 'OWNED'
+          }
+        },
+        {
+          name: 'gameplay.mannedStructure',
+          instance: ctx.mannedStructureAdapter,
+          options: {
+            order: 503,
+            phase: 'postScene',
+            updateHook: () => ctx.mannedStructureAdapter.syncAll(),
+            disposeHook: () => ctx.mannedStructureAdapter.structures?.clear?.(),
+            ownership: 'OWNED'
+          }
+        },
+        {
+          name: 'gameplay.vehicle',
+          instance: ctx.vehicleSystem,
+          options: {
+            order: 504,
+            phase: 'postScene',
+            updateHook: deltaTime => ctx.vehicleSystem.update(deltaTime),
+            disposeHook: () => {
+              ctx.vehicleSystem.vehicles?.clear?.();
+              ctx.vehicleSystem.resolveEntity = () => null;
+              ctx.vehicleSystem.onEvent = () => {};
+            },
+            ownership: 'OWNED'
+          }
+        },
+        {
+          name: 'gameplay.vehicleLogistics',
+          instance: ctx.vehicleLogisticsSystem,
+          options: {
+            order: 505,
+            updateHook: false,
+            disposeHook: () => {
+              ctx.vehicleLogisticsSystem.onEvent = () => {};
+              ctx.vehicleLogisticsSystem.getInventoryOwnerId = null;
+              ctx.vehicleLogisticsSystem.createCheckpoint = async () => false;
+            },
+            ownership: 'OWNED'
+          }
+        },
+        ...(ctx.supplySystem
+          ? [{
+            name: 'gameplay.supply',
+            instance: ctx.supplySystem,
+            options: {
+              order: 507,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.supplySystem.onEvent = () => {};
+                ctx.supplySystem.orders?.clear?.();
+                ctx.supplySystem.operations?.clear?.();
+              },
+              ownership: 'OWNED'
+            }
+          }]
+          : []),
+        ...(ctx.convoySystem
+          ? [{
+            name: 'gameplay.convoy',
+            instance: ctx.convoySystem,
+            options: {
+              order: 508,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.convoySystem.onEvent = () => {};
+                ctx.convoySystem.convoys?.clear?.();
+                ctx.convoySystem.operations?.clear?.();
+              },
+              ownership: 'OWNED'
+            }
+          }]
+          : []),
+        ...(ctx.companionSystem
+          ? [{
+            name: 'gameplay.companion',
+            instance: ctx.companionSystem,
+            options: {
+              order: 509,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.companionSystem.onEvent = () => {};
+                ctx.companionSystem.spawnMember = null;
+                ctx.companionSystem.reinforcements = [];
+                if (ctx.companionFlow) {
+                  if (ctx.companionFlow.hud) ctx.companionFlow.hud.visible = false;
+                  ctx.companionFlow.system = null;
                 }
-                return fromCamp + (fromScene == null ? 0 : Math.max(0, Math.floor(Number(fromScene) || 0)));
-              }
-            : null
-        });
-      }
-      foodLedgerSystem = new FoodLedgerSystem({
-        config: logisticsConfig.config || logisticsConfig,
-        armies: armyLogisticsAdapter.listArmies(),
-        now: logisticsConfig.now || clockNow,
-        getDay: logisticsConfig.getDay || defaultGetDay,
-        rng: logisticsConfig.rng,
-        autoResupply,
-        // 粮田归属实时判定（粮道二期 A3）：routeLayer.getOwner 对 field 节点走定义归属兜底；
-        // 未接线或节点缺失时 settleFields 回退粮田定义值。
-        getPrisonerFood: ({ armyId }) => {
-          const prisoners = scene.prisonerSystem;
-          if (!prisoners) return 0;
-          // 普通士兵近战日耗 0.8，俘虏按 50% = 0.4/人/日；兵种差异不乘到俘虏。
-          return prisoners.getDailyFoodConsumption(armyId, 0.4);
-        },
-        resolveFieldOwner: fieldId => scene.worldRouteLayer?.getOwner?.(String(fieldId)) ?? null,
-        onEvent: logisticsConfig.onEvent
-      });
-      // 结算/存取后把 supply/morale/manpower 回写到行军单位（单一事实源仍是账本）。
-      scene.syncFoodLedgerArmies = () => {
-        for (const army of foodLedgerSystem.armies.values()) {
-          armyLogisticsAdapter.writeArmy(army.id, army);
-        }
-      };
-      // 战斗直接修改 armyStates 后，先把运行时兵力/士气/streak 提交回粮草账，
-      // 再执行“账本 → armyStates”的投影，避免旧副本覆盖战斗结果。
-      scene.commitArmyStateToFoodLedger = armyId => {
-        const unit = armyId ? armyOrderSystem?.getUnit?.(armyId) : null;
-        if (!unit || !foodLedgerSystem?.armies?.has?.(String(armyId))) return false;
-        foodLedgerSystem.registerArmy({
-          ...foodLedgerSystem.armies.get(String(armyId)),
-          manpower: unit.manpower,
-          initialManpower: unit.initialManpower,
-          morale: unit.morale,
-          supply: unit.supply,
-          streak: unit.streak,
-          fledRecord: unit.fledRecord,
-          commanderHeroId: unit.commanderHeroId
-        });
-        return true;
-      };
-      // 军营粮草容器：配置声明的军营先入库，再同步进容器注册表（易失，不参与旧档校验）。
-      // 军营种子既可写在装配段（logistics.camps），也可写在项目军需配置里（logistics.config.camps）。
-      const campSeeds = Array.isArray(logisticsConfig.camps)
-        ? logisticsConfig.camps
-        : (Array.isArray(logisticsConfig.config?.camps) ? logisticsConfig.config.camps : []);
-      for (const camp of campSeeds) {
-        if (camp?.campId != null && !foodLedgerSystem.camps.has(String(camp.campId))) {
-          foodLedgerSystem.registerCamp(camp);
-        }
-      }
-      // 粮田种子（粮道二期 A3）：产出源非容器；同 camps 双落点（logistics.fields / logistics.config.fields）
-      const fieldSeeds = Array.isArray(logisticsConfig.fields)
-        ? logisticsConfig.fields
-        : (Array.isArray(logisticsConfig.config?.fields) ? logisticsConfig.config.fields : []);
-      for (const field of fieldSeeds) {
-        if (field?.fieldId != null && !foodLedgerSystem.fields.has(String(field.fieldId))) {
-          foodLedgerSystem.registerField(field);
-        }
-      }
-      this._campLogisticsFlow = new SceneCampLogisticsFlow(scene, { foodLedgerSystem });
-      scene.syncCampContainers = () => this._campLogisticsFlow.syncContainers();
-      scene.resolveCampContainer = campId => this._campLogisticsFlow.resolveContainer(campId);
-      scene.syncCampContainers();
-    }
-
-    const cityAdminConfig = config.cityAdmin || null;
-    let cityAdministrationService = null;
-    if (cityAdminConfig) {
-      const cityOptions = cityAdminConfig.config || cityAdminConfig;
-      cityAdministrationService = new CityAdministrationService({
-        config: cityOptions,
-        cities: typeof cityOptions.readCities === 'function' ? cityOptions.readCities() : warAdapters.readCities(),
-        constructionDefinitions: cityOptions.constructionDefinitions || constructionConfig.definitions || [],
-        camps: cityOptions.camps || [],
-        playerResources: cityOptions.playerResources || null,
-        now: cityAdminConfig.now || clockNow,
-        getDay: cityAdminConfig.getDay || defaultGetDay,
-        // 全局产出比（通缩阀门②）：与军团粮同源——logistics 块 supplyYieldScale
-        supplyYieldScale: logisticsConfig?.supplyYieldScale ?? logisticsConfig?.config?.supplyYieldScale ?? 1,
-        onEvent: cityAdminConfig.onEvent
-      });
-    }
-
-    const reputationConfig = config.reputation || null;
-    const reputationSystem = reputationConfig
-      ? new ReputationSystem({
-        config: reputationConfig.config || reputationConfig,
-        onEvent: reputationConfig.onEvent,
-        state: reputationConfig.state || null
-      })
-      : null;
-
-    const battleSettlementConfig = config.battleSettlement || null;
-    let battleSettlementService = null;
-    if (battleSettlementConfig) {
-      battleSettlementService = new BattleSettlementService({
-        config: battleSettlementConfig.config || battleSettlementConfig,
-        now: battleSettlementConfig.now || clockNow,
-        getDay: battleSettlementConfig.getDay || defaultGetDay,
-        rng: battleSettlementConfig.rng,
-        readArmy: battleSettlementConfig.readArmy
-          || (armyId => foodLedgerSystem?.getArmy?.(armyId) || armyLogisticsAdapter.readArmy(armyId)),
-        writeArmy: battleSettlementConfig.writeArmy || ((armyId, army) => {
-          if (foodLedgerSystem) foodLedgerSystem.registerArmy(army);
-          return armyLogisticsAdapter.writeArmy(armyId, army);
-        }),
-        readLedger: battleSettlementConfig.readLedger || warAdapters.readLedger,
-        writeLedger: battleSettlementConfig.writeLedger || warAdapters.writeLedger,
-        addScattered: battleSettlementConfig.addScattered || (entry => {
-          if (!foodLedgerSystem) return false;
-          const day = Number(entry?.day) || defaultGetDay();
-          foodLedgerSystem.scatteredPool.push({
-            armyId: String(entry?.armyId || ''),
-            count: Math.max(0, Math.floor(Number(entry?.count) || 0)),
-            day,
-            expiresDay: day + Math.max(1, Number(foodLedgerSystem.config.regroupWindowDays) || 30)
-          });
-          return true;
-        }),
-        addSupplyCache: battleSettlementConfig.addSupplyCache || null,
-        adjustReputation: battleSettlementConfig.adjustReputation
-          || (payload => reputationSystem?.adjust?.(payload) || null),
-        onEvent: battleSettlementConfig.onEvent
-      });
-    }
-
-    // ─── 随军俘虏（P1 普通士兵）────────────────────────────────────────────
-    // 独立于 BattleSettlementService 的胜利账：这里只负责俘虏池、来源幂等、
-    // 容量/释放/杀俘/过夜招降；兵力增减统一走 armyOrderFlow.reinforceArmy。
-    let prisonerSystem = null;
-    if (battleSettlementConfig) {
-      const commitCities = () => {
-        if (typeof config.cityAdmin?.commitCities !== 'function') return false;
-        return config.cityAdmin.commitCities(cityAdministrationService.listCities());
-      };
-      const prisonerConfig = config.prisoners || battleSettlementConfig.prisoners || {};
-      const playerFactionId = String(prisonerConfig.playerFactionId || 'yellow_turban');
-      prisonerSystem = new PrisonerSystem({
-        config: prisonerConfig,
-        now: battleSettlementConfig.now || clockNow,
-        getDay: battleSettlementConfig.getDay || defaultGetDay,
-        rng: config.prisoners?.rng,
-        getCommandCap: ({ armyId }) => {
-          if (String(armyId) === String(scene.playerArmyId)) return companionSystem?.getCommandCap?.() ?? 0;
-          const heroId = armyOrderSystem?.getUnit?.(armyId)?.commanderHeroId || null;
-          const hero = heroId ? scene.gameLoader?.getRegistry?.('heroes')?.get?.(heroId) : null;
-          const command = Number(hero?.stats?.command ?? hero?.stats?.leadership ?? 0) || 0;
-          return Math.min(10000, command * 50);
-        },
-        getTroops: ({ armyId }) => {
-          if (String(armyId) === String(scene.playerArmyId)) return companionSystem?.getTroops?.() ?? 0;
-          const army = foodLedgerSystem?.getArmy?.(armyId);
-          return Number(army?.manpower ?? armyOrderSystem?.getUnit?.(armyId)?.manpower ?? 0) || 0;
-        },
-        getAttributes: ({ armyId }) => {
-          if (String(armyId) === String(scene.playerArmyId)) {
-            const stats = scene.playerEntity?.getComponent?.('stats');
-            return {
-              command: Number(stats?.leadership ?? stats?.command) || 0,
-              politics: Number(stats?.politics) || 0
-            };
-          }
-          const heroId = armyOrderSystem?.getUnit?.(armyId)?.commanderHeroId || null;
-          const hero = heroId ? scene.gameLoader?.getRegistry?.('heroes')?.get?.(heroId) : null;
-          return {
-            command: Number(hero?.stats?.leadership ?? hero?.stats?.command) || 0,
-            politics: Number(hero?.stats?.politics) || 0
-          };
-        },
-        checkRecruitCost: ({ armyId, food, coin }) => {
-          // AI 军团的招降消耗走其军团随军粮与所属势力城市铜钱，不扣玩家个人背包。
-          if (String(armyId) !== String(scene.playerArmyId)) {
-            const army = foodLedgerSystem?.getArmy?.(armyId);
-            if (!army) return { ok: false, code: 'aiArmyLedgerMissing' };
-            const availableFood = Math.max(0, Number(army.supply?.food) || 0);
-            if (availableFood < food) return { ok: false, code: 'aiInsufficientFood', food, available: availableFood };
-            if (coin > 0) {
-              const factionId = armyOrderSystem?.getUnit?.(armyId)?.factionId || army.factionId || null;
-              const treasury = factionId
-                ? cityAdministrationService?.listCities?.({ factionId })
-                  ?.find(entry => Math.max(0, Number(entry.resources?.coin) || 0) >= coin) || null
-                : null;
-              if (!treasury) return { ok: false, code: 'aiInsufficientCoin', coin };
+              },
+              ownership: 'OWNED'
             }
-            return { ok: true };
-          }
-          const inventory = scene.playerEntity?.getComponent?.('inventory');
-          if (!inventory || typeof inventory.getLedgerCount !== 'function') {
-            return { ok: false, code: 'inventoryUnavailable' };
-          }
-          if (inventory.getLedgerCount('resource.food') < food
-            || inventory.getLedgerCount('currency.copper') < coin) {
-            return { ok: false, code: 'insufficientResources', food, coin };
-          }
-          return { ok: true };
-        },
-        consumeRecruitCost: ({ armyId, food, coin }) => {
-          if (String(armyId) !== String(scene.playerArmyId)) {
-            // AI 招降：扣军团随身粮 + 所属势力城市铜钱（军饷），任一项不足都不扣粮。
-            const army = foodLedgerSystem?.getArmy?.(armyId);
-            if (!army) return { ok: false, code: 'aiArmyLedgerMissing' };
-            const available = Math.max(0, Number(army.supply?.food) || 0);
-            if (available < food) return { ok: false, code: 'aiInsufficientFood', food, available };
-            let treasury = null;
-            if (coin > 0) {
-              const factionId = armyOrderSystem?.getUnit?.(armyId)?.factionId || army.factionId || null;
-              treasury = factionId
-                ? cityAdministrationService?.listCities?.({ factionId })
-                  ?.find(entry => Math.max(0, Number(entry.resources?.coin) || 0) >= coin) || null
-                : null;
-              if (!treasury) return { ok: false, code: 'aiInsufficientCoin', coin };
-            }
-            foodLedgerSystem.registerArmy({
-              id: armyId,
-              supply: { ...army.supply, food: available - food }
-            });
-            if (treasury) {
-              cityAdministrationService.setCity?.({
-                ...treasury,
-                resources: {
-                  ...(treasury.resources || {}),
-                  coin: Math.max(0, Number(treasury.resources?.coin) || 0) - coin
+          }]
+          : []),
+        ...(ctx.armyOrderSystem
+          ? [{
+            name: 'gameplay.armyOrder',
+            instance: ctx.armyOrderSystem,
+            options: {
+              order: 510,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.armyOrderSystem.onEvent = () => {};
+                ctx.armyOrderSystem.states?.clear?.();
+                ctx.armyOrderSystem.deployLocks?.clear?.();
+                if (ctx.armyOrderFlow) {
+                  ctx.armyOrderFlow.system = null;
+                  ctx.armyOrderFlow.marchExecutor = null;
                 }
-              });
-              commitCities();
+                // 4C：场景释放时同步摘掉遭遇解析器，避免任务/面板持有悬空实例
+                if (scene.encounterResolver === ctx.encounterResolver) scene.encounterResolver = null;
+                if (scene.context?.services?.encounterResolver === ctx.encounterResolver) {
+                  delete scene.context.services.encounterResolver;
+                }
+                // 4A：逻辑路径层与执行器随场景释放（快照/预览缓存一并失效）
+                scene.worldRouteLayer = null;
+                scene.worldMarchExecutor = null;
+              },
+              ownership: 'OWNED'
             }
-            return { ok: true, food, coin, ai: true, cityId: treasury?.id || null };
-          }
-          const inventory = scene.playerEntity?.getComponent?.('inventory');
-          if (!inventory || typeof inventory.removeLedger !== 'function') {
-            return { ok: false, code: 'inventoryUnavailable' };
-          }
-          // 与 AI 路径同口径：先一次性校验两项余额再扣，避免「粮已扣、钱不足」的部分提交。
-          const foodBalance = typeof inventory.getLedgerCount === 'function'
-            ? Math.max(0, Number(inventory.getLedgerCount('resource.food')) || 0)
-            : null;
-          const coinBalance = typeof inventory.getLedgerCount === 'function'
-            ? Math.max(0, Number(inventory.getLedgerCount('currency.copper')) || 0)
-            : null;
-          if (foodBalance != null && foodBalance < food) {
-            return { ok: false, code: 'insufficientResources', food, available: foodBalance };
-          }
-          if (coinBalance != null && coinBalance < coin) {
-            return { ok: false, code: 'insufficientResources', coin, available: coinBalance };
-          }
-          if (food > 0 && inventory.removeLedger('resource.food', food) !== true) {
-            return { ok: false, code: 'foodDeductionFailed' };
-          }
-          if (coin > 0 && inventory.removeLedger('currency.copper', coin) !== true) {
-            return { ok: false, code: 'coinDeductionFailed' };
-          }
-          return { ok: true, food, coin };
-        },
-        reinforceArmy: ({ armyId, count, reason }) => {
-          if (!armyOrderFlow?.reinforceArmy) return { ok: false, code: 'armyReinforcementUnavailable' };
-          return armyOrderFlow.reinforceArmy(armyId, count, { reason });
-        },
-        rollbackReinforce: ({ armyId, count, reason }) => {
-          if (!armyOrderFlow?.withdrawSoldiers) return { ok: false, code: 'armyOrderUnavailable' };
-          return armyOrderFlow.withdrawSoldiers(armyId, count, { reason });
-        },
-        // ─── P3 押送与营救端口 ───
-        getArmyContext: ({ armyId }) => {
-          const unit = armyOrderSystem?.getUnit?.(armyId);
-          if (!unit) return { factionId: null, position: null };
-          return { factionId: unit.factionId || null, position: unit.position || null };
-        },
-        deductGuards: ({ armyId, count }) => {
-          if (!armyOrderFlow?.withdrawSoldiers) return { ok: false, code: 'armyOrderUnavailable' };
-          const result = armyOrderFlow.withdrawSoldiers(armyId, count, { reason: 'escortGuards' });
-          if (result?.ok !== true) return result || { ok: false, code: 'escortGuardsUnavailable' };
-          return { ok: true, applied: result.applied, unapplied: result.unapplied };
-        },
-        registerEscortUnit: ({ escortId, ownerFactionId, position, guards, ownerArmyId }) => {
-          if (!armyOrderSystem?.registerUnit) return { ok: false, code: 'armyOrderUnavailable' };
-          const registered = armyOrderSystem.registerUnit({
-            id: escortId,
-            kind: 'army',
-            factionId: ownerFactionId,
-            position: position || { x: 0, y: 0 },
-            roster: { count: Math.max(1, Math.floor(Number(guards) || 1)) },
-            manpower: Math.max(1, Math.floor(Number(guards) || 1)),
-            morale: 60,
-            prisonerEscort: true,
-            escortOwnerArmyId: ownerArmyId
-          });
-          if (registered?.ok === false) return registered;
-          if (registered?.state) {
-            registered.state.prisonerEscort = true;
-            registered.state.escortOwnerArmyId = ownerArmyId || null;
-          }
-          return { ok: true };
-        },
-        unregisterEscortUnit: ({ escortId }) => {
-          if (armyOrderSystem?.disbandUnit) armyOrderSystem.disbandUnit(escortId);
-          return { ok: true };
-        },
-        rescuePrisoners: ({ armyId, count, heroIds = [], escortId = null }) => {
-          const amount = Math.max(0, Math.floor(Number(count) || 0));
-          const rescuedHeroIds = Array.isArray(heroIds) ? heroIds.map(String) : [];
-          if (!armyId || (amount === 0 && rescuedHeroIds.length === 0)) {
-            return { ok: false, code: 'rescueInvalid' };
-          }
-          let added = 0;
-          if (amount > 0) {
-            if (!armyOrderFlow?.reinforceArmy) return { ok: false, code: 'armyReinforcementUnavailable' };
-            const reinforced = armyOrderFlow.reinforceArmy(armyId, amount, { reason: 'rescuedPrisoners' });
-            if (reinforced?.ok !== true) return { ok: false, code: reinforced?.code || 'rescueRejected' };
-            added = Math.max(0, Number(reinforced.added) || 0);
-          }
-          if (String(armyId) === String(scene.playerArmyId)) scene.companionSquadFlow?.requestPersist?.();
-          scene.publishApplicationEvent?.('prisoner.rescued', {
-            armyId, rescued: added, heroIds: rescuedHeroIds, escortId
-          });
-          return { ok: true, rescued: added, added, heroIds: rescuedHeroIds };
-        },
-        spawnBandits: ({ position, count, escortId = null }) => {
-          const spawned = this._banditLairFlow.spawnSquad({ anchor: position, count, prefix: `escort.${escortId || 'field'}` });
-          return { ok: true, spawned: spawned.spawned, code: spawned.code || null };
-        },
-        // ─── P4 武将战俘端口 ───
-        getHeroInfo: ({ heroId }) => {
-          const hero = scene.gameLoader?.getRegistry?.('heroes')?.get?.(heroId);
-          if (!hero) return null;
-          const stats = hero.stats || {};
-          const rank = hero.rankId ? scene.gameLoader?.getRegistry?.('ranks')?.get?.(hero.rankId) : null;
-          return {
-            heroId,
-            name: hero.name || heroId,
-            factionId: hero.factionId || null,
-            level: Math.max(1, Number(hero.level) || 1),
-            command: Number(stats.leadership ?? stats.command) || 0,
-            politics: Number(stats.politics) || 0,
-            protected: hero.capturePolicy?.protected === true,
-            capturePolicy: hero.capturePolicy || null,
-            rankValue: Math.max(0, Number(rank?.value) || 0)
-          };
-        },
-        payRansom: ({ payerFactionId, amount }) => {
-          const cost = Math.max(0, Math.floor(Number(amount) || 0));
-          if (String(payerFactionId) === playerFactionId) {
-            const inventory = scene.playerEntity?.getComponent?.('inventory');
-            if (!inventory || typeof inventory.getLedgerCount !== 'function') {
-              return { ok: false, code: 'inventoryUnavailable' };
+          }]
+          : []),
+        ...(ctx.downedDropService
+          ? [{
+            name: 'gameplay.downedDrop',
+            instance: ctx.downedDropService,
+            options: {
+              order: 511,
+              updateHook: deltaTime => ctx.assembler._updateDownedDrop(deltaTime),
+              disposeHook: () => {
+                ctx.downedDropService.createGroundDrop = null;
+                ctx.downedDropService.removeGroundDrop = null;
+                ctx.downedDropService.publishEvent = null;
+                scene.combatSystem?.setDownedDropCallback?.(null);
+              },
+              ownership: 'OWNED'
             }
-            if (inventory.getLedgerCount('currency.copper') < cost) {
-              return { ok: false, code: 'insufficientCopper', amount: cost };
+          }]
+          : []),
+        ...(ctx.lootPickupBehavior
+          ? [{
+            name: 'gameplay.lootPickup',
+            instance: ctx.lootPickupBehavior,
+            options: {
+              order: 512,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.lootPickupBehavior.publishEvent = null;
+                ctx.lootPickupBehavior.isHostile = () => false;
+              },
+              ownership: 'OWNED'
             }
-            if (cost > 0 && inventory.removeLedger('currency.copper', cost) !== true) {
-              return { ok: false, code: 'ransomPaymentFailed' };
+          }]
+          : []),
+        ...(ctx.foodLedgerSystem
+          ? [{
+            name: 'gameplay.logistics',
+            instance: ctx.foodLedgerSystem,
+            options: {
+              order: 513,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.foodLedgerSystem.onEvent = () => {};
+                ctx.foodLedgerSystem.autoResupply = null;
+                ctx.foodLedgerSystem.armies?.clear?.();
+                ctx.foodLedgerSystem.camps?.clear?.();
+                ctx.foodLedgerSystem.scatteredPool = [];
+                ctx.foodLedgerSystem.appliedOperations?.clear?.();
+                scene.syncFoodLedgerArmies = null;
+              },
+              ownership: 'OWNED'
             }
-            return { ok: true, payerFactionId, amount: cost };
-          }
-          const cities = cityAdministrationService?.listCities?.({ factionId: payerFactionId }) || [];
-          const city = cities.find(entry => Math.max(0, Number(entry.resources?.coin) || 0) >= cost) || null;
-          if (!city) return { ok: false, code: 'ransomFundsUnavailable', amount: cost };
-          const coin = Math.max(0, Number(city.resources?.coin) || 0) - cost;
-          cityAdministrationService.setCity?.({
-            ...city,
-            resources: { ...(city.resources || {}), coin }
-          });
-          commitCities();
-          return { ok: true, payerFactionId, amount: cost, cityId: city.id };
-        },
-        clearArmyCommander: ({ heroId, armyId, reason, day }) => {
-          const cleared = armyOrderSystem?.clearCommander?.({ heroId, armyId, reason, day })
-            || { ok: true, cleared: [] };
-          if (foodLedgerSystem?.armies instanceof Map) {
-            const ids = cleared.cleared?.length
-              ? cleared.cleared.map(entry => entry.armyId)
-              : (armyId != null ? [String(armyId)] : []);
-            for (const id of ids) {
-              const army = foodLedgerSystem.armies.get(id);
-              if (!army || String(army.commanderHeroId || '') !== String(heroId)) continue;
-              foodLedgerSystem.registerArmy({ ...army, commanderHeroId: null });
+          }]
+          : []),
+        ...(ctx.militaryMeritSystem
+          ? [{
+            name: 'gameplay.militaryMerit',
+            instance: ctx.militaryMeritSystem,
+            options: {
+              order: 518,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.militaryMeritSystem.onEvent = () => {};
+                ctx.militaryMeritSystem.settlements?.clear?.();
+                ctx.militaryMeritSystem.appliedOperations?.clear?.();
+                ctx.militaryMeritSystem.settledBattleIds = [];
+                ctx.militaryMeritSystem.ledgerEntries = [];
+                if (scene.battleReportSystem?.onFinalized) scene.battleReportSystem.onFinalized = null;
+              },
+              ownership: 'OWNED'
             }
-          }
-          armyOrderFlow?.requestPersist?.();
-          scene.syncFoodLedgerArmies?.();
-          scene.publishApplicationEvent?.('army.commanderCleared', {
-            heroId, armyId: armyId || null, reason, cleared: cleared.cleared || []
-          });
-          return cleared;
-        },
-        returnEscapedHero: ({ heroId, factionId, originArmyId = null, day = null }) => {
-          const units = armyOrderSystem?.listUnits?.() || [];
-          const candidates = units.filter(unit => unit
-            && unit.kind === 'army'
-            && unit.prisonerEscort !== true
-            && (factionId == null || String(unit.factionId) === String(factionId)));
-          if (candidates.length === 0) return { ok: false, code: 'factionArmyUnavailable' };
-          const origin = candidates.find(unit => String(unit.id) === String(originArmyId)) || null;
-          const originPosition = origin?.position || null;
-          const distanceToOrigin = unit => {
-            if (!originPosition) return 0;
-            const dx = (Number(unit.position?.x) || 0) - (Number(originPosition.x) || 0);
-            const dy = (Number(unit.position?.y) || 0) - (Number(originPosition.y) || 0);
-            return dx * dx + dy * dy;
-          };
-          const nearest = candidates
-            .filter(unit => unit.commanderHeroId == null)
-            .sort((a, b) => distanceToOrigin(a) - distanceToOrigin(b))[0]
-            || candidates.slice().sort((a, b) => distanceToOrigin(a) - distanceToOrigin(b))[0]
-            || null;
-          // 原军团已有新主将时，escaped 状态仍记录其去向，但不夺取现任指挥权。
-          if (nearest.commanderHeroId == null && nearest.commanderCleared === true) {
-            armyOrderSystem.registerUnit({ id: nearest.id, commanderHeroId: heroId });
-            const army = foodLedgerSystem?.armies?.get?.(nearest.id);
-            if (army) foodLedgerSystem.registerArmy({ ...army, commanderHeroId: heroId });
-          }
-          const nodeIds = nearest.route?.nodeIds || [];
-          return {
-            ok: true,
-            armyId: nearest.id,
-            nodeId: nodeIds.length > 0 ? nodeIds[nodeIds.length - 1] : null,
-            day
-          };
-        },
-        receiveRansom: ({ payeeFactionId, amount }) => {
-          if (String(payeeFactionId) !== playerFactionId) {
-            const city = cityAdministrationService?.listCities?.({ factionId: payeeFactionId })?.[0] || null;
-            if (!city) return { ok: false, code: 'ransomPayeeCityMissing' };
-            cityAdministrationService.setCity?.({
-              ...city,
-              resources: {
-                ...(city.resources || {}),
-                coin: Math.max(0, Number(city.resources?.coin) || 0) + amount
-              }
-            });
-            commitCities();
-            return { ok: true, amount, cityId: city.id };
-          }
-          const inventory = scene.playerEntity?.getComponent?.('inventory');
-          if (!inventory || typeof inventory.addLedger !== 'function') {
-            return { ok: false, code: 'inventoryUnavailable' };
-          }
-          const added = inventory.addLedger('currency.copper', amount);
-          if (added === false) return { ok: false, code: 'ransomReceiveFailed' };
-          return { ok: true, amount };
-        },
-        refundRansom: ({ direction, payerFactionId = null, payeeFactionId = null, amount = 0, cityId = null }) => {
-          const value = Math.max(0, Math.floor(Number(amount) || 0));
-          const isPlayerFaction = factionId => String(factionId) === playerFactionId;
-          const inventory = scene.playerEntity?.getComponent?.('inventory');
-          const adjustCityCoin = (factionId, delta) => {
-            const cities = cityAdministrationService?.listCities?.({ factionId }) || [];
-            const preferred = cityId
-              ? cities.find(city => String(city.id) === String(cityId)) || null
-              : null;
-            const city = preferred || cities[0] || null;
-            if (!city) return { ok: false, code: 'ransomRefundCityMissing' };
-            const balance = Math.max(0, Number(city.resources?.coin) || 0);
-            const next = balance + delta;
-            if (next < 0) return { ok: false, code: 'ransomClawbackInsufficientCoin' };
-            cityAdministrationService.setCity?.({
-              ...city, resources: { ...(city.resources || {}), coin: next }
-            });
-            commitCities();
-            return { ok: true, cityId: city.id, amount: value };
-          };
-          if (direction === 'clawbackPayee') {
-            if (isPlayerFaction(payeeFactionId)) {
-              if (!inventory || typeof inventory.removeLedger !== 'function') {
-                return { ok: false, code: 'inventoryUnavailable' };
-              }
-              if (inventory.removeLedger('currency.copper', value) !== true) {
-                return { ok: false, code: 'ransomClawbackFailed' };
-              }
-              return { ok: true, amount: value };
+          }]
+          : []),
+        ...(ctx.cityAdministrationService
+          ? [{
+            name: 'gameplay.cityAdmin',
+            instance: ctx.cityAdministrationService,
+            options: {
+              order: 514,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.cityAdministrationService.onEvent = () => {};
+                ctx.cityAdministrationService.cities?.clear?.();
+                ctx.cityAdministrationService.camps?.clear?.();
+              },
+              ownership: 'OWNED'
             }
-            return adjustCityCoin(payeeFactionId, -value);
-          }
-          // refundPayer：把敌方付出的赎金原路退回。
-          if (isPlayerFaction(payerFactionId)) {
-            if (!inventory || typeof inventory.addLedger !== 'function') {
-              return { ok: false, code: 'inventoryUnavailable' };
+          }]
+          : []),
+        ...(ctx.battleSettlementService
+          ? [{
+            name: 'gameplay.battleSettlement',
+            instance: ctx.battleSettlementService,
+            options: {
+              order: 515,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.battleSettlementService.onEvent = () => {};
+                ctx.battleSettlementService.readArmy = null;
+                ctx.battleSettlementService.writeArmy = null;
+                ctx.battleSettlementService.readLedger = null;
+                ctx.battleSettlementService.writeLedger = null;
+                ctx.battleSettlementService.addScattered = null;
+                ctx.battleSettlementService.addSupplyCache = null;
+                ctx.battleSettlementService.adjustReputation = null;
+                ctx.battleSettlementService.ledgers?.clear?.();
+                ctx.battleSettlementService.supplyCaches?.clear?.();
+              },
+              ownership: 'OWNED'
             }
-            const added = inventory.addLedger('currency.copper', value);
-            return added === false ? { ok: false, code: 'ransomRefundFailed' } : { ok: true, amount: value };
-          }
-          return adjustCityCoin(payerFactionId, value);
-        },
-        enlistHero: ({ heroId, factionId, armyId }) => {
-          const state = armyId ? scene.armyOrderSystem?.getUnit?.(armyId) : null;
-          if (state && scene.armyOrderSystem?.registerUnit) {
-            const registered = scene.armyOrderSystem.registerUnit({ id: armyId, commanderHeroId: heroId });
-            // 军事登记是招降的必要条件；失败时 PrisonerSystem 尚未移除俘虏，可安全重试。
-            if (registered?.ok === false) return registered;
-          }
-          // 场景内登场：英雄定义直接生成可操控降将；无场景实体工厂时返回明确 code。
-          let spawned = null;
-          try {
-            spawned = typeof scene.spawnRecruitedHero === 'function'
-              ? scene.spawnRecruitedHero({ heroId })
-              : null;
-          } catch (error) {
-            return {
-              ok: false, code: 'heroEnlistSpawnThrew', heroId,
-              message: String(error?.message || error)
-            };
-          }
-          const spawnCode = spawned?.ok === false ? spawned.code : null;
-          // 战略场景无实体工厂、或缺场景敌人蓝图：军事登记已成功，不阻断招降，
-          // 但把 spawnCode 作为 warning 返回并由 PrisonerSystem 记账，不能静默。
-          const visualOptionalCodes = new Set(['heroSpawnUnavailable', 'heroDefinitionMissing']);
-          if (spawnCode && !visualOptionalCodes.has(spawnCode)) {
-            return { ok: false, code: 'heroEnlistSpawnFailed', heroId, spawnCode };
-          }
-          scene.publishApplicationEvent?.('prisoner.heroEnlisted', {
-            heroId, factionId, armyId: armyId || null, spawned: spawned?.spawned === true,
-            spawnCode
-          });
-          scene.syncWarLogisticsState?.();
-          return {
-            ok: true, spawned: spawned?.spawned === true, spawnCode,
-            warning: spawnCode ? 'sceneSpawnSkipped' : null
-          };
-        },
-        executeHeroEffects: ({ heroId, factionId, armyId = null }) => {
-          if (factionId && reputationSystem) {
-            reputationSystem.adjust({ factionId, delta: -8, reason: 'heroExecuted' });
-          }
-          this._applyTerrorToNearbyArmies({
-            armyId, targetFactionId: factionId, penalty: 10,
-            radius: Number(prisonerConfig.terrorRadius) || 300
-          });
-          scene.publishApplicationEvent?.('prisoner.heroExecuted', { heroId, factionId });
-          return { ok: true };
-        },
-        releaseHero: ({ heroId, factionId }) => {
-          scene.publishApplicationEvent?.('prisoner.heroReleased', { heroId, factionId });
-          return { ok: true };
-        },
-        onHeroStateChanged: state => {
-          const status = state?.status || null;
-          // 玩家武将失陷：提示既有两条出路（赎金赎回 / 攻回关押城市营救），不新增独立剧情线。
-          if (status === 'captured' && state?.heroId
-            && String(state.originFactionId || '') === playerFactionId) {
-            const info = scene.prisonerSystem?.getHeroInfo?.({ heroId: state.heroId })
-              || scene.gameLoader?.getRegistry?.('heroes')?.get?.(state.heroId)
-              || {};
-            scene._showScreenTip?.(
-              `武将 ${info.name || state.heroId} 被俘。可支付赎金赎回，或攻回关押城市营救。`,
-              { title: '武将失陷' }
-            );
-          }
-          const shouldLeaveField = ['captured', 'killed', 'executed', 'recovering', 'released', 'ransomed', 'rescued']
-            .includes(status);
-          if (shouldLeaveField && state?.heroId) {
-            const entities = scene.entityStore?.all || [];
-            for (const entity of entities) {
-              const heroId = entity.heroId || entity.leaderHeroId || entity.recruitedHeroId || null;
-              if (heroId !== state.heroId || entity === scene.playerEntity) continue;
-              entity.heroBattleOutcome = status;
-              if (status === 'captured' || status === 'recovering'
-                || status === 'released' || status === 'ransomed') {
-                entity.heroRetiredFromField = true;
-                scene.aiSystem?.deactivateAI?.(entity, entity.aiType || null);
-                scene.armyCommandFlow?.system?.unregisterUnit?.(entity);
-                // 走既有移除/尸体与放置状态链，避免只隐藏却仍被名册、索敌和胜负统计当作存活。
-                if (typeof scene.entityStore?.remove === 'function') scene.entityStore.remove(entity);
-                else scene.entityStore?.removeMany?.([entity]);
-              }
+          }]
+          : []),
+        ...(ctx.reputationSystem
+          ? [{
+            name: 'gameplay.reputation',
+            instance: ctx.reputationSystem,
+            options: {
+              order: 516,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.reputationSystem.onEvent = () => {};
+                ctx.reputationSystem.byFaction?.clear?.();
+                ctx.reputationSystem.byCity?.clear?.();
+              },
+              ownership: 'OWNED'
             }
-          }
-          scene.publishApplicationEvent?.('prisoner.heroStateChanged', state);
-          scene.syncWarLogisticsState?.();
-        },
-        releaseToCity: ({ cityId, count, moraleGain, reputationGain }) => {
-          if (!cityAdministrationService?.getCity?.(cityId)) return { ok: false, code: 'unknownCity' };
-          const city = cityAdministrationService.getCity(cityId);
-          const population = city.population && typeof city.population === 'object' ? city.population : {};
-          // 只增加总人口，不直接增加可招募名额；normalizePopulation 会在下次写入时重算 cap。
-          cityAdministrationService.setCity?.({
-            ...city,
-            population: { ...population, total: Math.max(0, Number(population.total) || 0) + count }
-          });
-          cityAdministrationService.applyMoraleChange?.({ cityId, delta: moraleGain, reason: 'prisonersReleased' });
-          const factionId = city.factionId || null;
-          reputationSystem?.adjust?.({ factionId, cityId, delta: reputationGain, reason: 'prisonersReleased' });
-          commitCities();
-          return { ok: true };
-        },
-        releaseInField: ({ armyId, count }) => {
-          // 野外释放：把部分俘虏变成一小队敌视所有阵营的盗匪。
-          // 仅在当前场景有实体工厂时生成；大地图纯数据军团战只记事件，不刷实体。
-          const anchor = scene.playerEntity?.getComponent?.('transform')?.position
-            || armyOrderSystem?.getUnit?.(armyId)?.position
-            || { x: 0, y: 0 };
-          const spawned = this._banditLairFlow.spawnSquad({ anchor, count, prefix: `field.${armyId}` });
-          return { ok: true, spawned: spawned.spawned, code: spawned.code || null };
-        },
-        getCityFaction: ({ cityId }) => cityAdministrationService?.getCity?.(cityId)?.factionId || null,
-        // AI 城市监狱招降接收军团：必须是当前城主势力的非押送军团。
-        // 换旗后旧 recruitArmyId 已清空；preferred 也要重新校验势力，不能信旧值。
-        resolvePrisonRecruitArmy: ({ factionId, preferredArmyId = null }) => {
-          if (!factionId) return null;
-          const units = armyOrderSystem?.listUnits?.() || [];
-          const isEligible = unit => unit
-            && unit.kind === 'army'
-            && unit.prisonerEscort !== true
-            && String(unit.factionId ?? '') === String(factionId);
-          if (preferredArmyId) {
-            const preferred = units.find(unit => String(unit.id) === String(preferredArmyId));
-            if (isEligible(preferred)) return { armyId: String(preferred.id) };
-          }
-          const fallback = units.find(isEligible) || null;
-          return fallback ? { armyId: String(fallback.id) } : null;
-        },
-        resolveReleaseCity: ({ armyId = null, position = null, battleId = null, resultId = null, maxHops = 5 } = {}) => {
-          const layer = scene.worldRouteLayer || null;
-          const anchor = position || armyOrderSystem?.getUnit?.(armyId)?.position || null;
-          if (!layer?.nodes || !anchor) return { ok: false, code: 'releaseFieldFallback' };
-          const from = layer.findNearestNode?.(anchor, { maxDistance: 320 })?.nodeId || null;
-          // Q7：5 格按路网最短路边数；找不到起点节点时无法证明距离，直接野外释放，
-          // 不能把全部城市当候选（否则等于直线/全图传送）。
-          if (!from) return { ok: false, code: 'releaseFieldFallback' };
-          const candidates = [];
-          for (const node of layer.nodes.values()) {
-            // 释放目标必须是城市服务中真实存在的城市：pass/fortress 等节点没有
-            // cityAdministration 记录，选中后 releaseToCity 会 unknownCity 导致整次释放失败。
-            if (String(node.kind) !== 'city') continue;
-            const cityId = node.ref?.id || node.id;
-            if (!cityAdministrationService?.getCity?.(cityId)) continue;
-            const path = layer.shortestPath?.(from, node.id) || null;
-            if (path?.ok !== true) continue;
-            const hops = Array.isArray(path.edgeIds) ? path.edgeIds.length : maxHops + 1;
-            if (hops > Math.max(0, Number(maxHops) || 5)) continue;
-            candidates.push({ cityId, nodeId: node.id, distance: hops });
-          }
-          if (candidates.length === 0) return { ok: false, code: 'noReleaseCity' };
-          // 以 battleId/resultId/armyId 与城市排序做确定性选择（Q7）；同来源重复调用结果一致。
-          const seedText = `${battleId || 'release'}|${resultId || ''}|${armyId || ''}`;
-          let hash = 2166136261;
-          for (let i = 0; i < seedText.length; i += 1) {
-            hash ^= seedText.charCodeAt(i);
-            hash = Math.imul(hash, 16777619);
-          }
-          const index = Math.min(
-            candidates.length - 1,
-            Math.floor(((hash >>> 0) / 4294967296) * candidates.length)
-          );
-          return { ok: true, ...candidates[index], candidates: candidates.length };
-        },
-        resolvePrisonCity: ({ armyId }) => {
-          const army = armyOrderSystem?.getUnit?.(armyId) || null;
-          if (!army) return null;
-          const cities = cityAdministrationService?.listCities?.({ factionId: army.factionId }) || [];
-          if (cities.length === 0) return null;
-          const layer = scene.worldRouteLayer || null;
-          const origin = army.position || { x: 0, y: 0 };
-          const originX = Number(origin.x);
-          const originY = Number(origin.y);
-          const nearestFrom = layer?.findNearestNode?.(origin, { maxDistance: 320 })?.nodeId || null;
-          let bestRouted = null;
-          let bestStraight = null;
-          let firstCity = null;
-          for (const city of cities) {
-            const cityId = city.id;
-            const base = { cityId, factionId: city.factionId };
-            if (!firstCity) firstCity = { ...base, distance: null };
-            const nodeId = layer?.resolveTarget?.({ cityId })
-              || (layer?.getNode?.(cityId) ? cityId : null)
-              || (layer?.getNode?.(`city.${cityId}`) ? `city.${cityId}` : null);
-            const node = nodeId ? layer.getNode(nodeId) : null;
-            // 路网可达城市按最短路径代价比较（cost 是权重，不能和直线像素距离混比）；
-            // 全部不可达时才退回有坐标城市的直线距离；均无坐标按 listCities 顺序取首城。
-            const route = nearestFrom && nodeId
-              ? layer.shortestPath?.(nearestFrom, nodeId) || null
-              : null;
-            if (route?.ok === true && Number.isFinite(Number(route.cost))) {
-              const cost = Number(route.cost);
-              if (!bestRouted || cost < bestRouted.distance) bestRouted = { ...base, distance: cost };
-              continue;
+          }]
+          : []),
+        ...(ctx.battleEntryService
+          ? [{
+            name: 'gameplay.battleEntry',
+            instance: ctx.battleEntryService,
+            options: {
+              order: 517,
+              updateHook: false,
+              disposeHook: () => {
+                ctx.battleEntryService.onEvent = () => {};
+                ctx.battleEntryService.sessions?.clear?.();
+              },
+              ownership: 'OWNED'
             }
-            const position = node?.position || city.position || null;
-            const x = Number(position?.x);
-            const y = Number(position?.y);
-            if (Number.isFinite(x) && Number.isFinite(y)
-              && Number.isFinite(originX) && Number.isFinite(originY)) {
-              const distance = Math.hypot(x - originX, y - originY);
-              if (!bestStraight || distance < bestStraight.distance) {
-                bestStraight = { ...base, distance };
-              }
-            }
-          }
-          return bestRouted || bestStraight || firstCity;
-        },
-        sellPrisoners: ({ armyId, cityId, count, totalCoin, day }) => {
-          // P2：AI 出售给大地主的收入进入城市所属势力账本（当前记城市铜钱产出/事件），
-          // 不进玩家个人背包；玩家势力不会走该自动出售分支。
-          const city = cityAdministrationService?.getCity?.(cityId);
-          if (!city) return { ok: false, code: 'prisonCityMissing' };
-          cityAdministrationService?.setCity?.({
-            ...city,
-            resources: {
-              ...(city.resources || {}),
-              coin: Math.max(0, Number(city.resources?.coin) || 0) + Math.max(0, Number(totalCoin) || 0)
-            }
-          });
-          config.cityAdmin?.commitCities?.(cityAdministrationService.listCities());
-          return { ok: true, armyId, cityId, count, totalCoin, day };
-        },
-        executeEffects: ({ armyId, reputationPenalty, moralePenalty, victimFactionId = null, cityId = null }) => {
-          if (victimFactionId && reputationSystem) {
-            reputationSystem.adjust({ factionId: victimFactionId, delta: -reputationPenalty, reason: 'prisonersExecuted' });
-          }
-          const targetCityId = cityId || armyOrderSystem?.getUnit?.(armyId)?.siege?.nodeId || null;
-          if (moralePenalty > 0 && targetCityId) {
-            const result = cityAdministrationService?.applyMoraleChange?.({
-              cityId: targetCityId, delta: -moralePenalty, reason: 'prisonersExecuted'
-            });
-            if (result?.ok === false && result.code !== 'unknownCity') return result;
-            commitCities();
-          }
-          // 恐惧：附近敌方军团士气同降（与城市民心惩罚同源）
-          this._applyTerrorToNearbyArmies({
-            armyId, targetFactionId: victimFactionId, penalty: moralePenalty,
-            radius: Number(prisonerConfig.terrorRadius) || 300
-          });
-          return { ok: true };
-        },
-        onEvent: (event, data) => {
-          battleSettlementConfig.onEvent?.(event, data);
-          // D15：AI 监狱月度对玩家被俘武将的赎金询问 → 弹窗（类似随机商人）；
-          // 无弹窗视图的场景降级为屏幕提示。
-          if (event === 'prisoner.heroRansomOfferPending') this._openHeroRansomOfferPopup(data);
-        }
-      });
-    }
+          }]
+          : []),
+        ...(ctx.abilityPlan?.registrations || [])
+      ];
 
-    const battleEntryConfig = config.battleEntry || null;
-    const battleEntryService = battleEntryConfig
-      ? new BattleEntryService({
-        config: battleEntryConfig.config || battleEntryConfig,
-        now: battleEntryConfig.now || clockNow,
-        onEvent: battleEntryConfig.onEvent
-      })
-      : null;
-
-    // 模块 18：军功账本（单一账本，与军粮/军饷同级；随 warState.logistics 存档）。
-    // 配置读取优先级：显式 militaryMerit 块 → logistics 内嵌 militaryMerit。
-    const militaryMeritConfig = config.militaryMerit
-      || config.logistics?.militaryMerit
-      || config.logistics?.config?.militaryMerit
-      || {};
-    const militaryMeritSystem = new MilitaryMeritSystem({
-      config: militaryMeritConfig.config || militaryMeritConfig,
-      now: militaryMeritConfig.now || clockNow,
-      getDay: militaryMeritConfig.getDay || defaultGetDay,
-      getCampLevel: campId => Number(foodLedgerSystem?.getCamp?.(campId)?.level) || 1,
-      onEvent: militaryMeritConfig.onEvent
-    });
-    if (militaryMeritSystem) scene.militaryMeritSystem = militaryMeritSystem;
-
-    // 战报收尾统一结算军功：战报 finalize 前挂载明细（幂等按 battleId 去重）。
-    if (scene.battleReportSystem?.setFinalizedListener) {
-      scene.battleReportSystem.setFinalizedListener(report => {
-        if (!report || !militaryMeritSystem) return;
-        const playerArmyId = scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || null;
-        const playerFactionIds = ['player', 'player_faction', 'yellow_turban', 'ally'];
-        const result = militaryMeritSystem.settleBattleFromReport(report, {
-          playerArmyId,
-          playerFactionIds
-        });
-        if (result?.ok !== true || !result.settlement) return;
-        const settlement = result.settlement;
-        report.merit = settlement;
-        const pushMeritEntry = (text, metrics) => {
-          report.entries.push({
-            order: report.entries.length,
-            kind: 'merit',
-            tSec: 0,
-            text,
-            metrics
-          });
-        };
-        const breakdown = Array.isArray(settlement.breakdown) ? settlement.breakdown : [];
-        if (breakdown.length === 0) {
-          pushMeritEntry('本场无可结算战功', { meritTotal: 0 });
-        } else {
-          for (const item of breakdown) {
-            pushMeritEntry(
-              `${item.label} ×${item.count}（单次 ${item.unitMerit}）：军功 +${item.subtotal}`,
-              { meritKey: item.key, count: item.count, unitMerit: item.unitMerit, subtotal: item.subtotal }
-            );
-          }
-          const modifierParts = [];
-          if (Math.abs(Number(settlement.scale) - 1) > 1e-6) modifierParts.push(`规模×${settlement.scale}`);
-          if (Number(settlement.defeatScale) > 0 && Number(settlement.defeatScale) < 1) {
-            modifierParts.push(`败退×${settlement.defeatScale}`);
-          }
-          const modifierText = modifierParts.length > 0 ? `（${modifierParts.join('，')}）` : '';
-          pushMeritEntry(`军功结算合计 +${settlement.total}${modifierText}`, { meritTotal: settlement.total });
-        }
-        const sides = Array.isArray(report.sides) ? report.sides : [];
-        const involvesPlayer = report.type === 'realtime.battle' || sides.some(side => side && (
-          String(side.id) === 'ally'
-          || (playerArmyId && (String(side.armyId || '') === String(playerArmyId)
-            || String(side.id || '') === String(playerArmyId)))
-          || (side.factionId != null && playerFactionIds.includes(String(side.factionId)))
-        ));
-        if (involvesPlayer && settlement.total > 0 && typeof scene._showScreenTip === 'function') {
-          scene._showScreenTip(formatMeritSettlementText(settlement), { title: '军功结算' });
-        }
-        scene.syncWarLogisticsState?.();
-      });
-    }
-
-    if (foodLedgerSystem) scene.foodLedgerSystem = foodLedgerSystem;
-    if (cityAdministrationService) scene.cityAdministrationService = cityAdministrationService;
-    if (reputationSystem) scene.reputationSystem = reputationSystem;
-    if (battleSettlementService) scene.battleSettlementService = battleSettlementService;
-    if (prisonerSystem) scene.prisonerSystem = prisonerSystem;
-
-    /**
-     * 城市换旗唯一同步口：行政账本 + 监狱归属/释放己方武将 + 后勤投影。
-     * 战略围城（onCityCaptured）、city.capture 命令与场景剧情改旗（如 S09 广宗）共用。
-     * 默认只改 factionId，不重复执行 captureCity 的民心/损毁/资源转移；
-     * 显式 applyCaptureEffects=true 时保留 city.capture 命令原有的占领惩罚与资源转移。
-     */
-    scene.syncCityFaction = ({
-      cityId, factionId, byUnitId = null,
-      applyCaptureEffects = false, winnerCityId = null
-    } = {}) => {
-      if (cityId == null || factionId == null) {
-        return { ok: false, code: 'cityOrFactionRequired' };
-      }
-      const nextFaction = String(factionId);
-      const city = cityAdministrationService?.getCity?.(cityId) || null;
-      if (!city) return { ok: false, code: 'unknownCity', cityId };
-      const changed = String(city.factionId ?? '') !== nextFaction;
-      let capture = null;
-      // 占领惩罚/资源转移只在阵营实际变化时执行：若城市已换旗但监狱移交失败，
-      // 调用方重试只补移交，不能再次扣民心/加损毁。
-      if (applyCaptureEffects && changed) {
-        capture = cityAdministrationService.captureCity({
-          cityId, factionId: nextFaction, winnerCityId
-        });
-        if (capture?.ok === false) return capture;
-      } else if (changed) {
-        cityAdministrationService.setCity({ ...city, factionId: nextFaction });
-      }
-      if (changed) {
-        config.cityAdmin?.commitCities?.(cityAdministrationService.listCities());
-      }
-      // 监狱移交必须与行政换旗同一入口，否则旧主 recruitArmyId/归属会残留。
-      const transferred = prisonerSystem?.transferCityPrisons?.({
-        cityId, toFactionId: nextFaction
-      });
-      if (transferred?.ok === false) return transferred;
-      scene.syncWarLogisticsState?.();
-      if (changed || (transferred?.changed?.length || 0) > 0) {
-        scene.publishApplicationEvent?.('city.factionSynced', {
-          cityId, factionId: nextFaction, byUnitId,
-          liberatedHeroIds: transferred?.liberatedHeroIds || []
-        });
-      }
-      return {
-        ok: true, cityId, factionId: nextFaction, unchanged: !changed,
-        transferred: transferred?.changed || [], liberatedHeroIds: transferred?.liberatedHeroIds || [],
-        capture: capture || null
-      };
-    };
-
-    // D11/D12：玩家必须本人抵达城市监狱，禁止远程查看/提取。坐标与世界节点同源；
-    // cityStates.id 与 node.ref.id 两种键都归一到实际监狱使用的城市 id。
-    scene.resolveVisitedPrisonCity = ({ cityId = null, maxDistance = 320, requireOwned = true } = {}) => {
-      const layer = scene.worldRouteLayer || null;
-      const playerFactionId = String(
-        prisonerSystem?.config?.playerFactionId || prisonerConfig?.playerFactionId || 'yellow_turban'
-      );
-      const cityList = () => cityAdministrationService?.listCities?.() || [];
-      const resolveCityState = refs => cityList().find(city => refs.includes(String(city.id))) || null;
-      const buildVisited = (node, nodeId, { distance = 0, source = 'worldPosition' } = {}) => {
-        const refs = [nodeId, node?.ref?.id, node?.ref?.cityId].filter(Boolean).map(String);
-        const cityState = resolveCityState(refs);
-        // Q5：监狱随城易主；只有己方城市允许提回/释放/处决，敌城不能当作自己的监狱使用。
-        const ownerFactionId = cityState?.factionId ?? node?.ownerFactionId ?? null;
-        if (requireOwned && ownerFactionId != null && String(ownerFactionId) !== playerFactionId) {
-          return {
-            ok: false, code: 'prisonCityNotOwned',
-            cityId: cityState?.id || refs[1] || refs[0] || null,
-            factionId: ownerFactionId
-          };
-        }
-        return {
-          ok: true,
-          cityId: cityState?.id || refs[1] || refs[0],
-          nodeId: refs[0],
-          refs,
-          distance,
-          source
-        };
-      };
-      // ① 场景绑定优先：城市场景内实体用局部坐标（如 S10 的 0~1135），
-      // 与世界节点坐标（16000+）不是同一坐标系，不能用 findNearestNode 距离判定。
-      // 绑定来源：worldLogic.nodes[].sceneId（或 ref.sceneId），
-      // 以及 cityStates[].sceneId（无世界节点的城池，如 S11/S12）。
-      const currentSceneId = String(scene.currentSceneId || '').replace(/-C\d{2}$/, '');
-      if (currentSceneId) {
-        for (const city of cityList()) {
-          if (city?.sceneId == null || String(city.sceneId) !== currentSceneId) continue;
-          if (cityId != null && String(city.id) !== String(cityId)) continue;
-          return buildVisited(null, String(city.id), { source: 'cityStateSceneBinding' });
-        }
-        if (layer?.nodes) {
-          for (const node of layer.nodes.values()) {
-            if (!['city', 'pass', 'fortress'].includes(String(node.kind))) continue;
-            const boundSceneId = node.sceneId ?? node.ref?.sceneId ?? null;
-            if (boundSceneId == null || String(boundSceneId) !== currentSceneId) continue;
-            const refs = [node.id, node.ref?.id, node.ref?.cityId].filter(Boolean).map(String);
-            if (cityId != null && !refs.includes(String(cityId))) continue;
-            return buildVisited(node, String(node.id), { source: 'sceneBinding' });
-          }
-        }
-      }
-      // ② 无场景绑定的野外/大地图：沿用世界坐标吸附（玩家与节点同坐标系时才成立）。
-      const position = scene.playerEntity?.getComponent?.('transform')?.position
-        || armyOrderSystem?.getUnit?.(scene.playerArmyId)?.position
-        || null;
-      if (!layer?.findNearestNode || !position) {
-        return { ok: false, code: 'playerPositionUnavailable' };
-      }
-      const nearest = layer.findNearestNode(position, {
-        maxDistance: Math.max(0, Number(maxDistance) || 320),
-        kinds: ['city', 'pass', 'fortress']
-      });
-      if (!nearest) return { ok: false, code: 'mustVisitPrisonCity' };
-      const node = nearest.node || {};
-      const refs = [nearest.nodeId, node.ref?.id, node.ref?.cityId]
-        .filter(Boolean).map(String);
-      if (cityId != null && !refs.includes(String(cityId))) {
-        return { ok: false, code: 'mustVisitPrisonCity', nearestCityId: refs[0] || null };
-      }
-      return buildVisited(node, nearest.nodeId, { distance: nearest.distance });
-    };
-    if (battleEntryService) scene.battleEntryService = battleEntryService;
-
-    this._registerWarLogisticsCommands({
-      foodLedgerSystem,
-      militaryMeritSystem,
-      cityAdministrationService,
-      battleSettlementService,
-      battleEntryService,
-      reputationSystem,
-      prisonerSystem,
-      convoySystem
-    });
-    if ((foodLedgerSystem || militaryMeritSystem) && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
-      this._registerWarLogisticsSnapshot(foodLedgerSystem, {
-        militaryMeritSystem,
-        cityAdministrationService,
-        battleSettlementService,
-        reputationSystem,
-        prisonerSystem
-      });
-    }
-
-    // 倒地掉落 + 敌对 NPC 拾取（M3 3D）：CombatSystem 单点钩子触发，掉落/夺回/到期为纯领域服务。
-    const downedDropConfig = config.downedDrop || null;
-    let downedDropService = null;
-    let lootPickupBehavior = null;
-    if (downedDropConfig) {
-      const pickupConfig = downedDropConfig.config || downedDropConfig;
-      downedDropService = new DownedDropService({
-        config: pickupConfig,
-        rng: downedDropConfig.rng,
-        getDay: downedDropConfig.getDay || (() => Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || 1),
-        resolveItem: downedDropConfig.itemResolver || downedDropConfig.resolveItem,
-        createGroundDrop: request => this._createDownedGroundDrop(request),
-        removeGroundDrop: entity => scene.entityStore?.remove?.(entity),
-        publishEvent: (event, payload, options) => scene.publishApplicationEvent?.(event, payload, options)
-      });
-      lootPickupBehavior = new LootPickupBehavior({
-        radius: Number(pickupConfig.npcPickupRadius) || undefined,
-        maxCarried: Number(pickupConfig.npcMaxCarried) || undefined,
-        isHostile: npc => isHostileTarget(scene.playerEntity, npc),
-        publishEvent: (event, payload, operationId) => scene.publishApplicationEvent?.(event, payload, operationId ? { operationId } : undefined)
-      });
-      scene.downedDropService = downedDropService;
-      scene.lootPickupBehavior = lootPickupBehavior;
-      this._downedDropService = downedDropService;
-      this._lootPickupBehavior = lootPickupBehavior;
-      scene.combatSystem.setDownedDropCallback(({ player, deathEvent }) => {
-        const cause = player?.plotCause === 'story'
-          || deathEvent?.cause === 'story'
-          || scene.isPlayerDowned?.() === true
-          ? 'story'
-          : 'combat';
-        return downedDropService.dropAll({ player, cause });
-      });
-      this._registerDownedDropCommands(downedDropService);
-    }
-
-    const vehicleConfig = config.vehicles || {};
-    const vehicleSystem = new VehicleSystem({
-      resolveEntity: vehicleConfig.resolveEntity,
-      findSafeDismountPosition: vehicleConfig.findSafeDismountPosition
-        || (request => this._findSafeDismountPosition(request)),
-      onEvent: vehicleConfig.onVehicleEvent
-    });
-    const moveIntentRouter = (rider, intent) => (
-      vehicleSystem.routeIntent(rider, intent) || { target: 'self', role: null, intent }
-    );
-    scene.movementSystem?.setMoveIntentRouter?.(moveIntentRouter);
-
-    const vehicleLogisticsSystem = new VehicleLogisticsSystem({
-      inventoryTransactions: scene.inventoryTransactions,
-      getInventoryOwnerId: vehicleConfig.getInventoryOwnerId,
-      createCheckpoint: vehicleConfig.createCheckpoint,
-      onEvent: vehicleConfig.onLogisticsEvent,
-      maxOperations: vehicleConfig.maxOperations
-    });
-    const mannedStructureAdapter = new MannedStructureAdapter({
-      vehicleSystem,
-      onEvent: vehicleConfig.onMannedStructureEvent
-    });
-
-    scene.classSystem = classSystem;
-    scene.proficiencySystem = proficiencySystem;
-    scene.constructionSystem = constructionSystem;
-    scene.productionSystem = productionSystem;
-    scene.vehicleSystem = vehicleSystem;
-    scene.vehicleLogisticsSystem = vehicleLogisticsSystem;
-    scene.mannedStructureAdapter = mannedStructureAdapter;
-    if (supplySystem) scene.supplySystem = supplySystem;
-    if (convoySystem) scene.convoySystem = convoySystem;
-    if (companionSystem) scene.companionSquadSystem = companionSystem;
-    if (armyOrderSystem) scene.armyOrderSystem = armyOrderSystem;
-
-    const sharedSystems = Object.freeze({
-      classSystem,
-      proficiencySystem,
-      constructionSystem,
-      productionSystem,
-      supplySystem,
-      convoySystem,
-      companionSquadSystem: companionSystem,
-      armyOrderSystem,
-      vehicleSystem,
-      vehicleLogisticsSystem,
-      mannedStructureAdapter
-    });
-    const facade = Object.freeze({ getSystems: () => sharedSystems });
-    if (supplySystem) this._registerSupplyCommands(supplySystem);
-    if (convoySystem) this._convoyFlow.registerCommands(convoySystem);
-    if (companionSystem) this._registerCompanionCommands(companionSystem);
-    if (armyOrderSystem) this._registerArmyOrderCommands(armyOrderSystem);
-    const abilityPlan = this.configureAbilities({
-      skillRegistry: config.skillRegistry,
-      effectResolver
-    });
-    const registrations = [
-      { name: 'gameplay.classes', instance: classSystem, options: { order: 500, updateHook: false, disposeHook: false, ownership: 'OWNED' } },
-      { name: 'gameplay.proficiency', instance: proficiencySystem, options: { order: 501, updateHook: false, disposeHook: false, ownership: 'OWNED' } },
-      { name: 'gameplay.construction', instance: constructionSystem, options: { order: 502, updateHook: false, disposeHook: false, ownership: 'OWNED' } },
-      {
-        name: 'gameplay.production',
-        instance: productionSystem,
-        options: {
-          order: 506,
-          updateHook: deltaTime => productionSystem.update(deltaTime),
-          disposeHook: () => {
-            productionSystem.pending?.clear?.();
-            productionSystem.onEvent = () => {};
-          },
-          ownership: 'OWNED'
-        }
-      },
-      {
-        name: 'gameplay.mannedStructure',
-        instance: mannedStructureAdapter,
-        options: {
-          order: 503,
-          phase: 'postScene',
-          updateHook: () => mannedStructureAdapter.syncAll(),
-          disposeHook: () => mannedStructureAdapter.structures?.clear?.(),
-          ownership: 'OWNED'
-        }
-      },
-      {
-        name: 'gameplay.vehicle',
-        instance: vehicleSystem,
-        options: {
-          order: 504,
-          phase: 'postScene',
-          updateHook: deltaTime => vehicleSystem.update(deltaTime),
-          disposeHook: () => {
-            vehicleSystem.vehicles?.clear?.();
-            vehicleSystem.resolveEntity = () => null;
-            vehicleSystem.onEvent = () => {};
-          },
-          ownership: 'OWNED'
-        }
-      },
-      {
-        name: 'gameplay.vehicleLogistics',
-        instance: vehicleLogisticsSystem,
-        options: {
-          order: 505,
-          updateHook: false,
-          disposeHook: () => {
-            vehicleLogisticsSystem.onEvent = () => {};
-            vehicleLogisticsSystem.getInventoryOwnerId = null;
-            vehicleLogisticsSystem.createCheckpoint = async () => false;
-          },
-          ownership: 'OWNED'
-        }
-      },
-      ...(supplySystem
-        ? [{
-          name: 'gameplay.supply',
-          instance: supplySystem,
-          options: {
-            order: 507,
-            updateHook: false,
-            disposeHook: () => {
-              supplySystem.onEvent = () => {};
-              supplySystem.orders?.clear?.();
-              supplySystem.operations?.clear?.();
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(convoySystem
-        ? [{
-          name: 'gameplay.convoy',
-          instance: convoySystem,
-          options: {
-            order: 508,
-            updateHook: false,
-            disposeHook: () => {
-              convoySystem.onEvent = () => {};
-              convoySystem.convoys?.clear?.();
-              convoySystem.operations?.clear?.();
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(companionSystem
-        ? [{
-          name: 'gameplay.companion',
-          instance: companionSystem,
-          options: {
-            order: 509,
-            updateHook: false,
-            disposeHook: () => {
-              companionSystem.onEvent = () => {};
-              companionSystem.spawnMember = null;
-              companionSystem.reinforcements = [];
-              if (companionFlow) {
-                if (companionFlow.hud) companionFlow.hud.visible = false;
-                companionFlow.system = null;
-              }
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(armyOrderSystem
-        ? [{
-          name: 'gameplay.armyOrder',
-          instance: armyOrderSystem,
-          options: {
-            order: 510,
-            updateHook: false,
-            disposeHook: () => {
-              armyOrderSystem.onEvent = () => {};
-              armyOrderSystem.states?.clear?.();
-              armyOrderSystem.deployLocks?.clear?.();
-              if (armyOrderFlow) {
-                armyOrderFlow.system = null;
-                armyOrderFlow.marchExecutor = null;
-              }
-              // 4C：场景释放时同步摘掉遭遇解析器，避免任务/面板持有悬空实例
-              if (scene.encounterResolver === encounterResolver) scene.encounterResolver = null;
-              if (scene.context?.services?.encounterResolver === encounterResolver) {
-                delete scene.context.services.encounterResolver;
-              }
-              // 4A：逻辑路径层与执行器随场景释放（快照/预览缓存一并失效）
-              scene.worldRouteLayer = null;
-              scene.worldMarchExecutor = null;
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(downedDropService
-        ? [{
-          name: 'gameplay.downedDrop',
-          instance: downedDropService,
-          options: {
-            order: 511,
-            updateHook: deltaTime => this._updateDownedDrop(deltaTime),
-            disposeHook: () => {
-              downedDropService.createGroundDrop = null;
-              downedDropService.removeGroundDrop = null;
-              downedDropService.publishEvent = null;
-              scene.combatSystem?.setDownedDropCallback?.(null);
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(lootPickupBehavior
-        ? [{
-          name: 'gameplay.lootPickup',
-          instance: lootPickupBehavior,
-          options: {
-            order: 512,
-            updateHook: false,
-            disposeHook: () => {
-              lootPickupBehavior.publishEvent = null;
-              lootPickupBehavior.isHostile = () => false;
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(foodLedgerSystem
-        ? [{
-          name: 'gameplay.logistics',
-          instance: foodLedgerSystem,
-          options: {
-            order: 513,
-            updateHook: false,
-            disposeHook: () => {
-              foodLedgerSystem.onEvent = () => {};
-              foodLedgerSystem.autoResupply = null;
-              foodLedgerSystem.armies?.clear?.();
-              foodLedgerSystem.camps?.clear?.();
-              foodLedgerSystem.scatteredPool = [];
-              foodLedgerSystem.appliedOperations?.clear?.();
-              scene.syncFoodLedgerArmies = null;
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(militaryMeritSystem
-        ? [{
-          name: 'gameplay.militaryMerit',
-          instance: militaryMeritSystem,
-          options: {
-            order: 518,
-            updateHook: false,
-            disposeHook: () => {
-              militaryMeritSystem.onEvent = () => {};
-              militaryMeritSystem.settlements?.clear?.();
-              militaryMeritSystem.appliedOperations?.clear?.();
-              militaryMeritSystem.settledBattleIds = [];
-              militaryMeritSystem.ledgerEntries = [];
-              if (scene.battleReportSystem?.onFinalized) scene.battleReportSystem.onFinalized = null;
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(cityAdministrationService
-        ? [{
-          name: 'gameplay.cityAdmin',
-          instance: cityAdministrationService,
-          options: {
-            order: 514,
-            updateHook: false,
-            disposeHook: () => {
-              cityAdministrationService.onEvent = () => {};
-              cityAdministrationService.cities?.clear?.();
-              cityAdministrationService.camps?.clear?.();
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(battleSettlementService
-        ? [{
-          name: 'gameplay.battleSettlement',
-          instance: battleSettlementService,
-          options: {
-            order: 515,
-            updateHook: false,
-            disposeHook: () => {
-              battleSettlementService.onEvent = () => {};
-              battleSettlementService.readArmy = null;
-              battleSettlementService.writeArmy = null;
-              battleSettlementService.readLedger = null;
-              battleSettlementService.writeLedger = null;
-              battleSettlementService.addScattered = null;
-              battleSettlementService.addSupplyCache = null;
-              battleSettlementService.adjustReputation = null;
-              battleSettlementService.ledgers?.clear?.();
-              battleSettlementService.supplyCaches?.clear?.();
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(reputationSystem
-        ? [{
-          name: 'gameplay.reputation',
-          instance: reputationSystem,
-          options: {
-            order: 516,
-            updateHook: false,
-            disposeHook: () => {
-              reputationSystem.onEvent = () => {};
-              reputationSystem.byFaction?.clear?.();
-              reputationSystem.byCity?.clear?.();
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(battleEntryService
-        ? [{
-          name: 'gameplay.battleEntry',
-          instance: battleEntryService,
-          options: {
-            order: 517,
-            updateHook: false,
-            disposeHook: () => {
-              battleEntryService.onEvent = () => {};
-              battleEntryService.sessions?.clear?.();
-            },
-            ownership: 'OWNED'
-          }
-        }]
-        : []),
-      ...(abilityPlan?.registrations || [])
-    ];
-    const fields = {
-      classes: 'classSystem', proficiency: 'proficiencySystem', construction: 'constructionSystem',
-      production: 'productionSystem',
-      supply: 'supplySystem', convoy: 'convoySystem', companionSquad: 'companionSquadSystem',
-      armyOrder: 'armyOrderSystem',
-      downedDrop: 'downedDropService', lootPickup: 'lootPickupBehavior',
-      logistics: 'foodLedgerSystem', militaryMerit: 'militaryMeritSystem', cityAdmin: 'cityAdministrationService',
-      battleSettlement: 'battleSettlementService', reputation: 'reputationSystem',
-      battleEntry: 'battleEntryService',
-      vehicle: 'vehicleSystem', vehicleLogistics: 'vehicleLogisticsSystem',
-      mannedStructure: 'mannedStructureAdapter'
-    };
-    const projections = [];
-    for (const [contextKey, sceneKey] of Object.entries(fields)) {
-      const instance = scene[sceneKey];
-      if (!instance) continue;
-      projections.push({ target: scene.context?.systems, key: contextKey, instance });
-      projections.push({ target: scene, key: sceneKey, instance });
-    }
-    projections.push(...(abilityPlan?.projections || []));
-    projections.push({ target: scene.context?.services, key: 'sharedGameplay', instance: facade });
-
-    // 3D 可选快照：旧档缺该 provider 时 required:false 放行；恢复只补偿黑板空态，避免双写。
-    if (armyOrderSystem && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
-      scene.sceneRuntime.registerSnapshotProvider('gameplay.armyStrategic', {
-        required: false,
-        snapshot: () => ({
-          schemaVersion: 1,
-          armyStates: armyOrderSystem.serialize(),
-          banditLairs: banditLairSystem?.serialize?.() || null
-        }),
-        validate: data => (data === undefined || data === null || typeof data === 'object'
-          ? { ok: true }
-          : { ok: false, code: 'invalidArmyStrategic' }),
-        restore: data => {
-          const board = scene.gameLoader?.blackboard;
-          let armyResult = { ok: true, skipped: true };
-          if (!board?.get?.('armyStates')) {
-            const snapshot = data?.armyStates;
-            if (snapshot) armyResult = armyOrderSystem.restore(snapshot);
-          }
-          if (data?.banditLairs && banditLairSystem?.restore) {
-            const banditResult = banditLairSystem.restore(data.banditLairs);
-            const settled = banditLairSystem.settleDay({ day: banditLairSystem.getDay() });
-            for (const rebuilt of settled.rebuilt || []) {
-              armyOrderSystem.disbandUnit?.(rebuilt.lairId);
-            }
-            this._banditLairFlow.spawnGarrisons(banditLairSystem, armyOrderSystem, scene.worldRouteLayer);
-            this._banditLairFlow.markDay(banditLairSystem.getDay());
-            scene.worldRouteLayer?.invalidate?.('banditLairRestored');
-            if (banditResult?.ok === false) return banditResult;
-          }
-          return armyResult;
-        }
-      });
-    }
-
-    // 历史战报引用快照（模块 17）：主存档只存战报 id 引用，战报正文在独立 BattleReportStore
-    if (scene.battleReportSystem && typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
-      scene.sceneRuntime.registerSnapshotProvider('gameplay.battleReports', {
-        required: false,
-        snapshot: () => ({
-          schemaVersion: 1,
-          refs: scene.battleReportSystem.getReportRefs()
-        }),
-        validate: data => (data === undefined || data === null || typeof data === 'object'
-          ? { ok: true }
-          : { ok: false, code: 'invalidBattleReports' }),
-        restore: data => {
-          scene.battleReportSystem.restoreReportRefs(Array.isArray(data?.refs) ? data.refs : []);
-          return { ok: true };
-        }
-      });
-    }
-
-    // 生产快照：可选 provider——旧档缺 `gameplay.production` 段不拒档；
-    // 有该段时恢复工单/预扣凭证/工位占用，成品入库仍由场景事务完成（不重复扣料、不重复产出）。
-    if (typeof scene.sceneRuntime?.registerSnapshotProvider === 'function') {
-      const productionProvider = createProductionSnapshotProvider(productionSystem, {
-        resolveInventory: id => this._resolveInventory(id)
-      });
-      if (productionProvider) {
-        scene.sceneRuntime.registerSnapshotProvider('gameplay.production', productionProvider);
-      }
-    }
-
-    return Object.freeze({
-      id: 'gameplay-shared',
-      systems: sharedSystems,
-      registrations: Object.freeze(registrations),
-      projections: Object.freeze(projections.filter(item => item.target)),
-      disposers: Object.freeze([{
-        label: 'injected-links',
-        dispose: () => {
-          if (scene.movementSystem?.moveIntentRouter === moveIntentRouter) {
-            scene.movementSystem.setMoveIntentRouter(null);
-          }
-          scene.gatheringSystem?.setEffectResolver?.(null);
-          scene.gatheringSystem?.setSettlementPolicy?.(null);
-          scene.inventoryTransactions?.configureEffects?.({ effectResolver: null, getEntityId: null });
-        }
-      }])
-    });
-  }
+  return buildAssemblyResult(ctx);
+}
 
   /**
    * 倒地掉落命令（M3 3D）：`inventory.dropAll`。剧情脚本人为触发时传 `cause:'story'` 走豁免。
