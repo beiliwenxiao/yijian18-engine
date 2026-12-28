@@ -217,19 +217,19 @@ describe('MainBannerSystem 主将大旗（也是小兵）', () => {
     expect(entity.shadowProfile).toMatchObject({ bodyWidth: 40, bodyHeight: 52 });
   });
 
-  it('影响范围半径跟营地半径一样大；形状为与圆营预设同源的斜 45° 椭圆（非正圆）', () => {
+  it('影响范围半径为营地半径×2（2026-12-28 用户裁定范围扩大一倍）；形状为与圆营预设同源的斜 45° 椭圆（非正圆）', () => {
     const { scene, soldier } = makeScene();
     scene.campFoundation = { getCampRadius: () => 900 };
     const system = new MainBannerSystem(scene);
     system.update(0.1);
     const info = system.getCommandRangeInfo();
-    expect(info.radius).toBe(900);
+    expect(info.radius).toBe(1800);
     expect(info.ellipse).toBe(ISO45_CAMP_ELLIPSE);
     expect(info.ellipse.a).toBeGreaterThan(info.ellipse.b);
     expect(info.ellipse.a).toBeLessThan(1); // 已含斜 45° 投影与 0.7 收缩
     // 玩法判定（指挥笼罩）返回同一椭圆与半径
     const aura = system.getCommandAuraForEntity(soldier);
-    expect(aura).toMatchObject({ radius: 900, ellipse: ISO45_CAMP_ELLIPSE });
+    expect(aura).toMatchObject({ radius: 1800, ellipse: ISO45_CAMP_ELLIPSE });
     // 椭圆与圆营预设顶点同源：每个归一化顶点都落在椭圆上
     const { a, b, cos, sin } = ISO45_CAMP_ELLIPSE;
     for (const [x, y] of buildNormalizedFencePresetVertices('circle')) {
@@ -237,19 +237,19 @@ describe('MainBannerSystem 主将大旗（也是小兵）', () => {
       const v = -x * sin + y * cos;
       expect((u / a) ** 2 + (v / b) ** 2).toBeCloseTo(1, 2);
     }
-    // 无营地系统：回退缺省营地半径 780（config 可覆盖）
+    // 无营地系统：回退 config.commandRadius（配置回退分支不乘 2；默认 1560，可由构造参数覆盖）
     const bare = new MainBannerSystem(makeScene().scene, { commandRadius: 600 });
     bare.update(0.1);
     expect(bare.getCommandRangeInfo().radius).toBe(600);
     const fallback = new MainBannerSystem(makeScene().scene);
     fallback.update(0.1);
-    expect(fallback.getCommandRangeInfo().radius).toBe(780);
-    // 营地系统只有 campRadius 字段（无 getCampRadius 方法）时也读取
+    expect(fallback.getCommandRangeInfo().radius).toBe(1560);
+    // 营地系统只有 campRadius 字段（无 getCampRadius 方法）时同样按 ×2 读取
     const fieldScene = makeScene();
     fieldScene.scene.campFoundation = { campRadius: 700 };
     const fieldSystem = new MainBannerSystem(fieldScene.scene);
     fieldSystem.update(0.1);
-    expect(fieldSystem.getCommandRangeInfo().radius).toBe(700);
+    expect(fieldSystem.getCommandRangeInfo().radius).toBe(1400);
   });
 
   it('绘制影响范围：按椭圆半轴与朝向画屏幕层椭圆（不再画正圆）', () => {
@@ -280,8 +280,8 @@ describe('MainBannerSystem 主将大旗（也是小兵）', () => {
     for (const call of ellipses) {
       expect(call[0]).toBeCloseTo(screen.x, 5);
       expect(call[1]).toBeCloseTo(screen.y, 5);
-      expect(call[2]).toBeCloseTo(ISO45_CAMP_ELLIPSE.a * 800, 5);
-      expect(call[3]).toBeCloseTo(ISO45_CAMP_ELLIPSE.b * 800, 5);
+      expect(call[2]).toBeCloseTo(ISO45_CAMP_ELLIPSE.a * 1600, 5);
+      expect(call[3]).toBeCloseTo(ISO45_CAMP_ELLIPSE.b * 1600, 5);
       expect(call[4]).toBeCloseTo(ISO45_CAMP_ELLIPSE.rotation, 5);
     }
   });
