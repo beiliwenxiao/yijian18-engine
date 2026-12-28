@@ -1,0 +1,809 @@
+* {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            overflow: hidden;
+        }
+        
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        
+        #gameCanvas {
+            /* 触屏按住拖动物品（背包拖拽互传）时阻止浏览器滚动/下拉刷新手势 */
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            border: 2px solid #4CAF50;
+            background-color: #2a2a2a;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #ui-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: var(--game-display-width, 100%);
+            height: var(--game-display-height, 100%);
+            pointer-events: none;
+        }
+        
+        #tips-panel {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 8px 16px;
+            border-radius: 10px;
+            border: 2px solid #c49a52;
+            pointer-events: none;
+            max-width: 600px;
+            text-align: center;
+            box-shadow: 0 0 20px rgba(196, 154, 82, 0.4);
+            animation: fadeIn 0.3s ease-in;
+        }
+        
+        /* 隐藏提示标题（“提示”字样） */
+        #tips-title {
+            display: none;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+        
+        #tips-panel h3 {
+            color: #f0d080;
+            margin-bottom: 15px;
+            font-size: 16px;
+        }
+        
+        #tips-panel p {
+            font-size: 14px;
+            line-height: 1.3;
+            color: #ffffff;
+            margin: 0;
+        }
+        
+        #tips-panel .key {
+            display: inline-block;
+            background: #ffd76a;
+            color: #20180a;
+            padding: 3px 9px;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 14px;
+            margin: 0 3px;
+        }
+        
+        #controls-hint {
+            position: absolute;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 20px;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+
+        .onboarding-hidden {
+            display: none !important;
+        }
+
+        .onboarding-disabled {
+            opacity: 0.35 !important;
+            filter: grayscale(1);
+            pointer-events: none !important;
+        }
+
+        .onboarding-highlight {
+            animation: onboarding-pulse 1.2s ease-in-out infinite;
+            box-shadow: 0 0 0 3px rgba(255, 212, 121, 0.9), 0 0 18px rgba(255, 212, 121, 0.75);
+        }
+
+        @keyframes onboarding-pulse {
+            50% { transform: scale(1.08); }
+        }
+        
+        #loading-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #1a1a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 1000;
+        }
+        
+        #loading-screen h1 {
+            color: #4CAF50;
+            margin-bottom: 20px;
+        }
+
+        /* 加载页图标：默认按原始图片尺寸显示；system.loading.iconWidth/iconHeight 可控制显示宽高 */
+        #loading-icon {
+            display: block;
+            margin-bottom: 16px;
+        }
+
+        /* 死亡灵魂状态：仅保留移动（虚拟摇杆），其余按键全部置灰失效 */
+        body.soul-state #touch-controls .action-btn,
+        body.soul-state #touch-controls .hotbar-btn {
+            opacity: 0.35;
+            filter: grayscale(1);
+            pointer-events: none;
+        }
+
+        
+        .progress-bar {
+            width: 300px;
+            height: 20px;
+            background: #333;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #8BC34A);
+            width: 0%;
+            transition: width 0.3s;
+        }
+        
+        /* 技能栏样式 */
+        #skill-bar {
+            position: absolute;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        
+        .skill-slot {
+            width: 60px;
+            height: 60px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #4CAF50;
+            border-radius: 8px;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .skill-slot:hover {
+            border-color: #8BC34A;
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(76, 175, 80, 0.5);
+        }
+        
+        .skill-slot.on-cooldown {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .skill-slot.on-cooldown:hover {
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .skill-icon {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+        
+        .skill-hotkey {
+            position: absolute;
+            bottom: 2px;
+            right: 4px;
+            font-size: 10px;
+            color: #4CAF50;
+            font-weight: bold;
+        }
+        
+        .skill-cooldown {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+            border-radius: 6px;
+        }
+        
+        .skill-name {
+            position: absolute;
+            bottom: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: #aaa;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        
+        .skill-slot:hover .skill-name {
+            opacity: 1;
+        }
+        
+        .skill-mana-cost {
+            position: absolute;
+            top: 2px;
+            left: 4px;
+            font-size: 10px;
+            color: #2196F3;
+            font-weight: bold;
+        }
+        
+        /* ============ 屏幕触控按钮（移动端 / 触屏） ============ */
+        #touch-controls {
+            position: absolute;
+            inset: 0;
+            pointer-events: none; /* 容器不拦截，子按钮各自开启 */
+            z-index: 500;
+            display: none; /* 默认隐藏，触屏设备显示 */
+        }
+        
+        #touch-controls.active {
+            display: block;
+        }
+        
+        /* 背包打开时触屏控件让位：DOM 按钮在 canvas 之上，
+           否则必然压住 Canvas 绘制的背包。
+           applyUILayoutToDom 会把按钮重挂到 #touch-controls，
+           未重挂时仍在 #action-buttons / #bottom-hotbar，两种都要覆盖。 */
+        body.backpack-open #touch-controls > .action-btn,
+        body.backpack-open #touch-controls > .hotbar-btn:not(#hb-bag),
+        body.backpack-open #touch-controls > .potion-btn,
+        body.backpack-open #touch-controls > #joystick-zone,
+        body.backpack-open #action-buttons .action-btn,
+        body.backpack-open #bottom-hotbar .hotbar-btn:not(#hb-bag),
+        body.backpack-open #joystick-zone,
+        body.backpack-open #dpad {
+            opacity: 0.08 !important;
+            pointer-events: none !important;
+        }
+        
+        /* 左下角虚拟摇杆区域（透明圆形热区） */
+        #joystick-zone {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            width: 30%;
+            max-width: 280px;
+            height: 55%;
+            pointer-events: auto;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            z-index: 0;
+        }
+        
+        #joystick-canvas {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 2;
+        }
+        
+        /* 摇杆绘制层：覆盖整个游戏容器（与主 canvas 同尺寸），避免旋转坐标换算 */
+        #joystick-overlay {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 600;
+        }
+        
+        /* ===== 右侧动作按钮组：外圈3技能 + 中心攻击 + 轻功 + 投掷 ===== */
+        #action-buttons {
+            position: absolute;
+            right: -16px;
+            bottom: 12px;
+            width: 220px;
+            height: 220px;
+            pointer-events: none;
+        }
+        
+        .action-btn {
+            position: absolute;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.45);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            color: #fff;
+            font-size: 22px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            transition: background 0.1s;
+        }
+        
+        .action-btn .label {
+            font-size: 10px;
+            margin-top: 2px;
+            color: #ddd;
+        }
+        
+        .action-btn.pressed {
+            background: rgba(33, 150, 243, 0.7);
+            border-color: #64b5f6;
+        }
+        
+        /* 中心：攻击（最大） */
+        .action-btn.attack {
+            font-size: 26px;
+            background: rgba(200, 60, 40, 0.6);
+            border-color: rgba(255, 120, 90, 0.85);
+        }
+        .action-btn.attack.pressed { background: rgba(200, 60, 40, 0.9); }
+        
+        /* 攻击放在按钮组中心 */
+        #act-attack  { right: 66px; bottom: 70px; }
+        /* 格挡按钮：攻击按钮下方 */
+        #act-block   { right: 66px; bottom: 0px; }
+        /* 闪避按钮：格挡按钮右侧 */
+        #act-dodge   { right: 0px;  bottom: 0px; }
+        /* 外侧3个技能：水平翻转后的位置 */
+        #act-skill3  { right: 154px; bottom: 84px; }
+        #act-skill4  { right: 114px; bottom: 150px; }
+        #act-skill5  { right: 38px;  bottom: 156px; }
+        
+        /* 技能按钮冷却遮罩（扇形逐渐消退，模仿 PC 技能栏） */
+        .action-btn.skill {
+            overflow: hidden;
+        }
+        .action-btn.move {
+            overflow: hidden;
+        }
+        .skill-cd-overlay {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.7);
+            pointer-events: none;
+            display: none;
+            z-index: 2;
+        }
+        .action-btn.skill.on-cd .skill-cd-overlay,
+        .action-btn.move.on-cd .skill-cd-overlay {
+            display: block;
+        }
+        .action-btn.skill.on-cd,
+        .action-btn.move.on-cd {
+            opacity: 0.65;
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+        .skill-cd-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 16px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 4px #000, 0 0 4px #000;
+            pointer-events: none;
+            display: none;
+            z-index: 3;
+        }
+        .action-btn.skill.on-cd .skill-cd-text,
+        .action-btn.move.on-cd .skill-cd-text {
+            display: block;
+        }
+        
+        /* 中心左下：轻功 */
+        .action-btn.move {
+            font-size: 18px;
+            background: rgba(60, 120, 200, 0.55);
+            border-color: rgba(120, 170, 240, 0.8);
+        }
+        .action-btn.move.pressed { background: rgba(60, 120, 200, 0.9); }
+        /* 跳跃位于轻功下方（无编辑器布局时的兜底位置） */
+        #act-jump { right: 150px; bottom: -64px; }
+        /* 轻功与投掷底部对齐 */
+        #act-flight { right: 150px; bottom: 0px; }
+        /* 交互按钮：投掷左边 */
+        #act-interact { right: 88px; bottom: 0px; }
+        /* 中心右侧：投掷（向左移动 20px → right 增大 20） */
+        #act-throw  { right: 20px;   bottom: 0px; }
+        /* 斧头按钮：投掷右边 */
+        #act-axe    { right: -48px;  bottom: 0px; }
+        /* 大地图按钮：无编辑器布局时的兜底位置（右列上方） */
+        #act-map    { right: 150px; bottom: 128px; }
+        
+        /* ===== 底部快捷栏：背包 / 装备 / 技能6 / 技能7（无边框，按钮+文字） ===== */
+        #bottom-hotbar {
+            position: absolute;
+            left: 50%;
+            bottom: 8px;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 28px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .hotbar-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            pointer-events: auto;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            /* 无边框、无背景 */
+        }
+        .hotbar-btn .hb-icon {
+            font-size: 30px;
+            line-height: 1;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9));
+        }
+        .hotbar-btn .hb-label {
+            font-size: 12px;
+            margin-top: 3px;
+            color: #eee;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+        }
+        .hotbar-btn.pressed { opacity: 0.6; }
+        
+        /* 药瓶按钮：PC 风格图标 + 右下角剩余数量 */
+        .hotbar-btn.potion-btn {
+            position: relative;
+        }
+        .hotbar-btn .hb-canvas {
+            width: 44px;
+            height: 44px;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9));
+            pointer-events: none;
+        }
+        .hotbar-btn .hb-count {
+            position: absolute;
+            right: -2px;
+            bottom: -2px;
+            font-size: 12px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 3px #000, 0 0 3px #000;
+            pointer-events: none;
+        }
+        
+        /* ============ 竖屏时强制以横屏方式显示页面（不锁定方向，仅 CSS 旋转） ============ */
+        #game-container {
+            transform-origin: center center;
+        }
+        
+        /* 触屏 + 竖屏：把容器旋转 90°，并将宽高对调以填满屏幕 */
+        body.force-landscape #game-container {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 100vh;
+            height: 100vw;
+            transform: translate(-50%, -50%) rotate(90deg);
+        }
+
+        /* ============ 登录/系统菜单（启动时位于加载页面之前） ============ */
+        #login-screen {
+            position: absolute;
+            inset: 0;
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #111 center/cover no-repeat;
+            pointer-events: auto;
+        }
+        #login-screen.hidden { display: none; }
+        /* 用户裁定：游戏内系统菜单不要全屏背景（登录页背景图/遮罩都撤掉），只留居中弹窗 */
+        #login-screen.in-game { background: transparent; }
+        /* 关闭“显示描述文字”时，仅隐藏标题、副标题与文字描述，保留菜单和存档信息。 */
+        #login-screen.text-hidden #login-title,
+        #login-screen.text-hidden #login-subtitle,
+        #login-screen.text-hidden #login-description { display: none; }
+        /* 登录页：标题/副标题/描述排在继续游戏区块正上方，对齐方式由系统编辑器
+           「继续游戏区块排列」决定（LoginMenuCore 写入内联样式）；footer 固定屏幕底部居中。 */
+        #login-screen:not(.in-game) #login-footer { position: fixed; bottom: 14px; }
+        #login-panel {
+            width: min(460px, 88vw);
+            padding: 34px 42px;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            text-align: center;
+            backdrop-filter: none;
+            position: relative;
+            transition: width .2s ease;
+        }
+        /* 初始登录页不显示框；游戏内系统菜单仍使用独立的小面板。 */
+        #login-screen:not(.in-game) #login-panel {
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+        }
+        #login-screen.in-game #login-panel {
+            /* 用户裁定（2026-12-12）：边框与军团/指挥弹窗统一金黄（#c49a52） */
+            border: 1px solid #c49a52;
+            border-radius: 12px;
+            box-shadow: 0 18px 60px rgba(0,0,0,.65);
+            /* 用户裁定：与背包面板同款半透明（rgba(0,0,0,.88)），不加毛玻璃——场景透出更清晰 */
+            background: var(--login-panel-color, rgba(0, 0, 0, 0.88));
+        }
+        .login-layout { display: block; }
+        .login-main-column { min-width: 0; text-align: center; }
+        #login-title { margin-bottom: 8px; font-size: 32px; color: #e7c778; }
+        #login-subtitle { margin-bottom: 14px; font-size: 18px; color: #eee; }
+        #login-description { margin-bottom: 24px; line-height: 1.7; color: #bbb; white-space: pre-line; }
+        #login-footer {
+            position: absolute;
+            /* top: calc(100% + 14px); */
+            left: 50%;
+            width: max-content;
+            max-width: min(460px, 92vw);
+            transform: translateX(-50%);
+            color: rgba(255,255,255,.78);
+            font-size: 12px;
+            line-height: 1.6;
+            text-align: center;
+            pointer-events: auto;
+        }
+        #login-footer p { margin: 0; }
+        #login-footer p + p { margin-top: 6px; }
+        /* 存档按浏览器 profile + origin 隔离：底部小字显示当前源，便于自查“存档不见”。 */
+        #login-origin-note { margin-top: 8px !important; font-size: 10px; color: rgba(255,255,255,.45); word-break: break-all; }
+        #login-footer a { color: inherit; text-decoration: none; }
+        #login-footer a:hover, #login-footer a:focus-visible { color: #e7c778; text-decoration: underline; }
+        #login-screen.in-game #login-footer { display: none; }
+
+        /* 新建角色资料、读档、手动存档和覆盖确认均在独立小窗中执行。 */
+        #save-picker-modal, #new-game-profile-modal, #overwrite-confirm-modal {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            display: grid;
+            place-items: center;
+            padding: 20px;
+            background: rgba(0,0,0,.56);
+        }
+        #overwrite-confirm-modal { z-index: 3; background: rgba(0,0,0,.72); }
+        .save-picker-panel {
+            position: relative;
+            display: grid;
+            gap: 12px;
+            width: min(640px, 94vw);
+            max-height: min(78vh, 650px);
+            padding: 26px;
+            overflow: auto;
+            border: 1px solid rgba(218,185,112,.48);
+            border-radius: 12px;
+            background: rgba(15,15,18,.95);
+            box-shadow: 0 20px 64px rgba(0,0,0,.72);
+            color: #eee;
+        }
+        .save-slot-option { position: relative; }
+        .save-slot-delete {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            padding: 3px 9px;
+            border: 1px solid rgba(255,120,120,.45);
+            border-radius: 4px;
+            background: rgba(60,16,16,.6);
+            color: #ffb3b3;
+            font: inherit;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .save-slot-delete:hover, .save-slot-delete:focus-visible {
+            background: rgba(120,26,26,.8);
+            color: #fff;
+            outline: none;
+        }
+        .new-game-profile-panel { width: min(380px, 94vw); }
+        .overwrite-confirm-panel { width: min(420px, 92vw); }
+        #save-picker-title, #new-game-profile-title, #overwrite-confirm-title { margin: 0; padding-right: 28px; color: #e7c778; font-size: 21px; }
+        #save-picker-close, #new-game-profile-close {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            border: 0;
+            background: none;
+            color: #ddd;
+            font-size: 26px;
+            cursor: pointer;
+        }
+        #new-game-profile {
+            display: grid;
+            gap: 10px;
+            margin: 0;
+            width: min(300px, 100%);
+            color: #eee;
+            text-align: left;
+        }
+        .new-game-field { display: grid; grid-template-columns: 48px 1fr; gap: 8px; align-items: center; font-size: 13px; }
+        .new-game-field input {
+            min-width: 0;
+            padding: 8px 9px;
+            border: 1px solid rgba(255,255,255,.28);
+            border-radius: 4px;
+            background: rgba(0,0,0,.42);
+            color: #fff;
+            font: inherit;
+        }
+        .new-game-gender { display: flex; align-items: center; gap: 12px; margin: 0; padding: 0; border: 0; }
+        .new-game-gender legend { padding: 0; font-size: 13px; }
+        .new-game-gender label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 13px; }
+        #new-game-gender-note { min-height: 18px; margin: 0; color: #ffd166; font-size: 12px; line-height: 1.4; }
+        .login-actions { display: none; gap: 12px; justify-items: center; opacity: 0; transition: opacity 0.3s ease-in; }
+        .login-action {
+            width: min(230px, 100%);
+            white-space: nowrap;
+        }
+        .login-action, .save-picker-confirm, .save-picker-cancel {
+            padding: 12px 18px;
+            border: 1px solid rgba(255,255,255,.18);
+            border-radius: 6px;
+            color: #fff;
+            background: #4b6728;
+            font: inherit;
+            cursor: pointer;
+        }
+        /* 登录按钮：与内部弹窗金黄（#e7c778）同色系，70% 半透明 + 投影；
+           运行时 buttonColor 经 LoginMenuCore 统一转 70% 透明度覆盖。 */
+        .login-action {
+            background: rgba(231,199,120,.7);
+            box-shadow: 0 4px 12px rgba(0,0,0,.35);
+        }
+        .save-picker-cancel { background: rgba(255,255,255,.12); }
+        #overwrite-confirm-accept.danger { background: #8a342f; }
+        .save-picker-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .login-action:disabled, .save-picker-confirm:disabled, .save-picker-cancel:disabled {
+            cursor: not-allowed;
+            opacity: .5;
+            filter: grayscale(1);
+        }
+        .login-action:not(:disabled):hover, .save-picker-confirm:not(:disabled):hover, .save-picker-cancel:not(:disabled):hover { filter: brightness(1.18); }
+        /* 手柄/键盘导航焦点高亮：程序 focus() 在鼠标输入模态下不渲染浏览器默认
+           outline，系统菜单摇杆导航看不到选中项——必须显式定义焦点样式。 */
+        .login-action:focus, .save-picker-confirm:focus, .save-picker-cancel:focus,
+        .save-slot-option:focus, #overwrite-confirm-modal button:focus {
+            outline: 2px solid rgba(255, 255, 255, .9);
+            outline-offset: 1px;
+            filter: brightness(1.18);
+        }
+        .save-slot-option:focus { background: rgba(255, 255, 255, .07); }
+        /* 按场景分列（用户裁定）：登录=继续/开始/读取/退出；游戏内=回到游戏/手动存档/读取/退出 */
+        #login-manual-save, #login-return-game,
+        #login-screen.in-game #login-continue, #login-screen.in-game #login-start { display: none; }
+        /* 存档迁移（导入/导出）仅登录场景提供：游戏进行中迁移会与运行时状态脱节 */
+        #login-screen.in-game #login-export-save, #login-screen.in-game #login-import-save { display: none; }
+        #login-screen.in-game #login-manual-save, #login-screen.in-game #login-return-game { display: block; }
+        #save-slots { display: none; gap: 9px; min-width: 0; text-align: left; }
+        #save-slots.visible { display: grid; }
+        #save-slot-browser-label { color: #e7c778; font-size: 14px; }
+        #save-picker-message { min-height: 18px; margin: 0; color: #ffd166; font-size: 12px; line-height: 1.5; }
+        #overwrite-confirm-message { margin: 2px 0 6px; color: #ddd; font-size: 14px; line-height: 1.7; }
+        @media (max-width: 540px) {
+            #save-picker-modal, #new-game-profile-modal, #overwrite-confirm-modal { padding: 12px; }
+            .save-picker-panel { padding: 20px 16px; max-height: 86vh; }
+        }
+        .save-slot-browser {
+            border: 1px solid rgba(194,157,86,.45); background: linear-gradient(135deg, rgba(20,18,15,.97), rgba(43,35,25,.97));
+            box-shadow: inset 0 0 32px rgba(0,0,0,.3); border-radius: 3px;
+        }
+        .save-slot-summary {
+            padding: 9px 12px; border-bottom: 1px solid rgba(194,157,86,.28); color: #d8c49a;
+            font-size: 13px; letter-spacing: .04em;
+        }
+        #save-slot-list { max-height: 390px; overflow-y: auto; padding: 6px; }
+        .save-slot-group {
+            padding: 10px 7px 5px; color: #d5b770; font-size: 12px; font-weight: bold;
+            letter-spacing: .1em; text-transform: uppercase;
+        }
+        .save-slot-option {
+            display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 11px; min-height: 76px;
+            margin: 3px 0; padding: 5px; border: 1px solid transparent; border-left: 3px solid transparent;
+            background: rgba(255,255,255,.025); color: #eee; cursor: pointer; outline: none;
+            transition: background .15s ease, border-color .15s ease;
+        }
+        .save-slot-option:hover, .save-slot-option:focus, .save-slot-option.selected {
+            background: linear-gradient(90deg, rgba(194,157,86,.28), rgba(194,157,86,.06));
+            border-color: rgba(218,185,112,.55); border-left-color: #d9b56b;
+        }
+        .save-slot-option.disabled { color: #777; cursor: not-allowed; filter: grayscale(.8); opacity: .7; }
+        .save-slot-option.disabled:hover { background: rgba(255,255,255,.025); border-color: transparent; border-left-color: transparent; }
+        .save-slot-preview { position: relative; overflow: hidden; min-height: 66px; background: linear-gradient(135deg, #65513a, #202b23); }
+        .save-slot-preview::after { content: ''; position: absolute; inset: 0; border: 1px solid rgba(255,255,255,.12); pointer-events: none; }
+        .save-slot-preview img { width: 100%; height: 100%; min-height: 66px; display: block; object-fit: cover; }
+        .save-slot-type { position: absolute; left: 0; bottom: 0; padding: 3px 6px; background: rgba(11,10,8,.82); color: #e2c27b; font-size: 11px; }
+        .save-slot-details { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+        .save-slot-title { overflow: hidden; color: #f0e5c8; font-size: 14px; font-weight: bold; text-overflow: ellipsis; white-space: nowrap; }
+        .save-slot-location { margin-top: 2px; color: #c5bca9; font-size: 12px; }
+        .save-slot-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; color: #91897c; font-size: 11px; }
+        .save-slot-meta time { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+        @media (max-width: 540px) {
+            #save-slot-list { max-height: 330px; }
+            .save-slot-option { grid-template-columns: 100px minmax(0, 1fr); gap: 8px; }
+            .save-slot-preview, .save-slot-preview img { min-height: 58px; }
+            .save-slot-meta { display: block; }
+            .save-slot-meta time { display: block; margin-top: 2px; text-align: left; }
+        }
+        #save-slot-info { min-height: 26px; color: #aaa; font-size: 12px; line-height: 1.5; }
+        #login-message { min-height: 22px; margin-top: 14px; color: #ffd166; }
+        /* 系统菜单音频设置：仅游戏内显示；音乐/音效独立开关 + 音量滑杆，随 AudioManager 持久化 */
+        #login-audio-settings { display: none; margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(194,157,86,.35); }
+        #login-screen.in-game #login-audio-settings { display: block; }
+        .audio-setting-row {
+            display: grid; grid-template-columns: 46px 40px minmax(0, 1fr) 44px;
+            gap: 9px; align-items: center; margin: 9px 0;
+        }
+        .audio-setting-label { color: #e7c778; font-size: 14px; text-align: left; }
+        .audio-setting-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: #d9b56b; cursor: pointer; }
+        .audio-setting-row input[type="range"] { width: 100%; accent-color: #d9b56b; cursor: pointer; }
+        /* 关闭游戏界面行：仅标签 + 勾选（无音量滑杆），标签列放宽容纳六字 */
+        .ui-chrome-setting-row { grid-template-columns: auto 40px; }
+        /* 截图模式：隐藏触屏 DOM 按钮（摇杆/动作键/快捷栏）；画布 UI 由场景 flag 门控 */
+        body.ui-chrome-hidden #touch-controls { display: none !important; }
+        .audio-volume-value { color: #c5bca9; font-size: 12px; text-align: right; }
+        #login-close { display: none; position: absolute; right: 12px; top: 8px; border: 0; background: none; color: #ddd; font-size: 26px; cursor: pointer; }
+        #login-screen.in-game #login-close { display: block; }
+        #loading-screen { display: none; z-index: 9000; }

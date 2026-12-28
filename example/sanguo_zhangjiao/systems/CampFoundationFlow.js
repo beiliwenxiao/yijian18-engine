@@ -36,15 +36,14 @@
  * S02 为首个接入方。
  */
 
-import { isInsideCampRadius, validateVertices } from './CampFenceRing.js';
+import { isInsideCampRadius } from './CampFenceRing.js';
 import { SquadNavigationCache, CollisionShapeProbe } from '../../../src/systems/SquadNavigationCache.js';
-import { InventoryComponent } from '../../../src/ecs/components/InventoryComponent.js';
 import { CampUpgradeTransportFlow } from './CampUpgradeTransportFlow.js';
-import { CampFenceFortificationFlow, cloneData, FENCE_NAV_ROUTE_BUDGET_PER_FRAME } from './CampFenceFortificationFlow.js';
+import { CampFenceFortificationFlow } from './CampFenceFortificationFlow.js';
 import { CampSitePlacementFlow } from './CampSitePlacementFlow.js';
-
-
-
+import { CampProductionStashFlow } from './CampProductionStashFlow.js';
+import { CampInteractTowerFlow } from './CampInteractTowerFlow.js';
+import { CampLifecycleBlueprintFlow } from './CampLifecycleBlueprintFlow.js';
 
 export class CampFoundationFlow {
   /**
@@ -233,6 +232,10 @@ export class CampFoundationFlow {
     this.fenceFortification = new CampFenceFortificationFlow(this);
     // B3-13 子模块：营址放置与预览绘制（状态字段仍在本实例，原方法保留薄委托）
     this.sitePlacement = new CampSitePlacementFlow(this);
+      // B3-13 子模块：工位生产与仓库 + 交互与箭塔 + 生命周期与蓝图门槛（状态留本实例，原方法保留薄委托）
+    this.productionStash = new CampProductionStashFlow(this);
+    this.interactTower = new CampInteractTowerFlow(this);
+    this.campLifecycle = new CampLifecycleBlueprintFlow(this);
   }
 
   // ─── 建筑蓝图 / 营地等级升级（L1/L2/L3） ─────────────────────────────────
@@ -309,21 +312,7 @@ export class CampFoundationFlow {
   // ─── 升级演出（播放位置 = 营地中心；可配 performanceImage 图片，缺省内置动效） ───
 
   /** 演出锚点解析：S02 选址世界坐标 → 粮账营地坐标 → 营心回退（与蓝图实例中心同口径）。 */
-  _resolveCampPerformanceCenter(campId = null) {
-    const id = this._resolveCampId(campId);
-    const camp = this.scene.foodLedgerSystem?.getCamp?.(id) || null;
-    const site = id === (this.defaultCampId || 'camp.s02.field') ? (this._campState()?.site || null) : null;
-    if (site?.world && Number.isFinite(Number(site.world.x)) && Number.isFinite(Number(site.world.y))) {
-      return { x: Number(site.world.x), y: Number(site.world.y) };
-    }
-    if (camp?.position && Number.isFinite(Number(camp.position.x)) && Number.isFinite(Number(camp.position.y))) {
-      return { x: Number(camp.position.x), y: Number(camp.position.y) };
-    }
-    const fallback = this.getCampCenter();
-    return fallback && Number.isFinite(Number(fallback.x)) && Number.isFinite(Number(fallback.y))
-      ? { x: Number(fallback.x), y: Number(fallback.y) }
-      : null;
-  }
+  _resolveCampPerformanceCenter(...args) { return this.campLifecycle._resolveCampPerformanceCenter(...args); }
 
   /**
    * 开启升级演出窗口：记录播放锚点（营地中心）与时长。
@@ -419,104 +408,14 @@ export class CampFoundationFlow {
    * @param {{x:number,y:number}|null} pos - 营地中心（世界坐标）
    * @param {{level?:number}} [options] - 营地等级（庇护所=1，军营营帐=2）
    */
-  registerFieldCamp(pos = null, { level = 1 } = {}) {
-    const scene = this.scene;
-    const ledger = scene.foodLedgerSystem;
-    if (!ledger?.registerCamp) return null;
-    const campId = this.campId || this.defaultCampId;
-    const hasPos = pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y));
-    const blueprint = this.getCampBlueprint(level);
-    const result = ledger.registerCamp({
-      campId,
-      level,
-      stock: null,
-      // V3：营归玩家（ownerArmyId 优先，不靠 faction 判定）——归属军团 = companionRule.armyId
-      ownerArmyId: this._getPlayerArmyId?.() || null,
-      ownerFactionId: 'player',
-      // 建筑蓝图声明的基础粮草上限（缺省回退旧线性公式）
-      baseCapacity: blueprint?.capacity?.food != null ? Math.floor(Number(blueprint.capacity.food)) : null,
-      // 营地落点（世界坐标）同步进粮账：大地图营地标与押运目标跟随实际选址营心，
-      // 不再钉死在 game.project.json 的初始锚点。
-      position: hasPos ? { x: Number(pos.x), y: Number(pos.y) } : null,
-      sceneId: scene.currentSceneId || null
-    });
-    this.campId = campId;
-    if (hasPos) {
-      this.position = { x: Number(pos.x), y: Number(pos.y) };
-    }
-    // 营地 id/坐标回写宿主（S02 军粮转运等读 _campSupplyCampId 的既有消费方零改动）
-    this._onCampRegistered?.(campId, this.position);
-    // 营地归属军团必须同时进粮草账本，否则粮仓转运/粮草条军团段一律 armyUnavailable
-    this._ensurePlayerArmy?.();
-    scene.syncCampContainers?.();
-    scene.syncWarLogisticsState?.();
-    return result;
-  }
+  registerFieldCamp(...args) { return this.campLifecycle.registerFieldCamp(...args); }
 
   /**
    * 军团扎营命令完工入口（onConstructionComplete('camp') 分支委托）。
    * 全军 hold/营地中心归属 ArmyCommandSystem 施工链，这里只做落成编排。
    * @param {{x:number,y:number}} builtPos - 营地落成点
    */
-  handleCampCompleted(builtPos) {
-    const scene = this.scene;
-    this.registerFieldCamp(builtPos);
-    // 扎营选址并入营地状态（2026-12-11 选址）：世界营心+外形+半径随 storyState.s02Camp.site
-    // 持久化——M3 模板实例化/程序化栅栏的唯一锚点；读档重放按此重立。
-    if (this._campSiteChoice) {
-      this._setCampState({ site: cloneData(this._campSiteChoice) });
-    }
-    // 营地等级事实初始化（模板 spawnWhen 的 false 门需要显式字段存在）
-    try {
-      const blackboard = scene.gameLoader?.blackboard;
-      const story = blackboard?.get?.('storyState') || null;
-      if (blackboard && story && story.s02CampL2 === undefined) {
-        blackboard.set('storyState', { ...story, s02CampL2: false, s02CampL3: false });
-      }
-    } catch (error) { /* 忽略 */ }
-    // M4：制皮架子工位随扎营播种（结构仅数据；视觉为 camp-tanning-rack placement，
-    // 工位解析走 structures→stations 既有约定，与 upgradeCamp 播种铁匠铺同款）
-    try {
-      scene.constructionSystem?.seedStructures?.([
-        { siteId: 'site.s02.tannery', definitionId: 'construction.camp.tannery' }
-      ]);
-    } catch (error) {
-      console.warn('[CampFoundationFlow] 制皮工位播种失败', error);
-    }
-    // M5：营地容量对账（剧情粮仓计入粮仓数；帅帐 level 提升驻军容量）
-    this._syncCampCapacity();
-    // 程序化栅栏（2026-12-11 D4-A）：按选址外形/半径成圈，替代「8 秒后 20 段固定营栅」演出；
-    // walls 事实随栅栏提交（账本链保留，固定营栅 placement 已从场景废弃）
-    this._buildCampSiteFence();
-    if (this.campLaidTip) {
-      scene._showScreenTip?.(this.campLaidTip.text, { title: this.campLaidTip.title });
-    }
-    // 主动扎营落成 = 一次过夜休整：结算随军俘虏招降（同日幂等）。
-    const recruited = scene.prisonerSystem?.recruitOvernight?.({
-      armyId: scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.()
-    });
-    if (recruited?.ok === true && Number(recruited.processed) > 0) {
-      scene._showScreenTip?.(
-        `俘虏招降：成功 ${recruited.recruited} 人，逃跑 ${recruited.escaped} 人，剩余 ${recruited.remaining} 人。`,
-        { title: '过夜招降' }
-      );
-    } else if (recruited?.code === 'legionFull') {
-      scene._showScreenTip?.(recruited.message || '当前已达领兵上限，无法招降。', { title: '俘虏' });
-    } else if (recruited?.code === 'insufficientResources') {
-      scene._showScreenTip?.('军粮或军饷不足，今夜无法招降俘虏。', { title: '俘虏' });
-    }
-    this._runBatches();
-    if (this._blueprintContentMode === 'blueprint') {
-      void this._syncCampBlueprintInstance(this.campId, 1).catch(error => {
-        console.warn('[CampFoundationFlow] 营地蓝图实例化失败', error);
-      });
-    }
-    try {
-      scene.gameLoader?.triggerSystem?.fire?.(this.campLaidEvent, { x: builtPos?.x, y: builtPos?.y });
-    } catch (error) {
-      console.warn(`[CampFoundationFlow] ${this.campLaidEvent} fire failed`, error?.message || error);
-    }
-  }
+  handleCampCompleted(...args) { return this.campLifecycle.handleCampCompleted(...args); }
 
   /**
    * 程序化栅栏（2026-12-11 D4-A）：扎营落成按选址外形/半径一次成圈（不扣材料——
@@ -526,51 +425,12 @@ export class CampFoundationFlow {
    */
   _buildCampSiteFence(...args) { return this.fenceFortification._buildCampSiteFence(...args); }
 
-  /** 立起批次：批内 退场→事实→spawn 顺序执行；批次间按 delayMs 演出间隔错开。 */  _runBatches() {
-    for (const batch of this.batches) {
-      const delayMs = Math.max(0, Math.floor(Number(batch?.delayMs) || 0));
-      if (delayMs > 0) {
-        this.scene.resourceScope?.setTimeout?.(() => {
-          void this._runBatch(batch).catch(error => {
-            console.warn('[CampFoundationFlow] 批次立起失败', batch?.fact, error);
-          });
-        }, delayMs);
-      } else {
-        void this._runBatch(batch).catch(error => {
-          console.warn('[CampFoundationFlow] 批次立起失败', batch?.fact, error);
-        });
-      }
-    }
-  }
+  /** 立起批次：批内 退场→事实→spawn 顺序执行；批次间按 delayMs 演出间隔错开。 */  _runBatches(...args) { return this.campLifecycle._runBatches(...args); }
 
-  async _runBatch(batch) {
-    if (!batch?.fact) return;
-    const placements = this.scene.context?.services?.placements;
-    for (const tombstone of Array.isArray(batch.tombstones) ? batch.tombstones : []) {
-      // 幂等退场：读档重入 placementNotFound 安全（S02 施粥桌退场同款）
-      Promise.resolve(placements?.tombstonePlacement?.(tombstone.id, { reason: tombstone.reason }))
-        .catch(() => {});
-    }
-    await this._submitFact(batch.fact);
-    for (const group of Array.isArray(batch.groups) ? batch.groups : []) {
-      await Promise.resolve(placements?.spawn?.({ group })).catch(error => {
-        console.warn('[CampFoundationFlow] placement spawn failed', group, error);
-      });
-    }
-  }
+  _runBatch(...args) { return this.campLifecycle._runBatch(...args); }
 
   /** 剧情事实提交（state.transaction；幂等由事务 when 门与 operationId 账本共同保证）。 */
-  async _submitFact(definitionId) {
-    const gateway = this.scene.sceneRuntime?.commandGateway;
-    const actorRef = this.scene.playerEntity?.id;
-    if (!gateway || !actorRef) return { ok: false, code: 'commandGatewayUnavailable' };
-    return gateway.execute({
-      intentType: 'state.transaction',
-      actorRef,
-      operationId: `story:${definitionId}:campfoundation:${++this._factSequence}`,
-      payload: { definitionId }
-    });
-  }
+  _submitFact(...args) { return this.campLifecycle._submitFact(...args); }
 
   // ─── M1：庇护所 → 军营营帐升级链 ─────────────────────────────────────────
 
@@ -579,90 +439,7 @@ export class CampFoundationFlow {
    * 前置校验 → ConstructionSystem.start 材料托管开工；工期由场景 construction ticker 推进。
    * @param {{siteId?:string, definitionId?:string}} [params] - 触发器透传（以配置为准）
    */
-  startBarracksTentUpgrade(params = {}) {
-    const scene = this.scene;
-    const config = this.tentUpgrade;
-    if (!config) return { ok: false, code: 'tentUpgradeUnavailable' };
-    // 蓝图内容模式：S02 营地 L1→L2 由战后「营地交接」一键升级（蓝图增量替换）推进，
-    // 旧「小庇护所单独施工升营帐」会绕过蓝图差分并留下无实体营帐事实，入口统一关闭。
-    if (this._blueprintContentMode === 'blueprint') {
-      scene._showScreenTip?.('军营升级由战后营地交接统一推进，无需单独搭建营帐。', { title: '营地升级' });
-      return { ok: true, status: 'blocked', code: 'campUpgradeByBlueprint' };
-    }
-    const construction = scene.constructionSystem;
-    if (!construction) return { ok: false, code: 'constructionUnavailable' };
-    const blackboard = scene.gameLoader?.blackboard;
-    const story = blackboard?.get?.('storyState') || {};
-    if (story[config.campLaidFact] !== true) {
-      scene._showScreenTip?.('先完成扎营，营寨立起后才能升级营帐。', { title: '营寨未立' });
-      return { ok: true, status: 'blocked', code: 'campNotLaid' };
-    }
-    if (story[config.builtFactKey] === true) {
-      scene._showScreenTip?.('军营营帐已经立起。', { title: '营帐已升级' });
-      return { ok: true, status: 'blocked', code: 'tentAlreadyBuilt' };
-    }
-    const siteId = config.siteId;
-    if (construction.getStructure(siteId)) {
-      scene._showScreenTip?.('军营营帐已经立起。', { title: '营帐已升级' });
-      return { ok: true, status: 'blocked', code: 'tentAlreadyBuilt' };
-    }
-    const existing = construction.getPending(siteId);
-    if (existing?.status === 'active') {
-      // M6：再次交互=取消施工（材料全额退款，幂等；refundPending 走 retryRefund）——
-      // 清偿 M1 遗留「无取消入口」；误触代价仅工期（材料不损失）
-      const cancelResult = construction.cancel(siteId, 'playerCancelled');
-      if (cancelResult?.ok === true) {
-        scene._showScreenTip?.('营帐施工已取消，托管材料全额退回背包。', { title: '施工取消' });
-        void this._requestCheckpoint('checkpoint.s02.barracksTentCancelled').catch(error => {
-          console.warn('[CampFoundationFlow] 营帐取消检查点失败', error);
-        });
-        return { ok: true, status: 'cancelled', code: 'tentCancelled' };
-      }
-      scene._showScreenTip?.(
-        `营帐施工进度 ${Math.floor(existing.progress * 100)}%，暂时无法取消（${cancelResult?.code || 'unknown'}）。`,
-        { title: '正在施工' }
-      );
-      return { ok: true, status: 'blocked', code: 'tentConstructionActive', progress: existing.progress };
-    }
-    const inventory = scene.playerEntity?.getComponent?.('inventory');
-    const attempt = Math.max(0, Math.floor(Number(story.s02Camp?.tentAttempts) || 0)) + 1;
-    const operationId = `construction:s02:barracksTent:${attempt}`;
-    const result = construction.start({
-      characterId: scene.playerEntity?.id,
-      inventory,
-      definitionId: config.definitionId,
-      siteId,
-      operationId,
-      context: { sceneId: scene.currentSceneId }
-    });
-    if (!result?.ok) {
-      const messages = {
-        materialsRequired: `材料不足：缺少 ${result.itemId} × ${result.quantity}。材料未扣除。`,
-        proficiencyRequired: `营建熟练度不足：需要 ${result.required} 级，当前 ${result.actual} 级。材料未扣除。`,
-        toolRequired: '缺少施工所需工具。材料未扣除。',
-        toolReserved: '工具正在另一处施工中使用。材料未扣除。',
-        invalidSite: '此处不允许升级营帐。材料未扣除。',
-        siteOccupied: '军营营帐已经立起。'
-      };
-      scene._showScreenTip?.(
-        messages[result.code] || `施工未开始：${result.code || 'unknown'}。材料未扣除。`,
-        { title: '前置不足' }
-      );
-      return result;
-    }
-    if (blackboard) {
-      blackboard.set('storyState', {
-        ...story,
-        s02Camp: { ...(story.s02Camp || {}), tentAttempts: attempt },
-        lastCheckpointId: 'checkpoint.s02.barracksTentStart'
-      });
-    }
-    scene._showScreenTip?.(
-      `开始搭建军营营帐，预计 ${Math.ceil(result.duration)} 秒完成。`,
-      { title: '升级营帐' }
-    );
-    return result;
-  }
+  startBarracksTentUpgrade(...args) { return this.campLifecycle.startBarracksTentUpgrade(...args); }
 
   /**
    * 施工终态结算（场景 construction ticker 在 update(dt) 产出 terminal 后委托）。
@@ -673,111 +450,13 @@ export class CampFoundationFlow {
    * @param {Object|null} rollback - 场景 ticker 在终态前捕获的回滚快照
    * @returns {boolean} 是否消费了本流管理的终态
    */
-  async handleCampConstructionTerminal(terminalResults, rollback = null) {
-    if (!Array.isArray(terminalResults) || terminalResults.length === 0) return false;
-    const scene = this.scene;
-    const tentResult = this.tentUpgrade
-      ? terminalResults.find(entry => (entry?.structure?.siteId || entry?.siteId) === this.tentUpgrade.siteId)
-      : null;
-    const buildResults = terminalResults.filter(entry => {
-      const siteId = entry?.structure?.siteId || entry?.siteId || '';
-      return typeof siteId === 'string' && siteId.startsWith('site.camp.')
-        && entry?.status === 'completed';
-    });
-    if (!tentResult && buildResults.length === 0) return false;
-    scene._constructionCheckpointBusy = true;
-    let consumed = false;
-    try {
-      if (tentResult) {
-        consumed = (await this._settleBarracksTent(tentResult, rollback)) || consumed;
-      }
-      if (buildResults.length > 0) {
-        for (const result of buildResults) {
-          const siteId = result?.structure?.siteId || result?.siteId;
-          const info = this._campState()?.buildings?.[siteId];
-          if (!info) continue;
-          this._spawnCampBuildingEntity(siteId, info);
-        }
-        // M5：粮仓/营房落成 → 容量对账（粮仓+500 存储上限、营房+100 驻军容量）
-        this._syncCampCapacity();
-        scene._showScreenTip?.('营建完工，工事已经立起。', { title: '营建完成' });
-        await this._requestCheckpoint('checkpoint.camp.buildingBuilt');
-        consumed = true;
-      }
-      return consumed;
-    } catch (error) {
-      // 检查点/结算失败：材料、施工、剧情状态整体回滚（S10 施工终态同款）
-      scene.s10ConstructionCoordinator?._restoreConstructionRollback?.(
-        rollback, [`${tentResult?.operationId || ''}:refund`]
-      );
-      scene._showScreenTip?.(`营建结算失败：${error?.message || error}，材料与施工状态已回滚。`, {
-        title: '保存失败'
-      });
-      return true;
-    } finally {
-      scene._constructionCheckpointBusy = false;
-    }
-  }
+  handleCampConstructionTerminal(...args) { return this.campLifecycle.handleCampConstructionTerminal(...args); }
 
   /** 营帐升级终态结算（M1 逻辑原样内聚）。 */
-  async _settleBarracksTent(result, rollback) {
-    const scene = this.scene;
-    const config = this.tentUpgrade;
-    if (result?.status === 'refundPending') {
-      scene._showScreenTip?.('施工已取消，但背包暂时无法容纳退回材料。清理空间后再次交互。', {
-        title: '材料等待退回'
-      });
-      return true;
-    }
-    if (result?.status !== 'completed') {
-      scene._showScreenTip?.(`营帐施工中断：${result?.code || 'cancelled'}。托管材料已退回。`, {
-        title: '施工中断'
-      });
-      return true;
-    }
-    const factResult = await this._submitFact(config.tentFact);
-    if (factResult?.ok !== true && factResult?.code !== 'preconditionFailed') {
-      // 事实提交失败：材料/施工/剧情状态整体回滚（庇护所保持原样）
-      scene.s10ConstructionCoordinator?._restoreConstructionRollback?.(
-        rollback, [`${result.operationId}:refund`]
-      );
-      scene._showScreenTip?.(`营帐结算失败：${factResult?.code || 'unknown'}。材料与施工状态已回滚。`, {
-        title: '结算失败'
-      });
-      return true;
-    }
-    // 外观换装：tombstone 先入存档链（随本次检查点落盘），spawn 幂等可重入
-    await Promise.resolve(
-      scene.context?.services?.placements?.tombstonePlacement?.(
-        config.shelterPlacementId, { reason: 'barracksTentUpgraded' }
-      )
-    ).catch(error => {
-      console.warn('[CampFoundationFlow] 庇护所退场失败（事实已提交，读档可对账）', error);
-    });
-    await Promise.resolve(
-      scene.context?.services?.placements?.spawn?.({ group: config.tentGroup })
-    ).catch(error => {
-      console.warn('[CampFoundationFlow] 军营营帐生成失败（事实已提交，读档可对账）', error);
-    });
-    // 营地等级统一由建筑蓝图升级链（S02：战后营地交接）推进；旧营帐施工不再直接把
-    // 粮账等级跳到 L2，仅完成营帐外观/事实切换，避免与 L2 模板内容门控错位。
-    this._syncCampCapacityFor(this.campId || this.defaultCampId, {});
-    scene._showScreenTip?.('军营营帐立起：庇护所升格为帅帐。', {
-      title: '营帐落成'
-    });
-    await this._requestCheckpoint('checkpoint.s02.barracksTentBuilt');
-    return true;
-  }
+  _settleBarracksTent(...args) { return this.campLifecycle._settleBarracksTent(...args); }
 
   /** 检查点保存（失败由调用方回滚；S10 施工终态同款）。 */
-  async _requestCheckpoint(checkpointId) {
-    const saved = await this.scene.requestAutoSave?.({
-      reason: 'checkpoint',
-      checkpointId,
-      sceneId: this.scene.currentSceneId
-    });
-    if (!saved?.ok) throw new Error(saved?.message || saved?.errors?.[0]?.message || 'checkpointFailed');
-  }
+  _requestCheckpoint(...args) { return this.campLifecycle._requestCheckpoint(...args); }
 
   // ─── M2：营地营建（锚点吸附 + 栅栏环） ───────────────────────────────────
 
@@ -875,50 +554,7 @@ export class CampFoundationFlow {
    * 营建面板数据快照（逐帧投影；CampBuildPanel 数据源）。
    * 建筑行含材料缺口预览与施工进度；栅栏区含材质/形状/半径与调整态。
    */
-  getPanelSnapshot() {
-    const scene = this.scene;
-    const construction = scene.constructionSystem;
-    const inventory = scene.playerEntity?.getComponent?.('inventory');
-    const campState = this._campState() || {};
-    // viaDecree 的建筑（如营地箭塔）入口已迁至政令页，不在营建页列表重复出现
-    const buildings = this.buildables.filter(buildable => buildable.viaDecree !== true).map(buildable => {
-      const definition = construction?.getDefinition?.(buildable.definitionId) || null;
-      const instances = Object.keys(campState.buildings || {})
-        .filter(siteId => campState.buildings[siteId]?.key === buildable.key);
-      const pendingSiteId = instances.find(siteId => construction?.getPending?.(siteId)?.status === 'active')
-        || (this.buildMode?.kind === 'anchor' && this.buildMode.key === buildable.key
-          ? 'placement' : null);
-      const pending = pendingSiteId && pendingSiteId !== 'placement'
-        ? construction?.getPending?.(pendingSiteId) : null;
-      const costs = Array.isArray(definition?.costs) ? definition.costs.map(entry => ({
-        itemId: entry.itemId,
-        quantity: entry.quantity,
-        owned: Math.max(0, Math.floor(Number(inventory?.getItemCount?.(entry.itemId)) || 0))
-      })) : [];
-      const missing = costs.some(entry => entry.owned < entry.quantity);
-      return {
-        key: buildable.key,
-        name: definition?.name || buildable.name || buildable.key,
-        costs,
-        duration: Math.ceil(Number(definition?.duration) || 0),
-        instances: instances.length,
-        pendingProgress: pending ? pending.progress : null,
-        disabled: missing === true || pending != null || this.buildMode != null,
-        disabledReason: missing ? '材料不足' : (pending ? '施工中' : '')
-      };
-    });
-    const fence = this._fenceSnapshot(campState);
-    return {
-      campReady: this.isCampReady(),
-      buildMode: this.buildMode ? {
-        kind: this.buildMode.kind,
-        hint: this._buildModeHint()
-      } : null,
-      buildings,
-      fence,
-      campUpgrade: this.getCampUpgradeSnapshot({ campId: this.campId })
-    };
-  }
+  getPanelSnapshot(...args) { return this.interactTower.getPanelSnapshot(...args); }
 
   /**
    * 解析当前生效的栅栏材质表（编辑器预览/内容库/运行时同源，2026-12-25 栅栏材质资产化）：
@@ -929,76 +565,22 @@ export class CampFoundationFlow {
 
   _fenceSnapshot(...args) { return this.fenceFortification._fenceSnapshot(...args); }
 
-  _buildModeHint() {
-    if (this.buildMode?.kind === 'anchor') {
-      const buildable = this.buildables.find(entry => entry.key === this.buildMode.key);
-      return `左键世界落点确认「${buildable?.name || this.buildMode.key}」位置（营地范围内自动吸附），面板「取消」退出。`;
-    }
-    if (this.buildMode?.kind === 'fence-place') return '左键世界确认按当前参数成圈，面板「取消」退出。';
-    if (this.buildMode?.kind === 'fence-adjust') return '调整栅栏环顶点与门位，完成后点「完成调整」。';
-    return '';
-  }
+  _buildModeHint(...args) { return this.interactTower._buildModeHint(...args); }
 
   /** 打开/关闭营建面板（军营营帐交互入口路由到此）。 */
-  toggleBuildPanel() {
-    const panel = this.scene.context?.ui?.campBuild;
-    if (!panel) {
-      this.scene._showScreenTip?.('营建面板尚未装配。', { title: '营建' });
-      return { ok: false, code: 'panelUnavailable' };
-    }
-    if (panel.visible === false && this.isCampReady() !== true) {
-      this.scene._showScreenTip?.('先完成扎营，才能开始营建。', { title: '营寨未立' });
-      return { ok: true, status: 'blocked', code: 'campNotLaid' };
-    }
-    panel.toggle();
-    return { ok: true, visible: panel.visible };
-  }
+  toggleBuildPanel(...args) { return this.interactTower.toggleBuildPanel(...args); }
 
   /** 进入单体建筑选址模式（面板「选址」回调）。 */
   startBuildPlacement(...args) { return this.sitePlacement.startBuildPlacement(...args); }
 
   /** 进入栅栏成圈模式（面板「成圈」回调；材质由 styleKey 指定）。 */
-  startFencePlacement(styleKey, { shape = 'circle', radius = null } = {}) {
-    if (this.buildMode) return { ok: false, code: 'buildModeBusy' };
-    if (!this._resolveFenceStyles()?.[styleKey]) return { ok: false, code: 'styleUnknown' };
-    this.buildMode = {
-      kind: 'fence-place',
-      styleKey,
-      shape: shape === 'square' ? 'square' : 'circle',
-      radius: Math.max(80, Math.min(this.campRadius, Number(radius) || Number(this.fenceConfig.defaultRadius) || 220))
-    };
-    return { ok: true };
-  }
+  startFencePlacement(...args) { return this.interactTower.startFencePlacement(...args); }
 
   /** 调整成圈预设参数（面板形状/半径控件回调；仅在成圈模式生效）。 */
-  setFenceDraft({ shape, radius } = {}) {
-    if (this.buildMode?.kind !== 'fence-place') return { ok: false, code: 'notPlacing' };
-    if (shape === 'circle' || shape === 'square') this.buildMode.shape = shape;
-    if (Number.isFinite(Number(radius))) {
-      this.buildMode.radius = Math.max(80, Math.min(this.campRadius, Number(radius)));
-    }
-    return { ok: true };
-  }
+  setFenceDraft(...args) { return this.interactTower.setFenceDraft(...args); }
 
   /** 进入栅栏调整模式（面板「调整布局」回调）。 */
-  enterFenceAdjust() {
-    if (this.buildMode) return { ok: false, code: 'buildModeBusy' };
-    const fence = this._campState()?.fence;
-    if (fence?.built !== true || !Array.isArray(fence.vertices)) {
-      this.scene._showScreenTip?.('先成圈栅栏，才能调整布局。', { title: '栅栏' });
-      return { ok: true, status: 'blocked', code: 'fenceNotBuilt' };
-    }
-    // 调整在草稿顶点上做，完成时一次性重建段实体与碰撞
-    this.buildMode = {
-      kind: 'fence-adjust',
-      styleKey: fence.style,
-      preset: fence.preset || this._campState()?.site?.shapeId || null,
-      vertices: fence.vertices.map(entry => [...entry]),
-      gateEdges: [...(fence.gates || [])],
-      selectedVertex: -1
-    };
-    return { ok: true };
-  }
+  enterFenceAdjust(...args) { return this.interactTower.enterFenceAdjust(...args); }
 
   /** 完成/取消建造模式（面板按钮回调）。 */
   confirmBuildMode(...args) { return this.sitePlacement.confirmBuildMode(...args); }
@@ -1021,17 +603,7 @@ export class CampFoundationFlow {
   _resolveBlueprintFenceShape(...args) { return this.fenceFortification._resolveBlueprintFenceShape(...args); }
 
   /** 旧档 site.shape → 蓝图营型 id（找不到同名/同预设时回退首个营型；已建成栅栏顶点不受影响）。 */
-  _resolveLegacySiteShapeId(level, site) {
-    const shapes = this._getBlueprintFenceShapes(level);
-    if (shapes.length === 0) return null;
-    const raw = typeof site?.shapeId === 'string' && site.shapeId
-      ? site.shapeId
-      : (typeof site?.shape === 'string' ? site.shape : '');
-    const matched = raw
-      ? shapes.find(shape => shape.id === raw || shape.preset === raw)
-      : null;
-    return matched?.id || shapes[0].id;
-  }
+  _resolveLegacySiteShapeId(...args) { return this.campLifecycle._resolveLegacySiteShapeId(...args); }
 
   /** 营型模板清单（面板 chips 数据源；含归一化轮廓顶点供小图标绘制；按蓝图对象缓存）。 */
   getCampSiteTemplates(...args) { return this.sitePlacement.getCampSiteTemplates(...args); }
@@ -1107,76 +679,10 @@ export class CampFoundationFlow {
   _confirmAnchorPlacement(...args) { return this.sitePlacement._confirmAnchorPlacement(...args); }
 
   /** 营地建筑实体（S10 工事实体同款：definition.imageId + 配置尺寸 + BuildingComponent）。 */
-  _spawnCampBuildingEntity(siteId, info) {
-    const scene = this.scene;
-    if (this._campBuildingEntities.has(siteId) && scene.entityStore?.all?.includes(this._campBuildingEntities.get(siteId))) {
-      return this._campBuildingEntities.get(siteId);
-    }
-    const buildable = this.buildables.find(entry => entry.key === info?.key);
-    const definition = scene.constructionSystem?.getDefinition?.(
-      buildable?.definitionId || ''
-    );
-    const structure = scene.constructionSystem?.getStructure?.(siteId);
-    if (!buildable || !definition) return null;
-    const existing = this._campBuildingEntities.get(siteId);
-    if (existing) {
-      scene.entityStore?.remove?.(existing);
-      try { existing?.destroy?.(); } catch (error) { /* best-effort */ }
-    }
-    const entity = scene.entityFactory?.createBuilding?.({
-      id: `camp-building-${siteId.replace(/[.:]/g, '-')}`,
-      name: definition.name,
-      buildingType: buildable.buildingType || 'generic',
-      position: { x: Number(info?.x) || 0, y: Number(info?.y) || 0 },
-      maxHp: structure?.maxDurability || definition.maxDurability,
-      hp: structure?.durability ?? structure?.maxDurability ?? definition.maxDurability,
-      team: 'friendly',
-      footprint: buildable.footprint || null,
-      colliderRadius: buildable.colliderRadius || 0,
-      controllable: buildable.controllable === true,
-      imageId: definition.imageId,
-      width: buildable.width || 96,
-      height: buildable.height || 96
-    });
-    if (entity) {
-      entity.tags = ['campBuilding', 'friendly'];
-      entity.campSiteId = siteId;
-      // M3 防御工事标记：敌方索敌目标池；箭塔（controllable）另标记 + 登记有人建筑席位
-      entity.campDefense = true;
-      if (buildable.controllable === true) entity.campTower = true;
-      // M4 生产工位标记：E 制作入口（工位配方选择 UI）
-      entity.campStationId = buildable.stationId || null;
-      // M5 后勤标记：粮仓存取入口
-      entity.campGranary = buildable.granary === true;
-      scene.entityStore?.add?.(entity);
-      this._campBuildingEntities.set(siteId, entity);
-      if (buildable.controllable === true && scene.mannedStructureAdapter) {
-        scene.mannedStructureAdapter.registerStructure(entity, {
-          vehicleType: 'mannedStructure:campTower',
-          seats: [
-            { id: 'operator', role: 'gunner', offset: [0, -40] },
-            { id: 'archer-1', role: 'gunner', offset: [0, -22] }
-          ]
-        });
-      }
-    }
-    return entity;
-  }
+  _spawnCampBuildingEntity(...args) { return this.campLifecycle._spawnCampBuildingEntity(...args); }
 
   /** 读档/进场对账：completed 的 site.camp.* 结构按 storyState 位置补实体（幂等）。 */
-  _ensureCampBuildEntities() {
-    const scene = this.scene;
-    const construction = scene.constructionSystem;
-    if (!construction || scene.currentSceneId !== 'S02') return;
-    const buildings = this._campState()?.buildings || {};
-    for (const structure of construction.getStructures()) {
-      if (typeof structure?.siteId !== 'string' || !structure.siteId.startsWith('site.camp.')) continue;
-      if (structure.status !== 'completed') continue;
-      const info = buildings[structure.siteId];
-      if (!info) continue;
-      this._spawnCampBuildingEntity(structure.siteId, info);
-    }
-  }
+  _ensureCampBuildEntities(...args) { return this.campLifecycle._ensureCampBuildEntities(...args); }
 
   // ─── M2：栅栏环 ─────────────────────────────────────────────────────────
 
@@ -1185,79 +691,25 @@ export class CampFoundationFlow {
 
   // ─── 蓝图 effects 运行时消费 ────────────────────────────────────────────────
 
-  _blueprintEffects(level = null) {
-    const targetLevel = Math.max(1, Math.floor(Number(level != null ? level : this.getCampLevel()) || 1));
-    const effects = this.getCampBlueprint(targetLevel)?.effects;
-    return effects && typeof effects === 'object' ? effects : null;
-  }
+  _blueprintEffects(...args) { return this.campLifecycle._blueprintEffects(...args); }
 
   /** 营地蓝图是否解锁某工位（只在营地已就绪且该工位属于营地蓝图工位集合时生效）。 */
-  isBlueprintStationUnlocked(stationId, level = null) {
-    if (!stationId) return true;
-    if (this.isCampReady() !== true) return true;
-    const registry = this._getBlueprintRegistry();
-    if (!registry) return true;
-    const campBlueprints = registry.listByType('camp');
-    const universe = new Set();
-    for (const blueprint of campBlueprints) {
-      const list = blueprint?.effects?.unlockedStations;
-      if (Array.isArray(list)) for (const id of list) universe.add(String(id));
-    }
-    if (!universe.has(String(stationId))) return true;
-    const effects = this._blueprintEffects(level);
-    if (!effects || !Array.isArray(effects.unlockedStations)) return false;
-    return effects.unlockedStations.includes(String(stationId));
-  }
+  isBlueprintStationUnlocked(...args) { return this.campLifecycle.isBlueprintStationUnlocked(...args); }
 
   /** 营地蓝图是否开放骑兵训练（无蓝图数据时回退旧行为允许）。 */
-  isBlueprintCavalryTrainingAllowed(level = null) {
-    if (this.isCampReady() !== true) return true;
-    const effects = this._blueprintEffects(level);
-    if (!effects) return true;
-    return effects.cavalryTraining === true;
-  }
+  isBlueprintCavalryTrainingAllowed(...args) { return this.campLifecycle.isBlueprintCavalryTrainingAllowed(...args); }
 
   /** 营地蓝图是否解锁自动运输/脚夫后勤（无蓝图数据时回退旧行为允许）。 */
-  isBlueprintLogisticsAllowed(level = null) {
-    if (this.isCampReady() !== true) return true;
-    const effects = this._blueprintEffects(level);
-    if (!effects) return true;
-    return effects.unlocksLogistics === true;
-  }
+  isBlueprintLogisticsAllowed(...args) { return this.campLifecycle.isBlueprintLogisticsAllowed(...args); }
 
   /** 安装 productionSystem.resolveStation 蓝图工位门（惰性一次；不影响非营地工位）。 */
-  _ensureBlueprintEffectsGate() {
-    if (this._blueprintEffectsGateInstalled === true) return;
-    const production = this.scene.productionSystem;
-    if (!production || typeof production.resolveStation !== 'function') return;
-    if (production.__campBlueprintStationGate === true) {
-      this._blueprintEffectsGateInstalled = true;
-      return;
-    }
-    const previous = production.resolveStation;
-    production.resolveStation = (stationId, options) => {
-      if (this.isBlueprintStationUnlocked(stationId) !== true) {
-        return { ok: false, code: 'blueprintStationLocked', stationId };
-      }
-      return previous.call(production, stationId, options);
-    };
-    production.__campBlueprintStationGate = true;
-    this._blueprintEffectsGateInstalled = true;
-  }
+  _ensureBlueprintEffectsGate(...args) { return this.campLifecycle._ensureBlueprintEffectsGate(...args); }
 
   /** 当前等级蓝图声明的默认人员/岗位配置（供岗位分配与 UI/后续系统读取）。 */
-  getCampBlueprintStaff(level = 1) {
-    const blueprint = this.getCampBlueprint(Math.max(1, Math.floor(Number(level) || 1)));
-    return Array.isArray(blueprint?.staff) ? blueprint.staff.map(entry => ({ ...entry })) : [];
-  }
+  getCampBlueprintStaff(...args) { return this.campLifecycle.getCampBlueprintStaff(...args); }
 
   /** 当前等级蓝图某岗位人数上限（蓝图未定义 staff 时返回 null=不限制旧行为）。 */
-  getCampBlueprintStaffCount(role, level = null) {
-    const blueprint = this.getCampBlueprint(Math.max(1, Math.floor(Number(level != null ? level : this.getCampLevel()) || 1)));
-    if (!blueprint || !Array.isArray(blueprint.staff) || blueprint.staff.length === 0) return null;
-    const entry = blueprint.staff.find(item => item.role === role);
-    return entry ? Math.max(0, Math.floor(Number(entry.count) || 0)) : 0;
-  }
+  getCampBlueprintStaffCount(...args) { return this.campLifecycle.getCampBlueprintStaffCount(...args); }
 
   /** 取当前等级蓝图的默认栅栏/营门配置（缺省 null）。 */
   _getBlueprintFenceDefaults(...args) { return this.fenceFortification._getBlueprintFenceDefaults(...args); }
@@ -1291,9 +743,7 @@ export class CampFoundationFlow {
   _buildFenceRing(...args) { return this.fenceFortification._buildFenceRing(...args); }
 
   /** 成本条目分类：currency.*（铜钱等）走战略物资账本，其余材料走背包物品。 */
-  _isLedgerCostEntry(entry) {
-    return String(entry?.itemId || '').startsWith('currency.');
-  }
+  _isLedgerCostEntry(...args) { return this.productionStash._isLedgerCostEntry(...args); }
 
   /** 栅栏修复成本：配置优先（S02ArmyRescueFlow.fence.repairCosts），缺省兜底含铜钱+木材。 */
   _fenceRepairCosts(...args) { return this.fenceFortification._fenceRepairCosts(...args); }
@@ -1304,59 +754,7 @@ export class CampFoundationFlow {
   /** 战后才可修复栅栏：夜袭/战斗进行中不提供修理交互，避免边打边无限补墙。 */
   _canRepairFence(...args) { return this.fenceFortification._canRepairFence(...args); }
 
-  _chargeMaterials(costs, purpose) {
-    const scene = this.scene;
-    const inventory = scene.playerEntity?.getComponent?.('inventory');
-    const transactions = scene.inventoryTransactions;
-    if (!inventory || !transactions) return { ok: false, code: 'inventoryUnavailable' };
-    const list = (Array.isArray(costs) ? costs : [])
-      .filter(entry => entry?.itemId && Math.floor(Number(entry.quantity) || 0) > 0)
-      .map(entry => ({ itemId: entry.itemId, quantity: Math.floor(Number(entry.quantity) || 0) }));
-    if (list.length === 0) return { ok: true, code: null, accepted: 0, entries: [] };
-    // 预检：账本战略物资（铜钱等）与背包材料分别计数，缺料直接返回缺哪项/缺多少
-    for (const entry of list) {
-      const have = this._isLedgerCostEntry(entry)
-        ? Number(inventory.getLedgerCount?.(entry.itemId)) || 0
-        : Number(inventory.getItemCount?.(entry.itemId)) || 0;
-      if (have < entry.quantity) {
-        return { ok: false, code: 'insufficientItems', itemId: entry.itemId, quantity: entry.quantity, missing: entry.quantity - have };
-      }
-    }
-    const baseOperationId = `camp:fence:${purpose}:${++this._fenceOpSequence}`;
-    const ledgerEntries = list.filter(entry => this._isLedgerCostEntry(entry));
-    const itemEntries = list.filter(entry => !this._isLedgerCostEntry(entry));
-    if (ledgerEntries.length > 0) {
-      const ledgerResult = transactions.commit({
-        type: 'ledgerRemove',
-        inventory,
-        entries: ledgerEntries,
-        operationId: `${baseOperationId}:ledger`
-      });
-      if (ledgerResult?.ok !== true) return ledgerResult;
-    }
-    if (itemEntries.length > 0) {
-      const itemsResult = transactions.commit({
-        type: 'batchRemove',
-        inventory,
-        entries: itemEntries,
-        allowPartial: false,
-        operationId: `${baseOperationId}:items`
-      });
-      if (itemsResult?.ok !== true) {
-        // 背包材料扣除失败：退回已扣的账本物资，保证整笔成本原子性
-        if (ledgerEntries.length > 0) {
-          transactions.commit({
-            type: 'ledgerAdd',
-            inventory,
-            entries: ledgerEntries,
-            operationId: `${baseOperationId}:refund`
-          });
-        }
-        return itemsResult;
-      }
-    }
-    return { ok: true, code: null, accepted: list.length, entries: list };
-  }
+  _chargeMaterials(...args) { return this.productionStash._chargeMaterials(...args); }
 
   /** 栅栏调整确认：校验草稿顶点 → 重建段实体与碰撞 → storyState → 检查点。 */
   _applyFenceAdjustment(...args) { return this.fenceFortification._applyFenceAdjustment(...args); }
@@ -1390,56 +788,10 @@ export class CampFoundationFlow {
   _clearFenceEntities(...args) { return this.fenceFortification._clearFenceEntities(...args); }
 
   /** 读档/进场对账：栅栏环与营地建筑实体缺失则重建（幂等，S02 帧钩子首帧调用）。 */
-  reconcileCampBuild() {
-    if (this._campBuildReconciled) return;
-    const scene = this.scene;
-    if (scene.currentSceneId !== 'S02') return;
-    this._campBuildReconciled = true;
-    let fence = this._campState()?.fence;
-    // 旧档迁移（2026-12-23 built:true 根修）：此前成圈代码漏写 built，但存档里已有合法顶点+门位——
-    // 按既有顶点恢复 built:true 与实体，避免读档把玩家调整过的环覆盖成默认圆环。
-    if (fence && fence.built !== true
-      && Array.isArray(fence.vertices) && fence.vertices.length >= 3
-      && validateVertices(fence.vertices) === null
-      && Array.isArray(fence.gates) && fence.gates.length > 0) {
-      fence = { ...cloneData(fence), built: true };
-      this._setCampState({ fence });
-    }
-    if (fence?.built === true) {
-      this._spawnFenceEntities(fence, { breaches: fence.breaches, gateOpen: fence.gateOpen });
-    } else if (this.isCampReady() === true) {
-      // 旧档兜底（2026-12-11 M3）：固定营栅 placement 已废弃——旧档营已立但 fence
-      // 状态缺失时按选址/锚位程序化补圈（幂等，walls 事实随圈提交）
-      this._buildCampSiteFence();
-    }
-    this._notifyFenceUpdated();
-    this._ensureCampBuildEntities();
-    // M3：驻守箭塔恢复自动射击（弓箭手乘员为运行时实体不入档，射击运行态按 garrison 事实重建）
-    const buildings = this._campState()?.buildings || {};
-    for (const [siteId, info] of Object.entries(buildings)) {
-      if (info?.garrison !== true || info?.destroyed === true) continue;
-      this._registerTowerRuntime(siteId, info);
-    }
-    // M5：读档容量对账（粮仓/营房数 → camp.capacity/garrisonCapacity）
-    this._syncCampCapacity();
-  }
+  reconcileCampBuild(...args) { return this.campLifecycle.reconcileCampBuild(...args); }
 
   /** 注册/恢复营地箭塔射击运行态（派驻弓箭手与读档对账共用）。 */
-  _registerTowerRuntime(siteId, info) {
-    const scene = this.scene;
-    if (this._towerRuntimes.has(siteId)) return this._towerRuntimes.get(siteId);
-    const buildable = this.buildables.find(entry => entry.key === info?.key);
-    const system = scene.armyCommandFlow?.system;
-    if (!buildable?.towerCombat || !system?.registerTower) return null;
-    const tower = system.registerTower({ x: Number(info?.x) || 0, y: Number(info?.y) || 0 }, {
-      key: 'tower',
-      attackRange: buildable.towerCombat.attackRange,
-      attackDamage: buildable.towerCombat.attackDamage,
-      attackInterval: buildable.towerCombat.attackInterval
-    });
-    if (tower) this._towerRuntimes.set(siteId, tower);
-    return tower || null;
-  }
+  _registerTowerRuntime(...args) { return this.interactTower._registerTowerRuntime(...args); }
 
   // ─── 帧驱动：输入处理 + 对账 ─────────────────────────────────────────────
 
@@ -1447,51 +799,8 @@ export class CampFoundationFlow {
    * 帧更新（S02 协调器 update 委托）：首帧营建对账 + 工事/生产/后勤推进。
    * 建造模式世界输入在 handleWorldInput（AFTER_SCENE 帧钩子驱动，输入清帧前）。
    */
-  update(deltaTime = 0) {
-    // debugMode 长帧日志子段探针（与 updateBeforeBase 同款：只在帧画像采样帧记账）
-    const profile = this.scene.debugMode === true && this.scene._framePerformanceProfile?.current
-      ? this.scene._framePerformanceProfile.current
-      : null;
-    let probeAt = profile ? performance.now() : 0;
-    const mark = key => {
-      if (!profile) return;
-      const now = performance.now();
-      profile[key] = now - probeAt;
-      probeAt = now;
-    };
-    this.reconcileCampBuild();
-    this._syncFenceColliders();
-    // SC1 式寻路分片：每帧刷新新路线计算预算（共享缓存命中不消耗预算）
-    if (this._fenceNavCache?.routeBudget) {
-      this._fenceNavCache.routeBudget.remaining = FENCE_NAV_ROUTE_BUDGET_PER_FRAME;
-    }
-    mark('campReconcileBuild');
-    // M3：摧毁工事推进（缺口/弹员/停射）+ 最近可交互工事计算（建造模式中暂停交互）
-    this._processDestroyedDefenses();
-    mark('campDestroyedDefenses');
-    this._campInteractTarget = this.buildMode ? null : this._findCampInteractTarget();
-    mark('campInteractTarget');
-    // M7：战争态沿检测（开战→民夫全员避难；战息→自动复产）
-    this._processWarState();
-    mark('campWarState');
-    // M4：营地工位自动生产（就绪工单收集 + 空岗派民夫自动开工）
-    this._updateCampProduction();
-    mark('campProduction');
-    // M5：脚夫运输循环（矿点→营地）+ 后勤容量对账
-    this._logisticsClock += Math.max(0, Number(deltaTime) || 0);
-    this._updateWorkerWalks(deltaTime);
-    mark('campWorkerWalks');
-    this._updateCampLogistics();
-    mark('campLogistics');
-    // 建筑蓝图营地等级：剧情自动升级（S02 营地交接 L1→L2）+ 自动循环运输 + 紧急调拨提示
-    this._ensureCampLevelFlags();
-    this._ensureBlueprintEffectsGate();
-    this._reconcileBlueprintCampInstance();
-    this._reconcileStoryLevelUpgrade();
-    this._processAutoTransportRoutes(deltaTime);
-    this._checkEmergencyUpgradePrompt();
-    mark('campLevel');
-  }
+  update(...args) { return this.campLifecycle.update(...args); }
+  _restorePlayerTowerRange(...args) { return this.interactTower._restorePlayerTowerRange(...args); }
 
   /**
    * 建造模式世界输入（左键确认/钉住营心，右键取消/删点）。
@@ -1521,19 +830,7 @@ export class CampFoundationFlow {
    */
   _drawCampSiteGhost(...args) { return this.sitePlacement._drawCampSiteGhost(...args); }
 
-  _drawCampRadius(ctx, camera, center) {
-    const screen = camera.worldToScreen(center.x, center.y);
-    if (!screen) return;
-    const rx = this.campRadius;
-    const ry = this.campRadius * 0.6;
-    ctx.strokeStyle = 'rgba(201, 162, 39, 0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.ellipse(screen.x, screen.y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  _drawCampRadius(...args) { return this.interactTower._drawCampRadius(...args); }
 
   _drawGhostBuilding(...args) { return this.sitePlacement._drawGhostBuilding(...args); }
 
@@ -1548,157 +845,18 @@ export class CampFoundationFlow {
   _processDestroyedDefenses(...args) { return this.fenceFortification._processDestroyedDefenses(...args); }
 
   /** 营地建筑摧毁：箭塔停射、乘员弹离（玩家下塔还原射程）、结构镜像归零、实体退场。 */
-  _destroyCampBuilding(siteId, entity) {
-    const scene = this.scene;
-    const info = this._campState()?.buildings?.[siteId];
-    // 箭塔：注销射击运行态
-    const towerRuntime = this._towerRuntimes.get(siteId);
-    if (towerRuntime) {
-      scene.armyCommandFlow?.system?.unregisterTower?.(towerRuntime);
-      this._towerRuntimes.delete(siteId);
-    }
-    // 乘员弹离：载具摧毁弹员链（弓箭手乘员）+ 玩家显式下塔（还原射程加成）
-    try {
-      const rider = scene.playerEntity?.getComponent?.('rider');
-      if (rider?.vehicleId === entity?.id) {
-        scene.vehicleSystem?.dismount?.(scene.playerEntity);
-        this._restorePlayerTowerRange();
-      }
-    } catch (error) { /* best-effort eject */ }
-    scene.mannedStructureAdapter?.syncStructure?.(entity);
-    scene.mannedStructureAdapter?.unregisterStructure?.(entity);
-    // 结构镜像：营建账本耐久归零（ProductionSystem 工位随耐久≤0 不可用）
-    scene.constructionSystem?.synchronizeStructure?.({ siteId, durability: 0, destroyed: true });
-    // M4：该建筑工位的在产工单取消退款 + 民夫撤岗回原位
-    const definition = scene.constructionSystem?.getDefinition?.(
-      this.buildables.find(entry => entry.key === info?.key)?.definitionId || ''
-    );
-    for (const stationDef of definition?.stations || []) {
-      if (scene.productionSystem?.pending?.has?.(stationDef.id)) {
-        scene.productionSystem?.cancel?.(stationDef.id, 'structureDestroyed');
-      }
-      this._releaseWorker(stationDef.id);
-    }
-    const buildings = { ...(this._campState()?.buildings || {}) };
-    if (buildings[siteId]) buildings[siteId] = { ...buildings[siteId], destroyed: true, garrison: false };
-    this._setCampState({ buildings });
-    // M5：建筑摧毁 → 容量回落（粮仓/营房数减少）
-    this._syncCampCapacity();
-    scene._showScreenTip?.(`${info?.name || '营地建筑'}被摧毁！`, { title: '防线告急' });
-    scene.entityStore?.remove?.(entity);
-    try { entity?.destroy?.(); } catch (error) { /* best-effort lifecycle cleanup */ }
-    this._campBuildingEntities.delete(siteId);
-  }
+  _destroyCampBuilding(...args) { return this.campLifecycle._destroyCampBuilding(...args); }
 
   /**
    * E 键交互入口（SceneInputFlow 'scene-camp-interact' 注册；空间触发绑定未消费时兜底）。
    * 动态生成的工事不进触发器绑定表，交互由本流就近寻址（56px）。
    */
-  handleInteract(event) {
-    if (String(event?.key || '').toLowerCase() !== 'e') return false;
-    const target = this._campInteractTarget;
-    if (!target) return false;
-    return this._executeCampInteract(target);
-  }
+  handleInteract(...args) { return this.interactTower.handleInteract(...args); }
 
   /** 最近可交互工事（56px 内）：营门开关 / 箭塔乘降派驻 / 栅栏修理与缺口修补。 */
-  _findCampInteractTarget() {
-    const scene = this.scene;
-    const player = scene.playerEntity?.getComponent?.('transform')?.position;
-    if (!player) return null;
-    let best = null;
-    let bestDistance = 56;
-    const consider = (entity, position, action, label, payload) => {
-      if (!position) return;
-      const distance = Math.hypot(position.x - player.x, position.y - player.y);
-      if (distance <= bestDistance) {
-        bestDistance = distance;
-        best = { entity, action, label, payload: payload || null };
-      }
-    };
-    // 营门开关（未摧毁）
-    const openSet = this._gateOpenSet();
-    for (const entry of this._fenceEntities) {
-      const building = entry.entity?.getComponent?.('building');
-      if (entry.entity?.campGate !== true || building?.destroyed === true) continue;
-      const position = entry.entity.getComponent?.('transform')?.position;
-      consider(entry.entity, position, 'toggleGate',
-        openSet.has(entry.segId) ? 'E 关门' : 'E 开门',
-        { segId: entry.segId, gate: entry });
-    }
-    // 箭塔乘降/派驻（未摧毁；玩家在塔上=下塔，有驻守=上塔，空塔=派驻）
-    const playerRiderVehicleId = scene.playerEntity?.getComponent?.('rider')?.vehicleId || null;
-    for (const [siteId, entity] of this._campBuildingEntities) {
-      if (entity?.campTower !== true) continue;
-      const building = entity.getComponent?.('building');
-      if (building?.destroyed === true) continue;
-      const info = this._campState()?.buildings?.[siteId];
-      const position = entity.getComponent?.('transform')?.position;
-      if (playerRiderVehicleId === entity.id) {
-        consider(entity, position, 'dismountTower', 'E 下塔', { siteId });
-      } else if (info?.garrison === true) {
-        consider(entity, position, 'mountTower', 'E 上塔', { siteId });
-      } else {
-        consider(entity, position, 'garrisonTower', 'E 派驻弓箭手', { siteId });
-      }
-    }
-    // M4 生产工位（E 制作 → 配方选择 UI；弓箭坊等营地生产建筑）
-    for (const entity of this._campBuildingEntities.values()) {
-      const stationId = entity?.campStationId;
-      if (!stationId) continue;
-      const building = entity.getComponent?.('building');
-      if (building?.destroyed === true) continue;
-      const position = entity.getComponent?.('transform')?.position;
-      consider(entity, position, 'openStation', 'E 制作', { stationId });
-    }
-    // M5/M7 后勤入口（E 存取物资——营地仓库：粮食/木材/铁矿/铁锭/成品皆可堆）
-    for (const entity of this._campBuildingEntities.values()) {
-      if (entity?.campGranary !== true) continue;
-      const building = entity.getComponent?.('building');
-      if (building?.destroyed === true) continue;
-      const position = entity.getComponent?.('transform')?.position;
-      consider(entity, position, 'openStorage', 'E 存取物资', {});
-    }
-    // 栅栏修理（受损段）与缺口修补（摧毁段按记录几何寻址）：仅战斗结束后可修，消耗铜钱+材料
-    if (this._canRepairFence()) {
-      const damagedLabel = `E 修理(${this._fenceRepairCostLabel(this._fenceRepairCosts('damaged'))})`;
-      for (const entry of this._fenceEntities) {
-        const building = entry.entity?.getComponent?.('building');
-        if (building?.destroyed === true) continue;
-        if (!(Number(building?.hp) < Number(building?.maxHp))) continue;
-        const position = entry.entity.getComponent?.('transform')?.position;
-        consider(entry.entity, position, 'repairSegment', damagedLabel, { segId: entry.segId });
-      }
-      const destroyedLabel = `E 修补缺口(${this._fenceRepairCostLabel(this._fenceRepairCosts('destroyed'))})`;
-      for (const breach of this._fenceBreachGeometries()) {
-        consider(null, breach, 'repairBreach', destroyedLabel, { breach });
-      }
-    }
-    return best;
-  }
+  _findCampInteractTarget(...args) { return this.interactTower._findCampInteractTarget(...args); }
 
-  _executeCampInteract(target) {
-    if (target.action === 'toggleGate') return this._toggleGate(target.payload);
-    if (target.action === 'dismountTower') return this._dismountTower();
-    if (target.action === 'mountTower') return this._mountTower(target.payload.siteId);
-    if (target.action === 'garrisonTower') return this._garrisonTower(target.payload.siteId);
-    if (target.action === 'repairSegment') return this._repairSegment(target.payload.segId);
-    if (target.action === 'repairBreach') return this._repairBreach(target.payload.breach);
-    if (target.action === 'openStation') {
-      // M4：打开工位配方选择 UI（复用 S01 制皮架同款 recipeSelectionView）
-      const opened = this.scene._s01s02Coordinator?.openRecipeSelection?.(target.payload.stationId);
-      if (opened?.ok !== true) {
-        this.scene._showScreenTip?.('配方界面暂不可用。', { title: '营地生产' });
-      }
-      return true;
-    }
-    if (target.action === 'openStorage') {
-      // M5：打开粮仓存取转运 UI（军团粮草↔军营存粮）
-      this.openCampStorage();
-      return true;
-    }
-    return false;
-  }
+  _executeCampInteract(...args) { return this.interactTower._executeCampInteract(...args); }
 
   /** 开门态集合（storyState.fence.gateOpen 的 Set 投影）。 */
   _gateOpenSet(...args) { return this.fenceFortification._gateOpenSet(...args); }
@@ -1733,78 +891,12 @@ export class CampFoundationFlow {
   _toggleGate(...args) { return this.fenceFortification._toggleGate(...args); }
 
   /** 玩家上塔：operator 席位载具化 + 塔顶射程加成（×1.5，下塔还原）。 */
-  _mountTower(siteId) {
-    const scene = this.scene;
-    const entity = this._campBuildingEntities.get(siteId);
-    const player = scene.playerEntity;
-    if (!entity || !player) return false;
-    const mounted = scene.mannedStructureAdapter?.mount?.(player, entity, 'operator');
-    if (mounted !== true) {
-      scene._showScreenTip?.('无法上塔。', { title: '箭塔' });
-      return true;
-    }
-    const combat = player.getComponent?.('combat');
-    if (combat && combat._campTowerRangeOriginal == null) {
-      combat._campTowerRangeOriginal = Number(combat.attackRange) || 0;
-      combat.attackRange = Math.round(combat._campTowerRangeOriginal * 1.5);
-    }
-    scene._showScreenTip?.('登上箭塔：视野与射程获得加成（E 下塔）。', { title: '箭塔' });
-    return true;
-  }
+  _mountTower(...args) { return this.interactTower._mountTower(...args); }
 
-  _dismountTower() {
-    const scene = this.scene;
-    scene.vehicleSystem?.dismount?.(scene.playerEntity);
-    const combat = scene.playerEntity?.getComponent?.('combat');
-    if (combat && combat._campTowerRangeOriginal != null) {
-      combat.attackRange = combat._campTowerRangeOriginal;
-      delete combat._campTowerRangeOriginal;
-    }
-    scene._showScreenTip?.('已下塔。', { title: '箭塔' });
-    return true;
-  }
+  _dismountTower(...args) { return this.interactTower._dismountTower(...args); }
 
   /** 派驻弓箭手：最近远程军团兵登上 archer-1 席（塔毁弹员=兵折）+ 注册自动射击运行态。 */
-  _garrisonTower(siteId) {
-    const scene = this.scene;
-    const entity = this._campBuildingEntities.get(siteId);
-    const system = scene.armyCommandFlow?.system;
-    if (!entity || !system) return false;
-    const towerPos = entity.getComponent?.('transform')?.position;
-    let bestUnit = null;
-    let bestDistance = Infinity;
-    for (const unit of system.units.values()) {
-      const candidate = unit?.entity;
-      if (!candidate || candidate.isDead === true || candidate.isDying === true) continue;
-      if (candidate.hasComponent?.('rider')) continue;
-      // 弓箭手口径：远程兵种（攻击距离 ≥ 80，resolveUnitClass 同源阈值）
-      if (!(Number(candidate.getComponent?.('combat')?.attackRange) >= 80)) continue;
-      const position = candidate.getComponent?.('transform')?.position;
-      if (!position || !towerPos) continue;
-      const distance = Math.hypot(position.x - towerPos.x, position.y - towerPos.y);
-      if (distance < bestDistance) { bestDistance = distance; bestUnit = candidate; }
-    }
-    if (!bestUnit) {
-      scene._showScreenTip?.('军团里没有可派驻的弓箭手（远程兵种）。', { title: '箭塔' });
-      return true;
-    }
-    const mounted = scene.mannedStructureAdapter?.mount?.(bestUnit, entity, 'archer-1');
-    if (mounted !== true) {
-      scene._showScreenTip?.('弓箭手上塔失败。', { title: '箭塔' });
-      return true;
-    }
-    const campState = this._campState() || {};
-    const info = campState.buildings?.[siteId];
-    if (info) {
-      const buildings = { ...(campState.buildings || {}) };
-      buildings[siteId] = { ...info, garrison: true };
-      this._setCampState({ buildings });
-      this._registerTowerRuntime(siteId, info);
-    }
-    scene._showScreenTip?.('弓箭手登塔驻守：塔将自动警戒射击（塔毁则兵折）。', { title: '箭塔' });
-    void this._requestCheckpoint('checkpoint.camp.towerGarrisoned').catch(() => {});
-    return true;
-  }
+  _garrisonTower(...args) { return this.interactTower._garrisonTower(...args); }
 
   /** 缺口几何（当前顶点重新离散化寻址；顶点未调整时与摧毁前一致，调整即修复全部缺口）。 */
   _fenceBreachGeometries(...args) { return this.fenceFortification._fenceBreachGeometries(...args); }
@@ -1814,26 +906,7 @@ export class CampFoundationFlow {
   _repairBreach(...args) { return this.fenceFortification._repairBreach(...args); }
 
   /** 交互提示（世界叠加层）：标签贴在工事头顶。 */
-  _drawInteractPrompt(ctx, camera, target) {
-    const position = target.entity?.getComponent?.('transform')?.position
-      || target.payload?.breach;
-    if (!position) return;
-    const screen = camera.worldToScreen(position.x, position.y);
-    if (!screen) return;
-    const label = String(target.label || '');
-    ctx.font = 'bold 13px Microsoft YaHei, Arial';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    const width = ctx.measureText(label).width + 12;
-    ctx.fillStyle = 'rgba(8, 10, 24, 0.82)';
-    ctx.fillRect(screen.x - width / 2, screen.y - 68, width, 22);
-    ctx.strokeStyle = 'rgba(196, 154, 82, 0.8)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(screen.x - width / 2, screen.y - 68, width, 22);
-    ctx.fillStyle = '#ffe9b8';
-    ctx.fillText(label, screen.x, screen.y - 50);
-    ctx.textAlign = 'left';
-  }
+  _drawInteractPrompt(...args) { return this.interactTower._drawInteractPrompt(...args); }
 
   // ─── M4：岗位系统 + 工位自动生产（民夫自动上岗） ─────────────────────────
 
@@ -1841,193 +914,42 @@ export class CampFoundationFlow {
    * 营地工位注册表：全部 completed 结构的 stations（含剧情播种的铁匠铺/工坊/制皮架
    * 与营地建造的弓箭坊）。工位站位来源：营地建筑实体 → stationViews 放置物 → 营地中心。
    */
-  _campStations() {
-    const scene = this.scene;
-    const construction = scene.constructionSystem;
-    if (!construction) return [];
-    const stations = [];
-    for (const structure of construction.getStructures()) {
-      if (structure.status !== 'completed') continue;
-      const definition = construction.getDefinition(structure.definitionId);
-      if (!Array.isArray(definition?.stations) || definition.stations.length === 0) continue;
-      const position = this._campBuildingEntities.get(structure.siteId)
-        ?.getComponent?.('transform')?.position
-        || this._stationViewPosition(structure.siteId)
-        || this.getCampCenter();
-      stations.push({ siteId: structure.siteId, definition, structure, position });
-    }
-    return stations;
-  }
+  _campStations(...args) { return this.productionStash._campStations(...args); }
 
   /** 工位放置物站位（stationViews：siteId → placementId）。 */
-  _stationViewPosition(siteId) {
-    const placementId = this.stationViews[siteId];
-    if (!placementId) return null;
-    const value = this.scene.context?.services?.placements?.findLivePlacementValue?.(placementId);
-    const position = value?.getComponent?.('transform')?.position;
-    return position ? { x: position.x, y: position.y } : null;
-  }
+  _stationViewPosition(...args) { return this.productionStash._stationViewPosition(...args); }
 
   /** 空闲民夫池：placementId 前缀 S02-npc-worker 且未被派岗/不在走路中（存活校验兜底）。 */
-  _freeWorkers() {
-    const scene = this.scene;
-    const assigned = new Set([...this._workerAssignments.values()].map(entity => entity?.id));
-    const workers = [];
-    for (const entity of scene.entityStore?.all || []) {
-      if (entity?.type !== 'npc') continue;
-      const placementId = String(entity?.placementId || '');
-      const isTemplateWorker = placementId.startsWith('S02-npc-worker');
-      const isBlueprintWorker = placementId.startsWith('bp:') && /worker/i.test(placementId);
-      if (!isTemplateWorker && !isBlueprintWorker) continue;
-      if (assigned.has(entity.id)) continue;
-      if (this._workerWalks.has(entity.id)) continue;
-      workers.push(entity);
-    }
-    // 蓝图 staff 岗位配置：民夫岗位数按当前等级蓝图限制（未配置 staff 时沿用旧行为）
-    const workerLimit = this.getCampBlueprintStaffCount('worker');
-    if (workerLimit != null) return workers.slice(0, workerLimit);
-    return workers;
-  }
+  _freeWorkers(...args) { return this.productionStash._freeWorkers(...args); }
 
-  _takeWorker() {
-    return this._freeWorkers()[0] || null;
-  }
+  _takeWorker(...args) { return this.productionStash._takeWorker(...args); }
 
   /** 撤岗：民夫走回出生锚点（读档/建筑摧毁/工单取消）。 */
-  _releaseWorker(stationKey) {
-    const worker = this._workerAssignments.get(stationKey);
-    if (!worker) return;
-    this._workerAssignments.delete(stationKey);
-    const anchor = this._workerAnchors.get(worker.id);
-    if (anchor) this._walkWorkerTo(worker, anchor);
-    this._workerAnchors.delete(worker.id);
-  }
+  _releaseWorker(...args) { return this.productionStash._releaseWorker(...args); }
 
   /**
    * 民夫走向目标（M7 碰撞寻路）：射线 + 边缘绕行（terrain 碰撞多边形含栅栏段动态碰撞为
    * 阻挡）——走可达路径自然过营门/城门门洞；被隔断且无门洞时**原地等待**（仅当
    * 阻挡形状集合变化时重寻路，门开/缺口出现即恢复），不穿墙；开阔地（无阻挡）直线短路直达。
    */
-  _walkWorkerTo(entity, target, { speed = 70, onArrive = null } = {}) {
-    if (!entity || !target) return;
-    const transform = entity.getComponent?.('transform');
-    if (!transform?.position) return;
-    const from = { x: transform.position.x, y: transform.position.y };
-    this._workerWalks.delete(entity.id);
-    if (!Number.isFinite(Number(target.x)) || !Number.isFinite(Number(target.y))) return;
-    if (Math.hypot(target.x - from.x, target.y - from.y) < 6) {
-      onArrive?.();
-      return;
-    }
-    const waypoints = this._findWalkPath(from, target);
-    if (waypoints.length === 0) {
-      // 不可达：等待环境变化（营门开关/缺口/栅栏重建/切 chunk）再重寻路，不穿墙
-      this._workerWalks.set(entity.id, {
-        entity,
-        waypoints: [],
-        index: 0,
-        speed,
-        onArrive,
-        retryAt: this._logisticsClock + 2,
-        retrySignature: this._walkNavSignature(),
-        retryTarget: { x: Number(target.x), y: Number(target.y) }
-      });
-      return;
-    }
-    this._workerWalks.set(entity.id, { entity, waypoints, index: 0, speed, onArrive });
-  }
+  _walkWorkerTo(...args) { return this.productionStash._walkWorkerTo(...args); }
 
   /** 当前阻挡集合签名（形状对象身份有序指纹）：营门开关/缺口/栅栏重建/建筑摧毁/
    * 流式切 chunk 都会改变碰撞形状集合，签名随之变化；寻路缓存随之失效。 */
-  _walkNavSignature() {
-    return this._collisionProbe.signature();
-  }
+  _walkNavSignature(...args) { return this.productionStash._walkNavSignature(...args); }
 
   /**
    * 队伍寻路（射线 + 边缘绕行 + 格子缓存，替代 A*）：
    * 10 人一队为最小区块，同目标格的后续民夫经格子缓存复用同一走向；阻挡=terrain 碰撞
    * 多边形（含 placement 动态碰撞与栅栏段），阻挡集合变化即缓存失效。
    */
-  _findWalkPath(from, target) {
-    const signature = this._collisionProbe.signature();
-    const probe = this._collisionProbe;
-    const result = this._squadNavigation.resolveRoute({
-      start: { x: Number(from?.x), y: Number(from?.y) },
-      goal: { x: Number(target?.x), y: Number(target?.y) },
-      isBlocked: (x, y) => probe.isBlocked(x, y),
-      signature
-    });
-    return Array.isArray(result?.waypoints) ? result.waypoints : [];
-  }
+  _findWalkPath(...args) { return this.productionStash._findWalkPath(...args); }
 
   /** 走路推进（update 每帧）：航点逐段行走；等待态仅在阻挡环境变化时重寻路。 */
-  _updateWorkerWalks(deltaTime = 0) {
-    if (this._workerWalks.size === 0) return;
-    const clock = this._logisticsClock;
-    const step = Math.max(0, Number(deltaTime) || 0);
-    let navSignature = null;
-    for (const walk of [...this._workerWalks.values()]) {
-      const transform = walk.entity?.getComponent?.('transform');
-      if (!transform?.position) {
-        this._workerWalks.delete(walk.entity?.id);
-        continue;
-      }
-      if (!walk.waypoints || walk.waypoints.length === 0) {
-        // 不可达等待态：仅当阻挡集合变化（营门开启/缺口出现/栅栏重建/切 chunk）才重寻路；
-        // 环境未变时绕行结果确定失败，重复寻路只会制造长帧。
-        if (clock < walk.retryAt) continue;
-        if (navSignature === null) navSignature = this._walkNavSignature();
-        if (walk.retrySignature === navSignature) {
-          walk.retryAt = clock + 2;
-          continue;
-        }
-        const waypoints = this._findWalkPath(transform.position, walk.retryTarget);
-        if (waypoints.length > 0) {
-          walk.waypoints = waypoints;
-          walk.index = 0;
-        } else {
-          walk.retrySignature = navSignature;
-          walk.retryAt = clock + 2;
-        }
-        continue;
-      }
-      if (step <= 0) continue;
-      if (walk.index >= walk.waypoints.length) {
-        this._workerWalks.delete(walk.entity.id);
-        walk.onArrive?.();
-        continue;
-      }
-      const target = walk.waypoints[walk.index];
-      const dx = target.x - transform.position.x;
-      const dy = target.y - transform.position.y;
-      const distance = Math.hypot(dx, dy);
-      const move = walk.speed * step;
-      if (distance <= move) {
-        transform.position.x = target.x;
-        transform.position.y = target.y;
-        walk.index += 1;
-        if (walk.index >= walk.waypoints.length) {
-          this._workerWalks.delete(walk.entity.id);
-          walk.onArrive?.();
-        }
-      } else {
-        transform.position.x += (dx / distance) * move;
-        transform.position.y += (dy / distance) * move;
-      }
-    }
-  }
+  _updateWorkerWalks(...args) { return this.productionStash._updateWorkerWalks(...args); }
 
   /** 民夫就位：先派岗（工位占用即生效），再走路到工位旁站位（到达即停在岗）。 */
-  _stationWorkerAt(stationKey, worker, position) {
-    if (!worker) return;
-    this._workerAssignments.set(stationKey, worker);
-    if (!position) return;
-    const transform = worker.getComponent?.('transform');
-    if (transform?.position && !this._workerAnchors.has(worker.id)) {
-      this._workerAnchors.set(worker.id, { x: transform.position.x, y: transform.position.y });
-    }
-    this._walkWorkerTo(worker, { x: position.x + 26, y: position.y + 18 });
-  }
+  _stationWorkerAt(...args) { return this.productionStash._stationWorkerAt(...args); }
 
   /**
    * 营地工位自动生产推进（update 每帧）：
@@ -2035,59 +957,7 @@ export class CampFoundationFlow {
    * ② 空岗派工——空闲民夫 + 材料工钱可支付的配方自动开工（characterId=民夫 id，
    *    熟练度按基线 0；玩家在岗优先：pending 存在即跳过，不抢占）。
    */
-  _updateCampProduction() {
-    const scene = this.scene;
-    const production = scene.productionSystem;
-    const inventory = scene.playerEntity?.getComponent?.('inventory');
-    if (!production || !inventory) return;
-    // M7：战争避难期不派工不走路（在产工单照常推进——民夫离岗演出）
-    if (this._wartimeSheltered === true) return;
-    void this._collectCampReadyProduction();
-    for (const station of this._campStations()) {
-      for (const stationDef of station.definition.stations || []) {
-        if (!Array.isArray(stationDef.recipes) || stationDef.recipes.length === 0) continue;
-        const stationKey = stationDef.id;
-        const pending = production.pending.get(stationKey);
-        if (pending) {
-          // 工位占用中（玩家或民夫的工单）：确保民夫在岗演出
-          if (!this._workerAssignments.has(stationKey) && pending.characterId !== scene.playerEntity?.id) {
-            const worker = this._takeWorker();
-            if (worker) this._stationWorkerAt(stationKey, worker, station.position);
-          }
-          continue;
-        }
-        const worker = this._takeWorker();
-        if (!worker) continue;
-        let started = null;
-        for (const recipeId of stationDef.recipes) {
-          // 实体产物（vehicle.*，如运输车）：只由玩家在工位亲手制造，民夫不自动派工
-          const outputId = production.getRecipe(recipeId)?.outputs?.[0]?.itemId || '';
-          if (String(outputId).startsWith('vehicle.')) continue;
-          const attempt = production.start({
-            characterId: worker.id,
-            inventory,
-            stationId: stationKey,
-            recipeId,
-            operationId: `camp:auto:${stationKey}:${++this._productionSequence}`
-          });
-          if (attempt?.ok === true) {
-            started = attempt;
-            break;
-          }
-        }
-        if (started?.ok === true) {
-          this._stationWorkerAt(stationKey, worker, station.position);
-        } else if (!this._autoCraftTipOnce.has(stationKey)) {
-          // 材料工钱不足：民夫留在原地歇工（每工位提示一次，不刷屏）
-          this._autoCraftTipOnce.add(stationKey);
-          scene._showScreenTip?.(
-            `${stationDef.name || '工位'}缺少材料或工钱，民夫暂时歇工。`,
-            { title: '营地生产' }
-          );
-        }
-      }
-    }
-  }
+  _updateCampProduction(...args) { return this.productionStash._updateCampProduction(...args); }
 
   /**
    * 就绪工单收集（M4）：productionSystem 工期走 assembler 帧钩子推进，ready 后由场景侧
@@ -2097,99 +967,33 @@ export class CampFoundationFlow {
   // ─── M7：战争避难（开战全员回火堆边，战息自动复产） ──────────────────────
 
   /** 战争态口径：S02 围剿突袭激活（battle.raid.active）；其余场景恒 false。 */
-  _isWarTime() {
-    return this.scene.s02ArmyRescueCoordinator?.battle?.raid?.active === true;
-  }
+  _isWarTime(...args) { return this.productionStash._isWarTime(...args); }
 
   /** 全部民夫实体（含被派岗/走路中的）。 */
-  _allWorkers() {
-    const scene = this.scene;
-    const workers = [];
-    for (const entity of scene.entityStore?.all || []) {
-      if (entity?.type !== 'npc') continue;
-      if (!String(entity?.placementId || '').startsWith('S02-npc-worker')) continue;
-      workers.push(entity);
-    }
-    return workers;
-  }
+  _allWorkers(...args) { return this.productionStash._allWorkers(...args); }
 
   /** 避难散点：火堆周围环布（campfire placement 优先，营地中心兜底）。 */
-  _shelterPositions() {
-    const config = this.logisticsConfig?.shelterPoint;
-    const center = (config?.placementId && this._placementPositionById(config.placementId))
-      || this.getCampCenter();
-    return [0, 1, 2].map(index => {
-      const angle = -Math.PI / 2 + (Math.PI * 2 * index) / 3;
-      return { x: center.x + Math.cos(angle) * 30, y: center.y + Math.sin(angle) * 30 * 0.6 };
-    });
-  }
+  _shelterPositions(...args) { return this.productionStash._shelterPositions(...args); }
 
   /**
    * 战争态沿检测（update 每帧）：开战→清派岗/中断矿线，民夫全员走火堆边散点躲避
    * （在产工单不取消——材料照托、工期照推，民夫离岗即「不再工作」）；战息→清脚夫
    * 指派，自动派工/矿线天然重启复产。
    */
-  _processWarState() {
-    const wartime = this._isWarTime();
-    if (this._warState === wartime) return;
-    const wasSheltered = this._wartimeSheltered;
-    this._warState = wartime;
-    const scene = this.scene;
-    if (wartime) {
-      this._wartimeSheltered = true;
-      // 脚夫先行解散回民夫池（战后由矿线自动重新指派）
-      this._porter = null;
-      this._porterPhase = 'idle';
-      this._workerAssignments.clear();
-      const shelter = this._shelterPositions();
-      let index = 0;
-      for (const worker of this._allWorkers()) {
-        this._walkWorkerTo(worker, shelter[index % shelter.length]);
-        index += 1;
-      }
-      scene._showScreenTip?.('战争打响：民夫放下活计，回火堆边躲避。', { title: '营地避难' });
-      return;
-    }
-    if (wasSheltered) {
-      this._wartimeSheltered = false;
-      scene._showScreenTip?.('战事平息：民夫各回工位，营地恢复生产。', { title: '营地复产' });
-    }
-  }
+  _processWarState(...args) { return this.productionStash._processWarState(...args); }
 
   // ─── M7：营地仓库（产物直入仓库 + 粮仓 UI 切换为仓库存取） ────────────────
 
-  _campStashId() {
-    return `camp-stash:${this.campId}`;
-  }
+  _campStashId(...args) { return this.productionStash._campStashId(...args); }
 
   /**
    * 营地仓库（M7 + 2026-12-07 用户裁定）：持久物品容器——存入物资**暂定无限制**
    * （任何物品皆可堆、容量 999 槽 practically unlimited；可玩度优先，不做容量/种类
    * 管理复杂度）；campId 落定后惰性注册。
    */
-  _ensureCampStash() {
-    const scene = this.scene;
-    const registry = scene.context?.services?.containerInventories;
-    if (!registry || !this.campId) return null;
-    const id = this._campStashId();
-    let stash = registry.resolve?.(id);
-    if (!stash) {
-      try {
-        stash = registry.register(id, new InventoryComponent({ maxSlots: 999 }));
-        this._campStashRegistered = true;
-      } catch (error) {
-        console.warn('[CampFoundationFlow] 营地仓库注册失败', error);
-        return null;
-      }
-    }
-    return stash;
-  }
+  _ensureCampStash(...args) { return this.productionStash._ensureCampStash(...args); }
 
-  _countStashItem(stash, itemId) {
-    return (stash?.exportItems?.() || [])
-      .filter(stack => stack?.item?.id === itemId)
-      .reduce((sum, stack) => sum + Math.max(0, Math.floor(Number(stack?.quantity) || 0)), 0);
-  }
+  _countStashItem(...args) { return this.productionStash._countStashItem(...args); }
 
   /**
    * 就绪工单收集（M7 改造）：产物直入营地仓库（batchAdd 容器），全部入仓后
@@ -2197,335 +1001,44 @@ export class CampFoundationFlow {
    * craft.production.* 背包事务）；仓满保持 ready 重试并提示扩建（仓库容量固定
    * 12 槽，堆叠共享空间）。S01 玩家手工制造链（背包入包）不受影响。
    */
-  async _collectCampReadyProduction() {
-    const scene = this.scene;
-    const production = scene.productionSystem;
-    if (!production || this._productionCollectInFlight) return;
-    const readyEntry = [...production.pending.entries()]
-      .find(([, pending]) => pending?.status === 'ready');
-    if (!readyEntry) return;
-    const [stationId, pending] = readyEntry;
-    const stash = this._ensureCampStash();
-    if (!stash) return;
-    this._productionCollectInFlight = true;
-    try {
-      // 实体产物（vehicle.*，如运输车）：不进背包/营地仓库事务——材料已在开工时托管
-      // 扣除，这里直接生成运输车实体（玩家旁生成、跟随模式）；生成失败保持 ready 重试。
-      const vehicleOutput = (Array.isArray(pending.recipe?.outputs) ? pending.recipe.outputs : [])
-        .find(output => String(output?.itemId || '').startsWith('vehicle.')) || null;
-      if (vehicleOutput) {
-        const spawned = scene.s02ArmyRescueCoordinator?.playerConvoy?.spawnCart?.({ position: null, mode: 'follow' });
-        if (spawned?.ok !== true) return;
-        production.commitOutput(stationId, { ok: true });
-        scene._showScreenTip?.('运输车造成：停在工位旁（跟随模式）。', { title: '营地生产' });
-        return;
-      }
-      const itemRegistry = scene.gameLoader?.getRegistry?.('items');
-      const outputs = Array.isArray(pending.recipe?.outputs) ? pending.recipe.outputs
-        : (Array.isArray(pending.outputs) ? pending.outputs : []);
-      const settled = [];
-      let full = false;
-      for (const output of outputs) {
-        const itemId = output.itemId;
-        const quantity = Math.max(1, Math.floor(Number(output.quantity) || 1));
-        const definition = itemRegistry?.get?.(itemId);
-        if (!definition) continue;
-        const before = this._countStashItem(stash, itemId);
-        stash.addItem(definition, quantity);
-        const after = this._countStashItem(stash, itemId);
-        const added = after - before;
-        if (added > 0) settled.push(`${definition.name || itemId}×${added}`);
-        if (added < quantity) full = true;
-      }
-      if (settled.length === 0 && outputs.length > 0 && full) {
-        // 仓库已满：保持 ready，下帧重试（堆叠空位出现即续入）
-        if (!this._stashFullTipShown) {
-          this._stashFullTipShown = true;
-          scene._showScreenTip?.('营地仓库已满，产物暂存工位——清出空间后自动续入。', {
-            title: '仓库已满'
-          });
-        }
-        return;
-      }
-      const committed = production.commitOutput(stationId, { ok: true });
-      if (committed?.ok === true) {
-        scene._showScreenTip?.(
-          `${settled.join('、') || '产物'}已入营地仓库。`,
-          { title: '营地生产' }
-        );
-      }
-    } catch (error) {
-      console.warn('[CampFoundationFlow] 营地生产结算异常', error);
-    } finally {
-      this._productionCollectInFlight = false;
-    }
-  }
+  _collectCampReadyProduction(...args) { return this.productionStash._collectCampReadyProduction(...args); }
 
   // ─── M5：后勤容量（粮仓扩容/营房驻军） + 脚夫运输 + 粮仓存取 ─────────────
 
-  _placementAlive(placementId) {
-    return Boolean(this.scene.context?.services?.placements?.findLivePlacementValue?.(placementId));
-  }
+  _placementAlive(...args) { return this.productionStash._placementAlive(...args); }
 
-  _placementPositionById(placementId) {
-    const value = this.scene.context?.services?.placements?.findLivePlacementValue?.(placementId);
-    const position = value?.getComponent?.('transform')?.position;
-    return position ? { x: position.x, y: position.y } : null;
-  }
+  _placementPositionById(...args) { return this.productionStash._placementPositionById(...args); }
 
   /**
    * 后勤容量对账（营建变更即调）：粮仓数×500 入 camp.capacity（registerCamp 幂等合并，
    * 存量保留）；营房数×100 + 帅帐 100 入 garrisonCapacity（驻军容量数据事实源，
    * 征召/日结消费方后续接线；统兵上限唯一口径仍在 CompanionSquadSystem 不动）。
    */
-  _syncCampCapacity() {
-    return this._syncCampCapacityFor(this.campId, {});
-  }
+  _syncCampCapacity(...args) { return this.productionStash._syncCampCapacity(...args); }
 
   /**
    * 后勤容量对账（支持任意 campId + 显式 level 覆盖；蓝图声明基础粮草/驻军上限）。
    * 粮仓/营房仍按存活数量叠加（模板固定营房 + 手动营建建筑都计入）。
    */
-  _syncCampCapacityFor(campId = null, { level: explicitLevel = null } = {}) {
-    const scene = this.scene;
-    const ledger = scene.foodLedgerSystem;
-    const id = this._resolveCampId(campId);
-    if (!ledger?.registerCamp || !id) return;
-    const existing = ledger.getCamp?.(id) || null;
-    if (!existing) return;
-    const level = Math.max(1, Math.floor(Number(explicitLevel || existing.level) || 1));
-    const logistics = this.logisticsConfig || {};
-    const granaryBonus = Math.max(0, Math.floor(Number(logistics.granaryCapacityBonus) || 500));
-    const perBarracks = Math.max(0, Math.floor(Number(logistics.garrisonPerBarracks) || 100));
-    const templateCampId = this.defaultCampId || 'camp.s02.field';
-    const isTemplateCamp = id === templateCampId;
-    const campState = isTemplateCamp ? (this._campState() || {}) : {};
-    // 固定 S02 placement 只属于 S02 主营地；跨场景升级其他营地时不能借当前场景实体计数。
-    // 蓝图稳定 placementId（场景无关命名，如 camp-granary/camp-barracks）；跨场景升级
-    // 其他营地时不能借当前场景实体计数，仅 S02 主营地走固定 ID 计数。
-    const fixedGranaryIds = isTemplateCamp ? ['camp-granary', 'camp-granary-2'] : [];
-    const fixedBarracksIds = isTemplateCamp ? ['camp-barracks', 'camp-barracks-2', 'camp-barracks-3', 'camp-barracks-4'] : [];
-    // 同一放置点会被固定 ID 与蓝图实例两条路径同时看见（S02 蓝图稳定 placementId 与
-    // 固定 ID 同名），按 placementId 去重，避免粮仓/营房容量双计。
-    const countedIds = new Set();
-    const tally = (placementId, alive) => {
-      if (!alive || !placementId || countedIds.has(placementId)) return 0;
-      countedIds.add(placementId);
-      return 1;
-    };
-    let granaryCount = fixedGranaryIds.reduce((sum, placementId) => sum + tally(placementId, this._placementAlive(placementId)), 0);
-    let barracksCount = fixedBarracksIds.reduce((sum, placementId) => sum + tally(placementId, this._placementAlive(placementId)), 0);
-    for (const info of Object.values(campState.buildings || {})) {
-      if (info?.destroyed === true) continue;
-      if (info?.key === 'granary') granaryCount += 1;
-      if (info?.key === 'barracks') barracksCount += 1;
-    }
-    // 蓝图实例化内容（§2.2）：按 blueprintObjectKey 统计粮仓/营房（营帐不计入营房）。
-    // 跨场景（实例不在当前场景投影里）回退读蓝图定义本身计数，保证升级当下容量即正确。
-    try {
-      const instanceId = `camp:${id}`;
-      const runtimePlacements = scene.context?.services?.placements?.getPlacements?.() || [];
-      let sawRuntimePlacement = false;
-      for (const placement of runtimePlacements) {
-        if (placement?.blueprintInstanceId !== instanceId) continue;
-        sawRuntimePlacement = true;
-        const objectKey = String(placement.blueprintObjectKey || '');
-        const placementId = placement?.id ? String(placement.id) : null;
-        if (/granary/i.test(objectKey)) granaryCount += tally(placementId, true);
-        else if (/barracks/i.test(objectKey) && !/tent/i.test(objectKey)) barracksCount += tally(placementId, true);
-      }
-      if (!sawRuntimePlacement && granaryCount === 0 && barracksCount === 0) {
-        const instance = this._getBlueprintRuntimeService()?.getInstance?.(instanceId);
-        const registry = this._getBlueprintRegistry();
-        const capacityBlueprint = instance
-          ? registry?.get?.(instance.blueprintId)
-          : this.getCampBlueprint(level);
-        for (const layer of capacityBlueprint?.scene?.layers || []) {
-          if (!layer || layer.hidden === true || layer.visible === false) continue;
-          for (const object of layer.objects || []) {
-            if (!object || (object.type !== 'ref' && object.type !== 'spawn')) continue;
-            const key = `${object.key || object.id || ''}`;
-            if (/granary/i.test(key)) granaryCount += 1;
-            else if (/barracks/i.test(key) && !/tent/i.test(key)) barracksCount += 1;
-          }
-        }
-      }
-    } catch (error) { /* 运行时 placements 不可用时回退静态计数 */ }
-    const blueprint = this.getCampBlueprint(level);
-    const baseCapacity = blueprint?.capacity?.food != null ? Math.floor(Number(blueprint.capacity.food)) : null;
-    const baseGarrison = blueprint?.capacity?.garrison != null
-      ? Math.max(0, Math.floor(Number(blueprint.capacity.garrison)))
-      : 0;
-    const tentBonus = blueprint ? (level >= 2 ? perBarracks : 0) : (level >= 2 ? perBarracks : 0);
-    ledger.registerCamp({
-      campId: id,
-      level,
-      stock: null,
-      ownerArmyId: existing.ownerArmyId != null ? existing.ownerArmyId : (this._getPlayerArmyId?.() || null),
-      ownerFactionId: existing.ownerFactionId || 'player',
-      extraCapacity: granaryCount * granaryBonus,
-      garrisonCapacity: baseGarrison + barracksCount * perBarracks + tentBonus,
-      baseCapacity
-    });
-    scene.syncCampContainers?.();
-  }
+  _syncCampCapacityFor(...args) { return this.productionStash._syncCampCapacityFor(...args); }
 
   /**
    * 脚夫运输循环（M5 决策 6 + M6 走路清偿）：矿点→营地往返，民夫直线行走到矿点
    * （M6 位置积分演出）→ 停留采矿 → 走回营地 → grant 入账走 addCampStock（幂等
    * operationId，容量满则本轮白跑提示扩建粮仓）；脚夫与工位民夫共用民夫池。
    */
-  _updateCampLogistics() {
-    const scene = this.scene;
-    // 蓝图 effects.unlocksLogistics：未解锁自动运输时脚夫停运
-    if (this.isBlueprintLogisticsAllowed() !== true) return;
-    // M7：战争避难期脚夫停运（矿线战后自动重启）
-    if (this._wartimeSheltered === true) return;
-    const minePoint = this.logisticsConfig?.minePoint;
-    if (!minePoint?.placementId) return;
-    const clock = this._logisticsClock;
-    const minePosition = this._placementPositionById(minePoint.placementId);
-    if (!minePosition) return;
-    const walkToMine = worker => {
-      this._walkWorkerTo(worker, { x: minePosition.x + 24, y: minePosition.y + 20 }, {
-        onArrive: () => {
-          this._porterPhase = 'mining';
-          this._porterNextAt = this._logisticsClock + Math.max(2, Number(minePoint.dwellSeconds) || 6);
-        }
-      });
-    };
-    if (!this._porter || !scene.entityStore?.all?.includes(this._porter)) {
-      const worker = this._takeWorker();
-      if (!worker) return;
-      this._porter = worker;
-      this._porterPhase = 'walkingToMine';
-      walkToMine(worker);
-      return;
-    }
-    const porterTransform = this._porter?.getComponent?.('transform');
-    if (!porterTransform?.position) return;
-    const campSpot = this.getCampCenter();
-    const resourceLabels = { food: '军粮', wood: '木料', iron: '铁料' };
-    if (this._porterPhase === 'mining' && clock >= this._porterNextAt) {
-      // 采矿完毕：满载走回营地
-      this._porterPhase = 'walkingToCamp';
-      this._walkWorkerTo(this._porter, { x: campSpot.x + 40, y: campSpot.y + 30 }, {
-        onArrive: () => {
-          this._porterPhase = 'returning';
-          this._porterNextAt = this._logisticsClock + 2;
-        }
-      });
-      return;
-    }
-    if (this._porterPhase === 'returning' && clock >= this._porterNextAt) {
-      // 卸货入营账（幂等；容量满则本轮白跑——提示扩建粮仓），随即再赴矿点
-      const resource = String(minePoint.resource || 'iron');
-      const perTrip = Math.max(1, Math.floor(Number(minePoint.perTrip) || 4));
-      const grant = scene.foodLedgerSystem?.addCampStock?.({
-        campId: this.campId,
-        entries: { [resource]: perTrip },
-        operationId: `camp:porter:${this.campId}:${++this._porterSequence}`
-      });
-      if (grant?.ok === true) {
-        scene.floatingTextManager?.addText?.(
-          campSpot.x + 40, campSpot.y - 20,
-          `+${resourceLabels[resource] || resource}×${perTrip}`, '#8fd6a1'
-        );
-        scene.syncWarLogisticsState?.();
-      } else if (grant?.code === 'campCapacityExceeded') {
-        scene.floatingTextManager?.addText?.(campSpot.x + 40, campSpot.y - 20, '营地已满', '#e8797f');
-      }
-      this._porterPhase = 'walkingToMine';
-      walkToMine(this._porter);
-    }
-  }
+  _updateCampLogistics(...args) { return this.productionStash._updateCampLogistics(...args); }
 
   /**
    * 粮仓存取 UI（M7 切换为营地仓库）：左=玩家背包、右=营地仓库物品容器
    * （粮食/木材/铁矿/铁锭/成品皆可堆，12 槽进存档链）；转移走 item.transfer
    * 权威链（S01 储物箱同款）。军营存粮数字账存取保留军团面板粮草条既有入口。
    */
-  _buildCampStashSnapshot({ direction = null, statusMessage = '', statusType = 'info' } = {}) {
-    const stash = this._ensureCampStash();
-    const summarize = items => (items || []).map(stack => ({
-      itemId: stack?.item?.id || '',
-      name: stack?.item?.name || stack?.item?.id || '未知物品',
-      imageId: stack?.item?.imageId || stack?.item?.assetId || null,
-      quantity: Math.max(0, Math.floor(Number(stack?.quantity) || 0))
-    })).filter(entry => entry.itemId && entry.quantity > 0);
-    const inventory = this.scene.playerEntity?.getComponent?.('inventory');
-    return {
-      title: '营地仓库',
-      storageLabel: '仓库',
-      direction: direction || this.scene.cargoTransferView?.direction || 'toCargo',
-      inventory: {
-        items: summarize(inventory?.exportItems?.()),
-        usedSlots: inventory?.getUsedSlotCount?.() || 0,
-        maxSlots: inventory?.capacitySlots ?? inventory?.maxSlots ?? 0
-      },
-      cargo: {
-        items: summarize(stash?.exportItems?.()),
-        total: stash?.getUsedSlotCount?.() || 0,
-        capacity: stash?.maxSlots || 0
-      },
-      statusMessage,
-      statusType
-    };
-  }
+  _buildCampStashSnapshot(...args) { return this.productionStash._buildCampStashSnapshot(...args); }
 
-  openCampStorage() {
-    const scene = this.scene;
-    const stash = this._ensureCampStash();
-    if (!stash || !scene.cargoTransferView) {
-      scene._showScreenTip?.('仓库尚未启用（先完成扎营）。', { title: '营地仓库' });
-      return { ok: false, code: 'storageUnavailable' };
-    }
-    this._campStorageViewActive = true;
-    scene.cargoTransferView.onCommand = command => this._handleCampStashCommand(command);
-    scene.cargoTransferView.open(this._buildCampStashSnapshot());
-    return { ok: true };
-  }
+  openCampStorage(...args) { return this.productionStash.openCampStorage(...args); }
 
-  _handleCampStashCommand(command = {}) {
-    const scene = this.scene;
-    const view = scene.cargoTransferView;
-    const stashId = this._campStashId();
-    if (!view?.visible || !this._campStorageViewActive) return false;
-    if (command.type === 'close') {
-      this._campStorageViewActive = false;
-      view.close();
-      return true;
-    }
-    if (command.type !== 'transfer') return true;
-    const inventory = scene.playerEntity?.getComponent?.('inventory');
-    const playerSource = `${scene.playerEntity?.id}:inventory`;
-    const direction = command.direction === 'toInventory' ? 'toInventory' : 'toCargo';
-    const quantity = Math.max(1, Math.floor(Number(command.quantity) || 1));
-    const sourceId = direction === 'toCargo' ? playerSource : stashId;
-    const targetId = direction === 'toCargo' ? stashId : playerSource;
-    if (!inventory) return false;
-    void Promise.resolve(scene.submitItemIntent('item.transfer', {
-      sourceId,
-      targetId,
-      itemId: command.itemId,
-      quantity,
-      checkpointId: 'checkpoint.camp.stashTransfer',
-      context: { sceneId: scene.currentSceneId, containerId: stashId, direction }
-    }, { operationId: scene.context?.services?.containerInventories?.nextOperationId?.(stashId) }))
-      .then(result => {
-        if (this._campStorageViewActive && view.visible) {
-          view.setSnapshot(this._buildCampStashSnapshot({
-            direction,
-            statusMessage: result?.ok ? `已转移 ${result.value?.accepted || quantity} 件物品。` : (result?.code || '转移失败，状态未改变。'),
-            statusType: result?.ok ? 'success' : 'error'
-          }));
-        }
-      })
-      .catch(error => {
-        console.warn('[CampFoundationFlow] 仓库转移失败', error);
-      });
-    return true;
-  }
+  _handleCampStashCommand(...args) { return this.productionStash._handleCampStashCommand(...args); }
 }
 
 export default CampFoundationFlow;

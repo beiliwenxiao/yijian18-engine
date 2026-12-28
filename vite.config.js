@@ -41,6 +41,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),
+        // 游戏本体页面：根 index.html 通过 /example/sanguo_zhangjiao/index.html 打开，需打入 dist 同路径
+        'example/sanguo_zhangjiao/index': path.resolve(__dirname, 'example/sanguo_zhangjiao/index.html'),
         editor: path.resolve(__dirname, 'editor/index.html'),
         'editor-game-list': path.resolve(__dirname, 'editor/game-list.html'),
         'editor-scene-workflow': path.resolve(__dirname, 'editor/scene-workflow.html'),
