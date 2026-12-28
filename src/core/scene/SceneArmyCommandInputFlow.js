@@ -70,9 +70,9 @@ export class SceneArmyCommandInputFlow {
     this._wheelSource = null;
     /** 战术命令事件序号（供 army.tacticalCommandIssued 幂等 operationId） */
     this._tacticalEventSeq = 0;
-    /** 子轮盘回中心退回后的待机态（轮盘保持打开，等待下一次选择/关闭） */
+    /** 触发键松开后的停驻态（轮盘保持打开：此态下指针回中心退回上级，或点击选向） */
     this._wheelLatched = false;
-    this._wheelCenterReturned = false;
+    this._latchedCenterArmed = true;
     /**
      * 营门轮盘指针锁（{x,y}|null）：右键点在营门上时轮盘圆心可能被屏幕边缘钳制，
      * 指针未离开按下点 16px 前不按方向高亮（避免「点一下就误选唯一方向项」）。
@@ -222,7 +222,7 @@ export class SceneArmyCommandInputFlow {
     if (this.wheel.visible) this.wheel.close();
     this._wheelSource = null;
     this._wheelLatched = false;
-    this._wheelCenterReturned = false;
+    this._latchedCenterArmed = true;
     this._pagePointerLock = null;
     this._touchPointer = null;
     this._gateWheelEntity = null;
@@ -238,33 +238,42 @@ export class SceneArmyCommandInputFlow {
     this.wheel.close();
     this._wheelSource = null;
     this._wheelLatched = false;
-    this._wheelCenterReturned = false;
+    this._latchedCenterArmed = true;
     this._pagePointerLock = null;
     this._touchPointer = null;
     this._keyboardPointerLock = null;
     this._gateWheelEntity = null;
   }
 
-  /** 更新轮盘指针并记录本次是否触发了「子页回中心直接退回上级」。 */
-  _trackWheelPointer(x, y) {
-    this.wheel.updatePointer(x, y);
-    if (this.wheel.lastCenterBack === true) this._wheelCenterReturned = true;
+  /** 松开过一次后的停驻态：指针/摇杆进入中心死区即退回上级一层（离开中心后才允许下次触发）。 */
+  _updateLatchedCenterBack(pointer) {
+    if (!pointer || !this.wheel.visible) return;
+    const center = this.wheel.center;
+    if (!center) return;
+    if (Math.hypot(pointer.x - center.x, pointer.y - center.y) < ARMY_WHEEL_DEADZONE) {
+      if (this._latchedCenterArmed) {
+        this.wheel.backToParent();
+        this._latchedCenterArmed = false;
+      }
+    } else {
+      this._latchedCenterArmed = true;
+    }
   }
 
   /** 营门轮盘指针锁：未离开按下点 16px 前强制清高亮（轮心可能被屏幕边缘钳制）。 */
   _applyPagePointerLock(pointer) {
     const lock = this._pagePointerLock;
     if (!lock) {
-      this._trackWheelPointer(pointer.x, pointer.y);
+      this.wheel.updatePointer(pointer.x, pointer.y);
       return false;
     }
     if (Math.hypot(pointer.x - lock.x, pointer.y - lock.y) >= 16) {
       this._pagePointerLock = null;
-      this._trackWheelPointer(pointer.x, pointer.y);
+      this.wheel.updatePointer(pointer.x, pointer.y);
       return false;
     }
     const center = this.wheel.center;
-    if (center) this._trackWheelPointer(center.x, center.y);
+    if (center) this.wheel.updatePointer(center.x, center.y);
     return true;
   }
 
@@ -327,7 +336,7 @@ export class SceneArmyCommandInputFlow {
     const page = options.page === 'gate' ? 'gate' : (options.page === 'banner' ? 'banner' : 'main');
     this._wheelSource = source;
     this._wheelLatched = false;
-    this._wheelCenterReturned = false;
+    this._latchedCenterArmed = true;
     this._pagePointerLock = null;
     this._touchPointer = null;
     this._gateWheelEntity = null;
@@ -370,10 +379,10 @@ export class SceneArmyCommandInputFlow {
     /** 营门页/主将大旗页：右键点选后需停驻待选（不随手势松开直接关闭） */
     const latchPage = this.wheel.page === 'gate' || this.wheel.page === 'banner';
     if (this._wheelLatched) {
-      // 子页回中心退回后的待机态：跟随指针高亮父级项；
-      // 再按右键重新抓取（松开结算）；左键点击高亮项直接执行；Esc 关闭。
+      // 右键松开后的停驻态：跟随指针高亮；鼠标进入中心退回上级；
+      // 再按右键重新抓取（按住期间回中心不退）；左键点击高亮项直接执行；Esc 关闭。
       if (latchPage) this._applyPagePointerLock(pointer);
-      else this._trackWheelPointer(pointer.x, pointer.y);
+      else this.wheel.updatePointer(pointer.x, pointer.y);
       if (input.isKeyPressed?.('escape') === true) {
         input.markMouseClickHandled?.();
         this._closeWheel();
@@ -381,10 +390,11 @@ export class SceneArmyCommandInputFlow {
       }
       if (input.isMouseButtonDown?.(2) === true) {
         this._wheelLatched = false;
-        this._wheelCenterReturned = false;
+        this._latchedCenterArmed = true;
         input.markMouseClickHandled?.();
         return;
       }
+      this._updateLatchedCenterBack(pointer);
       if (input.isMouseClicked?.() === true && input.getMouseButton?.() === 0) {
         const item = this.wheel.highlighted;
         input.markMouseClickHandled?.();
@@ -394,7 +404,7 @@ export class SceneArmyCommandInputFlow {
     }
     if (input.isMouseButtonDown?.(2) === true) {
       if (latchPage) this._applyPagePointerLock(pointer);
-      else this._trackWheelPointer(pointer.x, pointer.y);
+      else this.wheel.updatePointer(pointer.x, pointer.y);
       return;
     }
     // 营门页：指针自按下起未离开按下点（右键快速点选）→ 保持轮盘待机，不做方向选择
@@ -402,19 +412,19 @@ export class SceneArmyCommandInputFlow {
     if (latchPage && lock && Math.hypot(pointer.x - lock.x, pointer.y - lock.y) < 16) {
       input.markMouseClickHandled?.();
       const center = this.wheel.center;
-      if (center) this._trackWheelPointer(center.x, center.y);
+      if (center) this.wheel.updatePointer(center.x, center.y);
       this._wheelLatched = true;
       return;
     }
-    // 松开（或按键丢失）：子页回到中心已直接退回上级并保持打开；其余按高亮结算/取消关闭
-    this._trackWheelPointer(pointer.x, pointer.y);
+    // 右键松开：子页在中心松开 → 退回上级并保持打开待机；其余按高亮结算/取消关闭
+    this.wheel.updatePointer(pointer.x, pointer.y);
     const result = this.wheel.release(pointer.x, pointer.y);
     // 本次右键已作为「长按轮盘」手势消费：无论选中项还是中心取消，松开沿都要吃掉，
     // 否则 MovementSystem 会把松开帧当作短按右键 → 玩家/军团移动。
     input.markMouseClickHandled?.();
-    if (result.action === 'back' || (result.action === 'cancel' && this._wheelCenterReturned)) {
-      this._wheelCenterReturned = false;
+    if (result.action === 'back') {
       this._wheelLatched = true;
+      this._latchedCenterArmed = false; // 已在中心松开，需先移出中心再移入才触发待机回退
       return;
     }
     // 营门轮盘在中心松开（右键快速点选）：保持打开待机，等玩家点选操作项
@@ -426,6 +436,7 @@ export class SceneArmyCommandInputFlow {
         return;
       }
     }
+    if (!result.item) { this._closeWheel(); return; }
     this._executeWheelItem(result.item, 'mouse');
   }
 
@@ -454,11 +465,16 @@ export class SceneArmyCommandInputFlow {
     const center = this.wheel.center;
     if (!center || pad?.isConnected?.() !== true) { this._closeWheel(); return; }
     const pointer = this._stickPointer(pad, center);
-    this._trackWheelPointer(pointer.x, pointer.y);
+    this.wheel.updatePointer(pointer.x, pointer.y);
     if (this._wheelLatched) {
-      // 子页回中心退回后的待机态：A 执行高亮项、B 关闭、再按 LB 重新抓取
+      // 松开 LB 后的待机态：摇杆回中心退回上级；A 执行高亮项、B 关闭、再按 LB 重新抓取
       if (pad.isButtonPressed?.(PadButton.B) === true) { this._closeWheel(); return; }
-      if (input.isKeyDown?.(ARMY_WHEEL_ACTION) === true) { this._wheelLatched = false; return; }
+      if (input.isKeyDown?.(ARMY_WHEEL_ACTION) === true) {
+        this._wheelLatched = false;
+        this._latchedCenterArmed = true;
+        return;
+      }
+      this._updateLatchedCenterBack(pointer);
       if (pad.isButtonPressed?.(PadButton.A) === true) {
         const item = this.wheel.highlighted;
         this._executeWheelItem(item, 'gamepad');
@@ -467,11 +483,12 @@ export class SceneArmyCommandInputFlow {
     }
     if (input.isKeyDown?.(ARMY_WHEEL_ACTION) === true) return;
     const result = this.wheel.release(pointer.x, pointer.y);
-    if (result.action === 'back' || (result.action === 'cancel' && this._wheelCenterReturned)) {
-      this._wheelCenterReturned = false;
+    if (result.action === 'back') {
       this._wheelLatched = true;
+      this._latchedCenterArmed = false;
       return;
     }
+    if (!result.item) { this._closeWheel(); return; }
     this._executeWheelItem(result.item, 'gamepad');
   }
 
@@ -504,16 +521,21 @@ export class SceneArmyCommandInputFlow {
     if (lock) {
       if (Math.hypot(pointer.x - lock.x, pointer.y - lock.y) >= 16) {
         this._keyboardPointerLock = null;
-        this._trackWheelPointer(pointer.x, pointer.y);
+        this.wheel.updatePointer(pointer.x, pointer.y);
       }
     } else {
-      this._trackWheelPointer(pointer.x, pointer.y);
+      this.wheel.updatePointer(pointer.x, pointer.y);
     }
     const down = input.isKeyDown?.('v') === true || input.isKeyDown?.('V') === true;
     if (this._wheelLatched) {
-      // 子页回中心退回后的待机态：Esc 关闭、Enter/空格/左键执行高亮项、再按 V 重新抓取
+      // 松开 V 后的待机态：鼠标回中心退回上级；Esc 关闭、Enter/空格/左键执行高亮项、再按 V 重新抓取
       if (input.isKeyPressed?.('escape') === true) { this._closeWheel(); return; }
-      if (down) { this._wheelLatched = false; return; }
+      if (down) {
+        this._wheelLatched = false;
+        this._latchedCenterArmed = true;
+        return;
+      }
+      this._updateLatchedCenterBack(pointer);
       const confirm = input.isKeyPressed?.('enter') === true
         || input.isKeyPressed?.('space') === true
         || (input.isMouseClicked?.() === true && input.getMouseButton?.() === 0);
@@ -526,11 +548,12 @@ export class SceneArmyCommandInputFlow {
     }
     if (down) return;
     const result = this.wheel.release(pointer.x, pointer.y);
-    if (result.action === 'back' || (result.action === 'cancel' && this._wheelCenterReturned)) {
-      this._wheelCenterReturned = false;
+    if (result.action === 'back') {
       this._wheelLatched = true;
+      this._latchedCenterArmed = false;
       return;
     }
+    if (!result.item) { this._closeWheel(); return; }
     this._executeWheelItem(result.item, 'keyboard');
   }
 
@@ -772,26 +795,24 @@ export class SceneArmyCommandInputFlow {
     return true;
   }
 
-  /** 触屏拖动：手指相对轮心方向选向（进入子页后手指移回中心即直接退回上级）。 */
+  /** 触屏拖动：手指相对轮心方向选向。 */
   touchMove(point) {
     if (!this.wheel.visible || this._wheelSource !== 'touch' || !point) return;
     this._touchPointer = { x: Number(point.x) || 0, y: Number(point.y) || 0 };
-    this._trackWheelPointer(this._touchPointer.x, this._touchPointer.y);
+    this.wheel.updatePointer(this._touchPointer.x, this._touchPointer.y);
   }
 
-  /** 触屏松手：子页移回中心已退回上级（中心松手保持打开待机）；其余按高亮结算（中心=取消关闭）。 */
+  /** 触屏松手：子页中心松手=退回一级菜单（保持打开）；其余按高亮结算（中心=取消关闭）。 */
   touchEnd() {
     if (!this.wheel.visible || this._wheelSource !== 'touch') return;
     const pointer = this._touchPointer || this.wheel.center || { x: 0, y: 0 };
-    this._trackWheelPointer(pointer.x, pointer.y);
+    this.wheel.updatePointer(pointer.x, pointer.y);
     const result = this.wheel.release(pointer.x, pointer.y);
-    if (result.action === 'back' || (result.action === 'cancel' && this._wheelCenterReturned)) {
-      this._wheelCenterReturned = false;
+    if (result.action === 'back') {
       this._wheelLatched = true;
       this._touchPointer = null;
       return;
     }
-    this._wheelCenterReturned = false;
     this._executeWheelItem(result.item, 'touch');
   }
 
@@ -843,7 +864,7 @@ export class SceneArmyCommandInputFlow {
     if (item.kind === 'bannerRecruit') {
       const story = this.scene.gameLoader?.blackboard?.get?.('storyState') || {};
       if (story.s02RecruitDone === true) {
-        // 首招完成后点「招兵」：原地打开募兵档位二级页（回到中心即退回大旗根页）
+        // 首招完成后点「招兵」：原地打开募兵档位二级页（中心松开退回大旗根页）
         this.wheel.enterPage('muster', { pushCurrent: true });
         this._syncBannerSubpage();
         this._wheelLatched = true;

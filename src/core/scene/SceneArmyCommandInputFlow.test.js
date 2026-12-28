@@ -101,6 +101,53 @@ describe('SceneArmyCommandInputFlow 右键长按轮盘', () => {
     expect(state.handled).toBe(true); // 松开沿被吃掉，玩家不会被带着走一步
   });
 
+  it('按住右键回中心不退；中心松开退回上级；停驻态再进中心直接退回上级', () => {
+    const { input, state } = createInput();
+    const scene = createScene(input);
+    const flow = new SceneArmyCommandInputFlow(scene);
+    const d = Math.cos(Math.PI / 4) * 90;
+
+    // 长按开轮盘后指向左下（阵型二级入口）
+    openWheelByLongPress(flow, state, s => { s.x = 640 - d; s.y = 360 + d; });
+    expect(flow.wheel.page).toBe('formation');
+
+    // 按住右键不放移回中心：仍留在阵型子页
+    state.x = 640;
+    state.y = 360;
+    flow.update();
+    expect(flow.wheel.page).toBe('formation');
+    expect(flow._wheelLatched).toBe(false);
+
+    // 在中心松开右键：退回上级 main 并保持打开进入停驻态
+    state.buttons.delete(2);
+    state.released = true;
+    state.releasedButton = 2;
+    flow.update();
+    expect(flow.wheel.page).toBe('main');
+    expect(flow.wheel.visible).toBe(true);
+    expect(flow._wheelLatched).toBe(true);
+
+    // 停驻态下再次进入二级页，鼠标移出再移回中心（不按右键）→ 直接退回 main
+    flow.wheel.enterPage('formation', { pushCurrent: true });
+    state.released = false;
+    state.x = 740;
+    flow.update();
+    expect(flow.wheel.page).toBe('formation');
+    state.x = 640;
+    flow.update();
+    expect(flow.wheel.page).toBe('main');
+
+    // 停驻态下在子页重新按住右键：按住期间回中心不退
+    flow.wheel.enterPage('formation', { pushCurrent: true });
+    state.x = 740;
+    flow.update();
+    state.buttons.add(2);
+    flow.update(); // 重新抓取，退出停驻
+    state.x = 640;
+    flow.update();
+    expect(flow.wheel.page).toBe('formation');
+  });
+
   it('长按轮盘指向「全军进攻」松开：执行五档并消费松开沿', () => {
     const { input, state } = createInput();
     const scene = createScene(input);

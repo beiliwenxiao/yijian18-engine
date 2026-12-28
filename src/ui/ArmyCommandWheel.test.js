@@ -91,7 +91,7 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
     expect(wheel.highlighted?.kind).toBe('formation');
   });
 
-  it('子页进入中心死区无需释放即直接退回上级菜单；停留在中心不连续跳级', () => {
+  it('按住时子轮回中心只清高亮留在本级；在中心释放才退回上级菜单', () => {
     const wheel = makeWheel();
     // 左下 135° = 阵型二级入口
     const guard = {
@@ -101,9 +101,23 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
     wheel.updatePointer(guard.x, guard.y);
     expect(wheel.page).toBe('formation');
 
-    // 回到中心（未释放右键）→ 立即退回一级菜单
+    // 按住时回到中心（未释放右键）：仍留在阵型子页，仅取消高亮
     wheel.updatePointer(202, 200);
-    expect(wheel.lastCenterBack).toBe(true);
+    expect(wheel.visible).toBe(true);
+    expect(wheel.page).toBe('formation');
+    expect(wheel.highlighted).toBe(null);
+
+    // 从中心移出仍可选子项（验证按住期间没有提前回落一级页）
+    const itemAngle = -90 + (360 * 5) / 7;
+    wheel.updatePointer(
+      200 + Math.cos(itemAngle * Math.PI / 180) * 90,
+      200 + Math.sin(itemAngle * Math.PI / 180) * 90
+    );
+    expect(wheel.highlighted?.key).toBe('circle');
+
+    // 再次回到中心并释放 → 退回上级一级菜单，轮盘保持打开
+    wheel.updatePointer(202, 200);
+    expect(wheel.release(202, 200)).toMatchObject({ action: 'back', item: null });
     expect(wheel.visible).toBe(true);
     expect(wheel.page).toBe('main');
     expect(wheel.highlighted).toBe(null);
@@ -112,30 +126,23 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
     wheel.updatePointer(290, 200);
     expect(wheel.highlighted?.key).toBe('assault');
 
-    // 一级页中心移动只清高亮，不触发退回
+    // 一级页中心释放 = cancel
     wheel.updatePointer(202, 200);
-    expect(wheel.lastCenterBack).toBe(false);
-    expect(wheel.page).toBe('main');
     expect(wheel.release(202, 200)).toMatchObject({ action: 'cancel', item: null });
   });
 
-  it('多级子页连续回到中心时逐层退回，离开中心后再进中心才继续退', () => {
+  it('backToParent 每次只退一级，根页返回 false', () => {
     const wheel = makeWheel();
     wheel.open({ x: 200, y: 200, page: 'banner' });
     wheel.enterPage('armyOrders', { pushCurrent: true });
     wheel.enterPage('muster', { pushCurrent: true });
     expect(wheel.page).toBe('muster');
 
-    // 第一次进中心：只退一级到 armyOrders，停在中心不继续退
-    wheel.updatePointer(200, 200);
+    expect(wheel.backToParent()).toBe(true);
     expect(wheel.page).toBe('armyOrders');
-    wheel.updatePointer(203, 200);
-    expect(wheel.page).toBe('armyOrders');
-
-    // 离开中心再进中心：再退一级到 banner
-    wheel.updatePointer(260, 200);
-    wheel.updatePointer(200, 200);
+    expect(wheel.backToParent()).toBe(true);
     expect(wheel.page).toBe('banner');
+    expect(wheel.backToParent()).toBe(false);
   });
 
   it('置灰项可查询（无骑兵时骑兵冲锋置灰）', () => {
