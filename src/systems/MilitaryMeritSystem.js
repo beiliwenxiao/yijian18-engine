@@ -63,7 +63,11 @@ export const DEFAULT_MERIT_CONFIG = Object.freeze({
     armyPayPerMerit: 50,
     bidirectional: false,
     copperItemId: 'currency.copper',
-    armyPayItemId: 'currency.copper'
+    armyPayItemId: 'currency.copper',
+    // P29 / A1（20 文档 §5.1）：每日软上限 + 超额递减 + 硬日顶，防止军功刷分无限换铜钱（军饷）
+    dailyBaseQuota: 100,
+    dailySoftCap: 300,
+    overflowRate: 20
   }),
   // 个人物品：无限货架
   personalShop: Object.freeze({ unlimited: true, limitPerItem: -1, restock: false, items: [] }),
@@ -280,6 +284,8 @@ export class MilitaryMeritSystem {
     this.soldTrophies = [];
     /** 军队军备批次周期起始日（按 batchResetDays 自动重置批次限量） */
     this.batchCycleStartDay = null;
+    /** 军功兑换按游戏日累计消耗（P29/A1 日软上限与硬日顶；随快照入档） */
+    this.meritExchangeDay = { day: null, spentMerit: 0 };
     this.updatedAt = null;
   }
 
@@ -757,8 +763,95 @@ export class MilitaryMeritSystem {
 
   // ─── 兑换铜钱 / 军饷（单向） ───────────────────────────
 
+  /** 当日兑换计数只读视图（预览/查询不翻日写状态，跨日自然归零）。 */
+  _exchangeDayState() {
+    const day = this._day();
+    if (this.meritExchangeDay && this.meritExchangeDay.day === day) {
+      return { day, spentMerit: Math.max(0, Math.floor(num(this.meritExchangeDay.spentMerit, 0))) };
+    }
+    return { day, spentMerit: 0 };
+  }
+
   /**
-   * 军功 → 铜钱 / 军饷（单向；禁止铜钱/军饷 → 军功）。
+   * 军功兑换预演（P29/A1：基础段 + 超额段拆档、超硬日顶整笔拒绝；纯计算不改状态）。
+   * 供 UI 预览与 exchangeMerit 共用同一公式，避免显示与实收不一致。
+   */
+  previewMeritExchange(target = 'copper', merit = 0) {
+    const targetKey = String(target || '');
+    if (targetKey !== 'copper' && targetKey !== 'armyPay') {
+      return { ok: false, code: 'exchangeNotAllowed', target: targetKey };
+    }
+    const spend = Math.max(0, Math.floor(num(merit, 0)));
+    if (spend <= 0) return { ok: false, code: 'invalidAmount' };
+
+    const cfg = this.config.exchange || {};
+    const baseRate = targetKey === 'copper'
+      ? Math.max(0, num(cfg.copperPerMerit, 50))
+      : Math.max(0, num(cfg.armyPayPerMerit, 50));
+    if (baseRate <= 0) return { ok: false, code: 'exchangeRateMissing', target: targetKey };
+
+    const baseQuota = Math.max(0, Math.floor(num(cfg.dailyBaseQuota, 100)));
+    const softCap = Math.max(baseQuota, Math.floor(num(cfg.dailySoftCap, 300)));
+    const overflowRate = Math.max(0, num(cfg.overflowRate, 20));
+    const dayState = this._exchangeDayState();
+    const used = dayState.spentMerit;
+
+    const baseRoom = Math.max(0, baseQuota - used);
+    const overRoom = Math.max(0, softCap - Math.max(used, baseQuota));
+    const remainingBefore = Math.max(0, softCap - used);
+
+    const baseSpend = Math.min(spend, baseRoom);
+    const overSpend = Math.min(spend - baseSpend, overRoom);
+    const acceptedSpend = baseSpend + overSpend;
+    if (acceptedSpend < spend) {
+      return {
+        ok: false,
+        code: 'exchangeDailyCapReached',
+        target: targetKey,
+        requestedMerit: spend,
+        remainingMerit: remainingBefore,
+        spentToday: used,
+        dailyBaseQuota: baseQuota,
+        dailySoftCap: softCap,
+        day: dayState.day,
+        message: `今日军功兑换已达上限或超出剩余额度（今日已兑 ${used}/${softCap}，本次最多可兑 ${remainingBefore} 军功）。`
+      };
+    }
+
+    const gainedBase = Math.floor(baseSpend * baseRate);
+    const gainedOver = Math.floor(overSpend * overflowRate);
+    const gained = gainedBase + gainedOver;
+    if (gained <= 0) return { ok: false, code: 'exchangeTooSmall', target: targetKey };
+    const breakdown = [
+      ...(baseSpend > 0 ? [{ tier: 'base', merit: baseSpend, rate: baseRate, gained: gainedBase }] : []),
+      ...(overSpend > 0 ? [{ tier: 'overflow', merit: overSpend, rate: overflowRate, gained: gainedOver }] : [])
+    ];
+    const appliedRate = Number((gained / spend).toFixed(3));
+    const currentRate = used < baseQuota ? baseRate : (used < softCap ? overflowRate : 0);
+    return {
+      ok: true,
+      target: targetKey,
+      merit: spend,
+      rate: breakdown.length === 1 ? breakdown[0].rate : appliedRate,
+      appliedRate,
+      gained,
+      breakdown,
+      currentRate,
+      daily: {
+        day: dayState.day,
+        spentToday: used,
+        afterSpent: used + spend,
+        dailyBaseQuota: baseQuota,
+        dailySoftCap: softCap,
+        overflowRate,
+        remainingBefore,
+        remainingAfter: Math.max(0, remainingBefore - spend)
+      }
+    };
+  }
+
+  /**
+   * 军功 → 铜钱 / 军饷（单向；禁止铜钱/军饷 → 军功；P29/A1 日额度与递减汇率）。
    * @param {Object} input
    * @param {'copper'|'armyPay'} input.target
    * @param {number} input.merit
@@ -777,32 +870,32 @@ export class MilitaryMeritSystem {
     }
     const spend = Math.max(0, Math.floor(num(merit, 0)));
     if (spend <= 0) return { ok: false, code: 'invalidAmount' };
-    if (this.amount < spend) {
-      return { ok: false, code: 'insufficientMerit', balance: this.amount, required: spend };
-    }
-    const rate = targetKey === 'copper'
-      ? Math.max(0, num(this.config.exchange.copperPerMerit, 50))
-      : Math.max(0, num(this.config.exchange.armyPayPerMerit, 50));
-    if (rate <= 0) return { ok: false, code: 'exchangeRateMissing', target: targetKey };
-    const gained = Math.floor(spend * rate);
-    if (gained <= 0) return { ok: false, code: 'exchangeTooSmall', target: targetKey };
     const opKey = operationId != null ? String(operationId) : null;
+    // 同 operationId 幂等重放优先于余额/日额度检查：确保首次成交后换日或日顶已满也能取回原回执。
     if (opKey && this.appliedOperations.has(opKey)) {
       return { ...clone(this.appliedOperations.get(opKey)), ok: true, idempotent: true };
     }
+    if (this.amount < spend) {
+      return { ok: false, code: 'insufficientMerit', balance: this.amount, required: spend };
+    }
+    const preview = this.previewMeritExchange(targetKey, spend);
+    if (!preview.ok) return preview;
+
     if (typeof applyGrant === 'function') {
       let granted;
       try {
-        granted = applyGrant({ target: targetKey, amount: gained, merit: spend });
+        granted = applyGrant({ target: targetKey, amount: preview.gained, merit: spend });
       } catch (error) {
         return { ok: false, code: 'exchangeGrantFailed', message: String(error?.message || error) };
       }
       if (granted === false || granted == null || granted?.ok === false) {
+        // 发钱失败不扣军功也不占当日兑换额度
         return { ok: false, code: granted?.code || 'exchangeGrantFailed' };
       }
     }
     const now = this._nowMs();
-    const day = this._day();
+    const day = preview.daily.day;
+    this.meritExchangeDay = { day, spentMerit: preview.daily.afterSpent };
     this.amount -= spend;
     this.updatedAt = now;
     this._recordEntry({
@@ -810,8 +903,9 @@ export class MilitaryMeritSystem {
       delta: -spend,
       balance: this.amount,
       target: targetKey,
-      gained,
-      rate,
+      gained: preview.gained,
+      rate: preview.rate,
+      breakdown: clone(preview.breakdown),
       operationId: opKey,
       day,
       at: now
@@ -821,8 +915,11 @@ export class MilitaryMeritSystem {
       idempotent: false,
       target: targetKey,
       merit: spend,
-      rate,
-      gained,
+      rate: preview.rate,
+      appliedRate: preview.appliedRate,
+      gained: preview.gained,
+      breakdown: clone(preview.breakdown),
+      daily: clone(preview.daily),
       balance: this.amount,
       operationId: opKey
     };
@@ -1030,12 +1127,17 @@ export class MilitaryMeritSystem {
       campLevel: level,
       personal: (this.config.personalShop.items || []).map(entry => viewEntry(entry, 'personal')),
       army: (this.config.armyShop.items || []).map(entry => viewEntry(entry, 'army')),
-      exchange: this.getExchangeOptions()
+      exchange: this.getExchangeOptions(),
+      exchangeDaily: this.getExchangeDailyInfo()
     };
   }
 
   getExchangeOptions() {
     const cfg = this.config.exchange || {};
+    const baseQuota = Math.max(0, Math.floor(num(cfg.dailyBaseQuota, 100)));
+    const softCap = Math.max(baseQuota, Math.floor(num(cfg.dailySoftCap, 300)));
+    const overflowRate = Math.max(0, num(cfg.overflowRate, 20));
+    const used = this._exchangeDayState().spentMerit;
     const raw = [
       {
         key: 'copper',
@@ -1062,7 +1164,36 @@ export class MilitaryMeritSystem {
       if (!existing.label.includes(option.label)) existing.label = `${existing.label} / ${option.label}`;
       existing.rate = Math.max(existing.rate, option.rate);
     }
-    return [...merged.values()];
+    return [...merged.values()].map(option => {
+      const baseRate = option.rate;
+      const currentRate = used < baseQuota ? baseRate : (used < softCap ? overflowRate : 0);
+      const preview10 = this.previewMeritExchange(option.key, Math.min(10, Math.max(1, softCap - used)));
+      return {
+        ...option,
+        baseRate,
+        currentRate,
+        overflowRate,
+        remainingMerit: Math.max(0, softCap - used),
+        preview10: preview10.ok ? { merit: preview10.merit, gained: preview10.gained, rate: preview10.rate } : null
+      };
+    });
+  }
+
+  /** 兑换日额度汇总（供军团面板标题/提示行直接读取）。 */
+  getExchangeDailyInfo() {
+    const cfg = this.config.exchange || {};
+    const baseQuota = Math.max(0, Math.floor(num(cfg.dailyBaseQuota, 100)));
+    const softCap = Math.max(baseQuota, Math.floor(num(cfg.dailySoftCap, 300)));
+    const state = this._exchangeDayState();
+    return {
+      day: state.day,
+      spentMerit: state.spentMerit,
+      dailyBaseQuota: baseQuota,
+      dailySoftCap: softCap,
+      baseRate: Math.max(0, num(cfg.copperPerMerit, 50)),
+      overflowRate: Math.max(0, num(cfg.overflowRate, 20)),
+      remainingMerit: Math.max(0, softCap - state.spentMerit)
+    };
   }
 
   /** 章节/营地周期切换时重置军队军备批次限量（个人不限购不受影响）。 */
@@ -1124,6 +1255,7 @@ export class MilitaryMeritSystem {
       turnedInTrophies: clone(this.turnedInTrophies),
       soldTrophies: clone(this.soldTrophies),
       batchCycleStartDay: this.batchCycleStartDay,
+      meritExchangeDay: clone(this.meritExchangeDay),
       updatedAt: this.updatedAt
     };
   }
@@ -1174,6 +1306,10 @@ export class MilitaryMeritSystem {
     this.batchCycleStartDay = snapshot.batchCycleStartDay != null
       ? Math.max(1, Math.floor(num(snapshot.batchCycleStartDay, 1)))
       : null;
+    this.meritExchangeDay = {
+      day: snapshot.meritExchangeDay?.day != null ? Math.max(1, Math.floor(num(snapshot.meritExchangeDay.day, 1))) : null,
+      spentMerit: Math.max(0, Math.floor(num(snapshot.meritExchangeDay?.spentMerit, 0)))
+    };
     this.updatedAt = snapshot.updatedAt != null ? Math.floor(num(snapshot.updatedAt, 0)) : null;
     return { ok: true, amount: this.amount };
   }

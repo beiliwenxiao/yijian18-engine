@@ -94,7 +94,8 @@ import { ReputationSystem } from '../../systems/ReputationSystem.js';
 import {
   createArmyLogisticsAdapter,
   createAutoResupplyAdapter,
-  createCityWarAdapters
+  createCityWarAdapters,
+  evaluateStarvedOrderGate
 } from './WarLogisticsAdapters.js';
 import {
   createWarLogisticsSnapshot,
@@ -1282,6 +1283,16 @@ export class SceneGameplaySystemAssembler {
             }
             return { ok: true, nodeId, kind: 'village', ownerFactionId };
           },
+          // 断粮战略指令闸门（20 文档 §3.1）：锁进攻与非回援行军，放行撤退与回己方补给点。
+          // 懒读 scene.foodLedgerSystem（粮账装配在 armyOrderSystem 之后完成），未启用粮账时不拦截。
+          canIssueOrder: ({ state, type, target, isRetreat }) => evaluateStarvedOrderGate({
+            ledger: scene.foodLedgerSystem || ctx.foodLedgerSystem || null,
+            unit: state,
+            type,
+            target,
+            isRetreat,
+            routeLayer: worldRouteLayer || null
+          }),
           executors: ctx.armyOrderConfig.executors,
           encounterDetector: ctx.armyOrderConfig.encounterDetector,
           onEvent: (event, payload) => {
@@ -2347,16 +2358,31 @@ export class SceneGameplaySystemAssembler {
     register('army.forage', payload => {
       const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
       if (missing) return missing;
+      if (!ensureArmy(payload.armyId)) return { ok: false, code: 'unknownArmy', armyId: payload.armyId };
       const result = foodLedgerSystem.forage({
         armyId: payload.armyId,
-        operationId: payload.operationId ?? null
+        operationId: payload.operationId ?? null,
+        day: payload.day ?? null
       });
-      if (result?.ok) {
+      // 民心代价已在 resolveForageSource 内随来源扣粮同一事务落地；这里只按实际所得扣声望并同步投影。
+      if (result?.ok && Number(result.gained) > 0) {
         const cost = Number(result.renownCost ?? 0);
         if (cost > 0) reputationSystem?.adjust?.({ delta: -cost, reason: 'forage' });
         sync();
       }
       return result;
+    });
+    // B1/P30 统一价格报价入口（含紧缺城粮食系数；商店/交易 UI 后续接此命令或 reputationSystem.quote）
+    register('pricing.quote', payload => {
+      if (!reputationSystem) return { ok: false, code: 'reputationUnavailable' };
+      return reputationSystem.quote({
+        kind: payload.kind ?? 'buy',
+        basePrice: payload.basePrice ?? 0,
+        factionId: payload.factionId ?? null,
+        cityId: payload.cityId ?? null,
+        itemId: payload.itemId ?? null,
+        item: payload.item ?? null
+      });
     });
     register('army.regroup', payload => {
       const missing = guard(foodLedgerSystem, 'logisticsUnavailable');

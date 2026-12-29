@@ -394,8 +394,9 @@ export function projectArmyInfo(armyId, {
 /**
  * 粮道三态判定（纯读，不入档）：军团位置 → 最近己方补给点（城/营）的路径检查。
  * 通行口径继承 routeLayer.moverFactionId（一期以玩家阵营的通行快照为准）。
- * @returns {{status:'open'|'threatened'|'cut', viaNodeName:string, pathNodeIds?:string[]}|null}
- *          pathNodeIds = 军团→补给点的路径节点 id（cut 无路径或无补给点时缺省）；数据不足返回 null
+ * @returns {{status:'open'|'threatened'|'cut', viaNodeName:string, supplyNodeId?:string, pathNodeIds?:string[]}|null}
+ *          pathNodeIds = 军团→补给点的路径节点 id（cut 无路径或无补给点时缺省）；
+ *          supplyNodeId = 补给来源点节点 id（供真实源仓划扣定位）；数据不足返回 null
  */
 export function evaluateSupplyLane({
   position = null,
@@ -431,7 +432,7 @@ export function evaluateSupplyLane({
     }
   }
   if (!target) return { status: SUPPLY_LANE_STATUS.CUT, viaNodeName: '' };
-  const finish = { status: SUPPLY_LANE_STATUS.CUT, viaNodeName: target.name };
+  const finish = { status: SUPPLY_LANE_STATUS.CUT, viaNodeName: target.name, supplyNodeId: target.id };
   const path = routeLayer.shortestPath(String(attach.nodeId), target.id);
   if (!path?.ok || !Array.isArray(path.nodeIds) || path.nodeIds.length === 0) return finish;
   // 路径穿敌占节点 = 被切断（仍返回路径，供大地图画红色断线）
@@ -453,7 +454,7 @@ export function evaluateSupplyLane({
     if (threatened) break;
   }
   if (threatened) {
-    return { status: SUPPLY_LANE_STATUS.THREATENED, viaNodeName: target.name, pathNodeIds: [...path.nodeIds] };
+    return { status: SUPPLY_LANE_STATUS.THREATENED, viaNodeName: target.name, supplyNodeId: target.id, pathNodeIds: [...path.nodeIds] };
   }
   // 敌军团贴近军团当前位置 = 受威胁
   const radius = Math.max(0, Number(threatRadius) || SUPPLY_LANE_THREAT_RADIUS);
@@ -464,10 +465,10 @@ export function evaluateSupplyLane({
     const y = Number(army.position?.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     if (Math.hypot(x - point.x, y - point.y) <= radius) {
-      return { status: SUPPLY_LANE_STATUS.THREATENED, viaNodeName: target.name, pathNodeIds: [...path.nodeIds] };
+      return { status: SUPPLY_LANE_STATUS.THREATENED, viaNodeName: target.name, supplyNodeId: target.id, pathNodeIds: [...path.nodeIds] };
     }
   }
-  return { status: SUPPLY_LANE_STATUS.OPEN, viaNodeName: target.name, pathNodeIds: [...path.nodeIds] };
+  return { status: SUPPLY_LANE_STATUS.OPEN, viaNodeName: target.name, supplyNodeId: target.id, pathNodeIds: [...path.nodeIds] };
 }
 
 /**

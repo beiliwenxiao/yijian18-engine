@@ -20,7 +20,7 @@
 import { StatsComponent } from '../../../src/ecs/components/StatsComponent.js';
 import { CombatComponent } from '../../../src/ecs/components/CombatComponent.js';
 import { CommandStateComponent } from '../../../src/ecs/components/CommandStateComponent.js';
-import { resolveConvoyCargoLoss, CART_CARGO_SLOTS } from '../../../src/systems/ConvoyCargoLoss.js';
+import { resolveConvoyCargoLoss, CART_CARGO_SLOTS, CART_CARGO_CAPACITY, CART_FOOD_STACK_LIMIT, CART_FOOD_ITEM_ID } from '../../../src/systems/ConvoyCargoLoss.js';
 import { resolveCartHaul, CART_MAX_MEN, CART_MAX_HORSES } from '../../../src/systems/ArmyProject.js';
 import { ignite, isBurning } from '../../../src/systems/BurningStatus.js';
 import { FramePhase } from '../../../src/core/scene/GameSceneRuntime.js';
@@ -118,7 +118,15 @@ export class PlayerConvoyFlow {
       seats: [],
       team: 'yellow_turban',
       position: { x: Number(anchor.x) + 36, y: Number(anchor.y) + 48 },
-      cargo: { capacity: CART_CARGO_SLOTS * 99, maxSlots: CART_CARGO_SLOTS, items: [] }
+      // 单车载粮 5000（20 槽、货舱内粮食单堆上限 250），与背包实用粮量拉开梯度；背包自身堆叠仍 99
+      cargo: {
+        capacity: Number(definition.cargo?.capacity) || CART_CARGO_CAPACITY,
+        maxSlots: Number(definition.cargo?.maxSlots) || CART_CARGO_SLOTS,
+        stackLimits: definition.cargo?.stackLimits
+          ? { ...definition.cargo.stackLimits }
+          : { [CART_FOOD_ITEM_ID]: CART_FOOD_STACK_LIMIT },
+        items: []
+      }
     });
     if (!entity) return { ok: false, code: 'vehicleSpawnFailed' };
     entity.faction = 'ally';
@@ -551,6 +559,14 @@ export class PlayerConvoyFlow {
       return { ok: false, code: 'cargoDropFailed' };
     }
     cargo.clear?.();
+    // 净粮流销毁账（20 文档 §3.5）：只有掉落已确认生成、车辆正式销毁后才记不可逆损失，回滚路径不记
+    let lostFood = 0;
+    loss.entries.forEach((row, index) => {
+      if (row.itemId !== CART_FOOD_ITEM_ID) return;
+      const beforeQty = Math.max(0, Math.floor(Number(stacks[index]?.quantity) || 0));
+      lostFood += Math.max(0, beforeQty - Math.max(0, Number(row.quantity) || 0));
+    });
+    if (lostFood > 0) (this.scene.foodLedgerSystem || null)?.recordDestruction?.(lostFood);
     const position = entity.getComponent('transform')?.position || { x: 0, y: 0 };
     this.scene.floatingTextManager?.addText?.(
       position.x, position.y - 42,

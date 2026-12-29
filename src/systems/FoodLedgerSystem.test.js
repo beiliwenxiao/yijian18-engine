@@ -20,9 +20,17 @@ function makeArmy(overrides = {}) {
   };
 }
 
-function makeSystem({ config = null, armies = [makeArmy()], rng = () => 0.9, autoResupply = null } = {}) {
+function makeSystem({ config = null, armies = [makeArmy()], rng = () => 0.9, autoResupply = null, resolveForageSource = null, forageSourceStock = 100000 } = {}) {
   const events = [];
   let day = 1;
+  // 默认可控测试来源：按真实转移扣减 sourceStock（验证 forage 不再凭空产粮）
+  const sourceStock = { food: forageSourceStock };
+  const defaultForageSource = ({ want }) => {
+    const gained = Math.max(0, Math.min(Math.floor(Number(want) || 0), sourceStock.food));
+    if (gained <= 0) return { ok: false, code: 'noForageSource', gained: 0 };
+    sourceStock.food -= gained;
+    return { ok: true, gained, sourceKind: 'camp', sourceId: 'camp.test.enemy', cityId: null };
+  };
   const service = new FoodLedgerSystem({
     config,
     armies,
@@ -30,9 +38,10 @@ function makeSystem({ config = null, armies = [makeArmy()], rng = () => 0.9, aut
     getDay: () => day,
     rng,
     autoResupply,
+    resolveForageSource: resolveForageSource || defaultForageSource,
     onEvent: (event, payload) => events.push({ event, payload })
   });
-  return { service, events, setDay: value => { day = value; }, getDay: () => day };
+  return { service, events, setDay: value => { day = value; }, getDay: () => day, sourceStock };
 }
 
 describe('FoodLedgerSystem 日耗公式', () => {
@@ -251,10 +260,11 @@ describe('FoodLedgerSystem 9C 烧毁与抢掠', () => {
     expect(target.stock.food).toBe(40);
   });
 
-  it('forage 仅断粮档可用，得日耗 ×0.6 直接入军营库存', () => {
-    const { service, events } = makeSystem({
+  it('forage 仅断粮档可用，从来源转移日耗 ×0.6，每日限 1 次且当日止血', () => {
+    const { service, events, sourceStock } = makeSystem({
       armies: [makeArmy({ supply: { food: 0, cap: 2000 } })],
-      rng: () => 0
+      rng: () => 0,
+      forageSourceStock: 500
     });
     service.settleDay({ day: 1 });
     const result = service.forage({ armyId: 'army.s02.guard', operationId: 'forage-1' });
@@ -265,10 +275,60 @@ describe('FoodLedgerSystem 9C 烧毁与抢掠', () => {
     expect(result.alerted).toBe(true);
     expect(service.getArmy('army.s02.guard').supply.food).toBe(48);
     expect(events.some(item => item.event === 'army.foraged')).toBe(true);
+    // 同 operationId 幂等重放优先于状态/日限判断
     expect(service.forage({ armyId: 'army.s02.guard', operationId: 'forage-1' }).idempotent).toBe(true);
+
+    // 当日止血：状态脱离 empty/collapse，starved 解除、emptyDays 清零；记 transferred 不记 produced
+    const after = service.getArmy('army.s02.guard').supply;
+    expect(after.state).toBe(SUPPLY_STATES.TIGHT);
+    expect(after.starved).toBe(false);
+    expect(after.emptyDays).toBe(0);
+    expect(service.supplyBalance.transferred).toBe(48);
+    expect(service.supplyBalance.produced).toBe(0);
+    expect(sourceStock.food).toBe(452);
+
+    // 已当日止血处于 tight：非断粮档守卫先拦截，不加粮不扣源
+    const notStarvedAgain = service.forage({ armyId: 'army.s02.guard', operationId: 'forage-not-starved' });
+    expect(notStarvedAgain.ok).toBe(false);
+    expect(notStarvedAgain.code).toBe('notStarved');
+
+    // 当日再次被打回 empty：foragedDay 日限拦截，不再扣来源库存也不加粮
+    const rawSupply = service.armies.get('army.s02.guard').supply;
+    rawSupply.food = 0;
+    rawSupply.state = SUPPLY_STATES.EMPTY;
+    rawSupply.starved = true;
+    const again = service.forage({ armyId: 'army.s02.guard', operationId: 'forage-2' });
+    expect(again.ok).toBe(false);
+    expect(again.code).toBe('forageDailyLimit');
+    expect(sourceStock.food).toBe(452);
+    expect(service.getArmy('army.s02.guard').supply.food).toBe(0);
+
+    // 次日可再抢；来源库存不足时按存量封顶转移
+    service.settleDay({ day: 2 });
+    const nextDay = service.forage({ armyId: 'army.s02.guard', operationId: 'forage-day2', day: 2 });
+    expect(nextDay.ok).toBe(true);
+    expect(sourceStock.food).toBeLessThan(452);
 
     const wellFed = makeSystem({ armies: [makeArmy()] });
     expect(wellFed.service.forage({ armyId: 'army.s02.guard' }).code).toBe('notStarved');
+  });
+
+  it('forage 无来源适配器拒绝凭空造粮；来源无粮时不消耗当日次数', () => {
+    const bare = new FoodLedgerSystem({
+      armies: [makeArmy({ supply: { food: 0, cap: 2000 } })],
+      getDay: () => 1
+    });
+    bare.settleDay({ day: 1 });
+    expect(bare.forage({ armyId: 'army.s02.guard', operationId: 'f-bare' }).code).toBe('forageSourceUnavailable');
+    expect(bare.getArmy('army.s02.guard').supply.food).toBe(0);
+
+    const { service } = makeSystem({
+      armies: [makeArmy({ supply: { food: 0, cap: 2000 } })],
+      forageSourceStock: 0
+    });
+    service.settleDay({ day: 1 });
+    expect(service.forage({ armyId: 'army.s02.guard', operationId: 'f-empty-src' }).ok).toBe(false);
+    expect(service.getArmy('army.s02.guard').supply.foragedDay).toBeNull();
   });
 });
 
@@ -364,6 +424,53 @@ describe('FoodLedgerSystem 行军边结算（§5-④ 路面类型×路程）', (
   it('未知军团给 unknownArmy', () => {
     const { service } = makeSystem({});
     expect(service.marchCost({ armyId: 'nope', foodScale: 1.3, distance: 100 }).code).toBe('unknownArmy');
+  });
+});
+
+describe('FoodLedgerSystem 通缩净粮流账与按日耗梯度损耗（20 文档）', () => {
+  it('supplyBalance：紧张档只记实吃粮、营地维护记 consumed、烧粮记 destroyed，旧档恢复补默认字段', () => {
+    const { service } = makeSystem({ armies: [makeArmy({ supply: { food: 40, cap: 2000 } })] });
+    service.registerCamp({ campId: 'camp.upkeep', level: 1, stock: { food: 100 }, ownerFactionId: 'player' });
+    service.settleDay({ day: 1 });
+    // 营地维护先扣 level1=10（due=max(10,0)=10），军团紧吃 40 → consumed = 10 + 40 = 50
+    expect(service.supplyBalance.consumed).toBe(50);
+
+    service.raze({ target: { stock: { food: 100 } }, hasFireSource: true, operationId: 'rz-b' });
+    expect(service.supplyBalance.destroyed).toBe(60);
+
+    service.recordProduction(120, 1);
+    expect(service.supplyBalance.produced).toBe(120);
+
+    const snapshot = service.serialize();
+    const restored = new FoodLedgerSystem({ getDay: () => 1 });
+    restored.restore(snapshot);
+    expect(restored.supplyBalance).toMatchObject({ produced: 120, consumed: 50, destroyed: 60, transferred: 0 });
+
+    const legacy = restored.serialize();
+    delete legacy.supplyBalance.destroyed;
+    delete legacy.supplyBalance.transferred;
+    restored.restore(legacy);
+    expect(restored.supplyBalance.destroyed).toBe(0);
+    expect(restored.supplyBalance.transferred).toBe(0);
+  });
+
+  it('campSpoil 按可支撑日耗天数分级：10 天内只走平率，10~25 天与超 25 天分段追加', () => {
+    const { service } = makeSystem({ armies: [makeArmy({ supply: { food: 1000, cap: 2000 } })] });
+    // ownerArmyId 对应军团日耗 80 → dailyNeed=80，lowCap=800、highCap=2000
+    service.registerCamp({ campId: 'camp.normal', level: 1, stock: { food: 700 }, ownerArmyId: 'army.s02.guard' });
+    service.registerCamp({ campId: 'camp.hoard', level: 1, stock: { food: 3000 }, ownerArmyId: 'army.s02.guard' });
+
+    const result = service.settleCampSpoil({ day: 1 });
+    const normal = result.camps.find(c => c.campId === 'camp.normal');
+    const hoard = result.camps.find(c => c.campId === 'camp.hoard');
+    // 700×0.003 = 2.1 → 2（低于 10 天阈值，不触发追加损耗）
+    expect(normal.spoiled).toBe(2);
+    // 3000×0.003 + 1200×0.004 + 1000×0.012 = 9 + 4.8 + 12 = 25.8 → 25
+    expect(hoard.spoiled).toBe(25);
+    expect(service.supplyBalance.spoiled).toBe(27);
+
+    // 同日复算幂等跳过
+    expect(service.settleCampSpoil({ day: 1 }).camps).toHaveLength(0);
   });
 });
 

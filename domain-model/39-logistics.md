@@ -45,7 +45,7 @@
 | 散兵池（scatteredPool） | 逃散兵员的回招账，regroupWindowDays（30 日）内可收编；供建筑 NPC 收编取走 | [regroup、takeScattered](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L452-L511) | 同上 |
 | 押运队（Convoy） | 逻辑车队：模板 convoy + 载具货舱 + 护卫，状态 STAGING→LOADING→MARCHING→DELIVERED/LOST/DESTROYED | [ConvoySystem.js](file:///d:/yijian18-engine/src/systems/ConvoySystem.js#L12-L23) | 押运 Map（serialize 预留） |
 | 押运损失表 | 胜 0 / 逃 30% / 败 50% / 载具毁 100%；损失 50% 转掉落、25% 记入限时追回（2 日） | [resolveAmbush、_applyLoss](file:///d:/yijian18-engine/src/systems/ConvoySystem.js#L428-L478) | 运行时 |
-| 货损（ConvoyCargoLoss） | 运输车被击毁/烧毁时**按货堆**的损失：击毁 30%~60%、烧毁 90%~100%，每堆至少留 1 | [ConvoyCargoLoss.js](file:///d:/yijian18-engine/src/systems/ConvoyCargoLoss.js#L10-L23) | 纯函数，无常驻状态 |
+| 货损（ConvoyCargoLoss） | 运输车被击毁/烧毁时**按整车总量**的损失（2026-12-29 修订）：击毁 30%~60%、烧毁 90%~100%，按堆占比最大余数法分摊，**整车**至少留 1（堵死拆堆免烧）；单车默认容量 5000、货舱粮食堆叠上限 250（`CargoComponent.stackLimits`，背包仍 99） | [ConvoyCargoLoss.js](file:///d:/yijian18-engine/src/systems/ConvoyCargoLoss.js) | 纯函数，无常驻状态 |
 | 载具（Vehicle） | 场景实体：vehicleType（horse/cart/ladder/catapult）+ 席位 seats + 里程物流 logistics | [VehicleComponent.js](file:///d:/yijian18-engine/src/ecs/components/VehicleComponent.js#L34-L76) | library.json vehicles |
 | 席位与乘组 | 席位角色 driver/gunner/passenger；乘员挂 RiderComponent，上下车转移控制权 | [VehicleSystem.js](file:///d:/yijian18-engine/src/systems/VehicleSystem.js#L65-L146) | 运行时组件 |
 | 货舱（cargo） | 载具独立库存：总件数 capacity + 槽位，复用 InventoryComponent 契约 | [CargoComponent.js](file:///d:/yijian18-engine/src/ecs/components/CargoComponent.js#L20-L34) | 运行时组件 |
@@ -61,7 +61,7 @@
 |---|---|---|---|
 | 配给 | SupplySystem | 城库存扣减与订单创建同一次 commitCities 提交（防「领空」）；写操作 operationId 幂等，指纹不同拒绝；订单状态只经 transitionOrder 单向推进；仅 APPROVED 可取消并双退（退库存+退额度）；个人单次负重超 carryLimits 强制转押运 | [SupplySystem.js](file:///d:/yijian18-engine/src/systems/SupplySystem.js#L106-L309) |
 | 押运队 | ConvoySystem | 货物在「领用单→货舱→目标容器」只存一份，转移一律 InventoryTransactionService；flee 下令立即按比例扣货；失败回滚保持运行状态不变；非法落点在 48px 内 8 方向×2 圈就近采样 | [assemble、unload、_resolveVehicleSpawnPoint](file:///d:/yijian18-engine/src/systems/ConvoySystem.js#L82-L216) |
-| 粮草账本 | FoodLedgerSystem | 军营库存即 army.supply.food，不立第二本账；日结顺序固定（自动输送→损耗→日耗→状态→士气→逃散）；settledDay/spoiledDay 幂等；断粮档 canIssueStrategicOrder 拒绝进攻/移动；逃散有 30% 兵力地板且尊重 noDesertion | [settleDay、canIssueStrategicOrder](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js#L267-L420) |
+| 粮草账本 | FoodLedgerSystem | 军营库存即 army.supply.food，不立第二本账；日结链顺序固定为「先收后支」（外部先 settleFields → settleDay 内：营地维护→自动输送→随身损耗→日耗→状态→士气→逃散 → 最后 settleCampSpoil）；settledDay/spoiledDay 幂等；断粮锁经 `canIssueOrder` 钩子接入 `ArmyOrderSystem.issueOrder`（evaluateStarvedOrderGate：锁进攻与非回援行军，放行撤退/驻守/回己方补给点）；逃散有 30% 兵力地板且尊重 noDesertion；`army.forage` 每日每军团限 1 次（`foragedDay`）且从非本阵营真实仓/城库存转移，抢后立即重算断粮状态止血 | [settleDay、forage、canIssueStrategicOrder](file:///d:/yijian18-engine/src/systems/FoodLedgerSystem.js) |
 | 载具乘组 | VehicleSystem | 一个席位至多一个乘员；已上车的实体拒绝再次 mount；载具摧毁强制弹员并按 10% maxHp 受伤；driver 下车控制权归还 AI | [VehicleSystem.js](file:///d:/yijian18-engine/src/systems/VehicleSystem.js#L65-L196) |
 | 场景载具 | SceneVehicleRuntime | 载具实体 id 等于定义 id；快照校验用探针实体逐字段验证且必须齐全（incompleteSceneVehicleStates）；恢复失败整体回滚（含载具组件、货舱、移动状态与操作账本） | [SceneVehicleRuntime.js](file:///d:/yijian18-engine/src/core/scene/SceneVehicleRuntime.js#L129-L338) |
 | 遭遇与围城 | EncounterResolver | detect 只判定绝不写 armyStates；resolve 只返回后果（路线请求、士气、战果），写状态由 SceneArmyOrderFlow 单点执行；围城算术单源在 SiegeState，战力因子由 Resolver 逐日注入 | [文件头注释](file:///d:/yijian18-engine/src/systems/world/EncounterResolver.js#L15-L28)、[beginSiege](file:///d:/yijian18-engine/src/systems/world/EncounterResolver.js#L542-L598) |
@@ -164,9 +164,14 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 
 - 货物只存一份：领用单→货舱→目标容器之间只经 InventoryTransactionService 转移，不手写库存（[ConvoySystem 文件头](file:///d:/yijian18-engine/src/systems/ConvoySystem.js#L18-L22)）。
 - 所有跨容器写操作带 operationId 幂等；FoodLedger 另有 settledDay/spoiledDay 防重复日结、读档补算上限 maxCatchUpDays=7 天；操作账本快照截尾保留最近 500 条。
-- 断粮护栏：前 startDay（3）日只掉士气不减员；逃散率从 baseRate 逐日 +rateStep 封顶 maxRate（8%）；兵力地板 floorRatio 30%；剧情军团可用 noDesertion 豁免。
-- 日结纯算术：实时帧不算粮，消耗/士气/逃散只在日切结算一次；账本无实体、无寻路（FoodLedgerSystem 只读写 supply/morale/manpower）。
-- 押运损失表单源：胜 0/逃 30%/败 50%/车毁 100%，50% 掉落 + 25% 限时追回（2 日）；被抢货物不能凭空消失，掉落经 onLootDrop 投影到场景。
+- 断粮护栏：前 startDay（3）日只掉士气不减员；逃散率从 baseRate 逐日 +rateStep 封顶 maxRate（8%）；兵力地板 floorRatio 30%；剧情军团可用 noDesertion 豁免。断粮锁（`starved`）经 `ArmyOrderSystem.canIssueOrder` 统一拦截 `unit.order` 与直接 `issueOrder`（未注入钩子不拦截），只锁进攻与非己方补给点行军，不锁撤退/回仓。
+- 日结纯算术：实时帧不算粮，消耗/士气/逃散只在日切结算一次；账本无实体、无寻路（FoodLedgerSystem 只读写 supply/morale/manpower，外部资源经注入回调 `resolveForageSource` 等原子处理）。
+- 货损与押运双口径边界（20 文档 §3.3）：玩家实体运输车统一走 `PlayerConvoyFlow` + `ConvoyCargoLoss` 整车总量口径（击毁 30~60%/烧 90~100%，整车保底 1 件）；`ConvoySystem` 抽象押运表（胜 0/逃 30%/败 50%/车毁 100%，50% 掉落 + 25% 限时 2 日追回）仅在未接产品存档链的领用单押运链保留。
+- 反虚空粮红线（20 文档 §3.2 / §4.1）：`army.forage` 未注入 `resolveForageSource` 一律拒绝（`forageSourceUnavailable`），同 `operationId` 幂等优先于状态/日限判断，仅实抢到时扣声望（民心在来源回调内随扣粮一次 `commitCities` 落盘）；无仓军团 `autoResupply` 只能经 `supplyFromReachableSource` 从 `evaluateSupplyLane` 的 `supplyNodeId` 真实源仓按粮道系数划扣，未注入或 `cut` 时返回 0，绝不 `return quota` 凭空发粮；自建仓/车队划扣仍保留「自建仓免粮道」，UI 明示反制为焚仓/截车。
+- 净粮流监控口径（`supplyBalance`）：`{ day, produced, consumed, spoiled, destroyed, transferred }`——`net = produced - consumed - spoiled - destroyed`，`transferred`（autoResupply 送达 + forage 实抢）不进净额；所有累加前经 `_ensureBalanceDay` 翻日；`consumed` 只记实际吃掉量，车毁损失在掉落确认生成后才记 `recordDestruction`。
+- 梯度损耗（`campSpoil`）：按 `dailyNeed`（绑定军团日耗/营地维护日需/minDailyNeed 取大）折算天数分段（≤10 天只走平率 0.3%，10~25 天追加 0.4%，>25 天追加 1.2%），不再用固定 500 阈值惩罚正常备粮。
+- 军功兑换节流（P29/A1，`MilitaryMeritSystem`）：单向不可反兑不变；当日军功消耗 ≤`dailyBaseQuota`(100) 按 50:1、100~`dailySoftCap`(300) 部分按 `overflowRate`(20:1)，超当日剩余硬顶额度整笔拒兑（`exchangeDailyCapReached`）；同 `operationId` 幂等重放优先于余额/日额度判断，`applyGrant` 失败不占日额度；`meritExchangeDay` 随快照入档按日翻日。
+- 粮食紧缺报价（P30/B1）：唯一报价点在 `ReputationSystem.quote`（不在各商店/子系统内重复乘算；另有命令网关 `pricing.quote` 入口）。仅 `buy/sell` 粮食类且带 `cityId` 且有 `resolveFoodSupplyDays` 数据源时乘 `clamp[0.8,2.5]` 紧缺系数（按 `days` 7/3/1 纯阈值分档 0.8/1.0/1.5/2.5，数据源与 P13 同源 = 存粮 ÷ `population.total`）；玩家卖价最终硬夹不超过 `basePrice × sellPriceCap(×3)`。不启用未接示例运行链的 `ShopSystem`。
 - EncounterResolver 的 detect/resolve 不写 armyStates；围城战报上限 60 条；围城期 issueOrder 由 war.army 锁定。
 - 关税与城池常规税收严格分离：toll 唯一累计点，settle 只返回 transfers，写城由调用方单点执行（防双算）。
 - 载具读档严格校验：vehicleType 不符、hp 越界、destroyed 与 hp 不一致、席位集合不符、乘员重复一律拒档（[validateSerialized](file:///d:/yijian18-engine/src/ecs/components/VehicleComponent.js#L143-L200)）；货舱恢复溢出整体回滚（cargoRestoreOverflow）。
@@ -177,7 +182,8 @@ VehicleSystem、VehicleLogisticsSystem、MannedStructureAdapter 的 onEvent 回�
 
 ## 9. 相关规格与规则文档
 
-- [02-supply-escort.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/02-supply-escort.md)：领用/押运/被抢的规则与状态机（§3、§4）、命令接法（§6.1）。注意其损失表与后来裁定的 ConvoyCargoLoss（按货堆 30%~60%/90%~100%）并存两套口径，以代码为准。
+- [20-supply-deflation-remediation.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/20-supply-deflation-remediation.md)：2026-12-29 粮道与通缩补漏（第一、二、三批全部已落地，含 P29=A1 军功兑换节流、P30=B1 紧缺城粮价系数）。本文件涉及的断粮锁、forage、货损/载量、净粮流与 campSpoil 口径均以 20 文档与代码为准。
+- [02-supply-escort.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/02-supply-escort.md)：领用/押运/被抢的规则与状态机（§3、§4）、命令接法（§6.1）。其押运损失表仅属未接产品存档链的 `ConvoySystem` 抽象链；玩家实体运输车以 `ConvoyCargoLoss`（20 文档整车总量口径）为准。
 - [09-food-logistics-economy.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/09-food-logistics-economy.md)：日耗/断粮四档/逃散/烧掠的数值骨架（§3）与状态机、命令、事件（§5）；粮耗 ×0.8 与装备耐久联动见 §5.6。
 - [spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/spec.md)：体系总纲的单一事实源表与「禁止旁路」（UI→command→System）约束。
 - [m4-implementation/spec.md](file:///d:/yijian18-engine/.trae/specs/military-supply-strategy/m4-implementation/spec.md)：EncounterResolver 与 PassTariffSystem 的设计依据（文件头注释引用其 §6/§7/§8.3）。

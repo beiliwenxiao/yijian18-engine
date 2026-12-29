@@ -41,8 +41,53 @@ export const DEFAULT_REPUTATION_CONFIG = Object.freeze({
   max: REPUTATION_VALUE_RANGE.max,
   sellPriceCap: SELL_PRICE_CAP,
   /** 城池 override 的过期策略：不自动过期，由内容显式调整。 */
-  cityOverride: true
+  cityOverride: true,
+  /**
+   * B1 / P30 紧缺城粮食价格系数（20 文档 §5.2）：挂在统一报价 quote 内只乘一次。
+   * 仅 buy/sell 且为粮食类物品并带 cityId 时生效；卖价仍受 sellPriceCap（×3）硬顶。
+   * 天数分档：丰产 ≥7 天 0.8 / 平稳 3~7 天 1.0 / 紧缺 1~3 天 1.5 / 饥荒 <1 天 2.5。
+   */
+  foodSupplyScale: Object.freeze({
+    enabled: true,
+    abundantDays: 7,
+    normalDays: 3,
+    tightDays: 1,
+    abundantScale: 0.8,
+    normalScale: 1,
+    tightScale: 1.5,
+    famineScale: 2.5,
+    minScale: 0.8,
+    maxScale: 2.5,
+    foodItemIds: Object.freeze(['resource.food'])
+  })
 });
+
+/** 紧缺系数分档（纯函数）：天数无效或未启用时不乘（scale=1）。 */
+export function resolveFoodSupplyTier(days, foodScaleConfig = DEFAULT_REPUTATION_CONFIG.foodSupplyScale) {
+  const cfg = foodScaleConfig || DEFAULT_REPUTATION_CONFIG.foodSupplyScale;
+  const parsedDays = days == null || days === '' ? NaN : Number(days);
+  if (cfg.enabled === false || !Number.isFinite(parsedDays) || parsedDays < 0) {
+    return { scale: 1, tier: cfg.enabled === false ? 'disabled' : 'none', days: Number.isFinite(parsedDays) ? parsedDays : null };
+  }
+  const minScale = Math.max(0, num(cfg.minScale, 0.8));
+  const maxScale = Math.max(minScale, num(cfg.maxScale, 2.5));
+  const abundantDays = num(cfg.abundantDays, 7);
+  const normalDays = num(cfg.normalDays, 3);
+  const tightDays = num(cfg.tightDays, 1);
+  let tier = 'famine';
+  let scale = num(cfg.famineScale, 2.5);
+  if (parsedDays >= abundantDays) {
+    tier = 'abundant';
+    scale = num(cfg.abundantScale, 0.8);
+  } else if (parsedDays >= normalDays) {
+    tier = 'normal';
+    scale = num(cfg.normalScale, 1);
+  } else if (parsedDays >= tightDays) {
+    tier = 'tight';
+    scale = num(cfg.tightScale, 1.5);
+  }
+  return { scale: clamp(scale, minScale, maxScale), tier, days: parsedDays };
+}
 
 /** 价格类别（R3 只覆盖这四类）。 */
 export const REPUTATION_PRICE_KINDS = Object.freeze(['buy', 'sell', 'repair', 'craft', 'recruit']);
@@ -87,13 +132,19 @@ export class ReputationSystem {
    * @param {Function} [options.legacyReader] - ({factionId, cityId}) => number|null；旧档兼容读
    * @param {Object} [options.state] - { global?:number, byFaction?:{}, byCity?:{} }
    */
-  constructor({ config = null, onEvent = null, state = null, legacyReader = null } = {}) {
+  constructor({ config = null, onEvent = null, state = null, legacyReader = null, resolveFoodSupplyDays = null } = {}) {
     this.config = { ...DEFAULT_REPUTATION_CONFIG, ...(config || {}) };
     if (!Array.isArray(this.config.tiers) || this.config.tiers.length === 0) {
       this.config.tiers = REPUTATION_TIERS;
     }
+    this.config.foodSupplyScale = {
+      ...DEFAULT_REPUTATION_CONFIG.foodSupplyScale,
+      ...((config && config.foodSupplyScale) || {})
+    };
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
     this.legacyReader = typeof legacyReader === 'function' ? legacyReader : null;
+    /** 城池粮食可支撑天数回调（({cityId}) => number|null；未注入则紧缺系数恒为 1，裸系统零回归） */
+    this.resolveFoodSupplyDays = typeof resolveFoodSupplyDays === 'function' ? resolveFoodSupplyDays : null;
     this.global = 0;
     /** @type {Map<string, {value:number, updatedAt:number|null}>} */
     this.byFaction = new Map();
@@ -178,40 +229,75 @@ export class ReputationSystem {
     return { ...resolveAttitude(value, this.config.tiers), value };
   }
 
+  /** 紧缺系数判定（仅 buy/sell 的粮食类物品 + 有效 cityId + 已注入天数数据源时生效）。 */
+  _resolveFoodSupplyScale({ kind, cityId, itemId, item }) {
+    const none = { scale: 1, tier: 'none', days: null };
+    if (kind !== 'buy' && kind !== 'sell') return none;
+    if (cityId == null || String(cityId) === '') return none;
+    if (typeof this.resolveFoodSupplyDays !== 'function') return none;
+    const cfg = this.config.foodSupplyScale || DEFAULT_REPUTATION_CONFIG.foodSupplyScale;
+    if (cfg.enabled === false) return { scale: 1, tier: 'disabled', days: null };
+    const ids = Array.isArray(cfg.foodItemIds) ? cfg.foodItemIds : ['resource.food'];
+    const id = String(itemId || item?.id || item?.definitionId || '');
+    const isFood = (id !== '' && ids.includes(id)) || item?.subType === 'food';
+    if (!isFood) return none;
+    let days = null;
+    try {
+      const raw = this.resolveFoodSupplyDays({ cityId: String(cityId) });
+      days = raw && typeof raw === 'object' ? raw.days : raw;
+    } catch (_error) {
+      days = null;
+    }
+    return resolveFoodSupplyTier(days, cfg);
+  }
+
+  /** 查询某城粮食当前紧缺档位（供 UI/商店展示；未生效时 scale=1）。 */
+  getFoodSupplyInfo(cityId, itemId = 'resource.food') {
+    const info = this._resolveFoodSupplyScale({ kind: 'buy', cityId, itemId });
+    return { cityId: cityId != null ? String(cityId) : null, scale: info.scale, tier: info.tier, days: info.days };
+  }
+
   /**
-   * 报价（R3 城池内四类单价）。
-   * - buy/repair/craft/recruit：basePrice × 态度系数，最低 1。
-   * - sell：basePrice ÷ 态度系数（高态度卖得更贵），上限 basePrice × sellPriceCap。
+   * 报价（R3 城池内四类单价 + B1 紧缺城粮食系数，统一在此只乘一次）。
+   * - buy/repair/craft/recruit：basePrice × 态度系数（buy 粮食再 × 紧缺系数），最低 1。
+   * - sell：basePrice ÷ 态度系数（高态度卖得更贵）× 紧缺系数（仅粮食），硬顶 basePrice × sellPriceCap（×3）。
    * - 敌对档 refuseTrade=true 时 sell 仍可（回收），buy/repair/craft/recruit 拒绝。
    */
-  quote({ kind = 'buy', basePrice = 0, factionId = null, cityId = null } = {}) {
+  quote({ kind = 'buy', basePrice = 0, factionId = null, cityId = null, itemId = null, item = null } = {}) {
     const base = Math.max(0, num(basePrice, 0));
     const priceKind = REPUTATION_PRICE_KINDS.includes(kind) ? kind : 'buy';
     const attitude = this.getAttitude({ factionId, cityId });
     if (!this.enabled) {
-      return { ok: true, kind: priceKind, basePrice: base, price: Math.round(base), multiplier: 1, attitude: { ...attitude, priceMultiplier: 1 }, refused: false };
+      return { ok: true, kind: priceKind, basePrice: base, price: Math.round(base), multiplier: 1, supplyScale: 1, supplyTier: 'disabled', attitude: { ...attitude, priceMultiplier: 1 }, refused: false };
     }
     if (attitude.refuseTrade === true && priceKind !== 'sell') {
       return { ok: false, code: 'tradeRefused', kind: priceKind, basePrice: base, price: null, multiplier: null, attitude, refused: true };
     }
+    const supplyInfo = this._resolveFoodSupplyScale({ kind: priceKind, cityId, itemId, item });
     const multiplier = clamp(num(attitude.priceMultiplier, 1), 0.01, 10);
     let price;
     if (priceKind === 'sell') {
       const cap = Math.max(1, num(this.config.sellPriceCap, SELL_PRICE_CAP));
-      price = Math.min(base * cap, base / multiplier);
+      price = Math.min(base * cap, (base / multiplier) * supplyInfo.scale);
     } else if (priceKind === 'recruit') {
       const recruitMultiplier = clamp(num(attitude.recruitMultiplier, 1), 0, 10);
       price = base * (recruitMultiplier > 0 ? (1 / recruitMultiplier) : 1);
     } else {
-      price = base * multiplier;
+      price = base * multiplier * supplyInfo.scale;
     }
     price = Math.max(1, Math.round(price));
+    // P25 / B1 硬约束：玩家卖价永不超过 基础价 × sellPriceCap（×3）
+    if (priceKind === 'sell' && base > 0) {
+      price = Math.min(Math.round(base * Math.max(1, num(this.config.sellPriceCap, SELL_PRICE_CAP))), price);
+    }
     return {
       ok: true,
       kind: priceKind,
       basePrice: base,
       price,
       multiplier: Number((price / Math.max(1, base)).toFixed(3)),
+      supplyScale: Number(Number(supplyInfo.scale).toFixed(4)),
+      supplyTier: supplyInfo.tier,
       attitude,
       refused: false
     };

@@ -27,6 +27,10 @@ export class CargoComponent extends InventoryComponent {
     });
     this.type = 'cargo';
     this.capacity = capacity;
+    // 货舱散装物资堆叠上限覆盖（{ [itemId]: maxStack }，仅放宽非实例物品；背包不受影响）
+    this.stackLimits = options.stackLimits && typeof options.stackLimits === 'object'
+      ? clone(options.stackLimits)
+      : {};
     this.dropGenerated = options.dropGenerated === true;
     this.dropOperationId = typeof options.dropOperationId === 'string' ? options.dropOperationId : null;
     this.dropManifest = Array.isArray(options.dropManifest) ? clone(options.dropManifest) : [];
@@ -41,6 +45,15 @@ export class CargoComponent extends InventoryComponent {
     return Math.max(0, this.capacity - this.getItemCountTotal());
   }
 
+  getStackLimit(item) {
+    const base = super.getStackLimit(item);
+    if (!item || item.instanceId) return base;
+    const key = String(item.definitionId || item.id || '');
+    const raw = this.stackLimits?.[key] ?? this.stackLimits?.[item.id];
+    const override = Math.floor(Number(raw) || 0);
+    return override > 1 ? Math.max(base, override) : base;
+  }
+
   addItem(item, quantity = 1) {
     const accepted = Math.min(Math.max(0, Math.floor(Number(quantity) || 0)), this.getAvailableCapacity());
     return accepted > 0 ? super.addItem(item, accepted) : 0;
@@ -51,6 +64,7 @@ export class CargoComponent extends InventoryComponent {
       schemaVersion: 2,
       capacity: this.capacity,
       maxSlots: this.maxSlots,
+      stackLimits: clone(this.stackLimits || {}),
       dropGenerated: this.dropGenerated,
       dropOperationId: this.dropOperationId,
       dropManifest: clone(this.dropManifest.map(entry => entry.definitionId ? entry : ({
@@ -90,10 +104,15 @@ export class CargoComponent extends InventoryComponent {
     this.dropGenerated = data.dropGenerated === true;
     this.dropOperationId = data.dropOperationId || null;
     this.dropManifest = clone(data.dropManifest);
+    // 旧档无 stackLimits 字段时沿用当前实例配置（旧运输车读档即可按新堆叠上限装回货舱）
+    this.stackLimits = data.stackLimits && typeof data.stackLimits === 'object'
+      ? clone(data.stackLimits)
+      : clone(before.stackLimits || {});
     this.loadItems(clone(data.items));
     if (this.getItemCountTotal() > this.capacity) {
       this.capacity = before.capacity;
       this.maxSlots = before.maxSlots;
+      this.stackLimits = clone(before.stackLimits || {});
       this.slots = new Array(this.maxSlots).fill(null);
       this.dropGenerated = before.dropGenerated;
       this.dropOperationId = before.dropOperationId;

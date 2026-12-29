@@ -643,11 +643,12 @@ export class LegionPanel extends UIElement {
       const personal = Math.min(5, Array.isArray(merit?.personal) ? merit.personal.length : 0);
       const army = Math.min(4, Array.isArray(merit?.army) ? merit.army.length : 0);
       const trophies = Math.min(3, Array.isArray(merit?.trophies) ? merit.trophies.length : 0);
-      const exchange = Array.isArray(merit?.exchange) ? merit.exchange.length : 0;
-      return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + ROW_HEIGHT * 2
-        + personal * MERIT_ROW_HEIGHT + army * MERIT_ROW_HEIGHT
-        + exchange * MERIT_ROW_HEIGHT + trophies * MERIT_ROW_HEIGHT
-        + 4 * ROW_HEIGHT + PADDING_X * 2;
+      const exchangeRows = Math.max(1, Array.isArray(merit?.exchange) ? merit.exchange.length : 0);
+      const dailyRows = merit?.exchangeDaily ? 1 : 0;
+      // 精确对齐渲染游标：余额 + 4 个小节标题共 5 个 ROW_HEIGHT，内容行各按 MERIT_ROW_HEIGHT 计
+      return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + 5 * ROW_HEIGHT
+        + (Math.max(1, personal) + Math.max(1, army) + exchangeRows + Math.max(1, trophies) + dailyRows) * MERIT_ROW_HEIGHT
+        + PADDING_X * 2;
     }
     if (this._tab === 'camps') {
       const list = Array.isArray(camps?.camps) ? camps.camps : [];
@@ -1119,12 +1120,26 @@ export class LegionPanel extends UIElement {
       cursorY += MERIT_ROW_HEIGHT;
     }
 
-    // ③ 兑换铜钱 / 军饷（单向）
+    // ③ 兑换铜钱 / 军饷（单向，P29/A1 日额度与递减汇率展示）
     ctx.fillStyle = LABEL_COLOR;
     ctx.font = '12px Microsoft YaHei, Arial';
     ctx.fillText('兑换铜钱 / 军饷（单向，不可逆）', rowLeft, cursorY + ROW_HEIGHT / 2);
     cursorY += ROW_HEIGHT;
     const exchange = Array.isArray(merit?.exchange) ? merit.exchange : [];
+    const exchangeDaily = merit?.exchangeDaily || null;
+    if (exchangeDaily) {
+      const softCap = Math.max(0, Number(exchangeDaily.dailySoftCap) || 0);
+      const baseQuota = Math.max(0, Number(exchangeDaily.dailyBaseQuota) || 0);
+      const baseRate = Math.max(0, Number(exchangeDaily.baseRate) || 50);
+      const overflowRate = Math.max(0, Number(exchangeDaily.overflowRate) || 0);
+      ctx.fillStyle = MUTED_COLOR;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillText(
+        `今日已兑 ${exchangeDaily.spentMerit || 0}/${softCap} · ${baseQuota} 内 ${baseRate}:1，超额 ${overflowRate}:1`,
+        rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2, rowMaxWidth - 8
+      );
+      cursorY += MERIT_ROW_HEIGHT;
+    }
     if (exchange.length === 0) {
       ctx.fillStyle = MUTED_COLOR;
       ctx.font = '11px Microsoft YaHei, Arial';
@@ -1132,13 +1147,16 @@ export class LegionPanel extends UIElement {
       cursorY += MERIT_ROW_HEIGHT;
     }
     for (const option of exchange) {
-      const rate = Math.max(0, Math.floor(Number(option.rate) || 0));
-      const canExchange = rate > 0 && amount >= 10;
+      const rate = Math.max(0, Number(option.currentRate ?? option.rate) || 0);
+      const quote10 = option.preview10 && Number(option.preview10.merit) > 0 ? option.preview10 : null;
+      const canExchange = rate > 0 && quote10 !== null && amount >= quote10.merit;
+      const detailText = quote10 ? ` · 兑${quote10.merit}得${quote10.gained}` : '';
       ctx.font = '12px Microsoft YaHei, Arial';
-      ctx.fillStyle = VALUE_COLOR;
-      ctx.fillText(`${option.label || option.key}：1 军功 = ${rate}${option.label || ''}`, rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2, rowMaxWidth - 104);
-      drawButton(rowLeft + rowMaxWidth - 96, cursorY + 4, 96, 22, '兑 10 军功', canExchange, 'exchange', {
-        target: option.key, merit: 10
+      ctx.fillStyle = canExchange ? VALUE_COLOR : MUTED_COLOR;
+      ctx.fillText(`${option.label || option.key}：1 军功 = ${rate}${detailText}`, rowLeft + 4, cursorY + MERIT_ROW_HEIGHT / 2, rowMaxWidth - 104);
+      const buttonLabel = rate <= 0 ? '今日已满' : `兑 ${quote10 ? quote10.merit : 10} 军功`;
+      drawButton(rowLeft + rowMaxWidth - 96, cursorY + 4, 96, 22, buttonLabel, canExchange, 'exchange', {
+        target: option.key, merit: quote10 ? quote10.merit : 10
       });
       cursorY += MERIT_ROW_HEIGHT;
     }

@@ -2532,6 +2532,9 @@ export class SceneArmyOrderFlow {
         });
       }
     }
+    // 粮田日结前置（20 文档 §3.4「先收后支」）：当天屯田产出先入目标粮仓，随后军团日结/自动输送才能吃到；
+    // 逐田 settledDay 幂等不变。梯度损耗仍在 settleDay 之后执行，当天新收粮不被当天烂掉。
+    ledger.settleFields?.({ day });
     // 9A 日结：日耗/断粮四档状态机/士气衰减/逃散散兵池（账本是 supply/morale 单一事实源）
     const settlementResults = ledger.settleDay({ day });
     // 逃散从后勤 manpower 扣减后，必须同步回玩家 reserve/名册，否则下一帧对账会把逃散加回来。
@@ -2594,9 +2597,7 @@ export class SceneArmyOrderFlow {
     }
     // 草料日结（第 7 批遗留）：战马每匹日耗随身草料，连续缺草马匹离队（PlayerConvoyFlow）
     this.scene.s02ArmyRescueCoordinator?.playerConvoy?.settleForageDay?.({ day });
-    // 粮田日结（粮道二期 A3）：屯田产出进目标粮仓（逐田幂等 settledDay）
-    ledger.settleFields?.({ day });
-    // 军营梯度损耗（通缩阀门④）：基础率平率 + 超阈值追加率，逐仓幂等 spoiledDay
+    // 军营梯度损耗（通缩阀门④，20 文档 §4.3）：按可支撑日耗天数分级追加损耗，逐仓幂等 spoiledDay
     ledger.settleCampSpoil?.({ day });
     // 账本 → armyStates 回写（supply/morale/manpower；军团运行态随下一帧入档）
     this.scene.syncFoodLedgerArmies?.();

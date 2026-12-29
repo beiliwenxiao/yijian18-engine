@@ -498,16 +498,23 @@ export class WorldMapRenderer {
     const lane = summary?.supplyLane || null;
     const supplyDays = summary?.supplyDays;
     let laneText = '——';
-    if (lane?.status) {
+    if (summary?.hasOwnCamp) {
+      // 自建仓补粮不受粮道切断影响（20 文档 §4.2），明确告知玩家反制手段
+      laneText = '自建仓补粮（不受断道影响） · 反制：焚仓/截车';
+      if (supplyDays != null && Number.isFinite(Number(supplyDays))) {
+        laneText += ` · 存粮可支 ${Math.max(0, Math.round(Number(supplyDays) * 10) / 10)} 日`;
+      }
+    } else if (lane?.status) {
       laneText = SUPPLY_LANE_LABELS[lane.status] || String(lane.status);
       if (lane.viaNodeName) laneText += `（经 ${lane.viaNodeName}）`;
       const days = supplyDays != null ? Number(supplyDays) : null;
       if (days != null && Number.isFinite(days)) laneText += ` · 存粮可支 ${Math.max(0, Math.round(days * 10) / 10)} 日`;
       else if (days != null) laneText += ' · 存粮充足';
     }
-    const laneColor = lane?.status === 'open' ? '#8fd6a1'
-      : (lane?.status === 'threatened' ? '#e8c766'
-        : (lane?.status === 'cut' ? '#e28b7c' : '#8b93a7'));
+    const laneColor = summary?.hasOwnCamp ? '#e8c766'
+      : (lane?.status === 'open' ? '#8fd6a1'
+        : (lane?.status === 'threatened' ? '#e8c766'
+          : (lane?.status === 'cut' ? '#e28b7c' : '#8b93a7')));
     const displayLaneText = isSnapshotView
       ? '粮道未侦察'
       : (isEnemyLiveGated && lane?.status
@@ -1976,7 +1983,8 @@ export class WorldMapRenderer {
       ctx.textBaseline = 'middle';
       ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
       ctx.fillStyle = '#f0d9a8';
-      ctx.fillText(`${summary?.name || army.name || army.id} · ${SUPPLY_LANE_LABELS[lane.status] || lane.status}`,
+      const laneLabel = SUPPLY_LANE_LABELS[lane.status] || lane.status;
+      ctx.fillText(`${summary?.name || army.name || army.id} · ${summary?.hasOwnCamp ? `${laneLabel}·自建仓免断道` : laneLabel}`,
         x + 10, y + 15, Math.max(30, w - 66));
       const rawDays = summary?.supplyDays;
       const dayText = rawDays != null && Number.isFinite(Number(rawDays))

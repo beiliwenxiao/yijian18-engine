@@ -137,6 +137,7 @@ export class ArmyOrderSystem {
    * @param {Function|null} [config.encounterDetector] - (state, order) => encounter|null
    * @param {Function|null} [config.routePlanner] - ({unitId,state,order,target,point}) => route|null|{ok:false,code}
    * @param {Function|null} [config.resolveRaidTarget] - (target) => {ok:true,nodeId,kind:'village'}|{ok:false,code}（劫掠目标校验）
+   * @param {Function|null} [config.canIssueOrder] - ({state,type,target,isRetreat,definition}) => {ok:true}|{ok:false,code,...}（断粮锁等战略令附加闸门）
    * @param {Function|null} [config.onEvent] - (event, payload) => void
    */
   constructor({
@@ -151,6 +152,7 @@ export class ArmyOrderSystem {
     routePlanner = null,
     resolveSiegeTarget = null,
     resolveRaidTarget = null,
+    canIssueOrder = null,
     battleIdentityProvider = null,
     onEvent = null
   } = {}) {
@@ -168,6 +170,8 @@ export class ArmyOrderSystem {
     this.resolveSiegeTarget = typeof resolveSiegeTarget === 'function' ? resolveSiegeTarget : null;
     /** 劫掠目标校验：(target) => {ok:true,nodeId,kind:'village'}|{ok:false,code}；null = 不校验。 */
     this.resolveRaidTarget = typeof resolveRaidTarget === 'function' ? resolveRaidTarget : null;
+    /** 战略指令附加闸门（如断粮锁）：({state, type, target, isRetreat, definition}) => {ok:true}|{ok:false,code,...}；null = 不拦截。 */
+    this.canIssueOrder = typeof canIssueOrder === 'function' ? canIssueOrder : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
 
     /** @type {Map<string, Object>} armyId → 运行态（spec §3 表） */
@@ -466,6 +470,10 @@ export class ArmyOrderSystem {
         if (!raidTarget || raidTarget.ok !== true) {
           return { ok: false, code: raidTarget?.code || 'raidTargetInvalid', order: type };
         }
+      }
+      if (this.canIssueOrder) {
+        const gate = this.canIssueOrder({ state, type, target, isRetreat, definition });
+        if (gate && gate.ok === false) return { unitId: state.id, ...gate };
       }
       const point = this._resolvePoint(target);
       // 选路：只有 march 类执行器走逻辑图；planner 返回 null = 无逻辑图，直线兜底；

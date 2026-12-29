@@ -6,7 +6,130 @@
 import { SceneCampLogisticsFlow } from '../SceneCampLogisticsFlow.js';
 import { FoodLedgerSystem } from '../../../systems/FoodLedgerSystem.js';
 import { evaluateSupplyLane } from '../../../systems/ArmyProject.js';
-import { createArmyLogisticsAdapter, createAutoResupplyAdapter, createCityWarAdapters } from '../WarLogisticsAdapters.js';
+import { createArmyLogisticsAdapter, createAutoResupplyAdapter, createCityWarAdapters, createForageSourceAdapter } from '../WarLogisticsAdapters.js';
+
+/** 城市服务清单单次提交（commitCities → 黑板 locationStates）；无 commitCities 的最小宿主回退直写 locationStates。 */
+function commitCityList(ctx, fallbackEntries = null) {
+  const { config, scene } = ctx;
+  const cityAdmin = ctx.cityAdministrationService;
+  if (cityAdmin && typeof config?.cityAdmin?.commitCities === 'function') {
+    return config.cityAdmin.commitCities(cityAdmin.listCities());
+  }
+  if (Array.isArray(fallbackEntries) && fallbackEntries.length > 0) {
+    const blackboard = scene.gameLoader?.blackboard;
+    const current = blackboard?.get?.('locationStates');
+    if (Array.isArray(current)) {
+      const patch = new Map(fallbackEntries.map(entry => [String(entry?.id), entry]));
+      const next = current.map(entry => patch.get(String(entry?.id)) || entry);
+      for (const entry of fallbackEntries) {
+        if (!current.some(item => String(item?.id) === String(entry?.id))) next.push(entry);
+      }
+      blackboard?.set?.('locationStates', next);
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 城池粮草增减（foodDelta<0 为扣减）与可选民心代价合并为一次提交。
+ * cityAdmin 命中时走 setCity/applyMoraleChange + 单次 commitCities；未收录时直写 locationStates（同 army.raze 写回通道）。
+ */
+function adjustCityFoodAndMorale(ctx, cityId, foodDelta, { moraleCost = 0, reason = 'forage' } = {}) {
+  const key = String(cityId || '');
+  if (!key) return { taken: 0, moraleApplied: 0 };
+  const cityAdmin = ctx.cityAdministrationService;
+  const city = cityAdmin?.getCity?.(key) || null;
+  if (city) {
+    const beforeFood = Math.max(0, Math.floor(Number(city.resources?.food) || 0));
+    const taken = foodDelta < 0 ? Math.min(beforeFood, Math.floor(-foodDelta)) : 0;
+    const nextFood = foodDelta < 0 ? beforeFood - taken : beforeFood + Math.max(0, Math.floor(foodDelta));
+    let moraleApplied = 0;
+    if (moraleCost > 0 && typeof cityAdmin.applyMoraleChange === 'function') {
+      const mr = cityAdmin.applyMoraleChange({ cityId: key, delta: -moraleCost, reason });
+      if (mr?.ok !== false) moraleApplied = moraleCost;
+    }
+    const updated = cityAdmin.getCity(key) || city;
+    cityAdmin.setCity({ ...updated, resources: { ...(updated.resources || {}), food: Math.max(0, nextFood) } });
+    commitCityList(ctx, [cityAdmin.getCity(key)]);
+    return { taken, moraleApplied };
+  }
+
+  const blackboard = ctx.scene.gameLoader?.blackboard;
+  const locationStates = blackboard?.get?.('locationStates');
+  const entry = Array.isArray(locationStates)
+    ? locationStates.find(item => item && String(item.id) === key)
+    : null;
+  if (!entry) return { taken: 0, moraleApplied: 0 };
+  const beforeFood = Math.max(0, Math.floor(Number(entry.resources?.food) || 0));
+  const taken = foodDelta < 0 ? Math.min(beforeFood, Math.floor(-foodDelta)) : 0;
+  const nextFood = foodDelta < 0 ? beforeFood - taken : beforeFood + Math.max(0, Math.floor(foodDelta));
+  entry.resources = { ...(entry.resources || {}), food: Math.max(0, nextFood) };
+  let moraleApplied = 0;
+  if (moraleCost > 0 && entry.morale != null) {
+    entry.morale = Math.max(0, Math.min(100, (Number(entry.morale) || 0) - moraleCost));
+    moraleApplied = moraleCost;
+  }
+  blackboard?.set?.('locationStates', locationStates);
+  return { taken, moraleApplied };
+}
+
+/** 无仓军团的兜底补给：从 evaluateSupplyLane 定位的同源补给点（camp/granary 仓或城池库）实扣 food。 */
+function supplyFromReachableSourceNode(ctx, armyId, laneScaledWant) {
+  const want = Math.max(0, Math.floor(Number(laneScaledWant) || 0));
+  if (want <= 0 || !ctx.foodLedgerSystem) return 0;
+  const unit = ctx.armyOrderSystem?.getUnit?.(armyId);
+  const army = ctx.foodLedgerSystem.getArmy?.(armyId);
+  const factionId = unit?.factionId ?? army?.factionId ?? null;
+  const position = unit?.position || army?.position || null;
+  if (factionId == null || !position) return 0;
+  const laneInfo = evaluateSupplyLane({
+    position,
+    factionId,
+    routeLayer: ctx.scene.worldRouteLayer || null,
+    armyStates: ctx.armyOrderSystem?.listUnits?.() || []
+  });
+  const nodeId = laneInfo?.supplyNodeId != null ? String(laneInfo.supplyNodeId) : null;
+  if (!nodeId) return 0;
+  const camp = ctx.foodLedgerSystem.camps?.get?.(nodeId) || null;
+  if (camp) {
+    const available = Math.max(0, Math.floor(Number(camp.stock?.food) || 0));
+    const take = Math.min(want, available);
+    if (take <= 0) return 0;
+    const res = ctx.foodLedgerSystem.takeFromCamp({ campId: nodeId, entries: { food: take } });
+    return res?.ok ? Math.max(0, Math.floor(Number(res.delivered?.food) || 0)) : 0;
+  }
+  return adjustCityFoodAndMorale(ctx, nodeId, -want, { moraleCost: 0 }).taken;
+}
+
+/** 就地抢掠来源适配器实例（每 FoodLedgerSystem 装配一份，闭包实时读 ctx 上的运行服务）。 */
+function createWorldForageSource(ctx, config) {
+  const logisticsCfg = config || {};
+  const radius = Number(logisticsCfg.forage?.radius ?? logisticsCfg.config?.forage?.radius ?? 2400);
+  return createForageSourceAdapter({
+    radius,
+    resolveArmyPosition: armyId => {
+      const pos = ctx.armyOrderSystem?.getUnit?.(armyId)?.position
+        || ctx.foodLedgerSystem?.armies?.get?.(String(armyId))?.position
+        || null;
+      return pos;
+    },
+    listCamps: () => [...(ctx.foodLedgerSystem?.camps?.values?.() || [])],
+    listCities: () => ctx.cityAdministrationService?.listCities?.() || ctx.warAdapters.readCities(),
+    resolveOwner: nodeId => ctx.scene.worldRouteLayer?.getOwner?.(String(nodeId)) ?? null,
+    resolveNodePosition: nodeId => ctx.scene.worldRouteLayer?.getNode?.(String(nodeId))?.position || null,
+    takeCampFood: (campId, amount, { moraleCityId = null, moraleCost = 0 } = {}) => {
+      if (!ctx.foodLedgerSystem) return 0;
+      const res = ctx.foodLedgerSystem.takeFromCamp({ campId, entries: { food: amount } });
+      const taken = res?.ok ? Math.max(0, Math.floor(Number(res.delivered?.food) || 0)) : 0;
+      if (taken > 0 && moraleCityId && moraleCost > 0) {
+        adjustCityFoodAndMorale(ctx, moraleCityId, 0, { moraleCost, reason: 'forage' });
+      }
+      return taken;
+    },
+    takeCityFood: (cityId, amount, moraleCost = 0) => adjustCityFoodAndMorale(ctx, cityId, -amount, { moraleCost, reason: 'forage' }).taken
+  });
+}
 
 /**
  * configureWarLogistics - configureSharedSystems 外置切片（SceneGameplaySystemAssembler 解耦第一批）。
@@ -65,7 +188,7 @@ export function configureWarLogistics(ctx) {
             })?.status ?? null;
           },
           // 军营划扣（可选开关 autoResupplyFromCamp）：军营 → 随身粮；
-          // 无名下军营返回 null → 适配器回退旧行为，防 AI 军团集体饿死。
+          // 无名下军营返回 null → 适配器走 supplyFromReachableSource（真实源仓划扣，不再虚空发粮）。
           // 补给扣缴顺序（2026-12-10）：据点纯划扣（credit:false，日结统一入账一次）后的
           // 缺口，仅玩家军团继续按 运输车货舱 → 玩家背包 缴入（scene.supplyFromConvoyAndPack）。
           supplyFromCamp: autoResupplyFromCamp
@@ -85,7 +208,9 @@ export function configureWarLogistics(ctx) {
                 }
                 return fromCamp + (fromScene == null ? 0 : Math.max(0, Math.floor(Number(fromScene) || 0)));
               }
-            : null
+            : null,
+          // 无仓军团真实源仓划扣（20 文档 §4.1）：want 已由适配器乘过粮道三态系数，这里只按 supplyNodeId 实扣源库存
+          supplyFromReachableSource: (armyId, laneScaledWant) => supplyFromReachableSourceNode(ctx, armyId, laneScaledWant)
         });
       }
       ctx.foodLedgerSystem = new FoodLedgerSystem({
@@ -104,6 +229,7 @@ export function configureWarLogistics(ctx) {
           return prisoners.getDailyFoodConsumption(armyId, 0.4);
         },
         resolveFieldOwner: fieldId => scene.worldRouteLayer?.getOwner?.(String(fieldId)) ?? null,
+        resolveForageSource: createWorldForageSource(ctx, ctx.logisticsConfig),
         onEvent: ctx.logisticsConfig.onEvent
       });
       // 结算/存取后把 supply/morale/manpower 回写到行军单位（单一事实源仍是账本）。

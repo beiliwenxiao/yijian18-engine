@@ -12,7 +12,8 @@
 /**
  * FoodLedgerSystem - 粮草与后勤经济（模块 9 · M9）
  *
- * 设计依据：.trae/specs/military-supply-strategy/09-food-logistics-economy.md §3 / §5。
+ * 设计依据：.trae/specs/military-supply-strategy/09-food-logistics-economy.md §3 / §5，
+ * 及 20-supply-deflation-remediation.md §3~§4（断粮锁、真实来源抢掠、净粮流账、日耗分级损耗）。
  *
  * 覆盖：
  *   - 9A 日耗与断粮：`personDayFactor`（0.8 / 0.8 / 2.4）、四档状态机
@@ -20,7 +21,7 @@
  *     散兵池 `scatteredPool` + `army.regroup`（P15，30 日窗口）。
  *   - 9B 运输与军营（最小集）：`deposit` / `withdraw`（幂等 operationId），军营容量梯度。
  *   - 9C 抢夺与烧毁：`army.raze`（`razeRatio` + 火种要求 + 20% 可抢回）、
- *     `army.forage`（P14：断粮可就地抢掠，得日耗 ×0.6，扣民心/声望，25% 引追兵）。
+ *     `army.forage`（P14 + 20 文档 §3.2：断粮每日限 1 次从非本阵营真实仓/城转移日耗 ×0.6，扣民心/声望，25% 引追兵）。
  *
  * 设计选择：
  * 1. **单一事实源**：军营库存 = `army.supply.food`（扩展现有 ArmyState.supply），不新增第二套库存。
@@ -53,12 +54,12 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   // 人口兵源类特殊资源不占粮仓容积（虔诚村民兵源池，存放在营地仓 stock 随账本持久化）
   uncappedStockResources: ['devout_villager'],
   raze: Object.freeze({ base: 0.6, night: 0.9, defended: 0.3, defenderWins: 0, recoverRatio: 0.2, requiresFireSource: true }),
-  forage: Object.freeze({ yieldRatio: 0.6, moraleCost: 6, renownCost: 3, alertChance: 0.25 }),
+  forage: Object.freeze({ yieldRatio: 0.6, moraleCost: 6, renownCost: 3, alertChance: 0.25, radius: 2400 }),
   field: Object.freeze({ razeDays: 10 }),
-  /** 全局产出比（通缩阀门②）：乘在所有世界产出源（屯田/抢掠/城池产出）上，单参数调通缩速率 */
+  /** 全局产出比（通缩阀门②）：乘在世界产粮源（屯田/城池产粮）上，单参数调通缩速率（抢掠已改真实来源转移不乘） */
   supplyYieldScale: 1,
-  /** 军营梯度损耗（通缩阀门④）：存量超 threshold 部分按 extraRate 追加损耗，防终局囤积 */
-  campSpoil: Object.freeze({ baseRate: 0.003, threshold: 500, extraRate: 0.004 }),
+  /** 军营梯度损耗（20 文档 §4.3）：按可支撑日耗天数分级——≤thresholdDays 只吃平率，中段/高段超额部分追加损耗率 */
+  campSpoil: Object.freeze({ baseRate: 0.003, thresholdDays: 10, highDays: 25, extraRate: 0.004, topExtraRate: 0.012, minDailyNeed: 50 }),
   /** 营地日常维护（只扣驻军粮草，不扣工钱/设施维护费）：按等级与驻军容量（每 100 人）计 */
   campUpkeep: Object.freeze({ foodPerLevel: 10, foodPerGarrison100: 5 }),
   unitTypeCategory: Object.freeze({})
@@ -165,9 +166,10 @@ export class FoodLedgerSystem {
    * @param {Function} [options.autoResupply] - (armyId, need) => delivered|Promise
    * @param {Function} [options.resolveFieldOwner] - (fieldId) => factionId|null（粮田归属实时判定，缺省用定义值）
    * @param {Function} [options.resolveYieldScale] - (day) => number|null（产出比实时修正：世界事件/计策影响产出的接入口；缺省用 config.supplyYieldScale）
+   * @param {Function} [options.resolveForageSource] - ({armyId,factionId,want,moraleCost,day,operationId}) => {ok,gained,sourceKind,sourceId,cityId}（真实来源扣粮+民心原子落盘；未注入拒绝抢掠）
    * @param {Function} [options.onEvent]
    */
-  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, resolveYieldScale = null, getPrisonerFood = null, onEvent = null } = {}) {
+  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, resolveYieldScale = null, resolveForageSource = null, getPrisonerFood = null, onEvent = null } = {}) {
     this.config = mergeConfig(config);
     this.now = typeof now === 'function' ? now : (() => Date.now());
     this.getDay = typeof getDay === 'function' ? getDay : (() => 1);
@@ -175,6 +177,7 @@ export class FoodLedgerSystem {
     this.autoResupply = typeof autoResupply === 'function' ? autoResupply : null;
     this.resolveFieldOwner = typeof resolveFieldOwner === 'function' ? resolveFieldOwner : null;
     this.resolveYieldScale = typeof resolveYieldScale === 'function' ? resolveYieldScale : null;
+    this.resolveForageSource = typeof resolveForageSource === 'function' ? resolveForageSource : null;
     /** 随军俘虏额外日耗：({armyId, troops}) => number；城市监狱中的俘虏返回 0。 */
     this.getPrisonerFood = typeof getPrisonerFood === 'function' ? getPrisonerFood : null;
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
@@ -184,8 +187,8 @@ export class FoodLedgerSystem {
     this.camps = new Map();
     /** @type {Map<string, Object>} fieldId → { fieldId, name, ownerFactionId, dailyYield, targetCampId, burntUntilDay } */
     this.fields = new Map();
-    /** 世界净粮流监控（通缩阀门①）：日结口径的 Σ产出 / Σ日耗 / Σ损坏，随快照落盘 */
-    this.supplyBalance = { day: null, produced: 0, consumed: 0, spoiled: 0 };
+    /** 世界净粮流监控（通缩阀门①）：净变化 = produced - consumed - spoiled - destroyed；transferred 仅观察划转不进净额 */
+    this.supplyBalance = { day: null, produced: 0, consumed: 0, spoiled: 0, destroyed: 0, transferred: 0 };
     /** @type {Array<Object>} 散兵池 */
     this.scatteredPool = [];
     /** @type {Set<string>} 幂等 operationId */
@@ -226,6 +229,7 @@ export class FoodLedgerSystem {
         state: supply.state || existing.supply?.state || SUPPLY_STATES.NORMAL,
         emptyDays: Math.max(0, Math.floor(num(supply.emptyDays, existing.supply?.emptyDays ?? 0))),
         settledDay: supply.settledDay ?? existing.supply?.settledDay ?? null,
+        foragedDay: supply.foragedDay != null ? Math.floor(num(supply.foragedDay, 0)) : (existing.supply?.foragedDay ?? null),
         autoResupply: supply.autoResupply !== false && (supply.autoResupply === true || existing.supply?.autoResupply === true),
         noDesertion: supply.noDesertion === true || existing.supply?.noDesertion === true,
         starved: supply.starved === true || existing.supply?.starved === true
@@ -310,6 +314,36 @@ export class FoodLedgerSystem {
     return clamp(num(scale, 1), 0, 5);
   }
 
+  /**
+   * 净粮流按日翻账（20 文档 §3.5）：所有累加点先调本方法，白天发生的抢掠/烧粮/行军与跨日先调的
+   * 营地维护都计入正确游戏日，不串昨日账。净变化 = produced - consumed - spoiled - destroyed。
+   */
+  _ensureBalanceDay(day = null) {
+    const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
+    if (this.supplyBalance.day !== currentDay) {
+      this.supplyBalance = { day: currentDay, produced: 0, consumed: 0, spoiled: 0, destroyed: 0, transferred: 0 };
+    }
+    return currentDay;
+  }
+
+  /** 外部真实产粮入账（如城池日结 food 产出）：只记新产出，不接受转移量。 */
+  recordProduction(amount, day = null) {
+    const value = Math.max(0, num(amount, 0));
+    if (value <= 0) return { ok: true, produced: 0 };
+    this._ensureBalanceDay(day);
+    this.supplyBalance.produced += value;
+    return { ok: true, produced: value };
+  }
+
+  /** 外部不可逆销毁入账（如运输车损毁实损粮食）：确认销毁后调用，回滚未销毁不得调用。 */
+  recordDestruction(amount, day = null) {
+    const value = Math.max(0, num(amount, 0));
+    if (value <= 0) return { ok: true, destroyed: 0 };
+    this._ensureBalanceDay(day);
+    this.supplyBalance.destroyed += value;
+    return { ok: true, destroyed: value };
+  }
+
   // ─── 9A：日结 ──────────────────────────────────────────
 
   /**
@@ -321,10 +355,8 @@ export class FoodLedgerSystem {
    */
   settleDay({ armyId = null, day = null } = {}) {
     const currentDay = Math.max(1, Math.floor(day != null ? num(day, this.getDay()) : this.getDay()));
-    // 净粮流监控（通缩阀门①）：跨日重置，逐军团累加日耗与随身粮损耗；产出由 settleFields/forage 累加
-    if (this.supplyBalance.day !== currentDay) {
-      this.supplyBalance = { day: currentDay, produced: 0, consumed: 0, spoiled: 0 };
-    }
+    // 净粮流监控（通缩阀门①）：按日翻账；consumed 记实际吃掉的粮（非理论需求），自动输送记 transferred
+    this._ensureBalanceDay(currentDay);
     // 营地日维护（只扣驻军粮草）：逐仓幂等，先于军团日结执行；缺粮时只扣到 0 并记事件，不额外惩罚。
     const campUpkeep = this.settleCampUpkeep({ day: currentDay });
     const targets = armyId != null
@@ -344,8 +376,7 @@ export class FoodLedgerSystem {
         troops: army.manpower
       }), 0));
       const upkeep = computeDailyUpkeep(army.roster, this.config) + prisonerUpkeep;
-      this.supplyBalance.consumed += upkeep;
-      // 自动输送（有通路才生效；失败视为未输送）
+      // 自动输送（有通路才生效；失败视为未输送）；属来源划转，不记世界新产出
       let delivered = 0;
       if (supply.autoResupply && this.autoResupply) {
         try {
@@ -354,6 +385,7 @@ export class FoodLedgerSystem {
           delivered = 0;
         }
         supply.food = Math.min(supply.cap, supply.food + delivered);
+        if (delivered > 0) this.supplyBalance.transferred += delivered;
       }
       // 仓储自然损耗
       const spoil = Math.floor(num(supply.food, 0) * Math.max(0, num(this.config.storageSpoilPerDay, 0)));
@@ -414,6 +446,8 @@ export class FoodLedgerSystem {
           }
         }
       }
+      const eaten = Math.max(0, food - num(supply.food, 0));
+      if (eaten > 0) this.supplyBalance.consumed += eaten;
       if (state === SUPPLY_STATES.NORMAL) {
         const base = num(this.config.moraleBase, 80);
         const recover = Math.max(0, num(this.config.moraleRecoverPerDay, 5));
@@ -454,6 +488,7 @@ export class FoodLedgerSystem {
    */
   settleCampUpkeep({ day = null } = {}) {
     const currentDay = Math.max(1, Math.floor(day != null ? num(day, this.getDay()) : this.getDay()));
+    this._ensureBalanceDay(currentDay);
     const cfg = this.config.campUpkeep || {};
     const foodPerLevel = Math.max(0, num(cfg.foodPerLevel, 10));
     const foodPerGarrison100 = Math.max(0, num(cfg.foodPerGarrison100, 5));
@@ -469,7 +504,10 @@ export class FoodLedgerSystem {
       const before = Math.max(0, Math.floor(num(camp.stock?.food, 0)));
       const paid = Math.min(before, due);
       const short = due - paid;
-      if (paid > 0) camp.stock.food = before - paid;
+      if (paid > 0) {
+        camp.stock.food = before - paid;
+        this.supplyBalance.consumed += paid;
+      }
       results.push({ campId: camp.campId, day: currentDay, due, paid, short, stockAfter: before - paid });
       if (short > 0) this._emit('camp.upkeepShort', { campId: camp.campId, day: currentDay, due, paid, short });
     }
@@ -608,6 +646,9 @@ export class FoodLedgerSystem {
       const back = Math.floor(destroyed * recoverRatio);
       if (back > 0) recovered[resource] = back;
     }
+    this._ensureBalanceDay(this.getDay());
+    const razedFood = Math.max(0, num(razed.food, 0));
+    if (razedFood > 0) this.supplyBalance.destroyed += razedFood;
     if (operationKey) this.appliedOperations.add(operationKey);
     const payload = { targetKind: target.kind || null, targetId: target.id != null ? String(target.id) : null, razed, recovered, night, defended };
     this._emit('army.supplyRazed', payload);
@@ -615,32 +656,78 @@ export class FoodLedgerSystem {
   }
 
   /**
-   * army.forage（P14）：断粮档就地抢掠，得日耗 ×0.6 直接入军营库存。
-   * day 可选（抢掠无世界产出修正上下文时省略，_yieldScale 回落 config.supplyYieldScale）。
+   * army.forage（P14 + 20 文档 §3.2）：断粮档就地抢掠——从附近非本阵营真实仓/城库存转移粮食。
+   * 护栏：operationId 幂等优先、每军团每日限 1 次（foragedDay）、按日耗缺口封顶；抢到后立即重算断粮状态
+   * 当日止血。来源库存扣减与民心代价由 resolveForageSource 原子完成；无来源适配器时拒绝（杜绝无源造粮）。
    */
   forage({ armyId = null, operationId = null, day = null } = {}) {
     const army = this.armies.get(String(armyId || ''));
     if (!army) return { ok: false, code: 'unknownArmy', armyId };
-    if (army.supply.state !== SUPPLY_STATES.EMPTY && army.supply.state !== SUPPLY_STATES.COLLAPSE) {
-      return { ok: false, code: 'notStarved', state: army.supply.state };
-    }
     const operationKey = operationId != null ? String(operationId) : null;
+    // 同 operationId 幂等重放优先于状态/日限判断（首次抢后状态已脱离断粮档，重放仍须返回 idempotent）。
     if (operationKey && this.appliedOperations.has(operationKey)) {
       return { ok: true, idempotent: true, operationId: operationKey, gained: 0 };
     }
+    if (army.supply.state !== SUPPLY_STATES.EMPTY && army.supply.state !== SUPPLY_STATES.COLLAPSE) {
+      return { ok: false, code: 'notStarved', state: army.supply.state };
+    }
+    const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
+    if (army.supply.foragedDay != null && Math.floor(num(army.supply.foragedDay, 0)) >= currentDay) {
+      return { ok: false, code: 'forageDailyLimit', day: currentDay };
+    }
+    if (typeof this.resolveForageSource !== 'function') {
+      return { ok: false, code: 'forageSourceUnavailable' };
+    }
+    const supply = army.supply;
     const upkeep = computeDailyUpkeep(army.roster, this.config);
-    const gained = Math.round(upkeep * clamp(num(this.config.forage.yieldRatio, 0.6), 0, 1) * this._yieldScale(day));
-    army.supply.food = Math.min(army.supply.cap, num(army.supply.food, 0) + gained);
-    this.supplyBalance.produced += gained;
+    const rawWant = Math.round(upkeep * clamp(num(this.config.forage.yieldRatio, 0.6), 0, 1) * this._yieldScale(currentDay));
+    const needRoom = Math.max(0, Math.ceil(upkeep) - Math.floor(num(supply.food, 0)));
+    const capRoom = Math.max(0, Math.floor(num(supply.cap, 0)) - Math.floor(num(supply.food, 0)));
+    const want = Math.max(0, Math.min(rawWant, needRoom, capRoom));
+    if (want <= 0) return { ok: false, code: 'noForageNeed', day: currentDay };
+
+    const moraleCost = Math.max(0, num(this.config.forage.moraleCost, 6));
+    const sourceResult = this.resolveForageSource({
+      armyId: army.id,
+      factionId: army.factionId ?? null,
+      want,
+      moraleCost,
+      day: currentDay,
+      operationId: operationKey
+    });
+    const gained = Math.min(want, Math.max(0, Math.floor(num(sourceResult?.gained, 0))));
+    if (!sourceResult || sourceResult.ok === false || gained <= 0) {
+      return { ok: false, code: sourceResult?.code || 'forageNoSource', gained: 0, day: currentDay };
+    }
+
+    supply.food = Math.min(num(supply.cap, 0), num(supply.food, 0) + gained);
+    supply.foragedDay = currentDay;
+    // 补给到位当日止血：脱离 empty/collapse 并清 emptyDays/starved（士气恢复仍随日结，不重复加减）。
+    if (upkeep > 0 && supply.food >= upkeep) {
+      supply.state = SUPPLY_STATES.NORMAL;
+      supply.emptyDays = 0;
+    } else if (supply.food > 0) {
+      supply.state = SUPPLY_STATES.TIGHT;
+      supply.emptyDays = 0;
+    }
+    supply.starved = supply.state === SUPPLY_STATES.EMPTY || supply.state === SUPPLY_STATES.COLLAPSE;
+    supply.days = upkeep > 0 ? Math.round((num(supply.food, 0) / upkeep) * 10) / 10 : null;
+
+    this._ensureBalanceDay(currentDay);
+    this.supplyBalance.transferred += gained;
     if (operationKey) this.appliedOperations.add(operationKey);
     const alerted = clamp(num(this.rng(), 0, 1), 0, 1) < num(this.config.forage.alertChance, 0.25);
     const payload = {
       armyId: army.id,
       gained,
-      moraleCost: Math.max(0, num(this.config.forage.moraleCost, 6)),
+      sourceKind: sourceResult.sourceKind || null,
+      sourceId: sourceResult.sourceId || null,
+      cityId: sourceResult.cityId || null,
+      moraleCost,
       renownCost: Math.max(0, num(this.config.forage.renownCost, 3)),
       alerted,
-      state: army.supply.state
+      state: supply.state,
+      day: currentDay
     };
     this._emit('army.foraged', payload);
     return { ok: true, ...payload };
@@ -685,6 +772,7 @@ export class FoodLedgerSystem {
       ? Math.min(Math.round(upkeep * (foodScale - 1) * days), Math.max(0, Math.floor(num(army.supply.food, 0))))
       : 0;
     if (extraFood > 0) {
+      this._ensureBalanceDay(day);
       army.supply.food = Math.max(0, num(army.supply.food, 0) - extraFood);
       this.supplyBalance.consumed += extraFood;
     }
@@ -768,6 +856,7 @@ export class FoodLedgerSystem {
    */
   settleFields({ day = null } = {}) {
     const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
+    this._ensureBalanceDay(currentDay);
     const results = [];
     for (const field of this.fields.values()) {
       if (field.settledDay != null && Math.floor(num(field.settledDay, 0)) >= currentDay) {
@@ -809,12 +898,18 @@ export class FoodLedgerSystem {
   }
 
   /**
-   * 军营/粮仓梯度损耗日结（通缩阀门④，逐仓幂等 spoiledDay）：基础率平率 + 超阈值部分
-   * 追加损耗率——大仓是战略资产也是战略包袱，防终局囤积。日结链在 settleFields 之后调用。
+   * 军营/粮仓梯度损耗日结（通缩阀门④，逐仓幂等 spoiledDay，20 文档 §4.3）：
+   * 按可支撑日耗天数分级——≤thresholdDays(10 天) 只吃 baseRate 平率（不罚正常备粮）；
+   * thresholdDays~highDays(10~25 天) 超额部分追加 extraRate；超 highDays(25 天) 部分追加 topExtraRate。
+   * 日结链在 settleDay 之后调用（当天新收粮不被当天烂掉）。
    */
   settleCampSpoil({ day = null } = {}) {
     const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
+    this._ensureBalanceDay(currentDay);
     const results = [];
+    const upkeepCfg = this.config.campUpkeep || {};
+    const foodPerLevel = Math.max(0, num(upkeepCfg.foodPerLevel, 10));
+    const foodPerGarrison100 = Math.max(0, num(upkeepCfg.foodPerGarrison100, 5));
     for (const camp of this.camps.values()) {
       const stock = Math.max(0, num(camp.stock?.food, 0));
       if (stock <= 0) continue;
@@ -822,15 +917,26 @@ export class FoodLedgerSystem {
       camp.spoiledDay = currentDay;
       const cfg = this.config.campSpoil || {};
       const baseRate = Math.max(0, num(cfg.baseRate, 0.003));
-      const threshold = Math.max(0, num(cfg.threshold, 500));
+      const thresholdDays = Math.max(0, num(cfg.thresholdDays, 10));
+      const highDays = Math.max(thresholdDays, num(cfg.highDays, 25));
       const extraRate = Math.max(0, num(cfg.extraRate, 0.004));
-      const excess = Math.max(0, stock - threshold);
-      const spoiled = Math.floor(stock * baseRate + excess * extraRate);
+      const topExtraRate = Math.max(0, num(cfg.topExtraRate, 0.012));
+      const ownerArmy = camp.ownerArmyId != null ? this.armies.get(String(camp.ownerArmyId)) : null;
+      const armyUpkeep = ownerArmy ? computeDailyUpkeep(ownerArmy.roster, this.config) : 0;
+      const level = Math.max(1, Math.floor(num(camp.level, 1)));
+      const garrison = Math.max(0, Math.floor(num(camp.garrisonCapacity, 0)));
+      const campNeed = Math.max(level * foodPerLevel, Math.floor(garrison / 100) * foodPerGarrison100);
+      const dailyNeed = Math.max(armyUpkeep, campNeed, Math.max(1, num(cfg.minDailyNeed, 50)));
+      const lowCap = dailyNeed * thresholdDays;
+      const highCap = dailyNeed * highDays;
+      const excessMid = Math.max(0, Math.min(stock, highCap) - lowCap);
+      const excessHigh = Math.max(0, stock - highCap);
+      const spoiled = Math.floor(stock * baseRate + excessMid * extraRate + excessHigh * topExtraRate);
       if (spoiled > 0) {
         camp.stock.food = Math.max(0, stock - spoiled);
         this.supplyBalance.spoiled += spoiled;
       }
-      results.push({ campId: camp.campId, day: currentDay, stockBefore: stock, spoiled, stockAfter: camp.stock.food });
+      results.push({ campId: camp.campId, day: currentDay, stockBefore: stock, dailyNeed, spoiled, stockAfter: camp.stock.food });
     }
     return { ok: true, day: currentDay, camps: results };
   }
@@ -1138,7 +1244,9 @@ export class FoodLedgerSystem {
       day: balance?.day != null ? Math.floor(num(balance.day, 0)) : null,
       produced: Math.max(0, num(balance?.produced, 0)),
       consumed: Math.max(0, num(balance?.consumed, 0)),
-      spoiled: Math.max(0, num(balance?.spoiled, 0))
+      spoiled: Math.max(0, num(balance?.spoiled, 0)),
+      destroyed: Math.max(0, num(balance?.destroyed, 0)),
+      transferred: Math.max(0, num(balance?.transferred, 0))
     };
     for (const army of Array.isArray(snapshot.armies) ? snapshot.armies : []) {
       if (army?.id != null) this.registerArmy(army);

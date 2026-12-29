@@ -194,6 +194,71 @@ describe('MilitaryMeritSystem · 兑换与商店', () => {
     expect(options[0].itemId).toBe('currency.copper');
   });
 
+  it('P29/A1 日额度：软上限内 50:1、超额 20:1 跨档拆算、硬日顶整笔拒兑、跨日重置', () => {
+    let day = 10;
+    const { system } = makeSystem({}, { getDay: () => day });
+    system.amount = 1000;
+
+    const first = system.exchangeMerit({ target: 'copper', merit: 80, operationId: 'cap-1' });
+    expect(first.ok).toBe(true);
+    expect(first.gained).toBe(4000);
+    expect(first.rate).toBe(50);
+    expect(first.daily.afterSpent).toBe(80);
+
+    const cross = system.exchangeMerit({ target: 'copper', merit: 40, operationId: 'cap-2' });
+    expect(cross.ok).toBe(true);
+    expect(cross.gained).toBe(1400); // 20×50 + 20×20
+    expect(cross.rate).toBe(35);     // 跨档平均汇率 1400/40
+    expect(cross.breakdown).toEqual([
+      { tier: 'base', merit: 20, rate: 50, gained: 1000 },
+      { tier: 'overflow', merit: 20, rate: 20, gained: 400 }
+    ]);
+    expect(system.getExchangeDailyInfo().spentMerit).toBe(120);
+    expect(system.getExchangeOptions()[0].currentRate).toBe(20);
+
+    // 超出硬日顶剩余额度（剩 180）→ 整笔拒绝，不扣军功也不占额度
+    const overCap = system.exchangeMerit({ target: 'copper', merit: 200, operationId: 'cap-over' });
+    expect(overCap.ok).toBe(false);
+    expect(overCap.code).toBe('exchangeDailyCapReached');
+    expect(overCap.remainingMerit).toBe(180);
+    expect(system.getAmount()).toBe(880);
+    expect(system.getExchangeDailyInfo().spentMerit).toBe(120);
+
+    // 恰好兑满 300 硬顶
+    const fill = system.exchangeMerit({ target: 'copper', merit: 180, operationId: 'cap-fill' });
+    expect(fill.ok).toBe(true);
+    expect(fill.gained).toBe(3600); // 180 × 20
+    expect(system.getExchangeDailyInfo().remainingMerit).toBe(0);
+    expect(system.getExchangeOptions()[0].currentRate).toBe(0);
+    expect(system.getExchangeOptions()[0].preview10).toBeNull();
+
+    // 日顶满后同 operationId 重放仍返回首次成功结果且不双扣
+    const replay = system.exchangeMerit({ target: 'copper', merit: 180, operationId: 'cap-fill' });
+    expect(replay.idempotent).toBe(true);
+    expect(replay.gained).toBe(3600);
+    expect(system.getAmount()).toBe(700); // 1000 - 80 - 40 - 180 = 700
+
+    // 跨日自动重置；发钱失败不占当日额度
+    day = 11;
+    expect(system.getExchangeDailyInfo().spentMerit).toBe(0);
+    const failedGrant = system.exchangeMerit({
+      target: 'copper', merit: 50, operationId: 'cap-wallet', applyGrant: () => ({ ok: false, code: 'walletLocked' })
+    });
+    expect(failedGrant.ok).toBe(false);
+    expect(failedGrant.code).toBe('walletLocked');
+    expect(system.getExchangeDailyInfo().spentMerit).toBe(0);
+
+    const day11 = system.exchangeMerit({ target: 'copper', merit: 30, operationId: 'cap-11' });
+    expect(day11.ok).toBe(true);
+    const snap = system.serialize();
+    const restored = new MilitaryMeritSystem({ config: system.config, getDay: () => 11 });
+    restored.restore(snap);
+    expect(restored.getExchangeDailyInfo().spentMerit).toBe(30);
+    // 恢复后再兑 80：基础额度剩 70（70×50），超额 10（10×20）→ 3700
+    const restoredPreview = restored.previewMeritExchange('copper', 80);
+    expect(restoredPreview.gained).toBe(3700);
+  });
+
   it('个人物品不限购：扣款入账、applyGrants 收到 operationId、operationId 幂等', () => {
     const { system } = makeSystem();
     system.settleBattleMerit({ battleId: 'b.shop', metrics: { kills: { normal: 25 } } });

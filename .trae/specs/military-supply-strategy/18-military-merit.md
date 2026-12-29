@@ -189,6 +189,8 @@ MeritSettlement {
 
 ### 4.3 兑换铜钱 / 军饷（单向）
 
+> **2026-12-29 修订（P29 / A1 已落地）**：下表为原始无节流基准；现行实装按 P29 每日软上限 + 超额递减 + 硬日顶执行——`currency.copper` 同时承担铜钱与军饷（同账本），当日累计军功 `≤100` 按 `50:1`，`100~300` 部分按 `20:1`，超当日剩余硬顶额度整笔拒兑（`exchangeDailyCapReached`）。完整规则以 [decisions.md](decisions.md) P29 与 [20-supply-deflation-remediation.md](20-supply-deflation-remediation.md) §5.1 为准。
+
 - 允许：`军功 → 铜钱`、`军功 → 军饷`。
 - 禁止：`铜钱/军饷 → 军功`（不可逆，防止倒卖套利）。
 - 默认比率（可配置，后续按现有物价校准；如购马 600 军饷 ≈ 60 军功）：

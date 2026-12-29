@@ -104,7 +104,7 @@ export class InventoryTransactionService {
     if (!inventory || !item?.id || requested === 0) {
       return { requested, accepted: 0, remainder: requested, reason: 'invalidInput' };
     }
-    const maxStack = item.instanceId ? 1 : Math.max(1, positiveInteger(item.maxStack) || 1);
+    const maxStack = this.maxStackIn(inventory, item);
     // 格数用满后空格不再接收新增物品；仍可堆叠到已有物品上
     const takeSlot = this._canTakeSlot(inventory, { internal });
     let capacity = 0;
@@ -142,6 +142,15 @@ export class InventoryTransactionService {
     return item?.instanceId ? 1 : Math.max(1, positiveInteger(item?.maxStack) || 1);
   }
 
+  /** 容器内实际堆叠上限：优先读容器 getStackLimit（如货舱散装粮放宽），缺省用物品定义 maxStack。 */
+  maxStackIn(inventory, item) {
+    if (item?.instanceId) return 1;
+    if (typeof inventory?.getStackLimit === 'function') {
+      return Math.max(1, Math.floor(Number(inventory.getStackLimit(item)) || 1));
+    }
+    return this.maxStackOf(item);
+  }
+
   /**
    * 格位级放入预检（拖拽互传 M4-1，2026-12-07）：目标格为空或同类可堆叠时能放多少。
    * 资源类物品跨背包放入时受目标背包的资源容量约束。
@@ -152,7 +161,7 @@ export class InventoryTransactionService {
       return { requested, accepted: 0, remainder: requested, reason: 'invalidInput' };
     }
     const slot = inventory.slots?.[slotIndex];
-    const maxStack = this.maxStackOf(item);
+    const maxStack = this.maxStackIn(inventory, item);
     let capacity = 0;
     let blockedReason = 'invalidSlot';
     if (slot === undefined) capacity = 0;
@@ -186,10 +195,10 @@ export class InventoryTransactionService {
     let accepted;
     if (!toStack) {
       mode = 'place';
-      accepted = Math.min(requested, this.maxStackOf(item));
+      accepted = Math.min(requested, this.maxStackIn(target, item));
     } else if (isCompatible(toStack, item)) {
       mode = 'merge';
-      accepted = Math.min(requested, Math.max(0, this.maxStackOf(item) - toStack.quantity));
+      accepted = Math.min(requested, Math.max(0, this.maxStackIn(target, item) - toStack.quantity));
     } else {
       // 互换只能整组进行：部分数量无法与另一组物品对调
       if (requested !== fromStack.quantity) return invalid('partialSwapRejected');
@@ -268,7 +277,7 @@ export class InventoryTransactionService {
     const results = [];
     for (const entry of normalized) {
       const { item } = entry;
-      const maxStack = entry.instanceId ? 1 : Math.max(1, positiveInteger(item.maxStack) || 1);
+      const maxStack = this.maxStackIn(inventory, item);
       const capacityRequest = isResourceItem(item)
         ? Math.min(entry.requested, resourceRemaining)
         : entry.requested;

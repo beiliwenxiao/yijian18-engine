@@ -21,10 +21,10 @@ import { Component } from '../Component.js';
  * 物品堆叠信息
  */
 class ItemStack {
-  constructor(item, quantity = 1) {
+  constructor(item, quantity = 1, maxStack = null) {
     this.item = item;
     this.quantity = quantity;
-    this.maxStack = item.maxStack || 1;
+    this.maxStack = Math.max(1, Math.floor(Number(maxStack) || Number(item?.maxStack) || 1));
   }
 
   /**
@@ -179,6 +179,12 @@ export class InventoryComponent extends Component {
     this.maxSlots = this.slots.length;
   }
 
+  /** 当前容器内物品的堆叠上限（货舱可覆写放宽散装物资；默认与物品定义 maxStack 一致）。 */
+  getStackLimit(item) {
+    if (!item || item.instanceId) return 1;
+    return Math.max(1, Math.floor(Number(item.maxStack) || 1));
+  }
+
   /**
    * 添加物品到背包
    * @param {Object} item - 物品数据
@@ -191,29 +197,32 @@ export class InventoryComponent extends Component {
   addItem(item, quantity = 1, { limitByCapacity = false } = {}) {
     let remainingQuantity = quantity;
     const canTakeSlot = !limitByCapacity || this.hasFreeCapacity();
-    
+    const maxStack = this.getStackLimit(item);
+
     // 首先尝试堆叠到现有物品
-    if (item.maxStack > 1) {
+    if (maxStack > 1) {
       for (let i = 0; i < this.slots.length && remainingQuantity > 0; i++) {
         const slot = this.slots[i];
-        if (slot && slot.item.id === item.id &&
-            !slot.item.instanceId && !item.instanceId && !slot.isFull()) {
-          const added = slot.addToStack(remainingQuantity);
-          remainingQuantity -= added;
+        if (slot && slot.item.id === item.id && !slot.item.instanceId && !item.instanceId) {
+          slot.maxStack = maxStack;
+          if (!slot.isFull()) {
+            const added = slot.addToStack(remainingQuantity);
+            remainingQuantity -= added;
+          }
         }
       }
     }
-    
+
     // 然后添加到空槽位（新增物品在格数用满后不能再占用新格子）
     if (!canTakeSlot) return quantity - remainingQuantity;
     for (let i = 0; i < this.slots.length && remainingQuantity > 0; i++) {
       if (this.slots[i] === null) {
-        const stackSize = Math.min(remainingQuantity, item.maxStack || 1);
-        this.slots[i] = new ItemStack(item, stackSize);
+        const stackSize = Math.min(remainingQuantity, maxStack);
+        this.slots[i] = new ItemStack(item, stackSize, maxStack);
         remainingQuantity -= stackSize;
       }
     }
-    
+
     return quantity - remainingQuantity;
   }
 
@@ -350,7 +359,7 @@ export class InventoryComponent extends Component {
     
     // 如果目标槽位为空
     if (!toSlot) {
-      const newStack = new ItemStack(fromSlot.item, moveQuantity);
+      const newStack = new ItemStack(fromSlot.item, moveQuantity, this.getStackLimit(fromSlot.item));
       this.setSlot(toIndex, newStack);
       fromSlot.removeFromStack(moveQuantity);
       
@@ -361,6 +370,7 @@ export class InventoryComponent extends Component {
     }
     
     // 如果目标槽位有相同物品且可以堆叠
+    toSlot.maxStack = this.getStackLimit(toSlot.item);
     if (toSlot.item.id === fromSlot.item.id && toSlot.canStack(moveQuantity)) {
       const actualMoved = toSlot.addToStack(moveQuantity);
       fromSlot.removeFromStack(actualMoved);
@@ -387,13 +397,14 @@ export class InventoryComponent extends Component {
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= this.slots.length) return 0;
     if (!item || !(quantity > 0)) return 0;
     const slot = this.slots[slotIndex];
+    const maxStack = this.getStackLimit(item);
     if (!slot) {
-      const maxStack = item.instanceId ? 1 : Math.max(1, item.maxStack || 1);
       const placed = Math.min(quantity, maxStack);
-      this.slots[slotIndex] = new ItemStack(item, placed);
+      this.slots[slotIndex] = new ItemStack(item, placed, maxStack);
       return placed;
     }
     if (slot.item.id !== item.id || slot.item.instanceId || item.instanceId) return 0;
+    slot.maxStack = this.getStackLimit(slot.item);
     return slot.addToStack(quantity);
   }
 

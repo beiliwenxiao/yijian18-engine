@@ -3,7 +3,8 @@ import {
   ReputationSystem,
   REPUTATION_TIERS,
   resolveAttitude,
-  resolvePriceMultiplier
+  resolvePriceMultiplier,
+  resolveFoodSupplyTier
 } from './ReputationSystem.js';
 
 describe('ReputationSystem 态度档位', () => {
@@ -92,6 +93,50 @@ describe('ReputationSystem 报价（R3）', () => {
     expect(quote.ok).toBe(true);
     expect(quote.price).toBe(100);
     expect(system.getRecruitMultiplier({ factionId: 'f1' })).toBe(1);
+  });
+});
+
+describe('ReputationSystem B1 紧缺城粮食价格系数（P30）', () => {
+  it('四档阈值：≥7 天 0.8 / 3~7 天 1.0 / 1~3 天 1.5 / <1 天 2.5；无效天数不乘', () => {
+    expect(resolveFoodSupplyTier(10).scale).toBe(0.8);
+    expect(resolveFoodSupplyTier(7).scale).toBe(0.8);
+    expect(resolveFoodSupplyTier(6.9).scale).toBe(1);
+    expect(resolveFoodSupplyTier(3).scale).toBe(1);
+    expect(resolveFoodSupplyTier(2.9).scale).toBe(1.5);
+    expect(resolveFoodSupplyTier(1).scale).toBe(1.5);
+    expect(resolveFoodSupplyTier(0.99).scale).toBe(2.5);
+    expect(resolveFoodSupplyTier(null).scale).toBe(1);
+  });
+
+  it('quote 仅对带 cityId 的粮食买卖生效；买价下限 1；卖价硬顶不超基础价 ×3', () => {
+    let days = 10;
+    const system = new ReputationSystem({ resolveFoodSupplyDays: () => days });
+
+    expect(system.quote({ kind: 'buy', basePrice: 100, cityId: 'c1', itemId: 'resource.food' }).price).toBe(80);
+    days = 2;
+    expect(system.quote({ kind: 'buy', basePrice: 100, cityId: 'c1', itemId: 'resource.food' }).price).toBe(150);
+    days = 0.2;
+    expect(system.quote({ kind: 'buy', basePrice: 100, cityId: 'c1', itemId: 'resource.food' }).price).toBe(250);
+
+    // 非粮食 / 非买卖类 / 缺 cityId 不乘紧缺系数
+    expect(system.quote({ kind: 'buy', basePrice: 100, cityId: 'c1', itemId: 'iron_sword' }).price).toBe(100);
+    expect(system.quote({ kind: 'repair', basePrice: 100, cityId: 'c1', itemId: 'resource.food' }).price).toBe(100);
+    expect(system.quote({ kind: 'buy', basePrice: 100, itemId: 'resource.food' }).price).toBe(100);
+
+    // 卖价硬顶 ×3：即使把 famineScale 配到 5，高态度 + 紧缺叠加后玩家卖价也不能超过 base×3
+    const capped = new ReputationSystem({
+      config: { foodSupplyScale: { famineScale: 5, maxScale: 5 } },
+      resolveFoodSupplyDays: () => 0.2
+    });
+    capped.adjust({ factionId: 'f1', delta: 90 }); // 态度价格系数 0.9
+    const sell = capped.quote({ kind: 'sell', basePrice: 100, factionId: 'f1', cityId: 'c1', itemId: 'resource.food' });
+    expect(sell.price).toBeLessThanOrEqual(300);
+    expect(sell.price).toBe(300);
+
+    // 未注入天数数据源时裸系统零回归（scale=1）
+    const bare = new ReputationSystem();
+    expect(bare.quote({ kind: 'buy', basePrice: 100, cityId: 'c1', itemId: 'resource.food' }).price).toBe(100);
+    expect(system.getFoodSupplyInfo('c1').tier).toBe('famine');
   });
 });
 

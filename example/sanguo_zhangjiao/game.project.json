@@ -3893,7 +3893,10 @@
     "exchange": {
       "copperPerMerit": 50,
       "bidirectional": false,
-      "copperItemId": "currency.copper"
+      "copperItemId": "currency.copper",
+      "dailyBaseQuota": 100,
+      "dailySoftCap": 300,
+      "overflowRate": 20
     },
     "personalShop": {
       "unlimited": true,
@@ -3939,6 +3942,23 @@
       ]
     }
   },
+  "reputation": {
+    "foodSupplyScale": {
+      "enabled": true,
+      "abundantDays": 7,
+      "normalDays": 3,
+      "tightDays": 1,
+      "abundantScale": 0.8,
+      "normalScale": 1,
+      "tightScale": 1.5,
+      "famineScale": 2.5,
+      "minScale": 0.8,
+      "maxScale": 2.5,
+      "foodItemIds": [
+        "resource.food"
+      ]
+    }
+  },
   "logistics": {
     "aiSupplyEfficiency": 1,
     "armyBaseUpkeep": 0,
@@ -3946,7 +3966,10 @@
     "campSpoil": {
       "baseRate": 0.003,
       "extraRate": 0.004,
-      "threshold": 500
+      "highDays": 25,
+      "minDailyNeed": 50,
+      "thresholdDays": 10,
+      "topExtraRate": 0.012
     },
     "campStorage": {
       "base": 500,
@@ -4042,6 +4065,7 @@
     "forage": {
       "alertChance": 0.25,
       "moraleCost": 6,
+      "radius": 2400,
       "renownCost": 3,
       "yieldRatio": 0.6
     },
