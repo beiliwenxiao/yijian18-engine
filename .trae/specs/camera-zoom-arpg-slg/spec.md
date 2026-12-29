@@ -183,7 +183,7 @@ safeMinZoom = max(platformMinZoom, logicalWidth / (2 * chunkWidth), logicalHeigh
 - 玩家继续移动触发九宫格迁移时，`coverage.envelope` 每帧重取，镜头边界自动跟着平移，无需监听流式事件。
 
 **快捷键与 UI 提示**
-- `SceneInputBindings` 新增热键 `toggle_command_camera`，默认 `['v', 'V']`，`cooldown: 250`，回调 `scene.toggleCommandCamera?.()`；若玩家正在对话/动作锁定中，与 `toggleWorldMap` 一致拒绝进入。
+- `SceneInputBindings` 新增热键 `toggle_command_camera`，默认 `['v', 'V']`，`cooldown: 250`，回调 `scene.toggleCommandCamera?.()`；若玩家正在对话/动作锁定中，与 `toggleWorldMap` 一致拒绝进入。**（补充已落地）** 已纳入 `LAYOUT_HOTKEY_BINDINGS`（组件 id `pc-camera-mode`、action `camera_mode`），支持 UI 编辑器布局热键覆盖并自动 `InputHints.merge` 同步提示；主动切换自由镜头时通过 `_showScreenTip` 弹出模式提示，文案经 `InputHints.phrase('camera_mode')` 与当前生效按键同源。
 - 若后续加进 `UILayout` 布局热键表，按 `LAYOUT_HOTKEY_BINDINGS` 同款 `hotkeyId / action` 注册，并用 `InputHints.merge` 同步按钮提示文本；**不手写按钮热键文字**。
 
 **M2 验收标准**

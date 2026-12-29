@@ -46,6 +46,12 @@ const LAYOUT_HOTKEY_BINDINGS = [
     handler: 'toggleSettings', cooldown: 300,
     // 手柄 Start（settings 虚拟键）同上
     extraKeys: ['settings']
+  },
+  {
+    // 自由指挥镜头：默认 V；布局放 pc-camera-mode 组件并配 hotkey 可覆盖按键并同步提示文案
+    componentId: 'pc-camera-mode', action: 'camera_mode',
+    hotkeyId: 'toggle_command_camera', handler: 'toggleCommandCamera',
+    cooldown: 250, gate: 'canToggleCommandCamera'
   }
 ];
 
@@ -164,7 +170,8 @@ export class SceneInputBindings {
     // 大地图：PC 热键 M（小地图右上角「M」按钮等效入口）
     this.inputManager.registerHotkey(
       'toggle_world_map', ['m', 'M'], () => this.toggleWorldMap?.(), { cooldown: 250 });
-    // 自由指挥镜头：PC 热键 V（锁定跟随 ↔ 自由平移镜头显式切换）
+    // 自由指挥镜头：PC 热键 V（锁定跟随 ↔ 自由平移镜头显式切换）；提示文案经 InputHints 与热键同源
+    InputHints.merge({ camera_mode: { pc: { key: 'V', kind: 'key' }, android: '双指缩放 / 小地图定位' } });
     this.inputManager.registerHotkey(
       'toggle_command_camera', ['v', 'V'],
       () => { if (this.canToggleCommandCamera()) this.toggleCommandCamera?.(); }, { cooldown: 250 });

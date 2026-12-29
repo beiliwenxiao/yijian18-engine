@@ -1003,10 +1003,19 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
     if (!camera) return false;
     if (camera.commandCameraControl === true) {
       this.exitCommandCamera({ smooth: true });
+      this._showScreenTip?.('已返回角色跟随镜头', { title: '镜头模式' });
       return false;
     }
     if (!this.canToggleCommandCamera()) return false;
-    return this.enterCommandCamera();
+    const entered = this.enterCommandCamera();
+    if (entered) {
+      const keyPhrase = InputHints?.actions?.camera_mode ? InputHints.phrase('camera_mode') : '按 V 键';
+      const hint = this.isMobileLayout === true
+        ? `自由指挥镜头：单指拖动平移、双指缩放，${keyPhrase}返回跟随`
+        : `自由指挥镜头：按住鼠标中键拖拽平移、滚轮缩放，${keyPhrase}返回跟随`;
+      this._showScreenTip?.(hint, { title: '镜头模式' });
+    }
+    return entered;
   }
 
   enterCommandCamera() {
