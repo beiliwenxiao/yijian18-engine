@@ -432,6 +432,7 @@ export class SceneRenderPipeline {
     // 全部画在 Y-sort 队列之前，保证影子贴地且被树冠/角色正确遮挡。
     this._assembleShadowLighting(scene, context);
     const treeShadowStartedAt = frameProfile ? performance.now() : 0;
+    // L2 战术缩放档（zoom<0.85）：跳过无离屏缓存的逐棵树影，实体影子保留用于单位定位
     if (camera?.tacticalLod !== true) {
       for (const terrain of terrains) terrain.renderTreeShadows?.(ctx, this._shadowLightingRuntime, this._viewBounds);
     }
@@ -472,7 +473,7 @@ export class SceneRenderPipeline {
     const windState = weatherSystem?.getWindState?.() || null;
     const lodOptions = this._terrainLodOptions || (this._terrainLodOptions = { swayLow: false });
     lodOptions.swayLow = camera?.swayLowLod === true;
-    for (const terrain of terrains) terrain.collectDecorations?.(queue, ctx, this._viewBounds, windState);
+    for (const terrain of terrains) terrain.collectDecorations?.(queue, ctx, this._viewBounds, windState, lodOptions);
     particleSystem?.collectDepthSorted?.(queue, ctx, camera, this._viewBounds);
 
     let entityItemCount = 0;
