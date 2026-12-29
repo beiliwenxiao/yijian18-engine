@@ -323,9 +323,10 @@ export class StatusEffectSystem {
     }
     
     const viewBounds = camera.getViewBounds();
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
     return {
-      x: worldPos.x - viewBounds.left,
-      y: worldPos.y - viewBounds.top
+      x: (worldPos.x - viewBounds.left) * zoom,
+      y: (worldPos.y - viewBounds.top) * zoom
     };
   }
 

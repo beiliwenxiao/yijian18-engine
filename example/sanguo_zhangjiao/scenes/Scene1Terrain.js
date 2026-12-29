@@ -1219,7 +1219,7 @@ export class Scene1Terrain {
     this._staticCacheRevision++;
   }
 
-  collectDecorations(renderQueue, ctx, viewBounds = null, windState = null) {
+  collectDecorations(renderQueue, ctx, viewBounds = null, windState = null, lodOptions = null) {
     // 摆动风态（M3 SwayFX）：管线每帧下发 WeatherSystem.getWindState；分段名额同步重置
     this._swayRenderer.setWind(windState);
     this._swayRenderer.beginFrame();
@@ -1289,6 +1289,7 @@ export class Scene1Terrain {
     const padding = 32;
     // 每帧分段弯曲候选收集（M3 SwayFX）：池化条目零分配，名额分配见 _assignSwaySegmentSlots
     const pool = this._swaySegmentCandidatePool;
+    const swayLow = lodOptions?.swayLow === true;
     let candidateCount = 0;
     for (let i = 0, len = entries.length; i < len; i++) {
       const entry = entries[i];
@@ -1298,7 +1299,7 @@ export class Scene1Terrain {
            entry.bottom + padding < viewBounds.top || entry.top - padding > viewBounds.bottom)) {
         continue;
       }
-      if (entry.swayDeco
+      if (!swayLow && entry.swayDeco
         && SwayFXPresets.get(entry.swayDeco.sway?.preset)?.mode === 'segment') {
         let cand = pool[candidateCount];
         if (!cand) { cand = { deco: null, dist: 0 }; pool[candidateCount] = cand; }
@@ -1310,15 +1311,21 @@ export class Scene1Terrain {
     const candidates = this._swaySegmentCandidates;
     candidates.length = candidateCount;
     for (let i = 0; i < candidateCount; i++) candidates[i] = pool[i];
-    this._assignSwaySegmentSlots(viewBounds);
+    this._assignSwaySegmentSlots(viewBounds, swayLow);
   }
 
   /**
    * 分段弯曲名额分配（M3 SwayFX）：候选数 ≤ 上限时全部放行（_swaySegmentAllowed=null）；
    * 超出时按到视口中心距离取最近 SWAY_SEGMENT_LIMIT 棵，其余回退整株降级。
+   * swayLow=true（相机 0.65x 以下战术 LOD）：名额清零（非 null 空集合），全部回退整株静态绘制。
    * @private
    */
-  _assignSwaySegmentSlots(viewBounds) {
+  _assignSwaySegmentSlots(viewBounds, swayLow = false) {
+    if (swayLow) {
+      this._swaySegmentAllowed = this._swaySegmentAllowed || new Set();
+      this._swaySegmentAllowed.clear();
+      return;
+    }
     const candidates = this._swaySegmentCandidates;
     if (candidates.length <= SWAY_SEGMENT_LIMIT) {
       this._swaySegmentAllowed = null;

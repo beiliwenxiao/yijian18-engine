@@ -114,6 +114,7 @@ export class InputManager {
         // 相机偏移（用于坐标转换）
         this.cameraX = 0;
         this.cameraY = 0;
+        this.cameraZoom = 1;
         
         // 快捷键注册表
         // Map<key, Array<{ id, callback, cooldown, lastTriggerTime }>>
@@ -273,6 +274,7 @@ export class InputManager {
      * 处理鼠标按下事件
      */
     handleMouseDown(event) {
+        if (event.button === 1 && event.cancelable !== false) event.preventDefault?.();
         this.updateMousePosition(event);
         this.mouse.isTouch = false;
         this.mouse.isDown = true;
@@ -363,8 +365,8 @@ export class InputManager {
             if (p) {
                 this.mouse.x = p.x;
                 this.mouse.y = p.y;
-                this.mouse.worldX = this.mouse.x + this.cameraX;
-                this.mouse.worldY = this.mouse.y + this.cameraY;
+                this.mouse.worldX = this.mouse.x / this.cameraZoom + this.cameraX;
+                this.mouse.worldY = this.mouse.y / this.cameraZoom + this.cameraY;
                 return;
             }
         }
@@ -377,8 +379,8 @@ export class InputManager {
         this.mouse.y = (event.clientY - rect.top) / rect.height * logicalHeight;
         
         // 转换为游戏世界坐标
-        this.mouse.worldX = this.mouse.x + this.cameraX;
-        this.mouse.worldY = this.mouse.y + this.cameraY;
+        this.mouse.worldX = this.mouse.x / this.cameraZoom + this.cameraX;
+        this.mouse.worldY = this.mouse.y / this.cameraZoom + this.cameraY;
     }
 
     /**
@@ -525,8 +527,8 @@ export class InputManager {
         if (!point) return;
         this.mouse.x = point.x;
         this.mouse.y = point.y;
-        this.mouse.worldX = this.mouse.x + this.cameraX;
-        this.mouse.worldY = this.mouse.y + this.cameraY;
+        this.mouse.worldX = this.mouse.x / this.cameraZoom + this.cameraX;
+        this.mouse.worldY = this.mouse.y / this.cameraZoom + this.cameraY;
     }
 
     /**
@@ -647,8 +649,8 @@ export class InputManager {
             const cy = logicalHeight / 2;
             this.mouse.x = cx + aim.x * this.gamepadCursorRadius;
             this.mouse.y = cy + aim.y * this.gamepadCursorRadius;
-            this.mouse.worldX = this.mouse.x + this.cameraX;
-            this.mouse.worldY = this.mouse.y + this.cameraY;
+            this.mouse.worldX = this.mouse.x / this.cameraZoom + this.cameraX;
+            this.mouse.worldY = this.mouse.y / this.cameraZoom + this.cameraY;
             this._padCursorActive = true;
         }
         // 手柄战斗操作不再注入虚拟鼠标按键，全部由 GamepadCombatController 产出意图
@@ -843,9 +845,13 @@ export class InputManager {
      * @param {number} x - 相机X坐标
      * @param {number} y - 相机Y坐标
      */
-    setCameraPosition(x, y) {
+    setCameraPosition(x, y, zoom = 1) {
         this.cameraX = x;
         this.cameraY = y;
+        this.cameraZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+        // 相机移动或缩放后同步刷新缓存的鼠标世界坐标（供 getMouseWorldPosition 立即读取）
+        this.mouse.worldX = this.mouse.x / this.cameraZoom + this.cameraX;
+        this.mouse.worldY = this.mouse.y / this.cameraZoom + this.cameraY;
     }
 
     /**
@@ -856,8 +862,8 @@ export class InputManager {
      */
     screenToWorld(screenX, screenY) {
         return {
-            x: screenX + this.cameraX,
-            y: screenY + this.cameraY
+            x: screenX / this.cameraZoom + this.cameraX,
+            y: screenY / this.cameraZoom + this.cameraY
         };
     }
 
@@ -869,8 +875,8 @@ export class InputManager {
      */
     worldToScreen(worldX, worldY) {
         return {
-            x: worldX - this.cameraX,
-            y: worldY - this.cameraY
+            x: (worldX - this.cameraX) * this.cameraZoom,
+            y: (worldY - this.cameraY) * this.cameraZoom
         };
     }
 

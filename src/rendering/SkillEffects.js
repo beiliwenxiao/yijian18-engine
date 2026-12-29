@@ -107,10 +107,13 @@ export class SkillEffects {
    */
   render(ctx, camera) {
     const viewBounds = camera.getViewBounds();
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
 
     for (const projectile of this.projectiles) {
-      const screenX = projectile.position.x - viewBounds.left;
-      const screenY = projectile.position.y - viewBounds.top - (Number(projectile.elevation) || 0);
+      const elevation = (Number(projectile.elevation) || 0) * zoom;
+      const screenX = (projectile.position.x - viewBounds.left) * zoom;
+      const screenY = (projectile.position.y - viewBounds.top) * zoom - elevation;
+      const size = zoom !== 1 ? Math.max(2, (projectile.size || 5) * zoom) : (projectile.size || 5);
 
       ctx.save();
       ctx.fillStyle = projectile.color || '#ffffff';
@@ -118,14 +121,14 @@ export class SkillEffects {
 
       if (projectile.shape === 'circle') {
         ctx.beginPath();
-        ctx.arc(screenX, screenY, projectile.size || 5, 0, Math.PI * 2);
+        ctx.arc(screenX, screenY, size, 0, Math.PI * 2);
         ctx.fill();
       } else if (projectile.shape === 'rect') {
         ctx.fillRect(
-          screenX - (projectile.size || 5) / 2,
-          screenY - (projectile.size || 5) / 2,
-          projectile.size || 5,
-          projectile.size || 5
+          screenX - size / 2,
+          screenY - size / 2,
+          size,
+          size
         );
       }
 

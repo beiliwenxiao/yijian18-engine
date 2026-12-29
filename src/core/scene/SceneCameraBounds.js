@@ -23,8 +23,9 @@ export class SceneCameraBounds {
 
     const left = Number(bounds.left ?? bounds.x ?? 0);
     const top = Number(bounds.top ?? bounds.y ?? 0);
-    const halfWidth = Math.max(0, Number(camera.width) || 0) / 2;
-    const halfHeight = Math.max(0, Number(camera.height) || 0) / 2;
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+    const halfWidth = Math.max(0, Number(camera.width) || 0) / (2 * zoom);
+    const halfHeight = Math.max(0, Number(camera.height) || 0) / (2 * zoom);
     const minX = left + Math.min(halfWidth, width / 2);
     const maxX = left + Math.max(width - halfWidth, width / 2);
     const minY = top + Math.min(halfHeight, height / 2);

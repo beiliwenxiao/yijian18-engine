@@ -50,6 +50,73 @@ export class Camera {
     // 平滑追赶跟随（如轻功落地后，带缓冲地移动到玩家）
     this.smoothFollow = false;
     this.smoothFollowSpeed = 0.12; // 每帧趋近比例（0~1，越大越快）
+
+    // 视野缩放（zoom=1 为原始尺度；width/height 始终表示屏幕逻辑像素尺寸）
+    this.zoom = 1;
+    this.targetZoom = 1;
+    this.zoomSpeed = 18; // 指数趋近速率（每秒），dt 无关平滑
+    this.minZoom = 0.5;
+    this.maxZoom = 2;
+    this.commandCameraControl = false; // 自由指挥镜头标志（独立于飞行 externalControl）
+    this._zoomAnchor = null; // 缩放锚点 { screenX, screenY, worldX, worldY }（仅非锁跟随模式使用）
+    // 战术表现降级标志（带迟滞，纯表现层读取，不影响任何实体逻辑）
+    this.tacticalLod = false; // zoom < 0.85 进入 / >= 0.88 退出
+    this.swayLowLod = false;  // zoom < 0.65 进入 / >= 0.68 退出
+  }
+
+  /**
+   * 设置缩放上下限（立即夹紧当前 targetZoom）
+   */
+  setZoomLimits(minZoom, maxZoom) {
+    const min = Number(minZoom);
+    const max = Number(maxZoom);
+    if (Number.isFinite(min) && min > 0) this.minZoom = min;
+    if (Number.isFinite(max) && max >= this.minZoom) this.maxZoom = max;
+    this.targetZoom = Math.min(this.maxZoom, Math.max(this.minZoom, this.targetZoom));
+    this.zoom = Math.min(this.maxZoom, Math.max(this.minZoom, this.zoom));
+  }
+
+  /**
+   * 设置目标缩放（平滑趋近）；anchorScreen 为屏幕逻辑坐标锚点（缺省为屏幕中心/跟随目标）
+   */
+  setZoomTarget(targetZoom, anchorScreen = null) {
+    const next = Number(targetZoom);
+    if (!Number.isFinite(next) || next <= 0) return;
+    this.targetZoom = Math.min(this.maxZoom, Math.max(this.minZoom, next));
+    if (anchorScreen && Number.isFinite(anchorScreen.x) && Number.isFinite(anchorScreen.y)) {
+      const world = this.screenToWorld(anchorScreen.x, anchorScreen.y);
+      this._zoomAnchor = { screenX: anchorScreen.x, screenY: anchorScreen.y, worldX: world.x, worldY: world.y };
+    } else {
+      this._zoomAnchor = null;
+    }
+  }
+
+  /**
+   * 立即设置缩放（无动画），同步 targetZoom
+   */
+  setZoomImmediate(targetZoom) {
+    const next = Number(targetZoom);
+    if (!Number.isFinite(next) || next <= 0) return;
+    this.zoom = Math.min(this.maxZoom, Math.max(this.minZoom, next));
+    this.targetZoom = this.zoom;
+    this._zoomAnchor = null;
+  }
+
+  _updateZoom(deltaTime) {
+    if (this.zoom === this.targetZoom) return;
+    const dt = Number(deltaTime);
+    const factor = Number.isFinite(dt) && dt > 0
+      ? 1 - Math.exp(-this.zoomSpeed * Math.min(dt, 0.1))
+      : 1;
+    this.zoom += (this.targetZoom - this.zoom) * factor;
+    if (Math.abs(this.targetZoom - this.zoom) < 0.0005) this.zoom = this.targetZoom;
+
+    // 自由镜头/非锁跟随下保持锚点屏幕坐标对应的世界点不动；锁跟随时由跟随逻辑把中心锁回 target
+    const anchor = this._zoomAnchor;
+    if (anchor && (this.commandCameraControl || this.externalControl || !this.target)) {
+      this.position.x = anchor.worldX - (anchor.screenX - this.width / 2) / this.zoom;
+      this.position.y = anchor.worldY - (anchor.screenY - this.height / 2) / this.zoom;
+    }
   }
 
   /**
@@ -102,8 +169,9 @@ export class Camera {
    */
   clampToBounds() {
     // 确保相机不超出地图边界
-    const halfWidth = this.width / 2;
-    const halfHeight = this.height / 2;
+    const z = this.zoom > 0 ? this.zoom : 1;
+    const halfWidth = this.width / (2 * z);
+    const halfHeight = this.height / (2 * z);
     
     if (this.position.x - halfWidth < this.bounds.minX) {
       this.position.x = this.bounds.minX + halfWidth;
@@ -132,10 +200,21 @@ export class Camera {
    * @param {number} deltaTime - 帧间隔时间
    */
   update(deltaTime) {
+    this._updateZoom(deltaTime);
+    if (this.tacticalLod) {
+      if (this.zoom >= 0.88) this.tacticalLod = false;
+    } else if (this.zoom < 0.85) {
+      this.tacticalLod = true;
+    }
+    if (this.swayLowLod) {
+      if (this.zoom >= 0.68) this.swayLowLod = false;
+    } else if (this.zoom < 0.65) {
+      this.swayLowLod = true;
+    }
     if (!this.target) return;
     
-    // 如果相机被外部控制（如飞行系统），跳过自动跟随
-    if (this.externalControl) return;
+    // 如果相机被外部控制（如飞行系统）或自由指挥镜头接管，跳过自动跟随
+    if (this.externalControl || this.commandCameraControl) return;
     
     // 获取目标位置
     const targetPos = this.target.position || this.target;
@@ -167,9 +246,10 @@ export class Camera {
    * @returns {{x: number, y: number}}
    */
   worldToScreen(worldX, worldY) {
+    const z = this.zoom > 0 ? this.zoom : 1;
     return {
-      x: worldX - this.position.x + this.width / 2,
-      y: worldY - this.position.y + this.height / 2
+      x: (worldX - this.position.x) * z + this.width / 2,
+      y: (worldY - this.position.y) * z + this.height / 2
     };
   }
 
@@ -180,9 +260,10 @@ export class Camera {
    * @returns {{x: number, y: number}}
    */
   screenToWorld(screenX, screenY) {
+    const z = this.zoom > 0 ? this.zoom : 1;
     return {
-      x: screenX + this.position.x - this.width / 2,
-      y: screenY + this.position.y - this.height / 2
+      x: (screenX - this.width / 2) / z + this.position.x,
+      y: (screenY - this.height / 2) / z + this.position.y
     };
   }
 
@@ -194,8 +275,9 @@ export class Camera {
    * @returns {boolean}
    */
   isPointVisible(x, y, margin = 0) {
-    const halfWidth = this.width / 2 + margin;
-    const halfHeight = this.height / 2 + margin;
+    const z = this.zoom > 0 ? this.zoom : 1;
+    const halfWidth = this.width / (2 * z) + margin;
+    const halfHeight = this.height / (2 * z) + margin;
     
     return (
       x >= this.position.x - halfWidth &&
@@ -214,8 +296,9 @@ export class Camera {
    * @returns {boolean}
    */
   isRectVisible(x, y, width, height) {
-    const halfWidth = this.width / 2;
-    const halfHeight = this.height / 2;
+    const z = this.zoom > 0 ? this.zoom : 1;
+    const halfWidth = this.width / (2 * z);
+    const halfHeight = this.height / (2 * z);
     const halfRectWidth = width / 2;
     const halfRectHeight = height / 2;
     
@@ -232,8 +315,9 @@ export class Camera {
    * @returns {{left: number, right: number, top: number, bottom: number}}
    */
   getViewBounds() {
-    const halfWidth = this.width / 2;
-    const halfHeight = this.height / 2;
+    const z = this.zoom > 0 ? this.zoom : 1;
+    const halfWidth = this.width / (2 * z);
+    const halfHeight = this.height / (2 * z);
     
     return {
       left: this.position.x - halfWidth,

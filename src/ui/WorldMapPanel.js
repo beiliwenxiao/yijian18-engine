@@ -296,6 +296,24 @@ export class WorldMapPanel extends UIElement {
   }
 
   /**
+   * 打开大地图并落到指定世界坐标（相机中心衔接入口）：
+   * 先执行 open() 完整刷新，再按需设置缩放，最后把目标世界点居中到视口（不触发选中/指令环）。
+   */
+  openAtWorld(worldX, worldY, zoomValue = null) {
+    this.open();
+    if (Number.isFinite(zoomValue)) {
+      this._setZoom(zoomValue, {
+        x: this._viewport.left + this._viewport.width / 2,
+        y: this._viewport.top + this._viewport.height / 2
+      });
+    }
+    if (Number.isFinite(worldX) && Number.isFinite(worldY)) {
+      this._centerOnWorldPoint(worldX, worldY);
+    }
+    return true;
+  }
+
+  /**
    * 按标记 id 打开并选中（中地图/场景入口共用，2026-12-05 用户裁定「同一套数据的不同操作入口」）。
    * 面板未打开时先 open（刷新标记集）；命中军团/城池节点即居中视口并打开指令环（与点击标记一致）。
    * @param {string} kind - 'army' | 'node' | 'city'
@@ -1067,7 +1085,12 @@ export class WorldMapPanel extends UIElement {
   _centerOnPlayer() {
     const player = this._playerWorldPosition();
     if (!player || this._mapWidth <= 0) return;
-    const map = this.worldToMap(player.x, player.y);
+    this._centerOnWorldPoint(player.x, player.y);
+  }
+
+  _centerOnWorldPoint(worldX, worldY) {
+    if (this._mapWidth <= 0) return;
+    const map = this.worldToMap(worldX, worldY);
     this._scrollX = map.x - this._viewport.width / 2;
     this._scrollY = map.y - this._viewport.height / 2;
     this._clampScroll();

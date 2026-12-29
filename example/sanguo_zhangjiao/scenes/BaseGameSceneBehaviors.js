@@ -823,7 +823,293 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
    * 其他游戏/编辑器场景因缺少 worldIndex 自动 no-op。
    */
   postCameraUpdate() {
-    return this.clampCameraToWorldBounds?.() || false;
+    const clamped = this.clampCameraToWorldBounds?.() || false;
+    this._applyLoadedCoverageCameraClamp();
+    this._syncInputCameraPositionAfterCamera();
+    return clamped;
+  }
+
+  /** 自由指挥镜头下把视野矩形夹在已加载九宫格 envelope 内，保证不露出未加载区域 */
+  _applyLoadedCoverageCameraClamp() {
+    const camera = this.context?.camera?.instance || this.camera;
+    if (!camera || camera.commandCameraControl !== true) return false;
+    const envelope = this.context?.world?.loadedCoverage?.envelope;
+    if (!envelope) return false;
+    const left = Number(envelope.left);
+    const top = Number(envelope.top);
+    const width = Number(envelope.right) - left;
+    const height = Number(envelope.bottom) - top;
+    if (!Number.isFinite(left) || !Number.isFinite(top) || !(width > 0) || !(height > 0)) return false;
+
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+    const halfW = (Number(camera.width) || 0) / (2 * zoom);
+    const halfH = (Number(camera.height) || 0) / (2 * zoom);
+    const minX = left + Math.min(halfW, width / 2);
+    const maxX = left + Math.max(width - halfW, width / 2);
+    const minY = top + Math.min(halfH, height / 2);
+    const maxY = top + Math.max(height - halfH, height / 2);
+    camera.position.x = Math.max(minX, Math.min(maxX, Number(camera.position?.x) || minX));
+    camera.position.y = Math.max(minY, Math.min(maxY, Number(camera.position?.y) || minY));
+    return true;
+  }
+
+  /** camera.update 与边界夹紧后，把最终 viewBounds 同步给 InputManager（含缩放比例） */
+  _syncInputCameraPositionAfterCamera() {
+    const camera = this.context?.camera?.instance || this.camera;
+    const inputManager = this.inputManager;
+    if (!camera || !inputManager?.setCameraPosition || typeof camera.getViewBounds !== 'function') return;
+    const viewBounds = camera.getViewBounds();
+    inputManager.setCameraPosition(viewBounds.left, viewBounds.top, camera.zoom || 1);
+  }
+
+  /** 鼠标是否悬停在非模态亲卫队 HUD 上（含滚轮成员网格，需把滚轮让给它消费） */
+  _isPointerOverCompanionHud(inputManager) {
+    const hud = this.companionSquadFlow?.hud || this.companionListPanel;
+    if (!hud || hud.visible !== true || typeof hud.containsPoint !== 'function') return false;
+    const pointer = inputManager.getMousePosition?.();
+    if (!pointer) return false;
+    return hud.containsPoint(pointer.x, pointer.y) === true;
+  }
+
+  /** 动态缩放下限：桌面 0.5 / 手机布局 0.6，并兼容非标准 chunk 尺寸（半视野不超过相邻 chunk 余量） */
+  _getCameraMinZoom() {
+    const baseMin = this.isMobileLayout === true ? 0.6 : 0.5;
+    const region = this._worldRegion || this.context?.world?.region
+      || this._worldIndex?.getRegion?.(0) || null;
+    const chunkW = Number(region?.chunkWidth) || Number(this.logicalWidth) || 1280;
+    const chunkH = Number(region?.chunkHeight) || Number(this.logicalHeight) || 720;
+    const width = Number(this.logicalWidth) || 1280;
+    const height = Number(this.logicalHeight) || 720;
+    return Math.max(baseMin, width / (2 * chunkW), height / (2 * chunkH));
+  }
+
+  /**
+   * 相机缩放输入（滚轮 + 双指捏合）：
+   * 锁跟随时以玩家为中心缩放；自由指挥镜头（commandCameraControl）下以鼠标/捏合中点为锚点。
+   * 仅在世界输入未被模态 UI/弹窗阻塞时消费滚轮（遵守 consumeWheelDelta 同帧单消费者约定）。
+   */
+  updateCameraZoomInput(deltaTime, worldInputBlocked = false) {
+    // 战略大地图开关沿同步（覆盖 M / ESC / 右上× 等所有关闭路径）：主场景打开期间不碰滚轮
+    const mapVisible = this.worldMapPanel?.visible === true;
+    if (this._worldMapWasVisible === true && mapVisible === false) {
+      this.inputManager?.consumeWheelDelta?.();
+      this._cameraZoomFloorWheelAccum = 0;
+      const cam = this.context?.camera?.instance || this.camera;
+      if (cam?.commandCameraControl === true) this.exitCommandCamera({ smooth: true });
+    }
+    this._worldMapWasVisible = mapVisible;
+    if (mapVisible) {
+      this._commandMiddlePan = null;
+      this._commandTouchPan = null;
+      this._cameraPinchLastDist = 0;
+      this._cameraZoomFloorWheelAccum = 0;
+      return;
+    }
+
+    const camera = this.context?.camera?.instance || this.camera;
+    const inputManager = this.inputManager;
+    if (!camera || !inputManager || typeof camera.setZoomTarget !== 'function') return;
+
+    // 自由镜头兜底退出：对话/转场/动作锁定/角色死亡时立即回玩家，避免镜头留在远端
+    if (camera.commandCameraControl === true && (
+      this.dialogueSystem?.isDialogueActive?.() === true
+      || this.isTransitioning === true
+      || this.playerEntity?.isDead === true
+      || this.isPlayerActionLocked?.() === true
+    )) {
+      this.exitCommandCamera({ smooth: false });
+    }
+
+    const minZoom = this._getCameraMinZoom();
+    if (minZoom !== this._cameraMinZoomApplied || this._cameraMaxZoomApplied !== 2) {
+      camera.setZoomLimits(minZoom, 2);
+      this._cameraMinZoomApplied = minZoom;
+      this._cameraMaxZoomApplied = 2;
+    }
+
+    // 双指捏合缩放（抬起一指后的防误触由 InputManager 自身 touch.moved 处理）
+    const touchPointsMap = inputManager.touch?.points;
+    if (touchPointsMap && touchPointsMap.size >= 2) {
+      // 多指手势后剩余单指不触发镜头平移，直到全部手指抬起，防止捏合收尾镜头跳变
+      this._commandTouchSuppressPan = true;
+      this._commandTouchPan = null;
+      if (!worldInputBlocked && typeof inputManager.getTouchPoints === 'function') {
+        const pts = inputManager.getTouchPoints();
+        if (pts.length >= 2) {
+          const dx = pts[1].x - pts[0].x;
+          const dy = pts[1].y - pts[0].y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 4) {
+            if (this._cameraPinchLastDist > 4) {
+              const ratio = dist / this._cameraPinchLastDist;
+              const anchor = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+              camera.setZoomTarget((camera.targetZoom || camera.zoom || 1) * ratio, anchor);
+            }
+            this._cameraPinchLastDist = dist;
+          }
+        }
+      } else {
+        this._cameraPinchLastDist = 0;
+      }
+      return;
+    }
+    this._cameraPinchLastDist = 0;
+    if (!touchPointsMap || touchPointsMap.size === 0) this._commandTouchSuppressPan = false;
+
+    // 自由镜头平移（中键拖拽 / 自由镜头下单指拖动），不改变 WASD 角色移动语义
+    this._updateCommandCameraPan(inputManager, camera, worldInputBlocked);
+
+    if (worldInputBlocked) return;
+    // 亲卫队 HUD（F 键非模态面板）悬停时滚轮留给本帧稍后的 _handleHudScroll 滚成员列表，主场景不抢消费；
+    // 不清零：若 HUD 未消费，帧末 InputManager.update() 会自动清空 wheelDelta，不会跨帧残留。
+    if (this._isPointerOverCompanionHud(inputManager)) return;
+    const delta = inputManager.consumeWheelDelta?.();
+    if (delta && delta.y) {
+      // 缩至下限后继续向下滚累计超阈值 → 进入战略大地图（400ms 无续滚自动清零，触发后冷却 1s）
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (delta.y > 0 && (camera.targetZoom || camera.zoom || 1) <= (camera.minZoom || 0.5) + 0.001) {
+        if (now - (this._cameraZoomFloorWheelLastAt || 0) > 400) this._cameraZoomFloorWheelAccum = 0;
+        this._cameraZoomFloorWheelLastAt = now;
+        this._cameraZoomFloorWheelAccum = (this._cameraZoomFloorWheelAccum || 0) + delta.y;
+        if (this._cameraZoomFloorWheelAccum >= 360
+          && now - (this._cameraZoomFloorTriggeredAt || 0) > 1000) {
+          this._cameraZoomFloorWheelAccum = 0;
+          if (this.toggleWorldMap?.() === true) {
+            this._cameraZoomFloorTriggeredAt = now;
+            return;
+          }
+          this._cameraZoomFloorTriggeredAt = now;
+        }
+      } else {
+        this._cameraZoomFloorWheelAccum = 0;
+      }
+      const factor = Math.exp(-delta.y * 0.0014);
+      const next = (camera.targetZoom || camera.zoom || 1) * factor;
+      const anchor = typeof inputManager.getMousePosition === 'function'
+        ? inputManager.getMousePosition()
+        : null;
+      camera.setZoomTarget(next, anchor);
+    }
+  }
+
+  canToggleCommandCamera() {
+    if (!this.camera && !this.context?.camera?.instance) return false;
+    if (this.dialogueSystem?.isDialogueActive?.() || this.isPlayerActionLocked?.()) return false;
+    return this.isTransitioning !== true;
+  }
+
+  toggleCommandCamera() {
+    const camera = this.context?.camera?.instance || this.camera;
+    if (!camera) return false;
+    if (camera.commandCameraControl === true) {
+      this.exitCommandCamera({ smooth: true });
+      return false;
+    }
+    if (!this.canToggleCommandCamera()) return false;
+    return this.enterCommandCamera();
+  }
+
+  enterCommandCamera() {
+    const camera = this.context?.camera?.instance || this.camera;
+    if (!camera) return false;
+    camera.commandCameraControl = true;
+    camera.smoothFollow = false;
+    this._commandMiddlePan = null;
+    this._commandTouchPan = null;
+    return true;
+  }
+
+  exitCommandCamera({ smooth = true } = {}) {
+    const camera = this.context?.camera?.instance || this.camera;
+    if (!camera) return false;
+    camera.commandCameraControl = false;
+    this._commandMiddlePan = null;
+    this._commandTouchPan = null;
+    this.cameraSeek = null;
+    this.minimap?.clearSeek?.();
+    const flying = this.flightSystem?.isPlayerFlying?.() === true;
+    if (!flying) camera.externalControl = false;
+    const playerPos = this.playerEntity?.getComponent?.('transform')?.position;
+    if (!smooth || !playerPos || !camera.target) {
+      camera.smoothFollow = false;
+      if (playerPos && !flying) camera.setPosition(playerPos.x, playerPos.y);
+    } else if (!flying) {
+      camera.beginSmoothFollow?.(0.15);
+    }
+    return true;
+  }
+
+  /** 自由指挥镜头平移：仅中键拖拽（PC）或单指拖动（自由镜头触屏），不抢左/右键与 WASD */
+  _updateCommandCameraPan(inputManager, camera, worldInputBlocked) {
+    const active = camera.commandCameraControl === true && !worldInputBlocked;
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+
+    const middleDown = active && inputManager.isMouseButtonDown?.(1) === true;
+    if (middleDown) {
+      const mx = Number(inputManager.mouse?.x) || 0;
+      const my = Number(inputManager.mouse?.y) || 0;
+      const drag = this._commandMiddlePan;
+      if (drag) {
+        const dx = mx - drag.lastX;
+        const dy = my - drag.lastY;
+        if (dx !== 0 || dy !== 0) {
+          const moveX = -dx / zoom;
+          const moveY = -dy / zoom;
+          camera.position.x += moveX;
+          camera.position.y += moveY;
+          if (camera._zoomAnchor) {
+            camera._zoomAnchor.worldX += moveX;
+            camera._zoomAnchor.worldY += moveY;
+          }
+          drag.lastX = mx;
+          drag.lastY = my;
+        }
+      } else {
+        this._commandMiddlePan = { lastX: mx, lastY: my };
+      }
+      if (inputManager.mouse) inputManager.mouse.handled = true;
+    } else {
+      this._commandMiddlePan = null;
+    }
+
+    const touchActive = active
+      && inputManager.mouse?.isTouch === true
+      && inputManager.mouse?.isDown === true
+      && inputManager.touch?.points?.size === 1
+      && this._commandTouchSuppressPan !== true;
+    if (touchActive) {
+      const mx = Number(inputManager.mouse.x) || 0;
+      const my = Number(inputManager.mouse.y) || 0;
+      let pan = this._commandTouchPan;
+      if (!pan) {
+        pan = this._commandTouchPan = { startX: mx, startY: my, lastX: mx, lastY: my, active: false };
+      }
+      if (!pan.active) {
+        const totalDx = mx - pan.startX;
+        const totalDy = my - pan.startY;
+        if (totalDx * totalDx + totalDy * totalDy > 36) pan.active = true;
+      }
+      if (pan.active) {
+        const dx = mx - pan.lastX;
+        const dy = my - pan.lastY;
+        if (dx !== 0 || dy !== 0) {
+          const moveX = -dx / zoom;
+          const moveY = -dy / zoom;
+          camera.position.x += moveX;
+          camera.position.y += moveY;
+          if (camera._zoomAnchor) {
+            camera._zoomAnchor.worldX += moveX;
+            camera._zoomAnchor.worldY += moveY;
+          }
+          pan.lastX = mx;
+          pan.lastY = my;
+        }
+        inputManager.mouse.dragged = true;
+        if (inputManager.touch) inputManager.touch.moved = true;
+      }
+    } else {
+      this._commandTouchPan = null;
+    }
   }
 
   /** PC 功能按钮（轻功/投掷/格挡/背包）作为一组水平居中。 */

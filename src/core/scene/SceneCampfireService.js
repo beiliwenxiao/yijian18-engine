@@ -295,6 +295,8 @@ const campfireFeatureMethods = {
     const campfireConfigured = this.isConfigured() && this.campfire.hasPosition === true;
     const hasTimeOverlay = this.timeSystem?.hasAtmosphereOverlay?.() === true;
     const viewBounds = this.viewBounds || this.camera?.getViewBounds?.() || { left: 0, top: 0 };
+    const viewWorldW = Number(viewBounds.right) - Number(viewBounds.left);
+    const zoom = Number.isFinite(viewWorldW) && viewWorldW > 0 ? width / viewWorldW : (this.camera?.zoom || 1);
 
     if (hasTimeOverlay) {
       // 时间层必须在独立 atmosphere Canvas 合成后统一挖出玩家/火堆透光区；
@@ -330,37 +332,61 @@ const campfireFeatureMethods = {
         const yScale = 0.6;
         const playerTransform = this.playerEntity?.getComponent?.('transform');
         if (playerTransform) {
-          const playerScreenX = (playerTransform.position.x - viewBounds.left) * renderScale;
-          const playerScreenY = (playerTransform.position.y - viewBounds.top) * renderScale;
+          const playerScreenX = (playerTransform.position.x - viewBounds.left) * zoom * renderScale;
+          const playerScreenY = (playerTransform.position.y - viewBounds.top) * zoom * renderScale;
           const respawnRadius = campfireConfigured && this.campfire.respawnCountdownSeconds
             ? Math.max(0, Number(this.campfire.respawnApproachRadius) || 0)
             : 0;
           // 角色自身光晕半径与近战范围同源（CharacterGlow），此处只负责画出来
           const playerLightRadius = Math.max(resolveCharacterGlowRadius(), respawnRadius) * renderScale;
           const playerMask = this._getAtmosphereMask('player', playerLightRadius, yScale);
-          atmosphereCtx.drawImage(
-            playerMask,
-            playerScreenX - playerMask.width / 2,
-            playerScreenY - playerMask.height / 2
-          );
+          if (zoom === 1) {
+            atmosphereCtx.drawImage(
+              playerMask,
+              playerScreenX - playerMask.width / 2,
+              playerScreenY - playerMask.height / 2
+            );
+          } else {
+            const playerDrawW = playerMask.width * zoom;
+            const playerDrawH = playerMask.height * zoom;
+            atmosphereCtx.drawImage(
+              playerMask,
+              playerScreenX - playerDrawW / 2,
+              playerScreenY - playerDrawH / 2,
+              playerDrawW,
+              playerDrawH
+            );
+          }
         }
 
         const showCampfireOpening = campfireConfigured
           && (this.campfire.lit || this.campfire.respawnCountdownSeconds !== null);
         if (showCampfireOpening) {
-          const campScreenX = (this.campfire.x - viewBounds.left) * renderScale;
-          const campScreenY = (this.campfire.y - viewBounds.top) * renderScale;
+          const campScreenX = (this.campfire.x - viewBounds.left) * zoom * renderScale;
+          const campScreenY = (this.campfire.y - viewBounds.top) * zoom * renderScale;
           const campLightRadius = Math.max(
             Number(this.presentation.lightRadius) || 0,
             Number(this.campfire.respawnApproachRadius) || 0,
             1
           ) * renderScale;
           const campMask = this._getAtmosphereMask('campfire', campLightRadius, yScale);
-          atmosphereCtx.drawImage(
-            campMask,
-            campScreenX - campMask.width / 2,
-            campScreenY - campMask.height / 2
-          );
+          if (zoom === 1) {
+            atmosphereCtx.drawImage(
+              campMask,
+              campScreenX - campMask.width / 2,
+              campScreenY - campMask.height / 2
+            );
+          } else {
+            const campDrawW = campMask.width * zoom;
+            const campDrawH = campMask.height * zoom;
+            atmosphereCtx.drawImage(
+              campMask,
+              campScreenX - campDrawW / 2,
+              campScreenY - campDrawH / 2,
+              campDrawW,
+              campDrawH
+            );
+          }
         }
 
         atmosphereCtx.globalCompositeOperation = 'source-over';
@@ -374,9 +400,9 @@ const campfireFeatureMethods = {
 
     // 火堆点燃时在透光洞上叠加柔和光晕，使周围一圈仍有暖色层次。
     if (campfireConfigured && this.campfire.lit) {
-      const campX = this.campfire.x - viewBounds.left;
-      const campY = this.campfire.y - viewBounds.top;
-      const campRadius = Math.max(1, this.presentation.lightRadius * 0.7);
+      const campX = (this.campfire.x - viewBounds.left) * zoom;
+      const campY = (this.campfire.y - viewBounds.top) * zoom;
+      const campRadius = Math.max(1, this.presentation.lightRadius * 0.7 * zoom);
       const light = ctx.createRadialGradient(campX, campY, 0, campX, campY, campRadius);
       // 光晕降档（0.30/0.15 → 0.22/0.10）：配合粒子降 alpha，整体亮度收敛
       light.addColorStop(0, 'rgba(255, 200, 100, 0.22)');
@@ -392,7 +418,8 @@ const campfireFeatureMethods = {
     }
     this.weatherSystem?.render?.(ctx, width, height, {
       viewBounds,
-      loadedCoverage: this.loadedCoverage
+      loadedCoverage: this.loadedCoverage,
+      zoom
     });
   },
 

@@ -870,6 +870,8 @@ export class WeatherSystem {
     let rendered = false;
 
     ctx.save();
+    const cameraZoom = Number(runtime?.zoom) > 0 ? Number(runtime.zoom) : 1;
+    if (cameraZoom !== 1) ctx.scale(cameraZoom, cameraZoom);
     ctx.translate(-viewBounds.left, -viewBounds.top);
 
     if (weather === 'clear' && this._sunbeams.length > 0 && this._sunbeamImages.length > 0) {

@@ -74,6 +74,13 @@ export class Camera2DAdapter extends ICameraAdapter {
     this.native.setBounds(minX, minZ, maxX, maxZ);
   }
 
+  // ---- 缩放（与 native 2D Camera 同源） ----
+  get zoom() { return this.native.zoom || 1; }
+  set zoom(value) {
+    if (typeof this.native.setZoomImmediate === 'function') this.native.setZoomImmediate(value);
+    else this.native.zoom = value;
+  }
+
   // ---- 坐标转换 ----
   worldToScreen(worldPos) {
     const wp = worldPos || { x: 0, y: 0, z: 0 };
@@ -83,7 +90,7 @@ export class Camera2DAdapter extends ICameraAdapter {
     const screen = this.native.worldToScreen(x, z);
     return {
       x: screen.x,
-      y: screen.y - elevation * this.kIso
+      y: screen.y - elevation * this.kIso * (this.native.zoom || 1)
     };
   }
 

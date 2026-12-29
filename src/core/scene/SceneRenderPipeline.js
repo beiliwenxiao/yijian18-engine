@@ -345,6 +345,8 @@ export class SceneRenderPipeline {
     ctx.save();
     const viewBounds = camera.getViewBounds();
     this._viewBounds = viewBounds;
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+    if (zoom !== 1) ctx.scale(zoom, zoom);
     ctx.translate(-viewBounds.left, -viewBounds.top);
 
     for (let index = 0; index < this.worldLayers.length; index++) {
@@ -427,7 +429,9 @@ export class SceneRenderPipeline {
     // 全部画在 Y-sort 队列之前，保证影子贴地且被树冠/角色正确遮挡。
     this._assembleShadowLighting(scene, context);
     const treeShadowStartedAt = frameProfile ? performance.now() : 0;
-    for (const terrain of terrains) terrain.renderTreeShadows?.(ctx, this._shadowLightingRuntime, this._viewBounds);
+    if (camera?.tacticalLod !== true) {
+      for (const terrain of terrains) terrain.renderTreeShadows?.(ctx, this._shadowLightingRuntime, this._viewBounds);
+    }
     if (frameProfile) frameProfile.shadowTree = performance.now() - treeShadowStartedAt;
     const entityShadowStartedAt = frameProfile ? performance.now() : 0;
     this._shadowRenderer.renderEntityShadows(ctx, entities, {
@@ -463,6 +467,8 @@ export class SceneRenderPipeline {
     // 风态下发：摆动特效（M3 SwayFX）从天气系统读归一化风强/风向，地形装饰按此摆动
     const weatherSystem = context?.systems?.weather || scene.weatherSystem || null;
     const windState = weatherSystem?.getWindState?.() || null;
+    const lodOptions = this._terrainLodOptions || (this._terrainLodOptions = { swayLow: false });
+    lodOptions.swayLow = camera?.swayLowLod === true;
     for (const terrain of terrains) terrain.collectDecorations?.(queue, ctx, this._viewBounds, windState);
     particleSystem?.collectDepthSorted?.(queue, ctx, camera, this._viewBounds);
 
@@ -676,7 +682,8 @@ export class SceneRenderPipeline {
    * 跨帧稳定，归一化结果按对象引用缓存，免每帧对象与颜色串分配）。@private
    */
   _pushGlowSource(x, y, glow, bounds) {
-    if (this._glowSourceCount >= MAX_GLOW_SOURCES) return;
+    const limit = this.context?.camera?.instance?.tacticalLod === true ? 8 : MAX_GLOW_SOURCES;
+    if (this._glowSourceCount >= limit) return;
     const normalized = LightGlowRenderer.normalizeCached(glow);
     if (!normalized) return;
     // 视口剔除：光晕/点光影响范围完全在视野外时跳过

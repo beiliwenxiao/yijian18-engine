@@ -313,6 +313,8 @@ export class SceneDiagnostics {
 
     ctx.save();
     const viewBounds = camera.getViewBounds();
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+    if (zoom !== 1) ctx.scale(zoom, zoom);
     ctx.translate(-viewBounds.left, -viewBounds.top);
     for (const terrain of terrains) {
       if (typeof terrain?.renderCollisionShapesDebug === 'function') {
@@ -413,6 +415,8 @@ export class SceneDiagnostics {
     if (!enabled || !camera || !Array.isArray(terrains)) return false;
     ctx.save();
     const viewBounds = camera.getViewBounds();
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+    if (zoom !== 1) ctx.scale(zoom, zoom);
     ctx.translate(-viewBounds.left, -viewBounds.top);
     for (const terrain of terrains) {
       if (typeof terrain?.renderClimbZonesDebug === 'function') {
@@ -445,6 +449,8 @@ export class SceneDiagnostics {
     const viewBounds = camera.getViewBounds();
 
     ctx.save();
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+    if (zoom !== 1) ctx.scale(zoom, zoom);
     ctx.translate(-viewBounds.left, -viewBounds.top);
     ctx.lineWidth = 2;
 
@@ -493,6 +499,8 @@ export class SceneDiagnostics {
 
     ctx.save();
     const viewBounds = camera.getViewBounds();
+    const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+    if (zoom !== 1) ctx.scale(zoom, zoom);
     ctx.translate(-viewBounds.left, -viewBounds.top);
     ctx.lineWidth = 2;
     ctx.font = '12px sans-serif';
