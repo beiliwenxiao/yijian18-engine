@@ -240,7 +240,7 @@ safeMinZoom = max(platformMinZoom, logicalWidth / (2 * chunkWidth), logicalHeigh
 
 **返回衔接（从大地图 → 主场景）**
 
-**缩放直接返回 ARPG（已补充落地）**：在大地图内通过滚轮放大、面板「放大」按钮或双指捏合将 `_zoom` 放大到上限（4x）后，继续放大累计等效滚轮量 ≥360（滚轮约 3 格 / 按钮 3 下 / 捏合外扩累计 60%，450ms 无续动自动清零）→ 面板置 `returnToActionRequested = true` 并关闭（到顶时 `_showMapToast` 提示「已到最大缩放，继续放大返回 ARPG 战斗视角」）。主场景关闭沿检测到该标志时：恢复锁定跟随玩家（退出自由镜头）、`camera.setZoomTarget(1, null)` 平滑恢复到标准 ARPG 1.0x 视野缩放，并提示「已回到 ARPG 战斗视角」。普通关闭（M / Esc / ×）走下方原有规则：
+**缩放直接返回 ARPG（已补充落地）**：在大地图内通过滚轮放大、面板「放大」按钮或双指捏合将 `_zoom` 放大到上限（4x）后，继续放大累计等效滚轮量 ≥360（滚轮约 3 格 / 按钮 3 下 / 捏合外扩累计 60%，450ms 无续动自动清零）→ 面板置 `returnToActionRequested = true` 并关闭（到顶时 `_showMapToast` 提示「已到最大缩放，继续放大返回 ARPG 战斗视角」）。主场景关闭沿检测到该标志时：恢复锁定跟随玩家（退出自由镜头）、`camera.setZoomTarget(minZoom, null)` 平滑恢复到 **ARPG 最缩小视野下限 `minZoom`（桌面 0.5x / 手机 0.6x）**——与「大地图以最大视觉 `limits.max` 起步」互为镜像对称，主场景在大地图期间本就停在该缩放值，返回第一帧无跳变，之后滚轮放大才逐步拉近到 1.0x~2.0x。提示「已回到 ARPG 战斗视角（滚轮放大可继续拉近）」。普通关闭（M / Esc / ×）走下方原有规则：
 - `WorldMapPanel` 关闭（M / Esc / ×）后回到主场景：
   - 若关闭前主场景处于**锁定跟随**：主场景相机本来就在玩家身上，零处理。
   - 若关闭前主场景处于**自由指挥镜头**：把主场景 `camera.position` 设置回「玩家位置 + 原自由镜头相对偏移（限制在 `loadedCoverage` 允许的安全范围内）」或直接落回玩家；推荐**落回玩家位置并平滑跟随开启前的视野状态**，同时保证落点经过 M2 的 `SceneCameraBounds.clamp`（仍在九宫格覆盖内）。

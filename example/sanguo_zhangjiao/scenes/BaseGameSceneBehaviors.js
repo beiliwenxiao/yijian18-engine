@@ -899,16 +899,18 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
       const returnToAction = panel?.returnToActionRequested === true;
       if (panel) panel.returnToActionRequested = false;
       if (returnToAction && cam) {
-        // 大地图放大返回：回到标准 ARPG 状态（锁定跟随玩家 + 缩放平滑恢复到 1.0x）
+        // 大地图放大返回：与「大地图以最大视觉起步」镜像对称，落到 ARPG 最缩小视野 minZoom（桌面 0.5x/手机 0.6x），
+        // 主场景在大地图期间本就停在该值，回来第一帧无回弹跳变；继续滚轮放大再逐步拉近到 1.0x~2.0x。
         if (cam.commandCameraControl === true) {
           this.exitCommandCamera({ smooth: true });
         } else {
           this.cameraSeek = null;
           this.minimap?.clearSeek?.();
         }
-        if (typeof cam.setZoomTarget === 'function') cam.setZoomTarget(1, null);
-        else if (typeof cam.setZoomImmediate === 'function') cam.setZoomImmediate(1);
-        this._showScreenTip?.('已回到 ARPG 战斗视角', { title: '镜头模式' });
+        const minZoom = this._getCameraMinZoom();
+        if (typeof cam.setZoomTarget === 'function') cam.setZoomTarget(minZoom, null);
+        else if (typeof cam.setZoomImmediate === 'function') cam.setZoomImmediate(minZoom);
+        this._showScreenTip?.('已回到 ARPG 战斗视角（滚轮放大可继续拉近）', { title: '镜头模式' });
       } else if (cam?.commandCameraControl === true) {
         this.exitCommandCamera({ smooth: true });
       }
