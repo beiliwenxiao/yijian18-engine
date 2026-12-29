@@ -727,12 +727,12 @@ export class CampVeinPorterFlow {
     const host = this.host;
     const key = this._stationKey(porter);
     const anchor = host._workerAnchors?.get?.(porter.workerId) || porter.homeAnchor || null;
+    if (host._workerWalks instanceof Map) host._workerWalks.delete(porter.workerId);
     try { host._releaseWorker?.(key); } catch (_) { /* best effort */ }
     if (host._workerAssignments instanceof Map && host._workerAssignments.get(key) === porter.worker) {
       host._workerAssignments.delete(key);
     }
     host._workerAnchors?.delete?.(porter.workerId);
-    if (host._workerWalks instanceof Map) host._workerWalks.delete(porter.workerId);
     this.porters.delete(porter.workerId);
     if (porter.worker && anchor && typeof host._walkWorkerTo === 'function') {
       try { host._walkWorkerTo(porter.worker, anchor); } catch (_) { /* best effort */ }

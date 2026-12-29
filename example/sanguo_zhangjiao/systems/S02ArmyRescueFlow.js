@@ -1791,9 +1791,20 @@ export class S02ArmyRescueCoordinator {
         out = surveyFlow.service?.cancelSurvey?.(String(payload.surveyId || '')) || { ok: false, code: 'surveyUnavailable' };
       } else if (action === 'viewProspectedSites') {
         const panel = scene.worldMapPanel;
+        const markers = surveyFlow?.getResourceMapMarkers?.() || [];
         if (panel?.open) {
-          panel.open();
-          out = { ok: true, opened: true };
+          // 优先镜头定位到第一处未采空的野外矿脉（没有则产业情报点或普通打开），保证点开即见标记
+          const focus = markers.find(m => m.mode === 'direct' && !m.depleted) || markers[0] || null;
+          if (focus && typeof panel.openAtWorld === 'function') {
+            panel.openAtWorld(focus.x, focus.y);
+          } else {
+            panel.open();
+          }
+          const hint = markers.length > 0
+            ? `大地图已标出 ${markers.length} 处已探明矿脉/产业情报（圆形或方框图标）`
+            : '尚未探明矿脉，可在营地页勘察周边或派队远勘';
+          scene._showScreenTip?.(hint, { title: '已探明矿点' });
+          out = { ok: true, opened: true, markers: markers.length };
         } else {
           out = { ok: false, code: 'worldMapUnavailable', codeMessage: '大地图当前不可用，已探明矿图标会在世界加载后显示' };
         }

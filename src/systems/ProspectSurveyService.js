@@ -68,6 +68,8 @@ export class ProspectSurveyService {
     this._getStory = typeof options.getStoryState === 'function'
       ? options.getStoryState
       : (() => (typeof this.veinLedger?._readStory === 'function' ? this.veinLedger._readStory() : {}));
+    this._canCommitStory = typeof options.commitStoryState === 'function'
+      || typeof this.veinLedger?._commitStoryState === 'function';
     this._commitStory = typeof options.commitStoryState === 'function'
       ? options.commitStoryState
       : (next => (typeof this.veinLedger?._commitStory === 'function' ? this.veinLedger._commitStory(next) : false));
@@ -143,6 +145,7 @@ export class ProspectSurveyService {
         elapsedSec: Math.max(0, Number(order.progressSec) || 0),
         lastPosX: Number(order.worldX) || 0,
         lastPosY: Number(order.worldY) || 0,
+        lastDistance: null,
         foodCost: Number(order.foodCost) || 0,
         foodOperationId: order.foodOperationId || `survey:food:${surveyId}`,
         startedDay: Number(order.startedDay) || this._nowDay(),
@@ -414,6 +417,10 @@ export class ProspectSurveyService {
     }
 
     // 3. 粮草扣除（扣军团随身粮/主角随身粮，绝不自动远程扣营仓；失败不创建不扣粮）
+    // 预先确认黑板可写，杜绝「已扣粮但 storyState 无法提交」的跨账本半截窗口
+    if (!this._canCommitStory) {
+      return { ok: false, code: 'storyStateCommitUnavailable', hint: '勘探命令记录失败' };
+    }
     const foodCost = Math.max(0, Math.floor(Number(this.prospecting.surveyFoodCost) || 0));
     const story = this._read();
     const nextSeq = (Math.floor(Number(story.surveySeq) || 0) || 0) + 1;
@@ -470,6 +477,7 @@ export class ProspectSurveyService {
       elapsedSec: 0,
       lastPosX: worldX,
       lastPosY: worldY,
+      lastDistance: null,
       foodCost,
       foodOperationId,
       startedDay,
@@ -545,18 +553,20 @@ export class ProspectSurveyService {
         continue;
       }
 
-      // 玩家改令检查（marching 与 surveying 均生效）
-      if (this.isExecutorOrderReplaced && this.isExecutorOrderReplaced(rt)) {
-        this.abortSurvey(rt.surveyId, 'orderReplaced');
-        continue;
-      }
-
       const pos = this._executorPosition(rt);
       let distance = null;
       if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
         distance = Math.hypot(pos.x - rt.worldX, pos.y - rt.worldY);
         rt.lastPosX = pos.x;
         rt.lastPosY = pos.y;
+      }
+      // 内存缓存当帧距离供改令判定区分「圈内自然到达停下」与「半路被取消军令」（纯数字赋值零分配）
+      rt.lastDistance = distance;
+
+      // 玩家改令检查（marching 与 surveying 均生效）
+      if (this.isExecutorOrderReplaced && this.isExecutorOrderReplaced(rt)) {
+        this.abortSurvey(rt.surveyId, 'orderReplaced');
+        continue;
       }
 
       if (rt.phase === 'marching') {

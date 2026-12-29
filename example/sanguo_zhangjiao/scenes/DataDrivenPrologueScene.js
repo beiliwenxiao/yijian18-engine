@@ -1456,7 +1456,36 @@ export class DataDrivenPrologueScene extends BaseGameScene {
     this.veinLedgerService = service;
     gameLoader.veinLedgerService = service;
     if (this.context?.services) this.context.services.veinLedger = service;
+    // 启动目录静态契约自检（M1 §2.2）：只校验与告警，不抛错阻断开局，结果缓存便于对账/调试
+    this.validateVeinCatalog();
     return service;
+  }
+
+  /** 对当前 resourceDeposits 与已加载场景 placement 运行 §2.2 静态契约校验（幂等只读，不阻断游戏）。 */
+  validateVeinCatalog() {
+    const service = this._veinLedgerService;
+    if (!service || !Array.isArray(service.deposits) || service.deposits.length === 0) {
+      return { ok: true, errors: [], warnings: [] };
+    }
+    try {
+      const placements = this.context?.services?.placements?.getPlacements?.() || [];
+      const result = service.validateProject({
+        resourceNodes: this.gameLoader?.registries?.resourceNodes || null,
+        items: this.gameLoader?.registries?.items || null,
+        hinterlandSites: this.gameLoader?.project?.cityAdmin?.hinterlandSites || [],
+        placements
+      });
+      service.lastValidationResult = result;
+      this.veinCatalogValidation = result;
+      if (!result.ok) {
+        console.warn('[勘探经济 M1] resourceDeposits 目录静态契约校验未通过（不阻断运行）：',
+          result.errors.map(item => `${item.code}: ${item.message}`));
+      }
+      return result;
+    } catch (error) {
+      console.warn('[勘探经济 M1] resourceDeposits 静态校验异常（不阻断运行）', error);
+      return { ok: false, errors: [{ code: 'validationException', message: error?.message || String(error) }], warnings: [] };
+    }
   }
 
   /** 勘探经济 M2：领域勘探接线流单例（内含纯逻辑 ProspectSurveyService 与远勘状态机）。 */

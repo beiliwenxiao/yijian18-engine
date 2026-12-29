@@ -216,7 +216,12 @@ export class ResourceSurveyFlow {
   _isExecutorOrderReplaced(rt) {
     if (!rt.unitId || rt.personal) return false;
     const order = this.scene.armyOrderSystem?.getUnit?.(rt.unitId)?.order || null;
-    if (!order) return false; // 原 move 指令自然完成不清单判改令（距离圈判定接管）
+    if (!order) {
+      // 行军半路（尚未进入目标圈）order 被清空 = 玩家点了「取消军令」→ 判 orderReplaced；
+      // 已在圈内停下（distance <= radius）属于自然抵达，不误判，交由相位切换进入 surveying。
+      if (rt.phase === 'marching' && Number.isFinite(rt.lastDistance) && rt.lastDistance > rt.radius) return true;
+      return false;
+    }
     const expected = rt.phase === 'surveying' ? 'defend' : 'move';
     if (order.type !== expected) return true;
     // 同类型但目标点被外部改成远离本勘探圆心的新行军点：视为改令

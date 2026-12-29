@@ -1148,6 +1148,15 @@ export class LegionPanel extends UIElement {
     ctx.fillStyle = LABEL_COLOR;
     ctx.fillText('区域远勘', rowLeft + 4, cursorY + 13);
 
+    // M4↔M2 衔接：缺料一键调度动作「查看已探明矿点」同源按钮，直达大地图矿标记层（宽度不足时不画避免重叠）
+    const mapLabel = CAMP_TRANSPORT_LABELS.viewProspectedSites;
+    const mapBtnW = Math.max(82, mapLabel.length * 11 + 12);
+    if (rowMaxWidth > mapBtnW + 140) {
+      const mapRect = { x: rowLeft + 54, y: cursorY + 2, width: mapBtnW, height: 22, disabled: false };
+      this._campButtons.push({ ...mapRect, action: 'viewProspectedSites', payload: {} });
+      drawChip(mapRect, mapLabel);
+    }
+
     if (survey.initialDone) {
       ctx.font = '11px Microsoft YaHei, Arial';
       ctx.fillStyle = '#8fd6a1';

@@ -200,6 +200,20 @@ export class SanguoDomainCommandFacade {
 
   execute({ commandType, payload = {}, operationId = null } = {}) {
     const context = { operationId };
+    // scenario.command 的 ActionDescriptor 仅强制 scenarioId（形如 scenario.command.<operation>）、operation 可选；
+    // 任务/触发器只写标准 scenarioId 时在此回退解析出 operation，显式 payload.operation 仍优先。
+    let effectivePayload = payload;
+    if (commandType === 'scenario.command' && payload && typeof payload === 'object'
+      && (typeof payload.operation !== 'string' || !payload.operation.trim())
+      && typeof payload.scenarioId === 'string'
+      && payload.scenarioId.startsWith('scenario.command.')
+      && payload.scenarioId.length > 'scenario.command.'.length) {
+      effectivePayload = {
+        ...payload,
+        operation: payload.scenarioId.slice('scenario.command.'.length)
+      };
+    }
+    payload = effectivePayload;
     const coordinator = this.scene.s11s14SceneCoordinator;
     if (commandType === 'rescue.command' && coordinator?.executeRescueCommand
       && !this.routes.has(`${commandType}:${payload.operation}`)) {
