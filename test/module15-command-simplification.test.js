@@ -199,9 +199,9 @@ describe('模块 15 · 村镇劫掠（M15-5）', () => {
 });
 
 describe('模块 15 · 训练骑兵粮耗口径（M15-6）', () => {
-  it('骑兵 2.4 倍日耗、步兵 0.8 倍', () => {
+  it('骑兵 0.2 斗（2 倍步兵）、步兵 0.1 斗日耗（1 粮 = 1 斗 = 10 人日）', () => {
     const upkeep = computeDailyUpkeep({ soldier: 8, cavalry: 2 });
-    expect(upkeep).toBeCloseTo(8 * 0.8 + 2 * 2.4, 5);
+    expect(upkeep).toBeCloseTo(8 * 0.1 + 2 * 0.2, 5);
   });
 });
 

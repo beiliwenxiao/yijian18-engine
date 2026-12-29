@@ -28,6 +28,8 @@
  * 4. **不做的**：税率滑块、民心事件概率表、饥荒事件链（P13 只读粮仓给民心衰减项）。
  */
 
+import { toLedgerResourceKey } from '../core/blueprint/BuildingBlueprints.js';
+
 export const CITY_STATUS = Object.freeze({
   NORMAL: 'NORMAL',
   UNDER_SIEGE: 'UNDER_SIEGE',
@@ -48,14 +50,19 @@ export const DEFAULT_CITY_ADMIN_CONFIG = Object.freeze({
     defenseWin: 8,
     relief: 5,
     reliefFoodCost: 20,
-    famine: Object.freeze({ thresholdDays: 3, minPenalty: 1, maxPenalty: 4 })
+    famine: Object.freeze({ thresholdDays: 3, minPenalty: 1, maxPenalty: 4, useDailyUpkeepModel: false, graceDays: 2 })
   }),
   production: Object.freeze({
     levelBonus: 0.2,
-    coinPerPopulation: 0.02
+    coinPerPopulation: 0.02,
+    siteRecoveryPerDay: 0.05,
+    hinterlandMode: 'sites',
+    ironYieldScale: 1
   }),
   population: Object.freeze({
     defaultBasePerLevel: 1000,
+    /** 人均日耗粮（斗）：1 粮 = 1 斗 = 10 人日步兵口粮 → 0.1 斗/人·日（1000 人城日耗 100 斗） */
+    dailyFoodPerCapita: 0.1,
     recruitDivisor: 100,
     perDayDivisor: 10,
     recoverPerDay: 8,
@@ -71,7 +78,13 @@ export const DEFAULT_CITY_ADMIN_CONFIG = Object.freeze({
     campRecruitablePerDay: 10
   }),
   siege: Object.freeze({ moraleDaily: -3 }),
-  capture: Object.freeze({ moralePenalty: -12, damageRatioAdd: 0.15, transferRatio: 0.5 })
+  capture: Object.freeze({ moralePenalty: -12, damageRatioAdd: 0.15, transferRatio: 0.5 }),
+  market: Object.freeze({
+    playerFactionId: 'yellow_turban',
+    prices: Object.freeze({ food: 1, wood: 4, iron: 10 }),
+    allowedResources: Object.freeze(['food', 'wood', 'iron']),
+    purchaseBatchMax: 50
+  })
 });
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -105,7 +118,15 @@ function mergeConfig(raw) {
       byUnitType: { ...(source.recruitCost?.byUnitType || {}) }
     },
     siege: { ...DEFAULT_CITY_ADMIN_CONFIG.siege, ...(source.siege || {}) },
-    capture: { ...DEFAULT_CITY_ADMIN_CONFIG.capture, ...(source.capture || {}) }
+    capture: { ...DEFAULT_CITY_ADMIN_CONFIG.capture, ...(source.capture || {}) },
+    market: {
+      ...DEFAULT_CITY_ADMIN_CONFIG.market,
+      ...(source.market || {}),
+      prices: { ...DEFAULT_CITY_ADMIN_CONFIG.market.prices, ...(source.market?.prices || {}) },
+      allowedResources: Array.isArray(source.market?.allowedResources)
+        ? source.market.allowedResources.map(item => toLedgerResourceKey(item))
+        : [...DEFAULT_CITY_ADMIN_CONFIG.market.allowedResources]
+    }
   };
 }
 
@@ -138,7 +159,12 @@ export function resolveLevelMultiplier(buildingLevel, config = DEFAULT_CITY_ADMI
  * @param {Object} [options]
  * @param {Array} [options.constructionDefinitions] - construction.definitions[]
  */
-export function computeCityProduction(city, { constructionDefinitions = [], config = DEFAULT_CITY_ADMIN_CONFIG.production } = {}) {
+export function computeCityProduction(city, {
+  constructionDefinitions = [],
+  config = DEFAULT_CITY_ADMIN_CONFIG.production,
+  hinterlandSites = [],
+  resourceSiteStates = {}
+} = {}) {
   const morale = clamp(num(city?.morale, 60), 0, 100);
   const moraleMultiplier = resolveMoraleMultiplier(morale);
   const levelMultiplier = resolveLevelMultiplier(city?.buildingLevel, config);
@@ -148,29 +174,90 @@ export function computeCityProduction(city, { constructionDefinitions = [], conf
       .filter(entry => entry && entry.id != null)
       .map(entry => [String(entry.id), entry])
   );
-  const curated = city?.buildings && typeof city.buildings === 'object'
-    ? Object.keys(city.buildings)
-    : [...definitionById.keys()];
-  const buildingIds = curated.length > 0 ? curated : [...definitionById.keys()];
+  const cityId = city?.id != null ? String(city.id) : null;
+  const citySites = cityId && Array.isArray(hinterlandSites)
+    ? hinterlandSites.filter(site => site && site.hostCityId != null && String(site.hostCityId) === cityId)
+    : [];
   const production = {};
-  for (const buildingId of buildingIds) {
-    const definition = definitionById.get(String(buildingId));
-    const base = definition?.production;
-    if (!base || typeof base !== 'object') continue;
-    const damaged = clamp(num(buildingDamage[buildingId], 0), 0, 1);
-    for (const [resource, amount] of Object.entries(base)) {
-      const value = num(amount, 0) * (1 - damaged);
-      if (value <= 0) continue;
-      production[resource] = (production[resource] || 0) + value;
+  if (citySites.length > 0) {
+    // 辖区产业实物产出：只计归属与城主一致（控制权系数）且未完全损毁的产业，先汇总再统一乘民心/等级系数
+    const ironYieldScale = num(config?.ironYieldScale, 1);
+    for (const site of citySites) {
+      const resource = toLedgerResourceKey(site.resourceKey || site.itemId || '');
+      if (!resource) continue;
+      const state = resourceSiteStates && resourceSiteStates[site.id] ? resourceSiteStates[site.id] : null;
+      const ownerFactionId = state?.ownerFactionId ?? site.initialOwnerFactionId ?? city?.factionId ?? null;
+      const controlled = ownerFactionId != null && city?.factionId != null
+        && String(ownerFactionId) === String(city.factionId);
+      const intactFactor = clamp(1 - num(state?.damageRatio, 0), 0, 1);
+      const base = num(site.baseYieldPerDay, 0) * (controlled ? 1 : 0) * intactFactor;
+      if (base <= 0) continue;
+      const scale = resource === 'iron' ? ironYieldScale : 1;
+      production[resource] = (production[resource] || 0) + base * scale;
+    }
+    // 拥有辖区产业的城池：实物产出完全由 hinterlandSites 承载，建筑表只允许贡献铜钱（防双轨重复产出）
+    const curated = city?.buildings && typeof city.buildings === 'object' ? Object.keys(city.buildings) : [];
+    for (const buildingId of curated) {
+      const definition = definitionById.get(String(buildingId));
+      const baseCoin = num(definition?.production?.coin, 0);
+      if (baseCoin <= 0) continue;
+      const damaged = clamp(num(buildingDamage[buildingId], 0), 0, 1);
+      production.coin = (production.coin || 0) + baseCoin * (1 - damaged);
+    }
+  } else {
+    const curated = city?.buildings && typeof city.buildings === 'object'
+      ? Object.keys(city.buildings)
+      : [...definitionById.keys()];
+    const buildingIds = curated.length > 0 ? curated : [...definitionById.keys()];
+    for (const buildingId of buildingIds) {
+      const definition = definitionById.get(String(buildingId));
+      const base = definition?.production;
+      if (!base || typeof base !== 'object') continue;
+      const damaged = clamp(num(buildingDamage[buildingId], 0), 0, 1);
+      for (const [resource, amount] of Object.entries(base)) {
+        const value = num(amount, 0) * (1 - damaged);
+        if (value <= 0) continue;
+        production[resource] = (production[resource] || 0) + value;
+      }
     }
   }
   for (const resource of Object.keys(production)) {
     production[resource] = Math.round(production[resource] * moraleMultiplier * levelMultiplier);
   }
-  const populationTotal = Math.max(0, num(city?.population?.total, 0));
+  const levelDefaultPop = Math.max(1, Math.floor(num(city?.buildingLevel, 1))) * num(config?.defaultBasePerLevel, 1000);
+  const populationTotal = Math.max(0, num(city?.population?.total, levelDefaultPop));
   const coin = Math.round(populationTotal * num(config?.coinPerPopulation, 0.02) * moraleMultiplier);
   if (coin > 0) production.coin = (production.coin || 0) + coin;
   return production;
+}
+
+/**
+ * 人口日耗粮饥荒模型（M4 新模型纯函数）：
+ * 有缺口当日 foodDeficitDays +1、宽限期（默认 graceDays=2）内不扣民心，达到宽限天数后按缺口比例扣 1~4 民心；
+ * 口粮充足当日 foodDeficitDays 向 0 递减恢复 1 天、不扣民心。
+ */
+export function resolveDailyUpkeepFamine({
+  dailyUpkeep = 0,
+  foodShortfall = 0,
+  foodDeficitDays = 0,
+  moraleConfig = DEFAULT_CITY_ADMIN_CONFIG.morale
+} = {}) {
+  const graceDays = Math.max(0, num(moraleConfig?.famine?.graceDays, 2));
+  const minPenalty = Math.max(0, num(moraleConfig?.famine?.minPenalty, 1));
+  const maxPenalty = Math.max(minPenalty, num(moraleConfig?.famine?.maxPenalty, 4));
+  const shortfall = Math.max(0, num(foodShortfall, 0));
+  const upkeep = Math.max(0, num(dailyUpkeep, 0));
+  const prevDays = Math.max(0, Math.floor(num(foodDeficitDays, 0)));
+  if (shortfall <= 0 || upkeep <= 0) {
+    return { foodDeficitDays: Math.max(0, prevDays - 1), penalty: 0, foodShortfall: 0, shortageRatio: 0 };
+  }
+  const nextDays = prevDays + 1;
+  const shortageRatio = clamp(shortfall / Math.max(1, upkeep), 0, 1);
+  if (nextDays < graceDays) {
+    return { foodDeficitDays: nextDays, penalty: 0, foodShortfall: shortfall, shortageRatio };
+  }
+  const penalty = Math.min(maxPenalty, Math.max(minPenalty, Math.ceil(shortageRatio * maxPenalty)));
+  return { foodDeficitDays: nextDays, penalty, foodShortfall: shortfall, shortageRatio };
 }
 
 /** 可招募名额（§3.2 公式）。 */
@@ -250,7 +337,12 @@ export class CityAdministrationService {
     now = null,
     getDay = null,
     supplyYieldScale = 1,
-    onEvent = null
+    onEvent = null,
+    hinterlandSites = null,
+    commitCities = null,
+    readResourceSiteStates = null,
+    commitResourceSiteStates = null,
+    initialFactionById = null
   } = {}) {
     this.config = mergeConfig(config);
     this.constructionDefinitions = Array.isArray(constructionDefinitions) ? constructionDefinitions : [];
@@ -259,6 +351,31 @@ export class CityAdministrationService {
     // 全局产出比（通缩阀门②，与 FoodLedgerSystem 同源配置）：只乘 food 产出，coin/木石不受影响
     this.supplyYieldScale = clamp(Number(supplyYieldScale) || 1, 0, 5);
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
+    this.commitCitiesFn = typeof commitCities === 'function' ? commitCities : null;
+    this.readResourceSiteStates = typeof readResourceSiteStates === 'function' ? readResourceSiteStates : null;
+    this.commitResourceSiteStates = typeof commitResourceSiteStates === 'function' ? commitResourceSiteStates : null;
+    this._fallbackResourceSiteStates = {};
+    this.initialFactionById = initialFactionById && typeof initialFactionById === 'object' ? { ...initialFactionById } : {};
+    const rawSites = Array.isArray(hinterlandSites)
+      ? hinterlandSites
+      : (Array.isArray(config?.hinterlandSites) ? config.hinterlandSites : []);
+    this.hinterlandSites = rawSites
+      .filter(site => site && site.id != null && site.hostCityId != null)
+      .map(site => ({
+        ...clone(site),
+        id: String(site.id),
+        hostCityId: String(site.hostCityId),
+        resourceKey: toLedgerResourceKey(site.resourceKey || site.itemId || ''),
+        baseYieldPerDay: Math.max(0, num(site.baseYieldPerDay, 0)),
+        followHostCity: site.followHostCity !== false,
+        storyDamageLinks: Array.isArray(site.storyDamageLinks) ? clone(site.storyDamageLinks) : []
+      }));
+    this._sitesByCity = new Map();
+    for (const site of this.hinterlandSites) {
+      const list = this._sitesByCity.get(site.hostCityId) || [];
+      list.push(site);
+      this._sitesByCity.set(site.hostCityId, list);
+    }
     /** @type {Map<string, Object>} cityId → cityState */
     this.cities = new Map();
     /** @type {Map<string, Object>} campId → { campId, sceneId, storageContainerId, resources, recruitable, laidAt } */
@@ -282,7 +399,10 @@ export class CityAdministrationService {
     };
     merged.resources = normalizeResourceMap({ ...(existing.resources || {}), ...(city.resources || {}) });
     if (merged.morale == null) merged.morale = num(this.config.morale.base, 60);
-    merged.population = normalizePopulation(merged);
+    if (merged.factionId == null && this.initialFactionById[id] != null) {
+      merged.factionId = String(this.initialFactionById[id]);
+    }
+    merged.population = normalizePopulation(merged, this.config.population);
     merged.production = merged.production && typeof merged.production === 'object' ? merged.production : {};
     this.cities.set(id, merged);
     return { ok: true, city: clone(merged) };
@@ -332,6 +452,9 @@ export class CityAdministrationService {
     const currentDay = Math.max(1, Math.floor(day != null ? num(day, this.getDay()) : this.getDay()));
     const changes = [];
     const events = [];
+    const dailyUpkeepModel = this.config.morale?.famine?.useDailyUpkeepModel === true;
+    const siteStates = dailyUpkeepModel ? this._readAllSiteStates() : null;
+    let siteStatesDirty = false;
     for (const city of this.cities.values()) {
       if (city.settledDay != null && Math.floor(num(city.settledDay, 0)) >= currentDay) {
         changes.push({ cityId: city.id, skipped: true, code: 'alreadySettled', day: currentDay });
@@ -342,6 +465,131 @@ export class CityAdministrationService {
         morale: city.morale,
         recruitable: city.population.recruitable
       };
+      if (dailyUpkeepModel) {
+        // ── M4 新模型（useDailyUpkeepModel=true）：辖区产业先收 → 人口日耗粮 → 产业自然修复 → 新饥荒民心 → 兵源 ──
+        const cityId = String(city.id);
+        const citySites = this._sitesByCity.get(cityId) || [];
+        const production = computeCityProduction(city, {
+          constructionDefinitions: this.constructionDefinitions,
+          config: this.config.production,
+          hinterlandSites: this.hinterlandSites,
+          resourceSiteStates: siteStates
+        });
+        if (this.supplyYieldScale !== 1 && num(production.food, 0) > 0) {
+          production.food = Math.max(0, Math.floor(num(production.food, 0) * this.supplyYieldScale));
+        }
+        city.production = { ...production };
+        for (const [resource, amount] of Object.entries(production)) {
+          city.resources[resource] = Math.max(0, num(city.resources[resource], 0) + amount);
+        }
+        // 人口日常粮耗（先收后支）
+        const population = normalizePopulation(city, this.config.population);
+        const dailyUpkeep = Math.ceil(Math.max(0, population.total * num(this.config.population.dailyFoodPerCapita, 0.01)));
+        const foodBeforeUpkeep = Math.max(0, num(city.resources.food, 0));
+        const consumedUpkeep = Math.min(foodBeforeUpkeep, dailyUpkeep);
+        city.resources.food = foodBeforeUpkeep - consumedUpkeep;
+        const foodShortfall = dailyUpkeep - consumedUpkeep;
+        // 产业明细与自然修复（归属本城且无剧情损毁标记才日结自修）
+        const siteRecoveryPerDay = Math.max(0, num(this.config.production.siteRecoveryPerDay, 0.05));
+        const moraleMultiplier = resolveMoraleMultiplier(num(city.morale, 60));
+        const levelMultiplier = resolveLevelMultiplier(city.buildingLevel, this.config.production);
+        const siteBreakdown = [];
+        for (const site of citySites) {
+          const state = this._getSiteStateIn(site, siteStates);
+          const controlled = state.ownerFactionId != null && city.factionId != null
+            && String(state.ownerFactionId) === String(city.factionId);
+          const damageRatio = num(state.damageRatio, 0);
+          const rawYield = num(site.baseYieldPerDay, 0) * (controlled ? 1 : 0) * clamp(1 - damageRatio, 0, 1);
+          siteBreakdown.push({
+            siteId: site.id,
+            name: site.name || site.id,
+            kind: site.kind || null,
+            resourceKey: site.resourceKey,
+            baseYieldPerDay: num(site.baseYieldPerDay, 0),
+            damageRatio,
+            storyDamageTag: state.storyDamageTag || null,
+            ownerFactionId: state.ownerFactionId != null ? state.ownerFactionId : null,
+            controlled,
+            rawYield: Math.round(rawYield * 100) / 100,
+            currentDaily: Math.round(rawYield * moraleMultiplier * levelMultiplier)
+          });
+          if (controlled && !state.storyDamageTag && damageRatio > 0 && siteRecoveryPerDay > 0) {
+            const nextDamage = Math.max(0, Math.round((damageRatio - siteRecoveryPerDay) * 10000) / 10000);
+            siteStates[site.id] = { ...state, damageRatio: nextDamage, updatedDay: currentDay };
+            siteStatesDirty = true;
+          }
+        }
+        // 民心：围城 + 新饥荒模型
+        let moraleDelta = 0;
+        if (city.status === CITY_STATUS.UNDER_SIEGE || num(city.damagePausedUntilDay, 0) > currentDay) {
+          moraleDelta += num(this.config.siege.moraleDaily, -3);
+        }
+        const famineResult = resolveDailyUpkeepFamine({
+          dailyUpkeep,
+          foodShortfall,
+          foodDeficitDays: city.foodDeficitDays,
+          moraleConfig: this.config.morale
+        });
+        city.foodDeficitDays = famineResult.foodDeficitDays;
+        if (famineResult.penalty > 0) {
+          moraleDelta -= famineResult.penalty;
+          events.push({
+            event: 'city.famine',
+            cityId: city.id,
+            penalty: famineResult.penalty,
+            day: currentDay,
+            foodShortfall,
+            foodDeficitDays: city.foodDeficitDays,
+            reason: 'dailyUpkeepShort'
+          });
+        }
+        city.morale = clamp(num(city.morale, 60) + moraleDelta, this.config.morale.min, this.config.morale.max);
+        // 兵源恢复
+        const gain = computeRecruitableGain(population.total, city.morale, this.config.population);
+        const nextRecruitable = Math.min(population.cap, population.recruitable + gain);
+        city.population = { ...population, recruitable: nextRecruitable };
+        city.settledDay = currentDay;
+        let supplyFood = 0;
+        if (Array.isArray(garrisonSupplies)) {
+          for (const entry of garrisonSupplies) {
+            if (String(entry?.cityId) !== cityId) continue;
+            const need = Math.max(0, num(entry.foodCost, 0));
+            const available = num(city.resources.food, 0);
+            const consumed = Math.min(available, need);
+            city.resources.food = available - consumed;
+            supplyFood += consumed;
+          }
+        }
+        changes.push({
+          cityId: city.id,
+          day: currentDay,
+          production,
+          moraleBefore: before.morale,
+          moraleAfter: city.morale,
+          moraleDelta,
+          recruitableBefore: before.recruitable,
+          recruitableAfter: nextRecruitable,
+          supplyFood,
+          dailyFoodUpkeep: dailyUpkeep,
+          foodShortfall,
+          foodDeficitDays: city.foodDeficitDays,
+          siteBreakdown
+        });
+        events.push({
+          event: 'city.productionSettled',
+          cityId: city.id,
+          day: currentDay,
+          production,
+          dailyFoodUpkeep: dailyUpkeep,
+          foodShortfall,
+          foodDeficitDays: city.foodDeficitDays
+        });
+        if (city.morale !== before.morale) {
+          events.push({ event: 'city.moraleChanged', cityId: city.id, day: currentDay, from: before.morale, to: city.morale });
+        }
+        events.push({ event: 'city.recruitPoolUpdated', cityId: city.id, day: currentDay, recruitable: nextRecruitable });
+        continue;
+      }
       // ① 产出（food 乘全局产出比 supplyYieldScale——通缩阀门②，与军团粮同源收紧）
       const production = computeCityProduction(city, {
         constructionDefinitions: this.constructionDefinitions,
@@ -400,6 +648,7 @@ export class CityAdministrationService {
       }
       events.push({ event: 'city.recruitPoolUpdated', cityId: city.id, day: currentDay, recruitable: nextRecruitable });
     }
+    if (siteStatesDirty) this._writeAllSiteStates(siteStates);
     for (const entry of events) this._emit(entry.event, entry);
     return { ok: true, day: currentDay, cities: changes, events };
   }
@@ -626,8 +875,337 @@ export class CityAdministrationService {
       }
     }
     const payload = { cityId: city.id, fromFactionId: previousFactionId, toFactionId: city.factionId, transferred, morale: city.morale };
+    if (this.hinterlandSites.length > 0) {
+      this.syncHinterlandOwnersForCity({ cityId: city.id, factionId: city.factionId });
+    }
     this._emit('city.captured', payload);
     return { ok: true, ...payload };
+  }
+
+  // ─── 辖区产业与采购（勘探经济 M4） ─────────────────────────
+
+  /** 提交当前城池清单到持久层（注入 commitCities 时写回黑板 locationStates）。 */
+  commitCities() {
+    if (typeof this.commitCitiesFn === 'function') {
+      return this.commitCitiesFn(this.listCities());
+    }
+    return false;
+  }
+
+  _readAllSiteStates() {
+    if (this.readResourceSiteStates) {
+      const raw = this.readResourceSiteStates();
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) return clone(raw) || {};
+    }
+    return clone(this._fallbackResourceSiteStates) || {};
+  }
+
+  _writeAllSiteStates(states) {
+    const snapshot = clone(states && typeof states === 'object' ? states : {}) || {};
+    if (this.commitResourceSiteStates) {
+      this.commitResourceSiteStates(snapshot);
+    } else {
+      this._fallbackResourceSiteStates = snapshot;
+    }
+  }
+
+  _defaultSiteState(site) {
+    const hostCity = this.cities.get(String(site.hostCityId));
+    const owner = site.initialOwnerFactionId != null
+      ? site.initialOwnerFactionId
+      : (hostCity?.factionId != null ? hostCity.factionId : null);
+    return {
+      ownerFactionId: owner != null ? String(owner) : null,
+      hostCityId: String(site.hostCityId),
+      damageRatio: 0,
+      storyDamageTag: null,
+      appliedStoryTags: [],
+      updatedDay: null
+    };
+  }
+
+  _getSiteStateIn(site, statesMap) {
+    const base = this._defaultSiteState(site);
+    const raw = statesMap && statesMap[site.id];
+    if (!raw || typeof raw !== 'object') return base;
+    return {
+      ...base,
+      ...clone(raw),
+      damageRatio: clamp(num(raw.damageRatio, 0), 0, 1),
+      storyDamageTag: raw.storyDamageTag ? String(raw.storyDamageTag) : null,
+      appliedStoryTags: Array.isArray(raw.appliedStoryTags) ? raw.appliedStoryTags.map(String) : []
+    };
+  }
+
+  _findHinterlandSite(siteId) {
+    const id = String(siteId || '');
+    if (!id) return null;
+    return this.hinterlandSites.find(site => site.id === id) || null;
+  }
+
+  getSiteState(siteId) {
+    const site = this._findHinterlandSite(siteId);
+    if (!site) return null;
+    return this._getSiteStateIn(site, this._readAllSiteStates());
+  }
+
+  /** 城池辖区产业清单 + 实时状态 + 当前日产贡献（供详情 UI 与采购/抢修面板使用）。 */
+  listCityHinterland(cityId) {
+    const id = String(cityId || '');
+    const sites = this._sitesByCity.get(id) || [];
+    const states = this._readAllSiteStates();
+    const city = this.cities.get(id) || null;
+    const multiplier = city
+      ? resolveMoraleMultiplier(num(city.morale, 60)) * resolveLevelMultiplier(city.buildingLevel, this.config.production)
+      : 1;
+    return sites.map(site => {
+      const state = this._getSiteStateIn(site, states);
+      const controlled = city?.factionId != null && state.ownerFactionId != null
+        && String(state.ownerFactionId) === String(city.factionId);
+      const rawDaily = num(site.baseYieldPerDay, 0) * (controlled ? 1 : 0) * clamp(1 - num(state.damageRatio, 0), 0, 1);
+      return {
+        site: clone(site),
+        state: clone(state),
+        controlled,
+        rawDaily: Math.round(rawDaily * 100) / 100,
+        currentDaily: { [site.resourceKey]: Math.round(rawDaily * multiplier) }
+      };
+    });
+  }
+
+  applySiteDamage({ siteId = null, damageRatioAdd = 0, setDamageRatio = null, storyDamageTag = undefined, day = null, operationId = null } = {}) {
+    const site = this._findHinterlandSite(siteId);
+    if (!site) return { ok: false, code: 'unknownHinterlandSite', siteId };
+    const states = this._readAllSiteStates();
+    const state = this._getSiteStateIn(site, states);
+    const appliedOps = Array.isArray(state.appliedOps) ? state.appliedOps.map(String) : [];
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && appliedOps.includes(operationKey)) {
+      return { ok: true, idempotent: true, siteId: site.id, damageRatio: state.damageRatio, storyDamageTag: state.storyDamageTag };
+    }
+    const rawNext = setDamageRatio != null
+      ? clamp(num(setDamageRatio, state.damageRatio), 0, 1)
+      : clamp(num(state.damageRatio, 0) + num(damageRatioAdd, 0), 0, 1);
+    const nextDamage = Math.round(rawNext * 10000) / 10000;
+    const nextTag = storyDamageTag ? String(storyDamageTag) : state.storyDamageTag;
+    const nextState = {
+      ...state,
+      damageRatio: nextDamage,
+      storyDamageTag: nextTag,
+      updatedDay: day != null ? Math.floor(num(day, this.getDay())) : Math.floor(num(this.getDay(), 1)),
+      appliedOps: operationKey ? [...appliedOps, operationKey].slice(-50) : appliedOps
+    };
+    states[site.id] = nextState;
+    this._writeAllSiteStates(states);
+    const payload = {
+      siteId: site.id,
+      hostCityId: site.hostCityId,
+      damageRatio: nextState.damageRatio,
+      storyDamageTag: nextState.storyDamageTag,
+      ownerFactionId: nextState.ownerFactionId != null ? nextState.ownerFactionId : null
+    };
+    this._emit('city.hinterlandChanged', payload);
+    return { ok: true, ...payload, state: clone(nextState) };
+  }
+
+  repairSite({ siteId = null, targetDamageRatio = 0, clearStoryTag = true, day = null } = {}) {
+    const site = this._findHinterlandSite(siteId);
+    if (!site) return { ok: false, code: 'unknownHinterlandSite', siteId };
+    const states = this._readAllSiteStates();
+    const state = this._getSiteStateIn(site, states);
+    const nextState = {
+      ...state,
+      damageRatio: Math.round(clamp(num(targetDamageRatio, 0), 0, 1) * 10000) / 10000,
+      storyDamageTag: clearStoryTag !== false ? null : state.storyDamageTag,
+      updatedDay: day != null ? Math.floor(num(day, this.getDay())) : Math.floor(num(this.getDay(), 1))
+    };
+    states[site.id] = nextState;
+    this._writeAllSiteStates(states);
+    const payload = {
+      siteId: site.id,
+      hostCityId: site.hostCityId,
+      damageRatio: nextState.damageRatio,
+      storyDamageTag: nextState.storyDamageTag,
+      ownerFactionId: nextState.ownerFactionId != null ? nextState.ownerFactionId : null
+    };
+    this._emit('city.hinterlandChanged', payload);
+    return { ok: true, ...payload, state: clone(nextState), codeMessage: '抢修完成，明日日结恢复产能' };
+  }
+
+  /** 城易主时同步其辖区 followHostCity !== false 产业的 ownerFactionId。 */
+  syncHinterlandOwnersForCity({ cityId = null, factionId = null, day = null } = {}) {
+    if (cityId == null || factionId == null) return { ok: false, code: 'cityOrFactionRequired', changedSiteIds: [] };
+    const sites = this._sitesByCity.get(String(cityId)) || [];
+    const changedSiteIds = [];
+    if (sites.length === 0) return { ok: true, changedSiteIds };
+    const states = this._readAllSiteStates();
+    const updatedDay = day != null ? Math.floor(num(day, this.getDay())) : Math.floor(num(this.getDay(), 1));
+    const changedPayloads = [];
+    for (const site of sites) {
+      if (site.followHostCity === false) continue;
+      const state = this._getSiteStateIn(site, states);
+      if (String(state.ownerFactionId ?? '') === String(factionId)) continue;
+      const nextState = { ...state, ownerFactionId: String(factionId), updatedDay };
+      states[site.id] = nextState;
+      changedSiteIds.push(site.id);
+      changedPayloads.push({
+        siteId: site.id,
+        hostCityId: site.hostCityId,
+        damageRatio: nextState.damageRatio,
+        storyDamageTag: nextState.storyDamageTag,
+        ownerFactionId: nextState.ownerFactionId
+      });
+    }
+    if (changedSiteIds.length > 0) {
+      this._writeAllSiteStates(states);
+      for (const payload of changedPayloads) this._emit('city.hinterlandChanged', payload);
+    }
+    return { ok: true, changedSiteIds };
+  }
+
+  /** 日结前兜底对齐 followHostCity !== false 产业归属与城主一致。 */
+  alignFollowHostOwners() {
+    const changedSiteIds = [];
+    if (this.hinterlandSites.length === 0) return { ok: true, changedSiteIds };
+    const states = this._readAllSiteStates();
+    const updatedDay = Math.floor(num(this.getDay(), 1));
+    for (const site of this.hinterlandSites) {
+      if (site.followHostCity === false) continue;
+      const city = this.cities.get(site.hostCityId);
+      if (!city || city.factionId == null) continue;
+      const state = this._getSiteStateIn(site, states);
+      if (String(state.ownerFactionId ?? '') === String(city.factionId)) continue;
+      states[site.id] = { ...state, ownerFactionId: String(city.factionId), updatedDay };
+      changedSiteIds.push(site.id);
+    }
+    if (changedSiteIds.length > 0) this._writeAllSiteStates(states);
+    return { ok: true, changedSiteIds };
+  }
+
+  /**
+   * 剧情损毁联动：按 site.storyDamageLinks 配置读取 storyState 事实路径，
+   * 每个 tagKey 仅首次满足条件时应用一次并记入 appliedStoryTags，玩家抢修后永不复发。
+   */
+  applyStoryDamageLinks(storyState = {}) {
+    const changedSiteIds = [];
+    if (this.hinterlandSites.length === 0) return { ok: true, changedSiteIds };
+    const story = storyState && typeof storyState === 'object' ? storyState : {};
+    const states = this._readAllSiteStates();
+    const updatedDay = Math.floor(num(this.getDay(), 1));
+    const changedPayloads = [];
+    for (const site of this.hinterlandSites) {
+      if (!Array.isArray(site.storyDamageLinks) || site.storyDamageLinks.length === 0) continue;
+      let state = this._getSiteStateIn(site, states);
+      let dirty = false;
+      for (const link of site.storyDamageLinks) {
+        if (!link || typeof link.factPath !== 'string' || !link.factPath) continue;
+        const tagKey = String(link.tagKey || link.storyDamageTag || link.factPath);
+        const appliedTags = Array.isArray(state.appliedStoryTags) ? state.appliedStoryTags : [];
+        if (appliedTags.includes(tagKey)) continue;
+        let current = story;
+        for (const segment of link.factPath.split('.')) {
+          if (current == null || typeof current !== 'object') { current = undefined; break; }
+          current = current[segment];
+        }
+        const matched = link.equals !== undefined ? current === link.equals : Boolean(current);
+        if (!matched) continue;
+        state = {
+          ...state,
+          damageRatio: link.setDamageRatio != null
+            ? clamp(num(link.setDamageRatio, state.damageRatio), 0, 1)
+            : state.damageRatio,
+          storyDamageTag: link.storyDamageTag != null ? (link.storyDamageTag || null) : state.storyDamageTag,
+          appliedStoryTags: [...appliedTags, tagKey],
+          updatedDay
+        };
+        dirty = true;
+      }
+      if (dirty) {
+        states[site.id] = state;
+        changedSiteIds.push(site.id);
+        changedPayloads.push({
+          siteId: site.id,
+          hostCityId: site.hostCityId,
+          damageRatio: state.damageRatio,
+          storyDamageTag: state.storyDamageTag,
+          ownerFactionId: state.ownerFactionId != null ? state.ownerFactionId : null
+        });
+      }
+    }
+    if (changedSiteIds.length > 0) {
+      this._writeAllSiteStates(states);
+      for (const payload of changedPayloads) this._emit('city.hinterlandChanged', payload);
+    }
+    return { ok: true, changedSiteIds };
+  }
+
+  /**
+   * 城池物资采购（纯城侧领域方法）：校验城存在、非围城、本方城池、白名单资源、批量上限与城库存；
+   * 通过则扣 `city.resources[resourceKey]` 并把全额货款计入 `city.resources.coin`。
+   * 玩家铜钱扣减与目标仓入库由外层事务调用方负责（失败时调用 rollbackPurchase 逆序回滚城侧）。
+   * 幂等记录 `city.purchaseOperations` 随城状态落 locationStates 持久化。
+   */
+  purchaseResources({ cityId = null, resourceKey = null, quantity = 0, operationId = null, buyerFactionId = null } = {}) {
+    const city = this.cities.get(String(cityId || ''));
+    if (!city) return { ok: false, code: 'unknownCity', cityId };
+    if (city.status === CITY_STATUS.UNDER_SIEGE) {
+      return { ok: false, code: 'siegeNoTransportOut', codeMessage: '城池正处于围城中，无法出货采买', cityId: city.id };
+    }
+    const market = this.config.market || DEFAULT_CITY_ADMIN_CONFIG.market;
+    const playerFactionId = String(buyerFactionId || market.playerFactionId || 'yellow_turban');
+    if (city.factionId == null || String(city.factionId) !== playerFactionId) {
+      return { ok: false, code: 'cityNotOwnedForPurchase', codeMessage: '非本方城池，无法采买', cityId: city.id };
+    }
+    const resource = toLedgerResourceKey(resourceKey);
+    const allowedResources = Array.isArray(market.allowedResources) ? market.allowedResources : ['food', 'wood', 'iron'];
+    if (!allowedResources.includes(resource)) {
+      return { ok: false, code: 'resourceNotPurchasable', codeMessage: '该物资暂不开放城池采买', resource };
+    }
+    const qty = Math.floor(num(quantity, 0));
+    const batchMax = Math.max(1, num(market.purchaseBatchMax, 50));
+    if (qty <= 0) return { ok: false, code: 'invalidCount', count: quantity };
+    if (qty > batchMax) {
+      return { ok: false, code: 'batchExceeded', codeMessage: `单次采买上限为 ${batchMax} 件`, batchMax, count: qty };
+    }
+    const operationKey = operationId != null ? String(operationId) : null;
+    const unitPrice = Math.max(0, num(market.prices?.[resource], 0));
+    const totalPrice = unitPrice * qty;
+    const applied = Array.isArray(city.purchaseOperations) ? city.purchaseOperations : [];
+    if (operationKey && applied.includes(operationKey)) {
+      return { ok: true, idempotent: true, cityId: city.id, resourceKey: resource, quantity: qty, unitPrice, totalPrice };
+    }
+    const available = Math.max(0, num(city.resources?.[resource], 0));
+    if (available < qty) {
+      return {
+        ok: false,
+        code: 'insufficientResource',
+        resource,
+        required: qty,
+        available,
+        codeMessage: `城池${resource === 'iron' ? '铁料' : resource === 'wood' ? '木材' : '物资'}库存不足，当前仅剩 ${Math.floor(available)}`
+      };
+    }
+    city.resources[resource] = available - qty;
+    city.resources.coin = num(city.resources.coin, 0) + totalPrice;
+    if (operationKey) city.purchaseOperations = [...applied, operationKey].slice(-100);
+    const payload = { cityId: city.id, resourceKey: resource, quantity: qty, unitPrice, totalPrice };
+    this._emit('city.resourcesPurchased', payload);
+    return { ok: true, ...payload };
+  }
+
+  /** 采购回滚：城侧库存、金库货款与幂等记录原样退回（供外层入仓失败逆序退款调用）。 */
+  rollbackPurchase({ cityId = null, resourceKey = null, quantity = 0, totalPrice = 0, operationId = null } = {}) {
+    const city = this.cities.get(String(cityId || ''));
+    if (!city) return { ok: false, code: 'unknownCity', cityId };
+    const resource = toLedgerResourceKey(resourceKey);
+    const qty = Math.max(0, Math.floor(num(quantity, 0)));
+    city.resources[resource] = num(city.resources[resource], 0) + qty;
+    city.resources.coin = Math.max(0, num(city.resources.coin, 0) - Math.max(0, Math.floor(num(totalPrice, 0))));
+    if (operationId != null && Array.isArray(city.purchaseOperations)) {
+      const key = String(operationId);
+      city.purchaseOperations = city.purchaseOperations.filter(id => id !== key);
+    }
+    return { ok: true, cityId: city.id, resourceKey: resource, quantity: qty };
   }
 
   // ─── 序列化 ──────────────────────────────────────────────

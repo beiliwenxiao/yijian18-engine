@@ -36,8 +36,14 @@ export function configureCityInteractionCallbacks(ctx) {
       } else if (changed) {
         ctx.cityAdministrationService.setCity({ ...city, factionId: nextFaction });
       }
+      let siteSync = null;
       if (changed) {
-        config.cityAdmin?.commitCities?.(ctx.cityAdministrationService.listCities());
+        siteSync = ctx.cityAdministrationService?.syncHinterlandOwnersForCity?.({ cityId, factionId: nextFaction }) || null;
+        if (typeof config.cityAdmin?.commitCities === 'function') {
+          config.cityAdmin.commitCities(ctx.cityAdministrationService.listCities());
+        } else {
+          ctx.cityAdministrationService?.commitCities?.();
+        }
       }
       // 监狱移交必须与行政换旗同一入口，否则旧主 recruitArmyId/归属会残留。
       const transferred = ctx.prisonerSystem?.transferCityPrisons?.({
@@ -45,15 +51,18 @@ export function configureCityInteractionCallbacks(ctx) {
       });
       if (transferred?.ok === false) return transferred;
       scene.syncWarLogisticsState?.();
+      const changedSiteIds = siteSync?.changedSiteIds || [];
       if (changed || (transferred?.changed?.length || 0) > 0) {
         scene.publishApplicationEvent?.('city.factionSynced', {
           cityId, factionId: nextFaction, byUnitId,
-          liberatedHeroIds: transferred?.liberatedHeroIds || []
+          liberatedHeroIds: transferred?.liberatedHeroIds || [],
+          changedSiteIds
         });
       }
       return {
         ok: true, cityId, factionId: nextFaction, unchanged: !changed,
         transferred: transferred?.changed || [], liberatedHeroIds: transferred?.liberatedHeroIds || [],
+        changedSiteIds,
         capture: capture || null
       };
     };

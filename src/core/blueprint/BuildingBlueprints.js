@@ -110,6 +110,14 @@ export function toCampResourceKey(itemId) {
   return id;
 }
 
+/**
+ * 资源物品/配置 id → 账本短键（与 toCampResourceKey 同口径：resource.wood → wood，裸键原样返回）。
+ * 供勘探经济 M4 的运输规划、紧急军粮资源白名单与采购接口统一使用。
+ */
+export function toLedgerResourceKey(itemId) {
+  return toCampResourceKey(itemId);
+}
+
 /** 把需要资源列表转换为带资源键的结算条目。 */
 export function resolveBlueprintCosts(requiredResources) {
   return normalizeRequiredResources(requiredResources).map(entry => ({

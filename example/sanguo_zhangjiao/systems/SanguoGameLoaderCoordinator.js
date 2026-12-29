@@ -439,6 +439,13 @@ function configureSharedClassEffects(gameLoader) {
     config: gameLoader?.project?.cityAdmin || {},
     readCities: readRuntimeCities,
     commitCities: commitRuntimeCities,
+    // M4 辖区产业状态存取：统一落黑板 storyState.resourceSites（与勘探/手采矿点状态契约同槽位）
+    readResourceSiteStates: () => cloneData(gameLoader?.blackboard?.get?.('storyState')?.resourceSites || {}) || {},
+    commitResourceSiteStates: map => {
+      const story = gameLoader?.blackboard?.get?.('storyState') || {};
+      gameLoader?.blackboard?.set?.('storyState', { ...story, resourceSites: cloneData(map) || {} });
+      return true;
+    },
     constructionDefinitions: constructionConfig.definitions || [],
     getDay: () => Number(gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
     onEvent: (event, data) => publishGameplayEvent('cityAdmin', event, data)

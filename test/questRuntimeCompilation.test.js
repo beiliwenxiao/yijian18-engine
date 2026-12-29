@@ -411,7 +411,7 @@ describe('QuestRuntime Quest v2 编译器', () => {
 describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐节点等价', () => {
   const compiledGraph = compileQuestProject(project).taskGraphs.find(graph => graph.id === 'task.s01.survival');
 
-  it('s02 迁移契约：符水/铜钱剑/诬告/⑨起事 → 交权 → 分叉 → 招兵 → 整备 → 扎营 → 围剿 → 交代（v3 任务链）', () => {
+  it('s02 迁移契约：符水/铜钱剑/感化村民/诬告/⑨起事 → 交权 → 分叉 → 招兵 → 整备 → 扎营 → 围剿 → 交代（v3 任务链）', () => {
     const compiled = compileQuestProject(project);
     const verdictGraph = compiled.taskGraphs.find(graph => graph.id === 'task.s02.verdict');
     const rescueGraph = compiled.taskGraphs.find(graph => graph.id === 'task.s02.rescue');
@@ -419,15 +419,17 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     expect(verdictGraph.entryNodeId).toBe('start');
     expect(verdictGraph.nodes.filter(node => node.type === 'objective').map(node => node.id))
       .toEqual(['zhangjiaoVerdict', 'awakeningDone']);
+    // villagersPious（三将齐后二次施水感化全村，story.s02.villagers.pious）位于铜钱剑与旗帜招兵之间
     expect(rescueGraph.nodes.filter(node => node.type === 'objective').map(node => node.id))
-      .toEqual(['servePorridge', 'coinSword', 'bannerRecruit', 'accusationReady', 'revoltVictory']);
+      .toEqual(['servePorridge', 'coinSword', 'villagersPious', 'bannerRecruit', 'accusationReady', 'revoltVictory']);
     // summonsUrgent 已移除：它与上一步 stewardship 目标等同一个事件
     //（story.s02.stewardship.ready），objective 只认激活后到来的事件，事实已在上一步落账 → 死目标
     expect(summonsGraph.nodes.filter(node => node.type === 'objective').map(node => node.id)).toEqual([
       // 2026-12-12 用户裁定：第一波战斗后先扎营，camp 目标位于链首；
-      // 2026-12-28：旧 recruit 目标移出 summons，由 rescue 链的 bannerRecruit 承接。
+      // 2026-12-28：旧 recruit 目标移出 summons，由 rescue 链的 bannerRecruit 承接；
+      // 围剿开战前增加备战链节：整备（prepare）→ 造箭塔（buildArrowTowers）→ 弓手编队（formArchers）→ 围剿胜利。
       'camp', 'allegianceChoice.joined', 'allegianceChoice.independent',
-      'prepare', 'raidVictory', 'aftermath', 'stewardship', 'travelToS09'
+      'prepare', 'buildArrowTowers', 'formArchers', 'raidVictory', 'aftermath', 'stewardship', 'travelToS09'
     ]);
     const matcherOf = (graph, id) => graph.nodes.find(node => node.id === id).eventMatcher;
     expect(matcherOf(rescueGraph, 'servePorridge')).toEqual({

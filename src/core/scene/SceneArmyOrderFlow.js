@@ -2535,6 +2535,16 @@ export class SceneArmyOrderFlow {
     // 粮田日结前置（20 文档 §3.4「先收后支」）：当天屯田产出先入目标粮仓，随后军团日结/自动输送才能吃到；
     // 逐田 settledDay 幂等不变。梯度损耗仍在 settleDay 之后执行，当天新收粮不被当天烂掉。
     ledger.settleFields?.({ day });
+    // M4 城池内政日结（先收后支：在军团日耗/营耗之前）：剧情损毁联动 → 归属对齐 → 城池日结 → 落 locationStates 与 warState 镜像
+    const cityAdmin = this.scene?.cityAdministrationService || null;
+    if (cityAdmin && typeof cityAdmin.settleDay === 'function') {
+      const story = this.scene.gameLoader?.blackboard?.get?.('storyState') || {};
+      cityAdmin.applyStoryDamageLinks?.(story);
+      cityAdmin.alignFollowHostOwners?.();
+      cityAdmin.settleDay({ day });
+      if (typeof cityAdmin.commitCities === 'function') cityAdmin.commitCities();
+      this.scene.syncWarLogisticsState?.();
+    }
     // 9A 日结：日耗/断粮四档状态机/士气衰减/逃散散兵池（账本是 supply/morale 单一事实源）
     const settlementResults = ledger.settleDay({ day });
     // 逃散从后勤 manpower 扣减后，必须同步回玩家 reserve/名册，否则下一帧对账会把逃散加回来。
@@ -2601,6 +2611,7 @@ export class SceneArmyOrderFlow {
     ledger.settleCampSpoil?.({ day });
     // 账本 → armyStates 回写（supply/morale/manpower；军团运行态随下一帧入档）
     this.scene.syncFoodLedgerArmies?.();
+    this.scene.syncWarLogisticsState?.();
     this.requestPersist();
     // 溃散：士气跌破阈值 → 强制撤退（撤向最近己方城/营节点；无路可撤就地溃散清指令）
     const threshold = Math.max(0, Number(ledger.config?.mutinyMorale ?? 15));

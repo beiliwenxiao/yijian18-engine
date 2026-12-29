@@ -2,6 +2,7 @@
 
 > 状态：设计稿（可行性已判；13 条全部定稿，含 P16/P17 联动生效值）· 2026-11-09
 > **2026-12-29 修订提示**：断粮锁接线、就地抢掠日限/真实来源/民心落账、整车货损与单车载量、日结先后、`supplyBalance` 净粮流口径、`campSpoil` 按日耗分级均以 [20-supply-deflation-remediation.md](20-supply-deflation-remediation.md) 为准；经济补充拍板 P29（A1）/ P30（B1）亦已落地，规则见 20 文档 §5 与 [decisions.md](decisions.md)。
+> **2026-12-30 修订注（勘探经济 M4 / D4-A 已落地）**：① `FoodLedgerSystem` 新增 `previewEmergencyRations` / `grantEmergencyRations`（D4-A 紧急军粮保命直补入目标军团随身粮 `army.supply.food`，脱离 `empty/collapse` 并清 `starved`/`emptyDays`，计 `supplyBalance.transferred` 与 `operationId` 幂等；与 `forage` 同不碰外部源仓的应急口径，但仅限粮食且按完整脱离断粮安全线计算补量）；② 每日推进序列在 `ledger.settleFields` 之后、`ledger.settleDay` 之前新增 `cityAdmin.settleDay`（人口日耗粮在城池侧扣 `city.resources.food`）→ `commitCities` → `syncWarLogisticsState`，随后才是军团 `ledger.settleDay` 与 `settleCampSpoil`；③ 营地运输运费 `_chargeCampTransportFee` 补充支持扣个人钱包 `stats.gold` 与军饷 `inventory.ledger['currency.copper']`，多源一键调度/城池采购/紧急调粮运费均入 `appliedOperations` 幂等；④ **粮草单位定稿（2026-12-30 用户拍板）**：全游戏统一 **1 粮 = 1 斗 = 10 人日步兵口粮**，`personDayFactor` 改为步兵/弓兵 `0.1`、骑兵 `0.2`，`dailyFoodPerCapita` 定稿 `0.1`；军团默认随身粮袋上限独立为 `armySupplyCap`（100 斗），`campUpkeep` 改 `1/1`、`campSpoil.minDailyNeed` 改 `5`，P30 `resolveCityFoodDays` 已同步改为 `food / (pop × dailyFoodPerCapita)` 消除尺度冲突（受影响的旧粮账断言已同步并逐条记录于勘探经济 `04` 文档 §0.5）。
 > 归属：[军需—配给—押运—军团体系总纲](spec.md) 模块 9
 > 需求原话映射：粮道抢夺、运输、烧毁；武器装备损耗；玩家背包粮食有限、运粮车/运输队运得多；
 > 军团战斗时粮草存放在军营，没粮不能出兵、强留逃散、士气快速下降；粮草按时间消耗；

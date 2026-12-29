@@ -734,6 +734,24 @@ export class ScenePanelLayout {
         }
         return null;
       },
+      // M4：城池人口日耗粮与辖区产业完好度摘要（供据点抽屉展示，读 cityAdmin 真实计算结果）
+      getCityHinterlandSummary: cityId => {
+        const admin = scene.cityAdministrationService || null;
+        if (!admin?.getCity || !cityId) return null;
+        const city = admin.getCity(cityId);
+        if (!city) return null;
+        const pop = Math.max(0, Number(city.population?.total) || 0);
+        const perCapita = Math.max(0, Number(admin.config?.population?.dailyFoodPerCapita) || 0);
+        const upkeep = Math.ceil(pop * perCapita);
+        const food = Math.max(0, Number(city.resources?.food) || 0);
+        const foodDays = upkeep > 0 ? Math.round((food / upkeep) * 10) / 10 : null;
+        const hinterland = (admin.listCityHinterland?.(cityId) || []).map(item => {
+          const s = item.state || {};
+          const tag = s.storyDamageTag ? '封路' : (Number(s.damageRatio) > 0.01 ? `损${Math.round(Number(s.damageRatio) * 100)}%` : '正常');
+          return `${item.site.name || item.site.kind}${tag}${item.controlled ? '' : '(失控)'}`;
+        });
+        return { dailyFoodUpkeep: upkeep, foodDays, hinterlandText: hinterland.join('、') };
+      },
       getRoutePreview: region => scene.worldRouteLayer?.buildPreview?.(region) || null,
       getOrderDefinitions: () => scene.armyOrderSystem?.orderDefinitions || null,
       // 底图：region.backgroundImage 的工程路径由 AssetManager 统一解析成可加载 URL

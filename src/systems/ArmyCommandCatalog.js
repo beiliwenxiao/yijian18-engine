@@ -159,7 +159,7 @@ export const ARMY_COMMAND_CATALOG = freezeList([
     legionPanel: true,
     orderStance: 'escort',
     stance: null,
-    hint: '营地运输调度：选择营地使用升级 / 一键调度 / 自动运输 / 紧急调拨。'
+    hint: '营地运输调度：选择营地使用升级 / 一键调度（多源调货）/ 自动运输 / 紧急调粮。'
   }),
   freezeCommand({
     key: 'camp',

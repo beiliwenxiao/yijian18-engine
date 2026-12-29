@@ -2419,11 +2419,34 @@ export class SceneGameplaySystemAssembler {
     register('city.transport', payload => {
       const missing = guard(cityAdministrationService, 'cityAdminUnavailable');
       if (missing) return missing;
-      return cityAdministrationService.orderTransport({
+      const result = cityAdministrationService.orderTransport({
         cityId: payload.cityId,
         target: payload.target ?? null,
         items: payload.items ?? null
       });
+      if (result?.ok) {
+        cityAdministrationService.commitCities?.();
+        sync();
+      }
+      return result;
+    });
+    // M4：城池物资采购（纯城侧领域入口，扣城库存、货款入城金库）与辖区产业抢修
+    register('city.purchaseResources', payload => {
+      const missing = guard(cityAdministrationService, 'cityAdminUnavailable');
+      if (missing) return missing;
+      const result = cityAdministrationService.purchaseResources(payload || {});
+      if (result?.ok && result.idempotent !== true) {
+        cityAdministrationService.commitCities?.();
+        sync();
+      }
+      return result;
+    });
+    register('city.siteRepair', payload => {
+      const missing = guard(cityAdministrationService, 'cityAdminUnavailable');
+      if (missing) return missing;
+      const result = cityAdministrationService.repairSite(payload || {});
+      if (result?.ok) sync();
+      return result;
     });
     register('city.siege.begin', payload => {
       const missing = guard(cityAdministrationService, 'cityAdminUnavailable');

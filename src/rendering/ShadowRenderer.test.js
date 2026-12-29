@@ -227,9 +227,10 @@ describe('ShadowRenderer renderEntityShadows', () => {
     const lootCall = ctx.drawCalls[3]; // 绘制顺序：player, npc, enemy, loot, node, corpse
     const lootCenterY = lootCall[2] + lootCall[4] / 2;
     expect(lootCenterY).toBeLessThan(500);
-    // 角色类型（corpse 也是 enemy）不偏移：底边仍在脚底之下
+    // 尸体按侧躺体型投影（ShadowRenderer 对 isCorpse 置 liftPx = bodyH*0.42）：影子上移至躯干下方，底边在脚底之上且仍贴近脚周
     const corpseCall = ctx.drawCalls[5];
-    expect(corpseCall[2] + corpseCall[4]).toBeGreaterThan(500);
+    expect(corpseCall[2] + corpseCall[4]).toBeLessThan(500);
+    expect(corpseCall[2] + corpseCall[4]).toBeGreaterThan(450);
   });
 
   it('shadowProfile.scale/liftPx 调节物品影子大小与上移量', () => {

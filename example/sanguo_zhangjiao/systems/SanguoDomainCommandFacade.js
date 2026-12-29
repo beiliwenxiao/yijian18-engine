@@ -159,6 +159,12 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 'camp.transport.route', p => scene.campFoundation?.registerAutoTransportRoute(p || {})],
       ['scenario.command', 'camp.transport.manual', p => scene.campFoundation?.requestCampManualTransport(p || {})],
       ['scenario.command', 'camp.transport.manualUpgrade', p => scene.campFoundation?.requestCampManualTransportForUpgrade(p || {})],
+      // M4 / D4-A：紧急军粮调拨、城池调运、向城采购与辖区产业抢修
+      ['scenario.command', 'camp.transport.emergencyFood', p => scene.campFoundation?.requestEmergencyFoodRelief(p || {})],
+      ['scenario.command', 'camp.transport.city', p => scene.campFoundation?.requestCityToCampTransport(p || {})],
+      ['scenario.command', 'camp.transport.purchase', p => scene.campFoundation?.requestCityPurchaseForCamp(p || {})],
+      ['scenario.command', 'city.hinterland.repair', p => scene.campFoundation?.requestHinterlandSiteRepair(p || {})],
+      ['scenario.command', 'city.hinterland.damage', p => scene.cityAdministrationService?.applySiteDamage?.(p || {})],
       // §2.2 运行时建筑蓝图实例化（营地/城池/要塞/关隘/桥等通用入口）
       ['scenario.command', 'blueprint.instantiate', p => (scene.sanguoWorldRuntimeCoordinator?.blueprintRuntimeService || scene.blueprintRuntimeService)?.instantiate(p || {})],
       ['scenario.command', 'blueprint.upgrade', p => (scene.sanguoWorldRuntimeCoordinator?.blueprintRuntimeService || scene.blueprintRuntimeService)?.upgradeInstance(p || {})],

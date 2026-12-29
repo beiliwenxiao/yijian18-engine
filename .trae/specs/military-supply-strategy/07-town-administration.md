@@ -3,6 +3,7 @@
 > 状态：设计稿 · 2026-11-08
 > 归属：[军需—配给—押运—军团体系总纲](spec.md) 模块 7
 > 需求映射：「城镇与内政（主城配给来源、兵源与税收、征召、百姓忠诚）」+「攻击/输送两个选项的入口」（第二、六轮）
+> **修订说明（2026-12-30，勘探经济 M4 已落地）**：本文 §3.2 与 §4 已发生两项增量变更（默认配置关闭新模型，工程 `game.project.json` `cityAdmin` 显式开启）：① 配置 `cityAdmin.hinterlandSites` 非空时，城池实物产出改由辖区产业决定（控制权归属系数 × `1-damageRatio` × `baseYieldPerDay` × 民心/等级乘数），建筑表仅贡献 `coin`（人口铜钱税保留）；② 配置 `morale.famine.useDailyUpkeepModel: true` 时，日结改为「产出上账 → 扣人口日耗粮 `ceil(population.total × dailyFoodPerCapita)`（工程设 **0.1**，即 1 粮 = 1 斗 = 10 人日口粮，2026-12-30 用户拍板）→ 辖区产业自然修复 → `resolveDailyUpkeepFamine`（`graceDays` 默认 2 天宽限）→ 兵源恢复」；`false`（默认）时旧分支逐字不变。同时 M4 将 `cityAdmin.settleDay` 正式接入运行时每日日结序列（`SceneArmyOrderFlow`，在 `settleFields` 后、`ledger.settleDay` 前），并配套 `commitCities()`（写 `locationStates`）与 `syncWarLogisticsState()`（写 `warState.logistics`）；新增 `purchaseResources`/`repairSite`/`applySiteDamage` 等接口及 `city.purchaseResources`/`city.siteRepair` 命令。注意 `locationStates` 城市主数据现以 `worldLocations` + `variables.locationStates` 承载（非早期 `variables.cityStates`）。完整落点与 P30 紧缺粮价尺度遗留项见 `.trae/specs/resource-prospecting-economy/04-city-hinterland-economy.md` §0。
 
 ---
 
@@ -84,6 +85,8 @@
 
 ### 3.2 产出公式（唯一实现处）
 
+> **注（2026-12-30 M4）**：`computeCityProduction` 新增可选 `hinterlandSites` / `resourceSiteStates` 参数；传入某城辖区产业时实物产出只取辖区产业（按控制权归属与损毁折算），不再叠加建筑实物表；不传时完全走下方原公式。
+
 ```
 产出 = Σ(建筑 baseProduction × (1 - buildingDamage[建筑])) × 民心乘数 × 等级乘数
 民心乘数 = clamp(0.5 + morale/100, 0.5, 1.5)
@@ -110,6 +113,8 @@
 ---
 
 ## 4. 日推进流水线（顺序不可交换）
+
+> **注（2026-12-30 M4）**：`settleDay` 保留 `useDailyUpkeepModel: false` 旧分支原样不动；工程已开启 `true` 新分支（先扣人口日耗粮再判饥荒，`graceDays` 宽限），并已在 `SceneArmyOrderFlow` 每日推进中接入（`settleFields` 之后、`ledger.settleDay` 之前），日结后执行 `commitCities` + `syncWarLogisticsState` 落盘。
 
 ```
 TimeSystem.advanceDays(1) → 触发 AdvanceDayPipeline（新，纯顺序执行）

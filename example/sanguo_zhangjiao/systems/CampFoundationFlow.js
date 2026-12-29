@@ -206,8 +206,14 @@ export class CampFoundationFlow {
       // 跨场景运输风险（不是免费瞬移）：押运途中按概率遇袭并按比例损失货物
       transportAmbushChance: 0.06,
       transportAmbushLossRatio: 0.25,
+      multiSourceDispatchEnabled: true,
+      emergencyReliefResource: 'food',
       ...(campUpgradeConfig && typeof campUpgradeConfig === 'object' ? campUpgradeConfig : {})
     };
+    if (this.campUpgradeConfig.emergencyReliefResource !== 'food') {
+      console.warn('[CampFoundationFlow] emergencyReliefResource 仅允许 food（D4-A），已强制回退 food');
+      this.campUpgradeConfig.emergencyReliefResource = 'food';
+    }
     this._campTransportRng = typeof campTransportRng === 'function' ? campTransportRng : (() => Math.random());
     this._onFenceUpdated = typeof onFenceUpdated === 'function' ? onFenceUpdated : null;
     this._campUpgradeBusy = false;
@@ -300,8 +306,23 @@ export class CampFoundationFlow {
   /** 一键调度运输升级缺口：扣运费并补足缺口后立刻完成升级。 */
   requestCampUpgradeTransport(...args) { return this.upgradeTransport.requestCampUpgradeTransport(...args); }
 
-  /** 紧急远程直接调拨：扣运费并补足缺口升级（军队濒饿/士气<50 时可用）。 */
+  /** 紧急调粮（D4-A：仅限断粮/低士气军团的军粮保命直补，拒绝建材）。 */
   requestCampUpgradeEmergencyRemote(...args) { return this.upgradeTransport.requestCampUpgradeEmergencyRemote(...args); }
+
+  /** D4-A 多源真库存凑货一键调度（本方其他营地 + 己方非围城城池）。 */
+  dispatchCampUpgradeFromSources(...args) { return this.upgradeTransport.dispatchCampUpgradeFromSources(...args); }
+
+  /** D4-A 紧急军粮调拨（补目标军团随身粮账 food）。 */
+  requestEmergencyFoodRelief(...args) { return this.upgradeTransport.requestEmergencyFoodRelief(...args); }
+
+  /** 城池 → 营地 单趟调运（真扣城库、运费、遇袭损耗、入营仓）。 */
+  requestCityToCampTransport(...args) { return this.upgradeTransport.requestCityToCampTransport(...args); }
+
+  /** 向己方城池采购资源并运抵目标营地（扣个人铜钱/军饷、货款入城金库）。 */
+  requestCityPurchaseForCamp(...args) { return this.upgradeTransport.requestCityPurchaseForCamp(...args); }
+
+  /** 抢修辖区产业（扣背包材料后清除产业损毁/剧情标记）。 */
+  requestHinterlandSiteRepair(...args) { return this.upgradeTransport.requestHinterlandSiteRepair(...args); }
 
   /** 为下一等级升级缺口设置自动循环运输路线（其他玩家营地 → 目标营地，缺货自动补运）。 */
   setupCampUpgradeAutoRoute(...args) { return this.upgradeTransport.setupCampUpgradeAutoRoute(...args); }

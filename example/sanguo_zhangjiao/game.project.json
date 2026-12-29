@@ -1942,7 +1942,7 @@
         "id": "city.s09_guangzong_camp",
         "morale": 35,
         "resources": {
-          "food": 60,
+          "food": 260,
           "herb": 10,
           "iron": 0,
           "wood": 20
@@ -1957,7 +1957,7 @@
         "id": "city.s03_yingchuan",
         "morale": 40,
         "resources": {
-          "food": 80,
+          "food": 380,
           "herb": 30,
           "iron": 40,
           "wood": 50
@@ -1974,7 +1974,7 @@
         "id": "city.s04_changshe",
         "morale": 48,
         "resources": {
-          "food": 45,
+          "food": 280,
           "herb": 16,
           "iron": 18,
           "wood": 20
@@ -1989,7 +1989,7 @@
         "id": "city.s05_wancheng",
         "morale": 52,
         "resources": {
-          "food": 55,
+          "food": 320,
           "herb": 12,
           "iron": 48,
           "wood": 24
@@ -2006,7 +2006,7 @@
         "id": "city.s07_xihua",
         "morale": 58,
         "resources": {
-          "food": 38,
+          "food": 220,
           "herb": 9,
           "iron": 16,
           "wood": 22
@@ -2021,7 +2021,7 @@
         "id": "city.s10_guangcheng_camp",
         "morale": 54,
         "resources": {
-          "food": 42,
+          "food": 240,
           "herb": 16,
           "iron": 14,
           "wood": 46
@@ -2038,7 +2038,7 @@
         "id": "city.s11_guangzong",
         "morale": 72,
         "resources": {
-          "food": 48,
+          "food": 300,
           "herb": 14,
           "iron": 8,
           "wood": 20
@@ -2055,7 +2055,7 @@
         "id": "city.s12_xiaquyang",
         "morale": 55,
         "resources": {
-          "food": 32,
+          "food": 220,
           "herb": 10,
           "iron": 12,
           "wood": 18
@@ -3835,6 +3835,75 @@
       }
     }
   },
+  "cityAdmin": {
+    "morale": {
+      "famine": {
+        "useDailyUpkeepModel": true,
+        "graceDays": 2
+      }
+    },
+    "population": {
+      "dailyFoodPerCapita": 0.1
+    },
+    "production": {
+      "siteRecoveryPerDay": 0.05,
+      "hinterlandMode": "sites"
+    },
+    "market": {
+      "playerFactionId": "yellow_turban",
+      "prices": {
+        "food": 1,
+        "wood": 4,
+        "iron": 10
+      },
+      "allowedResources": [
+        "food",
+        "wood",
+        "iron"
+      ],
+      "purchaseBatchMax": 50
+    },
+    "hinterlandSites": [
+      { "id": "site-S09-porridge-farm", "hostCityId": "city.s09_guangzong_camp", "name": "粥棚外围农田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 140, "sceneId": "S09", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S09-lumber", "hostCityId": "city.s09_guangzong_camp", "name": "广宗外围林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 8, "sceneId": "S09", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S03-yingchuan-farm", "hostCityId": "city.s03_yingchuan", "name": "颍川屯田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 210, "sceneId": "S03", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S03-yingchuan-lumber", "hostCityId": "city.s03_yingchuan", "name": "颍川林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 10, "sceneId": "S03", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S03-yingchuan-mine", "hostCityId": "city.s03_yingchuan", "name": "颍川小铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 5, "sceneId": "S03", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S04-changshe-farm", "hostCityId": "city.s04_changshe", "name": "长社营垒屯田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 195, "sceneId": "S04", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S04-changshe-lumber", "hostCityId": "city.s04_changshe", "name": "长社林寨伐木场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 12, "sceneId": "S04", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S05-wancheng-farm", "hostCityId": "city.s05_wancheng", "name": "宛城近郊农田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 190, "sceneId": "S05", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      {
+        "id": "site-S05-wancheng-mine",
+        "hostCityId": "city.s05_wancheng",
+        "name": "宛城铁矿场",
+        "kind": "mine",
+        "resourceKey": "iron",
+        "itemId": "resource.iron",
+        "baseYieldPerDay": 8,
+        "sceneId": "S05",
+        "localX": 3050,
+        "localY": 1420,
+        "depositId": null,
+        "initialOwnerFactionId": "han_government",
+        "followHostCity": true,
+        "storyDamageLinks": [
+          { "factPath": "s05Mine.collapseCommitted", "equals": true, "setDamageRatio": 0.8, "storyDamageTag": "mineCollapse" }
+        ]
+      },
+      { "id": "site-S05-wancheng-lumber", "hostCityId": "city.s05_wancheng", "name": "宛城郊林伐木场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 9, "sceneId": "S05", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S07-xihua-farm", "hostCityId": "city.s07_xihua", "name": "西华良田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 120, "sceneId": "S07", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S07-xihua-lumber", "hostCityId": "city.s07_xihua", "name": "西华林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 8, "sceneId": "S07", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S10-creek-farm", "hostCityId": "city.s10_guangcheng_camp", "name": "广城溪畔垦田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 120, "sceneId": "S10", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S10-creek-lumber", "hostCityId": "city.s10_guangcheng_camp", "name": "广城溪畔林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 10, "sceneId": "S10", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S10-creek-mine", "hostCityId": "city.s10_guangcheng_camp", "name": "广城山场小矿", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 4, "sceneId": "S10", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S11-guangzong-farm", "hostCityId": "city.s11_guangzong", "name": "广宗城郭农田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 150, "sceneId": "S11", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S11-guangzong-mine", "hostCityId": "city.s11_guangzong", "name": "广宗铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 7, "sceneId": "S11", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S11-guangzong-lumber", "hostCityId": "city.s11_guangzong", "name": "广宗林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 8, "sceneId": "S11", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S12-xiaquyang-farm", "hostCityId": "city.s12_xiaquyang", "name": "下曲阳屯田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 180, "sceneId": "S12", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S12-xiaquyang-mine", "hostCityId": "city.s12_xiaquyang", "name": "下曲阳铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 6, "sceneId": "S12", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S12-xiaquyang-lumber", "hostCityId": "city.s12_xiaquyang", "name": "下曲阳林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 8, "sceneId": "S12", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true }
+    ]
+  },
   "buildingBlueprints": {
     "$ref": "config/building-blueprints.json"
   },
@@ -3963,12 +4032,13 @@
   "logistics": {
     "aiSupplyEfficiency": 1,
     "armyBaseUpkeep": 0,
+    "armySupplyCap": 100,
     "autoResupplyFromCamp": true,
     "campSpoil": {
       "baseRate": 0.003,
       "extraRate": 0.004,
       "highDays": 25,
-      "minDailyNeed": 50,
+      "minDailyNeed": 5,
       "thresholdDays": 10,
       "topExtraRate": 0.012
     },
@@ -3980,6 +4050,8 @@
     "campUpgrade": {
       "emergencyMoraleThreshold": 50,
       "emergencyPromptCooldownMs": 60000,
+      "emergencyReliefResource": "food",
+      "multiSourceDispatchEnabled": true,
       "performanceMs": 2400,
       "transportAmbushChance": 0.06,
       "transportAmbushLossRatio": 0.25,
@@ -3987,8 +4059,8 @@
       "transportFeePerUnit": 2
     },
     "campUpkeep": {
-      "foodPerGarrison100": 5,
-      "foodPerLevel": 10
+      "foodPerGarrison100": 1,
+      "foodPerLevel": 1
     },
     "camps": [
       {
@@ -4056,7 +4128,7 @@
     "famineThresholdDays": 3,
     "fields": [
       {
-        "dailyYield": 20,
+        "dailyYield": 200,
         "fieldId": "field.guangzong",
         "name": "广宗屯田",
         "ownerFactionId": "han_government",
@@ -4078,9 +4150,9 @@
     },
     "moraleRecoverPerDay": 5,
     "personDayFactor": {
-      "archer": 0.8,
-      "cavalry": 2.4,
-      "melee": 0.8
+      "archer": 0.1,
+      "cavalry": 0.2,
+      "melee": 0.1
     },
     "raze": {
       "base": 0.6,

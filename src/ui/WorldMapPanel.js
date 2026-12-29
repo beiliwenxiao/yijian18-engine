@@ -104,6 +104,7 @@ export class WorldMapPanel extends UIElement {
       getPendingEncounter: null,
       // 据点抽屉：补给点存量（粮草/容量）与将领名册（可选，缺失时给空态）
       getSupplyStock: null,
+      getCityHinterlandSummary: null,
       getLegionGenerals: null,
       // 军团抽屉：ARPG 层真实军团面板实例（LegionPanel，嵌入渲染/转发交互）
       getLegionPanel: null,

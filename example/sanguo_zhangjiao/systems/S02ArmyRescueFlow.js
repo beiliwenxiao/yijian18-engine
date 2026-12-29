@@ -189,13 +189,9 @@ export class S02ArmyRescueCoordinator {
         granaryCapacityBonus: 500,
         garrisonPerBarracks: 100,
         shelterPoint: { placementId: 'camp-fire' },
-        minePoint: {
-          placementId: 'S02-camp-mine-point',
-          resource: 'iron',
-          perTrip: 4,
-          tripSeconds: 45,
-          dwellSeconds: 6
-        }
+        // 勘探经济 M4（D4-A）：停用旧脚夫虚空矿线（45s→iron:4 无源入仓），防止污染真源调运；
+        // 场景内 S02-camp-mine-point 视觉摆件在 M1 真矿落地前仅作惰性装饰保留。
+        minePoint: null
       },
       fence: {
         // 栅栏材质资产化（2026-12-25）：视觉参数（名称/贴图/门贴图/宽高/段长/厚度/血量）
@@ -1725,10 +1721,30 @@ export class S02ArmyRescueCoordinator {
       });
     }
     camps.sort((a, b) => (Number(b.current) - Number(a.current)) || a.campId.localeCompare(b.campId));
-    return { camps };
+    // M4：己方非围城城池采购候选（附带实时库存与单价供 UI 显示，围城中城池排除）
+    const cityAdmin = scene.cityAdministrationService || null;
+    const playerFactionId = String(cityAdmin?.config?.market?.playerFactionId || 'yellow_turban');
+    const prices = cityAdmin?.config?.market?.prices || { food: 3, wood: 4, iron: 10 };
+    const purchaseCities = [];
+    if (cityAdmin?.listCities) {
+      for (const city of cityAdmin.listCities({ factionId: playerFactionId }) || []) {
+        if (!city?.id || city.status === 'UNDER_SIEGE') continue;
+        purchaseCities.push({
+          cityId: city.id,
+          name: city.name || city.id,
+          stock: {
+            food: Math.max(0, Math.floor(Number(city.resources?.food) || 0)),
+            wood: Math.max(0, Math.floor(Number(city.resources?.wood) || 0)),
+            iron: Math.max(0, Math.floor(Number(city.resources?.iron) || 0))
+          },
+          prices
+        });
+      }
+    }
+    return { camps, purchaseCities };
   }
 
-  /** 军团面板「营地」页动作：升级 / 一键调度运输 / 紧急远程调拨（跨场景按 campId 操作）。 */
+  /** 军团面板「营地」页动作：升级 / 一键调度（多源调货）/ 单趟 / 自动运输 / 紧急调粮 / 城池采购（跨场景按 campId 操作）。 */
   executeCampManagementAction(action, payload = {}) {
     const scene = this.scene;
     const foundation = this.campFoundation;
@@ -1737,21 +1753,51 @@ export class S02ArmyRescueCoordinator {
     let result;
     if (action === 'upgrade') result = foundation.requestCampUpgrade({ campId });
     else if (action === 'dispatch') result = foundation.requestCampUpgradeTransport({ campId });
-    else if (action === 'manual') result = foundation.requestCampManualTransportForUpgrade({ campId });
-    else if (action === 'autoRoute') result = foundation.setupCampUpgradeAutoRoute({ campId });
-    else if (action === 'emergency') result = foundation.requestCampUpgradeEmergencyRemote({ campId });
-    else return Promise.resolve({ ok: false, code: 'unknownCampAction' });
+    else if (action === 'manual') {
+      result = foundation.requestCampManualTransportForUpgrade({
+        campId,
+        sourceCampId: payload.sourceCampId ?? null,
+        sourceCityId: payload.sourceCityId ?? null,
+        sourceKind: payload.sourceKind ?? null
+      });
+    } else if (action === 'autoRoute') {
+      result = foundation.setupCampUpgradeAutoRoute({
+        campId,
+        sourceCampId: payload.sourceCampId ?? null,
+        sourceCityId: payload.sourceCityId ?? null,
+        sourceKind: payload.sourceKind ?? null
+      });
+    } else if (action === 'emergency') {
+      result = foundation.requestCampUpgradeEmergencyRemote({ campId, armyId: payload.armyId ?? null, resource: payload.resource || 'food' });
+    } else if (action === 'purchase') {
+      result = foundation.requestCityPurchaseForCamp({
+        cityId: payload.cityId,
+        targetCampId: payload.targetCampId || campId,
+        resourceKey: payload.resourceKey || 'iron',
+        quantity: payload.quantity ?? 10,
+        operationId: payload.operationId ?? null
+      });
+    } else if (action === 'cityTransport') {
+      result = foundation.requestCityToCampTransport({
+        cityId: payload.cityId || payload.sourceCityId,
+        targetCampId: payload.targetCampId || campId,
+        items: payload.items || payload.entries
+      });
+    } else return Promise.resolve({ ok: false, code: 'unknownCampAction' });
     return Promise.resolve(result).then(outcome => {
-      if (outcome?.ok === false) {
+      if (outcome?.ok === false && outcome.tipShown !== true) {
         const messages = {
-          campUpgradeResourcesMissing: '营地仓库资源不足，可使用「单趟」「一键调度」或「紧急调拨」。',
+          campUpgradeResourcesMissing: '营地仓库资源不足，可使用「单趟」「一键调度」或「从城池采购」。',
           campUpgradeRequirementUnmet: '营地升级前置条件未满足。',
           maxCampLevel: '营地已达最高等级。',
           campUpgradeBusy: '营地升级处理中，请稍候。',
-          noTransportSource: '没有其他营地持有本次升级缺口资源。',
-          noTransportSourceStock: '源营地没有本次升级缺口资源。'
+          noTransportSource: '本方其他营地与己方城池暂无本次缺口资源。',
+          noTransportSourceStock: '货源没有本次升级缺口资源。'
         };
-        scene._showScreenTip?.(messages[outcome.code] || `营地操作未完成：${outcome.code || '未知原因'}`, { title: '营地' });
+        scene._showScreenTip?.(
+          outcome.codeMessage || messages[outcome.code] || `营地操作未完成：${outcome.code || '未知原因'}`,
+          { title: '营地' }
+        );
       }
       return outcome;
     });

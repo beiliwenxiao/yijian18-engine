@@ -154,11 +154,12 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
 });
 
 describe('ArmyCommandWheel 主将大旗与军团调度页', () => {
-  it('banner 根页为招兵 / 军团调度 / 战场建造 / 旗帜控制', () => {
+  it('banner 根页为招兵 / 打扫战场 / 军团调度 / 战场建造 / 旗帜控制 / 打开寨门 / 关闭寨门', () => {
     const wheel = new ArmyCommandWheel();
     wheel.open({ x: 200, y: 200, width: 1280, height: 720, page: 'banner' });
     expect(wheel.page).toBe('banner');
-    expect(wheel.items.map(item => item.label)).toEqual(['招兵', '军团调度', '战场建造', '旗帜控制']);
+    expect(wheel.items.map(item => item.label))
+      .toEqual(['招兵', '打扫战场', '军团调度', '战场建造', '旗帜控制', '打开寨门', '关闭寨门']);
   });
 
   it('armyOrders 页渲染动态直达项，formation 页首项为伏兵', () => {

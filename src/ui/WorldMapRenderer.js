@@ -1808,6 +1808,14 @@ export class WorldMapRenderer {
           .map(([key, value]) => `${RESOURCE_SHORT_LABELS[key] || key} ${Number(value) >= 0 ? '+' : ''}${Math.round(Number(value))}`);
         if (parts.length > 0) rows.push(['日产出', parts.join(' · ')]);
       }
+      let hinterlandSummary = null;
+      try { hinterlandSummary = host._providers.getCityHinterlandSummary?.(state.id) || null; } catch { hinterlandSummary = null; }
+      if (hinterlandSummary) {
+        if (Number.isFinite(Number(hinterlandSummary.dailyFoodUpkeep))) {
+          rows.push(['人口日耗', `-${Math.floor(hinterlandSummary.dailyFoodUpkeep)} 粮${hinterlandSummary.foodDays != null ? `（余粮约支 ${hinterlandSummary.foodDays} 天）` : ''}`]);
+        }
+        if (hinterlandSummary.hinterlandText) rows.push(['辖区产业', hinterlandSummary.hinterlandText]);
+      }
       if (state.destroyed === true) rows.push(['状态', '已摧毁']);
       else if (state.breached === true) rows.push(['状态', '关隘已破']);
       else if (state.active === false) rows.push(['状态', '已剿灭']);

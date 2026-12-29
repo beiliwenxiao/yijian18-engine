@@ -12,6 +12,7 @@
 
 import { UIElement } from './UIElement.js';
 import { PanelPositionStore } from '../core/PanelPositionStore.js';
+import { CAMP_TRANSPORT_LABELS, resourceLabel } from '../systems/MultiSourceDispatch.js';
 import { PadButton } from '../core/input/Xbox360Profile.js';
 import { UiNavStickReader } from '../core/input/UiNavStickReader.js';
 
@@ -654,7 +655,11 @@ export class LegionPanel extends UIElement {
       const list = Array.isArray(camps?.camps) ? camps.camps : [];
       const rows = Math.max(1, Math.min(8, list.length));
       const rowHeight = narrow ? CAMP_ROW_HEIGHT + 26 : CAMP_ROW_HEIGHT;
-      return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + rows * rowHeight + PADDING_X * 2;
+      const purchaseCount = list.length > 0 && Array.isArray(camps?.purchaseCities)
+        ? Math.min(2, camps.purchaseCities.length)
+        : 0;
+      return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + rows * rowHeight
+        + (purchaseCount > 0 ? purchaseCount * 28 + 8 : 0) + PADDING_X * 2;
     }
     if (this._tab === 'prisoners') {
       const heroRows = Math.min(6, prisoners?.heroes?.length || 0);
@@ -944,12 +949,17 @@ export class LegionPanel extends UIElement {
       if (Array.isArray(camp.costs) && camp.costs.length > 0 && camp.missingTotal > 0) {
         detailText = camp.costs
           .filter(entry => entry.missing > 0)
-          .map(entry => `${String(entry.itemId || entry.key).replace(/^resource\./, '').replace(/^currency\./, '')} ${entry.have}/${entry.quantity}`)
+          .map(entry => `${resourceLabel(entry.key || entry.itemId)} ${entry.have}/${entry.quantity}`)
           .join('  ');
         detailColor = '#e08a5a';
       } else if (camp.hint) {
         detailText = camp.hint;
         detailColor = camp.requirementsMet === false ? '#e08a5a' : MUTED_COLOR;
+      }
+      if (camp.emergencyEligible === true) {
+        const foodTip = `紧急调粮+${camp.emergencyFoodQuantity || 0}（运费${camp.emergencyFoodFee || 0}）`;
+        detailText = detailText ? `${detailText} · ${foodTip}` : foodTip;
+        if (camp.missingTotal === 0) detailColor = '#e0b45a';
       }
       if (detailText) {
         ctx.font = '10px Microsoft YaHei, Arial';
@@ -963,17 +973,17 @@ export class LegionPanel extends UIElement {
         if (Number(camp.missingTotal) === 0) {
           buttons.push({ label: '升级', action: 'upgrade', disabled: camp.canUpgrade !== true });
         } else {
-          buttons.push({ label: '一键调度', action: 'dispatch', disabled: camp.canDispatch !== true });
+          buttons.push({ label: CAMP_TRANSPORT_LABELS.dispatch, action: 'dispatch', disabled: camp.canDispatch !== true });
           if (camp.manualTransportAvailable === true || camp.autoRouteAvailable === true) {
-            buttons.push({ label: '单趟', action: 'manual', disabled: camp.canManualTransport === false });
+            buttons.push({ label: CAMP_TRANSPORT_LABELS.manual, action: 'manual', disabled: camp.canManualTransport === false });
           }
           if (camp.autoRouteAvailable === true) {
-            buttons.push({ label: '自动运输', action: 'autoRoute', disabled: camp.canAutoRoute !== true });
-          }
-          if (camp.emergencyEligible === true) {
-            buttons.push({ label: '紧急调拨', action: 'emergency', disabled: camp.canEmergencyTransfer !== true });
+            buttons.push({ label: CAMP_TRANSPORT_LABELS.autoRoute, action: 'autoRoute', disabled: camp.canAutoRoute !== true });
           }
         }
+      }
+      if (camp.emergencyEligible === true) {
+        buttons.push({ label: CAMP_TRANSPORT_LABELS.emergencyFood, action: 'emergency', disabled: camp.canEmergencyTransfer !== true });
       }
       let buttonX = rowLeft + rowMaxWidth - 4;
       for (let index = buttons.length - 1; index >= 0; index -= 1) {
@@ -1003,6 +1013,51 @@ export class LegionPanel extends UIElement {
         ctx.textAlign = 'left';
       }
       cursorY += rowHeight;
+    }
+    this._renderCampPurchaseSection(ctx, campsData, list, { rowLeft, rowMaxWidth, cursorY });
+  }
+
+  _renderCampPurchaseSection(ctx, campsData, list, { rowLeft, rowMaxWidth, cursorY }) {
+    const purchaseCities = list.length > 0 && Array.isArray(campsData?.purchaseCities) ? campsData.purchaseCities : [];
+    const purchaseRows = purchaseCities.slice(0, 2);
+    if (purchaseRows.length === 0) return;
+    cursorY += 4;
+    const targetCamp = list.find(item => item.current === true) || list[0];
+    for (const city of purchaseRows) {
+      const stock = city.stock || {};
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.fillText(
+        `${CAMP_TRANSPORT_LABELS.purchase}·${city.name || city.cityId}（存 粮${stock.food ?? 0} 木${stock.wood ?? 0} 铁${stock.iron ?? 0}）`,
+        rowLeft + 4, cursorY + 13, Math.max(60, rowMaxWidth - 170)
+      );
+      const items = [
+        { resourceKey: 'iron', label: '买铁10' },
+        { resourceKey: 'wood', label: '买木10' },
+        { resourceKey: 'food', label: '买粮10' }
+      ];
+      let buyX = rowLeft + rowMaxWidth - 4;
+      for (let index = items.length - 1; index >= 0; index -= 1) {
+        const item = items[index];
+        const rect = {
+          x: buyX - 46, y: cursorY + 1, width: 46, height: 24, disabled: false,
+          action: 'purchase',
+          payload: { campId: targetCamp.campId, cityId: city.cityId, resourceKey: item.resourceKey, quantity: 10 }
+        };
+        buyX = rect.x - 4;
+        this._campButtons.push(rect);
+        ctx.fillStyle = STANCE_BG;
+        ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+        ctx.strokeStyle = 'rgba(201,162,39,.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
+        ctx.font = '10px Microsoft YaHei, Arial';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = STANCE_TEXT_ACTIVE;
+        ctx.fillText(item.label, rect.x + rect.width / 2, rect.y + rect.height / 2);
+        ctx.textAlign = 'left';
+      }
+      cursorY += 28;
     }
   }
 

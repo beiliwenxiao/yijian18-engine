@@ -8,8 +8,8 @@ import { BattleSettlementService } from '../../../systems/BattleSettlementServic
 import { ReputationSystem } from '../../../systems/ReputationSystem.js';
 
 /**
- * B1/P30 数据源：城池存粮可支撑天数 = 粮仓 food ÷ 全城人口日需（与 P13 resolveFaminePenalty 同源：
- * P13 demand = population.total × thresholdDays，即每人每日 1 单位粮）。无人口/已毁城返回 null（不乘紧缺系数）。
+ * B1/P30 数据源：城池存粮可支撑天数 = 粮仓 food（斗）÷ 全城人口日耗粮（人口 × dailyFoodPerCapita，默认 0.1 斗/人·日）。
+ * 2026-12-30 起与 M4 人口日耗模型同口径（1 粮 = 1 斗 = 10 人日口粮）。无人口/日耗为 0/已毁城返回 null（不乘紧缺系数）。
  */
 function resolveCityFoodDays(ctx, scene, cityId) {
   const key = String(cityId || '');
@@ -23,8 +23,11 @@ function resolveCityFoodDays(ctx, scene, cityId) {
   if (!raw || raw.destroyed === true) return null;
   const pop = typeof raw.population === 'number' ? raw.population : Number(raw.population?.total);
   if (!Number.isFinite(pop) || pop <= 0) return null;
+  const perCapita = Number(cityAdmin?.config?.population?.dailyFoodPerCapita) || 0.1;
+  const dailyUpkeep = Math.ceil(pop * perCapita);
+  if (dailyUpkeep <= 0) return null;
   const food = Math.max(0, Number(raw.resources?.food) || 0);
-  return food / pop;
+  return food / dailyUpkeep;
 }
 
 /**
@@ -40,6 +43,16 @@ export function configureCityAndSettlement(ctx) {
   ctx.cityAdministrationService = null;
   if (ctx.cityAdminConfig) {
       const cityOptions = ctx.cityAdminConfig.config || ctx.cityAdminConfig;
+      // 城池归属初始表（variables.locationStates 不带 factionId，需从 worldLocations 补齐；已存 factionId 不覆盖）
+      const initialFactionById = { ...(ctx.cityAdminConfig.initialFactionById || cityOptions.initialFactionById || {}) };
+      const worldLocations = scene.gameLoader?.project?.worldLocations || [];
+      for (const loc of worldLocations) {
+        if (!loc || (loc.kind !== 'city' && !String(loc.id || '').startsWith('city.'))) continue;
+        const faction = loc.factionId || loc.ownerFactionId || null;
+        if (!faction) continue;
+        if (loc.id != null && initialFactionById[String(loc.id)] == null) initialFactionById[String(loc.id)] = String(faction);
+        if (loc.ref?.id != null && initialFactionById[String(loc.ref.id)] == null) initialFactionById[String(loc.ref.id)] = String(faction);
+      }
       ctx.cityAdministrationService = new CityAdministrationService({
         config: cityOptions,
         cities: typeof cityOptions.readCities === 'function' ? cityOptions.readCities() : ctx.warAdapters.readCities(),
@@ -48,6 +61,11 @@ export function configureCityAndSettlement(ctx) {
         playerResources: cityOptions.playerResources || null,
         now: ctx.cityAdminConfig.now || ctx.clockNow,
         getDay: ctx.cityAdminConfig.getDay || ctx.defaultGetDay,
+        hinterlandSites: cityOptions.hinterlandSites || ctx.cityAdminConfig.hinterlandSites || [],
+        commitCities: ctx.cityAdminConfig.commitCities || cityOptions.commitCities || (cities => ctx.warAdapters.commitCities(cities)),
+        readResourceSiteStates: ctx.cityAdminConfig.readResourceSiteStates || cityOptions.readResourceSiteStates || null,
+        commitResourceSiteStates: ctx.cityAdminConfig.commitResourceSiteStates || cityOptions.commitResourceSiteStates || null,
+        initialFactionById,
         // 全局产出比（通缩阀门②）：与军团粮同源——logistics 块 supplyYieldScale
         supplyYieldScale: ctx.logisticsConfig?.supplyYieldScale ?? ctx.logisticsConfig?.config?.supplyYieldScale ?? 1,
         onEvent: (event, data) => {
@@ -58,6 +76,8 @@ export function configureCityAndSettlement(ctx) {
           ctx.cityAdminConfig.onEvent?.(event, data);
         }
       });
+      // 场景装配/读档对账：先应用一次剧情损毁联动（如 S05 矿坑塌方，一次性 tag 幂等不覆盖玩家已抢修状态）
+      ctx.cityAdministrationService.applyStoryDamageLinks?.(scene.gameLoader?.blackboard?.get?.('storyState') || {});
     }
   ctx.reputationConfig = config.reputation || null;
   ctx.reputationSystem = ctx.reputationConfig

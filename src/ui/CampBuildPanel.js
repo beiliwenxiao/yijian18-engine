@@ -8,6 +8,7 @@
 
 import { UIElement } from './UIElement.js';
 import { PadButton } from '../core/input/Xbox360Profile.js';
+import { CAMP_TRANSPORT_LABELS, resourceLabel } from '../systems/MultiSourceDispatch.js';
 import { UiNavStickReader } from '../core/input/UiNavStickReader.js';
 
 const GOLD = '#c9a227';
@@ -405,7 +406,12 @@ export class CampBuildPanel extends UIElement {
 
     const rows = [];
     // 营地等级 / 蓝图升级行（建筑蓝图）
-    if (snapshot.campUpgrade) rows.push({ kind: 'campLevel', campUpgrade: snapshot.campUpgrade });
+    if (snapshot.campUpgrade) {
+      rows.push({ kind: 'campLevel', campUpgrade: snapshot.campUpgrade });
+      if (snapshot.campUpgrade.missingTotal > 0 || snapshot.campUpgrade.emergencyEligible) {
+        rows.push({ kind: 'campUpgradeHint', campUpgrade: snapshot.campUpgrade });
+      }
+    }
     // 建筑行
     for (const building of snapshot.buildings || []) {
       rows.push({ kind: 'building', building });
@@ -425,6 +431,7 @@ export class CampBuildPanel extends UIElement {
       else if (row.kind === 'fenceHeader') this._renderFenceSection(ctx, snapshot, cursorY);
       else if (row.kind === 'modeHint') this._renderModeHint(ctx, snapshot, cursorY);
       else if (row.kind === 'campLevel') this._renderCampLevelRow(ctx, row.campUpgrade, cursorY);
+      else if (row.kind === 'campUpgradeHint') this._renderCampUpgradeHint(ctx, row.campUpgrade, cursorY);
       cursorY += ROW_HEIGHT;
     }
     this._collectGamepadFocusables();
@@ -592,8 +599,7 @@ export class CampBuildPanel extends UIElement {
       ctx.font = '12px Microsoft YaHei, Arial';
       let costX = rowLeft + 196;
       for (const entry of cu.costs || []) {
-        const key = String(entry.itemId || entry.key || '').replace(/^resource\./, '').replace(/^currency\./, '');
-        const text = `${key} ${entry.have}/${entry.quantity}`;
+        const text = `${resourceLabel(entry.key || entry.itemId)} ${entry.have}/${entry.quantity}`;
         ctx.fillStyle = entry.missing > 0 ? BAD_COLOR : OK_COLOR;
         ctx.fillText(text, costX, cursorY);
         costX += ctx.measureText(text).width + 8;
@@ -605,13 +611,13 @@ export class CampBuildPanel extends UIElement {
     if (cu.missingTotal === 0) {
       buttons.push({ label: '升级', action: 'upgrade', disabled: cu.canUpgrade !== true });
     } else {
-      buttons.push({ label: '一键调度', action: 'dispatch', disabled: cu.canDispatch !== true });
+      buttons.push({ label: CAMP_TRANSPORT_LABELS.dispatch, action: 'dispatch', disabled: cu.canDispatch !== true });
       if (cu.autoRouteAvailable === true) {
-        buttons.push({ label: '自动运输', action: 'auto', disabled: cu.canAutoRoute !== true });
+        buttons.push({ label: CAMP_TRANSPORT_LABELS.autoRoute, action: 'auto', disabled: cu.canAutoRoute !== true });
       }
-      if (cu.emergencyEligible) {
-        buttons.push({ label: '紧急调拨', action: 'emergency', disabled: cu.canEmergencyTransfer !== true });
-      }
+    }
+    if (cu.emergencyEligible) {
+      buttons.push({ label: CAMP_TRANSPORT_LABELS.emergencyFood, action: 'emergency', disabled: cu.canEmergencyTransfer !== true });
     }
     let buttonX = rowMax;
     for (let index = buttons.length - 1; index >= 0; index -= 1) {
@@ -622,6 +628,20 @@ export class CampBuildPanel extends UIElement {
       this._chip(ctx, rect, item.label, item.action === 'emergency', item.disabled === true);
       buttonX = rect.x - 6;
     }
+  }
+
+  /** 升级行下方小字说明：一键调度多源调货说明与紧急调粮具体补粮量/运费（D4-A 文案与行为一致）。 */
+  _renderCampUpgradeHint(ctx, cu, cursorY) {
+    const rowLeft = this.x + PADDING_X;
+    const rowMaxWidth = this.width - PADDING_X * 2;
+    const parts = [];
+    if (cu.missingTotal > 0) parts.push(`${CAMP_TRANSPORT_LABELS.dispatch}：${CAMP_TRANSPORT_LABELS.dispatchHint}`);
+    if (cu.emergencyEligible) {
+      parts.push(`${CAMP_TRANSPORT_LABELS.emergencyFoodTitle}：补入军粮 ${cu.emergencyFoodQuantity}（运费 ${cu.emergencyFoodFee} 铜钱）`);
+    }
+    ctx.font = '11px Microsoft YaHei, Arial';
+    ctx.fillStyle = VALUE_COLOR;
+    ctx.fillText(parts.join('；'), rowLeft, cursorY, rowMaxWidth);
   }
 
   _renderBuildingRow(ctx, building, cursorY) {

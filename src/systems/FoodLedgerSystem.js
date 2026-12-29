@@ -39,7 +39,10 @@ export const SUPPLY_STATES = Object.freeze({
 });
 
 export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
-  personDayFactor: Object.freeze({ melee: 0.8, archer: 0.8, cavalry: 2.4 }),
+  /** 计量口径（2026-12-30 定稿）：1 粮 = 1 斗（1 斗 = 10 人日步兵口粮），步兵/弓兵 0.1 斗/人·日、骑兵 0.2 斗/人·日 */
+  personDayFactor: Object.freeze({ melee: 0.1, archer: 0.1, cavalry: 0.2 }),
+  /** 军团随身粮袋默认容量上限（独立于军营总容量；100 斗 ≈ 100 步兵 10 日口粮） */
+  armySupplyCap: 100,
   armyBaseUpkeep: 0,
   storageSpoilPerDay: 0.003,
   moraleDrain: Object.freeze({ tight: 3, empty: 8, collapse: 15 }),
@@ -55,13 +58,15 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   uncappedStockResources: ['devout_villager'],
   raze: Object.freeze({ base: 0.6, night: 0.9, defended: 0.3, defenderWins: 0, recoverRatio: 0.2, requiresFireSource: true }),
   forage: Object.freeze({ yieldRatio: 0.6, moraleCost: 6, renownCost: 3, alertChance: 0.25, radius: 2400 }),
+  /** D4-A 紧急军粮调拨：当当前粮已高于日耗需求（如低士气触发但口粮充足）时兜底补入量 */
+  emergencyRelief: Object.freeze({ fallbackFood: 10 }),
   field: Object.freeze({ razeDays: 10 }),
   /** 全局产出比（通缩阀门②）：乘在世界产粮源（屯田/城池产粮）上，单参数调通缩速率（抢掠已改真实来源转移不乘） */
   supplyYieldScale: 1,
   /** 军营梯度损耗（20 文档 §4.3）：按可支撑日耗天数分级——≤thresholdDays 只吃平率，中段/高段超额部分追加损耗率 */
-  campSpoil: Object.freeze({ baseRate: 0.003, thresholdDays: 10, highDays: 25, extraRate: 0.004, topExtraRate: 0.012, minDailyNeed: 50 }),
-  /** 营地日常维护（只扣驻军粮草，不扣工钱/设施维护费）：按等级与驻军容量（每 100 人）计 */
-  campUpkeep: Object.freeze({ foodPerLevel: 10, foodPerGarrison100: 5 }),
+  campSpoil: Object.freeze({ baseRate: 0.003, thresholdDays: 10, highDays: 25, extraRate: 0.004, topExtraRate: 0.012, minDailyNeed: 5 }),
+  /** 营地日常维护（只扣驻军粮草，不扣工钱/设施维护费；斗口径）：按等级与驻军容量（每 100 人）计 */
+  campUpkeep: Object.freeze({ foodPerLevel: 1, foodPerGarrison100: 1 }),
   unitTypeCategory: Object.freeze({})
 });
 
@@ -93,6 +98,7 @@ function mergeConfig(raw) {
     campStorage: { ...DEFAULT_LOGISTICS_CONFIG.campStorage, ...(source.campStorage || {}) },
     raze: { ...DEFAULT_LOGISTICS_CONFIG.raze, ...(source.raze || {}) },
     forage: { ...DEFAULT_LOGISTICS_CONFIG.forage, ...(source.forage || {}) },
+    emergencyRelief: { ...DEFAULT_LOGISTICS_CONFIG.emergencyRelief, ...(source.emergencyRelief || {}) },
     field: { ...DEFAULT_LOGISTICS_CONFIG.field, ...(source.field || {}) },
     campSpoil: { ...DEFAULT_LOGISTICS_CONFIG.campSpoil, ...(source.campSpoil || {}) },
     campUpkeep: { ...DEFAULT_LOGISTICS_CONFIG.campUpkeep, ...(source.campUpkeep || {}) },
@@ -225,7 +231,7 @@ export class FoodLedgerSystem {
       morale: clamp(num(army.morale, existing.morale ?? this.config.moraleBase), 0, 100),
       supply: {
         food: Math.max(0, num(supply.food, existing.supply?.food ?? 0)),
-        cap: Math.max(0, num(supply.cap, existing.supply?.cap ?? this.config.campStorage.base)),
+        cap: Math.max(0, num(supply.cap, existing.supply?.cap ?? num(this.config.armySupplyCap, 100))),
         state: supply.state || existing.supply?.state || SUPPLY_STATES.NORMAL,
         emptyDays: Math.max(0, Math.floor(num(supply.emptyDays, existing.supply?.emptyDays ?? 0))),
         settledDay: supply.settledDay ?? existing.supply?.settledDay ?? null,
@@ -730,6 +736,88 @@ export class FoodLedgerSystem {
       day: currentDay
     };
     this._emit('army.foraged', payload);
+    return { ok: true, ...payload };
+  }
+
+  /**
+   * 紧急军粮调拨补粮量预演（只读，不改状态）：补至脱离断粮安全线所需的 food 量
+   * （max(ceil(日耗) - 当前粮, 0)，已为 0 且因低士气触发时用 fallbackFood 兜底），受粮袋容量上限约束。
+   * @param {string} armyId
+   * @param {{amount?:number|null}} [options] - 显式指定补粮量时优先按指定量（仍受容量上限约束）
+   */
+  previewEmergencyRations(armyId = null, { amount = null } = {}) {
+    const army = this.armies.get(String(armyId || ''));
+    if (!army) return { ok: false, code: 'unknownArmy', armyId };
+    const supply = army.supply || {};
+    const upkeep = computeDailyUpkeep(army.roster, this.config);
+    const currentFood = Math.floor(num(supply.food, 0));
+    const cap = Math.max(0, Math.floor(num(supply.cap, 0)));
+    const capRoom = Math.max(0, cap - currentFood);
+    const need = Math.max(0, Math.ceil(upkeep) - currentFood);
+    const fallback = Math.max(1, Math.floor(num(this.config.emergencyRelief?.fallbackFood, 10)));
+    const want = amount != null && Number.isFinite(Number(amount))
+      ? Math.max(0, Math.floor(Number(amount)))
+      : (need > 0 ? need : fallback);
+    const foodQuantity = Math.min(want, capRoom);
+    return {
+      ok: true,
+      armyId: army.id,
+      foodQuantity,
+      need,
+      upkeep,
+      currentFood,
+      cap,
+      capRoom,
+      state: supply.state || SUPPLY_STATES.NORMAL
+    };
+  }
+
+  /**
+   * 紧急军粮直补（D4-A 唯一保留的应急直补，幂等 operationId）：
+   * 直接补入目标军团随身粮账 army.supply.food，按日耗补足量使其脱离 empty/collapse 断粮状态；
+   * 不做断粮资格门（资格门由 CampUpgradeTransportFlow 判定），也不触碰任何营地仓或城池库。
+   */
+  grantEmergencyRations({ armyId = null, amount = null, operationId = null, day = null } = {}) {
+    const army = this.armies.get(String(armyId || ''));
+    if (!army) return { ok: false, code: 'unknownArmy', armyId };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) {
+      return { ok: true, idempotent: true, operationId: operationKey, gained: 0, armyId: army.id };
+    }
+    const preview = this.previewEmergencyRations(army.id, { amount });
+    if (!preview.ok) return preview;
+    const gained = preview.foodQuantity;
+    if (gained <= 0) {
+      return { ok: false, code: 'emergencyCapFull', codeMessage: '该军团随身粮袋已满，无需紧急补粮', armyId: army.id };
+    }
+    const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
+    const supply = army.supply;
+    const upkeep = preview.upkeep;
+    supply.food = Math.min(num(supply.cap, 0), num(supply.food, 0) + gained);
+    if (upkeep > 0 && supply.food >= upkeep) {
+      supply.state = SUPPLY_STATES.NORMAL;
+      supply.emptyDays = 0;
+    } else if (supply.food > 0) {
+      supply.state = SUPPLY_STATES.TIGHT;
+      supply.emptyDays = 0;
+    }
+    supply.starved = supply.state === SUPPLY_STATES.EMPTY || supply.state === SUPPLY_STATES.COLLAPSE;
+    supply.days = upkeep > 0 ? Math.round((num(supply.food, 0) / upkeep) * 10) / 10 : null;
+
+    this._ensureBalanceDay(currentDay);
+    this.supplyBalance.transferred += gained;
+    if (operationKey) this.appliedOperations.add(operationKey);
+    const payload = {
+      armyId: army.id,
+      gained,
+      food: supply.food,
+      upkeep,
+      state: supply.state,
+      starved: supply.starved,
+      day: currentDay,
+      operationId: operationKey
+    };
+    this._emit('army.rationsGranted', payload);
     return { ok: true, ...payload };
   }
 
