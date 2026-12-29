@@ -307,12 +307,16 @@ export class WorldMapPanel extends UIElement {
 
   /**
    * 打开大地图并落到指定世界坐标（相机中心衔接入口）：
-   * 先执行 open() 完整刷新，再按需设置缩放，最后把目标世界点居中到视口（不触发选中/指令环）。
+   * 默认以最大放大视觉（limits.max，比例尺最接近 ARPG 缩放）起步，避免切换瞬间视野骤缩跳动；
+   * 之后继续缩小才逐步拉远到全局视野。显式传数值时尊重传入倍率。
    */
-  openAtWorld(worldX, worldY, zoomValue = null) {
+  openAtWorld(worldX, worldY, zoomValue = 'max') {
     this.open();
-    if (Number.isFinite(zoomValue)) {
-      this._setZoom(zoomValue, {
+    const targetZoom = (zoomValue === 'max' || zoomValue === null || zoomValue === undefined)
+      ? this._zoomLimits().max
+      : Number(zoomValue);
+    if (Number.isFinite(targetZoom)) {
+      this._setZoom(targetZoom, {
         x: this._viewport.left + this._viewport.width / 2,
         y: this._viewport.top + this._viewport.height / 2
       });

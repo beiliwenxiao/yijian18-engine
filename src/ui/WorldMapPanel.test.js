@@ -307,6 +307,34 @@ describe('WorldMapPanel 缩放与拖拽互斥', () => {
     expect(panel._zoom).toBeLessThanOrEqual(4);
     expect(panel._scrollX).toBeLessThanOrEqual(panel._mapWidth - panel._viewport.width + 0.001);
   });
+
+  it('openAtWorld 默认以最大放大视觉衔接 ARPG，继续缩小才逐步拉远且不关闭面板', () => {
+    const panel = makePanel();
+    const target = { x: 12800, y: 7200 };
+    panel.openAtWorld(target.x, target.y);
+    const limits = panel._zoomLimits();
+    expect(panel.visible).toBe(true);
+    expect(panel._zoom).toBeCloseTo(limits.max, 6);
+
+    // 目标世界点在视口中心（最大放大下地图远大于视口，不受边界夹紧影响）
+    const map = panel.worldToMap(target.x, target.y);
+    const screenX = panel._viewport.left + map.x - panel._scrollX;
+    const screenY = panel._viewport.top + map.y - panel._scrollY;
+    expect(screenX).toBeCloseTo(panel._viewport.left + panel._viewport.width / 2, 6);
+    expect(screenY).toBeCloseTo(panel._viewport.top + panel._viewport.height / 2, 6);
+
+    // 继续缩小：_zoom 从 max 平滑下降，视野变大且不触发关闭
+    const before = panel._zoom;
+    const center = { x: panel._viewport.left + panel._viewport.width / 2, y: panel._viewport.top + panel._viewport.height / 2 };
+    panel.handleInput({ inputManager: makeWheel(120, center) });
+    expect(panel.visible).toBe(true);
+    expect(panel._zoom).toBeLessThan(before);
+    expect(panel._zoom).toBeGreaterThanOrEqual(limits.min);
+
+    // 显式指定倍率时尊重传入值
+    panel.openAtWorld(target.x, target.y, 2);
+    expect(panel._zoom).toBeCloseTo(2, 6);
+  });
 });
 
 describe('WorldMapPanel 双指缩放与惯性滑动', () => {

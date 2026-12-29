@@ -235,7 +235,7 @@ safeMinZoom = max(platformMinZoom, logicalWidth / (2 * chunkWidth), logicalHeigh
 - 打开前先取 `centerWorld = { x: camera.position.x, y: camera.position.y }`（注意主场景 `position.y` 是地面深度 z，与 `WorldMapPanel.worldToMap` 使用的全局世界 y 一致）。
 - 给 `WorldMapPanel` 增加可选方法 `openAtWorld(worldX, worldY, zoomValue = null)`（不改动原 `open()` 签名，原 `open()` 内部改为 `this.openAtWorld(null, null, null)`）：
   1. 先执行现有 `open()` 的全部刷新与 `_centerOnPlayer()`；
-  2. 若传入了合法 `zoomValue`，调用面板现成的 `this._setZoom(clampedZoom, viewportCenter)`（它自带合法区间夹紧与锚点不动逻辑），建议战略层初始 `_zoom` 取 `1.0`（一屏看更大范围，具体按视口效果调，范围在 `_zoomLimits()` 内）；
+  2. 若传入了合法 `zoomValue`，调用面板现成的 `this._setZoom(clampedZoom, viewportCenter)`（它自带合法区间夹紧与锚点不动逻辑），**（2026-12-29 用户裁定修订）默认以最大放大视觉 `limits.max` 起步**（`zoomValue = 'max'`），避免默认 `_zoom=1` 比例尺（`scale=0.1`，1 屏幕像素对应 10 世界像素）相对 ARPG 0.5x 比例尺（1 屏幕像素对应 2 世界像素）突然缩小约 5 倍的跳变；`_zoom = max = 4` 时比例尺为 `0.4`（1 像素对应 2.5 世界像素），与 ARPG 最接近。进入后**继续缩小**才让 `_zoom` 从 `max` 向 `min` 平滑拉远到全局视野；
   3. 若传入合法 `worldX/worldY`：按 `_centerOnPlayer` 同式换算 `map = this.worldToMap(worldX, worldY)`，写 `_scrollX/_scrollY` 后 `_clampScroll()`（复用私有字段或抽一个 `_centerOnWorldPoint(wx, wy)` 小方法供 `_centerOnPlayer` 与它共用，消除重复公式）。
 
 **返回衔接（从大地图 → 主场景）**
