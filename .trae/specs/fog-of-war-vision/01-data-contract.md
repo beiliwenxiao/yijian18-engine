@@ -80,6 +80,7 @@ JSONC 示意（仅契约说明，非代码改动）：
     "playerRadius": 760,          // 主角视野半径(px)。对齐 zoom=1 视口 1280×720：横向基本覆盖屏幕，斜角留雾边
     "bannerRadius": 960,          // 主将大旗视野半径(px)；固定取本配置值，与大旗指挥范围圈（MainBannerSystem）相互独立
     "structureRadius": 700,       // 友方城池/营寨/哨塔建筑视野半径(px)
+    "visionEllipseYRatio": 0.7071,// 斜45度地面投影局部视野纵向半轴比（ry = rx × 该值，≈sin45°；1=正圆，0.6 对齐营火地面光罩）
     "unexploredAlpha": 0.94,      // 未探索格显示不透明度(0~1)
     "exploredAlpha": 0.48,        // 已探索不可见格显示不透明度(0~1)
     "ambushRevealFactorOpen": 0.55,   // 伏兵空地暴露半径系数（相对视野源半径）

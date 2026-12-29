@@ -226,6 +226,14 @@ describe('CandidateRuleValidator：迷雾动作引用与配置校验', () => {
       }
     });
     expect(dupErrors.some(e => e.code === ValidationCode.DUPLICATE_ID)).toBe(true);
+
+    // visionEllipseYRatio 合法范围 (0,1]（斜45椭圆 0.7071 / 正圆 1 通过；0 / 负数 / >1 报错）
+    expect(fogErrors({ system: { fogOfWar: { local: { visionEllipseYRatio: 0.7071 } } } })).toEqual([]);
+    expect(fogErrors({ system: { fogOfWar: { local: { visionEllipseYRatio: 1 } } } })).toEqual([]);
+    for (const badRatio of [0, -0.2, 1.5]) {
+      const ratioErrors = fogErrors({ system: { fogOfWar: { local: { visionEllipseYRatio: badRatio } } } });
+      expect(ratioErrors.some(e => e.code === ValidationCode.OUT_OF_RANGE && e.path.endsWith('visionEllipseYRatio'))).toBe(true);
+    }
   });
 });
 

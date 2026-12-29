@@ -116,18 +116,21 @@ export class FogOfWarGrid {
   }
 
   /**
-   * 内部通用：把世界圆 (cx, cy, r) 覆盖的格中心所在格写入 target 数组 1，返回是否有写入。
+   * 内部通用：把世界圆/椭圆 (cx, cy, rx=r, ry=ry) 覆盖的格中心所在格写入 target 数组 1，返回是否有写入。
+   * 默认 ry=r 退化为精确圆（与原圆形盖章逐像素一致）；ry<r 用于斜45度投影的横宽竖扁地面椭圆。
    */
-  _stampInto(target, cx, cy, r) {
+  _stampInto(target, cx, cy, r, ry = r) {
+    const radiusY = Number.isFinite(ry) && ry > 0 ? ry : r;
     if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(r) || r <= 0) return false;
-    const r2 = r * r;
+    const rx2 = r * r;
+    const ry2 = radiusY * radiusY;
     const cell = this.cellSize;
     const ox = this.originX;
     const oy = this.originY;
     const colMin = Math.max(0, Math.floor((cx - r - ox) / cell));
     const colMax = Math.min(this.cols - 1, Math.floor((cx + r - ox) / cell));
-    const rowMin = Math.max(0, Math.floor((cy - r - oy) / cell));
-    const rowMax = Math.min(this.rows - 1, Math.floor((cy + r - oy) / cell));
+    const rowMin = Math.max(0, Math.floor((cy - radiusY - oy) / cell));
+    const rowMax = Math.min(this.rows - 1, Math.floor((cy + radiusY - oy) / cell));
     if (colMin > colMax || rowMin > rowMax) return false;
 
     let changed = false;
@@ -135,8 +138,10 @@ export class FogOfWarGrid {
       const centerY = oy + (row + 0.5) * cell;
       const dy = centerY - cy;
       const dy2 = dy * dy;
-      if (dy2 > r2) continue;
-      const halfSpan = Math.sqrt(r2 - dy2) + 1e-7;
+      if (dy2 > ry2) continue;
+      const halfSpan = (radiusY === r)
+        ? (Math.sqrt(Math.max(0, rx2 - dy2)) + 1e-7)
+        : (r * Math.sqrt(Math.max(0, 1 - dy2 / ry2)) + 1e-7);
       const cStart = Math.max(colMin, Math.ceil((cx - halfSpan - ox) / cell - 0.5));
       const cEnd = Math.min(colMax, Math.floor((cx + halfSpan - ox) / cell - 0.5));
       if (cStart > cEnd) continue;
@@ -154,7 +159,8 @@ export class FogOfWarGrid {
 
   /**
    * 按一组局部视野源重算 visible 并同步推进 explored。
-   * @param {Array<{x:number, y:number, radius:number}>} viewers
+   * viewer 可带可选 ry（纵向半轴，斜45度椭圆用）；未给或非正数时 ry=radius（正圆）。
+   * @param {Array<{x:number, y:number, radius:number, ry?:number}>} viewers
    * @returns {{visionChanged:boolean, exploredChanged:boolean}}
    */
   recomputeVisible(viewers = []) {
@@ -168,8 +174,10 @@ export class FogOfWarGrid {
         const y = Number(viewer.y);
         const radius = Number(viewer.radius);
         if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius <= 0) continue;
-        this._stampInto(this.nextVisible, x, y, radius);
-        if (this._stampInto(this.explored, x, y, radius)) exploredChanged = true;
+        const ryRaw = Number(viewer.ry);
+        const ry = Number.isFinite(ryRaw) && ryRaw > 0 ? ryRaw : radius;
+        this._stampInto(this.nextVisible, x, y, radius, ry);
+        if (this._stampInto(this.explored, x, y, radius, ry)) exploredChanged = true;
       }
     }
 

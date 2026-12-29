@@ -163,6 +163,7 @@
         "playerRadius": 760,
         "bannerRadius": 960,
         "structureRadius": 700,
+        "visionEllipseYRatio": 0.7071,
         "meleeSenseRadius": 140,
         "unexploredAlpha": 0.94,
         "exploredAlpha": 0.48,

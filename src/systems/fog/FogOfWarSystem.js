@@ -48,6 +48,7 @@ export const FOG_OF_WAR_CONFIG_DEFAULTS = Object.freeze({
     bannerRadius: 960,
     structureRadius: 700,
     meleeSenseRadius: 140,
+    visionEllipseYRatio: 0.7071, // 斜45度地面投影纵向半轴比（ry = rx × 该值，≈sin45°；1=正圆，0.6 对齐营火地面光罩）
     unexploredAlpha: 0.94,
     exploredAlpha: 0.48,
     ambushRevealFactorOpen: 0.55,
@@ -487,6 +488,17 @@ export class FogOfWarSystem {
     };
   }
 
+  /** 局部视野纵向半轴比例（斜45度地面投影压缩比，默认 ≈sin45°=0.7071，设 1 为正圆）。 */
+  _visionEllipseYRatio() {
+    const raw = Number(this.config.local?.visionEllipseYRatio);
+    return Number.isFinite(raw) && raw > 0 ? raw : FOG_OF_WAR_CONFIG_DEFAULTS.local.visionEllipseYRatio;
+  }
+
+  _resolveViewerRy(explicitRy, radius) {
+    const raw = Number(explicitRy);
+    return Number.isFinite(raw) && raw > 0 ? raw : radius * this._visionEllipseYRatio();
+  }
+
   _collectLocalViewers() {
     const viewers = [];
     for (const provider of this._viewerProviders) {
@@ -495,7 +507,9 @@ export class FogOfWarSystem {
         if (Array.isArray(list)) {
           for (const item of list) {
             if (item && Number.isFinite(Number(item.x)) && Number.isFinite(Number(item.y)) && Number(item.radius) > 0) {
-              viewers.push({ x: Number(item.x), y: Number(item.y), radius: Number(item.radius) });
+              const radius = Number(item.radius);
+              // 地面视野统一带斜45度椭圆纵向半轴 ry（玩家/大旗/建筑/普通临时视野源一致）
+              viewers.push({ x: Number(item.x), y: Number(item.y), radius, ry: this._resolveViewerRy(item.ry, radius) });
             }
           }
         }
@@ -514,7 +528,7 @@ export class FogOfWarSystem {
           y = pos.y;
         }
       }
-      viewers.push({ x, y, radius: viewer.radius });
+      viewers.push({ x, y, radius: viewer.radius, ry: this._resolveViewerRy(viewer.ry, viewer.radius) });
     }
     return viewers;
   }
@@ -533,6 +547,7 @@ export class FogOfWarSystem {
       mix(Math.round(item.x / quant));
       mix(Math.round(item.y / quant));
       mix(Math.round(item.radius / quant));
+      mix(Math.round((Number.isFinite(item.ry) ? item.ry : item.radius) / quant));
     }
     return hash;
   }
@@ -661,11 +676,13 @@ export class FogOfWarSystem {
       const viewers = this._collectLocalViewers();
       for (let i = 0; i < viewers.length; i += 1) {
         const viewer = viewers[i];
-        const revealRadius = Number(viewer.radius) * factor;
-        if (!(revealRadius > 0)) continue;
+        const revealRx = Number(viewer.radius) * factor;
+        const revealRy = Number(Number.isFinite(viewer.ry) ? viewer.ry : viewer.radius) * factor;
+        if (!(revealRx > 0) || !(revealRy > 0)) continue;
         const dx = x - viewer.x;
         const dy = y - viewer.y;
-        if (dx * dx + dy * dy <= revealRadius * revealRadius) return true;
+        // 斜45度地面椭圆：伏兵暴露区与局部视野椭圆同形等比缩放（dx²/rx² + dy²/ry² ≤ 1）
+        if ((dx * dx) / (revealRx * revealRx) + (dy * dy) / (revealRy * revealRy) <= 1 + 1e-9) return true;
       }
       return false;
     }
@@ -722,7 +739,9 @@ export class FogOfWarSystem {
       }
       const dx = wx - vx;
       const dy = wy - vy;
-      if (dx * dx + dy * dy <= viewer.radius * viewer.radius) return true;
+      const rx = Number(viewer.radius);
+      const ry = this._resolveViewerRy(viewer.ry, rx);
+      if (rx > 0 && ry > 0 && (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1 + 1e-9) return true;
     }
     return false;
   }

@@ -44,6 +44,32 @@ describe('FogOfWarGrid', () => {
     expect(grid.visible.length).toBe(beforeSize);
   });
 
+  it('椭圆视野盖章（rx=radius, ry=rx*ratio）：横向半径不变，纵向按半轴压缩，explored 同步椭圆', () => {
+    const grid = new FogOfWarGrid({ regionId: 'r1', originX: 0, originY: 0, cellSize: 64, cols: 20, rows: 20 });
+    // 中心 (672,672) 为格 (10,10) 中心；rx=160, ry=96（ratio=0.6）
+    grid.recomputeVisible([{ x: 672, y: 672, radius: 160, ry: 96 }]);
+
+    // 横向：dx=128(<160) 亮，dx=192(>160) 灭
+    expect(grid.isVisibleAt(800, 672)).toBe(true);
+    expect(grid.isVisibleAt(864, 672)).toBe(false);
+    // 纵向内侧：dy=±64(<96) 亮
+    expect(grid.isVisibleAt(672, 736)).toBe(true);
+    expect(grid.isVisibleAt(672, 608)).toBe(true);
+    // 纵向在正圆内(128<160)但在椭圆外(128>96)：visible 与 explored 都不盖
+    expect(grid.isVisibleAt(672, 800)).toBe(false);
+    expect(grid.isExploredAt(672, 800)).toBe(false);
+    expect(grid.isVisibleAt(672, 544)).toBe(false);
+    // 斜向圆内椭圆外：dx=64,dy=128（圆距平方 20480<25600，椭圆 0.16+1.78>1）不盖
+    expect(grid.isVisibleAt(736, 800)).toBe(false);
+    // 已盖椭圆点 explored 同步为 1
+    expect(grid.isExploredAt(800, 672)).toBe(true);
+    expect(grid.isExploredAt(672, 736)).toBe(true);
+
+    // 对照：不带 ry 的旧视野源仍按正圆盖章（(672,800) dy=128 在圆内为 true）
+    grid.recomputeVisible([{ x: 672, y: 672, radius: 160 }]);
+    expect(grid.isVisibleAt(672, 800)).toBe(true);
+  });
+
   it('三态转换 0 → 2 → 1：离开视野后保持已探索但不可见', () => {
     const grid = new FogOfWarGrid({ regionId: 'r1', originX: 0, originY: 0, cellSize: 64, cols: 20, rows: 20 });
     const px = 5 * 64 + 32;

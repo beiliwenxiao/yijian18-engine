@@ -293,6 +293,94 @@ describe('SceneFogOfWarAssembly 场景接线与产品存档', () => {
     return { scene, player };
   }
 
+  it('斜45度椭圆视野：默认 0.7071 比例下主角横向半径不变、纵向压缩，玩家与大旗均走椭圆', () => {
+    const player = makeEntity('player', 352, 352, { faction: 'player' });
+    const banner = makeEntity('banner', 992, 352, { faction: 'player' });
+    const scene = {
+      currentSceneId: 'S01',
+      gameLoader: {
+        runtimeConfigSnapshot: {
+          system: {
+            fogOfWar: {
+              enabled: true,
+              mode: 'visual',
+              cellSize: 64,
+              updateHz: 10,
+              strategic: { enabled: false },
+              local: { playerRadius: 224, bannerRadius: 320 }
+            }
+          }
+        },
+        triggerSystem: { fire: vi.fn() }
+      },
+      context: { player: { entity: player }, systems: {} },
+      minimap: {},
+      mainBannerSystem: { getPlayerBanner: () => banner },
+      _worldRegion: { id: 'mainland', bounds: BOUNDS },
+      sceneRuntime: { registerSnapshotProvider: vi.fn(), addDisposer: vi.fn() }
+    };
+    const fog = ensureSceneFogOfWarAssembly(scene);
+
+    // 默认比例 0.7071：玩家 rx=224, ry≈158.4；主将大旗 rx=320, ry≈226.3
+    // 1) 同等距离 192px：横向在椭圆内可见，纵向在旧正圆内但在椭圆外不可见且未探索
+    expect(fog.isVisible(352 + 192, 352)).toBe(true);   // (544,352) dx=192<224
+    expect(fog.isVisible(352, 352 + 192)).toBe(false);  // (352,544) dy=192>158.4
+    expect(fog.isExplored(352, 352 + 192)).toBe(false);
+    expect(fog.isVisible(352, 352 + 128)).toBe(true);   // (352,480) dy=128<158.4
+
+    // 2) 主将大旗：rx=320, ry≈226.3（192 格中心 dy=192 在椭圆内，dy=256 在椭圆外）
+    expect(fog.isVisible(992 + 256, 352)).toBe(true);   // (1248,352) dx=256<320（且远离主角 224 视野）
+    expect(fog.isVisible(992, 352 + 256)).toBe(false);  // (992,608) dy=256>226.3（608 为格中心 9*64+32=608）
+    expect(fog.isExplored(992, 352 + 256)).toBe(false);
+    expect(fog.isVisible(992, 352 + 128)).toBe(true);   // (992,480) dy=128<226.3
+  });
+
+  it('visionEllipseYRatio=1 恢复正圆；tactical 伏兵暴露区与 reveal 全亮区同样按椭圆判定', () => {
+    // 1) ratio=1 时上一场景纵向点恢复正圆可见
+    const fogCircle = new FogOfWarSystem({
+      projectConfig: {
+        enabled: true, mode: 'visual', cellSize: 64, strategic: { enabled: false },
+        local: { playerRadius: 224, visionEllipseYRatio: 1 }
+      }
+    });
+    fogCircle.activateRegion('R', BOUNDS);
+    fogCircle.registerViewerProvider(() => [{ x: 352, y: 352, radius: 224 }]);
+    fogCircle.recomputeNow({ snap: true, emitEvents: false });
+    expect(fogCircle.isVisible(352 + 192, 352)).toBe(true);
+    expect(fogCircle.isVisible(352, 352 + 192)).toBe(true);
+    expect(fogCircle.isExplored(352, 352 + 192)).toBe(true);
+
+    // 2) tactical 伏兵：rx=400, ry=200（ratio=0.5），空地系数 0.5 → 暴露椭圆 rx=200, ry=100
+    const fogTac = new FogOfWarSystem({
+      projectConfig: {
+        enabled: true, mode: 'tactical', cellSize: 64, strategic: { enabled: false },
+        local: { playerRadius: 400, ambushRevealFactorOpen: 0.5, visionEllipseYRatio: 0.5 }
+      },
+      isForestAt: () => false
+    });
+    fogTac.activateRegion('R', { left: 0, top: 0, right: 2560, bottom: 2560 });
+    fogTac.registerViewerProvider(() => [{ x: 672, y: 672, radius: 400 }]);
+    fogTac.recomputeNow({ snap: true, emitEvents: false });
+
+    const makeAmbush = (x, y) => ({ ...makeEntity('enemy', x, y, { faction: 'enemy' }), commandState: { stance: 'ambush' } });
+    const ambushX = makeAmbush(672 + 128, 672);
+    const ambushY = makeAmbush(672, 672 + 128); // dy=128<ry200 在亮区内但 >暴露ry100
+    const ambushYIn = makeAmbush(672, 672 + 64); // dy=64<100
+    expect(fogTac.isVisible(672, 672 + 128)).toBe(true); // 亮区椭圆内
+    expect(fogTac.isEnemyEntityRenderable(ambushX)).toBe(true);  // dx=128 < 暴露rx200
+    expect(fogTac.isEnemyEntityRenderable(ambushY)).toBe(false); // dy=128 > 暴露ry100
+    expect(fogTac.isEnemyEntityRenderable(ambushYIn)).toBe(true);
+
+    // 3) revealArea reveal 全亮与 bypassAmbush 也走椭圆：中心 (1600,1600) rx=200, ry=100
+    expect(fogTac.executeCommand({ operation: 'revealArea', x: 1600, y: 1600, radius: 200, mode: 'reveal', durationSeconds: 5 })).toBe(true);
+    const farAmbushX = makeAmbush(1600 + 160, 1600);
+    const farAmbushY = makeAmbush(1600, 1600 + 128);
+    expect(fogTac.isVisible(1600 + 160, 1600)).toBe(true);
+    expect(fogTac.isEnemyEntityRenderable(farAmbushX)).toBe(true);
+    expect(fogTac.isVisible(1600, 1600 + 128)).toBe(false);
+    expect(fogTac.isEnemyEntityRenderable(farAmbushY)).toBe(false);
+  });
+
   it('未配置 fogOfWar 的项目零实例零网格零副作用', () => {
     const scene = {
       currentSceneId: 'S01',

@@ -2,6 +2,7 @@
 
 > 当前进度锚点（2026-12-29 更新）：**战争迷雾 M0～M4 全部里程碑编码闭环，且已按用户「运行测试并修复」指令完成测试与修复，全部相关测试通过**。
 > - **测试与提交状态**：迷雾全套 12 个测试文件 **100 用例全过**；扩展回归（大地图/小地图/AI/DefinitionRepository/TriggerSystem/CandidateRuleValidator 等）20 个文件 **232 用例全过**（其后 FogOfWarTriggerContract 另增 2 个真实分片工程校验用例亦全过）；三国内容门禁套件 **65 用例全过**；编辑器 `editor/TriggerInteractionPanel.test.js` **6 用例全过**。所有改动留在工作区未 commit，并行会话改动原样保留未回滚（其他修改代码备份于 `C:\Users\alex\AppData\Local\Temp\yijian18-fog-priority-backup-20261229-152606`）。
+> - **斜 45 度椭圆局部视野（2026-12-30 用户要求调整）**：局部视野源（玩家、主将大旗、建筑、局部临时视野源）在 `_collectLocalViewers` 统一附带 `ry = radius × local.visionEllipseYRatio`（默认 **`0.7071` ≈ sin45°**，横宽竖扁椭圆；设 `1` 恢复正圆，设 `0.6` 对齐营火地面光罩）。`FogOfWarGrid.recomputeVisible` 支持可选 `ry`（`_stampInto` 第 5 参，未给 `ry` 走原精确圆公式），`visible` 与 `explored` 同步椭圆；tactical 伏兵暴露判定与 `_isInBypassAmbushViewer` 按椭圆 `(dx/rx)²+(dy/ry)² ≤ 1` 判定。`meleeSenseRadius`、战略情报圈、`revealArea(mode:'explored')` 与 `exploreAreas` 仍保持正圆；`visionEllipseYRatio` 已登记 `game.project.json` 与 `CandidateRuleValidator`（(0,1]）。
 > - **本轮测试修出的 3 处生产 bug（已修复并有测试覆盖）**：
   1. 存档中已存在的 region 记录若尺寸不符或 RLE 损坏，`activateRegion`/`restoreState` 原会落到 `clearExplored()` 黑雾清空玩家探索；已改为按规格安全降级为 `revealAllExplored()`（仅从未进入的新 region 才全 0）。
   2. `restoreState` 末尾的静默战略对齐原来会跑 `_runStrategicIntelTick` 把 1200px 情报圈写进刚恢复的 `explored`，破坏读档前后探索掩码逐格一致；`_runStrategicIntelTick` 新增 `writeExplored` 参数，读档传 `{ emitEdge:false, writeExplored:false }` 只对齐快照不改探索掩码。

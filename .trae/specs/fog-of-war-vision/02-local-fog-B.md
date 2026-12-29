@@ -16,6 +16,8 @@
 | 友方静态建筑 / 哨塔 / 营地 | 建筑 placement/实体的 `x, y`；`local.structureRadius`（默认 700） | 归属阵营 `factionId` 与玩家阵营相同（`playerFactionId`），或中立友方营地（由场景配置标签 `providesVision: true` 显式声明） | 扫描场景 placement 列表用缓存，仅建筑增删或归属变化时重扫，不每帧遍历全场景实体 |
 | 临时视野源 `tempViewers` | 固定坐标 `(x,y)` 或跟随实体 `entityId`（每 tick 解析一次坐标）；`radius` 由 `fogOfWar.command` 指定 | 未到期（`remainingSeconds > 0`）且未被移除；`target` 含 `'local'` 或 `'both'` | `revealArea(mode:'reveal')` 内部也是注册一个带 `durationSeconds` 的临时视野源，统一走同一通道 |
 
+**斜 45 度地面椭圆视野（2026-12-30 调整）**：地面上的视野在斜 45 度视角下投影为横宽竖扁的椭圆而非正圆。所有局部视野源（玩家、主将大旗、友方建筑、局部临时视野源）在网格盖章时统一使用椭圆半轴 `rx = 视野半径(radius)`、`ry = rx × local.visionEllipseYRatio`（默认 `0.7071 ≈ sin45°`；设 `1` 恢复正圆，设 `0.6` 对齐营火地面光罩的纵向压扁比），`visible` 与 `explored` 同步按椭圆推进。因此主画面雾布、小地图雾、暗区敌人和伏兵显形、tactical 伏兵暴露区（暴露椭圆两轴同步乘 `factor`）与 `bypassAmbush` 全亮区都保持同一椭圆几何。`meleeSenseRadius` 近身物理警觉距离与战略大地图情报圈（`strategic.*Radius`）仍保持正圆不变；命名探索区域 `exploreAreas` 与 `revealArea(mode:'explored')` 显式区域半径仍为正圆。
+
 **明确不作为局部视野源的项**：
 - 普通己方小兵个体（D4）。
 - 相机本身 / 自由指挥镜头中心（D10）：镜头拉到离主角 1000px 外时，屏幕里照样盖迷雾（未探索区全黑、已探索区暗色），只有主角/大旗/建筑实际照亮的地方才清晰。**但穿透标记与 `taskMarkers` 小地图指引仍正常显示**，方便玩家在自由镜头下指挥己方单位向目标移动。

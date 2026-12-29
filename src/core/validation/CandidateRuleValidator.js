@@ -103,6 +103,12 @@ function validateFogOfWarConfig(value, errors) {
       const label = `${basePath}.local`;
       validateRadiusGroup(value.local, ['playerRadius', 'bannerRadius', 'structureRadius', 'meleeSenseRadius'], 10000, label);
       validateUnitIntervalGroup(value.local, ['unexploredAlpha', 'exploredAlpha', 'ambushRevealFactorOpen', 'ambushRevealFactorForest'], label);
+      if (own(value.local, 'visionEllipseYRatio')) {
+        const ratio = value.local.visionEllipseYRatio;
+        if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0 || ratio > 1) {
+          errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${label}.visionEllipseYRatio`, 'visionEllipseYRatio 必须在 (0, 1] 范围内（1 为正圆，0.7071 为斜45度椭圆）'));
+        }
+      }
       ['glowInExplored', 'teleportMarkerPierce'].forEach(key => {
         if (own(value.local, key) && typeof value.local[key] !== 'boolean') {
           errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${label}.${key}`, `${key} 必须为布尔值`));
