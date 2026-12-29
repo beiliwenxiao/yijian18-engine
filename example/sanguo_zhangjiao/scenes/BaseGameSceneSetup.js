@@ -436,7 +436,7 @@ export class BaseGameSceneSetup extends Scene {
       : panel.open();
     if (opened) {
       this._worldMapWasVisible = true;
-      this._cameraZoomFloorWheelAccum = 0;
+      this._cameraZoomFloorArmed = false;
       this.inputManager?.consumeWheelDelta?.();
     }
     return opened;

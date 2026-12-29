@@ -893,7 +893,7 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
     const mapVisible = this.worldMapPanel?.visible === true;
     if (this._worldMapWasVisible === true && mapVisible === false) {
       this.inputManager?.consumeWheelDelta?.();
-      this._cameraZoomFloorWheelAccum = 0;
+      this._cameraZoomFloorArmed = false;
       const cam = this.context?.camera?.instance || this.camera;
       const panel = this.worldMapPanel;
       const returnToAction = panel?.returnToActionRequested === true;
@@ -920,7 +920,7 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
       this._commandMiddlePan = null;
       this._commandTouchPan = null;
       this._cameraPinchLastDist = 0;
-      this._cameraZoomFloorWheelAccum = 0;
+      this._cameraZoomFloorArmed = false;
       return;
     }
 
@@ -983,23 +983,24 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
     if (this._isPointerOverCompanionHud(inputManager)) return;
     const delta = inputManager.consumeWheelDelta?.();
     if (delta && delta.y) {
-      // 缩至下限后继续向下滚累计超阈值 → 进入战略大地图（400ms 无续滚自动清零，触发后冷却 1s）
+      // 二段轻确认：缩到下限后第一次下滚只提示，250ms 后再下滚一次立即进大地图；2.4s 无续动超时取消
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (this._cameraZoomFloorArmed === true && now - (this._cameraZoomFloorArmedAt || 0) > 2400) {
+        this._cameraZoomFloorArmed = false;
+      }
       if (delta.y > 0 && (camera.targetZoom || camera.zoom || 1) <= (camera.minZoom || 0.5) + 0.001) {
-        if (now - (this._cameraZoomFloorWheelLastAt || 0) > 400) this._cameraZoomFloorWheelAccum = 0;
-        this._cameraZoomFloorWheelLastAt = now;
-        this._cameraZoomFloorWheelAccum = (this._cameraZoomFloorWheelAccum || 0) + delta.y;
-        if (this._cameraZoomFloorWheelAccum >= 360
-          && now - (this._cameraZoomFloorTriggeredAt || 0) > 1000) {
-          this._cameraZoomFloorWheelAccum = 0;
-          if (this.toggleWorldMap?.() === true) {
-            this._cameraZoomFloorTriggeredAt = now;
-            return;
+        if (this._cameraZoomFloorArmed === true) {
+          if (now - (this._cameraZoomFloorArmedAt || 0) >= 250) {
+            this._cameraZoomFloorArmed = false;
+            if (this.toggleWorldMap?.() === true) return;
           }
-          this._cameraZoomFloorTriggeredAt = now;
+        } else {
+          this._cameraZoomFloorArmed = true;
+          this._cameraZoomFloorArmedAt = now;
+          this._showScreenTip?.('已到最小视野，再向下滚一次进入战略大地图', { title: '视野拉远' });
         }
       } else {
-        this._cameraZoomFloorWheelAccum = 0;
+        this._cameraZoomFloorArmed = false;
       }
       const factor = Math.exp(-delta.y * 0.0014);
       const next = (camera.targetZoom || camera.zoom || 1) * factor;

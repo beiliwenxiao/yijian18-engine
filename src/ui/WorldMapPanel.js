@@ -188,8 +188,8 @@ export class WorldMapPanel extends UIElement {
     this._pinchedSinceTouchStart = false;
     // 放大到上限后继续放大返回 ARPG：由宿主在关闭沿消费 returnToActionRequested
     this.returnToActionRequested = false;
-    this._returnZoomAccum = 0;
-    this._returnZoomAccumAt = 0;
+    this._returnZoomArmed = false;
+    this._returnZoomArmedAt = 0;
 
     // 惯性滑动：按松手前 ~120ms 的滚动速度继续，阻尼衰减，撞边界即停。
     this._inertia = { active: false, vx: 0, vy: 0, lastTime: 0 };
@@ -300,8 +300,8 @@ export class WorldMapPanel extends UIElement {
     this._inertia = { active: false, vx: 0, vy: 0, lastTime: 0 };
     this._dragSamples = [];
     this.returnToActionRequested = false;
-    this._returnZoomAccum = 0;
-    this._returnZoomAccumAt = 0;
+    this._returnZoomArmed = false;
+    this._returnZoomArmedAt = 0;
     return true;
   }
 
@@ -602,9 +602,8 @@ export class WorldMapPanel extends UIElement {
       if (this._inViewport(mouse.x, mouse.y) && !this._minimapHitAt(mouse.x, mouse.y)) {
         this._stopInertia();
         this._dragSamples = [];
-        const wheelDeltaY = Number(wheel.y);
-        const factor = Math.exp(-wheelDeltaY * 0.0015);
-        this._applyZoomStep(factor, { x: mouse.x, y: mouse.y }, wheelDeltaY < 0 ? -wheelDeltaY : 0);
+        const factor = Math.exp(-Number(wheel.y) * 0.0015);
+        this._applyZoomStep(factor, { x: mouse.x, y: mouse.y });
         this._wasMouseDown = down;
         return true;
       }
@@ -792,8 +791,7 @@ export class WorldMapPanel extends UIElement {
       this._clampScroll();
     }
     if (last.distance > 1 && distance > 1 && distance !== last.distance) {
-      const ratio = distance / last.distance;
-      this._applyZoomStep(ratio, center, (ratio - 1) * 600);
+      this._applyZoomStep(distance / last.distance, center);
     }
     this._pinchLast = { center, distance, time: now };
   }
@@ -932,7 +930,7 @@ export class WorldMapPanel extends UIElement {
     } else if (button === 'recenter') {
       this._centerOnPlayer();
     } else if (button === 'zoomIn') {
-      this._applyZoomStep(ZOOM_STEP, null, 120);
+      this._applyZoomStep(ZOOM_STEP, null);
     } else if (button === 'zoomOut') {
       this._setZoom(this._zoom / ZOOM_STEP);
     } else if (button === 'grid') {
@@ -1090,31 +1088,37 @@ export class WorldMapPanel extends UIElement {
   }
 
   /**
-   * 统一放大入口（滚轮/放大按钮/双指捏合）：未到上限时正常缩放并清零超额累计；
-   * 已达放大上限仍继续放大时累计 overDelta（等效滚轮量），满 360 触发返回 ARPG 关闭。
+   * 统一放大入口（滚轮/放大按钮/双指捏合）：未到上限正常缩放；
+   * 已达放大上限仍继续放大时进入二段确认（第一次提示，再放大一次即返回 ARPG）。
    */
-  _applyZoomStep(factor, anchor = null, overDelta = 0) {
+  _applyZoomStep(factor, anchor = null) {
     const limits = this._zoomLimits();
     if (factor > 1 && this._zoom >= limits.max - 1e-4) {
-      return this._accumulateReturnZoom(overDelta);
+      return this._confirmReturnZoomAtMax();
     }
-    this._returnZoomAccum = 0;
+    if (factor <= 1) this._returnZoomArmed = false;
     return this._setZoom(this._zoom * factor, anchor);
   }
 
-  _accumulateReturnZoom(amount) {
+  _confirmReturnZoomAtMax() {
     const now = this._now();
-    if (now - (this._returnZoomAccumAt || 0) > 450) this._returnZoomAccum = 0;
-    this._returnZoomAccumAt = now;
-    this._returnZoomAccum = (this._returnZoomAccum || 0) + Math.max(0, Number(amount) || 0);
-    if (this._returnZoomAccum >= 360) {
-      this._returnZoomAccum = 0;
-      this._returnZoomAccumAt = 0;
-      this.returnToActionRequested = true;
-      this.close();
-      return true;
+    if (this._returnZoomArmed === true) {
+      const elapsed = now - (this._returnZoomArmedAt || 0);
+      if (elapsed > CROSSHAIR_TOAST_MS) {
+        this._returnZoomArmed = false;
+      } else if (elapsed >= 250) {
+        this._returnZoomArmed = false;
+        this.returnToActionRequested = true;
+        this.close();
+        return true;
+      } else {
+        // 小于 250ms 的连续事件（触控板连发/同一次捏合连续帧）只保持提示不触发
+        return true;
+      }
     }
-    this._showMapToast('已到最大缩放，继续放大返回 ARPG 战斗视角');
+    this._returnZoomArmed = true;
+    this._returnZoomArmedAt = now;
+    this._showMapToast('已到最大缩放，再放大一次返回 ARPG 战斗视角');
     return true;
   }
 
