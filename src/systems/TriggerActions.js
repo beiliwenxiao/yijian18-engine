@@ -59,7 +59,7 @@ export const DEFAULT_TRIGGER_ACTION_IDS = Object.freeze([
   'rescue.command', 'battle.command', 'construction.command', 'vehicle.command',
   'quest.command', 'task.command', 'world.teleport', 'checkpoint.request', 'ending.command',
   'dialogue.command', 'tutorial.command', 'state.transaction', 'scenario.command',
-  'panorama.command'
+  'panorama.command', 'fogOfWar.command'
 ]);
 
 export function registerDefaultActions(triggerSystem) {
@@ -143,6 +143,22 @@ export function registerDefaultActions(triggerSystem) {
       const promise = overlay.show(p);
       // await:false = 播放与后续步骤并行（例如全景淡入后再切场景）。
       return p?.await === false ? true : promise;
+    },
+
+    // ---- 战争迷雾命令（委托 FogOfWarSystem.executeCommand；参数无效或系统未挂载返回 false）----
+    'fogOfWar.command': (p, ctx) => {
+      const scene = ctx?.scene
+        || ctx?.sceneManager?.getCurrentScene?.()
+        || ctx?.sceneManager?.currentScene
+        || null;
+      const fog = scene?.fogOfWarSystem
+        || scene?.context?.systems?.fogOfWar
+        || ctx?.fogOfWarSystem
+        || ctx?.services?.fogOfWar
+        || null;
+      if (!fog || typeof fog.executeCommand !== 'function') return false;
+      // 原样透传 boolean 或 Promise<boolean>；TriggerSystem 对 legacy 动作统一 await Promise.resolve(pending)
+      return fog.executeCommand(p || {}, ctx);
     },
 
     // ---- 大地图内传送（同 region 内 chunk 间移动）----

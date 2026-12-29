@@ -49,6 +49,8 @@ class AIController {
     this.skillDirector = null;
     // 惰性敌对列表提供器（按需构建，不再每帧为全部实体预计算 O(N²) 敌对缓存）
     this.hostileProvider = null;
+    // 被动索敌可感知性钩子（由 AISystem 注入，例如战争迷雾 tactical 守卫）；缺省 null 表示不拦截
+    this.perceiveTarget = null;
     // 局部阻挡查询（AISystem 注入）：直线撞栅栏时扇面绕行，避免小兵顶着障碍原地卡死
     this.steerProbe = null;
   }
@@ -95,6 +97,16 @@ class AIController {
     // 子类实现
   }
 
+  /** 被动索敌可感知性守卫：未注入 perceiveTarget 时恒返回 true（原行为）。 */
+  _canPerceiveTarget(attacker, target) {
+    if (typeof this.perceiveTarget !== 'function') return true;
+    try {
+      return this.perceiveTarget(attacker, target) !== false;
+    } catch (_error) {
+      return true;
+    }
+  }
+
   /**
    * 查找最近的敌人
    * @param {Entity} entity - 实体
@@ -116,6 +128,8 @@ class AIController {
     let nearestDistance = detectionRange;
 
     for (const enemy of enemies) {
+      // 新目标搜寻守卫（如迷雾暗处不可被超远程白嫖锁定）；已锁定目标不走此函数，不会被打断
+      if (!this._canPerceiveTarget(entity, enemy)) continue;
       const enemyTransform = enemy.getComponent('transform');
       if (!enemyTransform) continue;
 
@@ -493,9 +507,9 @@ class DefensiveAI extends AIController {
       return;
     }
 
-    // 优先沿用同队分配的目标（同队 10 人集中消耗同一支敌对队伍）；目标失效才重新索敌
+    // 优先沿用同队分配的目标（同队 10 人集中消耗同一支敌对队伍）；目标失效或不可感知时才重新索敌
     const assigned = entity._npcAssignedTarget;
-    const nearestEnemy = assigned && !this.isTargetDead(assigned)
+    const nearestEnemy = assigned && !this.isTargetDead(assigned) && this._canPerceiveTarget(entity, assigned)
       ? assigned
       : this.findNearestEnemy(entity, allEntities, 300, hostileCache);
 
@@ -668,6 +682,7 @@ class SupportAI extends AIController {
     let lowestHpPercent = 1.0;
 
     for (const enemy of enemies) {
+      if (!this._canPerceiveTarget(entity, enemy)) continue;
       const enemyTransform = enemy.getComponent('transform');
       const enemyStats = enemy.getComponent('stats');
       
@@ -701,6 +716,7 @@ class SupportAI extends AIController {
 export class AISystem {
   constructor(options = {}) {
     this.aiControllers = new Map();
+    this.perceiveTarget = null;   // (attacker, target) => boolean 被动索敌守卫钩子（战争迷雾 tactical 注入）
     this.inactiveAI = new Map();
     this.lureTargets = new Map();
     // 敌人攻击编排调度器：按 aiProfile.attackActions 逐帧调度普攻与技能（含前摇 telegraph）
@@ -795,7 +811,33 @@ export class AISystem {
     controller.skillDirector = this.skillDirector;
     controller.hostileProvider = (entity, allEntities) => this._getHostiles(entity, allEntities);
     controller.steerProbe = (x, y) => this._isNavigationBlocked(x, y);
+    controller.perceiveTarget = this.perceiveTarget
+      ? (attacker, target) => this._canPerceiveTarget(attacker, target)
+      : null;
     return controller;
+  }
+
+  /**
+   * 注入被动索敌可感知性守卫（例如战争迷雾 tactical 下的 isEnemyUnitPerceivable）。
+   * 对后续新建控制器同样生效；传 null 撤销守卫恢复原行为。
+   */
+  setPerceiveTargetProvider(fn) {
+    this.perceiveTarget = typeof fn === 'function' ? fn : null;
+    const hook = this.perceiveTarget
+      ? (attacker, target) => this._canPerceiveTarget(attacker, target)
+      : null;
+    for (const controller of this.aiControllers.values()) {
+      if (controller) controller.perceiveTarget = hook;
+    }
+  }
+
+  _canPerceiveTarget(attacker, target) {
+    if (typeof this.perceiveTarget !== 'function') return true;
+    try {
+      return this.perceiveTarget(attacker, target) !== false;
+    } catch (_error) {
+      return true;
+    }
   }
 
   /** 暂停 AI 但保留期望类型，供可见休眠守卫稍后激活。 */
@@ -1032,7 +1074,7 @@ export class AISystem {
         if (!combat) continue;
         let current = entity._npcAssignedTarget;
         if (current && current.isDead !== true && current.isDying !== true
-          && current.npcSquad === targetSquad) continue;
+          && current.npcSquad === targetSquad && this._canPerceiveTarget(entity, current)) continue;
         const pickIndex = (Math.max(0, Number(entity.npcSquadSlot) || 0) + squad.order)
           % alive.length;
         let chosen = null;
@@ -1041,6 +1083,7 @@ export class AISystem {
           if (!candidate || candidate.isDead === true || candidate.isDying === true) continue;
           if (candidate.getComponent?.('commandState')?.stance === 'ambush') continue;
           if (isRearTargetLocked(entity, candidate, this.npcSquads)) continue;
+          if (!this._canPerceiveTarget(entity, candidate)) continue;
           chosen = candidate;
           break;
         }

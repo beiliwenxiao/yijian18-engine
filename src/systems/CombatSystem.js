@@ -236,6 +236,8 @@ export class CombatSystem {
     Logger.log('CombatSystem: Initialized');
       // 目标选择与查询（B3-11：实现已抽到 CombatTargetSelector；选中状态仍挂在本实例上）
     this.targetSelector = new CombatTargetSelector(this);
+    // 被动索敌可感知性钩子（可选，战争迷雾 tactical 注入）：仅作用于军队 AI 新目标搜索 findNearestEnemy
+    this.canPerceiveTarget = null;
     // 普攻执行与武器碰撞（B3-11：实现已抽到 CombatAttackResolver / CombatWeaponCollision）
     this.attackResolver = new CombatAttackResolver(this);
     this.weaponCollision = new CombatWeaponCollision(this);
@@ -1513,7 +1515,15 @@ export class CombatSystem {
    * @param {Array<Entity>} enemies - 敌军列表
    * @returns {Entity|null}
    */
-  findNearestEnemy(...args) { return this.targetSelector.findNearestEnemy(...args); }
+  findNearestEnemy(unit, enemies, ...rest) {
+    let candidates = enemies;
+    if (typeof this.canPerceiveTarget === 'function' && Array.isArray(enemies)) {
+      candidates = enemies.filter(enemy => {
+        try { return this.canPerceiveTarget(unit, enemy) !== false; } catch (_error) { return true; }
+      });
+    }
+    return this.targetSelector.findNearestEnemy(unit, candidates, ...rest);
+  }
 
   /**
    * 移动到目标

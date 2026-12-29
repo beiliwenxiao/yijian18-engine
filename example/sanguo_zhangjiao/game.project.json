@@ -151,6 +151,41 @@
         "maxBeams": 3
       },
       "transitionSpeed": 0.5
+    },
+    "fogOfWar": {
+      "enabled": false,
+      "mode": "off",
+      "cellSize": 64,
+      "updateHz": 10,
+      "fadeStep": 0.35,
+      "unexploredColor": [10, 14, 22],
+      "local": {
+        "playerRadius": 760,
+        "bannerRadius": 960,
+        "structureRadius": 700,
+        "meleeSenseRadius": 140,
+        "unexploredAlpha": 0.94,
+        "exploredAlpha": 0.48,
+        "ambushRevealFactorOpen": 0.55,
+        "ambushRevealFactorForest": 0.3,
+        "glowInExplored": false,
+        "teleportMarkerPierce": true
+      },
+      "strategic": {
+        "enabled": true,
+        "playerIntelRadius": 1200,
+        "bannerIntelRadius": 1500,
+        "armyIntelRadius": 900,
+        "structureIntelRadius": 1500,
+        "updateHz": 5,
+        "intelFreshSeconds": 60,
+        "intelStaleSeconds": 240,
+        "spotCooldownSeconds": 30,
+        "unexploredMapAlpha": 0.75,
+        "showStaleCountPrefix": "~",
+        "showEnemyHiddenCount": false
+      },
+      "exploreAreas": []
     }
   },
   "progression": {

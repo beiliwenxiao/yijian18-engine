@@ -327,12 +327,30 @@ export class SceneEntitySelection {
     return best?.entity || null;
   }
 
+  /** 战争迷雾显式门控：选中目标或悬停目标在不可见区域时不画地面框/头顶名称血条浮层。 */
+  _isTargetFogVisible(entity) {
+    if (!entity) return true;
+    const scene = this.scene || null;
+    const fog = scene?.context?.systems?.fogOfWar || scene?.fogOfWarSystem || null;
+    if (!fog || fog.config?.enabled === false) return true;
+    if (typeof fog.isLocalActive === 'function') {
+      if (!fog.isLocalActive()) return true;
+    } else if (fog.mode === 'off') {
+      return true;
+    }
+    const player = scene?.context?.player?.entity || scene?.playerEntity || null;
+    if (entity === player || entity?.type === 'player' || entity?.faction === 'ally' || entity?.faction === 'friendly') return true;
+    if (typeof fog.isEnemyEntityRenderable === 'function' && !fog.isEnemyEntityRenderable(entity)) return false;
+    const pos = this._entityWorldPosition(entity);
+    return pos && typeof fog.isVisible === 'function' ? fog.isVisible(pos.x, pos.y) : true;
+  }
+
   /** 世界空间渲染（相机变换段内调用）：选中淡黑框 + 悬停白框。 */
   renderGround(ctx) {
-    if (this.selectedEntity) {
+    if (this.selectedEntity && this._isTargetFogVisible(this.selectedEntity)) {
       this._renderFootEllipse(ctx, this.selectedEntity, SELECTION_COLOR, SELECTION_ALPHA, 1);
     }
-    if (this.hoverEntity && this.hoverEntity !== this.selectedEntity) {
+    if (this.hoverEntity && this.hoverEntity !== this.selectedEntity && this._isTargetFogVisible(this.hoverEntity)) {
       this._renderFootEllipse(ctx, this.hoverEntity, HOVER_COLOR, 0.5, 1);
     }
   }
@@ -340,7 +358,7 @@ export class SceneEntitySelection {
   /** 屏幕空间渲染：选中目标浮层（名称/血条/具体信息卡）+ 手柄右摇杆光标十字准星（非攻击瞄准期间）。 */
   renderScreen(ctx) {
     if (!ctx) return;
-    this._renderSelectedTargetOverlay(ctx);
+    if (this._isTargetFogVisible(this.selectedEntity)) this._renderSelectedTargetOverlay(ctx);
     if (!this.hoverScreen) return;
     const { x, y } = this.hoverScreen;
     const hovered = this.hoverEntity != null;

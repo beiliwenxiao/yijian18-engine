@@ -52,7 +52,9 @@ const CORE_EVENT_PARAMS = Object.freeze({
   'unit.orderCompleted': eventSchema({ unitId: { type: 'string', title: '军团 ID' }, orderType: { type: 'string', title: '战略令类型' } }),
   'unit.orderFailed': eventSchema({ unitId: { type: 'string', title: '军团 ID' }, orderType: { type: 'string', title: '战略令类型' }, code: { type: 'string', title: '失败码' } }),
   'unit.orderCancelled': eventSchema({ unitId: { type: 'string', title: '军团 ID' }, orderType: { type: 'string', title: '战略令类型' }, reason: { type: 'string', title: '结束原因', enum: ['cancel', 'replaced'] } }),
-  'army.tacticalCommandIssued': eventSchema({ armyId: { type: 'string', title: '军团 ID' }, kind: { type: 'string', title: '战术动作类型', enum: ['stance', 'move', 'ambush'] }, stance: { type: 'string', title: '姿态键' } })
+  'army.tacticalCommandIssued': eventSchema({ armyId: { type: 'string', title: '军团 ID' }, kind: { type: 'string', title: '战术动作类型', enum: ['stance', 'move', 'ambush'] }, stance: { type: 'string', title: '姿态键' } }),
+  'fogOfWar.areaFirstExplored': eventSchema({ regionId: { type: 'string', title: '区域 ID' }, areaId: { type: 'string', title: '探索区域 ID' }, x: { type: 'number', title: '区域中心世界 X' }, y: { type: 'number', title: '区域中心世界 Y' } }, ['regionId', 'areaId']),
+  'fogOfWar.enemySpotted': eventSchema({ unitId: { type: 'string', title: '军团 ID' }, factionId: { type: 'string', title: '势力 ID' }, x: { type: 'number', title: '发现位置世界 X' }, y: { type: 'number', title: '发现位置世界 Y' } }, ['unitId'])
 });
 
 const CORE_EVENT_IDENTITIES = Object.freeze({
@@ -66,7 +68,9 @@ const CORE_EVENT_IDENTITIES = Object.freeze({
   'character.levelUp': ['level'], playerSpecialFaint: ['sceneId'],
   'unit.orderIssued': ['unitId'], 'unit.orderCompleted': ['unitId'],
   'unit.orderFailed': ['unitId'], 'unit.orderCancelled': ['unitId'],
-  'army.tacticalCommandIssued': ['armyId']
+  'army.tacticalCommandIssued': ['armyId'],
+  'fogOfWar.areaFirstExplored': ['regionId', 'areaId'],
+  'fogOfWar.enemySpotted': ['unitId']
 });
 
 const EVENT_SOURCES = Object.freeze({
@@ -79,7 +83,9 @@ const EVENT_SOURCES = Object.freeze({
   'unit.orderCompleted': 'ArmyOrderSystem',
   'unit.orderFailed': 'ArmyOrderSystem',
   'unit.orderCancelled': 'ArmyOrderSystem',
-  'army.tacticalCommandIssued': 'SceneArmyCommandInputFlow'
+  'army.tacticalCommandIssued': 'SceneArmyCommandInputFlow',
+  'fogOfWar.areaFirstExplored': 'FogOfWarSystem',
+  'fogOfWar.enemySpotted': 'FogOfWarSystem'
 });
 
 const CORE_EVENTS = [
@@ -97,7 +103,8 @@ const CORE_EVENTS = [
   ['playerSpecialFaint', '剧情昏迷'],
   ['unit.orderIssued', '军团战略令下达'], ['unit.orderCompleted', '军团战略令完成'],
   ['unit.orderFailed', '军团战略令失败'], ['unit.orderCancelled', '军团战略令取消或覆盖'],
-  ['army.tacticalCommandIssued', '玩家战术指挥生效']
+  ['army.tacticalCommandIssued', '玩家战术指挥生效'],
+  ['fogOfWar.areaFirstExplored', '首次探索命名区域'], ['fogOfWar.enemySpotted', '战略军团进入情报视野']
 ].map(([value, label, spatial = false]) => Object.freeze({
   value,
   v: value,
@@ -109,6 +116,49 @@ const CORE_EVENTS = [
 }));
 
 const CORE_ACTION_PARAMS = Object.freeze({
+  'fogOfWar.command': {
+    type: 'object',
+    additionalProperties: true,
+    required: ['operation'],
+    properties: {
+      operation: {
+        type: 'string',
+        title: '迷雾操作',
+        enum: ['revealArea', 'addTempViewer', 'removeTempViewer', 'setGlobalReveal', 'setMode', 'resetExplored'],
+        default: 'revealArea'
+      },
+      areaId: { type: 'string', title: '命名探索区域 ID（可选，填了则用配置的区域中心与半径）' },
+      x: { type: 'number', title: '中心世界 X（世界坐标，与 areaId 二选一）' },
+      y: { type: 'number', title: '中心世界 Y（世界坐标，与 areaId 二选一）' },
+      radius: { type: 'number', title: '半径(px，revealArea/addTempViewer 使用，须 > 0)', minimum: 0 },
+      mode: {
+        type: 'string',
+        title: '揭开模式（revealArea 用）',
+        enum: ['explored', 'reveal'],
+        default: 'explored',
+        description: 'explored=永久点亮地形（显示暗色地貌，不显示敌军）；reveal=限时完全照亮（连伏兵一起显形，到期恢复暗色但保留地形探索）'
+      },
+      durationSeconds: { type: 'number', title: '持续秒数（临时视野源/限时揭开使用，>0 生效）', minimum: 0, default: 10 },
+      viewerId: { type: 'string', title: '临时视野源 ID（addTempViewer/removeTempViewer 必填）' },
+      followEntityId: { type: 'string', title: '跟随实体 ID（可选，填了则临时视野源每 tick 跟随该实体位置）' },
+      target: {
+        type: 'string',
+        title: '作用层',
+        enum: ['local', 'strategic', 'both'],
+        default: 'both'
+      },
+      enabled: { type: 'boolean', title: '开关（setGlobalReveal 用）', default: true },
+      writeExplored: { type: 'boolean', title: '是否把全图永久写入已探索存档（setGlobalReveal 用，默认 false 仅临时全亮）', default: false },
+      fogMode: {
+        type: 'string',
+        title: '迷雾模式（setMode 用：off 关 / visual 视觉雾 / tactical 战术雾）',
+        enum: ['off', 'visual', 'tactical'],
+        default: 'tactical'
+      },
+      clearIntel: { type: 'boolean', title: '重置探索时是否清空情报快照（resetExplored 用）', default: true },
+      waitForCompletion: { type: 'boolean', title: '等待持续效果结束再执行后续动作', default: false }
+    }
+  },
   'panorama.command': {
     type: 'object',
     additionalProperties: true,
@@ -157,7 +207,8 @@ const CORE_ACTIONS = [
   ['startQuest', '开始任务'], ['completeQuest', '完成任务'], ['showTip', '显示提示'],
   ['playSound', '播放音效'], ['playBgm', '播放 BGM'], ['spawnEnemy', '生成敌人'], ['wait', '等待'],
   ['parallel', '并行执行'], ['battleWin', '战斗胜利'], ['battleLose', '战斗失败'],
-  ['mount', '上载具/骑乘'], ['panorama.command', '全景 / 过场播放']
+  ['mount', '上载具/骑乘'], ['panorama.command', '全景 / 过场播放'],
+  ['fogOfWar.command', '战争迷雾命令']
 ].map(([value, label]) => Object.freeze({
   value,
   v: value,
@@ -178,7 +229,8 @@ const STANDARD_ACTION_LABELS = Object.freeze({
   'dialogue.command': '对话命令',
   'tutorial.command': '教学命令',
   'state.transaction': '状态事务',
-  'scenario.command': '场景编排命令'
+  'scenario.command': '场景编排命令',
+  'fogOfWar.command': '战争迷雾命令'
 });
 
 const STANDARD_CATALOG_ACTIONS = STANDARD_ACTION_DESCRIPTORS.map(descriptor => Object.freeze({

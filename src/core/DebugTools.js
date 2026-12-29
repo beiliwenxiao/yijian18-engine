@@ -108,9 +108,49 @@ export class DebugTools {
                 logger.downloadLogs('text');
                 this.logger.info('Logs exported');
             }
+
+            // F9 - 循环切换战争迷雾调试档位（normal → allExplored → off → normal，仅运行时，不写探索存档）
+            if (e.key === 'F9' && this.enabled) {
+                e.preventDefault();
+                this.cycleFogOfWarDebug();
+            }
         });
 
-        this.logger.info('Keyboard shortcuts set up (F3-F8)');
+        this.logger.info('Keyboard shortcuts set up (F3-F9)');
+    }
+
+    /**
+     * F9 循环切换当前场景战争迷雾调试覆盖档位（纯运行时 override，绝不写 explored 持久数组或 completedAreaIds）。
+     * @returns {string|null} 切换后的档位（未启用调试或当前场景无迷雾系统时返回 null）
+     */
+    cycleFogOfWarDebug() {
+        if (!this.enabled) return null;
+        const scene = this.gameEngine?.sceneManager?.getCurrentScene?.()
+            || this.gameEngine?.sceneManager?.currentScene
+            || this.gameEngine?.currentScene
+            || null;
+        const fog = scene?.fogOfWarSystem || scene?.context?.systems?.fogOfWar || null;
+        if (!fog || typeof fog.setDebugOverride !== 'function') {
+            this.logger.info('[Debug] 当前场景未启用战争迷雾，F9 跳过');
+            return null;
+        }
+
+        const order = ['normal', 'allExplored', 'off'];
+        const current = order.includes(fog.debugOverride) ? fog.debugOverride : 'normal';
+        const next = order[(order.indexOf(current) + 1) % order.length];
+        fog.setDebugOverride(next);
+        if (typeof fog.requestImmediateRefresh === 'function') fog.requestImmediateRefresh();
+
+        const labels = {
+            normal: '[Debug] 迷雾：正常（场景配置模式）',
+            allExplored: '[Debug] 迷雾：全亮预览（不写入探索存档）',
+            off: '[Debug] 迷雾：关闭渲染与过滤（对照检查）'
+        };
+        const label = labels[next];
+        if (typeof scene._showScreenTip === 'function') scene._showScreenTip(label);
+        else if (typeof scene.showTip === 'function') scene.showTip(label);
+        this.logger.info(label);
+        return next;
     }
 
     /**
@@ -290,7 +330,8 @@ export class DebugTools {
                 <strong>快捷键:</strong><br>
                 F3: 切换调试模式<br>
                 F4-F7: 切换显示选项<br>
-                F8: 导出日志
+                F8: 导出日志<br>
+                F9: 战争迷雾：正常 / 全亮预览 / 关闭（不写存档）
             </div>
             
             <div>

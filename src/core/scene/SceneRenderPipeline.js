@@ -16,13 +16,14 @@ import { LightGlowRenderer } from '../../rendering/LightGlowRenderer.js';
 import { OcclusionFadeController } from '../../rendering/OcclusionFade.js';
 import { ShadowRenderer } from '../../rendering/ShadowRenderer.js';
 import { HudCanvasCache } from '../../ui/HudCanvasCache.js';
+import { FogOfWarRenderer } from '../../rendering/FogOfWarRenderer.js';
 
 /** 物品发光源单帧上限（光晕 + 阴影点光源共用，防滥用拖垮阴影批量 pass）。 */
 const MAX_GLOW_SOURCES = 32;
 
 const WORLD_PHASE_NAMES = Object.freeze([
   'renderBackground', 'renderGroundMarkers', 'renderPickups',
-  'renderWorldObjects', 'renderWorldEffects'
+  'renderWorldObjects', 'renderWorldEffects', 'renderFogOfWar'
 ]);
 
 /** 天气 id → 中文显示名（时间/气候小窗用）。 */
@@ -97,9 +98,10 @@ export class SceneRenderPipeline {
     this.worldLayers = config?.worldLayers || [
       (scene, ctx) => scene.renderBackground(ctx),
       (_scene, ctx) => this._renderGroundMarkers(ctx),
-      (scene, ctx) => scene.renderPickupItems(ctx),
+      (scene, ctx) => this._renderPickups(scene, ctx),
       (scene, ctx) => scene.renderWorldObjects(ctx),
-      (_scene, ctx) => this._renderWorldEffects(ctx)
+      (_scene, ctx) => this._renderWorldEffects(ctx),
+      (_scene, ctx) => this._renderFogOfWar(ctx)
     ];
     this.screenLayers = config?.screenLayers || [
       (scene, ctx) => {
@@ -120,13 +122,11 @@ export class SceneRenderPipeline {
       },
       // 物品光晕必须画在时间蒙版之后：夜里光要"打穿"黑幕才看得见地面被照亮
       (_scene, ctx) => this._renderGlowHalos(ctx),
-      (scene, ctx) => this.context?.presentation?.skillEffects
-        ?.render?.(ctx, this.context?.camera?.instance || null),
-      (_scene) => this.context?.presentation?.combatEffects?.render?.(),
-      (_scene, ctx) => this.context?.presentation?.floatingTextManager
-        ?.render?.(ctx, this.context?.camera?.instance || null),
+      (_scene, ctx) => this._renderSkillEffects(ctx),
+      (_scene) => this._renderCombatEffects(),
+      (_scene, ctx) => this._renderFloatingTexts(ctx),
       (scene, ctx) => scene.tutorialSystem?.render(ctx),
-      (_scene, ctx) => this.context?.systems?.combat?.render?.(ctx),
+      (_scene, ctx) => this._renderCombatHud(ctx),
       // 军阵状态徽章 + 减员动画（模块 16 阶段 3）：按有效编制层级展示数量/共享 HP 池
       (scene, ctx) => scene.formationHud?.render?.(ctx),
       // 主将大旗指挥范围圈（模块 17）：只显示发号司令范围，不限制主将移动
@@ -272,6 +272,9 @@ export class SceneRenderPipeline {
     this._occlusionFade = new OcclusionFadeController();
     /** 参数化贴地阴影：实体批量 pass + 光照运行时（scene.lighting + 营火点光源） */
     this._shadowRenderer = new ShadowRenderer();
+    /** 局部战争迷雾离屏雾布（按需建 canvas，off 时零像素开销）；小地图通过 scene.fogOfWarRenderer 复用同一张雾布 */
+    this._fogOfWarRenderer = new FogOfWarRenderer();
+    this._viewBounds = null;
     /** 常驻 HUD 静态内容缓存：内容不变时每帧只 blit，不重复 fillText/stroke */
     this._timeWeatherCache = new HudCanvasCache();
     this._combatStateCache = new HudCanvasCache();
@@ -683,6 +686,7 @@ export class SceneRenderPipeline {
    */
   _pushGlowSource(x, y, glow, bounds) {
     const limit = this.context?.camera?.instance?.tacticalLod === true ? 8 : MAX_GLOW_SOURCES;
+    if (!this._isGlowFogAllowed(x, y)) return;
     if (this._glowSourceCount >= limit) return;
     const normalized = LightGlowRenderer.normalizeCached(glow);
     if (!normalized) return;
@@ -805,8 +809,19 @@ export class SceneRenderPipeline {
     this._occlusionFade.update(player, occluders);
   }
 
-  /** 入队前的无分配视野检测；边距覆盖名称、血条和高精灵。 @private */
+  /** 入队前的无分配视野检测；边距覆盖名称、血条和高精灵。仅影响渲染队列，不影响逻辑/碰撞/AI。@private */
   _isEntityVisible(entity) {
+    const fog = this._getActiveFogSystem();
+    if (fog) {
+      if (typeof fog.isEnemyEntityRenderable === 'function' && !fog.isEnemyEntityRenderable(entity)) {
+        return false;
+      }
+      // ECS 地面掉落物本体只在当前可见格显示，避免已探索暗区残留捡不到的幽灵装备贴图与名字
+      if (entity?.type === 'loot') {
+        const lootPos = entity.getComponent?.('transform')?.position || entity;
+        if (!fog.isVisible(lootPos?.x, lootPos?.y)) return false;
+      }
+    }
     const bounds = this._viewBounds;
     if (!bounds) return true;
     const position = entity?.getComponent?.('transform')?.position;
@@ -1017,8 +1032,11 @@ export class SceneRenderPipeline {
       if (playerPos) {
         let nearest = null;
         let nearestDistance = Infinity;
+        const enemyFog = this._getActiveFogSystem();
         for (const enemy of this.scene?.enemyEntities || []) {
           if (!enemy || enemy.isDead || enemy.isDying) continue;
+          // 不可见敌人的锁定红圈不泄露雾中位置
+          if (enemyFog && !enemyFog.isEnemyEntityRenderable(enemy)) continue;
           const position = enemy.getComponent?.('transform')?.position;
           if (!position) continue;
           const distance = Math.hypot(position.x - playerPos.x, position.y - playerPos.y);
@@ -1079,7 +1097,7 @@ export class SceneRenderPipeline {
     }
     combatSystem?.renderSkillRangeIndicators(ctx);
     // Boss 攻击预警（telegraph）：世界坐标虚线框，与玩家技能指示器同通道（相机变换已应用）
-    combatSystem?.renderAttackTelegraphs(ctx);
+    this._renderAttackTelegraphs(combatSystem, ctx);
     // 攻击范围定向扇形（战斗中显示的游戏 HUD，贴合 2.5D 椭圆，与近战命中判定同参）——
     // 开场/脱战后不画，进入战斗（附近有敌人或交战命中）即显示；
     // 例外：移动端拖动攻击键主动瞄准（sectorDirectionLocked）时保留瞄准反馈；
@@ -1096,6 +1114,222 @@ export class SceneRenderPipeline {
     }
     if (services.skills) services.skills.renderAimPreview(ctx);
     else scene.renderSkillAimPreview(ctx);
+  }
+
+  // ─── 局部战争迷雾（M1）渲染与显式信息门控 ─────────────────────────────
+
+  /** 当前生效的局部迷雾系统；未开启或 debugOverride==='off' 时返回 null（所有门控零副作用短路）。 */
+  _getActiveFogSystem() {
+    const context = this.context || this.scene?.context || null;
+    const fog = context?.systems?.fogOfWar || this.scene?.fogOfWarSystem || null;
+    if (!fog || fog.config?.enabled === false) return null;
+    if (typeof fog.isLocalActive === 'function') return fog.isLocalActive() ? fog : null;
+    return fog.mode !== 'off' ? fog : null;
+  }
+
+  /** 世界层最后一道：画三态雾布并补画穿透的任务金圈与已激活传送点光圈。 */
+  _renderFogOfWar(ctx) {
+    const fog = this._getActiveFogSystem();
+    if (!fog) return;
+    const camera = (this.context || this.scene?.context)?.camera?.instance || null;
+    const viewBounds = this._viewBounds || camera?.getViewBounds?.() || null;
+    if (!viewBounds) return;
+    fog.viewBounds = viewBounds; // 同步给「已被惊动」窗口做屏内判定
+    const renderer = this.scene?.fogOfWarRenderer
+      || (this.scene ? (this.scene.fogOfWarRenderer = this._fogOfWarRenderer) : this._fogOfWarRenderer);
+    renderer.drawWorldFog(ctx, viewBounds, fog);
+    this._renderFogPiercingMarkers(ctx, fog);
+  }
+
+  /**
+   * 穿透迷雾的地面指引光圈（世界坐标系，紧随雾布之后）：
+   * - 任务追踪金色光圈：取小地图同一份追踪投影 taskMarkers（当前场景），常显穿透；
+   * - 已激活传送点蓝色光圈：teleportMarkerPierce 开启且非战斗抑制时穿透；战斗激活时一律不画。
+   */
+  _renderFogPiercingMarkers(ctx, fog) {
+    const scene = this.scene;
+    const time = performance.now() / 1000;
+    const currentSceneId = scene?.currentSceneId || null;
+    const taskMarkers = Array.isArray(scene?.minimap?.taskMarkers) ? scene.minimap.taskMarkers : [];
+    const drawn = new Set();
+    for (let index = 0; index < taskMarkers.length; index += 1) {
+      const marker = taskMarkers[index];
+      if (marker?.sceneId && currentSceneId && String(marker.sceneId) !== String(currentSceneId)) continue;
+      const x = Number(marker?.x ?? marker?.position?.x);
+      const y = Number(marker?.y ?? marker?.position?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const key = `${Math.round(x)},${Math.round(y)}`;
+      if (drawn.has(key)) continue;
+      drawn.add(key);
+      GroundMarkerRenderer.renderGlowEllipse(ctx, {
+        x, y, radius: 32, color: '255, 213, 79', time
+      });
+    }
+
+    if (fog.config?.local?.teleportMarkerPierce === false) return;
+    const combatSystem = scene?.combatSystem || (scene?.context?.systems?.combat) || null;
+    const bindings = scene?._sceneTriggerBindings;
+    const combatActive = combatSystem?.isInCombat?.() === true || bindings?.isCombatActive?.() === true;
+    if (combatActive) return;
+    const anchors = typeof bindings?.getGroundMarkerAnchors === 'function'
+      ? bindings.getGroundMarkerAnchors()
+      : [];
+    for (let index = 0; index < anchors.length; index += 1) {
+      const anchor = anchors[index];
+      if (!anchor || anchor.kind !== 'travel') continue;
+      GroundMarkerRenderer.renderGlowEllipse(ctx, {
+        x: anchor.x, y: anchor.y, radius: anchor.radius || 28, color: '126, 199, 255', time
+      });
+    }
+  }
+
+  _withFilteredArray(owner, key, predicate, drawFn) {
+    if (!owner || !Array.isArray(owner[key])) {
+      drawFn();
+      return;
+    }
+    const original = owner[key];
+    owner[key] = original.filter(predicate);
+    try {
+      drawFn();
+    } finally {
+      owner[key] = original;
+    }
+  }
+
+  _withFilteredMap(owner, key, predicate, drawFn) {
+    if (!owner || !(owner[key] instanceof Map)) {
+      drawFn();
+      return;
+    }
+    const original = owner[key];
+    const filtered = new Map();
+    for (const entry of original) {
+      if (predicate(entry)) filtered.set(entry[0], entry[1]);
+    }
+    owner[key] = filtered;
+    try {
+      drawFn();
+    } finally {
+      owner[key] = original;
+    }
+  }
+
+  _isDamageAnchorFogVisible(item) {
+    const fog = this._getActiveFogSystem();
+    if (!fog || !item) return true;
+    if (item.entity && (item.entity.type === 'player' || item.entity === (this.context?.player?.entity))) return true;
+    const pos = item.position || item;
+    const x = Number(pos?.x);
+    const y = Number(pos?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return true;
+    return fog.isVisible(x, y);
+  }
+
+  _isGlowFogAllowed(x, y) {
+    const fog = this._getActiveFogSystem();
+    if (!fog || !Number.isFinite(x) || !Number.isFinite(y)) return true;
+    if (fog.isVisible(x, y)) return true;
+    return fog.config?.local?.glowInExplored === true && fog.isExplored(x, y);
+  }
+
+  _isTelegraphFogAllowed(telegraph) {
+    const fog = this._getActiveFogSystem();
+    if (!fog || !telegraph) return true;
+    const source = telegraph.attackerRef || telegraph.sourceEntity || telegraph.entity || null;
+    if (source) {
+      const playerEntity = (this.context || this.scene?.context)?.player?.entity || null;
+      if (source === playerEntity || source.type === 'player' || source.faction === 'ally' || source.faction === 'friendly') {
+        return true;
+      }
+      if (typeof fog.isEnemyEntityRenderable === 'function' && !fog.isEnemyEntityRenderable(source)) return false;
+      const pos = source.getComponent?.('transform')?.position || source;
+      return Number.isFinite(pos?.x) && Number.isFinite(pos?.y) ? fog.isVisible(pos.x, pos.y) : true;
+    }
+    const x = Number(telegraph.x ?? telegraph.position?.x);
+    const y = Number(telegraph.y ?? telegraph.position?.y);
+    return Number.isFinite(x) && Number.isFinite(y) ? fog.isVisible(x, y) : true;
+  }
+
+  _renderAttackTelegraphs(combatSystem, ctx) {
+    if (!combatSystem) return;
+    if (!this._getActiveFogSystem() || !(combatSystem.attackTelegraphs instanceof Map)) {
+      combatSystem.renderAttackTelegraphs(ctx);
+      return;
+    }
+    this._withFilteredMap(
+      combatSystem,
+      'attackTelegraphs',
+      entry => this._isTelegraphFogAllowed(entry?.[1]),
+      () => combatSystem.renderAttackTelegraphs(ctx)
+    );
+  }
+
+  _renderPickups(scene, ctx) {
+    if (!this._getActiveFogSystem()) {
+      scene.renderPickupItems(ctx);
+      return;
+    }
+    const fog = this._getActiveFogSystem();
+    const predicate = item => !item || fog.isVisible(Number(item.x), Number(item.y));
+    this._withFilteredArray(scene, 'pickupItems', predicate, () => {
+      this._withFilteredArray(scene, 'equipmentItems', predicate, () => scene.renderPickupItems(ctx));
+    });
+  }
+
+  _renderSkillEffects(ctx) {
+    const context = this.context || this.scene?.context;
+    const effects = context?.presentation?.skillEffects;
+    if (!effects) return;
+    const camera = context?.camera?.instance || null;
+    if (!this._getActiveFogSystem()) {
+      effects.render?.(ctx, camera);
+      return;
+    }
+    this._withFilteredArray(effects, 'projectiles', projectile => {
+      const pos = projectile?.position || projectile;
+      return pos ? this._isDamageAnchorFogVisible(pos) : true;
+    }, () => effects.render?.(ctx, camera));
+  }
+
+  _renderCombatEffects() {
+    const context = this.context || this.scene?.context;
+    const effects = context?.presentation?.combatEffects;
+    if (!effects) return;
+    if (!this._getActiveFogSystem()) {
+      effects.render?.();
+      return;
+    }
+    this._withFilteredArray(effects, 'damageNumbers', item => this._isDamageAnchorFogVisible(item), () => {
+      effects.render?.();
+    });
+  }
+
+  _renderFloatingTexts(ctx) {
+    const context = this.context || this.scene?.context;
+    const manager = context?.presentation?.floatingTextManager;
+    if (!manager) return;
+    const camera = context?.camera?.instance || null;
+    if (!this._getActiveFogSystem()) {
+      manager.render?.(ctx, camera);
+      return;
+    }
+    this._withFilteredArray(manager, 'texts', item => this._isDamageAnchorFogVisible(item), () => {
+      manager.render?.(ctx, camera);
+    });
+  }
+
+  _renderCombatHud(ctx) {
+    const context = this.context || this.scene?.context;
+    const combat = context?.systems?.combat || this.scene?.combatSystem || null;
+    if (!combat) return;
+    if (!this._getActiveFogSystem() || !Array.isArray(combat.damageNumbers)) {
+      combat.render?.(ctx);
+      return;
+    }
+    this._withFilteredArray(combat, 'damageNumbers', item => this._isDamageAnchorFogVisible(item), () => {
+      combat.render?.(ctx);
+    });
   }
 }
 

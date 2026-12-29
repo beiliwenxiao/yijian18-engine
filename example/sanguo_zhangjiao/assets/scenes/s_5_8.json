@@ -10,6 +10,26 @@
   "productionState": "playable",
   "previewOnly": false,
   "presentationProfile": "sanguo-zhangjiao-presentation-v1",
+  "fogOfWar": {
+    "enabled": true,
+    "mode": "tactical",
+    "exploreAreas": [
+      {
+        "id": "fog_s58_stump_glade",
+        "label": "林间岔口空地",
+        "x": 11260,
+        "y": 3900,
+        "radius": 120
+      },
+      {
+        "id": "fog_s58_east_thicket",
+        "label": "东口北侧灌丛",
+        "x": 11420,
+        "y": 3700,
+        "radius": 110
+      }
+    ]
+  },
   "composition": {
     "complexity": "low",
     "focalPoint": "s58-crossroad-stump",

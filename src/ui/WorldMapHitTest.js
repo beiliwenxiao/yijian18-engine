@@ -99,10 +99,13 @@ export function hitEncounter(encounterRects, x, y) {
  * @param {number} x - 点击屏幕 x
  * @param {number} y - 点击屏幕 y
  * @param {number} radius - 命中半径
+ * @param {{canHit?:Function}} [options] - 可选可命中谓词（默认缺省全过，旧调用行为不变）
  */
-export function findMarker(candidates, project, x, y, radius) {
+export function findMarker(candidates, project, x, y, radius, options = {}) {
+  const canHit = typeof options?.canHit === 'function' ? options.canHit : null;
   let best = null;
   for (const marker of candidates || []) {
+    if (canHit && !canHit(marker)) continue;
     const screen = project(marker);
     if (!screen) continue;
     const distance = Math.hypot(screen.x - x, screen.y - y);

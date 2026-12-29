@@ -219,6 +219,9 @@ export class WorldMapPanel extends UIElement {
     /** Shift 修饰键状态（Shift+点军团旗 = 加入/移出多选） */
     this._shiftHeld = false;
   
+    // 模块 C 战略情报迷雾：惰性 provider（返回 FogOfWarSystem 或 null），由场景装配注入
+    this.fogOfWarProvider = typeof options.fogOfWarProvider === 'function' ? options.fogOfWarProvider : null;
+
     // 绘制表现层（B3-12 残余：canvas 渲染实现已抽到 WorldMapRenderer；字段仍挂在本实例上）
     this.renderer = new WorldMapRenderer(this);
   }
@@ -342,6 +345,8 @@ export class WorldMapPanel extends UIElement {
       || this._logicNodes.find(entry => String(entry?.id) === wanted)
       || null;
     if (!marker) return false;
+    // 非己方非 live 军团（残影/隐藏）不允许被外部跳转账中定位，防泄露其实时坐标
+    if (!this._isMarkerFogClickable(marker)) return false;
     // 居中视口：标记的地图坐标置于视口中央（与 _centerOnPlayer 同式）
     if (this._mapWidth > 0) {
       const map = this.worldToMap(marker.x, marker.y);
@@ -1168,18 +1173,21 @@ export class WorldMapPanel extends UIElement {
   _refreshArmies() {
     const raw = this._providers.getArmyStates?.();
     const list = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
+    const fog = this._getFogSystem();
+    const playerFactionId = this._providers.getPlayerFactionId?.() ?? null;
     this._armies = [];
     for (const state of list) {
-      const x = Number(state?.position?.x);
-      const y = Number(state?.position?.y);
+      const x = Number(state?.position?.x ?? state?.x);
+      const y = Number(state?.position?.y ?? state?.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       const roster = state.roster && typeof state.roster === 'object' ? state.roster : {};
       const morale = Number(state.morale);
-      this._armies.push({
+      const marker = {
         id: String(state.id || state.armyId || ''),
         kind: 'army',
         name: state.name || String(state.id || ''),
         factionId: state.factionId || '',
+        // 保留真实 x/y 供逻辑查找；情报快照坐标只存于只读 _fogView，绝不覆盖 x/y（防污染己方逻辑）
         x,
         y,
         route: state.route || null,
@@ -1188,11 +1196,16 @@ export class WorldMapPanel extends UIElement {
         morale: Number.isFinite(morale) ? morale : null,
         aliveCount: Array.isArray(roster.unitIds)
           ? roster.unitIds.length
-          : Math.max(0, Math.floor(Number(roster.count) || 0)),
+          : Math.max(0, Math.floor(Number(roster.count ?? state.aliveCount) || 0)),
         deadCount: Array.isArray(roster.dead) ? roster.dead.length : 0,
         hiddenCount: Math.max(0, Math.floor(Number(state.scouting?.hiddenCount) || 0)),
-        siege: state.siege && typeof state.siege === 'object' ? state.siege : null
-      });
+        siege: state.siege && typeof state.siege === 'object' ? state.siege : null,
+        _fogView: null
+      };
+      if (fog && typeof fog.getStrategicMarkerView === 'function') {
+        marker._fogView = fog.getStrategicMarkerView(marker, playerFactionId);
+      }
+      this._armies.push(marker);
     }
     // 多选失效清理：已歼灭/合流的军团自动移出选择集（每次刷新后）
     if (this._selection && this._selection.size > 0) {
@@ -1205,6 +1218,49 @@ export class WorldMapPanel extends UIElement {
         this._pendingBatchOrder = null;
         this._deployMenuOpen = false;
       }
+    }
+
+    // 模块 C 开启时：非己方选中项一旦失去 live 情报自动解锁/清理并单次提示（防刷屏）
+    if (fog) {
+      const byId = new Map(this._armies.map(army => [String(army.id), army]));
+      let lostLock = false;
+      if (this._selection && this._selection.size > 0) {
+        for (const id of Array.from(this._selection)) {
+          const marker = byId.get(String(id));
+          if (marker && !this._isOwnArmyMarker(marker) && marker._fogView?.mode !== 'live') {
+            this._selection.delete(String(id));
+            lostLock = true;
+          }
+        }
+        if (lostLock) {
+          this._selectionExpanded = false;
+          this._pendingBatchOrder = null;
+          this._deployMenuOpen = false;
+        }
+      }
+      if (this._selected?.kind === 'army') {
+        const refreshed = byId.get(String(this._selected.id)) || null;
+        if (!refreshed) {
+          this._selected = null;
+          if (this._ring?.visible) this._ring.close();
+        } else if (!this._isOwnArmyMarker(refreshed) && refreshed._fogView?.mode !== 'live') {
+          this._selected = null;
+          if (this._ring?.visible) this._ring.close();
+          this._overlay = null;
+          lostLock = true;
+        } else {
+          this._selected = refreshed;
+        }
+      }
+      if (this._overlay) {
+        const overlayArmy = byId.get(String(this._overlay.armyId)) || null;
+        if (!overlayArmy) this._overlay = null;
+        else if (!this._isOwnArmyMarker(overlayArmy) && overlayArmy._fogView?.mode === 'hidden') {
+          this._overlay = null;
+          lostLock = true;
+        }
+      }
+      if (lostLock) this._showMapToast('目标脱离侦察，已丢失锁定');
     }
   }
 
@@ -1243,7 +1299,9 @@ export class WorldMapPanel extends UIElement {
       ? this._cities.map(city => ({ ...city, kind: 'city' }))
       : [];
     const candidates = [...this._armies, ...this._npcs, ...this._logicNodes, ...legacies];
-    return findMarker(candidates, marker => this._markerScreen(marker), x, y, MARKER_HIT_RADIUS);
+    return findMarker(candidates, marker => this._markerScreen(marker), x, y, MARKER_HIT_RADIUS, {
+      canHit: marker => this._isMarkerFogClickable(marker)
+    });
   }
 
   /**
@@ -1251,6 +1309,7 @@ export class WorldMapPanel extends UIElement {
    * 否则正常打开指令环。目标坐标只取自标记，不做任何通行/可达判定。
    */
   _handleMarkerClick(marker) {
+    if (!marker || !this._isMarkerFogClickable(marker)) return;
     // 建筑 NPC：不打开指令环，直接交给宿主打开同一套对话（未解锁由宿主给提示）。
     if (marker?.kind === 'npc') {
       this._ring.close();
@@ -1262,6 +1321,12 @@ export class WorldMapPanel extends UIElement {
     // 面板外入口（G 军团面板「出征→攻击/攻城/围城/劫掠」）待选目标：点中标记即下达
     const awaitTarget = this._awaitTargetOrder;
     if (awaitTarget) {
+      if (!this._canTargetMarkerForOrder(awaitTarget.order, marker)) {
+        this._showMapToast(awaitTarget.order === 'attack'
+          ? '目标脱离侦察或未探索，无法锁定攻击'
+          : '目标已不可作为该指令锁定点');
+        return;
+      }
       this._awaitTargetOrder = null;
       this._ring.close();
       this._selected = null;
@@ -1279,6 +1344,12 @@ export class WorldMapPanel extends UIElement {
     // 多选批量军令待选目标：点中标记即向所选军团逐条下达（共享目标允许）
     const pendingBatch = this._pendingBatchOrder;
     if (pendingBatch) {
+      if (!this._canTargetMarkerForOrder(pendingBatch.key, marker)) {
+        this._showMapToast(pendingBatch.key === 'attack'
+          ? '目标脱离侦察或未探索，无法锁定攻击'
+          : '目标已不可作为该指令锁定点');
+        return;
+      }
       this._pendingBatchOrder = null;
       this._issueBatchCommand(pendingBatch.key, {
         target: { x: marker.x, y: marker.y, nodeId: marker.id || null },
@@ -1289,6 +1360,12 @@ export class WorldMapPanel extends UIElement {
     }
     const pending = this._pendingOrder;
     if (pending) {
+      if (!this._canTargetMarkerForOrder(pending.key, marker)) {
+        this._showMapToast(pending.key === 'attack'
+          ? '目标脱离侦察或未探索，无法锁定攻击'
+          : '目标已不可作为该指令锁定点');
+        return;
+      }
       this._pendingOrder = null;
       this.onCommand?.({
         marker: pending.marker,
@@ -1339,12 +1416,27 @@ export class WorldMapPanel extends UIElement {
    * 运输、伏兵、扎营不在大地图环列出（目录 `mapRing:false`）：运输在营地调度页，伏兵归场景战术，扎营走场景正式选址。
    */
   _ringTabs() {
-    return buildWorldMapRingTabs();
+    return this._filterAttackMenuItems(buildWorldMapRingTabs(), this._selected);
   }
 
   /** 出征二级环页签（默认项=行军，列首位；由军令目录派生）。 */
   _expeditionTabs() {
-    return buildWorldMapExpeditionTabs();
+    return this._filterAttackMenuItems(buildWorldMapExpeditionTabs(), this._selected);
+  }
+
+  /**
+   * 模块 C 菜单项生成过滤：当当前选中对象本身不可作为 `attack` 目标（如残影/未探索）时，
+   * 指令环页签内不生成 `attack` 项；对己方与已探索固定城池不裁剪。
+   */
+  _filterAttackMenuItems(tabs, targetMarker) {
+    const fog = this._getFogSystem();
+    if (!fog || !Array.isArray(tabs) || !targetMarker || this._isAttackOrderTargetAllowed(targetMarker)) {
+      return tabs;
+    }
+    return tabs.map(tab => {
+      if (!tab || !Array.isArray(tab.items) || !tab.items.some(item => item?.key === 'attack')) return tab;
+      return { ...tab, items: tab.items.filter(item => item?.key !== 'attack') };
+    });
   }
 
   /** 外部下令人口（行军/攻击/军团调度）共用前置：保证地图已打开且清掉上一次未完成的点选态。 */
@@ -1375,7 +1467,7 @@ export class WorldMapPanel extends UIElement {
     this._prepareExternalOrder();
     this._refreshArmies();
     const marker = (this._armies || []).find(army => String(army.id) === String(unitId || '')) || null;
-    if (!marker) {
+    if (!marker || !this._isMarkerFogClickable(marker)) {
       if (this.visible) this._centerOnPlayer();
       return { ok: false, code: 'armyMarkerNotFound' };
     }
@@ -1413,13 +1505,16 @@ export class WorldMapPanel extends UIElement {
   /** 手柄 LB/RB 切军团：轮换选中军团旗并打开其指令环。 */
   _cycleArmyMarker(direction = 1) {
     if (!Array.isArray(this._armies) || this._armies.length === 0) return false;
+    const fog = this._getFogSystem();
+    const pool = fog ? this._armies.filter(army => this._isMarkerFogClickable(army)) : this._armies;
+    if (pool.length === 0) return false;
     const currentIndex = this._selected?.kind === 'army'
-      ? this._armies.findIndex(army => String(army.id) === String(this._selected.id))
+      ? pool.findIndex(army => String(army.id) === String(this._selected.id))
       : -1;
     let nextIndex;
-    if (currentIndex < 0) nextIndex = direction > 0 ? 0 : this._armies.length - 1;
-    else nextIndex = (currentIndex + direction + this._armies.length) % this._armies.length;
-    const marker = this._armies[nextIndex];
+    if (currentIndex < 0) nextIndex = direction > 0 ? 0 : pool.length - 1;
+    else nextIndex = (currentIndex + direction + pool.length) % pool.length;
+    const marker = pool[nextIndex];
     if (!marker) return false;
     this._focusMarkerOnMap(marker);
     this._selectMarker(marker);
@@ -1464,6 +1559,10 @@ export class WorldMapPanel extends UIElement {
     }
     // 攻击/攻城/围城/劫掠：需要目标地点——收起指令环进入一次点选（下一次点标记即目标）
     if (action.type === 'markerTarget') {
+      if (action.key === 'attack' && this._selected && !this._isAttackOrderTargetAllowed(this._selected)) {
+        this._showMapToast('目标当前不可作为攻击目标（非实时侦察或残影）');
+        return;
+      }
       this._pendingOrder = { marker: this._selected, key: action.key };
       this._ring.close();
       return;
@@ -2094,7 +2193,7 @@ export class WorldMapPanel extends UIElement {
 
   /** 将视口居中到标记；select=true 时打开指令环（军团行）。 */
   _focusMarker(marker, { select = false } = {}) {
-    if (!marker) return false;
+    if (!marker || !this._isMarkerFogClickable(marker)) return false;
     if (this._mapWidth > 0 && this._mapHeight > 0) {
       const map = this.worldToMap(marker.x, marker.y);
       this._scrollX = map.x - this._viewport.width / 2;
@@ -2104,6 +2203,79 @@ export class WorldMapPanel extends UIElement {
     if (select) this._selectMarker(marker);
     else this._selected = marker;
     return true;
+  }
+
+  /** 当前生效的战略情报迷雾系统（未开启模块 C 时返回 null，所有读取处走原行为兜底）。 */
+  _getFogSystem() {
+    let fog = null;
+    try {
+      fog = typeof this.fogOfWarProvider === 'function'
+        ? this.fogOfWarProvider()
+        : this._providers?.getFogOfWarSystem?.();
+    } catch (_error) {
+      return null;
+    }
+    if (!fog) return null;
+    if (typeof fog.isStrategicActive === 'function') return fog.isStrategicActive() ? fog : null;
+    if (!fog.config?.enabled || fog.config?.strategic?.enabled === false || fog.mode === 'off') return null;
+    return fog;
+  }
+
+  /** 是否与 `_ownArmies()` 同口径的己方军团判定。 */
+  _isOwnArmyMarker(marker) {
+    if (!marker || marker.kind !== 'army') return false;
+    const playerFaction = this._providers.getPlayerFactionId?.() || null;
+    if (playerFaction == null) return true;
+    return String(marker.factionId || '') === String(playerFaction);
+  }
+
+  /** 是否允许在地图上被点中/循环选中（残影 snapshot 与隐藏 hidden 不可点，未探索静态站点不可点）。 */
+  _isMarkerFogClickable(marker) {
+    if (!marker) return false;
+    const fog = this._getFogSystem();
+    if (!fog) return true;
+    if (marker.kind === 'army') {
+      if (this._isOwnArmyMarker(marker)) return true;
+      const view = marker._fogView || null;
+      return !view || view.mode === 'live';
+    }
+    if (marker.kind === 'npc') return true;
+    return fog.isExplored(Number(marker.x), Number(marker.y));
+  }
+
+  /**
+   * 对指定目标能否提供 `attack` 菜单项/指令（UI 生成侧判断）：
+   * - 己方与模块 C 关闭：恒 true（原行为）；
+   * - 非己方机动军团：仅 `_fogView.canAttack === true`（即 live）允许，残影/隐藏 false；
+   * - 固定城池/关隘/站点：只要 `isExplored` 即允许（不受军团情报快照限制，D14）。
+   */
+  _isAttackOrderTargetAllowed(targetMarker) {
+    if (!targetMarker) return false;
+    const fog = this._getFogSystem();
+    if (!fog) return true;
+    if (targetMarker.kind === 'army') {
+      if (this._isOwnArmyMarker(targetMarker)) return true;
+      const view = targetMarker._fogView || null;
+      if (!view) return true;
+      return view.mode === 'live' && view.canAttack === true;
+    }
+    return fog.isExplored(Number(targetMarker.x), Number(targetMarker.y));
+  }
+
+  /** 点击地图标记消费 `_awaitTargetOrder` / `_pendingBatchOrder` / `_pendingOrder` 前的防御性校验。 */
+  _canTargetMarkerForOrder(orderKey, targetMarker) {
+    if (!targetMarker) return false;
+    const fog = this._getFogSystem();
+    if (!fog) return true;
+    if (targetMarker.kind === 'army') {
+      if (this._isOwnArmyMarker(targetMarker)) return true;
+      const key = String(orderKey || '');
+      if (key === 'attack') return this._isAttackOrderTargetAllowed(targetMarker);
+      // 其余点标记攻击类军令（assault/siege/raid）同样不允许打向残影军团
+      const view = targetMarker._fogView || null;
+      return !view || view.mode === 'live';
+    }
+    return fog.isExplored(Number(targetMarker.x), Number(targetMarker.y));
   }
 
   /** 己方军团（玩家势力未知时退回全部；与军团抽屉口径一致）。 */

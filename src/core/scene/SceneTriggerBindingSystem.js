@@ -397,7 +397,9 @@ export class SceneTriggerBindingSystem {
       markers.push(Object.freeze({
         x: anchor.x,
         y: anchor.y,
-        radius
+        radius,
+        // 区分显式传送点与普通目标锚点（供战争迷雾穿透规则判断是否受战斗抑制与开关约束）
+        kind: hasTravelMetadata ? 'travel' : 'anchor'
       }));
     }
     return markers;

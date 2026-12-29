@@ -4025,5 +4025,46 @@
       "params": {},
       "type": "s02.recruit.atBanner"
     }
+  },
+  {
+    "do": [
+      {
+        "action": "showTip",
+        "params": {
+          "text": "你踏入了林间岔口！前方灌丛视线不明，为你限时照亮 6 秒……"
+        },
+        "stepId": "fog-s58-notice"
+      },
+      {
+        "action": "fogOfWar.command",
+        "params": {
+          "areaId": "fog_s58_east_thicket",
+          "durationSeconds": 6,
+          "mode": "reveal",
+          "operation": "revealArea",
+          "radius": 280,
+          "target": "local",
+          "waitForCompletion": true
+        },
+        "stepId": "fog-s58-reveal-camp"
+      },
+      {
+        "action": "showTip",
+        "params": {
+          "text": "限时照明结束，已探索的地形轮廓保留在迷雾中。"
+        },
+        "stepId": "fog-s58-after-reveal"
+      }
+    ],
+    "id": "trg_fog_s58_first_explore_demo",
+    "name": "战争迷雾灰度示例（s_5_8 林间小径）：首次踏入岔口空地 → 提示并限时照亮北侧灌丛",
+    "once": true,
+    "when": {
+      "params": {
+        "areaId": "fog_s58_stump_glade",
+        "regionId": "mainland"
+      },
+      "type": "fogOfWar.areaFirstExplored"
+    }
   }
 ]

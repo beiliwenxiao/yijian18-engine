@@ -86,6 +86,41 @@ const NODE_KIND_GLYPHS = Object.freeze({
   village: '村'
 });
 const terrainColor = terrain => TERRAIN_COLORS[terrain] || null;
+
+/** 快照残影粗粒度指令中文映射（只显示最后已知类型，不泄露目的地/路线细节）。 */
+const SNAPSHOT_ORDER_LABELS = Object.freeze({
+  move: '行军', march: '行军', attack: '进攻', assault: '攻城', siege: '围城', raid: '劫掠',
+  ambush: '埋伏', camp: '扎营', defend: '驻守', hold: '驻守', garrison: '驻守',
+  retreat: '撤退', transport: '运输'
+});
+
+/**
+ * 纯函数：填充战略墨雾像素缓冲（供离屏 canvas 与 Node 纯测试共用）。
+ * 未探索格（explored[i]===0）写 rgba(unexploredColor, unexploredMapAlpha)；
+ * 已探索格（explored[i]===1）写 rgba(0,0,0,0) 全透明，保证通行色底图 100% 不被压暗（D11）。
+ */
+export function fillStrategicFogImageData(data, explored, size, color, unexploredMapAlpha) {
+  if (!data || !explored || !(size > 0)) return false;
+  const rgb = Array.isArray(color) ? color : [10, 14, 22];
+  const alphaByte = Math.max(0, Math.min(255, Math.round((Number(unexploredMapAlpha) || 0) * 255)));
+  const count = Math.min(size, explored.length, Math.floor(data.length / 4));
+  for (let i = 0; i < count; i += 1) {
+    const offset = i * 4;
+    if (explored[i] === 0) {
+      data[offset] = rgb[0] | 0;
+      data[offset + 1] = rgb[1] | 0;
+      data[offset + 2] = rgb[2] | 0;
+      data[offset + 3] = alphaByte;
+    } else {
+      data[offset] = 0;
+      data[offset + 1] = 0;
+      data[offset + 2] = 0;
+      data[offset + 3] = 0;
+    }
+  }
+  return true;
+}
+
 export const PAD = 24;
 export const HEADER_H = 54;
 export const DEPLOY_SLOT_LABELS = Object.freeze({ front: '前', mid: '中', rear: '后' });
@@ -101,6 +136,156 @@ export class WorldMapRenderer {
   /** @param {WorldMapPanel} panel 大地图面板宿主（读写其状态字段与布局/数据方法） */
   constructor(panel) {
     this.panel = panel;
+    // 战略墨雾离屏缓存（cols×rows，1 格 1 texel，仅 exploredRevision/配置变化时重刷像素）
+    this._fogCanvas = null;
+    this._fogCtx = null;
+    this._fogImageData = null;
+    this._fogWidth = 0;
+    this._fogHeight = 0;
+    this._fogKey = '';
+    this._fogExploredRef = null;
+  }
+
+  _resolveFogSystem() {
+    const host = this.panel;
+    return typeof host?._getFogSystem === 'function' ? host._getFogSystem() : null;
+  }
+
+  _isPointExplored(wx, wy) {
+    const fog = this._resolveFogSystem();
+    return fog && typeof fog.isExplored === 'function' ? fog.isExplored(wx, wy) : true;
+  }
+
+  _isOwnArmy(host, army) {
+    if (typeof host?._isOwnArmyMarker === 'function') return host._isOwnArmyMarker(army);
+    const pf = host?._providers?.getPlayerFactionId?.();
+    return pf == null ? true : String(army?.factionId || '') === String(pf);
+  }
+
+  _isOwnSiteFog(host, node) {
+    const pf = host?._providers?.getPlayerFactionId?.();
+    return pf != null && String(node?.factionId || '') === String(pf);
+  }
+
+  _ensureFogOffscreen(cols, rows) {
+    if (this._fogCanvas && this._fogWidth === cols && this._fogHeight === rows && this._fogImageData) {
+      return true;
+    }
+    const canCreateDom = typeof document !== 'undefined' && typeof document.createElement === 'function';
+    const canCreateOffscreen = typeof OffscreenCanvas !== 'undefined';
+    if (!this._fogCanvas && !canCreateDom && !canCreateOffscreen) return false;
+    const canvas = this._fogCanvas || (canCreateDom ? document.createElement('canvas') : new OffscreenCanvas(cols, rows));
+    canvas.width = cols;
+    canvas.height = rows;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    this._fogCanvas = canvas;
+    this._fogCtx = ctx;
+    this._fogWidth = cols;
+    this._fogHeight = rows;
+    this._fogImageData = typeof ctx.createImageData === 'function'
+      ? ctx.createImageData(cols, rows)
+      : ctx.getImageData(0, 0, cols, rows);
+    this._fogKey = '';
+    this._fogExploredRef = null;
+    return Boolean(this._fogImageData);
+  }
+
+  _syncFogCanvas(snapshot) {
+    const cols = snapshot?.cols;
+    const rows = snapshot?.rows;
+    if (!(cols > 0 && rows > 0) || !snapshot.explored) return null;
+    if (!this._ensureFogOffscreen(cols, rows)) return null;
+    const key = `${snapshot.exploredRevision}|${snapshot.unexploredMapAlpha}|${(snapshot.unexploredColor || []).join(',')}`;
+    if (key !== this._fogKey || snapshot.explored !== this._fogExploredRef) {
+      fillStrategicFogImageData(
+        this._fogImageData.data,
+        snapshot.explored,
+        cols * rows,
+        snapshot.unexploredColor,
+        snapshot.unexploredMapAlpha
+      );
+      this._fogCtx.putImageData(this._fogImageData, 0, 0);
+      this._fogKey = key;
+      this._fogExploredRef = snapshot.explored;
+    }
+    return this._fogCanvas;
+  }
+
+  /** 单次 9 参 drawImage 把墨雾布映射到目标屏幕矩形（普通 source-over，不用 filter/destination-out）。 */
+  _blitFogCanvas(ctx, snapshot, screenLeft, screenTop, screenRight, screenBottom) {
+    if (!(screenRight > screenLeft && screenBottom > screenTop)) return false;
+    const canvas = this._syncFogCanvas(snapshot);
+    if (!canvas) return false;
+    ctx.save();
+    try {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(
+        canvas,
+        0, 0, snapshot.cols, snapshot.rows,
+        screenLeft, screenTop, screenRight - screenLeft, screenBottom - screenTop
+      );
+      return true;
+    } finally {
+      ctx.restore();
+    }
+  }
+
+  /** 主地图墨雾：在底图/通行色/网格/场景文字之后、路线/粮道/图标/旗子之前画一次。 */
+  _renderStrategicFogLayer(ctx) {
+    const host = this.panel;
+    const fog = this._resolveFogSystem();
+    if (!fog || typeof fog.getExploredFogSnapshot !== 'function') return;
+    const snapshot = fog.getExploredFogSnapshot();
+    if (!snapshot) return;
+    const { originX, originY, cellSize, cols, rows } = snapshot;
+    const tlMap = host.worldToMap(originX, originY);
+    const brMap = host.worldToMap(originX + cols * cellSize, originY + rows * cellSize);
+    const tl = host.mapToScreen(tlMap.x, tlMap.y);
+    const br = host.mapToScreen(brMap.x, brMap.y);
+    this._blitFogCanvas(ctx, snapshot, tl.x, tl.y, br.x, br.y);
+  }
+
+  /** snapshot 残影旗：只取 view.x/y 换算屏幕位置，不画路线/交战环/绿点/选中圈。 */
+  _renderSnapshotArmyFlag(ctx, host, army, view) {
+    const screen = host._markerScreen({ x: view.x, y: view.y });
+    if (!host._inViewport(screen.x, screen.y, 24)) return;
+    const fog = this._resolveFogSystem();
+    const prefix = String(fog?.config?.strategic?.showStaleCountPrefix ?? '~');
+    const color = CITY_FACTION_COLORS[army.factionId] || CITY_DEFAULT_COLOR;
+    const name = String(army.name || army.id || '');
+    const count = Math.max(0, Math.floor(Number(view.aliveCount) || 0));
+    const flagText = `${name} ${prefix}${count}${view.isStale ? '·旧' : ''}`;
+
+    ctx.save();
+    try {
+      ctx.globalAlpha = view.isStale ? 0.35 : 0.62;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(screen.x, screen.y + 4);
+      ctx.lineTo(screen.x, screen.y - 15);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(screen.x, screen.y - 15);
+      ctx.lineTo(screen.x + 11, screen.y - 11);
+      ctx.lineTo(screen.x, screen.y - 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#d8d0be';
+      ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(flagText, screen.x + 13, screen.y - 11);
+      // 最后已知位置锚点：3px 空心灰圆点（不画红环/绿点）
+      ctx.strokeStyle = 'rgba(205, 205, 205, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, 3, 0, Math.PI * 2);
+      ctx.stroke();
+    } finally {
+      ctx.restore();
+    }
   }
 
   render(ctx) {
@@ -225,6 +410,19 @@ export class WorldMapRenderer {
       host._overlay = null;
       return;
     }
+    // 模块 C 情报脱敏：_fogView 为 null（模块 C 未开启）或 mode==='live' 己方时保持原展示口径
+    const view = army._fogView || null;
+    if (view && view.mode === 'hidden') {
+      host._overlay = null;
+      return;
+    }
+    const isSnapshotView = Boolean(view && view.mode === 'snapshot');
+    const isOwnArmy = this._isOwnArmy(host, army);
+    const fogSys = this._resolveFogSystem();
+    const showEnemyHiddenCount = fogSys?.config?.strategic?.showEnemyHiddenCount === true;
+    const hideEnemyHiddenCount = view != null && !isOwnArmy && !showEnemyHiddenCount;
+    const isEnemyLiveGated = Boolean(view && view.mode === 'live' && !isOwnArmy);
+    const staleCountPrefix = String(fogSys?.config?.strategic?.showStaleCountPrefix ?? '~');
     const summary = host._armySummaryFor(army.id);
     const rect = host._overlayRect();
     ctx.save();
@@ -270,21 +468,32 @@ export class WorldMapRenderer {
       cursorY += 22;
     };
 
-    drawRow('主将：', summary?.commanderText || '——');
+    if (isSnapshotView) {
+      ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#e8c766';
+      ctx.textAlign = 'left';
+      ctx.fillText('情报残影 · 位置为最后侦察位置，非实时', rowLeft, rect.y + 35, rowWidth);
+    }
+    drawRow('主将：', isSnapshotView ? (summary?.commanderText || army.name || '不明') : (summary?.commanderText || '——'));
     const alive = Number(army.aliveCount) || 0;
     const dead = Number(army.deadCount) || 0;
     const hidden = Math.max(0, Math.floor(Number(army.hiddenCount) || 0));
     const capacity = Number(summary?.capacity);
-    const rosterText = (Number.isFinite(capacity) && capacity > 0
-      ? `存活 ${alive} · 阵亡 ${dead} / 编制 ${capacity}`
-      : `存活 ${alive} · 阵亡 ${dead}`)
-      + (hidden > 0 ? ` · 伏兵 ${hidden} 隐匿` : '');
-    drawRow('兵力：', rosterText, alive > 0 ? '#d6dbe8' : '#e28b7c');
+    const rosterText = isSnapshotView
+      ? `约 ${staleCountPrefix}${Math.max(0, Math.floor(Number(view?.aliveCount ?? alive) || 0))} 人（最后侦察于 ${Math.max(0, Math.floor(Number(view?.ageSeconds) || 0))} 秒前）`
+      : ((Number.isFinite(capacity) && capacity > 0
+        ? `存活 ${alive} · 阵亡 ${dead} / 编制 ${capacity}`
+        : `存活 ${alive} · 阵亡 ${dead}`)
+        + (hidden > 0 && !hideEnemyHiddenCount ? ` · 伏兵 ${hidden} 隐匿` : ''));
+    drawRow('兵力：', rosterText, alive > 0 && !isSnapshotView ? '#d6dbe8' : '#e28b7c');
     const units = Array.isArray(summary?.units) ? summary.units : [];
-    if (units.length > 0) {
+    if (isSnapshotView) {
+      drawRow('构成：', '情报不足');
+    } else if (units.length > 0) {
       drawRow('构成：', units.slice(0, 3).map(unit => `${unit.label} ×${unit.count}`).join(' · '));
     }
-    drawRow('指令：', host._armyOrderText(army), '#8fd6a1');
+    const snapshotOrderLabel = SNAPSHOT_ORDER_LABELS[view?.orderKind] || view?.orderKind || '不明';
+    drawRow('指令：', isSnapshotView ? `最后已知：${snapshotOrderLabel}` : host._armyOrderText(army), '#8fd6a1');
     // 粮道行（畅通/受威胁/被切断 + 存粮可支天数；账本未跟踪显示 ——）
     const lane = summary?.supplyLane || null;
     const supplyDays = summary?.supplyDays;
@@ -299,11 +508,18 @@ export class WorldMapRenderer {
     const laneColor = lane?.status === 'open' ? '#8fd6a1'
       : (lane?.status === 'threatened' ? '#e8c766'
         : (lane?.status === 'cut' ? '#e28b7c' : '#8b93a7'));
-    drawRow('粮道：', laneText, laneColor);
+    const displayLaneText = isSnapshotView
+      ? '粮道未侦察'
+      : (isEnemyLiveGated && lane?.status
+        ? `${SUPPLY_LANE_LABELS[lane.status] || lane.status}${lane.viaNodeName ? `（经 ${lane.viaNodeName}）` : ''} · 存粮不明`
+        : laneText);
+    drawRow('粮道：', displayLaneText, (isEnemyLiveGated && lane?.status) ? '#e8c766' : laneColor);
     const morale = Number(army.morale);
     drawRow('姿态：',
-      `${summary?.stanceLabel || '——'} · 士气 ${Number.isFinite(morale) ? Math.round(morale) : '—'}`,
-      Number.isFinite(morale) && morale <= 30 ? '#e28b7c' : '#d6dbe8');
+      isSnapshotView
+        ? (view?.isStale ? '旧情报 · 位置非实时' : '最后已知位置（非实时）')
+        : `${summary?.stanceLabel || '——'} · 士气 ${Number.isFinite(morale) ? Math.round(morale) : '—'}`,
+      !isSnapshotView && Number.isFinite(morale) && morale <= 30 ? '#e28b7c' : '#d6dbe8');
 
     // 围城状态（模块 17：无回合限制 + 城墙/城门/先登/粮道状态）
     if (army.siege) {
@@ -343,7 +559,11 @@ export class WorldMapRenderer {
       return;
     }
 
-    // 下达指令按钮 → 收浮层并打开该军团指令环
+    // 下达指令按钮 → 收浮层并打开该军团指令环（残影浮层不提供指令入口）
+    if (isSnapshotView) {
+      ctx.restore();
+      return;
+    }
     const buttonW = 120;
     const buttonH = 28;
     const buttonX = rect.x + 14;
@@ -454,6 +674,7 @@ export class WorldMapRenderer {
 
     // 城池（有 worldLogic 时由逻辑节点标记接管，避免同一位置双图元互抢命中）
     for (const city of (host._logicNodes.length === 0 ? host._cities : [])) {
+      if (!this._isPointExplored(city.x, city.y)) continue;
       const map = host.worldToMap(city.x, city.y);
       const screen = host.mapToScreen(map.x, map.y);
       if (!host._inViewport(screen.x, screen.y, 40)) continue;
@@ -486,6 +707,9 @@ export class WorldMapRenderer {
       ctx.textAlign = 'center';
       ctx.font = '11px system-ui, sans-serif';
     }
+
+    // 战略墨雾：盖在底图/通行色/场景文字之上，路线/粮道/站点/旗子之下（已探索区 alpha=0 完全透明）
+    this._renderStrategicFogLayer(ctx);
 
     // 军团路线与旗子、逻辑节点标记（粮道线压在旗子之下、路线之上）
     this._renderArmyRoutes(ctx);
@@ -554,6 +778,9 @@ export class WorldMapRenderer {
     const host = this.panel;
     const nodeById = new Map(host._logicNodes.map(node => [node.id, node]));
     for (const army of host._armies) {
+      // 非己方 snapshot/hidden 一律不画行军路线（己方 _fogView 恒为 live）
+      const view = army._fogView || null;
+      if (view && view.mode !== 'live') continue;
       const route = army.route;
       if (!route) continue;
       const points = Array.isArray(route.points) && route.points.length > 1
@@ -593,6 +820,9 @@ export class WorldMapRenderer {
   _renderSupplyLanes(ctx) {
     const host = this.panel;
     for (const army of host._armies) {
+      // 粮道线起点会直接暴露军团实时位置：非 live 一律不画
+      const view = army._fogView || null;
+      if (view && view.mode !== 'live') continue;
       const summary = host._armySummaryFor(army.id);
       const lane = summary?.supplyLane;
       if (!lane?.status) continue;
@@ -633,6 +863,12 @@ export class WorldMapRenderer {
   _renderArmyFlags(ctx) {
     const host = this.panel;
     for (const army of host._armies) {
+      const view = army._fogView || null;
+      if (view && view.mode === 'hidden') continue;
+      if (view && view.mode === 'snapshot') {
+        this._renderSnapshotArmyFlag(ctx, host, army, view);
+        continue;
+      }
       const screen = host._markerScreen(army);
       if (!host._inViewport(screen.x, screen.y, 24)) continue;
       const summary = host._armySummaryFor(army.id);
@@ -692,6 +928,8 @@ export class WorldMapRenderer {
     const host = this.panel;
     if (host._logicNodes.length === 0) return;
     for (const node of host._logicNodes) {
+      // 未探索静态站点不画图标、名称与势力色块（D11）；已探索常显且归属色实时
+      if (!this._isPointExplored(node.x, node.y)) continue;
       const screen = host._markerScreen(node);
       if (!host._inViewport(screen.x, screen.y, 24)) continue;
       const color = CITY_FACTION_COLORS[node.factionId] || CITY_DEFAULT_COLOR;
@@ -710,8 +948,12 @@ export class WorldMapRenderer {
       ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText(node.name || '', screen.x + half + 3, screen.y - 2);
-      // 补给点存量小字（粮道二期 B）：军营/粮仓/城池显示「粮 N」，容量满 N/M
-      const stock = host._providers.getSupplyStock?.(node.id) || null;
+      // 补给点存量小字（粮道二期 B）：非己方且不在战略视野内的站点库存属军事机密，不显示实时粮存量
+      const fog = this._resolveFogSystem();
+      const hideStock = fog && !this._isOwnSiteFog(host, node)
+        && typeof fog.isPointUnderStrategicVision === 'function'
+        && !fog.isPointUnderStrategicVision(node.x, node.y);
+      const stock = hideStock ? null : (host._providers.getSupplyStock?.(node.id) || null);
       if (stock?.food != null) {
         ctx.fillStyle = stock.food > 0 ? 'rgba(240, 217, 168, 0.85)' : 'rgba(224, 80, 64, 0.9)';
         ctx.font = '9px system-ui, "Microsoft YaHei", sans-serif';
@@ -1023,6 +1265,7 @@ export class WorldMapRenderer {
       const wx = Number(entry.x);
       const wy = Number(entry.y);
       if (!Number.isFinite(wx) || !Number.isFinite(wy)) return;
+      if (!this._isPointExplored(wx, wy)) return; // 未探索站点不在鹰眼显示
       const p = toMini(wx, wy);
       if (!insideRect(p)) return;
       ctx.fillStyle = CITY_FACTION_COLORS[entry.factionId] || CITY_DEFAULT_COLOR;
@@ -1031,11 +1274,44 @@ export class WorldMapRenderer {
       ctx.lineWidth = 1;
       ctx.strokeRect(p.x - 2, p.y - 2, 4, 4);
     };
+    // 鹰眼底图后叠战略墨雾（在站点与军团圆点之下，已探索区 alpha=0 不影响站点色块）
+    const fog = this._resolveFogSystem();
+    const miniFogSnapshot = fog && typeof fog.getExploredFogSnapshot === 'function'
+      ? fog.getExploredFogSnapshot()
+      : null;
+    if (miniFogSnapshot) {
+      const { originX, originY, cellSize, cols, rows } = miniFogSnapshot;
+      const mTl = toMini(originX, originY);
+      const mBr = toMini(originX + cols * cellSize, originY + rows * cellSize);
+      this._blitFogCanvas(ctx, miniFogSnapshot, mTl.x, mTl.y, mBr.x, mBr.y);
+    }
+
     for (const node of host._logicNodes) drawSite(node);
     for (const city of (host._logicNodes.length === 0 ? host._cities : [])) drawSite(city);
 
     const playerFaction = host._providers.getPlayerFactionId?.() || null;
     for (const army of host._armies) {
+      const view = army._fogView || null;
+      if (view && view.mode === 'hidden') continue;
+      if (view && view.mode === 'snapshot') {
+        // 残影圆点只用快照坐标（view.x/y），低透明不画 selected 圈
+        const sp = toMini(view.x, view.y);
+        if (!insideRect(sp)) continue;
+        ctx.save();
+        try {
+          ctx.globalAlpha = view.isStale ? 0.25 : 0.45;
+          ctx.fillStyle = CITY_FACTION_COLORS[army.factionId] || '#8b93a7';
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(200, 200, 200, 0.8)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        } finally {
+          ctx.restore();
+        }
+        continue;
+      }
       const p = toMini(army.x, army.y);
       if (!insideRect(p)) continue;
       const own = playerFaction != null && String(army.factionId || '') === String(playerFaction);

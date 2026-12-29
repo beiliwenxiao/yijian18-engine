@@ -262,6 +262,11 @@ export class SceneHudUpdater {
     const minimap = ui.minimap || world.minimap;
     if (!minimap) return;
 
+    // 局部战争迷雾：惰性注入查询 provider（场景未开启时返回 null，Minimap 自动短路）
+    if (typeof minimap.fogOfWarProvider !== 'function') {
+      minimap.fogOfWarProvider = () => this.getContext()?.systems?.fogOfWar || null;
+    }
+
     const terrainBinding = world.terrainBinding || world.binding;
     terrainBinding?.updateMinimap?.(minimap);
     const worldIndex = world.worldIndex || null;
@@ -315,9 +320,10 @@ export class SceneHudUpdater {
         if (entity?.type !== 'enemy' || entity.isDead || entity.isDying) continue;
         const transform = entity.getComponent?.('transform');
         if (!transform) continue;
-        const marker = markers[count] || (markers[count] = { x: 0, y: 0, relation: 'hostile', general: false });
+        const marker = markers[count] || (markers[count] = { x: 0, y: 0, relation: 'hostile', general: false, entity: null });
         marker.x = transform.position.x;
         marker.y = transform.position.y;
+        marker.entity = entity;
         marker.relation = resolveMarkerRelation(entity, playerEntity, legionId);
         marker.general = isGeneralEntity(entity);
         count++;

@@ -12,6 +12,7 @@
 
 import { UIElement } from './UIElement.js';
 import { WORLD_MAP_DISPLAY_CELL_WIDTH } from '../core/world/WorldMapDisplayMetrics.js';
+import { FogOfWarRenderer } from '../rendering/FogOfWarRenderer.js';
 
 /** 扩展态世界标记：逻辑节点字形（与 M 键大地图 NODE_KIND_GLYPHS 同源语义）。 */
 const WORLD_MAP_NODE_GLYPHS = Object.freeze({
@@ -156,6 +157,10 @@ export class Minimap extends UIElement {
     this.npcPositions = [];
     this.taskMarkers = [];
     this.taskMarkerColor = options.taskMarkerColor || '#ffd54f';
+    // 局部战争迷雾：由场景注入惰性 provider 与共享的 FogOfWarRenderer（复用同一张离屏雾布）
+    this.fogOfWarProvider = typeof options.fogOfWarProvider === 'function' ? options.fogOfWarProvider : null;
+    this.fogOfWarRenderer = options.fogOfWarRenderer || null;
+    this._localFogRenderer = null;
     // 相机视野范围
     this.viewBounds = null;
     this._renderTransform = {
@@ -268,6 +273,39 @@ export class Minimap extends UIElement {
     this._releaseMapCache();
     this._terrains = [];
     this._builtVersion = -1;
+    this._localFogRenderer?.dispose();
+    this._localFogRenderer = null;
+    this.fogOfWarProvider = null;
+  }
+
+  /** 当前生效的局部迷雾系统（未注入、未开启或为 off 时返回 null）。 */
+  _getActiveFogSystem() {
+    if (typeof this.fogOfWarProvider !== 'function') return null;
+    let fog = null;
+    try {
+      fog = this.fogOfWarProvider();
+    } catch (_error) {
+      return null;
+    }
+    if (!fog || fog.config?.enabled === false) return null;
+    if (typeof fog.isLocalActive === 'function') return fog.isLocalActive() ? fog : null;
+    return fog.mode !== 'off' ? fog : null;
+  }
+
+  /** 在小地图底图之后、所有标记之前叠加局部三态雾布（复用主画面雾布 canvas）。 */
+  _renderLocalFog(ctx, offsetX, offsetY) {
+    const fog = this._getActiveFogSystem();
+    if (!fog || typeof fog.getLocalFogSnapshot !== 'function') return;
+    const snapshot = fog.getLocalFogSnapshot();
+    if (!snapshot) return;
+    const renderer = this.fogOfWarRenderer
+      || (this._localFogRenderer || (this._localFogRenderer = new FogOfWarRenderer()));
+    renderer.drawFogToContext(
+      ctx,
+      { left: this._worldMinX, top: this._worldMinY, right: this._worldMaxX, bottom: this._worldMaxY },
+      { x: offsetX, y: offsetY, width: this._drawW, height: this._drawH },
+      snapshot
+    );
   }
 
   setPlayerPosition(position) { this.playerPosition = position; }
@@ -630,6 +668,17 @@ export class Minimap extends UIElement {
         mixFloat(npcPositions[index]?.x); mixFloat(npcPositions[index]?.y);
       }
     }
+    // 局部迷雾可见版本号混入签名：visible 未变且标记未动时小地图保持零重绘
+    const fog = this._getActiveFogSystem();
+    if (fog) {
+      mix(1);
+      const revision = typeof fog.getVisionRevision === 'function'
+        ? fog.getVisionRevision()
+        : (fog.activeGrid?.visionRevision || 0);
+      mix(revision | 0);
+    } else {
+      mix(0);
+    }
     return hash;
   }
 
@@ -718,6 +767,9 @@ export class Minimap extends UIElement {
           offsetX, offsetY, this._drawW, this._drawH
         );
       }
+
+      // 局部战争迷雾雾布：盖在底图上、所有标记之下（展开态与普通态共用同一 _drawContents 路径）
+      this._renderLocalFog(ctx, offsetX, offsetY);
 
       // 扩展态：按大地图的内容显示世界标记（逻辑节点 城/关/桥/渡/岔/营 + 军团旗）
       if (this.expanded) this._renderWorldMapEntities(ctx);
@@ -978,8 +1030,17 @@ export class Minimap extends UIElement {
 
   _renderEnemyMarkers(ctx) {
     const transform = this._renderTransform;
+    const fog = this._getActiveFogSystem();
     for (let index = 0; index < this.enemyMarkers.length; index++) {
       const marker = this.enemyMarkers[index];
+      // 己方/同盟常显；敌对与中立仅在当前可见格显示（带 entity 的敌对点走统一可渲染判定以兼容后续伏兵规则）
+      if (fog && marker.relation !== 'self' && marker.relation !== 'ally') {
+        if (marker.relation !== 'neutral' && marker.entity && typeof fog.isEnemyEntityRenderable === 'function') {
+          if (!fog.isEnemyEntityRenderable(marker.entity)) continue;
+        } else if (!fog.isVisible(marker.x, marker.y)) {
+          continue;
+        }
+      }
       const x = transform.offsetX + (marker.x - this._worldMinX) * transform.scaleX;
       const y = transform.offsetY + (marker.y - this._worldMinY) * transform.scaleY;
       if (!this._isMarkerVisible(x, y)) continue;
@@ -1000,8 +1061,10 @@ export class Minimap extends UIElement {
   _renderNPCMarkers(ctx) {
     ctx.fillStyle = this.npcColor;
     const transform = this._renderTransform;
+    const fog = this._getActiveFogSystem();
     for (let index = 0; index < this.npcPositions.length; index++) {
       const pos = this.npcPositions[index];
+      if (fog && !fog.isVisible(pos.x, pos.y)) continue;
       const x = transform.offsetX + (pos.x - this._worldMinX) * transform.scaleX;
       const y = transform.offsetY + (pos.y - this._worldMinY) * transform.scaleY;
       if (!this._isMarkerVisible(x, y)) continue;

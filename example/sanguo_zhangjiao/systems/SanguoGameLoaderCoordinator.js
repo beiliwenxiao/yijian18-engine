@@ -119,7 +119,9 @@ function initializeGameLoader() {
           // 武将状态（被俘/招降/赎回/释放/营救/处斩/战死/逃脱）与盗匪老巢事件
           'prisoner.heroStateChanged', 'prisoner.heroCaptured', 'prisoner.heroRecruited',
           'prisoner.heroRansomed', 'prisoner.heroReleased', 'prisoner.heroExecuted',
-          'banditLair.cleared', 'banditLair.rebuilt', 'banditLair.reward'
+          'banditLair.cleared', 'banditLair.rebuilt', 'banditLair.reward',
+          // 战争迷雾领域事件：本地 fire 匹配手写触发器，白名单桥供任务目标/FlowGroup 消费（防双触发由框架标记保证）
+          'fogOfWar.areaFirstExplored', 'fogOfWar.enemySpotted'
         ]
       },
       onShowTip: text => this._showScreenTip(text || ''),

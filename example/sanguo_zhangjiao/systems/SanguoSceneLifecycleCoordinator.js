@@ -14,6 +14,7 @@ import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinat
 import { EventJournal } from '../../../src/core/events/EventJournal.js';
 import { SceneBgmDirector } from '../../../src/core/scene/SceneBgmDirector.js';
 import { tickBurnings } from '../../../src/systems/BurningStatus.js';
+import { updateSceneFogOfWar } from '../../../src/core/scene/SceneFogOfWarAssembly.js';
 import { S09AudioDirector } from './S09AudioDirector.js';
 import { SanguoCombatSfxCoordinator } from './SanguoCombatSfxCoordinator.js';
 
@@ -268,6 +269,8 @@ function updateAfterBase(deltaTime) {
     viewBounds: weatherCamera?.getViewBounds?.() || null,
     loadedCoverage: this.context?.world?.loadedCoverage || null
   });
+  // 局部战争迷雾：内部幂等装配（未配置项目零实例零开销），暂停 dt=0 不推进网格时钟
+  updateSceneFogOfWar(this.$scene || this, deltaTime);
   if (frameProfile) {
     const now = performance.now();
     frameProfile.updateAfterWeather = now - phaseStartedAt;

@@ -46,6 +46,148 @@ function validateSunbeamConfig(value, errors) {
   }
 }
 
+function validateFogOfWarConfig(value, errors) {
+  const basePath = 'system.fogOfWar';
+  if (!isObject(value)) {
+    errors.push(makeError(ValidationCode.TYPE_MISMATCH, basePath, 'fogOfWar 必须为对象'));
+    return;
+  }
+  if (own(value, 'enabled') && typeof value.enabled !== 'boolean') {
+    errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${basePath}.enabled`, 'enabled 必须为布尔值'));
+  }
+  const modes = new Set(['off', 'visual', 'tactical']);
+  if (own(value, 'mode') && !modes.has(value.mode)) {
+    errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${basePath}.mode`, 'mode 必须是 off/visual/tactical 之一'));
+  }
+  if (own(value, 'cellSize') && (typeof value.cellSize !== 'number' || !Number.isFinite(value.cellSize) || value.cellSize < 16 || value.cellSize > 256)) {
+    errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${basePath}.cellSize`, 'cellSize 必须是 16–256 的有限数字'));
+  }
+  if (own(value, 'updateHz') && (typeof value.updateHz !== 'number' || !Number.isFinite(value.updateHz) || value.updateHz < 1 || value.updateHz > 30)) {
+    errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${basePath}.updateHz`, 'updateHz 必须是 1–30 的有限数字'));
+  }
+  if (own(value, 'fadeStep') && (typeof value.fadeStep !== 'number' || !Number.isFinite(value.fadeStep) || value.fadeStep <= 0 || value.fadeStep > 1)) {
+    errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${basePath}.fadeStep`, 'fadeStep 必须在 (0, 1] 范围内'));
+  }
+  if (own(value, 'unexploredColor')) {
+    const color = value.unexploredColor;
+    const validColor = Array.isArray(color) && color.length === 3
+      && color.every(item => typeof item === 'number' && Number.isFinite(item) && item >= 0 && item <= 255);
+    if (!validColor) {
+      errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${basePath}.unexploredColor`, 'unexploredColor 必须是 3 个 0–255 数字组成的数组'));
+    }
+  }
+
+  const validateRadiusGroup = (owner, keys, maxValue, label) => {
+    keys.forEach(key => {
+      if (!own(owner, key)) return;
+      const item = owner[key];
+      if (typeof item !== 'number' || !Number.isFinite(item) || item < 0 || item > maxValue) {
+        errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${label}.${key}`, `${key} 必须是 0–${maxValue} 的有限数字`));
+      }
+    });
+  };
+  const validateUnitIntervalGroup = (owner, keys, label) => {
+    keys.forEach(key => {
+      if (!own(owner, key)) return;
+      const item = owner[key];
+      if (typeof item !== 'number' || !Number.isFinite(item) || item < 0 || item > 1) {
+        errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${label}.${key}`, `${key} 必须在 0–1 范围内`));
+      }
+    });
+  };
+
+  if (own(value, 'local')) {
+    if (!isObject(value.local)) {
+      errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${basePath}.local`, 'local 必须为对象'));
+    } else {
+      const label = `${basePath}.local`;
+      validateRadiusGroup(value.local, ['playerRadius', 'bannerRadius', 'structureRadius', 'meleeSenseRadius'], 10000, label);
+      validateUnitIntervalGroup(value.local, ['unexploredAlpha', 'exploredAlpha', 'ambushRevealFactorOpen', 'ambushRevealFactorForest'], label);
+      ['glowInExplored', 'teleportMarkerPierce'].forEach(key => {
+        if (own(value.local, key) && typeof value.local[key] !== 'boolean') {
+          errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${label}.${key}`, `${key} 必须为布尔值`));
+        }
+      });
+    }
+  }
+
+  if (own(value, 'strategic')) {
+    if (!isObject(value.strategic)) {
+      errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${basePath}.strategic`, 'strategic 必须为对象'));
+    } else {
+      const label = `${basePath}.strategic`;
+      if (own(value.strategic, 'enabled') && typeof value.strategic.enabled !== 'boolean') {
+        errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${label}.enabled`, 'enabled 必须为布尔值'));
+      }
+      validateRadiusGroup(value.strategic, ['playerIntelRadius', 'bannerIntelRadius', 'armyIntelRadius', 'structureIntelRadius'], 100000, label);
+      if (own(value.strategic, 'updateHz') && (typeof value.strategic.updateHz !== 'number' || !Number.isFinite(value.strategic.updateHz) || value.strategic.updateHz < 1 || value.strategic.updateHz > 30)) {
+        errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${label}.updateHz`, 'updateHz 必须是 1–30 的有限数字'));
+      }
+      ['intelFreshSeconds', 'intelStaleSeconds'].forEach(key => {
+        if (!own(value.strategic, key)) return;
+        const item = value.strategic[key];
+        if (typeof item !== 'number' || !Number.isFinite(item) || item <= 0) {
+          errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${label}.${key}`, `${key} 必须是正数`));
+        }
+      });
+      if (own(value.strategic, 'spotCooldownSeconds')) {
+        const cooldown = value.strategic.spotCooldownSeconds;
+        if (typeof cooldown !== 'number' || !Number.isFinite(cooldown) || cooldown < 0) {
+          errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${label}.spotCooldownSeconds`, 'spotCooldownSeconds 必须为非负数'));
+        }
+      }
+      const fresh = value.strategic.intelFreshSeconds;
+      const stale = value.strategic.intelStaleSeconds;
+      if (typeof fresh === 'number' && Number.isFinite(fresh) && fresh > 0
+        && typeof stale === 'number' && Number.isFinite(stale) && stale > 0 && fresh > stale) {
+        errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${label}.intelFreshSeconds`, 'intelFreshSeconds 不能大于 intelStaleSeconds'));
+      }
+      validateUnitIntervalGroup(value.strategic, ['unexploredMapAlpha'], label);
+      if (own(value.strategic, 'showStaleCountPrefix') && typeof value.strategic.showStaleCountPrefix !== 'string') {
+        errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${label}.showStaleCountPrefix`, 'showStaleCountPrefix 必须为字符串'));
+      }
+      if (own(value.strategic, 'showEnemyHiddenCount') && typeof value.strategic.showEnemyHiddenCount !== 'boolean') {
+        errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${label}.showEnemyHiddenCount`, 'showEnemyHiddenCount 必须为布尔值'));
+      }
+    }
+  }
+
+  if (own(value, 'exploreAreas')) {
+    if (!Array.isArray(value.exploreAreas)) {
+      errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${basePath}.exploreAreas`, 'exploreAreas 必须为数组'));
+    } else {
+      const seenIds = new Set();
+      value.exploreAreas.forEach((item, index) => {
+        const itemPath = `${basePath}.exploreAreas[${index}]`;
+        if (!isObject(item)) {
+          errors.push(makeError(ValidationCode.TYPE_MISMATCH, itemPath, '探索区域项必须为对象'));
+          return;
+        }
+        const id = typeof item.id === 'string' ? item.id.trim() : '';
+        if (!id) {
+          errors.push(makeError(ValidationCode.MISSING_FIELD, `${itemPath}.id`, '探索区域 id 必须为非空字符串'));
+        } else if (seenIds.has(id)) {
+          errors.push(makeError(ValidationCode.DUPLICATE_ID, `${itemPath}.id`, `探索区域 id 不可重复: ${id}`));
+        } else {
+          seenIds.add(id);
+        }
+        if (!Number.isFinite(item.x)) {
+          errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${itemPath}.x`, '探索区域 x 必须为有限数字'));
+        }
+        if (!Number.isFinite(item.y)) {
+          errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${itemPath}.y`, '探索区域 y 必须为有限数字'));
+        }
+        if (typeof item.radius !== 'number' || !Number.isFinite(item.radius) || item.radius <= 0) {
+          errors.push(makeError(ValidationCode.OUT_OF_RANGE, `${itemPath}.radius`, '探索区域 radius 必须为大于 0 的有限数字'));
+        }
+        if (own(item, 'regionId') && (typeof item.regionId !== 'string' || !item.regionId.trim())) {
+          errors.push(makeError(ValidationCode.TYPE_MISMATCH, `${itemPath}.regionId`, 'regionId 必须为非空字符串'));
+        }
+      });
+    }
+  }
+}
+
 function stableIds(values, path, errors, seen = new Set()) {
   list(values).forEach((value, index) => {
     const idPath = `${path}[${index}].id`;
@@ -536,6 +678,10 @@ export class CandidateRuleValidator {
           errors.push(makeError(ValidationCode.TYPE_MISMATCH, 'system.weather.particles', 'particles 必须为对象'));
         }
       }
+    }
+    const fogOfWar = candidate?.system?.fogOfWar;
+    if (fogOfWar !== undefined) {
+      validateFogOfWarConfig(fogOfWar, errors);
     }
     const month = candidate?.variables?.storyState?.month;
     if (month !== undefined && (!Number.isInteger(month) || month < 1)) {
