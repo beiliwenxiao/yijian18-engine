@@ -159,6 +159,7 @@ export class FogOfWarSystem {
   constructor(options = {}) {
     this._projectConfig = isObject(options.projectConfig) ? { ...options.projectConfig } : {};
     this.config = mergeFogOfWarConfig(this._projectConfig, {});
+    this._baseConfigEnabled = Boolean(this.config.enabled); // 配置文件基准开关（setMode 临时开雾不污染它）
     this.onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
     this.getEntityPosition = typeof options.getEntityPosition === 'function' ? options.getEntityPosition : null;
     this.getPlayerEntity = typeof options.getPlayerEntity === 'function' ? options.getPlayerEntity : null;
@@ -220,6 +221,7 @@ export class FogOfWarSystem {
     if (projectConfig !== undefined) this._projectConfig = isObject(projectConfig) ? { ...projectConfig } : {};
     // 始终以项目默认为底合并当前场景覆盖，避免上一场景覆盖残留串入下一场景
     this.config = mergeFogOfWarConfig(this._projectConfig, sceneConfig || {});
+    this._baseConfigEnabled = Boolean(this.config.enabled);
     this._modeOverride = null;
     this.globalReveal = false;
     // 临时视野源跨场景不残留（被清理的源同时结算挂起 Promise，防旧触发器永久等待）
@@ -1352,8 +1354,11 @@ export class FogOfWarSystem {
 
       case 'setMode': {
         if (!VALID_MODES.has(p.fogMode)) return false;
-        // setModeOverride 内部已立即 recomputeNow({ snap: true }) 并递增查询版本号
+        // 支持在默认 enabled:false 的场景通过剧情命令临时开雾（切场景 configure 或读档恢复配置默认开关）
+        this.config.enabled = p.fogMode !== 'off' ? true : (this._baseConfigEnabled !== false);
+        // setModeOverride 内部已立即 recomputeNow({ snap: true })；若模式值未变则补一次立即重算
         this.setModeOverride(p.fogMode);
+        if (this.activeGrid) this.recomputeNow({ snap: true, emitEvents: false });
         return true;
       }
 
@@ -1514,6 +1519,7 @@ export class FogOfWarSystem {
     this._tempViewers.clear();
     this._spotCooldowns.clear();
     this._modeOverride = null;
+    this.config.enabled = this._baseConfigEnabled !== false;
     this.globalReveal = false;
   }
 

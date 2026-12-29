@@ -298,6 +298,39 @@ describe('FogOfWarSystem M4 setGlobalReveal / setMode / resetExplored', () => {
     expect(fog.mode).toBe('tactical');
   });
 
+  it('setMode 可在默认 enabled:false 的场景临时开雾，并随切场景/读档恢复配置默认关闭', () => {
+    const { fog } = createRig({ mode: 'off' });
+    // 强制模拟项目默认 enabled:false 的出厂状态
+    fog.configure({ projectConfig: { enabled: false, mode: 'off' }, sceneConfig: {} });
+    expect(fog.isLocalActive()).toBe(false);
+
+    // 项目 enabled:false 时 setMode('visual') 也能真正开启迷雾
+    expect(fog.executeCommand({ operation: 'setMode', fogMode: 'visual' })).toBe(true);
+    expect(fog.config.enabled).toBe(true);
+    expect(fog.mode).toBe('visual');
+    expect(fog.isLocalActive()).toBe(true);
+    expect(fog.getLocalFogSnapshot()).not.toBe(null);
+
+    // setMode('off') 后回落到配置文件默认开关 false
+    expect(fog.executeCommand({ operation: 'setMode', fogMode: 'off' })).toBe(true);
+    expect(fog.config.enabled).toBe(false);
+    expect(fog.isLocalActive()).toBe(false);
+
+    // 再次开雾后切场景 configure 恢复配置默认关闭
+    fog.executeCommand({ operation: 'setMode', fogMode: 'tactical' });
+    expect(fog.isLocalActive()).toBe(true);
+    fog.configure({ projectConfig: { enabled: false, mode: 'off' }, sceneConfig: {} });
+    expect(fog.config.enabled).toBe(false);
+    expect(fog.isLocalActive()).toBe(false);
+
+    // 再次开雾后读档也恢复配置默认关闭
+    fog.executeCommand({ operation: 'setMode', fogMode: 'tactical' });
+    expect(fog.isLocalActive()).toBe(true);
+    fog.restoreState(fog.serializeState());
+    expect(fog.config.enabled).toBe(false);
+    expect(fog.isLocalActive()).toBe(false);
+  });
+
   it('resetExplored 清空 explored 并移除当前 region 的 completedAreaIds、按 clearIntel 清情报快照，之后可重新触发探索', () => {
     const { fog, onEvent, moveViewer } = createRig({
       exploreAreas: [

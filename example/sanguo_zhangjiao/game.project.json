@@ -153,8 +153,8 @@
       "transitionSpeed": 0.5
     },
     "fogOfWar": {
-      "enabled": false,
-      "mode": "off",
+      "enabled": true,
+      "mode": "tactical",
       "cellSize": 64,
       "updateHz": 10,
       "fadeStep": 0.35,
