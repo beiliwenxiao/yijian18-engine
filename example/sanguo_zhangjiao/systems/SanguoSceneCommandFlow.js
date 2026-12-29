@@ -14,8 +14,81 @@ import { SceneFlowCoordinator } from '../../../src/core/scene/SceneFlowCoordinat
 
 const cloneData = value => value == null ? value : JSON.parse(JSON.stringify(value));
 
+/**
+ * 勘探经济 M3 §2.3：勘探目录 direct 野外矿手采原子 policy（纯函数，零框架改动）。
+ * - 预检在 prepare 阶段同步完成（未揭示 / 账本枯竭直接返回 ok:false，背包不会入库）；
+ * - commit 先更新 endingInputs 再最后一步调 consumeVein（幂等键与背包入库 settleOperationId 同源：
+ *   `${context.operationId}:settle`）；consumeVein 返回不一致即抛错交 GatheringSystem 全量回滚；
+ * - rollback 只补偿前半段 endingInputs，绝不回退已提交成功的 veins。
+ */
+export function prepareDirectVeinGatheringPolicy(context = {}, { veinLedger = null, blackboard = null, placements = null } = {}) {
+  const placementId = context?.nodeEntity?.placementId || context?.session?.nodeEntity?.placementId || null;
+  if (!placementId || !veinLedger) return null;
+  const deposit = veinLedger.getDepositByPlacementId?.(placementId) || null;
+  if (!deposit || deposit.mode !== 'direct') return null;
+
+  if (!veinLedger.isProspected(deposit.id)) return { ok: false, code: 'veinNotProspected' };
+  if (!(veinLedger.getRemaining(placementId) > 0)) return { ok: false, code: 'veinDepleted' };
+
+  const resourceType = context.node?.resourceType;
+  const operationId = context.operationId || null;
+  // 与 GatheringSystem L238 settleOperationId 完全同源
+  const settleOperationId = operationId ? `${operationId}:settle` : null;
+  const prevStory = blackboard?.get?.('storyState') || {};
+  const prevEndingInputs = prevStory.endingInputs !== undefined ? cloneData(prevStory.endingInputs) : undefined;
+  let wroteEnding = false;
+
+  return {
+    ok: true,
+    commit: ({ accepted } = {}) => {
+      if (blackboard && operationId && ['wood', 'iron', 'food', 'herb'].includes(resourceType)) {
+        const cur = cloneData(blackboard.get('storyState') || {});
+        const endingInputs = cloneData(cur.endingInputs || {});
+        const cumulative = cloneData(endingInputs.cumulativeGathering || { wood: 0, iron: 0, food: 0, herb: 0 });
+        cumulative[resourceType] = Math.max(0, Math.floor(Number(cumulative[resourceType]) || 0))
+          + Math.max(0, Math.floor(Number(accepted) || 0));
+        endingInputs.cumulativeGathering = cumulative;
+        endingInputs.gatheringOperations = [...new Set([...(endingInputs.gatheringOperations || []), operationId])].slice(-512);
+        blackboard.set('storyState', { ...cur, endingInputs });
+        wroteEnding = true;
+      }
+
+      const res = veinLedger.consumeVein(placementId, accepted, { operationId: settleOperationId || operationId });
+      if (!res || res.ok !== true || res.idempotent === true || Number(res.accepted) !== Number(accepted)) {
+        throw new Error(res?.code || 'veinConsumeMismatch');
+      }
+
+      // 实体 remaining 刚才已被 GatheringSystem 减过 accepted，这里只同步赋值绝不二次扣减
+      if (context.node) {
+        context.node.remaining = res.remaining;
+        context.node.depleted = res.depleted;
+      }
+      if (res.depleted && placements?.tombstonePlacement) {
+        try { placements.tombstonePlacement(placementId, { reason: 'resourceNodeDepleted' }); } catch (_) { /* consumeVein 已兜底墓碑 */ }
+      }
+      wroteEnding = false;
+      return { ok: true };
+    },
+    rollback: () => {
+      if (!wroteEnding || !blackboard) return;
+      const cur = blackboard.get('storyState') || {};
+      if (prevEndingInputs === undefined) {
+        const { endingInputs: _drop, ...rest } = cur;
+        blackboard.set('storyState', rest);
+      } else {
+        blackboard.set('storyState', { ...cur, endingInputs: cloneData(prevEndingInputs) });
+      }
+      wroteEnding = false;
+    }
+  };
+}
+
 const commandMethods = {
   prepareSceneGatheringSettlement(context = {}) {
+    // 勘探经济 M3：direct 勘探矿不进入 S05 剧情铁矿/S09 粮仓未授权采集政策，统一走 VeinLedger 账本 policy
+    const placementId = context?.nodeEntity?.placementId || context?.session?.nodeEntity?.placementId || null;
+    const veinLedger = this.context?.services?.veinLedger || this.gameLoader?.veinLedgerService || null;
+    if (placementId && veinLedger?.getDepositByPlacementId?.(placementId)?.mode === 'direct') return null;
     const { node } = context;
     if (this.currentSceneId === 'S05' && node?.resourceType === 'iron') {
       return this.s05SceneCoordinator._prepareS05MineGatheringSettlement(context);
@@ -31,6 +104,22 @@ const commandMethods = {
     const scenePolicy = this.prepareSceneGatheringSettlement(context);
     if (scenePolicy?.ok === false || scenePolicy?.idempotent === true) return scenePolicy;
     const { operationId, node } = context;
+
+    // 勘探经济 M3：命中 direct 勘探矿点则使用单一原子矿藏 policy（不与其它会失败的 commit 串联）
+    const placementId = context.nodeEntity?.placementId || context.session?.nodeEntity?.placementId || null;
+    const veinLedger = this.context?.services?.veinLedger || this.gameLoader?.veinLedgerService || null;
+    const directDeposit = placementId ? veinLedger?.getDepositByPlacementId?.(placementId) : null;
+    if (directDeposit?.mode === 'direct') {
+      if (!operationId) return { ok: false, code: 'operationIdRequired' };
+      const blackboard = this.gameLoader?.blackboard;
+      const applied = blackboard?.get?.('storyState')?.endingInputs?.gatheringOperations || [];
+      if (applied.includes(operationId)) return { ok: true, idempotent: true };
+      return prepareDirectVeinGatheringPolicy(context, {
+        veinLedger,
+        blackboard,
+        placements: this.context?.services?.placements || null
+      });
+    }
     if (this.currentSceneId === 'S01'
       && ['resource.wild_berry', 'resource.wolf_hide'].includes(node?.itemId)) return scenePolicy;
     const resourceType = node?.resourceType;

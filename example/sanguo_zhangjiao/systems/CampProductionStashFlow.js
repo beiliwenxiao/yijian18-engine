@@ -576,70 +576,11 @@ export class CampProductionStashFlow {
    * （M6 位置积分演出）→ 停留采矿 → 走回营地 → grant 入账走 addCampStock（幂等
    * operationId，容量满则本轮白跑提示扩建粮仓）；脚夫与工位民夫共用民夫池。
    */
-  _updateCampLogistics() {
-    const host = this.host;
-    const scene = host.scene;
-    // 蓝图 effects.unlocksLogistics：未解锁自动运输时脚夫停运
-    if (host.isBlueprintLogisticsAllowed() !== true) return;
-    // M7：战争避难期脚夫停运（矿线战后自动重启）
-    if (host._wartimeSheltered === true) return;
-    const minePoint = host.logisticsConfig?.minePoint;
-    if (!minePoint?.placementId) return;
-    const clock = host._logisticsClock;
-    const minePosition = host._placementPositionById(minePoint.placementId);
-    if (!minePosition) return;
-    const walkToMine = worker => {
-      host._walkWorkerTo(worker, { x: minePosition.x + 24, y: minePosition.y + 20 }, {
-        onArrive: () => {
-          host._porterPhase = 'mining';
-          host._porterNextAt = host._logisticsClock + Math.max(2, Number(minePoint.dwellSeconds) || 6);
-        }
-      });
-    };
-    if (!host._porter || !scene.entityStore?.all?.includes(host._porter)) {
-      const worker = host._takeWorker();
-      if (!worker) return;
-      host._porter = worker;
-      host._porterPhase = 'walkingToMine';
-      walkToMine(worker);
-      return;
-    }
-    const porterTransform = host._porter?.getComponent?.('transform');
-    if (!porterTransform?.position) return;
-    const campSpot = host.getCampCenter();
-    const resourceLabels = { food: '军粮', wood: '木料', iron: '铁料' };
-    if (host._porterPhase === 'mining' && clock >= host._porterNextAt) {
-      // 采矿完毕：满载走回营地
-      host._porterPhase = 'walkingToCamp';
-      host._walkWorkerTo(host._porter, { x: campSpot.x + 40, y: campSpot.y + 30 }, {
-        onArrive: () => {
-          host._porterPhase = 'returning';
-          host._porterNextAt = host._logisticsClock + 2;
-        }
-      });
-      return;
-    }
-    if (host._porterPhase === 'returning' && clock >= host._porterNextAt) {
-      // 卸货入营账（幂等；容量满则本轮白跑——提示扩建粮仓），随即再赴矿点
-      const resource = String(minePoint.resource || 'iron');
-      const perTrip = Math.max(1, Math.floor(Number(minePoint.perTrip) || 4));
-      const grant = scene.foodLedgerSystem?.addCampStock?.({
-        campId: host.campId,
-        entries: { [resource]: perTrip },
-        operationId: `camp:porter:${host.campId}:${++host._porterSequence}`
-      });
-      if (grant?.ok === true) {
-        scene.floatingTextManager?.addText?.(
-          campSpot.x + 40, campSpot.y - 20,
-          `+${resourceLabels[resource] || resource}×${perTrip}`, '#8fd6a1'
-        );
-        scene.syncWarLogisticsState?.();
-      } else if (grant?.code === 'campCapacityExceeded') {
-        scene.floatingTextManager?.addText?.(campSpot.x + 40, campSpot.y - 20, '营地已满', '#e8797f');
-      }
-      host._porterPhase = 'walkingToMine';
-      walkToMine(host._porter);
-    }
+  _updateCampLogistics(deltaTime = 0) {
+    // 勘探经济 M1：旧 45s 虚空脚夫加铁线永久退役（原逻辑无视矿藏余量直接 addCampStock，仓满还会白跑吞矿）。
+    // _porter / _porterPhase 字段仅为旧档序列化兼容保留，不再推进虚空计时；
+    // 真实民夫外勤由 M3 CampVeinPorterFlow 绑定已探明 direct 矿点后显式派岗执行。
+    this.host._updateCampVeinPorters?.(deltaTime);
   }
 
   /**

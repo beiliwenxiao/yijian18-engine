@@ -524,8 +524,19 @@ export class CampSitePlacementFlow {
       : '';
     const step = mode.siteStep === 'gate' ? 'gate' : 'params';
     const dirLabels = { south: '南门（向下）', east: '东门（向右）', north: '北门（向上）', west: '西门（向左）' };
+    const sceneId = host.scene?.currentSceneId || null;
+    const offset = sceneId ? (host.scene?._worldLoadResult?.worldIndex?.getOffset?.(sceneId) || host.scene?._worldIndex?.getOffset?.(sceneId) || { x: 0, y: 0 }) : { x: 0, y: 0 };
+    const surveyPoint = center ? {
+      sceneId,
+      worldX: Number(center.x),
+      worldY: Number(center.y),
+      localX: Number(center.x) - (offset.x || 0),
+      localY: Number(center.y) - (offset.y || 0)
+    } : null;
     return {
       step,
+      sceneId,
+      surveyPoint,
       gateDirection: mode.gateDirection || 'south',
       gateLabel: dirLabels[mode.gateDirection] || dirLabels.south,
       shapeId: mode.shapeId,
@@ -836,6 +847,7 @@ export class CampSitePlacementFlow {
       if (siteCenter) {
         const validity = host._validateCampSite(siteCenter);
         host._drawCampSiteGhost(ctx, camera, siteCenter, mode, validity);
+        this._drawCampSiteProspectHints(ctx, camera, siteCenter, validity, mode);
       }
     } else if (mode.kind === 'fence-adjust') {
       const adjustSegmentLength = host._resolveFenceStyles()?.[mode.styleKey]?.segmentLength || 96;
@@ -852,6 +864,46 @@ export class CampSitePlacementFlow {
         selectedVertex: mode.selectedVertex,
         gateEdges: mode.gateEdges
       });
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 勘探经济 M2：在地面选址预览圈边缘按矿点方位画轻量指示点（只读节流缓存，不新建 overlay 层）。
+   * 富矿金、贫矿灰褐、产业情报青蓝、木草绿；屏幕像素恒定半径。
+   */
+  _drawCampSiteProspectHints(ctx, camera, siteCenter, plan, mode) {
+    const host = this.host;
+    const surveyFlow = host.scene?.resourceSurveyFlow || host.scene?._getResourceSurveyFlow?.() || null;
+    if (!surveyFlow?.getCachedWorldSurveyPreview) return;
+    const preview = surveyFlow.getCachedWorldSurveyPreview(Number(siteCenter.x), Number(siteCenter.y));
+    const markers = preview?.groundMarkers || [];
+    if (markers.length === 0) return;
+    const ringRadius = Number(plan?.appliedRadius) || Number(mode?.radius) || 540;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.font = 'bold 10px Microsoft YaHei, Arial';
+    for (const m of markers) {
+      const dx = Number(m.x) - Number(siteCenter.x);
+      const dy = Number(m.y) - Number(siteCenter.y);
+      const len = Math.hypot(dx, dy) || 1;
+      const px = Number(siteCenter.x) + (dx / len) * ringRadius;
+      const py = Number(siteCenter.y) + (dy / len) * ringRadius;
+      const screen = camera.worldToScreen(px, py);
+      if (!screen) continue;
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = m.mode === 'city'
+        ? '#7ec8e3'
+        : (m.resourceType === 'iron' ? (m.tier === 'rich' ? '#d8b24a' : '#9b8b7a') : '#6f9e5b');
+      ctx.fill();
+      ctx.strokeStyle = '#1d1914';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#f5ecd6';
+      const tag = m.mode === 'city' ? '产' : (m.tier === 'rich' ? '富' : (m.resourceType === 'iron' ? '铁' : '木'));
+      ctx.fillText(tag, screen.x, screen.y - 8);
     }
     ctx.restore();
   }

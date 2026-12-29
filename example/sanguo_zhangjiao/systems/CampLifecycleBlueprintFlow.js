@@ -127,6 +127,8 @@ export class CampLifecycleBlueprintFlow {
     if (host._campSiteChoice) {
       host._setCampState({ site: cloneData(host._campSiteChoice) });
     }
+    // 勘探经济 M2：新扎营 L1 落成后自动执行近圈初勘揭示（幂等，按 campId 只生效一次）
+    host._onCampInitialProspectCompleted?.(host.campId, host.position || builtPos);
     // 营地等级事实初始化（模板 spawnWhen 的 false 门需要显式字段存在）
     try {
       const blackboard = scene.gameLoader?.blackboard;
@@ -705,6 +707,8 @@ export class CampLifecycleBlueprintFlow {
       probeAt = now;
     };
     host.reconcileCampBuild();
+    // 勘探经济 M1：旧档 S02 假矿摆件幂等墓碑清理（O(1) 短路，首次完成后无副作用）
+    host._retireLegacyMineProp?.();
     host._syncFenceColliders();
     // SC1 式寻路分片：每帧刷新新路线计算预算（共享缓存命中不消耗预算）
     if (host._fenceNavCache?.routeBudget) {
@@ -726,7 +730,7 @@ export class CampLifecycleBlueprintFlow {
     host._logisticsClock += Math.max(0, Number(deltaTime) || 0);
     host._updateWorkerWalks(deltaTime);
     mark('campWorkerWalks');
-    host._updateCampLogistics();
+    host._updateCampLogistics(deltaTime);
     mark('campLogistics');
     // 建筑蓝图营地等级：剧情自动升级（S02 营地交接 L1→L2）+ 自动循环运输 + 紧急调拨提示
     host._ensureCampLevelFlags();

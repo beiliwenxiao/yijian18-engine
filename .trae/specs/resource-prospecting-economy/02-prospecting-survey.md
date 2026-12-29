@@ -5,6 +5,55 @@
 
 ---
 
+## 0. M2 落地实施记录（2026-12-30，本轮未运行任何测试）
+
+### 0.1 纯逻辑层 `src/systems/ProspectSurveyService.js`（新建）
+- 实现 `getSiteSurveyPreview`（`nearbyDeposits` 每项严格为规格 7 键 `{ depositId, kind, resourceType, tier, distance, guardCount, sectorFromCamp }`，另附独立 `groundMarkers` 供地面画点不改行结构；`distantHints` 为去 `hintSector` 后最多 2 条 `hintText` 字符串数组，iron 优先于 flora；`summaryText` 用 `\n` 分隔主摘要与 `远方线索：…`，主摘要确定性包含「近圈（1000px）有铁矿脉 N 处（含富矿 M 处）」或「近圈未见铁矿脉」、林地木草句与产业据点名称前 2 个，另附 `hasIronNearby` / `richIronCount` / `ironCount` 布尔与计数字段供面板配色）。
+- `commitCampInitialProspect(campId, ...)` 统一供新落营（`CampLifecycleBlueprintFlow.handleCampCompleted` 在 L1 `registerFieldCamp` 后触发）与旧营手动「勘察周边」调用；`operationId = 'prospect:initial:' + campId`，并先查 `storyState.campInitialProspect[campId]`（已存在直接返回 `idempotent: true` 不重复揭示不重复弹摘要，成功后写 `{ day, count, hasIronNearby }`），**不触发** `surveyCompleted` 事件与教程完成信号。
+- `startSurvey` 全量开始条件（目标有限坐标 → `sceneId` 解析 → `personal/unitId` 执行者判定与同执行者不顶单 `unitAlreadySurveying` → `isExecutorValid` / `isExecutorInCombat` → 圈内实算 `unprospected` 非空防重 `areaAlreadySurveyed`（`hint: '该区域已探明，无新矿脉'`）→ 扣粮 `consumeSurveyFood` 失败则不写黑板不增序号 → `surveySeq + 1` 生成 `sv-<seq>` 并同事务写 `storyState.surveyOrders` → 发 `resource.surveyStarted` + `notify('surveyStarted')` → 调用注入 `moveExecutorTo`）。
+- `update(dt)` 热路径只遍历 `activeSurveys` 内存 Map 数字字段：marching 进圈转 `surveying`（仅非 `personal` 队伍加驻留保护写一次黑板，`holdExecutor`；主角不强加移动锁）→ `surveying` 内圈累计、宽限带（`radius × interruptRadiusFactor`）冻结、超宽限带 `abortSurvey('leftArea')`、满 `surveySeconds` 调 `completeSurvey`。`storyState.surveyOrders` 只在创建、转阶段、完成、中断与存档前 `flushProgressToBlackboard()`（单次批量提交 `progressSec`）写入。
+- `completeSurvey` 先重收集圈内矿、调 `revealAndRefresh`（`survey:done:<surveyId>`）→ 写 `surveyAreas['<sceneId>:<gridX>:<gridY>']` 并删 `surveyOrders` 提交黑板 → 释放驻留锁原地驻守 → 才调 `publishApplicationEvent('resource.surveyCompleted', payload, { operationId: 'application:resource.surveyCompleted:<surveyId>', sceneId })`（try/catch + Promise `.catch` 容错不回滚事实）与 `notifyTutorial('surveyCompleted', payload)`；`ironCount` 仅计新揭示的 `mode:'direct' && resourceType==='iron'`，`siteCount` 计 `mode:'city'`，`otherCount` 为差额，`resultTag` 四分支（`ironFound`/`siteIntel`/`floraFound`/`alreadyExplored`）与四种屏显提示文案均按 §6.4 实现。
+- `abortSurvey` 覆盖 `leftArea / orderReplaced / unitLost / combatOrStoryLock` 四种 reason，清黑板 `surveyOrders` 与内存单、解除驻留锁、发 `resource.surveyFailed`（operationId `application:resource.surveyFailed:<surveyId>`）、粮不退；`handleExternalOrderForUnit` 供外部改令调用。
+- `getResourceMapMarkers()` 只返回 `isProspected === true` 的目录项（含 `direct` 与 `city`），每项含 `{ id, x: worldX, y: worldY, mode, tier, resourceType, label, depleted, ownerFactionId, ... }`（富铁金框标签「富铁矿脉」、贫铁「铁矿脉」，采空追加「（已枯竭）」且 `depleted: true`，`city` 显示产业 `name`），基于 `story.prospected / veins / resourceSites` **引用比较的 O(1) 脏检查缓存**复用同一冻结数组引用。
+
+### 0.2 目录、路由、接线 Flow 与存档
+- `ArmyCommandCatalog.js`：新增 `ARMY_UTILITY_COMMANDS`（首条 `survey`：`label: '勘探'`、`group: 'utility'`、`targeting: 'crosshair'`、`open: true`、`mapRing: false`、`legionPanel: false`），`COMMAND_BY_KEY` 改为合并三表；`ARMY_ORDER_TYPES`、`buildArmyOrderDefinitions`、`ARMY_STRATEGIC_GROUPS`、`ARMY_STRATEGIC_COMMANDS`、`listMapRingStrategicCommands` 原样未动。
+  - 提示文本两处规格措辞（§5.1「…矿脉与产业情报」vs §9「…矿脉与资源产地」）统一取 §5.1 显式代码块值，所有 UI 一律调 `resolveArmyCommandHint('survey')` 单一来源，不存在两处硬编码。
+- `CommandIntentRouter.js`：`switch` 新增 `case 'army.survey'` 按 §5.2 返回 `okRoute('surveyOrder', { targetDomain, x, y, unitId, ...(personal ? { personal: true } : {}) }, 'order:survey')`（不传 `personal` 时 payload 严格三/四键与规格字面一致）；并在下方 `order.<key>` 战略令分支把 `group === 'utility'` 一并拒绝为 `unknownOrder`，确保 `order.survey` 也绝不落入 `strategicOrder` / `unit.order` 九键。
+- `example/sanguo_zhangjiao/systems/ResourceSurveyFlow.js`（新建）：
+  - 坐标适配：`startSurveyFromRoute` 把 `targetDomain === 'scenePoint'` 的局部 `(x,y)` 加 `offset(currentSceneId)` 转世界坐标并带 `sceneId`，`mapPoint` 原样世界坐标传入；`dispatchSurveyIntent` 走 `resolveCommandRoute({ intent: 'army.survey' })`。
+  - 执行者位置适配统一读世界坐标（主角 `transform.position`、军团 `armyOrderSystem.getUnit(unitId).position`）；`resolveSceneIdAtWorld` 用 `worldIndex.getRegion(0)` 的 `chunkWidth/chunkHeight` 反查格位 `getCell`（校验 `isLoadable`）。`_moveExecutorTo` 对军团走 `armyOrderSystem.issueOrder({ order: 'move', ... })`（失败时经 `commandGateway.execute({ intentType: 'unit.order' })` 与大地图十字选点同路兜底），对主角经 `movementSystem` 指针意图 + `pathfindingSystem.findPath` 尽力设移动路径（不锁输入）；`_holdExecutor` 用九键内 `defend`（`requiresTarget: false, persistent: true`）驻留，`_releaseExecutorHold` 不改令保持原地待命。
+  - 扣粮：军团扣 `foodLedger.consume({ campId: null, armyId: unitId, entries: { food: foodCost }, operationId })`（`campId: null` 保证**绝不远程扣营仓**）；`personal` 优先军团随身粮，不足时回退 `inventoryTransactions.commit({ type: 'remove', itemId: 'resource.food' })` 扣背包粮食，均不足返回 `insufficientFood`。
+  - 场景地面选点：`enterSceneSurveyPickMode` 经 `sceneRuntime.onFramePhase(FramePhase.AFTER_SCENE, ...)` 处理左键选地面（跳过所有可见 UI 面板矩形、消费 `mouse.clicked` 防穿透）/ 右键取消，提示来自 `resolveArmyCommandHint('survey')`。
+  - 事件与教程：`_publishEvent` 调 `scene.publishApplicationEvent`；`_notifyTutorial` 优先调 `scene.context.services.tutorialFlow.notify`（实查 `DataDrivenPrologueScene.js:178` 即 `this._tutorialFlow` 同一对象，与 `gatheringCompleted` 通知同一通道）。
+  - 装配与生命周期：`DataDrivenPrologueScene._getResourceSurveyFlow()` 懒单例并挂 `scene.resourceSurveyFlow` / `context.services.resourceSurvey`；`DataDrivenPrologueScene.update` 在 `project.resourceDeposits` 就绪后每帧驱动 `update(deltaTime)`；`BaseGameSceneSetup.captureSaveState` 首行调 `this.resourceSurveyFlow?.flushProgressToBlackboard?.()`，`restoreSaveState` 落盘成功后调 `this.resourceSurveyFlow?.service?.restoreFromBlackboard?.()`（均纯 `this` 可选链，不影响 `scenarioRegionDraftCapture.test.js` 源码提取测试）。
+  - 跨场景改令联动：`ScenePanelLayout._issueWorldCommand` 对非 `survey` 的军团战略令先调 `resourceSurveyFlow.service.handleExternalOrderForUnit(unitId)`（立即 `orderReplaced` 中断）；`SceneArmyCommandInputFlow._executeCommandIntent` 新增 `case 'surveyOrder'` 转 `ResourceSurveyFlow.startSurveyFromRoute`。
+- **触发器与任务目录**：`project/triggerCatalog.json` `events` 按既有 `gathering.completed` 格式（`identityFields` / `label` / `paramsSchema` / `value`）登记 `resource.surveyStarted`、`resource.surveyCompleted`（`resultTag` 列 `enum` 四值与中文说明）、`resource.surveyFailed`（`reason` 列四值），不修改 `ObjectiveTypeRegistry.js`。按 §7 推荐零不确定性路线，项目任务目标使用内置 `objectiveType: 'custom.event'` + 显式 `eventMatcher`（工程原本无 `questCatalog` 配置项，故不新增可选 `survey.completed` 项）。`commands.json` 未改（命令经 `SanguoDomainCommandFacade` 的 `scenario.command` 的 `resource.survey.start` / `resource.survey.cancel` 与 `SceneGameplaySystemAssembler` 同名 `intentType` 双通道注册，触发器与 gateway 均可达）。
+
+### 0.3 UI 落点与文案常量
+- 文案常量统一在 `ProspectSurveyService.js` 导出：`INITIAL_PROSPECT_BUTTON_TEXT = '勘察周边'`、`INITIAL_PROSPECT_DONE_TEXT = '已完成初勘'`、`CANCEL_SURVEY_BUTTON_TEXT = '取消勘探'`、`CANCEL_SURVEY_NOTE = '中途撤回不退粮草'`（面板引用同一常量）。
+- `CampSitePanel`：注入可选 `getSiteSurveyPreview`（`S02ArmyRescueFlow` 已注入），在 `params` 步骤按「位移 >32px 或间隔 ≥150ms」节流写 `this._siteSurveyCache`，`render` 只读缓存画 2 行初勘块（无铁琥珀 `#e6b85c`、有富矿 `#8fd6a1`、普通正文浅灰 `VALUE_COLOR`）；离开 `params`、快照为空、`open()` 或 `close()` 清空缓存；未注入 provider 时面板高度与旧版完全一致。
+- 地面预览方位点：`CampSitePlacementFlow.getCampSiteSnapshot` 附加 `surveyPoint`（含局部与世界坐标），`renderWorldOverlay` 在 `_drawCampSiteGhost` 后调用本类 `_drawCampSiteProspectHints`，在预览圈圆周按矿点方位画恒定屏幕半径色点与单字标（铁/富/产/木），复用节流缓存不新建 overlay 层。
+- `LegionPanel`「营地」页（key `'camps'`）：在既有「城池采购」区后新增「区域远勘」子区块（`_renderCampSurveySection`：「勘察周边」未完成时显示按钮、完成后替换为静态文本「已完成初勘」；「派遣：当前队伍 / 主角亲往」切换按钮 + 「勘探」按钮进入场景地面选点；进行中勘探单列与「取消勘探」按钮及「中途撤回不退粮草」注）。所有按钮推入 `_campButtons` 自动接入既有鼠标点击与手柄 `_focusables`，一级页签与「军团」页按钮索引完全未动；`_measure` 仅在 `camps.survey` 存在时追加高度（旧测试快照无该字段公式逐像素不变）。`S02ArmyRescueFlow.executeCampManagementAction` 已支持 `initialProspect / toggleSurveyDispatchMode / startSurvey / cancelSurvey / viewProspectedSites` 动作。
+- `WorldMapPanel` 与 `WorldMapCommandController` / `WorldMapRenderer`：
+  - `buildWorldMapRingTabs` 在 `orders.items` 末尾单独拼接 `{ key: 'survey', label: getArmyCommandLabel('survey'), disabled: !isArmyCommandOpen('survey') }`（`listMapRingStrategicCommands` 原函数输出未动）；`resolveRingHitAction` 对 `orders` 页 `survey` 在选中军团时返回 `{ type: 'crosshairOrder', key: 'survey' }`。
+  - `WorldMapPanel` 复用十字选点（`_crosshair.orderKey`），确认载荷 `{ marker, tab: 'orders', key: 'survey', intent: 'army.survey', target: { domain: 'mapPoint', x, y } }` 经 `_issueWorldCommand` → `resolveCommandRoute('army.survey')` → `surveyOrder` → `ResourceSurveyFlow`；未选军团给地图浮条引导；`_moveOrderErrorText` 优先显示 `failure.hint` 保证勘探拒绝文案准确。
+  - 已探明矿标记 `_renderResourceMapMarkers` 在 `_renderMap` 内战略迷雾/道路之后、军团实时旗标之前绘制（颜色与菱形/圆徽/产业方框/采空半透明斜线按 §8.2）；`_resourceMarkerAt` 低优先级命中（排在城池/军团/NPC 之后，屏幕半径 14px ≥12）点击弹轻量 tooltip（名称、direct 实时余量或 city 基础日产说明、守军提示、场景与已探明状态，无新增指令按钮）。
+
+### 0.4 本轮同步修改的旧断言清单（仅此 1 处）
+
+| 文件 | 旧断言 | 新断言 | 修改理由 |
+|---|---|---|---|
+| `src/ui/WorldMapCommandController.test.js:33` | `expect(tabs[0].items.map(item => item.key)).toEqual(['expedition', 'defend'])` | `.toEqual(['expedition', 'defend', 'survey'])` | §5.3.1 要求大地图指令环「军令」页在战略军令之外追加 utility「勘探」；实查发现旧断言直接精确锁定了 `buildWorldMapRingTabs()` 的 `items` 数组（仅不改 `listMapRingStrategicCommands` 仍会触发该断言），属规格要求的预期行为变更。`listMapRingStrategicCommands` 自身的旧断言（`ArmyCommandCatalog.test.js:105`）保持不变仍通过。 |
+
+### 0.5 粮草「斗」口径审查结果
+- `surveyFoodCost: 5` 保持定稿值 **5 斗**（= 50 人日步兵口粮，相当于一支 10 人勘探小队约 5 天的口粮预算，对一次需要行军+驻扎的远勘任务合理，不存在按旧尺度（1 人日 1 粮）直接搬用导致的量级失真；且随 `resourceDeposits.json` 可调）。扣的是随身粮/主角随身粮，不动营仓。
+
+### 0.6 M2 新增测试清单（已编写，本轮未运行）
+- `src/systems/ProspectSurveyM2.test.js`：覆盖 §10.2 全部 9 项（九键不变与目录查表、`army.survey` 路由与 `order.survey` 拒绝、初勘预览与无铁提示与落营幂等、offset 世界坐标一致性、开始校验与防双扣、推进/宽限冻结/`leftArea`/`orderReplaced`、完成原子性 facts-before-publish 与四种 `resultTag` 及真 `TutorialSystem` `signalRules` 条件消费、flush 存读恢复续推不重复扣粮、地图标记过滤与脏缓存引用复用）+ `ResourceSurveyFlow` 坐标适配 + `CampSitePanel` 节流/清缓存。全部改动文件已通过 `node --check` 与 JSON 解析静态核对。
+
+---
+
 ## 1. 分层与职责
 
 | 层 | 落点文件（定稿） | 职责 |

@@ -48,6 +48,8 @@ import { SceneCityWarStateBridge } from '../../../src/core/scene/SceneCityWarSta
 import { ScenarioCommandService, SCENARIO_COMMANDS } from '../../../src/systems/ScenarioCommandService.js';
 import { DomainCommandService } from '../../../src/systems/DomainCommandService.js';
 import { CanonicalStateTransactionService } from '../../../src/systems/CanonicalStateTransactionService.js';
+import { VeinLedgerService } from '../../../src/systems/VeinLedgerService.js';
+import { ResourceSurveyFlow } from '../systems/ResourceSurveyFlow.js';
 import { SanguoDomainCommandFacade } from '../systems/SanguoDomainCommandFacade.js';
 import { CargoTransferView } from '../../../src/ui/CargoTransferView.js';
 import { RecipeSelectionView } from '../../../src/ui/RecipeSelectionView.js';
@@ -1418,6 +1420,56 @@ export class DataDrivenPrologueScene extends BaseGameScene {
    * （已生成 → alreadySpawned no-op、story 组查账本、condition 组查 spawnWhen），只补生成不做自动 despawn。
    * 防抖到下一 tick，避免在事务提交的同步窗口内重入。
    */
+  /**
+   * 勘探经济 M1：矿藏权威账本单例（随场景常驻，跨流式区域共享；黑板读写始终落 storyState）。
+   * project.resourceDeposits 在异步加载完成后引用变化时自动重建目录索引并刷新世界偏移缓存。
+   */
+  _getVeinLedgerService() {
+    const gameLoader = this.gameLoader;
+    if (!gameLoader?.blackboard) return null;
+    const catalogRef = gameLoader.project?.resourceDeposits || null;
+    if (this._veinLedgerService && this._veinLedgerOwner === gameLoader && this._veinLedgerCatalogRef === catalogRef) {
+      return this._veinLedgerService;
+    }
+    const service = new VeinLedgerService({
+      catalog: catalogRef || { deposits: [] },
+      getStoryState: () => gameLoader.blackboard?.get?.('storyState') || {},
+      commitStoryState: next => { gameLoader.blackboard?.set?.('storyState', next); },
+      getNodeBase: nodeRef => gameLoader.registries?.resourceNodes?.get?.(nodeRef) || null,
+      foodLedger: this.foodLedgerSystem || this.context?.services?.foodLedger || null,
+      getCurrentDay: () => Number(gameLoader.blackboard?.get?.('storyState')?.day)
+        || Number(this.timeSystem?.getCurrentDay?.()) || 1,
+      getSceneOffset: sceneId => this._worldLoadResult?.worldIndex?.getOffset?.(sceneId)
+        || this._worldIndex?.getOffset?.(sceneId) || { x: 0, y: 0 },
+      getPlacementsRuntime: () => this.context?.services?.placements || null,
+      getPlacementById: placementId => {
+        const placements = this.context?.services?.placements;
+        return placements?._findPlacement?.(placementId)
+          || placements?.getPlacements?.()?.find?.(item => item?.id === placementId) || null;
+      },
+      onTombstonePlacement: (placementId, state) => this.context?.services?.placements?.tombstonePlacement?.(placementId, state),
+      hinterlandSites: gameLoader.project?.cityAdmin?.hinterlandSites || []
+    });
+    this._veinLedgerService = service;
+    this._veinLedgerOwner = gameLoader;
+    this._veinLedgerCatalogRef = catalogRef;
+    this.veinLedgerService = service;
+    gameLoader.veinLedgerService = service;
+    if (this.context?.services) this.context.services.veinLedger = service;
+    return service;
+  }
+
+  /** 勘探经济 M2：领域勘探接线流单例（内含纯逻辑 ProspectSurveyService 与远勘状态机）。 */
+  _getResourceSurveyFlow() {
+    const ledger = this._getVeinLedgerService();
+    if (this.resourceSurveyFlow && this._resourceSurveyLedger === ledger) return this.resourceSurveyFlow;
+    const flow = new ResourceSurveyFlow(this, { veinLedger: ledger });
+    this.resourceSurveyFlow = flow;
+    this._resourceSurveyLedger = ledger;
+    if (this.context?.services) this.context.services.resourceSurvey = flow;
+    return flow;
+  }
+
   _schedulePlacementReassessment() {
     if (this._placementReassessmentQueued) return;
     this._placementReassessmentQueued = true;
@@ -1576,6 +1628,8 @@ export class DataDrivenPrologueScene extends BaseGameScene {
         this.prisonerSystem?.markHeroEncountered?.(heroId, { source: 'spawn' });
       },
       onSpawn: detail => this._placementCoordinator.handleSpawn(detail),
+      // 勘探经济 M1：资源节点实体生成/恢复后对齐 storyState.veins 权威账本（非目录矿点内部直接跳过）
+      onResourceNodeAttached: (entity, placementId) => this._getVeinLedgerService()?.alignEntityNode?.(entity, placementId),
       onRemove: values => this._placementCoordinator.removeValues(values),
       // 批量刷出避障：派生实例按场景阻挡碰撞体探测，避开城墙/围栏等（无地形时退化为纯环形散布）
       getCollisionShapes: () => this._terrainBinding?.getCollisionShapes?.() || [],
@@ -1724,6 +1778,8 @@ export class DataDrivenPrologueScene extends BaseGameScene {
         const validated = this._validateWorldLoadResult(result);
         this._worldLoadResult = validated;
         this._worldIndex = validated.worldIndex;
+        // 世界索引就绪后重建一次矿点 worldX/worldY 偏移缓存（M2 §2.2）
+        this._getVeinLedgerService()?.refreshWorldOffsets?.();
         this._initRegionWorldMapBase();
         const entry = validated.worldIndex.getEntry();
         this.currentSceneId = entry.sceneId;
@@ -1813,6 +1869,9 @@ export class DataDrivenPrologueScene extends BaseGameScene {
     // 基类完成通用帧后，再由 Demo coordinator 驱动营建、载具、救援、结局和领域观察。
     phaseStartedAt = frameProfile ? performance.now() : 0;
     this.sanguoSceneLifecycleCoordinator.updateAfterBase(deltaTime);
+    if (this.gameLoader?.project?.resourceDeposits) {
+      this._getResourceSurveyFlow()?.update?.(deltaTime);
+    }
     if (frameProfile) frameProfile.updateDemoAfterBase = performance.now() - phaseStartedAt;
   }
 

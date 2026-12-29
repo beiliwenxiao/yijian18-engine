@@ -198,6 +198,29 @@ export const ARMY_TACTICAL_COMMANDS = freezeList([
   })
 ]);
 
+/**
+ * 通用辅助指令（勘探经济 M2）：只进 COMMAND_BY_KEY 统一中文名/提示查表，
+ * 绝不进入 ARMY_COMMAND_CATALOG，因而不改变 ARMY_ORDER_TYPES、buildArmyOrderDefinitions
+ * 或 armyOrders.orders 九键顺序；也不被 ArmyOrderSystem.issueOrder 受理。
+ */
+export const ARMY_UTILITY_COMMANDS = freezeList([
+  freezeCommand({
+    key: 'survey',
+    label: '勘探',
+    group: 'utility',
+    executor: 'survey',
+    requiresTarget: true,
+    persistent: false,
+    targeting: 'crosshair',
+    open: true,
+    mapRing: false,
+    legionPanel: false,
+    orderStance: null,
+    stance: null,
+    hint: '选择一片区域派遣队伍勘探（需粮草，查明后揭示当地矿脉与产业情报）。'
+  })
+]);
+
 /** 一级战略军令分组（`mapRing` 决定大地图指令环列出与否；`legionPanel` 决定军团面板列出与否）。 */
 export const ARMY_STRATEGIC_GROUPS = Object.freeze([
   Object.freeze({
@@ -228,7 +251,7 @@ export const BANNER_ARMY_COMMAND_ITEMS = Object.freeze([
 export const BATTLE_AMBUSH_ITEM = Object.freeze({ key: 'action:ambush', label: '伏兵', kind: 'ambush' });
 
 const COMMAND_BY_KEY = new Map(
-  [...ARMY_COMMAND_CATALOG, ...ARMY_TACTICAL_COMMANDS].map(entry => [entry.key, entry])
+  [...ARMY_COMMAND_CATALOG, ...ARMY_TACTICAL_COMMANDS, ...ARMY_UTILITY_COMMANDS].map(entry => [entry.key, entry])
 );
 
 /** 战略军令键列表（模块 15 九项，顺序与 armyOrders.orders 数据表一致）。 */

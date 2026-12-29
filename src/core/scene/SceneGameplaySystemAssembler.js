@@ -2448,6 +2448,24 @@ export class SceneGameplaySystemAssembler {
       if (result?.ok) sync();
       return result;
     });
+    // 勘探经济 M2：远勘开始 / 取消场景命令总线入口（经 gateway.execute({ intentType }) 可达）
+    register('resource.survey.start', payload => {
+      const flow = scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.() || null;
+      return flow?.executeCommand?.('resource.survey.start', payload || {}) || { ok: false, code: 'surveyUnavailable' };
+    });
+    register('resource.survey.cancel', payload => {
+      const flow = scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.() || null;
+      return flow?.executeCommand?.('resource.survey.cancel', payload || {}) || { ok: false, code: 'surveyUnavailable' };
+    });
+    register('resource.revealVeins', payload => {
+      const ledger = scene.veinLedgerService || scene._getVeinLedgerService?.() || null;
+      return ledger?.executeCommand?.('resource.revealVeins', payload || {}) || { ok: false, code: 'veinLedgerUnavailable' };
+    });
+    // 勘探经济 M3：民夫外勤采矿配置命令总线入口
+    register('camp.veinPorter.adjust', payload => {
+      const foundation = scene.campFoundation || scene.s02ArmyRescueCoordinator?.campFoundation || null;
+      return foundation?.adjustCampVeinPorter?.(payload || {}) || { ok: false, code: 'veinPorterUnavailable' };
+    });
     register('city.siege.begin', payload => {
       const missing = guard(cityAdministrationService, 'cityAdminUnavailable');
       if (missing) return missing;

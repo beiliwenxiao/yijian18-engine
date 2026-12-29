@@ -5,6 +5,30 @@
 
 ---
 
+## 0. M1 落地实施记录（2026-12-30，本轮未运行任何测试）
+
+### 0.1 已交付文件与落点
+- **`src/systems/VeinLedgerService.js`（新建纯逻辑服务）**：实现 §4 全部只读查询（`getRemaining` / `getInitialRemaining` / `isDepleted` / `isProspected` / `getDepositsInCircle`）、`revealDeposits`、`revealAndRefresh`（揭示后调用 `placements.spawn({ placementIds })` 精确重评 `spawnWhen` 并 `alignEntityNode`，不发剧情事件）、`consumeVein`（支持显式 `operationId` 与 `{ autoOperationKeyPrefix }` 同事务自增 `storyState.veinAutoSeq` 并返回 `nextSeq`）、`refundVein`、`alignEntityNode`、`getResourceSiteState`（只读，保留 M4 `appliedStoryTags` / `appliedOps` 字段不覆盖）、`alignLoadedProspectedEntities`、`executeCommand`（`resource.revealVeins` / `resource.grantVeinReport`，永不抛裸异常）、静态与实例 `validateProject` / `validateResourceDeposits` 全量契约校验、`retireLegacyS02MineProp` 幂等墓碑清理。
+  - **幂等持久化定稿选型**：按 §3.2 允许的备选方案将幂等键写入 **`storyState.veinOperations`（有界保留最近 2000 条）**，与 `veins` 余量、`veinAutoSeq` 在**同一次 `commitStoryState` 原子事务**内提交、随黑板原生序列化进存档；比借用 `foodLedger.appliedOperations`（序列化时截断 `slice(-500)`、与运输操作抢额度）更严格一致，且不依赖粮账序列化时机。只写路径采用不可变浅拷贝（`writeFactByPathImmutable` 只克隆路径节点并拦截 `__proto__`/`constructor`/`prototype`），绝不动 `storyState` 其它子树引用（因此 §8 `getResourceMapMarkers` 可用引用比较做 O(1) 脏检查缓存）。
+  - `getDepositsInCircle(sceneId, x, y, radius, opts)` 的 `x/y` 统一为**世界坐标**（与 M2 §4.1「入口转 `(worldX, worldY)` 后从场景分桶过滤」一致），按 `sceneId` 预分桶遍历，`sceneId` 为空时跨全部场景分桶；`worldX/worldY` 通过 `getWorldPosition(deposit)` 读取（内部缓存 `{x,y}` 冻结对象，`getSceneOffset` 按场景缓存偏移，`refreshWorldOffsets()` 在 `worldIndex` 就绪时清缓存重建）。
+- **`ScenePlacementRuntime.js` 极薄挂钩**：构造新增可选 `onResourceNodeAttached`（未注入零行为变化），在 `_handleSpawn`（`applyPendingPlacementState` 未被墓碑拦截后、场景 `onSpawn` 之后）与 `applyPendingToExisting` 调用——统一覆盖「新 spawn（含 `placements.spawn({ placementIds })`、流式 chunk spawn）+ 读档恢复 + `applyPendingToExisting`」全部实体入口。
+  - **实查结论（重要）**：§6.3 问到的既有刷新入口是 `placements.spawn({ placementIds })`。`DataDrivenPrologueScene._schedulePlacementReassessment` 里调的是无参 `placements.spawn()`，而 `PlacementSpawner.placementMatches` 在 `hasCriterion === false` 时返回 `false`（无选择条件不匹配任何 placement），因此本项目**精确刷新指定矿点必须传 `{ placementIds }`（或 `{ group: 'prospect-veins' }`）**；`spawn` 内部 `alreadySpawned` → `shouldSpawn`（墓碑优先于 `spawnWhen`）→ `mergeOverrides(overrides.remaining)` 顺序安全且幂等。S01 枯木的 `axeFound` 显形实际是 `state.transaction` 事务 `afterCommitted` 加恢复窗 `spawn({ group })` 驱动。
+- **`library.json`**：新增 `node.iron_vein_rich`（180/ yield 6 / 2.4s）与 `node.iron_vein_poor`（45 / yield 4 / 2.2s），补齐 schema 必填的 `guardUnitIds: []`、`riskEvents: []`、`damageRatio: 0`，`refreshMode: 'none'`、`refreshDays: 0`、`requiredToolType: 'pickaxe'`、`imageId: 's05.resource.ironOre'`；`node.s05_iron_ore` 未改任何字段。
+- **`config/resource-deposits.json` + `game.project.json`**：顶层新增 `"resourceDeposits": { "$ref": "config/resource-deposits.json" }`（`GameLoader._resolveNode` 原生支持 `config/...` 相对 `$ref`）。`prospecting` 含 `initialRadius 1000 / surveyRadius 900 / surveySeconds 10 / surveyFoodCost 5 / interruptRadiusFactor 1.5 / leashHintRadius 2200 / maxPorterDistance 3600 / porterMineSeconds 8 / porterUnreachableGiveUpSeconds 45`。目录共 15 条：10 条野外 `direct` 铁矿（S02×2、S03×2（贫+富）、S04×1、S05×2（贫+富，避开 S05 剧情矿 `S05-iron-ore`）、S07×1、S10×1（富）、S12×1（富））与 5 条 `mode:'city'` 矿场情报点。
+  - **场景 placement 落点**：10 条 `direct` placement 插入各场景 `assets/scenes/Sxx.json` 既有 `layer_placement.objects` 末尾（保留 canonical 局部坐标 `x,y` 与目录 `deposit.x/y` 严格相等，`group: 'prospect-veins'`、无 `count`、非 story `spawnMode`、精确 `spawnWhen`）。全部点经脚本预检距既有建筑/单位/出生点净空 ≥131px，静态校验 `validateResourceDeposits` 在真实 `library` / `hinterlandSites` / `placementsByScene` 上 **0 错误 0 警告**。M5 可在此数据层继续扩充地质矿带。
+  - **与 M4 `hinterlandSites` 衔接（§0.3 预留项已回填）**：5 个 `mine` 矿场 `hinterlandSites.depositId` 分别回填为对应 `mode:'city'` 目录项 `id`（`intel-S03-yingchuan-mine` 等，`siteId` 与 `hinterlandSites.id` 严格互指，`placementId: null, nodeRef: null` 不生成手采矿节点）；农田与林场保持 `depositId: null` 天然可见。同时补齐这 5 个产业 `localX/localY`（与目录 `x/y` 一致，全部位于场景 1280×720 局部范围内），并把 S05 矿场原先超出局部场景范围的 `localX: 3050, localY: 1420` 修正为 `1050, 210`。
+- **S02 假矿与虚空矿线退役**：
+  - `TPL-S02-camp.json` 保留 `S02-camp-mine-point` canonical 条目，`spawnWhen` 改为 `{ blackboardKey: 'storyState', path: 'retiredProps.s02CampMinePoint', equals: true }`（无任何代码置 true）。
+  - 幂等旧档清理经 `retireLegacyS02MineProp` 挂在 `CampLifecycleBlueprintFlow.update`（`reconcileCampBuild()` 旁），委托在 `CampFoundationFlow._retireLegacyMineProp`（带 `_legacyMineRetiredDone` + `removed:true` O(1) 短路；已有 `removed:true` 墓碑且无 live 实体时零副作用；canonical 缺失返回 `ok:true, skipped` 不抛 `placementNotFound`）。
+  - `S02ArmyRescueFlow.logistics.minePoint` 保持 `null`（`game.project.json` 无 `minePoint` 覆盖）；`CampProductionStashFlow._updateCampLogistics(deltaTime)` 旧虚空脚夫循环整体退役删除，改为薄委托 `host._updateCampVeinPorters?.(deltaTime)`（供 M3 真矿外勤挂载），`_porter` / `_porterPhase` / `_porterSequence` 字段保留仅作旧档兼容。工位 `unlocksLogistics` 蓝图效果不变。
+
+### 0.2 命令与测试
+- `SanguoDomainCommandFacade` `scenario.command` 路由登记 `resource.revealVeins` / `resource.grantVeinReport`（传 `operationId`），`SceneGameplaySystemAssembler` 场景命令总线登记 `resource.revealVeins`；`DataDrivenPrologueScene._getVeinLedgerService()` 懒装配单例并写 `context.services.veinLedger` / `scene.veinLedgerService` / `gameLoader.veinLedgerService`，`restoreSaveState` 后调 `refreshWorldOffsets()`。
+- 新增单测 `src/systems/VeinLedgerService.test.js`（覆盖 §7.2 全部 7 类 + `overrides.remaining` + `veinAutoSeq` 自增 + 原型键防护 + 真 `ScenePlacementRuntime` 集成揭示显形/采空不复活/假矿幂等清理 + 世界坐标分桶换算）。本轮**未运行测试**，仅通过 `node --check` 与 JSON 解析及目录静态校验。
+- §8 验收第 4 条核对：本批 **未修改** `GatheringSystem.js`、`CityAdministrationService.js`（M4 已提交的 `CityAdministrationService` 改动不在 M1 范围）。
+
+---
+
 ## 1. 设计目标与边界
 
 1. 建立统一的「静态矿点目录 + 黑板权威储量账本 + 黑板勘探揭示事实」三层数据模型，使**玩家在场手采、民夫离屏外勤、读档恢复、跨场景流式加载**读到的是同一份矿藏余量。

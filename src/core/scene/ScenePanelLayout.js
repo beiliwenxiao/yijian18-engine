@@ -27,6 +27,7 @@ import { CompanionListPanel } from '../../ui/CompanionListPanel.js';
 import { PanelPositionStore } from '../PanelPositionStore.js';
 import { InputHints } from '../input/InputHints.js';
 import { sceneHasPlayerStronghold } from './PlayerStronghold.js';
+import { resolveCommandRoute } from '../../systems/CommandIntentRouter.js';
 import {
   ARMY_STANCE_LABELS,
   aggregateArmyDefinition,
@@ -766,6 +767,11 @@ export class ScenePanelLayout {
       getDay: () => Number(scene.gameLoader?.blackboard?.get?.('storyState')?.day) || 1,
       // 建筑前 NPC（首次实地交互解锁；大地图点选复用同一套对话/命令）
       getNpcMarkers: () => scene.buildingNpcFlow?.getMapMarkers?.() || [],
+      // 勘探经济 M2：已探明矿点/产业标记（读 storyState.prospected，未探明绝不返回）
+      getResourceMapMarkers: () => {
+        const flow = scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.() || null;
+        return flow?.getResourceMapMarkers?.() || [];
+      },
       // 军团抽屉：复用 ARPG 层真实军团面板实例（嵌入渲染 + 交互转发）
       getLegionPanel: () => scene.context?.ui?.legionPanel || null,
       // 人事抽屉：将领名册（scene.getLegionGenerals 实体 → 只读名称投影）
@@ -1034,9 +1040,32 @@ export class ScenePanelLayout {
    * 路线规划与通行判定全部由 ArmyOrderSystem/WorldRouteLayer 在执行时承担。
    */
   _issueWorldCommand(scene, command) {
+    // 勘探经济 M2：utility「勘探」走显式 intent army.survey → surveyOrder → ResourceSurveyFlow，绝不走 unit.order 九键
+    if (command && command.tab === 'orders' && (command.key === 'survey' || command.intent === 'army.survey')) {
+      const surveyUnitId = command.marker?.id || null;
+      const tx = Number(command.target?.x);
+      const ty = Number(command.target?.y);
+      const route = resolveCommandRoute({
+        intent: 'army.survey',
+        unitId: surveyUnitId,
+        target: { domain: 'mapPoint', x: tx, y: ty }
+      });
+      if (!route.ok) {
+        scene._showScreenTip?.(route.message || '勘探目标无效', { title: '勘探' });
+        return route;
+      }
+      const flow = scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.() || null;
+      if (!flow?.startSurveyFromRoute) {
+        scene._showScreenTip?.('勘探系统尚未就绪。', { title: '勘探' });
+        return { ok: false, code: 'surveyUnavailable' };
+      }
+      return flow.startSurveyFromRoute(route);
+    }
     if (!command || command.tab !== 'orders' || !command.marker) return null;
     const unitId = command.marker.id;
     if (!unitId) return null;
+    // 玩家对军团改下非勘探命令：立即按 orderReplaced 中断该军团进行中的远勘（不强行拉走）
+    scene.resourceSurveyFlow?.service?.handleExternalOrderForUnit?.(unitId);
     const targetMarker = command.targetMarker || null;
     const target = command.target ? { ...command.target } : null;
     // 城池卡「攻击」别名：target.cityId 与逻辑节点互认（WorldRouteLayer.resolveTarget 归一）

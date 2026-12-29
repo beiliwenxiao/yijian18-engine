@@ -30,7 +30,8 @@ describe('指令环页签（由军令目录派生）', () => {
   it('一级页签：军令只列出出征与驻守（expedition/defend）；部署含前/中/后', () => {
     const tabs = buildWorldMapRingTabs();
     expect(tabs.map(tab => tab.key)).toEqual(['orders', 'deploy']);
-    expect(tabs[0].items.map(item => item.key)).toEqual(['expedition', 'defend']);
+    // 勘探经济 M2：orders 一级页签在战略项之后单独追加 utility「勘探」（spec 02 §5.3.1）
+    expect(tabs[0].items.map(item => item.key)).toEqual(['expedition', 'defend', 'survey']);
     expect(tabs[0].items.every(item => item.disabled === false)).toBe(true);
     expect(tabs[1].items.map(item => item.key)).toEqual(['front', 'mid', 'rear']);
   });

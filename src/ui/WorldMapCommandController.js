@@ -23,6 +23,7 @@
 import {
   getArmyCommandDefinition,
   getArmyCommandLabel,
+  isArmyCommandOpen,
   listMapRingStrategicCommands,
   listMapRingExpeditionCommands
 } from '../systems/ArmyCommandCatalog.js';
@@ -33,11 +34,19 @@ export function buildWorldMapRingTabs() {
     {
       key: 'orders',
       label: '军令',
-      items: listMapRingStrategicCommands().map(command => ({
-        key: command.key,
-        label: command.label,
-        disabled: command.disabled === true
-      }))
+      items: [
+        ...listMapRingStrategicCommands().map(command => ({
+          key: command.key,
+          label: command.label,
+          disabled: command.disabled === true
+        })),
+        // 勘探经济 M2：在战略军令投影之外单独追加 utility「勘探」（不改 listMapRingStrategicCommands 输出与九键顺序）
+        {
+          key: 'survey',
+          label: getArmyCommandLabel('survey'),
+          disabled: !isArmyCommandOpen('survey')
+        }
+      ]
     },
     {
       key: 'deploy',
@@ -98,6 +107,10 @@ export function resolveRingHitAction(hit, { activeTab = 'orders', hasSelected = 
     return { type: 'command', tab: 'orders', key };
   }
   if (tab !== 'orders') return { type: 'command', tab, key };
+  // 勘探（utility）：选中军团后进入十字选点圈区域；未选军团回退普通 command 给出提示
+  if (key === 'survey') {
+    return hasSelected ? { type: 'crosshairOrder', key: 'survey' } : { type: 'command', tab: 'orders', key: 'survey' };
+  }
   return { type: 'command', tab: 'orders', key };
 }
 

@@ -3868,7 +3868,7 @@
       { "id": "site-S09-lumber", "hostCityId": "city.s09_guangzong_camp", "name": "广宗外围林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 8, "sceneId": "S09", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
       { "id": "site-S03-yingchuan-farm", "hostCityId": "city.s03_yingchuan", "name": "颍川屯田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 210, "sceneId": "S03", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
       { "id": "site-S03-yingchuan-lumber", "hostCityId": "city.s03_yingchuan", "name": "颍川林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 10, "sceneId": "S03", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
-      { "id": "site-S03-yingchuan-mine", "hostCityId": "city.s03_yingchuan", "name": "颍川小铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 5, "sceneId": "S03", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
+      { "id": "site-S03-yingchuan-mine", "hostCityId": "city.s03_yingchuan", "name": "颍川小铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 5, "sceneId": "S03", "localX": 1020, "localY": 200, "depositId": "intel-S03-yingchuan-mine", "initialOwnerFactionId": "han_government", "followHostCity": true },
       { "id": "site-S04-changshe-farm", "hostCityId": "city.s04_changshe", "name": "长社营垒屯田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 195, "sceneId": "S04", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
       { "id": "site-S04-changshe-lumber", "hostCityId": "city.s04_changshe", "name": "长社林寨伐木场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 12, "sceneId": "S04", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
       { "id": "site-S05-wancheng-farm", "hostCityId": "city.s05_wancheng", "name": "宛城近郊农田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 190, "sceneId": "S05", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
@@ -3881,9 +3881,9 @@
         "itemId": "resource.iron",
         "baseYieldPerDay": 8,
         "sceneId": "S05",
-        "localX": 3050,
-        "localY": 1420,
-        "depositId": null,
+        "localX": 1050,
+        "localY": 210,
+        "depositId": "intel-S05-wancheng-mine",
         "initialOwnerFactionId": "han_government",
         "followHostCity": true,
         "storyDamageLinks": [
@@ -3895,17 +3895,20 @@
       { "id": "site-S07-xihua-lumber", "hostCityId": "city.s07_xihua", "name": "西华林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 8, "sceneId": "S07", "depositId": null, "initialOwnerFactionId": "han_government", "followHostCity": true },
       { "id": "site-S10-creek-farm", "hostCityId": "city.s10_guangcheng_camp", "name": "广城溪畔垦田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 120, "sceneId": "S10", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
       { "id": "site-S10-creek-lumber", "hostCityId": "city.s10_guangcheng_camp", "name": "广城溪畔林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 10, "sceneId": "S10", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
-      { "id": "site-S10-creek-mine", "hostCityId": "city.s10_guangcheng_camp", "name": "广城山场小矿", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 4, "sceneId": "S10", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S10-creek-mine", "hostCityId": "city.s10_guangcheng_camp", "name": "广城山场小矿", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 4, "sceneId": "S10", "localX": 1020, "localY": 230, "depositId": "intel-S10-creek-mine", "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
       { "id": "site-S11-guangzong-farm", "hostCityId": "city.s11_guangzong", "name": "广宗城郭农田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 150, "sceneId": "S11", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
-      { "id": "site-S11-guangzong-mine", "hostCityId": "city.s11_guangzong", "name": "广宗铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 7, "sceneId": "S11", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S11-guangzong-mine", "hostCityId": "city.s11_guangzong", "name": "广宗铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 7, "sceneId": "S11", "localX": 1030, "localY": 230, "depositId": "intel-S11-guangzong-mine", "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
       { "id": "site-S11-guangzong-lumber", "hostCityId": "city.s11_guangzong", "name": "广宗林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 8, "sceneId": "S11", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
       { "id": "site-S12-xiaquyang-farm", "hostCityId": "city.s12_xiaquyang", "name": "下曲阳屯田", "kind": "farm", "resourceKey": "food", "itemId": "resource.food", "baseYieldPerDay": 180, "sceneId": "S12", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
-      { "id": "site-S12-xiaquyang-mine", "hostCityId": "city.s12_xiaquyang", "name": "下曲阳铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 6, "sceneId": "S12", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
+      { "id": "site-S12-xiaquyang-mine", "hostCityId": "city.s12_xiaquyang", "name": "下曲阳铁矿场", "kind": "mine", "resourceKey": "iron", "itemId": "resource.iron", "baseYieldPerDay": 6, "sceneId": "S12", "localX": 1050, "localY": 220, "depositId": "intel-S12-xiaquyang-mine", "initialOwnerFactionId": "yellow_turban", "followHostCity": true },
       { "id": "site-S12-xiaquyang-lumber", "hostCityId": "city.s12_xiaquyang", "name": "下曲阳林场", "kind": "lumber", "resourceKey": "wood", "itemId": "resource.wood", "baseYieldPerDay": 8, "sceneId": "S12", "depositId": null, "initialOwnerFactionId": "yellow_turban", "followHostCity": true }
     ]
   },
   "buildingBlueprints": {
     "$ref": "config/building-blueprints.json"
+  },
+  "resourceDeposits": {
+    "$ref": "config/resource-deposits.json"
   },
   "buildingNpc": {
     "muster": {

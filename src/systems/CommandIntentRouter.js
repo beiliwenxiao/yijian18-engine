@@ -82,6 +82,23 @@ export function resolveCommandRoute(input = {}) {
       return okRoute('campTransportTab', { tab: 'camps' }, 'campTransport');
     case 'army.cancelOrder':
       return okRoute('strategicCancel', { unitId: input.unitId ? String(input.unitId) : null }, 'cancelArmyOrder');
+    case 'army.survey': {
+      if (targetDomain !== 'scenePoint' && targetDomain !== 'mapPoint') {
+        return fail('targetDomainMismatch', '勘探目标需要指定地面点或地图坐标点');
+      }
+      const x = Number(target?.x);
+      const y = Number(target?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        return fail('invalidPoint', '勘探目标点无效');
+      }
+      return okRoute('surveyOrder', {
+        targetDomain,
+        x,
+        y,
+        unitId: input.unitId ? String(input.unitId) : null,
+        ...(input.personal === true ? { personal: true } : {})
+      }, 'order:survey');
+    }
     default:
       break;
   }
@@ -92,7 +109,7 @@ export function resolveCommandRoute(input = {}) {
     : (intent.startsWith('order.') ? intent.slice(6) : '');
   if (orderKey) {
     const definition = getArmyCommandDefinition(orderKey);
-    if (!definition || definition.group === 'tactical') return fail('unknownOrder', '未知的战略军令');
+    if (!definition || definition.group === 'tactical' || definition.group === 'utility') return fail('unknownOrder', '未知的战略军令');
     if (!MAP_TARGET_DOMAINS.has(targetDomain)) {
       return fail('targetDomainMismatch', '战略军令需要在大地图上选择目标');
     }

@@ -319,6 +319,7 @@ export class WorldMapRenderer {
     // 军团位置/路线逐帧变化（战略刻），每帧重取；不做任何通行计算。
     host._refreshArmies();
     this._renderMap(ctx);
+    this._renderResourceTooltip(ctx);
     // 鹰眼小地图 + 位置标签（地图视口内浮层；指令环/浮层/弹窗仍在其上）
     this._renderMinimap(ctx);
     this._renderLocationBadge(ctx);
@@ -384,12 +385,16 @@ export class WorldMapRenderer {
         screen.x + CROSSHAIR_ARM + 6, screen.y - CROSSHAIR_ARM - 2);
       ctx.restore();
 
-      // 底部操作提示（按最近输入方案给词）
-      const hint = crosshair.scheme === 'pad'
+      // 底部操作提示（按最近输入方案给词；勘探选点提示统一引用 resolveArmyCommandHint('survey')）
+      const isSurvey = crosshair.orderKey === 'survey';
+      const suffix = crosshair.scheme === 'pad'
         ? '左摇杆移动标识　A 确认　B 取消'
         : crosshair.scheme === 'touch'
-          ? '点击位置确认移动'
+          ? '点击位置确认'
           : '移动鼠标选择位置　右键确认　Esc 取消';
+      const hint = isSurvey ? `勘探选区（需粮草）：${suffix}` : (crosshair.scheme === 'pad'
+        ? '左摇杆移动标识　A 确认　B 取消'
+        : crosshair.scheme === 'touch' ? '点击位置确认移动' : '移动鼠标选择位置　右键确认　Esc 取消');
       host._drawMapHint(ctx, hint);
     }
 
@@ -721,6 +726,8 @@ export class WorldMapRenderer {
     // 军团路线与旗子、逻辑节点标记（粮道线压在旗子之下、路线之上）
     this._renderArmyRoutes(ctx);
     this._renderSupplyLanes(ctx);
+    // 勘探经济 M2：已探明矿点/产业标记位于战略迷雾与道路之上、军团实时旗标之下（军团最上层可读）
+    this._renderResourceMapMarkers(ctx);
     this._renderArmyFlags(ctx);
     this._renderLogicMarkers(ctx);
     this._renderNpcMarkers(ctx);
@@ -867,6 +874,104 @@ export class WorldMapRenderer {
   }
 
 /** 军团旗子（位置来自 armyStates，已由逻辑层权威维护）+ 兵力数字 + 状态角标。 */
+  /** 勘探经济 M2：已探明矿点/产业情报标记（屏幕像素恒定大小，不随 _zoom 缩没；未探明绝不画）。 */
+  _renderResourceMapMarkers(ctx) {
+    const host = this.panel;
+    const markers = host._providers?.getResourceMapMarkers?.();
+    if (!Array.isArray(markers) || markers.length === 0) return;
+    ctx.save();
+    for (const m of markers) {
+      if (!m || !Number.isFinite(m.x) || !Number.isFinite(m.y)) continue;
+      const screen = host._markerScreen(m);
+      if (!host._inViewport(screen.x, screen.y, 24)) continue;
+      const selected = host._resourceInfoMarker?.id === m.id;
+      ctx.globalAlpha = m.depleted ? 0.45 : 1;
+      ctx.save();
+      ctx.translate(screen.x, screen.y);
+      if (m.resourceType === 'iron') {
+        ctx.fillStyle = '#9b8b7a';
+        ctx.strokeStyle = m.tier === 'rich' ? '#d8b24a' : '#3b332c';
+        ctx.lineWidth = m.tier === 'rich' ? 2.2 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -7);
+        ctx.lineTo(7, 0);
+        ctx.lineTo(0, 7);
+        ctx.lineTo(-7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#6f9e5b';
+        ctx.strokeStyle = '#263d1e';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (m.mode === 'city') {
+        ctx.strokeStyle = m.tier === 'rich' ? '#d8b24a' : '#d6c7a1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-8.5, -8.5, 17, 17);
+      }
+      if (m.depleted) {
+        ctx.strokeStyle = '#e8797f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-7, 7);
+        ctx.lineTo(7, -7);
+        ctx.stroke();
+      }
+      if (selected) {
+        ctx.strokeStyle = '#ffe08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  _renderResourceTooltip(ctx) {
+    const host = this.panel;
+    const m = host._resourceInfoMarker;
+    if (!m) return;
+    const lines = [m.label || '已探明资源点'];
+    if (m.mode === 'direct') {
+      lines.push(m.depleted ? '当前余量：0（矿脉已采空）' : `当前余量：${m.remaining ?? '—'}（野外直采矿，可手采或派民夫）`);
+    } else {
+      lines.push(m.baseYieldPerDay != null
+        ? `产业情报：基础日产约 ${m.baseYieldPerDay}（产出归城池日结，不可地面手挖）`
+        : '辖区产业情报点（产出归城池日结，需控制、调拨或采购）');
+    }
+    lines.push(m.guardCount > 0 ? '有守军情报，需实地确认' : '当前无已登记守军情报');
+    lines.push(`所属场景：${m.sceneId || '—'} · 已探明揭示`);
+
+    ctx.save();
+    ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textBaseline = 'top';
+    let maxW = 0;
+    for (const line of lines) maxW = Math.max(maxW, ctx.measureText(line).width);
+    const pad = 10;
+    const lineH = 17;
+    const boxW = Math.min(host._viewport.width - 24, maxW + pad * 2);
+    const boxH = lines.length * lineH + pad * 2 - 3;
+    const bx = host._viewport.left + 12;
+    const by = host._viewport.top + host._viewport.height - boxH - 48;
+    ctx.fillStyle = 'rgba(18, 15, 12, 0.92)';
+    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.strokeStyle = 'rgba(201, 162, 39, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+    for (let i = 0; i < lines.length; i += 1) {
+      ctx.fillStyle = i === 0 ? '#f0d9a8' : '#e5dfd3';
+      ctx.fillText(lines[i], bx + pad, by + pad + i * lineH, boxW - pad * 2);
+    }
+    ctx.restore();
+  }
+
   _renderArmyFlags(ctx) {
     const host = this.panel;
     for (const army of host._armies) {

@@ -111,7 +111,9 @@ export class WorldMapPanel extends UIElement {
       // 底图工程路径 → 实际 URL（缺省按原样使用；游戏侧注入 AssetManager 解析）
       resolveAssetUrl: null,
       // 建筑前 NPC：只读 storyState.buildingNpcUnlocked（未解锁由面板置灰）
-      getNpcMarkers: null
+      getNpcMarkers: null,
+      // 勘探经济 M2：已探明矿点/产业情报标记 provider（世界坐标 x/y，未探明点绝不返回）
+      getResourceMapMarkers: null
     };
 
     // 地图像素尺寸与滚动量（地图坐标系，px）
@@ -157,8 +159,10 @@ export class WorldMapPanel extends UIElement {
     this._marchDrag = null;
     /** 左摇杆切军团边沿记忆（0 居中 / ±1 已推） */
     this._padArmyStickDir = 0;
-    /** 移动命令十字选点（2026-12-06）：{ marker, world:{x,y}, scheme, lastMoveAt }；非空 = 选点中 */
+    /** 移动命令十字选点（2026-12-06）：{ marker, world:{x,y}, orderKey, scheme, lastMoveAt }；非空 = 选点中 */
     this._crosshair = null;
+    /** 勘探经济 M2：当前点击选中的已探明矿点 tooltip 数据（瞬态，不进存档） */
+    this._resourceInfoMarker = null;
     /** 地图内提示浮条（指令被拒等）：{ text, until } */
     this._mapToast = null;
     /** 军团详情浮层（点军团旗打开；内部绘制，非场景模态） */
@@ -389,6 +393,7 @@ export class WorldMapPanel extends UIElement {
     this._padArmyStickDir = 0;
     this._crosshair = null;
     this._mapToast = null;
+    this._resourceInfoMarker = null;
     this._activeDrawer = null;
     this._drawerRects = [];
     this._selection.clear();
@@ -949,6 +954,8 @@ export class WorldMapPanel extends UIElement {
     if (!this.visible) return false;
     // 十字选点中吞掉所有左键点击（确认走右键/A/触屏点按专用通道）
     if (this._crosshair) return true;
+    // 点按其它位置先收起上一次矿点信息浮条（命中新矿点时下方重新设置）
+    this._resourceInfoMarker = null;
     if (this._encounterRects.length > 0) {
       const hit = this._encounterAt(x, y);
       if (hit?.enabled) this._handleEncounterHit(hit.choice);
@@ -989,6 +996,15 @@ export class WorldMapPanel extends UIElement {
             const marker = this._markerAt(x, y);
             if (marker) this._handleMarkerClick(marker);
             else {
+              // 低优先级命中：已探明矿图标（排在城池/军团/道路之后，不抢既有标记点击）
+              const resourceHit = this._resourceMarkerAt(x, y);
+              if (resourceHit) {
+                this._resourceInfoMarker = resourceHit;
+                this._ring.close();
+                this._selected = null;
+                this._pendingOrder = null;
+                return true;
+              }
               const wasExpedition = this._ring.activeTab === 'expedition';
               this._awaitTargetOrder = null;
               this._pendingBatchOrder = null;
@@ -1351,6 +1367,27 @@ export class WorldMapPanel extends UIElement {
     });
   }
 
+  /** 已探明矿图标低优先级命中（屏幕半径 ≥12px，不随地图缩放缩没）。 */
+  _resourceMarkerAt(x, y) {
+    if (this._minimapHitAt(x, y) || this._drawerHitAt(x, y) || this._selectionBarHitAt(x, y)) return null;
+    const markers = this._providers.getResourceMapMarkers?.();
+    if (!Array.isArray(markers) || markers.length === 0) return null;
+    const radius = 14;
+    let best = null;
+    let bestDist = radius;
+    for (const marker of markers) {
+      if (!marker || !Number.isFinite(marker.x) || !Number.isFinite(marker.y)) continue;
+      const screen = this._markerScreen(marker);
+      if (!this._inViewport(screen.x, screen.y, 20)) continue;
+      const dist = Math.hypot(screen.x - x, screen.y - y);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = marker;
+      }
+    }
+    return best;
+  }
+
   /**
    * 标记点击：处于「待选目标」时把本次点击作为目标消费（move/attack），
    * 否则正常打开指令环。目标坐标只取自标记，不做任何通行/可达判定。
@@ -1598,9 +1635,9 @@ export class WorldMapPanel extends UIElement {
       this._ring.setTabs(this._expeditionTabs(), 'expedition');
       return;
     }
-    // 行军：进入十字选点（确认才走权威命令链）
+    // 行军/勘探：进入十字选点（确认才走权威命令链）
     if (action.type === 'crosshairOrder') {
-      this._beginMoveCrosshair(this._selected);
+      this._beginMoveCrosshair(this._selected, action.key || 'move');
       this._ring.close();
       return;
     }
@@ -1614,8 +1651,14 @@ export class WorldMapPanel extends UIElement {
       this._ring.close();
       return;
     }
+    // 未选中军团时点击「勘探」：给明确引导，不落空 marker 命令
+    if (action.tab === 'orders' && action.key === 'survey' && !this._selected) {
+      this._ring.close();
+      this._showMapToast('请先点选己方军团旗后下令勘探（或在军团面板「营地」页选择主角亲往）。');
+      return false;
+    }
     // 一级军令 / 出征无需地图目标的子项 / 部署
-    const payload = { marker: this._selected, tab: action.tab, key: action.key };
+    const payload = { marker: this._selected, tab: action.tab, key: action.key, ...(action.key === 'survey' ? { intent: 'army.survey' } : {}) };
     // 指令下达后自动收起（选择是瞬态的，不存在滞留指挥模式）。
     this._ring.close();
     this._selected = null;
@@ -1645,11 +1688,12 @@ export class WorldMapPanel extends UIElement {
   // 确认时才走权威命令链（unit.order）：节点吸附/不可达由领域层判定，拒绝在此提示。
 
   /** 进入十字选点：标识落在军团旗当前位置。 */
-  _beginMoveCrosshair(marker) {
+  _beginMoveCrosshair(marker, orderKey = 'move') {
     const x = Number(marker?.x);
     const y = Number(marker?.y);
     this._crosshair = {
       marker,
+      orderKey: String(orderKey || 'move'),
       world: {
         x: Number.isFinite(x) ? x : 0,
         y: Number.isFinite(y) ? y : 0
@@ -1740,18 +1784,23 @@ export class WorldMapPanel extends UIElement {
     return consumed;
   }
 
-  /** 确认移动：目标世界坐标走权威命令链；拒绝在地图内浮条提示。 */
+  /** 确认移动/勘探选点：目标世界坐标走权威命令链；拒绝在地图内浮条提示。 */
   _confirmMoveCrosshair() {
     const crosshair = this._crosshair;
     if (!crosshair) return;
     this._crosshair = null;
     const marker = crosshair.marker;
     this._selected = null;
+    const orderKey = crosshair.orderKey || 'move';
+    const isSurvey = orderKey === 'survey';
     const result = this.onCommand?.({
       marker,
       tab: 'orders',
-      key: 'move',
-      target: { x: crosshair.world.x, y: crosshair.world.y }
+      key: orderKey,
+      ...(isSurvey ? { intent: 'army.survey' } : {}),
+      target: isSurvey
+        ? { domain: 'mapPoint', x: crosshair.world.x, y: crosshair.world.y }
+        : { x: crosshair.world.x, y: crosshair.world.y }
     });
     Promise.resolve(result).then(res => {
       const failure = this._extractOrderFailure(res);
@@ -1770,7 +1819,7 @@ export class WorldMapPanel extends UIElement {
 
   /** 拒绝码 → 中文提示（提示表单一来源在 ArmyCommandCatalog，与 ArmyOrderSystem.issueOrder 的 code 对应）。 */
   _moveOrderErrorText(failure) {
-    return describeArmyOrderFailure(failure?.code);
+    return failure?.hint || failure?.codeMessage || failure?.message || describeArmyOrderFailure(failure?.code);
   }
 
   /** 地图内提示浮条（底部居中，自动消退）。 */

@@ -25,6 +25,7 @@ const SECTION_GAP = 8;
 const PADDING_X = 12;
 const TITLE_HEIGHT = 28;
 const BUTTON_WIDTH = 64;
+const rowLeftSafe = panel => panel.x + PADDING_X;
 const CHIP_WIDTH = 72;
 /** 顶部页签：营建 / 政令（模块 15：政令与营地面板同一个面板） */
 const PANEL_TABS = Object.freeze([
@@ -412,6 +413,9 @@ export class CampBuildPanel extends UIElement {
         rows.push({ kind: 'campUpgradeHint', campUpgrade: snapshot.campUpgrade });
       }
     }
+    // 勘探经济 M3：仓库粮草/木材/铁料实时余量（读同一 camp.stock）与外勤一行只读摘要
+    if (snapshot.stockSummary) rows.push({ kind: 'campStockRow', stockSummary: snapshot.stockSummary });
+    if (snapshot.porterSummary) rows.push({ kind: 'campPorterRow', porterSummary: snapshot.porterSummary });
     // 建筑行
     for (const building of snapshot.buildings || []) {
       rows.push({ kind: 'building', building });
@@ -432,6 +436,18 @@ export class CampBuildPanel extends UIElement {
       else if (row.kind === 'modeHint') this._renderModeHint(ctx, snapshot, cursorY);
       else if (row.kind === 'campLevel') this._renderCampLevelRow(ctx, row.campUpgrade, cursorY);
       else if (row.kind === 'campUpgradeHint') this._renderCampUpgradeHint(ctx, row.campUpgrade, cursorY);
+      else if (row.kind === 'campStockRow') {
+        ctx.font = '12px Microsoft YaHei, Arial';
+        ctx.fillStyle = LABEL_COLOR;
+        ctx.textAlign = 'left';
+        ctx.fillText(`营仓库存：粮草 ${row.stockSummary.food ?? 0} 斗 · 木材 ${row.stockSummary.wood ?? 0} · 铁料 ${row.stockSummary.iron ?? 0}`, rowLeftSafe(this), cursorY, this.width - PADDING_X * 2);
+      } else if (row.kind === 'campPorterRow') {
+        ctx.font = '12px Microsoft YaHei, Arial';
+        ctx.fillStyle = VALUE_COLOR;
+        ctx.textAlign = 'left';
+        const text = typeof row.porterSummary === 'string' ? row.porterSummary : (row.porterSummary?.summaryText || '');
+        ctx.fillText(text, rowLeftSafe(this), cursorY, this.width - PADDING_X * 2);
+      }
       cursorY += ROW_HEIGHT;
     }
     this._collectGamepadFocusables();

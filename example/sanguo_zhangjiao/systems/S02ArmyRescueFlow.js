@@ -189,8 +189,8 @@ export class S02ArmyRescueCoordinator {
         granaryCapacityBonus: 500,
         garrisonPerBarracks: 100,
         shelterPoint: { placementId: 'camp-fire' },
-        // 勘探经济 M4（D4-A）：停用旧脚夫虚空矿线（45s→iron:4 无源入仓），防止污染真源调运；
-        // 场景内 S02-camp-mine-point 视觉摆件在 M1 真矿落地前仅作惰性装饰保留。
+        // 勘探经济 M1（承接 M4）：停用旧脚夫虚空矿线（45s→iron:4 无源入仓）；
+        // 场景摆件 S02-camp-mine-point 已由 TPL-S02-camp.json 永久关闭 spawnWhen 并做旧档墓碑清理。
         minePoint: null
       },
       fence: {
@@ -270,7 +270,7 @@ export class S02ArmyRescueCoordinator {
       y: 150,
       getSnapshot: () => (this._isS10CampPanelScene()
         ? scene.s10ConstructionCoordinator.getCampPanelSnapshot()
-        : this.campFoundation.getPanelSnapshot()),
+        : this._getCampBuildPanelSnapshot()),
       onStartPlacement: key => (this._isS10CampPanelScene()
         ? scene.s10ConstructionCoordinator.startFromCampPanel(key)
         : this.campFoundation.startBuildPlacement(key)),
@@ -295,6 +295,7 @@ export class S02ArmyRescueCoordinator {
       width: 700,
       getViewportSize: () => ({ width: scene.logicalWidth || 1280, height: scene.logicalHeight || 720 }),
       getSnapshot: () => this.campFoundation.getCampSiteSnapshot(),
+      getSiteSurveyPreview: input => (this.scene.resourceSurveyFlow || this.scene._getResourceSurveyFlow?.())?.getSiteSurveyPreview?.(input) || null,
       onSetDraft: patch => this.campFoundation.setCampSiteDraft(patch),
       onConfirm: () => this._confirmCampSite(),
       onCancel: () => this._cancelCampSite()
@@ -1698,6 +1699,26 @@ export class S02ArmyRescueCoordinator {
     return this.campFoundation?.campId || 'camp.s02.field';
   }
 
+  /** 营建面板快照附加：同一 camp.stock 粮草/木/铁余量与一行外勤采掘只读摘要（M3 §4.2 / §7.3）。 */
+  _getCampBuildPanelSnapshot() {
+    const base = this.campFoundation.getPanelSnapshot();
+    if (!base || typeof base !== 'object') return base;
+    const campId = this._activeCampPanelCampId?.() || this.campFoundation.campId || null;
+    const stock = this.scene.foodLedgerSystem?.getCamp?.(campId)?.stock || null;
+    const porterSnap = this.campFoundation.getCampVeinWorkSnapshot?.(campId) || null;
+    const intOf = v => Math.max(0, Math.floor(Number(v) || 0));
+    return {
+      ...base,
+      stockSummary: stock ? { food: intOf(stock.food), wood: intOf(stock.wood), iron: intOf(stock.iron) } : null,
+      porterSummary: porterSnap ? { summaryText: porterSnap.summaryText, unlocked: porterSnap.unlocked } : null
+    };
+  }
+
+  _nextVeinPorterOpId(campId) {
+    this._veinPorterOpSeq = (Number(this._veinPorterOpSeq) || 0) + 1;
+    return `vein-porter:${campId}:${this._veinPorterOpSeq}`;
+  }
+
   /** 跨场景营地管理快照（军团面板「营地」页）：所有玩家营地等级/缺口/升级状态。 */
   getCampManagementSnapshot() {
     const scene = this.scene;
@@ -1741,7 +1762,12 @@ export class S02ArmyRescueCoordinator {
         });
       }
     }
-    return { camps, purchaseCities };
+    const targetCampId = (camps.find(item => item.current) || camps[0])?.campId || foundation.campId || null;
+    const surveyFlow = scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.() || null;
+    const survey = surveyFlow?.getCampSurveyUiSnapshot?.(targetCampId) || null;
+    const veinWork = foundation.getCampVeinWorkSnapshot?.(targetCampId) || null;
+    if (veinWork) veinWork.campId = targetCampId;
+    return { camps, purchaseCities, survey, veinWork };
   }
 
   /** 军团面板「营地」页动作：升级 / 一键调度（多源调货）/ 单趟 / 自动运输 / 紧急调粮 / 城池采购（跨场景按 campId 操作）。 */
@@ -1749,6 +1775,31 @@ export class S02ArmyRescueCoordinator {
     const scene = this.scene;
     const foundation = this.campFoundation;
     const campId = payload?.campId || foundation?.campId || 'camp.s02.field';
+    // 勘探经济 M2：初勘补勘 / 远勘派遣 / 取消远勘（自带流程内提示，标 tipShown 防重复弹错）
+    const surveyFlow = scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.() || null;
+    if (action === 'initialProspect' || action === 'toggleSurveyDispatchMode' || action === 'startSurvey' || action === 'cancelSurvey' || action === 'viewProspectedSites') {
+      let out = { ok: false, code: 'surveyUnavailable', tipShown: true };
+      if (action === 'initialProspect' && surveyFlow) {
+        out = surveyFlow.commitCampInitialProspect(campId, {});
+      } else if (action === 'toggleSurveyDispatchMode' && surveyFlow) {
+        out = surveyFlow.toggleSurveyDispatchMode();
+      } else if (action === 'startSurvey' && surveyFlow) {
+        const personal = payload.personal === true;
+        const unitId = payload.unitId || surveyFlow.resolveSelectedArmyId?.() || surveyFlow.resolvePlayerArmyId?.() || null;
+        out = surveyFlow.enterSceneSurveyPickMode({ unitId: personal ? null : unitId, personal: personal || !unitId });
+      } else if (action === 'cancelSurvey' && surveyFlow) {
+        out = surveyFlow.service?.cancelSurvey?.(String(payload.surveyId || '')) || { ok: false, code: 'surveyUnavailable' };
+      } else if (action === 'viewProspectedSites') {
+        const panel = scene.worldMapPanel;
+        if (panel?.open) {
+          panel.open();
+          out = { ok: true, opened: true };
+        } else {
+          out = { ok: false, code: 'worldMapUnavailable', codeMessage: '大地图当前不可用，已探明矿图标会在世界加载后显示' };
+        }
+      }
+      return Promise.resolve({ ...out, tipShown: true });
+    }
     if (!foundation) return Promise.resolve({ ok: false, code: 'campFoundationUnavailable' });
     let result;
     if (action === 'upgrade') result = foundation.requestCampUpgrade({ campId });
@@ -1783,6 +1834,15 @@ export class S02ArmyRescueCoordinator {
         targetCampId: payload.targetCampId || campId,
         items: payload.items || payload.entries
       });
+    } else if (action === 'veinPorterAdd' || action === 'veinPorterRemove' || action === 'veinPorterRecallAll' || action === 'veinPorterAdjust') {
+      const delta = action === 'veinPorterAdd' ? 1 : (action === 'veinPorterRemove' ? -1 : (payload.delta ?? 0));
+      result = foundation.adjustCampVeinPorter({
+        campId,
+        placementId: payload.placementId || null,
+        delta,
+        clearAll: action === 'veinPorterRecallAll' || payload.clearAll === true,
+        operationId: payload.operationId || this._nextVeinPorterOpId(campId)
+      });
     } else return Promise.resolve({ ok: false, code: 'unknownCampAction' });
     return Promise.resolve(result).then(outcome => {
       if (outcome?.ok === false && outcome.tipShown !== true) {
@@ -1795,7 +1855,7 @@ export class S02ArmyRescueCoordinator {
           noTransportSourceStock: '货源没有本次升级缺口资源。'
         };
         scene._showScreenTip?.(
-          outcome.codeMessage || messages[outcome.code] || `营地操作未完成：${outcome.code || '未知原因'}`,
+          outcome.hint || outcome.codeMessage || messages[outcome.code] || `营地操作未完成：${outcome.code || '未知原因'}`,
           { title: '营地' }
         );
       }

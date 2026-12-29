@@ -460,6 +460,46 @@
           "overrides": {
             "aiActive": true
           }
+        },
+        {
+          "id": "dep-S03-iron-01",
+          "type": "ref",
+          "kind": "resourceNode",
+          "ref": "node.iron_vein_poor",
+          "name": "贫铁矿脉",
+          "group": "prospect-veins",
+          "x": 150,
+          "y": 120,
+          "tags": [
+            "resource",
+            "iron",
+            "prospectVein"
+          ],
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "path": "prospected.S03.iron01",
+            "equals": true
+          }
+        },
+        {
+          "id": "dep-S03-iron-rich-1",
+          "type": "ref",
+          "kind": "resourceNode",
+          "ref": "node.iron_vein_rich",
+          "name": "富铁矿脉",
+          "group": "prospect-veins",
+          "x": 1140,
+          "y": 560,
+          "tags": [
+            "resource",
+            "iron",
+            "prospectVein"
+          ],
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "path": "prospected.S03.ironRich01",
+            "equals": true
+          }
         }
       ]
     },

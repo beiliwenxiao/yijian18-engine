@@ -13,6 +13,12 @@
 import { UIElement } from './UIElement.js';
 import { PanelPositionStore } from '../core/PanelPositionStore.js';
 import { CAMP_TRANSPORT_LABELS, resourceLabel } from '../systems/MultiSourceDispatch.js';
+import { getArmyCommandLabel } from '../systems/ArmyCommandCatalog.js';
+import {
+  INITIAL_PROSPECT_BUTTON_TEXT,
+  INITIAL_PROSPECT_DONE_TEXT,
+  CANCEL_SURVEY_BUTTON_TEXT
+} from '../systems/ProspectSurveyService.js';
 import { PadButton } from '../core/input/Xbox360Profile.js';
 import { UiNavStickReader } from '../core/input/UiNavStickReader.js';
 
@@ -658,8 +664,16 @@ export class LegionPanel extends UIElement {
       const purchaseCount = list.length > 0 && Array.isArray(camps?.purchaseCities)
         ? Math.min(2, camps.purchaseCities.length)
         : 0;
+      // 勘探经济 M2：仅当宿主注入 survey 快照时追加高度（旧测试/无勘探快照时公式逐像素不变）
+      const surveyExtra = list.length > 0 && camps?.survey
+        ? 60 + Math.min(3, Array.isArray(camps.survey.active) ? camps.survey.active.length : 0) * 24
+        : 0;
+      // 勘探经济 M3：外勤采掘区（未注入 veinWork 快照时高度不变）
+      const veinExtra = list.length > 0 && camps?.veinWork
+        ? this._measureVeinWorkHeight(camps.veinWork)
+        : 0;
       return TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP + rows * rowHeight
-        + (purchaseCount > 0 ? purchaseCount * 28 + 8 : 0) + PADDING_X * 2;
+        + (purchaseCount > 0 ? purchaseCount * 28 + 8 : 0) + surveyExtra + veinExtra + PADDING_X * 2;
     }
     if (this._tab === 'prisoners') {
       const heroRows = Math.min(6, prisoners?.heroes?.length || 0);
@@ -1015,6 +1029,172 @@ export class LegionPanel extends UIElement {
       cursorY += rowHeight;
     }
     this._renderCampPurchaseSection(ctx, campsData, list, { rowLeft, rowMaxWidth, cursorY });
+    const purchaseCount = Math.min(2, Array.isArray(campsData?.purchaseCities) ? campsData.purchaseCities.length : 0);
+    const afterPurchaseY = cursorY + (purchaseCount > 0 ? purchaseCount * 28 + 8 : 0);
+    if (campsData?.survey) {
+      this._renderCampSurveySection(ctx, campsData.survey, list, { rowLeft, rowMaxWidth, cursorY: afterPurchaseY });
+    }
+    const surveyRows = Array.isArray(campsData?.survey?.active) ? Math.min(3, campsData.survey.active.length) : 0;
+    const afterSurveyY = afterPurchaseY + (campsData?.survey ? 60 + surveyRows * 24 : 0);
+    if (campsData?.veinWork) {
+      const targetCamp = list.find(item => item.current === true) || list[0];
+      this._renderCampVeinWorkSection(ctx, campsData.veinWork, {
+        rowLeft, rowMaxWidth, cursorY: afterSurveyY, campId: targetCamp?.campId || null
+      });
+    }
+  }
+
+  _measureVeinWorkHeight(vw) {
+    const visibleRows = Math.min(3, Array.isArray(vw?.rows) ? vw.rows.length : 0);
+    return 26 + (!vw?.unlocked ? 18 : 0) + (vw?.inTransitNote ? 16 : 0) + visibleRows * 34 + 6;
+  }
+
+  /**
+   * 勘探经济 M3：营地页「外勤采掘」子区块（玩家决定挖哪个矿、派几人，随时增减或召回）。
+   * 所有按钮走 onCampAction('veinPorter*') → 命令 camp.veinPorter.adjust，不直接 new Flow。
+   */
+  _renderCampVeinWorkSection(ctx, vw, { rowLeft, rowMaxWidth, cursorY, campId = null }) {
+    const resolvedCampId = campId || vw.campId || null;
+    const drawBtn = (rect, label) => {
+      ctx.fillStyle = rect.disabled ? STANCE_BG_DISABLED : STANCE_BG;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+      ctx.fill();
+      ctx.strokeStyle = rect.disabled ? 'rgba(102, 112, 134, 0.35)' : 'rgba(201,162,39,.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = '10px Microsoft YaHei, Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = rect.disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT_ACTIVE;
+      ctx.fillText(label, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+      ctx.textAlign = 'left';
+    };
+
+    let y = cursorY;
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 11px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText('外勤采掘', rowLeft + 4, y + 13);
+
+    const recallRect = { x: rowLeft + rowMaxWidth - 90, y: y + 3, width: 86, height: 20, disabled: !(Number(vw.assignedTotal) > 0) };
+    const recallBtn = { ...recallRect, action: 'veinPorterRecallAll', payload: { campId: resolvedCampId, clearAll: true } };
+    this._campButtons.push(recallBtn);
+    drawBtn(recallRect, '召回全部外勤');
+    y += 26;
+
+    if (!vw.unlocked) {
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = '#e6b85c';
+      ctx.fillText('民夫外勤采矿需营地升至 L2 军营解锁', rowLeft + 4, y + 9, rowMaxWidth - 8);
+      y += 18;
+    }
+
+    if (vw.inTransitNote) {
+      ctx.font = '10px Microsoft YaHei, Arial';
+      ctx.fillStyle = MUTED_COLOR;
+      ctx.fillText(vw.inTransitNote, rowLeft + 4, y + 8, rowMaxWidth - 8);
+      y += 16;
+    }
+
+    const rows = (Array.isArray(vw.rows) ? vw.rows : []).slice(0, 3);
+    for (const row of rows) {
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = VALUE_COLOR;
+      ctx.fillText(`${row.name}（余${row.remaining}）`, rowLeft + 4, y + 10, Math.max(60, rowMaxWidth - 128));
+
+      ctx.font = '10px Microsoft YaHei, Arial';
+      ctx.fillStyle = row.status === 'guarded' || row.status === 'depleted'
+        ? '#e8797f'
+        : (row.status === 'full' || row.status === 'tooFar' ? '#e6b85c' : MUTED_COLOR);
+      const stText = `${row.statusText || ''}${row.assignedCount > 0 ? ` · 已派${row.assignedCount}人` : ''}`;
+      ctx.fillText(stText, rowLeft + 4, y + 25, Math.max(60, rowMaxWidth - 128));
+
+      const addRect = { x: rowLeft + rowMaxWidth - 114, y: y + 6, width: 52, height: 22, disabled: row.canAdd !== true };
+      const subRect = { x: rowLeft + rowMaxWidth - 58, y: y + 6, width: 54, height: 22, disabled: row.canRemove !== true };
+      this._campButtons.push({ ...addRect, action: 'veinPorterAdd', payload: { campId: resolvedCampId, placementId: row.placementId, delta: 1 } });
+      this._campButtons.push({ ...subRect, action: 'veinPorterRemove', payload: { campId: resolvedCampId, placementId: row.placementId, delta: -1 } });
+      drawBtn(addRect, '增派1人');
+      drawBtn(subRect, '减少1人');
+      y += 34;
+    }
+  }
+
+  /**
+   * 勘探经济 M2：营地页「区域远勘」子区块（初勘补勘按钮 / 派遣方式切换 / 发起远勘选点 / 取消勘探）。
+   * 按钮全部推入 _campButtons，自动复用鼠标点击与手柄 _focusables 焦点体系，不动一级页签与军团页索引。
+   */
+  _renderCampSurveySection(ctx, survey, list, { rowLeft, rowMaxWidth, cursorY }) {
+    const targetCamp = list.find(item => item.current === true) || list[0];
+    const campId = targetCamp?.campId || null;
+    const drawChip = (rect, label, accent = false) => {
+      ctx.fillStyle = rect.disabled ? STANCE_BG_DISABLED : (accent ? 'rgba(58, 76, 38, 0.85)' : STANCE_BG);
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 4);
+      ctx.fill();
+      ctx.strokeStyle = rect.disabled ? 'rgba(102, 112, 134, 0.35)' : 'rgba(201,162,39,.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = '10px Microsoft YaHei, Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = rect.disabled ? STANCE_TEXT_DISABLED : STANCE_TEXT_ACTIVE;
+      ctx.fillText(label, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+      ctx.textAlign = 'left';
+    };
+
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 11px Microsoft YaHei, Arial';
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillText('区域远勘', rowLeft + 4, cursorY + 13);
+
+    if (survey.initialDone) {
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = '#8fd6a1';
+      ctx.textAlign = 'right';
+      ctx.fillText(INITIAL_PROSPECT_DONE_TEXT, rowLeft + rowMaxWidth - 4, cursorY + 13);
+      ctx.textAlign = 'left';
+    } else {
+      const rect = { x: rowLeft + rowMaxWidth - 80, y: cursorY + 2, width: 76, height: 22, disabled: false };
+      const button = { ...rect, action: 'initialProspect', payload: { campId } };
+      this._campButtons.push(button);
+      drawChip(rect, survey.initialButtonLabel || INITIAL_PROSPECT_BUTTON_TEXT);
+    }
+
+    // 第二行：派遣方式（当前队伍 / 主角亲往）+「勘探」发起按钮（文字统一来自军令目录）
+    const modeY = cursorY + 26;
+    const modeRect = { x: rowLeft + 4, y: modeY + 1, width: 112, height: 22, disabled: false };
+    this._campButtons.push({ ...modeRect, action: 'toggleSurveyDispatchMode', payload: { campId } });
+    drawChip(modeRect, survey.personalMode ? '派遣：主角亲往' : '派遣：当前队伍');
+
+    const startRect = { x: modeRect.x + modeRect.width + 6, y: modeY + 1, width: 56, height: 22, disabled: false };
+    this._campButtons.push({
+      ...startRect, action: 'startSurvey', payload: { campId, personal: survey.personalMode === true }
+    });
+    drawChip(startRect, survey.surveyLabel || getArmyCommandLabel('survey'), true);
+
+    ctx.font = '10px Microsoft YaHei, Arial';
+    ctx.fillStyle = MUTED_COLOR;
+    ctx.fillText(
+      `耗 ${survey.foodCost ?? 5} 粮草 · 地面点选目标圈（中途撤回不退粮草）`,
+      startRect.x + startRect.width + 8, modeY + 12,
+      Math.max(40, rowLeft + rowMaxWidth - (startRect.x + startRect.width + 12))
+    );
+
+    // 进行中勘探单（最多显示 3 单）
+    const active = Array.isArray(survey.active) ? survey.active.slice(0, 3) : [];
+    for (let i = 0; i < active.length; i += 1) {
+      const item = active[i];
+      const y = cursorY + 54 + i * 24;
+      ctx.font = '11px Microsoft YaHei, Arial';
+      ctx.fillStyle = VALUE_COLOR;
+      const who = item.personal ? '主角亲往' : '队伍';
+      const detail = item.phase === 'surveying' ? `${item.phaseText} ${item.progressPct ?? 0}%` : (item.phaseText || '行军中');
+      ctx.fillText(`${who}·${item.sceneId || ''}：${detail}`, rowLeft + 4, y + 12, Math.max(50, rowMaxWidth - 78));
+      const cancelRect = { x: rowLeft + rowMaxWidth - 66, y: y + 2, width: 62, height: 20, disabled: false };
+      this._campButtons.push({ ...cancelRect, action: 'cancelSurvey', payload: { surveyId: item.surveyId } });
+      drawChip(cancelRect, survey.cancelLabel || CANCEL_SURVEY_BUTTON_TEXT);
+    }
   }
 
   _renderCampPurchaseSection(ctx, campsData, list, { rowLeft, rowMaxWidth, cursorY }) {

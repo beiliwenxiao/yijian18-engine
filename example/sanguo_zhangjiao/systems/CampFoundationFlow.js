@@ -39,6 +39,8 @@
 import { isInsideCampRadius } from './CampFenceRing.js';
 import { SquadNavigationCache, CollisionShapeProbe } from '../../../src/systems/SquadNavigationCache.js';
 import { CampUpgradeTransportFlow } from './CampUpgradeTransportFlow.js';
+import { retireLegacyS02MineProp, LEGACY_S02_MINE_PLACEMENT_ID } from '../../../src/systems/VeinLedgerService.js';
+import { CampVeinPorterFlow } from './CampVeinPorterFlow.js';
 import { CampFenceFortificationFlow } from './CampFenceFortificationFlow.js';
 import { CampSitePlacementFlow } from './CampSitePlacementFlow.js';
 import { CampProductionStashFlow } from './CampProductionStashFlow.js';
@@ -167,6 +169,9 @@ export class CampFoundationFlow {
     this._porterPhase = 'idle';
     this._porterNextAt = 0;
     this._porterSequence = 0;
+    // 勘探经济 M1/M3：旧虚空脚夫已停用；民夫真矿外勤子模块实例（M3 注入）与旧假矿清理幂等标记
+    this._campVeinPorterFlow = null;
+    this._legacyMineRetiredDone = false;
     this._campStorageViewActive = false;
     // M6：民夫走路寻路（flow 内位置积分——createNPC 无 movement 组件，瞬移演出清偿）
     this._workerWalks = new Map();
@@ -1050,6 +1055,59 @@ export class CampFoundationFlow {
    * operationId，容量满则本轮白跑提示扩建粮仓）；脚夫与工位民夫共用民夫池。
    */
   _updateCampLogistics(...args) { return this.productionStash._updateCampLogistics(...args); }
+
+  /** 勘探经济 M3：懒装配民夫外勤采矿子模块（首次装配时自动从 storyState 恢复配额与在途负重）。 */
+  _ensureCampVeinPorterFlow() {
+    if (!this._campVeinPorterFlow) {
+      this._campVeinPorterFlow = new CampVeinPorterFlow(this);
+    }
+    return this._campVeinPorterFlow;
+  }
+
+  /** 勘探经济 M3：民夫外勤采矿帧推进。 */
+  _updateCampVeinPorters(deltaTime = 0) {
+    this._ensureCampVeinPorterFlow()?.update?.(deltaTime);
+  }
+
+  /** 勘探经济 M1：旧档/当前档 S02 假矿摆件幂等墓碑清理（不抛 placementNotFound）。 */
+  _retireLegacyMineProp() {
+    const placements = this.scene?.context?.services?.placements || this.scene?.placements || null;
+    if (!placements) return { ok: false, code: 'placementsUnavailable' };
+    if (this._legacyMineRetiredDone
+      && placements.pendingPlacementStates?.get?.(LEGACY_S02_MINE_PLACEMENT_ID)?.removed === true) {
+      return { ok: true, alreadyRetired: true };
+    }
+    const result = retireLegacyS02MineProp(placements);
+    if (result?.ok) this._legacyMineRetiredDone = true;
+    return result;
+  }
+
+  /** 勘探经济 M3：外勤采掘快照（供面板只读渲染，0.5s 节流缓存）。 */
+  getCampVeinWorkSnapshot(campId = null) {
+    return this._ensureCampVeinPorterFlow().getSnapshot(campId);
+  }
+
+  /** 勘探经济 M3：调整外勤采掘人数（命令 camp.veinPorter.adjust 入口）。 */
+  adjustCampVeinPorter(params = {}) {
+    return this._ensureCampVeinPorterFlow().adjust(params || {});
+  }
+
+  /** 勘探经济 M3：存档捕获前写入 storyState.campPorterInTransit（不丢在途负重）。 */
+  _captureCampPorters() {
+    return this._ensureCampVeinPorterFlow().captureInTransit();
+  }
+
+  /** 勘探经济 M3：读档恢复后重建外勤民夫在途负重与离线结算。 */
+  _restoreCampPorters() {
+    return this._ensureCampVeinPorterFlow().restoreFromBlackboard({ force: true });
+  }
+
+  /** 勘探经济 M2：落营初勘回调（由场景 ResourceSurveyFlow 接管，未装配时 no-op）。 */
+  _onCampInitialProspectCompleted(campId = null, worldPos = null) {
+    const surveyFlow = this.scene?.resourceSurveyFlow || this.scene?.context?.services?.resourceSurvey || null;
+    if (!surveyFlow?.commitCampInitialProspect) return null;
+    return surveyFlow.commitCampInitialProspect(campId || this.campId, { worldPos: worldPos || this.getCampCenter() });
+  }
 
   /**
    * 粮仓存取 UI（M7 切换为营地仓库）：左=玩家背包、右=营地仓库物品容器

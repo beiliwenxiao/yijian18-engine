@@ -121,6 +121,8 @@ export class ScenePlacementRuntime {
     this.getReadyGate = config.getReadyGate || (() => null);
     this.onProjectionReady = config.onProjectionReady || (() => {});
     this.onSpawn = config.onSpawn || null;
+    // 勘探经济 M1（可选注入）：资源节点完成 pending 恢复与场景 onSpawn 后回调对齐矿藏账本
+    this.onResourceNodeAttached = typeof config.onResourceNodeAttached === 'function' ? config.onResourceNodeAttached : null;
     this.onRemove = config.onRemove || null;
     this.setDynamicCollider = config.setDynamicCollider || null;
     this.activeDynamicColliders = new Map();
@@ -1154,6 +1156,13 @@ export class ScenePlacementRuntime {
       const placementId = value?.placementId || value?.id;
       this.applyPendingPlacementState(value, this._findPlacement(placementId) || { id: placementId });
       this.applyPendingResourceNodeState(value);
+      if (this.onResourceNodeAttached && value?.getComponent?.('resourceNode')) {
+        try {
+          this.onResourceNodeAttached(value, placementId);
+        } catch (error) {
+          this.logger?.warn?.('[ScenePlacementRuntime] onResourceNodeAttached 对账异常', error);
+        }
+      }
     }
   }
 
@@ -1397,6 +1406,13 @@ export class ScenePlacementRuntime {
     this.applyPendingResourceNodeState(detail.entity);
     if (detail.kind === 'item' && detail.definition?.worldProp === true) this.onWorldPropSpawn?.(detail);
     this.onSpawn?.(detail);
+    if (this.onResourceNodeAttached && detail.entity?.getComponent?.('resourceNode')) {
+      try {
+        this.onResourceNodeAttached(detail.entity, detail.entity?.placementId || detail.placement?.id || detail.entity?.id);
+      } catch (error) {
+        this.logger?.warn?.('[ScenePlacementRuntime] onResourceNodeAttached 回调异常', error);
+      }
+    }
   }
 
   _destroyValues(values = [], { unregisterAI = true, removeDynamicColliders = true } = {}) {

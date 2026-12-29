@@ -635,6 +635,9 @@ export class BaseGameSceneSetup extends Scene {
 
   /** 采集可序列化的通用游戏状态，供 SnapshotManager 原子存档。 */
   captureSaveState({ includeAuthority = true, snapshotMeta = null } = {}) {
+    // 勘探经济 M2：存档捕获黑板前一次性刷回远勘内存进度（可选链访问，缺省无副作用）
+    this.resourceSurveyFlow?.flushProgressToBlackboard?.();
+    this.campFoundation?._captureCampPorters?.();
     // possession（剧情附身，如 S02 操控张角）期间 scene.playerEntity 会临时切换为被附身实体；
     // 存档玩家段必须始终采集主角本体（context.player.entity 为 ScenePlayerLifecycle 持有的稳定引用）。
     const player = this.context?.player?.entity || this.playerEntity;
@@ -893,6 +896,12 @@ export class BaseGameSceneSetup extends Scene {
       try {
         this._clearTransientPresentationForRestore();
         const result = this._applyValidatedSaveState(snapshot, { restoreAuthority });
+        if (result?.ok !== false) {
+          // 勘探经济 M1~M3：读档黑板落盘后重建偏移缓存、在途远勘与民夫在途负重（纯可选链无副作用）
+          this._veinLedgerService?.refreshWorldOffsets?.();
+          this.resourceSurveyFlow?.service?.restoreFromBlackboard?.();
+          this.campFoundation?._restoreCampPorters?.();
+        }
         return result?.ok === false ? result : { ok: true, errors: [] };
       } catch (error) {
         return {

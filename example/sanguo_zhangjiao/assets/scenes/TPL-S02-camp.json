@@ -33,7 +33,7 @@
           "spawnWhen": {
             "blackboardKey": "storyState",
             "equals": true,
-            "path": "s02CampLaid"
+            "path": "retiredProps.s02CampMinePoint"
           },
           "type": "ref",
           "x": 754.46,

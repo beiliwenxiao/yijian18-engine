@@ -108,7 +108,27 @@
         { "id": "S12-zhang-liang-reinforcement-2", "type": "ref", "kind": "enemy", "ref": "enemy.s03_yellow_turban_soldier", "group": "S12-zhang-liang-reinforcements", "tags": ["battleParticipant","yellow_turban","defenseBoost"], "spawnWhen": { "blackboardKey": "storyState", "path": "zhangLiangSurvived", "equals": true }, "x": 270, "y": 340, "overrides": { "aiActive": false } },
         { "id": "S12-zhang-liang-reinforcement-3", "type": "ref", "kind": "enemy", "ref": "enemy.s03_yellow_turban_soldier", "group": "S12-zhang-liang-reinforcements", "tags": ["battleParticipant","yellow_turban","defenseBoost"], "spawnWhen": { "blackboardKey": "storyState", "path": "zhangLiangSurvived", "equals": true }, "x": 325, "y": 350, "overrides": { "aiActive": false } },
         { "id": "S12-zhang-liang-reinforcement-4", "type": "ref", "kind": "enemy", "ref": "enemy.s03_yellow_turban_soldier", "group": "S12-zhang-liang-reinforcements", "tags": ["battleParticipant","yellow_turban","defenseBoost"], "spawnWhen": { "blackboardKey": "storyState", "path": "zhangLiangSurvived", "equals": true }, "x": 380, "y": 340, "overrides": { "aiActive": false } },
-        { "id": "S12-iron-ore", "type": "ref", "kind": "resourceNode", "ref": "node.s05_iron_ore", "group": "S12-iron-mine", "x": 1160, "y": 205, "overrides": { "imageId": "s05.resource.ironOre" } }
+        { "id": "S12-iron-ore", "type": "ref", "kind": "resourceNode", "ref": "node.s05_iron_ore", "group": "S12-iron-mine", "x": 1160, "y": 205, "overrides": { "imageId": "s05.resource.ironOre" } },
+        {
+          "id": "dep-S12-iron-rich-1",
+          "type": "ref",
+          "kind": "resourceNode",
+          "ref": "node.iron_vein_rich",
+          "name": "富铁矿脉",
+          "group": "prospect-veins",
+          "x": 120,
+          "y": 520,
+          "tags": [
+            "resource",
+            "iron",
+            "prospectVein"
+          ],
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "path": "prospected.S12.ironRich01",
+            "equals": true
+          }
+        }
       ]
     },
     {

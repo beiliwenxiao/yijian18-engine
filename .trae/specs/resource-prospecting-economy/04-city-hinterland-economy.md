@@ -57,9 +57,13 @@
 ### 0.3 与 M1~M3 的解耦边界与后续衔接点
 
 1. **`depositId` 暂为 `null`**：M1 的 `resourceDeposits` 目录尚未实现，`hinterlandSites` 全部条目 `depositId: null`；M1 落地后可为需勘探揭示的产业情报点回填 `mode:'city'` 目录项（固定近郊农田可保持 `null` 天然可见）。本批 `CityAdministrationService` 不校验 `resourceDeposits` 存在性，M1 落地无需返工。
+   - **→ M1 已完成衔接（2026-12-30）**：5 个 `kind:'mine'` 矿场 `hinterlandSites.depositId` 已回填对应 `mode:'city'` 情报点 `id`（`siteId` 回指严格一致），并补齐这些矿场的局部 `localX/localY`（修正 S05 原先超出场景局部范围的 `3050/1420` 为 `1050/210`）；农田与林场保持 `depositId: null` 天然可见。详见 [01 §0.1](01-resource-contract.md)。
 2. **`storyState.resourceSites` 契约兼容**：M4 按规格 §2.2 使用 `{ ownerFactionId, hostCityId, damageRatio, storyDamageTag, updatedDay }`，并附带 `appliedStoryTags`（防剧情损毁复发）与 `appliedOps`（`applySiteDamage` 幂等）数组；与 01 契约 §3.4 字段向后兼容（M1 若实现整键覆盖写 `resourceSites[siteId]` 需保留这两个数组，避免重置一次性幂等标记）。
+   - **→ M1~M3 已遵守**：`VeinLedgerService` 全程只读 `resourceSites`（`getResourceSiteState` 返回副本不写黑板），`revealDeposits`/`consumeVein`/`commitCampInitialProspect`/`surveyOrders` 更新均用不可变路径拷贝保留 `resourceSites` 原对象与 `appliedStoryTags`/`appliedOps` 数组不动。M3 标记层读取 `resourceSites[siteId].ownerFactionId` 显示产业归属，不参与手采扣减。
 3. **S02 假矿与脚夫矿线**：虚空铁来源已由 `S02ArmyRescueFlow.logistics.minePoint = null` **立即停用**；场景视觉摆件 `S02-camp-mine-point` 在 M1 落地前仅作无产出的惰性装饰保留（M1 负责墓碑清理/移除与 `TPL-S02-camp.json` 清理）。
+   - **→ M1 已完成**：`TPL-S02-camp.json` 保留 canonical 条目并将 `spawnWhen` 改为永不触发的 `retiredProps.s02CampMinePoint`；`CampLifecycleBlueprintFlow.update` 每帧做 O(1) 幂等墓碑清理旧档实例；旧 45s 虚空脚夫 `_updateCampLogistics` 代码删除，替换为 M3 真矿外勤委托 `_updateCampVeinPorters`。D4-A 真源调货不再受虚空铁污染。
 4. **矿采集与城池铁产隔离**：`mode:'city'` 辖区矿场（`hinterlandSites`）只按日结向 `city.resources.iron` 产铁，不生成同名可手采 `resourceNode`；野外自由矿（M1~M3）只进玩家/营地账，双方不互刷。
+   - **→ M1~M3 已落地**：5 个 `city` 情报点 `placementId: null`、`nodeRef: null` 不生成 `resourceNode`，手采 policy 与民夫 `consumeVein` 均只接受 `mode:'direct'`（非 direct 返回 `veinNotDirectMine`）；野外 `direct` 手采只入玩家背包、民夫只入营仓 `camp.stock`，均不写 `city.resources`，`CityAdministrationService` 在 M1~M3 零改动。
 
 ### 0.4 既有 P30 尺度问题处置结果（已修复，2026-12-30）
 

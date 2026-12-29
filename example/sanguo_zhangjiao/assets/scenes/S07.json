@@ -421,6 +421,26 @@
           "overrides": {
             "aiActive": false
           }
+        },
+        {
+          "id": "dep-S07-iron-01",
+          "type": "ref",
+          "kind": "resourceNode",
+          "ref": "node.iron_vein_poor",
+          "name": "贫铁矿脉",
+          "group": "prospect-veins",
+          "x": 140,
+          "y": 120,
+          "tags": [
+            "resource",
+            "iron",
+            "prospectVein"
+          ],
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "path": "prospected.S07.iron01",
+            "equals": true
+          }
         }
       ]
     },

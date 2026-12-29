@@ -5,6 +5,60 @@
 
 ---
 
+## 0. M3 落地实施记录（2026-12-30，本轮未运行任何测试）
+
+### 0.1 玩家手采 `settlementPolicy`（零改动 `GatheringSystem.js`）
+- **§2.2 实查结论**：`GatheringSystem._prepareSettlementPolicy`（`GatheringSystem.js:289-298`）原本就传了 `nodeEntity: session.nodeEntity`！因此 **`src/systems/GatheringSystem.js` 完全未修改**（0 行框架透传改动，守住了总纲「不修改 GatheringSystem.js 核心代码」原则）。
+- **幂等键同源精确对应**：`GatheringSystem._settle` 第 238 行背包入库 `settleOperationId = `${session.operationId}:settle``，而 policy `context.operationId` 是 `session.operationId`。因此手采 policy 显式传给 `veinLedger.consumeVein` 的 `operationId` 为 `` `${context.operationId}:settle` ``——与背包入库 `settleOperationId` **字面相等**，完全实现「同一本幂等源」。
+- **落点 `example/sanguo_zhangjiao/systems/SanguoSceneCommandFlow.js`**：
+  - 导出纯函数 `prepareDirectVeinGatheringPolicy(context, { veinLedger, blackboard, placements })`：非目录 `direct` 矿返回 `null`；`prepare` 阶段同步预检 `isProspected`（否则 `{ ok:false, code:'veinNotProspected' }`）与 `getRemaining > 0`（否则 `veinDepleted`），在 `GatheringSystem` L228-230 直接拒绝、背包不入库。
+  - `commit({ accepted })`：先按原逻辑写 `endingInputs.cumulativeGathering`（保持结局隐藏输入统计不丢），**最后一步**调 `veinLedger.consumeVein(placementId, accepted, { operationId: settleOperationId })`；若 `!res.ok || res.idempotent === true || res.accepted !== accepted` 立即 `throw` 交 `GatheringSystem` L263-271 原子回滚背包快照、`node.remaining`/`depleted`、`revokeDepletion`、工具耐久与 `forgetOperation`。成功后只同步赋值 `context.node.remaining = res.remaining; context.node.depleted = res.depleted`（**绝不二次扣减**），采空时补调 `placements.tombstonePlacement(placementId, { reason: 'resourceNodeDepleted' })`（`consumeVein` 内部已兜底墓碑，两者幂等且 `refreshAt` 缺省永久不释放）。
+  - `rollback()` 只在 `wroteEnding === true`（即前半段写过 `endingInputs`、`consumeVein` 尚未成功提交）时恢复 `endingInputs` 到快照值（若原先无该键则删除该键），绝不整棵覆盖 `storyState` 或触碰 `veins`/`prospected`。`consumeVein` 失败后不再串任何第三方 commit。
+  - `SanguoSceneCommandCoordinator.prepareGatheringSettlement`：在原 `scenePolicy?.ok === false || idempotent` 最高优先返回之后拦截 `mode === 'direct'` 矿点，并保留 `endingInputs.gatheringOperations` 重复 `operationId` → `{ ok:true, idempotent:true }` 短路；非勘探矿原代码逐字未动。
+  - **实查排雷修正**：`prepareSceneGatheringSettlement` 原逻辑对 `currentSceneId === 'S05' && node?.resourceType === 'iron'` 一律走 S05 剧情矿塌方结算，会把我们放在 S05 的野外 `dep-S05-iron-*` 误当宛城剧情矿！已在该方法首行对目录内 `direct` 矿点直接返回 `null`（S05 `node.s05_iron_ore` 不在目录中，原剧情链完全不受影响）。
+- 玩家手采熟练度、`gathering.completed` 应用事件与 `tutorialFlow.notify('gatheringCompleted', data)` 照旧走原链路；§9.1 核对结论：`GatheringSystem._finish` 的 `describe()` 已包含 `itemId`（L193），因此 `gatheringCompleted` 教程信号 payload **已带 `itemId`，无需改动**。
+
+### 0.2 民夫外勤 `CampVeinPorterFlow`（新建）与宿主/命令接线
+- 新文件 `example/sanguo_zhangjiao/systems/CampVeinPorterFlow.js`（宿主薄委托模式同 `CampProductionStashFlow`，构造注入 `host` 及可选 `{ veinLedger, foodLedger }` 便于纯单测）：
+  - 持久配置 `storyState.campVeinAssignments[campId].counts`（`pid → 正整数`；采空自动清理时按 §6 写显式 `0`），在途负重快照写 `storyState.campPorterInTransit[campId]` 数组。
+  - 内存 `porters: Map<workerId, PorterState>`，每次寻路自增 `walkEpoch` 并在 `onArrive` 闭包校验 epoch 与 `porters.has(workerId)`（防止改派/避难打断后旧回调串台或距离 <6px 同步回调覆盖新 phase）；状态推进时钟使用 Flow 内单调 `_clockSeconds`（初值取 `host._logisticsClock`，每次 `update(deltaTime)` 累加），不依赖黑板写入。
+  - 移动与距离坐标核实（对 §4.1 #5 的必要修正）：实查 `CampFoundationFlow.getCampCenter()` 返回的是**世界坐标**（`site.world` / 锚点+offset），实体 `transform.position` 也是世界坐标（`SceneArmyOrderFlow.js:297` 明确注释），`foodLedger` 营地 `position` 同为世界坐标；而 `resourceDeposits.deposits[].x/y` 是场景局部坐标。因此本模块统一通过 `veinLedger.getWorldPosition(deposit)` 取矿点世界坐标与 `getCampCenter()` / `camp.position` 比较和 `_walkWorkerTo`（距离与坐标系平移无关，距离数值本身等价），**杜绝把局部 `deposit.x` 与世界 `transform.position` 混算导致民夫走错场景块偏移**。
+  - 名额与互斥：派岗立刻写 `host._workerAssignments['porter:' + placementId + ':' + worker.id] = worker` 并补 `_workerAnchors`（未设时记当前位置），工位自动派工 `_takeWorker → _freeWorkers` 原生排除 `_workerAssignments` 与 `_workerWalks`，双向不抢；`+1` 只从 `_freeWorkers` 空闲池拉人，超出空闲的配额在 `inTransitNote` 提示「待有空闲民夫后上岗（当前空闲民夫不足）」；`adjust` 校验 `assignedTotalAfter <= maxWorkerBudget`（蓝图 `staff.worker`）。召回/减员时身上无矿立即释放，有矿标记 `recallAfterUnload` 卸完入仓后走 `host._releaseWorker` 回空闲池。
+  - 硬条件：仅 `mode:'direct'`（`city` 拒绝且不进可派行）、已揭示（未揭示点**绝不进 UI rows 防透视剧透**）、未枯竭、同场景且距离 `<= maxPorterDistance`（默认 3600，超出显示「距离过远」及完整提示语）、守卫检查严格按 §4.1 #6（活敌对实体=未清；查不到实体又无 `removed:true` 墓碑=未确认；死/已墓碑/己方友好=已清，清剿后自动复工）；L2 门槛用 `host.isBlueprintLogisticsAllowed()`（L1 区块显示「民夫外勤采矿需营地升至 L2 军营解锁」且全部禁用增派）。
+  - 单趟账本：采矿到点用 `consumeVein(pid, want, { autoOperationKeyPrefix: 'porter-mine:' + campId })` 在同一事务自增 `storyState.veinAutoSeq`，并用返回的 `nextSeq` 拼 `tripStashOpId = 'porter:stash:' + campId + ':' + nextSeq`（全局单调不撞键）；立即同步旁边的 live `ResourceNodeComponent.remaining/depleted` 并在采空时 `tombstonePlacement`。
+  - 卸货与仓满：`tryUnload` 预检 `_canFitInCamp`（复用 `foodLedger._isUncappedStockResource` 与 `_stockUsedForCapacity`，若 `ledger.appliedOperations` 已含本 `tripStashOpId` 则跳过预检直接交 `addCampStock` 走幂等），仓满进 `waitingSpace`（`retryAt = clock + 3`，保留 `carryQty` 不清零、不重复扣 `veins`，60s 冷却屏显提示），容量足够调 `addCampStock({ entries: { [toLedgerResourceKey(...)] : qty }, operationId: tripStashOpId })`，返回 `ok`（含 `idempotent: true`）才先缓存 `deliveredQty` 再清 `carryQty`。成功时飘 `+铁料×N`（`#8fd6a1`，标签用统一 `resourceLabel` → `铁料`）、`scene.syncWarLogisticsState()`、发布 `camp.veinDelivered`（幂等键 `application:camp.veinDelivered:<tripStashOpId>`）与教程信号 `campVeinDelivered`；`added.idempotent === true` 的重放只清负重不重复飘字/发事件。
+  - 保护性停工全部按 §6 实现：采空（带矿卸完撤回、`counts` 清 0、一次性提示「矿脉已采空，外勤民夫已撤回」、永不自动恢复）；仓满（派岗前余量不足 1 趟量不派新趟 + 在途 `waitingSpace` 每 3s 重试）；战时避难 `_wartimeSheltered`（打断寻路带矿去火堆 `_shelterPoint` `phase: 'sheltering'`，不产矿，战停解除后带矿先 `returning` 卸货、空手自动续挖，UI 显示「战时避难中（战后自动复工）」）；守敌未清（不出发留岗待自动复工）；去矿超时 45s（释放空手回池、矿点标 `道路受阻（栅栏/地形）` 冷却 60s 不后台死循环寻路）与返程超时（不弃货重寻路 + 60s 冷却提示）；民夫死亡时身上 `carryQty` 转入 `_pendingInTransit` 不丢。
+  - 读档与跨场景离线（§8）：`captureInTransit()` 写 `campPorterInTransit` 与 `campPorterOffline[campId].atMs`（存档墙钟时间）；`restoreFromBlackboard({ force })` 优先恢复未卸货负重（实体在线挂载走卸货、不在线进 `_pendingInTransit` 等实体挂载或按 `tripStashOpId` 幂等代领 `addCampStock` 直至仓容允许），并按保存时戳结算一次离线秒数后**立即清除时间戳记录**防重复结算；玩家切离营地场景再返回时按墙钟离线秒差调用同一 `settleOffline(campId, elapsedSeconds)`。`settleOffline` 先强制尝试在途入仓（入不了保留在途），再按单趟周期 `mineSeconds + 2*distance/70` 向下取整折算趟数（每批上限 `min(总趟数, 100)` 趟），逐趟真 `consumeVein` + 真 `addCampStock`，**满仓或采空即停止剩余趟次**（若极端并发 `addCampStock` 失败立即 `refundVein` 回补已扣矿，保证 1:1 守恒）。
+  - 快照 `getSnapshot(campId)` 带 0.5s TTL + `_snapshotDirty` 缓存（`adjust` 立即失效缓存），输出 §4.2 规定字段与行枚举 `working / guarded / full / tooFar / depleted` 及 `canAdd` / `canRemove`、`inTransitNote`、供一行只读显示的 `summaryText`（如 `外勤采掘：2 人 → 贫铁矿脉`）。
+- 宿主与命令接线：
+  - `CampFoundationFlow` 增加 `_ensureCampVeinPorterFlow`、`_updateCampVeinPorters`、`getCampVeinWorkSnapshot`、`adjustCampVeinPorter`、`_captureCampPorters`、`_restoreCampPorters`；`CampProductionStashFlow._updateCampLogistics`（由 `CampLifecycleBlueprintFlow.update` 每帧调用并传 `deltaTime`）挂载 `_updateCampVeinPorters`，旧虚空脚夫循环已删净。
+  - `BaseGameSceneSetup`：`captureSaveState` 调 `this.campFoundation?._captureCampPorters?.()`，`restoreSaveState` 落盘成功后调 `this.campFoundation?._restoreCampPorters?.()`（纯 `this` 可选链，源码提取测试安全）。
+  - 命令 `camp.veinPorter.adjust` 同时注册进 `SanguoDomainCommandFacade`（`scenario.command`）与 `SceneGameplaySystemAssembler`（场景命令总线 `intentType: 'camp.veinPorter.adjust'`），UI 经 `LegionPanel.onCampAction` → `S02ArmyRescueFlow.executeCampManagementAction`（动作 `veinPorterAdd` / `veinPorterRemove` / `veinPorterRecallAll` / `veinPorterAdjust`，失败统一提示 `outcome.hint || outcome.codeMessage`）进入 `CampFoundationFlow.adjustCampVeinPorter`。
+  - `triggerCatalog.json` 按既有格式登记 `camp.veinDelivered`（label `民夫运矿入仓`，字段 `campId, placementId, workerId, itemKey, itemId, quantity, operationId, day`）。
+
+### 0.3 键口径、教程与 UI 核对结果（§7 / §4.2）
+1. **背包铁料与民夫入仓同账（无需改 `CampStockContainerAdapter`）**：实查 `CampStockContainerAdapter.transferWithInventory`（L173-204）对 `resource.wood` / `resource.iron` 经 `parseResource` 转为 `'wood'` / `'iron'` 后调 `foodLedger.addCampStock({ entries: { [resource]: amount } })`，直接入 `camp.stock.iron`——与民夫 `toLedgerResourceKey('resource.iron') === 'iron'` 完全同一本账同一行数字，`CampStockContainerAdapter.test.js` 预期无需任何改动。`BuildingBlueprints.js` 的 `toLedgerResourceKey` 在 M4 已导出直接复用。
+2. **仓库面板可见性**：`S02ArmyRescueFlow._getCampBuildPanelSnapshot()` 在原 `CampFoundationFlow.getPanelSnapshot()` 上附加 `stockSummary: { food, wood, iron }`（读同一 `camp.stock`）与 `porterSummary.summaryText`；`CampBuildPanel` 在升级区下方渲染两行只读文本（`营仓库存：粮草 N 斗 · 木材 N · 铁料 N` 与 `外勤采掘：…`），高度由 `rows.length * ROW_HEIGHT` 自动扩容，不增按钮、不改手柄按钮索引（无 `stockSummary` 时行数组与旧版一致）。
+3. **`LegionPanel` 营地页「外勤采掘」子区块**：与「区域远勘」分属独立子标题（`_renderCampVeinWorkSection`），含顶部「召回全部外勤」（`assignedTotal=0` 时禁用）与每行「增派1人」「减少1人」（受 `canAdd` / `canRemove` 控制禁用）及余量/状态文案；按钮全部推入 `_campButtons` 自动支持鼠标与手柄焦点，显示行数上限 3（按已派人数排序优先保证已配置矿可见），`_measureVeinWorkHeight` 与绘制游标严格同高，未注入 `veinWork` 快照时 `_measure` 公式与旧版逐像素一致。
+
+### 0.4 M3 新增测试清单（已编写，本轮未运行）
+- `test/miningLogisticsM3.test.js`：使用**真实** `GatheringSystem` + 真实 `InventoryTransactionService` + 真实 `InventoryComponent` / `ResourceNodeComponent` + 真实 `FoodLedgerSystem` + 真实 `VeinLedgerService` 与手控航点民夫宿主夹具，覆盖 §9.2 全部 12 项：
+  1. 手采正路径（背包 +4 / 实体 41 / 账本 41 / 镐耐久 -1）；
+  2. `consumeVein` 不一致/idempotent 抛错后 `GatheringSystem` 回滚背包、实体、耐久、调 `forgetOperation` 且 `endingInputs` 复原，外加未揭示预检拒绝；
+  3. 非勘探枯木原逻辑（`endingInputs` 正常累加、不碰 `veins`）与 S09 `scenePolicy` 拒绝最高优先；
+  4. 离屏扣储量后实体生成 `alignEntityNode` 对齐再手采两边同步 32 → 28；
+  5. 民夫完整趟（含在途矿未入仓阶段仓里不多加、`tripStashOpId` 跨趟唯一、飘字/事件/教程信号、玩家镐耐久不变）；
+  6. 仓满 `waitingSpace` 不吞矿不二次扣储量、腾容后自动入仓；
+  7. 幂等重放（模拟入仓成功内存未清且仓已满）不重复加仓清负重；
+  8. 最后 3 铁采空 → 背回入仓、`counts` 清 0、岗位释放、墓碑 `removed:true`、`prospected` 为 true 下 `shouldSpawn` 仍 false；
+  9. 守敌未确认不派民夫但玩家可手采、清剿后自动复工 + 战时带矿避难不丢、战后自动续运；
+  10. 工位民夫不被强拉、工位 `_freeWorkers` 抓不到外勤民夫、减员卸完释放回池、编制上限 `porterBudgetExceeded`；
+  11. 离线聚合守恒（仓满即停守恒、大仓 45 矿采空即停 `tripsRun=12` 且 `counts` 清 0、在途负重优先入库不重复）；
+  12. `toLedgerResourceKey` 三例；另附 `captureInTransit` 存读恢复幂等测试与 L1 解锁拒绝测试。
+- 所有 M3 新改文件均已通过 `node --check` 语法核对与 JSON 解析核对（未运行 vitest / node --test）。
+
+---
+
 ## 1. 核心目标与原则
 
 1. **每一单位铁料都有出处**：玩家手采进背包的数量、民夫外勤背回营地仓的数量，全部 1:1 来自 `storyState.veins` 真实扣减，永远不再有无中生有的 `addCampStock`。

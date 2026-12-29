@@ -4385,6 +4385,54 @@
         "isStatic": true,
         "width": 64
       }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "node.iron_vein_rich",
+      "name": "富铁矿脉",
+      "resourceType": "iron",
+      "itemId": "resource.iron",
+      "remaining": 180,
+      "maxRemaining": 180,
+      "yieldPerGather": 6,
+      "gatherDuration": 2.4,
+      "interactionRadius": 76,
+      "requiredToolType": "pickaxe",
+      "refreshDays": 0,
+      "refreshMode": "none",
+      "guardUnitIds": [],
+      "riskEvents": [],
+      "damageRatio": 0,
+      "imageId": "s05.resource.ironOre",
+      "sprite": {
+        "width": 72,
+        "height": 64,
+        "isStatic": true
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "node.iron_vein_poor",
+      "name": "贫铁矿脉",
+      "resourceType": "iron",
+      "itemId": "resource.iron",
+      "remaining": 45,
+      "maxRemaining": 45,
+      "yieldPerGather": 4,
+      "gatherDuration": 2.2,
+      "interactionRadius": 76,
+      "requiredToolType": "pickaxe",
+      "refreshDays": 0,
+      "refreshMode": "none",
+      "guardUnitIds": [],
+      "riskEvents": [],
+      "damageRatio": 0,
+      "imageId": "s05.resource.ironOre",
+      "sprite": {
+        "width": 56,
+        "height": 56,
+        "isStatic": true
+      }
     }
   ],
   "recipes": [

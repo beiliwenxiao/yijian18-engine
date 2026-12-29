@@ -62,6 +62,10 @@ export class CampSitePanel extends UIElement {
     this.backgroundColor = options.backgroundColor || 'rgba(10, 16, 30, 0.92)';
     this.borderColor = options.borderColor || '#c49a52';
     this.getSnapshot = typeof options.getSnapshot === 'function' ? options.getSnapshot : null;
+    // 勘探经济 M2：初勘预览查询注入（可选；未注入时面板尺寸与旧版完全一致）
+    this.getSiteSurveyPreview = typeof options.getSiteSurveyPreview === 'function' ? options.getSiteSurveyPreview : null;
+    this._siteSurveyCache = null;
+    this._now = typeof options.now === 'function' ? options.now : () => Date.now();
     this.onSetDraft = typeof options.onSetDraft === 'function' ? options.onSetDraft : null;
     this.onConfirm = typeof options.onConfirm === 'function' ? options.onConfirm : null;
     this.onCancel = typeof options.onCancel === 'function' ? options.onCancel : null;
@@ -83,6 +87,7 @@ export class CampSitePanel extends UIElement {
     this._currentStep = 'params';
     this._anchoredStep = '';
     this._hoverGateDir = null;
+    this._siteSurveyCache = null;
     this.width = this._defaultWidth;
     this._anchorBottom(this.width === 324 ? 108 : 112);
     return true;
@@ -100,6 +105,7 @@ export class CampSitePanel extends UIElement {
   close() {
     this.visible = false;
     this._hoverGateDir = null;
+    this._siteSurveyCache = null;
     return true;
   }
 
@@ -197,6 +203,7 @@ export class CampSitePanel extends UIElement {
     const snapshot = this.getSnapshot?.() || null;
     if (!snapshot) {
       this.visible = false;
+      this._siteSurveyCache = null;
       return;
     }
     this._shapeChips = [];
@@ -210,14 +217,18 @@ export class CampSitePanel extends UIElement {
     this._currentStep = step;
 
     if (step === 'gate') {
+      this._siteSurveyCache = null;
       this._renderGateStep(ctx, snapshot);
       return;
     }
 
+    // 勘探经济 M2：初勘节流缓存（位移 >32px 或间隔 ≥150ms 重算，render 只读缓存字符串）
+    const surveyPreview = this._updateSiteSurveyCache(snapshot);
+
     // 宽扁双栏布局：左栏样式 + 大小，右栏地形/状态/取消；整体贴在屏幕最底部覆盖技能按钮区
     const templates = Array.isArray(snapshot.templates) ? snapshot.templates : [];
     const shapeRows = Math.max(1, Math.ceil(templates.length / 3));
-    const panelHeight = shapeRows > 1 ? 118 : 104;
+    const panelHeight = (shapeRows > 1 ? 118 : 104) + (surveyPreview ? 44 : 0);
     this.width = this._defaultWidth || 700;
     this.height = panelHeight;
     if (this._anchoredStep !== step || this._anchoredHeight !== panelHeight) {
@@ -272,6 +283,60 @@ export class CampSitePanel extends UIElement {
     const cancelRect = { x: this.x + this.width - PADDING_X - 70, y: sizeY - 11, width: 70, height: 22 };
     this._actionButtons.push({ ...cancelRect, action: 'cancel' });
     this._chip(ctx, cancelRect, '取消', false);
+
+    if (surveyPreview) this._renderSiteSurveyBlock(ctx, surveyPreview);
+  }
+
+  _updateSiteSurveyCache(snapshot) {
+    if (typeof this.getSiteSurveyPreview !== 'function') {
+      this._siteSurveyCache = null;
+      return null;
+    }
+    const point = snapshot.surveyPoint || null;
+    if (!point) {
+      this._siteSurveyCache = null;
+      return null;
+    }
+    const wx = Number(point.worldX);
+    const wy = Number(point.worldY);
+    if (!Number.isFinite(wx) || !Number.isFinite(wy)) {
+      this._siteSurveyCache = null;
+      return null;
+    }
+    const now = this._now();
+    const last = this._siteSurveyCache;
+    if (last && Math.hypot(wx - last.wx, wy - last.wy) <= 32 && now - last.at < 150) {
+      return last.preview;
+    }
+    let preview = null;
+    try {
+      preview = this.getSiteSurveyPreview({
+        sceneId: point.sceneId || snapshot.sceneId || null,
+        localX: point.localX,
+        localY: point.localY
+      });
+    } catch (error) {
+      preview = null;
+    }
+    this._siteSurveyCache = { wx, wy, at: now, preview };
+    return preview;
+  }
+
+  _renderSiteSurveyBlock(ctx, preview) {
+    const lines = String(preview.summaryText || '').split('\n');
+    const left = this.x + PADDING_X;
+    const maxW = this.width - PADDING_X * 2;
+    // 颜色规范：无铁矿琥珀 #e6b85c；有富矿 #8fd6a1；普通正文浅灰 #d6dbe8
+    const lineColor = !preview.hasIronNearby ? '#e6b85c' : (Number(preview.richIronCount) > 0 ? '#8fd6a1' : VALUE_COLOR);
+    ctx.save();
+    ctx.font = '11px Microsoft YaHei, Arial';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = lineColor;
+    ctx.fillText(lines[0] || '近圈未见铁矿脉', left, this.y + this.height - 30, maxW);
+    ctx.fillStyle = '#b8c2d8';
+    ctx.fillText(lines[1] || '落营后仅揭示地质已有的资源点，不凭空生成矿脉', left, this.y + this.height - 13, maxW);
+    ctx.restore();
   }
 
   _renderGateStep(ctx, snapshot) {

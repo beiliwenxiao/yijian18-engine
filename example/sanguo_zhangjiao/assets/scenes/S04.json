@@ -579,6 +579,26 @@
           "group": "S04-herbs",
           "x": 1040,
           "y": 300
+        },
+        {
+          "id": "dep-S04-iron-01",
+          "type": "ref",
+          "kind": "resourceNode",
+          "ref": "node.iron_vein_poor",
+          "name": "贫铁矿脉",
+          "group": "prospect-veins",
+          "x": 1150,
+          "y": 130,
+          "tags": [
+            "resource",
+            "iron",
+            "prospectVein"
+          ],
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "path": "prospected.S04.iron01",
+            "equals": true
+          }
         }
       ]
     },

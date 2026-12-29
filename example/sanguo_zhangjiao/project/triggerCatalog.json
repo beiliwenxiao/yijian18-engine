@@ -1101,6 +1101,103 @@
       },
       "v": "mainBannerRaised",
       "value": "mainBannerRaised"
+    },
+    {
+      "identityFields": [
+        "surveyId",
+        "sceneId"
+      ],
+      "label": "开始区域勘探",
+      "paramsSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "surveyId": { "type": "string", "title": "勘探单 ID" },
+          "unitId": { "type": "string", "title": "执行军团/队伍 ID" },
+          "sceneId": { "type": "string", "title": "目标场景 ID" },
+          "x": { "type": "number", "title": "目标世界 X" },
+          "y": { "type": "number", "title": "目标世界 Y" },
+          "radius": { "type": "number", "title": "勘探半径" },
+          "day": { "type": "integer", "title": "开始日" }
+        },
+        "type": "object"
+      },
+      "value": "resource.surveyStarted"
+    },
+    {
+      "identityFields": [
+        "surveyId",
+        "sceneId"
+      ],
+      "label": "完成区域勘探",
+      "paramsSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "surveyId": { "type": "string", "title": "勘探单 ID" },
+          "unitId": { "type": "string", "title": "执行军团/队伍 ID" },
+          "sceneId": { "type": "string", "title": "目标场景 ID" },
+          "x": { "type": "number", "title": "目标世界 X" },
+          "y": { "type": "number", "title": "目标世界 Y" },
+          "radius": { "type": "number", "title": "勘探半径" },
+          "revealedCount": { "type": "integer", "title": "本次新揭示数量" },
+          "ironCount": { "type": "integer", "title": "新揭示野外铁矿脉数" },
+          "siteCount": { "type": "integer", "title": "新揭示产业情报点数" },
+          "otherCount": { "type": "integer", "title": "新揭示其它资源点数" },
+          "resultTag": {
+            "type": "string",
+            "title": "发现结果标签",
+            "description": "可选值：ironFound（发现铁矿）/ siteIntel（产业情报）/ floraFound（木草资源）/ alreadyExplored（已被先行探明）",
+            "enum": ["ironFound", "siteIntel", "floraFound", "alreadyExplored"]
+          },
+          "day": { "type": "integer", "title": "完成日" }
+        },
+        "type": "object"
+      },
+      "value": "resource.surveyCompleted"
+    },
+    {
+      "identityFields": [
+        "surveyId",
+        "sceneId"
+      ],
+      "label": "勘探中断",
+      "paramsSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "surveyId": { "type": "string", "title": "勘探单 ID" },
+          "unitId": { "type": "string", "title": "执行军团/队伍 ID" },
+          "sceneId": { "type": "string", "title": "目标场景 ID" },
+          "reason": {
+            "type": "string",
+            "title": "中断原因",
+            "description": "可选值：leftArea（脱离勘探圈）/ orderReplaced（改令或取消）/ unitLost（队伍损失）/ combatOrStoryLock（战斗或剧情锁）",
+            "enum": ["leftArea", "orderReplaced", "unitLost", "combatOrStoryLock"]
+          },
+          "day": { "type": "integer", "title": "中断日" }
+        },
+        "type": "object"
+      },
+      "value": "resource.surveyFailed"
+    },
+    {
+      "identityFields": [
+        "operationId"
+      ],
+      "label": "民夫运矿入仓",
+      "paramsSchema": {
+        "additionalProperties": true,
+        "properties": {
+          "campId": { "type": "string", "title": "营地 ID" },
+          "placementId": { "type": "string", "title": "矿点放置 ID" },
+          "workerId": { "type": "string", "title": "民夫实体 ID" },
+          "itemKey": { "type": "string", "title": "资源账本键" },
+          "itemId": { "type": "string", "title": "物品 ID" },
+          "quantity": { "type": "number", "title": "入仓数量" },
+          "operationId": { "type": "string", "title": "幂等操作 ID" },
+          "day": { "type": "integer", "title": "入仓日" }
+        },
+        "type": "object"
+      },
+      "value": "camp.veinDelivered"
     }
   ]
 }

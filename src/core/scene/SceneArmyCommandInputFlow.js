@@ -1044,6 +1044,15 @@ export class SceneArmyCommandInputFlow {
         }
         return host.enterCampSiteSelection({ source: 'banner' });
       }
+      case 'surveyOrder': {
+        // 勘探经济 M2：显式 surveyOrder 执行器，绝不落入 strategicOrder 九键
+        const flow = scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.() || null;
+        if (!flow?.startSurveyFromRoute) {
+          scene._showScreenTip?.('当前场景勘探服务尚未就绪。', { title: '勘探' });
+          return { ok: false, code: 'surveyUnavailable' };
+        }
+        return flow.startSurveyFromRoute(route);
+      }
       case 'campTransportTab': {
         this._prepareSceneCommandExit();
         const panel = scene.context?.ui?.legionPanel;

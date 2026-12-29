@@ -165,6 +165,18 @@ export class SanguoDomainCommandFacade {
       ['scenario.command', 'camp.transport.purchase', p => scene.campFoundation?.requestCityPurchaseForCamp(p || {})],
       ['scenario.command', 'city.hinterland.repair', p => scene.campFoundation?.requestHinterlandSiteRepair(p || {})],
       ['scenario.command', 'city.hinterland.damage', p => scene.cityAdministrationService?.applySiteDamage?.(p || {})],
+      // 勘探经济 M1：矿脉情报直揭与范围揭示（供任务奖励/触发器调用，带稳定 operationId）
+      ['scenario.command', 'resource.revealVeins', (p, ctx) => scene._getVeinLedgerService?.()?.executeCommand('resource.revealVeins', { ...(p || {}), operationId: p?.operationId || ctx?.operationId }) || { ok: false, code: 'veinLedgerUnavailable' }],
+      ['scenario.command', 'resource.grantVeinReport', (p, ctx) => scene._getVeinLedgerService?.()?.executeCommand('resource.grantVeinReport', { ...(p || {}), operationId: p?.operationId || ctx?.operationId }) || { ok: false, code: 'veinLedgerUnavailable' }],
+      // 勘探经济 M2：远勘开始 / 取消命令（任务系统、触发器、调试与 UI 共用）
+      ['scenario.command', 'resource.survey.start', (p, ctx) => (scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.())?.executeCommand('resource.survey.start', p || {}, ctx) || { ok: false, code: 'surveyUnavailable' }],
+      ['scenario.command', 'resource.survey.cancel', (p, ctx) => (scene.resourceSurveyFlow || scene._getResourceSurveyFlow?.())?.executeCommand('resource.survey.cancel', p || {}, ctx) || { ok: false, code: 'surveyUnavailable' }],
+      // 勘探经济 M3：民夫外勤采矿人数调整/召回（camp.veinPorter.adjust）
+      ['scenario.command', 'camp.veinPorter.adjust', (p, ctx) => {
+        const foundation = scene.campFoundation || scene.s02ArmyRescueCoordinator?.campFoundation || null;
+        return foundation?.adjustCampVeinPorter?.({ ...(p || {}), operationId: p?.operationId || ctx?.operationId })
+          || { ok: false, code: 'veinPorterUnavailable', hint: '民夫外勤模块尚未就绪' };
+      }],
       // §2.2 运行时建筑蓝图实例化（营地/城池/要塞/关隘/桥等通用入口）
       ['scenario.command', 'blueprint.instantiate', p => (scene.sanguoWorldRuntimeCoordinator?.blueprintRuntimeService || scene.blueprintRuntimeService)?.instantiate(p || {})],
       ['scenario.command', 'blueprint.upgrade', p => (scene.sanguoWorldRuntimeCoordinator?.blueprintRuntimeService || scene.blueprintRuntimeService)?.upgradeInstance(p || {})],

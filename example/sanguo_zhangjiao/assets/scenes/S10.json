@@ -371,6 +371,26 @@
           "type": "ref",
           "x": 390,
           "y": 390
+        },
+        {
+          "id": "dep-S10-iron-rich-1",
+          "type": "ref",
+          "kind": "resourceNode",
+          "ref": "node.iron_vein_rich",
+          "name": "富铁矿脉",
+          "group": "prospect-veins",
+          "x": 1150,
+          "y": 120,
+          "tags": [
+            "resource",
+            "iron",
+            "prospectVein"
+          ],
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "path": "prospected.S10.ironRich01",
+            "equals": true
+          }
         }
       ]
     },

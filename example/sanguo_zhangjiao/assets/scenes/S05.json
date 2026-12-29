@@ -559,6 +559,46 @@
             "aiActive": false,
             "imageId": "s05.character.qinJie"
           }
+        },
+        {
+          "id": "dep-S05-iron-01",
+          "type": "ref",
+          "kind": "resourceNode",
+          "ref": "node.iron_vein_poor",
+          "name": "贫铁矿脉",
+          "group": "prospect-veins",
+          "x": 140,
+          "y": 120,
+          "tags": [
+            "resource",
+            "iron",
+            "prospectVein"
+          ],
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "path": "prospected.S05.iron01",
+            "equals": true
+          }
+        },
+        {
+          "id": "dep-S05-iron-rich-1",
+          "type": "ref",
+          "kind": "resourceNode",
+          "ref": "node.iron_vein_rich",
+          "name": "富铁矿脉",
+          "group": "prospect-veins",
+          "x": 1150,
+          "y": 580,
+          "tags": [
+            "resource",
+            "iron",
+            "prospectVein"
+          ],
+          "spawnWhen": {
+            "blackboardKey": "storyState",
+            "path": "prospected.S05.ironRich01",
+            "equals": true
+          }
         }
       ]
     },
