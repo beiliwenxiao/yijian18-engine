@@ -895,7 +895,23 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
       this.inputManager?.consumeWheelDelta?.();
       this._cameraZoomFloorWheelAccum = 0;
       const cam = this.context?.camera?.instance || this.camera;
-      if (cam?.commandCameraControl === true) this.exitCommandCamera({ smooth: true });
+      const panel = this.worldMapPanel;
+      const returnToAction = panel?.returnToActionRequested === true;
+      if (panel) panel.returnToActionRequested = false;
+      if (returnToAction && cam) {
+        // 大地图放大返回：回到标准 ARPG 状态（锁定跟随玩家 + 缩放平滑恢复到 1.0x）
+        if (cam.commandCameraControl === true) {
+          this.exitCommandCamera({ smooth: true });
+        } else {
+          this.cameraSeek = null;
+          this.minimap?.clearSeek?.();
+        }
+        if (typeof cam.setZoomTarget === 'function') cam.setZoomTarget(1, null);
+        else if (typeof cam.setZoomImmediate === 'function') cam.setZoomImmediate(1);
+        this._showScreenTip?.('已回到 ARPG 战斗视角', { title: '镜头模式' });
+      } else if (cam?.commandCameraControl === true) {
+        this.exitCommandCamera({ smooth: true });
+      }
     }
     this._worldMapWasVisible = mapVisible;
     if (mapVisible) {

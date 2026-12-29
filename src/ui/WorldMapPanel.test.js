@@ -162,13 +162,31 @@ describe('WorldMapPanel 缩放与拖拽互斥', () => {
     expect((anchor.x - view.left + panel._scrollX) / panel._zoom).toBeCloseTo(basePoint.x, 6);
     expect((anchor.y - view.top + panel._scrollY) / panel._zoom).toBeCloseTo(basePoint.y, 6);
 
-    for (let i = 0; i < 30; i += 1) panel.handleInput({ inputManager: makeWheel(-500, anchor) });
+    let guard = 0;
+    while (panel._zoom < 4 && guard < 30) {
+      panel.handleInput({ inputManager: makeWheel(-120, anchor) });
+      guard += 1;
+    }
     expect(panel._zoom).toBe(4);
     expect(panel._cellWidth).toBe(512);
     expect(panel._cellHeight).toBe(288);
     expect(panel._mapWidth).toBe(10240);
     expect(panel.worldToMap(12800, 7200)).toEqual({ x: 5120, y: 2880 });
 
+    // 放大到上限 4x 后轻滚（累计 240 < 360）不退出；继续放大累计达到 360 关闭并请求返回 ARPG
+    panel.handleInput({ inputManager: makeWheel(-120, anchor) });
+    panel.handleInput({ inputManager: makeWheel(-120, anchor) });
+    expect(panel.visible).toBe(true);
+    expect(panel.returnToActionRequested).toBe(false);
+
+    panel.handleInput({ inputManager: makeWheel(-120, anchor) });
+    expect(panel.visible).toBe(false);
+    expect(panel.returnToActionRequested).toBe(true);
+
+    panel.open();
+    expect(panel.visible).toBe(true);
+    expect(panel.returnToActionRequested).toBe(false);
+    expect(panel._zoom).toBe(1);
     for (let i = 0; i < 30; i += 1) panel.handleInput({ inputManager: makeWheel(500, anchor) });
     const limits = panel._zoomLimits();
     expect(panel._zoom).toBeCloseTo(limits.min, 6);
