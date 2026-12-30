@@ -204,6 +204,46 @@ describe('WorldMapPanel 缩放与拖拽互斥', () => {
     expect(panel._mapHeight).toBeCloseTo(1440 * limits.min, 6);
   });
 
+  it('手柄右摇杆：上推缩小、下推放大，到顶松开回中后再推一次返回 ARPG', () => {
+    const panel = makePanel();
+    panel.open();
+    let clock = 1000;
+    panel._now = () => clock;
+    const stickState = { y: 0 };
+    const gamepad = {
+      isConnected: () => true,
+      isButtonPressed: () => false,
+      get rightStick() {
+        const y = stickState.y;
+        return { x: 0, y, magnitude: Math.abs(y) };
+      }
+    };
+
+    // 上推（y=-0.8）→ 缩小（_zoom 减小）
+    stickState.y = -0.8;
+    const beforeUp = panel._zoom;
+    for (let i = 0; i < 5; i += 1) { clock += 16; panel.handleInput({ inputManager: { isMouseButtonDown: () => false }, gamepad }); }
+    expect(panel._zoom).toBeLessThan(beforeUp);
+
+    // 下推（y=+0.8）放大到 4x 上限并继续推着不放：只弹提示，不触发返回
+    stickState.y = 0.8;
+    for (let i = 0; i < 120; i += 1) { clock += 16; panel.handleInput({ inputManager: { isMouseButtonDown: () => false }, gamepad }); }
+    expect(panel._zoom).toBe(4);
+    expect(panel.visible).toBe(true);
+    expect(panel.returnToActionRequested).toBe(false);
+    expect(panel._returnZoomArmed).toBe(true);
+
+    // 松开摇杆回中后再下推一次 → 立即返回 ARPG
+    stickState.y = 0;
+    clock += 16;
+    panel.handleInput({ inputManager: { isMouseButtonDown: () => false }, gamepad });
+    stickState.y = 0.8;
+    clock += 16;
+    panel.handleInput({ inputManager: { isMouseButtonDown: () => false }, gamepad });
+    expect(panel.visible).toBe(false);
+    expect(panel.returnToActionRequested).toBe(true);
+  });
+
   it('缩放后格子尺寸、标记换算与命中同步', () => {
     const panel = makePanel();
     panel.open();

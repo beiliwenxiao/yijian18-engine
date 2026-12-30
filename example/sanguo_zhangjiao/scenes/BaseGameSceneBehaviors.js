@@ -978,6 +978,9 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
     this._updateCommandCameraPan(inputManager, camera, worldInputBlocked);
 
     if (worldInputBlocked) return;
+    // 手柄缩放：按住方向键 ←（DPAD_LEFT）+ 右摇杆（上推缩小、下推放大）
+    if (this._updatePadStickZoomInput(camera, deltaTime, worldInputBlocked)) return;
+
     // 亲卫队 HUD（F 键非模态面板）悬停时滚轮留给本帧稍后的 _handleHudScroll 滚成员列表，主场景不抢消费；
     // 不清零：若 HUD 未消费，帧末 InputManager.update() 会自动清空 wheelDelta，不会跨帧残留。
     if (this._isPointerOverCompanionHud(inputManager)) return;
@@ -1009,6 +1012,63 @@ export class BaseGameSceneBehaviors extends BaseGameSceneSetup {  /**
         : null;
       camera.setZoomTarget(next, anchor);
     }
+  }
+
+  /**
+   * 主场景手柄缩放：按住方向键 ←（PadButton.DPAD_LEFT = 14，当前无虚拟键绑定）+ 右摇杆。
+   * 上推（y<0）缩小、下推（y>0）放大；加修饰键避免抢占右摇杆的战斗瞄准用途。
+   * 缩到 minZoom 后继续上推：右摇杆回中式二段确认进入战略大地图（一直推不回中不切）。
+   */
+  _updatePadStickZoomInput(camera, deltaTime, worldInputBlocked) {
+    const gamepad = this.inputManager?.gamepad || this.gamepad || null;
+    if (!gamepad || gamepad.isConnected?.() !== true) {
+      this._cameraZoomPadFloorArmed = false;
+      return false;
+    }
+    const modDown = gamepad.isButtonDown?.(14) === true;
+    if (!modDown || worldInputBlocked) {
+      this._cameraZoomPadFloorArmed = false;
+      this._cameraZoomPadStickReleased = true;
+      return false;
+    }
+
+    const stick = gamepad.rightStick || gamepad.getAimVector?.() || null;
+    const x = Number(stick?.x) || 0;
+    const y = Number(stick?.y) || 0;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (this._cameraZoomPadFloorArmed === true && now - (this._cameraZoomPadFloorArmedAt || 0) > 2400) {
+      this._cameraZoomPadFloorArmed = false;
+    }
+
+    if (Math.hypot(x, y) < 0.25) {
+      this._cameraZoomPadStickReleased = true;
+      return true;
+    }
+    if (Math.abs(y) < 0.4 || Math.abs(y) <= Math.abs(x)) return true;
+
+    const rawDt = Number(deltaTime);
+    const dtSec = Number.isFinite(rawDt) && rawDt > 0 ? Math.min(0.05, rawDt > 1 ? rawDt / 1000 : rawDt) : 0.016;
+    const factor = Math.exp(y * 2.4 * dtSec);
+
+    // 上推缩小到下限后：回中式二段确认进大地图
+    if (factor < 1 && (camera.targetZoom || camera.zoom || 1) <= (camera.minZoom || 0.5) + 0.001) {
+      if (this._cameraZoomPadFloorArmed === true && this._cameraZoomPadStickReleased === true) {
+        this._cameraZoomPadFloorArmed = false;
+        this._cameraZoomPadStickReleased = false;
+        if (this.toggleWorldMap?.() === true) return true;
+      } else if (this._cameraZoomPadFloorArmed !== true) {
+        this._cameraZoomPadFloorArmed = true;
+        this._cameraZoomPadFloorArmedAt = now;
+        this._cameraZoomPadStickReleased = false;
+        this._showScreenTip?.('已到最小视野，右摇杆回中后再上推一次进入战略大地图', { title: '视野拉远' });
+      }
+      return true;
+    }
+
+    if (factor >= 1) this._cameraZoomPadFloorArmed = false;
+    const next = (camera.targetZoom || camera.zoom || 1) * factor;
+    camera.setZoomTarget(next, null);
+    return true;
   }
 
   canToggleCommandCamera() {

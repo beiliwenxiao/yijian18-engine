@@ -195,6 +195,8 @@ export class WorldMapPanel extends UIElement {
     this.returnToActionRequested = false;
     this._returnZoomArmed = false;
     this._returnZoomArmedAt = 0;
+    this._padZoomLastNow = 0;
+    this._padStickReleased = true;
 
     // 惯性滑动：按松手前 ~120ms 的滚动速度继续，阻尼衰减，撞边界即停。
     this._inertia = { active: false, vx: 0, vy: 0, lastTime: 0 };
@@ -307,6 +309,8 @@ export class WorldMapPanel extends UIElement {
     this.returnToActionRequested = false;
     this._returnZoomArmed = false;
     this._returnZoomArmedAt = 0;
+    this._padZoomLastNow = 0;
+    this._padStickReleased = true;
     return true;
   }
 
@@ -613,6 +617,12 @@ export class WorldMapPanel extends UIElement {
         this._wasMouseDown = down;
         return true;
       }
+    }
+
+    // 手柄右摇杆缩放：上推缩小、下推放大（大地图右摇杆空闲，不与左摇杆十字准星冲突）
+    if (this._handlePadStickZoom(gamepad, now)) {
+      this._wasMouseDown = down;
+      return true;
     }
 
     if (down && !this._wasMouseDown) {
@@ -1136,6 +1146,56 @@ export class WorldMapPanel extends UIElement {
     this._returnZoomArmed = true;
     this._returnZoomArmedAt = now;
     this._showMapToast('已到最大缩放，再放大一次返回 ARPG 战斗视角');
+    return true;
+  }
+
+  /**
+   * 手柄右摇杆缩放：上推（y<0）缩小、下推（y>0）放大。
+   * 到放大上限后继续下推：第 1 次只弹提示，松开回中后再下推一次立即返回 ARPG；
+   * 一直推着不放不切换（回中式二段确认，防模拟摇杆连续输入误跳）。
+   */
+  _handlePadStickZoom(gamepad, now) {
+    if (!gamepad?.isConnected?.() || this._pinching) return false;
+    const prevAt = this._padZoomLastNow || now;
+    this._padZoomLastNow = now;
+    const stick = gamepad.rightStick || gamepad.getAimVector?.() || null;
+    if (!stick) return false;
+    const x = Number(stick.x) || 0;
+    const y = Number(stick.y) || 0;
+    const magnitude = Math.hypot(x, y);
+    if (magnitude < 0.25) {
+      this._padStickReleased = true;
+      return false;
+    }
+    // 以垂直推动为主才触发缩放（斜推偏左右不误触）
+    if (Math.abs(y) < 0.4 || Math.abs(y) <= Math.abs(x)) return false;
+
+    const dtSec = Math.min(0.05, Math.max(0.001, (now - prevAt) / 1000));
+    const factor = Math.exp(y * 2.4 * dtSec);
+    const limits = this._zoomLimits();
+    const anchor = {
+      x: this._viewport.left + this._viewport.width / 2,
+      y: this._viewport.top + this._viewport.height / 2
+    };
+
+    if (factor > 1 && this._zoom >= limits.max - 1e-4) {
+      if (this._returnZoomArmed === true && this._padStickReleased === true) {
+        this._returnZoomArmed = false;
+        this._padStickReleased = false;
+        this.returnToActionRequested = true;
+        this.close();
+        return true;
+      }
+      if (this._returnZoomArmed !== true || now - (this._returnZoomArmedAt || 0) > CROSSHAIR_TOAST_MS) {
+        this._returnZoomArmed = true;
+        this._returnZoomArmedAt = now;
+        this._padStickReleased = false;
+        this._showMapToast('已到最大缩放，松开摇杆再下推一次返回 ARPG');
+      }
+      return true;
+    }
+
+    this._applyZoomStep(factor, anchor);
     return true;
   }
 

@@ -104,10 +104,10 @@ export class Camera {
 
   _updateZoom(deltaTime) {
     if (this.zoom === this.targetZoom) return;
-    const dt = Number(deltaTime);
-    const factor = Number.isFinite(dt) && dt > 0
-      ? 1 - Math.exp(-this.zoomSpeed * Math.min(dt, 0.1))
-      : 1;
+    const rawDt = Number(deltaTime);
+    // 兼容秒（0.016）与毫秒（16.7）两种 deltaTime 来源，统一换算为秒并限幅防卡顿跳变
+    const dt = Number.isFinite(rawDt) && rawDt > 0 ? (rawDt > 1 ? rawDt / 1000 : rawDt) : 1 / 60;
+    const factor = 1 - Math.exp(-this.zoomSpeed * Math.min(dt, 0.1));
     this.zoom += (this.targetZoom - this.zoom) * factor;
     if (Math.abs(this.targetZoom - this.zoom) < 0.0005) this.zoom = this.targetZoom;
 

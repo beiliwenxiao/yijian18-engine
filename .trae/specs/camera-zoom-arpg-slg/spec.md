@@ -182,6 +182,10 @@ safeMinZoom = max(platformMinZoom, logicalWidth / (2 * chunkWidth), logicalHeigh
   3. 若当前缩放后的 `viewW > bounds.width` 或 `viewH > bounds.height`（理论上已被 `safeMinZoom` 防止，双保险），`clamp` 内的 `Math.min(halfW, width/2)` 分支已保证居中不发散；同时钳制视野四角不得跨出非凸 `rects`（九宫格裁边后实际为矩形，首版用 `envelope` 即可，若 `rects.length` 与满格数不等时保守以「视野中心所在 rect」的外包再夹紧）。
 - 玩家继续移动触发九宫格迁移时，`coverage.envelope` 每帧重取，镜头边界自动跟着平移，无需监听流式事件。
 
+**手柄右摇杆方向约定**：**上推（`y < 0`）= 缩小（画面变小/视野拉远）、下推（`y > 0`）= 放大（画面变大/视野拉近）**，与滚轮下滚缩小、上滚放大同向。战略大地图 `WorldMapPanel` 内右摇杆完全空闲，已接入 `_handlePadStickZoom`（垂直分量主导 `|y|≥0.4 且 |y|>|x|` 防斜推误触，模拟量连续缩放 `exp(y*2.4*dt)`）：到 4x 上限继续下推时进入**回中式二段确认**（第 1 次弹提示「已到最大缩放，松开摇杆再下推一次返回 ARPG」，一直推着不放不切换；摇杆回中 `<0.25` 后再下推一次立即返回 ARPG `minZoom`）。
+
+**主场景手柄缩放（用户已拍板）**：因主场景右摇杆默认承担手柄战斗瞄准/攻击方向，采用修饰键避让——**按住方向键 ←（`PadButton.DPAD_LEFT = 14`，当前 `NONE_ACTION` 无虚拟键绑定）+ 右摇杆**：上推缩小、下推放大（`exp(y*2.4*dtSec)`，以屏幕中心为缩放锚点 `setZoomTarget(next, null)`）。缩到 `minZoom` 后继续上推走**回中式二段确认**：首次弹提示「已到最小视野，右摇杆回中后再上推一次进入战略大地图」，一直推不回中不切；右摇杆回中（`<0.25`）后再上推一次立即进大地图。松开 D-Pad ← 即恢复纯瞄准。同时 `Camera._updateZoom` 增加秒/毫秒 `deltaTime` 自适应换算（`rawDt > 1` 视为毫秒除以 1000），确保平滑收敛速率稳定。
+
 **快捷键与 UI 提示**
 - `SceneInputBindings` 新增热键 `toggle_command_camera`，默认 `['v', 'V']`，`cooldown: 250`，回调 `scene.toggleCommandCamera?.()`；若玩家正在对话/动作锁定中，与 `toggleWorldMap` 一致拒绝进入。**（补充已落地）** 已纳入 `LAYOUT_HOTKEY_BINDINGS`（组件 id `pc-camera-mode`、action `camera_mode`），支持 UI 编辑器布局热键覆盖并自动 `InputHints.merge` 同步提示；主动切换自由镜头时通过 `_showScreenTip` 弹出模式提示，文案经 `InputHints.phrase('camera_mode')` 与当前生效按键同源。
 - 若后续加进 `UILayout` 布局热键表，按 `LAYOUT_HOTKEY_BINDINGS` 同款 `hotkeyId / action` 注册，并用 `InputHints.merge` 同步按钮提示文本；**不手写按钮热键文字**。
