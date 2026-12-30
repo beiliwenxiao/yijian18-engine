@@ -1104,30 +1104,46 @@
         "type": "choice"
       },
       {
-        "action": "startDialogue",
-        "id": "prepare-dialogue",
-        "params": {
-          "id": "dialogue.s02.prepare"
+        "eventMatcher": {
+          "params": {
+            "id": "dialogue.s02.allegiance"
+          },
+          "type": "dialogueEnd"
         },
-        "title": "开始对话",
-        "type": "action"
-      },
-      {
-        "await": true,
-        "id": "prepareStance",
-        "operation": "show",
-        "title": "姿态指挥教程",
-        "tutorialId": "s02.command.stance",
-        "type": "tutorial"
-      },
-      {
-        "action": "state.transaction",
-        "id": "prepared-fact",
-        "params": {
-          "definitionId": "story.s02.prepared"
-        },
-        "title": "提交事实",
-        "type": "action"
+        "id": "postAllegianceBriefing",
+        "once": true,
+        "steps": [
+          {
+            "action": "dialogue.command",
+            "params": {
+              "await": true,
+              "dialogueId": "dialogue.s02.prepare",
+              "operation": "start"
+            },
+            "stepId": "post-allegiance-prepare-dialogue",
+            "title": "听张角交代守营方略（串行等待播完）"
+          },
+          {
+            "action": "tutorial.command",
+            "params": {
+              "await": true,
+              "operation": "show",
+              "tutorialId": "s02.command.stance"
+            },
+            "stepId": "post-allegiance-stance-tutorial",
+            "title": "姿态指挥教程（串行等待完成）"
+          },
+          {
+            "action": "state.transaction",
+            "params": {
+              "definitionId": "story.s02.prepared"
+            },
+            "stepId": "post-allegiance-prepared-fact",
+            "title": "提交整备完成事实"
+          }
+        ],
+        "title": "扎营抉择对话结束后：听守营方略并练习姿态",
+        "type": "event"
       },
       {
         "id": "prepare",
