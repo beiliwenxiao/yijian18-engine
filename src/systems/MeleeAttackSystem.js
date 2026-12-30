@@ -481,7 +481,7 @@ export class MeleeAttackSystem {
           targetDist: rangedRadius,
           traveled: 0,
           age: 0,
-          maxAge: rangedRadius / speed + 0.05,
+          maxAge: rangedRadius / speed, // 精确按射程飞行时间销毁（原 +0.05s 会让箭飞出显示射程约 30px 外才消失）
           type: 'arrow',
           damage: baseDmg,
           pierce: pierce,
@@ -533,12 +533,18 @@ export class MeleeAttackSystem {
         }
       }
       
-      // 箭矢碰撞检测
+      // 箭矢碰撞检测（严格在武器射程 targetDist 内推进：到射程末端截停并做最后一次边界碰撞，不越出显示的攻击范围）
       if (e.type === 'arrow') {
-        e.traveled += e.speed * deltaTime;
-        e.x += Math.cos(e.dir) * e.speed * deltaTime;
-        e.y += Math.sin(e.dir) * e.speed * deltaTime;
-        
+        const prevTraveled = Math.max(0, Number(e.traveled) || 0);
+        const maxDist = Math.max(0, Number(e.targetDist) || 0);
+        const nextTraveled = Math.min(maxDist, prevTraveled + e.speed * deltaTime);
+        const stepDist = Math.max(0, nextTraveled - prevTraveled);
+        e.traveled = nextTraveled;
+        if (stepDist > 0) {
+          e.x += Math.cos(e.dir) * stepDist;
+          e.y += Math.sin(e.dir) * stepDist;
+        }
+
         if (e.damage && this.combatSystem) {
           const hitRadius = 20;
           for (const entity of this.entities) {
@@ -575,6 +581,8 @@ export class MeleeAttackSystem {
             }
           }
         }
+        // 已飞抵射程末端：本帧边界碰撞已结算，立即到期移除，下一帧不再向前飞出射程
+        if (e.traveled >= e.targetDist - 1e-6) e.age = e.maxAge;
       }
       if (e.age >= e.maxAge) {
         this.sectorSlashEffects.splice(i, 1);

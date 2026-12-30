@@ -2523,6 +2523,20 @@ export class SceneGameplaySystemAssembler {
     };
     register('supply.craftRation', handleCraftRation);
     register('camp.craftRation', handleCraftRation);
+    // 跟随主将随行编制档位（全军/1伍/1什/1队/1屯/1曲/1部）：供轮盘外的面板/触发器同口径调用
+    register('army.followScale', payload => {
+      const api = scene.followScale;
+      if (!api) return { ok: false, code: 'followScaleUnavailable' };
+      const result = api.apply(payload?.scale ?? payload?.key ?? 'all');
+      // 同步执行跟随主将姿态
+      scene.companionSquadSystem?.setStance?.('escort');
+      if (result?.ok) sync();
+      return result;
+    });
+    register('army.followScaleStatus', () => {
+      const api = scene.followScale;
+      return api ? api.getStatus() : { ok: false, code: 'followScaleUnavailable' };
+    });
     // B1/P30 统一价格报价入口（含紧缺城粮食系数；商店/交易 UI 后续接此命令或 reputationSystem.quote）
     register('pricing.quote', payload => {
       if (!reputationSystem) return { ok: false, code: 'reputationUnavailable' };

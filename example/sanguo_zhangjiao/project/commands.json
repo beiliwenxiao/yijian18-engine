@@ -2887,9 +2887,9 @@
           "path": "playerRank",
           "target": "story",
           "value": {
-            "rankId": "rank.jiangjun",
-            "title": "将军",
-            "value": 32
+            "rankId": "rank.xiaowei",
+            "title": "校尉",
+            "value": 35
           }
         }
       ]

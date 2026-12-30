@@ -155,8 +155,8 @@ export class CombatDamageResolver {
       return null;
     }
     const requestedDamage = combat._filterEffectAmount('damage', sourceEntity, target, damage);
-    // 军阵池化承伤（模块 16）：普通军阵成员命中转共享 HP 池平摊 + 阈值减员；
-    // Boss/将领/玩家为单体直算不被拦截（军阵打 Boss 方成员平摊在出伤侧处理）。
+    // 军阵池化承伤（模块 16 / P42）：普通军阵成员命中转共享 HP 池平摊 + 阈值减员；
+    // 将领/Boss 在 interceptDamage 内做「士兵分摊护主」门控（只有将领/玩家攻击者或无攻击者伤害才直算将领个人血）。
     if (combat.formationCombat && context?.formationBypass !== true) {
       const intercepted = combat.formationCombat.interceptDamage(target, requestedDamage, damageType, {
         ...context,

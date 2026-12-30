@@ -761,11 +761,11 @@ export class EntityRenderer2D {
       // - 玩家与将领（张角/周仓/廖化/裴元绍/黄巾小信众等，将领集由宿主注入）：
       //   名字+血条**常显**（玩家无 NameComponent，名称走 _renderName 的 entity.name 回退）；
       // - 普通单位：名字不再常显；血条只在战斗中或 4 秒内被伤害时显示（走离屏缓存条式位图）；
-      // - boss：头顶只保留名字（血条/技能条移交屏幕上方 BossStatusHud，2026-12-18 裁定）；
+      // - boss：头顶名字 + 个人血条常显（P42：不被队伍人数格条取代；顶部 BossStatusHud 技能条面板并存）；
       // - 选中单位：名字+血条显示（选中高亮语义不变）；
       // - 道具（prop：锅/桌/车等场景静物）与资源节点不进头顶 UI（2026-12-05 用户裁定）；
       //   扎营可攻击工事（building：营栅/营门/箭塔建筑实体）按普通单位规则显血条。
-      const isBoss = entity.isBoss === true;
+      const isBoss = entity.isBoss === true || (Array.isArray(entity.tags) && entity.tags.includes('boss'));
       const isSelected = this.isEntitySelected(entity) === true;
       const entityType = entity.type;
       if (entityType === 'loot') {
@@ -791,9 +791,9 @@ export class EntityRenderer2D {
         return;
       }
       const isPlayer = entityType === 'player';
-      const isGeneral = !isPlayer && !isBoss && this.isGeneralUnit(entity) === true;
-      // 将领的名称和血条要一直显示（2026-12-28 用户裁定）：不再因所属队伍血条而隐藏自身头顶名称/血条；
-      // 队伍无法组成 3×3 与满编统一走自身血条 + 队伍徽章并存。Boss 仍走顶部 BossStatusHud。
+      const isGeneral = !isPlayer && !isBoss && (entity.isGeneral === true || this.isGeneralUnit(entity) === true);
+      // P42（2026-12-31 用户裁定）：Boss 与将领的个人血条始终显示，不因所在队伍有人数格条而隐藏；
+      // 队伍人数格条与个人血条并存，Boss 顶部 BossStatusHud 仍照常展示技能/施法条。
       const persistent = isPlayer || isGeneral || isBoss || isSelected;
       if (!persistent) {
         // 普通单位：战斗中或受击窗口内只显血条（名字不显），其余时刻头顶干净
@@ -808,14 +808,12 @@ export class EntityRenderer2D {
         this._renderName(ctx, entity, npc, x, y, height, 0, null);
       }
       this._renderInteractionPrompt(ctx, npc, x, y);
-      // 玩家/将领血条常显（2026-12-06 用户裁定）；Boss 血条与技能条改由屏幕上方
-      // BossStatusHud 展示（2026-12-18 用户裁定：更清楚、接近半屏宽），头顶不再画条。
-      // 将领传 nearPlayer=true 绕过 _renderHealthBar 的非敌对 faction 过滤
-      // （友军将领此前走缓存路径不受该过滤，改原路径后须显式放行）。
-      // 怒气/体力条已全部移出头顶（2026-12-18 用户裁定：玩家改挂底部按钮条上方）。
-      const showBar = !isBoss && (isPlayer || isGeneral || isSelected);
+      // 玩家/将领/Boss 个人血条常显（P42）：Boss 头顶血条恢复常显（顶部 BossStatusHud 技能条面板保留）。
+      // 将领与 Boss 传 nearPlayer=true 绕过 _renderHealthBar 的非敌对 faction 过滤（友方/特殊阵营血条也能常显）。
+      // 怒气/体力条保持移出头顶（玩家挂底部按钮条上方）。
+      const showBar = isBoss || isPlayer || isGeneral || isSelected;
       if (showBar) {
-        this._renderHealthBar(ctx, entity, stats, npc, x, y, height, isGeneral);
+        this._renderHealthBar(ctx, entity, stats, npc, x, y, height, isGeneral || isBoss);
       }
     }
   }

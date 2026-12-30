@@ -51,6 +51,47 @@ const toInt = (value, fallback = 0) => {
   return Number.isFinite(parsed) ? Math.floor(parsed) : fallback;
 };
 
+/**
+ * 玩家军府晋升正式序列（P40 拍板）：严格按 伍长→什长→都伯→屯长→军侯→校尉 逐级晋升。
+ * 跳过数据表中的曲长(value 30)与将军(value 32)：后两者保留在 ranks 数据中供 NPC 军衔身份引用（22 项计数不变），
+ * 不进入主簿常规晋升链；剧情特授亦已改用本序列内的校尉(value 35)；校尉之后序列待用户审核。
+ */
+export const PLAYER_RANK_LADDER_IDS = Object.freeze([
+  'rank.wusheng',        // 白身（初始，value 0）
+  'rank.wuzhang',        // 伍长（value 5）
+  'rank.shizhang',       // 什长（value 10）
+  'rank.dubo',           // 都伯（value 15）
+  'rank.tunzhang',       // 屯长（value 20）
+  'rank.junhou',         // 军侯（value 25）
+  'rank.xiaowei',        // 校尉（value 35）
+  'rank.zhonglangjiang', // 中郎将（value 40）
+  'rank.yamenjiang',     // 牙门将（value 45）
+  'rank.pianjiangjun',   // 偏将军（value 50）
+  'rank.pijiangjun',     // 裨将军（value 55）
+  'rank.zaohao',         // 杂号将军（value 60）
+  'rank.sian',           // 四安将军（value 65）
+  'rank.sizhen',         // 四镇将军（value 70）
+  'rank.sizheng',        // 四征将军（value 75）
+  'rank.sifang',         // 四方将军（value 80）
+  'rank.weijiangjun',    // 卫将军（value 85）
+  'rank.cheqi',          // 车骑将军（value 90）
+  'rank.piaoqi',         // 骠骑将军（value 95）
+  'rank.dajiangjun'      // 大将军（value 100）
+]);
+
+/**
+ * 纯函数：计算玩家下一晋升官职（序列内取紧后一阶；非序列特授官职顺接到高于当前官职值的最近正式阶）。
+ * @param {Array<Object>} ladder - 已按正式顺序排列的官职对象数组
+ */
+export function resolveNextPlayerRank(ladder, currentRankId, currentRankValue = 0) {
+  const list = Array.isArray(ladder) ? ladder : [];
+  const curId = currentRankId ? String(currentRankId) : null;
+  const idx = curId ? list.findIndex(entry => entry.id === curId) : -1;
+  if (idx >= 0) return list[idx + 1] || null;
+  const curVal = Number(currentRankValue) || 0;
+  return list.find(entry => (Number(entry?.value) || 0) > curVal) || null;
+}
+
 export class BuildingNpcFlow {
   constructor(scene, { roles = null } = {}) {
     if (!scene) throw new TypeError('BuildingNpcFlow requires scene');
@@ -281,6 +322,12 @@ export class BuildingNpcFlow {
     return [...list].sort((a, b) => toInt(a?.value) - toInt(b?.value));
   }
 
+  /** 玩家正式晋升阶梯（固定白名单顺序，不依赖 value 夹序） */
+  _ladderRanks() {
+    const byId = new Map(this._ranks().map(r => [String(r?.id || ''), r]));
+    return PLAYER_RANK_LADDER_IDS.map(id => byId.get(id)).filter(Boolean);
+  }
+
   _heroCommand() {
     const rule = this._project()?.companionRule || {};
     const hero = this.scene.gameLoader?.getRegistry?.('heroes')
@@ -443,12 +490,14 @@ export class BuildingNpcFlow {
       : (campOwnerId || legionId || PLAYER_ARMY_ID);
     const army = ledger?.getArmy?.(armyId) || null;
     const ranks = this._ranks();
-    const currentRank = story?.playerRank?.rankId
-      ? ranks.find(entry => entry.id === story.playerRank.rankId) || null
-      : ranks.find(entry => toInt(entry.value) === this.rankValue(story)) || ranks[0] || null;
-    const nextRank = currentRank
-      ? ranks.find(entry => toInt(entry.value) > toInt(currentRank.value)) || null
-      : null;
+    const ladder = this._ladderRanks();
+    const curId = story?.playerRank?.rankId || null;
+    const curVal = this.rankValue(story);
+    const idxInLadder = curId ? ladder.findIndex(entry => entry.id === curId) : -1;
+    const currentRank = (curId
+      ? (ranks.find(entry => entry.id === curId) || (story.playerRank ? { id: curId, title: story.playerRank.title, value: curVal } : null))
+      : null) || ladder[idxInLadder >= 0 ? idxInLadder : 0] || null;
+    const nextRank = resolveNextPlayerRank(ladder, curId, curVal);
     const scattered = (ledger?.listScattered?.({ armyId }) || [])
       .reduce((sum, entry) => sum + Math.max(0, toInt(entry?.count)), 0);
     // 编制人数以实兵为准（story 计数只做镜像；读档/重进不翻倍）

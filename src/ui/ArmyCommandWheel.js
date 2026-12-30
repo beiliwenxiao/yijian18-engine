@@ -53,7 +53,7 @@ const SUBMENU_CAPABLE_PAGES = new Set(['main', 'banner']);
 
 /** 一级 8 向指令（angle 为 canvas 角度：0=右，90=下，-90=上）。 */
 export const ARMY_WHEEL_MAIN_ITEMS = Object.freeze([
-  Object.freeze({ key: 'escort', label: '跟随将领', angle: -90, kind: 'stance', stance: 'escort' }),
+  Object.freeze({ key: 'escort', label: '跟随主将', angle: -90, kind: 'submenu', page: 'followScale' }),
   Object.freeze({ key: 'assault', label: '全军进攻', angle: 0, kind: 'stance', stance: 'assault' }),
   Object.freeze({ key: 'move', label: '移动', angle: 90, kind: 'move' }),
   Object.freeze({ key: 'retreat', label: '全军撤退', angle: 180, kind: 'stance', stance: 'retreat' }),
@@ -61,6 +61,17 @@ export const ARMY_WHEEL_MAIN_ITEMS = Object.freeze([
   Object.freeze({ key: 'hold', label: '原地防守', angle: 45, kind: 'stance', stance: 'hold' }),
   Object.freeze({ key: 'formation', label: '阵型', angle: 135, kind: 'submenu', page: 'formation' }),
   Object.freeze({ key: 'construction', label: '建造', angle: -135, kind: 'submenu', page: 'construction' })
+]);
+
+/** 跟随主将二级页：行军军制编制档位（默认全军；人数对齐 2026-12-31 军制 5/10/50/100/500/1000）。 */
+export const ARMY_WHEEL_FOLLOW_SCALE_ITEMS = Object.freeze([
+  Object.freeze({ key: 'scaleAll', scale: 'all', label: '全军', kind: 'followScale' }),
+  Object.freeze({ key: 'scaleWu', scale: 'wu', label: '1伍', kind: 'followScale' }),
+  Object.freeze({ key: 'scaleShi', scale: 'shi', label: '1什', kind: 'followScale' }),
+  Object.freeze({ key: 'scaleDui', scale: 'dui', label: '1队', kind: 'followScale' }),
+  Object.freeze({ key: 'scaleTun', scale: 'tun', label: '1屯', kind: 'followScale' }),
+  Object.freeze({ key: 'scaleQu', scale: 'qu', label: '1曲', kind: 'followScale' }),
+  Object.freeze({ key: 'scaleBu', scale: 'bu', label: '1部', kind: 'followScale' })
 ]);
 
 /** 营门 2 向操作（选中营门右键呼出）：上 开门 / 下 关门。 */
@@ -89,7 +100,7 @@ export const ARMY_WHEEL_BANNER_MODE_ITEMS = Object.freeze([
 const PAGE_TITLES = Object.freeze({
   main: '战场指挥', formation: '阵型 · 伏兵', construction: '建造', gate: '营门',
   banner: '主将大旗', bannerMode: '旗帜控制', armyOrders: '军团调度',
-  muster: '招兵', bannerGatePick: '选择寨门'
+  muster: '招兵', bannerGatePick: '选择寨门', followScale: '跟随规模'
 });
 
 function angleDiff(a, b) {
@@ -113,6 +124,7 @@ export class ArmyCommandWheel {
     this._currentFormation = null;
     this._currentGateOpen = null;
     this._currentBannerMode = null;
+    this._currentFollowScale = 'all';
     this._formationSource = [];
     this._constructionSource = [];
     this._dynamicPages = {};
@@ -171,6 +183,13 @@ export class ArmyCommandWheel {
     return this;
   }
 
+  setCurrentFollowScale(key) {
+    const k = String(key || '').trim();
+    this._currentFollowScale = k || 'all';
+    if (this.visible && this._page === 'followScale') this.refreshPage();
+    return this;
+  }
+
   setDisabled(keys = []) {
     this._disabled = new Set((Array.isArray(keys) ? keys : []).map(key => String(key)));
     return this;
@@ -208,7 +227,7 @@ export class ArmyCommandWheel {
   _isKnownPage(page) {
     return page === 'formation' || page === 'construction' || page === 'gate'
       || page === 'banner' || page === 'bannerMode' || page === 'armyOrders'
-      || page === 'muster' || page === 'bannerGatePick' || page === 'main';
+      || page === 'muster' || page === 'bannerGatePick' || page === 'followScale' || page === 'main';
   }
 
   _syncDisabledFromItems() {
@@ -262,6 +281,13 @@ export class ArmyCommandWheel {
     }
     if (page === 'bannerMode') {
       return ARMY_WHEEL_BANNER_MODE_ITEMS.map(item => ({ ...item }));
+    }
+    if (page === 'followScale') {
+      return this._ringItems(ARMY_WHEEL_FOLLOW_SCALE_ITEMS.map(item => ({
+        ...item,
+        active: item.scale === this._currentFollowScale,
+        current: item.scale === this._currentFollowScale
+      })));
     }
     if (page === 'armyOrders') {
       return (this._dynamicPages.armyOrders || []).map(item => ({ ...item }));

@@ -255,3 +255,112 @@
 5. **取代「野外矿点/植物按现实秒（7200s）刷新」**：统一改为跨日（过夜）时按各自日期差/月配额判定刷新（`ResourceNodeComponent` 的 `timed` 实时秒刷新在野外资源上不再直接生效，改走跨日再生钩子）。
 6. **修正工作区未提交代码中的中间状态**：当前未提交的 `FoodLedgerSystem` 多仓 `granaries`、`_drawCampFood`/`_storeCampFood` 等实现保留可复用部分（按等级容量、损耗半仓比例、方案 A 造价、`granary.*` 命令），但需按本文件 §3 改为「宿主级纯数值对外视图 + 四段折算链 + 草料半仓与链 + 只读镜像」。
 7. **不推翻的旧拍板继续有效**：P13 饥荒喂民心（改为按粮仓可支撑量/缺口喂入）、P14 允许抢掠（仍走真实非本阵营仓/城转移，且落点走统一链）、P15 散兵池 30 日招回、P25/B1 卖价上限 ×3、A1（P29）军功兑换节流、20 斗/格与运粮车 30 格 600 斗、方案 A 粮仓造价。
+
+---
+
+## 8. 2026-12-31 拍板补充与备案（P38）
+
+### 8.1 拍板：保持「无紧迫感、纯自由」底盘不动 `[拍板]`
+
+- 用户原话：「**保持底盘不动，我就是不想要紧迫感，特别arpg状态下，纯自由。**」
+- **明确不做的机制**：不加日历/季节/现实时间死线失败；不做现实秒自动跨经济日；不做月度配额月底清零；不让时间本身对玩家粮草或城池造成惩罚性追赶。玩家在 ARPG 状态下自由跑动、探索、战斗、打猎采集完全纯自由。
+
+### 8.2 真实游玩时长记录与存档展示（已落地代码 · 待跑测试与提交）
+
+- **规则**：真实游玩时长（`PlayTimeTracker`，单调墙钟 `performance.now`）**仅作存档信息展示与存档元数据**，不挂钩任何玩法、惩罚或经济系统（不产生紧迫感）：
+  - 只累计场景活跃且未游戏暂停（`!isPaused`）时的真实秒数；菜单暂停（Esc）、切后台（`document.hidden`）、单帧间隔 >1s（系统休眠/读档加载）均不累计；
+  - 不受剧情锁光照（`timeSystem.paused`）影响；
+  - 读档/回滚恢复时用 `setSeconds(saved)` 重置数值并清空帧基准，绝不把「退出存档到重新读档之间」的现实墙钟间隔算进去。
+- **持久化双通道**：
+  - 快照正文：`data.game.playTimeSeconds`（随 `captureSaveState` 捕获、`_applyValidatedSaveState` 恢复；回滚草稿同步支持），每秒冗余写入 `storyState.playTimeSeconds`；
+  - 存档元数据：`SaveStorageCore.currentSaveMeta()`（手动/自动/checkpoint 存档共用入口）写入 `meta.playTimeSeconds`（整数秒）、`meta.playTime`（`X小时Y分钟Z秒`）、`meta.playTimeLabel`（`游戏时间：X小时Y分钟Z秒`）。`IndexedDBAdapter` 轻量索引原样保存完整 `meta`（无字段白名单），列表免解包大正文。
+- **界面展示**：`SavePickerCore` 每个已有存档卡片在位置行下方展示 `游戏时间：X小时Y分钟Z秒`（复用 `.save-slot-location` 样式，卡片 `min-height` 自适应）；底部选中详情栏末尾同步展示。旧档无字段显示 `游戏时间：旧档未记录`，重存后正常。
+- **落点文件**：`src/systems/PlayTimeTracker.js`（新增）、`example/sanguo_zhangjiao/scenes/DataDrivenPrologueScene.js`、`BaseGameSceneSetup.js`、`src/platform/save/SaveStorageCore.js`、`src/platform/save/SavePickerCore.js`；单测 `test/playTimeTracker.test.js`（新增，已写未运行）。
+
+### 8.3 三个软手段（仅备案记录 · 暂不实施） `[用户拍板：先记录下来，暂不实施]`
+
+> 以下三条仅为未来若玩家需要「软张力」时的候选方案备案，**当前与可见未来均不实施**，未经用户明确拍板不得写入代码：
+1. **机遇窗口红利期（正向机会驱动）**：秋收窗口（或春季特定集市窗口）内提供限时红利（如秋粮集中上市季节低价、护粮押运赏格加成、秋收大集活动），窗口结束红利消失但内容本身不消失、不设失败惩罚。
+2. **带提前预告的敌情日程演化**：玩家主动扎营推日时，敌方战区态势按日轻度演变（如围城城防日损、敌援军日程推进），**必须配套提前可见的探马/情报预告**（如「敌援预计 5 日后抵达」），让玩家把「时间」当作主动安排布局的资源，而非突然受罚的陷阱。
+3. **行军疲劳条可视化**：在军团面板/屏幕边缘为 ≥100 人军队显示当前连续行军疲劳进度条（扎营清零），让行军疲劳临界值事前可见，而非只在跨档掉士气时弹字提示。
+
+### 8.4 「玩家想带 <100 人（扎营后分兵）」问题（方案讨论阶段 · 未实施）
+
+- 背景：模块 21 规定 `<100` 人小队免行军疲劳且不推日；而当前玩家军团在引擎中为「整体一队，无分队」（`CompanionSquadSystem` 写死单编队，`getTroops() = unitIds.length + reserve` 含后备池），兵力同时映射到 `ArmyOrderSystem` unit `manpower/roster` 与 `FoodLedgerSystem.armies`。
+- 最终拍板（2026-12-31，P39，**已实施代码、待跑测试**）：**取消独立分兵功能**，改为右键指挥轮盘一级「跟随主将」进二级菜单选编制档位；严格按断粮规则防玩家把兵藏起来免粮。
+
+### 8.5 随行规模二级菜单与 2026-12-31 新军制（P39，已实施代码）
+
+- **菜单**：右键主指挥轮盘一级 `跟随主将`（`key:'escort'`，`kind:'submenu', page:'followScale'`，默认档位 `全军`）。二级页 7 项顺序：`全军 / 1伍 / 1什 / 1队 / 1屯 / 1曲 / 1部`，人数分别为 `全部可用 / 5 / 10 / 50 / 100 / 500 / 1000`。命令入口 `army.followScale` / `army.followScaleStatus` 同步可用。
+- **三条铁律实现**：
+  1. **仅己方营地/己方城池内可切档**：野外选档位不改规模，仍照常执行 `escort` 跟随并提示回营整军（杜绝野外瞬移招兵与切档逃灾）。
+  2. **留守兵严格按断粮规则**：未随行兵记入 `FoodLedgerSystem.playerGarrisons`（宿主 id 支持营地/城池，纯数值 `{count, roster, morale, shortDays}`），每日从该宿主粮仓扣粮；粮仓缺粮按与军团完全一致的 `desertion`/`moraleDrain` 参数掉士气、前 3 日不减员、第 4 日起按公式逃散并入 `scatteredPool`（P15）；切档按原士气加权合并不回血、阵亡数不恢复（`withdrawSoldiers`/`reinforceArmy` 不记 `roster.dead`、受统御上限约束、差额退回留守）。
+  3. **随行按实际带出人数吃粮**：目标随行 = `min(档位上限, 当前随行 + 本营留守)`（`全军` 为全部可用本地兵力），伍/什/队（5/10/50 <100）走小股免疲劳不推日，屯/曲/部（100/500/1000 ≥100）走大军疲劳档。
+
+- **战斗队形同步改为新军制**（`NpcSquadSystem.js` / `FormationPool.js` / `FormationHud.js`）：
+  - **伍 = 5 人（5×1 一排五列）**；**什 = 2 伍 = 10 人（5×2 五列两排）**；**战斗最小寻路单位 = 5×5 = 25 人方阵块**；**队 = 5 什 = 50 人 = 2 组 5×5 方队**；**屯 = 2 队 = 100 人**（内部池节点沿用 `big=100`，HUD 标签改为 `屯`）；**曲 = 5 屯 = 500 人**（`qu`）；**部 = 2 曲 = 1000 人**（`bu`）。
+  - 初始编组按玩家可见壳容量分档：11~50 人切 1 个队壳（分母恒 50）、6~10 人切 1 个什壳（分母 10）、5 人切伍壳（分母 5），余数 1~4 人**按单个算**（`npcSquad = null` 走单体寻路与单体伤害，血条无编制标签）；将领优先编入所在队壳内部块。平时阵亡只从原块摘除不重编幸存块（壳分母不变），新兵增量补入同组未满非独立块；阵破重切出的什/伍块标 `_independent` 不再并入上层壳（详见 §8.6）。
+  - 血条标签映射（P42 定稿）：`5x1→伍 / 5x2→什 / team→队 / big(100)→屯 / qu→曲 / bu→部`；**`5x5`（25 人）已从 `FORMATION_TIER_LABELS` 移除，不再作为对外「队」标签**——25 只是程序内部寻路/站位的 5×5 内部块（内部队/最小方块），玩家看到的「队」只有 50 分母。无壳散兵与只剩 1 人的孤员不画队伍人数格条、只显示自身单人血条。
+
+- **官职对比结论（记录待用户拍板两点，本轮未改 `ranks` 表）**：
+  - 现有 `library.json` `ranks` 已有 `伍长(value 5) / 什长(10) / 都伯(15) / 屯长(20) / 军侯(25) / 校尉(35)`，与新编制官名高度重合；
+  - 差异①：你表中写「队率」但首段写「队长（也称都伯）」，现有项为 **`都伯`（`rank.dubo`）**；差异②：现有 `军侯(25)` 与 `校尉(35)` 之间还夹有 **`曲长(30)`** 与 **`将军(32)`** 两级，按 `value` 排序升迁会多爬两级；
+  - `value` 是统御基数（`统兵上限 = (统率+value)×50`），不是带兵人数，保持原值不动。
+
+### 8.6 官职严格序列、剧情特授、人数壳格条与将领斩将规则（P40 → P41 → P42 定稿，2026-12-31）
+
+- **官职晋升（已实施）**：`BuildingNpcFlow.js` 导出 `PLAYER_RANK_LADDER_IDS`（20 级白名单）与纯函数 `resolveNextPlayerRank(ladder, currentRankId, currentRankValue)`。玩家军府主簿晋升严格按 `白身→伍长→什长→都伯→屯长→军侯→校尉→中郎将→…→大将军` 走；`rank.quzhang(曲长,30)` 与 `rank.jiangjun(将军,32)` 保留在 `ranks` 数据表中（仅作 NPC 军衔身份引用，保证 `M0Foundation.test.js` 22 项计数与 NPC `rankId` 不变）但不进玩家晋升链。若历史/外部写入非序列官职，下一级按 `value` 顺接到最近的序列内正式阶。
+- **剧情特授改约定序列 & 军侯→校尉跳幅（用户 P41 拍板）**：
+  - `commands.json` 中唯一的硬编码剧情授衔为 S02 起事胜利 `story.s02.revolt.confirmed`（原授非序列 `将军(rank.jiangjun, value 32)`，不仅不在约定序列，数值还低于校尉 35），已改为约定序列内的 **`校尉`（`rank.xiaowei`, `value: 35`）**。NPC `library.json` 的 `rankId: rank.quzhang` 等仅是其自身官阶，不动。
+  - **`军侯(value 25) → 校尉(value 35)` 保留 +10 统御基数跳幅（统兵上限 `(统率+value)×50` 相差 500 人）**：用户拍板「可以变化较大，因为是初级将领和高级将领的区别」。`value` 是统御加成基数而非带兵人数，不做等距平摊。
+  - **校尉之后序列待用户审核两点（暂未改动）**：① 第 9 级 `牙门将(value 45)` 是否保留在 `校尉35→偏将军50` 之间；② `四安(65)→四镇(70)→四征(75)→四方(80)` 的顺序是否按汉制「四征→四镇→四安→四方」或其他顺序调整。当前白名单暂保持原顺序。
+- **人数壳池与阵破下钻（P42 定稿；修订 P41 的「25 块对外当队」「伍阵破散为单兵」「满 50 才立队壳」三点）**：
+  - **玩家可见编制壳只有 6 级**：`伍(5) / 什(10) / 队(50) / 屯(100) / 曲(500) / 部(1000)`。**25 人 5×5 块纯属程序内部计算与寻路站位用的「内部块/最小方块」**（`_internalBlock = true`，`capacity = 25`），在 `resolveEffectivePoolForSquad` 中不作为可见壳入链，`FORMATION_TIER_LABELS` 也不再有 `'5x5'` 键——**玩家永远不会看到 `队 25/25`**。
+  - **初始编组与 50 人队壳内部结构**：同一分组封箱（不跨 100 屯容器）内按 `>10 人切队壳（min(50, 人数)） → 6~10 人切什壳（分母 10） → 5 人切伍壳（分母 5） → 余 1~4 人单兵` 装箱；满 100 屯/满 500 曲/满 1000 部的封箱另立高层 `shellCapacity` 壳（未满是 `null` 不当壳分母）。**队壳（`team`）在初始编组即建立（`shellCapacity = 50` 恒成立），不必满 50 人**：其下内部块按 25 容量切——**40 人小队对外显示 `队 40/50`，内部就是两个内部块（25 人 + 15 人，即内部 `25 + 15/25`）**；25 人未破队壳也是 `队 25/50`。
+  - **壳池认领顺序**：`bu(1000) → qu(500) → big(100屯) → team(50队) → squad(10什/5伍)`（内部块跳过 `squad` 自身入链），取**第一个未解散且未被阵破拆壳且存活 ≥2** 的壳；`squad._independent === true`（阵破重切出的独立什/伍块）跳过所有上层壳，只用自己的块壳。`getFormationPoolMembers` 与池认领严格同口径（`team` 只算 `s.team === tNode` 的内部块，高层排除 `_independent` 独立块），伤害按成员当前真实 `stats.hp` 结算，拆壳时幸存者血量原样保留、**破阵不回血**。
+  - **平时掉人不换壳（分母不变）**：`队 40/50 → 队 11/50`、什未破 `什 10/10 → 什 6/10`、伍未破 `伍 5/5 → 伍 4/5 → 伍 3/5 → 伍 2/5`。
+  - **阵破下钻拆壳（`accumulateFormationBreak` 满值拆层；本场单向不可逆、不自动合回）**：
+    - `部/曲/屯` 破：仅解散本层合并壳（`_dissolved = true`、清破阵计时），**下层未破壳（队/什/伍壳）原地接棒**，不改成员归属；
+    - `队(50)` 破：抽出存活成员按 **`[10(什), 5(伍)]`** 重切为**独立可见小队壳**（`capacity` 10 或 5，`_independent = true`），余 1~4 人按单个算（无壳散兵）。如 `队 11/50` 破 → `什 10/10` + 1 名散兵；满 `队 50/50` 破 → 5 个 `什 10/10`；
+    - `什(10)` 破：剩余成员按 `[5]` 切伍壳，余 1~4 人按单个算。如 `什 6/10` 破 → `伍 5/5` + 1 名散兵；
+    - **伍壳不被破阵值拆散（P42 核心修订）**：伍块破阵值满值**不调用 `dissolvePoolNode`**，只写入 8 秒 `_formationBreakUntil` 阵破状态（触发「阵破」飘字、HUD 徽章短暂显示 `伍 X/5 · 阵破`、`markSideBroken` 8 秒后排解锁、旗手保护失效），伍编制与人数格条保留，**不会一次蹦出 5 个单人血条**。
+  - **孤员崩解（只有减员到 1 人才破壳变 1）**：任何玩家可见壳（伍/什/队）存活降到 **1 人**（伍即 `2/5 → 1/5`）时，该壳不再成立——`resolveEffectivePoolForSquad` 当帧即对 `alive === 1` 返回 `null`（立刻走单体伤害与单人血条），下一次 `sync` 由 `_collapseSingleSurvivorShells` 把最后 1 人正式转为无壳散兵（`npcSquad = null`、`npcSquadId = null`、入 `_individualIds` 不再被自动塞回方阵）。这就是用户拍板的「只有当 2/5 变为 1/5 时，伍才破了，变为 1」。
+- **Boss/将领个人血条与「只有将领才能刺杀/点杀将领」（P42 拍板）**：
+  - **个人血条常显**：`EntityRenderer2D` 中 `showBar` 对 Boss（`isBoss` 或 `tags` 含 `'boss'`）、将领（`isGeneral` 或场景 `isGeneralUnit`）与玩家恒为 true（原 12-18 的「Boss 头顶不画条、仅走顶部 BossStatusHud」在此修订为头顶个人血条常显 + 顶部 BossStatusHud 技能面板并存）；`FormationHud.getGeneralOverheadInfo` 返回 `hideOwnBar: false`，将领个人血条不被队伍人数格条取代。
+  - **将领 → 将领（含玩家主将 ↔ Boss/将领）**：不分摊到队伍——`tryFormationAttack` 对 `isCommanderLike(attacker)` 放行（返回 false 走普通攻击），`interceptDamage` 在攻击者 `isCommanderLike(source)`（或无 `sourceEntity` 的系统/剧情伤害）时返回 `null` 走单体结算，**直接扣目标将领个人 HP**，所以只有将领能刺杀、点杀/斩将。
+  - **普通军队/士兵 → 将领**：只要目标将领还有存活的「队伍士兵」（`resolveCommanderTroopMembers`：当前有效人数壳或所在小队里的非将领存活成员），**伤害全部由士兵分摊承受，将领本人 0 扣血**——①军阵池攻击走 `_attackCommanderSide`（按士兵各自防御 `calculateDamage × 攻方有效出力人数(受 P43 上限约束) / 士兵数` 分摊给士兵，将领不被分摊）；②士兵单体点射/集火走 `interceptDamage` 的 `commanderGuarded` 拦截（伤害转入士兵共享 HP 池 `applyFormationPoolDamage` 减员）。当目标将领已无存活队伍士兵时，`interceptDamage` 放行单体伤害、`_attackCommanderSide` 直打目标本人（可收割光杆将领）。
+  - **玩家安全性**：玩家主将（`type: 'player'`）不入 `NpcSquadSystem` 士兵池（`npcSquad` 为空 → `resolveCommanderTroopMembers` 为空），普通敌人打玩家仍正常扣玩家血，**不会给玩家套无敌盾**；而玩家亲自砍敌将直扣敌将个人血，突出主将斩将爽感。
+- **人数格条血条（视觉方案，已取代并删除 `TEAM_50_BAR_STYLE = 'plain'`）**：
+  - **文本恒带编制名与人数**：`${将领名||''}${编制名} ${存活人数}/${壳容量}`（如 `队 40/50`、`队 11/50`、`什 6/10`、`伍 4/5`、`伍 2/5`），让玩家第一眼读出「这是剩余兵员数」；有将领的队伍人数格条可冠将领名，但将领个人血条同时常显。
+  - **一格一格的人数槽（分段格条，替代连续血条形状）**：伍（cap≤5）固定 **5 格**（1 格 = 1 人，伍 2/5 就亮 2 格）、什（cap≤10）固定 **10 格**（1 格 = 1 人）、队 50/屯 100/曲 500/部 1000 大层固定 **10 格**（每格为编制的 1/10）。按 `ceil(存活/容量 × 格数)` 点亮（存活 >0 至少亮 1 格），空格留暗色底槽，熄灭格直观对应阵亡减员。
+  - **颜色区分敌我与个人血条（P43 定稿）**：分段格条的**形状**负责区分「军队人数槽 vs 个人连续血条」，**颜色负责区分敌我**——**自身/友方军队用琥珀金色格（`SQUAD_BAR_OWN_GOLD = '#eab44c'`），敌方军队用朱红色格（`SQUAD_BAR_ENEMY_RED = '#e2543f'`）**，统一由 `resolveSquadBarLitColor(pool)` 决定（优先读 `pool.isFriendly`，由 `_relationColor` 计算关系后写入）；徽章文字色仍按敌红/友绿显示。设 `SQUAD_BAR_GOLD = false` 可退回旧的「格条全按池阵营色填充」兼容模式。
+  - **运行效率兼顾**：满编大壳/队壳未破时整支部队只画 **1 条**人数格条（如 1000 人部只画 1 个徽章，40 人队也只画 1 个 `队 40/50` 徽章而不是拆出 3 条），壳破下钻才拆出下级小队格条，散兵不画队伍徽章（仅将领/孤员显示个人血条）；池扫描维持 120ms（10Hz）节流，人数统计走 O(块数) 计数不建临时大数组，`getFormationPoolMembers` 仅在池结算/10Hz HUD 快照时按存活成员实时展开（不缓存防脏读）。
+
+### 8.7 区块攻防范围约束与单次伤害上限（P43，2026-12-31）
+
+- **问题根因**：旧区块攻防虽然以区块组织，但有三个叠加漏洞导致「一发伤害过大、远处敌人被瞬灭」：
+  1. **出伤倍数放大**：任意一个区块成员冷却好，就把目标周围 `attackRange + 80px` 内所有同池成员的伤害全额相乘一次打出（25~50 人即 25~50 倍伤害）；弓兵射程大（200~300px）叠加 +80 容差后一发相当于全区块齐射倾泻；
+  2. **承伤全池均血与隔空减员**：`applyFormationPoolDamage` 对传入的整个池成员均摊总 HP、把所有幸存者的 `stats.hp` 重写为平均值，并按 `npcSlotOffset`（相对各自块中心的槽位偏移，而非距受击点距离）排序减员——导致离攻击落点几百像素、根本没被碰到的同池士兵被隔空扣血甚至杀死；
+  3. **单体伤害入池同样全池均血**：`interceptDamage` 把单次单体伤害摊给全池，令范围外队友一起掉血。
+- **已实施规则（全部在 `FormationCombatSystem.js`，近战与弓箭手/远程统一适用，零额外弹道实体开销）**：
+  - **出伤射程严格判定**：只有 `member` 自身距 `target` 不超过 `member.attackRange + FORMATION_RANGE_TOLERANCE`（常量 `20px`，替代旧 `+80`）才计入出力成员 `engagedMembers`；射程外的人一律不开火、不贡献伤害。射程内无人出力时不消耗冷却、不结算伤害（返回 true 拦截单体穿透，避免前排没到齐就被单人穿透瞬秒）。
+  - **单次区块伤害上限（有效出力人数封顶）**：区块仍保留集体协战感，但不再按射程内全人数满伤相乘——近战/骑兵单次出手最多按 **`MELEE_MAX_STRIKE_ATTACKERS = 5`** 名有效成员出力；弓兵/远程单次齐射最多按 **`RANGED_MAX_STRIKE_ATTACKERS = 6`** 支有效箭份数出力。`totalDamage = perAttackerDamage × min(attackerCount, 上限)`（并封顶不超过本次受击范围内敌人的总 HP，杜绝溢出伤害鞭尸放大减员）。军阵打非军阵单体、军阵打 Boss 亲兵护主池也同样按 `effectiveAttackerCount` 折算，不会换个目标就绕过上限。破阵值仍按实际接敌人数 `attackerCount` 累积（保留骑兵冲阵破阵权重）。
+  - **受击范围约束（只有攻击范围内的敌人才受伤）**：
+    - 以本次受击目标 `target` 的位置为影响中心（`impactPoint`）：近战影响半径 `MELEE_IMPACT_RADIUS = 72px`，远程/弓兵箭矢落点影响半径 `RANGED_IMPACT_RADIUS = 96px`；
+    - 先从守方有效池成员中筛出**距影响中心不超过影响半径**的成员 `hitMembers`，**只把 `hitMembers` 传给 `applyFormationPoolDamage`**——范围外的敌方成员即使同属一个 50 队壳、100 屯壳或 1000 部壳，其 `stats.hp` 与存活状态**完全不变**，不会被均摊扣血也不会被隔空减员；
+    - `applyFormationPoolDamage` 新增 `options.impactPoint`：减员排序在保留旗手保护/阵破优先级的前提下，**优先击杀离受击点（`impactPoint`）最近的成员**（距离升序），同距离再按原外圈/前排槽位优先级——哪里挨打倒哪里；
+    - `interceptDamage` 对普通军阵成员的外部非精确单体伤害（AOE/溅射等未标 `attackKind: melee/ranged` 且未传 `singleTarget` 的伤害）只传落点范围成员：默认半径 `SINGLE_HIT_IMPACT_RADIUS = 40px`（技能显式传 `context.areaRadius` 时用该范围、`context.impactPoint` 指定落点），不再均摊给全池远处队友；而**已经被精确碰撞命中的真实单体攻击**（`attackKind: 'ranged'` 箭矢、`attackKind: 'melee'` 刀光、或 `context.singleTarget === true`）直接返回 `null` 走原生单体结算，**只扣被命中的那一个敌人的血，不摊给周围同伴均血**。
+
+#### 玩家 / 将领 / 弓兵普攻弹道与射程全链对照（核实记录，2026-12-31）
+
+| 攻击主体与场景 | 代码路径 | 有无真实飞行箭矢物体 | 射程与命中规则 |
+|---|---|---|---|
+| **玩家本人用弓普攻**（装备 bow/crossbow/staff 或 `ranged:true`） | `MeleeAttackSystem.performSectorAttack` → `sectorSlashEffects`（`type:'arrow'`） | **有**：速度 `600px/s` 逐帧推进的独立箭矢对象（可有多重箭 `multishot` 多支同飞、穿透 `pierce` 连续穿透多人） | 射程取武器 `attackDistance`（未配时缺省 `rangedAttackRange`），与屏幕战斗扇形指示半径同源；箭矢最多飞到 `targetDist` 即截停销毁（已修复原 `maxAge` 多给 `+0.05s` 导致飞出射程约 30px 的问题）；命中半径 `20px`（相对目标身体中心 `y-32`），每支箭对已命中过的目标不重复结算；命中走 `attackKind:'ranged'` 单体伤害，只扣被射中者血，不摊给周围人 |
+| **玩家切控 / 附身的将领用弓普攻**（`HeroControlService` / `SceneFramePipeline` 把 `meleeAttackSystem.playerEntity` 切到该将领） | 同上 `MeleeAttackSystem` | **有**（与玩家本人完全同一套飞行箭矢与射程机制） | 同上，且因操作者是玩家/将领（`isCommanderLike`），射敌方将领本人时按 P42 将领↔将领规则直扣将领个人血（可点杀/斩将）；射普通士兵时单体直算 |
+| **AI 自主行动的将领 / Boss 用弓普攻**（未被玩家切控，走 AI 决策） | `AISystem` / `ArmyCommandSystem` / `EnemySkillDirector` → `CombatSystem.performAttack` → `CombatAttackResolver.performAttack`（`isCommanderLike` 放行军阵池直走单体结算） | **无独立飞行箭矢实体**（射程内即时单体结算，`basic_attack` 特效表现） | **有攻击范围限制**：出手前须目标距离 ≤ `combat.attackRange`（不同驱动处分别为 `isInRange(attackRange)` 或 `attackRange + 8px` 容差），射程外不发起普攻而是追击；伤害只落在目标单体（或触发 P42 护主士兵分摊） |
+| **普通 NPC 军阵弓兵普攻** | `performAttack` → `tryFormationAttack`（区块聚合） | **无独立飞行箭矢实体**（按区块齐射结算） | P43 已限制：只有距目标 ≤ `attackRange + 20px` 的弓兵出力；单次最多按 `6` 份有效箭出力封顶；只伤目标落点 `96px` 半径内敌人，落点外不掉血 |
+| **玩家 / 将领弓术技能抛射物**（技能定义 `projectileSpeed > 0`） | `CombatSkillResolver` → `SkillEffects.projectiles`（带 `onHit` 回调） | **有**：带速度、弧线高度 `arcHeight`、到达 `target`（20px 容差）或寿命到期触发 `onHit` 的抛射物 | 施法距离受技能 `range` 约束（`EnemySkillDirector` 检查 `distance <= range`），`onHit` 触发落点范围伤害（`attackKind:'skill-ranged'`，非 `'ranged'` 单体标记，对军阵按 P43 落点半径限制分摊） |
+| **箭塔射击** | `ArmyCommandSystem.updateTowers` + `SceneArmyCommandFlow` 投射物回调 | 有箭矢投射物，但**纯表现**（伤害即时结算，`onHit: null` 不重复扣血） | 塔射程 `attackRange`（默认 260），每座塔冷却独立，只打射程内最近敌军 |
+
+> **多重箭与穿透保护约定（用户 2026-12-31 明确）**：弓箭攻击的区块范围/伤害上限修改**不影响多重箭（`multishot`）与穿透（`pierce`）**——多重箭的 `1 + multishot` 支箭各自独立生成、独立飞行与持有独立 `hitEntities`（同一目标可被多支箭分别命中）；穿透箭按 `pierceCount > pierce` 限制贯穿人数，且被穿透的每个敌人因 `attackKind:'ranged'` 走单体直算，各自承受完整单支箭伤害、互不摊血（P43 的 `RANGED_MAX_STRIKE_ATTACKERS` 等区块上限仅作用于 NPC 区块齐射池，不作用于 `MeleeAttackSystem` 箭矢）。
+

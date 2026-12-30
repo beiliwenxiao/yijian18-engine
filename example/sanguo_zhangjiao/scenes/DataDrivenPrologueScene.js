@@ -22,6 +22,7 @@
  */
 
 import { Logger } from '../../../src/core/Logger.js';
+import { PlayTimeTracker } from '../../../src/systems/PlayTimeTracker.js';
 import { BaseGameScene } from './BaseGameScene.js';
 import { Scene1Terrain } from './Scene1Terrain.js';
 import { mergeShardedProject } from '../../../src/core/projectShards.js';
@@ -1838,6 +1839,25 @@ export class DataDrivenPrologueScene extends BaseGameScene {
     if (this.isPaused) {
       this.discardPausedInput?.();
       return;
+    }
+
+    // 真实游玩时长累计：仅场景活跃且未游戏暂停时按单调墙钟累加（菜单暂停/切后台/读档加载不计；不受 timeSystem.paused 影响）
+    if (!this._playTimeTracker) {
+      const storyNow = this.gameLoader?.blackboard?.get?.('storyState') || {};
+      this._playTimeTracker = new PlayTimeTracker({
+        initialSeconds: Number(this.playTimeSeconds ?? storyNow.playTimeSeconds) || 0
+      });
+    }
+    const hiddenNow = typeof document !== 'undefined' && document.hidden === true;
+    this.playTimeSeconds = this._playTimeTracker.tick({ hidden: hiddenNow });
+    // 同步进 storyState（每秒一次，供黑板快照/检查点冗余持久化）
+    if (this.playTimeSeconds !== this._lastSyncedPlaySecond) {
+      this._lastSyncedPlaySecond = this.playTimeSeconds;
+      const bb = this.gameLoader?.blackboard;
+      const story = bb?.get?.('storyState');
+      if (bb && story && story.playTimeSeconds !== this.playTimeSeconds) {
+        bb.set('storyState', { ...story, playTimeSeconds: this.playTimeSeconds });
+      }
     }
 
     // 顶层输入流程必须在本场景读取 E/N/反引号之前启动；同帧 super.update 会被守卫跳过。

@@ -11,6 +11,7 @@
  ************************************************************/
 
 import { executeSaveMirror } from './SaveMirrorWorker.js';
+import { formatPlayTimeDuration, formatPlayTimeLabel } from '../../systems/PlayTimeTracker.js';
 
 // 存档持久化核心：缩略图采集/存档元数据/文件镜像/手动保存。抽取自 example/sanguo_zhangjiao/index.html，跨模块状态经 shell 宿主读写。
 export function createSaveStorageCore(shell) {
@@ -137,13 +138,21 @@ function currentSaveMeta() {
     const player = current?.playerEntity;
     const stats = player?.getComponent?.('stats');
     const name = player?.getComponent?.('name');
-    const storySceneId = current?.gameLoader?.blackboard?.get?.('storyState')?.currentSceneId;
+    const story = current?.gameLoader?.blackboard?.get?.('storyState') || {};
+    const storySceneId = story.currentSceneId;
     const currentSceneId = current?.currentSceneId || storySceneId || 'S01';
+    // 游玩真实时长（秒，整数）：优先取场景内实时累计器，其次场景字段/黑板；同时写入秒数与可读字符串供列表与存档文件直接查看
+    const playSeconds = Math.max(0, Math.floor(Number(
+        current?._playTimeTracker?.getSeconds?.() ?? current?.playTimeSeconds ?? story.playTimeSeconds ?? 0
+    ) || 0));
     return {
         characterName: name?.name || name?.displayName || player?.name || '张角',
         level: stats?.level || 1,
         currentSceneId,
         location: current?.locationName || `${currentSceneId} 区域`,
+        playTimeSeconds: playSeconds,
+        playTime: formatPlayTimeDuration(playSeconds),
+        playTimeLabel: formatPlayTimeLabel(playSeconds),
         preview: captureSavePreview()
     };
 }

@@ -13,21 +13,25 @@
 /**
  * FormationCombatSystem - 军阵池化战斗（模块 16 阶段 2）
  *
- * 规则（2026-12-22 拍板）：
- * - 军阵间战斗按有效满编池（部/曲/百人/方阵块）聚合出伤，伤害进入守方共享 HP 池平摊；
+ * 规则（P42，2026-12-31 拍板）：
+ * - 军阵间战斗按有效人数壳（部/曲/屯/队/什/伍）聚合出伤，伤害进入守方共享 HP 池平摊；
+ *   P43 范围与爆发限制：出伤成员须自身在射程内（+20px 容差）才出力；单次出手按近战 5 人 / 弓兵 6 箭有效出力上限封顶；
+ *   承伤只波及落点范围内的守方成员（近战 72px / 箭矢落点 96px），范围外成员不掉血不减员（弓箭手同规则）；
  * - 共享 HP 池阈值渐进减员（无随机「吃满伤害」）：池 HP 跌破单兵血量档位即按
  *   「前排/外圈先倒」批量移除成员（走原死亡流程以保留掉落/任务事实）；
- * - 军阵 → Boss/将领：伤害打到「Boss/将领方成员池」（本人 + 所属编制成员）平摊，
- *   每个成员经自身防御/护甲计算（calculateDamage）后扣血，避免 Boss 被秒；
+ * - 将领/Boss 个人血条常显；只有将领（含 Boss/玩家主将）才可能刺杀、点杀将领：
+ *   ① 将领 → 将领（含玩家↔Boss）：不分摊到队伍，单体直算直扣目标将领个人血（走原死亡流程）；
+ *   ② 普通军队/士兵 → 将领：只要目标将领还有存活的队伍士兵，伤害全部由队伍士兵分摊承受，将领本人不扣血；
+ *      当将领已无存活队伍士兵（亲卫/队伍已打光）时，军队才能直接伤害将领本人；
  * - 编组时 Boss/将领优先成池（NpcSquadSystem），同阵营成员优先补入其成员池；
- *   Boss/将领本人不进共享 HP 池（不参与池均血与阈值减员）；
+ *   Boss/将领本人不进普通士兵共享 HP 池均血与阈值减员；
  * - Boss/将领 → 军阵：单次伤害按池平摊；
- * - Boss/将领之间（及玩家↔Boss/将领）互打不平摊、直算；
  * - Boss/将领永远不触发满伤处决（该设定已废弃）。
  */
 import {
   resolveFormationPool,
   getFormationPoolMembers,
+  resolveMemberUnitClass,
   accumulateFormationBreak,
   isFormationBroken,
   FORMATION_BREAK_BASE_GAIN
@@ -36,6 +40,47 @@ import { BATTLE_REPORT_MILESTONES } from './BattleReportSystem.js';
 
 /** 冲阵反伤：目标池每名成员折算的反冲伤害（经攻方池平摊）。 */
 const FORMATION_CHARGE_COUNTER_PER_MEMBER = 3;
+
+/**
+ * P43 区块攻防范围与单次伤害上限（2026-12-31 用户拍板）：
+ * - 攻防虽以区块组织，但只对「攻击范围内」的目标造成伤害，不能把远处的敌人瞬灭；
+ * - 抑制单次区块爆发过大伤害：射程内再多成员也不按全人数 × 满伤倾泻，而按有效出力上限折算。
+ */
+/** 攻方射程外沿容差（px）：替代原 +80 的大容差，避免射程外几排成员跟着开火。 */
+export const FORMATION_RANGE_TOLERANCE = 20;
+/** 近战区块单次出手最多折算的有效出力人数（冷兵器接触面限制，非 25/50 人同时满伤）。 */
+export const MELEE_MAX_STRIKE_ATTACKERS = 5;
+/** 弓兵/远程区块单次齐射最多折算的有效箭矢份数（限制一轮齐射总伤害）。 */
+export const RANGED_MAX_STRIKE_ATTACKERS = 6;
+/** 近战交锋影响半径（px，以被攻击目标位置为中心）：半径外守方成员不掉血、不减员。 */
+export const MELEE_IMPACT_RADIUS = 72;
+/** 远程箭矢落点影响半径（px，以目标落点为中心）：落点圈外守方成员不吃本轮齐射。 */
+export const RANGED_IMPACT_RADIUS = 96;
+/** interceptDamage 普通单体伤害打入军阵池时的默认波及半径（px）；技能显式传 areaRadius 时按 areaRadius。 */
+export const SINGLE_HIT_IMPACT_RADIUS = 40;
+
+function isRangedAttack(attacker) {
+  return resolveMemberUnitClass(attacker) === 'ranged';
+}
+
+function filterMembersInRadius(members, center, radius) {
+  const list = Array.isArray(members) ? members : [];
+  if (!center || !Number.isFinite(Number(center.x)) || !Number.isFinite(Number(center.y))) return list.slice();
+  const r = Math.max(0, Number(radius) || 0);
+  const r2 = r * r;
+  const cx = Number(center.x);
+  const cy = Number(center.y);
+  const out = [];
+  for (let index = 0; index < list.length; index += 1) {
+    const m = list[index];
+    const pos = m?.getComponent?.('transform')?.position;
+    if (!pos) continue;
+    const dx = Number(pos.x) - cx;
+    const dy = Number(pos.y) - cy;
+    if (dx * dx + dy * dy <= r2) out.push(m);
+  }
+  return out;
+}
 
 /** Boss / 将领 / 玩家判定（与 SceneHudUpdater.isGeneralEntity 口径一致 + 玩家本体）。 */
 export function isCommanderLike(entity) {
@@ -117,9 +162,8 @@ export class FormationCombatSystem {
     const poolInfo = resolveFormationPool(attacker);
     if (!poolInfo) return false;
     const allAlive = getAliveMembers(getFormationPoolMembers(poolInfo));
-    // 只统计「实际处于目标攻击距离内」的池成员出伤：此前用全池总人数（含 200~400px 外
-    // 追击他敌/掉队/后排未接战成员）乘以单人伤害一次性打进守方共享 HP 池，前排一人出手
-    // 就会带着全池火力把敌方打掉一片。按各自攻击范围 + 80px 阵位容差筛出真正接战者。
+    const ranged = isRangedAttack(attacker);
+    // 出伤成员必须自身在真实射程内才出力：射程外（含 +20px 小容差之外）的成员不计入攻击，杜绝隔空开火。
     const targetPos = target.getComponent?.('transform')?.position || null;
     let engagedMembers = allAlive;
     if (targetPos) {
@@ -129,13 +173,17 @@ export class FormationCombatSystem {
         const member = allAlive[index];
         const memberPos = member.getComponent?.('transform')?.position;
         if (!memberPos) continue;
-        const reach = (Number(member.getComponent?.('combat')?.attackRange) || baseRange) + 80;
-        const dx = memberPos.x - targetPos.x;
-        const dy = memberPos.y - targetPos.y;
+        const memberCombat = member.getComponent?.('combat');
+        const reach = (Number(memberCombat?.attackRange) || baseRange) + FORMATION_RANGE_TOLERANCE;
+        const dx = Number(memberPos.x) - Number(targetPos.x);
+        const dy = Number(memberPos.y) - Number(targetPos.y);
         if (dx * dx + dy * dy <= reach * reach) engagedMembers.push(member);
       }
     }
     const attackerCount = engagedMembers.length;
+    // 单次区块伤害上限：射程内成员再多也只按有效出力上限折算伤害（近战接触面 / 弓兵有效箭数上限）
+    const maxStrikeAttackers = ranged ? RANGED_MAX_STRIKE_ATTACKERS : MELEE_MAX_STRIKE_ATTACKERS;
+    const effectiveAttackerCount = Math.min(attackerCount, maxStrikeAttackers);
     // 没有池成员真正够得着目标时不消耗池冷却、不结算池伤害（返回 true 拦截单体穿透）
     if (attackerCount <= 0) return true;
     const poolNode = poolInfo.node;
@@ -150,9 +198,9 @@ export class FormationCombatSystem {
     if (sprite?.playAnimation) sprite.playAnimation('attack');
     const attackType = cs.getAttackText?.(attacker) || '攻击';
 
-    // 1) 军阵 → Boss/将领：按 Boss/将领方成员池平摊，每人各自过防御/护甲
+    // 1) 军阵 → Boss/将领：按有效出力上限折算后由 Boss/将领方士兵分摊（P42 护主规则不变）
     if (isCommanderLike(target)) {
-      this._attackCommanderSide(engagedMembers, attacker, attackerCount, target, attackType);
+      this._attackCommanderSide(engagedMembers, attacker, effectiveAttackerCount, target, attackType);
       // 陷阵：冲阵命中 Boss/将领时同时冲击其亲卫阵（阵破后亲卫池散开 → 斩将窗口）
       if (target.npcSquadId && this.isFormationBreaker(attacker)) {
         const targetPoolInfo = resolveFormationPool(target);
@@ -166,28 +214,37 @@ export class FormationCombatSystem {
       }
       return true;
     }
-    // 2) 军阵 → 军阵：攻方按池聚合出伤，守方进入共享 HP 池平摊 + 阈值减员
+    // 2) 军阵 → 军阵：仍按区块组织与共享 HP 结算，但只有「本次攻击影响范围内」的守方成员承伤
     if (target.npcSquadId) {
       const targetPoolInfo = resolveFormationPool(target);
       const targetMembers = getAliveMembers(getFormationPoolMembers(targetPoolInfo));
       if (targetMembers.length > 0) {
+        const impactRadius = ranged ? RANGED_IMPACT_RADIUS : MELEE_IMPACT_RADIUS;
+        const impactPoint = targetPos || targetMembers[0]?.getComponent?.('transform')?.position || null;
+        let hitMembers = filterMembersInRadius(targetMembers, impactPoint, impactRadius);
+        if (hitMembers.length === 0 && target.isDead !== true && target.isDying !== true) hitMembers = [target];
         const perAttackerDamage = Math.max(0, Number(cs.calculateDamage?.(attacker, target)) || 0);
-        const totalDamage = perAttackerDamage * attackerCount;
-        if (totalDamage > 0) {
-          this.applyFormationPoolDamage(targetMembers, totalDamage, {
+        // 单次伤害硬顶：除有效人数上限外，单次区块攻击总伤害不超过范围内承伤者的总 HP（不会溢出鞭尸扩大减员）
+        const totalDamage = Math.min(
+          perAttackerDamage * effectiveAttackerCount,
+          hitMembers.reduce((sum, m) => sum + Math.max(0, Number(m.getComponent?.('stats')?.hp) || 0), 0)
+        );
+        if (totalDamage > 0 && hitMembers.length > 0) {
+          this.applyFormationPoolDamage(hitMembers, totalDamage, {
             sourceEntity: attacker,
             damageType: attackType,
-            displayTarget: target
+            displayTarget: target,
+            impactPoint
           });
         }
-        // 陷阵：破阵值累积（满值阵破拆池）+ 攻方池承受反冲伤害
+        // 陷阵：破阵值累积（按实际接敌人数 attackerCount 计冲阵权重）+ 攻方池反冲（反冲也只在攻方出力者范围内）
         if (this.isFormationBreaker(attacker)) {
           this._applyChargeImpact({
             attackerRep: attacker,
             attackerPoolMembers: engagedMembers,
             attackerCount,
             targetInfo: targetPoolInfo,
-            targetMembers,
+            targetMembers: hitMembers,
             targetRep: target,
             attackType
           });
@@ -195,10 +252,10 @@ export class FormationCombatSystem {
         return true;
       }
     }
-    // 3) 军阵 → 非军阵单体（中立生物等）：整池输出一次结算
+    // 3) 军阵 → 非军阵单体（中立生物等）：同样按有效出力上限折算伤害
     const perDamage = Math.max(0, Number(cs.calculateDamage?.(attacker, target)) || 0);
     if (perDamage > 0) {
-      cs.applyDamage?.(target, Math.max(1, Math.round(perDamage * attackerCount)), null, attackType, {
+      cs.applyDamage?.(target, Math.max(1, Math.round(perDamage * effectiveAttackerCount)), null, attackType, {
         sourceEntity: attacker,
         formationAggregated: true
       });
@@ -404,18 +461,55 @@ export class FormationCombatSystem {
    */
   interceptDamage(target, damage, damageType = null, context = {}) {
     if (!target || context?.formationBypass === true) return null;
-    if (!target.npcSquadId) return null;
-    if (isCommanderLike(target)) return null;
     const totalDamage = Math.max(0, Number(damage) || 0);
     if (totalDamage <= 0) return null;
+    // P42：Boss/将领承伤门控——军队/普通士兵无法直接点杀有队伍的将领，伤害分摊到其队伍士兵；
+    // 只有攻击者是将领/玩家（或系统/剧情无攻击者伤害）且非同一人才直算将领个人血。
+    if (isCommanderLike(target)) {
+      const source = context?.sourceEntity || null;
+      if (!source || source === target || isCommanderLike(source)) return null;
+      const troops = this.resolveCommanderTroopMembers(target);
+      if (troops.length === 0) return null;
+      const applied = this.applyFormationPoolDamage(troops, totalDamage, {
+        sourceEntity: source,
+        damageType,
+        displayTarget: target,
+        suppressDamageNumber: context.suppressDamageNumber === true
+      });
+      return {
+        target,
+        sourceEntity: source,
+        sourceEntityId: source?.id || null,
+        attackKind: context.attackKind || 'unknown',
+        requestedDamage: totalDamage,
+        appliedDamage: applied,
+        damageType,
+        hpBefore: null,
+        hpAfter: null,
+        isDead: false,
+        intercepted: true,
+        formationSplit: true,
+        commanderGuarded: true
+      };
+    }
+    if (!target.npcSquadId) return null;
+    // 真实精确单体命中（玩家/玩家操控将领的箭矢 attackKind:'ranged'、刀光 attackKind:'melee'，或显式 singleTarget）：
+    // 弹道/近战碰撞已经精确命中了这一人，直接返回 null 走原生单体结算——只扣该目标血，不摊给周围 40px 同伴均血。
+    if (context?.singleTarget === true || context?.attackKind === 'ranged' || context?.attackKind === 'melee') return null;
     const poolInfo = resolveFormationPool(target);
     if (!poolInfo) return null;
-    const members = getAliveMembers(getFormationPoolMembers(poolInfo));
-    if (members.length === 0) return null;
-    const applied = this.applyFormationPoolDamage(members, totalDamage, {
+    const allMembers = getAliveMembers(getFormationPoolMembers(poolInfo));
+    if (allMembers.length === 0) return null;
+    // P43：非精确单体标记的外部 AOE/溅射伤害打入军阵池时，只波及受击点周围半径内的成员，不再均摊给全池远处队友
+    const impactCenter = context.impactPoint || target.getComponent?.('transform')?.position || null;
+    const impactRadius = Number(context.areaRadius) > 0 ? Number(context.areaRadius) : SINGLE_HIT_IMPACT_RADIUS;
+    let hitMembers = filterMembersInRadius(allMembers, impactCenter, impactRadius);
+    if (hitMembers.length === 0) hitMembers = [target];
+    const applied = this.applyFormationPoolDamage(hitMembers, totalDamage, {
       sourceEntity: context.sourceEntity || null,
       damageType,
       displayTarget: target,
+      impactPoint: impactCenter,
       suppressDamageNumber: context.suppressDamageNumber === true
     });
     // 陷阵：将领/骑兵自身撞击军阵时同样累积破阵值
@@ -426,7 +520,7 @@ export class FormationCombatSystem {
         attackerPoolMembers: null,
         attackerCount: this._breakerWeight(source),
         targetInfo: poolInfo,
-        targetMembers: members,
+        targetMembers: hitMembers,
         targetRep: target,
         attackType: damageType
       });
@@ -448,15 +542,16 @@ export class FormationCombatSystem {
   }
 
   /**
-   * 共享 HP 池伤害平摊 + 阈值渐进减员：
-   * - 伤害直接扣池总 HP（等价于平摊给每个成员并过完护甲后的汇总）；
-   * - 池 HP 跌破「单兵满血」档位即按前排/外圈优先击杀成员（走原死亡流程保留掉落/任务事实）；
-   * - 幸存成员 stats.hp 同步为池均摊后的同血量，保证 UI/读档/跨池切换一致。
+   * 共享 HP 池伤害平摊 + 阈值渐进减员（仅作用于传入的承伤成员列表，调用方已按攻击影响范围筛选）：
+   * - 伤害扣这批成员的总 HP（不在列表内的远处池成员 HP 完全不变）；
+   * - 减员时若提供 options.impactPoint 则优先击杀离受击点最近的成员（哪挨打倒哪），同距回退外圈/前排槽位优先级；
+   *   阵破时旗手保护失效优先带走旗手，未阵破旗手最后倒；
+   * - 幸存成员 stats.hp 仅在列表内同步为池均摊后的同血量，不影响范围外成员。
    * @returns {number} 实际计入池的伤害
    */
   applyFormationPoolDamage(members, totalDamage, options = {}) {
-    // Boss/将领不进入共享 HP 池（不参与池均血与阈值减员）：池内普通成员承伤，
-    // 将领本人只经由「军阵 → Boss/将领」的成员池平摊路径扣血（各自护甲）。
+    // Boss/将领不进入普通士兵共享 HP 池均血与阈值减员：军队伤害由队伍士兵分摊；
+    // 将领对将领的直接伤害不经本函数（走单体结算直扣目标将领个人血）。
     const source = Array.isArray(members) ? members : [];
     const list = [];
     for (let index = 0; index < source.length; index += 1) {
@@ -489,12 +584,27 @@ export class FormationCombatSystem {
     const killCount = count - desiredAlive;
     let killedSet = null;
     if (killCount > 0) {
-      // 前排/外圈先倒：按槽位偏移优先级排序（离中心越远越先，前排 +y 略优先）；
-      // 阵破时旗手 C 位保护失效，减员优先带走旗手；未阵破时旗手最后倒。
       const killNow = Date.now();
-      const sorted = list.slice().sort((left, right) => (
-        this._killPriority(right, killNow) - this._killPriority(left, killNow)
-      ));
+      const ip = options.impactPoint;
+      const hasImpactPoint = Boolean(ip && Number.isFinite(Number(ip.x)) && Number.isFinite(Number(ip.y)));
+      const distanceSq = entity => {
+        const pos = entity?.getComponent?.('transform')?.position;
+        if (!pos) return 0;
+        const dx = Number(pos.x) - Number(ip.x);
+        const dy = Number(pos.y) - Number(ip.y);
+        return dx * dx + dy * dy;
+      };
+      const sorted = list.slice().sort((left, right) => {
+        // 旗手特殊优先级（±1e9：阵破优先带走、未阵破最后倒）优先于位置距离
+        const lp = this._killPriority(left, killNow);
+        const rp = this._killPriority(right, killNow);
+        if (Math.abs(lp) === 1e9 || Math.abs(rp) === 1e9) return rp - lp;
+        if (hasImpactPoint) {
+          const d = distanceSq(left) - distanceSq(right);
+          if (d !== 0) return d; // 离受击点越近越先倒（升序）
+        }
+        return rp - lp;
+      });
       killedSet = new Set(sorted.slice(0, killCount));
     }
     for (let index = 0; index < count; index += 1) {
@@ -552,33 +662,101 @@ export class FormationCombatSystem {
     return damage;
   }
 
-  /** 军阵 → Boss/将领：伤害平摊到 Boss/将领方成员池，每人各自过护甲/防御。 */
+  /**
+   * 军阵 → Boss/将领（P42）：将领还有存活队伍士兵时，伤害由队伍士兵分摊承受（将领本人不掉血）；
+   * 仅当目标已无队伍士兵时，伤害才直接结算到将领本人。
+   */
   _attackCommanderSide(poolMembers, attackerRep, attackerCount, target, attackType) {
     const cs = this.combatSystem;
     if (!cs?.applyDamage) return;
     this._ensureRealtimeSession();
-    const sideMembers = this.resolveCommanderSideMembers(target);
-    const sideCount = sideMembers.length;
-    if (sideCount <= 0) return;
-    for (let index = 0; index < sideCount; index += 1) {
-      const member = sideMembers[index];
-      // 每名成员按自身防御/护甲计算后再取自己那份：calc(攻方代表, 成员) × 攻方池人数 ÷ 守方方成员数
-      const perMemberDamage = Math.max(0, Number(cs.calculateDamage?.(attackerRep, member)) || 0);
-      const damage = perMemberDamage * attackerCount / sideCount;
-      if (damage <= 0) continue;
-      cs.applyDamage(member, damage, null, attackType, {
-        sourceEntity: attackerRep,
-        formationBypass: true,
-        formationSplit: true,
-        suppressDamageNumber: member !== target
-      });
+    const troops = this.resolveCommanderTroopMembers(target);
+    if (troops.length > 0) {
+      const count = troops.length;
+      let totalApplied = 0;
+      let killedCount = 0;
+      for (let index = 0; index < count; index += 1) {
+        const member = troops[index];
+        // 每名士兵按自身防御/护甲计算后均摊总输出：calc(攻方代表, 士兵) × 攻方池人数 ÷ 存活士兵数
+        const perMemberDamage = Math.max(0, Number(cs.calculateDamage?.(attackerRep, member)) || 0);
+        const damage = Math.max(0, perMemberDamage * attackerCount / count);
+        if (damage <= 0) continue;
+        const hpBefore = Math.max(0, Number(getStats(member)?.hp) || 0);
+        cs.applyDamage(member, damage, null, attackType, {
+          sourceEntity: attackerRep,
+          formationBypass: true,
+          formationSplit: true,
+          suppressDamageNumber: true
+        });
+        const stats = getStats(member);
+        const hpAfter = Math.max(0, Number(stats?.hp) || 0);
+        totalApplied += Math.min(hpBefore, Math.max(0, hpBefore - hpAfter) || damage);
+        if (member.isDead === true || hpAfter <= 0) killedCount += 1;
+      }
+      if (cs.showDamageNumber && totalApplied > 0) {
+        const pos = getTransform(target)?.position;
+        if (pos) cs.showDamageNumber(pos, Math.round(totalApplied), attackType || null);
+      }
+      if (killedCount > 0 && this.hudSink?.notifyFormationDamage) {
+        const pos = getTransform(target)?.position || { x: 0, y: 0 };
+        this.hudSink.notifyFormationDamage({
+          x: pos.x,
+          y: pos.y,
+          damage: totalApplied,
+          killedCount,
+          killedPositions: [],
+          aliveCount: troops.filter(m => m.isDead !== true).length,
+          capacity: count,
+          damageType: attackType || null,
+          target
+        });
+      }
+      return;
     }
+    // 已无队伍士兵分摊：伤害直打将领本人
+    const perDamage = Math.max(0, Number(cs.calculateDamage?.(attackerRep, target)) || 0);
+    const totalDamage = perDamage * Math.max(1, Number(attackerCount) || 1);
+    if (totalDamage <= 0) return;
+    cs.applyDamage(target, totalDamage, null, attackType, {
+      sourceEntity: attackerRep,
+      formationBypass: true,
+      formationSplit: true
+    });
   }
 
   /**
-   * 解析 Boss/将领方成员池：
-   * 本人 + 其所在编制（亲卫/麾下士兵，按有效满编池）存活成员；无编制时仅本人。
-   * 方阵块阵破（陷阵破阵）时亲卫池散开 → 仅剩本人（斩将窗口）。
+   * 解析将领/Boss 的「队伍士兵」池（不含将领/玩家本人）：
+   * 取当前有效人数壳（未破的屯/队/什/伍壳）或所在小队里的存活非将领成员；没有存活士兵返回空数组。
+   */
+  resolveCommanderTroopMembers(target) {
+    if (!target) return [];
+    const out = [];
+    const seen = new Set();
+    const add = entity => {
+      if (!entity || entity === target || seen.has(entity) || isCommanderLike(entity)) return;
+      if (entity.isDead === true || entity.isDying === true) return;
+      const stats = getStats(entity);
+      if (stats && Number(stats.hp) <= 0) return;
+      seen.add(entity);
+      out.push(entity);
+    };
+    const poolInfo = resolveFormationPool(target);
+    if (poolInfo) {
+      const members = getFormationPoolMembers(poolInfo);
+      for (let index = 0; index < members.length; index += 1) add(members[index]);
+    }
+    if (out.length === 0 && target.npcSquad) {
+      const local = Array.isArray(target.npcSquad.alive) && target.npcSquad.alive.length > 0
+        ? target.npcSquad.alive
+        : (target.npcSquad.members || []);
+      for (let index = 0; index < local.length; index += 1) add(local[index]);
+    }
+    return out;
+  }
+
+  /**
+   * 解析 Boss/将领方编制规模（本人 + 所在编制存活成员，供破阵权重/规模折算使用）：
+   * 仅当壳全部破散、成员被转为无壳单兵（npcSquad=null）时才只剩本人。
    */
   resolveCommanderSideMembers(target) {
     const side = [];
@@ -596,6 +774,9 @@ export class FormationCombatSystem {
     if (poolInfo) {
       const members = getFormationPoolMembers(poolInfo);
       for (let index = 0; index < members.length; index += 1) add(members[index]);
+    } else if (target?.npcSquad && !isFormationBroken(target.npcSquad)) {
+      const fallbackMembers = target.npcSquad.alive || target.npcSquad.members || [];
+      for (let index = 0; index < fallbackMembers.length; index += 1) add(fallbackMembers[index]);
     }
     return side;
   }

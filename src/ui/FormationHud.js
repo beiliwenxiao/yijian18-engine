@@ -13,11 +13,10 @@
 /**
  * FormationHud - 军阵状态 HUD 与减员动画（模块 16 阶段 3）
  *
- * - 状态徽章：按有效编制层级以中文队伍名展示（伍 ≤9 / 什 10 / 队 11~100 / 曲 500 / 部 1000），
- *   显示「队伍名 存活/容量」与共享 HP 池血条；阵营色区分敌我（敌红/友绿），只画视野内。
- * - 将领/主将：有将领的队伍（squad.commander / 队伍内存活将领 / 主将绑定的最近己方队伍）在
- *   队伍名后显示将领名（如「张梁队 25/25」）；已显示队伍血条时隐藏将领自身头顶血条，
- *   队伍无法组成 3×3（<9 人）时改由自身血条接管并标「人名+编制」（见 getGeneralOverheadInfo）。
+ * - 人数壳徽章：按当前有效壳层级以中文队伍名展示（伍5 / 什10 / 队50 / 屯100 / 曲500 / 部1000，25 纯内部块不显示），
+ *   显示「队伍名 存活人数/壳容量」与人数格条（非个人血条）；文本用阵营色区分敌我（敌红/友绿），只画视野内。
+ * - Boss/将领个人血条常显（P42）：不被队伍人数格条取代、不隐藏；有将领的队伍在人数格条冠名展示（如「张角队 40/50」），
+ *   将领本人头顶仍并行显示其个人血条。
  * - 减员动画：收到 FormationCombatSystem 的阵亡事件时，在阵亡成员世界坐标处画扩散环 +
  *   聚合飘字「阵亡 -N」并淡出（纯 Canvas 2D，零 DOM，动画列表上限截断）。
  * - 性能：编制池扫描 120ms 节流（10Hz 足够 UI 读取），逐帧只画缓存的徽章与少量动画。
@@ -25,26 +24,57 @@
 import {
   getFormationPoolMembers,
   computeFormationPoolHp,
-  resolveBlockFormationSpec,
+  resolveEffectivePoolForSquad,
   isFormationBroken,
   getFormationBreakRatio
 } from '../systems/FormationPool.js';
 import { NPC_BU_SIZE, NPC_QU_SIZE, NPC_BIG_SQUAD_SIZE } from '../systems/NpcSquadSystem.js';
 import { isHostileTarget, isHostileFaction } from '../core/FactionRules.js';
 
-/** 血条前的中文队伍名（对齐军职阶梯：伍 → 什 → 队 → 曲 → 部；百人队与 5×5/4×4 块统一称队）。 */
+/** 血条前的中文队伍名（P42：可见壳仅 伍5×1 → 什5×2 → 队50 → 屯100 → 曲500 → 部1000；25 是内部块容量，不设 5x5 队标签）。 */
 export const FORMATION_TIER_LABELS = Object.freeze({
   bu: '部',
   qu: '曲',
-  big: '队',
-  '5x5': '队',
-  '4x4': '队',
-  '3x3+1': '什',
-  '3x3': '伍'
+  big: '屯',
+  team: '队',
+  '5x2': '什',
+  '5x1': '伍'
 });
 
-/** 组成完整 3×3 方阵所需的最少存活人数：不足此数视为无法组成 3×3 队伍，改显将领自身血条。 */
-export const FORMATION_TEAM_MIN_3X3 = 9;
+/**
+ * 队伍人数格条样式（P41/P43）：
+ * - 自身/友方军队用琥珀金色格（SQUAD_BAR_OWN_GOLD = #eab44c），敌方军队用朱红色格（SQUAD_BAR_ENEMY_RED = #e2543f）；
+ * - 形状统一为分段人数格条（与个人红绿连续血条区分），颜色负责区分敌我（我方金格、敌方红格，混战一眼分清）；
+ * - SQUAD_BAR_GOLD 开关保留：设为 false 时退回「按阵营关系色填充格条」的旧兼容行为。
+ */
+export const SQUAD_BAR_GOLD = true;
+export const SQUAD_BAR_OWN_GOLD = '#eab44c';
+export const SQUAD_BAR_ENEMY_RED = '#e2543f';
+
+/** 人数格条是否代表己方/友方（优先取 _collectPools 写入的 isFriendly，回退到阵营关系色）。 */
+export function isFriendlySquadPool(pool) {
+  if (pool?.isFriendly === true) return true;
+  if (pool?.isFriendly === false) return false;
+  return pool?.color === '#55c86a';
+}
+
+/** 解析人数格条点亮格颜色：己方金格、敌方红格（SQUAD_BAR_GOLD=false 时回退池阵营色）。 */
+export function resolveSquadBarLitColor(pool) {
+  if (!SQUAD_BAR_GOLD) return pool?.color || SQUAD_BAR_OWN_GOLD;
+  return isFriendlySquadPool(pool) ? SQUAD_BAR_OWN_GOLD : SQUAD_BAR_ENEMY_RED;
+}
+
+/** 人数格条格数（伍 5 格=1格1人、什 10 格=1格1人、25 队块 5 格=1格5人、50/100/500/1000 大层 10 格=1/10编制）。 */
+export function resolveSquadBarSegmentCount(capacity) {
+  const cap = Math.max(1, Number(capacity) || 5);
+  if (cap <= 5) return 5;
+  if (cap <= 10) return 10;
+  if (cap <= 25) return 5;
+  return 10;
+}
+
+/** 最小编制伍 = 5 人（伍 5×1）：初始编组 1~4 人余数按单个算；已成伍壳减员到伍 2/5 仍显示伍人数条，降至 1 人才破为单兵。 */
+export const FORMATION_TEAM_MIN_3X3 = 5;
 /** 主将（玩家操控实体）绑定“最近的己方队伍”的最大搜索距离（世界像素）。 */
 export const MAIN_GENERAL_TEAM_RANGE = 600;
 const EMPTY_OVERHEAD_INFO = Object.freeze({ hideOwnBar: false, teamLabel: '' });
@@ -235,7 +265,9 @@ export class FormationHud {
     const ownSquad = player.npcSquad || null;
     if (ownSquad && squads.includes(ownSquad) && (Number(ownSquad.aliveCount) || 0) > 0) {
       const aliveCount = Number(ownSquad.aliveCount) || 0;
-      const spec = resolveBlockFormationSpec(aliveCount);
+      const cap = Number(ownSquad.capacity) || aliveCount;
+      const hasTeam = ownSquad.team && !ownSquad.team._dissolved;
+      const spec = hasTeam ? { tier: 'team', capacity: 50 } : { tier: cap <= 5 ? '5x1' : '5x2', capacity: cap <= 5 ? 5 : 10 };
       return {
         squad: ownSquad,
         aliveCount,
@@ -281,7 +313,9 @@ export class FormationHud {
     }
     const chosen = nearestPlain || nearest;
     if (!chosen) return null;
-    const spec = resolveBlockFormationSpec(chosen.aliveCount);
+    const cap = Number(chosen.squad.capacity) || chosen.aliveCount || 5;
+    const hasTeam = chosen.squad.team && !chosen.squad.team._dissolved;
+    const spec = hasTeam ? { tier: 'team', capacity: 50 } : { tier: cap <= 5 ? '5x1' : '5x2', capacity: cap <= 5 ? 5 : 10 };
     return {
       squad: chosen.squad,
       aliveCount: chosen.aliveCount,
@@ -293,9 +327,9 @@ export class FormationHud {
   }
 
   /**
-   * 将领/主将自身头顶血条门控（EntityRenderer2D 每帧查询）：
-   * - hideOwnBar=true：所在队伍已有队伍血条（≥3×3 或满编高层池）→ 隐藏自身血条，由队伍血条显示「人名+队伍」；
-   * - hideOwnBar=false：队伍无法组成 3×3（或没有队伍）→ 显示自身血条（头顶名称只显示人名，不拼接编制名）。
+   * 将领/主将自身头顶血条门控（P42：个人血条恒常显，hideOwnBar 恒 false）：
+   * - 无论所在队伍是否显示人数格条，Boss/将领本人的个人血条都继续显示；
+   * - teamLabel 仅作其所在编制层级的说明标签（伍/什/队/屯/曲/部），散兵/孤员为 ''。
    * @returns {{hideOwnBar:boolean, teamLabel:string}|null} null = 非将领实体（按普通单位规则）
    */
   getGeneralOverheadInfo(entity) {
@@ -306,7 +340,7 @@ export class FormationHud {
     return this._generalOverheadInfo.get(entity) || EMPTY_OVERHEAD_INFO;
   }
 
-  /** 扫描当前有效编制池（120ms 节流；层级满编优先，残块落到方阵块）。 */
+  /** 扫描当前有效人数壳池（120ms 节流；高层未破壳优先，破壳下钻到下级壳，<5 散兵不入池）。 */
   _collectPools(now) {
     if (now - this._poolScanAt < POOL_SCAN_INTERVAL_MS) return;
     this._poolScanAt = now;
@@ -352,60 +386,41 @@ export class FormationHud {
         isMainGeneralTeam: isMainGeneralTeam === true
       });
     };
-    const pushHigherPool = (kind, tier, capacity, node) => {
-      const isBound = mainTeamSquad != null && this._groupContainsSquad(node, mainTeamSquad);
-      const generalInfo = this._findGeneralInGroup(node, squadGeneralMap);
-      let generalName = generalInfo?.name || '';
-      if (!generalName && isBound && playerName) generalName = playerName;
-      pushPool(kind, tier, capacity, Number(node.memberCount) || 0, node, generalName, isBound);
-    };
-    const pushSquad = squad => {
-      const aliveCount = Number(squad?.aliveCount) || 0;
-      if (aliveCount < 5) return;
-      const spec = resolveBlockFormationSpec(aliveCount);
-      const isBound = mainTeamSquad != null && squad === mainTeamSquad;
-      const generalInfo = squadGeneralMap.get(squad) || (isBound && playerName ? { name: playerName } : null);
-      // 有将领/主将绑定的队伍：存活不足 3×3（<9）时不画队伍血条，改由将领自身血条接管
-      if (generalInfo && aliveCount < FORMATION_TEAM_MIN_3X3) return;
-      pushPool('squad', spec.tier, spec.capacity, aliveCount, squad, generalInfo?.name || '', isBound);
-    };
-    for (const bu of system.buGroups()) {
-      if (!(bu.memberCount > 0)) continue;
-      if (bu.memberCount === NPC_BU_SIZE) {
-        pushHigherPool('bu', 'bu', NPC_BU_SIZE, bu);
-        continue;
-      }
-      for (const qu of bu.qus) {
-        if (!(qu.memberCount > 0)) continue;
-        if (qu.memberCount === NPC_QU_SIZE) {
-          pushHigherPool('qu', 'qu', NPC_QU_SIZE, qu);
-          continue;
-        }
-        for (const big of qu.bigs) {
-          if (!(big.memberCount > 0)) continue;
-          if (big.memberCount === NPC_BIG_SQUAD_SIZE) {
-            pushHigherPool('big', 'big', NPC_BIG_SQUAD_SIZE, big);
-            continue;
-          }
-          for (let index = 0; index < big.alive.length; index += 1) pushSquad(big.alive[index]);
-        }
-      }
+    const poolOfSquad = new Map();
+    const pushedNodes = new Set();
+    for (const squad of squads) {
+      const aliveCount = Number(squad?.aliveCount ?? squad?.alive?.length) || 0;
+      if (aliveCount <= 0) continue;
+      const poolInfo = resolveEffectivePoolForSquad(squad, now);
+      if (!poolInfo || poolInfo.aliveCount <= 0) continue;
+      poolOfSquad.set(squad, poolInfo);
+      if (pushedNodes.has(poolInfo.node)) continue;
+      pushedNodes.add(poolInfo.node);
+      const isBound = poolInfo.kind === 'squad'
+        ? mainTeamSquad === poolInfo.node
+        : mainTeamSquad != null && this._groupContainsSquad(poolInfo.node, mainTeamSquad);
+      const generalInfo = poolInfo.kind === 'squad'
+        ? (squadGeneralMap.get(poolInfo.node) || (isBound && playerName ? { name: playerName } : null))
+        : (this._findGeneralInGroup(poolInfo.node, squadGeneralMap) || (isBound && playerName ? { name: playerName } : null));
+      pushPool(poolInfo.kind, poolInfo.tier, poolInfo.capacity, poolInfo.aliveCount, poolInfo.node, generalInfo?.name || '', isBound);
     }
+
     // 将领自身血条门控：所在队伍有已显示队伍血条 → 隐藏自身；否则显自身并标当前编制名
     const generalOverhead = this._generalOverheadInfo;
     generalOverhead.clear();
     for (const [squad, info] of squadGeneralMap) {
-      const pool = this._findDisplayedPoolForSquad(pools, squad);
+      const pool = poolOfSquad.get(squad) && pushedNodes.has(poolOfSquad.get(squad).node) ? poolOfSquad.get(squad) : null;
       if (pool) {
         generalOverhead.set(info.entity, {
           hideOwnBar: false,
           teamLabel: FORMATION_TIER_LABELS[pool.tier] || pool.tier || ''
         });
       } else {
-        const spec = resolveBlockFormationSpec(Number(squad.aliveCount) || 0);
+        const cap = Number(squad.capacity) || Number(squad.aliveCount) || 0;
+        const teamLabel = cap === 5 ? '伍' : (cap === 10 ? '什' : '');
         generalOverhead.set(info.entity, {
           hideOwnBar: false,
-          teamLabel: FORMATION_TIER_LABELS[spec.tier] || spec.tier || ''
+          teamLabel: cap >= 5 && cap <= 10 && Number(squad.aliveCount) >= 2 ? teamLabel : ''
         });
       }
     }
@@ -417,8 +432,6 @@ export class FormationHud {
           hideOwnBar: false,
           teamLabel: FORMATION_TIER_LABELS[teamPool.tier] || teamPool.tier || ''
         };
-      } else {
-        playerInfo = { hideOwnBar: false, teamLabel: mainTeam.tierLabel || '' };
       }
     }
     this._playerOverheadInfo = playerInfo;
@@ -429,6 +442,7 @@ export class FormationHud {
       pool.members = getFormationPoolMembers(pool);
       pool.hp = computeFormationPoolHp(pool.members);
       pool.color = this._relationColor(pool);
+      pool.isFriendly = pool.color === '#55c86a';
       pool.broken = isFormationBroken(pool.node, wallNow);
       pool.breakRatio = pool.broken ? 1 : getFormationBreakRatio(pool.node, wallNow);
     }
@@ -456,13 +470,12 @@ export class FormationHud {
     const screen = camera.worldToScreen(node.center.x, node.center.y);
     if (!screen) return;
     if (screen.x < -160 || screen.x > width + 160 || screen.y < -40 || screen.y > height + 90) return;
-    const poolHp = pool.hp;
-    if (!poolHp || !(poolHp.maxHp > 0)) return;
     const broken = pool.broken === true;
-    const tierLabel = FORMATION_TIER_LABELS[pool.tier] || pool.tier;
+    const tierLabel = FORMATION_TIER_LABELS[pool.tier] || pool.tier || '';
     const generalName = String(pool.generalName || '').trim();
-    // 有将领/主将绑定的队伍：队伍名前冠「人名+队伍情况」（如 张梁队 25/25、张角部 1000/1000）
-    const baseLabel = `${generalName}${tierLabel} ${poolHp.aliveCount}/${pool.capacity}`;
+    // 人数壳条：分子=当前存活人数、分母=固定编制容量（队 45/50、什 6/10、伍 2/5），明确表达「军队人数」而非个人血条
+    const displayAlive = Math.max(0, Math.floor(Number(pool.aliveCount) || 0));
+    const baseLabel = `${generalName}${tierLabel} ${displayAlive}/${pool.capacity}`;
     const label = broken ? `${baseLabel} · 阵破` : baseLabel;
     const barWidth = 64;
     const barHeight = 6;
@@ -490,12 +503,22 @@ export class FormationHud {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
     ctx.fillText(label, cx, y - 5);
-    // 共享 HP 池血条
-    const ratio = Math.max(0, Math.min(1, poolHp.ratio));
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(x, y + 4, barWidth, barHeight);
-    ctx.fillStyle = ratio > 0.5 ? '#55c86a' : ratio > 0.25 ? '#ffc02d' : '#ff5a3c';
-    ctx.fillRect(x, y + 4, Math.max(1, Math.round(barWidth * ratio)), barHeight);
+    // 人数格条（一格一格的人数槽）：按剩余人数比例点亮格子，空格留暗框，避免误读成单人连续血条
+    const segs = resolveSquadBarSegmentCount(pool.capacity);
+    const gap = segs > 6 ? 1.5 : 2;
+    const segW = (barWidth - gap * (segs - 1)) / segs;
+    const litCount = displayAlive <= 0 ? 0 : Math.max(1, Math.min(segs, Math.ceil((displayAlive / Math.max(1, pool.capacity)) * segs)));
+    for (let i = 0; i < segs; i += 1) {
+      const sx = x + i * (segW + gap);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(sx, y + 4, segW, barHeight);
+      if (i < litCount) {
+        ctx.fillStyle = resolveSquadBarLitColor(pool);
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+      }
+      ctx.fillRect(sx, y + 4, segW, barHeight);
+    }
     // 破阵进度条（陷阵）：金色累积，满值转为阵破标识
     if (showBreakBar) {
       ctx.fillStyle = 'rgba(0,0,0,0.65)';

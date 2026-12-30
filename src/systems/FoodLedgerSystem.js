@@ -38,6 +38,8 @@ export const SUPPLY_STATES = Object.freeze({
   COLLAPSE: 'collapse'
 });
 
+import { apportionRoster, normalizeFollowScale as normalizeFollowScaleKey } from './FollowScaleSystem.js';
+
 export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   /** 计量口径（2026-12-30 定稿）：1 粮 = 1 斗（1 斗 = 10 人日步兵口粮），步兵/弓兵 0.1 斗/人·日、骑兵 0.2 斗/人·日 */
   personDayFactor: Object.freeze({ melee: 0.1, archer: 0.1, cavalry: 0.2 }),
@@ -312,6 +314,10 @@ export class FoodLedgerSystem {
     this.syncCityFoodMirror = typeof syncCityFoodMirror === 'function' ? syncCityFoodMirror : null;
     /** 宿主官仓槽位元数据：hostId → { slots } */
     this.hostGranaryMeta = new Map();
+    /** 随行规模档位（默认全军）：持久化于 storyState 与本账本 */
+    this.playerFollowScale = 'all';
+    /** 营地/城池留守兵（纯数值，无格子）：hostId → { hostId, hostKind, count, roster, morale, shortDays, settledDay }；严格按断粮规则日结 */
+    this.playerGarrisons = new Map();
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
     /** @type {Map<string, Object>} armyId → ArmyState（只读写 supply/morale/manpower） */
     this.armies = new Map();
@@ -669,7 +675,8 @@ export class FoodLedgerSystem {
       });
     }
     for (const entry of events) this._emit(entry.event, entry);
-    return { ok: true, day: currentDay, armies: results, events, campUpkeep };
+    const campGarrisons = this._settlePlayerGarrisons(currentDay);
+    return { ok: true, day: currentDay, armies: results, events, campUpkeep, campGarrisons };
   }
 
   /**
@@ -1536,6 +1543,123 @@ export class FoodLedgerSystem {
 
   // ─── 营地可用粮路由：粮仓优先、通用散粮补充（无粮仓时与旧行为 100% 一致） ───
 
+  // ─── 留守兵（跟随规模调编留在据点的人）严格断粮结算 ───
+
+  getPlayerGarrison(hostId) {
+    const g = this.playerGarrisons.get(String(hostId || ''));
+    return g ? clone(g) : null;
+  }
+
+  ensurePlayerGarrison(hostId, hostKind = 'camp') {
+    const id = String(hostId || '');
+    if (!id) return null;
+    if (!this.playerGarrisons.has(id)) {
+      this.playerGarrisons.set(id, {
+        hostId: id,
+        hostKind: String(hostKind || 'camp'),
+        count: 0,
+        roster: {},
+        morale: num(this.config.moraleBase, 80),
+        shortDays: 0,
+        settledDay: null
+      });
+    }
+    return this.playerGarrisons.get(id);
+  }
+
+  _sumRosterValues(roster) {
+    return Object.values(roster || {}).reduce((s, v) => s + Math.max(0, Math.floor(num(v, 0))), 0);
+  }
+
+  addToPlayerGarrison(hostId, hostKind = 'camp', count = 0, rosterDelta = null, morale = null) {
+    const g = this.ensurePlayerGarrison(hostId, hostKind);
+    if (!g) return { ok: false, code: 'hostIdRequired' };
+    const addN = Math.max(0, Math.floor(num(count, 0)));
+    if (addN <= 0) return { ok: true, count: g.count };
+    let delta = rosterDelta && typeof rosterDelta === 'object' ? rosterDelta : null;
+    if (!delta || this._sumRosterValues(delta) !== addN) delta = apportionRoster(delta || g.roster, addN);
+    if (this._sumRosterValues(delta) !== addN) delta = { melee: addN };
+    const prevCount = Math.max(0, num(g.count, 0));
+    const m = clamp(num(morale, num(this.config.moraleBase, 80)), 0, 100);
+    // 士气取加权平均（留守期间士气只由口粮决定，绝不因调编回血）
+    g.morale = prevCount + addN > 0 ? Math.round(((g.morale * prevCount + m * addN) / (prevCount + addN)) * 10) / 10 : m;
+    for (const [k, v] of Object.entries(delta)) {
+      g.roster[k] = num(g.roster[k], 0) + v;
+    }
+    g.count = prevCount + addN;
+    return { ok: true, count: g.count };
+  }
+
+  takeFromPlayerGarrison(hostId, count = 0) {
+    const g = this.playerGarrisons.get(String(hostId || ''));
+    if (!g || g.count <= 0) return { removed: 0, roster: {} };
+    const want = Math.min(Math.max(0, Math.floor(num(count, 0))), Math.floor(num(g.count, 0)));
+    if (want <= 0) return { removed: 0, roster: {} };
+    const takenRoster = apportionRoster(g.roster, want);
+    const removed = this._sumRosterValues(takenRoster) || want;
+    for (const [k, v] of Object.entries(takenRoster)) {
+      g.roster[k] = Math.max(0, num(g.roster[k], 0) - v);
+      if (g.roster[k] <= 0) delete g.roster[k];
+    }
+    g.count = Math.max(0, g.count - removed);
+    if (g.count <= 0) { g.roster = {}; g.count = 0; g.shortDays = 0; }
+    return { removed, roster: takenRoster };
+  }
+
+  /** 留守兵日结：严格按与军团一致的断粮/士气/逃散参数从本营粮仓吃粮；粮仓空则断粮扣士气并按日逃散（入散兵池 P15）。 */
+  _settlePlayerGarrisons(day) {
+    const out = [];
+    const cfg = this.config;
+    for (const g of this.playerGarrisons.values()) {
+      if (g.settledDay != null && g.settledDay >= day) continue;
+      g.settledDay = day;
+      if (g.count <= 0) continue;
+      const computed = computeDailyUpkeep(g.roster, cfg);
+      const due = Math.max(0, Math.round((computed > 0 ? computed : g.count * 0.1) * 1000) / 1000);
+      const paid = this.drawHostGranaryFood(g.hostId, due);
+      if (paid > 0) {
+        this._ensureBalanceDay(day);
+        this.supplyBalance.consumed += paid;
+      }
+      const shortfall = Math.max(0, Math.round((due - paid) * 1000) / 1000);
+      let lost = 0;
+      if (shortfall > 1e-6) {
+        g.shortDays = Math.max(0, Math.floor(num(g.shortDays, 0))) + 1;
+        const startDay = Math.max(0, num(cfg.desertion?.startDay, 3));
+        if (g.shortDays > startDay) {
+          g.morale = Math.max(0, g.morale - num(cfg.moraleDrain?.collapse, 15));
+          const base = Math.max(0, num(cfg.desertion?.baseRate, 0.02));
+          const step = Math.max(0, num(cfg.desertion?.rateStep, 0.015));
+          const maxRate = clamp(num(cfg.desertion?.maxRate, 0.08), 0, 1);
+          const rate = clamp(base + step * (g.shortDays - startDay), Math.min(base, maxRate), maxRate);
+          const floorRatio = clamp(num(cfg.desertion?.floorRatio, 0.3), 0, 1);
+          const floor = Math.floor(g.count * floorRatio);
+          const available = Math.max(0, g.count - floor);
+          lost = Math.min(available, Math.floor(g.count * rate));
+        } else {
+          g.morale = Math.max(0, g.morale - num(cfg.moraleDrain?.empty, 8));
+        }
+        if (lost > 0) {
+          const cut = this.takeFromPlayerGarrison(g.hostId, lost);
+          lost = cut.removed;
+          this.scatteredPool.push({
+            armyId: `garrison:${g.hostId}`,
+            count: lost,
+            day,
+            expiresDay: day + Math.max(1, num(cfg.regroupWindowDays, 30))
+          });
+        }
+        this._emit('camp.garrisonStarving', { hostId: g.hostId, day, shortDays: g.shortDays, morale: g.morale, lost });
+      } else {
+        g.shortDays = 0;
+        const base = num(cfg.moraleBase, 80);
+        if (g.morale < base) g.morale = Math.min(base, g.morale + num(cfg.moraleRecoverPerDay, 5));
+      }
+      out.push({ hostId: g.hostId, day, due, paid, shortfall, lost, count: g.count, morale: g.morale, shortDays: g.shortDays });
+    }
+    return out;
+  }
+
   _campGranaries(campId) {
     return this._hostGranaries(campId);
   }
@@ -1984,6 +2108,8 @@ export class FoodLedgerSystem {
       granaries: [...this.granaries.values()].map(g => clone(g)),
       fields: [...this.fields.values()].map(field => clone(field)),
       hostGranaryMeta: [...this.hostGranaryMeta.entries()].map(([k, v]) => [k, { ...v }]),
+      playerGarrisons: [...this.playerGarrisons.values()].map(g => clone(g)),
+      playerFollowScale: normalizeFollowScaleKey(this.playerFollowScale),
       supplyBalance: { ...this.supplyBalance },
       scatteredPool: clone(this.scatteredPool),
       appliedOperations: [...this.appliedOperations].slice(-500)
@@ -1997,6 +2123,8 @@ export class FoodLedgerSystem {
     this.granaries.clear();
     this.fields.clear();
     this.hostGranaryMeta.clear();
+    this.playerGarrisons.clear();
+    this.playerFollowScale = 'all';
     this.scatteredPool = [];
     this.appliedOperations.clear();
     const balance = snapshot.supplyBalance && typeof snapshot.supplyBalance === 'object' ? snapshot.supplyBalance : null;
@@ -2039,6 +2167,20 @@ export class FoodLedgerSystem {
           upkeepSettledDay: camp.upkeepSettledDay != null ? Math.floor(num(camp.upkeepSettledDay, 0)) : null
         });
       }
+    }
+    if (snapshot.playerFollowScale != null) this.playerFollowScale = normalizeFollowScaleKey(snapshot.playerFollowScale);
+    for (const pg of Array.isArray(snapshot.playerGarrisons) ? snapshot.playerGarrisons : []) {
+      if (!pg || pg.hostId == null) continue;
+      const count = Math.max(0, Math.floor(num(pg.count, 0)));
+      this.playerGarrisons.set(String(pg.hostId), {
+        hostId: String(pg.hostId),
+        hostKind: String(pg.hostKind || 'camp'),
+        count,
+        roster: count > 0 && pg.roster && typeof pg.roster === 'object' ? { ...pg.roster } : {},
+        morale: clamp(num(pg.morale, this.config.moraleBase), 0, 100),
+        shortDays: Math.max(0, Math.floor(num(pg.shortDays, 0))),
+        settledDay: pg.settledDay != null ? Math.floor(num(pg.settledDay, 0)) : null
+      });
     }
     for (const g of Array.isArray(snapshot.granaries) ? snapshot.granaries : []) {
       if (!g || g.id == null) continue;

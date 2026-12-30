@@ -37,7 +37,7 @@ function makeWheel() {
 }
 
 describe('ArmyCommandWheel 战场指挥轮盘', () => {
-  it('一级 8 向：上=跟随将领、右=全军进攻、下=移动、左=全军撤退、右上=骑兵冲锋、右下=原地防守', () => {
+  it('一级 8 向：上=跟随主将（二级菜单）、右=全军进攻、下=移动、左=全军撤退、右上=骑兵冲锋、右下=原地防守', () => {
     expect(ARMY_WHEEL_MAIN_ITEMS.length).toBe(8);
     const wheel = makeWheel();
     const angleOf = key => ARMY_WHEEL_MAIN_ITEMS.find(item => item.key === key).angle;
@@ -45,11 +45,36 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
       x: 200 + Math.cos(angle * Math.PI / 180) * 90,
       y: 200 + Math.sin(angle * Math.PI / 180) * 90
     });
-    for (const key of ['escort', 'assault', 'move', 'retreat', 'charge', 'hold']) {
+    for (const key of ['assault', 'move', 'retreat', 'charge', 'hold']) {
       const p = pointAt(angleOf(key));
       wheel.updatePointer(p.x, p.y);
       expect(wheel.highlighted?.key).toBe(key);
     }
+    // 正上方 escort 为「跟随主将」二级菜单入口
+    const escortDef = ARMY_WHEEL_MAIN_ITEMS.find(item => item.key === 'escort');
+    expect(escortDef.kind).toBe('submenu');
+    expect(escortDef.page).toBe('followScale');
+    expect(escortDef.label).toBe('跟随主将');
+  });
+
+  it('跟随主将二级页：7 个军制档位（默认全军高亮），可选定规模并返回上级', () => {
+    const wheel = makeWheel();
+    wheel.setCurrentFollowScale('dui');
+    wheel.enterPage('followScale', { pushCurrent: true });
+    const labels = wheel.items.map(i => i.label);
+    expect(labels).toEqual(['全军', '1伍', '1什', '1队', '1屯', '1曲', '1部']);
+    const current = wheel.items.find(i => i.current === true);
+    expect(current?.scale).toBe('dui');
+
+    wheel.setCurrentFollowScale('all');
+    const allItem = wheel.items.find(i => i.scale === 'all');
+    expect(allItem.current).toBe(true);
+    expect(allItem.label).toBe('全军');
+
+    // 直接验证选项结构可供 _executeItem 消费
+    expect(wheel.items.every(i => i.kind === 'followScale')).toBe(true);
+    expect(wheel.backToParent()).toBe(true);
+    expect(wheel.page).toBe('main');
   });
 
   it('移到中心死区取消高亮；关闭后不可见', () => {

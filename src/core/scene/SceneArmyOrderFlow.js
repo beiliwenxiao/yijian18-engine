@@ -2617,6 +2617,12 @@ export class SceneArmyOrderFlow {
     }
     // 9A 日结：日耗/断粮四档状态机/士气衰减/逃散散兵池（账本是 supply/morale 单一事实源）
     const settlementResults = ledger.settleDay({ day });
+    // 留守兵断粮严格逃散提示（跟随规模调编留在据点的人同样严格执行断粮规则）
+    for (const gr of Array.isArray(settlementResults?.campGarrisons) ? settlementResults.campGarrisons : []) {
+      if (gr && Number(gr.lost) > 0) {
+        this.scene._showScreenTip?.(`留守据点粮仓断粮，驻守兵逃散 ${gr.lost} 人（余 ${gr.count} 人）！`, { title: '军粮断炊' });
+      }
+    }
     // 逃散从后勤 manpower 扣减后，必须同步回玩家 reserve/名册，否则下一帧对账会把逃散加回来。
     for (const result of Array.isArray(settlementResults?.armies) ? settlementResults.armies : []) {
       if (!result || result.skipped === true || !(Number(result.lost) > 0)) continue;

@@ -11,6 +11,8 @@
  ************************************************************/
 
 // 存档选择器核心：巫师式存档列表/栏位选择/覆盖与开始确认/启动游戏。抽取自 example/sanguo_zhangjiao/index.html，跨模块状态经 shell 宿主读写。
+import { formatPlayTimeLabel } from '../../systems/PlayTimeTracker.js';
+
 export function createSavePickerCore(shell) {
 const savePickerModal = document.getElementById('save-picker-modal');
 const savePickerPanel = savePickerModal.querySelector('.save-picker-panel');
@@ -92,10 +94,20 @@ async function refreshContinueGameAction() {
     return selection;
 }
 
+/** 存档游玩时长展示文案：新档显示「游戏时间：X小时Y分钟Z秒」，无该字段的旧档明确标注未记录 */
+function describeSavePlayTime(entry) {
+    if (!entry?.exists) return '';
+    const meta = entry.info?.meta || {};
+    if (Number.isFinite(Number(meta.playTimeSeconds))) return formatPlayTimeLabel(meta.playTimeSeconds);
+    if (typeof meta.playTime === 'string' && meta.playTime) return `游戏时间：${meta.playTime}`;
+    if (typeof meta.playTimeLabel === 'string' && meta.playTimeLabel) return meta.playTimeLabel;
+    return '游戏时间：旧档未记录';
+}
+
 function describeSaveEntry(entry, label) {
     if (!entry?.exists) return `${label}为空`;
     const meta = entry.info?.meta || {};
-    return `${label}：${meta.characterName || '未命名角色'}，等级 ${meta.level || 1}，保存于 ${formatSaveTime(entry.info?.createdAt)}`;
+    return `${label}：${meta.characterName || '未命名角色'}，等级 ${meta.level || 1}，保存于 ${formatSaveTime(entry.info?.createdAt)}，${describeSavePlayTime(entry)}`;
 }
 
 function getSavePickerEntry(value = selectedSaveValue) {
@@ -253,7 +265,14 @@ async function renderSaveSlotsInner(mode) {
         const time = document.createElement('time');
         time.textContent = entry.exists ? formatSaveTime(entry.info?.createdAt) : '—';
         cardMeta.append(level, time);
-        details.append(title, location, cardMeta);
+        if (entry.exists) {
+            const playTimeLine = document.createElement('div');
+            playTimeLine.className = 'save-slot-location save-slot-playtime';
+            playTimeLine.textContent = describeSavePlayTime(entry);
+            details.append(title, location, playTimeLine, cardMeta);
+        } else {
+            details.append(title, location, cardMeta);
+        }
         option.append(buildSavePreview(entry, shortLabel), details);
         if (entry.exists) {
             // 已有存档支持就地删除；确认弹窗防误触，删除后刷新列表。

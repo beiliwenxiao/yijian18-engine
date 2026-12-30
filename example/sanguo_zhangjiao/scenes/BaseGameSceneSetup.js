@@ -691,6 +691,8 @@ export class BaseGameSceneSetup extends Scene {
       campaignId: CAMPAIGN_ID,
       schemaVersion: SAVE_SCHEMA_VERSION,
       currentSceneId: this.currentSceneId || this.editorSceneId || 'S01',
+      // 真实游玩累计秒数（随快照正文持久化；读档与回滚草稿均可精确恢复，旧档无此字段按 0 起算）
+      playTimeSeconds: Math.max(0, Math.floor(Number(this._playTimeTracker?.getSeconds?.() ?? this.playTimeSeconds ?? 0) || 0)),
       player: {
         id: player?.id || null,
         name: name ? { name: name.name, visible: name.visible, color: name.color } : null,
@@ -1079,6 +1081,16 @@ export class BaseGameSceneSetup extends Scene {
     this._tutorialFlow?.resetMovementOrigin?.(
       player.getComponent?.('transform')?.position || null
     );
+    // 恢复累计真实游玩时长（在 blackboard/scene 各段恢复完成之后写入，防止被 storyState 快照覆盖）
+    if (data.playTimeSeconds != null && Number.isFinite(Number(data.playTimeSeconds))) {
+      const playSec = Math.max(0, Math.floor(Number(data.playTimeSeconds)));
+      this.playTimeSeconds = playSec;
+      if (typeof this._playTimeTracker?.setSeconds === 'function') this._playTimeTracker.setSeconds(playSec);
+      this._lastSyncedPlaySecond = playSec;
+      const bb = this.gameLoader?.blackboard;
+      const storyNow = bb?.get?.('storyState');
+      if (bb && storyNow) bb.set('storyState', { ...storyNow, playTimeSeconds: playSec });
+    }
     this.bindUIPanelsToPlayer(player, { syncCameraPosition: false, log: false });
     queueMicrotask(() => {
       void this.context.services.applicationEvents?.resumeBacklog?.();

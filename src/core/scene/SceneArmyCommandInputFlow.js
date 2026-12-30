@@ -347,6 +347,7 @@ export class SceneArmyCommandInputFlow {
       height: this.scene.logicalHeight || 0,
       page
     });
+    this.wheel.setCurrentFollowScale(this.scene.followScale?.getScale?.() || 'all');
     if (page === 'gate' || page === 'banner') {
       if (page === 'gate') {
         const entity = options.gateEntity || this._selectedCampGate();
@@ -833,6 +834,16 @@ export class SceneArmyCommandInputFlow {
   _executeItem(item, source = 'mouse') {
     if (!item) return null;
     if (item.disabled === true || this.wheel.isDisabled(item.key)) return { ok: false, code: 'disabled' };
+    if (item.kind === 'followScale') {
+      const api = this.scene.followScale;
+      const res = api?.apply?.(item.scale) || { ok: false, message: '当前无法调编，已按原编制跟随主将。' };
+      const stanceRes = this._applyStance('escort');
+      this.scene._showScreenTip?.(res.message || '已按当前编制跟随主将。', { title: '跟随主将' });
+      return {
+        ...(stanceRes && typeof stanceRes === 'object' ? stanceRes : { ok: true }),
+        followScale: res
+      };
+    }
     if (item.kind === 'stance') return this._applyStance(item.stance);
     if (item.kind === 'formation') return this._applyFormation(item.key);
     if (item.kind === 'move') return this._beginPlacement({ kind: 'move' }, source);

@@ -3,6 +3,12 @@ import { NarrativeClockService } from '../../../systems/NarrativeClockService.js
 import { WorldResourceRegrowth } from '../../../systems/WorldResourceRegrowth.js';
 import { normalizeRoster, resolveUnitCategory } from '../../../systems/FoodLedgerSystem.js';
 import { evaluateSupplyLane } from '../../../systems/ArmyProject.js';
+import {
+  FOLLOW_SCALE_DEFS,
+  normalizeFollowScale,
+  getFollowScaleDef,
+  resolveTargetFollowCount
+} from '../../../systems/FollowScaleSystem.js';
 
 /**
  * configureNarrativeSupplyAndTime - 模块 21 场景总装配
@@ -667,7 +673,207 @@ export function configureNarrativeSupplyAndTime(ctx) {
     };
   };
 
+  // ── 随行编制规模（右键「跟随主将」二级菜单：全军/1伍/1什/1队/1屯/1曲/1部） ──
+  const getPlayerFactionSet = () => {
+    const ids = ['player'];
+    const pid = playerArmyId();
+    const a = pid ? ledger.getArmy(pid) : null;
+    if (a?.factionId) ids.push(String(a.factionId));
+    const u = pid ? armyOrder()?.getUnit?.(pid) : null;
+    if (u?.factionId) ids.push(String(u.factionId));
+    const campOwner = [...ledger.camps.values()].find(c => c.ownerArmyId != null)?.ownerFactionId;
+    if (campOwner) ids.push(String(campOwner));
+    return new Set(ids.map(String));
+  };
+
+  const getPlayerMapPosition = () => {
+    const p = scene.playerEntity?.getComponent?.('transform')?.position;
+    if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) return { x: Number(p.x), y: Number(p.y) };
+    const pid = playerArmyId();
+    const u = pid ? armyOrder()?.getUnit?.(pid) : null;
+    return u?.position || null;
+  };
+
+  /** 当前所在的己方营地或己方城池（切换规模只允许在这里；野外返回 null） */
+  const resolveCurrentFriendlyHost = () => {
+    const friendly = getPlayerFactionSet();
+    const pos = getPlayerMapPosition();
+    const campF = scene.campFoundation;
+    if (campF?.isPlayerInCamp?.() === true) {
+      const cid = String(campF.campId || '');
+      const campRec = cid ? ledger.camps.get(cid) : null;
+      if (cid && (campRec || cid)) return { hostId: cid, hostKind: 'camp', label: campRec?.name || cid };
+    }
+    if (!pos) return null;
+
+    let bestCamp = null;
+    for (const camp of ledger.camps.values()) {
+      if (!camp?.campId || !camp.position) continue;
+      const isFriendly = camp.ownerArmyId != null || (camp.ownerFactionId != null && friendly.has(String(camp.ownerFactionId)));
+      if (!isFriendly) continue;
+      const dist = Math.hypot(Number(camp.position.x) - pos.x, Number(camp.position.y) - pos.y);
+      if (dist <= 900 && (!bestCamp || dist < bestCamp.dist)) {
+        bestCamp = { hostId: String(camp.campId), hostKind: 'camp', label: camp.name || String(camp.campId), dist };
+      }
+    }
+
+    let bestCity = null;
+    if (cityAdmin) {
+      for (const city of cityAdmin.listCities()) {
+        if (!city?.id || !friendly.has(String(city.factionId))) continue;
+        const cp = city.position && Number.isFinite(Number(city.position.x)) ? city.position : resolveHostPosition(city.id);
+        if (!cp) continue;
+        const dist = Math.hypot(Number(cp.x) - pos.x, Number(cp.y) - pos.y);
+        if (dist <= 1800 && (!bestCity || dist < bestCity.dist)) {
+          bestCity = { hostId: String(city.id), hostKind: 'city', label: city.name || String(city.id), dist };
+        }
+      }
+    }
+    if (bestCamp && (!bestCity || bestCamp.dist <= bestCity.dist)) {
+      const { dist, ...rest } = bestCamp; void dist;
+      return rest;
+    }
+    if (bestCity) {
+      const { dist, ...rest } = bestCity; void dist;
+      return rest;
+    }
+    return null;
+  };
+
+  const getCurrentFollowTroops = () => {
+    const squad = scene.companionSquadSystem;
+    if (squad && typeof squad.getTroops === 'function') return Math.max(0, Math.floor(Number(squad.getTroops()) || 0));
+    const pid = playerArmyId();
+    const st = pid ? armyOrder()?.getUnit?.(pid) : null;
+    if (st && Number.isFinite(Number(st.manpower))) return Math.max(0, Math.floor(Number(st.manpower)));
+    const a = pid ? ledger.getArmy(pid) : null;
+    return a ? Math.max(0, Math.floor(Number(a.manpower) || 0)) : 0;
+  };
+
+  const getFollowScale = () => normalizeFollowScale(
+    bb()?.get?.('storyState')?.playerFollowScale || ledger.playerFollowScale || 'all'
+  );
+
+  const persistFollowScale = key => {
+    const norm = normalizeFollowScale(key);
+    ledger.playerFollowScale = norm;
+    const blackboard = bb();
+    if (blackboard) {
+      const story = blackboard.get('storyState') || {};
+      blackboard.set('storyState', { ...story, playerFollowScale: norm });
+    }
+  };
+
+  /** 应用随行规模档位（同步；不回血、不复活、不刷士气） */
+  const applyFollowScale = scaleKey => {
+    const key = normalizeFollowScale(scaleKey);
+    const def = getFollowScaleDef(key);
+    const currentScale = getFollowScale();
+    const host = resolveCurrentFriendlyHost();
+    if (!host) {
+      const curDef = getFollowScaleDef(currentScale);
+      return {
+        ok: false,
+        changed: false,
+        code: 'followScaleCampOnly',
+        scale: currentScale,
+        label: curDef.label,
+        message: `整军调编需在己方营地或城池内进行（当前仍为「${curDef.label}」，照常跟随主将）。`
+      };
+    }
+
+    const pid = playerArmyId();
+    const squad = scene.companionSquadSystem || null;
+    const armyOrderFlow = scene.armyOrderFlow || ctx.armyOrderFlow || null;
+    const unit = pid ? armyOrder()?.getUnit?.(pid) : null;
+    const followBefore = getCurrentFollowTroops();
+    const garrisonBefore = ledger.getPlayerGarrison(host.hostId)?.count || 0;
+    ledger.ensurePlayerGarrison(host.hostId, host.hostKind);
+    const localAvailable = followBefore + garrisonBefore;
+    const target = resolveTargetFollowCount(key, localAvailable);
+
+    const followMorale = Number(unit?.morale ?? squad?.morale ?? 80) || 80;
+    const currentRoster = (unit?.roster && typeof unit.roster === 'object' && !Array.isArray(unit.roster)) ? unit.roster : (ledger.getArmy(pid)?.roster || {});
+
+    if (target < followBefore) {
+      const toLeave = followBefore - target;
+      let applied = 0;
+      if (pid && armyOrderFlow?.withdrawSoldiers) {
+        const r = armyOrderFlow.withdrawSoldiers(pid, toLeave, { reason: 'followScaleLeave' });
+        applied = Math.max(0, Math.floor(Number(r?.applied) || 0));
+      } else if (squad?.applyStrategicLosses) {
+        applied = squad.applyStrategicLosses(toLeave).applied || 0;
+      } else {
+        applied = Math.max(0, toLeave);
+      }
+      if (applied > 0) {
+        const deltaRoster = currentRoster && Object.keys(currentRoster).length > 0 ? null : { melee: applied };
+        ledger.addToPlayerGarrison(host.hostId, host.hostKind, applied, deltaRoster || undefined, followMorale);
+        // 若按比例分得整数和与 applied 有微小差异（apportionRoster 已保证相等），addToPlayerGarrison 内部兜底 melee=applied
+      }
+    } else if (target > followBefore) {
+      const need = target - followBefore;
+      const capRoom = squad?.getCommandCap ? Math.max(0, squad.getCommandCap() - followBefore) : need;
+      const plan = Math.min(need, capRoom, garrisonBefore);
+      if (plan > 0) {
+        const take = ledger.takeFromPlayerGarrison(host.hostId, plan);
+        const tryAdd = take.removed;
+        let added = 0;
+        if (pid && armyOrderFlow?.reinforceArmy) {
+          const r = armyOrderFlow.reinforceArmy(pid, tryAdd, { reason: 'followScaleRecall' });
+          added = Math.max(0, Math.floor(Number(r?.added) || 0));
+        } else if (squad?.addReserve) {
+          squad.addReserve(tryAdd);
+          added = tryAdd;
+        } else {
+          added = tryAdd;
+        }
+        // 未成功入列的差额原样退回留守池，绝不丢失也不刷兵
+        if (added < tryAdd) {
+          ledger.addToPlayerGarrison(host.hostId, host.hostKind, tryAdd - added, null, followMorale);
+        }
+      }
+    }
+
+    persistFollowScale(key);
+    const actualFollow = getCurrentFollowTroops();
+    const garrisonLeft = ledger.getPlayerGarrison(host.hostId)?.count || 0;
+    scene.companionSquadFlow?.requestPersist?.();
+    scene.armyOrderFlow?.requestPersist?.();
+    supplyChain.invalidate();
+
+    const modeTag = actualFollow < 100 ? '小股自由' : '成建制';
+    return {
+      ok: true,
+      changed: true,
+      scale: key,
+      label: def.label,
+      actualFollow,
+      garrisonLeft,
+      hostLabel: host.label,
+      message: `随行编制「${def.label}」：本次随行 ${actualFollow} 人（${modeTag}）${garrisonLeft > 0 ? `，留守${host.label} ${garrisonLeft} 人` : ''}。`
+    };
+  };
+
+  const followScaleApi = {
+    getDefs: () => FOLLOW_SCALE_DEFS.map(d => ({ ...d })),
+    getScale: getFollowScale,
+    apply: applyFollowScale,
+    isInFriendlyHost: () => resolveCurrentFriendlyHost() != null,
+    getStatus: () => {
+      const key = getFollowScale();
+      return {
+        scale: key,
+        label: getFollowScaleDef(key).label,
+        canChangeHere: resolveCurrentFriendlyHost() != null,
+        host: resolveCurrentFriendlyHost(),
+        followTroops: getCurrentFollowTroops()
+      };
+    }
+  };
+
   const api = {
+    followScale: followScaleApi,
     depositToGranary,
     withdrawFromGranary,
     supplyChain,
@@ -683,6 +889,8 @@ export function configureNarrativeSupplyAndTime(ctx) {
       }
     }
   };
+  ctx.followScale = followScaleApi;
+  scene.followScale = followScaleApi;
   ctx.narrativeClock = narrativeClock;
   ctx.resourceRegrowth = resourceRegrowth;
   ctx.narrativeSupply = api;

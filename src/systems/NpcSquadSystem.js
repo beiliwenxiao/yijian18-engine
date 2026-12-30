@@ -11,29 +11,38 @@
  ************************************************************/
 
 /**
- * NpcSquadSystem - NPC 队伍编制（军职阶梯自适应方阵 / 百人大队）与站位槽位
+ * NpcSquadSystem - NPC 队伍编制（2026-12-31 新军制：伍5×1 / 什5×2 / 队两块5×5 / 屯100 / 曲500 / 部1000）与站位槽位
  *
  * 覆盖所有战斗 NPC：敌人、己方小兵、队内非操控将领、Boss（凡带 squadMember /
  * commandState / isBoss 或 type==='enemy' 的实体）。
- * 方阵规格按存活人数自适应（对齐军职：什/队/百人级，2026-12-22 用户拍板方案一）：
- * - ≤9 人：3 列内缩方阵；10 人：3×3 九宫 + 1 领队前出（什长/什级编制）；
- * - 11~16 人：4×4 方阵；17~25 人：5×5 方阵（队级，25 人上限）；
- * - 每 100 人一大队（最多 12 队兜底）：寻路按大队共享（1 次/大队），碰撞按队/大队聚合；
- * - 间距 2 个身位左右（64×44px）；远程同样按方阵展开，不挤成一堆；
- * - 槽位偏移使用模块加载时预计算的静态模板（1..25 全覆盖，逐帧仅赋值引用，零分配）。
+ * 方阵规格与人数壳层级（P42，2026-12-31 拍板）：
+ * - 玩家可见编制壳只有 6 级：伍 5(5×1) → 什 10(5×2) → 队 50 → 屯 100(big) → 曲 500(qu) → 部 1000(bu)；
+ * - 5×5 = 25 仅是程序内部寻路/站位用的「内部块/最小方块」（capacity 25、_internalBlock=true），永不作为对外「队」显示：
+ *   如 40 人小队对外显示「队 40/50」，内部为两个内部块（25 人 + 15 人，即内部 25 + 15/25）；
+ * - 初始编组（单个分组封箱内）：>10 人切 1 个队壳（11~50 人，分母恒 50）→ 6~10 人切 1 个什壳（分母 10）→ 5 人伍壳（分母 5）→ 余 1~4 人按单个算；
+ * - 掉人不换壳（伍 4/5、什 6/10、队 11/50 保持原分母）；「阵破」才下钻：部/曲/屯破只散本层壳由下级未破壳接棒；
+ *   队(50)破重切 什(10)→伍(5)（余 1~4 单兵）；什(10)破重切 伍(5)（余 1~4 单兵）；
+ * - 伍是最小玩家可见壳：破阵值满值只标阵破状态、不拆伍编制；只有当伍减员到 1 人（2/5→1/5）时伍壳才崩解，剩 1 人转为无壳单兵（单人血条/单体伤害）。
+ * - 间距 2 个身位左右（64×44px），槽位偏移静态模板预计算（逐帧赋值引用，零分配）。
  */
 import { resolveEdgeBlockIndices, SQUAD_BLOCK_SIZE } from './CollisionPolygonProbe.js';
 
-/** 一队上限：25 人（5×5 队级方阵；10 人时自动用 3×3+1 什级方阵） */
+/** 伍：5 人（5×1 一排五列，最小编制单位） */
+export const NPC_WU_SIZE = 5;
+/** 什：2 伍共 10 人（5×2 五列两排） */
+export const NPC_SHI_SIZE = 10;
+/** 方阵块/最小寻路单位上限：25 人（5×5 方阵块） */
 export const NPC_SQUAD_SIZE = SQUAD_BLOCK_SIZE;
-/** 一大队上限：100 人（4×5×5 / 6×4×4 / 10×3×3+1，按实际队伍规格） */
+/** 队：5 什共 50 人（2 组 5×5 方队） */
+export const NPC_TEAM_SIZE = 50;
+/** 屯：2 队共 100 人（内部池沿用 big=100，HUD 称屯） */
 export const NPC_BIG_SQUAD_SIZE = 100;
-/** 一大队最多队伍数（兜底：残队很多时也不无限合队） */
+/** 屯内最多方阵块数（兜底：5×5/5×2/5×1 小块混合时也不无限拼块） */
 export const NPC_BIG_SQUAD_MAX_SQUADS = 12;
-/** 曲：500 人（5 个百人大队） */
+/** 曲：5 屯共 500 人（5 个百人屯池） */
 export const NPC_QU_SIZE = 500;
 export const NPC_QU_MAX_BIGS = 5;
-/** 部：1000 人（2 曲 / 10 百人大队，最高编制） */
+/** 部：2 曲共 1000 人（10 个百人屯池，最高编制） */
 export const NPC_BU_SIZE = 1000;
 export const NPC_BU_MAX_QUS = 2;
 /** NPC 站位间距（≈2 个身位；比旧阵型 44×28 更疏） */
@@ -44,38 +53,24 @@ export const SQUAD_BLOCK_SPACING_X = 320;
 export const SQUAD_BLOCK_SPACING_Y = 224;
 
 /**
- * 预计算各存活人数的静态方阵布局（1..25）：
- * offsets[i] = 第 i 个存活成员的站位偏移；cornerFlags[i] = 是否四角/边界极值代表
- * （地形碰撞聚合时作为锚点采样，避免大间隔方阵边缘穿障）。
- * n===10 采用「3×3 九宫 + 1 领队前出」：offsets[0] 为领队位（什长）。
+ * 预计算静态方阵布局（0..25）：
+ * 标准块严格采用 5×1（5人伍）、5×2（10人什）、5×5（25人寻路块）；非标准 count 仅作过渡兜底按 5 列网格排布。
  */
 function buildSquadLayout(count) {
   const offsets = [];
-  if (count === 10) {
-    offsets.push({ x: 0, y: NPC_SPACING_Y * 2 });
-    for (let row = 0; row < 3; row += 1) {
-      for (let col = 0; col < 3; col += 1) {
-        offsets.push({
-          x: (col - 1) * NPC_SPACING_X,
-          y: (row - 1) * NPC_SPACING_Y
-        });
-      }
-    }
-  } else {
-    const cols = count <= 9 ? 3 : (count <= 16 ? 4 : 5);
-    const rows = Math.max(1, Math.ceil(count / cols));
-    for (let row = 0; row < rows; row += 1) {
-      const rowCount = Math.min(cols, count - row * cols);
-      const y = (row - (rows - 1) / 2) * NPC_SPACING_Y;
-      for (let col = 0; col < rowCount; col += 1) {
-        offsets.push({
-          x: (col - (rowCount - 1) / 2) * NPC_SPACING_X,
-          y
-        });
-      }
+  const cols = count === 5 ? 5 : (count === 10 ? 5 : (count === 25 ? 5 : 5));
+  const rows = count <= 0 ? 0 : Math.max(1, Math.ceil(count / cols));
+  for (let row = 0; row < rows; row += 1) {
+    const rowCount = Math.min(cols, count - row * cols);
+    const y = (row - (rows - 1) / 2) * NPC_SPACING_Y;
+    for (let col = 0; col < rowCount; col += 1) {
+      offsets.push({
+        x: (col - (rowCount - 1) / 2) * NPC_SPACING_X,
+        y
+      });
     }
   }
-  offsets.length = count;
+  offsets.length = Math.max(0, count);
   const cornerFlags = new Array(count).fill(false);
   if (count > 1) {
     let minXi = 0;
@@ -191,6 +186,8 @@ export class NpcSquadSystem {
     this._bigSquads = new Map();
     /** @type {Map<string, Object>} entityId → entity（上一帧入队实体，用于清理离队属性） */
     this._tracked = new Map();
+    /** 少于 5 人余数按单个算（散兵）的实体 id 集合（npcSquad=null，但仍视为已处理避免每帧重编） */
+    this._individualIds = new Set();
     /** @type {Map<string, Object>} quId → 曲（5 个百人大队 / 500 人） */
     this._quGroups = new Map();
     /** @type {Map<string, Object>} buId → 部（2 曲 / 1000 人，最高编制） */
@@ -267,41 +264,42 @@ export class NpcSquadSystem {
       const entity = list[index];
       if (isCombatNpc(entity) && entity.id != null) current.set(String(entity.id), entity);
     }
-    // 离场/阵亡实体：清属性，并从原队移除
+    // 离场/阵亡实体：只从原块摘除，不重排幸存块（保持队伍壳子稳定，分母恒为编制容量）
     for (const [id, entity] of this._tracked) {
       if (current.get(id) === entity) continue;
-      const squad = entity.npcSquad;
-      if (squad) {
-        const memberIndex = squad.members.indexOf(entity);
-        if (memberIndex !== -1) squad.members.splice(memberIndex, 1);
-        const big = squad.big;
-        if (big) {
-          big.memberCount = Math.max(0, (big.memberCount || 0) - 1);
-          const qu = big.qu;
-          if (qu) {
-            qu.memberCount = Math.max(0, (qu.memberCount || 0) - 1);
-            const bu = qu.bu;
-            if (bu) bu.memberCount = Math.max(0, (bu.memberCount || 0) - 1);
+      const sq = entity.npcSquad;
+      if (sq && Array.isArray(sq.members)) {
+        const mi = sq.members.indexOf(entity);
+        if (mi !== -1) {
+          sq.members.splice(mi, 1);
+          const big = sq.big;
+          if (big) {
+            big.memberCount = Math.max(0, (big.memberCount || 0) - 1);
+            const qu = big.qu;
+            if (qu) {
+              qu.memberCount = Math.max(0, (qu.memberCount || 0) - 1);
+              if (qu.bu) qu.bu.memberCount = Math.max(0, (qu.bu.memberCount || 0) - 1);
+            }
           }
         }
       }
       clearEntitySquadProps(entity);
       this._tracked.delete(id);
+      this._individualIds.delete(id);
     }
-    // 新实体入队：Boss/将领优先编组（先立其成员池），其余实体优先补入同阵营将领成员池，
-    // 再按原有「同军/同阵营/同模板」补入未满队伍（单队≤25 人、大队≤100 人）。
     const pending = [];
     for (const [id, entity] of current) {
       this._tracked.set(id, entity);
       if (entity.npcSquad && this._squads.get(entity.npcSquad.id) === entity.npcSquad) continue;
+      if (this._individualIds.has(id)) continue;
       pending.push(entity);
     }
-    for (let index = 0; index < pending.length; index += 1) {
-      if (isCommanderEntity(pending[index])) this._assignNewEntity(pending[index]);
+    if (pending.length > 0) {
+      if (this._squads.size === 0) this._rebuildStandardBlocks();
+      else this._assignNewcomersIncremental(pending);
     }
-    for (let index = 0; index < pending.length; index += 1) {
-      if (!isCommanderEntity(pending[index])) this._assignNewEntity(pending[index]);
-    }
+    // 孤员崩解（2/5→1/5 等）：任何可见壳只剩 1 人时不撑编制，最后 1 人转为无壳单兵（出单人血条）
+    this._collapseSingleSurvivorShells();
     // 刷新每队/每大队/曲/部中心、槽位与边缘标记
     this._sideScreenCounts.clear();
     for (const squad of this._squads.values()) {
@@ -311,12 +309,25 @@ export class NpcSquadSystem {
       this._refreshBigSquad(big);
     }
     this._refreshEchelons();
+    // 清理彻底空壳（成员全阵亡或孤员释放的原块），幸存成员所在块壳保持不动
+    for (const [id, sq] of [...this._squads.entries()]) {
+      if ((sq.members?.length || 0) > 0) continue;
+      this._squads.delete(id);
+      const bi = sq.big?.squads?.indexOf(sq);
+      if (bi != null && bi >= 0) sq.big.squads.splice(bi, 1);
+      if (sq.team) {
+        const ti = sq.team.squads?.indexOf(sq);
+        if (ti != null && ti >= 0) sq.team.squads.splice(ti, 1);
+        sq.team = null;
+      }
+    }
   }
 
   /** 清空全部编制运行态（场景切换/清场）。 */
   clear() {
     for (const entity of this._tracked.values()) clearEntitySquadProps(entity);
     this._tracked.clear();
+    this._individualIds.clear();
     this._squads.clear();
     this._bigSquads.clear();
     this._quGroups.clear();
@@ -346,28 +357,64 @@ export class NpcSquadSystem {
     return `${this._factionKey(entity)}|${this._sceneKey(entity)}|${template}`;
   }
 
-  /** 新实体编组：Boss/将领专属成池；普通成员优先补入同阵营将领的开放成员池。 */
-  _assignNewEntity(entity) {
-    const groupKey = this._groupKey(entity);
-    let squad = null;
-    if (isCommanderEntity(entity)) {
-      // Boss/将领优先独立成池，其成员池由后续同阵营成员优先填充
-      squad = this._createSquad(groupKey, entity);
-    } else {
-      // 先补同阵营将领成员池（跨模板），保证 Boss/将领有可平摊伤害的成员池
-      squad = this._findOpenCommanderSquad(entity);
-      if (!squad) {
-        for (const candidate of this._squads.values()) {
-          if (this._hasActiveCommander(candidate)) continue;
-          if (candidate.groupKey !== groupKey) continue;
-          if (candidate.members.length >= NPC_SQUAD_SIZE) continue;
-          if ((candidate.big?.memberCount || 0) >= NPC_BIG_SQUAD_SIZE) continue;
-          squad = candidate;
+  /**
+   * 标准编制重编（首次编组时调用，日常阵亡不触发）：
+   * 1. 将领/Boss 先立亲卫池（每将领池上限 25 人），同阵营普通兵优先补入将领池；
+   * 2. 余下普通兵按 faction|scene|template 分组；
+   * 3. 每组按玩家可见壳切分（队50 / 什10 / 伍5，余1~4人单兵），队壳内部再由 25 人 5×5 内部块承载寻路与站位。
+   */
+  _rebuildStandardBlocks() {
+    const trackedList = [...this._tracked.values()];
+    this._squads.clear();
+    this._bigSquads.clear();
+    this._quGroups.clear();
+    this._buGroups.clear();
+    this._individualIds.clear();
+    for (const entity of trackedList) clearEntitySquadProps(entity);
+
+    const commanderPools = [];
+    const regularByGroup = new Map();
+    for (const entity of trackedList) {
+      if (!isCombatNpc(entity)) continue;
+      if (isCommanderEntity(entity)) {
+        commanderPools.push({ commander: entity, list: [entity], cap: NPC_SQUAD_SIZE });
+      }
+    }
+    for (const entity of trackedList) {
+      if (!isCombatNpc(entity) || isCommanderEntity(entity)) continue;
+      const factionKey = this._factionKey(entity);
+      const factionId = entity?.factionId || entity?.faction || null;
+      const sceneKey = this._sceneKey(entity);
+      let joined = false;
+      for (const pool of commanderPools) {
+        const cf = this._factionKey(pool.commander);
+        const cid = pool.commander?.factionId || pool.commander?.faction || null;
+        const factionMatch = cf === factionKey || (factionId && (cf === factionId || cid === factionId));
+        if (factionMatch && this._sceneKey(pool.commander) === sceneKey && pool.list.length < pool.cap) {
+          pool.list.push(entity);
+          joined = true;
           break;
         }
       }
-      if (!squad) squad = this._createSquad(groupKey);
+      if (joined) continue;
+      const gk = this._groupKey(entity);
+      if (!regularByGroup.has(gk)) regularByGroup.set(gk, []);
+      regularByGroup.get(gk).push(entity);
     }
+
+    for (const pool of commanderPools) this._packGroupIntoShells(pool.list, this._groupKey(pool.commander));
+    for (const [gk, list] of regularByGroup.entries()) this._packGroupIntoShells(list, gk);
+    this._evaluateInitialShells();
+  }
+
+  /** 满编立壳：满1000立部壳、满500立曲壳、满100立屯壳（未满的仅作封箱分组，不当人数壳分母） */
+  _evaluateInitialShells() {
+    for (const bu of this._buGroups.values()) bu.shellCapacity = bu.memberCount === NPC_BU_SIZE ? NPC_BU_SIZE : null;
+    for (const qu of this._quGroups.values()) qu.shellCapacity = qu.memberCount === NPC_QU_SIZE ? NPC_QU_SIZE : null;
+    for (const big of this._bigSquads.values()) big.shellCapacity = big.memberCount === NPC_BIG_SQUAD_SIZE ? NPC_BIG_SQUAD_SIZE : null;
+  }
+
+  _attachToSquad(squad, entity) {
     entity.npcSquad = squad;
     entity.npcSquadId = squad.id;
     entity.npcSquadBig = squad.big;
@@ -375,43 +422,291 @@ export class NpcSquadSystem {
     entity.npcSquadSlot = 0;
     entity.npcSlotOffset = null;
     squad.members.push(entity);
-    squad.big.memberCount = (squad.big.memberCount || 0) + 1;
-    const qu = squad.big.qu;
-    if (qu) {
-      qu.memberCount = (qu.memberCount || 0) + 1;
-      const bu = qu.bu;
-      if (bu) bu.memberCount = (bu.memberCount || 0) + 1;
+    // 同步存活快照，保证阵破拆层当帧即可被伤害池/血条正确解析
+    squad.alive = squad.members.filter(m => isCombatNpc(m));
+    squad.aliveCount = squad.alive.length;
+    // 同步累加封箱容器计数，供同批次 _findOrCreateBig/Qu/Bu 正确切分 100屯/500曲/1000部（sync 末尾再精确重算）
+    const big = squad.big;
+    if (big) {
+      big.memberCount = (big.memberCount || 0) + 1;
+      const qu = big.qu;
+      if (qu) {
+        qu.memberCount = (qu.memberCount || 0) + 1;
+        if (qu.bu) qu.bu.memberCount = (qu.bu.memberCount || 0) + 1;
+      }
     }
   }
 
-  _hasActiveCommander(squad) {
-    const commander = squad?.commander;
-    return Boolean(commander) && commander.npcSquad === squad && isCombatNpc(commander);
+  /**
+   * 新建小队块：对外可见壳为什(capacity=10)/伍(capacity=5)，内部块为 25 容量 5×5（internalBlock=true，不直接对外成池）。
+   */
+  _spawnBlockChunk(chunk, groupKey, options = {}) {
+    if (!chunk.length) return null;
+    const independent = options.independent === true;
+    const capacity = Number(options.capacity) > 0 ? Number(options.capacity) : (chunk.length <= NPC_WU_SIZE ? NPC_WU_SIZE : NPC_SHI_SIZE);
+    const commander = chunk.find(e => isCommanderEntity(e)) || null;
+    const squad = this._createSquad(groupKey, commander, options.targetBig || null);
+    squad.capacity = capacity;
+    squad._independent = independent;
+    squad._internalBlock = options.internalBlock === true;
+    squad.team = options.team || null;
+    for (const entity of chunk) this._attachToSquad(squad, entity);
+    return squad;
   }
 
-  _findOpenCommanderSquad(entity) {
-    const factionKey = this._factionKey(entity);
-    const factionId = entity?.factionId || entity?.faction || null;
-    const sceneKey = this._sceneKey(entity);
-    for (const candidate of this._squads.values()) {
-      const commanderFaction = candidate.commanderFaction;
-      if (commanderFaction !== factionKey && (!factionId || commanderFaction !== factionId)) continue;
-      if (this._sceneKey(candidate.commander) !== sceneKey) continue;
-      if (!this._hasActiveCommander(candidate)) continue;
-      if (candidate.members.length >= NPC_SQUAD_SIZE) continue;
-      if ((candidate.big?.memberCount || 0) >= NPC_BIG_SQUAD_SIZE) continue;
-      return candidate;
+  /** 新建玩家可见的 50 人「队」壳：对外分母恒 50；内部由 25 人容量的 5×5 内部块装载（如 40 人 = 25 + 15/25）。 */
+  _spawnTeamShell(members, groupKey, targetBig) {
+    if (!members.length) return null;
+    const tNode = {
+      id: `team-shell-${++this._memberSeq}`,
+      groupKey,
+      kind: 'team',
+      capacity: NPC_TEAM_SIZE,
+      shellCapacity: NPC_TEAM_SIZE,
+      squads: [],
+      memberCount: 0,
+      center: { x: 0, y: 0 },
+      _sys: this,
+      _dissolved: false,
+      _formationBreakValue: 0,
+      _formationBreakUntil: 0
+    };
+    for (let i = 0; i < members.length; i += NPC_SQUAD_SIZE) {
+      const chunk = members.slice(i, i + NPC_SQUAD_SIZE);
+      const sq = this._spawnBlockChunk(chunk, groupKey, {
+        capacity: NPC_SQUAD_SIZE, // 内部块容量 25（5×5），仅内部计算用
+        independent: false,
+        internalBlock: true,
+        team: tNode,
+        targetBig
+      });
+      if (sq) tNode.squads.push(sq);
     }
-    return null;
+    const big = targetBig || tNode.squads[0]?.big || null;
+    if (big) {
+      if (!Array.isArray(big.teams)) big.teams = [];
+      big.teams.push(tNode);
+    }
+    this._refreshTeamShellStats(tNode);
+    return tNode;
   }
 
-  _createSquad(groupKey, commander = null) {
+  _refreshTeamShellStats(tNode) {
+    const aliveSquads = (tNode.squads || []).filter(s => s.team === tNode && (s.aliveCount || 0) > 0);
+    let total = 0;
+    let sx = 0;
+    let sy = 0;
+    for (const s of aliveSquads) {
+      total += s.aliveCount || 0;
+      sx += s.center.x || 0;
+      sy += s.center.y || 0;
+    }
+    tNode.memberCount = total;
+    tNode.shellCapacity = NPC_TEAM_SIZE;
+    if (aliveSquads.length > 0) {
+      tNode.center.x = sx / aliveSquads.length;
+      tNode.center.y = sy / aliveSquads.length;
+    }
+  }
+
+  /**
+   * 按玩家可见编制把一组同阵营同模板士兵切为壳：
+   * - 11~50 人 → 1 个队壳（队 X/50；内部块按 25 切，如 40 人内部是 25 + 15/25）；
+   * - 6~10 人 → 1 个什壳（什 X/10）；5 人 → 伍壳（伍 5/5）；1~4 人 → 按单个算（散兵）。
+   * 所有块限制在同一个 100 封箱容器内，不跨 big 切散同一队壳。
+   */
+  _packGroupIntoShells(list, groupKey) {
+    const queue = [...list];
+    while (queue.length > 0) {
+      const big = this._findOrCreateBig(groupKey);
+      const memberRoom = NPC_BIG_SQUAD_SIZE - (big.memberCount || 0);
+      const slotRoom = (NPC_BIG_SQUAD_MAX_SQUADS - (big.squads?.length || 0)) * NPC_SQUAD_SIZE;
+      const room = Math.max(0, Math.min(queue.length, memberRoom, slotRoom));
+      if (room <= 0) {
+        // 理论上 _findOrCreateBig 已跳过满 big 不会到此；兜底防死循环
+        const e = queue.shift();
+        clearEntitySquadProps(e);
+        this._individualIds.add(String(e.id));
+        continue;
+      }
+      if (room >= 11) {
+        const count = Math.min(NPC_TEAM_SIZE, room);
+        this._spawnTeamShell(queue.splice(0, count), groupKey, big);
+      } else if (room >= 6) {
+        const count = Math.min(NPC_SHI_SIZE, room);
+        this._spawnBlockChunk(queue.splice(0, count), groupKey, { capacity: NPC_SHI_SIZE, independent: false, targetBig: big });
+      } else if (room === 5) {
+        this._spawnBlockChunk(queue.splice(0, 5), groupKey, { capacity: NPC_WU_SIZE, independent: false, targetBig: big });
+      } else {
+        const singles = queue.splice(0, room);
+        for (const e of singles) {
+          clearEntitySquadProps(e);
+          this._individualIds.add(String(e.id));
+        }
+      }
+    }
+  }
+
+  _packWithSizes(list, groupKey, sizes, independent = false) {
+    const pool = [...list];
+    for (const sz of sizes) {
+      while (pool.length >= sz) {
+        this._spawnBlockChunk(pool.splice(0, sz), groupKey, { capacity: sz, independent });
+      }
+    }
+    for (const rest of pool) {
+      clearEntitySquadProps(rest);
+      this._individualIds.add(String(rest.id));
+    }
+  }
+
+  /** 孤员崩解：可见壳（队/什/伍）只剩 1 个存活成员时不再撑壳，释放为无壳单兵。 */
+  _collapseSingleSurvivorShells() {
+    const release = member => {
+      if (!member) return;
+      const sq = member.npcSquad;
+      if (sq && Array.isArray(sq.members)) {
+        const i = sq.members.indexOf(member);
+        if (i !== -1) sq.members.splice(i, 1);
+      }
+      clearEntitySquadProps(member);
+      this._individualIds.add(String(member.id));
+    };
+    for (const s of this._squads.values()) {
+      if (s._internalBlock || !Array.isArray(s.members)) continue;
+      const aliveMembers = s.members.filter(e => isCombatNpc(e));
+      if (aliveMembers.length === 1) release(aliveMembers[0]);
+    }
+    const seenTeams = new Set();
+    for (const s of this._squads.values()) {
+      const tNode = s.team || null;
+      if (!tNode || seenTeams.has(tNode) || tNode._dissolved) continue;
+      seenTeams.add(tNode);
+      const members = [];
+      for (const sq of (tNode.squads || [])) {
+        if (sq.team !== tNode) continue;
+        for (const m of (sq.members || [])) if (isCombatNpc(m)) members.push(m);
+      }
+      if (members.length === 1) release(members[0]);
+    }
+  }
+
+  /** 新兵/增援增量补位：优先补入同组未满且未破的非独立壳（伍/什/队内部块），余下按可见壳规则成新壳 */
+  _assignNewcomersIncremental(pending) {
+    const ordered = [...pending].sort((a, b) => Number(isCommanderEntity(b)) - Number(isCommanderEntity(a)));
+    const leftovers = new Map();
+    for (const entity of ordered) {
+      const gk = this._groupKey(entity);
+      let placed = false;
+      for (const s of this._squads.values()) {
+        if (s.groupKey !== gk || s._independent) continue;
+        if (s._internalBlock) {
+          const tNode = s.team || null;
+          if (!tNode || tNode._dissolved) continue;
+          if (s.members.length >= (s.capacity || NPC_SQUAD_SIZE)) continue;
+          if ((tNode.memberCount || 0) >= NPC_TEAM_SIZE) continue;
+          this._attachToSquad(s, entity);
+          this._refreshTeamShellStats(tNode);
+          placed = true;
+          break;
+        }
+        if (s.members.length >= (s.capacity || NPC_SHI_SIZE)) continue;
+        this._attachToSquad(s, entity);
+        placed = true;
+        break;
+      }
+      if (!placed) {
+        if (!leftovers.has(gk)) leftovers.set(gk, []);
+        leftovers.get(gk).push(entity);
+      }
+    }
+    for (const [gk, list] of leftovers.entries()) this._packGroupIntoShells(list, gk);
+  }
+
+  /**
+   * 阵破拆层（壳子单向降编，本场不再自动合并回上层）：
+   * - 部/曲/屯层破：仅解散本层合并壳（_dissolved=true），下层未破壳（队/什/伍）原地接棒；
+   * - 队(team,50)破：剩余存活成员重切为独立「什(10)/伍(5)」块（不产出 25 人可见队），余 1~4 人按单兵算；
+   *   如剩 11 人 → 什 10/10 + 1 名散兵；
+   * - 什(10)破：剩余成员切 5 人伍块（capacity 5），余 1~4 人按单兵算（6 人 → 伍 5/5 + 1 散兵）；
+   * - 伍(5)块：不因破阵值满值调用本方法拆壳（破阵由 FormationPool 只记阵破状态）；只有减员到 1 人时由孤员崩解转为 1 名无壳单兵。
+   */
+  dissolvePoolNode(node) {
+    if (!node || node._dissolved) return;
+    node._dissolved = true;
+    node._formationBreakValue = 0;
+    node._formationBreakUntil = 0;
+
+    const isSquadNode = Array.isArray(node.members) && !Array.isArray(node.squads) && !Array.isArray(node.bigs) && !Array.isArray(node.qus);
+    if (isSquadNode) {
+      const survivors = (node.members || []).filter(e => isCombatNpc(e));
+      node.members = (node.members || []).filter(e => !survivors.includes(e));
+      node.alive = node.members.filter(e => isCombatNpc(e));
+      node.aliveCount = node.alive.length;
+      for (const e of survivors) {
+        this._individualIds.delete(String(e.id));
+        clearEntitySquadProps(e);
+      }
+      if (survivors.length === 0) return;
+      const gk = node.groupKey || this._groupKey(survivors[0]);
+      const cap = Number(node.capacity) || NPC_WU_SIZE;
+      if (cap <= NPC_WU_SIZE) {
+        for (const e of survivors) this._individualIds.add(String(e.id));
+        return;
+      }
+      // 什块破：只切 5 人伍块，余 1~4 人按单兵算
+      this._packWithSizes(survivors, gk, [NPC_WU_SIZE], true);
+      return;
+    }
+
+    // 仅 50 人 team 壳破才重切下属块；big(100屯) 也有 squads 数组，但带 alive 数组且 kind='big'，屯破只解散本层壳
+    if (node.kind === 'team' || (Array.isArray(node.squads) && !Array.isArray(node.alive))) {
+      const survivors = [];
+      const seen = new Set();
+      const oldSquads = node.squads || [];
+      for (const s of oldSquads) {
+        const list = s.members || [];
+        const remain = [];
+        for (const e of list) {
+          if (isCombatNpc(e)) {
+            const id = String(e.id);
+            if (!seen.has(id)) { seen.add(id); survivors.push(e); }
+            this._individualIds.delete(id);
+            clearEntitySquadProps(e);
+          } else remain.push(e);
+        }
+        s.members = remain;
+        s.alive = s.members.filter(m => isCombatNpc(m));
+        s.aliveCount = s.alive.length;
+        s.team = null;
+      }
+      node.squads = [];
+      for (const big of this._bigSquads.values()) {
+        if (Array.isArray(big.teams)) {
+          const ti = big.teams.indexOf(node);
+          if (ti !== -1) big.teams.splice(ti, 1);
+        }
+      }
+      if (survivors.length > 0) {
+        // 队(50)破重切下级可见编制：什(10) → 伍(5)，余 1~4 人单兵；不切出 25 人对外块
+        this._packWithSizes(survivors, node.groupKey || this._groupKey(survivors[0]), [NPC_SHI_SIZE, NPC_WU_SIZE], true);
+      }
+    }
+    // 部/曲/屯（big/qu/bu）破：上方已标 _dissolved=true 并清零破阵计时，下层未破壳（队/什/伍）自然接棒，不改动成员归属
+  }
+
+  _createSquad(groupKey, commander = null, targetBig = null) {
     this._squadSeq += 1;
     const id = `npc-squad-${this._squadSeq}`;
-    const big = this._findOrCreateBig(groupKey);
+    const big = targetBig || this._findOrCreateBig(groupKey);
     const squad = {
       id,
       groupKey,
+      capacity: NPC_SQUAD_SIZE,
+      _internalBlock: false,
+      _independent: false,
+      _dissolved: false,
+      _sys: this,
       commander: commander || null,
       commanderFaction: commander ? this._factionKey(commander) : null,
       // 旗手（模块 17）：每队 1 名（含残队），占 25 人容量、站 C 位、不可点杀
@@ -450,8 +745,12 @@ export class NpcSquadSystem {
     const big = {
       id,
       groupKey,
+      _sys: this,
+      _dissolved: false,
       qu,
       bu: qu.bu,
+      kind: 'big',
+      shellCapacity: null,
       squads: [],
       alive: [],
       center: { x: 0, y: 0 },
@@ -484,6 +783,10 @@ export class NpcSquadSystem {
     const qu = {
       id: `npc-qu-${this._quSeq}`,
       groupKey,
+      kind: 'qu',
+      shellCapacity: null,
+      _sys: this,
+      _dissolved: false,
       bigs: [],
       memberCount: 0,
       center: { x: 0, y: 0 },
@@ -509,6 +812,10 @@ export class NpcSquadSystem {
     const bu = {
       id: `npc-bu-${this._buSeq}`,
       groupKey,
+      kind: 'bu',
+      shellCapacity: null,
+      _sys: this,
+      _dissolved: false,
       qus: [],
       memberCount: 0,
       center: { x: 0, y: 0 },
@@ -535,6 +842,7 @@ export class NpcSquadSystem {
         }
       }
       qu.memberCount = members;
+      if (qu.shellCapacity == null && qu._dissolved !== true && members >= NPC_QU_SIZE) qu.shellCapacity = NPC_QU_SIZE;
       if (samples > 0) {
         qu.center.x = sumX / samples;
         qu.center.y = sumY / samples;
@@ -555,6 +863,7 @@ export class NpcSquadSystem {
         }
       }
       bu.memberCount = members;
+      if (bu.shellCapacity == null && bu._dissolved !== true && members >= NPC_BU_SIZE) bu.shellCapacity = NPC_BU_SIZE;
       if (samples > 0) {
         bu.center.x = sumX / samples;
         bu.center.y = sumY / samples;
@@ -653,12 +962,29 @@ export class NpcSquadSystem {
     const count = alive.length;
     big.aliveCount = count;
     big.memberCount = totalMembers;
+    const nonIndependentMembers = squads.reduce((sum, s) => sum + (!s._independent ? (s.aliveCount || 0) : 0), 0);
+    if (big.shellCapacity == null && big._dissolved !== true && nonIndependentMembers >= NPC_BIG_SQUAD_SIZE) big.shellCapacity = NPC_BIG_SQUAD_SIZE;
     if (big._lastAliveCount !== count) {
       big._lastAliveCount = count;
       big._edgeDirty = true;
     }
     big.center.x = count ? sumX / count : big.center.x;
     big.center.y = count ? sumY / count : big.center.y;
+
+    // 50 人「队」壳由 _spawnTeamShell 显式创建与维护（不再靠内部块两两自动配对，避免把破阵残部或内部块重新拼成假壳）
+    big.teams = Array.isArray(big.teams) ? big.teams.filter(t => !t._dissolved) : [];
+    for (const s of squads) {
+      if (s.team && (s.team._dissolved || !big.teams.includes(s.team) || s._independent)) s.team = null;
+    }
+    for (let i = big.teams.length - 1; i >= 0; i -= 1) {
+      const tNode = big.teams[i];
+      tNode.squads = (tNode.squads || []).filter(s => s.team === tNode && (s.aliveCount || 0) > 0 && !s._independent);
+      if (tNode.squads.length === 0) {
+        big.teams.splice(i, 1);
+        continue;
+      }
+      this._refreshTeamShellStats(tNode);
+    }
     // 边缘队（凸包边界）只在成员数变化或每 30 帧重算，避免逐帧排序/集合分配
     if (big._edgeDirty || !big._edgeIndices || (big._edgeCounter % 30) === 0) {
       centerObjs.length = count;
