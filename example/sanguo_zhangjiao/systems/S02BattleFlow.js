@@ -14,8 +14,9 @@
  * S02BattleFlow - S02 两场战斗的刷兵逻辑（⑨ 起事 / 围剿）
  *
  * 两场机制刻意不复用：
- * - ⑨ 起事：县尉 100 兵由 placement（count:100）整组一次性入场，无补员池、无 BOSS；
- *   全灭由触发器 waveCleared 结算，本类只负责激活/收尾。
+ * - ⑨ 起事（2026-12-30 两阶段重构）：第一阶段打县尉 100 兵（placement count:100 一次性入场，无补员）；
+ *   100 兵全灭后进入第二阶段——县尉在靠后站位刷出登场、播 Boss 登场短对话，对话结束后激活开打；
+ *   只有击败县尉才判胜（掉装备、县尉率残兵溃逃），胜利瞬间欢呼，欢呼过后全员原地驻守（hold）。
  * - 围剿（2026-12-11 两阶段重构）：守城号令后天黑，500 县兵夜袭（pool 500/同屏上限 2000/
  *   死 1 补 1，无 BOSS）；夜袭全灭后天亮，傅燮携 1000 县兵压境（pool 1000/同屏上限 2000，
  *   傅燮+8 护兵开场登场）；**斩傅燮=胜**（池尽不判胜——傅燮死战不退），余部退却。
@@ -28,6 +29,12 @@ import { normalizeBattleScale } from '../../../src/systems/BattleScale.js';
 import { isPoolExhausted, planRefill, recordPoolDeaths } from '../../../src/systems/BattlePoolReserve.js';
 import { celebrateBattleVictory } from './SanguoUnitCelebration.js';
 import { SquadMemberComponent } from '../../../src/ecs/components/SquadMemberComponent.js';
+
+/** ⑨ 起事：县尉 placement id 与 Boss 登场对话 id。县尉 placement 为 story 模式，只允许代码权威刷出。 */
+const REVOLT_CAPTAIN_PLACEMENT_ID = 'S02-revolt-captain';
+const REVOLT_CAPTAIN_INTRO_DIALOGUE = 'dialogue.s02.captainArrival';
+/** 胜利欢呼时长（与 celebrateBattleVictory 默认 durationMs 3600ms 对齐）：欢呼结束后落原地驻守。 */
+const REVOLT_VICTORY_HOLD_DELAY = 3.6;
 
 /** 围剿规模：走全局 scale 语义（pool/screen），S02 自实现按 1000 池 / 同屏上限 2000（决战段）。 */
 const RAID_SCALE = normalizeBattleScale({ pool: 1000, screen: 2000 });
@@ -62,8 +69,22 @@ export class S02BattleFlow {
     this._lastAlive = 0;
     this._defeatFired = false;
     this._victoryFired = false;
-    /** 本会话内 ⑨ 起事是否已开打（startRevolt 置位）：开打前问罪对话期间县兵/县尉保持休眠。 */
+    /** 本会话内 ⑨ 起事是否已开打（startRevolt 置位）：开打前问罪对话期间县兵保持休眠。 */
     this._revoltStarted = false;
+    /** ⑨ 起事阶段：null → countyWave（100 兵）→ captainArrival（刷县尉+登场对话）→ captainFight → won。 */
+    this._revoltPhase = null;
+    /** 县兵存活峰值：确认县兵真实生成过，防止开局未落地时 alive=0 误判清波。 */
+    this._countyPeakAlive = 0;
+    this._countyEmptyAcc = 0;
+    this._countySpawnRetries = 0;
+    /** 县尉 Boss 登场计时/对话状态。 */
+    this._captainArrivalTimer = 0;
+    this._captainSpawnAcc = 0;
+    this._captainSpawnTries = 0;
+    this._captainIntroStarted = false;
+    /** 胜利欢呼后的原地驻守倒计时（秒）。 */
+    this._postVictoryHoldTimer = 0;
+    this._routeFinished = false;
     /** ⑨ 起事胜利欢呼是否已演出（finishRevolt 幂等重入防重复飘字）。 */
     this._revoltVictoryCelebrated = false;
   }
@@ -108,20 +129,39 @@ export class S02BattleFlow {
   }
 
   /**
-   * ⑨ 起事开战：激活县尉的 100 县兵与县尉本人（整组一次性入场，无补员）。
+   * ⑨ 起事开战：第一阶段激活县尉的 100 县兵（整组一次性入场，无补员）；县尉此时不刷/不激活，
+   * 待 100 兵全灭后再在靠后站位登场（Boss 出场感，避免开场混在兵堆里被集火）。
    * 张角信众（S02-army-column）是姿态机驱动的军团单位，**不激活敌对 AI**：AI 徘徊/索敌
    * 与 hold 拉回双驱动会让信众在驻点附近不停游走，且战后 AI 不会自行注销（信众防守=
-   * 原地驻守，2026-12-01 用户裁定）；接战由开战沿预设（小队当前档位）接管。
+   * 原地驻守，2026-12-01 用户裁定）；接战由开战切主动进攻（assault）接管。
+   * @param {{resume?: boolean}} [options] resume=true 为读档/事实自愈恢复（不重复弹开场提示）。
    */
-  startRevolt() {
+  startRevolt({ resume = false } = {}) {
+    if (this._story().s02RevoltConfirmed === true) {
+      this._revoltPhase = 'won';
+      return { ok: true, idempotent: true };
+    }
     this._revoltStarted = true;
+    // 战斗开始后才切为主动进攻（assault）
     this._applyAllyAssaultDefault();
     this._enrollProtagonistInRevolt();
-    if (this._story().s02RevoltConfirmed === true) return { ok: true, idempotent: true };
     this._activateGroup('S02-revolt-county');
-    this._activateGroup('S02-revolt-leader');
-    this._prepareCaptainDefeatFlee();
-    this._tip('县尉的一百官兵压了上来。你操控张角，主角也随军出战——击败县尉就能打跑他们！', '⑨ 起事');
+
+    const existingCaptain = this._findRevoltCaptain();
+    if (resume && existingCaptain) {
+      // 读档时县尉已在场：说明 100 兵已清完（或旧档已进 Boss 战），直接续打 Boss，不重复播登场
+      this._startCaptainFight(existingCaptain, { silent: true });
+    } else if (this._revoltPhase !== 'countyWave' && this._revoltPhase !== 'captainArrival' && this._revoltPhase !== 'captainFight') {
+      this._revoltPhase = 'countyWave';
+      this._countyPeakAlive = this._countRevoltCountyAlive();
+      this._countyEmptyAcc = 0;
+      // 旧档若提前刷出了县尉但仍在 100 兵阶段：保持休眠不参战，绝不因「县尉存在/掉血/不在场」提前判胜
+      if (existingCaptain) this._prepareCaptainForEntrance(existingCaptain);
+    }
+
+    if (!resume) {
+      this._tip('县尉的一百官兵压了上来。你操控张角，主角也随军出战——先打垮这一百官兵！', '⑨ 起事');
+    }
     return { ok: true };
   }
 
@@ -158,43 +198,47 @@ export class S02BattleFlow {
     scene.aiSystem?.deactivateAI?.(protagonist, protagonist.aiType || 'defensive');
   }
 
-  _prepareCaptainDefeatFlee() {
-    const captain = this._findRevoltCaptain();
-    if (captain && captain.isDead !== true && captain._defeatFleeTriggered !== true) {
-      captain.defeatInsteadOfDeath = true;
-    }
-  }
-
   _findRevoltCaptain() {
     const store = this.scene.entityStore;
-    const byId = store?.getById?.('S02-revolt-captain');
-    if (byId && byId.isCorpse !== true) return byId;
+    const byId = store?.getById?.(REVOLT_CAPTAIN_PLACEMENT_ID);
+    if (byId && byId.isCorpse !== true && byId.isDead !== true) return byId;
     return (store?.enemies || []).find(entity =>
       entity?.isDead !== true && entity?.isCorpse !== true
-      && String(entity?.placementId || '') === 'S02-revolt-captain') || null;
+      && String(entity?.placementId || '') === REVOLT_CAPTAIN_PLACEMENT_ID) || null;
   }
 
-  /** 每帧推进：县尉被击败检测 + 溃逃敌军位移与离场清理。 */
+  _countRevoltCountyAlive() {
+    let alive = 0;
+    for (const entity of this.scene.entityStore?.enemies || []) {
+      if (!String(entity?.placementId || '').startsWith('S02-revolt-county')) continue;
+      if (this._isAlive(entity)) alive += 1;
+    }
+    return alive;
+  }
+
+  /** 每帧推进：起事两阶段状态机 + 欢呼后驻守倒计时 + 溃逃敌军位移与离场清理。 */
   _tickRevoltBattle(dt) {
+    const step = Math.max(0, Number(dt) || 0);
     if (this._story().s02RevoltConfirmed === true) {
-      // 事实已落账后若仍有未逃跑的残兵（如读档恢复），补一次逃跑驱赶
-      if (!this._routeFinished) this.finishRevolt();
-    } else if (this._revoltStarted) {
-      this._revoltScanAcc = (this._revoltScanAcc || 0) + dt;
-      if (this._revoltScanAcc >= 0.1) {
-        this._revoltScanAcc = 0;
-        const captain = this._findRevoltCaptain();
-        if (captain && captain._defeatFleeTriggered !== true) captain.defeatInsteadOfDeath = true;
-        const captainHp = Number(captain?.getComponent?.('stats')?.hp) || 0;
-        const captainMaxHp = Number(captain?.getComponent?.('stats')?.maxHp) || 130;
-        if (captain && (captain._defeatRequested === true || captainHp <= Math.max(1, captainMaxHp * 0.12))) {
-          this._onCountyCaptainDefeated(captain);
-        } else if (!captain) {
-          // 极端兜底：县尉实体已不在场（旧逻辑被直接移除）也按击退结算，杜绝卡关
-          this._onCountyCaptainDefeated(null);
+      // 本会话正在打 → 正常胜利收尾（播欢呼+驻守）；本会话没在打（读档恢复）→ 静默清残兵不重复欢呼
+      if (!this._routeFinished) this.finishRevolt({ silent: this._revoltStarted !== true });
+      this._revoltPhase = 'won';
+    } else {
+      // 持久事实自愈（含战斗中读档恢复）：起事开战事实已落但未确认胜利、会话未拉起 → 幂等恢复
+      if (this._story().s02RevoltFight === true && this._revoltStarted !== true && this._revoltWinTriggered !== true) {
+        this.startRevolt({ resume: true });
+      }
+      if (this._revoltStarted === true && this._revoltPhase && this._revoltPhase !== 'won') {
+        this._revoltScanAcc = (this._revoltScanAcc || 0) + step;
+        if (this._revoltScanAcc >= 0.1) {
+          const tickDt = this._revoltScanAcc;
+          this._revoltScanAcc = 0;
+          this._tickRevoltPhase(tickDt);
         }
       }
     }
+    this._tickVictoryHoldWindow(step);
+
     const fleeing = this._fleeingUnits || [];
     if (!fleeing.length) return;
     const playerPos = this.scene.playerEntity?.getComponent?.('transform')?.position || { x: 0, y: 0 };
@@ -229,6 +273,153 @@ export class S02BattleFlow {
         fleeing.splice(index, 1);
       }
     }
+  }
+
+  /** 起事阶段机推进（每 0.1s 节流调用）：countyWave → captainArrival → captainFight。 */
+  _tickRevoltPhase(dt) {
+    if (this._revoltPhase === 'countyWave') {
+      // 本阶段县尉即使因旧档提前存在，也保持休眠（aiActive=false 不进军团索敌池），绝不判胜
+      const earlyCaptain = this._findRevoltCaptain();
+      if (earlyCaptain && earlyCaptain.aiActive !== false) this._prepareCaptainForEntrance(earlyCaptain);
+
+      const alive = this._countRevoltCountyAlive();
+      if (alive > this._countyPeakAlive) this._countyPeakAlive = alive;
+      if (alive > 0) {
+        this._countyEmptyAcc = 0;
+        return;
+      }
+      if (this._countyPeakAlive <= 0) {
+        // 县兵尚未落地：先给生成留时间，超时尝试权威补刷（最多 2 次），仍无兵才放行 Boss 阶段防死档
+        this._countyEmptyAcc += dt;
+        if (this._countyEmptyAcc >= 3) {
+          this._countyEmptyAcc = 0;
+          if (this._countySpawnRetries < 2) {
+            this._countySpawnRetries += 1;
+            const runtime = this.scene.context?.services?.placements || null;
+            try { Promise.resolve(runtime?.spawn?.({ group: 'S02-revolt-county', authoritative: true })).catch(() => {}); } catch { /* 下拍重试 */ }
+            return;
+          }
+        } else {
+          return;
+        }
+      }
+      // 已确认出现过的 100 兵全灭 → 进入县尉 Boss 登场
+      this._beginCaptainArrival();
+      return;
+    }
+
+    if (this._revoltPhase === 'captainArrival') {
+      this._captainArrivalTimer += dt;
+      let captain = this._findRevoltCaptain();
+      if (!captain) {
+        this._captainSpawnAcc += dt;
+        if (this._captainSpawnAcc >= 0.5) {
+          this._captainSpawnAcc = 0;
+          this._captainSpawnTries += 1;
+          this._ensureRevoltCaptainEntity();
+        }
+        // 极端兜底：权威生成多次尝试（超过 8 秒）仍拿不到实体，才按击退结算防卡关
+        if (this._captainArrivalTimer >= 8 && this._captainSpawnTries >= 4) {
+          this._onCountyCaptainDefeated(null);
+        }
+        return;
+      }
+      this._prepareCaptainForEntrance(captain);
+
+      const dialogueSystem = this.scene.dialogueSystem || null;
+      if (!dialogueSystem || typeof dialogueSystem.startDialogue !== 'function') {
+        this._startCaptainFight(captain);
+        return;
+      }
+      const currentId = dialogueSystem.currentDialogue?.id || null;
+      const active = dialogueSystem.isDialogueActive?.() === true;
+      if (active) {
+        if (currentId === REVOLT_CAPTAIN_INTRO_DIALOGUE) this._captainIntroStarted = true;
+        return;
+      }
+      // 当前无对话：已播过登场对话 → 开打（加 0.5s 最小间隔兼容「跳过全部对话」微任务秒结束）
+      if (this._captainIntroStarted === true) {
+        if (this._captainArrivalTimer >= 0.5) this._startCaptainFight(captain);
+        return;
+      }
+      // 尚未播登场对话 → 启动（若有其它对话占用导致 false，下拍自动重试）
+      if (dialogueSystem.startDialogue(REVOLT_CAPTAIN_INTRO_DIALOGUE, { sceneId: 'S02' }) === true) {
+        this._captainIntroStarted = true;
+        this._captainArrivalTimer = 0;
+      }
+      return;
+    }
+
+    if (this._revoltPhase === 'captainFight') {
+      const captain = this._findRevoltCaptain();
+      if (captain && captain._defeatFleeTriggered !== true) captain.defeatInsteadOfDeath = true;
+      const captainHp = Number(captain?.getComponent?.('stats')?.hp) || 0;
+      const captainMaxHp = Number(captain?.getComponent?.('stats')?.maxHp) || 130;
+      if (captain && (captain._defeatRequested === true || captainHp <= Math.max(1, captainMaxHp * 0.12))) {
+        this._onCountyCaptainDefeated(captain);
+      } else if (!captain) {
+        // 仅在 captainFight 已确认县尉实体在场并开打后才允许此兜底（彻底排除「未生成」误判）
+        this._onCountyCaptainDefeated(null);
+      }
+    }
+  }
+
+  _beginCaptainArrival() {
+    if (this._revoltPhase !== 'countyWave') return;
+    this._revoltPhase = 'captainArrival';
+    this._captainArrivalTimer = 0;
+    this._captainSpawnAcc = 0;
+    this._captainSpawnTries = 0;
+    this._captainIntroStarted = false;
+    this._ensureRevoltCaptainEntity();
+    this._tip('一百县兵已被打垮！县尉按捺不住，亲自提刀上阵了！', '县尉登场');
+  }
+
+  /** 刷出县尉（story 模式 + 权威通道，不受 spawnWhen/流式限制；已存在则不重复刷）。 */
+  _ensureRevoltCaptainEntity() {
+    const existing = this._findRevoltCaptain();
+    if (existing) return existing;
+    const runtime = this.scene.context?.services?.placements || null;
+    try {
+      Promise.resolve(runtime?.spawn?.({
+        placementId: REVOLT_CAPTAIN_PLACEMENT_ID,
+        authoritative: true
+      })).catch(() => {});
+    } catch { /* 下一拍重试 */ }
+    return this._findRevoltCaptain();
+  }
+
+  /** Boss 登场与对话期间保护：休眠防 AI 互殴、aiActive=false 防己方军团集火、noAttack + storyImmortal 防提前减员。 */
+  _prepareCaptainForEntrance(captain) {
+    if (!captain) return;
+    captain.defeatInsteadOfDeath = true;
+    captain.storyImmortal = true;
+    captain.noAttack = true;
+    if (captain.aiActive !== false) {
+      this.scene.aiSystem?.deactivateAI?.(captain, captain.aiType || 'aggressive');
+    }
+    captain.aiActive = false;
+    captain.getComponent?.('combat')?.clearTarget?.();
+    const movement = captain.getComponent?.('movement');
+    if (movement) {
+      if (movement.velocity) movement.velocity = { x: 0, y: 0 };
+      movement.stop?.();
+    }
+  }
+
+  /** Boss 登场对话结束（或读档已在 Boss 战）→ 解除保护、满血、激活进攻 AI，正式开打。 */
+  _startCaptainFight(captain, { silent = false } = {}) {
+    if (!captain || this._revoltPhase === 'won') return;
+    this._revoltPhase = 'captainFight';
+    captain.storyImmortal = false;
+    captain.noAttack = false;
+    captain.defeatInsteadOfDeath = true;
+    captain._defeatRequested = false;
+    const stats = captain.getComponent?.('stats');
+    if (stats && Number(stats.maxHp) > 0) stats.hp = Number(stats.maxHp);
+    this.scene.aiSystem?.activateAI?.(captain, captain.aiType || 'aggressive');
+    captain.aiActive = true;
+    if (!silent) this._tip('县尉亲自压了上来——击败他，剩下的官军自会溃散！', '县尉出战');
   }
 
   _startEntityFlee(entity, speedScale = 1.25) {
@@ -276,6 +467,7 @@ export class S02BattleFlow {
   _onCountyCaptainDefeated(captain) {
     if (this._revoltWinTriggered || this._story().s02RevoltConfirmed === true) return;
     this._revoltWinTriggered = true;
+    this._revoltPhase = 'won';
     if (captain) {
       captain._defeatFleeTriggered = true;
       captain._defeatRequested = false;
@@ -336,27 +528,99 @@ export class S02BattleFlow {
     if (this.scene.dialogueSystem?.isDialogueActive?.() !== true) return;
     for (const entity of this.scene.entityStore?.enemies || []) {
       const id = String(entity?.placementId || '');
-      if (!id.startsWith('S02-revolt-county') && !id.startsWith('S02-revolt-leader')) continue;
+      if (!id.startsWith('S02-revolt-county') && id !== REVOLT_CAPTAIN_PLACEMENT_ID) continue;
       if (entity.aiActive === false || entity.isDead === true || entity.isDying === true) continue;
       this.scene.aiSystem?.deactivateAI?.(entity, entity.aiType || 'aggressive');
     }
   }
 
   /** ⑨ 收尾：不立即清场——尚未进入溃逃的县尉/县兵转为逃跑（跑出战场后自行消失），己方欢呼。 */
-  finishRevolt() {
+  finishRevolt({ silent = false } = {}) {
     for (const entity of [...(this.scene.entityStore?.all || [])]) {
       const pid = String(entity?.placementId || '');
-      if (!pid.startsWith('S02-revolt-county') && !pid.startsWith('S02-revolt-leader')) continue;
+      if (!pid.startsWith('S02-revolt-county') && pid !== REVOLT_CAPTAIN_PLACEMENT_ID) continue;
       if (entity.isDead === true || entity.isDying === true || entity.isCorpse === true) continue;
       this._startEntityFlee(entity, entity.isBoss === true ? 1.4 : 1.3);
     }
     this._routeFinished = true;
-    // ⑨ 起事胜利：场上己方存活士兵握拳挥舞 + 头顶「胜利！胜利！」
-    if (this._revoltVictoryCelebrated !== true && this._revoltStarted === true) {
+    this._revoltPhase = 'won';
+    if (!silent && this._revoltVictoryCelebrated !== true) {
       this._revoltVictoryCelebrated = true;
       celebrateBattleVictory(this.scene);
+      this._postVictoryHoldTimer = REVOLT_VICTORY_HOLD_DELAY;
+      this._applyPostVictoryHold();
     }
     return { ok: true };
+  }
+
+  _tickVictoryHoldWindow(dt) {
+    if (!(this._postVictoryHoldTimer > 0)) return;
+    this._postVictoryHoldTimer = Math.max(0, this._postVictoryHoldTimer - Math.max(0, Number(dt) || 0));
+    this._holdSoldiersStillInPlace();
+    if (this._postVictoryHoldTimer <= 0) this._applyPostVictoryHold();
+  }
+
+  _holdSoldiersStillInPlace() {
+    for (const entity of this.scene.entityStore?.all || []) {
+      if (!this._isOwnSideEntity(entity) || entity === this.scene.playerEntity) continue;
+      const command = entity.getComponent?.('commandState');
+      if (command) {
+        command.stance = 'hold';
+        command.goal = null;
+        const pos = entity.getComponent?.('transform')?.position;
+        if (pos) command.post = { x: pos.x, y: pos.y };
+      }
+      const movement = entity.getComponent?.('movement');
+      if (movement) {
+        if (movement.velocity) movement.velocity = { x: 0, y: 0 };
+        movement.stop?.();
+      }
+    }
+  }
+
+  _isOwnSideEntity(entity) {
+    if (!entity || entity.isDead === true || entity.isDying === true || entity.isCorpse === true) return false;
+    if (entity.type !== 'enemy') return false;
+    if (entity.placementId && String(entity.placementId).startsWith('S02-revolt-')) return false;
+    const faction = String(entity.faction || '');
+    const factionId = String(entity.factionId || '');
+    return faction === 'ally' || factionId === 'yellow_turban' || factionId === 'player';
+  }
+
+  _applyPostVictoryHold() {
+    const scene = this.scene;
+    const system = scene.armyCommandFlow?.system || null;
+    scene.companionSquadSystem?.setStance?.('hold');
+
+    const armyIds = new Set();
+    const legionId = String(scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || system?.getPlayerArmyId?.() || '');
+    if (legionId) armyIds.add(legionId);
+    armyIds.add('army.s02.column');
+    for (const entity of scene.entityStore?.all || []) {
+      if (!this._isOwnSideEntity(entity)) continue;
+      const member = entity.getComponent?.('squadMember');
+      if (member?.armyId) armyIds.add(String(member.armyId));
+    }
+
+    const coordinator = scene.s02ArmyRescueCoordinator || null;
+    const zhangjiao = coordinator?._possession?.zhangjiao || coordinator?._zhangjiaoEntity || null;
+    const zhangjiaoCommand = zhangjiao?.getComponent?.('commandState') || null;
+    const savedZhangjiao = zhangjiaoCommand?.stance === 'hold' && zhangjiaoCommand.post
+      ? { post: { ...zhangjiaoCommand.post } }
+      : null;
+
+    for (const armyId of armyIds) {
+      system?.setArmyPreset?.(armyId, 'hold');
+      system?.applyStanceToArmy?.(armyId, 'hold');
+    }
+
+    if (savedZhangjiao && zhangjiaoCommand) {
+      zhangjiaoCommand.stance = 'hold';
+      zhangjiaoCommand.post = savedZhangjiao.post;
+      zhangjiaoCommand.goal = null;
+    }
+
+    this._holdSoldiersStillInPlace();
   }
 
   /** 加入线：荒村黄巾八十归属张角（非玩家军，syncUnits 不登记）——围剿前定向补登记（幂等，覆盖读档恢复）。 */

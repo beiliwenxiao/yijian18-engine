@@ -1242,18 +1242,14 @@
             "aiActive": false
           },
           "ref": "enemy.s02_county_captain",
-          "spawnWhen": {
-            "blackboardKey": "storyState",
-            "equals": true,
-            "path": "s02AccusationReady"
-          },
+          "spawnMode": "story",
           "tags": [
             "story",
             "s02"
           ],
           "type": "ref",
-          "x": 1258,
-          "y": 296
+          "x": 1320,
+          "y": 270
         },
         {
           "count": 100,
