@@ -334,7 +334,34 @@ export class WorldMapRenderer {
     this._renderEncounter(ctx, panel);
     // 移动命令十字选点 + 提示浮条（2026-12-06；盖在全部地图元素之上）
     this._renderMoveCrosshair(ctx);
+    // 摇杆圆形目标框（最顶层；仅摇杆操作时绘制，鼠标操作直接显示系统鼠标）
+    this._renderPadTargetPointer(ctx);
 
+    ctx.restore();
+  }
+
+/** 摇杆操作的圆形目标框光标（代替系统鼠标箭头，由左摇杆控制位置）。 */
+  _renderPadTargetPointer(ctx) {
+    const host = this.panel;
+    if (!host || !host.visible || host._padPointerActive !== true || !host._padPointer) return;
+    const p = host._padPointer;
+    const pressed = !!host._press || !!host._marchDrag;
+    const r = pressed ? 9 : 12;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(12, 18, 24, 0.85)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#8fe3ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#8fe3ff';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 

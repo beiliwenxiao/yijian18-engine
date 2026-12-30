@@ -182,6 +182,8 @@ safeMinZoom = max(platformMinZoom, logicalWidth / (2 * chunkWidth), logicalHeigh
   3. 若当前缩放后的 `viewW > bounds.width` 或 `viewH > bounds.height`（理论上已被 `safeMinZoom` 防止，双保险），`clamp` 内的 `Math.min(halfW, width/2)` 分支已保证居中不发散；同时钳制视野四角不得跨出非凸 `rects`（九宫格裁边后实际为矩形，首版用 `envelope` 即可，若 `rects.length` 与满格数不等时保守以「视野中心所在 rect」的外包再夹紧）。
 - 玩家继续移动触发九宫格迁移时，`coverage.envelope` 每帧重取，镜头边界自动跟着平移，无需监听流式事件。
 
+**大地图指针呈现规则（用户指定）**：鼠标操作时直接显示系统鼠标（`canvas.style.cursor` 恢复保存原值，不画面板自绘光标）；摇杆操作时隐藏系统鼠标（`cursor = 'none'` 仅在切换时写 DOM，`close()` 强制恢复原 cursor），由 `WorldMapRenderer._renderPadTargetPointer` 在最顶层绘制**圆形目标框**（青色圆环+中心点，按压时半径 12→9），**左摇杆控制目标框移动**（原「左摇杆左右推切军团」让位移除，切军团保留 LB/RB 与方向键左右；目标框钳制在面板范围内，速度 740px/s×推杆分量）。手柄 A 键兼任左键并入局部 `down`（目标框坐标作为本帧 `mouse`），完整复用原有按下/松开 `_press` 点击、拖图、拖令结算链。切回鼠标判据：真实鼠标左键点击，或手柄摇杆未推时 `rawMouse` 位移 >2.5px（排除右摇杆改写 `mouse` 的假位移）。
+
 **手柄右摇杆方向约定**：**上推（`y < 0`）= 缩小（画面变小/视野拉远）、下推（`y > 0`）= 放大（画面变大/视野拉近）**，与滚轮下滚缩小、上滚放大同向。战略大地图 `WorldMapPanel` 内右摇杆完全空闲，已接入 `_handlePadStickZoom`（垂直分量主导 `|y|≥0.4 且 |y|>|x|` 防斜推误触，模拟量连续缩放 `exp(y*2.4*dt)`）：到 4x 上限继续下推时进入**回中式二段确认**（第 1 次弹提示「已到最大缩放，松开摇杆再下推一次返回 ARPG」，一直推着不放不切换；摇杆回中 `<0.25` 后再下推一次立即返回 ARPG `minZoom`）。
 
 **主场景手柄缩放（用户已拍板）**：因主场景右摇杆默认承担手柄战斗瞄准/攻击方向，采用修饰键避让——**按住方向键 ←（`PadButton.DPAD_LEFT = 14`，当前 `NONE_ACTION` 无虚拟键绑定）+ 右摇杆**：上推缩小、下推放大（`exp(y*2.4*dtSec)`，以屏幕中心为缩放锚点 `setZoomTarget(next, null)`）。缩到 `minZoom` 后继续上推走**回中式二段确认**：首次弹提示「已到最小视野，右摇杆回中后再上推一次进入战略大地图」，一直推不回中不切；右摇杆回中（`<0.25`）后再上推一次立即进大地图。松开 D-Pad ← 即恢复纯瞄准。同时 `Camera._updateZoom` 增加秒/毫秒 `deltaTime` 自适应换算（`rawDt > 1` 视为毫秒除以 1000），确保平滑收敛速率稳定。

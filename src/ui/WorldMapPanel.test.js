@@ -244,6 +244,79 @@ describe('WorldMapPanel 缩放与拖拽互斥', () => {
     expect(panel.returnToActionRequested).toBe(true);
   });
 
+  it('指针模式：鼠标操作显示系统鼠标，摇杆操作显示圆形目标框并由左摇杆移动、A 键点击', () => {
+    const panel = makePanel();
+    panel.open();
+    let clock = 2000;
+    panel._now = () => clock;
+
+    const canvas = { style: { cursor: '' } };
+    const mousePos = { x: 200, y: 200 };
+    const padButtons = new Set();
+    const ls = { x: 0, y: 0, magnitude: 0 };
+    const rs = { x: 0, y: 0, magnitude: 0 };
+    const inputManager = {
+      canvas,
+      getMousePosition: () => ({ x: mousePos.x, y: mousePos.y }),
+      isMouseButtonDown: () => false,
+      getTouchPoints: () => [],
+      isKeyDown: () => false,
+      mouse: { clicked: false, isTouch: false }
+    };
+    const gamepad = {
+      isConnected: () => true,
+      isButtonPressed: () => false,
+      isButtonDown: (b) => padButtons.has(b),
+      leftStick: ls,
+      rightStick: rs
+    };
+
+    // 初始鼠标模式：不启用目标框，不改光标
+    panel.handleInput({ inputManager, gamepad });
+    expect(panel._padPointerActive).toBe(false);
+    expect(canvas.style.cursor).toBe('');
+
+    // 左摇杆右推 → 切到摇杆目标框模式，隐藏系统鼠标，目标框随左摇杆右移
+    ls.x = 0.8;
+    ls.magnitude = 0.8;
+    panel.handleInput({ inputManager, gamepad });
+    const startX = panel._padPointer.x;
+    for (let i = 0; i < 4; i += 1) { clock += 16; panel.handleInput({ inputManager, gamepad }); }
+    expect(panel._padPointerActive).toBe(true);
+    expect(canvas.style.cursor).toBe('none');
+    expect(panel._padPointer.x).toBeGreaterThan(startX);
+
+    // A 键兼任左键：把目标框对准按钮位置，A 按下→松开触发按钮点击
+    ls.x = 0;
+    ls.magnitude = 0;
+    panel._buttonAt = (x, y) => (x === panel._padPointer.x && y === panel._padPointer.y ? 'zoomIn' : null);
+    panel._applyButton = vi.fn();
+    padButtons.add(0); // PadButton.A
+    clock += 16;
+    panel.handleInput({ inputManager, gamepad });
+    clock += 16;
+    panel.handleInput({ inputManager, gamepad });
+    padButtons.clear();
+    clock += 16;
+    panel.handleInput({ inputManager, gamepad });
+    expect(panel._applyButton).toHaveBeenCalledWith('zoomIn');
+
+    // 真实鼠标移动接管 → 切回鼠标模式并恢复系统光标
+    mousePos.x += 40;
+    clock += 16;
+    panel.handleInput({ inputManager, gamepad });
+    expect(panel._padPointerActive).toBe(false);
+    expect(canvas.style.cursor).toBe('');
+
+    // 再次进入摇杆模式后关闭面板 → 光标必须恢复，不留隐藏光标状态
+    ls.x = 0.8;
+    ls.magnitude = 0.8;
+    panel.handleInput({ inputManager, gamepad });
+    expect(canvas.style.cursor).toBe('none');
+    panel.close();
+    expect(canvas.style.cursor).toBe('');
+  });
+
   it('缩放后格子尺寸、标记换算与命中同步', () => {
     const panel = makePanel();
     panel.open();

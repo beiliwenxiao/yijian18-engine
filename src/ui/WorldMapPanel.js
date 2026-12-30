@@ -197,6 +197,14 @@ export class WorldMapPanel extends UIElement {
     this._returnZoomArmedAt = 0;
     this._padZoomLastNow = 0;
     this._padStickReleased = true;
+    // 摇杆圆形目标框指针（鼠标操作时关闭并显示系统鼠标）
+    this._padPointerActive = false;
+    this._padPointer = { x: 0, y: 0 };
+    this._activeMousePoint = { x: 0, y: 0 };
+    this._padPointerLastNow = 0;
+    this._lastRawMousePos = null;
+    this._savedCanvasCursor = '';
+    this._boundCanvas = null;
 
     // 惯性滑动：按松手前 ~120ms 的滚动速度继续，阻尼衰减，撞边界即停。
     this._inertia = { active: false, vx: 0, vy: 0, lastTime: 0 };
@@ -311,6 +319,9 @@ export class WorldMapPanel extends UIElement {
     this._returnZoomArmedAt = 0;
     this._padZoomLastNow = 0;
     this._padStickReleased = true;
+    this._padPointerActive = false;
+    this._padPointerLastNow = 0;
+    this._lastRawMousePos = null;
     return true;
   }
 
@@ -380,6 +391,9 @@ export class WorldMapPanel extends UIElement {
 
   close() {
     this.visible = false;
+    this._padPointerActive = false;
+    if (this._boundCanvas?.style) this._boundCanvas.style.cursor = this._savedCanvasCursor;
+    this._boundCanvas = null;
     this._drag.active = false;
     this._drag.moved = false;
     this._press = null;
@@ -465,8 +479,11 @@ export class WorldMapPanel extends UIElement {
     const now = this._now();
     const touchPoints = inputManager?.getTouchPoints?.() || [];
     const touchCount = Array.isArray(touchPoints) ? touchPoints.length : 0;
-    const mouse = inputManager?.getMousePosition?.() || { x: 0, y: 0 };
-    const down = inputManager?.isMouseButtonDown?.(0) === true;
+    const rawMouse = inputManager?.getMousePosition?.() || { x: 0, y: 0 };
+    const mouse = this._updatePointerPresentation(inputManager, gamepad, rawMouse, now);
+    // 手柄摇杆模式下 A 键兼任左键（驱动原有点击/拖图/拖令结算），鼠标模式下保持原鼠标左键
+    const down = inputManager?.isMouseButtonDown?.(0) === true
+      || (this._padPointerActive && gamepad?.isButtonDown?.(PadButton.A) === true);
     const mouseState = inputManager?.mouse;
     this._shiftHeld = inputManager?.isKeyDown?.('shift') === true;
 
@@ -480,14 +497,7 @@ export class WorldMapPanel extends UIElement {
       if (prev || next) {
         if (this._cycleArmyMarker(next ? 1 : -1)) return true;
       }
-      const stickX = Number(gamepad.leftStick?.x) || 0;
-      const stickDir = stickX > 0.6 ? 1 : (stickX < -0.6 ? -1 : 0);
-      if (stickDir !== 0 && this._padArmyStickDir === 0) {
-        this._padArmyStickDir = stickDir;
-        if (this._cycleArmyMarker(stickDir)) return true;
-      } else if (stickDir === 0) {
-        this._padArmyStickDir = 0;
-      }
+      // 左摇杆专职移动圆形目标框指针（不再用于切军团；切军团保留 LB/RB 与方向键左右）
     }
 
     // 移动命令十字选点（2026-12-06）：鼠标跟随/右键确认、触屏点选确认、摇杆推 + A 确认。
@@ -1147,6 +1157,77 @@ export class WorldMapPanel extends UIElement {
     this._returnZoomArmedAt = now;
     this._showMapToast('已到最大缩放，再放大一次返回 ARPG 战斗视角');
     return true;
+  }
+
+  /**
+   * 指针呈现模式切换（鼠标操作 ↔ 摇杆操作）：
+   * - 鼠标操作：显示系统鼠标，_activeMousePoint 返回真实鼠标位置；
+   * - 摇杆操作：隐藏系统鼠标改画圆形目标框，左摇杆移动目标框坐标并作为有效鼠标坐标；
+   * - 返回复用的 _activeMousePoint 供本帧 handleInput 作为 mouse 使用（热路径零对象分配）。
+   */
+  _updatePointerPresentation(inputManager, gamepad, rawMouse, now) {
+    const canvas = inputManager?.canvas || null;
+    if (canvas?.style && !this._boundCanvas) {
+      this._boundCanvas = canvas;
+      this._savedCanvasCursor = canvas.style.cursor || '';
+    }
+
+    const padConnected = gamepad?.isConnected?.() === true;
+    const ls = gamepad?.leftStick || { x: 0, y: 0 };
+    const rs = gamepad?.rightStick || { x: 0, y: 0 };
+    const lsMag = Number(ls.magnitude ?? Math.hypot(Number(ls.x) || 0, Number(ls.y) || 0)) || 0;
+    const rsMag = Number(rs.magnitude ?? Math.hypot(Number(rs.x) || 0, Number(rs.y) || 0)) || 0;
+    const padActiveInput = padConnected
+      && (lsMag >= 0.2 || rsMag >= 0.3 || (gamepad.buttonsPressed?.size || 0) > 0);
+
+    const prevRaw = this._lastRawMousePos;
+    const rawMoved = prevRaw
+      ? Math.hypot(rawMouse.x - prevRaw.x, rawMouse.y - prevRaw.y) > 2.5
+      : false;
+    // 排除右摇杆缩放改写 InputManager.mouse 的假位移；真实鼠标点击直接接管回鼠标模式
+    const mouseTakeover = inputManager?.mouse?.clicked === true
+      || (rawMoved && lsMag < 0.2 && rsMag < 0.2);
+
+    const dtSec = this._padPointerLastNow
+      ? Math.min(0.05, Math.max(0, (now - this._padPointerLastNow) / 1000))
+      : 0.016;
+    this._padPointerLastNow = now;
+
+    if (padActiveInput && !mouseTakeover) {
+      if (!this._padPointerActive) {
+        this._padPointerActive = true;
+        const panel = this._panelRect();
+        const inside = rawMouse.x >= panel.x && rawMouse.x <= panel.x + panel.w
+          && rawMouse.y >= panel.y && rawMouse.y <= panel.y + panel.h;
+        this._padPointer.x = inside ? rawMouse.x : panel.x + panel.w / 2;
+        this._padPointer.y = inside ? rawMouse.y : panel.y + panel.h / 2;
+      }
+      if (lsMag >= 0.15) {
+        const panel = this._panelRect();
+        const inset = 10;
+        const minX = panel.x + inset;
+        const maxX = panel.x + panel.w - inset;
+        const minY = panel.y + inset;
+        const maxY = panel.y + panel.h - inset;
+        const speed = 740;
+        this._padPointer.x = Math.min(maxX, Math.max(minX,
+          this._padPointer.x + (Number(ls.x) || 0) * speed * dtSec));
+        this._padPointer.y = Math.min(maxY, Math.max(minY,
+          this._padPointer.y + (Number(ls.y) || 0) * speed * dtSec));
+      }
+    } else if (mouseTakeover) {
+      this._padPointerActive = false;
+    }
+
+    this._activeMousePoint.x = this._padPointerActive ? this._padPointer.x : rawMouse.x;
+    this._activeMousePoint.y = this._padPointerActive ? this._padPointer.y : rawMouse.y;
+
+    if (this._boundCanvas?.style) {
+      const desired = this._padPointerActive ? 'none' : this._savedCanvasCursor;
+      if (this._boundCanvas.style.cursor !== desired) this._boundCanvas.style.cursor = desired;
+    }
+    this._lastRawMousePos = { x: rawMouse.x, y: rawMouse.y };
+    return this._activeMousePoint;
   }
 
   /**
