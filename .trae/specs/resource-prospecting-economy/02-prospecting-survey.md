@@ -49,7 +49,11 @@
 ### 0.5 粮草「斗」口径审查结果
 - `surveyFoodCost: 5` 保持定稿值 **5 斗**（= 50 人日步兵口粮，相当于一支 10 人勘探小队约 5 天的口粮预算，对一次需要行军+驻扎的远勘任务合理，不存在按旧尺度（1 人日 1 粮）直接搬用导致的量级失真；且随 `resourceDeposits.json` 可调）。扣的是随身粮/主角随身粮，不动营仓。
 
-### 0.6 M2 新增测试清单（已编写，本轮未运行）
+### 0.5.1 实跑测试后修复记录（2026-12-30，用户授权运行单测）
+- **生产代码真实 bug 修复**：`ProspectSurveyService.getSiteSurveyPreview`（及 `commitCampInitialProspect`）原先 `let wx = Number(worldX)`，当缺省参数 `worldX = null` 时 `Number(null) === 0`（有限数值），被 `Number.isFinite(wx)` 误判为「已传世界坐标」而跳过局部→世界 offset 换算，导致以 `localX/localY` 查询初勘时实际跑去世界原点 `(0,0)` 取圆（近圈为空、无铁摘要缺产业名）。已改为 `hasWorldInput = worldX != null && worldY != null && Number.isFinite(Number(worldX)) && Number.isFinite(Number(worldY))` 严格判非空后再转数值。
+- 其余 6 处原始测试失败均为测试夹具/mock 与真实接口契约不符，已修测试不改业务行为：① `VeinLedgerService.test.js` 的 `entityStore.removeMany` 替身改用 Set 兼容（真 `_destroyValues` 传 `Set`，旧替身调数组 `.includes` 抛错触发 `tombstonePlacement` 内部回滚墓碑）；② `ProspectSurveyM2.test.js` test 7 自定义 `publishApplicationEvent` 补上写入测试收集数组 `events`，且 `TutorialSystem` 改为先把教程定义传进 `TutorialDefinitionRepository` 构造参数再用 `currentTutorial = 'tut.survey.iron'` id 激活（引擎 `currentTutorial` getter 从 repository 读取，直接赋对象仅写 id 会导致仓库查不到定义）；③ `test/resourceProspectingClosure.test.js` 远勘目标圈改到包含未揭示矿点 `(200,100)`（原目标 `(1000,1000)` 离矿 1204px 超出 900 半径触发合理拒绝），`LegionPanel` 测试 mock `getCampInfo` 补齐真实宿主提供的 `survey` 快照字段。
+
+### 0.6 M2 新增测试清单
 - `src/systems/ProspectSurveyM2.test.js`：覆盖 §10.2 全部 9 项（九键不变与目录查表、`army.survey` 路由与 `order.survey` 拒绝、初勘预览与无铁提示与落营幂等、offset 世界坐标一致性、开始校验与防双扣、推进/宽限冻结/`leftArea`/`orderReplaced`、完成原子性 facts-before-publish 与四种 `resultTag` 及真 `TutorialSystem` `signalRules` 条件消费、flush 存读恢复续推不重复扣粮、地图标记过滤与脏缓存引用复用）+ `ResourceSurveyFlow` 坐标适配 + `CampSitePanel` 节流/清缓存。全部改动文件已通过 `node --check` 与 JSON 解析静态核对。
 
 ---

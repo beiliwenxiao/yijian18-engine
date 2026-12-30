@@ -165,12 +165,11 @@ export class ProspectSurveyService {
   getSiteSurveyPreview({ sceneId = null, localX = null, localY = null, worldX = null, worldY = null } = {}) {
     const targetSceneId = sceneId || null;
     const offset = targetSceneId ? this.veinLedger?.getSceneOffset?.(targetSceneId) || { x: 0, y: 0 } : { x: 0, y: 0 };
-    let wx = Number(worldX);
-    let wy = Number(worldY);
-    if (!Number.isFinite(wx) || !Number.isFinite(wy)) {
-      wx = (Number(localX) || 0) + (offset.x || 0);
-      wy = (Number(localY) || 0) + (offset.y || 0);
-    }
+    // 注意：worldX/worldY 缺省为 null，Number(null) === 0 有限值，必须先判非 null 再转数值
+    const hasWorldInput = worldX != null && worldY != null
+      && Number.isFinite(Number(worldX)) && Number.isFinite(Number(worldY));
+    const wx = hasWorldInput ? Number(worldX) : (Number(localX) || 0) + (offset.x || 0);
+    const wy = hasWorldInput ? Number(worldY) : (Number(localY) || 0) + (offset.y || 0);
 
     const initialRadius = Number(this.prospecting.initialRadius) || 1000;
     const leashHintRadius = Number(this.prospecting.leashHintRadius) || 2200;
@@ -305,8 +304,8 @@ export class ProspectSurveyService {
     }
 
     let sceneId = options.sceneId || null;
-    let wx = Number(options.worldX);
-    let wy = Number(options.worldY);
+    let wx = options.worldX != null && options.worldY != null ? Number(options.worldX) : NaN;
+    let wy = options.worldX != null && options.worldY != null ? Number(options.worldY) : NaN;
     if (!Number.isFinite(wx) || !Number.isFinite(wy)) {
       if (Number.isFinite(Number(options.localX)) && Number.isFinite(Number(options.localY)) && sceneId) {
         const offset = this.veinLedger.getSceneOffset(sceneId) || { x: 0, y: 0 };

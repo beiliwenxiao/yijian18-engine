@@ -279,8 +279,10 @@ describe('VeinLedgerService 储量账本与揭示（M1）', () => {
       all: [], pickups: [], equipmentItems: [],
       add(entity) { this.all.push(entity); liveMap.set(entity.id, entity); },
       removeMany(values) {
-        this.all = this.all.filter(item => !values.includes(item));
-        for (const item of values) liveMap.delete(item.id);
+        // 真实 EntityStore.removeMany 接收 Set（ScenePlacementRuntime._destroyValues 传 unique Set）
+        const set = values instanceof Set ? values : new Set(values);
+        this.all = this.all.filter(item => !set.has(item));
+        for (const item of set) liveMap.delete(item.id);
       }
     };
     const nodeMap = new Map([[POOR_NODE.id, POOR_NODE], [RICH_NODE.id, RICH_NODE]]);

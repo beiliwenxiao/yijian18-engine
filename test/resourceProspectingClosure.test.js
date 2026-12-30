@@ -124,9 +124,10 @@ describe('M1~M3 闭环补强：触发器 scenarioId 直达命令与状态边界'
       },
       publishApplicationEvent: (type, payload, meta) => { failedEvents.push({ type, payload, meta }); return { ok: true }; }
     });
-    const start = service.startSurvey({ intentTarget: { targetDomain: 'mapPoint', worldX: 1000, worldY: 1000, sceneId: 'S03' }, unitId: 'army-1' });
+    // 远勘圈需圈住至少一个未揭示矿点（DEPOSIT 在 (200,100)，offset 0）才能创建勘探单
+    const start = service.startSurvey({ intentTarget: { targetDomain: 'mapPoint', worldX: 200, worldY: 100, sceneId: 'S03' }, unitId: 'army-1' });
     expect(start.ok).toBe(true);
-    service.setExecutorPositionOverride('army-1', 3000, 1000); // 距目标 2000px > 900
+    service.setExecutorPositionOverride('army-1', 2000, 100); // 距目标 1800px > 900 半径（半路尚未进圈）
     service.update(0.5);
     expect(service.activeSurveys.has(start.surveyId)).toBe(false);
     expect(failedEvents.some(e => e.type === 'resource.surveyFailed' && e.payload.reason === 'orderReplaced')).toBe(true);
@@ -164,7 +165,11 @@ describe('M1~M3 闭环补强：触发器 scenarioId 直达命令与状态边界'
     const panel = new LegionPanel({
       getCampInfo: () => ({
         camps: [{ campId: 'camp-1', level: 2, label: '主营地', current: true, upgradeState: { label: '可升级' } }],
-        purchaseCities: []
+        purchaseCities: [],
+        // 真实 S02ArmyRescueFlow.getCampManagementSnapshot 在有勘探流时会注入 survey 快照；LegionPanel 据此渲染远勘区块
+        survey: {
+          initialDone: false, initialButtonLabel: '勘察周边', surveyLabel: '勘探', foodCost: 5, personalMode: false, active: []
+        }
       }),
       onCampAction
     });

@@ -287,12 +287,21 @@ describe('M2 远勘状态机：开始 / 推进 / 完成 / 中断 / 存读恢复'
 
   it('7. 完成原子性：prospected 先于事件可读、operationId 确定、四种 resultTag 准确、教程仅匹配 conditions 时完成', () => {
     const makeRunner = deposits => {
-      const tutorial = new TutorialSystem({ enabled: true, definitions: [] });
+      const tutorial = new TutorialSystem({
+        enabled: true,
+        definitions: [{
+          id: 'tut.survey.iron',
+          completionPolicy: 'signal',
+          signalRules: [{ signal: 'surveyCompleted', threshold: 1, conditions: [{ field: 'resultTag', value: 'ironFound' }] }]
+        }]
+      });
       const completeSpy = vi.spyOn(tutorial, 'completeTutorial').mockReturnValue(true);
       const seenAtPublish = [];
+      const events = [];
       const w = createWorld(deposits, {
         notifyTutorial: (signal, payload) => tutorial.notify(signal, payload),
         publishApplicationEvent: (type, payload, meta) => {
+          events.push({ type, payload, meta });
           if (type === 'resource.surveyCompleted') {
             // 事件发布瞬间黑板 prospected 必须已经可读
             seenAtPublish.push({ type, meta, allRevealed: payload.depositIds.every(id => {
@@ -303,7 +312,7 @@ describe('M2 远勘状态机：开始 / 推进 / 完成 / 中断 / 存读恢复'
           return { ok: true };
         }
       });
-      return { w, tutorial, completeSpy, seenAtPublish };
+      return { w, events, tutorial, completeSpy, seenAtPublish };
     };
 
     // (a) ironFound + 教程 conditions resultTag=ironFound 匹配 → 完成教程
@@ -311,33 +320,30 @@ describe('M2 远勘状态机：开始 / 推进 / 完成 / 中断 / 存读恢复'
       makeDeposit({ id: 'i1', x: 100, y: 100, factPath: 'S03.i1' }),
       makeDeposit({ id: 'i2', x: 200, y: 100, factPath: 'S03.i2', placementId: 'dep-i2' })
     ]);
-    a.tutorial.currentTutorial = {
-      id: 'tut.survey', completionPolicy: 'signal', signalRules: [{ signal: 'surveyCompleted', threshold: 1, conditions: [{ field: 'resultTag', value: 'ironFound' }] }]
-    };
+    a.tutorial.currentTutorial = 'tut.survey.iron';
     const wx = S03_OFFSET.x + 100;
     const wy = S03_OFFSET.y + 100;
     const ra = a.w.service.startSurvey({ intentTarget: { targetDomain: 'mapPoint', worldX: wx, worldY: wy, sceneId: 'S03' }, unitId: 'army-a' });
     a.w.service.setExecutorPositionOverride('army-a', wx, wy);
     a.w.service.update(1);
     a.w.service.update(10);
-    expect(a.w.events.find(e => e.type === 'resource.surveyCompleted')?.payload).toMatchObject({
+    expect(a.events.find(e => e.type === 'resource.surveyCompleted')?.payload).toMatchObject({
       resultTag: 'ironFound', ironCount: 2, siteCount: 0, otherCount: 0, revealedCount: 2
     });
     expect(a.seenAtPublish[0]).toMatchObject({ allRevealed: true, meta: { operationId: `application:resource.surveyCompleted:${ra.surveyId}` } });
     expect(a.completeSpy).toHaveBeenCalledTimes(1);
+    expect(a.completeSpy).toHaveBeenCalledWith('tut.survey.iron');
 
     // (b) siteIntel（只有 city 产业点未揭示）+ 教程条件为 ironFound 时不完成教程
     const b = makeRunner([
       makeDeposit({ id: 's1', mode: 'city', siteId: 'site-1', placementId: null, nodeRef: null, factPath: 'citySites.s1' })
     ]);
-    b.tutorial.currentTutorial = {
-      id: 'tut.survey', completionPolicy: 'signal', signalRules: [{ signal: 'surveyCompleted', threshold: 1, conditions: [{ field: 'resultTag', value: 'ironFound' }] }]
-    };
+    b.tutorial.currentTutorial = 'tut.survey.iron';
     b.w.service.startSurvey({ intentTarget: { targetDomain: 'mapPoint', worldX: wx, worldY: wy, sceneId: 'S03' }, unitId: 'army-b' });
     b.w.service.setExecutorPositionOverride('army-b', wx, wy);
     b.w.service.update(1);
     b.w.service.update(10);
-    expect(b.w.events.find(e => e.type === 'resource.surveyCompleted')?.payload.resultTag).toBe('siteIntel');
+    expect(b.events.find(e => e.type === 'resource.surveyCompleted')?.payload.resultTag).toBe('siteIntel');
     expect(b.completeSpy).not.toHaveBeenCalled();
 
     // (c) floraFound（仅木草 flora）→ resultTag floraFound；无显示教程时 completeTutorial 不触发
@@ -348,7 +354,7 @@ describe('M2 远勘状态机：开始 / 推进 / 完成 / 中断 / 存读恢复'
     c.w.service.setExecutorPositionOverride('army-c', wx, wy);
     c.w.service.update(1);
     c.w.service.update(10);
-    expect(c.w.events.find(e => e.type === 'resource.surveyCompleted')?.payload).toMatchObject({ resultTag: 'floraFound', otherCount: 1 });
+    expect(c.events.find(e => e.type === 'resource.surveyCompleted')?.payload).toMatchObject({ resultTag: 'floraFound', otherCount: 1 });
     expect(c.completeSpy).not.toHaveBeenCalled();
 
     // (d) 行军途中矿被别的队先探完 → alreadyExplored 且不报错，surveyAreas 记录覆盖完成
@@ -358,7 +364,7 @@ describe('M2 远勘状态机：开始 / 推进 / 完成 / 中断 / 存读恢复'
     d.w.service.setExecutorPositionOverride('army-d', wx, wy);
     d.w.service.update(1);
     d.w.service.update(10);
-    expect(d.w.events.find(e => e.type === 'resource.surveyCompleted')?.payload).toMatchObject({ resultTag: 'alreadyExplored', revealedCount: 0 });
+    expect(d.events.find(e => e.type === 'resource.surveyCompleted')?.payload).toMatchObject({ resultTag: 'alreadyExplored', revealedCount: 0 });
     expect(d.w.getStory().surveyOrders[rd.surveyId]).toBeUndefined();
     const areaRecords = Object.values(d.w.getStory().surveyAreas || {});
     expect(areaRecords).toHaveLength(1);
