@@ -16,9 +16,7 @@ function makeLedger({ armyFood = 100, campFood = 40, capacity = 500 } = {}) {
 }
 
 function makeAdapter(ledger, campFood = 40) {
-  ledger.registerCamp({ campId: 'camp.s02.field', level: 1 });
-  const camp = ledger.camps.get('camp.s02.field');
-  camp.stock = { food: campFood };
+  ledger.registerCamp({ campId: 'camp.s02.field', level: 1, stock: { food: campFood } });
   return new CampStockContainerAdapter({ foodLedger: ledger, campId: 'camp.s02.field', nonce: 't1' });
 }
 
@@ -72,8 +70,8 @@ describe('CampStockContainerAdapter', () => {
     expect(adapter.transfer({ armyId: 'army.a', quantity: 20 }))
       .toMatchObject({ ok: false, code: 'insufficientSupply' });
 
-    const full = makeLedger({ campFood: 500 });
-    const fullAdapter = makeAdapter(full, 500);
+    const full = makeLedger({ campFood: 6000 });
+    const fullAdapter = makeAdapter(full, 6000);
     expect(fullAdapter.transfer({ armyId: 'army.a', quantity: 10 }))
       .toMatchObject({ ok: false, code: 'campCapacityExceeded' });
   });

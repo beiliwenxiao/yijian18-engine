@@ -46,7 +46,7 @@
       "type": "material",
       "imageId": "inventory.resource.food",
       "ledgerLabel": "军粮",
-      "maxStack": 99,
+      "maxStack": 20,
       "sprite": {
         "height": 40,
         "width": 40
@@ -3643,10 +3643,10 @@
       },
       "height": 132,
       "cargo": {
-        "capacity": 5000,
-        "maxSlots": 20,
+        "capacity": 600,
+        "maxSlots": 30,
         "stackLimits": {
-          "resource.food": 250
+          "resource.food": 20
         }
       },
       "id": "vehicle.player.supplyCart",

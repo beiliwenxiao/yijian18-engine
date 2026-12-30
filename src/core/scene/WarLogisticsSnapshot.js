@@ -75,6 +75,26 @@ export function applyWarLogisticsSnapshot(snapshot, services = {}) {
       skipped.push(key);
     }
   }
+  // 模块 21：foodLedger 先于 cityAdmin 恢复时，后者的 resources.food 可能仍是旧快照值；
+  // 对已有粮仓的宿主统一以恢复后的粮仓数值重刷只读镜像（无粮仓的裸测试服务不动）。
+  if (services.foodLedger && typeof services.foodLedger.getHostGranaryStats === 'function') {
+    const admin = services.cityAdmin;
+    if (admin && typeof admin.listCities === 'function' && typeof admin.setCityFoodMirror === 'function') {
+      for (const city of admin.listCities()) {
+        if (!city?.id) continue;
+        const hasGranary = (services.foodLedger.listGranaries?.({ hostId: String(city.id) }) || []).length > 0;
+        if (hasGranary) admin.setCityFoodMirror(String(city.id), services.foodLedger.getHostGranaryStats(String(city.id)).food);
+      }
+    }
+    for (const camp of services.foodLedger.listCamps?.() || []) {
+      if (!camp?.campId) continue;
+      const hasGranary = (services.foodLedger.listGranaries?.({ hostId: String(camp.campId) }) || []).length > 0;
+      if (hasGranary && services.foodLedger.camps?.get) {
+        const c = services.foodLedger.camps.get(String(camp.campId));
+        if (c) services.foodLedger._syncHostFoodMirror?.(String(camp.campId));
+      }
+    }
+  }
   return { ok: true, applied, skipped };
 }
 

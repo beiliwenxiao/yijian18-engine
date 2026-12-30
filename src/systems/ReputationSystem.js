@@ -45,13 +45,13 @@ export const DEFAULT_REPUTATION_CONFIG = Object.freeze({
   /**
    * B1 / P30 紧缺城粮食价格系数（20 文档 §5.2）：挂在统一报价 quote 内只乘一次。
    * 仅 buy/sell 且为粮食类物品并带 cityId 时生效；卖价仍受 sellPriceCap（×3）硬顶。
-   * 天数分档：丰产 ≥7 天 0.8 / 平稳 3~7 天 1.0 / 紧缺 1~3 天 1.5 / 饥荒 <1 天 2.5。
+   * 天数分档（模块 21 农时尺度 2026-12-30 修订）：丰产 ≥45 天 0.8 / 平稳 15~45 天 1.0 / 紧缺 5~15 天 1.5 / 饥荒 <5 天 2.5。
    */
   foodSupplyScale: Object.freeze({
     enabled: true,
-    abundantDays: 7,
-    normalDays: 3,
-    tightDays: 1,
+    abundantDays: 45,
+    normalDays: 15,
+    tightDays: 5,
     abundantScale: 0.8,
     normalScale: 1,
     tightScale: 1.5,

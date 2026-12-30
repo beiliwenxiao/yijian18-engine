@@ -232,6 +232,11 @@ export class CampVeinPorterFlow {
     if (typeof ledger._isUncappedStockResource === 'function' && ledger._isUncappedStockResource(key)) {
       return { fits: true, room: Infinity, capacity: camp.capacity, used: 0 };
     }
+    if (key === 'food' && typeof ledger._campFoodStorageRoom === 'function') {
+      // 粮食入专用粮仓（纯数值），按粮仓剩余容量判断，不占通用木铁容积
+      const room = Math.max(0, Math.floor(ledger._campFoodStorageRoom(camp)));
+      return { fits: room >= qty, room, capacity: room, used: 0 };
+    }
     const used = typeof ledger._stockUsedForCapacity === 'function'
       ? ledger._stockUsedForCapacity(camp.stock || {})
       : Object.values(camp.stock || {}).reduce((sum, v) => sum + Math.max(0, num(v, 0)), 0);

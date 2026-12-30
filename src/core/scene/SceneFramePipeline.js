@@ -228,10 +228,13 @@ export class SceneFramePipeline {
     // 采空到期资源点先收集、循环外统一下架：下架（tombstone）会销毁实体并改写
     // 实体集合，不能在 entities 迭代中途执行；尸体衰减由 corpseRuntime 全权负责。
     const depletedDueEntities = [];
+    // 模块 21：开启跨日资源再生时，野外资源不再按现实秒刷新或墙钟 30 秒下架，改由跨日（过夜）按日期差/月配额恢复
+    const dayRegrowEnabled = scene.foodLedgerSystem?.config?.resourceRegrow?.enabled === true || scene.narrativeSupply?.resourceRegrowth?.config?.enabled === true;
     for (const entity of entities) {
       entity.update(deltaTime);
       const resourceNode = entity.getComponent?.('resourceNode');
       if (!resourceNode) continue;
+      if (dayRegrowEnabled && entity.isCorpse !== true) continue;
       if (resourceNode.updateRefresh?.(deltaTime) === true) {
         services.placements?.addPendingResourceNodeState?.(entity.id, resourceNode.serialize());
       } else if (resourceNode.isDisappearDue?.() === true && entity.isCorpse !== true) {

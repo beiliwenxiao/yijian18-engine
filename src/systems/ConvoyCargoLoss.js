@@ -16,9 +16,9 @@
  * 纯函数：不关心载具实体与随机源，便于单测与联网复现（注入 rng）。
  */
 
-export const CART_CARGO_SLOTS = 20;
-export const CART_CARGO_CAPACITY = 5000;
-export const CART_FOOD_STACK_LIMIT = 250;
+export const CART_CARGO_SLOTS = 30;
+export const CART_CARGO_CAPACITY = 600;
+export const CART_FOOD_STACK_LIMIT = 20;
 export const CART_FOOD_ITEM_ID = 'resource.food';
 export const CART_DESTROY_LOSS_MIN = 0.3;
 export const CART_DESTROY_LOSS_MAX = 0.6;

@@ -42,6 +42,8 @@ export class TimeSystem {
   constructor(config = {}) {
     this.enabled = config.enabled !== false;
     this.paused = false;
+    // 模块 21：叙事时钟——光照时段可自然流动到深夜，但到深夜末尾停住不自动跨经济日（跨日只能扎营/过夜/剧情显式推进）
+    this.noAutoDayAdvance = config.noAutoDayAdvance === true;
 
     // 从配置加载各时间段参数
     this.periods = {};
@@ -134,10 +136,15 @@ export class TimeSystem {
   _update(deltaTime) {
     const duration = Math.max(0.001, this.cycleDuration);
     const total = this.elapsed + (Number(deltaTime) || 0);
-    const crossedDays = Math.floor(total / duration);
-    this.elapsed = ((total % duration) + duration) % duration;
-    if (crossedDays > 0) this.currentDay += crossedDays;
-    else if (crossedDays < 0) this.currentDay = Math.max(1, this.currentDay + crossedDays);
+    if (this.noAutoDayAdvance && total >= duration) {
+      // 停在深夜末尾不自动跨日；经济日只由显式 setCurrentDay/advanceDays/扎营推进改变
+      this.elapsed = Math.max(0, duration - 0.001);
+    } else {
+      const crossedDays = Math.floor(total / duration);
+      this.elapsed = ((total % duration) + duration) % duration;
+      if (crossedDays > 0) this.currentDay += crossedDays;
+      else if (crossedDays < 0) this.currentDay = Math.max(1, this.currentDay + crossedDays);
+    }
 
     // 当前时间段和下一个时间段的 lerp
     const info = this._getPeriodAt(this.elapsed);

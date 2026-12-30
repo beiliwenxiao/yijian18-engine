@@ -613,8 +613,9 @@ function applySceneSaveState(data) {
     this._firedPickups = new Set(data.firedPickups || []);
     this._clearedGroups = new Set(data.clearedGroups || []);
     this.s09RefugeeCoordinator.restoreUnauthorizedHarvestOperations(data.gatheringPolicyOperations);
+    const storyStateNow = this.gameLoader?.blackboard?.get?.('storyState') || {};
     const restoredStoryDay = Math.max(1, Math.floor(Number(
-      this.gameLoader?.blackboard?.get?.('storyState')?.currentDay
+      storyStateNow.day != null ? storyStateNow.day : storyStateNow.currentDay
     ) || 1));
     if (data.timeState != null && this.timeSystem?.deserialize?.(data.timeState) !== true) {
       return failure('timeState', '昼夜状态恢复失败', 'timeStateRestoreFailed');

@@ -118,7 +118,7 @@ export class PlayerConvoyFlow {
       seats: [],
       team: 'yellow_turban',
       position: { x: Number(anchor.x) + 36, y: Number(anchor.y) + 48 },
-      // 单车载粮 5000（20 槽、货舱内粮食单堆上限 250），与背包实用粮量拉开梯度；背包自身堆叠仍 99
+      // 全链统一 20 斗一格：单车 30 格 × 20 = 600 斗（1000 人军团日耗 100 斗可支 6 天）；背包同为 20 斗/格
       cargo: {
         capacity: Number(definition.cargo?.capacity) || CART_CARGO_CAPACITY,
         maxSlots: Number(definition.cargo?.maxSlots) || CART_CARGO_SLOTS,
@@ -227,9 +227,34 @@ export class PlayerConvoyFlow {
       return { ok: true, skipped: true, day: currentDay };
     }
     this._forageSettledDay = currentDay;
+    const demand = this.horses.size * HORSE_DAILY_FORAGE;
+    // 模块 21：接入统一物资折算链时，挽马草料从「通用仓→运粮车→背包」链自动折抵，不再只扣玩家背包
+    const chain = scene.supplyChain || scene.foodLedgerSystem?.supplyChain || null;
+    if (chain) {
+      const armyId = scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || null;
+      const res = chain.consume({ armyId, kind: 'forage', amount: demand, reason: 'cartHorseForage' });
+      const consumed = Math.min(demand, Math.max(0, Number(res?.consumed) || 0));
+      if (consumed >= demand) {
+        this._forageShortStreak = 0;
+        return { ok: true, day: currentDay, consumed, demand };
+      }
+      this._forageShortStreak += 1;
+      scene._showScreenTip?.(`草料短缺：${this.horses.size} 匹挽马今日缺草 ${demand - consumed}，请补充草料到粮仓、通用仓或运粮车。`, { title: '草料' });
+      if (this._forageShortStreak >= HORSE_SHORT_DESERT_DAYS) {
+        const lastId = [...this.horses.keys()].pop();
+        const entry = lastId ? this.horses.get(lastId) : null;
+        if (entry) {
+          scene.context?.systems?.vehicle?.unregisterVehicle?.(entry.entity);
+          scene.entityStore?.remove?.(entry.entity);
+          this.horses.delete(lastId);
+          this._forageShortStreak = 0;
+          scene._showScreenTip?.('挽马连日缺草，脱力走丢了。', { title: '草料' });
+        }
+      }
+      return { ok: true, day: currentDay, consumed, demand, shortage: demand - consumed };
+    }
     const inventory = scene.playerEntity?.getComponent?.('inventory');
     if (!inventory) return { ok: false, code: 'inventoryUnavailable', day: currentDay };
-    const demand = this.horses.size * HORSE_DAILY_FORAGE;
     const have = Math.max(0, Number(inventory.getItemCount?.(FORAGE_ITEM_ID)) || 0);
     const consumed = Math.min(have, demand);
     if (consumed > 0) inventory.removeItem?.(FORAGE_ITEM_ID, consumed);
@@ -647,7 +672,7 @@ export class PlayerConvoyFlow {
       cargo: {
         items: summarize(entry.cargo),
         total: entry.cargo.getUsedSlotCount?.() || 0,
-        capacity: CART_CARGO_SLOTS
+        capacity: Number(entry.cargo.maxSlots) || CART_CARGO_SLOTS
       },
       statusMessage,
       statusType

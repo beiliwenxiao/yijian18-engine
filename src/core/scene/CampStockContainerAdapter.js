@@ -79,7 +79,17 @@ export class CampStockContainerAdapter {
       if (!resource) continue;
       stock[resource] = Math.max(0, Math.floor(toNumber(entry?.quantity, 0)));
     }
-    camp.stock = stock;
+    // 模块 21：粮写回粮仓数值并同步只读镜像，非粮仍写 camp.stock（避免后续粮仓变动冲掉 loadItems 写入的粮）
+    const nonFood = {};
+    for (const [k, v] of Object.entries(stock)) {
+      if (k !== 'food') nonFood[k] = v;
+    }
+    camp.stock = { ...(camp.stock || {}), ...nonFood };
+    if (typeof this.foodLedger.setHostGranaryFood === 'function') {
+      this.foodLedger.setHostGranaryFood(this.campId, stock.food || 0);
+    } else {
+      camp.stock.food = stock.food || 0;
+    }
     return { ok: true, camp: this.getCamp() };
   }
 

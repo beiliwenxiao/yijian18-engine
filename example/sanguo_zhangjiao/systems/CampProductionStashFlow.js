@@ -496,7 +496,6 @@ export class CampProductionStashFlow {
     if (!existing) return;
     const level = Math.max(1, Math.floor(Number(explicitLevel || existing.level) || 1));
     const logistics = host.logisticsConfig || {};
-    const granaryBonus = Math.max(0, Math.floor(Number(logistics.granaryCapacityBonus) || 500));
     const perBarracks = Math.max(0, Math.floor(Number(logistics.garrisonPerBarracks) || 100));
     const templateCampId = host.defaultCampId || 'camp.s02.field';
     const isTemplateCamp = id === templateCampId;
@@ -564,10 +563,30 @@ export class CampProductionStashFlow {
       stock: null,
       ownerArmyId: existing.ownerArmyId != null ? existing.ownerArmyId : (host._getPlayerArmyId?.() || null),
       ownerFactionId: existing.ownerFactionId || 'player',
-      extraCapacity: granaryCount * granaryBonus,
+      // 粮仓容量与通用仓解耦：粮仓不再给通用仓叠加座数 bonus；每座粮仓独立按自身等级定容量
+      extraCapacity: 0,
       garrisonCapacity: baseGarrison + barracksCount * perBarracks + tentBonus,
       baseCapacity
     });
+    // 同步专用粮仓台账（按存活粮仓建筑 siteId 对账：新建完工登记 L1 空粮仓，建筑被毁移除粮仓实体）
+    if (typeof ledger.syncCampGranaries === 'function') {
+      const granarySiteIds = new Set();
+      for (const placementId of fixedGranaryIds) {
+        if (host._placementAlive(placementId)) granarySiteIds.add(placementId);
+      }
+      for (const [siteKey, info] of Object.entries(campState.buildings || {})) {
+        if (info?.key === 'granary' && info?.destroyed !== true) granarySiteIds.add(String(siteKey));
+      }
+      let runtimeList = [];
+      try { runtimeList = scene.context?.services?.placements?.getPlacements?.() || []; } catch { runtimeList = []; }
+      for (const placement of runtimeList) {
+        const objectKey = String(placement?.blueprintObjectKey || '');
+        if (placement?.blueprintInstanceId === `camp:${id}` && /granary/i.test(objectKey) && placement?.id != null) {
+          granarySiteIds.add(String(placement.id));
+        }
+      }
+      ledger.syncCampGranaries({ campId: id, siteIds: [...granarySiteIds] });
+    }
     scene.syncCampContainers?.();
   }
 

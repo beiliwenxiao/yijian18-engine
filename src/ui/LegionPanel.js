@@ -687,7 +687,8 @@ export class LegionPanel extends UIElement {
         + PADDING_X * 2;
     }
     let height = TITLE_HEIGHT + TAB_BAR_HEIGHT + SECTION_GAP;
-    if (supplies) height += ROW_HEIGHT;
+    // 模块 21：注入 forage 时追加「草料/链上可用粮」一行；未注入 forage 的旧测试高度逐像素不变
+    if (supplies) height += ROW_HEIGHT * (supplies.forage != null ? 2 : 1);
     height += MERGED_ROW_HEIGHT;
     if (info && this._expanded === true) {
       const rows = Math.ceil(generals.length / GENERAL_COLUMNS);
@@ -1610,6 +1611,20 @@ export class LegionPanel extends UIElement {
       ctx.fillStyle = VALUE_COLOR;
       ctx.fillText(`${meritAmount}`, third + 30, cursorY + ROW_HEIGHT / 2);
       cursorY += ROW_HEIGHT;
+      if (supplies.forage != null) {
+        const forage = Math.max(0, Math.floor(Number(supplies.forage) || 0));
+        const chainFood = supplies.chainFood != null ? Math.max(0, Math.floor(Number(supplies.chainFood) || 0)) : food;
+        ctx.fillStyle = LABEL_COLOR;
+        ctx.fillText('草料', rowLeft, cursorY + ROW_HEIGHT / 2);
+        ctx.fillStyle = VALUE_COLOR;
+        ctx.fillText(`${forage}`, rowLeft + 30, cursorY + ROW_HEIGHT / 2);
+        ctx.fillStyle = LABEL_COLOR;
+        ctx.fillText('链粮', second, cursorY + ROW_HEIGHT / 2);
+        ctx.fillStyle = VALUE_COLOR;
+        const daysText = Number.isFinite(supplies.daysOfFood) ? `（约${supplies.daysOfFood}日）` : '';
+        ctx.fillText(`${chainFood}${daysText}`, second + 30, cursorY + ROW_HEIGHT / 2);
+        cursorY += ROW_HEIGHT;
+      }
     }
 
     // 军团单行：(旗帜)军团名 存活/上限 ▪状态  [展开详情▼]

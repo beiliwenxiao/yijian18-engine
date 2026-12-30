@@ -185,6 +185,8 @@ export function computeCityProduction(city, {
     for (const site of citySites) {
       const resource = toLedgerResourceKey(site.resourceKey || site.itemId || '');
       if (!resource) continue;
+      // 模块 21：季收模式开启时农场 food 不走日薪式日产，改由农时模块在春/秋收获窗口集中入粮仓
+      if (resource === 'food' && (site.kind === 'farm' || !site.kind) && config?.seasonalFood === true) continue;
       const state = resourceSiteStates && resourceSiteStates[site.id] ? resourceSiteStates[site.id] : null;
       const ownerFactionId = state?.ownerFactionId ?? site.initialOwnerFactionId ?? city?.factionId ?? null;
       const controlled = ownerFactionId != null && city?.factionId != null
@@ -342,7 +344,8 @@ export class CityAdministrationService {
     commitCities = null,
     readResourceSiteStates = null,
     commitResourceSiteStates = null,
-    initialFactionById = null
+    initialFactionById = null,
+    foodStore = null
   } = {}) {
     this.config = mergeConfig(config);
     this.constructionDefinitions = Array.isArray(constructionDefinitions) ? constructionDefinitions : [];
@@ -381,6 +384,8 @@ export class CityAdministrationService {
     /** @type {Map<string, Object>} campId → { campId, sceneId, storageContainerId, resources, recruitable, laidAt } */
     this.camps = new Map();
     this.playerResources = normalizeResourceMap(playerResources);
+    /** 模块 21 宿主粮仓存取适配器（{ getFood(cityId), consumeFood(cityId, amount), addFood(cityId, amount) }）；null 时回退 city.resources.food 原逻辑 */
+    this.foodStore = foodStore || null;
     for (const city of Array.isArray(cities) ? cities : []) this.setCity(city);
     for (const camp of Array.isArray(camps) ? camps : []) this.registerCamp(camp);
   }
@@ -410,6 +415,36 @@ export class CityAdministrationService {
 
   getCity(cityId) {
     return clone(this.cities.get(String(cityId || '')) || null);
+  }
+
+  /** 粮仓只读镜像写回（O(1) 直接改内存，不做全量 commitCities 深拷贝；跨日日结 commit 时一并落盘）。 */
+  setCityFoodMirror(cityId, value) {
+    const city = this.cities.get(String(cityId || ''));
+    if (!city) return false;
+    city.resources = city.resources || {};
+    city.resources.food = Math.max(0, Math.round((Number(value) || 0) * 1000) / 1000);
+    return true;
+  }
+
+  _consumeCityFood(city, amount) {
+    const need = Math.max(0, num(amount, 0));
+    if (need <= 0) return 0;
+    if (this.foodStore) return Math.max(0, num(this.foodStore.consumeFood(city.id, need), 0));
+    const available = num(city.resources.food, 0);
+    const consumed = Math.min(available, need);
+    city.resources.food = available - consumed;
+    return consumed;
+  }
+
+  _addCityFood(city, amount) {
+    const value = Math.max(0, num(amount, 0));
+    if (value <= 0) return 0;
+    if (this.foodStore) {
+      const r = this.foodStore.addFood(city.id, value);
+      return typeof r === 'number' ? Math.max(0, r) : Math.max(0, num(r?.stored, 0));
+    }
+    city.resources.food = num(city.resources.food, 0) + value;
+    return value;
   }
 
   listCities({ factionId = null } = {}) {
@@ -480,14 +515,18 @@ export class CityAdministrationService {
         }
         city.production = { ...production };
         for (const [resource, amount] of Object.entries(production)) {
-          city.resources[resource] = Math.max(0, num(city.resources[resource], 0) + amount);
+          if (resource === 'food' && this.foodStore) {
+            this._addCityFood(city, amount);
+          } else {
+            city.resources[resource] = Math.max(0, num(city.resources[resource], 0) + amount);
+          }
         }
-        // 人口日常粮耗（先收后支）
+        // 人口日常粮耗（先收后支）：优先吃城池粮仓数值，粮仓为 0 时由粮仓链/注入 foodStore 决定
         const population = normalizePopulation(city, this.config.population);
         const dailyUpkeep = Math.ceil(Math.max(0, population.total * num(this.config.population.dailyFoodPerCapita, 0.01)));
-        const foodBeforeUpkeep = Math.max(0, num(city.resources.food, 0));
-        const consumedUpkeep = Math.min(foodBeforeUpkeep, dailyUpkeep);
-        city.resources.food = foodBeforeUpkeep - consumedUpkeep;
+        const foodBeforeUpkeep = Math.max(0, num(this.foodStore ? this.foodStore.getFood(city.id) : city.resources.food, 0));
+        const consumedUpkeep = this._consumeCityFood(city, dailyUpkeep);
+        if (!this.foodStore) city.resources.food = foodBeforeUpkeep - consumedUpkeep;
         const foodShortfall = dailyUpkeep - consumedUpkeep;
         // 产业明细与自然修复（归属本城且无剧情损毁标记才日结自修）
         const siteRecoveryPerDay = Math.max(0, num(this.config.production.siteRecoveryPerDay, 0.05));
@@ -510,8 +549,11 @@ export class CityAdministrationService {
             storyDamageTag: state.storyDamageTag || null,
             ownerFactionId: state.ownerFactionId != null ? state.ownerFactionId : null,
             controlled,
+            seasonal: this.config.production?.seasonalFood === true && site.kind === 'farm',
             rawYield: Math.round(rawYield * 100) / 100,
-            currentDaily: Math.round(rawYield * moraleMultiplier * levelMultiplier)
+            currentDaily: (this.config.production?.seasonalFood === true && site.kind === 'farm')
+              ? 0
+              : Math.round(rawYield * moraleMultiplier * levelMultiplier)
           });
           if (controlled && !state.storyDamageTag && damageRatio > 0 && siteRecoveryPerDay > 0) {
             const nextDamage = Math.max(0, Math.round((damageRatio - siteRecoveryPerDay) * 10000) / 10000);
@@ -554,10 +596,7 @@ export class CityAdministrationService {
           for (const entry of garrisonSupplies) {
             if (String(entry?.cityId) !== cityId) continue;
             const need = Math.max(0, num(entry.foodCost, 0));
-            const available = num(city.resources.food, 0);
-            const consumed = Math.min(available, need);
-            city.resources.food = available - consumed;
-            supplyFood += consumed;
+            supplyFood += this._consumeCityFood(city, need);
           }
         }
         changes.push({
@@ -625,10 +664,7 @@ export class CityAdministrationService {
         for (const entry of garrisonSupplies) {
           if (String(entry?.cityId) !== String(city.id)) continue;
           const need = Math.max(0, num(entry.foodCost, 0));
-          const available = num(city.resources.food, 0);
-          const consumed = Math.min(available, need);
-          city.resources.food = available - consumed;
-          supplyFood += consumed;
+          supplyFood += this._consumeCityFood(city, need);
         }
       }
       changes.push({
@@ -675,8 +711,9 @@ export class CityAdministrationService {
       return { ok: false, code: 'reliefAlreadyUsedToday', day: currentDay };
     }
     const cost = Math.max(0, num(this.config.morale.reliefFoodCost, 20));
-    if (num(city.resources.food, 0) < cost) return { ok: false, code: 'insufficientFood', required: cost };
-    city.resources.food = num(city.resources.food, 0) - cost;
+    const currentFood = this.foodStore ? this.foodStore.getFood(city.id) : num(city.resources.food, 0);
+    if (num(currentFood, 0) < cost) return { ok: false, code: 'insufficientFood', required: cost };
+    this._consumeCityFood(city, cost);
     const before = num(city.morale, 60);
     city.morale = clamp(before + num(this.config.morale.relief, 5), this.config.morale.min, this.config.morale.max);
     city.lastReliefDay = currentDay;
@@ -866,11 +903,20 @@ export class CityAdministrationService {
       if (winner) {
         const ratio = clamp(num(this.config.capture.transferRatio, 0.5), 0, 1);
         for (const [resource, amount] of Object.entries(city.resources)) {
+          if (resource === 'food' && this.foodStore) continue; // 粮食统一在下方走粮仓扣加，不直接改镜像
           const move = Math.floor(num(amount, 0) * ratio);
           if (move <= 0) continue;
           city.resources[resource] = num(amount, 0) - move;
           winner.resources[resource] = num(winner.resources[resource], 0) + move;
           transferred[resource] = move;
+        }
+        if (this.foodStore) {
+          const foodMove = Math.floor(Math.max(0, num(this.foodStore.getFood(city.id), 0)) * ratio);
+          if (foodMove > 0) {
+            this._consumeCityFood(city, foodMove);
+            this._addCityFood(winner, foodMove);
+            transferred.food = foodMove;
+          }
         }
       }
     }

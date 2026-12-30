@@ -107,6 +107,7 @@
     },
     "time": {
       "enabled": true,
+      "noAutoDayAdvance": true,
       "periods": {
         "dawn": {
           "darknessOpacity": 0.25
@@ -527,11 +528,11 @@
         "costs": [
           {
             "itemId": "resource.wood",
-            "quantity": 16
+            "quantity": 40
           },
           {
             "itemId": "resource.iron",
-            "quantity": 6
+            "quantity": 10
           }
         ],
         "duration": 70,
@@ -3847,7 +3848,8 @@
     },
     "production": {
       "siteRecoveryPerDay": 0.05,
-      "hinterlandMode": "sites"
+      "hinterlandMode": "sites",
+      "seasonalFood": true
     },
     "market": {
       "playerFactionId": "yellow_turban",
@@ -4018,9 +4020,9 @@
   "reputation": {
     "foodSupplyScale": {
       "enabled": true,
-      "abundantDays": 7,
-      "normalDays": 3,
-      "tightDays": 1,
+      "abundantDays": 45,
+      "normalDays": 15,
+      "tightDays": 5,
       "abundantScale": 0.8,
       "normalScale": 1,
       "tightScale": 1.5,
@@ -4038,17 +4040,74 @@
     "armySupplyCap": 100,
     "autoResupplyFromCamp": true,
     "campSpoil": {
-      "baseRate": 0.003,
-      "extraRate": 0.004,
-      "highDays": 25,
-      "minDailyNeed": 5,
-      "thresholdDays": 10,
-      "topExtraRate": 0.012
+      "baseRate": 0.0005,
+      "extraRate": 0.0015,
+      "midThresholdRatio": 0.5
     },
     "campStorage": {
       "base": 500,
       "max": 2000,
       "perLevel": 250
+    },
+    "granary": {
+      "fallbackStep": 12000,
+      "forageCapRatio": 0.5,
+      "officialSlotsPerCity": 4,
+      "officialInitialCount": 3,
+      "officialGranaryLevel": 2,
+      "buildCosts": [
+        { "itemId": "resource.wood", "quantity": 40 },
+        { "itemId": "resource.iron", "quantity": 10 }
+      ],
+      "levelCapacities": {
+        "1": 6000,
+        "2": 12000,
+        "3": 30000
+      },
+      "upgradeCosts": {
+        "2": [
+          { "itemId": "resource.wood", "quantity": 120 },
+          { "itemId": "resource.iron", "quantity": 20 }
+        ],
+        "3": [
+          { "itemId": "resource.wood", "quantity": 300 },
+          { "itemId": "resource.iron", "quantity": 40 }
+        ]
+      }
+    },
+    "agriculture": {
+      "seasonal": true,
+      "seedInitialCityReserve": true,
+      "daysPerMonth": 30,
+      "monthsPerSeason": 3,
+      "startCalendarDay": 91,
+      "springHarvest": { "fromDay": 75, "toDay": 90 },
+      "autumnHarvest": { "fromDay": 225, "toDay": 240 },
+      "defaultHarvestYield": 9000,
+      "growthPerDay": 0.03,
+      "initialReserveDays": 90,
+      "razeGrowthLoss": 0.4
+    },
+    "marchFatigue": {
+      "minTroops": 100,
+      "distancePerStage": 1200,
+      "moraleDrainPerStage": 2,
+      "campRestExtraMorale": 5
+    },
+    "resourceRegrow": {
+      "enabled": true,
+      "gameRegrowDays": 4,
+      "herdCaps": { "large": 64, "medium": 36, "small": 18 },
+      "herdBatchSize": { "large": 4, "medium": 3, "small": 2 },
+      "gameMigrateDays": 12,
+      "plantRegrowDays": 12,
+      "mineralMonthlyRegenRatio": 0.35,
+      "mineralMonthlyRegenMin": 10,
+      "sleepAllowedPeriods": ["dusk", "night", "lateNight"]
+    },
+    "horseForage": {
+      "perHorsePerDay": 2,
+      "shortDays": 2
     },
     "campUpgrade": {
       "emergencyMoraleThreshold": 50,
@@ -4132,6 +4191,7 @@
     "fields": [
       {
         "dailyYield": 200,
+        "harvestYield": 12000,
         "fieldId": "field.guangzong",
         "name": "广宗屯田",
         "ownerFactionId": "han_government",

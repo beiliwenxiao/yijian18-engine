@@ -227,7 +227,11 @@ function initializeGameLoader() {
       this.gameLoader = gameLoader;
       const placementResult = await placementRuntime.spawnLoadedChunks();
       if (placementResult?.ok === false) throw gameLoader.createValidationError(placementResult.errors || []);
-      const storyDay = gameLoader.blackboard?.get?.('storyState')?.currentDay;
+      const story = gameLoader.blackboard?.get?.('storyState') || {};
+      const storyDay = story.day != null ? story.day : story.currentDay;
+      if (story.day == null && storyDay != null) {
+        gameLoader.blackboard?.set?.('storyState', { ...story, day: Math.max(1, Math.floor(Number(storyDay) || 1)) });
+      }
       this.timeSystem?.setCurrentDay?.(storyDay);
       this._sceneTriggerBindings?.setTriggerSystem(gameLoader.triggerSystem);
       this._sceneTriggerBindings?.setEventJournal(

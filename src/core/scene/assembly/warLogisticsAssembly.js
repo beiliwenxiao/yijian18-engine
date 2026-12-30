@@ -41,9 +41,20 @@ function adjustCityFoodAndMorale(ctx, cityId, foodDelta, { moraleCost = 0, reaso
   const cityAdmin = ctx.cityAdministrationService;
   const city = cityAdmin?.getCity?.(key) || null;
   if (city) {
-    const beforeFood = Math.max(0, Math.floor(Number(city.resources?.food) || 0));
-    const taken = foodDelta < 0 ? Math.min(beforeFood, Math.floor(-foodDelta)) : 0;
-    const nextFood = foodDelta < 0 ? beforeFood - taken : beforeFood + Math.max(0, Math.floor(foodDelta));
+    // 模块 21：城粮扣加统一走粮仓数值并同步镜像（adjustCityFoodAndMorale 用于 forage 等城粮转移）
+    const ledger = ctx.foodLedgerSystem;
+    let taken = 0;
+    let nextFood = 0;
+    if (ledger) {
+      if (foodDelta < 0) taken = ledger.drawHostGranaryFood(String(city.id), Math.floor(-foodDelta));
+      else if (foodDelta > 0) ledger.storeHostGranaryFood(String(city.id), Math.floor(foodDelta));
+      nextFood = ledger.getHostGranaryStats(String(city.id)).food;
+      cityAdmin.setCityFoodMirror?.(String(city.id), nextFood);
+    } else {
+      const beforeFood = Math.max(0, Math.floor(Number(city.resources?.food) || 0));
+      taken = foodDelta < 0 ? Math.min(beforeFood, Math.floor(-foodDelta)) : 0;
+      nextFood = foodDelta < 0 ? beforeFood - taken : beforeFood + Math.max(0, Math.floor(foodDelta));
+    }
     let moraleApplied = 0;
     if (moraleCost > 0 && typeof cityAdmin.applyMoraleChange === 'function') {
       const mr = cityAdmin.applyMoraleChange({ cityId: key, delta: -moraleCost, reason });
@@ -100,6 +111,53 @@ function supplyFromReachableSourceNode(ctx, armyId, laneScaledWant) {
     return res?.ok ? Math.max(0, Math.floor(Number(res.delivered?.food) || 0)) : 0;
   }
   return adjustCityFoodAndMorale(ctx, nodeId, -want, { moraleCost: 0 }).taken;
+}
+
+/** 粮仓升级材料扣除器：先扣营地通用仓数字池 camp.stock（与 D4-A 材料同源），余缺扣玩家背包；先验总量再扣，不足不动库存。 */
+function consumeGranaryUpgradeMaterials(ctx, { campId = null, hostId = null, hostKind = 'camp', costs = [] } = {}) {
+  const ledger = ctx.foodLedgerSystem;
+  const hid = hostId != null ? String(hostId) : (campId != null ? String(campId) : null);
+  const camp = hid != null ? ledger?.camps?.get?.(hid) : null;
+  const cityAdmin = ctx.cityAdministrationService;
+  const city = hostKind === 'city' && hid != null ? cityAdmin?.cities?.get?.(String(hid)) : null;
+  if (!camp && !city) return false;
+  if (!Array.isArray(costs) || costs.length === 0) return false;
+  const playerInv = ctx.scene.playerEntity?.getComponent?.('inventory') || null;
+  const cityPoolGet = key => (city ? Math.max(0, Math.floor(Number(city.resources?.[key]) || 0)) : 0);
+  const getBagCount = itemId => {
+    if (typeof playerInv?.getItemCount === 'function') return Math.max(0, Math.floor(Number(playerInv.getItemCount(itemId)) || 0));
+    return 0;
+  };
+  const stockKey = itemId => String(itemId || '').replace(/^resource\./, '');
+  const merged = new Map();
+  for (const entry of costs) {
+    const itemId = String(entry?.itemId || '');
+    const need = Math.max(0, Math.floor(Number(entry?.quantity) || 0));
+    if (!itemId || need <= 0) continue;
+    merged.set(itemId, (merged.get(itemId) || 0) + need);
+  }
+  // 先验后扣（同步代码无并发，校验通过必足额扣除）
+  for (const [itemId, need] of merged) {
+    const key = stockKey(itemId);
+    const poolHave = camp ? Math.max(0, Math.floor(Number(camp.stock?.[key]) || 0)) : cityPoolGet(key);
+    const have = poolHave + getBagCount(itemId);
+    if (have < need) return false;
+  }
+  for (const [itemId, need] of merged) {
+    let left = need;
+    const key = stockKey(itemId);
+    const inCamp = camp ? Math.max(0, Math.floor(Number(camp.stock?.[key]) || 0)) : cityPoolGet(key);
+    const fromCamp = Math.min(inCamp, left);
+    if (fromCamp > 0) {
+      if (camp) camp.stock[key] = inCamp - fromCamp;
+      else if (city) city.resources[key] = inCamp - fromCamp;
+      left -= fromCamp;
+    }
+    if (left > 0 && playerInv && typeof playerInv.removeItem === 'function') {
+      playerInv.removeItem(itemId, left);
+    }
+  }
+  return true;
 }
 
 /** 就地抢掠来源适配器实例（每 FoodLedgerSystem 装配一份，闭包实时读 ctx 上的运行服务）。 */
@@ -230,6 +288,7 @@ export function configureWarLogistics(ctx) {
         },
         resolveFieldOwner: fieldId => scene.worldRouteLayer?.getOwner?.(String(fieldId)) ?? null,
         resolveForageSource: createWorldForageSource(ctx, ctx.logisticsConfig),
+        consumeGranaryCosts: req => consumeGranaryUpgradeMaterials(ctx, req),
         onEvent: ctx.logisticsConfig.onEvent
       });
       // 结算/存取后把 supply/morale/manpower 回写到行军单位（单一事实源仍是账本）。

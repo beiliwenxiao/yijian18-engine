@@ -21,8 +21,8 @@ import {
 } from '../src/systems/ConvoyCargoLoss.js';
 
 describe('resolveConvoyCargoLoss', () => {
-  it('运输车 20 栏，击毁 30%~60%，烧毁 90% 以上', () => {
-    assert.equal(CART_CARGO_SLOTS, 20);
+  it('运输车 30 栏（20 斗/格共 600 斗），击毁 30%~60%，烧毁 90% 以上', () => {
+    assert.equal(CART_CARGO_SLOTS, 30);
     assert.equal(CART_DESTROY_LOSS_MIN, 0.3);
     assert.equal(CART_DESTROY_LOSS_MAX, 0.6);
     assert.equal(CART_BURN_LOSS_MIN, 0.9);

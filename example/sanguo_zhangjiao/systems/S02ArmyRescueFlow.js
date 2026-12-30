@@ -325,11 +325,36 @@ export class S02ArmyRescueCoordinator {
       // 张角交托补给（story.s02.supply.granted）之前不显示资源读数
       if (story.s02SupplyGranted !== true) return null;
       const inventory = scene.playerEntity?.getComponent?.('inventory');
-      if (!inventory?.getLedgerCount) return null;
+      if (!inventory) return null;
+      const merit = Math.max(0, Math.floor(Number(scene.militaryMeritSystem?.getAmount?.()) || 0));
+      // 模块 21：军粮=粮食、军饷=铜钱同概念，展示去重后的实持总量（粮仓+背包实物+车队+通用仓），链可用另列
+      const chain = scene.supplyChain || scene.foodLedgerSystem?.supplyChain || null;
+      if (chain) {
+        const armyId = this._playerArmyId() || scene.playerArmyId || null;
+        const ownHostIds = [];
+        const ledger = scene.foodLedgerSystem;
+        if (ledger?.camps) {
+          for (const camp of ledger.camps.values()) {
+            if (camp?.ownerFactionId === 'player' || camp?.ownerArmyId != null) ownHostIds.push(String(camp.campId));
+          }
+        }
+        const summary = chain.summarizeScope({
+          armyIds: armyId ? [String(armyId)] : [], hostIds: ownHostIds, includePlayerPack: true, label: 'player-total'
+        });
+        return {
+          food: Math.floor(Number(summary.owned?.food) || 0),
+          copper: Math.floor(Number(summary.owned?.copper) || 0),
+          forage: Math.max(0, Math.floor(Number(summary.owned?.forage) || 0)),
+          chainFood: Math.floor(Number(summary.chainAvailable?.food) || 0),
+          daysOfFood: summary.daysOfFood,
+          merit
+        };
+      }
+      const foodItems = typeof inventory.getItemCount === 'function' ? inventory.getItemCount('resource.food') : 0;
       return {
-        food: inventory.getLedgerCount('resource.food') || 0,
-        copper: inventory.getLedgerCount('currency.copper') || 0,
-        merit: Math.max(0, Math.floor(Number(scene.militaryMeritSystem?.getAmount?.()) || 0))
+        food: foodItems,
+        copper: inventory.getLedgerCount ? (inventory.getLedgerCount('currency.copper') || 0) : 0,
+        merit
       };
     };
     this._armyBadge = () => {

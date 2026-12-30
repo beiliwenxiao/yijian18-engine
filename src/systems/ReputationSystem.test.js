@@ -97,23 +97,23 @@ describe('ReputationSystem 报价（R3）', () => {
 });
 
 describe('ReputationSystem B1 紧缺城粮食价格系数（P30）', () => {
-  it('四档阈值：≥7 天 0.8 / 3~7 天 1.0 / 1~3 天 1.5 / <1 天 2.5；无效天数不乘', () => {
-    expect(resolveFoodSupplyTier(10).scale).toBe(0.8);
-    expect(resolveFoodSupplyTier(7).scale).toBe(0.8);
-    expect(resolveFoodSupplyTier(6.9).scale).toBe(1);
-    expect(resolveFoodSupplyTier(3).scale).toBe(1);
-    expect(resolveFoodSupplyTier(2.9).scale).toBe(1.5);
-    expect(resolveFoodSupplyTier(1).scale).toBe(1.5);
-    expect(resolveFoodSupplyTier(0.99).scale).toBe(2.5);
+  it('四档阈值（模块 21 农时尺度）：≥45 天 0.8 / 15~45 天 1.0 / 5~15 天 1.5 / <5 天 2.5；无效天数不乘', () => {
+    expect(resolveFoodSupplyTier(50).scale).toBe(0.8);
+    expect(resolveFoodSupplyTier(45).scale).toBe(0.8);
+    expect(resolveFoodSupplyTier(44.9).scale).toBe(1);
+    expect(resolveFoodSupplyTier(15).scale).toBe(1);
+    expect(resolveFoodSupplyTier(14.9).scale).toBe(1.5);
+    expect(resolveFoodSupplyTier(5).scale).toBe(1.5);
+    expect(resolveFoodSupplyTier(4.99).scale).toBe(2.5);
     expect(resolveFoodSupplyTier(null).scale).toBe(1);
   });
 
   it('quote 仅对带 cityId 的粮食买卖生效；买价下限 1；卖价硬顶不超基础价 ×3', () => {
-    let days = 10;
+    let days = 60;
     const system = new ReputationSystem({ resolveFoodSupplyDays: () => days });
 
     expect(system.quote({ kind: 'buy', basePrice: 100, cityId: 'c1', itemId: 'resource.food' }).price).toBe(80);
-    days = 2;
+    days = 8;
     expect(system.quote({ kind: 'buy', basePrice: 100, cityId: 'c1', itemId: 'resource.food' }).price).toBe(150);
     days = 0.2;
     expect(system.quote({ kind: 'buy', basePrice: 100, cityId: 'c1', itemId: 'resource.food' }).price).toBe(250);

@@ -5,6 +5,8 @@
 > 上游关联：[09-food-logistics-economy.md](09-food-logistics-economy.md)（模块 9 原始骨架）、[decisions.md](decisions.md)（P13~P17、P25、P29、P30）
 > 拍板原话：「先记录方案，按推荐的 A1 和 B1 来。要做第一批和第二批的补漏」
 > 优先级约定：本文件与 09 文档冲突处以本文件为准；**P14（允许抢村）、P15（散兵池 30 日招回）、P13（饥荒喂民心）、自建仓免粮道、P25（卖价上限 ×3 且不防倒卖）、12-08 任务奖励实物入包等既定拍板一律不推翻。**
+>
+> **2026-12-30 后续定稿提示**：粮仓/通用仓关系、粮食消耗链、农时季收、野外资源刷新与推日方式、草料入仓及总量展示的最新定稿已记录在 **[21-narrative-time-unified-supply.md](21-narrative-time-unified-supply.md)（P31~P37，状态：已记录待实施）**。本文件后续涉及「通用仓散粮兜底池」「每夜自然跨日结算」「农田日薪日结进 `city.resources.food`」「`campSpoil` 按通用仓口径」等口径若与模块 21 冲突，**一律以模块 21 为准**。当前工作区 12 个未提交文件属于 20 文档末期（方案 A 造价 + 20 斗/格 + 粮仓实体分离）的未测试中间实现，后续实施模块 21 时需在其基础上按模块 21 §7 调整。
 
 ---
 
@@ -65,23 +67,26 @@
 
 ### 3.3 整车货损按总量分摊 + 单车载量与货舱堆叠上限
 
+> **2026-12-30 斗口径定稿提示**：粮草单位已统一为 **1 粮 = 1 斗 = 10 人日步兵口粮**（步兵/弓 0.1、骑兵 0.2 斗/人·日，100 人日耗 10 斗、1000 人日耗 100 斗，由 `576be5d7` 落地）。本节及以下出现的旧「5000 车容 / 250 堆叠 / 日耗 800」数字为历史初版记录，**现行实装以本节末尾「§4.4 斗口径储运与损耗适配」为准**。
+
 - **`resolveConvoyCargoLoss`（`ConvoyCargoLoss.js`）**：
-  - 比例常量不动（击毁 0.3~0.6、烧毁 0.9~1.0，`CART_CARGO_SLOTS = 20`）。
-  - 新增导出常量：`CART_CARGO_CAPACITY = 5000`、`CART_FOOD_STACK_LIMIT = 250`、`CART_FOOD_ITEM_ID = 'resource.food'`。
+  - 比例常量不动（击毁 0.3~0.6、烧毁 0.9~1.0）；槽数常量 2026-12-30 修订为 `CART_CARGO_SLOTS = 30`。
+  - 导出常量现行值（2026-12-30 修订）：`CART_CARGO_CAPACITY = 600`、`CART_FOOD_STACK_LIMIT = 20`、`CART_FOOD_ITEM_ID = 'resource.food'`（初版曾为 5000/250）。
   - 结算改为**整车总量口径**：先按原过滤条件得到 `normalized`（保持与原有效输入**一一对应且顺序一致**，兼容 `PlayerConvoyFlow.destroyCart` 按下标回填实例物品的写法），`totalBefore = Σ quantity`。
   - `totalLost = min(max(0, totalBefore - 1), floor(totalBefore × ratio))`（**整车至少保留 1 件**，不再按堆保底）。
   - 分摊用**最大余数法**：每堆 `exact = totalLost × q_i / totalBefore`，先取 `loss_i = min(q_i, floor(exact))`，剩余 `rem = totalLost - Σ loss_i` 按小数余量从大到小（并列按下标升序）依次补 1（保证不超该堆 `q_i`）。
   - 返回 `{ entries, totalLost, totalBefore, ratio }`（形状不变；`ratio` 仍为掷出比例）。
   - 效果：20 格每格放 1 个共 20 件粮、烧毁 `ratio=0.9` → `totalLost = 18`（损失 90%），彻底堵死拆堆防烧；单车总件数仅 1 时仍保底留 1。
-- **容器级堆叠上限（不放宽玩家背包 99 堆叠）**：
+- **容器级堆叠上限（机制层保留；2026-12-30 起背包物品 `maxStack` 本身也统一为 20 斗/格，与货舱一致）**：
   - `InventoryComponent` 新增可覆写方法 `getStackLimit(item)`（默认等价原逻辑：实例物品 1，其余 `max(1, item.maxStack || 1)`）；`ItemStack` 构造支持传入 `maxStack` 覆盖；`addItem` / `addToSlot` 统一经 `this.getStackLimit` 建堆与合并，并同步刷新已有堆 `slot.maxStack`（`restoreSlots` → `addToSlot`、`loadItems` → `addItem` 自动继承）。
   - `InventoryTransactionService` 新增内部 `maxStackIn(inventory, item)`（优先读 `inventory.getStackLimit`），`previewAdd / previewBatchAdd / previewAddToSlot / previewMoveToSlot` 四处预检同步使用，保证事务预检、提交与回滚口径一致。
   - `CargoComponent` 支持 `stackLimits`（`{ [itemId]: maxStack }` 映射，仅对非实例物品放宽，取 `max(base, override)`）：构造时先于 `loadItems` 赋值；`serialize()` 非空时写入 `stackLimits`；`deserialize()` 优先读快照 `stackLimits`，**旧档快照缺该字段时沿用当前实例 `stackLimits`**（保证旧运输车读档后仍按新大容量堆叠）。
-- **运输车定义**：
-  - `PlayerConvoyFlow.spawnCart` 货舱默认值改为 `capacity = definition.cargo?.capacity || CART_CARGO_CAPACITY(5000)`、`maxSlots = ... || CART_CARGO_SLOTS(20)`、`stackLimits = definition.cargo?.stackLimits || { 'resource.food': 250 }`（其余物品保持原 `maxStack` 不变，不受整车放宽影响）。
-  - 默认值落点：**`PlayerConvoyFlow.spawnCart` 兜底默认已生效（`capacity 5000 / maxSlots 20 / stackLimits {'resource.food': 250}`）**，无需改 `library.json` 也能直接以新车规格生成。
-  - `library.json` 的 `vehicle.player.supplyCart` **已补入**显式 `"cargo": { "capacity": 5000, "maxSlots": 20, "stackLimits": { "resource.food": 250 } }`（第三批核实并行会话 +41 行 hunk 位于 1275/2699 行，与运输车 ~3642 行完全不相交；用精确字符串插入后已复查并行 hunk 原样保留）。
-  - 锚点自检：5000 粮 ÷ 1000 人军团日耗 800 ≈ **6.25 天**（旧 1980 仅 2.5 天）；对比背包实用 300~600 为 **8~16 倍**（在 5~10 倍目标区间之上略宽，靠满载减速/押运风险平衡，本批不改速度公式）。
+- **运输车定义（现行斗口径 2026-12-30）**：
+  - `PlayerConvoyFlow.spawnCart` 货舱默认值引用常量：`capacity = definition.cargo?.capacity || CART_CARGO_CAPACITY(600)`、`maxSlots = ... || CART_CARGO_SLOTS(30)`、`stackLimits = definition.cargo?.stackLimits || { 'resource.food': 20 }`。
+  - 面板快照 `cargo.capacity`（格数分母）读 `entry.cargo.maxSlots`（30），与 `total = getUsedSlotCount()`（已用格数）一致；`CargoTransferView` 从快照读 `maxSlots/capacity`，无 20 格硬编码。
+  - `library.json` 的 `vehicle.player.supplyCart.cargo` 已显式对齐为 `{ "capacity": 600, "maxSlots": 30, "stackLimits": { "resource.food": 20 } }`。
+  - 背包 `resource.food.maxStack` 已改为 `20`（1 格 = 20 斗 = 200 人日，够 100 人小队 2 天）。
+  - 锚点自检：单车 600 斗 ÷ 1000 人军团日耗 100 斗 = **6.0 天**；背包实用 2~4 格为 **40~80 斗**，按 3 格（60 斗）基准对比单车为 **10 倍**（回到 5~10 倍设计区间中心）。
   - 两表并存说明：`ConvoySystem`（领用单押运，未接产品存档链）保留原抽象表不扩散；玩家实体运输车统一走 `PlayerConvoyFlow` + `ConvoyCargoLoss`（本批即实装口径）。
 
 ### 3.4 日结顺序改为「先收后支」
@@ -135,26 +140,33 @@
   - 军团详情浮层「粮道：」行：`hasOwnCamp` 为 true 时显示 `自建仓补粮（不受断道影响） · 反制：焚仓/截车`（有剩余可支天数则附 `· 存粮可支 N 日`），颜色用提示色 `#e8c766`；`false` 保持原文案。
   - 缺粮军团抽屉列表行：标题行在 `hasOwnCamp` 时补 ` · 自建仓免断道`（沿用 `fillText` `maxWidth` 自适应宽度，不溢出）。
 
-### 4.3 `campSpoil` 按「可支撑日耗天数」分级（替代固定 500 阈值）
+### 4.3 仓储损耗 `campSpoil`（2026-12-30 按仓容半仓比例定稿）
 
-- 默认配置（`DEFAULT_LOGISTICS_CONFIG.campSpoil` 与 `game.project.json.logistics.campSpoil` 同步）：
+- 配置（`DEFAULT_LOGISTICS_CONFIG.campSpoil` 与 `game.project.json.logistics.campSpoil` 同步）：
   ```jsonc
-  "campSpoil": {
-    "baseRate": 0.003,
-    "thresholdDays": 10,
-    "highDays": 25,
-    "extraRate": 0.004,
-    "topExtraRate": 0.012,
-    "minDailyNeed": 50
-  }
+  { "baseRate": 0.0005, "midThresholdRatio": 0.5, "extraRate": 0.0015 }
   ```
-- 参考日耗 `dailyNeed = max(仓主军团日耗(ownerArmyId 对应 army 的 computeDailyUpkeep，无则 0), 本仓营地维护日需(与 settleCampUpkeep 同公式), minDailyNeed)`。
-- 阶梯分段（超额部分为**追加**损耗率，全仓仍收 `baseRate` 平率）：
-  - `stock ≤ lowCap(= dailyNeed × 10)`：只收 `baseRate`（0.3%/日）；
-  - `lowCap ~ highCap(= dailyNeed × 25)` 区间存量 `excessMid`：追加 `extraRate`（0.4%/日）；
-  - `stock > highCap` 超出部分 `excessHigh`：追加 `topExtraRate`（1.2%/日）。
-  - `spoiled = floor(stock × baseRate + excessMid × extraRate + excessHigh × topExtraRate)`，逐仓 `spoiledDay` 幂等与 `supplyBalance.spoiled` 累加不变。
-- 锚点：1000 人步兵团（日耗 800）`lowCap = 8000`（10 天），仓里囤 5000 粮不再被当“终局囤积”罚；囤到 1.6 万粮（20 天）超出 10 天部分才吃 0.7%/日。
+- 公式（逐仓独立 `spoiledDay` 幂等、保留 3 位小数）：`lowCap = capacity × midThresholdRatio`；`spoiled = round3(stock × baseRate + max(0, stock - lowCap) × extraRate)`——即 **半仓以内每天 0.05%，超半仓部分每天合计 0.2%**。
+- 结算对象：每座专用粮仓（容量取该粮仓 `capacity`，结果返回 `granaries` 列表）+ 通用数字池里的散粮（容量取 `camp.capacity`，结果返回 `camps` 列表）；随身粮 `storageSpoil` 同样保留 3 位小数。
+- 设计目的：替代旧「10 天/25 天按日耗天数」惩罚（那会惩罚粮仓正常备战存粮并在大容量斗口径下让小库存因 floor 归零）。L1 6000 斗纯存放 60 天只损约 450 斗；千人军团（日耗 100 斗）可吃约 56~57 天，契合「L1 坚持约 2 个月」。
+
+### 4.4 粮仓（专用建筑）与仓库（通用仓）分离及斗口径适配（2026-12-30 最终共识已执行）
+
+- **概念拍板**：
+  - **粮仓**：就是营地营建菜单里的粮仓建筑（`construction.camp.granary`）。**只存粮食、纯按斗数不按格子**；每座粮仓独立持有存粮与等级容量；**既可在原建筑上升等级，也可在营地空位新增建筑**。
+  - **仓库（通用仓）**：存放木材、铁料等物资也能放粮——游戏内玩家/私人储物走现成的格子容器（私人 `player-stash` 30 格全局互通；营地通用数字池 `camp.stock` 兼供 D4-A 材料池，其中 `food` 视为通用散粮）。**粮仓不搞物品格子堆叠**，只有物品容器里的粮按 **20 斗/格** 堆叠（背包 `maxStack:20`、运粮车 30 格×20=600 斗）。
+- **专用粮仓台账（`FoodLedgerSystem.granaries`，随粮账快照入档）**：
+  - 结构：`{ id, campId, level, capacity, food, siteId, spoiledDay }`（`id` 与建筑 `siteId` 对应时同串，直接稳定关联实例）。
+  - 单座容量只由自身等级决定：`levelCapacities { 1:6000, 2:12000, 3:30000 }`（10 车 / 20 车 / 50 车，1 车 = 600 斗），表外每级 +`fallbackStep: 12000`；**不设 max 封顶、不再叠加粮仓座数扩建 bonus**（`CampProductionStashFlow` 对账传 `extraCapacity: 0`）。营房驻军容量 `garrisonCapacity` 照旧按营房数算。
+  - **新建（新增建筑）**：`construction.camp.granary` 建造成本调整为 **40 木 10 铁**（方案 A），走现有 `CampSitePlacementFlow`「营地内有空位（选址有效）+ 有材料（施工扣料）」流程；完工对账 `syncCampGranaries` 自动登记为 **L1 粮仓、初始存粮 `0`（空库不白送粮）**；蓝图/初始自带存活粮仓建筑也在对账时登记为 L1 空粮仓；建筑损毁移除时该座余粮焚毁记入 `supplyBalance.destroyed`。
+  - **原位升级（原建筑升级）**：`upgradeGranary` 按 `upgradeCosts` 收取方案 A 材料（**L1→L2：120 木 20 铁；L2→L3：300 木 40 铁**），经注入的 `consumeGranaryCosts` 原子扣料成功后才升等级与容量、**原存粮保留**；未注入扣料器或材料不足拒绝升级，`operationId` 幂等防跳级。扣料器在 `warLogisticsAssembly` 实现（先验总量，先扣营地 `camp.stock` 木铁材料池、余缺扣玩家背包）。
+  - **存取**：`depositGranary` / `withdrawGranary` 只操作粮食斗数（超容/超库存整笔拒绝），命令入口 `granary.list / upgrade / deposit / withdraw`（走命令网关）。
+- **与军粮/押运主链打通（粮仓优先、通用散粮补充）**：
+  - `FoodLedgerSystem` 内新增路由：营地可用粮 = 各粮仓存粮和 + `camp.stock.food`；入仓可存空间 = 各粮仓空余容量和 + 通用池剩余容积。
+  - `deliverFromCamp`（军团自动补给）、`withdraw`、`takeFromCamp`（押运出仓）的 food 部分均**先扣各粮仓、再扣 `camp.stock.food`**；`deposit`、`addCampStock`（押运/脚夫入仓）的 food 部分**先填各粮仓剩余容量、溢出再入 `camp.stock.food`**（总容量含粮仓空余容量，不被通用池 2000 封顶限制）。
+  - **零回归保证**：当营地没有任何专用粮仓（`granaries` 为空）时，所有上述路由自动退化为直接读写 `camp.stock.food`，通用仓 `campStorage` 已恢复 `{ base:500, perLevel:250, max:2000 }` 与蓝图 `500/750/1000`，既有测试与上游 D4-A 材料池完全不受影响。
+- **斗口径物品堆叠锚点**：背包 `resource.food.maxStack = 20`（1 格 20 斗 = 200 人日）；运粮车 `CART_CARGO_SLOTS = 30`、`CART_CARGO_CAPACITY = 600`、`CART_FOOD_STACK_LIMIT = 20`（30 格 × 20 = 600 斗，1000 人军团 6 天口粮），UI 格数容量分母读 `entry.cargo.maxSlots`。
+- **测试同步**：`FoodLedgerSystem.test.js` 保留通用仓原容量（L1 500、封顶 2000）与溢出测试，更新 `campSpoil` 半仓比例断言（`0.05 / 0.225`）、随身粮 50 斗损 `0.15`，新增「专用粮仓」测试组（等级容量无 2000 封顶、按斗数超容拒绝、原位升级方案 A 材料保留存粮且材料不足不升与幂等、先粮仓后散粮吃粮与先粮仓后散粮入仓、建筑对账新建/注销与序列化恢复）；`playerConvoyCart.test.js` 为 30 格/600/20 堆叠与 20/格背包用例。按规则改完未擅自运行测试、未 commit。
 
 ---
 

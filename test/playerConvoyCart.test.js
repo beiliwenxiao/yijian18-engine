@@ -5,15 +5,16 @@ import { InventoryComponent } from '../src/ecs/components/InventoryComponent.js'
 import { InventoryTransactionService } from '../src/systems/InventoryTransactionService.js';
 
 describe('第 7 批后置：玩家运输车货舱与货损', () => {
-  it('运输车固定 20 栏，可装满 20 组 99 件物资（capacity 是总件数，不是栏位）', () => {
-    const cargo = new CargoComponent({ capacity: 20 * 99, maxSlots: CART_CARGO_SLOTS });
-    expect(cargo.maxSlots).toBe(20);
-    expect(cargo.capacity).toBe(1980);
-    for (let i = 0; i < 20; i += 1) {
+  it('运输车固定 30 栏，可装满 30 组 99 件物资（capacity 是总件数，不是栏位）', () => {
+    const cargo = new CargoComponent({ capacity: CART_CARGO_SLOTS * 99, maxSlots: CART_CARGO_SLOTS });
+    expect(CART_CARGO_SLOTS).toBe(30);
+    expect(cargo.maxSlots).toBe(30);
+    expect(cargo.capacity).toBe(2970);
+    for (let i = 0; i < CART_CARGO_SLOTS; i += 1) {
       cargo.addItem({ id: `item.${i}`, maxStack: 99 }, 99);
     }
-    expect(cargo.getUsedSlotCount()).toBe(20);
-    expect(cargo.getItemCountTotal()).toBe(1980);
+    expect(cargo.getUsedSlotCount()).toBe(30);
+    expect(cargo.getItemCountTotal()).toBe(2970);
     expect(cargo.addItem({ id: 'overflow', maxStack: 99 }, 1)).toBe(0);
   });
 
@@ -29,28 +30,32 @@ describe('第 7 批后置：玩家运输车货舱与货损', () => {
     }).entries[0]).toMatchObject({ quantity: 1, lost: 0 });
   });
 
-  it('新运输车默认梯度：20 槽容量 5000、货舱内粮食单堆上限 250，背包仍为 99', () => {
-    const food = { id: 'resource.food', maxStack: 99 };
+  it('全链统一 20 斗一格：运输车 30 格容量 600、粮食单堆 20，背包同为 20 斗/格', () => {
+    const food = { id: 'resource.food', maxStack: 20 };
     const cargo = new CargoComponent({
       capacity: CART_CARGO_CAPACITY,
       maxSlots: CART_CARGO_SLOTS,
       stackLimits: { 'resource.food': CART_FOOD_STACK_LIMIT }
     });
-    expect(cargo.addItem(food, 5000)).toBe(5000);
-    expect(cargo.getItemCountTotal()).toBe(5000);
-    expect(cargo.getUsedSlotCount()).toBe(20);
+    expect(CART_CARGO_CAPACITY).toBe(600);
+    expect(CART_FOOD_STACK_LIMIT).toBe(20);
+    expect(cargo.addItem(food, 600)).toBe(600);
+    expect(cargo.getItemCountTotal()).toBe(600);
+    expect(cargo.getUsedSlotCount()).toBe(30);
     expect(cargo.addItem(food, 1)).toBe(0);
 
-    // 背包不受货舱 stackLimits 影响
+    // 背包物品定义同为 20 斗/格（货舱 stackLimits 同为 20，两边口径一致）
     const pack = new InventoryComponent({ maxSlots: 24 });
-    pack.addItem(food, 250);
-    expect(pack.slots[0].quantity).toBe(99);
+    pack.addItem(food, 45);
+    expect(pack.slots[0].quantity).toBe(20);
+    expect(pack.slots[1].quantity).toBe(20);
+    expect(pack.slots[2].quantity).toBe(5);
   });
 
-  it('事务预检/提交/快照恢复与货舱大堆叠一致；旧快照缺 stackLimits 沿用实例配置', () => {
-    const food = { id: 'resource.food', maxStack: 99 };
+  it('事务预检/提交/快照恢复与货舱 20 堆叠一致；旧快照缺 stackLimits 沿用实例配置', () => {
+    const food = { id: 'resource.food', maxStack: 20 };
     const pack = new InventoryComponent({ maxSlots: 24 });
-    pack.addItem(food, 1200);
+    pack.addItem(food, 240);
     const cargo = new CargoComponent({
       capacity: CART_CARGO_CAPACITY,
       maxSlots: CART_CARGO_SLOTS,
@@ -58,17 +63,17 @@ describe('第 7 批后置：玩家运输车货舱与货损', () => {
     });
     const tx = new InventoryTransactionService();
 
-    // 预检按货舱 250 堆叠计算：一次转移 600 件只占 3 格（250+250+100），而不是 7 格
-    const preview = tx.previewTransfer(pack, cargo, food, 600);
-    expect(preview.accepted).toBe(600);
+    // 一次转移 120 件按每格 20 堆成 6 格
+    const preview = tx.previewTransfer(pack, cargo, food, 120);
+    expect(preview.accepted).toBe(120);
     const committed = tx.commit({
-      type: 'transfer', source: pack, target: cargo, item: food, quantity: 600,
+      type: 'transfer', source: pack, target: cargo, item: food, quantity: 120,
       allowPartial: false, operationId: 'cart-tx-1'
     });
     expect(committed.ok).toBe(true);
-    expect(cargo.getItemCountTotal()).toBe(600);
-    expect(cargo.getUsedSlotCount()).toBe(3);
-    expect(pack.getItemCount('resource.food')).toBe(600);
+    expect(cargo.getItemCountTotal()).toBe(120);
+    expect(cargo.getUsedSlotCount()).toBe(6);
+    expect(pack.getItemCount('resource.food')).toBe(120);
 
     const snapshot = cargo.serialize();
     const restored = new CargoComponent({
@@ -77,8 +82,8 @@ describe('第 7 批后置：玩家运输车货舱与货损', () => {
       definitionResolver: () => food
     });
     expect(restored.deserialize(snapshot).ok).toBe(true);
-    expect(restored.getItemCountTotal()).toBe(600);
-    expect(restored.getUsedSlotCount()).toBe(3);
+    expect(restored.getItemCountTotal()).toBe(120);
+    expect(restored.getUsedSlotCount()).toBe(6);
 
     const legacySnap = cargo.serialize();
     delete legacySnap.stackLimits;
@@ -88,7 +93,7 @@ describe('第 7 批后置：玩家运输车货舱与货损', () => {
       definitionResolver: () => food
     });
     expect(restoredLegacy.deserialize(legacySnap).ok).toBe(true);
-    expect(restoredLegacy.getItemCountTotal()).toBe(600);
-    expect(restoredLegacy.getUsedSlotCount()).toBe(3);
+    expect(restoredLegacy.getItemCountTotal()).toBe(120);
+    expect(restoredLegacy.getUsedSlotCount()).toBe(6);
   });
 });

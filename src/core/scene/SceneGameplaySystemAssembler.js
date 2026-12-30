@@ -122,6 +122,7 @@ import { configureSupplyAndConvoy } from './assembly/supplyConvoyAssembly.js';
 import { configureCompanionAndHeroControl } from './assembly/companionControlAssembly.js';
 import { configureWarLogistics } from './assembly/warLogisticsAssembly.js';
 import { configureCityAndSettlement } from './assembly/citySettlementAssembly.js';
+import { configureNarrativeSupplyAndTime } from './assembly/narrativeSupplyAssembly.js';
 import { configurePrisonerModule } from './assembly/prisonerAssembly.js';
 import { configureBattleEntryAndMerit } from './assembly/battleEntryMeritAssembly.js';
 import { configureCityInteractionCallbacks } from './assembly/cityInteractionAssembly.js';
@@ -1452,6 +1453,7 @@ export class SceneGameplaySystemAssembler {
   configureWarLogistics(ctx);
 
   configureCityAndSettlement(ctx);
+  configureNarrativeSupplyAndTime(ctx);
 
   configurePrisonerModule(ctx);
 
@@ -2331,10 +2333,18 @@ export class SceneGameplaySystemAssembler {
         hasFireSource: payload.hasFireSource === true,
         operationId: payload.operationId ?? null
       });
-      if (result?.ok && cityState) {
-        // 快照剩余量写回（raze 直接改传入对象； recovered 抢回部分由触发器按返回值自行编排）
-        cityState.resources = { ...(cityState.resources || {}), food: Math.max(0, Number(target.stock.food) || 0) };
-        scene.gameLoader?.blackboard?.set?.('locationStates', locationStates);
+      if (result?.ok && target) {
+        // 模块 21：烧毁从粮仓数值实扣并同步只读镜像（城/营一致），不直接改镜像数字池
+        const burnedFood = Math.max(0, Number(result.razed?.food) || 0);
+        const hostId = target.campId || target.id;
+        if (hostId != null && burnedFood > 0) foodLedgerSystem.drawHostGranaryFood(String(hostId), burnedFood);
+        if (hostId != null) foodLedgerSystem._syncHostFoodMirror(String(hostId));
+        if (cityState) {
+          const mirrorFood = foodLedgerSystem.getHostGranaryStats(String(cityState.id)).food;
+          cityState.resources = { ...(cityState.resources || {}), food: mirrorFood };
+          cityAdministrationService?.setCityFoodMirror?.(String(cityState.id), mirrorFood);
+          scene.gameLoader?.blackboard?.set?.('locationStates', locationStates);
+        }
       }
       if (result?.ok) sync();
       return result;
@@ -2372,6 +2382,147 @@ export class SceneGameplaySystemAssembler {
       }
       return result;
     });
+    // 专用粮仓命令（粮仓纯数值无格子：支持粮与独立半量草；存取与背包/通用仓实物互换，不凭空增减）
+    register('granary.list', payload => {
+      const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
+      if (missing) return missing;
+      const hostId = payload?.hostId ?? payload?.campId ?? null;
+      return {
+        ok: true,
+        stats: hostId != null ? foodLedgerSystem.getHostGranaryStats(hostId) : null,
+        granaries: foodLedgerSystem.listGranaries({ hostId })
+      };
+    });
+    register('granary.summary', payload => {
+      const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
+      if (missing) return missing;
+      return { ok: true, stats: foodLedgerSystem.getHostGranaryStats(payload?.hostId ?? payload?.campId ?? '') };
+    });
+    register('granary.upgrade', payload => {
+      const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
+      if (missing) return missing;
+      const result = foodLedgerSystem.upgradeGranary({
+        granaryId: payload?.granaryId ?? null,
+        operationId: payload?.operationId ?? null,
+        day: payload?.day ?? null
+      });
+      if (result?.ok && !result.idempotent) { foodLedgerSystem.supplyChain?.invalidate?.(); sync(); }
+      return result;
+    });
+    register('granary.buildOfficial', payload => {
+      const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
+      if (missing) return missing;
+      const result = foodLedgerSystem.buildOfficialGranary({
+        cityId: payload?.cityId ?? payload?.hostId ?? null,
+        operationId: payload?.operationId ?? null,
+        day: payload?.day ?? null
+      });
+      if (result?.ok) sync();
+      return result;
+    });
+    register('granary.deposit', payload => {
+      const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
+      if (missing) return missing;
+      const api = scene.narrativeSupply;
+      const result = api
+        ? api.depositToGranary({ granaryId: payload?.granaryId ?? null, food: payload?.food ?? 0, forage: payload?.forage ?? 0, from: payload?.from ?? 'pack' })
+        : foodLedgerSystem.depositGranary({ granaryId: payload?.granaryId ?? null, food: payload?.food ?? 0, operationId: payload?.operationId ?? null });
+      if (result?.ok) sync();
+      return result;
+    });
+    register('granary.withdraw', payload => {
+      const missing = guard(foodLedgerSystem, 'logisticsUnavailable');
+      if (missing) return missing;
+      const api = scene.narrativeSupply;
+      const result = api
+        ? api.withdrawFromGranary({ granaryId: payload?.granaryId ?? null, food: payload?.food ?? 0, forage: payload?.forage ?? 0, to: payload?.to ?? 'pack' })
+        : foodLedgerSystem.withdrawGranary({ granaryId: payload?.granaryId ?? null, food: payload?.food ?? 0, operationId: payload?.operationId ?? null });
+      if (result?.ok) sync();
+      return result;
+    });
+    // 模块 21：叙事时钟与总量汇总命令
+    register('time.calendar', () => {
+      const nc = scene.narrativeClock;
+      if (!nc) return { ok: false, code: 'narrativeClockUnavailable' };
+      return { ok: true, calendar: nc.getCalendarInfo(), period: scene.timeSystem?.getCurrentPeriod?.() || null };
+    });
+    register('time.passToDusk', payload => {
+      const ns = scene.narrativeSupply;
+      if (!ns) return { ok: false, code: 'narrativeClockUnavailable' };
+      const result = ns.passToDusk();
+      sync();
+      return { ...result, operationId: payload?.operationId ?? null };
+    });
+    const handleTimeAdvance = async payload => {
+      const ns = scene.narrativeSupply;
+      if (!ns) return { ok: false, code: 'narrativeClockUnavailable' };
+      const result = payload?.toHarvest
+        ? await ns.advanceToHarvest({ kind: payload.toHarvest === 'spring' ? 'spring' : 'autumn', operationId: payload.operationId ?? null })
+        : await ns.advanceDays({
+          days: payload?.days ?? 1, reason: payload?.reason || 'command',
+          operationId: payload?.operationId ?? null, targetPeriod: payload?.targetPeriod || 'morning'
+        });
+      if (result?.ok) sync();
+      return result;
+    };
+    register('time.advanceDays', payload => handleTimeAdvance(payload));
+    const handleRest = async payload => {
+      const ns = scene.narrativeSupply;
+      if (!ns) return { ok: false, code: 'narrativeClockUnavailable' };
+      const result = await ns.restAndCamp({
+        armyId: payload?.armyId ?? null,
+        operationId: payload?.operationId ?? null,
+        ignorePeriod: payload?.ignorePeriod === true
+      });
+      if (result?.ok) sync();
+      return result;
+    };
+    register('camp.rest', payload => handleRest(payload));
+    register('time.rest', payload => handleRest(payload));
+    register('supply.summary', payload => {
+      const chain = scene.supplyChain || foodLedgerSystem?.supplyChain;
+      if (!chain) return { ok: false, code: 'supplyChainUnavailable' };
+      return chain.summarizeScope({
+        armyIds: payload?.armyIds || (payload?.armyId ? [payload.armyId] : []),
+        hostIds: payload?.hostIds || (payload?.hostId ? [payload.hostId] : (payload?.cityId ? [payload.cityId] : (payload?.campId ? [payload.campId] : []))),
+        includePlayerPack: payload?.includePlayerPack === true,
+        label: payload?.label || ''
+      });
+    });
+    // 模块 21 野果/打猎补充军粮（4 块烤肉=1 斗、20 个酸果=1 斗，直接产出 resource.food 进背包）
+    const handleCraftRation = payload => {
+      const inv = scene.playerEntity?.getComponent?.('inventory');
+      if (!inv) return { ok: false, code: 'inventoryUnavailable' };
+      const meatIds = ['food.roasted_wolf_meat', 'food.roasted_rabbit_meat'];
+      const countMeat = () => meatIds.reduce((s, id) => s + (inv.getItemCount?.(id) || 0), 0);
+      const countBerry = () => inv.getItemCount?.('resource.wild_berry') || 0;
+      const maxTimes = Math.max(1, Math.min(50, Math.floor(Number(payload?.times) || 1)));
+      let made = 0;
+      for (let i = 0; i < maxTimes; i += 1) {
+        const prefer = payload?.type || 'auto';
+        const useMeat = prefer === 'meat' ? true : (prefer === 'berry' ? false : countMeat() >= 4);
+        if (useMeat) {
+          if (countMeat() < 4) break;
+          let left = 4;
+          for (const id of meatIds) {
+            const take = Math.min(inv.getItemCount?.(id) || 0, left);
+            if (take > 0) { inv.removeItem(id, take); left -= take; }
+          }
+        } else {
+          if (countBerry() < 20) break;
+          inv.removeItem('resource.wild_berry', 20);
+        }
+        const foodDef = inv.definitionResolver?.('resource.food') || { id: 'resource.food', name: '粮食', maxStack: 20 };
+        inv.addItem(foodDef, 1);
+        made += 1;
+      }
+      if (made <= 0) return { ok: false, code: 'insufficientRationMaterials', required: payload?.type === 'berry' ? '荒野酸果×20' : (payload?.type === 'meat' ? '烤肉×4' : '烤肉×4 或 荒野酸果×20') };
+      scene.supplyChain?.invalidate?.();
+      sync();
+      return { ok: true, made, foodTotal: inv.getItemCount?.('resource.food') || 0 };
+    };
+    register('supply.craftRation', handleCraftRation);
+    register('camp.craftRation', handleCraftRation);
     // B1/P30 统一价格报价入口（含紧缺城粮食系数；商店/交易 UI 后续接此命令或 reputationSystem.quote）
     register('pricing.quote', payload => {
       if (!reputationSystem) return { ok: false, code: 'reputationUnavailable' };

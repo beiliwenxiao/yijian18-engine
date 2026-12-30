@@ -432,7 +432,7 @@ describe('M3 民夫外勤单趟、仓满、幂等与采空保护', () => {
     expect(p.phase).toBe('returning');
 
     // 民夫返程途中仓库被其它用途塞满（used = 40 / capacity = 40）
-    const fill = env.foodLedger.addCampStock({ campId: 'camp-1', entries: { wood: 30 }, operationId: 'fill-camp' });
+    const fill = env.foodLedger.addCampStock({ campId: 'camp-1', entries: { wood: 40 }, operationId: 'fill-camp' });
     expect(fill.ok).toBe(true);
     expect(env.foodLedger._stockUsedForCapacity(env.foodLedger.getCamp('camp-1').stock)).toBe(40);
 
@@ -623,7 +623,7 @@ describe('M3 民夫外勤单趟、仓满、幂等与采空保护', () => {
     const richDep = { ...DEP_1, id: 'vein-rich', placementId: 'dep-rich', nodeRef: 'node.iron_vein_rich', tier: 'rich', factPath: 'S03.rich', x: 200, y: 0 };
     // 富矿 yield 6；距离 200px（world offset 0）→ 周期 = 8 + 2*200/70 ≈ 13.714s
     const env = createVeinEnv({ deposits: [richDep] });
-    env.registerCamp('camp-1', { capacity: 20, stock: { food: 12, iron: 0 } }); // capacity 20、余量 8，够 2 趟（每趟 6 第一趟余 2 放不下第二趟整趟？effectiveWant 第二趟为 6 > 2 → 第 2 趟即停）
+    env.registerCamp('camp-1', { capacity: 20, stock: { food: 12, wood: 12, iron: 0 } }); // 粮食走粮仓不占通用容积；木占 12，通用余量 8 → 第一趟铁 6 入后剩 2 < 6 即停
     env.veinLedger.revealDeposits([richDep.id], { operationId: 'rev-r' });
     env.bb.set('storyState', {
       ...env.bb.get('storyState'),

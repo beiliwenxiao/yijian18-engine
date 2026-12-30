@@ -857,6 +857,11 @@
           "value": 2
         },
         {
+          "path": "day",
+          "target": "story",
+          "value": 2
+        },
+        {
           "path": "s01Survival.overnightCompleted",
           "target": "story",
           "value": true
@@ -1530,6 +1535,13 @@
       "writes": [
         {
           "path": "currentDay",
+          "target": "story",
+          "value": {
+            "$get": "payload.day"
+          }
+        },
+        {
+          "path": "day",
           "target": "story",
           "value": {
             "$get": "payload.day"

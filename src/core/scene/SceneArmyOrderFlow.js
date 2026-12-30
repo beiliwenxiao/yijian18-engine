@@ -145,6 +145,7 @@ export class SceneArmyOrderFlow {
     this._settleSiegesIfNeeded();
     this.scene.settleBanditLairs?.();
     this._settleTariffsIfNeeded();
+    this._updateMarchFatigue();
     this._settleSupplyMoraleIfNeeded();
     this._flushDomainEvents();
     if (this._dirty) this._persist();
@@ -2020,9 +2021,13 @@ export class SceneArmyOrderFlow {
     let foodCost = 0;
     const foodRaw = ledgerArmy?.supply?.food ?? state.supply?.food;
     if (foodRaw !== undefined && foodRaw !== null) {
-      const foodLeft = Number(foodRaw);
-      if (Number.isFinite(foodLeft)) {
-        foodCost = Math.max(1, Math.ceil(troops * 0.8));
+      // 斗口径：步兵 0.1 斗/人·日（100 人日耗 10 斗），接统一折算链时按链可用粮判断
+      const meleeFactor = Number(ledger?.config?.personDayFactor?.melee) || 0.1;
+      foodCost = Math.max(1, Math.ceil(troops * meleeFactor));
+      if (scene.supplyChain) {
+        const q = scene.supplyChain.query({ armyId: state.id, kind: 'food' });
+        foodShort = Number(q?.available || 0) < foodCost;
+      } else if (Number.isFinite(foodLeft)) {
         foodShort = foodLeft < foodCost;
       }
     }
@@ -2043,8 +2048,18 @@ export class SceneArmyOrderFlow {
     }
     if (payLeft != null) {
       payCost = Math.max(1, Math.ceil(troops * 0.5));
-      payShort = payLeft < payCost;
-      if (!payShort && payCost > 0 && isPlayerArmy && typeof inventory.removeLedger === 'function') {
+      if (scene.supplyChain) {
+        const q = scene.supplyChain.query({ armyId: state.id, kind: 'copper' });
+        payLeft = Number(q?.available || 0);
+        payShort = payLeft < payCost;
+      } else {
+        payShort = payLeft < payCost;
+      }
+      if (!payShort && payCost > 0 && scene.supplyChain) {
+        const res = scene.supplyChain.consume({ armyId: state.id, kind: 'copper', amount: payCost, reason: 'siegePay' });
+        payDeducted = Number(res?.consumed || 0) >= payCost;
+        if (!payDeducted) payShort = true;
+      } else if (!payShort && payCost > 0 && isPlayerArmy && typeof inventory.removeLedger === 'function') {
         payDeducted = inventory.removeLedger('currency.copper', payCost);
         if (!payDeducted) payShort = true;
       }
@@ -2489,7 +2504,62 @@ export class SceneArmyOrderFlow {
       return;
     }
     if (day <= this._supplyMoraleDay) return;
-    this._supplyMoraleDay = day;
+    // 漏日补结：逐日循环，每一天独立完整结算（不再跳多天只结最后一天）
+    const start = this._supplyMoraleDay + 1;
+    const maxCatch = Math.max(1, Math.floor(Number(ledger.config?.maxCatchUpDays || 30)) || 30);
+    const from = Math.max(start, day - maxCatch + 1);
+    for (let d = from; d <= day; d += 1) this.settleLogisticsDay(d);
+  }
+
+  /**
+   * 行军疲劳（模块 21）：≥100 人成建制军队连续行军累积疲劳并掉士气（不推经济日）；
+   * <100 人小股部队免疫；主动扎营休息清除疲劳。按实际位移差分统计，避免传送误判。
+   */
+  _updateMarchFatigue() {
+    const ledger = this.scene.foodLedgerSystem;
+    const cfg = ledger?.config?.marchFatigue || null;
+    if (!cfg || !this.system) return;
+    const minTroops = Math.max(1, Number(cfg.minTroops ?? 100));
+    const distPerStage = Math.max(100, Number(cfg.distancePerStage ?? 1200));
+    const drain = Math.max(0, Number(cfg.moraleDrainPerStage ?? 2));
+    this._marchPrevPositions = this._marchPrevPositions || new Map();
+    for (const state of this.system.listUnits()) {
+      if (!state || state.kind !== 'army') continue;
+      const pos = state.position;
+      const prev = this._marchPrevPositions.get(state.id);
+      this._marchPrevPositions.set(state.id, pos ? { x: pos.x, y: pos.y } : null);
+      const troops = Math.max(0, Number(state.manpower) || 0);
+      if (troops < minTroops) {
+        if (state.marchFatigueDistance) state.marchFatigueDistance = 0;
+        state.marchFatigueStage = 0;
+        continue;
+      }
+      const isCamping = String(state.order?.type || state.order?.order || '') === 'camp';
+      if (!pos || !prev || isCamping) continue;
+      const moved = Math.hypot(Number(pos.x) - Number(prev.x), Number(pos.y) - Number(prev.y));
+      if (!Number.isFinite(moved) || moved <= 0.5 || moved > 2000) continue; // 原地/传送不计
+      const nextDist = Number(state.marchFatigueDistance || 0) + moved;
+      state.marchFatigueDistance = nextDist;
+      const stage = Math.floor(nextDist / distPerStage);
+      const prevStage = Math.floor(Number(state.marchFatigueStage || 0));
+      if (stage > prevStage) {
+        state.marchFatigueStage = stage;
+        state.morale = Math.max(0, Math.min(100, Number(state.morale ?? 80) - (stage - prevStage) * drain));
+        ledger.registerArmy({ id: state.id, morale: state.morale });
+        this._emit('army.marchFatigue', { armyId: state.id, fatigueStage: stage, morale: state.morale });
+        this.scene._showScreenTip?.(`长途行军跋涉，部队已显疲态（士气 ${Math.round(state.morale)}），请扎营休息。`, { title: '行军疲劳' });
+        this._dirty = true;
+      }
+    }
+  }
+
+  /** 单日完整后勤结算（供帧轮询漏日补结与 advanceDays 逐日调用；各子账 settledDay 幂等）。 */
+  settleLogisticsDay(targetDay) {
+    const ledger = this.scene.foodLedgerSystem;
+    if (!ledger?.armies || !this.system) return null;
+    const day = Math.max(1, Math.floor(Number(targetDay) || this._day()));
+    this._supplyMoraleDay = Math.max(Number(this._supplyMoraleDay || 0), day);
+    this.scene.syncCityFarmFields?.(day);
     // D6：逃脱武将经过配置的脱离天数后恢复为可归队状态；不自动复位原军团主将。
     const recovered = this.scene.prisonerSystem?.recoverEscapedHeroes?.({ day });
     if (recovered?.recovered?.length > 0) {
@@ -2620,6 +2690,7 @@ export class SceneArmyOrderFlow {
       if (Number(state.morale) > threshold) continue;
       this._forceMutinyRetreat(state);
     }
+    return settlementResults;
   }
 
   /** 溃散强制撤退：优先撤向最近己方城/营节点（逻辑路线）；无路可撤清指令就地溃散。 */

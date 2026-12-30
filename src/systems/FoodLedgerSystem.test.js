@@ -20,7 +20,7 @@ function makeArmy(overrides = {}) {
   };
 }
 
-function makeSystem({ config = null, armies = [makeArmy()], rng = () => 0.9, autoResupply = null, resolveForageSource = null, forageSourceStock = 100000 } = {}) {
+function makeSystem({ config = null, armies = [makeArmy()], rng = () => 0.9, autoResupply = null, resolveForageSource = null, consumeGranaryCosts = null, forageSourceStock = 100000 } = {}) {
   const events = [];
   let day = 1;
   // 默认可控测试来源：按真实转移扣减 sourceStock（验证 forage 不再凭空产粮）
@@ -39,6 +39,7 @@ function makeSystem({ config = null, armies = [makeArmy()], rng = () => 0.9, aut
     rng,
     autoResupply,
     resolveForageSource: resolveForageSource || defaultForageSource,
+    consumeGranaryCosts,
     onEvent: (event, payload) => events.push({ event, payload })
   });
   return { service, events, setDay: value => { day = value; }, getDay: () => day, sourceStock };
@@ -333,7 +334,7 @@ describe('FoodLedgerSystem 9C 烧毁与抢掠', () => {
 });
 
 describe('FoodLedgerSystem 9B 军营存取', () => {
-  it('军营容量按等级增长并封顶 2000', () => {
+  it('军营容量按等级增长并封顶 2000（通用仓原规格；大储粮由专用粮仓承担）', () => {
     const { service } = makeSystem();
     expect(service.registerCamp({ campId: 'camp.a', level: 1 }).camp.capacity).toBe(500);
     expect(service.registerCamp({ campId: 'camp.b', level: 3 }).camp.capacity).toBe(1000);
@@ -341,20 +342,26 @@ describe('FoodLedgerSystem 9B 军营存取', () => {
     expect(service.registerCamp({}).code).toBe('campIdRequired');
   });
 
-  it('deposit 扣军团粮入仓；库存/容量不足拒绝且不扣减', () => {
-    const { service } = makeSystem({ armies: [makeArmy({ supply: { food: 200, cap: 2000 } })] });
+  it('deposit 扣军团粮入粮仓并同步镜像；粮仓容量不足或随身粮不足拒绝且不扣减', () => {
+    const { service } = makeSystem({ armies: [makeArmy({ supply: { food: 7000, cap: 20000 } })] });
     service.registerCamp({ campId: 'camp.a', level: 1, stock: { food: 400 } });
     const ok = service.deposit({ armyId: 'army.s02.guard', campId: 'camp.a', entries: { food: 100 } });
     expect(ok.ok).toBe(true);
-    expect(service.getArmy('army.s02.guard').supply.food).toBe(100);
+    expect(service.getArmy('army.s02.guard').supply.food).toBe(6900);
+    // 粮仓数值为唯一真源（基础营地粮仓容量 6000），camp.stock.food 为只读镜像
     expect(service.getCamp('camp.a').stock.food).toBe(500);
 
-    const overflow = service.deposit({ armyId: 'army.s02.guard', campId: 'camp.a', entries: { food: 100 } });
+    const overflow = service.deposit({ armyId: 'army.s02.guard', campId: 'camp.a', entries: { food: 5600 } });
     expect(overflow.code).toBe('campCapacityExceeded');
-    expect(service.getArmy('army.s02.guard').supply.food).toBe(100);
+    expect(service.getArmy('army.s02.guard').supply.food).toBe(6900);
     expect(service.getCamp('camp.a').stock.food).toBe(500);
 
-    const tooMuch = service.deposit({ armyId: 'army.s02.guard', campId: 'camp.a', entries: { food: 500 } });
+    // 先把粮仓剩余 5500 空间灌满（总仓容 6000），再验证 bag 充足时因仓满拒存
+    service.storeHostGranaryFood('camp.a', 5500);
+    const fullReject = service.deposit({ armyId: 'army.s02.guard', campId: 'camp.a', entries: { food: 100 } });
+    expect(fullReject.code).toBe('campCapacityExceeded');
+    service.registerArmy({ id: 'army.s02.guard', supply: { food: 50, cap: 2000 } });
+    const tooMuch = service.deposit({ armyId: 'army.s02.guard', campId: 'camp.a', entries: { food: 100 } });
     expect(tooMuch.code).toBe('insufficientSupply');
     expect(service.deposit({ armyId: 'army.s02.guard', campId: 'missing', entries: { food: 1 } }).code).toBe('unknownCamp');
   });
@@ -432,8 +439,8 @@ describe('FoodLedgerSystem 通缩净粮流账与按日耗梯度损耗（20 文�
     const { service } = makeSystem({ armies: [makeArmy({ supply: { food: 6, cap: 2000 } })] });
     service.registerCamp({ campId: 'camp.upkeep', level: 1, stock: { food: 100 }, ownerFactionId: 'player' });
     service.settleDay({ day: 1 });
-    // 营地维护先扣 level1=1（due=max(1,0)=1），军团库存 6 不足日耗 10 紧吃 6 → consumed = 1 + 6 = 7
-    expect(service.supplyBalance.consumed).toBe(7);
+    // 营地维护先扣 level1=1；军团库存 6 斗先损耗 0.018（计 spoiled）再吃 5.982（计 consumed）→ consumed = 1 + 5.982 = 6.982（总守恒 6 = 5.982+0.018）
+    expect(service.supplyBalance.consumed).toBeCloseTo(6.982, 6);
 
     service.raze({ target: { stock: { food: 100 } }, hasFireSource: true, operationId: 'rz-b' });
     expect(service.supplyBalance.destroyed).toBe(60);
@@ -444,7 +451,10 @@ describe('FoodLedgerSystem 通缩净粮流账与按日耗梯度损耗（20 文�
     const snapshot = service.serialize();
     const restored = new FoodLedgerSystem({ getDay: () => 1 });
     restored.restore(snapshot);
-    expect(restored.supplyBalance).toMatchObject({ produced: 120, consumed: 7, destroyed: 60, transferred: 0 });
+    expect(restored.supplyBalance.produced).toBe(120);
+    expect(restored.supplyBalance.consumed).toBeCloseTo(6.982, 6);
+    expect(restored.supplyBalance.destroyed).toBe(60);
+    expect(restored.supplyBalance.transferred).toBe(0);
 
     const legacy = restored.serialize();
     delete legacy.supplyBalance.destroyed;
@@ -454,23 +464,151 @@ describe('FoodLedgerSystem 通缩净粮流账与按日耗梯度损耗（20 文�
     expect(restored.supplyBalance.transferred).toBe(0);
   });
 
-  it('campSpoil 按可支撑日耗天数分级：10 天内只走平率，10~25 天与超 25 天分段追加', () => {
-    // 800 步兵 × 0.1 = 日耗 80 斗 → dailyNeed=80，lowCap=800、highCap=2000（沿用原梯度库存夹具）
-    const { service } = makeSystem({ armies: [makeArmy({ roster: { melee: 800 }, manpower: 800, initialManpower: 800, supply: { food: 1000, cap: 2000 } })] });
-    service.registerCamp({ campId: 'camp.normal', level: 1, stock: { food: 700 }, ownerArmyId: 'army.s02.guard' });
-    service.registerCamp({ campId: 'camp.hoard', level: 1, stock: { food: 3000 }, ownerArmyId: 'army.s02.guard' });
+  it('campSpoil 按各座粮仓容量半仓比例分级（半仓内 0.05%/日，超半仓合计 0.2%/日），镜像不重复计损', () => {
+    const { service } = makeSystem();
+    // L1 粮仓 capacity=6000 → 半仓 3000
+    service.registerGranary({ granaryId: 'g.low', campId: 'host.low', level: 1, food: 100 });
+    service.registerGranary({ granaryId: 'g.high', campId: 'host.high', level: 1, food: 3500 });
 
     const result = service.settleCampSpoil({ day: 1 });
-    const normal = result.camps.find(c => c.campId === 'camp.normal');
-    const hoard = result.camps.find(c => c.campId === 'camp.hoard');
-    // 700×0.003 = 2.1 → 2（低于 10 天阈值，不触发追加损耗）
-    expect(normal.spoiled).toBe(2);
-    // 3000×0.003 + 1200×0.004 + 1000×0.012 = 9 + 4.8 + 12 = 25.8 → 25
-    expect(hoard.spoiled).toBe(25);
-    expect(service.supplyBalance.spoiled).toBe(27);
+    const normal = result.granaries.find(g => g.granaryId === 'g.low');
+    const over = result.granaries.find(g => g.granaryId === 'g.high');
+    expect(normal.spoiled).toBe(0.05); // 100×0.0005
+    expect(over.spoiled).toBe(2.5);    // 3500×0.0005(1.75) + 500×0.0015(0.75)
+    expect(service.supplyBalance.spoiled).toBeCloseTo(2.55, 6);
 
-    // 同日复算幂等跳过
-    expect(service.settleCampSpoil({ day: 1 }).camps).toHaveLength(0);
+    const second = service.settleCampSpoil({ day: 1 });
+    expect(second.camps).toHaveLength(0);
+    expect(second.granaries).toHaveLength(0);
+  });
+
+  it('斗口径小库存随身粮损耗保留小数不归零：随身粮 50 斗日损 0.15', () => {
+    const armyOnly = makeSystem({ armies: [makeArmy({ supply: { food: 50, cap: 100 } })] });
+    const dayResult = armyOnly.service.settleDay({ day: 1 });
+    expect(dayResult.armies.find(row => row.armyId === 'army.s02.guard').spoil).toBe(0.15);
+    expect(armyOnly.service.supplyBalance.spoiled).toBe(0.15);
+  });
+});
+
+describe('FoodLedgerSystem 专用粮仓（纯斗数不按格、等级定容不封顶、原位升级与新增）', () => {
+  it('等级容量 L1=6000 / L2=12000 / L3=30000，表外延伸且不受通用仓 2000 封顶限制', () => {
+    const { service } = makeSystem();
+    expect(service.registerGranary({ granaryId: 'g1', level: 1 }).granary.capacity).toBe(6000);
+    expect(service.registerGranary({ granaryId: 'g2', level: 2 }).granary.capacity).toBe(12000);
+    expect(service.registerGranary({ granaryId: 'g3', level: 3 }).granary.capacity).toBe(30000);
+    expect(service.registerGranary({ granaryId: 'g5', level: 5 }).granary.capacity).toBe(54000);
+  });
+
+  it('粮仓只按斗数存取：超容量与超库存整笔拒绝，数量守恒', () => {
+    const { service } = makeSystem();
+    service.registerGranary({ granaryId: 'g1', level: 1 });
+    expect(service.depositGranary({ granaryId: 'g1', food: 5990 }).ok).toBe(true);
+    expect(service.depositGranary({ granaryId: 'g1', food: 20 }).code).toBe('granaryCapacityExceeded');
+    expect(service.getGranary('g1').food).toBe(5990);
+
+    expect(service.withdrawGranary({ granaryId: 'g1', food: 6000 }).code).toBe('insufficientGranaryFood');
+    expect(service.withdrawGranary({ granaryId: 'g1', food: 190 }).ok).toBe(true);
+    expect(service.getGranary('g1').food).toBe(5800);
+  });
+
+  it('在原粮仓升级：扣方案 A 材料、保留原存粮、材料不足不升、幂等不跳级；未注入扣料器拒绝白嫖', () => {
+    let canAfford = false;
+    const calls = [];
+    const consumeGranaryCosts = ({ costs }) => { calls.push(costs); return canAfford; };
+    const { service } = makeSystem({ consumeGranaryCosts });
+    service.registerGranary({ granaryId: 'g1', level: 1 });
+    service.depositGranary({ granaryId: 'g1', food: 4000 });
+
+    expect(service.upgradeGranary({ granaryId: 'g1', operationId: 'up-fail' }).code).toBe('granaryUpgradeMaterialsInsufficient');
+    expect(service.getGranary('g1').level).toBe(1);
+    expect(service.getGranary('g1').food).toBe(4000);
+
+    canAfford = true;
+    const up1 = service.upgradeGranary({ granaryId: 'g1', operationId: 'up-1' });
+    expect(up1.granary).toMatchObject({ level: 2, capacity: 12000, food: 4000 });
+    expect(calls.at(-1)).toEqual([
+      { itemId: 'resource.wood', quantity: 120 },
+      { itemId: 'resource.iron', quantity: 20 }
+    ]);
+
+    const replay = service.upgradeGranary({ granaryId: 'g1', operationId: 'up-1' });
+    expect(replay.idempotent).toBe(true);
+    expect(service.getGranary('g1').level).toBe(2);
+
+    const up2 = service.upgradeGranary({ granaryId: 'g1', operationId: 'up-2' });
+    expect(up2.granary).toMatchObject({ level: 3, capacity: 30000, food: 4000 });
+    expect(calls.at(-1)).toEqual([
+      { itemId: 'resource.wood', quantity: 300 },
+      { itemId: 'resource.iron', quantity: 40 }
+    ]);
+
+    const bare = makeSystem();
+    bare.service.registerGranary({ granaryId: 'gb', level: 1 });
+    expect(bare.service.upgradeGranary({ granaryId: 'gb' }).code).toBe('granaryCostsUnavailable');
+  });
+
+  it('模块 21 粮仓唯一库存：扣加直接改粮仓数值并同步只读镜像，粮仓满拒存不进镜像池', () => {
+    const { service } = makeSystem();
+    service.registerCamp({ campId: 'camp.g', level: 1, stock: { food: 100 }, ownerArmyId: 'army.s02.guard' });
+    service.registerGranary({ granaryId: 'g1', campId: 'camp.g', level: 1 });
+    service.depositGranary({ granaryId: 'g1', food: 80 });
+
+    // 宿主粮仓总数值 = 基础粮仓 100 + g1 80 = 180；camp.stock.food 镜像同步为 180
+    expect(service.getHostGranaryStats('camp.g').food).toBe(180);
+    expect(service.getCamp('camp.g').stock.food).toBe(180);
+
+    const d1 = service.deliverFromCamp({ armyId: 'army.s02.guard', amount: 50 });
+    expect(d1.delivered).toBe(50);
+    expect(service.getHostGranaryStats('camp.g').food).toBe(130);
+    expect(service.getCamp('camp.g').stock.food).toBe(130);
+
+    // 装满全部粮仓（基础 6000 + g1 6000 = 12000），超容拒存且不污染镜像
+    const fill = service.storeHostGranaryFood('camp.g', 99999);
+    expect(fill.overflow).toBeGreaterThan(0);
+    expect(service.getCamp('camp.g').stock.food).toBe(12000);
+    const rejected = service.addCampStock({ campId: 'camp.g', entries: { food: 10 } });
+    expect(rejected.code).toBe('campCapacityExceeded');
+    expect(service.getCamp('camp.g').stock.food).toBe(12000);
+  });
+
+  it('粮仓草料独立半量额度：粮仓粮食装满 6000 仍可再放 3000 草且不挤占粮食容量', () => {
+    const { service } = makeSystem();
+    service.registerGranary({ granaryId: 'g.mix', campId: 'host.mix', level: 1, food: 6000 });
+    const s0 = service.getHostGranaryStats('host.mix');
+    expect(s0.food).toBe(6000);
+    expect(s0.foodCapacity).toBe(6000);
+    expect(s0.forageCapacity).toBe(3000);
+
+    expect(service.storeHostGranaryForage('host.mix', 2000)).toEqual({ stored: 2000, overflow: 0 });
+    expect(service.storeHostGranaryForage('host.mix', 1500)).toEqual({ stored: 1000, overflow: 500 });
+    const s1 = service.getHostGranaryStats('host.mix');
+    expect(s1.forage).toBe(3000);
+    expect(s1.food).toBe(6000); // 粮食分毫未减
+
+    expect(service.drawHostGranaryForage('host.mix', 1200)).toBe(1200);
+    expect(service.getHostGranaryStats('host.mix').forage).toBe(1800);
+    expect(service.getHostGranaryStats('host.mix').food).toBe(6000);
+  });
+
+  it('按粮仓建筑对账新建/注销；内置基础粮仓不受建筑对账误删；序列化恢复保留粮仓', () => {
+    const { service } = makeSystem();
+    service.registerCamp({ campId: 'camp.g', level: 1 });
+    service.syncCampGranaries({ campId: 'camp.g', siteIds: ['site.camp.granary:1', 'site.camp.granary:2'] });
+    expect(service.listGranaries({ campId: 'camp.g' }).filter(g => !g.builtin)).toHaveLength(2);
+
+    service.depositGranary({ granaryId: 'site.camp.granary:1', food: 500 });
+    service.depositGranary({ granaryId: 'site.camp.granary:2', food: 200 });
+    const sync = service.syncCampGranaries({ campId: 'camp.g', siteIds: ['site.camp.granary:2'] });
+    expect(sync.removed).toHaveLength(1);
+    expect(service.getGranary('site.camp.granary:1')).toBeNull();
+    expect(service.getGranary(`granary:camp:camp.g:base`)).toBeTruthy();
+    expect(service.supplyBalance.destroyed).toBe(500);
+
+    const snap = service.serialize();
+    const restored = new FoodLedgerSystem({ getDay: () => 1 });
+    restored.restore(snap);
+    expect(restored.getGranary('site.camp.granary:2').food).toBe(200);
+    expect(restored.listGranaries({ campId: 'camp.g' }).filter(g => !g.builtin)).toHaveLength(1);
   });
 });
 

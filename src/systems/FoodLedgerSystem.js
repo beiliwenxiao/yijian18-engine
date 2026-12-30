@@ -53,6 +53,7 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   moraleBase: 80,
   regroupWindowDays: 30,
   maxCatchUpDays: 7,
+  /** 通用仓数字池规格（木/铁/散粮共用容积，与专用粮仓分离；大储粮由 granaries 粮仓建筑承担） */
   campStorage: Object.freeze({ base: 500, perLevel: 250, max: 2000 }),
   // 人口兵源类特殊资源不占粮仓容积（虔诚村民兵源池，存放在营地仓 stock 随账本持久化）
   uncappedStockResources: ['devout_villager'],
@@ -63,8 +64,55 @@ export const DEFAULT_LOGISTICS_CONFIG = Object.freeze({
   field: Object.freeze({ razeDays: 10 }),
   /** 全局产出比（通缩阀门②）：乘在世界产粮源（屯田/城池产粮）上，单参数调通缩速率（抢掠已改真实来源转移不乘） */
   supplyYieldScale: 1,
-  /** 军营梯度损耗（20 文档 §4.3）：按可支撑日耗天数分级——≤thresholdDays 只吃平率，中段/高段超额部分追加损耗率 */
-  campSpoil: Object.freeze({ baseRate: 0.003, thresholdDays: 10, highDays: 25, extraRate: 0.004, topExtraRate: 0.012, minDailyNeed: 5 }),
+  /** 仓储损耗（20 文档 §4.3 仓容比例口径）：≤midThresholdRatio(半仓) 只吃 baseRate(0.05%/日)，超半仓段追加 extraRate(合计0.2%/日)，保留3位小数 */
+  campSpoil: Object.freeze({ baseRate: 0.0005, midThresholdRatio: 0.5, extraRate: 0.0015 }),
+  /** 专用粮仓建筑（只存粮、按斗数不按格子；容量仅由本座粮仓等级决定、不设封顶；支持原位升级与新增） */
+  granary: Object.freeze({
+    levelCapacities: Object.freeze({ 1: 6000, 2: 12000, 3: 30000 }), // 10车 / 20车 / 50车（1车 = 600斗）
+    fallbackStep: 12000, // 超出表外等级后每级递增斗数（无封顶）
+    forageCapRatio: 0.5, // 粮仓独立草料额度比例（不挤占粮食容量；L1 可存 6000 粮 + 3000 草）
+    officialSlotsPerCity: 4, // 城池固定官仓槽位数（可在槽位内增建、对已有官仓原位升级）
+    officialInitialCount: 3, // 城池开局自带官仓座数
+    officialGranaryLevel: 2, // 城池开局官仓等级（L2=12000/座，3座总粮容36000，够放初始储备且不过半仓）
+    upgradeCosts: Object.freeze({
+      2: Object.freeze([{ itemId: 'resource.wood', quantity: 120 }, { itemId: 'resource.iron', quantity: 20 }]),
+      3: Object.freeze([{ itemId: 'resource.wood', quantity: 300 }, { itemId: 'resource.iron', quantity: 40 }])
+    })
+  }),
+  /** 农时季收（模块 21）：三个月一季（月30日、季90日），一年仅春秋两收；平时累长势，收获窗口集中入粮仓 */
+  agriculture: Object.freeze({
+    seasonal: true,
+    seedInitialCityReserve: false, // 默认不强制灌储备（避免测试夹具失真）；生产 game.project.json 开启为 true 使现有城池充足
+    daysPerMonth: 30,
+    monthsPerSeason: 3,
+    startCalendarDay: 91, // storyState.day=1 对应历法第 91 日（孟夏初一，春收刚毕）
+    springHarvest: Object.freeze({ fromDay: 75, toDay: 90 }),   // 季春第15~30日
+    autumnHarvest: Object.freeze({ fromDay: 225, toDay: 240 }), // 仲秋第15~30日
+    defaultHarvestYield: 9000,      // 农田单季基准产粮（斗；配置 site.harvestYield / field.harvestYield 可覆盖）
+    growthPerDay: 0.03,             // 非烧伤期每日长势恢复（约 33 日从 0 长满）
+    initialReserveDays: 90,         // 城池初始粮仓储备天数（按人口日耗折算）
+    razeGrowthLoss: 0.4             // 烧田直接损毁本季长势
+  }),
+  /** 行军疲劳（模块 21）：<100 人小股部队豁免；行军不直接扣天数，疲劳掉士气后靠扎营休息推日恢复 */
+  marchFatigue: Object.freeze({
+    minTroops: 100,
+    distancePerStage: 1200, // 每连续行军 1200 世界距离为一段疲劳
+    moraleDrainPerStage: 2,
+    campRestExtraMorale: 5
+  }),
+  /** 野外资源跨日再生（模块 21）：跨日（过夜）才判定，按日期差与配额恢复，不按过夜次数刷 */
+  resourceRegrow: Object.freeze({
+    enabled: true,
+    gameRegrowDays: 4,
+    herdCaps: Object.freeze({ large: 64, medium: 36, small: 18 }),
+    herdBatchSize: Object.freeze({ large: 4, medium: 3, small: 2 }),
+    gameMigrateDays: 12,
+    plantRegrowDays: 12,
+    mineralMonthlyRegenRatio: 0.35,
+    mineralMonthlyRegenMin: 10,
+    sleepAllowedPeriods: Object.freeze(['dusk', 'night', 'lateNight'])
+  }),
+  horseForage: Object.freeze({ perHorsePerDay: 2 }),
   /** 营地日常维护（只扣驻军粮草，不扣工钱/设施维护费；斗口径）：按等级与驻军容量（每 100 人）计 */
   campUpkeep: Object.freeze({ foodPerLevel: 1, foodPerGarrison100: 1 }),
   unitTypeCategory: Object.freeze({})
@@ -101,6 +149,32 @@ function mergeConfig(raw) {
     emergencyRelief: { ...DEFAULT_LOGISTICS_CONFIG.emergencyRelief, ...(source.emergencyRelief || {}) },
     field: { ...DEFAULT_LOGISTICS_CONFIG.field, ...(source.field || {}) },
     campSpoil: { ...DEFAULT_LOGISTICS_CONFIG.campSpoil, ...(source.campSpoil || {}) },
+    granary: {
+      ...DEFAULT_LOGISTICS_CONFIG.granary,
+      ...(source.granary || {}),
+      levelCapacities: {
+        ...DEFAULT_LOGISTICS_CONFIG.granary.levelCapacities,
+        ...(source.granary?.levelCapacities || {})
+      },
+      upgradeCosts: {
+        ...DEFAULT_LOGISTICS_CONFIG.granary.upgradeCosts,
+        ...(source.granary?.upgradeCosts || {})
+      }
+    },
+    agriculture: {
+      ...DEFAULT_LOGISTICS_CONFIG.agriculture,
+      ...(source.agriculture || {}),
+      springHarvest: { ...DEFAULT_LOGISTICS_CONFIG.agriculture.springHarvest, ...(source.agriculture?.springHarvest || {}) },
+      autumnHarvest: { ...DEFAULT_LOGISTICS_CONFIG.agriculture.autumnHarvest, ...(source.agriculture?.autumnHarvest || {}) }
+    },
+    marchFatigue: { ...DEFAULT_LOGISTICS_CONFIG.marchFatigue, ...(source.marchFatigue || {}) },
+    resourceRegrow: {
+      ...DEFAULT_LOGISTICS_CONFIG.resourceRegrow,
+      ...(source.resourceRegrow || {}),
+      herdCaps: { ...DEFAULT_LOGISTICS_CONFIG.resourceRegrow.herdCaps, ...(source.resourceRegrow?.herdCaps || {}) },
+      herdBatchSize: { ...DEFAULT_LOGISTICS_CONFIG.resourceRegrow.herdBatchSize, ...(source.resourceRegrow?.herdBatchSize || {}) }
+    },
+    horseForage: { ...DEFAULT_LOGISTICS_CONFIG.horseForage, ...(source.horseForage || {}) },
     campUpkeep: { ...DEFAULT_LOGISTICS_CONFIG.campUpkeep, ...(source.campUpkeep || {}) },
     unitTypeCategory: { ...(source.unitTypeCategory || {}) }
   };
@@ -158,6 +232,48 @@ function sumRoster(roster) {
   return normalizeRoster(roster).reduce((sum, entry) => sum + entry.count, 0);
 }
 
+/** 历法日换算：day=1 对应 startCalendarDay（默认 91 = 孟夏初一，春收刚结束）。 */
+export function toCalendarDay(day, config = DEFAULT_LOGISTICS_CONFIG) {
+  const agri = config.agriculture || DEFAULT_LOGISTICS_CONFIG.agriculture;
+  return Math.max(1, Math.floor(num(day, 1))) - 1 + Math.max(1, Math.floor(num(agri.startCalendarDay, 91)));
+}
+
+/** 历法日所在季节月份描述（供 UI 展示「夏 · 四月十二」式按日文案）。 */
+export function describeCalendarDay(calendarDay, config = DEFAULT_LOGISTICS_CONFIG) {
+  const agri = config.agriculture || DEFAULT_LOGISTICS_CONFIG.agriculture;
+  const dpm = Math.max(1, Math.floor(num(agri.daysPerMonth, 30)));
+  const mps = Math.max(1, Math.floor(num(agri.monthsPerSeason, 3)));
+  const spm = dpm * mps;
+  const cd = Math.max(1, Math.floor(num(calendarDay, 1)));
+  const year = Math.floor((cd - 1) / (spm * 4)) + 1;
+  const inYear = ((cd - 1) % (spm * 4)) + 1;
+  const seasonIdx = Math.floor((inYear - 1) / spm); // 0春 1夏 2秋 3冬
+  const month = Math.floor((inYear - 1) / dpm) + 1; // 年内第几月 1~12
+  const dayOfMonth = ((inYear - 1) % dpm) + 1;
+  const seasonNames = ['春', '夏', '秋', '冬'];
+  return { year, season: seasonNames[seasonIdx], seasonIndex: seasonIdx, month, day: dayOfMonth, label: `${seasonNames[seasonIdx]} · ${month}月${dayOfMonth}日` };
+}
+
+/** 若日历日处于收获窗口，返回 { key, kind, fromDay, toDay }；否则返回 null。 */
+export function resolveHarvestWindow(calendarDay, config = DEFAULT_LOGISTICS_CONFIG) {
+  const agri = config.agriculture || DEFAULT_LOGISTICS_CONFIG.agriculture;
+  const dpm = Math.max(1, Math.floor(num(agri.daysPerMonth, 30)));
+  const mps = Math.max(1, Math.floor(num(agri.monthsPerSeason, 3)));
+  const yearLength = dpm * mps * 4;
+  const cd = Math.max(1, Math.floor(num(calendarDay, 1)));
+  const yearIndex = Math.floor((cd - 1) / yearLength);
+  const cycleDay = ((cd - 1) % yearLength) + 1;
+  const sp = agri.springHarvest || { fromDay: 75, toDay: 90 };
+  const au = agri.autumnHarvest || { fromDay: 225, toDay: 240 };
+  if (cycleDay >= num(sp.fromDay, 75) && cycleDay <= num(sp.toDay, 90)) {
+    return { key: `${yearIndex}:spring`, kind: 'spring', fromDay: num(sp.fromDay, 75), toDay: num(sp.toDay, 90) };
+  }
+  if (cycleDay >= num(au.fromDay, 225) && cycleDay <= num(au.toDay, 240)) {
+    return { key: `${yearIndex}:autumn`, kind: 'autumn', fromDay: num(au.fromDay, 225), toDay: num(au.toDay, 240) };
+  }
+  return null;
+}
+
 /**
  * 粮草账本（每军团一条）。
  */
@@ -175,7 +291,7 @@ export class FoodLedgerSystem {
    * @param {Function} [options.resolveForageSource] - ({armyId,factionId,want,moraleCost,day,operationId}) => {ok,gained,sourceKind,sourceId,cityId}（真实来源扣粮+民心原子落盘；未注入拒绝抢掠）
    * @param {Function} [options.onEvent]
    */
-  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, resolveYieldScale = null, resolveForageSource = null, getPrisonerFood = null, onEvent = null } = {}) {
+  constructor({ config = null, armies = [], now = null, getDay = null, rng = null, autoResupply = null, resolveFieldOwner = null, resolveYieldScale = null, resolveForageSource = null, consumeGranaryCosts = null, getPrisonerFood = null, supplyChain = null, resolveArmyHorses = null, syncCityFoodMirror = null, onEvent = null } = {}) {
     this.config = mergeConfig(config);
     this.now = typeof now === 'function' ? now : (() => Date.now());
     this.getDay = typeof getDay === 'function' ? getDay : (() => 1);
@@ -184,13 +300,25 @@ export class FoodLedgerSystem {
     this.resolveFieldOwner = typeof resolveFieldOwner === 'function' ? resolveFieldOwner : null;
     this.resolveYieldScale = typeof resolveYieldScale === 'function' ? resolveYieldScale : null;
     this.resolveForageSource = typeof resolveForageSource === 'function' ? resolveForageSource : null;
+    /** 粮仓升级材料原子扣除回调 ({campId, costs, operationId, day}) => boolean；未注入拒绝升级（防白嫖） */
+    this.consumeGranaryCosts = typeof consumeGranaryCosts === 'function' ? consumeGranaryCosts : null;
     /** 随军俘虏额外日耗：({armyId, troops}) => number；城市监狱中的俘虏返回 0。 */
     this.getPrisonerFood = typeof getPrisonerFood === 'function' ? getPrisonerFood : null;
+    /** 统一物资折算链（模块 21）：{ consume({armyId, kind, amount, reason}) => {consumed}, query({armyId, kind}) => {available} }；注入后军团日耗与草料按链真实扣减，不凭空产粮 */
+    this.supplyChain = supplyChain || null;
+    /** 马匹数解析：({armyId, army}) => number（挽马 + 骑兵战马）；未注入时按 roster.cavalry 计 */
+    this.resolveArmyHorses = typeof resolveArmyHorses === 'function' ? resolveArmyHorses : null;
+    /** 城池粮仓只读镜像回写：({cityId, food}) => void（写 city.resources.food = 粮仓总数值，不另存粮） */
+    this.syncCityFoodMirror = typeof syncCityFoodMirror === 'function' ? syncCityFoodMirror : null;
+    /** 宿主官仓槽位元数据：hostId → { slots } */
+    this.hostGranaryMeta = new Map();
     this.onEvent = typeof onEvent === 'function' ? onEvent : null;
     /** @type {Map<string, Object>} armyId → ArmyState（只读写 supply/morale/manpower） */
     this.armies = new Map();
-    /** @type {Map<string, Object>} campId → { campId, level, stock:{food,...} } */
+    /** @type {Map<string, Object>} campId → { campId, level, stock:{food,...} }（通用数字资源池；其中的 food 视为营地散粮） */
     this.camps = new Map();
+    /** @type {Map<string, Object>} granaryId → 专用粮仓 { id, campId, level, capacity, food, siteId, spoiledDay }（只存粮、按斗数、容量随等级不封顶） */
+    this.granaries = new Map();
     /** @type {Map<string, Object>} fieldId → { fieldId, name, ownerFactionId, dailyYield, targetCampId, burntUntilDay } */
     this.fields = new Map();
     /** 世界净粮流监控（通缩阀门①）：净变化 = produced - consumed - spoiled - destroyed；transferred 仅观察划转不进净额 */
@@ -238,7 +366,8 @@ export class FoodLedgerSystem {
         foragedDay: supply.foragedDay != null ? Math.floor(num(supply.foragedDay, 0)) : (existing.supply?.foragedDay ?? null),
         autoResupply: supply.autoResupply !== false && (supply.autoResupply === true || existing.supply?.autoResupply === true),
         noDesertion: supply.noDesertion === true || existing.supply?.noDesertion === true,
-        starved: supply.starved === true || existing.supply?.starved === true
+        starved: supply.starved === true || existing.supply?.starved === true,
+        forageShortStreak: Math.max(0, Math.floor(num(supply.forageShortStreak, num(existing.supply?.forageShortStreak, 0))))
       }
     };
     this.armies.set(id, merged);
@@ -286,13 +415,18 @@ export class FoodLedgerSystem {
     return army?.boundSettlement ? clone(army.boundSettlement) : null;
   }
 
-  /** 可支撑天数（UI 粮条用）。 */
+  /** 可支撑天数（UI 粮条用；接入折算链时按链上可用粮计）。 */
   queryDays(armyId) {
     const army = this.armies.get(String(armyId || ''));
     if (!army) return { ok: false, code: 'unknownArmy', armyId };
     const upkeep = computeDailyUpkeep(army.roster, this.config);
-    const days = upkeep > 0 ? num(army.supply.food, 0) / upkeep : Infinity;
-    return { ok: true, armyId: String(armyId), upkeep, food: num(army.supply.food, 0), days, state: army.supply.state };
+    let food = num(army.supply.food, 0);
+    if (this.supplyChain) {
+      const q = this.supplyChain.query({ armyId: army.id, kind: 'food' });
+      if (q && Number.isFinite(Number(q.available))) food = num(q.available, 0);
+    }
+    const days = upkeep > 0 ? food / upkeep : Infinity;
+    return { ok: true, armyId: String(armyId), upkeep, food, days, state: army.supply.state };
   }
 
   /** 断粮锁：empty/collapse 时拒绝 attack/move。 */
@@ -384,33 +518,82 @@ export class FoodLedgerSystem {
       const upkeep = computeDailyUpkeep(army.roster, this.config) + prisonerUpkeep;
       // 自动输送（有通路才生效；失败视为未输送）；属来源划转，不记世界新产出
       let delivered = 0;
-      if (supply.autoResupply && this.autoResupply) {
+      let fromBag = 0;
+      let chainEaten = 0;
+      let chainAvailableAfter = null;
+      let forageResult = null;
+      let spoil = 0;
+      if (this.supplyChain) {
+        // 模块 21：军团日耗按统一折算链（仓→通用仓→车→背包）真实扣减，不凭空产粮；随身粮袋仅存零头
+        const bagBefore = Math.max(0, num(supply.food, 0));
+        fromBag = Math.min(bagBefore, upkeep);
+        const wantChain = Math.max(0, Math.round((upkeep - fromBag) * 1000) / 1000);
+        const chainRes = wantChain > 0
+          ? this.supplyChain.consume({ armyId: army.id, kind: 'food', amount: wantChain, reason: 'upkeep' })
+          : { consumed: 0, drawn: 0 };
+        chainEaten = Math.min(wantChain, Math.max(0, num(chainRes?.consumed, 0)));
+        delivered = chainEaten;
+        const changeBack = Math.max(0, num(chainRes?.drawn, 0) - chainEaten);
+        supply.food = Math.round((bagBefore - fromBag + changeBack) * 1000) / 1000;
         try {
-          delivered = Math.max(0, Math.round(num(this.autoResupply(army.id, upkeep), 0)));
-        } catch (error) {
-          delivered = 0;
+          const q = this.supplyChain.query({ armyId: army.id, kind: 'food' });
+          chainAvailableAfter = q ? num(q.available, 0) + num(supply.food, 0) : num(supply.food, 0);
+        } catch (_) {
+          chainAvailableAfter = num(supply.food, 0);
         }
-        supply.food = Math.min(supply.cap, supply.food + delivered);
-        if (delivered > 0) this.supplyBalance.transferred += delivered;
+
+        // 马匹草料日耗（每匹马每日 perHorsePerDay 束，走草料链折算）
+        const horseCfg = this.config.horseForage || {};
+        const perHorse = Math.max(0, num(horseCfg.perHorsePerDay, 2));
+        const cavalryFallback = normalizeRoster(army.roster)
+          .filter(e => resolveUnitCategory(e.unitType, this.config) === 'cavalry')
+          .reduce((s, e) => s + e.count, 0);
+        const horses = Math.max(0, Math.floor(num(this.resolveArmyHorses ? this.resolveArmyHorses({ armyId: army.id, army }) : cavalryFallback, 0)));
+        const forageDemand = horses * perHorse;
+        if (forageDemand > 0) {
+          const fRes = this.supplyChain.consume({ armyId: army.id, kind: 'forage', amount: forageDemand, reason: 'horseForage' });
+          const fConsumed = Math.min(forageDemand, Math.max(0, num(fRes?.consumed, 0)));
+          const fShort = Math.max(0, forageDemand - fConsumed);
+          const prevShortStreak = Math.max(0, Math.floor(num(supply.forageShortStreak, 0)));
+          supply.forageShortStreak = fShort > 0 ? prevShortStreak + 1 : 0;
+          forageResult = { horses, demand: forageDemand, consumed: fConsumed, shortage: fShort, shortStreak: supply.forageShortStreak };
+          if (fShort > 0) {
+            events.push({ event: 'army.forageShort', armyId: army.id, horses, shortage: fShort, shortStreak: supply.forageShortStreak, day: currentDay });
+            if (supply.forageShortStreak >= Math.max(1, Math.floor(num(horseCfg.shortDays, 2)))) {
+              supply.forageShortStreak = 0;
+              events.push({ event: 'army.horseLost', armyId: army.id, count: 1, day: currentDay });
+            }
+          }
+        }
+      } else {
+        if (supply.autoResupply && this.autoResupply) {
+          try {
+            delivered = Math.max(0, Math.round(num(this.autoResupply(army.id, upkeep), 0)));
+          } catch (error) {
+            delivered = 0;
+          }
+          supply.food = Math.min(supply.cap, supply.food + delivered);
+          if (delivered > 0) this.supplyBalance.transferred += delivered;
+        }
+        // 仓储自然损耗（斗口径保留 3 位小数，防小库存每次向下取整归零导致永不损耗）
+        spoil = Math.round(num(supply.food, 0) * Math.max(0, num(this.config.storageSpoilPerDay, 0)) * 1000) / 1000;
+        if (spoil > 0) supply.food = Math.max(0, supply.food - spoil);
+        this.supplyBalance.spoiled += spoil;
       }
-      // 仓储自然损耗
-      const spoil = Math.floor(num(supply.food, 0) * Math.max(0, num(this.config.storageSpoilPerDay, 0)));
-      if (spoil > 0) supply.food = Math.max(0, supply.food - spoil);
-      this.supplyBalance.spoiled += spoil;
 
       // 日耗 + 状态
-      const food = num(supply.food, 0);
+      const food = this.supplyChain ? (fromBag + chainEaten) : num(supply.food, 0);
       let state = SUPPLY_STATES.NORMAL;
       let moraleDelta = 0;
       let combatPowerMultiplier = 1;
       let desertionRate = 0;
       let lost = 0;
       if (food >= upkeep && upkeep > 0) {
-        supply.food = food - upkeep;
+        if (!this.supplyChain) supply.food = food - upkeep;
         supply.emptyDays = 0;
         state = SUPPLY_STATES.NORMAL;
       } else if (food > 0 && food < upkeep) {
-        supply.food = 0;
+        if (!this.supplyChain) supply.food = 0;
         supply.emptyDays = 0;
         state = SUPPLY_STATES.TIGHT;
         moraleDelta -= num(this.config.moraleDrain.tight, 3);
@@ -452,7 +635,7 @@ export class FoodLedgerSystem {
           }
         }
       }
-      const eaten = Math.max(0, food - num(supply.food, 0));
+      const eaten = this.supplyChain ? Math.round(food * 1000) / 1000 : Math.max(0, food - num(supply.food, 0));
       if (eaten > 0) this.supplyBalance.consumed += eaten;
       if (state === SUPPLY_STATES.NORMAL) {
         const base = num(this.config.moraleBase, 80);
@@ -462,7 +645,8 @@ export class FoodLedgerSystem {
       army.morale = clamp(army.morale + moraleDelta, 0, 100);
       supply.state = state;
       supply.starved = state === SUPPLY_STATES.EMPTY || state === SUPPLY_STATES.COLLAPSE;
-      supply.days = upkeep > 0 ? Math.round((num(supply.food, 0) / upkeep) * 10) / 10 : null;
+      const foodForDays = this.supplyChain ? num(chainAvailableAfter, 0) : num(supply.food, 0);
+      supply.days = upkeep > 0 ? Math.round((foodForDays / upkeep) * 10) / 10 : null;
       supply.settledDay = currentDay;
 
       if (lost > 0) {
@@ -474,6 +658,7 @@ export class FoodLedgerSystem {
         upkeep,
         delivered,
         spoil,
+        forage: forageResult,
         before,
         food: supply.food,
         state,
@@ -496,8 +681,8 @@ export class FoodLedgerSystem {
     const currentDay = Math.max(1, Math.floor(day != null ? num(day, this.getDay()) : this.getDay()));
     this._ensureBalanceDay(currentDay);
     const cfg = this.config.campUpkeep || {};
-    const foodPerLevel = Math.max(0, num(cfg.foodPerLevel, 10));
-    const foodPerGarrison100 = Math.max(0, num(cfg.foodPerGarrison100, 5));
+    const foodPerLevel = Math.max(0, num(cfg.foodPerLevel, 1));
+    const foodPerGarrison100 = Math.max(0, num(cfg.foodPerGarrison100, 1));
     const results = [];
     for (const camp of this.camps.values()) {
       if (camp.upkeepSettledDay != null && Math.floor(num(camp.upkeepSettledDay, 0)) >= currentDay) continue;
@@ -507,14 +692,11 @@ export class FoodLedgerSystem {
       const garrison = Math.max(0, Math.floor(num(camp.garrisonCapacity, 0)));
       const due = Math.max(level * foodPerLevel, Math.floor(garrison / 100) * foodPerGarrison100);
       if (due <= 0) continue;
-      const before = Math.max(0, Math.floor(num(camp.stock?.food, 0)));
-      const paid = Math.min(before, due);
-      const short = due - paid;
-      if (paid > 0) {
-        camp.stock.food = before - paid;
-        this.supplyBalance.consumed += paid;
-      }
-      results.push({ campId: camp.campId, day: currentDay, due, paid, short, stockAfter: before - paid });
+      const before = this._hostGranaryFoodTotal(camp.campId);
+      const paid = this._drawHostGranaryFood(camp.campId, due);
+      const short = Math.max(0, due - paid);
+      if (paid > 0) this.supplyBalance.consumed += paid;
+      results.push({ campId: camp.campId, day: currentDay, due, paid, short, stockAfter: this._hostGranaryFoodTotal(camp.campId) });
       if (short > 0) this._emit('camp.upkeepShort', { campId: camp.campId, day: currentDay, due, paid, short });
     }
     return { ok: true, day: currentDay, camps: results };
@@ -856,14 +1038,26 @@ export class FoodLedgerSystem {
     const days = Math.max(0, num(distance, 0) / dayPixels);
     const upkeep = computeDailyUpkeep(army.roster, this.config);
     // 加收粮耗：仅超出基线（foodScale>1）的部分随路程折算；库容钳制
-    const extraFood = days > 0 && foodScale > 1
-      ? Math.min(Math.round(upkeep * (foodScale - 1) * days), Math.max(0, Math.floor(num(army.supply.food, 0))))
-      : 0;
-    if (extraFood > 0) {
-      this._ensureBalanceDay(day);
-      army.supply.food = Math.max(0, num(army.supply.food, 0) - extraFood);
-      this.supplyBalance.consumed += extraFood;
+    const bagBefore = Math.max(0, Math.floor(num(army.supply.food, 0)));
+    const wantExtra = days > 0 && foodScale > 1 ? Math.max(0, Math.round(upkeep * (foodScale - 1) * days)) : 0;
+    let extraFood = 0;
+    if (wantExtra > 0 && this.supplyChain) {
+      const fromBag = Math.min(bagBefore, wantExtra);
+      army.supply.food = Math.max(0, num(army.supply.food, 0) - fromBag);
+      const res = this.supplyChain.consume({ armyId: army.id, kind: 'food', amount: wantExtra - fromBag, reason: 'marchCost' });
+      const chainUsed = Math.min(wantExtra - fromBag, Math.max(0, num(res?.consumed, 0)));
+      const changeBack = Math.max(0, num(res?.drawn, 0) - chainUsed);
+      army.supply.food = Math.round((num(army.supply.food, 0) + changeBack) * 1000) / 1000;
+      extraFood = Math.round((fromBag + chainUsed) * 1000) / 1000;
+      if (extraFood > 0) this.supplyBalance.consumed += extraFood;
+    } else {
+      extraFood = Math.min(wantExtra, bagBefore);
+      if (extraFood > 0) {
+        army.supply.food = Math.max(0, num(army.supply.food, 0) - extraFood);
+        this.supplyBalance.consumed += extraFood;
+      }
     }
+    if (extraFood > 0) this._ensureBalanceDay(day);
     // 伤亡：manpower × risk × 天数的期望值（确定性）；钳到现存 manpower
     const casualties = days > 0 && casualtyRisk > 0
       ? Math.min(
@@ -890,15 +1084,19 @@ export class FoodLedgerSystem {
 
   // ─── 粮田（粮道二期 A3）：产出源，非容器 ─────────────────
 
-  registerField({ fieldId = null, name = null, ownerFactionId = null, dailyYield = 0, targetCampId = null, burntUntilDay = null } = {}) {
+  registerField({ fieldId = null, name = null, ownerFactionId = null, dailyYield = 0, harvestYield = null, targetCampId = null, burntUntilDay = null } = {}) {
     const id = fieldId != null ? String(fieldId) : null;
     if (!id) return { ok: false, code: 'fieldIdRequired' };
     const existing = this.fields.get(id) || {};
+    const agri = this.config.agriculture || DEFAULT_LOGISTICS_CONFIG.agriculture;
     const merged = {
       fieldId: id,
       name: name != null ? String(name) : (existing.name || id),
       ownerFactionId: ownerFactionId != null ? String(ownerFactionId) : (existing.ownerFactionId || null),
       dailyYield: Math.max(0, Math.floor(num(dailyYield, existing.dailyYield ?? 0))),
+      harvestYield: Math.max(0, Math.floor(num(harvestYield, existing.harvestYield ?? agri.defaultHarvestYield ?? 9000))),
+      growth: clamp(num(existing.growth, 1), 0, 1),
+      lastHarvestKey: existing.lastHarvestKey ?? null,
       targetCampId: targetCampId != null ? String(targetCampId) : (existing.targetCampId || null),
       burntUntilDay: burntUntilDay != null
         ? Math.max(0, Math.floor(num(burntUntilDay, 0)))
@@ -918,8 +1116,8 @@ export class FoodLedgerSystem {
   }
 
   /**
-   * 毁田（粮道二期 A3）：烧田封锁产出 razeDays 天（割青苗，不要求火源）。
-   * 幂等 operationId；burntUntilDay = day + durationDays。
+   * 毁田（模块 21 季收口径）：直接损毁本季长势（razeGrowthLoss）并在短时烧伤期内停止长势恢复，
+   * 可在收获窗口前毁掉敌军一季秋收。幂等 operationId。
    */
   razeField({ fieldId = null, day = null, durationDays = null, operationId = null } = {}) {
     const field = this.fields.get(String(fieldId || ''));
@@ -931,20 +1129,26 @@ export class FoodLedgerSystem {
     const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
     const duration = Math.max(1, Math.floor(num(durationDays, num(this.config.field?.razeDays, 10))));
     field.burntUntilDay = currentDay + duration;
+    const agri = this.config.agriculture || {};
+    if (agri.seasonal !== false) {
+      const loss = Math.max(0, num(agri.razeGrowthLoss, 0.4));
+      field.growth = Math.max(0, Math.round((num(field.growth, 1) - loss) * 10000) / 10000);
+    }
     if (operationKey) this.appliedOperations.add(operationKey);
-    const payload = { fieldId: field.fieldId, day: currentDay, burntUntilDay: field.burntUntilDay, durationDays: duration };
+    const payload = { fieldId: field.fieldId, day: currentDay, burntUntilDay: field.burntUntilDay, durationDays: duration, growth: field.growth };
     this._emit('army.fieldRazed', payload);
     return { ok: true, ...payload };
   }
 
   /**
-   * 粮田日结（粮道二期 A3，逐田幂等 settledDay）：归属阵营（resolveFieldOwner 实时判定，
-   * 缺省用定义 ownerFactionId）且未在 burntUntilDay 封锁期内 → dailyYield 进 targetCampId 仓
-   * （camps 容量封顶，溢出截断不溢账）。占领即屯田——无驻扎加成语义。
+   * 农时季收日结（模块 21）：平时只累积长势，进入春/秋收获窗口且本窗口未收过时一次性入目标粮仓。
+   * 非季收模式（agriculture.seasonal=false）回退旧每日产量口径，便于独立测试。
    */
   settleFields({ day = null } = {}) {
     const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
     this._ensureBalanceDay(currentDay);
+    const agri = this.config.agriculture || {};
+    const seasonal = agri.seasonal !== false;
     const results = [];
     for (const field of this.fields.values()) {
       if (field.settledDay != null && Math.floor(num(field.settledDay, 0)) >= currentDay) {
@@ -957,6 +1161,44 @@ export class FoodLedgerSystem {
         : field.ownerFactionId;
       const activeOwner = owner != null ? String(owner) : field.ownerFactionId;
       const burnt = field.burntUntilDay != null && currentDay <= Math.floor(num(field.burntUntilDay, 0));
+
+      if (seasonal) {
+        const windowInfo = resolveHarvestWindow(toCalendarDay(currentDay, this.config), this.config);
+        // 平时累积长势（烧伤期不长），每个收获窗口最多收一次
+        if (!burnt) {
+          field.growth = Math.min(1, Math.round((num(field.growth, 1) + num(agri.growthPerDay, 0.03)) * 10000) / 10000);
+        }
+        if (!windowInfo || field.lastHarvestKey === windowInfo.key || activeOwner == null || burnt) {
+          results.push({
+            fieldId: field.fieldId, day: currentDay, ownerFactionId: activeOwner,
+            targetCampId: field.targetCampId, yielded: 0, growth: field.growth,
+            inHarvestWindow: !!windowInfo, burnt,
+            code: activeOwner == null ? 'noOwner' : (burnt ? 'burnt' : (!windowInfo ? 'growing' : 'alreadyHarvested'))
+          });
+          continue;
+        }
+        const yieldBase = Math.max(0, Math.floor(num(field.harvestYield, agri.defaultHarvestYield ?? 9000) * num(field.growth, 1) * this._yieldScale(currentDay)));
+        const put = this.storeHostGranaryFood(String(field.targetCampId), yieldBase);
+        const yielded = put.stored;
+        if (yielded > 0) {
+          field.lastHarvestKey = windowInfo.key;
+          field.growth = 0; // 收完重长下一季
+          this.supplyBalance.produced += yielded;
+        }
+        if (put.overflow > 0) {
+          this.supplyBalance.destroyed += put.overflow;
+          this._emit('granary.harvestOverflow', { hostId: String(field.targetCampId), overflow: put.overflow, day: currentDay });
+        }
+        const payload = {
+          fieldId: field.fieldId, day: currentDay, ownerFactionId: activeOwner, harvest: windowInfo.kind,
+          targetCampId: field.targetCampId, yielded, overflow: put.overflow, growth: field.growth,
+          capacityFull: put.overflow > 0
+        };
+        if (yielded > 0) this._emit('army.fieldHarvest', payload);
+        results.push(payload);
+        continue;
+      }
+
       const camp = field.targetCampId != null ? this.camps.get(String(field.targetCampId)) : null;
       if (activeOwner == null || burnt || !camp) {
         results.push({
@@ -966,15 +1208,10 @@ export class FoodLedgerSystem {
         });
         continue;
       }
-      // 产出进仓：先乘全局产出比（通缩阀门②），再按 campStorage 容量封顶（溢出截断不溢账）
       const yieldBase = Math.max(0, Math.floor(num(field.dailyYield, 0) * this._yieldScale(currentDay)));
-      const total = this._stockUsedForCapacity(camp.stock);
-      const capacity = Math.max(0, num(camp.capacity, 0));
-      const yielded = Math.min(yieldBase, Math.max(0, capacity - total));
-      if (yielded > 0) {
-        camp.stock.food = num(camp.stock.food, 0) + yielded;
-        this.supplyBalance.produced += yielded;
-      }
+      const put = this.storeHostGranaryFood(camp.campId, yieldBase);
+      const yielded = put.stored;
+      if (yielded > 0) this.supplyBalance.produced += yielded;
       const payload = {
         fieldId: field.fieldId, day: currentDay, ownerFactionId: activeOwner,
         targetCampId: camp.campId, yielded, capacityFull: yielded < yieldBase
@@ -995,38 +1232,37 @@ export class FoodLedgerSystem {
     const currentDay = Math.max(1, Math.floor(num(day, this.getDay())));
     this._ensureBalanceDay(currentDay);
     const results = [];
-    const upkeepCfg = this.config.campUpkeep || {};
-    const foodPerLevel = Math.max(0, num(upkeepCfg.foodPerLevel, 10));
-    const foodPerGarrison100 = Math.max(0, num(upkeepCfg.foodPerGarrison100, 5));
-    for (const camp of this.camps.values()) {
-      const stock = Math.max(0, num(camp.stock?.food, 0));
+    const granaryResults = [];
+    const cfg = this.config.campSpoil || {};
+    const baseRate = Math.max(0, num(cfg.baseRate, 0.0005));
+    const midThresholdRatio = clamp(num(cfg.midThresholdRatio, 0.5), 0, 1);
+    const extraRate = Math.max(0, num(cfg.extraRate, 0.0015));
+    const calcSpoil = (stock, capacity) => {
+      const lowCap = Math.max(0, capacity) * midThresholdRatio;
+      const excessMid = Math.max(0, stock - lowCap);
+      return Math.round((stock * baseRate + excessMid * extraRate) * 1000) / 1000;
+    };
+
+    // 专用粮仓逐座按本座等级容量过半仓计损（镜像池不单独计损，损耗后统一刷镜像）
+    const touchedHosts = new Set();
+    for (const g of this.granaries.values()) {
+      if (g.spoiledDay != null && Math.floor(num(g.spoiledDay, 0)) >= currentDay) continue;
+      g.spoiledDay = currentDay;
+      const stock = Math.max(0, num(g.food, 0));
       if (stock <= 0) continue;
-      if (camp.spoiledDay != null && Math.floor(num(camp.spoiledDay, 0)) >= currentDay) continue;
-      camp.spoiledDay = currentDay;
-      const cfg = this.config.campSpoil || {};
-      const baseRate = Math.max(0, num(cfg.baseRate, 0.003));
-      const thresholdDays = Math.max(0, num(cfg.thresholdDays, 10));
-      const highDays = Math.max(thresholdDays, num(cfg.highDays, 25));
-      const extraRate = Math.max(0, num(cfg.extraRate, 0.004));
-      const topExtraRate = Math.max(0, num(cfg.topExtraRate, 0.012));
-      const ownerArmy = camp.ownerArmyId != null ? this.armies.get(String(camp.ownerArmyId)) : null;
-      const armyUpkeep = ownerArmy ? computeDailyUpkeep(ownerArmy.roster, this.config) : 0;
-      const level = Math.max(1, Math.floor(num(camp.level, 1)));
-      const garrison = Math.max(0, Math.floor(num(camp.garrisonCapacity, 0)));
-      const campNeed = Math.max(level * foodPerLevel, Math.floor(garrison / 100) * foodPerGarrison100);
-      const dailyNeed = Math.max(armyUpkeep, campNeed, Math.max(1, num(cfg.minDailyNeed, 50)));
-      const lowCap = dailyNeed * thresholdDays;
-      const highCap = dailyNeed * highDays;
-      const excessMid = Math.max(0, Math.min(stock, highCap) - lowCap);
-      const excessHigh = Math.max(0, stock - highCap);
-      const spoiled = Math.floor(stock * baseRate + excessMid * extraRate + excessHigh * topExtraRate);
+      const spoiled = calcSpoil(stock, g.capacity);
       if (spoiled > 0) {
-        camp.stock.food = Math.max(0, stock - spoiled);
+        g.food = Math.max(0, Math.round((stock - spoiled) * 1000) / 1000);
         this.supplyBalance.spoiled += spoiled;
+        if (g.campId != null) touchedHosts.add(String(g.campId));
       }
-      results.push({ campId: camp.campId, day: currentDay, stockBefore: stock, dailyNeed, spoiled, stockAfter: camp.stock.food });
+      granaryResults.push({ granaryId: g.id, campId: g.campId, day: currentDay, stockBefore: stock, spoiled, stockAfter: g.food });
     }
-    return { ok: true, day: currentDay, camps: results };
+    for (const hostId of touchedHosts) {
+      this._syncHostFoodMirror(hostId);
+      results.push({ campId: hostId, day: currentDay, stockAfter: this._hostGranaryFoodTotal(hostId) });
+    }
+    return { ok: true, day: currentDay, camps: results, granaries: granaryResults };
   }
 
   // ─── 9B：军营容器（最小集） ─────────────────────────────
@@ -1051,10 +1287,13 @@ export class FoodLedgerSystem {
       num(this.config.campStorage.max, 2000),
       computedBase + resolvedExtraCapacity
     );
+    const isNewCamp = !existing.campId;
     const mergedStock = { ...(existing.stock || {}) };
     for (const [resource, amount] of Object.entries(stock && typeof stock === 'object' ? stock : {})) {
+      if (resource === 'food' && !isNewCamp) continue; // 粮仓为唯一存粮真源，镜像不接受外部重复覆盖
       mergedStock[resource] = Math.max(0, Math.floor(num(amount, 0)));
     }
+    const initialFoodForGranary = isNewCamp ? Math.max(0, Math.floor(num(mergedStock.food, 0))) : 0;
     // 场景坐标与进入点（押运闭环）：position=仓在场景内的落点，sceneId=所属场景（跨场景押运判定），
     // entryPosition=押运队进入本场景的出现点（场景边缘/城门；缺省直接在仓内出现）
     const positionX = num(position?.x, NaN);
@@ -1083,6 +1322,19 @@ export class FoodLedgerSystem {
       spoiledDay: existing.spoiledDay ?? null,
       upkeepSettledDay: existing.upkeepSettledDay ?? null
     });
+    // 营地首次登记：预置一座基础营地粮仓（纯数值、非地图建筑），初始 stock.food 迁入粮仓，镜像回填
+    if (this._hostGranaries(id).length === 0) {
+      this.registerGranary({
+        granaryId: `granary:camp:${id}:base`, campId: id, hostKind: 'camp',
+        level: 1, food: initialFoodForGranary, siteId: null, builtin: true
+      });
+      if (mergedStock.forage) {
+        this.storeHostGranaryForage(id, mergedStock.forage);
+        mergedStock.forage = 0;
+      }
+    }
+    this._syncHostFoodMirror(id);
+    this.camps.get(id).stock = { ...mergedStock, food: this._hostGranaryFoodTotal(id) };
     return { ok: true, camp: clone(this.camps.get(id)) };
   }
 
@@ -1101,6 +1353,380 @@ export class FoodLedgerSystem {
   }
 
   /** 背包/货舱 → 军营（幂等 operationId）。 */
+  // ─── 专用粮仓（只存粮、按斗数容量；等级定容量不封顶；新建在空位、升级在原粮仓） ───
+
+  _granaryCapacityForLevel(level) {
+    const g = Math.max(1, Math.floor(num(level, 1)));
+    const cfg = this.config.granary || {};
+    const table = cfg.levelCapacities || {};
+    if (table[g] != null && Number.isFinite(Number(table[g]))) return Math.max(0, Math.floor(Number(table[g])));
+    const keys = Object.keys(table).map(Number).filter(n => Number.isFinite(n)).sort((a, b) => a - b);
+    const top = keys.length > 0 ? keys[keys.length - 1] : 3;
+    const topCap = table[top] != null ? Math.floor(Number(table[top])) : 30000;
+    const step = Math.max(0, num(cfg.fallbackStep, 12000));
+    return Math.max(0, topCap + Math.max(0, g - top) * step);
+  }
+
+  /** 粮仓独立草料容量上限（占本座粮仓容量 forageCapRatio 比例，不挤占粮食容量）。 */
+  _granaryForageCapacity(g) {
+    const ratio = clamp(num(this.config.granary?.forageCapRatio, 0.5), 0, 1);
+    return Math.max(0, Math.floor(num(g.capacity, 0) * ratio));
+  }
+
+  /** 幂等登记一座粮仓；campId 字段存所属宿主 id（城池官仓时 campId=cityId、hostKind='city'）。 */
+  registerGranary({ granaryId = null, campId = null, hostKind = 'camp', level = 1, food = 0, forage = 0, siteId = null, official = false, builtin = false } = {}) {
+    const id = granaryId != null ? String(granaryId) : (siteId != null ? String(siteId) : null);
+    if (!id) return { ok: false, code: 'granaryIdRequired' };
+    const existing = this.granaries.get(id);
+    if (existing) {
+      if (campId != null) existing.campId = String(campId);
+      if (hostKind != null) existing.hostKind = String(hostKind);
+      if (siteId != null) existing.siteId = String(siteId);
+      if (official === true) existing.official = true;
+      if (builtin === true) existing.builtin = true;
+      return { ok: true, granary: this.getGranary(id) };
+    }
+    const lv = Math.max(1, Math.floor(num(level, 1)));
+    const isInternal = official === true || builtin === true;
+    const record = {
+      id,
+      campId: campId != null ? String(campId) : null, // 宿主 id（campId / cityId / 要塞关隘 id）
+      hostKind: hostKind != null ? String(hostKind) : 'camp',
+      official: official === true,
+      builtin: builtin === true,
+      level: lv,
+      capacity: this._granaryCapacityForLevel(lv),
+      food: Math.max(0, num(food, 0)),
+      forage: Math.max(0, Math.floor(num(forage, 0))),
+      siteId: isInternal ? null : (siteId != null ? String(siteId) : String(id)),
+      spoiledDay: null,
+      createdDay: this.getDay()
+    };
+    record.food = Math.min(record.capacity, Math.round(record.food * 1000) / 1000);
+    record.forage = Math.min(this._granaryForageCapacity(record), record.forage);
+    this.granaries.set(id, record);
+    if (record.campId != null) this._syncHostFoodMirror(record.campId);
+    return { ok: true, granary: this.getGranary(id) };
+  }
+
+  getGranary(granaryId) {
+    const g = this.granaries.get(String(granaryId || ''));
+    return g ? clone(g) : null;
+  }
+
+  listGranaries({ campId = null, hostId = null, hostKind = null } = {}) {
+    const filterId = hostId != null ? hostId : campId;
+    const out = [];
+    for (const g of this.granaries.values()) {
+      if (filterId != null && String(g.campId) !== String(filterId)) continue;
+      if (hostKind != null && String(g.hostKind || 'camp') !== String(hostKind)) continue;
+      out.push(clone(g));
+    }
+    return out.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+
+  /** 按营地实际存活粮仓建筑 siteId 对账：新完工粮仓登记 L1 空粮仓；已毁/移除粮仓销账（余粮焚毁入 destroyed 账）。 */
+  syncCampGranaries({ campId = null, siteIds = [] } = {}) {
+    if (campId == null) return { ok: false, code: 'campIdRequired' };
+    const cid = String(campId);
+    const alive = new Set((Array.isArray(siteIds) ? siteIds : []).map(s => String(s)));
+    const registered = [];
+    const removed = [];
+    for (const id of alive) {
+      if (!this.granaries.has(id)) {
+        const r = this.registerGranary({ granaryId: id, campId: cid, level: 1, food: 0, siteId: id });
+        if (r.ok) registered.push(id);
+      } else {
+        const g = this.granaries.get(id);
+        g.campId = cid;
+        if (g.siteId == null) g.siteId = id;
+      }
+    }
+    for (const [id, g] of [...this.granaries.entries()]) {
+      if (String(g.campId) !== cid || g.siteId == null || g.official === true || g.builtin === true) continue;
+      if (alive.has(String(g.siteId))) continue;
+      const lostFood = Math.max(0, num(g.food, 0));
+      if (lostFood > 0) {
+        this._ensureBalanceDay(this.getDay());
+        this.supplyBalance.destroyed += lostFood;
+      }
+      this.granaries.delete(id);
+      removed.push({ granaryId: id, lostFood });
+    }
+    this._syncHostFoodMirror(cid);
+    return { ok: true, campId: cid, registered, removed };
+  }
+
+  /** 粮仓存粮（只收粮食、按数量；超容整笔拒存） */
+  depositGranary({ granaryId = null, food = 0, operationId = null } = {}) {
+    const g = this.granaries.get(String(granaryId || ''));
+    if (!g) return { ok: false, code: 'unknownGranary', granaryId };
+    const qty = Math.floor(num(food, 0));
+    if (qty <= 0) return { ok: false, code: 'invalidAmount' };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) return { ok: true, idempotent: true, operationId: operationKey };
+    if (g.food + qty > g.capacity) return { ok: false, code: 'granaryCapacityExceeded', capacity: g.capacity, availableRoom: Math.max(0, g.capacity - g.food) };
+    g.food += qty;
+    if (operationKey) this.appliedOperations.add(operationKey);
+    if (g.campId != null) this._syncHostFoodMirror(g.campId);
+    return { ok: true, granaryId: g.id, food: g.food, capacity: g.capacity };
+  }
+
+  /** 粮仓取粮（按数量；超出本座粮仓库存整笔拒绝） */
+  withdrawGranary({ granaryId = null, food = 0, operationId = null } = {}) {
+    const g = this.granaries.get(String(granaryId || ''));
+    if (!g) return { ok: false, code: 'unknownGranary', granaryId };
+    const qty = Math.floor(num(food, 0));
+    if (qty <= 0) return { ok: false, code: 'invalidAmount' };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) return { ok: true, idempotent: true, operationId: operationKey };
+    if (g.food < qty) return { ok: false, code: 'insufficientGranaryFood', required: qty, available: g.food };
+    g.food -= qty;
+    if (operationKey) this.appliedOperations.add(operationKey);
+    if (g.campId != null) this._syncHostFoodMirror(g.campId);
+    return { ok: true, granaryId: g.id, food: g.food, capacity: g.capacity };
+  }
+
+  previewGranaryUpgrade(granaryId) {
+    const g = this.granaries.get(String(granaryId || ''));
+    if (!g) return { ok: false, code: 'unknownGranary', granaryId };
+    const nextLevel = g.level + 1;
+    const costs = (this.config.granary?.upgradeCosts || {})[nextLevel];
+    if (!Array.isArray(costs)) return { ok: false, code: 'granaryMaxLevelReached', level: g.level };
+    return {
+      ok: true,
+      granaryId: g.id,
+      currentLevel: g.level,
+      nextLevel,
+      currentCapacity: g.capacity,
+      capacity: this._granaryCapacityForLevel(nextLevel),
+      food: g.food,
+      costs: clone(costs)
+    };
+  }
+
+  /** 在原粮仓上升等级：先经 consumeGranaryCosts 原子扣料成功后才升等级扩容量，原存粮保留、无容量封顶 */
+  upgradeGranary({ granaryId = null, operationId = null, day = null } = {}) {
+    const g = this.granaries.get(String(granaryId || ''));
+    if (!g) return { ok: false, code: 'unknownGranary', granaryId };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) {
+      return { ok: true, idempotent: true, operationId: operationKey, granary: this.getGranary(g.id) };
+    }
+    const preview = this.previewGranaryUpgrade(g.id);
+    if (!preview.ok) return preview;
+    if (typeof this.consumeGranaryCosts !== 'function') return { ok: false, code: 'granaryCostsUnavailable' };
+    const paid = this.consumeGranaryCosts({
+      campId: g.campId,
+      hostId: g.campId,
+      hostKind: g.hostKind || 'camp',
+      costs: clone(preview.costs),
+      operationId: operationKey,
+      day: day != null ? day : this.getDay()
+    }) === true;
+    if (!paid) return { ok: false, code: 'granaryUpgradeMaterialsInsufficient', costs: preview.costs };
+
+    g.level = preview.nextLevel;
+    g.capacity = preview.capacity;
+    if (operationKey) this.appliedOperations.add(operationKey);
+    const result = { ok: true, granary: this.getGranary(g.id), costs: clone(preview.costs), operationId: operationKey };
+    this._emit('granary.upgraded', { granaryId: g.id, level: g.level, capacity: g.capacity, food: g.food });
+    return result;
+  }
+
+  // ─── 营地可用粮路由：粮仓优先、通用散粮补充（无粮仓时与旧行为 100% 一致） ───
+
+  _campGranaries(campId) {
+    return this._hostGranaries(campId);
+  }
+
+  _hostGranaries(hostId) {
+    return [...this.granaries.values()]
+      .filter(g => String(g.campId) === String(hostId))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+
+  _hostGranaryFoodTotal(hostId) {
+    let total = 0;
+    for (const g of this._hostGranaries(hostId)) total += num(g.food, 0);
+    return Math.round(total * 1000) / 1000;
+  }
+
+  /** 宿主粮仓对外纯数值视图（无格子）：粮食总量/总粮容、草料总量/独立半量草容。 */
+  getHostGranaryStats(hostId) {
+    const list = this._hostGranaries(hostId);
+    let food = 0, foodCapacity = 0, forage = 0, forageCapacity = 0;
+    for (const g of list) {
+      food += num(g.food, 0);
+      foodCapacity += Math.max(0, num(g.capacity, 0));
+      forage += Math.floor(num(g.forage, 0));
+      forageCapacity += this._granaryForageCapacity(g);
+    }
+    const meta = this.hostGranaryMeta.get(String(hostId));
+    return {
+      hostId: String(hostId),
+      food: Math.round(food * 1000) / 1000,
+      foodCapacity,
+      forage,
+      forageCapacity, // 独立草料额度，不占 foodCapacity
+      count: list.length,
+      slots: meta?.slots ?? list.length,
+      granaries: list.map(g => ({ ...clone(g), forageCapacity: this._granaryForageCapacity(g) }))
+    };
+  }
+
+  /** 粮仓只读镜像同步：写回 camp.stock.food / 城池 resources.food（只写粮仓总和，绝不另存一笔粮）。 */
+  _syncHostFoodMirror(hostId) {
+    const id = String(hostId || '');
+    if (!id) return 0;
+    const total = this._hostGranaryFoodTotal(id);
+    const camp = this.camps.get(id);
+    if (camp) {
+      camp.stock = camp.stock || {};
+      camp.stock.food = total;
+    }
+    if (this.syncCityFoodMirror) {
+      try { this.syncCityFoodMirror(id, total); } catch (_) { /* 镜像同步失败不阻断账本 */ }
+    }
+    return total;
+  }
+
+  storeHostGranaryFood(hostId, amount) {
+    let left = Math.max(0, num(amount, 0));
+    for (const g of this._hostGranaries(hostId)) {
+      if (left <= 1e-9) break;
+      const room = Math.max(0, num(g.capacity, 0) - num(g.food, 0));
+      const put = Math.min(left, room);
+      if (put > 0) {
+        g.food = Math.round((num(g.food, 0) + put) * 1000) / 1000;
+        left -= put;
+      }
+    }
+    this._syncHostFoodMirror(hostId);
+    const overflow = Math.max(0, Math.round(left * 1000) / 1000);
+    return { stored: Math.max(0, Math.round((num(amount, 0) - overflow) * 1000) / 1000), overflow };
+  }
+
+  drawHostGranaryFood(hostId, amount) {
+    return this._drawHostGranaryFood(hostId, amount);
+  }
+
+  /** 按目标总量设定宿主粮仓存粮（供适配器 loadItems 等整体写回路径使用，不超粮仓总容量，写后同步只读镜像）。 */
+  setHostGranaryFood(hostId, targetTotal = 0) {
+    for (const g of this._hostGranaries(hostId)) g.food = 0;
+    const put = this.storeHostGranaryFood(hostId, Math.max(0, num(targetTotal, 0)));
+    this._syncHostFoodMirror(hostId);
+    return put;
+  }
+
+  _drawHostGranaryFood(hostId, amount) {
+    let left = Math.max(0, num(amount, 0));
+    let taken = 0;
+    for (const g of this._hostGranaries(hostId)) {
+      if (left <= 1e-9) break;
+      const draw = Math.min(left, Math.max(0, num(g.food, 0)));
+      if (draw > 0) {
+        g.food = Math.max(0, Math.round((num(g.food, 0) - draw) * 1000) / 1000);
+        left -= draw;
+        taken += draw;
+      }
+    }
+    this._syncHostFoodMirror(hostId);
+    return Math.round(taken * 1000) / 1000;
+  }
+
+  storeHostGranaryForage(hostId, amount) {
+    let left = Math.max(0, Math.floor(num(amount, 0)));
+    for (const g of this._hostGranaries(hostId)) {
+      if (left <= 0) break;
+      const room = Math.max(0, this._granaryForageCapacity(g) - Math.floor(num(g.forage, 0)));
+      const put = Math.min(left, room);
+      if (put > 0) { g.forage = Math.floor(num(g.forage, 0)) + put; left -= put; }
+    }
+    return { stored: Math.max(0, Math.floor(num(amount, 0)) - left), overflow: left };
+  }
+
+  drawHostGranaryForage(hostId, amount) {
+    let left = Math.max(0, Math.floor(num(amount, 0)));
+    let taken = 0;
+    for (const g of this._hostGranaries(hostId)) {
+      if (left <= 0) break;
+      const draw = Math.min(left, Math.floor(num(g.forage, 0)));
+      if (draw > 0) { g.forage = Math.floor(num(g.forage, 0)) - draw; left -= draw; taken += draw; }
+    }
+    return taken;
+  }
+
+  /** 城池官仓初始化（幂等：仅首次创建预置官仓并倒入 initialReserveDays 足额储备；已存在不动存粮与等级）。 */
+  ensureCityOfficialGranaries({ cityId = null, initialFood = null, existingFood = 0 } = {}) {
+    const id = cityId != null ? String(cityId) : null;
+    if (!id) return { ok: false, code: 'cityIdRequired' };
+    const cfg = this.config.granary || {};
+    const slots = Math.max(1, Math.floor(num(cfg.officialSlotsPerCity, 4)));
+    this.hostGranaryMeta.set(id, { slots, hostKind: 'city' });
+    const currentOfficials = this._hostGranaries(id).filter(g => g.official === true);
+    if (currentOfficials.length > 0) {
+      this._syncHostFoodMirror(id);
+      return { ok: true, created: 0, ...this.getHostGranaryStats(id) };
+    }
+    const initialCount = Math.min(slots, Math.max(1, Math.floor(num(cfg.officialInitialCount, 3))));
+    const level = Math.max(1, Math.floor(num(cfg.officialGranaryLevel, 2)));
+    for (let i = 1; i <= initialCount; i += 1) {
+      this.registerGranary({
+        granaryId: `granary:official:${id}:${i}`, campId: id, hostKind: 'city',
+        level, food: 0, siteId: null, official: true
+      });
+    }
+    const target = initialFood != null
+      ? Math.max(0, Math.floor(num(initialFood, 0)))
+      : Math.max(0, Math.floor(num(existingFood, 0)));
+    if (target > 0) this.storeHostGranaryFood(id, target);
+    this._syncHostFoodMirror(id);
+    return { ok: true, created: initialCount, ...this.getHostGranaryStats(id) };
+  }
+
+  /** 城池官仓空槽位新建（与营地粮仓同级容量/造价规则：槽位数未满 + 原子扣料成功才建）。 */
+  buildOfficialGranary({ cityId = null, operationId = null, day = null } = {}) {
+    const id = cityId != null ? String(cityId) : null;
+    if (!id) return { ok: false, code: 'cityIdRequired' };
+    const operationKey = operationId != null ? String(operationId) : null;
+    if (operationKey && this.appliedOperations.has(operationKey)) {
+      return { ok: true, idempotent: true, operationId: operationKey };
+    }
+    const meta = this.hostGranaryMeta.get(id) || { slots: this.config.granary?.officialSlotsPerCity || 4 };
+    const officials = this._hostGranaries(id).filter(g => g.official === true || g.officialBuilt === true);
+    if (officials.length >= meta.slots) return { ok: false, code: 'officialSlotsFull', slots: meta.slots };
+    if (typeof this.consumeGranaryCosts !== 'function') return { ok: false, code: 'granaryCostsUnavailable' };
+    const level = 1;
+    const costs = this.config.granary?.buildCosts || [{ itemId: 'resource.wood', quantity: 40 }, { itemId: 'resource.iron', quantity: 10 }];
+    const paid = this.consumeGranaryCosts({ campId: id, hostId: id, hostKind: 'city', costs: clone(costs), operationId: operationKey, day: day ?? this.getDay() }) === true;
+    if (!paid) return { ok: false, code: 'granaryUpgradeMaterialsInsufficient', costs: clone(costs) };
+    const newId = `granary:official:${id}:${Date.now().toString(36)}:${officials.length + 1}`;
+    this.registerGranary({ granaryId: newId, campId: id, hostKind: 'city', level, food: 0, siteId: null, official: true });
+    this.granaries.get(newId).officialBuilt = true;
+    if (operationKey) this.appliedOperations.add(operationKey);
+    this._syncHostFoodMirror(id);
+    return { ok: true, granary: this.getGranary(newId), stats: this.getHostGranaryStats(id) };
+  }
+
+  _campFoodAvailable(camp) {
+    // 粮仓为唯一库存粮真源：只算粮仓数值（camp.stock.food 是只读镜像，不能叠加）
+    return this._hostGranaryFoodTotal(camp.campId);
+  }
+
+  _campFoodStorageRoom(camp) {
+    return this._granaryRoomForCamp(camp);
+  }
+
+  _drawCampFood(camp, amount) {
+    return this._drawHostGranaryFood(camp.campId, amount);
+  }
+
+  _storeCampFood(camp, amount) {
+    const put = this.storeHostGranaryFood(camp.campId, amount);
+    return put.stored;
+  }
+
   deposit({ armyId = null, campId = null, entries = null, operationId = null } = {}) {
     const army = this.armies.get(String(armyId || ''));
     const camp = this.camps.get(String(campId || ''));
@@ -1117,18 +1743,33 @@ export class FoodLedgerSystem {
         return { ok: false, code: 'insufficientSupply', resource, required: value, available: num(army.supply.food, 0) };
       }
     }
+    if (items.food != null && items.food > this._campFoodStorageRoom(camp)) {
+      return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity };
+    }
+    if (items.forage != null) {
+      const forageRoom = this._hostGranaries(camp.campId).reduce((s, g) => s + Math.max(0, this._granaryForageCapacity(g) - num(g.forage, 0)), 0);
+      if (items.forage > forageRoom) return { ok: false, code: 'campCapacityExceeded', capacity: forageRoom };
+    }
     let total = this._stockUsedForCapacity(camp.stock);
     for (const [resource, value] of Object.entries(items)) {
-      if (this._isUncappedStockResource(resource)) continue;
+      if (resource === 'food' || resource === 'forage' || this._isUncappedStockResource(resource)) continue;
       if (total + value > camp.capacity) return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity };
       total += value;
     }
     if (items.food) army.supply.food = num(army.supply.food, 0) - items.food;
     for (const [resource, value] of Object.entries(items)) {
-      camp.stock[resource] = num(camp.stock[resource], 0) + value;
+      if (resource === 'food') this._storeCampFood(camp, value);
+      else if (resource === 'forage') this.storeHostGranaryForage(camp.campId, value);
+      else camp.stock[resource] = num(camp.stock[resource], 0) + value;
     }
     if (operationKey) this.appliedOperations.add(operationKey);
     return { ok: true, armyId: army.id, campId: camp.campId, entries: items };
+  }
+
+  _granaryRoomForCamp(camp) {
+    let room = 0;
+    for (const g of this._campGranaries(camp.campId)) room += Math.max(0, Math.floor(num(g.capacity, 0) - num(g.food, 0)));
+    return room;
   }
 
   /** 军营 → 背包/货舱（幂等 operationId；军营食物优先补 surveyed 需求）。 */
@@ -1144,12 +1785,17 @@ export class FoodLedgerSystem {
       return { ok: true, idempotent: true, operationId: operationKey };
     }
     for (const [resource, value] of Object.entries(items)) {
-      if (num(camp.stock[resource], 0) < value) {
-        return { ok: false, code: 'insufficientCampStock', resource, required: value, available: num(camp.stock[resource], 0) };
+      const available = resource === 'food'
+        ? this._campFoodAvailable(camp)
+        : (resource === 'forage' ? this.storeHostGranaryForageRoomQuery(camp.campId) : num(camp.stock[resource], 0));
+      if (available < value) {
+        return { ok: false, code: 'insufficientCampStock', resource, required: value, available };
       }
     }
     for (const [resource, value] of Object.entries(items)) {
-      camp.stock[resource] = num(camp.stock[resource], 0) - value;
+      if (resource === 'food') this._drawCampFood(camp, value);
+      else if (resource === 'forage') this.drawHostGranaryForage(camp.campId, value);
+      else camp.stock[resource] = num(camp.stock[resource], 0) - value;
     }
     if (items.food) army.supply.food = Math.min(army.supply.cap, num(army.supply.food, 0) + items.food);
     if (operationKey) this.appliedOperations.add(operationKey);
@@ -1182,22 +1828,22 @@ export class FoodLedgerSystem {
           ? candidate.campId === bound.id
           : (candidate.settlementId != null && String(candidate.settlementId) === bound.id);
         if (!matchesBound) continue;
-        if (!camp || num(candidate.stock?.food, 0) > num(camp.stock?.food, 0)) camp = candidate;
+        if (!camp || this._campFoodAvailable(candidate) > this._campFoodAvailable(camp)) camp = candidate;
       }
     }
     // 未绑定或绑定据点无仓：回退该军团名下军营（既有行为）
     if (!camp) {
       for (const candidate of this.camps.values()) {
         if (candidate?.ownerArmyId == null || String(candidate.ownerArmyId) !== String(army.id)) continue;
-        // 多座军营时优先存量多的
-        if (!camp || num(candidate.stock?.food, 0) > num(camp.stock?.food, 0)) camp = candidate;
+        // 多座军营时优先存量多的（含粮仓）
+        if (!camp || this._campFoodAvailable(candidate) > this._campFoodAvailable(camp)) camp = candidate;
       }
     }
     if (!camp) return { ok: true, armyId: army.id, campId: null, delivered: 0, noCamp: true };
-    const available = Math.max(0, Math.floor(num(camp.stock?.food, 0)));
+    const available = this._campFoodAvailable(camp);
     const delivered = Math.min(want, available);
     if (delivered <= 0) return { ok: true, armyId: army.id, campId: camp.campId, delivered: 0 };
-    camp.stock.food = num(camp.stock.food, 0) - delivered;
+    this._drawCampFood(camp, delivered);
     if (credit !== false) {
       army.supply.food = Math.min(army.supply.cap, num(army.supply.food, 0) + delivered);
     }
@@ -1214,17 +1860,30 @@ export class FoodLedgerSystem {
     if (operationKey && this.appliedOperations.has(operationKey)) {
       return { ok: true, idempotent: true, operationId: operationKey, entries: items };
     }
+    if (items.food != null && items.food > this._campFoodStorageRoom(camp)) {
+      return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity };
+    }
+    if (items.forage != null) {
+      const forageRoom = this._hostGranaries(camp.campId).reduce((s, g) => s + Math.max(0, this._granaryForageCapacity(g) - num(g.forage, 0)), 0);
+      if (items.forage > forageRoom) return { ok: false, code: 'campCapacityExceeded', capacity: forageRoom };
+    }
     let total = this._stockUsedForCapacity(camp.stock);
     for (const [resource, value] of Object.entries(items)) {
-      if (this._isUncappedStockResource(resource)) continue;
+      if (resource === 'food' || resource === 'forage' || this._isUncappedStockResource(resource)) continue;
       if (total + value > camp.capacity) return { ok: false, code: 'campCapacityExceeded', capacity: camp.capacity };
       total += value;
     }
     for (const [resource, value] of Object.entries(items)) {
-      camp.stock[resource] = num(camp.stock[resource], 0) + value;
+      if (resource === 'food') this._storeCampFood(camp, value);
+      else if (resource === 'forage') this.storeHostGranaryForage(camp.campId, value);
+      else camp.stock[resource] = num(camp.stock[resource], 0) + value;
     }
     if (operationKey) this.appliedOperations.add(operationKey);
     return { ok: true, campId: camp.campId, entries: items };
+  }
+
+  storeHostGranaryForageRoomQuery(hostId) {
+    return this._hostGranaries(hostId).reduce((s, g) => s + Math.floor(num(g.forage, 0)), 0);
   }
 
   /** 仓 → 外部（押运闭环，幂等 operationId）：直接划扣库存，不经过军团随身粮。 */
@@ -1238,12 +1897,17 @@ export class FoodLedgerSystem {
       return { ok: true, idempotent: true, operationId: operationKey, delivered: { ...items } };
     }
     for (const [resource, value] of Object.entries(items)) {
-      if (num(camp.stock[resource], 0) < value) {
-        return { ok: false, code: 'insufficientCampStock', resource, required: value, available: num(camp.stock[resource], 0) };
+      const available = resource === 'food'
+        ? this._campFoodAvailable(camp)
+        : (resource === 'forage' ? this.storeHostGranaryForageRoomQuery(camp.campId) : num(camp.stock[resource], 0));
+      if (available < value) {
+        return { ok: false, code: 'insufficientCampStock', resource, required: value, available };
       }
     }
     for (const [resource, value] of Object.entries(items)) {
-      camp.stock[resource] = num(camp.stock[resource], 0) - value;
+      if (resource === 'food') this._drawCampFood(camp, value);
+      else if (resource === 'forage') this.drawHostGranaryForage(camp.campId, value);
+      else camp.stock[resource] = num(camp.stock[resource], 0) - value;
     }
     if (operationKey) this.appliedOperations.add(operationKey);
     return { ok: true, campId: camp.campId, delivered: items };
@@ -1263,7 +1927,9 @@ export class FoodLedgerSystem {
     const missing = {};
     for (const [resource, value] of Object.entries(items)) {
       let remaining = value;
-      const campAvailable = camp ? Math.max(0, num(camp.stock?.[resource], 0)) : 0;
+      const campAvailable = camp
+        ? (resource === 'food' ? this._campFoodAvailable(camp) : (resource === 'forage' ? this.storeHostGranaryForageRoomQuery(camp.campId) : Math.max(0, num(camp.stock?.[resource], 0))))
+        : 0;
       const campTake = Math.min(campAvailable, remaining);
       if (campTake > 0) { fromCamp[resource] = campTake; remaining -= campTake; }
       if (remaining > 0 && resource === 'food' && army) {
@@ -1290,7 +1956,9 @@ export class FoodLedgerSystem {
     const army = plan.armyId != null ? this.armies.get(String(plan.armyId)) : null;
     if (camp) {
       for (const [resource, value] of Object.entries(plan.fromCamp)) {
-        camp.stock[resource] = Math.max(0, num(camp.stock[resource], 0) - value);
+        if (resource === 'food') this._drawHostGranaryFood(camp.campId, value);
+        else if (resource === 'forage') this.drawHostGranaryForage(camp.campId, value);
+        else camp.stock[resource] = Math.max(0, num(camp.stock[resource], 0) - value);
       }
     }
     if (army) {
@@ -1313,7 +1981,9 @@ export class FoodLedgerSystem {
       schemaVersion: 1,
       armies: [...this.armies.values()].map(army => clone(army)),
       camps: [...this.camps.values()].map(camp => clone(camp)),
+      granaries: [...this.granaries.values()].map(g => clone(g)),
       fields: [...this.fields.values()].map(field => clone(field)),
+      hostGranaryMeta: [...this.hostGranaryMeta.entries()].map(([k, v]) => [k, { ...v }]),
       supplyBalance: { ...this.supplyBalance },
       scatteredPool: clone(this.scatteredPool),
       appliedOperations: [...this.appliedOperations].slice(-500)
@@ -1324,7 +1994,9 @@ export class FoodLedgerSystem {
     if (!snapshot || typeof snapshot !== 'object') return { ok: false, code: 'invalidSnapshot' };
     this.armies.clear();
     this.camps.clear();
+    this.granaries.clear();
     this.fields.clear();
+    this.hostGranaryMeta.clear();
     this.scatteredPool = [];
     this.appliedOperations.clear();
     const balance = snapshot.supplyBalance && typeof snapshot.supplyBalance === 'object' ? snapshot.supplyBalance : null;
@@ -1368,6 +2040,33 @@ export class FoodLedgerSystem {
         });
       }
     }
+    for (const g of Array.isArray(snapshot.granaries) ? snapshot.granaries : []) {
+      if (!g || g.id == null) continue;
+      const r = this.registerGranary({
+        granaryId: String(g.id), campId: g.campId, hostKind: g.hostKind || 'camp',
+        level: g.level, food: g.food, forage: g.forage || 0, siteId: g.siteId,
+        official: g.official === true, builtin: g.builtin === true
+      });
+      const saved = r.ok ? this.granaries.get(String(g.id)) : null;
+      if (saved) {
+        saved.spoiledDay = g.spoiledDay != null ? Math.floor(num(g.spoiledDay, 0)) : null;
+        saved.officialBuilt = g.officialBuilt === true;
+      }
+    }
+    if (Array.isArray(snapshot.hostGranaryMeta)) {
+      for (const entry of snapshot.hostGranaryMeta) {
+        if (Array.isArray(entry) && entry[0] != null) this.hostGranaryMeta.set(String(entry[0]), { ...(entry[1] || {}) });
+      }
+    }
+    // 旧档迁移：营地尚无粮仓但存有 stock.food 时迁入基础粮仓，随后所有营地统一刷只读镜像
+    for (const camp of this.camps.values()) {
+      const cid = String(camp.campId);
+      if (this._hostGranaries(cid).length === 0) {
+        const legacyFood = Math.max(0, Math.floor(num(camp.stock?.food, 0)));
+        this.registerGranary({ granaryId: `granary:camp:${cid}:base`, campId: cid, hostKind: 'camp', level: 1, food: legacyFood, builtin: true });
+      }
+      this._syncHostFoodMirror(cid);
+    }
     for (const field of Array.isArray(snapshot.fields) ? snapshot.fields : []) {
       if (field?.fieldId != null) {
         this.fields.set(String(field.fieldId), {
@@ -1375,6 +2074,9 @@ export class FoodLedgerSystem {
           name: field.name != null ? String(field.name) : String(field.fieldId),
           ownerFactionId: field.ownerFactionId != null ? String(field.ownerFactionId) : null,
           dailyYield: Math.max(0, Math.floor(num(field.dailyYield, 0))),
+          harvestYield: Math.max(0, Math.floor(num(field.harvestYield, field.dailyYield || 0))),
+          growth: clamp(num(field.growth, 1), 0, 1),
+          lastHarvestKey: field.lastHarvestKey ?? null,
           targetCampId: field.targetCampId != null ? String(field.targetCampId) : null,
           burntUntilDay: field.burntUntilDay != null ? Math.max(0, Math.floor(num(field.burntUntilDay, 0))) : null,
           settledDay: field.settledDay != null ? Math.floor(num(field.settledDay, 0)) : null
@@ -1406,7 +2108,8 @@ export class FoodLedgerSystem {
   _stockUsedForCapacity(stock) {
     let total = 0;
     for (const [key, value] of Object.entries(stock || {})) {
-      if (this._isUncappedStockResource(key)) continue;
+      // food/forage 走专用粮仓纯数值池（camp.stock.food 只是镜像），不占通用仓木铁池容积
+      if (key === 'food' || key === 'forage' || this._isUncappedStockResource(key)) continue;
       total += num(value, 0);
     }
     return total;
