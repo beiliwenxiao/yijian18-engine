@@ -513,6 +513,9 @@ export class S02BattleFlow {
   _applyAllyAssaultDefault() {
     const scene = this.scene;
     const system = scene.armyCommandFlow?.system || null;
+    // 取消开场入村残留行军（path.s02.column.entry 终点在左下 (571,470)）：
+    // 不取消时清 goal 会被 updateMarch 误判到达并补发下一个左下路点 goal，把兵拉去左下
+    system?.cancelMarch?.();
     scene.companionSquadSystem?.setStance?.('assault');
     const legionId = scene.playerArmyId || scene.companionSquadSystem?.getArmyId?.() || system?.getPlayerArmyId?.() || '';
     for (const armyId of [legionId, 'army.s02.column']) {
@@ -590,6 +593,8 @@ export class S02BattleFlow {
   _applyPostVictoryHold() {
     const scene = this.scene;
     const system = scene.armyCommandFlow?.system || null;
+    // 收兵前取消一切残留剧情/战略行军任务，杜绝 _applyMarchWaypoint 补发远端路点 goal
+    system?.cancelMarch?.();
     scene.companionSquadSystem?.setStance?.('hold');
 
     const armyIds = new Set();
@@ -602,21 +607,19 @@ export class S02BattleFlow {
       if (member?.armyId) armyIds.add(String(member.armyId));
     }
 
-    const coordinator = scene.s02ArmyRescueCoordinator || null;
-    const zhangjiao = coordinator?._possession?.zhangjiao || coordinator?._zhangjiaoEntity || null;
-    const zhangjiaoCommand = zhangjiao?.getComponent?.('commandState') || null;
-    const savedZhangjiao = zhangjiaoCommand?.stance === 'hold' && zhangjiaoCommand.post
-      ? { post: { ...zhangjiaoCommand.post } }
-      : null;
-
     for (const armyId of armyIds) {
       system?.setArmyPreset?.(armyId, 'hold');
       system?.applyStanceToArmy?.(armyId, 'hold');
     }
 
-    if (savedZhangjiao && zhangjiaoCommand) {
+    // 张角统一就地驻守：确保 post 为当前位置（兼容释放时序早晚，均落在原地而非稻草铺）
+    const coordinator = scene.s02ArmyRescueCoordinator || null;
+    const zhangjiao = coordinator?._possession?.zhangjiao || coordinator?._zhangjiaoEntity || null;
+    const zhangjiaoCommand = zhangjiao?.getComponent?.('commandState') || null;
+    const zPos = zhangjiao?.getComponent?.('transform')?.position || null;
+    if (zhangjiaoCommand && zPos) {
       zhangjiaoCommand.stance = 'hold';
-      zhangjiaoCommand.post = savedZhangjiao.post;
+      zhangjiaoCommand.post = { x: zPos.x, y: zPos.y };
       zhangjiaoCommand.goal = null;
     }
 

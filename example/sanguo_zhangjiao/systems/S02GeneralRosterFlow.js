@@ -369,13 +369,19 @@ export class S02GeneralRosterFlow {
         });
         scene.aiSystem?.deactivateAI?.(zhangjiao, 'defensive');
       }
-      const bedPoint = this._resolveStrawBedPosition();
-      const post = { x: bedPoint.x + 40, y: bedPoint.y + 20 };
+      // 原地驻守（2026-12-31 用户裁定）：释放后张角呆在原地，不再走回左下稻草铺锚点
+      const zPos = zhangjiao.getComponent?.('transform')?.position || null;
+      const post = zPos ? { x: zPos.x, y: zPos.y } : null;
       const command = zhangjiao.getComponent?.('commandState');
       if (command) {
         command.stance = 'hold';
         command.post = post;
         command.goal = null;
+      }
+      const zMovement = zhangjiao.getComponent?.('movement');
+      if (zMovement) {
+        if (zMovement.velocity) zMovement.velocity = { x: 0, y: 0 };
+        zMovement.stop?.();
       }
     }
     return { ok: true, idempotent: !possession };
