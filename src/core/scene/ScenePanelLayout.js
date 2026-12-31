@@ -40,6 +40,94 @@ import {
 /** Boss 状态 HUD 显示距离（像素）：玩家靠近到该距离内即显示最近的存活 Boss 状态栏。 */
 const BOSS_HUD_SHOW_RANGE = 720;
 
+/** 大地图右上角预备兵兵源标签（人口兵源类资源 key → 中文名）。 */
+const MAP_RESERVE_LABELS = Object.freeze({
+  devout_villager: '虔诚的村民',
+  devout_citizen: '虔诚的市民',
+  farmer: '种田农民',
+  peasant: '种田农民',
+  artisan: '手工工匠',
+  craftsman: '手工工匠'
+});
+/** 预备兵明细固定列出的四类兵源（为 0 也展示，便于看清构成），其余兵源键追加在后。 */
+const MAP_RESERVE_PRIMARY_KEYS = Object.freeze(['devout_villager', 'devout_citizen', 'farmer', 'artisan']);
+const MAP_RESERVE_ALIAS_KEYS = Object.freeze({ peasant: 'farmer', craftsman: 'artisan' });
+
+/**
+ * 大地图右上角资源栏只读投影：军粮/军饷/军功与军团面板资源行同源（缺失时回退背包/军功系统），
+ * 预备兵 = 人口兵源池合计（虔诚的村民、虔诚的市民、种田农民、手工工匠等营地仓兵源类资源）。
+ */
+function resolveWorldMapResources(scene) {
+  let supplies = null;
+  try {
+    supplies = scene.context?.ui?.legionPanel?.getSupplies?.() || null;
+  } catch {
+    supplies = null;
+  }
+  const inventory = scene.playerEntity?.getComponent?.('inventory');
+  const toNumber = (value, fallback = 0) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const food = Math.max(0, Math.floor(toNumber(supplies?.food,
+    toNumber(inventory?.getItemCount?.('resource.food'), 0))));
+  const copper = Math.max(0, Math.floor(toNumber(supplies?.copper,
+    toNumber(inventory?.getLedgerCount?.('currency.copper'), toNumber(inventory?.getItemCount?.('currency.copper'), 0)))));
+  const merit = Math.max(0, Math.floor(toNumber(supplies?.merit,
+    toNumber(scene.militaryMeritSystem?.getAmount?.(), toNumber(scene.militaryMeritSystem?.amount, 0)))));
+
+  const ledger = scene.foodLedgerSystem || null;
+  const configKeys = Array.isArray(ledger?.config?.uncappedStockResources) ? ledger.config.uncappedStockResources : [];
+  const candidateKeys = new Set([...MAP_RESERVE_PRIMARY_KEYS, ...configKeys, ...Object.keys(MAP_RESERVE_LABELS)]);
+  const totals = new Map();
+  const defaultCampId = scene.campFoundation?.campId ? String(scene.campFoundation.campId) : null;
+  if (ledger?.camps?.values) {
+    for (const camp of ledger.camps.values()) {
+      if (!camp?.stock) continue;
+      // 只汇总己方营地兵源池；无归属字段的旧档营地兜底计入，避免旧存档预备兵读数丢失
+      const ownerFaction = camp.ownerFactionId ?? null;
+      const isPlayerCamp = ownerFaction === 'player' || camp.ownerArmyId != null || ownerFaction == null
+        || (defaultCampId && String(camp.campId) === defaultCampId);
+      if (!isPlayerCamp) continue;
+      for (const rawKey of candidateKeys) {
+        const count = Math.floor(toNumber(camp.stock[rawKey], 0));
+        if (count <= 0) continue;
+        const key = MAP_RESERVE_ALIAS_KEYS[rawKey] || rawKey;
+        totals.set(key, (totals.get(key) || 0) + count);
+      }
+    }
+  }
+  const itemRegistry = scene.gameLoader?.getRegistry?.('items') || null;
+  const labelFor = key => MAP_RESERVE_LABELS[key]
+    || itemRegistry?.get?.(key)?.name
+    || itemRegistry?.get?.(`resource.${key}`)?.name
+    || String(key).replace(/^resource\./, '');
+  const orderedKeys = [...MAP_RESERVE_PRIMARY_KEYS];
+  for (const key of configKeys) {
+    const canonical = MAP_RESERVE_ALIAS_KEYS[key] || key;
+    if (!orderedKeys.includes(canonical)) orderedKeys.push(canonical);
+  }
+  for (const key of totals.keys()) {
+    if (!orderedKeys.includes(key)) orderedKeys.push(key);
+  }
+  let reserve = 0;
+  const reserveBreakdown = orderedKeys.map(key => {
+    const count = totals.get(key) || 0;
+    reserve += count;
+    return { key, label: labelFor(key), count };
+  });
+
+  return {
+    food,
+    copper,
+    merit,
+    reserve,
+    reserveBreakdown,
+    chainFood: supplies?.chainFood != null ? Math.max(0, Math.floor(toNumber(supplies.chainFood))) : null,
+    daysOfFood: Number.isFinite(Number(supplies?.daysOfFood)) ? Number(supplies.daysOfFood) : null
+  };
+}
+
 /**
  * 内容库主角定义读取（与 DemoPlayerFactory.applyLibraryDefinition 同选择口径）：
  * 选角 ID 命中优先，否则回退 id='player' 的默认主角定义。
@@ -774,6 +862,8 @@ export class ScenePanelLayout {
       },
       // 军团抽屉：复用 ARPG 层真实军团面板实例（嵌入渲染 + 交互转发）
       getLegionPanel: () => scene.context?.ui?.legionPanel || null,
+      // 右上角资源栏：军粮（斗）/军饷（铜钱）/军功/预备兵（人）
+      getMapResources: () => resolveWorldMapResources(scene),
       // 人事抽屉：将领名册（scene.getLegionGenerals 实体 → 只读名称投影）
       getLegionGenerals: () => {
         try {

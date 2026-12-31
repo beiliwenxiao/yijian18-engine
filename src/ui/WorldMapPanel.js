@@ -113,7 +113,9 @@ export class WorldMapPanel extends UIElement {
       // 建筑前 NPC：只读 storyState.buildingNpcUnlocked（未解锁由面板置灰）
       getNpcMarkers: null,
       // 勘探经济 M2：已探明矿点/产业情报标记 provider（世界坐标 x/y，未探明点绝不返回）
-      getResourceMapMarkers: null
+      getResourceMapMarkers: null,
+      // 右上角资源栏（军粮/军饷/军功/预备兵）：{ food, copper, merit, reserve, reserveBreakdown, ... }
+      getMapResources: null
     };
 
     // 地图像素尺寸与滚动量（地图坐标系，px）
@@ -163,6 +165,11 @@ export class WorldMapPanel extends UIElement {
     this._crosshair = null;
     /** 勘探经济 M2：当前点击选中的已探明矿点 tooltip 数据（瞬态，不进存档） */
     this._resourceInfoMarker = null;
+    /** 右上角资源栏：当前悬停项 key / 点击固定项 key（瞬态 UI 状态，不进存档） */
+    this._mapResourceHoverKey = null;
+    this._mapResourcePinnedKey = null;
+    /** 右上角资源栏渲染时记录的各资源块命中矩形（[{ key, x, y, w, h }]） */
+    this._mapResourceRects = [];
     /** 地图内提示浮条（指令被拒等）：{ text, until } */
     this._mapToast = null;
     /** 军团详情浮层（点军团旗打开；内部绘制，非场景模态） */
@@ -412,6 +419,8 @@ export class WorldMapPanel extends UIElement {
     this._crosshair = null;
     this._mapToast = null;
     this._resourceInfoMarker = null;
+    this._mapResourceHoverKey = null;
+    this._mapResourcePinnedKey = null;
     this._activeDrawer = null;
     this._drawerRects = [];
     this._selection.clear();
@@ -481,6 +490,7 @@ export class WorldMapPanel extends UIElement {
     const touchCount = Array.isArray(touchPoints) ? touchPoints.length : 0;
     const rawMouse = inputManager?.getMousePosition?.() || { x: 0, y: 0 };
     const mouse = this._updatePointerPresentation(inputManager, gamepad, rawMouse, now);
+    this._mapResourceHoverKey = this._mapResourceAt(mouse.x, mouse.y);
     // 手柄摇杆模式下 A 键兼任左键（驱动原有点击/拖图/拖令结算），鼠标模式下保持原鼠标左键
     const down = inputManager?.isMouseButtonDown?.(0) === true
       || (this._padPointerActive && gamepad?.isButtonDown?.(PadButton.A) === true);
@@ -528,6 +538,11 @@ export class WorldMapPanel extends UIElement {
         const button = this._buttonAt(mouse.x, mouse.y);
         if (button) {
           this._applyButton(button);
+          return true;
+        }
+        const crosshairResourceKey = this._mapResourceAt(mouse.x, mouse.y);
+        if (crosshairResourceKey) {
+          this._toggleMapResourcePinned(crosshairResourceKey);
           return true;
         }
         const barHit = this._barHitAt(mouse.x, mouse.y);
@@ -645,8 +660,11 @@ export class WorldMapPanel extends UIElement {
       if (candidate) {
         this._press = this._beginPress('overlay', candidate, mouse);
       } else if (!this._crosshair) {
-        const button = this._buttonAt(mouse.x, mouse.y);
-        if (button) {
+        const mapResourceKey = this._mapResourceAt(mouse.x, mouse.y);
+        const button = mapResourceKey ? null : this._buttonAt(mouse.x, mouse.y);
+        if (mapResourceKey) {
+          this._press = this._beginPress('mapResource', mapResourceKey, mouse);
+        } else if (button) {
           this._press = this._beginPress('button', button, mouse);
         } else {
           const barHit = this._barHitAt(mouse.x, mouse.y);
@@ -723,7 +741,8 @@ export class WorldMapPanel extends UIElement {
               target: null
             };
           } else if (this._press.kind !== 'minimap' && this._press.kind !== 'bar'
-            && this._press.kind !== 'drawer' && this._press.kind !== 'selbar') {
+            && this._press.kind !== 'drawer' && this._press.kind !== 'selbar'
+            && this._press.kind !== 'mapResource') {
             // 从标记/按钮上开始拖动 → 转为拖图，松开时不再触发点选。
             // 小地图/底栏/抽屉上的拖动不转拖图（小地图自己平移、抽屉滚动列表、底栏无动作）。
             this._drag = {
@@ -754,7 +773,8 @@ export class WorldMapPanel extends UIElement {
       } else if (this._marchDrag) {
         const world = this._screenToWorld(mouse.x, mouse.y);
         this._marchDrag.target = world ? this._clampWorld(world) : null;
-      } else if (source.moved && this._press?.kind !== 'bar' && this._press?.kind !== 'selbar') {
+      } else if (source.moved && this._press?.kind !== 'bar' && this._press?.kind !== 'selbar'
+        && this._press?.kind !== 'mapResource') {
         this._scrollX = source.scrollX - dx;
         this._scrollY = source.scrollY - dy;
         this._clampScroll();
@@ -919,6 +939,10 @@ export class WorldMapPanel extends UIElement {
   }
 
   _activatePress(press) {
+    if (press.kind === 'mapResource') {
+      this._toggleMapResourcePinned(press.payload);
+      return;
+    }
     if (press.kind === 'button') {
       this._applyButton(press.payload);
       return;
@@ -974,11 +998,17 @@ export class WorldMapPanel extends UIElement {
     if (!this.visible) return false;
     // 十字选点中吞掉所有左键点击（确认走右键/A/触屏点按专用通道）
     if (this._crosshair) return true;
-    // 点按其它位置先收起上一次矿点信息浮条（命中新矿点时下方重新设置）
+    // 点按其它位置先收起上一次矿点信息浮条与固定的资源说明（命中新项时下方重新设置）
     this._resourceInfoMarker = null;
+    this._mapResourcePinnedKey = null;
     if (this._encounterRects.length > 0) {
       const hit = this._encounterAt(x, y);
       if (hit?.enabled) this._handleEncounterHit(hit.choice);
+      return true;
+    }
+    const mapResourceKey = this._mapResourceAt(x, y);
+    if (mapResourceKey) {
+      this._toggleMapResourcePinned(mapResourceKey);
       return true;
     }
     const overlayHit = this._overlayHitAt(x, y);
@@ -2121,6 +2151,26 @@ export class WorldMapPanel extends UIElement {
 
   _buttonAt(x, y) {
     return hitButtonRects(this._buttonRects(), x, y);
+  }
+
+  /** 右上角资源栏命中判定：命中返回资源 key（food/copper/merit/reserve），否则 null。 */
+  _mapResourceAt(x, y) {
+    const rects = this._mapResourceRects;
+    if (!Array.isArray(rects) || rects.length === 0) return null;
+    for (let i = 0; i < rects.length; i += 1) {
+      const r = rects[i];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.key;
+    }
+    return null;
+  }
+
+  /** 点击资源项切换说明浮窗固定态（再次点击同一项取消固定）。 */
+  _toggleMapResourcePinned(key) {
+    if (!key) {
+      this._mapResourcePinnedKey = null;
+      return;
+    }
+    this._mapResourcePinnedKey = this._mapResourcePinnedKey === key ? null : key;
   }
 
   _renderButtons(ctx, panel) { this.renderer._renderButtons(ctx, panel); }

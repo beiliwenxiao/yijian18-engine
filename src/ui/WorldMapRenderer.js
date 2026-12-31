@@ -38,6 +38,259 @@ const SIEGE_PHASE_LABELS = Object.freeze({
   city: '城内巷战'
 });
 const RESOURCE_SHORT_LABELS = Object.freeze({ food: '粮', coin: '钱', wood: '木', iron: '铁' });
+/** 大地图右上角资源栏顺序与数值字段（小图标 + 数字）。 */
+const MAP_RESOURCE_BAR_ITEMS = Object.freeze([
+  Object.freeze({ key: 'food', field: 'food' }),
+  Object.freeze({ key: 'copper', field: 'copper' }),
+  Object.freeze({ key: 'merit', field: 'merit' }),
+  Object.freeze({ key: 'reserve', field: 'reserve' })
+]);
+const MAP_RESERVE_DEFAULT_BREAKDOWN = Object.freeze([
+  Object.freeze({ key: 'devout_villager', label: '虔诚的村民' }),
+  Object.freeze({ key: 'devout_citizen', label: '虔诚的市民' }),
+  Object.freeze({ key: 'farmer', label: '种田农民' }),
+  Object.freeze({ key: 'artisan', label: '手工工匠' })
+]);
+
+/** 千分位格式化（确定性实现，不依赖运行环境 locale）。 */
+function formatMapResourceCount(value) {
+  const n = Math.max(0, Math.floor(Number(value) || 0));
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** 按像素宽度折行（中文逐字友好，英文短词随字符自然折行）。 */
+function wrapMapTooltipText(ctx, text, maxWidth) {
+  const str = String(text || '');
+  if (!str) return [];
+  const lines = [];
+  let line = '';
+  for (const ch of str) {
+    const next = line + ch;
+    if (line && ctx.measureText(next).width > maxWidth) {
+      lines.push(line);
+      line = ch;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/** 资源栏小图标（纯色+描边轻量矢量画法，无渐变分配，手绘金棕轮廓风格统一）。 */
+function drawMapResourceIcon(ctx, key, cx, cy, size) {
+  const k = size / 22;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(k, k);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (key === 'food') {
+    // 粮袋：袋口折边 + 袋身 + 绑绳 + 禾苗纹
+    ctx.beginPath();
+    ctx.moveTo(-3.2, -9.6);
+    ctx.lineTo(3.2, -9.6);
+    ctx.lineTo(4.7, -4.6);
+    ctx.lineTo(-4.7, -4.6);
+    ctx.closePath();
+    ctx.fillStyle = '#cfa14c';
+    ctx.fill();
+    ctx.strokeStyle = '#4a3210';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -4.6);
+    ctx.quadraticCurveTo(-10.4, -1.4, -8.7, 5.2);
+    ctx.quadraticCurveTo(-6.5, 9.8, 0, 9.8);
+    ctx.quadraticCurveTo(6.5, 9.8, 8.7, 5.2);
+    ctx.quadraticCurveTo(10.4, -1.4, 4.8, -4.6);
+    ctx.closePath();
+    ctx.fillStyle = '#ecc56c';
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-5.3, -4.2);
+    ctx.lineTo(5.3, -4.2);
+    ctx.strokeStyle = '#8a3a26';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-5.5, -0.4);
+    ctx.quadraticCurveTo(-6.6, 3.0, -4.2, 6.2);
+    ctx.strokeStyle = 'rgba(255, 248, 216, 0.72)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, 6.4);
+    ctx.lineTo(0, 0.4);
+    ctx.moveTo(0, 3.8);
+    ctx.quadraticCurveTo(-3.4, 3.1, -3.4, 0.2);
+    ctx.moveTo(0, 3.8);
+    ctx.quadraticCurveTo(3.4, 3.1, 3.4, 0.2);
+    ctx.strokeStyle = '#8a5a18';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  } else if (key === 'copper') {
+    // 方孔圆铜钱
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#eab94e';
+    ctx.fill();
+    ctx.strokeStyle = '#4a3410';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.9, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(122, 80, 22, 0.6)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.fillStyle = '#2b2014';
+    ctx.fillRect(-2.7, -2.7, 5.4, 5.4);
+    ctx.strokeStyle = '#4a3410';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-2.7, -2.7, 5.4, 5.4);
+    ctx.fillStyle = '#7a5016';
+    for (const dx of [-4.8, 4.8]) {
+      ctx.beginPath();
+      ctx.arc(dx, 0, 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (key === 'merit') {
+    // 军功勋章：红绶带 + 金星圆章
+    ctx.beginPath();
+    ctx.moveTo(-5.6, -10);
+    ctx.lineTo(5.6, -10);
+    ctx.lineTo(3.8, -3.4);
+    ctx.lineTo(-3.8, -3.4);
+    ctx.closePath();
+    ctx.fillStyle = '#b53328';
+    ctx.fill();
+    ctx.strokeStyle = '#4a1812';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -9.6);
+    ctx.lineTo(0, -4.2);
+    ctx.strokeStyle = '#f2cf7a';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 3, 7.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#f2c552';
+    ctx.fill();
+    ctx.strokeStyle = '#5a3c10';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 10; i += 1) {
+      const r = i % 2 === 0 ? 4.7 : 2.0;
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const px = Math.cos(a) * r;
+      const py = 3 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#fff4c8';
+    ctx.fill();
+    ctx.strokeStyle = '#8a5a14';
+    ctx.lineWidth = 0.55;
+    ctx.stroke();
+  } else {
+    // 预备兵：头巾民夫/信众半身像
+    ctx.beginPath();
+    ctx.moveTo(-8.8, 9.6);
+    ctx.quadraticCurveTo(-8.8, 3.4, 0, 2.6);
+    ctx.quadraticCurveTo(8.8, 3.4, 8.8, 9.6);
+    ctx.closePath();
+    ctx.fillStyle = '#c49a52';
+    ctx.fill();
+    ctx.strokeStyle = '#3f2d14';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, -3.4, 4.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#e8c47e';
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-4.3, -4.6);
+    ctx.quadraticCurveTo(0, -5.7, 4.3, -4.6);
+    ctx.strokeStyle = '#c93b2b';
+    ctx.lineWidth = 1.9;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** 组装资源说明浮窗模型：标题、单位属性、介绍描述与附加属性/兵源明细行。 */
+function buildMapResourceTooltipModel(key, data) {
+  const source = data && typeof data === 'object' ? data : {};
+  if (key === 'food') {
+    const extra = [
+      { label: '补给换算', value: '1 斗 = 10 人日步兵口粮' },
+      { label: '步兵 / 弓兵日耗', value: '0.1 斗/人·日' },
+      { label: '骑兵日耗', value: '0.2 斗/人·日' }
+    ];
+    if (source.chainFood != null) {
+      extra.push({ label: '粮道可调配', value: `${formatMapResourceCount(source.chainFood)} 斗` });
+    }
+    if (source.daysOfFood != null) {
+      extra.push({ label: '预计可支撑', value: `${Number(source.daysOfFood).toFixed(1).replace(/\.0$/, '')} 天` });
+    }
+    return {
+      title: '军粮',
+      unit: '斗',
+      countText: formatMapResourceCount(source.food),
+      desc: '军队行军、驻扎与作战消耗的口粮储备（营地粮仓、随身粮袋、运输车队及通用仓中的自有粮食合计）。军粮充足才能维持军心士气，断粮会导致士气衰减、逃散甚至溃败。',
+      extra
+    };
+  }
+  if (key === 'copper') {
+    return {
+      title: '军饷',
+      unit: '铜钱',
+      countText: formatMapResourceCount(source.copper),
+      desc: '用于发放军饷、招募士卒、采买粮草器械与维持军政开销的钱财。军饷充足才能稳定军心，缺乏军饷会削弱部队士气与忠诚度。',
+      extra: [
+        { label: '计量说明', value: '以铜钱为单位计账' },
+        { label: '主要用途', value: '发饷 · 征兵 · 采购 · 城政' }
+      ]
+    };
+  }
+  if (key === 'merit') {
+    return {
+      title: '军功',
+      unit: '点',
+      countText: formatMapResourceCount(source.merit),
+      desc: '征战破敌、平定贼寇与完成军政要务所积累的功勋。军功可用于晋升军职、提升统兵权限与加官进爵。',
+      extra: [
+        { label: '获取途径', value: '战功 · 任务 · 军政功绩' }
+      ]
+    };
+  }
+  const rawBreakdown = Array.isArray(source.reserveBreakdown) && source.reserveBreakdown.length > 0
+    ? source.reserveBreakdown
+    : MAP_RESERVE_DEFAULT_BREAKDOWN.map(item => ({ ...item, count: 0 }));
+  return {
+    title: '预备兵',
+    unit: '人',
+    countText: formatMapResourceCount(source.reserve),
+    desc: '可征募入伍的民间后备人力兵源池。虔诚的村民、虔诚的市民、种田农民、手工工匠等追随与归附的人口都属于预备兵，征兵时从此池征募转为正式士卒。',
+    sectionTitle: '兵源明细',
+    extra: rawBreakdown.map(item => ({
+      label: String(item?.label || item?.key || '兵源'),
+      value: `${formatMapResourceCount(item?.count)} 人`
+    }))
+  };
+}
 /** 标记圆点半径（10px 方便鼠标点击与手指点按）。 */
 const MARKER_RADIUS = 10;
 /** 十字标识绘制尺寸（屏幕像素）。 */
@@ -331,6 +584,9 @@ export class WorldMapRenderer {
     // 底部 66px 功能栏 + 右侧覆盖式抽屉（抽屉在小地图/地图之上、模态弹窗之下）
     this._renderBottomBar(ctx, panel);
     this._renderDrawer(ctx);
+    // 右上角资源栏（军粮/军饷/军功/预备兵）与说明浮窗（盖在地图/抽屉之上）
+    this._renderMapResources(ctx, panel);
+    this._renderMapResourceTooltip(ctx, panel);
     this._renderEncounter(ctx, panel);
     // 移动命令十字选点 + 提示浮条（2026-12-06；盖在全部地图元素之上）
     this._renderMoveCrosshair(ctx);
@@ -1268,6 +1524,190 @@ export class WorldMapRenderer {
   }
 
 /** 顶栏缩放胶囊：`缩放 100% · 视野 45%`（放在「全」按钮左侧）。 */
+  /** 右上角资源栏：军粮、军饷、军功、预备兵横排（小图标 + 数字），位于顶栏缩放角标左侧。 */
+  _renderMapResources(ctx, panel) {
+    const host = this.panel;
+    host._mapResourceRects = [];
+    let data = null;
+    try {
+      data = host._providers.getMapResources?.() || null;
+    } catch {
+      data = null;
+    }
+    this._lastMapResourceData = data;
+
+    // 缩放角标左缘：与 _renderZoomBadge 同口径（文本宽 + 左右各 10 + 间距 8 + 与资源栏间距 10）
+    const allRect = host._buttonRects()?.all || null;
+    let rightLimit = panel.x + panel.w - PAD;
+    if (host._baseMapWidth > 0 && allRect) {
+      const badgeText = `缩放 ${Math.round(host._zoom * 100)}% · 视野 ${Math.round(host._visibleAreaRatio() * 100)}%`;
+      ctx.save();
+      ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+      const badgeW = Math.ceil(ctx.measureText(badgeText).width + 20);
+      ctx.restore();
+      rightLimit = allRect.x - 8 - badgeW - 10;
+    } else if (allRect) {
+      rightLimit = allRect.x - 10;
+    }
+
+    ctx.save();
+    ctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    const h = 30;
+    const y = panel.y + (HEADER_H - h) / 2;
+    const gap = 6;
+    const items = MAP_RESOURCE_BAR_ITEMS.map(item => {
+      const text = formatMapResourceCount(data?.[item.field]);
+      const w = Math.max(80, Math.ceil(8 + 22 + 6 + ctx.measureText(text).width + 10));
+      return { ...item, text, w };
+    });
+    const totalW = items.reduce((sum, item) => sum + item.w, 0) + gap * (items.length - 1);
+    let cursorX = Math.max(panel.x + 120, rightLimit - totalW);
+    const rects = [];
+
+    for (const item of items) {
+      const isHover = host._mapResourceHoverKey === item.key;
+      const isPinned = host._mapResourcePinnedKey === item.key;
+      const highlighted = isHover || isPinned;
+      ctx.fillStyle = highlighted ? 'rgba(92, 74, 42, 0.96)' : 'rgba(38, 32, 24, 0.94)';
+      this._roundRect(ctx, cursorX, y, item.w, h, 6);
+      ctx.fill();
+      ctx.strokeStyle = highlighted ? '#f0d9a8' : (isPinned ? '#e6c07a' : 'rgba(160, 130, 86, 0.75)');
+      ctx.lineWidth = highlighted || isPinned ? 1.4 : 1;
+      this._roundRect(ctx, cursorX, y, item.w, h, 6);
+      ctx.stroke();
+
+      drawMapResourceIcon(ctx, item.key, cursorX + 8 + 11, y + h / 2 + 0.5, 21);
+
+      ctx.fillStyle = '#ffefc6';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.text, cursorX + 8 + 22 + 6, y + h / 2 + 0.5);
+
+      rects.push({ key: item.key, x: cursorX, y, w: item.w, h });
+      cursorX += item.w + gap;
+    }
+    host._mapResourceRects = rects;
+    ctx.restore();
+  }
+
+  /** 资源说明浮窗：鼠标停留或点击固定时展示标题、当前值、单位属性、介绍描述与兵源明细。 */
+  _renderMapResourceTooltip(ctx, panel) {
+    const host = this.panel;
+    const activeKey = host._mapResourceHoverKey || host._mapResourcePinnedKey;
+    if (!activeKey) return;
+    const model = buildMapResourceTooltipModel(activeKey, this._lastMapResourceData);
+
+    ctx.save();
+    ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+    const boxW = 312;
+    const pad = 13;
+    const innerW = boxW - pad * 2;
+    const descLines = wrapMapTooltipText(ctx, model.desc, innerW);
+    const extra = model.extra || [];
+
+    // 预计算总高度，确保底板一次画准
+    const boxH = 12
+      + 22 // 标题行
+      + 27 // 单位标签行
+      + 11 // 分隔线与间距
+      + descLines.length * 18
+      + (extra.length > 0 || model.sectionTitle ? 10 : 0)
+      + (model.sectionTitle ? 20 : 0)
+      + extra.length * 20
+      + 8 + 16 + 12; // 底部提示
+
+    const rects = Array.isArray(host._mapResourceRects) ? host._mapResourceRects : [];
+    const anchor = rects.find(r => r.key === activeKey) || null;
+    const rawX = anchor ? (anchor.x + anchor.w - boxW) : (panel.x + panel.w - boxW - 240);
+    const bx = Math.max(panel.x + 10, Math.min(panel.x + panel.w - boxW - 10, rawX));
+    const by = panel.y + HEADER_H + 4;
+
+    this._roundRect(ctx, bx, by, boxW, boxH, 8);
+    ctx.fillStyle = 'rgba(22, 18, 13, 0.96)';
+    ctx.fill();
+    ctx.strokeStyle = '#c49a52';
+    ctx.lineWidth = 1.4;
+    this._roundRect(ctx, bx, by, boxW, boxH, 8);
+    ctx.stroke();
+
+    let cy = by + 12;
+    // 标题 + 右侧当前数值（带单位）
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 15px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#f0d9a8';
+    ctx.fillText(model.title, bx + pad, cy + 2);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 14px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#ffd86b';
+    ctx.fillText(`${model.countText} ${model.unit}`, bx + boxW - pad, cy + 3);
+    cy += 22;
+
+    // 单位属性小标签
+    const unitText = `单位：${model.unit}`;
+    ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+    const tagW = Math.ceil(ctx.measureText(unitText).width + 16);
+    this._roundRect(ctx, bx + pad, cy, tagW, 21, 5);
+    ctx.fillStyle = 'rgba(143, 214, 161, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(143, 214, 161, 0.42)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#8fd6a1';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(unitText, bx + pad + 8, cy + 10.5);
+    cy += 27;
+
+    // 分隔线
+    ctx.strokeStyle = 'rgba(196, 154, 82, 0.32)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx + pad, cy + 0.5);
+    ctx.lineTo(bx + boxW - pad, cy + 0.5);
+    ctx.stroke();
+    cy += 11;
+
+    // 介绍描述
+    ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#e5dfd3';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (const line of descLines) {
+      ctx.fillText(line, bx + pad, cy);
+      cy += 18;
+    }
+
+    if (extra.length > 0 || model.sectionTitle) cy += 10;
+    if (model.sectionTitle) {
+      ctx.font = 'bold 12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#c9a86a';
+      ctx.fillText(model.sectionTitle, bx + pad, cy + 2);
+      cy += 20;
+    }
+    ctx.font = '12px system-ui, "Microsoft YaHei", sans-serif';
+    for (const row of extra) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cdbd9b';
+      ctx.fillText(row.label, bx + pad, cy);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#f4e2b8';
+      ctx.fillText(row.value, bx + boxW - pad, cy, innerW - 110);
+      cy += 20;
+    }
+
+    // 底部交互提示
+    cy += 8;
+    ctx.font = '11px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#9a8b70';
+    ctx.textAlign = 'left';
+    ctx.fillText('悬停查看 · 点击图标固定 / 取消固定', bx + pad, cy);
+    ctx.restore();
+  }
+
   _renderZoomBadge(ctx, panel) {
     const host = this.panel;
     if (!(host._baseMapWidth > 0)) return;
