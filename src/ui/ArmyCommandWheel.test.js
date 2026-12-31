@@ -179,12 +179,21 @@ describe('ArmyCommandWheel 战场指挥轮盘', () => {
 });
 
 describe('ArmyCommandWheel 主将大旗与军团调度页', () => {
-  it('banner 根页为招兵 / 打扫战场 / 军团调度 / 战场建造 / 旗帜控制 / 打开寨门 / 关闭寨门', () => {
+  it('banner 根页为招兵 / 打扫战场 / 军团调度 / 战场建造 / 跟随主将 / 寨门开关 / 扎营，并支持 setDynamicPage 动态更新', () => {
     const wheel = new ArmyCommandWheel();
     wheel.open({ x: 200, y: 200, width: 1280, height: 720, page: 'banner' });
     expect(wheel.page).toBe('banner');
     expect(wheel.items.map(item => item.label))
-      .toEqual(['招兵', '打扫战场', '军团调度', '战场建造', '旗帜控制', '打开寨门', '关闭寨门']);
+      .toEqual(['招兵', '打扫战场', '军团调度', '战场建造', '跟随主将', '寨门开关', '扎营']);
+
+    // 动态根页项：跟随中显示「停止跟随」，切为停止后显示「跟随主将」
+    wheel.setDynamicPage('banner', [
+      { key: 'bannerMoveMode', label: '停止跟随', kind: 'bannerMoveMode', mode: 'stop' },
+      { key: 'gateSwitch', label: '寨门开关', kind: 'submenu', page: 'bannerGatePick' }
+    ]);
+    expect(wheel.items.map(item => item.label)).toEqual(['停止跟随', '寨门开关']);
+    wheel.setDynamicPage('banner', [{ key: 'bannerMoveMode', label: '跟随主将', kind: 'bannerMoveMode', mode: 'follow' }]);
+    expect(wheel.items[0]).toMatchObject({ label: '跟随主将', mode: 'follow' });
   });
 
   it('armyOrders 页渲染动态直达项，formation 页首项为伏兵', () => {

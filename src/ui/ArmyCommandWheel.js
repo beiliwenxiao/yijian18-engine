@@ -80,15 +80,15 @@ export const ARMY_WHEEL_GATE_ITEMS = Object.freeze([
   Object.freeze({ key: 'close', label: '关门', angle: 90, kind: 'gate', mode: 'close' })
 ]);
 
-/** 主将大旗根页：招兵 / 打扫战场 / 军团调度 / 战场建造 / 旗帜控制 / 打开寨门 / 关闭寨门。 */
+/** 主将大旗根页默认项：招兵 / 打扫战场 / 军团调度 / 战场建造 / 跟随主将 / 寨门开关 / 扎营（运行时由 flow 注入动态文案与模式）。 */
 export const ARMY_WHEEL_BANNER_ITEMS = Object.freeze([
   Object.freeze({ key: 'recruit', label: '招兵', kind: 'bannerRecruit' }),
   Object.freeze({ key: 'cleanup', label: '打扫战场', kind: 'battlefieldCleanup' }),
   Object.freeze({ key: 'armyOrders', label: '军团调度', kind: 'submenu', page: 'armyOrders' }),
   Object.freeze({ key: 'construction', label: '战场建造', kind: 'submenu', page: 'construction' }),
-  Object.freeze({ key: 'bannerMode', label: '旗帜控制', kind: 'submenu', page: 'bannerMode' }),
-  Object.freeze({ key: 'gateOpen', label: '打开寨门', kind: 'bannerGate', mode: 'open' }),
-  Object.freeze({ key: 'gateClose', label: '关闭寨门', kind: 'bannerGate', mode: 'close' })
+  Object.freeze({ key: 'bannerMoveMode', label: '跟随主将', kind: 'bannerMoveMode', mode: 'follow' }),
+  Object.freeze({ key: 'gateSwitch', label: '寨门开关', kind: 'submenu', page: 'bannerGatePick' }),
+  Object.freeze({ key: 'campSite', label: '扎营', kind: 'campSite' })
 ]);
 
 /** 旗帜控制二级页：两个移动模式项（角度由 flow 覆盖或默认上下）。 */
@@ -100,7 +100,7 @@ export const ARMY_WHEEL_BANNER_MODE_ITEMS = Object.freeze([
 const PAGE_TITLES = Object.freeze({
   main: '战场指挥', formation: '阵型 · 伏兵', construction: '建造', gate: '营门',
   banner: '主将大旗', bannerMode: '旗帜控制', armyOrders: '军团调度',
-  muster: '招兵', bannerGatePick: '选择寨门', followScale: '跟随规模'
+  muster: '招兵', bannerGatePick: '寨门开关', followScale: '跟随规模'
 });
 
 function angleDiff(a, b) {
@@ -277,7 +277,7 @@ export class ArmyCommandWheel {
       return this._ringItems(ARMY_WHEEL_GATE_ITEMS.map(item => ({ ...item })));
     }
     if (page === 'banner') {
-      return this._ringItems(ARMY_WHEEL_BANNER_ITEMS.map(item => ({ ...item })));
+      return this._ringItems((this._dynamicPages.banner || ARMY_WHEEL_BANNER_ITEMS).map(item => ({ ...item })));
     }
     if (page === 'bannerMode') {
       return ARMY_WHEEL_BANNER_MODE_ITEMS.map(item => ({ ...item }));

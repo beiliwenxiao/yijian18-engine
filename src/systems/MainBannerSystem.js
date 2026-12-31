@@ -82,8 +82,8 @@ const DEFAULT_CONFIG = Object.freeze({
   /** 初始落位距主将的最小/最大身位距离：3~5 个身位。 */
   rearDistanceMin: BANNER_BODY_UNIT * 3,
   rearDistanceMax: BANNER_BODY_UNIT * 5,
-  /** 影响范围基准半径兜底：有营地系统时动态取营地半径×2（范围扩大一倍）；无营地时缺省 1560。 */
-  commandRadius: 1560,
+  /** 影响范围基准半径兜底：有营地系统时动态取营地半径（与营地同大，较此前 ×2 缩小一半）；无营地时缺省 780。 */
+  commandRadius: 780,
   fleeSpeed: 86,
   fleeDistance: 1200,
   despawnMargin: 72
@@ -173,12 +173,12 @@ export class MainBannerSystem {
    * 场景有营地系统时取营地实际半径（getCampRadius() → campRadius），无营地系统回退 config.commandRadius。
    */
   _resolveCommandRadius() {
-    // 范围扩大一倍（2026-12-28 用户裁定）：营地半径基准 ×2
+    // 2026-12-31 用户裁定：影响范围圈再缩小（撤回此前 campRadius×2 的翻倍，恢复与营地半径同大），保证放大时圈也能看见
     const camp = this.scene?.campFoundation || null;
     const campRadius = Number(
       typeof camp?.getCampRadius === 'function' ? camp.getCampRadius() : camp?.campRadius
     );
-    if (Number.isFinite(campRadius) && campRadius > 0) return campRadius * 2;
+    if (Number.isFinite(campRadius) && campRadius > 0) return Math.round(campRadius);
     const fallback = Number(this.config.commandRadius);
     const base = Number.isFinite(fallback) && fallback > 0 ? fallback : DEFAULT_CONFIG.commandRadius;
     return Math.max(120, base);
@@ -851,7 +851,7 @@ export class MainBannerSystem {
     }
   }
 
-  /** 屏幕层：发号司令影响范围圈（以站立大旗为中心、与营地半径同大的斜 45° 2.5D 椭圆；不限制主将移动）。 */
+  /** 屏幕层：发号司令影响范围圈（以站立大旗为中心、与营地半径同大的斜 45° 2.5D 椭圆；半轴随 camera.zoom 缩放）。 */
   render(ctx) {
     if (!ctx) return false;
     const scene = this.scene;
@@ -863,8 +863,9 @@ export class MainBannerSystem {
     if (info && center) {
       const ellipse = info.ellipse || ISO45_CAMP_ELLIPSE;
       const radius = Number(info.radius) || 0;
-      const halfA = ellipse.a * radius;
-      const halfB = ellipse.b * radius;
+      const zoom = Number(camera.zoom) > 0 ? Number(camera.zoom) : 1;
+      const halfA = ellipse.a * radius * zoom;
+      const halfB = ellipse.b * radius * zoom;
       if (halfA > 2 && halfB > 0.5) {
         const commanding = scene.armyCommandInput?.armyMode === true
           || scene.armyCommandInput?.wheel?.visible === true

@@ -298,12 +298,21 @@ export class SceneArmyCommandFlow {
     for (const unitId of state.assignments.keys()) {
       const entity = this.scene.entityStore?.getById?.(unitId);
       const command = entity?.getComponent?.('commandState');
-      if (command) command.goal = null;
+      if (command) {
+        command._battlefieldCleanup = false;
+        command.goal = null;
+      }
     }
     for (const [unitId, stance] of state.savedStance.entries()) {
       const entity = this.scene.entityStore?.getById?.(unitId);
       const command = entity?.getComponent?.('commandState');
-      if (command && command.stance === 'hold') command.stance = stance || 'hold';
+      if (command) {
+        command._battlefieldCleanup = false;
+        command.stance = stance || 'hold';
+        command.goal = null;
+        const pos = entity?.getComponent?.('transform')?.position;
+        command.post = (command.stance === 'hold' && pos) ? { x: pos.x, y: pos.y } : null;
+      }
     }
     this._cleanupState = null;
   }
@@ -316,7 +325,18 @@ export class SceneArmyCommandFlow {
     state.assignments.delete(unitId);
     const entity = this.scene.entityStore?.getById?.(unitId);
     const command = entity?.getComponent?.('commandState');
-    if (command && command.stance === 'hold') command.goal = null;
+    if (command) {
+      command._battlefieldCleanup = false;
+      command.goal = null;
+      // 单兵任务完成/释放即恢复入列前档位（归队跟随或驻守），不残留 hold/goal
+      if (state.savedStance.has(unitId)) {
+        const stance = state.savedStance.get(unitId) || 'hold';
+        state.savedStance.delete(unitId);
+        command.stance = stance;
+        const pos = entity?.getComponent?.('transform')?.position;
+        command.post = (stance === 'hold' && pos) ? { x: pos.x, y: pos.y } : null;
+      }
+    }
   }
 
   _updateBattlefieldCleanup(deltaTime) {
@@ -389,10 +409,14 @@ export class SceneArmyCommandFlow {
     const maxRangeSq = 1000 * 1000;
     const inRange = p => p && ((p.x - anchor.x) ** 2 + (p.y - anchor.y) ** 2) <= maxRangeSq;
     const targets = [];
+    const seenItemIds = new Set();
     for (const list of [scene.entityStore?.equipmentItems || [], scene.entityStore?.pickups || []]) {
       for (const item of list) {
         if (!item || item.picked === true || item._cleanupInFlight === true) continue;
         if (item._cleanupRetryAt && item._cleanupRetryAt > now) continue;
+        const dedupeKey = item.id ?? item;
+        if (seenItemIds.has(dedupeKey)) continue;
+        seenItemIds.add(dedupeKey);
         const pos = item.getComponent?.('transform')?.position || (Number.isFinite(item.x) ? item : null);
         if (!pos || !inRange(pos)) continue;
         if (!state.claims.has(item.id)) targets.push({ kind: 'item', target: item, pos });
@@ -410,7 +434,7 @@ export class SceneArmyCommandFlow {
     state.remainingTargets = targets.length;
     const freeUnits = [];
     for (const unit of this.system.units.values()) {
-      if (!legionId || unit.armyId !== legionId) continue;
+      if (!unit || (legionId ? unit.armyId !== legionId : this.system._isPlayerLegion?.(unit) !== true)) continue;
       const entity = unit.entity;
       if (!entity || entity.isDead === true || entity.isDying === true || entity.isMainBanner === true || entity.isGeneral === true) continue;
       if (entity === commander || state.assignments.has(entity.id)) continue;
@@ -437,6 +461,7 @@ export class SceneArmyCommandFlow {
       targets[index] = chosen;
       const command = worker.getComponent('commandState');
       if (!state.savedStance.has(worker.id)) state.savedStance.set(worker.id, command.stance || 'hold');
+      command._battlefieldCleanup = true;
       command.stance = 'hold';
       command.post = null;
       command.goal = { x: chosen.pos.x, y: chosen.pos.y };

@@ -288,6 +288,35 @@ export function getCompanionGridOffset(index, cols = 10) {
 const INTENT_REGROUP_RADIUS = 80;
 /** 跟随武将的最小距离（用户裁定 2-3 个身位，不贴身；身位≈士兵碰撞体 24-30px）。 */
 const ESCORT_FOLLOW_MIN_DIST = 64;
+/** 主将大旗跟随距离：原 64px 跟随基准的 3 倍（192 世界像素），且始终落在主将背后。 */
+const BANNER_REAR_FOLLOW_DIST = ESCORT_FOLLOW_MIN_DIST * 3;
+
+/** 静止时 sprite.direction → 背后方向单位向量（主将左转 left→+x 在右，主将右转 right→-x 在左）。 */
+const REAR_FACING_UNIT = Object.freeze({
+  up: Object.freeze({ x: 0, y: 1 }),
+  down: Object.freeze({ x: 0, y: -1 }),
+  left: Object.freeze({ x: 1, y: 0 }),
+  right: Object.freeze({ x: -1, y: 0 }),
+  'up-left': Object.freeze({ x: Math.SQRT1_2, y: Math.SQRT1_2 }),
+  'up-right': Object.freeze({ x: -Math.SQRT1_2, y: Math.SQRT1_2 }),
+  'down-left': Object.freeze({ x: Math.SQRT1_2, y: -Math.SQRT1_2 }),
+  'down-right': Object.freeze({ x: -Math.SQRT1_2, y: -Math.SQRT1_2 })
+});
+
+/** 主将背后偏移：移动中按实时速度反向（转向即时生效），静止时保持最后朝向 sprite.direction。 */
+function resolveCommanderRearOffset(commander, distance) {
+  const velocity = commander?.getComponent?.('movement')?.velocity;
+  const vx = Number(velocity?.x) || 0;
+  const vy = Number(velocity?.y) || 0;
+  if (Math.hypot(vx, vy) > 0.5) {
+    const len = Math.hypot(vx, vy);
+    return { x: (-vx / len) * distance, y: (-vy / len) * distance };
+  }
+  const sprite = commander?.getComponent?.('sprite') || null;
+  const vec = REAR_FACING_UNIT[String(sprite?.direction || '').toLowerCase()];
+  if (vec) return { x: vec.x * distance, y: vec.y * distance };
+  return { x: sprite?.flipX === true ? distance : -distance, y: 0 };
+}
 
 /**
  * 特殊命令建造定义（收口后无玩家 HUD 入口）：
@@ -1500,6 +1529,8 @@ export class ArmyCommandSystem {
     const command = unit.entity.getComponent?.('commandState');
     if (!command) return true;
     if (command.stance === 'rescue' || command.carryState) return true;
+    // 打扫战场派发中的单位：不被「跟随主将档位下强制 escort 清 goal」等预设守卫覆盖，保证能走到战利品处
+    if (command._battlefieldCleanup === true) return true;
     if (this.constructionJob && this.constructionJob.phase !== 'complete'
       && this.constructionJob.builders?.includes(unit.entity.id)) return true;
     return false;
@@ -2059,9 +2090,11 @@ export class ArmyCommandSystem {
         ? refCommander : this._getCommander();
       const anchor = commander?.getComponent?.('transform')?.position || null;
       if (!anchor) { this._stop(entity); return; }
-      const followPoint = { x: anchor.x, y: anchor.y + ESCORT_FOLLOW_MIN_DIST };
+      // 始终站在主将背后（左转→大旗在右，右转→大旗在左），跟随距离为原基准的 3 倍；转身时提速绕到背后
+      const rear = resolveCommanderRearOffset(commander, BANNER_REAR_FOLLOW_DIST);
+      const followPoint = { x: anchor.x + rear.x, y: anchor.y + rear.y };
       const dist = Math.hypot(followPoint.x - transform.position.x, followPoint.y - transform.position.y);
-      if (dist > ARRIVE_RADIUS) this._moveTowards(entity, followPoint, 1.05);
+      if (dist > ARRIVE_RADIUS) this._moveTowards(entity, followPoint, 1.35);
       else this._stop(entity);
       return;
     }

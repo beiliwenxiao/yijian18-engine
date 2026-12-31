@@ -357,7 +357,9 @@ export class SceneArmyCommandInputFlow {
       this.wheel.setDisabled([]);
       if (page === 'banner') {
         this.wheel.setBannerMoveMode(this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow');
+        this._buildBannerRootDynamicItems();
         this._buildArmyOrdersDynamicItems();
+        this._buildBannerGatePickItems();
         this.wheel.setDisabled([]);
       }
       if (pointer) this.wheel.updatePointer(pointer.x, pointer.y);
@@ -912,12 +914,10 @@ export class SceneArmyCommandInputFlow {
     );
   }
 
-  /** 军团调度二级固定 4 项 + 当前门控/置灰（O(1) 状态读取，不走军团面板全量投影）。 */
+  /** 军团调度二级 3 项（扎营已提升到一级菜单）+ 当前门控/置灰（O(1) 状态读取，不走军团面板全量投影）。 */
   _buildArmyOrdersDynamicItems() {
     const scene = this.scene;
     const armyId = this._playerArmyId();
-    const story = scene.gameLoader?.blackboard?.get?.('storyState') || {};
-    const campLocked = story.s02RevoltConfirmed !== true;
     const state = armyId ? (scene.armyOrderSystem?.getUnit?.(armyId) || null) : null;
     const activeOrder = state?.order || null;
     const inSiege = Boolean(state?.siege);
@@ -926,10 +926,6 @@ export class SceneArmyCommandInputFlow {
       mapArmyRing: {
         disabled: !armyId,
         hint: armyId ? '打开大地图并选中当前军团下达战略军令。' : '当前没有可指挥的军团。'
-      },
-      campSite: {
-        disabled: campLocked,
-        hint: campLocked ? '尚未起事，还无处安营扎寨。' : '选择营址扎营（已有营地会给出提示）。'
       },
       campTransport: {
         disabled: false,
@@ -942,31 +938,58 @@ export class SceneArmyCommandInputFlow {
           : (inSiege ? '围城中请通过「地图军令」进入围城界面处理。' : '取消当前战略军令并使部队原地驻守。')
       }
     };
-    const items = BANNER_ARMY_COMMAND_ITEMS.map(def => ({
+    const defs = BANNER_ARMY_COMMAND_ITEMS.filter(def => def.key !== 'campSite');
+    const items = defs.map((def, index) => ({
       key: def.key,
       label: def.label,
       kind: def.kind,
-      angle: def.angle,
-      disabled: meta[def.key].disabled === true,
-      hint: meta[def.key].hint
+      angle: -90 + (360 * index) / Math.max(1, defs.length),
+      disabled: meta[def.key]?.disabled === true,
+      hint: meta[def.key]?.hint || ''
     }));
     this.wheel.setDynamicPage('armyOrders', items);
   }
 
-  /** 旗系轮盘打开期间的页内实时数据同步（军团调度置灰、旗帜模式高亮、募兵档位余量与兵种）。 */
+  /** 大旗一级菜单动态项：跟随开关按当前模式显示「停止跟随/跟随主将」，寨门合并为「寨门开关」，「扎营」提到一级。 */
+  _buildBannerRootDynamicItems() {
+    const story = this.scene.gameLoader?.blackboard?.get?.('storyState') || {};
+    const campLocked = story.s02RevoltConfirmed !== true;
+    const mode = this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow';
+    const following = mode === 'follow';
+    const items = [
+      { key: 'recruit', label: '招兵', kind: 'bannerRecruit' },
+      { key: 'cleanup', label: '打扫战场', kind: 'battlefieldCleanup' },
+      { key: 'armyOrders', label: '军团调度', kind: 'submenu', page: 'armyOrders' },
+      { key: 'construction', label: '战场建造', kind: 'submenu', page: 'construction' },
+      following
+        ? { key: 'bannerMoveMode', label: '停止跟随', kind: 'bannerMoveMode', mode: 'stop', hint: '大旗停止跟随主将，原地驻守' }
+        : { key: 'bannerMoveMode', label: '跟随主将', kind: 'bannerMoveMode', mode: 'follow', hint: '大旗跟随主将，站在主将背后' },
+      { key: 'gateSwitch', label: '寨门开关', kind: 'submenu', page: 'bannerGatePick', hint: '按各寨门当前开关状态选择打开或关闭' },
+      {
+        key: 'campSite',
+        label: '扎营',
+        kind: 'campSite',
+        disabled: campLocked,
+        hint: campLocked ? '尚未起事，还无处安营扎寨。' : '选择营址扎营（已有营地会给出提示）。'
+      }
+    ];
+    this.wheel.setDynamicPage('banner', items);
+  }
+
+  /** 旗系轮盘打开期间的页内实时数据同步（军团调度置灰、寨门开关文案、大旗一级动态项与募兵档位余量）。 */
   _syncBannerSubpage() {
     const page = this.wheel.page;
     this.wheel.setBannerMoveMode(this.scene.mainBannerSystem?.getPlayerBannerMoveMode?.() || 'follow');
     if (page === 'armyOrders') {
       this._buildArmyOrdersDynamicItems();
     } else if (page === 'bannerGatePick') {
-      this._buildBannerGatePickItems(this._gatePickMode || 'open');
+      this._buildBannerGatePickItems();
     } else if (page === 'muster') {
       this._buildMusterDynamicItems();
       this.wheel.refreshPage();
     } else if (page === 'banner') {
+      this._buildBannerRootDynamicItems();
       this._buildArmyOrdersDynamicItems();
-      this.wheel.refreshPage();
     }
   }
 
@@ -1190,35 +1213,86 @@ export class SceneArmyCommandInputFlow {
   }
 
   /** 营门右键菜单：开门/关门（作用于右键时选中的营门实体）。 */
-  /** 当前营地全部存活寨门（带名称与当前开关状态，供大旗轮盘单门直开/多门二级选择共用）。 */
+  /** 当前营地全部存活寨门（带方位名与当前开关状态，供寨门开关二级菜单按门列出）。 */
   _collectCampGates() {
     const scene = this.scene;
     const entries = scene.campFoundation?._fenceEntities || [];
+    const dirLabels = {
+      north: '北寨门', south: '南寨门', east: '东寨门', west: '西寨门',
+      北: '北寨门', 南: '南寨门', 东: '东寨门', 西: '西寨门'
+    };
+    const positionOf = entry => {
+      if (entry?.segmentCenter && Number.isFinite(entry.segmentCenter.x) && Number.isFinite(entry.segmentCenter.y)) {
+        return entry.segmentCenter;
+      }
+      const pos = entry?.entity?.getComponent?.('transform')?.position;
+      if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) return pos;
+      if (Number.isFinite(entry?.entity?.x) && Number.isFinite(entry?.entity?.y)) return { x: entry.entity.x, y: entry.entity.y };
+      return null;
+    };
+    // 营地中心：全部栅栏段位置质心（用于推断南/北/东/西寨门方位名）
+    let centerX = 0, centerY = 0, centerCount = 0;
+    for (const entry of entries) {
+      const p = positionOf(entry);
+      if (p) { centerX += p.x; centerY += p.y; centerCount += 1; }
+    }
+    if (centerCount > 0) { centerX /= centerCount; centerY /= centerCount; }
+
     const gates = [];
-    const dirLabels = { north: '北门', south: '南门', east: '东门', west: '西门' };
     for (const entry of entries) {
       const entity = entry?.entity;
       if (!entity || entity.campGate !== true || entity.isDead === true || entity.isDying === true) continue;
       const open = scene.campFoundation?.isCampGateOpen?.(entity) === true;
       const rawDir = String(entry.direction || entry.gateDirection || '').toLowerCase();
-      const baseLabel = dirLabels[rawDir] || (entry.label ? String(entry.label) : `寨门 ${gates.length + 1}`);
-      gates.push({ entity, label: `${baseLabel}（${open ? '已开' : '已关'}）`, open });
+      let name = dirLabels[rawDir] || null;
+      if (!name && entry.label) name = String(entry.label).replace(/[（(].*$/, '') || null;
+      if (!name && centerCount > 0) {
+        const p = positionOf(entry);
+        if (p) {
+          const dx = p.x - centerX;
+          const dy = p.y - centerY;
+          name = Math.abs(dx) >= Math.abs(dy)
+            ? (dx < 0 ? '西寨门' : '东寨门')
+            : (dy < 0 ? '北寨门' : '南寨门');
+        }
+      }
+      const fallbackName = gates.length === 0 ? '寨门' : `寨门${gates.length + 1}`;
+      gates.push({ entity, name: name || fallbackName, open });
     }
     return gates;
   }
 
-  _buildBannerGatePickItems(mode) {
+  /** 寨门开关二级菜单：单门显示「关闭寨门/打开寨门」；多门逐门显示「关闭南寨门/打开北寨门」等按当前状态动态变化的动作文案。 */
+  _buildBannerGatePickItems() {
     const gates = this._collectCampGates();
-    const count = Math.max(1, gates.length);
-    const items = gates.map((gate, index) => ({
-      key: `gatePick-${gate.entity.id}`,
-      label: gate.label,
-      kind: 'bannerGateEntity',
-      mode: mode === 'close' ? 'close' : 'open',
-      gateEntity: gate.entity,
-      angle: -90 + (360 * index) / count,
-      hint: mode === 'close' ? `关闭${gate.label}` : `打开${gate.label}`
-    }));
+    if (gates.length === 0) {
+      this.wheel.setDynamicPage('bannerGatePick', [{
+        key: 'gatePick-empty',
+        label: '暂无寨门',
+        kind: 'bannerGateEntity',
+        mode: 'open',
+        gateEntity: null,
+        disabled: true,
+        angle: -90,
+        hint: '当前还没有已建成的寨门。'
+      }]);
+      return;
+    }
+    const multi = gates.length > 1;
+    const items = gates.map((gate, index) => {
+      const label = gate.open
+        ? (multi ? `关闭${gate.name}` : '关闭寨门')
+        : (multi ? `打开${gate.name}` : '打开寨门');
+      return {
+        key: `gatePick-${gate.entity.id}`,
+        label,
+        kind: 'bannerGateEntity',
+        mode: gate.open ? 'close' : 'open',
+        gateEntity: gate.entity,
+        angle: -90 + (360 * index) / gates.length,
+        hint: gate.open ? `${label}（当前已开启，点击关闭）` : `${label}（当前已关闭，点击打开）`
+      };
+    });
     this.wheel.setDynamicPage('bannerGatePick', items);
   }
 
@@ -1231,12 +1305,15 @@ export class SceneArmyCommandInputFlow {
     }
     const target = gateEntity || (gates.length === 1 ? gates[0].entity : null);
     if (!target) return { ok: false, code: 'gateSelectionRequired' };
+    // 以点击瞬间寨门实际开关态为准执行开关翻转，与菜单动作文案始终一致
+    const hasOpenQuery = typeof scene.campFoundation?.isCampGateOpen === 'function';
+    const wantOpen = hasOpenQuery ? scene.campFoundation.isCampGateOpen(target) !== true : mode !== 'close';
     const prevEntity = this._gateWheelEntity;
     this._gateWheelEntity = target;
-    const result = this._applyGateCommand(mode === 'close' ? 'close' : 'open');
+    const result = this._applyGateCommand(wantOpen ? 'open' : 'close');
     this._gateWheelEntity = prevEntity;
-    if (result?.ok === true) {
-      scene._showScreenTip?.(mode === 'close' ? '寨门已关闭。' : '寨门已打开。', { title: '寨门' });
+    if (result?.ok === true && result?.idempotent !== true) {
+      scene._showScreenTip?.(wantOpen ? '寨门已打开。' : '寨门已关闭。', { title: '寨门' });
     }
     return result;
   }
