@@ -251,6 +251,8 @@ function updateAfterBase(deltaTime) {
   markAfterScene('afterSceneAllegiance');
   // 玩家运输车：全场景跟随/自动交货（S02 update 内不再重复推进）
   this.s02ArmyRescueCoordinator?.playerConvoy?.update?.(deltaTime);
+  // 屯田与水渠：账本回调挂载与农田目标粮仓校正（全场景）
+  (this.farmIrrigationFlow || this.s02ArmyRescueCoordinator?.farmIrrigationFlow)?.update?.(deltaTime);
   markAfterScene('afterSceneConvoy');
   // 燃烧 debuff：运输车/栅栏/箭塔等可燃物持续掉血（点燃方负责筛选可燃物）
   tickBurnings(this.entityStore?.all || [], deltaTime, {

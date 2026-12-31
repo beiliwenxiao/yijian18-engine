@@ -41,6 +41,7 @@ import { resolveCommandCap } from '../../../src/systems/CompanionSquadSystem.js'
 import { hasClip } from '../../../src/animation/AnimationActionResolver.js';
 import { resolveTrophyTier } from '../../../src/systems/MilitaryMeritSystem.js';
 import { PlayerConvoyFlow } from './PlayerConvoyFlow.js';
+import { FarmIrrigationFlow } from './FarmIrrigationFlow.js';
 import { TeamBagFlow } from './TeamBagFlow.js';
 import { FramePhase } from '../../../src/core/scene/GameSceneRuntime.js';
 import { S02ZhangjiaoRetinue } from './S02ZhangjiaoRetinue.js';
@@ -88,6 +89,9 @@ export class S02ArmyRescueCoordinator {
     this.battle = new S02BattleFlow(scene);
     /** 玩家随行运输车（道具召唤 / 20 栏货舱 / 受击货损）。 */
     this.playerConvoy = new PlayerConvoyFlow(scene);
+    /** 野外开垦屯田与水渠灌溉（全场景常驻：大旗轮盘派兵施工 → 季收军粮/灌溉加成） */
+    scene.farmIrrigationFlow = new FarmIrrigationFlow(scene);
+    this.farmIrrigationFlow = scene.farmIrrigationFlow;
     // 队伍背包（2026-12-12 用户裁定「全队共用一个背包，角色只有装备栏」）：格数随在册将领增减，
     // 操控将领时被操控的将领持有同一个背包实例；场景上的其他流程经 scene.teamBagFlow 读写
     this.teamBag = new TeamBagFlow(scene, { getGenerals: () => this._generals() });

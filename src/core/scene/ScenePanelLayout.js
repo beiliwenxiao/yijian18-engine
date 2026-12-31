@@ -145,6 +145,7 @@ function resolveWorldMapResources(scene) {
 
   // ② 通用仓物品存粮：只收真实物品栈容器（Array.isArray(inv.slots)，排除 stock 镜像适配器），按引用去重
   let generalStashRaw = 0;
+  let generalStashCopperRaw = 0;
   const cs = scene.context?.services?.containerInventories || null;
   if (cs && typeof cs.resolve === 'function') {
     const ownHostIds = new Set([...ownCityIds, ...ownCampIds]);
@@ -167,6 +168,7 @@ function resolveWorldMapResources(scene) {
       if (!inv || seenStash.has(inv) || !Array.isArray(inv.slots) || typeof inv.getItemCount !== 'function') continue;
       seenStash.add(inv);
       generalStashRaw += toNumber(inv.getItemCount('resource.food'), 0);
+      generalStashCopperRaw += toNumber(inv.getLedgerCount?.('currency.copper'), 0);
     }
   }
 
@@ -188,8 +190,9 @@ function resolveWorldMapResources(scene) {
     armyBagRaw += toNumber(unit.supply.food, 0);
   }
 
-  // ④ 车队货舱存粮（玩家车队 + 归属己方军团的运粮载具，按货舱引用去重）
+  // ④ 车队货舱存粮与车载军饷（玩家车队 + 归属己方军团的载具，按货舱引用去重）
   let cartFoodRaw = 0;
+  let cartCopperRaw = 0;
   const seenCargo = new Set();
   const pc = scene.s02ArmyRescueCoordinator?.playerConvoy || scene.playerConvoy || null;
   if (pc?.carts?.values) {
@@ -197,6 +200,8 @@ function resolveWorldMapResources(scene) {
       if (!cart || cart.destroyed === true || !cart.cargo || seenCargo.has(cart.cargo)) continue;
       seenCargo.add(cart.cargo);
       cartFoodRaw += toNumber(cart.cargo.getItemCount?.('resource.food'), 0);
+      cartCopperRaw += toNumber(cart.cargo.getItemCount?.('currency.copper'), 0)
+        + toNumber(cart.cargo.getLedgerCount?.('currency.copper'), 0);
     }
   }
   for (const entity of (scene.entityStore?.all || [])) {
@@ -206,6 +211,8 @@ function resolveWorldMapResources(scene) {
     if (ownerArmy != null && ownArmyIds.has(String(ownerArmy))) {
       seenCargo.add(cargo);
       cartFoodRaw += toNumber(cargo.getItemCount?.('resource.food'), 0);
+      cartCopperRaw += toNumber(cargo.getItemCount?.('currency.copper'), 0)
+        + toNumber(cargo.getLedgerCount?.('currency.copper'), 0);
     }
   }
 
@@ -219,8 +226,17 @@ function resolveWorldMapResources(scene) {
   ];
   const food = foodBreakdown.reduce((sum, item) => sum + item.count, 0);
 
-  const copper = Math.max(0, Math.floor(toNumber(supplies?.copper,
-    toNumber(inventory?.getLedgerCount?.('currency.copper'), toNumber(inventory?.getItemCount?.('currency.copper'), 0)))));
+  // 军饷（铜钱）与粮食一样落到明确物理来源：随身钱袋 ledger + 运货车/车载铜钱货格 + 通用仓钱账
+  const packCopper = toCount(toNumber(inventory?.getLedgerCount?.('currency.copper'), 0)
+    + toNumber(inventory?.getItemCount?.('currency.copper'), 0));
+  const cartCopper = toCount(cartCopperRaw);
+  const stashCopper = toCount(generalStashCopperRaw);
+  const copperBreakdown = [
+    { key: 'pack', label: '随身钱袋', count: packCopper },
+    { key: 'carts', label: '运货车存饷', count: cartCopper },
+    { key: 'generalStash', label: '通用仓存饷', count: stashCopper }
+  ];
+  const copper = packCopper + cartCopper + stashCopper;
   const merit = Math.max(0, Math.floor(toNumber(supplies?.merit,
     toNumber(scene.militaryMeritSystem?.getAmount?.(), toNumber(scene.militaryMeritSystem?.amount, 0)))));
 
@@ -262,6 +278,7 @@ function resolveWorldMapResources(scene) {
     food,
     foodBreakdown,
     copper,
+    copperBreakdown,
     merit,
     reserve,
     reserveBreakdown

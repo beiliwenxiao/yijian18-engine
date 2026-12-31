@@ -282,6 +282,7 @@ function captureSceneSaveState({ snapshotMeta = null } = {}) {
     ...this.s03s14BattleCoordinator.capture(),
     rescueState: this.rescueSystem?.serialize?.() || null,
     playerConvoys: this.s02ArmyRescueCoordinator?.playerConvoy?.serialize?.() || [],
+    farmIrrigation: (this.farmIrrigationFlow || this.s02ArmyRescueCoordinator?.farmIrrigationFlow)?.serialize?.() || null,
     ...s11s14State,
     gatheringPolicyOperations: this.s09RefugeeCoordinator.captureUnauthorizedHarvestOperations(),
     timeState: this.timeSystem?.serialize?.() || null,
@@ -690,6 +691,9 @@ function applySceneSaveState(data) {
     if (convoyRestore && convoyRestore.ok === false) {
       return failure('playerConvoys', `运输车恢复失败: ${convoyRestore.code}`, convoyRestore.code);
     }
+
+    const irrigationFlow = this.farmIrrigationFlow || this.s02ArmyRescueCoordinator?.farmIrrigationFlow;
+    if (irrigationFlow?.restore) irrigationFlow.restore(data.farmIrrigation || null);
 
     const restoredClass = this.playerEntity?.getComponent?.('stats')?.class;
     const restoredStory = this.gameLoader?.blackboard?.get?.('storyState') || {};

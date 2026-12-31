@@ -51,7 +51,8 @@ export class CargoComponent extends InventoryComponent {
     const key = String(item.definitionId || item.id || '');
     const raw = this.stackLimits?.[key] ?? this.stackLimits?.[item.id];
     const override = Math.floor(Number(raw) || 0);
-    return override > 1 ? Math.max(base, override) : base;
+    // 显式配置 stackLimits 时以配置为准（运粮车 20斗/格、运货车铜钱 1000钱/格=1贯 都需精确按格控制）
+    return override > 1 ? override : base;
   }
 
   addItem(item, quantity = 1) {

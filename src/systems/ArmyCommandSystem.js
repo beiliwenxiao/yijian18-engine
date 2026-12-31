@@ -332,7 +332,10 @@ export const ARMY_CONSTRUCTION_DEFS = Object.freeze([
     key: 'tower', label: '箭塔', buildTime: 8, footprint: 34,
     attackRange: 260, attackDamage: 6, attackInterval: 1.6
   },
-  { key: 'camp', label: '扎营', buildTime: 4, footprint: 40 }
+  { key: 'camp', label: '扎营', buildTime: 4, footprint: 40 },
+  // 主将大旗农垦水利（nonBlocking：完工入 FoodLedger 季收田/灌溉渠，不占寻路阻挡位、不走通用建筑块外观）
+  { key: 'farmReclaim', label: '开垦屯田', buildTime: 6, footprint: 120, nonBlocking: true },
+  { key: 'canalDig', label: '开挖水渠', buildTime: 6, footprint: 120, nonBlocking: true }
 ]);
 
 const ATTACK_RANGE_PADDING = 8;
@@ -1697,12 +1700,15 @@ export class ArmyCommandSystem {
     job.countdown = Math.max(0, job.countdown - deltaTime);
     if (job.countdown <= 0) {
       job.done = true;
-      this.constructions.push({
-        id: `construction-${++this._constructionSequence}`,
-        commandKey: job.commandKey,
-        pos: { ...job.pos },
-        footprint: job.def.footprint
-      });
+      // nonBlocking 工程（开垦屯田/开挖水渠）不占寻路阻挡、不走默认工程物造型
+      if (!job.def.nonBlocking) {
+        this.constructions.push({
+          id: `construction-${++this._constructionSequence}`,
+          commandKey: job.commandKey,
+          pos: { ...job.pos },
+          footprint: job.def.footprint
+        });
+      }
       // 新工程物=阻挡集合变化，寻路缓存整体失效
       this.squadNavigation.reset();
       this._cachedNavSignature = null;

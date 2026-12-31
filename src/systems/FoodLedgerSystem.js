@@ -1172,34 +1172,49 @@ export class FoodLedgerSystem {
       if (seasonal) {
         const windowInfo = resolveHarvestWindow(toCalendarDay(currentDay, this.config), this.config);
         // 平时累积长势（烧伤期不长），每个收获窗口最多收一次
+        // 灌溉加成（可选回调注入：水渠灌溉范围内长势恢复与季收产量提升；未注入时加成 0 零回归）
+        const irrigation = typeof this.resolveFieldIrrigation === 'function'
+          ? (this.resolveFieldIrrigation(field) || null)
+          : null;
         if (!burnt) {
-          field.growth = Math.min(1, Math.round((num(field.growth, 1) + num(agri.growthPerDay, 0.03)) * 10000) / 10000);
+          const growRate = num(agri.growthPerDay, 0.03) * (1 + Math.max(0, num(irrigation?.growthBonus, 0)));
+          field.growth = Math.min(1, Math.round((num(field.growth, 1) + growRate) * 10000) / 10000);
         }
         if (!windowInfo || field.lastHarvestKey === windowInfo.key || activeOwner == null || burnt) {
           results.push({
             fieldId: field.fieldId, day: currentDay, ownerFactionId: activeOwner,
             targetCampId: field.targetCampId, yielded: 0, growth: field.growth,
             inHarvestWindow: !!windowInfo, burnt,
+            irrigated: Boolean(irrigation),
             code: activeOwner == null ? 'noOwner' : (burnt ? 'burnt' : (!windowInfo ? 'growing' : 'alreadyHarvested'))
           });
           continue;
         }
-        const yieldBase = Math.max(0, Math.floor(num(field.harvestYield, agri.defaultHarvestYield ?? 9000) * num(field.growth, 1) * this._yieldScale(currentDay)));
+        const irrYieldScale = 1 + Math.max(0, num(irrigation?.yieldBonus, 0));
+        const yieldBase = Math.max(0, Math.floor(num(field.harvestYield, agri.defaultHarvestYield ?? 9000) * num(field.growth, 1) * this._yieldScale(currentDay) * irrYieldScale));
         const put = this.storeHostGranaryFood(String(field.targetCampId), yieldBase);
-        const yielded = put.stored;
+        let overflowLeft = Math.max(0, Math.floor(num(put.overflow, 0)));
+        let overflowStored = 0;
+        // 粮仓满仓溢出可选兜底（如转存随行运粮车货舱），回调返回成功转存斗数
+        if (overflowLeft > 0 && typeof this.onHarvestOverflow === 'function') {
+          overflowStored = Math.max(0, Math.min(overflowLeft, Math.floor(num(this.onHarvestOverflow(field, overflowLeft), 0) || 0)));
+          overflowLeft = Math.max(0, overflowLeft - overflowStored);
+        }
+        const yielded = put.stored + overflowStored;
         if (yielded > 0) {
           field.lastHarvestKey = windowInfo.key;
           field.growth = 0; // 收完重长下一季
           this.supplyBalance.produced += yielded;
         }
-        if (put.overflow > 0) {
-          this.supplyBalance.destroyed += put.overflow;
-          this._emit('granary.harvestOverflow', { hostId: String(field.targetCampId), overflow: put.overflow, day: currentDay });
+        if (overflowLeft > 0) {
+          this.supplyBalance.destroyed += overflowLeft;
+          this._emit('granary.harvestOverflow', { hostId: String(field.targetCampId), overflow: overflowLeft, day: currentDay });
         }
         const payload = {
           fieldId: field.fieldId, day: currentDay, ownerFactionId: activeOwner, harvest: windowInfo.kind,
-          targetCampId: field.targetCampId, yielded, overflow: put.overflow, growth: field.growth,
-          capacityFull: put.overflow > 0
+          targetCampId: field.targetCampId, yielded, overflow: overflowLeft, growth: field.growth,
+          irrigated: Boolean(irrigation),
+          capacityFull: overflowLeft > 0
         };
         if (yielded > 0) this._emit('army.fieldHarvest', payload);
         results.push(payload);

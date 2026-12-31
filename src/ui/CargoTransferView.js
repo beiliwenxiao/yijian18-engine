@@ -112,7 +112,10 @@ export class CargoTransferView extends UIElement {
   }
 
   _adjustQuantity(offset) {
-    this.quantity += offset;
+    // 货币类（铜钱/军饷）数值大：加减按钮每次步进 100 钱，避免一枚枚按
+    const isCurrency = String(this.selectedItemId || '').startsWith('currency.');
+    const multiplier = isCurrency ? 100 : 1;
+    this.quantity += offset * multiplier;
     this._clampQuantity();
   }
 
@@ -226,7 +229,10 @@ export class CargoTransferView extends UIElement {
       this._setDirection(slot.direction);
       if (slot.entry?.itemId) {
         this.selectedItemId = slot.entry.itemId;
-        this.quantity = 1;
+        // 货币选中默认一贯（1000 钱，或当前持有量不足一贯时全部）
+        this.quantity = String(slot.entry.itemId).startsWith('currency.')
+          ? Math.max(1, Math.min(1000, Number(slot.entry.quantity) || 1000))
+          : 1;
       }
     }
   }

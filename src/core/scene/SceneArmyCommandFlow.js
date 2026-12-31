@@ -115,6 +115,11 @@ export class SceneArmyCommandFlow {
   /** 建造完成：生成工程物建筑实体（BuildingComponent 碰撞 + flow 自绘外观）。 */
   _spawnConstructionEntity(commandKey, pos, def) {
     const scene = this.scene;
+    // 开垦屯田 / 开挖水渠走专门农事水利流（生成季收田/灌溉渠，不生成碰撞建筑块）
+    if ((commandKey === 'farmReclaim' || commandKey === 'canalDig') && scene.farmIrrigationFlow) {
+      scene.farmIrrigationFlow.handleConstructionComplete(commandKey, pos);
+      return;
+    }
     const factory = scene.entityFactory;
     try {
       const entity = factory?.createBuilding?.({
@@ -168,6 +173,7 @@ export class SceneArmyCommandFlow {
 
   /** 渲染入口（SceneRenderPipeline overlay 回调）：工程物自绘（HUD 已由随行小队团队框接管）。 */
   render(ctx) {
+    this.scene.farmIrrigationFlow?.render?.(ctx);
     this._drawConstructions(ctx);
   }
 

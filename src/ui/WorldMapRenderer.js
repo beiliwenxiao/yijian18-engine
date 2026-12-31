@@ -257,15 +257,23 @@ function buildMapResourceTooltipModel(key, data) {
     };
   }
   if (key === 'copper') {
+    const breakdown = Array.isArray(source.copperBreakdown) && source.copperBreakdown.length > 0
+      ? source.copperBreakdown
+      : [
+          { label: '随身钱袋', count: source.copper },
+          { label: '运货车存饷', count: 0 },
+          { label: '通用仓存饷', count: 0 }
+        ];
     return {
       title: '军饷',
       unit: '铜钱',
       countText: formatMapResourceCount(source.copper),
-      desc: '用于发放军饷、招募士卒、采买粮草器械与维持军政开销的钱财。军饷充足才能稳定军心，缺乏军饷会削弱部队士气与忠诚度。',
-      extra: [
-        { label: '计量说明', value: '以铜钱为单位计账' },
-        { label: '主要用途', value: '发饷 · 征兵 · 采购 · 城政' }
-      ]
+      desc: '用于发放军饷、招募士卒、采买粮草器械与维持军政开销的钱财。铜钱存放在随身钱袋与随行运货车中（运货车每格可装 1000 钱 = 1 贯），下方列出各项军饷来源。',
+      sectionTitle: '军饷来源',
+      extra: breakdown.map(item => ({
+        label: String(item?.label || item?.key || '来源'),
+        value: `${formatMapResourceCount(item?.count)} 铜钱`
+      }))
     };
   }
   if (key === 'merit') {

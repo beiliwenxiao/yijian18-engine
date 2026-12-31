@@ -971,6 +971,18 @@ export class SceneArmyCommandInputFlow {
         kind: 'campSite',
         disabled: campLocked,
         hint: campLocked ? '尚未起事，还无处安营扎寨。' : '选择营址扎营（已有营地会给出提示）。'
+      },
+      {
+        key: 'farmReclaim',
+        label: '开垦屯田',
+        kind: 'construction',
+        hint: '派士兵在选定空地开荒种地，春秋收获季产粮入营地粮仓（满仓则装上运粮车）'
+      },
+      {
+        key: 'canalDig',
+        label: '开挖水渠',
+        kind: 'construction',
+        hint: '派士兵开挖灌溉水渠，提升周边农田长势恢复与季收产量（各+50%）'
       }
     ];
     this.wheel.setDynamicPage('banner', items);
@@ -1492,6 +1504,13 @@ export class SceneArmyCommandInputFlow {
       return result;
     }
     if (placement.kind === 'construction') {
+      if (placement.commandKey === 'farmReclaim' || placement.commandKey === 'canalDig') {
+        const siteCheck = this.scene.farmIrrigationFlow?.validateSite?.(placement.commandKey, worldPos) || { ok: true };
+        if (siteCheck.ok !== true) {
+          this.scene._showScreenTip?.(siteCheck.message || '此处不适合施工。', { title: '农事水利' });
+          return { ok: false, code: siteCheck.code || 'invalidSite' };
+        }
+      }
       const units = army.getPlayerArmyUnits?.() || [];
       const result = army.startConstruction?.(placement.commandKey, worldPos, units)
         || { ok: false, code: 'constructionUnavailable' };
