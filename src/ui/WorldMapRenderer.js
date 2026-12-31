@@ -234,23 +234,26 @@ function drawMapResourceIcon(ctx, key, cx, cy, size) {
 function buildMapResourceTooltipModel(key, data) {
   const source = data && typeof data === 'object' ? data : {};
   if (key === 'food') {
-    const extra = [
-      { label: '补给换算', value: '1 斗 = 10 人日步兵口粮' },
-      { label: '步兵 / 弓兵日耗', value: '0.1 斗/人·日' },
-      { label: '骑兵日耗', value: '0.2 斗/人·日' }
-    ];
-    if (source.chainFood != null) {
-      extra.push({ label: '粮道可调配', value: `${formatMapResourceCount(source.chainFood)} 斗` });
-    }
-    if (source.daysOfFood != null) {
-      extra.push({ label: '预计可支撑', value: `${Number(source.daysOfFood).toFixed(1).replace(/\.0$/, '')} 天` });
-    }
+    const breakdown = Array.isArray(source.foodBreakdown) && source.foodBreakdown.length > 0
+      ? source.foodBreakdown
+      : [
+          { label: '城池官仓', count: 0 },
+          { label: '营地粮仓', count: 0 },
+          { label: '通用仓存粮', count: 0 },
+          { label: '军团随身粮袋', count: 0 },
+          { label: '车队存粮', count: 0 },
+          { label: '背包粮食', count: 0 }
+        ];
     return {
-      title: '军粮',
+      title: '粮食',
       unit: '斗',
       countText: formatMapResourceCount(source.food),
-      desc: '军队行军、驻扎与作战消耗的口粮储备（营地粮仓、随身粮袋、运输车队及通用仓中的自有粮食合计）。军粮充足才能维持军心士气，断粮会导致士气衰减、逃散甚至溃败。',
-      extra
+      desc: '我方当前掌握的粮食总储备，为下方各来源存粮之和（按容器去重、不重复计数）。1 斗 = 10 人日步兵口粮（步兵 0.1 斗/人·日、骑兵 0.2 斗/人·日），行军与作战通过补给链从这些来源调粮。',
+      sectionTitle: '粮食来源',
+      extra: breakdown.map(item => ({
+        label: String(item?.label || item?.key || '来源'),
+        value: `${formatMapResourceCount(item?.count)} 斗`
+      }))
     };
   }
   if (key === 'copper') {
@@ -1524,7 +1527,7 @@ export class WorldMapRenderer {
   }
 
 /** 顶栏缩放胶囊：`缩放 100% · 视野 45%`（放在「全」按钮左侧）。 */
-  /** 右上角资源栏：军粮、军饷、军功、预备兵横排（小图标 + 数字），位于顶栏缩放角标左侧。 */
+  /** 右上角资源栏：粮食、军饷、军功、预备兵横排（小图标 + 数字），位于顶栏缩放角标左侧。 */
   _renderMapResources(ctx, panel) {
     const host = this.panel;
     host._mapResourceRects = [];

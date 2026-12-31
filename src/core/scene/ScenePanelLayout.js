@@ -54,8 +54,13 @@ const MAP_RESERVE_PRIMARY_KEYS = Object.freeze(['devout_villager', 'devout_citiz
 const MAP_RESERVE_ALIAS_KEYS = Object.freeze({ peasant: 'farmer', craftsman: 'artisan' });
 
 /**
- * 大地图右上角资源栏只读投影：军粮/军饷/军功与军团面板资源行同源（缺失时回退背包/军功系统），
- * 预备兵 = 人口兵源池合计（虔诚的村民、虔诚的市民、种田农民、手工工匠等营地仓兵源类资源）。
+ * 大地图右上角资源栏只读投影：
+ * - 粮食 = 己方各来源存粮合计（城池官仓、营地粮仓、通用仓存粮、军团随身粮袋、车队存粮、背包粮食），
+ *   浮窗按来源列明细，各明细之和恒等于主数字。粮仓建筑为唯一库存粮真源（camp.stock.food /
+ *   city.resources.food 仅为镜像，绝不叠加）；不受剧情补给授予门槛限制。
+ *   （军团面板里的“军粮”保持其原有按军团来源加总口径，不在此处改动。）
+ * - 军饷/军功与军团面板资源行同源（缺失时回退背包/军功系统）；
+ *   预备兵 = 人口兵源池合计（虔诚的村民、虔诚的市民、种田农民、手工工匠等营地仓兵源类资源）。
  */
 function resolveWorldMapResources(scene) {
   let supplies = null;
@@ -69,26 +74,162 @@ function resolveWorldMapResources(scene) {
     const n = Number(value);
     return Number.isFinite(n) ? n : fallback;
   };
-  const food = Math.max(0, Math.floor(toNumber(supplies?.food,
-    toNumber(inventory?.getItemCount?.('resource.food'), 0))));
+  const toCount = value => Math.max(0, Math.floor(toNumber(value, 0)));
+  const ledger = scene.foodLedgerSystem || null;
+
+  const playerFactions = new Set(['player']);
+  const rawPlayerFaction = scene.playerEntity?.faction || scene.playerEntity?.factionId || null;
+  if (rawPlayerFaction != null) playerFactions.add(String(rawPlayerFaction));
+
+  // 己方军团集合（随身粮袋 / 车队货舱归属判定）
+  const ownArmyIds = new Set();
+  if (scene.playerArmyId != null) ownArmyIds.add(String(scene.playerArmyId));
+  if (ledger?.armies?.values) {
+    for (const army of ledger.armies.values()) {
+      if (army?.id != null && playerFactions.has(String(army.factionId))) ownArmyIds.add(String(army.id));
+    }
+  }
+  for (const unit of (scene.armyOrderSystem?.listUnits?.() || [])) {
+    const uid = unit?.id ?? unit?.unitId;
+    if (uid != null && playerFactions.has(String(unit.factionId))) ownArmyIds.add(String(uid));
+  }
+
+  // 己方营地 / 城池集合（直接读底层 Map 引用，避免 listCities() 深拷贝开销）
+  const defaultCampId = scene.campFoundation?.campId ? String(scene.campFoundation.campId) : null;
+  const ownCampIds = new Set();
+  const ownCityIds = new Set();
+  if (ledger?.camps?.values) {
+    for (const camp of ledger.camps.values()) {
+      if (!camp?.campId) continue;
+      const campId = String(camp.campId);
+      const ownerFaction = camp.ownerFactionId ?? null;
+      const isOwn = (ownerFaction != null && playerFactions.has(String(ownerFaction)))
+        || camp.ownerArmyId != null
+        || ownerFaction == null
+        || (defaultCampId && campId === defaultCampId);
+      if (isOwn) ownCampIds.add(campId);
+    }
+  }
+  const registerCityIfOwn = (id, factionId) => {
+    if (id == null || !playerFactions.has(String(factionId))) return;
+    ownCityIds.add(String(id));
+  };
+  const adminCities = scene.cityAdministrationService?.cities;
+  if (adminCities?.values) {
+    for (const city of adminCities.values()) registerCityIfOwn(city?.id, city?.factionId);
+  } else {
+    for (const city of (scene.cityAdministrationService?.listCities?.() || [])) {
+      registerCityIfOwn(city?.id, city?.factionId);
+    }
+  }
+  const locationStates = scene.gameLoader?.blackboard?.get?.('locationStates');
+  if (Array.isArray(locationStates)) {
+    for (const entry of locationStates) {
+      if (!entry?.id) continue;
+      if (entry.kind === 'city' || String(entry.id).startsWith('city.')) {
+        registerCityIfOwn(entry.id, entry.factionId ?? entry.ownerFactionId);
+      }
+    }
+  }
+
+  // ① 城池官仓与营地粮仓：唯一真源为 ledger.granaries（按宿主 campId 区分城池/营地）
+  let cityGranaryRaw = 0;
+  let campGranaryRaw = 0;
+  if (ledger?.granaries?.values) {
+    for (const g of ledger.granaries.values()) {
+      const hostId = String(g?.campId ?? '');
+      if (ownCityIds.has(hostId)) cityGranaryRaw += toNumber(g.food, 0);
+      else if (ownCampIds.has(hostId)) campGranaryRaw += toNumber(g.food, 0);
+    }
+  }
+
+  // ② 通用仓物品存粮：只收真实物品栈容器（Array.isArray(inv.slots)，排除 stock 镜像适配器），按引用去重
+  let generalStashRaw = 0;
+  const cs = scene.context?.services?.containerInventories || null;
+  if (cs && typeof cs.resolve === 'function') {
+    const ownHostIds = new Set([...ownCityIds, ...ownCampIds]);
+    const stashIds = new Set();
+    for (const hid of ownHostIds) {
+      stashIds.add(`city-stash:${hid}`);
+      stashIds.add(`camp-stash:${hid}`);
+    }
+    if (cs.entries instanceof Map) {
+      for (const key of cs.entries.keys()) {
+        const k = String(key);
+        if (!k.startsWith('city-stash:') && !k.startsWith('camp-stash:')) continue;
+        const hostId = k.slice(k.indexOf(':') + 1);
+        if (ownHostIds.has(hostId)) stashIds.add(k);
+      }
+    }
+    const seenStash = new Set();
+    for (const id of stashIds) {
+      const inv = cs.resolve(id);
+      if (!inv || seenStash.has(inv) || !Array.isArray(inv.slots) || typeof inv.getItemCount !== 'function') continue;
+      seenStash.add(inv);
+      generalStashRaw += toNumber(inv.getItemCount('resource.food'), 0);
+    }
+  }
+
+  // ③ 军团随身粮袋：army.supply.food（按军团 id 去重）
+  let armyBagRaw = 0;
+  const seenBagArmy = new Set();
+  if (ledger?.armies?.values) {
+    for (const army of ledger.armies.values()) {
+      const id = army?.id != null ? String(army.id) : null;
+      if (!id || seenBagArmy.has(id) || !ownArmyIds.has(id)) continue;
+      seenBagArmy.add(id);
+      armyBagRaw += toNumber(army.supply?.food, 0);
+    }
+  }
+  for (const unit of (scene.armyOrderSystem?.listUnits?.() || [])) {
+    const id = (unit?.id ?? unit?.unitId) != null ? String(unit?.id ?? unit?.unitId) : null;
+    if (!id || seenBagArmy.has(id) || !ownArmyIds.has(id) || !unit?.supply) continue;
+    seenBagArmy.add(id);
+    armyBagRaw += toNumber(unit.supply.food, 0);
+  }
+
+  // ④ 车队货舱存粮（玩家车队 + 归属己方军团的运粮载具，按货舱引用去重）
+  let cartFoodRaw = 0;
+  const seenCargo = new Set();
+  const pc = scene.s02ArmyRescueCoordinator?.playerConvoy || scene.playerConvoy || null;
+  if (pc?.carts?.values) {
+    for (const cart of pc.carts.values()) {
+      if (!cart || cart.destroyed === true || !cart.cargo || seenCargo.has(cart.cargo)) continue;
+      seenCargo.add(cart.cargo);
+      cartFoodRaw += toNumber(cart.cargo.getItemCount?.('resource.food'), 0);
+    }
+  }
+  for (const entity of (scene.entityStore?.all || [])) {
+    const cargo = entity?.getComponent?.('cargo');
+    if (!cargo || seenCargo.has(cargo) || entity.destroyed === true || entity.isDead === true) continue;
+    const ownerArmy = entity.ownerArmyId || entity.assignedArmyId || entity.getComponent?.('vehicle')?.ownerArmyId || null;
+    if (ownerArmy != null && ownArmyIds.has(String(ownerArmy))) {
+      seenCargo.add(cargo);
+      cartFoodRaw += toNumber(cargo.getItemCount?.('resource.food'), 0);
+    }
+  }
+
+  const foodBreakdown = [
+    { key: 'cityGranary', label: '城池官仓', count: toCount(cityGranaryRaw) },
+    { key: 'campGranary', label: '营地粮仓', count: toCount(campGranaryRaw) },
+    { key: 'generalStash', label: '通用仓存粮', count: toCount(generalStashRaw) },
+    { key: 'armyBag', label: '军团随身粮袋', count: toCount(armyBagRaw) },
+    { key: 'carts', label: '车队存粮', count: toCount(cartFoodRaw) },
+    { key: 'pack', label: '背包粮食', count: toCount(inventory?.getItemCount?.('resource.food')) }
+  ];
+  const food = foodBreakdown.reduce((sum, item) => sum + item.count, 0);
+
   const copper = Math.max(0, Math.floor(toNumber(supplies?.copper,
     toNumber(inventory?.getLedgerCount?.('currency.copper'), toNumber(inventory?.getItemCount?.('currency.copper'), 0)))));
   const merit = Math.max(0, Math.floor(toNumber(supplies?.merit,
     toNumber(scene.militaryMeritSystem?.getAmount?.(), toNumber(scene.militaryMeritSystem?.amount, 0)))));
 
-  const ledger = scene.foodLedgerSystem || null;
   const configKeys = Array.isArray(ledger?.config?.uncappedStockResources) ? ledger.config.uncappedStockResources : [];
   const candidateKeys = new Set([...MAP_RESERVE_PRIMARY_KEYS, ...configKeys, ...Object.keys(MAP_RESERVE_LABELS)]);
   const totals = new Map();
-  const defaultCampId = scene.campFoundation?.campId ? String(scene.campFoundation.campId) : null;
   if (ledger?.camps?.values) {
     for (const camp of ledger.camps.values()) {
-      if (!camp?.stock) continue;
-      // 只汇总己方营地兵源池；无归属字段的旧档营地兜底计入，避免旧存档预备兵读数丢失
-      const ownerFaction = camp.ownerFactionId ?? null;
-      const isPlayerCamp = ownerFaction === 'player' || camp.ownerArmyId != null || ownerFaction == null
-        || (defaultCampId && String(camp.campId) === defaultCampId);
-      if (!isPlayerCamp) continue;
+      if (!camp?.stock || !ownCampIds.has(String(camp.campId))) continue;
       for (const rawKey of candidateKeys) {
         const count = Math.floor(toNumber(camp.stock[rawKey], 0));
         if (count <= 0) continue;
@@ -119,12 +260,11 @@ function resolveWorldMapResources(scene) {
 
   return {
     food,
+    foodBreakdown,
     copper,
     merit,
     reserve,
-    reserveBreakdown,
-    chainFood: supplies?.chainFood != null ? Math.max(0, Math.floor(toNumber(supplies.chainFood))) : null,
-    daysOfFood: Number.isFinite(Number(supplies?.daysOfFood)) ? Number(supplies.daysOfFood) : null
+    reserveBreakdown
   };
 }
 
@@ -862,7 +1002,7 @@ export class ScenePanelLayout {
       },
       // 军团抽屉：复用 ARPG 层真实军团面板实例（嵌入渲染 + 交互转发）
       getLegionPanel: () => scene.context?.ui?.legionPanel || null,
-      // 右上角资源栏：军粮（斗）/军饷（铜钱）/军功/预备兵（人）
+      // 右上角资源栏：粮食（斗，明细列各来源）/军饷（铜钱）/军功/预备兵（人）
       getMapResources: () => resolveWorldMapResources(scene),
       // 人事抽屉：将领名册（scene.getLegionGenerals 实体 → 只读名称投影）
       getLegionGenerals: () => {
