@@ -1416,6 +1416,7 @@
       "name": "逻辑对象",
       "objects": [
         {
+          "enabled": false,
           "event": "interact",
           "height": 100,
           "id": "S02-binding-travel-s09",
