@@ -2245,6 +2245,8 @@ export class Scene1Terrain {
       }
     }
     if (changed) {
+      // 深度排序队列在构建时按 hidden 过滤：显隐变化必须失效队列缓存，否则深度图显隐不生效。
+      this._decorationQueueContext = null;
       // 背景图内容变了 → 原地重建（保留旧缓存直到新缓存替换），
       // 不再置空缓存，避免重建窗口退回直接绘制路径。
       this._groundShapesBakedVersion = -1;
@@ -2254,6 +2256,38 @@ export class Scene1Terrain {
       this._staticCacheRevision++;
     }
     return changed;
+  }
+
+  /** 读取装饰图片条目的世界坐标与排序信息（供睡觉躺床定位等运行时表现使用；无条目返回 null）。 */
+  getDecorationInfo(objectId) {
+    if (!objectId) return null;
+    for (const pool of [this._depthSortedImages, this._editorBackgroundImages]) {
+      for (const image of pool || []) {
+        if (image.id === objectId) {
+          return {
+            x: image.x,
+            y: image.y,
+            width: image.width,
+            height: image.height,
+            sortY: image.sortY,
+            hidden: image.hidden === true
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  /** 运行时调整深度图片的排序基线 sortY（用于让角色与被盖按 床→角色→被盖 顺序叠画）。 */
+  setDecorationSortY(objectId, sortY) {
+    if (!objectId || !Number.isFinite(sortY)) return false;
+    for (const image of this._depthSortedImages || []) {
+      if (image.id !== objectId) continue;
+      image.sortY = sortY;
+      this._decorationQueueContext = null;
+      return true;
+    }
+    return false;
   }
   
   /** 九宫格准备阶段一次合并普通背景图片；渲染帧只消费缓存。 */

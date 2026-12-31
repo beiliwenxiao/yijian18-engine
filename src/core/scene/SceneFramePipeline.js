@@ -110,6 +110,10 @@ export class SceneFramePipeline {
     inputFlow?.beforeFrame(deltaTime);
     const worldInputBlocked = inputFlow?.isWorldInputBlocked?.() === true;
     const movementInputBlocked = inputFlow?.isMovementInputBlocked?.() ?? worldInputBlocked;
+    // 任务追踪框展开/收缩、滚动条拖动与滚轮：先于相机缩放消费滚轮，避免滚任务列表时缩放镜头
+    (context?.ui?.taskGraph || scene.taskGraphProjectionView)?.updateInput?.(inputManager, {
+      blocked: worldInputBlocked || scene.uiChromeHidden === true
+    });
     // 相机缩放（滚轮/捏合）：在帧首模态输入判定之后消费滚轮，确保不抢模态 UI 的滚轮
     scene.updateCameraZoomInput?.(deltaTime, worldInputBlocked);
     // isPlayerActionLocked 用于拒绝灵魂、死亡、采集等世界动作；战斗与灵魂状态都不能冻结移动。

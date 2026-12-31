@@ -23374,6 +23374,80 @@
       "status": "ai-generated",
       "revision": 1,
       "displayName": "军府主簿"
+    },
+    {
+      "assetId": "s01.prop.bedWithBlanket",
+      "imageId": "s01.prop.bedWithBlanket",
+      "category": "story-prop",
+      "usage": [
+        "S01-C01",
+        "sleep",
+        "bed"
+      ],
+      "sourceFile": "assets/images/s01/bed-with-blanket.png",
+      "runtime2D": {
+        "path": "assets/images/s01/bed-with-blanket.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.prop.bedWithBlanket"
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      },
+      "bounds": {
+        "width": 338,
+        "height": 168
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 338,
+        "cellHeight": 168
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "final",
+      "revision": 1
+    },
+    {
+      "assetId": "s01.prop.bedBlanketCover",
+      "imageId": "s01.prop.bedBlanketCover",
+      "category": "story-prop",
+      "usage": [
+        "S01-C01",
+        "sleep",
+        "bed"
+      ],
+      "sourceFile": "assets/images/s01/bed-blanket-cover.png",
+      "runtime2D": {
+        "path": "assets/images/s01/bed-blanket-cover.png",
+        "mode": "image"
+      },
+      "runtime3D": {
+        "mode": "billboard",
+        "sourceAssetId": "s01.prop.bedBlanketCover"
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      },
+      "bounds": {
+        "width": 338,
+        "height": 168
+      },
+      "grid": {
+        "columns": 1,
+        "rows": 1,
+        "cellWidth": 338,
+        "cellHeight": 168
+      },
+      "animations": [],
+      "targetPhase": "P1",
+      "status": "final",
+      "revision": 1
     }
   ]
 }

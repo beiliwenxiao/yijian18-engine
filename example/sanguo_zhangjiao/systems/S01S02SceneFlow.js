@@ -101,6 +101,7 @@ export class S01S02Coordinator {
     this.refuelCampfireProgress = null;
     this.overnightSleepInFlight = null;
     this.overnightSleepProgress = null;
+    this._sleepPoseState = null;
     this.shelterConstructionProgressActive = false;
     this.recipeActionInFlight = null;
     this.recipeActionProgress = null;
@@ -1368,6 +1369,7 @@ export class S01S02Coordinator {
       return this._shelterBannerDescriptor;
     }
     const scene = this.scene;
+    const shelterItemName = scene.constructionSystem?.getDefinition?.('construction.s01.small_shelter')?.name || '小庇护所';
     const drawImage = (ctx, image, x, y, w, h) => {
       if (!image || !(image.naturalWidth || image.width)) return false;
       ctx.drawImage(image, x, y, w, h);
@@ -1387,7 +1389,7 @@ export class S01S02Coordinator {
         ctx.textBaseline = 'top';
         ctx.font = 'bold 14px Microsoft YaHei, Arial';
         ctx.fillStyle = '#f0d080';
-        ctx.fillText('建筑作业：搭建小庇护所', bx + bw / 2, by + 10);
+        ctx.fillText(`建筑作业：搭建${shelterItemName}`, bx + bw / 2, by + 10);
 
         const stageTop = by + 32;
         const stageH = bh - 62;
@@ -1424,7 +1426,7 @@ export class S01S02Coordinator {
 
         ctx.font = '12px Microsoft YaHei, Arial';
         ctx.fillStyle = '#d8e6c3';
-        ctx.fillText(`正在搭建临时窝棚… ${Math.round(descriptor.progress * 100)}%`, bx + bw / 2, by + bh - 24);
+        ctx.fillText(`正在搭建${shelterItemName}… ${Math.round(descriptor.progress * 100)}%`, bx + bw / 2, by + bh - 24);
         ctx.restore();
       }
     };
@@ -1542,7 +1544,99 @@ export class S01S02Coordinator {
     });
   }
 
-  /** 每帧推进入睡演出；离开室内/切场景中断，满 6 秒才提交过夜事务。 */
+  /** 供 BaseGameSceneGameplayHooks / MovementSystem 查询：睡觉期间锁定角色控制与移动。 */
+  isOvernightSleepActive() {
+    return this.overnightSleepProgress != null;
+  }
+
+  _shelterTerrain() {
+    const candidates = [
+      this.scene.terrain,
+      this.scene._terrainBinding?.terrain,
+      ...(Array.isArray(this.scene.context?.world?.terrains) ? this.scene.context.world.terrains : [])
+    ];
+    for (const terrain of candidates) {
+      if (terrain && typeof terrain.getDecorationInfo === 'function' && terrain.getDecorationInfo('S01-C01-bed')) {
+        return terrain;
+      }
+    }
+    return this.scene.terrain || this.scene._terrainBinding?.terrain || null;
+  }
+
+  /** 躺上床：角色头朝左枕在枕头上，被盖覆盖层叠画在角色身体之上（床 → 角色 → 被盖）。 */
+  _beginOvernightSleepPose() {
+    const player = this.scene.playerEntity;
+    const transform = player?.getComponent?.('transform');
+    const sprite = player?.getComponent?.('sprite');
+    const state = {
+      direction: sprite?.direction || 'down',
+      flipX: sprite?.flipX === true,
+      sortYOffset: Number(player?.sortYOffset) || 0,
+      returnX: transform?.position?.x ?? 0,
+      returnY: transform?.position?.y ?? 0,
+      bedRootX: transform?.position?.x ?? 0,
+      bedRootY: transform?.position?.y ?? 0
+    };
+    const terrain = this._shelterTerrain();
+    const bed = terrain?.getDecorationInfo?.('S01-C01-bed') || null;
+    if (transform && bed) {
+      // sleep 循环剪辑头朝根右侧 +37px；flipX 后头在根左侧约 -37~-43px，对齐床图内枕头中心（局部约 30,38）。
+      state.bedRootX = bed.x + 70.5;
+      state.bedRootY = bed.y + 42;
+      transform.position.x = state.bedRootX;
+      transform.position.y = state.bedRootY;
+      // 床底边默认 sortY = bed.y + 84；玩家抬至 bed.y + 86 画在床面上，被盖覆盖层放 bed.y + 88 盖在角色上。
+      if (player) player.sortYOffset = 44;
+      terrain.setDecorationSortY?.('S01-C01-bed-sleeping', bed.y + 88);
+      terrain.setDecorationVisible?.('S01-C01-bed-sleeping', true);
+    }
+    const movement = player?.getComponent?.('movement');
+    if (movement?.velocity) { movement.velocity.x = 0; movement.velocity.y = 0; }
+    movement?.clearPath?.();
+    if (sprite) {
+      sprite.isWalking = false;
+      sprite.isStopping = false;
+      sprite.direction = 'left';
+      sprite.flipX = true;
+      sprite.playAnimation?.('sleep', true);
+    }
+    this._sleepPoseState = state;
+    return state;
+  }
+
+  /** 结束睡卧：收起睡觉时叠放的被盖覆盖层（床自身仍只有床和被盖），恢复角色站位/排序/朝向与待机。 */
+  _endOvernightSleepPose() {
+    const state = this._sleepPoseState;
+    this._sleepPoseState = null;
+    const terrain = this._shelterTerrain();
+    terrain?.setDecorationVisible?.('S01-C01-bed-sleeping', false);
+    const player = this.scene.playerEntity;
+    if (!player) return;
+    const transform = player.getComponent?.('transform');
+    const sprite = player.getComponent?.('sprite');
+    if (player.sortYOffset !== undefined) {
+      player.sortYOffset = state ? state.sortYOffset : 0;
+    }
+    // 仍在庇护所内才恢复睡前床前位置（若已切场景，绝不覆盖新场景出生点坐标）。
+    if (state && transform && this.scene.currentSceneId === 'S01-C01') {
+      transform.position.x = state.returnX;
+      transform.position.y = state.returnY;
+    }
+    const movement = player.getComponent?.('movement');
+    if (movement?.velocity) { movement.velocity.x = 0; movement.velocity.y = 0; }
+    movement?.clearPath?.();
+    if (sprite) {
+      sprite.isWalking = false;
+      sprite.isStopping = false;
+      if (state) {
+        sprite.direction = state.direction;
+        sprite.flipX = state.flipX;
+      }
+      sprite.playAnimation?.('idle', true);
+    }
+  }
+
+  /** 每帧推进入睡演出；期间钉在床面并锁移动；离开室内/切场景中断，满 6 秒才提交过夜事务。 */
   _updateSleepProgress(deltaTime) {
     const session = this.overnightSleepProgress;
     if (!session || session.committing) return;
@@ -1550,11 +1644,23 @@ export class S01S02Coordinator {
     if (this.scene.currentSceneId !== 'S01-C01' || !this.scene.playerEntity) {
       this._showSleepProgress('interrupted', 0);
       this.overnightSleepProgress = null;
-      // 睡眠中断：切回待机（循环 sleep 剪辑的 mapperHold 需显式释放）
-      this.scene.playerEntity?.getComponent?.('sprite')?.playAnimation?.('idle');
+      // 睡眠中断：起身回待机并收起临时被盖
+      this._endOvernightSleepPose();
       session.resolve({ ok: true, status: 'sleepInterrupted' });
       return;
     }
+    // 睡眠期间位置钉在床上：任何残余速度/碰撞分离/输入都不能把角色推下床
+    const player = this.scene.playerEntity;
+    const transform = player.getComponent?.('transform');
+    if (transform) {
+      transform.position.x = session.bedRootX;
+      transform.position.y = session.bedRootY;
+    }
+    const movement = player.getComponent?.('movement');
+    if (movement?.velocity) { movement.velocity.x = 0; movement.velocity.y = 0; }
+    const sprite = player.getComponent?.('sprite');
+    if (sprite) { sprite.isWalking = false; sprite.isStopping = false; }
+
     session.elapsed = Math.min(session.duration, session.elapsed + delta);
     this._showSleepProgress('progress', session.duration > 0 ? session.elapsed / session.duration : 1);
     session.zzzElapsed += delta;
@@ -1567,12 +1673,12 @@ export class S01S02Coordinator {
     session.committing = true;
     this._showSleepProgress('completed', 1);
     this.overnightSleepProgress = null;
-    // 睡满起床：切回待机（起床表现）
-    this.scene.playerEntity?.getComponent?.('sprite')?.playAnimation?.('idle');
+    // 睡满起床：收被盖、回床前、切回待机（起床表现）
+    this._endOvernightSleepPose();
     void this._completeOvernightSleep(session.operationId).then(session.resolve, session.reject);
   }
 
-  /** 睡满 6 秒后的过夜提交：原 overnight 事务 + 第二天氛围与被窝表现。 */
+  /** 睡满 6 秒后的过夜提交：原 overnight 事务 + 第二天氛围。 */
   async _completeOvernightSleep(operationId) {
     const result = await this._submit('story.s01.overnight', {}, operationId);
     if (result?.ok !== true) return result || { ok: false, code: 'overnightCommitUnavailable' };
@@ -1589,19 +1695,8 @@ export class S01S02Coordinator {
       );
     }
     this._applyS01WeatherPhase(this._story().s01Survival || {}, { force: true });
-    // 进入被窝的视觉表现：被窝是编辑器装饰图片（editor.visible:false 初始隐藏，
-    // 过夜后铺开常驻——第二天起床被窝仍铺开在床上）。
-    const terrain = this.scene.terrain || this.scene._terrainBinding?.terrain || null;
-    const showedBed = terrain?.setDecorationVisible?.('S01-C01-bed-sleeping', true) === true;
-    if (!showedBed) {
-      // 兼容兜底：若被窝以实体形式存在（数据形态变化时）仍走实体显示。
-      const sleepingEntity = this.scene.entityStore?.getById?.('S01-C01-bed-sleeping');
-      if (sleepingEntity) {
-        sleepingEntity.visible = true;
-        sleepingEntity.getComponent?.('sprite')?.setVisible?.(true);
-        sleepingEntity.getComponent?.('sprite') && (sleepingEntity.getComponent('sprite').visible = true);
-      }
-    }
+    // 床上常态只有床与被盖（S01-C01-bed 纯床+被盖图），睡觉时叠放的盖身被盖已在起床时收起。
+    this._shelterTerrain()?.setDecorationVisible?.('S01-C01-bed-sleeping', false);
     this.scene._showScreenTip('你钻进被窝沉沉睡去。天亮后，先从门口离开庇护所。', { title: '安稳的一夜' });
     return result;
   }
@@ -2474,26 +2569,27 @@ export class S01S02Coordinator {
       const operationId = eventData.eventId
         ? `${eventData.eventId}:state:story.s01.overnight`
         : 'story:s01:overnight';
-      // 入睡演出：6 秒计时条 + 头顶 Zzz 飘字；期间离开室内即中断，不写任何事实。
+      // 入睡演出：躺上床+盖被+锁移动 + 6 秒计时条 + 头顶 Zzz 飘字；期间离开室内即中断，不写任何事实。
       let resolveAction;
       let rejectAction;
       const action = new Promise((resolve, reject) => {
         resolveAction = resolve;
         rejectAction = reject;
       });
+      const pose = this._beginOvernightSleepPose();
       this.overnightSleepProgress = {
         operationId,
         elapsed: 0,
         duration: OVERNIGHT_SLEEP_DURATION_SECONDS,
         zzzElapsed: OVERNIGHT_SLEEP_ZZZ_INTERVAL_SECONDS,
+        bedRootX: pose.bedRootX,
+        bedRootY: pose.bedRootY,
         committing: false,
         resolve: resolveAction,
         reject: rejectAction
       };
       this._showSleepProgress('started', 0);
       this._spawnSleepZzz();
-      // 离散动作接线：躺平入睡（循环剪辑保持到睡醒/中断显式切回）
-      this.scene.playerEntity?.getComponent?.('sprite')?.playAnimation?.('sleep');
       const pending = action.finally(() => {
         if (this.overnightSleepInFlight === pending) this.overnightSleepInFlight = null;
       });

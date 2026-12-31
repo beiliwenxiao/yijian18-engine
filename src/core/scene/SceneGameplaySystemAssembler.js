@@ -411,6 +411,8 @@ export class SceneGameplaySystemAssembler {
       // 跳跃中不抑制（移动输入=空中操舵，见 AirAimController T4）。
       isMoveInputSuppressed: entity => entity === scene.playerEntity
         && (scene.isPlayerDowned?.() === true || entity.plotDowned === true || isPlayerStandingUp(entity)
+          || scene.dialogueSystem?.isDialogueActive?.() === true
+          || scene._s01s02Coordinator?.isOvernightSleepActive?.() === true
           // 模态/军队模式（M15-2）接管期间玩家不随摇杆/键盘移动；声明 allowMovement 的面板除外
           || (scene.context?.services?.input?.isMovementInputBlocked?.()
             ?? scene.context?.services?.input?.isWorldInputBlocked?.()) === true

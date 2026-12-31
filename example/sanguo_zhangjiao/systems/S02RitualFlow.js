@@ -144,9 +144,9 @@ export class S02RitualFlow {
     this.coins = 0;
     this.sequence = 0;
     this._busy = false;
-    /** 全村村民转虔诚的村民进行中（防重复触发）与待欢呼后退场的计时列表。 */
+    /** 全村村民转虔诚的村民进行中（防重复触发）与欢呼收尾补喊计时列表（欢呼后原地站立不消失，待大旗招聘再退场）。 */
     this._piousConverting = false;
-    this._piousRemovals = [];
+    this._piousCheerTimers = [];
     /** 旧档迁移进行中标志（每秒补扫驱动，防重入）。 */
     this._migratingChild = false;
     /** 采集式进行中的一步（{kind:'relief', remaining}）；null=空闲。 */
@@ -258,7 +258,7 @@ export class S02RitualFlow {
   /** 每帧 tick（S02ArmyRescueFlow.update）：采集步推进（含进度条）+ 巡查倒计时 + 入编补扫。 */
   update(deltaTime) {
     const dt = Number(deltaTime) || 0;
-    this._updatePiousRemovals(dt);
+    this._updatePiousCheerTimers(dt);
     this._updateMusterChannel(dt);
     const pending = this._pending;
     if (pending) {
@@ -452,6 +452,8 @@ export class S02RitualFlow {
 
   /** 取下一位可感化村民：活体 relief villager 中离玩家最近者（队伍前排先领）。 */
   _pickConvertibleVillager() {
+    // 全村虔诚转换完成后，村民已计入虔诚的村民池，不再作为个体感化对象重复消耗
+    if (this._story().s02VillagerPiousConverted === true) return null;
     const store = this.scene.entityStore;
     if (!store?.all) return null;
     const position = this.scene.playerEntity?.getComponent?.('transform')?.position;
@@ -592,7 +594,7 @@ export class S02RitualFlow {
       if (!villager || villager.isDead === true) continue;
       playUnitGesture(villager, 'fist', Math.round(VILLAGER_CHEER_SECONDS * 1000));
       this._shoutVillager(villager, index);
-      this._piousRemovals.push({ entity: villager, remaining: VILLAGER_CHEER_SECONDS, secondShout: false });
+      this._piousCheerTimers.push({ entity: villager, remaining: VILLAGER_CHEER_SECONDS, secondShout: false });
     }
     // 先立主将大旗（触发主将大旗任务目标与大旗教程），再播旁白让旁白优先展示、教程提示随后接力
     this.scene.mainBannerSystem?.ensureArmyBanner?.(this._legionId());
@@ -617,8 +619,9 @@ export class S02RitualFlow {
     });
   }
 
-  _updatePiousRemovals(dt) {
-    const list = this._piousRemovals;
+  /** 欢呼收尾：欢呼结束后村民原地保留站立（不墓碑不消失），等主将大旗招聘时再统一退场。 */
+  _updatePiousCheerTimers(dt) {
+    const list = this._piousCheerTimers;
     if (!list.length) return;
     const elapsed = Math.max(0, Number(dt) || 0);
     for (let index = list.length - 1; index >= 0; index -= 1) {
@@ -635,9 +638,18 @@ export class S02RitualFlow {
       if (entry.remaining > 0) continue;
       list.splice(index, 1);
       if (!entity) continue;
-      const result = this.scene.context?.services?.placements
-        ?.tombstonePlacement?.(entity.placementId, { reason: 's02VillagerPiousConverted' });
-      if (result?.ok !== true) this.scene.entityStore?.remove?.(entity);
+      entity._piousConverting = false;
+      entity._piousConverted = true;
+      // 确保欢呼结束落回站立待机、停步驻原地
+      const movement = entity.getComponent?.('movement');
+      if (movement?.velocity) { movement.velocity.x = 0; movement.velocity.y = 0; }
+      movement?.clearPath?.();
+      const sprite = entity.getComponent?.('sprite');
+      if (sprite) {
+        sprite.isWalking = false;
+        sprite.isStopping = false;
+        sprite.playAnimation?.('idle', true);
+      }
     }
   }
 
@@ -1009,14 +1021,14 @@ export class S02RitualFlow {
   }
 
   /**
-   * 首招（第 3 位将领到齐后第一次点大旗「招兵」）：
-   * ① 招募奖励：场上所有普通村民全部化作「虔诚的村民」入账；
-   * ② 默认按「补满余量」消耗虔诚的村民池招成黄巾信众，全员挥拳喊口号；
-   * 成军/任务完成/县尉问罪事实由 trg_s02_banner_recruit 后续步骤提交。
+   * 首招（主将大旗招聘）：此前欢呼后原地保留的村民此刻统一退场消失并清理实体；
+   * 虔诚的村民兵源池在全村虔诚转换时已入账，此处不再对同批村民重复加池；
+   * 若仍有未计入虔诚池的普通村民则折算入账。随后按「补满余量」募兵成军。
    */
   recruitAllFollowers() {
     const store = this.scene.entityStore;
     const placements = this.scene.context?.services?.placements || null;
+    const alreadyConvertedToPool = this._story().s02VillagerPiousConverted === true;
     const villagers = (store?.all || []).filter(entity => (
       typeof entity?.placementId === 'string'
       && entity.placementId.startsWith(VILLAGER_PLACEMENT_PREFIX)
@@ -1025,8 +1037,11 @@ export class S02RitualFlow {
     let converted = 0;
     for (const villager of villagers) {
       const result = placements?.tombstonePlacement?.(villager.placementId, { reason: 's02BannerRecruitReward' });
+      if (result?.ok !== true) store?.remove?.(villager);
+      if (alreadyConvertedToPool || villager._piousConverted === true) continue;
       if (result?.ok === true) converted += 1;
     }
+    this._piousCheerTimers.length = 0;
     if (converted > 0) {
       this._addDevoutStock(converted);
       this.scene._showScreenTip?.(

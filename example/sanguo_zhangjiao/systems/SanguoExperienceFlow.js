@@ -248,7 +248,9 @@ const methods = {
 
     entity._expGranted = true;
     const result = stats.gainExperience(experience);
-    if (result?.levelsGained > 0) this._onCharacterLevelUp(result, player);
+    const isBoss = entity.isBoss === true || (Array.isArray(entity.tags) && entity.tags.includes('boss')) === true
+      || definition?.isBoss === true;
+    if (result?.levelsGained > 0) this._onCharacterLevelUp(result, player, { suppressAutoPopup: isBoss });
     return true;
   },
 
@@ -258,7 +260,7 @@ const methods = {
    * @param {Object} [recipient] - 经验归属实体（缺省当前玩家实体；附身期间为主角）
    * @private
    */
-  _onCharacterLevelUp(result, recipient = this.playerEntity) {
+  _onCharacterLevelUp(result, recipient = this.playerEntity, options = {}) {
     const progression = this.gameLoader?.progressionSystem;
     const playerId = recipient?.id ?? this.playerEntity?.id;
     const config = this.gameLoader?.project?.progression?.levelUpPoints;
@@ -301,16 +303,25 @@ const methods = {
     );
     const attrPointsGained = result.levelsGained * ATTRIBUTE_POINTS_PER_LEVEL;
     const dialogueActive = this.dialogueSystem?.isDialogueActive?.() === true;
+    // 战斗中、首领击杀升级（如 S01 狼王，击杀同帧随后即触发 waveCleared 讨后对话）不自动弹出背包：
+    // 否则背包先于 dialogueActive 判定打开，与紧随其后的剧情对话叠层，破坏输入与角色居中站位。
+    const inCombat = this.combatSystem?.isInCombat?.() === true
+      || this.context?.systems?.combat?.isInCombat?.() === true;
+    const deferAutoPopup = dialogueActive || inCombat || options.suppressAutoPopup === true;
     this.notificationSystem?.addNotification?.(
-      dialogueActive
-        ? `升到 ${result.level} 级，获得 ${gainedPoints} 成长点、${attrPointsGained} 属性点（对话结束后按 B 加点）`
+      deferAutoPopup
+        ? `升到 ${result.level} 级，获得 ${gainedPoints} 成长点、${attrPointsGained} 属性点（按 B 打开面板加点）`
         : `升到 ${result.level} 级，获得 ${gainedPoints} 成长点、${attrPointsGained} 属性点`,
       'success'
     );
-    // 升级弹出加点选项（2026-12-29 需求 25）：复用组合背包面板的五维属性「+」区与重置按钮；
-    // 剧情对话进行中不压对话输入，改为通知提示对话后按 B 打开。
+    // 升级弹出加点选项（2026-12-29 需求 25）：非战斗且非对话、非首领击杀时复用组合背包面板；
+    // 对话/战斗/首领击杀期间不压战斗与对话，改为通知提示按 B 打开。
     const panel = this.backpackPanel;
-    if (panel && !dialogueActive && !this.endingFlowCoordinator?.isActive?.()) {
+    if (deferAutoPopup) {
+      if (!dialogueActive) {
+        this._showScreenTip?.('升级获得属性点：战斗结束后按 B 打开面板加点。', { title: '升级加点' });
+      }
+    } else if (panel && !this.endingFlowCoordinator?.isActive?.()) {
       panel.selectedCompanionEntity = null;
       panel.selectedFormerGeneral = null;
       if (typeof panel.show === 'function') panel.show();

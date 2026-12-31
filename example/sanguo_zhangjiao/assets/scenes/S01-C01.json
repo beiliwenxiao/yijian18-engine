@@ -12,14 +12,14 @@
             "locked": false,
             "visible": false
           },
-          "height": 82,
+          "height": 84,
           "id": "S01-C01-bed-sleeping",
-          "imageId": "s01.prop.bedSleeping",
-          "name": "被窝（过夜后）",
+          "imageId": "s01.prop.bedBlanketCover",
+          "name": "被盖覆盖层（睡觉时叠放）",
           "type": "image",
-          "width": 165,
-          "x": 657.8738738738739,
-          "y": 374.3123123123123
+          "width": 169,
+          "x": 517.9443317270812,
+          "y": 399.661012677908
         },
         {
           "height": 333,
@@ -38,7 +38,7 @@
           "depthSort": true,
           "height": 84,
           "id": "S01-C01-bed",
-          "imageId": "s10.story.zhangjiaoDeathbed",
+          "imageId": "s01.prop.bedWithBlanket",
           "name": "草铺木床",
           "type": "image",
           "width": 169,
@@ -177,6 +177,14 @@
     "img.s01-shelter_in": {
       "name": "shelter_in.png",
       "src": "../example/sanguo_zhangjiao/assets/images/s01/shelter_in.png"
+    },
+    "s01.prop.bedWithBlanket": {
+      "name": "bed-with-blanket.png",
+      "src": "assets/images/s01/bed-with-blanket.png"
+    },
+    "s01.prop.bedBlanketCover": {
+      "name": "bed-blanket-cover.png",
+      "src": "assets/images/s01/bed-blanket-cover.png"
     }
   },
   "name": "S01·小庇护所内",

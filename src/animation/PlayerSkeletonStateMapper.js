@@ -115,9 +115,10 @@ const ARMOR_EQUIP_KINDS = [
   { equipKey: 'armor', kind: 'torso' },
   { equipKey: 'pants', kind: 'skirt' },   // pants 槽接受 pants/skirt 两种 subType（见 EquipmentComponent.isValidEquipmentForSlot）
   { equipKey: 'boots', kind: 'boots' },
-  { equipKey: 'helmet', kind: 'helmet' },
-  { equipKey: 'accessory', kind: 'accessory' }  // 护腕等饰品类：仅物品显式声明 slots 才上身
+  { equipKey: 'helmet', kind: 'helmet' }
 ];
+/** 护腕等饰品的可入槽位：UI 三个「饰品」栏均接受 subType=accessory，任一槽穿戴都应上身。 */
+const ACCESSORY_EQUIP_SLOTS = Object.freeze(['accessory', 'trinket1', 'trinket2']);
 
 const ARMOR_KIND_SLOT_IDS = {
   torso: ['armorTorso'],
@@ -127,18 +128,23 @@ const ARMOR_KIND_SLOT_IDS = {
 };
 
 /**
- * 解析防具装备状态（胸甲/裤裙/靴/头盔）。
+ * 解析防具装备状态（胸甲/裤裙/靴/头盔 + 各饰品槽物品）。
  * 签名（各装备槽物品标识拼接）变化才写覆盖层——与 weaponState 守卫同模式。
  * @returns {{items:Object, sig:string}}
  */
 function resolveArmorState(entity) {
   const equipment = entity?.getComponent?.('equipment');
-  const items = {};
+  const items = { accessories: [] };
   const sigParts = [];
   for (const { equipKey, kind } of ARMOR_EQUIP_KINDS) {
     const item = equipment?.getEquipment?.(equipKey) || null;
     items[kind] = item;
     sigParts.push(`${equipKey}=${item?.definitionId || item?.id || ''}`);
+  }
+  for (const slotKey of ACCESSORY_EQUIP_SLOTS) {
+    const item = equipment?.getEquipment?.(slotKey) || null;
+    if (item) items.accessories.push(item);
+    sigParts.push(`${slotKey}=${item?.definitionId || item?.id || ''}`);
   }
   return { items, sig: sigParts.join('|') };
 }
@@ -160,6 +166,55 @@ function resolveArmorState(entity) {
 function updateArmorSlots(skeletonComponent, asset, armorState) {
   const written = new Set();
   const skins = asset.meta?.armorSkinByAsset || null;
+  const writeSlot = (slotId, visual) => {
+    const slot = asset.slots.find(candidate => candidate.id === slotId);
+    if (!slot) return; // 骨架未预建该防具槽位（旧资产零回归）
+    if (!visual) {
+      skeletonComponent.setSlotOverride(slotId, { visible: false, type: 'empty', assetId: '' });
+      return;
+    }
+    // 绘制尺寸口径：骨架槽位附件已显式声明 width/height 时以骨架为准（各骨架部件图尺寸不同：
+    // 如 player-girl-002 胸甲 37×32 / 裙 51×54，而物品 skeletonPart 声明的 64×64 是通用画布口径）。
+    // 覆盖层若写入物品声明宽高会把世界渲染撑成 64×64——立绘每帧剥离宽高后按附件尺寸画所以正确，
+    // 实机却偏大（2026-12-18 修复）；仅当附件未声明尺寸（empty 槽位）才用物品声明宽高兜底。
+    const attachment = slot.attachment || null;
+    const skeletonSized = Number(attachment?.width) > 0 && Number(attachment?.height) > 0;
+    const sizePatch = skeletonSized
+      ? {}
+      : {
+        ...(visual.width > 0 ? { width: visual.width } : {}),
+        ...(visual.height > 0 ? { height: visual.height } : {})
+      };
+    // 装备皮接管：{ front, side?, up? } → 三形态部件（斜向未配形态回退正面基准，渲染器既有口径）
+    const skin = skins?.[visual.assetId] || null;
+    if (skin?.front) {
+      skeletonComponent.setSlotOverride(slotId, {
+        visible: true,
+        type: 'image',
+        assetId: skin.front,
+        x: 0,
+        y: 0,
+        ...sizePatch,
+        ...((skin.side || skin.up) ? {
+          directionOffsets: {
+            ...(skin.side ? { side: { assetId: skin.side } } : {}),
+            ...(skin.up ? { up: { assetId: skin.up } } : {})
+          }
+        } : {})
+      });
+      written.add(slotId);
+      return;
+    }
+    skeletonComponent.setSlotOverride(slotId, {
+      visible: true,
+      type: 'image',
+      assetId: visual.assetId,
+      ...sizePatch,
+      ...(visual.directionOffsets ? { directionOffsets: visual.directionOffsets } : {})
+    });
+    written.add(slotId);
+  };
+
   for (const { kind } of ARMOR_EQUIP_KINDS) {
     const item = armorState.items[kind];
     const visual = resolveItemVisual(item);
@@ -168,54 +223,21 @@ function updateArmorSlots(skeletonComponent, asset, armorState) {
     const slotIds = Array.isArray(declared) && declared.length > 0
       ? declared
       : (ARMOR_KIND_SLOT_IDS[kind] || []);
-    for (const slotId of slotIds) {
-      const slot = asset.slots.find(candidate => candidate.id === slotId);
-      if (!slot) continue; // 骨架未预建该防具槽位（旧资产零回归）
-      if (!visual) {
-        skeletonComponent.setSlotOverride(slotId, { visible: false, type: 'empty', assetId: '' });
-        continue;
-      }
-      // 绘制尺寸口径：骨架槽位附件已显式声明 width/height 时以骨架为准（各骨架部件图尺寸不同：
-      // 如 player-girl-002 胸甲 37×32 / 裙 51×54，而物品 skeletonPart 声明的 64×64 是通用画布口径）。
-      // 覆盖层若写入物品声明宽高会把世界渲染撑成 64×64——立绘每帧剥离宽高后按附件尺寸画所以正确，
-      // 实机却偏大（2026-12-18 修复）；仅当附件未声明尺寸（empty 槽位）才用物品声明宽高兜底。
-      const attachment = slot.attachment || null;
-      const skeletonSized = Number(attachment?.width) > 0 && Number(attachment?.height) > 0;
-      const sizePatch = skeletonSized
-        ? {}
-        : {
-          ...(visual.width > 0 ? { width: visual.width } : {}),
-          ...(visual.height > 0 ? { height: visual.height } : {})
-        };
-      // 装备皮接管：{ front, side?, up? } → 三形态部件（斜向未配形态回退正面基准，渲染器既有口径）
-      const skin = skins?.[visual.assetId] || null;
-      if (skin?.front) {
-        skeletonComponent.setSlotOverride(slotId, {
-          visible: true,
-          type: 'image',
-          assetId: skin.front,
-          x: 0,
-          y: 0,
-          ...sizePatch,
-          ...((skin.side || skin.up) ? {
-            directionOffsets: {
-              ...(skin.side ? { side: { assetId: skin.side } } : {}),
-              ...(skin.up ? { up: { assetId: skin.up } } : {})
-            }
-          } : {})
-        });
-        written.add(slotId);
-        continue;
-      }
-      skeletonComponent.setSlotOverride(slotId, {
-        visible: true,
-        type: 'image',
-        assetId: visual.assetId,
-        ...sizePatch,
-        ...(visual.directionOffsets ? { directionOffsets: visual.directionOffsets } : {})
-      });
-      written.add(slotId);
-    }
+    for (const slotId of slotIds) writeSlot(slotId, visual);
+  }
+
+  // 护腕等饰品：仅物品显式声明 skeletonPart.slots 才上身（戒指/项链无声明不上身）；
+  // 收集全部三个饰品槽，倒序写入让主饰品槽 accessory 在同槽冲突时优先。
+  const accessories = armorState.items.accessories || [];
+  const accessorySlotItems = new Map();
+  for (let index = accessories.length - 1; index >= 0; index -= 1) {
+    const item = accessories[index];
+    const declared = item?.skeletonPart?.slots;
+    if (!Array.isArray(declared) || declared.length === 0) continue;
+    for (const slotId of declared) accessorySlotItems.set(slotId, item);
+  }
+  for (const [slotId, item] of accessorySlotItems) {
+    writeSlot(slotId, resolveItemVisual(item));
   }
   return written;
 }

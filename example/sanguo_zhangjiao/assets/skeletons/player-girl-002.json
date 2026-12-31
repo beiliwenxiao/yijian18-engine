@@ -1283,21 +1283,21 @@
     {
       "id": "armorWristL",
       "bone": "forearmL",
-      "z": 19,
+      "z": 34,
       "attachment": {
         "type": "image",
-        "x": -0.1,
-        "y": 9,
-        "rot": 4,
+        "x": -0.7,
+        "y": 7.4,
+        "rot": 0,
         "assetId": "player-girl-002.parts.wolf-hide-bracers",
-        "width": 15,
-        "height": 22,
+        "width": 36,
+        "height": 36,
         "visible": false,
         "directionOffsets": {
           "side": {
-            "x": -1.1,
-            "y": 8.8,
-            "rot": 4
+            "x": -0.4,
+            "y": 6.5,
+            "rot": 0
           }
         }
       }
@@ -1305,21 +1305,21 @@
     {
       "id": "armorWristR",
       "bone": "forearmR",
-      "z": 24,
+      "z": 36,
       "attachment": {
         "type": "image",
-        "x": -0.1,
-        "y": 8.5,
-        "rot": -4,
+        "x": -0.7,
+        "y": 7.4,
+        "rot": 0,
         "assetId": "player-girl-002.parts.wolf-hide-bracers",
-        "width": 18,
-        "height": 25,
+        "width": 36,
+        "height": 36,
         "visible": false,
         "directionOffsets": {
           "side": {
-            "x": -1.1,
-            "y": 9.1,
-            "rot": -4
+            "x": -0.5,
+            "y": 7.6,
+            "rot": 0
           }
         }
       },

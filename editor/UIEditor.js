@@ -39,7 +39,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'combatStateBadge', label: '战斗/灵魂状态', x: 10, y: 150, width: 115, height: 30, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       // 军团面板：资源行/军团单行/将领卡/详情（右侧资源读数与军团徽章已并入面板，2026-12-12 用户裁定）
       { id: 'legionPanel', label: '军团面板', x: 886, y: 141, width: 380, height: 306, anchor: 'topleft', kind: 'panel' },
-      { id: 'taskTracker', label: '任务追踪', x: 56, y: 190, width: 340, height: 150, anchor: 'topleft', kind: 'panel' },
+      { id: 'taskTracker', label: '任务追踪', x: 56, y: 190, width: 340, height: 210, anchor: 'topleft', kind: 'panel' },
       { id: 'hud-panel', label: '玩家HUD面板', x: 10, y: 10, width: 230, height: 78, anchor: 'topleft', kind: 'panel' },
       // 统一背包外框（属性、装备和物品栏的内部部件由 PanelEditor 编辑）
       { id: 'backpackPanel', label: '背包', x: 140, y: 140, width: 1072, height: 440, anchor: 'topleft', kind: 'panel' },
@@ -96,7 +96,7 @@ const DEFAULT_COMPONENTS = {
       { id: 'combatStateBadge', label: '战斗/灵魂状态', x: 10, y: 145, width: 153, height: 34, fontSize: 0, textOffsetX: 0, textOffsetY: 0, anchor: 'topleft', kind: 'panel' },
       // 军团面板（Android）：资源行/军团单行/将领卡/详情（同 PC 稳定 ID）
       { id: 'legionPanel', label: '军团面板', x: 890, y: 116, width: 380, height: 306, anchor: 'topleft', kind: 'panel' },
-      { id: 'taskTracker', label: '任务追踪', x: 22, y: 184, width: 340, height: 140, anchor: 'topleft', kind: 'panel' },
+      { id: 'taskTracker', label: '任务追踪', x: 22, y: 184, width: 340, height: 190, anchor: 'topleft', kind: 'panel' },
       { id: 'backpackPanel', label: '背包', x: 100, y: 150, width: 1152, height: 475, anchor: 'topleft', kind: 'panel' },
       // 亲卫队列表面板（Android）：内部观感在面板编辑器「亲卫队面板」编辑，运行时位置/宽高优先用此处矩形；
       // 宽高可自由拖拽，内部部件等比映射到实际大小

@@ -230,7 +230,7 @@ describe('SceneRenderPipeline 迷雾门控与穿透光圈', () => {
     expect(pipeline._isDamageAnchorFogVisible({ x: 1050, y: 1050, entity: player })).toBe(true);
   });
 
-  it('_renderFogPiercingMarkers 画任务金圈穿透；传送点在非战斗且开关开启时穿透，战斗时抑制', () => {
+  it('_renderFogPiercingMarkers 不画任务椭圆圈；传送点在非战斗且开关开启时穿透，战斗时抑制', () => {
     const { fog } = createActiveFog();
     const combatSystem = { isInCombat: () => false };
     const pipeline = createPipelineStub(fog, {
@@ -246,16 +246,16 @@ describe('SceneRenderPipeline 迷雾门控与穿透光圈', () => {
     // 非迷雾闭包外 ctx 需含 GroundMarkerRenderer 用到的 Canvas 方法
     const ctx1 = createStrokeRecordingCtx();
     pipeline._renderFogPiercingMarkers(ctx1, fog);
-    expect(ctx1.strokeStyles.some(s => s.includes('255, 213, 79'))).toBe(true);
+    expect(ctx1.strokeStyles.some(s => s.includes('255, 213, 79'))).toBe(false);
     expect(ctx1.strokeStyles.some(s => s.includes('126, 199, 255'))).toBe(true);
-    // 仅画当前场景任务点 + 1 个传送点 → ellipse 总数 2（OTHER 场景任务点不画）
-    expect(ctx1.ellipses.length).toBe(2);
+    // 任务金圈已移除，仅画 1 个传送点椭圆
+    expect(ctx1.ellipses.length).toBe(1);
 
-    // 战斗抑制：任务金圈仍在，传送蓝圈不画
+    // 战斗抑制：传送蓝圈不画，任务圈同样不画
     combatSystem.isInCombat = () => true;
     const ctx2 = createStrokeRecordingCtx();
     pipeline._renderFogPiercingMarkers(ctx2, fog);
-    expect(ctx2.strokeStyles.some(s => s.includes('255, 213, 79'))).toBe(true);
+    expect(ctx2.strokeStyles.some(s => s.includes('255, 213, 79'))).toBe(false);
     expect(ctx2.strokeStyles.some(s => s.includes('126, 199, 255'))).toBe(false);
 
     // 开关关闭：战斗外也不穿透传送点

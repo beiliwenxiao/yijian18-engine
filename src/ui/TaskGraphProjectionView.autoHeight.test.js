@@ -15,18 +15,22 @@ import { describe, expect, it } from 'vitest';
 import { TaskGraphProjectionView } from './TaskGraphProjectionView.js';
 
 function createCtx() {
-  const calls = { fillRect: [], fillText: [] };
+  const calls = { roundRect: [], fillText: [] };
   const ctx = {
     save: () => {},
     restore: () => {},
     beginPath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
     rect: () => {},
-    roundRect: () => {},
+    roundRect: (...args) => calls.roundRect.push(args),
     clip: () => {},
-    fillRect: (...args) => calls.fillRect.push(args),
+    fill: () => {},
+    fillRect: () => {},
     strokeRect: () => {},
     stroke: () => {},
-    fillText: (text, ...rest) => calls.fillText.push([text, ...rest]),
+    measureText: text => ({ width: String(text).length * 15 }),
+    fillText: (text, ...rest) => calls.fillText.push([text, ctx.font, ...rest]),
     fillStyle: null,
     strokeStyle: null,
     lineWidth: 0,
@@ -61,33 +65,62 @@ function createView(nodeCount = 2) {
   });
 }
 
-describe('TaskGraphProjectionView 任务框自适应高度', () => {
-  const contentLinesOf = ctx => ctx._calls.fillText
-    .filter(([text]) => !/^\d+\/\d+$/.test(String(text))).length;
-
-  it('框高贴合内容行数，不占满布局矩形、不留空行', () => {
-    const view = createView(2); // 标题 + 任务 + 2 个节点 = 4 行内容
+describe('TaskGraphProjectionView 任务框字体、展开收缩与滚动', () => {
+  it('框高贴合内容（含标题栏与展开/收缩按钮），字体放大，点击「收缩」后只剩标题栏', () => {
+    const view = createView(2); // 内容行 = 任务标题 1 + 节点 2 = 3 行
     const ctx = createCtx();
-    const rect = { x: 20, y: 20, width: 260, height: 400 };
+    const rect = { x: 20, y: 20, width: 399, height: 210 };
     expect(view.render(ctx, rect)).toBe(true);
-    const [, , , paintedHeight] = ctx._calls.fillRect[0];
-    // lineHeight = max(16, min(22, 400/7=57)) = 22；paddingY = max(6, min(12, 400/14=28)) = 12
-    // boxHeight = 12*2 + 4*22 = 112，远小于矩形 400
-    expect(paintedHeight).toBe(112);
+    const [, , , paintedHeight] = ctx._calls.roundRect[0];
+    expect(paintedHeight).toBe(38 + 8 + 3 * 23);
     expect(paintedHeight).toBeLessThan(rect.height);
-    // 文本行数 = 内容 4 行（进度数字是每行的第二次 fillText，不计）
-    expect(contentLinesOf(ctx)).toBe(4);
+    expect(ctx._calls.fillText.some(([text, font]) => text === '• 目标 2' && String(font).includes('15px'))).toBe(true);
+    expect(ctx._calls.fillText.some(([text]) => text === '收缩')).toBe(true);
+
+    // 点击右上角「收缩」按钮
+    const geom = view._geom;
+    let handledClick = false;
+    const inputManager = {
+      mouse: { x: geom.toggleX + 10, y: geom.toggleY + 10 },
+      wheelDelta: { x: 0, y: 0 },
+      isMouseClicked: () => true,
+      isMouseClickHandled: () => false,
+      markMouseClickHandled: () => { handledClick = true; }
+    };
+    expect(view.updateInput(inputManager)).toBe(true);
+    expect(view.collapsed).toBe(true);
+    expect(handledClick).toBe(true);
+
+    const collapsedCtx = createCtx();
+    view.render(collapsedCtx, rect);
+    expect(collapsedCtx._calls.roundRect[0][3]).toBe(38);
+    expect(collapsedCtx._calls.fillText.some(([text]) => text === '展开')).toBe(true);
   });
 
-  it('内容超出布局矩形时按矩形高度截断，不越界绘制', () => {
-    const view = createView(20); // 标题 + 任务 + 20 节点（每任务最多渲染 3 个节点）
+  it('内容超出布局矩形高度时出现滚动条并支持滚轮滚动，滚轮事件被消费不落到镜头缩放', () => {
+    const view = createView(30);
     const ctx = createCtx();
-    const rect = { x: 20, y: 20, width: 260, height: 120 };
+    const rect = { x: 20, y: 20, width: 399, height: 210 };
     expect(view.render(ctx, rect)).toBe(true);
-    const [, , , paintedHeight] = ctx._calls.fillRect[0];
-    expect(paintedHeight).toBeLessThanOrEqual(rect.height);
-    // 内容行 = 标题 + 任务 + min(20, 3) 个节点 = 5 行，未超出 6 行的矩形容量
-    expect(contentLinesOf(ctx)).toBe(5);
-    expect(paintedHeight).toBe(Math.min(rect.height, 18 + 5 * 17));
+    expect(view._geom.hasScrollbar).toBe(true);
+    expect(view._geom.maxScroll).toBeGreaterThan(0);
+    expect(ctx._calls.roundRect[0][3]).toBe(210);
+    // 滑块圆角矩形也在绘制记录中（外框 + 按钮 + 滑块）
+    expect(ctx._calls.roundRect.length).toBeGreaterThanOrEqual(3);
+
+    let consumedWheel = false;
+    const inputManager = {
+      mouse: { x: rect.x + 100, y: rect.y + 80 },
+      wheelDelta: { x: 0, y: 120 },
+      isMouseClicked: () => false,
+      isMouseClickHandled: () => false,
+      isMouseButtonDown: () => false,
+      markMouseClickHandled: () => {},
+      consumeWheelDelta: () => { consumedWheel = true; inputManager.wheelDelta.y = 0; }
+    };
+    expect(view.updateInput(inputManager)).toBe(true);
+    expect(consumedWheel).toBe(true);
+    expect(view.scrollOffset).toBeGreaterThan(0);
+    expect(view.scrollOffset).toBeLessThanOrEqual(view._geom.maxScroll);
   });
 });

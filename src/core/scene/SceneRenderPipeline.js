@@ -998,7 +998,7 @@ export class SceneRenderPipeline {
   }
 
   /**
-   * 地面发光标记层：传送点（旅行/出口语义触发绑定）蓝色光圈 + 任务目标点金色光圈。
+   * 地面发光标记层：仅显式传送点（kind === 'travel'）绘制蓝色光圈，任务/剧情目标引导一律不画椭圆圈。
    * 在背景之后、可拾取物与实体之前绘制，保证贴地且遮挡关系正确。
    * 受控攀爬中额外显示出口绿色光圈：到达即自动完成/脱离（S01 藤蔓）或按跳脱离。
    */
@@ -1009,6 +1009,7 @@ export class SceneRenderPipeline {
       ? bindings.getGroundMarkerAnchors()
       : [];
     for (const anchor of anchors) {
+      if (anchor?.kind !== 'travel') continue;
       GroundMarkerRenderer.renderGlowEllipse(ctx, {
         x: anchor.x, y: anchor.y, radius: anchor.radius, color: '126, 199, 255', time
       });
@@ -1128,7 +1129,7 @@ export class SceneRenderPipeline {
     return fog.mode !== 'off' ? fog : null;
   }
 
-  /** 世界层最后一道：画三态雾布并补画穿透的任务金圈与已激活传送点光圈。 */
+  /** 世界层最后一道：画三态雾布并补画穿透的已激活传送点光圈（任务引导不画椭圆圈）。 */
   _renderFogOfWar(ctx) {
     const fog = this._getActiveFogSystem();
     if (!fog) return;
@@ -1144,28 +1145,12 @@ export class SceneRenderPipeline {
 
   /**
    * 穿透迷雾的地面指引光圈（世界坐标系，紧随雾布之后）：
-   * - 任务追踪金色光圈：取小地图同一份追踪投影 taskMarkers（当前场景），常显穿透；
+   * - 任务目标不再绘制金色椭圆圈（用户裁定：所有任务引导标识均不要椭圆圈）；
    * - 已激活传送点蓝色光圈：teleportMarkerPierce 开启且非战斗抑制时穿透；战斗激活时一律不画。
    */
   _renderFogPiercingMarkers(ctx, fog) {
     const scene = this.scene;
     const time = performance.now() / 1000;
-    const currentSceneId = scene?.currentSceneId || null;
-    const taskMarkers = Array.isArray(scene?.minimap?.taskMarkers) ? scene.minimap.taskMarkers : [];
-    const drawn = new Set();
-    for (let index = 0; index < taskMarkers.length; index += 1) {
-      const marker = taskMarkers[index];
-      if (marker?.sceneId && currentSceneId && String(marker.sceneId) !== String(currentSceneId)) continue;
-      const x = Number(marker?.x ?? marker?.position?.x);
-      const y = Number(marker?.y ?? marker?.position?.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      const key = `${Math.round(x)},${Math.round(y)}`;
-      if (drawn.has(key)) continue;
-      drawn.add(key);
-      GroundMarkerRenderer.renderGlowEllipse(ctx, {
-        x, y, radius: 32, color: '255, 213, 79', time
-      });
-    }
 
     if (fog.config?.local?.teleportMarkerPierce === false) return;
     const combatSystem = scene?.combatSystem || (scene?.context?.systems?.combat) || null;

@@ -567,14 +567,27 @@ describe('阶段③ S01 迁移契约：quest 编译产物与手写任务图逐�
     //     主将大旗 bannerRecruit（含任务编译触发器净变）→ 总数 83
     //   +2（2026-12-29 需求 24 战前整备）：prepare 目标后物资入仓段 after_prepare（+1）+
     //     buildArrowTowers 目标后组兵提示段 after_buildArrowTowers（+1）→ 总数 85
+    //   +1（2026-12-31 e47cbcbf S02 邀请选项卡死修复）：选项后的「听守营方略→姿态教程→提交整备事实」
+    //     从 allegianceChoice 选项内联动作抽为独立 event 步骤 postAllegianceBriefing
+    //     （挂 dialogueEnd(dialogue.s02.allegiance)）→ 总数 86
     const triggers = compileQuestProject(project).triggers;
-    expect(triggers.length).toBe(85);
+    expect(triggers.length).toBe(86);
     const stewardshipTriggers = triggers.filter(trigger => (
       trigger.id.endsWith('_after_stewardship') || trigger.id.endsWith('_commit_stewardship')
     ));
     expect(stewardshipTriggers).toHaveLength(2);
     expect(stewardshipTriggers.map(trigger => trigger.when.type)).toEqual([
       'task.objectiveCompleted', 'task.objectiveCompleted'
+    ]);
+    // 2026-12-31 e47cbcbf：邀请对话结束后串行播守营方略/姿态教程/提交事实，选项触发器只含瞬时动作（不再塞 startDialogue）
+    const postAllegiance = triggers.find(trigger => trigger.id === 'trg_task.s02.summons_event_postAllegianceBriefing');
+    expect(postAllegiance).toBeTruthy();
+    expect(postAllegiance.once).toBe(true);
+    expect(postAllegiance.when).toEqual({ type: 'dialogueEnd', params: { id: 'dialogue.s02.allegiance' } });
+    expect(postAllegiance.do.map(step => step.stepId)).toEqual([
+      'post-allegiance-prepare-dialogue',
+      'post-allegiance-stance-tutorial',
+      'post-allegiance-prepared-fact'
     ]);
     expect(triggers.slice(0, 7).map(trigger => trigger.id)).toEqual([
       'trg_task.s01.survival_intro',

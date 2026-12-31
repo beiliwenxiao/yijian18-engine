@@ -74,11 +74,11 @@
       "x": 18,
       "y": 94,
       "width": 340,
-      "height": 140,
+      "height": 190,
       "xPct": 0.01406,
       "yPct": 0.15667,
       "wPct": 0.26563,
-      "hPct": 0.23333
+      "hPct": 0.31667
     },
     {
       "id": "backpackPanel",
